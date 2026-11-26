@@ -324,6 +324,21 @@ VPRIV int x64_i_sys(as_context *a, char *mn, XOp *o, int nops)
                      .rep = pid ? 0xf3 : 0, .op = ops, .nop = 2,
                      .reg = mn[2] == 's' || pid ? 7 : 6, .rm = &o[0]));
         }
+        /* WAITPKG: umonitor r64, umwait r32, tpause r32 (0F AE /6) */
+        if (nops == 1 && o[0].kind == XK_REG && o[0].cls == XR_GPR &&
+            (!strcmp(mn, "umonitor") || !strcmp(mn, "umwait") ||
+             !strcmp(mn, "tpause"))) {
+            uint8_t ops[2] = {0x0f, 0xae};
+            int rep = 0xf3;
+
+            if (mn[1] == 'm' && mn[2] == 'w')
+                rep = 0xf2;
+            if (mn[0] == 't')
+                rep = 0;
+            return x64_emit_form(a,
+                                 F(.opsz16 = mn[0] == 't', .rep = rep,
+                                   .op = ops, .nop = 2, .reg = 6, .rm = &o[0]));
+        }
         /* movnti reg, mem */
         if (nops == 2 && !strncmp(mn, "movnti", 6) && o[0].kind == XK_REG &&
             o[0].cls == XR_GPR) {
