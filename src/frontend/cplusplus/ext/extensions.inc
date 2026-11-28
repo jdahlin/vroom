@@ -96,6 +96,9 @@ EXTENSION(gnu_statement_expressions, gnu,
 EXTENSION(clang_feature_checks, clang,
           "clang Language Extensions, Feature Checking Macros: __has_feature, __has_builtin, ...")
 EXTENSION(clang_has_include_next, clang, "clang Language Extensions: __has_include_next")
+EXTENSION(clang_trailing_pack_ordering, clang,
+          "clang SemaTemplateDeduction.cpp, partial ordering's trailing pack tie-breaker (CWG1432, "
+          "open): D<T> is more specialized than D<T, Ts...> though each is deduced from the other")
 EXTENSION(clang_builtin_templates, clang,
           "clang's BuiltinTemplates.td: __builtin_common_type, ...")
 EXTENSION(clang_builtin_functions, clang,
