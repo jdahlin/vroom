@@ -1155,11 +1155,13 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
     } else if (e.size() > 2 && e[1].is(syntax_kind::gnu_attribute_specifier)) {
         /* [ext:gnu_attributes] visibility("hidden") (libc++'s
            _LIBCPP_HIDDEN) in a class's forward or friend declaration: the
-           class's, which its definition keeps */
+           class's, which its definition keeps; type_visibility("default")
+           (libc++abi's _LIBCXXABI_TYPE_VIS) sets no flag: it has no
+           effect on the symbols vcc emits */
         gnu_attributes gnu;
         VTRY(g, gnu_attribute_specifier(e[1], gnu));
         if (!gnu.aligned && !gnu.section && !gnu.priority && !gnu.cleanup &&
-            gnu.flags && !(gnu.flags & ~gnu_visibility_flags)) {
+            !(gnu.flags & ~gnu_visibility_flags)) {
             at = 2;
             visibility = gnu.flags;
         }
