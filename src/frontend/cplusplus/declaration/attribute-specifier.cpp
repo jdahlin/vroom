@@ -497,9 +497,12 @@ bool attribute_without_effect(const char *ns, size_t ns_length,
                                            "deprecated", "likely", "unlikely"};
     /* availability: platform versions, for diagnostics only;
        trivial_abi: calling-convention hint for pass-by-value */
+    /* [impl.clang] nomerge: "calls ... are never merged", so that each
+       keeps its own source location; what the program does is the same,
+       and vcc has no way to ask code generation for it */
     static const char *const clang[] = {"preferred_name", "no_specializations",
-                                        "lifetimebound", "availability",
-                                        "trivial_abi"};
+                                        "lifetimebound",  "availability",
+                                        "trivial_abi",    "nomerge"};
     /* the thread-safety attributes (libc++'s _LIBCPP_CAPABILITY, ...):
        checked only under -Wthread-safety, which vcc does not do */
     static const char *const thread_safety[] = {"capability",
