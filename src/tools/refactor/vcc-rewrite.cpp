@@ -1323,7 +1323,8 @@ static llvm::cl::opt<std::string>
 
 struct RenameMap {
     std::map<std::string, std::string> names;
-    std::set<std::string> prefixes; // what a ## may build a name from
+    std::map<std::string, std::string>
+        pastes; // PREFIX ## x: the namespace it gains
     bool load()
     {
         auto buf = llvm::MemoryBuffer::getFile(map_file);
@@ -1335,6 +1336,11 @@ struct RenameMap {
         (*buf)->getBuffer().split(lines, '\n', -1, false);
         for (auto l : lines) {
             auto [a, b] = l.trim().split(' ');
+            if (a == "PASTE") {
+                auto [prefix, ns] = b.trim().split(' ');
+                pastes[prefix.str()] = ns.trim().str();
+                continue;
+            }
             if (!a.empty() && !b.empty())
                 names[a.str()] = b.trim().str();
         }
@@ -1544,7 +1550,7 @@ class RenameMacros : public PPCallbacks
         const Token *prev = nullptr;
         for (const Token &t : mi->tokens()) {
             if (t.is(tok::hashhash) && prev && prev->getIdentifierInfo())
-                pasted_prefix(*prev);
+                pasted_prefix(*prev, mi);
             if (auto *ii = t.getIdentifierInfo())
                 if (auto *n = map.find(ii->getName()))
                     put(t, *n);
@@ -1556,37 +1562,26 @@ class RenameMacros : public PPCallbacks
     // PREFIX ## x builds a name: when every name of the map that starts with
     // PREFIX only gains one namespace (an enumerator: VIR_OP_ ## x), that
     // namespace goes before PREFIX; otherwise the macro is listed
-    void pasted_prefix(const Token &prefix)
+    void pasted_prefix(const Token &prefix, const MacroInfo *mi)
     {
         llvm::StringRef p = prefix.getIdentifierInfo()->getName();
-        std::string ns;
-        bool any = false, same = true;
-        for (auto &[old, now] : map.names) {
-            if (!llvm::StringRef(old).starts_with(p))
-                continue;
-            any = true;
-            auto i = now.rfind("::");
-            if (i == std::string::npos || now.substr(i + 2) != old) {
-                same = false;
-                break;
-            }
-            std::string q = now.substr(0, i + 2);
-            if (!ns.empty() && ns != q) {
-                same = false;
-                break;
-            }
-            ns = q;
-        }
-        if (!any)
-            return;
-        if (!same) {
-            note(sm, prefix.getLocation(),
-                 ("## builds a renamed name from " + p).str());
+        // a parameter is not a name of the module
+        for (auto *param : mi->params())
+            if (param->getName() == p)
+                return;
+        auto it = map.pastes.find(p.str());
+        if (it == map.pastes.end()) {
+            for (auto &[old, now] : map.names)
+                if (llvm::StringRef(old).starts_with(p)) {
+                    note(sm, prefix.getLocation(),
+                         ("## builds a renamed name from " + p).str());
+                    break;
+                }
             return;
         }
         SourceLocation loc = prefix.getLocation();
         if (!loc.isMacroID())
-            edits.add(sm, CharSourceRange::getCharRange(loc, loc), ns);
+            edits.add(sm, CharSourceRange::getCharRange(loc, loc), it->second);
     }
 
     void put(const Token &t, const std::string &text)

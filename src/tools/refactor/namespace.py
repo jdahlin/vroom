@@ -57,12 +57,14 @@ def in_module(path, dirs):
 def make_map(module, decls_path):
     ns, prefixes, dirs = MODULES[module]
     taken, mine, public, outside, enumerators = set(KEYWORDS), {}, {}, set(), set()
+    all_names = set()
     with open(decls_path) as f:
         for line in f:
             parts = line.split()
             if len(parts) < 3:
                 continue
             kind, name, path = parts[:3]
+            all_names.add(name)
             rel = os.path.relpath(os.path.normpath(os.path.join(SRC, path)), SRC)
             if rel.startswith('..') or path == '<system>':
                 taken.add(name)  # the libraries' names
@@ -99,7 +101,24 @@ def make_map(module, decls_path):
     for name, kind in sorted(public.items()):
         if name not in out and name != 'main' and name not in outside:
             out[name] = f'{ns}::{name}'
-    # a type and its typedef of the same name (C's pair) get one new name
+    # the prefixes a ## may build a name from: those where every name of the
+    # tree that starts with it is the module's and only gains the namespace
+    # (VIR_OP_ ## x is vir::VIR_OP_ ## x); vcc-rewrite qualifies only these
+    unchanged = {k for k, v in out.items() if v == f'{ns}::{k}'}
+    prefixes_seen = set()
+    for name in unchanged:
+        parts = name.split('_')
+        for k in range(1, len(parts)):
+            prefixes_seen.add('_'.join(parts[:k]) + '_')
+    safe = []
+    for p in sorted(prefixes_seen):
+        if len(p) < 4:
+            continue
+        users = [n for n in all_names if n.startswith(p)]
+        if users and all(n in unchanged for n in users):
+            safe.append(p)
+    for p in safe:
+        print('PASTE', p, f'{ns}::')
     for name, new in sorted(out.items()):
         print(name, new)
 
