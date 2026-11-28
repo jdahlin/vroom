@@ -124,3 +124,35 @@ block must end in an unconditional return of a decimal status. Parameters
 may be freshly initialized local integers or pointers read by the branch.
 The [vasm recipe](../src/test/vref/vasm-benchmark.toml) operates on the
 prepared benchmark block in the first commit of the migration.
+
+## C++ bindings (`-fcxx-dump=bindings`)
+
+The C++ front end reports bindings through a developer output instead of
+the query build's hooks: `vpp -x c++ -fsyntax-only -fcxx-dump=bindings FILE
+FLAGS` writes a line per identifier token of the translation unit, the
+included files' too:
+
+    FILE <tab> OFFSET <tab> SPELLING <tab> ROLE <tab> KIND <tab> KEY
+
+FILE is the physical file as the front end opened it and OFFSET the byte
+offset of the token in it.  ROLE is `use` (a name lookup resolved it),
+`declaration` (it is the name a declaration declares), `expanded` (a macro
+made it: written at the invocation, not editable) or `unbound`.  KEY is
+FILE:OFFSET of the entity's first declared name, a specialization taken as
+its template, so that every translation unit gives one entity the same key;
+`-` for an entity without one.  A token with several keys gets a line per
+key, which a rename must refuse.  The uses an instantiation makes of its
+template's tokens are kept for this output only
+(`semantic_analysis::instantiation_uses`).
+
+What is bound today: names of classes, class templates, alias templates,
+typedefs, namespaces in a nested-name-specifier, variables and functions an
+id-expression names, template-ids, constructors' and destructors' names in
+their class, functional casts.  Not yet: members named after `.` and `->`
+and their declarations, parameters and template parameters, a namespace's
+own name, a member's name in an out-of-line definition, and the names in a
+template no translation unit instantiates.  `bench/vref-bindings.py`
+checks `src/test/vref/bindings/` against its snapshots; on vcc's own
+sources every occurrence of `owned_array`, `stable_array`, `checked_span`,
+`table_index`, `owned_buffer` and `source_position` is bound to one key.
+

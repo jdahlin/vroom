@@ -681,6 +681,8 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
         entity_table[c].access = declaration_access;
     }
     entity_table.add_declaration(c, current_declaration);
+    if (name && id && tokens[id].kind == token_kind::identifier)
+        declared_at(id, c);
     entity_table[c].gnu_flags |= gnu.flags;
     if (gnu.abi_tag)
         entity_table[c].abi_tag = gnu.abi_tag;

@@ -259,7 +259,7 @@ semantic_analysis::instantiate(SyntaxRef at, entity_index template_entity,
         function_parameters =
             static_cast<owned_array<parameter_meaning> &&>(saved_parameters);
         expressions.resize(expressions_before);
-        name_uses.resize(uses_before);
+        drop_instantiation_uses(uses_before);
         if (r == analysis_result::ill_formed && substituting) {
             /* [temp.deduct]/8: "If a substitution results in an invalid
                type or expression, type deduction fails." (the caller
@@ -2005,7 +2005,7 @@ void semantic_analysis::leave_instantiation(instantiation_context &c)
     function_parameters =
         static_cast<owned_array<parameter_meaning> &&>(c.parameters);
     expressions.resize(c.expressions_before);
-    name_uses.resize(c.uses_before);
+    drop_instantiation_uses(c.uses_before);
 }
 
 } // namespace cplusplus

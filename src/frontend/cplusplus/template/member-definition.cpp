@@ -290,6 +290,8 @@ analysis_result semantic_analysis::member_definition_of_template(
     if (function_templates[ct].primary)
         return not_supported_because(n, "temp.mem.func",
                                      "the class is a specialization's pattern");
+    used(id.simple_template_id().template_name().token(),
+         function_templates[ct].entity);
     entity_index expected_scope = outer;
     if (owner_cls)
         expected_scope = owner_cls;
@@ -847,6 +849,7 @@ semantic_analysis::define_member_of_member_class(uint32_t member,
         return member_definition_unsupported(o.declaration, recorded,
                                              refusals_before);
     const function_template d = function_templates[yt];
+    used(y_id.simple_template_id().template_name().token(), d.entity);
     owned_array<SyntaxRef> parameters;
     instantiation_context context;
     enter_instantiation(context, entity_table[c].enclosing, o.declaration);

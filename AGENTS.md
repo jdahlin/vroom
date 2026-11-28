@@ -375,6 +375,7 @@ bench/cxx-sema.py --check     # ... as in CI: no failure beyond src/test/cxx/sem
 bench/cxx-sema.py selftest          # the type and layout claims' paths through clang on hand-written claims (<1 s)
 bench/cxx-run.py -j 6 [-O 0123] [PAT]  # src/test/cxx/run: vpp -c (the driver: frontend/cplusplus lowered to C's AST, frontend/c/ast-builder.h) at -O0..3 vs clang++ -O2, run under qemu; -O0 symbols = clang's; /* cxx-run-flags: */ in a test adds flags for both (<10 s)
 bench/cxx-depfile.py                # C++ -MD/-MMD/-MP depfiles byte for byte vs clang++, also run from another directory as vccd does (<2 s)
+bench/vref-bindings.py [--bless]    # vpp -fcxx-dump=bindings (each identifier token: use, declaration or unbound, and its entity's key FILE:OFFSET; what vref reads of C++) vs the snapshots in src/test/vref/bindings (<1 s)
 bench/cxx-include-guard.py [-v]      # the C++ preprocessor's multiple-include guard skip: src/test/cxx/include-guard, text and diagnostics vs clang -E -P (<1 s)
 bench/debug-info.py                 # -g's function signatures and C types (src/test/debug-info) against clang's, x86-64 and arm64 (<2 s)
 bench/debug-values.py               # the values gdb/lldb prints from -g -O0 programs (src/test/debug-info "PRINT") = clang's; skipped without a debugger (<5 s)

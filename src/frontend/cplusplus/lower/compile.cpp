@@ -241,6 +241,7 @@ static int compile_translation_unit(const cplusplus_compile_options *o, pp *p,
         return 0;
     }
     semantic_analysis analysis(tree, tokens, parse, diagnostics);
+    analysis.keep_instantiation_uses = request.has(dump_output::bindings);
     const char *path = o->path;
     if (!prefix)
         analysis.translation_unit();

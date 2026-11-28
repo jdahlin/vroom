@@ -1228,12 +1228,15 @@ analysis_result semantic_analysis::template_type(SyntaxRef id,
     template_ref ct = class_template_of(named);
     if (!ct) {
         template_ref at = alias_template_of(named);
-        if (at)
+        if (at) {
+            used(template_name.token(), function_templates[at].entity);
             return alias_template_type(id, at, type, cv);
+        }
         analysis_result refused = not_supported(id, "temp.names");
         template_name_detail(template_name.token(), x, named);
         return refused;
     }
+    used(template_name.token(), function_templates[ct].entity);
     owned_array<template_argument> arguments;
     VTRY(filled, template_id_arguments(id, ct, arguments));
     /* [temp.dep.type]/9: "the template name is a template parameter" */

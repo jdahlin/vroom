@@ -68,6 +68,9 @@ namespace cplusplus
       "per typed expression: its type, value category and constant value")     \
     X(lookup_claims, "lookup-claims", analysis,                                \
       "per name lookup resolved: the declaration it found")                    \
+    X(bindings, "bindings", analysis,                                          \
+      "per identifier token: FILE, OFFSET, spelling, role and its entity's "   \
+      "KIND and FILE:OFFSET key (vref)")                                       \
     X(check_tree, "check-tree", analysis,                                      \
       "the semantic tree of each well-formed definition is complete: a "       \
       "line per problem")                                                      \

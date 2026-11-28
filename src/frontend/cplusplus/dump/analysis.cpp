@@ -463,7 +463,8 @@ static void dump_lookup_claims(const semantic_analysis &analysis,
     }
     owned_buffer spelling;
     for (const semantic_analysis::name_use &u : analysis.name_uses) {
-        if (!u.entity || u.entity.index() >= analysis.entity_table.size())
+        if (!u.entity || u.entity.index() >= analysis.entity_table.size() ||
+            u.declares)
             continue;
         token_index declared_at = first[u.entity];
         if (!declared_at || tokens[u.at].preprocessing.expansion ||
@@ -501,6 +502,199 @@ static void dump_lookup_claims(const semantic_analysis &analysis,
         vbuffer_append(out, spelling.data(), spelling.size());
         vbuffer_format_append(out, "\t%s\t%s:%u:%u\n", kind, declared.file_name,
                               declared.line, declared.column);
+    }
+}
+
+/*
+ * bindings: a line per identifier token of the translation unit, for vref
+ * (doc/vref.md) to rename an entity across files:
+ *
+ *     FILE <tab> OFFSET <tab> SPELLING <tab> ROLE <tab> KIND <tab> KEY
+ *
+ * FILE is the physical file (not a #line name), OFFSET the byte offset of
+ * the token's first character in it.  ROLE is `use` (a name lookup
+ * resolved, semantic_analysis::name_uses), `declaration` (a declared name)
+ * or `unbound` (neither: KIND and KEY are `-`).  KEY is FILE:OFFSET of the
+ * name in the entity's first declaration, a specialization's taken as its
+ * template's, so that every translation unit gives one entity one key.  A
+ * token a macro made is written at its macro invocation's place with ROLE
+ * `expanded`: vref refuses to edit there.  An entity without a declared
+ * name (a namespace, a built-in function) has KEY `-`.
+ */
+static const char *binding_kind(entity_kind k)
+{
+    switch (k) {
+    case entity_kind::variable:
+        return "variable";
+    case entity_kind::structured_binding:
+        return "binding";
+    case entity_kind::function:
+        return "function";
+    case entity_kind::enumerator:
+        return "enumerator";
+    case entity_kind::class_type:
+        return "class";
+    case entity_kind::enumeration:
+        return "enumeration";
+    case entity_kind::typedef_name:
+        return "typedef";
+    case entity_kind::template_entity:
+        return "template";
+    case entity_kind::namespace_entity:
+        return "namespace";
+    default:
+        return "other";
+    }
+}
+
+static bool binding_place(token_stream &tokens, source_location at,
+                          const char **file, uint32_t *offset)
+{
+    const source_files::entry *e = tokens.pp.files.find(at);
+    if (!e || e->scratch)
+        return false;
+    *file = e->name.c_str();
+    *offset = at - e->base;
+    return true;
+}
+
+/* the entity whose key a binding to e takes: a specialization's
+   template's (recursively: a member template of a class template's
+   specialization) */
+static entity_index binding_entity(const semantic_analysis &analysis,
+                                   entity_index e)
+{
+    size_t entity_count = analysis.entity_table.size();
+    for (int depth = 0; depth < 8; depth++) {
+        if (!analysis.entity_table[e].instantiation)
+            break;
+        entity_index pattern = analysis.specialized_template(e);
+        if (!pattern || pattern.index() >= entity_count)
+            break;
+        e = pattern;
+    }
+    return e;
+}
+
+static void dump_bindings(const semantic_analysis &analysis,
+                          token_stream &tokens, vbuffer *out)
+{
+    size_t entity_count = analysis.entity_table.size();
+    size_t token_count = tokens.made();
+    /* every binding: a token, the entity, and whether it declares it */
+    struct binding {
+        token_index at;
+        entity_index entity;
+        bool declares;
+    };
+    owned_array<binding> bindings;
+    for (const declared_name &d : analysis.declared_names)
+        bindings.append(binding{d.id, d.entity, true});
+    for (const semantic_analysis::name_use &u : analysis.name_uses)
+        bindings.append(binding{u.at, u.entity, u.declares});
+    for (const semantic_analysis::name_use &u : analysis.instantiation_uses)
+        bindings.append(binding{u.at, u.entity, u.declares});
+    /* each entity's first declared name: of its first declaration, or the
+       first name a binding says declares it */
+    owned_array<token_index, entity_index> first;
+    first.resize(entity_count);
+    for (entity_index e; e.index() < entity_count; e++)
+        first[e] = 0;
+    for (const declared_name &d : analysis.declared_names) {
+        if (!d.entity || !d.id || d.entity.index() >= entity_count ||
+            first[d.entity])
+            continue;
+        uint32_t f = analysis.entity_table[d.entity].first_declaration;
+        if (f && analysis.entity_table.declaration(f).node != d.declaration)
+            continue;
+        first[d.entity] = d.id;
+    }
+    for (const binding &b : bindings)
+        if (b.declares && b.entity && b.entity.index() < entity_count && b.at &&
+            !first[b.entity])
+            first[b.entity] = b.at;
+    /* the bindings of each token, as a chain (1-based, 0 the end) */
+    owned_array<uint32_t> head, next;
+    head.resize(token_count);
+    next.resize(bindings.size());
+    for (size_t i = 0; i < token_count; i++)
+        head[i] = 0;
+    for (size_t i = bindings.size(); i-- > 0;) {
+        next[i] = 0;
+        const binding &b = bindings[i];
+        if (!b.at || b.at.index() >= token_count || !b.entity ||
+            b.entity.index() >= entity_count)
+            continue;
+        next[i] = head[b.at.index()];
+        head[b.at.index()] = static_cast<uint32_t>(i + 1);
+    }
+    owned_buffer spelling, line, written;
+    for (size_t i = 0; i < token_count; i++) {
+        token_index at(static_cast<uint32_t>(i));
+        const token &t = tokens[at];
+        if (t.kind != token_kind::identifier)
+            continue;
+        const char *file;
+        uint32_t offset;
+        source_location place = t.preprocessing.location;
+        if (t.preprocessing.expansion)
+            place = t.preprocessing.expansion;
+        if (!binding_place(tokens, place, &file, &offset))
+            continue;
+        spelling.clear();
+        tokens.spelling(at, spelling.get());
+        if (!head[i]) {
+            vbuffer_format_append(out, "%s\t%u\t", file, offset);
+            vbuffer_append(out, spelling.data(), spelling.size());
+            const char *how = "unbound";
+            if (t.preprocessing.expansion)
+                how = "expanded";
+            vbuffer_format_append(out, "\t%s\t-\t-\n", how);
+            continue;
+        }
+        /* a line per distinct role and key */
+        written.clear();
+        for (uint32_t k = head[i]; k; k = next[k - 1]) {
+            const binding &b = bindings[k - 1];
+            entity_index e = binding_entity(analysis, b.entity);
+            const char *how = "use";
+            if (b.declares)
+                how = "declaration";
+            if (t.preprocessing.expansion)
+                how = "expanded";
+            line.clear();
+            vbuffer_format_append(line.get(), "%s\t%u\t", file, offset);
+            vbuffer_append(line.get(), spelling.data(), spelling.size());
+            vbuffer_format_append(line.get(), "\t%s\t%s", how,
+                                  binding_kind(analysis.entity_table[e].kind));
+            const char *declared_file;
+            uint32_t declared_offset;
+            token_index declared_at = first[e];
+            if (declared_at && !tokens[declared_at].preprocessing.expansion &&
+                binding_place(tokens,
+                              tokens[declared_at].preprocessing.location,
+                              &declared_file, &declared_offset))
+                vbuffer_format_append(line.get(), "\t%s:%u\n", declared_file,
+                                      declared_offset);
+            else
+                vbuffer_string_append(line.get(), "\t-\n");
+            /* (the lines of one token are few: a search of those written) */
+            bool again = false;
+            const char *w = written.data();
+            size_t wn = written.size(), ln = line.size();
+            for (size_t p = 0; p + ln <= wn && !again;) {
+                const char *end =
+                    static_cast<const char *>(memchr(w + p, '\n', wn - p));
+                size_t len = static_cast<size_t>(end - (w + p)) + 1;
+                if (len == ln && !memcmp(w + p, line.data(), ln))
+                    again = true;
+                p += len;
+            }
+            if (again)
+                continue;
+            vbuffer_append(written.get(), line.data(), line.size());
+        }
+        vbuffer_append(out, written.data(), written.size());
     }
 }
 
@@ -749,6 +943,8 @@ void dump_analysis(const dump_request &r, const semantic_analysis &analysis,
         dump_type_claims(analysis, tree, tokens, out);
     if (section(r, dump_output::lookup_claims, out))
         dump_lookup_claims(analysis, tokens, out);
+    if (section(r, dump_output::bindings, out))
+        dump_bindings(analysis, tokens, out);
     if (section(r, dump_output::check_tree, out))
         check_tree(analysis, tree, tokens, out);
     if (section(r, dump_output::tree, out))

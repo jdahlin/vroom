@@ -1157,6 +1157,8 @@ analysis_result semantic_analysis::nested_name_specifier(NestedNameSpecifier n,
             return refused;
         }
         entity_index e = r.entity;
+        /* (the name found, a typedef-name's as written) */
+        used(t, e);
         if (entity_table[e].kind == entity_kind::typedef_name) {
             /* [dcl.typedef]/1: "a typedef-name is thus a synonym for another
                type" */
