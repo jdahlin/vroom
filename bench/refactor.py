@@ -134,7 +134,7 @@ def files_under(paths):
     with open(DB) as f:
         db = json.load(f)
     roots = [os.path.abspath(p) for p in paths]
-    return [e['file'] for e in db if any(e['file'].startswith(r.rstrip('/') + '/') or e['file'] == r
+    return [e['file'] for e in db if e['file'].endswith('.cpp') and any(e['file'].startswith(r.rstrip('/') + '/') or e['file'] == r
                                          for r in roots)]
 
 
