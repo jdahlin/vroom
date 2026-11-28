@@ -1009,6 +1009,10 @@ analysis_result semantic_analysis::qualified_id(QualifiedId n,
             return named_entity(t, overload_target_choice, m);
         return class_member_value(n, t, overload_target_choice, m);
     }
+    if (!is_namespace(c) &&
+        name == operator_name(preprocessing_op_or_punc::EQUAL)) {
+        VTRY(declared, named_assignment_operators(c, n));
+    }
     lookup_result found = lookup_qualified(c, name, lookup_filter::any);
     uint8_t introduced = 0;
     if (!is_namespace(c) && entity_table[c].kind == entity_kind::class_type &&

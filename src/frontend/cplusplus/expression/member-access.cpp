@@ -668,6 +668,10 @@ analysis_result semantic_analysis::member_reference(SyntaxRef n,
         }
         lookup_class = qual_class;
     }
+    if (tokens.identifier(name) ==
+        operator_name(preprocessing_op_or_punc::EQUAL)) {
+        VTRY_SET(r, named_assignment_operators(lookup_class, n));
+    }
     bool ambiguous = false;
     entity_index e =
         class_member_lookup(lookup_class, tokens.identifier(name), ambiguous);

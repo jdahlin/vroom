@@ -872,6 +872,13 @@ analysis_result semantic_analysis::builtin_template_types(
             return not_supported_because(id, "ext.clang",
                                          "a builtin template argument that is "
                                          "not a type where types are expected");
+        SyntaxElement dedup = {};
+        if (expansion[w])
+            dedup = dedup_pack_pattern(a);
+        if (dedup) {
+            VTRY(r, dedup_pack_types(dedup.index(), types, dependent));
+            continue;
+        }
         uint32_t times = 1;
         if (expansion[w]) {
             token_index first = first_token(a);
@@ -972,6 +979,65 @@ analysis_result semantic_analysis::builtin_common_type(SyntaxRef id,
         return analysis_result::well_formed;
     }
     return template_with_types(id, templates[1], &c, 1, type);
+}
+
+/*
+ * [ext:clang_builtin_templates] __builtin_dedup_pack<T...> is a pack of the
+ * types of T, each once (compared as canonical types, cv-qualifiers
+ * included), in the order each is first written.  clang has it expanded at
+ * once, in a template-argument-list or a base-specifier-list
+ * ([temp.variadic]/5): its pattern there is the template-id itself.
+ */
+bool semantic_analysis::is_builtin_dedup_pack(uint32_t name) const
+{
+    static const char spelled[] = "__builtin_dedup_pack";
+    return name == tokens.pp.identifier(spelled, sizeof spelled - 1) + 1;
+}
+
+SyntaxElement semantic_analysis::dedup_pack_pattern(SyntaxElement x) const
+{
+    /* down the type-id (or base-specifier's name) to its template-id */
+    while (!x.is_token() && !x.is(syntax_kind::simple_template_id)) {
+        if (x.is(syntax_kind::base_specifier))
+            x = x[x.size() - 1];
+        else if (x.size() == 1 ||
+                 (x.size() == 2 && x[1].is(preprocessing_op_or_punc::ELLIPSIS)))
+            x = x[0];
+        else
+            return {};
+    }
+    if (x.is_token())
+        return {};
+    SyntaxElement name = x.simple_template_id().template_name();
+    if (!name || !is_builtin_dedup_pack(tokens.identifier(name.token())))
+        return {};
+    return x;
+}
+
+analysis_result semantic_analysis::dedup_pack_types(
+    SyntaxRef id, owned_array<qualified_type> &types, bool &dependent)
+{
+    owned_array<SyntaxElement> written;
+    owned_array<bool> expansion;
+    VTRY(listed, builtin_template_arguments(id, written, expansion));
+    owned_array<qualified_type> all;
+    bool depends = false;
+    VTRY(r, builtin_template_types(id, written, expansion, 0, all, depends));
+    if (depends) {
+        dependent = true;
+        return analysis_result::well_formed;
+    }
+    /* (types may hold another expansion's elements: each of these once
+       among themselves only) */
+    size_t first = types.size();
+    for (qualified_type t : all) {
+        bool seen = false;
+        for (size_t i = first; i < types.size() && !seen; i++)
+            seen = types[i] == t;
+        if (!seen)
+            types.append(t);
+    }
+    return analysis_result::well_formed;
 }
 
 /*

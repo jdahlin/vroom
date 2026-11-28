@@ -358,10 +358,34 @@ analysis_result semantic_analysis::base_clause(entity_index c, BaseClause n,
     owned_array<SyntaxElement> specifiers;
     /* each specifier's pack element, UINT32_MAX for none */
     owned_array<uint32_t> elements;
+    /* the base class of a specifier that expands __builtin_dedup_pack,
+       else none */
+    owned_array<qualified_type> deduplicated;
     for (size_t i = 0; i < listed.size(); i++) {
         if (!expanded[i]) {
             specifiers.append(listed[i]);
             elements.append(UINT32_MAX);
+            deduplicated.append(qualified_type());
+            continue;
+        }
+        /* [ext:clang_builtin_templates] one base per type */
+        if (SyntaxElement dedup = dedup_pack_pattern(listed[i])) {
+            owned_array<qualified_type> types;
+            bool dependent = false;
+            VTRY(r, dedup_pack_types(dedup.index(), types, dependent));
+            if (dependent)
+                return not_supported_because(n, "temp.variadic",
+                                             "a base-specifier pack expansion "
+                                             "whose length is not known");
+            for (qualified_type t : types) {
+                if (type_table[t.unqualified()].kind != type_kind::class_type)
+                    return not_supported_because(
+                        n, "class.derived",
+                        "a base of __builtin_dedup_pack that is no class");
+                specifiers.append(listed[i]);
+                elements.append(UINT32_MAX);
+                deduplicated.append(t);
+            }
             continue;
         }
         token_index first = listed[i].token(), end = first + 1;
@@ -377,6 +401,7 @@ analysis_result semantic_analysis::base_clause(entity_index c, BaseClause n,
         for (uint32_t e = 0; e < count; e++) {
             specifiers.append(listed[i]);
             elements.append(e);
+            deduplicated.append(qualified_type());
         }
     }
     /* [class.derived]/2: "A class-or-decltype shall denote a (possibly
@@ -394,7 +419,10 @@ analysis_result semantic_analysis::base_clause(entity_index c, BaseClause n,
         token_index id = 0;
         entity_index base = 0;
         analysis_result named = analysis_result::well_formed;
-        {
+        if (deduplicated[si].bits) {
+            base = type_table[deduplicated[si].unqualified()].entity;
+            id = name.first_token();
+        } else {
             expansion_scope scope(*this, elements[si] != UINT32_MAX,
                                   elements[si]);
             named = base_class_name(name, n, base, id);
