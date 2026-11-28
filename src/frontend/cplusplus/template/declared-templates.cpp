@@ -413,6 +413,33 @@ analysis_result semantic_analysis::validate_template_parameters(
             return not_supported_because(
                 p, "temp.param",
                 "a type-constraint on this template parameter");
+        /* [temp.variadic]/7: a parameter pack of this list named in the
+           type-constraint's arguments shall be expanded there (clang:
+           "unexpanded parameter pack"): refused, not analysed */
+        if (x.constraint) {
+            SyntaxRef q = x.constraint;
+            for (token_index t = q.first_token(); t < q.end_token(); t++) {
+                if (tokens[t].kind != token_kind::identifier)
+                    continue;
+                bool expanded =
+                    t + 1 < q.end_token() &&
+                    tokens[t + 1].kind == token_kind::operator_or_punctuator &&
+                    tokens[t + 1].op_or_punc ==
+                        preprocessing_op_or_punc::ELLIPSIS;
+                if (expanded)
+                    continue;
+                for (size_t k = 0; k < i; k++) {
+                    template_parameter_parts earlier;
+                    if (template_parameter_form(parameters[k], earlier) &&
+                        earlier.pack && earlier.named &&
+                        tokens.identifier(earlier.id) == tokens.identifier(t))
+                        return not_supported_because(
+                            p, "temp.variadic",
+                            "a template parameter pack named in a "
+                            "type-constraint and not expanded");
+                }
+            }
+        }
         /* [temp.param]/18: "If a template-parameter is a type-parameter
            with an ellipsis prior to its optional identifier ... then the
            template-parameter is a template parameter pack"; /17 a
