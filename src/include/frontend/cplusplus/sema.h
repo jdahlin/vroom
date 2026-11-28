@@ -3423,6 +3423,10 @@ class semantic_analysis
     analysis_result defaulted_equality(token_index at,
                                        const owned_array<uint32_t> &parameters,
                                        uint32_t &block);
+    analysis_result implicit_friend_equality(entity_index c,
+                                             FunctionDefinition definition,
+                                             SyntaxElement body,
+                                             entity_index f);
     analysis_result friend_function_body(entity_index c,
                                          FunctionDefinition definition,
                                          entity_index f);

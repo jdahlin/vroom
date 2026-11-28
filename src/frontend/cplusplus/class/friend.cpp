@@ -1249,6 +1249,64 @@ entity_index semantic_analysis::friend_defined_by(SyntaxRef n,
     return 0;
 }
 
+/*
+ * [class.compare.default]/5: "If the class definition does not explicitly
+ * declare an == operator function, but declares a defaulted three-way
+ * comparison operator function, an == operator function is declared
+ * implicitly with the same access as the three-way comparison operator
+ * function"; a friend <=> declares a friend == of the same parameters, found
+ * by argument-dependent lookup ([basic.lookup.argdep]/4.3), defaulted as
+ * the <=> is.  The member form is in class-specifier.cpp.
+ */
+analysis_result
+semantic_analysis::implicit_friend_equality(entity_index c,
+                                            FunctionDefinition definition,
+                                            SyntaxElement body, entity_index f)
+{
+    if (entity_table[f].details().implemented !=
+        preprocessing_op_or_punc::SPACESHIP)
+        return analysis_result::well_formed;
+    uint32_t eq_name = operator_name(preprocessing_op_or_punc::EQUAL_EQUAL);
+    entity_index space = enclosing_namespace(c);
+    type_index fn_t = entity_table[f].type.unqualified();
+    const struct type &ft = type_table[fn_t];
+    owned_array<qualified_type> params;
+    for (uint32_t i = 0; i < ft.parameter_count; i++)
+        params.append(type_table.parameters(fn_t)[i]);
+    qualified_type eq_type = qualified_type::make(
+        type_table.function(
+            qualified_type::make(
+                type_table.fundamental(fundamental_type::bool_), cv_none),
+            params.data(), static_cast<uint32_t>(params.size()), false),
+        cv_none);
+    /* a == the class declares (or one of the namespace) of these parameters
+       is the one used */
+    if (entity_index prior = entity_table.find(space, eq_name))
+        if (entity_table[prior].kind == entity_kind::function &&
+            overload_with_parameters(prior, eq_type))
+            return analysis_result::well_formed;
+    entity_index eq = entity_table.make(entity_kind::function, eq_name, space);
+    entity &made = entity_table[eq];
+    made.type = eq_type;
+    made.inline_ = true;
+    made.constexpr_ = entity_table[f].constexpr_;
+    made.defined = true;
+    made.implicit = true;
+    made.operator_function = true;
+    made.set(&entity_details::implemented,
+             preprocessing_op_or_punc::EQUAL_EQUAL);
+    made.exceptions = entity_table[f].exceptions;
+    made.linkage_of_name = linkage::external;
+    if (within_unnamed_namespace(space))
+        made.linkage_of_name = linkage::internal;
+    block_declared.append(eq);
+    befriend(c, eq);
+    /* (defined by the friend declaration, which lowering emits) */
+    friend_definitions.append({definition, eq, c});
+    last_declared = eq;
+    return analyse_function_body(definition, body);
+}
+
 /* /7: the body of a friend defined in class c, in the class's scope: its
    declarator again for the parameters, then the body */
 analysis_result semantic_analysis::friend_function_body(
@@ -1280,6 +1338,8 @@ analysis_result semantic_analysis::friend_function_body(
         if (body.defaulted()) {
             scoped_value<entity_index> compared(defaulted_comparison, c);
             r = analyse_function_body(definition, body);
+            if (r == analysis_result::well_formed)
+                r = implicit_friend_equality(c, definition, body, f);
         } else {
             r = analyse_function_body(definition, body.compound_statement());
         }
