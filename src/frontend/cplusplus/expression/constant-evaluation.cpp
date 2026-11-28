@@ -722,11 +722,13 @@ bool semantic_analysis::splat_call_value(SyntaxRef at, uint32_t node,
     return true;
 }
 
-constness semantic_analysis::evaluate_value(uint32_t node, constant_value &v)
+constness semantic_analysis::evaluate_value(uint32_t node, constant_value &v,
+                                            bool manifestly_constant_evaluated)
 {
     if (semantics[node].evaluation == constness::not_constant)
         return CONST_NOT_CONSTANT;
     constant_evaluation state;
+    state.not_manifest = !manifestly_constant_evaluated;
     reset_evaluation_trace();
     constness c = evaluate_node(state, node, v);
     /* [expr.const]/5.18: an allocation not deallocated in the evaluation:
@@ -4256,6 +4258,8 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
         v = constant_value();
         v.kind = constant_value_kind::integer;
         v.integer = 1;
+        if (state.not_manifest)
+            v.integer = 0;
         return constness::constant;
     }
     /* [ext:gnu_library_builtins] clang evaluates the bit counts */

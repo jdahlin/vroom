@@ -4887,7 +4887,8 @@ class semantic_analysis
                                       constant_value &v, bool &constant);
     /* ... the evaluation alone: constant with the value in v, not_constant,
        or unknown (no refusal recorded) */
-    constness evaluate_value(uint32_t node, constant_value &v);
+    constness evaluate_value(uint32_t node, constant_value &v,
+                             bool manifestly_constant_evaluated = true);
     /* [expr.const]/4: whether a reference's initializer (a binding) designates
        an object of static storage duration, a core constant expression */
     constness evaluate_reference_binding(uint32_t node);
@@ -5022,6 +5023,11 @@ class semantic_analysis
            which need not be manifestly constant-evaluated
            ([expr.const]/14): __builtin_is_constant_evaluated is unknown */
         bool any_expression = false;
+        /* an expression that is not manifestly constant-evaluated
+           ([expr.const]/14) but which the front end folds as clang does (an
+           if condition): __builtin_is_constant_evaluated is false
+           ([meta.const.eval]/1) */
+        bool not_manifest = false;
         /* for the claims (evaluate_analysed_expressions): a function whose
            body begins after this token is not defined yet where the claim
            is placed ([expr.const]/5.3); 0: every body counts */
