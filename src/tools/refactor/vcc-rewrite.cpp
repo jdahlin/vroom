@@ -268,7 +268,12 @@ class RedundantTypedef : public MatchFinder::MatchCallback
         if (!tt)
             return;
         const TagDecl *tag = tt->getDecl();
-        if (!tag->getIdentifier() || tag->getName() != td->getName())
+        // `typedef struct { ... } X;`: the typedef names the type for linkage,
+        // so `struct X { ... };` is the same type
+        bool anonymous =
+            !tag->getIdentifier() && tag->getTypedefNameForAnonDecl() == td;
+        if (!anonymous &&
+            (!tag->getIdentifier() || tag->getName() != td->getName()))
             return;
         // the name must end the declaration: `} X;`, not `} X, *XP;`
         Token next;
@@ -303,6 +308,15 @@ class RedundantTypedef : public MatchFinder::MatchCallback
                   CharSourceRange::getCharRange(td->getBeginLoc(),
                                                 kw_end.getLocWithOffset(n)),
                   "");
+        if (anonymous) {
+            if (!defined_here)
+                return;
+            // the name after the keyword: `struct X {`
+            SourceLocation after_kw =
+                Lexer::getLocForEndOfToken(def->getBeginLoc(), 0, sm, lo);
+            edits.add(sm, CharSourceRange::getCharRange(after_kw, after_kw),
+                      (" " + td->getName()).str());
+        }
         // from after the tag (its '}' or its name) through the typedef's name
         SourceLocation tag_end;
         if (defined_here)

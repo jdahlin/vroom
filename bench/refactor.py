@@ -312,9 +312,14 @@ def tidy(args):
         check(args, mapping)
     if args.commit and touched:
         line = 'bench/refactor.py ' + ' '.join(shlex.quote(a) for a in sys.argv[1:])
-        msg = (f'refactor: clang-tidy {args.checks} on {" ".join(args.paths) or "src"}\n\n'
-               f'Made by\n\n    {line}\n\nrerun it after a rebase instead of merging.  '
-               f'Checked: build, symbols, vcc-same.py, vcc-ctests.py.\n')
+        tool_name = 'vcc-rewrite' if args.cmd == 'rewrite' else 'clang-tidy'
+        title = args.title or f'{tool_name} {args.checks} on {" ".join(args.paths) or "src"}'
+        why = (args.reason.strip() + '\n\n') if args.reason else ''
+        msg = (f'{title}\n\n{why}'
+               f'Made by src/tools/refactor/migrate.sh with\n\n    {line}\n\n'
+               f'After a rebase, rerun it instead of merging.  Checked: unity build,\n'
+               f'cplusplus-check, defined symbols, vcc-same.py ({args.modes or "all modes"}),\n'
+               f'vcc-ctests.py --suite vcc.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n')
         # the pre-commit hook may reformat a line clang-format left and abort
         # the commit: take its edits and commit again (the hook checks again)
         if run(['git', 'commit', '-q', '-a', '-m', msg], cwd=R).returncode:
@@ -336,6 +341,8 @@ def main():
         p.add_argument('--commit', action='store_true')
         p.add_argument('--dry-run', action='store_true', help='count edits and findings, change nothing')
         p.add_argument('--rule-arg', action='append', help='an option for vcc-rewrite (--map=FILE)')
+        p.add_argument('--reason', help='why: the commit message body')
+        p.add_argument('--title', help='the commit message title')
         p.add_argument('--then', help='a shell command run after the edits, before formatting')
     c = sub.add_parser('check')
     c.add_argument('--rename-map')
