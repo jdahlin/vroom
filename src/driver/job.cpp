@@ -375,6 +375,8 @@ static void driver_job_compile(struct driver_job *job, pp *p,
         .no_seh = job->no_seh,
         .dbg_name = job->main_file,
         .tlsmodel = job->tls_model,
+        .default_visibility = job->default_visibility,
+        .inlines_hidden = job->inlines_hidden,
         .pic = job->target_win64 ? 0
                : job->pic        ? 2
                : job->pie        ? 1

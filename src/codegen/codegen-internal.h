@@ -289,7 +289,7 @@ typedef struct codegen_unit {
     _Atomic uint8_t *claimed;      /* per sym: queued for emission */
     _Atomic uint8_t *strings_done; /* per string: emitted */
     _Atomic uint8_t *
-        symbol_referenced; /* per sym: referenced (for .weak of undefined syms) */
+        symbol_referenced; /* per sym: referenced (.weak/.hidden of undefined syms) */
     _Atomic uint8_t *
         refptr; /* WIN64, per sym: reached through .refptr.NAME (the stub in the tail) */
     _Atomic uint8_t
@@ -672,8 +672,9 @@ typedef struct codegen_context {
     uint32_t
         asm_statement_count; /* inline asm statements emitted in it so far (%=) */
     uint32_t *cases;         /* scratch for switch case collection */
-    uint32_t
-        *weak_references; /* weak undefined syms this thread referenced first */
+    uint32_t *
+        weak_references; /* weak undefined syms, and undefined ones with a visibility
+                             attribute, this thread referenced first */
     uint32_t weak_reference_count;
     uint32_t case_count;
     uint32_t *jump_table_labels, jump_table_label_count,
@@ -1402,6 +1403,8 @@ VPRIV void a64_function_finish(
     uint32_t
         s); /* arch/a64/codegen/func.cpp: optimise, lay out and print the records */
 VPRIV bool codegen_symbol_needs_got(cc *c, uint32_t ref);
+VPRIV int codegen_symbol_visibility(
+    cc *c, uint32_t s); /* STV_*: attribute, pragma, -fvisibility= */
 enum { WIN64_IMP = 1, WIN64_REFPTR };
 VPRIV int sym_win64_indirect(
     cc *c, uint32_t ref); /* Windows: __imp_NAME, .refptr.NAME or direct (0) */

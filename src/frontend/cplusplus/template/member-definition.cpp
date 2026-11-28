@@ -801,6 +801,8 @@ analysis_result semantic_analysis::define_template_member(uint32_t member,
     if (r == analysis_result::well_formed) {
         /* (a static data member of a class template is weak and emitted
            where used, as an inline variable: [basic.def.odr]/13) */
+        if (!entity_table[defined].inline_)
+            entity_table[defined].inline_for_linkage = true;
         entity_table[defined].inline_ = true;
         return r;
     }

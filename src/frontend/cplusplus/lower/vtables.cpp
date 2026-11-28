@@ -58,6 +58,8 @@ uint32_t c_lowering::vtable(entity_index k, token_index at)
     uint32_t s = ast_builder_symbol(c, AST_SYMBOL_VARIABLE, name.data(),
                                     name.size(), array, storage, flags, 0);
     vtables[k] = s;
+    if (!class_internal(k))
+        class_symbol_visibility(analysis.entity_table[k].type.unqualified(), s);
     ast_builder_toplevel(c, s);
     if (here) {
         table_spec t;
@@ -639,6 +641,8 @@ uint32_t c_lowering::vtt_define(entity_index k, uint32_t table, int storage,
     uint32_t s = ast_builder_symbol(c, AST_SYMBOL_VARIABLE, name.data(),
                                     name.size(), array, storage, flags, 0);
     vtts[k] = s;
+    if (storage != AST_STORAGE_STATIC)
+        class_symbol_visibility(analysis.entity_table[k].type.unqualified(), s);
     ast_builder_toplevel(c, s);
     if (storage == AST_STORAGE_EXTERN)
         return s;

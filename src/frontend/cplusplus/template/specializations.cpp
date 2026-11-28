@@ -1742,8 +1742,8 @@ analysis_result semantic_analysis::member_explicit_instantiation(
     }
     if (!m.has_id || !m.qualifier || m.literal_operator || defaults ||
         s.typedef_ || s.static_ || s.extern_ || s.inline_ || s.constexpr_ ||
-        s.gnu_flags || m.gnu_flags || s.aligned || m.aligned || s.section ||
-        m.section || m.asm_label)
+        ((s.gnu_flags | m.gnu_flags) & ~gnu_default_visibility) || s.aligned ||
+        m.aligned || s.section || m.section || m.asm_label)
         return not_supported_because(
             n, "temp.explicit",
             "a member instantiation with unhandled specifiers or declarator");

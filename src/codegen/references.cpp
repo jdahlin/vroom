@@ -38,8 +38,12 @@ VPRIV void codegen_reference_claim(codegen_context *e, uint32_t ref)
         uint32_t s = codegen_symbol_canonical(c, CODEGEN_REFERENCE_INDEX(ref));
         const sym *y = &c->syms[s];
 
-        if (unlikely((y->flags & AST_SYMBOL_FLAG_WEAK) &&
-                     !(y->flags & AST_SYMBOL_FLAG_DEFINED)) &&
+        /* an undefined symbol the tail names: .weak, or an explicit .hidden/.protected (clang
+           marks the undefined symbol so; a definition's header says it otherwise) */
+        if (!(y->flags & AST_SYMBOL_FLAG_DEFINED) &&
+            ((y->flags & AST_SYMBOL_FLAG_WEAK) ||
+             (!(y->flags & AST_SYMBOL_FLAG_TENTATIVE) &&
+              codegen_symbol_attributes(c, s)->visibility)) &&
             !atomic_load_explicit(&E->symbol_referenced[s],
                                   memory_order_relaxed) &&
             !atomic_exchange(&E->symbol_referenced[s], 1))

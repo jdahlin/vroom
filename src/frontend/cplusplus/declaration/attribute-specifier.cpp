@@ -1004,10 +1004,28 @@ bool semantic_analysis::attribute_arguments_are_messages(SyntaxElement c) const
 
 /* a class-head's attribute-specifier-seq, attribute-specifier or
    gnu-attribute-specifier at c of attributes without effect only */
+bool semantic_analysis::has_visibility_attribute(SyntaxElement c) const
+{
+    if (c.is_token())
+        return false;
+    for (token_index t = c.first_token(); t < c.end_token(); t++) {
+        if (tokens[t].kind != token_kind::identifier)
+            continue;
+        owned_buffer spelling;
+        tokens.spelling(t, spelling.get());
+        const char *name;
+        size_t length;
+        attribute_name(spelling, &name, &length);
+        if (name_is(name, length, "visibility"))
+            return true;
+    }
+    return false;
+}
+
 bool semantic_analysis::class_head_attributes_without_effect(
     SyntaxElement c) const
 {
-    if (c.is_token())
+    if (c.is_token() || has_visibility_attribute(c))
         return false;
     if (c.is(syntax_kind::gnu_attribute_specifier))
         return gnu_attributes_without_effect(c);
