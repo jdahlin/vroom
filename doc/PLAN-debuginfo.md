@@ -84,6 +84,25 @@ registers; D3 changes that and measures run time and compile time.
 7. Check on Windows (winedbg), C++ on arm64, and COFF weak functions.
 8. D5: optimized code (location lists).
 
+## Lexical blocks: design (not started)
+
+A block that declares something becomes `DW_TAG_lexical_block` holding its
+variables, with `DW_AT_ranges`.  The ranges come from the line rows, which
+every code path already carries through its passes, rather than from new
+markers in four emitters:
+
+1. The front ends record each such block's source extent (`{` to `}`) and
+   its locals (C: `frontend/c/statement.cpp`; C++: the lowering's blocks).
+2. Where a function's `.loc` rows are printed (x86-64 and arm64, text and
+   direct objects), each row also gets a local label when `-g -O0`.
+3. A block's ranges are the unions of [row, next row) over the rows whose
+   location lies inside its extent; nested blocks nest.
+
+Open: rows are per statement, so code between a block's `{` and its first
+row falls in the enclosing block; a macro's rows have the expansion's
+location.  Validate with `debug-values.py`: two blocks with a variable of
+one name, a stop in each.
+
 ## Validation
 
 `llvm-dwarfdump --verify` (`bench/vcc-dwarf.py`), the entries compared with
