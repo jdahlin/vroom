@@ -1384,6 +1384,10 @@ semantic_analysis::dependent_pack_element(SyntaxElement pattern)
 analysis_result semantic_analysis::template_id_arguments(
     SyntaxRef id, template_ref ct, owned_array<template_argument> &arguments)
 {
+    /* (taken by this template-id alone, not the ones in its arguments) */
+    owned_array<bool> *failed = failed_arguments;
+    failed_arguments = nullptr;
+    bool any_failed = false;
     /* [temp.param]/17: a template-id naming the argument of a template
        template-parameter that has defaults takes them */
     template_ref formal = bound_template_template_of(id);
@@ -1580,10 +1584,23 @@ analysis_result semantic_analysis::template_id_arguments(
                                                  "the template has parameters");
                 template_argument v;
                 analysis_result r = analysis_result::well_formed;
-                {
+                substitution_mark mark = mark_substitution();
+                if (failed && mentions_invalid_parameter(a))
+                    r = analysis_result::ill_formed;
+                else {
                     expansion_scope scope(*this, expansion[w], k, true);
                     r = template_argument_for(id, ct, position, a,
                                               arguments.data(), v);
+                }
+                if (failed && r == analysis_result::ill_formed &&
+                    position < pack && undo_substitution(mark)) {
+                    /* [temp.constr.atomic]/3: this one only */
+                    while (failed->size() < count)
+                        failed->append(false);
+                    (*failed)[position] = true;
+                    any_failed = true;
+                    v = template_argument();
+                    r = analysis_result::well_formed;
                 }
                 if (r != analysis_result::well_formed)
                     return r;
@@ -1600,6 +1617,10 @@ analysis_result semantic_analysis::template_id_arguments(
     owned_array<bool> set;
     for (uint32_t i = 0; i < count; i++)
         set.append(i < arguments.size() || i == pack);
+    if (any_failed && arguments.size() < count)
+        return not_supported_because(id, "temp.constr.atomic",
+                                     "an argument that failed to substitute "
+                                     "before a defaulted one");
     while (arguments.size() < count)
         arguments.append(template_argument());
     if (pack < count)

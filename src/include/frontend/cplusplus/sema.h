@@ -8243,6 +8243,19 @@ class semantic_analysis
     /* the concept-ids whose satisfaction is being decided
        ([temp.constr.atomic]/3), the concept where class_template is */
     owned_array<class_matching> concepts_in_progress;
+    /* [temp.constr.atomic]/3: where set, the next template_id_arguments
+       keeps going past an argument whose substitution fails (taken back,
+       a placeholder) and marks its position here: the concept-id's atomic
+       constraints that use that parameter are not satisfied, the others
+       are checked (concept_id) */
+    owned_array<bool> *failed_arguments = nullptr;
+    /* the parameters of concepts bound to such an argument, in scope */
+    owned_array<entity_index> invalid_parameters;
+    bool mentions_invalid_parameter(SyntaxElement e);
+    /* the tokens of the atomic constraint being checked: a concept-id that
+       is all of it (not an operand of ! or ==) is its own normal form */
+    token_index atom_first = 0, atom_end = 0;
+    bool concept_id_is_atom(SyntaxRef n) const;
     struct class_matching_scope {
         owned_array<class_matching> &list;
         class_matching_scope(owned_array<class_matching> &l, template_ref t,
