@@ -2486,6 +2486,7 @@ class semantic_analysis
     /* [class.mem]/10: whether a member or base of the class has a default
        member initializer (value-initialization is more than zeros) */
     bool has_default_member_initializer(entity_index c) const;
+    bool default_initializers_name_nothing(entity_index c) const;
     bool has_mutable_subobject(qualified_type type) const;
     /* [cmp.categories]: the values of a comparison category's less,
        equivalent, greater and unordered (a strong ordering's unordered:

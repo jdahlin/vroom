@@ -896,6 +896,27 @@ bool semantic_analysis::has_default_member_initializer(entity_index c) const
     return false;
 }
 
+/* whether every default member initializer of class c, and of the classes
+   of its members, has only literals and operators (initializer_names_nothing):
+   none reads a member, or anything, before its lifetime */
+bool semantic_analysis::default_initializers_name_nothing(entity_index c) const
+{
+    const entity &k = entity_table[c];
+    for (uint32_t i = 0; i < k.member_count; i++) {
+        const entity &m = entity_table[class_members[k.first_member + i]];
+        if (m.details().default_initializer &&
+            !initializer_names_nothing(m.details().default_initializer))
+            return false;
+        const struct type *t = &type_table[m.type.unqualified()];
+        while (t->kind == type_kind::array)
+            t = &type_table[t->operand.unqualified()];
+        if (t->kind == type_kind::class_type && t->entity != c &&
+            !default_initializers_name_nothing(t->entity))
+            return false;
+    }
+    return true;
+}
+
 /* [dcl.init.aggr]/4: whether an element of an initializer list is the
    member's: all but an unnamed bit-field ([class.bit]/2) */
 bool semantic_analysis::initializer_member(entity_index member) const
@@ -1079,6 +1100,12 @@ constness semantic_analysis::evaluate_initialization(constant_evaluation &state,
     bool zero = init == zero_initializer || init == zero_fill ||
                 (init && semantics[init].kind == semantic_kind::zero);
     const struct type record = type_table[t.unqualified()];
+    /* [ext:clang_atomic] _Atomic(T) (std::atomic's member) is initialized
+       as T is; no constant expression reads it (its loads are not
+       constexpr) */
+    if (record.kind == type_kind::atomic)
+        return evaluate_initialization(state, record.operand, init, read_only,
+                                       place);
     if (record.kind == type_kind::lvalue_reference ||
         record.kind == type_kind::rvalue_reference) {
         /* [dcl.init.ref]: the reference is the pointer to the object it
@@ -2148,6 +2175,20 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             state.designating++;
             c = evaluate_object(state, x.a, discarded_object);
             state.designating--;
+            state.reading = outer_reading;
+        } else if (semantics[x.a].category != value_category::prvalue &&
+                   type_table[semantics[x.a].type.unqualified()].kind ==
+                       type_kind::class_type) {
+            /* (a variable of class type, an empty parameter's static
+               member func.kBench8: designated as a member call's object
+               is, nothing of it read) */
+            uint32_t outer_reading = state.reading;
+            bool outer_call_object = state.member_call_object;
+            uint32_t discarded_object = 0;
+            state.reading = 0;
+            state.member_call_object = true;
+            c = evaluate_object(state, x.a, discarded_object);
+            state.member_call_object = outer_call_object;
             state.reading = outer_reading;
         } else {
             /* (a discarded operand is not part of the read) */
@@ -4204,9 +4245,25 @@ void semantic_analysis::analyse_postponed_body(entity_index f)
 {
     if (entity_table[f].definition)
         return;
-    for (entity_index d = defining_class; d; d = entity_table[d].enclosing)
+    /* [class.mem]/7: a member function's body is a complete-class context,
+       analysed once its class is complete; [temp.inst]/11, [impl.clang]: a
+       static member function of a class template's specialization being
+       instantiated is defined on demand from the template's definition
+       (Highway's using LargerD = CappedTag<LargerT, MaxUnitLanes()>) */
+    entity_index of = entity_table[f].enclosing;
+    bool on_demand = !entity_table[f].nonstatic_member &&
+                     entity_table[of].kind == entity_kind::class_type &&
+                     entity_table[of].instantiation;
+    for (entity_index d = defining_class; d && !on_demand;
+         d = entity_table[d].enclosing)
         if (d == entity_table[f].enclosing)
             return;
+    /* (its body still among the class's, taken out and analysed now, as a
+       placeholder return type's is) */
+    if (on_demand && defining_bodies && of == defining_bodies_class) {
+        deduce_member_body_now(f);
+        return;
+    }
     /* a function template's specialization whose definition was not
        needed where it was named (an unevaluated operand, instantiate): a
        constant evaluation needs it ([temp.inst]/5, [expr.const]/11) */
@@ -4268,7 +4325,8 @@ void semantic_analysis::analyse_postponed_body(entity_index f)
             continue;
         }
         bool still_defining = false;
-        for (entity_index d = defining_class; d; d = entity_table[d].enclosing)
+        for (entity_index d = defining_class; d && !on_demand;
+             d = entity_table[d].enclosing)
             if (d == b.c)
                 still_defining = true;
         if (still_defining)

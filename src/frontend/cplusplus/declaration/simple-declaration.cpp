@@ -831,7 +831,9 @@ analysis_result semantic_analysis::alias_type(SyntaxRef n, qualified_type &type)
 
 analysis_result semantic_analysis::alias_declaration(AliasDeclaration n)
 {
-    if (defining_class)
+    /* (a member alias goes the class's way; one at block scope in a
+       member function's body is a local typedef, [dcl.typedef]/2) */
+    if (defining_class && !function_state.active)
         return not_supported_because(n, "class.mem",
                                      "an alias-declaration in a class here");
     qualified_type type;
@@ -1427,7 +1429,7 @@ analysis_result semantic_analysis::default_initialize_variable(
         VTRY(r, construct(declaration, object, none, 0, value));
         /* (an implicit constructor's default member initializers may use
            a member before its lifetime, which the evaluator does not
-           see) */
+           see: unless they name nothing, `uint32_t bits_ = 0;`) */
         bool written = false;
         for (entity_index k = entity_table[record].details().first_constructor;
              k; k = entity_table[k].details().next_constructor)
@@ -1436,7 +1438,8 @@ analysis_result semantic_analysis::default_initialize_variable(
                         .parameter_count ==
                     entity_table[k].details().default_arguments)
                 written = true;
-        if (constexpr_variable && entity_table[e].automatic && !written)
+        if (constexpr_variable && entity_table[e].automatic && !written &&
+            !default_initializers_name_nothing(record))
             return not_supported_because(
                 declaration, "dcl.init",
                 "a constexpr local default-initialized by an implicit "
