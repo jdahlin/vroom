@@ -1391,6 +1391,13 @@ class ListDecls : public MatchFinder::MatchCallback
         auto *d = m.Nodes.getNodeAs<NamedDecl>("decl");
         if (!d || !d->getIdentifier() || d->isImplicit())
             return;
+        // an enumerator of an enum inside a function or class is not the module's name
+        if (auto *ec = dyn_cast<EnumConstantDecl>(d))
+            if (!cast<Decl>(ec->getDeclContext())
+                     ->getDeclContext()
+                     ->getRedeclContext()
+                     ->isFileContext())
+                return;
         SourceLocation loc = sm.getExpansionLoc(d->getLocation());
         auto file = sm.getFilename(loc);
         if (file.empty())
@@ -1531,6 +1538,9 @@ class Rename : public MatchFinder::MatchCallback
                         return;
                     }
                 }
+                // another module's entity of the same name: not this one
+                if (!declared_in_module(sm, d))
+                    return;
                 if (i != std::string::npos) {
                     note(
                         sm, at,
@@ -1555,7 +1565,7 @@ class Rename : public MatchFinder::MatchCallback
                 !d->getDeclContext()->getRedeclContext()->isFileContext())
                 return;
             auto *n = d->getIdentifier() ? map.find(d->getName()) : nullptr;
-            if (n && !r->hasQualifier())
+            if (n && !r->hasQualifier() && declared_in_module(sm, d))
                 name_at(sm, r->getLocation(), *n, d->getName());
             return;
         }
@@ -1578,11 +1588,24 @@ class Rename : public MatchFinder::MatchCallback
             }
             if (!d || !d->getIdentifier())
                 return;
-            if (auto *n = map.find(d->getName())) {
+            if (auto *n = map.find(d->getName());
+                n && declared_in_module(sm, d)) {
                 name_at(sm, at, *n, d->getName());
                 forward_declare(m, *tl, d, *n);
             }
         }
+    }
+
+    // the entity is the module's: a declaration of it in the module's files
+    // (another module's STV_DEFAULT of the same name is not)
+    bool declared_in_module(const SourceManager &sm, const Decl *d)
+    {
+        for (const Decl *r : d->redecls()) {
+            SourceLocation at = sm.getExpansionLoc(r->getLocation());
+            if (in_module_files(sm.getFilename(at)))
+                return true;
+        }
+        return false;
     }
 
     // `struct vir_function *f` as the type's first declaration (C allows it in

@@ -91,6 +91,11 @@ def make_map(module, decls_path):
                             and not any(name.startswith(p) for p in prefixes)):
                         public.setdefault(name, kind)
     out = {}
+    for name, kind in list(public.items()):
+        if name == ns and kind in ('type', 'typedef'):
+            # struct pp in namespace pp would make pp::x look inside the struct
+            out[name] = f'{ns}::Context'
+            del public[name]
     for name, (kind, rest) in sorted(mine.items()):
         new = camel(rest) if kind in ('type', 'typedef') else rest
         if new in taken and new != name:
@@ -98,11 +103,13 @@ def make_map(module, decls_path):
             print(f'namespace.py: {name} keeps its prefix: {new} is taken', file=sys.stderr)
             new = name
         out[name] = f'{ns}::{new}'
+    # vcc-rewrite qualifies a reference only to the module's own entity, so a
+    # name another module also defines (ELF's STV_DEFAULT) can be in the map
     for name in sorted(enumerators):
-        if name not in out and name not in outside:
+        if name not in out:
             out[name] = f'{ns}::{name}'
     for name, kind in sorted(public.items()):
-        if name not in out and name != 'main' and name not in outside:
+        if name not in out and name != 'main':
             out[name] = f'{ns}::{name}'
     # the prefixes a ## may build a name from: those where every name of the
     # tree that starts with it is the module's and only gains the namespace
@@ -228,7 +235,7 @@ def wrap(module):
         for name in sorted(files):
             path = os.path.join(dirpath, name)
             rel = os.path.relpath(path, SRC)
-            if (name.endswith(('.cpp', '.h', '.inc')) and any(rel.startswith(d) for d in dirs)
+            if (name.endswith(('.cpp', '.h')) and any(rel.startswith(d) for d in dirs)
                     and not rel.startswith('test/') and os.path.normpath(path) not in asm and wrap_file(path, ns)):
                 n += 1
     print(f'namespace.py: {n} files of {module} wrapped in namespace {ns}', file=sys.stderr)
@@ -241,7 +248,8 @@ def main():
         # the files wrap() puts in the namespace, as clang names them (relative
         # to src/, or absolute)
         dirs = MODULES[sys.argv[2]][2]
-        print('(^|/src/)(' + '|'.join(re.escape(d) for d in dirs) + ')')
+        # .inc fragments are not wrapped, so not the module's for the rename
+        print('(^|/src/)(' + '|'.join(re.escape(d) for d in dirs) + ')[^.]*[.](cpp|h)$')
     elif len(sys.argv) == 3 and sys.argv[1] == 'wrap':
         wrap(sys.argv[2])
     else:
