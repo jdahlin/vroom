@@ -85,6 +85,8 @@ analysis_result semantic_analysis::operand_value(SyntaxRef at,
                           "that result can be used only as the operand for "
                           "the function call operator ()",
                           "expr.mptr.oper");
+    /* [ext:gnu_vector_size] an operand's value: no xvalue any more */
+    m.xvalue_lane = false;
     if (m.category == value_category::prvalue)
         return analysis_result::well_formed;
     const struct type record = type_table[m.type.unqualified()];

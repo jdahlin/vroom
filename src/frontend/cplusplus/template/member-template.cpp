@@ -288,6 +288,7 @@ analysis_result semantic_analysis::member_function_template(
             record.default_arguments++;
     }
     record.gnu_flags = gnu_flags;
+    record.enable_if = enable_if_joined(s.enable_if, m.enable_if);
     record.abi_tag = abi_tag;
     if (defines)
         record.definition = definition;

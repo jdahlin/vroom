@@ -603,6 +603,41 @@ struct exception_specification {
 };
 
 /*
+ * [impl.clang] one term of the condition of clang's enable_if, which a
+ * function's symbol has as written ([abi:expressions]): a condition is its
+ * terms in prefix order, the order they are mangled in
+ */
+enum class enable_if_term_kind : uint8_t {
+    /* a literal, enumerator, sizeof or alignof: type and value */
+    literal,
+    /* a variable or function named: entity */
+    external,
+    /* the operator op, of one or two operands */
+    prefix_operator,
+    binary_operator,
+    conditional,
+    /* a form whose mangling is not written: no symbol */
+    unmangled
+};
+
+struct enable_if_term {
+    enable_if_term_kind kind = enable_if_term_kind::unmangled;
+    SyntaxElement op;
+    qualified_type type;
+    /* a literal's value: its magnitude, negative before a negative one */
+    uint64_t value = 0;
+    bool negative = false;
+    entity_index entity = 0;
+};
+
+/* one attribute's condition, enable_if_terms[first .. first + count), and
+   the function's one before it (plus one, 0 at the first) */
+struct enable_if_condition {
+    uint32_t previous = 0;
+    uint32_t first = 0, count = 0;
+};
+
+/*
  * The members of an entity that few entities set (under 2% of a large
  * translation unit's records set any one of them): made on the entity's first
  * write to one (entity::edit), and until then read as the defaults
@@ -610,6 +645,9 @@ struct exception_specification {
  * make a new record, so a reference to details() is not held across one.
  */
 struct entity_details {
+    /* a function with clang's enable_if (gnu_enable_if): its conditions
+       (semantic_analysis::enable_if_chains, plus one), 0 if none */
+    uint32_t enable_if = 0;
     /* more than one entity record refers to this: a write makes a copy */
     bool shared = false;
     /* the subclause whose missing rules made the declaration that
@@ -684,6 +722,11 @@ struct entity_details {
     /* a class: the alignment its alignment-specifiers ask for, 0 if none
        ([dcl.align]) */
     uint32_t requested_alignment = 0;
+    /* a class or enumeration: [ext:gnu_attributes] the aligned of a
+       typedef-name of its own name ([dcl.typedef]/3: typedef struct s
+       { } s;), which the name has and an elaborated-type-specifier does
+       not; 0 if none */
+    uint32_t self_typedef_alignment = 0;
     /* an unnamed class: [dcl.typedef]/9 "the first typedef-name declared
        by the declaration to be that class type ... is used to denote the
        class type ... for linkage purposes only" */
@@ -1608,6 +1651,12 @@ struct expression_meaning {
     /* a glvalue that designates a bit-field ([class.bit]), or the value
        read from one: its width (0: not a bit-field), for [conv.prom]/5 */
     uint16_t bit_field_width = 0;
+    /* [ext:gnu_vector_size] a lane of a vector rvalue: an xvalue to
+       decltype ([dcl.type.decltype]/1), as clang has it, of the cv of the
+       vector.  category is prvalue: a lane is no object a reference binds
+       (clang reads it first), so every other use reads it */
+    bool xvalue_lane = false;
+    uint8_t xvalue_lane_cv = 0;
     /* the expression in the semantic tree, with the conversions applied to
        it so far: 0 while it has none */
     uint32_t node = 0;
@@ -2726,6 +2775,7 @@ class semantic_analysis
         token_index section = 0, abi_tag = 0;
         uint32_t gnu_priority = 0;
         entity_index gnu_cleanup = 0;
+        uint32_t enable_if = 0;
         /* [dcl.align]/5: the strongest alignas before the
            decl-specifier-seq, 0 if none */
         uint64_t alignas_lead = 0;
@@ -2798,6 +2848,7 @@ class semantic_analysis
         token_index section = 0, abi_tag = 0;
         uint32_t gnu_priority = 0;
         entity_index gnu_cleanup = 0;
+        uint32_t enable_if = 0;
         /* mode (gnu_mode): the mode's identifier */
         token_index mode = 0;
         /* vector_size's N, in bytes (gnu_vector_size), 0: none */
@@ -3378,6 +3429,8 @@ class semantic_analysis
         entity_index specialization = 0;
     };
     owned_array<written_binding> written_bindings;
+    owned_array<enable_if_term> enable_if_terms;
+    owned_array<enable_if_condition> enable_if_chains;
     /* (also: bindings of the caller's, which tell the type apart too) */
     type_index
     dependent_written_type(SyntaxRef n, bool every_name = false,
@@ -3481,6 +3534,8 @@ class semantic_analysis
         token_index section = 0, abi_tag = 0;
         uint32_t priority = 0;
         entity_index cleanup = 0;
+        /* enable_if's conditions (enable_if_chains, plus one) */
+        uint32_t enable_if = 0;
         /* mode (gnu_mode): the mode's identifier */
         token_index mode = 0;
         /* vector_size's N, in bytes (gnu_vector_size), 0: none */
@@ -3491,6 +3546,14 @@ class semantic_analysis
         ext_vector_attribute ext_vector;
     };
     analysis_result gnu_attribute_specifier(SyntaxRef n, gnu_attributes &g);
+    /* [impl.clang] enable_if's condition kept for the symbol: appended to
+       chain, which is returned (ext/gnu/attribute.cpp) */
+    analysis_result enable_if_condition_added(SyntaxElement condition,
+                                              uint32_t &chain);
+    /* boolean: e is converted to bool */
+    analysis_result enable_if_condition_terms(SyntaxElement e, bool boolean);
+    /* the conditions of first, then those of second */
+    uint32_t enable_if_joined(uint32_t first, uint32_t second);
     analysis_result add_gnu_abi_tag(SyntaxRef at, token_index literal,
                                     gnu_attributes &g);
     analysis_result gnu_integer_argument(SyntaxRef at, SyntaxElement argument,
@@ -6052,6 +6115,7 @@ class semantic_analysis
         /* a function template: the GNU attributes of its specializations'
            symbols (gnu_function_symbol_flags) and abi_tag */
         uint32_t gnu_flags = 0;
+        uint32_t enable_if = 0;
         token_index abi_tag = 0;
         /* a function template: its trailing parameters with a default
            argument ([dcl.fct.default]/1), its specializations' */
