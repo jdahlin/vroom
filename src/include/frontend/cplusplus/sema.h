@@ -4687,6 +4687,8 @@ class semantic_analysis
                                            gnu_attributes &g);
     analysis_result clang_ext_vector_type(SyntaxRef at, const gnu_attributes &g,
                                           qualified_type &type);
+    analysis_result clang_ext_vector_attribute(SyntaxElement c,
+                                               gnu_attributes &g, bool &is);
     uint64_t vector_layout(const type &record, bool alignment) const;
     uint64_t ext_vector_layout(const type &record, bool alignment) const;
     uint64_t bit_int_layout(uint64_t width, bool alignment) const;

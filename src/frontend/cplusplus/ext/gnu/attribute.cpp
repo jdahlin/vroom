@@ -680,6 +680,36 @@ static bool spelling_is_ext_vector_type(const owned_buffer &spelling)
     return length == 15 && !memcmp(name, "ext_vector_type", 15);
 }
 
+/* [dcl.spec]/1: an attribute-specifier among the decl-specifiers appertains
+   to the type the specifiers before it determine; clang's
+   [[clang::ext_vector_type(N)]] (libc++'s libc, a partial specialization on
+   T [[clang::ext_vector_type(N)]]) is the standard spelling of
+   __attribute__((ext_vector_type(N))).  is: c is exactly that attribute,
+   whose count is then in g. */
+analysis_result semantic_analysis::clang_ext_vector_attribute(SyntaxElement c,
+                                                              gnu_attributes &g,
+                                                              bool &is)
+{
+    is = false;
+    if (!c.is(syntax_kind::attribute_specifier) || c.size() != 5 ||
+        !c[2].is(syntax_kind::attribute) || c[2].size() != 2 ||
+        !c[2][0].is(syntax_kind::attribute_scoped_token) ||
+        c[2][0].size() != 3 || !c[2][0][0].is_token() ||
+        !c[2][0][2].is_token() ||
+        !c[2][1].is(syntax_kind::attribute_argument_clause) ||
+        c[2][1].size() != 3)
+        return analysis_result::well_formed;
+    owned_buffer ns, name;
+    tokens.spelling(c[2][0][0].token(), ns.get());
+    tokens.spelling(c[2][0][2].token(), name.get());
+    if (ns.size() != 5 || memcmp(ns.data(), "clang", 5) ||
+        !spelling_is_ext_vector_type(name) ||
+        !tokens.files.behavior.has(extension::clang_ext_vector_type))
+        return analysis_result::well_formed;
+    is = true;
+    return clang_ext_vector_count(c.index(), c[2][1][1], g);
+}
+
 /* [ext:clang_availability] the attribute at the token is clang's
    availability (or __availability__) */
 bool parser::at_availability()

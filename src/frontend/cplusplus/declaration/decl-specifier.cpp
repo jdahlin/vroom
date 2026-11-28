@@ -1276,6 +1276,8 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
        may change the class's layout) before any class is defined */
     trailing_class_alignment = 0;
     trailing_class_flags = 0;
+    gnu_attributes vector_attribute;
+    bool vector_given = false;
     for (uint32_t i = 0; i < seq.size(); i++) {
         SyntaxElement c = seq[i];
         if (c.is_token() || c.is(syntax_kind::class_specifier,
@@ -1293,6 +1295,16 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                                  syntax_kind::clang_pack_index_specifier,
                                  syntax_kind::placeholder_type_specifier))
             continue;
+        /* [ext:clang_ext_vector_type] [[clang::ext_vector_type(N)]] after
+           the type-specifier: the type is a vector (applied below) */
+        if (c.is(syntax_kind::attribute_specifier)) {
+            bool is = false;
+            VTRY(vr, clang_ext_vector_attribute(c, vector_attribute, is));
+            if (is) {
+                vector_given = true;
+                continue;
+            }
+        }
         /* an attribute specifier has rules unless a class-specifier is
            among the specifiers */
         bool defines_class = false;
@@ -1524,6 +1536,9 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                 s.vector_size_allowed = outer;
                 if (r != analysis_result::well_formed)
                     return r;
+                continue;
+            } else if (vector_given && c.is(syntax_kind::attribute_specifier)) {
+                /* (analysed above) */
                 continue;
             } else
                 return not_supported_because(
@@ -2044,6 +2059,17 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
         VTRY(r, gnu_vector_type(seq, s.vector_bytes, vector));
         type = vector.unqualified();
         s.vector_bytes = 0;
+    }
+    if (vector_given) {
+        /* [ext:clang_ext_vector_type] the attribute appertains to the type
+           the specifiers before it determine ([dcl.spec]/1) */
+        if (!type)
+            return not_supported_because(seq, "ext.clang",
+                                         "an ext_vector_type attribute with "
+                                         "no type to apply to");
+        qualified_type vector = qualified_type::make(type, cv_none);
+        VTRY(r, clang_ext_vector_type(seq, vector_attribute, vector));
+        type = vector.unqualified();
     }
     if (type)
         s.type = add_cv(qualified_type::make(type, cv_none), cv);
