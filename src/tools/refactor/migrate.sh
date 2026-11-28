@@ -39,6 +39,7 @@ make -C src compile-commands >/dev/null
 step patch 01-unreachable-return.patch
 step patch 02-files-compile-alone.patch
 step tidy modernize-use-nullptr
+step rewrite redundant-typedef
 step tidy modernize-use-using
 step tidy google-readability-casting
 step rewrite struct-spelling

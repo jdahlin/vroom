@@ -25,12 +25,19 @@
 #include "clang/ASTMatchers/ASTMatchFinder.h"
 #include "clang/ASTMatchers/ASTMatchers.h"
 #include "clang/Basic/SourceManager.h"
+#include "clang/Frontend/CompilerInstance.h"
+#include "clang/Frontend/FrontendActions.h"
 #include "clang/Lex/Lexer.h"
+#include "clang/Lex/MacroInfo.h"
+#include "clang/Lex/PPCallbacks.h"
+#include "clang/Lex/Preprocessor.h"
 #include "clang/Tooling/CommonOptionsParser.h"
 #include "clang/Tooling/Core/Replacement.h"
 #include "clang/Tooling/ReplacementsYaml.h"
 #include "clang/Tooling/Tooling.h"
 #include "llvm/Support/CommandLine.h"
+#include "llvm/Support/MemoryBuffer.h"
+#include "llvm/Support/Path.h"
 #include "llvm/Support/Regex.h"
 #include "llvm/Support/YAMLTraits.h"
 #include "llvm/Support/raw_ostream.h"
@@ -237,7 +244,343 @@ class StructSpelling : public MatchFinder::MatchCallback
     Edits &edits;
 };
 
+// redundant-typedef -------------------------------------------------------
+// `typedef struct X { ... } X;` to `struct X { ... };` and `typedef struct X
+// X;` to `struct X;`: in C++ the tag is a type name already.  (clang-tidy's
+// modernize-use-using emits overlapping edits for the first form.)
+
+class RedundantTypedef : public MatchFinder::MatchCallback
+{
+  public:
+    explicit RedundantTypedef(Edits &e) : edits(e)
+    {
+    }
+
+    void run(const MatchFinder::MatchResult &m) override
+    {
+        auto &sm = *m.SourceManager;
+        auto &lo = m.Context->getLangOpts();
+        auto *td = m.Nodes.getNodeAs<TypedefDecl>("typedef");
+        if (!td || !edits.may_edit(sm, td->getBeginLoc()) ||
+            td->getBeginLoc().isMacroID() || td->getLocation().isMacroID())
+            return;
+        auto *tt = td->getUnderlyingType()->getAs<TagType>();
+        if (!tt)
+            return;
+        const TagDecl *tag = tt->getDecl();
+        if (!tag->getIdentifier() || tag->getName() != td->getName())
+            return;
+        // the name must end the declaration: `} X;`, not `} X, *XP;`
+        Token next;
+        SourceLocation after =
+            Lexer::getLocForEndOfToken(td->getLocation(), 0, sm, lo);
+        if (Lexer::getRawToken(after, next, sm, lo, true) ||
+            !next.is(tok::semi)) {
+            note(sm, td->getLocation(), "more than one declarator");
+            return;
+        }
+        Token first;
+        if (Lexer::getRawToken(td->getBeginLoc(), first, sm, lo, true) ||
+            !first.is(tok::raw_identifier) ||
+            first.getRawIdentifier() != "typedef") {
+            note(sm, td->getBeginLoc(), "does not start with 'typedef'");
+            return;
+        }
+        // the definition inside the typedef, or a forward declaration
+        const TagDecl *def = tag->getDefinition();
+        bool defined_here =
+            def &&
+            sm.isBeforeInTranslationUnit(td->getBeginLoc(),
+                                         def->getBeginLoc()) &&
+            sm.isBeforeInTranslationUnit(def->getEndLoc(), td->getLocation());
+        SourceLocation kw_end =
+            Lexer::getLocForEndOfToken(td->getBeginLoc(), 0, sm, lo);
+        const char *p = sm.getCharacterData(kw_end);
+        unsigned n = 0;
+        while (p[n] == ' ' || p[n] == '\t')
+            n++;
+        edits.add(sm,
+                  CharSourceRange::getCharRange(td->getBeginLoc(),
+                                                kw_end.getLocWithOffset(n)),
+                  "");
+        // from after the tag (its '}' or its name) through the typedef's name
+        SourceLocation tag_end;
+        if (defined_here)
+            tag_end = Lexer::getLocForEndOfToken(def->getBraceRange().getEnd(),
+                                                 0, sm, lo);
+        else
+            tag_end = Lexer::getLocForEndOfToken(
+                td->getTypeSourceInfo()->getTypeLoc().getEndLoc(), 0, sm, lo);
+        edits.add(sm, CharSourceRange::getCharRange(tag_end, after), "");
+    }
+
+  private:
+    Edits &edits;
+};
+
+// list-decls --------------------------------------------------------------
+// Every declaration at namespace scope in src/: "KIND NAME FILE" per line,
+// for the rename map of a module (src/tools/refactor/namespace-map.py).
+
+class ListDecls : public MatchFinder::MatchCallback
+{
+  public:
+    void run(const MatchFinder::MatchResult &m) override
+    {
+        auto &sm = *m.SourceManager;
+        auto *d = m.Nodes.getNodeAs<NamedDecl>("decl");
+        if (!d || !d->getIdentifier() || d->isImplicit())
+            return;
+        SourceLocation loc = sm.getExpansionLoc(d->getLocation());
+        if (sm.isInSystemHeader(loc))
+            return;
+        auto file = sm.getFilename(loc);
+        if (file.empty())
+            return;
+        const char *kind = "other";
+        if (isa<FunctionDecl>(d))
+            kind = "function";
+        else if (isa<VarDecl>(d))
+            kind = "variable";
+        else if (isa<TagDecl>(d))
+            kind = "type";
+        else if (isa<TypedefNameDecl>(d))
+            kind = "typedef";
+        else if (isa<EnumConstantDecl>(d))
+            kind = "enumerator";
+        bool macro = d->getLocation().isMacroID();
+        std::string line =
+            std::string(kind) + " " + d->getName().str() + " " +
+            std::string(llvm::sys::path::convert_to_slash(file)) +
+            (macro ? " macro" : "");
+        if (printed.insert(line).second)
+            llvm::outs() << line << "\n";
+    }
+
+  private:
+    std::set<std::string> printed;
+};
+
+// rename --------------------------------------------------------------------
+// --map=FILE: "OLD NEW" per line, NEW maybe qualified (ld::symbol_find).  A
+// declaration gets NEW's last component (it is inside the namespace once
+// the module is wrapped); a reference, a type use and a name in a macro body
+// get NEW in full.  A declaration in a file of another module (a forward
+// declaration) is listed: it has to move into the namespace by hand.
+
+static llvm::cl::opt<std::string>
+    map_file("map", llvm::cl::desc("rename map: OLD NEW per line"),
+             llvm::cl::cat(category));
+
+struct RenameMap {
+    std::map<std::string, std::string> names;
+    std::set<std::string> prefixes; // what a ## may build a name from
+    bool load()
+    {
+        auto buf = llvm::MemoryBuffer::getFile(map_file);
+        if (!buf) {
+            llvm::errs() << "vcc-rewrite: " << map_file << ": cannot read\n";
+            return false;
+        }
+        llvm::SmallVector<llvm::StringRef> lines;
+        (*buf)->getBuffer().split(lines, '\n', -1, false);
+        for (auto l : lines) {
+            auto [a, b] = l.trim().split(' ');
+            if (!a.empty() && !b.empty())
+                names[a.str()] = b.trim().str();
+        }
+        return true;
+    }
+    const std::string *find(llvm::StringRef n) const
+    {
+        auto it = names.find(n.str());
+        if (it == names.end())
+            return nullptr;
+        return &it->second;
+    }
+};
+
+static std::string last_component(const std::string &q)
+{
+    auto i = q.rfind("::");
+    if (i == std::string::npos)
+        return q;
+    return q.substr(i + 2);
+}
+
+class Rename : public MatchFinder::MatchCallback
+{
+  public:
+    Rename(Edits &e, const RenameMap &m) : edits(e), map(m)
+    {
+    }
+
+    void run(const MatchFinder::MatchResult &m) override
+    {
+        auto &sm = *m.SourceManager;
+        if (auto *d = m.Nodes.getNodeAs<NamedDecl>("decl")) {
+            auto *n = d->getIdentifier() ? map.find(d->getName()) : nullptr;
+            if (n)
+                name_at(sm, d->getLocation(), last_component(*n), d->getName());
+            return;
+        }
+        if (auto *r = m.Nodes.getNodeAs<DeclRefExpr>("ref")) {
+            auto *d = r->getDecl();
+            auto *n = d->getIdentifier() ? map.find(d->getName()) : nullptr;
+            if (n && !r->hasQualifier())
+                name_at(sm, r->getLocation(), *n, d->getName());
+            return;
+        }
+        if (auto *tl = m.Nodes.getNodeAs<TypeLoc>("type")) {
+            const NamedDecl *d = nullptr;
+            SourceLocation at;
+            if (auto t = tl->getAs<TagTypeLoc>(); !t.isNull()) {
+                d = t.getDecl();
+                at = t.getNameLoc();
+            } else if (auto t = tl->getAs<TypedefTypeLoc>(); !t.isNull()) {
+                d = t.getDecl();
+                at = t.getNameLoc();
+            }
+            if (!d || !d->getIdentifier())
+                return;
+            if (auto *n = map.find(d->getName()))
+                name_at(sm, at, *n, d->getName());
+        }
+    }
+
+    // an identifier written in a file (macro arguments included); one inside a
+    // macro body is the preprocessor callback's
+    void name_at(const SourceManager &sm, SourceLocation loc,
+                 const std::string &text, llvm::StringRef old)
+    {
+        if (loc.isMacroID()) {
+            if (!sm.isMacroArgExpansion(loc))
+                return;
+            loc = sm.getSpellingLoc(loc);
+        }
+        if (!edits.may_edit(sm, loc))
+            return;
+        const char *p = sm.getCharacterData(loc);
+        if (llvm::StringRef(p, old.size()) != old)
+            return;
+        edits.add(sm,
+                  CharSourceRange::getCharRange(
+                      loc, loc.getLocWithOffset(old.size())),
+                  text);
+    }
+
+  private:
+    Edits &edits;
+    const RenameMap &map;
+};
+
+class RenameMacros : public PPCallbacks
+{
+  public:
+    RenameMacros(Edits &e, const RenameMap &m, SourceManager &s)
+        : edits(e), map(m), sm(s)
+    {
+    }
+
+    void MacroDefined(const Token &name, const MacroDirective *md) override
+    {
+        auto *mi = md->getMacroInfo();
+        if (!edits.may_edit(sm, mi->getDefinitionLoc()))
+            return;
+        if (auto *n = map.find(name.getIdentifierInfo()->getName()))
+            put(name, *n);
+        const Token *prev = nullptr;
+        for (const Token &t : mi->tokens()) {
+            if (t.is(tok::hashhash) && prev && prev->getIdentifierInfo())
+                for (auto &[old, _] : map.names)
+                    if (llvm::StringRef(old).starts_with(
+                            prev->getIdentifierInfo()->getName())) {
+                        note(sm, t.getLocation(),
+                             "## may build a renamed name (" + old + ")");
+                        break;
+                    }
+            if (auto *ii = t.getIdentifierInfo())
+                if (auto *n = map.find(ii->getName()))
+                    put(t, *n);
+            prev = &t;
+        }
+    }
+
+  private:
+    void put(const Token &t, const std::string &text)
+    {
+        SourceLocation loc = t.getLocation();
+        if (loc.isMacroID())
+            return;
+        edits.add(sm,
+                  CharSourceRange::getCharRange(
+                      loc, loc.getLocWithOffset(t.getLength())),
+                  text);
+    }
+
+    Edits &edits;
+    const RenameMap &map;
+    SourceManager &sm;
+};
+
+class RenameAction : public ASTFrontendAction
+{
+  public:
+    RenameAction(MatchFinder &f, Edits &e, const RenameMap &m)
+        : finder(f), edits(e), map(m)
+    {
+    }
+    std::unique_ptr<ASTConsumer> CreateASTConsumer(CompilerInstance &ci,
+                                                   StringRef) override
+    {
+        ci.getPreprocessor().addPPCallbacks(
+            std::make_unique<RenameMacros>(edits, map, ci.getSourceManager()));
+        return finder.newASTConsumer();
+    }
+
+  private:
+    MatchFinder &finder;
+    Edits &edits;
+    const RenameMap &map;
+};
+
+struct RenameFactory : public tooling::FrontendActionFactory {
+    RenameFactory(MatchFinder &f, Edits &e, const RenameMap &m)
+        : finder(f), edits(e), map(m)
+    {
+    }
+    std::unique_ptr<FrontendAction> create() override
+    {
+        return std::make_unique<RenameAction>(finder, edits, map);
+    }
+    MatchFinder &finder;
+    Edits &edits;
+    const RenameMap &map;
+};
+
 } // namespace
+
+static int finish(const std::vector<std::string> &sources, Edits &edits,
+                  int status)
+{
+    if (!export_fixes.empty()) {
+        tooling::TranslationUnitReplacements tu;
+        tu.MainSourceFile = sources.empty() ? "" : sources[0];
+        tu.Replacements = edits.list;
+        std::error_code ec;
+        llvm::raw_fd_ostream os(export_fixes, ec);
+        if (ec) {
+            llvm::errs() << "vcc-rewrite: " << export_fixes << ": "
+                         << ec.message() << "\n";
+            return 2;
+        }
+        llvm::yaml::Output yaml(os);
+        yaml << tu;
+    }
+    llvm::errs() << "vcc-rewrite: " << rule_name << ": " << edits.list.size()
+                 << " edits\n";
+    return status;
+}
 
 int main(int argc, const char **argv)
 {
@@ -278,29 +621,39 @@ int main(int argc, const char **argv)
             &cond);
     } else if (rule_name == "struct-spelling") {
         finder.addMatcher(typeLoc(loc(tagType())).bind("type"), &spell);
+    } else if (rule_name == "redundant-typedef") {
+        static RedundantTypedef rt(edits);
+        finder.addMatcher(typedefDecl().bind("typedef"), &rt);
+    } else if (rule_name == "list-decls") {
+        static ListDecls list;
+        finder.addMatcher(namedDecl(anyOf(hasDeclContext(translationUnitDecl()),
+                                          hasDeclContext(namespaceDecl()),
+                                          enumConstantDecl()))
+                              .bind("decl"),
+                          &list);
+    } else if (rule_name == "rename") {
+        static RenameMap map;
+        if (!map.load())
+            return 2;
+        static Rename rename(edits, map);
+        finder.addMatcher(
+            namedDecl(anyOf(functionDecl(), varDecl(hasGlobalStorage()),
+                            tagDecl(), typedefNameDecl()),
+                      unless(hasParent(declStmt())))
+                .bind("decl"),
+            &rename);
+        finder.addMatcher(declRefExpr().bind("ref"), &rename);
+        finder.addMatcher(
+            typeLoc(anyOf(loc(tagType()), loc(typedefType()))).bind("type"),
+            &rename);
+        RenameFactory factory(finder, edits, map);
+        int status = tool.run(&factory);
+        return finish(parser->getSourcePathList(), edits, status);
     } else {
         llvm::errs() << "vcc-rewrite: unknown rule '" << rule_name
                      << "' (conditional-to-if, struct-spelling)\n";
         return 2;
     }
     int status = tool.run(tooling::newFrontendActionFactory(&finder).get());
-    if (!export_fixes.empty()) {
-        tooling::TranslationUnitReplacements tu;
-        tu.MainSourceFile = parser->getSourcePathList().empty()
-                                ? ""
-                                : parser->getSourcePathList()[0];
-        tu.Replacements = edits.list;
-        std::error_code ec;
-        llvm::raw_fd_ostream os(export_fixes, ec);
-        if (ec) {
-            llvm::errs() << "vcc-rewrite: " << export_fixes << ": "
-                         << ec.message() << "\n";
-            return 2;
-        }
-        llvm::yaml::Output yaml(os);
-        yaml << tu;
-    }
-    llvm::errs() << "vcc-rewrite: " << rule_name << ": " << edits.list.size()
-                 << " edits\n";
-    return status;
+    return finish(parser->getSourcePathList(), edits, status);
 }

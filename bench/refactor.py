@@ -29,7 +29,7 @@ build/refactor/base.  After the edits `check` runs:
 --commit commits the result with this command line in the message, so after
 a rebase the commit is made again by rerunning it, not merged.
 """
-import argparse, json, os, re, shlex, shutil, subprocess, sys, tempfile
+import argparse, collections, json, os, re, shlex, shutil, subprocess, sys, tempfile
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = f'{R}/src'
@@ -259,6 +259,27 @@ def tidy(args):
                                 'ReplacementText': r['ReplacementText']}
     if conflicts:
         print(f'refactor: {conflicts} edits disagree with another at the same place; the first kept')
+    # overlapping edits (one check's fix covering another's) cannot both apply:
+    # drop both and list them for hand work
+    by_file = collections.defaultdict(list)
+    for key in merged_reps:
+        by_file[key[0]].append(key)
+    dropped = set()
+    for path, keys in by_file.items():
+        keys.sort(key=lambda k: (k[1], k[2]))
+        end, last = -1, None
+        for k in keys:
+            if k[1] < end or (k[1] == end and k[2] == 0 and last and last[2] == 0):
+                dropped.update((k, last))
+            if k[1] + k[2] > end:
+                end, last = k[1] + k[2], k
+    if dropped:
+        with open(f'{WORK}/overlaps.txt', 'w') as f:
+            for k in sorted(dropped):
+                f.write(f'{os.path.relpath(k[0], R)}: offset {k[1]} length {k[2]}\n')
+        print(f'refactor: {len(dropped)} overlapping edits left out ({WORK}/overlaps.txt)')
+        for k in dropped:
+            del merged_reps[k]
     for name in os.listdir(fixdir):
         os.unlink(os.path.join(fixdir, name))
     with open(f'{fixdir}/all.yaml', 'w') as f:
