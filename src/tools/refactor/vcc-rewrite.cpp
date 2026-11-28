@@ -1340,10 +1340,18 @@ class ListDecls : public MatchFinder::MatchCallback
         else if (isa<EnumConstantDecl>(d))
             kind = "enumerator";
         bool macro = d->getLocation().isMacroID();
+        // a prototype, a forward declaration or an extern: not a definition
+        bool declaration_only = false;
+        if (auto *f = dyn_cast<FunctionDecl>(d))
+            declaration_only = !f->doesThisDeclarationHaveABody();
+        else if (auto *t = dyn_cast<TagDecl>(d))
+            declaration_only = !t->isThisDeclarationADefinition();
+        else if (auto *v = dyn_cast<VarDecl>(d))
+            declaration_only = !v->isThisDeclarationADefinition();
         std::string line =
             std::string(kind) + " " + d->getName().str() + " " +
             std::string(llvm::sys::path::convert_to_slash(file)) +
-            (macro ? " macro" : "");
+            (macro ? " macro" : "") + (declaration_only ? " decl" : "");
         if (printed.insert(line).second)
             llvm::outs() << line << "\n";
     }
