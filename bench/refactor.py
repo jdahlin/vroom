@@ -215,12 +215,22 @@ def tidy(args):
     # merge the TUs' fixes; the map needs the files before they change
     import yaml
     merged = {'Diagnostics': []}
+    compile_errors = set()
     for name in os.listdir(fixdir):
         with open(os.path.join(fixdir, name)) as f:
             doc = yaml.safe_load(f) or {}
-        merged['Diagnostics'] += doc.get('Diagnostics', [])
+        # only the requested checks' fix-its: a compile error's typo correction
+        # ("did you mean ...?") is a fix-it too, and would rename at random
+        for d in doc.get('Diagnostics', []):
+            if d.get('DiagnosticName', '').startswith('clang-diagnostic-'):
+                compile_errors.add(doc.get('MainSourceFile', '?'))
+                continue
+            merged['Diagnostics'].append(d)
         merged['Diagnostics'] += [{'DiagnosticName': args.checks, 'DiagnosticMessage': {'Replacements': [r]}}
                                   for r in doc.get('Replacements', [])]
+    if compile_errors:
+        print(f'refactor: {len(compile_errors)} TUs had compile errors (their fix-its left out): '
+              + ' '.join(sorted(os.path.relpath(f, SRC) for f in compile_errors)[:10]))
     mapping = rename_map(merged, f'{WORK}/rename-map.txt')
     without_fix = sum(1 for d in merged['Diagnostics']
                       if not d.get('DiagnosticMessage', {}).get('Replacements'))
