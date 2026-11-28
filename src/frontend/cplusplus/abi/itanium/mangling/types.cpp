@@ -475,9 +475,15 @@ bool itanium_mangler::placeholder_type(const struct type &r)
         {terminal::Da_auto_type, terminal::Dc_decltype_auto_type},
         {terminal::Dk_constrained_auto_type,
          terminal::DK_constrained_decltype_auto_type}};
-    entity_index constraint{r.entity.index() >> 2};
-    enc.write(codes[constraint != 0][(r.entity.index() & 3) == 2]);
-    return !constraint || name(constraint);
+    uint32_t at = r.entity.index() >> 2;
+    entity_index concept_entity;
+    if (at)
+        concept_entity = analysis.placeholder_concept(at);
+    /* (a type-constraint with arguments or a qualifier: no rule yet) */
+    if (at && !concept_entity)
+        return false;
+    enc.write(codes[at != 0][(r.entity.index() & 3) == 2]);
+    return !at || name(concept_entity);
 }
 
 /* [abi:mangle.pointer-to-member-type]: "Pointer-to-member types encode the

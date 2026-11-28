@@ -71,3 +71,15 @@ void use()
     function_template<C>();
     function_template<H>();
 }
+
+/* [temp.explicit] [ext:gnu_attributes]: an explicit instantiation's
+   visibility("default") over the hidden template's (libc++'s extern template
+   _LIBCPP_EXPORTED_FROM_ABI of a _LIBCPP_HIDDEN operator+): the specialization
+   used and left to another translation unit is a default symbol */
+template <class T> __attribute__((visibility("hidden"))) T hidden_template(T x)
+{
+    return x;
+}
+extern template __attribute__((visibility("default"))) int
+hidden_template<int>(int);
+int use_explicit() { return hidden_template(1); }

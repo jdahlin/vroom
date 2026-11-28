@@ -122,10 +122,23 @@ bool c_lowering::definition_body(entity_index e, uint32_t s, int variant)
         r.symbol = body.c;
         live.append(r);
     }
-    uint32_t prefix = 0;
-    if (body.b)
-        prefix = statement(body.b);
-    uint32_t block_node = scoped_block(node(body.a), prefix);
+    owned_array<uint32_t> initializations;
+    if (body.b) {
+        member_initializations(body.b, initializations);
+        if (failure.what)
+            return false;
+    }
+    uint32_t block_node = scoped_block(node(body.a), 0);
+    if (!initializations.empty()) {
+        /* the member initializations, then the body; the guards are
+           cleared where the constructor is left normally */
+        initializations.append(block_node);
+        for (size_t i = live.size(); i-- > 0;)
+            if (live[i].kind == scope_record::constructed)
+                initializations.append(
+                    c_statement(c, guard_clear(live[i].guard)));
+        block_node = block(initializations);
+    }
     if (body.c) {
         /* [class.dtor]/13: after the body, the members and bases */
         uint32_t items2[2] = {block_node, statement(body.c)};

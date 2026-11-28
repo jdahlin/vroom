@@ -1245,6 +1245,15 @@ analysis_result semantic_analysis::template_argument_for(
             return not_supported_because(
                 at, "temp.arg.nontype",
                 "a placeholder parameter deduced to a non-structural type");
+        /* [temp.param]/4, [dcl.type.auto.deduct]/6: a type-constraint's
+           immediately-declared constraint for the deduced type shall be
+           satisfied */
+        entity_index constrained_by = 0;
+        contains_placeholder(entity_table[p].type, nullptr, &constrained_by);
+        if (constrained_by && !depends_on_template_parameter(deduced)) {
+            VTRY(constraint_result,
+                 placeholder_constraint(at, constrained_by, deduced));
+        }
         to = deduced;
     }
     /* [temp.dep.constexpr]/2: another expression naming a template

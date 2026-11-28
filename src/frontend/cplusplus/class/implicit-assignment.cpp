@@ -186,6 +186,7 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
     entity_index copy = 0, moving = 0, nonconst_copy = 0;
     uint32_t copies = 0, movings = 0;
     bool defaulted_usable = false;
+    bool nonpublic_move = false;
     bool from_base = false;
     for (entity_index f = found.entity; f;
          f = entity_table[f].details().next_overload) {
@@ -234,6 +235,8 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
         } else if (r.kind == type_kind::rvalue_reference && of_k) {
             moving = f;
             movings++;
+            if (x.access)
+                nonpublic_move = true;
         } else if (r.kind == type_kind::class_type ||
                    (r.kind == type_kind::lvalue_reference &&
                     referred.kind == type_kind::class_type)) {
@@ -266,7 +269,19 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
         (move && !movings && !move_ignored &&
          (kx.defaulted_move_assignment ||
           (!copies && kx.defaulted_copy_assignment)))) {
-        if (!assigned_bitwise(k) && !kx.defaulted_move_assignment)
+        /* [class.copy.assign]/9: the defaulted copy assignment operator
+           is trivial whatever the class's other assignment operators are,
+           when no virtual function and no subobject's assignment (checked
+           below) prevents it: a user-declared move assignment operator
+           (movings) does not make the copy of the class an operator
+           function ([class.copy.assign]/1: it is its own declaration);
+           with a move one that is not public the enclosing class's
+           operators are not followed (its triviality is not told) */
+        bool copy_of_user_move =
+            !move && movings && kx.defaulted_copy_assignment &&
+            !kx.defaulted_move_assignment && !nonpublic_move;
+        if (!assigned_bitwise(k) && !kx.defaulted_move_assignment &&
+            !copy_of_user_move)
             return assignment_use::unknown;
         if (kx.defaulted_move_assignment && kx.defaulted_copy_assignment)
             return assignment_use::unknown;

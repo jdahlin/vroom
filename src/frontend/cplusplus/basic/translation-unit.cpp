@@ -108,7 +108,10 @@ bool semantic_analysis::unnamed_class_object(qualified_type t) const
  * made of local classes or closure types of inline or templated functions
  * has no linkage (here internal: instantiation.cpp), but every translation
  * unit that defines the function names the same specialization; clang
- * gives it its template's linkage (CXX/basic/basic.link/p8.cpp).
+ * gives it its template's linkage (CXX/basic/basic.link/p8.cpp).  An
+ * explicit specialization's linkage is its own declaration's
+ * ([temp.expl.spec]; static on it is ignored with a warning, but the
+ * variable stays local, as clang).
  */
 bool semantic_analysis::specialization_visible(entity_index e) const
 {
@@ -116,6 +119,8 @@ bool semantic_analysis::specialization_visible(entity_index e) const
     return (x.kind == entity_kind::function ||
             x.kind == entity_kind::variable) &&
            x.instantiation && x.linkage_of_name == linkage::internal &&
+           !instantiations.at_index(x.instantiation.index())
+                .explicit_specialization &&
            entity_table[specialized_template(e)].linkage_of_name ==
                linkage::external &&
            !unit_local(e) && !type_without_external_linkage(x.type, true, true);

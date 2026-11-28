@@ -513,6 +513,18 @@ bool semantic_analysis::moved_bitwise(entity_index c)
            !assignment_not_trivial(c);
 }
 
+bool semantic_analysis::copied_bitwise(entity_index c)
+{
+    /* [class.copy.assign]/9: an explicitly defaulted copy assignment
+       operator is trivial when the class has no virtual function and no
+       subobject's assignment is an operator function; a user-declared move
+       assignment operator of the class does not change that (/2 deletes
+       only the implicitly declared copy one) */
+    const entity &x = entity_table[c];
+    return x.defaulted_copy_assignment && !x.details().dynamic &&
+           !assignment_not_trivial(c);
+}
+
 bool semantic_analysis::assigned_bitwise(entity_index c)
 {
     /* [class.copy.assign]/9.1: a class with virtual functions: its

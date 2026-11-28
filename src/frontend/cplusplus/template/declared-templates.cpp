@@ -409,10 +409,37 @@ analysis_result semantic_analysis::validate_template_parameters(
            ([temp.constr.decl]/3), checked with its requires-clause
            (template_constraints_satisfied): a function template's and a
            partial specialization's ([temp.class.spec.match]/2) */
-        if (x.constraint && (!type_constraints || x.pack))
+        if (x.constraint && !type_constraints)
             return not_supported_because(
                 p, "temp.param",
                 "a type-constraint on this template parameter");
+        /* [temp.variadic]/7: a parameter pack of this list named in the
+           type-constraint's arguments shall be expanded there (clang:
+           "unexpanded parameter pack"): refused, not analysed */
+        if (x.constraint) {
+            SyntaxRef q = x.constraint;
+            for (token_index t = q.first_token(); t < q.end_token(); t++) {
+                if (tokens[t].kind != token_kind::identifier)
+                    continue;
+                bool expanded =
+                    t + 1 < q.end_token() &&
+                    tokens[t + 1].kind == token_kind::operator_or_punctuator &&
+                    tokens[t + 1].op_or_punc ==
+                        preprocessing_op_or_punc::ELLIPSIS;
+                if (expanded)
+                    continue;
+                for (size_t k = 0; k < i; k++) {
+                    template_parameter_parts earlier;
+                    if (template_parameter_form(parameters[k], earlier) &&
+                        earlier.pack && earlier.named &&
+                        tokens.identifier(earlier.id) == tokens.identifier(t))
+                        return not_supported_because(
+                            p, "temp.variadic",
+                            "a template parameter pack named in a "
+                            "type-constraint and not expanded");
+                }
+            }
+        }
         /* [temp.param]/18: "If a template-parameter is a type-parameter
            with an ellipsis prior to its optional identifier ... then the
            template-parameter is a template parameter pack"; /17 a
@@ -1256,7 +1283,7 @@ analysis_result semantic_analysis::template_type(SyntaxRef id,
        names a constrained non-function template ... the constraints of
        that template shall be satisfied" ([temp.constr.decl]/3: its
        requires-clause) */
-    if (head_constraint(function_templates[ct].declaration)) {
+    if (template_head_constrained(function_templates[ct].declaration)) {
         bool satisfied = true;
         VTRY(s, template_constraints_satisfied(ct, arguments, satisfied));
         if (!satisfied && substituting)

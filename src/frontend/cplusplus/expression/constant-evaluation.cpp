@@ -128,6 +128,9 @@ constexpr const char reinterpret_cast_[] =
     "allowed in a constant expression";
 constexpr const char pointer_to_temporary[] =
     "pointer to temporary is not a constant expression";
+constexpr const char read_inactive_union_member[] =
+    "read of member of union with a different active member is not "
+    "allowed in a constant expression";
 } // namespace rule_note
 
 /* CONST_UNKNOWN for a read of the entity E whose value is unknown because
@@ -680,6 +683,11 @@ const char *semantic_analysis::evaluation_rule_note() const
     return last_rule_note;
 }
 
+bool semantic_analysis::evaluation_read_inactive_member() const
+{
+    return last_rule_note == rule_note::read_inactive_union_member;
+}
+
 /* the node the analysis folded as not constant without saying by which
    rule: the evaluator applies [expr.const]/5 to the tree itself (not
    taking the fold's word), and whether a rule of it holds as clang applies
@@ -951,10 +959,12 @@ entity_index semantic_analysis::element_destructor(qualified_type type,
 /* [stmt.dcl]/2, [expr.call]/8: the object just made (the last of the
    evaluation's objects) of this type is destroyed when its scope ends */
 void semantic_analysis::add_destroyed(constant_evaluation &state,
-                                      qualified_type type)
+                                      qualified_type type, uint32_t object)
 {
     constant_evaluation::destruction d;
-    d.object = static_cast<uint32_t>(state.objects.size() - 1);
+    d.object = object;
+    if (object == last_object)
+        d.object = static_cast<uint32_t>(state.objects.size() - 1);
     d.type = type;
     state.destructions.append(d);
 }
@@ -1897,7 +1907,8 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             if (o.member != x.entity_b()) {
                 if (!state.writing) {
                     if (state.reading)
-                        return CONST_NOT_CONSTANT_RULE;
+                        return CONST_NOT_CONSTANT_NOTE(
+                            rule_note::read_inactive_union_member);
                     if (state.designating) {
                         object = element_place | o.first;
                         return constness::constant;
@@ -2767,6 +2778,42 @@ constness semantic_analysis::evaluate_subscript_pointer(
     if (!pointer_offset_count(semantics[index_node].type, index, n))
         return CONST_NOT_CONSTANT;
     return offset_pointer(p, n, moved);
+}
+
+/* [basic.compound]/3.3, [expr.add]/4: the pointer to an object that is an
+   element of an array object is a pointer into that array: the glvalue of
+   an element (a reference bound to `a[i]`, an object expression the
+   evaluation reached by another way than the subscript) has the array's
+   extent, so P + J and P - Q know the array.  The array is the one among
+   the evaluation's values whose elements hold the place; an element of no
+   array (a member of a class object) is a pointer to one object. */
+void semantic_analysis::array_element_pointer(const constant_evaluation &state,
+                                              uint32_t place,
+                                              constant_value &p) const
+{
+    const uint32_t index = place & ~element_place;
+    for (size_t pass = 0; pass < 2; pass++) {
+        size_t n = state.objects.size();
+        if (pass)
+            n = state.elements.size();
+        for (size_t i = 0; i < n; i++) {
+            /* the objects, then the elements of arrays: index only the
+               table this pass walks */
+            const constant_value *held = nullptr;
+            if (pass)
+                held = &state.elements[i];
+            else
+                held = &state.objects[i].value;
+            const constant_value &a = *held;
+            if (a.kind != constant_value_kind::array || index < a.first ||
+                index >= a.first + a.count)
+                continue;
+            p.base = a.first;
+            p.extent = a.count;
+            p.offset = index - a.first;
+            return;
+        }
+    }
 }
 
 /* [expr.unary.op]/1: "the result is an lvalue referring to the object to
@@ -3854,6 +3901,8 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         v.count = 1;
         if (!(object & element_place))
             v.stamp = state.objects[object].serial;
+        else
+            array_element_pointer(state, object, v);
         return constness::constant;
     }
     /* pointers and objects: [expr.const]/11's permitted results */
@@ -4212,6 +4261,11 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
                     1)
             return evaluate_node(state, semantics.items(x.first)[0], v);
     }
+    /* [impl.clang] __builtin_memmove and __builtin_memcpy, which libc++'s
+       char_traits and __constexpr_memmove call in constant evaluation */
+    if (!x.b && x.count == 3 && entity_table[called].c_language_linkage &&
+        (named(called, "memmove") || named(called, "memcpy")))
+        return evaluate_memory_copy(state, x, v);
     /* [ext.clang] a C++ library builtin (std::move, std::addressof, ...)
        is evaluated as clang's builtin, without its definition: the result
        refers or points to the argument's object.  std::addressof and
@@ -4402,6 +4456,87 @@ void semantic_analysis::analyse_postponed_body(entity_index f)
     }
 }
 
+/* [impl.clang] clang's __builtin_memmove and __builtin_memcpy
+   (Builtins.td, constexpr): "copy n bytes" from the objects the second
+   pointer designates to those of the first, in a constant evaluation when
+   the pointers designate elements of arrays of one scalar type and n is a
+   whole number of them ([expr.const]/5.7: otherwise the bytes are not those
+   of the elements, not decided here).  An element read must have a value
+   and an element written must be modifiable ([expr.const]/5.16).  The
+   result is the first pointer. */
+constness semantic_analysis::evaluate_memory_copy(constant_evaluation &state,
+                                                  const semantic_node &call,
+                                                  constant_value &v)
+{
+    checked_span<const uint32_t> items = semantics.items(call.first);
+    /* the argument types before their conversion to void * */
+    uint32_t operand[2] = {items[0], items[1]};
+    for (uint32_t &n : operand)
+        while (semantics[n].kind == semantic_kind::conversion &&
+               type_table[semantics[n].type.unqualified()].kind ==
+                   type_kind::pointer &&
+               fundamental_of(
+                   type_table[semantics[n].type.unqualified()].operand) ==
+                   fundamental_type::void_)
+            n = semantics[n].a;
+    const struct type to = type_table[semantics[operand[0]].type.unqualified()];
+    const struct type from =
+        type_table[semantics[operand[1]].type.unqualified()];
+    if (to.kind != type_kind::pointer || from.kind != type_kind::pointer ||
+        to.operand.unqualified() != from.operand.unqualified() ||
+        evaluated_type(to.operand) == fundamental_type::none)
+        return CONST_UNKNOWN;
+    const uint64_t size = size_of_type(to.operand);
+    constant_value d, s, bytes;
+    constness c = evaluate_node(state, items[0], d);
+    if (c != constness::constant)
+        return c;
+    c = evaluate_node(state, items[1], s);
+    if (c != constness::constant)
+        return c;
+    c = evaluate_node(state, items[2], bytes);
+    if (c != constness::constant)
+        return c;
+    if (!size || d.kind != constant_value_kind::pointer ||
+        s.kind != constant_value_kind::pointer ||
+        bytes.kind != constant_value_kind::integer ||
+        bytes.integer % size != 0 || bytes.integer / size > 1u << 20)
+        return CONST_UNKNOWN;
+    const uint32_t n = static_cast<uint32_t>(bytes.integer / size);
+    /* (copied through a buffer: the ranges may overlap, memmove) */
+    owned_array<constant_value> held;
+    for (uint32_t i = 0; i < n; i++) {
+        constant_value at;
+        uint32_t place = 0;
+        c = offset_pointer(s, i, at);
+        if (c == constness::constant)
+            c = pointed_place(state, at, place);
+        if (c != constness::constant)
+            return c;
+        const constant_value &e = place_value(state, place);
+        if (e.kind == constant_value_kind::none ||
+            e.kind == constant_value_kind::array ||
+            e.kind == constant_value_kind::class_object ||
+            e.kind == constant_value_kind::union_object)
+            return CONST_UNKNOWN;
+        held.append(e);
+    }
+    for (uint32_t i = 0; i < n; i++) {
+        constant_value at;
+        uint32_t place = 0;
+        c = offset_pointer(d, i, at);
+        if (c == constness::constant)
+            c = pointed_place(state, at, place);
+        if (c != constness::constant)
+            return c;
+        if (place_read_only(state, place))
+            return CONST_NOT_CONSTANT_RULE;
+        assign_value(state, place, held[i]);
+    }
+    v = d;
+    return constness::constant;
+}
+
 constness semantic_analysis::evaluate_invocation(
     constant_evaluation &state, entity_index f, const constant_value &self,
     uint32_t first, uint32_t count, bool &returned, constant_value &result)
@@ -4433,6 +4568,11 @@ constness semantic_analysis::evaluate_invocation(
         /* (a library builtin, declared with C language linkage, may be
            one the evaluator does not know clang evaluates) */
         if (state.potential && e.c_language_linkage)
+            return CONST_UNKNOWN;
+        /* [impl.clang] __builtin_memmove, __builtin_memcpy and the like
+           (libc++'s char_traits) are evaluated by clang on the objects of
+           the evaluation, which the evaluator has no rules for yet */
+        if (e.c_language_linkage && e.details().gnu_builtin_row)
             return CONST_UNKNOWN;
         /* an implicitly declared special member is constexpr when its
            definition would satisfy [dcl.constexpr]'s rules
@@ -5353,7 +5493,7 @@ constness semantic_analysis::evaluate_statement(constant_evaluation &state,
         qualified_type destroyed;
         if (c == constness::constant && !state.seek &&
             element_destructor(e.type, destroyed))
-            add_destroyed(state, e.type);
+            add_destroyed(state, e.type, index);
         return c;
     }
     case semantic_kind::if_statement: {
