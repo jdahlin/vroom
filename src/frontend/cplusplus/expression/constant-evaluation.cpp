@@ -1247,6 +1247,38 @@ constness semantic_analysis::evaluate_initialization(constant_evaluation &state,
                 return c;
             return evaluate_construct(state, init, place);
         }
+        if (k == semantic_kind::string_literal && !c_entity) {
+            /* [dcl.init.string]/1: "An array of ordinary character type
+               ... may be initialized by an ordinary string-literal":
+               "successive characters of the string-literal initialize the
+               elements of the array", the elements the literal does not
+               reach are zero-initialized (/3) */
+            fundamental_type unit = evaluated_type(record.operand);
+            if (unit == fundamental_type::none)
+                return CONST_UNKNOWN;
+            uint32_t object = 0;
+            constness c = evaluate_object(state, init, object);
+            if (c != constness::constant)
+                return c;
+            const constant_value literal = state.objects[object].value;
+            if (literal.kind != constant_value_kind::array ||
+                literal.first + literal.count > state.elements.size())
+                return CONST_UNKNOWN;
+            uint32_t first = static_cast<uint32_t>(state.elements.size());
+            for (uint32_t i = 0; i < count; i++) {
+                constant_value element = value_of(unit, 0);
+                if (i < literal.count)
+                    element = state.elements[literal.first + i];
+                state.elements.append(element);
+                state.element_read_only.append(read_only);
+            }
+            constant_value whole;
+            whole.kind = constant_value_kind::array;
+            whole.first = first;
+            whole.count = count;
+            place_value(state, place) = whole;
+            return constness::constant;
+        }
         if (k != semantic_kind::initializer_list) {
             /* a copy of a class object ([class.copy.ctor]/14) or a value
                a call returned; a string literal: not modelled */
