@@ -2493,7 +2493,7 @@ class semantic_analysis
     bool may_be_default_constructible(entity_index c);
     bool destructor_deleted(entity_index c) const;
     bool copy_constructor_deleted_by_move(entity_index c) const;
-    bool declares_move_assignment(entity_index c);
+    bool declares_move_assignment(entity_index c, bool unknown_declares = true);
     bool mutable_member_assigns_by_template(entity_index c);
     bool copy_assignment_deleted(entity_index c);
     bool bytewise_const_member(entity_index c) const;

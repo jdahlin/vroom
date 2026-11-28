@@ -2829,10 +2829,16 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
        not user-declared) */
     bool user_destructor = x.details().destructor &&
                            !entity_table[x.details().destructor].implicit;
+    /* [impl.clang] -fms-compatibility before MSVC 2015 (and no version
+       given: not told apart here) does not let a written move assignment
+       operator delete the copy constructor or stop the move constructor */
+    bool written_move_assignment =
+        !tokens.files.behavior.microsoft_compatibility &&
+        declares_move_assignment(c, false);
     bool move_implicitly_declared =
         !declares_copy && !user_destructor &&
         !x.details().user_copy_assignments && !x.defaulted_copy_assignment &&
-        !x.defaulted_move_assignment && !declares_move_assignment(c);
+        !x.defaulted_move_assignment && !written_move_assignment;
     /* [class.copy.ctor]/8: the implicit move constructor X(X&&), declared
        when some subobject has a move constructor (otherwise a move copies
        as the copy does); defined as deleted, and then ignored by overload
@@ -3164,7 +3170,7 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
        constructor or move assignment operator, the implicitly declared copy
        constructor is defined as deleted": a written move assignment too */
     if (!declares_copy && !x.defaulted_copy_constructor &&
-        declares_move_assignment(c))
+        written_move_assignment)
         copy_deleted = true;
     entity_table[c].implicit_copy_deleted = copy_deleted;
     if (copy && !user_copy && !copy_deleted) {
