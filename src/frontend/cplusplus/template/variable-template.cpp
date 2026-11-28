@@ -242,7 +242,7 @@ semantic_analysis::instantiate_variable(SyntaxRef at, template_ref vt,
         e = x.specialization;
         return analysis_result::well_formed;
     }
-    if (instantiation_depth >= 64)
+    if (instantiations_too_deep())
         return not_supported_because(
             at, "temp.inst",
             "variable template instantiations nested too deeply");

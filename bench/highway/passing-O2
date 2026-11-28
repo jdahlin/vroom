@@ -2,6 +2,7 @@ abort_test
 ans_test
 argsort_test
 arithmetic_test
+auto_tune_test
 baker_mix
 base64_test
 base_c_test
@@ -37,6 +38,7 @@ fast_math_test
 file_system_test
 file_util_test
 file_view_test
+float_distribution
 float_manip_test
 float_test
 fma_test
@@ -50,6 +52,7 @@ hwy_list_targets
 hwy_profiler_example
 if_test
 iguana_test
+image_test
 in_range_float_to_int_conv_test
 intdiv_test
 interleaved_test
@@ -105,6 +108,7 @@ skeleton_test
 slide_up_down_test
 stats_test
 stream_file_test
+stream_triad
 sum_array_advanced
 sum_array_simple
 sums_abs_diff_test
