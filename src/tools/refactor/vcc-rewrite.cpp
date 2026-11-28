@@ -1617,24 +1617,37 @@ class Rename : public MatchFinder::MatchCallback
                 // into a namespace block of its own, with its new name
                 auto *fd = dyn_cast<FunctionDecl>(d);
                 if (fd && !fd->doesThisDeclarationHaveABody() &&
-                    i != std::string::npos && !fd->getBeginLoc().isMacroID() &&
-                    !fd->getEndLoc().isMacroID()) {
+                    i != std::string::npos && !fd->getEndLoc().isMacroID()) {
                     auto &lo = m.Context->getLangOpts();
                     SourceLocation end = Lexer::findLocationAfterToken(
                         fd->getEndLoc(), tok::semi, sm, lo, false);
                     if (end.isValid()) {
+                        // from the start of a leading macro (VPRIV), which goes in the block too
+                        SourceLocation begin =
+                            sm.getExpansionLoc(fd->getBeginLoc());
+                        {
+                            // `VPRIV void f(...)` where VPRIV expands to nothing: the
+                            // macro name before it on the line goes in the block too
+                            unsigned col = sm.getSpellingColumnNumber(begin);
+                            SourceLocation line = begin.getLocWithOffset(
+                                -static_cast<int>(col - 1));
+                            llvm::StringRef before(sm.getCharacterData(line),
+                                                   col - 1);
+                            if (llvm::Regex("^[[:space:]]*[A-Z_][A-Z0-9_]*[[:"
+                                            "space:]]+$")
+                                    .match(before))
+                                begin = line;
+                        }
                         std::string whole =
-                            Lexer::getSourceText(CharSourceRange::getCharRange(
-                                                     fd->getBeginLoc(), end),
-                                                 sm, lo)
+                            Lexer::getSourceText(
+                                CharSourceRange::getCharRange(begin, end), sm,
+                                lo)
                                 .str();
-                        unsigned from = sm.getFileOffset(at) -
-                                        sm.getFileOffset(fd->getBeginLoc());
+                        unsigned from =
+                            sm.getFileOffset(at) - sm.getFileOffset(begin);
                         whole = whole.substr(0, from) + n->substr(i + 2) +
                                 whole.substr(from + d->getName().size());
-                        edits.add(sm,
-                                  CharSourceRange::getCharRange(
-                                      fd->getBeginLoc(), end),
+                        edits.add(sm, CharSourceRange::getCharRange(begin, end),
                                   "namespace " + n->substr(0, i) + " {\n" +
                                       whole + "\n}");
                         return;

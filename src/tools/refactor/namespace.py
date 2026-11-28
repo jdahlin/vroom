@@ -26,7 +26,7 @@ SRC = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))
 # MODULE: (namespace, prefixes, directories and headers relative to src/)
 MODULES = {
     'ld': ('ld', ['ld_'], ['ld/', 'include/ld/', 'platform/win/pe-', 'platform/darwin/macho-linker', 'arch/a64/ld/', 'arch/x64/ld/']),
-    'as': ('as', ['as_'], ['as/', 'include/as/', 'arch/a64/as/', 'arch/x64/as/', 'platform/darwin/apple-dialect']),
+    'as': ('as', ['as_'], ['as/', 'include/as/', 'arch/a64/as/parse', 'arch/x64/as/', 'platform/darwin/apple-dialect']),
     'obj': ('obj', ['obj_'], ['obj/', 'include/obj/', 'arch/a64/obj/', 'arch/x64/obj/', 'platform/linux/elf',
                               'platform/win/coff', 'platform/win/unwind', 'platform/darwin/macho.cpp']),
     'vir': ('vir', ['vir_'], ['vir/', 'include/vir/']),
@@ -44,6 +44,16 @@ nullptr operator or private protected public register reinterpret_cast requires 
 signed sizeof static static_assert static_cast struct switch template this thread_local throw
 true try typedef typeid typename union unsigned using virtual void volatile wchar_t while main
 '''.split())
+
+
+def OTHER_PREFIXES(module):
+    """The prefixes of the other modules and of the library: diag_next_id in a
+    header of pp is diag's, not pp's (STYLE.md's prefix table)."""
+    out = ['v', 'cc_', 'ast_', 'codegen_', 'walk_', 'record_', 'virbuild_', 'a64_', 'x64_', 'elf_', 'macho_', 'coff_']
+    for m, (_, prefixes, _) in MODULES.items():
+        if m != module:
+            out += prefixes
+    return [p for p in out if p not in MODULES[module][1]]
 
 
 def camel(name):
@@ -91,7 +101,8 @@ def make_map(module, decls_path):
                     # module's header of another module's type is not the module's)
                     if (rel.endswith('.h') and kind in ('function', 'type', 'typedef')
                             and not (kind == 'type' and 'decl' in parts[3:])
-                            and not any(name.startswith(p) for p in prefixes)):
+                            and not any(name.startswith(p) for p in prefixes)
+                            and not any(name.startswith(p) for p in OTHER_PREFIXES(module))):
                         public.setdefault(name, kind)
     out = {}
     for name, kind in list(public.items()):
@@ -99,15 +110,21 @@ def make_map(module, decls_path):
             # struct pp in namespace pp would make pp::x look inside the struct
             out[name] = f'{ns}::Context'
             del public[name]
+    used = set(out.values())
     for name, (kind, rest) in sorted(mine.items()):
         new = rest
         if kind in ('type', 'typedef'):
             new = camel(rest)
+        if f'{ns}::{new}' in used:
+            # another name already became this one (struct pp and pp_context)
+            print(f'namespace.py: {name} keeps its prefix: {ns}::{new} is taken', file=sys.stderr)
+            new = name
         if new in taken and new != name:
             # keeps its name, inside the namespace all the same
             print(f'namespace.py: {name} keeps its prefix: {new} is taken', file=sys.stderr)
             new = name
         out[name] = f'{ns}::{new}'
+        used.add(out[name])
     # vcc-rewrite qualifies a reference only to the module's own entity, so a
     # name another module also defines (ELF's STV_DEFAULT) can be in the map
     for name in sorted(enumerators):
@@ -172,10 +189,15 @@ def brace_depth(line, depth, in_comment):
     return depth, in_comment
 
 
+def wrappable(text, ns):
+    """A file that defines main() stays global (and is not the module's for the rename)."""
+    return not re.search(r'^\s*int\s+main\s*\(', text, re.M) and f'}} // namespace {ns}' not in text
+
+
 def wrap_file(path, ns):
     with open(path) as f:
         text = f.read()
-    if re.search(r'^\s*int\s+main\s*\(', text, re.M) or f'}} // namespace {ns}' in text:
+    if not wrappable(text, ns):
         return False
     lines = text.split('\n')
     # the opening block: comments, blank lines and preprocessor lines
@@ -234,17 +256,30 @@ def assembly_includes():
     return out
 
 
-def wrap(module):
+def module_files(module):
+    """The files wrap() puts in the namespace: the module's .cpp and .h, not a
+    header an assembly file includes, not a file with main()."""
     ns, _, dirs = MODULES[module]
-    n = 0
     asm = assembly_includes()
+    out = []
     for dirpath, _, files in os.walk(SRC):
         for name in sorted(files):
             path = os.path.join(dirpath, name)
             rel = os.path.relpath(path, SRC)
             if (name.endswith(('.cpp', '.h')) and any(rel.startswith(d) for d in dirs)
-                    and not rel.startswith('test/') and os.path.normpath(path) not in asm and wrap_file(path, ns)):
-                n += 1
+                    and not rel.startswith('test/') and os.path.normpath(path) not in asm):
+                with open(path) as f:
+                    if wrappable(f.read(), ns):
+                        out.append(rel)
+    return out
+
+
+def wrap(module):
+    ns = MODULES[module][0]
+    n = 0
+    for rel in module_files(module):
+        if wrap_file(os.path.join(SRC, rel), ns):
+            n += 1
     print(f'namespace.py: {n} files of {module} wrapped in namespace {ns}', file=sys.stderr)
 
 
@@ -252,17 +287,9 @@ def main():
     if len(sys.argv) >= 4 and sys.argv[1] == 'map':
         make_map(sys.argv[2], sys.argv[3])
     elif len(sys.argv) == 3 and sys.argv[1] == 'files-regex':
-        # the files wrap() puts in the namespace, as clang names them (relative
-        # to src/, or absolute)
-        dirs = MODULES[sys.argv[2]][2]
-        # .inc fragments are not wrapped, so not the module's for the rename
-        alternatives = []
-        for d in dirs:
-            if d.endswith(('.cpp', '.h')):
-                alternatives.append(re.escape(d) + '$')  # one file
-            else:
-                alternatives.append(re.escape(d) + '[^.]*[.](cpp|h)$')
-        print('(^|/src/)(' + '|'.join(alternatives) + ')')
+        # exactly the files wrap() wraps, as clang names them (relative to src/ or absolute)
+        files = module_files(sys.argv[2])
+        print('(^|/src/)(' + '|'.join(re.escape(f) for f in files) + ')$')
     elif len(sys.argv) == 3 and sys.argv[1] == 'wrap':
         wrap(sys.argv[2])
     else:
