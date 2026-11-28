@@ -635,6 +635,12 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
 ## Tier 3: features general C needs
 
 ### Codegen (`emit.c`)
+- [ ] **`preserve_most`, `preserve_all`, `preserve_none`.**  C ignores the
+  attributes (a caller built by clang would find registers clobbered) and
+  answers `__has_attribute` as clang; C++ refuses them and answers 0, so
+  headers take their portable branch (V8's `V8_PRESERVE_MOST`; a link of
+  vcc's objects with clang's then disagrees on those functions).
+  *Validate:* `bench/vcc-abi.py` cases with the attributes pass both ways.
 - [ ] **Windows x64: packed boolean vectors at calls** [C].  clang passes an
   `ext_vector_type` `_Bool` vector of N lanes on the Microsoft convention one
   lane per argument position (results through a hidden pointer, the bits

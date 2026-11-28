@@ -304,10 +304,27 @@ bool has_feature(const implementation_defined_behavior &b, const char *name,
     return answer(b, kind, name, length) != 0;
 }
 
+/* clang's calling conventions in which the callee keeps registers: the
+   front end has none of them and refuses a function declared with one, so
+   the answer is 0 and a header takes its portable branch (V8's
+   V8_PRESERVE_MOST) */
+static bool convention_not_had(const char *name, size_t length)
+{
+    static const char *const conventions[] = {"preserve_all", "preserve_most",
+                                              "preserve_none"};
+    if (length > 7 && !memcmp(name, "clang::", 7))
+        name += 7, length -= 7;
+    for (const char *c : conventions)
+        if (strlen(c) == length && !memcmp(c, name, length))
+            return true;
+    return false;
+}
+
 int64_t has_gnu_attribute(const implementation_defined_behavior &b,
                           const char *name, size_t length)
 {
-    if (target_without_musttail(b, "musttail", name, length))
+    if (target_without_musttail(b, "musttail", name, length) ||
+        convention_not_had(name, length))
         return 0;
     return answer(b, check_kind::attribute, name, length);
 }
@@ -382,7 +399,8 @@ int64_t clang_cpp_attribute_value(const implementation_defined_behavior &b,
     check_kind kind = check_kind::cpp_attribute;
     if (c_attribute)
         kind = check_kind::c_attribute;
-    if (target_without_musttail(b, "clang::musttail", operand, length))
+    if (target_without_musttail(b, "clang::musttail", operand, length) ||
+        convention_not_had(operand, length))
         return 0;
     return answer(b, kind, operand, length);
 }

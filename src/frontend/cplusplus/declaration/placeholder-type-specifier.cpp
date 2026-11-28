@@ -736,6 +736,16 @@ analysis_result semantic_analysis::undeduced_use(token_index t, entity_index e)
     else if (x2.kind == entity_kind::function)
         undeduced = !x2.defined ||
                     (function_state.active && function_state.function == e);
+    /* a body whose analysis did not finish may well have deduced it: the
+       refusal is its own, not [dcl.spec.auto]/11's */
+    if (undeduced && x2.kind == entity_kind::function &&
+        x2.details().unsupported_body &&
+        !(function_state.active && function_state.function == e))
+        return not_supported_caused_by(
+            current_declaration, "dcl.spec.auto",
+            "a function whose placeholder type is not deduced "
+            "(its body was not analysed)",
+            body_failures[x2.details().unsupported_body - 1]);
     if (!undeduced) {
         const entity &after = entity_table[e];
         if (after.kind == entity_kind::variable)
