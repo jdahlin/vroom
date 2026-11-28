@@ -182,7 +182,11 @@ name_class classify(parser &p, unsigned ahead, unsigned *length,
                    immediately contains a nested-name-specifier that depends
                    on a template parameter, the identifier or
                    simple-template-id is implicitly assumed to name a type" */
-                if (!dependent && !(member_type_template && arguments)) {
+                /* (in the reading that takes an unknown name for a type,
+                   [dcl.ambig.res]/2, the whole qualified name is the
+                   name) */
+                if (!dependent && !(member_type_template && arguments) &&
+                    !p.unknown_names_are_types) {
                     *length = after - ahead;
                     return name_class::unknown;
                 }
@@ -203,7 +207,12 @@ name_class classify(parser &p, unsigned ahead, unsigned *length,
                 if (class_known)
                     scope = found;
                 dependent = dependent || (found_dependent && !class_known);
-            } else if (kind == name_kind::not_declared && template_keyword) {
+            } else if (kind == name_kind::not_declared &&
+                       (template_keyword || (class_name && dependent) ||
+                        p.unknown_names_are_types)) {
+                /* [temp.dep.type]/6: a member the parser finds nothing for
+                   in a dependent specialization is a member of an unknown
+                   specialization, and so are its members */
                 class_name = name;
                 class_known = false;
             } else {
