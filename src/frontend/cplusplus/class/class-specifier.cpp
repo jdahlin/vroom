@@ -1797,6 +1797,15 @@ semantic_analysis::member_declaration(entity_index c, MemberDeclaration m,
             in_member_declaration = outer;
             return r;
         },
+        [&](UsingEnumDeclaration u) {
+            /* [class.mem]/1: a using-enum-declaration is a
+               member-declaration; [enum.udecl]/2 brings the enumerators
+               into the class scope */
+            declaration_access = access;
+            analysis_result r = using_enum_declaration(u);
+            declaration_access = 0;
+            return r;
+        },
         [&](OpaqueEnumDeclaration e) {
             /* [class.mem]/1: an opaque-enum-declaration is a
                member-declaration */

@@ -1084,6 +1084,10 @@ semantic_analysis::using_enum_declaration(UsingEnumDeclaration n)
             n, "enum.udecl",
             "a using enum of a type that is no named enumeration");
     entity_index enumeration = t.entity;
+    /* [class.mem]/1: in a class the names are members of it */
+    entity_index scope = current_scope;
+    if (defining_class)
+        scope = defining_class;
     bool any = false;
     /* (the enumerators are made after their enumeration's entity, an
        opaque declaration's too) */
@@ -1092,11 +1096,11 @@ semantic_analysis::using_enum_declaration(UsingEnumDeclaration n)
         const entity &x = entity_table[en];
         if (x.kind != entity_kind::enumerator || x.enclosing != enumeration)
             continue;
-        if (entity_table.find(current_scope, x.name))
+        if (entity_table.find(scope, x.name))
             return not_supported_because(
                 n, "enum.udecl",
                 "a using enum whose enumerator name is already in the scope");
-        entity_table.bind(current_scope, x.name, en, true);
+        entity_table.bind(scope, x.name, en, true);
         any = true;
     }
     if (!any)
