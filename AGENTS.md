@@ -87,6 +87,9 @@ relative to it); `TODO.md` stays at the top.
 - `PLAN-cxx-style.md` (steps C0-C8, a proposal): the C++ style (LLVM's guide,
   CamelCase types in a namespace per module), the clang-tidy and Transformer
   rewrites that migrate the tree, the baseline check that keeps it there.
+- `RESEARCH-refactoring-tools.md`: the tools for those rewrites, tried here
+  (clang-tidy -fix, Transformer, ast-grep, ...), what to write, the frame
+  every rewrite runs in.
 - `RESEARCH-cxx-performance.md`: the C++ front end's speed: instructions and
   heap calls per token against clang and vcc's C front end, where they go
   (a profile, three findings), how the fastest compilers write their source,
