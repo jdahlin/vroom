@@ -159,6 +159,42 @@ merged.
 
 ## 4. Steps
 
+### Status (2026-11-28)
+
+The migrations are a replayable list, `src/tools/refactor/migrate.sh`:
+each step is one commit with its reason, made by `bench/refactor.py`
+(rewrite, format, check against HEAD's build, commit) or a hand patch in
+`src/tools/refactor/patches/`.  After a rebase it is rerun from main, not
+merged.  The rules clang-tidy lacks are `vcc-rewrite`
+(`src/tools/refactor/vcc-rewrite.cpp`, LibTooling): `redundant-typedef`,
+`typedef-to-using`, `struct-spelling`, `conditional-to-if`, `list-decls`,
+`rename`; `namespace.py` builds a module's rename map and wraps its files.
+
+| Step | In migrate.sh | Status |
+|---|---|---|
+| C1 check | `.clang-tidy`, `bench/cxx-lint.py` | written; no baseline yet, not in CI |
+| C2 nullptr | `tidy modernize-use-nullptr` | passes: 414 files |
+| C2 named casts | `tidy google-readability-casting` | passed alone; the casts it cannot classify are listed |
+| C3 typedefs | `rewrite redundant-typedef`, `rewrite typedef-to-using` | passes |
+| C3 enum class | | not started |
+| C4 conditional operator | `rewrite conditional-to-if` | returns and assignments; ~4,500 other uses listed |
+| struct spelling | `rewrite struct-spelling` | passed alone |
+| C5/C6 namespaces | `namespace ld`, `namespace vir` | both pass alone (symbols equal after the map and the namespace); the other modules next |
+| C7 C idioms | | not started |
+
+Bugs in the tools found on this tree, each with what handles it:
+modernize-use-using's overlapping edits on `typedef struct X {...} X` and
+anonymous structs (`redundant-typedef` first), its lost `const` on function
+pointer typedefs (own `typedef-to-using`); clang-tidy exporting a compile
+error's typo correction as a fix-it (only the requested checks' fix-its are
+kept); a file reached by two spellings of its path edited twice (one edit
+per real path and offset); headers named by a relative path skipped by a
+`/src/` header filter (every header offered, kept by real path); a
+`return c ? a : b` under an unbraced `if` (only returns in a block);
+clang-tidy's rename silently renaming names built by `##` (the symbol
+check).  Problems on main found on the way: ten files that compiled only
+in the unity TU and three unreachable returns (patches 01-03).
+
 Each step lands per module (smallest first: `common/`, `port/`, `utils/`,
 `ld/`, ..., `frontend/c/` last), one commit per rule per module, so parallel
 branches conflict in one place at a time.  Other work lands on main all the
