@@ -1821,7 +1821,11 @@ semantic_analysis::ctor_initializer(SyntaxElement list, uint32_t &built,
         owned_array<SyntaxElement> listed_arguments;
         initialized_value value;
         SyntaxElement braced = InitializerParts::after(item, 1).braced_list();
+        /* ([class.abstract]/2: the delegation initializes the object under
+           construction, which an abstract class's constructor has: no
+           object of the class is created) */
         if (braced) {
+            scoped_value<bool> delegating(constructing_base, true);
             VTRY(r, list_initialization(braced, entity_table[c].type, true,
                                         value));
         } else {
@@ -1833,6 +1837,7 @@ semantic_analysis::ctor_initializer(SyntaxElement list, uint32_t &built,
                     item, "class.base.init",
                     "a delegating mem-initializer of an unhandled form");
             }
+            scoped_value<bool> delegating(constructing_base, true);
             VTRY(r, construct(item, entity_table[c].type, arguments, 0, value,
                               false, &listed_arguments));
         }
