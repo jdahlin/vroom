@@ -616,6 +616,65 @@ bool semantic_analysis::code_align_argument(token_index at) const
     return digits.size() && value && !(value & (value - 1));
 }
 
+/* the attribute-argument-clause of c that starts at token at, if any */
+static SyntaxElement argument_clause_at(SyntaxElement c, token_index at)
+{
+    if (c.is_token())
+        return SyntaxElement();
+    if (c.is(syntax_kind::attribute_argument_clause) && c.first_token() == at)
+        return c;
+    for (auto child : c.elements()) {
+        SyntaxElement found = argument_clause_at(child, at);
+        if (found)
+            return found;
+    }
+    return SyntaxElement();
+}
+
+/*
+ * [dcl.attr.assume]/1 (C++23, not in n4861): the argument of assume at the
+ * attribute-token t of c, "an expression ... contextually converted to
+ * bool"; "The expression is not evaluated" (/2).  t is left at the
+ * clause's last token.  The GNU spelling, __attribute__((assume(...))),
+ * has no expression node: its tokens are skipped balanced.
+ */
+analysis_result semantic_analysis::assume_argument(Statement n, SyntaxElement c,
+                                                   token_index &t)
+{
+    SyntaxElement clause = argument_clause_at(c, t + 1);
+    if (!clause) {
+        if (!is_operator(tokens[t + 1],
+                         preprocessing_op_or_punc::LEFT_PARENTHESIS))
+            return not_supported_because(n, "dcl.attr.assume",
+                                         "assume without an argument");
+        unsigned depth = 0;
+        for (token_index u = t + 1; u < c.end_token(); u++) {
+            if (is_operator(tokens[u],
+                            preprocessing_op_or_punc::LEFT_PARENTHESIS))
+                depth++;
+            if (is_operator(tokens[u],
+                            preprocessing_op_or_punc::RIGHT_PARENTHESIS) &&
+                !--depth) {
+                t = u;
+                return analysis_result::well_formed;
+            }
+        }
+        return not_supported_because(n, "dcl.attr.assume",
+                                     "an unclosed assume argument");
+    }
+    t = clause.end_token() - 1;
+    if (clause.size() != 3)
+        return not_supported_because(n, "dcl.attr.assume",
+                                     "an assume argument that is not one "
+                                     "expression");
+    scoped_value<unsigned> unused(unevaluated, unevaluated + 1);
+    expression_meaning m;
+    analysis_result r = expression(clause[1], m);
+    if (r == analysis_result::well_formed)
+        r = contextual_bool(n, m);
+    return r;
+}
+
 /*
  * [stmt.pre]/1: "The optional attribute-specifier-seq appertains to the
  * respective statement."  [dcl.attr.likelihood]/1: "The attribute-token
@@ -701,6 +760,15 @@ analysis_result semantic_analysis::attributed_statement(Statement n,
                                       "return statements",
                                       "stmt.return");
                 musttail = true;
+            } else if (a == statement_attribute::assume && !wrapper) {
+                /* [dcl.attr.assume]/1 (C++23, not in n4861): "The
+                   expression is contextually converted to bool ... is not
+                   evaluated"; /2: "the attribute may be ignored" for code
+                   generation: only the argument is analysed, as an
+                   unevaluated operand */
+                analysis_result r = assume_argument(n, c, t);
+                if (r != analysis_result::well_formed)
+                    return r;
             } else if (a == statement_attribute::fallthrough) {
                 if (!inner.is(syntax_kind::expression_statement) ||
                     inner.size() != 1 || function_state.switches.empty())
@@ -710,14 +778,6 @@ analysis_result semantic_analysis::attributed_statement(Statement n,
                         "a switch");
             } else if (a != statement_attribute::likely &&
                        a != statement_attribute::unlikely && !wrapper) {
-                /* assume (C++23, not in n4861): its argument is a
-                   balanced-token-seq, which the parser does not read as an
-                   expression: the expression would have to be parsed from
-                   its tokens to be analysed as a bool */
-                if (a == statement_attribute::assume)
-                    return not_supported_because(
-                        n, "dcl.attr",
-                        "assume: the argument is not parsed as an expression");
                 return not_supported_because(
                     n, "dcl.attr", "an attribute that changes the program");
             }

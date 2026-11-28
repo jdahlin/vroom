@@ -3720,6 +3720,8 @@ class semantic_analysis
                                          uint32_t count, gnu_attributes &g);
     bool gnu_cleanup_takes_pointer(entity_index function) const;
     bool code_align_argument(token_index at) const;
+    analysis_result assume_argument(Statement n, SyntaxElement c,
+                                    token_index &t);
     statement_attribute statement_attribute_at(token_index t) const;
     bool fallthrough_statement(SyntaxElement s) const;
     bool case_or_default_label(SyntaxElement s) const;
