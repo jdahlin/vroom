@@ -33,7 +33,7 @@ int main(void)
 	fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
 	CHECK(fd >= 0 && vfile_write_all(fd, "hello", 5) && vfile_write_all(fd, "", 0) && vfile_write_all(fd, " world", 6));
 	close(fd);
-	data = vfile_read(dfd, "a.txt", &n);
+	data = static_cast<char *>(vfile_read(dfd, "a.txt", &n));
 	CHECK(data && n == 11 && !strcmp(data, "hello world"));
 	free(data);
 	CHECK(vfile_map_at(dfd, "a.txt", &m) && m.n == 11 && !memcmp(m.p, "hello world", 11));
@@ -48,7 +48,7 @@ int main(void)
 	fd = open((vpath_join(dir, "empty", path, sizeof path), path), O_WRONLY | O_CREAT, 0600);
 	close(fd);
 	CHECK(vfile_map_at(dfd, "empty", &m) && m.p == NULL && m.n == 0);
-	data = vfile_read(dfd, "empty", &n);
+	data = static_cast<char *>(vfile_read(dfd, "empty", &n));
 	CHECK(data && n == 0 && data[0] == 0);
 	free(data);
 
@@ -68,7 +68,7 @@ int main(void)
 		struct sigaction sa = { .sa_handler = on_alarm };
 		pid_t child;
 		size_t total = 0, want = 4 << 20;
-		char *src = malloc(want);
+		char *src = static_cast<char *>(malloc(want));
 
 		memset(src, 'x', want);
 		sigaction(SIGUSR1, &sa, NULL);	/* no SA_RESTART: write returns EINTR */

@@ -10,12 +10,13 @@ that compiler has them (unless the test says "common-test: no-sanitize"),
 with warnings as errors, and run.  Needs only the
 checkout (no build of vcc), so it is part of ci/premerge.sh.
 """
+import shutil
 import concurrent.futures, os, subprocess, sys, tempfile
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T = f'{R}/src/test/common'
 OUT = f'{R}/build/common-test'
-CC = os.environ.get('CC', 'cc')
+CC = os.environ.get('CXX') or shutil.which('clang++-23') or 'clang++'  # vcc builds as C++, and so do its unit tests
 SOURCES = [f'{R}/src/common/fail.cpp', f'{R}/src/port/reserve.cpp']
 
 
@@ -31,7 +32,10 @@ def run_one(name, flags):
     # a test that says so runs without the sanitizers (port/reserve.h: their shadow memory is where it maps)
     if 'common-test: no-sanitize' in open(f'{T}/{name}.c').read():
         flags = []
-    cmd = [CC, '-x', 'c', '-std=gnu11', '-O1', '-g', '-Wall', '-Wextra', '-Werror', '-pthread', f'-I{R}/src/include', f'-I{T}',
+    cmd = [CC, '-x', 'c++', '-std=gnu++20', '-fno-exceptions', '-O1', '-g', '-Wall', '-Wextra', '-Werror', '-pthread',
+           # the tests initialize aggregates C's way
+           '-Wno-missing-field-initializers', '-Wno-missing-designated-field-initializers', '-Wno-c99-designator',
+           '-Wno-deprecated-volatile', f'-I{R}/src/include', f'-I{T}',
            *flags, f'{T}/{name}.c', *SOURCES, '-o', exe]
     p = subprocess.run(cmd, capture_output=True, text=True)
     if p.returncode:

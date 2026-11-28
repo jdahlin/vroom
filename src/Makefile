@@ -394,11 +394,11 @@ $(CPLUSPLUS_CHECK): check-cplusplus/%: %
 # On Linux: the distro clang's libFuzzer and the host's CPU flags.
 FUZZ_LIBFUZZER := $(wildcard $(LLVM)/lib/clang/*/lib/darwin/libclang_rt.fuzzer_osx.a $(LLVM)/lib/clang/*/lib/linux/libclang_rt.fuzzer-$(shell uname -m).a)
 ifneq ($(FUZZ_LIBFUZZER),)
-FUZZ_CC = $(LLVM)/bin/clang
+FUZZ_CC = $(LLVM)/bin/clang++
 FUZZ_ENGINE = -fsanitize=fuzzer
 FUZZ_DRIVER =
 else
-FUZZ_CC = $(HOST_CC)
+FUZZ_CC = $(HOST_CXX)
 FUZZ_ENGINE =
 FUZZ_DRIVER = test/fuzz/driver.c
 endif
@@ -413,14 +413,17 @@ fuzz: $(FUZZ_OUT)/fuzz-lex $(FUZZ_OUT)/fuzz-pp $(FUZZ_OUT)/fuzz-diag
 $(FUZZ_OUT):
 	mkdir -p $@
 
+# vcc is C++: its fuzz harnesses and the sources they include compile as C++
+FUZZ_CXX_DIALECT = -x c++ -std=gnu++20 -fno-exceptions
+
 $(FUZZ_OUT)/fuzz-lex: test/fuzz/fuzz-lex.c test/fuzz/lexref.c test/fuzz/fuzz.h $(FUZZ_DRIVER) $(LEX_ASM) $(LEX_SRC) $(FUZZ_HDR) | $(FUZZ_OUT)
-	$(FUZZ_CC) $(FUZZ_CFLAGS) $(FUZZ_ENGINE) test/fuzz/fuzz-lex.c test/fuzz/lexref.c $(FUZZ_DRIVER) $(LEX_ASM) -x c $(LEX_SRC) $(LIB_SRC) -o $@
+	$(FUZZ_CC) $(FUZZ_CFLAGS) $(FUZZ_ENGINE) $(FUZZ_CXX_DIALECT) test/fuzz/fuzz-lex.c test/fuzz/lexref.c $(FUZZ_DRIVER) -x none $(LEX_ASM) $(FUZZ_CXX_DIALECT) $(LEX_SRC) $(LIB_SRC) -o $@
 
 $(FUZZ_OUT)/fuzz-pp: test/fuzz/fuzz-pp.c test/fuzz/fuzz.h $(FUZZ_DRIVER) $(wildcard frontend/pp/*.cpp frontend/pp/*.h diag/*.cpp) $(LEX_ASM) $(LEX_SRC) $(FUZZ_HDR) $(BUILTIN_GENERATED) | $(FUZZ_OUT)
-	$(FUZZ_CC) $(FUZZ_CFLAGS) $(FUZZ_ENGINE) test/fuzz/fuzz-pp.c $(FUZZ_DRIVER) $(LEX_ASM) -x c $(pp_SRC) frontend/pp/dircache.cpp $(LEX_SRC) $(LIB_SRC) -o $@
+	$(FUZZ_CC) $(FUZZ_CFLAGS) $(FUZZ_ENGINE) $(FUZZ_CXX_DIALECT) test/fuzz/fuzz-pp.c $(FUZZ_DRIVER) -x none $(LEX_ASM) $(FUZZ_CXX_DIALECT) $(pp_SRC) frontend/pp/dircache.cpp $(LEX_SRC) $(LIB_SRC) -o $@
 
 $(FUZZ_OUT)/fuzz-diag: test/fuzz/fuzz-diag.c test/fuzz/fuzz.h $(FUZZ_DRIVER) $(wildcard frontend/pp/*.cpp frontend/pp/*.h diag/*.cpp) $(LEX_ASM) $(LEX_SRC) $(FUZZ_HDR) $(BUILTIN_GENERATED) | $(FUZZ_OUT)
-	$(FUZZ_CC) $(FUZZ_CFLAGS) $(FUZZ_ENGINE) test/fuzz/fuzz-diag.c $(FUZZ_DRIVER) $(LEX_ASM) -x c $(pp_SRC) frontend/pp/dircache.cpp $(LEX_SRC) $(LIB_SRC) -o $@
+	$(FUZZ_CC) $(FUZZ_CFLAGS) $(FUZZ_ENGINE) $(FUZZ_CXX_DIALECT) test/fuzz/fuzz-diag.c $(FUZZ_DRIVER) -x none $(LEX_ASM) $(FUZZ_CXX_DIALECT) $(pp_SRC) frontend/pp/dircache.cpp $(LEX_SRC) $(LIB_SRC) -o $@
 
 # replay the regression inputs (test/fuzz/regress/{lex,pp}/): every one must pass
 fuzz-regress: fuzz

@@ -152,7 +152,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
 		{ DIAG_FORMAT_TEXT, DIAG_STYLE_NARRATED, 0, -1 }, { DIAG_FORMAT_TEXT, DIAG_STYLE_VCC, 0, 1 },
 		{ DIAG_FORMAT_JSON, DIAG_STYLE_VCC, 0, -1 },      { DIAG_FORMAT_SARIF, DIAG_STYLE_VCC, 1, -1 },
 	};
-	const uint8_t *sep = memchr(d, 1, n);
+	const uint8_t *sep = static_cast<const uint8_t *>(memchr(d, 1, n));
 	uint32_t before = vintern_count();
 	size_t cn, sn;
 	char *src;
@@ -162,10 +162,10 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
 	if (!sep || n > MAXIN || before > INTERN_MAX)
 		return 0;
 	cn = (size_t)(sep - d), sn = n - cn - 1;
-	src = malloc(sn + 128);
+	src = static_cast<char *>(malloc(sn + 128));
 	memcpy(src, sep + 1, sn);
 	memset(src + sn, 0, 128);
-	tk = malloc((sn + 2) * sizeof(lex_token));
+	tk = static_cast<lex_token *>(malloc((sn + 2) * sizeof(lex_token)));
 	scr = malloc(lex_scratch_size(sn));
 	file = (lex_file){ .path = name, .src = src, .size = (uint32_t)sn };
 	file.ntok = lex_tokenize(src, sn, tk, scr);

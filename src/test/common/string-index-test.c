@@ -7,7 +7,7 @@ typedef struct { char *s; uint32_t n; } entry;
 
 static const char *name_of(const void *entries, uint32_t index, uint32_t *length)
 {
-	const entry *e = entries;
+	const entry *e = static_cast<const entry *>(entries);
 
 	*length = e[index].n;
 	return e[index].s;
@@ -20,7 +20,7 @@ int main(void)
 {
 	vstring_index t = { 0 };
 	enum { N = 5000 };
-	entry *e = calloc(N + 1, sizeof *e);
+	entry *e = static_cast<entry *>(calloc(N + 1, sizeof *e));
 	uint32_t n = 0;
 
 	CHECK(vstring_index_find(&t, e, name_of, "x", 1) == VSTRING_INDEX_NONE);	/* the zero table */
@@ -33,7 +33,7 @@ int main(void)
 			buf[k] = (char)('a' + next() % 3);	/* few letters: many near-collisions */
 		if (vstring_index_find(&t, e, name_of, buf, len) != VSTRING_INDEX_NONE)
 			continue;
-		e[n].s = malloc(len + 1);
+		e[n].s = static_cast<char *>(malloc(len + 1));
 		memcpy(e[n].s, buf, len);
 		e[n].n = len;
 		vstring_index_add(&t, e, name_of, n);

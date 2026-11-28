@@ -71,8 +71,8 @@ int LLVMFuzzerInitialize(int *argc, char ***argv)
 /* lex [d, d + n) as file i (interning: the source must then stay) */
 static char *load(int i, const uint8_t *d, size_t n, void *scr)
 {
-	char *s = malloc(n + 128);
-	lex_token *t = malloc((n + 2) * sizeof(lex_token));
+	char *s = static_cast<char *>(malloc(n + 128));
+	lex_token *t = static_cast<lex_token *>(malloc((n + 2) * sizeof(lex_token)));
 
 	memcpy(s, d, n);
 	memset(s + n, 0, 128);
@@ -102,7 +102,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
 	}
 	scr = malloc(lex_scratch_size(n));
 	for (int i = 0; i < NFILE; i++) {
-		const uint8_t *e = i < NFILE - 1 ? memchr(d, 1, n) : NULL;
+		const uint8_t *e = static_cast<const uint8_t *>(i < NFILE - 1 ? memchr(d, 1, n) : NULL);
 		size_t l = e ? (size_t)(e - d) : n;
 
 		src[i] = load(i, d, l, scr);
@@ -125,7 +125,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
 	p = pp_open(&o);
 	if (!p)
 		goto out;	/* a fatal error in the main file */
-	sp = malloc(MAXIN + 64);
+	sp = static_cast<char *>(malloc(MAXIN + 64));
 	pp_fatal_jump_set(p, &jb);
 	if (!setjmp(jb)) {
 		ptok t;

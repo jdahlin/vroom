@@ -31,7 +31,7 @@ extern _Thread_local int vlex_no_intern_ref;
 /* a copy of src at offset off in a buffer with exactly 128 zero bytes after it */
 static char *place(const uint8_t *d, size_t n, size_t off, char **base)
 {
-	char *b = malloc(off + n + 128);
+	char *b = static_cast<char *>(malloc(off + n + 128));
 
 	memset(b, 0x55, off);
 	memcpy(b + off, d, n);
@@ -162,11 +162,11 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
 	if (n > MAXIN)
 		return 0;
 	s = place(d, n, 0, &b0);
-	t0 = malloc((n + 2) * sizeof(lex_token));
-	t1 = malloc((n + 2) * sizeof(lex_token));
-	t2 = malloc((n + 2) * sizeof(lex_token));
+	t0 = static_cast<lex_token *>(malloc((n + 2) * sizeof(lex_token)));
+	t1 = static_cast<lex_token *>(malloc((n + 2) * sizeof(lex_token)));
+	t2 = static_cast<lex_token *>(malloc((n + 2) * sizeof(lex_token)));
 	scr = malloc(lex_scratch_size(n));
-	sp = malloc(n + 1);
+	sp = static_cast<char *>(malloc(n + 1));
 
 	/* the real thing, interning while the table has room */
 	before = vintern_count();
