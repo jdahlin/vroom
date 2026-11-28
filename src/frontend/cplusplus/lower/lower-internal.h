@@ -84,9 +84,10 @@ class c_lowering
 {
   public:
     c_lowering(const semantic_analysis &analysis, token_stream &tokens, cc *c,
-               int target, const char *main_path, bool rtti)
+               int target, const char *main_path, bool rtti,
+               bool inlines_hidden)
         : analysis(analysis), tokens(tokens), c(c), target_id(target),
-          main_path(main_path), rtti(rtti)
+          main_path(main_path), rtti(rtti), inlines_hidden(inlines_hidden)
     {
         symbols.resize(analysis.entity_table.size());
         for (uint32_t &s : symbols)
@@ -147,6 +148,8 @@ class c_lowering
     const char *main_path;
     /* -frtti: classes' type_info objects are made */
     bool rtti;
+    /* -fvisibility-inlines-hidden [impl.clang]: inline functions are hidden */
+    bool inlines_hidden;
     /* [basic.start.dynamic]: the calls of the functions initializing the
        variables of namespace scope dynamically, in the order of their
        definitions ([basic.start.term]/1: or registering the destruction

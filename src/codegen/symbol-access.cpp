@@ -9,6 +9,35 @@
  */
 #include "codegen-internal.h"
 
+/*
+ * A symbol's ELF visibility (STV_*): its visibility attribute or #pragma GCC visibility, whose
+ * "default" overrides -fvisibility=; else -fvisibility='s for a definition in this TU (a function
+ * with a body, a defined or tentative variable), as clang: a declaration keeps STV_DEFAULT.
+ * -fvisibility= is ELF's alone here (Darwin's .private_extern and COFF are not done).
+ */
+VPRIV int codegen_symbol_visibility(cc *c, uint32_t s)
+{
+    const sym *y = &c->syms[s];
+    const attrs *a = codegen_symbol_attributes(c, s);
+
+    if (a && a->visibility) {
+        const char *v = c->strs[a->visibility - 1].s;
+
+        if (!strcmp(v, "hidden"))
+            return STV_HIDDEN;
+        if (!strcmp(v, "protected"))
+            return STV_PROTECTED;
+        return STV_DEFAULT;
+    }
+    if (!c->o->default_visibility || CODEGEN_IS_DARWIN(c) ||
+        CODEGEN_IS_WIN64(c) || WASM(c))
+        return STV_DEFAULT;
+    if (!(y->flags & (AST_SYMBOL_FLAG_DEFINED | AST_SYMBOL_FLAG_TENTATIVE)) ||
+        (y->kind == AST_SYMBOL_FUNCTION && !y->body))
+        return STV_DEFAULT;
+    return c->o->default_visibility;
+}
+
 VPRIV bool codegen_symbol_needs_got(cc *c, uint32_t ref)
 {
     if (CODEGEN_REFERENCE_KIND(ref) == CODEGEN_REFERENCE_NAME)
@@ -35,15 +64,12 @@ VPRIV bool codegen_symbol_needs_got(cc *c, uint32_t ref)
              y->kind == AST_SYMBOL_VARIABLE)) {
             /* clang: -fPIC: every preemptible symbol; -fPIE: those not defined here.
 			 * Hidden/protected ones are direct. */
-            const attrs *a = codegen_symbol_attributes(
-                c, codegen_symbol_canonical(c, CODEGEN_REFERENCE_INDEX(ref)));
+            uint32_t s =
+                codegen_symbol_canonical(c, CODEGEN_REFERENCE_INDEX(ref));
+            const attrs *a = codegen_symbol_attributes(c, s);
 
-            if (a && a->visibility) {
-                const char *v = c->strs[a->visibility - 1].s;
-
-                if (!strcmp(v, "hidden") || !strcmp(v, "protected"))
-                    return false;
-            }
+            if (codegen_symbol_visibility(c, s) != STV_DEFAULT)
+                return false;
             if (c->o->pic == 2)
                 return true;
             if (a && a->alias)

@@ -306,7 +306,7 @@ static int compile_translation_unit(const cplusplus_compile_options *o, pp *p,
             ast_builder_location_describer(c, describe_location, &tokens);
         lowering_failure why;
         if (!lower_translation_unit(analysis, tokens, c, co->target, why, path,
-                                    co->rtti != 0)) {
+                                    co->rtti != 0, co->inlines_hidden != 0)) {
             report_failure(o->errfd, tokens, why);
             status = 1;
         } else if (ast_builder_emit(c))

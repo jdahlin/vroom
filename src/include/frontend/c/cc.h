@@ -563,6 +563,9 @@ typedef struct
         *dbg_name; /* the compilation directory and the main file, as named */
     int tlsmodel;  /* -ftls-model=: VCC_TLS_*, 0: the default */
     int pic; /* ELF: 0 none (-fno-pic), 1 PIE (-fpie, the hosted default), 2 PIC (-fpic) */
+    /* ELF: -fvisibility=: the STV_* of a definition without a visibility attribute or #pragma GCC
+       visibility (declarations keep STV_DEFAULT, as clang); C++: -fvisibility-inlines-hidden */
+    int default_visibility, inlines_hidden;
     /* x86-64 hardening, as clang (the kernel): xcf bits 1 -fcf-protection=branch (endbr64, IBT
 	   note), 2 -mfunction-return=thunk-extern, 4 -mretpoline-external-thunk, 8
 	   -mindirect-branch-cs-prefix; -fpatchable-function-entry=N,M; -fstack-protector (1),

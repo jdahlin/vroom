@@ -491,6 +491,14 @@ void c_lowering::gnu_attributes(entity_index e, uint32_t s)
          analysis.entity_table[k].kind == entity_kind::class_type;
          k = analysis.entity_table[k].enclosing)
         hidden = analysis.entity_table[k].gnu_flags & gnu_hidden_visibility;
+    /* -fvisibility-inlines-hidden [impl.clang]: an inline function (a
+       member, a function at namespace scope, a template's specialization)
+       is hidden; a visibility attribute of its own decides first, but
+       sema keeps only visibility("hidden"), so an explicit "default"
+       does not keep it visible yet */
+    if (inlines_hidden && x.kind == entity_kind::function && x.inline_ &&
+        !x.inline_for_linkage)
+        hidden = true;
     if (hidden)
         ast_builder_symbol_visibility(c, s, "hidden", 6);
     if (x.details().section) {

@@ -989,6 +989,10 @@ struct entity {
     /* [dcl.inline]: an inline function or variable; [namespace.def]/7: an
        inline namespace */
     bool inline_ : 1 = false;
+    /* inline_ only for [basic.def.odr]/13's vague linkage: a class
+       template's member defined outside the class without inline, which
+       -fvisibility-inlines-hidden leaves alone [impl.clang] */
+    bool inline_for_linkage : 1 = false;
     /* A constructor with an unsatisfied associated constraint. */
     bool constraint_unsatisfied : 1 = false;
     /* [over.load]/2: a member function declared with a trailing
