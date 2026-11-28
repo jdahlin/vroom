@@ -114,6 +114,17 @@ PE and Mach-O linkers and the arm64 and x86-64 relocation code are
 parts of the same unity TU and move with it.  Symbols change only by
 the ld:: and the renames of the map, which the check verifies."
 
+step namespace vir \
+	"Put VIR in namespace vir; its types in CamelCase" \
+	"The prefix vir_ kept VIR's names apart in the unity TUs; the namespace
+does that and the compiler checks it (vir_block is vir::Block,
+vir_function_compact is vir::function_compact).  The enumerators of its
+plain enums move with them and are written vir::VIR_OP_ADD outside the
+namespace until enum class (a later step).  A forward declaration of a
+VIR type in another module (struct vir_function; in codegen) becomes
+namespace vir { struct Function; }.  Symbols change only by vir:: and
+the map's renames, which the check verifies."
+
 step rewrite conditional-to-if \
 	"Replace the conditional operator in returns and assignments with if/else" \
 	"The style has no conditional operator (PLAN-cxx-style 2.3): nested
