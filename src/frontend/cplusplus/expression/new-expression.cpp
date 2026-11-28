@@ -304,8 +304,8 @@ analysis_result semantic_analysis::allocation_functions(
  * initialization rules of [dcl.init] for direct-initialization."
  *
  * Not analysed: a placeholder type (/2), an array with a new-initializer,
- * new-extended alignment (/18), the deallocation when the initialization
- * throws (/25).
+ * new-extended alignment (/18), the deallocation of an array or of a
+ * placement form when the initialization throws (/25).
  */
 analysis_result semantic_analysis::new_expression(NewExpression n,
                                                   expression_meaning &m)
@@ -858,6 +858,36 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
             semantics[m.node].c = 1;
         semantics[m.node].d = element_count.node;
         semantics[m.node].value = cookie;
+    }
+    /* /25: "If any part of the object initialization described above
+       terminates by throwing an exception, storage has been obtained for the
+       object, and a suitable deallocation function can be found, the
+       deallocation function is called to free the storage": the usual one a
+       delete-expression of the object calls ([expr.delete]/10), for the
+       non-placement form of an object; the call, whose argument is the
+       allocated pointer, is the node's `first` (the lowering runs it while
+       unwinding) */
+    if (value.node && !array && !placement && !over_aligned) {
+        entity_index deallocation = 0;
+        bool sized = false;
+        VTRY_SET(r, usual_deallocation(n, c, global, false, deallocation, sized,
+                                       false, false, false, false, true));
+        expression_meaning freed;
+        freed.type =
+            qualified_type::make(type_table.pointer_to(qualified_type::make(
+                                     type.unqualified(), cv_none)),
+                                 cv_none);
+        freed.category = value_category::prvalue;
+        freed.evaluation = constness::not_constant;
+        freed.node = expression_node(semantic_kind::allocated, freed, at);
+        owned_array<expression_meaning> release;
+        release.append(freed);
+        if (sized)
+            release.append(integer_constant(fundamental_type::unsigned_long_int,
+                                            size, at));
+        expression_meaning release_call;
+        VTRY_SET(r, call_function(n, at, deallocation, release, release_call));
+        semantics[m.node].first = release_call.node;
     }
     return analysis_result::well_formed;
 }

@@ -490,6 +490,8 @@ class c_lowering
     uint32_t guard_set(uint32_t guard, uint32_t temporary,
                        ast_qualified_type t);
     uint32_t guard_clear(uint32_t guard);
+    uint32_t allocation_guard(const semantic_node &n, uint32_t symbol,
+                              ast_qualified_type t, owned_array<uint32_t> &out);
     /* the declaration lowered now: the owner of what it makes live */
     entity_index declaring = 0;
     /* [stmt.dcl]/2 for a goto: per label of the function lowered, the

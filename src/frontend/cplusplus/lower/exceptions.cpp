@@ -293,6 +293,68 @@ uint32_t c_lowering::guard_temporary(qualified_type object,
     return guard;
 }
 
+/* [expr.new]/25: "If any part of the object initialization described above terminates by throwing an
+   exception, storage has been obtained for the object, and a suitable deallocation function can be
+   found, the deallocation function is called to free the storage": the guard of the pointer in symbol
+   (of type t), declared before the full-expression, set in out to the pointer; its function void f(void **g) { T *p =
+   *g; if (p) deallocation (p); } holds the node's deallocation call, lowered with the pointer bound.
+   The new-expression clears the guard once the object is initialized. */
+uint32_t c_lowering::allocation_guard(const semantic_node &n, uint32_t symbol,
+                                      ast_qualified_type t,
+                                      owned_array<uint32_t> &out)
+{
+    if (!ast_builder_exceptions_enabled(c) || !in_function || !n.first ||
+        !temporaries_in_block)
+        return 0;
+    ast_qualified_type vp = pointer_to(void_type), vpp = pointer_to(vp);
+    ast_qualified_type ft =
+        ast_builder_type_function(c, void_type, &vpp, 1, false);
+    owned_buffer name;
+    vbuffer_string_append(name.get(), ".Lcxx_unwind");
+    if (!unwind_functions.empty())
+        vbuffer_format_append(name.get(), ".%u",
+                              static_cast<unsigned>(unwind_functions.size()));
+    uint32_t f = ast_builder_symbol(c, AST_SYMBOL_FUNCTION, name.data(),
+                                    name.size(), ft, AST_STORAGE_STATIC, 0, 0);
+    ast_builder_toplevel(c, f);
+    uint32_t g = c_local(c, vpp);
+    ast_builder_symbol_flags_add(c, g, AST_SYMBOL_FLAG_PARAMETER);
+    uint32_t p = c_local(c, t);
+    owned_array<uint32_t> items;
+    items.append(c_declare(c, p,
+                           cast(dereference(c_variable(c, g, vpp), vp), t,
+                                AST_CAST_POINTER_TO_POINTER)));
+    uint32_t call = 0;
+    {
+        allocation bound(*this, p, t, count_symbol);
+        call = expression(n.first);
+    }
+    if (!call)
+        return 0;
+    items.append(
+        if_statement(truth(c_variable(c, p, t)), c_statement(c, call), 0));
+    uint32_t body = block(items);
+    struct node &b = ast_builder_ast(c)->nodes[body];
+    b.a = ast_builder_list(c, &g, 1);
+    b.aux = 1;
+    ast_builder_symbol_body(c, f, body);
+    ast_builder_symbol_flags_add(c, f, AST_SYMBOL_FLAG_DEFINED);
+    unwind_destructors.append(entity_index());
+    unwind_functions.append(f);
+    /* (declared before the full-expression, as a temporary's: a cleanup variable inside a statement
+       expression is no landing pad) */
+    uint32_t guard = c_local(c, vp);
+    ast_builder_symbol_cleanup(c, guard, f);
+    temporaries.append(c_declare(
+        c, guard,
+        cast(ast_builder_integer(c, ast_builder_type_basic(AST_TYPE_LONG), 0),
+             vp, AST_CAST_INTEGER_TO_POINTER)));
+    out.append(c_statement(c, assign(vp, c_variable(c, guard, vp),
+                                     cast(c_variable(c, symbol, t), vp,
+                                          AST_CAST_POINTER_TO_POINTER))));
+    return guard;
+}
+
 uint32_t c_lowering::guard_set(uint32_t guard, uint32_t temporary,
                                ast_qualified_type t)
 {

@@ -41,6 +41,9 @@ uint32_t c_lowering::new_object(const semantic_node &n)
     auto variable = [&] { return c_variable(c, symbol, t); };
     if (n.b) {
         qualified_type object = record(n.type).operand;
+        uint32_t guard = allocation_guard(n, symbol, t, items);
+        if (failure.what)
+            return 0;
         allocation bound(*this, symbol, t, count_symbol);
         uint32_t done = initialize_into(
             symbol, object,
@@ -52,6 +55,8 @@ uint32_t c_lowering::new_object(const semantic_node &n)
         if (n.c)
             statement = if_statement(truth(variable()), statement, 0);
         items.append(statement);
+        if (guard)
+            items.append(c_statement(c, guard_clear(guard)));
     }
     items.append(
         ast_builder_node(c, AST_NODE_EXPRESSION, t, variable(), 0, 0, 0, 0));
