@@ -332,8 +332,6 @@ class ListDecls : public MatchFinder::MatchCallback
         if (!d || !d->getIdentifier() || d->isImplicit())
             return;
         SourceLocation loc = sm.getExpansionLoc(d->getLocation());
-        if (sm.isInSystemHeader(loc))
-            return;
         auto file = sm.getFilename(loc);
         if (file.empty())
             return;
