@@ -787,6 +787,7 @@ class c_lowering
     /* ... of a variable of static storage being initialized: its array
        has static storage too */
     const semantic_node *static_backing = nullptr;
+    owned_array<uint32_t> *kept_element_guards = nullptr;
     uint32_t reference_temporary_symbol(ast_qualified_type t, token_index at);
     uint32_t static_array(uint32_t n);
     /* [basic.stc.static]: the namespace-scope variable whose dynamic

@@ -81,6 +81,22 @@ static int nested_case(const T &x)
     return -1;
 }
 
+__attribute__((noinline)) static void boom(std::initializer_list<T>) { throw 1; }
+
+/* [dcl.init.list]/5-6, [class.temporary]/4: the backing array, fully built, is destroyed when the
+   call throws */
+static int list_call_throws(const T &x)
+{
+    copies = 0;
+    limit = 1000;
+    try {
+        boom({x, x});
+    } catch (int) {
+        return live;
+    }
+    return -1;
+}
+
 int main()
 {
     int bad = 0;
@@ -100,6 +116,10 @@ int main()
     }
     if (nested_case(x) != base) {
         printf("nested: %d live, want %d\n", live, base);
+        bad++;
+    }
+    if (list_call_throws(x) != base) {
+        printf("initializer_list call: %d live, want %d\n", live, base);
         bad++;
     }
     return bad != 0;
