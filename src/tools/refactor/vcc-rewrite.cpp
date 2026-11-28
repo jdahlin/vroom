@@ -797,6 +797,30 @@ class Conditional : public MatchFinder::MatchCallback
                 return;
             }
         }
+        {
+            const Stmt *child = op;
+            DynTypedNode up = parent(DynTypedNode::create(*op), child);
+            // {c ? a : b}: the field's type decides the conversion, and the two
+            // forms of the list do not both show it
+            if (up.get<InitListExpr>()) {
+                note(*sm, op->getBeginLoc(), "in a braced initializer list");
+                return;
+            }
+            // a format string must stay where clang checks it
+            if (auto *call = up.get<CallExpr>())
+                if (auto *fd = call->getDirectCallee())
+                    for (auto *fa : fd->specific_attrs<FormatAttr>()) {
+                        unsigned at =
+                            static_cast<unsigned>(fa->getFormatIdx()) - 1;
+                        if (isa<CXXMethodDecl>(fd) && at > 0)
+                            at--;
+                        if (at < call->getNumArgs() &&
+                            call->getArg(at)->IgnoreParenImpCasts() == op) {
+                            note(*sm, op->getBeginLoc(), "a format string");
+                            return;
+                        }
+                    }
+        }
         if (uses_own_declaration(op, s)) {
             note(*sm, op->getBeginLoc(), "uses a name the statement declares");
             return;
