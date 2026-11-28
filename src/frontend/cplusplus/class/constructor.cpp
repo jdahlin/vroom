@@ -670,6 +670,36 @@ bool semantic_analysis::copy_or_move_constructor(entity_index c,
            p.operand.unqualified() == entity_table[c].type.unqualified();
 }
 
+/* whether class c has a constructor other than a copy or move constructor
+   whose first parameter is the class `from`, a base of it, or a reference to
+   one: with `from` as its argument it is an identity or derived-to-base
+   conversion, better than the copy or move constructor's user-defined
+   conversion by a conversion function ([over.ics.rank]/2.1,
+   [over.match.best]/2) */
+bool semantic_analysis::constructor_takes_class(entity_index c,
+                                                entity_index from) const
+{
+    for (entity_index k = entity_table[c].details().first_constructor; k;
+         k = entity_table[k].details().next_constructor) {
+        if (copy_or_move_constructor(c, k))
+            continue;
+        if (type_table[entity_table[k].type.unqualified()].parameter_count < 1)
+            continue;
+        qualified_type p =
+            type_table.parameters(entity_table[k].type.unqualified())[0];
+        const struct type *t = &type_table[p.unqualified()];
+        if (t->kind == type_kind::lvalue_reference ||
+            t->kind == type_kind::rvalue_reference)
+            t = &type_table[t->operand.unqualified()];
+        if (t->kind != type_kind::class_type)
+            continue;
+        bool ambiguous = false;
+        if (t->entity == from || base_step(from, t->entity, ambiguous))
+            return true;
+    }
+    return false;
+}
+
 /* whether class c declares a move constructor X(cv X&&)
    ([class.copy.ctor]/3, without default arguments) */
 bool semantic_analysis::declares_move_constructor(entity_index c) const
@@ -4369,7 +4399,13 @@ analysis_result semantic_analysis::class_direct_initialization(
         tokens.files.behavior.edition >= standard_edition::cplusplus_17 &&
         type_table[arguments[0].type.unqualified()].kind ==
             type_kind::class_type &&
-        type_table[arguments[0].type.unqualified()].entity != c) {
+        type_table[arguments[0].type.unqualified()].entity != c &&
+        /* [dcl.init.general]/16.6.2.2, [over.match.best]/2: a constructor
+           that takes the argument's class (X(IC) = delete) beats the copy
+           or move constructor reached by a conversion function, so the
+           constructor call decides, not the conversion function's result */
+        !constructor_takes_class(
+            c, type_table[arguments[0].type.unqualified()].entity)) {
         conversion_sequence found;
         bool cannot_tell = false;
         bool convert = false;
