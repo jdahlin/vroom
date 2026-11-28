@@ -2296,6 +2296,40 @@ class semantic_analysis
     }
     owned_array<declared_name> declared_names;
     owned_array<analysed_expression> expressions;
+    /* per semantic node, the index in expressions of the last expression
+       appended with it as its meaning's node (UINT32_MAX: none); a stale
+       one (expressions resized back) is told by its node */
+    owned_array<uint32_t> latest_expression_of_node;
+    void note_expression_of(uint32_t node)
+    {
+        if (node >= latest_expression_of_node.size()) {
+            size_t was = latest_expression_of_node.size();
+            size_t grown = was * 2;
+            if (grown < size_t{node} + 1)
+                grown = size_t{node} + 1024;
+            latest_expression_of_node.resize(grown);
+            for (size_t i = was; i < grown; i++)
+                latest_expression_of_node[i] = UINT32_MAX;
+        }
+        latest_expression_of_node[node] =
+            static_cast<uint32_t>(expressions.size());
+    }
+    /* the index of the last expression whose meaning's node is node, or
+       expressions.size() if there is none */
+    size_t latest_expression(uint32_t node) const
+    {
+        if (node < latest_expression_of_node.size()) {
+            uint32_t k = latest_expression_of_node[node];
+            if (k == UINT32_MAX)
+                return expressions.size();
+            if (k < expressions.size() && expressions[k].meaning.node == node)
+                return k;
+        }
+        for (size_t i = expressions.size(); i-- > 0;)
+            if (expressions[i].meaning.node == node)
+                return i;
+        return expressions.size();
+    }
     /* the semantic tree of every definition analysed */
     semantic_tree semantics;
     /* the entities a declaration of declarations defined with a tree
@@ -3142,7 +3176,31 @@ class semantic_analysis
         u.at = at;
         u.entity = e;
         u.declaration = current_declaration;
+        note_use_of(at);
         name_uses.append(u);
+    }
+    /* the index in name_uses of the last use recorded at token at, or
+       name_uses.size() if there is none: what resolve_call claims for the
+       function it chooses.  latest_use_of_token remembers, per token, the
+       index of the last use appended there; when that use has been
+       dropped since (name_uses resized back) the uses are searched */
+    size_t latest_use(token_index at) const
+    {
+        size_t t = at.index();
+        if (t < latest_use_of_token.size()) {
+            uint32_t k = latest_use_of_token[t];
+            if (k == UINT32_MAX)
+                return name_uses.size();
+            /* every use appended at the token sets k, so a use there
+               that is still kept is the last; a dropped one's index may
+               hold another token's use since: then the uses are searched */
+            if (k < name_uses.size() && name_uses[k].at == at)
+                return k;
+        }
+        for (size_t i = name_uses.size(); i-- > 0;)
+            if (name_uses[i].at == at)
+                return i;
+        return name_uses.size();
     }
     /* record the name a declaration of e declares at (name_uses, declares:
        what -fcxx-dump=bindings writes for vref) */
@@ -3153,7 +3211,24 @@ class semantic_analysis
         u.entity = e;
         u.declaration = current_declaration;
         u.declares = true;
+        note_use_of(at);
         name_uses.append(u);
+    }
+    owned_array<uint32_t> latest_use_of_token;
+    /* latest_use_of_token: a use is about to be appended at token at */
+    void note_use_of(token_index at)
+    {
+        size_t t = at.index();
+        if (t >= latest_use_of_token.size()) {
+            size_t was = latest_use_of_token.size();
+            size_t grown = was * 2;
+            if (grown < t + 1)
+                grown = t + 1024;
+            latest_use_of_token.resize(grown);
+            for (size_t i = was; i < grown; i++)
+                latest_use_of_token[i] = UINT32_MAX;
+        }
+        latest_use_of_token[t] = static_cast<uint32_t>(name_uses.size());
     }
     /* [basic.link]/7: a function declared in a block, or a variable
        declared there with extern: the member of the innermost enclosing

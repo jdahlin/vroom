@@ -152,6 +152,7 @@ analysis_result semantic_analysis::expression(SyntaxElement e,
         if (named.kind == type_kind::array && !named.bound_known)
             x.placeable = false;
     }
+    note_expression_of(x.meaning.node);
     expressions.append(x);
     /* [ext:clang_atomic] an atomic object (the expression's type, as
        clang's) is read where it is not the operand of &, sizeof or an
