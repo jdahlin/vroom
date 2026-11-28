@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Preview refactorings of one configured C or C++ translation unit."""
+"""Preview refactorings of one configured C or C++ translation unit, or
+(rename-symbol) of a C++ entity across compile_commands.json."""
 
 import argparse
 import bisect
@@ -829,6 +830,17 @@ def validate(before, after, edits, *, whole_macros=False):
         require(expected == after.bindings.get(dest), "edit changes an untouched binding")
 
 
+
+def rename_symbol(argv):
+    """vpp --rename-symbol (src/bin/vpp/rename-symbol.cpp) does the work, in
+    one process; compile_commands.json is taken from beside this script
+    unless --commands names another"""
+    here = Path(__file__).resolve().parent
+    if "--commands" not in argv:
+        argv = [*argv, "--commands", str(here / "compile_commands.json")]
+    os.execv(here / "vpp", [str(here / "vpp"), "--rename-symbol", *argv])
+
+
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__,
@@ -858,6 +870,8 @@ def main():
         for param in params:
             command.add_argument(param, type=int if param in ("param", "other") else str)
     argv = sys.argv[1:]
+    if argv[:1] == ["rename-symbol"]:
+        return rename_symbol(argv[1:])
     split = argv.index("--") if "--" in argv else len(argv)
     args = parser.parse_args(argv[:split])
     flags = argv[split + 1 :]

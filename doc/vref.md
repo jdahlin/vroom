@@ -125,6 +125,54 @@ may be freshly initialized local integers or pointers read by the branch.
 The [vasm recipe](../src/test/vref/vasm-benchmark.toml) operates on the
 prepared benchmark block in the first commit of the migration.
 
+## Renaming a C++ entity across files (`rename-symbol`)
+
+    make -C src compile-commands        # build/linux/src/compile_commands.json
+    build/linux/src/vref rename-symbol FILE LINE:BYTE_COLUMN NEW [--commands F] [-j N] [--part-bytes N] > rename.patch
+    git apply --stat rename.patch && git apply rename.patch
+
+`make compile-commands` writes each compile command of `make vcc`, unity
+TUs included, from a dry run of the Makefile (`src/tools/compile-commands.py`;
+`make compile-commands VCC_UNITY=` file by file, for editors; another
+project's compile_commands.json works as well).  `vref rename-symbol` is
+`vpp --rename-symbol` (`src/bin/vpp/rename-symbol.cpp`), which does it all
+in one process on the shared thread pool:
+
+1. Each translation unit runs through `driver_job_run` with
+   `-fsyntax-only -fcxx-dump=bindings -fcxx-dump-names=OLD,NEW` (only the
+   tokens spelled with either name are written).  A translation unit whose
+   dependency file (`-MF`, from the last build) lists no file holding the
+   old name is left out; one without a dependency file runs.  A unity TU
+   (only `#define` and `#include` lines) runs as parts of about 1 MiB of
+   included source each, virtual files the front end reads through
+   `cplusplus_source_overlay_set`, so that the C++ front end's unity TU is
+   not the whole pass's wall time (`--part-bytes N`, 0 for no parts).
+2. The selected token's entity is renamed at every token bound to it in any
+   translation unit, a header's once.  Refused: a macro expansion names the
+   entity, a token is bound to another entity too, another spelling names
+   it, a token spelled with the old name is bound in no translation unit (a
+   template none instantiates, a construct the front end does not bind yet:
+   see below).
+3. The translation units that read an edited file run again, reading the
+   edited text through the overlay (the front end keeps no file across
+   translation units): each must compile, and its lines must be its first
+   pass's with the offsets moved and the renamed tokens spelled anew.
+4. One unified diff of the edited files, paths relative to the current
+   directory.  Comments and string literals are left as they are.
+
+On vcc's own sources, `owned_array` -> `heap_vector` renames 1693
+occurrences in 135 files and `checked_span` -> `view_span` 118 in 47; vcc
+builds and passes `make cplusplus-check` after either.  The rename of
+`owned_array` reads 21 of the 70 translation units (75 jobs with the
+parts) and checks 25 again: 2.0 s of wall time and 10.2 s of CPU on 16
+threads with the machine at a load of 21 (2.6 s at a load of 40) (the first, Python, version: 8.3 s and about 45 s of CPU, every
+translation unit twice through a 364 MB text dump and a copy of the tree).
+Parts of 2 MiB took 3.2 s, of 512 KiB 3.3 s, of 128 KiB 5.2 s (each part
+reads its headers again), no parts 4.9 s.  `bench/vref-test.py` renames a
+class template shared by two translation units, builds and runs the result,
+and checks three refusals (a macro use, a name that is another entity's, a
+use in a template nothing instantiates).
+
 ## C++ bindings (`-fcxx-dump=bindings`)
 
 The C++ front end reports bindings through a developer output instead of

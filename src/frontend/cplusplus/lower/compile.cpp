@@ -349,6 +349,8 @@ static bool compile_arguments(const cplusplus_compile_options *o,
             r.phase4_diagnostics_only = true;
         else if (!strcmp(a, "-fcxx-dump-sections"))
             r.sections = true;
+        else if (!strncmp(a, "-fcxx-dump-names=", 17))
+            r.names = a + 17;
         else if (!strcmp(a, "-fcxx-debug-fallbacks"))
             r.debug_fallbacks = true;
         else if (!strncmp(a, "-fcxx-speculation-limit=", 24))

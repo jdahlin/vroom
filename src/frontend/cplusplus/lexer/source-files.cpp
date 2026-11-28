@@ -9,6 +9,7 @@
 #include <sys/stat.h>
 
 #include "../cplusplus-internal.h"
+#include "frontend/cplusplus/compile.h"
 #include "simd-search.h"
 
 namespace cplusplus
@@ -28,8 +29,30 @@ void source_file::take(owned_array<char> text, size_t length)
     index_lines();
 }
 
+/* cplusplus_source_overlay_set (compile.h) */
+static cplusplus_source_overlay overlay_hook;
+static void *overlay_context;
+
+} // namespace cplusplus
+
+void cplusplus_source_overlay_set(cplusplus_source_overlay hook, void *context)
+{
+    cplusplus::overlay_hook = hook;
+    cplusplus::overlay_context = context;
+}
+
+namespace cplusplus
+{
+
 bool source_file::open(const char *path)
 {
+    if (overlay_hook) {
+        size_t n = 0;
+        if (const char *text = overlay_hook(overlay_context, path, &n)) {
+            from_memory(path, text, n);
+            return true;
+        }
+    }
     FILE *f = fopen(path, "rb");
     if (!f)
         return false;
