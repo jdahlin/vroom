@@ -248,6 +248,8 @@ def tidy(args):
         print(f'refactor: {len(compile_errors)} TUs had compile errors (their fix-its left out): '
               + ' '.join(sorted(os.path.relpath(f, SRC) for f in compile_errors)[:10]))
     mapping = rename_map(merged, f'{WORK}/rename-map.txt')
+    if args.rename_map:
+        mapping = read_map(args.rename_map)
     without_fix = sum(1 for d in merged['Diagnostics']
                       if not d.get('DiagnosticMessage', {}).get('Replacements'))
     edits = sum(len(d.get('DiagnosticMessage', {}).get('Replacements') or []) for d in merged['Diagnostics'])
@@ -355,8 +357,8 @@ def main():
         p.add_argument('--title', help='the commit message title')
         p.add_argument('--then', help='a shell command run after the edits, before formatting')
     c = sub.add_parser('check')
-    c.add_argument('--rename-map')
     for p in (t, w, c):
+        p.add_argument('--rename-map', help='OLD NEW per line: renames the check expects (default: from the fixes)')
         p.add_argument('--namespace', action='append', help='symbols may gain this NS:: (a module wrapped in it)')
         p.add_argument('-j', '--jobs', type=int, default=os.cpu_count())
         p.add_argument('--modes', help='vcc-same.py modes (default all)')

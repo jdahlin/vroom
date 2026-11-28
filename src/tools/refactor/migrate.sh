@@ -26,6 +26,20 @@ step() {
 	case $1 in
 	patch) git am -q --3way "$here/patches/$2" ;;
 	tidy | rewrite) bench/refactor.py "$1" "$2" src "$H" $opts --title "$3" --reason "$4" ;;
+	namespace)
+		# the declarations of the tree as it is now, the module's map, then
+		# the renames and the wrap as one checked commit
+		d=build/refactor/decls
+		rm -rf $d
+		mkdir -p $d
+		db=$(python3 -c "import sys; sys.path.insert(0, 'bench'); from hostenv import BUILD; print(BUILD)")
+		python3 -c "import json,sys; [print(e['file']) for e in json.load(open(sys.argv[1])) if e['file'].endswith('.cpp')]" "$db/compile_commands.json" |
+			xargs -P "${JOBS:-8}" -n 20 sh -c 'build/refactor/vcc-rewrite list-decls -p "$0" "$@" > '"$d"'/$$.txt 2>/dev/null' "$db"
+		cat $d/*.txt | sort -u >build/refactor/decls.txt
+		"$here/namespace.py" map "$2" build/refactor/decls.txt >"build/refactor/$2.map"
+		bench/refactor.py rewrite rename src "$H" $opts --rule-arg="--map=$top/build/refactor/$2.map" \
+			--namespace "$2" --rename-map "build/refactor/$2.map" \
+			--then "$here/namespace.py wrap $2" --title "$3" --reason "$4" ;;
 	esac
 	echo "--- step $n done: $(git log -1 --format='%h %s')"
 }
@@ -82,6 +96,19 @@ step rewrite struct-spelling \
 ordinary name hides the type (struct stat next to stat()), and those
 uses keep it.  Removing it everywhere else makes the later CamelCase and
 namespace renames touch one token per use.  Only spelling changes."
+
+step namespace ld \
+	"Put the ELF linker in namespace ld; its types in CamelCase" \
+	"Every name of the linker carried the prefix ld_ so that it could not
+collide in a unity TU (STYLE.md).  A namespace does that job and the
+compiler checks it: inside the linker the names lose the prefix
+(ld_symbol_find is symbol_find), outside they are ld::symbol_find.
+Types become CamelCase in the same commit (ld_context is ld::Context,
+PLAN-cxx-style 2.1, decision 2), so each name changes once.  A name
+whose rest would be a library name or keyword (ld_main) keeps it.  The
+PE and Mach-O linkers and the arm64 and x86-64 relocation code are
+parts of the same unity TU and move with it.  Symbols change only by
+the ld:: and the renames of the map, which the check verifies."
 
 step rewrite conditional-to-if \
 	"Replace the conditional operator in returns and assignments with if/else" \
