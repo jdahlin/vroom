@@ -58,6 +58,7 @@ make -C src compile-commands VCC_UNITY= >/dev/null
 step patch 01-unreachable-return.patch
 step patch 02-files-compile-alone.patch
 step patch 03-unreachable-return-worker.patch
+step patch 04-environ-file-scope.patch
 
 step tidy modernize-use-nullptr \
 	"Use nullptr instead of NULL and 0 for null pointers" \
@@ -132,6 +133,14 @@ unity TUs; the namespace does that.  Types in CamelCase (PLAN-cxx-style
 2.1).  A prototype of another module's function in a driver header stays
 global.  Symbols change only by driver:: and the map's renames, which
 the check verifies." \
+	"custom-module-namespace-function,custom-module-namespace-type,readability-identifier-naming"
+
+step namespace vccd \
+	"Put vccd in namespace vccd; its types in CamelCase" \
+	"The server's names carried the prefix vccd_ to stay apart; the
+namespace does that.  Types in CamelCase (PLAN-cxx-style 2.1).  main()
+stays outside the namespace.  Symbols change only by vccd:: and the map's
+renames, which the check verifies." \
 	"custom-module-namespace-function,custom-module-namespace-type,readability-identifier-naming"
 
 step namespace vir \
