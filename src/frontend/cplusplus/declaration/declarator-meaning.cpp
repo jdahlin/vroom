@@ -342,6 +342,33 @@ entity_index semantic_analysis::value_parameter_in(SyntaxElement e)
     return 0;
 }
 
+/* [temp.dep.constexpr]/1-3: the first entity an expression e (a node)
+   names that makes it value-dependent (dependent_entity_named: a type
+   template-parameter, a function parameter of a dependent type; 0 if
+   none); a name after "::", "." or "->" is a member's */
+entity_index semantic_analysis::dependent_entity_in(SyntaxElement e)
+{
+    if (e.is_token())
+        return 0;
+    SyntaxRef n = e;
+    for (token_index t = n.first_token(); t < n.end_token(); t++) {
+        if (tokens[t].kind != token_kind::identifier)
+            continue;
+        if (t > n.first_token() &&
+            tokens[t - 1].kind == token_kind::operator_or_punctuator) {
+            preprocessing_op_or_punc op =
+                preprocessing_op_or_punc_primary(tokens[t - 1].op_or_punc);
+            if (op == preprocessing_op_or_punc::COLON_COLON ||
+                op == preprocessing_op_or_punc::DOT ||
+                op == preprocessing_op_or_punc::ARROW)
+                continue;
+        }
+        if (entity_index named = dependent_entity_named(t, n.first_token()))
+            return named;
+    }
+    return 0;
+}
+
 /* [temp.over.link]/5: the node of tag and its operands, made once:
    equal operands, one index (never 0) */
 uint32_t semantic_analysis::expression_node_make(uint32_t tag, uint64_t word,
@@ -388,6 +415,40 @@ uint32_t semantic_analysis::expression_node_make(uint32_t tag, uint64_t word,
     return made;
 }
 
+/* [temp.over.link]/5 for sizeof ( T ) and alignof ( T ), T a type
+   template-parameter: the parameter by its position, as a non-type one's
+   name is ([abi:expressions] mangles it as st or at <template-param>) */
+uint32_t semantic_analysis::size_of_parameter_structure(SyntaxRef n)
+{
+    if (!n.is(syntax_kind::unary_expression) || n.size() != 4 ||
+        !n[0].is_token() ||
+        !n[1].is(preprocessing_op_or_punc::LEFT_PARENTHESIS))
+        return 0;
+    structure_tag tag = tag_sizeof_parameter;
+    if (n[0].is(standard_keyword::alignof_))
+        tag = tag_alignof_parameter;
+    else if (!n[0].is(standard_keyword::sizeof_))
+        return 0;
+    SyntaxElement operand = n[2];
+    while (operand.is_node() && SyntaxRef(operand).size() == 1)
+        operand = SyntaxRef(operand)[0];
+    if (!operand.is_token() ||
+        tokens[operand.token()].kind != token_kind::identifier)
+        return 0;
+    lookup_result x = lookup_unqualified(tokens.identifier(operand.token()),
+                                         lookup_filter::any);
+    entity_index named = x.entity;
+    if (!named)
+        named = x.unknown_entity;
+    if (!named || !entity_table[named].template_record ||
+        entity_table[named].held_by_template)
+        return 0;
+    const struct type &of = type_table[entity_table[named].type.unqualified()];
+    if (of.kind != type_kind::template_parameter)
+        return 0;
+    return expression_node_make(tag, entity_table[of.entity].value, 0, 0);
+}
+
 /* [temp.over.link]/5: "Two expressions involving template parameters are
    considered equivalent if two function definitions containing the
    expressions would satisfy the one-definition rule": the structure of an
@@ -406,6 +467,8 @@ uint32_t semantic_analysis::expression_structure(SyntaxElement e)
         return expression_node_make(tag_none, 0, 0, 0);
     if (e.is_node()) {
         SyntaxRef n = e;
+        if (uint32_t sized = size_of_parameter_structure(n))
+            return sized;
         uint32_t children = 0;
         for (uint32_t i = n.size(); i-- > 0;)
             children = expression_node_make(
@@ -518,9 +581,14 @@ analysis_result semantic_analysis::array(SyntaxRef at, SyntaxElement bound,
        expression's structure (expression_structure; a non-deduced context,
        [temp.deduct.type]/5.3); each instantiation analyses the declarator
        again */
-    if (entity_index named = value_parameter_in(bound)) {
+    entity_index depended = value_parameter_in(bound);
+    /* ... as is one whose value depends on a type ([temp.dep.constexpr]/2's
+       sizeof and alignof of a dependent type-id): char p[sizeof(T)] */
+    if (!depended)
+        depended = dependent_entity_in(bound);
+    if (depended) {
         type = qualified_type::make(
-            type_table.array_of_parameter_bound(type, named.index(),
+            type_table.array_of_parameter_bound(type, depended.index(),
                                                 expression_structure(bound)),
             cv_none);
         return analysis_result::well_formed;

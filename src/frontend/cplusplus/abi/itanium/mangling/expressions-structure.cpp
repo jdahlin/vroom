@@ -33,6 +33,16 @@ bool itanium_mangler::expression_of_structure(uint32_t s)
         template_param(word);
         return true;
     }
+    if (tag == sa::tag_sizeof_parameter) {
+        enc.write(terminal::st_sizeof_type);
+        template_param(word);
+        return true;
+    }
+    if (tag == sa::tag_alignof_parameter) {
+        enc.write(terminal::at_alignof_type);
+        template_param(word);
+        return true;
+    }
     if (tag == sa::tag_literal + (uint32_t)literal_kind::integer_literal ||
         tag == sa::tag_literal + (uint32_t)literal_kind::character_literal ||
         tag == sa::tag_literal + (uint32_t)literal_kind::boolean_literal) {
