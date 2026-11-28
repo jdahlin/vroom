@@ -288,15 +288,19 @@ class Conditional : public MatchFinder::MatchCallback
                 bo->getRHS()->IgnoreParenImpCasts() == op && is_statement(bo)) {
                 std::string lhs = text(bo->getLHS()->getSourceRange());
                 std::string o = bo->getOpcodeStr().str();
-                QualType target;
+                QualType target = bo->getLHS()->getType();
+                if (bo->getOpcode() == BO_ShlAssign ||
+                    bo->getOpcode() == BO_ShrAssign)
+                    target = QualType(); // a shift count keeps its type
+                std::string keep;
                 if (bo->getOpcode() == BO_Assign)
-                    target = bo->getLHS()->getType();
+                    keep = lhs;
                 statement(
                     bo,
                     [&](const std::string &x) {
                         return lhs + " " + o + " " + x + ";";
                     },
-                    op, "", target);
+                    op, "", target, keep);
                 return;
             }
         }
@@ -345,10 +349,17 @@ class Conditional : public MatchFinder::MatchCallback
     QualType written(QualType t)
     {
         t = t.getUnqualifiedType();
-        while (auto *tt = t->getAs<TypedefType>()) {
-            if (!tt->getDecl()->getName().starts_with("__"))
+
+        // glibc's __size_t, clang's predefined __size_t: one step of sugar at a time
+        PrintingPolicy pp(*lo);
+        for (int k = 0;
+             k < 8 && llvm::StringRef(t.getAsString(pp)).starts_with("__");
+             k++) {
+            QualType next =
+                t.getSingleStepDesugaredType(*ctx).getUnqualifiedType();
+            if (next == t)
                 break;
-            t = tt->desugar().getUnqualifiedType();
+            t = next;
         }
         return t;
     }
@@ -359,6 +370,14 @@ class Conditional : public MatchFinder::MatchCallback
     {
         PrintingPolicy pp(*lo);
         pp.SuppressTagKeyword = true;
+        // clang's predefined __size_t and __ptrdiff_t: the standard names
+        llvm::StringRef plain = t.getUnqualifiedType().getAsString(pp);
+        if (plain == "__size_t" || plain == "__ptrdiff_t") {
+            std::string out = plain.drop_front(2).str();
+            if (!name.empty())
+                out += " " + name;
+            return out;
+        }
         std::string out;
         llvm::raw_string_ostream os(out);
         written(t).print(os, pp, name);
@@ -393,17 +412,32 @@ class Conditional : public MatchFinder::MatchCallback
 
     // the if/else for e, each value through sink, converted to target
     std::string chain(const Expr *e, const Sink &sink,
-                      QualType target = QualType())
+                      QualType target = QualType(),
+                      const std::string &keep = "")
     {
+        // a value equal to keep (x = c ? y : x) is no statement: no else
         auto *c = dyn_cast<ConditionalOperator>(bare(e));
         if (!c)
             return sink(value(e, target));
-        std::string out = "if (" + text(c->getCond()->getSourceRange()) +
-                          ") {\n" + chain(c->getTrueExpr(), sink, target) +
-                          "\n} else ";
+        std::string cond = text(c->getCond()->getSourceRange());
+        bool keep_true = !keep.empty() &&
+                         !isa<ConditionalOperator>(bare(c->getTrueExpr())) &&
+                         text(c->getTrueExpr()->getSourceRange()) == keep;
+        bool keep_false = !keep.empty() &&
+                          !isa<ConditionalOperator>(bare(c->getFalseExpr())) &&
+                          text(c->getFalseExpr()->getSourceRange()) == keep;
+        if (keep_true)
+            return "if (!(" + cond + ")) {\n" +
+                   chain(c->getFalseExpr(), sink, target, keep) + "\n}";
+        std::string out = "if (" + cond + ") {\n" +
+                          chain(c->getTrueExpr(), sink, target, keep) + "\n}";
+        if (keep_false)
+            return out;
+        out += " else ";
         if (isa<ConditionalOperator>(bare(c->getFalseExpr())))
-            return out + chain(c->getFalseExpr(), sink, target);
-        return out + "{\n" + chain(c->getFalseExpr(), sink, target) + "\n}";
+            return out + chain(c->getFalseExpr(), sink, target, keep);
+        return out + "{\n" + chain(c->getFalseExpr(), sink, target, keep) +
+               "\n}";
     }
 
     bool is_statement(const Stmt *s)
@@ -460,7 +494,7 @@ class Conditional : public MatchFinder::MatchCallback
 
     void statement(const Stmt *s, const Sink &sink,
                    const ConditionalOperator *op, const std::string &before,
-                   QualType target = QualType())
+                   QualType target = QualType(), const std::string &keep = "")
     {
         bool braces;
         if (!place(s, braces)) {
@@ -473,7 +507,7 @@ class Conditional : public MatchFinder::MatchCallback
             note(*sm, op->getBeginLoc(), "the statement's end is in a macro");
             return;
         }
-        std::string out = before + chain(op, sink, target);
+        std::string out = before + chain(op, sink, target, keep);
         if (braces)
             out = "{\n" + out + "\n}";
         edits.add(*sm, CharSourceRange::getCharRange(s->getBeginLoc(), end),
@@ -490,7 +524,9 @@ class Conditional : public MatchFinder::MatchCallback
         if (bare(vd->getInit()) != op)
             return false;
         auto ps = ctx->getParents(*vd);
-        auto *ds = ps.empty() ? nullptr : ps[0].get<DeclStmt>();
+        const DeclStmt *ds = nullptr;
+        if (!ps.empty())
+            ds = ps[0].get<DeclStmt>();
         if (!ds || !ds->isSingleDecl() || !vd->isLocalVarDecl() ||
             vd->isStaticLocal() || vd->getType().isConstQualified() ||
             vd->getType()->isReferenceType() || !scalar(vd->getType()) ||
@@ -591,8 +627,9 @@ class Conditional : public MatchFinder::MatchCallback
             if (auto *st = p.get<Stmt>()) {
                 if (isa<ReturnStmt>(st) || isa<CompoundStmt>(st) ||
                     isa<SwitchCase>(st))
-                    return isa<CompoundStmt>(st) || isa<SwitchCase>(st) ? path
-                                                                        : st;
+                    if (isa<CompoundStmt>(st) || isa<SwitchCase>(st))
+                        return path;
+                return st;
             }
             why = "not in a statement";
             return nullptr;
@@ -705,6 +742,19 @@ class Conditional : public MatchFinder::MatchCallback
             note(*sm, op->getBeginLoc(),
                  "moving it would reorder side effects");
             return;
+        }
+        // c ? K1 : K2 inside an expression: clang proves the result fits a
+        // narrower destination only while it sees both constants
+        {
+            const Stmt *child = op;
+            DynTypedNode up = parent(DynTypedNode::create(*op), child);
+            if ((up.get<BinaryOperator>() || up.get<UnaryOperator>()) &&
+                op->getTrueExpr()->isIntegerConstantExpr(*ctx) &&
+                op->getFalseExpr()->isIntegerConstantExpr(*ctx)) {
+                note(*sm, op->getBeginLoc(),
+                     "a choice of two constants inside an expression");
+                return;
+            }
         }
         if (uses_own_declaration(op, s)) {
             note(*sm, op->getBeginLoc(), "uses a name the statement declares");
@@ -937,8 +987,9 @@ class NamedCasts : public MatchFinder::MatchCallback
         if (from->isArrayType())
             from = QualType(from->getPointeeOrArrayElementType(), 0);
         if (to->isPointerType() && from_ptr) {
-            QualType tp = to->getPointeeType(),
-                     fp = from->isPointerType() ? from->getPointeeType() : from;
+            QualType tp = to->getPointeeType(), fp = from;
+            if (from->isPointerType())
+                fp = from->getPointeeType();
             bool drops =
                 (fp.isConstQualified() && !tp.isConstQualified()) ||
                 (fp.isVolatileQualified() && !tp.isVolatileQualified());
@@ -1128,9 +1179,11 @@ class StructSpelling : public MatchFinder::MatchCallback
             if (ps.empty())
                 break;
             node = ps[0];
-            if (auto *d = node.get<Decl>())
-                dc = dyn_cast<DeclContext>(d) ? dyn_cast<DeclContext>(d)
-                                              : d->getDeclContext();
+            if (auto *d = node.get<Decl>()) {
+                dc = dyn_cast<DeclContext>(d);
+                if (!dc)
+                    dc = d->getDeclContext();
+            }
         }
         auto &id = m.Context->Idents.get(name);
         for (; dc; dc = dc->getParent()) {
@@ -1510,7 +1563,9 @@ class Rename : public MatchFinder::MatchCallback
     {
         auto &sm = *m.SourceManager;
         if (auto *d = m.Nodes.getNodeAs<NamedDecl>("decl")) {
-            auto *n = d->getIdentifier() ? map.find(d->getName()) : nullptr;
+            const std::string *n = nullptr;
+            if (d->getIdentifier())
+                n = map.find(d->getName());
             if (!n)
                 return;
             SourceLocation at = d->getLocation();
@@ -1564,7 +1619,9 @@ class Rename : public MatchFinder::MatchCallback
             if (!isa<EnumConstantDecl>(d) &&
                 !d->getDeclContext()->getRedeclContext()->isFileContext())
                 return;
-            auto *n = d->getIdentifier() ? map.find(d->getName()) : nullptr;
+            const std::string *n = nullptr;
+            if (d->getIdentifier())
+                n = map.find(d->getName());
             if (n && !r->hasQualifier() && declared_in_module(sm, d))
                 name_at(sm, r->getLocation(), *n, d->getName());
             return;
@@ -1827,7 +1884,8 @@ static int finish(const std::vector<std::string> &sources, Edits &edits,
     }
     if (!export_fixes.empty()) {
         tooling::TranslationUnitReplacements tu;
-        tu.MainSourceFile = sources.empty() ? "" : sources[0];
+        if (!sources.empty())
+            tu.MainSourceFile = sources[0];
         tu.Replacements = edits.list;
         std::error_code ec;
         llvm::raw_fd_ostream os(export_fixes, ec);

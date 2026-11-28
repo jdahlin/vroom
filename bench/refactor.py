@@ -349,9 +349,13 @@ def tidy(args):
         enforce(args.enforce, args.jobs)
     if args.commit and touched:
         line = 'bench/refactor.py ' + ' '.join(shlex.quote(a) for a in sys.argv[1:])
-        tool_name = 'vcc-rewrite' if args.cmd == 'rewrite' else 'clang-tidy'
+        tool_name = 'clang-tidy'
+        if args.cmd == 'rewrite':
+            tool_name = 'vcc-rewrite'
         title = args.title or f'{tool_name} {args.checks} on {" ".join(args.paths) or "src"}'
-        why = (args.reason.strip() + '\n\n') if args.reason else ''
+        why = ''
+        if args.reason:
+            why = args.reason.strip() + '\n\n'
         msg = (f'{title}\n\n{why}'
                f'Made by src/tools/refactor/migrate.sh with\n\n    {line}\n\n'
                f'After a rebase, rerun it instead of merging.  Checked: unity build,\n'

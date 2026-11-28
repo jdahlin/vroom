@@ -97,7 +97,9 @@ def make_map(module, decls_path):
             out[name] = f'{ns}::Context'
             del public[name]
     for name, (kind, rest) in sorted(mine.items()):
-        new = camel(rest) if kind in ('type', 'typedef') else rest
+        new = rest
+        if kind in ('type', 'typedef'):
+            new = camel(rest)
         if new in taken and new != name:
             # keeps its name, inside the namespace all the same
             print(f'namespace.py: {name} keeps its prefix: {new} is taken', file=sys.stderr)
@@ -155,7 +157,9 @@ def brace_depth(line, depth, in_comment):
         elif c in '"\'':
             j = i + 1
             while j < n and line[j] != c:
-                j += 2 if line[j] == '\\' else 1
+                if line[j] == '\\':
+                    j += 1  # an escaped character
+                j += 1
             i = j
         elif c == '{':
             depth += 1

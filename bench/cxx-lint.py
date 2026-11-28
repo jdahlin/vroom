@@ -28,6 +28,13 @@ def tool(name):
     sys.exit(f'cxx-lint: {name} not found')
 
 
+def load_baseline():
+    if not os.path.exists(BASELINE):
+        return {}
+    with open(BASELINE) as f:
+        return json.load(f)
+
+
 def custom_tidy():
     """clang-tidy with the custom checks on (run-clang-tidy cannot pass the flag)."""
     path = f'{R}/build/cxx-lint/clang-tidy'
@@ -92,7 +99,7 @@ def main():
         out = dict(table)
         if args.checks:
             # the other checks' counts as they were
-            old = json.load(open(BASELINE)) if os.path.exists(BASELINE) else {}
+            old = load_baseline()
             mine = set(args.checks.split(','))
             out = {c: v for c, v in old.items() if not any(c == m or c.startswith(m.rstrip('*')) for m in mine)}
             out.update(table)
@@ -101,7 +108,7 @@ def main():
             f.write('\n')
         print(f'cxx-lint: {BASELINE} written, {sum(counts.values())} findings')
         return
-    base = json.load(open(BASELINE)) if os.path.exists(BASELINE) else {}
+    base = load_baseline()
     if args.checks:
         mine = set(args.checks.split(','))
         base = {c: v for c, v in base.items() if any(c == m or c.startswith(m.rstrip('*')) for m in mine)}
