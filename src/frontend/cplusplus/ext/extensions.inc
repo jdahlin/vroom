@@ -131,7 +131,8 @@ EXTENSION(clang_type_traits, clang,
           "__remove_cv(T), ... as expressions and type-specifiers")
 EXTENSION(clang_nullability, clang,
           "clang Language Extensions, Nullability: _Nonnull, _Nullable, _Nullable_result "
-          "and _Null_unspecified as cv-qualifiers, which do not change the type")
+          "and _Null_unspecified as cv-qualifiers, which do not change the type; "
+          "_Nullable also after a class-key")
 EXTENSION(clang_musttail, clang,
           "clang Attributes, musttail: [[clang::musttail]] return f(x); a call guaranteed to be a "
           "tail call")

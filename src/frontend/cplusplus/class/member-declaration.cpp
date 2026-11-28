@@ -83,6 +83,15 @@ bool parser::at_word(const char *word, unsigned ahead)
     return spelling.size() == n && !memcmp(spelling.data(), word, n);
 }
 
+/* whether the current token, a keyword too, is spelled word */
+bool parser::spelled(const char *word)
+{
+    owned_buffer spelling;
+    tokens.spelling(position, spelling.get());
+    size_t n = strlen(word);
+    return spelling.size() == n && !memcmp(spelling.data(), word, n);
+}
+
 /*
  *     virt-specifier:
  *         override

@@ -129,6 +129,7 @@ PRODUCTION(clang_nullability, "cv-qualifier", "_Nonnull")
 PRODUCTION(clang_nullability, "cv-qualifier", "_Nullable")
 PRODUCTION(clang_nullability, "cv-qualifier", "_Nullable_result")
 PRODUCTION(clang_nullability, "cv-qualifier", "_Null_unspecified")
+PRODUCTION(clang_nullability, "class-key", "class-key _Nullable")
 
 /* ---- GCC manual 6.48, Alternate Keywords: __extension__ ---- */
 

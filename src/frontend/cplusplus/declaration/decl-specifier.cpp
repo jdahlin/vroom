@@ -986,6 +986,20 @@ node_index parser::elaborated_or_class_specifier(decl_specifier_facts &facts)
     node_index attributes = attribute_specifier_seq();
     if (failed())
         return 0;
+    /* [ext:clang_nullability] on a class: _Nullable lets pointers to it,
+       a smart pointer's, be qualified; no effect here, so it is no part of
+       the tree */
+    while (extension_keyword_of(peek()) == extension_keyword::nullability &&
+           spelled("_Nullable")) {
+        consume();
+        if (!at_attribute_specifier())
+            break;
+        node_index more = attribute_specifier_seq();
+        if (failed())
+            return 0;
+        if (!attributes)
+            attributes = more;
+    }
     scope_index scope = 0;
     bool known = false;
     node_index qualifier = 0;
