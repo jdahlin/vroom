@@ -45,6 +45,14 @@ struct Bits {
     int low : 3 __attribute__((unused));
 };
 
+class __attribute__((capability("mutex"))) [[gnu::warn_unused]] Warned {
+  public:
+    int v = 0;
+};
+
+[[clang::always_inline]] inline constexpr int page_size();
+[[clang::always_inline]] inline constexpr int page_size() { return 0; }
+
 int main() {
     Alias a(4);
     Box<int> box{5};
@@ -64,5 +72,5 @@ int main() {
     sum += l();
     // 4+4+4+8+4 = 24; +5+5+1+2 = 37; +3 = 40; +3 = 43; doubled 86;
     // +3+1 = 90; +1 = 91
-    return sum != 91;
+    return sum + page_size() + Warned().v != 91;
 }

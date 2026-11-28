@@ -1075,6 +1075,7 @@ class parser
     bool at_ignored_gnu_attribute_specifier();
     node_index gnu_attribute();
     bool is_gnu_namespace(unsigned ahead);
+    bool has_gnu_meaning(unsigned scope, unsigned name);
     bool gnu_attribute_known(unsigned ahead);
     bool gnu_attribute_has_effect(unsigned ahead);
     bool at_gnu_scoped_attributes();

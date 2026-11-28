@@ -194,7 +194,7 @@ bool parser::at_gnu_scoped_attributes()
     while (at_attribute_identifier(i)) {
         bool gnu = prefix;
         if (at(preprocessing_op_or_punc::COLON_COLON, i + 1)) {
-            gnu = is_gnu_namespace(i);
+            gnu = has_gnu_meaning(i, i + 2);
             i += 2;
         }
         if (gnu && gnu_attribute_has_effect(i))
@@ -237,7 +237,7 @@ node_index parser::gnu_scoped_attribute_specifier()
                 name = 2;
             bool gnu = prefix && !scoped;
             if (scoped)
-                gnu = is_gnu_namespace(0);
+                gnu = has_gnu_meaning(0, name);
             if (gnu && at_attribute_identifier(name) &&
                 gnu_attribute_known(name)) {
                 if (scoped) {
@@ -630,6 +630,22 @@ bool parser::is_gnu_namespace(unsigned ahead)
     size_t n = tokens.spelling(position + ahead, spelling.get());
     return (n == 3 && !memcmp(spelling.data(), "gnu", 3)) ||
            (n == 7 && !memcmp(spelling.data(), "__gnu__", 7));
+}
+
+/* [dcl.attr.grammar]/6: whether the attribute-scoped-token of the tokens
+   ahead has the meaning of __attribute__ of its name: a gnu:: one, and
+   clang's always_inline and noinline by clang:: too */
+bool parser::has_gnu_meaning(unsigned scope, unsigned name)
+{
+    if (is_gnu_namespace(scope))
+        return true;
+    owned_buffer space, spelling;
+    size_t n = tokens.spelling(position + scope, space.get());
+    if (n != 5 || memcmp(space.data(), "clang", 5))
+        return false;
+    n = tokens.spelling(position + name, spelling.get());
+    return (n == 13 && !memcmp(spelling.data(), "always_inline", 13)) ||
+           (n == 8 && !memcmp(spelling.data(), "noinline", 8));
 }
 
 /* whether analysis has a rule for the attribute named by the token ahead */

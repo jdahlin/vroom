@@ -151,11 +151,13 @@ constexpr const char *ignored_by_the_parser[] = {"lifetimebound",
                                                  "coro_lifetimebound",
                                                  "coro_disable_lifetimebound",
                                                  "lifetime_capture_by",
+                                                 "lifetime_capture_by_this",
                                                  "annotate",
                                                  "annotate_type",
                                                  "nomerge",
                                                  "unused",
                                                  "warn_unused_result",
+                                                 "warn_unused",
                                                  "cold",
                                                  "hot"};
 

@@ -2368,6 +2368,7 @@ SemaCXX/attr-gsl-owner-pointer.cpp:67 -std=gnu++17
 SemaCXX/attr-lifetime-capture-by.cpp:34 -std=c++23
 SemaCXX/attr-lifetime-capture-by.cpp:36 -std=c++23
 SemaCXX/attr-lifetime-capture-by.cpp:38 -std=c++23
+SemaCXX/attr-lifetime-capture-by.cpp:56 -std=c++23
 SemaCXX/attr-lifetimebound.cpp:19 -std=c++23
 SemaCXX/attr-lifetimebound.cpp:21 -std=c++23
 SemaCXX/attr-lifetimebound.cpp:22 -std=c++23
