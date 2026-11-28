@@ -3393,6 +3393,10 @@ class semantic_analysis
         tag_floating,
         tag_node,
         tag_children,
+        /* sizeof ( T ) and alignof ( T ), T a type template-parameter:
+           word its position */
+        tag_sizeof_parameter,
+        tag_alignof_parameter,
         tag_literal = 16,
     };
     /* the parts of structure s: its tag, word, a and b */
@@ -4451,6 +4455,12 @@ class semantic_analysis
     uint64_t bit_int_layout(uint64_t width, bool alignment) const;
     entity_index value_parameter_named(SyntaxElement e);
     entity_index value_parameter_in(SyntaxElement e);
+    /* ... and the first entity it names that makes it value-dependent */
+    entity_index dependent_entity_in(SyntaxElement e);
+    entity_index dependent_entity_named(token_index t, token_index first);
+    /* the structure of sizeof or alignof of a type template-parameter (0 if
+       n is no such expression) */
+    uint32_t size_of_parameter_structure(SyntaxRef n);
     /* [temp.over.link]/5: an expression's structure, hash-consed (equal
        structures are one index, never 0): expression_nodes[index] */
     struct structure_node {

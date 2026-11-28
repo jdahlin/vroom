@@ -863,6 +863,52 @@ entity_index semantic_analysis::static_member_value_entity(entity_index c,
     return n;
 }
 
+/* [temp.dep.constexpr]/2: the entity the identifier at t of the expression
+   starting at first names, if naming it makes the expression
+   value-dependent: a template parameter, or an entity whose type depends
+   on one (0 if it does not) */
+entity_index semantic_analysis::dependent_entity_named(token_index t,
+                                                       token_index first)
+{
+    lookup_result x =
+        lookup_unqualified(tokens.identifier(t), lookup_filter::any);
+    entity_index e = x.entity;
+    /* (a template's own non-type parameter is the entity an unfollowed
+       lookup found) */
+    if (!e)
+        e = x.unknown_entity;
+    if (!e)
+        e = find_pack(tokens.identifier(t));
+    if (!e)
+        return 0;
+    /* [temp.dep.constexpr]/2 with [expr.sizeof]/5: sizeof...(P) of a pack
+       an instantiation bound is its number of elements, whatever they are:
+       no dependence ([impl.clang] folded, sizeof...(_Args) != 0 in
+       libc++'s _Or) */
+    if (entity_table[e].kind == entity_kind::pack && t >= first + 3 &&
+        tokens[t - 1].kind == token_kind::operator_or_punctuator &&
+        preprocessing_op_or_punc_primary(tokens[t - 1].op_or_punc) ==
+            preprocessing_op_or_punc::LEFT_PARENTHESIS &&
+        tokens[t - 2].kind == token_kind::operator_or_punctuator &&
+        preprocessing_op_or_punc_primary(tokens[t - 2].op_or_punc) ==
+            preprocessing_op_or_punc::ELLIPSIS &&
+        this->syntax_parser.keyword_of(tokens[t - 3]) ==
+            standard_keyword::sizeof_)
+        return 0;
+    const entity &named = entity_table[e];
+    /* (or an alias template's parameter bound to such an argument) */
+    if ((named.kind == entity_kind::none && named.template_record &&
+         !named.held_by_template) ||
+        is_template_template_parameter(e) ||
+        named.kind == entity_kind::dependent_value ||
+        bound_pack_is_dependent(e))
+        return e;
+    if (named.kind != entity_kind::none &&
+        depends_on_template_parameter(named.type))
+        return e;
+    return 0;
+}
+
 /* [temp.dep.constexpr]/2: a variable template's specialization v<args>
    with a dependent argument, as a value-dependent template-argument
    (enable_if_t<is_fp<T>, bool>): a dependent specialization of the
@@ -1207,41 +1253,7 @@ analysis_result semantic_analysis::template_argument_for(
     for (token_index t = first; t < end; t++) {
         if (tokens[t].kind != token_kind::identifier)
             continue;
-        lookup_result x =
-            lookup_unqualified(tokens.identifier(t), lookup_filter::any);
-        entity_index e = x.entity;
-        /* (a template's own non-type parameter is the entity an
-           unfollowed lookup found) */
-        if (!e)
-            e = x.unknown_entity;
-        if (!e)
-            e = find_pack(tokens.identifier(t));
-        if (!e)
-            continue;
-        /* [temp.dep.constexpr]/2 with [expr.sizeof]/5: sizeof...(P) of a
-           pack an instantiation bound is its number of elements, whatever
-           they are: no dependence ([impl.clang] folded,
-           sizeof...(_Args) != 0 in libc++'s _Or) */
-        if (entity_table[e].kind == entity_kind::pack && t >= first + 3 &&
-            tokens[t - 1].kind == token_kind::operator_or_punctuator &&
-            preprocessing_op_or_punc_primary(tokens[t - 1].op_or_punc) ==
-                preprocessing_op_or_punc::LEFT_PARENTHESIS &&
-            tokens[t - 2].kind == token_kind::operator_or_punctuator &&
-            preprocessing_op_or_punc_primary(tokens[t - 2].op_or_punc) ==
-                preprocessing_op_or_punc::ELLIPSIS &&
-            this->syntax_parser.keyword_of(tokens[t - 3]) ==
-                standard_keyword::sizeof_)
-            continue;
-        const entity &named = entity_table[e];
-        /* (or an alias template's parameter bound to such an argument) */
-        bool template_template = is_template_template_parameter(e);
-        bool parameter = (named.kind == entity_kind::none &&
-                          named.template_record && !named.held_by_template) ||
-                         template_template ||
-                         named.kind == entity_kind::dependent_value ||
-                         bound_pack_is_dependent(e);
-        if (!parameter && (named.kind == entity_kind::none ||
-                           !depends_on_template_parameter(named.type)))
+        if (!dependent_entity_named(t, first))
             continue;
         if (!is_integral(to) &&
             type_table[to.unqualified()].kind != type_kind::enumeration &&
