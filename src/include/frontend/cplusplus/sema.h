@@ -8529,6 +8529,11 @@ class semantic_analysis
     };
     bool function_set_at(token_index at, function_set &out) const;
     bool named_function_set(SyntaxElement e, function_set &out) const;
+    /* ... that f names in the namespace or class c (entity 0: the global
+       namespace) */
+    bool global_function_set(SyntaxElement id, function_set &out) const;
+    bool scoped_function_set(entity_index c, token_index at,
+                             function_set &out) const;
     /* ... that N::f names, N the identifier at token qualifier */
     bool qualified_function_set(token_index qualifier, token_index at,
                                 function_set &out) const;
@@ -8608,7 +8613,7 @@ class semantic_analysis
     analysis_result allocation_function_declaration(SyntaxRef n,
                                                     entity_index f);
     /* the name of an allocation or deallocation function */
-    uint32_t allocation_function_name(allocation_function kind);
+    uint32_t allocation_function_name(allocation_function kind) const;
     /* [basic.stc.dynamic]/2: the global allocation and deallocation
        functions implicitly declared, declared once */
     void implicit_allocation_functions();

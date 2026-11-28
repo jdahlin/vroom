@@ -191,7 +191,8 @@ uint32_t semantic_analysis::operator_identifier(const char *rest,
     return tokens.pp.identifier(spelling.data(), spelling.size()) + 1;
 }
 
-uint32_t semantic_analysis::allocation_function_name(allocation_function kind)
+uint32_t
+semantic_analysis::allocation_function_name(allocation_function kind) const
 {
     const char *rest = " new";
     switch (kind) {
