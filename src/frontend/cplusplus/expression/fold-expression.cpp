@@ -69,6 +69,10 @@ bool parser::fold_expression_follows()
 {
     if (at(preprocessing_op_or_punc::ELLIPSIS, 1))
         return true;
+    /* the template argument lists opened by 'name <' and not closed yet:
+       the '>' closing one is no fold-operator, as in
+       (_And<is_copy_assignable<const _Tp>...>::value) ([temp.names]/3) */
+    unsigned angles = 0;
     for (unsigned i = 1;; i++) {
         if (tokens.at_end(position + i))
             return false;
@@ -85,6 +89,25 @@ bool parser::fold_expression_follows()
             if (end <= i + 1)
                 return false;
             i = end - 1;
+            continue;
+        }
+        /* (t < ...) is a fold: no template argument list begins with ... */
+        if (is_operator(t, preprocessing_op_or_punc::LESS) &&
+            peek(i - 1).kind == token_kind::identifier &&
+            !at(preprocessing_op_or_punc::ELLIPSIS, i + 1)) {
+            angles++;
+            continue;
+        }
+        if (angles > 0 && is_operator(t, preprocessing_op_or_punc::GREATER)) {
+            angles--;
+            continue;
+        }
+        if (angles > 0 &&
+            is_operator(t, preprocessing_op_or_punc::GREATER_GREATER)) {
+            if (angles == 1)
+                angles = 0;
+            else
+                angles -= 2;
             continue;
         }
         if (is_fold_operator(t) &&

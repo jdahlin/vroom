@@ -1430,17 +1430,58 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                     entity_index named_concept = 0;
                     uint32_t last = c.size() - 1;
                     if (c[0].is(syntax_kind::type_constraint)) {
-                        auto q = c[0];
-                        if (c[0].size() == 1 && q[0].is_token())
-                            named_concept =
-                                constraint_concept(current_scope, q[0].token());
-                        if (!named_concept ||
-                            function_templates[concept_of(named_concept)]
-                                    .parameter_count != 1)
-                            return not_supported_because(
-                                c[0].index(), "temp.param",
-                                "a type-constraint that is no one-parameter "
-                                "concept");
+                        /* [temp.param]/4: C<A...> or a qualified name; its
+                           concept is looked up when the constraint is
+                           checked (type_constraint_satisfied) */
+                        /* [temp.variadic]/7: a parameter pack named in
+                           the type-constraint's arguments shall be
+                           expanded there (clang: "unexpanded parameter
+                           pack"): refused, not analysed */
+                        for (token_index t = c[0].first_token();
+                             t < c[0].end_token(); t++) {
+                            if (tokens[t].kind != token_kind::identifier)
+                                continue;
+                            entity_index named_parameter =
+                                lookup_unqualified(tokens.identifier(t),
+                                                   lookup_filter::any)
+                                    .entity;
+                            if (!named_parameter)
+                                continue;
+                            const struct type &pt =
+                                type_table[entity_table[named_parameter]
+                                               .type.unqualified()];
+                            if (pt.kind != type_kind::template_parameter ||
+                                !entity_table[pt.entity].template_record ||
+                                entity_table[pt.entity]
+                                        .template_record.index() >=
+                                    function_templates.size())
+                                continue;
+                            uint32_t position =
+                                function_templates[entity_table[pt.entity]
+                                                       .template_record]
+                                    .first_parameter +
+                                static_cast<uint32_t>(
+                                    entity_table[pt.entity].value);
+                            if (position < template_parameter_nodes.size() &&
+                                template_parameter_is_pack(position) &&
+                                !(t + 1 < c[0].end_token() &&
+                                  tokens[t + 1].kind ==
+                                      token_kind::operator_or_punctuator &&
+                                  tokens[t + 1].op_or_punc ==
+                                      preprocessing_op_or_punc::ELLIPSIS))
+                                return not_supported_because(
+                                    c[0].index(), "temp.variadic",
+                                    "a template parameter pack named in a "
+                                    "type-constraint and not expanded");
+                        }
+                        placeholder_constraint_entry entry;
+                        entry.constraint = c[0];
+                        if (c[0].size() == 1 && c[0][0].is_token())
+                            entry.named = constraint_concept(current_scope,
+                                                             c[0][0].token());
+                        placeholder_constraints.append(entry);
+                        named_concept = entity_index{static_cast<uint32_t>(
+                            placeholder_constraints.size())};
                     }
                     bool decltype_auto =
                         !c[last].is_token() ||

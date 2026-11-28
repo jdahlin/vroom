@@ -1030,14 +1030,32 @@ analysis_result semantic_analysis::template_constraints_satisfied(
             return not_supported_because(x.constraint, "temp.param",
                                          "a constrained parameter whose "
                                          "concept is unknown or unsuitable");
-        owned_array<template_argument> arguments;
-        arguments.append(values[i]);
-        analysis_result r = analysis_result::well_formed;
-        if (rest != 1)
-            r = template_id_arguments_in(x.constraint, ct, scope, arguments);
-        if (r == analysis_result::well_formed)
-            VTRY_SET(r,
-                     concept_satisfied(x.constraint, ct, arguments, satisfied));
+        /* [temp.param]/4: "if T is a template parameter pack, ... the
+           immediately-declared constraint is a fold-expression
+           (C<T> && ...)": each element of the pack must satisfy it, an
+           empty pack does (the fold over && of nothing is true) */
+        owned_array<template_argument> elements;
+        if (x.pack && values[i].kind == template_argument::kind_t::pack) {
+            if (values[i].count == UINT32_MAX)
+                return not_supported_because(
+                    x.constraint, "temp.param",
+                    "a constrained parameter pack of unknown length");
+            for (uint32_t k = 0; k < values[i].count; k++)
+                elements.append(pack_arguments[values[i].value + k]);
+        } else {
+            elements.append(values[i]);
+        }
+        for (size_t k = 0; k < elements.size() && satisfied; k++) {
+            owned_array<template_argument> arguments;
+            arguments.append(elements[k]);
+            analysis_result r = analysis_result::well_formed;
+            if (rest != 1)
+                r = template_id_arguments_in(x.constraint, ct, scope,
+                                             arguments);
+            if (r == analysis_result::well_formed)
+                VTRY_SET(r, concept_satisfied(x.constraint, ct, arguments,
+                                              satisfied));
+        }
     }
     if (!constraint || !satisfied)
         return analysis_result::well_formed;

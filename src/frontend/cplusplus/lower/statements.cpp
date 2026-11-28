@@ -79,7 +79,7 @@ void c_lowering::declaration_items(const semantic_node &n,
        temporaries of its arguments before the declaration, destroyed
        after it */
     located here(c, tokens.location(n.at));
-    collection k = collect();
+    collection k = collect(true);
     owned_array<uint32_t> items, after;
     initialized_declaration(n, items);
     collected(k, out, after);
@@ -808,10 +808,16 @@ uint32_t c_lowering::statement(uint32_t index)
                destructor, which runs the rest as the base object one,
                variant 3) */
             return c_statement(c, 0);
-        uint32_t e = full_value(n.a, true);
+        owned_array<uint32_t> items, after;
+        uint32_t e = full_expression(n.a, true, items, after, true);
         if (!e)
             return 0;
-        return c_statement(c, e);
+        if (items.empty() && after.empty())
+            return c_statement(c, e);
+        items.append(c_statement(c, e));
+        for (uint32_t a : after)
+            items.append(a);
+        return block(items);
     }
     case semantic_kind::null_statement:
         return c_statement(c, 0);
@@ -974,7 +980,7 @@ uint32_t c_lowering::statement(uint32_t index)
         if (n.op == 1) {
             /* [[clang::musttail]]: the call and nothing after it */
             if (n.a)
-                value = full_expression(n.a, false, items, after);
+                value = full_expression(n.a, false, items, after, true);
             if (!value)
                 return 0;
             if (leaving_objects() || !items.empty() || !after.empty() ||
@@ -994,7 +1000,7 @@ uint32_t c_lowering::statement(uint32_t index)
                 type(analysis.entity_table[named_return].type, n.at));
         } else if (n.a && returned_in_place.unqualified()) {
             /* [stmt.return]/3, [abi:calls]: built in the result object */
-            collection k = collect();
+            collection k = collect(true);
             ast_qualified_type t = type(returned_in_place, n.at);
             uint32_t at = c_local(c, pointer_to(t));
             uint32_t made =
@@ -1015,7 +1021,7 @@ uint32_t c_lowering::statement(uint32_t index)
                ([stmt.return]/2, [dcl.init.list]/3.4): its value; the
                temporaries of its full-expression ([class.temporary]/4)
                made before it and destroyed after */
-            collection k = collect();
+            collection k = collect(true);
             if (piecewise_initializer(n.a)) {
                 ast_qualified_type t = type(node(n.a).type, n.at);
                 uint32_t temp = c_local(c, t);
@@ -1034,7 +1040,7 @@ uint32_t c_lowering::statement(uint32_t index)
             if (!value)
                 return 0;
         } else if (n.a) {
-            value = full_expression(n.a, false, items, after);
+            value = full_expression(n.a, false, items, after, true);
             if (!value)
                 return 0;
         }

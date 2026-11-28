@@ -21,6 +21,10 @@ void c_lowering::destroy(size_t mark, owned_array<uint32_t> &out,
                 out.append(destructions2);
             continue;
         }
+        if (r.kind == scope_record::constructed) {
+            out.append(c_statement(c, guard_clear(r.guard)));
+            continue;
+        }
         if (r.kind != scope_record::object)
             continue;
         uint32_t destroyed = destruction(r.symbol, r.object_type, at);
@@ -129,7 +133,8 @@ bool c_lowering::leaving_objects() const
 {
     for (const scope_record &r : live)
         if (r.kind == scope_record::object ||
-            r.kind == scope_record::subobjects)
+            r.kind == scope_record::subobjects ||
+            r.kind == scope_record::constructed)
             return true;
     return false;
 }

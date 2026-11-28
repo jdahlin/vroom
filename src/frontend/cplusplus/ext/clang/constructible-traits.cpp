@@ -573,6 +573,12 @@ bool semantic_analysis::trivially_constructed(qualified_type t,
             a.entity == k.entity) {
             /* the argument: an lvalue for T&, an rvalue otherwise */
             bool rvalue = object_kind != type_kind::lvalue_reference;
+            /* [dcl.fct.def.default]/2: X(X&) = default, trivial, is no
+               entity: only a non-const lvalue binds to its parameter */
+            if (entity_table[k.entity].defaulted_nonconst_copy_constructor &&
+                !entity_table[k.entity].defaulted_copy_constructor &&
+                !entity_table[k.entity].defaulted_move_constructor)
+                return !rvalue && !(object.cv() & cv_const);
             bool trivial = trivial_copy_selected(
                 k.entity, rvalue, (object.cv() & cv_const) != 0, known);
             if (known)

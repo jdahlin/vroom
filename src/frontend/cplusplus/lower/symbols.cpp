@@ -541,6 +541,14 @@ void c_lowering::symbol_visibility(entity_index e, uint32_t s)
     /* [ext:gnu_attributes] [impl.clang]: the declaration's own
        visibility attribute decides */
     int v = flag_visibility(x.gnu_flags);
+    /* [ext:gnu_attributes] [impl.clang]: an explicit instantiation's own
+       visibility("default") (libc++'s extern template
+       _LIBCPP_EXPORTED_FROM_ABI of a hidden function template) is over the
+       template's, which instantiating the definition merges back in */
+    if ((x.gnu_flags & gnu_default_visibility) &&
+        (x.gnu_flags & gnu_hidden_visibility) &&
+        x.details().explicitly_instantiated != instantiation_kind::none)
+        v = stv_default;
     bool decided = v >= 0;
     if (!decided) {
         /* -fvisibility-inlines-hidden: an inline function is hidden; a

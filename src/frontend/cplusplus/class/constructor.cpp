@@ -175,7 +175,13 @@ analysis_result semantic_analysis::member_template_declaration(
         if (initialized_var || declared_var) {
             entity_index saved = current_scope;
             current_scope = c;
-            analysis_result r = variable_template_definition(n, inner);
+            /* [temp.class.spec]/1: a partial specialization of a member
+               variable template, its declarator a template-id */
+            analysis_result r;
+            if (SyntaxRef id = variable_specialization_id(inner))
+                r = variable_partial_specialization(n, inner, id, 0);
+            else
+                r = variable_template_definition(n, inner);
             current_scope = saved;
             return r;
         }
@@ -392,8 +398,7 @@ semantic_analysis::default_array_initialization(token_index at, entity_index m,
         et = inner.operand;
     }
     const struct type &er = type_table[et.unqualified()];
-    if (er.kind != type_kind::class_type ||
-        !entity_table[er.entity].details().first_constructor ||
+    if (er.kind != type_kind::class_type || !has_constructors(er.entity) ||
         trivial_defaulted_default_constructor(er.entity))
         return analysis_result::well_formed;
     /* (the bound and element read before subobject and the pointer type
@@ -483,7 +488,7 @@ analysis_result semantic_analysis::anonymous_member_initializers(
         } else if (inner) {
             VTRY(r, anonymous_member_initializers(at, inner, designated, made));
         } else if (record.kind == type_kind::class_type &&
-                   entity_table[record.entity].details().first_constructor &&
+                   has_constructors(record.entity) &&
                    !trivial_defaulted_default_constructor(record.entity) &&
                    !entity_table[anonymous].union_) {
             /* [class.base.init]/9.3: default-initialized, constructed in
@@ -523,8 +528,8 @@ semantic_analysis::default_member_initializer(token_index at, entity_index e,
     const struct type record = type_table[type.unqualified()];
     SyntaxRef init = entity_table[e].details().default_initializer;
     /* before the analysis, which may move the tables */
-    bool constructed = record.kind == type_kind::class_type &&
-                       entity_table[record.entity].details().first_constructor;
+    bool constructed =
+        record.kind == type_kind::class_type && has_constructors(record.entity);
     expression_meaning object;
     VTRY(r, subobject(at, e, object));
     initialized_value value;
@@ -1124,7 +1129,37 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
         x.defaulted_move_constructor = true;
         return analysis_result::well_formed;
     }
-    /* X(X&) = default */
+    /* [dcl.fct.def.default]/2: "The type T1 of an explicitly defaulted
+       special member function F is allowed to differ from the type T2 it
+       would have had if it were implicitly declared, in that T1 may have a
+       reference to non-const first parameter where T2 has a reference to
+       const" (C++20): X(X&) = default, declared as the implicit one of that
+       form is, with the access it was written with */
+    if (f.parameter_count == 1 && first.kind == type_kind::lvalue_reference &&
+        first.operand == qualified_type::make(x.type.unqualified(), cv_none) &&
+        !explicit_specified && !virtual_specified) {
+        for (entity_index k = x.details().first_constructor; k;
+             k = entity_table[k].details().next_constructor) {
+            if (!copy_or_move_constructor(c, k))
+                continue;
+            const struct type &p = type_table
+                [type_table.parameters(entity_table[k].type.unqualified())[0]
+                     .unqualified()];
+            if (p.kind == type_kind::lvalue_reference &&
+                !(p.operand.cv() & cv_const))
+                return not_supported_because(
+                    n, "class.mem",
+                    "a defaulted copy constructor in a class with an earlier "
+                    "copy constructor of the same form");
+        }
+        /* (the access of a trivial one has no entity to check) */
+        if (access || x.defaulted_nonconst_copy_constructor)
+            return not_supported_because(
+                n, "dcl.fct.def.default",
+                "a defaulted X(X&) that is not public or declared twice");
+        entity_table[c].defaulted_nonconst_copy_constructor = true;
+        return analysis_result::well_formed;
+    }
     return not_supported_because(n, "dcl.fct.def.default",
                                  "a defaulted constructor that is no default, "
                                  "const copy or move constructor");
@@ -1478,6 +1513,14 @@ analysis_result semantic_analysis::construct(
             type_table.lvalue_reference_to(
                 qualified_type::make(type.unqualified(), cv_const)),
             cv_none)));
+    /* X(X&) = default, trivial (implicit_special_members): it copies the
+       bytes */
+    size_t nonconst_copy = candidates.size();
+    if (x.defaulted_nonconst_copy_constructor)
+        candidates.append(trivial_constructor_candidate(qualified_type::make(
+            type_table.lvalue_reference_to(
+                qualified_type::make(type.unqualified(), cv_none)),
+            cv_none)));
     /* X(X&&) = default, trivial (implicit_special_members): it copies the
        bytes */
     size_t move = candidates.size();
@@ -1562,7 +1605,10 @@ analysis_result semantic_analysis::construct(
         }
     }
     if (!chosen) {
-        if (!copies_bytes(c) && !(x.defaulted_move_constructor && best == move))
+        bool nonconst_by_bytes =
+            x.defaulted_nonconst_copy_constructor && best == nonconst_copy;
+        if (!copies_bytes(c) && !nonconst_by_bytes &&
+            !(x.defaulted_move_constructor && best == move))
             /* [class.copy.ctor]/14: the implicitly-defined copy
                constructor copies each base and member by its own */
             return not_supported_because(
@@ -1991,7 +2037,7 @@ semantic_analysis::ctor_initializer(SyntaxElement list, uint32_t &built,
             expression_meaning object;
             VTRY(r, subobject(id, e, object));
             if (record.kind == type_kind::class_type &&
-                entity_table[record.entity].details().first_constructor) {
+                has_constructors(record.entity)) {
                 /* [class.base.init]/7: direct-initialization: a constructor */
                 owned_array<expression_meaning> arguments;
                 owned_array<SyntaxElement> listed_arguments;
@@ -2388,7 +2434,7 @@ semantic_analysis::ctor_initializer(SyntaxElement list, uint32_t &built,
         if (record.kind == type_kind::class_type &&
             entity_table[record.entity].details().anonymous_object ==
                 subobjects[i] &&
-            entity_table[record.entity].details().first_constructor) {
+            has_constructors(record.entity)) {
             /* [class.union.anon]/1: an anonymous union's members belong to
                the class: its default member initializers run here.
                Before C++20 a constexpr constructor must initialize one
@@ -2426,7 +2472,7 @@ semantic_analysis::ctor_initializer(SyntaxElement list, uint32_t &built,
         /* [class.default.ctor]/3: default-initialized through a trivial
            X() = default, it is left as it is */
         if (record.kind != type_kind::class_type ||
-            !entity_table[record.entity].details().first_constructor ||
+            !has_constructors(record.entity) ||
             trivial_defaulted_default_constructor(record.entity))
             continue;
         expression_meaning object;
@@ -2727,8 +2773,7 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
     }
     for (entity_index k : classes) {
         /* /3.4, /3.5: a subobject's trivial X() = default keeps it trivial */
-        if (entity_table[k].details().first_constructor &&
-            !trivial_defaulted_default_constructor(k))
+        if (has_constructors(k) && !trivial_defaulted_default_constructor(k))
             construction = true;
         if (destroys(k))
             destruction = true;
@@ -2836,9 +2881,24 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
             if (is_default)
                 default_ok = true;
             /* [class.copy.ctor]/10.1: a move constructor does not copy */
-            if (copy_or_move_constructor(k, q) && !is_move)
-                copy_usable = true;
+            if (copy_or_move_constructor(k, q) && !is_move) {
+                /* [class.copy.ctor]/7: where the subobject's class has a
+                   copy constructor of const X&, the implicit one is
+                   X(const X&) and copies from a const source: X(X&) does
+                   not bind to it */
+                bool nonconst_form =
+                    type_table[type_table
+                                   .parameters(
+                                       entity_table[q].type.unqualified())[0]
+                                   .unqualified()]
+                        .operand.cv() == cv_none;
+                if (!nonconst_form || !has_const_copy_constructor(k))
+                    copy_usable = true;
+            }
         }
+        /* X(const X&) = default, trivial, is no entity */
+        if (sub.defaulted_copy_constructor)
+            copy_usable = true;
         if (copy_usable)
             copy_ok = true;
         /* [class.default.ctor]/2.1: a constructor template whose template
@@ -2966,6 +3026,19 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
     if (x.defaulted_default_constructor && user_constructors && construction &&
         !has_default)
         declare_implicit(c, special_member::constructor, false);
+    /* [dcl.fct.def.default]/2: X(X&) = default is trivial when each
+       subobject copies its bytes (no entity, construct); else it is declared
+       as the implicit one of its form */
+    if (entity_table[c].defaulted_nonconst_copy_constructor) {
+        bool by_bytes = !entity_table[c].details().dynamic;
+        for (entity_index k : classes)
+            if (!copies_bytes(k))
+                by_bytes = false;
+        if (!by_bytes) {
+            entity_table[c].defaulted_nonconst_copy_constructor = false;
+            declare_implicit(c, special_member::constructor, true, false, true);
+        }
+    }
     bool user_copy = false;
     /* entity_table[c], not x: declare_implicit may have moved it */
     for (entity_index k = entity_table[c].details().first_constructor; k;
@@ -3487,7 +3560,7 @@ bool semantic_analysis::has_const_copy_constructor(entity_index c) const
     const entity &x = entity_table[c];
     if (x.defaulted_copy_constructor)
         return true;
-    bool any = false;
+    bool any = x.defaulted_nonconst_copy_constructor;
     for (entity_index k = x.details().first_constructor; k;
          k = entity_table[k].details().next_constructor) {
         if (!copy_or_move_constructor(c, k))

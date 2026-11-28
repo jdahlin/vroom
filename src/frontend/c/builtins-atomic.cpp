@@ -291,6 +291,17 @@ CC_PRIVATE uint32_t cc_builtin_atomic_apply(cc *c, const cc_builtin *b,
                             tyname(c, pt));
         args.v[1] = cc_conversion_apply(
             c, args.v[1], cc_type_is_pointer(c, t) ? c->t_ptrdiff : t);
+        if (cc_type_is_pointer(c, t) &&
+            !strncmp(b->name, "__c11_atomic_", 13)) {
+            /* clang: the C11 forms add a number of elements, as pointer
+               arithmetic does; GNU's __atomic_* and __sync_* a number of
+               bytes */
+            uint64_t size = cc_type_size(c, AST_TYPE(c, t)->base);
+            if (size > 1)
+                args.v[1] = cc_node_binary_new(
+                    c, LEX_TOKEN_STAR, c->t_ptrdiff, args.v[1],
+                    cc_node_integer_new(c, size, c->t_ptrdiff, loc), loc);
+        }
         rt = t;
         break;
     }
