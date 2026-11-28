@@ -26,9 +26,9 @@ SRC = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))
 # MODULE: (namespace, prefixes, directories and headers relative to src/)
 MODULES = {
     'ld': ('ld', ['ld_'], ['ld/', 'include/ld/', 'platform/win/pe-', 'platform/darwin/macho-linker', 'arch/a64/ld/', 'arch/x64/ld/']),
-    'as': ('as', ['as_'], ['as/', 'include/as/']),
+    'as': ('as', ['as_'], ['as/', 'include/as/', 'arch/a64/as/', 'arch/x64/as/', 'platform/darwin/apple-dialect']),
     'obj': ('obj', ['obj_'], ['obj/', 'include/obj/', 'arch/a64/obj/', 'arch/x64/obj/', 'platform/linux/elf',
-                              'platform/win/coff', 'platform/win/unwind']),
+                              'platform/win/coff', 'platform/win/unwind', 'platform/darwin/macho.cpp']),
     'vir': ('vir', ['vir_'], ['vir/', 'include/vir/']),
     'pp': ('pp', ['pp_'], ['frontend/pp/', 'include/frontend/pp/']),
     'lex': ('lex', ['lex_'], ['frontend/lex/', 'include/frontend/lex/']),
@@ -87,7 +87,10 @@ def make_map(module, decls_path):
                             mine.setdefault(name, (kind, name[len(p):]))
                     # a name without the prefix in the module's public header is
                     # used by other modules: it moves into the namespace too
+                    # (a type only by its definition: a forward declaration in the
+                    # module's header of another module's type is not the module's)
                     if (rel.endswith('.h') and kind in ('function', 'type', 'typedef')
+                            and not (kind == 'type' and 'decl' in parts[3:])
                             and not any(name.startswith(p) for p in prefixes)):
                         public.setdefault(name, kind)
     out = {}
@@ -253,7 +256,13 @@ def main():
         # to src/, or absolute)
         dirs = MODULES[sys.argv[2]][2]
         # .inc fragments are not wrapped, so not the module's for the rename
-        print('(^|/src/)(' + '|'.join(re.escape(d) for d in dirs) + ')[^.]*[.](cpp|h)$')
+        alternatives = []
+        for d in dirs:
+            if d.endswith(('.cpp', '.h')):
+                alternatives.append(re.escape(d) + '$')  # one file
+            else:
+                alternatives.append(re.escape(d) + '[^.]*[.](cpp|h)$')
+        print('(^|/src/)(' + '|'.join(alternatives) + ')')
     elif len(sys.argv) == 3 and sys.argv[1] == 'wrap':
         wrap(sys.argv[2])
     else:

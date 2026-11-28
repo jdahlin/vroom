@@ -371,7 +371,8 @@ class Conditional : public MatchFinder::MatchCallback
         PrintingPolicy pp(*lo);
         pp.SuppressTagKeyword = true;
         // clang's predefined __size_t and __ptrdiff_t: the standard names
-        llvm::StringRef plain = t.getUnqualifiedType().getAsString(pp);
+        std::string plain_text = t.getUnqualifiedType().getAsString(pp);
+        llvm::StringRef plain = plain_text;
         if (plain == "__size_t" || plain == "__ptrdiff_t") {
             std::string out = plain.drop_front(2).str();
             if (!name.empty())
@@ -1596,6 +1597,33 @@ class Rename : public MatchFinder::MatchCallback
                 // another module's entity of the same name: not this one
                 if (!declared_in_module(sm, d))
                     return;
+                // a prototype of the module's function in another module's file:
+                // into a namespace block of its own, with its new name
+                auto *fd = dyn_cast<FunctionDecl>(d);
+                if (fd && !fd->doesThisDeclarationHaveABody() &&
+                    i != std::string::npos && !fd->getBeginLoc().isMacroID() &&
+                    !fd->getEndLoc().isMacroID()) {
+                    auto &lo = m.Context->getLangOpts();
+                    SourceLocation end = Lexer::findLocationAfterToken(
+                        fd->getEndLoc(), tok::semi, sm, lo, false);
+                    if (end.isValid()) {
+                        std::string whole =
+                            Lexer::getSourceText(CharSourceRange::getCharRange(
+                                                     fd->getBeginLoc(), end),
+                                                 sm, lo)
+                                .str();
+                        unsigned from = sm.getFileOffset(at) -
+                                        sm.getFileOffset(fd->getBeginLoc());
+                        whole = whole.substr(0, from) + n->substr(i + 2) +
+                                whole.substr(from + d->getName().size());
+                        edits.add(sm,
+                                  CharSourceRange::getCharRange(
+                                      fd->getBeginLoc(), end),
+                                  "namespace " + n->substr(0, i) + " {\n" +
+                                      whole + "\n}");
+                        return;
+                    }
+                }
                 if (i != std::string::npos) {
                     note(
                         sm, at,
