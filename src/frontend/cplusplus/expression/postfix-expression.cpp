@@ -2791,7 +2791,16 @@ analysis_result semantic_analysis::template_call(
     {
         size_t length = 0;
         const char *spelled = identifier_text(tokens.identifier(name), &length);
-        if (length > 8 && memcmp(spelled, "operator", 8) == 0) {
+        /* (operator_identifier: "operator" and a space or the operator's
+           characters; operator_new_impl is a plain identifier) */
+        bool operator_name = length > 8 && memcmp(spelled, "operator", 8) == 0;
+        if (operator_name) {
+            char next = spelled[8];
+            operator_name =
+                !(next == '_' || (next >= 'a' && next <= 'z') ||
+                  (next >= 'A' && next <= 'Z') || (next >= '0' && next <= '9'));
+        }
+        if (operator_name) {
             template_id = static_cast<bool>(written_at);
             /* [over.oper]/6: an operator function shall have a parameter of
                class or enumeration type; of a specialization that has none
