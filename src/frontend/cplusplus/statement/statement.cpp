@@ -668,7 +668,7 @@ analysis_result semantic_analysis::assume_argument(Statement n, SyntaxElement c,
         return not_supported_because(n, "dcl.attr.assume",
                                      "an assume argument that is not one "
                                      "expression");
-    scoped_value<unsigned> unused(unevaluated, unevaluated + 1);
+    /* (clang odr-uses what the expression names: a lambda captures it) */
     expression_meaning m;
     analysis_result r = expression(clause[1], m);
     if (r == analysis_result::well_formed)
@@ -768,7 +768,7 @@ analysis_result semantic_analysis::attributed_statement(Statement n,
                    expression is contextually converted to bool ... is not
                    evaluated"; /2: "the attribute may be ignored" for code
                    generation: only the argument is analysed, as an
-                   unevaluated operand */
+                   odr-used operand */
                 if (assumed)
                     return not_supported_because(
                         n, "dcl.attr.assume",

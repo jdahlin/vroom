@@ -5648,6 +5648,10 @@ constness semantic_analysis::evaluate_statement(constant_evaluation &state,
            behavior is undefined": not a constant expression
            ([expr.const]/5.8).  An expression the evaluation cannot follow
            is an assumption not checked (code never evaluates it) */
+        if (tokens.files.behavior.microsoft_compatibility)
+            /* [impl.clang] clang does not check assumptions in
+               -fms-compatibility mode (MSVC's __assume does not) */
+            return constness::constant;
         constant_value value;
         c = evaluate_condition(state, x.a, value);
         if (c == constness::constant && value.integer == 0)

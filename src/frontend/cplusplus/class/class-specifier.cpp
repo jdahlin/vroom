@@ -1160,8 +1160,17 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
            effect on the symbols vcc emits */
         gnu_attributes gnu;
         VTRY(g, gnu_attribute_specifier(e[1], gnu));
+        /* (__attribute__ ( ( name: the one that sets no flag is no other
+           ignored attribute, which clang may reject) */
+        owned_buffer name;
+        tokens.spelling(e[1].first_token() + 3, name.get());
+        bool flagless =
+            name.size() == 15 && !memcmp(name.data(), "type_visibility", 15);
+        flagless =
+            flagless || (name.size() == 19 &&
+                         !memcmp(name.data(), "__type_visibility__", 19));
         if (!gnu.aligned && !gnu.section && !gnu.priority && !gnu.cleanup &&
-            !(gnu.flags & ~gnu_visibility_flags)) {
+            (gnu.flags || flagless) && !(gnu.flags & ~gnu_visibility_flags)) {
             at = 2;
             visibility = gnu.flags;
         }
