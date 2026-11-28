@@ -6918,10 +6918,37 @@ class semantic_analysis
        -1 when g is more than f, 0 when neither; unknown set when analysis
        cannot tell */
     int conversion_template_order(entity_index t1, entity_index t2);
-    int function_template_order(template_ref f, template_ref g,
-                                size_t arguments, bool &unknown,
-                                bool f_reversed = false,
-                                bool g_reversed = false);
+    /* [temp.deduct.partial]/3: the types that determine the ordering: a
+       call's parameter types (/3.1), or the whole function type (/3.3, a
+       declaration naming a specialization) */
+    enum class ordering_context : uint8_t { call, function_type };
+    int
+    function_template_order(template_ref f, template_ref g, size_t arguments,
+                            bool &unknown, bool f_reversed = false,
+                            bool g_reversed = false,
+                            ordering_context context = ordering_context::call);
+    bool function_type_at_least_as_specialized(template_ref f, template_ref g);
+    /* [temp.deduct.decl]: the one of a name's templates that a declaration
+       (an explicit specialization or instantiation) of function type type
+       in scope owner refers to; id the declarator-id's template-id with
+       arguments written, if it is one */
+    struct declared_template_id {
+        SyntaxElement id;
+        qualified_type type;
+        entity_index owner;
+        uint32_t cv = 0;
+    };
+    analysis_result deduce_declared_template(
+        SyntaxRef at, const owned_array<template_ref> &group,
+        const declared_template_id &declared, template_ref &chosen);
+    analysis_result declared_template_matches(SyntaxRef at,
+                                              template_ref candidate,
+                                              const declared_template_id &d,
+                                              bool &matches);
+    /* [temp.arg]/1: the arguments from a trailing template parameter
+       pack's position on, as its one pack */
+    void gather_trailing_pack(template_ref t,
+                              owned_array<template_argument> &values);
     int constraint_subsumption_order(template_ref f, template_ref g) const;
     struct constraint_binding {
         uint32_t name = 0;
