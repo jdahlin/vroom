@@ -349,6 +349,108 @@ class RedundantTypedef : public MatchFinder::MatchCallback
     Edits &edits;
 };
 
+// typedef-to-using --------------------------------------------------------
+// `typedef T name;` to `using name = T;`, T being the typedef's own text
+// with the name taken out, so `const` and function pointer declarators stay
+// as written (clang-tidy's modernize-use-using prints the type again and
+// drops a const from `typedef const char *(*f)(...)`).  Left as they are: a
+// typedef that defines a struct (redundant-typedef's), several names in
+// one typedef, anything from a macro.
+
+class TypedefToUsing : public MatchFinder::MatchCallback
+{
+  public:
+    explicit TypedefToUsing(Edits &e) : edits(e)
+    {
+    }
+
+    void run(const MatchFinder::MatchResult &m) override
+    {
+        auto &sm = *m.SourceManager;
+        auto &lo = m.Context->getLangOpts();
+        auto *td = m.Nodes.getNodeAs<TypedefDecl>("typedef");
+        if (!td || td->getBeginLoc().isMacroID() ||
+            td->getLocation().isMacroID() || td->getEndLoc().isMacroID() ||
+            !edits.may_edit(sm, td->getBeginLoc()))
+            return;
+        if (!seen.insert(key_of(sm, td->getBeginLoc())).second) {
+            note(sm, td->getLocation(), "several names in one typedef");
+            shared.insert(key_of(sm, td->getBeginLoc()));
+            return;
+        }
+        if (auto *tt = td->getUnderlyingType()->getAs<TagType>()) {
+            const TagDecl *def = tt->getDecl()->getDefinition();
+            if (def &&
+                sm.isBeforeInTranslationUnit(td->getBeginLoc(),
+                                             def->getBeginLoc()) &&
+                sm.isBeforeInTranslationUnit(def->getBeginLoc(),
+                                             td->getLocation())) {
+                note(sm, td->getLocation(), "defines a type");
+                return;
+            }
+        }
+        Token first;
+        if (Lexer::getRawToken(td->getBeginLoc(), first, sm, lo, true) ||
+            !first.is(tok::raw_identifier) ||
+            first.getRawIdentifier() != "typedef")
+            return;
+        SourceLocation after_kw =
+            Lexer::getLocForEndOfToken(td->getBeginLoc(), 0, sm, lo);
+        SourceLocation end =
+            Lexer::getLocForEndOfToken(td->getEndLoc(), 0, sm, lo);
+        Token semi;
+        if (Lexer::getRawToken(end, semi, sm, lo, true) ||
+            !semi.is(tok::semi)) {
+            note(sm, td->getLocation(), "not one name before ';'");
+            return;
+        }
+        SourceLocation name = td->getLocation();
+        SourceLocation name_end = Lexer::getLocForEndOfToken(name, 0, sm, lo);
+        std::string before =
+            Lexer::getSourceText(CharSourceRange::getCharRange(after_kw, name),
+                                 sm, lo)
+                .str();
+        std::string after =
+            Lexer::getSourceText(CharSourceRange::getCharRange(name_end, end),
+                                 sm, lo)
+                .str();
+        std::string type = llvm::StringRef(before + after).trim().str();
+        // `T *name` leaves `T *`; `R (*name)(A)` leaves `R (*)(A)`
+        while (type.find("  ") != std::string::npos)
+            type.replace(type.find("  "), 2, " ");
+        pending.push_back(
+            {key_of(sm, td->getBeginLoc()),
+             tooling::Replacement(
+                 sm, CharSourceRange::getCharRange(td->getBeginLoc(), end),
+                 "using " + td->getName().str() + " = " + type)});
+    }
+
+    void flush()
+    {
+        for (auto &p : pending)
+            if (!shared.count(p.key)) {
+                auto &seen_here = edits.seen[p.r.getFilePath().str()];
+                if (seen_here.insert({p.r.getOffset(), p.r.getLength()}).second)
+                    edits.list.push_back(p.r);
+            }
+        pending.clear();
+    }
+
+  private:
+    static std::string key_of(const SourceManager &sm, SourceLocation loc)
+    {
+        return sm.getFilename(loc).str() + ":" +
+               std::to_string(sm.getFileOffset(loc));
+    }
+    struct Pending {
+        std::string key;
+        tooling::Replacement r;
+    };
+    Edits &edits;
+    std::set<std::string> seen, shared;
+    std::vector<Pending> pending;
+};
+
 // list-decls --------------------------------------------------------------
 // Every declaration at namespace scope in src/: "KIND NAME FILE" per line,
 // for the rename map of a module (src/tools/refactor/namespace-map.py).
@@ -397,6 +499,10 @@ class ListDecls : public MatchFinder::MatchCallback
 // get NEW in full.  A declaration in a file of another module (a forward
 // declaration) is listed: it has to move into the namespace by hand.
 
+static llvm::cl::opt<std::string> module_files(
+    "module-files",
+    llvm::cl::desc("rename: the files the namespace will wrap (regex)"),
+    llvm::cl::init("^$"), llvm::cl::cat(category));
 static llvm::cl::opt<std::string>
     map_file("map", llvm::cl::desc("rename map: OLD NEW per line"),
              llvm::cl::cat(category));
@@ -537,6 +643,9 @@ class Rename : public MatchFinder::MatchCallback
             kw = "union";
         std::string text = "namespace " + now.substr(0, i) + " { " + kw + " " +
                            now.substr(i + 2) + "; }\n";
+        // in a file the namespace will wrap, the plain declaration ends up inside it
+        if (llvm::Regex(module_files).match(sm.getFilename(at)))
+            text = std::string(kw) + " " + now.substr(i + 2) + ";\n";
         auto key =
             std::make_pair(sm.getFilename(at).str(), sm.getFileOffset(at));
         edits.forward[key].insert(text);
@@ -777,6 +886,12 @@ int main(int argc, const char **argv)
     } else if (rule_name == "redundant-typedef") {
         static RedundantTypedef rt(edits);
         finder.addMatcher(typedefDecl().bind("typedef"), &rt);
+    } else if (rule_name == "typedef-to-using") {
+        static TypedefToUsing tu(edits);
+        finder.addMatcher(typedefDecl().bind("typedef"), &tu);
+        int status = tool.run(tooling::newFrontendActionFactory(&finder).get());
+        tu.flush();
+        return finish(parser->getSourcePathList(), edits, status);
     } else if (rule_name == "list-decls") {
         static ListDecls list;
         finder.addMatcher(namedDecl(anyOf(hasDeclContext(translationUnitDecl()),

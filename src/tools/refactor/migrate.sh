@@ -38,6 +38,7 @@ step() {
 		cat $d/*.txt | sort -u >build/refactor/decls.txt
 		"$here/namespace.py" map "$2" build/refactor/decls.txt >"build/refactor/$2.map"
 		bench/refactor.py rewrite rename src "$H" $opts --rule-arg="--map=$top/build/refactor/$2.map" \
+			--rule-arg="--module-files=$("$here/namespace.py" files-regex "$2")" \
 			--namespace "$2" --rename-map "build/refactor/$2.map" \
 			--then "$here/namespace.py wrap $2" --title "$3" --reason "$4" ;;
 	esac
@@ -55,6 +56,7 @@ make -C src compile-commands VCC_UNITY= >/dev/null
 # other rewrites' results into its if/else.
 step patch 01-unreachable-return.patch
 step patch 02-files-compile-alone.patch
+step patch 03-unreachable-return-worker.patch
 
 step tidy modernize-use-nullptr \
 	"Use nullptr instead of NULL and 0 for null pointers" \
@@ -74,12 +76,14 @@ type with the same linkage name, so mangled symbols do not change.
 Comes before modernize-use-using, which rewrites these forms into
 overlapping edits."
 
-step tidy modernize-use-using \
+step rewrite typedef-to-using \
 	"Use alias declarations instead of typedef" \
 	"using X = T; reads left to right, the name first, and is the only form
 that can be a template (PLAN-cxx-style 2.3, Core Guidelines T.43).  The
 typedefs left after the previous step name a pointer, function or
-other existing type; the alias is the same type."
+other existing type; the alias is the same type.  vcc-rewrite's rule,
+not clang-tidy's modernize-use-using, which prints the type again and
+drops the const of typedef const char *(*f)(...)."
 
 step tidy google-readability-casting \
 	"Use named casts instead of C-style casts" \

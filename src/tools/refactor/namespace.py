@@ -203,6 +203,11 @@ def wrap(module):
 def main():
     if len(sys.argv) >= 4 and sys.argv[1] == 'map':
         make_map(sys.argv[2], sys.argv[3])
+    elif len(sys.argv) == 3 and sys.argv[1] == 'files-regex':
+        # the files wrap() puts in the namespace, as clang names them (relative
+        # to src/, or absolute)
+        dirs = MODULES[sys.argv[2]][2]
+        print('(^|/src/)(' + '|'.join(re.escape(d) for d in dirs) + ')')
     elif len(sys.argv) == 3 and sys.argv[1] == 'wrap':
         wrap(sys.argv[2])
     else:
