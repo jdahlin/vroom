@@ -1430,17 +1430,17 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                     entity_index named_concept = 0;
                     uint32_t last = c.size() - 1;
                     if (c[0].is(syntax_kind::type_constraint)) {
-                        auto q = c[0];
-                        if (c[0].size() == 1 && q[0].is_token())
-                            named_concept =
-                                constraint_concept(current_scope, q[0].token());
-                        if (!named_concept ||
-                            function_templates[concept_of(named_concept)]
-                                    .parameter_count != 1)
-                            return not_supported_because(
-                                c[0].index(), "temp.param",
-                                "a type-constraint that is no one-parameter "
-                                "concept");
+                        /* [temp.param]/4: C<A...> or a qualified name; its
+                           concept is looked up when the constraint is
+                           checked (type_constraint_satisfied) */
+                        placeholder_constraint_entry entry;
+                        entry.constraint = c[0];
+                        if (c[0].size() == 1 && c[0][0].is_token())
+                            entry.named = constraint_concept(current_scope,
+                                                             c[0][0].token());
+                        placeholder_constraints.append(entry);
+                        named_concept = entity_index{static_cast<uint32_t>(
+                            placeholder_constraints.size())};
                     }
                     bool decltype_auto =
                         !c[last].is_token() ||

@@ -335,14 +335,10 @@ analysis_result semantic_analysis::placeholder_constraint(
 {
     if (!named_concept)
         return analysis_result::well_formed;
-    owned_array<template_argument> arguments;
-    template_argument a;
-    a.kind = template_argument::kind_t::type;
-    a.type = u;
-    arguments.append(a);
     bool satisfied = false;
-    analysis_result r =
-        concept_satisfied(at, concept_of(named_concept), arguments, satisfied);
+    analysis_result r = type_constraint_satisfied(
+        placeholder_constraints[named_concept.index() - 1].constraint, u,
+        satisfied);
     if (r != analysis_result::well_formed || satisfied)
         return r;
     return ill_formed(at,

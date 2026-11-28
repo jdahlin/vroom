@@ -409,7 +409,7 @@ analysis_result semantic_analysis::validate_template_parameters(
            ([temp.constr.decl]/3), checked with its requires-clause
            (template_constraints_satisfied): a function template's and a
            partial specialization's ([temp.class.spec.match]/2) */
-        if (x.constraint && (!type_constraints || x.pack))
+        if (x.constraint && !type_constraints)
             return not_supported_because(
                 p, "temp.param",
                 "a type-constraint on this template parameter");
@@ -1256,7 +1256,7 @@ analysis_result semantic_analysis::template_type(SyntaxRef id,
        names a constrained non-function template ... the constraints of
        that template shall be satisfied" ([temp.constr.decl]/3: its
        requires-clause) */
-    if (head_constraint(function_templates[ct].declaration)) {
+    if (template_head_constrained(function_templates[ct].declaration)) {
         bool satisfied = true;
         VTRY(s, template_constraints_satisfied(ct, arguments, satisfied));
         if (!satisfied && substituting)

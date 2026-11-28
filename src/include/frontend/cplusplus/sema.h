@@ -3849,7 +3849,8 @@ class semantic_analysis
     bool other_function_of_placeholder(entity_index prior, entity_index scope,
                                        qualified_type type) const;
     /* [dcl.spec.auto]/1: the placeholder type of auto or decltype(auto),
-       of type-constraint C auto when named_concept is C's entity */
+       of type-constraint C auto when named_concept is the position plus
+       one of the type-constraint in placeholder_constraints */
     qualified_type placeholder_type(bool decltype_auto,
                                     entity_index named_concept = 0);
     /* whether t is or contains (through pointers, references, arrays and
@@ -3873,8 +3874,9 @@ class semantic_analysis
     /* [dcl.type.auto.deduct]: the type replacing declared (which contains a
        placeholder) for the initializer E analysed as e (named:
        names_entity of it), and what replaced the placeholder in it */
-    /* [dcl.type.auto.deduct]/6: C<u> satisfied, of a placeholder whose
-       type-constraint names named_concept (0: none) */
+    /* [dcl.type.auto.deduct]/6: the type-constraint's immediately-declared
+       constraint for u satisfied, of a placeholder whose type-constraint is
+       placeholder_constraints[named_concept - 1] (0: none) */
     analysis_result placeholder_constraint(SyntaxRef at,
                                            entity_index named_concept,
                                            qualified_type u);
@@ -5757,6 +5759,16 @@ class semantic_analysis
        satisfaction is the program's error ([temp.constr.constr]; clang's
        "satisfaction of constraint depends on itself"), not analysed */
     owned_array<uint32_t> constraints_in_progress;
+    /* the type-constraints of placeholder types ([dcl.spec.auto]/1): a
+       placeholder's "named concept" is the position plus one of its
+       type-constraint here, 0 for none */
+    struct placeholder_constraint_entry {
+        SyntaxElement constraint;
+        /* the concept it names alone (C auto), for the mangling; 0 when
+           the type-constraint has arguments or a qualifier */
+        entity_index named;
+    };
+    owned_array<placeholder_constraint_entry> placeholder_constraints;
     analysis_result inheriting_using(UsingDeclarator n, token_index at,
                                      entity_index base);
     analysis_result inherit_constructors(entity_index c, SyntaxRef n);
@@ -7684,6 +7696,13 @@ class semantic_analysis
     entity_index constraint_member(entity_index ns, token_index i) const;
     entity_index constraint_namespace_template(entity_index ns,
                                                token_index i) const;
+    /* [abi:mangle.type]: the concept a placeholder type's type-constraint
+       names alone (C auto) for the placeholder's constraint position
+       (0: with arguments or a qualifier) */
+    entity_index placeholder_concept(uint32_t at) const
+    {
+        return placeholder_constraints[at - 1].named;
+    }
     /* [abi:mangle.function-param]: the position plus one of function
        template t's parameter named by token i (0: none) */
     uint32_t function_parameter_position(entity_index t, token_index i) const;
