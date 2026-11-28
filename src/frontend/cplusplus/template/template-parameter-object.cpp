@@ -1,0 +1,317 @@
+/*
+ * template-parameter-object.cpp: non-type template-parameters of class type:
+ * which classes are structural ([temp.param]/7), the argument converted to
+ * the parameter's type and evaluated ([temp.arg.nontype]/2), and the
+ * template parameter object of that value ([temp.param]/8): one variable per
+ * type and value, so equivalent arguments ([temp.type]/2) are the same
+ * argument.  Its initializer is rebuilt from the value in one canonical form,
+ * which constant evaluation, lowering and mangling all read.
+ */
+#include "../cplusplus-internal.h"
+#include "frontend/cplusplus/sema.h"
+
+namespace cplusplus
+{
+
+/*
+ * [temp.param]/7: "a literal class type with the following properties: all
+ * base classes and non-static data members are public and non-mutable and
+ * the types of all bases classes and non-static data members are structural
+ * types or (possibly multi-dimensional) array thereof."  False also for what
+ * has no rules here: a polymorphic class, a virtual base, a destructor.
+ */
+bool semantic_analysis::structural_class(entity_index c) const
+{
+    if (!require_complete(c))
+        return false;
+    const entity &k = entity_table[c];
+    if (!k.defined || k.details().dynamic || k.details().virtual_base_count ||
+        k.details().destructor ||
+        literal_type(k.type) == constness::not_constant)
+        return false;
+    for (uint32_t i = 0; i < k.details().base_count; i++) {
+        const entity &b = entity_table[class_bases[k.details().first_base + i]];
+        if (b.access || !structural_member_type(b.type))
+            return false;
+    }
+    for (uint32_t i = 0; i < k.member_count; i++) {
+        const entity &m = entity_table[class_members[k.first_member + i]];
+        if (m.base_subobject)
+            continue;
+        if (m.access || m.mutable_member || !structural_member_type(m.type))
+            return false;
+    }
+    return true;
+}
+
+bool semantic_analysis::structural_member_type(qualified_type t) const
+{
+    while (type_table[t.unqualified()].kind == type_kind::array)
+        t = type_table[t.unqualified()].operand;
+    if (type_table[t.unqualified()].kind == type_kind::class_type)
+        return structural_class(type_table[t.unqualified()].entity);
+    /* (a scalar type is structural: a floating member too, though a
+       floating parameter has no rules yet) */
+    return is_floating(t) || structural_parameter_type(t);
+}
+
+/*
+ * [temp.arg.nontype]/2: "A template-argument for a non-type
+ * template-parameter shall be a converted constant expression of the type of
+ * the template-parameter": written copy-initializes an object of type to,
+ * which is evaluated, and the argument is the template parameter object of
+ * its value.
+ */
+analysis_result semantic_analysis::class_argument(SyntaxRef at,
+                                                  qualified_type to,
+                                                  SyntaxElement written,
+                                                  template_argument &out)
+{
+    qualified_type type = qualified_type::make(to.unqualified(), cv_none);
+    if (!structural_class(type_table[type.unqualified()].entity))
+        return not_supported_because(
+            at, "temp.param",
+            "a parameter of a class type that is not structural");
+    initialized_value value;
+    VTRY(r, initialize_from(at, written, type, false, false, value));
+    if (!value.node)
+        return not_supported_because(
+            at, "temp.arg.nontype",
+            "a class argument whose initialization is not kept");
+    constant_evaluation state;
+    constness c = evaluate_object_initializer(state, type, value.node);
+    if (c == constness::not_constant)
+        return ill_formed(at,
+                          "a template argument shall be a converted constant "
+                          "expression of the type of the parameter",
+                          "temp.arg.nontype");
+    if (c != constness::constant || state.heap_live)
+        return not_supported_because(
+            at, "temp.arg.nontype",
+            "a class argument the evaluator cannot evaluate");
+    const constant_value result = state.objects[0].value;
+    token_index token = written.first_token();
+    if (written.is_token())
+        token = written.token();
+    uint32_t node = 0;
+    {
+        /* (the object is needed by every use of the specialization) */
+        scoped_value<uint32_t> evaluated(unevaluated, 0);
+        node = parameter_object_node(state, type, result, token);
+    }
+    if (!node)
+        return not_supported_because(
+            at, "temp.arg.nontype",
+            "a class argument with a subobject value of an unhandled kind");
+    entity_index object = template_parameter_object(type, node);
+    out.kind = template_argument::kind_t::value;
+    out.type = type;
+    out.value = object.index();
+    return r;
+}
+
+/* the canonical initializer of a subobject of type type with the value v:
+   0 for a value with no rules here */
+uint32_t semantic_analysis::parameter_object_node(
+    const constant_evaluation &state, qualified_type type,
+    const constant_value &v, token_index at)
+{
+    const struct type record = type_table[type.unqualified()];
+    expression_meaning m;
+    m.type = qualified_type::make(type.unqualified(), cv_none);
+    m.evaluation = constness::constant;
+    if (record.kind == type_kind::class_type ||
+        record.kind == type_kind::array) {
+        owned_array<uint32_t> items;
+        entity_index active = 0;
+        if (record.kind == type_kind::array) {
+            if (v.kind != constant_value_kind::array)
+                return 0;
+            for (uint32_t i = 0; i < v.count; i++) {
+                uint32_t item = parameter_object_node(
+                    state, record.operand, state.elements[v.first + i], at);
+                if (!item)
+                    return 0;
+                items.append(item);
+            }
+        } else if (v.kind == constant_value_kind::union_object) {
+            active = v.member;
+            if (active) {
+                uint32_t item =
+                    parameter_object_node(state, entity_table[active].type,
+                                          state.elements[v.first], at);
+                if (!item)
+                    return 0;
+                items.append(item);
+            }
+        } else if (v.kind == constant_value_kind::class_object) {
+            entity_index c = record.entity;
+            for (uint32_t i = 0; i < v.count; i++) {
+                entity_index member =
+                    class_members[entity_table[c].first_member + i];
+                if (!initializer_member(member))
+                    continue;
+                qualified_type member_type = entity_table[member].type;
+                uint32_t item = parameter_object_node(
+                    state, member_type, state.elements[v.first + i], at);
+                if (!item)
+                    return 0;
+                items.append(item);
+            }
+        } else
+            return 0;
+        uint32_t node = expression_node(semantic_kind::initializer_list, m, at,
+                                        active.index());
+        semantics.set_list(node, items.data(), items.size());
+        return node;
+    }
+    if (record.kind == type_kind::pointer_to_member) {
+        if (v.kind != constant_value_kind::member_pointer)
+            return 0;
+        if (v.designator)
+            return expression_node(semantic_kind::member_pointer, m, at,
+                                   v.designator.index());
+        return expression_node(semantic_kind::constant, m, at);
+    }
+    if (record.kind == type_kind::pointer) {
+        if (v.kind != constant_value_kind::pointer || v.extent || v.literal)
+            return 0;
+        entity_index target = v.designator;
+        if (v.count) {
+            if (v.first & element_place)
+                return 0;
+            target = state.objects[v.first].entity;
+            if (!target)
+                return 0;
+        }
+        if (!target)
+            return expression_node(semantic_kind::constant, m, at);
+        /* /3: not "the result of a typeid expression" */
+        if (v.offset || entity_table[target].automatic ||
+            entity_table[target].details().typeinfo_of ||
+            !(record.operand.unqualified() ==
+              entity_table[target].type.unqualified()))
+            return 0;
+        expression_meaning object;
+        object.type = entity_table[target].type;
+        object.category = value_category::lvalue;
+        object.evaluation = constness::constant;
+        object.node =
+            expression_node(semantic_kind::entity, object, at, target.index());
+        address_of_glvalue(at, object);
+        return object.node;
+    }
+    fundamental_type f = evaluated_type(type);
+    if (f == fundamental_type::none ||
+        (v.kind != constant_value_kind::integer &&
+         v.kind != constant_value_kind::floating) ||
+        !value_kept_exactly(type, v))
+        return 0;
+    m.value = kept_of(f, v);
+    return expression_node(semantic_kind::constant, m, at);
+}
+
+/* [temp.type]/2: whether two canonical initializers of one type give
+   template-argument-equivalent values */
+bool semantic_analysis::equivalent_object_values(uint32_t a, uint32_t b) const
+{
+    const semantic_node &x = semantics[a];
+    const semantic_node &y = semantics[b];
+    if (x.kind != y.kind)
+        return false;
+    switch (x.kind) {
+    case semantic_kind::initializer_list: {
+        if (x.a != y.a || x.count != y.count)
+            return false;
+        checked_span<const uint32_t> left = semantics.items(x.first);
+        checked_span<const uint32_t> right = semantics.items(y.first);
+        for (uint32_t i = 0; i < x.count; i++)
+            if (!equivalent_object_values(left[i], right[i]))
+                return false;
+        return true;
+    }
+    case semantic_kind::address:
+        return equivalent_object_values(x.a, y.a);
+    case semantic_kind::entity:
+    case semantic_kind::member_pointer:
+        return x.a == y.a;
+    default:
+        return x.value == y.value;
+    }
+}
+
+/* [temp.param]/8: "All such template parameters in the program of the same
+   type with the same value denote the same template parameter object" */
+entity_index semantic_analysis::template_parameter_object(qualified_type type,
+                                                          uint32_t node)
+{
+    qualified_type constant =
+        qualified_type::make(type.unqualified(), cv_const);
+    for (entity_index e : parameter_objects)
+        if (entity_table[e].type == constant &&
+            equivalent_object_values(entity_table[e].definition, node))
+            return e;
+    entity_index e = entity_table.make(entity_kind::variable, 0, 0);
+    entity &x = entity_table[e];
+    x.type = constant;
+    x.constexpr_ = true;
+    x.defined = true;
+    x.definition = node;
+    x.linkage_of_name = linkage::external;
+    if (type_without_external_linkage(type, true, true) ||
+        names_internal_object(node))
+        x.linkage_of_name = linkage::internal;
+    x.edit().template_parameter_object = true;
+    parameter_objects.append(e);
+    return e;
+}
+
+/* [basic.link]/4: whether a value names an object or function no other
+   translation unit can name */
+bool semantic_analysis::names_internal_object(uint32_t node) const
+{
+    const semantic_node &x = semantics[node];
+    if (x.kind == semantic_kind::initializer_list) {
+        checked_span<const uint32_t> items = semantics.items(x.first);
+        for (uint32_t i = 0; i < x.count; i++)
+            if (names_internal_object(items[i]))
+                return true;
+        return false;
+    }
+    if (x.kind == semantic_kind::address)
+        return names_internal_object(x.a);
+    if (x.kind != semantic_kind::entity &&
+        x.kind != semantic_kind::member_pointer)
+        return false;
+    entity_index named = entity_index_in(x.a);
+    return entity_table[named].linkage_of_name == linkage::internal ||
+           unit_local(named);
+}
+
+/* whether the integer or enumeration type t is signed */
+bool semantic_analysis::signed_literal(qualified_type t) const
+{
+    fundamental_type f = evaluated_type(t);
+    return f != fundamental_type::none &&
+           fundamental_type_is_signed(tokens.files.behavior, f);
+}
+
+/* whether the i-th argument of the specialization e (the element'th of a
+   pack) is a template parameter object, object */
+bool semantic_analysis::specialization_parameter_object(entity_index e,
+                                                        uint32_t i,
+                                                        entity_index &object,
+                                                        uint32_t element) const
+{
+    const template_argument &a =
+        specialization_template_argument(e, i, element);
+    object = 0;
+    if (a.kind != template_argument::kind_t::value || a.template_entity ||
+        !a.value ||
+        type_table[a.type.unqualified()].kind != type_kind::class_type)
+        return false;
+    object = entity_index_in(a.value);
+    return true;
+}
+
+} // namespace cplusplus

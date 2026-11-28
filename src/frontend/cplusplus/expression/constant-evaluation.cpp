@@ -736,6 +736,16 @@ constness semantic_analysis::evaluate_value(uint32_t node, constant_value &v)
     return c;
 }
 
+constness
+semantic_analysis::evaluate_object_initializer(constant_evaluation &state,
+                                               qualified_type t, uint32_t init)
+{
+    constant_evaluation::object o;
+    append_object(state, o);
+    reset_evaluation_trace();
+    return evaluate_initialization(state, t, init, false, 0);
+}
+
 unsigned __int128 semantic_analysis::wide_variable_value(entity_index e) const
 {
     for (const wide_variable &w : wide_variables)

@@ -242,6 +242,8 @@ class c_lowering
        without -frtti (clang's -fno-rtti emits none) or for a type with no
        rules yet.  The table of a class's virtual table uses it too */
     uint32_t typeinfo(type_index t, token_index at);
+    uint32_t parameter_object_symbol(entity_index e, const owned_buffer &name,
+                                     ast_qualified_type t, token_index at);
     uint32_t typeinfo_address(type_index t, token_index at);
     bool typeinfo_internal(type_index t) const;
     bool class_internal(entity_index k) const;

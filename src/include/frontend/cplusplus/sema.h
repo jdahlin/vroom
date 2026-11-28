@@ -743,6 +743,9 @@ struct entity_details {
        by typeid_object, a variable named _ZTI <type> by the ABI), 0 for
        any other entity */
     type_index typeinfo_of = 0;
+    /* [temp.param]/8: a template parameter object (a variable with no
+       name, whose symbol the ABI names _ZTA <template-arg>) */
+    bool template_parameter_object = false;
     /* a constructor of a class that a using-declarator names a base
        class's constructors for ([namespace.udecl]/3): the base's
        constructor it forwards to ([class.inhctor.init]/1); implicit too */
@@ -3047,6 +3050,9 @@ class semantic_analysis
        once per type: a variable of type const info, whose symbol the
        ABI names _ZTI <type> ([abi:mangling-special-vtables]) */
     owned_array<entity_index> typeid_objects;
+    /* [temp.param]/8: the template parameter objects, one per type and
+       value (template-parameter-object.cpp) */
+    owned_array<entity_index> parameter_objects;
     entity_index typeid_object(qualified_type type, entity_index info);
     /* [class.friend]/1: a class's friends.  A friend class not declared
        yet ([namespace.memdef]/3: the elaborated-type-specifier declares it
@@ -4855,6 +4861,11 @@ class semantic_analysis
        designates among state.objects; evaluate_read: the value a glvalue's
        lvalue-to-rvalue conversion reads; evaluate_statement: returned is set
        by a return statement, with its value in result */
+    /* the evaluation of an object of type t initialized by init, which is
+       state.objects[0] ([temp.arg.nontype]/2's converted argument of class
+       type) */
+    constness evaluate_object_initializer(constant_evaluation &state,
+                                          qualified_type t, uint32_t init);
     void add_destroyed(constant_evaluation &state, qualified_type type);
     constness destroy_object(constant_evaluation &state, uint32_t place,
                              qualified_type type);
@@ -6622,6 +6633,18 @@ class semantic_analysis
     /* [temp.param]/6: a non-type template-parameter's type with rules
        here; one whose arguments are addresses */
     bool structural_parameter_type(qualified_type t) const;
+    /* template-parameter-object.cpp: a class type's, its members' */
+    bool structural_class(entity_index c) const;
+    bool structural_member_type(qualified_type t) const;
+    analysis_result class_argument(SyntaxRef at, qualified_type to,
+                                   SyntaxElement written,
+                                   template_argument &out);
+    uint32_t parameter_object_node(const constant_evaluation &state,
+                                   qualified_type type, const constant_value &v,
+                                   token_index at);
+    bool equivalent_object_values(uint32_t a, uint32_t b) const;
+    entity_index template_parameter_object(qualified_type type, uint32_t node);
+    bool names_internal_object(uint32_t node) const;
     /* why a non-type template-parameter is refused: the type's kind or the
        decl-specifier, for a refusal's detail */
     const char *parameter_refusal_reason(qualified_type t,
@@ -7605,6 +7628,10 @@ class semantic_analysis
                               uint32_t element = 0) const;
     /* whether the argument is a value-dependent expression
        (entity_kind::dependent_value), which is not mangled yet */
+    bool signed_literal(qualified_type t) const;
+    bool specialization_parameter_object(entity_index e, uint32_t i,
+                                         entity_index &object,
+                                         uint32_t element = 0) const;
     bool specialization_dependent_value(entity_index e, uint32_t i,
                                         uint32_t element = 0) const;
     /* that argument's entity (an entity_kind::dependent_value) */

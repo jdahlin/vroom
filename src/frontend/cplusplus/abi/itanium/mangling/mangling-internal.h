@@ -463,6 +463,12 @@ class itanium_mangler
     bool non_type_parameter_type(entity_index c, uint32_t i,
                                  qualified_type declared);
     bool template_arg_of_dependent_value(entity_index d);
+    /* [abi:mangle.template-arg] a template parameter object's value, and
+       the object's own name, _ZTA <template-arg> */
+    bool parameter_object_arg(entity_index object);
+    bool parameter_object_value(qualified_type type, uint32_t node);
+    bool zero_object_value(uint32_t node) const;
+    bool template_parameter_object_name(entity_index object);
 
     /* ---- expressions.cpp: what the four sources share ---- */
     bool expr_primary_external(entity_index e);

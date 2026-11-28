@@ -111,6 +111,12 @@ class writer
             magnitude = 0 - magnitude;
         value_number(n < 0, magnitude);
     }
+    /* [abi:mangling.literal] a floating literal's digits */
+    void hexadecimal(uint64_t bits, int digits)
+    {
+        vbuffer_format_append(out, "%0*llx", digits,
+                              static_cast<unsigned long long>(bits));
+    }
     /* [abi:mangle.name] <source-name> ::= <positive length number> <identifier> */
     void source_name(const char *bytes, size_t length)
     {
