@@ -1137,7 +1137,11 @@ VPRIV void gen_stmt(codegen_context *e, uint32_t n)
         N(n)->op != AST_NODE_CASE && N(n)->op != AST_NODE_DEFAULT &&
         N(n)->op != AST_NODE_LABEL)
         codegen_debug_row_add(e, N(n)->loc);
+    uint32_t scope =
+        codegen_debug_statement_enter(e, n, e->function_instance->function);
+
     gen_stmt1(e, n);
+    codegen_debug_statement_leave(e, scope);
     e->current_location = loc;
     if (unlikely(leakchk < 0))
         leakchk = getenv("VCC_LEAKCHK") != NULL;

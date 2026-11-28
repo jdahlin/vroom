@@ -830,8 +830,11 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
         if (dbg)
             codegen_debug_unit_append(c, &tail, E.chunks, E.chunk_count,
                                       E.debug_frames);
-        for (uint32_t i = 0; E.debug_frames && i < c->nsym; i++)
+        for (uint32_t i = 0; E.debug_frames && i < c->nsym; i++) {
+            if (E.debug_frames[i])
+                free(E.debug_frames[i]->scopes);
             free(E.debug_frames[i]);
+        }
         free(E.debug_frames);
         if (WASM(c))
             wasm_tail(c, &tail, E.claimed);
