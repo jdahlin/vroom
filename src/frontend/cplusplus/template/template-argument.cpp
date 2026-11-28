@@ -1236,6 +1236,22 @@ analysis_result semantic_analysis::template_argument_for(
         }
     }
     if (placeholder_to) {
+        /* [temp.dep.constexpr]/2: an expression naming a template parameter
+           (cw<T::value>) is value-dependent, and so is its type
+           ([temp.dep.expr]); the deduction of the placeholder
+           ([temp.arg.nontype]/1) waits for the instantiation */
+        for (token_index t = first; t < end; t++) {
+            if (tokens[t].kind != token_kind::identifier ||
+                !dependent_entity_named(t, first))
+                continue;
+            out.kind = template_argument::kind_t::value;
+            out.type = to;
+            out.template_entity = dependent_value_entity(written);
+            out.value = UINT32_MAX;
+            return analysis_result::well_formed;
+        }
+    }
+    if (placeholder_to) {
         /* [temp.arg.nontype]/1: deduce the placeholder parameter type
            from the template argument expression */
         expression_meaning m;
