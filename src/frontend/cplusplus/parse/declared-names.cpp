@@ -259,6 +259,19 @@ bool declared_names::within_template() const
     return false;
 }
 
+bool declared_names::within_class_template_member() const
+{
+    bool in_class = false;
+    for (scope_index s = current_scope; s != global_namespace;
+         s = scopes[s].enclosing) {
+        if (scopes[s].kind == scope_kind::class_)
+            in_class = true;
+        else if (scopes[s].kind == scope_kind::template_parameter)
+            return in_class;
+    }
+    return false;
+}
+
 bool declared_names::encloses_current(scope_index region) const
 {
     for (scope_index s = current_scope;; s = scopes[s].enclosing) {

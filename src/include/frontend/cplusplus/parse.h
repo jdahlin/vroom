@@ -455,6 +455,10 @@ class declared_names
     /* [temp.pre]/1: the current region is inside a template-declaration's
        (a template-parameter scope encloses it) */
     bool within_template() const;
+    /* the current region is in a class whose template-head encloses it
+       with no template-head of its own between: a member that is not a
+       template, of a class template */
+    bool within_class_template_member() const;
     scope_kind kind_of(scope_index region) const
     {
         return scopes[region].kind;
