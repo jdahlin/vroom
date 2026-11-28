@@ -33,6 +33,8 @@
 #ifdef __linux__
 #include "common/attributes.h"
 
+extern char **environ;
+
 enum { CXX_PREFIX_OK = 'o', CXX_PREFIX_FAILED = 'f', CXX_PREFIX_STALE = 's' };
 enum {
     CXX_PREFIX_RETRY_SECONDS = 2, /* a prefix that did not work */
@@ -450,7 +452,6 @@ static bool cxx_prefix_start(struct cxx_prefix_worker *w,
     sigset_t none;
     char name[] = "vccd", option[] = "--cxx-prefix-worker";
     char *argv[] = {name, option, NULL};
-    extern char **environ;
 
     if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, pair))
         return false;
