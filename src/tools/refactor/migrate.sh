@@ -23,6 +23,17 @@ step() {
 	echo "=== step $n: $*"
 	case $1 in
 	patch) git am -q --3way "$here/patches/$2" ;;
+	namespace)
+		# the declarations of the tree as it is now, the module's map, then
+		# the renames and the wrap as one checked commit
+		d=build/refactor/decls; rm -rf $d; mkdir -p $d
+		make -C src compile-commands >/dev/null
+		python3 -c "import json;[print(e['file']) for e in json.load(open('compile_commands.json')) if e['file'].endswith('.cpp')]" |
+			xargs -P "${JOBS:-8}" -n 20 sh -c 'build/refactor/vcc-rewrite list-decls -p . "$@" > '$d'/$$.txt 2>/dev/null' sh
+		cat $d/*.txt | sort -u > build/refactor/decls.txt
+		"$here/namespace.py" map "$2" build/refactor/decls.txt > "build/refactor/$2.map"
+		bench/refactor.py rewrite rename src "$H" $opts --rule-arg="--map=$top/build/refactor/$2.map" \
+			--then "$here/namespace.py wrap $2" ;;
 	*) bench/refactor.py "$@" src "$H" $opts ;;
 	esac
 	echo "--- step $n done: $(git log -1 --format='%h %s')"

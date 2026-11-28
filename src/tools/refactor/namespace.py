@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""namespace.py: a namespace per module (doc/PLAN-cxx-style.md C5 with C6).
+
+  src/tools/refactor/namespace.py map MODULE DECLS > MAP
+  src/tools/refactor/namespace.py wrap MODULE
+
+`map` reads vcc-rewrite list-decls output (DECLS: "KIND NAME FILE" lines
+over the whole tree) and writes the rename map of MODULE: every name with
+the module's prefix declared in the module's files becomes NAMESPACE::REST,
+REST in CamelCase for a type or typedef, as it is for a function or a
+variable.  A name keeps its prefix (and is listed on stderr) when REST would
+be a name the C or C++ library, a keyword or another declaration in the
+module already uses: an unqualified call inside the namespace would find
+the new name first.  Enumerators and macros are not renamed here (enum
+class is its own step).
+
+`wrap` puts each file of the module in `namespace NAMESPACE { ... }`: after
+the includes that open the file, before a header's closing #endif.  A file
+that defines main() is not wrapped (main stays global; its uses of the
+module are qualified by the rename).
+"""
+import os, re, sys
+
+SRC = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+# MODULE: (namespace, prefixes, directories and headers relative to src/)
+MODULES = {
+    'ld': ('ld', ['ld_'], ['ld/']),
+    'as': ('as', ['as_'], ['as/', 'include/as/']),
+    'obj': ('obj', ['obj_'], ['obj/', 'include/obj/']),
+    'vir': ('vir', ['vir_'], ['vir/', 'include/vir/']),
+    'pp': ('pp', ['pp_'], ['frontend/pp/', 'include/frontend/pp/']),
+    'lex': ('lex', ['lex_'], ['frontend/lex/', 'include/frontend/lex/']),
+    'diag': ('diag', ['diag_'], ['diag/', 'include/diag/']),
+    'driver': ('driver', ['driver_'], ['driver/', 'include/driver/']),
+    'vccd': ('vccd', ['vccd_'], ['server/', 'include/server/']),
+}
+
+KEYWORDS = set('''alignas alignof and asm auto bool break case catch char class const consteval
+constexpr constinit const_cast continue default delete do double dynamic_cast else enum explicit
+export extern false float for friend goto if inline int long mutable namespace new noexcept not
+nullptr operator or private protected public register reinterpret_cast requires return short
+signed sizeof static static_assert static_cast struct switch template this thread_local throw
+true try typedef typeid typename union unsigned using virtual void volatile wchar_t while main
+'''.split())
+
+
+def camel(name):
+    return ''.join(w[:1].upper() + w[1:] for w in name.split('_') if w)
+
+
+def in_module(path, dirs):
+    rel = os.path.relpath(os.path.normpath(os.path.join(SRC, path)), SRC)
+    return any(rel.startswith(d) for d in dirs)
+
+
+def make_map(module, decls_path):
+    ns, prefixes, dirs = MODULES[module]
+    taken, mine = set(KEYWORDS), {}
+    with open(decls_path) as f:
+        for line in f:
+            parts = line.split()
+            if len(parts) < 3:
+                continue
+            kind, name, path = parts[:3]
+            rel = os.path.relpath(os.path.normpath(os.path.join(SRC, path)), SRC)
+            if rel.startswith('..') or path == '<system>':
+                taken.add(name)  # the libraries' names
+                continue
+            if in_module(path, dirs):
+                taken.add(name)
+                if kind in ('function', 'variable', 'type', 'typedef') and len(parts) == 3:
+                    for p in prefixes:
+                        if name.startswith(p) and len(name) > len(p):
+                            mine.setdefault(name, (kind, name[len(p):]))
+    out = {}
+    for name, (kind, rest) in sorted(mine.items()):
+        new = camel(rest) if kind in ('type', 'typedef') else rest
+        if new in taken and new != name:
+            print(f'namespace.py: {name} keeps its prefix: {new} is taken', file=sys.stderr)
+            continue
+        out[name] = f'{ns}::{new}'
+    # a type and its typedef of the same name (C's pair) get one new name
+    for name, new in sorted(out.items()):
+        print(name, new)
+
+
+INCLUDE = re.compile(r'^\s*#\s*(include|pragma once|ifndef|define|if|endif|else|elif)\b')
+
+
+def wrap_file(path, ns):
+    with open(path) as f:
+        text = f.read()
+    if re.search(r'^\s*int\s+main\s*\(', text, re.M) or f'namespace {ns} {{' in text:
+        return False
+    lines = text.split('\n')
+    # the opening block: comments, blank lines and preprocessor lines
+    i, in_comment, last_pp = 0, False, -1
+    while i < len(lines):
+        s = lines[i].strip()
+        if in_comment:
+            if '*/' in s:
+                in_comment = False
+        elif s.startswith('/*'):
+            in_comment = '*/' not in s
+        elif s == '' or s.startswith('//'):
+            pass
+        elif s.startswith('#'):
+            last_pp = i
+            while lines[i].rstrip().endswith('\\'):
+                i += 1
+        else:
+            break
+        i += 1
+    start = last_pp + 1
+    # a header's guard: the last #endif closes it
+    end = len(lines)
+    while end > 0 and lines[end - 1].strip() == '':
+        end -= 1
+    guarded = text.lstrip().startswith(('#ifndef', '/*')) and re.search(r'^#ifndef \w+_H\w*\s*\n#define', text, re.M)
+    if guarded and lines[end - 1].strip().startswith('#endif'):
+        end -= 1
+    lines[end:end] = ['', f'}} // namespace {ns}']
+    lines[start:start] = ['', f'namespace {ns} {{']
+    with open(path, 'w') as f:
+        f.write('\n'.join(lines))
+    return True
+
+
+def wrap(module):
+    ns, _, dirs = MODULES[module]
+    n = 0
+    for d in dirs:
+        root = os.path.join(SRC, d)
+        if not os.path.isdir(root):
+            continue
+        for dirpath, _, files in os.walk(root):
+            for name in sorted(files):
+                if name.endswith(('.cpp', '.h', '.inc')) and wrap_file(os.path.join(dirpath, name), ns):
+                    n += 1
+    print(f'namespace.py: {n} files of {module} wrapped in namespace {ns}', file=sys.stderr)
+
+
+def main():
+    if len(sys.argv) >= 4 and sys.argv[1] == 'map':
+        make_map(sys.argv[2], sys.argv[3])
+    elif len(sys.argv) == 3 and sys.argv[1] == 'wrap':
+        wrap(sys.argv[2])
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == '__main__':
+    main()

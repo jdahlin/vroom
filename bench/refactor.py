@@ -179,7 +179,7 @@ def rewrite_files(args, files, fixdir):
     def one(item):
         i, path = item
         cmd = [REWRITE, args.checks, '-p', R, f'--export-fixes={fixdir}/{i}.yaml',
-               f'--header-filter={args.headers or "^$"}', path]
+               f'--header-filter={args.headers or "^$"}', *(args.rule_arg or []), path]
         return subprocess.run(cmd, capture_output=True, text=True).stdout
 
     with ThreadPoolExecutor(args.jobs) as pool:
@@ -287,6 +287,8 @@ def tidy(args):
                        default_flow_style=False, allow_unicode=True, width=1 << 20)
     must([tool('clang-apply-replacements'), '-remove-change-desc-files', fixdir])
     shutil.rmtree(fixdir, ignore_errors=True)
+    if getattr(args, 'then', None):
+        must(['sh', '-c', args.then], cwd=R)
     touched = changed_files()
     print(f'refactor: {len(touched)} files changed, {len(merged["Diagnostics"])} findings, '
           f'{without_fix} without a fix-it (all findings: {report}), '
@@ -321,6 +323,8 @@ def main():
         p.add_argument('--no-check', action='store_true')
         p.add_argument('--commit', action='store_true')
         p.add_argument('--dry-run', action='store_true', help='count edits and findings, change nothing')
+        p.add_argument('--rule-arg', action='append', help='an option for vcc-rewrite (--map=FILE)')
+        p.add_argument('--then', help='a shell command run after the edits, before formatting')
     c = sub.add_parser('check')
     c.add_argument('--rename-map')
     for p in (t, w, c):
