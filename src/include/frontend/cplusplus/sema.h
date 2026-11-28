@@ -1878,7 +1878,9 @@ enum class semantic_kind : uint8_t {
        list[first .. first + count), in the enclosing block's scope */
     declarations,
     /* a: the condition (bool), b: the substatement, c: the else (0: none),
-       d: the init-statement (0: none) */
+       d: the init-statement (0: none).  op 1: the condition, an expression
+       (not a declaration), evaluates to the constant value (0 or 1), which
+       code generation selects the substatement by ([impl.clang]) */
     if_statement,
     /* a: the condition, b: the substatement */
     while_statement,

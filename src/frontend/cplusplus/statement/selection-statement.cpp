@@ -248,6 +248,20 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
         current_scope = outer;
         built = statement_node(semantic_kind::if_statement, at, m.node, body,
                                otherwise, init);
+        /* [impl.clang]: CodeGen folds a condition that evaluates to a
+           constant (CodeGenFunction::EmitIfStmt's
+           ConstantFoldsToSimpleInteger) and emits only the substatement
+           it selects, even at -O0: the variables read only in the
+           condition are not referred to, so not emitted */
+        constant_value v;
+        if (c == analysis_result::well_formed &&
+            result == analysis_result::well_formed &&
+            !parts.condition.is(syntax_kind::condition) &&
+            evaluate_value(m.node, v) == constness::constant &&
+            v.kind == constant_value_kind::integer) {
+            semantics[built].op = 1;
+            semantics[built].value = v.integer != 0;
+        }
         return result;
     }
     switch_record sw;

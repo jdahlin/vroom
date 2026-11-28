@@ -547,6 +547,46 @@ uint32_t c_lowering::condition(uint32_t n, owned_array<uint32_t> &out)
     return truth(value);
 }
 
+/* [impl.clang]: whether the statement s has a label in it (CodeGen's
+   ContainsLabel), which a jump may reach: a case or default label too,
+   unless it belongs to a switch inside s (ignore_cases) */
+bool c_lowering::contains_label(uint32_t s, bool ignore_cases) const
+{
+    if (!s || s >= analysis.semantics.size())
+        return false;
+    const semantic_node &n = node(s);
+    if (n.kind < semantic_kind::block || n.kind > semantic_kind::null_statement)
+        return false;
+    switch (n.kind) {
+    case semantic_kind::identifier_label:
+        return true;
+    case semantic_kind::case_label:
+    case semantic_kind::default_label:
+        if (!ignore_cases)
+            return true;
+        break;
+    case semantic_kind::switch_statement:
+        ignore_cases = true;
+        break;
+    case semantic_kind::block:
+    case semantic_kind::declarations: {
+        checked_span<const uint32_t> items = analysis.semantics.items(n.first);
+        for (uint32_t i = 0; i < n.count; i++)
+            if (contains_label(items[i], ignore_cases))
+                return true;
+        return false;
+    }
+    case semantic_kind::declaration_statement:
+        return false;
+    default:
+        break;
+    }
+    return contains_label(n.a, ignore_cases) ||
+           contains_label(n.b, ignore_cases) ||
+           contains_label(n.c, ignore_cases) ||
+           contains_label(n.d, ignore_cases);
+}
+
 /* [stmt.if]/3, [stmt.switch]/7, [stmt.for]/1: an init-statement before
    the statement, its variables in the statement's scope */
 void c_lowering::init_statement(uint32_t n, owned_array<uint32_t> &out)
@@ -804,7 +844,19 @@ uint32_t c_lowering::statement(uint32_t index)
         if (!cond)
             return 0;
         uint32_t made = 0;
-        if (n.kind == semantic_kind::if_statement)
+        /* [impl.clang]: the substatement a constant condition selects
+           (the condition has no effect: its value is a constant) */
+        uint32_t taken = n.b, dead = n.c;
+        if (!n.value) {
+            taken = n.c;
+            dead = n.b;
+        }
+        if (n.kind == semantic_kind::if_statement && n.op == 1 &&
+            !contains_label(dead, false)) {
+            made = c_statement(c, 0);
+            if (taken)
+                made = statement(taken);
+        } else if (n.kind == semantic_kind::if_statement)
             made = if_statement(cond, statement(n.b), statement(n.c));
         else
             made = ast_builder_node(c, AST_NODE_SWITCH, void_type, cond,

@@ -482,6 +482,7 @@ class c_lowering
     bool label_paths_made = false;
     uint32_t function_root = 0;
     void label_scopes(uint32_t s, owned_array<uint32_t> &path);
+    bool contains_label(uint32_t s, bool ignore_cases) const;
     bool in_label_scope(uint32_t identifier, entity_index e) const;
     /* [class.temporary]/4: the flag of a temporary constructed where it
        may not be (in an operand of ?:, && or ||), 0 elsewhere; the
