@@ -1046,6 +1046,7 @@ class c_lowering
     bool wide_constant_arithmetic(uint32_t n) const;
     uint32_t wide_integer(qualified_type t, unsigned __int128 v);
     bool address_constant(uint32_t n) const;
+    bool constant_offset(uint32_t n) const;
     bool nonnull_address(uint32_t n) const;
     bool null_pointer(uint32_t n) const;
     bool needs_run_time(uint32_t n) const;
