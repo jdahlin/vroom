@@ -29,6 +29,8 @@ bool semantic_analysis::structural_parameter_type(qualified_type t) const
         return r.fundamental == fundamental_type::std_nullptr_t;
     if (r.kind == type_kind::pointer_to_member)
         return true;
+    if (r.kind == type_kind::class_type)
+        return structural_class(r.entity);
     if (r.kind != type_kind::pointer && r.kind != type_kind::lvalue_reference)
         return false;
     const struct type &to = type_table[r.operand.unqualified()];
@@ -130,7 +132,12 @@ void semantic_analysis::bind_template_argument(entity_index scope,
         for (uint32_t k = 0; k < a.count; k++) {
             const template_argument x = pack_arguments[a.value + k];
             entity_index e = 0;
-            if (x.kind == template_argument::kind_t::value) {
+            if (x.kind == template_argument::kind_t::value &&
+                type_table[x.type.unqualified()].kind ==
+                    type_kind::class_type) {
+                elements.append(entity_index_in(x.value));
+                continue;
+            } else if (x.kind == template_argument::kind_t::value) {
                 e = entity_table.make(entity_kind::enumerator, name, scope);
                 entity_table[e].value = x.value;
             } else if (x.kind == template_argument::kind_t::type) {
@@ -180,6 +187,12 @@ void semantic_analysis::bind_template_argument(entity_index scope,
     }
     entity_index e = 0;
     const struct type &at = type_table[a.type.unqualified()];
+    if (a.kind == template_argument::kind_t::value &&
+        at.kind == type_kind::class_type) {
+        /* [temp.param]/8: the name denotes the template parameter object */
+        entity_table.bind(scope, name, entity_index_in(a.value));
+        return;
+    }
     if (a.kind == template_argument::kind_t::value &&
         (address_parameter_type(a.type) ||
          at.kind == type_kind::pointer_to_member ||
@@ -1128,15 +1141,22 @@ analysis_result semantic_analysis::template_argument_for(
                     type_kind::placeholder &&
                 (is_integral(to) ||
                  type_table[to.unqualified()].kind == type_kind::enumeration);
-            if (!deferred && !(entity_table[named].type == to))
+            /* (a class parameter's argument is converted from another
+               type, checked below: value-dependent) */
+            bool converted =
+                type_table[to.unqualified()].kind == type_kind::class_type &&
+                !(entity_table[named].type == to);
+            if (!deferred && !converted && !(entity_table[named].type == to))
                 return not_supported_because(
                     at, "temp.arg.nontype",
                     "a non-type parameter used as an argument of another type");
-            out.kind = template_argument::kind_t::value;
-            out.type = to;
-            out.template_entity = named;
-            out.value = entity_table[named].value;
-            return analysis_result::well_formed;
+            if (!converted) {
+                out.kind = template_argument::kind_t::value;
+                out.type = to;
+                out.template_entity = named;
+                out.value = entity_table[named].value;
+                return analysis_result::well_formed;
+            }
         }
         /* an alias template's parameter bound to a value-dependent
            argument (enable_if_t<is_integral<T>::value, int>): that
@@ -1224,7 +1244,8 @@ analysis_result semantic_analysis::template_argument_for(
                            !depends_on_template_parameter(named.type)))
             continue;
         if (!is_integral(to) &&
-            type_table[to.unqualified()].kind != type_kind::enumeration)
+            type_table[to.unqualified()].kind != type_kind::enumeration &&
+            type_table[to.unqualified()].kind != type_kind::class_type)
             return not_supported_because(
                 at, "temp.dep.constexpr",
                 "a dependent argument for a non-integral, non-enumeration "
@@ -1237,6 +1258,8 @@ analysis_result semantic_analysis::template_argument_for(
     }
     if (address_parameter_type(to))
         return address_argument(at, to, written, out);
+    if (type_table[to.unqualified()].kind == type_kind::class_type)
+        return class_argument(at, to, written, out);
     if (type_table[to.unqualified()].kind == type_kind::pointer_to_member)
         return member_pointer_argument(at, to, written, out);
     const struct type &tr = type_table[to.unqualified()];
@@ -1290,9 +1313,6 @@ analysis_result semantic_analysis::template_argument_for(
             break;
         case type_kind::pointer:
             what = "parameter is a pointer";
-            break;
-        case type_kind::class_type:
-            what = "parameter is of class type";
             break;
         case type_kind::fundamental:
             what = "parameter is of floating-point type";

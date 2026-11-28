@@ -135,6 +135,7 @@ bool semantic_analysis::argument_unit_local(const template_argument &a) const
             return false;
         if (type_table[a.type.unqualified()].kind !=
                 type_kind::pointer_to_member &&
+            type_table[a.type.unqualified()].kind != type_kind::class_type &&
             !address_parameter_type(a.type))
             return false;
         {

@@ -384,6 +384,135 @@ bool itanium_mangler::template_arg_of_dependent_value(entity_index d)
     return true;
 }
 
+/* [temp.type]/2: whether a canonical initializer is its type's zero
+   value, which clang leaves out at the end of a braced list */
+bool itanium_mangler::zero_object_value(uint32_t node) const
+{
+    const semantic_node &x = analysis.semantics[node];
+    if (x.kind == semantic_kind::constant)
+        return !x.value;
+    if (x.kind != semantic_kind::initializer_list)
+        return false;
+    if (x.a) {
+        /* a union: zero only with its first member active */
+        entity_index c = analysis.type_table[x.type.unqualified()].entity;
+        uint32_t i = analysis.entity_table[c].first_member;
+        while (!analysis.initializer_member(analysis.class_members[i]))
+            i++;
+        if (analysis.class_members[i] != entity_index_in(x.a))
+            return false;
+    }
+    checked_span<const uint32_t> items = analysis.semantics.items(x.first);
+    for (uint32_t i = 0; i < x.count; i++)
+        if (!zero_object_value(items[i]))
+            return false;
+    return true;
+}
+
+/* [abi:expressions] a value of a template parameter object or of its
+   subobject: tl <type> <braced-expression>* E for a class or array (a
+   union's active member di <field source-name> <value>), else a literal
+   or an address */
+bool itanium_mangler::parameter_object_value(qualified_type t, uint32_t node)
+{
+    const semantic_node x = analysis.semantics[node];
+    if (x.kind == semantic_kind::initializer_list) {
+        enc.write(terminal::tl_braced_cast);
+        if (!type(qualified_type::make(t.unqualified(), cv_none)))
+            return false;
+        const struct type r = record(t);
+        checked_span<const uint32_t> items = analysis.semantics.items(x.first);
+        uint32_t count = x.count;
+        while (count && zero_object_value(items[count - 1]) && !x.a)
+            count--;
+        if (x.a && !zero_object_value(node)) {
+            entity_index member = entity_index_in(x.a);
+            enc.write(terminal::di_designator);
+            if (!source_name(analysis.entity_table[member].name) ||
+                !parameter_object_value(analysis.entity_table[member].type,
+                                        items[0]))
+                return false;
+        } else if (!x.a) {
+            uint32_t member = 0;
+            for (uint32_t i = 0; i < count; i++) {
+                qualified_type element = r.operand;
+                if (r.kind == type_kind::class_type) {
+                    const entity &c = analysis.entity_table[r.entity];
+                    while (!analysis.initializer_member(
+                        analysis.class_members[c.first_member + member]))
+                        member++;
+                    element = analysis
+                                  .entity_table[analysis.class_members
+                                                    [c.first_member + member]]
+                                  .type;
+                    member++;
+                }
+                if (!parameter_object_value(element, items[i]))
+                    return false;
+            }
+        }
+        enc.write(terminal::E_end);
+        return true;
+    }
+    if (x.kind == semantic_kind::address ||
+        x.kind == semantic_kind::member_pointer) {
+        uint32_t named = x.a;
+        if (x.kind == semantic_kind::address)
+            named = analysis.semantics[x.a].a;
+        enc.write(itanium_operator::ad_address_of);
+        return expr_primary_external(entity_index_in(named));
+    }
+    if (x.kind != semantic_kind::constant)
+        return refuse("a template parameter object's value of this kind");
+    qualified_type unqualified = qualified_type::make(t.unqualified(), cv_none);
+    const struct type r = record(unqualified);
+    if (r.kind == type_kind::pointer || r.kind == type_kind::pointer_to_member)
+        return expr_primary_value(unqualified, false, x.value);
+    if (r.kind == type_kind::fundamental &&
+        fundamental_type_is_floating(r.fundamental)) {
+        /* [abi:mangling.literal]: a floating literal is its bytes in hex,
+           high-order first */
+        if (r.fundamental != fundamental_type::float_ &&
+            r.fundamental != fundamental_type::double_)
+            return refuse("a floating value in a template parameter object");
+        enc.write(terminal::L_expr_primary);
+        if (!type(unqualified))
+            return false;
+        if (r.fundamental == fundamental_type::float_)
+            enc.hexadecimal(float_storage_bits(x.value), 8);
+        else
+            enc.hexadecimal(x.value, 16);
+        enc.write(terminal::E_end);
+        return true;
+    }
+    bool negative = analysis.signed_literal(unqualified) &&
+                    static_cast<int64_t>(x.value) < 0;
+    uint64_t magnitude = x.value;
+    if (negative)
+        magnitude = 0 - magnitude;
+    return expr_primary_value(unqualified, negative, magnitude);
+}
+
+/* [abi:mangle.template-arg] <template-arg> ::= X <expression> E */
+bool itanium_mangler::parameter_object_arg(entity_index object)
+{
+    qualified_type t = analysis.entity_table[object].type;
+    uint32_t node = analysis.entity_table[object].definition;
+    enc.write(terminal::X_template_arg_expression);
+    if (!parameter_object_value(t, node))
+        return false;
+    enc.write(terminal::E_end);
+    return true;
+}
+
+/* [impl.clang] _ZTA and the value as a template argument */
+bool itanium_mangler::template_parameter_object_name(entity_index object)
+{
+    enc.write(terminal::underscore_Z_mangled_name);
+    enc.write(terminal::TA_template_parameter_object);
+    return parameter_object_arg(object);
+}
+
 bool itanium_mangler::template_arg(entity_index c, uint32_t i, uint32_t element)
 {
     if (template_arg_of(c, i, element))
@@ -438,6 +567,8 @@ bool itanium_mangler::template_arg_of(entity_index c, uint32_t i,
             enc.write(terminal::E_end);
         return true;
     }
+    if (analysis.specialization_parameter_object(c, i, named, element))
+        return parameter_object_arg(named);
     if (analysis.specialization_dependent_value(c, i, element))
         return template_arg_of_dependent_value(
             analysis.specialization_entity(c, i, element));

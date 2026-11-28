@@ -28,6 +28,8 @@ bool itanium_mangler::mangled_name(entity_index e)
         return refuse("an entity that is neither a function nor a variable");
     if (x.details().typeinfo_of)
         return typeinfo_name(x.details().typeinfo_of);
+    if (x.details().template_parameter_object)
+        return template_parameter_object_name(e);
     /* (a closure type's constructor or destructor has its class's name:
        none) */
     /* (a structured binding declaration's variable e: its bindings'

@@ -298,6 +298,10 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
         describe_entity(e, "the mangler does not handle ", why);
         return 0;
     }
+    if (x.details().template_parameter_object) {
+        *slot = parameter_object_symbol(e, name, t, at);
+        return *slot;
+    }
     int kind = AST_SYMBOL_VARIABLE;
     if (x.kind == entity_kind::function)
         kind = AST_SYMBOL_FUNCTION;
@@ -390,6 +394,38 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
     }
     ast_builder_toplevel(c, s);
     gnu_attributes(e, s);
+    return s;
+}
+
+/* [temp.param]/8: a template parameter object, defined in every
+   translation unit that uses it, weak ([impl.clang] linkonce_odr), with its
+   constant value */
+uint32_t c_lowering::parameter_object_symbol(entity_index e,
+                                             const owned_buffer &name,
+                                             ast_qualified_type t,
+                                             token_index at)
+{
+    const entity x = analysis.entity_table[e];
+    int storage = AST_STORAGE_NONE;
+    uint32_t flags = AST_SYMBOL_FLAG_GLOBAL | AST_SYMBOL_FLAG_LINKONCE |
+                     AST_SYMBOL_FLAG_WEAK | AST_SYMBOL_FLAG_COMDAT;
+    if (x.linkage_of_name == linkage::internal) {
+        storage = AST_STORAGE_STATIC;
+        flags = 0;
+    }
+    uint32_t s = ast_builder_symbol(c, AST_SYMBOL_VARIABLE, name.data(),
+                                    name.size(), t, storage, flags, 0);
+    /* (before its value, which may name the object itself) */
+    symbols[e] = s;
+    ast_builder_toplevel(c, s);
+    scoped_value<entity_index> data(data_initialized, 0);
+    scoped_value<entity_index> complete(vptr_class, 0);
+    uint32_t value = expression(x.definition);
+    if (!value)
+        return fail("a template parameter object whose value is not lowered",
+                    at);
+    ast_builder_symbol_body(c, s, value);
+    ast_builder_symbol_flags_add(c, s, AST_SYMBOL_FLAG_DEFINED);
     return s;
 }
 

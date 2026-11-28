@@ -52,6 +52,10 @@ bool semantic_analysis::decltype_of(const expression_meaning &m, bool named,
         const semantic_node &n = semantics[m.node];
         if (n.kind == semantic_kind::entity && n.a) {
             type = entity_table[n.entity_a()].type;
+            /* a class template-parameter's name: its declared type, not
+               its object's const one ([temp.param]/8) */
+            if (entity_table[n.entity_a()].details().template_parameter_object)
+                type = qualified_type::make(type.unqualified(), cv_none);
             return true;
         }
         if (n.kind == semantic_kind::member && n.b) {

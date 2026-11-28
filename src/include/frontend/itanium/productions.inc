@@ -299,6 +299,11 @@ ITANIUM_TERMINAL(X_requirement, "X")
 ITANIUM_TERMINAL(N_noexcept_requirement, "N")
 ITANIUM_TERMINAL(R_return_type_requirement, "R")
 ITANIUM_TERMINAL(so_subobject, "so")
+/* a designated braced-expression: a union's active member */
+ITANIUM_TERMINAL(di_designator, "di")
+/* [impl.clang] a template parameter object's special name, TA and its
+   value as a template argument (a later revision of the ABI) */
+ITANIUM_TERMINAL(TA_template_parameter_object, "TA")
 /*
  * [abi:mangling-scope]:
  *

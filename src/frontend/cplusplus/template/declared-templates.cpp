@@ -600,6 +600,26 @@ analysis_result semantic_analysis::declare_template_parameters(
             current_scope = saved;
             if (r != analysis_result::well_formed)
                 return r;
+            /* [dcl.type]/3: a template-parameter's type-specifiers shall
+               not define a class or enumeration */
+            if (sp.declares_class || sp.declares_enumeration)
+                for (token_index t = node[0].first_token();
+                     t < SyntaxElement(node[0]).end_token(); t++)
+                    if (is_operator(tokens[t],
+                                    preprocessing_op_or_punc::LEFT_BRACE))
+                        return ill_formed(node,
+                                          "a type shall not be defined in a "
+                                          "template-parameter",
+                                          "dcl.type");
+            /* [temp.param]/6: before C++20 no non-type template-parameter
+               has a class type */
+            if (type_table[type.unqualified()].kind == type_kind::class_type &&
+                !made_of_template_parameter(type_table, type) &&
+                tokens.files.behavior.edition < standard_edition::cplusplus_20)
+                return ill_formed(node,
+                                  "a non-type template-parameter of class type "
+                                  "requires C++20",
+                                  "temp.param");
             /* [temp.param]/4 with a type that depends on this template's
                parameters declared before it: template <class T, T v>
                (libc++'s integral_constant), whose argument gives its
