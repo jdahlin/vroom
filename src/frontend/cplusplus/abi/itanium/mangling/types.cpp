@@ -496,7 +496,12 @@ bool itanium_mangler::pointer_to_member_type(qualified_type t)
 {
     const struct type &r = record(t);
     enc.write(terminal::M_pointer_to_member);
+    /* [temp.dep.type]/9: a template's own declaration may have a dependent
+       type for the class (types::dependent_pointer_to_member, bound), a
+       template parameter or a member of one: T::type::* */
     type_index cls = analysis.entity_table[r.entity].type.unqualified();
+    if (!r.entity && r.bound)
+        cls = type_index_in(r.bound);
     bool class_ok = false;
     if (cls) {
         class_ok = type(qualified_type::make(cls, cv_none));
