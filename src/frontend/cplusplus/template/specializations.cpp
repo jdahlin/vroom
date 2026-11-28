@@ -714,12 +714,19 @@ semantic_analysis::record_instantiation(const function_template &ft,
    explicit specialization), or 0 */
 SyntaxRef semantic_analysis::variable_specialization_id(SyntaxRef d) const
 {
-    if (!d.is(syntax_kind::simple_declaration) || d.size() != 3)
+    /* [temp.static]/1: a member's declaration is a member-declaration whose
+       one declarator is a member-declarator (a partial specialization of a
+       member variable template) */
+    if (!d.is(syntax_kind::simple_declaration,
+              syntax_kind::member_declaration) ||
+        d.size() != 3)
         return 0;
     /* ... or without one (a declaration, [temp.expl.spec]/13) */
     SyntaxRef id = d[1];
-    if (d[1].is(syntax_kind::init_declarator)) {
-        auto item = d[1];
+    if (d[1].is(syntax_kind::member_declarator_list) && d[1].size() == 1)
+        id = d[1][0];
+    if (id.is(syntax_kind::init_declarator, syntax_kind::member_declarator)) {
+        auto item = id;
         if (item.size() != 2)
             return 0;
         id = item[0];

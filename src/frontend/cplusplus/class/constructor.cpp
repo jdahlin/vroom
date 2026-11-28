@@ -175,7 +175,13 @@ analysis_result semantic_analysis::member_template_declaration(
         if (initialized_var || declared_var) {
             entity_index saved = current_scope;
             current_scope = c;
-            analysis_result r = variable_template_definition(n, inner);
+            /* [temp.class.spec]/1: a partial specialization of a member
+               variable template, its declarator a template-id */
+            analysis_result r;
+            if (SyntaxRef id = variable_specialization_id(inner))
+                r = variable_partial_specialization(n, inner, id, 0);
+            else
+                r = variable_template_definition(n, inner);
             current_scope = saved;
             return r;
         }
