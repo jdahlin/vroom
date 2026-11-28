@@ -373,6 +373,12 @@ $(CXX_CHECK): check-cxx/%: %
 # Every file of the C++ front end compiles alone (the default build compiles
 # them as one TU), with the front end's flags: make -k -j 6 cplusplus-check
 CPLUSPLUS_CHECK = $(addprefix check-cplusplus/,$(cplusplus_SRC) $(cxxlower_SRC))
+# compile_commands.json: each compile command of `make vcc`, as run from
+# src/ (vref, doc/vref.md, reads it; editors can too)
+.PHONY: compile-commands
+compile-commands:
+	python3 tools/compile-commands.py $(OUT)/compile_commands.json vcc OUT=$(OUT)
+
 .PHONY: cplusplus-check $(CPLUSPLUS_CHECK)
 cplusplus-check: $(CPLUSPLUS_CHECK)
 $(CPLUSPLUS_CHECK): check-cplusplus/%: %

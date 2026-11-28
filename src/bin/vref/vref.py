@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Preview refactorings of one configured C or C++ translation unit."""
+"""Preview refactorings of one configured C or C++ translation unit, or
+(rename-symbol) of a C++ entity across compile_commands.json."""
 
 import argparse
 import bisect
@@ -829,6 +830,237 @@ def validate(before, after, edits, *, whole_macros=False):
         require(expected == after.bindings.get(dest), "edit changes an untouched binding")
 
 
+# ---- rename-symbol: one C++ entity across every translation unit ----
+#
+# The C++ front end's -fcxx-dump=bindings (doc/vref.md) gives each
+# identifier token of a translation unit its role and its entity's key,
+# FILE:OFFSET of the entity's first declared name.  The command runs every
+# translation unit of compile_commands.json, merges the tokens with the
+# selected token's key, edits each file once in a copy of the source tree,
+# runs them all again there and requires the same bindings, the renamed
+# names spelled anew, before it prints the patch.
+
+DROPPED_WITH_VALUE = {"-o", "-MF", "-MT", "-MQ"}
+DROPPED = {"-c", "-MMD", "-MD", "-MP", "-M", "-MM", "-Werror", "-fsyntax-only"}
+
+
+def bindings_arguments(entry, vpp):
+    """the vpp command line of a compile command, for the bindings"""
+    words = entry["arguments"][1:]
+    out = [str(vpp)]
+    skip = False
+    for w in words:
+        if skip:
+            skip = False
+            continue
+        if w in DROPPED_WITH_VALUE:
+            skip = True
+            continue
+        if w in DROPPED or w.startswith(("-W", "-O", "-march=", "-mtune=")):
+            continue
+        if w == entry["file"] or (
+            not w.startswith("-") and Path(entry["directory"], w).resolve() == Path(entry["file"])
+        ):
+            continue
+        out.append(w)
+    return out + ["-fsyntax-only", "-fcxx-dump=bindings", entry["file"]]
+
+
+def run_bindings(entries, vpp, names, jobs, root=None, copy=None):
+    """per translation unit: {(file, offset): {(spelling, role, key)}} of the
+    tokens spelled with one of names, or with a key of those; a file and a
+    key's file are real paths, of the copy mapped back to root"""
+    import concurrent.futures
+
+    def one(entry):
+        argv = bindings_arguments(entry, vpp)
+        cwd = entry["directory"]
+        if copy:
+            argv = [a.replace(str(root), str(copy)) for a in argv]
+            cwd = cwd.replace(str(root), str(copy))
+            source = entry["file"]
+            if not source.startswith(str(root) + os.sep):
+                # a file outside the tree (a unity TU the build made) names
+                # the tree's files: it is read with their copies' paths
+                text = Path(source).read_bytes().replace(
+                    os.fsencode(str(root)), os.fsencode(str(copy))
+                )
+                outside = copy.parent / "outside" / source.lstrip(os.sep)
+                outside.parent.mkdir(parents=True, exist_ok=True)
+                outside.write_bytes(text)
+                argv[-1] = str(outside)
+        result = subprocess.run(argv, cwd=cwd, capture_output=True)
+        tokens = collections.defaultdict(set)
+        if result.returncode:
+            return entry["file"], None, result.stderr.decode(errors="replace")[:2000]
+
+        def real(path):
+            r = os.path.realpath(os.path.join(cwd, path))
+            if copy and r.startswith(str(copy) + os.sep):
+                r = str(root) + r[len(str(copy)) :]
+            return r
+
+        for line in result.stdout.split(b"\n"):
+            fields = line.split(b"\t")
+            if len(fields) != 6 or fields[2] not in names:
+                continue
+            key = fields[5].decode()
+            if key != "-":
+                kfile, _, koff = key.rpartition(":")
+                key = f"{real(kfile)}:{koff}"
+            tokens[(real(fields[0].decode()), int(fields[1]))].add(
+                (fields[2], fields[3].decode(), key)
+            )
+        return entry["file"], tokens, None
+
+    with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
+        return list(pool.map(one, entries))
+
+
+def merged(runs, when=""):
+    """every TU's tokens together; a TU that failed is an error"""
+    tokens = collections.defaultdict(set)
+    for file, found, error in runs:
+        require(found is not None, f"{when}the C++ front end rejects {file}: {error}")
+        for place, lines in found.items():
+            tokens[place] |= lines
+    return tokens
+
+
+def rename_symbol(argv):
+    parser = argparse.ArgumentParser(
+        prog="vref rename-symbol",
+        description="Rename a C++ entity in every translation unit of compile_commands.json "
+        "and print the patch.",
+    )
+    parser.add_argument("file", type=Path)
+    parser.add_argument("location", metavar="LINE:BYTE_COLUMN")
+    parser.add_argument("name")
+    here = Path(__file__).resolve().parent
+    parser.add_argument("--commands", type=Path, default=here / "compile_commands.json")
+    parser.add_argument("--vpp", type=Path, default=here / "vpp")
+    parser.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 4)
+    args = parser.parse_args(argv)
+    require(identifier(args.name), "the new name is no identifier")
+    import json
+    import shutil
+
+    entries = json.loads(args.commands.read_text())
+    require(entries, "no compile commands")
+    path = os.path.realpath(args.file)
+    data = Path(path).read_bytes()
+    line, col = map(int, args.location.split(":"))
+    lines = [0] + [m.end() for m in re.finditer(b"\n", data)]
+    require(1 <= line <= len(lines), "invalid line")
+    offset = lines[line - 1] + col - 1
+    word = re.match(rb"[A-Za-z_][A-Za-z_0-9]*", data[offset:])
+    # (a column inside the name: back to its start)
+    start = offset
+    while start > 0 and re.match(rb"[A-Za-z_0-9]", data[start - 1 : start]):
+        start -= 1
+    word = re.match(rb"[A-Za-z_][A-Za-z_0-9]*", data[start:])
+    require(word, "select an identifier")
+    old = word.group(0)
+    new = args.name.encode()
+    require(old != new, "the name is the same")
+    before = merged(run_bindings(entries, args.vpp, {old, new}, args.jobs))
+    keys = {k for s, role, k in before.get((path, start), ()) if role in ("use", "declaration")}
+    require(keys, "the selection names no entity the C++ front end bound")
+    require(len(keys) == 1, "the selection names more than one entity")
+    (key,) = keys
+    require(key != "-", "the entity has no declared name to rename")
+    edits = collections.defaultdict(list)
+    unbound = []
+    for (file, off), found in sorted(before.items()):
+        mine = {(s, r) for s, r, k in found if k == key}
+        others = {k for s, r, k in found if k != key and r in ("use", "declaration")}
+        spelled = {s for s, r, k in found}
+        if mine:
+            require(
+                not any(r == "expanded" for s, r in mine),
+                f"{file}@{off}: a macro expansion names the entity",
+            )
+            require(not others, f"{file}@{off}: the name is bound to another entity too")
+            require(spelled == {old}, f"{file}@{off}: the entity is named by another spelling")
+            edits[file].append(off)
+        elif old in spelled and not others and all(r in ("unbound", "expanded") for s, r, k in found):
+            unbound.append((file, off))
+    require(
+        not unbound,
+        f"{len(unbound)} occurrences of {old.decode()} are bound in no translation unit, "
+        + ", ".join(f"{f}@{o}" for f, o in unbound[:5]),
+    )
+    # the edits, in a copy of the tree the commands compile
+    root = Path(os.path.commonpath([e["directory"] for e in entries])).resolve()
+    for file in edits:
+        require(file.startswith(str(root) + os.sep), f"{file} is outside {root}")
+    updated = {}
+    for file, offsets in edits.items():
+        text = Path(file).read_bytes()
+        out, last = [], 0
+        for off in sorted(offsets):
+            require(text[off : off + len(old)] == old, f"{file}@{off}: source changed")
+            out += [text[last:off], new]
+            last = off + len(old)
+        updated[file] = b"".join(out + [text[last:]])
+
+    def moved(file, off):
+        """an offset of the original file in the edited one"""
+        n = sum(1 for o in edits.get(file, ()) if o < off)
+        return off + n * (len(new) - len(old))
+
+    def mapped_key(k):
+        if k == "-":
+            return k
+        f, _, o = k.rpartition(":")
+        return f"{f}:{moved(f, int(o))}"
+
+    edited = {(f, o) for f, offsets in edits.items() for o in offsets}
+    expected = collections.defaultdict(set)
+    for (file, off), found in before.items():
+        for s, r, k in found:
+            # (a token edited is spelled anew in every TU, bound there or not)
+            if (file, off) in edited:
+                s = new
+            expected[(file, moved(file, off))].add((s, r, mapped_key(k)))
+    with tempfile.TemporaryDirectory() as td:
+        copy = Path(td) / root.name
+        shutil.copytree(root, copy, symlinks=True, ignore=shutil.ignore_patterns(".git"))
+        for file, text in updated.items():
+            (copy / os.path.relpath(file, root)).write_bytes(text)
+        after = merged(
+            run_bindings(entries, args.vpp, {old, new}, args.jobs, root, copy),
+            "with the rename, ",
+        )
+    changed = sorted(p for p in set(expected) | set(after) if expected.get(p) != after.get(p))
+    if os.environ.get("VREF_DEBUG"):
+        for p in changed[:5]:
+            print(f"{p}: expected {sorted(expected.get(p, ()))} got {sorted(after.get(p, ()))}",
+                  file=sys.stderr)
+    require(
+        not changed,
+        "the rename changes name resolution at "
+        + ", ".join(f"{f}@{o}" for f, o in changed[:5]),
+    )
+    for file in sorted(updated):
+        require(Path(file).read_bytes() != updated[file], "no change")
+        label = os.fsencode(os.path.relpath(file))
+        for d in difflib.diff_bytes(
+            difflib.unified_diff,
+            Path(file).read_bytes().splitlines(True),
+            updated[file].splitlines(True),
+            b"a/" + label,
+            b"b/" + label,
+        ):
+            sys.stdout.buffer.write(d)
+            if not d.endswith(b"\n"):
+                sys.stdout.buffer.write(b"\n\\ No newline at end of file\n")
+    print(
+        f"vref: {sum(len(o) for o in edits.values())} occurrences in {len(edits)} files",
+        file=sys.stderr,
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__,
@@ -858,6 +1090,8 @@ def main():
         for param in params:
             command.add_argument(param, type=int if param in ("param", "other") else str)
     argv = sys.argv[1:]
+    if argv[:1] == ["rename-symbol"]:
+        return rename_symbol(argv[1:])
     split = argv.index("--") if "--" in argv else len(argv)
     args = parser.parse_args(argv[:split])
     flags = argv[split + 1 :]

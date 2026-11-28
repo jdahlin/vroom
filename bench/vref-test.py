@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Run each vref command in C, apply its patch and execute the result.
-
-C only since frontend/cxx was removed (7283c431): vref has no C++ front end
-until frontend/cplusplus has the semantics it needs."""
+"""Run each vref command, apply its patch and execute the result: the
+single-file commands on C, rename-symbol on C++ translation units that share
+a header (frontend/cplusplus's -fcxx-dump=bindings, compile_commands.json)."""
 
 import argparse
+import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -202,4 +203,78 @@ int main(void) { return f(-1) != 1 || f(1) != 0 || f(0) != 2; }
             outline,
             fail=True,
         )
+
+BOX_H = """#pragma once
+template <typename T> struct Box {
+    Box() = default;
+    explicit Box(T v) : value(v) {}
+    ~Box() {}
+    T get() const;
+    T value{};
+};
+template <typename T> T Box<T>::get() const { return value; }
+using IntBox = Box<int>;
+"""
+A_CPP = """#include "box.h"
+int a() { Box<int> b(4); IntBox c(2); return b.get() + c.value; }
+"""
+B_CPP = """#include "box.h"
+struct Holder : Box<long> {};
+int a();
+int main() { Holder h; h.value = 1; return a() + static_cast<int>(h.get()) != 7; }
+"""
+
+
+def rename_cxx(directory, files, where, name, fail=False):
+    """vref rename-symbol over the TUs a.cpp and b.cpp; the patch applied"""
+    global count
+    for file, text in files.items():
+        (directory / file).write_text(text)
+    commands = [
+        {
+            "directory": str(directory),
+            "file": str(directory / tu),
+            "arguments": ["clang++", "-x", "c++", "-std=c++20", "-c", tu, "-o", tu + ".o"],
+        }
+        for tu in ("a.cpp", "b.cpp")
+    ]
+    (directory / "compile_commands.json").write_text(json.dumps(commands))
+    result = subprocess.run(
+        [tool, "rename-symbol", "box.h", where, name, "--commands", "compile_commands.json"],
+        cwd=directory,
+        capture_output=True,
+    )
+    count += 1
+    assert (result.returncode != 0) == fail, (where, name, result.stderr)
+    for file, text in files.items():
+        assert (directory / file).read_text() == text
+    if fail:
+        assert not result.stdout and b"Traceback" not in result.stderr, result.stderr
+        return None
+    subprocess.run(["git", "apply", "-"], cwd=directory, input=result.stdout, check=True)
+    return {file: (directory / file).read_text() for file in files}
+
+
+with tempfile.TemporaryDirectory() as td:
+    directory = Path(td)
+    files = {"box.h": BOX_H, "a.cpp": A_CPP, "b.cpp": B_CPP}
+    changed = rename_cxx(directory, files, "2:30", "Crate")
+    assert not re.search(r"\bBox\b", "".join(changed.values())), changed
+    assert "template <typename T> T Crate<T>::get()" in changed["box.h"]
+    assert "~Crate()" in changed["box.h"] and "struct Holder : Crate<long>" in changed["b.cpp"]
+    subprocess.run(
+        [os.environ.get("CLANGXX", "clang++"), "-std=c++20", "a.cpp", "b.cpp", "-o", "check"],
+        cwd=directory,
+        check=True,
+    )
+    subprocess.run([directory / "check"], cwd=directory, check=True)
+    # refused: a macro names it, the new name is another entity's, a
+    # template no translation unit instantiates names it (unbound)
+    macro = dict(files, **{"a.cpp": A_CPP.replace("int a() {", "#define MAKE Box<int>\nint a() { MAKE m;")})
+    clash = files
+    uninstantiated = dict(
+        files, **{"box.h": BOX_H + "template <class U> int unused(U u) { Box<U> b(u); return 0; }\n"}
+    )
+    for bad, name in [(macro, "Crate"), (clash, "a"), (uninstantiated, "Crate")]:
+        rename_cxx(directory, bad, "2:30", name, fail=True)
 print(f"vref: {count} cases passed")

@@ -125,6 +125,39 @@ may be freshly initialized local integers or pointers read by the branch.
 The [vasm recipe](../src/test/vref/vasm-benchmark.toml) operates on the
 prepared benchmark block in the first commit of the migration.
 
+## Renaming a C++ entity across files (`rename-symbol`)
+
+    make -C src compile-commands        # build/linux/src/compile_commands.json
+    build/linux/src/vref rename-symbol FILE LINE:BYTE_COLUMN NEW [--commands F] [-j N] > rename.patch
+    git apply --stat rename.patch && git apply rename.patch
+
+`make compile-commands` writes each compile command of `make vcc`, unity
+TUs included, from a dry run of the Makefile (`src/tools/compile-commands.py`;
+another project's compile_commands.json works as well).  `rename-symbol`
+runs every one of them through `vpp -fsyntax-only -fcxx-dump=bindings`
+(the compile flags kept, warnings, optimization and output options left
+out), takes the entity of the selected token and renames each token bound
+to it in any translation unit, headers once.  It refuses when a macro
+expansion names the entity, when a token is bound to another entity as
+well, when the entity is named by another spelling, and when a token with
+the old spelling is bound in no translation unit (a template none
+instantiates, a construct the front end does not bind yet: see below).
+It then copies the source tree (the common root of the commands'
+directories; a file outside it that the build made, a unity TU, is read
+with its includes pointed at the copy), applies the edits there, runs every
+translation unit again and requires each to compile and the bindings of
+every token spelled with the old or the new name to be the expected ones,
+before it prints one patch for all the files.  Comments and string literals
+are left as they are.  `VREF_DEBUG=1` prints, at a refusal of the second
+run, the bindings expected and found at the first places that differ.
+
+On vcc's own sources `owned_array` -> `heap_vector` renames 1693
+occurrences in 135 files in about 8 s (`-j 8`), and `checked_span` 118 in
+47; vcc builds and passes `make cplusplus-check` after either.
+`bench/vref-test.py` renames a class template shared by two translation
+units, builds and runs the result, and checks three refusals (a macro use,
+a name that is another entity's, a use in a template nothing instantiates).
+
 ## C++ bindings (`-fcxx-dump=bindings`)
 
 The C++ front end reports bindings through a developer output instead of
