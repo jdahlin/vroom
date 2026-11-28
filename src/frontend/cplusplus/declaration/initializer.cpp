@@ -1892,6 +1892,18 @@ analysis_result semantic_analysis::initializer(SyntaxElement init,
                                  "an initializer of no known form");
 }
 
+/* [class.default.ctor]/1, [class.ctor]: class c has a constructor to call:
+   one with an entity, or a constructor template.  A class whose only
+   constructors are templates and whose implicit copy constructor is
+   deleted ([class.copy.ctor]/10) has no constructor entity, but
+   default-initialization still selects the template's specialization
+   ([over.match.best]/2.4). */
+bool semantic_analysis::has_constructors(entity_index c) const
+{
+    const entity_details &d = entity_table[c].details();
+    return d.first_constructor || d.constructor_templates;
+}
+
 bool semantic_analysis::has_user_constructor_template(entity_index c) const
 {
     entity_index held = entity_table[c].details().constructor_templates;

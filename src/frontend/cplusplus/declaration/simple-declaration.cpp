@@ -1472,8 +1472,7 @@ analysis_result semantic_analysis::default_initialize_variable(
                           "as deleted",
                           "class.default.ctor");
     }
-    if (is_class_entity(record) &&
-        entity_table[record].details().first_constructor &&
+    if (is_class_entity(record) && has_constructors(record) &&
         !trivial_defaulted_default_constructor(record)) {
         /* [dcl.init]/7.2: "If T is an array type, each element is
            default-initialized": one element's construction, which the

@@ -729,7 +729,7 @@ semantic_analysis::variable_length_declaration(SyntaxRef declaration,
         /* the elements would be constructed and destroyed in a loop at
            run time */
         if (!is_class_entity(record) || destroys(record) ||
-            (entity_table[record].details().first_constructor &&
+            (has_constructors(record) &&
              !trivial_defaulted_default_constructor(record)))
             return not_supported_because(
                 declaration, "dcl.init",

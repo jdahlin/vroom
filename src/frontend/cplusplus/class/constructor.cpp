@@ -398,8 +398,7 @@ semantic_analysis::default_array_initialization(token_index at, entity_index m,
         et = inner.operand;
     }
     const struct type &er = type_table[et.unqualified()];
-    if (er.kind != type_kind::class_type ||
-        !entity_table[er.entity].details().first_constructor ||
+    if (er.kind != type_kind::class_type || !has_constructors(er.entity) ||
         trivial_defaulted_default_constructor(er.entity))
         return analysis_result::well_formed;
     /* (the bound and element read before subobject and the pointer type
@@ -489,7 +488,7 @@ analysis_result semantic_analysis::anonymous_member_initializers(
         } else if (inner) {
             VTRY(r, anonymous_member_initializers(at, inner, designated, made));
         } else if (record.kind == type_kind::class_type &&
-                   entity_table[record.entity].details().first_constructor &&
+                   has_constructors(record.entity) &&
                    !trivial_defaulted_default_constructor(record.entity) &&
                    !entity_table[anonymous].union_) {
             /* [class.base.init]/9.3: default-initialized, constructed in
@@ -529,8 +528,8 @@ semantic_analysis::default_member_initializer(token_index at, entity_index e,
     const struct type record = type_table[type.unqualified()];
     SyntaxRef init = entity_table[e].details().default_initializer;
     /* before the analysis, which may move the tables */
-    bool constructed = record.kind == type_kind::class_type &&
-                       entity_table[record.entity].details().first_constructor;
+    bool constructed =
+        record.kind == type_kind::class_type && has_constructors(record.entity);
     expression_meaning object;
     VTRY(r, subobject(at, e, object));
     initialized_value value;
@@ -2038,7 +2037,7 @@ semantic_analysis::ctor_initializer(SyntaxElement list, uint32_t &built,
             expression_meaning object;
             VTRY(r, subobject(id, e, object));
             if (record.kind == type_kind::class_type &&
-                entity_table[record.entity].details().first_constructor) {
+                has_constructors(record.entity)) {
                 /* [class.base.init]/7: direct-initialization: a constructor */
                 owned_array<expression_meaning> arguments;
                 owned_array<SyntaxElement> listed_arguments;
@@ -2435,7 +2434,7 @@ semantic_analysis::ctor_initializer(SyntaxElement list, uint32_t &built,
         if (record.kind == type_kind::class_type &&
             entity_table[record.entity].details().anonymous_object ==
                 subobjects[i] &&
-            entity_table[record.entity].details().first_constructor) {
+            has_constructors(record.entity)) {
             /* [class.union.anon]/1: an anonymous union's members belong to
                the class: its default member initializers run here.
                Before C++20 a constexpr constructor must initialize one
@@ -2473,7 +2472,7 @@ semantic_analysis::ctor_initializer(SyntaxElement list, uint32_t &built,
         /* [class.default.ctor]/3: default-initialized through a trivial
            X() = default, it is left as it is */
         if (record.kind != type_kind::class_type ||
-            !entity_table[record.entity].details().first_constructor ||
+            !has_constructors(record.entity) ||
             trivial_defaulted_default_constructor(record.entity))
             continue;
         expression_meaning object;
@@ -2774,8 +2773,7 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
     }
     for (entity_index k : classes) {
         /* /3.4, /3.5: a subobject's trivial X() = default keeps it trivial */
-        if (entity_table[k].details().first_constructor &&
-            !trivial_defaulted_default_constructor(k))
+        if (has_constructors(k) && !trivial_defaulted_default_constructor(k))
             construction = true;
         if (destroys(k))
             destruction = true;

@@ -2391,6 +2391,8 @@ class semantic_analysis
     /* class c declares a constructor template not deleted on its first
        declaration (a user-declared constructor, [impl.clang]) */
     bool has_user_constructor_template(entity_index c) const;
+    /* class c has a constructor entity or a constructor template */
+    bool has_constructors(entity_index c) const;
     /* whether entity e has a name and it is spelled text */
     bool named(entity_index e, const char *text) const;
     bool is_class_entity(entity_index k) const
