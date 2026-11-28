@@ -28,7 +28,7 @@ step() {
 	echo "--- step $n done: $(git log -1 --format='%h %s')"
 }
 
-[ -x build/refactor/vcc-rewrite ] || "$here/build.sh"
+"$here/build.sh"   # always: the rules change with the steps
 make -C src -j "${JOBS:-8}" vcc >/dev/null
 make -C src compile-commands >/dev/null
 
