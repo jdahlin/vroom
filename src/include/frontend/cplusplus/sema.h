@@ -5003,6 +5003,8 @@ class semantic_analysis
         uint32_t serials = 0;
         uint32_t depth = 0;
         uint32_t full_expressions = 0;
+        /* the function whose body is being evaluated (0: none) */
+        entity_index function = 0;
         /* the frame of the invocation being evaluated (0: none) and the
            frames numbered so far */
         uint32_t frame = 0, frames = 0;

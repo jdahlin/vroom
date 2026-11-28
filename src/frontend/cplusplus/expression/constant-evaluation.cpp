@@ -735,7 +735,9 @@ constness semantic_analysis::evaluate_value(uint32_t node, constant_value &v)
        made), so it is not decided */
     if (c == constness::constant && state.heap_live) {
         c = constness::unknown;
-        if (whole_constant_expression)
+        /* (a result that is, or holds, a pointer may be what an enclosing
+           immediate invocation deallocates) */
+        if (whole_constant_expression && is_value(v))
             c = CONST_NOT_CONSTANT_RULE;
     }
     if (c == constness::constant && !is_value(v))
@@ -4052,7 +4054,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         if (c != constness::constant)
             return c;
         if ((place & element_place) || !state.objects[place].heap ||
-            state.objects[place].freed)
+            state.objects[place].raw || state.objects[place].freed)
             return CONST_NOT_CONSTANT;
         if (x.b) {
             state.allocations.append(place);
@@ -4548,6 +4550,19 @@ constness semantic_analysis::evaluate_allocation_call(
          kind != allocation_function::delete_) ||
         call.b || call.count != 1)
         return constness::unknown;
+    /* [expr.const]/5.18 (clang: "cannot allocate untyped memory in a
+       constant expression"): only std::allocator<T>::allocate may call the
+       allocation function, ::deallocate the deallocation function */
+    {
+        const entity &caller = entity_table[state.function];
+        const char *wanted = "allocate";
+        if (kind == allocation_function::delete_)
+            wanted = "deallocate";
+        if (!state.function || !named(state.function, wanted) ||
+            !caller.enclosing ||
+            !named(specialized_template(caller.enclosing), "allocator"))
+            return constness::unknown;
+    }
     handled = true;
     constant_value argument;
     constness c =
@@ -4577,8 +4592,9 @@ constness semantic_analysis::evaluate_allocation_call(
     v = constant_value();
     if (argument.kind != constant_value_kind::pointer)
         return CONST_UNKNOWN;
+    /* [allocator.members]/10: clang's "used to delete a null pointer" */
     if (!argument.count)
-        return constness::constant;
+        return CONST_NOT_CONSTANT_RULE;
     /* [new.delete.single]/12: a pointer an allocation function returned,
        the whole storage, not yet deallocated */
     uint32_t owner = allocation_owner(state, argument);
@@ -4912,6 +4928,8 @@ constness semantic_analysis::evaluate_invocation(
     state.frames = frame;
     state.frame = frame;
     state.depth++;
+    entity_index caller_function = state.function;
+    state.function = f;
     /* [class.base.init]/13: a constructor's member initializations, then
        its compound-statement */
     constness c = constness::constant;
@@ -4928,6 +4946,7 @@ constness semantic_analysis::evaluate_invocation(
                                discarded);
     }
     state.depth--;
+    state.function = caller_function;
     state.frame = caller;
     state.temporaries_ok = caller_temporaries;
     state.writing = caller_writing;
