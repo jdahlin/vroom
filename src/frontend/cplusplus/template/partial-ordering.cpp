@@ -203,9 +203,11 @@ bool semantic_analysis::orderable(qualified_type t, bool packs,
  */
 bool semantic_analysis::at_least_as_specialized(template_ref f, template_ref g,
                                                 size_t arguments, bool &unknown,
+                                                ordering_deduction &found,
                                                 bool f_reversed,
                                                 bool g_reversed)
 {
+    ordering_scope deducing(ordering, found);
     const function_template ff = function_templates[f];
     const function_template gg = function_templates[g];
     qualified_type ftype = entity_table[ff.entity].type;
@@ -333,8 +335,14 @@ bool semantic_analysis::at_least_as_specialized(template_ref f, template_ref g,
                 v2.append(template_argument());
                 s2.append(false);
             }
-            if (deduce_type(pt, at, v1, s1, true) &&
-                deduce_type(at, pt, v2, s2, true)) {
+            ordering_deduction both;
+            bool identical = false;
+            {
+                ordering_scope comparing(ordering, both);
+                identical = deduce_type(pt, at, v1, s1, true) &&
+                            deduce_type(at, pt, v2, s2, true);
+            }
+            if (identical && !both.ignored_expansion) {
                 if (p_lvalue && !a_lvalue)
                     penalty = true;
                 else if (more_cv(pcv, acv))
@@ -389,9 +397,10 @@ bool semantic_analysis::at_least_as_specialized(template_ref f, template_ref g,
 /* [temp.deduct.partial]/3.3: "In other contexts the function template's
    function type is used": whether G's parameters are deduced from F's
    transformed function type (/2) */
-bool semantic_analysis::function_type_at_least_as_specialized(template_ref f,
-                                                              template_ref g)
+bool semantic_analysis::function_type_at_least_as_specialized(
+    template_ref f, template_ref g, ordering_deduction &found)
 {
+    ordering_scope deducing(ordering, found);
     const function_template &ff = function_templates[f];
     const function_template &gg = function_templates[g];
     owned_array<template_argument> values;
@@ -426,6 +435,8 @@ int semantic_analysis::conversion_template_order(entity_index t1,
     unsigned cv1 = 0, cv2 = 0;
     qualified_type r1 = transformed(type_table, o1, cv1);
     qualified_type r2 = transformed(type_table, o2, cv2);
+    ordering_deduction found;
+    ordering_scope deducing(ordering, found);
     owned_array<template_argument> v1, v2;
     owned_array<bool> s1, s2;
     for (uint32_t i = 0; i < ft1.parameter_count; i++) {
@@ -562,19 +573,24 @@ int semantic_analysis::function_template_order(template_ref f, template_ref g,
         return 0;
     }
     bool fg = false, gf = false;
+    ordering_deduction from_f, from_g;
     if (whole_type) {
-        fg = function_type_at_least_as_specialized(f, g);
-        gf = function_type_at_least_as_specialized(g, f);
+        fg = function_type_at_least_as_specialized(f, g, from_f);
+        gf = function_type_at_least_as_specialized(g, f, from_g);
     } else {
-        fg = at_least_as_specialized(f, g, arguments, unknown, f_reversed,
-                                     g_reversed);
-        gf = at_least_as_specialized(g, f, arguments, unknown, g_reversed,
-                                     f_reversed);
+        fg = at_least_as_specialized(f, g, arguments, unknown, from_f,
+                                     f_reversed, g_reversed);
+        gf = at_least_as_specialized(g, f, arguments, unknown, from_g,
+                                     g_reversed, f_reversed);
     }
+    /* [ext:clang_trailing_pack_ordering] both deductions succeed, one of
+       them only by ignoring a pack expansion */
+    bool one_ignored =
+        fg && gf && from_f.ignored_expansion != from_g.ignored_expansion;
     /* (a tie with packs of arguments is not claimed:
        [temp.deduct.type]/9's ignored pack expansion leaves clang to order
        such templates by CWG1432, which is open) */
-    if (packs_taken && fg == gf)
+    if (packs_taken && fg == gf && !one_ignored)
         unknown = true;
     if (unknown)
         return 0;
@@ -609,6 +625,13 @@ int semantic_analysis::function_template_order(template_ref f, template_ref g,
         return 1;
     if (fpack && !gpack && gcount <= fcount)
         return -1;
+    /* [ext:clang_trailing_pack_ordering] the template whose pack the other
+       had nothing for is the less specialized */
+    if (one_ignored) {
+        if (from_f.ignored_expansion)
+            return -1;
+        return 1;
+    }
     /* [temp.func.order]/6.2.2: else, with equivalent template-parameter-lists
        and function parameters, "if one is more constrained than the other
        ([temp.constr.order]), the more constrained template is more
@@ -958,8 +981,10 @@ bool semantic_analysis::more_constrained_specialization(uint32_t s, uint32_t t)
  * t's arguments from s's.
  */
 bool semantic_analysis::class_at_least_as_specialized(uint32_t s, uint32_t t,
-                                                      bool &unknown)
+                                                      bool &unknown,
+                                                      ordering_deduction &found)
 {
+    ordering_scope deducing(ordering, found);
     const function_template ss =
         function_templates[template_ref::from_number(s)];
     const function_template tt =
@@ -969,10 +994,6 @@ bool semantic_analysis::class_at_least_as_specialized(uint32_t s, uint32_t t,
         return false;
     }
     const uint32_t firsts[2] = {ss.first_pattern, tt.first_pattern};
-    unsigned expansions[2] = {0, 0};
-    /* the place of each side's trailing expansion: the argument and the
-       number of elements before it */
-    uint64_t places[2] = {0, 0};
     for (uint32_t i = 0; i < ss.pattern_count; i++)
         for (uint32_t side = 0; side < 2; side++) {
             const template_argument a = template_arguments[firsts[side] + i];
@@ -983,15 +1004,13 @@ bool semantic_analysis::class_at_least_as_specialized(uint32_t s, uint32_t t,
                 }
                 for (uint32_t j = 0; j < a.count; j++) {
                     const template_argument e = pack_arguments[a.value + j];
-                    if (e.kind == template_argument::kind_t::pack &&
-                        e.count == UINT32_MAX && j + 1 == a.count &&
-                        e.value != UINT32_MAX) {
-                        expansions[side]++;
-                        places[side] = (uint64_t(i) << 32) | j;
-                    } else if (e.kind != template_argument::kind_t::type ||
-                               !orderable(e.type, false)) {
+                    /* an expansion of a pack's own name, last */
+                    if (is_expansion_element(e) && j + 1 == a.count &&
+                        e.value != UINT32_MAX)
+                        continue;
+                    if (e.kind != template_argument::kind_t::type ||
+                        !orderable(e.type, false))
                         unknown = true;
-                    }
                 }
             } else if (a.kind == template_argument::kind_t::template_name ||
                        (a.kind == template_argument::kind_t::type &&
@@ -999,12 +1018,6 @@ bool semantic_analysis::class_at_least_as_specialized(uint32_t s, uint32_t t,
                 unknown = true;
             }
         }
-    /* A single trailing expansion can be deduced against a fixed pack; two
-       bare ones after as many elements each deduce one another
-       ([temp.deduct.type]/9).  Other shapes are not ordered here. */
-    if (expansions[0] > 1 || expansions[1] > 1 ||
-        (expansions[0] && expansions[1] && places[0] != places[1]))
-        unknown = true;
     if (unknown)
         return false;
     owned_array<template_argument> d;

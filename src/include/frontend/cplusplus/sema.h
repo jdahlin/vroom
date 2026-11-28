@@ -6929,6 +6929,36 @@ class semantic_analysis
        a template template-parameter the ordering of the matches is not
        analysed ([temp.class.order]) */
     bool matching_substituted = false;
+    /* What a deduction made for partial ordering found.  While ordering is
+       set deduce_type follows [temp.deduct.partial]'s rules for pack
+       expansions ([temp.deduct.type]/9-10) rather than comparing two
+       declarations */
+    struct ordering_deduction {
+        /* a trailing pack expansion of A had nothing in P to correspond
+           to it and was ignored */
+        bool ignored_expansion = false;
+    };
+    ordering_deduction *ordering = nullptr;
+    static bool is_expansion_element(const template_argument &a);
+    class ordering_scope
+    {
+      public:
+        ordering_scope(ordering_deduction *&at, ordering_deduction &now)
+            : slot(at), saved(at)
+        {
+            slot = &now;
+        }
+        ~ordering_scope()
+        {
+            slot = saved;
+        }
+        ordering_scope(const ordering_scope &) = delete;
+        ordering_scope &operator=(const ordering_scope &) = delete;
+
+      private:
+        ordering_deduction *&slot;
+        ordering_deduction *saved;
+    };
     /* the specialization of function_templates[class_template - 1] whose
        pattern the arguments match (0: the primary), with its parameters'
        arguments */
@@ -7140,7 +7170,8 @@ class semantic_analysis
                             bool &unknown, bool f_reversed = false,
                             bool g_reversed = false,
                             ordering_context context = ordering_context::call);
-    bool function_type_at_least_as_specialized(template_ref f, template_ref g);
+    bool function_type_at_least_as_specialized(template_ref f, template_ref g,
+                                               ordering_deduction &found);
     /* [temp.deduct.decl]: the one of a name's templates that a declaration
        (an explicit specialization or instantiation) of function type type
        in scope owner refers to; id the declarator-id's template-id with
@@ -7189,11 +7220,13 @@ class semantic_analysis
                    unsigned *value_kinds = nullptr) const;
     bool at_least_as_specialized(template_ref f, template_ref g,
                                  size_t arguments, bool &unknown,
+                                 ordering_deduction &found,
                                  bool f_reversed = false,
                                  bool g_reversed = false);
     /* [temp.class.order]: whether partial specialization s (index plus
        one) is at least as specialized as t */
-    bool class_at_least_as_specialized(uint32_t s, uint32_t t, bool &unknown);
+    bool class_at_least_as_specialized(uint32_t s, uint32_t t, bool &unknown,
+                                       ordering_deduction &found);
     owned_array<template_argument> template_arguments;
     /* [temp.variadic]: the elements of the packs among template arguments
        (template_argument::kind_t::pack) */
