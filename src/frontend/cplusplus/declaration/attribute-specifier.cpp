@@ -673,8 +673,8 @@ bool attribute_without_effect(const char *ns, size_t ns_length,
     static const char *const standard[] = {"maybe_unused", "nodiscard",
                                            "deprecated", "likely", "unlikely"};
     /* availability: platform versions, for diagnostics only;
-       trivial_abi: changes how a class is passed, which the lowering
-       refuses where it would (c_lowering::refused_trivial_abi) */
+       trivial_abi: a class-head's is the class's
+       (class_head_has_trivial_abi), elsewhere clang ignores it */
     /* [impl.clang] nomerge: "calls ... are never merged", so that each
        keeps its own source location; what the program does is the same,
        and vcc has no way to ask code generation for it */

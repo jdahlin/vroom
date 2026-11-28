@@ -691,6 +691,8 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
     member_friends_of(c, false);
     entity_table[c].final_ = is_final;
     entity_table[c].union_ = key == standard_keyword::union_;
+    if (class_head_has_trivial_abi(head))
+        entity_table[c].trivial_abi_attribute = true;
     entity_table[c].set(&entity_details::class_key, head_children[0].token());
     entity_table[c].first_member = static_cast<uint32_t>(class_members.size());
     entity_table[c].member_count = 0;
@@ -847,6 +849,9 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
                                        "a class whose layout is not computed");
     if (result == analysis_result::well_formed)
         result = implicit_special_members(c, n);
+    if (result == analysis_result::well_formed &&
+        entity_table[c].trivial_abi_attribute)
+        entity_table[c].trivial_abi = trivial_abi_applies(c);
     if (result != analysis_result::well_formed) {
         /* nothing is concluded about the class: its name finds nothing
            later declarations can use, and a type that names it (a typedef
@@ -1129,7 +1134,10 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
             visibility = gnu.flags;
         }
     }
+    bool trivial_abi = e.size() > 2 && names_trivial_abi(e[1]);
     auto declared = [&](entity_index k) {
+        if (trivial_abi)
+            entity_table[k].trivial_abi_attribute = true;
         if (visibility) {
             entity_table[k].gnu_flags &= ~gnu_visibility_flags;
             entity_table[k].gnu_flags |= visibility;

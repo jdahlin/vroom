@@ -338,7 +338,7 @@ uint32_t c_lowering::assignment(const semantic_node &n)
             analysis.entity_table[r.entity].details().data_size <
                 analysis.entity_table[r.entity].details().size)
             return data_size_assignment(n, a, b);
-        if (passed_indirectly(n.type) && ast_builder_node_is_call(c, b) &&
+        if (nontrivial_object(n.type) && ast_builder_node_is_call(c, b) &&
             side_effect_free(a)) {
             /* (a member's initialization: the call's result built there;
                the assignment's value, the object) */
@@ -1138,7 +1138,10 @@ uint32_t c_lowering::call(const semantic_node &n)
         analysis.type_table.parameters(function_type.unqualified());
     for (uint32_t i = 0; i < n.count; i++) {
         uint32_t a = 0;
-        if (i < ft.parameter_count && passed_indirectly(parameters[i]))
+        if (i < ft.parameter_count && collecting &&
+            nontrivial_object(parameters[i]))
+            a = class_argument(items[i], parameters[i], n.at);
+        else if (i < ft.parameter_count && passed_indirectly(parameters[i]))
             a = indirect_argument(items[i], parameters[i], n.at);
         else if (node(items[i]).kind == semantic_kind::initializer_list)
             /* a class's object initialized by a braced-init-list

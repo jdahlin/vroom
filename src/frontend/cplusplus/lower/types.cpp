@@ -205,7 +205,7 @@ ast_qualified_type c_lowering::type(qualified_type t, token_index at)
             analysis.type_table.parameters(t.unqualified());
         for (uint32_t i = 0; i < r.parameter_count; i++)
             parameters.append(parameter_type(p[i], at));
-        refuse_trivial_abi(r.operand, at);
+        refuse_dropped_trivial_abi(r.operand, at);
         made =
             ast_builder_type_function(c, type(r.operand, at), parameters.data(),
                                       r.parameter_count, r.variadic);
@@ -553,7 +553,7 @@ ast_qualified_type c_lowering::class_type(entity_index e, token_index at,
         whole_alignment = 1;
     if (ast_builder_type_size(c, made) != whole)
         ast_builder_type_record_set_size(c, made, whole, whole_alignment);
-    if (!analysis.trivial_class(e))
+    if (!analysis.passes_in_registers(e))
         /* [abi:calls]: "If the return type is a class type that is
            non-trivial for the purposes of calls, the caller passes an
            address as an implicit parameter" (x8 on AArch64), whatever its
@@ -596,22 +596,34 @@ ast_qualified_type c_lowering::pointee_type(qualified_type t, token_index at)
 
 /* the C type of a function or variable: a non-static member function has
    the object's address first ([class.this]) */
-/* [abi:calls]: a class that is not trivially copyable or has a
-   non-trivial destructor is passed and returned by address, which C's
-   calling convention does not do */
+/* [abi:calls]: a class non-trivial for the purposes of calls is passed
+   and returned by address, which C's calling convention does not do */
 bool c_lowering::passed_indirectly(qualified_type t) const
 {
+    const struct type &r = record(t);
+    return r.kind == type_kind::class_type &&
+           analysis.entity_table[r.entity].kind == entity_kind::class_type &&
+           !analysis.passes_in_registers(r.entity);
+}
+
+/* a class whose objects are constructed where they are, not copied as
+   bytes: one passed by address, or (move-only, or [impl.clang]
+   trivial_abi) one passed as C's struct whose copy or destruction is not
+   trivial */
+bool c_lowering::nontrivial_object(qualified_type t) const
+{
+    if (passed_indirectly(t))
+        return true;
     const struct type &r = record(t);
     return r.kind == type_kind::class_type &&
            analysis.entity_table[r.entity].kind == entity_kind::class_type &&
            !analysis.trivial_class(r.entity);
 }
 
-/* [class.copy.elision]/1, [expr.prim]: a prvalue is built where it is
-   used, which a class sees that points into itself: one passed by address,
-   or a trivially copyable one that holds a pointer and is returned in
-   memory (more than 16 bytes, so no homogeneous aggregate either) */
-bool c_lowering::built_in_place(qualified_type t) const
+/* whether a function returning t writes it through the address its caller
+   passes (else C's return value): one passed by address, or one holding a
+   pointer that is too large for registers */
+bool c_lowering::result_in_memory(qualified_type t) const
 {
     if (passed_indirectly(t))
         return true;
@@ -620,6 +632,13 @@ bool c_lowering::built_in_place(qualified_type t) const
            analysis.entity_table[r.entity].kind == entity_kind::class_type &&
            analysis.entity_table[r.entity].details().size > 16 &&
            holds_address(r.entity);
+}
+
+/* [class.copy.elision]/1, [expr.prim]: a prvalue is built where it is
+   used, which a class sees that points into itself */
+bool c_lowering::built_in_place(qualified_type t) const
+{
+    return nontrivial_object(t) || result_in_memory(t);
 }
 
 bool c_lowering::holds_address(entity_index c_) const
@@ -644,17 +663,16 @@ bool c_lowering::holds_address(entity_index c_) const
     return false;
 }
 
-/* [impl.clang] trivial_abi's calling convention (in registers, destroyed
-   by the callee) is not implemented: a parameter or result it would change
-   is refused, not passed as the Itanium ABI otherwise says */
-void c_lowering::refuse_trivial_abi(qualified_type t, token_index at)
+/* [impl.clang] a parameter or result whose convention is not implemented
+   (passes_by_dropped_trivial_abi) is refused */
+void c_lowering::refuse_dropped_trivial_abi(qualified_type t, token_index at)
 {
     const struct type &r = record(t);
     if (r.kind == type_kind::class_type &&
         analysis.entity_table[r.entity].kind == entity_kind::class_type &&
-        analysis.trivial_abi_changes_calls(r.entity))
-        fail("passing or returning a class that trivial_abi makes trivial "
-             "for calls",
+        analysis.passes_by_dropped_trivial_abi(r.entity))
+        fail("passing or returning a specialization that trivial_abi is "
+             "dropped from for a base or member passed by address",
              at);
 }
 
@@ -663,7 +681,7 @@ void c_lowering::refuse_trivial_abi(qualified_type t, token_index at)
    temporary by reference" */
 ast_qualified_type c_lowering::parameter_type(qualified_type t, token_index at)
 {
-    refuse_trivial_abi(t, at);
+    refuse_dropped_trivial_abi(t, at);
     if (passed_indirectly(t))
         return pointer_to(type(t, at));
     return type(t, at);
@@ -703,7 +721,7 @@ ast_qualified_type c_lowering::member_function_type(qualified_type object,
         analysis.type_table.parameters(function.unqualified());
     for (uint32_t i = 0; i < f.parameter_count; i++)
         parameters.append(parameter_type(p[i], at));
-    refuse_trivial_abi(f.operand, at);
+    refuse_dropped_trivial_abi(f.operand, at);
     return ast_builder_type_function(c, type(f.operand, at), parameters.data(),
                                      f.parameter_count + 1, f.variadic);
 }
