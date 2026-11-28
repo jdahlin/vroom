@@ -2415,6 +2415,9 @@ class semantic_analysis
     /* whether a class is trivially copyable and has a trivial destructor:
        its objects are copied as their bytes, passed in registers */
     bool trivial_class(entity_index c) const;
+    /* a class clang passes in registers by trivial_abi, which vcc does not
+       (ext/clang/class-traits.cpp) */
+    bool trivial_abi_changes_calls(entity_index c) const;
     /* [abi:definitions], [class.prop]/5 (std::is_empty): no non-static data
        member but zero-width bit-fields, no virtual function or base, every
        base empty (ext/clang/class-traits.cpp) */
@@ -2475,6 +2478,9 @@ class semantic_analysis
     bool bytewise_const_member(entity_index c) const;
     bool trivial_special_members(entity_index c) const;
     bool copy_or_move_constructor(entity_index c, entity_index k) const;
+    /* [class.copy.elision]/3: c has constructor templates and a deleted
+       copy constructor */
+    bool template_beside_deleted_copy(entity_index c) const;
     bool declares_move_constructor(entity_index c) const;
     /* a user-declared copy constructor whose parameter is an lvalue reference
        ([class.copy.ctor]/1) */
@@ -3556,6 +3562,13 @@ class semantic_analysis
         ext_vector_attribute ext_vector;
     };
     analysis_result gnu_attribute_specifier(SyntaxRef n, gnu_attributes &g);
+    /* a declaration that takes no attributes of the symbol or its layout
+       (a friend, a special member, a lambda): one among flags, or a
+       section, is refused rather than left out */
+    analysis_result refuse_unapplied_attributes(SyntaxRef at, uint32_t flags,
+                                                token_index section);
+    /* the same for the GNU attributes before a declaration */
+    analysis_result refuse_unapplied_leading_attributes(SyntaxRef declaration);
     /* [impl.clang] enable_if's condition kept for the symbol: appended to
        chain, which is returned (ext/gnu/attribute.cpp) */
     analysis_result enable_if_condition_added(SyntaxElement condition,
@@ -4362,7 +4375,7 @@ class semantic_analysis
     bool class_property_trait(int which, qualified_type t, bool &answer);
     bool standard_layout_class(entity_index c, bool &answer);
     bool relocatable_type(qualified_type t, bool cpp26, bool &known);
-    bool class_head_names_trivial_abi(entity_index c);
+    bool class_head_names_trivial_abi(entity_index c) const;
     bool unique_representation(qualified_type t, bool &answer);
     bool class_or_referenced_class(qualified_type t) const;
     bool unique_class_extent(entity_index c, bool &unique, uint64_t &extent);

@@ -707,6 +707,7 @@ class c_lowering
                            token_index at);
     uint32_t delete_object(const semantic_node &n);
     bool passed_indirectly(qualified_type t) const;
+    void refuse_trivial_abi(qualified_type t, token_index at);
     /* a parameter's C type: a class passed by address is a pointer */
     ast_qualified_type parameter_type(qualified_type t, token_index at);
     bool indirect_parameter(entity_index e) const;

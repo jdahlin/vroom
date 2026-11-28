@@ -237,7 +237,12 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
                object.kind == type_kind::class_type &&
                (declares_move_constructor(object.entity) ||
                 /* (X(X&&) = default: no entity when trivial) */
-                entity_table[object.entity].defaulted_move_constructor)) {
+                entity_table[object.entity].defaulted_move_constructor ||
+                /* ... or, where the copy constructor is deleted, a
+                   constructor template may take the rvalue (X(Y<U>&&) with
+                   U such that Y<U> is X); the lvalue could only choose the
+                   deleted one */
+                template_beside_deleted_copy(object.entity))) {
         /* the first overload resolution, as an rvalue, finds the move
            constructor viable: it is chosen ([over.ics.rank]/3.2.3), deleted
            or not.  (Another class result is move_to_other_class's; a
@@ -287,6 +292,18 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
     r = initialize_with(n, m, returns, false, false, result);
     operand_node = result.node;
     return r;
+}
+
+bool semantic_analysis::template_beside_deleted_copy(entity_index c) const
+{
+    const entity &x = entity_table[c];
+    if (!x.details().constructor_template && !x.details().constructor_templates)
+        return false;
+    for (entity_index k = x.details().first_constructor; k;
+         k = entity_table[k].details().next_constructor)
+        if (entity_table[k].deleted && copy_or_move_constructor(c, k))
+            return true;
+    return false;
 }
 
 /*

@@ -205,6 +205,7 @@ ast_qualified_type c_lowering::type(qualified_type t, token_index at)
             analysis.type_table.parameters(t.unqualified());
         for (uint32_t i = 0; i < r.parameter_count; i++)
             parameters.append(parameter_type(p[i], at));
+        refuse_trivial_abi(r.operand, at);
         made =
             ast_builder_type_function(c, type(r.operand, at), parameters.data(),
                                       r.parameter_count, r.variadic);
@@ -643,11 +644,26 @@ bool c_lowering::holds_address(entity_index c_) const
     return false;
 }
 
+/* [impl.clang] trivial_abi's calling convention (in registers, destroyed
+   by the callee) is not implemented: a parameter or result it would change
+   is refused, not passed as the Itanium ABI otherwise says */
+void c_lowering::refuse_trivial_abi(qualified_type t, token_index at)
+{
+    const struct type &r = record(t);
+    if (r.kind == type_kind::class_type &&
+        analysis.entity_table[r.entity].kind == entity_kind::class_type &&
+        analysis.trivial_abi_changes_calls(r.entity))
+        fail("passing or returning a class that trivial_abi makes trivial "
+             "for calls",
+             at);
+}
+
 /* [abi:calls]: "If the parameter type is non-trivial for the purposes of
    calls, the caller must allocate space for a temporary and pass that
    temporary by reference" */
 ast_qualified_type c_lowering::parameter_type(qualified_type t, token_index at)
 {
+    refuse_trivial_abi(t, at);
     if (passed_indirectly(t))
         return pointer_to(type(t, at));
     return type(t, at);
@@ -687,6 +703,7 @@ ast_qualified_type c_lowering::member_function_type(qualified_type object,
         analysis.type_table.parameters(function.unqualified());
     for (uint32_t i = 0; i < f.parameter_count; i++)
         parameters.append(parameter_type(p[i], at));
+    refuse_trivial_abi(f.operand, at);
     return ast_builder_type_function(c, type(f.operand, at), parameters.data(),
                                      f.parameter_count + 1, f.variadic);
 }

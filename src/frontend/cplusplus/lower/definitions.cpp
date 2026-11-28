@@ -128,8 +128,11 @@ bool c_lowering::function_definition_or_drop(entity_index e)
        [class.copy.ctor]/10, [class.dtor]/8) */
     /* ([temp.explicit]/10: an explicit instantiation definition is
        emitted whether used or not: never dropped) */
+    /* [ext:gnu_attributes] used, constructor and destructor: emitted
+       though nothing refers to it */
     bool droppable =
         x.kind == entity_kind::function && x.definition &&
+        !(x.gnu_flags & (gnu_used | gnu_constructor | gnu_destructor)) &&
         analysis.explicitly_instantiated(e) != instantiation_kind::definition &&
         (x.inline_ || x.implicit || instantiated_member ||
          (x.linkage_of_name == linkage::internal &&
