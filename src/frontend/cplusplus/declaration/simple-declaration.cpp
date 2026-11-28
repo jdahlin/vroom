@@ -2016,6 +2016,17 @@ analysis_result semantic_analysis::declare_with_initializer(
             entity_table.find(m.qualifier, tokens.identifier(m.id));
         entity_table.add_declaration(declared_entity, declaration);
         weak_static_members.append(declared_entity);
+        /* (lowered from here: clang defines it, internal in an unnamed
+           namespace, whether it is used or not) */
+        declared_name redeclared;
+        redeclared.declaration = declaration;
+        redeclared.outermost = current_declaration;
+        redeclared.entity = declared_entity;
+        redeclared.id = m.id;
+        redeclared.kind = entity_kind::variable;
+        redeclared.type = type;
+        redeclared.claimable = declarations_claimable;
+        declared_names.append(redeclared);
         current_scope = m.qualifier;
     } else if (m.qualifier) {
         r = static_member_definition(declaration, m.id, m.qualifier, type, s,

@@ -626,6 +626,14 @@ void c_lowering::gnu_attributes(entity_index e, uint32_t s)
         ast_builder_symbol_flags_add(c, s, flags);
     if (x.gnu_flags & gnu_used)
         ast_builder_symbol_keep(c, s);
+    /* [depr.static.constexpr]/1 [impl.clang]: the redundant redeclaration of
+       an inline member at namespace scope is a definition clang emits
+       whether used or not, internal in an unnamed namespace */
+    if (x.kind == entity_kind::variable &&
+        x.linkage_of_name == linkage::internal)
+        for (entity_index member : analysis.weak_static_members)
+            if (member == e)
+                ast_builder_symbol_keep(c, s);
     /* [ext:gnu_attributes] constructor and destructor: an entry of the
        program's .init_array or .fini_array, ordered by the priority, where
        the function is defined; it is emitted though nothing refers to it */

@@ -11,7 +11,17 @@ struct clock_b {
 const bool clock_a::is_steady;
 const int clock_a::count;
 constexpr bool clock_b::is_steady;
+namespace {
+struct hidden {
+    static constexpr int n = 0;
+    static constexpr int m = 0;
+};
+constexpr int hidden::n;
+const int hidden::m;
+} // namespace
 int main() {
+    if (hidden::n != hidden::m)
+        return 4;
     if (clock_a::is_steady)
         return 1;
     if (clock_a::count != 3)
