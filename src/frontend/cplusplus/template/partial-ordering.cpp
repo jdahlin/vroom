@@ -386,6 +386,24 @@ bool semantic_analysis::at_least_as_specialized(template_ref f, template_ref g,
     return deduced && !penalty;
 }
 
+/* [temp.deduct.partial]/3.3: "In other contexts the function template's
+   function type is used": whether G's parameters are deduced from F's
+   transformed function type (/2) */
+bool semantic_analysis::function_type_at_least_as_specialized(template_ref f,
+                                                              template_ref g)
+{
+    const function_template &ff = function_templates[f];
+    const function_template &gg = function_templates[g];
+    owned_array<template_argument> values;
+    owned_array<bool> set;
+    for (uint32_t i = 0; i < gg.parameter_count; i++) {
+        values.append(template_argument());
+        set.append(false);
+    }
+    return deduce_type(entity_table[gg.entity].type,
+                       entity_table[ff.entity].type, values, set, true);
+}
+
 /*
  * [temp.deduct.partial]/3.2: "In the context of a call to a conversion
  * function, the return types of the conversion function templates are
@@ -467,8 +485,10 @@ bool semantic_analysis::template_parameter_alone(template_ref t,
 
 int semantic_analysis::function_template_order(template_ref f, template_ref g,
                                                size_t arguments, bool &unknown,
-                                               bool f_reversed, bool g_reversed)
+                                               bool f_reversed, bool g_reversed,
+                                               ordering_context context)
 {
+    bool whole_type = context == ordering_context::function_type;
     unknown = false;
     /* a non-type pack parameter or a specialization with a pack of
        arguments took part */
@@ -491,6 +511,8 @@ int semantic_analysis::function_template_order(template_ref f, template_ref g,
         for (uint32_t i = 0; i < d.parameter_count; i++)
             if (depends_on_template_parameter(types_of[i]))
                 dependent_types = true;
+        if (whole_type && depends_on_template_parameter(d.operand))
+            dependent_types = true;
         for (uint32_t i = 0; i < t.parameter_count; i++) {
             /* (a type-parameter, or an invented one, [dcl.fct]/22; a
                non-type parameter takes no part: [temp.deduct.partial]/12,
@@ -511,6 +533,10 @@ int semantic_analysis::function_template_order(template_ref f, template_ref g,
         checked_span<const qualified_type> list =
             type_table.parameters(type.unqualified());
         if (r.kind != type_kind::function || r.variadic)
+            unknown = true;
+        if (whole_type && !unknown && !non_deduced(r.operand) &&
+            !member_of_unknown_specialization(r.operand) &&
+            !orderable(r.operand, false, &packs_taken, &value_kinds))
             unknown = true;
         for (uint32_t i = 0; i < r.parameter_count && !unknown; i++)
             /* (a non-deduced parameter itself: at_least_as_specialized
@@ -535,10 +561,16 @@ int semantic_analysis::function_template_order(template_ref f, template_ref g,
         unknown = true;
         return 0;
     }
-    bool fg = at_least_as_specialized(f, g, arguments, unknown, f_reversed,
-                                      g_reversed);
-    bool gf = at_least_as_specialized(g, f, arguments, unknown, g_reversed,
-                                      f_reversed);
+    bool fg = false, gf = false;
+    if (whole_type) {
+        fg = function_type_at_least_as_specialized(f, g);
+        gf = function_type_at_least_as_specialized(g, f);
+    } else {
+        fg = at_least_as_specialized(f, g, arguments, unknown, f_reversed,
+                                     g_reversed);
+        gf = at_least_as_specialized(g, f, arguments, unknown, g_reversed,
+                                     f_reversed);
+    }
     /* (a tie with packs of arguments is not claimed:
        [temp.deduct.type]/9's ignored pack expansion leaves clang to order
        such templates by CWG1432, which is open) */

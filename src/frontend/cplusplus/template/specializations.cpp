@@ -905,6 +905,171 @@ analysis_result semantic_analysis::variable_explicit_instantiation(
     return analysis_result::well_formed;
 }
 
+/* [temp.arg]/1: the arguments written from a trailing template parameter
+   pack's position on are its elements (f<int, float> of template<class... T>
+   void f(): one pack of two), as template_id_arguments gathers them */
+void semantic_analysis::gather_trailing_pack(
+    template_ref t, owned_array<template_argument> &values)
+{
+    const function_template &f = function_templates[t];
+    if (!f.parameter_count ||
+        !template_parameter_is_pack(f.first_parameter + f.parameter_count - 1))
+        return;
+    uint32_t p = f.parameter_count - 1;
+    if (values.size() <= p)
+        return;
+    if (values.size() == p + 1 &&
+        values[p].kind == template_argument::kind_t::pack)
+        return;
+    owned_array<template_argument> elements;
+    for (size_t i = p; i < values.size(); i++)
+        elements.append(values[i]);
+    values.resize(p);
+    values.append(
+        make_pack(elements.data(), static_cast<uint32_t>(elements.size())));
+}
+
+/*
+ * [temp.deduct.decl]/1: "template argument deduction is performed to identify
+ * the specialization to which the declaration refers ... P is the type of the
+ * function template being considered as a potential match and A is ... the
+ * function type from the declaration": whether it succeeds for candidate,
+ * the template arguments written taken first ([temp.arg.explicit]), the
+ * defaults and associated constraints checked as in any deduction
+ * ([temp.deduct]/5).
+ */
+analysis_result semantic_analysis::declared_template_matches(
+    SyntaxRef at, template_ref candidate, const declared_template_id &d,
+    bool &matches)
+{
+    matches = false;
+    const function_template c = function_templates[candidate];
+    /* ([namespace.def]/5: a member of an inline namespace of the owner is a
+       member of the owner too: libc++'s std::swap is std::__1::swap) */
+    entity_index home = entity_table[c.entity].enclosing;
+    while (home != d.owner && home && entity_table[home].inline_)
+        home = entity_table[home].enclosing;
+    if (home != d.owner || c.primary ||
+        entity_table[c.entity].member_cv != d.cv)
+        return analysis_result::well_formed;
+    owned_array<template_argument> values;
+    owned_array<bool> set;
+    if (d.id) {
+        /* [temp.arg.explicit]/6: more arguments than parameters: not this
+           template (no pack) */
+        owned_array<SyntaxElement> text;
+        owned_array<bool> text_expansion;
+        if (written_arguments_of(d.id, text, text_expansion) !=
+            analysis_result::well_formed)
+            return analysis_result::well_formed;
+        bool pack_last = c.parameter_count &&
+                         template_parameter_is_pack(c.first_parameter +
+                                                    c.parameter_count - 1);
+        if (text.size() > c.parameter_count && !pack_last)
+            return analysis_result::well_formed;
+        /* a parameter beyond the written arguments that has no default is
+           deduced from the declared type; the arguments cannot be completed
+           here (analysing them would record a refusal), and a template so
+           is not taken */
+        for (size_t i = text.size(); i < c.parameter_count; i++) {
+            template_parameter_parts form;
+            if (!template_parameter_form(
+                    template_parameter_nodes[c.first_parameter + i], form) ||
+                (!form.has_default && !form.pack))
+                return analysis_result::well_formed;
+        }
+        size_t uses = name_uses.size();
+        analysis_result w = template_id_arguments(d.id, candidate, values);
+        name_uses.resize(uses);
+        if (w != analysis_result::well_formed)
+            return analysis_result::well_formed;
+        gather_trailing_pack(candidate, values);
+        if (values.size() > c.parameter_count)
+            return analysis_result::well_formed;
+    }
+    size_t written = values.size();
+    for (size_t i = 0; i < c.parameter_count; i++) {
+        if (i >= written)
+            values.append(template_argument());
+        set.append(i < written);
+    }
+    {
+        scoped_value<bool> declaration_match(matching_declaration, true);
+        if (!deduce_type(entity_table[c.entity].type, d.type, values, set,
+                         true))
+            return analysis_result::well_formed;
+    }
+    size_t expressions_before = expressions.size();
+    size_t uses_before = name_uses.size();
+    substituting++;
+    analysis_result r = default_template_arguments(at, candidate, values, set);
+    bool satisfied = true;
+    if (r == analysis_result::well_formed)
+        r = template_constraints_satisfied(candidate, values, satisfied);
+    substituting--;
+    expressions.resize(expressions_before);
+    name_uses.resize(uses_before);
+    /* [temp.deduct]/8: a substitution failure is a deduction failure */
+    if (r == analysis_result::ill_formed)
+        return analysis_result::well_formed;
+    if (r != analysis_result::well_formed)
+        return r;
+    matches = satisfied;
+    return analysis_result::well_formed;
+}
+
+/*
+ * [temp.deduct.decl]/2: "If, for the set of function templates so considered,
+ * there is either no match or more than one match after partial ordering has
+ * been considered ([temp.func.order]), deduction fails and, in the
+ * declaration cases, the program is ill-formed."
+ */
+analysis_result semantic_analysis::deduce_declared_template(
+    SyntaxRef at, const owned_array<template_ref> &group,
+    const declared_template_id &d, template_ref &chosen)
+{
+    owned_array<template_ref> matched;
+    for (template_ref g : group) {
+        bool matches = false;
+        VTRY(r, declared_template_matches(at, g, d, matches));
+        if (matches)
+            matched.append(g);
+    }
+    if (matched.empty())
+        return not_supported_because(
+            at, "temp.deduct.decl",
+            "no function template of the name matches the declaration");
+    /* [temp.func.order]/2: the more specialized of each pair, then whether
+       the one left is more specialized than every other */
+    size_t arguments = type_table[d.type.unqualified()].parameter_count;
+    bool unknown = false;
+    auto order = [&](template_ref f, template_ref g) {
+        return function_template_order(f, g, arguments, unknown, false, false,
+                                       ordering_context::function_type);
+    };
+    template_ref best = matched[0];
+    for (size_t i = 1; i < matched.size(); i++)
+        if (order(matched[i], best) > 0)
+            best = matched[i];
+    for (template_ref other : matched) {
+        if (other == best)
+            continue;
+        int result = order(best, other);
+        if (unknown)
+            return not_supported_because(
+                at, "temp.func.order",
+                "a declaration naming overloaded function templates whose "
+                "partial ordering is unknown");
+        if (result <= 0)
+            return not_supported_because(
+                at, "temp.deduct.decl",
+                "a declaration naming overloaded function templates that "
+                "partial ordering does not separate");
+    }
+    chosen = best;
+    return analysis_result::well_formed;
+}
+
 /*
  * [temp.expl.spec]/1 and [temp.explicit]/3: the function template's
  * specialization the declaration names: its declarator-id the template's
@@ -1147,92 +1312,17 @@ analysis_result semantic_analysis::named_specialization(
         return not_supported_because(
             n, rule, "no function template found for the declarator-id");
     {
-        /* [temp.func.order]/1.4: which of the name's templates the
-           declaration refers to is partial ordering's: not analysed */
         owned_array<template_ref> group;
         function_template_overloads(function_templates[ft].name, group);
         if (group.size() > 1) {
-            /* [temp.deduct.decl]/1: without template arguments given, the
-               templates whose deduction from the declared type succeeds;
-               exactly one of them is the one named (more than one is
-               partial ordering's) */
-            template_ref chosen;
-            /* [temp.explicit]/3, [temp.deduct.decl]/1: with template
-               arguments written, each template takes them first and then
-               deduces the rest from the declared type */
-            bool unique = true;
-            for (template_ref g : group) {
-                if (!unique)
-                    break;
-                const function_template &c = function_templates[g];
-                /* ([namespace.def]/5: a member of an inline namespace of
-                   the owner is a member of the owner too: libc++'s std::swap
-                   is std::__1::swap) */
-                entity_index home = entity_table[c.entity].enclosing;
-                while (home != owner_scope && home &&
-                       entity_table[home].inline_)
-                    home = entity_table[home].enclosing;
-                if (home != owner_scope || c.primary ||
-                    entity_table[c.entity].member_cv != cv)
-                    continue;
-                owned_array<template_argument> trial;
-                owned_array<bool> trial_set;
-                if (m.template_id && m.template_id.size() > 3) {
-                    /* [temp.arg.explicit]/6: more arguments than
-                       parameters: not this template (no pack) */
-                    owned_array<SyntaxElement> text;
-                    owned_array<bool> text_expansion;
-                    if (written_arguments_of(m.template_id, text,
-                                             text_expansion) !=
-                            analysis_result::well_formed ||
-                        text.size() > c.parameter_count)
-                        continue;
-                    /* [temp.arg.explicit]: a parameter beyond the written
-                       arguments that has no default is deduced from the
-                       declared type; the arguments cannot be completed
-                       here (analysing them would record a refusal), and a
-                       template so is not taken */
-                    bool completable = true;
-                    for (size_t i = text.size(); i < c.parameter_count; i++) {
-                        template_parameter_parts form;
-                        if (!template_parameter_form(
-                                template_parameter_nodes[c.first_parameter + i],
-                                form) ||
-                            (!form.has_default && !form.pack))
-                            completable = false;
-                    }
-                    if (!completable)
-                        continue;
-                    size_t uses = name_uses.size();
-                    analysis_result w =
-                        template_id_arguments(m.template_id, g, trial);
-                    name_uses.resize(uses);
-                    if (w != analysis_result::well_formed ||
-                        trial.size() > c.parameter_count)
-                        continue;
-                }
-                uint32_t written = static_cast<uint32_t>(trial.size());
-                for (uint32_t i = 0; i < c.parameter_count; i++) {
-                    if (i >= written)
-                        trial.append(template_argument());
-                    trial_set.append(i < written);
-                }
-                matching_declaration = true;
-                bool deduces = deduce_type(entity_table[c.entity].type, type,
-                                           trial, trial_set, true);
-                matching_declaration = false;
-                if (!deduces)
-                    continue;
-                if (chosen)
-                    unique = false;
-                chosen = g;
-            }
-            if (!unique || !chosen)
-                return not_supported_because(
-                    n, rule,
-                    "overloaded function templates (partial ordering)");
-            ft = chosen;
-            if (m.template_id && m.template_id.size() > 3) {
+            declared_template_id declared;
+            if (m.template_id && m.template_id.size() > 3)
+                declared.id = m.template_id;
+            declared.type = type;
+            declared.owner = owner_scope;
+            declared.cv = cv;
+            VTRY(chosen, deduce_declared_template(n, group, declared, ft));
+            if (declared.id) {
                 values.clear();
                 VTRY(ar, template_id_arguments(m.template_id, ft, values));
             }
@@ -1240,24 +1330,7 @@ analysis_result semantic_analysis::named_specialization(
     }
     const function_template f = function_templates[ft];
     const entity t = entity_table[f.entity];
-    /* [temp.arg]/1: the arguments written from a trailing template
-       parameter pack's position on are its elements (f<int, float> of
-       template<class... T> void f(): one pack of two), as
-       template_id_arguments gathers them */
-    if (f.parameter_count &&
-        template_parameter_is_pack(f.first_parameter + f.parameter_count - 1)) {
-        uint32_t p = f.parameter_count - 1;
-        if (values.size() > p &&
-            !(values.size() == p + 1 &&
-              values[p].kind == template_argument::kind_t::pack)) {
-            owned_array<template_argument> elements;
-            for (size_t i = p; i < values.size(); i++)
-                elements.append(values[i]);
-            values.resize(p);
-            values.append(make_pack(elements.data(),
-                                    static_cast<uint32_t>(elements.size())));
-        }
-    }
+    gather_trailing_pack(ft, values);
     /* [temp.deduct.decl]/1: a member function template's cv-qualifiers
        are part of the function type compared (the declarator's are
        refused above) */
