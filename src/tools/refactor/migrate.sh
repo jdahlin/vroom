@@ -59,6 +59,7 @@ step patch 01-unreachable-return.patch
 step patch 02-files-compile-alone.patch
 step patch 03-unreachable-return-worker.patch
 step patch 04-environ-file-scope.patch
+step patch 05-tests-as-cxx.patch
 
 step tidy modernize-use-nullptr \
 	"Use nullptr instead of NULL and 0 for null pointers" \
