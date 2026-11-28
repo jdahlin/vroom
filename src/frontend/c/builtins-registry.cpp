@@ -184,6 +184,8 @@ static const cc_builtin cc_builtin_table[] = {
     {"__builtin_prefetch", CC_BUILTIN_PREFETCH, 0, "vP."},
     {"__builtin_assume_aligned", CC_BUILTIN_ASSUME_ALIGNED, 0, "pPz."},
     {"__builtin_assume", CC_BUILTIN_ASSUME, 0, "vb"},
+    {"__builtin_assume_separate_storage", CC_BUILTIN_ASSUME_SEPARATE_STORAGE, 0,
+     "vPP"},
     {"__builtin_classify_type", CC_BUILTIN_CLASSIFY_TYPE, 1, "i."},
     {"__builtin_is_constant_evaluated", CC_BUILTIN_IS_CONSTANT_EVALUATED, 1,
      "b"},

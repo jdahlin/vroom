@@ -1092,6 +1092,13 @@ VPRIV codegen_value gen_builtin(codegen_context *e, uint32_t n)
         return gen(e, arg[0]);
     case CC_BUILTIN_ASSUME:
         return codegen_value_none();
+    case CC_BUILTIN_ASSUME_SEPARATE_STORAGE:
+        for (uint32_t i = 0; i < 2; i++) {
+            codegen_value sep = gen(e, arg[i]);
+
+            val_free(e, &sep);
+        }
+        return codegen_value_none();
     case CC_BUILTIN_VA_END: { /* nothing to do, but the argument's side effects happen */
         codegen_lvalue l = gen_lval(e, arg[0]);
         codegen_value a = laddr(e, &l);

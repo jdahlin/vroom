@@ -4000,6 +4000,15 @@ static codegen_value walk_builtin_emit(codegen_context *e, uint32_t n)
         }
         return walk_value_emit(e, arg[0]);
     }
+    case CC_BUILTIN_ASSUME_SEPARATE_STORAGE:
+        /* an optimization hint: the pointers are evaluated, nothing is
+         * emitted for the claim */
+        for (uint32_t i = 0; i < 2; i++) {
+            codegen_value v = walk_value_emit(e, arg[i]);
+
+            walk_value_free(e, &v);
+        }
+        return codegen_value_constant(0);
     case CC_BUILTIN_ASSUME:
     case CC_BUILTIN_IS_CONSTANT_EVALUATED:
         return codegen_value_constant(0);
