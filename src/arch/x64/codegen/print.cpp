@@ -634,9 +634,9 @@ VPRIV void x64_function_print(codegen_context *e, tbuf *b, uint32_t s)
     /* -g: the locals' offsets as x64_memory_operand_append writes them (DWARF registers r12 of a
        realigned frame, else rbp) */
     if (!X->stack_pointer_frame && A > 16)
-        codegen_debug_frame_store(e, s, 12, 0);
+        codegen_debug_frame_store(e, s, 12, 0, 6);
     else if (!X->stack_pointer_frame)
-        codegen_debug_frame_store(e, s, 6, -(int64_t)X->wsave);
+        codegen_debug_frame_store(e, s, 6, -(int64_t)X->wsave, 0);
     if (seh) {
         vtext_string_append(b, ".seh_proc ");
         codegen_symbol_name_append(c, b, s);
@@ -789,12 +789,7 @@ VPRIV void x64_function_print(codegen_context *e, tbuf *b, uint32_t s)
             if (dj + 1 == e->debug_row_count ||
                 e->debug_rows[dj + 1].record_index !=
                     k) /* the last of several at one place */
-                vtext_format_append(b,
-                                    dj ? "\t.loc\t%u %u %u\n"
-                                       : "\t.loc\t%u %u %u prologue_end\n",
-                                    e->debug_rows[dj].file,
-                                    e->debug_rows[dj].line,
-                                    e->debug_rows[dj].column);
+                codegen_debug_row_append(e, b, s, dj);
 
         if (CODEGEN_IS_WIN64(c) &&
             (i->opcode == X64_OP_JTE ||
@@ -1468,11 +1463,7 @@ VPRIV void x64_function_print(codegen_context *e, tbuf *b, uint32_t s)
     x64_epilogue_restores_append(e, b, s, cfi);
     for (; dj < e->debug_row_count; dj++)
         if (dj + 1 == e->debug_row_count)
-            vtext_format_append(b,
-                                dj ? "\t.loc\t%u %u %u\n"
-                                   : "\t.loc\t%u %u %u prologue_end\n",
-                                e->debug_rows[dj].file, e->debug_rows[dj].line,
-                                e->debug_rows[dj].column);
+            codegen_debug_row_append(e, b, s, dj);
     if (X->interrupt) {
         if (!x64_target_has_no_simd(e))
             vtext_string_append(
@@ -1532,6 +1523,7 @@ VPRIV void x64_function_print(codegen_context *e, tbuf *b, uint32_t s)
         vtext_string_append(b, "\t.seh_endproc\n");
     vtext_string_append(b, cfi ? "\t.cfi_endproc\n.Lfunc_end" : ".Lfunc_end");
     vtext_unsigned_append(b, s);
+    codegen_debug_scopes_store(e, s);
     if (CODEGEN_IS_WIN64(c)) { /* (COFF: no .size) */
         vtext_string_append(b, ":\n");
         x64w_tables(e, b, s);

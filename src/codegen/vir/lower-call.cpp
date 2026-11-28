@@ -424,8 +424,10 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
         int q;
 
         /* A SysV memory argument already occupies a private, writable
-		 * stack object. Use its address for this parameter's frame range. */
-        if (a[k].is_in_memory && CODEGEN_IS_X64(c) && !CODEGEN_IS_WIN64(c) &&
+		 * stack object. Use its address for this parameter's frame range
+		 * (not at -O0: the copy is in a slot a debugger can be told). */
+        if (e->unit->options->opt && a[k].is_in_memory && CODEGEN_IS_X64(c) &&
+            !CODEGEN_IS_WIN64(c) &&
             codegen_symbol_alignment(c, sym) <= a[k].align) {
             int64_t rel;
             uint32_t slot = virbuild_slot_find(e, a[k].slot, a[k].size, &rel);

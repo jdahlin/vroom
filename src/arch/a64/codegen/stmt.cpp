@@ -956,6 +956,7 @@ static void gen_vla_decl(codegen_context *e, const node *x, uint32_t s)
     b->register_number = 0xff;
     b->slot = sl;
     e->dynamic_frame = true;
+    codegen_debug_local_add(e, s, sl, true, true);
     a64_record_emit_memory(e, A64_OP_ST, 3, 0, r, A64_REGISTER_FRAME, sl + 16);
     a64_record_emit_move(e, 1, t, SP);
     a64_record_emit_memory(e, A64_OP_ST, 3, 0, t, A64_REGISTER_FRAME, sl + 8);
@@ -1039,7 +1040,9 @@ static void gen_decl(codegen_context *e, const node *x)
         gen_vla_decl(e, x, s);
         return;
     }
-    {
+    /* -O0: every local has its slot, as clang's (a debugger reads it
+       there) */
+    if (e->unit->options->opt) {
         unsigned recipe =
             em_unused_init(e, x, e->function_instance->function, 64);
 
@@ -1060,6 +1063,17 @@ static void gen_decl(codegen_context *e, const node *x)
         codegen_value v = gen(e, x->b);
 
         if (const_var(e, s, &v)) {
+            if (!e->unit->options->opt) {
+                /* -O0: the value stays known (reads and branches fold), and
+                   is in a slot too, where a debugger reads it */
+                codegen_lvalue l = {.kind = CODEGEN_LVALUE_FRAME,
+                                    .align = codegen_symbol_alignment(c, s)};
+                codegen_value stored = v;
+
+                l.offset = bind_slot(e, s);
+                store(e, &l, y->ty, &stored);
+                val_free(e, &stored);
+            }
             b = codegen_symbol_binding_get(e, s);
             b->instance = e->function_instance->instance;
             b->kind = CODEGEN_BINDING_CONSTANT;
@@ -1123,7 +1137,11 @@ VPRIV void gen_stmt(codegen_context *e, uint32_t n)
         N(n)->op != AST_NODE_CASE && N(n)->op != AST_NODE_DEFAULT &&
         N(n)->op != AST_NODE_LABEL)
         codegen_debug_row_add(e, N(n)->loc);
+    uint32_t scope =
+        codegen_debug_statement_enter(e, n, e->function_instance->function);
+
     gen_stmt1(e, n);
+    codegen_debug_statement_leave(e, scope);
     e->current_location = loc;
     if (unlikely(leakchk < 0))
         leakchk = getenv("VCC_LEAKCHK") != NULL;

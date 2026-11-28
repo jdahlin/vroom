@@ -45,9 +45,11 @@ def isystem(name):
 
 
 def main():
+    # (--require: no debugger is a failure, as in CI)
+    require = '--require' in sys.argv
     if not shutil.which('gdb') and not shutil.which(ct.llvm('lldb')):
         print('debug-values: skipped, no gdb or lldb')
-        return
+        sys.exit(int(require))
     failed = count = 0
     sources = []
     for source in sorted(glob.glob(f'{TESTS}/*.c') + glob.glob(f'{TESTS}/*.cpp')):

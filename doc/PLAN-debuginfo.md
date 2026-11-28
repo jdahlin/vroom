@@ -69,13 +69,11 @@ registers; D3 changes that and measures run time and compile time.
 
 ## What is left, in order
 
-1. Function-local statics: C done (`bench/debug-values.py`); C++ ones and
-   thread-local variables have no entry.
-2. Lexical blocks: locals are the function's, so shadowed names are
-   ambiguous.  Needs a range per scope that survives VIR's block order.
-3. No location: VLAs, arm64 locals aligned over 16, parameters passed by
-   reference or left in the caller's frame, x86-64 frames without a frame
-   pointer.
+1. Thread-local variables (no entry).
+2. Done: lexical blocks (below).
+3. Done: VLAs (without their bound), over-aligned locals, parameters passed
+   by reference or left on the caller's stack, C and C++ function-local
+   statics.  No location in an x86-64 frame without a frame pointer.
 4. `DW_AT_decl_file`/`decl_line` (the `.file` table is written before the
    unit's entries are known).
 5. C++: constructors and destructors in their class, the artificial vtable
@@ -84,6 +82,17 @@ registers; D3 changes that and measures run time and compile time.
    scalable types.
 7. Check on Windows (winedbg), C++ on arm64, and COFF weak functions.
 8. D5: optimized code (location lists).
+
+## Lexical blocks
+
+A block that declares something is a `DW_TAG_lexical_block` holding its
+variables (`codegen/debug-frame.cpp`).  The walker (and arm64's direct
+emitter) notes each statement's location in the block it is in; after the
+function is printed, a block spans the line rows at its statements'
+locations, each such row having a label.  A block whose span meets a
+sibling's (code moved, or one source position on two blocks, as from a
+macro) gets no entry, and its variables go to the block around it.  Not as
+blocks: statement expressions; the range is one span, not `DW_AT_ranges`.
 
 ## Validation
 

@@ -6192,6 +6192,9 @@ class semantic_analysis
        instantiations nest ([temp.inst]/16) */
     uint32_t instantiating = 0;
     unsigned instantiation_depth = 0;
+    /* [temp.inst]/17, [implimits]/2: instantiations nest at most 1024
+       deep (clang's -ftemplate-depth), and not past the stack guard */
+    bool instantiations_too_deep() const;
     /* how deep the substitution of function template signatures nests
        ([temp.inst]/17: a trailing-return-type naming the template again) */
     unsigned signature_depth = 0;

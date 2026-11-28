@@ -18,7 +18,10 @@ jobs:
   test:
     name: ${{ matrix.job }}
     runs-on: ${{ matrix.os }}
-    container: debian:trixie
+    # (gdb traces the programs of bench/debug-values.py)
+    container:
+      image: debian:trixie
+      options: --cap-add=SYS_PTRACE --security-opt seccomp=unconfined
     timeout-minutes: 45
     strategy:
       fail-fast: false

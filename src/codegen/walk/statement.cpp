@@ -1290,7 +1290,10 @@ VPRIV void walk_statement_emit(codegen_context *e, uint32_t n)
     uint32_t mark = W->temporary_slot_in_use_count;
 
     W->statement_depth++;
+    uint32_t scope = codegen_debug_statement_enter(e, n, W->function_symbol);
+
     walk_statement_emit_inner(e, n);
+    codegen_debug_statement_leave(e, scope);
     W->statement_depth--;
     /* the statement's temporaries are free for the next ones */
     while (W->temporary_slot_in_use_count > mark &&
@@ -2183,7 +2186,7 @@ VPRIV void walk_function_emit(codegen_context *e, uint32_t s)
     codegen_function_prepass_request(e, s);
     W->generation++;
     W->frame_offset = 0;
-    e->debug_local_count = 0;
+    codegen_debug_function_begin(e);
     W->frame_alignment = 16;
     W->temporary_slot_in_use_count = W->temporary_slot_free_count =
         W->statement_depth = W->local_slot_count = W->inline_local_depth = 0;
@@ -2265,13 +2268,14 @@ VPRIV void walk_function_emit(codegen_context *e, uint32_t s)
 
         W->symbol_generations[p] = W->generation;
         W->symbol_offsets[p] = pa[i].slot;
-        /* (-g: a slot holding the address of the caller's copy is not
-		   described yet) */
-        if (pa[i].slot && !WALK_LOWER(byref)(e, p)) {
+        /* (-g: a byref parameter's slot holds the address of the caller's
+		   copy) */
+        if (pa[i].slot) {
+            bool byref = WALK_LOWER(byref)(e, p);
 #ifdef WALK_PREFIX
-            codegen_debug_local_add(e, p, pa[i].slot, false);
+            codegen_debug_local_add(e, p, pa[i].slot, false, byref);
 #else
-            codegen_debug_local_add(e, p, pa[i].slot, true);
+            codegen_debug_local_add(e, p, pa[i].slot, true, byref);
 #endif
         }
         if ((ft->flags & AST_TYPE_FLAG_NO_PROTOTYPE) &&

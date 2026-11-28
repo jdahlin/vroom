@@ -420,6 +420,12 @@ void ast_builder_type_record_debug_virtual_bases(cc *c,
     r->debug_virtual_base_count = count;
 }
 
+void ast_builder_symbol_debug_owner(cc *c, uint32_t s, uint32_t function)
+{
+    if (c->describe_location && function) /* (-g) */
+        ast_builder_attributes(c, s)->debug_owner = function;
+}
+
 void ast_builder_symbol_section(cc *c, uint32_t s, const char *name,
                                 size_t length)
 {

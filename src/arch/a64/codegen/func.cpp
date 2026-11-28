@@ -585,17 +585,19 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
         uint32_t p = c->lists[N(c->syms[s].body)->a + i];
         const codegen_binding *bd = codegen_symbol_binding_get(e, p);
 
-        if (bd->kind == CODEGEN_BINDING_SLOT)
-            codegen_debug_local_add(e, p, bd->slot, true);
+        if (bd->kind == CODEGEN_BINDING_SLOT ||
+            bd->kind == CODEGEN_BINDING_INDIRECT)
+            codegen_debug_local_add(e, p, bd->slot, true,
+                                    bd->kind == CODEGEN_BINDING_INDIRECT);
     }
     /* -g: the locals' offsets as the rewrite below makes them (DWARF registers 28, x29, sp) */
     if (bp)
         codegen_debug_frame_store(e, s, A64_REGISTER_FRAME_BASE,
-                                  total - 16 - csave);
+                                  total - 16 - csave, 0);
     else if (e->dynamic_frame)
-        codegen_debug_frame_store(e, s, 29, -csave);
+        codegen_debug_frame_store(e, s, 29, -csave, 0);
     else
-        codegen_debug_frame_store(e, s, 31, total - 16 - csave);
+        codegen_debug_frame_store(e, s, 31, total - 16 - csave, 0);
     /* rewrite frame-slot references */
     A64_RECORD_PASS_BEGIN(e);
     for (uint32_t k = 0; k < e->record_count; k++) {
@@ -744,12 +746,7 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
             if (dj + 1 == e->debug_row_count ||
                 e->debug_rows[dj + 1].record_index !=
                     k) /* the last of several at one place */
-                vtext_format_append(b,
-                                    dj ? "\t.loc\t%u %u %u\n"
-                                       : "\t.loc\t%u %u %u prologue_end\n",
-                                    e->debug_rows[dj].file,
-                                    e->debug_rows[dj].line,
-                                    e->debug_rows[dj].column);
+                codegen_debug_row_append(e, b, s, dj);
         if (k == kpro)
             continue; /* (the marker) */
         if (far && ((i->opcode == A64_OP_BC && i->condition < 14) ||
@@ -795,11 +792,7 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
     }
     for (; dj < e->debug_row_count; dj++)
         if (dj + 1 == e->debug_row_count)
-            vtext_format_append(b,
-                                dj ? "\t.loc\t%u %u %u\n"
-                                   : "\t.loc\t%u %u %u prologue_end\n",
-                                e->debug_rows[dj].file, e->debug_rows[dj].line,
-                                e->debug_rows[dj].column);
+            codegen_debug_row_append(e, b, s, dj);
     /* epilogue */
     for (int k = 0; k + 1 < ncs; k += 2)
         vtext_format_append(b, "\tldp\tx%d, x%d, [%s, #%d]\n", cs[k], cs[k + 1],
@@ -846,6 +839,7 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
     }
     if (cfi)
         vtext_string_append(b, "\t.cfi_endproc\n");
+    codegen_debug_scopes_store(e, s);
     vtext_string_append(b, ".Lfe");
     vtext_unsigned_append(b, s);
     vtext_string_append(b, ":\n\t.size\t");
@@ -912,7 +906,7 @@ static bool emit_function1(codegen_context *e, uint32_t s, int nlreg)
     codegen_function_prepass_request(e, s);
     e->record_count = 0;
     e->debug_row_count = 0;
-    e->debug_local_count = 0;
+    codegen_debug_function_begin(e);
     e->raw.n = 0;
     e->label_count = 0;
     e->known_value_count = 0, e->known_values_valid = 0,
