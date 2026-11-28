@@ -3311,8 +3311,15 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         if (k != type_kind::class_type && k != type_kind::pointer &&
             k != type_kind::complex && k != type_kind::array &&
             k != type_kind::pointer_to_member &&
-            fundamental_of(x.type) != fundamental_type::void_)
+            fundamental_of(x.type) != fundamental_type::void_) {
+            /* [basic.fundamental]/10: nullptr, the null pointer value */
+            if (fundamental_of(x.type) == fundamental_type::std_nullptr_t) {
+                v = constant_value();
+                v.kind = constant_value_kind::pointer;
+                return constness::constant;
+            }
             return CONST_UNKNOWN;
+        }
     }
     if (x.category != value_category::prvalue &&
         x.kind != semantic_kind::increment) {
