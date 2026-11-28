@@ -609,6 +609,19 @@ semantic_analysis::function_explicit_instantiation(SyntaxRef n, SyntaxRef d,
     VTRY(r, named_specialization(n, d, lead, false, extern_, s, index));
     entity_index e = instantiations.at_index(index).specialization;
     mark_explicit_instantiation(e, extern_);
+    /* [ext:gnu_attributes] [impl.clang]: a visibility attribute on the
+       explicit instantiation (libc++'s _LIBCPP_EXPORTED_FROM_ABI on an extern
+       template of a hidden function template) decides the specialization's
+       symbol, over the template's own */
+    gnu_attributes written;
+    for (uint32_t i = 0; i < lead; i++) {
+        VTRY(a, gnu_attribute_specifier(d[i], written));
+    }
+    uint32_t visibility = (s.gnu_flags | written.flags) & gnu_visibility_flags;
+    if (visibility) {
+        entity_table[e].gnu_flags &= ~gnu_visibility_flags;
+        entity_table[e].gnu_flags |= visibility;
+    }
     return analysis_result::well_formed;
 }
 
