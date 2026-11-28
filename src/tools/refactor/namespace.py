@@ -131,7 +131,7 @@ def make_map(module, decls_path):
         if name not in out:
             out[name] = f'{ns}::{name}'
     for name, kind in sorted(public.items()):
-        if name not in out and name != 'main':
+        if name not in out and name not in ('main', 'environ'):
             out[name] = f'{ns}::{name}'
     # the prefixes a ## may build a name from: those where every name of the
     # tree that starts with it is the module's and only gains the namespace
@@ -239,6 +239,7 @@ def wrap_file(path, ns):
     late_header = re.compile(r'^\s*#\s*include\s*(<[^>]+>|"[^"]+\.(h|cpp)")')
     depth, in_comment, out, foreign_open = 0, False, [], False
     others = [p for p in OTHER_PREFIXES(ns) if len(p) > 2] if ns in MODULES else []
+    libc = re.compile(r'^\s*extern\s+char\s*\*\*\s*environ\b')  # libc's, never the module's
     foreign = re.compile(r'^(?!typedef|using|static|#)[A-Za-z_][\w :]*[\s*&]\**(' + '|'.join(others or ['$^']) + r')\w*\(')
     for k, line in enumerate(lines[start:end], start):
         if foreign_open:
@@ -246,6 +247,8 @@ def wrap_file(path, ns):
             if line.split('/*')[0].rstrip().endswith(';'):
                 out.append(f'namespace {ns} {{')
                 foreign_open = False
+        elif depth == 0 and not in_comment and libc.match(line):
+            out += [f'}} // namespace {ns}', line, f'namespace {ns} {{']
         elif depth == 0 and not in_comment and late_header.match(line):
             out += [f'}} // namespace {ns}', line, f'namespace {ns} {{']
         elif depth == 0 and not in_comment and path.endswith('.h') and foreign.match(line) and '{' not in line:

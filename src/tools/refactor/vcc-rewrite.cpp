@@ -704,6 +704,9 @@ class Conditional : public MatchFinder::MatchCallback
         // the names taken in this function only, so every TU that sees the
         // function (a header's) chooses the same names
         auto &taken = reserved[function_key];
+        // a short name (off, in, set) may be a macro of another file of the unity TU
+        if (base.size() < 4 || ctx->Idents.get(base).hasMacroDefinition())
+            base = "selected";
         std::string name = base;
         for (int k = 2;
              llvm::Regex("(^|[^A-Za-z0-9_])" + name + "([^A-Za-z0-9_]|$)")
