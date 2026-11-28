@@ -169,7 +169,8 @@ analysis_result semantic_analysis::using_declaration(UsingDeclaration n)
                 if (r != analysis_result::well_formed)
                     return worse(result, r);
             }
-            if ((g.flags & ~gnu_using_if_exists) || g.aligned || g.section)
+            if ((g.flags & ~(gnu_using_if_exists | gnu_default_visibility)) ||
+                g.aligned || g.section)
                 return worse(result, not_supported_because(
                                          n, "namespace.udecl",
                                          "a using-declaration attribute other "

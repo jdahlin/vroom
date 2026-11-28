@@ -757,7 +757,25 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(struct driver_job *job,
                         a + 12, a);
                 return 2; /* (Q-drv-07: the one exit that skips the job's cleanup) */
             }
-        } else if (!strcmp(a, "-fno-PIE") || !strcmp(a, "-fno-pie"))
+        } else if (!strncmp(a, "-fvisibility=", 13)) {
+            const char *value = a + 13;
+
+            if (!strcmp(value, "default"))
+                job->default_visibility = STV_DEFAULT;
+            else if (!strcmp(value, "hidden") || !strcmp(value, "internal"))
+                job->default_visibility = STV_HIDDEN;
+            else if (!strcmp(value, "protected"))
+                job->default_visibility = STV_PROTECTED;
+            else {
+                fprintf(stderr, "vcc: error: invalid value '%s' in '%s'\n",
+                        value, a);
+                return 2;
+            }
+        } else if (!strcmp(a, "-fvisibility-inlines-hidden"))
+            job->inlines_hidden = 1;
+        else if (!strcmp(a, "-fno-visibility-inlines-hidden"))
+            job->inlines_hidden = 0;
+        else if (!strcmp(a, "-fno-PIE") || !strcmp(a, "-fno-pie"))
             job->pie = 0;
         else if (!strcmp(a, "-fno-PIC") || !strcmp(a, "-fno-pic"))
             job->pic = 0, job->pie = 0;

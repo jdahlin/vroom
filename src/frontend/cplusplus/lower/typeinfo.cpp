@@ -229,6 +229,8 @@ uint32_t c_lowering::typeinfo(type_index t, token_index at)
     ast_qualified_type array = ast_builder_type_array(c, vp, length, true);
     uint32_t s = ast_builder_symbol(c, AST_SYMBOL_VARIABLE, name.data(),
                                     name.size(), array, storage, flags, 0);
+    if (storage != AST_STORAGE_STATIC)
+        class_symbol_visibility(t, s);
     typeinfo_types.append(t);
     typeinfo_symbols.append(s);
     typeinfo_arrays.append(array);
@@ -250,6 +252,8 @@ uint32_t c_lowering::typeinfo(type_index t, token_index at)
     uint32_t ns =
         ast_builder_symbol(c, AST_SYMBOL_VARIABLE, name.data(), name.size(),
                            string_type, storage, flags, 0);
+    if (storage != AST_STORAGE_STATIC)
+        class_symbol_visibility(t, ns);
     ast_builder_toplevel(c, ns);
     owned_array<uint8_t> bytes;
     bytes.resize(text.size() + 1);

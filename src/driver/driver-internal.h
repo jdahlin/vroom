@@ -110,7 +110,9 @@ struct driver_job {
     int optimize, optimization_level, optimize_size, pie, pic, tls_model,
         function_data_sections, debug, dwarf_version, unwind_tables, no_seh,
         freestanding, no_builtin, no_jump_tables, instrument_functions, cfi,
-        strict_align, code_model_tiny, general_regs_only, wrapv;
+        strict_align, code_model_tiny, general_regs_only, wrapv,
+        default_visibility, /* -fvisibility=: STV_*; internal is hidden, as clang */
+        inlines_hidden;     /* -f[no-]visibility-inlines-hidden */
     x86_features x64_features, x64_features_disabled, x64_features_raw,
         x64_features_forced_on, x64_features_forced_off;
     const char *x64_cpu;

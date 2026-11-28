@@ -461,8 +461,9 @@ enum gnu_attribute_flag : uint32_t {
     gnu_packed = 128,
     /* nothrow: no code changes, but clang's function type is noexcept */
     gnu_nothrow = 256,
-    /* visibility("default"), type_visibility("default"): what vcc's
-       symbols have already; never set in a declaration's flags */
+    /* visibility("default"): explicitly default, which -fvisibility= and
+       -fvisibility-inlines-hidden do not change [impl.clang]; (also the
+       rule of type_visibility, whose "default" has no effect on members) */
     gnu_default_visibility = 512,
     /* clang's using_if_exists, on a using-declarator */
     gnu_using_if_exists = 1024,
@@ -539,8 +540,11 @@ enum gnu_attribute_flag : uint32_t {
 /* the GNU attributes of a function's own symbol that analysis carries to
    member functions and function templates */
 const uint32_t gnu_function_symbol_flags =
-    gnu_hidden_visibility | gnu_abi_tag |
+    gnu_hidden_visibility | gnu_default_visibility | gnu_abi_tag |
     gnu_exclude_from_explicit_instantiation | gnu_diagnose_if | gnu_nonnull;
+/* visibility("hidden") and visibility("default") */
+const uint32_t gnu_visibility_flags =
+    gnu_hidden_visibility | gnu_default_visibility;
 /* noinline, always_inline and noreturn, which lowering gives a member
    function or function template's specialization as a non-member's */
 const uint32_t gnu_inline_flags =
@@ -1032,6 +1036,12 @@ struct entity {
     /* [dcl.inline]: an inline function or variable; [namespace.def]/7: an
        inline namespace */
     bool inline_ : 1 = false;
+    /* inline_ only for vague linkage: a class template's member defined
+       outside the class without inline ([basic.def.odr]/13), a function
+       template's specialization when the template is not inline
+       ([temp.inst]); -fvisibility-inlines-hidden leaves them alone
+       [impl.clang] */
+    bool inline_for_linkage : 1 = false;
     /* A constructor with an unsatisfied associated constraint. */
     bool constraint_unsatisfied : 1 = false;
     /* [over.load]/2: a member function declared with a trailing
@@ -3621,6 +3631,9 @@ class semantic_analysis
     bool gnu_attributes_without_effect(SyntaxElement n) const;
     bool attribute_arguments_are_messages(SyntaxElement c) const;
     bool class_head_attributes_without_effect(SyntaxElement c) const;
+    /* whether a visibility attribute (not type_visibility) is among c's
+       tokens: a class's, which -fvisibility= gives way to */
+    bool has_visibility_attribute(SyntaxElement c) const;
     uint32_t attributes_without_effect_before(SyntaxRef declaration) const;
     bool pack_only_expanded(uint32_t name, token_index first,
                             token_index end) const;

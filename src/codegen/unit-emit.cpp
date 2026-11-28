@@ -765,7 +765,8 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
 
         vtext_region_init(&tail, &er[13], (size_t)1 << 26, "emit.tail");
         {
-            /* .weak for weak undefined syms, in symbol order whatever the threads did */
+            /* .weak for weak undefined syms, .hidden/.protected for undefined ones with that
+               visibility, in symbol order whatever the threads did */
             uint32_t nw = 0, *w;
 
             for (int t = 0; t < nthr; t++)
@@ -779,9 +780,22 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
             for (uint32_t j = 0; j < nw; j++)
                 if (!E.claimed[w[j]] && c->syms[w[j]].name &&
                     !codegen_symbol_attributes(c, w[j])->alias) {
-                    vtext_string_append(&tail, "\t.weak\t");
-                    codegen_symbol_name_append(c, &tail, w[j]);
-                    vtext_char_append(&tail, '\n');
+                    int visibility = codegen_symbol_visibility(c, w[j]);
+
+                    if (c->syms[w[j]].flags & AST_SYMBOL_FLAG_WEAK) {
+                        vtext_string_append(&tail, "\t.weak\t");
+                        codegen_symbol_name_append(c, &tail, w[j]);
+                        vtext_char_append(&tail, '\n');
+                    }
+                    if (visibility != STV_DEFAULT && !CODEGEN_IS_WIN64(c) &&
+                        !WASM(c)) {
+                        if (visibility == STV_HIDDEN)
+                            vtext_string_append(&tail, "\t.hidden\t");
+                        else
+                            vtext_string_append(&tail, "\t.protected\t");
+                        codegen_symbol_name_append(c, &tail, w[j]);
+                        vtext_char_append(&tail, '\n');
+                    }
                 }
             free(w);
         }

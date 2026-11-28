@@ -317,7 +317,8 @@ semantic_analysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
                 only_gnu = false;
             }
             if (only_gnu && !gnu.aligned && !gnu.section && !gnu.priority &&
-                !gnu.cleanup && gnu.flags == gnu_hidden_visibility)
+                !gnu.cleanup && gnu.flags &&
+                !(gnu.flags & ~gnu_visibility_flags))
                 at = 2;
         }
     }

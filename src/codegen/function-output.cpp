@@ -195,13 +195,7 @@ VPRIV void codegen_symbol_header_append(codegen_context *e, tbuf *b, uint32_t s,
         if (global) {
             sh->bind =
                 (y->flags & AST_SYMBOL_FLAG_WEAK) ? STB_WEAK : STB_GLOBAL;
-            if (a->visibility) {
-                const char *v = c->strs[a->visibility - 1].s;
-
-                sh->visibility = !strcmp(v, "hidden")      ? STV_HIDDEN
-                                 : !strcmp(v, "protected") ? STV_PROTECTED
-                                                           : 0;
-            }
+            sh->visibility = (uint8_t)codegen_symbol_visibility(c, s);
         }
         codegen_item_close(e, h);
         return;
@@ -211,16 +205,16 @@ VPRIV void codegen_symbol_header_append(codegen_context *e, tbuf *b, uint32_t s,
             b, (y->flags & AST_SYMBOL_FLAG_WEAK) ? "\t.weak\t" : "\t.globl\t");
         codegen_symbol_name_append(c, b, s);
         vtext_char_append(b, '\n');
-        if (a->visibility &&
-            !CODEGEN_IS_WIN64(c)) { /* (COFF has no symbol visibility) */
-            const char *v = c->strs[a->visibility - 1].s;
+        int visibility = codegen_symbol_visibility(c, s);
 
-            if (!strcmp(v, "hidden") || !strcmp(v, "protected")) {
-                vtext_string_append(b, !strcmp(v, "hidden") ? "\t.hidden\t"
-                                                            : "\t.protected\t");
-                codegen_symbol_name_append(c, b, s);
-                vtext_char_append(b, '\n');
-            }
+        if (visibility != STV_DEFAULT &&
+            !CODEGEN_IS_WIN64(c)) { /* (COFF has no symbol visibility) */
+            if (visibility == STV_HIDDEN)
+                vtext_string_append(b, "\t.hidden\t");
+            else
+                vtext_string_append(b, "\t.protected\t");
+            codegen_symbol_name_append(c, b, s);
+            vtext_char_append(b, '\n');
         }
     }
     vtext_string_append(b, "\t.p2align\t");

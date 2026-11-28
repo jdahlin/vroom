@@ -139,7 +139,8 @@ analysis_result semantic_analysis::anonymous_union_member(entity_index c,
             "a namespace-scope anonymous union that is not static");
     if (s.typedef_ || (s.static_ && !in_namespace) || s.extern_ || s.mutable_ ||
         s.inline_ || s.constexpr_ || (s.type.cv() & ~cv_const) || s.aligned ||
-        s.gnu_flags || record.kind != type_kind::class_type)
+        (s.gnu_flags & ~gnu_default_visibility) ||
+        record.kind != type_kind::class_type)
         return not_supported_because(
             n, "class.union.anon",
             "an anonymous union with a storage class, specifier, cv-qualifier "
@@ -324,7 +325,7 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
        class's alignment: its own, before the name or after the closing
        brace */
     if (gnu.section || gnu.priority || gnu.cleanup ||
-        (gnu.flags & ~(gnu_hidden_visibility | gnu_abi_tag |
+        (gnu.flags & ~(gnu_visibility_flags | gnu_abi_tag |
                        gnu_exclude_from_explicit_instantiation | gnu_packed |
                        gnu_dllimport)))
         return not_supported_because(
@@ -1111,7 +1112,7 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
        changes what vcc generates (class_head_attributes_without_effect) */
     auto e = n;
     uint32_t at = 1;
-    bool hidden = false;
+    uint32_t visibility = 0;
     if (e.size() > 2 && class_head_attributes_without_effect(e[1])) {
         at = 2;
     } else if (e.size() > 2 && e[1].is(syntax_kind::gnu_attribute_specifier)) {
@@ -1121,14 +1122,16 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
         gnu_attributes gnu;
         VTRY(g, gnu_attribute_specifier(e[1], gnu));
         if (!gnu.aligned && !gnu.section && !gnu.priority && !gnu.cleanup &&
-            gnu.flags == gnu_hidden_visibility) {
+            gnu.flags && !(gnu.flags & ~gnu_visibility_flags)) {
             at = 2;
-            hidden = true;
+            visibility = gnu.flags;
         }
     }
     auto declared = [&](entity_index k) {
-        if (hidden)
-            entity_table[k].gnu_flags |= gnu_hidden_visibility;
+        if (visibility) {
+            entity_table[k].gnu_flags &= ~gnu_visibility_flags;
+            entity_table[k].gnu_flags |= visibility;
+        }
     };
     size_t count = e.size() - (at - 1);
     standard_keyword key = leading_keyword(n);
@@ -2459,7 +2462,7 @@ analysis_result semantic_analysis::member_declarator(
        a static data member's, a data member's function attributes) are not
        analysed yet; on a non-static data member they are GCC's error */
     uint32_t static_member_symbol_flags =
-        gnu_hidden_visibility | gnu_abi_tag |
+        gnu_visibility_flags | gnu_abi_tag |
         gnu_exclude_from_explicit_instantiation;
     /* (a static data member's require_constant_initialization asks for a
        diagnostic of its definition's initializer, which changes nothing
@@ -2964,8 +2967,9 @@ analysis_result semantic_analysis::member_typedef(
     entity_index c, SyntaxRef declaration, token_index id, qualified_type type,
     const specified &s, const declarator_meaning &m, uint8_t access)
 {
-    if (s.static_ || s.inline_ || s.constexpr_ || s.virtual_ || s.gnu_flags ||
-        m.gnu_flags || m.section || m.asm_label)
+    if (s.static_ || s.inline_ || s.constexpr_ || s.virtual_ ||
+        ((s.gnu_flags | m.gnu_flags) & ~gnu_default_visibility) || m.section ||
+        m.asm_label)
         return not_supported_because(declaration, "dcl.typedef",
                                      "a member typedef with a specifier, "
                                      "attribute or asm label");
