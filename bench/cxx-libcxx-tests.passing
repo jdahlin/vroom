@@ -2402,6 +2402,9 @@ std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.discrete/max.pass.cpp
 std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.discrete/min.pass.cpp
 std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.discrete/param_assign.pass.cpp
 std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.discrete/param_copy.pass.cpp
+std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.discrete/param_ctor_default.pass.cpp
+std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.discrete/param_ctor_init.pass.cpp
+std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.discrete/param_ctor_iterator.pass.cpp
 std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.discrete/param_eq.pass.cpp
 std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.discrete/param_types.pass.cpp
 std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.discrete/set_param.pass.cpp
@@ -2417,12 +2420,14 @@ std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.pconst/get_param.pass.
 std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.pconst/io.pass.cpp
 std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.pconst/max.pass.cpp
 std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.pconst/min.pass.cpp
+std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.pconst/param_assign.pass.cpp
 std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.pconst/param_copy.pass.cpp
 std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.pconst/param_ctor_default.pass.cpp
 std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.pconst/param_ctor_func.pass.cpp
 std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.pconst/param_ctor_init_func.pass.cpp
 std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.pconst/param_eq.pass.cpp
 std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.pconst/param_types.pass.cpp
+std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.pconst/set_param.pass.cpp
 std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.pconst/types.pass.cpp
 std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.plinear/assign.pass.cpp
 std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.plinear/copy.pass.cpp
@@ -2435,12 +2440,14 @@ std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.plinear/get_param.pass
 std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.plinear/io.pass.cpp
 std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.plinear/max.pass.cpp
 std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.plinear/min.pass.cpp
+std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.plinear/param_assign.pass.cpp
 std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.plinear/param_copy.pass.cpp
 std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.plinear/param_ctor_default.pass.cpp
 std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.plinear/param_ctor_func.pass.cpp
 std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.plinear/param_ctor_init_func.pass.cpp
 std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.plinear/param_eq.pass.cpp
 std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.plinear/param_types.pass.cpp
+std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.plinear/set_param.pass.cpp
 std/numerics/rand/rand.dist/rand.dist.samp/rand.dist.samp.plinear/types.pass.cpp
 std/numerics/rand/rand.dist/rand.dist.uni/rand.dist.uni.int/assign.pass.cpp
 std/numerics/rand/rand.dist/rand.dist.uni/rand.dist.uni.int/copy.pass.cpp
@@ -2728,7 +2735,6 @@ std/strings/basic.string/string.capacity/empty.pass.cpp
 std/strings/basic.string/string.capacity/length.pass.cpp
 std/strings/basic.string/string.capacity/reserve_size.asan.pass.cpp
 std/strings/basic.string/string.capacity/resize_size.pass.cpp
-std/strings/basic.string/string.capacity/resize_size_char.pass.cpp
 std/strings/basic.string/string.capacity/size.pass.cpp
 std/strings/basic.string/string.cons/alloc.pass.cpp
 std/strings/basic.string/string.cons/char_assignment.pass.cpp
@@ -3687,6 +3693,7 @@ std/utilities/memory/default.allocator/PR50299.compile.pass.cpp
 std/utilities/memory/default.allocator/allocator.ctor.pass.cpp
 std/utilities/memory/default.allocator/allocator.dtor.pass.cpp
 std/utilities/memory/default.allocator/allocator.globals/eq.pass.cpp
+std/utilities/memory/default.allocator/allocator.members/allocate.pass.cpp
 std/utilities/memory/default.allocator/allocator.members/allocate.size.pass.cpp
 std/utilities/memory/default.allocator/allocator_pointers.pass.cpp
 std/utilities/memory/pointer.conversion/to_address.pass.cpp
