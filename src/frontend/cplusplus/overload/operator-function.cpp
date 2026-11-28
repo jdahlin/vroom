@@ -525,6 +525,21 @@ bool semantic_analysis::copied_bitwise(entity_index c)
            !assignment_not_trivial(c);
 }
 
+/* whether class c has a trivial assignment operator that not every use of
+   may name: protected, private or deleted */
+bool semantic_analysis::restricted_trivial_assignment(entity_index c)
+{
+    uint32_t name = operator_name(preprocessing_op_or_punc::EQUAL);
+    for (entity_index f = entity_table.find(c, name);
+         f && entity_table[f].enclosing == c;
+         f = entity_table[f].details().next_overload) {
+        const entity &x = entity_table[f];
+        if (x.trivial_assignment && (x.access || x.deleted))
+            return true;
+    }
+    return false;
+}
+
 bool semantic_analysis::assigned_bitwise(entity_index c)
 {
     /* [class.copy.assign]/9.1: a class with virtual functions: its
@@ -554,6 +569,7 @@ bool semantic_analysis::assigned_bitwise(entity_index c)
         if (entity_table[o].kind != entity_kind::function)
             return false;
         if (!entity_table[o].constraint_unsatisfied &&
+            !entity_table[o].trivial_assignment &&
             (copy_assignment_operator(o, c) || move_assignment_operator(o, c)))
             return false;
     }

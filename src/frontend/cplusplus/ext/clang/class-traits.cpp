@@ -187,7 +187,8 @@ bool semantic_analysis::clang_trivial_special_members(entity_index c)
         if (entity_table[o].kind == entity_kind::function &&
             (copy_assignment_operator(o, c) ||
              move_assignment_operator(o, c)) &&
-            !entity_table[o].constraint_unsatisfied && !declared_deleted(o) &&
+            !entity_table[o].constraint_unsatisfied &&
+            !entity_table[o].trivial_assignment && !declared_deleted(o) &&
             !declared_defaulted(o))
             return false;
     for (uint32_t i = 0; i < x.member_count; i++)
@@ -250,7 +251,8 @@ bool semantic_analysis::class_trivially_copyable(entity_index c, bool &known)
         if (entity_table[o].kind == entity_kind::function &&
             (copy_assignment_operator(o, c) ||
              move_assignment_operator(o, c)) &&
-            !entity_table[o].constraint_unsatisfied && !declared_deleted(o) &&
+            !entity_table[o].constraint_unsatisfied &&
+            !entity_table[o].trivial_assignment && !declared_deleted(o) &&
             !declared_defaulted(o))
             return false;
     owned_array<entity_index> classes;
