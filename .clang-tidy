@@ -1,28 +1,10 @@
-# The checks of doc/PLAN-cxx-style.md section 2, run by bench/cxx-lint.py
-# against bench/cxx-lint-baseline.json (counts per check and file may only
-# fall).  A check is here because the style requires what it reports.
+# The style's checks (doc/PLAN-cxx-style.md), run by bench/cxx-lint.py
+# against bench/cxx-lint-baseline.json: a count per check and file may only
+# fall.  Each migration of src/tools/refactor/migrate.sh adds its checks to
+# the list below in the commit that applies it (refactor.py --enforce), so
+# what it fixed stays fixed and what it left is counted.
 Checks: >
   -*,
-  modernize-use-nullptr,
-  modernize-use-using,
-  modernize-use-override,
-  modernize-use-bool-literals,
-  modernize-macro-to-enum,
-  modernize-redundant-void-arg,
-  google-readability-casting,
-  google-explicit-constructor,
-  cppcoreguidelines-pro-type-cstyle-cast,
-  cppcoreguidelines-pro-type-reinterpret-cast,
-  cppcoreguidelines-avoid-goto,
-  cppcoreguidelines-no-malloc,
-  cppcoreguidelines-avoid-non-const-global-variables,
-  readability-avoid-nested-conditional-operator,
-  readability-identifier-naming,
-  readability-simplify-boolean-expr,
-  readability-uppercase-literal-suffix,
-  readability-redundant-parentheses,
-  bugprone-undefined-memory-manipulation,
-  misc-non-private-member-variables-in-classes
 CheckOptions:
   readability-identifier-naming.ClassCase: CamelCase
   readability-identifier-naming.StructCase: CamelCase
@@ -34,6 +16,27 @@ CheckOptions:
   readability-identifier-naming.NamespaceCase: lower_case
   readability-identifier-naming.FunctionCase: lower_case
   readability-identifier-naming.MethodCase: lower_case
-  readability-identifier-naming.EnumConstantCase: CamelCase
-  readability-identifier-naming.ScopedEnumConstantCase: CamelCase
-  misc-non-private-member-variables-in-classes.IgnoreClassesWithAllMemberVariablesBeingPublic: true
+# The rules clang-tidy has no check for, as clang-query matchers
+# (clang-tidy --experimental-custom-checks, which bench/cxx-lint.py passes).
+CustomChecks:
+  - Name: no-conditional-operator
+    Query: |
+      match conditionalOperator().bind("x")
+    Diagnostic:
+      - BindName: x
+        Message: no conditional operator (PLAN-cxx-style 2.3); if/else, a switch, a table or a named helper
+        Level: Warning
+  - Name: module-namespace-function
+    Query: |
+      match functionDecl(hasDeclContext(translationUnitDecl()), unless(isMain()), unless(isExternC()), unless(isImplicit())).bind("x")
+    Diagnostic:
+      - BindName: x
+        Message: a function at global scope; it belongs in its module's namespace (PLAN-cxx-style C5)
+        Level: Warning
+  - Name: module-namespace-type
+    Query: |
+      match tagDecl(hasDeclContext(translationUnitDecl()), isDefinition(), unless(isImplicit())).bind("x")
+    Diagnostic:
+      - BindName: x
+        Message: a type at global scope; it belongs in its module's namespace (PLAN-cxx-style C5)
+        Level: Warning

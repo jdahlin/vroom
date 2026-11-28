@@ -204,6 +204,21 @@ def rewrite_files(args, files, fixdir):
         return ''.join(pool.map(one, enumerate(files)))
 
 
+def enforce(checks, jobs):
+    """The step's checks into .clang-tidy and their counts into the baseline,
+    in the step's commit: what it fixed stays fixed, what it left is counted."""
+    config = f'{R}/.clang-tidy'
+    with open(config) as f:
+        text = f.read()
+    for c in checks.split(','):
+        if f'\n  {c},\n' not in text:
+            text = text.replace('Checks: >\n  -*,\n', f'Checks: >\n  -*,\n  {c},\n', 1)
+    with open(config, 'w') as f:
+        f.write(text)
+    must(['python3', f'{R}/bench/cxx-lint.py', '--checks', checks, '--bless', '-j', str(jobs)], cwd=R)
+    must(['git', 'add', '.clang-tidy', 'bench/cxx-lint-baseline.json'], cwd=R)
+
+
 def tidy(args):
     if changed_files() and not args.dry_run:
         sys.exit('refactor: the tree has uncommitted changes: commit or set them aside first')
@@ -330,6 +345,8 @@ def tidy(args):
             run([tool('git-clang-format'), '-f', '--'] + touched, cwd=R)
     if not args.no_check and touched:
         check(args, mapping)
+    if getattr(args, 'enforce', None) and touched:
+        enforce(args.enforce, args.jobs)
     if args.commit and touched:
         line = 'bench/refactor.py ' + ' '.join(shlex.quote(a) for a in sys.argv[1:])
         tool_name = 'vcc-rewrite' if args.cmd == 'rewrite' else 'clang-tidy'
@@ -339,7 +356,10 @@ def tidy(args):
                f'Made by src/tools/refactor/migrate.sh with\n\n    {line}\n\n'
                f'After a rebase, rerun it instead of merging.  Checked: unity build,\n'
                f'cplusplus-check, defined symbols, vcc-same.py ({args.modes or "all modes"}),\n'
-               f'vcc-ctests.py --suite vcc.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n')
+               f'vcc-ctests.py --suite vcc.\n'
+               + (f'Enforced by {args.enforce} (.clang-tidy, bench/cxx-lint-baseline.json).\n'
+                  if getattr(args, 'enforce', None) else '')
+               + f'\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n')
         # the pre-commit hook may reformat a line clang-format left and abort
         # the commit: take its edits and commit again (the hook checks again)
         # (clang-format does not always settle in one pass: up to four tries)
@@ -366,6 +386,7 @@ def main():
         p.add_argument('--dry-run', action='store_true', help='count edits and findings, change nothing')
         p.add_argument('--rule-arg', action='append', help='an option for vcc-rewrite (--map=FILE)')
         p.add_argument('--reason', help='why: the commit message body')
+        p.add_argument('--enforce', help="checks that hold the step's result (.clang-tidy, the lint baseline)")
         p.add_argument('--title', help='the commit message title')
         p.add_argument('--then', help='a shell command run after the edits, before formatting')
     c = sub.add_parser('check')

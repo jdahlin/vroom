@@ -18,14 +18,15 @@ H='--headers=.*' # refactor.py keeps the edits under src/
 opts="-j ${JOBS:-8} --modes ${MODES:-c0,c2,x2} --commit $*"
 
 n=0
-# step KIND ARG TITLE REASON
+# step KIND ARG TITLE REASON [CHECKS]: CHECKS hold the step's result from
+# then on (.clang-tidy and the lint baseline, in the step's commit)
 step() {
 	n=$((n + 1))
 	[ $n -lt "$first" ] && return 0
 	echo "=== step $n: $1 $2"
 	case $1 in
 	patch) git am -q --3way "$here/patches/$2" ;;
-	tidy | rewrite) bench/refactor.py "$1" "$2" src "$H" $opts --title "$3" --reason "$4" ;;
+	tidy | rewrite) bench/refactor.py "$1" "$2" src "$H" $opts --title "$3" --reason "$4" ${5:+--enforce "$5"} ;;
 	namespace)
 		# the declarations of the tree as it is now, the module's map, then
 		# the renames and the wrap as one checked commit
@@ -40,7 +41,7 @@ step() {
 		bench/refactor.py rewrite rename src "$H" $opts --rule-arg="--map=$top/build/refactor/$2.map" \
 			--rule-arg="--module-files=$("$here/namespace.py" files-regex "$2")" \
 			--namespace "$2" --rename-map "build/refactor/$2.map" \
-			--then "$here/namespace.py wrap $2" --title "$3" --reason "$4" ;;
+			--then "$here/namespace.py wrap $2" --title "$3" --reason "$4" ${5:+--enforce "$5"} ;;
 	esac
 	echo "--- step $n done: $(git log -1 --format='%h %s')"
 }
@@ -64,7 +65,8 @@ step tidy modernize-use-nullptr \
 integer overloads and template deduction, and 0 hides that a pointer is
 meant.  nullptr has its own type and converts only to pointers
 (PLAN-cxx-style 2.3, Core Guidelines ES.47).  A token-for-token rewrite:
-the generated code cannot change, which vcc-same.py confirms."
+the generated code cannot change, which vcc-same.py confirms." \
+	"modernize-use-nullptr"
 
 step rewrite redundant-typedef \
 	"Drop the C typedef from struct, union and enum definitions" \
@@ -83,7 +85,8 @@ that can be a template (PLAN-cxx-style 2.3, Core Guidelines T.43).  The
 typedefs left after the previous step name a pointer, function or
 other existing type; the alias is the same type.  vcc-rewrite's rule,
 not clang-tidy's modernize-use-using, which prints the type again and
-drops the const of typedef const char *(*f)(...)."
+drops the const of typedef const char *(*f)(...)." \
+	"modernize-use-using"
 
 step rewrite named-casts \
 	"Use named casts instead of C-style casts" \
@@ -98,7 +101,8 @@ pointers or unrelated pointers, const_cast where only const goes, and
 const_cast of a static_cast or reinterpret_cast where both happen, so
 the dropped const stays visible.  (void)x stays.  Not clang-tidy's
 google-readability-casting, which wrote reinterpret_cast for casts that
-drop const and broke the parentheses of nested casts."
+drop const and broke the parentheses of nested casts." \
+	"cppcoreguidelines-pro-type-cstyle-cast,cppcoreguidelines-pro-type-reinterpret-cast"
 
 step rewrite struct-spelling \
 	"Write class types without the struct, union or enum keyword" \
@@ -118,7 +122,8 @@ PLAN-cxx-style 2.1, decision 2), so each name changes once.  A name
 whose rest would be a library name or keyword (ld_main) keeps it.  The
 PE and Mach-O linkers and the arm64 and x86-64 relocation code are
 parts of the same unity TU and move with it.  Symbols change only by
-the ld:: and the renames of the map, which the check verifies."
+the ld:: and the renames of the map, which the check verifies." \
+	"custom-module-namespace-function,custom-module-namespace-type,readability-identifier-naming"
 
 step namespace vir \
 	"Put VIR in namespace vir; its types in CamelCase" \
@@ -129,7 +134,8 @@ plain enums move with them and are written vir::VIR_OP_ADD outside the
 namespace until enum class (a later step).  A forward declaration of a
 VIR type in another module (struct vir_function; in codegen) becomes
 namespace vir { struct Function; }.  Symbols change only by vir:: and
-the map's renames, which the check verifies."
+the map's renames, which the check verifies." \
+	"custom-module-namespace-function,custom-module-namespace-type,readability-identifier-naming"
 
 step rewrite conditional-to-if \
 	"Replace the conditional operator with if/else" \
@@ -142,5 +148,6 @@ moving it changes nothing that is evaluated (no side effects in it, or
 none in the rest of the statement).  A statement under an unbraced if or
 case gets braces.  What is left is listed with its reason: macros, loop
 conditions, operands of && and ||, else-if conditions, class types.
-Last, so that its copies of the operands carry the earlier rewrites."
+Last, so that its copies of the operands carry the earlier rewrites." \
+	"custom-no-conditional-operator"
 echo "migrate: all $n steps done"

@@ -570,6 +570,56 @@ class Conditional : public MatchFinder::MatchCallback
         return name;
     }
 
+    // the type the value is converted to where it is used (an implicit
+    // conversion round it, or the variable it initializes): the local gets
+    // that type, so the use converts nothing
+    QualType converted_type(const ConditionalOperator *op)
+    {
+        DynTypedNode node = DynTypedNode::create(*op);
+        for (int depth = 0; depth < 8; depth++) {
+            auto ps = ctx->getParents(node);
+            if (ps.empty())
+                break;
+            DynTypedNode p = ps[0];
+            if (auto *ic = p.get<ImplicitCastExpr>()) {
+                if (ic->getCastKind() != CK_NoOp &&
+                    ic->getCastKind() != CK_LValueToRValue)
+                    return ic->getType();
+                node = p;
+                continue;
+            }
+            if (p.get<ParenExpr>()) {
+                node = p;
+                continue;
+            }
+            if (auto *vd = p.get<VarDecl>())
+                return vd->getType().getUnqualifiedType();
+            break;
+        }
+        return op->getType();
+    }
+
+    // a name declared by s itself (char c = x, d = c ? y : z;)
+    static bool uses_own_declaration(const Stmt *e, const Stmt *s)
+    {
+        auto *ds = dyn_cast<DeclStmt>(s);
+        if (!ds)
+            return false;
+        std::set<const Decl *> own(ds->decl_begin(), ds->decl_end());
+        std::function<bool(const Stmt *)> walk = [&](const Stmt *x) {
+            if (!x)
+                return false;
+            if (auto *r = dyn_cast<DeclRefExpr>(x);
+                r && own.count(r->getDecl()))
+                return true;
+            for (const Stmt *c : x->children())
+                if (walk(c))
+                    return true;
+            return false;
+        };
+        return walk(e);
+    }
+
     void hoist(const ConditionalOperator *op)
     {
         std::string why;
@@ -587,7 +637,11 @@ class Conditional : public MatchFinder::MatchCallback
                  "moving it would reorder side effects");
             return;
         }
-        QualType t = op->getType();
+        if (uses_own_declaration(op, s)) {
+            note(*sm, op->getBeginLoc(), "uses a name the statement declares");
+            return;
+        }
+        QualType t = converted_type(op);
         if (!scalar(t)) {
             note(*sm, op->getBeginLoc(), "not a scalar type");
             return;
