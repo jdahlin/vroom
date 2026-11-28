@@ -259,20 +259,26 @@ def tidy(args):
         unique = {(p, r['Offset'], r['Length']) for d in merged['Diagnostics']
                   for r in d.get('DiagnosticMessage', {}).get('Replacements') or []
                   for p in [os.path.realpath(os.path.join(SRC, r['FilePath']))] if editable(p)}
-        lines = {l for l in stdout.splitlines() if ': note: ' in l or ': warning: ' in l}
+        lines = {l for l in stdout.splitlines() if (': note: ' in l or ': warning: ' in l)}
         with open(report, 'w') as f:
             f.write(''.join(l + '\n' for l in sorted(lines)))
         print(f'refactor: dry run: {len(unique)} edits in {len({u[0] for u in unique})} files, '
               f'{len(lines)} findings ({report}); nothing changed')
         shutil.rmtree(fixdir, ignore_errors=True)
         return
+    # a place some TU vetoed (it had to keep the text there) is not edited
+    vetoes = set()
+    for line in stdout.splitlines():
+        if line.startswith('VETO '):
+            _, path, off = line.rsplit(' ', 2)
+            vetoes.add((os.path.realpath(os.path.join(SRC, path)), int(off)))
     # one edit per (real file, offset, length): a file reached by two spellings of
     # its path (a/../b.cpp) would otherwise be edited twice at shifted offsets
     merged_reps, conflicts = {}, 0
     for d in merged['Diagnostics']:
         for r in d.get('DiagnosticMessage', {}).get('Replacements') or []:
             path = os.path.realpath(os.path.join(SRC, r['FilePath']))
-            if not editable(path):
+            if not editable(path) or (path, r['Offset']) in vetoes:
                 continue
             key = (path, r['Offset'], r['Length'])
             if key in merged_reps and merged_reps[key]['ReplacementText'] != r['ReplacementText']:

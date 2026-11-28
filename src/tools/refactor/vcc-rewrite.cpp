@@ -923,11 +923,14 @@ class StructSpelling : public MatchFinder::MatchCallback
         // the type must be declared before this use, or `struct X *p` declares it
         const TagDecl *first = decl->getFirstDecl();
         if (!sm.isBeforeInTranslationUnit(first->getLocation(), begin) ||
-            first->getBeginLoc() == begin)
+            first->getBeginLoc() == begin) {
+            veto(sm, begin); // here this use declares the type
             return;
-        if (hidden(decl, m.Context)) {
+        }
+        if (hidden(decl, m.Context) || local_named(m, *tl, decl->getName())) {
             note(sm, begin,
                  ("'" + decl->getName() + "' is also an ordinary name").str());
+            veto(sm, begin);
             return;
         }
         // remove the keyword and the blanks after it
@@ -942,6 +945,53 @@ class StructSpelling : public MatchFinder::MatchCallback
     }
 
   private:
+    // another TU may see this header differently (include order, macros):
+    // an edit applies only where no TU had to keep the keyword
+    void veto(const SourceManager &sm, SourceLocation at)
+    {
+        if (at.isMacroID())
+            return;
+        llvm::outs() << "VETO " << sm.getFilename(at) << " "
+                     << sm.getFileOffset(at) << "\n";
+    }
+
+    // a local or a parameter of the name in the enclosing function hides the type there
+    bool local_named(const MatchFinder::MatchResult &m, const TypeLoc &tl,
+                     llvm::StringRef name)
+    {
+        DynTypedNode node = DynTypedNode::create(tl);
+        for (int depth = 0; depth < 300; depth++) {
+            auto ps = m.Context->getParents(node);
+            if (ps.empty())
+                return false;
+            node = ps[0];
+            if (auto *fd = node.get<FunctionDecl>()) {
+                for (auto *p : fd->parameters())
+                    if (p->getIdentifier() && p->getName() == name)
+                        return true;
+                if (!fd->hasBody())
+                    return false;
+                return has_local(fd->getBody(), name);
+            }
+        }
+        return false;
+    }
+
+    static bool has_local(const Stmt *s, llvm::StringRef name)
+    {
+        if (!s)
+            return false;
+        if (auto *ds = dyn_cast<DeclStmt>(s))
+            for (auto *d : ds->decls())
+                if (auto *v = dyn_cast<VarDecl>(d);
+                    v && v->getIdentifier() && v->getName() == name)
+                    return true;
+        for (const Stmt *c : s->children())
+            if (has_local(c, name))
+                return true;
+        return false;
+    }
+
     bool hidden(const TagDecl *decl, ASTContext *ctx)
     {
         auto *dc = decl->getDeclContext()->getRedeclContext();
