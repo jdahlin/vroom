@@ -477,6 +477,9 @@ class c_lowering
     uint32_t guard_object(uint32_t symbol, qualified_type object,
                           entity_index destructor, token_index at,
                           owned_array<uint32_t> &out);
+    void guard_element(uint32_t lvalue, qualified_type element, token_index at,
+                       owned_array<uint32_t> &stmts,
+                       owned_array<uint32_t> &aggregate_guards);
     uint32_t guard_subobject(uint32_t lvalue, qualified_type object,
                              entity_index destructor, token_index at,
                              owned_array<uint32_t> &out);

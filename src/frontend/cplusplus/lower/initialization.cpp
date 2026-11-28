@@ -197,6 +197,31 @@ uint32_t c_lowering::zero_in_place(const semantic_node &x,
     return cast(call, void_type, AST_CAST_VOID);
 }
 
+/* [dcl.init.aggr]/9, [except.ctor]/3: "If the initialization of an element ... exits via an exception,
+   the elements already initialized are destroyed": the guard of the element the glvalue names, a class
+   object with a destructor, declared before the full-expression (a cleanup variable inside the
+   expression's statements is not in the walker's scopes) and set in stmts after the element's
+   initialization; the caller clears the guards once the whole aggregate is initialized
+   ([dcl.init.list]/5 for the array behind an initializer_list) */
+void c_lowering::guard_element(uint32_t lvalue, qualified_type element,
+                               token_index at, owned_array<uint32_t> &stmts,
+                               owned_array<uint32_t> &aggregate_guards)
+{
+    qualified_type object;
+    entity_index destructor = element_destructor(element, object);
+    if (!destructor || element_count(element, object) ||
+        record(element).kind != type_kind::class_type)
+        return;
+    uint32_t guard = guard_temporary(element, destructor, at);
+    if (!guard)
+        return;
+    ast_qualified_type vp = pointer_to(void_type), t = type(element, at);
+    stmts.append(c_statement(c, assign(vp, c_variable(c, guard, vp),
+                                       cast(address_of(lvalue, pointer_to(t)),
+                                            vp, AST_CAST_POINTER_TO_POINTER))));
+    aggregate_guards.append(guard);
+}
+
 bool c_lowering::piecewise_initializer(uint32_t n) const
 {
     const semantic_node &x = node(n);
@@ -242,6 +267,7 @@ uint32_t c_lowering::initialize_list_into(uint32_t object,
     if (x.kind == semantic_kind::initializer_list) {
         checked_span<const uint32_t> items = analysis.semantics.items(x.first);
         owned_array<uint32_t> stmts;
+        owned_array<uint32_t> aggregate_guards;
         if (record(object_type).kind == type_kind::class_type) {
             entity_index ce = record(object_type).entity;
             const entity &k = analysis.entity_table[ce];
@@ -269,7 +295,12 @@ uint32_t c_lowering::initialize_list_into(uint32_t object,
                 if (!one)
                     return 0;
                 stmts.append(c_statement(c, one));
+                guard_element(
+                    ast_builder_member(c, object, c_fields[member], mt), m.type,
+                    x.at, stmts, aggregate_guards);
             }
+            for (uint32_t g : aggregate_guards)
+                stmts.append(c_statement(c, guard_clear(g)));
             return statement_expression(void_type, block(stmts));
         }
         if (record(object_type).kind == type_kind::array) {
@@ -288,7 +319,12 @@ uint32_t c_lowering::initialize_list_into(uint32_t object,
                 if (!one)
                     return 0;
                 stmts.append(c_statement(c, one));
+                uint32_t again = make(AST_NODE_INDEX, elem_t, base, idx, 0, 0,
+                                      AST_NODE_FLAG_LVALUE);
+                guard_element(again, et, x.at, stmts, aggregate_guards);
             }
+            for (uint32_t g : aggregate_guards)
+                stmts.append(c_statement(c, guard_clear(g)));
             return statement_expression(void_type, block(stmts));
         }
     }
