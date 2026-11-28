@@ -2797,9 +2797,13 @@ void semantic_analysis::array_element_pointer(const constant_evaluation &state,
         if (pass)
             n = state.elements.size();
         for (size_t i = 0; i < n; i++) {
-            const constant_value *held = &state.objects[i].value;
+            /* the objects, then the elements of arrays: index only the
+               table this pass walks */
+            const constant_value *held = nullptr;
             if (pass)
                 held = &state.elements[i];
+            else
+                held = &state.objects[i].value;
             const constant_value &a = *held;
             if (a.kind != constant_value_kind::array || index < a.first ||
                 index >= a.first + a.count)
