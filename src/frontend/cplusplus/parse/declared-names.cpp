@@ -188,8 +188,13 @@ void declared_names::declare_in(scope_index in, uint32_t name, name_kind kind,
                 kind = name_kind::function_template;
     scopes[in].declarations.append({name, kind, region, dependent});
     journal.append(in.index());
-    if (scopes[in].kind == scope_kind::class_ && is_template_kind(kind))
+    if (scopes[in].kind == scope_kind::class_ && is_template_kind(kind)) {
         assume_member_template(name, kind == name_kind::variable_template);
+        if (kind == name_kind::template_name)
+            member_template_names[name] |= 4u;
+        else
+            member_template_names[name] |= 8u;
+    }
 }
 
 void declared_names::assume_member_template(uint32_t name, bool variable)
@@ -215,6 +220,12 @@ bool declared_names::declared_as_member_variable_template(uint32_t name) const
 {
     return name < member_template_names.size() &&
            (member_template_names[name] & 2u) != 0;
+}
+
+bool declared_names::declared_only_as_member_type_template(uint32_t name) const
+{
+    return name < member_template_names.size() &&
+           (member_template_names[name] & (4u | 8u)) == 4u;
 }
 
 void declared_names::declare_template_parameter(uint32_t name, name_kind kind)

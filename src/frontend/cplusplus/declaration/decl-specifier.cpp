@@ -153,8 +153,16 @@ name_class classify(parser &p, unsigned ahead, unsigned *length,
         }
         unsigned after = i + 1;
         bool arguments = false;
+        /* a member of a type the parser cannot look into that is not
+           dependent (an alias of a specialization), so written without
+           template: [temp.names]/2 makes it a template-name when lookup
+           finds a template, and a name that classes declare only as member
+           class or alias templates is taken to be one, naming a type */
+        bool member_type_template =
+            opaque && !dependent &&
+            p.names.declared_only_as_member_type_template(name);
         if (p.at(preprocessing_op_or_punc::LESS, after) &&
-            ((opaque && template_keyword) ||
+            ((opaque && (template_keyword || member_type_template)) ||
              (!opaque &&
               p.names_template(kind, qualified, template_keyword)))) {
             unsigned end = p.angle_group_end(after);
@@ -174,7 +182,7 @@ name_class classify(parser &p, unsigned ahead, unsigned *length,
                    immediately contains a nested-name-specifier that depends
                    on a template parameter, the identifier or
                    simple-template-id is implicitly assumed to name a type" */
-                if (!dependent) {
+                if (!dependent && !(member_type_template && arguments)) {
                     *length = after - ahead;
                     return name_class::unknown;
                 }
@@ -208,6 +216,8 @@ name_class classify(parser &p, unsigned ahead, unsigned *length,
         }
         *length = after - ahead;
         if (opaque) {
+            if (member_type_template && arguments)
+                return name_class::type;
             if (!dependent)
                 return name_class::unknown;
             return name_class::dependent;
@@ -882,7 +892,11 @@ node_index parser::simple_type_specifier_with_name()
     if (at(preprocessing_op_or_punc::LESS)) {
         bool is_template_id;
         if (qualifier && !known)
-            is_template_id = template_keyword;
+            /* (or one classify() took for a member type template) */
+            is_template_id =
+                template_keyword ||
+                (!qualifier_dependent &&
+                 names.declared_only_as_member_type_template(name));
         else
             is_template_id =
                 names_template(kind, qualifier != 0, template_keyword);
