@@ -6,6 +6,7 @@ auto_tune_test
 baker_mix
 base64_test
 base_c_test
+bench_sort
 bit_pack_test
 bit_permute_test
 blockwise_combine_test
@@ -106,6 +107,8 @@ shuffle4_test
 sign_test
 skeleton_test
 slide_up_down_test
+sort_test
+sort_unit_test
 stats_test
 stream_file_test
 stream_triad

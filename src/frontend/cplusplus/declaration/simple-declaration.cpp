@@ -714,11 +714,19 @@ semantic_analysis::static_assert_declaration(StaticAssertDeclaration n)
         return not_supported_because(n, "dcl.pre",
                                      "a static_assert of unexpected shape");
     bool constant = false, value = false;
+    unsigned temporaries_before = constant_only_temporaries;
     constant_only++;
     analysis_result r = bool_constant_expression(n, n[2], constant, value);
     constant_only--;
     if (r != analysis_result::well_formed)
         return r;
+    /* (a member of a temporary let through for the evaluator, which may
+       be wrong about it: only a true assertion is believed) */
+    if (constant_only_temporaries != temporaries_before &&
+        (!constant || !value))
+        return not_supported_because(
+            n, "class.temporary",
+            "a static_assert on a temporary's member that does not hold");
     if (!constant && constant_stop == 3 && evaluation_rule_note()) {
         char text[256];
         snprintf(text, sizeof text,
@@ -2294,6 +2302,19 @@ analysis_result semantic_analysis::declare_with_initializer(
             t.kind == type_kind::array && !t.bound_known;
     }
     uint32_t calls_before = constexpr_calls;
+    /* [dcl.constexpr]/10: a constexpr variable of scalar type at namespace
+       or class scope is initialized by a constant expression, its value
+       folded below (or the declaration is ill-formed): its temporaries live
+       only in the constant evaluation, as a static_assert's */
+    unsigned constant_scalar = 0;
+    if (s.constexpr_ && !entity_table[declared_entity].automatic &&
+        !function_state.active &&
+        (is_arithmetic(type) ||
+         type_table[type.unqualified()].kind == type_kind::enumeration))
+        constant_scalar = 1;
+    scoped_value<unsigned> constant_initializer(
+        constant_only, constant_only + constant_scalar);
+    unsigned temporaries_before = constant_only_temporaries;
     if (supplied) {
         /* an initializer analysis made, "= E" ([stmt.ranged]/1) */
         expression_meaning given = *supplied;
@@ -2438,6 +2459,14 @@ analysis_result semantic_analysis::declare_with_initializer(
             }
         }
     }
+    /* (a value not folded, a 128-bit one, is lowered as written, with the
+       temporaries constant_only let through; one the evaluator calls not
+       constant may be an error of ours) */
+    if (constant_only_temporaries != temporaries_before && value.node &&
+        semantics[value.node].kind != semantic_kind::constant)
+        return not_supported_because(
+            declaration, "class.temporary",
+            "a constexpr initializer with temporaries that is not folded");
     const struct type record = type_table[type.unqualified()];
     /* [basic.def]/5: "In the definition of an object, the type of that
        object shall not be an incomplete type" */

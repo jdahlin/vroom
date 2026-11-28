@@ -6242,6 +6242,9 @@ class semantic_analysis
     /* a static_assert's condition is analysed: its temporaries live only in
        the constant evaluation, nothing is lowered for them */
     unsigned constant_only = 0;
+    /* the temporaries member_access let through for constant_only: an
+       initializer lowered as written may not have any */
+    unsigned constant_only_temporaries = 0;
     /* a candidate's declaration is instantiated ([temp.over]/1): an
        invalid type or expression in it is a deduction failure
        ([temp.deduct]/8), not an error (its diagnostics are taken back);
