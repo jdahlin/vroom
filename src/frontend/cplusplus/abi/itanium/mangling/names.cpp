@@ -248,16 +248,21 @@ bool itanium_mangler::unqualified_name(entity_index e, bool as_type)
     if (!unqualified_name_without_tags(e, as_type))
         return false;
     abi_tags(e);
-    /* [impl.clang] enable_if(true, ...): the vendor qualifier
-       "U <source-name> <template-args>" of its condition */
-    if (analysis.entity_table[e].gnu_flags & gnu_enable_if) {
-        enc.write(terminal::U_vendor_qualifier);
-        enc.write(terminal::a9enable_if_attribute);
-        enc.write(terminal::I_template_args);
-        expr_primary_value(fundamental_type::bool_, false, 1);
-        enc.write(terminal::E_end);
-    }
     return true;
+}
+
+/* [impl.clang] a function with enable_if(true, ...): the vendor qualifier
+   "U <source-name> <template-args>" of its condition, between the
+   function's <name> and its <bare-function-type> */
+void itanium_mangler::enable_if_qualifier(entity_index e)
+{
+    if (!(analysis.entity_table[e].gnu_flags & gnu_enable_if))
+        return;
+    enc.write(terminal::U_vendor_qualifier);
+    enc.write(terminal::a9enable_if_attribute);
+    enc.write(terminal::I_template_args);
+    expr_primary_value(fundamental_type::bool_, false, 1);
+    enc.write(terminal::E_end);
 }
 
 /* [abi:mangle.abi-tag]:

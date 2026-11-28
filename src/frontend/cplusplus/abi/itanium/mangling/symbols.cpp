@@ -100,6 +100,7 @@ bool itanium_mangler::encoding(entity_index e)
         return false;
     if (x.kind == entity_kind::variable)
         return true;
+    enable_if_qualifier(e);
     if (!bare_function_type(x.type))
         return false;
     if (x.kind == entity_kind::function && x.first_declaration && x.enclosing &&
@@ -220,6 +221,7 @@ bool itanium_mangler::encoding_of_specialization(entity_index e)
     /* a variable template's specialization: <data name> */
     if (table[e].kind == entity_kind::variable)
         return true;
+    enable_if_qualifier(e);
     qualified_type pattern = table[pattern_of].type;
     encoding_template = pattern_of;
     /* (a constructor or conversion function template's has none:

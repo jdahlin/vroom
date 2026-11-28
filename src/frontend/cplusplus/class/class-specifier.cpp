@@ -2552,6 +2552,10 @@ analysis_result semantic_analysis::member_declarator(
             if (!same_parameters(type_table, x.type.unqualified(),
                                  type.unqualified()))
                 continue;
+            /* [ext:gnu_attributes] [impl.clang] a function with clang's
+               enable_if is another than one without */
+            if ((x.gnu_flags ^ m.gnu_flags) & gnu_enable_if)
+                continue;
             /* conversion functions to different types have different
                names ([class.conv.fct]/1), here one */
             if (m.conversion_function && x.type != type)
@@ -2663,7 +2667,8 @@ analysis_result semantic_analysis::member_declarator(
         entity_table[e].defined = definition;
         /* [ext:gnu_attributes] its symbol's */
         entity_table[e].gnu_flags |=
-            m.gnu_flags & (gnu_function_symbol_flags | gnu_inline_flags);
+            m.gnu_flags &
+            (gnu_function_symbol_flags | gnu_inline_flags | gnu_enable_if);
         entity_table[e].abi_tag = m.abi_tag;
         diagnose_if_declared(declaration, e);
         if (m.operator_function) {
