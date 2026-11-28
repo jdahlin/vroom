@@ -562,12 +562,15 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
         const token &t = tokens[n[0].token()];
         if (t.kind == token_kind::identifier) {
             entity_index e = lookup(tokens.identifier(n[0].token()));
-            if (e && entity_table[e].kind == entity_kind::class_type)
+            if (e && entity_table[e].kind == entity_kind::class_type) {
                 class_named = e;
-            else if (e && (entity_table[e].kind == entity_kind::typedef_name ||
-                           entity_table[e].kind == entity_kind::enumeration)) {
+                used(n[0].token(), e);
+            } else if (e &&
+                       (entity_table[e].kind == entity_kind::typedef_name ||
+                        entity_table[e].kind == entity_kind::enumeration)) {
                 named = entity_table[e].type.unqualified();
                 named_cv = entity_table[e].type.cv();
+                used(n[0].token(), e);
             }
         } else if (t.kind == token_kind::keyword) {
             simple_type_keywords k;

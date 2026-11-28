@@ -2522,8 +2522,25 @@ class semantic_analysis
         token_index at = 0;
         entity_index entity = 0;
         SyntaxRef declaration = 0;
+        /* the name is the one a declaration of the entity declares, not a
+           use (vref's bindings; not one of the lookup claims) */
+        bool declares = false;
     };
     owned_array<name_use> name_uses;
+    /* the uses an instantiation's analysis made of the pattern's tokens,
+       which name_uses does not keep (its claims are the pattern's): kept
+       here when keep_instantiation_uses is set (-fcxx-dump=bindings) */
+    bool keep_instantiation_uses = false;
+    owned_array<name_use> instantiation_uses;
+    /* name_uses back to its first count elements, the rest kept in
+       instantiation_uses if asked for */
+    void drop_instantiation_uses(size_t count)
+    {
+        if (keep_instantiation_uses)
+            for (size_t i = count; i < name_uses.size(); i++)
+                instantiation_uses.append(name_uses[i]);
+        name_uses.resize(count);
+    }
 
     /* the syntax tree analysed */
     const parser &parsed() const
@@ -3104,6 +3121,17 @@ class semantic_analysis
         u.at = at;
         u.entity = e;
         u.declaration = current_declaration;
+        name_uses.append(u);
+    }
+    /* record the name a declaration of e declares at (name_uses, declares:
+       what -fcxx-dump=bindings writes for vref) */
+    void declared_at(token_index at, entity_index e)
+    {
+        name_use u;
+        u.at = at;
+        u.entity = e;
+        u.declaration = current_declaration;
+        u.declares = true;
         name_uses.append(u);
     }
     /* [basic.link]/7: a function declared in a block, or a variable

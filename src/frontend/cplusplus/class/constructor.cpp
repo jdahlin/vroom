@@ -935,6 +935,10 @@ analysis_result semantic_analysis::special_member_declarator(
     x.exceptions = resolved_exceptions(m.exceptions, type, m.gnu_flags);
     x.nonstatic_member = true;
     x.special = kind;
+    /* [class.ctor]/1, [class.dtor]/1: the declarator-id is the class's
+       injected-class-name (vref's bindings rename it with the class) */
+    if (m.id)
+        used(m.id, c);
     /* [ext:gnu_attributes] its symbol's */
     x.gnu_flags = m.gnu_flags & (gnu_function_symbol_flags | gnu_enable_if);
     if (m.enable_if)
@@ -1028,6 +1032,9 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
             n, "dcl.fct.def.default",
             "a defaulted special member with a qualified or missing name, "
             "cv-qualifier, alignment or GNU attribute");
+    /* [class.ctor]/1, [class.dtor]/1: the injected-class-name */
+    if (m.id)
+        used(m.id, c);
     for (const parameter_meaning &parameter : function_parameters)
         if (parameter.default_argument)
             return not_supported_because(

@@ -72,6 +72,7 @@ arm64)
 	build vcc
 	build vref
 	step vref python3 bench/vref-test.py --bin-dir "$BUILD"
+	step vref-bindings python3 bench/vref-bindings.py --bin-dir "$BUILD"
 	step runtime-exceptions python3 bench/test-runtime-exceptions.py
 	# __has_builtin, typed calls, -c and constant folding per language and target against the known list
 	step builtin-consistency python3 bench/vcc-builtins.py --check-consistency --vpp "$BUILD/vpp"

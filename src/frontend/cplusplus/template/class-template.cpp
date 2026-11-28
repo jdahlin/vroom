@@ -179,6 +179,7 @@ semantic_analysis::class_template_definition(SyntaxRef n, SyntaxRef specifier)
         record.first_parameter = first;
         entity_table[d.entity].defined = true;
         entity_table.add_declaration(d.entity, n);
+        declared_at(head_name.token(), d.entity);
         return analysis_result::well_formed;
     }
     /* [temp.param]/14: "If a template-parameter of a class template ...
@@ -224,6 +225,7 @@ semantic_analysis::class_template_definition(SyntaxRef n, SyntaxRef specifier)
     }
     record.name = held;
     function_templates.append(record);
+    declared_at(head_name.token(), t);
     return analysis_result::well_formed;
 }
 
