@@ -74,10 +74,13 @@ analysis_result semantic_analysis::concept_id(SyntaxRef n, template_ref ct,
 {
     owned_array<template_argument> arguments;
     analysis_result r = template_id_arguments(n, ct, arguments);
-    /* [temp.constr.normal]/1.4, [temp.constr.atomic]/3: a failure to
-       substitute a concept-id's arguments is an invalid type or expression
-       of the atomic constraint that holds it: the caller that checks the
-       constraint (constraint_satisfied) takes it back as "not satisfied" */
+    /* [temp.constr.normal]/1.4: a concept-id's arguments are substituted
+       into the normal form's atomic constraints, each only where it is
+       checked; formed here as a whole, a failure is not known to be one */
+    if (r == analysis_result::ill_formed && substituting)
+        return not_supported_because(
+            n, "temp.constr.normal",
+            "a concept-id whose argument substitution failed");
     if (r != analysis_result::well_formed)
         return r;
     if (dependent_arguments(arguments))
