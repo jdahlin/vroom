@@ -1055,6 +1055,14 @@ semantic_analysis::function_definition(FunctionDefinition definition)
         return not_supported_because(
             n, "dcl.fct.def.general",
             "a function definition with only attributes");
+    /* [dcl.attr.grammar]/4: an attribute leading_gnu_attributes did not
+       pass over appertains to the function, and there are no rules for
+       what it changes */
+    if (tail[0].is(syntax_kind::attribute_specifier_seq,
+                   syntax_kind::attribute_specifier))
+        return not_supported_because(
+            n, "dcl.attr",
+            "leading attributes that are not ones without effect");
     if (!tail[0].is(syntax_kind::decl_specifier_seq))
         /* [class.mem]/12: a constructor or destructor (or a conversion
            function) defined outside its class */
