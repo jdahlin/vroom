@@ -243,11 +243,11 @@ def wrap_file(path, ns, write=True):
                 comment = '*/' not in t
             elif t.startswith('/*'):
                 comment = '*/' not in t
-            elif t and not t.startswith(('#', '//')):
+            elif not t.startswith(('#', '//')) and '{' in t:
                 code = True
                 break
         if not code:
-            return False  # nothing but main(): the file stays global
+            return False  # no definition besides main(), at most prototypes: stays global
     if not write:
         return True
     # a header (or a part, .cpp) included after code at top level would land inside the
