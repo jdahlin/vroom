@@ -2386,7 +2386,7 @@ static void *lex_prefetch_thread_run(void *arg)
             }
         }
     }
-    return NULL;
+    /* not reached: the loop above never ends */
 }
 
 #define LEX_PREFETCH_STACK ((size_t)256 << 10)

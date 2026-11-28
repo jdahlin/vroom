@@ -370,7 +370,7 @@ static void *thread_main(void *arg)
         idle_top = t;
         nidle++;
     }
-    return NULL;
+    /* not reached: the loop above never ends */
 }
 
 /* ---------------- loops ---------------- */
