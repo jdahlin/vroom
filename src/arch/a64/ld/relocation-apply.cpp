@@ -265,6 +265,10 @@ VPRIV void a64_ld_input_section_relocate(struct ld_context *ctx, uint32_t si,
                 (uint32_t)(((uint64_t)v & 3) << 29 |
                            (((uint64_t)v >> 2) & 0x7ffff) << 5));
             break;
+        /* a thread-local's offset in the thread block (-g's location) */
+        case R_AARCH64_TLS_DTPREL64:
+            ld_u64_store(loc, t.address - ctx->layout.tls_start);
+            break;
         case R_AARCH64_TLSLE_ADD_TPREL_HI12:
             v = (int64_t)(t.address - ctx->layout.tls_thread_pointer);
             if (!ctx->layout.has_tls || v < 0 || v >= 1 << 24)

@@ -29,6 +29,7 @@ static uint32_t ld_relocation_width(uint32_t type, uint16_t machine)
         return 0;
     case R_AARCH64_ABS64:
     case R_AARCH64_PREL64:
+    case R_AARCH64_TLS_DTPREL64:
         return 8;
     case R_AARCH64_ABS16:
     case R_AARCH64_PREL16:
