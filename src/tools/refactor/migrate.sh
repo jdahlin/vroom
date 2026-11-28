@@ -13,7 +13,7 @@ first=${1:-1}
 [ $# -gt 0 ] && shift
 [ "$1" = "--" ] && shift
 here=src/tools/refactor
-H='--headers=/src/(include/)?[^/]+/'
+H='--headers=.*'   # refactor.py keeps the edits under src/
 opts="-j ${JOBS:-8} --modes ${MODES:-c0,c2,x2} --commit $*"
 
 n=0

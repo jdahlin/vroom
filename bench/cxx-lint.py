@@ -34,7 +34,7 @@ def findings(paths, jobs):
     files = [e['file'] for e in json.load(open(db))
              if e['file'].endswith('.cpp') and any(e['file'].startswith(os.path.abspath(p).rstrip('/') + '/') for p in paths)]
     out = subprocess.run([tool('run-clang-tidy'), '-p', R, '-j', str(jobs), '-quiet',
-                          '-clang-tidy-binary', tool('clang-tidy'), '-header-filter', f'^{SRC}/', *files],
+                          '-clang-tidy-binary', tool('clang-tidy'), '-header-filter', '.*', *files],
                          cwd=R, capture_output=True, text=True).stdout
     seen = set()
     counts = collections.Counter()
@@ -42,7 +42,10 @@ def findings(paths, jobs):
         m = WARNING.match(line.strip())
         if not m:
             continue
-        path = os.path.relpath(os.path.realpath(os.path.join(SRC, m['file'])), R)
+        real = os.path.realpath(os.path.join(SRC, m['file']))
+        if os.path.relpath(real, SRC).startswith('..'):
+            continue  # a system or generated header
+        path = os.path.relpath(real, R)
         for check in m['checks'].split(','):
             key = (check, path, m['line'], m['col'])
             if key not in seen:

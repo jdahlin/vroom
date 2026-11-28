@@ -58,6 +58,12 @@ def must(argv, **kw):
     return r
 
 
+def editable(path):
+    """Sources under src/ only: not the system's headers, not generated ones."""
+    rel = os.path.relpath(path, SRC)
+    return not rel.startswith('..') and not rel.startswith('test/') and os.path.exists(path)
+
+
 def changed_files():
     out = subprocess.run(['git', 'status', '--porcelain', '--untracked-files=no'], cwd=R,
                          capture_output=True, text=True, check=True).stdout
@@ -179,7 +185,7 @@ def rewrite_files(args, files, fixdir):
     def one(item):
         i, path = item
         cmd = [REWRITE, args.checks, '-p', R, f'--export-fixes={fixdir}/{i}.yaml',
-               f'--header-filter={args.headers or "^$"}', *(args.rule_arg or []), path]
+               f'--header-filter={args.headers or ".*"}', *(args.rule_arg or []), path]
         return subprocess.run(cmd, capture_output=True, text=True).stdout
 
     with ThreadPoolExecutor(args.jobs) as pool:
@@ -206,7 +212,7 @@ def tidy(args):
             config['CheckOptions'] = dict(kv.split('=', 1) for kv in args.options.split(','))
         cmd = [tool('run-clang-tidy'), '-p', R, '-j', str(args.jobs), '-quiet',
                '-clang-tidy-binary', shutil.which(tool('clang-tidy')),
-               '-config', json.dumps(config), '-header-filter', args.headers or '^$',
+               '-config', json.dumps(config), '-header-filter', args.headers or '.*',
                '-export-fixes', fixdir, *files]
         stdout = run(cmd, capture_output=True, text=True).stdout
     report = f'{WORK}/findings.txt'
@@ -236,8 +242,9 @@ def tidy(args):
                       if not d.get('DiagnosticMessage', {}).get('Replacements'))
     edits = sum(len(d.get('DiagnosticMessage', {}).get('Replacements') or []) for d in merged['Diagnostics'])
     if args.dry_run:
-        unique = {(os.path.realpath(os.path.join(SRC, r['FilePath'])), r['Offset'], r['Length']) for d in merged['Diagnostics']
-                  for r in d.get('DiagnosticMessage', {}).get('Replacements') or []}
+        unique = {(p, r['Offset'], r['Length']) for d in merged['Diagnostics']
+                  for r in d.get('DiagnosticMessage', {}).get('Replacements') or []
+                  for p in [os.path.realpath(os.path.join(SRC, r['FilePath']))] if editable(p)}
         lines = {l for l in stdout.splitlines() if ': note: ' in l or ': warning: ' in l}
         with open(report, 'w') as f:
             f.write(''.join(l + '\n' for l in sorted(lines)))
@@ -251,6 +258,8 @@ def tidy(args):
     for d in merged['Diagnostics']:
         for r in d.get('DiagnosticMessage', {}).get('Replacements') or []:
             path = os.path.realpath(os.path.join(SRC, r['FilePath']))
+            if not editable(path):
+                continue
             key = (path, r['Offset'], r['Length'])
             if key in merged_reps and merged_reps[key]['ReplacementText'] != r['ReplacementText']:
                 conflicts += 1
@@ -321,7 +330,7 @@ def main():
     w.add_argument('checks', metavar='rule')
     for p in (t, w):
         p.add_argument('paths', nargs='*')
-        p.add_argument('--headers', help='edit headers matching this regex too (-header-filter)')
+        p.add_argument('--headers', help='edit only headers matching this regex (default: every header under src/)')
         p.add_argument('--options', help='CheckOptions as K=V,K=V')
         p.add_argument('--no-check', action='store_true')
         p.add_argument('--commit', action='store_true')
