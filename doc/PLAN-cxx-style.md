@@ -153,9 +153,8 @@ line on each rebase.
 
 ## 5. Decisions needed
 
-1. **Function names**: snake_case `noun_verb` (this plan) or CamelCase /
-   camelBack as LLVM?  Recommended: snake_case; it is today's, and the
-   noun-first order is what makes them sort.
+1. **Function names**: decided 2026-11-28: snake_case `noun_verb`, as
+   today (section 2.1); only types become CamelCase.
 2. **Namespaces per module** (C5) before CamelCase types (C6), or types
    first with the prefix (`LdSymbol`, then `ld::Symbol`)?  Recommended:
    namespaces first, so each name changes once.
