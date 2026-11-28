@@ -64,6 +64,28 @@ to its module; a namespace per module does the same job and gives it to the
 compiler.  Moving to namespaces is the step that makes the prefix
 redundant, so names change once, not twice.
 
+### 2.1a `struct` or `class`
+
+The two keywords differ only in default access; the choice says what kind
+of type it is (Core Guidelines C.2 and C.8, LLVM, Google):
+
+- **`struct`**: a plain record whose members are all public and may each
+  take any value independently: a token, a relocation, a symbol table row,
+  options.  It may have constructors, comparison and small helpers that
+  establish no invariant.  Most of today's types are this, and stay `struct`.
+- **`class`**: a type with an invariant between its members (a buffer's
+  size never above its capacity, a table's index in step with its
+  entries), so the members are `private` and only member functions change
+  them: owners, containers, arenas, caches, the contexts that hold state.
+- One rule a tool can check: a type with a `private` or `protected`
+  member is a `class`; a `class` has at least one; a `struct` has neither
+  (`cppcoreguidelines-non-private-member-variables-in-classes` and a
+  matcher for the rest).
+
+So no blanket migration from `struct` to `class`: a type becomes a `class`
+in the step that gives it private members and the functions that keep its
+invariant (C7, `init`/`free` pairs and the `ctx` structs first).
+
 ### 2.2 Library
 
 - **No C++ standard library headers** (rule 3, `-nostdinc++`): build time,
