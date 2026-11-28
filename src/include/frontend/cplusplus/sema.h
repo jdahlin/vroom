@@ -545,6 +545,11 @@ const uint32_t gnu_function_symbol_flags =
 /* visibility("hidden") and visibility("default") */
 const uint32_t gnu_visibility_flags =
     gnu_hidden_visibility | gnu_default_visibility;
+/* the attributes a class template's declaration (not its definition) may
+   carry without effect: libc++'s _LIBCPP_HIDE_FROM_ABI on struct */
+const uint32_t gnu_class_template_declaration_flags =
+    gnu_visibility_flags | gnu_exclude_from_explicit_instantiation |
+    gnu_abi_tag;
 /* noinline, always_inline and noreturn, which lowering gives a member
    function or function template's specialization as a non-member's */
 const uint32_t gnu_inline_flags =

@@ -184,11 +184,9 @@ node_index parser::parameter_declaration()
        parameter it may be and what it means are the analysis's
        ([dcl.fct]/6 of C++23: the first parameter of a member function) */
     if (at(standard_keyword::this_)) {
-        /* only the first parameter of a function's declarator; in a
-           template the declaration's analysis (a redeclaration the
-           explicit object parameter conflicts with, [over.load]/2.2) is
-           not made until instantiation: a later step's */
-        if (!explicit_object || names.within_template())
+        /* only the first parameter of a function's declarator (in a
+           template too: its analysis refuses what it does not handle) */
+        if (!explicit_object)
             return beyond_this_step();
         add_token();
     }
