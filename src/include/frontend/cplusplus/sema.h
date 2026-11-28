@@ -1613,6 +1613,12 @@ struct expression_meaning {
     /* a glvalue that designates a bit-field ([class.bit]), or the value
        read from one: its width (0: not a bit-field), for [conv.prom]/5 */
     uint16_t bit_field_width = 0;
+    /* [ext:gnu_vector_size] a lane of a vector rvalue: an xvalue to
+       decltype ([dcl.type.decltype]/1), as clang has it, of the cv of the
+       vector.  category is prvalue: a lane is no object a reference binds
+       (clang reads it first), so every other use reads it */
+    bool xvalue_lane = false;
+    uint8_t xvalue_lane_cv = 0;
     /* the expression in the semantic tree, with the conversions applied to
        it so far: 0 while it has none */
     uint32_t node = 0;
