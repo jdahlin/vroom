@@ -1288,8 +1288,12 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
         if (!defines_class && c.is(syntax_kind::gnu_attribute_specifier))
             continue;
         /* [ext:gnu_attributes] aligned after the class-specifier's closing
-           brace: GCC raises the class's alignment (clang's layout too) */
+           brace: GCC raises the class's alignment (clang's layout too);
+           [ext:microsoft_declspec] clang gives a __declspec there to the
+           declarators, not analysed */
         if (c.is(syntax_kind::gnu_attribute_specifier) &&
+            syntax_parser.extension_keyword_of(tokens[c.first_token()]) !=
+                extension_keyword::declspec &&
             class_specifier_before(seq, i)) {
             gnu_attributes g;
             VTRY(r, gnu_attribute_specifier(c, g));

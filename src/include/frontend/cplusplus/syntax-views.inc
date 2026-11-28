@@ -156,6 +156,8 @@ struct GnuInitializerList;
 struct GnuLabelAddress;
 struct GnuOffsetofExpression;
 struct GnuOldDesignation;
+struct GnuScopedAttribute;
+struct GnuScopedAttributeList;
 struct GnuTypeofSpecifier;
 struct GnuVaArgExpression;
 struct Handler;
@@ -1728,6 +1730,14 @@ template <> inline constexpr bool syntax_converts<ShiftExpression, GnuInitialize
 template <> inline constexpr bool syntax_converts<TemplateId, GnuInitializerList> = true;
 template <> inline constexpr bool syntax_converts<UnaryExpression, GnuInitializerList> = true;
 template <> inline constexpr bool syntax_converts<UnqualifiedId, GnuInitializerList> = true;
+template <> inline constexpr bool syntax_converts<AttributeScopedToken, GnuScopedAttribute> = true;
+template <> inline constexpr bool syntax_converts<AttributeWithArguments, GnuScopedAttribute> = true;
+template <> inline constexpr bool syntax_converts<GnuAttribute, GnuScopedAttribute> = true;
+template <> inline constexpr bool syntax_converts<Attribute, GnuScopedAttribute> = true;
+template <> inline constexpr bool syntax_converts<AttributeScopedToken, GnuScopedAttributeList> = true;
+template <> inline constexpr bool syntax_converts<AttributeWithArguments, GnuScopedAttributeList> = true;
+template <> inline constexpr bool syntax_converts<GnuAttribute, GnuScopedAttributeList> = true;
+template <> inline constexpr bool syntax_converts<Attribute, GnuScopedAttributeList> = true;
 template <> inline constexpr bool syntax_converts<Handler, HandlerSeq> = true;
 template <> inline constexpr bool syntax_converts<Handlers, HandlerSeq> = true;
 template <> inline constexpr bool syntax_converts<ConversionFunctionId, IdExpression> = true;
@@ -2833,6 +2843,8 @@ GnuExtensionExpression gnu_extension_expression() const;
 GnuInitializerList gnu_initializer_list() const;
 GnuLabelAddress gnu_label_address() const;
 GnuOffsetofExpression gnu_offsetof_expression() const;
+GnuScopedAttribute gnu_scoped_attribute() const;
+GnuScopedAttributeList gnu_scoped_attribute_list() const;
 GnuTypeofSpecifier gnu_typeof_specifier() const;
 GnuVaArgExpression gnu_va_arg_expression() const;
 Handler handler() const;
@@ -6577,7 +6589,7 @@ struct GnuAttributeSpecifier : SyntaxExtra<GnuAttributeSpecifier> {
         narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
     }
     static bool accepts(syntax_kind k);
-    GnuAttributeList gnu_attribute_list() const;
+    AttributeUsingPrefix attribute_using_prefix() const;
     SyntaxElement identifier() const;
 };
 
@@ -6852,6 +6864,68 @@ struct GnuOldDesignation : SyntaxExtra<GnuOldDesignation> {
     static bool accepts(syntax_kind k);
     Designator gnu_designator_list() const;
     SyntaxElement identifier() const;
+};
+
+/* gnu-scoped-attribute: one of attribute, attribute_scoped_token, gnu_attribute */
+struct GnuScopedAttribute : SyntaxExtra<GnuScopedAttribute> {
+    using SyntaxExtra<GnuScopedAttribute>::SyntaxExtra;
+    /* a node of one of its kinds, as this view: the kind is checked */
+    GnuScopedAttribute(const SyntaxRef &r, const char *file = __builtin_FILE(),
+        int line = __builtin_LINE())
+        : SyntaxExtra<GnuScopedAttribute>(r)
+    {
+        narrow(!r || accepts(r.kind()), file, line);
+    }
+    GnuScopedAttribute(const SyntaxElement &e, const char *file = __builtin_FILE(),
+        int line = __builtin_LINE())
+        : SyntaxExtra<GnuScopedAttribute>(e)
+    {
+        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+    }
+    GnuScopedAttribute() = default;
+    template <class V>
+        requires syntax_converts<V, GnuScopedAttribute>
+    GnuScopedAttribute(V v) : SyntaxExtra<GnuScopedAttribute>(v.index())
+    {
+    }
+    static bool accepts(syntax_kind k);
+    template <class F> decltype(auto) visit(F &&f) const;
+    template <class T, class... M>
+    decltype(auto) visit(T *self, M... members) const
+    {
+        return visit(Overloaded{bind_member(self, members)...});
+    }
+};
+
+/* gnu-scoped-attribute-list: one of attribute, attribute_scoped_token, gnu_attribute */
+struct GnuScopedAttributeList : SyntaxExtra<GnuScopedAttributeList> {
+    using SyntaxExtra<GnuScopedAttributeList>::SyntaxExtra;
+    /* a node of one of its kinds, as this view: the kind is checked */
+    GnuScopedAttributeList(const SyntaxRef &r, const char *file = __builtin_FILE(),
+        int line = __builtin_LINE())
+        : SyntaxExtra<GnuScopedAttributeList>(r)
+    {
+        narrow(!r || accepts(r.kind()), file, line);
+    }
+    GnuScopedAttributeList(const SyntaxElement &e, const char *file = __builtin_FILE(),
+        int line = __builtin_LINE())
+        : SyntaxExtra<GnuScopedAttributeList>(e)
+    {
+        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+    }
+    GnuScopedAttributeList() = default;
+    template <class V>
+        requires syntax_converts<V, GnuScopedAttributeList>
+    GnuScopedAttributeList(V v) : SyntaxExtra<GnuScopedAttributeList>(v.index())
+    {
+    }
+    static bool accepts(syntax_kind k);
+    template <class F> decltype(auto) visit(F &&f) const;
+    template <class T, class... M>
+    decltype(auto) visit(T *self, M... members) const
+    {
+        return visit(Overloaded{bind_member(self, members)...});
+    }
 };
 
 /* the gnu-typeof-specifier node */
@@ -12688,9 +12762,9 @@ inline bool GnuAttributeSpecifier::accepts(syntax_kind k)
     return k == syntax_kind::gnu_attribute_specifier;
 }
 
-inline GnuAttributeList GnuAttributeSpecifier::gnu_attribute_list() const
+inline AttributeUsingPrefix GnuAttributeSpecifier::attribute_using_prefix() const
 {
-    return first<GnuAttributeList>();
+    return first<AttributeUsingPrefix>();
 }
 
 inline SyntaxElement GnuAttributeSpecifier::identifier() const
@@ -12823,6 +12897,28 @@ inline Designator GnuOldDesignation::gnu_designator_list() const
 inline SyntaxElement GnuOldDesignation::identifier() const
 {
     return token_of_kind(token_kind::identifier);
+}
+
+inline bool GnuScopedAttribute::accepts(syntax_kind k)
+{
+    static const uint64_t kinds[] = {0x0u, 0x0u, 0x1800000u, 0x1u};
+    return syntax_kind_in(k, kinds);
+}
+
+template <class F> decltype(auto) GnuScopedAttribute::visit(F &&f) const
+{
+    return syntax_visit(*this, f);
+}
+
+inline bool GnuScopedAttributeList::accepts(syntax_kind k)
+{
+    static const uint64_t kinds[] = {0x0u, 0x0u, 0x1800000u, 0x1u};
+    return syntax_kind_in(k, kinds);
+}
+
+template <class F> decltype(auto) GnuScopedAttributeList::visit(F &&f) const
+{
+    return syntax_visit(*this, f);
 }
 
 inline bool GnuTypeofSpecifier::accepts(syntax_kind k)
@@ -16174,11 +16270,11 @@ template <class S, class F> decltype(auto) syntax_visit(const S &s, F &f)
         break;
     case syntax_kind::attribute:
         if constexpr (syntax_converts<AttributeWithArguments, S>)
-            return syntax_call<Attribute, AttributeList>(f, AttributeWithArguments(s.index()));
+            return syntax_call<Attribute, AttributeList, GnuScopedAttribute, GnuScopedAttributeList>(f, AttributeWithArguments(s.index()));
         break;
     case syntax_kind::attribute_scoped_token:
         if constexpr (syntax_converts<AttributeScopedToken, S>)
-            return syntax_call<Attribute, AttributeList>(f, AttributeScopedToken(s.index()));
+            return syntax_call<Attribute, AttributeList, GnuScopedAttribute, GnuScopedAttributeList>(f, AttributeScopedToken(s.index()));
         break;
     case syntax_kind::attribute_argument_clause:
         if constexpr (syntax_converts<AttributeArgumentClause, S>)
@@ -16338,7 +16434,7 @@ template <class S, class F> decltype(auto) syntax_visit(const S &s, F &f)
         break;
     case syntax_kind::gnu_attribute:
         if constexpr (syntax_converts<GnuAttribute, S>)
-            return syntax_call<GnuAttributeList>(f, GnuAttribute(s.index()));
+            return syntax_call<GnuAttributeList, GnuScopedAttribute, GnuScopedAttributeList>(f, GnuAttribute(s.index()));
         break;
     case syntax_kind::gnu_asm_label:
         if constexpr (syntax_converts<GnuAsmLabel, S>)
@@ -17085,6 +17181,16 @@ inline GnuLabelAddress SyntaxRef::gnu_label_address() const
 inline GnuOffsetofExpression SyntaxRef::gnu_offsetof_expression() const
 {
     return as<GnuOffsetofExpression>();
+}
+
+inline GnuScopedAttribute SyntaxRef::gnu_scoped_attribute() const
+{
+    return as<GnuScopedAttribute>();
+}
+
+inline GnuScopedAttributeList SyntaxRef::gnu_scoped_attribute_list() const
+{
+    return as<GnuScopedAttributeList>();
 }
 
 inline GnuTypeofSpecifier SyntaxRef::gnu_typeof_specifier() const
@@ -18262,7 +18368,7 @@ static const uint64_t syntax_allowed_children[][4] = {
     {0xfffe081ff8000000u, 0x1c000000000003u, 0x1030003000000000u, 0x387b1c0u}, /* compound_requirement */
     {0x0u, 0x0u, 0x800000000u, 0x3000000u}, /* return_type_requirement */
     {0x7ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x387b1c0u}, /* nested_requirement */
-    {0x0u, 0x0u, 0x8000000000000000u, 0x3000001u}, /* gnu_attribute_specifier */
+    {0x0u, 0x0u, 0x8000000001a00000u, 0x3000001u}, /* gnu_attribute_specifier */
     {0x0u, 0x0u, 0x8000000000000000u, 0x3000001u}, /* gnu_attribute_list */
     {0xfffe081ff8000000u, 0x1c000006000001u, 0x30003000000000u, 0x387b1c0u}, /* gnu_attribute */
     {0x0u, 0x0u, 0x0u, 0x3000000u}, /* gnu_asm_label */

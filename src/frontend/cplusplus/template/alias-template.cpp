@@ -51,7 +51,8 @@ analysis_result semantic_analysis::alias_template_definition(SyntaxRef n,
     entity_index saved_scope = current_scope;
     current_scope = scope;
     size_t unsupported_before = unsupported.size();
-    r = alias_type(alias, pattern);
+    uint32_t pattern_alignment = 0;
+    r = alias_type(alias, pattern, pattern_alignment);
     current_scope = saved_scope;
     /* a type analysis cannot follow with the parameters unbound (T...
        where the template named takes a parameter before its pack,
@@ -187,11 +188,12 @@ analysis_result semantic_analysis::alias_template_specialization(
     lookup_horizon = ft.declaration.first_token();
     expanding = false;
     qualified_type t;
+    uint32_t alignment = 0;
     size_t entities_before = entity_table.size();
     size_t refusals_before = unsupported.size();
     {
         diagnostics_suppressed_if hush(diagnostics, opaque);
-        r = alias_type(ft.definition, t);
+        r = alias_type(ft.definition, t, alignment);
     }
     current_scope = saved_scope;
     lookup_horizon = saved_horizon;
@@ -233,6 +235,10 @@ analysis_result semantic_analysis::alias_template_specialization(
                                      "ill-formed for these arguments");
     if (r != analysis_result::well_formed)
         return r;
+    /* [ext:gnu_attributes] (a template-id has no typedef-name to keep it) */
+    if (alignment)
+        return not_supported_because(
+            id, "ext.gnu", "an alias template with an alignment of its own");
     /* a cv-qualified type (alias<const T>) to a caller that takes its cv;
        the others refuse it rather than drop the cv */
     if (t.cv() && !cv)

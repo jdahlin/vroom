@@ -228,6 +228,9 @@ VPRIV bool clang_has_builtin(const implementation_defined_behavior &b,
 /* ---- parse ------------------------------------------------------------- */
 
 /* [ext.gnu] the attribute-specifier-seq at n is GCC's __attribute__ alone */
+/* a GNU attribute name the standard syntax's rules take as having no
+   effect (declaration/attribute-specifier.cpp) */
+VPRIV bool gnu_attribute_without_effect(const char *name);
 VPRIV bool only_gnu_attributes(const syntax_tree &tree, node_index n);
 /* ... has one of GCC's */
 VPRIV bool has_gnu_attribute(const syntax_tree &tree, node_index n);

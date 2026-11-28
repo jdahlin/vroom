@@ -1069,6 +1069,12 @@ class parser
     /* ---- ext/gnu/attribute.cpp: __attribute__ (( ... )) */
     bool at_gnu_attribute(unsigned ahead = 0);
     node_index gnu_attribute_specifier();
+    node_index gnu_attribute();
+    bool is_gnu_namespace(unsigned ahead);
+    bool gnu_attribute_known(unsigned ahead);
+    bool gnu_attribute_has_effect(unsigned ahead);
+    bool at_gnu_scoped_attributes();
+    node_index gnu_scoped_attribute_specifier();
     node_index microsoft_declspec();
     node_index gnu_attributes_opt();
     bool at_availability();
