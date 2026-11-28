@@ -332,6 +332,7 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
         s = ast_builder_symbol(c, kind, identifier.data(), identifier.size(), t,
                                AST_STORAGE_STATIC, local_flags, 1);
         ast_builder_symbol_assembler_name(c, s, written.data(), written.size());
+        ast_builder_symbol_debug_owner(c, s, defining_symbol);
         *slot = s;
         gnu_attributes(e, s);
         return s;
@@ -345,6 +346,15 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
     s = ast_builder_symbol(c, kind, name.data(), name.size(), t, storage, flags,
                            0);
     *slot = s;
+    if (function && kind == AST_SYMBOL_VARIABLE) {
+        /* (an inline function's static local: -g lists it there, by its
+           identifier) */
+        owned_buffer identifier;
+        spelling(e, identifier);
+        ast_builder_symbol_debug_name(c, s, identifier.data(),
+                                      identifier.size());
+        ast_builder_symbol_debug_owner(c, s, defining_symbol);
+    }
     qualified_type declared = x.type;
     if (x.kind == entity_kind::function)
         declared = record(x.type).operand;

@@ -585,17 +585,19 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
         uint32_t p = c->lists[N(c->syms[s].body)->a + i];
         const codegen_binding *bd = codegen_symbol_binding_get(e, p);
 
-        if (bd->kind == CODEGEN_BINDING_SLOT)
-            codegen_debug_local_add(e, p, bd->slot, true);
+        if (bd->kind == CODEGEN_BINDING_SLOT ||
+            bd->kind == CODEGEN_BINDING_INDIRECT)
+            codegen_debug_local_add(e, p, bd->slot, true,
+                                    bd->kind == CODEGEN_BINDING_INDIRECT);
     }
     /* -g: the locals' offsets as the rewrite below makes them (DWARF registers 28, x29, sp) */
     if (bp)
         codegen_debug_frame_store(e, s, A64_REGISTER_FRAME_BASE,
-                                  total - 16 - csave);
+                                  total - 16 - csave, 0);
     else if (e->dynamic_frame)
-        codegen_debug_frame_store(e, s, 29, -csave);
+        codegen_debug_frame_store(e, s, 29, -csave, 0);
     else
-        codegen_debug_frame_store(e, s, 31, total - 16 - csave);
+        codegen_debug_frame_store(e, s, 31, total - 16 - csave, 0);
     /* rewrite frame-slot references */
     A64_RECORD_PASS_BEGIN(e);
     for (uint32_t k = 0; k < e->record_count; k++) {

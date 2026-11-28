@@ -18,6 +18,7 @@ bool c_lowering::definition_body(entity_index e, uint32_t s, int variant)
     label_paths_made = false;
     function_root = body.a;
     in_function = true;
+    defining_symbol = s;
     /* every parameter has a symbol, an unnamed one too */
     owned_array<uint32_t> parameters;
     const struct type &f = record(x.type);
@@ -95,6 +96,7 @@ bool c_lowering::definition_body(entity_index e, uint32_t s, int variant)
         block_node = block(items2, 2);
     }
     in_function = false;
+    defining_symbol = 0;
     structor_variant = 0;
     structor_class = 0;
     structor_this = 0;
@@ -160,6 +162,7 @@ bool c_lowering::function_definition_or_drop(entity_index e)
     dropped_functions.append(d);
     failure = lowering_failure();
     in_function = false;
+    defining_symbol = 0;
     return true;
 }
 

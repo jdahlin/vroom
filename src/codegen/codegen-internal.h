@@ -255,8 +255,12 @@ typedef struct virbuild_pass_switch {
    DWARF register frame_register (debug-unit.cpp's DW_AT_frame_base) */
 typedef struct codegen_debug_local {
     uint32_t symbol;
-    bool is_placed; /* offset is the lowering's, not yet the VIR walker's */
+    bool is_placed;   /* offset is the lowering's, not yet the VIR walker's */
+    bool is_indirect; /* the slot holds the object's address (a VLA, an
+                         over-aligned local, the caller's copy) */
     int64_t offset;
+    uint8_t base_register; /* offset is from this DWARF register, not the
+                              frame base (0: the frame base) */
 } codegen_debug_local;
 typedef struct codegen_debug_frame {
     uint8_t frame_register;
@@ -1552,9 +1556,11 @@ VPRIV void virbuild_debug_locals_place(codegen_context *e,
    frame offset; the lowering's offset of record index (-1: none); and the finished frame, each
    local at its offset + delta from frame_register */
 VPRIV void codegen_debug_local_add(codegen_context *e, uint32_t s,
-                                   int64_t offset, bool is_placed);
+                                   int64_t offset, bool is_placed,
+                                   bool is_indirect);
 VPRIV void codegen_debug_frame_store(codegen_context *e, uint32_t function,
-                                     int frame_register, int64_t delta);
+                                     int frame_register, int64_t delta,
+                                     int incoming_register);
 /* debug-unit.cpp: -g's compile unit, after the code */
 VPRIV void codegen_debug_unit_append(cc *c, tbuf *tail,
                                      const codegen_chunk *chunks,

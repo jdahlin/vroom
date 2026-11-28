@@ -77,6 +77,10 @@ enum {
     DEBUG_FORM_MEMBER = 0xf5, /* ref4: a member's declaration in its class */
     /* an expression: from an object's address, that of its virtual base */
     DEBUG_FORM_VIRTUAL_BASE = 0xf6,
+    /* DW_OP_fbreg, DW_OP_deref: the frame slot holds the address */
+    DEBUG_FORM_FRAME_INDIRECT = 0xf7,
+    /* DW_OP_bregN: an offset (number >> 8) from register N (number & 0xff) */
+    DEBUG_FORM_REGISTER_OFFSET = 0xf8,
 };
 enum { DEBUG_ATTRIBUTES = 8, DEBUG_SHAPES = 96 };
 
@@ -261,14 +265,30 @@ static void debug_die_write(debug_writer *w, const debug_die *d)
             vtext_format_append(b, "\t.byte\t1, %u\n",
                                 0x50 + (unsigned)a->number);
             break;
+        case DEBUG_FORM_REGISTER_OFFSET: {
+            int64_t offset = (int64_t)a->number >> 8;
+            unsigned bytes = 1;
+
+            for (int64_t v = offset; v < -64 || v > 63; v >>= 7)
+                bytes++;
+            vtext_format_append(b, "\t.byte\t%u, %u\n\t.sleb128\t%lld\n",
+                                bytes + 1, 0x70 + (unsigned)(a->number & 0xff),
+                                (long long)offset);
+            break;
+        }
+        case DEBUG_FORM_FRAME_INDIRECT:
         case DEBUG_FORM_FRAME_OFFSET: { /* DW_OP_fbreg */
             int64_t offset = (int64_t)a->number;
             unsigned bytes = 1;
 
             for (int64_t v = offset; v < -64 || v > 63; v >>= 7)
                 bytes++;
+            bool indirect = a->form == DEBUG_FORM_FRAME_INDIRECT;
+
             vtext_format_append(b, "\t.byte\t%u, 145\n\t.sleb128\t%lld\n",
-                                bytes + 1, (long long)offset);
+                                bytes + 1 + indirect, (long long)offset);
+            if (indirect)
+                vtext_string_append(b, "\t.byte\t6\n");
             break;
         }
         case DEBUG_FORM_MEMBER:
@@ -803,6 +823,7 @@ static void debug_global_write(debug_writer *w, uint32_t s, bool coff)
     const sym *y = &c->syms[s];
 
     if (y->kind != AST_SYMBOL_VARIABLE || y->depth || !y->name ||
+        codegen_symbol_attributes(c, s)->debug_owner ||
         (y->flags & AST_SYMBOL_FLAG_THREAD) ||
         (coff && (y->flags & AST_SYMBOL_FLAG_WEAK)))
         return;
@@ -899,8 +920,18 @@ static void debug_object_write(debug_writer *w, int tag, uint32_t s,
                        debug_typedef_of(w->c, y->tdef, y->ty), a->debug_kind);
     for (uint32_t i = 0; frame && i < frame->count; i++)
         if (frame->locals[i].symbol == s) {
-            debug_die_number(&d, DEBUG_AT_LOCATION, DEBUG_FORM_FRAME_OFFSET,
-                             (uint64_t)frame->locals[i].offset);
+            int form = DEBUG_FORM_FRAME_OFFSET;
+
+            if (frame->locals[i].is_indirect)
+                form = DEBUG_FORM_FRAME_INDIRECT;
+            const codegen_debug_local *l = &frame->locals[i];
+            uint64_t value = (uint64_t)l->offset;
+
+            if (l->base_register) {
+                form = DEBUG_FORM_REGISTER_OFFSET;
+                value = value << 8 | l->base_register;
+            }
+            debug_die_number(&d, DEBUG_AT_LOCATION, form, value);
             break;
         }
     debug_die_write(w, &d);
@@ -1166,7 +1197,7 @@ VPRIV void codegen_debug_unit_append(cc *c, tbuf *tail,
         uint64_t key = chunks[i].key;
         uint32_t s = (uint32_t)(key >> 1);
 
-        if (!(key & 1) || key >= ((uint64_t)1 << 62) || !c->syms[s].depth ||
+        if (!(key & 1) || key >= ((uint64_t)1 << 62) ||
             !codegen_symbol_attributes(c, s)->debug_owner)
             continue;
         writer.statics[writer.static_count++] = VCC_LITERAL(

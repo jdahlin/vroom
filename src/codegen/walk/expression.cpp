@@ -391,10 +391,12 @@ VPRIV int64_t walk_local_slot(codegen_context *e, uint32_t s)
             }
         }
         if (!W->inline_local_depth) {
+            /* (-g: a VLA's slot starts with its address) */
+            bool vla = T(c, c->syms[s].ty)->flags & AST_TYPE_FLAG_VLA;
 #ifdef WALK_PREFIX
-            codegen_debug_local_add(e, s, W->symbol_offsets[s], false);
+            codegen_debug_local_add(e, s, W->symbol_offsets[s], false, vla);
 #else
-            codegen_debug_local_add(e, s, W->symbol_offsets[s], true);
+            codegen_debug_local_add(e, s, W->symbol_offsets[s], true, vla);
 #endif
         }
     }

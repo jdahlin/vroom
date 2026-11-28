@@ -69,13 +69,12 @@ registers; D3 changes that and measures run time and compile time.
 
 ## What is left, in order
 
-1. Function-local statics: C done (`bench/debug-values.py`); C++ ones and
-   thread-local variables have no entry.
+1. Thread-local variables (no entry).
 2. Lexical blocks: locals are the function's, so shadowed names are
    ambiguous.  Needs a range per scope that survives VIR's block order.
-3. No location: VLAs, arm64 locals aligned over 16, parameters passed by
-   reference or left in the caller's frame, x86-64 frames without a frame
-   pointer.
+3. Done: VLAs (without their bound), over-aligned locals, parameters passed
+   by reference or left on the caller's stack, C and C++ function-local
+   statics.  No location in an x86-64 frame without a frame pointer.
 4. `DW_AT_decl_file`/`decl_line` (the `.file` table is written before the
    unit's entries are known).
 5. C++: constructors and destructors in their class, the artificial vtable
