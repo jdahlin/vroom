@@ -1,6 +1,6 @@
 # Plan: a C++ style for vcc, the rewrites that get the tree there, and the checks that keep it there
 
-Status: proposal (2026-11-28).  Background and the rule candidates are in
+Status: decisions taken 2026-11-28 (section 5); C0 next: STYLE.md.  Background and the rule candidates are in
 `RESEARCH-cxx-style.md`; the file, name and comment rules today are
 `STYLE.md`.  Steps C0-C8 below; update a step's status here.
 
@@ -155,16 +155,14 @@ line on each rebase.
 
 1. **Function names**: decided 2026-11-28: snake_case `noun_verb`, as
    today (section 2.1); only types become CamelCase.
-2. **Namespaces per module** (C5) before CamelCase types (C6), or types
-   first with the prefix (`LdSymbol`, then `ld::Symbol`)?  Recommended:
-   namespaces first, so each name changes once.
-3. **Enumerators**: `enum class` with CamelCase values, or keep
-   `MODULE_NOUN_VALUE` for enums that index tables?  Recommended:
-   `enum class` throughout; a table indexed by one says so with a cast in
-   one helper.
-4. **The C front end and codegen** (`frontend/c`, `codegen`, `arch`): all
-   rules, or names only?  They are 2/3 of the tree.
-5. **clang-tidy in CI**: the container gets `clang-tidy-23` (about 60 MB).
+2. **Namespaces per module** before CamelCase types: decided 2026-11-28,
+   C5 before C6, so each name changes once.
+3. **Enumerators**: decided 2026-11-28: `enum class` with CamelCase values
+   throughout; a table indexed by one casts in one helper.
+4. **The C front end, codegen and `arch`**: decided 2026-11-28: all rules,
+   not names only.
+5. **clang-tidy in CI**: decided 2026-11-28: the container gets
+   `clang-tidy-23` (C1).
 
 ## Sources
 
