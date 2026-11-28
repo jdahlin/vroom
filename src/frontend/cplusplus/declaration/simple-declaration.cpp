@@ -2486,7 +2486,20 @@ analysis_result semantic_analysis::declare_with_initializer(
                initialization is a constant expression, and lowering
                initializes it as written (a variable that is not constexpr
                is initialized dynamically, which gives the same value) */
-            if (s.constexpr_ || constinit_here) {
+            /* (a constinit variable of a class with no user-provided
+               constructor in the initialization: a list, a value
+               initialization or a defaulted default constructor; the
+               evaluator is not asked of a constexpr constructor's
+               uninitialized subobjects or union members, [dcl.constinit]/2) */
+            bool defaulted_construction =
+                semantics[value.node].kind == semantic_kind::zero ||
+                semantics[value.node].kind == semantic_kind::initializer_list ||
+                (semantics[value.node].kind == semantic_kind::construct &&
+                 entity_table[semantics[value.node].entity_b()].special ==
+                     special_member::constructor &&
+                 entity_table[type_table[element.unqualified()].entity]
+                     .defaulted_default_constructor);
+            if (s.constexpr_ || (constinit_here && defaulted_construction)) {
                 uint32_t data = 0;
                 constness c = evaluate_variable(type, value.node,
                                                 semantics[value.node].at, data);
