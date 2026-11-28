@@ -1290,7 +1290,10 @@ VPRIV void walk_statement_emit(codegen_context *e, uint32_t n)
     uint32_t mark = W->temporary_slot_in_use_count;
 
     W->statement_depth++;
+    uint32_t scope = codegen_debug_statement_enter(e, n, W->function_symbol);
+
     walk_statement_emit_inner(e, n);
+    codegen_debug_statement_leave(e, scope);
     W->statement_depth--;
     /* the statement's temporaries are free for the next ones */
     while (W->temporary_slot_in_use_count > mark &&
@@ -2183,7 +2186,7 @@ VPRIV void walk_function_emit(codegen_context *e, uint32_t s)
     codegen_function_prepass_request(e, s);
     W->generation++;
     W->frame_offset = 0;
-    e->debug_local_count = 0;
+    codegen_debug_function_begin(e);
     W->frame_alignment = 16;
     W->temporary_slot_in_use_count = W->temporary_slot_free_count =
         W->statement_depth = W->local_slot_count = W->inline_local_depth = 0;

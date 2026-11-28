@@ -70,8 +70,7 @@ registers; D3 changes that and measures run time and compile time.
 ## What is left, in order
 
 1. Thread-local variables (no entry).
-2. Lexical blocks: locals are the function's, so shadowed names are
-   ambiguous.  Needs a range per scope that survives VIR's block order.
+2. Done: lexical blocks (below).
 3. Done: VLAs (without their bound), over-aligned locals, parameters passed
    by reference or left on the caller's stack, C and C++ function-local
    statics.  No location in an x86-64 frame without a frame pointer.
@@ -84,24 +83,16 @@ registers; D3 changes that and measures run time and compile time.
 7. Check on Windows (winedbg), C++ on arm64, and COFF weak functions.
 8. D5: optimized code (location lists).
 
-## Lexical blocks: design (not started)
+## Lexical blocks
 
-A block that declares something becomes `DW_TAG_lexical_block` holding its
-variables, with `DW_AT_ranges`.  The ranges come from the line rows, which
-every code path already carries through its passes, rather than from new
-markers in four emitters:
-
-1. The front ends record each such block's source extent (`{` to `}`) and
-   its locals (C: `frontend/c/statement.cpp`; C++: the lowering's blocks).
-2. Where a function's `.loc` rows are printed (x86-64 and arm64, text and
-   direct objects), each row also gets a local label when `-g -O0`.
-3. A block's ranges are the unions of [row, next row) over the rows whose
-   location lies inside its extent; nested blocks nest.
-
-Open: rows are per statement, so code between a block's `{` and its first
-row falls in the enclosing block; a macro's rows have the expansion's
-location.  Validate with `debug-values.py`: two blocks with a variable of
-one name, a stop in each.
+A block that declares something is a `DW_TAG_lexical_block` holding its
+variables (`codegen/debug-frame.cpp`).  The walker (and arm64's direct
+emitter) notes each statement's location in the block it is in; after the
+function is printed, a block spans the line rows at its statements'
+locations, each such row having a label.  A block whose span meets a
+sibling's (code moved, or one source position on two blocks, as from a
+macro) gets no entry, and its variables go to the block around it.  Not as
+blocks: statement expressions; the range is one span, not `DW_AT_ranges`.
 
 ## Validation
 
