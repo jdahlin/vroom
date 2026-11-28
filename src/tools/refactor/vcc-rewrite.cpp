@@ -265,9 +265,22 @@ class Conditional : public MatchFinder::MatchCallback
             return;
         // up is the first node above parentheses and implicit casts
         if (auto *ret = up.get<ReturnStmt>()) {
+            // the function's return type (not a lambda's: left unconverted)
+            QualType target;
+            DynTypedNode node = up;
+            for (int depth = 0; depth < 300; depth++) {
+                auto ps = ctx->getParents(node);
+                if (ps.empty() || ps[0].get<LambdaExpr>())
+                    break;
+                node = ps[0];
+                if (auto *fd = node.get<FunctionDecl>()) {
+                    target = fd->getReturnType();
+                    break;
+                }
+            }
             statement(
                 ret, [&](const std::string &x) { return "return " + x + ";"; },
-                op, "");
+                op, "", target);
             return;
         }
         if (auto *bo = up.get<BinaryOperator>()) {
@@ -275,12 +288,15 @@ class Conditional : public MatchFinder::MatchCallback
                 bo->getRHS()->IgnoreParenImpCasts() == op && is_statement(bo)) {
                 std::string lhs = text(bo->getLHS()->getSourceRange());
                 std::string o = bo->getOpcodeStr().str();
+                QualType target;
+                if (bo->getOpcode() == BO_Assign)
+                    target = bo->getLHS()->getType();
                 statement(
                     bo,
                     [&](const std::string &x) {
                         return lhs + " " + o + " " + x + ";";
                     },
-                    op, "");
+                    op, "", target);
                 return;
             }
         }
@@ -325,17 +341,69 @@ class Conditional : public MatchFinder::MatchCallback
             .str();
     }
 
-    // the if/else for e, each value through sink
-    std::string chain(const Expr *e, const Sink &sink)
+    // the type as the code would write it: size_t, not glibc's __size_t
+    QualType written(QualType t)
+    {
+        t = t.getUnqualifiedType();
+        while (auto *tt = t->getAs<TypedefType>()) {
+            if (!tt->getDecl()->getName().starts_with("__"))
+                break;
+            t = tt->desugar().getUnqualifiedType();
+        }
+        return t;
+    }
+
+    // a declaration of name (or the type alone): printed round the name, so a
+    // function pointer is void (*fn)(void *)
+    std::string spelled(QualType t, const std::string &name = "")
+    {
+        PrintingPolicy pp(*lo);
+        pp.SuppressTagKeyword = true;
+        std::string out;
+        llvm::raw_string_ostream os(out);
+        written(t).print(os, pp, name);
+        return out;
+    }
+
+    // a value of another type than target: the conversion the operator made
+    // implicitly, written out (a plain x = value would warn where it narrows)
+    std::string value(const Expr *e, QualType target)
+    {
+        std::string v = text(e->getSourceRange());
+        const Expr *b = bare(e);
+        if (target.isNull() || isa<IntegerLiteral>(b) ||
+            isa<CharacterLiteral>(b) || isa<FloatingLiteral>(b) ||
+            isa<CXXBoolLiteralExpr>(b) || isa<CXXNullPtrLiteralExpr>(b) ||
+            isa<GNUNullExpr>(b))
+            return v;
+        if (auto *r = dyn_cast<DeclRefExpr>(b);
+            r && isa<EnumConstantDecl>(r->getDecl()))
+            return v;
+        QualType from = b->getType().getCanonicalType().getUnqualifiedType();
+        QualType to = target.getCanonicalType().getUnqualifiedType();
+        if (from == to || !from->isArithmeticType() || !to->isArithmeticType())
+            return v;
+        // a widening of the same signedness never warns
+        if (from->isIntegerType() && to->isIntegerType() &&
+            ctx->getTypeSize(from) <= ctx->getTypeSize(to) &&
+            from->isSignedIntegerType() == to->isSignedIntegerType())
+            return v;
+        return "static_cast<" + spelled(target) + ">(" + v + ")";
+    }
+
+    // the if/else for e, each value through sink, converted to target
+    std::string chain(const Expr *e, const Sink &sink,
+                      QualType target = QualType())
     {
         auto *c = dyn_cast<ConditionalOperator>(bare(e));
         if (!c)
-            return sink(text(e->getSourceRange()));
+            return sink(value(e, target));
         std::string out = "if (" + text(c->getCond()->getSourceRange()) +
-                          ") {\n" + chain(c->getTrueExpr(), sink) + "\n} else ";
+                          ") {\n" + chain(c->getTrueExpr(), sink, target) +
+                          "\n} else ";
         if (isa<ConditionalOperator>(bare(c->getFalseExpr())))
-            return out + chain(c->getFalseExpr(), sink);
-        return out + "{\n" + chain(c->getFalseExpr(), sink) + "\n}";
+            return out + chain(c->getFalseExpr(), sink, target);
+        return out + "{\n" + chain(c->getFalseExpr(), sink, target) + "\n}";
     }
 
     bool is_statement(const Stmt *s)
@@ -391,7 +459,8 @@ class Conditional : public MatchFinder::MatchCallback
     }
 
     void statement(const Stmt *s, const Sink &sink,
-                   const ConditionalOperator *op, const std::string &before)
+                   const ConditionalOperator *op, const std::string &before,
+                   QualType target = QualType())
     {
         bool braces;
         if (!place(s, braces)) {
@@ -404,7 +473,7 @@ class Conditional : public MatchFinder::MatchCallback
             note(*sm, op->getBeginLoc(), "the statement's end is in a macro");
             return;
         }
-        std::string out = before + chain(op, sink);
+        std::string out = before + chain(op, sink, target);
         if (braces)
             out = "{\n" + out + "\n}";
         edits.add(*sm, CharSourceRange::getCharRange(s->getBeginLoc(), end),
@@ -445,7 +514,7 @@ class Conditional : public MatchFinder::MatchCallback
         std::string name = vd->getName().str();
         statement(
             ds, [&](const std::string &x) { return name + " = " + x + ";"; },
-            op, decl);
+            op, decl, vd->getType());
         return true;
     }
 
@@ -656,16 +725,14 @@ class Conditional : public MatchFinder::MatchCallback
             note(*sm, op->getBeginLoc(), "the statement starts in a macro");
             return;
         }
-        PrintingPolicy pp(*lo);
-        pp.SuppressTagKeyword = true;
-        std::string type = t.getUnqualifiedType().getAsString(pp);
         std::string name = temporary(op, s);
-        std::string before = type + " " + name + ";\n" +
-                             chain(op,
-                                   [&](const std::string &x) {
-                                       return name + " = " + x + ";";
-                                   }) +
-                             "\n";
+        std::string before =
+            spelled(t, name) + ";\n" +
+            chain(
+                op,
+                [&](const std::string &x) { return name + " = " + x + ";"; },
+                t) +
+            "\n";
         // the operator, with the parentheses written round it
         SourceRange r = op->getSourceRange();
         auto ps = ctx->getParents(*op);
