@@ -5565,6 +5565,9 @@ class semantic_analysis
        ambiguous when found in more than one base */
     entity_index class_member_lookup(entity_index c, uint32_t name,
                                      bool &ambiguous) const;
+    /* the same without c's own declarations */
+    entity_index base_member_lookup(entity_index c, uint32_t name,
+                                    bool &ambiguous) const;
     /* the glvalue m of a class derived from base converted to its base
        class subobject ([expr.ref]/6.2 through [class.derived]/1) */
     analysis_result to_base(token_index at, entity_index base,
@@ -6426,6 +6429,17 @@ class semantic_analysis
        name declared after it is not the template's to find
        (lookup_unqualified) */
     token_index lookup_horizon = 0;
+    /* an alias template's defining-type-id analysed again with a use's
+       arguments: [basic.scope.pdecl] an alias-declaration's locus is after
+       it, so the alias, and a member that its class declares after it,
+       are not found from the type-id */
+    struct alias_locus {
+        entity_index scope = 0; /* the template arguments' scope */
+        entity_index owner = 0; /* the scope that declares the alias */
+        token_index first = 0;  /* the alias template's first token */
+    };
+    alias_locus substituted_alias;
+    token_index declaring_token(entity_index e) const;
     /* the function template (member: member function template) whose name
        the held entity is, plus one */
     template_ref function_template_of(entity_index held,

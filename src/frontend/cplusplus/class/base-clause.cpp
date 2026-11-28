@@ -741,9 +741,16 @@ entity_index semantic_analysis::class_member_lookup(entity_index c,
                                                     bool &ambiguous) const
 {
     require_complete(c);
-    entity_index e = entity_table.find(c, name);
-    if (e)
+    if (entity_index e = entity_table.find(c, name))
         return e;
+    return base_member_lookup(c, name, ambiguous);
+}
+
+entity_index semantic_analysis::base_member_lookup(entity_index c,
+                                                   uint32_t name,
+                                                   bool &ambiguous) const
+{
+    require_complete(c);
     const entity &x = entity_table[c];
     entity_index found = 0;
     for (uint32_t i = 0; i < x.details().base_count; i++) {

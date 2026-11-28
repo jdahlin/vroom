@@ -216,6 +216,17 @@ bool semantic_analysis::all_past_horizon(entity_index e) const
     return true;
 }
 
+/* the first token of e's first declaration (an alias template's name is
+   held by an entity that has its template's alone); 0 if neither */
+token_index semantic_analysis::declaring_token(entity_index e) const
+{
+    if (uint32_t d = entity_table[e].first_declaration)
+        return entity_table.declaration(d).node.first_token();
+    if (template_ref a = alias_template_of(e))
+        return function_templates[a].declaration.first_token();
+    return 0;
+}
+
 bool semantic_analysis::declared_around(entity_index space, uint32_t name) const
 {
     while (space) {
@@ -337,7 +348,11 @@ semantic_analysis::lookup_unqualified(uint32_t name, lookup_filter filter) const
             first = defining_class;
             break;
         }
+    bool from_alias = false;
     for (entity_index s = first;; s = lexical_parent(s)) {
+        if (substituted_alias.scope && s == substituted_alias.scope)
+            from_alias = true;
+        bool locus = from_alias && s == substituted_alias.owner;
         if (entity_table[s].has_using_directive) {
             entity_index from = enclosing_namespace(s);
             /* the directives of s, and of each namespace they nominate
@@ -372,6 +387,10 @@ semantic_analysis::lookup_unqualified(uint32_t name, lookup_filter filter) const
         }
         if (is_namespace(s)) {
             entity_index e = declared_in(s, name, filter);
+            /* (the alias's own name: an enclosing namespace's is meant;
+               what else is declared after it is the horizon's) */
+            if (e && locus && declaring_token(e) == substituted_alias.first)
+                e = 0;
             /* [temp.dep.candidate]/1: functions all declared after the
                template are not in its definition's lookup, which goes on
                to the enclosing namespaces when one declares the name */
@@ -407,6 +426,11 @@ semantic_analysis::lookup_unqualified(uint32_t name, lookup_filter filter) const
                bases'; an ambiguous one finds nothing analysis uses */
             bool ambiguous = false;
             entity_index e = class_member_lookup(s, name, ambiguous);
+            /* (a member alias template named as a template of an
+               enclosing scope, or of a base, in its own type-id) */
+            if (e && locus && entity_table[e].enclosing == s &&
+                declaring_token(e) >= substituted_alias.first)
+                e = base_member_lookup(s, name, ambiguous);
             bool unknown = false;
             if ((e || ambiguous) && in_dependent_base_only(s, name, unknown)) {
                 e = 0;
