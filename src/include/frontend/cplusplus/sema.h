@@ -684,6 +684,11 @@ struct entity_details {
     /* a class: the alignment its alignment-specifiers ask for, 0 if none
        ([dcl.align]) */
     uint32_t requested_alignment = 0;
+    /* a class or enumeration: [ext:gnu_attributes] the aligned of a
+       typedef-name of its own name ([dcl.typedef]/3: typedef struct s
+       { } s;), which the name has and an elaborated-type-specifier does
+       not; 0 if none */
+    uint32_t self_typedef_alignment = 0;
     /* an unnamed class: [dcl.typedef]/9 "the first typedef-name declared
        by the declaration to be that class type ... is used to denote the
        class type ... for linkage purposes only" */

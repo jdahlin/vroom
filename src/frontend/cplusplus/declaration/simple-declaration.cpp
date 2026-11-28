@@ -2040,10 +2040,18 @@ analysis_result semantic_analysis::declare_with_initializer(
     if (r == analysis_result::well_formed && placeholder &&
         kind == entity_kind::function)
         entity_table[declared_entity].placeholder_return = true;
-    if (r == analysis_result::well_formed && typedef_alignment &&
-        entity_table[declared_entity].kind == entity_kind::typedef_name)
-        entity_table[declared_entity].set(&entity_details::alignment,
-                                          typedef_alignment);
+    if (r == analysis_result::well_formed && typedef_alignment) {
+        /* [dcl.typedef]/3: a typedef-name redeclaring a class's or
+           enumeration's own name declares no entity of its own: its
+           aligned is kept beside the type's */
+        entity &named = entity_table[declared_entity];
+        if (named.kind == entity_kind::typedef_name)
+            named.set(&entity_details::alignment, typedef_alignment);
+        else if (named.kind == entity_kind::class_type ||
+                 named.kind == entity_kind::enumeration)
+            named.set(&entity_details::self_typedef_alignment,
+                      typedef_alignment);
+    }
     if (r == analysis_result::well_formed && !s.typedef_ &&
         (aligned || gnu_flags || object_alignment)) {
         entity &x = entity_table[declared_entity];
