@@ -134,6 +134,7 @@ VPRIV void a64_ld_relocation_scan(void *arg, size_t i)
         case R_AARCH64_TLSDESC_LD64_LO12:
         case R_AARCH64_TLSDESC_ADD_LO12:
         case R_AARCH64_TLSDESC_CALL:
+        case R_AARCH64_TLS_DTPREL64:
             if (ctx->options.shared || ctx->options.relocatable)
                 ld_error_report(ctx,
                                 "%s:(%s+0x%llx): TLS relocation %u in a shared "

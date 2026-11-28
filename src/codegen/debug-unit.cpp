@@ -85,7 +85,8 @@ enum {
     /* the address of a line row's label: number is function << 32 | row,
        row UINT32_MAX the function's end */
     DEBUG_FORM_ROW = 0xf9,
-    /* DW_OP_const8u its offset in the thread block, DW_OP_GNU_push_tls_address */
+    /* DW_OP_const8u its offset in the thread block (COFF: its address in
+       .tls, as clang writes it), DW_OP_GNU_push_tls_address */
     DEBUG_FORM_THREAD = 0xfa,
 };
 enum { DEBUG_ATTRIBUTES = 8, DEBUG_SHAPES = 96 };
@@ -272,9 +273,12 @@ static void debug_die_write(debug_writer *w, const debug_die *d)
                                 0x50 + (unsigned)a->number);
             break;
         case DEBUG_FORM_THREAD:
-            vtext_format_append(b, "\t.byte\t10, 14\n\t.%s\t", w->quad);
+            vtext_string_append(b, "\t.byte\t10, 14\n");
+            vtext_format_append(b, "\t.%s\t", w->quad);
             codegen_symbol_name_append(w->c, b, (uint32_t)a->number);
-            vtext_string_append(b, "@DTPOFF\n\t.byte\t224\n");
+            if (!CODEGEN_IS_WIN64(w->c))
+                vtext_string_append(b, "@DTPOFF");
+            vtext_string_append(b, "\n\t.byte\t224\n");
             break;
         case DEBUG_FORM_ROW: {
             uint32_t function = (uint32_t)(a->number >> 32);
@@ -839,15 +843,14 @@ static void debug_type_write(debug_writer *w, ast_qualified_type t,
     }
 }
 
-/* DW_AT_location of s, of static or thread storage; none for a thread's on a target without the
-   relocation (only x86-64 ELF's DTPOFF, as clang) */
+/* DW_AT_location of s, of static or thread storage; none for a thread's on arm64, as clang */
 static void debug_die_storage(debug_writer *w, debug_die *d, uint32_t s)
 {
     cc *c = w->c;
 
     if (!(c->syms[s].flags & AST_SYMBOL_FLAG_THREAD))
         debug_die_number(d, DEBUG_AT_LOCATION, DEBUG_FORM_SYMBOL, s);
-    else if (CODEGEN_IS_X64(c) && !CODEGEN_IS_WIN64(c))
+    else if (CODEGEN_IS_X64(c))
         debug_die_number(d, DEBUG_AT_LOCATION, DEBUG_FORM_THREAD, s);
 }
 
