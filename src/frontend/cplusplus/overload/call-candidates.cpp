@@ -131,13 +131,8 @@ semantic_analysis::resolve_call(SyntaxRef n,
     auto callee = [&]() -> semantic_node & { return semantics[f.node]; };
     token_index callee_at = callee().at;
     size_t use_count = name_uses.size();
-    size_t use = use_count;
+    size_t use = latest_use(callee_at);
     const name_use *uses = name_uses.data();
-    for (size_t i = use_count; i-- > 0;)
-        if (uses[i].at == callee_at) {
-            use = i;
-            break;
-        }
     if (use < use_count)
         for (entity_index e : set)
             if (uses[use].entity == e) {
@@ -284,15 +279,11 @@ semantic_analysis::resolve_call(SyntaxRef n,
        the function's chosen */
     semantic_node &selected = callee();
     bool bound = selected.kind == semantic_kind::bound_member_function;
-    analysed_expression *claims = expressions.data();
-    for (size_t i = expressions.size(); i-- > 0;) {
-        expression_meaning &meaning = claims[i].meaning;
-        if (meaning.node != f.node)
-            continue;
+    if (size_t i = latest_expression(f.node); i < expressions.size()) {
+        expression_meaning &meaning = expressions[i].meaning;
         meaning.type = x.type;
         if (!bound && !(implicit_this && !static_with_object))
             meaning.entity = c;
-        break;
     }
     selected.type = x.type;
     if (implicit_this && !static_with_object) {
