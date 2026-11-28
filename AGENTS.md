@@ -445,6 +445,8 @@ vcc --vccd-diagnostics[=json]       # vccd's diagnostics store: summary by flag/
 VCC_DIAG_DEDUP=1 make ...           # under vccd: a header warning another TU of the build printed is left out
 bench/vccd-kbuild.sh work/build-X -j 6   # cold kernel build, vccd only (no clang/vroomd/lld; ~10 s)
 python3 bench/boot-test.py --kernel work/build-X/arch/arm64/boot/Image --timeout 60   # boots Debian
+make -C src compile-commands        # compile_commands.json at the top (file-by-file flags) for clang-tidy, clangd
+bench/refactor.py tidy CHECKS [PATH...] [--headers RE] [--options K=V,..] [--commit]   # clang-tidy fix-its over PATH, then build, symbols (renames mapped), vcc-same.py, vcc-ctests.py vs HEAD's build (doc/RESEARCH-refactoring-tools.md; ~30 s for a module)
 bench/vbench.py gate                # performance gate: instructions vs the merge-base, budget 1 % (~1 min)
 bench/quality.py [--clones N]       # source quality numbers: duplication, private copies of what common/ offers; common/ and port/ gated apart, threads, state, module includes (PLAN-quality.md, 3 s)
 bench/quality.py --check            # ... none above bench/quality-baseline.json (--bless rewrites it)

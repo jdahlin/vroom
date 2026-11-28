@@ -81,6 +81,16 @@ the one run on the tree is the cast pilot in `PLAN-cxx-style.md` section 1.
 Rewrites are deterministic, so a rewrite branch conflicting with main is
 solved by rerunning it on main.
 
+## Status
+
+Built 2026-11-28: `make -C src compile-commands`
+(`src/tools/gen-compile-commands.py`, 652 files from `make -n -B
+VCC_UNITY=`) and `bench/refactor.py tidy|check` (section 4 with clang-tidy
+rules; Transformer and ast-grep rules not yet).  Tried: `modernize-use-nullptr`
+on `src/common` (2 files, 4,524 outputs identical, 34 s) and CamelCase
+types on `src/utils` (12 renames, symbols equal after the map, 16 s); both
+discarded, the rewrites themselves wait for PLAN-cxx-style C2 and C6.
+
 ## 5. Order
 
 1. `compile-commands` and `bench/refactor.py` with clang-tidy rules: casts
