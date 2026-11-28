@@ -2468,6 +2468,9 @@ class semantic_analysis
     bool bytewise_const_member(entity_index c) const;
     bool trivial_special_members(entity_index c) const;
     bool copy_or_move_constructor(entity_index c, entity_index k) const;
+    /* [class.copy.elision]/3: c has constructor templates and a deleted
+       copy constructor */
+    bool template_beside_deleted_copy(entity_index c) const;
     bool declares_move_constructor(entity_index c) const;
     /* a user-declared copy constructor whose parameter is an lvalue reference
        ([class.copy.ctor]/1) */
