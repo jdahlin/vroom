@@ -362,6 +362,7 @@ struct tree_checker {
             child(n, node.a, tree_sort::expression, false, "allocation");
             child(n, node.b, tree_sort::initializer, true, "initialization");
             child(n, node.d, tree_sort::expression, true, "count");
+            child(n, node.first, tree_sort::expression, true, "deallocation");
             prvalue(n, node.a, "allocation");
             break;
         case semantic_kind::allocated:

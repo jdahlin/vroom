@@ -657,6 +657,11 @@ analysis_result semantic_analysis::substitute_specialization(
         function_templates[template_ref::from_number(specialization)];
     SyntaxRef id = 0;
     if (s.is_variable) {
+        /* [basic.lookup.unqual]/1: the template-id's name is looked up where
+           the specialization was declared, a member variable template's in
+           its class */
+        scoped_value<entity_index> declared_in(
+            current_scope, entity_table[s.entity].enclosing);
         id = variable_specialization_id(s.declarator);
         /* named by a qualified template-id, N::v<args> ([dcl.meaning]/1;
            it was checked where the specialization was declared) */

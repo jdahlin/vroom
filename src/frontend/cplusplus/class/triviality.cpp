@@ -158,7 +158,9 @@ semantic_analysis::select_copy_constructor(entity_index c, bool rvalue,
 {
     copy_selection selected;
     const entity &x = entity_table[c];
-    if (x.details().constructor_template || x.details().constructor_templates) {
+    /* X(X&) = default, trivial, is no entity: not told apart here */
+    if (x.details().constructor_template || x.details().constructor_templates ||
+        x.defaulted_nonconst_copy_constructor) {
         selected.known = false;
         return selected;
     }

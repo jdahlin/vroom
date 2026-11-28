@@ -130,6 +130,14 @@ analysis_result semantic_analysis::binding_variable(SyntaxRef n,
         entity_table[v].linkage_of_name = binding_storage;
     initialized_value value;
     analysis_result r = analysis_result::well_formed;
+    entity_index constrained = 0;
+    contains_placeholder(type, nullptr, &constrained);
+    if (constrained)
+        return ill_formed(n,
+                          "the decl-specifier-seq of a structured binding "
+                          "declaration contains only auto, not a "
+                          "type-constraint",
+                          "dcl.struct.bind");
     if (contains_placeholder(type)) {
         scoped_value<qualified_type> deduced(declaration_deduced,
                                              qualified_type());

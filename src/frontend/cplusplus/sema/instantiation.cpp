@@ -1756,7 +1756,12 @@ analysis_result semantic_analysis::declare_variable_specialization(
     if (s.static_ || type_without_external_linkage(type))
         entity_table[e].linkage_of_name = linkage::internal;
     /* ([temp.expl.spec]/12: an explicit specialization's as declared) */
-    entity_table[e].inline_ = !explicit_ || s.inline_;
+    /* ([dcl.constexpr]/1: a static data member declared constexpr is
+       inline) */
+    bool constexpr_member =
+        s.constexpr_ && t.enclosing &&
+        entity_table[t.enclosing].kind == entity_kind::class_type;
+    entity_table[e].inline_ = !explicit_ || s.inline_ || constexpr_member;
     entity_table[e].constexpr_ = s.constexpr_;
     /* [temp.inst]/3: a specialization of a variable template whose
        declaration is no definition (a static data member template not

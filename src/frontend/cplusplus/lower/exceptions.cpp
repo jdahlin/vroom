@@ -189,18 +189,188 @@ uint32_t c_lowering::guard_object(uint32_t s, qualified_type object,
                                   entity_index destructor, token_index at,
                                   owned_array<uint32_t> &out)
 {
+    return guard_subobject(c_variable(c, s, type(object, at)), object,
+                           destructor, at, out);
+}
+
+/* the guard of the object the glvalue names, declared (with the address as its value) in out after the
+   object's construction */
+uint32_t c_lowering::guard_subobject(uint32_t lvalue, qualified_type object,
+                                     entity_index destructor, token_index at,
+                                     owned_array<uint32_t> &out)
+{
     if (!ast_builder_exceptions_enabled(c) || !in_function)
         return 0;
     uint32_t f = unwind_function(destructor, object, at);
     if (!f)
         return 0;
     ast_qualified_type vp = pointer_to(void_type), t = type(object, at);
-    uint32_t address = cast(address_of(c_variable(c, s, t), pointer_to(t)), vp,
+    uint32_t address = cast(address_of(lvalue, pointer_to(t)), vp,
                             AST_CAST_POINTER_TO_POINTER);
     uint32_t guard = c_local(c, vp);
     ast_builder_symbol_cleanup(c, guard, f);
     out.append(c_declare(c, guard, address));
     return guard;
+}
+
+/* [except.ctor]/3: "If the compound-statement of the function-body of a constructor exits via an exception,
+   ... the destructors for the fully constructed base classes and non-variant members ... are invoked"; the
+   statements of block ([class.base.init]), a guard after each one that constructs a class-type base or
+   member with a destructor.  A virtual base's class (its base object destructor is not the complete
+   one the guard calls) and an array are not guarded yet. */
+uint32_t c_lowering::member_initializations(uint32_t initializations,
+                                            owned_array<uint32_t> &out)
+{
+    uint32_t guarded = 0;
+    /* a block of the statements, or the one statement */
+    const semantic_node &group = node(initializations);
+    uint32_t count = 1;
+    uint32_t single[1] = {initializations};
+    checked_span<const uint32_t> items(single, 1);
+    if (group.kind == semantic_kind::block ||
+        group.kind == semantic_kind::declarations) {
+        items = analysis.semantics.items(group.first);
+        count = group.count;
+    }
+    for (uint32_t i = 0; i < count; i++) {
+        uint32_t lowered = statement(items[i]);
+        if (failure.what)
+            return 0;
+        out.append(lowered);
+        const semantic_node &s = node(items[i]);
+        if (s.kind != semantic_kind::expression_statement || !s.a ||
+            (s.d == semantic_analysis::complete_object_only &&
+             structor_variant == 2) ||
+            (s.d != semantic_analysis::complete_object_only &&
+             structor_variant == 3))
+            continue;
+        const semantic_node &x = node(s.a);
+        if (x.kind != semantic_kind::construct || !x.a)
+            continue;
+        qualified_type object;
+        entity_index destructor = element_destructor(x.type, object);
+        if (!destructor || element_count(x.type, object) ||
+            record(x.type).kind != type_kind::class_type ||
+            analysis.entity_table[record(x.type).entity]
+                .details()
+                .virtual_base_count)
+            continue;
+        uint32_t lvalue = expression(x.a);
+        if (!lvalue)
+            return 0;
+        uint32_t guard = guard_subobject(lvalue, x.type, destructor, x.at, out);
+        if (!guard)
+            continue;
+        scope_record r;
+        r.kind = scope_record::constructed;
+        r.guard = guard;
+        live.append(r);
+        guarded++;
+    }
+    return guarded;
+}
+
+/* [except.ctor]/1 for a temporary of a full-expression: its guard, declared before the
+   full-expression (null: nothing to destroy while unwinding), set by guard_set once the
+   temporary is constructed and cleared by guard_clear before the lowering destroys it
+   ([class.temporary]/4: "destroyed as the last step in evaluating the full-expression") */
+uint32_t c_lowering::guard_temporary(qualified_type object,
+                                     entity_index destructor, token_index at)
+{
+    if (!ast_builder_exceptions_enabled(c) || !in_function ||
+        !temporaries_in_block)
+        return 0;
+    uint32_t f = unwind_function(destructor, object, at);
+    if (!f)
+        return 0;
+    ast_qualified_type vp = pointer_to(void_type);
+    uint32_t guard = c_local(c, vp);
+    ast_builder_symbol_cleanup(c, guard, f);
+    temporaries.append(c_declare(
+        c, guard,
+        cast(ast_builder_integer(c, ast_builder_type_basic(AST_TYPE_LONG), 0),
+             vp, AST_CAST_INTEGER_TO_POINTER)));
+    return guard;
+}
+
+/* [expr.new]/25: "If any part of the object initialization described above terminates by throwing an
+   exception, storage has been obtained for the object, and a suitable deallocation function can be
+   found, the deallocation function is called to free the storage": the guard of the pointer in symbol
+   (of type t), declared before the full-expression, set in out to the pointer; its function void f(void **g) { T *p =
+   *g; if (p) deallocation (p); } holds the node's deallocation call, lowered with the pointer bound.
+   The new-expression clears the guard once the object is initialized. */
+uint32_t c_lowering::allocation_guard(const semantic_node &n, uint32_t symbol,
+                                      ast_qualified_type t,
+                                      owned_array<uint32_t> &out)
+{
+    if (!ast_builder_exceptions_enabled(c) || !in_function || !n.first ||
+        !temporaries_in_block)
+        return 0;
+    ast_qualified_type vp = pointer_to(void_type), vpp = pointer_to(vp);
+    ast_qualified_type ft =
+        ast_builder_type_function(c, void_type, &vpp, 1, false);
+    owned_buffer name;
+    vbuffer_string_append(name.get(), ".Lcxx_unwind");
+    if (!unwind_functions.empty())
+        vbuffer_format_append(name.get(), ".%u",
+                              static_cast<unsigned>(unwind_functions.size()));
+    uint32_t f = ast_builder_symbol(c, AST_SYMBOL_FUNCTION, name.data(),
+                                    name.size(), ft, AST_STORAGE_STATIC, 0, 0);
+    ast_builder_toplevel(c, f);
+    uint32_t g = c_local(c, vpp);
+    ast_builder_symbol_flags_add(c, g, AST_SYMBOL_FLAG_PARAMETER);
+    uint32_t p = c_local(c, t);
+    owned_array<uint32_t> items;
+    items.append(c_declare(c, p,
+                           cast(dereference(c_variable(c, g, vpp), vp), t,
+                                AST_CAST_POINTER_TO_POINTER)));
+    uint32_t call = 0;
+    {
+        allocation bound(*this, p, t, count_symbol);
+        call = expression(n.first);
+    }
+    if (!call)
+        return 0;
+    items.append(
+        if_statement(truth(c_variable(c, p, t)), c_statement(c, call), 0));
+    uint32_t body = block(items);
+    struct node &b = ast_builder_ast(c)->nodes[body];
+    b.a = ast_builder_list(c, &g, 1);
+    b.aux = 1;
+    ast_builder_symbol_body(c, f, body);
+    ast_builder_symbol_flags_add(c, f, AST_SYMBOL_FLAG_DEFINED);
+    unwind_destructors.append(entity_index());
+    unwind_functions.append(f);
+    /* (declared before the full-expression, as a temporary's: a cleanup variable inside a statement
+       expression is no landing pad) */
+    uint32_t guard = c_local(c, vp);
+    ast_builder_symbol_cleanup(c, guard, f);
+    temporaries.append(c_declare(
+        c, guard,
+        cast(ast_builder_integer(c, ast_builder_type_basic(AST_TYPE_LONG), 0),
+             vp, AST_CAST_INTEGER_TO_POINTER)));
+    out.append(c_statement(c, assign(vp, c_variable(c, guard, vp),
+                                     cast(c_variable(c, symbol, t), vp,
+                                          AST_CAST_POINTER_TO_POINTER))));
+    return guard;
+}
+
+uint32_t c_lowering::guard_set(uint32_t guard, uint32_t temporary,
+                               ast_qualified_type t)
+{
+    ast_qualified_type vp = pointer_to(void_type);
+    return assign(vp, c_variable(c, guard, vp),
+                  cast(address_of(c_variable(c, temporary, t), pointer_to(t)),
+                       vp, AST_CAST_POINTER_TO_POINTER));
+}
+
+uint32_t c_lowering::guard_clear(uint32_t guard)
+{
+    ast_qualified_type vp = pointer_to(void_type);
+    return assign(
+        vp, c_variable(c, guard, vp),
+        cast(ast_builder_integer(c, ast_builder_type_basic(AST_TYPE_LONG), 0),
+             vp, AST_CAST_INTEGER_TO_POINTER));
 }
 
 } // namespace cplusplus::lowering

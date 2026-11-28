@@ -433,7 +433,11 @@ class c_lowering
             object,
             loop,
             switch_,
-            subobjects
+            subobjects,
+            /* a base or member the constructor has constructed: its
+               guard, cleared when the constructor is left normally
+               ([except.ctor]/3) */
+            constructed
         } kind = object;
         uint32_t symbol = 0;
         /* an object's type: a class or an array of classes */
@@ -473,6 +477,21 @@ class c_lowering
     uint32_t guard_object(uint32_t symbol, qualified_type object,
                           entity_index destructor, token_index at,
                           owned_array<uint32_t> &out);
+    uint32_t guard_subobject(uint32_t lvalue, qualified_type object,
+                             entity_index destructor, token_index at,
+                             owned_array<uint32_t> &out);
+    /* [except.ctor]/3: the constructor's member initializations, each
+       followed by the guard that destroys the base or member it made if
+       the constructor is left by an exception; the guards' count */
+    uint32_t member_initializations(uint32_t initializations,
+                                    owned_array<uint32_t> &out);
+    uint32_t guard_temporary(qualified_type object, entity_index destructor,
+                             token_index at);
+    uint32_t guard_set(uint32_t guard, uint32_t temporary,
+                       ast_qualified_type t);
+    uint32_t guard_clear(uint32_t guard);
+    uint32_t allocation_guard(const semantic_node &n, uint32_t symbol,
+                              ast_qualified_type t, owned_array<uint32_t> &out);
     /* the declaration lowered now: the owner of what it makes live */
     entity_index declaring = 0;
     /* [stmt.dcl]/2 for a goto: per label of the function lowered, the
@@ -780,7 +799,8 @@ class c_lowering
     /* the destruction of the temporary of the prvalue n: at the end of
        the full-expression, or with the block's variables */
     void destroyed_temporary(const semantic_node &n, uint32_t temporary,
-                             token_index at, uint32_t flag = 0);
+                             token_index at, uint32_t flag = 0,
+                             uint32_t guard = 0);
     uint32_t destruction(uint32_t s, qualified_type object_type,
                          token_index at);
     unsigned conditional_depth = 0;
@@ -795,15 +815,20 @@ class c_lowering
        collected(): their declarations in before, their destruction in
        after */
     struct collection {
-        bool outer = false;
+        bool outer = false, outer_in_block = false;
         size_t first = 0, first_destruction = 0;
     };
-    collection collect();
+    /* the temporaries collected go to the items of a block (not into an
+       expression): the walker sees a guard declared there
+       ([except.ctor]/1: guard_temporary) */
+    bool temporaries_in_block = false;
+    collection collect(bool in_block = false);
     void collected(const collection &k, owned_array<uint32_t> &before,
                    owned_array<uint32_t> &after);
     uint32_t full_expression(uint32_t e, bool discarded,
                              owned_array<uint32_t> &before,
-                             owned_array<uint32_t> &after);
+                             owned_array<uint32_t> &after,
+                             bool in_block = false);
 
     /* expressions */
     uint32_t make(int op, ast_qualified_type t, uint32_t a, uint32_t b,
