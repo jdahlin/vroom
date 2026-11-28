@@ -190,8 +190,8 @@ def brace_depth(line, depth, in_comment):
 
 
 def wrappable(text, ns):
-    """A file that defines main() stays global (and is not the module's for the rename)."""
-    return not re.search(r'^\s*int\s+main\s*\(', text, re.M) and f'}} // namespace {ns}' not in text
+    """Not wrapped yet; main() itself stays outside the namespace (wrap_file)."""
+    return f'}} // namespace {ns}' not in text
 
 
 def wrap_file(path, ns):
@@ -226,13 +226,35 @@ def wrap_file(path, ns):
     guarded = text.lstrip().startswith(('#ifndef', '/*')) and re.search(r'^#ifndef \w+_H\w*\s*\n#define', text, re.M)
     if guarded and lines[end - 1].strip().startswith('#endif'):
         end -= 1
+    # main() stays global: the namespace ends before it and its comment
+    for k in range(start, end):
+        if re.match(r'(int|extern "C" int)\s+main\s*\(', lines[k]) or (
+                lines[k].strip() == 'int' and k + 1 < end and re.match(r'main\s*\(', lines[k + 1])):
+            end = k
+            while end > start and (lines[end - 1].lstrip().startswith(('/*', '*', '//')) or lines[end - 1].rstrip().endswith('*/')):
+                end -= 1
+            break
     # a header (or a part, .cpp) included after code at top level would land inside the
     # namespace: close it around the include and open it again
     late_header = re.compile(r'^\s*#\s*include\s*(<[^>]+>|"[^"]+\.(h|cpp)")')
-    depth, in_comment, out = 0, False, []
+    depth, in_comment, out, foreign_open = 0, False, [], False
+    others = [p for p in OTHER_PREFIXES(ns) if len(p) > 2] if ns in MODULES else []
+    foreign = re.compile(r'^(?!typedef|using|static|#)[A-Za-z_][\w :]*[\s*&]\**(' + '|'.join(others or ['$^']) + r')\w*\(')
     for k, line in enumerate(lines[start:end], start):
-        if depth == 0 and not in_comment and late_header.match(line):
+        if foreign_open:
+            out.append(line)
+            if line.split('/*')[0].rstrip().endswith(';'):
+                out.append(f'namespace {ns} {{')
+                foreign_open = False
+        elif depth == 0 and not in_comment and late_header.match(line):
             out += [f'}} // namespace {ns}', line, f'namespace {ns} {{']
+        elif depth == 0 and not in_comment and path.endswith('.h') and foreign.match(line) and '{' not in line:
+            # a prototype of another module's function: it stays global
+            out += [f'}} // namespace {ns}', line]
+            if line.split('/*')[0].rstrip().endswith(';'):
+                out.append(f'namespace {ns} {{')
+            else:
+                foreign_open = True
         else:
             out.append(line)
         depth, in_comment = brace_depth(line, depth, in_comment)
