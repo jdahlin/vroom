@@ -69,7 +69,8 @@ registers; D3 changes that and measures run time and compile time.
 
 ## What is left, in order
 
-1. Thread-local variables (no entry).
+1. Thread-local variables: x86-64 ELF done (`DW_OP_GNU_push_tls_address`);
+   no location elsewhere (arm64: as clang).
 2. Done: lexical blocks (below).
 3. Done: VLAs (without their bound), over-aligned locals, parameters passed
    by reference or left on the caller's stack, C and C++ function-local

@@ -85,6 +85,8 @@ enum {
     /* the address of a line row's label: number is function << 32 | row,
        row UINT32_MAX the function's end */
     DEBUG_FORM_ROW = 0xf9,
+    /* DW_OP_const8u its offset in the thread block, DW_OP_GNU_push_tls_address */
+    DEBUG_FORM_THREAD = 0xfa,
 };
 enum { DEBUG_ATTRIBUTES = 8, DEBUG_SHAPES = 96 };
 
@@ -268,6 +270,11 @@ static void debug_die_write(debug_writer *w, const debug_die *d)
         case DEBUG_FORM_FRAME_REGISTER: /* DW_OP_reg0 + n */
             vtext_format_append(b, "\t.byte\t1, %u\n",
                                 0x50 + (unsigned)a->number);
+            break;
+        case DEBUG_FORM_THREAD:
+            vtext_format_append(b, "\t.byte\t10, 14\n\t.%s\t", w->quad);
+            codegen_symbol_name_append(w->c, b, (uint32_t)a->number);
+            vtext_string_append(b, "@DTPOFF\n\t.byte\t224\n");
             break;
         case DEBUG_FORM_ROW: {
             uint32_t function = (uint32_t)(a->number >> 32);
@@ -832,6 +839,18 @@ static void debug_type_write(debug_writer *w, ast_qualified_type t,
     }
 }
 
+/* DW_AT_location of s, of static or thread storage; none for a thread's on a target without the
+   relocation (only x86-64 ELF's DTPOFF, as clang) */
+static void debug_die_storage(debug_writer *w, debug_die *d, uint32_t s)
+{
+    cc *c = w->c;
+
+    if (!(c->syms[s].flags & AST_SYMBOL_FLAG_THREAD))
+        debug_die_number(d, DEBUG_AT_LOCATION, DEBUG_FORM_SYMBOL, s);
+    else if (CODEGEN_IS_X64(c) && !CODEGEN_IS_WIN64(c))
+        debug_die_number(d, DEBUG_AT_LOCATION, DEBUG_FORM_THREAD, s);
+}
+
 /* a C object of file scope with storage here: where it is */
 static void debug_global_write(debug_writer *w, uint32_t s, bool coff)
 {
@@ -840,7 +859,6 @@ static void debug_global_write(debug_writer *w, uint32_t s, bool coff)
 
     if (y->kind != AST_SYMBOL_VARIABLE || y->depth || !y->name ||
         codegen_symbol_attributes(c, s)->debug_owner ||
-        (y->flags & AST_SYMBOL_FLAG_THREAD) ||
         (coff && (y->flags & AST_SYMBOL_FLAG_WEAK)))
         return;
     debug_die d = debug_die_new(DEBUG_TAG_VARIABLE, false);
@@ -861,7 +879,7 @@ static void debug_global_write(debug_writer *w, uint32_t s, bool coff)
         debug_die_number(&d, DEBUG_AT_EXTERNAL, DEBUG_FORM_FLAG,
                          y->sc != AST_STORAGE_STATIC);
     }
-    debug_die_number(&d, DEBUG_AT_LOCATION, DEBUG_FORM_SYMBOL, s);
+    debug_die_storage(w, &d, s);
     debug_die_write(w, &d);
     debug_scope_close(w, depth);
 }
@@ -1012,7 +1030,7 @@ static void debug_static_write(debug_writer *w, uint32_t s)
 
     debug_die_source_name(c, &d, s);
     debug_die_declared(w, &d, y->ty, debug_typedef_of(c, y->tdef, y->ty), 0);
-    debug_die_number(&d, DEBUG_AT_LOCATION, DEBUG_FORM_SYMBOL, s);
+    debug_die_storage(w, &d, s);
     debug_die_write(w, &d);
 }
 
