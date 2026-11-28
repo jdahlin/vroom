@@ -808,6 +808,12 @@ bool semantic_analysis::deduce_argument(const template_argument &x,
        (substitute_specialization) */
     if (entity_table[x.template_entity].kind == entity_kind::dependent_value)
         return true;
+    /* [temp.deduct.type]/13 (the type of a non-type parameter declared
+       with a dependent type, R (*F)(A...)): the parameters of that type
+       are deduced from the type of the argument */
+    if (x.type.unqualified() && depends_on_template_parameter(x.type) &&
+        y.type.unqualified() && !deduce_type(x.type, y.type, d, set, true))
+        return false;
     if (set[x.value])
         return d[x.value] == y;
     d[x.value] = y;

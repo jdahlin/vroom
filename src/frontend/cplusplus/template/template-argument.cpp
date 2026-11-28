@@ -1082,8 +1082,13 @@ analysis_result semantic_analysis::template_argument_for(
             at, "temp.arg",
             "a type-id as the argument of a non-type template parameter");
     qualified_type to = entity_table[p].type;
+    /* ([dcl.type.auto.deduct]/4: auto* is a placeholder parameter too,
+       its argument's whole type deduced and then checked below) */
     bool placeholder_to =
-        type_table[to.unqualified()].kind == type_kind::placeholder && !to.cv();
+        (type_table[to.unqualified()].kind == type_kind::placeholder ||
+         (type_table[to.unqualified()].kind == type_kind::pointer &&
+          contains_placeholder(to))) &&
+        !to.cv();
     /* [temp.param]/4: a parameter whose type is an earlier type parameter
        of the template (template <class T, T v>): that argument's type, the
        cv-qualifiers ignored (/6) */
