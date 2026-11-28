@@ -1274,6 +1274,27 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
        (C b(args); or O::C b(args);) */
     analysis_result r = analysis_result::well_formed;
     bool ctad_done = false;
+    /* the closures kept for a deduction's lambda-expressions live until the
+       declaration, whose initializer analyses them again, is done */
+    struct closure_reuse_scope {
+        semantic_analysis &sa;
+        entity_index saved;
+        explicit closure_reuse_scope(semantic_analysis &a)
+            : sa(a), saved(a.closure_reuse)
+        {
+        }
+        ~closure_reuse_scope()
+        {
+            if (sa.closure_reuse != saved) {
+                size_t kept = 0;
+                for (size_t i = 0; i < sa.member_closures.size(); i++)
+                    if (sa.member_closures[i].member != sa.closure_reuse)
+                        sa.member_closures[kept++] = sa.member_closures[i];
+                sa.member_closures.resize(kept);
+            }
+            sa.closure_reuse = saved;
+        }
+    } reuse_scope(*this);
     if (!definition && specifiers.size() == 1 && declaration.size() >= 3) {
         template_ref ct = 0;
         if (specifiers[0].is_identifier()) {
@@ -1312,6 +1333,12 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
                     syntax_kind::initializer, syntax_kind::braced_init_list,
                     syntax_kind::brace_or_equal_initializer)) {
                 entity_index deduced_c = 0;
+                /* a lambda-expression among the arguments is one closure
+                   for the deduction and the initialization
+                   ([expr.prim.lambda.closure]/1: one closure type per
+                   lambda-expression evaluated) */
+                closure_reuse = entity_index{
+                    declaration[spec_at + 1].index().index() | 0x80000000u};
                 r = deduced_class(declaration[spec_at + 1][1].index(), ct,
                                   deduced_c);
                 if (r == analysis_result::well_formed && deduced_c) {
