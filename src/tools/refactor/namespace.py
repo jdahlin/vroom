@@ -25,7 +25,7 @@ SRC = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))
 
 # MODULE: (namespace, prefixes, directories and headers relative to src/)
 MODULES = {
-    'ld': ('ld', ['ld_'], ['ld/', 'include/ld/']),
+    'ld': ('ld', ['ld_'], ['ld/', 'include/ld/', 'platform/win/pe-', 'platform/darwin/macho-linker', 'arch/a64/ld/', 'arch/x64/ld/']),
     'as': ('as', ['as_'], ['as/', 'include/as/']),
     'obj': ('obj', ['obj_'], ['obj/', 'include/obj/']),
     'vir': ('vir', ['vir_'], ['vir/', 'include/vir/']),
@@ -56,7 +56,7 @@ def in_module(path, dirs):
 
 def make_map(module, decls_path):
     ns, prefixes, dirs = MODULES[module]
-    taken, mine = set(KEYWORDS), {}
+    taken, mine, public, outside = set(KEYWORDS), {}, {}, set()
     with open(decls_path) as f:
         for line in f:
             parts = line.split()
@@ -66,20 +66,32 @@ def make_map(module, decls_path):
             rel = os.path.relpath(os.path.normpath(os.path.join(SRC, path)), SRC)
             if rel.startswith('..') or path == '<system>':
                 taken.add(name)  # the libraries' names
+                outside.add(name)
                 continue
+            if not in_module(path, dirs):
+                outside.add(name)
             if in_module(path, dirs):
                 taken.add(name)
                 if kind in ('function', 'variable', 'type', 'typedef') and len(parts) == 3:
                     for p in prefixes:
                         if name.startswith(p) and len(name) > len(p):
                             mine.setdefault(name, (kind, name[len(p):]))
+                    # a name without the prefix in the module's public header is
+                    # used by other modules: it moves into the namespace too
+                    if (rel.endswith('.h') and kind in ('function', 'type', 'typedef')
+                            and not any(name.startswith(p) for p in prefixes)):
+                        public.setdefault(name, kind)
     out = {}
     for name, (kind, rest) in sorted(mine.items()):
         new = camel(rest) if kind in ('type', 'typedef') else rest
         if new in taken and new != name:
+            # keeps its name, inside the namespace all the same
             print(f'namespace.py: {name} keeps its prefix: {new} is taken', file=sys.stderr)
-            continue
+            new = name
         out[name] = f'{ns}::{new}'
+    for name, kind in sorted(public.items()):
+        if name not in out and name != 'main' and name not in outside:
+            out[name] = f'{ns}::{name}'
     # a type and its typedef of the same name (C's pair) get one new name
     for name, new in sorted(out.items()):
         print(name, new)
@@ -149,9 +161,9 @@ def wrap_file(path, ns):
     guarded = text.lstrip().startswith(('#ifndef', '/*')) and re.search(r'^#ifndef \w+_H\w*\s*\n#define', text, re.M)
     if guarded and lines[end - 1].strip().startswith('#endif'):
         end -= 1
-    # a header included after code at top level would land inside the
+    # a header (or a part, .cpp) included after code at top level would land inside the
     # namespace: close it around the include and open it again
-    late_header = re.compile(r'^\s*#\s*include\s*(<[^>]+>|"[^"]+\.h")')
+    late_header = re.compile(r'^\s*#\s*include\s*(<[^>]+>|"[^"]+\.(h|cpp)")')
     depth, in_comment, out = 0, False, []
     for k, line in enumerate(lines[start:end], start):
         if depth == 0 and not in_comment and late_header.match(line):
@@ -171,14 +183,13 @@ def wrap_file(path, ns):
 def wrap(module):
     ns, _, dirs = MODULES[module]
     n = 0
-    for d in dirs:
-        root = os.path.join(SRC, d)
-        if not os.path.isdir(root):
-            continue
-        for dirpath, _, files in os.walk(root):
-            for name in sorted(files):
-                if name.endswith(('.cpp', '.h', '.inc')) and wrap_file(os.path.join(dirpath, name), ns):
-                    n += 1
+    for dirpath, _, files in os.walk(SRC):
+        for name in sorted(files):
+            path = os.path.join(dirpath, name)
+            rel = os.path.relpath(path, SRC)
+            if (name.endswith(('.cpp', '.h', '.inc')) and any(rel.startswith(d) for d in dirs)
+                    and not rel.startswith('test/') and wrap_file(path, ns)):
+                n += 1
     print(f'namespace.py: {n} files of {module} wrapped in namespace {ns}', file=sys.stderr)
 
 

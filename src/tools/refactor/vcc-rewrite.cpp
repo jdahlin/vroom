@@ -429,7 +429,14 @@ class Rename : public MatchFinder::MatchCallback
                 name_at(sm, r->getLocation(), *n, d->getName());
             return;
         }
-        if (auto *tl = m.Nodes.getNodeAs<TypeLoc>("type")) {
+        const TypeLoc *tl = m.Nodes.getNodeAs<TypeLoc>("type");
+        TypeLoc unqualified;
+        if (auto *q = m.Nodes.getNodeAs<QualifiedTypeLoc>("qualified")) {
+            // `const T`: the matcher does not reach the T inside
+            unqualified = q->getUnqualifiedLoc();
+            tl = &unqualified;
+        }
+        if (tl) {
             const NamedDecl *d = nullptr;
             SourceLocation at;
             if (auto t = tl->getAs<TagTypeLoc>(); !t.isNull()) {
@@ -644,6 +651,7 @@ int main(int argc, const char **argv)
         finder.addMatcher(
             typeLoc(anyOf(loc(tagType()), loc(typedefType()))).bind("type"),
             &rename);
+        finder.addMatcher(qualifiedTypeLoc().bind("qualified"), &rename);
         RenameFactory factory(finder, edits, map);
         int status = tool.run(&factory);
         return finish(parser->getSourcePathList(), edits, status);
