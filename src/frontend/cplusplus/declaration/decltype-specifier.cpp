@@ -236,6 +236,11 @@ bool semantic_analysis::names_dependent_entity(token_index first,
             continue;
         }
         entity_kind k = entity_table[e].kind;
+        /* [temp.dep.constexpr]/2: a template parameter bound to a
+           value-dependent argument (an alias template's, N = sizeof...(T))
+           names that expression */
+        if (k == entity_kind::dependent_value)
+            return true;
         /* (an instantiation's pointer or reference parameter is its
            argument, [temp.dep.expr]) */
         if (k == entity_kind::none && entity_table[e].argument_bound &&
