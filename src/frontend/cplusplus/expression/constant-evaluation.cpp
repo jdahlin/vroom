@@ -2319,6 +2319,13 @@ constness semantic_analysis::evaluate_read(constant_evaluation &state,
 {
     /* a copy: evaluating can analyse more code, which appends to the tree */
     const semantic_node x = semantics[node];
+    /* [conv.lval]/3.1: "If T is cv std::nullptr_t, the result is a null
+       pointer constant": the object is not accessed (volatile or not) */
+    if (fundamental_of(x.type) == fundamental_type::std_nullptr_t) {
+        v = constant_value();
+        v.kind = constant_value_kind::pointer;
+        return constness::constant;
+    }
     if (x.type.cv() & cv_volatile)
         /* [expr.const]/5.8: "a non-volatile glvalue" */
         return undefined_value(state);
@@ -3237,6 +3244,14 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             v = value_of(f, x.value);
             return constness::constant;
         }
+        /* [basic.fundamental]/15: "A value of type std::nullptr_t is a
+           null pointer constant": nullptr, or a nullptr_t parameter's
+           argument, is the null pointer value */
+        if (fundamental_of(x.type) == fundamental_type::std_nullptr_t) {
+            v = constant_value();
+            v.kind = constant_value_kind::pointer;
+            return constness::constant;
+        }
         /* (a null pointer or void conversion is made by the conversion below;
            an array a mem-initializer's `a{}` or `a()` initializes, by the
            initialization's cases) */
@@ -3335,6 +3350,18 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         /* [conv.ptr]/1: "A null pointer constant of integral type can be
            converted to a pointer type" */
         if (k == conversion_kind::null_pointer) {
+            /* ([conv.ptr]/1: a null pointer constant is also "a prvalue of
+               type std::nullptr_t", which need not be folded: a
+               parameter's read, a call; its evaluation must be constant) */
+            if (fundamental_of(semantics[x.a].type) ==
+                fundamental_type::std_nullptr_t) {
+                c = evaluate_node(state, x.a, v);
+                if (c != constness::constant)
+                    return c;
+                v = constant_value();
+                v.kind = constant_value_kind::pointer;
+                return constness::constant;
+            }
             /* (a null pointer constant has no side effects, and it is a
                constant: analysis folded it) */
             if (semantics[x.a].evaluation != constness::constant ||
@@ -3543,6 +3570,28 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             type_table[semantics[x.b].type.unqualified()].kind ==
                 type_kind::pointer)
             return evaluate_pointer_binary(state, node, v);
+        /* [expr.eq]/5: "Two operands of type std::nullptr_t or one operand
+           of type std::nullptr_t and the other a null pointer constant
+           compare equal" */
+        auto op = static_cast<preprocessing_op_or_punc>(x.op);
+        if ((op == preprocessing_op_or_punc::EQUAL_EQUAL ||
+             op == preprocessing_op_or_punc::EXCLAMATION_EQUAL) &&
+            fundamental_of(semantics[x.a].type) ==
+                fundamental_type::std_nullptr_t &&
+            fundamental_of(semantics[x.b].type) ==
+                fundamental_type::std_nullptr_t &&
+            evaluated_type(x.type) != fundamental_type::none) {
+            constant_value p, q;
+            c = evaluate_node(state, x.a, p);
+            if (c != constness::constant)
+                return c;
+            c = evaluate_node(state, x.b, q);
+            if (c != constness::constant)
+                return c;
+            v = value_of(evaluated_type(x.type),
+                         op == preprocessing_op_or_punc::EQUAL_EQUAL);
+            return constness::constant;
+        }
         fundamental_type t = evaluated_type(semantics[x.a].type);
         fundamental_type right = evaluated_type(semantics[x.b].type);
         if (t == fundamental_type::none || right == fundamental_type::none ||
