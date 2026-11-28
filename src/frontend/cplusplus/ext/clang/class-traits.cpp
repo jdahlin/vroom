@@ -1252,76 +1252,195 @@ semantic_analysis::clang_layout_compatible_trait(SyntaxRef n,
  * not follow (a defaulted or deleted special member beside others, a
  * union, a user-provided copy assignment).
  */
-/* whether the head of class c's definition has [[clang::trivial_abi]] or
-   __attribute__((trivial_abi)) (which makes it trivially relocatable for
-   clang's old rule): not kept by the analysis, so read from the tokens up
-   to the first { of each of its declarations */
-bool semantic_analysis::class_head_names_trivial_abi(entity_index c) const
+/* [impl.clang] whether the attributes at a class-head name trivial_abi:
+   __attribute__((trivial_abi)), or [[clang::trivial_abi]] (also _Clang::
+   and using clang:), either name with __ around it */
+bool semantic_analysis::names_trivial_abi(SyntaxElement attributes) const
 {
-    for (uint32_t d = entity_table[c].first_declaration; d;
-         d = entity_table.declaration(d).next) {
-        SyntaxRef node = entity_table.declaration(d).node;
-        if (!node)
-            continue;
-        for (token_index t = node.first_token(); t < node.end_token(); t++) {
-            owned_buffer text;
-            tokens.spelling(t, text.get());
-            if (text.size() == 1 && text.data()[0] == '{')
-                break;
-            const char *s = text.data();
-            size_t n = text.size();
-            if (n == 15 && !memcmp(s, "__", 2) && !memcmp(s + 13, "__", 2)) {
-                s += 2;
-                n -= 4;
-            }
-            if (n == 11 && !memcmp(s, "trivial_abi", 11))
+    if (attributes.is_token())
+        return false;
+    if (attributes.is(syntax_kind::attribute_specifier_seq)) {
+        for (auto child : attributes.elements())
+            if (names_trivial_abi(child))
                 return true;
+        return false;
+    }
+    bool gnu = attributes.is(syntax_kind::gnu_attribute_specifier);
+    if (!gnu && !attributes.is(syntax_kind::attribute_specifier))
+        return false;
+    bool clang_namespace = false;
+    for (token_index t = attributes.first_token(); t < attributes.end_token();
+         t++) {
+        owned_buffer text;
+        tokens.spelling(t, text.get());
+        const char *s = text.data();
+        size_t n = text.size();
+        if (n > 4 && !memcmp(s, "__", 2) && !memcmp(s + n - 2, "__", 2)) {
+            s += 2;
+            n -= 4;
         }
+        if ((n == 5 && !memcmp(s, "clang", 5)) ||
+            (n == 6 && !memcmp(s, "_Clang", 6)))
+            clang_namespace = true;
+        if (n == 11 && !memcmp(s, "trivial_abi", 11) &&
+            (gnu || clang_namespace))
+            return true;
+    }
+    return false;
+}
+
+bool semantic_analysis::class_head_has_trivial_abi(SyntaxRef head) const
+{
+    for (auto child : head.elements(1))
+        if (names_trivial_abi(child))
+            return true;
+    return false;
+}
+
+/* a class whose move constructor is declared deleted: selected for an
+   rvalue, so a class holding one cannot be moved */
+bool semantic_analysis::move_constructor_declared_deleted(entity_index c) const
+{
+    for (entity_index k = entity_table[c].details().first_constructor; k;
+         k = entity_table[k].details().next_constructor) {
+        if (!entity_table[k].deleted || !copy_or_move_constructor(c, k))
+            continue;
+        qualified_type p =
+            type_table.parameters(entity_table[k].type.unqualified())[0];
+        if (type_table[p.unqualified()].kind == type_kind::rvalue_reference)
+            return true;
     }
     return false;
 }
 
 /*
- * [impl.clang] Whether clang passes class c, which is non-trivial for the
- * purposes of calls by [abi:calls], in registers as it passes a trivial
- * one, and has the callee destroy it: a class with trivial_abi, or one
- * that declares no destructor or constructor of its own to copy or move
- * and holds such a class.  Answers true where clang may ignore the
- * attribute (a virtual function, a non-trivial member).
+ * [impl.clang] Whether class c has a copy or move constructor that is not
+ * deleted, implicit ones (no entity when trivial) included.
  */
-bool semantic_analysis::trivial_abi_changes_calls(entity_index c) const
+bool semantic_analysis::copy_or_move_available(entity_index c) const
 {
-    if (trivial_class(c))
-        return false;
-    if (class_head_names_trivial_abi(c))
-        return true;
     const entity &x = entity_table[c];
-    if (x.details().destructor &&
-        !entity_table[x.details().destructor].implicit)
+    bool declared = false;
+    for (entity_index k = x.details().first_constructor; k;
+         k = entity_table[k].details().next_constructor) {
+        if (entity_table[k].implicit || !copy_or_move_constructor(c, k))
+            continue;
+        declared = true;
+        if (!entity_table[k].deleted)
+            return true;
+    }
+    if (x.defaulted_copy_constructor || x.defaulted_move_constructor)
+        return true;
+    if (declared)
+        return false;
+    if (!x.implicit_copy_deleted && !copy_constructor_deleted_by_move(c))
+        return true;
+    /* [class.copy.ctor]/8: the implicit move constructor */
+    if (x.defaulted_move_assignment || x.defaulted_copy_assignment ||
+        x.details().user_copy_assignments ||
+        (x.details().destructor &&
+         !entity_table[x.details().destructor].implicit))
+        return false;
+    owned_array<entity_index> classes;
+    subobject_classes(c, classes);
+    for (entity_index k : classes)
+        if (!copy_or_move_available(k) || move_constructor_declared_deleted(k))
+            return false;
+    return true;
+}
+
+/*
+ * [impl.clang] Whether each copy constructor, move constructor and
+ * destructor of class c that is not deleted is "trivial for the purposes
+ * of calls": not user-provided, no virtual function or base, and the same
+ * of each subobject's class, where one that trivial_abi applies to counts
+ * whatever it declares.
+ */
+bool semantic_analysis::trivial_for_calls(entity_index c) const
+{
+    const entity &x = entity_table[c];
+    if (x.details().dynamic)
         return false;
     for (entity_index k = x.details().first_constructor; k;
          k = entity_table[k].details().next_constructor)
-        if (!entity_table[k].implicit && copy_or_move_constructor(c, k))
+        if (!entity_table[k].implicit && !entity_table[k].deleted &&
+            copy_or_move_constructor(c, k))
             return false;
-    auto subobject = [&](qualified_type t) {
-        const struct type *r = &type_table[t.unqualified()];
-        while (r->kind == type_kind::array)
-            r = &type_table[r->operand.unqualified()];
-        return r->kind == type_kind::class_type &&
-               entity_table[r->entity].kind == entity_kind::class_type &&
-               trivial_abi_changes_calls(r->entity);
-    };
-    for (uint32_t i = 0; i < x.details().base_count; i++)
-        if (subobject(
-                entity_table[class_bases[x.details().first_base + i]].type))
+    entity_index destructor = x.details().destructor;
+    if (destructor && !entity_table[destructor].implicit &&
+        !entity_table[destructor].deleted)
+        return false;
+    /* [impl.clang] a template's specialization that trivial_abi was
+       dropped from for its base or member: what it declares implicitly
+       still counts as trivial */
+    if (x.trivial_abi_attribute && x.instantiation)
+        return true;
+    owned_array<entity_index> classes;
+    subobject_classes(c, classes);
+    for (entity_index k : classes)
+        if (!entity_table[k].trivial_abi && !trivial_for_calls(k))
+            return false;
+    return true;
+}
+
+/* [impl.clang] such a specialization whose subobjects alone would not let
+   it be passed as trivial: clang passes it by its members' conventions
+   (in memory on x86-64), which code generation does not */
+bool semantic_analysis::passes_by_dropped_trivial_abi(entity_index c) const
+{
+    const entity &x = entity_table[c];
+    owned_array<entity_index> classes;
+    subobject_classes(c, classes);
+    if (x.trivial_abi_attribute && x.instantiation && !x.trivial_abi &&
+        passes_in_registers(c))
+        for (entity_index k : classes)
+            if (!passes_in_registers(k))
+                return true;
+    for (entity_index k : classes)
+        if (passes_by_dropped_trivial_abi(k))
             return true;
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        const entity &m = entity_table[class_members[x.first_member + i]];
-        if (m.kind == entity_kind::variable && m.nonstatic_member &&
-            !m.base_subobject && subobject(m.type))
-            return true;
-    }
     return false;
+}
+
+/* [abi:definitions]: "non-trivial for the purposes of calls" is a
+   non-trivial copy constructor, move constructor or destructor, or all
+   copy and move constructors deleted; [impl.clang] trivial_abi overrides
+   it */
+bool semantic_analysis::passes_in_registers(entity_index c) const
+{
+    if (entity_table[c].trivial_abi)
+        return true;
+    return trivial_for_calls(c) && copy_or_move_available(c);
+}
+
+/* [impl.clang] a parameter passed as a trivial one whose class has a
+   destructor: the function called destroys it, not the caller */
+bool semantic_analysis::destroyed_by_callee(qualified_type t) const
+{
+    const struct type &r = type_table[t.unqualified()];
+    return r.kind == type_kind::class_type &&
+           entity_table[r.entity].kind == entity_kind::class_type &&
+           destroys(r.entity) && passes_in_registers(r.entity);
+}
+
+/*
+ * [impl.clang] Whether trivial_abi applies to the complete class c whose
+ * class-head has it: clang drops it (with a warning, none for a template's
+ * specialization) from a class with a virtual function or base, a base or
+ * member of a class it does not pass in registers, or every copy and move
+ * constructor deleted.
+ */
+bool semantic_analysis::trivial_abi_applies(entity_index c) const
+{
+    const entity &x = entity_table[c];
+    if (x.details().dynamic || x.details().virtual_base_count)
+        return false;
+    owned_array<entity_index> classes;
+    subobject_classes(c, classes);
+    for (entity_index k : classes)
+        if (!passes_in_registers(k))
+            return false;
+    return copy_or_move_available(c);
 }
 
 bool semantic_analysis::relocatable_type(qualified_type t, bool cpp26,
@@ -1359,10 +1478,10 @@ bool semantic_analysis::relocatable_type(qualified_type t, bool cpp26,
     }
     if (x.details().virtual_base_count)
         return false;
-    if (class_head_names_trivial_abi(c)) {
-        known = false;
-        return false;
-    }
+    /* [impl.clang] clang's own rule: a class it passes in registers by
+       its trivial_abi */
+    if (!cpp26 && x.trivial_abi_attribute && passes_in_registers(c))
+        return true;
     if (x.details().dynamic && !cpp26)
         return false;
     /* a user-declared move assignment operator: user-provided or deleted */
