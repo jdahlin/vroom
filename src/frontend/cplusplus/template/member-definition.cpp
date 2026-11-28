@@ -1014,9 +1014,22 @@ analysis_result semantic_analysis::define_member_template(uint32_t member,
         return define_member_class_template_of(
             instantiations.at_index(index).specialization, o.declaration,
             o.inner, o.definition, recorded);
-    return define_member_template_of(
-        instantiations.at_index(index).specialization, o.declaration, o.inner,
-        o.definition, recorded, false, member + 1, index + 1);
+    entity_index c = instantiations.at_index(index).specialization;
+    /* [temp.mem]/1, [basic.lookup.qual]/1: of a member class of the
+       specialization (template<class T> template<class U> S<T>::C::f), the
+       member template is C's: C, looked up in the specialization */
+    SyntaxRef nested = out_of_class_nested(o.definition);
+    if (c && nested && nested.size() == 4 && nested[2].is_identifier()) {
+        lookup_result found = lookup_qualified(
+            c, tokens.identifier(nested[2].token()), lookup_filter::any);
+        if (found.ambiguous || !found.entity ||
+            entity_table[found.entity].kind != entity_kind::class_type)
+            return member_definition_unsupported(o.declaration, recorded,
+                                                 unsupported.size());
+        c = found.entity;
+    }
+    return define_member_template_of(c, o.declaration, o.inner, o.definition,
+                                     recorded, false, member + 1, index + 1);
 }
 
 /*

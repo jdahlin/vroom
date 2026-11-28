@@ -777,6 +777,9 @@ entity_index semantic_analysis::constraint_member_concept(entity_index scope,
     if (!e)
         e = lookup_qualified(scope, tokens.identifier(i), lookup_filter::any)
                 .entity;
+    /* declared in an inline namespace of scope ([namespace.def]/4) */
+    if (!e || !concept_of(e))
+        e = constraint_member(scope, i);
     if (e && concept_of(e))
         return e;
     return 0;
@@ -834,7 +837,7 @@ void semantic_analysis::constraint_atoms(
                     written.append(id[i]);
             owned_array<uint64_t> arguments;
             for (const SyntaxElement &a : written)
-                arguments.append(constraint_mapping(a, env));
+                arguments.append(concept_argument_mapping(a, env));
             concept_atoms(ct, arguments, atoms, depth + 1);
             return;
         }
@@ -861,8 +864,48 @@ void semantic_analysis::concept_atoms(template_ref ct,
         entity_index p = template_parameter_entities[c.first_parameter + i];
         env.append(constraint_binding{entity_table[p].name, arguments[i]});
     }
+    /* a reference argument for a parameter the definition forms a pointer
+       to (T*): the substitution fails */
+    for (uint32_t i = 0; i < c.parameter_count && i < arguments.size(); i++) {
+        bool reference = false;
+        for (uint64_t r : reference_arguments)
+            reference |= r == arguments[i];
+        if (!reference)
+            continue;
+        uint32_t name =
+            entity_table[template_parameter_entities[c.first_parameter + i]]
+                .name;
+        SyntaxElement body = c.definition[3];
+        token_index end = tree[body.index()].end_token;
+        for (token_index t = body.first_token(); t + 1 < end; t++)
+            if (tokens[t].kind == token_kind::identifier &&
+                tokens.identifier(t) == name &&
+                tokens[t + 1].kind == token_kind::operator_or_punctuator &&
+                tokens[t + 1].op_or_punc == preprocessing_op_or_punc::STAR)
+                composite_concept_arguments++;
+    }
     constraint_atoms(c.definition[3], entity_table[c.entity].enclosing, env,
                      atoms, depth);
+}
+
+/* constraint_mapping of a concept's argument; a reference type is
+   remembered: normalization substitutes it into the concept's definition,
+   where it can fail (T& into T*, [temp.constr.normal]/1; concept_atoms) */
+uint64_t semantic_analysis::concept_argument_mapping(
+    SyntaxElement a, const owned_array<constraint_binding> &env)
+{
+    uint64_t mapped = constraint_mapping(a, env);
+    if (a.is_node())
+        for (token_index t = a.first_token(); t < tree[a.index()].end_token;
+             t++)
+            if (tokens[t].kind == token_kind::operator_or_punctuator &&
+                (tokens[t].op_or_punc == preprocessing_op_or_punc::AMPERSAND ||
+                 tokens[t].op_or_punc ==
+                     preprocessing_op_or_punc::AMPERSAND_AMPERSAND)) {
+                reference_arguments.append(mapped);
+                break;
+            }
+    return mapped;
 }
 
 /* the tokens of a, each name env binds replaced by what it stands for */
@@ -942,7 +985,7 @@ void semantic_analysis::specialization_atoms(uint32_t s,
         arguments.append(i + 1);
         if (!q.is_token())
             for (uint32_t k = at + 2; k + 1 < q.size(); k++)
-                arguments.append(constraint_mapping(q[k], env));
+                arguments.append(concept_argument_mapping(q[k], env));
         concept_atoms(ct, arguments, atoms, 0);
     }
     if (SyntaxElement head = head_constraint(ft.declaration))

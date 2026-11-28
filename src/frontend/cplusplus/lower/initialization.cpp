@@ -197,6 +197,31 @@ uint32_t c_lowering::zero_in_place(const semantic_node &x,
     return cast(call, void_type, AST_CAST_VOID);
 }
 
+/* [dcl.init.aggr]/9, [except.ctor]/3: "If the initialization of an element ... exits via an exception,
+   the elements already initialized are destroyed": the guard of the element the glvalue names, a class
+   object with a destructor, declared before the full-expression (a cleanup variable inside the
+   expression's statements is not in the walker's scopes) and set in stmts after the element's
+   initialization; the caller clears the guards once the whole aggregate is initialized
+   ([dcl.init.list]/5 for the array behind an initializer_list) */
+void c_lowering::guard_element(uint32_t lvalue, qualified_type element,
+                               token_index at, owned_array<uint32_t> &stmts,
+                               owned_array<uint32_t> &aggregate_guards)
+{
+    qualified_type object;
+    entity_index destructor = element_destructor(element, object);
+    if (!destructor || element_count(element, object) ||
+        record(element).kind != type_kind::class_type)
+        return;
+    uint32_t guard = guard_temporary(element, destructor, at);
+    if (!guard)
+        return;
+    ast_qualified_type vp = pointer_to(void_type), t = type(element, at);
+    stmts.append(c_statement(c, assign(vp, c_variable(c, guard, vp),
+                                       cast(address_of(lvalue, pointer_to(t)),
+                                            vp, AST_CAST_POINTER_TO_POINTER))));
+    aggregate_guards.append(guard);
+}
+
 bool c_lowering::piecewise_initializer(uint32_t n) const
 {
     const semantic_node &x = node(n);
@@ -242,6 +267,11 @@ uint32_t c_lowering::initialize_list_into(uint32_t object,
     if (x.kind == semantic_kind::initializer_list) {
         checked_span<const uint32_t> items = analysis.semantics.items(x.first);
         owned_array<uint32_t> stmts;
+        owned_array<uint32_t> aggregate_guards;
+        /* the outermost list of a temporary array keeps its guards set: the array is destroyed
+           at the end of the full-expression, where array_temporary clears them */
+        owned_array<uint32_t> *kept = kept_element_guards;
+        kept_element_guards = nullptr;
         if (record(object_type).kind == type_kind::class_type) {
             entity_index ce = record(object_type).entity;
             const entity &k = analysis.entity_table[ce];
@@ -269,6 +299,15 @@ uint32_t c_lowering::initialize_list_into(uint32_t object,
                 if (!one)
                     return 0;
                 stmts.append(c_statement(c, one));
+                guard_element(
+                    ast_builder_member(c, object, c_fields[member], mt), m.type,
+                    x.at, stmts, aggregate_guards);
+            }
+            for (uint32_t g : aggregate_guards) {
+                if (kept)
+                    kept->append(g);
+                else
+                    stmts.append(c_statement(c, guard_clear(g)));
             }
             return statement_expression(void_type, block(stmts));
         }
@@ -288,6 +327,15 @@ uint32_t c_lowering::initialize_list_into(uint32_t object,
                 if (!one)
                     return 0;
                 stmts.append(c_statement(c, one));
+                uint32_t again = make(AST_NODE_INDEX, elem_t, base, idx, 0, 0,
+                                      AST_NODE_FLAG_LVALUE);
+                guard_element(again, et, x.at, stmts, aggregate_guards);
+            }
+            for (uint32_t g : aggregate_guards) {
+                if (kept)
+                    kept->append(g);
+                else
+                    stmts.append(c_statement(c, guard_clear(g)));
             }
             return statement_expression(void_type, block(stmts));
         }
@@ -474,10 +522,17 @@ uint32_t c_lowering::array_temporary(uint32_t n)
     ast_qualified_type t = type(x.type, x.at);
     uint32_t held = full_expression_temporary(t);
     uint32_t flag = constructed_flag();
-    uint32_t made = mark_constructed(initialize_into(held, x.type, t, n), flag);
+    owned_array<uint32_t> kept;
+    kept_element_guards = &kept;
+    uint32_t initialized = initialize_into(held, x.type, t, n);
+    kept_element_guards = nullptr;
+    uint32_t made = mark_constructed(initialized, flag);
     if (!made)
         return 0;
     destroyed_temporary(x, held, x.at, flag);
+    /* (run before the destruction: the guards are off once the lowering destroys the array) */
+    for (uint32_t g : kept)
+        destructions.append(c_statement(c, guard_clear(g)));
     ast_qualified_type pointer = pointer_to(t);
     uint32_t variable = c_variable(c, held, t);
     return dereference(comma(pointer, made, address_of(variable, pointer)), t);

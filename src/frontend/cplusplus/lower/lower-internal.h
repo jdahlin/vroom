@@ -477,6 +477,9 @@ class c_lowering
     uint32_t guard_object(uint32_t symbol, qualified_type object,
                           entity_index destructor, token_index at,
                           owned_array<uint32_t> &out);
+    void guard_element(uint32_t lvalue, qualified_type element, token_index at,
+                       owned_array<uint32_t> &stmts,
+                       owned_array<uint32_t> &aggregate_guards);
     uint32_t guard_subobject(uint32_t lvalue, qualified_type object,
                              entity_index destructor, token_index at,
                              owned_array<uint32_t> &out);
@@ -784,6 +787,7 @@ class c_lowering
     /* ... of a variable of static storage being initialized: its array
        has static storage too */
     const semantic_node *static_backing = nullptr;
+    owned_array<uint32_t> *kept_element_guards = nullptr;
     uint32_t reference_temporary_symbol(ast_qualified_type t, token_index at);
     uint32_t static_array(uint32_t n);
     /* [basic.stc.static]: the namespace-scope variable whose dynamic

@@ -223,12 +223,30 @@ bool semantic_analysis::copy_constructor_deleted_by_move(entity_index c) const
    exactly one parameter of type X&&, const X&&, volatile X&&, or const
    volatile X&&"; whether class c declares one (true when the lookup of
    operator= is not followed) */
-bool semantic_analysis::declares_move_assignment(entity_index c)
+bool semantic_analysis::declares_move_assignment(entity_index c,
+                                                 bool unknown_declares)
 {
     lookup_result found = lookup_qualified(
         c, operator_name(preprocessing_op_or_punc::EQUAL), lookup_filter::any);
-    if (found.unknown || found.ambiguous)
-        return true;
+    /* an ambiguous name is found in several bases: c declares none (its own
+       declarations hide theirs, [class.member.lookup]/1) */
+    if (found.ambiguous)
+        return false;
+    if (found.unknown) {
+        /* the name is held for its member function templates, which are no
+           move assignment operator ("non-template"): the plain functions
+           beside them decide */
+        if (!member_function_template_of(found.unknown_entity))
+            return unknown_declares;
+        owned_array<entity_index> plain;
+        inline_set_functions(found.unknown_entity, plain);
+        if (found.entity)
+            overload_set(found.entity, plain);
+        for (entity_index o : plain)
+            if (move_assignment_operator(o, c))
+                return true;
+        return false;
+    }
     for (entity_index o = found.entity; o;
          o = entity_table[o].details().next_overload) {
         if (entity_table[o].kind != entity_kind::function)

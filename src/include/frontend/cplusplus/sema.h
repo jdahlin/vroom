@@ -2531,12 +2531,13 @@ class semantic_analysis
     bool may_be_default_constructible(entity_index c);
     bool destructor_deleted(entity_index c) const;
     bool copy_constructor_deleted_by_move(entity_index c) const;
-    bool declares_move_assignment(entity_index c);
+    bool declares_move_assignment(entity_index c, bool unknown_declares = true);
     bool mutable_member_assigns_by_template(entity_index c);
     bool copy_assignment_deleted(entity_index c);
     bool bytewise_const_member(entity_index c) const;
     bool trivial_special_members(entity_index c) const;
     bool copy_or_move_constructor(entity_index c, entity_index k) const;
+    bool constructor_takes_class(entity_index c, entity_index from) const;
     /* [class.copy.elision]/3: c has constructor templates and a deleted
        copy constructor */
     bool template_beside_deleted_copy(entity_index c) const;
@@ -4957,11 +4958,16 @@ class semantic_analysis
        constant expression (expression/constant-evaluation.cpp): well_formed
        with its value in v and constant true; constant false if it is not one;
        unsupported where the evaluator has no rules yet */
+    /* evaluate_constant's evaluation is the whole constant expression:
+       storage it allocated and left is not a constant expression
+       ([expr.const]/5.18) */
+    bool whole_constant_expression = false;
     analysis_result evaluate_constant(SyntaxRef at, uint32_t node,
                                       constant_value &v, bool &constant);
     /* ... the evaluation alone: constant with the value in v, not_constant,
        or unknown (no refusal recorded) */
-    constness evaluate_value(uint32_t node, constant_value &v);
+    constness evaluate_value(uint32_t node, constant_value &v,
+                             bool manifestly_constant_evaluated = true);
     /* [expr.const]/4: whether a reference's initializer (a binding) designates
        an object of static storage duration, a core constant expression */
     constness evaluate_reference_binding(uint32_t node);
@@ -5012,6 +5018,13 @@ class semantic_analysis
             bool unusable = false;
             /* made by a new-expression; deleted ([expr.new], [expr.delete]) */
             bool heap = false, freed = false;
+            /* [expr.const]/5.18, [allocator.members]: storage a call of
+               the global allocation function made, this many bytes, with
+               no type yet: the cast of its pointer to T* ([expr.static.cast]
+               /13) makes it an array of T (value, none per element until
+               a construct_at starts its lifetime) */
+            uint64_t raw_bytes = 0;
+            bool raw = false;
             /* its number among the evaluation's objects: unlike its
                place, never reused */
             uint32_t serial = 0;
@@ -5071,6 +5084,8 @@ class semantic_analysis
         uint32_t serials = 0;
         uint32_t depth = 0;
         uint32_t full_expressions = 0;
+        /* the function whose body is being evaluated (0: none) */
+        entity_index function = 0;
         /* the frame of the invocation being evaluated (0: none) and the
            frames numbered so far */
         uint32_t frame = 0, frames = 0;
@@ -5087,6 +5102,11 @@ class semantic_analysis
            which need not be manifestly constant-evaluated
            ([expr.const]/14): __builtin_is_constant_evaluated is unknown */
         bool any_expression = false;
+        /* an expression that is not manifestly constant-evaluated
+           ([expr.const]/14) but which the front end folds as clang does (an
+           if condition): __builtin_is_constant_evaluated is false
+           ([meta.const.eval]/1) */
+        bool not_manifest = false;
         /* for the claims (evaluate_analysed_expressions): a function whose
            body begins after this token is not defined yet where the claim
            is placed ([expr.const]/5.3); 0: every body counts */
@@ -5157,6 +5177,20 @@ class semantic_analysis
                                bool reference = false) const;
     constness evaluate_node(constant_evaluation &state, uint32_t node,
                             constant_value &v);
+    /* [expr.const]/5.18: ::operator new(n) and ::operator delete(p) called
+       in the evaluation (handled false: the call is some other) */
+    constness evaluate_allocation_call(constant_evaluation &state,
+                                       entity_index called,
+                                       const semantic_node &call,
+                                       constant_value &v, bool &handled);
+    /* [expr.static.cast]/13: the cast of an allocation's pointer to T*:
+       the storage becomes an array of T with no element alive */
+    constness cast_allocation(constant_evaluation &state, qualified_type to,
+                              constant_value &v);
+    /* the heap object an allocation's array (or its raw storage) is, among
+       the evaluation's objects: p's base, or ~0u */
+    uint32_t allocation_owner(const constant_evaluation &state,
+                              const constant_value &p) const;
     constness evaluate_memory_copy(constant_evaluation &state,
                                    const semantic_node &call,
                                    constant_value &v);
@@ -7018,6 +7052,11 @@ class semantic_analysis
     /* analysing a partial specialization's template arguments, which
        matching substitutes again (substitute_specialization) */
     uint32_t partial_arguments = 0;
+    /* concept arguments met by constraint_atoms that are reference types,
+       and how often one was substituted where a pointer to it is formed
+       (which fails, [temp.constr.normal]/1) */
+    owned_array<uint64_t> reference_arguments;
+    uint32_t composite_concept_arguments = 0;
     /* analysing a specialization's head (with partial_arguments, or an
        explicit specialization's template-id; not in a
        nested-name-specifier, whose class is looked into): a class
@@ -7311,6 +7350,9 @@ class semantic_analysis
     uint64_t
     constraint_mapping(SyntaxElement a,
                        const owned_array<constraint_binding> &env) const;
+    uint64_t
+    concept_argument_mapping(SyntaxElement a,
+                             const owned_array<constraint_binding> &env);
     entity_index constraint_qualifier(entity_index scope, SyntaxElement q);
     entity_index constraint_member_concept(entity_index scope, token_index i);
     void specialization_atoms(uint32_t s, owned_array<uint64_t> &atoms);
