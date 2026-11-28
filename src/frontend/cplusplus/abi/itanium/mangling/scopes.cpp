@@ -238,6 +238,66 @@ bool itanium_mangler::translation_unit_number(entity_index c)
  * unique to the translation unit has no encoding in the ABI
  * (translation_unit_number).
  */
+/* whether two types of lambda parameters have one encoding: the same type,
+   or template parameters of one position (<template-param>: a generic
+   lambda's invented parameters are each its own), through pointers and
+   references */
+static bool same_lambda_parameter(const semantic_analysis &analysis,
+                                  qualified_type a, qualified_type b)
+{
+    if (a == b)
+        return true;
+    if (a.cv() != b.cv())
+        return false;
+    const struct type &x = analysis.type_table[a.unqualified()];
+    const struct type &y = analysis.type_table[b.unqualified()];
+    if (x.kind != y.kind)
+        return false;
+    switch (x.kind) {
+    case type_kind::template_parameter:
+        return analysis.entity_table[x.entity].value ==
+               analysis.entity_table[y.entity].value;
+    case type_kind::pointer:
+    case type_kind::lvalue_reference:
+    case type_kind::rvalue_reference:
+        return same_lambda_parameter(analysis, x.operand, y.operand);
+    default:
+        return false;
+    }
+}
+
+/* [abi:closure-types]: two <lambda-sig>s alike */
+static bool same_lambda_signature(const semantic_analysis &analysis,
+                                  type_index a, type_index b)
+{
+    const struct type &x = analysis.type_table[a];
+    const struct type &y = analysis.type_table[b];
+    if (x.variadic != y.variadic || x.parameter_count != y.parameter_count)
+        return false;
+    for (uint32_t i = 0; i < x.parameter_count; i++)
+        if (!same_lambda_parameter(analysis,
+                                   analysis.type_table.parameters(a)[i],
+                                   analysis.type_table.parameters(b)[i]))
+            return false;
+    return true;
+}
+
+/* whether closure type c's lambda has template-param-decls or a
+   requires-clause of its own in its <lambda-sig> */
+bool itanium_mangler::explicit_head(entity_index c) const
+{
+    const entities &table = analysis.entity_table;
+    entity_index call = table[c].details().call_operator;
+    if (table[call].kind != entity_kind::template_entity)
+        return false;
+    if (analysis.template_parameter_count(call) !=
+        analysis.invented_parameter_count(table[c].details().lambda))
+        return true;
+    bool trailing = false;
+    return bool(
+        analysis.lambda_constraint(table[c].details().lambda, &trailing));
+}
+
 bool itanium_mangler::closure_type_name(entity_index c)
 {
     const entities &table = analysis.entity_table;
@@ -328,10 +388,21 @@ bool itanium_mangler::closure_type_name(entity_index c)
             continue;
         const struct type &a = record(table[k.details().call_operator].type);
         const struct type &b = record(signature);
-        if (a.variadic == b.variadic &&
-            same_parameters(analysis.type_table,
-                            table[k.details().call_operator].type.unqualified(),
-                            signature.unqualified()))
+        /* (a template-head of its own, template-param-decls or a
+           requires-clause, is part of the <lambda-sig>: only lambdas
+           without one are alike by their parameters' positions) */
+        bool positional = !explicit_head(c) && !explicit_head(other);
+        bool alike = false;
+        if (positional)
+            alike = same_lambda_signature(
+                analysis, table[k.details().call_operator].type.unqualified(),
+                signature.unqualified());
+        else
+            alike = same_parameters(
+                analysis.type_table,
+                table[k.details().call_operator].type.unqualified(),
+                signature.unqualified());
+        if (a.variadic == b.variadic && alike)
             earlier++;
     }
     if (earlier)

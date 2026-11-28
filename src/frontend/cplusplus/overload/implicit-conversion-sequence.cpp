@@ -920,6 +920,14 @@ semantic_analysis::implicit_conversion_sequence(const expression_meaning &a,
             require_complete(a.type);
         return reference_sequence(a, parameter, user_defined);
     }
+    /* [ext:clang_atomic] an atomic object's value is of its value type
+       (operand_value's conversion): the sequence is that value's */
+    if (type_index value = atomic_value_type(a.type)) {
+        expression_meaning read = a;
+        read.type = qualified_type::make(value, cv_none);
+        read.category = value_category::prvalue;
+        return implicit_conversion_sequence(read, parameter, user_defined);
+    }
     require_complete(parameter);
     require_complete(a.type);
     if (p.kind == type_kind::class_type)

@@ -103,7 +103,14 @@ type_index semantic_analysis::atomic_value_type(qualified_type t) const
     if (atomic.kind != type_kind::atomic)
         return 0;
     qualified_type value = atomic.operand;
-    if (!is_integral(value) && !is_pointer(value) && !enumeration_of(value))
+    /* (float and double too, which C's code generator loads, stores,
+       exchanges and assigns as integers of their size: std::atomic<double>;
+       the fetch builtins refuse them, library-builtins.cpp) */
+    fundamental_type f = fundamental_of(value);
+    bool floating =
+        f == fundamental_type::float_ || f == fundamental_type::double_;
+    if (!is_integral(value) && !is_pointer(value) && !enumeration_of(value) &&
+        !floating)
         return 0;
     uint64_t size = size_of_type(value);
     if (size != 1 && size != 2 && size != 4 && size != 8)

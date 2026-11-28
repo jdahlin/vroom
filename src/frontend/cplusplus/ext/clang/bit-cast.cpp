@@ -138,7 +138,7 @@ bool bit_cast_kept(const implementation_defined_behavior &behavior,
 
 /* [ext:clang_bit_cast] a prvalue of the type-id's type.  [bit.cast]/1:
    "sizeof(To) == sizeof(From) is true"; analysis handles arithmetic,
-   pointer and trivially copyable class types (a class's value is not
+   pointer, vector and trivially copyable class types (a class's value is not
    folded).  [bit.cast]/3: a constant expression unless a type is a pointer
    type (among others); folded here for arithmetic types up to 64 bits */
 analysis_result semantic_analysis::clang_bit_cast(SyntaxRef n,
@@ -159,7 +159,10 @@ analysis_result semantic_analysis::clang_bit_cast(SyntaxRef n,
     const qualified_type both[] = {to, m.type};
     for (qualified_type t : both) {
         const struct type &x = type_table[t.unqualified()];
-        if (is_arithmetic(t) || is_pointer(t) ||
+        /* ([ext:gnu_vector_size], [ext:clang_ext_vector_type] vectors,
+           trivially copyable: libc++'s __find_first_set casts a vector of
+           bool to an integer) */
+        if (is_arithmetic(t) || is_pointer(t) || is_vector_kind(x.kind) ||
             (x.kind == type_kind::fundamental &&
              x.fundamental == fundamental_type::bfloat16))
             continue;

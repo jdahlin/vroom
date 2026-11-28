@@ -674,9 +674,15 @@ uint32_t c_lowering::asm_statement(const semantic_node &n)
         written(static_cast<token_index>(o.b), false);
         written(o.at, true);
         const struct type &t = record(o.type);
+        /* ([ext:gnu_asm_statements] a class or vector operand, as C's: in a register
+           when its size is one, memory otherwise, the code generator's
+           rules; hwy::float16_t in PreventElision's "+r") */
         if (t.kind != type_kind::fundamental && t.kind != type_kind::pointer &&
-            t.kind != type_kind::enumeration)
-            return fail("an asm operand that is not of a scalar type", o.at);
+            t.kind != type_kind::enumeration &&
+            t.kind != type_kind::class_type && !is_vector_kind(t.kind))
+            return fail("an asm operand that is not of a scalar, class or "
+                        "vector type",
+                        o.at);
     }
     for (uint32_t i = 0; i < n.c; i++)
         written(token_index{clobbers[i]}, true);

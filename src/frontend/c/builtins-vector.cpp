@@ -428,6 +428,11 @@ CC_PRIVATE uint32_t cc_vector_reduce(cc *c, int op, uint32_t arg, uint32_t loc)
         uint32_t lane =
             cc_node_new_operands(c, AST_NODE_INDEX, et, loc, saved, idx);
         AST_NODE(lane)->flags = AST_NODE_FLAG_LVALUE;
+        /* (the vector's type, as a subscript has it: a vector of bool's
+           lanes are bits) */
+        AST_NODE(lane)->c = vt;
+        if (cc_type_is_bool_vector(c, vt))
+            AST_NODE(lane)->aux = 1;
         uint32_t val = cc_node_rvalue(c, lane);
         uint32_t next = val;
         if (i > 0) {

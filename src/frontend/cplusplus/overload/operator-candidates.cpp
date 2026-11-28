@@ -1036,6 +1036,44 @@ analysis_result semantic_analysis::overloaded_operator(
                left operand ([over.match.funcs]/4): std::ignore = x */
             bool implicit_viable =
                 !(operands[0].type.cv() & (cv_const | cv_volatile));
+            /* [over.ics.rank]/3.1: "List-initialization sequence L1 is a
+               better conversion sequence than list-initialization sequence
+               L2 if L1 converts to std::initializer_list<X> for some X and
+               L2 does not": for a braced right operand, a viable operator=
+               taking an initializer_list (hwy::Span's) beats the implicit
+               ones, whose const C& and C&& are no initializer_list */
+            if (implicit_viable && syntax.size() == 2 &&
+                syntax[1].is(syntax_kind::braced_init_list)) {
+                owned_array<overload_candidate> listed;
+                for (const overload_candidate &k : candidates) {
+                    const struct type &made = type_table[k.type.unqualified()];
+                    if (k.rewritten || k.reversed ||
+                        made.kind != type_kind::function ||
+                        made.parameter_count != 1)
+                        continue;
+                    qualified_type p =
+                        type_table.parameters(k.type.unqualified())[0];
+                    if (list_initializer_list(p))
+                        listed.append(k);
+                }
+                if (!listed.empty()) {
+                    owned_array<expression_meaning> trial;
+                    for (const expression_meaning &e : operands)
+                        trial.append(e);
+                    size_t ignored = 0;
+                    bool none = false;
+                    size_t unsupported_before = unsupported.size();
+                    analysis_result t = analysis_result::well_formed;
+                    {
+                        diagnostics_suppressed_if hush(diagnostics, true);
+                        t = best_viable_function(n, listed, nullptr, trial,
+                                                 ignored, &none, true, &syntax);
+                    }
+                    unsupported.resize(unsupported_before);
+                    if (t == analysis_result::well_formed && !none)
+                        implicit_viable = false;
+                }
+            }
             const struct type &right_record =
                 type_table[operands[1 % operands.size()].type.unqualified()];
             bool ambiguous_base = false;
@@ -1346,6 +1384,19 @@ analysis_result semantic_analysis::overloaded_operator(
                             builtin.kind == seq.kind &&
                             seq.rank <= builtin.rank;
         }
+        /* [over.match.oper]/4: "For the built-in assignment operators,
+           conversions of the left operand are restricted as follows: ...
+           no user-defined conversions are applied to the left operand to
+           achieve a type match with the left-most parameter of a built-in
+           candidate": a left operand of class type has no viable built-in
+           compound assignment (std::atomic's counter += victim.counter) */
+        if (!beats_builtin &&
+            compound_assignment_operator(op) !=
+                preprocessing_op_or_punc::count &&
+            !arguments.empty() &&
+            type_table[arguments[0].type.unqualified()].kind ==
+                type_kind::class_type)
+            beats_builtin = true;
         if (!beats_builtin)
             return not_supported_because(n, "over.built",
                                          "a viable operator function that may "

@@ -414,6 +414,7 @@ class itanium_mangler
     uint64_t local_class_ordinal(entity_index c, entity_index function) const;
     void local_class_discriminator(entity_index c, entity_index function);
     bool closure_type_name(entity_index c);
+    bool explicit_head(entity_index c) const;
     bool closure_numbered(entity_index c) const;
     bool translation_unit_number(entity_index c);
 

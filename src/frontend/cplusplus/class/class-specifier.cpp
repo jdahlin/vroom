@@ -3425,8 +3425,15 @@ semantic_analysis::static_member_initializer(SyntaxRef declarator,
             "volatile or unhandled type");
     analysis_result r = analysis_result::well_formed;
     bool wide = false;
+    /* [class.static.data]/4: a scalar's in-class initializer is a constant
+       expression, its value folded below: its temporaries live only in
+       the constant evaluation (constant_only), as a static_assert's */
+    const bool constant_scalar = integral_or_enumeration || constexpr_floating;
+    unsigned temporaries_before = constant_only_temporaries;
     if (!deduced) {
         qualified_type before = type;
+        scoped_value<unsigned> constant_initializer(
+            constant_only, constant_only + unsigned(constant_scalar));
         VTRY_SET(r, initializer(init, type, value));
         if (!(before == type)) {
             /* [dcl.array]/7: an array of unknown bound completed by its
@@ -3477,6 +3484,15 @@ semantic_analysis::static_member_initializer(SyntaxRef declarator,
             value.value = folded.value;
         }
     }
+    if (constant_only_temporaries != temporaries_before && value.node &&
+        semantics[value.node].kind != semantic_kind::constant)
+        /* (a 128-bit value lowered as written, with the temporaries
+           constant_only let through; or one the evaluator calls not
+           constant, which may be an error of ours) */
+        return not_supported_because(
+            declarator, "class.temporary",
+            "a static data member initializer with temporaries that is not "
+            "folded");
     if (value.evaluation == constness::not_constant)
         return ill_formed(declarator,
                           "every initializer-clause of a static data "

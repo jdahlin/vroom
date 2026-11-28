@@ -2554,6 +2554,7 @@ class semantic_analysis
     /* [class.mem]/10: whether a member or base of the class has a default
        member initializer (value-initialization is more than zeros) */
     bool has_default_member_initializer(entity_index c) const;
+    bool default_initializers_name_nothing(entity_index c) const;
     bool has_mutable_subobject(qualified_type type) const;
     /* [cmp.categories]: the values of a comparison category's less,
        equivalent, greater and unordered (a strong ordering's unordered:
@@ -6332,6 +6333,9 @@ class semantic_analysis
     /* a static_assert's condition is analysed: its temporaries live only in
        the constant evaluation, nothing is lowered for them */
     unsigned constant_only = 0;
+    /* the temporaries member_access let through for constant_only: an
+       initializer lowered as written may not have any */
+    unsigned constant_only_temporaries = 0;
     /* a candidate's declaration is instantiated ([temp.over]/1): an
        invalid type or expression in it is a deduction failure
        ([temp.deduct]/8), not an error (its diagnostics are taken back);

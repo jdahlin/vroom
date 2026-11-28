@@ -935,6 +935,10 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
         if (is_array(*base) && base->category == value_category::prvalue)
             return not_supported_because(n, "expr.sub",
                                          "a subscript of an array prvalue");
+        /* "the result is an lvalue if that operand is an lvalue and an
+           xvalue otherwise" */
+        bool array_xvalue =
+            is_array(*base) && base->category == value_category::xvalue;
         r = operand_value(n, *base);
         if (r == analysis_result::well_formed)
             VTRY_SET(r, operand_value(n, *index));
@@ -966,6 +970,8 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
         m = expression_meaning();
         m.type = element;
         m.category = value_category::lvalue;
+        if (array_xvalue)
+            m.category = value_category::xvalue;
         m.evaluation = evaluation;
         if (m.evaluation == constness::constant)
             m.evaluation = constness::unknown;
