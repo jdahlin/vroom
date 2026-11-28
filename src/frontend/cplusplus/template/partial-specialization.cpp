@@ -524,6 +524,18 @@ analysis_result semantic_analysis::class_specialization_definition(
     bool dependent = dependent_arguments(arguments);
     bool identity = primary_arguments(n, primary.declaration, arguments, first,
                                       parameters.size());
+    /* [temp.class.spec]/9 (C++20 [temp.spec.partial.general]/3): arguments
+       that are the primary's own parameters are more specialized when the
+       constraints are more constrained than the primary's
+       ([temp.constr.order]): template<input_iterator I> struct S<I> after
+       template<input_or_output_iterator> struct S.  Both constrained:
+       decided below, once the specialization is recorded. */
+    bool constrained_identity = identity && !parameters.empty() &&
+                                template_head_constrained(n) &&
+                                template_head_constrained(primary.declaration);
+    /* a declaration without a definition is not recorded: not judged */
+    if (constrained_identity && defines)
+        identity = false;
     /* [temp.expl.spec]: no dependent argument; [temp.class.spec]/9: "The
        specialization shall be more specialized than the primary template"
        (primary_arguments) */
@@ -618,6 +630,19 @@ analysis_result semantic_analysis::class_specialization_definition(
     for (const template_argument &a : arguments)
         template_arguments.append(a);
     function_templates.append(record);
+    /* normalization substituting a composite argument (Foo<T&> into
+       True<T*>) may fail, which makes it not more specialized
+       ([temp.constr.normal]/1): not judged */
+    composite_concept_arguments = 0;
+    reference_arguments.clear();
+    if (constrained_identity && defines &&
+        (!more_constrained_specialization(
+             static_cast<uint32_t>(function_templates.size()), ct.number()) ||
+         composite_concept_arguments))
+        return not_supported_because(
+            n, rule,
+            "a specialization whose arguments are the primary's and whose "
+            "constraints are not more constrained");
     if (!parameters.empty())
         equivalent_partial_specializations(
             static_cast<uint32_t>(function_templates.size()));

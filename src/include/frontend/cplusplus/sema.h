@@ -6957,6 +6957,11 @@ class semantic_analysis
     /* analysing a partial specialization's template arguments, which
        matching substitutes again (substitute_specialization) */
     uint32_t partial_arguments = 0;
+    /* concept arguments met by constraint_atoms that are reference types,
+       and how often one was substituted where a pointer to it is formed
+       (which fails, [temp.constr.normal]/1) */
+    owned_array<uint64_t> reference_arguments;
+    uint32_t composite_concept_arguments = 0;
     /* analysing a specialization's head (with partial_arguments, or an
        explicit specialization's template-id; not in a
        nested-name-specifier, whose class is looked into): a class
@@ -7219,6 +7224,9 @@ class semantic_analysis
     uint64_t
     constraint_mapping(SyntaxElement a,
                        const owned_array<constraint_binding> &env) const;
+    uint64_t
+    concept_argument_mapping(SyntaxElement a,
+                             const owned_array<constraint_binding> &env);
     entity_index constraint_qualifier(entity_index scope, SyntaxElement q);
     entity_index constraint_member_concept(entity_index scope, token_index i);
     void specialization_atoms(uint32_t s, owned_array<uint64_t> &atoms);
