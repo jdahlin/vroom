@@ -298,8 +298,11 @@ analysis_result semantic_analysis::member_function_template(
     entity_table[t].nonstatic_member = !s.static_;
     entity_table[t].member_cv = function_cv;
     entity_table[t].access = access;
-    /* [class.mfct]/1: defined in its class, inline */
+    /* [class.mfct]/1: defined in its class, inline; (declared only, it is
+       inline for its specializations' vague linkage alone) */
     entity_table[t].inline_ = true;
+    entity_table[t].inline_for_linkage =
+        !defines && !s.inline_ && !s.constexpr_;
     entity_table[t].constexpr_ = s.constexpr_;
     entity_table[t].immediate = s.consteval_;
     entity_table[t].operator_function = m.operator_function;

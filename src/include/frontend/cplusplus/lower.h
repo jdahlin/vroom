@@ -51,12 +51,14 @@ bool analysis_complete(const semantic_analysis &analysis,
    dynamic initializations.  With rtti ([abi:rtti], -frtti) the type_info
    objects of classes and the virtual tables' pointers to them are made.
    With inlines_hidden (-fvisibility-inlines-hidden) inline functions are
-   hidden */
+   hidden; default_visibility (-fvisibility=, STV_*) is what no visibility
+   attribute decides */
 bool lower_translation_unit(const semantic_analysis &analysis,
                             token_stream &tokens, cc *c, int target,
                             lowering_failure &why,
                             const char *main_path = nullptr, bool rtti = false,
-                            bool inlines_hidden = false);
+                            bool inlines_hidden = false,
+                            int default_visibility = 0);
 
 } // namespace cplusplus
 

@@ -1010,8 +1010,14 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
             owned_buffer value;
             if (count == 4 && a[2].is_token())
                 tokens.spelling(a[2].token(), value.get());
-            if (value.size() == 9 && !memcmp(value.data(), "\"default\"", 9))
+            if (value.size() == 9 && !memcmp(value.data(), "\"default\"", 9)) {
+                /* (the last visibility attribute decides) */
+                if (strcmp(rule->name, "type_visibility")) {
+                    g.flags &= ~gnu_hidden_visibility;
+                    g.flags |= gnu_default_visibility;
+                }
                 continue;
+            }
             /* visibility("hidden") on a function or variable (the
                declaration's kind decides where it is allowed);
                type_visibility's is a class's */
@@ -1021,6 +1027,7 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
                 return not_supported_because(
                     at, "ext.gnu",
                     "a visibility attribute other than default or hidden");
+            g.flags &= ~gnu_default_visibility;
             g.flags |= gnu_hidden_visibility;
             continue;
         }

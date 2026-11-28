@@ -1747,7 +1747,7 @@ analysis_result semantic_analysis::declare_with_initializer(
        exclude_from_explicit_instantiation and noinline, which only mark
        the member) */
     uint32_t others =
-        gnu_flags & ~(gnu_abi_tag | gnu_hidden_visibility | gnu_always_inline |
+        gnu_flags & ~(gnu_abi_tag | gnu_visibility_flags | gnu_always_inline |
                       gnu_exclude_from_explicit_instantiation | gnu_noinline);
     if ((aligned && (s.typedef_ || is_function_type)) ||
         ((aligned || others) && (m.qualifier || m.qualified_namespace)) ||

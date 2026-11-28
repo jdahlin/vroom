@@ -1678,6 +1678,10 @@ analysis_result semantic_analysis::declare_specialization(
     if (type_without_external_linkage(type, false, true))
         entity_table[e].linkage_of_name = linkage::internal;
     entity_table[e].inline_ = true;
+    /* (vague linkage, [temp.inst]: inline in its own right only when
+       the template is, [dcl.inline]) */
+    entity_table[e].inline_for_linkage =
+        (!t.inline_ || t.inline_for_linkage) && !t.constexpr_;
     entity_table[e].constexpr_ = t.constexpr_;
     entity_table[e].immediate = t.immediate;
     entity_table[e].operator_function = t.operator_function;

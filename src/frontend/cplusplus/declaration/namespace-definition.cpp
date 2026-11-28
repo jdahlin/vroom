@@ -310,6 +310,7 @@ analysis_result semantic_analysis::namespace_definition(SyntaxRef n)
     owned_array<component> components;
     bool inline_next = false;
     bool body = false;
+    uint32_t namespace_visibility = 0;
     /* the tokens before the '{': inline, namespace, the names and ::, and
        those of an enclosing-namespace-specifier */
     owned_array<SyntaxElement> head;
@@ -323,12 +324,15 @@ analysis_result semantic_analysis::namespace_definition(SyntaxRef n)
         if (c.is(syntax_kind::gnu_attribute_specifier)) {
             /* GNU attributes that change nothing a namespace's members
                get (abi_tag, which changes their symbols, has no rule) */
+            /* (visibility: its members' [impl.clang]) */
             gnu_attributes g;
             VTRY(r, gnu_attribute_specifier(c, g));
-            if (g.flags || g.aligned || g.section)
+            if ((g.flags & ~gnu_visibility_flags) || g.aligned || g.section)
                 return not_supported_because(
                     n, "dcl.attr",
                     "a GNU attribute on a namespace that has an effect");
+            if (g.flags)
+                namespace_visibility = g.flags;
             continue;
         }
         if (!c.is_token()) {
@@ -453,6 +457,10 @@ analysis_result semantic_analysis::namespace_definition(SyntaxRef n)
         }
         entity_table.add_declaration(e, n);
         scope = e;
+    }
+    if (namespace_visibility) {
+        entity_table[scope].gnu_flags &= ~gnu_visibility_flags;
+        entity_table[scope].gnu_flags |= namespace_visibility;
     }
     entity_index outer = current_scope;
     entity_index outer_claims = claim_scope;

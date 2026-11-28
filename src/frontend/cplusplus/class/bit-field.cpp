@@ -57,7 +57,8 @@ analysis_result semantic_analysis::member_bit_field(entity_index c,
     }
     SyntaxElement width_expression = d[k + 1];
     if (!s.has_type || s.typedef_ || s.static_ || s.extern_ || s.mutable_ ||
-        s.inline_ || s.constexpr_ || s.aligned || s.gnu_flags)
+        s.inline_ || s.constexpr_ || s.aligned ||
+        (s.gnu_flags & ~gnu_default_visibility))
         return not_supported_because(
             declaration, "class.bit",
             "a bit-field with no type or with a specifier such as static, "

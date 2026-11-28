@@ -1096,19 +1096,20 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   *Validate:* the repro above and a pointer/reference to a specialization
   whose members are invalid accepted as clang does; `cxx-run.py`,
   `cxx-c-suites.py` unchanged; the libc++ header count.
-- [ ] **C++: explicit `visibility("default")` and clang's visibility of types** [C].
-  `-fvisibility=` and `-fvisibility-inlines-hidden` work in C++ (done
-  2026-11-28: `bench/vcc-pic.py`, `src/test/pic/visibility-inlines.cpp`), but sema
-  drops `visibility("default")` and `type_visibility("default")`
-  (`declaration/attribute-specifier.cpp`, `ext/gnu/attribute.cpp`), so under
-  `-fvisibility=hidden` or `-fvisibility-inlines-hidden` a member, class or
-  namespace marked default (libc++'s `namespace std`, `_LIBCPP_EXPORTED_FROM_ABI`)
-  is hidden where clang keeps it visible.  Clang also takes a template
-  specialization's visibility from its arguments (`std::vector<Hidden>` is
-  hidden) and a member's from its class.  A static executable links the same;
-  a shared library exports less than clang's.
-  *Validate:* `bench/vcc-pic.py` with a class, a member and a namespace marked
-  default, and specializations on hidden and default types, = clang++.
+- [ ] **C++: libc++'s hidden member templates are default in clang** [C].
+  Visibility attributes, `-fvisibility=` and `-fvisibility-inlines-hidden`
+  follow clang (done 2026-11-28: a declaration's own attribute, the nearest
+  class's or namespace's, inline functions, template arguments' types, the
+  virtual tables' and type_info objects' class; `bench/vcc-pic.py`,
+  `src/test/pic/visibility*.c*`).  Left: a small file using `<map>`,
+  `<memory>` and `<vector>` against libc++ gives 16 of 257 symbols DEFAULT in
+  clang++ and HIDDEN in vcc, with or without the flags: specializations of
+  member function templates marked `_LIBCPP_HIDE_FROM_ABI` (also by
+  `#pragma clang attribute`), such as `allocator_traits<...>::construct`,
+  `unique_ptr`'s constructors and `__tree::__find_equal`.  The same forms
+  written by hand are hidden in both, so the rule clang applies is not
+  found yet.  A static executable links the same.
+  *Validate:* the file's symbols = clang++'s (a reduced case in `src/test/pic`).
 - [ ] **C++: the compiler builtins libc++ uses that the front end lacks.**
   `bench/cxx-libcxx-builtins.py` lists them: of 188 libc++ uses, 98 are
   had (the 28 traits of one type's category in

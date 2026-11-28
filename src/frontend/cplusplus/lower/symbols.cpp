@@ -441,6 +441,161 @@ uint32_t c_lowering::parameter_object_symbol(entity_index e,
 
 /* [ext:gnu_attributes] what the entity's GNU attributes ask of its
    symbol, as C's front end gives them */
+/* ELF's symbol visibilities (STV_*), as the code generator takes them */
+constexpr int stv_default = 0, stv_protected = 3, stv_hidden = 2;
+
+/* STV_* by how restrictive: default, protected, hidden */
+static int visibility_rank(int v)
+{
+    if (v == stv_hidden)
+        return 2;
+    if (v == stv_protected)
+        return 1;
+    return 0;
+}
+
+static int more_restrictive(int a, int b)
+{
+    if (visibility_rank(b) > visibility_rank(a))
+        return b;
+    return a;
+}
+
+static int flag_visibility(uint32_t gnu_flags)
+{
+    if (gnu_flags & gnu_hidden_visibility)
+        return stv_hidden;
+    if (gnu_flags & gnu_default_visibility)
+        return stv_default;
+    return -1;
+}
+
+int c_lowering::attributed_visibility(entity_index k, bool classes) const
+{
+    for (; k; k = analysis.entity_table[k].enclosing) {
+        const entity &x = analysis.entity_table[k];
+        if (!classes && x.kind == entity_kind::class_type)
+            continue;
+        int v = flag_visibility(x.gnu_flags);
+        if (v >= 0)
+            return v;
+    }
+    return -1;
+}
+
+int c_lowering::type_visibility(qualified_type t, uint32_t depth) const
+{
+    /* (a bound on the types inside template arguments of types) */
+    if (depth > 8)
+        return stv_default;
+    const struct type &y = analysis.type_table[t.unqualified()];
+    switch (y.kind) {
+    case type_kind::array:
+    case type_kind::pointer:
+    case type_kind::lvalue_reference:
+    case type_kind::rvalue_reference:
+    case type_kind::atomic:
+        return type_visibility(y.operand, depth + 1);
+    case type_kind::pointer_to_member: {
+        int v = type_visibility(y.operand, depth + 1);
+        if (y.entity)
+            v = more_restrictive(
+                v, type_visibility(analysis.entity_table[y.entity].type,
+                                   depth + 1));
+        return v;
+    }
+    case type_kind::class_type:
+    case type_kind::enumeration: {
+        if (!y.entity)
+            return stv_default;
+        int v = attributed_visibility(y.entity, true);
+        if (v < 0)
+            v = default_visibility;
+        for (entity_index k = y.entity; k;
+             k = analysis.entity_table[k].enclosing)
+            v = more_restrictive(v, arguments_visibility(k, depth + 1));
+        return v;
+    }
+    default:
+        return stv_default;
+    }
+}
+
+int c_lowering::arguments_visibility(entity_index k, uint32_t depth) const
+{
+    int v = stv_default;
+    if (!analysis.entity_table[k].instantiation)
+        return v;
+    uint32_t count = analysis.specialization_argument_count(k);
+    for (uint32_t i = 0; i < count; i++)
+        if (analysis.specialization_argument_is_type(k, i))
+            v = more_restrictive(
+                v,
+                type_visibility(analysis.specialization_argument(k, i), depth));
+    return v;
+}
+
+void c_lowering::symbol_visibility(entity_index e, uint32_t s)
+{
+    const entity &x = analysis.entity_table[e];
+    /* [ext:gnu_attributes] [impl.clang]: the declaration's own
+       visibility attribute decides */
+    int v = flag_visibility(x.gnu_flags);
+    bool decided = v >= 0;
+    if (!decided) {
+        /* -fvisibility-inlines-hidden: an inline function is hidden; a
+           member function whatever its class says, one at namespace
+           scope unless its namespace has a visibility attribute */
+        if (inlines_hidden && x.kind == entity_kind::function && x.inline_ &&
+            !x.inline_for_linkage) {
+            bool member =
+                x.enclosing && analysis.entity_table[x.enclosing].kind ==
+                                   entity_kind::class_type;
+            if (!member)
+                v = attributed_visibility(x.enclosing, false);
+            if (v < 0)
+                v = stv_hidden;
+        } else {
+            v = attributed_visibility(x.enclosing, true);
+        }
+        decided = v >= 0;
+        if (!decided)
+            v = default_visibility;
+        /* a specialization's (and a member of one's) is no wider than
+           its template arguments' types' */
+        for (entity_index k = e; k; k = analysis.entity_table[k].enclosing) {
+            int narrowed = more_restrictive(v, arguments_visibility(k, 0));
+            if (narrowed != v)
+                decided = true;
+            v = narrowed;
+        }
+    }
+    if (!decided)
+        return;
+    if (v == stv_hidden)
+        ast_builder_symbol_visibility(c, s, "hidden", 6);
+    else if (v == stv_protected)
+        ast_builder_symbol_visibility(c, s, "protected", 9);
+    else
+        ast_builder_symbol_visibility(c, s, "default", 7);
+}
+
+void c_lowering::class_symbol_visibility(type_index t, uint32_t s)
+{
+    int v = type_visibility(qualified_type::make(t, 0), 0);
+    if (v == default_visibility &&
+        !(analysis.type_table[t].kind == type_kind::class_type &&
+          analysis.type_table[t].entity &&
+          attributed_visibility(analysis.type_table[t].entity, true) >= 0))
+        return;
+    if (v == stv_hidden)
+        ast_builder_symbol_visibility(c, s, "hidden", 6);
+    else if (v == stv_protected)
+        ast_builder_symbol_visibility(c, s, "protected", 9);
+    else
+        ast_builder_symbol_visibility(c, s, "default", 7);
+}
+
 void c_lowering::gnu_attributes(entity_index e, uint32_t s)
 {
     const entity &x = analysis.entity_table[e];
@@ -483,24 +638,7 @@ void c_lowering::gnu_attributes(entity_index e, uint32_t s)
         if (function)
             ast_builder_symbol_cleanup(c, s, function);
     }
-    /* [ext:gnu_attributes] a class's visibility("hidden") is its
-       members' (and its nested classes') */
-    bool hidden = x.gnu_flags & gnu_hidden_visibility;
-    for (entity_index k = x.enclosing;
-         !hidden && k &&
-         analysis.entity_table[k].kind == entity_kind::class_type;
-         k = analysis.entity_table[k].enclosing)
-        hidden = analysis.entity_table[k].gnu_flags & gnu_hidden_visibility;
-    /* -fvisibility-inlines-hidden [impl.clang]: an inline function (a
-       member, a function at namespace scope, a template's specialization)
-       is hidden; a visibility attribute of its own decides first, but
-       sema keeps only visibility("hidden"), so an explicit "default"
-       does not keep it visible yet */
-    if (inlines_hidden && x.kind == entity_kind::function && x.inline_ &&
-        !x.inline_for_linkage)
-        hidden = true;
-    if (hidden)
-        ast_builder_symbol_visibility(c, s, "hidden", 6);
+    symbol_visibility(e, s);
     if (x.details().section) {
         /* the string-literal's characters between its quotes (sema took
            one with no escape sequence) */
