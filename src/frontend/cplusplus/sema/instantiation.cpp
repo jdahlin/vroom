@@ -14,6 +14,7 @@
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "../template/declared-templates.h"
+#include "port/stack-guard.h"
 
 namespace cplusplus
 {
@@ -429,6 +430,11 @@ semantic_analysis::quiet_definition_failed(SyntaxRef at, uint32_t index,
  * reports them there, with a note at the use), or unsupported if analysis
  * has no rules for something in it.
  */
+bool semantic_analysis::instantiations_too_deep() const
+{
+    return instantiation_depth >= 1024 || vstack_guard_low();
+}
+
 analysis_result semantic_analysis::instantiate_definition(SyntaxRef at,
                                                           uint32_t index)
 {
@@ -436,12 +442,12 @@ analysis_result semantic_analysis::instantiate_definition(SyntaxRef at,
         instantiations.at_index(index).requested_by = analysing->node;
     /* [temp.inst]/17: "There is an implementation-defined quantity that
        specifies the limit on the total depth of recursive
-       instantiations"; [implimits]/2 suggests 1024, this one is lower
-       while every level is a C++ stack frame of analysis */
-    if (instantiation_depth >= 64)
+       instantiations" */
+    if (instantiations_too_deep())
         return not_supported_because(
             at, "temp.inst",
-            "function or variable instantiations nested 64 deep or more");
+            "function or variable instantiations nested 1024 deep or more, "
+            "or the stack nearly exhausted");
     entity_index template_entity =
         instantiations.at_index(index).template_entity;
     const function_template ft =
@@ -841,10 +847,11 @@ semantic_analysis::instantiate_class(SyntaxRef at, template_ref class_template,
         }
         return analysis_result::well_formed;
     }
-    if (instantiation_depth >= 64)
+    if (instantiations_too_deep())
         return not_supported_because(at, "temp.inst",
-                                     "class instantiations nested 64 deep or "
-                                     "more (naming a specialization)");
+                                     "class instantiations nested 1024 deep "
+                                     "or more, or the stack nearly exhausted "
+                                     "(naming a specialization)");
     /* [temp.inst]/2, [basic.def]/5: the specialization named while its own
        pattern is being chosen (a partial specialization's argument that
        needs the same specialization) is incomplete there; looked into, it
@@ -1048,10 +1055,11 @@ analysis_result semantic_analysis::define_class_instantiation(SyntaxRef at,
         }
     } restore_expanding = {expanding, expanding};
     expanding = false;
-    if (instantiation_depth >= 64)
+    if (instantiations_too_deep())
         return not_supported_because(at, "temp.inst",
-                                     "class instantiations nested 64 deep or "
-                                     "more (defining a specialization)");
+                                     "class instantiations nested 1024 deep "
+                                     "or more, or the stack nearly exhausted "
+                                     "(defining a specialization)");
     if (instantiations.at_index(index).unmatched) {
         VTRY(chosen, choose_pattern(at, index));
     }
