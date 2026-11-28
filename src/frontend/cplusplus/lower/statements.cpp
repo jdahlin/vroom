@@ -819,6 +819,7 @@ uint32_t c_lowering::statement(uint32_t index)
             items.append(a);
         return block(items);
     }
+    case semantic_kind::assume_statement:
     case semantic_kind::null_statement:
         return c_statement(c, 0);
     case semantic_kind::array_loop:

@@ -95,6 +95,7 @@ const char *semantic_kind_name(semantic_kind kind)
         "gnu_asm_statement",
         "try_statement",
         "handler",
+        "assume_statement",
         "null_statement",
         "condition_declaration",
         "function_body",

@@ -1945,6 +1945,10 @@ enum class semantic_kind : uint8_t {
        type the handler matches ([except.handle]/3: the declared type without a reference and top-level
        cv, an array or function adjusted to a pointer) */
     handler,
+    /* [dcl.attr.assume] [[assume(expression)]];: a: the expression
+       contextually converted to bool; not evaluated by code, a false value
+       in a constant evaluation is not constant ([dcl.attr.assume]/2) */
+    assume_statement,
     /* ; */
     null_statement,
     /* a condition that declares: a: the declaration_statement, b: its
@@ -3721,7 +3725,7 @@ class semantic_analysis
     bool gnu_cleanup_takes_pointer(entity_index function) const;
     bool code_align_argument(token_index at) const;
     analysis_result assume_argument(Statement n, SyntaxElement c,
-                                    token_index &t);
+                                    token_index &t, uint32_t &condition);
     statement_attribute statement_attribute_at(token_index t) const;
     bool fallthrough_statement(SyntaxElement s) const;
     bool case_or_default_label(SyntaxElement s) const;

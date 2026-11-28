@@ -639,7 +639,8 @@ static SyntaxElement argument_clause_at(SyntaxElement c, token_index at)
  * has no expression node: its tokens are skipped balanced.
  */
 analysis_result semantic_analysis::assume_argument(Statement n, SyntaxElement c,
-                                                   token_index &t)
+                                                   token_index &t,
+                                                   uint32_t &condition)
 {
     SyntaxElement clause = argument_clause_at(c, t + 1);
     if (!clause) {
@@ -672,6 +673,7 @@ analysis_result semantic_analysis::assume_argument(Statement n, SyntaxElement c,
     analysis_result r = expression(clause[1], m);
     if (r == analysis_result::well_formed)
         r = contextual_bool(n, m);
+    condition = m.node;
     return r;
 }
 
@@ -691,6 +693,7 @@ analysis_result semantic_analysis::attributed_statement(Statement n,
             n, "stmt.pre", "an attributed statement with too few parts");
     SyntaxElement inner = n[n.size() - 1];
     bool musttail = false;
+    uint32_t assumed = 0;
     bool declaration = inner.is(syntax_kind::simple_declaration);
     for (uint32_t i = 0; i + 1 < n.size(); i++) {
         SyntaxElement c = n[i];
@@ -766,7 +769,11 @@ analysis_result semantic_analysis::attributed_statement(Statement n,
                    evaluated"; /2: "the attribute may be ignored" for code
                    generation: only the argument is analysed, as an
                    unevaluated operand */
-                analysis_result r = assume_argument(n, c, t);
+                if (assumed)
+                    return not_supported_because(
+                        n, "dcl.attr.assume",
+                        "more than one assume on a statement");
+                analysis_result r = assume_argument(n, c, t, assumed);
                 if (r != analysis_result::well_formed)
                     return r;
             } else if (a == statement_attribute::fallthrough) {
@@ -784,6 +791,16 @@ analysis_result semantic_analysis::attributed_statement(Statement n,
         }
     }
     analysis_result r = statement(inner, built);
+    if (assumed) {
+        /* [dcl.attr.assume]/1: "The attribute-token assume may be applied
+           to a null statement" */
+        if (!built || semantics[built].kind != semantic_kind::null_statement)
+            return not_supported_because(n, "dcl.attr.assume",
+                                         "an assume attribute on a statement "
+                                         "that is not a null statement");
+        built = statement_node(semantic_kind::assume_statement, n.first_token(),
+                               assumed);
+    }
     if (musttail && r == analysis_result::well_formed)
         return musttail_return(n, built);
     return r;

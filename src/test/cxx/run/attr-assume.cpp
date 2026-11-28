@@ -11,6 +11,13 @@ int f(int x)
     [[assume(side())]];
     return x;
 }
+/* a true assumption keeps a constant evaluation constant */
+constexpr int h(int b)
+{
+    [[assume(b > 0)]];
+    return b;
+}
+static_assert(h(2) == 2);
 int main()
 {
     assume_cond(true);

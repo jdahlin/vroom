@@ -96,6 +96,7 @@ constexpr const char modify_outside_object[] =
 constexpr const char read_volatile_object[] =
     "read of volatile object is not allowed in a constant "
     "expression";
+constexpr const char assumption_false[] = "assumption evaluated to false";
 constexpr const char variable_initializer[] =
     "initializer of variable is not a constant expression";
 constexpr const char read_non_const_variable[] =
@@ -5641,6 +5642,18 @@ constness semantic_analysis::evaluate_statement(constant_evaluation &state,
     switch (x.kind) {
     case semantic_kind::null_statement:
         return c;
+    case semantic_kind::assume_statement: {
+        /* [dcl.attr.assume]/2: "If the converted expression would evaluate
+           to false at the point where the assume-attribute appears, the
+           behavior is undefined": not a constant expression
+           ([expr.const]/5.8).  An expression the evaluation cannot follow
+           is an assumption not checked (code never evaluates it) */
+        constant_value value;
+        c = evaluate_condition(state, x.a, value);
+        if (c == constness::constant && value.integer == 0)
+            return CONST_NOT_CONSTANT_NOTE(rule_note::assumption_false);
+        return constness::constant;
+    }
     case semantic_kind::block:
     case semantic_kind::declarations: {
         checked_span<const uint32_t> items = semantics.items(x.first);
