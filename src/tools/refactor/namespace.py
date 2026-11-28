@@ -194,7 +194,7 @@ def wrappable(text, ns):
     return f'}} // namespace {ns}' not in text
 
 
-def wrap_file(path, ns):
+def wrap_file(path, ns, write=True):
     with open(path) as f:
         text = f.read()
     if not wrappable(text, ns):
@@ -227,18 +227,36 @@ def wrap_file(path, ns):
     if guarded and lines[end - 1].strip().startswith('#endif'):
         end -= 1
     # main() stays global: the namespace ends before it and its comment
+    main_at = None
     for k in range(start, end):
         if re.match(r'(int|extern "C" int)\s+main\s*\(', lines[k]) or (
                 lines[k].strip() == 'int' and k + 1 < end and re.match(r'main\s*\(', lines[k + 1])):
-            end = k
+            end = main_at = k
             while end > start and (lines[end - 1].lstrip().startswith(('/*', '*', '//')) or lines[end - 1].rstrip().endswith('*/')):
                 end -= 1
             break
+    if main_at is not None:
+        code, comment = False, False
+        for line in lines[start:end]:
+            t = line.strip()
+            if comment:
+                comment = '*/' not in t
+            elif t.startswith('/*'):
+                comment = '*/' not in t
+            elif t and not t.startswith(('#', '//')):
+                code = True
+                break
+        if not code:
+            return False  # nothing but main(): the file stays global
+    if not write:
+        return True
     # a header (or a part, .cpp) included after code at top level would land inside the
     # namespace: close it around the include and open it again
     late_header = re.compile(r'^\s*#\s*include\s*(<[^>]+>|"[^"]+\.(h|cpp)")')
     depth, in_comment, out, foreign_open = 0, False, [], False
-    others = [p for p in OTHER_PREFIXES(ns) if len(p) > 2] if ns in MODULES else []
+    others = []  # the C front end's functions declared in another module's header
+    if ns != 'cc':
+        others = ['cc_']
     libc = re.compile(r'^\s*extern\s+char\s*\*\*\s*environ\b')  # libc's, never the module's
     foreign = re.compile(r'^(?!typedef|using|static|#)[A-Za-z_][\w :]*[\s*&]\**(' + '|'.join(others or ['$^']) + r')\w*\(')
     for k, line in enumerate(lines[start:end], start):
@@ -293,9 +311,8 @@ def module_files(module):
             rel = os.path.relpath(path, SRC)
             if (name.endswith(('.cpp', '.h')) and any(rel.startswith(d) for d in dirs)
                     and not rel.startswith('test/') and os.path.normpath(path) not in asm):
-                with open(path) as f:
-                    if wrappable(f.read(), ns):
-                        out.append(rel)
+                if wrap_file(path, ns, write=False):
+                    out.append(rel)
     return out
 
 
