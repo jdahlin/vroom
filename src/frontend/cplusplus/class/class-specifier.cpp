@@ -2351,6 +2351,7 @@ analysis_result semantic_analysis::member_declarator(
         return not_supported_because(declaration, "dcl.align",
                                      "a member alignment above 2^28");
     m.gnu_flags |= s.gnu_flags;
+    m.enable_if = enable_if_joined(s.enable_if, m.enable_if);
     if (!m.section)
         m.section = s.section;
     /* [ext:gnu_asm_labels] a member's: not yet */
@@ -2670,6 +2671,8 @@ analysis_result semantic_analysis::member_declarator(
             m.gnu_flags &
             (gnu_function_symbol_flags | gnu_inline_flags | gnu_enable_if);
         entity_table[e].abi_tag = m.abi_tag;
+        if (m.enable_if)
+            entity_table[e].set(&entity_details::enable_if, m.enable_if);
         diagnose_if_declared(declaration, e);
         if (m.operator_function) {
             entity_table[e].operator_function = true;

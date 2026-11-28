@@ -1,6 +1,6 @@
 {
  "constants_refuted": 17,
- "constants_verified": 115406,
+ "constants_verified": 115423,
  "crashes": 0,
  "decl_agree": 96976,
  "decl_not_parsed": 6728,
@@ -13,7 +13,7 @@
  "layout_refuted": 221,
  "layout_verified": 23915,
  "lookup_refuted": 42,
- "lookup_verified": 38852,
+ "lookup_verified": 38855,
  "lowering_lowered": 958,
  "lowering_refuted": 19,
  "runs": 4416,
@@ -21,7 +21,7 @@
  "symbols_verified": 4311,
  "tests": 2849,
  "types_refuted": 50,
- "types_verified": 184225,
+ "types_verified": 184245,
  "unsupported_by_subclause": {
   "basic.def.odr": 189,
   "basic.link": 46,

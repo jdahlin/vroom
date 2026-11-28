@@ -2094,6 +2094,9 @@ analysis_result semantic_analysis::declare_with_initializer(
             x.set(&entity_details::gnu_cleanup, cleanup_function);
         }
         x.gnu_flags |= gnu_flags;
+        uint32_t enable_if = enable_if_joined(s.enable_if, m.enable_if);
+        if (enable_if)
+            x.set(&entity_details::enable_if, enable_if);
         if (gnu_flags & (gnu_constructor | gnu_destructor))
             x.set(&entity_details::gnu_priority, gnu_priority);
         if (section)

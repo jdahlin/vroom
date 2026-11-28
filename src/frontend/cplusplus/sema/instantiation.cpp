@@ -1697,6 +1697,8 @@ analysis_result semantic_analysis::declare_specialization(
     entity_table.add_declaration(e, declaration);
     const function_template ft = function_templates[t.template_record];
     entity_table[e].gnu_flags = ft.gnu_flags;
+    if (ft.enable_if)
+        entity_table[e].set(&entity_details::enable_if, ft.enable_if);
     entity_table[e].abi_tag = ft.abi_tag;
     for (uint32_t i = 0; i < ft.parameter_count; i++) {
         uint32_t name =

@@ -251,18 +251,73 @@ bool itanium_mangler::unqualified_name(entity_index e, bool as_type)
     return true;
 }
 
-/* [impl.clang] a function with enable_if(true, ...): the vendor qualifier
-   "U <source-name> <template-args>" of its condition, between the
-   function's <name> and its <bare-function-type> */
-void itanium_mangler::enable_if_qualifier(entity_index e)
+/* [impl.clang] a function with enable_if: the vendor qualifier
+   "U <source-name> <template-args>" of its conditions as written, between
+   the function's <name> and its <bare-function-type>.  Each attribute's is
+   a template argument, an expression that is no <expr-primary> between X
+   and E */
+bool itanium_mangler::enable_if_qualifier(entity_index e)
 {
     if (!(analysis.entity_table[e].gnu_flags & gnu_enable_if))
-        return;
+        return true;
+    uint32_t chain = analysis.entity_table[e].details().enable_if;
+    if (!chain)
+        return refuse("an enable_if condition that was not kept");
     enc.write(terminal::U_vendor_qualifier);
     enc.write(terminal::a9enable_if_attribute);
     enc.write(terminal::I_template_args);
-    expr_primary_value(fundamental_type::bool_, false, 1);
+    if (!enable_if_arguments(chain))
+        return false;
     enc.write(terminal::E_end);
+    return true;
+}
+
+/* the conditions of chain, the first attribute's first */
+bool itanium_mangler::enable_if_arguments(uint32_t chain)
+{
+    const enable_if_condition condition = analysis.enable_if_chains[chain - 1];
+    if (condition.previous && !enable_if_arguments(condition.previous))
+        return false;
+    enable_if_term_kind first = analysis.enable_if_terms[condition.first].kind;
+    bool operation = first == enable_if_term_kind::prefix_operator ||
+                     first == enable_if_term_kind::binary_operator ||
+                     first == enable_if_term_kind::conditional;
+    if (operation)
+        enc.write(terminal::X_template_arg_expression);
+    for (uint32_t i = 0; i < condition.count; i++)
+        if (!enable_if_term_of(analysis.enable_if_terms[condition.first + i]))
+            return false;
+    if (operation)
+        enc.write(terminal::E_end);
+    return true;
+}
+
+bool itanium_mangler::enable_if_term_of(const enable_if_term &term)
+{
+    switch (term.kind) {
+    case enable_if_term_kind::literal:
+        return expr_primary_value(term.type, term.negative, term.value);
+    case enable_if_term_kind::external:
+        return expr_primary_external(term.entity);
+    case enable_if_term_kind::prefix_operator:
+    case enable_if_term_kind::binary_operator: {
+        itanium_operator o = itanium_operator::none;
+        if (term.kind == enable_if_term_kind::prefix_operator)
+            o = prefix_operator(operator_written(term.op, 1));
+        else
+            o = operator_written(term.op, 2);
+        if (o == itanium_operator::none)
+            return refuse("an operator in an enable_if condition");
+        enc.write(o);
+        return true;
+    }
+    case enable_if_term_kind::conditional:
+        enc.write(itanium_operator::qu_conditional);
+        return true;
+    case enable_if_term_kind::unmangled:
+        break;
+    }
+    return refuse("a form of expression in an enable_if condition");
 }
 
 /* [abi:mangle.abi-tag]:
