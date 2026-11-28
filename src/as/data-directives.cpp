@@ -156,6 +156,7 @@ VPRIV int as_directive_reloc(as_context *a, const char *p, const char *e)
         {"R_AARCH64_PREL16", R_AARCH64_PREL16},
         {"R_AARCH64_NONE", R_AARCH64_NONE},
         {"R_AARCH64_TLSDESC_CALL", R_AARCH64_TLSDESC_CALL},
+        {"R_AARCH64_TLS_DTPREL64", R_AARCH64_TLS_DTPREL64},
         {"BFD_RELOC_NONE", R_AARCH64_NONE},
         {"BFD_RELOC_64", R_AARCH64_ABS64},
         {"BFD_RELOC_32", R_AARCH64_ABS32},
@@ -178,9 +179,11 @@ VPRIV int as_directive_reloc(as_context *a, const char *p, const char *e)
     if (type == (uint32_t)-1)
         return as_error_report(a, "unknown relocation name");
     size = type == R_AARCH64_NONE || type == R_AARCH64_TLSDESC_CALL ? 0
-           : type == R_AARCH64_ABS64 || type == R_AARCH64_PREL64    ? 8
-           : type == R_AARCH64_ABS32 || type == R_AARCH64_PREL32    ? 4
-                                                                    : 2;
+           : type == R_AARCH64_ABS64 || type == R_AARCH64_PREL64 ||
+                   type == R_AARCH64_TLS_DTPREL64
+               ? 8
+           : type == R_AARCH64_ABS32 || type == R_AARCH64_PREL32 ? 4
+                                                                 : 2;
     p = as_whitespace_skip(nm.text + nm.length, e);
     as_value v = {0, 0, 0};
     if (p < e && *p == ',') {
