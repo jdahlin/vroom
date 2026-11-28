@@ -12,6 +12,7 @@ Checks: >
   google-readability-casting,
   google-explicit-constructor,
   cppcoreguidelines-pro-type-cstyle-cast,
+  cppcoreguidelines-pro-type-reinterpret-cast,
   cppcoreguidelines-avoid-goto,
   cppcoreguidelines-no-malloc,
   cppcoreguidelines-avoid-non-const-global-variables,

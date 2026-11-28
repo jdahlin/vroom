@@ -103,7 +103,11 @@ invariant (C7, `init`/`free` pairs and the `ctx` structs first).
 ### 2.3 Other rules
 
 `RESEARCH-cxx-style.md` sections 5 and 8, with its recommendations taken:
-named casts only; `static` functions, unnamed namespaces only round types;
+named casts only, and of those `reinterpret_cast` only between integers
+and pointers (`uintptr_t`, addresses); a pointer pun is C7's to remove (the
+cast rewrite counts them), and no compiler builtin is written in the code
+(`__builtin_bit_cast` and the like stay in `common/`, behind a named
+function, if one is needed); `static` functions, unnamed namespaces only round types;
 distinct index types; `[[nodiscard]]` on what returns failure; no
 conditional operator; no `goto`; no exceptions, RTTI, `virtual` or
 multiple inheritance until a decision says otherwise; `using` not

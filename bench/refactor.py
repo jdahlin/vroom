@@ -61,9 +61,11 @@ def must(argv, **kw):
 
 
 def editable(path):
-    """Sources under src/ only: not the system's headers, not generated ones."""
+    """Sources under src/ only: not the system's headers, not generated ones, not C."""
     rel = os.path.relpath(path, SRC)
-    return not rel.startswith('..') and not rel.startswith('test/') and os.path.exists(path)
+    # headers/ and runtime/ are C for the compiled programs (arm_neon.h,
+    # libvccrt): no C++ rewrite applies to them
+    return (not rel.startswith(('..', 'test/', 'headers/', 'runtime/')) and os.path.exists(path))
 
 
 def changed_files():

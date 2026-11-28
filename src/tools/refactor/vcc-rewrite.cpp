@@ -837,25 +837,40 @@ class NamedCasts : public MatchFinder::MatchCallback
                 inner = "reinterpret_cast";
                 if (tp->isVoidType() || fp->isVoidType())
                     inner = "static_cast";
+                else
+                    note(*sm, c->getBeginLoc(),
+                         "pointer punning (reinterpret_cast kept, "
+                         "PLAN-cxx-style C7)");
                 return "const_cast";
             }
             if (tp->isVoidType() || fp->isVoidType())
                 return "static_cast";
-            if (fp->isFunctionType() || tp->isFunctionType())
-                return "reinterpret_cast";
+            // written as it is, and counted: pointer punning is C7's to remove
+            note(*sm, c->getBeginLoc(),
+                 "pointer punning (reinterpret_cast kept, PLAN-cxx-style C7)");
             return "reinterpret_cast";
         }
         if ((to->isPointerType() && from->isIntegerType()) ||
             (to->isIntegerType() && from_ptr))
             return "reinterpret_cast";
         if (to->isPointerType() || from_ptr) {
-            why = "a pointer conversion of another kind";
+            why = std::string("a pointer conversion of another kind: ") +
+                  from->getTypeClassName() + " to " + to->getTypeClassName();
             return nullptr;
         }
         if ((to->isArithmeticType() || to->isEnumeralType()) &&
             (from->isArithmeticType() || from->isEnumeralType()))
             return "static_cast";
-        why = "a conversion of another kind";
+        // a vector to a vector (or scalar) of the same size is a bitcast
+        // a vector bitcast: no named cast says it without a builtin; the
+        // target's intrinsic (vreinterpretq_*) or one vector type is the fix
+        if (to->isVectorType() || from->isVectorType()) {
+            why = "a vector bitcast: use the target's intrinsic or one vector "
+                  "type";
+            return nullptr;
+        }
+        why = std::string("a conversion of another kind: ") +
+              from->getTypeClassName() + " to " + to->getTypeClassName();
         return nullptr;
     }
 
