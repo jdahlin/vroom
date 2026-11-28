@@ -718,8 +718,11 @@ analysis_result semantic_analysis::best_viable_function(
         }
         /* [ext:gnu_attributes] [impl.clang] a function with clang's
            enable_if (a true condition: libc++'s _LIBCPP_PREFERRED_OVERLOAD)
-           is better than one without */
-        if (x.function && y.function &&
+           is better than one without, where (2.4)-(2.11) have not ordered
+           them: not a template's specialization than a non-template */
+        bool template_against_non_template =
+            x.template_index && !y.template_index;
+        if (x.function && y.function && !template_against_non_template &&
             (entity_table[x.function].gnu_flags & gnu_enable_if) >
                 (entity_table[y.function].gnu_flags & gnu_enable_if))
             return true;
