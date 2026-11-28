@@ -88,6 +88,15 @@ static unsigned nested_component_length(parser &p, bool qualified, bool known,
         names = p.names_template(kind, qualified, false) &&
                 kind != name_kind::function && kind != name_kind::not_declared;
     }
+    /* [temp.names]/2: a name is a template-name when lookup finds a
+       template.  The parser cannot look into this type (an alias of a
+       specialization), which is not dependent, so no template is written
+       before the name: it may be a template's when some class declares a
+       member template of it, as member_name_may_be_template says, and the
+       '::' after the '>' says it is a component */
+    if (!names && qualified && !known && !p.qualifier_dependent)
+        names = p.names.declared_as_member_template(
+            p.tokens.identifier(p.position + i));
     if (!names)
         return 0;
     unsigned end = p.angle_group_end(i + 1);
@@ -1008,6 +1017,10 @@ analysis_result semantic_analysis::qualified_id(QualifiedId n,
         if (is_namespace(c))
             return named_entity(t, overload_target_choice, m);
         return class_member_value(n, t, overload_target_choice, m);
+    }
+    if (!is_namespace(c) &&
+        name == operator_name(preprocessing_op_or_punc::EQUAL)) {
+        VTRY(declared, named_assignment_operators(c, n));
     }
     lookup_result found = lookup_qualified(c, name, lookup_filter::any);
     uint8_t introduced = 0;

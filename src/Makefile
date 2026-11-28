@@ -235,7 +235,7 @@ $(OBJ)/ld/ldlib.o: ld/ld.cpp Makefile $(LANG_STAMP) $(BOOTSTRAP_COMPILER) | $(OB
 	@mkdir -p $(dir $@)
 	$(VCC_CC) $(VCC_DIALECT) $(VCC_FAST) $(VCC_LTO) -MMD -MP -MF $(@:.o=.dep) -c $< -o $@
 
-$(OUT)/vpp: $(call o,bin/vpp/vpp.cpp $(LEX_SRC) $(LIB_SRC)) $(LEX_OBJECT) $(AS_OBJ) $(PP_OBJ)
+$(OUT)/vpp: $(call o,bin/vpp/vpp.cpp bin/vpp/rename-symbol.cpp $(LEX_SRC) $(LIB_SRC)) $(LEX_OBJECT) $(AS_OBJ) $(PP_OBJ)
 	$(VCC_LINK) $(VCC_LDFLAGS) -pthread $^ -o $@ $(HOST_LIBS)
 
 $(OUT)/vccd: $(call o,$(VCCD_SRC) $(LEX_SRC) $(LIB_SRC)) $(call mod,server) $(LEX_OBJECT) $(AS_OBJ) $(PP_OBJ) $(VCCD_LD_OBJ)
@@ -373,6 +373,13 @@ $(CXX_CHECK): check-cxx/%: %
 # Every file of the C++ front end compiles alone (the default build compiles
 # them as one TU), with the front end's flags: make -k -j 6 cplusplus-check
 CPLUSPLUS_CHECK = $(addprefix check-cplusplus/,$(cplusplus_SRC) $(cxxlower_SRC))
+# compile_commands.json: each compile command of `make vcc`, unity TUs
+# included, as run from src/ (vpp --rename-symbol, doc/vref.md, reads it;
+# `make compile-commands VCC_UNITY=` file by file, for editors)
+.PHONY: compile-commands
+compile-commands:
+	python3 tools/compile-commands.py $(OUT)/compile_commands.json vcc OUT=$(OUT)
+
 .PHONY: cplusplus-check $(CPLUSPLUS_CHECK)
 cplusplus-check: $(CPLUSPLUS_CHECK)
 $(CPLUSPLUS_CHECK): check-cplusplus/%: %

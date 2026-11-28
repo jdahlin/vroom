@@ -290,7 +290,9 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
             if (x.kind == template_argument::kind_t::pack) {
                 if (y.kind != template_argument::kind_t::pack)
                     return false;
-                if (dependent) {
+                /* partial ordering deduces from a dependent A as from any
+                   other ([temp.deduct.partial]/8) */
+                if (dependent && !ordering) {
                     /* the two declarations' pack expansions of the
                        parameter at the same position (Ts... and Us...) */
                     if (x.count != y.count)
@@ -496,8 +498,18 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                 fixed = i;
             }
         if (fixed == pr.parameter_count) {
-            if (pr.parameter_count != ar.parameter_count)
+            if (pr.parameter_count > ar.parameter_count)
                 return false;
+            /* [temp.deduct.type]/10: "During partial ordering, if Ai was
+               originally a function parameter pack: if P does not contain a
+               function parameter type corresponding to Ai then Ai is
+               ignored" */
+            for (uint32_t i = pr.parameter_count; i < ar.parameter_count; i++) {
+                if (!ordering || type_table[ap[i].unqualified()].kind !=
+                                     type_kind::pack_expansion)
+                    return false;
+                ordering->ignored_expansion = true;
+            }
         } else if (ar.parameter_count < fixed) {
             return false;
         }

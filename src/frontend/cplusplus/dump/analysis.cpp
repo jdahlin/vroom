@@ -576,8 +576,26 @@ static entity_index binding_entity(const semantic_analysis &analysis,
     return e;
 }
 
+/* whether a spelling is one of the comma-separated names (none: all are) */
+static bool binding_named(const char *names, const char *s, size_t n)
+{
+    if (!names)
+        return true;
+    for (const char *p = names;;) {
+        const char *comma = strchr(p, ',');
+        size_t len = strlen(p);
+        if (comma)
+            len = static_cast<size_t>(comma - p);
+        if (len == n && !memcmp(p, s, n))
+            return true;
+        if (!comma)
+            return false;
+        p = comma + 1;
+    }
+}
+
 static void dump_bindings(const semantic_analysis &analysis,
-                          token_stream &tokens, vbuffer *out)
+                          token_stream &tokens, vbuffer *out, const char *names)
 {
     size_t entity_count = analysis.entity_table.size();
     size_t token_count = tokens.made();
@@ -643,6 +661,8 @@ static void dump_bindings(const semantic_analysis &analysis,
             continue;
         spelling.clear();
         tokens.spelling(at, spelling.get());
+        if (!binding_named(names, spelling.data(), spelling.size()))
+            continue;
         if (!head[i]) {
             vbuffer_format_append(out, "%s\t%u\t", file, offset);
             vbuffer_append(out, spelling.data(), spelling.size());
@@ -944,7 +964,7 @@ void dump_analysis(const dump_request &r, const semantic_analysis &analysis,
     if (section(r, dump_output::lookup_claims, out))
         dump_lookup_claims(analysis, tokens, out);
     if (section(r, dump_output::bindings, out))
-        dump_bindings(analysis, tokens, out);
+        dump_bindings(analysis, tokens, out, r.names);
     if (section(r, dump_output::check_tree, out))
         check_tree(analysis, tree, tokens, out);
     if (section(r, dump_output::tree, out))

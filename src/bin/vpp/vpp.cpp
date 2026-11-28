@@ -9,6 +9,11 @@
  *                                 main file must carry its module's prefix
  *                                 (frontend/c/naming-lint.cpp; the option is parsed
  *                                 in driver/cmdline.cpp, off in every other run)
+ *   vpp --rename-symbol FILE LINE:COL NEW [--commands F] [-j N]
+ *                                 rename a C++ entity in every translation unit
+ *                                 of compile_commands.json, checked by running
+ *                                 them again on the edited text; the patch on
+ *                                 stdout (rename-symbol.cpp, doc/vref.md)
  *   vpp --batch JOBS [-j N] [-C DIR] [--cmp]
  *                                 many TUs in one process on N threads (-j,
  *                                 else VCC_JOBS, else 6: the budget of the
@@ -25,6 +30,7 @@
  *   VPP_WARM=N   N untimed passes first (fills the token cache; profiling)
  */
 #include "driver/options-help.h"
+#include "rename-symbol.h"
 #include "common/cmdlib.h"
 #include <fcntl.h>
 #include <pthread.h>
@@ -395,6 +401,8 @@ int main(int argc, char **argv)
         return 0;
     }
 
+    if (argc > 1 && !strcmp(argv[1], "--rename-symbol"))
+        return rename_symbol_main(argc - 2, argv + 2);
     if (argc > 5 && !strcmp(argv[1], "--cxx-prefix-batch") &&
         !strcmp(argv[3], "-j"))
         return vpp_fork_batch_run(argc, argv);

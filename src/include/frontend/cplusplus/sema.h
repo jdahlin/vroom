@@ -1042,6 +1042,10 @@ struct entity {
        ([temp.inst]); -fvisibility-inlines-hidden leaves them alone
        [impl.clang] */
     bool inline_for_linkage : 1 = false;
+    /* an implicit or defaulted assignment operator that is trivial
+       ([class.copy.assign]/9) yet an entity, for its access or its being
+       deleted: it does not make the class's assignment call a function */
+    bool trivial_assignment : 1 = false;
     /* A constructor with an unsatisfied associated constraint. */
     bool constraint_unsatisfied : 1 = false;
     /* [over.load]/2: a member function declared with a trailing
@@ -2296,6 +2300,40 @@ class semantic_analysis
     }
     owned_array<declared_name> declared_names;
     owned_array<analysed_expression> expressions;
+    /* per semantic node, the index in expressions of the last expression
+       appended with it as its meaning's node (UINT32_MAX: none); a stale
+       one (expressions resized back) is told by its node */
+    owned_array<uint32_t> latest_expression_of_node;
+    void note_expression_of(uint32_t node)
+    {
+        if (node >= latest_expression_of_node.size()) {
+            size_t was = latest_expression_of_node.size();
+            size_t grown = was * 2;
+            if (grown < size_t{node} + 1)
+                grown = size_t{node} + 1024;
+            latest_expression_of_node.resize(grown);
+            for (size_t i = was; i < grown; i++)
+                latest_expression_of_node[i] = UINT32_MAX;
+        }
+        latest_expression_of_node[node] =
+            static_cast<uint32_t>(expressions.size());
+    }
+    /* the index of the last expression whose meaning's node is node, or
+       expressions.size() if there is none */
+    size_t latest_expression(uint32_t node) const
+    {
+        if (node < latest_expression_of_node.size()) {
+            uint32_t k = latest_expression_of_node[node];
+            if (k == UINT32_MAX)
+                return expressions.size();
+            if (k < expressions.size() && expressions[k].meaning.node == node)
+                return k;
+        }
+        for (size_t i = expressions.size(); i-- > 0;)
+            if (expressions[i].meaning.node == node)
+                return i;
+        return expressions.size();
+    }
     /* the semantic tree of every definition analysed */
     semantic_tree semantics;
     /* the entities a declaration of declarations defined with a tree
@@ -3143,7 +3181,31 @@ class semantic_analysis
         u.at = at;
         u.entity = e;
         u.declaration = current_declaration;
+        note_use_of(at);
         name_uses.append(u);
+    }
+    /* the index in name_uses of the last use recorded at token at, or
+       name_uses.size() if there is none: what resolve_call claims for the
+       function it chooses.  latest_use_of_token remembers, per token, the
+       index of the last use appended there; when that use has been
+       dropped since (name_uses resized back) the uses are searched */
+    size_t latest_use(token_index at) const
+    {
+        size_t t = at.index();
+        if (t < latest_use_of_token.size()) {
+            uint32_t k = latest_use_of_token[t];
+            if (k == UINT32_MAX)
+                return name_uses.size();
+            /* every use appended at the token sets k, so a use there
+               that is still kept is the last; a dropped one's index may
+               hold another token's use since: then the uses are searched */
+            if (k < name_uses.size() && name_uses[k].at == at)
+                return k;
+        }
+        for (size_t i = name_uses.size(); i-- > 0;)
+            if (name_uses[i].at == at)
+                return i;
+        return name_uses.size();
     }
     /* record the name a declaration of e declares at (name_uses, declares:
        what -fcxx-dump=bindings writes for vref) */
@@ -3154,7 +3216,24 @@ class semantic_analysis
         u.entity = e;
         u.declaration = current_declaration;
         u.declares = true;
+        note_use_of(at);
         name_uses.append(u);
+    }
+    owned_array<uint32_t> latest_use_of_token;
+    /* latest_use_of_token: a use is about to be appended at token at */
+    void note_use_of(token_index at)
+    {
+        size_t t = at.index();
+        if (t >= latest_use_of_token.size()) {
+            size_t was = latest_use_of_token.size();
+            size_t grown = was * 2;
+            if (grown < t + 1)
+                grown = t + 1024;
+            latest_use_of_token.resize(grown);
+            for (size_t i = was; i < grown; i++)
+                latest_use_of_token[i] = UINT32_MAX;
+        }
+        latest_use_of_token[t] = static_cast<uint32_t>(name_uses.size());
     }
     /* [basic.link]/7: a function declared in a block, or a variable
        declared there with extern: the member of the innermost enclosing
@@ -5802,7 +5881,8 @@ class semantic_analysis
     bool variant_member_prevents_assignment(entity_index u, bool move);
     void declare_implicit_assignment(entity_index c, bool move, bool deleted,
                                      bool non_throwing, bool nonconst = false);
-    analysis_result implicit_assignments(entity_index c);
+    analysis_result implicit_assignments(entity_index c, bool named = false);
+    analysis_result named_assignment_operators(entity_index c, SyntaxRef at);
     analysis_result defaulted_assignment_access(entity_index c, SyntaxRef n);
     analysis_result implicit_assignment_definitions(entity_index c,
                                                     SyntaxRef n);
@@ -6580,6 +6660,15 @@ class semantic_analysis
     bool is_builtin_common_type(uint32_t name) const;
     analysis_result builtin_common_type(SyntaxRef id, type_index &type);
     /* __type_pack_element<N, T...> */
+    /* the simple-template-id __builtin_dedup_pack<T...> a pack
+       expansion's pattern is, or an empty element */
+    SyntaxElement dedup_pack_pattern(SyntaxElement pattern) const;
+    bool is_builtin_dedup_pack(uint32_t name) const;
+    template_argument dependent_pack_element(SyntaxElement pattern);
+    /* its types, each once, in the order first written; or dependent */
+    analysis_result dedup_pack_types(SyntaxRef id,
+                                     owned_array<qualified_type> &types,
+                                     bool &dependent);
     bool is_builtin_type_pack_element(uint32_t name) const;
     analysis_result builtin_type_pack_element(SyntaxRef id, type_index &type);
     /* __make_integer_seq<B, T, N> */
@@ -6984,6 +7073,36 @@ class semantic_analysis
        a template template-parameter the ordering of the matches is not
        analysed ([temp.class.order]) */
     bool matching_substituted = false;
+    /* What a deduction made for partial ordering found.  While ordering is
+       set deduce_type follows [temp.deduct.partial]'s rules for pack
+       expansions ([temp.deduct.type]/9-10) rather than comparing two
+       declarations */
+    struct ordering_deduction {
+        /* a trailing pack expansion of A had nothing in P to correspond
+           to it and was ignored */
+        bool ignored_expansion = false;
+    };
+    ordering_deduction *ordering = nullptr;
+    static bool is_expansion_element(const template_argument &a);
+    class ordering_scope
+    {
+      public:
+        ordering_scope(ordering_deduction *&at, ordering_deduction &now)
+            : slot(at), saved(at)
+        {
+            slot = &now;
+        }
+        ~ordering_scope()
+        {
+            slot = saved;
+        }
+        ordering_scope(const ordering_scope &) = delete;
+        ordering_scope &operator=(const ordering_scope &) = delete;
+
+      private:
+        ordering_deduction *&slot;
+        ordering_deduction *saved;
+    };
     /* the specialization of function_templates[class_template - 1] whose
        pattern the arguments match (0: the primary), with its parameters'
        arguments */
@@ -7195,7 +7314,8 @@ class semantic_analysis
                             bool &unknown, bool f_reversed = false,
                             bool g_reversed = false,
                             ordering_context context = ordering_context::call);
-    bool function_type_at_least_as_specialized(template_ref f, template_ref g);
+    bool function_type_at_least_as_specialized(template_ref f, template_ref g,
+                                               ordering_deduction &found);
     /* [temp.deduct.decl]: the one of a name's templates that a declaration
        (an explicit specialization or instantiation) of function type type
        in scope owner refers to; id the declarator-id's template-id with
@@ -7247,11 +7367,13 @@ class semantic_analysis
                    unsigned *value_kinds = nullptr) const;
     bool at_least_as_specialized(template_ref f, template_ref g,
                                  size_t arguments, bool &unknown,
+                                 ordering_deduction &found,
                                  bool f_reversed = false,
                                  bool g_reversed = false);
     /* [temp.class.order]: whether partial specialization s (index plus
        one) is at least as specialized as t */
-    bool class_at_least_as_specialized(uint32_t s, uint32_t t, bool &unknown);
+    bool class_at_least_as_specialized(uint32_t s, uint32_t t, bool &unknown,
+                                       ordering_deduction &found);
     owned_array<template_argument> template_arguments;
     /* [temp.variadic]: the elements of the packs among template arguments
        (template_argument::kind_t::pack) */
@@ -8542,6 +8664,7 @@ class semantic_analysis
     bool moved_bitwise(entity_index c);
     bool assigned_bitwise(entity_index c);
     bool copied_bitwise(entity_index c);
+    bool restricted_trivial_assignment(entity_index c);
     /* ---- [over.literal] literal operators (literal-operator.cpp) ---- */
     /* the name of the literal operator of the literal suffix identifier
        suffix, as an identifier number */

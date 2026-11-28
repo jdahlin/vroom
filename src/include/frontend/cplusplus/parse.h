@@ -432,6 +432,9 @@ class declared_names
        (more names are possible templates). */
     bool declared_as_member_template(uint32_t name) const;
     bool declared_as_member_variable_template(uint32_t name) const;
+    /* whether the member templates read of the name are all class or alias
+       templates: a template-id of it is then a type */
+    bool declared_only_as_member_type_template(uint32_t name) const;
     /* a declaration kept as its tokens may declare a member template of the
        name: the names in it count as declared */
     void assume_member_template(uint32_t name, bool variable = false);
@@ -580,7 +583,9 @@ class declared_names
     /* each change, to undo: a declaration added (where) or a scope searched
        with another (where, with the high bit) */
     owned_array<uint32_t> journal;
-    /* by name: bit 0 = member template, bit 1 = member variable template */
+    /* by name: bit 0 = member template, bit 1 = member variable template,
+       bit 2 = member class or alias template, bit 3 = member function or
+       variable template */
     owned_array<uint8_t> member_template_names;
     const declaration *find(scope_index in, uint32_t name, unsigned depth = 0,
                             bool *concrete = nullptr) const;

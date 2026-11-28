@@ -102,6 +102,7 @@ bool semantic_analysis::variant_member_prevents_assignment(entity_index u,
              f && entity_table[f].enclosing == m;
              f = entity_table[f].details().next_overload)
             if (!entity_table[f].constraint_unsatisfied &&
+                !entity_table[f].trivial_assignment &&
                 (copy_assignment_operator(f, m) ||
                  (move && move_assignment_operator(f, m))))
                 return true;
@@ -149,7 +150,8 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
           !entity_table[kx.details().destructor].implicit));
     if ((found.entity || found.unknown) &&
         kx.defaulted_copy_assignment == kx.defaulted_move_assignment &&
-        !move_may_be_template && assigned_bitwise(k)) {
+        !move_may_be_template && !restricted_trivial_assignment(k) &&
+        assigned_bitwise(k)) {
         if (copy_assignment_deleted(k) || bytewise_const_member(k))
             return assignment_use::deleted;
         return assignment_use::usable;
@@ -333,8 +335,11 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
         return assignment_use::deleted;
     if (!type_table[f.type.unqualified()].non_throwing)
         non_throwing = false;
-    if (f.access == 2 && !grants(k, c))
+    if (f.access == 2) {
+        if (grants(k, c))
+            return assignment_use::usable;
         return assignment_use::deleted;
+    }
     /* [class.protected]: a protected operator of a base is accessible to
        the derived class's implicit one; of a member's class it is not
        told apart from that here */
@@ -350,6 +355,13 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
         }
         if (!member && base_step(c, k, ambiguous) && !ambiguous)
             return assignment_use::usable;
+        /* a member of class k is named through k, not through c: only a
+           friend of k may ([class.protected]/1) */
+        if (f.trivial_assignment && member) {
+            if (grants(k, c))
+                return assignment_use::usable;
+            return assignment_use::deleted;
+        }
     }
     if (f.access)
         return assignment_use::unknown;
@@ -357,8 +369,9 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
 }
 
 /* an explicitly defaulted assignment declared protected or private is an
-   entity only when it is not trivial: a trivial one is none, and its
-   access would go unchecked */
+   entity (implicit_assignments), so that overload resolution checks its
+   access; where none could be declared (a union, virtual bases, a subobject
+   analysis does not follow) the access would go unchecked */
 analysis_result semantic_analysis::defaulted_assignment_access(entity_index c,
                                                                SyntaxRef n)
 {
@@ -380,8 +393,8 @@ analysis_result semantic_analysis::defaulted_assignment_access(entity_index c,
     if (copy || move)
         return not_supported_because(
             n, "dcl.fct.def.default",
-            "a defaulted assignment that is not public and is trivial or "
-            "not declared");
+            "a defaulted assignment that is not public and could not be "
+            "declared");
     return analysis_result::well_formed;
 }
 
@@ -440,6 +453,7 @@ void semantic_analysis::declare_implicit_assignment(entity_index c, bool move,
     f.defined = true;
     f.implicit = true;
     f.deleted = deleted;
+    f.trivial_assignment = !assignment_not_trivial(c);
     /* [dcl.fct.def.default]/2: one explicitly defaulted has the access
        of its declaration */
     if (move)
@@ -476,15 +490,29 @@ void semantic_analysis::declare_implicit_assignment(entity_index c, bool move,
 
 /*
  * [class.copy.assign]/2, /3, /7: the implicitly-declared assignment
- * operators of class c, when they are not trivial.
+ * operators of class c, when they are not trivial; trivial ones too when
+ * one is defaulted protected or private ([dcl.fct.def.default]/2: it has
+ * the access of its declaration) or a subobject's trivial one is not for
+ * every use (/7 may delete c's), or named: operator= is written
+ * (named_assignment_operators).
  */
-analysis_result semantic_analysis::implicit_assignments(entity_index c)
+analysis_result semantic_analysis::implicit_assignments(entity_index c,
+                                                        bool named)
 {
     const entity x = entity_table[c];
     /* C++03 has no deleted functions or move assignment */
     if (x.union_ || x.kind != entity_kind::class_type ||
-        !tokens.files.behavior.has(language_feature::rvalue_references) ||
-        !assignment_not_trivial(c))
+        !tokens.files.behavior.has(language_feature::rvalue_references))
+        return analysis_result::well_formed;
+    bool restricted = named || x.details().defaulted_copy_access ||
+                      x.details().defaulted_move_access;
+    owned_array<entity_index> subobjects;
+    subobject_classes(c, subobjects);
+    for (entity_index k : subobjects)
+        if (entity_table[k].kind == entity_kind::class_type &&
+            restricted_trivial_assignment(k))
+            restricted = true;
+    if (!restricted && !assignment_not_trivial(c))
         return analysis_result::well_formed;
     /* a virtual base is assigned once, not by each class that has it: not
        analysed */
@@ -617,6 +645,45 @@ analysis_result semantic_analysis::implicit_assignments(entity_index c)
     if (declare_move)
         declare_implicit_assignment(c, true, false, move_non_throwing);
     return analysis_result::well_formed;
+}
+
+/*
+ * [class.copy.assign]/2: class c has an implicitly-declared copy assignment
+ * operator for lookup to find where operator= is named (x.operator=(y),
+ * B::operator=(y)); a trivial one is an entity only from here on, defined
+ * as at the class's end.  at: where it is named.
+ */
+analysis_result semantic_analysis::named_assignment_operators(entity_index c,
+                                                              SyntaxRef at)
+{
+    require_complete(c);
+    const entity &x = entity_table[c];
+    if (x.kind != entity_kind::class_type || !x.details().size ||
+        assignment_not_trivial(c))
+        return analysis_result::well_formed;
+    uint32_t name = operator_name(preprocessing_op_or_punc::EQUAL);
+    for (entity_index f = entity_table.find(c, name);
+         f && entity_table[f].enclosing == c;
+         f = entity_table[f].details().next_overload)
+        if (entity_table[f].implicit)
+            return analysis_result::well_formed;
+    VTRY(declared, implicit_assignments(c, true));
+    /* the enclosing function's state kept aside, as for a lambda's body */
+    function_context enclosing_function =
+        static_cast<function_context &&>(function_state);
+    function_state = function_context();
+    owned_array<entity_index> enclosing_block_variables =
+        static_cast<owned_array<entity_index> &&>(block_variables);
+    block_variables = owned_array<entity_index>();
+    entity_index enclosing_scope = current_scope;
+    SyntaxRef enclosing_declaration = current_declaration;
+    analysis_result r = implicit_assignment_definitions(c, at);
+    function_state = static_cast<function_context &&>(enclosing_function);
+    block_variables =
+        static_cast<owned_array<entity_index> &&>(enclosing_block_variables);
+    current_scope = enclosing_scope;
+    current_declaration = enclosing_declaration;
+    return r;
 }
 
 /*

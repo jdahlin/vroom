@@ -4596,7 +4596,7 @@ constness semantic_analysis::evaluate_allocation_call(
     v = constant_value();
     if (argument.kind != constant_value_kind::pointer)
         return CONST_UNKNOWN;
-    /* [allocator.members]/10: clang's "used to delete a null pointer" */
+    /* [allocator.members]/6: clang's "used to delete a null pointer" */
     if (!argument.count)
         return CONST_NOT_CONSTANT_RULE;
     /* [new.delete.single]/12: a pointer an allocation function returned,

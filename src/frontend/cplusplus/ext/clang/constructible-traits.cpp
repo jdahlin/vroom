@@ -629,6 +629,12 @@ analysis_result semantic_analysis::clang_constructible_trait(
         return not_supported_because(n, "ext.clang",
                                      "a constructibility trait with no type or "
                                      "with a pack as the first argument");
+    /* (a trait's arguments are no template argument list) */
+    for (size_t w = 0; w < written.size(); w++)
+        if (expansion[w] && dedup_pack_pattern(written[w]))
+            return not_supported_because(
+                n, "ext.clang",
+                "__builtin_dedup_pack expanded in a type trait");
     owned_array<qualified_type> types;
     bool dependent = false;
     VTRY(r, builtin_template_types(n, written, expansion, 0, types, dependent));

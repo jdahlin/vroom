@@ -163,9 +163,15 @@ void semantic_analysis::equivalent_partial_specializations(uint32_t added)
         if (!same_constraints(a.declaration, o.declaration))
             continue;
         bool unknown = false;
-        bool forward = class_at_least_as_specialized(added, k + 1, unknown);
-        bool backward = class_at_least_as_specialized(k + 1, added, unknown);
-        if (forward && backward && !unknown)
+        ordering_deduction one, other;
+        bool forward =
+            class_at_least_as_specialized(added, k + 1, unknown, one);
+        bool backward =
+            class_at_least_as_specialized(k + 1, added, unknown, other);
+        /* [ext:clang_trailing_pack_ordering] an ignored expansion on one
+           side only orders the two */
+        if (forward && backward && !unknown &&
+            one.ignored_expansion == other.ignored_expansion)
             function_templates[a.primary].unusable = true;
     }
 }
@@ -524,7 +530,7 @@ analysis_result semantic_analysis::class_specialization_definition(
     bool dependent = dependent_arguments(arguments);
     bool identity = primary_arguments(n, primary.declaration, arguments, first,
                                       parameters.size());
-    /* [temp.class.spec]/9 (C++20 [temp.spec.partial.general]/3): arguments
+    /* [temp.class.spec]/9: arguments
        that are the primary's own parameters are more specialized when the
        constraints are more constrained than the primary's
        ([temp.constr.order]): template<input_iterator I> struct S<I> after
@@ -809,6 +815,12 @@ bool semantic_analysis::deduce_argument(const template_argument &x,
     return true;
 }
 
+/* an element of a pack of arguments that is itself a pack expansion */
+bool semantic_analysis::is_expansion_element(const template_argument &a)
+{
+    return a.kind == template_argument::kind_t::pack && a.count == UINT32_MAX;
+}
+
 /* [temp.deduct.type]/9: the elements of a pack argument x (the
    partial specialization's, <I1, In...>) against the elements of y, each
    in turn; an element that is the expansion of the specialization's own
@@ -820,10 +832,18 @@ bool semantic_analysis::deduce_pack_argument(const template_argument &x,
 {
     for (uint32_t k = 0; k < x.count; k++) {
         const template_argument e = pack_arguments[x.value + k];
-        if (e.kind == template_argument::kind_t::pack &&
-            e.count == UINT32_MAX) {
+        if (is_expansion_element(e)) {
             /* /5.7: a pack expansion not at the end is a non-deduced
                context: not analysed; nor one of a pattern (no position) */
+            if (ordering && k + 1 == x.count && e.value == UINT32_MAX) {
+                /* partial ordering of two patterns that are not the packs'
+                   names: not compared, each taken to match the other's
+                   (function_template_order claims no such tie) */
+                if (k + 1 != y.count)
+                    return false;
+                const template_argument &last = pack_arguments[y.value + k];
+                return is_expansion_element(last) && last.value == UINT32_MAX;
+            }
             if (k + 1 != x.count || e.value == UINT32_MAX) {
                 deduction_unknowns++;
                 return false;
@@ -846,7 +866,17 @@ bool semantic_analysis::deduce_pack_argument(const template_argument &x,
             !deduce_argument(e, pack_arguments[y.value + k], d, set))
             return false;
     }
-    return x.count == y.count;
+    if (!ordering)
+        return x.count == y.count;
+    /* [temp.deduct.type]/9: "During partial ordering, if Ai was originally
+       a pack expansion: if P does not contain a template argument
+       corresponding to Ai then Ai is ignored" */
+    for (uint32_t k = x.count; k < y.count; k++) {
+        if (!is_expansion_element(pack_arguments[y.value + k]))
+            return false;
+        ordering->ignored_expansion = true;
+    }
+    return true;
 }
 
 analysis_result semantic_analysis::matching_specialization(
@@ -978,18 +1008,26 @@ analysis_result semantic_analysis::matching_specialization(
             if (i == j)
                 continue;
             bool unknown = false;
+            ordering_deduction one, other;
             bool forward =
-                class_at_least_as_specialized(found[i], found[j], unknown);
-            bool backward =
-                class_at_least_as_specialized(found[j], found[i], unknown);
+                class_at_least_as_specialized(found[i], found[j], unknown, one);
+            bool backward = class_at_least_as_specialized(found[j], found[i],
+                                                          unknown, other);
             if (unknown)
                 return not_supported_because(
                     at, "temp.class.order",
                     "partial specializations whose ordering is unknown");
-            /* [temp.func.order]/6.2.2: equivalent arguments, the more
-               constrained is more specialized */
-            best = forward && (!backward || more_constrained_specialization(
-                                                found[i], found[j]));
+            best = forward;
+            if (!forward || !backward)
+                continue;
+            /* [ext:clang_trailing_pack_ordering] the one whose pack the
+               other had nothing for is the less specialized */
+            if (one.ignored_expansion != other.ignored_expansion)
+                best = other.ignored_expansion;
+            else
+                /* [temp.func.order]/6.2.2: equivalent arguments, the more
+                   constrained is more specialized */
+                best = more_constrained_specialization(found[i], found[j]);
         }
         if (best)
             chosen = i;
