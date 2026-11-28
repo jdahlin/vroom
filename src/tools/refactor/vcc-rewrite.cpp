@@ -915,6 +915,23 @@ class StructSpelling : public MatchFinder::MatchCallback
         auto kw = tok.getRawIdentifier();
         if (kw != "struct" && kw != "union" && kw != "enum")
             return;
+        // `struct {` or `struct X {` defines the type: the keyword stays
+        {
+            Token after;
+            SourceLocation at = Lexer::getLocForEndOfToken(begin, 0, sm, lo);
+            if (!Lexer::getRawToken(at, after, sm, lo, true)) {
+                if (after.is(tok::l_brace))
+                    return;
+                if (after.is(tok::raw_identifier)) {
+                    Token third;
+                    SourceLocation at2 = Lexer::getLocForEndOfToken(
+                        after.getLocation(), 0, sm, lo);
+                    if (!Lexer::getRawToken(at2, third, sm, lo, true) &&
+                        (third.is(tok::l_brace) || third.is(tok::colon)))
+                        return;
+                }
+            }
+        }
         const TagDecl *decl = ttl.getDecl();
         if (!decl || !decl->getIdentifier() ||
             decl->isThisDeclarationADefinition() &&
@@ -927,7 +944,8 @@ class StructSpelling : public MatchFinder::MatchCallback
             veto(sm, begin); // here this use declares the type
             return;
         }
-        if (hidden(decl, m.Context) || local_named(m, *tl, decl->getName())) {
+        if (hidden(decl, m.Context) || local_named(m, *tl, decl->getName()) ||
+            scope_named(m, *tl, decl->getName())) {
             note(sm, begin,
                  ("'" + decl->getName() + "' is also an ordinary name").str());
             veto(sm, begin);
@@ -973,6 +991,40 @@ class StructSpelling : public MatchFinder::MatchCallback
                     return false;
                 return has_local(fd->getBody(), name);
             }
+        }
+        return false;
+    }
+
+    // an ordinary name in an enclosing scope of the use (a member function
+    // node() in the class of a method that uses struct node)
+    bool scope_named(const MatchFinder::MatchResult &m, const TypeLoc &tl,
+                     llvm::StringRef name)
+    {
+        DynTypedNode node = DynTypedNode::create(tl);
+        const DeclContext *dc = nullptr;
+        for (int depth = 0; depth < 300 && !dc; depth++) {
+            auto ps = m.Context->getParents(node);
+            if (ps.empty())
+                break;
+            node = ps[0];
+            if (auto *d = node.get<Decl>())
+                dc = dyn_cast<DeclContext>(d) ? dyn_cast<DeclContext>(d)
+                                              : d->getDeclContext();
+        }
+        auto &id = m.Context->Idents.get(name);
+        for (; dc; dc = dc->getParent()) {
+            if (auto *md = dyn_cast<CXXMethodDecl>(dc))
+                dc = md->getParent();
+            for (auto *d : dc->lookup(DeclarationName(&id)))
+                if (!isa<TagDecl>(d) && !isa<TypedefNameDecl>(d))
+                    return true;
+            if (auto *rd = dyn_cast<CXXRecordDecl>(dc);
+                rd && rd->hasDefinition())
+                for (auto &b : rd->bases())
+                    if (auto *brd = b.getType()->getAsCXXRecordDecl())
+                        for (auto *d : brd->lookup(DeclarationName(&id)))
+                            if (!isa<TagDecl>(d) && !isa<TypedefNameDecl>(d))
+                                return true;
         }
         return false;
     }
