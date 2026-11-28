@@ -141,6 +141,13 @@ analysis_result semantic_analysis::assignment(SyntaxRef n,
             entity_index c = type_table[left.type.unqualified()].entity;
             lookup_result found =
                 lookup_qualified(c, operator_name(op), lookup_filter::any);
+            /* [temp.deduct.call]/1: an operator= template (hwy::Span's
+               operator=(std::initializer_list<const T2>)) deduces from
+               the list; with the implicit copy and move assignment
+               operators the candidates overloaded_operator finds */
+            if (found.unknown && !found.ambiguous && found.unknown_entity &&
+                member_templates_of(found.unknown_entity))
+                return braced_assignment(n, op, left, m);
             if (found.entity && !found.ambiguous && !found.unknown) {
                 owned_array<entity_index> candidates;
                 overload_set(found.entity, candidates);

@@ -1,4 +1,6 @@
 abort_test
+algo_bench
+aligned_allocator_test
 ans_test
 argsort_test
 arithmetic_test
@@ -6,9 +8,11 @@ auto_tune_test
 baker_mix
 base64_test
 base_c_test
+base_test
 bench_sort
 bit_pack_test
 bit_permute_test
+bit_set_test
 blockwise_combine_test
 blockwise_shift_test
 blockwise_test
@@ -38,6 +42,7 @@ expand_test
 f16_math_test
 fast_math_test
 file_system_test
+file_test
 file_util_test
 file_view_test
 find_test
@@ -111,6 +116,7 @@ skeleton_test
 slide_up_down_test
 sort_test
 sort_unit_test
+spin_test
 stats_test
 stream_file_test
 stream_triad
@@ -122,8 +128,10 @@ swizzle_test
 table_test
 targets_test
 test_util_test
+thread_pool_test
 topology_test
 transform_test
 truncate_test
 tuple_test
+unroller_test
 widen_mul_test
