@@ -1120,6 +1120,9 @@ struct entity {
     bool defaulted_move_constructor : 1 = false;
     /* X(const X&) = default: no entity when trivial */
     bool defaulted_copy_constructor : 1 = false;
+    /* X(X&) = default ([dcl.fct.def.default]/2): no entity when trivial; a
+       non-trivial one is declared at the end of the class */
+    bool defaulted_nonconst_copy_constructor : 1 = false;
     bool defaulted_move_assignment : 1 = false;
     /* [class.default.ctor]/2: the implicit default constructor is deleted
        (a subobject without a usable default constructor) */

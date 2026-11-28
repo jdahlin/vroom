@@ -1130,7 +1130,37 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
         x.defaulted_move_constructor = true;
         return analysis_result::well_formed;
     }
-    /* X(X&) = default */
+    /* [dcl.fct.def.default]/2: "The type T1 of an explicitly defaulted
+       special member function F is allowed to differ from the type T2 it
+       would have had if it were implicitly declared, in that T1 may have a
+       reference to non-const first parameter where T2 has a reference to
+       const" (C++20): X(X&) = default, declared as the implicit one of that
+       form is, with the access it was written with */
+    if (f.parameter_count == 1 && first.kind == type_kind::lvalue_reference &&
+        first.operand == qualified_type::make(x.type.unqualified(), cv_none) &&
+        !explicit_specified && !virtual_specified) {
+        for (entity_index k = x.details().first_constructor; k;
+             k = entity_table[k].details().next_constructor) {
+            if (!copy_or_move_constructor(c, k))
+                continue;
+            const struct type &p = type_table
+                [type_table.parameters(entity_table[k].type.unqualified())[0]
+                     .unqualified()];
+            if (p.kind == type_kind::lvalue_reference &&
+                !(p.operand.cv() & cv_const))
+                return not_supported_because(
+                    n, "class.mem",
+                    "a defaulted copy constructor in a class with an earlier "
+                    "copy constructor of the same form");
+        }
+        /* (the access of a trivial one has no entity to check) */
+        if (access || x.defaulted_nonconst_copy_constructor)
+            return not_supported_because(
+                n, "dcl.fct.def.default",
+                "a defaulted X(X&) that is not public or declared twice");
+        entity_table[c].defaulted_nonconst_copy_constructor = true;
+        return analysis_result::well_formed;
+    }
     return not_supported_because(n, "dcl.fct.def.default",
                                  "a defaulted constructor that is no default, "
                                  "const copy or move constructor");
@@ -1484,6 +1514,14 @@ analysis_result semantic_analysis::construct(
             type_table.lvalue_reference_to(
                 qualified_type::make(type.unqualified(), cv_const)),
             cv_none)));
+    /* X(X&) = default, trivial (implicit_special_members): it copies the
+       bytes */
+    size_t nonconst_copy = candidates.size();
+    if (x.defaulted_nonconst_copy_constructor)
+        candidates.append(trivial_constructor_candidate(qualified_type::make(
+            type_table.lvalue_reference_to(
+                qualified_type::make(type.unqualified(), cv_none)),
+            cv_none)));
     /* X(X&&) = default, trivial (implicit_special_members): it copies the
        bytes */
     size_t move = candidates.size();
@@ -1568,7 +1606,10 @@ analysis_result semantic_analysis::construct(
         }
     }
     if (!chosen) {
-        if (!copies_bytes(c) && !(x.defaulted_move_constructor && best == move))
+        bool nonconst_by_bytes =
+            x.defaulted_nonconst_copy_constructor && best == nonconst_copy;
+        if (!copies_bytes(c) && !nonconst_by_bytes &&
+            !(x.defaulted_move_constructor && best == move))
             /* [class.copy.ctor]/14: the implicitly-defined copy
                constructor copies each base and member by its own */
             return not_supported_because(
@@ -2842,9 +2883,24 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
             if (is_default)
                 default_ok = true;
             /* [class.copy.ctor]/10.1: a move constructor does not copy */
-            if (copy_or_move_constructor(k, q) && !is_move)
-                copy_usable = true;
+            if (copy_or_move_constructor(k, q) && !is_move) {
+                /* [class.copy.ctor]/7: where the subobject's class has a
+                   copy constructor of const X&, the implicit one is
+                   X(const X&) and copies from a const source: X(X&) does
+                   not bind to it */
+                bool nonconst_form =
+                    type_table[type_table
+                                   .parameters(
+                                       entity_table[q].type.unqualified())[0]
+                                   .unqualified()]
+                        .operand.cv() == cv_none;
+                if (!nonconst_form || !has_const_copy_constructor(k))
+                    copy_usable = true;
+            }
         }
+        /* X(const X&) = default, trivial, is no entity */
+        if (sub.defaulted_copy_constructor)
+            copy_usable = true;
         if (copy_usable)
             copy_ok = true;
         /* [class.default.ctor]/2.1: a constructor template whose template
@@ -2972,6 +3028,19 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
     if (x.defaulted_default_constructor && user_constructors && construction &&
         !has_default)
         declare_implicit(c, special_member::constructor, false);
+    /* [dcl.fct.def.default]/2: X(X&) = default is trivial when each
+       subobject copies its bytes (no entity, construct); else it is declared
+       as the implicit one of its form */
+    if (entity_table[c].defaulted_nonconst_copy_constructor) {
+        bool by_bytes = !entity_table[c].details().dynamic;
+        for (entity_index k : classes)
+            if (!copies_bytes(k))
+                by_bytes = false;
+        if (!by_bytes) {
+            entity_table[c].defaulted_nonconst_copy_constructor = false;
+            declare_implicit(c, special_member::constructor, true, false, true);
+        }
+    }
     bool user_copy = false;
     /* entity_table[c], not x: declare_implicit may have moved it */
     for (entity_index k = entity_table[c].details().first_constructor; k;
@@ -3493,7 +3562,7 @@ bool semantic_analysis::has_const_copy_constructor(entity_index c) const
     const entity &x = entity_table[c];
     if (x.defaulted_copy_constructor)
         return true;
-    bool any = false;
+    bool any = x.defaulted_nonconst_copy_constructor;
     for (entity_index k = x.details().first_constructor; k;
          k = entity_table[k].details().next_constructor) {
         if (!copy_or_move_constructor(c, k))
