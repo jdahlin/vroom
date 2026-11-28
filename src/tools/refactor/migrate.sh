@@ -32,7 +32,7 @@ step() {
 
 "$here/build.sh" # always: the rules change with the steps
 make -C src -j "${JOBS:-8}" vcc >/dev/null
-make -C src compile-commands >/dev/null
+make -C src compile-commands VCC_UNITY= >/dev/null
 
 # The order: hand fixes a rewrite needs come right before it; rewrites that
 # only change tokens (nullptr) before those that move text; typedefs of

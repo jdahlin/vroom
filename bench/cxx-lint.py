@@ -28,12 +28,14 @@ def tool(name):
 
 
 def findings(paths, jobs):
-    db = f'{R}/compile_commands.json'
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from hostenv import BUILD
+    db = f'{BUILD}/compile_commands.json'
     if not os.path.exists(db):
-        subprocess.run(['make', '-C', SRC, 'compile-commands'], check=True, stdout=subprocess.DEVNULL)
+        subprocess.run(['make', '-C', SRC, 'compile-commands', 'VCC_UNITY='], check=True, stdout=subprocess.DEVNULL)
     files = [e['file'] for e in json.load(open(db))
              if e['file'].endswith('.cpp') and any(e['file'].startswith(os.path.abspath(p).rstrip('/') + '/') for p in paths)]
-    out = subprocess.run([tool('run-clang-tidy'), '-p', R, '-j', str(jobs), '-quiet',
+    out = subprocess.run([tool('run-clang-tidy'), '-p', BUILD, '-j', str(jobs), '-quiet',
                           '-clang-tidy-binary', tool('clang-tidy'), '-header-filter', '.*', *files],
                          cwd=R, capture_output=True, text=True).stdout
     seen = set()

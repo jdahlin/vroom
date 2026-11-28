@@ -370,12 +370,6 @@ $(C_COMPAT_CHECK): check-c-compat/%: %
 $(CXX_CHECK): check-cxx/%: %
 	$(HOST_CXX) $(VCC_FAST) $(VCC_CXX_DIALECT) $(CXX_CHECK_FLAGS) $<
 
-# compile_commands.json at the top of the checkout for clang-tidy, clangd and
-# the rewrites of bench/refactor.py: each file with its file-by-file flags
-.PHONY: compile-commands
-compile-commands:
-	tools/gen-compile-commands.py
-
 # Every file of the C++ front end compiles alone (the default build compiles
 # them as one TU), with the front end's flags: make -k -j 6 cplusplus-check
 CPLUSPLUS_CHECK = $(addprefix check-cplusplus/,$(cplusplus_SRC) $(cxxlower_SRC))

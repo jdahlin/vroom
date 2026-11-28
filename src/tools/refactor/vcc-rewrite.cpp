@@ -298,6 +298,16 @@ class RedundantTypedef : public MatchFinder::MatchCallback
             sm.isBeforeInTranslationUnit(td->getBeginLoc(),
                                          def->getBeginLoc()) &&
             sm.isBeforeInTranslationUnit(def->getEndLoc(), td->getLocation());
+        // the struct from a macro (VVEC(T) expands to a typedef): nothing to edit
+        if (def && (def->getBeginLoc().isMacroID() ||
+                    def->getBraceRange().getEnd().isMacroID())) {
+            note(sm, td->getLocation(), "the type comes from a macro");
+            return;
+        }
+        if (td->getTypeSourceInfo()->getTypeLoc().getEndLoc().isMacroID()) {
+            note(sm, td->getLocation(), "the type comes from a macro");
+            return;
+        }
         SourceLocation kw_end =
             Lexer::getLocForEndOfToken(td->getBeginLoc(), 0, sm, lo);
         const char *p = sm.getCharacterData(kw_end);

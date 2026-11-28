@@ -5,4 +5,3 @@
 /build/
 /third_party/
 __pycache__/
-/compile_commands.json

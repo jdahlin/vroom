@@ -35,7 +35,9 @@ R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = f'{R}/src'
 WORK = f'{R}/build/refactor'
 BASE = f'{WORK}/base'
-DB = f'{R}/compile_commands.json'
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hostenv import BUILD  # noqa: E402
+DB = f'{BUILD}/compile_commands.json'  # make -C src compile-commands VCC_UNITY=
 BINARIES = ['vpp', 'vccd', 'vlink', 'vasm', 'virtest', 'viralloc', 'lextest']
 
 
@@ -111,9 +113,17 @@ def check(args, mapping):
     must(['make', '-C', SRC, '-k', f'-j{args.jobs}', 'cplusplus-check', f'OUT={newdir}'], stdout=subprocess.DEVNULL)
     failed = []
     base_syms, new_syms = symbols(BASE), symbols(newdir)
+    strip = None
+    if getattr(args, 'namespace', None):
+        # a module moved into a namespace: NS:: on either side is not a change,
+        # anything else (a ## that built another name) still is
+        strip = re.compile(r'\b(' + '|'.join(map(re.escape, args.namespace)) + r')::')
     for b, old in base_syms.items():
         expect = apply_map(old, mapping)
         got = new_syms.get(b, set())
+        if strip:
+            expect = {strip.sub('', x) for x in expect}
+            got = {strip.sub('', x) for x in got}
         lost, extra = sorted(expect - got), sorted(got - expect)
         if lost or extra:
             failed.append(f'symbols of {b}')
@@ -184,7 +194,7 @@ def rewrite_files(args, files, fixdir):
 
     def one(item):
         i, path = item
-        cmd = [REWRITE, args.checks, '-p', R, f'--export-fixes={fixdir}/{i}.yaml',
+        cmd = [REWRITE, args.checks, '-p', BUILD, f'--export-fixes={fixdir}/{i}.yaml',
                f'--header-filter={args.headers or ".*"}', *(args.rule_arg or []), path]
         return subprocess.run(cmd, capture_output=True, text=True).stdout
 
@@ -196,7 +206,7 @@ def tidy(args):
     if changed_files() and not args.dry_run:
         sys.exit('refactor: the tree has uncommitted changes: commit or set them aside first')
     if not os.path.exists(DB):
-        must(['make', '-C', SRC, 'compile-commands'])
+        must(['make', '-C', SRC, 'compile-commands', 'VCC_UNITY='])
     files = files_under(args.paths or [SRC])
     if not files:
         sys.exit('refactor: no file of compile_commands.json under ' + ' '.join(args.paths))
@@ -210,7 +220,7 @@ def tidy(args):
         config = {'Checks': '-*,' + args.checks}
         if args.options:
             config['CheckOptions'] = dict(kv.split('=', 1) for kv in args.options.split(','))
-        cmd = [tool('run-clang-tidy'), '-p', R, '-j', str(args.jobs), '-quiet',
+        cmd = [tool('run-clang-tidy'), '-p', BUILD, '-j', str(args.jobs), '-quiet',
                '-clang-tidy-binary', shutil.which(tool('clang-tidy')),
                '-config', json.dumps(config), '-header-filter', args.headers or '.*',
                '-export-fixes', fixdir, *files]
@@ -347,6 +357,7 @@ def main():
     c = sub.add_parser('check')
     c.add_argument('--rename-map')
     for p in (t, w, c):
+        p.add_argument('--namespace', action='append', help='symbols may gain this NS:: (a module wrapped in it)')
         p.add_argument('-j', '--jobs', type=int, default=os.cpu_count())
         p.add_argument('--modes', help='vcc-same.py modes (default all)')
     args = ap.parse_args()
