@@ -226,7 +226,7 @@ def tidy(args):
                       if not d.get('DiagnosticMessage', {}).get('Replacements'))
     edits = sum(len(d.get('DiagnosticMessage', {}).get('Replacements') or []) for d in merged['Diagnostics'])
     if args.dry_run:
-        unique = {(r['FilePath'], r['Offset'], r['Length']) for d in merged['Diagnostics']
+        unique = {(os.path.realpath(os.path.join(SRC, r['FilePath'])), r['Offset'], r['Length']) for d in merged['Diagnostics']
                   for r in d.get('DiagnosticMessage', {}).get('Replacements') or []}
         lines = {l for l in stdout.splitlines() if ': note: ' in l or ': warning: ' in l}
         with open(report, 'w') as f:
@@ -235,6 +235,25 @@ def tidy(args):
               f'{len(lines)} findings ({report}); nothing changed')
         shutil.rmtree(fixdir, ignore_errors=True)
         return
+    # one edit per (real file, offset, length): a file reached by two spellings of
+    # its path (a/../b.cpp) would otherwise be edited twice at shifted offsets
+    merged_reps, conflicts = {}, 0
+    for d in merged['Diagnostics']:
+        for r in d.get('DiagnosticMessage', {}).get('Replacements') or []:
+            path = os.path.realpath(os.path.join(SRC, r['FilePath']))
+            key = (path, r['Offset'], r['Length'])
+            if key in merged_reps and merged_reps[key]['ReplacementText'] != r['ReplacementText']:
+                conflicts += 1
+                continue
+            merged_reps[key] = {'FilePath': path, 'Offset': r['Offset'], 'Length': r['Length'],
+                                'ReplacementText': r['ReplacementText']}
+    if conflicts:
+        print(f'refactor: {conflicts} edits disagree with another at the same place; the first kept')
+    for name in os.listdir(fixdir):
+        os.unlink(os.path.join(fixdir, name))
+    with open(f'{fixdir}/all.yaml', 'w') as f:
+        yaml.safe_dump({'MainSourceFile': '', 'Replacements': list(merged_reps.values())}, f,
+                       default_flow_style=False, allow_unicode=True, width=1 << 20)
     must([tool('clang-apply-replacements'), '-remove-change-desc-files', fixdir])
     shutil.rmtree(fixdir, ignore_errors=True)
     touched = changed_files()
