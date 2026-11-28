@@ -24,6 +24,20 @@ template <class T> struct Outer {
         friend constexpr auto operator<=>(const It &, const It &) noexcept = default;
     };
 };
+struct T {
+    struct V {
+        struct It {
+            constexpr It(unsigned short e) noexcept : i(e) {}
+            friend constexpr auto operator<=>(const It &, const It &) noexcept = default;
+            unsigned short i;
+        };
+        constexpr It begin() const { return It(1); }
+        constexpr It end() const { return It(2); }
+    };
+    /* (the complete-class context of T: before It's friend body is analysed) */
+    static constexpr bool f() { V v; return v.begin() != v.end(); }
+};
+static_assert(T::f());
 int main()
 {
     A a{1}, b{2}, c{1};
@@ -34,5 +48,6 @@ int main()
     if (a == c) r += 1;
     if (x != y) r += 1;
     if (!(x == y)) r += 1;
-    return r == 5 ? 0 : 1;
+    if (T::f()) r += 1;
+    return r == 6 ? 0 : 1;
 }

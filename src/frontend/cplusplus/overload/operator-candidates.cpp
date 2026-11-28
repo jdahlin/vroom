@@ -1280,6 +1280,40 @@ analysis_result semantic_analysis::overloaded_operator(
             }
         }
     }
+    /* [over.match.oper]/3.3, [over.built]/16: operands of one enumeration
+       type have a built-in ==, !=, <, ... candidate whose parameters bind
+       them exactly; an operator function that converts an operand by a
+       user-defined conversion (a friend of the enumeration's class taking
+       that class, whose converting constructor takes the enumeration:
+       libc++'s text_encoding) is worse in that argument and better in none,
+       so it is no candidate that matters ([over.match.best]/2) */
+    if (!any_class && operands.size() == 2 && is_comparison(op) &&
+        type_table[operands[0].type.unqualified()].kind ==
+            type_kind::enumeration &&
+        operands[0].type.unqualified() == operands[1].type.unqualified()) {
+        size_t kept = 0;
+        for (size_t i = 0; i < candidates.size(); i++) {
+            const overload_candidate &k = candidates[i];
+            bool converts_by_user = false;
+            const struct type &kt = type_table[k.type.unqualified()];
+            if (!k.template_index && !k.member && kt.parameter_count == 2) {
+                checked_span<const qualified_type> params =
+                    type_table.parameters(k.type.unqualified());
+                for (size_t a = 0; a < 2; a++) {
+                    size_t pi = a;
+                    if (k.reversed)
+                        pi = 1 - a;
+                    if (implicit_conversion_sequence(operands[a], params[pi],
+                                                     true)
+                            .kind == conversion_sequence::form::user_defined)
+                        converts_by_user = true;
+                }
+            }
+            if (!converts_by_user)
+                candidates[kept++] = candidates[i];
+        }
+        candidates.resize(kept);
+    }
     /* [over.match.oper]/2, Table 15: a@ is "(a).operator@ (0)" or
        "operator@(a, 0)" */
     owned_array<expression_meaning> arguments;

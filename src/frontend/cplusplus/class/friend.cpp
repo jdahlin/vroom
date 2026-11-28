@@ -762,7 +762,10 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
             made.linkage_of_name = linkage::internal;
         block_declared.append(befriended);
     }
-    return befriend_function(c, n, befriended, s, m, defines, bodies);
+    VTRY(rf, befriend_function(c, n, befriended, s, m, defines, bodies));
+    if (defines && explicit_body(tail[count - 1], standard_keyword::default_))
+        declare_friend_equality(c, n, befriended);
+    return analysis_result::well_formed;
 }
 
 /*
@@ -1258,14 +1261,18 @@ entity_index semantic_analysis::friend_defined_by(SyntaxRef n,
  * by argument-dependent lookup ([basic.lookup.argdep]/4.3), defaulted as
  * the <=> is.  The member form is in class-specifier.cpp.
  */
-analysis_result
-semantic_analysis::implicit_friend_equality(entity_index c,
-                                            FunctionDefinition definition,
-                                            SyntaxElement body, entity_index f)
+entity_index semantic_analysis::declare_friend_equality(entity_index c,
+                                                        SyntaxRef definition,
+                                                        entity_index f)
 {
     if (entity_table[f].details().implemented !=
         preprocessing_op_or_punc::SPACESHIP)
-        return analysis_result::well_formed;
+        return 0;
+    /* (declared with the friend declaration, in the complete-class context
+       of the outermost class too) */
+    for (const friend_definition &d : friend_definitions)
+        if (d.definition == definition && d.granting == c && d.function != f)
+            return d.function;
     uint32_t eq_name = operator_name(preprocessing_op_or_punc::EQUAL_EQUAL);
     entity_index space = enclosing_namespace(c);
     type_index fn_t = entity_table[f].type.unqualified();
@@ -1279,12 +1286,11 @@ semantic_analysis::implicit_friend_equality(entity_index c,
                 type_table.fundamental(fundamental_type::bool_), cv_none),
             params.data(), static_cast<uint32_t>(params.size()), false),
         cv_none);
-    /* a == the class declares (or one of the namespace) of these parameters
-       is the one used */
+    /* a == of these parameters the program declares is the one used */
     if (entity_index prior = entity_table.find(space, eq_name))
         if (entity_table[prior].kind == entity_kind::function &&
             overload_with_parameters(prior, eq_type))
-            return analysis_result::well_formed;
+            return 0;
     entity_index eq = entity_table.make(entity_kind::function, eq_name, space);
     entity &made = entity_table[eq];
     made.type = eq_type;
@@ -1303,6 +1309,18 @@ semantic_analysis::implicit_friend_equality(entity_index c,
     befriend(c, eq);
     /* (defined by the friend declaration, which lowering emits) */
     friend_definitions.append({definition, eq, c});
+    return eq;
+}
+
+/* its body, with the <=>'s */
+analysis_result
+semantic_analysis::implicit_friend_equality(entity_index c,
+                                            FunctionDefinition definition,
+                                            SyntaxElement body, entity_index f)
+{
+    entity_index eq = declare_friend_equality(c, definition, f);
+    if (!eq)
+        return analysis_result::well_formed;
     last_declared = eq;
     return analyse_function_body(definition, body);
 }
