@@ -446,6 +446,13 @@ node_index parser::member_declarator(const decl_specifier_facts &specifiers,
         constant_expression();
         if (failed())
             return 0;
+        /* [ext.gnu] after the width: those the parser passes over (one
+           with an effect, packed, is not read) */
+        while (at_ignored_gnu_attribute_specifier()) {
+            gnu_attribute_specifier();
+            if (failed())
+                return 0;
+        }
         if (at(preprocessing_op_or_punc::EQUAL) ||
             at(preprocessing_op_or_punc::LEFT_BRACE)) {
             /* P0683R1 (C++20); before it [ext.clang] clang's extension */

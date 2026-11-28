@@ -430,7 +430,9 @@ class itanium_mangler
     void ref_qualifier(int ref);
     bool function_type(qualified_type t);
     bool bare_function_type(qualified_type t);
-    void enable_if_qualifier(entity_index e);
+    bool enable_if_qualifier(entity_index e);
+    bool enable_if_arguments(uint32_t chain);
+    bool enable_if_term_of(const enable_if_term &term);
     bool class_enum_type(qualified_type t);
     bool array_type(qualified_type t);
     bool pointer_to_member_type(qualified_type t);

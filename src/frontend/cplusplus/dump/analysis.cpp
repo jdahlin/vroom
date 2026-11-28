@@ -322,8 +322,15 @@ static void dump_type_claims(const semantic_analysis &analysis,
              (gnu_noreturn | gnu_nothrow)))
             continue;
         claim.clear();
-        if (!write_expression_claim(analysis.type_table, x.meaning.type,
-                                    x.meaning.category, claim.get()))
+        qualified_type claimed = x.meaning.type;
+        value_category category = x.meaning.category;
+        if (x.meaning.xvalue_lane) {
+            claimed = qualified_type::make(claimed.unqualified(),
+                                           x.meaning.xvalue_lane_cv);
+            category = value_category::xvalue;
+        }
+        if (!write_expression_claim(analysis.type_table, claimed, category,
+                                    claim.get()))
             continue;
         if (!x.placeable)
             continue;

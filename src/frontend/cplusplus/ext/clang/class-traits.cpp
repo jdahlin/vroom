@@ -1252,24 +1252,73 @@ semantic_analysis::clang_layout_compatible_trait(SyntaxRef n,
  * not follow (a defaulted or deleted special member beside others, a
  * union, a user-provided copy assignment).
  */
-/* whether the head of class c's definition has [[clang::trivial_abi]]
-   (which makes it trivially relocatable for clang's old rule): not kept by
-   the analysis, which found it without effect, so read from the tokens up
-   to the first { */
-bool semantic_analysis::class_head_names_trivial_abi(entity_index c)
+/* whether the head of class c's definition has [[clang::trivial_abi]] or
+   __attribute__((trivial_abi)) (which makes it trivially relocatable for
+   clang's old rule): not kept by the analysis, so read from the tokens up
+   to the first { of each of its declarations */
+bool semantic_analysis::class_head_names_trivial_abi(entity_index c) const
 {
-    uint32_t d = entity_table[c].first_declaration;
-    if (!d)
+    for (uint32_t d = entity_table[c].first_declaration; d;
+         d = entity_table.declaration(d).next) {
+        SyntaxRef node = entity_table.declaration(d).node;
+        if (!node)
+            continue;
+        for (token_index t = node.first_token(); t < node.end_token(); t++) {
+            owned_buffer text;
+            tokens.spelling(t, text.get());
+            if (text.size() == 1 && text.data()[0] == '{')
+                break;
+            const char *s = text.data();
+            size_t n = text.size();
+            if (n == 15 && !memcmp(s, "__", 2) && !memcmp(s + 13, "__", 2)) {
+                s += 2;
+                n -= 4;
+            }
+            if (n == 11 && !memcmp(s, "trivial_abi", 11))
+                return true;
+        }
+    }
+    return false;
+}
+
+/*
+ * [impl.clang] Whether clang passes class c, which is non-trivial for the
+ * purposes of calls by [abi:calls], in registers as it passes a trivial
+ * one, and has the callee destroy it: a class with trivial_abi, or one
+ * that declares no destructor or constructor of its own to copy or move
+ * and holds such a class.  Answers true where clang may ignore the
+ * attribute (a virtual function, a non-trivial member).
+ */
+bool semantic_analysis::trivial_abi_changes_calls(entity_index c) const
+{
+    if (trivial_class(c))
         return false;
-    SyntaxRef node = entity_table.declaration(d).node;
-    if (!node)
+    if (class_head_names_trivial_abi(c))
+        return true;
+    const entity &x = entity_table[c];
+    if (x.details().destructor &&
+        !entity_table[x.details().destructor].implicit)
         return false;
-    for (token_index t = node.first_token(); t < node.end_token(); t++) {
-        owned_buffer text;
-        tokens.spelling(t, text.get());
-        if (text.size() == 1 && text.data()[0] == '{')
-            break;
-        if (text.size() == 11 && !memcmp(text.data(), "trivial_abi", 11))
+    for (entity_index k = x.details().first_constructor; k;
+         k = entity_table[k].details().next_constructor)
+        if (!entity_table[k].implicit && copy_or_move_constructor(c, k))
+            return false;
+    auto subobject = [&](qualified_type t) {
+        const struct type *r = &type_table[t.unqualified()];
+        while (r->kind == type_kind::array)
+            r = &type_table[r->operand.unqualified()];
+        return r->kind == type_kind::class_type &&
+               entity_table[r->entity].kind == entity_kind::class_type &&
+               trivial_abi_changes_calls(r->entity);
+    };
+    for (uint32_t i = 0; i < x.details().base_count; i++)
+        if (subobject(
+                entity_table[class_bases[x.details().first_base + i]].type))
+            return true;
+    for (uint32_t i = 0; i < x.member_count; i++) {
+        const entity &m = entity_table[class_members[x.first_member + i]];
+        if (m.kind == entity_kind::variable && m.nonstatic_member &&
+            !m.base_subobject && subobject(m.type))
             return true;
     }
     return false;

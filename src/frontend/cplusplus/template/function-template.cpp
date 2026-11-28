@@ -431,6 +431,7 @@ semantic_analysis::function_template_definition(SyntaxRef n,
     function_template record = new_template(
         name, outer, n, index, first, static_cast<uint32_t>(parameters.size()));
     record.gnu_flags = gnu_flags;
+    record.enable_if = enable_if_joined(s.enable_if, m.enable_if);
     record.hidden_friend = s.friend_ && defines;
     record.abi_tag = abi_tag;
     record.default_arguments = defaults;

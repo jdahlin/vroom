@@ -81,6 +81,11 @@ bool semantic_analysis::decltype_of(const expression_meaning &m, bool named,
     if (m.category == value_category::lvalue)
         reference = type_table.lvalue_reference_to(m.type);
     type = m.type;
+    if (m.xvalue_lane) {
+        /* [ext:gnu_vector_size] */
+        reference = type_table.rvalue_reference_to(
+            qualified_type::make(m.type.unqualified(), m.xvalue_lane_cv));
+    }
     if (reference)
         type = qualified_type::make(reference, cv_none);
     return true;
