@@ -192,6 +192,9 @@ analysis_result semantic_analysis::alias_template_specialization(
     size_t entities_before = entity_table.size();
     size_t refusals_before = unsupported.size();
     {
+        scoped_value<alias_locus> locus(
+            substituted_alias, {scope, entity_table[ft.entity].enclosing,
+                                ft.declaration.first_token()});
         diagnostics_suppressed_if hush(diagnostics, opaque);
         r = alias_type(ft.definition, t, alignment);
     }
