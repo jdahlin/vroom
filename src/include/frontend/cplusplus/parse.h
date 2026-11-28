@@ -580,6 +580,10 @@ class declared_names
         /* a class's region with all its members ([class.mem]/6), 0 when
            there is none yet */
         scope_index complete = 0;
+        /* the namespace's unnamed namespace, 0 when none yet
+           ([namespace.unnamed]/1: every unnamed-namespace-definition of a
+           scope extends the one) */
+        scope_index unnamed = 0;
         bool dependent_base = false;
     };
     owned_objects<scope, scope_index> scopes;
