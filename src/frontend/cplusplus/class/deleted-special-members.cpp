@@ -263,8 +263,13 @@ bool semantic_analysis::copy_assignment_deleted(entity_index c)
     for (entity_index f = entity_table.find(c, eq);
          f && entity_table[f].enclosing == c;
          f = entity_table[f].details().next_overload) {
-        if (!entity_table[f].implicit && copy_assignment_operator(f, c))
-            return entity_table[f].deleted;
+        /* (a trivial one that is an entity is deleted for what only its
+           declaration knows: an inaccessible subobject's operator) */
+        const entity &declared = entity_table[f];
+        if ((!declared.implicit ||
+             (declared.trivial_assignment && declared.deleted)) &&
+            copy_assignment_operator(f, c))
+            return declared.deleted;
     }
     /* [class.copy.assign]/2: only an implicitly-declared copy assignment
        operator is defined as deleted by a declared move constructor; a
