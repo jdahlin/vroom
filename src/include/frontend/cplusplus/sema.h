@@ -5281,8 +5281,14 @@ class semantic_analysis
        element is a braced-init-list or string-literal that converts to X;
        no brace elision (the initialization's own) */
     bool list_sequence_possible(SyntaxRef list, qualified_type target);
+    /* a list's clause, or an expansion's pattern for one element */
+    analysis_result expansion_expression(SyntaxElement clause, uint32_t pack,
+                                         expression_meaning &e);
     /* a specialization of std::initializer_list */
     bool list_initializer_list(qualified_type t) const;
+    /* the X of a std::initializer_list<X> */
+    bool initializer_list_element(qualified_type t,
+                                  qualified_type &element) const;
     bool initializer_names_nothing(SyntaxRef init) const;
     analysis_result gather_clauses(SyntaxRef list, SyntaxRef node,
                                    owned_array<SyntaxElement> &clauses,
@@ -8156,6 +8162,12 @@ class semantic_analysis
     /* [over.ics.list]/10 */
     conversion_sequence list_scalar_sequence(SyntaxElement list,
                                              qualified_type to);
+    /* [over.ics.list]/5, /6: the worst conversion of an element */
+    conversion_sequence
+    list_elements_sequence(const owned_array<SyntaxElement> &clauses,
+                           const owned_array<uint32_t> &packs,
+                           qualified_type element, bool user_defined,
+                           const expression_meaning *known);
     /* [over.ics.list]/6 */
     conversion_sequence
     list_array_sequence(SyntaxElement list, qualified_type array,
