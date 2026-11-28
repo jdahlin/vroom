@@ -43,6 +43,8 @@
 #include "llvm/Support/YAMLTraits.h"
 #include "llvm/Support/raw_ostream.h"
 
+#include <algorithm>
+#include <functional>
 #include <map>
 #include <set>
 #include <string>
@@ -91,11 +93,32 @@ struct Edits {
         return headers.match(file);
     }
 
+    // insertions at one place, by file and offset: their index in list
+    std::map<std::pair<std::string, unsigned>, size_t> inserts;
+
     void add(const SourceManager &sm, CharSourceRange range,
              llvm::StringRef text)
     {
         tooling::Replacement r(sm, range, text);
         auto &s = seen[r.getFilePath().str()];
+        if (r.getLength() == 0) {
+            // two insertions at one place (two hoists before one statement): one
+            // edit with both texts, unless it is the same text again
+            auto key = std::make_pair(r.getFilePath().str(), r.getOffset());
+            auto it = inserts.find(key);
+            if (it != inserts.end()) {
+                auto &old = list[it->second];
+                if (!old.getReplacementText().contains(text))
+                    old = tooling::Replacement(
+                        old.getFilePath(), old.getOffset(), 0,
+                        (old.getReplacementText() + text).str());
+                return;
+            }
+            inserts[key] = list.size();
+            s.insert({r.getOffset(), 0});
+            list.push_back(r);
+            return;
+        }
         if (s.insert({r.getOffset(), r.getLength()}).second)
             list.push_back(r);
     }
@@ -160,7 +183,25 @@ class ConditionalToIf : public MatchFinder::MatchCallback
             replace_statement(sm, lo, assign->getSourceRange(), out);
             return;
         }
-        note(sm, op->getBeginLoc(), "not a return or an assignment statement");
+        // where it is, for the next rule: the parent's kind (and the grandparent's)
+        std::string where = "in ";
+        auto parents = m.Context->getParents(*op);
+        for (int k = 0; k < 2 && !parents.empty(); k++) {
+            DynTypedNode p = parents[0];
+            while (p.get<ImplicitCastExpr>() || p.get<ParenExpr>()) {
+                auto up = m.Context->getParents(p);
+                if (up.empty())
+                    break;
+                p = up[0];
+            }
+            if (k)
+                where += " < ";
+            where += p.getNodeKind().asStringRef().str();
+            if (auto *b = p.get<BinaryOperator>())
+                where += "(" + b->getOpcodeStr().str() + ")";
+            parents = m.Context->getParents(p);
+        }
+        note(sm, op->getBeginLoc(), where);
     }
 
   private:
@@ -178,6 +219,654 @@ class ConditionalToIf : public MatchFinder::MatchCallback
     }
 
     Edits &edits;
+};
+
+// conditional ----------------------------------------------------------------
+// Every conditional operator outside a macro, by where it is:
+//   return c ? a : b;      if (c) { return a; } else { return b; }
+//   x = c ? a : b;         if (c) { x = a; } else { x = b; }
+//   T x = c ? a : b;       T x; if (c) { x = a; } else { x = b; }
+//                          (a local, not static, const or a reference, scalar)
+//   anything else in a statement of a block, when moving it before the
+//   statement changes nothing that is evaluated (no side effects in c, a
+//   and b, or none in the rest of the statement):
+//                          T v; if (c) { v = a; } else { v = b; } ... v ...
+// A nested chain in the false branch becomes else if, one in the true branch
+// a nested if.  A statement under an unbraced if, else or case gets braces.
+// What is left (a macro, a loop condition, an operand of && or ||, an else
+// if's condition, a class type) is listed with the reason.
+
+class Conditional : public MatchFinder::MatchCallback
+{
+  public:
+    explicit Conditional(Edits &e) : edits(e)
+    {
+    }
+
+    void run(const MatchFinder::MatchResult &m) override
+    {
+        auto *op = m.Nodes.getNodeAs<ConditionalOperator>("op");
+        if (!op)
+            return;
+        ctx = m.Context;
+        sm = m.SourceManager;
+        lo = &m.Context->getLangOpts();
+        if (op->getBeginLoc().isMacroID() || op->getEndLoc().isMacroID()) {
+            if (edits.may_edit(*sm, sm->getSpellingLoc(op->getBeginLoc())))
+                note(*sm, op->getBeginLoc(), "in a macro");
+            return;
+        }
+        if (!edits.may_edit(*sm, op->getBeginLoc()))
+            return;
+        // the outermost operator of a chain only
+        const Stmt *child = op;
+        DynTypedNode up = parent(DynTypedNode::create(*op), child);
+        if (up.get<ConditionalOperator>())
+            return;
+        // up is the first node above parentheses and implicit casts
+        if (auto *ret = up.get<ReturnStmt>()) {
+            statement(
+                ret, [&](const std::string &x) { return "return " + x + ";"; },
+                op, "");
+            return;
+        }
+        if (auto *bo = up.get<BinaryOperator>()) {
+            if (bo->isAssignmentOp() &&
+                bo->getRHS()->IgnoreParenImpCasts() == op && is_statement(bo)) {
+                std::string lhs = text(bo->getLHS()->getSourceRange());
+                std::string o = bo->getOpcodeStr().str();
+                statement(
+                    bo,
+                    [&](const std::string &x) {
+                        return lhs + " " + o + " " + x + ";";
+                    },
+                    op, "");
+                return;
+            }
+        }
+        if (auto *vd = up.get<VarDecl>()) {
+            if (declaration(vd, op))
+                return;
+        }
+        hoist(op);
+    }
+
+  private:
+    using Sink = std::function<std::string(const std::string &)>;
+
+    static const Expr *bare(const Expr *e)
+    {
+        return e->IgnoreParenImpCasts();
+    }
+
+    // the parent of node, above parentheses and implicit casts; child is the
+    // last node passed on the way
+    DynTypedNode parent(DynTypedNode node, const Stmt *&child)
+    {
+        for (;;) {
+            auto ps = ctx->getParents(node);
+            if (ps.empty())
+                return DynTypedNode();
+            DynTypedNode p = ps[0];
+            if (p.get<ParenExpr>() || p.get<ImplicitCastExpr>() ||
+                p.get<ExprWithCleanups>() || p.get<ConstantExpr>() ||
+                p.get<FullExpr>()) {
+                child = p.get<Stmt>();
+                node = p;
+                continue;
+            }
+            return p;
+        }
+    }
+
+    std::string text(SourceRange r)
+    {
+        return Lexer::getSourceText(CharSourceRange::getTokenRange(r), *sm, *lo)
+            .str();
+    }
+
+    // the if/else for e, each value through sink
+    std::string chain(const Expr *e, const Sink &sink)
+    {
+        auto *c = dyn_cast<ConditionalOperator>(bare(e));
+        if (!c)
+            return sink(text(e->getSourceRange()));
+        std::string out = "if (" + text(c->getCond()->getSourceRange()) +
+                          ") {\n" + chain(c->getTrueExpr(), sink) + "\n} else ";
+        if (isa<ConditionalOperator>(bare(c->getFalseExpr())))
+            return out + chain(c->getFalseExpr(), sink);
+        return out + "{\n" + chain(c->getFalseExpr(), sink) + "\n}";
+    }
+
+    bool is_statement(const Stmt *s)
+    {
+        auto ps = ctx->getParents(*s);
+        return !ps.empty() &&
+               (ps[0].get<CompoundStmt>() || ps[0].get<IfStmt>() ||
+                ps[0].get<SwitchCase>() || ps[0].get<WhileStmt>() ||
+                ps[0].get<ForStmt>() || ps[0].get<DoStmt>());
+    }
+
+    // a statement's place: in a block, or the body of an if, else, case or loop
+    // (then the rewrite goes in braces).  False for a condition.
+    bool place(const Stmt *s, bool &braces)
+    {
+        auto ps = ctx->getParents(*s);
+        if (ps.empty())
+            return false;
+        braces = false;
+        if (ps[0].get<CompoundStmt>())
+            return true;
+        if (auto *i = ps[0].get<IfStmt>()) {
+            braces = true;
+            return i->getThen() == s || i->getElse() == s;
+        }
+        if (auto *c = ps[0].get<SwitchCase>()) {
+            braces = true;
+            return c->getSubStmt() == s;
+        }
+        if (auto *w = ps[0].get<WhileStmt>()) {
+            braces = true;
+            return w->getBody() == s;
+        }
+        if (auto *f = ps[0].get<ForStmt>()) {
+            braces = true;
+            return f->getBody() == s;
+        }
+        if (auto *d = ps[0].get<DoStmt>()) {
+            braces = true;
+            return d->getBody() == s;
+        }
+        return false;
+    }
+
+    SourceLocation end_of(const Stmt *s)
+    {
+        // these end at their last token: a '}' or, for a declaration, the ';'
+        if (isa<IfStmt>(s) || isa<CompoundStmt>(s) || isa<SwitchStmt>(s) ||
+            isa<WhileStmt>(s) || isa<ForStmt>(s) || isa<DeclStmt>(s))
+            return Lexer::getLocForEndOfToken(s->getEndLoc(), 0, *sm, *lo);
+        return Lexer::findLocationAfterToken(s->getEndLoc(), tok::semi, *sm,
+                                             *lo, false);
+    }
+
+    void statement(const Stmt *s, const Sink &sink,
+                   const ConditionalOperator *op, const std::string &before)
+    {
+        bool braces;
+        if (!place(s, braces)) {
+            note(*sm, op->getBeginLoc(),
+                 "the statement is not in a block or a body");
+            return;
+        }
+        SourceLocation end = end_of(s);
+        if (end.isInvalid() || s->getBeginLoc().isMacroID()) {
+            note(*sm, op->getBeginLoc(), "the statement's end is in a macro");
+            return;
+        }
+        std::string out = before + chain(op, sink);
+        if (braces)
+            out = "{\n" + out + "\n}";
+        edits.add(*sm, CharSourceRange::getCharRange(s->getBeginLoc(), end),
+                  out);
+    }
+
+    bool scalar(QualType t)
+    {
+        return t->isScalarType() && !t->isMemberPointerType();
+    }
+
+    bool declaration(const VarDecl *vd, const ConditionalOperator *op)
+    {
+        if (bare(vd->getInit()) != op)
+            return false;
+        auto ps = ctx->getParents(*vd);
+        auto *ds = ps.empty() ? nullptr : ps[0].get<DeclStmt>();
+        if (!ds || !ds->isSingleDecl() || !vd->isLocalVarDecl() ||
+            vd->isStaticLocal() || vd->getType().isConstQualified() ||
+            vd->getType()->isReferenceType() || !scalar(vd->getType()) ||
+            vd->getType()->getContainedAutoType() ||
+            vd->getLocation().isMacroID()) {
+            return false; // hoist() lists it or rewrites the initializer's place
+        }
+        // `T x = ...`: the text up to the name's end, then `;`
+        SourceLocation name_end =
+            Lexer::getLocForEndOfToken(vd->getLocation(), 0, *sm, *lo);
+        Token eq;
+        if (Lexer::getRawToken(name_end, eq, *sm, *lo, true) ||
+            !eq.is(tok::equal))
+            return false;
+        std::string decl =
+            Lexer::getSourceText(
+                CharSourceRange::getCharRange(ds->getBeginLoc(), name_end), *sm,
+                *lo)
+                .str() +
+            ";\n";
+        std::string name = vd->getName().str();
+        statement(
+            ds, [&](const std::string &x) { return name + " = " + x + ";"; },
+            op, decl);
+        return true;
+    }
+
+    // the statement that holds e, and whether the way up is safe for a hoist
+    const Stmt *holder(const ConditionalOperator *op, std::string &why,
+                       bool &others_have_effects)
+    {
+        DynTypedNode node = DynTypedNode::create(*op);
+        const Stmt *path = op;
+        others_have_effects = false;
+        for (int depth = 0; depth < 200; depth++) {
+            auto ps = ctx->getParents(node);
+            if (ps.empty())
+                break;
+            DynTypedNode p = ps[0];
+            if (auto *b = p.get<BinaryOperator>()) {
+                if (b->isLogicalOp() || b->getOpcode() == BO_Comma) {
+                    why = "an operand of &&, || or ,";
+                    return nullptr;
+                }
+            }
+            if (p.get<ConditionalOperator>() ||
+                p.get<BinaryConditionalOperator>()) {
+                why = "inside another conditional operator";
+                return nullptr;
+            }
+            if (p.get<LambdaExpr>() || p.get<StmtExpr>()) {
+                why = "inside a lambda or a statement expression";
+                return nullptr;
+            }
+            if (auto *e = p.get<Expr>()) {
+                for (const Stmt *c : e->children())
+                    if (c && c != path)
+                        if (auto *ce = dyn_cast<Expr>(c);
+                            ce && ce->HasSideEffects(*ctx))
+                            others_have_effects = true;
+                path = e;
+                node = p;
+                continue;
+            }
+            if (auto *vd = p.get<VarDecl>()) {
+                auto vs = ctx->getParents(*vd);
+                if (vs.empty() || !vs[0].get<DeclStmt>()) {
+                    why = "not in a statement";
+                    return nullptr;
+                }
+                if (vd->isStaticLocal() || !vd->isLocalVarDecl()) {
+                    why = "a static or global initializer";
+                    return nullptr;
+                }
+                return vs[0].get<DeclStmt>();
+            }
+            if (auto *i = p.get<IfStmt>()) {
+                if (i->getCond() != path) {
+                    why = "not in a statement";
+                    return nullptr;
+                }
+                auto is = ctx->getParents(*i);
+                if (!is.empty() && is[0].get<IfStmt>() &&
+                    is[0].get<IfStmt>()->getElse() == i) {
+                    why = "the condition of an else if";
+                    return nullptr;
+                }
+                return i;
+            }
+            if (auto *sw = p.get<SwitchStmt>()) {
+                if (sw->getCond() == path)
+                    return sw;
+            }
+            if (p.get<WhileStmt>() || p.get<ForStmt>() || p.get<DoStmt>()) {
+                why = "a loop's condition or increment";
+                return nullptr;
+            }
+            if (auto *st = p.get<Stmt>()) {
+                if (isa<ReturnStmt>(st) || isa<CompoundStmt>(st) ||
+                    isa<SwitchCase>(st))
+                    return isa<CompoundStmt>(st) || isa<SwitchCase>(st) ? path
+                                                                        : st;
+            }
+            why = "not in a statement";
+            return nullptr;
+        }
+        why = "not in a statement";
+        return nullptr;
+    }
+
+    // a name for the value: the parameter it is passed to, else "selected";
+    // not one the function already uses
+    std::string temporary(const ConditionalOperator *op, const Stmt *s)
+    {
+        std::string base = "selected";
+        const Stmt *child = op;
+        DynTypedNode up = parent(DynTypedNode::create(*op), child);
+        if (auto *call = up.get<CallExpr>())
+            if (auto *fd = call->getDirectCallee())
+                for (unsigned k = 0;
+                     k < call->getNumArgs() && k < fd->getNumParams(); k++)
+                    if (call->getArg(k)->IgnoreParenImpCasts() == op &&
+                        fd->getParamDecl(k)->getIdentifier())
+                        base = fd->getParamDecl(k)->getName().str();
+        // the enclosing function's text
+        DynTypedNode node = DynTypedNode::create(*s);
+        std::string body;
+        for (int depth = 0; depth < 200; depth++) {
+            auto ps = ctx->getParents(node);
+            if (ps.empty())
+                break;
+            if (auto *fd = ps[0].get<FunctionDecl>()) {
+                body = text(fd->getSourceRange());
+                break;
+            }
+            node = ps[0];
+        }
+        std::string name = base;
+        for (int k = 2;
+             llvm::Regex("(^|[^A-Za-z0-9_])" + name + "([^A-Za-z0-9_]|$)")
+                 .match(body) ||
+             reserved.count(name);
+             k++)
+            name = base + "_" + std::to_string(k);
+        reserved.insert(name);
+        return name;
+    }
+
+    void hoist(const ConditionalOperator *op)
+    {
+        std::string why;
+        bool others;
+        const Stmt *s = holder(op, why, others);
+        if (!s) {
+            note(*sm, op->getBeginLoc(), why);
+            return;
+        }
+        bool effects = op->getCond()->HasSideEffects(*ctx) ||
+                       op->getTrueExpr()->HasSideEffects(*ctx) ||
+                       op->getFalseExpr()->HasSideEffects(*ctx);
+        if (effects && others) {
+            note(*sm, op->getBeginLoc(),
+                 "moving it would reorder side effects");
+            return;
+        }
+        QualType t = op->getType();
+        if (!scalar(t)) {
+            note(*sm, op->getBeginLoc(), "not a scalar type");
+            return;
+        }
+        bool braces;
+        if (!place(s, braces)) {
+            note(*sm, op->getBeginLoc(),
+                 "the statement is not in a block or a body");
+            return;
+        }
+        if (s->getBeginLoc().isMacroID()) {
+            note(*sm, op->getBeginLoc(), "the statement starts in a macro");
+            return;
+        }
+        PrintingPolicy pp(*lo);
+        pp.SuppressTagKeyword = true;
+        std::string type = t.getUnqualifiedType().getAsString(pp);
+        std::string name = temporary(op, s);
+        std::string before = type + " " + name + ";\n" +
+                             chain(op,
+                                   [&](const std::string &x) {
+                                       return name + " = " + x + ";";
+                                   }) +
+                             "\n";
+        // the operator, with the parentheses written round it
+        SourceRange r = op->getSourceRange();
+        auto ps = ctx->getParents(*op);
+        if (!ps.empty())
+            if (auto *pe = ps[0].get<ParenExpr>())
+                r = pe->getSourceRange();
+        if (braces) {
+            SourceLocation end = end_of(s);
+            if (end.isInvalid()) {
+                note(*sm, op->getBeginLoc(),
+                     "the statement's end is in a macro");
+                return;
+            }
+            // the statement's text with the operator replaced, in braces
+            std::string whole =
+                Lexer::getSourceText(
+                    CharSourceRange::getCharRange(s->getBeginLoc(), end), *sm,
+                    *lo)
+                    .str();
+            unsigned from = sm->getFileOffset(r.getBegin()) -
+                            sm->getFileOffset(s->getBeginLoc());
+            unsigned to = sm->getFileOffset(Lexer::getLocForEndOfToken(
+                              r.getEnd(), 0, *sm, *lo)) -
+                          sm->getFileOffset(s->getBeginLoc());
+            whole = whole.substr(0, from) + name + whole.substr(to);
+            edits.add(*sm, CharSourceRange::getCharRange(s->getBeginLoc(), end),
+                      "{\n" + before + whole + "\n}");
+            return;
+        }
+        edits.add(
+            *sm,
+            CharSourceRange::getCharRange(s->getBeginLoc(), s->getBeginLoc()),
+            before);
+        edits.add(*sm, CharSourceRange::getTokenRange(r), name);
+    }
+
+    Edits &edits;
+    ASTContext *ctx = nullptr;
+    SourceManager *sm = nullptr;
+    const LangOptions *lo = nullptr;
+    std::set<std::string> reserved;
+};
+
+// named-casts --------------------------------------------------------------
+// A C cast (T)x to the named cast it is: static_cast for arithmetic, enum and
+// void * conversions, reinterpret_cast between an integer and a pointer or
+// unrelated pointer types, const_cast for one that only removes const or
+// volatile.  One that needs two (reinterpret and const) is listed; (void)x
+// stays.  The operand is its own text; casts inside it are rendered the same
+// way, so nested casts give one edit for the outermost.  (clang-tidy's
+// google-readability-casting writes reinterpret_cast where const is dropped
+// too, and breaks the parentheses of nested casts.)
+
+class NamedCasts : public MatchFinder::MatchCallback
+{
+  public:
+    explicit NamedCasts(Edits &e) : edits(e)
+    {
+    }
+
+    void run(const MatchFinder::MatchResult &m) override
+    {
+        auto *c = m.Nodes.getNodeAs<CStyleCastExpr>("cast");
+        if (!c)
+            return;
+        sm = m.SourceManager;
+        lo = &m.Context->getLangOpts();
+        if (c->getBeginLoc().isMacroID() || c->getEndLoc().isMacroID() ||
+            c->getRParenLoc().isMacroID()) {
+            if (edits.may_edit(*sm, sm->getSpellingLoc(c->getBeginLoc())))
+                note(*sm, c->getBeginLoc(), "in a macro");
+            return;
+        }
+        if (!edits.may_edit(*sm, c->getBeginLoc()))
+            return;
+        FileID f = sm->getFileID(c->getBeginLoc());
+        unsigned b = sm->getFileOffset(c->getBeginLoc());
+        unsigned e = sm->getFileOffset(
+            Lexer::getLocForEndOfToken(c->getEndLoc(), 0, *sm, *lo));
+        Item it{b, e, sm->getFileOffset(c->getRParenLoc()) + 1, ""};
+        ctx = m.Context;
+        middle.clear();
+        inner = nullptr;
+        const char *kind = kind_of(c, it.why);
+        it.inner = inner;
+        it.middle = middle;
+        if (!kind) {
+            note(*sm, c->getBeginLoc(), it.why);
+            return;
+        }
+        it.kind = kind;
+        it.type =
+            Lexer::getSourceText(
+                CharSourceRange::getCharRange(
+                    c->getLParenLoc().getLocWithOffset(1), c->getRParenLoc()),
+                *sm, *lo)
+                .trim()
+                .str();
+        auto &list = casts[f];
+        for (auto &x : list)
+            if (x.begin == it.begin && x.end == it.end)
+                return;
+        list.push_back(it);
+        files[f] = sm;
+    }
+
+    void onEndOfTranslationUnit() override
+    {
+        for (auto &[f, list] : casts) {
+            SourceManager &s = *files[f];
+            llvm::StringRef buf = s.getBufferData(f);
+            std::sort(list.begin(), list.end(),
+                      [](const Item &a, const Item &b) {
+                          return a.begin < b.begin ||
+                                 (a.begin == b.begin && a.end > b.end);
+                      });
+            // the outermost casts, each rendered with the casts inside it
+            size_t i = 0;
+            while (i < list.size()) {
+                size_t next = i;
+                std::string text = render(buf, list, i, next);
+                SourceLocation at =
+                    s.getLocForStartOfFile(f).getLocWithOffset(list[i].begin);
+                edits.add(
+                    s,
+                    CharSourceRange::getCharRange(
+                        at, at.getLocWithOffset(list[i].end - list[i].begin)),
+                    text);
+                i = next;
+            }
+        }
+        casts.clear();
+        files.clear();
+    }
+
+  private:
+    struct Item {
+        unsigned begin, end, operand; // the cast, and where its operand starts
+        std::string why;
+        const char *kind = nullptr;
+        std::string type;
+        const char *inner =
+            nullptr; // a two-step cast: kind<type>(inner<middle>(x))
+        std::string middle;
+    };
+
+    // list[i] rendered; next is the first item after it
+    std::string render(llvm::StringRef buf, const std::vector<Item> &list,
+                       size_t i, size_t &next)
+    {
+        const Item &it = list[i];
+        std::string operand;
+        unsigned at = it.operand;
+        size_t j = i + 1;
+        while (j < list.size() && list[j].begin < it.end) {
+            operand += buf.substr(at, list[j].begin - at).str();
+            size_t after = j;
+            operand += render(buf, list, j, after);
+            at = list[j].end;
+            j = after;
+        }
+        operand += buf.substr(at, it.end - at).str();
+        next = j;
+        llvm::StringRef o = llvm::StringRef(operand).trim();
+        // (T)(x): the parentheses become the cast's
+        if (o.starts_with("(") && o.ends_with(")") &&
+            balanced(o.drop_front().drop_back()))
+            o = o.drop_front().drop_back();
+        if (it.inner)
+            return std::string(it.kind) + "<" + it.type + ">(" + it.inner +
+                   "<" + it.middle + ">(" + o.str() + "))";
+        return std::string(it.kind) + "<" + it.type + ">(" + o.str() + ")";
+    }
+
+    static bool balanced(llvm::StringRef s)
+    {
+        int depth = 0;
+        for (char c : s) {
+            if (c == '(')
+                depth++;
+            else if (c == ')' && --depth < 0)
+                return false;
+        }
+        return depth == 0;
+    }
+
+    const char *kind_of(const CStyleCastExpr *c, std::string &why)
+    {
+        QualType to = c->getType(),
+                 from = c->getSubExpr()->IgnoreParenImpCasts()->getType();
+        if (to->isVoidType()) {
+            why = "(void)x stays";
+            return nullptr;
+        }
+        if (to->isReferenceType() || to->isRecordType() ||
+            from->isRecordType()) {
+            why = "a class or reference type";
+            return nullptr;
+        }
+        bool from_ptr = from->isPointerType() || from->isArrayType() ||
+                        from->isFunctionType();
+        if (from->isArrayType())
+            from = QualType(from->getPointeeOrArrayElementType(), 0);
+        if (to->isPointerType() && from_ptr) {
+            QualType tp = to->getPointeeType(),
+                     fp = from->isPointerType() ? from->getPointeeType() : from;
+            bool drops =
+                (fp.isConstQualified() && !tp.isConstQualified()) ||
+                (fp.isVolatileQualified() && !tp.isVolatileQualified());
+            bool same = fp.getUnqualifiedType().getCanonicalType() ==
+                        tp.getUnqualifiedType().getCanonicalType();
+            if (same && drops)
+                return "const_cast";
+            if (same)
+                return "static_cast";
+            if (drops) {
+                // two steps: change the type keeping the qualifiers, then drop them
+                QualType kept =
+                    tp.withFastQualifiers(fp.getLocalFastQualifiers());
+                PrintingPolicy pp(*lo);
+                pp.SuppressTagKeyword = true;
+                middle = ctx->getPointerType(kept).getAsString(pp);
+                inner = "reinterpret_cast";
+                if (tp->isVoidType() || fp->isVoidType())
+                    inner = "static_cast";
+                return "const_cast";
+            }
+            if (tp->isVoidType() || fp->isVoidType())
+                return "static_cast";
+            if (fp->isFunctionType() || tp->isFunctionType())
+                return "reinterpret_cast";
+            return "reinterpret_cast";
+        }
+        if ((to->isPointerType() && from->isIntegerType()) ||
+            (to->isIntegerType() && from_ptr))
+            return "reinterpret_cast";
+        if (to->isPointerType() || from_ptr) {
+            why = "a pointer conversion of another kind";
+            return nullptr;
+        }
+        if ((to->isArithmeticType() || to->isEnumeralType()) &&
+            (from->isArithmeticType() || from->isEnumeralType()))
+            return "static_cast";
+        why = "a conversion of another kind";
+        return nullptr;
+    }
+
+    Edits &edits;
+    SourceManager *sm = nullptr;
+    const LangOptions *lo = nullptr;
+    ASTContext *ctx = nullptr;
+    std::string middle;
+    const char *inner = nullptr;
+    std::map<FileID, std::vector<Item>> casts;
+    std::map<FileID, SourceManager *> files;
 };
 
 // struct-spelling ---------------------------------------------------------
@@ -901,29 +1590,11 @@ int main(int argc, const char **argv)
     ConditionalToIf cond(edits);
     StructSpelling spell(edits);
     if (rule_name == "conditional-to-if") {
-        auto op = conditionalOperator().bind("op");
-        finder.addMatcher(returnStmt(hasReturnValue(ignoringParenImpCasts(op)),
-                                     hasParent(compoundStmt()))
-                              .bind("return"),
-                          &cond);
-        finder.addMatcher(binaryOperator(isAssignmentOperator(),
-                                         hasRHS(ignoringParenImpCasts(op)),
-                                         hasParent(compoundStmt()))
-                              .bind("assign"),
-                          &cond);
-        // a return in an unbraced if/else/loop body would become two statements: listed, not rewritten
-        auto in_block = hasParent(compoundStmt());
-        finder.addMatcher(
-            conditionalOperator(
-                unless(hasParent(returnStmt(in_block))),
-                unless(hasParent(
-                    implicitCastExpr(hasParent(returnStmt(in_block))))),
-                unless(hasParent(binaryOperator(isAssignmentOperator(),
-                                                hasParent(compoundStmt())))),
-                unless(hasParent(implicitCastExpr(hasParent(binaryOperator(
-                    isAssignmentOperator(), hasParent(compoundStmt())))))))
-                .bind("op"),
-            &cond);
+        static Conditional c(edits);
+        finder.addMatcher(conditionalOperator().bind("op"), &c);
+    } else if (rule_name == "named-casts") {
+        static NamedCasts nc(edits);
+        finder.addMatcher(cStyleCastExpr().bind("cast"), &nc);
     } else if (rule_name == "struct-spelling") {
         finder.addMatcher(typeLoc(loc(tagType())).bind("type"), &spell);
     } else if (rule_name == "redundant-typedef") {

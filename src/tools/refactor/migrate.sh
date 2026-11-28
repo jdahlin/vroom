@@ -85,14 +85,20 @@ other existing type; the alias is the same type.  vcc-rewrite's rule,
 not clang-tidy's modernize-use-using, which prints the type again and
 drops the const of typedef const char *(*f)(...)."
 
-step tidy google-readability-casting \
+step rewrite named-casts \
 	"Use named casts instead of C-style casts" \
 	"A C cast picks whichever of static_cast, const_cast and reinterpret_cast
 makes the code compile, so it hides a conversion that drops const or
 reinterprets memory.  A named cast says which one is meant and can be
 searched for (PLAN-cxx-style 2.3, Core Guidelines ES.49, LLVM, Google).
-clang-tidy rewrites the casts whose kind it can tell; what remains is
-listed for hand work.  The conversions are the same, so the code is."
+vcc-rewrite's rule picks the cast from clang's analysis of each
+conversion and keeps the operand's text: static_cast for arithmetic,
+enum and void * conversions, reinterpret_cast between integers and
+pointers or unrelated pointers, const_cast where only const goes, and
+const_cast of a static_cast or reinterpret_cast where both happen, so
+the dropped const stays visible.  (void)x stays.  Not clang-tidy's
+google-readability-casting, which wrote reinterpret_cast for casts that
+drop const and broke the parentheses of nested casts."
 
 step rewrite struct-spelling \
 	"Write class types without the struct, union or enum keyword" \
@@ -126,11 +132,15 @@ namespace vir { struct Function; }.  Symbols change only by vir:: and
 the map's renames, which the check verifies."
 
 step rewrite conditional-to-if \
-	"Replace the conditional operator in returns and assignments with if/else" \
+	"Replace the conditional operator with if/else" \
 	"The style has no conditional operator (PLAN-cxx-style 2.3): nested
 ones are hard to read and both branches are converted to a common type
-silently.  return c ? a : b; and x = c ? a : b; in a block become
-if/else with the same evaluation; every other use is listed for hand
-work.  Last, so that its copies of the operands carry the earlier
-rewrites."
+silently.  In a return, an assignment or a local's initializer it
+becomes if/else (a chain becomes else if); elsewhere in a statement its
+value goes into a local set by if/else just before the statement, when
+moving it changes nothing that is evaluated (no side effects in it, or
+none in the rest of the statement).  A statement under an unbraced if or
+case gets braces.  What is left is listed with its reason: macros, loop
+conditions, operands of && and ||, else-if conditions, class types.
+Last, so that its copies of the operands carry the earlier rewrites."
 echo "migrate: all $n steps done"
