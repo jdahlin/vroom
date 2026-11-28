@@ -55,20 +55,18 @@ analysis_result semantic_analysis::clang_ext_vector_count(SyntaxRef at,
 }
 
 /* the vector of the type's elements g asks for: the element an
-   arithmetic type other than bool (clang: "invalid vector element type"),
-   or a template's type parameter */
+   arithmetic type (bool: one bit per element) or a template's type
+   parameter */
 analysis_result
 semantic_analysis::clang_ext_vector_type(SyntaxRef at, const gnu_attributes &g,
                                          qualified_type &type)
 {
     const struct type &element = type_table[type.unqualified()];
     if (element.kind != type_kind::template_parameter &&
-        (element.kind != type_kind::fundamental ||
-         element.fundamental == fundamental_type::bool_ ||
-         !is_arithmetic(type)))
+        (element.kind != type_kind::fundamental || !is_arithmetic(type)))
         return not_supported_because(
             at, "ext.clang",
-            "an ext_vector_type of a bool or non-arithmetic element type");
+            "an ext_vector_type of a non-arithmetic element type");
     type = qualified_type::make(
         type_table.ext_vector_of(
             qualified_type::make(type.unqualified(), cv_none),
@@ -84,6 +82,12 @@ uint64_t semantic_analysis::ext_vector_layout(const struct type &record,
 {
     if (!record.bound)
         return 0;
+    /* [impl.clang] a vector of bool holds a bit per element, its bytes
+       rounded up to a power of two and aligned to them */
+    const struct type &element = type_table[record.operand.unqualified()];
+    if (element.kind == type_kind::fundamental &&
+        element.fundamental == fundamental_type::bool_)
+        return power_of_two_at_least((record.bound + 7) / 8);
     uint64_t size =
         power_of_two_at_least(record.bound * size_of_type(record.operand));
     if (alignment && size > 16)

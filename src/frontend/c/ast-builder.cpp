@@ -91,11 +91,21 @@ ast_qualified_type ast_builder_type_complex(cc *c, ast_qualified_type element)
 ast_qualified_type
 ast_builder_type_ext_vector(cc *c, ast_qualified_type element, uint64_t count)
 {
+    /* clang: a vector of bool holds a bit per element (as declaration.cpp) */
+    bool bits = AST_TYPE_KIND(c, element) == AST_TYPE_BOOL;
+    uint64_t bytes = count * cc_type_size(c, element);
+    if (bits)
+        bytes = (count + 7) / 8;
     uint64_t size = 1;
-    while (size < count * cc_type_size(c, element))
+    while (size < bytes)
         size <<= 1;
     ctype v = *AST_TYPE(c, cc_type_vector(c, element, (uint32_t)size));
     v.ext = (uint16_t)count;
+    if (bits) {
+        v.n = (uint32_t)count;
+        if (CC_X86_64(c))
+            v.align = (uint32_t)size;
+    }
     return AST_QUALIFIED_TYPE(cc_type_intern(c, &v), 0);
 }
 

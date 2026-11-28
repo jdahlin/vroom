@@ -264,7 +264,11 @@ analysis_result semantic_analysis::vector_binary(SyntaxRef n, token_index at,
     }
     m = expression_meaning();
     m.type = vector;
-    if (compare)
+    /* ([impl.clang] a comparison of vectors of bool is a vector of bool) */
+    const struct type &lane = type_table[element.unqualified()];
+    bool bits = lane.kind == type_kind::fundamental &&
+                lane.fundamental == fundamental_type::bool_;
+    if (compare && !bits)
         m.type = qualified_type::make(
             type_table.vector_mask_of(record, size_of_type(element),
                                       tokens.files.behavior.long_width == 64),
