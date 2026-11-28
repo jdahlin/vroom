@@ -136,7 +136,7 @@ generic)
 	build vcc
 	# the style's checks (.clang-tidy) against bench/cxx-lint-baseline.json:
 	# what a migration fixed stays fixed (doc/PLAN-cxx-style.md C1)
-	step cxx-lint python3 bench/cxx-lint.py -j "$CI_JOBS"
+	step cxx-lint python3 bench/cxx-lint.py -j "$J"
 	step pg-cc-contract python3 bench/pg/test-cc.py
 	step pg-speed-accounting python3 bench/pg/test-speed.py
 	step builtin-tests-generated python3 src/tools/gen-builtin-tests.py --check \
