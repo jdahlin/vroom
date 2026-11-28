@@ -2087,7 +2087,10 @@ analysis_result semantic_analysis::declare_with_initializer(
            clang's "added after initialization" when the variable was
            defined before, not analysed */
         entity &x = entity_table[declared_entity];
-        if (x.first_declaration != x.last_declaration && !x.constinit_)
+        /* (on the initializing declaration itself, an earlier one without
+           it is fine: a static data member's definition outside its class) */
+        if (x.first_declaration != x.last_declaration && !x.constinit_ &&
+            !initialized)
             return not_supported_because(
                 declaration, "dcl.constinit",
                 "constinit added on a later declaration");
@@ -2451,8 +2454,13 @@ analysis_result semantic_analysis::declare_with_initializer(
             value.value = folded.value;
         }
     }
-    if ((s.constexpr_ || (!entity_table[declared_entity].automatic &&
-                          constexpr_calls != calls_before)) &&
+    /* [dcl.constinit]/2: a constinit variable's initialization is checked
+       as a constexpr variable's is */
+    bool constinit_here = s.constinit_ || declarator_constinit ||
+                          entity_table[declared_entity].constinit_;
+    if ((s.constexpr_ || constinit_here ||
+         (!entity_table[declared_entity].automatic &&
+          constexpr_calls != calls_before)) &&
         value.evaluation == constness::unknown) {
         /* an initializer with no tree (a list of a class's members, ...)
            the evaluator cannot run */
@@ -2478,10 +2486,12 @@ analysis_result semantic_analysis::declare_with_initializer(
                initialization is a constant expression, and lowering
                initializes it as written (a variable that is not constexpr
                is initialized dynamically, which gives the same value) */
-            if (s.constexpr_) {
+            if (s.constexpr_ || constinit_here) {
                 uint32_t data = 0;
                 constness c = evaluate_variable(type, value.node,
                                                 semantics[value.node].at, data);
+                if (c == constness::constant && !s.constexpr_)
+                    value.evaluation = constness::constant;
                 if (c == constness::unknown) {
                     analysis_result refused =
                         not_supported(declaration, expr_const_reason());
