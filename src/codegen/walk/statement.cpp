@@ -2265,13 +2265,14 @@ VPRIV void walk_function_emit(codegen_context *e, uint32_t s)
 
         W->symbol_generations[p] = W->generation;
         W->symbol_offsets[p] = pa[i].slot;
-        /* (-g: a slot holding the address of the caller's copy is not
-		   described yet) */
-        if (pa[i].slot && !WALK_LOWER(byref)(e, p)) {
+        /* (-g: a byref parameter's slot holds the address of the caller's
+		   copy) */
+        if (pa[i].slot) {
+            bool byref = WALK_LOWER(byref)(e, p);
 #ifdef WALK_PREFIX
-            codegen_debug_local_add(e, p, pa[i].slot, false);
+            codegen_debug_local_add(e, p, pa[i].slot, false, byref);
 #else
-            codegen_debug_local_add(e, p, pa[i].slot, true);
+            codegen_debug_local_add(e, p, pa[i].slot, true, byref);
 #endif
         }
         if ((ft->flags & AST_TYPE_FLAG_NO_PROTOTYPE) &&

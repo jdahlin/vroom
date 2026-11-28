@@ -7,7 +7,8 @@
 #include "codegen-internal.h"
 
 VPRIV void codegen_debug_local_add(codegen_context *e, uint32_t s,
-                                   int64_t offset, bool is_placed)
+                                   int64_t offset, bool is_placed,
+                                   bool is_indirect)
 {
     /* (C++'s this has no name in its symbol, only for -g) */
     if (!e->unit->debug_frames ||
@@ -26,10 +27,12 @@ VPRIV void codegen_debug_local_add(codegen_context *e, uint32_t s,
     l->symbol = s;
     l->offset = offset;
     l->is_placed = is_placed;
+    l->is_indirect = is_indirect;
 }
 
 VPRIV void codegen_debug_frame_store(codegen_context *e, uint32_t function,
-                                     int frame_register, int64_t delta)
+                                     int frame_register, int64_t delta,
+                                     int incoming_register)
 {
     codegen_debug_frame **slot;
     codegen_debug_frame *f;
@@ -49,7 +52,13 @@ VPRIV void codegen_debug_frame_store(codegen_context *e, uint32_t function,
 
         if (!l.is_placed)
             continue;
-        l.offset += delta;
+        l.base_register = 0;
+        /* (a parameter left above a realigned frame: from the register the
+           caller's stack is reached by, unmoved) */
+        if (incoming_register && l.offset >= 0)
+            l.base_register = (uint8_t)incoming_register;
+        else
+            l.offset += delta;
         f->locals[f->count++] = l;
     }
     *slot = f;

@@ -217,6 +217,8 @@ class c_lowering
     owned_array<label_record> labels;
     /* lowering a function's body (else a namespace-scope initializer) */
     bool in_function = false;
+    /* its symbol, for -g's static locals (0: none being lowered) */
+    uint32_t defining_symbol = 0;
     /* the complete object constructor or destructor's symbol (C1, D1) of
        each special member function, 0 until made; symbols has the base
        object one (C2, D2) */
