@@ -4,6 +4,8 @@ changed nothing it should not (doc/RESEARCH-refactoring-tools.md section 4).
 
   bench/refactor.py tidy CHECKS [PATH...] [--headers RE] [--options K=V,...]
                     [-j N] [--modes M,...] [--no-check] [--commit]
+  bench/refactor.py rewrite RULE [PATH...] [same options]   (src/tools/refactor/vcc-rewrite)
+  bench/refactor.py ... --dry-run: count the edits over PATH, change nothing
   bench/refactor.py check [--modes M,...] [-j N] [--rename-map FILE]
 
 `tidy` runs the clang-tidy checks CHECKS (comma separated, as -checks) with
@@ -165,29 +167,51 @@ def rename_map(fixes, mapping_out):
     return mapping
 
 
+REWRITE = f'{R}/build/refactor/vcc-rewrite'
+
+
+def rewrite_files(args, files, fixdir):
+    """vcc-rewrite RULE on each file in parallel; its notes are the findings."""
+    from concurrent.futures import ThreadPoolExecutor
+    if not os.path.exists(REWRITE):
+        must([f'{SRC}/tools/refactor/build.sh'])
+
+    def one(item):
+        i, path = item
+        cmd = [REWRITE, args.checks, '-p', R, f'--export-fixes={fixdir}/{i}.yaml',
+               f'--header-filter={args.headers or "^$"}', path]
+        return subprocess.run(cmd, capture_output=True, text=True).stdout
+
+    with ThreadPoolExecutor(args.jobs) as pool:
+        return ''.join(pool.map(one, enumerate(files)))
+
+
 def tidy(args):
-    if changed_files():
+    if changed_files() and not args.dry_run:
         sys.exit('refactor: the tree has uncommitted changes: commit or set them aside first')
     if not os.path.exists(DB):
         must(['make', '-C', SRC, 'compile-commands'])
     files = files_under(args.paths or [SRC])
     if not files:
         sys.exit('refactor: no file of compile_commands.json under ' + ' '.join(args.paths))
-    if not args.no_check:
+    if not args.no_check and not args.dry_run:
         make(BASE, args.jobs)
     os.makedirs(WORK, exist_ok=True)
     fixdir = tempfile.mkdtemp(prefix='fixes-', dir=WORK)
-    config = {'Checks': '-*,' + args.checks}
-    if args.options:
-        config['CheckOptions'] = dict(kv.split('=', 1) for kv in args.options.split(','))
-    cmd = [tool('run-clang-tidy'), '-p', R, '-j', str(args.jobs), '-quiet',
-           '-clang-tidy-binary', shutil.which(tool('clang-tidy')),
-           '-config', json.dumps(config), '-header-filter', args.headers or '^$',
-           '-export-fixes', fixdir, *files]
-    r = run(cmd, capture_output=True, text=True)
+    if args.cmd == 'rewrite':
+        stdout = rewrite_files(args, files, fixdir)
+    else:
+        config = {'Checks': '-*,' + args.checks}
+        if args.options:
+            config['CheckOptions'] = dict(kv.split('=', 1) for kv in args.options.split(','))
+        cmd = [tool('run-clang-tidy'), '-p', R, '-j', str(args.jobs), '-quiet',
+               '-clang-tidy-binary', shutil.which(tool('clang-tidy')),
+               '-config', json.dumps(config), '-header-filter', args.headers or '^$',
+               '-export-fixes', fixdir, *files]
+        stdout = run(cmd, capture_output=True, text=True).stdout
     report = f'{WORK}/findings.txt'
     with open(report, 'w') as f:
-        f.write(r.stdout)
+        f.write(stdout)
     # merge the TUs' fixes; the map needs the files before they change
     import yaml
     merged = {'Diagnostics': []}
@@ -195,9 +219,22 @@ def tidy(args):
         with open(os.path.join(fixdir, name)) as f:
             doc = yaml.safe_load(f) or {}
         merged['Diagnostics'] += doc.get('Diagnostics', [])
+        merged['Diagnostics'] += [{'DiagnosticName': args.checks, 'DiagnosticMessage': {'Replacements': [r]}}
+                                  for r in doc.get('Replacements', [])]
     mapping = rename_map(merged, f'{WORK}/rename-map.txt')
     without_fix = sum(1 for d in merged['Diagnostics']
                       if not d.get('DiagnosticMessage', {}).get('Replacements'))
+    edits = sum(len(d.get('DiagnosticMessage', {}).get('Replacements') or []) for d in merged['Diagnostics'])
+    if args.dry_run:
+        unique = {(r['FilePath'], r['Offset'], r['Length']) for d in merged['Diagnostics']
+                  for r in d.get('DiagnosticMessage', {}).get('Replacements') or []}
+        lines = {l for l in stdout.splitlines() if ': note: ' in l or ': warning: ' in l}
+        with open(report, 'w') as f:
+            f.write(''.join(l + '\n' for l in sorted(lines)))
+        print(f'refactor: dry run: {len(unique)} edits in {len({u[0] for u in unique})} files, '
+              f'{len(lines)} findings ({report}); nothing changed')
+        shutil.rmtree(fixdir, ignore_errors=True)
+        return
     must([tool('clang-apply-replacements'), '-remove-change-desc-files', fixdir])
     shutil.rmtree(fixdir, ignore_errors=True)
     touched = changed_files()
@@ -225,18 +262,22 @@ def main():
     sub = ap.add_subparsers(dest='cmd', required=True)
     t = sub.add_parser('tidy')
     t.add_argument('checks')
-    t.add_argument('paths', nargs='*')
-    t.add_argument('--headers', help='edit headers matching this regex too (-header-filter)')
-    t.add_argument('--options', help='CheckOptions as K=V,K=V')
-    t.add_argument('--no-check', action='store_true')
-    t.add_argument('--commit', action='store_true')
+    w = sub.add_parser('rewrite', help='a vcc-rewrite rule (src/tools/refactor) instead of clang-tidy checks')
+    w.add_argument('checks', metavar='rule')
+    for p in (t, w):
+        p.add_argument('paths', nargs='*')
+        p.add_argument('--headers', help='edit headers matching this regex too (-header-filter)')
+        p.add_argument('--options', help='CheckOptions as K=V,K=V')
+        p.add_argument('--no-check', action='store_true')
+        p.add_argument('--commit', action='store_true')
+        p.add_argument('--dry-run', action='store_true', help='count edits and findings, change nothing')
     c = sub.add_parser('check')
     c.add_argument('--rename-map')
-    for p in (t, c):
+    for p in (t, w, c):
         p.add_argument('-j', '--jobs', type=int, default=os.cpu_count())
         p.add_argument('--modes', help='vcc-same.py modes (default all)')
     args = ap.parse_args()
-    if args.cmd == 'tidy':
+    if args.cmd in ('tidy', 'rewrite'):
         tidy(args)
     else:
         if not os.path.exists(f'{BASE}/vpp'):
