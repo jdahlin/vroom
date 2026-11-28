@@ -2581,7 +2581,7 @@ analysis_result semantic_analysis::member_declarator(
                                    "member function",
                                    "dcl.fct.spec");
     if ((is_function && (m.aligned || (m.gnu_flags & gnu_packed))) ||
-        (m.gnu_flags & gnu_used))
+        (!is_function && (m.gnu_flags & gnu_used)))
         return not_supported_because(
             declaration, "ext.gnu",
             "a member function with aligned or packed, or a member with used");
@@ -2594,8 +2594,8 @@ analysis_result semantic_analysis::member_declarator(
     /* (a static data member's require_constant_initialization asks for a
        diagnostic of its definition's initializer, which changes nothing
        generated) */
-    uint32_t unhandled = gnu_weak | gnu_used | gnu_section | gnu_mode |
-                         gnu_constructor | gnu_destructor | gnu_cleanup;
+    uint32_t unhandled = gnu_weak | gnu_section | gnu_mode | gnu_constructor |
+                         gnu_destructor | gnu_cleanup;
     if (is_function || !s.static_)
         unhandled |= gnu_require_constant_initialization;
     if ((m.gnu_flags & unhandled) ||
@@ -2798,8 +2798,8 @@ analysis_result semantic_analysis::member_declarator(
         entity_table[e].defined = definition;
         /* [ext:gnu_attributes] its symbol's */
         entity_table[e].gnu_flags |=
-            m.gnu_flags &
-            (gnu_function_symbol_flags | gnu_inline_flags | gnu_enable_if);
+            m.gnu_flags & (gnu_function_symbol_flags | gnu_inline_flags |
+                           gnu_enable_if | gnu_used);
         entity_table[e].abi_tag = m.abi_tag;
         if (m.enable_if)
             entity_table[e].set(&entity_details::enable_if, m.enable_if);
