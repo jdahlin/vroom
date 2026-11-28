@@ -4872,6 +4872,9 @@ class semantic_analysis
     bool evaluation_rule_applied() const;
     /* ... and its message (clang's note), or null */
     const char *evaluation_rule_note() const;
+    /* the last not_constant answer was the read of a member of a union
+       that is not the active one ([class.union]/2, [expr.const]/5.9) */
+    bool evaluation_read_inactive_member() const;
     /* whether the evaluator finds a rule of [expr.const]/5 clang applies as
        it is in a node the analysis folded as not constant (the fold's own
        answer is not taken) */
@@ -5003,7 +5006,12 @@ class semantic_analysis
        type) */
     constness evaluate_object_initializer(constant_evaluation &state,
                                           qualified_type t, uint32_t init);
-    void add_destroyed(constant_evaluation &state, qualified_type type);
+    /* the object a destructor runs on at the end of its scope: the last one
+       made, or the one given (a variable's initialization may make others,
+       a temporary a constructor's argument stays in) */
+    static constexpr uint32_t last_object = ~0u;
+    void add_destroyed(constant_evaluation &state, qualified_type type,
+                       uint32_t object = last_object);
     constness destroy_object(constant_evaluation &state, uint32_t place,
                              qualified_type type);
     constness end_full_expression(constant_evaluation &state, size_t keep,
@@ -5051,6 +5059,11 @@ class semantic_analysis
                                bool reference = false) const;
     constness evaluate_node(constant_evaluation &state, uint32_t node,
                             constant_value &v);
+    constness evaluate_memory_copy(constant_evaluation &state,
+                                   const semantic_node &call,
+                                   constant_value &v);
+    void array_element_pointer(const constant_evaluation &state, uint32_t place,
+                               constant_value &p) const;
     constness evaluate_statement(constant_evaluation &state, uint32_t node,
                                  bool &returned, constant_value &result);
     constness evaluate_floating_builtin(constant_evaluation &state,

@@ -1581,6 +1581,19 @@ constness semantic_analysis::evaluate_query_builtin(constant_evaluation &state,
     checked_span<const uint32_t> items = semantics.items(call.first);
     constant_value x;
     constness c = evaluate_node(state, items[0], x);
+    /* [ext:gnu_library_builtins] __builtin_constant_p of an operand whose
+       evaluation is not a constant expression (the read of a member of a
+       union that is not active, which libc++'s std::string asks to tell
+       the active one) is 0, in a constant evaluation too ([class.union]/2;
+       the other operands that are not constant expressions clang folds
+       as it does, not decided here) */
+    if (which == 1 && c == constness::not_constant && !state.potential &&
+        evaluation_read_inactive_member()) {
+        v = constant_value();
+        v.kind = constant_value_kind::integer;
+        v.integer = 0;
+        return constness::constant;
+    }
     if (c != constness::constant)
         return constness::unknown;
     if (which == 1) {
