@@ -139,7 +139,7 @@ def brace_depth(line, depth, in_comment):
 def wrap_file(path, ns):
     with open(path) as f:
         text = f.read()
-    if re.search(r'^\s*int\s+main\s*\(', text, re.M) or f'namespace {ns} {{' in text:
+    if re.search(r'^\s*int\s+main\s*\(', text, re.M) or f'}} // namespace {ns}' in text:
         return False
     lines = text.split('\n')
     # the opening block: comments, blank lines and preprocessor lines

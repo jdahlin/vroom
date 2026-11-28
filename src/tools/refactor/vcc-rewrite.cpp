@@ -20,6 +20,7 @@
 // Built by src/tools/refactor/build.sh against clang's headers.
 
 #include "clang/AST/ASTContext.h"
+#include "clang/AST/ParentMapContext.h"
 #include "clang/AST/Decl.h"
 #include "clang/AST/TypeLoc.h"
 #include "clang/ASTMatchers/ASTMatchFinder.h"
@@ -67,6 +68,12 @@ namespace
 {
 
 struct Edits {
+    // the edits made in macro bodies, by index into list, with the name
+    std::vector<std::pair<size_t, std::string>> macro_names;
+    // forward declarations to insert, by file and offset
+    std::map<std::pair<std::string, unsigned>, std::set<std::string>> forward;
+    // names that a TU also declares as a local or a parameter
+    std::set<std::string> local_names;
     std::map<std::string, std::set<std::pair<unsigned, unsigned>>> seen;
     std::vector<tooling::Replacement> list;
     std::string main_file;
@@ -446,6 +453,11 @@ class Rename : public MatchFinder::MatchCallback
                 name_at(sm, d->getLocation(), last_component(*n), d->getName());
             return;
         }
+        if (auto *v = m.Nodes.getNodeAs<VarDecl>("local")) {
+            if (v->getIdentifier() && map.find(v->getName()))
+                edits.local_names.insert(v->getName().str());
+            return;
+        }
         if (auto *r = m.Nodes.getNodeAs<DeclRefExpr>("ref")) {
             auto *d = r->getDecl();
             // a local or a parameter of the same name is not the renamed entity
@@ -476,9 +488,58 @@ class Rename : public MatchFinder::MatchCallback
             }
             if (!d || !d->getIdentifier())
                 return;
-            if (auto *n = map.find(d->getName()))
+            if (auto *n = map.find(d->getName())) {
                 name_at(sm, at, *n, d->getName());
+                forward_declare(m, *tl, d, *n);
+            }
         }
+    }
+
+    // `struct vir_function *f` as the type's first declaration (C allows it in
+    // a prototype) cannot become `struct vir::Function *f`: the namespace must
+    // declare it first, just before the declaration that holds this use
+    void forward_declare(const MatchFinder::MatchResult &m, const TypeLoc &tl,
+                         const NamedDecl *d, const std::string &now)
+    {
+        auto &sm = *m.SourceManager;
+        auto *tag = dyn_cast<TagDecl>(d);
+        auto i = now.rfind("::");
+        if (!tag || i == std::string::npos)
+            return;
+        SourceLocation use = tl.getBeginLoc();
+        const TagDecl *first = tag->getFirstDecl();
+        if (use.isMacroID() ||
+            sm.isBeforeInTranslationUnit(first->getBeginLoc(), use))
+            return;
+        // the enclosing declaration at namespace scope
+        DynTypedNode node = DynTypedNode::create(tl);
+        const Decl *top = nullptr;
+        for (int depth = 0; depth < 64; depth++) {
+            auto parents = m.Context->getParents(node);
+            if (parents.empty())
+                break;
+            node = parents[0];
+            if (auto *dd = node.get<Decl>()) {
+                if (dd->getDeclContext() &&
+                    dd->getDeclContext()->getRedeclContext()->isFileContext() &&
+                    !isa<TranslationUnitDecl>(dd)) {
+                    top = dd;
+                    break;
+                }
+            }
+        }
+        if (!top || top->getBeginLoc().isMacroID() ||
+            !edits.may_edit(sm, top->getBeginLoc()))
+            return;
+        SourceLocation at = sm.getExpansionLoc(top->getBeginLoc());
+        const char *kw = "struct";
+        if (tag->isUnion())
+            kw = "union";
+        std::string text = "namespace " + now.substr(0, i) + " { " + kw + " " +
+                           now.substr(i + 2) + "; }\n";
+        auto key =
+            std::make_pair(sm.getFilename(at).str(), sm.getFileOffset(at));
+        edits.forward[key].insert(text);
     }
 
     // an identifier written in a file (macro arguments included); one inside a
@@ -525,13 +586,7 @@ class RenameMacros : public PPCallbacks
         const Token *prev = nullptr;
         for (const Token &t : mi->tokens()) {
             if (t.is(tok::hashhash) && prev && prev->getIdentifierInfo())
-                for (auto &[old, _] : map.names)
-                    if (llvm::StringRef(old).starts_with(
-                            prev->getIdentifierInfo()->getName())) {
-                        note(sm, t.getLocation(),
-                             "## may build a renamed name (" + old + ")");
-                        break;
-                    }
+                pasted_prefix(*prev);
             if (auto *ii = t.getIdentifierInfo())
                 if (auto *n = map.find(ii->getName()))
                     put(t, *n);
@@ -540,15 +595,55 @@ class RenameMacros : public PPCallbacks
     }
 
   private:
+    // PREFIX ## x builds a name: when every name of the map that starts with
+    // PREFIX only gains one namespace (an enumerator: VIR_OP_ ## x), that
+    // namespace goes before PREFIX; otherwise the macro is listed
+    void pasted_prefix(const Token &prefix)
+    {
+        llvm::StringRef p = prefix.getIdentifierInfo()->getName();
+        std::string ns;
+        bool any = false, same = true;
+        for (auto &[old, now] : map.names) {
+            if (!llvm::StringRef(old).starts_with(p))
+                continue;
+            any = true;
+            auto i = now.rfind("::");
+            if (i == std::string::npos || now.substr(i + 2) != old) {
+                same = false;
+                break;
+            }
+            std::string q = now.substr(0, i + 2);
+            if (!ns.empty() && ns != q) {
+                same = false;
+                break;
+            }
+            ns = q;
+        }
+        if (!any)
+            return;
+        if (!same) {
+            note(sm, prefix.getLocation(),
+                 ("## builds a renamed name from " + p).str());
+            return;
+        }
+        SourceLocation loc = prefix.getLocation();
+        if (!loc.isMacroID())
+            edits.add(sm, CharSourceRange::getCharRange(loc, loc), ns);
+    }
+
     void put(const Token &t, const std::string &text)
     {
         SourceLocation loc = t.getLocation();
         if (loc.isMacroID())
             return;
+        size_t before = edits.list.size();
         edits.add(sm,
                   CharSourceRange::getCharRange(
                       loc, loc.getLocWithOffset(t.getLength())),
                   text);
+        if (edits.list.size() > before)
+            edits.macro_names.push_back(
+                {before, t.getIdentifierInfo()->getName().str()});
     }
 
     Edits &edits;
@@ -596,6 +691,31 @@ struct RenameFactory : public tooling::FrontendActionFactory {
 static int finish(const std::vector<std::string> &sources, Edits &edits,
                   int status)
 {
+    for (auto &[at, texts] : edits.forward) {
+        std::string all;
+        for (auto &t : texts)
+            all += t;
+        edits.list.push_back(tooling::Replacement(at.first, at.second, 0, all));
+    }
+    // a name in a macro body that a local of the TU also has may mean the
+    // local (a macro used inside that function): left as it is, listed
+    if (!edits.local_names.empty()) {
+        std::set<size_t> drop;
+        for (auto &[i, name] : edits.macro_names)
+            if (edits.local_names.count(name)) {
+                drop.insert(i);
+                llvm::outs()
+                    << edits.list[i].getFilePath() << ":"
+                    << edits.list[i].getOffset() << ": note: " << rule_name
+                    << ": '" << name
+                    << "' in a macro body is also a local: not renamed\n";
+            }
+        std::vector<tooling::Replacement> kept;
+        for (size_t i = 0; i < edits.list.size(); i++)
+            if (!drop.count(i))
+                kept.push_back(edits.list[i]);
+        edits.list = kept;
+    }
     if (!export_fixes.empty()) {
         tooling::TranslationUnitReplacements tu;
         tu.MainSourceFile = sources.empty() ? "" : sources[0];
@@ -676,6 +796,9 @@ int main(int argc, const char **argv)
                 .bind("decl"),
             &rename);
         finder.addMatcher(declRefExpr().bind("ref"), &rename);
+        finder.addMatcher(varDecl(unless(hasGlobalStorage())).bind("local"),
+                          &rename);
+        finder.addMatcher(parmVarDecl().bind("local"), &rename);
         finder.addMatcher(
             typeLoc(anyOf(loc(tagType()), loc(typedefType()))).bind("type"),
             &rename);
