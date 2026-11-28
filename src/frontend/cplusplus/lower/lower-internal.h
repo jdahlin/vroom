@@ -972,6 +972,7 @@ class c_lowering
     uint32_t vector_lane(const semantic_node &n);
     uint32_t assignment(const semantic_node &n);
     uint32_t call(const semantic_node &n);
+    uint32_t trivial_assignment_call(const semantic_node &n);
     /* whether n is a __builtin_constant_p whose operand would make
        temporaries to destroy */
     bool unevaluated_temporaries(const semantic_node &n);

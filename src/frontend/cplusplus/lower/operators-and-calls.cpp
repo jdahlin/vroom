@@ -872,6 +872,48 @@ bool c_lowering::unevaluated_temporaries(const semantic_node &n)
     return made;
 }
 
+/*
+ * [class.copy.assign]/9, /12: a call of a trivial assignment operator
+ * (x.operator=(y), B::operator=(y)) copies the object representation, as
+ * the built-in assignment does; no function is called, as clang calls
+ * none.  [expr.call]/8: the object expression first; its value, the object.
+ */
+uint32_t c_lowering::trivial_assignment_call(const semantic_node &n)
+{
+    if (!collecting)
+        return fail("a call of a trivial assignment operator outside a "
+                    "statement",
+                    n.at);
+    uint32_t object = expression(n.b);
+    if (!object)
+        return 0;
+    uint32_t source = expression(analysis.semantics.items(n.first)[0]);
+    if (!source)
+        return 0;
+    ast_qualified_type t = AST_QUALIFIED_TYPE_UNQUALIFIED(type(n.type, n.at));
+    ast_qualified_type pointer = pointer_to(t);
+    uint32_t held = c_local(c, pointer);
+    temporaries.append(c_declare(c, held));
+    auto p = [&] { return c_variable(c, held, pointer); };
+    uint32_t stored = assign(
+        pointer, p(), cast(object, pointer, AST_CAST_POINTER_TO_POINTER));
+    uint32_t from =
+        dereference(cast(source, pointer, AST_CAST_POINTER_TO_POINTER), t);
+    const entity &x = analysis.entity_table[record(n.type).entity];
+    uint32_t copied = 0;
+    if (empty_object(n.type))
+        /* nothing is stored */
+        copied = cast(address_of(from, pointer), void_type, AST_CAST_VOID);
+    else if (x.details().data_size < x.details().size)
+        copied = data_size_assignment(n, dereference(p(), t), from);
+    else
+        copied = assign(t, dereference(p(), t), from);
+    if (!copied)
+        return 0;
+    uint32_t then = make(AST_NODE_COMMA, pointer, copied, p(), 0, 0, 0);
+    return dereference(comma(pointer, stored, then), t);
+}
+
 uint32_t c_lowering::call(const semantic_node &n)
 {
     /* [ext:gnu_library_builtins] __builtin_constant_p's operand is not
@@ -880,6 +922,10 @@ uint32_t c_lowering::call(const semantic_node &n)
     if (unevaluated_temporaries(n))
         return ast_builder_integer(c, ast_builder_type_basic(AST_TYPE_INT), 0);
     qualified_type function_type = node(n.a).type;
+    if (n.b && !n.c && n.count == 1 &&
+        node(n.a).kind == semantic_kind::entity &&
+        analysis.entity_table[node(n.a).entity_a()].trivial_assignment)
+        return trivial_assignment_call(n);
     uint32_t callee = 0;
     uint32_t builtin = 0;
     bool untyped_builtin = false;
