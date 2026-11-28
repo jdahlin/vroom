@@ -336,8 +336,10 @@ void semantic_analysis::record_target_features(SyntaxRef definition,
     bool in_attribute = false;
     for (token_index i = first; i < body; i++) {
         /* [[gnu::target("...")]] */
-        if (!in_attribute && i + 4 < body && is(i, "gnu") && is(i + 1, "::") &&
-            is(i + 2, "target") && is(i + 3, "(")) {
+        if (!in_attribute && i + 4 < body &&
+            (is(i, "gnu") || is(i, "__gnu__")) && is(i + 1, "::") &&
+            (is(i + 2, "target") || is(i + 2, "__target__")) &&
+            is(i + 3, "(")) {
             append_target(i + 4);
             continue;
         }

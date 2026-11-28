@@ -195,6 +195,8 @@ node_index parser::attribute_specifier(attribute_facts &facts)
     token_index first = position;
     if (at_gnu_attribute())
         return gnu_attribute_specifier(); /* [ext.gnu] */
+    if (at_gnu_scoped_attributes())
+        return gnu_scoped_attribute_specifier(); /* [ext.gnu] */
     if (at(standard_keyword::alignas_)) {
         if (!facts.standard) {
             facts.standard = true;
@@ -466,6 +468,14 @@ bool name_is(const char *name, size_t length, const char *s)
     return strlen(s) == length && !memcmp(name, s, length);
 }
 
+/* returns_nonnull, alloc_size, alloc_align, nonnull: promises about a
+   function's parameters and result that vcc does not use; pure, const:
+   that a call has no side effects, which vcc does not use */
+constexpr const char *gnu_without_effect[] = {
+    "nodebug",         "unused",     "deprecated",
+    "returns_nonnull", "alloc_size", "alloc_align",
+    "nonnull",         "pure",       "const"};
+
 /*
  * The attributes that change nothing vcc generates or lays out: they ask
  * for a diagnostic or describe the program to a tool.  Standard:
@@ -485,13 +495,6 @@ bool attribute_without_effect(const char *ns, size_t ns_length,
 {
     static const char *const standard[] = {"maybe_unused", "nodiscard",
                                            "deprecated", "likely", "unlikely"};
-    /* returns_nonnull, alloc_size, alloc_align, nonnull: promises about a
-       function's parameters and result that vcc does not use; pure,
-       const: that a call has no side effects, which vcc does not use */
-    static const char *const gnu[] = {
-        "nodebug",         "unused",     "deprecated",
-        "returns_nonnull", "alloc_size", "alloc_align",
-        "nonnull",         "pure",       "const"};
     /* availability: platform versions, for diagnostics only;
        trivial_abi: calling-convention hint for pass-by-value */
     static const char *const clang[] = {"preferred_name", "no_specializations",
@@ -536,7 +539,7 @@ bool attribute_without_effect(const char *ns, size_t ns_length,
             if (name_is(name, length, s))
                 return true;
     } else if (name_is(ns, ns_length, "gnu")) {
-        for (const char *s : gnu)
+        for (const char *s : gnu_without_effect)
             if (name_is(name, length, s))
                 return true;
     } else if (name_is(ns, ns_length, "clang") ||
@@ -552,6 +555,14 @@ bool attribute_without_effect(const char *ns, size_t ns_length,
 }
 
 } // namespace
+
+VPRIV bool gnu_attribute_without_effect(const char *name)
+{
+    for (const char *s : gnu_without_effect)
+        if (!strcmp(name, s))
+            return true;
+    return false;
+}
 
 /*
  * The attribute-tokens with rules for a statement, by their identifier
@@ -598,57 +609,6 @@ bool semantic_analysis::attributes_without_effect(SyntaxElement n) const
 {
     uint32_t flags = 0;
     return attributes_as_gnu(n, flags) && !flags;
-}
-
-/* [[gnu::abi_tag("TAG")]] as the one attribute of attribute-specifier n
-   (libc++'s _LIBCPP_HIDE_FROM_ABI on classes): GCC's abi_tag, which
-   gnu_attribute_specifier takes as __attribute__((abi_tag("TAG"))); the
-   tag's string-literal token, else 0 */
-token_index semantic_analysis::scoped_gnu_abi_tag(SyntaxElement n) const
-{
-    if (!n.is(syntax_kind::attribute_specifier) || n.size() != 5 ||
-        !n[2].is(syntax_kind::attribute))
-        return 0;
-    SyntaxElement a = n[2];
-    if (a.size() != 2 || !a[0].is(syntax_kind::attribute_scoped_token) ||
-        a[0].size() != 3 || !a[0][0].is_token() || !a[0][2].is_token() ||
-        !a[1].is(syntax_kind::attribute_argument_clause) || a[1].size() != 3 ||
-        !a[1][1].is_token())
-        return 0;
-    owned_buffer ns_spelling, spelling;
-    tokens.spelling(a[0][0].token(), ns_spelling.get());
-    tokens.spelling(a[0][2].token(), spelling.get());
-    const char *ns, *name;
-    size_t ns_length, length;
-    attribute_name(ns_spelling, &ns, &ns_length);
-    attribute_name(spelling, &name, &length);
-    if (!name_is(ns, ns_length, "gnu") || !name_is(name, length, "abi_tag"))
-        return 0;
-    return a[1][1].token();
-}
-
-/* [ext:gnu_attributes] [[gnu::noinline]], an optimization hint vcc may pass
-   over, and [[gnu::target("...")]], which record_target_features reads, as
-   the one attribute of attribute-specifier n */
-bool semantic_analysis::scoped_gnu_function_hint(SyntaxElement n) const
-{
-    if (!n.is(syntax_kind::attribute_specifier) || n.size() != 5)
-        return false;
-    SyntaxElement a = n[2], token = n[2];
-    if (a.is(syntax_kind::attribute) && a.size() == 2)
-        token = a[0];
-    if (!token.is(syntax_kind::attribute_scoped_token) || token.size() != 3 ||
-        !token[0].is_token() || !token[2].is_token())
-        return false;
-    owned_buffer ns_spelling, spelling;
-    tokens.spelling(token[0].token(), ns_spelling.get());
-    tokens.spelling(token[2].token(), spelling.get());
-    const char *ns, *name;
-    size_t ns_length, length;
-    attribute_name(ns_spelling, &ns, &ns_length);
-    attribute_name(spelling, &name, &length);
-    return name_is(ns, ns_length, "gnu") && (name_is(name, length, "target") ||
-                                             name_is(name, length, "noinline"));
 }
 
 /* The same, also accepting [dcl.attr.noreturn] noreturn (and
@@ -821,6 +781,8 @@ bool semantic_analysis::gnu_attributes_without_effect(SyntaxElement n) const
                     work.append(child);
                 continue;
             }
+            if (c.is(syntax_kind::attribute_using_prefix))
+                continue;
             /* an attribute with arguments: its name first */
             if (!c.is(syntax_kind::gnu_attribute) || !c.size() ||
                 !c[0].is_token())
@@ -844,8 +806,10 @@ bool semantic_analysis::gnu_attributes_without_effect(SyntaxElement n) const
                 continue;
             }
         }
-        /* __attribute__ ( ( , ) ): not names */
-        if (tokens[name_token.token()].kind != token_kind::identifier)
+        /* __attribute__ ( ( , ) ): not names; nor an attribute-namespace */
+        if (tokens[name_token.token()].kind != token_kind::identifier ||
+            is_operator(tokens[name_token.token() + 1],
+                        preprocessing_op_or_punc::COLON_COLON))
             continue;
         owned_buffer spelling;
         tokens.spelling(name_token.token(), spelling.get());

@@ -753,23 +753,31 @@ semantic_analysis::static_assert_declaration(StaticAssertDeclaration n)
  * neither defines nor declares a class or enumeration here, and the
  * alias-declaration has no attributes.
  */
-analysis_result semantic_analysis::alias_type(SyntaxRef n, qualified_type &type)
+analysis_result semantic_analysis::alias_type(SyntaxRef n, qualified_type &type,
+                                              uint32_t &alignment)
 {
     /* using identifier attribute-specifier-seq_opt = defining-type-id ;
-       the attributes only those that change nothing vcc generates */
+       the attributes only those that change nothing vcc generates and
+       [ext:gnu_attributes] aligned, mode, vector_size and clang's
+       ext_vector_type */
     uint32_t type_at = 3;
     gnu_attributes g;
+    alignment = 0;
     if (n.size() == 6 && (attributes_without_effect(n[2]) ||
                           gnu_attributes_without_effect(n[2]))) {
         /* (GNU's too: libc++'s _LIBCPP_DEPRECATED_IN_CXX17, a diagnostic) */
         type_at = 4;
-    } else if (n.size() == 6 && !n[2].is_token() &&
-               tokens.files.behavior.has(extension::clang_ext_vector_type)) {
-        /* [ext:clang_ext_vector_type] */
-        g.ext_vector.allowed = true;
-        VTRY(r, gnu_attribute_specifier(n[2], g));
-        if (g.flags || g.aligned || g.section || g.abi_tag ||
-            !g.ext_vector.given())
+    } else if (n.size() == 6 && !n[2].is_token()) {
+        g.ext_vector.allowed =
+            tokens.files.behavior.has(extension::clang_ext_vector_type);
+        if (n[2].is(syntax_kind::attribute_specifier_seq)) {
+            for (SyntaxElement each : n[2].elements()) {
+                VTRY(r, gnu_attribute_specifier(each, g));
+            }
+        } else {
+            VTRY(r, gnu_attribute_specifier(n[2], g));
+        }
+        if ((g.flags & ~(gnu_mode | gnu_vector_size)) || g.section || g.abi_tag)
             return not_supported_because(
                 n, "dcl.attr",
                 "a __declspec or attribute before a using alias");
@@ -816,9 +824,57 @@ analysis_result semantic_analysis::alias_type(SyntaxRef n, qualified_type &type)
         if (r != analysis_result::well_formed)
             return r;
     }
-    if (g.ext_vector.given())
-        return clang_ext_vector_type(n, g, type);
-    return analysis_result::well_formed;
+    if ((g.mode || g.vector_bytes) && depends_on_template_parameter(type))
+        return not_supported_because(
+            n, "ext.gnu",
+            "a mode or vector_size attribute on a dependent type");
+    if (g.mode) {
+        VTRY_SET(r, gnu_mode_type(n, g.mode, type));
+    }
+    if (g.vector_bytes) {
+        VTRY_SET(r, gnu_vector_type(n, g.vector_bytes, type));
+    }
+    if (g.ext_vector.given()) {
+        VTRY_SET(r, clang_ext_vector_type(n, g, type));
+    }
+    return typedef_name_alignment(
+        n, type, g.aligned,
+        typedef_alignment_of(s.type.unqualified(), type, s.typedef_aligned),
+        alignment);
+}
+
+/*
+ * [ext:gnu_attributes] aligned on a typedef-name changes the alignment of
+ * the type through that name (a type the type table does not tell apart
+ * from the aliased one): asked is the declaration's attribute, inherited
+ * that of a typedef-name it names; 0 where the type's own says the same
+ * (linux/types.h's __u128, __aligned_u64).  A smaller one than the type's
+ * own (clang lets a typedef decrease it) is not supported, except for a
+ * vector's (<xmmintrin.h>'s __m128_u, aligned(1)): only the unaligned loads
+ * and stores through a packed struct of clang's headers name it, whose
+ * members are packed whatever it says: taken as the type's own.
+ */
+analysis_result semantic_analysis::typedef_name_alignment(SyntaxRef at,
+                                                          qualified_type type,
+                                                          uint64_t asked,
+                                                          uint32_t inherited,
+                                                          uint32_t &alignment)
+{
+    alignment = 0;
+    if (type_table[type.unqualified()].kind == type_kind::function)
+        return analysis_result::well_formed;
+    if (asked) {
+        uint64_t natural = alignment_of_type(type);
+        if (asked < natural &&
+            !is_vector_kind(type_table[type.unqualified()].kind))
+            return not_supported_because(
+                at, "ext.gnu", "a typedef alignment below the type's own");
+        if (asked > natural)
+            alignment = static_cast<uint32_t>(asked);
+    }
+    if (inherited > alignment)
+        alignment = inherited;
+    return array_element_alignment(at, type, alignment);
 }
 
 analysis_result semantic_analysis::alias_declaration(AliasDeclaration n)
@@ -827,7 +883,8 @@ analysis_result semantic_analysis::alias_declaration(AliasDeclaration n)
         return not_supported_because(n, "class.mem",
                                      "an alias-declaration in a class here");
     qualified_type type;
-    VTRY(r, alias_type(n, type));
+    uint32_t alignment = 0;
+    VTRY(r, alias_type(n, type, alignment));
     specified s;
     s.typedef_ = true;
     s.type = type;
@@ -835,6 +892,8 @@ analysis_result semantic_analysis::alias_declaration(AliasDeclaration n)
     entity_index declared = 0;
     r = declare(n, n.first_token() + 1, entity_kind::typedef_name, type, s,
                 exception_specification{}, false, false, declared);
+    if (r == analysis_result::well_formed && alignment)
+        entity_table[declared].set(&entity_details::alignment, alignment);
     last_declared = declared;
     return r;
 }
@@ -960,8 +1019,7 @@ bool semantic_analysis::gnu_or_without_effect(SyntaxRef n) const
 {
     uint32_t flags = 0;
     if (n.is(syntax_kind::attribute_specifier))
-        return attributes_as_gnu(n, flags) || scoped_gnu_abi_tag(n) ||
-               scoped_gnu_function_hint(n);
+        return attributes_as_gnu(n, flags);
     if (!n.is(syntax_kind::attribute_specifier_seq))
         return only_gnu_attributes(tree, n);
     for (SyntaxElement c : n.elements()) {
@@ -1663,31 +1721,13 @@ analysis_result semantic_analysis::declare_with_initializer(
         cleanup_function = s.gnu_cleanup;
     bool is_function_type =
         type_table[type.unqualified()].kind == type_kind::function;
-    /* [ext:gnu_attributes] aligned on a typedef-name changes the alignment
-       of the type through that name (a type this table does not tell
-       apart from the aliased one); one equal to the type's own changes
-       nothing (linux/types.h's __u128, __aligned_u64) */
     uint32_t typedef_alignment = 0;
     if (s.typedef_ && !is_function_type) {
-        /* the alignment through the name: this declaration's, or a
-           typedef-name's it names; a smaller one than the type's own
-           (clang lets a typedef decrease it) is not supported */
-        uint64_t natural = alignment_of_type(type);
-        /* a vector typedef-name of a lesser alignment (<xmmintrin.h>'s
-           __m128_u, aligned(1)): only the unaligned loads and stores
-           through a packed struct of clang's headers name it, whose
-           members are packed whatever it says: taken as the type's own */
-        if (aligned && aligned < natural &&
-            !is_vector_kind(type_table[type.unqualified()].kind))
-            return not_supported_because(
-                declaration, "ext.gnu",
-                "an alignment below the vector type's own");
-        if (aligned > natural)
-            typedef_alignment = static_cast<uint32_t>(aligned);
-        uint32_t inherited =
-            typedef_alignment_of(s.type.unqualified(), type, s.typedef_aligned);
-        if (inherited > typedef_alignment)
-            typedef_alignment = inherited;
+        VTRY(checked, typedef_name_alignment(
+                          declaration, type, aligned,
+                          typedef_alignment_of(s.type.unqualified(), type,
+                                               s.typedef_aligned),
+                          typedef_alignment));
         aligned = 0;
     }
     /* [ext:gnu_attributes] an object of a typedef-name's type declared
@@ -1707,7 +1747,7 @@ analysis_result semantic_analysis::declare_with_initializer(
        exclude_from_explicit_instantiation and noinline, which only mark
        the member) */
     uint32_t others =
-        gnu_flags & ~(gnu_abi_tag | gnu_hidden_visibility |
+        gnu_flags & ~(gnu_abi_tag | gnu_hidden_visibility | gnu_always_inline |
                       gnu_exclude_from_explicit_instantiation | gnu_noinline);
     if ((aligned && (s.typedef_ || is_function_type)) ||
         ((aligned || others) && (m.qualifier || m.qualified_namespace)) ||
@@ -1747,6 +1787,11 @@ analysis_result semantic_analysis::declare_with_initializer(
                 "an initializer on a member function's redeclaration");
         analysis_result redeclared = member_redeclaration(
             declaration, m.id, m.qualifier, type, s, m.exceptions, definition);
+        /* [ext:gnu_attributes] the definition's inlining hints are the
+           member's (V8's ALWAYS_INLINE) */
+        if (redeclared == analysis_result::well_formed && last_declared)
+            entity_table[last_declared].gnu_flags |=
+                gnu_flags & (gnu_noinline | gnu_always_inline);
         if (redeclared != analysis_result::well_formed ||
             !added_member_defaults || !last_declared)
             return redeclared;

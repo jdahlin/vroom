@@ -67,6 +67,16 @@ PRODUCTION(gnu_attributes, "gnu-attribute", "identifier ( gnu-attribute-argument
 PRODUCTION(gnu_attributes, "gnu-attribute-arguments", "identifier")
 PRODUCTION(gnu_attributes, "gnu-attribute-arguments", "identifier , expression-list")
 PRODUCTION(gnu_attributes, "gnu-attribute-arguments", "expression-list")
+/* the gnu:: (__gnu__::) spelling in the standard's syntax, parsed as the
+   same node where it has an effect */
+PRODUCTION(gnu_attributes, "gnu-attribute-specifier",
+           "[ [ attribute-using-prefix_opt gnu-scoped-attribute-list ] ]")
+PRODUCTION(gnu_attributes, "gnu-scoped-attribute-list", "gnu-scoped-attribute_opt")
+PRODUCTION(gnu_attributes, "gnu-scoped-attribute-list",
+           "gnu-scoped-attribute-list , gnu-scoped-attribute_opt")
+PRODUCTION(gnu_attributes, "gnu-scoped-attribute", "attribute")
+PRODUCTION(gnu_attributes, "gnu-scoped-attribute", "attribute-namespace :: gnu-attribute")
+PRODUCTION(gnu_attributes, "gnu-scoped-attribute", "gnu-attribute")
 /* where the standard's attribute-specifiers go, and the places only
    GCC's syntax has: among the decl-specifiers, after a declarator (with a
    declarator-id), after a namespace's name */

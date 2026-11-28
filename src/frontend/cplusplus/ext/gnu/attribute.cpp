@@ -84,37 +84,9 @@ node_index parser::gnu_attribute_specifier()
     unsigned count = 0;
     for (;;) {
         if (at_attribute_identifier()) {
-            size_t attribute_mark = begin_node();
-            token_index attribute_first = position;
-            bool availability = at_availability();
-            add_token();
-            if (at(preprocessing_op_or_punc::LEFT_PARENTHESIS)) {
-                add_token();
-                flag_set greater(greater_is_operator, true);
-                bool more = !availability &&
-                            !at(preprocessing_op_or_punc::RIGHT_PARENTHESIS);
-                if (availability) {
-                    clang_availability_arguments();
-                    if (failed())
-                        return 0;
-                }
-                if (more && at_attribute_identifier() &&
-                    (at(preprocessing_op_or_punc::COMMA, 1) ||
-                     at(preprocessing_op_or_punc::RIGHT_PARENTHESIS, 1))) {
-                    add_token();
-                    more = accept(preprocessing_op_or_punc::COMMA);
-                }
-                if (more) {
-                    expression_list();
-                    if (failed())
-                        return 0;
-                }
-                if (!accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS))
-                    return expected("')' to end the attribute's parameters",
-                                    "ext.gnu");
-                finish_node(syntax_kind::gnu_attribute, attribute_mark,
-                            attribute_first);
-            }
+            gnu_attribute();
+            if (failed())
+                return 0;
         } else if (!at(preprocessing_op_or_punc::COMMA) &&
                    !at(preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
             return expected("an attribute", "ext.gnu");
@@ -128,6 +100,161 @@ node_index parser::gnu_attribute_specifier()
     if (!accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS) ||
         !accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS))
         return expected("'))' to end the attribute-specifier", "ext.gnu");
+    return finish_node(syntax_kind::gnu_attribute_specifier, mark, first);
+}
+
+/*
+ * [ext:gnu_attributes]
+ *
+ *     gnu-attribute:
+ *         identifier
+ *         identifier ( gnu-attribute-arguments_opt )
+ *
+ * An identifier alone is its token in the list; with arguments it is a node.
+ */
+node_index parser::gnu_attribute()
+{
+    size_t mark = begin_node();
+    token_index first = position;
+    bool availability = at_availability();
+    add_token();
+    if (!at(preprocessing_op_or_punc::LEFT_PARENTHESIS))
+        return 0;
+    add_token();
+    flag_set greater(greater_is_operator, true);
+    bool more =
+        !availability && !at(preprocessing_op_or_punc::RIGHT_PARENTHESIS);
+    if (availability) {
+        clang_availability_arguments();
+        if (failed())
+            return 0;
+    }
+    if (more && at_attribute_identifier() &&
+        (at(preprocessing_op_or_punc::COMMA, 1) ||
+         at(preprocessing_op_or_punc::RIGHT_PARENTHESIS, 1))) {
+        add_token();
+        more = accept(preprocessing_op_or_punc::COMMA);
+    }
+    if (more) {
+        expression_list();
+        if (failed())
+            return 0;
+    }
+    if (!accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS))
+        return expected("')' to end the attribute's parameters", "ext.gnu");
+    return finish_node(syntax_kind::gnu_attribute, mark, first);
+}
+
+/*
+ * [ext:gnu_attributes] [dcl.attr.grammar]/6: "For an attribute-token
+ * (including an attribute-scoped-token) not specified in this document, the
+ * behavior is implementation-defined": GCC and clang give gnu::NAME (and
+ * __gnu__::NAME) the meaning of __attribute__((NAME)).  An
+ * attribute-specifier with such a token that changes what vcc generates is
+ * parsed as a gnu-attribute-specifier, so that it has that meaning wherever
+ * the __attribute__ form does:
+ *
+ *     gnu-attribute-specifier:
+ *         [ [ attribute-using-prefix_opt gnu-scoped-attribute-list ] ]
+ *
+ *     gnu-scoped-attribute-list:
+ *         gnu-scoped-attribute_opt
+ *         gnu-scoped-attribute-list , gnu-scoped-attribute_opt
+ *
+ *     gnu-scoped-attribute:
+ *         attribute
+ *         attribute-namespace :: gnu-attribute
+ *         gnu-attribute
+ *
+ * gnu-attribute alone is the form under the prefix "using gnu :"
+ * ([dcl.attr.grammar]/3), attribute the others of the list.  The attributes
+ * that change nothing (attribute_without_effect, noreturn) and the
+ * statements' (fallthrough, musttail) do not make a specifier one: the
+ * standard syntax's rules have them.
+ */
+bool parser::at_gnu_scoped_attributes()
+{
+    if (!at(preprocessing_op_or_punc::LEFT_BRACKET) ||
+        !at(preprocessing_op_or_punc::LEFT_BRACKET, 1))
+        return false;
+    unsigned i = 2;
+    bool prefix = false;
+    if (at(standard_keyword::using_, i)) {
+        prefix = is_gnu_namespace(i + 1);
+        if (!prefix)
+            return false;
+        i += 3; /* using gnu : */
+    }
+    while (at_attribute_identifier(i)) {
+        bool gnu = prefix;
+        if (at(preprocessing_op_or_punc::COLON_COLON, i + 1)) {
+            gnu = is_gnu_namespace(i);
+            i += 2;
+        }
+        if (gnu && gnu_attribute_has_effect(i))
+            return true;
+        i++;
+        if (at(preprocessing_op_or_punc::LEFT_PARENTHESIS, i))
+            i += group_end(i) - i;
+        if (!at(preprocessing_op_or_punc::COMMA, i))
+            return false;
+        while (at(preprocessing_op_or_punc::COMMA, i))
+            i++;
+    }
+    return false;
+}
+
+node_index parser::gnu_scoped_attribute_specifier()
+{
+    size_t mark = begin_node();
+    token_index first = position;
+    add_token(); /* [ */
+    add_token(); /* [ */
+    bool prefix = at(standard_keyword::using_);
+    if (prefix) {
+        size_t prefix_mark = begin_node();
+        token_index prefix_first = position;
+        add_token();
+        add_token();
+        if (!accept(preprocessing_op_or_punc::COLON))
+            return expected("':' after the attribute-namespace",
+                            "dcl.attr.grammar");
+        finish_node(syntax_kind::attribute_using_prefix, prefix_mark,
+                    prefix_first);
+    }
+    attribute_facts facts;
+    for (;;) {
+        if (at_attribute_identifier()) {
+            bool scoped = at(preprocessing_op_or_punc::COLON_COLON, 1);
+            unsigned name = 0;
+            if (scoped)
+                name = 2;
+            bool gnu = prefix && !scoped;
+            if (scoped)
+                gnu = is_gnu_namespace(0);
+            if (gnu && at_attribute_identifier(name) &&
+                gnu_attribute_known(name)) {
+                if (scoped) {
+                    add_token();
+                    add_token();
+                }
+                gnu_attribute();
+            } else {
+                attribute(prefix, facts);
+            }
+            if (failed())
+                return 0;
+        } else if (!at(preprocessing_op_or_punc::COMMA) &&
+                   !at(preprocessing_op_or_punc::RIGHT_BRACKET)) {
+            return expected("an attribute", "dcl.attr.grammar");
+        }
+        if (!accept(preprocessing_op_or_punc::COMMA))
+            break;
+    }
+    if (!accept(preprocessing_op_or_punc::RIGHT_BRACKET) ||
+        !accept(preprocessing_op_or_punc::RIGHT_BRACKET))
+        return expected("']]' to end the attribute-specifier",
+                        "dcl.attr.grammar");
     return finish_node(syntax_kind::gnu_attribute_specifier, mark, first);
 }
 
@@ -490,6 +617,35 @@ static const gnu_attribute_rule *gnu_attribute_rule_of(const char *name,
     return nullptr;
 }
 
+/* whether the token ahead is the attribute-namespace gnu or __gnu__ */
+bool parser::is_gnu_namespace(unsigned ahead)
+{
+    owned_buffer spelling;
+    size_t n = tokens.spelling(position + ahead, spelling.get());
+    return (n == 3 && !memcmp(spelling.data(), "gnu", 3)) ||
+           (n == 7 && !memcmp(spelling.data(), "__gnu__", 7));
+}
+
+/* whether analysis has a rule for the attribute named by the token ahead */
+bool parser::gnu_attribute_known(unsigned ahead)
+{
+    owned_buffer spelling;
+    size_t n = tokens.spelling(position + ahead, spelling.get());
+    return gnu_attribute_rule_of(
+        reinterpret_cast<const char *>(spelling.data()), n);
+}
+
+/* ... and it is not one the standard syntax's rules take already */
+bool parser::gnu_attribute_has_effect(unsigned ahead)
+{
+    owned_buffer spelling;
+    size_t n = tokens.spelling(position + ahead, spelling.get());
+    const gnu_attribute_rule *rule = gnu_attribute_rule_of(
+        reinterpret_cast<const char *>(spelling.data()), n);
+    return rule && strcmp(rule->name, "noreturn") &&
+           !gnu_attribute_without_effect(rule->name);
+}
+
 /* [ext:clang_ext_vector_type] ext_vector_type or __ext_vector_type__ */
 static bool spelling_is_ext_vector_type(const owned_buffer &spelling)
 {
@@ -612,10 +768,6 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
     /* (standard attributes without effect, or [[noreturn]]:
        leading_gnu_attributes) */
     uint32_t standard = 0;
-    if (token_index tag = scoped_gnu_abi_tag(n))
-        return add_gnu_abi_tag(n, tag, g);
-    if (scoped_gnu_function_hint(n))
-        return analysis_result::well_formed;
     if (n.is(syntax_kind::attribute_specifier) &&
         attributes_as_gnu(n, standard)) {
         g.flags |= standard;
@@ -627,10 +779,45 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
     while (!work.empty()) {
         SyntaxRef next = work.back();
         work.resize(work.size() - 1);
+        /* [[gnu::NAME]] (gnu_scoped_attribute_specifier) */
+        bool scoped = next.is(syntax_kind::gnu_attribute_specifier) &&
+                      next.size() &&
+                      next[0].is(preprocessing_op_or_punc::LEFT_BRACKET);
         for (uint32_t i = 0; i < next.size(); i++) {
             SyntaxElement c = next[i];
             if (next == n && i == 0 && c.is_token())
-                continue; /* __attribute__ */
+                continue; /* __attribute__ or [ */
+            if (scoped) {
+                if (c.is(syntax_kind::attribute_using_prefix))
+                    continue;
+                if (c.is_token() &&
+                    (tokens[c.token()].kind ==
+                         token_kind::operator_or_punctuator ||
+                     is_operator(tokens[c.token() + 1],
+                                 preprocessing_op_or_punc::COLON_COLON)))
+                    continue; /* punctuation, an attribute-namespace */
+                if (c.is(syntax_kind::gnu_attribute)) {
+                    attributes.append(c);
+                    continue;
+                }
+                bool gnu_token =
+                    c.is_token() &&
+                    ((i &&
+                      next[i - 1].is(preprocessing_op_or_punc::COLON_COLON)) ||
+                     (next.size() > 2 &&
+                      next[2].is(syntax_kind::attribute_using_prefix)));
+                if (gnu_token) {
+                    attributes.append(c);
+                    continue;
+                }
+                if (attributes_as_gnu(c, standard)) {
+                    g.flags |= standard;
+                    continue;
+                }
+                return not_supported_because(
+                    n, "ext.gnu",
+                    "an attribute with an effect beside a gnu:: attribute");
+            }
             if (c.is(syntax_kind::gnu_attribute))
                 attributes.append(c);
             else if (c.is(syntax_kind::gnu_attribute_list,
@@ -639,8 +826,6 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
             else if (c.is(syntax_kind::attribute_specifier) &&
                      attributes_as_gnu(c, standard))
                 g.flags |= standard;
-            else if (scoped_gnu_function_hint(c))
-                continue;
             else if (!c.is_token())
                 return not_supported_because(
                     n, "ext.gnu",
@@ -882,6 +1067,9 @@ analysis_result semantic_analysis::gnu_integer_argument(SyntaxRef at,
 {
     expression_meaning e;
     VTRY(r, expression(argument, e));
+    /* converted to a prvalue ([expr.const]/8): a constexpr variable's
+       value */
+    VTRY_SET(r, operand_value(at, e));
     if (!is_integral(e.type) || e.category != value_category::prvalue)
         return not_supported_because(
             at, "ext.gnu",

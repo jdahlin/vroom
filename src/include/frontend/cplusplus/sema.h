@@ -2599,7 +2599,11 @@ class semantic_analysis
     /* [dcl.typedef]/2: an alias-declaration's typedef-name */
     analysis_result alias_declaration(AliasDeclaration n);
     /* ... the type its defining-type-id denotes */
-    analysis_result alias_type(SyntaxRef n, qualified_type &type);
+    analysis_result alias_type(SyntaxRef n, qualified_type &type,
+                               uint32_t &alignment);
+    analysis_result typedef_name_alignment(SyntaxRef at, qualified_type type,
+                                           uint64_t asked, uint32_t inherited,
+                                           uint32_t &alignment);
     /* [temp.pre], [temp.expl.spec], [temp.explicit], [temp.deduct.guide]
        (template/): the declarations of templates and of their
        specializations; no rules yet, each answers its subclause */
@@ -3538,8 +3542,6 @@ class semantic_analysis
     bool attributes_without_effect(SyntaxElement n) const;
     /* ... or [[noreturn]], whose GCC flag goes into flags */
     bool attributes_as_gnu(SyntaxElement n, uint32_t &flags) const;
-    bool scoped_gnu_function_hint(SyntaxElement n) const;
-    token_index scoped_gnu_abi_tag(SyntaxElement n) const;
     bool gnu_attributes_without_effect(SyntaxElement n) const;
     bool attribute_arguments_are_messages(SyntaxElement c) const;
     bool class_head_attributes_without_effect(SyntaxElement c) const;

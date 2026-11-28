@@ -320,16 +320,17 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
             head_list.append(c);
         }
     }
-    /* (packed packs each member: the class's own, before the name or after
-       the closing brace; aligned in the class-head is not analysed) */
-    if (gnu.aligned || gnu.section || gnu.priority || gnu.cleanup ||
+    /* [ext:gnu_attributes] packed packs each member and aligned raises the
+       class's alignment: its own, before the name or after the closing
+       brace */
+    if (gnu.section || gnu.priority || gnu.cleanup ||
         (gnu.flags & ~(gnu_hidden_visibility | gnu_abi_tag |
                        gnu_exclude_from_explicit_instantiation | gnu_packed |
                        gnu_dllimport)))
         return not_supported_because(
             n, "ext.gnu",
             "a class-head attribute other than the handled ones, such as "
-            "aligned or section");
+            "section");
     const SyntaxElement *head_children = head_list.data();
     uint32_t head_count = static_cast<uint32_t>(head_list.size());
     if (!head_count || !head_children[0].is_token())
@@ -738,6 +739,9 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
     entity_table[c].gnu_flags |= trailing_class_flags;
     trailing_class_alignment = 0;
     trailing_class_flags = 0;
+    if (gnu.aligned > entity_table[c].details().requested_alignment)
+        entity_table[c].set(&entity_details::requested_alignment,
+                            static_cast<uint32_t>(gnu.aligned));
     for (SyntaxRef a : alignas_list) {
         uint64_t alignment = 0;
         if (result == analysis_result::well_formed)
@@ -1739,13 +1743,18 @@ semantic_analysis::member_declaration(entity_index c, MemberDeclaration m,
             /* [dcl.typedef]/2: "A typedef-name can also be introduced by
                an alias-declaration", a member-declaration ([class.mem]/1) */
             qualified_type type;
-            VTRY(r, alias_type(a, type));
+            uint32_t alignment = 0;
+            VTRY(r, alias_type(a, type, alignment));
             specified s;
             s.typedef_ = true;
             s.type = type;
             s.has_type = true;
-            return member_typedef(c, a, a.first_token() + 1, type, s,
-                                  declarator_meaning(), access);
+            VTRY_SET(r, member_typedef(c, a, a.first_token() + 1, type, s,
+                                       declarator_meaning(), access));
+            if (r == analysis_result::well_formed && alignment)
+                entity_table[last_declared].set(&entity_details::alignment,
+                                                alignment);
+            return r;
         },
         [&](TemplateDeclaration t) {
             return member_template_declaration(c, t, access);
@@ -2451,9 +2460,14 @@ analysis_result semantic_analysis::member_declarator(
     uint32_t static_member_symbol_flags =
         gnu_hidden_visibility | gnu_abi_tag |
         gnu_exclude_from_explicit_instantiation;
-    if ((m.gnu_flags & (gnu_weak | gnu_used | gnu_section | gnu_mode |
-                        gnu_constructor | gnu_destructor | gnu_cleanup |
-                        gnu_require_constant_initialization)) ||
+    /* (a static data member's require_constant_initialization asks for a
+       diagnostic of its definition's initializer, which changes nothing
+       generated) */
+    uint32_t unhandled = gnu_weak | gnu_used | gnu_section | gnu_mode |
+                         gnu_constructor | gnu_destructor | gnu_cleanup;
+    if (is_function || !s.static_)
+        unhandled |= gnu_require_constant_initialization;
+    if ((m.gnu_flags & unhandled) ||
         (!is_function && !s.static_ &&
          (m.gnu_flags & (gnu_inline_flags | gnu_function_symbol_flags))) ||
         (!is_function && s.static_ &&
@@ -2943,11 +2957,20 @@ analysis_result semantic_analysis::member_typedef(
     const specified &s, const declarator_meaning &m, uint8_t access)
 {
     if (s.static_ || s.inline_ || s.constexpr_ || s.virtual_ || s.gnu_flags ||
-        s.aligned || s.typedef_aligned || m.aligned || m.gnu_flags ||
-        m.section || m.asm_label)
+        m.gnu_flags || m.section || m.asm_label)
         return not_supported_because(declaration, "dcl.typedef",
                                      "a member typedef with a specifier, "
-                                     "attribute, alignment or asm label");
+                                     "attribute or asm label");
+    /* [ext:gnu_attributes] */
+    uint64_t asked = m.aligned;
+    if (s.aligned > asked)
+        asked = s.aligned;
+    uint32_t alignment = 0;
+    VTRY(checked,
+         typedef_name_alignment(declaration, type, asked,
+                                typedef_alignment_of(s.type.unqualified(), type,
+                                                     s.typedef_aligned),
+                                alignment));
     uint32_t name = tokens.identifier(id);
     if (name == entity_table[c].name)
         return ill_formed_at_token(id,
@@ -2963,6 +2986,8 @@ analysis_result semantic_analysis::member_typedef(
     entity_table[e].type = type;
     entity_table[e].defined = true;
     entity_table[e].access = access;
+    if (alignment)
+        entity_table[e].set(&entity_details::alignment, alignment);
     entity_table.add_declaration(e, declaration);
     entity_table.bind(c, name, e);
     last_declared = e;
@@ -3642,36 +3667,6 @@ bool semantic_analysis::virt_specifier(SyntaxElement d, bool &override_,
     return true;
 }
 
-/* [dcl.attr.grammar]/3 and GCC's aligned: [[gnu::aligned(N)]] alone, the
-   standard syntax of what __attribute__((aligned(N))) says.  A class
-   template's head names it; an instantiation asks for the layout
-   (class_definition) and is not analysed yet. */
-static bool only_gnu_aligned(token_stream &tokens, SyntaxElement c)
-{
-    if (!c.is(syntax_kind::attribute_specifier))
-        return false;
-    bool seen = false;
-    for (auto k : c.elements()) {
-        if (k.is_token())
-            continue;
-        if (!k.is(syntax_kind::attribute) || !k.size() ||
-            !k[0].is(syntax_kind::attribute_scoped_token) || k[0].size() != 3)
-            return false;
-        owned_buffer ns, name;
-        tokens.spelling(k[0][0].token(), ns.get());
-        tokens.spelling(k[0][2].token(), name.get());
-        bool gnu = (ns.size() == 3 && !memcmp(ns.data(), "gnu", 3)) ||
-                   (ns.size() == 7 && !memcmp(ns.data(), "__gnu__", 7));
-        bool aligned =
-            (name.size() == 7 && !memcmp(name.data(), "aligned", 7)) ||
-            (name.size() == 11 && !memcmp(name.data(), "__aligned__", 11));
-        if (!gnu || !aligned)
-            return false;
-        seen = true;
-    }
-    return seen;
-}
-
 /* a class-head's class-head-name (or what is in its place), after the
    class-key and alignment-specifiers; none in an unnamed class's */
 SyntaxElement semantic_analysis::class_head_name(SyntaxRef head) const
@@ -3679,8 +3674,7 @@ SyntaxElement semantic_analysis::class_head_name(SyntaxRef head) const
     for (auto c : head.elements(1)) {
         if (c.is(syntax_kind::alignment_specifier) ||
             class_head_attributes_without_effect(c) ||
-            (c.is_node() && gnu_or_without_effect(c)) ||
-            only_gnu_aligned(tokens, c))
+            (c.is_node() && gnu_or_without_effect(c)))
             continue;
         bool only_alignment = c.is(syntax_kind::attribute_specifier_seq);
         for (auto k : c.elements())
