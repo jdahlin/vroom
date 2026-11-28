@@ -1,0 +1,176 @@
+# Plan: a C++ style for vcc, the rewrites that get the tree there, and the checks that keep it there
+
+Status: proposal (2026-11-28).  Background and the rule candidates are in
+`RESEARCH-cxx-style.md`; the file, name and comment rules today are
+`STYLE.md`.  Steps C0-C8 below; update a step's status here.
+
+## 1. Where we are
+
+Measured on main (e8db49341), `src/` without `test/`:
+
+| | |
+|---|---|
+| Sources | 829 files, about 384,000 lines; all compiled as C++ (gnu++20): `VCC_LANG=c` is gone, so no rewrite has to stay valid C |
+| C++ front end (`frontend/cplusplus`) | 236 files, 143,000 lines; `CPLUSPLUS_FLAGS` already: no RTTI, no library headers, no static constructors, `-Werror` |
+| Type names | 751 distinct `struct`/`class`/`enum`/`union` names plus 122 typedef names, nearly all `module_noun` in lower case; 7 CamelCase, all in the C++ front end |
+| `typedef` | 1,264 |
+| Conditional operator | in 428 files outside the C++ front end |
+| Token-pasting macros (`##`) | 120 uses: the hazard for any automatic rename |
+| Enumerators | about 3,000, `MODULE_NOUN_VALUE` |
+| clang-tidy | 23.1.6 on this host with `run-clang-tidy-23` and `clang-apply-replacements-23`; no `.clang-tidy` in the tree |
+
+Pilot, `ld/symbol-table-write.cpp`: `google-readability-casting` and
+`modernize-use-nullptr` with `-fix` rewrote 21 lines (`static_cast` where the
+conversion is a standard one, `reinterpret_cast` for `char *` to
+`elf_symbol *`), and the file compiled unchanged afterwards.  The four
+`ld/symbol*.cpp` files report 34-54 casts, 9-16 of them C casts clang-tidy
+cannot classify, 12-14 `NULL`/`0` pointers each, and the same 84 naming and
+52 typedef findings each: those come from the shared headers, so a rename
+is a change to headers first.
+
+## 2. The style
+
+Base: **LLVM's coding standards**, the guide closest to a compiler without
+exceptions or RTTI and with its own containers.  From the **C++ Core
+Guidelines** only the bounds, type and lifetime profiles, which clang
+already checks (`-Wunsafe-buffer-usage`, `-Wlifetime-safety`,
+`[[clang::lifetimebound]]`).  MISRA C++:2023 is the model for how a rule is
+worded (decidable by a tool, one sentence, an example), not a rule source.
+
+### 2.1 Names
+
+| Kind | Rule | Example |
+|---|---|---|
+| Namespace | the module, lower case | `ld`, `pp`, `vir`, `cplusplus` |
+| Type (class, struct, union, enum, alias, concept) | CamelCase, no module prefix inside the namespace | `ld::Symbol`, `vir::Block`, `pp::Macro` |
+| Template parameter | CamelCase | `Element`, `Count` |
+| Function | `noun_verb` in lower case, as today, the module prefix replaced by the namespace | `ld::symbol_find`, `vir::block_dominators_build` |
+| Member function | `noun_verb` or `verb` | `block.successors_count()` |
+| Variable, field, parameter | lower case words (STYLE.md "State") | `stack_offset` |
+| Enumerator | `enum class` with CamelCase values | `vir::Op::Add` |
+| Constant (`constexpr`) | lower case words, as a variable | `page_size` |
+| Macro | `VCC_` or the module upper case; only where a template or `constexpr` cannot do it | `VCC_BUG` |
+
+Why this split: CamelCase types tell a type from a value at a glance, which
+lower-case `ld_symbol` next to `ld_symbol_find` does not; snake_case
+functions keep the noun-before-verb sort order and most of today's call
+sites.  LLVM uses CamelCase for both, Google for functions too; Chromium,
+Abseil and the standard library's own style differ again.  The point of
+the table is one answer per kind, checked by
+`readability-identifier-naming`.
+
+The module prefix exists because a unity TU makes every static name visible
+to its module; a namespace per module does the same job and gives it to the
+compiler.  Moving to namespaces is the step that makes the prefix
+redundant, so names change once, not twice.
+
+### 2.2 Library
+
+- **No C++ standard library headers** (rule 3, `-nostdinc++`): build time,
+  heap calls and bootstrapping.
+- **Ours in `common/`**, each with a line in `STYLE.md` saying what it
+  replaces: placement `new`, `initializer_list`, `<compare>`'s ordering
+  types, the traits in use, a span and a string view, a small vector, an
+  owning pointer (`owned.h`).  The C++ front end already compiles libc++;
+  each of these is small and tested against the standard's wording.
+- **Third-party** code is allowed vendored and pinned if it builds under
+  `CPLUSPLUS_FLAGS`, allocates through our allocator or not at all, has a
+  compatible licence and does something we would otherwise write.  Today's
+  xxh3 and BLAKE3 pass.
+
+### 2.3 Other rules
+
+`RESEARCH-cxx-style.md` sections 5 and 8, with its recommendations taken:
+named casts only; `static` functions, unnamed namespaces only round types;
+distinct index types; `[[nodiscard]]` on what returns failure; no
+conditional operator; no `goto`; no exceptions, RTTI, `virtual` or
+multiple inheritance until a decision says otherwise; `using` not
+`typedef`; `nullptr`.  Findings are errors from the first day, with a
+baseline for what exists.
+
+## 3. Tools
+
+| Job | Tool | Why |
+|---|---|---|
+| Mechanical rewrites with a fix-it | `run-clang-tidy-23 -fix` + `clang-apply-replacements-23` | casts, `nullptr`, `using`, `override`, renames: done and tested by LLVM; the pilot compiled unchanged |
+| Rewrites only we need | Clang Transformer (`RewriteRule`, a small tool in `src/tools/`) | conditional operator to `if`, `malloc`/`free` to `owned.h`, index aliases to types, `module_x` to `module::x` |
+| Macros, the 120 `##` | by hand, before the rename | no tool renames inside a pasted name |
+| What no rule expresses | an LLM pass, one file per commit, behind the same checks | a struct of function pointers to a class, a macro family to a template |
+| Enforcement, now | `.clang-tidy` in the tree, `bench/cxx-lint.py` (clang-tidy over the tree, findings against a baseline), in `ci/premerge.sh` | needs `clang-tidy-23` in the CI container |
+| Enforcement, later | `vpp -x c++ --lint` with fix-its through the diagnostics engine (`vcc --fix`) | as fast as the compile; tests the front end on our sources; clang-tidy stays its reference (RESEARCH section 6.4) |
+
+Coccinelle was considered: good on C, weak on C++, and the tree is C++ now.
+
+**Every rewrite is checked by vcc's output**: a commit that changes no
+behaviour must leave `bench/vcc-same.py --base` byte-identical (arm64,
+Darwin and x86-64 modes), with `make vcc`, `make cplusplus-check`,
+`vcc-ctests.py` and `vcc-diff.py cmp` green.  The perf gate
+(`bench/vbench.py gate`) runs on the renames, which touch inlining-sensitive
+headers.  A rewrite commit is the tool's output plus the tool's command
+line in the message, so it can be redone on a rebased branch instead of
+merged.
+
+## 4. Steps
+
+Each step lands per module (smallest first: `common/`, `port/`, `utils/`,
+`ld/`, ..., `frontend/c/` last), one commit per rule per module, so parallel
+branches conflict in one place at a time.  Other work lands on main all the
+while; a rewrite branch lives a day, not a week.
+
+- **C0. Decide** (section 5) and write `STYLE.md`'s C++ part from section 2.
+- **C1. The check without the fixes.**  `.clang-tidy` with the rules of
+  section 2, `bench/cxx-lint.py` with a baseline per check and file (a
+  count that may only fall; `--bless` rewrites it), in `ci/premerge.sh`
+  and `ci/setup-debian.sh`.  From here no new finding lands.
+- **C2. Casts and null pointers.**  `google-readability-casting`,
+  `modernize-use-nullptr` with `-fix`; the C casts it cannot classify by
+  hand, most are `void *` to a context and want `static_cast`.
+- **C3. `using` and `enum class`.**  `modernize-use-using` with `-fix`;
+  enums to `enum class` one at a time (each changes its users' spelling and
+  loses implicit conversion to `int`, which is the point).
+- **C4. The conditional operator.**  A Transformer rule: `x = c ? a : b`
+  and `return c ? a : b` to `if`/`else`; anything else (in a macro, an
+  argument, an initializer) listed for hand work.
+- **C5. Namespaces.**  One module at a time: wrap in `namespace MODULE`,
+  rename `module_x` to `x` inside and `MODULE::x` outside (Transformer:
+  declarations and references through the AST, so a comment or string with
+  the name is reported, not changed).  Token-pasting macros are rewritten
+  first.
+- **C6. CamelCase types.**  `readability-identifier-naming` with `-fix`
+  across the tree in one pass per module (`--header-filter` on the module's
+  headers; `clang-apply-replacements` merges the edits that come from many
+  TUs).  A type named in a generated file changes in its generator
+  (`src/tools/gen-*`, `--check` after).
+- **C7. Library replacements** (section 2.2), as the C++ front end and the
+  rewrites ask for them.
+- **C8. The lint in vcc.**  `vpp --lint` for C++, rule by rule, each
+  checked against clang-tidy on the tree, then the clang-tidy step keeps
+  only what vcc cannot check yet.
+
+C1 and C2 can start now.  C5 and C6 touch every file; they are best done
+when few long branches are open, announced, and redone from the command
+line on each rebase.
+
+## 5. Decisions needed
+
+1. **Function names**: snake_case `noun_verb` (this plan) or CamelCase /
+   camelBack as LLVM?  Recommended: snake_case; it is today's, and the
+   noun-first order is what makes them sort.
+2. **Namespaces per module** (C5) before CamelCase types (C6), or types
+   first with the prefix (`LdSymbol`, then `ld::Symbol`)?  Recommended:
+   namespaces first, so each name changes once.
+3. **Enumerators**: `enum class` with CamelCase values, or keep
+   `MODULE_NOUN_VALUE` for enums that index tables?  Recommended:
+   `enum class` throughout; a table indexed by one says so with a cast in
+   one helper.
+4. **The C front end and codegen** (`frontend/c`, `codegen`, `arch`): all
+   rules, or names only?  They are 2/3 of the tree.
+5. **clang-tidy in CI**: the container gets `clang-tidy-23` (about 60 MB).
+
+## Sources
+
+- LLVM Coding Standards, llvm.org/docs/CodingStandards.html
+- C++ Core Guidelines, isocpp.github.io/CppCoreGuidelines (profiles: Pro.type, Pro.bounds, Pro.lifetime)
+- MISRA C++:2023 (rule format)
+- clang-tidy checks: `google-readability-casting`, `readability-identifier-naming`, `modernize-use-using`, `modernize-use-nullptr`; Clang Transformer, clang.llvm.org/docs/ClangTransformerTutorial.html
+- Google, "Large-Scale Automated Refactoring Using ClangMR" (ICSM 2013)

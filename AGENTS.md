@@ -84,6 +84,9 @@ relative to it); `TODO.md` stays at the top.
   in vcc: other projects' rules and how they enforce them, the C++ front end
   measured with clang-tidy and clang-query, 30 candidate rules by what a
   checker must know, the front end run on vcc's own sources, decisions needed.
+- `PLAN-cxx-style.md` (steps C0-C8, a proposal): the C++ style (LLVM's guide,
+  CamelCase types in a namespace per module), the clang-tidy and Transformer
+  rewrites that migrate the tree, the baseline check that keeps it there.
 - `RESEARCH-cxx-performance.md`: the C++ front end's speed: instructions and
   heap calls per token against clang and vcc's C front end, where they go
   (a profile, three findings), how the fastest compilers write their source,
