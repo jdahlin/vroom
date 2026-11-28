@@ -708,7 +708,9 @@ class c_lowering
                            token_index at);
     uint32_t delete_object(const semantic_node &n);
     bool passed_indirectly(qualified_type t) const;
-    void refuse_trivial_abi(qualified_type t, token_index at);
+    void refuse_dropped_trivial_abi(qualified_type t, token_index at);
+    bool nontrivial_object(qualified_type t) const;
+    bool result_in_memory(qualified_type t) const;
     /* a parameter's C type: a class passed by address is a pointer */
     ast_qualified_type parameter_type(qualified_type t, token_index at);
     bool indirect_parameter(entity_index e) const;
@@ -734,6 +736,8 @@ class c_lowering
        is built in the result object (AST_NODE_RESULT_OBJECT); none (0)
        for another */
     qualified_type returned_in_place;
+    /* ... in this local, where the result is C's return value */
+    uint32_t result_local = 0;
     uint32_t function_symbol = 0;
     uint32_t result_node(ast_qualified_type t);
     bool empty_object(qualified_type t) const;
@@ -787,6 +791,8 @@ class c_lowering
     owned_array<uint32_t> temporaries, destructions;
     uint32_t conditional(const semantic_node &n);
     uint32_t conditional_omitted(const semantic_node &n, ast_qualified_type t);
+    uint32_t class_argument(uint32_t argument, qualified_type parameter,
+                            token_index at);
     uint32_t indirect_argument(uint32_t argument, qualified_type parameter,
                                token_index at);
     /* the full-expression e: its temporaries' declarations in before,

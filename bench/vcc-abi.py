@@ -23,8 +23,9 @@ test.  A line `/* vcc-xfail: TODO item */` in caller.c marks a known bug
 --host only.  Exit status 1 on any failure.
 A directory of src/test/cxx/abi (listed as cxx/NAME) is a C++ test
 (doc/PLAN-cxx-sema.md C5.3): caller.cpp and callee.cpp, built by clang++ and
-by vcc's C++ front end with bench/cxx-run.py's options; arm64 Linux only,
-skipped for the other targets.
+by vcc's C++ front end with bench/cxx-run.py's options; arm64 Linux, and
+--target x86_64 for a test whose caller.cpp says `abi-cxx-x86_64`; skipped
+for the other targets.
 --host (macOS only): both halves built for the host (Apple arm64 ABI,
 system headers), linked by clang and run natively.
 --target wasm64 or wasm32: both halves built for wasm*-unknown-emscripten as
@@ -92,9 +93,10 @@ def one(name, wd, verbose):
     d, ext = f'{D}/{name}', '.c'
     if name.startswith('cxx/'):
         d, ext = f'{DXX}/{name[4:]}', '.cpp'
-        if HOST or WASM or X86 or W64:
-            return 'skip', 'C++: arm64 Linux only', None
     src = open(f'{d}/caller{ext}').read()
+    # (C++ also natively with --target x86_64 where the test says so)
+    if ext == '.cpp' and (HOST or WASM or W64 or X86 and 'abi-cxx-x86_64' not in src):
+        return 'skip', 'C++: arm64 Linux only', None
     contract = re.search(r'/\*\s*abi-targets:\s*linux;(.*?)\*/', src, re.S)
     if contract and (HOST or WASM):
         return 'skip', 'Linux-only ABI contract: ' + ' '.join(contract.group(1).split()), None
