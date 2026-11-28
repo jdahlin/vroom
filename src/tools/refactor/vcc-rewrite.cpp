@@ -310,6 +310,12 @@ class Conditional : public MatchFinder::MatchCallback
                 return;
             }
         }
+        // c ? e++ : w++; as a statement: the branches are the statements
+        if (is_statement(op)) {
+            statement(
+                op, [&](const std::string &x) { return x + ";"; }, op, "");
+            return;
+        }
         if (auto *vd = up.get<VarDecl>()) {
             if (declaration(vd, op))
                 return;
@@ -347,8 +353,13 @@ class Conditional : public MatchFinder::MatchCallback
 
     std::string text(SourceRange r)
     {
-        return Lexer::getSourceText(CharSourceRange::getTokenRange(r), *sm, *lo)
-            .str();
+        std::string t =
+            Lexer::getSourceText(CharSourceRange::getTokenRange(r), *sm, *lo)
+                .str();
+        // a part from a macro expansion has no text of its own here
+        if (llvm::StringRef(t).trim().empty())
+            failed = true;
+        return t;
     }
 
     // the type as the code would write it: size_t, not glibc's __size_t
@@ -493,8 +504,18 @@ class Conditional : public MatchFinder::MatchCallback
     {
         // these end at their last token: a '}' or, for a declaration, the ';'
         if (isa<IfStmt>(s) || isa<CompoundStmt>(s) || isa<SwitchStmt>(s) ||
-            isa<WhileStmt>(s) || isa<ForStmt>(s) || isa<DeclStmt>(s))
-            return Lexer::getLocForEndOfToken(s->getEndLoc(), 0, *sm, *lo);
+            isa<WhileStmt>(s) || isa<ForStmt>(s) || isa<DeclStmt>(s)) {
+            SourceLocation end =
+                Lexer::getLocForEndOfToken(s->getEndLoc(), 0, *sm, *lo);
+            // a body that is not a block ends at its own ';', after the last token
+            Token next;
+            if (!isa<DeclStmt>(s) &&
+                !Lexer::getRawToken(end, next, *sm, *lo, true) &&
+                next.is(tok::semi))
+                end =
+                    Lexer::getLocForEndOfToken(next.getLocation(), 0, *sm, *lo);
+            return end;
+        }
         return Lexer::findLocationAfterToken(s->getEndLoc(), tok::semi, *sm,
                                              *lo, false);
     }
@@ -514,7 +535,12 @@ class Conditional : public MatchFinder::MatchCallback
             note(*sm, op->getBeginLoc(), "the statement's end is in a macro");
             return;
         }
+        failed = false;
         std::string out = before + chain(op, sink, target, keep);
+        if (failed) {
+            note(*sm, op->getBeginLoc(), "a part comes from a macro expansion");
+            return;
+        }
         if (braces)
             out = "{\n" + out + "\n}";
         edits.add(*sm, CharSourceRange::getCharRange(s->getBeginLoc(), end),
@@ -776,6 +802,10 @@ class Conditional : public MatchFinder::MatchCallback
             return;
         }
         QualType t = converted_type(op);
+        if (auto *et = t->getAs<EnumType>();
+            et && !et->getDecl()->getIdentifier())
+            t = et->getDecl()
+                    ->getIntegerType(); // an unnamed enum has no name to declare a local with
         if (!scalar(t)) {
             note(*sm, op->getBeginLoc(), "not a scalar type");
             return;
@@ -791,6 +821,7 @@ class Conditional : public MatchFinder::MatchCallback
             return;
         }
         std::string name = temporary(op, s);
+        failed = false;
         std::string before =
             spelled(t, name) + ";\n" +
             chain(
@@ -798,6 +829,10 @@ class Conditional : public MatchFinder::MatchCallback
                 [&](const std::string &x) { return name + " = " + x + ";"; },
                 t) +
             "\n";
+        if (failed) {
+            note(*sm, op->getBeginLoc(), "a part comes from a macro expansion");
+            return;
+        }
         // the operator, with the parentheses written round it
         SourceRange r = op->getSourceRange();
         auto ps = ctx->getParents(*op);
@@ -839,8 +874,9 @@ class Conditional : public MatchFinder::MatchCallback
     SourceManager *sm = nullptr;
     const LangOptions *lo = nullptr;
     std::map<std::string, std::set<std::string>> reserved; // by function
-    std::set<std::pair<std::string, unsigned>>
-        done; // operators seen (InitListExpr has two forms)
+    std::set<std::pair<std::string, unsigned>> done;
+    bool failed =
+        false; // a part's text could not be read: the rewrite is not made // operators seen (InitListExpr has two forms)
 };
 
 // named-casts --------------------------------------------------------------
