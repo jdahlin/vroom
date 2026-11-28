@@ -1146,7 +1146,7 @@ analysis_result semantic_analysis::defer_or_define_member(uint32_t m,
                                   tokens.identifier(name));
         if (v && entity_table[v].kind == entity_kind::variable &&
             (entity_table[v].constexpr_ ||
-             (entity_table[v].type.cv() & cv_const)))
+             (cv_of(type_table, entity_table[v].type) & cv_const)))
             now = true;
     }
     if (now) {

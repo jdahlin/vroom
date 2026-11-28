@@ -60,7 +60,8 @@ semantic_analysis::out_of_class_variable_member(SyntaxRef declaration,
     SyntaxTail parts(declaration, leading_gnu_attributes(declaration));
     if (parts.size() != 3 || !parts[0].is(syntax_kind::decl_specifier_seq) ||
         !parts[1].is(syntax_kind::init_declarator, syntax_kind::qualified_id,
-                     syntax_kind::ptr_declarator))
+                     syntax_kind::ptr_declarator,
+                     syntax_kind::noptr_declarator))
         return 0;
     auto item = parts[1];
     auto q = item;
@@ -72,6 +73,10 @@ semantic_analysis::out_of_class_variable_member(SyntaxRef declaration,
     /* (behind ptr-operators: T *S<T>::m) */
     while (q.is(syntax_kind::ptr_declarator) && q.size())
         q = q[q.size() - 1];
+    /* (an array: S<T>::m[], S<T>::m[N]) */
+    if (q.is(syntax_kind::noptr_declarator) && q.size() >= 3 && q[0] &&
+        q[1].is(preprocessing_op_or_punc::LEFT_BRACKET))
+        q = q[0];
     if (!q.is(syntax_kind::qualified_id))
         return 0;
     if (q.size() != 2 || !q[0].is(syntax_kind::nested_name_specifier) ||
