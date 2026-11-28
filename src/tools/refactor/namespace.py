@@ -25,7 +25,7 @@ SRC = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))
 
 # MODULE: (namespace, prefixes, directories and headers relative to src/)
 MODULES = {
-    'ld': ('ld', ['ld_'], ['ld/']),
+    'ld': ('ld', ['ld_'], ['ld/', 'include/ld/']),
     'as': ('as', ['as_'], ['as/', 'include/as/']),
     'obj': ('obj', ['obj_'], ['obj/', 'include/obj/']),
     'vir': ('vir', ['vir_'], ['vir/', 'include/vir/']),
@@ -88,6 +88,35 @@ def make_map(module, decls_path):
 INCLUDE = re.compile(r'^\s*#\s*(include|pragma once|ifndef|define|if|endif|else|elif)\b')
 
 
+def brace_depth(line, depth, in_comment):
+    """The brace depth after LINE, outside comments, strings and characters."""
+    i, n = 0, len(line)
+    if line.lstrip().startswith('#'):
+        return depth, in_comment
+    while i < n:
+        c = line[i]
+        if in_comment:
+            if line.startswith('*/', i):
+                in_comment = False
+                i += 1
+        elif line.startswith('//', i):
+            break
+        elif line.startswith('/*', i):
+            in_comment = True
+            i += 1
+        elif c in '"\'':
+            j = i + 1
+            while j < n and line[j] != c:
+                j += 2 if line[j] == '\\' else 1
+            i = j
+        elif c == '{':
+            depth += 1
+        elif c == '}':
+            depth -= 1
+        i += 1
+    return depth, in_comment
+
+
 def wrap_file(path, ns):
     with open(path) as f:
         text = f.read()
@@ -120,6 +149,18 @@ def wrap_file(path, ns):
     guarded = text.lstrip().startswith(('#ifndef', '/*')) and re.search(r'^#ifndef \w+_H\w*\s*\n#define', text, re.M)
     if guarded and lines[end - 1].strip().startswith('#endif'):
         end -= 1
+    # a header included after code at top level would land inside the
+    # namespace: close it around the include and open it again
+    late_header = re.compile(r'^\s*#\s*include\s*(<[^>]+>|"[^"]+\.h")')
+    depth, in_comment, out = 0, False, []
+    for k, line in enumerate(lines[start:end], start):
+        if depth == 0 and not in_comment and late_header.match(line):
+            out += [f'}} // namespace {ns}', line, f'namespace {ns} {{']
+        else:
+            out.append(line)
+        depth, in_comment = brace_depth(line, depth, in_comment)
+    lines[start:end] = out
+    end = start + len(out)
     lines[end:end] = ['', f'}} // namespace {ns}']
     lines[start:start] = ['', f'namespace {ns} {{']
     with open(path, 'w') as f:

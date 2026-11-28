@@ -306,7 +306,10 @@ def tidy(args):
         msg = (f'refactor: clang-tidy {args.checks} on {" ".join(args.paths) or "src"}\n\n'
                f'Made by\n\n    {line}\n\nrerun it after a rebase instead of merging.  '
                f'Checked: build, symbols, vcc-same.py, vcc-ctests.py.\n')
-        must(['git', 'commit', '-q', '-a', '-m', msg], cwd=R)
+        # the pre-commit hook may reformat a line clang-format left and abort
+        # the commit: take its edits and commit again (the hook checks again)
+        if run(['git', 'commit', '-q', '-a', '-m', msg], cwd=R).returncode:
+            must(['git', 'commit', '-q', '-a', '-m', msg], cwd=R)
 
 
 def main():
