@@ -1599,8 +1599,12 @@ class RenameMacros : public PPCallbacks
         auto *mi = md->getMacroInfo();
         if (!edits.may_edit(sm, mi->getDefinitionLoc()))
             return;
-        if (auto *n = map.find(name.getIdentifierInfo()->getName()))
-            put(name, *n);
+        // a macro's own name stays: `#define lex_find find_scalar` is an alias,
+        // and the uses that go through it are its
+        if (map.find(name.getIdentifierInfo()->getName()))
+            note(
+                sm, name.getLocation(),
+                "a macro has the name of a renamed declaration: left as it is");
         const Token *prev = nullptr;
         for (const Token &t : mi->tokens()) {
             if (t.is(tok::hashhash) && prev && prev->getIdentifierInfo())

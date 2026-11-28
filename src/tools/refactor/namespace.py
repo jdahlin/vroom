@@ -27,7 +27,8 @@ SRC = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))
 MODULES = {
     'ld': ('ld', ['ld_'], ['ld/', 'include/ld/', 'platform/win/pe-', 'platform/darwin/macho-linker', 'arch/a64/ld/', 'arch/x64/ld/']),
     'as': ('as', ['as_'], ['as/', 'include/as/']),
-    'obj': ('obj', ['obj_'], ['obj/', 'include/obj/']),
+    'obj': ('obj', ['obj_'], ['obj/', 'include/obj/', 'arch/a64/obj/', 'arch/x64/obj/', 'platform/linux/elf',
+                              'platform/win/coff', 'platform/win/unwind']),
     'vir': ('vir', ['vir_'], ['vir/', 'include/vir/']),
     'pp': ('pp', ['pp_'], ['frontend/pp/', 'include/frontend/pp/']),
     'lex': ('lex', ['lex_'], ['frontend/lex/', 'include/frontend/lex/']),
@@ -206,15 +207,27 @@ def wrap_file(path, ns):
     return True
 
 
+def assembly_includes():
+    """The headers an assembly file includes: C++ must not reach them."""
+    out = set()
+    for dirpath, _, files in os.walk(SRC):
+        for name in files:
+            if name.endswith(('.S', '.s')):
+                for m in re.finditer(r'^\s*#\s*include\s*"([^"]+)"', open(os.path.join(dirpath, name)).read(), re.M):
+                    out.add(os.path.normpath(os.path.join(dirpath, m.group(1))))
+    return out
+
+
 def wrap(module):
     ns, _, dirs = MODULES[module]
     n = 0
+    asm = assembly_includes()
     for dirpath, _, files in os.walk(SRC):
         for name in sorted(files):
             path = os.path.join(dirpath, name)
             rel = os.path.relpath(path, SRC)
             if (name.endswith(('.cpp', '.h', '.inc')) and any(rel.startswith(d) for d in dirs)
-                    and not rel.startswith('test/') and wrap_file(path, ns)):
+                    and not rel.startswith('test/') and os.path.normpath(path) not in asm and wrap_file(path, ns)):
                 n += 1
     print(f'namespace.py: {n} files of {module} wrapped in namespace {ns}', file=sys.stderr)
 
