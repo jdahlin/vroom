@@ -76,7 +76,7 @@ def sh(cmd, timeout):
 
 def build_and_run(cc, src, std, tmp, compile_only, timeout):
     """(status, detail) for one compiler: cc is 'clang' or a vpp path."""
-    base = os.path.join(tmp, re.sub(r'[^A-Za-z0-9_.]', '_', os.path.relpath(src, TS)))
+    base = os.path.join(tmp, os.path.relpath(src, TS).replace('/', '__'))
     obj, exe = base + '.o', base + '.exe'
     flags = ['-x', 'c++', f'-std={std}'] + FLAGS + ['-O1']
     if cc == 'clang':
