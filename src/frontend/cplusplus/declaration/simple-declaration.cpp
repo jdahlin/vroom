@@ -1979,7 +1979,7 @@ analysis_result semantic_analysis::declare_with_initializer(
                                        declared_entity);
         if (r == analysis_result::well_formed && !var_inst)
             current_scope = m.qualifier;
-    } else if (m.qualifier && !initialized && s.constexpr_ &&
+    } else if (m.qualifier && !initialized &&
                tokens.files.behavior.edition >=
                    standard_edition::cplusplus_17 &&
                constexpr_member_redeclaration(m)) {

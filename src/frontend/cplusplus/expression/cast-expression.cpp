@@ -945,9 +945,13 @@ analysis_result semantic_analysis::reference_cast(SyntaxRef at,
             return not_supported_because(
                 at, "expr.cast",
                 "a prvalue cast to a reference without a temporary");
+        /* [expr.reinterpret.cast]/11: "A glvalue of type T1 can be cast to
+           the type 'reference to T2'", an xvalue too, whether the
+           reference is an lvalue reference or not */
         bool xvalue_ok =
             m.category == value_category::xvalue &&
-            (!lvalue_reference || (to_const && (kinds & cast_static)));
+            (!lvalue_reference || (to_const && (kinds & cast_static)) ||
+             kinds == cast_reinterpret);
         if (lvalue_reference && m.category != value_category::lvalue &&
             !xvalue_ok) {
             if (kinds == cast_static)
