@@ -503,6 +503,14 @@ static llvm::cl::opt<std::string> module_files(
     "module-files",
     llvm::cl::desc("rename: the files the namespace will wrap (regex)"),
     llvm::cl::init("^$"), llvm::cl::cat(category));
+// a file the namespace will wrap; arch/a64/ld/../../../ld/x.h is ld/x.h
+static bool in_module_files(llvm::StringRef name)
+{
+    llvm::SmallString<256> p(name);
+    llvm::sys::path::remove_dots(p, true);
+    return llvm::Regex(module_files).match(p);
+}
+
 static llvm::cl::opt<std::string>
     map_file("map", llvm::cl::desc("rename map: OLD NEW per line"),
              llvm::cl::cat(category));
@@ -555,8 +563,43 @@ class Rename : public MatchFinder::MatchCallback
         auto &sm = *m.SourceManager;
         if (auto *d = m.Nodes.getNodeAs<NamedDecl>("decl")) {
             auto *n = d->getIdentifier() ? map.find(d->getName()) : nullptr;
-            if (n)
-                name_at(sm, d->getLocation(), last_component(*n), d->getName());
+            if (!n)
+                return;
+            SourceLocation at = d->getLocation();
+            if (!at.isMacroID() &&
+                !in_module_files(sm.getFilename(sm.getExpansionLoc(at))) &&
+                edits.may_edit(sm, at)) {
+                // a declaration outside the module's files stays outside the
+                // namespace: a forward declaration moves into one of its own
+                auto *tag = dyn_cast<TagDecl>(d);
+                auto i = n->rfind("::");
+                if (tag && !tag->isThisDeclarationADefinition() &&
+                    i != std::string::npos && !tag->getBeginLoc().isMacroID()) {
+                    auto &lo = m.Context->getLangOpts();
+                    SourceLocation end = Lexer::findLocationAfterToken(
+                        tag->getEndLoc(), tok::semi, sm, lo, false);
+                    if (end.isValid()) {
+                        const char *kw = "struct";
+                        if (tag->isUnion())
+                            kw = "union";
+                        edits.add(sm,
+                                  CharSourceRange::getCharRange(
+                                      tag->getBeginLoc(), end),
+                                  "namespace " + n->substr(0, i) + " { " + kw +
+                                      " " + n->substr(i + 2) + "; }");
+                        return;
+                    }
+                }
+                if (i != std::string::npos) {
+                    note(
+                        sm, at,
+                        ("'" + d->getName() +
+                         "' is declared outside its module: include the header")
+                            .str());
+                    return;
+                }
+            }
+            name_at(sm, at, last_component(*n), d->getName());
             return;
         }
         if (auto *v = m.Nodes.getNodeAs<VarDecl>("local")) {
@@ -644,7 +687,7 @@ class Rename : public MatchFinder::MatchCallback
         std::string text = "namespace " + now.substr(0, i) + " { " + kw + " " +
                            now.substr(i + 2) + "; }\n";
         // in a file the namespace will wrap, the plain declaration ends up inside it
-        if (llvm::Regex(module_files).match(sm.getFilename(at)))
+        if (in_module_files(sm.getFilename(at)))
             text = std::string(kw) + " " + now.substr(i + 2) + ";\n";
         auto key =
             std::make_pair(sm.getFilename(at).str(), sm.getFileOffset(at));
