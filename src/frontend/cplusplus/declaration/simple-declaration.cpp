@@ -1055,6 +1055,14 @@ semantic_analysis::function_definition(FunctionDefinition definition)
         return not_supported_because(
             n, "dcl.fct.def.general",
             "a function definition with only attributes");
+    /* [dcl.attr.grammar]/4: an attribute leading_gnu_attributes did not
+       pass over appertains to the function, and there are no rules for
+       what it changes */
+    if (tail[0].is(syntax_kind::attribute_specifier_seq,
+                   syntax_kind::attribute_specifier))
+        return not_supported_because(
+            n, "dcl.attr",
+            "leading attributes that are not ones without effect");
     if (!tail[0].is(syntax_kind::decl_specifier_seq))
         /* [class.mem]/12: a constructor or destructor (or a conversion
            function) defined outside its class */
@@ -2040,10 +2048,18 @@ analysis_result semantic_analysis::declare_with_initializer(
     if (r == analysis_result::well_formed && placeholder &&
         kind == entity_kind::function)
         entity_table[declared_entity].placeholder_return = true;
-    if (r == analysis_result::well_formed && typedef_alignment &&
-        entity_table[declared_entity].kind == entity_kind::typedef_name)
-        entity_table[declared_entity].set(&entity_details::alignment,
-                                          typedef_alignment);
+    if (r == analysis_result::well_formed && typedef_alignment) {
+        /* [dcl.typedef]/3: a typedef-name redeclaring a class's or
+           enumeration's own name declares no entity of its own: its
+           aligned is kept beside the type's */
+        entity &named = entity_table[declared_entity];
+        if (named.kind == entity_kind::typedef_name)
+            named.set(&entity_details::alignment, typedef_alignment);
+        else if (named.kind == entity_kind::class_type ||
+                 named.kind == entity_kind::enumeration)
+            named.set(&entity_details::self_typedef_alignment,
+                      typedef_alignment);
+    }
     if (r == analysis_result::well_formed && !s.typedef_ &&
         (aligned || gnu_flags || object_alignment)) {
         entity &x = entity_table[declared_entity];
@@ -2086,6 +2102,9 @@ analysis_result semantic_analysis::declare_with_initializer(
             x.set(&entity_details::gnu_cleanup, cleanup_function);
         }
         x.gnu_flags |= gnu_flags;
+        uint32_t enable_if = enable_if_joined(s.enable_if, m.enable_if);
+        if (enable_if)
+            x.set(&entity_details::enable_if, enable_if);
         if (gnu_flags & (gnu_constructor | gnu_destructor))
             x.set(&entity_details::gnu_priority, gnu_priority);
         if (section)

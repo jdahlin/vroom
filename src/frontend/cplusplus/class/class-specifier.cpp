@@ -2354,6 +2354,7 @@ analysis_result semantic_analysis::member_declarator(
         return not_supported_because(declaration, "dcl.align",
                                      "a member alignment above 2^28");
     m.gnu_flags |= s.gnu_flags;
+    m.enable_if = enable_if_joined(s.enable_if, m.enable_if);
     if (!m.section)
         m.section = s.section;
     /* [ext:gnu_asm_labels] a member's: not yet */
@@ -2555,6 +2556,10 @@ analysis_result semantic_analysis::member_declarator(
             if (!same_parameters(type_table, x.type.unqualified(),
                                  type.unqualified()))
                 continue;
+            /* [ext:gnu_attributes] [impl.clang] a function with clang's
+               enable_if is another than one without */
+            if ((x.gnu_flags ^ m.gnu_flags) & gnu_enable_if)
+                continue;
             /* conversion functions to different types have different
                names ([class.conv.fct]/1), here one */
             if (m.conversion_function && x.type != type)
@@ -2666,8 +2671,11 @@ analysis_result semantic_analysis::member_declarator(
         entity_table[e].defined = definition;
         /* [ext:gnu_attributes] its symbol's */
         entity_table[e].gnu_flags |=
-            m.gnu_flags & (gnu_function_symbol_flags | gnu_inline_flags);
+            m.gnu_flags &
+            (gnu_function_symbol_flags | gnu_inline_flags | gnu_enable_if);
         entity_table[e].abi_tag = m.abi_tag;
+        if (m.enable_if)
+            entity_table[e].set(&entity_details::enable_if, m.enable_if);
         diagnose_if_declared(declaration, e);
         if (m.operator_function) {
             entity_table[e].operator_function = true;

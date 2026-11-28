@@ -934,7 +934,9 @@ analysis_result semantic_analysis::special_member_declarator(
     x.nonstatic_member = true;
     x.special = kind;
     /* [ext:gnu_attributes] its symbol's */
-    x.gnu_flags = m.gnu_flags & gnu_function_symbol_flags;
+    x.gnu_flags = m.gnu_flags & (gnu_function_symbol_flags | gnu_enable_if);
+    if (m.enable_if)
+        x.set(&entity_details::enable_if, m.enable_if);
     x.abi_tag = m.abi_tag;
     x.explicit_ = explicit_specified;
     /* [class.mfct]/1: defined in its class, an inline member function;

@@ -895,6 +895,11 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
                 index = &a;
             }
             bool object = base->category == value_category::lvalue;
+            /* clang: a lane of a vector rvalue is an xvalue
+               (expression_meaning::xvalue_lane) */
+            uint8_t rvalue_cv = 0;
+            if (base->category == value_category::xvalue)
+                rvalue_cv = static_cast<uint8_t>(base->type.cv());
             if (!object)
                 VTRY_SET(r, operand_value(n, *base));
             VTRY_SET(r, operand_value(n, *index));
@@ -903,13 +908,6 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
                 return not_supported_because(
                     n, "ext.gnu",
                     "a vector or array subscript that is not of integral type");
-            /* clang: a lane of a prvalue vector is an xvalue, which the
-               prvalue made here is not; only an operand's value is the same */
-            if (!object && unevaluated)
-                return not_supported_because(
-                    n, "ext.gnu",
-                    "a subscript of a prvalue vector in an unevaluated "
-                    "operand");
             qualified_type lane = type_table[base->type.unqualified()].operand;
             lane = qualified_type::make(lane.unqualified(), base->type.cv());
             constness evaluation = constness::not_constant;
@@ -918,6 +916,8 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
             m.category = value_category::prvalue;
             if (object)
                 m.category = value_category::lvalue;
+            m.xvalue_lane = !object;
+            m.xvalue_lane_cv = rvalue_cv;
             m.evaluation = evaluation;
             m.beyond_integral_constant = true;
             m.node = expression_node(semantic_kind::subscript, m,

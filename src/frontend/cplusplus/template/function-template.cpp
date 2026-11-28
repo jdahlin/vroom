@@ -204,7 +204,8 @@ semantic_analysis::function_template_definition(SyntaxRef n,
             n, "temp.fct", "a function template with C language linkage");
     uint32_t gnu_flags = 0;
     token_index abi_tag = 0;
-    VTRY_SET(r, function_template_attributes(n, s, m, gnu_inline_flags,
+    VTRY_SET(r, function_template_attributes(n, s, m,
+                                             gnu_inline_flags | gnu_enable_if,
                                              "temp.fct", gnu_flags, abi_tag));
     /* [dcl.fct.default]/4: the trailing parameters with a default
        argument */
@@ -331,8 +332,12 @@ semantic_analysis::function_template_definition(SyntaxRef n,
            expressions involving template parameters"; one that is not is
            another template of the name, an overload ([temp.over]) */
         const function_template f = function_templates[g];
-        bool same = equivalent_template(
-            f, n, first, static_cast<uint32_t>(parameters.size()), type);
+        /* [ext:gnu_attributes] [impl.clang] one with clang's enable_if is
+           another template than one without */
+        bool same =
+            !((f.gnu_flags ^ gnu_flags) & gnu_enable_if) &&
+            equivalent_template(f, n, first,
+                                static_cast<uint32_t>(parameters.size()), type);
         /* [namespace.udecl]/13: one a using-declaration introduced joins
            the overload set with this one unless they are equivalent */
         if (same && entity_table[f.entity].enclosing != outer)
@@ -426,6 +431,7 @@ semantic_analysis::function_template_definition(SyntaxRef n,
     function_template record = new_template(
         name, outer, n, index, first, static_cast<uint32_t>(parameters.size()));
     record.gnu_flags = gnu_flags;
+    record.enable_if = enable_if_joined(s.enable_if, m.enable_if);
     record.hidden_friend = s.friend_ && defines;
     record.abi_tag = abi_tag;
     record.default_arguments = defaults;

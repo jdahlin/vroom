@@ -495,7 +495,6 @@ types SemaCXX/constexpr-builtin-bit-cast.cpp -std=c++2a: 355:37: `one ( ) . x [ 
 types SemaCXX/constexpr-late-instantiation.cpp -std=c++14: 36:24: `f ( )` is not the constant 0ULL
 types SemaCXX/constexpr-late-instantiation.cpp -std=c++20: 36:24: `f ( )` is not the constant 0ULL
 types SemaCXX/constexpr-late-instantiation.cpp -std=c++2c: 36:24: `f ( )` is not the constant 0ULL
-types SemaCXX/constexpr-vectors.cpp -Wno-uninitialized -std=c++14: 849:72: `ShiftVec ( FourCharsVecSize { 1 , 0 , 0 , 0 } , 8 ) [ 1 ]` is no `char`
 types SemaCXX/decltype.cpp -std=c++17 -Wno-c99-designator: 260:36: `C :: XBitMask < 0 >` is no `::vcc_claim::lvalue_reference_to<::vcc_claim::const_<int>>`
 types SemaCXX/embed-init-list.cpp -std=gnu++17 -Wno-c++26-extensions: 105:41: `returned ( ) . size == 2` is not the constant 1ULL
 types SemaCXX/embed-init-list.cpp -std=gnu++17 -Wno-c++26-extensions: 98:48: `functional_cast ( ) . size == 2` is not the constant 1ULL
@@ -599,7 +598,6 @@ verdict CXX/temp/temp.spec/func.spec.cpp -std=c++17: ill-formed for us, accepted
 verdict CXX/temp/temp.spec/temp.expl.spec/p14-23.cpp -std=c++20: ill-formed for us, accepted by clang: line 32 (4 declarations)
 verdict SemaCXX/MicrosoftCompatibilityNoExceptions.cpp -std=gnu++17 -fms-compatibility: ill-formed for us, accepted by clang: line 7 (1 declarations)
 verdict SemaCXX/ast-print.cpp -std=gnu++11: ill-formed for us, accepted by clang: line 266 (1 declarations)
-verdict SemaCXX/attr-aligned.cpp -std=c++11: ill-formed for us, accepted by clang: line 5 (2 declarations)
 verdict SemaCXX/builtin-assume-aligned.cpp -std=c++11: ill-formed for us, accepted by clang: line 12 (6 declarations)
 verdict SemaCXX/builtin-assume-aligned.cpp -std=c++26: ill-formed for us, accepted by clang: line 12 (10 declarations)
 verdict SemaCXX/builtin-bswapg.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 4 (7 declarations)
@@ -643,8 +641,6 @@ verdict SemaCXX/cxx2b-consteval-propagate.cpp -std=c++2b -Wno-unused-value: ill-
 verdict SemaCXX/cxx2c-pack-indexing.cpp -std=c++2c: ill-formed for us, accepted by clang: line 33 (4 declarations)
 verdict SemaCXX/deduced-return-type-cxx14.cpp -std=c++23 -DDELAYED_TEMPLATE_PARSING: ill-formed for us, accepted by clang: line 154 (1 declarations)
 verdict SemaCXX/deduced-return-type-cxx14.cpp -std=c++23: ill-formed for us, accepted by clang: line 154 (1 declarations)
-verdict SemaCXX/diagnose_if.cpp -std=c++14: ill-formed for us, accepted by clang: line 303 (1 declarations)
-verdict SemaCXX/diagnose_if.cpp -std=c++20: ill-formed for us, accepted by clang: line 303 (1 declarations)
 verdict SemaCXX/embed-init-list.cpp -std=gnu++17 -Wno-c++26-extensions: ill-formed for us, accepted by clang: line 174 (2 declarations)
 verdict SemaCXX/ext-int-vector.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 30 (6 declarations)
 verdict SemaCXX/ext-int.cpp -std=gnu++17 -Wimplicit-int-conversion -Wno-unused -Wunevaluated-expression: ill-formed for us, accepted by clang: line 133 (1 declarations)

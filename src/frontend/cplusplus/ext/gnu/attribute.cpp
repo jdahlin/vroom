@@ -912,6 +912,7 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
                 return not_supported_because(
                     at, "ext.gnu",
                     "an enable_if condition that is not constant true");
+            VTRY_SET(r, enable_if_condition_added(condition, g.enable_if));
             g.flags |= gnu_enable_if;
             continue;
         }
@@ -1285,6 +1286,136 @@ analysis_result semantic_analysis::gnu_mode_type(SyntaxRef at, token_index mode,
     return analysis_result::well_formed;
 }
 
+/*
+ * [impl.clang] clang mangles an enable_if condition as the expression
+ * written (__enable_if__(1, "") is Li1E): its terms in prefix order,
+ * [abi:expressions]' order.  Parentheses are not mangled; sizeof and
+ * alignof of what is no template parameter's are their values, of type
+ * bool where converted to bool (boolean).
+ */
+analysis_result semantic_analysis::enable_if_condition_terms(SyntaxElement e,
+                                                             bool boolean)
+{
+    enable_if_term term;
+    SyntaxElement operands[3];
+    uint32_t count = 0;
+    bool valued = false, size_or_alignment = false;
+    /* the operands converted to bool, a bit each */
+    uint32_t boolean_operands = 0;
+    if (e.is(syntax_kind::primary_expression) && e.size() == 3 &&
+        e[0].is(preprocessing_op_or_punc::LEFT_PARENTHESIS))
+        return enable_if_condition_terms(e[1], boolean);
+    if (e.is(syntax_kind::unary_expression) &&
+        (e[0].is(standard_keyword::sizeof_) ||
+         e[0].is(standard_keyword::alignof_))) {
+        valued = true;
+        size_or_alignment = true;
+    } else if (e.is(syntax_kind::unary_expression) && e.size() == 2) {
+        if (e[0].is(preprocessing_op_or_punc::EXCLAMATION))
+            boolean_operands = 1;
+        term.kind = enable_if_term_kind::prefix_operator;
+        term.op = e[0];
+        operands[count++] = e[1];
+    } else if (e.is(syntax_kind::conditional_expression) && e.size() == 5) {
+        term.kind = enable_if_term_kind::conditional;
+        boolean_operands = 1;
+        operands[count++] = e[0];
+        operands[count++] = e[2];
+        operands[count++] = e[4];
+    } else if (!e.is_token() && e.size() == 3 &&
+               (e.is(syntax_kind::additive_expression,
+                     syntax_kind::multiplicative_expression,
+                     syntax_kind::shift_expression,
+                     syntax_kind::relational_expression,
+                     syntax_kind::equality_expression) ||
+                e.is(syntax_kind::and_expression,
+                     syntax_kind::exclusive_or_expression,
+                     syntax_kind::inclusive_or_expression,
+                     syntax_kind::logical_and_expression,
+                     syntax_kind::logical_or_expression))) {
+        term.kind = enable_if_term_kind::binary_operator;
+        term.op = e[1];
+        if (e.is(syntax_kind::logical_and_expression,
+                 syntax_kind::logical_or_expression))
+            boolean_operands = 3;
+        operands[count++] = e[0];
+        operands[count++] = e[2];
+    } else if (e.is_token() || e.is(syntax_kind::qualified_id)) {
+        /* a literal or a name */
+        valued = true;
+    }
+    if (valued) {
+        expression_meaning m;
+        unevaluated++;
+        analysis_result r = expression(e, m);
+        unevaluated--;
+        if (r != analysis_result::well_formed)
+            return r;
+        const struct type record = type_table[m.type.unqualified()];
+        bool integral = record.kind == type_kind::fundamental &&
+                        fundamental_type_is_integral(record.fundamental);
+        bool enumeration = record.kind == type_kind::enumeration;
+        if (m.entity &&
+            (entity_table[m.entity].kind == entity_kind::variable ||
+             entity_table[m.entity].kind == entity_kind::function)) {
+            term.kind = enable_if_term_kind::external;
+            term.entity = m.entity;
+        } else if (m.category == value_category::prvalue &&
+                   m.evaluation == constness::constant &&
+                   (integral || enumeration)) {
+            term.kind = enable_if_term_kind::literal;
+            term.type = qualified_type::make(m.type.unqualified(), cv_none);
+            fundamental_type held = record.fundamental;
+            if (enumeration)
+                held =
+                    entity_table[enumeration_of(m.type)].details().underlying;
+            __int128 value =
+                integer_value(tokens.files.behavior, held, m.value);
+            if (size_or_alignment && boolean) {
+                term.type = qualified_type::make(
+                    type_table.fundamental(fundamental_type::bool_), cv_none);
+                value = value != 0;
+            }
+            term.negative = value < 0;
+            if (term.negative)
+                value = -value;
+            term.value = static_cast<uint64_t>(value);
+        }
+    }
+    enable_if_terms.append(term);
+    for (uint32_t i = 0; i < count; i++) {
+        VTRY(r,
+             enable_if_condition_terms(operands[i], boolean_operands >> i & 1));
+    }
+    return analysis_result::well_formed;
+}
+
+analysis_result
+semantic_analysis::enable_if_condition_added(SyntaxElement condition,
+                                             uint32_t &chain)
+{
+    enable_if_condition added;
+    added.previous = chain;
+    added.first = static_cast<uint32_t>(enable_if_terms.size());
+    VTRY(r, enable_if_condition_terms(condition, true));
+    added.count = static_cast<uint32_t>(enable_if_terms.size()) - added.first;
+    enable_if_chains.append(added);
+    chain = static_cast<uint32_t>(enable_if_chains.size());
+    return analysis_result::well_formed;
+}
+
+uint32_t semantic_analysis::enable_if_joined(uint32_t first, uint32_t second)
+{
+    if (!first)
+        return second;
+    if (!second || first == second)
+        return first;
+    enable_if_condition added = enable_if_chains[second - 1];
+    added.previous = enable_if_joined(first, added.previous);
+    enable_if_chains.append(added);
+    return static_cast<uint32_t>(enable_if_chains.size());
+}
+
 /* ... of a declarator, and among (or before) a decl-specifier-seq */
 analysis_result
 semantic_analysis::gnu_attribute_specifier(SyntaxRef n, declarator_meaning &m)
@@ -1302,9 +1433,11 @@ semantic_analysis::gnu_attribute_specifier(SyntaxRef n, declarator_meaning &m)
         tokens.files.behavior.has(extension::clang_ext_vector_type);
     g.priority = m.gnu_priority;
     g.cleanup = m.gnu_cleanup;
+    g.enable_if = m.enable_if;
     analysis_result r = gnu_attribute_specifier(n, g);
     m.gnu_priority = g.priority;
     m.gnu_cleanup = g.cleanup;
+    m.enable_if = g.enable_if;
     m.mode = g.mode;
     m.vector_bytes = g.vector_bytes;
     m.ext_vector = g.ext_vector;
@@ -1325,6 +1458,7 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
     g.abi_tag = s.abi_tag;
     g.priority = s.gnu_priority;
     g.cleanup = s.gnu_cleanup;
+    g.enable_if = s.enable_if;
     g.ext_vector = s.ext_vector;
     g.ext_vector.allowed =
         s.ext_vector.allowed &&
@@ -1335,6 +1469,7 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
     s.ext_vector = g.ext_vector;
     s.gnu_priority = g.priority;
     s.gnu_cleanup = g.cleanup;
+    s.enable_if = g.enable_if;
     if (g.mode || (g.vector_bytes && !s.vector_size_allowed))
         /* the mode of a decl-specifier's attribute, and vector_size outside
            the decl-specifier-seq: not analysed */

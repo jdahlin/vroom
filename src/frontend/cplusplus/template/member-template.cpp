@@ -194,7 +194,8 @@ analysis_result semantic_analysis::member_function_template(
         function_cv |= cv_const;
     uint32_t gnu_flags = 0;
     token_index abi_tag = 0;
-    VTRY_SET(r, function_template_attributes(n, s, m, gnu_inline_flags,
+    VTRY_SET(r, function_template_attributes(n, s, m,
+                                             gnu_inline_flags | gnu_enable_if,
                                              "temp.mem", gnu_flags, abi_tag));
     uint32_t name = tokens.identifier(m.id);
     /* [temp.over]/1: other member function templates of the name are
@@ -287,6 +288,7 @@ analysis_result semantic_analysis::member_function_template(
             record.default_arguments++;
     }
     record.gnu_flags = gnu_flags;
+    record.enable_if = enable_if_joined(s.enable_if, m.enable_if);
     record.abi_tag = abi_tag;
     if (defines)
         record.definition = definition;

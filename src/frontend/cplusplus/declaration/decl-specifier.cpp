@@ -1530,6 +1530,8 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                 if (named)
                     k.alone++;
                 named = entity_table[e].type.unqualified();
+                s.typedef_aligned =
+                    entity_table[e].details().self_typedef_alignment;
                 named_at = t;
                 continue;
             }
@@ -2117,8 +2119,9 @@ analysis_result semantic_analysis::named_member_type(
                                    "the class in which it is declared",
                                    "class.access");
     /* [ext:gnu_attributes] a qualified typedef-name's aligned */
-    if (entity_table[e].kind == entity_kind::typedef_name &&
-        entity_table[e].details().alignment)
+    if ((entity_table[e].kind == entity_kind::typedef_name &&
+         entity_table[e].details().alignment) ||
+        entity_table[e].details().self_typedef_alignment)
         return not_supported_because(
             n, "ext.gnu", "a qualified typedef-name with an aligned attribute");
     used(t, e);
