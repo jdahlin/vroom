@@ -433,7 +433,11 @@ class c_lowering
             object,
             loop,
             switch_,
-            subobjects
+            subobjects,
+            /* a base or member the constructor has constructed: its
+               guard, cleared when the constructor is left normally
+               ([except.ctor]/3) */
+            constructed
         } kind = object;
         uint32_t symbol = 0;
         /* an object's type: a class or an array of classes */
@@ -473,6 +477,14 @@ class c_lowering
     uint32_t guard_object(uint32_t symbol, qualified_type object,
                           entity_index destructor, token_index at,
                           owned_array<uint32_t> &out);
+    uint32_t guard_subobject(uint32_t lvalue, qualified_type object,
+                             entity_index destructor, token_index at,
+                             owned_array<uint32_t> &out);
+    /* [except.ctor]/3: the constructor's member initializations, each
+       followed by the guard that destroys the base or member it made if
+       the constructor is left by an exception; the guards' count */
+    uint32_t member_initializations(uint32_t initializations,
+                                    owned_array<uint32_t> &out);
     uint32_t guard_temporary(qualified_type object, entity_index destructor,
                              token_index at);
     uint32_t guard_set(uint32_t guard, uint32_t temporary,
