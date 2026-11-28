@@ -258,6 +258,12 @@ class Conditional : public MatchFinder::MatchCallback
         }
         if (!edits.may_edit(*sm, op->getBeginLoc()))
             return;
+        {
+            SourceLocation at = op->getBeginLoc();
+            if (!done.insert({sm->getFilename(at).str(), sm->getFileOffset(at)})
+                     .second)
+                return;
+        }
         // the outermost operator of a chain only
         const Stmt *child = op;
         DynTypedNode up = parent(DynTypedNode::create(*op), child);
@@ -655,25 +661,31 @@ class Conditional : public MatchFinder::MatchCallback
                         base = fd->getParamDecl(k)->getName().str();
         // the enclosing function's text
         DynTypedNode node = DynTypedNode::create(*s);
-        std::string body;
+        std::string body, function_key;
         for (int depth = 0; depth < 200; depth++) {
             auto ps = ctx->getParents(node);
             if (ps.empty())
                 break;
             if (auto *fd = ps[0].get<FunctionDecl>()) {
                 body = text(fd->getSourceRange());
+                SourceLocation at = sm->getExpansionLoc(fd->getBeginLoc());
+                function_key = sm->getFilename(at).str() + ":" +
+                               std::to_string(sm->getFileOffset(at));
                 break;
             }
             node = ps[0];
         }
+        // the names taken in this function only, so every TU that sees the
+        // function (a header's) chooses the same names
+        auto &taken = reserved[function_key];
         std::string name = base;
         for (int k = 2;
              llvm::Regex("(^|[^A-Za-z0-9_])" + name + "([^A-Za-z0-9_]|$)")
                  .match(body) ||
-             reserved.count(name);
+             taken.count(name);
              k++)
             name = base + "_" + std::to_string(k);
-        reserved.insert(name);
+        taken.insert(name);
         return name;
     }
 
@@ -749,11 +761,13 @@ class Conditional : public MatchFinder::MatchCallback
         {
             const Stmt *child = op;
             DynTypedNode up = parent(DynTypedNode::create(*op), child);
-            if ((up.get<BinaryOperator>() || up.get<UnaryOperator>()) &&
-                op->getTrueExpr()->isIntegerConstantExpr(*ctx) &&
-                op->getFalseExpr()->isIntegerConstantExpr(*ctx)) {
+            // an operand of arithmetic or bitwise operators: a local would lose the
+            // range clang proves for the expression (narrowing, sign warnings)
+            auto *bo = up.get<BinaryOperator>();
+            if ((bo && !bo->isAssignmentOp() && !bo->isComparisonOp()) ||
+                up.get<UnaryOperator>()) {
                 note(*sm, op->getBeginLoc(),
-                     "a choice of two constants inside an expression");
+                     "an operand of an arithmetic or bitwise expression");
                 return;
             }
         }
@@ -824,7 +838,9 @@ class Conditional : public MatchFinder::MatchCallback
     ASTContext *ctx = nullptr;
     SourceManager *sm = nullptr;
     const LangOptions *lo = nullptr;
-    std::set<std::string> reserved;
+    std::map<std::string, std::set<std::string>> reserved; // by function
+    std::set<std::pair<std::string, unsigned>>
+        done; // operators seen (InitListExpr has two forms)
 };
 
 // named-casts --------------------------------------------------------------
