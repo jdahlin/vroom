@@ -1,0 +1,43 @@
+From 568e53095349c67040ae833b80485333ae4fedda Mon Sep 17 00:00:00 2001
+From: Johan Dahlin <jdahlin@gmail.com>
+Date: Sat, 28 Nov 2026 22:02:04 +0100
+Subject: [PATCH] port/task, lex: no return after an endless loop
+
+The return NULL was unreachable; the macro kept -Wunreachable-code-return
+quiet, nullptr does not.  Needed before modernize-use-nullptr.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/frontend/lex/lex.cpp | 2 +-
+ src/port/task.cpp        | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/src/frontend/lex/lex.cpp b/src/frontend/lex/lex.cpp
+index b1250c654..4711dce82 100644
+--- a/src/frontend/lex/lex.cpp
++++ b/src/frontend/lex/lex.cpp
+@@ -2386,7 +2386,7 @@ static void *lex_prefetch_thread_run(void *arg)
+             }
+         }
+     }
+-    return NULL;
++    /* not reached: the loop above never ends */
+ }
+ 
+ static void lex_prefetch_threads_start(void)
+diff --git a/src/port/task.cpp b/src/port/task.cpp
+index 848cf1062..ec99c3ae5 100644
+--- a/src/port/task.cpp
++++ b/src/port/task.cpp
+@@ -370,7 +370,7 @@ static void *thread_main(void *arg)
+         idle_top = t;
+         nidle++;
+     }
+-    return NULL;
++    /* not reached: the loop above never ends */
+ }
+ 
+ /* ---------------- loops ---------------- */
+-- 
+2.53.0
+

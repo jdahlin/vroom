@@ -37,6 +37,7 @@ make -C src compile-commands >/dev/null
 # struct spelling); conditional-to-if last, since it copies the other
 # rewrites' results into its if/else.
 step patch 01-unreachable-return.patch
+step patch 02-files-compile-alone.patch
 step tidy modernize-use-nullptr
 step tidy modernize-use-using
 step tidy google-readability-casting
