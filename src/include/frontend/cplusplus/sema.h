@@ -8433,6 +8433,7 @@ class semantic_analysis
        assigned bitwise: an rvalue is assigned by the bytes too */
     bool moved_bitwise(entity_index c);
     bool assigned_bitwise(entity_index c);
+    bool copied_bitwise(entity_index c);
     /* ---- [over.literal] literal operators (literal-operator.cpp) ---- */
     /* the name of the literal operator of the literal suffix identifier
        suffix, as an identifier number */

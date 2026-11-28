@@ -1233,6 +1233,37 @@ analysis_result semantic_analysis::overloaded_operator(
                 if (t == analysis_result::well_formed && none)
                     return analysis_result::well_formed;
             }
+            /* [class.copy.assign]/2, /9, [over.ics.rank]/3.2.3: a copy
+               assignment operator declared defaulted is no entity; where
+               it is trivial, a class's own lvalue or const right operand,
+               which a declared move assignment operator's X&& does not
+               bind, is copied by it: the built-in copy (class_assignment) */
+            bool only_moves = true;
+            for (const overload_candidate &k : candidates)
+                if (k.rewritten || k.reversed || k.template_index ||
+                    !move_assignment_operator(k.function, c))
+                    only_moves = false;
+            if (implicit_viable && declares_move && only_moves &&
+                entity_table[c].defaulted_copy_assignment &&
+                operands.size() == 2 &&
+                operands[1].type.unqualified() ==
+                    operands[0].type.unqualified() &&
+                (operands[1].category == value_category::lvalue ||
+                 (operands[1].type.cv() & cv_const)) &&
+                copied_bitwise(c))
+                return analysis_result::well_formed;
+            /* (a non-const rvalue of the class is bound better by the
+               declared move assignment operator's X&&, [over.ics.rank]
+               /3.2.3, than by the defaulted copy's const X&: that one is
+               no competitor) */
+            if (implicit_viable && declares_move &&
+                entity_table[c].defaulted_copy_assignment &&
+                operands.size() == 2 &&
+                operands[1].type.unqualified() ==
+                    operands[0].type.unqualified() &&
+                operands[1].category != value_category::lvalue &&
+                !(operands[1].type.cv() & cv_const))
+                implicit_viable = false;
             if (implicit_viable) {
                 /* (/7: one deleted for a const or reference member is a
                    candidate as the one a declared move deletes) */
