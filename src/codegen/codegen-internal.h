@@ -255,12 +255,31 @@ typedef struct virbuild_pass_switch {
    DWARF register frame_register (debug-unit.cpp's DW_AT_frame_base) */
 typedef struct codegen_debug_local {
     uint32_t symbol;
-    bool is_placed; /* offset is the lowering's, not yet the VIR walker's */
+    bool is_placed;   /* offset is the lowering's, not yet the VIR walker's */
+    bool is_indirect; /* the slot holds the object's address (a VLA, an
+                         over-aligned local, the caller's copy) */
     int64_t offset;
+    uint8_t base_register; /* offset is from this DWARF register, not the
+                              frame base (0: the frame base) */
+    uint32_t scope;        /* the block that declares it (0: the function) */
 } codegen_debug_local;
+/* a block of a function: its parent and, once printed, the line rows it
+   spans: [first_row, end_row), UINT32_MAX as end_row the function's end */
+typedef struct codegen_debug_scope {
+    uint32_t parent;
+    uint32_t first_row, end_row;
+    bool is_ranged;   /* it has rows of its own, apart from its siblings' */
+    bool has_objects; /* it or a block inside it declares something */
+} codegen_debug_scope;
+/* a statement's location, noted in the block it is in */
+typedef struct codegen_debug_position {
+    uint32_t scope, location;
+} codegen_debug_position;
 typedef struct codegen_debug_frame {
     uint8_t frame_register;
     uint32_t count;
+    uint32_t scope_count;        /* blocks, numbered from 1 */
+    codegen_debug_scope *scopes; /* [scope_count + 1] */
     codegen_debug_local locals[];
 } codegen_debug_frame;
 
@@ -551,6 +570,10 @@ typedef struct codegen_context {
     uint32_t debug_row_count, debug_row_capacity;
     codegen_debug_local *debug_locals; /* -g -O0: the function's so far */
     uint32_t debug_local_count, debug_local_capacity;
+    codegen_debug_scope *debug_scopes; /* [debug_scope_count + 1] */
+    uint32_t debug_scope_count, debug_scope_capacity, debug_scope_current;
+    codegen_debug_position *debug_positions;
+    uint32_t debug_position_count, debug_position_capacity;
     const char
         *debug_last_file_name; /* the last file looked up, and its number */
     uint32_t debug_last_file_name_length, debug_last_file_number;
@@ -1551,10 +1574,23 @@ VPRIV void virbuild_debug_locals_place(codegen_context *e,
 /* debug-frame.cpp: -g -O0, the locals of the function being emitted: one given the walker's
    frame offset; the lowering's offset of record index (-1: none); and the finished frame, each
    local at its offset + delta from frame_register */
+/* the function's blocks: forgotten when it starts; statement n entered (a
+   block that is not the body opens one), returning what leave restores */
+VPRIV void codegen_debug_function_begin(codegen_context *e);
+VPRIV uint32_t codegen_debug_statement_enter(codegen_context *e, uint32_t n,
+                                             uint32_t function);
+VPRIV void codegen_debug_statement_leave(codegen_context *e, uint32_t scope);
+/* line row `row` of function as .loc, with its label where blocks need one;
+   and after the whole function: the rows each block spans */
+VPRIV void codegen_debug_row_append(codegen_context *e, tbuf *b,
+                                    uint32_t function, uint32_t row);
+VPRIV void codegen_debug_scopes_store(codegen_context *e, uint32_t function);
 VPRIV void codegen_debug_local_add(codegen_context *e, uint32_t s,
-                                   int64_t offset, bool is_placed);
+                                   int64_t offset, bool is_placed,
+                                   bool is_indirect);
 VPRIV void codegen_debug_frame_store(codegen_context *e, uint32_t function,
-                                     int frame_register, int64_t delta);
+                                     int frame_register, int64_t delta,
+                                     int incoming_register);
 /* debug-unit.cpp: -g's compile unit, after the code */
 VPRIV void codegen_debug_unit_append(cc *c, tbuf *tail,
                                      const codegen_chunk *chunks,

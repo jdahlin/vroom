@@ -13,6 +13,7 @@ enum {
     DEBUG_TAG_ARRAY_TYPE = 0x01,
     DEBUG_TAG_ENUMERATION_TYPE = 0x04,
     DEBUG_TAG_FORMAL_PARAMETER = 0x05,
+    DEBUG_TAG_LEXICAL_BLOCK = 0x0b,
     DEBUG_TAG_MEMBER = 0x0d,
     DEBUG_TAG_REFERENCE_TYPE = 0x10,
     DEBUG_TAG_INHERITANCE = 0x1c,
@@ -77,6 +78,15 @@ enum {
     DEBUG_FORM_MEMBER = 0xf5, /* ref4: a member's declaration in its class */
     /* an expression: from an object's address, that of its virtual base */
     DEBUG_FORM_VIRTUAL_BASE = 0xf6,
+    /* DW_OP_fbreg, DW_OP_deref: the frame slot holds the address */
+    DEBUG_FORM_FRAME_INDIRECT = 0xf7,
+    /* DW_OP_bregN: an offset (number >> 8) from register N (number & 0xff) */
+    DEBUG_FORM_REGISTER_OFFSET = 0xf8,
+    /* the address of a line row's label: number is function << 32 | row,
+       row UINT32_MAX the function's end */
+    DEBUG_FORM_ROW = 0xf9,
+    /* DW_OP_const8u its offset in the thread block, DW_OP_GNU_push_tls_address */
+    DEBUG_FORM_THREAD = 0xfa,
 };
 enum { DEBUG_ATTRIBUTES = 8, DEBUG_SHAPES = 96 };
 
@@ -261,14 +271,47 @@ static void debug_die_write(debug_writer *w, const debug_die *d)
             vtext_format_append(b, "\t.byte\t1, %u\n",
                                 0x50 + (unsigned)a->number);
             break;
+        case DEBUG_FORM_THREAD:
+            vtext_format_append(b, "\t.byte\t10, 14\n\t.%s\t", w->quad);
+            codegen_symbol_name_append(w->c, b, (uint32_t)a->number);
+            vtext_string_append(b, "@DTPOFF\n\t.byte\t224\n");
+            break;
+        case DEBUG_FORM_ROW: {
+            uint32_t function = (uint32_t)(a->number >> 32);
+            uint32_t row = (uint32_t)a->number;
+
+            vtext_format_append(b, "\t.%s\t", w->quad);
+            if (row == UINT32_MAX)
+                debug_function_end_append(w->c, b, function);
+            else
+                vtext_format_append(b, ".Ldbg_r%u_%u", function, row);
+            vtext_char_append(b, '\n');
+            break;
+        }
+        case DEBUG_FORM_REGISTER_OFFSET: {
+            int64_t offset = (int64_t)a->number >> 8;
+            unsigned bytes = 1;
+
+            for (int64_t v = offset; v < -64 || v > 63; v >>= 7)
+                bytes++;
+            vtext_format_append(b, "\t.byte\t%u, %u\n\t.sleb128\t%lld\n",
+                                bytes + 1, 0x70 + (unsigned)(a->number & 0xff),
+                                (long long)offset);
+            break;
+        }
+        case DEBUG_FORM_FRAME_INDIRECT:
         case DEBUG_FORM_FRAME_OFFSET: { /* DW_OP_fbreg */
             int64_t offset = (int64_t)a->number;
             unsigned bytes = 1;
 
             for (int64_t v = offset; v < -64 || v > 63; v >>= 7)
                 bytes++;
+            bool indirect = a->form == DEBUG_FORM_FRAME_INDIRECT;
+
             vtext_format_append(b, "\t.byte\t%u, 145\n\t.sleb128\t%lld\n",
-                                bytes + 1, (long long)offset);
+                                bytes + 1 + indirect, (long long)offset);
+            if (indirect)
+                vtext_string_append(b, "\t.byte\t6\n");
             break;
         }
         case DEBUG_FORM_MEMBER:
@@ -796,6 +839,18 @@ static void debug_type_write(debug_writer *w, ast_qualified_type t,
     }
 }
 
+/* DW_AT_location of s, of static or thread storage; none for a thread's on a target without the
+   relocation (only x86-64 ELF's DTPOFF, as clang) */
+static void debug_die_storage(debug_writer *w, debug_die *d, uint32_t s)
+{
+    cc *c = w->c;
+
+    if (!(c->syms[s].flags & AST_SYMBOL_FLAG_THREAD))
+        debug_die_number(d, DEBUG_AT_LOCATION, DEBUG_FORM_SYMBOL, s);
+    else if (CODEGEN_IS_X64(c) && !CODEGEN_IS_WIN64(c))
+        debug_die_number(d, DEBUG_AT_LOCATION, DEBUG_FORM_THREAD, s);
+}
+
 /* a C object of file scope with storage here: where it is */
 static void debug_global_write(debug_writer *w, uint32_t s, bool coff)
 {
@@ -803,7 +858,7 @@ static void debug_global_write(debug_writer *w, uint32_t s, bool coff)
     const sym *y = &c->syms[s];
 
     if (y->kind != AST_SYMBOL_VARIABLE || y->depth || !y->name ||
-        (y->flags & AST_SYMBOL_FLAG_THREAD) ||
+        codegen_symbol_attributes(c, s)->debug_owner ||
         (coff && (y->flags & AST_SYMBOL_FLAG_WEAK)))
         return;
     debug_die d = debug_die_new(DEBUG_TAG_VARIABLE, false);
@@ -824,7 +879,7 @@ static void debug_global_write(debug_writer *w, uint32_t s, bool coff)
         debug_die_number(&d, DEBUG_AT_EXTERNAL, DEBUG_FORM_FLAG,
                          y->sc != AST_STORAGE_STATIC);
     }
-    debug_die_number(&d, DEBUG_AT_LOCATION, DEBUG_FORM_SYMBOL, s);
+    debug_die_storage(w, &d, s);
     debug_die_write(w, &d);
     debug_scope_close(w, depth);
 }
@@ -865,6 +920,8 @@ static void debug_abbreviations_write(const debug_writer *w, tbuf *b)
                 form = 6; /* data4 */
             else if (form == DEBUG_FORM_END)
                 form = DEBUG_FORM_ADDRESS;
+            else if (form == DEBUG_FORM_ROW)
+                form = DEBUG_FORM_ADDRESS;
             else if (form == DEBUG_FORM_MEMBER)
                 form = DEBUG_FORM_REFERENCE;
             else if (form >= DEBUG_FORM_FRAME_REGISTER) {
@@ -888,7 +945,7 @@ static void debug_abbreviations_write(const debug_writer *w, tbuf *b)
  */
 /* a parameter or variable: its name, type and, where known, place in the frame */
 static void debug_object_write(debug_writer *w, int tag, uint32_t s,
-                               const codegen_debug_frame *frame)
+                               const codegen_debug_local *l)
 {
     const sym *y = &w->c->syms[s];
     const attrs *a = codegen_symbol_attributes(w->c, s);
@@ -897,12 +954,18 @@ static void debug_object_write(debug_writer *w, int tag, uint32_t s,
     debug_die_source_name(w->c, &d, s);
     debug_die_declared(w, &d, debug_type_of(w->c, s),
                        debug_typedef_of(w->c, y->tdef, y->ty), a->debug_kind);
-    for (uint32_t i = 0; frame && i < frame->count; i++)
-        if (frame->locals[i].symbol == s) {
-            debug_die_number(&d, DEBUG_AT_LOCATION, DEBUG_FORM_FRAME_OFFSET,
-                             (uint64_t)frame->locals[i].offset);
-            break;
+    if (l) {
+        int form = DEBUG_FORM_FRAME_OFFSET;
+        uint64_t value = (uint64_t)l->offset;
+
+        if (l->is_indirect)
+            form = DEBUG_FORM_FRAME_INDIRECT;
+        if (l->base_register) {
+            form = DEBUG_FORM_REGISTER_OFFSET;
+            value = value << 8 | l->base_register;
         }
+        debug_die_number(&d, DEBUG_AT_LOCATION, form, value);
+    }
     debug_die_write(w, &d);
 }
 
@@ -967,8 +1030,82 @@ static void debug_static_write(debug_writer *w, uint32_t s)
 
     debug_die_source_name(c, &d, s);
     debug_die_declared(w, &d, y->ty, debug_typedef_of(c, y->tdef, y->ty), 0);
-    debug_die_number(&d, DEBUG_AT_LOCATION, DEBUG_FORM_SYMBOL, s);
+    debug_die_storage(w, &d, s);
     debug_die_write(w, &d);
+}
+
+/* the block of frame that holds what block `scope` declares: itself, or the
+   nearest one around it whose rows are known */
+static uint32_t debug_scope_of(const codegen_debug_frame *frame, uint32_t scope)
+{
+    while (scope && (!frame->scope_count || !frame->scopes[scope].is_ranged))
+        scope = frame->scope_count ? frame->scopes[scope].parent : 0;
+    return scope;
+}
+
+/* a function's blocks as chains: each block's variables and blocks in order (0 ends a chain; the
+   variables are numbered from 1) */
+typedef struct debug_tree {
+    uint32_t *first_local, *next_local, *first_block, *next_block;
+} debug_tree;
+
+static debug_tree debug_tree_make(const cc *c, uint32_t function,
+                                  const codegen_debug_frame *frame)
+{
+    size_t blocks = (size_t)frame->scope_count + 1;
+    size_t locals = (size_t)frame->count + 1;
+    uint32_t *all = (uint32_t *)calloc(3 * blocks + locals, sizeof(uint32_t));
+    debug_tree t;
+
+    if (!all)
+        vout_of_memory();
+    t.first_local = all;
+    t.first_block = all + blocks;
+    t.next_block = all + 2 * blocks;
+    t.next_local = all + 3 * blocks;
+    /* (backwards, so that each chain is in order) */
+    for (uint32_t i = frame->count; i; i--) {
+        const codegen_debug_local *l = &frame->locals[i - 1];
+        uint32_t in = debug_scope_of(frame, l->scope);
+
+        if (debug_is_parameter(c, function, l->symbol))
+            continue;
+        t.next_local[i] = t.first_local[in];
+        t.first_local[in] = i;
+    }
+    for (uint32_t k = frame->scope_count; k; k--) {
+        const codegen_debug_scope *s = &frame->scopes[k];
+        uint32_t in = debug_scope_of(frame, s->parent);
+
+        if (!s->is_ranged || !s->has_objects)
+            continue;
+        t.next_block[k] = t.first_block[in];
+        t.first_block[in] = k;
+    }
+    return t;
+}
+
+/* the variables block `scope` of function declares, then the blocks in it
+   (0: the function itself) */
+static void debug_block_write(debug_writer *w, uint32_t function,
+                              const codegen_debug_frame *frame,
+                              const debug_tree *t, uint32_t scope)
+{
+    for (uint32_t i = t->first_local[scope]; i; i = t->next_local[i])
+        debug_object_write(w, DEBUG_TAG_VARIABLE, frame->locals[i - 1].symbol,
+                           &frame->locals[i - 1]);
+    for (uint32_t k = t->first_block[scope]; k; k = t->next_block[k]) {
+        const codegen_debug_scope *s = &frame->scopes[k];
+        debug_die d = debug_die_new(DEBUG_TAG_LEXICAL_BLOCK, true);
+
+        debug_die_number(&d, DEBUG_AT_LOW_PC, DEBUG_FORM_ROW,
+                         (uint64_t)function << 32 | s->first_row);
+        debug_die_number(&d, DEBUG_AT_HIGH_PC, DEBUG_FORM_ROW,
+                         (uint64_t)function << 32 | s->end_row);
+        debug_die_write(w, &d);
+        debug_block_write(w, function, frame, t, k);
+        debug_children_end(w);
+    }
 }
 
 static void debug_function_append(debug_writer *w, uint32_t function,
@@ -1040,19 +1177,27 @@ static void debug_function_append(debug_writer *w, uint32_t function,
     uint32_t depth = debug_scope_open(w, scope);
 
     debug_die_write(w, &d);
-    for (uint32_t i = 0; i < parameters; i++)
-        debug_object_write(w, DEBUG_TAG_FORMAL_PARAMETER,
-                           c->lists[N(y->body)->a + i], frame);
+    for (uint32_t i = 0; i < parameters; i++) {
+        uint32_t p = c->lists[N(y->body)->a + i];
+        const codegen_debug_local *l = NULL;
+
+        /* (the parameters are the first the walker noted) */
+        for (uint32_t k = 0; frame && !l && k < frame->count; k++)
+            if (frame->locals[k].symbol == p)
+                l = &frame->locals[k];
+        debug_object_write(w, DEBUG_TAG_FORMAL_PARAMETER, p, l);
+    }
     if (variadic) {
         debug_die v = debug_die_new(DEBUG_TAG_UNSPECIFIED_PARAMETERS, false);
 
         debug_die_write(w, &v);
     }
-    /* (locals of every block are the function's: no lexical blocks yet) */
-    for (uint32_t i = 0; frame && i < frame->count; i++)
-        if (!debug_is_parameter(c, function, frame->locals[i].symbol))
-            debug_object_write(w, DEBUG_TAG_VARIABLE, frame->locals[i].symbol,
-                               frame);
+    if (frame) {
+        debug_tree tree = debug_tree_make(c, function, frame);
+
+        debug_block_write(w, function, frame, &tree, 0);
+        free(tree.first_local);
+    }
     while (first < w->static_count && w->statics[first].type == function)
         debug_static_write(w, w->statics[first++].symbol);
     if (d.children)
@@ -1166,7 +1311,7 @@ VPRIV void codegen_debug_unit_append(cc *c, tbuf *tail,
         uint64_t key = chunks[i].key;
         uint32_t s = (uint32_t)(key >> 1);
 
-        if (!(key & 1) || key >= ((uint64_t)1 << 62) || !c->syms[s].depth ||
+        if (!(key & 1) || key >= ((uint64_t)1 << 62) ||
             !codegen_symbol_attributes(c, s)->debug_owner)
             continue;
         writer.statics[writer.static_count++] = VCC_LITERAL(
