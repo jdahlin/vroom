@@ -334,8 +334,12 @@ def tidy(args):
                f'vcc-ctests.py --suite vcc.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n')
         # the pre-commit hook may reformat a line clang-format left and abort
         # the commit: take its edits and commit again (the hook checks again)
-        if run(['git', 'commit', '-q', '-a', '-m', msg], cwd=R).returncode:
-            must(['git', 'commit', '-q', '-a', '-m', msg], cwd=R)
+        # (clang-format does not always settle in one pass: up to four tries)
+        for attempt in range(4):
+            if run(['git', 'commit', '-q', '-a', '-m', msg], cwd=R).returncode == 0:
+                break
+        else:
+            sys.exit('refactor: git commit failed four times (the pre-commit hook)')
 
 
 def main():

@@ -56,7 +56,7 @@ def in_module(path, dirs):
 
 def make_map(module, decls_path):
     ns, prefixes, dirs = MODULES[module]
-    taken, mine, public, outside = set(KEYWORDS), {}, {}, set()
+    taken, mine, public, outside, enumerators = set(KEYWORDS), {}, {}, set(), set()
     with open(decls_path) as f:
         for line in f:
             parts = line.split()
@@ -72,6 +72,10 @@ def make_map(module, decls_path):
                 outside.add(name)
             if in_module(path, dirs):
                 taken.add(name)
+                # an enumerator of a plain enum moves into the namespace with
+                # its enum: uses outside are qualified, the name stays
+                if kind == 'enumerator' and len(parts) == 3:
+                    enumerators.add(name)
                 if kind in ('function', 'variable', 'type', 'typedef') and len(parts) == 3:
                     for p in prefixes:
                         if name.startswith(p) and len(name) > len(p):
@@ -89,6 +93,9 @@ def make_map(module, decls_path):
             print(f'namespace.py: {name} keeps its prefix: {new} is taken', file=sys.stderr)
             new = name
         out[name] = f'{ns}::{new}'
+    for name in sorted(enumerators):
+        if name not in out and name not in outside:
+            out[name] = f'{ns}::{name}'
     for name, kind in sorted(public.items()):
         if name not in out and name != 'main' and name not in outside:
             out[name] = f'{ns}::{name}'
@@ -147,9 +154,9 @@ def wrap_file(path, ns):
         elif s == '' or s.startswith('//'):
             pass
         elif s.startswith('#'):
-            last_pp = i
             while lines[i].rstrip().endswith('\\'):
                 i += 1
+            last_pp = i  # the directive's last line, after its continuations
         else:
             break
         i += 1

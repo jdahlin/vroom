@@ -448,6 +448,10 @@ class Rename : public MatchFinder::MatchCallback
         }
         if (auto *r = m.Nodes.getNodeAs<DeclRefExpr>("ref")) {
             auto *d = r->getDecl();
+            // a local or a parameter of the same name is not the renamed entity
+            if (!isa<EnumConstantDecl>(d) &&
+                !d->getDeclContext()->getRedeclContext()->isFileContext())
+                return;
             auto *n = d->getIdentifier() ? map.find(d->getName()) : nullptr;
             if (n && !r->hasQualifier())
                 name_at(sm, r->getLocation(), *n, d->getName());
