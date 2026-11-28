@@ -105,8 +105,16 @@ uint32_t c_lowering::vector_lane(const semantic_node &n)
     uint8_t flags = 0;
     if (is_glvalue(node(n.a)))
         flags = AST_NODE_FLAG_LVALUE;
-    return make(AST_NODE_INDEX, type(n.type, n.at), first, to_ptrdiff(index), 0,
-                0, flags);
+    /* (the vector's type with the index, as C's parser has it; aux 1: a
+       vector of bool, whose lanes are bits) */
+    uint16_t bits = 0;
+    const struct type &vt = analysis.type_table[node(n.a).type.unqualified()];
+    const struct type &lane = analysis.type_table[vt.operand.unqualified()];
+    if (lane.kind == type_kind::fundamental &&
+        lane.fundamental == fundamental_type::bool_)
+        bits = 1;
+    return make(AST_NODE_INDEX, type(n.type, n.at), first, to_ptrdiff(index),
+                AST_QUALIFIED_TYPE_UNQUALIFIED(vector), bits, flags);
 }
 
 /*

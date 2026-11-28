@@ -21,6 +21,7 @@ compress_test
 concat_test
 convert_fast_math_test
 convert_test
+copy_test
 count_test
 count_value_test
 crc_test
@@ -39,6 +40,7 @@ fast_math_test
 file_system_test
 file_util_test
 file_view_test
+find_test
 float_distribution
 float_manip_test
 float_test

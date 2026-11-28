@@ -1348,8 +1348,10 @@ semantic_analysis::list_initialization(SyntaxRef list, qualified_type &type,
         if (packs[i] != no_expansion)
             expanded = true;
     type_kind target = type_table[type.unqualified()].kind;
+    /* ([ext:gnu_vector_size] a vector's elements as an array's) */
     if (expanded && (designations.any || (target != type_kind::array &&
-                                          target != type_kind::class_type)))
+                                          target != type_kind::class_type &&
+                                          !is_vector_kind(target))))
         return not_supported_because(
             list, "temp.variadic",
             "a designated or scalar list with a pack expansion");
