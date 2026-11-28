@@ -88,6 +88,31 @@ multiple inheritance until a decision says otherwise; `using` not
 `typedef`; `nullptr`.  Findings are errors from the first day, with a
 baseline for what exists.
 
+### 2.4 From C to C++
+
+The rules above are spellings; this is the part that changes how code is
+written.  Counts are rough (`grep` over `src/` without `test/`, 2026-11-28).
+
+| C idiom | Count | C++ instead | How |
+|---|---|---|---|
+| `struct X` at every use | 2,667 | `X` | clang-tidy has no check; a Transformer rule, with C6's rename |
+| `#define` constants | 290 | `constexpr` variables or `enum class` | Transformer per macro; one whose users paste or `#if` on it stays |
+| function-like macros | 643 | inline functions, templates, lambdas | by hand per family, `##` users first; what must stay a macro (`__LINE__`, statements) says why |
+| `void *ctx`/`arg`/`data` | 136 | the real type; a template where one function serves several | by hand: the callers show the type (the thread pool's jobs, callbacks) |
+| function-pointer tables | 83 pointers | a struct of typed pointers kept, or a template parameter; `virtual` only by decision (section 5) | by hand |
+| `memset`/`memcpy` on objects | 376 / 733 | value initialization (`X x{}`), assignment, constructors; `memcpy` stays for bytes and type punning (`bit_cast`) | clang-tidy `bugprone-undefined-memory-manipulation` finds the wrong ones; GDB's deleted-overload trick (`RESEARCH-cxx-style.md` section 2) keeps them out |
+| pointer and length | 370 `const char *, size_t` | our span and string view (2.2) | per module, from the leaves (`common/`) up |
+| output pointer parameters | many | a returned value or struct; `[[nodiscard]]` | by hand, with decision 3 of RESEARCH section 8 |
+| `goto` cleanup | 149 | owners with destructors (`owned.h`), `VAUTOFREE` gone | per function; the C++ front end has none already |
+| manual init/free pairs | | constructors and destructors, owners | as above |
+| C casts, `NULL`, `typedef`, plain `enum` | | 2.3 | C2, C3 |
+
+Each row is a step of C7 below, landed per module like the others, checked
+by `bench/refactor.py check` (byte-identical outputs: none of these may
+change what vcc emits).  Performance is the constraint: a C++ form must
+compile to the same code or better (`bench/vbench.py gate`), and a hot
+path keeps the C form with a comment when it does not.
+
 ## 3. Tools
 
 | Job | Tool | Why |
@@ -141,8 +166,10 @@ while; a rewrite branch lives a day, not a week.
   headers; `clang-apply-replacements` merges the edits that come from many
   TUs).  A type named in a generated file changes in its generator
   (`src/tools/gen-*`, `--check` after).
-- **C7. Library replacements** (section 2.2), as the C++ front end and the
-  rewrites ask for them.
+- **C7. From C to C++** (section 2.4) with the library replacements of
+  section 2.2 they need: `struct` spelling and `#define` constants first
+  (Transformer), then by hand per module: macros, `void *` contexts,
+  `memset`/`memcpy`, spans, output parameters, `goto` cleanups.
 - **C8. The lint in vcc.**  `vpp --lint` for C++, rule by rule, each
   checked against clang-tidy on the tree, then the clang-tidy step keeps
   only what vcc cannot check yet.
