@@ -107,6 +107,9 @@ struct dump_request {
        output, so that one run's outputs can be told apart
        (bench/cxx-sema.py asks for all of its outputs in one run) */
     bool sections = false;
+    /* -fcxx-dump-names=NAME[,NAME...]: bindings writes only the tokens
+       spelled as one of them (vpp --rename-symbol asks for two) */
+    const char *names = nullptr;
 
     bool has(dump_output d) const
     {
