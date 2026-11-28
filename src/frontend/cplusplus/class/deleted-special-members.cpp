@@ -233,7 +233,7 @@ bool semantic_analysis::declares_move_assignment(entity_index c)
          o = entity_table[o].details().next_overload) {
         if (entity_table[o].kind != entity_kind::function)
             return true;
-        if (move_assignment_operator(o, c))
+        if (!entity_table[o].implicit && move_assignment_operator(o, c))
             return true;
     }
     return false;

@@ -70,16 +70,52 @@ bool c_lowering::definition_body(entity_index e, uint32_t s, int variant)
     live.clear();
     named_return = 0;
     returned_in_place = qualified_type();
+    result_local = 0;
+    /* declarations the whole body is inside */
+    owned_array<uint32_t> opening;
     if (built_in_place(f.operand)) {
         returned_in_place = f.operand;
-        /* (the inliners do not follow the result object) */
-        ast_builder_symbol_flags_add(c, s, AST_SYMBOL_FLAG_NOINLINE);
+        if (result_in_memory(f.operand)) {
+            /* (the inliners do not follow the result object) */
+            ast_builder_symbol_flags_add(c, s, AST_SYMBOL_FLAG_NOINLINE);
+        } else {
+            result_local = c_local(c, type(f.operand, body.at));
+            opening.append(c_declare(c, result_local));
+        }
         bool mixed = false;
         entity_index found = 0;
         find_named_return(body.a, found, mixed);
         if (!mixed)
             named_return = found;
     }
+    /* [impl.clang] the parameters destroyed here, not by the caller: after
+       the body, last declared first.  An inheriting constructor hands its
+       own on to the constructor it inherits, which destroys them */
+    if (!x.details().inherited_constructor)
+        for (uint32_t i = implicit; i < body.count; i++) {
+            qualified_type t = types[i - implicit];
+            if (!analysis.destroyed_by_callee(t))
+                continue;
+            qualified_type element;
+            entity_index destructor = analysis.element_destructor(t, element);
+            /* (the VTT parameter is after this) */
+            uint32_t at = i;
+            if (variant == 2 && i)
+                at++;
+            scope_record r;
+            r.kind = scope_record::object;
+            r.symbol = parameters[at];
+            r.object_type = t;
+            if (items[i])
+                r.owner = entity_index_in(items[i]);
+            ast_builder_symbol_flags_add(c, r.symbol,
+                                         AST_SYMBOL_FLAG_ADDRESS_TAKEN);
+            if (destructor)
+                r.guard =
+                    guard_object(r.symbol, t, destructor, body.at, opening);
+            live.append(r);
+        }
+    size_t parameter_objects = live.size();
     if (body.c) {
         scope_record r;
         r.kind = scope_record::subobjects;
@@ -95,6 +131,17 @@ bool c_lowering::definition_body(entity_index e, uint32_t s, int variant)
         uint32_t items2[2] = {block_node, statement(body.c)};
         block_node = block(items2, 2);
     }
+    if (parameter_objects || !opening.empty()) {
+        live.resize(parameter_objects);
+        owned_array<uint32_t> whole;
+        for (uint32_t o : opening)
+            whole.append(o);
+        whole.append(block_node);
+        destroy(0, whole, body.at);
+        live.clear();
+        block_node = block(whole);
+    }
+    result_local = 0;
     in_function = false;
     defining_symbol = 0;
     structor_variant = 0;

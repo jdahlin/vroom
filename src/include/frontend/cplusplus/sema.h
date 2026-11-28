@@ -1181,6 +1181,11 @@ struct entity {
        ([dcl.attr.nouniqueaddr]): potentially-overlapping
        ([intro.object]/7), laid out by [abi:class-types] II as clang does */
     bool no_unique_address : 1 = false;
+    /* a class: [impl.clang] a declaration's class-head has the
+       trivial_abi attribute; and the attribute applies to the class
+       (trivial_abi_applied), which clang then passes in registers */
+    bool trivial_abi_attribute : 1 = false;
+    bool trivial_abi : 1 = false;
     /* a class: a union ([class.union]/1: "A union is a class defined
        with the class-key union") */
     bool union_ : 1 = false;
@@ -2417,9 +2422,18 @@ class semantic_analysis
     /* whether a class is trivially copyable and has a trivial destructor:
        its objects are copied as their bytes, passed in registers */
     bool trivial_class(entity_index c) const;
-    /* a class clang passes in registers by trivial_abi, which vcc does not
-       (ext/clang/class-traits.cpp) */
-    bool trivial_abi_changes_calls(entity_index c) const;
+    /* [abi:calls]: whether class c is passed and returned as C's struct,
+       not "non-trivial for the purposes of calls" (ext/clang/class-traits.cpp,
+       with [impl.clang] trivial_abi) */
+    bool passes_in_registers(entity_index c) const;
+    /* ... and has a destructor, which the called function then runs on its
+       parameter */
+    bool destroyed_by_callee(qualified_type t) const;
+    bool trivial_for_calls(entity_index c) const;
+    bool copy_or_move_available(entity_index c) const;
+    bool move_constructor_declared_deleted(entity_index c) const;
+    bool trivial_abi_applies(entity_index c) const;
+    bool passes_by_dropped_trivial_abi(entity_index c) const;
     /* [abi:definitions], [class.prop]/5 (std::is_empty): no non-static data
        member but zero-width bit-fields, no virtual function or base, every
        base empty (ext/clang/class-traits.cpp) */
@@ -4406,7 +4420,10 @@ class semantic_analysis
     bool class_property_trait(int which, qualified_type t, bool &answer);
     bool standard_layout_class(entity_index c, bool &answer);
     bool relocatable_type(qualified_type t, bool cpp26, bool &known);
-    bool class_head_names_trivial_abi(entity_index c) const;
+    bool class_head_has_trivial_abi(SyntaxRef head) const;
+    bool names_trivial_abi(SyntaxElement attributes) const;
+    void require_parameter_destructors(const uint32_t *parameters,
+                                       size_t count);
     bool unique_representation(qualified_type t, bool &answer);
     bool class_or_referenced_class(qualified_type t) const;
     bool unique_class_extent(entity_index c, bool &unique, uint64_t &extent);

@@ -576,6 +576,8 @@ analysis_result semantic_analysis::analyse_function_body_of(
                            parameter_entities.size());
     }
     entity_table[f].definition = body;
+    require_parameter_destructors(parameter_entities.data(),
+                                  parameter_entities.size());
     /* a body analysed in part has a tree the evaluator cannot run */
     if (result != analysis_result::well_formed)
         semantics[body].evaluation = constness::not_constant;
@@ -766,6 +768,20 @@ analysis_result semantic_analysis::analyse_function_body_of(
     return result;
 }
 
+/* [impl.clang] a definition destroys the parameters passed to it as C's
+   struct (destroyed_by_callee): their destructors are used here */
+void semantic_analysis::require_parameter_destructors(
+    const uint32_t *parameters, size_t count)
+{
+    for (size_t i = 0; i < count; i++) {
+        if (!parameters[i])
+            continue;
+        qualified_type t = entity_table[entity_index_in(parameters[i])].type;
+        if (!depends_on_template_parameter(t) && destroyed_by_callee(t))
+            require_destructor_definition(t);
+    }
+}
+
 /* the definition of a function analysis makes itself
    (synthesized_function): analysed as a function of its own */
 void semantic_analysis::begin_synthesized(synthesized_function &s,
@@ -809,6 +825,7 @@ void semantic_analysis::finish_synthesized(synthesized_function &s,
                                    members, destructions);
     semantics.set_list(body, s.parameters.data(), s.parameters.size());
     entity_table[s.function].definition = body;
+    require_parameter_destructors(s.parameters.data(), s.parameters.size());
     definition_record record;
     record.declaration = declaration;
     record.entity = s.function;

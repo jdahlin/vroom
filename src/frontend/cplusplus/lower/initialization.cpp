@@ -12,6 +12,8 @@ bool c_lowering::empty_object(qualified_type t) const
 
 uint32_t c_lowering::result_node(ast_qualified_type t)
 {
+    if (result_local)
+        return c_variable(c, result_local, t);
     return make(AST_NODE_RESULT_OBJECT, t, 0, 0, 0, 0, AST_NODE_FLAG_LVALUE);
 }
 
@@ -20,7 +22,7 @@ uint32_t c_lowering::store(ast_qualified_type t, qualified_type object_type,
 {
     /* [class.copy.elision]/1, [abi:calls]: a class passed by address is
        built where it ends up, a call's result too */
-    if (built_in_place(object_type)) {
+    if (result_in_memory(object_type)) {
         /* (the call may follow, as comma operands, what is held for it) */
         owned_array<uint32_t> before;
         uint32_t made = value;
@@ -77,8 +79,8 @@ uint32_t c_lowering::construct_at(const semantic_node &n, uint32_t object,
             ast_builder_symbol_flags_add(c, s, AST_SYMBOL_FLAG_USED);
             a = c_variable(c, s, parameter_type(parameters[i], at));
         } else if (i < ft.parameter_count && collecting &&
-                   passed_indirectly(parameters[i]))
-            a = indirect_argument(items[i], parameters[i], at);
+                   nontrivial_object(parameters[i]))
+            a = class_argument(items[i], parameters[i], at);
         else
             a = expression(items[i]);
         if (!a)
@@ -592,6 +594,25 @@ void c_lowering::find_named_return(uint32_t statement, entity_index &found,
     find_named_return(n.b, found, mixed);
     find_named_return(n.c, found, mixed);
     find_named_return(n.d, found, mixed);
+}
+
+/* [expr.call]/7: an argument of a class constructed as the parameter: its
+   address, or [impl.clang] for one passed as C's struct the bytes of a
+   temporary, which the caller does not destroy (the function called
+   does: destroyed_by_callee) */
+uint32_t c_lowering::class_argument(uint32_t argument, qualified_type parameter,
+                                    token_index at)
+{
+    if (passed_indirectly(parameter))
+        return indirect_argument(argument, parameter, at);
+    const semantic_node &x = node(argument);
+    ast_qualified_type t = type(x.type, at);
+    uint32_t held = full_expression_temporary(t);
+    uint32_t made = initialize_into(held, x.type, t, argument);
+    if (!made)
+        return 0;
+    ast_qualified_type value = AST_QUALIFIED_TYPE_UNQUALIFIED(t);
+    return comma(value, made, c_variable(c, held, t));
 }
 
 /* [expr.call]/7: "When a function is called, each parameter is
