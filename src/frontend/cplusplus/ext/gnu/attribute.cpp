@@ -437,6 +437,9 @@ static const gnu_attribute_rule gnu_attribute_rules[] = {
        one parameter, a pointer to a type compatible with the variable."
        (below) */
     {"cleanup", gnu_cleanup},
+    /* "init_priority (priority)": the order of the dynamic initialization of
+       namespace-scope objects (the priority is gnu_priority) */
+    {"init_priority", 0},
     /* "aligned (alignment)" (below) */
     {"aligned", gnu_aligned},
     /* "mode (mode)": the size of the type of a typedef or variable by the
@@ -1007,6 +1010,34 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
                     "unrecognized argument form");
             }
             g.flags |= rule->flag;
+            g.priority = static_cast<uint32_t>(priority);
+            continue;
+        }
+        if (!strcmp(rule->name, "init_priority")) {
+            /* an integer constant, 0 to 65535 (clang: "'init_priority'
+               attribute requires integer constant between 0 and 65535
+               inclusive"); 0 to 100 are "reserved for internal use" (an
+               error, except in a system header: libc++'s own objects) */
+            uint64_t priority = 0;
+            if (count != 4)
+                return not_supported_because(
+                    at, "ext.gnu",
+                    "an init_priority attribute with an unrecognized "
+                    "argument form");
+            VTRY(r, gnu_integer_argument(at, a[2], priority));
+            if (priority > 65535)
+                return ill_formed(at,
+                                  "an init_priority shall be between 0 and "
+                                  "65535 inclusive",
+                                  "ext.gnu");
+            if (priority < 101 && !in_system_header(name_token))
+                return ill_formed(at,
+                                  "an init_priority below 101 is reserved "
+                                  "for the implementation",
+                                  "ext.gnu");
+            if (!priority)
+                return not_supported_because(at, "ext.gnu",
+                                             "an init_priority of 0");
             g.priority = static_cast<uint32_t>(priority);
             continue;
         }

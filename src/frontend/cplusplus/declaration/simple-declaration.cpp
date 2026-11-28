@@ -2111,6 +2111,21 @@ analysis_result semantic_analysis::declare_with_initializer(
             named.set(&entity_details::self_typedef_alignment,
                       typedef_alignment);
     }
+    if (r == analysis_result::well_formed && gnu_priority && !s.typedef_ &&
+        !(gnu_flags & (gnu_constructor | gnu_destructor))) {
+        /* [ext:gnu_attributes] init_priority(N): "the order of dynamic
+           initialization of namespace-scope objects" (GCC, Attribute
+           Syntax); on a static data member or a local variable not
+           analysed */
+        entity &x = entity_table[declared_entity];
+        if (x.kind != entity_kind::variable || x.automatic ||
+            !is_namespace(x.enclosing))
+            return not_supported_because(
+                declaration, "ext.gnu",
+                "an init_priority attribute on other than a namespace-scope "
+                "variable");
+        x.set(&entity_details::gnu_priority, gnu_priority);
+    }
     if (r == analysis_result::well_formed && !s.typedef_ &&
         (aligned || gnu_flags || object_alignment)) {
         entity &x = entity_table[declared_entity];

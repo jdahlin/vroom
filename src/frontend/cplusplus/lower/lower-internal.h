@@ -161,6 +161,13 @@ class c_lowering
     /* ... those of constexpr variables, which run before them: a template's
        static members first (static-storage.cpp) */
     owned_array<uint32_t> constant_member_initializers, constant_initializers;
+    /* ... and those of variables with an init_priority, which run in
+       their own functions, by priority ([ext:gnu_attributes]) */
+    struct prioritized_initializer {
+        uint32_t priority;
+        uint32_t call;
+    };
+    owned_array<prioritized_initializer> prioritized_initializers;
     bool global_initializer(entity_index e, bool only_destroy);
     bool dynamic_initialization();
     /* [basic.start.term], [abi:guards]: the run time's functions and

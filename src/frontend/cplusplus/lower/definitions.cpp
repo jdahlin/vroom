@@ -498,7 +498,8 @@ bool c_lowering::translation_unit()
         }
     }
     if (!(initializers.empty() && constant_initializers.empty() &&
-          constant_member_initializers.empty()) &&
+          constant_member_initializers.empty() &&
+          prioritized_initializers.empty()) &&
         !dynamic_initialization())
         return false;
     /* [abi:vague-vtable]: the virtual table of each class whose key
