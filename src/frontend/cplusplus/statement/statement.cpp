@@ -957,7 +957,16 @@ analysis_result semantic_analysis::condition(SyntaxElement c, bool for_switch,
     analysis_result r = analysis_result::well_formed;
     uint32_t declaration = 0;
     if (c.is(syntax_kind::condition)) {
-        if (at.size() != 3 || !at[0].is(syntax_kind::decl_specifier_seq))
+        /* attribute-specifier-seq_opt: one that changes nothing generated
+           ([[maybe_unused]]) */
+        uint32_t lead = 0;
+        while (lead < at.size() &&
+               at[lead].is(syntax_kind::attribute_specifier_seq,
+                           syntax_kind::attribute_specifier) &&
+               attributes_without_effect(at[lead]))
+            lead++;
+        if (at.size() != lead + 3 ||
+            !at[lead].is(syntax_kind::decl_specifier_seq))
             return not_supported_because(
                 at, "dcl.attr",
                 "a condition declaration with attributes or no specifiers");
@@ -966,7 +975,7 @@ analysis_result semantic_analysis::condition(SyntaxElement c, bool for_switch,
         scoped_value<qualified_type> deduced(declaration_deduced,
                                              qualified_type());
         scoped_value<bool> group(placeholder_group, false);
-        r = decl_specifier_seq(at[0], s, false);
+        r = decl_specifier_seq(at[lead], s, false);
         if (r == analysis_result::well_formed &&
             (s.typedef_ || s.static_ || s.extern_ || s.inline_))
             /* [stmt.pre]/8: "In the decl-specifier-seq of a condition, each
@@ -982,7 +991,8 @@ analysis_result semantic_analysis::condition(SyntaxElement c, bool for_switch,
             bool claimable = declarations_claimable;
             declarations_claimable = false;
             in_condition = true;
-            r = declare_with_initializer(at, at[1], at[2], true, s, false);
+            r = declare_with_initializer(at, at[lead + 1], at[lead + 2], true,
+                                         s, false);
             in_condition = false;
             declarations_claimable = claimable;
         }
@@ -1004,8 +1014,9 @@ analysis_result semantic_analysis::condition(SyntaxElement c, bool for_switch,
             m.type = record.operand;
             m.entity = 0;
         }
-        m.node = expression_node(semantic_kind::entity, m, first_token(at[1]),
-                                 last_declared.index());
+        m.node =
+            expression_node(semantic_kind::entity, m, first_token(at[lead + 1]),
+                            last_declared.index());
     } else {
         VTRY_SET(r, expression(c, m));
     }

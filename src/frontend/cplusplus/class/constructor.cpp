@@ -828,6 +828,8 @@ analysis_result semantic_analysis::special_member_declarator(
             declaration, "class.ctor",
             "a constructor or destructor with a qualified or missing name, "
             "alignment, packed or used");
+    VTRY_SET(r,
+             refuse_unapplied_attributes(declaration, m.gnu_flags, m.section));
     if (function_cv)
         /* [class.ctor]/5: "A constructor shall not be declared const,
            volatile, or const volatile"; [class.dtor]/3 likewise */
@@ -4109,6 +4111,7 @@ analysis_result semantic_analysis::special_member_definition(SyntaxRef n,
     if (conversion) {
         VTRY(cr, qualified_conversion_type(n, conversion, type));
     }
+    VTRY(attributes, refuse_unapplied_leading_attributes(n));
     declarator_meaning m;
     function_cv = 0;
     function_parameters.clear();
@@ -4128,6 +4131,7 @@ analysis_result semantic_analysis::special_member_definition(SyntaxRef n,
             return not_supported_because(
                 n, "dcl.fct.default",
                 "a default argument added by an out-of-class definition");
+    VTRY_SET(r, refuse_unapplied_attributes(n, m.gnu_flags, m.section));
     entity_index c = m.qualifier;
     if (!c || !m.has_id || m.aligned || (m.gnu_flags & (gnu_packed | gnu_used)))
         return not_supported_because(

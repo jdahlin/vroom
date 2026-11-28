@@ -76,7 +76,192 @@ const standard_attribute *find_standard_attribute(const char *s, size_t n)
     return nullptr;
 }
 
+/* an attribute-token's identifier without the __ before and after that
+   implementations allow ([dcl.attr.grammar]/5 reserves them) */
+void attribute_name(const owned_buffer &spelling, const char **name,
+                    size_t *length)
+{
+    *name = reinterpret_cast<const char *>(spelling.data());
+    *length = spelling.size();
+    if (*length > 4 && (*name)[0] == '_' && (*name)[1] == '_' &&
+        (*name)[*length - 1] == '_' && (*name)[*length - 2] == '_') {
+        *name += 2;
+        *length -= 4;
+    }
+}
+
+bool name_is(const char *name, size_t length, const char *s)
+{
+    return strlen(s) == length && !memcmp(name, s, length);
+}
+
+template <size_t N>
+bool one_of(const char *name, size_t length, const char *const (&names)[N])
+{
+    for (const char *s : names)
+        if (name_is(name, length, s))
+            return true;
+    return false;
+}
+
+/* the thread-safety attributes (libc++'s _LIBCPP_CAPABILITY, ...):
+   checked only under -Wthread-safety, which vcc does not do */
+constexpr const char *thread_safety[] = {"capability",
+                                         "lockable",
+                                         "scoped_lockable",
+                                         "acquire_capability",
+                                         "acquire_shared_capability",
+                                         "release_capability",
+                                         "release_shared_capability",
+                                         "release_generic_capability",
+                                         "try_acquire_capability",
+                                         "try_acquire_shared_capability",
+                                         "requires_capability",
+                                         "requires_shared_capability",
+                                         "no_thread_safety_analysis",
+                                         "guarded_by",
+                                         "pt_guarded_by",
+                                         "guarded_var",
+                                         "pt_guarded_var",
+                                         "acquired_before",
+                                         "acquired_after",
+                                         "locks_excluded",
+                                         "assert_capability",
+                                         "assert_shared_capability",
+                                         "exclusive_lock_function",
+                                         "shared_lock_function",
+                                         "unlock_function",
+                                         "exclusive_trylock_function",
+                                         "shared_trylock_function",
+                                         "exclusive_locks_required",
+                                         "shared_locks_required",
+                                         "lock_returned",
+                                         "assert_exclusive_lock",
+                                         "assert_shared_lock"};
+
+/*
+ * [impl.clang] The attributes the parser passes over wherever they are,
+ * since they say nothing about what is generated and analysis has no rule
+ * that looks at them: beside the thread-safety attributes, clang's
+ * lifetime annotations, annotate (metadata for tools in LLVM's IR),
+ * nomerge and gsl::Owner and gsl::Pointer (analyses), and
+ * hints about use and optimization.
+ */
+constexpr const char *ignored_by_the_parser[] = {"lifetimebound",
+                                                 "coro_lifetimebound",
+                                                 "coro_disable_lifetimebound",
+                                                 "lifetime_capture_by",
+                                                 "annotate",
+                                                 "annotate_type",
+                                                 "nomerge",
+                                                 "unused",
+                                                 "warn_unused_result",
+                                                 "cold",
+                                                 "hot"};
+
+bool parser_ignores(const char *name, size_t length)
+{
+    return one_of(name, length, ignored_by_the_parser) ||
+           one_of(name, length, thread_safety);
+}
+
 } // namespace
+
+/*
+ * [impl.clang] Whether the standard-syntax attribute-specifier at the
+ * position is of
+ * attributes the parser passes over only: parser_ignores' as clang:: or
+ * gnu:: names, and those clang does not know ([dcl.attr.grammar]/6: "the
+ * behavior is implementation-defined"; clang's: ignored, with a warning).
+ * The standard's attributes are kept for their rules, and musttail, which
+ * is never ignored.
+ */
+bool parser::at_ignored_attribute_specifier()
+{
+    if (!at(preprocessing_op_or_punc::LEFT_BRACKET) ||
+        !at(preprocessing_op_or_punc::LEFT_BRACKET, 1) ||
+        at(standard_keyword::using_, 2))
+        return false;
+    unsigned i = 2;
+    bool any = false;
+    while (at_attribute_identifier(i)) {
+        owned_buffer first, second;
+        tokens.spelling(position + i, first.get());
+        const char *ns = nullptr, *name;
+        size_t ns_length = 0, length;
+        attribute_name(first, &name, &length);
+        if (at(preprocessing_op_or_punc::COLON_COLON, i + 1)) {
+            if (!at_attribute_identifier(i + 2))
+                return false;
+            ns = name;
+            ns_length = length;
+            i += 2;
+            tokens.spelling(position + i, second.get());
+            attribute_name(second, &name, &length);
+        }
+        bool vendor = ns && (name_is(ns, ns_length, "clang") ||
+                             name_is(ns, ns_length, "_Clang") ||
+                             name_is(ns, ns_length, "gnu"));
+        bool ignored = vendor && parser_ignores(name, length);
+        if (!ignored && ns && name_is(ns, ns_length, "gsl"))
+            ignored = name_is(name, length, "Owner") ||
+                      name_is(name, length, "Pointer");
+        if (!ignored && !name_is(name, length, "musttail") &&
+            !(!ns && find_standard_attribute(name, length)))
+            ignored = !cpp_attribute_value(tokens.files.behavior, ns, ns_length,
+                                           name, length);
+        if (!ignored)
+            return false;
+        any = true;
+        i++;
+        if (at(preprocessing_op_or_punc::LEFT_PARENTHESIS, i)) {
+            unsigned after = group_end(i);
+            if (after <= i + 1)
+                return false;
+            i = after;
+        }
+        if (!at(preprocessing_op_or_punc::COMMA, i))
+            break;
+        while (at(preprocessing_op_or_punc::COMMA, i))
+            i++;
+    }
+    return any && at(preprocessing_op_or_punc::RIGHT_BRACKET, i) &&
+           at(preprocessing_op_or_punc::RIGHT_BRACKET, i + 1);
+}
+
+/* the same for __attribute__ ( ( ... ) ): parser_ignores' names only */
+bool parser::at_ignored_gnu_attribute_specifier()
+{
+    if (extension_keyword_of(peek(0)) != extension_keyword::attribute ||
+        !at(preprocessing_op_or_punc::LEFT_PARENTHESIS, 1) ||
+        !at(preprocessing_op_or_punc::LEFT_PARENTHESIS, 2))
+        return false;
+    unsigned i = 3;
+    bool any = false;
+    while (at_attribute_identifier(i)) {
+        owned_buffer spelling;
+        tokens.spelling(position + i, spelling.get());
+        const char *name;
+        size_t length;
+        attribute_name(spelling, &name, &length);
+        if (!parser_ignores(name, length))
+            return false;
+        any = true;
+        i++;
+        if (at(preprocessing_op_or_punc::LEFT_PARENTHESIS, i)) {
+            unsigned after = group_end(i);
+            if (after <= i + 1)
+                return false;
+            i = after;
+        }
+        if (!at(preprocessing_op_or_punc::COMMA, i))
+            break;
+        while (at(preprocessing_op_or_punc::COMMA, i))
+            i++;
+    }
+    return any && at(preprocessing_op_or_punc::RIGHT_PARENTHESIS, i) &&
+           at(preprocessing_op_or_punc::RIGHT_PARENTHESIS, i + 1);
+}
 
 /*
  *     attribute-specifier:
@@ -150,14 +335,17 @@ node_index parser::attribute_specifier_seq(bool appertains_to_type)
                             "GCC's",
                             "ext.gnu", at);
         gnu |= at_gnu_attribute();
-        last = attribute_specifier(facts);
+        node_index specifier = attribute_specifier(facts);
         if (failed())
             return 0;
         if (facts.likely && facts.unlikely && !both)
             return violates("likely and unlikely not in the same "
                             "attribute-specifier-seq",
                             "dcl.attr.likelihood", at);
-        count++;
+        if (specifier) {
+            last = specifier;
+            count++;
+        }
     }
     if (appertains_to_type && facts.standard)
         return violates("this attribute does not apply to a type",
@@ -197,6 +385,7 @@ node_index parser::attribute_specifier(attribute_facts &facts)
         return gnu_attribute_specifier(); /* [ext.gnu] */
     if (at_gnu_scoped_attributes())
         return gnu_scoped_attribute_specifier(); /* [ext.gnu] */
+    bool ignored = at_ignored_attribute_specifier();
     if (at(standard_keyword::alignas_)) {
         if (!facts.standard) {
             facts.standard = true;
@@ -269,6 +458,11 @@ node_index parser::attribute_specifier(attribute_facts &facts)
         !accept(preprocessing_op_or_punc::RIGHT_BRACKET))
         return expected("']]' to end the attribute-specifier",
                         "dcl.attr.grammar");
+    if (ignored) {
+        /* its tokens are the enclosing construct's, in no node */
+        pending.resize(mark);
+        return 0;
+    }
     return finish_node(syntax_kind::attribute_specifier, mark, first);
 }
 
@@ -449,25 +643,6 @@ namespace cplusplus
 namespace
 {
 
-/* an attribute-token's identifier without the __ before and after that
-   implementations allow ([dcl.attr.grammar]/5 reserves them) */
-void attribute_name(const owned_buffer &spelling, const char **name,
-                    size_t *length)
-{
-    *name = reinterpret_cast<const char *>(spelling.data());
-    *length = spelling.size();
-    if (*length > 4 && (*name)[0] == '_' && (*name)[1] == '_' &&
-        (*name)[*length - 1] == '_' && (*name)[*length - 2] == '_') {
-        *name += 2;
-        *length -= 4;
-    }
-}
-
-bool name_is(const char *name, size_t length, const char *s)
-{
-    return strlen(s) == length && !memcmp(name, s, length);
-}
-
 /* returns_nonnull, alloc_size, alloc_align, nonnull: promises about a
    function's parameters and result that vcc does not use; pure, const:
    that a call has no side effects, which vcc does not use */
@@ -496,47 +671,14 @@ bool attribute_without_effect(const char *ns, size_t ns_length,
     static const char *const standard[] = {"maybe_unused", "nodiscard",
                                            "deprecated", "likely", "unlikely"};
     /* availability: platform versions, for diagnostics only;
-       trivial_abi: calling-convention hint for pass-by-value */
+       trivial_abi: changes how a class is passed, which the lowering
+       refuses where it would (c_lowering::refused_trivial_abi) */
     /* [impl.clang] nomerge: "calls ... are never merged", so that each
        keeps its own source location; what the program does is the same,
        and vcc has no way to ask code generation for it */
     static const char *const clang[] = {"preferred_name", "no_specializations",
                                         "lifetimebound",  "availability",
                                         "trivial_abi",    "nomerge"};
-    /* the thread-safety attributes (libc++'s _LIBCPP_CAPABILITY, ...):
-       checked only under -Wthread-safety, which vcc does not do */
-    static const char *const thread_safety[] = {"capability",
-                                                "lockable",
-                                                "scoped_lockable",
-                                                "acquire_capability",
-                                                "acquire_shared_capability",
-                                                "release_capability",
-                                                "release_shared_capability",
-                                                "release_generic_capability",
-                                                "try_acquire_capability",
-                                                "try_acquire_shared_capability",
-                                                "requires_capability",
-                                                "requires_shared_capability",
-                                                "no_thread_safety_analysis",
-                                                "guarded_by",
-                                                "pt_guarded_by",
-                                                "guarded_var",
-                                                "pt_guarded_var",
-                                                "acquired_before",
-                                                "acquired_after",
-                                                "locks_excluded",
-                                                "assert_capability",
-                                                "assert_shared_capability",
-                                                "exclusive_lock_function",
-                                                "shared_lock_function",
-                                                "unlock_function",
-                                                "exclusive_trylock_function",
-                                                "shared_trylock_function",
-                                                "exclusive_locks_required",
-                                                "shared_locks_required",
-                                                "lock_returned",
-                                                "assert_exclusive_lock",
-                                                "assert_shared_lock"};
     if (!ns) {
         for (const char *s : standard)
             if (name_is(name, length, s))
@@ -550,9 +692,8 @@ bool attribute_without_effect(const char *ns, size_t ns_length,
         for (const char *s : clang)
             if (name_is(name, length, s))
                 return true;
-        for (const char *s : thread_safety)
-            if (name_is(name, length, s))
-                return true;
+        if (one_of(name, length, thread_safety))
+            return true;
     }
     return false;
 }

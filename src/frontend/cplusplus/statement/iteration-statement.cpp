@@ -612,8 +612,7 @@ analysis_result semantic_analysis::for_range_declaration(
                              preprocessing_op_or_punc::AMPERSAND,
                              preprocessing_op_or_punc::AMPERSAND_AMPERSAND));
     if ((at.size() != lead + 2 && !binding) ||
-        !at[lead].is(syntax_kind::decl_specifier_seq) ||
-        at.first_token() != first_token(at[0]))
+        !at[lead].is(syntax_kind::decl_specifier_seq))
         /* an attribute-specifier-seq */
         return not_supported_because(
             at, "stmt.ranged",

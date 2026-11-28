@@ -518,6 +518,7 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
        definition has no rules for beyond its form (visibility as the
        class's members') */
     uint32_t leading = leading_gnu_attributes(n);
+    VTRY(attributes, refuse_unapplied_leading_attributes(n));
     SyntaxTail tail(n, leading);
     uint32_t count = n.size() - leading;
     bool defines = n.is(syntax_kind::function_definition);

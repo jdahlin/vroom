@@ -519,7 +519,11 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
                 continue;
             }
         }
-        /* an attribute-specifier-seq, another enum-head-name */
+        /* [dcl.enum]/1's attribute-specifier-seq, one that changes nothing
+           generated ([[maybe_unused]], [[deprecated]]) */
+        if (c.is_node() && class_head_attributes_without_effect(c))
+            continue;
+        /* another attribute-specifier-seq, another enum-head-name */
         return not_supported_because(n, "dcl.enum",
                                      "an unexpected part in an enum-head");
     }

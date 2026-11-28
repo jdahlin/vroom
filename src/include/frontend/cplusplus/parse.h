@@ -1069,6 +1069,10 @@ class parser
     /* ---- ext/gnu/attribute.cpp: __attribute__ (( ... )) */
     bool at_gnu_attribute(unsigned ahead = 0);
     node_index gnu_attribute_specifier();
+    /* an attribute-specifier of attributes the parser passes over
+       (declaration/attribute-specifier.cpp) */
+    bool at_ignored_attribute_specifier();
+    bool at_ignored_gnu_attribute_specifier();
     node_index gnu_attribute();
     bool is_gnu_namespace(unsigned ahead);
     bool gnu_attribute_known(unsigned ahead);
