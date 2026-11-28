@@ -771,6 +771,13 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
     token_index outer_members_end = defining_members_end;
     owned_array<SyntaxRef> *outer_bodies = defining_bodies;
     entity_index outer_bodies_class = defining_bodies_class;
+    /* [temp.inst]/3: the member classes of a specialization whose
+       definition waits for the specialization's (nested_class_awaits) */
+    struct awaiting_member_class {
+        SyntaxRef declaration;
+        uint8_t access;
+    };
+    owned_array<awaiting_member_class> awaiting;
     defining_bodies = &bodies;
     defining_bodies_class = c;
     defining_members_first = spec.first_token();
@@ -807,6 +814,12 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
                                   member, syntax_kind_subclause(member.kind()),
                                   "an element of a member-specification that "
                                   "is no member-declaration"));
+            continue;
+        }
+        if (entity_table[c].instantiation &&
+            nested_class_awaits(c, SyntaxRef(declaration), access)) {
+            awaiting.append(
+                awaiting_member_class{SyntaxRef(declaration), access});
             continue;
         }
         entity_index before_member =
@@ -849,6 +862,23 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
                                        "a class whose layout is not computed");
     if (result == analysis_result::well_formed)
         result = implicit_special_members(c, n);
+    if (result == analysis_result::well_formed && awaiting.size()) {
+        /* [temp.inst]/3: the specialization is complete: the member classes
+           that need it so are defined now, in its scope */
+        defining_class = c;
+        for (const awaiting_member_class &w : awaiting) {
+            owned_array<SyntaxRef> nested_declaration_bodies;
+            declaration_access = w.access;
+            result =
+                worse(result,
+                      member_declaration(c, MemberDeclaration(w.declaration),
+                                         w.access, nested_declaration_bodies));
+        }
+        defining_class = outer;
+        declaration_access = outer_access;
+        if (outer)
+            make_members_contiguous(outer);
+    }
     if (result == analysis_result::well_formed &&
         entity_table[c].trivial_abi_attribute)
         entity_table[c].trivial_abi = trivial_abi_applies(c);
@@ -1722,6 +1752,73 @@ bool semantic_analysis::accessible_here(entity_index member,
             return true;
     }
     return false;
+}
+
+/*
+ * [temp.inst]/3: "the implicit instantiation of a class template
+ * specialization causes the implicit instantiation of the declarations, but
+ * not of the definitions ... of ... member classes", so a member class that
+ * has a non-static data member of the specialization's own type (libc++'s
+ * BigInt::Division { BigInt quotient; }) is complete only after the
+ * specialization is: [class.mem]/15 would otherwise find the member's type
+ * incomplete.  Such a member class is declared here (the name finds an
+ * incomplete class, [class.mem]/1's declaration) and defined by
+ * class_definition once the specialization is complete.
+ */
+bool semantic_analysis::nested_class_awaits(entity_index c,
+                                            SyntaxRef declaration,
+                                            uint8_t access)
+{
+    SyntaxRef only = sole_decl_specifier(declaration);
+    if (!only || !only.is(syntax_kind::class_specifier))
+        return false;
+    auto head = only.class_specifier().class_head();
+    if (!head || head.size() != 2 || !head[1].is_identifier() ||
+        !head[0].is_token())
+        return false;
+    standard_keyword key = head[0].keyword();
+    if (!is_class_key(key))
+        return false;
+    uint32_t self = entity_table[c].name;
+    bool own_type = false;
+    for (auto member :
+         only.class_specifier().member_specification().elements()) {
+        if (member.is_token())
+            continue;
+        token_index first = member.first_token();
+        if (tokens[first].kind != token_kind::identifier ||
+            tokens.identifier(first) != self)
+            continue;
+        /* a data member: no ( before the first ; { or = */
+        bool function = false;
+        for (token_index t = first; t < member.end_token(); t++) {
+            if (tokens[t].kind != token_kind::operator_or_punctuator)
+                continue;
+            preprocessing_op_or_punc op = tokens[t].op_or_punc;
+            if (op == preprocessing_op_or_punc::LEFT_PARENTHESIS)
+                function = true;
+            if (op == preprocessing_op_or_punc::LEFT_PARENTHESIS ||
+                op == preprocessing_op_or_punc::SEMICOLON ||
+                op == preprocessing_op_or_punc::LEFT_BRACE ||
+                op == preprocessing_op_or_punc::EQUAL)
+                break;
+        }
+        if (!function)
+            own_type = true;
+    }
+    if (!own_type)
+        return false;
+    uint32_t name = tokens.identifier(head[1].token());
+    if (entity_table.find(c, name))
+        return false;
+    entity_index e = entity_table.make(entity_kind::class_type, name, c);
+    entity_table[e].linkage_of_name = entity_table[c].linkage_of_name;
+    entity_table[e].type = qualified_type::make(
+        type_table.of_entity(type_kind::class_type, e), cv_none);
+    entity_table[e].union_ = key == standard_keyword::union_;
+    entity_table[e].access = access;
+    entity_table.bind(c, name, e);
+    return true;
 }
 
 /* ---- [class.mem] -------------------------------------------------------- */

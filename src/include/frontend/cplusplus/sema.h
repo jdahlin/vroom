@@ -5687,6 +5687,8 @@ class semantic_analysis
                                  const declarator_meaning &m, uint32_t allowed,
                                  const char *subclause, uint32_t &gnu_flags,
                                  token_index &abi_tag);
+    bool nested_class_awaits(entity_index c, SyntaxRef declaration,
+                             uint8_t access);
     analysis_result member_declaration(entity_index c, MemberDeclaration m,
                                        uint8_t access,
                                        owned_array<SyntaxRef> &bodies);
