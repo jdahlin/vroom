@@ -1135,8 +1135,8 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
  * user-provided; declared as [class.copy.assign]/2's implicit one would be
  * ("X& X::operator=(const X&)", inline), which analysis declares
  * no entity for (assigned_bitwise looks the operator up and finds none).
- * Not analysed: another form, access other than public for a trivial one
- * (defaulted_assignment_access), a cv- or
+ * Protected or private, it is an entity even when trivial
+ * (implicit_assignments).  Not analysed: another parameter type, a cv- or
  * ref-qualifier, default arguments, the specifiers static, virtual,
  * constexpr, friend.  Unlike the implicit one it suppresses the implicit
  * move constructor and move assignment operator ([class.copy.ctor]/8,
@@ -1194,10 +1194,19 @@ analysis_result semantic_analysis::defaulted_copy_assignment(entity_index c,
     const struct type &result = type_table[f.operand.unqualified()];
     const struct type &first =
         type_table[type_table.parameters(type.unqualified())[0].unqualified()];
-    if (f.operand.cv() || result.kind != type_kind::lvalue_reference ||
-        !(result.operand ==
-          qualified_type::make(x.type.unqualified(), cv_none)) ||
-        !((first.kind == type_kind::lvalue_reference &&
+    bool returns_itself =
+        !f.operand.cv() && result.kind == type_kind::lvalue_reference &&
+        result.operand == qualified_type::make(x.type.unqualified(), cv_none);
+    /* [dcl.fct.def.default]/2: "if F is an assignment operator, and the
+       return type of T1 differs from the return type of T2 or T1's
+       parameter type is not a reference, the program is ill-formed" */
+    if (!returns_itself || (first.kind != type_kind::lvalue_reference &&
+                            first.kind != type_kind::rvalue_reference))
+        return ill_formed(n,
+                          "a defaulted assignment operator shall return X& and "
+                          "take a reference",
+                          "dcl.fct.def.default");
+    if (!((first.kind == type_kind::lvalue_reference &&
            first.operand ==
                qualified_type::make(x.type.unqualified(), cv_const)) ||
           /* [class.copy.assign]/3: X& operator=(X&&) = default */
@@ -1206,8 +1215,8 @@ analysis_result semantic_analysis::defaulted_copy_assignment(entity_index c,
                qualified_type::make(x.type.unqualified(), cv_none))))
         return not_supported_because(
             n, "dcl.fct.def.default",
-            "a defaulted assignment whose parameter or return type is not the "
-            "implicit declaration's");
+            "a defaulted assignment whose parameter type is not the implicit "
+            "declaration's");
     bool move = first.kind == type_kind::rvalue_reference;
     /* a second one, or beside a user-declared copy assignment operator */
     lookup_result found = lookup_qualified(

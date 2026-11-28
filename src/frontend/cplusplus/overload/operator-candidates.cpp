@@ -1016,7 +1016,7 @@ analysis_result semantic_analysis::overloaded_operator(
         if (copy && operands.size() == 2 &&
             operands[1].category != value_category::lvalue &&
             operands[1].type.unqualified() == operands[0].type.unqualified() &&
-            moved_bitwise(c))
+            !restricted_trivial_assignment(c) && moved_bitwise(c))
             return analysis_result::well_formed;
         if (!copy) {
             /* [class.copy.assign]/2: a class that declares a move assignment
@@ -1571,6 +1571,16 @@ analysis_result semantic_analysis::overloaded_operator(
     }
     /* [dcl.fct.def.delete]/2 */
     VTRY_SET(r, deleted_use(at, f));
+    if (c.member && x.trivial_assignment &&
+        op == preprocessing_op_or_punc::EQUAL && operands.size() == 2 &&
+        operands[0].category == value_category::lvalue &&
+        !(operands[0].type.cv() & (cv_const | cv_volatile)) &&
+        !(operands[1].type.cv() & cv_volatile) &&
+        operands[0].type.unqualified() == operands[1].type.unqualified())
+        /* [class.copy.assign]/9: selected and accessible, a trivial one
+           copies the bytes: the built-in assignment's meaning, as for a
+           trivial one that is no entity (class_assignment) */
+        return analysis_result::well_formed;
     expression_meaning callee;
     callee.type = x.type;
     callee.category = value_category::lvalue;

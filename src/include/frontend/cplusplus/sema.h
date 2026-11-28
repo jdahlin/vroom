@@ -1042,6 +1042,10 @@ struct entity {
        ([temp.inst]); -fvisibility-inlines-hidden leaves them alone
        [impl.clang] */
     bool inline_for_linkage : 1 = false;
+    /* an implicit or defaulted assignment operator that is trivial
+       ([class.copy.assign]/9) yet an entity, for its access or its being
+       deleted: it does not make the class's assignment call a function */
+    bool trivial_assignment : 1 = false;
     /* A constructor with an unsatisfied associated constraint. */
     bool constraint_unsatisfied : 1 = false;
     /* [over.load]/2: a member function declared with a trailing
@@ -8462,6 +8466,7 @@ class semantic_analysis
        assigned bitwise: an rvalue is assigned by the bytes too */
     bool moved_bitwise(entity_index c);
     bool assigned_bitwise(entity_index c);
+    bool restricted_trivial_assignment(entity_index c);
     /* ---- [over.literal] literal operators (literal-operator.cpp) ---- */
     /* the name of the literal operator of the literal suffix identifier
        suffix, as an identifier number */
