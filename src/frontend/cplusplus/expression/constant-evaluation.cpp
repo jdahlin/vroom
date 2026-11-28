@@ -733,8 +733,11 @@ constness semantic_analysis::evaluate_value(uint32_t node, constant_value &v)
        whether this expression is the whole of the constant expression is
        not known here (`f(alloc())` has f delete what the consteval alloc
        made), so it is not decided */
-    if (c == constness::constant && state.heap_live)
+    if (c == constness::constant && state.heap_live) {
         c = constness::unknown;
+        if (whole_constant_expression)
+            c = CONST_NOT_CONSTANT_RULE;
+    }
     if (c == constness::constant && !is_value(v))
         c = constness::unknown;
     /* a 128-bit value that expression_meaning's 64 bits do not hold */
@@ -861,7 +864,9 @@ analysis_result semantic_analysis::evaluate_constant(SyntaxRef at,
 {
     constant = false;
     last_unknown_line = 0;
+    whole_constant_expression = true;
     constness c = evaluate_value(node, v);
+    whole_constant_expression = false;
     if (c == constness::unknown) {
         /* (the reason of a refused function the evaluation called is the
            subclause; its detail is where the evaluator stopped: a "no
@@ -3440,7 +3445,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
                 c = evaluate_node(state, x.a, v);
                 if (c != constness::constant)
                     return c;
-                return CONST_NOT_CONSTANT_RULE;
+                return cast_allocation(state, to.operand, v);
             }
         }
         /* [conv.qual]: the same address, the pointed-to type differing
@@ -3937,10 +3942,41 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         }
         /* [new.delete.placement]/2: the reserved placement form makes no
            call, the pointer is the allocation and the object constructed
-           is the one it designates: not followed yet (a new object here
-           would leave the designated one indeterminate) */
-        if (x.a && semantics[x.a].kind != semantic_kind::call)
-            return CONST_UNKNOWN;
+           is the one it designates: it begins the lifetime of an element
+           of an allocation's array (std::construct_at) */
+        if (x.a && semantics[x.a].kind != semantic_kind::call) {
+            constant_value where;
+            c = evaluate_node(state, x.a, where);
+            if (c != constness::constant)
+                return c;
+            uint32_t place = 0;
+            if (where.kind != constant_value_kind::pointer ||
+                allocation_owner(state, where) == ~0u ||
+                !(where.first & element_place))
+                return CONST_UNKNOWN;
+            c = pointed_place(state, where, place);
+            if (c != constness::constant)
+                return c;
+            c = evaluate_initialization(state, pointer.operand, 0, false,
+                                        place);
+            if (c != constness::constant)
+                return c;
+            if (x.b) {
+                state.allocations.append(place);
+                if (semantics[x.b].kind == semantic_kind::construct) {
+                    constant_value stored;
+                    c = evaluate_node(state, x.b, stored);
+                } else {
+                    c = evaluate_initialization(state, pointer.operand, x.b,
+                                                false, place);
+                }
+                state.allocations.resize(state.allocations.size() - 1);
+                if (c != constness::constant)
+                    return c;
+            }
+            v = where;
+            return constness::constant;
+        }
         constant_evaluation::object o;
         o.heap = true;
         uint32_t place = static_cast<uint32_t>(state.objects.size());
@@ -3986,7 +4022,8 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         v.kind = constant_value_kind::pointer;
         v.count = 1;
         v.first = place;
-        v.stamp = state.objects[place].serial;
+        if (!(place & element_place))
+            v.stamp = state.objects[place].serial;
         return constness::constant;
     }
     /* [expr.delete]/9: the destructor, then the storage is gone; the
@@ -4289,6 +4326,13 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
             v.stamp = state.objects[object].serial;
         return constness::constant;
     }
+    {
+        bool handled = false;
+        constness allocation =
+            evaluate_allocation_call(state, called, x, v, handled);
+        if (handled)
+            return allocation;
+    }
     /* [class.this]/1: a non-static member function's this, the address
        of the object expression */
     constant_value self;
@@ -4454,6 +4498,125 @@ void semantic_analysis::analyse_postponed_body(entity_index f)
         leave_instantiation(context);
         return;
     }
+}
+
+uint32_t semantic_analysis::allocation_owner(const constant_evaluation &state,
+                                             const constant_value &p) const
+{
+    if (p.kind != constant_value_kind::pointer || !p.count)
+        return ~0u;
+    if (!(p.first & element_place)) {
+        if (p.first < state.objects.size() && state.objects[p.first].raw)
+            return p.first;
+        return ~0u;
+    }
+    for (size_t i = 0; i < state.objects.size(); i++) {
+        const auto &o = state.objects[i];
+        if (o.raw && o.value.kind == constant_value_kind::array &&
+            o.value.first == p.base && p.extent)
+            return static_cast<uint32_t>(i);
+    }
+    return ~0u;
+}
+
+/*
+ * [expr.const]/5.18 (C++20), [allocator.members]/6: "::operator new(n)"
+ * called in a constant evaluation (by std::allocator<T>::allocate) makes
+ * storage of n bytes, whose cast to T* ([expr.static.cast]/13) is the
+ * array of n / sizeof(T) elements of T it provides, none alive until a
+ * construct_at (placement new) starts its lifetime; "::operator delete(p)"
+ * ends it, p the pointer allocate gave.  An allocation not deallocated by
+ * the end of the evaluation is not a constant expression (heap_live).
+ */
+constness semantic_analysis::evaluate_allocation_call(
+    constant_evaluation &state, entity_index called, const semantic_node &call,
+    constant_value &v, bool &handled)
+{
+    handled = false;
+    const entity &e = entity_table[called];
+    if (e.kind != entity_kind::function || e.enclosing || !e.operator_function)
+        return constness::unknown;
+    const allocation_function kind = e.details().allocation;
+    if ((kind != allocation_function::new_ &&
+         kind != allocation_function::delete_) ||
+        call.b || call.count != 1)
+        return constness::unknown;
+    handled = true;
+    constant_value argument;
+    constness c =
+        evaluate_node(state, semantics.items(call.first)[0], argument);
+    if (c != constness::constant)
+        return c;
+    if (kind == allocation_function::new_) {
+        if (argument.kind != constant_value_kind::integer ||
+            argument.integer > (1u << 24))
+            return CONST_UNKNOWN;
+        constant_evaluation::object o;
+        o.heap = true;
+        o.raw = true;
+        o.raw_bytes = static_cast<uint64_t>(argument.integer);
+        uint32_t place = static_cast<uint32_t>(state.objects.size());
+        append_object(state, o);
+        pin_objects(state);
+        state.heap_live++;
+        v = constant_value();
+        v.kind = constant_value_kind::pointer;
+        v.count = 1;
+        v.first = place;
+        v.stamp = state.objects[place].serial;
+        return constness::constant;
+    }
+    /* delete: the null pointer is no operation ([expr.delete]/7) */
+    v = constant_value();
+    if (argument.kind != constant_value_kind::pointer)
+        return CONST_UNKNOWN;
+    if (!argument.count)
+        return constness::constant;
+    /* [new.delete.single]/12: a pointer an allocation function returned,
+       the whole storage, not yet deallocated */
+    uint32_t owner = allocation_owner(state, argument);
+    if (owner == ~0u || argument.offset || state.objects[owner].freed)
+        return CONST_NOT_CONSTANT_RULE;
+    state.objects[owner].freed = true;
+    state.heap_live--;
+    return constness::constant;
+}
+
+constness semantic_analysis::cast_allocation(constant_evaluation &state,
+                                             qualified_type to,
+                                             constant_value &v)
+{
+    if (v.kind != constant_value_kind::pointer || !v.count)
+        return CONST_NOT_CONSTANT_RULE;
+    uint32_t owner = allocation_owner(state, v);
+    if (owner == ~0u)
+        return CONST_NOT_CONSTANT_RULE;
+    constant_evaluation::object &o = state.objects[owner];
+    /* (the pointer to an element, cast back from void*: the same one) */
+    if (o.value.kind == constant_value_kind::array || (v.first & element_place))
+        return constness::constant;
+    const uint64_t size = size_of_type(to);
+    if (!size || o.raw_bytes % size)
+        return CONST_NOT_CONSTANT_RULE;
+    const uint32_t n = static_cast<uint32_t>(o.raw_bytes / size);
+    constant_value array;
+    array.kind = constant_value_kind::array;
+    array.first = static_cast<uint32_t>(state.elements.size());
+    array.count = n;
+    for (uint32_t i = 0; i < n; i++) {
+        state.elements.append(constant_value());
+        state.element_read_only.append(0);
+    }
+    pin_objects(state);
+    state.objects[owner].value = array;
+    v = constant_value();
+    v.kind = constant_value_kind::pointer;
+    v.count = 1;
+    v.base = array.first;
+    v.extent = n;
+    v.offset = 0;
+    v.first = element_place | array.first;
+    return constness::constant;
 }
 
 /* [impl.clang] clang's __builtin_memmove and __builtin_memcpy

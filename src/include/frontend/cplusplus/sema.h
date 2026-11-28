@@ -4878,6 +4878,10 @@ class semantic_analysis
        constant expression (expression/constant-evaluation.cpp): well_formed
        with its value in v and constant true; constant false if it is not one;
        unsupported where the evaluator has no rules yet */
+    /* evaluate_constant's evaluation is the whole constant expression:
+       storage it allocated and left is not a constant expression
+       ([expr.const]/5.18) */
+    bool whole_constant_expression = false;
     analysis_result evaluate_constant(SyntaxRef at, uint32_t node,
                                       constant_value &v, bool &constant);
     /* ... the evaluation alone: constant with the value in v, not_constant,
@@ -4933,6 +4937,13 @@ class semantic_analysis
             bool unusable = false;
             /* made by a new-expression; deleted ([expr.new], [expr.delete]) */
             bool heap = false, freed = false;
+            /* [expr.const]/5.18, [allocator.members]: storage a call of
+               the global allocation function made, this many bytes, with
+               no type yet: the cast of its pointer to T* ([expr.static.cast]
+               /13) makes it an array of T (value, none per element until
+               a construct_at starts its lifetime) */
+            uint64_t raw_bytes = 0;
+            bool raw = false;
             /* its number among the evaluation's objects: unlike its
                place, never reused */
             uint32_t serial = 0;
@@ -5078,6 +5089,20 @@ class semantic_analysis
                                bool reference = false) const;
     constness evaluate_node(constant_evaluation &state, uint32_t node,
                             constant_value &v);
+    /* [expr.const]/5.18: ::operator new(n) and ::operator delete(p) called
+       in the evaluation (handled false: the call is some other) */
+    constness evaluate_allocation_call(constant_evaluation &state,
+                                       entity_index called,
+                                       const semantic_node &call,
+                                       constant_value &v, bool &handled);
+    /* [expr.static.cast]/13: the cast of an allocation's pointer to T*:
+       the storage becomes an array of T with no element alive */
+    constness cast_allocation(constant_evaluation &state, qualified_type to,
+                              constant_value &v);
+    /* the heap object an allocation's array (or its raw storage) is, among
+       the evaluation's objects: p's base, or ~0u */
+    uint32_t allocation_owner(const constant_evaluation &state,
+                              const constant_value &p) const;
     constness evaluate_memory_copy(constant_evaluation &state,
                                    const semantic_node &call,
                                    constant_value &v);
