@@ -75,6 +75,7 @@ node_index parser::gnu_attribute_specifier()
         return microsoft_declspec();
     size_t mark = begin_node();
     token_index first = position;
+    bool ignored = at_ignored_gnu_attribute_specifier();
     add_token(); /* __attribute__ */
     if (!accept(preprocessing_op_or_punc::LEFT_PARENTHESIS) ||
         !accept(preprocessing_op_or_punc::LEFT_PARENTHESIS))
@@ -100,6 +101,11 @@ node_index parser::gnu_attribute_specifier()
     if (!accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS) ||
         !accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS))
         return expected("'))' to end the attribute-specifier", "ext.gnu");
+    if (ignored) {
+        /* (attribute-specifier.cpp) */
+        pending.resize(mark);
+        return 0;
+    }
     return finish_node(syntax_kind::gnu_attribute_specifier, mark, first);
 }
 
@@ -188,7 +194,7 @@ bool parser::at_gnu_scoped_attributes()
     while (at_attribute_identifier(i)) {
         bool gnu = prefix;
         if (at(preprocessing_op_or_punc::COLON_COLON, i + 1)) {
-            gnu = is_gnu_namespace(i);
+            gnu = has_gnu_meaning(i, i + 2);
             i += 2;
         }
         if (gnu && gnu_attribute_has_effect(i))
@@ -231,7 +237,7 @@ node_index parser::gnu_scoped_attribute_specifier()
                 name = 2;
             bool gnu = prefix && !scoped;
             if (scoped)
-                gnu = is_gnu_namespace(0);
+                gnu = has_gnu_meaning(0, name);
             if (gnu && at_attribute_identifier(name) &&
                 gnu_attribute_known(name)) {
                 if (scoped) {
@@ -624,6 +630,22 @@ bool parser::is_gnu_namespace(unsigned ahead)
     size_t n = tokens.spelling(position + ahead, spelling.get());
     return (n == 3 && !memcmp(spelling.data(), "gnu", 3)) ||
            (n == 7 && !memcmp(spelling.data(), "__gnu__", 7));
+}
+
+/* [dcl.attr.grammar]/6: whether the attribute-scoped-token of the tokens
+   ahead has the meaning of __attribute__ of its name: a gnu:: one, and
+   clang's always_inline and noinline by clang:: too */
+bool parser::has_gnu_meaning(unsigned scope, unsigned name)
+{
+    if (is_gnu_namespace(scope))
+        return true;
+    owned_buffer space, spelling;
+    size_t n = tokens.spelling(position + scope, space.get());
+    if (n != 5 || memcmp(space.data(), "clang", 5))
+        return false;
+    n = tokens.spelling(position + name, spelling.get());
+    return (n == 13 && !memcmp(spelling.data(), "always_inline", 13)) ||
+           (n == 8 && !memcmp(spelling.data(), "noinline", 8));
 }
 
 /* whether analysis has a rule for the attribute named by the token ahead */
@@ -1475,6 +1497,34 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
     s.section = g.section;
     s.abi_tag = g.abi_tag;
     return r;
+}
+
+analysis_result
+semantic_analysis::refuse_unapplied_attributes(SyntaxRef at, uint32_t flags,
+                                               token_index section)
+{
+    const uint32_t unapplied = gnu_weak | gnu_used | gnu_section | gnu_packed |
+                               gnu_aligned | gnu_mode | gnu_vector_size |
+                               gnu_constructor | gnu_destructor | gnu_cleanup;
+    if ((flags & unapplied) || section)
+        return not_supported_because(
+            at, "ext.gnu",
+            "a symbol or layout attribute on a friend, a special member or "
+            "a lambda");
+    return analysis_result::well_formed;
+}
+
+analysis_result
+semantic_analysis::refuse_unapplied_leading_attributes(SyntaxRef declaration)
+{
+    gnu_attributes g;
+    for (uint32_t i = 0; i < leading_gnu_attributes(declaration); i++) {
+        VTRY(r, gnu_attribute_specifier(declaration[i], g));
+    }
+    uint32_t flags = g.flags;
+    if (g.aligned)
+        flags |= gnu_aligned;
+    return refuse_unapplied_attributes(declaration, flags, g.section);
 }
 
 } // namespace cplusplus

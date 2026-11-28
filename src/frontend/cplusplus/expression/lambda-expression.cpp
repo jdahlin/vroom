@@ -762,6 +762,12 @@ semantic_analysis::lambda_call_type(SyntaxRef n, SyntaxRef d, lambda_context &l,
                    effect on the closure type */
                 gnu_attributes g;
                 analysis_result a = gnu_attribute_specifier(part, g);
+                if (a == analysis_result::well_formed) {
+                    uint32_t flags = g.flags;
+                    if (g.aligned)
+                        flags |= gnu_aligned;
+                    a = refuse_unapplied_attributes(part, flags, g.section);
+                }
                 if (a != analysis_result::well_formed)
                     r = a;
             } else if (part.is_token()) {
