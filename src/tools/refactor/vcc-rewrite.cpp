@@ -780,7 +780,20 @@ class Conditional : public MatchFinder::MatchCallback
         bool effects = op->getCond()->HasSideEffects(*ctx) ||
                        op->getTrueExpr()->HasSideEffects(*ctx) ||
                        op->getFalseExpr()->HasSideEffects(*ctx);
-        if (effects && others) {
+        // moving the operator before the statement must not change the order of
+        // anything: no side effects in it (a call may change what the rest
+        // reads) and none in the rest of the statement
+        if (auto *ds = dyn_cast<DeclStmt>(s); ds && !ds->isSingleDecl()) {
+            note(*sm, op->getBeginLoc(),
+                 "a declaration with several declarators");
+            return;
+        }
+        if (auto *is = dyn_cast<IfStmt>(s);
+            is && (is->getInit() || is->getConditionVariable())) {
+            note(*sm, op->getBeginLoc(), "an if with an initializer");
+            return;
+        }
+        if (effects || others) {
             note(*sm, op->getBeginLoc(),
                  "moving it would reorder side effects");
             return;

@@ -120,6 +120,8 @@ def check(args, mapping):
         # a module moved into a namespace: NS:: on either side is not a change,
         # anything else (a ## that built another name) still is
         strip = re.compile(r'\b(' + '|'.join(map(re.escape, args.namespace)) + r')::')
+    if getattr(args, 'no_symbols', False):
+        base_syms = {}  # a rewrite of control flow changes what gets inlined
     for b, old in base_syms.items():
         expect = apply_map(old, mapping)
         got = new_syms.get(b, set())
@@ -396,6 +398,7 @@ def main():
     c = sub.add_parser('check')
     for p in (t, w, c):
         p.add_argument('--rename-map', help='OLD NEW per line: renames the check expects (default: from the fixes)')
+        p.add_argument('--no-symbols', action='store_true', help='do not compare the defined symbols')
         p.add_argument('--namespace', action='append', help='symbols may gain this NS:: (a module wrapped in it)')
         p.add_argument('-j', '--jobs', type=int, default=os.cpu_count())
         p.add_argument('--modes', help='vcc-same.py modes (default all)')

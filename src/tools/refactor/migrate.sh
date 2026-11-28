@@ -26,7 +26,7 @@ step() {
 	echo "=== step $n: $1 $2"
 	case $1 in
 	patch) git am -q --3way "$here/patches/$2" ;;
-	tidy | rewrite) bench/refactor.py "$1" "$2" src "$H" $opts --title "$3" --reason "$4" ${5:+--enforce "$5"} ;;
+	tidy | rewrite) bench/refactor.py "$1" "$2" src "$H" $opts ${NOSYM:+--no-symbols} --title "$3" --reason "$4" ${5:+--enforce "$5"} ;;
 	namespace)
 		# the declarations of the tree as it is now, the module's map, then
 		# the renames and the wrap as one checked commit
@@ -125,6 +125,15 @@ parts of the same unity TU and move with it.  Symbols change only by
 the ld:: and the renames of the map, which the check verifies." \
 	"custom-module-namespace-function,custom-module-namespace-type,readability-identifier-naming"
 
+step namespace driver \
+	"Put the driver in namespace driver; its types in CamelCase" \
+	"The driver's names carried the prefix driver_ to stay apart in the
+unity TUs; the namespace does that.  Types in CamelCase (PLAN-cxx-style
+2.1).  A prototype of another module's function in a driver header stays
+global.  Symbols change only by driver:: and the map's renames, which
+the check verifies." \
+	"custom-module-namespace-function,custom-module-namespace-type,readability-identifier-naming"
+
 step namespace vir \
 	"Put VIR in namespace vir; its types in CamelCase" \
 	"The prefix vir_ kept VIR's names apart in the unity TUs; the namespace
@@ -137,7 +146,9 @@ namespace vir { struct Function; }.  Symbols change only by vir:: and
 the map's renames, which the check verifies." \
 	"custom-module-namespace-function,custom-module-namespace-type,readability-identifier-naming"
 
-step rewrite conditional-to-if \
+# if/else changes the compiler's inlining, so no symbol comparison; the outputs
+# still must be identical
+NOSYM=1 step rewrite conditional-to-if \
 	"Replace the conditional operator with if/else" \
 	"The style has no conditional operator (PLAN-cxx-style 2.3): nested
 ones are hard to read and both branches are converted to a common type
