@@ -2578,6 +2578,9 @@ SemaCXX/constexpr-late-instantiation.cpp:321 -std=c++2c
 SemaCXX/constexpr-late-instantiation.cpp:36 -std=c++14
 SemaCXX/constexpr-late-instantiation.cpp:36 -std=c++20
 SemaCXX/constexpr-late-instantiation.cpp:36 -std=c++2c
+SemaCXX/constexpr-late-instantiation.cpp:88 -std=c++14
+SemaCXX/constexpr-late-instantiation.cpp:88 -std=c++20
+SemaCXX/constexpr-late-instantiation.cpp:88 -std=c++2c
 SemaCXX/constexpr-never-constant.cpp:16 -std=c++20
 SemaCXX/constexpr-never-constant.cpp:16 -std=c++23 -Winvalid-constexpr
 SemaCXX/constexpr-never-constant.cpp:16 -std=c++23 -Wno-invalid-constexpr -Winvalid-constexpr -Werror=invalid-constexpr

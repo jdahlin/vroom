@@ -1742,6 +1742,19 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         c = evaluate_node(state, x.a, p);
         if (c != constness::constant)
             return c;
+        /* [basic.lval]/7, [class.temporary]/2: a class prvalue bound to a
+           reference (an empty base of a temporary, to_base's *&object):
+           the temporary materialized, its object designated */
+        if (p.kind == constant_value_kind::class_object &&
+            type_table[semantics[x.a].type.unqualified()].kind !=
+                type_kind::pointer) {
+            constant_evaluation::object o;
+            o.frame = state.frame;
+            o.value = p;
+            object = static_cast<uint32_t>(state.objects.size());
+            append_object(state, o);
+            return constness::constant;
+        }
         if (p.kind != constant_value_kind::pointer)
             return CONST_UNKNOWN;
         return pointed_place(state, p, object);
@@ -2449,6 +2462,12 @@ semantic_analysis::base_subobject_place(const constant_evaluation &state,
        nothing of it is read through the base either */
     if (state.member_call_object && !(place & element_place) &&
         place < state.objects.size() && state.objects[place].opaque) {
+        out = place;
+        return constness::constant;
+    }
+    /* [intro.object]/9: an empty base at its object's address, the object
+       of a member call that reads none of it (Traits().LanesPerKey()) */
+    if (state.member_call_object && empty_class(base)) {
         out = place;
         return constness::constant;
     }

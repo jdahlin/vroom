@@ -147,21 +147,27 @@ analysis_result semantic_analysis::member_access(token_index at, entity_index e,
         VTRY(r, member_access(at, through, m));
         object_class = type_table[m.type.unqualified()].entity;
     }
+    /* [class.temporary]/2: a member function called on one, a static
+       member, or a member of a value-initialized temporary (the evaluator
+       has no rule for zero-initialization before a non-constexpr
+       constructor) in a namespace-scope initializer: not analysed; a
+       data member of an initializer list's temporary is analysed (the
+       temporary is the initializer's own, destroyed with it); one in
+       a constant expression's evaluation only (constant_only) is */
     if (aggregate_prvalue(m) && !at_block_scope() &&
         (entity_table[e].kind != entity_kind::variable ||
          !entity_table[e].nonstatic_member ||
          entity_table[e].enclosing != object_class ||
          (semantics[m.node].kind == semantic_kind::zero &&
-          !trivial_zero_initialized(object_class))))
-        /* [class.temporary]/2: a member function called on one, a static
-           member, or a member of a value-initialized temporary (the evaluator
-           has no rule for zero-initialization before a non-constexpr
-           constructor) in a namespace-scope initializer: not analysed; a
-           data member of an initializer list's temporary is analysed (the
-           temporary is the initializer's own, destroyed with it) */
-        return not_supported_because(
-            current_declaration, "class.temporary",
-            "a member of an aggregate prvalue at namespace scope");
+          !trivial_zero_initialized(object_class)))) {
+        if (constant_only) {
+            constant_only_temporaries++;
+        } else {
+            return not_supported_because(
+                current_declaration, "class.temporary",
+                "a member of an aggregate prvalue at namespace scope");
+        }
+    }
     /* [class.access]/4: of an overloaded function called, "access control
        is applied to the function selected by overload resolution"
        (call_function), not to the name's first declaration */
