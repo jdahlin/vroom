@@ -1305,6 +1305,19 @@ bool semantic_analysis::member_definition_wanted(const postponed_body &b)
         return true;
     entity_index scope =
         instantiations.at_index(b.instantiation).specialization;
+    /* [temp.mem]/1, [basic.lookup.qual]/1: of S<T>::C::f the member is C's,
+       C looked up in the specialization (not S's own member of that name) */
+    if (SyntaxRef nested = out_of_class_nested(o.definition, nullptr);
+        nested && nested.size() == 4) {
+        if (!nested[2].is_identifier())
+            return true;
+        lookup_result found = lookup_qualified(
+            scope, tokens.identifier(nested[2].token()), lookup_filter::any);
+        if (found.ambiguous || !found.entity ||
+            entity_table[found.entity].kind != entity_kind::class_type)
+            return true;
+        scope = found.entity;
+    }
     /* (a virtual function is needed by the vtable, [temp.inst]/11; an
        explicit instantiation of the class defines its members, /10) */
     if (entity_table[scope].details().explicitly_instantiated ==
