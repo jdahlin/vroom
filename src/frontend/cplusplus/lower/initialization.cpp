@@ -339,14 +339,18 @@ uint32_t c_lowering::temporary_object(uint32_t n)
     uint32_t held = full_expression_temporary(t);
     entity_index destructor =
         analysis.entity_table[record(x.type).entity].details().destructor;
-    uint32_t flag = 0;
-    if (destructor)
+    uint32_t flag = 0, guard = 0;
+    if (destructor) {
         flag = constructed_flag();
+        guard = guard_temporary(x.type, destructor, x.at);
+    }
     uint32_t made = mark_constructed(initialize_into(held, x.type, t, n), flag);
     if (!made)
         return 0;
+    if (guard)
+        made = comma(void_type, made, guard_set(guard, held, t));
     if (destructor)
-        destroyed_temporary(x, held, x.at, flag);
+        destroyed_temporary(x, held, x.at, flag, guard);
     ast_qualified_type pointer = pointer_to(t);
     uint32_t variable = c_variable(c, held, t);
     return dereference(comma(pointer, made, address_of(variable, pointer)), t);
@@ -510,10 +514,16 @@ uint32_t c_lowering::full_expression_temporary(ast_qualified_type t)
 }
 
 void c_lowering::destroyed_temporary(const semantic_node &n, uint32_t temporary,
-                                     token_index at, uint32_t flag)
+                                     token_index at, uint32_t flag,
+                                     uint32_t guard)
 {
     if (&n != extended_temporary) {
         uint32_t destroyed = destruction(temporary, n.type, at);
+        if (destroyed && guard) {
+            /* the lowering destroys it here: the unwinding cleanup is off */
+            uint32_t items[2] = {c_statement(c, guard_clear(guard)), destroyed};
+            destroyed = block(items, 2);
+        }
         if (destroyed)
             destructions.append(if_constructed(destroyed, flag));
         return;
@@ -526,6 +536,7 @@ void c_lowering::destroyed_temporary(const semantic_node &n, uint32_t temporary,
     r.symbol = temporary;
     r.object_type = n.type;
     r.flag = flag;
+    r.guard = guard;
     r.owner = declaring;
     live.append(r);
 }
@@ -611,9 +622,10 @@ uint32_t c_lowering::indirect_argument(uint32_t argument,
 
 uint32_t c_lowering::full_expression(uint32_t e, bool discarded,
                                      owned_array<uint32_t> &before,
-                                     owned_array<uint32_t> &after)
+                                     owned_array<uint32_t> &after,
+                                     bool in_block)
 {
-    collection k = collect();
+    collection k = collect(in_block);
     uint32_t lowered = 0;
     if (discarded)
         lowered = discard(e);
@@ -623,10 +635,12 @@ uint32_t c_lowering::full_expression(uint32_t e, bool discarded,
     return lowered;
 }
 
-c_lowering::collection c_lowering::collect()
+c_lowering::collection c_lowering::collect(bool in_block)
 {
     collection k;
     k.outer = collecting;
+    k.outer_in_block = temporaries_in_block;
+    temporaries_in_block = in_block;
     k.first = temporaries.size();
     k.first_destruction = destructions.size();
     collecting = true;
@@ -637,6 +651,7 @@ void c_lowering::collected(const collection &k, owned_array<uint32_t> &before,
                            owned_array<uint32_t> &after)
 {
     collecting = k.outer;
+    temporaries_in_block = k.outer_in_block;
     for (size_t i = k.first; i < temporaries.size(); i++)
         before.append(temporaries[i]);
     /* [class.temporary]/5: destroyed in the reverse order of their

@@ -203,4 +203,45 @@ uint32_t c_lowering::guard_object(uint32_t s, qualified_type object,
     return guard;
 }
 
+/* [except.ctor]/1 for a temporary of a full-expression: its guard, declared before the
+   full-expression (null: nothing to destroy while unwinding), set by guard_set once the
+   temporary is constructed and cleared by guard_clear before the lowering destroys it
+   ([class.temporary]/4: "destroyed as the last step in evaluating the full-expression") */
+uint32_t c_lowering::guard_temporary(qualified_type object,
+                                     entity_index destructor, token_index at)
+{
+    if (!ast_builder_exceptions_enabled(c) || !in_function ||
+        !temporaries_in_block)
+        return 0;
+    uint32_t f = unwind_function(destructor, object, at);
+    if (!f)
+        return 0;
+    ast_qualified_type vp = pointer_to(void_type);
+    uint32_t guard = c_local(c, vp);
+    ast_builder_symbol_cleanup(c, guard, f);
+    temporaries.append(c_declare(
+        c, guard,
+        cast(ast_builder_integer(c, ast_builder_type_basic(AST_TYPE_LONG), 0),
+             vp, AST_CAST_INTEGER_TO_POINTER)));
+    return guard;
+}
+
+uint32_t c_lowering::guard_set(uint32_t guard, uint32_t temporary,
+                               ast_qualified_type t)
+{
+    ast_qualified_type vp = pointer_to(void_type);
+    return assign(vp, c_variable(c, guard, vp),
+                  cast(address_of(c_variable(c, temporary, t), pointer_to(t)),
+                       vp, AST_CAST_POINTER_TO_POINTER));
+}
+
+uint32_t c_lowering::guard_clear(uint32_t guard)
+{
+    ast_qualified_type vp = pointer_to(void_type);
+    return assign(
+        vp, c_variable(c, guard, vp),
+        cast(ast_builder_integer(c, ast_builder_type_basic(AST_TYPE_LONG), 0),
+             vp, AST_CAST_INTEGER_TO_POINTER));
+}
+
 } // namespace cplusplus::lowering
