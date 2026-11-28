@@ -110,7 +110,7 @@ VPRIV void *vccd_worker_main(void *arg)
     for (;;)
         vccd_worker_connection_serve(
             w, vccd_queue_pop()); /* (counts itself in vccd_active_count) */
-    return NULL;
+    /* not reached: the loop above never ends */
 }
 
 /* --shared-pool: one job per accepted socket (spawned by the accept thread
