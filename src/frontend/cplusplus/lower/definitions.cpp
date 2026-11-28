@@ -192,8 +192,10 @@ bool c_lowering::function_definition_or_drop(entity_index e)
        analysis found no need of it, emitted_functions_needed) has no code,
        as clang emits none; lowered after all only if a definition lowered
        since calls it */
+    /* (a call of a trivial assignment operator copies the bytes where it
+       is: only its address needs the function) */
     if (!used && !lowering_waiting && x.inline_ &&
-        !x.member_definition_needed) {
+        (!x.member_definition_needed || x.trivial_assignment)) {
         while (is_waiting.size() <= e.index())
             is_waiting.append(0);
         if (is_waiting[e])

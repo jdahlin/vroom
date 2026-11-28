@@ -1221,6 +1221,12 @@ analysis_result semantic_analysis::template_type(SyntaxRef id,
     }
     if (!named && !qualified && is_builtin_common_type(name))
         return builtin_common_type(id, type);
+    if (!named && !qualified && is_builtin_dedup_pack(name))
+        /* (a pack expansion's pattern is taken where it is expanded) */
+        return not_supported_because(
+            id, "ext.clang",
+            "__builtin_dedup_pack not expanded in a template argument list or "
+            "a base-specifier list");
     if (!named && !qualified && is_builtin_type_pack_element(name))
         return builtin_type_pack_element(id, type);
     if (!named && !qualified && is_builtin_make_integer_seq(name))
@@ -1327,6 +1333,20 @@ template_ref semantic_analysis::bound_template_template_of(SyntaxRef id) const
         }
     }
     return template_ref::from_number(found);
+}
+
+/* a pack's element of unknown count: the pattern of a pack expansion as
+   its dependent written type */
+semantic_analysis::template_argument
+semantic_analysis::dependent_pack_element(SyntaxElement pattern)
+{
+    template_argument v;
+    v.kind = template_argument::kind_t::pack;
+    v.type = qualified_type::make(dependent_written_type(pattern), cv_none);
+    v.template_entity = type_table[v.type.unqualified()].entity;
+    v.value = UINT32_MAX;
+    v.count = UINT32_MAX;
+    return v;
 }
 
 /*
@@ -1473,6 +1493,42 @@ analysis_result semantic_analysis::template_id_arguments(
                     elements.append(v);
                     continue;
                 }
+                /* [ext:clang_builtin_templates] an expansion of
+                   __builtin_dedup_pack: its types, or dependent */
+                if (SyntaxElement dedup = dedup_pack_pattern(a)) {
+                    owned_array<qualified_type> types;
+                    bool dependent = false;
+                    VTRY(r, dedup_pack_types(dedup.index(), types, dependent));
+                    if (dependent) {
+                        if (pack >= count || arguments.size() < pack)
+                            return not_supported_because(
+                                id, "temp.variadic",
+                                "a dependent __builtin_dedup_pack before the "
+                                "template parameter pack");
+                        elements.append(dependent_pack_element(a));
+                        continue;
+                    }
+                    for (qualified_type t : types) {
+                        size_t position = arguments.size();
+                        if (position > pack)
+                            position = pack;
+                        if (position >= count ||
+                            entity_table[template_parameter_entities
+                                             [ft.first_parameter + position]]
+                                    .kind != entity_kind::typedef_name)
+                            return not_supported_because(
+                                id, "temp.arg",
+                                "a type of __builtin_dedup_pack with no type "
+                                "template parameter for it");
+                        template_argument v;
+                        v.type = t;
+                        if (position == pack)
+                            elements.append(v);
+                        else
+                            arguments.append(v);
+                    }
+                    continue;
+                }
                 bool own_pattern = false;
                 if (!expansion_count(first, end, times, &own_pattern) ||
                     own_pattern) {
@@ -1482,14 +1538,7 @@ analysis_result semantic_analysis::template_id_arguments(
                             id, "temp.variadic",
                             "a template argument pack expansion that cannot be "
                             "expanded");
-                    template_argument v;
-                    v.kind = template_argument::kind_t::pack;
-                    v.type = qualified_type::make(dependent_written_type(a),
-                                                  cv_none);
-                    v.template_entity = type_table[v.type.unqualified()].entity;
-                    v.value = UINT32_MAX;
-                    v.count = UINT32_MAX;
-                    elements.append(v);
+                    elements.append(dependent_pack_element(a));
                     continue;
                 }
             }

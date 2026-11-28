@@ -5752,7 +5752,8 @@ class semantic_analysis
     bool variant_member_prevents_assignment(entity_index u, bool move);
     void declare_implicit_assignment(entity_index c, bool move, bool deleted,
                                      bool non_throwing, bool nonconst = false);
-    analysis_result implicit_assignments(entity_index c);
+    analysis_result implicit_assignments(entity_index c, bool named = false);
+    analysis_result named_assignment_operators(entity_index c, SyntaxRef at);
     analysis_result defaulted_assignment_access(entity_index c, SyntaxRef n);
     analysis_result implicit_assignment_definitions(entity_index c,
                                                     SyntaxRef n);
@@ -6520,6 +6521,15 @@ class semantic_analysis
     bool is_builtin_common_type(uint32_t name) const;
     analysis_result builtin_common_type(SyntaxRef id, type_index &type);
     /* __type_pack_element<N, T...> */
+    /* the simple-template-id __builtin_dedup_pack<T...> a pack
+       expansion's pattern is, or an empty element */
+    SyntaxElement dedup_pack_pattern(SyntaxElement pattern) const;
+    bool is_builtin_dedup_pack(uint32_t name) const;
+    template_argument dependent_pack_element(SyntaxElement pattern);
+    /* its types, each once, in the order first written; or dependent */
+    analysis_result dedup_pack_types(SyntaxRef id,
+                                     owned_array<qualified_type> &types,
+                                     bool &dependent);
     bool is_builtin_type_pack_element(uint32_t name) const;
     analysis_result builtin_type_pack_element(SyntaxRef id, type_index &type);
     /* __make_integer_seq<B, T, N> */
