@@ -8,6 +8,9 @@
  *         using-declarator ..._opt
  *         using-declarator-list , using-declarator ..._opt
  *
+ * [ext:clang_using_declarator_attributes] clang accepts attributes after
+ * a using-declarator.
+ *
  * [namespace.udecl]/1: "the unqualified-id is declared in the declarative
  * region in which the using-declaration appears as a synonym for each
  * declaration introduced by the using-declarator": the name gets the kind
@@ -31,10 +34,11 @@ node_index parser::using_declaration()
                    extension; libc++'s using_if_exists) */
                 if (at_gnu_attribute())
                     gnu_attributes_opt();
-                /* an attribute-specifier-seq after a
-                   using-declarator: clang's extension, P9's */
-                else if (at_attribute_specifier())
-                    beyond_this_step();
+                /* [ext:clang_using_declarator_attributes] and the
+                   standard's attribute-specifiers there (abseil's
+                   [[clang::annotate]]) */
+                if (!failed() && at_attribute_specifier())
+                    attribute_specifier_seq();
             }))
         return 0;
     if (!accept(preprocessing_op_or_punc::SEMICOLON))
@@ -143,16 +147,27 @@ node_index parser::using_declarator()
  */
 analysis_result semantic_analysis::using_declaration(UsingDeclaration n)
 {
-    /* the using-declarators, the GNU attributes after each (clang's
+    /* the using-declarators, the attributes after each (clang's
        extension) and the commas: of the using-declaration, or of its
-       using-declarator-list */
+       using-declarator-list.  Of the attributes only GNU's are kept: the
+       standard's and a vendor's [[ ]] ones change nothing here
+       ([dcl.attr.grammar]/6: an unrecognized attribute is ignored) */
     owned_array<SyntaxElement> items;
+    auto append = [&items](SyntaxElement c) {
+        if (c.is(syntax_kind::attribute_specifier_seq)) {
+            for (auto each : c.elements())
+                if (each.is(syntax_kind::gnu_attribute_specifier))
+                    items.append(each);
+        } else if (!c.is(syntax_kind::attribute_specifier)) {
+            items.append(c);
+        }
+    };
     for (auto c : n.elements()) {
         if (c.is(syntax_kind::using_declarator_list)) {
             for (auto child : c.elements())
-                items.append(child);
+                append(child);
         } else if (!c.is_token()) {
-            items.append(c);
+            append(c);
         }
     }
     analysis_result result = analysis_result::well_formed;

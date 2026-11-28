@@ -165,6 +165,9 @@ EXTENSION(clang_ext_vector_type, clang,
           "clang Language Extensions, Vectors and Extended Vectors: "
           "__attribute__((ext_vector_type(N))) on an alias-declaration, a vector of N "
           "elements (libc++'s __algorithm/simd_utils.h)")
+EXTENSION(clang_using_declarator_attributes, clang,
+          "clang: attributes after a using-declarator (abseil's [[clang::annotate]], "
+          "libc++'s using_if_exists)")
 EXTENSION(clang_deduction_guide_attributes, clang,
           "an attribute-specifier-seq before a deduction-guide (libc++'s "
           "_LIBCPP_CTAD_SUPPORTED_FOR_TYPE), which the attributes do not change")
