@@ -2320,11 +2320,14 @@ analysis_result semantic_analysis::unordered_constraints(entity_index c,
             !entity_table[o].constraint_unsatisfied &&
             entity_table[o].member_cv == entity_table[f].member_cv &&
             same_parameters(type_table, entity_table[o].type.unqualified(),
-                            entity_table[f].type.unqualified()))
+                            entity_table[f].type.unqualified())) {
+            /* (the first is taken, no use is called ambiguous) */
+            entity_table[f].constraint_unsatisfied = true;
             return not_supported_because(
                 at, "temp.constr.order",
                 "members of one signature whose constraints are both "
                 "satisfied");
+        }
     return analysis_result::well_formed;
 }
 
@@ -2456,6 +2459,18 @@ analysis_result semantic_analysis::member_declarators(
                     n, "temp.constr",
                     "a requires-clause on a member function outside a "
                     "template specialization");
+            /* a constrained operator=: whether it is the class's copy or
+               move assignment operator is not analysed */
+            for (token_index t = d.first_token(); t + 1 < d.end_token(); t++)
+                if (syntax_parser.keyword_of(tokens[t]) ==
+                        standard_keyword::operator_ &&
+                    tokens[t + 1].kind == token_kind::operator_or_punctuator &&
+                    preprocessing_op_or_punc_primary(
+                        tokens[t + 1].op_or_punc) ==
+                        preprocessing_op_or_punc::EQUAL)
+                    return not_supported_because(
+                        n, "temp.constr",
+                        "a constrained assignment operator declared only");
             /* a requires-expression, checked where the member is declared,
                not where it is used: not analysed */
             for (token_index t = declarators[i + 1].first_token() + 1;
