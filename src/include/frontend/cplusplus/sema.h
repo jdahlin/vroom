@@ -1720,7 +1720,8 @@ enum class semantic_kind : uint8_t {
     /* a: the variable or function named; a reference variable names the
        object or function it refers to.  op 1: an inheriting constructor's
        parameter handed on as the inherited constructor's parameter object
-       itself ([class.inhctor.init]/1) */
+       itself ([class.inhctor.init]/1), or a closure's __invoke's as the
+       call operator's */
     entity,
     /* op: a conversion_kind; a: the operand */
     conversion,

@@ -57,6 +57,19 @@ uint32_t c_lowering::initializer(uint32_t n)
     return lowered;
 }
 
+/* the address this function's caller passed for the parameter item names,
+   handed on as the argument of the parameter type parameter */
+uint32_t c_lowering::handed_on_argument(const semantic_node &item,
+                                        qualified_type parameter,
+                                        token_index at)
+{
+    uint32_t s = symbol(item.entity_a(), at);
+    if (!s)
+        return 0;
+    ast_builder_symbol_flags_add(c, s, AST_SYMBOL_FLAG_USED);
+    return c_variable(c, s, parameter_type(parameter, at));
+}
+
 uint32_t c_lowering::construct_at(const semantic_node &n, uint32_t object,
                                   uint32_t vtt, token_index at)
 {
@@ -72,12 +85,7 @@ uint32_t c_lowering::construct_at(const semantic_node &n, uint32_t object,
         uint32_t a = 0;
         const semantic_node &item = node(items[i]);
         if (item.kind == semantic_kind::entity && item.op) {
-            /* the address this function's caller passed, handed on */
-            uint32_t s = symbol(item.entity_a(), at);
-            if (!s)
-                return 0;
-            ast_builder_symbol_flags_add(c, s, AST_SYMBOL_FLAG_USED);
-            a = c_variable(c, s, parameter_type(parameters[i], at));
+            a = handed_on_argument(item, parameters[i], at);
         } else if (i < ft.parameter_count && collecting &&
                    nontrivial_object(parameters[i]))
             a = class_argument(items[i], parameters[i], at);

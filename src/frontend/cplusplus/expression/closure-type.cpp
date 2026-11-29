@@ -199,6 +199,15 @@ semantic_analysis::closure_conversion(entity_index c, entity_index call,
             a.category = value_category::xvalue;
         a.evaluation = constness::not_constant;
         a.node = expression_node(semantic_kind::entity, a, at, p.index());
+        if (record.kind == type_kind::class_type &&
+            !passes_in_registers(record.entity)) {
+            /* [impl.clang] a class passed by address ([abi:calls]) is
+               handed on as the call operator's parameter object itself,
+               no copy or move: its caller destroys it */
+            semantics[a.node].op = 1;
+            arguments.append(a.node);
+            continue;
+        }
         initialized_value value;
         VTRY(r, initialize_with(n, a, t, false, false, value));
         arguments.append(value.node);

@@ -804,6 +804,8 @@ class c_lowering
     bool static_glvalue = false;
     uint32_t static_temporary(const semantic_node &n,
                               ast_qualified_type pointer);
+    uint32_t handed_on_argument(const semantic_node &item,
+                                qualified_type parameter, token_index at);
     /* the destruction of the temporary of the prvalue n: at the end of
        the full-expression, or with the block's variables */
     void destroyed_temporary(const semantic_node &n, uint32_t temporary,
