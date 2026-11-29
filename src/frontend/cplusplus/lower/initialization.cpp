@@ -183,7 +183,9 @@ uint32_t c_lowering::zero_in_place(const semantic_node &x,
                                         size_type};
     uint64_t size = 0;
     if (record(object_type).kind == type_kind::class_type)
-        size = analysis.entity_table[record(object_type).entity].details().size;
+        size = analysis.entity_table[record(object_type).entity]
+                   .details()
+                   .size.bytes;
     else
         size = ast_builder_type_size(c, type(object_type, x.at));
     uint32_t arguments[3] = {

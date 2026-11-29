@@ -286,7 +286,7 @@ uint64_t semantic_analysis::size_of_type(qualified_type t) const
         return record.bound * size_of_type(record.operand);
     case type_kind::class_type:
         /* [class.mem]/6: 0 until the class is complete */
-        return entity_table[record.entity].details().size;
+        return entity_table[record.entity].details().size.bytes;
     case type_kind::enumeration: {
         /* [dcl.enum]/8 and [abi:layout]: the underlying type's */
         fundamental_type u = entity_table[record.entity].details().underlying;

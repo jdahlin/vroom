@@ -642,6 +642,26 @@ struct enable_if_condition {
 };
 
 /*
+ * [class.mem]/6: a class's size in bytes, which it has once complete.  A
+ * complete class may take no bytes ([ext:gnu_zero_length_array]), so the
+ * number does not tell whether there is one: a test of the whole asks that.
+ */
+struct class_size {
+    uint64_t bytes = 0;
+    bool complete = false;
+
+    static class_size of(uint64_t bytes)
+    {
+        return {bytes, true};
+    }
+    bool operator==(const class_size &) const = default;
+    explicit operator bool() const
+    {
+        return complete;
+    }
+};
+
+/*
  * The members of an entity that few entities set (under 2% of a large
  * translation unit's records set any one of them): made on the entity's first
  * write to one (entity::edit), and until then read as the defaults
@@ -664,7 +684,7 @@ struct entity_details {
        analysed (declaration() sets it), else the using-directive's */
     const char *unknown_because = nullptr;
     uint64_t offset = 0;
-    uint64_t size = 0;
+    class_size size;
     /* a class: [abi:general] its data size (dsize), the size without the
        tail padding a derived class may reuse (its size, for a POD for the
        purpose of layout: [abi:pod]); its direct base classes

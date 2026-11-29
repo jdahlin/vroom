@@ -83,7 +83,7 @@ analysis_result semantic_analysis::class_specifier(ClassSpecifier n,
             note_held(e);
         } else if (entity_table[e].kind == entity_kind::class_type) {
             entity_table[e].kind = entity_kind::none;
-            entity_table[e].set(&entity_details::size, 0);
+            entity_table[e].set(&entity_details::size, class_size{});
             note_held(e);
         }
         break;
@@ -474,7 +474,7 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
                 if (declared) {
                     entity_table[y].kind = entity_kind::none;
                     note_held(y);
-                    entity_table[y].set(&entity_details::size, 0);
+                    entity_table[y].set(&entity_details::size, class_size{});
                 }
                 return not_supported_because(
                     n, "class.nest",
@@ -503,7 +503,8 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
                    warning): the class may be defined here all the same */
                 entity_table[found.entity].kind = entity_kind::none;
                 note_held(found.entity);
-                entity_table[found.entity].set(&entity_details::size, 0);
+                entity_table[found.entity].set(&entity_details::size,
+                                               class_size{});
                 return not_supported_because(
                     n, "class.pre",
                     "a qualified class definition in a namespace that may not "
@@ -577,7 +578,7 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
                 tokens.files.behavior.microsoft_extensions) {
                 entity_table[c].kind = entity_kind::none;
                 note_held(c);
-                entity_table[c].set(&entity_details::size, 0);
+                entity_table[c].set(&entity_details::size, class_size{});
             }
             return not_supported_because(
                 n, "namespace.udecl",
@@ -759,7 +760,7 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
         resume_outer();
         entity_table[c].kind = entity_kind::none;
         note_held(c);
-        entity_table[c].set(&entity_details::size, 0);
+        entity_table[c].set(&entity_details::size, class_size{});
         return result;
     }
     owned_array<SyntaxRef> bodies;
@@ -858,7 +859,7 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
            of it declared before) is neither complete nor incomplete */
         entity_table[c].kind = entity_kind::none;
         note_held(c);
-        entity_table[c].set(&entity_details::size, 0);
+        entity_table[c].set(&entity_details::size, class_size{});
         return result;
     }
     /* [temp.friend]/4: the members of a specialization that friend
@@ -1094,7 +1095,7 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
     if (result != analysis_result::well_formed && !class_kept_ill_formed) {
         entity_table[c].kind = entity_kind::none;
         note_held(c);
-        entity_table[c].set(&entity_details::size, 0);
+        entity_table[c].set(&entity_details::size, class_size{});
     }
     return result;
 }
@@ -2878,7 +2879,8 @@ analysis_result semantic_analysis::member_declarator(
                 declaration, "class.mem",
                 "a data member whose class type is not known as a class");
         }
-        if (record.kind == type_kind::class_type && !size) {
+        if (record.kind == type_kind::class_type &&
+            !entity_table[record.entity].details().size) {
             /* [class.mem]/15: "The type of a non-static data member shall
                not be an incomplete type"; clang drops the member and
                goes on with the class complete */
@@ -2904,8 +2906,10 @@ analysis_result semantic_analysis::member_declarator(
         /* (an array of unknown bound, clang's and GCC's flexible array
            member, and an array of zero elements, their extension
            (declarator_meaning warns of it), take no bytes: glibc's struct
-           file_handle) */
-        if (!size && record.kind != type_kind::array)
+           file_handle; so does a complete class of them,
+           [ext:gnu_zero_length_array]) */
+        if (!size && record.kind != type_kind::array &&
+            record.kind != type_kind::class_type)
             return not_supported_because(
                 declaration, "class.mem",
                 "a data member of a type with no size");

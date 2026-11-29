@@ -836,7 +836,7 @@ semantic_analysis::conversion_sequence semantic_analysis::reference_sequence(
                        and known not to be reference-related, any viable
                        conversion here is user-defined. */
                     cannot_tell.user_defined_if_viable =
-                        entity_table[c2].details().size;
+                        entity_table[c2].details().size.complete;
                     return cannot_tell;
                 }
             }

@@ -2169,7 +2169,9 @@ semantic_analysis::ctor_initializer(SyntaxElement list, uint32_t &built,
                         stored =
                             stored && is_aggregate(record.entity) &&
                             entity_table[record.entity].details().data_size ==
-                                entity_table[record.entity].details().size;
+                                entity_table[record.entity]
+                                    .details()
+                                    .size.bytes;
                     }
                     if (!stored && !aggregate_built_in_place(listed.node))
                         return not_supported_because(
@@ -2243,7 +2245,7 @@ semantic_analysis::ctor_initializer(SyntaxElement list, uint32_t &built,
                     require_complete(record.entity);
                     if (entity_table[e].base_subobject &&
                         entity_table[record.entity].details().data_size !=
-                            entity_table[record.entity].details().size)
+                            entity_table[record.entity].details().size.bytes)
                         return not_supported_because(
                             item, "class.copy.ctor",
                             "a copy of bytes into a base class with tail "

@@ -479,7 +479,8 @@ bool c_lowering::deleting_destructor(entity_index e, token_index at,
     if (d->deallocation_sized) {
         arguments[1] = ast_builder_integer(
             c, AST_QUALIFIED_TYPE_UNQUALIFIED(parameter_type(types[1], at)),
-            static_cast<int64_t>(analysis.entity_table[k].details().size));
+            static_cast<int64_t>(
+                analysis.entity_table[k].details().size.bytes));
         count = 2;
     }
     uint32_t callee =

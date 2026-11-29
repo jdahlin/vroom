@@ -910,7 +910,7 @@ semantic_analysis::atomic_builtin_result(SyntaxRef n, entity_index called,
                     "on an object of a class that is not known to be "
                     "trivially copyable");
             require_complete(c);
-            uint64_t bytes = entity_table[c].details().size;
+            uint64_t bytes = entity_table[c].details().size.bytes;
             if (bytes != 1 && bytes != 2 && bytes != 4 && bytes != 8 &&
                 bytes != 16)
                 return not_supported_builtin(

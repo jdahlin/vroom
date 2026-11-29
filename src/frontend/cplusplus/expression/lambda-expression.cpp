@@ -612,7 +612,7 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
     if (r != analysis_result::well_formed) {
         entity_table[c].kind = entity_kind::none;
         note_held(c);
-        entity_table[c].set(&entity_details::size, 0);
+        entity_table[c].set(&entity_details::size, class_size{});
         return r;
     }
     if (kept_key) {

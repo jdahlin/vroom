@@ -996,7 +996,8 @@ bool semantic_analysis::unique_representation(qualified_type t, bool &answer)
     uint64_t extent = 0;
     if (!unique_class_extent(record.entity, unique, extent))
         return false;
-    answer = unique && extent == 8 * entity_table[record.entity].details().size;
+    answer = unique &&
+             extent == 8 * entity_table[record.entity].details().size.bytes;
     return true;
 }
 
@@ -1088,7 +1089,7 @@ bool semantic_analysis::unique_class_extent(entity_index c, bool &unique,
         if (!size)
             continue;
         if (x.union_) {
-            if (!m.bit_field && size != 8 * x.details().size)
+            if (!m.bit_field && size != 8 * x.details().size.bytes)
                 return true;
             pieces_in_union = true;
             continue;
@@ -1100,7 +1101,7 @@ bool semantic_analysis::unique_class_extent(entity_index c, bool &unique,
     }
     if (x.union_) {
         unique = pieces_in_union;
-        extent = 8 * x.details().size;
+        extent = 8 * x.details().size.bytes;
         return true;
     }
     uint64_t end = 0;

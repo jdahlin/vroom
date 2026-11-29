@@ -336,7 +336,7 @@ uint32_t c_lowering::assignment(const semantic_node &n)
         }
         if (r.kind == type_kind::class_type &&
             analysis.entity_table[r.entity].details().data_size <
-                analysis.entity_table[r.entity].details().size)
+                analysis.entity_table[r.entity].details().size.bytes)
             return data_size_assignment(n, a, b);
         if (nontrivial_object(n.type) && ast_builder_node_is_call(c, b) &&
             side_effect_free(a)) {
@@ -904,7 +904,7 @@ uint32_t c_lowering::trivial_assignment_call(const semantic_node &n)
     if (empty_object(n.type))
         /* nothing is stored */
         copied = cast(address_of(from, pointer), void_type, AST_CAST_VOID);
-    else if (x.details().data_size < x.details().size)
+    else if (x.details().data_size < x.details().size.bytes)
         copied = data_size_assignment(n, dereference(p(), t), from);
     else
         copied = assign(t, dereference(p(), t), from);

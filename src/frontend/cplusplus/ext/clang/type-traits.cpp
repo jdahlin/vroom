@@ -351,7 +351,7 @@ bool semantic_analysis::unary_trait(int which, qualified_type t, int64_t &value)
         answer = !is_void && ek.kind != type_kind::array;
         if (ek.kind == type_kind::class_type) {
             require_complete(ek.entity);
-            answer = entity_table[ek.entity].details().size != 0;
+            answer = entity_table[ek.entity].details().size.complete;
         }
         break;
     }
