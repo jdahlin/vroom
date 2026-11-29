@@ -1577,8 +1577,11 @@ analysis_result semantic_analysis::named_specialization(
             return analysis_result::well_formed;
         }
     }
-    /* clang's "explicit instantiation of undefined function template" */
-    if (!specialization && !extern_ && !f.definition)
+    /* clang's "explicit instantiation of undefined function template"; a
+       member template may be defined further on, which clang accepts (the
+       definition waits for the end of the unit, [temp.point]/7: abseil's
+       LogMessage) [impl.clang] */
+    if (!specialization && !extern_ && !f.definition && !member_of)
         return not_supported_because(
             n, rule,
             "an explicit instantiation of an undefined function template");
