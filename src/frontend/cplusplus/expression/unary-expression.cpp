@@ -217,6 +217,16 @@ uint64_t semantic_analysis::pointer_size() const
 
 /* the size in bytes of an object of type t on the target (aarch64 Linux,
    LP64), 0 if t is not a complete object type analysis knows the size of */
+bool semantic_analysis::no_bytes_type(qualified_type t) const
+{
+    while (type_table[t.unqualified()].kind == type_kind::array &&
+           type_table[t.unqualified()].bound_known)
+        t = type_table[t.unqualified()].operand;
+    const struct type &record = type_table[t.unqualified()];
+    return record.kind == type_kind::class_type &&
+           entity_table[record.entity].no_bytes;
+}
+
 uint64_t semantic_analysis::size_of_type(qualified_type t) const
 {
     require_complete(t);
@@ -286,7 +296,7 @@ uint64_t semantic_analysis::size_of_type(qualified_type t) const
         return record.bound * size_of_type(record.operand);
     case type_kind::class_type:
         /* [class.mem]/6: 0 until the class is complete */
-        return entity_table[record.entity].details().size;
+        return entity_table[record.entity].object_size();
     case type_kind::enumeration: {
         /* [dcl.enum]/8 and [abi:layout]: the underlying type's */
         fundamental_type u = entity_table[record.entity].details().underlying;
@@ -656,7 +666,7 @@ analysis_result semantic_analysis::sized_operand(SyntaxRef n, bool alignment,
             n, "temp.dep.constexpr",
             "sizeof or alignof of a type not yet known in a template");
     default:
-        if (!size_of_type(t))
+        if (!size_of_type(t) && !no_bytes_type(t))
             return not_supported_because(
                 n, "basic.compound",
                 "sizeof or alignof of a type with no known size");

@@ -1003,6 +1003,13 @@ struct entity {
     {
         return rest.read();
     }
+    /* a class's size in bytes (no_bytes) */
+    uint64_t object_size() const
+    {
+        if (no_bytes)
+            return 0;
+        return details().size;
+    }
     entity_details &edit()
     {
         return rest.write();
@@ -1023,6 +1030,10 @@ struct entity {
      */
     /* [basic.def]/2: a declaration of it was a definition */
     bool defined : 1 = false;
+    /* [ext:gnu_zero_length_array] a complete class that takes no bytes (only
+       zero-length and flexible arrays, or such classes): details().size,
+       nonzero in every complete class, is not its size */
+    bool no_bytes : 1 = false;
     /* [temp.inst]/4: a definition deferred until the function is used. */
     bool member_definition_needed : 1 = false, member_body_deferred : 1 = false;
     /* [dcl.constexpr]/1 */
@@ -6641,6 +6652,9 @@ class semantic_analysis
        entity_table taken before the call may not be kept across it. */
     bool require_complete(qualified_type t) const;
     bool require_complete(entity_index c) const;
+    /* a class, or an array of one, that takes no bytes (entity::no_bytes),
+       whose size_of_type of 0 does not say it is incomplete */
+    bool no_bytes_type(qualified_type t) const;
     /* in an instantiation, the template's first token: a namespace's
        name declared after it is not the template's to find
        (lookup_unqualified) */

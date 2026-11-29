@@ -2907,7 +2907,9 @@ analysis_result semantic_analysis::member_declarator(
                 declaration, "class.mem",
                 "a data member whose class type is not known as a class");
         }
-        if (record.kind == type_kind::class_type && !size) {
+        bool no_bytes = record.kind == type_kind::class_type &&
+                        entity_table[record.entity].no_bytes;
+        if (record.kind == type_kind::class_type && !size && !no_bytes) {
             /* [class.mem]/15: "The type of a non-static data member shall
                not be an incomplete type"; clang drops the member and
                goes on with the class complete */
@@ -2934,7 +2936,7 @@ analysis_result semantic_analysis::member_declarator(
            member, and an array of zero elements, their extension
            (declarator_meaning warns of it), take no bytes: glibc's struct
            file_handle) */
-        if (!size && record.kind != type_kind::array)
+        if (!size && !no_bytes && record.kind != type_kind::array)
             return not_supported_because(
                 declaration, "class.mem",
                 "a data member of a type with no size");
