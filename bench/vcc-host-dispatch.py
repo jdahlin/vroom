@@ -83,7 +83,7 @@ def main():
         subprocess.run([hostenv.llvm('clang'), '-O2', '-march=x86-64', '-D_GNU_SOURCE',
                         '-I'+str(ROOT/'src/include'), str(d/'crc.c'), '-x', 'c',
                         str(ROOT/'src/common/intern.cpp'), str(ROOT/'src/common/fail.cpp'),
-                        str(ROOT/'src/port/job-regions.cpp'), '-x', 'none' if crc_input.suffix == '.o' else 'c', str(crc_input), '-pthread', *link_flags, '-o', str(d/'crc')], check=True)
+                        str(ROOT/'src/port/job-regions.cpp'), str(ROOT/'src/port/reserve.cpp'), '-x', 'none' if crc_input.suffix == '.o' else 'c', str(crc_input), '-pthread', *link_flags, '-o', str(d/'crc')], check=True)
         src = d/'input.c'
         src.write_text(''.join('/*'+'x'*n+'*/\nconst char *s%d="%s\\\"";\n' % (n,'y'*n)
                                for n in (15,16,17,31,32,33,63,64,65,127,128,129)) +
