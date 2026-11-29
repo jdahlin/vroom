@@ -1263,7 +1263,7 @@ analysis_result semantic_analysis::overloaded_operator(
                 {
                     diagnostics_suppressed_if hush(diagnostics, true);
                     t = best_viable_function(n, candidates, nullptr, trial,
-                                             ignored, &none);
+                                             ignored, &none, true, &syntax);
                 }
                 unsupported.resize(unsupported_before);
                 if (t == analysis_result::well_formed && none)
