@@ -504,6 +504,7 @@ analysis_result semantic_analysis::overloaded_operator(
            qualified lookup of T1::operator@ ([over.call.func]); otherwise,
            the set of member candidates is empty." */
         owned_array<entity_index> members, others;
+        bool explicit_object_members = false;
         const struct type &t1 = type_table[operand(0).type.unqualified()];
         bool members_looked_up = t1.kind == type_kind::class_type;
         if (members_looked_up) {
@@ -529,19 +530,50 @@ analysis_result semantic_analysis::overloaded_operator(
                 templates = found.unknown_entity;
             else if (found.entity && !found.ambiguous)
                 templates = member_templates_of(found.entity);
+            /* [over.match.funcs]/4 (C++23): the member functions with an
+               explicit object parameter take every operand as an
+               argument, as non-member candidates do */
+            bool explicit_members = false, implicit_members = false;
+            if (templates) {
+                owned_array<template_ref> group;
+                function_template_overloads(templates, group);
+                for (template_ref g : group) {
+                    if (entity_table[function_templates[g].entity]
+                            .explicit_object)
+                        explicit_members = true;
+                    else
+                        implicit_members = true;
+                }
+            }
+            for (entity_index o = found.entity; o;
+                 o = entity_table[o].details().next_overload) {
+                if (entity_table[o].explicit_object)
+                    explicit_members = true;
+                else
+                    implicit_members = true;
+            }
+            if (explicit_members && implicit_members)
+                return not_supported_because(
+                    n, "over.match.funcs",
+                    "member operators with and without an explicit object "
+                    "parameter in one set");
+            explicit_object_members = explicit_members;
             if (templates) {
                 /* [temp.mem]/1: member operator function templates, their
                    specializations deduced from the other operands
                    ([temp.over]/1) member candidates */
                 owned_array<expression_meaning> rest;
-                for (size_t i = 1; i < count; i++)
+                size_t first_operand = 1;
+                if (explicit_members)
+                    first_operand = 0;
+                for (size_t i = first_operand; i < count; i++)
                     rest.append(operand(i));
                 if (postfix)
                     rest.append(
                         integer_constant(fundamental_type::int_, 0, at));
                 size_t first = candidates.size();
                 VTRY(r, member_template_candidates(
-                            n, templates, true, rest.data(),
+                            n, templates, !explicit_members, rest.data(),
                             static_cast<uint32_t>(rest.size()), candidates));
                 for (size_t i = first; i < candidates.size(); i++) {
                     candidates[i].rewritten = rewritten;
@@ -555,6 +587,7 @@ analysis_result semantic_analysis::overloaded_operator(
             if (found.entity) {
                 if (entity_table[found.entity].kind != entity_kind::function ||
                     (!entity_table[found.entity].nonstatic_member &&
+                     !entity_table[found.entity].explicit_object &&
                      op != preprocessing_op_or_punc::LEFT_PARENTHESIS &&
                      op != preprocessing_op_or_punc::LEFT_BRACKET))
                     return not_supported_because(
@@ -570,7 +603,7 @@ analysis_result semantic_analysis::overloaded_operator(
            function calls ([basic.lookup.argdep]) except that all member
            functions are ignored." */
         if (member_only) {
-            function_candidates(members, true, candidates);
+            function_candidates(members, !explicit_object_members, candidates);
             return analysis_result::well_formed;
         }
         /* /3.2's condition on a non-member candidate's type when no operand
@@ -761,7 +794,7 @@ analysis_result semantic_analysis::overloaded_operator(
             others.resize(kept);
         }
         size_t first_member = candidates.size();
-        function_candidates(members, true, candidates);
+        function_candidates(members, !explicit_object_members, candidates);
         for (size_t i = first_member; i < candidates.size(); i++) {
             candidates[i].rewritten = rewritten;
             candidates[i].reversed = reversed;

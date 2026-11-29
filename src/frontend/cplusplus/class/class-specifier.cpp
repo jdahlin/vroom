@@ -2379,9 +2379,11 @@ analysis_result semantic_analysis::member_declarators(
  * node is one with a bit-field, an initializer or a specifier.
  */
 analysis_result semantic_analysis::member_declarator(
-    entity_index c, SyntaxRef declaration, SyntaxElement d, const specified &s,
-    uint8_t access, bool definition, bool initialized)
+    entity_index c, SyntaxRef declaration, SyntaxElement d,
+    const specified &written, uint8_t access, bool definition, bool initialized)
 {
+    /* a copy: an explicit object parameter makes the member static-like */
+    specified s = written;
     if (d.is(syntax_kind::member_declarator)) {
         /* identifier_opt attribute-specifier-seq_opt : constant-expression */
         for (auto x : d.elements())
@@ -2485,6 +2487,20 @@ analysis_result semantic_analysis::member_declarator(
         r = misplaced_function_qualifiers(declaration, type, true);
     if (r != analysis_result::well_formed)
         return r;
+    /* [dcl.fct]/6 (C++23): "a member function with an explicit object
+       parameter" is not static ([class.static.mfct] "static member
+       function" excludes it) but has no `this`: kept as a member whose
+       object is its first argument */
+    bool explicit_object = function_explicit_object;
+    function_explicit_object = false;
+    if (explicit_object) {
+        if (s.static_ || s.virtual_ || function_cv)
+            return not_supported_because(
+                declaration, "dcl.fct",
+                "an explicit object parameter beside static, virtual or a "
+                "cv-qualifier");
+        s.static_ = true;
+    }
     /* C++11 [dcl.constexpr]/8: "A constexpr specifier for a non-static
        member function that is not a constructor declares that member
        function to be const" (C++14 dropped it) */
@@ -2812,6 +2828,7 @@ analysis_result semantic_analysis::member_declarator(
             declaration[declaration.size() - 2].is(
                 syntax_kind::requires_clause);
         entity_table[e].nonstatic_member = !s.static_;
+        entity_table[e].explicit_object = explicit_object;
         entity_table[e].member_cv = function_cv;
         /* [class.mfct]/1: "A member function may be defined in its class
            definition, in which case it is an inline member function

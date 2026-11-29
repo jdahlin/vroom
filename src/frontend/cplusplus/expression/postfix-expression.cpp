@@ -2074,6 +2074,8 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
                 set[kept++] = e;
         set.resize(kept);
     }
+    if (object && member && entity_table[member].explicit_object)
+        return explicit_object_call(n, f, object, set, arguments, early, m);
     if (set.size() > 1 || (hiding_late && set.size() == 1)) {
         {
             resolving_call scope(resolving_calls);
@@ -2110,6 +2112,57 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
         }
     }
     return call_with(n, f, function_type, object, member, arguments, early, m);
+}
+
+/*
+ * [over.match.funcs]/4 (C++23): the member functions of set, which have an
+ * explicit object parameter, take the object expression (the address node
+ * object's operand) as their first argument ([expr.call]/7 initializes the
+ * parameter from it): the call x.f(a) is f(x, a) of static-like functions.
+ * Kept out of the call's own function: that one recurses with every
+ * nested instantiation.
+ */
+analysis_result semantic_analysis::explicit_object_call(
+    SyntaxRef n, expression_meaning &f, uint32_t object,
+    const owned_array<entity_index> &set,
+    const owned_array<SyntaxElement> &arguments,
+    owned_array<expression_meaning> &early, expression_meaning &m)
+{
+    for (entity_index e : set)
+        if (!entity_table[e].explicit_object)
+            return not_supported_because(n, "over.match.funcs",
+                                         "member functions with and without "
+                                         "an explicit object parameter in "
+                                         "one set");
+    uint32_t operand = semantics[object].a;
+    expression_meaning self;
+    self.node = operand;
+    self.type = semantics[operand].type;
+    self.category = semantics[operand].category;
+    self.evaluation = semantics[operand].evaluation;
+    self.value = semantics[operand].value;
+    owned_array<expression_meaning> all;
+    all.append(self);
+    for (const expression_meaning &e : early)
+        all.append(e);
+    owned_array<SyntaxElement> syntax;
+    syntax.append(SyntaxElement{});
+    for (SyntaxElement a : arguments)
+        syntax.append(a);
+    /* the callee: the function, as a named entity */
+    expression_meaning named_callee;
+    named_callee.type = entity_table[set[0]].type;
+    named_callee.category = value_category::lvalue;
+    named_callee.evaluation = constness::constant;
+    named_callee.entity = set[0];
+    named_callee.node = expression_node(semantic_kind::entity, named_callee,
+                                        semantics[f.node].at, set[0].index());
+    f = named_callee;
+    if (set.size() > 1) {
+        resolving_call scope(resolving_calls);
+        VTRY(r, resolve_call(n, syntax, all, set, 0, f));
+    }
+    return call_with(n, f, f.type, 0, 0, syntax, all, m);
 }
 
 /*

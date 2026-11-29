@@ -276,15 +276,17 @@ analysis_result semantic_analysis::parameter_declaration(
             break;
         lead++;
     }
+    /* [dcl.fct]/6 (C++23): this decl-specifier-seq declarator, an explicit
+       object parameter: analysed as the parameter it declares; the clause
+       makes the function one whose object is its first argument */
+    if (n[lead].is(standard_keyword::this_))
+        lead++;
     /* the children after the attributes left out */
     auto at = [&](uint32_t i) { return n[lead + i]; };
     uint32_t child_count = n.size() - lead;
     /* [dcl.fct]/6 (C++23): this decl-specifier-seq declarator, an explicit
        object parameter: its meaning (the member function's object, its
        deduced type) is not analysed yet */
-    if (at(0).is(standard_keyword::this_))
-        return not_supported_because(n, "dcl.fct",
-                                     "an explicit object parameter");
     if (!at(0).decl_specifier_seq())
         return not_supported_because(
             n, "dcl.attr", "a parameter without a decl-specifier-seq");
@@ -559,6 +561,24 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
     owned_array<qualified_type> list;
     owned_array<parameter_meaning> named;
     uint32_t empty_pack = 0;
+    /* [dcl.fct]/6 (C++23): only the first parameter of a member function's
+       declarator may be `this T x` */
+    bool explicit_object = false;
+    for (size_t k = 0; k < declarations2.size(); k++) {
+        bool has_this = false;
+        for (auto child : declarations2[k].elements())
+            if (child.is(standard_keyword::this_))
+                has_this = true;
+        if (!has_this)
+            continue;
+        if (k || !may_qualify || variadic ||
+            tokens.files.behavior.edition < standard_edition::cplusplus_23)
+            return not_supported_because(declarations2[k], "dcl.fct",
+                                         "an explicit object parameter that "
+                                         "is not the first of a member "
+                                         "function's");
+        explicit_object = true;
+    }
     for (size_t k = 0; k < declarations2.size(); k++) {
         qualified_type t;
         bool unnamed = true;
@@ -739,6 +759,7 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
         function_parameters.append(parameter);
     function_empty_pack = empty_pack;
     function_cv = cv;
+    function_explicit_object = explicit_object;
     /* [except.spec]/1: none written, the function's implicit one
        (resolved_exceptions) */
     exception_specification value;

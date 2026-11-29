@@ -1713,6 +1713,7 @@ analysis_result semantic_analysis::declare_specialization(
     /* a member function template's specialization: a member function of
        its class ([temp.mem]) */
     entity_table[e].nonstatic_member = t.nonstatic_member;
+    entity_table[e].explicit_object = t.explicit_object;
     entity_table[e].member_cv = t.member_cv;
     entity_table[e].access = t.access;
     entity_table[e].special = t.special;

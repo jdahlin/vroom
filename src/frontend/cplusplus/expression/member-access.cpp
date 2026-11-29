@@ -246,9 +246,15 @@ analysis_result semantic_analysis::member_access(token_index at, entity_index e,
         at == overloaded_callee)
         for (entity_index o = x.details().next_overload; o;
              o = entity_table[o].details().next_overload)
-            if (entity_table[o].nonstatic_member)
+            if (entity_table[o].nonstatic_member ||
+                entity_table[o].explicit_object)
                 mixed_set = true;
-    if (x.kind == entity_kind::function && (x.nonstatic_member || mixed_set)) {
+    /* [over.match.funcs]/4 (C++23): the object expression of an explicit
+       object member function is its first argument: bound as one's
+       object is, the call turns it into the argument (call_candidates) */
+    bool explicit_object = x.kind == entity_kind::function && x.explicit_object;
+    if (x.kind == entity_kind::function &&
+        (x.nonstatic_member || mixed_set || explicit_object)) {
         /* [expr.ref]/6.3.2: "Otherwise, if E1.E2 refers to a non-static
            member function and the type of E2 is "function of
            parameter-type-list cv ref-qualifier_opt returning T", then
@@ -276,7 +282,8 @@ analysis_result semantic_analysis::member_access(token_index at, entity_index e,
             /* [dcl.fct.def.delete]/2 */
             VTRY(r, deleted_use(at, e));
         }
-        if ((m.type.cv() & ~x.member_cv) && !x.details().next_overload)
+        if ((m.type.cv() & ~x.member_cv) && !x.details().next_overload &&
+            !explicit_object)
             return ill_formed_at_token(at,
                                        "a member function can be called on "
                                        "an object expression only if its "

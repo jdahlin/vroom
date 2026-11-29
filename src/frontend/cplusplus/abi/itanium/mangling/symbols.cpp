@@ -180,6 +180,8 @@ bool itanium_mangler::encoding_of_specialization(entity_index e)
         enc.write(terminal::N_nested_name);
         if (member && x.nonstatic_member)
             member_cv_ref_qualifiers(x);
+        else if (member && x.kind == entity_kind::function && x.explicit_object)
+            enc.write(terminal::H_explicit_object);
     }
     /* [abi:mangling-compression]: a template named before (a local type's
        function, itself the specialization being named, in a parameter of

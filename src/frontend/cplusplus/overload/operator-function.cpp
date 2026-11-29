@@ -356,13 +356,20 @@ analysis_result semantic_analysis::operator_function_declaration(SyntaxRef n,
         type_table.parameters(x.type.unqualified());
     bool member = x.enclosing &&
                   entity_table[x.enclosing].kind == entity_kind::class_type;
+    /* [over.oper]/7 (C++23): a member function with an explicit object
+       parameter is a non-static member function: its object is the first
+       of its parameters, the operands' count then the parameters' */
+    const bool nonstatic = x.nonstatic_member || x.explicit_object;
+    uint32_t explicit_count = 0;
+    if (x.explicit_object)
+        explicit_count = 1;
     bool call = op == preprocessing_op_or_punc::LEFT_PARENTHESIS;
     bool subscript = op == preprocessing_op_or_punc::LEFT_BRACKET;
-    if (call && member && !x.nonstatic_member)
+    if (call && member && !nonstatic)
         /* C++23's static operator() (P1169), an extension of clang's
            before: any number of parameters, as a non-static one */
         return analysis_result::well_formed;
-    if (subscript && member && !x.nonstatic_member)
+    if (subscript && member && !nonstatic)
         /* C++23's static operator[] (P2589) */
         return not_supported_because(n, "over.sub",
                                      "a static operator[] member");
@@ -370,7 +377,7 @@ analysis_result semantic_analysis::operator_function_declaration(SyntaxRef n,
        member function or be a non-member function that has at least one
        parameter whose type is a class, a reference to a class, an
        enumeration, or a reference to an enumeration." */
-    if (member && !x.nonstatic_member)
+    if (member && !nonstatic)
         return ill_formed(n,
                           "an operator function shall either be a "
                           "non-static member function or be a non-member "
@@ -404,7 +411,7 @@ analysis_result semantic_analysis::operator_function_declaration(SyntaxRef n,
        operator function is a function named operator[] that is a
        non-static member function with exactly one parameter." */
     if ((call || subscript || op == preprocessing_op_or_punc::EQUAL) &&
-        !x.nonstatic_member)
+        !nonstatic)
         return ill_formed(n,
                           "a simple assignment, function call or "
                           "subscripting operator function shall be a "
@@ -416,7 +423,7 @@ analysis_result semantic_analysis::operator_function_declaration(SyntaxRef n,
         /* [over.ref]/1: "A class member access operator function is a
            function named operator-> that is a non-static member function
            taking no parameters." */
-        if (!x.nonstatic_member || function.parameter_count ||
+        if (!nonstatic || function.parameter_count != explicit_count ||
             function.variadic)
             return ill_formed(n,
                               "a class member access operator function "
@@ -425,7 +432,8 @@ analysis_result semantic_analysis::operator_function_declaration(SyntaxRef n,
                               "over.ref");
         return analysis_result::well_formed;
     }
-    if (subscript && (function.parameter_count != 1 || function.variadic)) {
+    if (subscript &&
+        (function.parameter_count != 1 + explicit_count || function.variadic)) {
         if (tokens.files.behavior.has(
                 language_feature::multidimensional_subscript))
             /* C++23's operator[] of any number of parameters */
@@ -446,7 +454,7 @@ analysis_result semantic_analysis::operator_function_declaration(SyntaxRef n,
                           "arguments",
                           "over.oper");
     uint32_t operands = function.parameter_count;
-    if (member)
+    if (member && !x.explicit_object)
         operands++;
     bool count_ok = operands == 2 && !only_unary(op);
     if (operands == 1)

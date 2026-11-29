@@ -1106,6 +1106,10 @@ struct entity {
        non-static data member or a non-static member function, which has
        a `this` ([class.this]) */
     bool nonstatic_member : 1 = false;
+    /* a member function whose first parameter is an explicit object
+       parameter ([dcl.fct]/6, C++23): not a non-static member in the
+       sense of having a `this`; its object is its first argument */
+    bool explicit_object : 1 = false;
     /* a non-static data member declared mutable ([dcl.stc]/8): the type of
        an access to it takes no const from the object ([expr.ref]/6.2) */
     bool mutable_member : 1 = false;
@@ -3889,6 +3893,8 @@ class semantic_analysis
     /* the cv-qualifier-seq of the function declarator analysed last
        ([dcl.fct]/6: only a member function's) */
     uint32_t function_cv = 0;
+    /* ... and whether its first parameter is an explicit object parameter */
+    bool function_explicit_object = false;
     /* ... and its exception specification ([except.spec]/1), which the
        declarator takes into its meaning (declarator_meaning::exceptions) */
     exception_specification function_exceptions;
@@ -8500,6 +8506,12 @@ class semantic_analysis
     /* [new.delete.placement]/1: f is a global allocation function
        taking (std::size_t, void *), the reserved placement form */
     bool reserved_placement(entity_index f) const;
+    analysis_result
+    explicit_object_call(SyntaxRef n, expression_meaning &f, uint32_t object,
+                         const owned_array<entity_index> &set,
+                         const owned_array<SyntaxElement> &arguments,
+                         owned_array<expression_meaning> &early,
+                         expression_meaning &m);
     analysis_result resolve_call(SyntaxRef n,
                                  const owned_array<SyntaxElement> &arguments,
                                  owned_array<expression_meaning> &early,

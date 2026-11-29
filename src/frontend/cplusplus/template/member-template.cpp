@@ -88,6 +88,18 @@ analysis_result semantic_analysis::member_function_template(
     qualified_type type;
     VTRY(r,
          function_template_declarator(definition, lead, c, scope, s, m, type));
+    /* [dcl.fct]/6 (C++23): an explicit object parameter: no `this`, the
+       object is the first argument (as a static member's list) */
+    bool explicit_object = function_explicit_object;
+    function_explicit_object = false;
+    if (explicit_object) {
+        if (s.static_ || s.virtual_ || function_cv)
+            return not_supported_because(
+                n, "dcl.fct",
+                "an explicit object parameter beside static, virtual or a "
+                "cv-qualifier");
+        s.static_ = true;
+    }
     /* an explicit-specifier's condition ([dcl.fct.spec]/2) may have
        instantiated templates, whose records came before this one: the
        parameters name the slot it takes */
@@ -298,6 +310,7 @@ analysis_result semantic_analysis::member_function_template(
     entity_table[t].defined = defines;
     entity_table[t].linkage_of_name = entity_table[c].linkage_of_name;
     entity_table[t].nonstatic_member = !s.static_;
+    entity_table[t].explicit_object = explicit_object;
     entity_table[t].member_cv = function_cv;
     entity_table[t].access = access;
     /* [class.mfct]/1: defined in its class, inline; (declared only, it is
@@ -490,6 +503,51 @@ analysis_result semantic_analysis::member_template_call(
             return not_supported_because(n, "temp.deduct.call",
                                          "an overloaded function as an "
                                          "argument to a member template call");
+    /* [over.match.funcs]/4 (C++23): a member function with an explicit
+       object parameter has no implied object parameter: the object
+       expression is the first argument, deduced from and converted as
+       any (a call x.f(a) is f(x, a)) */
+    bool explicit_object = false, implicit_object = false;
+    {
+        owned_array<template_ref> group;
+        function_template_overloads(member_templates_of(held), group);
+        for (template_ref g : group) {
+            if (entity_table[function_templates[g].entity].explicit_object)
+                explicit_object = true;
+            else
+                implicit_object = true;
+        }
+        if (entity_table[held].kind == entity_kind::function) {
+            owned_array<entity_index> functions;
+            overload_set(held, functions);
+            for (entity_index fn : functions) {
+                if (entity_table[fn].explicit_object)
+                    explicit_object = true;
+                else
+                    implicit_object = true;
+            }
+        }
+    }
+    if (explicit_object && implicit_object && object)
+        return not_supported_because(n, "over.match.funcs",
+                                     "member functions with and without an "
+                                     "explicit object parameter in one set");
+    owned_array<SyntaxElement> shifted;
+    const owned_array<SyntaxElement> *call_arguments = &arguments;
+    if (explicit_object && object) {
+        owned_array<expression_meaning> rest;
+        for (const expression_meaning &e : early)
+            rest.append(e);
+        early.clear();
+        early.append(*object);
+        for (const expression_meaning &e : rest)
+            early.append(e);
+        shifted.append(SyntaxElement{});
+        for (SyntaxElement a : arguments)
+            shifted.append(a);
+        call_arguments = &shifted;
+        object = nullptr;
+    }
     owned_array<overload_candidate> candidates;
     owned_array<uint32_t> first_arguments;
     owned_array<template_argument> all;
@@ -531,7 +589,7 @@ analysis_result semantic_analysis::member_template_call(
     if (braced) {
         if (object)
             operand_syntax.append(SyntaxElement{});
-        for (SyntaxElement a : arguments)
+        for (SyntaxElement a : *call_arguments)
             operand_syntax.append(a);
         lists = &operand_syntax;
     }
@@ -553,7 +611,8 @@ analysis_result semantic_analysis::member_template_call(
                                 ft.parameter_count, f));
     }
     if (!entity_table[f].nonstatic_member)
-        return static_member_call(n, f, object, arguments, early, m, through);
+        return static_member_call(n, f, object, *call_arguments, early, m,
+                                  through);
     if (!object && !current_class() && !defining_class)
         /* [expr.prim.id]/2: "An id-expression that denotes a non-static
            data member or non-static member function of a class can only
@@ -571,7 +630,7 @@ analysis_result semantic_analysis::member_template_call(
         return not_supported_because(
             n, "class.mfct.non-static",
             "a non-static member function template called with no object");
-    return bound_member_call(n, f, *object, arguments, early, m, through);
+    return bound_member_call(n, f, *object, *call_arguments, early, m, through);
 }
 
 /*
