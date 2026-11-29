@@ -70,6 +70,23 @@ static inline VUSE VRETNONNULL void *vjob_region_map(size_t n)
     return p;
 }
 
+/* the largest size from want down to least, halving, whose address space
+   the host gives now (a 39-bit arm64 Linux has 512 GiB in all, a low
+   ulimit -v less); least when none: then mapping it fails the job */
+static inline VUSE size_t vjob_region_fit(size_t want, size_t least)
+{
+    while (want > least) {
+        void *p = mmap(NULL, want, PROT_NONE,
+                       MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
+        if (p != MAP_FAILED) {
+            munmap(p, want);
+            return want;
+        }
+        want /= 2;
+    }
+    return least;
+}
+
 /* ---- debugging: VCC_VMREG_CHECK / VCC_VMREG_STATS (job-regions.c) ---- */
 
 extern int
