@@ -84,6 +84,12 @@ relative to it); `TODO.md` stays at the top.
   in vcc: other projects' rules and how they enforce them, the C++ front end
   measured with clang-tidy and clang-query, 30 candidate rules by what a
   checker must know, the front end run on vcc's own sources, decisions needed.
+- `PLAN-cxx-style.md` (steps C0-C8, a proposal): the C++ style (LLVM's guide,
+  CamelCase types in a namespace per module), the clang-tidy and Transformer
+  rewrites that migrate the tree, the baseline check that keeps it there.
+- `RESEARCH-refactoring-tools.md`: the tools for those rewrites, tried here
+  (clang-tidy -fix, Transformer, ast-grep, ...), what to write, the frame
+  every rewrite runs in.
 - `RESEARCH-cxx-performance.md`: the C++ front end's speed: instructions and
   heap calls per token against clang and vcc's C front end, where they go
   (a profile, three findings), how the fastest compilers write their source,
@@ -242,9 +248,9 @@ relative to it); `TODO.md` stays at the top.
     `WK_PREFIX`/`LO_PREFIX` defined the walker compiles a second time under
     other names (`src/tools/gen-walkprefix.py`; PLAN-vir.md).
   - `arch/x64/as/`: the x86-64 assembler, AT&T syntax with MC's encodings:
-    operands, the encoder (REX and VEX) and the dispatcher in `asm.cpp`
+    operands, the encoder (REX, VEX and EVEX) and the dispatcher in `asm.cpp`
     (shared header `x64as.h`), one file per instruction family (`sys.cpp`,
-    `gpr.cpp`, `x87.cpp`, `sse.cpp`, `avx.cpp`); `vas-obj.py` checks `x86-*.s` (ELF) and `win64-*.s` (COFF).  The
+    `gpr.cpp`, `x87.cpp`, `sse.cpp`, `avx.cpp`), `intel.cpp` for `.intel_syntax noprefix`; `vas-obj.py` checks `x86-*.s` (ELF) and `win64-*.s` (COFF).  The
     x86-64 target's feature table is `include/arch/x64/x86features.h`.
   - `arch/wasm/codegen/`: the WebAssembly (wasm64) code generator, AST to
     LLVM's wasm `.s` (`wimpl.h`; `wasm.cpp` functions, ABI, header; `wexpr.cpp`,
@@ -439,6 +445,7 @@ vcc --vccd-diagnostics[=json]       # vccd's diagnostics store: summary by flag/
 VCC_DIAG_DEDUP=1 make ...           # under vccd: a header warning another TU of the build printed is left out
 bench/vccd-kbuild.sh work/build-X -j 6   # cold kernel build, vccd only (no clang/vroomd/lld; ~10 s)
 python3 bench/boot-test.py --kernel work/build-X/arch/arm64/boot/Image --timeout 60   # boots Debian
+bench/refactor.py tidy CHECKS [PATH...] [--headers RE] [--options K=V,..] [--commit]   # clang-tidy fix-its over PATH, then build, symbols (renames mapped), vcc-same.py, vcc-ctests.py vs HEAD's build (doc/RESEARCH-refactoring-tools.md; ~30 s for a module)
 bench/vbench.py gate                # performance gate: instructions vs the merge-base, budget 1 % (~1 min)
 bench/quality.py [--clones N]       # source quality numbers: duplication, private copies of what common/ offers; common/ and port/ gated apart, threads, state, module includes (PLAN-quality.md, 3 s)
 bench/quality.py --check            # ... none above bench/quality-baseline.json (--bless rewrites it)

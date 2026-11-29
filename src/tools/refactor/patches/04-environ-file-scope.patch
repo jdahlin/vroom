@@ -1,0 +1,38 @@
+From 81e256acfdccbe320c19e2d12bd4b5dbac6e926c Mon Sep 17 00:00:00 2001
+From: Johan Dahlin <jdahlin@gmail.com>
+Date: Sun, 29 Nov 2026 00:01:54 +0100
+Subject: [PATCH] server: declare environ at file scope
+
+A block-scope extern declaration names a member of the enclosing
+namespace once the function is in one; at file scope it is libc's.
+Needed before namespace vccd.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ src/server/cxx-prefix-worker.cpp | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/src/server/cxx-prefix-worker.cpp b/src/server/cxx-prefix-worker.cpp
+index 39791ccdc..578ea9c4f 100644
+--- a/src/server/cxx-prefix-worker.cpp
++++ b/src/server/cxx-prefix-worker.cpp
+@@ -32,6 +32,8 @@
+ #ifdef __linux__
+ #include "common/attributes.h"
+ 
++extern char **environ;
++
+ enum { CXX_PREFIX_OK = 'o', CXX_PREFIX_FAILED = 'f', CXX_PREFIX_STALE = 's' };
+ enum {
+     CXX_PREFIX_RETRY_SECONDS = 2, /* a prefix that did not work */
+@@ -449,7 +451,6 @@ static bool cxx_prefix_start(struct cxx_prefix_worker *w,
+     sigset_t none;
+     char name[] = "vccd", option[] = "--cxx-prefix-worker";
+     char *argv[] = {name, option, NULL};
+-    extern char **environ;
+ 
+     if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, pair))
+         return false;
+-- 
+2.53.0
+

@@ -307,7 +307,7 @@ ast_qualified_type c_lowering::class_type(entity_index e, token_index at,
         return ast_builder_type_basic(AST_TYPE_INT);
     }
     ast_qualified_type made;
-    uint64_t whole = x.details().size;
+    uint64_t whole = x.object_size();
     if (data_only) {
         made = ast_builder_type_record(c, "", 0, false);
         whole = x.details().data_size;
@@ -391,7 +391,7 @@ ast_qualified_type c_lowering::class_type(entity_index e, token_index at,
             if (m.details().offset > natural && m.details().offset > end)
                 padding(m.details().offset - end);
             /* the next member placed inside this base's tail padding */
-            uint64_t next = x.details().size;
+            uint64_t next = x.object_size();
             if (i + 1 < member_order.size())
                 next =
                     analysis.entity_table[member_order[i + 1]].details().offset;

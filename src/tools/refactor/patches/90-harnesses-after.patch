@@ -1,0 +1,136 @@
+From e8715ed522445c0ff39216d7416a15807df49cc9 Mon Sep 17 00:00:00 2001
+From: Johan Dahlin <jdahlin@gmail.com>
+Date: Sun, 29 Nov 2026 07:24:53 +0100
+Subject: [PATCH] test: vperf-test and the x86 feature fixture compile as C++
+ with the new names
+
+They compile vcc's headers, which are C++ with namespaces after the
+migrations.  Applied last, as the names they use come from them.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ bench/data/x86native-test.c |  6 +++---
+ bench/vcc-host-dispatch.py  | 17 +++++++++--------
+ bench/vcc-x86features.py    |  4 ++--
+ bench/vperf-test.py         |  6 +++---
+ 4 files changed, 17 insertions(+), 16 deletions(-)
+
+diff --git a/bench/data/x86native-test.c b/bench/data/x86native-test.c
+index f82f1936e..86a8af56e 100644
+--- a/bench/data/x86native-test.c
++++ b/bench/data/x86native-test.c
+@@ -5,7 +5,7 @@ typedef struct fixture { unsigned max, submax, xcr, osxsave, xcalls, subcalls; }
+ static bool read_cpuid(void *arg, unsigned leaf, unsigned sub, unsigned *a,
+                       unsigned *b, unsigned *c, unsigned *d)
+ {
+- fixture *f=arg; *a=*b=*c=*d=0;
++ fixture *f=static_cast<fixture *>(arg); *a=*b=*c=*d=0;
+  switch(leaf) {
+  case 0: *a=f->max; memcpy(b,"Auth",4);memcpy(d,"enti",4);memcpy(c,"cAMD",4);break;
+  case 1:
+@@ -24,10 +24,10 @@ static bool read_cpuid(void *arg, unsigned leaf, unsigned sub, unsigned *a,
+  return false;
+ }
+ static bool read_xcr(void *arg,unsigned *a,unsigned *d)
+-{ fixture*f=arg;assert(f->osxsave);f->xcalls++;*a=f->xcr;*d=0;return false; }
++{ fixture *f=static_cast<fixture *>(arg);assert(f->osxsave);f->xcalls++;*a=f->xcr;*d=0;return false; }
+ int main(void)
+ {
+- fixture f={7,0,0,0,0,0};x86_native_io io={&f,read_cpuid,read_xcr};
++ fixture f={7,0,0,0,0,0};port::x86_native_io io={&f,read_cpuid,read_xcr};
+  x86_features bits,off;const char *cpu;
+  assert(x86_native_detect(&io,&bits,&off,&cpu));assert(!strcmp(cpu,"znver5"));
+  assert(!f.xcalls && !f.subcalls);assert(!x86_feature_has(bits,X86_FEATURE_AVX));
+diff --git a/bench/vcc-host-dispatch.py b/bench/vcc-host-dispatch.py
+index 581c01ad0..c4da57693 100644
+--- a/bench/vcc-host-dispatch.py
++++ b/bench/vcc-host-dispatch.py
+@@ -39,7 +39,7 @@ int main(void) {
+         assert(vcrc32c_two(h,x,~x)==ref(ref(h,x,8),~x,8));
+     }
+     char text[544]; for (int i=0;i<544;i++) text[i]=(char)(i*13);
+-    for (int n=0;n<=512;n++) printf("%08x\n",vintern_hash(text,n));
++    for (int n=0;n<=512;n++) printf("%08x\n",common::intern_hash(text,n));
+ }
+ '''
+ 
+@@ -71,19 +71,20 @@ def main():
+             flags += ['-isystem', '/usr/include']
+             crc_input = d/'crc32c.o'
+             link_flags = ['-no-pie']
+-            compiled = subprocess.run([bins/'vpp', *flags, '-x', 'c', '-c', crc_source, '-o', crc_input],
++            compiled = subprocess.run([bins/'vpp', *flags, '-x', 'c++', '-std=gnu++20', '-fno-exceptions', '-c', crc_source, '-o', crc_input],
+                                       capture_output=True, text=True)
+-            if compiled.returncode or 'crc_word_hw: lowered, 0 spills' not in compiled.stderr:
++            if compiled.returncode or not re.search(r'crc_word_hw\w*: lowered, 0 spills', compiled.stderr):
+                 raise RuntimeError('CRC word helper did not lower spill-free:\n'+compiled.stderr)
+-            pair = subprocess.check_output([hostenv.llvm('llvm-objdump'), '--no-show-raw-insn',
+-                                            '--disassemble-symbols=crc_pair_hw', crc_input], text=True)
++            pair = subprocess.check_output([hostenv.llvm('llvm-objdump'), '--no-show-raw-insn', '-d',
++                                            '--demangle', crc_input], text=True)
++            pair = next(part for part in pair.split('\n\n') if 'crc_pair_hw' in part.split('\n', 1)[0])
+             ops = re.findall(r'^\s*[0-9a-f]+:\s+(\w+)', pair, re.MULTILINE)
+             if ops.count('crc32q') != 2 or any(op.startswith(('call', 'jmp')) for op in ops):
+                 raise RuntimeError('expected both CRC updates inline in crc_pair_hw:\n'+pair)
+-        subprocess.run([hostenv.llvm('clang'), '-O2', '-march=x86-64', '-D_GNU_SOURCE',
+-                        '-I'+str(ROOT/'src/include'), str(d/'crc.c'), '-x', 'c',
++        subprocess.run([hostenv.llvm('clang++'), '-O2', '-march=x86-64', '-D_GNU_SOURCE',
++                        '-I'+str(ROOT/'src/include'), '-x', 'c++', '-std=gnu++20', str(d/'crc.c'),
+                         str(ROOT/'src/common/intern.cpp'), str(ROOT/'src/common/fail.cpp'),
+-                        str(ROOT/'src/port/job-regions.cpp'), '-x', 'none' if crc_input.suffix == '.o' else 'c', str(crc_input), '-pthread', *link_flags, '-o', str(d/'crc')], check=True)
++                        str(ROOT/'src/port/job-regions.cpp'), '-x', 'none' if crc_input.suffix == '.o' else 'c++', str(crc_input), '-pthread', *link_flags, '-o', str(d/'crc')], check=True)
+         src = d/'input.c'
+         src.write_text(''.join('/*'+'x'*n+'*/\nconst char *s%d="%s\\\"";\n' % (n,'y'*n)
+                                for n in (15,16,17,31,32,33,63,64,65,127,128,129)) +
+diff --git a/bench/vcc-x86features.py b/bench/vcc-x86features.py
+index 708484962..510ab6872 100644
+--- a/bench/vcc-x86features.py
++++ b/bench/vcc-x86features.py
+@@ -35,7 +35,7 @@ if a.all_features:
+ with tempfile.TemporaryDirectory() as td:
+  probe=pathlib.Path(td)/'probe'
+  fixture=pathlib.Path(td)/'native-fixture'
+- run([a.clang,'-x','c','-O2','-Wall','-Wextra','-Werror','-I'+str(ROOT),'-I'+str(ROOT/'src/include'),str(ROOT/'bench/data/x86native-test.c'),'-o',str(fixture)])
++ run([a.clang,'-x','c++','-std=gnu++20','-O2','-Wall','-Wextra','-Werror','-I'+str(ROOT),'-I'+str(ROOT/'src/include'),str(ROOT/'bench/data/x86native-test.c'),'-o',str(fixture)])
+  run([str(fixture)])
+  if not a.vpp:
+   src=pathlib.Path(td)/'probe.c'
+@@ -60,7 +60,7 @@ int main(int argc,char **argv) {
+  x86_features_finish(&f,disabled);buf out={0};driver_x86_feature_predefines_append(&out,f,cpu);fwrite(out.p,1,out.n,stdout);free(out.p);return 0;
+ }
+ ''')
+-  run([a.clang,'-x','c','-O2','-I'+str(ROOT),'-I'+str(ROOT/'src/include'),str(src),str(ROOT/'src/common/fail.cpp'),'-o',str(probe)])
++  run([a.clang,'-x','c++','-std=gnu++20','-O2','-I'+str(ROOT),'-I'+str(ROOT/'src/include'),str(src),str(ROOT/'src/common/fail.cpp'),'-o',str(probe)])
+  def check(case):
+   cpu,opts=case
+   ref=[a.clang,'--target=x86_64-unknown-linux-gnu','-march='+cpu,'-dM','-E','-x','c',empty.name]
+diff --git a/bench/vperf-test.py b/bench/vperf-test.py
+index 815c3811f..d800072f4 100644
+--- a/bench/vperf-test.py
++++ b/bench/vperf-test.py
+@@ -28,19 +28,19 @@ static long fake_syscall(long nr, ...) {
+  return atomic_fetch_add(&opened,1)+100;
+ }
+ static int fake_close(int fd) { assert(fd>=100); atomic_fetch_add(&closed,1); return 0; }
+-static ssize_t fake_read(int fd,void *p,size_t n) { unsigned long long *v=p; v[0]=2;v[1]=10;v[2]=20;return n; }
++static ssize_t fake_read(int fd,void *p,size_t n) { unsigned long long *v=static_cast<unsigned long long *>(p); v[0]=2;v[1]=10;v[2]=20;return n; }
+ #define syscall fake_syscall
+ #define close fake_close
+ #define read fake_read
+ #include "port/performance-counters.h"
+-static void *worker(void *p) { vperf v=vperformance_now(); assert(v.ins==(fail_member?0:10)); vperformance_now();return 0; }
++static void *worker(void *p) { port::Perf v=port::performance_now(); assert(v.ins==(fail_member?0:10)); port::performance_now();return 0; }
+ int main(void) { for (fail_member=0;fail_member<2;fail_member++) for(int i=0;i<20;i++){pthread_t t;assert(!pthread_create(&t,0,worker,0));pthread_join(t,0);assert(opened==closed);} }
+ '''
+ with tempfile.TemporaryDirectory(prefix='vperf-test-') as tmp:
+     src = Path(tmp) / 'test.c'
+     exe = Path(tmp) / 'test'
+     src.write_text(source)
+-    subprocess.run([os.environ.get('CC', 'clang'), '-pthread', '-I' + str(root / 'src/include'),
++    subprocess.run([os.environ.get('CXX', 'clang++'), '-x', 'c++', '-std=gnu++20', '-pthread', '-I' + str(root / 'src/include'),
+                     str(src), '-o', str(exe)], check=True)
+     subprocess.run([str(exe)], check=True)
+ print('vperf-test: thread cleanup, partial-open cleanup and CLOEXEC pass')
+-- 
+2.53.0
+

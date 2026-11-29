@@ -1,0 +1,178 @@
+From b2bacb5f510310ecead99338f41ae46fdb01f0d4 Mon Sep 17 00:00:00 2001
+From: Johan Dahlin <jdahlin@gmail.com>
+Date: Sat, 28 Nov 2026 22:09:33 +0100
+Subject: [PATCH] codegen, frontend/c: every file compiles alone again (make
+ VCC_UNITY=)
+
+x64's register names move into x64-internal.h (inline constexpr);
+virbuild_vector_load and walk_value_from_register are VPRIV with
+prototypes in preir.h and walk/proto.h; four files include the headers
+they use.  Found by clang-tidy, which compiles each file alone and had
+exported a typo correction as a fix-it.  vcc-same.py: outputs identical.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/arch/x64/codegen/print.cpp           | 13 +------------
+ src/arch/x64/codegen/x64-internal.h      | 14 ++++++++++++++
+ src/codegen/vir/if-conversion.cpp        |  1 +
+ src/codegen/vir/lower-memory.cpp         |  4 ++--
+ src/codegen/vir/lower-value.cpp          |  1 +
+ src/codegen/vir/preir.h                  |  4 ++++
+ src/codegen/vir/vector-from-elements.cpp |  1 +
+ src/codegen/walk/expression.cpp          |  2 +-
+ src/codegen/walk/proto.h                 |  1 +
+ src/frontend/c/builtins-library.cpp      |  1 +
+ 10 files changed, 27 insertions(+), 15 deletions(-)
+
+diff --git a/src/arch/x64/codegen/print.cpp b/src/arch/x64/codegen/print.cpp
+index 41851bd5e..3fa3c34c2 100644
+--- a/src/arch/x64/codegen/print.cpp
++++ b/src/arch/x64/codegen/print.cpp
+@@ -104,18 +104,7 @@ VPRIV void x64_two_address_convert(codegen_context *e)
+ 
+ /* ---------------- printing ---------------- */
+ 
+-static const char *const x64_register_names_64[] = {
+-    "rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi", "r8",
+-    "r9",  "r10", "r11", "r12", "r13", "r14", "r15", "rip"};
+-static const char *const x64_register_names_32[] = {
+-    "eax", "ecx", "edx",  "ebx",  "esp",  "ebp",  "esi",  "edi",
+-    "r8d", "r9d", "r10d", "r11d", "r12d", "r13d", "r14d", "r15d"};
+-static const char *const x64_register_names_16[] = {
+-    "ax",  "cx",  "dx",   "bx",   "sp",   "bp",   "si",   "di",
+-    "r8w", "r9w", "r10w", "r11w", "r12w", "r13w", "r14w", "r15w"};
+-static const char *const x64_register_names_8[] = {
+-    "al",  "cl",  "dl",   "bl",   "spl",  "bpl",  "sil",  "dil",
+-    "r8b", "r9b", "r10b", "r11b", "r12b", "r13b", "r14b", "r15b"};
++/* x64_register_names_*: x64-internal.h */
+ static const char *const x64_condition_names[] = {
+     "o", "no", "b", "ae", "e", "ne", "be", "a",
+     "s", "ns", "p", "np", "l", "ge", "le", "g"};
+diff --git a/src/arch/x64/codegen/x64-internal.h b/src/arch/x64/codegen/x64-internal.h
+index d834989aa..ad9ffc790 100644
+--- a/src/arch/x64/codegen/x64-internal.h
++++ b/src/arch/x64/codegen/x64-internal.h
+@@ -379,4 +379,18 @@ VPRIV uint32_t x64_eh_site_new(walk_state *W);
+ VPRIV bool x64_eh_wanted(codegen_context *e);
+ VPRIV void x64_eh_table(codegen_context *e, tbuf *b, uint32_t s);
+ 
++/* the registers' names by size (print.cpp and the VIR lowering print them) */
++inline constexpr const char *const x64_register_names_64[] = {
++    "rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi", "r8",
++    "r9",  "r10", "r11", "r12", "r13", "r14", "r15", "rip"};
++inline constexpr const char *const x64_register_names_32[] = {
++    "eax", "ecx", "edx",  "ebx",  "esp",  "ebp",  "esi",  "edi",
++    "r8d", "r9d", "r10d", "r11d", "r12d", "r13d", "r14d", "r15d"};
++inline constexpr const char *const x64_register_names_16[] = {
++    "ax",  "cx",  "dx",   "bx",   "sp",   "bp",   "si",   "di",
++    "r8w", "r9w", "r10w", "r11w", "r12w", "r13w", "r14w", "r15w"};
++inline constexpr const char *const x64_register_names_8[] = {
++    "al",  "cl",  "dl",   "bl",   "spl",  "bpl",  "sil",  "dil",
++    "r8b", "r9b", "r10b", "r11b", "r12b", "r13b", "r14b", "r15b"};
++
+ #endif
+diff --git a/src/codegen/vir/if-conversion.cpp b/src/codegen/vir/if-conversion.cpp
+index fd1652cf8..f1cfc656e 100644
+--- a/src/codegen/vir/if-conversion.cpp
++++ b/src/codegen/vir/if-conversion.cpp
+@@ -5,6 +5,7 @@
+ #include "../walk/walk.h"
+ #include "../walk/proto.h"
+ #include "preir.h"
++#include "simplify.h"
+ 
+ /*
+  * If-conversion, as LLVM's SimplifyCFG folds a two-entry phi: b ends in brif c, T, F
+diff --git a/src/codegen/vir/lower-memory.cpp b/src/codegen/vir/lower-memory.cpp
+index 93e4e2b20..a3f7bb1d1 100644
+--- a/src/codegen/vir/lower-memory.cpp
++++ b/src/codegen/vir/lower-memory.cpp
+@@ -337,8 +337,8 @@ VPRIV void virbuild_store(codegen_context *e, int rs, const codegen_lvalue *l,
+ }
+ 
+ /* the vector of type vt loaded from the address in register r */
+-static uint32_t virbuild_vector_load(codegen_context *e, uint32_t vt, int lane,
+-                                     int r, int at)
++VPRIV uint32_t virbuild_vector_load(codegen_context *e, uint32_t vt, int lane,
++                                    int r, int at)
+ {
+     uint32_t flags = virbuild_memory_flags_make(lane, (uint32_t)lane, false);
+     uint32_t a = virbuild_register_read(e, r, VIR_TYPE_PTR);
+diff --git a/src/codegen/vir/lower-value.cpp b/src/codegen/vir/lower-value.cpp
+index 6c911ef4a..fc16f2b6f 100644
+--- a/src/codegen/vir/lower-value.cpp
++++ b/src/codegen/vir/lower-value.cpp
+@@ -5,6 +5,7 @@
+ #include "../walk/walk.h"
+ #include "../walk/proto.h"
+ #include "preir.h"
++#include "../../arch/x64/codegen/x64-internal.h"
+ 
+ /* ---------------- conversions ---------------- */
+ 
+diff --git a/src/codegen/vir/preir.h b/src/codegen/vir/preir.h
+index a07de6586..eb8f21f44 100644
+--- a/src/codegen/vir/preir.h
++++ b/src/codegen/vir/preir.h
+@@ -423,6 +423,10 @@ VPRIV bool virbuild_to_vir_insn_emit(codegen_context *e, uint32_t i,
+ VPRIV void virbuild_eh_function_begin(codegen_context *e);
+ VPRIV uint32_t virbuild_eh_unwind_block(codegen_context *e);
+ 
++/* lower-memory.cpp */
++VPRIV uint32_t virbuild_vector_load(codegen_context *e, uint32_t vt, int lane,
++                                    int r, int at);
++
+ /* pipeline.c */
+ VPRIV bool virbuild_function_emit(codegen_context *e);
+ 
+diff --git a/src/codegen/vir/vector-from-elements.cpp b/src/codegen/vir/vector-from-elements.cpp
+index 3647eb37c..8af83ff44 100644
+--- a/src/codegen/vir/vector-from-elements.cpp
++++ b/src/codegen/vir/vector-from-elements.cpp
+@@ -10,6 +10,7 @@
+ #include "../walk/walk.h"
+ #include "../walk/proto.h"
+ #include "preir.h"
++#include "../../arch/x64/codegen/x64-internal.h"
+ #include "simplify.h"
+ 
+ typedef struct virbuild_elements {
+diff --git a/src/codegen/walk/expression.cpp b/src/codegen/walk/expression.cpp
+index 78ef87800..37c453ea1 100644
+--- a/src/codegen/walk/expression.cpp
++++ b/src/codegen/walk/expression.cpp
+@@ -185,7 +185,7 @@ VPRIV void walk_value_free(codegen_context *e, const codegen_value *v)
+         WALK_LOWER(tfree)(e, v->register_number);
+ }
+ 
+-static codegen_value walk_value_from_register(int r)
++VPRIV codegen_value walk_value_from_register(int r)
+ {
+     return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
+                        .register_number = (uint8_t)r);
+diff --git a/src/codegen/walk/proto.h b/src/codegen/walk/proto.h
+index 415833838..317571a3a 100644
+--- a/src/codegen/walk/proto.h
++++ b/src/codegen/walk/proto.h
+@@ -76,6 +76,7 @@ VPRIV void WALK_LOWER(eh_pads)(
+     codegen_context *
+         e); /* arch/x64/codegen/eh.cpp: the landing pads of the function's exception table (VIR: refuses) */
+ VPRIV codegen_value walk_value_emit(codegen_context *e, uint32_t n);
++VPRIV codegen_value walk_value_from_register(int r); /* expression.cpp */
+ VPRIV codegen_lvalue walk_lvalue_emit(codegen_context *e, uint32_t n);
+ VPRIV codegen_value walk_division_signed_power_of_two_emit(
+     codegen_context *e, ast_qualified_type t, codegen_value a,
+diff --git a/src/frontend/c/builtins-library.cpp b/src/frontend/c/builtins-library.cpp
+index 2bf2104de..28ca03b0a 100644
+--- a/src/frontend/c/builtins-library.cpp
++++ b/src/frontend/c/builtins-library.cpp
+@@ -1,5 +1,6 @@
+ /* vcc front end: builtins that are a library call in disguise (strncmp, narrowed and fast math, fabs/copysign); see builtin-table.c for where a builtin's other facts live */
+ #include "cc-internal.h"
++#include "frontend/c/ast-builder.h"
+ 
+ /* A zero bound reads neither string, but all argument expressions still run. */
+ CC_PRIVATE uint32_t cc_builtin_strncmp_zero_fold(cc *c, const cc_id_list *args,
+-- 
+2.53.0
+

@@ -411,10 +411,21 @@ as_directive_dispatch(as_context *a, as_text w, const char *p, const char *e)
             return rc;
     }
     if (a->object->machine == EM_X86_64) {
-        if (AS_DIRECTIVE_IS("att_syntax") || AS_DIRECTIVE_IS("code64"))
-            return 0; /* (AT&T, 64-bit: what x86-64 text is anyway) */
-        if (AS_DIRECTIVE_IS("intel_syntax"))
-            return as_error_report(a, "Intel syntax is not supported");
+        if (AS_DIRECTIVE_IS("code64"))
+            return 0;
+        if (AS_DIRECTIVE_IS("att_syntax")) {
+            a->x64_intel_syntax = false;
+            return 0;
+        }
+        if (AS_DIRECTIVE_IS("intel_syntax")) {
+            const char *q = as_whitespace_skip(p, e);
+
+            if (e - q < 8 || memcmp(q, "noprefix", 8))
+                return as_error_report(
+                    a, "only .intel_syntax noprefix is supported");
+            a->x64_intel_syntax = true;
+            return 0;
+        }
     }
     switch (d[0]) {
     case 'a':
