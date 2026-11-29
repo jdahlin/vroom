@@ -143,7 +143,10 @@ bool itanium_mangler::template_args(entity_index c, entity_index function,
                  .lambda)
             q = analysis.parameter_type_constraint(function, i);
         if (q) {
-            if (pack || !constrained_parameter_decl(function, q))
+            /* (a pack's, empty or not: "Tp" before) */
+            if (pack)
+                enc.write(terminal::Tp_pack_parameter_decl);
+            if (!constrained_parameter_decl(function, q))
                 return false;
         }
         bool inner_pack = false;
