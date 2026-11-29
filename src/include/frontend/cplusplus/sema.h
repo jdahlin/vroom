@@ -8269,6 +8269,21 @@ class semantic_analysis
         entity_index specialization = 0;
     };
     owned_array<deferred_class_instantiation> deferred_class_instantiations;
+    /* [temp.inst]/2: member classes of specializations that cannot be
+       defined with them (a template argument still being defined, or a
+       member of the specialization's own type), declared only: each
+       defined where it must be complete (complete_member_class), else at
+       the specialization's end if it then can be */
+    struct deferred_member_class {
+        entity_index member = 0;
+        SyntaxRef specifier = 0;
+        SyntaxRef declaration = 0;
+    };
+    owned_array<deferred_member_class> deferred_member_classes;
+    bool argument_being_defined(entity_index specialization) const;
+    bool define_deferred_member_class(entity_index c);
+    void define_deferred_member_classes(entity_index specialization);
+    bool declares_object_of(SyntaxRef specifier, entity_index c) const;
     /* instantiate_class choosing the definition of a specialization */
     struct class_matching {
         template_ref class_template;
