@@ -2095,6 +2095,10 @@ semantic_analysis::explicitly_instantiated(entity_index f) const
        [class.default.ctor]/4) */
     if (x.implicit)
         return instantiation_kind::none;
+    /* /10: a member template is not instantiated with its class, so its
+       specializations are implicit ones */
+    if (x.instantiation)
+        return instantiation_kind::none;
     for (entity_index c = x.enclosing;
          c && entity_table[c].kind == entity_kind::class_type;
          c = entity_table[c].enclosing)
