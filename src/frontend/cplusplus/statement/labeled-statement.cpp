@@ -200,6 +200,10 @@ analysis_result semantic_analysis::case_value(SyntaxRef n, SyntaxElement value,
     if (adjusted == fundamental_type::none)
         return not_supported_because(
             n, "stmt.switch", "a case in a switch with no condition type");
+    /* [expr.const]/10: a converted constant expression allows a
+       user-defined conversion: a class value's conversion function */
+    if (type_table[m.type.unqualified()].kind == type_kind::class_type)
+        VTRY_SET(r, switch_class_condition(n, m));
     VTRY_SET(r, operand_value(n, m));
     const char *rule = "the constant-expression shall be a converted "
                        "constant expression of the adjusted type of the "
