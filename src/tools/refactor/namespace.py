@@ -254,12 +254,24 @@ def wrap_file(path, ns, write=True):
     # namespace: close it around the include and open it again
     late_header = re.compile(r'^\s*#\s*include\s*(<[^>]+>|"[^"]+\.(h|cpp)")')
     depth, in_comment, out, foreign_open = 0, False, [], False
+    block_open, block_depth = False, 0  # another namespace's block, kept outside ours
     others = []  # the C front end's functions declared in another module's header
     if ns != 'cc':
         others = ['cc_']
     libc = re.compile(r'^\s*extern\s+char\s*\*\*\s*environ\b')  # libc's, never the module's
     foreign = re.compile(r'^(?!typedef|using|static|#)[A-Za-z_][\w :]*[\s*&]\**(' + '|'.join(others or ['$^']) + r')\w*\(')
     for k, line in enumerate(lines[start:end], start):
+        if block_open or (depth == 0 and not in_comment and re.match(r'\s*namespace\s+\w', line)):
+            if not block_open:
+                out.append(f'}} // namespace {ns}')
+                block_open, block_depth = True, 0
+            out.append(line)
+            before = block_depth
+            block_depth, _ = brace_depth(line, block_depth, False)
+            if block_depth == 0 and (before > 0 or '}' in line):
+                out.append(f'namespace {ns} {{')
+                block_open = False
+            continue
         if foreign_open:
             out.append(line)
             if line.split('/*')[0].rstrip().endswith(';'):
