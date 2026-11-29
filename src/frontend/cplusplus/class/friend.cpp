@@ -777,7 +777,11 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
             made.linkage_of_name = linkage::internal;
         block_declared.append(befriended);
     }
-    return befriend_function(c, n, befriended, s, m, defines, bodies);
+    VTRY(declared, befriend_function(c, n, befriended, s, m, defines, bodies));
+    if (defines && name == operator_name(preprocessing_op_or_punc::SPACESHIP) &&
+        explicit_body(tail[count - 1], standard_keyword::default_))
+        declare_friend_equality(c, n, befriended);
+    return declared;
 }
 
 /*
@@ -884,6 +888,51 @@ analysis_result semantic_analysis::befriend_function(
     entity_table.add_declaration(f, n);
     befriend(c, f);
     return analysis_result::well_formed;
+}
+
+/* [class.compare.default]/4: "If the class definition does not explicitly
+   declare a == operator function, but declares a defaulted three-way
+   comparison operator function, an == operator function is declared
+   implicitly with the same access": for the friend f that n defines in c.
+   Declared with f, so that the bodies analysed before f's find it; one
+   declared explicitly before f keeps it from being declared */
+void semantic_analysis::declare_friend_equality(entity_index c, SyntaxRef n,
+                                                entity_index f)
+{
+    uint32_t name = operator_name(preprocessing_op_or_punc::EQUAL_EQUAL);
+    if (entity_table.find(c, name))
+        return;
+    for (const friend_record &r : friends)
+        if (r.granting == c && r.befriended &&
+            entity_table[r.befriended].name == name)
+            return;
+    type_index three_way = entity_table[f].type.unqualified();
+    owned_array<qualified_type> parameters;
+    for (uint32_t i = 0; i < type_table[three_way].parameter_count; i++)
+        parameters.append(type_table.parameters(three_way)[i]);
+    type_index type = type_table.function(
+        qualified_type::make(type_table.fundamental(fundamental_type::bool_),
+                             cv_none),
+        parameters.data(), static_cast<uint32_t>(parameters.size()), false);
+    entity_index space = entity_table[f].enclosing;
+    if (declared_unbound(space, name, qualified_type::make(type, cv_none)))
+        return;
+    entity_index made = entity_table.make(entity_kind::function, name, space);
+    entity &eq = entity_table[made];
+    eq.type = qualified_type::make(type, cv_none);
+    eq.set(&entity_details::implemented, preprocessing_op_or_punc::EQUAL_EQUAL);
+    eq.operator_function = true;
+    eq.linkage_of_name = entity_table[f].linkage_of_name;
+    eq.inline_ = true;
+    eq.constexpr_ = entity_table[f].constexpr_;
+    eq.implicit = true;
+    /* (its own, from what its body calls: a later declaration's noexcept
+       is compatible with it) */
+    eq.exceptions.allows = exception_allowance::implicit;
+    block_declared.append(made);
+    entity_table.add_declaration(made, n);
+    befriend(c, made);
+    friend_definitions.append({n.function_definition(), made, c});
 }
 
 /*
@@ -1264,6 +1313,27 @@ entity_index semantic_analysis::friend_defined_by(SyntaxRef n,
     return 0;
 }
 
+/* [class.compare.default]/4: the implicit == of the defaulted friend <=>
+   defined in c by definition (declare_friend_equality's), compared as a
+   defaulted friend is */
+analysis_result
+semantic_analysis::friend_equality_body(entity_index c,
+                                        FunctionDefinition definition)
+{
+    uint32_t name = operator_name(preprocessing_op_or_punc::EQUAL_EQUAL);
+    for (const friend_definition &d : friend_definitions) {
+        if (d.definition != definition || d.granting != c ||
+            entity_table[d.function].name != name ||
+            !entity_table[d.function].implicit)
+            continue;
+        entity_table[d.function].defined = true;
+        last_declared = d.function;
+        scoped_value<entity_index> compared(defaulted_comparison, c);
+        return analyse_function_body(definition, definition.function_body());
+    }
+    return analysis_result::well_formed;
+}
+
 /* /7: the body of a friend defined in class c, in the class's scope: its
    declarator again for the parameters, then the body */
 analysis_result semantic_analysis::friend_function_body(
@@ -1293,8 +1363,14 @@ analysis_result semantic_analysis::friend_function_body(
         last_declared = f;
         auto body = definition.function_body();
         if (body.defaulted()) {
-            scoped_value<entity_index> compared(defaulted_comparison, c);
-            r = analyse_function_body(definition, body);
+            {
+                scoped_value<entity_index> compared(defaulted_comparison, c);
+                r = analyse_function_body(definition, body);
+            }
+            if (r == analysis_result::well_formed &&
+                entity_table[f].name ==
+                    operator_name(preprocessing_op_or_punc::SPACESHIP))
+                r = friend_equality_body(c, definition);
         } else {
             r = analyse_function_body(definition, body.compound_statement());
         }

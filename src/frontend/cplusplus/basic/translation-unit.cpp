@@ -1052,7 +1052,15 @@ analysis_result semantic_analysis::declare(
                 } else {
                     /* (a function declared nothrow: its implicit
                        specification is non-throwing, as noexcept's) */
-                    if (!same_exceptions(e.exceptions, exceptions)) {
+                    /* (a == declared implicitly,
+                       [class.compare.default]/4: its specification is
+                       deduced) */
+                    bool implicit_equality =
+                        e.implicit && e.operator_function &&
+                        e.details().implemented ==
+                            preprocessing_op_or_punc::EQUAL_EQUAL;
+                    if (!implicit_equality &&
+                        !same_exceptions(e.exceptions, exceptions)) {
                         VTRY(r, mismatched_exceptions(id));
                     }
                     /* the later declaration's, [impl.clang] as clang's */
