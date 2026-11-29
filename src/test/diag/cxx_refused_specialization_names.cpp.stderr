@@ -1,0 +1,1 @@
+cxx_refused_specialization_names.cpp:14:31: error: the break statement shall occur only in an iteration-statement or a switch statement ([stmt.break])

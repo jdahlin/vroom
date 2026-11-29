@@ -961,7 +961,9 @@ void semantic_analysis::hold_names(SyntaxRef declaration)
        declarator-id is what it declares, not the names its return type
        uses (size_t) */
     bool template_head_declares = false;
-    if (!by_declarator && declaration.is(syntax_kind::template_declaration)) {
+    bool headed = declaration.is(syntax_kind::template_declaration,
+                                 syntax_kind::explicit_specialization);
+    if (!by_declarator && headed) {
         SyntaxRef last = declaration;
         bool heads_parsed = true;
         while (
@@ -979,11 +981,12 @@ void semantic_analysis::hold_names(SyntaxRef declaration)
             template_head_declares = true;
         }
     }
-    /* a template of a function or of declarators: what its declarator-ids
-       name (below), not the types its declaration names (an explicit
-       specialization's name is a template-id: all its names held) */
-    if (!by_declarator && declaration.is(syntax_kind::template_declaration) &&
-        parsed_completely(declaration))
+    /* a template or explicit specialization of a function or of
+       declarators declares what its declarator-ids name (below), not the
+       types its declaration or its template-arguments name
+       ([temp.expl.spec]/1): of C<A>::f nothing in this scope, of f<A> the
+       template's name */
+    if (!by_declarator && headed && parsed_completely(declaration))
         by_declarator = declares_by_declarator(declaration);
     /* A parsed class template specialization declares its class-head name;
        its template arguments and base clause name existing entities. */
@@ -1275,7 +1278,7 @@ void semantic_analysis::hold_names(SyntaxRef declaration)
     } else if (declaration.is(syntax_kind::condition)) {
         if (declaration.size() > 1)
             ids.append(declarator_id(declaration[1]));
-    } else if (!declaration.is(syntax_kind::template_declaration)) {
+    } else if (!headed) {
         /* (a template's: its declaration's, below) */
         declarator_ids(declaration);
     }
