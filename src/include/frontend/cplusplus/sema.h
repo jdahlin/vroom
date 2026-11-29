@@ -7157,6 +7157,12 @@ class semantic_analysis
        types, count of each */
     bool same_template_parameters(uint32_t first, uint32_t other_first,
                                   uint32_t count);
+    /* [temp.param]/10: a class template redeclaration's default
+       template-arguments (parameters from first) merged into the record
+       d's */
+    analysis_result redeclared_template_defaults(SyntaxRef n,
+                                                 const function_template &d,
+                                                 uint32_t first, bool defined);
     /* [temp.param]/10, /12, /14: merge default template-arguments from
        prior declaration (old_first) into redeclaration (new_first) */
     analysis_result merge_template_defaults(SyntaxRef n, uint32_t old_first,

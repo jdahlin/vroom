@@ -1867,6 +1867,12 @@ analysis_result semantic_analysis::default_template_arguments(
                                             template_lexical_outer(ft));
         current_scope = scope;
         lookup_horizon = ft.declaration.first_token();
+        /* ([temp.param]/10: a later redeclaration may have given it,
+           after names the first declaration did not see) */
+        token_index given =
+            template_parameter_nodes[ft.first_parameter + i].first_token();
+        if (given > lookup_horizon)
+            lookup_horizon = given;
         template_argument a;
         analysis_result r = template_argument_for(
             at, template_index, i, form.default_argument, arguments.data(), a);
