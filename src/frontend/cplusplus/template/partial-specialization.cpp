@@ -590,6 +590,35 @@ analysis_result semantic_analysis::class_specialization_definition(
                     match = deduce_argument(arguments[i], y, d, set);
             }
             matching_partial = false;
+            if (match && !parameters.empty() && template_head_constrained(n)) {
+                /* [temp.class.spec.match]/3: it is used for the instance
+                   only if "the deduced template arguments satisfy the
+                   associated constraints of the partial specialization":
+                   judged on a provisional record of this one */
+                bool all_set = true;
+                for (size_t i = 0; i < set.size(); i++)
+                    all_set = all_set && set[i];
+                if (all_set) {
+                    function_template provisional;
+                    provisional.entity = primary.entity;
+                    provisional.declaration = n;
+                    provisional.first_parameter = first;
+                    provisional.parameter_count =
+                        static_cast<uint32_t>(parameters.size());
+                    provisional.is_class = true;
+                    provisional.primary = ct;
+                    function_templates.append(provisional);
+                    bool satisfied = true;
+                    analysis_result judged = template_constraints_satisfied(
+                        template_ref::at(function_templates.size() - 1), d,
+                        satisfied);
+                    function_templates.resize(function_templates.size() - 1);
+                    if (judged != analysis_result::well_formed)
+                        return judged;
+                    if (!satisfied)
+                        match = false;
+                }
+            }
             if (match)
                 return not_supported_because(n, rule,
                                              "a specialization declared after "
