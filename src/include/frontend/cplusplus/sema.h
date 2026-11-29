@@ -1965,7 +1965,9 @@ enum class semantic_kind : uint8_t {
        work on an array member ([class.base.init]/9, [class.copy.ctor]/14,
        [class.dtor]/13) */
     array_loop,
-    /* a: the condition (promoted), b: the substatement, d: the
+    /* a: the condition (promoted), b: the substatement, c: its value, a
+       constant node, where it evaluates to a constant (0: not), which code
+       generation switches on instead ([impl.clang]), d: the
        init-statement */
     switch_statement,
     /* value: the case's converted value; a: the statement */
@@ -8670,6 +8672,11 @@ class semantic_analysis
     bool base_has_conversion_functions(entity_index c) const;
     bool converts_to_non_class(entity_index c, bool explicit_counts);
     bool converts_to_callable(entity_index c) const;
+    /* [over.built]: other's type, if it is a scoped enumeration that one
+       of the conversion functions fns yields; 0 otherwise */
+    qualified_type
+    scoped_enumeration_among(const owned_array<entity_index> &fns,
+                             qualified_type other);
     /* whether class c may bind to a non-const lvalue reference to a non-class
        type: a conversion function returning an lvalue reference
        ([over.match.ref]) */

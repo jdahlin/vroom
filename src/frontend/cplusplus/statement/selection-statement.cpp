@@ -291,6 +291,30 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
     current_scope = outer;
     built = statement_node(semantic_kind::switch_statement, at, m.node, body, 0,
                            init);
+    /* [impl.clang]: CodeGen folds a switch's condition as an if's
+       (CodeGenFunction::EmitSwitchStmt): the converted value of a condition
+       that declares too, its declaration kept.  The condition stays in the
+       tree: a constant evaluation of the function evaluates it
+       ([expr.const]/5), where std::is_constant_evaluated() differs */
+    if (c == analysis_result::well_formed &&
+        result == analysis_result::well_formed) {
+        uint32_t condition_value = m.node;
+        if (parts.condition.is(syntax_kind::condition))
+            condition_value = semantics[m.node].b;
+        constant_value v;
+        if (evaluate_value(condition_value, v, false) == constness::constant &&
+            v.kind == constant_value_kind::integer) {
+            expression_meaning value = m;
+            value.node = condition_value;
+            value.entity = 0;
+            value.value = static_cast<uint64_t>(v.integer);
+            const uint32_t folded = expression_node(
+                semantic_kind::constant, value, semantics[m.node].at);
+            semantics[folded].value = value.value;
+            semantics[folded].evaluation = constness::constant;
+            semantics[built].c = folded;
+        }
+    }
     return result;
 }
 
