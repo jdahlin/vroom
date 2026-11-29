@@ -1,0 +1,53 @@
+diff --git a/src/test/fuzz/fuzz-diag.c b/src/test/fuzz/fuzz-diag.c
+index 234d1c993..6ef778a8f 100644
+--- a/src/test/fuzz/fuzz-diag.c
++++ b/src/test/fuzz/fuzz-diag.c
+@@ -96,7 +96,7 @@ static const char *text(ctl *c, const char *src, uint32_t size, char *buf)
+ }
+ 
+ /* build the records of the control program and emit them */
+-static void records(pp *p, const uint8_t *cd, size_t cn, const char *src, uint32_t base, uint32_t size)
++static void records(pp::Context *p, const uint8_t *cd, size_t cn, const char *src, uint32_t base, uint32_t size)
+ {
+ 	ctl c = { cd, cn, 0 };
+ 	char t1[48], t2[48];
+@@ -175,7 +175,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
+ 	for (size_t k = 0; k < sizeof outs / sizeof *outs; k++) {
+ 		pp_opts o = { 0 };
+ 		jmp_buf jb;
+-		pp *p;
++		pp::Context *p;
+ 
+ 		o.main = name;
+ 		o.predef = "";
+@@ -192,7 +192,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
+ 			break;
+ 		pp_fatal_jump_set(p, &jb);
+ 		if (!setjmp(jb)) {
+-			ptok t;
++			pp::ptok t;
+ 			uint32_t eof, base;
+ 
+ 			do
+diff --git a/src/test/fuzz/fuzz-pp.c b/src/test/fuzz/fuzz-pp.c
+index 244e770c1..e6eb97aa1 100644
+--- a/src/test/fuzz/fuzz-pp.c
++++ b/src/test/fuzz/fuzz-pp.c
+@@ -90,7 +90,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
+ 	char *src[NFILE] = { 0 };
+ 	uint32_t before = vintern_count();
+ 	jmp_buf jb;
+-	pp *p;
++	pp::Context *p;
+ 	void *scr;
+ 	char *sp;
+ 
+@@ -128,7 +128,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
+ 	sp = static_cast<char *>(malloc(MAXIN + 64));
+ 	pp_fatal_jump_set(p, &jb);
+ 	if (!setjmp(jb)) {
+-		ptok t;
++		pp::ptok t;
+ 
+ 		for (unsigned k = 0; k < MAXOUT; k++) {
+ 			const char *name;
