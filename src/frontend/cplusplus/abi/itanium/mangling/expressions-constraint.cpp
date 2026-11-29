@@ -208,6 +208,22 @@ bool itanium_mangler::expression_of_constraint(entity_index t, SyntaxElement c)
         enc.write(terminal::E_end);
         return true;
     }
+    case syntax_kind::clang_type_trait_expression: {
+        /* [abi:expressions] a clang type trait of types, as clang mangles
+           it: u <source-name> <template-arg>* E */
+        if (c.size() < 4 || !c[0].is_token())
+            return false;
+        owned_buffer trait;
+        analysis.token_spelling(c[0].token(), trait.get());
+        enc.write(terminal::u_vendor_type);
+        enc.source_name(trait.data(), trait.size());
+        for (uint32_t i = 2; i + 1 < c.size(); i++)
+            if (!c[i].is(preprocessing_op_or_punc::COMMA) &&
+                !type_argument_of_constraint(t, c[i]))
+                return false;
+        enc.write(terminal::E_end);
+        return true;
+    }
     case syntax_kind::simple_template_id:
         if (!c[0].is_token() || !analysis.constraint_template(t, c[0].token()))
             return false;
@@ -427,6 +443,85 @@ bool itanium_mangler::unresolved_name_of_namespace_template_member(
     return source_name(analysis.token_identifier(name.token()));
 }
 
+/* one type argument written in t's requires-clause */
+bool itanium_mangler::type_argument_of_constraint(entity_index t,
+                                                  SyntaxElement written)
+{
+    SyntaxElement a = written;
+    /* (a pack expansion: the type-id's '...') */
+    bool expansion = a.is_node() && a.is(syntax_kind::type_id) &&
+                     a.size() == 2 &&
+                     a[1].is(preprocessing_op_or_punc::ELLIPSIS);
+    SyntaxElement whole = a;
+    if (expansion)
+        a = a[0];
+    /* a type-id that is one template parameter's name */
+    while (a.is_node() && a.size() == 1 &&
+           a.is(syntax_kind::type_id, syntax_kind::type_specifier_seq))
+        a = a[0];
+    /* decltype(p), p a function parameter of t: Dt <function-param> E;
+       expanded, a pack's, after Dp ([abi:expressions]) */
+    if (a.is_node() && a.is(syntax_kind::decltype_specifier) && a.size() == 4 &&
+        a[2].is_token()) {
+        if (uint32_t parameter =
+                analysis.function_parameter_position(t, a[2].token())) {
+            if (expansion)
+                enc.write(terminal::Dp_pack_expansion);
+            enc.write(terminal::Dt_decltype_entity);
+            function_param(parameter);
+            enc.write(terminal::E_end);
+            return true;
+        }
+    }
+    /* (other expansions are not mangled yet) */
+    if (expansion)
+        a = whole;
+    /* another type (an alias template's specialization, a typename, ...):
+       analysed in the template's parameter scope */
+    if (!a.is_token())
+        return constraint_written_type(t, written);
+    entity_index pe = analysis.constraint_parameter(t, a.token());
+    if (!pe)
+        pe = analysis.constraint_alias_parameter(t, a.token());
+    if (pe)
+        return template_param_of_constraint(t, pe);
+    /* a fundamental type keyword (int, long, char, ...) */
+    fundamental_type ft = simple_type_keyword_alone(a.keyword());
+    if (ft != fundamental_type::none)
+        return builtin_type(ft);
+    /* a decimal literal: its value, [abi:mangling.literal] */
+    owned_buffer literal;
+    analysis.token_spelling(a.token(), literal.get());
+    if (literal.size() && literal.data()[0] >= '0' &&
+        literal.data()[0] <= '9') {
+        return expression_of_constraint(t, a);
+    }
+    /* an enumerator of the class or of the template's scope: its
+       value */
+    entity_index enumerator = 0;
+    if (constraint_members)
+        enumerator =
+            analysis.constraint_name(constraint_members, a.token());
+    if (!enumerator)
+        enumerator = analysis.constraint_name(
+            analysis.entity_table[t].enclosing, a.token());
+    if (enumerator &&
+        analysis.entity_table[enumerator].kind == entity_kind::enumerator) {
+        return expr_primary_of_enumerator(enumerator);
+    }
+    /* a class of the template's scope, or a typedef-name there that no
+       template parameter's argument gave its type */
+    entity_index k = analysis.constraint_class(
+        analysis.entity_table[t].enclosing, a.token());
+    if (!k)
+        k = analysis.constraint_plain_typedef(t, a.token());
+    if (k)
+        return type(analysis.entity_table[k].type);
+    /* a member alias of a class template's: the type it names in the
+       template's parameters */
+    return constraint_written_type(t, written);
+}
+
 /* the <template-args> of a template-id c written in t's requires-clause:
    I, each argument (one of t's parameters, a fundamental type keyword or
    a class of t's scope), E */
@@ -437,98 +532,9 @@ bool itanium_mangler::template_args_of_constraint(entity_index t,
     /* (more than one argument: a template-argument-list) */
     owned_array<SyntaxElement> written;
     template_argument_elements(c, written);
-    for (size_t wi = 0; wi < written.size(); wi++) {
-        SyntaxElement a = written[wi];
-        /* (a pack expansion: the type-id's '...') */
-        bool expansion = a.is_node() && a.is(syntax_kind::type_id) &&
-                         a.size() == 2 &&
-                         a[1].is(preprocessing_op_or_punc::ELLIPSIS);
-        SyntaxElement whole = a;
-        if (expansion)
-            a = a[0];
-        /* a type-id that is one template parameter's name */
-        while (a.is_node() && a.size() == 1 &&
-               a.is(syntax_kind::type_id, syntax_kind::type_specifier_seq))
-            a = a[0];
-        /* decltype(p), p a function parameter of t: Dt <function-param>
-           E; expanded, a pack's, after Dp ([abi:expressions]) */
-        if (a.is_node() && a.is(syntax_kind::decltype_specifier) &&
-            a.size() == 4 && a[2].is_token()) {
-            if (uint32_t parameter =
-                    analysis.function_parameter_position(t, a[2].token())) {
-                if (expansion)
-                    enc.write(terminal::Dp_pack_expansion);
-                enc.write(terminal::Dt_decltype_entity);
-                function_param(parameter);
-                enc.write(terminal::E_end);
-                continue;
-            }
-        }
-        /* (other expansions are not mangled yet) */
-        if (expansion)
-            a = whole;
-        if (!a.is_token()) {
-            /* another type (an alias template's specialization, a
-               typename, ...): analysed in the template's parameter scope */
-            if (!constraint_written_type(t, written[wi]))
-                return false;
-            continue;
-        }
-        entity_index pe = analysis.constraint_parameter(t, a.token());
-        if (!pe)
-            pe = analysis.constraint_alias_parameter(t, a.token());
-        if (pe) {
-            if (!template_param_of_constraint(t, pe))
-                return false;
-            continue;
-        }
-        /* a fundamental type keyword (int, long, char, ...) */
-        fundamental_type ft = simple_type_keyword_alone(a.keyword());
-        if (ft != fundamental_type::none) {
-            if (!builtin_type(ft))
-                return false;
-            continue;
-        }
-        /* a decimal literal: its value, [abi:mangling.literal] */
-        owned_buffer literal;
-        analysis.token_spelling(a.token(), literal.get());
-        if (literal.size() && literal.data()[0] >= '0' &&
-            literal.data()[0] <= '9') {
-            if (!expression_of_constraint(t, a))
-                return false;
-            continue;
-        }
-        /* an enumerator of the class or of the template's scope: its
-           value */
-        entity_index enumerator = 0;
-        if (constraint_members)
-            enumerator =
-                analysis.constraint_name(constraint_members, a.token());
-        if (!enumerator)
-            enumerator = analysis.constraint_name(
-                analysis.entity_table[t].enclosing, a.token());
-        if (enumerator &&
-            analysis.entity_table[enumerator].kind == entity_kind::enumerator) {
-            if (!expr_primary_of_enumerator(enumerator))
-                return false;
-            continue;
-        }
-        /* a class of the template's scope, or a typedef-name there that
-           no template parameter's argument gave its type */
-        entity_index k = analysis.constraint_class(
-            analysis.entity_table[t].enclosing, a.token());
-        if (!k)
-            k = analysis.constraint_plain_typedef(t, a.token());
-        if (k) {
-            if (!type(analysis.entity_table[k].type))
-                return false;
-            continue;
-        }
-        /* a member alias of a class template's: the type it names in the
-           template's parameters */
-        if (!constraint_written_type(t, written[wi]))
+    for (SyntaxElement a : written)
+        if (!type_argument_of_constraint(t, a))
             return false;
-    }
     enc.write(terminal::E_end);
     return true;
 }

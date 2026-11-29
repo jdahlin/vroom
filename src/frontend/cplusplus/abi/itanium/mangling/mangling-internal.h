@@ -536,6 +536,7 @@ class itanium_mangler
     bool unresolved_name_of_namespace_template_member(entity_index t,
                                                       SyntaxElement qualifier,
                                                       SyntaxElement name);
+    bool type_argument_of_constraint(entity_index t, SyntaxElement written);
     bool template_args_of_constraint(entity_index t, SyntaxElement c);
     bool constraint_namespace(entity_index t, SyntaxElement qualifier,
                               entity_index &scope) const;
