@@ -1461,6 +1461,14 @@ analysis_result semantic_analysis::named_specialization(
             values.append(template_argument());
         set.append(i < given);
     }
+    /* [temp.arg.explicit]/4: a trailing pack no argument was written for
+       is deduced, not the empty one the template-id was completed with */
+    uint32_t last = f.parameter_count - 1;
+    if (f.parameter_count && last < given &&
+        template_parameter_is_pack(f.first_parameter + last) &&
+        values[last].kind == template_argument::kind_t::pack &&
+        !values[last].count)
+        set[last] = false;
     matching_declaration = true;
     bool deduced_from_declaration =
         deduce_type(t.type, type, values, set, true);
