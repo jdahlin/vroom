@@ -199,8 +199,8 @@ CC_PRIVATE bool cc_library_builtin_is_disabled(const cc_options *o,
                                                const char *name, size_t len)
 {
     uint64_t any = 0;
-    for (unsigned i = 0; i < CC_DISABLED_BUILTIN_WORDS; i++)
-        any |= o->disabled_builtins[i];
+    for (auto disabled_builtin : o->disabled_builtins)
+        any |= disabled_builtin;
     if (!any)
         return false;
     const struct cc_library_builtin_entry *b =

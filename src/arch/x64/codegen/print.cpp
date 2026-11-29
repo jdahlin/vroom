@@ -724,8 +724,7 @@ VPRIV void x64_function_print(codegen_context *e, tbuf *b, uint32_t s)
             vtext_format_append(b, "\t.cfi_offset %%rsp, %d\n", uintr ? 8 : 16);
         }
         int off = 0;
-        for (int k = 0; k < 14; k++) {
-            int r = x64_interrupt_saved_registers[k];
+        for (int r : x64_interrupt_saved_registers) {
             vtext_format_append(b, "\tpushq\t%%%s\n", x64_register_names_64[r]);
             off -= 8;
             if (cfi)

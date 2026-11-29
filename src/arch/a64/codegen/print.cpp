@@ -220,8 +220,8 @@ static bool a64_print_text_is_register(const char *p, size_t n)
 {
     static const char *const sp[] = {"sp", "wsp", "xzr", "wzr", "lr", "fp"};
 
-    for (size_t k = 0; k < sizeof sp / sizeof *sp; k++)
-        if (n == strlen(sp[k]) && !memcmp(p, sp[k], n))
+    for (auto entry : sp)
+        if (n == strlen(entry) && !memcmp(p, entry, n))
             return true;
     if (n < 2 || n > 3 || !strchr("bhsdqvwxz", p[0]) || p[1] < '0' ||
         p[1] > '9')

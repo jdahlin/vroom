@@ -39,9 +39,9 @@ VPRIV int x64_i_x87(as_context *a, char *mn, XOp *o, int nops)
                     return -1;
                 return x64_x87m(a, 0xd9, 6, &o[0]);
             }
-            for (size_t i = 0; i < sizeof fm / sizeof *fm; i++)
-                if (!strcmp(mn, fm[i].n))
-                    return x64_x87m(a, fm[i].op, fm[i].d, &o[0]);
+            for (auto entry : fm)
+                if (!strcmp(mn, entry.n))
+                    return x64_x87m(a, entry.op, entry.d, &o[0]);
         }
         if (o[0].kind == XK_REG && o[0].cls == XR_ST) {
             int i = o[0].reg;
@@ -72,9 +72,9 @@ VPRIV int x64_i_x87(as_context *a, char *mn, XOp *o, int nops)
                     {"fdivp", 0xde, 0xf0}, {"fdivrp", 0xde, 0xf8},
                 };
 
-                for (size_t k = 0; k < sizeof fp2 / sizeof *fp2; k++)
-                    if (!strcmp(mn, fp2[k].n))
-                        return x64_x87r(a, fp2[k].op, fp2[k].base, o[1].reg);
+                for (auto entry : fp2)
+                    if (!strcmp(mn, entry.n))
+                        return x64_x87r(a, entry.op, entry.base, o[1].reg);
             }
         }
     }
@@ -134,9 +134,9 @@ VPRIV int x64_i_x87ar(as_context *a, char *mn, XOp *o, int nops)
             if (nops == 1 && o[0].kind != XK_REG) {
                 if (o[0].kind == XK_EXPR)
                     o[0].kind = XK_MEM;
-                for (size_t i = 0; i < sizeof im / sizeof *im; i++)
-                    if (!strcmp(mn, im[i].n))
-                        return x64_x87m(a, im[i].op, im[i].d, &o[0]);
+                for (auto entry : im)
+                    if (!strcmp(mn, entry.n))
+                        return x64_x87m(a, entry.op, entry.d, &o[0]);
             }
         }
         if (!strncmp(mn, "fcmov", 5) && nops == 2 && o[0].cls == XR_ST) {
@@ -149,9 +149,9 @@ VPRIV int x64_i_x87ar(as_context *a, char *mn, XOp *o, int nops)
                 {"nbe", 0xdb, 0xd0}, {"nu", 0xdb, 0xd8},
             };
 
-            for (size_t i = 0; i < sizeof cm / sizeof *cm; i++)
-                if (!strcmp(mn + 5, cm[i].n))
-                    return x64_x87r(a, cm[i].op, cm[i].base, o[0].reg);
+            for (auto entry : cm)
+                if (!strcmp(mn + 5, entry.n))
+                    return x64_x87r(a, entry.op, entry.base, o[0].reg);
         }
     }
     return X64_NEXT;

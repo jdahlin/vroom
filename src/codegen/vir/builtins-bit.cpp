@@ -99,9 +99,9 @@ VPRIV codegen_value virbuild_bitop(codegen_context *e, int bi, int size,
         {CC_BUILTIN_PARITYLL, virbuild_population_parity},
     };
     lower_bit_builtin lower = NULL;
-    for (unsigned i = 0; i < sizeof bindings / sizeof bindings[0]; i++) {
-        if (bindings[i].id == bi) {
-            lower = bindings[i].lower;
+    for (auto binding : bindings) {
+        if (binding.id == bi) {
+            lower = binding.lower;
             break;
         }
     }

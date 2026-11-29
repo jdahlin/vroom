@@ -245,10 +245,10 @@ static int x64_expr(as_context *a, const char **pp, const char *e, as_value *v,
 
         while (me < q && as_char_is_identifier((unsigned char)*me))
             me++;
-        for (size_t i = 0; i < sizeof mods / sizeof *mods; i++)
-            if ((size_t)(me - m) == strlen(mods[i].n) &&
-                !memcmp(m, mods[i].n, (size_t)(me - m)))
-                *mod = mods[i].m;
+        for (auto entry : mods)
+            if ((size_t)(me - m) == strlen(entry.n) &&
+                !memcmp(m, entry.n, (size_t)(me - m)))
+                *mod = entry.m;
         if (*mod == XM_NONE || ((*mod == XM_IMGREL || *mod == XM_SECREL) &&
                                 a->object->format != OBJ_COFF))
             return as_error_report(a, "invalid variant '%.*s'", (int)(me - m),

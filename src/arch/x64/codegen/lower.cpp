@@ -163,21 +163,21 @@ VPRIV int x64_treg(codegen_context *e)
 {
     x64_lowering_context *X = e->x64_context;
 
-    for (int k = 0; k < 8; k++)
-        if (!(X->temporaries_in_use & (1u << x64_order[k]))) {
-            X->temporaries_in_use |= 1u << x64_order[k];
-            return x64_order[k];
+    for (auto entry : x64_order)
+        if (!(X->temporaries_in_use & (1u << entry))) {
+            X->temporaries_in_use |= 1u << entry;
+            return entry;
         }
     if (X->asm_callee_saved) {
         /* an asm that clobbers every temporary (call_on_stack): its operands in callee-saved
 		   registers, as clang (the prologue saves them) */
         static const int cs[] = {RBX, R12, R13, R14, R15};
 
-        for (int k = 0; k < 5; k++)
-            if (!(X->temporaries_in_use & (1u << cs[k]))) {
-                X->temporaries_in_use |= 1u << cs[k];
-                x64_callee_save_use(e, cs[k]);
-                return cs[k];
+        for (int c : cs)
+            if (!(X->temporaries_in_use & (1u << c))) {
+                X->temporaries_in_use |= 1u << c;
+                x64_callee_save_use(e, c);
+                return c;
             }
     }
     codegen_fatal_report(e, e->current_location,

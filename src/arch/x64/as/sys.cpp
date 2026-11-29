@@ -226,9 +226,9 @@ VPRIV int x64_i_zero(as_context *a, char *mn, XOp *o, int nops)
         };
 
         if (!nops)
-            for (size_t i = 0; i < sizeof zero / sizeof *zero; i++)
-                if (!strcmp(mn, zero[i].n))
-                    return x64_raw(a, zero[i].b, zero[i].k);
+            for (auto entry : zero)
+                if (!strcmp(mn, entry.n))
+                    return x64_raw(a, entry.b, entry.k);
     }
     return X64_NEXT;
 }
@@ -295,21 +295,21 @@ VPRIV int x64_i_sys(as_context *a, char *mn, XOp *o, int nops)
         };
 
         if (nops == 1)
-            for (size_t i = 0; i < sizeof sm / sizeof *sm; i++)
-                if (!strcmp(mn, sm[i].n)) {
-                    uint8_t ops[2] = {sm[i].op1, sm[i].op2};
+            for (auto entry : sm)
+                if (!strcmp(mn, entry.n)) {
+                    uint8_t ops[2] = {entry.op1, entry.op2};
 
                     if (o[0].kind == XK_EXPR)
                         o[0].kind = XK_MEM;
                     if (o[0].kind != XK_MEM &&
-                        !(sm[i].reg && o[0].kind == XK_REG &&
+                        !(entry.reg && o[0].kind == XK_REG &&
                           o[0].cls == XR_GPR))
                         return as_error_report(
                             a, "invalid operand for instruction");
                     return x64_emit_form(
-                        a, F(.w = sm[i].w, .opsz16 = sm[i].pre == 0x66,
-                             .rep = sm[i].pre == 0xf3 ? 0xf3 : 0, .op = ops,
-                             .nop = 2, .reg = sm[i].d, .rm = &o[0]));
+                        a, F(.w = entry.w, .opsz16 = entry.pre == 0x66,
+                             .rep = entry.pre == 0xf3 ? 0xf3 : 0, .op = ops,
+                             .nop = 2, .reg = entry.d, .rm = &o[0]));
                 }
         /* rdrand/rdseed/rdpid reg */
         if (nops == 1 && o[0].kind == XK_REG && o[0].cls == XR_GPR &&

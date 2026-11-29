@@ -312,9 +312,9 @@ static int mod_kind(const char *s, size_t n)
         {"vcc_tlvp", A64_MOD_TLVP},
         {"vcc_tlvp_lo12", A64_MOD_TLVP_LO12},
     };
-    for (size_t i = 0; i < sizeof t / sizeof t[0]; i++)
-        if (as_text_equals_ignore_case(s, n, t[i].n))
-            return t[i].k;
+    for (auto entry : t)
+        if (as_text_equals_ignore_case(s, n, entry.n))
+            return entry.k;
     return -1;
 }
 

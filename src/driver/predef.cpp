@@ -63,16 +63,16 @@ driver_predef_c23_append(driver_buffer *pre, int darwin, int llp64)
                                 "#define __CHAR8_TYPE__ unsigned char\n#define "
                                 "__CLANG_ATOMIC_CHAR8_T_LOCK_FREE 2\n"
                                 "#define __GCC_ATOMIC_CHAR8_T_LOCK_FREE 2\n");
-    for (size_t k = 0; k < sizeof(fmt) / sizeof(*fmt); k++) {
+    for (auto entry : fmt) {
         /* Darwin's 64-bit types are long long */
-        const char *l = (darwin && strstr(fmt[k][0], "64")) ||
-                                (llp64 && !strcmp(fmt[k][1], "l"))
+        const char *l = (darwin && strstr(entry[0], "64")) ||
+                                (llp64 && !strcmp(entry[1], "l"))
                             ? "ll"
-                            : fmt[k][1];
+                            : entry[1];
 
         snprintf(b, sizeof(b),
                  "#define __%s_FMTB__ \"%sB\"\n#define __%s_FMTb__ \"%sb\"\n",
-                 fmt[k][0], l, fmt[k][0], l);
+                 entry[0], l, entry[0], l);
         driver_buffer_append_string(pre, b);
     }
 }
@@ -133,18 +133,16 @@ VPRIV void driver_predef_build(struct driver_job *job)
         driver_buffer_append_string(
             &job->predefines,
             "#undef __STDC_VERSION__\n#define __STDC_VERSION__ 201710L\n");
-        for (size_t k = 0; k < sizeof predef_cxx / sizeof *predef_cxx; k++)
-            if (predef_cxx[k].target == t &&
-                predef_cxx[k].standard == job->cxx &&
-                predef_cxx[k].gnu == !job->strict_standard) {
-                driver_buffer_append_string(&job->predefines,
-                                            predef_cxx[k].delta);
+        for (const auto &entry : predef_cxx)
+            if (entry.target == t && entry.standard == job->cxx &&
+                entry.gnu == !job->strict_standard) {
+                driver_buffer_append_string(&job->predefines, entry.delta);
                 if (job->no_exceptions)
                     driver_buffer_append_string(&job->predefines,
-                                                predef_cxx[k].no_exceptions);
+                                                entry.no_exceptions);
                 if (job->no_rtti)
                     driver_buffer_append_string(&job->predefines,
-                                                predef_cxx[k].no_rtti);
+                                                entry.no_rtti);
                 break;
             }
     } else if (job->asm_mode && !job->undefine_predefined)
