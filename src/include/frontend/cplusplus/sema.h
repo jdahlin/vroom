@@ -5318,6 +5318,8 @@ class semantic_analysis
        be, an indeterminate member, a pointer) */
     uint32_t value_tree(const constant_evaluation &state, qualified_type t,
                         const constant_value &v, token_index at);
+    analysis_result thread_local_mismatch(SyntaxRef declaration);
+    analysis_result dynamic_constinit(SyntaxRef declaration);
     analysis_result default_initialize_variable(SyntaxRef declaration,
                                                 entity_index e,
                                                 qualified_type type,
@@ -5374,6 +5376,9 @@ class semantic_analysis
         /* the initialization in the semantic tree */
         uint32_t node = 0;
     };
+    analysis_result constant_initialized(SyntaxRef declaration,
+                                         qualified_type type,
+                                         initialized_value &value);
     /* a variable declared with a placeholder type: its initializer
        analysed, the type deduced, the variable's type made it */
     /* the assignment-expression of an initializer "= E", "( E )" or
