@@ -49,8 +49,8 @@ void semantic_analysis::note_defaulted_equality(entity_index c, entity_index f)
 {
     checked_span<const qualified_type> parameters =
         type_table.parameters(entity_table[f].type.unqualified());
-    /* a member's one parameter, a friend's two; clang does not count a
-       member that is not public */
+    /* a member's one parameter, a friend's two; [ext:clang_type_traits] no
+       member that is not public counts */
     if (!parameters.size() ||
         (entity_table[f].nonstatic_member && entity_table[f].access))
         return;
