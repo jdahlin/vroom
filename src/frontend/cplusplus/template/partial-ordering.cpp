@@ -77,6 +77,13 @@ bool semantic_analysis::non_deduced(qualified_type t) const
                .is(syntax_kind::decltype_specifier);
 }
 
+/* [temp.deduct.type]/5: a pointer whose pointee is a non-deduced context */
+bool semantic_analysis::pointer_to_non_deduced(qualified_type t) const
+{
+    const struct type &r = type_table[t.unqualified()];
+    return r.kind == type_kind::pointer && non_deduced(r.operand);
+}
+
 /* [temp.deduct.partial]/12: whether type t may name template tt (a
    template template parameter), as a specialization's template or as a
    template argument; true where this does not look inside */
@@ -392,6 +399,13 @@ bool semantic_analysis::at_least_as_specialized(template_ref f, template_ref g,
            and takes no part in whether deduction succeeds */
         if (non_deduced(pt))
             continue;
+        /* (a pointer to one: the pointer is all there is to match,
+           abseil's type_identity<T>::type *) */
+        if (pointer_to_non_deduced(pt)) {
+            if (type_table[at.unqualified()].kind != type_kind::pointer)
+                deduced = false;
+            continue;
+        }
         if (!ppack) {
             if (!deduce_type(pt, at, values, set, true))
                 deduced = false;
@@ -634,6 +648,7 @@ int semantic_analysis::function_template_order(template_ref f, template_ref g,
                compares nothing with it as P) */
             if (!non_deduced(list[i]) &&
                 !member_of_unknown_specialization(list[i]) &&
+                !pointer_to_non_deduced(list[i]) &&
                 !orderable(list[i], true, &packs_taken, &value_kinds)) {
                 /* (a class template's specialization with an expression
                    among its arguments, Vec128<T, 8 / sizeof(T)>: where
@@ -1118,8 +1133,8 @@ bool semantic_analysis::class_at_least_as_specialized(uint32_t s, uint32_t t,
     }
     const uint32_t firsts[2] = {ss.first_pattern, tt.first_pattern};
     for (uint32_t i = 0; i < ss.pattern_count; i++)
-        for (auto first : firsts) {
-            const template_argument a = template_arguments[first + i];
+        for (uint32_t side = 0; side < 2; side++) {
+            const template_argument a = template_arguments[firsts[side] + i];
             if (a.kind == template_argument::kind_t::pack) {
                 if (a.count == UINT32_MAX) {
                     unknown = true;

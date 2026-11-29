@@ -1700,8 +1700,15 @@ analysis_result semantic_analysis::declarator(SyntaxRef declaration,
                                                name.conversion_function_id());
         bool template_name = !m.destructor && declarator_template_id &&
                              name.simple_template_id().template_name();
+        /* X::operator@ < arguments >, a specialization of a member
+           operator function template ([temp.names]/1) */
+        bool operator_template = !m.destructor && declarator_template_id &&
+                                 name.is(syntax_kind::template_id) &&
+                                 name.size() >= 3 &&
+                                 name[0].operator_function_id();
         if (q.size() != 2 || !q.nested_name_specifier() ||
-            (!operator_name && !template_name && !name.is_identifier()))
+            (!operator_name && !template_name && !operator_template &&
+             !name.is_identifier()))
             return not_supported_because(
                 q, "dcl.meaning",
                 "a qualified declarator naming this kind of entity");
@@ -1710,7 +1717,7 @@ analysis_result semantic_analysis::declarator(SyntaxRef declaration,
             return not_supported_because(
                 q, "class.dtor", "a destructor qualified by a namespace");
         has_head = true;
-        if (template_name) {
+        if (template_name || operator_template) {
             m.template_id = name.index();
             declarator_template_id = false;
             head = name[0];

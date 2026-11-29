@@ -17,6 +17,7 @@
  */
 #include "common/literal.h"
 #include "x64-internal.h"
+#include "common/span.h"
 
 static const uint8_t x64w_gpr[4] = {RCX, RDX, R8, R9};
 
@@ -181,8 +182,8 @@ VPRIV codegen_value x64w_call(codegen_context *e, uint32_t ref,
     uint32_t saved = x64w_save(e);
     record *i;
 
-    for (int k = 0; k < n; k++)
-        np += x64w_npos(&a[k]);
+    for (auto &argument : vspan(a, n))
+        np += x64w_npos(&argument);
     int64_t total = x64w_outgoing(e, np);
     /* the stack words first: r11 is their scratch, and fn's register moves into it next */
     for (int k = 0, p = first; k < n; p += x64w_npos(&a[k]), k++)

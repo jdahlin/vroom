@@ -13,6 +13,7 @@
  */
 #include "common/attributes.h"
 #include "vccd-internal.h"
+#include "common/span.h"
 
 static int vccd_request_dispatch(const struct vccd_request *r,
                                  const char **kind);
@@ -352,8 +353,8 @@ plain:
             /* the whole command line: what is still forwarded, and why, is read from here */
             flockfile(stderr);
             fputs("vccd forward:", stderr);
-            for (int i = 0; i < r->argc; i++)
-                fprintf(stderr, " %s", r->argv[i]);
+            for (auto entry : vspan(r->argv, r->argc))
+                fprintf(stderr, " %s", entry);
             fputc('\n', stderr);
             funlockfile(stderr);
         }

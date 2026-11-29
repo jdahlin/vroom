@@ -1039,13 +1039,23 @@ semantic_analysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
     entity_index e = 0;
     if (n.size() == 2 && n[1].is_identifier()) {
         e = lookup(tokens.identifier(n[1].token()));
-    } else if (n.size() == 3 && n[1].nested_name_specifier() &&
-               n[2].is_identifier()) {
+    } else if ((n.size() == 3 && n[1].nested_name_specifier() &&
+                n[2].is_identifier()) ||
+               (n.size() == 2 && n[1].is(syntax_kind::enum_head_name))) {
         /* [basic.lookup.elab]/3: with a nested-name-specifier, qualified
-           name lookup "ignoring any non-type names" */
+           name lookup "ignoring any non-type names" (the parts an
+           enum-head-name in a decl-specifier-seq, beside each other in a
+           using-enum-declaration) */
+        SyntaxElement qualifier = n[1], identifier;
+        if (n.size() == 3)
+            identifier = n[2];
+        else {
+            qualifier = n[1][0];
+            identifier = n[1][1];
+        }
         nominated_scope q;
-        VTRY(r, nested_name_specifier(n[1], q));
-        token_index t = n[2].token();
+        VTRY(r, nested_name_specifier(qualifier, q));
+        token_index t = identifier.token();
         lookup_result found = lookup_qualified(q.entity, tokens.identifier(t),
                                                lookup_filter::types);
         if (found.ambiguous || found.unknown || !found.entity)

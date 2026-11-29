@@ -33,6 +33,7 @@
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/sema.h"
+#include "common/span.h"
 
 namespace cplusplus
 {
@@ -2097,8 +2098,8 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
            storage is obtained (CWG 2256), the assignment is fine */
         bool before_lifetime =
             tokens.files.behavior.edition < standard_edition::cplusplus_20;
-        for (uint32_t i = 0; i < state.initializing_count; i++)
-            if (before_lifetime && state.initializing[i] == target && !x.d) {
+        for (auto item : vspan(state.initializing, state.initializing_count))
+            if (before_lifetime && item == target && !x.d) {
                 if (state.potential)
                     return CONST_NOT_CONSTANT;
                 return CONST_NOT_CONSTANT_NOTE(
@@ -2289,9 +2290,9 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
        (each evaluation makes one) */
     case semantic_kind::string_literal: {
         /* the same literal evaluated again is the same object */
-        for (auto &literal : state.literals)
-            if (literal.at == x.at) {
-                object = literal.object;
+        for (size_t i = 0; i < state.literals.size(); i++)
+            if (state.literals[i].at == x.at) {
+                object = state.literals[i].object;
                 return constness::constant;
             }
         const struct type &array = type_table[x.type.unqualified()];
@@ -2635,7 +2636,9 @@ constness semantic_analysis::base_subobject_place(
     }
     /* [intro.object]/9: an empty base at its object's address, the object
        of a member call that reads none of it (Traits().LanesPerKey()) */
-    if (state.member_call_object && empty_class(base)) {
+    /* (base is the base class subobject's entity: its class is asked) */
+    if (state.member_call_object &&
+        empty_class(type_table[entity_table[base].type.unqualified()].entity)) {
         out = place;
         return constness::constant;
     }
@@ -4585,7 +4588,9 @@ void semantic_analysis::analyse_postponed_body(entity_index f)
         const function_template &ft =
             function_templates[entity_table[x.template_entity].template_record];
         if (ft.definition)
-            instantiate_definition(ft.declaration, static_cast<uint32_t>(i));
+            /* the outcome is kept on the instantiation record */
+            (void)instantiate_definition(ft.declaration,
+                                         static_cast<uint32_t>(i));
         return;
     }
     /* (C++26's later points of instantiation are not followed) */
@@ -4619,13 +4624,17 @@ void semantic_analysis::analyse_postponed_body(entity_index f)
         }
         entity_table[f].member_definition_needed = true;
         postponed_bodies[i].c = 0;
-        define_template_member(m.member_definition - 1, m.instantiation, true);
+        /* the outcome is kept on the member and its refusals */
+        (void)define_template_member(m.member_definition - 1, m.instantiation,
+                                     true);
         /* (the definition may have left its body to wait for the use) */
         waiting = postponed_bodies.size();
     }
     if (entity_table[f].definition)
         return;
-    for (auto &b : postponed_bodies) {
+    /* by index: the analysis of a body appends to postponed_bodies */
+    for (size_t i = 0; i < postponed_bodies.size(); i++) {
+        postponed_body &b = postponed_bodies[i];
         if (!b.c || b.member_definition)
             continue;
         if (b.function) {
@@ -4647,7 +4656,8 @@ void semantic_analysis::analyse_postponed_body(entity_index f)
             entity_table[taken.function].member_body_deferred = false;
         instantiation_context context;
         enter_instantiation(context, taken.scope, taken.declaration);
-        instantiated_member_body(taken.c, taken.body);
+        /* the outcome is kept on the member (defined, unsupported_body) */
+        (void)instantiated_member_body(taken.c, taken.body);
         leave_instantiation(context);
         return;
     }
@@ -5226,9 +5236,9 @@ constness semantic_analysis::evaluate_construct(constant_evaluation &state,
 const semantic_analysis::ordering_category *
 semantic_analysis::ordering_category_values(entity_index category) const
 {
-    for (const auto &values : ordering_categories)
-        if (values.category == category)
-            return &values;
+    for (uint32_t i = 0; i < ordering_categories.size(); i++)
+        if (ordering_categories[i].category == category)
+            return &ordering_categories[i];
     return nullptr;
 }
 
@@ -5427,7 +5437,8 @@ constness semantic_analysis::permitted_result(const constant_evaluation &state,
             return CONST_UNKNOWN;
         /* an element of a local constexpr array ([expr.const]/13.1: "the
            address of an object with ... automatic storage duration") */
-        for (const auto &o : state.objects) {
+        for (size_t i = 0; i < state.objects.size(); i++) {
+            const constant_evaluation::object &o = state.objects[i];
             if (o.entity && entity_table[o.entity].automatic &&
                 o.value.kind == constant_value_kind::array &&
                 index >= o.value.first && index < o.value.first + o.value.count)
@@ -5547,9 +5558,9 @@ uint32_t semantic_analysis::pointer_tree(const constant_evaluation &state,
         qualified_type array_type;
         if (o.literal) {
             token_index literal_at = 0;
-            for (auto literal : state.literals)
-                if (literal.object == i)
-                    literal_at = literal.at;
+            for (size_t j = 0; j < state.literals.size(); j++)
+                if (state.literals[j].object == i)
+                    literal_at = state.literals[j].at;
             if (!literal_at)
                 return 0;
             array_type = qualified_type::make(
@@ -6094,13 +6105,19 @@ condition_answer semantic_analysis::condition_with_arguments(
     reset_evaluation_trace();
     owned_array<constant_value> values;
     owned_array<uint8_t> known;
+    owned_array<uint8_t> not_constant;
     for (size_t i = 0; i < parameter_count; i++) {
         constant_value value;
         /* (an argument that is not constant is a parameter whose value the
            condition may not need: a read of it is not decided) */
-        known.append(parameters[i] &&
-                     evaluate_node(state, arguments[i], value) ==
-                         constness::constant);
+        constness argument = constness::unknown;
+        if (parameters[i])
+            argument = evaluate_node(state, arguments[i], value);
+        known.append(argument == constness::constant);
+        /* [ext:gnu_attributes] a condition that cannot be constant
+           evaluated with the call's arguments is not met: reading an
+           argument that is not constant is */
+        not_constant.append(argument == constness::not_constant);
         values.append(value);
     }
     uint32_t frame = state.frames + 1;
@@ -6112,6 +6129,7 @@ condition_answer semantic_analysis::condition_with_arguments(
         o.entity = parameters[i];
         o.frame = frame;
         o.opaque = !known[i];
+        o.outside = not_constant[i] != 0;
         append_object(state, o);
     }
     state.frames = frame;
@@ -6122,7 +6140,12 @@ condition_answer semantic_analysis::condition_with_arguments(
     constant_value v;
     constness c = evaluate_node(state, condition, v);
     semantics[condition].evaluation = folded;
-    if (c == constness::unknown)
+    /* [ext:gnu_attributes] a condition that needs the value of an argument
+       that is no constant "cannot be constant evaluated": not satisfied */
+    bool runtime_argument = false;
+    for (uint8_t n : not_constant)
+        runtime_argument = runtime_argument || n != 0;
+    if (c == constness::unknown && !runtime_argument)
         return condition_answer::unknown;
     if (c == constness::constant && v.kind == constant_value_kind::integer &&
         v.integer != 0)

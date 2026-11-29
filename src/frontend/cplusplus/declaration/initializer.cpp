@@ -16,6 +16,7 @@
  */
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "common/span.h"
 
 namespace cplusplus
 {
@@ -1344,8 +1345,8 @@ semantic_analysis::list_initialization(SyntaxRef list, qualified_type &type,
     /* the expansions are known to the aggregate and constructor paths:
        another type's clauses are analysed without them */
     bool expanded = false;
-    for (auto pack : packs)
-        if (pack != no_expansion)
+    for (size_t i = 0; i < packs.size(); i++)
+        if (packs[i] != no_expansion)
             expanded = true;
     type_kind target = type_table[type.unqualified()].kind;
     /* ([ext:gnu_vector_size] a vector's elements as an array's) */
@@ -1412,8 +1413,8 @@ void semantic_analysis::append_clause(
     clause_designation d;
     d.first = static_cast<uint32_t>(designated->pool.size());
     d.count = count;
-    for (uint32_t i = 0; i < count; i++)
-        designated->pool.append(chain[i]);
+    for (auto &syntaxelement : vspan(chain, count))
+        designated->pool.append(syntaxelement);
     designated->of.append(d);
     if (count)
         designated->any = true;
@@ -3561,7 +3562,7 @@ analysis_result semantic_analysis::designator_elements(
     uint32_t index = 1;
     if (designator.size() > 4)
         operands = 2;
-    for (uint32_t k = 0; k < operands; k++) {
+    for (auto &entry : vspan(bounds, operands)) {
         expression_meaning e;
         VTRY(r, expression(designator[index], e));
         VTRY_SET(r, operand_value(at, e));
@@ -3589,7 +3590,7 @@ analysis_result semantic_analysis::designator_elements(
         if (value > static_cast<__int128>(UINT32_MAX))
             return not_supported_because(at, "dcl.init.aggr",
                                          "an array designator index too large");
-        bounds[k] = static_cast<uint64_t>(value);
+        entry = static_cast<uint64_t>(value);
         index = 3;
     }
     first = bounds[0];

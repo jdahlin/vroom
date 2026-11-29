@@ -22,6 +22,7 @@
 #include "common/buffer.h"
 #include "common/scoped-cleanup.h"
 #include "port/task.h"
+#include "common/span.h"
 
 VPRIV void *codegen_memory_reserve(size_t n)
 {
@@ -464,8 +465,8 @@ static void codegen_keep_make(codegen_keep *K, cc *c, const codegen_unit *E)
     uint32_t ne = 0;
 
     memset(K, 0, sizeof(*K));
-    for (uint32_t i = 0; i < E->chunk_count; i++) {
-        const codegen_chunk *ch = &E->chunks[i];
+    for (const auto &chunk : vspan(E->chunks, E->chunk_count)) {
+        const codegen_chunk *ch = &chunk;
 
         if (ch->key >> 62 || (ch->key & 1))
             continue; /* strings, objects: generated again */
@@ -484,8 +485,8 @@ static void codegen_keep_make(codegen_keep *K, cc *c, const codegen_unit *E)
     K->log_count = nl;
     K->logs = (uint32_t *)(codegen_memory_reserve(nl * sizeof(uint32_t) + 64));
     ne = 0;
-    for (uint32_t i = 0; i < E->chunk_count; i++) {
-        const codegen_chunk *ch = &E->chunks[i];
+    for (const auto &chunk : vspan(E->chunks, E->chunk_count)) {
+        const codegen_chunk *ch = &chunk;
         codegen_keep_entry *k;
 
         if (ch->key >> 62 || (ch->key & 1))
@@ -770,22 +771,22 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
                visibility, in symbol order whatever the threads did */
             uint32_t nw = 0, *w;
 
-            for (int t = 0; t < nthr; t++)
-                nw += ctx[t].weak_reference_count;
+            for (const auto &context : vspan(ctx, nthr))
+                nw += context.weak_reference_count;
             w = (uint32_t *)(malloc((nw + 1) * sizeof(uint32_t)));
             nw = 0;
-            for (int t = 0; t < nthr; t++)
-                for (uint32_t j = 0; j < ctx[t].weak_reference_count; j++)
-                    w[nw++] = ctx[t].weak_references[j];
+            for (const auto &context : vspan(ctx, nthr))
+                for (uint32_t j = 0; j < context.weak_reference_count; j++)
+                    w[nw++] = context.weak_references[j];
             qsort(w, nw, sizeof(uint32_t), codegen_u32_compare);
-            for (uint32_t j = 0; j < nw; j++)
-                if (!E.claimed[w[j]] && c->syms[w[j]].name &&
-                    !codegen_symbol_attributes(c, w[j])->alias) {
-                    int visibility = codegen_symbol_visibility(c, w[j]);
+            for (auto entry : vspan(w, nw))
+                if (!E.claimed[entry] && c->syms[entry].name &&
+                    !codegen_symbol_attributes(c, entry)->alias) {
+                    int visibility = codegen_symbol_visibility(c, entry);
 
-                    if (c->syms[w[j]].flags & AST_SYMBOL_FLAG_WEAK) {
+                    if (c->syms[entry].flags & AST_SYMBOL_FLAG_WEAK) {
                         vtext_string_append(&tail, "\t.weak\t");
-                        codegen_symbol_name_append(c, &tail, w[j]);
+                        codegen_symbol_name_append(c, &tail, entry);
                         vtext_char_append(&tail, '\n');
                     }
                     if (visibility != STV_DEFAULT && !CODEGEN_IS_WIN64(c) &&
@@ -794,7 +795,7 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
                             vtext_string_append(&tail, "\t.hidden\t");
                         else
                             vtext_string_append(&tail, "\t.protected\t");
-                        codegen_symbol_name_append(c, &tail, w[j]);
+                        codegen_symbol_name_append(c, &tail, entry);
                         vtext_char_append(&tail, '\n');
                     }
                 }
@@ -887,9 +888,9 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
                 if (!all.p)
                     vtext_init(&all, (size_t)1 << 32);
                 all.n = 0;
-                for (int i = 0; i < k; i++)
-                    vtext_append(&all, (const char *)(iov[i].iov_base),
-                                 iov[i].iov_len);
+                for (const auto &entry : vspan(iov, k))
+                    vtext_append(&all, (const char *)(entry.iov_base),
+                                 entry.iov_len);
 #ifdef VCC_WASM
                 if (WASM(c)) {
                     uint8_t *ob;
@@ -929,9 +930,9 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
                     vtext_init(&mo, (size_t)1 << 32);
                 }
                 all.n = mo.n = 0;
-                for (int i = 0; i < k; i++)
-                    vtext_append(&all, (const char *)(iov[i].iov_base),
-                                 iov[i].iov_len);
+                for (const auto &entry : vspan(iov, k))
+                    vtext_append(&all, (const char *)(entry.iov_base),
+                                 entry.iov_len);
                 a64_darwin_text_translate(&mo, all.p, all.n);
                 iov[0] = VCC_LITERAL(struct iovec, mo.p, mo.n);
                 k = 1;
@@ -975,8 +976,8 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
         if (getenv("VCC_EMIT_STATS")) {
             size_t bytes = hdr.n + tail.n;
 
-            for (uint32_t i = 0; i < E.chunk_count; i++)
-                bytes += E.chunks[i].length;
+            for (const auto &chunk : vspan(E.chunks, E.chunk_count))
+                bytes += chunk.length;
             fprintf(stderr,
                     "vcc emit: %llu functions, %llu objects, %llu inlined, "
                     "%llu instructions (%.1f KB code); "

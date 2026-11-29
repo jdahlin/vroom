@@ -1,5 +1,6 @@
 /* vcc front end: __atomic_*, __c11_atomic_* and __sync_* calls; see builtin-table.c for where a builtin's other facts live */
 #include "cc-internal.h"
+#include "common/span.h"
 
 /*
  * GNU __atomic_* calls.  Argument layout (P: pointer to the atomic object
@@ -116,8 +117,8 @@ CC_PRIVATE uint32_t cc_builtin_atomic_apply(cc *c, const cc_builtin *b,
     cc_id_list &args = *argument_list;
     ast_qualified_type pt, t, rt = cc_type_basic(AST_TYPE_VOID), tp;
 
-    for (uint32_t i = 0; i < args.n; i++)
-        args.v[i] = cc_conversion_decay(c, args.v[i]);
+    for (auto &entry : vspan(args.v, args.n))
+        entry = cc_conversion_decay(c, entry);
     if (id ==
         CC_BUILTIN_SYNC_SYNCHRONIZE) { /* a full barrier: __atomic_thread_fence(seq_cst) */
         if (args.n)
@@ -315,7 +316,10 @@ CC_PRIVATE uint32_t cc_builtin_atomic_apply(cc *c, const cc_builtin *b,
     if (((id >= CC_BUILTIN_ATOMIC_LOAD_N &&
           id <= CC_BUILTIN_ATOMIC_MIN_FETCH) ||
          id == CC_BUILTIN_SYNC_VAL_CAS || id == CC_BUILTIN_SYNC_BOOL_CAS) &&
-        cc_atomic_wide_type_is_wide(c, t))
+        (cc_atomic_wide_type_is_wide(c, t) ||
+         /* a record's value operands and results are objects: the generic
+            forms with temporaries, as for a wide type */
+         (id <= CC_BUILTIN_ATOMIC_CMPXCHG_N && cc_type_is_record(c, t))))
         return cc_atomic_wide_builtin_build(c, id, t, &args, loc);
     return cc_builtin_node_new(c, id, rt, loc, &args);
 }

@@ -4,6 +4,7 @@
  * ends.  Their values (phases 5 to 7) are not converted yet.
  */
 #include "../cplusplus-internal.h"
+#include "common/span.h"
 
 namespace cplusplus
 {
@@ -345,15 +346,15 @@ token lexer::convert_string_literals(const preprocessing_token *pieces,
 
     encoding_prefix prefix = encoding_prefix::none;
     bool error = false;
-    for (size_t k = 0; k < count; k++) {
-        encoding_prefix p = pieces[k].prefix;
+    for (auto &entry : vspan(pieces, count)) {
+        encoding_prefix p = entry.prefix;
         if (p == encoding_prefix::none || p == prefix)
             continue;
         if (prefix == encoding_prefix::none)
             prefix = p;
         else if (!error) {
             diagnostics.issue(diagnostic_id::err_unsupported_string_concat,
-                              pieces[k].location);
+                              entry.location);
             error = true;
         }
     }

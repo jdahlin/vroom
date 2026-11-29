@@ -2,6 +2,7 @@
 
 #include "common/literal.h"
 #include "ld-internal.h"
+#include "common/span.h"
 
 /* ---------------- symbol table ---------------- */
 
@@ -48,9 +49,9 @@ static void ld_local_symbols_write(void *arg, size_t i)
     elf_symbol *d =
         (elf_symbol *)ctx->symbol_table.symtab + o->first_local_output_index;
     uint64_t so = o->string_offset;
-    for (uint32_t k = 0; k < o->kept_local_count; k++) {
-        const elf_symbol *y = &o->symbols[o->kept_locals[k][0]];
-        uint32_t l = o->kept_locals[k][1];
+    for (const auto &kept_local : vspan(o->kept_locals, o->kept_local_count)) {
+        const elf_symbol *y = &o->symbols[kept_local[0]];
+        uint32_t l = kept_local[1];
         uint16_t shndx;
         uint64_t val;
         if (y->st_shndx == SHN_ABS) {
@@ -205,8 +206,9 @@ VPRIV void ld_symbol_table_build(struct ld_context *ctx)
     }
     ctx->symbol_table.symbol_count = idx;
     uint64_t tstr = gstr;
-    for (uint32_t t = 0; t < ctx->relocations.thunks.n; t++)
-        tstr += strlen(ctx->relocations.thunks.v[t].name) + 1 + 3;
+    for (const auto &thunk :
+         vspan(ctx->relocations.thunks.v, ctx->relocations.thunks.n))
+        tstr += strlen(thunk.name) + 1 + 3;
     ctx->symbol_table.string_size = tstr;
     ld_input_section *st = &ctx->inputs.sections.v[ctx->output.symtab_section],
                      *ss = &ctx->inputs.sections.v[ctx->output.strtab_section];

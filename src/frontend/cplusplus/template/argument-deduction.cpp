@@ -687,6 +687,10 @@ static bool deduction_may_succeed(const types &table, qualified_type p,
     case type_kind::ext_vector:
     case type_kind::vector:
         return false;
+    case type_kind::pointer_to_member:
+        /* (no conversion makes a pointer to member of another type) */
+        return ar.kind == type_kind::pointer_to_member ||
+               ar.kind == type_kind::dependent;
     case type_kind::pointer: {
         /* (A with fewer levels of pointers than P never matches it) */
         qualified_type x = p, y = a;
@@ -1025,8 +1029,31 @@ analysis_result semantic_analysis::deduce_from_call(
     const struct function_template &ft = function_templates[function_template];
     qualified_type type = entity_table[ft.entity].type;
     const struct type f = type_table[type.unqualified()];
-    checked_span<const qualified_type> parameters =
-        type_table.parameters(type.unqualified());
+    /* [temp.deduct.call]/1: "When a function parameter pack appears in a
+       non-deduced context ([temp.deduct.type]), the type of that pack is
+       never deduced", as one before the last parameter does
+       ([temp.deduct.type]/5.7); [temp.arg.explicit]/4 makes a pack not
+       otherwise deduced empty: with no explicit arguments it takes none of
+       the call's, so the parameters are those without it */
+    owned_array<qualified_type> parameters;
+    {
+        checked_span<const qualified_type> declared =
+            type_table.parameters(type.unqualified());
+        for (uint32_t i = 0; i < f.parameter_count; i++) {
+            if (i + 1 < f.parameter_count &&
+                type_table[declared[i].unqualified()].kind ==
+                    type_kind::pack_expansion) {
+                if (!deduced.empty() || f.variadic)
+                    return not_supported_because(
+                        at, "temp.deduct.call",
+                        "a function parameter pack not last, with explicit "
+                        "arguments or an ellipsis");
+                continue;
+            }
+            parameters.append(declared[i]);
+        }
+    }
+    uint32_t parameter_count = static_cast<uint32_t>(parameters.size());
     /* [temp.deduct.call]/1: "For a function parameter pack that occurs at
        the end of the parameter-declaration-list, deduction is performed
        for each remaining argument of the call, taking the type P of the
@@ -1034,31 +1061,10 @@ analysis_result semantic_analysis::deduce_from_call(
        function template parameter type.  Each deduction deduces template
        arguments for subsequent positions in the template parameter packs
        expanded by the function parameter pack." */
-    /* [temp.deduct.call]/1: "When a function parameter pack appears in a
-       non-deduced context ([temp.deduct.type]), the type of that pack is
-       never deduced", as one before the last parameter does
-       ([temp.deduct.type]/5.7): with no template arguments written, it is
-       empty and takes no argument */
-    owned_array<qualified_type> list;
-    bool inner_pack = false;
-    for (uint32_t i = 0; i < f.parameter_count; i++) {
-        if (i + 1 < f.parameter_count &&
-            type_table[parameters[i].unqualified()].kind ==
-                type_kind::pack_expansion) {
-            inner_pack = true;
-            continue;
-        }
-        list.append(parameters[i]);
-    }
-    uint32_t parameter_count = static_cast<uint32_t>(list.size());
     uint32_t fixed = parameter_count;
-    if (fixed && type_table[list[fixed - 1].unqualified()].kind ==
+    if (fixed && type_table[parameters[fixed - 1].unqualified()].kind ==
                      type_kind::pack_expansion)
         fixed--;
-    if (inner_pack &&
-        (!deduced.empty() || f.variadic || fixed != parameter_count))
-        return not_supported_because(at, "temp.deduct.call",
-                                     "a function parameter pack not last");
     /* [dcl.fct]/3's ellipsis: the arguments after the parameters match
        it, and deduce nothing ([temp.deduct.call]/1 for each parameter) */
     if (f.variadic && fixed != parameter_count)
@@ -1145,9 +1151,9 @@ analysis_result semantic_analysis::deduce_from_call(
         /* (the arguments past the parameters are the trailing pack's) */
         qualified_type p;
         if (i < fixed)
-            p = list[i];
+            p = parameters[i];
         else
-            p = type_table[list[fixed].unqualified()].operand;
+            p = type_table[parameters[fixed].unqualified()].operand;
         /* /7: "Implicit conversions will be performed on a function
            argument to convert it to the type of the corresponding function
            parameter if the parameter type contains no template-parameters

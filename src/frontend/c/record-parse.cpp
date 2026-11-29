@@ -1,6 +1,7 @@
 /* vcc front end: struct, union and enum bodies */
 #include "common/literal.h"
 #include "cc-internal.h"
+#include "common/span.h"
 
 _Thread_local cc_record_scratch cc_record_scratch_thread;
 
@@ -507,8 +508,8 @@ CC_PRIVATE void cc_enum_body_parse(cc *c, uint32_t ti, attrs *after,
         c->tags[ti].align = et->align;
         /* clang: if every value fits int the enumerators are int, else all of
 		 * them have the enumerated type */
-        for (uint32_t i = 0; i < cs.n; i++) {
-            sym *y = &c->syms[cs.v[i]];
+        for (auto entry : vspan(cs.v, cs.n)) {
+            sym *y = &c->syms[entry];
 
             if (fixed || mn < INT32_MIN || mx > INT32_MAX)
                 y->ty = AST_QUALIFIED_TYPE(c->tags[ti].ty, 0);

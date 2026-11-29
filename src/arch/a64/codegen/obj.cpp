@@ -1,6 +1,7 @@
 /* vcc code generator: object backend: records -> machine code */
 #include "common/literal.h"
 #include "../../../codegen/codegen-internal.h"
+#include "common/span.h"
 
 static uint32_t a64_commit_label(codegen_commit_context *R, uint32_t fid,
                                  uint32_t l)
@@ -752,10 +753,10 @@ static uint32_t a64_commit_relax(const a64_record *in, uint32_t nin,
         wb[b + s - 1] = wb[b];
         end_ = b;
     }
-    for (uint32_t k = 0; k < nin; k++)
-        if (in[k].opcode == A64_OP_LABEL)
-            loff[in[k].label] +=
-                cum[a64_commit_patch_lower_bound(pt, npt, loff[in[k].label])];
+    for (auto &entry : vspan(in, nin))
+        if (entry.opcode == A64_OP_LABEL)
+            loff[entry.label] +=
+                cum[a64_commit_patch_lower_bound(pt, npt, loff[entry.label])];
     for (uint32_t j = 0; j < npt; j++)
         pt[j].word_position += cum[j];
     return nl;
@@ -818,14 +819,14 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
         elf_code(o, frag);
         base = elf_frag(o, frag)->size;
         p = elf_grow(o, frag, (size_t)at * 4);
-        for (uint32_t j = 0; j < npt; j++) {
-            const a64_record *i = &in[pt[j].record_index];
-            uint32_t a = pt[j].word_position;
+        for (const auto &patch : vspan(pt, npt)) {
+            const a64_record *i = &in[patch.record_index];
+            uint32_t a = patch.word_position;
             int64_t d;
 
-            if (!pt[j].fixup.label_flag)
+            if (!patch.fixup.label_flag)
                 continue;
-            if (pt[j].is_relaxed) {
+            if (patch.is_relaxed) {
                 /* b.!cond / cbnz<->cbz over the next word (the record was encoded with offset 0) */
                 if (i->opcode == A64_OP_BC && i->condition >= 14)
                     return codegen_commit_fail(
@@ -853,9 +854,9 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
             a64_encode_record(i, wb + a, &f, loff, a);
         }
         memcpy(p, wb, (size_t)at * 4);
-        for (uint32_t j = 0; j < npt; j++) {
-            const codegen_commit_fixup *g = &pt[j].fixup;
-            uint32_t a = pt[j].word_position, y;
+        for (const auto &patch : vspan(pt, npt)) {
+            const codegen_commit_fixup *g = &patch.fixup;
+            uint32_t a = patch.word_position, y;
 
             if (g->label_flag)
                 continue;
@@ -864,7 +865,7 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
                       p + 4 * (a + g->word_index), g->type,
                       as_symbol_value(R->assembler, y, g->offset));
             a64_commit_fixups_add(o, frag, base + 4u * a, p + 4 * a,
-                                  &in[pt[j].record_index], y, R->assembler);
+                                  &in[patch.record_index], y, R->assembler);
         }
         return 0;
     }

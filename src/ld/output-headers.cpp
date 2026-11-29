@@ -1,6 +1,7 @@
 /* The section name table, the ELF and section headers, synthetic contents and the build id. */
 
 #include "ld-internal.h"
+#include "common/span.h"
 
 /* ---------------- output ---------------- */
 
@@ -8,11 +9,9 @@ VPRIV void ld_section_name_table_build(struct ld_context *ctx)
 {
     /* deduplicated, in section header order (StringTableBuilder in insertion order) */
     size_t cap = 1;
-    for (uint32_t i = 0; i < ctx->layout.output_sections.n; i++)
-        cap +=
-            strlen(
-                ctx->script.sections.v[ctx->layout.output_sections.v[i]].name) +
-            1;
+    for (auto entry :
+         vspan(ctx->layout.output_sections.v, ctx->layout.output_sections.n))
+        cap += strlen(ctx->script.sections.v[entry].name) + 1;
     ctx->output.shstrtab = (uint8_t *)ld_region_alloc(cap);
     size_t n = 1;
     for (uint32_t i = 0; i < ctx->layout.output_sections.n; i++) {
@@ -20,12 +19,9 @@ VPRIV void ld_section_name_table_build(struct ld_context *ctx)
             &ctx->script.sections.v[ctx->layout.output_sections.v[i]];
         size_t l = strlen(os->name);
         uint32_t found = LD_NONE;
-        for (uint32_t k = 0; k < i; k++)
-            if (!strcmp(ctx->script.sections.v[ctx->layout.output_sections.v[k]]
-                            .name,
-                        os->name)) {
-                found = ctx->script.sections.v[ctx->layout.output_sections.v[k]]
-                            .name_offset;
+        for (auto entry : vspan(ctx->layout.output_sections.v, i))
+            if (!strcmp(ctx->script.sections.v[entry].name, os->name)) {
+                found = ctx->script.sections.v[entry].name_offset;
                 break;
             }
         if (found != LD_NONE) {

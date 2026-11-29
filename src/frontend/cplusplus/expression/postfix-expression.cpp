@@ -2324,6 +2324,12 @@ analysis_result semantic_analysis::member_callee(
         declarator_meaning function_name;
         VTRY(r, operator_function_id(function, function_name));
         name = function_name.id;
+    } else if (id.is(syntax_kind::template_id) && id.size() >= 3 &&
+               id[0].operator_function_id()) {
+        /* [temp.names]/1: operator-function-id <
+           template-argument-list > (abseil's operator<< <char>(v)) */
+        name_operator_function(id[0].operator_function_id());
+        name = id[0].operator_function_id().operator_keyword().token();
     } else {
         return analysis_result::well_formed;
     }
@@ -2355,7 +2361,8 @@ analysis_result semantic_analysis::member_callee(
         name_uses.resize(uses_before);
         return analysis_result::well_formed;
     }
-    if (id.is(syntax_kind::simple_template_id)) {
+    if (id.is(syntax_kind::simple_template_id) ||
+        id.is(syntax_kind::template_id)) {
         owned_array<bool> expansion;
         VTRY(r, written_arguments_of(id, written, expansion));
         written_at = id.index();
@@ -2439,8 +2446,9 @@ analysis_result semantic_analysis::template_callee_parts(
         VTRY(r, written_arguments_of(id, written, expansion));
     } else if (id.is(syntax_kind::template_id) && id.size() >= 3 &&
                id[0].operator_function_id() && !qualified) {
-        /* [temp.names]/1: operator-function-id < template-argument-list >;
-           its name token was named by the operator-function-id's analysis */
+        /* [temp.names]/1: operator-function-id < template-argument-list >,
+           looked up by the operator's name */
+        name_operator_function(id[0].operator_function_id());
         name = id[0].operator_function_id().operator_keyword().token();
         VTRY(r, written_arguments_of(id, written, expansion));
     } else {
@@ -2501,6 +2509,18 @@ analysis_result semantic_analysis::template_callee_parts(
             return analysis_result::well_formed;
         }
     }
+    return explicit_function_arguments(id, function_template, written,
+                                       expansion, specified);
+}
+
+/* [temp.arg.explicit]: the template arguments written for function template
+   ft, one by one, those not written left to deduction */
+analysis_result semantic_analysis::explicit_function_arguments(
+    SyntaxElement id, template_ref ft,
+    const owned_array<SyntaxElement> &written,
+    const owned_array<bool> &expansion,
+    owned_array<template_argument> &specified)
+{
     /* [temp.arg.explicit]/6: "The template argument list shall not
        specify more template-arguments than there are corresponding
        template-parameters" (clang: no candidate) */
@@ -2527,7 +2547,7 @@ analysis_result semantic_analysis::template_callee_parts(
         }
         for (uint32_t k = 0; k < times; k++) {
             uint32_t position = explicit_argument_position(
-                function_template, static_cast<uint32_t>(specified.size()));
+                ft, static_cast<uint32_t>(specified.size()));
             if (position == UINT32_MAX)
                 return not_supported_because(
                     id.index(), "temp.arg.explicit",
@@ -2536,8 +2556,8 @@ analysis_result semantic_analysis::template_callee_parts(
             analysis_result r = analysis_result::well_formed;
             {
                 expansion_scope scope2(*this, expansion[w], k, true);
-                r = template_argument_for(id.index(), function_template,
-                                          position, a, specified.data(), x2);
+                r = template_argument_for(id.index(), ft, position, a,
+                                          specified.data(), x2);
             }
             if (r != analysis_result::well_formed)
                 return r;

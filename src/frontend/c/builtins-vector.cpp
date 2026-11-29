@@ -1,5 +1,6 @@
 /* vcc front end: shuffle, convertvector, lane builtins and elementwise abs; see builtin-table.c for where a builtin's other facts live */
 #include "cc-internal.h"
+#include "common/span.h"
 
 /*
  * convertvector of the low half of a 16-byte integer vector (a shufflevector of its lanes
@@ -536,10 +537,10 @@ static uint32_t cc_vector_pick(cc *c, ast_qualified_type rt, uint32_t a,
     cc_id_list_init(&list);
     cc_id_list_append(c, &list, a);
     cc_id_list_append(c, &list, b);
-    for (unsigned i = 0; i < n; i++)
-        cc_id_list_append(c, &list,
-                          cc_node_integer_new(
-                              c, indices[i], cc_type_basic(AST_TYPE_INT), loc));
+    for (auto indice : vspan(indices, n))
+        cc_id_list_append(
+            c, &list,
+            cc_node_integer_new(c, indice, cc_type_basic(AST_TYPE_INT), loc));
     return cc_builtin_node_new(c, CC_BUILTIN_SHUFFLEVECTOR, rt, loc, &list);
 }
 

@@ -1,5 +1,6 @@
 /* vcc code generator: AAPCS64 classification, spilling around calls */
 #include "../../../codegen/codegen-internal.h"
+#include "common/span.h"
 
 /* ---------------- AAPCS64 (floating point and HFAs in v0-v7) ---------------- */
 
@@ -60,17 +61,17 @@ static int a64_abi_hfa_scan(cc *c, ast_qualified_type t, int *base, uint64_t *n)
         const tag *g = &c->tags[y->aux];
         uint64_t tot = 0;
 
-        for (uint32_t k = 0; k < g->nfield; k++) {
+        for (const auto &entry : vspan(g->f, g->nfield)) {
             uint64_t m;
 
             /* Empty fields and zero-width bit-fields contribute no
 			   homogeneous members. Any padding they introduce is rejected
 			   by the size check below. */
-            if ((g->f[k].bitfield && !g->f[k].width) ||
-                (!g->f[k].bitfield && codegen_type_size(c, g->f[k].ty) == 0) ||
-                (!g->f[k].bitfield && a64_abi_no_data(c, g->f[k].ty)))
+            if ((entry.bitfield && !entry.width) ||
+                (!entry.bitfield && codegen_type_size(c, entry.ty) == 0) ||
+                (!entry.bitfield && a64_abi_no_data(c, entry.ty)))
                 continue;
-            if (g->f[k].bitfield || !a64_abi_hfa_scan(c, g->f[k].ty, base, &m))
+            if (entry.bitfield || !a64_abi_hfa_scan(c, entry.ty, base, &m))
                 return 0;
             if (y->kind == AST_TYPE_UNION)
                 tot = m > tot ? m : tot;

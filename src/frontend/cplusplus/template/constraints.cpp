@@ -1193,7 +1193,7 @@ analysis_result semantic_analysis::template_constraints_satisfied(
         return analysis_result::well_formed;
     entity_index scope =
         argument_scope(ft.first_parameter, ft.parameter_count, values.data(),
-                       entity_table[ft.entity].enclosing);
+                       template_lexical_outer(ft));
     for (uint32_t i = 0; i < ft.parameter_count && satisfied; i++) {
         SyntaxRef p = template_parameter_nodes[ft.first_parameter + i];
         template_parameter_parts x;
@@ -1202,7 +1202,7 @@ analysis_result semantic_analysis::template_constraints_satisfied(
         auto q = x.constraint;
         uint32_t parts = q.size();
         uint32_t name_at = 0;
-        entity_index lookup_scope = entity_table[ft.entity].enclosing;
+        entity_index lookup_scope = template_lexical_outer(ft);
         bool qualified = false;
         if (parts >= 2 && q[0].is(syntax_kind::nested_name_specifier)) {
             nominated_scope ns;

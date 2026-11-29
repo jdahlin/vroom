@@ -11,6 +11,7 @@
  * stderr in the form `TOOL: error: ...`.
  */
 #include "vccd-internal.h"
+#include "common/span.h"
 
 VPRIV bool vccd_fd_read_full(int fd, char *p, size_t n)
 {
@@ -180,8 +181,8 @@ VPRIV void vccd_request_log(const struct vccd_request *r, const char *kind,
                 kind,
                 "cc-host")) { /* the whole command line of a failed host job */
             fputs("vccd   argv:", stderr);
-            for (int i = 0; i < r->argc; i++)
-                fprintf(stderr, " %s", r->argv[i]);
+            for (auto entry : vspan(r->argv, r->argc))
+                fprintf(stderr, " %s", entry);
             fputc('\n', stderr);
         }
     }

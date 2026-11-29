@@ -57,17 +57,17 @@ int main(void)
         edges[n]=(test_access){0,8,1};
         check(&s,edges,n+1,0);
     }
-    test_access explicit[]={ {1,-16,8},{1,-16,8},{2,-16,8},{3,0,8},{3,8,8},
+    test_access written[]={ {1,-16,8},{1,-16,8},{2,-16,8},{3,0,8},{3,8,8},
                         {4,0,8},{4,2,2},{4,7,2},{5,32,8},{0,39,1},
                         {6,64,8},{0,72,1},{7,80,8},{8,88,8} };
-    check(&s,explicit,sizeof(explicit)/sizeof(*explicit),(1u<<7)|(1u<<8));
+    check(&s,written,sizeof(written)/sizeof(*written),(1u<<7)|(1u<<8));
     /* Exact duplicate poison ranges may coalesce; same-offset wider ranges
      * must still poison cells beyond the earlier narrow range. */
     test_access poison[]={ {1,4,4},{2,8,4},{0,0,1},{0,0,1},
                            {0,0,8},{0,0,8},{0,8,1},{0,8,1} };
     check(&s,poison,sizeof(poison)/sizeof(*poison),0);
     assert(s.write_count == 3);
-    check(&s,explicit,sizeof(explicit)/sizeof(*explicit),(1u<<7)|(1u<<8));
+    check(&s,written,sizeof(written)/sizeof(*written),(1u<<7)|(1u<<8));
     assert(record_slot_find(&s,3,16,8)==0);
     assert(record_slot_find(&s,2,-16,4)==0);
     assert(record_slot_find(&s,99,0,8)==0);
@@ -139,7 +139,7 @@ def main():
         binary = Path(tmp) / 'slots'
         source.write_text(SOURCE)
         flags = ['-fsanitize=address,undefined', '-fno-omit-frame-pointer'] if args.sanitize else []
-        subprocess.run([args.cc, '-std=gnu11', '-O1', '-g', '-I', str(Path(R) / 'src'), '-I', str(Path(R) / 'src' / 'include'),
+        subprocess.run([args.cc, '-x', 'c++', '-std=gnu++20', '-Wno-c++11-narrowing', '-O1', '-g', '-I', str(Path(R) / 'src'), '-I', str(Path(R) / 'src' / 'include'),
                         *flags, str(source), '-o', str(binary)], check=True, timeout=30)
         subprocess.run([str(binary)], check=True, timeout=10)
         if args.check_mutation:
@@ -153,7 +153,7 @@ def main():
             for name, dropped in mutations:
                 assert dropped != implementation
                 source.write_text(SOURCE.replace('#include "codegen/rec/slots.cpp"',dropped))
-                subprocess.run([args.cc,'-std=gnu11','-O1','-g','-I',str(Path(R)/'src'),'-I',str(Path(R)/'src'/'include'),
+                subprocess.run([args.cc,'-x', 'c++', '-std=gnu++20', '-Wno-c++11-narrowing','-O1','-g','-I',str(Path(R)/'src'),'-I',str(Path(R)/'src'/'include'),
                                 *flags,str(source),'-o',str(binary)],check=True,timeout=30)
                 result=subprocess.run([str(binary)],capture_output=True,cwd=tmp,timeout=10)
                 if result.returncode==0 or b'Assertion' not in result.stderr:

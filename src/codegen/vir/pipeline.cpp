@@ -5,6 +5,7 @@
 #include "simplify.h"
 #include "vectorize.h"
 #include "pass-table.h"
+#include "common/span.h"
 
 /* seal: every placeholder gets its operands, then trivial ones go */
 VPRIV void virbuild_blocks_seal(codegen_context *e)
@@ -15,8 +16,8 @@ VPRIV void virbuild_blocks_seal(codegen_context *e)
     VIRBUILD_ARRAY_GROW(V->forward, 0, V->forward_capacity, V->insn_count + 1);
     for (uint32_t i = 0; i < V->insn_count; i++)
         V->forward[i] = i;
-    for (uint32_t i = 0; i < V->block_order_count; i++) {
-        uint32_t b = V->block_order[i];
+    for (auto entry : vspan(V->block_order, V->block_order_count)) {
+        uint32_t b = entry;
 
         for (uint32_t p = V->blocks[b].first_parameter; p; p = V->insns[p].next)
             if (V->insns[p].insn.b == VIRBUILD_BLOCK_NONE)
@@ -31,9 +32,8 @@ VPRIV void virbuild_slot_uses_compute(codegen_context *e)
 
     for (uint32_t s = 0; s < V->slot_count; s++)
         V->slots[s].used = 0, V->slots[s].final_slot = VIRBUILD_BLOCK_NONE;
-    for (uint32_t i = 0; i < V->block_order_count; i++)
-        for (uint32_t q = V->blocks[V->block_order[i]].first_insn; q;
-             q = V->insns[q].next)
+    for (auto entry : vspan(V->block_order, V->block_order_count))
+        for (uint32_t q = V->blocks[entry].first_insn; q; q = V->insns[q].next)
             if (V->insns[q].insn.op == VIR_OP_LOAD && V->insns[q].slot_plus_one)
                 V->slots[V->insns[q].slot_plus_one - 1].used = 1;
 }

@@ -7,6 +7,7 @@
  * as_error_report.  The bytes must equal LLVM MC's: bench/vas-enc.py checks them. */
 #include "common/attributes.h"
 #include "x64as.h"
+#include "common/span.h"
 
 VPRIV int x64_i_avx(as_context *a, char *mn, XOp *o, int nops)
 {
@@ -744,8 +745,8 @@ static int x64_mask_instruction(as_context *a, const char *mn, XOp *o, int n)
         return X64_NEXT;
     if (n != operands)
         return as_error_report(a, "invalid operand count");
-    for (int i = 0; i < n; i++)
-        if (!x64_is_plain_mask(&o[i]))
+    for (const auto &xop : vspan(o, n))
+        if (!x64_is_plain_mask(&xop))
             return as_error_report(a, "invalid operand for instruction");
     f.rm = &o[0];
     f.reg = o[n - 1].reg;

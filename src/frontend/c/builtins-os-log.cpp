@@ -1,5 +1,6 @@
 /* vcc front end: __builtin_os_log_format and _buffer_size (Apple's os/trace_base.h); see builtin-table.c for where a builtin's other facts live */
 #include "cc-internal.h"
+#include "common/span.h"
 
 /* ---- __builtin_os_log_format / _buffer_size (Apple's os/trace_base.h) ----
  * clang's OSLog.cpp, checked byte for byte against clang: a buffer of
@@ -236,19 +237,19 @@ CC_PRIVATE uint32_t cc_builtin_os_log_build(cc *c, int id, uint32_t loc)
     const char *f = c->strs[AST_NODE(s)->a].s;
     uint32_t *va = args.v + first + 1;
     unsigned nva = args.n - first - 1;
-    for (unsigned i = 0; i < nva; i++)
-        va[i] = cc_builtin_os_log_argument(c, va[i]);
+    for (auto &entry : vspan(va, nva))
+        entry = cc_builtin_os_log_argument(c, entry);
     cc_builtin_os_log_item it[CC_BUILTIN_OS_LOG_MAX];
     int n = cc_builtin_os_log_layout(c, f, strlen(f), va, nva, it, loc);
     if (n < 0)
         return cc_node_error_new(c, loc);
     uint64_t size = 2;
     uint8_t summary = 0;
-    for (int i = 0; i < n; i++) {
-        size += 2u + it[i].size;
-        if (it[i].desc & 1)
+    for (const auto &item : vspan(it, n)) {
+        size += 2u + item.size;
+        if (item.desc & 1)
             summary |= 1;
-        if (it[i].desc >> 4)
+        if (item.desc >> 4)
             summary |= 2;
     }
     if (id == CC_BUILTIN_OS_LOG_SIZE)

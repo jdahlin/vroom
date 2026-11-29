@@ -3,6 +3,7 @@
 #include "common/literal.h"
 #include "cc-internal.h"
 #include "common/bigint.h"
+#include "common/span.h"
 
 static bool cc_bitint_value_is_valid(cc *c, const cc_value *v)
 {
@@ -67,9 +68,9 @@ CC_PRIVATE uint32_t cc_bitint_literal_parse(cc *c, const char *s, size_t len,
         else
             break;
         uint64_t carry = d;
-        for (size_t j = 0; j < used; j++) {
-            carry += (uint64_t)a[j] * base;
-            a[j] = (uint32_t)carry;
+        for (auto &entry : vspan(a, used)) {
+            carry += (uint64_t)entry * base;
+            entry = (uint32_t)carry;
             carry >>= 32;
         }
         if (carry)

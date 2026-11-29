@@ -1,5 +1,6 @@
 /* vcc code generator: inline asm */
 #include "../../../codegen/codegen-internal.h"
+#include "common/span.h"
 
 /* ---------------- inline asm ---------------- */
 
@@ -111,8 +112,8 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
     op = (a64_asm_operand *)(alloca((nops + 1) * sizeof(a64_asm_operand)));
     memset(op, 0, (nops + 1) * sizeof(a64_asm_operand));
     /* clobbered registers: keep temporaries out of them */
-    for (uint32_t i = 0; i < a->nclob; i++) {
-        int r = a64_asm_clobber_register(c->strs[a->clob[i] - 1].s);
+    for (auto entry : vspan(a->clob, a->nclob)) {
+        int r = a64_asm_clobber_register(c->strs[entry - 1].s);
 
         if (r >= 0)
             clobs |= 1u << r;
@@ -338,8 +339,8 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
         }
     }
     /* output registers */
-    for (uint32_t i = 0; i < a->nout; i++) {
-        a64_asm_operand *o = &op[i];
+    for (auto &operand : vspan(op, a->nout)) {
+        a64_asm_operand *o = &operand;
 
         if (o->kind != A64_ASM_OPERAND_REGISTER)
             continue;
@@ -360,8 +361,8 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
         }
     }
     /* fixed registers last, so evaluating the others cannot clobber them */
-    for (uint32_t i = 0; i < nops; i++) {
-        a64_asm_operand *o = &op[i];
+    for (auto &operand : vspan(op, nops)) {
+        a64_asm_operand *o = &operand;
 
         if (o->fixed == 1 && (o->is_input_output || !o->is_output) &&
             o->value.kind != CODEGEN_VALUE_NONE)
@@ -372,8 +373,8 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
     for (uint32_t k = 0; k < a->nlabel; k++)
         tramp[k] = a->nout ? a64_label_new(e) : user_label(e, a->labels[k]);
     /* vector operands into their registers, last so no call in between clobbers them */
-    for (uint32_t i = 0; i < nops; i++) {
-        a64_asm_operand *o = &op[i];
+    for (auto &operand : vspan(op, nops)) {
+        a64_asm_operand *o = &operand;
         int q = a64_asm_vector_register_letter(c, o->type);
 
         if (o->kind != A64_ASM_OPERAND_VECTOR_REGISTER)
@@ -546,8 +547,8 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
             uint64_t m[2] = {(1ull << 18) | (1ull << 29) | (1ull << 30),
                              clobs}; /* reads, writes */
 
-            for (uint32_t k = 0; k < nops; k++) {
-                const a64_asm_operand *o = &op[k];
+            for (const auto &operand : vspan(op, nops)) {
+                const a64_asm_operand *o = &operand;
                 uint64_t r;
 
                 if (o->kind == A64_ASM_OPERAND_MEMORY) {
@@ -569,8 +570,8 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
             i->condition = A64_RAW_HAS_REGISTER_MASKS;
         }
     }
-    for (uint32_t i = 0; i < a->nout; i++) {
-        a64_asm_operand *o = &op[i];
+    for (auto &operand : vspan(op, a->nout)) {
+        a64_asm_operand *o = &operand;
 
         if (o->kind == A64_ASM_OPERAND_VECTOR_REGISTER) {
             codegen_lvalue l2 = o->lvalue;
@@ -584,8 +585,8 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
         }
     }
     /* fixed output registers back into their temporaries */
-    for (uint32_t i = 0; i < a->nout; i++) {
-        a64_asm_operand *o = &op[i];
+    for (auto &operand : vspan(op, a->nout)) {
+        a64_asm_operand *o = &operand;
 
         if (o->kind == A64_ASM_OPERAND_REGISTER && o->fixed == 1) {
             if (o->value.kind != CODEGEN_VALUE_REGISTER) {
@@ -608,8 +609,8 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
                     CODEGEN_LABEL_EXTERNAL; /* (the asm jumps here) */
                 a64_label_define_forced(e, tramp[pass - 1]);
             }
-            for (uint32_t i = 0; i < a->nout; i++) {
-                a64_asm_operand *o = &op[i];
+            for (auto &operand : vspan(op, a->nout)) {
+                a64_asm_operand *o = &operand;
 
                 if (o->kind != A64_ASM_OPERAND_REGISTER)
                     continue;
@@ -628,8 +629,8 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
         if (lafter)
             deflabel(e, lafter);
     }
-    for (uint32_t i = 0; i < nops; i++) {
-        a64_asm_operand *o = &op[i];
+    for (auto &operand : vspan(op, nops)) {
+        a64_asm_operand *o = &operand;
 
         if (o->kind == A64_ASM_OPERAND_REGISTER && o->fixed != 2)
             val_free(e, &o->value);
@@ -640,9 +641,9 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
     }
     /* asm goto without outputs: the labels are branch targets */
     if (!a->nout)
-        for (uint32_t k = 0; k < a->nlabel; k++) {
-            a64_label_edge_add(e, tramp[k]);
-            e->label_reference_counts[tramp[k]]++;
-            e->label_reference_counts[tramp[k]] |= CODEGEN_LABEL_EXTERNAL;
+        for (auto entry : vspan(tramp, a->nlabel)) {
+            a64_label_edge_add(e, entry);
+            e->label_reference_counts[entry]++;
+            e->label_reference_counts[entry] |= CODEGEN_LABEL_EXTERNAL;
         }
 }

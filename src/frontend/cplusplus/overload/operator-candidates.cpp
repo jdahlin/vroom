@@ -141,6 +141,26 @@ bool semantic_analysis::converts_to_non_class(entity_index c,
     return false;
 }
 
+/* the scoped enumeration type of other, if a non-explicit conversion
+   function of fns yields it; none (0) otherwise */
+qualified_type semantic_analysis::scoped_enumeration_among(
+    const owned_array<entity_index> &fns, qualified_type other)
+{
+    const struct type &o = type_table[other.unqualified()];
+    if (o.kind != type_kind::enumeration || !entity_table[o.entity].scoped)
+        return qualified_type();
+    const qualified_type wanted =
+        qualified_type::make(other.unqualified(), cv_none);
+    for (entity_index f : fns) {
+        if (entity_table[f].explicit_)
+            continue;
+        const qualified_type yields = conversion_function_result(f).type;
+        if (qualified_type::make(yields.unqualified(), cv_none) == wanted)
+            return wanted;
+    }
+    return qualified_type();
+}
+
 /* [over.call.object]/2: only a non-explicit conversion to a function
    pointer or function reference supplies a surrogate call candidate.  A
    conversion template or a class whose members are unknown may supply one. */
@@ -1048,6 +1068,16 @@ analysis_result semantic_analysis::overloaded_operator(
                 entity_index preferred =
                     preferred_pointer_conversion(fns, op_val.type.cv());
                 qualified_type target;
+                /* [over.built]/16-17, [over.match.oper]/3.3: a comparison
+                   with a scoped enumeration, which converts to no other
+                   type and nothing but itself to it ([conv.prom],
+                   [conv.integral]), has the one viable built-in candidate
+                   of that type: the class's other conversion functions
+                   take no part (V8's RegisterRepresentation, its own Enum
+                   and its base's) */
+                qualified_type scoped;
+                if (other && is_comparison(op))
+                    scoped = scoped_enumeration_among(fns, other->type);
                 for (entity_index f : fns) {
                     if (entity_table[f].explicit_ ||
                         (preferred && f != preferred))
@@ -1064,6 +1094,8 @@ analysis_result semantic_analysis::overloaded_operator(
                         continue;
                     qualified_type unq =
                         qualified_type::make(rt.unqualified(), cv_none);
+                    if (scoped.unqualified() && unq != scoped)
+                        continue;
                     if (!target.unqualified())
                         target = unq;
                     else if (target != unq)
@@ -1581,7 +1613,10 @@ analysis_result semantic_analysis::overloaded_operator(
         !unary_prefix) {
         /* [over.ics.rank]/2: a viable operator function that binds every
            operand with an exact-match standard conversion sequence beats
-           every built-in candidate that must convert a class operand */
+           every built-in candidate that must convert a class operand; so
+           does one binding a class operand with any standard conversion
+           sequence (derived-to-base: operator==(Base, Base) for two of a
+           derived class), the built-in's being user-defined (/3.3) */
         const overload_candidate &win = candidates[chosen];
         const struct type &ft = type_table[win.type.unqualified()];
         checked_span<const qualified_type> params =
@@ -1604,8 +1639,11 @@ analysis_result semantic_analysis::overloaded_operator(
             }
             conversion_sequence seq =
                 implicit_conversion_sequence(arguments[ai], params[pi], false);
+            bool class_operand =
+                type_table[arguments[ai].type.unqualified()].kind ==
+                type_kind::class_type;
             if (seq.kind != conversion_sequence::form::standard ||
-                seq.rank != 0)
+                (seq.rank != 0 && !class_operand))
                 beats_builtin = false;
         }
         /* [impl.clang] the pointer types of the built-in subscript
@@ -1799,20 +1837,22 @@ analysis_result semantic_analysis::overloaded_operator(
            resolution for an operator @, its return type shall be cv bool" */
         qualified_type result =
             qualified_type::make(type.operand.unqualified(), cv_none);
-        if (fundamental_of(result) != fundamental_type::bool_) {
-            if (is_integral(result) || enumeration_of(result))
-                /* [impl.clang] an integral or unscoped enumeration type is
-                   accepted, with a warning */
-                return not_supported_because(
-                    n, "over.match.oper",
-                    "a rewritten operator== returning an integer or "
-                    "enumeration, not bool");
+        entity_index result_enum = enumeration_of(result);
+        /* [impl.clang] an integral or unscoped enumeration type is accepted
+           too (V8's `int operator==`), with a warning there: != converts it
+           to bool below, == keeps it.  Not in a substitution, where clang
+           takes the expression as invalid ([temp.deduct]/8) */
+        bool accepted_extension =
+            !substituting &&
+            (is_integral(result) ||
+             (result_enum && !entity_table[result_enum].scoped));
+        if (fundamental_of(result) != fundamental_type::bool_ &&
+            !accepted_extension)
             return ill_formed(n,
                               "a rewritten operator== candidate selected by "
                               "overload resolution shall have the return type "
                               "cv bool",
                               "over.match.oper");
-        }
     }
     entity_index object_class =
         type_table[ordered[0].type.unqualified()].entity;
@@ -1944,6 +1984,7 @@ analysis_result semantic_analysis::overloaded_operator(
     }
     if (c.rewritten && op == preprocessing_op_or_punc::EXCLAMATION_EQUAL) {
         /* /9: x != y is "!(x == y)", or "!(y == x)" */
+        VTRY_SET(r, contextual_bool(n, m));
         expression_meaning negated;
         negated.type = qualified_type::make(
             type_table.fundamental(fundamental_type::bool_), cv_none);

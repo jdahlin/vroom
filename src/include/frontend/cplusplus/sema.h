@@ -1436,7 +1436,7 @@ class entities
 /* ---- analysis ----------------------------------------------------------- */
 
 /* what analysis concluded about one declaration of the translation unit */
-enum class analysis_result : uint8_t {
+enum class [[nodiscard]] analysis_result : uint8_t {
     /* its rules are written, and it meets them */
     well_formed,
     /* [intro.compliance]/2.2: it "contains a violation of [a] diagnosable
@@ -1965,7 +1965,9 @@ enum class semantic_kind : uint8_t {
        work on an array member ([class.base.init]/9, [class.copy.ctor]/14,
        [class.dtor]/13) */
     array_loop,
-    /* a: the condition (promoted), b: the substatement, d: the
+    /* a: the condition (promoted), b: the substatement, c: its value, a
+       constant node, where it evaluates to a constant (0: not), which code
+       generation switches on instead ([impl.clang]), d: the
        init-statement */
     switch_statement,
     /* value: the case's converted value; a: the statement */
@@ -2812,6 +2814,7 @@ class semantic_analysis
     analysis_result static_assert_declaration(StaticAssertDeclaration n);
     /* [dcl.typedef]/2: an alias-declaration's typedef-name */
     analysis_result alias_declaration(AliasDeclaration n);
+    void lower_unnamed_class_alignment(qualified_type type, uint64_t asked);
     /* ... the type its defining-type-id denotes */
     analysis_result alias_type(SyntaxRef n, qualified_type &type,
                                uint32_t &alignment);
@@ -3181,6 +3184,9 @@ class semantic_analysis
        names analysis did not follow, or in no scope */
     void name_lookup_detail(token_index t, const lookup_result &found);
     bool constexpr_member_redeclaration(const declarator_meaning &m) const;
+    /* a constexpr declaration of a static data member whose in-class
+       declaration has its initializer: it needs none of its own */
+    bool member_initialized_in_class(const declarator_meaning &m) const;
     void template_name_detail(token_index t, const lookup_result &found,
                               entity_index named);
     void name_held_detail(token_index t, held_cause by);
@@ -4039,6 +4045,7 @@ class semantic_analysis
        are analysed for (an integer, enumeration or pointer of 1, 2, 4 or 8
        bytes, which the code generator reads and writes with one
        instruction); 0 for any other */
+    type_index atomic_class_value_type(qualified_type t) const;
     type_index atomic_value_type(qualified_type t) const;
     analysis_result atomic_value_check(SyntaxRef n, qualified_type value);
     /* whether e (analysed as m, of type __float128) is an object's name or
@@ -4150,6 +4157,11 @@ class semantic_analysis
     /* clang's enable_if accepted: in a constructor template's declarator
        (constructor_template_declarator) */
     bool enable_if_allowed = false;
+    /* a namespace-scope function template's declarator, where a condition
+       that is not constant true is left unanalysed and counted: a call that
+       would choose the template is not followed */
+    bool enable_if_template_allowed = false;
+    uint32_t enable_ifs_unanalysed = 0;
     /* the position of the parameter whose default argument is analysed,
        counted from the last, which is 1 ([abi:closure-types]) */
     uint32_t default_argument_from_end = 0;
@@ -4564,6 +4576,7 @@ class semantic_analysis
                                        bool &handled);
     /* [expr.mul] to [expr.log.or] */
     analysis_result binary(SyntaxRef n, expression_meaning &m);
+    bool arithmetic_or_enumeration(qualified_type t) const;
     /* E1 op E2 of the operands analysed (their syntax, none for operands
        [stmt.ranged]/1 makes): an operator function ([over.binary]) or the
        built-in operator */
@@ -5021,6 +5034,7 @@ class semantic_analysis
                                    qualified_type to) const;
     /* [conv.fctptr]/1: whether a prvalue of type from (pointer to noexcept
        function) converts to type to (pointer to function) */
+    bool noexcept_function_pair(qualified_type a, qualified_type b) const;
     bool function_pointer_convertible(qualified_type from,
                                       qualified_type to) const;
     /* whether the function types a and b differ in their exception
@@ -5904,6 +5918,12 @@ class semantic_analysis
     member_declaration_with_specifiers(entity_index c, SyntaxRef node,
                                        uint8_t access,
                                        owned_array<SyntaxRef> &bodies);
+    analysis_result member_declarator_constraint(entity_index c, SyntaxRef n,
+                                                 SyntaxElement d,
+                                                 SyntaxElement clause,
+                                                 bool &satisfied);
+    analysis_result unordered_constraints(entity_index c, SyntaxRef at,
+                                          entity_index f);
     analysis_result member_declarators(entity_index c, SyntaxRef n,
                                        const specified &s, uint8_t access,
                                        uint32_t first,
@@ -6144,6 +6164,7 @@ class semantic_analysis
     analysis_result inheriting_using(UsingDeclarator n, token_index at,
                                      entity_index base);
     analysis_result inherit_constructors(entity_index c, SyntaxRef n);
+    void inherit_trivial_default_constructor(entity_index c);
     analysis_result inherited_base_construct(token_index at,
                                              const struct inherited_call &call,
                                              entity_index base,
@@ -6544,6 +6565,8 @@ class semantic_analysis
         entity_index entity = 0, name = 0;
         entity_index friend_class = 0;
         bool hidden_friend = false;
+        /* declared with an enable_if condition that was not analysed */
+        bool unanalysed_enable_if = false;
         /* a friend declaration (not a definition) in a class: not found by
            an ordinary lookup until a declaration at namespace scope
            redeclares it ([namespace.memdef]/3) */
@@ -6637,6 +6660,8 @@ class semantic_analysis
     }
     /* the function type of an implicit guide specialization: the
        constructor's parameters returning the class specialization */
+    bool guide_parameter_names_no_member(const function_template &ft,
+                                         const template_argument *arguments);
     analysis_result implicit_guide_type(const function_template &ft,
                                         const template_argument *arguments,
                                         SyntaxRef at, qualified_type &type);
@@ -6734,6 +6759,7 @@ class semantic_analysis
         owned_array<parameter_meaning> parameters;
         size_t expressions_before = 0, uses_before = 0;
         bool argument_named = false;
+        bool explicit_instantiating = false;
         /* the use's require_complete_class: not the instantiated body's */
         uint32_t require_complete = 0;
         uint32_t dependent_errors = 0, independent_errors = 0;
@@ -7021,6 +7047,7 @@ class semantic_analysis
                                              bool pack_anywhere = false,
                                              bool type_constraints = false);
     SyntaxElement head_constraint(SyntaxRef n) const;
+    static SyntaxElement member_requires_clause(SyntaxElement declaration);
     SyntaxElement trailing_constraint(SyntaxRef n) const;
     /* [dcl.fct]/22: the decl-specifier-seqs of the parameters of the
        function that declaration (a template-declaration's or a
@@ -7527,6 +7554,12 @@ class semantic_analysis
                                   const owned_array<SyntaxElement> &arguments,
                                   owned_array<expression_meaning> &early,
                                   expression_meaning &f);
+    /* [temp.arg.explicit]: the written template arguments of ft */
+    analysis_result
+    explicit_function_arguments(SyntaxElement id, template_ref ft,
+                                const owned_array<SyntaxElement> &written,
+                                const owned_array<bool> &expansion,
+                                owned_array<template_argument> &specified);
     /* a callee that names a function template: f, f<A...>, N::f or
        N::f<A...>; its name, the template (plus one, 0 if the callee is no
        template's name) and the template-arguments given */
@@ -7599,6 +7632,7 @@ class semantic_analysis
                             ordering_context context = ordering_context::call);
     bool function_type_at_least_as_specialized(template_ref f, template_ref g,
                                                ordering_deduction &found);
+    bool sole_function_template(template_ref ft) const;
     /* [temp.deduct.decl]: the one of a name's templates that a declaration
        (an explicit specialization or instantiation) of function type type
        in scope owner refers to; id the declarator-id's template-id with
@@ -7648,6 +7682,7 @@ class semantic_analysis
     bool template_parameter_alone(template_ref t, uint32_t i) const;
     bool template_specialization_parameter(template_ref t, uint32_t i) const;
     bool non_deduced(qualified_type t) const;
+    bool pointer_to_non_deduced(qualified_type t) const;
     bool member_of_unknown_specialization(qualified_type t) const;
     /* a type partial ordering compares with deduce_type's rules alone;
        pack_argument set when a specialization in it has a pack of
@@ -8540,8 +8575,10 @@ class semantic_analysis
     };
     owned_array<deferred_member_class> deferred_member_classes;
     bool argument_being_defined(entity_index specialization) const;
-    bool define_deferred_member_class(entity_index c);
+    bool define_deferred_member_class(entity_index c, bool required = false);
     void define_deferred_member_classes(entity_index specialization);
+    bool specializes_with_member_class(SyntaxRef specifier,
+                                       entity_index c) const;
     bool declares_object_of(SyntaxRef specifier, entity_index c) const;
     /* instantiate_class choosing the definition of a specialization */
     struct class_matching {
@@ -8648,6 +8685,11 @@ class semantic_analysis
     bool base_has_conversion_functions(entity_index c) const;
     bool converts_to_non_class(entity_index c, bool explicit_counts);
     bool converts_to_callable(entity_index c) const;
+    /* [over.built]: other's type, if it is a scoped enumeration that one
+       of the conversion functions fns yields; 0 otherwise */
+    qualified_type
+    scoped_enumeration_among(const owned_array<entity_index> &fns,
+                             qualified_type other);
     /* whether class c may bind to a non-const lvalue reference to a non-class
        type: a conversion function returning an lvalue reference
        ([over.match.ref]) */
@@ -8919,6 +8961,7 @@ class semantic_analysis
        (operator+ for both forms of +, [over.unary]/2) */
     uint32_t operator_name(preprocessing_op_or_punc op);
     void name_operator_declarator(SyntaxElement d);
+    void name_operator_function(OperatorFunctionId f);
     /* operator followed by the spelling rest, as an identifier number (no
        identifier is spelt so) */
     uint32_t operator_identifier(const char *rest, size_t length) const;

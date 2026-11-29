@@ -573,8 +573,8 @@ bool semantic_analysis::convertible_types(SyntaxRef n, qualified_type from,
     if (s.base_from && s.base_to) {
         owned_array<entity_index> steps;
         if (nonvirtual_path(s.base_from, s.base_to, steps)) {
-            for (auto step : steps)
-                if (entity_table[step].access)
+            for (uint32_t i = 0; i < steps.size(); i++)
+                if (entity_table[steps[i]].access)
                     return false;
         }
     }

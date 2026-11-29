@@ -3,6 +3,7 @@
 #include "cc-internal.h"
 #include "codegen/emit.h"
 #include "frontend/c/ast-builder.h"
+#include "common/span.h"
 
 cc *ast_builder_open(pp *p, const cc_options *o)
 {
@@ -611,8 +612,8 @@ uint32_t ast_builder_list(cc *c, const uint32_t *items, uint32_t count)
     cc_id_list l;
 
     cc_id_list_init(&l);
-    for (uint32_t i = 0; i < count; i++)
-        cc_id_list_append(c, &l, items[i]);
+    for (auto item : vspan(items, count))
+        cc_id_list_append(c, &l, item);
     return cc_id_list_freeze(c, &l);
 }
 
@@ -684,8 +685,8 @@ uint32_t ast_builder_builtin_call(cc *c, const char *name, size_t length,
     if (cc_builtin_is_atomic(b)) {
         cc_id_list atomic;
         cc_id_list_init(&atomic);
-        for (uint32_t i = 0; i < count; i++)
-            cc_id_list_append(c, &atomic, args[i]);
+        for (auto arg : vspan(args, count))
+            cc_id_list_append(c, &atomic, arg);
         return cc_builtin_atomic_apply(c, b, &atomic, 0);
     }
     /* the lock-free queries: constants where the size decides, else the
@@ -693,8 +694,8 @@ uint32_t ast_builder_builtin_call(cc *c, const char *name, size_t length,
     if (b->id == CC_BUILTIN_ATOMIC_LOCK_FREE) {
         cc_id_list query;
         cc_id_list_init(&query);
-        for (uint32_t i = 0; i < count; i++)
-            cc_id_list_append(c, &query, args[i]);
+        for (auto arg : vspan(args, count))
+            cc_id_list_append(c, &query, arg);
         return cc_builtin_atomic_lock_free_apply(c, b, &query, 0);
     }
     /* the typed overflow builtins (__builtin_sadd_overflow, ...): the
@@ -750,8 +751,8 @@ uint32_t ast_builder_builtin_call(cc *c, const char *name, size_t length,
     }
     cc_id_list list;
     cc_id_list_init(&list);
-    for (uint32_t i = 0; i < count; i++)
-        cc_id_list_append(c, &list, args[i]);
+    for (auto arg : vspan(args, count))
+        cc_id_list_append(c, &list, arg);
     return cc_builtin_node_new(c, b->id, t, 0, &list);
 }
 

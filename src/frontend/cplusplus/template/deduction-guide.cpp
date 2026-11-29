@@ -385,6 +385,13 @@ semantic_analysis::implicit_guide_type(const function_template &ft,
 {
     template_ref ct = ft.guide_of;
     entity_index c = 0;
+    /* [temp.deduct]/8: before the class is instantiated, which declares the
+       constructor too and where the same failure would be an error */
+    if (guide_parameter_names_no_member(ft, arguments))
+        return ill_formed(at,
+                          "a parameter type of the deduction guide names no "
+                          "member type of its template argument",
+                          "temp.deduct");
     VTRY(r, instantiate_class(at, ct, arguments,
                               function_templates[ct].parameter_count, c));
     type = entity_table[c].type;
@@ -409,6 +416,63 @@ semantic_analysis::implicit_guide_type(const function_template &ft,
     forming_guide_type = false;
     current_scope = saved_scope;
     return res;
+}
+
+/*
+ * [temp.deduct]/8, /11.4: whether a parameter type of the implicit guide
+ * writes typename P::name for a type parameter P whose argument has no
+ * member name: not a class, or a complete class where the lookup finds
+ * nothing.  (A default argument is no part of the guide's type.)
+ */
+bool semantic_analysis::guide_parameter_names_no_member(
+    const function_template &ft, const template_argument *arguments)
+{
+    SyntaxElement list(ft.declarator);
+    uint32_t depth = 0;
+    bool in_default = false;
+    for (token_index t = list.first_token(); t + 3 < list.end_token(); t++) {
+        const token &x = tokens[t];
+        if (x.kind == token_kind::operator_or_punctuator) {
+            preprocessing_op_or_punc op =
+                preprocessing_op_or_punc_primary(x.op_or_punc);
+            if (op == preprocessing_op_or_punc::LEFT_PARENTHESIS)
+                depth++;
+            else if (op == preprocessing_op_or_punc::RIGHT_PARENTHESIS)
+                depth--;
+            else if (op == preprocessing_op_or_punc::EQUAL && depth == 1)
+                in_default = true;
+            else if (op == preprocessing_op_or_punc::COMMA && depth == 1)
+                in_default = false;
+            continue;
+        }
+        if (in_default ||
+            syntax_parser.keyword_of(x) != standard_keyword::typename_ ||
+            tokens[t + 1].kind != token_kind::identifier ||
+            tokens[t + 2].kind != token_kind::operator_or_punctuator ||
+            preprocessing_op_or_punc_primary(tokens[t + 2].op_or_punc) !=
+                preprocessing_op_or_punc::COLON_COLON ||
+            tokens[t + 3].kind != token_kind::identifier)
+            continue;
+        for (uint32_t i = 0; i < ft.parameter_count; i++) {
+            entity_index p =
+                template_parameter_entities[ft.first_parameter + i];
+            if (entity_table[p].name != tokens.identifier(t + 1) ||
+                arguments[i].kind != template_argument::kind_t::type)
+                continue;
+            const struct type &a = type_table[arguments[i].type.unqualified()];
+            if (a.kind == type_kind::fundamental ||
+                a.kind == type_kind::pointer)
+                return true;
+            if (a.kind != type_kind::class_type ||
+                !entity_table[a.entity].defined)
+                continue;
+            lookup_result found = lookup_qualified(
+                a.entity, tokens.identifier(t + 3), lookup_filter::any);
+            if (!found.entity && !found.unknown_entity && !found.ambiguous)
+                return true;
+        }
+    }
+    return false;
 }
 
 } // namespace cplusplus

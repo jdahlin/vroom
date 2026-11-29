@@ -528,7 +528,13 @@ static const gnu_attribute_rule gnu_attribute_rules[] = {
     {"no_reorder", 0},
     {"artificial", 0},
     {"no_instrument_function", 0},
+    {"no_profile_instrument_function", 0},
     {"no_sanitize", 0},
+    {"no_sanitize_address", 0},
+    {"no_sanitize_memory", 0},
+    {"no_sanitize_thread", 0},
+    /* (only a stack trace could tell a tail call from a call) */
+    {"disable_tail_calls", 0},
     /* clang's noescape: a pointer parameter does not escape the call
        (libc++'s _LIBCPP_NOESCAPE), a promise vcc does not use */
     {"noescape", 0},
@@ -980,6 +986,15 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
                     at, "ext.gnu",
                     "an enable_if attribute without two arguments where "
                     "not allowed");
+            }
+            /* [impl.clang] a function template's condition on its
+               parameters is not evaluated: a call that would choose the
+               template is refused (overload resolution) */
+            if (enable_if_template_allowed &&
+                !constant_true_condition(at, condition)) {
+                enable_ifs_unanalysed++;
+                g.flags |= gnu_enable_if;
+                continue;
             }
             if (enable_if_deferral_allowed &&
                 !constant_true_condition(at, condition)) {

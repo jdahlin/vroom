@@ -331,8 +331,9 @@ bool class_layout::conflicts(entity_index of, uint64_t at, bool complete)
     each_subobject(of, at, complete, [&](entity_index d, uint64_t offset) {
         if (!empty_class(analysis, d))
             return true;
-        for (auto &empty_subobject : empty_subobjects)
-            if (empty_subobject.of == d && empty_subobject.offset == offset) {
+        for (size_t i = 0; i < empty_subobjects.size(); i++)
+            if (empty_subobjects[i].of == d &&
+                empty_subobjects[i].offset == offset) {
                 found = true;
                 return false;
             }

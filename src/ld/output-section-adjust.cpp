@@ -1,6 +1,7 @@
 /* lld's adjustOutputSections: which output sections survive. */
 
 #include "ld-internal.h"
+#include "common/span.h"
 
 /* ---------------- adjustOutputSections ---------------- */
 
@@ -10,8 +11,8 @@ static bool ld_output_section_is_discardable(ld_output_section *os)
         return true;
     if (os->uses_symbols || os->used_in_expression)
         return false;
-    for (uint32_t c = 0; c < os->commands.n; c++) {
-        ld_command *cm = &os->commands.v[c];
+    for (auto &command : vspan(os->commands.v, os->commands.n)) {
+        ld_command *cm = &command;
         if (cm->kind == LD_COMMAND_ASSIGNMENT) {
             if (cm->assignment->symbol != LD_NONE && !cm->assignment->defined &&
                 !cm->assignment->is_assert)

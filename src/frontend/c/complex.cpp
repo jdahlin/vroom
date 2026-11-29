@@ -1,5 +1,6 @@
 /* vcc front end: _Complex arithmetic */
 #include "cc-internal.h"
+#include "common/span.h"
 
 CC_PRIVATE ast_qualified_type cc_complex_element_type(cc *c,
                                                       ast_qualified_type t)
@@ -294,9 +295,9 @@ static uint32_t cc_complex_divide_call(cc *c, ast_qualified_type ct,
     fn = cc_node_new(c, AST_NODE_VARIABLE, ft, loc);
     AST_NODE(fn)->a = s;
     cc_id_list_init(&args);
-    for (int i = 0; i < 4; i++)
+    for (auto entry : vspan(a, 4))
         cc_id_list_append(c, &args,
-                          cc_conversion_apply(c, cc_node_rvalue(c, a[i]), et));
+                          cc_conversion_apply(c, cc_node_rvalue(c, entry), et));
     n = cc_node_new(c, AST_NODE_CALL, ct, loc);
     AST_NODE(n)->a = cc_conversion_decay(c, fn);
     AST_NODE(n)->b = cc_id_list_freeze(c, &args);

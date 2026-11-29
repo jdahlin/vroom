@@ -7,6 +7,7 @@
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "declared-templates.h"
+#include "common/span.h"
 
 namespace cplusplus
 {
@@ -189,9 +190,18 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
     uint32_t lead = leading_gnu_attributes(inner);
     for (uint32_t i = 0; i < lead; i++) {
         bool without;
-        if (inner[i].is(syntax_kind::gnu_attribute_specifier))
+        if (inner[i].is(syntax_kind::gnu_attribute_specifier)) {
             without = gnu_attributes_without_effect(inner[i]);
-        else
+            if (!without) {
+                /* [ext:gnu_attributes] inlining hints (partition_alloc's
+                   PA_ALWAYS_INLINE): a member's below, otherwise unused */
+                gnu_attributes hints;
+                VTRY(a, gnu_attribute_specifier(inner[i], hints));
+                without = hints.flags &&
+                          !(hints.flags &
+                            ~uint64_t(gnu_noinline | gnu_always_inline));
+            }
+        } else
             without = attributes_without_effect(inner[i]);
         if (!without)
             return not_supported_because(n, "temp.expl.spec",
@@ -354,11 +364,14 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                         match,
                         (ms.gnu_flags | m.gnu_flags | lead_written.flags) &
                             gnu_visibility_flags);
+                    entity_table[match].gnu_flags |=
+                        (ms.gnu_flags | m.gnu_flags | lead_written.flags) &
+                        (gnu_noinline | gnu_always_inline);
                     /* the template's body, queued with the class, is no
                        longer this function's */
-                    for (auto &postponed : postponed_bodies)
-                        if (postponed.function == match)
-                            postponed.c = 0;
+                    for (size_t k = 0; k < postponed_bodies.size(); k++)
+                        if (postponed_bodies[k].function == match)
+                            postponed_bodies[k].c = 0;
                     if (deleted_body) {
                         entity_table[match].deleted = true;
                         entity_table[match].defined = true;
@@ -667,12 +680,12 @@ size_t semantic_analysis::instantiation_bucket(entity_index t,
         h = (h ^ v) * 0x9E3779B97F4A7C15u;
         h ^= h >> 29;
     };
-    for (uint32_t i = 0; i < count; i++) {
-        mix(static_cast<uint64_t>(a[i].type.bits) << 8 |
-            static_cast<uint64_t>(a[i].kind));
-        mix(a[i].value);
-        mix(static_cast<uint64_t>(a[i].template_entity.index()) << 32 |
-            a[i].count);
+    for (auto &argument : vspan(a, count)) {
+        mix(static_cast<uint64_t>(argument.type.bits) << 8 |
+            static_cast<uint64_t>(argument.kind));
+        mix(argument.value);
+        mix(static_cast<uint64_t>(argument.template_entity.index()) << 32 |
+            argument.count);
     }
     return h >> 48;
 }
@@ -712,8 +725,8 @@ semantic_analysis::record_instantiation(const function_template &ft,
     record.template_entity = ft.entity;
     record.first_argument = static_cast<uint32_t>(template_arguments.size());
     record.argument_count = count;
-    for (uint32_t i = 0; i < count; i++)
-        template_arguments.append(arguments[i]);
+    for (auto &argument : vspan(arguments, count))
+        template_arguments.append(argument);
     entity_index scope = entity_table[ft.entity].enclosing;
     if (ft.friend_class)
         scope = ft.friend_class;
@@ -1036,11 +1049,25 @@ analysis_result semantic_analysis::declared_template_matches(
                 (!form.has_default && !form.pack))
                 return analysis_result::well_formed;
         }
+        /* a trial: arguments the template's parameters do not take (a
+           type-id for a non-type parameter) leave it out, and say
+           nothing */
         size_t uses = name_uses.size();
-        analysis_result w = template_id_arguments(d.id, candidate, values);
+        uint32_t independent = independent_errors;
+        uint32_t dependent = dependent_errors;
+        size_t unsupported_before = unsupported.size();
+        analysis_result w = analysis_result::well_formed;
+        {
+            diagnostics_suppressed hush(diagnostics);
+            w = template_id_arguments(d.id, candidate, values);
+        }
         name_uses.resize(uses);
-        if (w != analysis_result::well_formed)
+        if (w != analysis_result::well_formed) {
+            independent_errors = independent;
+            dependent_errors = dependent;
+            unsupported.resize(unsupported_before);
             return analysis_result::well_formed;
+        }
         gather_trailing_pack(candidate, values);
         if (values.size() > c.parameter_count)
             return analysis_result::well_formed;
@@ -1079,8 +1106,8 @@ analysis_result semantic_analysis::declared_template_matches(
        declared one; a parameter in a non-deduced context
        ([temp.deduct.type]/5.1, libc++'s type_identity_t<string_view<C>>
        against a const C*) matched by deduce_type is compared here */
-    for (bool entry : set)
-        if (!entry)
+    for (size_t i = 0; i < set.size(); i++)
+        if (!set[i])
             return analysis_result::well_formed;
     entity_index e = 0;
     const bool existed =
@@ -1104,6 +1131,14 @@ analysis_result semantic_analysis::declared_template_matches(
         return r;
     matches = entity_table[e].type == d.type;
     return analysis_result::well_formed;
+}
+
+/* ft is the only function template of its name */
+bool semantic_analysis::sole_function_template(template_ref ft) const
+{
+    owned_array<template_ref> group;
+    function_template_overloads(function_templates[ft].name, group);
+    return group.size() <= 1;
 }
 
 /*
@@ -1373,6 +1408,10 @@ analysis_result semantic_analysis::named_specialization(
         !m.destructor)
         return not_supported_because(n, rule,
                                      "no return type (not a constructor)");
+    /* a lambda's members are neither explicitly specialized nor
+       instantiated ([expr.prim.lambda.closure]): not claimed */
+    if (member_of && entity_table[member_of].details().lambda)
+        return not_supported_because(n, rule, "a member of a closure type");
     if (member_of) {
         owner_scope = member_of;
         entity_index held = 0;
@@ -1385,8 +1424,15 @@ analysis_result semantic_analysis::named_specialization(
         }
         if (held)
             ft = member_function_template_of(held);
-        if (ft && m.template_id && m.template_id.size() > 3) {
-            VTRY(ar, template_id_arguments(m.template_id, ft, values));
+        /* (of several templates of the name, the arguments are the one's
+           chosen below) */
+        if (ft && m.template_id && m.template_id.size() > 3 &&
+            sole_function_template(ft)) {
+            owned_array<SyntaxElement> written;
+            owned_array<bool> expansion;
+            VTRY(wr, written_arguments_of(m.template_id, written, expansion));
+            VTRY(ar, explicit_function_arguments(m.template_id, ft, written,
+                                                 expansion, values));
         }
     } else if (m.qualified_namespace) {
         owner_scope = m.namespace_qualifier;
@@ -1398,8 +1444,15 @@ analysis_result semantic_analysis::named_specialization(
                                                       tokens.identifier(m.id),
                                                       lookup_filter::any)
                                       .unknown_entity);
-        if (ft && m.template_id && m.template_id.size() > 3) {
-            VTRY(ar, template_id_arguments(m.template_id, ft, values));
+        /* (of several templates of the name, the arguments are the one's
+           chosen below) */
+        if (ft && m.template_id && m.template_id.size() > 3 &&
+            sole_function_template(ft)) {
+            owned_array<SyntaxElement> written;
+            owned_array<bool> expansion;
+            VTRY(wr, written_arguments_of(m.template_id, written, expansion));
+            VTRY(ar, explicit_function_arguments(m.template_id, ft, written,
+                                                 expansion, values));
         }
     } else {
         SyntaxElement callee = SyntaxElement::from_token(m.id);
@@ -1433,7 +1486,12 @@ analysis_result semantic_analysis::named_specialization(
             VTRY(chosen, deduce_declared_template(n, group, declared, ft));
             if (declared.id) {
                 values.clear();
-                VTRY(ar, template_id_arguments(m.template_id, ft, values));
+                owned_array<SyntaxElement> written;
+                owned_array<bool> expansion;
+                VTRY(wr,
+                     written_arguments_of(m.template_id, written, expansion));
+                VTRY(ar, explicit_function_arguments(m.template_id, ft, written,
+                                                     expansion, values));
             }
         }
     }
@@ -1461,14 +1519,6 @@ analysis_result semantic_analysis::named_specialization(
             values.append(template_argument());
         set.append(i < given);
     }
-    /* [temp.arg.explicit]/4: a trailing pack no argument was written for
-       is deduced, not the empty one the template-id was completed with */
-    uint32_t last = f.parameter_count - 1;
-    if (f.parameter_count && last < given &&
-        template_parameter_is_pack(f.first_parameter + last) &&
-        values[last].kind == template_argument::kind_t::pack &&
-        !values[last].count)
-        set[last] = false;
     matching_declaration = true;
     bool deduced_from_declaration =
         deduce_type(t.type, type, values, set, true);
@@ -1532,8 +1582,11 @@ analysis_result semantic_analysis::named_specialization(
             return analysis_result::well_formed;
         }
     }
-    /* clang's "explicit instantiation of undefined function template" */
-    if (!specialization && !extern_ && !f.definition)
+    /* clang's "explicit instantiation of undefined function template"; a
+       member template may be defined further on, which clang accepts (the
+       definition waits for the end of the unit, [temp.point]/7: abseil's
+       LogMessage) [impl.clang] */
+    if (!specialization && !extern_ && !f.definition && !member_of)
         return not_supported_because(
             n, rule,
             "an explicit instantiation of an undefined function template");
@@ -1900,7 +1953,7 @@ analysis_result semantic_analysis::member_explicit_instantiation(
         entity_index held = 0;
         if (!has_specifiers && !m.destructor) {
             held = c.details().constructor_templates;
-        } else if (!m.destructor && !m.operator_function) {
+        } else if (!m.destructor) {
             held = entity_table.find(m.qualifier, tokens.identifier(m.id));
             if (held)
                 held = member_templates_of(held);

@@ -167,6 +167,8 @@ semantic_analysis::function_template_definition(SyntaxRef n,
     specified s;
     declarator_meaning m;
     qualified_type type;
+    scoped_value<bool> unchecked(enable_if_template_allowed, true);
+    scoped_value<uint32_t> unanalysed(enable_ifs_unanalysed, 0);
     VTRY(r,
          function_template_declarator(definition, lead, 0, scope, s, m, type));
     /* an operator function template (libc++'s byte& operator<<=(byte&,
@@ -446,6 +448,7 @@ semantic_analysis::function_template_definition(SyntaxRef n,
     function_template record = new_template(
         name, outer, n, index, first, static_cast<uint32_t>(parameters.size()));
     record.gnu_flags = gnu_flags;
+    record.unanalysed_enable_if = enable_ifs_unanalysed != 0;
     record.enable_if = enable_if_joined(s.enable_if, m.enable_if);
     record.hidden_friend = s.friend_ && defines;
     record.abi_tag = abi_tag;

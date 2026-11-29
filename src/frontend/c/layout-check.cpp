@@ -1,5 +1,6 @@
 /* vcc front end: the record layout self-check (-fdump-record-layouts) that clang verifies */
 #include "cc-internal.h"
+#include "common/span.h"
 
 /* x86-64: functions clang 23 declares itself (TARGET_HEADER_BUILTIN): naming one other than in a
    call is an error there ("builtin functions must be directly called"), so no claim about its type */
@@ -29,8 +30,8 @@ static void cc_layout_check_fields(cc *c, vbuffer *o, const char *rname,
 {
     const tag *r = &c->tags[ti];
 
-    for (uint32_t i = 0; i < r->nfield; i++) {
-        const field *f = &r->f[i];
+    for (const auto &entry : vspan(r->f, r->nfield)) {
+        const field *f = &entry;
 
         if (f->bitfield)
             continue;

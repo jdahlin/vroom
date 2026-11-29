@@ -746,10 +746,12 @@ semantic_analysis::conversion_function_call(SyntaxRef at, expression_meaning &m,
         /* ([impl.clang] reports it at the lambda-expression, whose declaration is
            the ill-formed one) */
         SyntaxRef lambda = entity_table[c].details().lambda;
-        ill_formed(lambda,
-                   "cannot take the address of the consteval call operator "
-                   "of a lambda",
-                   "expr.const");
+        /* the diagnostic is issued; the error is the enclosing declaration's (below) */
+        (void)ill_formed(
+            lambda,
+            "cannot take the address of the consteval call operator "
+            "of a lambda",
+            "expr.const");
         lambda_error_in_enclosing(lambda);
     }
     /* (a captureless lambda's closure object has no members: its

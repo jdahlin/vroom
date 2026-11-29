@@ -1,5 +1,6 @@
 /* The lowering driver (lowering-driver.h): the block loop, the allocator's edits, the edge blocks and the layout, for both targets. */
 #include "lowering-driver.h"
+#include "common/span.h"
 
 /* callee k (a symbol's address) returns twice: setjmp headers do not universally attach returns_twice to their declaration */
 VPRIV bool virbuild_call_returns_twice(codegen_context *e,
@@ -155,8 +156,8 @@ VPRIV void virbuild_lower_body(const virbuild_lowering *d)
         t->order_adjust(d->ctx);
     if (t->body_begin)
         t->body_begin(d->ctx);
-    for (uint32_t p = 0; p < f->block_count; p++) {
-        uint32_t b = d->order[p];
+    for (auto entry : vspan(d->order, f->block_count)) {
+        uint32_t b = entry;
 
         if (b && d->chase[b] != b)
             continue; /* (a block every branch goes past: not emitted) */
@@ -183,9 +184,9 @@ VPRIV const char *virbuild_tail_call_reason(codegen_context *e,
 
     while (ch) {
         ch = false;
-        for (uint32_t b = 0; b < f->block_count; b++)
-            for (uint32_t i = f->blocks[b].first;
-                 i < f->blocks[b].first + f->blocks[b].insn_count; i++) {
+        for (const auto &block : vspan(f->blocks, f->block_count))
+            for (uint32_t i = block.first; i < block.first + block.insn_count;
+                 i++) {
                 vir_insn x = f->insns[i];
                 vir_operand_iterator it;
                 uint32_t *p;
@@ -290,14 +291,14 @@ static bool virbuild_call_results_returned(const vir_function *f, uint32_t b,
             return false;
         const vir_block *next = &f->blocks[t->a];
 
-        for (uint32_t n = 0; n < count; n++) {
+        for (auto &entry : vspan(value, count)) {
             uint32_t q = 0;
 
-            while (q < next->parameter_count && f->extra[t->c + q] != value[n])
+            while (q < next->parameter_count && f->extra[t->c + q] != entry)
                 q++;
             if (q == next->parameter_count)
                 return false;
-            value[n] = next->first + q;
+            entry = next->first + q;
         }
         k = next;
         j = next->first + next->parameter_count;

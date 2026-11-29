@@ -5,6 +5,7 @@
 #include "common/literal.h"
 #include "cc-internal.h"
 #include <errno.h>
+#include "common/span.h"
 
 typedef struct fu_sel {
     char *owner, *field, *neu;
@@ -146,9 +147,9 @@ CC_PRIVATE void cc_field_uses_begin(cc *c, const char *path)
     free(line);
     fclose(f);
     u->fids = (uint32_t *)(malloc((u->nsel + 1) * sizeof(uint32_t)));
-    for (uint32_t i = 0; i < u->nsel; i++)
-        if (!u->sel[i].star)
-            u->fids[u->nfids++] = u->sel[i].fid;
+    for (const auto &sel : vspan(u->sel, u->nsel))
+        if (!sel.star)
+            u->fids[u->nfids++] = sel.fid;
     qsort(u->fids, u->nfids, sizeof(uint32_t), fu_cmp_u32);
 }
 
@@ -283,8 +284,8 @@ static void fu_names(cc *c, uint32_t ti, char *b, size_t n, int depth)
 {
     const tag *r = &c->tags[ti];
 
-    for (uint32_t i = 0; i < r->nfield; i++) {
-        const field *f = &r->f[i];
+    for (const auto &entry : vspan(r->f, r->nfield)) {
+        const field *f = &entry;
         size_t l = strlen(b);
 
         if (f->name)
@@ -345,9 +346,9 @@ CC_PRIVATE void cc_field_uses_finish(cc *c)
         fu_printf(u, "tu\t%s\terrors\n", main_name);
         goto out;
     }
-    for (uint32_t i = 0; i < u->ndefs; i++)
-        if (u->defs[i].tag < n && !u->defloc[u->defs[i].tag])
-            u->defloc[u->defs[i].tag] = u->defs[i].loc;
+    for (const auto &entry : vspan(u->defs, u->ndefs))
+        if (entry.tag < n && !u->defloc[entry.tag])
+            u->defloc[entry.tag] = entry.loc;
     /* the container of an untagged record: the first record with a member of that type */
     for (uint32_t ti = 1; ti < n; ti++) {
         if (!fu_complete(c, ti))
@@ -367,8 +368,8 @@ CC_PRIVATE void cc_field_uses_finish(cc *c)
         }
     }
     fu_printf(u, "tu\t%s\tok\n", main_name);
-    for (uint32_t k = 0; k < u->nuse; k++) {
-        const fu_use *x = &u->use[k];
+    for (const auto &use : vspan(u->use, u->nuse)) {
+        const fu_use *x = &use;
         uint32_t name = c->tags[x->tag].f[x->idx].name;
         char owner[600], def[600];
         bool sel = false;
@@ -376,9 +377,9 @@ CC_PRIVATE void cc_field_uses_finish(cc *c)
         fu_owner(c, x->tag, owner, sizeof owner, 0);
         fu_where(c, u->defloc[x->tag] ? u->defloc[x->tag] : c->tags[x->tag].loc,
                  def, sizeof def, false);
-        for (uint32_t i = 0; i < u->nsel; i++)
-            if (!strcmp(u->sel[i].owner, owner) &&
-                (u->sel[i].star || u->sel[i].fid == name))
+        for (const auto &entry : vspan(u->sel, u->nsel))
+            if (!strcmp(entry.owner, owner) &&
+                (entry.star || entry.fid == name))
                 sel = true;
         if (sel ||
             bsearch(&name, u->fids, u->nfids, sizeof(uint32_t), fu_cmp_u32)) {
@@ -399,8 +400,8 @@ CC_PRIVATE void cc_field_uses_finish(cc *c)
             !c->tags[u->cont_tag[ti]].f[u->cont_fld[ti]].name)
             continue; /* an anonymous member: its container's members include its names */
         fu_owner(c, ti, owner, sizeof owner, 0);
-        for (uint32_t i = 0; i < u->nsel; i++)
-            sel |= !strcmp(u->sel[i].owner, owner);
+        for (const auto &entry : vspan(u->sel, u->nsel))
+            sel |= !strcmp(entry.owner, owner);
         if (sel) {
             char def[600], *nm = (char *)calloc(1, 1 << 16);
 
@@ -420,9 +421,9 @@ CC_PRIVATE void cc_field_uses_finish(cc *c)
 
             if (!name)
                 continue;
-            for (uint32_t j = 0; j < i; j++)
-                dup |= (!u->sel[j].star && !strcmp(u->sel[j].field, name)) ||
-                       (u->sel[j].neu && !strcmp(u->sel[j].neu, name));
+            for (const auto &entry : vspan(u->sel, i))
+                dup |= (!entry.star && !strcmp(entry.field, name)) ||
+                       (entry.neu && !strcmp(entry.neu, name));
             if (!dup && pp_macro_id_is_defined(c->p, vintern_cstr(name)))
                 fu_printf(u, "macro\t%s\n", name);
         }
@@ -440,8 +441,8 @@ out:
             done += (size_t)w;
         }
     }
-    for (uint32_t i = 0; i < u->nsel; i++)
-        free(u->sel[i].owner), free(u->sel[i].field), free(u->sel[i].neu);
+    for (const auto &entry : vspan(u->sel, u->nsel))
+        free(entry.owner), free(entry.field), free(entry.neu);
     free(u->sel), free(u->fids), free(u->names), free(u->use), free(u->defs);
     free(u->defloc), free(u->cont_tag), free(u->cont_fld), free(u->out);
     free(u);

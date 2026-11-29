@@ -3,6 +3,7 @@
  * dispatch to abi-win64.c when e->msabi says the convention is Microsoft's. */
 #include "common/literal.h"
 #include "x64-internal.h"
+#include "common/span.h"
 
 /* ---------------- classification (System V 3.2.3) ---------------- */
 
@@ -46,8 +47,8 @@ static bool x64_abi_classes_find(cc *c, ast_qualified_type t, uint64_t off,
            gives its eightbyte no class */
         if (r->flags & AST_RECORD_FLAG_NO_DATA)
             return true;
-        for (uint32_t i = 0; i < r->nfield; i++) {
-            const field *f = &r->f[i];
+        for (const auto &entry : vspan(r->f, r->nfield)) {
+            const field *f = &entry;
             uint64_t fo = off + f->off / 8;
 
             if (f->bitfield) {
@@ -162,8 +163,8 @@ static bool x64_abi_wide_classes_find(cc *c, ast_qualified_type t, uint64_t off,
         const tag *r = &c->tags[x->aux];
         int fields[8] = {0};
 
-        for (uint32_t i = 0; i < r->nfield; i++) {
-            const field *f = &r->f[i];
+        for (const auto &entry : vspan(r->f, r->nfield)) {
+            const field *f = &entry;
             uint64_t fo = off + f->off / 8;
 
             if (f->bitfield && !f->name)
@@ -347,8 +348,8 @@ static uint32_t x64_abi_bool_lane_count(cc *c, ast_qualified_type t)
     if (codegen_type_is_record(c, t)) {
         const tag *r = &c->tags[ty->aux];
         const field *only = NULL;
-        for (uint32_t k = 0; k < r->nfield; k++) {
-            const field *f = &r->f[k];
+        for (const auto &entry : vspan(r->f, r->nfield)) {
+            const field *f = &entry;
             if (!codegen_type_size(c, f->ty) || (f->bitfield && !f->width))
                 continue;
             if (only || f->off || f->bitfield)
@@ -512,8 +513,8 @@ static int x64_abi_registers_need(const walk_argument *a, int cl)
 {
     int k = 0;
 
-    for (int i = 0; i < a->eightbyte_count; i++)
-        k += a->classes[i] == cl;
+    for (auto entry : vspan(a->classes, a->eightbyte_count))
+        k += entry == cl;
     return k;
 }
 
@@ -648,12 +649,14 @@ VPRIV codegen_value x64_call(codegen_context *e, uint32_t ref,
         x64_abi_bool_vector_check(e, result.size,
                                   codegen_type_is_bool_vector(c, rt), features);
         bool differ = x64_abi_widths_differ(&result, true, ours, theirs);
-        for (int k = 0; k < n; k++) {
-            if (a[k].is_unnamed)
+        for (auto &argument : vspan(a, n)) {
+            if (argument.is_unnamed)
                 continue;
             x64_abi_bool_vector_check(
-                e, a[k].size, a[k].is_vector && a[k].bool_lane_count, features);
-            if (!variadic && x64_abi_widths_differ(&a[k], false, ours, theirs))
+                e, argument.size,
+                argument.is_vector && argument.bool_lane_count, features);
+            if (!variadic &&
+                x64_abi_widths_differ(&argument, false, ours, theirs))
                 differ = true;
         }
         if (differ)
@@ -665,8 +668,8 @@ VPRIV codegen_value x64_call(codegen_context *e, uint32_t ref,
 
     if (variadic) {
         /* The walker knows fixed parameters for direct and indirect calls. */
-        for (int k = 0; k < n; k++)
-            if (a[k].bool_lane_count && a[k].is_unnamed)
+        for (auto &argument : vspan(a, n))
+            if (argument.bool_lane_count && argument.is_unnamed)
                 codegen_fatal_report(
                     e, e->current_location,
                     "x86-64: variadic transport of 65..128-lane packed boolean "
@@ -1128,8 +1131,8 @@ VPRIV void x64_params(codegen_context *e, walk_argument *a, int n,
         }
         stk += (int64_t)((a[k].size + 7) & ~(uint64_t)7);
     }
-    for (int k = 0; k < n; k++)
-        if (x64_abi_in_ymm(&a[k])) {
+    for (const auto &argument : vspan(a, n))
+        if (x64_abi_in_ymm(&argument)) {
             x64_vzeroupper(e);
             break;
         }

@@ -691,6 +691,23 @@ bool semantic_analysis::constexpr_member_redeclaration(
            entity_table[e].constexpr_;
 }
 
+/* [dcl.constexpr]/10 "shall be initialized", which the member's in-class
+   initializer ([class.static.data]/4: a const one of literal type) has
+   done: [ext.clang] clang accepts constexpr on the definition of a
+   static const member (V8's SwissNameDictionary::kGroupWidth) */
+bool semantic_analysis::member_initialized_in_class(
+    const declarator_meaning &m) const
+{
+    if (!m.qualifier || !is_class_entity(m.qualifier))
+        return false;
+    entity_index e = entity_table.find(m.qualifier, tokens.identifier(m.id));
+    if (!e || entity_table[e].kind != entity_kind::variable ||
+        entity_table[e].nonstatic_member)
+        return false;
+    return entity_table[e].initializer_declared &&
+           (entity_table[e].type.cv() & cv_const);
+}
+
 analysis_result semantic_analysis::empty_declaration(EmptyDeclaration)
 {
     return analysis_result::well_formed;
@@ -849,6 +866,26 @@ analysis_result semantic_analysis::alias_type(SyntaxRef n, qualified_type &type,
         n, type, g.aligned,
         typedef_alignment_of(s.type.unqualified(), type, s.typedef_aligned),
         alignment);
+}
+
+/*
+ * [ext:gnu_attributes] [impl.clang] aligned below its own alignment on the
+ * typedef-name that a declaration gives the unnamed class it defines
+ * (<bits/link.h>'s La_x86_64_vector): the class has no other name, so the
+ * alignment is made its own.  Its members and size are laid out already,
+ * and the size stays a multiple of the smaller power of two.
+ */
+void semantic_analysis::lower_unnamed_class_alignment(qualified_type type,
+                                                      uint64_t asked)
+{
+    const struct type &record = type_table[type.unqualified()];
+    if (type.cv() || record.kind != type_kind::class_type)
+        return;
+    entity &named = entity_table[record.entity];
+    if (named.name || named.details().linkage_name || !named.defined ||
+        asked >= named.details().alignment)
+        return;
+    named.set(&entity_details::alignment, static_cast<uint32_t>(asked));
 }
 
 /*
@@ -1287,9 +1324,9 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
         {
             if (sa.closure_reuse != saved) {
                 size_t kept = 0;
-                for (auto &member_closure : sa.member_closures)
-                    if (member_closure.member != sa.closure_reuse)
-                        sa.member_closures[kept++] = member_closure;
+                for (size_t i = 0; i < sa.member_closures.size(); i++)
+                    if (sa.member_closures[i].member != sa.closure_reuse)
+                        sa.member_closures[kept++] = sa.member_closures[i];
                 sa.member_closures.resize(kept);
             }
             sa.closure_reuse = saved;
@@ -1389,8 +1426,10 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
         if (c.is(syntax_kind::function_body))
             break;
         /* [dcl.decl]/4: a function template's trailing requires-clause,
-           checked at deduction (template_constraints_satisfied) */
-        if (instantiating && c.is(syntax_kind::requires_clause))
+           checked at deduction (template_constraints_satisfied); a member
+           of a class template defined outside it repeats its declaration's */
+        if ((instantiating || template_member_scope) &&
+            c.is(syntax_kind::requires_clause))
             continue;
         /* [dcl.struct.bind]/1: ref-qualifier_opt [ identifier-list ] */
         if (c.is(preprocessing_op_or_punc::LEFT_BRACKET,
@@ -1889,6 +1928,8 @@ analysis_result semantic_analysis::declare_with_initializer(
         type_table[type.unqualified()].kind == type_kind::function;
     uint32_t typedef_alignment = 0;
     if (s.typedef_ && !is_function_type) {
+        if (s.declares_class && aligned)
+            lower_unnamed_class_alignment(type, aligned);
         VTRY(checked, typedef_name_alignment(
                           declaration, type, aligned,
                           typedef_alignment_of(s.type.unqualified(), type,
@@ -1924,10 +1965,20 @@ analysis_result semantic_analysis::declare_with_initializer(
     uint64_t qualified_others = others;
     if (!is_function_type && !s.typedef_ && m.qualifier)
         qualified_others &= ~uint64_t(gnu_section | gnu_used);
+    /* (noreturn repeated on a member function's definition:
+       partition_alloc's [[noreturn]] void C::f()) */
+    if (is_function_type && m.qualifier)
+        qualified_others &= ~uint64_t(gnu_noreturn);
+    /* [dcl.align]/6: the defining declaration of a variable may have an
+       alignment its other declarations have not (partition_alloc's static
+       member); [ext:gnu_attributes] visibility on the definition of a
+       namespace's variable (boringssl's OPENSSL_ia32cap_P) */
+    bool defines_variable = !is_function_type && !s.typedef_;
     if ((aligned && (s.typedef_ || is_function_type)) ||
-        ((aligned || qualified_others) &&
+        ((qualified_others || (aligned && !defines_variable)) &&
          (m.qualifier || m.qualified_namespace)) ||
-        (gnu_flags && m.qualified_namespace))
+        (m.qualified_namespace &&
+         (gnu_flags & ~(defines_variable * gnu_visibility_flags))))
         return not_supported_because(
             declaration, "ext.gnu",
             "a GNU attribute on this typedef, function or qualified name");
@@ -2070,6 +2121,10 @@ analysis_result semantic_analysis::declare_with_initializer(
         m.qualifier && !initialized && !variable_instantiating &&
         tokens.files.behavior.edition >= standard_edition::cplusplus_17 &&
         constexpr_member_redeclaration(m);
+    /* (a definition whose member has its initializer from the class) */
+    bool initialized_in_class =
+        !initialized &&
+        (constexpr_member_redeclaration(m) || member_initialized_in_class(m));
     if (redundant && s.constexpr_)
         type = add_cv(type, cv_const);
     if (s.constexpr_ && kind == entity_kind::variable && !redundant) {
@@ -2094,7 +2149,10 @@ analysis_result semantic_analysis::declare_with_initializer(
            here yet, except a trivial one of a class without non-static
            data members, which leaves nothing to evaluate
            ([dcl.init]/7.1) */
-        if (!initialized && record.kind == type_kind::class_type) {
+        /* [depr.static.constexpr]/1: a member's redundant redeclaration
+           initializes nothing, whatever its type */
+        bool undefined = !initialized && !initialized_in_class;
+        if (undefined && record.kind == type_kind::class_type) {
             const entity &c = entity_table[record.entity];
             /* a class with a default constructor that does something is
                default-initialized below, and its evaluation must be a
@@ -2109,7 +2167,7 @@ analysis_result semantic_analysis::declare_with_initializer(
                 return not_supported_because(
                     declaration, "dcl.init",
                     "default-initialization of this class object");
-        } else if (!initialized && !constexpr_member_redeclaration(m))
+        } else if (undefined)
             return ill_formed_at_token(m.id,
                                        "a constexpr object shall be "
                                        "initialized",
@@ -2463,8 +2521,8 @@ analysis_result semantic_analysis::declare_with_initializer(
                               "class.access");
     }
     bool default_constructed = false;
-    if (r == analysis_result::well_formed && !initialized && !redundant &&
-        kind == entity_kind::variable &&
+    if (r == analysis_result::well_formed && !initialized &&
+        !initialized_in_class && kind == entity_kind::variable &&
         entity_table[declared_entity].defined && !s.extern_) {
         VTRY(r2,
              default_initialize_variable(declaration, declared_entity, type,

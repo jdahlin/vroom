@@ -1,6 +1,7 @@
 /* vcc code generator: functions: prologue, epilogue, finishing */
 #include "common/literal.h"
 #include "../../../codegen/codegen-internal.h"
+#include "common/span.h"
 
 /* ---------------- functions ---------------- */
 
@@ -204,9 +205,9 @@ static void a64_fallthrough_drop(codegen_context *e)
 static const struct codegen_jump_table *
 a64_jump_table_find(const codegen_context *e, uint32_t tab)
 {
-    for (uint32_t t = 0; t < e->jump_table_count; t++)
-        if (e->jump_tables[t].table_label == tab)
-            return &e->jump_tables[t];
+    for (const auto &jump_table : vspan(e->jump_tables, e->jump_table_count))
+        if (jump_table.table_label == tab)
+            return &jump_table;
     abort();
 }
 
@@ -297,9 +298,8 @@ static void a64_test_branch_relax(codegen_context *e)
     enum { NEAR = 6000 }; /* words, of the 8191 tbz reaches */
     uint32_t m = 0, n = e->record_count, *at, total = 0;
 
-    for (uint32_t k = 0; k < n; k++)
-        m += e->records[k].opcode == A64_OP_TBZ ||
-             e->records[k].opcode == A64_OP_TBNZ;
+    for (const auto &entry : vspan(e->records, n))
+        m += entry.opcode == A64_OP_TBZ || entry.opcode == A64_OP_TBNZ;
     if (!m)
         return;
     at = (uint32_t *)(malloc(((size_t)n + 1 + e->label_count) * sizeof *at));
@@ -337,10 +337,12 @@ static void a64_test_branch_relax(codegen_context *e)
         }
         uint32_t l = a64_label_new(e);
 
-        for (uint32_t r = 0; r < e->debug_row_count;
-             r++) /* (-g rows after it move by the two records) */
-            if (e->debug_rows[r].record_index > k)
-                e->debug_rows[r].record_index += 2;
+        for (
+            auto &debug_row : vspan(
+                e->debug_rows,
+                e->debug_row_count)) /* (-g rows after it move by the two records) */
+            if (debug_row.record_index > k)
+                debug_row.record_index += 2;
         e->records[--w] =
             VCC_LITERAL(a64_record, .opcode = A64_OP_LABEL, .label = l);
         e->records[--w] =
@@ -375,9 +377,8 @@ static void a64_tail_expand(codegen_context *e, const int *cs, int ncs,
             1 <=
         6;
 
-    for (uint32_t k = 0; k < e->record_count; k++)
-        m +=
-            e->records[k].opcode == A64_OP_TAIL && e->records[k].condition >= 2;
+    for (const auto &entry : vspan(e->records, e->record_count))
+        m += entry.opcode == A64_OP_TAIL && entry.condition >= 2;
     if (!m)
         return;
     cfi &= !leaf; /* (no frame: the CFA stays sp) */
@@ -612,9 +613,9 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
     A64_RECORD_PASS_END(e, A64_RECORD_PASS_FRAMELESS);
     A64_RECORD_PASS_BEGIN(e);
     if (kpro == UINT32_MAX)
-        for (uint32_t k = 0; k < e->record_count; k++)
-            if (e->records[k].opcode == A64_OP_TAIL)
-                e->records[k].shift = 0;
+        for (auto &entry : vspan(e->records, e->record_count))
+            if (entry.opcode == A64_OP_TAIL)
+                entry.shift = 0;
     a64_tail_expand(e, cs, ncs, csave, leaf,
                     e->unit->options->cfi && !CODEGEN_IS_DARWIN(c));
     A64_RECORD_PASS_END(e, A64_RECORD_PASS_TAIL_EXPAND);
@@ -643,8 +644,8 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
         codegen_debug_frame_store(e, s, 31, total - 16 - csave, 0);
     /* rewrite frame-slot references */
     A64_RECORD_PASS_BEGIN(e);
-    for (uint32_t k = 0; k < e->record_count; k++) {
-        a64_record *i = &e->records[k];
+    for (auto &entry : vspan(e->records, e->record_count)) {
+        a64_record *i = &entry;
 
         if (i->opcode == A64_OP_ADDI && i->rn == SP && i->condition == 0xee) {
             i->immediate += outs;
@@ -833,8 +834,8 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
             } else if (i->condition == A64_NOP_CFI_RESTORE) {
                 vtext_string_append(b, "\t.cfi_restore_state\n");
             } else {
-                for (int k2 = 0; k2 < ncs; k2++)
-                    vtext_format_append(b, "\t.cfi_restore w%d\n", cs[k2]);
+                for (auto entry : vspan(cs, ncs))
+                    vtext_format_append(b, "\t.cfi_restore w%d\n", entry);
                 if (!leaf && !a64_frame_shape.is_stack_pointer_leaf)
                     vtext_string_append(
                         b, "\t.cfi_restore w29\n\t.cfi_restore w30\n");
@@ -882,8 +883,8 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
                    : "\tmov\tsp, x29\n\tldp\tx29, x30, [sp], #16\n");
     if (tail) {
         if (cfi) {
-            for (int k = 0; k < ncs; k++)
-                vtext_format_append(b, "\t.cfi_restore w%d\n", cs[k]);
+            for (auto entry : vspan(cs, ncs))
+                vtext_format_append(b, "\t.cfi_restore w%d\n", entry);
             if (!leaf && !a64_frame_shape.is_stack_pointer_leaf)
                 vtext_string_append(b,
                                     "\t.cfi_restore w29\n\t.cfi_restore w30\n");

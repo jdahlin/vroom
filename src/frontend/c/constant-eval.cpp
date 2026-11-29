@@ -2,6 +2,7 @@
 #include "common/literal.h"
 #include "cc-internal.h"
 #include "frontend/builtin-fold.h"
+#include "common/span.h"
 
 CC_PRIVATE i128 cc_constant_truncate(cc *c, i128 v, ast_qualified_type t)
 {
@@ -528,8 +529,8 @@ CC_PRIVATE bool cc_constexpr_type_is_valid(cc *c, ast_qualified_type t)
     if (cc_type_is_record(c, t)) {
         const tag *r = &c->tags[AST_TYPE(c, t)->aux];
 
-        for (uint32_t i = 0; i < r->nfield; i++)
-            if (!cc_constexpr_type_is_valid(c, r->f[i].ty))
+        for (const auto &entry : vspan(r->f, r->nfield))
+            if (!cc_constexpr_type_is_valid(c, entry.ty))
                 return false;
     }
     return true;

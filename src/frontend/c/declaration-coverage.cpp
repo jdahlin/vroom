@@ -2,6 +2,7 @@
 #include <stdatomic.h>
 
 #include "cc-internal.h"
+#include "common/span.h"
 
 /* ---------------- VCC_DRCOV: coverage of a per-region declaration replay ---------------- */
 
@@ -54,14 +55,14 @@ CC_PRIVATE void cc_replay_coverage_finish(cc *c)
     const pp_hitreg *h = pp_hit_regions(c->p, &n);
     uint64_t ok = 0, oktok = 0, oktop = 0, htok = 0, eb = 0, sb = 0;
 
-    for (uint32_t i = 0; i < n; i++) {
-        uint64_t len = h[i].e - h[i].b;
-        bool s = cc_replay_coverage_has_boundary(c, h[i].b),
-             e = cc_replay_coverage_has_boundary(c, h[i].e);
+    for (auto &hitreg : vspan(h, n)) {
+        uint64_t len = hitreg.e - hitreg.b;
+        bool s = cc_replay_coverage_has_boundary(c, hitreg.b),
+             e = cc_replay_coverage_has_boundary(c, hitreg.e);
 
         htok += len;
         if (s && e)
-            ok++, oktok += len, oktop += h[i].nfile == 1 ? len : 0;
+            ok++, oktok += len, oktop += hitreg.nfile == 1 ? len : 0;
         else if (s)
             eb += len;
         else

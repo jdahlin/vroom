@@ -22,6 +22,7 @@
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "lowering-internal.h"
+#include "common/span.h"
 
 _Thread_local struct a64_vir_thread_state a64_vir_thread_state_instance;
 
@@ -193,11 +194,11 @@ static void vl_target_order_adjust(void *ctx)
 		 * the prologue stands between them (a64_vir_thread_state_instance.path: scratch here) */
         uint32_t np = 0, nq = 0, *q = a64_vir_thread_state_instance.path;
 
-        for (uint32_t p = 0; p < n; p++)
-            if (vir_block_dominates(f, L->save_point, L->order[p]))
-                q[nq++] = L->order[p];
+        for (auto entry : vspan(L->order, n))
+            if (vir_block_dominates(f, L->save_point, entry))
+                q[nq++] = entry;
             else
-                L->order[np++] = L->order[p];
+                L->order[np++] = entry;
         memcpy(&L->order[np], q, (size_t)nq * sizeof *q);
         if (a64_vir_block_is_skipped(L, L->save_point) ||
             L->order[np] != L->save_point)
@@ -291,8 +292,8 @@ static bool a64_vir_vectors_cross_call(vir_function *f)
                     live[ix[i] / 64] &= ~(1ull << (ix[i] & 63));
                 if (pass && (vir_op_is_call(x.op) || x.op == VIR_OP_MEMCPY ||
                              x.op == VIR_OP_MEMSET))
-                    for (uint32_t w = 0; w < W; w++)
-                        hit |= live[w] != 0;
+                    for (auto entry : vspan(live, W))
+                        hit |= entry != 0;
                 vir_operand_iterator_init(&it, f, &x, false);
                 while ((p = vir_operand_iterator_next(&it)))
                     if (*p < f->insn_count && ix[*p] != UINT32_MAX)

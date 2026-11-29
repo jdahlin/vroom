@@ -1,6 +1,7 @@
 /* SHF_MERGE sections: splitting into pieces and deduplicating them in 32 parallel shards. */
 
 #include "ld-internal.h"
+#include "common/span.h"
 
 /* ---------------- merge pieces ---------------- */
 
@@ -84,8 +85,8 @@ static void ld_merge_shard_deduplicate(void *arg, size_t job_i)
     uint32_t mi = (uint32_t)(job_i / 32), shard = job_i % 32;
     ld_merge_section *mg = &ctx->inputs.merge_sections.v[mi];
     uint32_t total = 0;
-    for (uint32_t k = 0; k < mg->members.n; k++)
-        total += ctx->inputs.merge_inputs.v[mg->members.v[k]].piece_count;
+    for (auto entry : vspan(mg->members.v, mg->members.n))
+        total += ctx->inputs.merge_inputs.v[entry].piece_count;
     uint32_t cap = 16;
     while (cap < total / 16 + 16)
         cap *= 2;
@@ -95,8 +96,8 @@ static void ld_merge_shard_deduplicate(void *arg, size_t job_i)
     uint32_t *thash = (uint32_t *)(ld_region_alloc((uint64_t)cap * 4));
     uint32_t used = 0;
     uint64_t size = 0;
-    for (uint32_t k = 0; k < mg->members.n; k++) {
-        uint32_t mid = mg->members.v[k];
+    for (auto entry : vspan(mg->members.v, mg->members.n)) {
+        uint32_t mid = entry;
         ld_merge_input *m = &ctx->inputs.merge_inputs.v[mid];
         const uint8_t *d = ctx->inputs.sections.v[m->input_section].data;
         for (uint32_t p = 0; p < m->piece_count; p++) {
@@ -170,8 +171,9 @@ VPRIV void ld_merges_finalize(struct ld_context *ctx)
     ld_parallel_for(ctx->inputs.merge_inputs.n, ld_merge_pieces_split, ctx);
     ld_parallel_for((size_t)ctx->inputs.merge_sections.n * 32,
                     ld_merge_shard_deduplicate, ctx);
-    for (uint32_t i = 0; i < ctx->inputs.merge_sections.n; i++) {
-        ld_merge_section *mg = &ctx->inputs.merge_sections.v[i];
+    for (auto &section :
+         vspan(ctx->inputs.merge_sections.v, ctx->inputs.merge_sections.n)) {
+        ld_merge_section *mg = &section;
         uint64_t off = 0;
         for (int s = 0; s < 32; s++) {
             if (mg->shard_sizes[s])

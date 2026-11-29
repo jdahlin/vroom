@@ -1,6 +1,7 @@
 /* Turning an object's section headers into input sections, and dropping .note.gnu.property. */
 
 #include "ld-internal.h"
+#include "common/span.h"
 
 static bool ld_section_header_is_content(const elf_section_header *s)
 {
@@ -128,8 +129,8 @@ VPRIV void ld_gnu_property_drop(struct ld_context *ctx)
     }
     if (property_mask)
         return;
-    for (uint32_t i = 0; i < ctx->inputs.objects.n; i++) {
-        ld_object *o = ctx->inputs.objects.v[i];
+    for (auto entry : vspan(ctx->inputs.objects.v, ctx->inputs.objects.n)) {
+        ld_object *o = entry;
 
         for (uint32_t s = 0; o->file_bytes && s < o->section_header_count; s++)
             if (o->section_headers[s].sh_type == SHT_NOTE &&

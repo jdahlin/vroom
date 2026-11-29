@@ -13,6 +13,7 @@
  */
 #include "vir-internal.h"
 #include "vir/layout.h"
+#include "common/span.h"
 
 typedef struct vir_layout_state {
     const vir_function *function;
@@ -43,8 +44,8 @@ void vir_layout_chases_compute(const vir_function *f, const vir_alloc_out *o,
     uint32_t nb = f->block_count;
     const uint32_t todo = UINT32_MAX, busy = UINT32_MAX - 1;
 
-    for (uint32_t b = 0; b < nb; b++)
-        c[b] = todo;
+    for (auto &entry : vspan(c, nb))
+        entry = todo;
     for (uint32_t b = 0; b < nb; b++) {
         uint32_t t = b, n = 0, r;
 

@@ -1,6 +1,7 @@
 /* Build native host programs with the compiler and linker in this process. */
 #include "common/attributes.h"
 #include "vccd-internal.h"
+#include "common/span.h"
 
 /* options that take the next argv entry */
 static bool vccd_host_option_takes_value(const char *a)
@@ -237,8 +238,8 @@ VPRIV int vccd_host_program_compile(const struct vccd_request *r)
     if (!status)
         status = vccd_host_link(r, nl, lav);
 done:
-    for (int t = 0; t < ntmp; t++)
-        unlink(tmp[t]);
+    for (auto &path : vspan(tmp, ntmp))
+        unlink(path);
     free(cav);
     free(lav);
     free(tmp);

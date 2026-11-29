@@ -637,11 +637,11 @@ bool semantic_analysis::deduce_member_body_now(entity_index e)
                                      overload_target_token);
     if (defining_bodies && x.enclosing == defining_bodies_class &&
         entity_table[x.enclosing].instantiation) {
-        for (auto &defining : *defining_bodies) {
-            SyntaxRef body = defining;
+        for (size_t i = 0; i < defining_bodies->size(); i++) {
+            SyntaxRef body = (*defining_bodies)[i];
             if (!body || !declared_by(e, body))
                 continue;
-            defining = nullptr;
+            (*defining_bodies)[i] = nullptr;
             SyntaxRef outer_declaration = current_declaration;
             function_context outer_function =
                 static_cast<function_context &&>(function_state);
@@ -653,7 +653,8 @@ bool semantic_analysis::deduce_member_body_now(entity_index e)
             /* [basic.def.odr]/4: the body is not the unevaluated operand
                that needs its type: what it names is odr-used */
             scoped_value<unsigned> evaluated(unevaluated, 0);
-            instantiated_member_body(x.enclosing, body);
+            /* the outcome is kept on the member (defined, unsupported_body) */
+            (void)instantiated_member_body(x.enclosing, body);
             current_declaration = outer_declaration;
             function_state = static_cast<function_context &&>(outer_function);
             block_variables =
@@ -662,7 +663,9 @@ bool semantic_analysis::deduce_member_body_now(entity_index e)
             return !contains_placeholder(entity_table[e].type);
         }
     }
-    for (auto &b : postponed_bodies) {
+    /* by index: the analysis of a body appends to postponed_bodies */
+    for (size_t i = 0; i < postponed_bodies.size(); i++) {
+        postponed_body &b = postponed_bodies[i];
         if (!b.c)
             continue;
         if (b.function) {
@@ -694,13 +697,15 @@ bool semantic_analysis::deduce_member_body_now(entity_index e)
                here for the type its return statements deduce */
             entity_index outer_scope = current_scope;
             entity_table[e].member_definition_needed = true;
-            define_template_member(taken.member_definition - 1,
-                                   taken.instantiation, true);
+            /* the outcome is kept on the member and its refusals */
+            (void)define_template_member(taken.member_definition - 1,
+                                         taken.instantiation, true);
             current_scope = outer_scope;
         } else {
             instantiation_context context;
             enter_instantiation(context, taken.scope, taken.declaration);
-            instantiated_member_body(taken.c, taken.body);
+            /* the outcome is kept on the member (defined, unsupported_body) */
+            (void)instantiated_member_body(taken.c, taken.body);
             leave_instantiation(context);
         }
         function_state = static_cast<function_context &&>(outer_function);

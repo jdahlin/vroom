@@ -1,6 +1,7 @@
 /* vcc code generator: record-level clean-ups once a function is generated */
 #include "common/literal.h"
 #include "../../../codegen/codegen-internal.h"
+#include "common/span.h"
 
 /*
  * Register liveness over the function's records (basic blocks split at
@@ -626,8 +627,8 @@ static void slots(codegen_context *e)
     if (e->slot_allocation_count > 0xffff || !n ||
         !record_slot_begin(cells, na))
         return;
-    for (uint32_t k = 0; k < n; k++) {
-        const a64_record *i = &in[k];
+    for (const auto &entry : vspan(in, n)) {
+        const a64_record *i = &entry;
         uint32_t id;
 
         if (i->rn != A64_REGISTER_FRAME || i->opcode == DELETED)
@@ -1040,8 +1041,8 @@ static void exts(codegen_context *e)
     bool changed;
     uint32_t nc = 0;
 
-    for (uint32_t k = 0; k < n; k++) {
-        const a64_record *i = &e->records[k];
+    for (const auto &entry : vspan(e->records, n)) {
+        const a64_record *i = &entry;
 
         nc += XT[i->opcode] &&
               (i->opcode == A64_OP_ANDI ||
@@ -1257,8 +1258,8 @@ VPRIV uint64_t a64_registers_used(codegen_context *e, unsigned *fl)
     unsigned f = 0;
 
     rawp = e->raw.p;
-    for (uint32_t k = 0; k < e->record_count; k++) {
-        const a64_record *i = &in[k];
+    for (auto &entry : vspan(in, e->record_count)) {
+        const a64_record *i = &entry;
         unsigned ro;
         record_register_mask r, w;
 
@@ -1303,8 +1304,8 @@ VPRIV bool a64_function_is_frameless(codegen_context *e, uint32_t n)
     const a64_record *in = e->records;
 
     rawp = e->raw.p;
-    for (uint32_t k = 0; k < n; k++) {
-        const a64_record *i = &in[k];
+    for (auto &entry : vspan(in, n)) {
+        const a64_record *i = &entry;
         unsigned ro;
         record_register_mask r;
 
@@ -2019,21 +2020,21 @@ static void fbswap(codegen_context *e, uint32_t k)
     if (n * 8 > w)
         return;
     lg = n == 2 ? 1 : n == 4 ? 2 : 3;
-    for (int q = 0; q < n; q++) {
-        if (b[q].base != b[0].base)
+    for (const auto &entry : vspan(b, n)) {
+        if (entry.base != b[0].base)
             return;
-        lo = b[q].off < lo ? b[q].off : lo;
-        first = b[q].at < first ? b[q].at : first;
-        lastld = b[q].at > lastld ? b[q].at : lastld;
+        lo = entry.off < lo ? entry.off : lo;
+        first = entry.at < first ? entry.at : first;
+        lastld = entry.at > lastld ? entry.at : lastld;
     }
-    for (int q = 0; q < n; q++) {
-        int64_t x = b[q].off - lo;
+    for (const auto &entry : vspan(b, n)) {
+        int64_t x = entry.off - lo;
 
         if (x < 0 || x >= n || (seen & (1u << x)))
             return;
         seen |= (uint8_t)(1u << x);
-        le &= b[q].sh == 8 * x;
-        be &= b[q].sh == 8 * (n - 1 - x);
+        le &= entry.sh == 8 * x;
+        be &= entry.sh == 8 * (n - 1 - x);
     }
     if (!le && !be)
         return;
@@ -2041,9 +2042,9 @@ static void fbswap(codegen_context *e, uint32_t k)
 	 * (nothing when it fills the register; into w, ldrsb's bits above 31 are zero) */
     int sgn = 0;
 
-    for (int q = 0; q < n; q++)
-        if (b[q].sgn) {
-            if (b[q].sh != 8 * (n - 1) || (i->size && b[q].sgn == 2))
+    for (const auto &entry : vspan(b, n))
+        if (entry.sgn) {
+            if (entry.sh != 8 * (n - 1) || (i->size && entry.sgn == 2))
                 return;
             sgn = 8 * n < w;
         }
@@ -2066,9 +2067,9 @@ static void fbswap(codegen_context *e, uint32_t k)
             (j < lastld && (opt_scratch.ww[j] & RB(b[0].base))))
             return;
     }
-    for (int q = 0; q < nch;
-         q++) /* (a chain load writing the base: the last) */
-        if (ch[q] < lastld && in[ch[q]].rd == b[0].base)
+    for (auto entry :
+         vspan(ch, nch)) /* (a chain load writing the base: the last) */
+        if (entry < lastld && in[entry].rd == b[0].base)
             return;
     int rd = i->rd, base = b[0].base, sz = i->size;
 
@@ -2083,9 +2084,9 @@ static void fbswap(codegen_context *e, uint32_t k)
         if (!na)
             return; /* (cannot happen) */
     }
-    for (int q = 0; q < nch; q++) {
-        in[ch[q]].opcode = DELETED;
-        opt_scratch.rr[ch[q]] = opt_scratch.ww[ch[q]] = 0;
+    for (auto entry : vspan(ch, nch)) {
+        in[entry].opcode = DELETED;
+        opt_scratch.rr[entry] = opt_scratch.ww[entry] = 0;
     }
     in[first] =
         VCC_LITERAL(a64_record, .opcode = A64_OP_LD, .size = (uint8_t)lg,

@@ -11,6 +11,7 @@
  */
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "common/span.h"
 
 namespace cplusplus
 {
@@ -339,7 +340,8 @@ analysis_result semantic_analysis::recovered_error_at(token_index at,
                                                       const char *rule,
                                                       const char *subclause)
 {
-    ill_formed_at_token(at, rule, subclause);
+    /* the diagnostic is issued; recovery returns well_formed */
+    (void)ill_formed_at_token(at, rule, subclause);
     record_recovered_error();
     return analysis_result::well_formed;
 }
@@ -587,8 +589,9 @@ void semantic_analysis::begin_translation_unit()
 void semantic_analysis::analyse_declarations(const node_index *first,
                                              size_t count)
 {
-    for (size_t i = 0; i < count; i++)
-        declaration(first[i]);
+    /* each declaration records its own result (analysed_declaration) */
+    for (auto &entry : vspan(first, count))
+        (void)declaration(entry);
 }
 
 void semantic_analysis::end_translation_unit()

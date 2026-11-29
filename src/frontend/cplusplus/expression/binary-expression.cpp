@@ -456,6 +456,20 @@ analysis_result semantic_analysis::composite_pointer_type(SyntaxRef at,
             qualified_type c =
                 qualified_type::make(base.unqualified(), x.cv() | y.cv());
             composite = qualified_type::make(type_table.pointer_to(c), cv_none);
+        } else if (function_pointer_convertible(a.type, b.type)) {
+            /* [expr.type]/3.5: "if T1 or T2 is "pointer to noexcept
+               function" and the other type is "pointer to function", where
+               the function types are otherwise the same", the latter */
+            composite = b.type;
+        } else if (function_pointer_convertible(b.type, a.type)) {
+            composite = a.type;
+        } else if (arithmetic_or_enumeration(x) &&
+                   arithmetic_or_enumeration(y)) {
+            /* /3.8: two such types, not the same one, are not similar and
+               neither converts to the other (int * and char *, in a
+               requirement or an immediate context) */
+            return ill_formed(at, "operands have no composite pointer type",
+                              "expr.type");
         } else {
             return not_supported_because(
                 at, "expr.type",
@@ -476,6 +490,15 @@ analysis_result semantic_analysis::composite_pointer_type(SyntaxRef at,
             at, "expr.type",
             "an operand that does not convert to the composite pointer type");
     return r;
+}
+
+/* [basic.fundamental]: t is a fundamental type but void, or an
+   enumeration */
+bool semantic_analysis::arithmetic_or_enumeration(qualified_type t) const
+{
+    if (type_table[t.unqualified()].kind == type_kind::fundamental)
+        return fundamental_of(t) != fundamental_type::void_;
+    return type_table[t.unqualified()].kind == type_kind::enumeration;
 }
 
 /* whether operand m has class type */
@@ -1228,6 +1251,36 @@ analysis_result semantic_analysis::conditional_operands(
             semantics[m.node].c = e3.node;
             return analysis_result::well_formed;
         }
+    }
+    /* [impl.clang] two function lvalues whose types differ only in
+       noexcept: clang's result is an lvalue of the type without it, where
+       [expr.cond]/7 would make a prvalue pointer that no function
+       reference binds (clang calls that a defect) */
+    if (e2.category == value_category::lvalue &&
+        e3.category == value_category::lvalue &&
+        noexcept_function_pair(e2.type, e3.type)) {
+        qualified_type plain = e2.type;
+        if (type_table[e2.type.unqualified()].non_throwing)
+            plain = e3.type;
+        m = expression_meaning();
+        m.type = plain;
+        m.category = value_category::lvalue;
+        m.beyond_integral_constant = c.beyond_integral_constant ||
+                                     e2.beyond_integral_constant ||
+                                     e3.beyond_integral_constant;
+        if (chosen_known) {
+            m.evaluation = chosen.evaluation;
+            m.entity = chosen.entity;
+        } else {
+            m.evaluation = combined_constness(
+                c.evaluation, combined_constness(e2.evaluation, e3.evaluation));
+            if (m.evaluation == constness::constant)
+                m.evaluation = constness::unknown;
+        }
+        m.node = expression_node(semantic_kind::conditional, m, n.first_token(),
+                                 c.node, e2.node);
+        semantics[m.node].c = e3.node;
+        return analysis_result::well_formed;
     }
     if (is_class_type(e2.type) &&
         e2.type.unqualified() == e3.type.unqualified()) {

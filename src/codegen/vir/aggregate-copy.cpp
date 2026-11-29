@@ -7,6 +7,7 @@
 #include "../walk/proto.h"
 #include "simplify.h"
 #include "lowering-driver.h"
+#include "common/span.h"
 
 typedef struct {
     uint32_t zero, fields[4], count;
@@ -23,8 +24,8 @@ static void virbuild_record_copy_replace(codegen_context *e, uint32_t b,
     uint32_t next = V->insns[q].next, last = q;
     V->insns[q].insn = VCC_LITERAL(vir_insn, VIR_OP_MEMSET, VIR_TYPE_VOID, 0,
                                    copy.a, V->insns[init->zero].insn.b, copy.c);
-    for (uint32_t j = 0; j < init->count; j++) {
-        vir_insn store = V->insns[init->fields[j]].insn;
+    for (auto entry : vspan(init->fields, init->count)) {
+        vir_insn store = V->insns[entry].insn;
         uint32_t off = V->insns[store.a].insn.b, addr = copy.a;
         vir_insn dst = V->insns[copy.a].insn;
         if (off && dst.op == VIR_OP_SLOTADDR) {
@@ -65,8 +66,8 @@ static bool virbuild_record_word_forward(codegen_context *e, uint32_t q,
         address.a != slot || address.c || (int64_t)address.b + 8 > size)
         return false;
     uint32_t field = 0, width = 0;
-    for (uint32_t i = 0; i < init->count; i++) {
-        vir_insn store = V->insns[init->fields[i]].insn;
+    for (auto entry : vspan(init->fields, init->count)) {
+        vir_insn store = V->insns[entry].insn;
         uint32_t off = V->insns[store.a].insn.b;
         uint32_t lg = VIR_INSN_FLAG_WIDTH_LOG2(store.flags);
         if (off >= address.b + 8 || off + (1u << lg) <= address.b)
@@ -137,8 +138,8 @@ static virbuild_copy_slot *virbuild_slot_operand_counts(codegen_context *e)
     }
     /* A nonlocal exit could expose an incompletely assigned local. */
     if (returns_twice)
-        for (uint32_t i = 0; i < V->slot_count; i++)
-            uses[i].escaped = true;
+        for (auto &use : vspan(uses, V->slot_count))
+            use.escaped = true;
     return uses;
 }
 

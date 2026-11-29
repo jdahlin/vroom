@@ -91,9 +91,15 @@ analysis_result semantic_analysis::block_items(SyntaxRef n, uint32_t &built)
            same switch statement": the next one of the block, else not
            analysed (clang: "fallthrough annotation does not directly
            precede switch label") */
+        /* (a static_assert-declaration is not executed: libc++'s visit
+           has one between the fallthrough and default) */
+        size_t next = i + 1;
+        while (next < items.size() &&
+               items[next].is(syntax_kind::static_assert_declaration))
+            next++;
         if (fallthrough_statement(s) &&
-            ((i + 1 < items.size() && !case_or_default_label(items[i + 1])) ||
-             (i + 1 == items.size() && function_state.switches.empty()))) {
+            ((next < items.size() && !case_or_default_label(items[next])) ||
+             (next == items.size() && function_state.switches.empty()))) {
             result = worse(
                 result, not_supported_because(
                             s, "dcl.attr.fallthrough",

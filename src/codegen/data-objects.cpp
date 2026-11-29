@@ -15,6 +15,7 @@
 #include "common/literal.h"
 #include "codegen-internal.h"
 #include "common/softfloat.h"
+#include "common/span.h"
 
 /* ---------------- data ---------------- */
 
@@ -415,12 +416,12 @@ static void codegen_data_relocations_sort(codegen_context *e)
 
     qsort(e->relocations, e->relocation_count, sizeof(e->relocations[0]),
           codegen_data_relocation_compare);
-    for (uint32_t j = 0; j < e->relocation_count; j++) {
-        if (e->relocations[j].sequence == UINT32_MAX)
+    for (const auto &relocation : vspan(e->relocations, e->relocation_count)) {
+        if (relocation.sequence == UINT32_MAX)
             continue;
-        if (k && e->relocations[k - 1].offset == e->relocations[j].offset)
+        if (k && e->relocations[k - 1].offset == relocation.offset)
             k--;
-        e->relocations[k++] = e->relocations[j];
+        e->relocations[k++] = relocation;
     }
     e->relocation_count = k;
 }

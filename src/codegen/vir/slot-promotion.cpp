@@ -4,6 +4,7 @@
 #include "../walk/proto.h"
 #include "preir.h"
 #include "simplify.h"
+#include "common/span.h"
 
 /* ---------------- slots to variables ---------------- */
 
@@ -316,13 +317,13 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
         fof[i] = k + 1;
     }
     /* a memset covers each field of its slot whole or not at all */
-    for (uint32_t m = 0; m < nms; m++)
-        for (uint32_t k = sf[ms[m].slot] - 1; k != UINT32_MAX; k = fnx[k] - 1) {
+    for (const auto &entry : vspan(ms, nms))
+        for (uint32_t k = sf[entry.slot] - 1; k != UINT32_MAX; k = fnx[k] - 1) {
             const virbuild_promote_field *f = &fd[k];
-            int64_t lo = ms[m].relative_offset,
-                    hi = ms[m].relative_offset + ms[m].length;
+            int64_t lo = entry.relative_offset,
+                    hi = entry.relative_offset + entry.length;
 
-            if (f->slot == ms[m].slot && f->relative_offset < hi &&
+            if (f->slot == entry.slot && f->relative_offset < hi &&
                 lo < f->relative_offset + (int64_t)f->size &&
                 !(lo <= f->relative_offset &&
                   f->relative_offset + (int64_t)f->size <= hi))
@@ -362,8 +363,8 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
     {
         uint32_t any = 0;
 
-        for (uint32_t k = 0; k < nf; k++)
-            any += !bad[fd[k].slot];
+        for (const auto &entry : vspan(fd, nf))
+            any += !bad[entry.slot];
         if (!any)
             goto out;
     }
@@ -492,9 +493,9 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
         }
     }
     free(cur);
-    for (uint32_t k = 0; k < nf; k++)
-        if (!bad[fd[k].slot])
-            V->slots[fd[k].slot].is_promoted = 1, done = true;
+    for (const auto &entry : vspan(fd, nf))
+        if (!bad[entry.slot])
+            V->slots[entry.slot].is_promoted = 1, done = true;
 out:
     free(ms);
     free(fd);

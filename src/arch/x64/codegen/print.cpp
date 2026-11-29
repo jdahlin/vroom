@@ -1,6 +1,7 @@
 /* vcc code generator, x86-64: two-address form and the AT&T printer (x64-internal.h) */
 #include "common/literal.h"
 #include "x64-internal.h"
+#include "common/span.h"
 
 /* ---------------- two-address form ---------------- */
 
@@ -270,8 +271,8 @@ static void x64_callee_save_cfi_append(tbuf *b, int r, int64_t off)
     if (r < 8)
         number = dwarf[r];
     vtext_format_append(b, "\t.cfi_escape 0x10, %u, %u, 0x7c", number, n + 1);
-    for (unsigned i = 0; i < n; i++)
-        vtext_format_append(b, ", %u", (unsigned)leb[i]);
+    for (auto entry : vspan(leb, n))
+        vtext_format_append(b, ", %u", (unsigned)entry);
     vtext_char_append(b, '\n');
 }
 
@@ -317,8 +318,8 @@ static uint64_t x64w_saves(codegen_context *e)
     x64_lowering_context *X = e->x64_context;
     uint64_t def = X->csmask;
 
-    for (uint32_t k = 0; k < X->record_count; k++) {
-        const record *i = &X->records[k];
+    for (const auto &entry : vspan(X->records, X->record_count)) {
+        const record *i = &entry;
         record_effects f;
 
         if (i->opcode == X64_OP_RAW) {
