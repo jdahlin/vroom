@@ -1539,6 +1539,8 @@ class ListDecls : public MatchFinder::MatchCallback
             return;
         // namespace scope only (a local of an extern "C" or inline function is not
         // a name); extern "C" ones only from system headers: C names stay
+        if (isa<ParmVarDecl>(d))
+            return; // a parameter of a function type has file context
         if (!isa<EnumConstantDecl>(d)) {
             if (!d->getDeclContext()->getRedeclContext()->isFileContext())
                 return;
@@ -1905,7 +1907,12 @@ class RenameMacros : public PPCallbacks
         for (const Token &t : mi->tokens()) {
             if (t.is(tok::hashhash) && prev && prev->getIdentifierInfo())
                 pasted_prefix(*prev, mi);
-            if (auto *ii = t.getIdentifierInfo())
+            // a macro's own parameter is not the declaration of that name
+            bool parameter = false;
+            for (auto *p : mi->params())
+                if (p == t.getIdentifierInfo())
+                    parameter = true;
+            if (auto *ii = t.getIdentifierInfo(); ii && !parameter)
                 if (auto *n = map.find(ii->getName()))
                     put(t, *n);
             prev = &t;
