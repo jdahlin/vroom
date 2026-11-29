@@ -196,6 +196,16 @@ library function (pp_open, pp_close) keep the prefix.  Symbols change
 only by pp:: and the map's renames, which the check verifies." \
 	"custom-module-namespace-function,custom-module-namespace-type,readability-identifier-naming"
 
+step namespace utils \
+	"Put the build utilities in namespace utils; their types in CamelCase" \
+	"The archiver, fixdep and the recipe shell that run inside vccd move
+from their prefixes ar_, fixdep_ and shell_ to a namespace the compiler
+checks, types in CamelCase (PLAN-cxx-style 2.1).  Functions named in
+VCLEANUP() keep their names, since cleanup() takes a plain identifier.
+Symbols change only by utils:: and the map's renames, which the check
+verifies." \
+	"custom-module-namespace-function,custom-module-namespace-type,readability-identifier-naming"
+
 # if/else changes the compiler's inlining, so no symbol comparison; the outputs
 # still must be identical
 NOSYM=1 step rewrite conditional-to-if \
