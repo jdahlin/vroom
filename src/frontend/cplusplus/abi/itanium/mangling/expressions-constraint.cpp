@@ -402,16 +402,7 @@ bool itanium_mangler::template_args_of_constraint(entity_index t,
         if (!a.is_token()) {
             /* another type (an alias template's specialization, a
                typename, ...): analysed in the template's parameter scope */
-            qualified_type argument;
-            if (!analysis.constraint_type(t, written[wi], argument))
-                return false;
-            bool leveled = constraint_level(t) != 0;
-            entity_index level_of = 0;
-            if (leveled)
-                level_of = t;
-            scoped_value<entity_index> in_template(encoding_template, t);
-            scoped_value<entity_index> in_level(leveled_template, level_of);
-            if (!type(argument))
+            if (!constraint_written_type(t, written[wi]))
                 return false;
             continue;
         }
@@ -436,11 +427,34 @@ bool itanium_mangler::template_args_of_constraint(entity_index t,
             analysis.entity_table[t].enclosing, a.token());
         if (!k)
             k = analysis.constraint_plain_typedef(t, a.token());
-        if (!k || !type(analysis.entity_table[k].type))
+        if (k) {
+            if (!type(analysis.entity_table[k].type))
+                return false;
+            continue;
+        }
+        /* a member alias of a class template's: the type it names in the
+           template's parameters */
+        if (!constraint_written_type(t, written[wi]))
             return false;
     }
     enc.write(terminal::E_end);
     return true;
+}
+
+/* a type written in t's requires-clause, analysed in the template's
+   parameter scope, its template parameters keeping their level */
+bool itanium_mangler::constraint_written_type(entity_index t,
+                                              SyntaxElement written)
+{
+    qualified_type argument;
+    if (!analysis.constraint_type(t, written, argument))
+        return false;
+    entity_index level_of = 0;
+    if (constraint_level(t))
+        level_of = t;
+    scoped_value<entity_index> in_template(encoding_template, t);
+    scoped_value<entity_index> in_level(leveled_template, level_of);
+    return type(argument);
 }
 
 /* the number of class template specializations t is a member of; for a

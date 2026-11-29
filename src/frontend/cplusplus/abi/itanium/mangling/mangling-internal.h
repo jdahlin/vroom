@@ -503,6 +503,7 @@ class itanium_mangler
 
     /* ---- expressions-constraint.cpp: a requires-clause ---- */
     bool expression_of_constraint(entity_index t, SyntaxElement c);
+    bool constraint_written_type(entity_index t, SyntaxElement written);
     bool compound_requirement(entity_index t, SyntaxElement req);
     bool unresolved_name_of_constraint_member(entity_index t,
                                               SyntaxElement qualifier,
