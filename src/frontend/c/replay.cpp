@@ -1714,16 +1714,16 @@ static uint64_t opt_sig(const cc_options *o)
         (uint64_t)!!o->emit << 26 | (uint64_t)!!o->fast_math << 27 |
         (uint64_t)!!o->c2y << 28 | (uint64_t)o->strict_flex_arrays << 29 |
         (uint64_t)!!o->ms_bitfields << 31;
-    for (unsigned i = 0; i < CC_DISABLED_BUILTIN_WORDS; i++)
-        sig = (sig ^ o->disabled_builtins[i]) * UINT64_C(1099511628211);
+    for (auto disabled_builtin : o->disabled_builtins)
+        sig = (sig ^ disabled_builtin) * UINT64_C(1099511628211);
     if (PP_IS_X86_64(o->target)) {
         const x86_features *sets[] = {&o->x86_features, &o->x86_disabled,
                                       &o->x86_raw, &o->x86_override_on,
                                       &o->x86_override_off};
         sig = (sig ^ (uint64_t)o->x86_features_set) * UINT64_C(1099511628211);
-        for (unsigned k = 0; k < sizeof(sets) / sizeof(*sets); k++)
+        for (auto &set : sets)
             for (unsigned i = 0; i < X86_FEATURE_WORDS; i++)
-                sig = (sig ^ sets[k]->bits[i]) * UINT64_C(1099511628211);
+                sig = (sig ^ set->bits[i]) * UINT64_C(1099511628211);
     }
     return sig;
 }
@@ -2761,8 +2761,8 @@ static void rec_close(cc *c, uint64_t endpos)
                (e->nxs + e->nxt + e->nxa + e->nxy) * sizeof(xrec);
     for (int k = 0; k < RA_N; k++)
         e->bytes += e->nrel[k] * sizeof(drrel) + e->dn[k][RO_DA + 1] * 4;
-    for (int k = 0; k < W_N; k++)
-        e->bytes += (e->wmask[k] + 1) * 8;
+    for (auto entry : e->wmask)
+        e->bytes += (entry + 1) * 8;
     if (!fail) {
         uint64_t m =
             atomic_fetch_add_explicit(&dr_mem, e->bytes, memory_order_relaxed);
@@ -2794,8 +2794,8 @@ static void rec_close(cc *c, uint64_t endpos)
     }
     /* not published */
     free(e->rd);
-    for (int k = 0; k < W_N; k++)
-        free(e->wk[k]);
+    for (auto &entry : e->wk)
+        free(entry);
     free(e->ws), free(e->wt), free(e->wy), free(e->wa), free(e->wst),
         free(e->wl), free(e->wf), free(e->wp);
     free(e->wb), free(e->wv), free(e->wvp), free(e->ops), free(e->opar),
@@ -4017,10 +4017,10 @@ CC_PRIVATE void cc_replay_region_end(cc *c)
     free(r->wf.v), free(r->wp.v), free(r->wb.v), free(r->wv.v), free(r->work.v);
     free(r->ops.v), free(r->opar.v), free(r->rt), free(r->rf);
     free(r->ssym), free(r->stag), free(r->sty), free(r->sattr);
-    for (int k = 0; k < W_N; k++)
-        free(r->slot[k]);
-    for (int k = 0; k < 3; k++)
-        free(r->stamp[k]);
+    for (auto &entry : r->slot)
+        free(entry);
+    for (auto &entry : r->stamp)
+        free(entry);
     free(r->tymap), free(r->uw.v), free(r->tpar.v);
     free(r->tk), free(r->tdone.v);
     free(r);

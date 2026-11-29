@@ -37,11 +37,11 @@ CC_PRIVATE void cc_keyword_table_init(void)
         cc_keyword_class[KW_alignas] = 0;
     cc_keyword_class[KW_thread_local] = cc_keyword_class[KW_static_assert] = 0;
     cc_keyword_class[KW_typeof_unqual] = cc_keyword_class[KW_constexpr] = 0;
-    for (size_t i = 0; i < sizeof(types) / sizeof(types[0]); i++)
-        cc_keyword_class[types[i]] |=
+    for (auto type : types)
+        cc_keyword_class[type] |=
             CC_KEYWORD_CLASS_STARTS_TYPE | CC_KEYWORD_CLASS_STARTS_DECLARATION;
-    for (size_t i = 0; i < sizeof(decls) / sizeof(decls[0]); i++)
-        cc_keyword_class[decls[i]] |= CC_KEYWORD_CLASS_STARTS_DECLARATION;
+    for (auto decl : decls)
+        cc_keyword_class[decl] |= CC_KEYWORD_CLASS_STARTS_DECLARATION;
     for (int i = 0; i < KW_END; i++)
         cc_keyword_map_gnu[i] = cc_keyword_map_c23[i] =
             (cc_keyword_class[i] & CC_KEYWORD_CLASS_KEYWORD) ? (uint16_t)i : 0;

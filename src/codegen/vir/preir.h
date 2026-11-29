@@ -423,6 +423,10 @@ VPRIV bool virbuild_to_vir_insn_emit(codegen_context *e, uint32_t i,
 VPRIV void virbuild_eh_function_begin(codegen_context *e);
 VPRIV uint32_t virbuild_eh_unwind_block(codegen_context *e);
 
+/* lower-memory.cpp */
+VPRIV uint32_t virbuild_vector_load(codegen_context *e, uint32_t vt, int lane,
+                                    int r, int at);
+
 /* pipeline.c */
 VPRIV bool virbuild_function_emit(codegen_context *e);
 

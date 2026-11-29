@@ -99,8 +99,12 @@ static inline VNONNULL(1, 2) void vbuffer_fd(vbuffer *b, char *storage,
     b->flags |= VBUFFER_FD;
 }
 
+/* vbuffer_fail and vbuffer_make_room are the out-of-line slow paths: static,
+   not inline (GCC rejects noinline on an inline function), unused so a TU
+   that does not call them is not warned */
+
 /* a failure: the flag, and the job unless the buffer is sticky (what: errno's text is added when `with_errno`) */
-__attribute__((noinline, cold)) static inline void
+__attribute__((noinline, cold, unused)) static void
 vbuffer_fail(vbuffer *b, const char *what, bool with_errno)
 {
     b->failed = true;
@@ -134,8 +138,8 @@ static inline void vbuffer_flush(vbuffer *b)
 }
 
 /* make room for `extra` more bytes and the NUL (it flushes, grows by doubling, or fails: see the flags) */
-__attribute__((noinline)) static inline bool vbuffer_make_room(vbuffer *b,
-                                                               size_t extra)
+__attribute__((noinline, unused)) static bool vbuffer_make_room(vbuffer *b,
+                                                                size_t extra)
 {
     size_t cap;
     char *p;

@@ -264,10 +264,10 @@ VPRIV const char *ld_default_output_section_name(const char *n)
         ".init_array",  ".fini_array", ".tbss",
         ".tdata",       ".ctors",      ".dtors",
         ".sdata",       ".sbss",       ".text"};
-    for (uint32_t i = 0; i < sizeof pfx / sizeof *pfx; i++) {
-        size_t l = strlen(pfx[i]);
-        if (!strncmp(n, pfx[i], l) && (n[l] == 0 || n[l] == '.'))
-            return pfx[i];
+    for (auto entry : pfx) {
+        size_t l = strlen(entry);
+        if (!strncmp(n, entry, l) && (n[l] == 0 || n[l] == '.'))
+            return entry;
     }
     return n;
 }

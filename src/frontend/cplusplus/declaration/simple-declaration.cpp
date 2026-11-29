@@ -1287,9 +1287,9 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
         {
             if (sa.closure_reuse != saved) {
                 size_t kept = 0;
-                for (size_t i = 0; i < sa.member_closures.size(); i++)
-                    if (sa.member_closures[i].member != sa.closure_reuse)
-                        sa.member_closures[kept++] = sa.member_closures[i];
+                for (auto &member_closure : sa.member_closures)
+                    if (member_closure.member != sa.closure_reuse)
+                        sa.member_closures[kept++] = member_closure;
                 sa.member_closures.resize(kept);
             }
             sa.closure_reuse = saved;
@@ -1917,7 +1917,10 @@ analysis_result semantic_analysis::declare_with_initializer(
     uint64_t others =
         gnu_flags & ~(gnu_abi_tag | gnu_visibility_flags | gnu_always_inline |
                       gnu_exclude_from_explicit_instantiation | gnu_noinline |
-                      gnu_preserve_most | gnu_preserve_all);
+                      gnu_preserve_most | gnu_preserve_all |
+                      /* [dcl.attr.noreturn]/1: repeated from the member's
+                         first declaration */
+                      gnu_noreturn);
     /* (a static data member defined outside its class takes its section
        and used there) */
     uint64_t qualified_others = others;

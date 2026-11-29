@@ -1248,12 +1248,12 @@ VPRIV bool x64_x86_shuffle_code(codegen_context *e, const int *bytes,
             mnemonic = "packuswb";
         out->second = p.second;
         out->steps = 2;
-        for (int i = 0; i < 2; i++) {
-            out->before[i][0] = x64_x86_by_count("pslld", 16);
-            out->before[i][1] = x64_x86_by_count("psrad", 16);
+        for (auto &entry : out->before) {
+            entry[0] = x64_x86_by_count("pslld", 16);
+            entry[1] = x64_x86_by_count("psrad", 16);
             if (p.width == 1) {
-                out->before[i][0] = x64_x86_by_count("psllw", 8);
-                out->before[i][1] = x64_x86_by_count("psrlw", 8);
+                entry[0] = x64_x86_by_count("psllw", 8);
+                entry[1] = x64_x86_by_count("psrlw", 8);
             }
         }
         break;
