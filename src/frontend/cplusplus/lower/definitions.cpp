@@ -673,6 +673,45 @@ namespace cplusplus
 
 using lowering::c_lowering;
 
+/* the first refusal of the declaration holder, 0 if there is none */
+static const unsupported_construct *
+refusal_of_holder(const semantic_analysis &analysis, SyntaxRef holder)
+{
+    for (const analysed_declaration &d : analysis.declarations)
+        if (d.has_unsupported && d.node.first_token() == holder.first_token() &&
+            d.node.end_token() == holder.end_token())
+            return &analysis.unsupported[d.first_unsupported];
+    for (size_t i = 1; i < analysis.unsupported.size(); i++) {
+        const unsupported_construct &u = analysis.unsupported[i];
+        if (u.node.first_token() >= holder.first_token() &&
+            u.node.first_token() < holder.end_token())
+            return &u;
+    }
+    return nullptr;
+}
+
+/* follows the holders from u to the refusal the others come from */
+static void root_cause(const semantic_analysis &analysis,
+                       const unsupported_construct &u, lowering_failure &why)
+{
+    const unsupported_construct *root = &u;
+    /* (a bound: holders could name each other) */
+    for (unsigned step = 0; step < 8 && root->holder; step++) {
+        const unsupported_construct *next =
+            refusal_of_holder(analysis, root->holder);
+        if (!next || next == root)
+            break;
+        root = next;
+    }
+    if (root == &u)
+        return;
+    why.cause_at = root->node.first_token();
+    why.cause_subclause = root->subclause;
+    why.cause_detail = root->detail;
+    why.cause_file = root->file;
+    why.cause_line = root->line;
+}
+
 bool analysis_complete(const semantic_analysis &analysis, lowering_failure &why)
 {
     for (const analysed_declaration &d : analysis.declarations)
@@ -687,6 +726,7 @@ bool analysis_complete(const semantic_analysis &analysis, lowering_failure &why)
                 why.function = u.function;
                 why.detail = u.detail;
                 why.at = u.node.first_token();
+                root_cause(analysis, u, why);
             }
             why.what = "a declaration that is not well-formed";
             why.front_end = true;

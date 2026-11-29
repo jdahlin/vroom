@@ -323,11 +323,19 @@ analysis_result semantic_analysis::clang_base_of_trait(SyntaxRef n,
     const struct type dk = type_table[d.unqualified()];
     bool value = false;
     if (bk.kind == type_kind::class_type && dk.kind == type_kind::class_type) {
-        if (entity_table[bk.entity].kind != entity_kind::class_type ||
-            entity_table[dk.entity].kind != entity_kind::class_type)
-            return not_supported_because(
-                n, "meta.rel",
-                "a base-of trait on a class type whose entity is not a class");
+        const entity_index both[] = {bk.entity, dk.entity};
+        for (entity_index e : both)
+            if (entity_table[e].kind != entity_kind::class_type) {
+                /* a class whose definition was refused: for that reason,
+                   and held by its declaration */
+                analysis_result refused = not_supported_because(
+                    n, unknown_name_subclause(e, "meta.rel"),
+                    "a base-of trait on a class type whose entity is not a "
+                    "class");
+                unsupported[unsupported.size() - 1].holder =
+                    entity_table[e].holder;
+                return refused;
+            }
         if (virtual_base) {
             /* __builtin_is_virtual_base_of(B, D): B is one of D's virtual
                bases, direct or indirect ([class.mi]/4); a class is none of
