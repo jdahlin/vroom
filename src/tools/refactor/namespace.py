@@ -156,8 +156,8 @@ def make_map(module, decls_path):
                     out[name] = f'{ns}::{name}'
             # cleanup() takes a plain identifier only: such a function is not
             # renamed (inside the namespace the plain name is found)
-            for name in re.findall(r'\bVCLEANUP\(\s*(\w+)\s*\)', text):
-                out.pop(name, None)
+    for name in cleanup_names():
+        out.pop(name, None)
     # the prefixes a ## may build a name from: those where every name of the
     # tree that starts with it is the module's and only gains the namespace
     # (VIR_OP_ ## x is vir::VIR_OP_ ## x); vcc-rewrite qualifies only these
@@ -384,12 +384,39 @@ def module_files(module):
     return out
 
 
+def cleanup_names():
+    """Functions named in cleanup() anywhere: only a plain identifier works there."""
+    names = set()
+    for dirpath, _, files in os.walk(SRC):
+        for name in files:
+            if name.endswith(('.cpp', '.h', '.inc')):
+                with open(os.path.join(dirpath, name), errors='surrogateescape') as f:
+                    names |= set(re.findall(r'\b(?:VCLEANUP|cleanup)\(\s*(?:\w+::)?(\w+)\s*\)', f.read()))
+    return names
+
+
+def export_cleanups(path, ns):
+    """`using ns::f;` after a header's namespace for the cleanup() functions it defines."""
+    with open(path, errors='surrogateescape') as f:
+        text = f.read()
+    mine = [n for n in sorted(cleanup_names()) if re.search(rf'^[\w \t*]*\b{n}\s*\([^;]*\)\s*\{{', text, re.M)]
+    close = f'}} // namespace {ns}'
+    if not mine or close not in text:
+        return
+    head, tail = text.rsplit(close, 1)
+    usings = ''.join(f'\nusing {ns}::{n}; // cleanup() takes a plain identifier' for n in mine)
+    with open(path, 'w', errors='surrogateescape') as f:
+        f.write(head + close + usings + tail)
+
+
 def wrap(module):
     ns = MODULES[module][0]
     n = 0
     for rel in module_files(module):
         if wrap_file(os.path.join(SRC, rel), ns):
             n += 1
+            if rel.endswith('.h'):
+                export_cleanups(os.path.join(SRC, rel), ns)
     print(f'namespace.py: {n} files of {module} wrapped in namespace {ns}', file=sys.stderr)
 
 
