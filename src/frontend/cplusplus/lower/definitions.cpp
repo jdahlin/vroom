@@ -517,11 +517,13 @@ bool c_lowering::translation_unit()
            definition of a polymorphic class emits its virtual table, though
            none of the members it defines (all excluded from explicit
            instantiation, libc++'s _LIBCPP_HIDE_FROM_ABI ones) uses it */
-        if (d &&
-            analysis.entity_table[k].details().explicitly_instantiated ==
-                instantiation_kind::definition &&
-            !vtable(k, 0))
-            return false;
+        if (d && analysis.entity_table[k].details().explicitly_instantiated ==
+                     instantiation_kind::definition) {
+            uint32_t table = vtable(k, 0);
+            if (!table)
+                return false;
+            ast_builder_symbol_keep(c, table);
+        }
         if (d && d->key_function &&
             analysis.entity_table[d->key_function].defined) {
             /* [impl.clang]: the key function of the run-time library's
