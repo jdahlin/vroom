@@ -1906,7 +1906,8 @@ analysis_result semantic_analysis::overloaded_operator(
         negated.type = qualified_type::make(
             type_table.fundamental(fundamental_type::bool_), cv_none);
         negated.category = value_category::prvalue;
-        negated.evaluation = constness::not_constant;
+        /* a constant expression where the call is one ([expr.const]) */
+        negated.evaluation = m.evaluation;
         negated.node = expression_node(
             semantic_kind::unary, negated, at, m.node, 0,
             static_cast<uint8_t>(preprocessing_op_or_punc::EXCLAMATION));
