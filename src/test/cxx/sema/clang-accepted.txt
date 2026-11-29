@@ -137,6 +137,8 @@ CXX/class/class.compare/class.compare.default/p4.cpp:210 -std=c++23 -Wunused-fun
 CXX/class/class.compare/class.compare.default/p4.cpp:210 -std=c++2a -Wunused-function
 CXX/class/class.compare/class.compare.default/p4.cpp:28 -std=c++23 -Wunused-function
 CXX/class/class.compare/class.compare.default/p4.cpp:28 -std=c++2a -Wunused-function
+CXX/class/class.compare/class.compare.default/p4.cpp:35 -std=c++23 -Wunused-function
+CXX/class/class.compare/class.compare.default/p4.cpp:35 -std=c++2a -Wunused-function
 CXX/class/class.compare/class.eq/p1.cpp:20 -std=c++2a
 CXX/class/class.compare/class.eq/p1.cpp:27 -std=c++2a
 CXX/class/class.compare/class.eq/p2.cpp:37 -std=c++2a
@@ -2493,8 +2495,6 @@ SemaCXX/constant-expression-cxx14.cpp:108 -std=c++20 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:1221 -std=c++14 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:1221 -std=c++20 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:1221 -std=c++23 -Werror=return-type
-SemaCXX/constant-expression-cxx14.cpp:187 -std=c++14 -Werror=return-type
-SemaCXX/constant-expression-cxx14.cpp:187 -std=c++20 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:243 -std=c++14 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:243 -std=c++20 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:243 -std=c++23 -Werror=return-type
