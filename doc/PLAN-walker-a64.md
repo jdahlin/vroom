@@ -35,18 +35,51 @@ Most common reasons to give up: a type that is not an integer scalar
 (991), tail calls (558), conversions (292), vectors (491), floating point,
 record results and stack arguments (180), inline asm (154).
 
+## Why the code is longer (measured 2026-11-29, `-O1 -fno-vir`)
+
+Two corpora: the test programs, and SQLite's amalgamation (3.50.4, 1417 of
+1924 functions through the walker).  The test programs are dominated by
+generated code; SQLite is the better guide, and there the gap is far larger.
+
+Each cause was tried with temporary code in the new target (not committed).
+Instructions compared with the direct generator:
+
+| walker with | test programs | SQLite |
+|---|---|---|
+| as committed | +30 % | +78 % |
+| immediate operands (add, sub, shifts, multiply by a power of two) | +12 % | +73 % |
+| six register locals | +27 % | +58 % |
+| both | +9 % | +52 % |
+
+With both, the C suites pass 2220 of 2220 at `-O1`.  Register locals made 64
+fewer SQLite functions go through the walker (not looked into), so rows
+cover slightly different functions; each compares the same ones on both
+sides.
+
+- What is left in SQLite is mostly frame traffic: loads from the frame are
+  +26 % of the direct generator's total and stores +22 %.
+- Part of it is the walker's argument staging: arguments go to frame slots
+  and are loaded back into x0-x7 (7.7 % of the walker's instructions).
+- Part is a value reloaded in the instruction after its store (5.0 %): the
+  new target records no frame slot tags, so `opt.cpp` does not forward.
+  The two counts may overlap.
+- The rest is not attributed: locals beyond the six, and the walker's own
+  temporaries.
+- Logical immediates (`and`, `orr`, `eor`) miscompiled 39 tests when emitted
+  from the walker's operations; the cause is not known, and the figures with
+  immediates leave them out.
+
 ## What it says
 
 - Getting correct code is cheap: the walker's C semantics carried over with
   no arm64 changes outside the new file.
-- The code is worse, and the cause is not measured in detail.  Known gaps:
-  no register variables (the walker's `local` returns false), only the ten
-  callee-saved temporaries, no immediate operands, no frame slot tags (so
-  `opt.cpp` leaves stack slots alone), no select, multiply-add or constant
-  division recipes in the new operations.
-- The direct generator's `-O1` quality would have to be rebuilt as walker
-  hooks before it could be replaced, and floating point, vectors, records,
-  varargs, inline asm and the Apple ABI are all still to do.
+- Immediates and register locals are cheap too, and close most of the gap on
+  the test programs, but not on real code.
+- Closing it there needs frame slot tags for `opt.cpp`, and arguments
+  computed straight into their registers, which is a change to the walker's
+  call sequence and so touches x86-64 too.
+- Floating point, vectors, records, varargs, inline asm, tail calls and the
+  Apple ABI are all still to do.
 
 ## Not checked
 
