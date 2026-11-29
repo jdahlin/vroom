@@ -509,6 +509,9 @@ int c_lowering::type_visibility(qualified_type t, uint32_t depth) const
         if (!y.entity)
             return stv_default;
         int v = attributed_visibility(y.entity, true);
+        if (v < 0 && (analysis.entity_table[y.entity].gnu_flags &
+                      gnu_type_visibility_default))
+            v = stv_default;
         if (v < 0)
             v = default_visibility;
         for (entity_index k = y.entity; k;
@@ -594,7 +597,9 @@ void c_lowering::class_symbol_visibility(type_index t, uint32_t s)
     if (v == default_visibility &&
         !(analysis.type_table[t].kind == type_kind::class_type &&
           analysis.type_table[t].entity &&
-          attributed_visibility(analysis.type_table[t].entity, true) >= 0))
+          (attributed_visibility(analysis.type_table[t].entity, true) >= 0 ||
+           (analysis.entity_table[analysis.type_table[t].entity].gnu_flags &
+            gnu_type_visibility_default))))
         return;
     if (v == stv_hidden)
         ast_builder_symbol_visibility(c, s, "hidden", 6);

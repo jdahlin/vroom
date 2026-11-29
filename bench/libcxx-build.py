@@ -37,7 +37,7 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-REF = f'{R}/build/libcxx-ref'
+REF = os.path.realpath(f'{R}/build/libcxx-ref')
 OUT = f'{R}/build/libcxx-vpp'
 CACHE = f'{R}/build/libcxx-build.json'
 TIMEOUT = 120
@@ -213,7 +213,7 @@ def link():
             errs = [l for l in p.stderr.splitlines() if re.search(r'error|undefined', l)]
             print(f'link: {os.path.relpath(name, R)} FAILED ({len(errs)} errors)')
             for l in errs[:15]:
-                print('   ', l[:200])
+                print('   ', l[:700])
     return good
 
 

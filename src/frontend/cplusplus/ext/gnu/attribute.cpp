@@ -1106,6 +1106,8 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
                 if (strcmp(rule->name, "type_visibility")) {
                     g.flags &= ~gnu_hidden_visibility;
                     g.flags |= gnu_default_visibility;
+                } else {
+                    g.flags |= gnu_type_visibility_default;
                 }
                 continue;
             }

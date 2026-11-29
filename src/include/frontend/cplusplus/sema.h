@@ -542,9 +542,15 @@ enum gnu_attribute_flag : uint32_t {
 const uint32_t gnu_function_symbol_flags =
     gnu_hidden_visibility | gnu_default_visibility | gnu_abi_tag |
     gnu_exclude_from_explicit_instantiation | gnu_diagnose_if | gnu_nonnull;
-/* visibility("hidden") and visibility("default") */
-const uint32_t gnu_visibility_flags =
-    gnu_hidden_visibility | gnu_default_visibility;
+/* [impl.clang] type_visibility("default") on a class: its virtual table
+   and type_info objects are default whatever -fvisibility= says, its members
+   keep theirs (libc++abi's _LIBCXXABI_TYPE_VIS).  A class has no use for
+   the coroutine builtin's bit, which it shares. */
+const uint32_t gnu_type_visibility_default = gnu_coroutine_builtin;
+/* visibility("hidden") and visibility("default"), type_visibility("default") */
+const uint32_t gnu_visibility_flags = gnu_hidden_visibility |
+                                      gnu_default_visibility |
+                                      gnu_type_visibility_default;
 /* the attributes a class template's declaration (not its definition) may
    carry without effect: libc++'s _LIBCPP_HIDE_FROM_ABI on struct */
 const uint32_t gnu_class_template_declaration_flags =
