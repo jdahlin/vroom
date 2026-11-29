@@ -239,6 +239,21 @@ VPRIV void ld_object_parse(void *arg, size_t i)
         o->file_bytes = NULL;
         return;
     }
+    switch (ld_compact_relocations_expand(ctx, o)) {
+    case LD_CREL_NONE:
+        break;
+    case LD_CREL_INVALID:
+        o->file_bytes = NULL;
+        return;
+    case LD_CREL_EXPANDED:
+        /* again, for the decoded entries */
+        eh = (const elf_file_header *)o->file_bytes;
+        if (!ld_object_is_valid(ctx, o, eh)) {
+            o->file_bytes = NULL;
+            return;
+        }
+        break;
+    }
     for (uint32_t s = 0; s < o->section_header_count; s++) {
         if (o->section_headers[s].sh_type == SHT_SYMTAB) {
             o->symbols = (const elf_symbol *)(o->file_bytes +

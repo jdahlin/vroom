@@ -1,0 +1,140 @@
+/* SHT_CREL (clang's -Wa,--crel): relocations as LEB128 deltas.  An object that
+ * has such sections is rewritten in memory with SHT_RELA ones in their place,
+ * so that the rest of the linker reads one form. */
+
+#include "common/checked-arithmetic.h"
+#include "common/leb128.h"
+#include "ld-internal.h"
+
+#define LD_SHT_CREL 0x40000014u
+
+/* the number of relocations of a section; false: not CREL with addends */
+static bool ld_crel_header_read(const uint8_t **p, const uint8_t *end,
+                                uint64_t *count, unsigned *shift)
+{
+    uint64_t header = 0;
+
+    if (!vleb128_unsigned_load(p, end, &header) || !(header & 4))
+        return false;
+    *count = header / 8;
+    *shift = (unsigned)(header % 4);
+    /* every entry takes at least one byte */
+    return *count <= (uint64_t)(end - *p);
+}
+
+/* `count` entries at p into out; false: the section ends inside one */
+static bool ld_crel_decode(const uint8_t *p, const uint8_t *end, uint64_t count,
+                           unsigned shift, elf_rela *out)
+{
+    uint64_t offset = 0, addend = 0;
+    uint32_t symbol = 0, type = 0;
+
+    for (uint64_t k = 0; k < count; k++) {
+        if (p >= end)
+            return false;
+        /* three flag bits, then the offset delta's low bits */
+        uint8_t first = *p++;
+        offset += (uint64_t)(first >> 3);
+        if (first >= 0x80) {
+            uint64_t high = 0;
+            if (!vleb128_unsigned_load(&p, end, &high))
+                return false;
+            offset += (high << 4) - (0x80 >> 3);
+        }
+        int64_t delta = 0;
+        if (first & 1) {
+            if (!vleb128_signed_load(&p, end, &delta))
+                return false;
+            symbol += (uint32_t)delta;
+        }
+        if (first & 2) {
+            if (!vleb128_signed_load(&p, end, &delta))
+                return false;
+            type += (uint32_t)delta;
+        }
+        if (first & 4) {
+            if (!vleb128_signed_load(&p, end, &delta))
+                return false;
+            addend += (uint64_t)delta;
+        }
+        out[k].r_offset = offset << shift;
+        out[k].r_info = (uint64_t)symbol << 32 | type;
+        out[k].r_addend = (int64_t)addend;
+    }
+    return true;
+}
+
+/* the object's CREL sections as RELA, in a copy of the file that has the
+ * decoded entries behind it; its section headers are validated already */
+VPRIV ld_crel_result ld_compact_relocations_expand(struct ld_context *ctx,
+                                                   ld_object *o)
+{
+    uint64_t total = 0;
+    bool any = false;
+
+    for (uint32_t s = 0; s < o->section_header_count; s++) {
+        const elf_section_header *h = &o->section_headers[s];
+        if (h->sh_type != LD_SHT_CREL)
+            continue;
+        const uint8_t *p = o->file_bytes + h->sh_offset;
+        uint64_t count = 0;
+        unsigned shift = 0;
+        if (!ld_crel_header_read(&p, p + h->sh_size, &count, &shift) ||
+            !vchecked_add(total, count, &total) || total > UINT32_MAX) {
+            ld_error_report(ctx, "%s: invalid or unsupported CREL section %u",
+                            o->path, s);
+            return LD_CREL_INVALID;
+        }
+        any = true;
+    }
+    if (!any)
+        return LD_CREL_NONE;
+
+    size_t start = (o->size + 7) & ~(size_t)7;
+    size_t size = start + (size_t)total * sizeof(elf_rela);
+    uint8_t *copy = (uint8_t *)ld_region_alloc(size);
+
+    memcpy(copy, o->file_bytes, o->size);
+    elf_section_header *headers =
+        (elf_section_header *)(void *)(copy +
+                                       ((const uint8_t *)o->section_headers -
+                                        o->file_bytes));
+    size_t at = start;
+    for (uint32_t s = 0; s < o->section_header_count; s++) {
+        elf_section_header *h = &headers[s];
+        if (h->sh_type != LD_SHT_CREL)
+            continue;
+        const uint8_t *p = o->file_bytes + h->sh_offset;
+        const uint8_t *end = p + h->sh_size;
+        uint64_t count = 0;
+        unsigned shift = 0;
+        ld_crel_header_read(&p, end, &count, &shift);
+        if (!ld_crel_decode(p, end, count, shift,
+                            (elf_rela *)(void *)(copy + at))) {
+            ld_error_report(ctx, "%s: truncated CREL section %u", o->path, s);
+            return LD_CREL_INVALID;
+        }
+        h->sh_type = SHT_RELA;
+        h->sh_offset = at;
+        h->sh_size = count * sizeof(elf_rela);
+        h->sh_entsize = sizeof(elf_rela);
+        at += (size_t)count * sizeof(elf_rela);
+    }
+    if (o->mapped) {
+        o->mapping = o->file_bytes;
+        o->mapping_size = o->size;
+    }
+    o->file_bytes = copy;
+    o->size = size;
+    return LD_CREL_EXPANDED;
+}
+
+VPRIV void ld_object_unmap(ld_object *o)
+{
+    if (!o->mapped || !o->file_bytes)
+        return;
+    if (o->mapping)
+        ld_region_unmap(o->mapping, o->mapping_size);
+    else
+        ld_region_unmap(o->file_bytes, o->size);
+}
