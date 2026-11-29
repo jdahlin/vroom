@@ -171,10 +171,11 @@ each step is one commit with its reason and its checks, made by
 enforce, commit) or a hand patch in `src/tools/refactor/patches/`.  After a
 rebase it is rerun from main, not merged.
 
-All 21 steps replay on main (870d45d09): patches 01-06, nullptr,
+All 22 steps replay on main (870d45d09): patches 01-06, nullptr,
 redundant typedefs, using, named casts, struct spelling, namespaces `ld`,
 `driver`, `vccd`, `vir`, `obj`, `lex`, `as`, `pp` (with `diag`),
-`utils`, conditional operator.  On the
+`utils`, literal `#define`s to
+`constexpr`, conditional operator.  On the
 result: the vcc suites at -O1, -O2, -O3, cxx-run, vccd-test, common-test,
 fuzz-regress, vas-obj, vlink-opts, vir-test, the file-by-file build,
 cplusplus-check and cxx-lint pass; vpp's instruction count over 400 test
@@ -188,7 +189,7 @@ CI containers, Windows, arm64 hosts, `vbench.py gate`.
 | C3 typedefs / enum class | typedefs done; `enum class` not started |
 | C4 conditional operator | done where it cannot reorder evaluation; the rest listed |
 | C5/C6 namespaces | `ld`, `driver`, `vccd`, `vir`, `obj`, `lex`, `as`, `pp`+`diag`, `utils`; `cc`, codegen, arch, common, port next |
-| C7 C idioms | not started; no struct-spelling check yet |
+| C7 C idioms | started: 144 literal `#define` constants to `constexpr` (`defines.py`); no struct-spelling check yet |
 
 Next, with what is known to be in the way:
 
