@@ -6636,6 +6636,9 @@ class semantic_analysis
         bool implicit_guide = false, explicit_guide = false;
         /* ... of a constructor template */
         bool guide_of_template = false;
+        /* the constructor's member-declaration (or template-declaration),
+           whose requires-clauses are the guide's too */
+        SyntaxRef guide_constructor;
         /* a class template declared (not defined) with alignas: its
            definition carries it too (checked) */
         bool alignas_declared = false;
@@ -7659,6 +7662,7 @@ class semantic_analysis
        pack's position on, as its one pack */
     void gather_trailing_pack(template_ref t,
                               owned_array<template_argument> &values);
+    bool ordering_constrained(template_ref f);
     int constraint_subsumption_order(template_ref f, template_ref g) const;
     struct constraint_binding {
         uint32_t name = 0;

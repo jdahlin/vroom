@@ -722,11 +722,30 @@ int semantic_analysis::function_template_order(template_ref f, template_ref g,
         function_templates[f].parameter_count !=
             function_templates[g].parameter_count)
         return 0;
-    bool fc = template_head_constrained(function_templates[f].declaration);
-    bool gc = template_head_constrained(function_templates[g].declaration);
+    bool fc = ordering_constrained(f);
+    bool gc = ordering_constrained(g);
     if (fc && gc)
         return constraint_subsumption_order(f, g);
     return static_cast<int>(fc) - static_cast<int>(gc);
+}
+
+/* whether the template f has associated constraints ([temp.constr.decl]),
+   an implicit guide's its constructor's too */
+bool semantic_analysis::ordering_constrained(template_ref f)
+{
+    const function_template &ft = function_templates[f];
+    if (template_head_constrained(ft.declaration))
+        return true;
+    if (!ft.implicit_guide || !ft.guide_constructor)
+        return false;
+    SyntaxElement constructor(ft.guide_constructor);
+    if (constructor.is(syntax_kind::template_declaration))
+        return template_head_constrained(ft.guide_constructor) ||
+               trailing_constraint(ft.guide_constructor);
+    for (SyntaxElement c : constructor.elements())
+        if (c.is(syntax_kind::requires_clause))
+            return true;
+    return false;
 }
 
 /*
@@ -795,6 +814,22 @@ int semantic_analysis::constraint_subsumption_order(template_ref f,
             split(split, hc);
         if (SyntaxElement tc = trailing_constraint(ft.declaration))
             split(split, tc);
+        /* [over.match.class.deduct]/1.1: an implicit guide's constraints
+           are the class template's and then the constructor's */
+        if (!ft.implicit_guide || !ft.guide_constructor)
+            return;
+        SyntaxElement constructor(ft.guide_constructor);
+        if (constructor.is(syntax_kind::template_declaration)) {
+            SyntaxRef member = ft.guide_constructor;
+            if (SyntaxElement hc = head_constraint(member))
+                split(split, hc);
+            if (SyntaxElement tc = trailing_constraint(member))
+                split(split, tc);
+            return;
+        }
+        for (SyntaxElement c : constructor.elements())
+            if (c.is(syntax_kind::requires_clause) && c.size() == 2)
+                split(split, c[1]);
     };
     owned_array<atom> fa, ga;
     collect_atoms(f, fa);

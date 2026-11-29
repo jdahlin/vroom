@@ -369,6 +369,7 @@ analysis_result semantic_analysis::implicit_guide_member(template_ref ct,
     record.guide_of = ct;
     record.implicit_guide = true;
     record.explicit_guide = is_explicit;
+    record.guide_constructor = mem.index();
     record.guide_of_template =
         mem.is(syntax_kind::template_declaration) || abbreviated;
     entity_table[record.entity].type = type;
