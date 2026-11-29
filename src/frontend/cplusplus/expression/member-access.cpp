@@ -141,9 +141,11 @@ analysis_result semantic_analysis::member_access(token_index at, entity_index e,
     entity_index object_class = type_table[m.type.unqualified()].entity;
     entity_index through =
         entity_table[entity_table[e].enclosing].details().anonymous_object;
-    if (entity_table[e].nonstatic_member && through) {
+    if (entity_table[e].nonstatic_member && through &&
+        entity_table[through].nonstatic_member) {
         /* [class.union.anon]/1: a member of an anonymous union, of its
-           unnamed object */
+           unnamed object (one of a namespace or block, an anonymous union
+           variable, is the object m already) */
         VTRY(r, member_access(at, through, m));
         object_class = type_table[m.type.unqualified()].entity;
     }
@@ -244,9 +246,15 @@ analysis_result semantic_analysis::member_access(token_index at, entity_index e,
         at == overloaded_callee)
         for (entity_index o = x.details().next_overload; o;
              o = entity_table[o].details().next_overload)
-            if (entity_table[o].nonstatic_member)
+            if (entity_table[o].nonstatic_member ||
+                entity_table[o].explicit_object)
                 mixed_set = true;
-    if (x.kind == entity_kind::function && (x.nonstatic_member || mixed_set)) {
+    /* [over.match.funcs]/4 (C++23): the object expression of an explicit
+       object member function is its first argument: bound as one's
+       object is, the call turns it into the argument (call_candidates) */
+    bool explicit_object = x.kind == entity_kind::function && x.explicit_object;
+    if (x.kind == entity_kind::function &&
+        (x.nonstatic_member || mixed_set || explicit_object)) {
         /* [expr.ref]/6.3.2: "Otherwise, if E1.E2 refers to a non-static
            member function and the type of E2 is "function of
            parameter-type-list cv ref-qualifier_opt returning T", then
@@ -274,7 +282,8 @@ analysis_result semantic_analysis::member_access(token_index at, entity_index e,
             /* [dcl.fct.def.delete]/2 */
             VTRY(r, deleted_use(at, e));
         }
-        if ((m.type.cv() & ~x.member_cv) && !x.details().next_overload)
+        if ((m.type.cv() & ~x.member_cv) && !x.details().next_overload &&
+            !explicit_object)
             return ill_formed_at_token(at,
                                        "a member function can be called on "
                                        "an object expression only if its "
@@ -362,10 +371,21 @@ analysis_result semantic_analysis::implicit_member_access(token_index at,
     /* [class.union.anon]/1: a member of an anonymous union is one of the
        class whose member its unnamed object is */
     entity_index member_of = entity_table[e].enclosing;
-    while (entity_table[member_of].details().anonymous_object)
-        member_of =
-            entity_table[entity_table[member_of].details().anonymous_object]
-                .enclosing;
+    while (entity_table[member_of].details().anonymous_object) {
+        entity_index object =
+            entity_table[member_of].details().anonymous_object;
+        if (!entity_table[object].nonstatic_member) {
+            /* [class.union.anon]/1, /3: "an anonymous union variable" (of
+               a namespace, static, or of a block, automatic): the name
+               designates a member of that variable, no this needed */
+            expression_meaning variable;
+            VTRY(r, named_entity(at, object, variable, false));
+            VTRY_SET(r, member_access(at, e, variable));
+            m = variable;
+            return analysis_result::well_formed;
+        }
+        member_of = entity_table[object].enclosing;
+    }
     entity_index cls = current_class();
     if (!cls)
         cls = defining_class;

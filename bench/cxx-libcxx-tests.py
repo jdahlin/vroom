@@ -21,7 +21,7 @@ error; --bless rewrites it.
 
 Iterate with --fast (a few areas); run the whole suite every few rounds.
 """
-import argparse, json, os, re, subprocess, sys, tempfile
+import argparse, json, os, re, subprocess, sys, tempfile, threading
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
@@ -146,6 +146,12 @@ def main():
     except (OSError, ValueError):
         cache = {}
     vkey = stamp(vpp)
+    lock = threading.Lock()
+
+    def save():
+        with lock:
+            text = json.dumps(cache)
+        open(CACHE, 'w').write(text)
     tmp = tempfile.mkdtemp(prefix='libcxx-tests-')
 
     def one(src):
@@ -159,12 +165,14 @@ def main():
         if e.get('src') != tk or 'ref' not in e:
             e = {'src': tk, 'ref': build_and_run('clang', src, std, tmp, co, a.timeout)}
         if e['ref'][0] != 'PASS':
-            cache[name] = e
+            with lock:
+                cache[name] = e
             return name, ('SKIP', 'clang: ' + e['ref'][0])
         if e.get('vpp') != vkey or 'res' not in e:
             e['vpp'] = vkey
             e['res'] = build_and_run(vpp, src, std, tmp, co, a.timeout)
-        cache[name] = e
+        with lock:
+            cache[name] = e
         return name, tuple(e['res'])
 
     results = {}
@@ -174,10 +182,10 @@ def main():
             if a.v and r[0] != 'SKIP':
                 print(f'{r[0]:8} {name}  {r[1]}', flush=True)
             if (i + 1) % 500 == 0:
-                json.dump(cache, open(CACHE, 'w'))
+                save()
                 print(f'... {i + 1}/{len(tests)}', file=sys.stderr, flush=True)
     os.makedirs(os.path.dirname(CACHE), exist_ok=True)
-    json.dump(cache, open(CACHE, 'w'))
+    save()
 
     counts = Counter(r[0] for r in results.values())
     print('  '.join(f'{k} {v}' for k, v in sorted(counts.items())))

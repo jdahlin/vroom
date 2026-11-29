@@ -104,7 +104,7 @@ analysis_result semantic_analysis::capture_type(SyntaxRef at, qualified_type t,
         type = reference_to(object, false);
         return analysis_result::well_formed;
     }
-    if (!size_of_type(object))
+    if (!size_of_type(object) && !no_bytes_type(object))
         return not_supported_because(
             at, "expr.prim.lambda.capture",
             "a capture by copy of a type with no known size");
@@ -291,7 +291,7 @@ analysis_result semantic_analysis::lambda_introducer(LambdaIntroducer n,
             qualified_type type = l.enclosing_this;
             if (record.star_this) {
                 type = type_table[type.unqualified()].operand;
-                if (!size_of_type(type))
+                if (!size_of_type(type) && !no_bytes_type(type))
                     return not_supported_because(
                         n, "expr.prim.lambda.capture",
                         "a *this capture of a class with no known size");
@@ -466,7 +466,7 @@ analysis_result semantic_analysis::init_capture(InitCapture n,
         const struct type t = type_table[type.unqualified()];
         if (t.kind == type_kind::function ||
             (t.kind == type_kind::array && !by_reference) ||
-            (!by_reference && !size_of_type(type)))
+            (!by_reference && !size_of_type(type) && !no_bytes_type(type)))
             return not_supported_because(n, "expr.prim.lambda.capture",
                                          "an init-capture of a function, array "
                                          "or type with no known size");

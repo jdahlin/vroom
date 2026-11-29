@@ -160,6 +160,8 @@ struct as_context {
     /* x86-64: the next instruction, a legacy SSE one, is encoded as VEX; this
      * is its extra source register + 1 (0: not derived) */
     int x64_vex_derived;
+    /* x86: after .intel_syntax noprefix */
+    bool x64_intel_syntax;
     ElfObj *object;
     const char
         *incbin_directory; /* relative .incbin paths (NULL: process cwd) */

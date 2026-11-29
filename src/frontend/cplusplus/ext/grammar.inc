@@ -321,6 +321,9 @@ TERMINALS(clang_type_traits, "clang-type-transformation-keyword",
 /* ---- C++26's = delete ( string-literal ) (P2573R2) before C++26 ---- */
 
 PRODUCTION(clang_deleted_function_message, "function-body", "= delete ( string-literal ) ;")
+/* C++23's [[assume]] (P1774R8): its argument is an expression, not a
+   balanced-token-seq */
+PRODUCTION(clang_later_edition_features, "attribute-argument-clause", "( conditional-expression )")
 
 #undef PRODUCTION
 #undef TERMINALS

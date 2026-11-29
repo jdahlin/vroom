@@ -1154,6 +1154,9 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
                     "a defaulted copy constructor in a class with an earlier "
                     "copy or move constructor");
         x.defaulted_copy_constructor = true;
+        if (access > x.details().defaulted_constructor_access)
+            entity_table[c].set(&entity_details::defaulted_constructor_access,
+                                access);
         return analysis_result::well_formed;
     }
     /* [class.copy.ctor]/3: X(X&&) = default, the move constructor as
@@ -1166,6 +1169,9 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
                                          "a defaulted move constructor in a "
                                          "class that already declares one");
         x.defaulted_move_constructor = true;
+        if (access > x.details().defaulted_constructor_access)
+            entity_table[c].set(&entity_details::defaulted_constructor_access,
+                                access);
         return analysis_result::well_formed;
     }
     /* [dcl.fct.def.default]/2: "The type T1 of an explicitly defaulted
@@ -1821,16 +1827,36 @@ semantic_analysis::ctor_initializer(SyntaxElement list, uint32_t &built,
     }
     /* [class.base.init]/6: a delegating constructor (the sole mem-initializer
        names the constructor's own class) */
-    if (items.size() == 1 && !item_expands[0] && items[0].size() >= 2 &&
+    bool delegating_item =
+        items.size() == 1 && !item_expands[0] && items[0].size() >= 2 &&
         items[0][0].is_identifier() &&
-        tokens.identifier(items[0][0].token()) == entity_table[c].name) {
+        tokens.identifier(items[0][0].token()) == entity_table[c].name;
+    token_index delegating_id = 0;
+    if (items.size() == 1 && !item_expands[0] && items[0].size() >= 2 &&
+        !delegating_item &&
+        items[0][0].is(syntax_kind::simple_template_id,
+                       syntax_kind::class_or_decltype)) {
+        /* (the class named by its template-id, numpunct_byname<char>(...)
+           in numpunct_byname<char>'s constructor: the same type) */
+        entity_index named_class = 0;
+        VTRY(r, base_class_name(items[0][0], items[0], named_class,
+                                delegating_id));
+        delegating_item = named_class == c;
+    }
+    if (delegating_item) {
         SyntaxElement item = items[0];
-        token_index id = item[0].token();
+        token_index id = delegating_id;
+        if (item[0].is_identifier())
+            id = item[0].token();
         owned_array<expression_meaning> arguments;
         owned_array<SyntaxElement> listed_arguments;
         initialized_value value;
         SyntaxElement braced = InitializerParts::after(item, 1).braced_list();
+        /* ([class.abstract]/2: the delegation initializes the object under
+           construction, which an abstract class's constructor has: no
+           object of the class is created) */
         if (braced) {
+            scoped_value<bool> delegating(constructing_base, true);
             VTRY(r, list_initialization(braced, entity_table[c].type, true,
                                         value));
         } else {
@@ -1842,6 +1868,7 @@ semantic_analysis::ctor_initializer(SyntaxElement list, uint32_t &built,
                     item, "class.base.init",
                     "a delegating mem-initializer of an unhandled form");
             }
+            scoped_value<bool> delegating(constructing_base, true);
             VTRY(r, construct(item, entity_table[c].type, arguments, 0, value,
                               false, &listed_arguments));
         }
@@ -2880,25 +2907,15 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
              move_usable = false, move_seen = false;
         for (entity_index q = sub.details().first_constructor; q;
              q = entity_table[q].details().next_constructor) {
-            /* [class.access]/1: c a friend of k may call it, where an
-               aggregate initialization of c may not (not analysed for an
-               aggregate c; any other class initializes k in its own
-               members' context) */
             /* [class.default.ctor]/1: "A default constructor for a class X
                is a constructor of class X for which each parameter that is
                not a function parameter pack has a default argument" */
             bool is_default = type_table[entity_table[q].type.unqualified()]
                                   .parameter_count ==
                               entity_table[q].details().default_arguments;
-            /* (only a copy or move constructor, of those with parameters,
-               is one an implicit member of c calls; any other is called by
-               an expression, checked where it is) */
-            if (entity_table[q].access && grants(k, c) && !is_default &&
-                copy_or_move_constructor(k, q) && is_aggregate(c))
-                return not_supported_because(
-                    n, "class.friend",
-                    "a friend's access to a non-public subobject constructor "
-                    "in an aggregate");
+            /* [class.friend]/2: an implicit member of c is in c's context,
+               so a friend of k may call it; an aggregate initialization
+               of c is checked where it is ([dcl.init.aggr]/4) */
             bool allowed = !entity_table[q].access || grants(k, c);
             /* [class.protected]/1, [class.access.base]: a protected one is the
                derived class's to call for its base subobject */
@@ -4431,6 +4448,20 @@ analysis_result semantic_analysis::class_direct_initialization(
         return not_supported_because(
             n, "expr.type.conv",
             "a direct initialization of a class with no size");
+    /* [dcl.init]/17.6.1 (C++17): "If the initializer expression is a
+       prvalue and the cv-unqualified version of the source type is the same
+       class as the class of the destination, the initializer expression is
+       used to initialize the destination object": T(T(x)), auto(T(x)) are
+       that prvalue, whatever T's copy and move constructors are */
+    if (arguments.size() == 1 && arguments[0].node &&
+        arguments[0].category == value_category::prvalue &&
+        tokens.files.behavior.edition >= standard_edition::cplusplus_17 &&
+        arguments[0].type.unqualified() == type.unqualified() &&
+        !(written_arguments &&
+          (*written_arguments)[0].is(syntax_kind::braced_init_list))) {
+        m = arguments[0];
+        return analysis_result::well_formed;
+    }
     if (arguments.size() == 1 && arguments[0].node &&
         tokens.files.behavior.edition >= standard_edition::cplusplus_17 &&
         type_table[arguments[0].type.unqualified()].kind ==

@@ -222,9 +222,17 @@ semantic_analysis::braced_assignment(SyntaxRef n, preprocessing_op_or_punc op,
                           "no operator function for a compound assignment to "
                           "a class",
                           "over.match.oper");
-    return not_supported_because(
-        n, "over.match.oper",
-        "a braced assignment with no handled operator function");
+    /* [expr.ass]/8: x = {v} is x.operator=({v}); no declared operator= takes
+       the list, so the implicit copy or move assignment operator does, its
+       parameter initialized from the list ([over.ics.list]/7, a constructor
+       of the class): the temporary the list initializes is assigned */
+    expression_meaning right;
+    right.type = qualified_type::make(left.type.unqualified(), cv_none);
+    initialized_value value;
+    VTRY(listed, list_initialization(n[2], right.type, false, value));
+    right.category = value_category::prvalue;
+    right.node = value.node;
+    return assignment_of(n, n[1].token(), op, n[0], n[2], left, right, m);
 }
 
 /* [expr.ass] of the analysed operands: the operator function the overload

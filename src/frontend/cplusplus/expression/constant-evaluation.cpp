@@ -96,6 +96,7 @@ constexpr const char modify_outside_object[] =
 constexpr const char read_volatile_object[] =
     "read of volatile object is not allowed in a constant "
     "expression";
+constexpr const char assumption_false[] = "assumption evaluated to false";
 constexpr const char variable_initializer[] =
     "initializer of variable is not a constant expression";
 constexpr const char read_non_const_variable[] =
@@ -1111,48 +1112,6 @@ bool semantic_analysis::place_read_only(const constant_evaluation &state,
     return state.objects[place].read_only;
 }
 
-/* [dcl.init.string]/1: "Successive characters of the value of the
-   string-literal initialize the elements of the array", /3: those left
-   are zero-initialized: the array made at place from the literal node
-   init */
-constness semantic_analysis::evaluate_string_initialization(
-    constant_evaluation &state, uint32_t init, const struct type &array,
-    bool read_only, uint32_t place)
-{
-    fundamental_type f = evaluated_type(array.operand);
-    if (!array.bound_known || array.bound > constant_full_expression_limit ||
-        f == fundamental_type::none)
-        return CONST_UNKNOWN;
-    const uint32_t *units = tokens.files.phase7().string_code_units();
-    const literal_value &lit =
-        tokens.files.value_of(tokens[semantics[init].at]);
-    uint32_t count = static_cast<uint32_t>(array.bound);
-    const constant_value held = place_value(state, place);
-    uint32_t first = static_cast<uint32_t>(state.elements.size());
-    bool again = held.kind == constant_value_kind::array &&
-                 held.count == count &&
-                 held.first + count <= state.elements.size();
-    if (again)
-        first = held.first;
-    for (uint32_t i = 0; i < count; i++) {
-        uint32_t u = 0;
-        if (i < lit.string_length)
-            u = units[lit.string_offset + i];
-        if (again) {
-            state.elements[first + i] = value_of(f, u);
-        } else {
-            state.elements.append(value_of(f, u));
-            state.element_read_only.append(read_only);
-        }
-    }
-    constant_value a;
-    a.kind = constant_value_kind::array;
-    a.first = first;
-    a.count = count;
-    place_value(state, place) = a;
-    return constness::constant;
-}
-
 /*
  * [dcl.init]/7: the object of type t at place initialized by init: a
  * scalar by an expression or zero ([dcl.init]/6); an array or an
@@ -1289,10 +1248,38 @@ constness semantic_analysis::evaluate_initialization(constant_evaluation &state,
                 return c;
             return evaluate_construct(state, init, place);
         }
-        if (k == semantic_kind::string_literal &&
-            record.kind == type_kind::array)
-            return evaluate_string_initialization(state, init, record,
-                                                  read_only, place);
+        if (k == semantic_kind::string_literal && !c_entity) {
+            /* [dcl.init.string]/1: "An array of ordinary character type
+               ... may be initialized by an ordinary string-literal":
+               "successive characters of the string-literal initialize the
+               elements of the array", the elements the literal does not
+               reach are zero-initialized (/3) */
+            fundamental_type unit = evaluated_type(record.operand);
+            if (unit == fundamental_type::none)
+                return CONST_UNKNOWN;
+            uint32_t object = 0;
+            constness c = evaluate_object(state, init, object);
+            if (c != constness::constant)
+                return c;
+            const constant_value literal = state.objects[object].value;
+            if (literal.kind != constant_value_kind::array ||
+                literal.first + literal.count > state.elements.size())
+                return CONST_UNKNOWN;
+            uint32_t first = static_cast<uint32_t>(state.elements.size());
+            for (uint32_t i = 0; i < count; i++) {
+                constant_value element = value_of(unit, 0);
+                if (i < literal.count)
+                    element = state.elements[literal.first + i];
+                state.elements.append(element);
+                state.element_read_only.append(read_only);
+            }
+            constant_value whole;
+            whole.kind = constant_value_kind::array;
+            whole.first = first;
+            whole.count = count;
+            place_value(state, place) = whole;
+            return constness::constant;
+        }
         if (k != semantic_kind::initializer_list) {
             /* a copy of a class object ([class.copy.ctor]/14) or a value
                a call returned; a string literal: not modelled */
@@ -1944,6 +1931,17 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             if (state.reading && unusable_object_read(state, w))
                 return CONST_NOT_CONSTANT_NOTE(
                     rule_note::read_non_constexpr_variable);
+            /* [expr.const]/13: the address of a member of a static object */
+            expression_meaning address;
+            address.type =
+                qualified_type::make(type_table.pointer_to(x.type), cv_none);
+            address.category = value_category::prvalue;
+            address.evaluation = constness::unknown;
+            uint32_t address_tree =
+                expression_node(semantic_kind::address, address, x.at, node);
+            if (designate_static_part(state, whole, object, address_tree,
+                                      x.entity_b()))
+                return constness::constant;
             /* (a variable's own declaration, which left its value unknown,
                is the reason; a temporary has none) */
             if (w.entity && entity_table[w.entity].holder)
@@ -2040,7 +2038,10 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         if (c != constness::constant)
             return c;
         if (k == conversion_kind::derived_to_base)
-            return base_subobject_place(state, from, x.entity_b(), object);
+            return base_subobject_place(
+                state, from, x.entity_b(), object,
+                qualified_type::make(type_table.pointer_to(x.type), cv_none),
+                x.at);
         return derived_object_place(state, from, x.entity_b(), object);
     }
     case semantic_kind::construct: {
@@ -2128,10 +2129,14 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                 return constness::constant;
             }
         }
-        fundamental_type t = evaluated_type(semantics[x.a].type);
+        /* [ext:clang_atomic] an _Atomic(T) member is assigned as T is (a
+           mem-initializer of std::atomic's storage) */
+        qualified_type assigned = semantics[x.a].type;
+        if (type_table[assigned.unqualified()].kind == type_kind::atomic)
+            assigned = type_table[assigned.unqualified()].operand;
+        fundamental_type t = evaluated_type(assigned);
         if (t == fundamental_type::none &&
-            type_table[semantics[x.a].type.unqualified()].kind ==
-                type_kind::pointer) {
+            type_table[assigned.unqualified()].kind == type_kind::pointer) {
             /* [expr.ass]/2 on a pointer: the pointer assigned; [expr.add]/4
                for `p += n` and `p -= n` ("E1 = E1 op E2") */
             preprocessing_op_or_punc op =
@@ -2168,7 +2173,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             /* [class.copy.assign]/10: the implicit copy and move
                assignment of a class assigns its members, an array's
                elements, one by one */
-            type_kind tk = type_table[semantics[x.a].type.unqualified()].kind;
+            type_kind tk = type_table[assigned.unqualified()].kind;
             if (static_cast<preprocessing_op_or_punc>(x.op) !=
                     preprocessing_op_or_punc::EQUAL ||
                 (tk != type_kind::class_type && tk != type_kind::array) ||
@@ -2571,13 +2576,53 @@ constness semantic_analysis::evaluate_read(constant_evaluation &state,
     return constness::constant;
 }
 
+/* [expr.const]/13: a member or base class subobject of an object of static
+   storage duration that is not usable in constant expressions is designated,
+   none of it read: its address is a constant whatever the object's value.
+   Another object, opaque as the whole, stands for it. */
+bool semantic_analysis::designate_static_part(constant_evaluation &state,
+                                              uint32_t whole, uint32_t &part,
+                                              uint32_t address_tree,
+                                              entity_index key)
+{
+    if (state.reading || state.writing || state.member_call_object ||
+        (whole & element_place) || whole >= state.objects.size())
+        return false;
+    const auto &w = state.objects[whole];
+    if (!w.opaque)
+        return false;
+    if (!w.static_part && !(w.entity && !entity_table[w.entity].automatic &&
+                            !entity_table[w.entity].constexpr_ &&
+                            w.entity != state.initialized_variable &&
+                            !entity_table[w.entity].nonstatic_member))
+        return false;
+    for (size_t i = 0; i < state.objects.size(); i++)
+        if (state.objects[i].static_part && state.objects[i].part_of == whole &&
+            state.objects[i].part_key == key) {
+            part = static_cast<uint32_t>(i);
+            return true;
+        }
+    constant_evaluation::object p;
+    p.read_only = w.read_only;
+    p.opaque = true;
+    p.unusable = w.unusable;
+    p.outside = w.outside;
+    p.static_unusable = w.static_unusable;
+    p.static_part = true;
+    p.tree = address_tree;
+    p.part_of = whole;
+    p.part_key = key;
+    part = static_cast<uint32_t>(state.objects.size());
+    append_object(state, p);
+    return true;
+}
+
 /* [class.derived]/2: the place of the base class subobject base inside
    the class object at place (the subobjects with data are members of
    the class, base-clause.cpp), or unknown: an empty base has none */
-constness
-semantic_analysis::base_subobject_place(const constant_evaluation &state,
-                                        uint32_t place, entity_index base,
-                                        uint32_t &out) const
+constness semantic_analysis::base_subobject_place(
+    constant_evaluation &state, uint32_t place, entity_index base,
+    uint32_t &out, qualified_type pointer_type, token_index at)
 {
     if (!base)
         return CONST_UNKNOWN;
@@ -2595,6 +2640,45 @@ semantic_analysis::base_subobject_place(const constant_evaluation &state,
         out = place;
         return constness::constant;
     }
+    /* ([conv.ptr]/3: the pointer to the member converted to the base) */
+    uint32_t converted_tree = 0;
+    uint32_t source_tree = 0;
+    if (!(place & element_place) && place < state.objects.size())
+        source_tree = state.objects[place].tree;
+    /* (a static variable itself: `&x`) */
+    if (!source_tree && !(place & element_place) &&
+        place < state.objects.size() && state.objects[place].entity &&
+        !state.objects[place].frame && state.objects[place].opaque) {
+        const entity &variable = entity_table[state.objects[place].entity];
+        if (variable.kind == entity_kind::variable && !variable.automatic &&
+            !variable.nonstatic_member) {
+            expression_meaning named;
+            named.type = variable.type;
+            named.category = value_category::lvalue;
+            named.entity = state.objects[place].entity;
+            uint32_t node = expression_node(semantic_kind::entity, named, at,
+                                            named.entity.index());
+            expression_meaning address;
+            address.type = qualified_type::make(
+                type_table.pointer_to(variable.type), cv_none);
+            address.category = value_category::prvalue;
+            address.evaluation = constness::unknown;
+            source_tree =
+                expression_node(semantic_kind::address, address, at, node);
+        }
+    }
+    if (source_tree) {
+        expression_meaning converted_pointer;
+        converted_pointer.type = pointer_type;
+        converted_pointer.category = value_category::prvalue;
+        converted_pointer.evaluation = constness::unknown;
+        converted_tree = expression_node(
+            semantic_kind::conversion, converted_pointer, at, source_tree, 0,
+            static_cast<uint8_t>(conversion_kind::derived_to_base));
+        semantics[converted_tree].set_entity_b(base);
+    }
+    if (designate_static_part(state, place, out, converted_tree, base))
+        return constness::constant;
     const constant_value &o = place_value(state, place);
     if (o.kind != constant_value_kind::class_object || !o.designator)
         return CONST_UNKNOWN;
@@ -2664,8 +2748,9 @@ semantic_analysis::derived_object_place(const constant_evaluation &state,
 /* [conv.ptr]/3, [expr.static.cast]/11: the pointer p converted to the
    base class subobject (to_base) or back to the class object holding it */
 constness semantic_analysis::convert_base_pointer(
-    const constant_evaluation &state, bool to_base, entity_index base,
-    const constant_value &p, constant_value &v) const
+    constant_evaluation &state, bool to_base, entity_index base,
+    const constant_value &p, constant_value &v, qualified_type pointer_type,
+    token_index at)
 {
     if (p.kind != constant_value_kind::pointer)
         return CONST_UNKNOWN;
@@ -2678,7 +2763,7 @@ constness semantic_analysis::convert_base_pointer(
         return c;
     uint32_t moved = 0;
     if (to_base)
-        c = base_subobject_place(state, place, base, moved);
+        c = base_subobject_place(state, place, base, moved, pointer_type, at);
     else
         c = derived_object_place(state, place, base, moved);
     if (c != constness::constant)
@@ -3254,6 +3339,16 @@ constness semantic_analysis::evaluate_pointer_binary(constant_evaluation &state,
         }
         return CONST_NOT_CONSTANT;
     }
+    /* a designated member of a static object (designate_static_part) has
+       no address of its own here: where it lies among the others is
+       not known */
+    if (p.count && q.count && p.first != q.first) {
+        uint32_t places[2] = {p.first, q.first};
+        for (uint32_t place : places)
+            if (!(place & element_place) && place < state.objects.size() &&
+                state.objects[place].static_part)
+                return CONST_UNKNOWN;
+    }
     if (!p.count || !q.count) {
         /* [expr.eq]/3: null pointers compare equal; a pointer to an object
            is not null */
@@ -3570,7 +3665,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
                 return c;
             return convert_base_pointer(state,
                                         k == conversion_kind::derived_to_base,
-                                        x.entity_b(), p, v);
+                                        x.entity_b(), p, v, x.type, x.at);
         }
         /* [expr.const]/5.15 (n4861 numbering): "a reinterpret_cast"; an
            integer converted to a pointer is its conversion ([expr.reinterpret.cast]/5),
@@ -5240,10 +5335,12 @@ constness semantic_analysis::evaluate_spaceship(
 }
 
 constness semantic_analysis::evaluate_variable(qualified_type t, uint32_t init,
-                                               token_index at, uint32_t &value)
+                                               token_index at, uint32_t &value,
+                                               entity_index variable)
 {
     value = 0;
     constant_evaluation state;
+    state.initialized_variable = variable;
     constant_evaluation::object o;
     append_object(state, o);
     constness c = evaluate_initialization(state, t, init, false, 0);
@@ -5258,6 +5355,12 @@ constness semantic_analysis::evaluate_variable(qualified_type t, uint32_t init,
         c = permitted_result(state, state.objects[0].value);
     if (c == constness::constant)
         value = value_tree(state, t, state.objects[0].value, at);
+    /* a member of a static object designated, and no data for it: lowering
+       would have none either */
+    if (c == constness::constant && !value)
+        for (const auto &made : state.objects)
+            if (made.static_part)
+                return CONST_UNKNOWN;
     return c;
 }
 
@@ -5336,6 +5439,10 @@ constness semantic_analysis::permitted_result(const constant_evaluation &state,
     }
     if (place >= state.objects.size() || state.objects[place].frame)
         return CONST_UNKNOWN;
+    /* a designated member of a static object that has no tree of its
+       address: lowering has no data for it */
+    if (state.objects[place].static_part && !state.objects[place].tree)
+        return CONST_UNKNOWN;
     /* [expr.const]/13.1 (/11.1 before C++23): a temporary the evaluation made
        is an object of automatic storage duration, whose address (a reference
        is one) a constant expression's result is not */
@@ -5400,6 +5507,11 @@ uint32_t semantic_analysis::pointer_tree(const constant_evaluation &state,
         if (v.first >= state.objects.size() || v.extent)
             return 0;
         const constant_evaluation::object &o = state.objects[v.first];
+        /* a designated member of a static object: the tree of its address
+           when it is a pointer of the type asked for */
+        if (o.static_part && o.tree &&
+            semantics[o.tree].type.unqualified() == t.unqualified())
+            return o.tree;
         if (!o.entity || o.frame)
             return 0;
         /* [conv.func]/1: a function's address (a lambda's __invoke, which
@@ -5509,10 +5621,16 @@ uint32_t semantic_analysis::value_tree(const constant_evaluation &state,
                                        qualified_type t,
                                        const constant_value &v, token_index at)
 {
+    /* [ext:clang_atomic] _Atomic(T) holds a T's value */
+    if (type_table[t.unqualified()].kind == type_kind::atomic)
+        return value_tree(state, type_table[t.unqualified()].operand, v, at);
     expression_meaning m;
     m.type = qualified_type::make(t.unqualified(), cv_none);
     m.category = value_category::prvalue;
     m.evaluation = constness::constant;
+    /* [ext:clang_atomic] an _Atomic(T) object holds its T value as data */
+    if (type_table[t.unqualified()].kind == type_kind::atomic)
+        return value_tree(state, type_table[t.unqualified()].operand, v, at);
     if (is_value(v)) {
         fundamental_type f = evaluated_type(t);
         if (f == fundamental_type::none)
@@ -5674,6 +5792,22 @@ constness semantic_analysis::evaluate_statement(constant_evaluation &state,
     switch (x.kind) {
     case semantic_kind::null_statement:
         return c;
+    case semantic_kind::assume_statement: {
+        /* [ext:clang_later_edition_features] (C++23's dcl.attr.assume/2): "If the converted expression would evaluate
+           to false at the point where the assume-attribute appears, the
+           behavior is undefined": not a constant expression
+           ([expr.const]/5.8).  An expression the evaluation cannot follow
+           is an assumption not checked (code never evaluates it) */
+        if (tokens.files.behavior.microsoft_compatibility)
+            /* [impl.clang] clang does not check assumptions in
+               -fms-compatibility mode (MSVC's __assume does not) */
+            return constness::constant;
+        constant_value value;
+        c = evaluate_condition(state, x.a, value);
+        if (c == constness::constant && value.integer == 0)
+            return CONST_NOT_CONSTANT_NOTE(rule_note::assumption_false);
+        return constness::constant;
+    }
     case semantic_kind::block:
     case semantic_kind::declarations: {
         checked_span<const uint32_t> items = semantics.items(x.first);

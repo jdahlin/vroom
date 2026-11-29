@@ -10,6 +10,39 @@
 #include "x64as.h"
 #include "common/bytes.h"
 
+/* jrcxz, jecxz and loop: an 8-bit displacement only */
+static int x64_short_branch(as_context *a, const char *mn, as_value target)
+{
+    static const struct {
+        const char *name;
+        uint8_t address32, opcode;
+    } branches[] = {
+        {"jrcxz", 0, 0xe3},  {"jecxz", 1, 0xe3}, {"loop", 0, 0xe2},
+        {"loope", 0, 0xe1},  {"loopz", 0, 0xe1}, {"loopne", 0, 0xe0},
+        {"loopnz", 0, 0xe0},
+    };
+
+    for (const auto &branch : branches) {
+        if (strcmp(mn, branch.name))
+            continue;
+        uint32_t fragment = a->fragment_current;
+        size_t length = 2 + (size_t)branch.address32;
+
+        elf_code(a->object, fragment);
+        uint64_t offset = elf_frag(a->object, fragment)->size;
+        uint8_t *p = elf_grow(a->object, fragment, length);
+
+        p[0] = 0x67;
+        p[branch.address32] = branch.opcode;
+        p[length - 1] = 0;
+        target.c -= 1;
+        elf_fixup(a->object, fragment, offset + length - 1, p + length - 1,
+                  R_X86_64_PC8, target);
+        return 0;
+    }
+    return X64_NEXT;
+}
+
 VPRIV int x64_i_jump(as_context *a, char *mn, XOp *o, int nops)
 {
     char stem[32];
@@ -17,6 +50,12 @@ VPRIV int x64_i_jump(as_context *a, char *mn, XOp *o, int nops)
 
     (void)a, (void)mn, (void)o, (void)nops, (void)stem, (void)sz, (void)cc;
     /* ---- jumps, calls ---- */
+    if (nops == 1 && (*mn == 'j' || *mn == 'l')) {
+        int r = x64_short_branch(a, mn, o[0].v);
+
+        if (r != X64_NEXT)
+            return r;
+    }
     if (mn[0] == 'j' && nops == 1) {
         const char *c = mn + 1;
 
@@ -548,9 +587,11 @@ VPRIV int x64_i_int(as_context *a, char *mn, XOp *o, int nops)
             }
             if (!strcmp(m, "xchg") && nops == 2) {
                 int z = x64_size(a, sz, &o[0], &o[1]);
-                XOp *r = o[0].kind == XK_REG ? &o[0] : &o[1],
-                    *x = o[0].kind == XK_REG ? &o[1] : &o[0];
+                /* MC: ModRM.reg is the second register, or the one that is */
+                XOp *r = &o[1], *x = &o[0];
 
+                if (r->kind != XK_REG)
+                    r = &o[0], x = &o[1];
                 if (x->kind == XK_EXPR)
                     x->kind = XK_MEM;
                 if (z != 1 && x->kind == XK_REG &&
@@ -756,4 +797,175 @@ int as_x64_condition(as_context *a, enum X64ConditionOp op, int condition,
         as_dwarf_row_emit(a);
     a->x64_operand_size = 0;
     return x64_condition_encode(a, condition, size, operands, op);
+}
+
+/* ---- BMI1, BMI2 (VEX on general registers), ADX and MOVBE ---- */
+
+/* How a VEX instruction's AT&T operands fill ModRM and VEX.vvvv. */
+enum X64BmiForm {
+    X64_BMI_SOURCES,   /* r/m, vvvv, reg (andn, mulx, pdep, pext) */
+    X64_BMI_COUNT,     /* vvvv, r/m, reg (bzhi, bextr, shlx, shrx, sarx) */
+    X64_BMI_GROUP,     /* r/m, vvvv; the digit in ModRM.reg (blsi ...) */
+    X64_BMI_IMMEDIATE, /* imm8, r/m, reg (rorx) */
+};
+
+struct X64Bmi {
+    const char *name;
+    enum X64BmiForm form;
+    uint8_t map, prefix, opcode, digit;
+};
+
+static const struct X64Bmi x64_bmi_instructions[] = {
+    {"andn", X64_BMI_SOURCES, 0x38, 0, 0xf2, 0},
+    {"mulx", X64_BMI_SOURCES, 0x38, 0xf2, 0xf6, 0},
+    {"pdep", X64_BMI_SOURCES, 0x38, 0xf2, 0xf5, 0},
+    {"pext", X64_BMI_SOURCES, 0x38, 0xf3, 0xf5, 0},
+    {"bzhi", X64_BMI_COUNT, 0x38, 0, 0xf5, 0},
+    {"bextr", X64_BMI_COUNT, 0x38, 0, 0xf7, 0},
+    {"shlx", X64_BMI_COUNT, 0x38, 0x66, 0xf7, 0},
+    {"sarx", X64_BMI_COUNT, 0x38, 0xf3, 0xf7, 0},
+    {"shrx", X64_BMI_COUNT, 0x38, 0xf2, 0xf7, 0},
+    {"blsr", X64_BMI_GROUP, 0x38, 0, 0xf3, 1},
+    {"blsmsk", X64_BMI_GROUP, 0x38, 0, 0xf3, 2},
+    {"blsi", X64_BMI_GROUP, 0x38, 0, 0xf3, 3},
+    {"rorx", X64_BMI_IMMEDIATE, 0x3a, 0xf2, 0xf0, 0},
+};
+
+/* mn is name, with no suffix or the one of a 32- or 64-bit operation: that
+ * size, from the suffix or else from the register operand reg; 0 otherwise */
+static int x64_name_size(const char *mn, const char *name, const XOp *reg)
+{
+    size_t n = strlen(name);
+
+    if (strncmp(mn, name, n))
+        return 0;
+    if (!mn[n]) {
+        if (opsize(reg) == 4 || opsize(reg) == 8)
+            return opsize(reg);
+        return 0;
+    }
+    if (mn[n + 1] || (mn[n] != 'l' && mn[n] != 'q') ||
+        opsize(reg) != sfxsize(mn[n]))
+        return 0;
+    return sfxsize(mn[n]);
+}
+
+static bool x64_is_general(const XOp *o, int size)
+{
+    return o->kind == XK_REG && o->cls == XR_GPR && o->size == size;
+}
+
+/* o as a ModRM.rm operand of a size-byte operation */
+static bool x64_general_or_memory(XOp *o, int size)
+{
+    if (o->kind == XK_EXPR)
+        o->kind = XK_MEM;
+    return o->kind == XK_MEM || x64_is_general(o, size);
+}
+
+static int x64_bmi_vex(as_context *a, const struct X64Bmi *in, int size, XOp *o)
+{
+    uint8_t opcode[3] = {0x0f, in->map, in->opcode};
+    XForm f = F(.w = size == 8, .opsz16 = in->prefix == 0x66, .op = opcode,
+                .nop = 3, .vex = 1);
+    XOp *rm = &o[0], *extra = NULL, *reg = NULL;
+
+    if (in->prefix != 0x66)
+        f.rep = in->prefix;
+    switch (in->form) {
+    case X64_BMI_SOURCES:
+        extra = &o[1], reg = &o[2];
+        break;
+    case X64_BMI_COUNT:
+        extra = &o[0], rm = &o[1], reg = &o[2];
+        break;
+    case X64_BMI_GROUP:
+        extra = &o[1];
+        break;
+    case X64_BMI_IMMEDIATE: {
+        int64_t value = 0;
+
+        rm = &o[1], reg = &o[2];
+        if (o[0].kind != XK_IMM)
+            return as_error_report(a, "invalid operand for instruction");
+        f.isz = 1;
+        x64_imm(a, &o[0], &f, &value);
+        f.imm = value;
+        break;
+    }
+    }
+    if (!x64_general_or_memory(rm, size) ||
+        (extra && !x64_is_general(extra, size)) ||
+        (reg && !x64_is_general(reg, size)))
+        return as_error_report(a, "invalid operand for instruction");
+    f.rm = rm;
+    f.reg = in->digit;
+    if (reg)
+        f.reg = reg->reg;
+    if (extra)
+        f.vvvv = extra->reg;
+    return x64_emit(a, &f);
+}
+
+/* adcx/adox r/m, reg: 66/f3 0f 38 f6 */
+static int x64_adx(as_context *a, int prefix, int size, XOp *o)
+{
+    uint8_t opcode[3] = {0x0f, 0x38, 0xf6};
+    XForm f = F(.w = size == 8, .opsz16 = prefix == 0x66, .op = opcode,
+                .nop = 3, .reg = o[1].reg, .rm = &o[0]);
+
+    if (prefix != 0x66)
+        f.rep = prefix;
+    if (!x64_general_or_memory(&o[0], size))
+        return as_error_report(a, "invalid operand for instruction");
+    return x64_emit(a, &f);
+}
+
+/* movbe[wlq] m, reg (0f 38 f0) and reg, m (f1) */
+static int x64_movbe(as_context *a, const char *suffix, XOp *o)
+{
+    uint8_t opcode[3] = {0x0f, 0x38, 0xf0};
+    XOp *memory = &o[0], *reg = &o[1];
+
+    if (o[0].kind == XK_REG) {
+        reg = &o[0], memory = &o[1];
+        opcode[2] = 0xf1;
+    }
+    if (memory->kind == XK_EXPR)
+        memory->kind = XK_MEM;
+    int size = opsize(reg);
+
+    if (memory->kind != XK_MEM || size < 2 ||
+        (*suffix && (suffix[1] || sfxsize(*suffix) != size)))
+        return as_error_report(a, "invalid operand for instruction");
+    return x64_emit_form(a, F(.w = size == 8, .opsz16 = size == 2, .op = opcode,
+                              .nop = 3, .reg = reg->reg, .rm = memory));
+}
+
+VPRIV int x64_i_bmi(as_context *a, char *mn, XOp *o, int nops)
+{
+    if (nops == 2 && !strncmp(mn, "movbe", 5))
+        return x64_movbe(a, mn + 5, o);
+    if (nops == 2) {
+        int size = x64_name_size(mn, "adcx", &o[1]);
+
+        if (size)
+            return x64_adx(a, 0x66, size, o);
+        size = x64_name_size(mn, "adox", &o[1]);
+        if (size)
+            return x64_adx(a, 0xf3, size, o);
+    }
+    for (const struct X64Bmi &in : x64_bmi_instructions) {
+        int operands = 3;
+
+        if (in.form == X64_BMI_GROUP)
+            operands = 2;
+        if (nops != operands)
+            continue;
+        int size = x64_name_size(mn, in.name, &o[nops - 1]);
+
+        if (size)
+            return x64_bmi_vex(a, &in, size, o);
+    }
+    return X64_NEXT;
 }

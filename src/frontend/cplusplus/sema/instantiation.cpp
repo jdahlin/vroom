@@ -370,10 +370,16 @@ void semantic_analysis::use_ill_formed(SyntaxRef d)
 {
     /* (the declaration under analysis, a constexpr specialization's
        definition instantiated at its use: ill-formed when it ends) */
-    if (analysing && analysing->node == d)
+    if (analysing && (analysing->node == d ||
+                      (analysing->node.first_token() <= d.first_token() &&
+                       d.end_token() <= analysing->node.end_token())))
         analysing->recovered = true;
+    /* (d is a member function's definition inside a class: the class's
+       declaration, the one that holds it, is the use that [impl.clang] rejects) */
     for (analysed_declaration &x : declarations)
-        if (x.node == d && x.result == analysis_result::well_formed)
+        if (x.result == analysis_result::well_formed &&
+            (x.node == d || (x.node.first_token() <= d.first_token() &&
+                             d.end_token() <= x.node.end_token())))
             x.result = analysis_result::ill_formed;
 }
 
@@ -980,6 +986,86 @@ void semantic_analysis::complete_instantiation(entity_index c)
     define_class_outside(instantiations.at_index(index).lazy_at, index, done);
 }
 
+/* whether a type template argument of the specialization is a class whose
+   member-specification is being analysed */
+bool semantic_analysis::argument_being_defined(
+    entity_index specialization) const
+{
+    if (!entity_table[specialization].instantiation)
+        return false;
+    const instantiation_record &record = instantiations.at_index(
+        entity_table[specialization].instantiation.index());
+    for (uint32_t i = 0; i < record.argument_count; i++) {
+        const template_argument &a =
+            template_arguments[record.first_argument + i];
+        if (a.kind != template_argument::kind_t::type)
+            continue;
+        const struct type &t = type_table[a.type.unqualified()];
+        if (t.kind == type_kind::class_type &&
+            entity_table[t.entity].kind == entity_kind::class_type &&
+            entity_table[t.entity].defined &&
+            !entity_table[t.entity].details().size)
+            return true;
+    }
+    return false;
+}
+
+/* whether the class-specifier's tokens hold c's name directly before
+   another identifier, as the declaration of an object of the current
+   instantiation does (struct division { big quotient; };) */
+bool semantic_analysis::declares_object_of(SyntaxRef specifier,
+                                           entity_index c) const
+{
+    uint32_t name = entity_table[c].name;
+    for (token_index t = specifier.first_token(); t + 1 < specifier.end_token();
+         t++)
+        if (tokens[t].kind == token_kind::identifier &&
+            tokens.identifier(t) == name &&
+            tokens[t + 1].kind == token_kind::identifier)
+            return true;
+    return false;
+}
+
+void semantic_analysis::define_deferred_member_classes(
+    entity_index specialization)
+{
+    owned_array<entity_index> members;
+    for (const deferred_member_class &d : deferred_member_classes)
+        if (entity_table[d.member].enclosing == specialization)
+            members.append(d.member);
+    for (entity_index member : members)
+        define_deferred_member_class(member);
+}
+
+/*
+ * [temp.inst]/2: the definition of a member class that was only declared
+ * with its specialization, where it must be complete: analysed in the
+ * specialization's scope, once no argument is being defined any more.  A
+ * failure leaves the class incomplete, the use's to report.
+ */
+bool semantic_analysis::define_deferred_member_class(entity_index c)
+{
+    size_t at = 0;
+    while (at < deferred_member_classes.size() &&
+           deferred_member_classes[at].member != c)
+        at++;
+    if (at == deferred_member_classes.size())
+        return false;
+    const deferred_member_class d = deferred_member_classes[at];
+    entity_index outer = entity_table[c].enclosing;
+    if (argument_being_defined(outer))
+        return true;
+    deferred_member_classes[at] =
+        deferred_member_classes[deferred_member_classes.size() - 1];
+    deferred_member_classes.resize(deferred_member_classes.size() - 1);
+    instantiation_context context;
+    enter_instantiation(context, outer, d.declaration);
+    type_index type = 0;
+    class_specifier(ClassSpecifier(d.specifier), type);
+    leave_instantiation(context);
+    return true;
+}
+
 /*
  * [temp.inst]/2: a member class of a class template specialization that the
  * template declares and defines outside it (template<class T> struct
@@ -990,6 +1076,8 @@ void semantic_analysis::complete_instantiation(entity_index c)
  */
 void semantic_analysis::complete_member_class(entity_index c)
 {
+    if (define_deferred_member_class(c))
+        return;
     entity_index outer = entity_table[c].enclosing;
     if (!outer || entity_table[outer].kind != entity_kind::class_type ||
         !entity_table[outer].instantiation)
@@ -1224,7 +1312,7 @@ analysis_result semantic_analysis::defer_or_define_member(uint32_t m,
                                   tokens.identifier(name));
         if (v && entity_table[v].kind == entity_kind::variable &&
             (entity_table[v].constexpr_ ||
-             (entity_table[v].type.cv() & cv_const)))
+             (cv_of(type_table, entity_table[v].type) & cv_const)))
             now = true;
     }
     if (now) {
@@ -1253,7 +1341,8 @@ semantic_analysis::member_definition_name(const template_member_definition &o)
    definitions waiting for it are made now; [temp.expl.spec]/7: an explicit
    specialization of it replaces them (define false) */
 void semantic_analysis::define_waiting_members(entity_index scope,
-                                               token_index name, bool define)
+                                               token_index name, bool define,
+                                               uint32_t operator_id)
 {
     size_t count = postponed_bodies.size();
     for (size_t i = 0; i < count; i++) {
@@ -1263,10 +1352,18 @@ void semantic_analysis::define_waiting_members(entity_index scope,
             continue;
         token_index n = member_definition_name(
             template_member_definitions[b.member_definition - 1]);
-        /* (only the definitions of that member: one whose name is not a
-           token, an operator's or a conversion's, is no member so named) */
-        if (!n || tokens.identifier(n) != tokens.identifier(name))
+        /* [over.oper]/1: an operator function is named by its operator
+           (operator_id), which the definition's tokens give */
+        if (operator_id) {
+            if (member_definition_lookup_id(
+                    template_member_definitions[b.member_definition - 1], n) !=
+                operator_id)
+                continue;
+        } else if (!n || tokens.identifier(n) != tokens.identifier(name)) {
+            /* (only the definitions of that member: one whose name is not a
+               token, a conversion's, is no member so named) */
             continue;
+        }
         postponed_bodies[i].c = 0;
         if (define)
             define_template_member(b.member_definition - 1, b.instantiation,
@@ -1782,6 +1879,7 @@ analysis_result semantic_analysis::declare_specialization(
     /* a member function template's specialization: a member function of
        its class ([temp.mem]) */
     entity_table[e].nonstatic_member = t.nonstatic_member;
+    entity_table[e].explicit_object = t.explicit_object;
     entity_table[e].member_cv = t.member_cv;
     entity_table[e].access = t.access;
     entity_table[e].special = t.special;

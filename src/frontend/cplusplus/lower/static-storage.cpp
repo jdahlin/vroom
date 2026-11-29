@@ -450,7 +450,15 @@ bool c_lowering::global_initializer(entity_index e, bool only_destroy)
     bool member_of_specialization =
         x.instantiation ||
         (x.enclosing && analysis.entity_table[x.enclosing].instantiation);
-    if (!x.constexpr_ || only_destroy)
+    if (x.details().gnu_priority) {
+        /* [ext:gnu_attributes] init_priority(N): [impl.clang] the
+           variable's function is called by the function of its priority
+           (dynamic_initialization) */
+        prioritized_initializer p;
+        p.priority = x.details().gnu_priority;
+        p.call = called;
+        prioritized_initializers.append(p);
+    } else if (!x.constexpr_ || only_destroy)
         initializers.append(called);
     else if (member_of_specialization)
         constant_member_initializers.append(called);
@@ -461,6 +469,50 @@ bool c_lowering::global_initializer(entity_index e, bool only_destroy)
 
 bool c_lowering::dynamic_initialization()
 {
+    /* [ext:gnu_attributes] init_priority: [impl.clang] one function per
+       priority, _GLOBAL__I_ and the priority in six digits, an entry of
+       .init_array.<priority>, before the file's own; those of a smaller
+       priority first, a priority's variables in the order of their
+       definitions */
+    owned_array<uint32_t> priorities;
+    for (const prioritized_initializer &p : prioritized_initializers) {
+        bool seen = false;
+        for (uint32_t q : priorities)
+            if (q == p.priority)
+                seen = true;
+        if (!seen)
+            priorities.append(p.priority);
+    }
+    for (size_t i = 1; i < priorities.size(); i++)
+        for (size_t k = i; k && priorities[k - 1] > priorities[k]; k--) {
+            uint32_t swap = priorities[k];
+            priorities[k] = priorities[k - 1];
+            priorities[k - 1] = swap;
+        }
+    for (uint32_t priority : priorities) {
+        owned_buffer prioritized_name;
+        vbuffer_string_append(prioritized_name.get(), "_GLOBAL__I_");
+        char digits[6];
+        uint32_t rest = priority;
+        for (int d = 5; d >= 0; d--) {
+            digits[d] = static_cast<char>('0' + rest % 10);
+            rest /= 10;
+        }
+        vbuffer_append(prioritized_name.get(), digits, 6);
+        uint32_t function =
+            local_function(prioritized_name.data(), prioritized_name.size());
+        owned_array<uint32_t> calls;
+        for (const prioritized_initializer &p : prioritized_initializers)
+            if (p.priority == priority)
+                calls.append(p.call);
+        ast_builder_symbol_body(c, function, block(calls));
+        ast_builder_symbol_flags_add(c, function, AST_SYMBOL_FLAG_DEFINED);
+        ast_builder_symbol_constructor(c, function);
+        ast_builder_symbol_priority(c, function, priority);
+    }
+    if (initializers.empty() && constant_initializers.empty() &&
+        constant_member_initializers.empty())
+        return true;
     owned_buffer name;
     vbuffer_string_append(name.get(), "_GLOBAL__sub_I_");
     const char *base = main_path;

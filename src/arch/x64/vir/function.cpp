@@ -222,8 +222,12 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     /* Windows (PLAN-win64.md): the Microsoft convention, rsi, rdi and xmm6-xmm15 callee-saved
 	   too, and always a frame pointer (print.c's Windows frame; the unwinder reads rbp) */
     bool ms = CODEGEN_IS_WIN64(e->compile_context);
+    /* an exception function keeps rbp: an invoke with stack arguments lowers rsp around its call, and
+       the unwinder enters the pad with rsp as at the call ([except.handle]/9: the stack is as at the
+       try), which the pad's frame-relative code and epilogue (add rsp) would not undo */
     bool spframe = e->unit->options->omit_frame_pointer &&
-                   !e->unit->cleanups_disabled && !ms;
+                   !e->unit->cleanups_disabled && !ms &&
+                   !(f->flags & VIR_FUNCTION_FLAG_EH);
     bool r10 = true;
     uint64_t cs =
         (1u << RBX) | (1u << R12) | (1u << R13) | (1u << R14) | (1u << R15);

@@ -455,6 +455,10 @@ class declared_names
     /* [temp.pre]/1: the current region is inside a template-declaration's
        (a template-parameter scope encloses it) */
     bool within_template() const;
+    /* the current region is in a class whose template-head encloses it
+       with no template-head of its own between: a member that is not a
+       template, of a class template */
+    bool within_class_template_member() const;
     scope_kind kind_of(scope_index region) const
     {
         return scopes[region].kind;
@@ -576,6 +580,10 @@ class declared_names
         /* a class's region with all its members ([class.mem]/6), 0 when
            there is none yet */
         scope_index complete = 0;
+        /* the namespace's unnamed namespace, 0 when none yet
+           ([namespace.unnamed]/1: every unnamed-namespace-definition of a
+           scope extends the one) */
+        scope_index unnamed = 0;
         bool dependent_base = false;
     };
     owned_objects<scope, scope_index> scopes;

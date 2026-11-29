@@ -356,6 +356,9 @@ CC_PRIVATE uint32_t cc_builtin_elementwise_abs_build(cc *c, const cc_builtin *b,
     return cc_vector_abs(c, cc_conversion_decay(c, args.v[0]), loc);
 }
 
+static uint32_t cc_scalar_elementwise(cc *c, int what, uint32_t a, uint32_t b,
+                                      uint32_t loc);
+
 /* __builtin_elementwise_min and _max of two vectors of one integer type:
  * each lane the smaller (larger) of the two, as the vector operations
  * b ^ ((a ^ b) & (a < b)) with the comparison's -1 / 0 lanes as the mask;
@@ -364,6 +367,16 @@ CC_PRIVATE uint32_t cc_builtin_elementwise_abs_build(cc *c, const cc_builtin *b,
 CC_PRIVATE uint32_t cc_vector_minmax(cc *c, bool max, uint32_t a, uint32_t b,
                                      uint32_t loc)
 {
+    {
+        /* scalars of one integer type: in their own type, unpromoted */
+        uint32_t da = cc_conversion_decay(c, a), db = cc_conversion_decay(c, b);
+        ast_qualified_type st =
+            AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(da)->ty);
+        if (!cc_type_is_vector(c, st) && cc_type_is_integer(c, st) &&
+            cc_type_is_compatible(
+                c, st, AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(db)->ty)))
+            return cc_scalar_elementwise(c, max ? 1 : 0, da, db, loc);
+    }
     a = cc_node_rvalue(c, a), b = cc_node_rvalue(c, b);
     ast_qualified_type vt = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(a)->ty);
     if (!cc_type_is_vector(c, vt) ||
@@ -598,6 +611,77 @@ static uint32_t cc_vector_widen_half_build(cc *c, ast_qualified_type rt,
                                 cc_cast_insert(c, mixed, rt, AST_CAST_NOP));
 }
 
+/* __builtin_elementwise_min, _max, _add_sat and _sub_sat of two scalars of
+ * one integer type (clang takes them as it takes vectors): the operands held
+ * once, the result by comparisons and conditionals, in the operands' type.
+ * what: 0 min, 1 max, 2 add_sat, 3 sub_sat. */
+static uint32_t cc_scalar_elementwise(cc *c, int what, uint32_t a, uint32_t b,
+                                      uint32_t loc)
+{
+    ast_qualified_type et = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(a)->ty);
+    int bits = (int)cc_type_size(c, et) * 8;
+    uint32_t pre = 0;
+    uint32_t x = cc_vector_hold(c, a, et, &pre, loc);
+    uint32_t y = cc_vector_hold(c, b, et, &pre, loc);
+    uint32_t result;
+    if (what < 2) {
+        uint32_t cmp =
+            cc_binary_build(c, what ? LEX_TOKEN_GREATER : LEX_TOKEN_LESS,
+                            cc_node_rvalue(c, x), cc_node_rvalue(c, y), loc);
+        result = cc_conditional_build(c, cmp, cc_node_rvalue(c, x),
+                                      cc_node_rvalue(c, y), loc);
+        result = cc_cast_insert(c, result, et, AST_CAST_INTEGER);
+        return cc_lowering_sequence(c, pre, result);
+    }
+    bool sub = what == 3;
+    uint32_t sum = cc_cast_insert(
+        c,
+        cc_binary_build(c, sub ? LEX_TOKEN_MINUS : LEX_TOKEN_PLUS,
+                        cc_node_rvalue(c, x), cc_node_rvalue(c, y), loc),
+        et, AST_CAST_INTEGER);
+    uint32_t held = cc_vector_hold(c, sum, et, &pre, loc);
+    if (!cc_type_is_signed(c, et)) {
+        i128 top = ((i128)1 << bits) - 1;
+        uint32_t wrapped;
+        if (sub) {
+            wrapped = cc_binary_build(c, LEX_TOKEN_LESS, cc_node_rvalue(c, x),
+                                      cc_node_rvalue(c, y), loc);
+            top = 0;
+        } else {
+            wrapped =
+                cc_binary_build(c, LEX_TOKEN_LESS, cc_node_rvalue(c, held),
+                                cc_node_rvalue(c, x), loc);
+        }
+        result = cc_conditional_build(c, wrapped,
+                                      cc_node_integer_new(c, top, et, loc),
+                                      cc_node_rvalue(c, held), loc);
+    } else {
+        i128 top = ((i128)1 << (bits - 1)) - 1;
+        uint32_t zero = cc_node_integer_new(c, 0, et, loc);
+        /* overflow: add ((x ^ r) & (y ^ r)) < 0, sub ((x ^ y) & (x ^ r)) < 0 */
+        uint32_t left = cc_binary_build(
+            c, LEX_TOKEN_CARET, cc_node_rvalue(c, x),
+            sub ? cc_node_rvalue(c, y) : cc_node_rvalue(c, held), loc);
+        uint32_t right =
+            cc_binary_build(c, LEX_TOKEN_CARET,
+                            sub ? cc_node_rvalue(c, x) : cc_node_rvalue(c, y),
+                            cc_node_rvalue(c, held), loc);
+        uint32_t overflow = cc_binary_build(
+            c, LEX_TOKEN_LESS,
+            cc_binary_build(c, LEX_TOKEN_AMPERSAND, left, right, loc), zero,
+            loc);
+        uint32_t negative =
+            cc_binary_build(c, LEX_TOKEN_LESS, cc_node_rvalue(c, x), zero, loc);
+        uint32_t clamp = cc_conditional_build(
+            c, negative, cc_node_integer_new(c, -top - 1, et, loc),
+            cc_node_integer_new(c, top, et, loc), loc);
+        result = cc_conditional_build(c, overflow, clamp,
+                                      cc_node_rvalue(c, held), loc);
+    }
+    return cc_lowering_sequence(
+        c, pre, cc_cast_insert(c, result, et, AST_CAST_INTEGER));
+}
+
 /* __builtin_elementwise_add_sat and _sub_sat of two vectors of one integer
  * type: the result clamped to the element's range, by vector operations
  * only.  Unsigned: a + b | (r < a), a - b & (a >= b); signed: the lanes
@@ -605,6 +689,16 @@ static uint32_t cc_vector_widen_half_build(cc *c, ast_qualified_type rt,
 CC_PRIVATE uint32_t cc_vector_saturate(cc *c, bool sub, uint32_t a, uint32_t b,
                                        uint32_t loc)
 {
+    {
+        /* scalars of one integer type: in their own type, unpromoted */
+        uint32_t da = cc_conversion_decay(c, a), db = cc_conversion_decay(c, b);
+        ast_qualified_type st =
+            AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(da)->ty);
+        if (!cc_type_is_vector(c, st) && cc_type_is_integer(c, st) &&
+            cc_type_is_compatible(
+                c, st, AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(db)->ty)))
+            return cc_scalar_elementwise(c, sub ? 3 : 2, da, db, loc);
+    }
     a = cc_node_rvalue(c, a), b = cc_node_rvalue(c, b);
     ast_qualified_type vt = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(a)->ty);
     if (!cc_type_is_vector(c, vt) ||

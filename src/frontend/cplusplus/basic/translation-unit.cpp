@@ -1036,6 +1036,13 @@ analysis_result semantic_analysis::declare(
             }
         } else if (kind == entity_kind::function) {
             /* (a function of the same parameters: overloads above) */
+            if (e.implicit && e.operator_function &&
+                e.details().implemented ==
+                    preprocessing_op_or_punc::EQUAL_EQUAL)
+                return not_supported_because(
+                    declaration, "class.compare.default",
+                    "a redeclaration of the == a friend defaulted <=> "
+                    "declares");
             if (!(e.type == type) && differ_in_exceptions(e.type, type)) {
                 /* [except.spec]/4: "If any declaration of a function has an
                    exception specification that is not a noexcept-
@@ -1052,14 +1059,16 @@ analysis_result semantic_analysis::declare(
                 } else {
                     /* (a function declared nothrow: its implicit
                        specification is non-throwing, as noexcept's) */
-                    /* (a == declared implicitly,
-                       [class.compare.default]/4: its specification is
-                       deduced) */
-                    bool implicit_equality =
-                        e.implicit && e.operator_function &&
-                        e.details().implemented ==
-                            preprocessing_op_or_punc::EQUAL_EQUAL;
-                    if (!implicit_equality &&
+                    /* (a defaulted comparison's is deduced, not yet known to
+                       differ: [except.spec]/9) */
+                    bool deduced =
+                        e.exceptions.allows == exception_allowance::implicit &&
+                        e.operator_function &&
+                        (e.details().implemented ==
+                             preprocessing_op_or_punc::SPACESHIP ||
+                         e.details().implemented ==
+                             preprocessing_op_or_punc::EQUAL_EQUAL);
+                    if (!deduced &&
                         !same_exceptions(e.exceptions, exceptions)) {
                         VTRY(r, mismatched_exceptions(id));
                     }

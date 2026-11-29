@@ -215,6 +215,10 @@ class itanium_mangler
     }
 
     bool mangled_name(entity_index e);
+    /* [class.union.anon]/3, [impl.clang]: the variable e is a namespace's
+       anonymous union variable, its symbol (_Z1i) that of its first member,
+       without L even when static */
+    bool anonymous_union_variable(entity_index e) const;
     /* the first construct the mangler had no rule for (refuse), and the
        part of the symbol it was in; nullptr none */
     const char *refused = nullptr;

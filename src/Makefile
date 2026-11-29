@@ -133,7 +133,7 @@ VCC_WASM ?=
 AS_FILES = arch/a64/as/enc.cpp platform/darwin/macho.cpp $(if $(VCC_WASM),arch/wasm/as/as.cpp platform/wasm/wasm.cpp)
 as_SRC   = as/as.cpp as/symbol.cpp as/expression.cpp as/section.cpp as/data-directives.cpp as/macro.cpp as/conditional.cpp as/call-frame-information.cpp as/variable-items.cpp \
            as/dwarf-line-table.cpp as/coff-directives.cpp platform/darwin/apple-dialect-translate.cpp arch/a64/as/parse.cpp arch/x64/as/asm.cpp arch/x64/as/sys.cpp arch/x64/as/gpr.cpp \
-           arch/x64/as/x87.cpp arch/x64/as/sse.cpp arch/x64/as/avx.cpp
+           arch/x64/as/x87.cpp arch/x64/as/sse.cpp arch/x64/as/avx.cpp arch/x64/as/intel.cpp
 # the shared library (doc/quality/WORK-common.md): every tool links all of both lists,
 # so a file moves between them and the tools without touching a tool's rule
 common_SRC = common/archive-reader.cpp common/fail.cpp common/response-files.cpp common/intern.cpp common/digest-xxh3.cpp common/digest-blake3.cpp common/digest-sha256.cpp

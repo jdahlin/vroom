@@ -110,7 +110,10 @@ bool parser::fold_expression_follows()
                 angles -= 2;
             continue;
         }
-        if (is_fold_operator(t) &&
+        /* inside a template argument list, op ... is a pack expansion of
+           a type or an expression (is_invocable_v<_Args &&...>,
+           [temp.variadic]/5), not a fold */
+        if (angles == 0 && is_fold_operator(t) &&
             at(preprocessing_op_or_punc::ELLIPSIS, i + 1))
             return true;
     }

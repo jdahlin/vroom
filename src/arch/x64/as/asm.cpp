@@ -62,7 +62,7 @@ static int x64_legacy_gpr(const char *b, size_t n, XOp *o)
     return 0;
 }
 
-static int x64_regname(const char *s, size_t n, XOp *o)
+VPRIV int x64_regname(const char *s, size_t n, XOp *o)
 {
     char b[16];
 
@@ -100,7 +100,7 @@ static int x64_regname(const char *s, size_t n, XOp *o)
         as_char_is_digit((unsigned char)b[3])) {
         int r = atoi(b + 3);
 
-        if (r > 15)
+        if (r > 31)
             return -1;
         o->cls = XR_XMM, o->reg = (uint8_t)r, o->size = b[0] == 'y' ? 32 : 16;
         return 0;
@@ -669,8 +669,8 @@ VPRIV int x64_emit(as_context *a, XForm *f)
             *out++ =
                 (uint8_t)(R << 7 | X << 6 | B << 5 | !(f->reg & 16) << 4 | mm);
             *out++ = (uint8_t)(W << 7 | (~f->vvvv & 15) << 3 | 4 | pp);
-            *out++ =
-                (uint8_t)(f->zero << 7 | 0x40 | !(f->vvvv & 16) << 3 | f->mask);
+            *out++ = (uint8_t)(f->zero << 7 | f->evex_length << 5 |
+                               !(f->vvvv & 16) << 3 | f->mask);
         } else if (X && B && !W && mm == 1) {
             *out++ = 0xc5;
             *out++ = (uint8_t)(R << 7 | tail);
@@ -1012,19 +1012,25 @@ VPRIV int x64_as_instruction_assemble(as_context *a, const char *p,
         if (sub)
             p = rb, e = rb + n;
     }
+    int memory_size = 0;
+
     while (p < e) {
         if (nops == 4)
             return as_error_report(a, "too many operands");
-        if (x64_operand(a, &p, e, &o[nops]))
+        if (a->x64_intel_syntax) {
+            if (x64_intel_operand(a, &p, e, &o[nops], &memory_size))
+                return -1;
+        } else if (x64_operand(a, &p, e, &o[nops]))
             return -1;
         XOp *op = &o[nops++];
         p = as_whitespace_skip(p, e);
         if (p < e && *p == '{') {
             XOp k = {0};
             const char *q = p + 1;
-            if (op->kind != XK_REG ||
-                (op->cls != XR_ZMM && op->cls != XR_MASK) || q == e ||
-                *q++ != '%' || !(q = x64_reg(a, q, e, &k)) ||
+            if (op->kind == XK_IMM ||
+                (op->kind == XK_REG && op->cls != XR_ZMM && op->cls != XR_XMM &&
+                 op->cls != XR_MASK) ||
+                q == e || *q++ != '%' || !(q = x64_reg(a, q, e, &k)) ||
                 k.cls != XR_MASK || !k.reg || q == e || *q++ != '}')
                 return as_error_report(a, "invalid writemask");
             op->mask = k.reg;
@@ -1039,6 +1045,9 @@ VPRIV int x64_as_instruction_assemble(as_context *a, const char *p,
         else if (p < e)
             return as_error_report(a, "unexpected token in argument list");
     }
+    if (a->x64_intel_syntax &&
+        x64_intel_convert(a, mn, sizeof mn, o, nops, memory_size))
+        return -1;
     /* string instructions with their implicit operands written out: as without */
     if (nops &&
         (!strncmp(mn, "movs", 4) || !strncmp(mn, "stos", 4) ||
@@ -1070,7 +1079,7 @@ VPRIV int x64_as_instruction_assemble(as_context *a, const char *p,
 static int (*const x64_families[])(as_context *, char *, XOp *, int) = {
     x64_i_crdr, x64_i_zero,  x64_i_jump, x64_i_setcc, x64_i_x87,
     x64_i_sse,  x64_i_avx,   x64_i_sse4, x64_i_ssepk, x64_i_bits,
-    x64_i_sys,  x64_i_x87ar, x64_i_int,  x64_i_movx,
+    x64_i_sys,  x64_i_x87ar, x64_i_bmi,  x64_i_int,   x64_i_movx,
 };
 
 static int x64_vex_derive(as_context *a, char *mn, XOp *o, int nops);
@@ -1155,6 +1164,46 @@ static int x64_vex_derive(as_context *a, char *mn, XOp *o, int nops)
     return r;
 }
 
+/* an AVX-512 register or writemask, or a mnemonic that has no VEX form */
+static bool x64_needs_evex(const char *mn, const XOp *o, int nops)
+{
+    static const char *const evex_only[] = {
+        "vpternlogd",      "vpternlogq",      "vpandd",
+        "vpandq",          "vpandnd",         "vpandnq",
+        "vpord",           "vporq",           "vpxord",
+        "vpxorq",          "vmovdqu8",        "vmovdqu16",
+        "vmovdqu32",       "vmovdqu64",       "vmovdqa32",
+        "vmovdqa64",       "vprold",          "vprolq",
+        "vprord",          "vprorq",          "vpsraq",
+        "valignd",         "valignq",         "vshufi32x4",
+        "vshufi64x2",      "vshuff32x4",      "vshuff64x2",
+        "vinserti32x4",    "vinserti64x2",    "vinserti32x8",
+        "vinserti64x4",    "vinsertf32x4",    "vinsertf64x2",
+        "vinsertf32x8",    "vinsertf64x4",    "vextracti32x4",
+        "vextracti64x2",   "vextracti32x8",   "vextracti64x4",
+        "vextractf32x4",   "vextractf64x2",   "vextractf32x8",
+        "vextractf64x4",   "vbroadcasti32x4", "vbroadcasti64x2",
+        "vbroadcasti32x8", "vbroadcasti64x4",
+    };
+
+    for (int i = 0; i < nops; i++) {
+        if (o[i].mask)
+            return true;
+        if (o[i].kind != XK_REG)
+            continue;
+        if (o[i].cls == XR_ZMM || o[i].cls == XR_MASK)
+            return true;
+        if (o[i].cls == XR_XMM && o[i].reg > 15)
+            return true;
+    }
+    if (*mn != 'v')
+        return false;
+    for (const char *name : evex_only)
+        if (!strcmp(mn, name))
+            return true;
+    return false;
+}
+
 int as_x64_insn(as_context *a, char *mn, XOp *o, int nops)
 {
     if (a->dwarf_row_is_pending)
@@ -1163,9 +1212,8 @@ int as_x64_insn(as_context *a, char *mn, XOp *o, int nops)
     int scalar = x64_scalar_sized(a, mn, o, nops);
     if (scalar != X64_NEXT)
         return scalar;
-    for (int i = 0; i < nops; i++)
-        if (o[i].kind == XK_REG && (o[i].cls == XR_ZMM || o[i].cls == XR_MASK))
-            return x64_i_avx512(a, mn, o, nops);
+    if (x64_needs_evex(mn, o, nops))
+        return x64_i_avx512(a, mn, o, nops);
     int r = x64_family_assemble(a, mn, o, nops);
 
     if (r != X64_NEXT)

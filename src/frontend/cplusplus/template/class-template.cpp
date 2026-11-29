@@ -345,7 +345,8 @@ semantic_analysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
             at = 2;
         } else if (seq && !seq.is_token()) {
             /* [ext:gnu_attributes] visibility("hidden") (libc++'s
-               _LIBCPP_HIDDEN) on the declaration of a class template: it
+               _LIBCPP_HIDDEN; _LIBCPP_HIDE_FROM_ABI also has
+               exclude_from_explicit_instantiation and abi_tag) on the declaration of a class template: it
                names no member yet, and the partial specializations and the
                definition carry their own attributes ([temp.class.spec]/1),
                which class_specifier reads; nothing is generated here */
@@ -367,7 +368,7 @@ semantic_analysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
             }
             if (only_gnu && !gnu.aligned && !gnu.section && !gnu.priority &&
                 !gnu.cleanup && gnu.flags &&
-                !(gnu.flags & ~gnu_visibility_flags))
+                !(gnu.flags & ~gnu_class_template_declaration_flags))
                 at = 2;
         }
     }
