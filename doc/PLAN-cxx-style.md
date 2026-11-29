@@ -171,10 +171,10 @@ each step is one commit with its reason and its checks, made by
 enforce, commit) or a hand patch in `src/tools/refactor/patches/`.  After a
 rebase it is rerun from main, not merged.
 
-All 24 steps replay on main (870d45d09): patches 01-06, nullptr,
+All 25 steps replay on main (870d45d09): patches 01-06, nullptr,
 redundant typedefs, using, named casts, struct spelling, namespaces `ld`,
 `driver`, `vccd`, `vir`, `obj`, `lex`, `as`, `pp` (with `diag`),
-`utils`, `common`, `port`, literal `#define`s to
+`utils`, `common`, `port`, `cc`, literal `#define`s to
 `constexpr`, conditional operator.  On the
 result: the vcc suites at -O1, -O2, -O3, cxx-run, vccd-test, common-test,
 fuzz-regress, vas-obj, vlink-opts, vir-test, the file-by-file build,
@@ -188,18 +188,11 @@ CI containers, Windows, arm64 hosts, `vbench.py gate`.
 | C2 nullptr, named casts | done (what the casts leave: macros, pointer puns, `(void)x`) |
 | C3 typedefs / enum class | typedefs done; `enum class` not started |
 | C4 conditional operator | done where it cannot reorder evaluation; the rest listed |
-| C5/C6 namespaces | `ld`, `driver`, `vccd`, `vir`, `obj`, `lex`, `as`, `pp`+`diag`, `utils`, `common`, `port`; `cc`, codegen, arch next |
+| C5/C6 namespaces | `ld`, `driver`, `vccd`, `vir`, `obj`, `lex`, `as`, `pp`+`diag`, `utils`, `common`, `port`, `cc`; codegen and arch next |
 | C7 C idioms | started: 144 literal `#define` constants to `constexpr` (`defines.py`); no struct-spelling check yet |
 
 Next, with what is known to be in the way:
 
-- `cc` (first tried 2026-11-29: 1,853 names, 211 files): the context is
-  `struct cc`, the namespace's own name, so `cc *c` must become
-  `cc::Context *c` everywhere (the map's rule for `struct pp`, here with
-  a context used across modules); `driver/declaration-cache.h` declares
-  `cc_` functions defined in the front end and needs them moved or kept
-  outside; switch-case helper types collide (`SwitchCase`,
-  `SwitchCaseOrder`).
 - codegen and `arch`: the walker is compiled twice under other names by
   `#define` (`walk/prefix.h`), which a namespace rename must either keep
   or replace with two namespaces.
