@@ -654,13 +654,16 @@ semantic_analysis::default_member_initializer(token_index at, entity_index e,
 }
 
 /* whether constructor k of class c is a copy constructor X(cv X&)
-   ([class.copy.ctor]/1) or a move constructor X(cv X&&) (/2), without
-   default arguments */
+   ([class.copy.ctor]/1) or a move constructor X(cv X&&) (/2), "and either
+   there are no other parameters or else all other parameters have default
+   arguments" */
 bool semantic_analysis::copy_or_move_constructor(entity_index c,
                                                  entity_index k) const
 {
     const struct type &f = type_table[entity_table[k].type.unqualified()];
-    if (f.parameter_count != 1)
+    if (!f.parameter_count ||
+        (f.parameter_count > 1 &&
+         entity_table[k].details().default_arguments < f.parameter_count - 1))
         return false;
     const struct type &p =
         type_table[type_table.parameters(entity_table[k].type.unqualified())[0]
@@ -917,28 +920,15 @@ analysis_result semantic_analysis::special_member_declarator(
                                        "in the member-specification",
                                        "class.mem");
     } else {
-        if (has_defaults && f.parameter_count > 1 &&
-            listed.size() == f.parameter_count && listed[1].default_argument) {
-            /* [class.copy.ctor]/1, /5: a first parameter of X, X& or
-               X&& and the other parameters' default arguments: a copy or
-               move constructor, or ill-formed (X), not told apart */
-            qualified_type first = parameters[0];
-            const struct type &r4 = type_table[first.unqualified()];
-            if (r4.kind == type_kind::lvalue_reference ||
-                r4.kind == type_kind::rvalue_reference)
-                first = r4.operand;
-            if (first.unqualified() == entity_table[c].type.unqualified())
-                return not_supported_because(
-                    declaration, "class.copy.ctor",
-                    "a constructor whose first parameter is its own class and "
-                    "the next has a default argument");
-        }
         for (uint32_t i = 0; i < f.parameter_count; i++) {
             /* [class.copy.ctor]/5: "A declaration of a constructor for a
                class X is ill-formed if its first parameter is of type cv X
                and either there are no other parameters or else all other
                parameters have default arguments." */
-            if (i == 0 && f.parameter_count == 1 &&
+            if (i == 0 &&
+                (f.parameter_count == 1 ||
+                 (listed.size() == f.parameter_count &&
+                  listed[1].default_argument)) &&
                 parameters[0].unqualified() ==
                     entity_table[c].type.unqualified())
                 return ill_formed_at_token(m.id,
