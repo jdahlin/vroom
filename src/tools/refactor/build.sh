@@ -5,7 +5,7 @@
 # Links the installed libclang-cpp.so.23.1 and libLLVM.
 set -e
 top=$(cd "$(dirname "$0")/../../.." && pwd)
-llvm=/usr/lib/llvm-23
+llvm=${LLVM:-/usr/lib/llvm-23}
 inc=$llvm/include
 if [ ! -d "$inc/clang/Tooling" ]; then
 	# this checkout's build/clang-dev, else the main checkout's (worktrees share it)
@@ -18,4 +18,4 @@ fi
 mkdir -p "$top/build/refactor"
 exec ${CXX:-clang++-23} -std=c++17 -O1 -fno-rtti $extra -I$inc \
 	"$top/src/tools/refactor/vcc-rewrite.cpp" -o "$top/build/refactor/vcc-rewrite" \
-	$llvm/lib/libclang-cpp.so.23.1 -L$llvm/lib -lLLVM -Wl,-rpath,$llvm/lib
+	$llvm/lib/libclang-cpp.so.* -L$llvm/lib -lLLVM -Wl,-rpath,$llvm/lib

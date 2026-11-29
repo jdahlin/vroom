@@ -187,12 +187,13 @@ CI containers, Windows, arm64 hosts, `vbench.py gate`.
 
 | Plan step | Status |
 |---|---|
+| struct spelling | enforced by `cxx-lint.py`'s `vcc-struct-spelling` (the rewrite rule's edits as findings; 0 on the migrated tree) |
 | C1 check | `.clang-tidy`, `bench/cxx-lint.py`, baseline written by the migration; in `ci/premerge.sh generic`, not yet run in CI |
 | C2 nullptr, named casts | done (what the casts leave: macros, pointer puns, `(void)x`) |
 | C3 typedefs / enum class | typedefs done; `enum class` not started |
 | C4 conditional operator | done where it cannot reorder evaluation; the rest listed |
 | C5/C6 namespaces | `ld`, `driver`, `vccd`, `vir`, `obj`, `lex`, `as`, `pp`+`diag`, `utils`, `common`, `port`, `cc`; codegen and arch next |
-| C7 C idioms | started: 144 literal `#define` constants to `constexpr` (`defines.py`); no struct-spelling check yet |
+| C7 C idioms | started: 144 literal `#define` constants to `constexpr` (`defines.py`) |
 
 Next, with what is known to be in the way:
 

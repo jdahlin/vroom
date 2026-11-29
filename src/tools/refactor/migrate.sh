@@ -120,7 +120,8 @@ step rewrite struct-spelling \
 	"struct X *p is C's spelling; in C++ the keyword is needed only where an
 ordinary name hides the type (struct stat next to stat()), and those
 uses keep it.  Removing it everywhere else makes the later CamelCase and
-namespace renames touch one token per use.  Only spelling changes."
+namespace renames touch one token per use.  Only spelling changes." \
+	"vcc-struct-spelling"
 
 step namespace ld \
 	"Put the ELF linker in namespace ld; its types in CamelCase" \

@@ -227,7 +227,8 @@ def enforce(checks, jobs):
     with open(config) as f:
         text = f.read()
     for c in checks.split(','):
-        if f'\n  {c},\n' not in text:
+        # vcc-... checks are bench/cxx-lint.py's own, not clang-tidy's
+        if not c.startswith('vcc-') and f'\n  {c},\n' not in text:
             text = text.replace('Checks: >\n  -*,\n', f'Checks: >\n  -*,\n  {c},\n', 1)
     with open(config, 'w') as f:
         f.write(text)

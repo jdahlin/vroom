@@ -12,7 +12,7 @@ code is a ratchet.  A count below the baseline is reported so that --bless
 lowers it in the same commit as the fix.  --report prints the totals per
 check, largest first: what is left to migrate.
 """
-import argparse, collections, json, os, re, subprocess, sys
+import argparse, collections, json, os, re, subprocess, sys, tempfile
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = f'{R}/src'
@@ -46,6 +46,47 @@ def custom_tidy():
     return path
 
 
+# checks clang-tidy cannot express: a vcc-rewrite rule's edits are the findings
+REWRITE_CHECKS = {'vcc-struct-spelling': 'struct-spelling'}
+
+
+def own_checks(checks):
+    """The REWRITE_CHECKS to run: those asked for, else those the baseline has."""
+    if checks:
+        return [c for c in checks.split(',') if c in REWRITE_CHECKS]
+    return [c for c in load_baseline() if c in REWRITE_CHECKS]
+
+
+def rewrite_findings(check, files, build, jobs):
+    from concurrent.futures import ThreadPoolExecutor
+    binary = f'{R}/build/refactor/vcc-rewrite'
+    if not os.path.exists(binary):
+        subprocess.run([f'{SRC}/tools/refactor/build.sh'], check=True)
+    rule = REWRITE_CHECKS[check]
+    edits, vetoes = set(), set()
+    with tempfile.TemporaryDirectory() as d:
+        def one(item):
+            i, path = item
+            out = subprocess.run([binary, rule, '-p', build, f'--export-fixes={d}/{i}.yaml', '--header-filter=.*', path],
+                                 capture_output=True, text=True).stdout
+            return [line for line in out.splitlines() if line.startswith('VETO ')]
+
+        with ThreadPoolExecutor(jobs) as pool:
+            for lines in pool.map(one, enumerate(files)):
+                for line in lines:
+                    _, path, offset = line.rsplit(' ', 2)
+                    vetoes.add((os.path.realpath(os.path.join(SRC, path)), int(offset)))
+        import yaml
+        for name in os.listdir(d):
+            with open(f'{d}/{name}') as f:
+                for r in (yaml.safe_load(f) or {}).get('Replacements', []):
+                    path = os.path.realpath(os.path.join(SRC, r['FilePath']))
+                    rel = os.path.relpath(path, SRC)
+                    if not rel.startswith(('..', 'test/', 'headers/', 'runtime/')):
+                        edits.add((path, r['Offset']))
+    return collections.Counter((check, os.path.relpath(path, R)) for path, _ in edits - vetoes)
+
+
 def findings(paths, jobs, checks=None):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from hostenv import BUILD
@@ -58,10 +99,12 @@ def findings(paths, jobs, checks=None):
     cmd = [tool('run-clang-tidy'), '-p', BUILD, '-j', str(jobs), '-quiet', '-clang-tidy-binary', custom_tidy(),
            '-header-filter', '.*', '-config-file', CONFIG, '-allow-no-checks']
     if checks:
-        cmd += ['-checks=-*,' + checks]
+        cmd += ['-checks=-*,' + ','.join(c for c in checks.split(',') if not c.startswith('vcc-'))]
     out = subprocess.run(cmd + files, cwd=R, capture_output=True, text=True).stdout
     seen = set()
     counts = collections.Counter()
+    for name in own_checks(checks):
+        counts.update(rewrite_findings(name, files, BUILD, jobs))
     for line in out.splitlines():
         m = WARNING.match(line.strip())
         if not m:

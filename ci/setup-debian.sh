@@ -27,7 +27,7 @@ echo "deb [signed-by=/usr/share/keyrings/llvm.gpg] http://apt.llvm.org/trixie/ l
 	> /etc/apt/sources.list.d/llvm.list
 apt-get update -q
 apt-get install -y -q --no-install-recommends \
-	clang-$LLVM clang-tidy-$LLVM lld-$LLVM llvm-$LLVM libclang-rt-$LLVM-dev \
+	clang-$LLVM clang-tidy-$LLVM libclang-$LLVM-dev python3-yaml lld-$LLVM llvm-$LLVM libclang-rt-$LLVM-dev \
 	make python3 ccache file procps qemu-system-arm qemu-user ipxe-qemu xz-utils gdb
 # the harnesses find the tools through $LLVM (bench/hostenv.py) and PATH
 if [ -n "${GITHUB_ENV:-}" ]; then
