@@ -2118,12 +2118,18 @@ analysis_result semantic_analysis::declare_with_initializer(
            Syntax); on a static data member or a local variable not
            analysed */
         entity &x = entity_table[declared_entity];
+        if (x.kind == entity_kind::function)
+            return ill_formed(declaration,
+                              "init_priority applies only to variables",
+                              "ext.gnu");
         if (x.kind != entity_kind::variable || x.automatic ||
-            !is_namespace(x.enclosing))
-            return not_supported_because(
-                declaration, "ext.gnu",
-                "an init_priority attribute on other than a namespace-scope "
-                "variable");
+            !is_namespace(x.enclosing) || !element_class(x.type))
+            /* (clang: "can only use 'init_priority' attribute on
+               file-scope definitions of objects of class type") */
+            return ill_formed(declaration,
+                              "init_priority applies only to file-scope "
+                              "definitions of objects of class type",
+                              "ext.gnu");
         x.set(&entity_details::gnu_priority, gnu_priority);
     }
     if (r == analysis_result::well_formed && !s.typedef_ &&

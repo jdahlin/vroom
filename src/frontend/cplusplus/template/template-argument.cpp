@@ -1240,7 +1240,20 @@ analysis_result semantic_analysis::template_argument_for(
            (cw<T::value>) is value-dependent, and so is its type
            ([temp.dep.expr]); the deduction of the placeholder
            ([temp.arg.nontype]/1) waits for the instantiation */
+        /* (only an expression of qualified names and operators, T::value:
+           a call or a pack expansion has rules of its own, and a bare
+           parameter's name an operator's operand is refused as before) */
+        bool qualified = false, other = false;
         for (token_index t = first; t < end; t++) {
+            if (is_operator(tokens[t], preprocessing_op_or_punc::COLON_COLON))
+                qualified = true;
+            if (is_operator(tokens[t], preprocessing_op_or_punc::ELLIPSIS) ||
+                (t + 1 < end && tokens[t].kind == token_kind::identifier &&
+                 is_operator(tokens[t + 1],
+                             preprocessing_op_or_punc::LEFT_PARENTHESIS)))
+                other = true;
+        }
+        for (token_index t = first; qualified && !other && t < end; t++) {
             if (tokens[t].kind != token_kind::identifier ||
                 !dependent_entity_named(t, first))
                 continue;

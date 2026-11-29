@@ -1014,6 +1014,12 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
             continue;
         }
         if (!strcmp(rule->name, "init_priority")) {
+            /* [impl.clang] clang knows no [[gnu::init_priority]]: ignored
+               with a warning */
+            if (name_token &&
+                is_operator(tokens[name_token - 1],
+                            preprocessing_op_or_punc::COLON_COLON))
+                continue;
             /* an integer constant, 0 to 65535 (clang: "'init_priority'
                attribute requires integer constant between 0 and 65535
                inclusive"); 0 to 100 are "reserved for internal use" (an
@@ -1031,10 +1037,11 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
                                   "65535 inclusive",
                                   "ext.gnu");
             if (priority < 101 && !in_system_header(name_token))
-                return ill_formed(at,
-                                  "an init_priority below 101 is reserved "
-                                  "for the implementation",
-                                  "ext.gnu");
+                /* (clang's error, a warning under
+                   -Wno-error=init-priority-reserved) */
+                return not_supported_because(
+                    at, "ext.gnu",
+                    "an init_priority below 101 outside a system header");
             if (!priority)
                 return not_supported_because(at, "ext.gnu",
                                              "an init_priority of 0");
