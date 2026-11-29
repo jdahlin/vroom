@@ -1225,6 +1225,18 @@ bool semantic_analysis::depends_on_parameter_from(qualified_type t,
            type_table[inner.unqualified()].kind == type_kind::rvalue_reference)
         inner = type_table[inner.unqualified()].operand;
     const struct type &r = type_table[inner.unqualified()];
+    /* (a function type's, as std::function<Node<T>()>'s argument: each of
+       its types so, [temp.arg.explicit]/7) */
+    if (r.kind == type_kind::function) {
+        if (depends_on_parameter_from(r.operand, from))
+            return true;
+        checked_span<const qualified_type> p =
+            type_table.parameters(inner.unqualified());
+        for (uint32_t i = 0; i < r.parameter_count; i++)
+            if (depends_on_parameter_from(p[i], from))
+                return true;
+        return false;
+    }
     if (r.kind == type_kind::dependent && r.entity &&
         entity_table[r.entity].kind == entity_kind::template_specialization &&
         entity_table[r.entity].instantiation) {

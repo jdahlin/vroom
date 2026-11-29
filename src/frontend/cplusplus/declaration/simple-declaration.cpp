@@ -1662,6 +1662,41 @@ analysis_result semantic_analysis::default_initialize_variable(
 }
 
 /*
+ * [basic.start.static]/2: "Constant initialization is performed if a variable
+ * or temporary object with static or thread storage duration is
+ * constant-initialized": a variable that is neither constexpr nor constinit,
+ * made by constructors, is one where the evaluator finds the construction
+ * constant.  Its value is then data; otherwise it stays dynamic.
+ */
+void semantic_analysis::constant_construction(entity_index variable,
+                                              qualified_type type,
+                                              initialized_value &value)
+{
+    if (entity_table[variable].automatic || !value.node ||
+        value.evaluation == constness::constant)
+        return;
+    /* one construction, or an array's list of them */
+    const semantic_kind made = semantics[value.node].kind;
+    const bool array = type_table[type.unqualified()].kind == type_kind::array;
+    if (made != semantic_kind::construct &&
+        !(array && made == semantic_kind::initializer_list))
+        return;
+    const entity_index record = element_class(element_type(type));
+    /* [class.default.ctor]/4: a constructor of a class with virtual bases
+       is not constexpr */
+    if (!is_class_entity(record) ||
+        entity_table[record].details().virtual_base_count)
+        return;
+    uint32_t data = 0;
+    if (evaluate_variable(type, value.node, semantics[value.node].at, data,
+                          variable) != constness::constant ||
+        !data)
+        return;
+    value.node = data;
+    value.evaluation = constness::constant;
+}
+
+/*
  * One init-declarator: its declarator, the name it declares, and the
  * initializer.  [basic.scope.pdecl]/1: "The point of declaration for a name
  * is immediately after its complete declarator and before its initializer
@@ -1881,8 +1916,14 @@ analysis_result semantic_analysis::declare_with_initializer(
         gnu_flags & ~(gnu_abi_tag | gnu_visibility_flags | gnu_always_inline |
                       gnu_exclude_from_explicit_instantiation | gnu_noinline |
                       gnu_preserve_most | gnu_preserve_all);
+    /* (a static data member defined outside its class takes its section
+       and used there) */
+    uint64_t qualified_others = others;
+    if (!is_function_type && !s.typedef_ && m.qualifier)
+        qualified_others &= ~uint64_t(gnu_section | gnu_used);
     if ((aligned && (s.typedef_ || is_function_type)) ||
-        ((aligned || others) && (m.qualifier || m.qualified_namespace)) ||
+        ((aligned || qualified_others) &&
+         (m.qualifier || m.qualified_namespace)) ||
         (gnu_flags && m.qualified_namespace))
         return not_supported_because(
             declaration, "ext.gnu",
@@ -2695,6 +2736,8 @@ analysis_result semantic_analysis::declare_with_initializer(
             }
         }
     }
+    if (!s.constexpr_ && !constinit_here)
+        constant_construction(declared_entity, type, value);
     /* (a value not folded, a 128-bit one, is lowered as written, with the
        temporaries constant_only let through; one the evaluator calls not
        constant may be an error of ours) */

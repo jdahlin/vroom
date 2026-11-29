@@ -1363,13 +1363,27 @@ analysis_result semantic_analysis::template_argument_for(
     const struct type &tr = type_table[to.unqualified()];
     if (tr.kind == type_kind::fundamental &&
         tr.fundamental == fundamental_type::std_nullptr_t) {
-        /* (nullptr itself; another constant of the type is not followed) */
+        /* [temp.arg.nontype]/2: a converted constant expression of the
+           type; every one has the null pointer value ([basic.fundamental]).
+           A null pointer constant of another type is not followed */
         if (!written.is_token() ||
             this->syntax_parser.keyword_of(tokens[written.token()]) !=
-                standard_keyword::nullptr_)
-            return not_supported_because(
-                at, "temp.arg.nontype",
-                "a std::nullptr_t argument other than nullptr");
+                standard_keyword::nullptr_) {
+            expression_meaning null;
+            VTRY(er, expression(written, null));
+            VTRY_SET(er, operand_value(at, null));
+            if (fundamental_of(null.type) != fundamental_type::std_nullptr_t)
+                return not_supported_because(
+                    at, "temp.arg.nontype",
+                    "a std::nullptr_t argument of another type");
+            bool constant = false;
+            VTRY_SET(er, constant_expression(at, null, constant));
+            if (!constant)
+                return not_supported_because(
+                    at, "temp.arg.nontype",
+                    "a std::nullptr_t argument that is not a constant "
+                    "expression");
+        }
         out.kind = template_argument::kind_t::value;
         out.type = to;
         return analysis_result::well_formed;

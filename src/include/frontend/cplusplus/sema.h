@@ -3184,6 +3184,19 @@ class semantic_analysis
     void name_held_detail(token_index t, held_cause by);
     const char *unknown_scope_subclause(entity_index s) const;
     lookup_result lookup_unqualified(uint32_t name, lookup_filter filter) const;
+    /* a member definition of a class template that names the template's
+       parameters otherwise than the class, instantiated for specialization
+       member_of: within definition, names holds the definition's own
+       parameter names ([temp.local]/1, [basic.scope.temp]), found before
+       the class's, which the specialization's scope binds */
+    struct renamed_member_definition {
+        SyntaxRef definition = 0;
+        entity_index member_of = 0, names = 0;
+        uint32_t class_parameters = 0, parameter_count = 0;
+    };
+    owned_array<renamed_member_definition> renamed_member_definitions;
+    entity_index renamed_parameter(entity_index s, uint32_t name,
+                                   lookup_filter filter) const;
     /* when set, lookup_unqualified appends the declarations it finds in
        namespaces: the overload set of functions of several */
     owned_array<entity_index> *collected_names = nullptr;
@@ -3499,6 +3512,7 @@ class semantic_analysis
                                        uint32_t &block);
     entity_index declare_friend_equality(entity_index c, SyntaxRef definition,
                                          entity_index f);
+    void withdraw_friend_equality(entity_index c, entity_index f);
     analysis_result implicit_friend_equality(entity_index c,
                                              FunctionDefinition definition,
                                              SyntaxElement body,
@@ -5544,6 +5558,9 @@ class semantic_analysis
     analysis_result constant_initialized(SyntaxRef declaration,
                                          qualified_type type,
                                          initialized_value &value);
+    /* [basic.start.static]/2: a static variable's construction, evaluated */
+    void constant_construction(entity_index variable, qualified_type type,
+                               initialized_value &value);
     /* a variable declared with a placeholder type: its initializer
        analysed, the type deduced, the variable's type made it */
     /* the assignment-expression of an initializer "= E", "( E )" or
@@ -6809,6 +6826,9 @@ class semantic_analysis
     void complete_member_class(entity_index c);
     /* require_complete for a type trait's operand */
     void complete_for_trait(entity_index c);
+    /* whether a type argument of instantiation `index` is a class that is
+       declared and not defined */
+    bool declared_class_argument(uint32_t index) const;
     void complete_instantiation(entity_index c);
     /* [temp.inst]/2: "unless a class template specialization has been
        explicitly instantiated or explicitly specialized, the class template
@@ -7058,6 +7078,11 @@ class semantic_analysis
     bool dependent_arguments(const owned_array<template_argument> &a) const;
     bool same_token_spelling(token_index a, token_index b);
     bool same_tokens(SyntaxRef a, SyntaxRef b);
+    size_t parameter_named_by(token_index t,
+                              const owned_array<SyntaxRef> &parameters) const;
+    bool same_constraint_tokens(SyntaxRef a, SyntaxRef b,
+                                const owned_array<SyntaxRef> &pa,
+                                const owned_array<SyntaxRef> &pb);
     /* [temp.names]/7: whether the arguments deduced for U in each parameter
        type TT<U> satisfy the constraints of the template template-parameter
        TT's own parameters */
@@ -7407,6 +7432,10 @@ class semantic_analysis
                               token_index name) const;
     SyntaxRef out_of_class_member_class_function(SyntaxRef definition) const;
     bool member_class_function_unjudged(const SyntaxTail &parts) const;
+    void record_renamed_parameters(const template_member_definition &o,
+                                   const instantiation_record &x);
+    bool parameters_renamed(uint32_t mine, uint32_t theirs,
+                            uint32_t count) const;
     bool parameter_names_after_declarator(SyntaxRef definition,
                                           token_index after, uint32_t mine,
                                           uint32_t theirs,

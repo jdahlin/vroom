@@ -5652,6 +5652,20 @@ uint32_t semantic_analysis::value_tree(const constant_evaluation &state,
         return expression_node(semantic_kind::member_pointer, m, at,
                                v.designator.index());
     }
+    /* [class.union]/2: the active member's value, in a list that names the
+       member; none active: zero ([basic.start.static]/2) */
+    if (v.kind == constant_value_kind::union_object) {
+        if (!v.member)
+            return expression_node(semantic_kind::zero, m, at);
+        uint32_t held = value_tree(state, entity_table[v.member].type,
+                                   state.elements[v.first], at);
+        if (!held)
+            return 0;
+        uint32_t list = expression_node(semantic_kind::initializer_list, m, at,
+                                        v.member.index());
+        semantics.set_list(list, &held, 1);
+        return list;
+    }
     if (v.kind != constant_value_kind::array &&
         v.kind != constant_value_kind::class_object)
         return 0;

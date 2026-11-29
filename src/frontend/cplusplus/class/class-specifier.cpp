@@ -970,6 +970,14 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
         for (const deferred_class_instantiation &d : ready) {
             if (!entity_table[d.specialization].defined &&
                 !instantiations.at_index(d.index).defining) {
+                /* (not one whose argument is a class still only declared,
+                   as a member class defined later is: the use that needs
+                   it complete defines it, in complete_instantiation) */
+                if (declared_class_argument(d.index)) {
+                    instantiations.at_index(d.index).lazy = true;
+                    instantiations.at_index(d.index).lazy_at = d.at;
+                    continue;
+                }
                 entity_index done = d.specialization;
                 size_t mark = unsupported.size();
                 analysis_result defined =
@@ -2661,15 +2669,13 @@ analysis_result semantic_analysis::member_declarator(
                                        "declared return type that uses a "
                                        "placeholder type",
                                        "dcl.spec.auto");
-        if (!definition ||
-            !tokens.files.behavior.has(
+        if (!tokens.files.behavior.has(
                 language_feature::return_type_deduction) ||
             m.conversion_function || m.destructor || m.literal_operator ||
             (m.operator_function && m.allocation != allocation_function::none))
             return not_supported_because(
                 declaration, "dcl.spec.auto",
-                "a placeholder return type of a member declared without a "
-                "definition, or of a kind not handled");
+                "a placeholder return type of a member of a kind not handled");
     }
     if (!is_function && contains_placeholder(type)) {
         /* [dcl.spec.auto]/6: the subclause lists where a placeholder type may
@@ -2931,6 +2937,23 @@ analysis_result semantic_analysis::member_declarator(
            and its invocations in constant expressions are the evaluator's
            (S6) */
         entity_table[e].constexpr_ = s.constexpr_;
+        /* [dcl.constexpr]/2: "A function or constructor declared with the
+           consteval specifier is called an immediate function."  A call of
+           a member one, an operator's too, is an immediate invocation
+           ([expr.const]/13) */
+        entity_table[e].immediate = s.consteval_;
+        /* [support.srcloc.cons]: std::source_location::current()'s value
+           is the call site's, a default argument's use too, and its class
+           value is not kept as constant data: it stays a call made at run
+           time, which passes the site's __builtin_source_location() */
+        if (entity_table[e].name && named(e, "current") &&
+            named(c, "source_location")) {
+            entity_index around = entity_table[c].enclosing;
+            while (around && entity_table[around].inline_)
+                around = entity_table[around].enclosing;
+            if (std_namespace(around))
+                entity_table[e].immediate = false;
+        }
         entity_table[e].defined = definition;
         /* [ext:gnu_attributes] its symbol's */
         entity_table[e].gnu_flags |=
@@ -3697,6 +3720,8 @@ semantic_analysis::static_member_initializer(SyntaxRef declarator,
         if (entity_table[e].constinit_) {
             VTRY(r,
                  constant_initialized(declarator, entity_table[e].type, value));
+        } else {
+            constant_construction(e, entity_table[e].type, value);
         }
         entity &x = entity_table[e];
         x.definition = value.node;
