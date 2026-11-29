@@ -637,6 +637,13 @@ static bool deduction_may_succeed(const types &table, qualified_type p,
                 (pointee == type_kind::template_parameter && pr.operand.cv()))
                 return false;
         }
+        /* (a T** never matches a pointer to a class or function: no
+           conversion adds a level of pointer) */
+        if ((k == type_kind::class_type || k == type_kind::function ||
+             k == type_kind::dependent) &&
+            pr.kind == type_kind::pointer &&
+            table[pr.operand.unqualified()].kind == type_kind::pointer)
+            return false;
         /* (a T* that does not deduce from a class or function pointer: a T
            deduced otherwise elsewhere, no base to try) */
         if ((k == type_kind::class_type || k == type_kind::function) &&
