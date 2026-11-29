@@ -212,7 +212,7 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
         }
         bool taken = constant && value.value != 0;
         /* (no call of the conversion at run time: the declaration, then the
-           value it gave, as clang) */
+           value it gave, [impl.clang]) */
         if (constant && result == analysis_result::well_formed &&
             parts.condition.is(syntax_kind::condition)) {
             const uint32_t folded = expression_node(
