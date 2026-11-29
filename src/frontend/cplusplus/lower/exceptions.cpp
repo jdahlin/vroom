@@ -171,12 +171,15 @@ uint32_t c_lowering::terminating_body(uint32_t block_node, token_index at)
     return block(&guarded, 1);
 }
 
-/* the function that destroys what a guard points to: void f(void **g) { if (*g) ~T(*g); } */
+/* the function that destroys what a guard points to: void f(void **g) { if (*g) ~T(*g); }; with_vtt,
+   *g points to the pair of the object and the sub-VTT its base object destructor takes */
 uint32_t c_lowering::unwind_function(entity_index destructor,
-                                     qualified_type object, token_index at)
+                                     qualified_type object, token_index at,
+                                     bool with_vtt)
 {
     for (size_t i = 0; i < unwind_destructors.size(); i++)
-        if (unwind_destructors[i] == destructor)
+        if (unwind_destructors[i] == destructor &&
+            (unwind_with_vtt[i] != 0) == with_vtt)
             return unwind_functions[i];
     ast_qualified_type vp = pointer_to(void_type), vpp = pointer_to(vp);
     ast_qualified_type t = type(object, at), pointer = pointer_to(t);
@@ -193,9 +196,21 @@ uint32_t c_lowering::unwind_function(entity_index destructor,
     uint32_t g = c_local(c, vpp);
     ast_builder_symbol_flags_add(c, g, AST_SYMBOL_FLAG_PARAMETER);
     uint32_t held = dereference(c_variable(c, g, vpp), vp);
+    uint32_t self = held, vtt = 0;
+    if (with_vtt) {
+        uint32_t pair = cast(held, vpp, AST_CAST_POINTER_TO_POINTER);
+        self = dereference(pair, vp);
+        uint32_t second = dereference(c_variable(c, g, vpp), vp);
+        uint32_t element = make(
+            AST_NODE_INDEX, vp, cast(second, vpp, AST_CAST_POINTER_TO_POINTER),
+            to_ptrdiff(ast_builder_integer(
+                c, ast_builder_type_basic(AST_TYPE_INT), 1)),
+            0, 0, AST_NODE_FLAG_LVALUE);
+        vtt = cast(element, vpp, AST_CAST_POINTER_TO_POINTER);
+    }
     uint32_t call = special_call(
-        destructor, cast(held, pointer, AST_CAST_POINTER_TO_POINTER), nullptr,
-        0, at);
+        destructor, cast(self, pointer, AST_CAST_POINTER_TO_POINTER), nullptr,
+        0, at, vtt);
     if (!call)
         return 0;
     uint32_t guarded = if_statement(
@@ -208,6 +223,7 @@ uint32_t c_lowering::unwind_function(entity_index destructor,
     ast_builder_symbol_flags_add(c, f, AST_SYMBOL_FLAG_DEFINED);
     unwind_destructors.append(destructor);
     unwind_functions.append(f);
+    unwind_with_vtt.append(static_cast<uint8_t>(with_vtt));
     return f;
 }
 
@@ -242,11 +258,42 @@ uint32_t c_lowering::guard_subobject(uint32_t lvalue, qualified_type object,
     return guard;
 }
 
+/* [except.ctor]/3 for a base class subobject with virtual bases: its base object destructor takes the
+   sub-VTT the constructor gave its constructor ([abi:vtable-ctor-vtt]) */
+uint32_t c_lowering::guard_base_with_vtt(uint32_t lvalue, qualified_type object,
+                                         entity_index destructor, uint32_t vtt,
+                                         token_index at,
+                                         owned_array<uint32_t> &out)
+{
+    if (!ast_builder_exceptions_enabled(c) || !in_function)
+        return 0;
+    uint32_t f = unwind_function(destructor, object, at, true);
+    if (!f)
+        return 0;
+    ast_qualified_type vp = pointer_to(void_type);
+    ast_qualified_type t = type(object, at);
+    ast_qualified_type array = ast_builder_type_array(c, vp, 2, true);
+    uint32_t pair = c_local(c, array);
+    out.append(c_declare(c, pair));
+    uint32_t values[2] = {cast(address_of(lvalue, pointer_to(t)), vp,
+                               AST_CAST_POINTER_TO_POINTER),
+                          cast(vtt, vp, AST_CAST_POINTER_TO_POINTER)};
+    for (uint32_t i = 0; i < 2; i++)
+        out.append(c_statement(
+            c, assign(vp, dereference(element_address(pair, array, i), vp),
+                      values[i])));
+    uint32_t guard = c_local(c, vp);
+    ast_builder_symbol_cleanup(c, guard, f);
+    out.append(c_declare(c, guard,
+                         cast(element_address(pair, array, 0), vp,
+                              AST_CAST_POINTER_TO_POINTER)));
+    return guard;
+}
+
 /* [except.ctor]/3: "If the compound-statement of the function-body of a constructor exits via an exception,
    ... the destructors for the fully constructed base classes and non-variant members ... are invoked"; the
    statements of block ([class.base.init]), a guard after each one that constructs a class-type base or
-   member with a destructor.  A virtual base's class (its base object destructor is not the complete
-   one the guard calls) and an array are not guarded yet. */
+   member with a destructor.  An array is not guarded yet. */
 uint32_t c_lowering::member_initializations(uint32_t initializations,
                                             owned_array<uint32_t> &out)
 {
@@ -279,15 +326,24 @@ uint32_t c_lowering::member_initializations(uint32_t initializations,
         qualified_type object;
         entity_index destructor = element_destructor(x.type, object);
         if (!destructor || element_count(x.type, object) ||
-            record(x.type).kind != type_kind::class_type ||
-            analysis.entity_table[record(x.type).entity]
-                .details()
-                .virtual_base_count)
+            record(x.type).kind != type_kind::class_type)
             continue;
         uint32_t lvalue = expression(x.a);
         if (!lvalue)
             return 0;
-        uint32_t guard = guard_subobject(lvalue, x.type, destructor, x.at, out);
+        /* (a base with virtual bases is destroyed by its base object
+           destructor; a member is a complete object) */
+        uint32_t vtt = 0;
+        if (entity_index b = base_subobject_of(x.a))
+            vtt = vtt_argument(b, x.at);
+        if (failure.what)
+            return 0;
+        uint32_t guard = 0;
+        if (vtt)
+            guard =
+                guard_base_with_vtt(lvalue, x.type, destructor, vtt, x.at, out);
+        else
+            guard = guard_subobject(lvalue, x.type, destructor, x.at, out);
         if (!guard)
             continue;
         scope_record r;
@@ -370,6 +426,7 @@ uint32_t c_lowering::allocation_guard(const semantic_node &n, uint32_t symbol,
     ast_builder_symbol_flags_add(c, f, AST_SYMBOL_FLAG_DEFINED);
     unwind_destructors.append(entity_index());
     unwind_functions.append(f);
+    unwind_with_vtt.append(0);
     /* (declared before the full-expression, as a temporary's: a cleanup variable inside a statement
        expression is no landing pad) */
     uint32_t guard = c_local(c, vp);

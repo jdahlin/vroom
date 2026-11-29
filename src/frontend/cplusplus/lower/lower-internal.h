@@ -485,11 +485,17 @@ class c_lowering
     uint32_t exception_symbol = 0;
     owned_array<entity_index> unwind_destructors;
     owned_array<uint32_t> unwind_functions;
+    /* (parallel to them: the function takes a base object destructor's
+       sub-VTT too) */
+    owned_array<uint8_t> unwind_with_vtt;
     uint32_t throw_expression(const semantic_node &n);
     uint32_t exception_object(const semantic_node &n);
     uint32_t try_statement(const semantic_node &n);
     uint32_t unwind_function(entity_index destructor, qualified_type object,
-                             token_index at);
+                             token_index at, bool with_vtt = false);
+    uint32_t guard_base_with_vtt(uint32_t lvalue, qualified_type object,
+                                 entity_index destructor, uint32_t vtt,
+                                 token_index at, owned_array<uint32_t> &out);
     uint32_t guard_object(uint32_t symbol, qualified_type object,
                           entity_index destructor, token_index at,
                           owned_array<uint32_t> &out);
