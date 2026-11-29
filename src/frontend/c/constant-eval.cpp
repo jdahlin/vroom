@@ -529,7 +529,7 @@ CC_PRIVATE bool cc_constexpr_type_is_valid(cc *c, ast_qualified_type t)
     if (cc_type_is_record(c, t)) {
         const tag *r = &c->tags[AST_TYPE(c, t)->aux];
 
-        for (const auto &entry : vspan(r->f, r->nfield))
+        for (const auto &entry : r->fields_range())
             if (!cc_constexpr_type_is_valid(c, entry.ty))
                 return false;
     }

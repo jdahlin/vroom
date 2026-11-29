@@ -384,7 +384,7 @@ int main(int argc, char **argv)
                 if (t1 - t0 < bestl)
                     bestl = t1 - t0;
             }
-            for (const auto &block : vspan(f.blocks, f.block_count))
+            for (const auto &block : f.blocks_range())
                 nb += block.insn_count;
             fprintf(stderr,
                     "@%s: %u instructions, %u blocks, %u loops: alloc %.1f "

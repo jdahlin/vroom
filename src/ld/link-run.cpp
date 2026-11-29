@@ -97,8 +97,9 @@ VPRIV int ld_link_run(struct ld_context *ctx, int argc, char **argv)
                 LD_COMMAND_INPUT_SECTION_DESCRIPTION) {
                 ld_input_section_description *d =
                     &ctx->script.input_descriptions.v[os->commands.v[k].index];
-                for (auto entry : vspan(d->sections.v, d->sections.n))
-                    ld_section_commit(ctx, os, &ctx->inputs.sections.v[entry]);
+                for (auto section : d->sections)
+                    ld_section_commit(ctx, os,
+                                      &ctx->inputs.sections.v[section]);
             }
     }
     ld_dynamic_symbol_define(ctx);
@@ -115,10 +116,10 @@ VPRIV int ld_link_run(struct ld_context *ctx, int argc, char **argv)
     ld_symbol_assignments_process(ctx);
     ld_output_sections_adjust(ctx);
     if (ctx->output.got_section != LD_NONE)
-        for (auto entry : vspan(ctx->inputs.objects.v, ctx->inputs.objects.n))
-            if (entry->file_bytes && entry->first_global_index)
-                entry->local_needs_got =
-                    (_Atomic(uint8_t) *)calloc(entry->first_global_index, 1);
+        for (auto object : ctx->inputs.objects)
+            if (object->file_bytes && object->first_global_index)
+                object->local_needs_got =
+                    (_Atomic(uint8_t) *)calloc(object->first_global_index, 1);
     ld_parallel_for(
         ctx->inputs.sections.n,
         ctx->inputs.x86 ? x64_ld_relocation_scan : a64_ld_relocation_scan, ctx);
@@ -172,8 +173,7 @@ VPRIV int ld_link_run(struct ld_context *ctx, int argc, char **argv)
     if (ctx->dyn.dynexe)
         ld_output_sections_adjust(ctx);
     ctx->output.relative_count = 0;
-    for (const auto &section :
-         vspan(ctx->inputs.sections.v, ctx->inputs.sections.n))
+    for (const auto &section : ctx->inputs.sections)
         ctx->output.relative_count += section.dynamic_relocation_count;
     if (ctx->output.rela_dyn_section != LD_NONE)
         ctx->inputs.sections.v[ctx->output.rela_dyn_section].size =
@@ -187,9 +187,9 @@ VPRIV int ld_link_run(struct ld_context *ctx, int argc, char **argv)
                  .v[ctx->inputs.sections.v[ctx->output.rela_dyn_section]
                         .input_description];
         uint32_t w = 0;
-        for (auto entry : vspan(d->sections.v, d->sections.n))
-            if (entry != ctx->output.rela_dyn_section)
-                d->sections.v[w++] = entry;
+        for (auto section : d->sections)
+            if (section != ctx->output.rela_dyn_section)
+                d->sections.v[w++] = section;
         d->sections.n = w;
         ctx->inputs.sections.v[ctx->output.rela_dyn_section].output_section =
             LD_NONE;
@@ -244,11 +244,10 @@ VPRIV int ld_link_run(struct ld_context *ctx, int argc, char **argv)
     ctx->layout.in_layout = true;
     ld_addresses_assign(ctx);
     ctx->layout.in_layout = false;
-    for (auto entry :
-         vspan(ctx->symbols.stop_symbols.v, ctx->symbols.stop_symbols.n))
-        ctx->symbols.globals[entry].expression_value.value =
+    for (auto stop_symbol : ctx->symbols.stop_symbols)
+        ctx->symbols.globals[stop_symbol].expression_value.value =
             ctx->script.sections
-                .v[ctx->symbols.globals[entry].expression_value.index]
+                .v[ctx->symbols.globals[stop_symbol].expression_value.index]
                 .size;
     for (uint32_t i = 0; i < ctx->script.address_errors.n; i++)
         ld_error_report(ctx, "%s", ctx->script.address_errors.v[i]);
@@ -318,7 +317,7 @@ VPRIV int ld_link_run(struct ld_context *ctx, int argc, char **argv)
                 VVEC_PUSH(dl, i, ld_region_alloc);
         ld_section_ids_sort(ctx, dl.v, dl.n, LD_SECTION_ORDER_ADDRESS);
         uint32_t at = 0;
-        for (auto entry : vspan(dl.v, dl.n)) {
+        for (auto entry : dl) {
             ctx->inputs.sections.v[entry].first_dynamic_relocation = at;
             at += ctx->inputs.sections.v[entry].dynamic_relocation_count;
         }
@@ -334,13 +333,12 @@ VPRIV int ld_link_run(struct ld_context *ctx, int argc, char **argv)
                                      .offset);
     }
     ctx->output.write_jobs.n = 0;
-    for (const auto &command :
-         vspan(ctx->script.commands.v, ctx->script.commands.n)) {
+    for (const auto &command : ctx->script.commands) {
         if (command.kind != LD_COMMAND_OUTPUT_SECTION ||
             !ctx->script.sections.v[command.index].live)
             continue;
         ld_output_section *os = &ctx->script.sections.v[command.index];
-        for (const auto &entry : vspan(os->commands.v, os->commands.n))
+        for (const auto &entry : os->commands)
             if (entry.kind == LD_COMMAND_INPUT_SECTION_DESCRIPTION) {
                 ld_input_section_description *d =
                     &ctx->script.input_descriptions.v[entry.index];
@@ -375,13 +373,12 @@ VPRIV int ld_link_run(struct ld_context *ctx, int argc, char **argv)
                 (unsigned long long)(ctx->layout.file_size >> 20),
                 ld_thread_count);
     ld_region_unmap(ctx->output.image, ctx->layout.file_size);
-    for (auto entry : vspan(ctx->inputs.objects.v, ctx->inputs.objects.n))
-        ld_object_unmap(entry);
-    for (auto entry : vspan(ctx->dso.dsos.v, ctx->dso.dsos.n))
-        for (const auto &argument :
-             vspan(ctx->options.inputs.v, ctx->options.inputs.n))
-            if (argument.buf == entry->buf)
-                ld_region_unmap(entry->buf, entry->size);
+    for (auto object : ctx->inputs.objects)
+        ld_object_unmap(object);
+    for (auto dso : ctx->dso.dsos)
+        for (const auto &input : ctx->options.inputs)
+            if (input.buf == dso->buf)
+                ld_region_unmap(dso->buf, dso->size);
     ld_global_table_free(ctx);
     vstring_index_free(&ctx->dyn.xstr_index);
     return rc || atomic_load(&ctx->diagnostics.error_count) ? 1 : 0;

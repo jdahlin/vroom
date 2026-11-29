@@ -43,7 +43,7 @@ static bool x64_abi_classes_find(cc *c, ast_qualified_type t, uint64_t off,
     if (k == AST_TYPE_STRUCT || k == AST_TYPE_UNION) {
         const tag *r = &c->tags[x->aux];
 
-        for (const auto &entry : vspan(r->f, r->nfield)) {
+        for (const auto &entry : r->fields_range()) {
             const field *f = &entry;
             uint64_t fo = off + f->off / 8;
 
@@ -159,7 +159,7 @@ static bool x64_abi_wide_classes_find(cc *c, ast_qualified_type t, uint64_t off,
         const tag *r = &c->tags[x->aux];
         int fields[8] = {0};
 
-        for (const auto &entry : vspan(r->f, r->nfield)) {
+        for (const auto &entry : r->fields_range()) {
             const field *f = &entry;
             uint64_t fo = off + f->off / 8;
 
@@ -344,7 +344,7 @@ static uint32_t x64_abi_bool_lane_count(cc *c, ast_qualified_type t)
     if (codegen_type_is_record(c, t)) {
         const tag *r = &c->tags[ty->aux];
         const field *only = NULL;
-        for (const auto &entry : vspan(r->f, r->nfield)) {
+        for (const auto &entry : r->fields_range()) {
             const field *f = &entry;
             if (!codegen_type_size(c, f->ty) || (f->bitfield && !f->width))
                 continue;

@@ -16,9 +16,8 @@ static void ld_usage_error_report(struct ld_context *ctx, const char *a)
  * dynamic linking yet, so as lld under -Bstatic); -l:FILE takes FILE as is */
 VPRIV const char *ld_library_find(struct ld_context *ctx, const char *name)
 {
-    for (auto entry : vspan(ctx->options.library_directories.v,
-                            ctx->options.library_directories.n)) {
-        const char *d = entry;
+    for (auto library_directory : ctx->options.library_directories) {
+        const char *d = library_directory;
         size_t n = strlen(d) + strlen(name) + 8;
         char *p = (char *)ld_region_alloc(n);
 

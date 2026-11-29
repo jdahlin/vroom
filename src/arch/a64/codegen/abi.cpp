@@ -51,7 +51,7 @@ static int a64_abi_hfa_scan(cc *c, ast_qualified_type t, int *base, uint64_t *n)
         const tag *g = &c->tags[y->aux];
         uint64_t tot = 0;
 
-        for (const auto &entry : vspan(g->f, g->nfield)) {
+        for (const auto &entry : g->fields_range()) {
             uint64_t m;
 
             /* Empty fields and zero-width bit-fields contribute no

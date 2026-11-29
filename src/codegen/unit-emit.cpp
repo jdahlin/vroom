@@ -465,7 +465,7 @@ static void codegen_keep_make(codegen_keep *K, cc *c, const codegen_unit *E)
     uint32_t ne = 0;
 
     memset(K, 0, sizeof(*K));
-    for (const auto &chunk : vspan(E->chunks, E->chunk_count)) {
+    for (const auto &chunk : E->chunks_range()) {
         const codegen_chunk *ch = &chunk;
 
         if (ch->key >> 62 || (ch->key & 1))
@@ -485,7 +485,7 @@ static void codegen_keep_make(codegen_keep *K, cc *c, const codegen_unit *E)
     K->log_count = nl;
     K->logs = (uint32_t *)(codegen_memory_reserve(nl * sizeof(uint32_t) + 64));
     ne = 0;
-    for (const auto &chunk : vspan(E->chunks, E->chunk_count)) {
+    for (const auto &chunk : E->chunks_range()) {
         const codegen_chunk *ch = &chunk;
         codegen_keep_entry *k;
 
@@ -976,7 +976,7 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
         if (getenv("VCC_EMIT_STATS")) {
             size_t bytes = hdr.n + tail.n;
 
-            for (const auto &chunk : vspan(E.chunks, E.chunk_count))
+            for (const auto &chunk : E.chunks_range())
                 bytes += chunk.length;
             fprintf(stderr,
                     "vcc emit: %llu functions, %llu objects, %llu inlined, "

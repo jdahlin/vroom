@@ -119,8 +119,8 @@ static void ld_undefined_references_report(struct ld_context *ctx, uint32_t gid,
     ld_object *reffile = NULL;
 
     vbuffer_format_append(&b, "undefined symbol: %s", ld_global_name(ctx, gid));
-    for (auto entry : vspan(ctx->inputs.objects.v, ctx->inputs.objects.n)) {
-        ld_object *o = entry;
+    for (auto object : ctx->inputs.objects) {
+        ld_object *o = object;
 
         for (uint32_t k = 1; k < o->section_header_count; k++) {
             const elf_section_header *h = &o->section_headers[k];

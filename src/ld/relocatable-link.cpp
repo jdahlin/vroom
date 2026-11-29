@@ -287,8 +287,7 @@ VPRIV int ld_relocatable_link(struct ld_context *ctx)
     /* section header indices and names */
     uint32_t sh = 1;
     uint64_t shs = 1;
-    for (auto &section :
-         vspan(ctx->relocatable.sections.v, ctx->relocatable.sections.n)) {
+    for (auto &section : ctx->relocatable.sections) {
         ld_relocatable_section *r = &section;
         r->section_header_index = sh++;
         r->name_offset = (uint32_t)shs;
@@ -345,8 +344,7 @@ VPRIV int ld_relocatable_link(struct ld_context *ctx)
 
     /* file layout */
     uint64_t off = sizeof(elf_file_header);
-    for (auto &section :
-         vspan(ctx->relocatable.sections.v, ctx->relocatable.sections.n)) {
+    for (auto &section : ctx->relocatable.sections) {
         ld_relocatable_section *r = &section;
         off = ld_value_align_up(off, r->alignment);
         r->offset = off;
@@ -354,8 +352,7 @@ VPRIV int ld_relocatable_link(struct ld_context *ctx)
             off += r->size;
     }
     off = ld_value_align_up(off, 8);
-    for (auto &section :
-         vspan(ctx->relocatable.sections.v, ctx->relocatable.sections.n)) {
+    for (auto &section : ctx->relocatable.sections) {
         ld_relocatable_section *r = &section;
         if (!r->rela_count)
             continue;
@@ -388,8 +385,7 @@ VPRIV int ld_relocatable_link(struct ld_context *ctx)
     ld_parallel_for((ctx->symbols.order.n + 4095) / 4096,
                     ld_relocatable_globals_write, ctx);
     /* groups: the flag word, then the members' output indices (a .rela member: its section's) */
-    for (auto &section :
-         vspan(ctx->relocatable.sections.v, ctx->relocatable.sections.n)) {
+    for (auto &section : ctx->relocatable.sections) {
         ld_relocatable_section *g = &section;
 
         if (!g->group)
@@ -440,8 +436,7 @@ VPRIV int ld_relocatable_link(struct ld_context *ctx)
         (char *)ctx->relocatable.image + ctx->relocatable.shstrtab_offset;
     elf_section_header *shd =
         (elf_section_header *)(ctx->relocatable.image + shoff_r);
-    for (auto &section :
-         vspan(ctx->relocatable.sections.v, ctx->relocatable.sections.n)) {
+    for (auto &section : ctx->relocatable.sections) {
         ld_relocatable_section *r = &section;
         strcpy(shstr + r->name_offset, r->name);
         shd[r->section_header_index] = VCC_LITERAL(
@@ -515,8 +510,8 @@ VPRIV int ld_relocatable_link(struct ld_context *ctx)
     ld_phase_time_report(ctx, "-r: write");
     ld_region_unmap(ctx->relocatable.image, fsize);
     ctx->output.image = NULL;
-    for (auto entry : vspan(ctx->inputs.objects.v, ctx->inputs.objects.n))
-        ld_object_unmap(entry);
+    for (auto object : ctx->inputs.objects)
+        ld_object_unmap(object);
     ld_global_table_free(ctx);
     memset(&ctx->relocatable.sections, 0, sizeof ctx->relocatable.sections);
     return rc || atomic_load(&ctx->diagnostics.error_count) ? 1 : 0;

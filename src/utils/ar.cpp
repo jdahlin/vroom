@@ -140,7 +140,7 @@ static bool ar_member_list_push(ar_member_list *l, ar_member m)
 
 static void ar_member_list_free(ar_member_list *l)
 {
-    for (const auto &member : vspan(l->members, l->count)) {
+    for (const auto &member : l->members_range()) {
         free(member.name);
         free(member.absolute_name);
     }
@@ -1451,7 +1451,7 @@ static int ar_regular_archive_operate(ar_request *q, const vfile_mapping *d,
 
     if (!found || !ar_regular_archive_read(q, d, shown, &l, &format))
         return 1;
-    for (const auto &member : vspan(l.members, l.count)) {
+    for (const auto &member : l.members_range()) {
         const char *name = member.name;
         bool want = !nfiles;
 
@@ -1645,7 +1645,7 @@ int ar_run(const char *cwd, int argc, char **argv, int outfd, int errfd)
         size_t dl = s ? (size_t)(s - archive) : 0;
         SBUF vbuffer b = VBUFFER_STICKY_INIT;
 
-        for (const auto &member : vspan(old.members, old.count)) {
+        for (const auto &member : old.members_range()) {
             if (s) {
                 vbuffer_append(&b, archive, dl ? dl : 1);
                 if (dl)
@@ -1701,7 +1701,7 @@ int ar_run(const char *cwd, int argc, char **argv, int outfd, int errfd)
 
         if (!used)
             return rc;
-        for (auto &member : vspan(old.members, old.count)) {
+        for (auto &member : old.members_range()) {
             ar_member *m = &member;
             int match = -1;
 
@@ -1742,7 +1742,7 @@ int ar_run(const char *cwd, int argc, char **argv, int outfd, int errfd)
                     ar_member_list_free(&nw);
                     return rc;
                 }
-                for (const auto &entry : vspan(nw.members, nw.count))
+                for (const auto &entry : nw.members_range())
                     ar_member_list_push(&res, entry);
                 free(nw.members);
                 free(m->name);

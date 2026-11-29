@@ -431,7 +431,7 @@ static void coff_symbols(ElfObj *o, CoffOut *w)
         }
     }
     /* their records */
-    for (auto &entry : vspan(w->entries, w->entry_count)) {
+    for (auto &entry : w->entries_range()) {
         CoffEntry *e = &entry;
         if (e->kind == COFF_ENTRY_SECTION) {
             ElfSec *se = elf_sec(o, e->ref);
@@ -501,7 +501,7 @@ static void coff_symbols(ElfObj *o, CoffOut *w)
                 unique = e;
             }
         if (unique)
-            for (auto &entry : vspan(w->entries, w->entry_count)) {
+            for (auto &entry : w->entries_range()) {
                 CoffEntry *e = &entry;
                 if (e->kind != COFF_ENTRY_WEAK_DEFAULT)
                     continue;
@@ -524,7 +524,7 @@ static void coff_symbols(ElfObj *o, CoffOut *w)
         e->aux_count = (uint8_t)((cs->files[i].length + 17) / 18);
     }
     uint32_t index = 0;
-    for (auto &entry : vspan(w->entries, w->entry_count)) {
+    for (auto &entry : w->entries_range()) {
         entry.index = index;
         index += 1 + entry.aux_count;
     }
@@ -541,7 +541,7 @@ static void coff_symbols(ElfObj *o, CoffOut *w)
             sv[n++] = VCC_LITERAL(vstring_ref, se->name, se->len,
                                   &w->section_string[s]);
     }
-    for (auto &entry : vspan(w->entries, w->entry_count)) {
+    for (auto &entry : w->entries_range()) {
         CoffEntry *e = &entry;
         if (e->length > 8)
             sv[n++] =
@@ -806,7 +806,7 @@ void coff_emit(ElfObj *o, uint8_t *b)
             4);
     }
     uint8_t *y = b + w->symbol_offset;
-    for (auto &entry : vspan(w->entries, w->entry_count)) {
+    for (auto &entry : w->entries_range()) {
         CoffEntry *e = &entry;
         if (e->length <= 8)
             memcpy(y, e->name, e->length);

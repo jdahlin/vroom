@@ -33,7 +33,7 @@ VPRIV void ld_input_section_write(void *arg, size_t j)
         ld_merge_section *mg =
             &ctx->inputs.merge_sections.v[is->auxiliary_index];
         for (auto &unique_piece : mg->unique_pieces)
-            for (auto entry : vspan(unique_piece.v, unique_piece.n)) {
+            for (auto entry : unique_piece) {
                 uint64_t u = entry;
                 ld_merge_input *m = &ctx->inputs.merge_inputs.v[u >> 32];
                 uint32_t p = (uint32_t)u;
@@ -47,7 +47,7 @@ VPRIV void ld_input_section_write(void *arg, size_t j)
     case LD_SECTION_KIND_THUNK: {
         a64_ld_thunk_section *ts =
             &ctx->relocations.thunk_sections.v[is->auxiliary_index];
-        for (auto entry : vspan(ts->list.v, ts->list.n)) {
+        for (auto entry : ts->list) {
             uint32_t t = entry;
             uint8_t *b = dst + ctx->relocations.thunks.v[t].offset;
             uint64_t s = a64_ld_thunk_destination(ctx, t),

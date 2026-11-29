@@ -46,7 +46,6 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#include "common/span.h"
 
 #define OBJCOPY_NONE 0xffffffffu
 
@@ -141,8 +140,7 @@ static bool objcopy_elf_is_valid(objcopy_elf *e)
     if (h->e_shstrndx >= e->section_header_count)
         return false;
     /* section 0 too: e_shstrndx and sh_link may name it, and its type is the file's to choose */
-    for (auto &section_header :
-         vspan(e->section_headers, e->section_header_count)) {
+    for (auto &section_header : e->section_headers_range()) {
         const elf_section_header *s = &section_header;
 
         if (s->sh_type != SHT_NOBITS && s->sh_type != SHT_NULL &&
@@ -157,8 +155,7 @@ static bool objcopy_elf_is_valid(objcopy_elf *e)
         e->file_bytes[ss->sh_offset + ss->sh_size - 1])
         return false;
     e->section_name_table = (const char *)e->file_bytes + ss->sh_offset;
-    for (auto &section_header :
-         vspan(e->section_headers, e->section_header_count)) {
+    for (auto &section_header : e->section_headers_range()) {
         const elf_section_header *s = &section_header;
 
         if (s->sh_name >= ss->sh_size)
@@ -1981,8 +1978,7 @@ int nm_main(int argc, char **argv, int dirfd, FILE *out, FILE *err)
         } else if (objcopy_elf_open(&e, dirfd, input.path))
             continue;
         const elf_section_header *st = NULL;
-        for (auto &section_header :
-             vspan(e.section_headers, e.section_header_count))
+        for (auto &section_header : e.section_headers_range())
             if (section_header.sh_type == (dyn ? SHT_DYNSYM : SHT_SYMTAB))
                 st = &section_header;
         if ((nf > 1 || input.is_member) && !fname)

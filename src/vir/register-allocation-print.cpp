@@ -101,7 +101,7 @@ void vir_alloc_print(vbuffer *b, const vir_unit *u, vir_function *f,
     d.names = (uint32_t *)(malloc((size_t)f->insn_count * 4 + 4));
     if (!d.names)
         abort();
-    for (const auto &block : vspan(f->blocks, f->block_count))
+    for (const auto &block : f->blocks_range())
         for (uint32_t i = block.first; i < block.first + block.insn_count; i++)
             if (f->insns[i].type != VIR_TYPE_VOID)
                 d.names[i] = nv++;

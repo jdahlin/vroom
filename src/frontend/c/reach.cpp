@@ -348,7 +348,7 @@ static bool cc_reach_statement(cc_reach_state *f, uint32_t n, bool in)
         const ast_asm_statement *a = &c->asms[x->a];
 
         if (in)
-            for (auto entry : vspan(a->labels, a->nlabel))
+            for (auto entry : a->labels_range())
                 cc_reach_label_mark(f, entry);
         return in;
     }

@@ -332,7 +332,7 @@ VPRIV bool virbuild_if_convert(codegen_context *e)
     if (any) {
         uint32_t m = 0;
 
-        for (auto entry : vspan(V->block_order, V->block_order_count))
+        for (auto entry : V->block_order_range())
             if (V->blocks[entry].is_reachable)
                 V->block_order[m++] = entry;
         V->block_order_count = m;

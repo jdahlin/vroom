@@ -153,7 +153,7 @@ CC_PRIVATE void cc_field_uses_begin(cc *c, const char *path)
     free(line);
     fclose(f);
     u->fids = (uint32_t *)(malloc((u->nsel + 1) * sizeof(uint32_t)));
-    for (const auto &sel : vspan(u->sel, u->nsel))
+    for (const auto &sel : u->sel_range())
         if (!sel.star)
             u->fids[u->nfids++] = sel.fid;
     qsort(u->fids, u->nfids, sizeof(uint32_t), fu_cmp_u32);
@@ -290,7 +290,7 @@ static void fu_names(cc *c, uint32_t ti, char *b, size_t n, int depth)
 {
     const tag *r = &c->tags[ti];
 
-    for (const auto &entry : vspan(r->f, r->nfield)) {
+    for (const auto &entry : r->fields_range()) {
         const field *f = &entry;
         size_t l = strlen(b);
 
@@ -383,7 +383,7 @@ CC_PRIVATE void cc_field_uses_finish(cc *c)
         fu_owner(c, x->tag, owner, sizeof owner, 0);
         fu_where(c, u->defloc[x->tag] ? u->defloc[x->tag] : c->tags[x->tag].loc,
                  def, sizeof def, false);
-        for (const auto &entry : vspan(u->sel, u->nsel))
+        for (const auto &entry : u->sel_range())
             if (!strcmp(entry.owner, owner) &&
                 (entry.star || entry.fid == name))
                 sel = true;
@@ -406,7 +406,7 @@ CC_PRIVATE void cc_field_uses_finish(cc *c)
             !c->tags[u->cont_tag[ti]].f[u->cont_fld[ti]].name)
             continue; /* an anonymous member: its container's members include its names */
         fu_owner(c, ti, owner, sizeof owner, 0);
-        for (const auto &entry : vspan(u->sel, u->nsel))
+        for (const auto &entry : u->sel_range())
             sel |= !strcmp(entry.owner, owner);
         if (sel) {
             char def[600], *nm = (char *)calloc(1, 1 << 16);
@@ -447,7 +447,7 @@ out:
             done += (size_t)w;
         }
     }
-    for (const auto &entry : vspan(u->sel, u->nsel))
+    for (const auto &entry : u->sel_range())
         free(entry.owner), free(entry.field), free(entry.neu);
     free(u->sel), free(u->fids), free(u->names), free(u->use), free(u->defs);
     free(u->defloc), free(u->cont_tag), free(u->cont_fld), free(u->out);

@@ -55,9 +55,8 @@ VPRIV void ld_file_offsets_assign(struct ld_context *ctx)
     uint64_t off =
         sizeof(elf_file_header) +
         (uint64_t)ctx->layout.program_headers.n * sizeof(elf_program_header);
-    for (auto entry :
-         vspan(ctx->layout.output_sections.v, ctx->layout.output_sections.n)) {
-        ld_output_section *os = &ctx->script.sections.v[entry];
+    for (auto output_section : ctx->layout.output_sections) {
+        ld_output_section *os = &ctx->script.sections.v[output_section];
         if (!(os->flags & SHF_ALLOC))
             continue;
         if (os->load_segment >= 0 &&
@@ -70,7 +69,7 @@ VPRIV void ld_file_offsets_assign(struct ld_context *ctx)
                     .file_header_address; /* the ELF header is the segment's first "section" */
         else if (os->load_segment >= 0 &&
                  ctx->layout.program_header_sections.v[os->load_segment]
-                         .first_output_section == (int)entry)
+                         .first_output_section == (int)output_section)
             off = ld_value_align_skew(
                 off, ctx->layout.program_headers.v[os->load_segment].p_align,
                 os->address);
@@ -89,9 +88,8 @@ VPRIV void ld_file_offsets_assign(struct ld_context *ctx)
         if (os->type != SHT_NOBITS)
             off += os->size;
     }
-    for (auto entry :
-         vspan(ctx->layout.output_sections.v, ctx->layout.output_sections.n)) {
-        ld_output_section *os = &ctx->script.sections.v[entry];
+    for (auto output_section : ctx->layout.output_sections) {
+        ld_output_section *os = &ctx->script.sections.v[output_section];
         if (os->flags & SHF_ALLOC)
             continue;
         os->offset = ld_value_align_up(off, os->address_alignment);

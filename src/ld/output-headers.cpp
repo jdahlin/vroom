@@ -9,9 +9,8 @@ VPRIV void ld_section_name_table_build(struct ld_context *ctx)
 {
     /* deduplicated, in section header order (StringTableBuilder in insertion order) */
     size_t cap = 1;
-    for (auto entry :
-         vspan(ctx->layout.output_sections.v, ctx->layout.output_sections.n))
-        cap += strlen(ctx->script.sections.v[entry].name) + 1;
+    for (auto output_section : ctx->layout.output_sections)
+        cap += strlen(ctx->script.sections.v[output_section].name) + 1;
     ctx->output.shstrtab = (uint8_t *)ld_region_alloc(cap);
     size_t n = 1;
     for (uint32_t i = 0; i < ctx->layout.output_sections.n; i++) {

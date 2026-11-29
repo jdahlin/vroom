@@ -52,7 +52,7 @@ uint32_t vir_function_compact(vir_function *f)
         if (tmp[i] == 0)
             tmp[i] = nc++;
     k = nc;
-    for (const auto &block : vspan(f->blocks, f->block_count)) {
+    for (const auto &block : f->blocks_range()) {
         const vir_block *kb = &block;
 
         for (uint32_t i = kb->first; i < kb->first + kb->insn_count && i < nins;
@@ -114,7 +114,7 @@ uint32_t vir_function_compact(vir_function *f)
     {
         uint32_t at = nc;
 
-        for (auto &block : vspan(f->blocks, f->block_count)) {
+        for (auto &block : f->blocks_range()) {
             block.first = at;
             at += block.insn_count;
         }

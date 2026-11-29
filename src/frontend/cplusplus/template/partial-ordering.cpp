@@ -17,6 +17,7 @@
  */
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "common/span.h"
 
 namespace cplusplus
 {
@@ -1133,8 +1134,8 @@ bool semantic_analysis::class_at_least_as_specialized(uint32_t s, uint32_t t,
     }
     const uint32_t firsts[2] = {ss.first_pattern, tt.first_pattern};
     for (uint32_t i = 0; i < ss.pattern_count; i++)
-        for (uint32_t side = 0; side < 2; side++) {
-            const template_argument a = template_arguments[firsts[side] + i];
+        for (auto first : vspan(firsts, 2)) {
+            const template_argument a = template_arguments[first + i];
             if (a.kind == template_argument::kind_t::pack) {
                 if (a.count == UINT32_MAX) {
                     unknown = true;

@@ -183,7 +183,7 @@ CC_PRIVATE bool cc_conversion_is_union_target(cc *c, ast_qualified_type u,
     const tag *r = &c->tags[AST_TYPE(c, u)->aux];
     ast_qualified_type from = AST_NODE(n)->ty;
 
-    for (const auto &entry : vspan(r->f, r->nfield)) {
+    for (const auto &entry : r->fields_range()) {
         ast_qualified_type ft = entry.ty;
 
         if (cc_type_is_compatible(c, ft, from))

@@ -299,7 +299,7 @@ static uint8_t *a64_eh_labels_present(const codegen_context *e)
 {
     uint8_t *seen = (uint8_t *)calloc(e->label_count + 1, 1);
 
-    for (const auto &entry : vspan(e->records, e->record_count))
+    for (const auto &entry : e->records_range())
         if (entry.opcode == A64_OP_LABEL && entry.label <= e->label_count)
             seen[entry.label] = 1;
     return seen;
