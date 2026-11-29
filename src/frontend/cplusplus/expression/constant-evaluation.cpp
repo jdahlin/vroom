@@ -6096,13 +6096,17 @@ condition_answer semantic_analysis::condition_with_arguments(
     reset_evaluation_trace();
     owned_array<constant_value> values;
     owned_array<uint8_t> known;
+    bool runtime_argument = false;
     for (size_t i = 0; i < parameter_count; i++) {
         constant_value value;
         /* (an argument that is not constant is a parameter whose value the
            condition may not need: a read of it is not decided) */
-        known.append(parameters[i] &&
-                     evaluate_node(state, arguments[i], value) ==
-                         constness::constant);
+        constness evaluated = constness::unknown;
+        if (parameters[i])
+            evaluated = evaluate_node(state, arguments[i], value);
+        if (evaluated == constness::not_constant)
+            runtime_argument = true;
+        known.append(evaluated == constness::constant);
         values.append(value);
     }
     uint32_t frame = state.frames + 1;
@@ -6124,7 +6128,9 @@ condition_answer semantic_analysis::condition_with_arguments(
     constant_value v;
     constness c = evaluate_node(state, condition, v);
     semantics[condition].evaluation = folded;
-    if (c == constness::unknown)
+    /* [ext:gnu_attributes] a condition that needs the value of an argument
+       that is no constant "cannot be constant evaluated": not satisfied */
+    if (c == constness::unknown && !runtime_argument)
         return condition_answer::unknown;
     if (c == constness::constant && v.kind == constant_value_kind::integer &&
         v.integer != 0)
