@@ -1772,10 +1772,7 @@ semantic_analysis::explicitly_instantiate_class(SyntaxRef n, entity_index c,
             n, "temp.explicit",
             "a repeated explicit instantiation definition of a class");
     mark_explicit_instantiation(c, extern_);
-    if (visibility) {
-        entity_table[c].gnu_flags &= ~gnu_visibility_flags;
-        entity_table[c].gnu_flags |= visibility;
-    }
+    apply_instantiation_visibility(c, visibility);
     if (!extern_) {
         explicit_instantiation_record(c, n);
         explicitly_instantiated_data_members(n, c);
@@ -1859,6 +1856,15 @@ analysis_result semantic_analysis::member_explicit_instantiation(
         return not_supported_because(
             n, "temp.explicit",
             "a non-function member instantiation without specifiers");
+    /* [ext:gnu_attributes] [impl.clang]: visibility("default") on an
+       explicit instantiation of a member (libc++'s extern template
+       _LIBCPP_EXPORTED_FROM_ABI) is the member's, over its class's */
+    gnu_attributes written_lead;
+    for (uint32_t i = 0; i < lead; i++) {
+        VTRY(a, gnu_attribute_specifier(declaration[i], written_lead));
+    }
+    uint32_t member_visibility =
+        (s.gnu_flags | m.gnu_flags | written_lead.flags) & gnu_visibility_flags;
     const entity c = entity_table[m.qualifier];
     /* [temp.deduct.decl]: no member function of the declared type, but
        member templates of the name: one of their specializations */
@@ -1927,6 +1933,7 @@ analysis_result semantic_analysis::member_explicit_instantiation(
                     n, "temp.explicit",
                     "a member instantiation declaration after the definition");
             mark_explicit_instantiation(f, true);
+            apply_instantiation_visibility(f, member_visibility);
             return analysis_result::well_formed;
         }
         /* [temp.explicit]/10: an explicit instantiation definition of the
@@ -1939,6 +1946,7 @@ analysis_result semantic_analysis::member_explicit_instantiation(
                                          "a static data member the template "
                                          "does not define");
         mark_explicit_instantiation(f, false);
+        apply_instantiation_visibility(f, member_visibility);
         declared_name x;
         x.declaration = declaration;
         x.outermost = n;
@@ -1964,7 +1972,19 @@ analysis_result semantic_analysis::member_explicit_instantiation(
             n, "temp.explicit",
             "a repeated explicit instantiation definition of a member");
     mark_explicit_instantiation(f, extern_);
+    apply_instantiation_visibility(f, member_visibility);
     return analysis_result::well_formed;
+}
+
+/* an explicit instantiation's own visibility attribute decides the
+   entity's symbol; a later one without leaves it */
+void semantic_analysis::apply_instantiation_visibility(entity_index e,
+                                                       uint32_t visibility)
+{
+    if (!visibility)
+        return;
+    entity_table[e].gnu_flags &= ~gnu_visibility_flags;
+    entity_table[e].gnu_flags |= visibility;
 }
 
 void semantic_analysis::mark_explicit_instantiation(entity_index e,

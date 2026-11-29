@@ -2796,6 +2796,7 @@ class semantic_analysis
     bool extraneous_template_headers(SyntaxElement n) const;
     analysis_result explicit_instantiation(ExplicitInstantiation n);
     void explicitly_instantiated_data_members(SyntaxRef n, entity_index c);
+    void apply_instantiation_visibility(entity_index e, uint32_t visibility);
     analysis_result explicitly_instantiate_class(SyntaxRef n, entity_index c,
                                                  bool extern_, uint32_t prior,
                                                  uint32_t visibility = 0);
