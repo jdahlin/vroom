@@ -137,6 +137,7 @@ class c_lowering
             s = 0;
     }
 
+    bool explicit_instantiations_complete();
     bool translation_unit();
 
     lowering_failure failure;
