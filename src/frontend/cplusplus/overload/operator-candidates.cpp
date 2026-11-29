@@ -47,6 +47,18 @@ bool is_comparison(preprocessing_op_or_punc op)
     }
 }
 
+/* the pointer type a comparison's operand of type t has (an array's
+   element pointer, [conv.array]); none for another type */
+qualified_type compared_pointer_type(types &table, qualified_type t)
+{
+    const struct type r = table[t.unqualified()];
+    if (r.kind == type_kind::pointer)
+        return qualified_type::make(t.unqualified(), cv_none);
+    if (r.kind == type_kind::array)
+        return qualified_type::make(table.pointer_to(r.operand), cv_none);
+    return qualified_type();
+}
+
 } // namespace
 
 /* whether class c may convert to a built-in candidate's parameter type:
@@ -882,16 +894,37 @@ analysis_result semantic_analysis::overloaded_operator(
                converted operand in result) */
             bool left_of_modifying = false;
             auto convert_operand =
-                [&](expression_meaning &op_val) -> analysis_result {
+                [&](expression_meaning &op_val,
+                    const expression_meaning *other) -> analysis_result {
                 const struct type &ot = type_table[op_val.type.unqualified()];
                 if (ot.kind != type_kind::class_type)
                     return analysis_result::well_formed;
-                owned_array<entity_index> fns;
-                if (!visible_conversion_functions(ot.entity, fns))
+                owned_array<entity_index> fns, templates;
+                if (!visible_conversion_functions(ot.entity, fns, &templates))
                     return not_supported_because(
                         n, "over.built",
                         "a built-in operator on a class whose conversion "
                         "functions are unknown");
+                /* [temp.deduct.conv]: conversion function templates alone
+                   convert to the pointer type of a comparison's other
+                   operand, whose built-in candidate is then exact */
+                if (fns.empty() && !templates.empty() && other &&
+                    is_comparison(op)) {
+                    qualified_type to =
+                        compared_pointer_type(type_table, other->type);
+                    bool converted = false;
+                    if (to.unqualified()) {
+                        VTRY(tr, conversion_function_call(n, op_val, to, false,
+                                                          converted));
+                    }
+                    if (converted)
+                        return analysis_result::well_formed;
+                }
+                if (!templates.empty())
+                    return not_supported_because(
+                        n, "over.built",
+                        "a built-in operator on a class with conversion "
+                        "function templates");
                 /* pointer conversion functions that differ in the cv of
                    the object and of the pointee (operator T *() and
                    operator const T *() const) are one choice */
@@ -940,14 +973,14 @@ analysis_result semantic_analysis::overloaded_operator(
             expression_meaning lhs = operands[0];
             left_of_modifying = modifying;
             if (unary_builtin) {
-                VTRY(ur, convert_operand(lhs));
+                VTRY(ur, convert_operand(lhs, nullptr));
                 m = lhs;
                 return analysis_result::well_formed;
             }
             expression_meaning rhs = operands[1];
-            VTRY(lr, convert_operand(lhs));
+            VTRY(lr, convert_operand(lhs, &operands[1]));
             left_of_modifying = false;
-            VTRY(rr, convert_operand(rhs));
+            VTRY(rr, convert_operand(rhs, &operands[0]));
             if (subscript || modifying) {
                 /* [over.sub], [over.built]/18-19: no operator function: the
                    built-in subscript or compound assignment (the caller's)
