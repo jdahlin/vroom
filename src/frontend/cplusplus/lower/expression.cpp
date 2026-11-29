@@ -181,9 +181,15 @@ uint32_t c_lowering::expression(uint32_t index)
     }
     case semantic_kind::comma: {
         ast_qualified_type t = type(n.type, n.at);
+        /* [expr.comma]/1, [class.copy.elision]/1: a prvalue's result object
+           is the right operand's: it is no temporary of its own */
+        bool initializes = at_result_object;
         uint32_t a = discard(n.a);
-        if (!is_glvalue(n))
+        if (!is_glvalue(n)) {
+            if (initializes)
+                result_object = n.b;
             return comma(AST_QUALIFIED_TYPE_UNQUALIFIED(t), a, expression(n.b));
+        }
         ast_qualified_type pointer = pointer_to(t);
         uint32_t b = object(n.b);
         if (!b)

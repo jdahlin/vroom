@@ -140,6 +140,15 @@ uint32_t c_lowering::initialize_into(uint32_t s, qualified_type object_type,
             return 0;
         return statement_expression(void_type, block(&loop, 1));
     }
+    /* [expr.comma]/1: the right operand initializes the object */
+    if (x.kind == semantic_kind::comma && !is_glvalue(x) &&
+        built_in_place(object_type)) {
+        uint32_t a = discard(x.a);
+        uint32_t b = initialize_into(s, object_type, t, x.b, through);
+        if (!a || !b)
+            return 0;
+        return comma(void_type, a, cast(b, void_type, AST_CAST_VOID));
+    }
     if (x.kind == semantic_kind::conditional && x.b && !is_glvalue(x)) {
         uint32_t cond = truth(expression(x.a));
         conditional_depth++;
@@ -258,6 +267,14 @@ uint32_t c_lowering::initialize_list_into(uint32_t object,
     const semantic_node &x = node(n);
     if (x.kind == semantic_kind::construct && !x.a)
         return construct_at(x, object, 0, x.at);
+    if (x.kind == semantic_kind::comma && !is_glvalue(x) &&
+        built_in_place(object_type)) {
+        uint32_t a = discard(x.a);
+        uint32_t b = initialize_list_into(object, object_type, t, x.b);
+        if (!a || !b)
+            return 0;
+        return comma(void_type, a, cast(b, void_type, AST_CAST_VOID));
+    }
     /* [expr.cond]/7: the operand chosen initializes the element */
     if (x.kind == semantic_kind::conditional && x.b && !is_glvalue(x) &&
         built_in_place(object_type)) {

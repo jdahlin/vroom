@@ -86,6 +86,7 @@ uint32_t c_lowering::object(uint32_t n)
         return member_access(node(n), held);
     }
     if ((node(n).kind == semantic_kind::conditional ||
+         node(n).kind == semantic_kind::comma ||
          node(n).kind == semantic_kind::initializer_list) &&
         !is_glvalue(node(n)) &&
         record(node(n).type).kind == type_kind::class_type)
