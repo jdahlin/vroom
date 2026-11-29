@@ -279,7 +279,7 @@ or matcher that reports the same thing, for section 6.4.
 
 | # | Rule | Today | Needs | Reference |
 |---|---|---|---|---|
-| 19 | Named casts; no C-style or functional cast | 260 against 531 | S | `-Wold-style-cast`; it also fires in the C headers the front end includes |
+| 19 | Named casts; no C-style or functional cast (decided and enforced in the front end, section 8 item 1) | 260 against 531 when measured; 0 in the front end | S | `-Wold-style-cast`; it also fires in the C headers the front end includes |
 | 20 | No implicit conversion that loses bits or changes sign | 33, and the defect of 4.1 | Y | `-Wshorten-64-to-32`, `-Wsign-conversion`, `bugprone-too-small-loop-variable` |
 | 21 | A name does not hide another of an enclosing scope | 57 | N | `-Wshadow` |
 | 22 | A function that reports failure through its result is `[[nodiscard]]` | 0 attributes | S (by return type) | `-Wunused-result` then checks the calls |
@@ -510,6 +510,11 @@ fast code are in `RESEARCH-cxx-performance.md`.
 
 1. **Casts** (rule 19): named casts only?  260 to rewrite.  Recommended:
    yes.
+   **Decided (2026-11-29): named casts only**, done for the C++ front end:
+   `-Wold-style-cast` in `CPLUSPLUS_FLAGS`, with the shared C-style headers
+   read through `c-headers.h`, `c-front-end.h` and `c-builtin-fold.h`, which
+   turn it off around them; `bench/cxx-syntax-audit.py --casts` (CI) wants a
+   `reinterpret_cast: why` or `const_cast: why` comment at each such cast.
 2. **Internal linkage** (13): `static` for functions and an unnamed
    namespace only round types (LLVM's rule), or unnamed namespaces
    throughout?  Recommended: LLVM's rule; it reads the same in the C
