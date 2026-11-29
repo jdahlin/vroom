@@ -278,7 +278,13 @@ semantic_analysis::instantiate_variable(SyntaxRef at, template_ref vt,
     /* (a partial specialization's declarator-id: its template-id) */
     declarator_template_id = pattern != 0;
     size_t refusals_before = unsupported.size();
-    analysis_result r = simple_declaration(definition.declarator);
+    analysis_result r = analysis_result::well_formed;
+    {
+        /* (its placeholder type is deduced as a variable's) */
+        scoped_value<bool> of_specialization(specialization_declarator,
+                                             pattern != 0);
+        r = simple_declaration(definition.declarator);
+    }
     declarator_template_id = false;
     instantiations.at_index(index).defining = false;
     leave_instantiation(context);

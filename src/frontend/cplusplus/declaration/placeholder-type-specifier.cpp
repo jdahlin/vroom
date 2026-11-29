@@ -228,6 +228,10 @@ analysis_result semantic_analysis::placeholder_declaration(
             "a placeholder type in this kind of declaration");
     if (tokens[m.id].kind != token_kind::identifier)
         return analysis_result::well_formed;
+    /* [temp.expl.spec], [temp.spec.partial]: a variable template's
+       specialization declares its template-id, not the name again */
+    if (m.template_id && kind == entity_kind::variable)
+        return analysis_result::well_formed;
     entity_index scope = current_scope;
     if (m.qualifier)
         scope = m.qualifier;

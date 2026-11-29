@@ -886,7 +886,12 @@ semantic_analysis::variable_specialization(SyntaxRef n, SyntaxRef inner,
     instantiations.at_index(index).explicit_specialization = true;
     variable_instantiating = index + 1;
     declarator_template_id = true;
-    r = simple_declaration(inner);
+    {
+        /* [temp.expl.spec]: its name is the template-id, so a placeholder
+           type's ([dcl.spec.auto]) is deduced as a variable's */
+        scoped_value<bool> of_specialization(specialization_declarator, true);
+        r = simple_declaration(inner);
+    }
     declarator_template_id = false;
     variable_instantiating = 0;
     if (r != analysis_result::well_formed)
