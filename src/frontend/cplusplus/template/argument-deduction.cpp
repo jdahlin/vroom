@@ -1259,7 +1259,12 @@ analysis_result semantic_analysis::deduce_from_call(
         owned_array<template_argument> one;
         owned_array<bool> one_set;
         for (uint32_t k = 0; k < values.size(); k++) {
-            one.append(values[k]);
+            /* (nor the pack's value: one another parameter deduced would
+               stay as this element's) */
+            template_argument value;
+            if (k != fpack)
+                value = values[k];
+            one.append(value);
             one_set.append(set[k] && k != fpack);
         }
         if (fpack >= one.size())
