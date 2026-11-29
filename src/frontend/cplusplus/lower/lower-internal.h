@@ -234,6 +234,12 @@ class c_lowering
     bool in_function = false;
     /* its symbol, for -g's static locals (0: none being lowered) */
     uint32_t defining_symbol = 0;
+    /* the body lowered has a call or throw that can throw */
+    bool body_may_throw = false;
+    /* [except.spec]/5, [except.terminate]/1.4: block of a function that
+       cannot throw, with a handler that calls std::terminate */
+    uint32_t terminating_body(uint32_t block_node, token_index at);
+    uint32_t terminate_function = 0;
     /* the complete object constructor or destructor's symbol (C1, D1) of
        each special member function, 0 until made; symbols has the base
        object one (C2, D2) */
@@ -480,11 +486,20 @@ class c_lowering
     uint32_t exception_symbol = 0;
     owned_array<entity_index> unwind_destructors;
     owned_array<uint32_t> unwind_functions;
+    /* (parallel to them: the function takes a base object destructor's
+       sub-VTT too) */
+    owned_array<uint8_t> unwind_with_vtt;
     uint32_t throw_expression(const semantic_node &n);
     uint32_t exception_object(const semantic_node &n);
     uint32_t try_statement(const semantic_node &n);
     uint32_t unwind_function(entity_index destructor, qualified_type object,
-                             token_index at);
+                             token_index at, bool with_vtt = false);
+    /* void f(void **g) { if (*g) __cxa_guard_abort(*g); }, 0 until made */
+    uint32_t guard_abort_cleanup = 0;
+    uint32_t abort_guard(uint32_t guard_address, owned_array<uint32_t> &out);
+    uint32_t guard_base_with_vtt(uint32_t lvalue, qualified_type object,
+                                 entity_index destructor, uint32_t vtt,
+                                 token_index at, owned_array<uint32_t> &out);
     uint32_t guard_object(uint32_t symbol, qualified_type object,
                           entity_index destructor, token_index at,
                           owned_array<uint32_t> &out);

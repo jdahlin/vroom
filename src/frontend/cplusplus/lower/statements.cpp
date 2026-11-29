@@ -850,6 +850,12 @@ uint32_t c_lowering::statement(uint32_t index)
     }
     case semantic_kind::if_statement:
     case semantic_kind::switch_statement: {
+        /* if consteval: at run time only the other substatement */
+        if (n.kind == semantic_kind::if_statement && n.op == 2) {
+            if (n.c)
+                return statement(n.c);
+            return c_statement(c, 0);
+        }
         /* [stmt.if]/3, [stmt.switch]/7: an init-statement is the statement
            before the if or switch, in a block around both; a condition
            that declares likewise ([stmt.select]: its scope is the

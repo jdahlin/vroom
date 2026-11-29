@@ -5918,11 +5918,22 @@ constness semantic_analysis::evaluate_statement(constant_evaluation &state,
                 return c;
         }
         constant_value value;
-        c = evaluate_condition(state, x.a, value);
+        if (x.op == 2) {
+            /* if consteval: as __builtin_is_constant_evaluated() */
+            if (state.potential || state.any_expression)
+                return CONST_UNKNOWN;
+            c = constness::constant;
+            value.kind = constant_value_kind::integer;
+            value.integer = 1;
+            if (state.not_manifest)
+                value.integer = 0;
+        } else {
+            c = evaluate_condition(state, x.a, value);
+        }
         if (c == constness::constant) {
-            if (value.integer != 0)
+            if (value.integer != 0 && x.b)
                 c = evaluate_statement(state, x.b, returned, result);
-            else if (x.c)
+            else if (value.integer == 0 && x.c)
                 c = evaluate_statement(state, x.c, returned, result);
         }
         return leave_scope(state, saved, saved_elements, returned, result, c);

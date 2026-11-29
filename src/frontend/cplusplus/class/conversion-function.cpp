@@ -741,9 +741,7 @@ semantic_analysis::conversion_function_call(SyntaxRef at, expression_meaning &m,
        the address of a consteval function, is no constant expression
        ([expr.const]/13) */
     if (entity_table[f].immediate && entity_table[c].details().lambda &&
-        !unevaluated &&
-        !(function_state.function &&
-          entity_table[function_state.function].immediate)) {
+        !unevaluated && !immediate_function_context()) {
         /* ([impl.clang] reports it at the lambda-expression, whose declaration is
            the ill-formed one) */
         SyntaxRef lambda = entity_table[c].details().lambda;

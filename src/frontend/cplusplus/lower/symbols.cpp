@@ -768,6 +768,8 @@ uint32_t c_lowering::special_call(entity_index e, uint32_t object,
     }
     if (!s || !object)
         return 0;
+    if (!record(analysis.entity_table[e].type).non_throwing)
+        body_may_throw = true;
     uint32_t callee = cast(make(AST_NODE_VARIABLE, f, s, 0, 0, 0, 0),
                            pointer_to(f), AST_CAST_FUNCTION_DECAY);
     owned_array<uint32_t> all;

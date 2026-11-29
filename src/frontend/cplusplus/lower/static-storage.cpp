@@ -135,6 +135,9 @@ uint32_t c_lowering::runtime_call(uint32_t &slot, const char *name,
         ast_builder_toplevel(c, slot);
     }
     ast_builder_symbol_flags_add(c, slot, AST_SYMBOL_FLAG_USED);
+    if (!strcmp(name, "__cxa_throw") || !strcmp(name, "__cxa_rethrow") ||
+        !strncmp(name, "__cxa_bad_", 10))
+        body_may_throw = true;
     uint32_t callee = cast(make(AST_NODE_VARIABLE, ft, slot, 0, 0, 0, 0),
                            pointer_to(ft), AST_CAST_FUNCTION_DECAY);
     owned_array<uint32_t> all;
@@ -335,12 +338,21 @@ void c_lowering::guarded_initialization(const semantic_node &n,
         out.append(if_statement(unmade, block(inner), 0));
         return;
     }
+    uint32_t aborting = 0;
+    if (!constant && ast_builder_exceptions_enabled(c)) {
+        aborting = abort_guard(guard_address(), inner);
+        if (!aborting)
+            return;
+    }
     if (!constant)
         static_initialization(e, n.b, inner, n.at);
     if (destructor)
         static_destruction(e, inner, n.at);
     if (failure.what)
         return;
+    if (aborting) {
+        inner.append(c_statement(c, guard_clear(aborting)));
+    }
     uint32_t argument = guard_address();
     uint32_t release = runtime_call(guard_release, "__cxa_guard_release",
                                     void_type, &i64p, &argument, 1);

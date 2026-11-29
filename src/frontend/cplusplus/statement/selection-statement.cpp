@@ -106,6 +106,52 @@ struct statement_parts {
 } // namespace
 
 /*
+ * P1938R3 (C++23), [stmt.if]: "if !_opt consteval
+ * compound-statement (else statement)_opt".  The substatement taken when the
+ * context is manifestly constant-evaluated ([expr.const]/14), the first
+ * (after !, the second), is in an immediate function context; the node's b is
+ * that one and c the one run at run time (op 2).
+ */
+analysis_result semantic_analysis::consteval_if_statement(SelectionStatement n,
+                                                          uint32_t &built)
+{
+    bool negated = n[1].is(preprocessing_op_or_punc::EXCLAMATION);
+    uint32_t first = 2;
+    if (negated)
+        first = 3;
+    if (first >= n.size())
+        return not_supported_because(n, "stmt.if",
+                                     "an if consteval with too few parts");
+    token_index at = n[0].token();
+    uint32_t evaluated = 0, run = 0;
+    analysis_result result = analysis_result::well_formed;
+    {
+        scoped_value<bool> immediate(consteval_branch,
+                                     consteval_branch || !negated);
+        uint32_t made = 0;
+        result = worse(result, substatement(n[first], 0, made));
+        if (negated)
+            run = made;
+        else
+            evaluated = made;
+    }
+    if (first + 2 < n.size()) {
+        scoped_value<bool> immediate(consteval_branch,
+                                     consteval_branch || negated);
+        uint32_t made = 0;
+        result = worse(result, substatement(n[first + 2], 0, made));
+        if (negated)
+            evaluated = made;
+        else
+            run = made;
+    }
+    built =
+        statement_node(semantic_kind::if_statement, at, 0, evaluated, run, 0);
+    semantics[built].op = 2;
+    return result;
+}
+
+/*
  * [stmt.select]/1:
  *
  *     selection-statement:
@@ -119,12 +165,10 @@ struct statement_parts {
 analysis_result semantic_analysis::selection_statement(SelectionStatement n,
                                                        uint32_t &built)
 {
-    /* P1938R3: if consteval (the parser keeps its substatements; their
-       rules, an immediate function context, are not written yet) */
     if (n.size() >= 3 && n[0].is_token() &&
         (n[1].is(preprocessing_op_or_punc::EXCLAMATION) ||
          (n[1].is_token() && n[1].keyword() == standard_keyword::consteval_)))
-        return not_supported_because(n, "stmt.if", "if consteval");
+        return consteval_if_statement(n, built);
     if (n.size() < 5 || !n[0].is_token())
         return not_supported_because(
             n, "stmt.if", "a selection statement with too few parts");
@@ -238,6 +282,7 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
             if (templated)
                 return analysis_result::well_formed;
             scoped_value<unsigned> unused(unevaluated, unevaluated + 1);
+            scoped_value<bool> skipped(function_state.discarded, true);
             uint32_t dropped = 0;
             return substatement(s, statement_scope, dropped);
         };

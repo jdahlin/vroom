@@ -290,7 +290,14 @@ analysis_result semantic_analysis::named_cast(PostfixOperationNamedCast cast,
                 "a dynamic_cast from a non-pointer type");
         qualified_type to_pt = type_table[to.unqualified()].operand;
         qualified_type from_pt = type_table[m.type.unqualified()].operand;
-        if (type_table[to_pt.unqualified()].kind != type_kind::class_type ||
+        /* [expr.dynamic.cast]/1, /7: "pointer to cv void" names the most
+           derived object of a polymorphic class */
+        bool to_void =
+            type_table[to_pt.unqualified()].kind == type_kind::fundamental &&
+            type_table[to_pt.unqualified()].fundamental ==
+                fundamental_type::void_;
+        if ((!to_void &&
+             type_table[to_pt.unqualified()].kind != type_kind::class_type) ||
             type_table[from_pt.unqualified()].kind != type_kind::class_type)
             return not_supported_because(
                 n, "expr.dynamic.cast",
@@ -299,16 +306,22 @@ analysis_result semantic_analysis::named_cast(PostfixOperationNamedCast cast,
             return ill_formed(n, "dynamic_cast cannot cast away qualifiers",
                               "expr.dynamic.cast");
         entity_index src = type_table[from_pt.unqualified()].entity;
-        entity_index dst = type_table[to_pt.unqualified()].entity;
         require_complete(src);
-        require_complete(dst);
-        if (!entity_table[src].defined || !entity_table[dst].defined)
+        if (!entity_table[src].defined)
             return not_supported_because(
                 n, "expr.dynamic.cast",
                 "a dynamic_cast involving an incomplete class");
-        bool ambiguous = false;
-        if (src == dst || base_step(src, dst, ambiguous))
-            return explicit_conversion(n, to, m, cast_static);
+        if (!to_void) {
+            entity_index dst = type_table[to_pt.unqualified()].entity;
+            require_complete(dst);
+            if (!entity_table[dst].defined)
+                return not_supported_because(
+                    n, "expr.dynamic.cast",
+                    "a dynamic_cast involving an incomplete class");
+            bool ambiguous = false;
+            if (src == dst || base_step(src, dst, ambiguous))
+                return explicit_conversion(n, to, m, cast_static);
+        }
         if (!polymorphic_class(src))
             return ill_formed(
                 n, "the operand of a runtime dynamic_cast shall be polymorphic",
@@ -3441,8 +3454,7 @@ analysis_result semantic_analysis::ellipsis_argument(SyntaxRef n,
 analysis_result semantic_analysis::immediate_invocation(SyntaxRef n,
                                                         expression_meaning &m)
 {
-    if (unevaluated || (function_state.function &&
-                        entity_table[function_state.function].immediate))
+    if (unevaluated || immediate_function_context())
         return analysis_result::well_formed;
     constant_value v;
     bool constant = false;

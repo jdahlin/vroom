@@ -4187,6 +4187,18 @@ class semantic_analysis
        in the declaration analysed */
     bool enable_if_deferral_allowed = false;
     uint32_t enable_ifs_deferred = 0;
+    /* construct()'s caller stores a result that is no construct node
+       (an immediate construction's value) */
+    bool immediate_value_stored = false;
+    /* in the substatement of an if consteval that is only constant
+       evaluated */
+    bool consteval_branch = false;
+    bool immediate_function_context() const
+    {
+        return consteval_branch ||
+               (function_state.function &&
+                entity_table[function_state.function].immediate);
+    }
     /* construct() is called for a base class subobject, which may be of an
        abstract class ([class.abstract]/2) */
     bool constructing_base = false;
@@ -6283,6 +6295,8 @@ class semantic_analysis
        constructor or destructor of c */
     bool declares_special_member(entity_index c, SyntaxElement d) const;
     void mark_value_initialization(uint32_t node);
+    analysis_result immediate_construction(SyntaxRef at, qualified_type type,
+                                           initialized_value &result);
     /* [over.match.ctor]: the constructor of class c that initializes an
        object from the analysed arguments, the construct node made (its
        object a) */
@@ -6405,6 +6419,9 @@ class semantic_analysis
            statement replaced it in returns (deduced) */
         qualified_type declared_returns;
         bool deducing = false, deduced = false;
+        /* in a discarded substatement of an if constexpr, whose return
+           statements deduce nothing */
+        bool discarded = false;
         /* in an instantiation: the declarator named a template argument
            (argument_named), so a return statement's checks against the
            return type are argument-dependent */
@@ -6649,6 +6666,9 @@ class semantic_analysis
         bool implicit_guide = false, explicit_guide = false;
         /* ... of a constructor template */
         bool guide_of_template = false;
+        /* the constructor's member-declaration (or template-declaration),
+           whose requires-clauses are the guide's too */
+        SyntaxRef guide_constructor;
         /* a class template declared (not defined) with alignas: its
            definition carries it too (checked) */
         bool alignas_declared = false;
@@ -7678,7 +7698,9 @@ class semantic_analysis
        pack's position on, as its one pack */
     void gather_trailing_pack(template_ref t,
                               owned_array<template_argument> &values);
-    int constraint_subsumption_order(template_ref f, template_ref g) const;
+    bool ordering_constrained(template_ref f);
+    int constraint_subsumption_order(template_ref f, template_ref g);
+    void function_template_atoms(template_ref f, owned_array<uint64_t> &atoms);
     struct constraint_binding {
         uint32_t name = 0;
         uint64_t value = 0;
@@ -7948,6 +7970,8 @@ class semantic_analysis
     analysis_result block_items(SyntaxRef n, uint32_t &built);
     analysis_result expression_statement(ExpressionStatement n,
                                          uint32_t &built);
+    analysis_result consteval_if_statement(SelectionStatement n,
+                                           uint32_t &built);
     analysis_result selection_statement(SelectionStatement n, uint32_t &built);
     analysis_result iteration_statement(IterationStatement n, uint32_t &built);
     /* [except.pre]: a try-block, and one of its handlers */

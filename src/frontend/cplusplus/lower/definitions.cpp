@@ -19,6 +19,7 @@ bool c_lowering::definition_body(entity_index e, uint32_t s, int variant)
     function_root = body.a;
     in_function = true;
     defining_symbol = s;
+    body_may_throw = false;
     /* every parameter has a symbol, an unnamed one too */
     owned_array<uint32_t> parameters;
     const struct type &f = record(x.type);
@@ -154,6 +155,9 @@ bool c_lowering::definition_body(entity_index e, uint32_t s, int variant)
         live.clear();
         block_node = block(whole);
     }
+    if (!failure.what && body_may_throw && ast_builder_exceptions_enabled(c) &&
+        record(x.type).non_throwing)
+        block_node = terminating_body(block_node, body.at);
     result_local = 0;
     in_function = false;
     defining_symbol = 0;

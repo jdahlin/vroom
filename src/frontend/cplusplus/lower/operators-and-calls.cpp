@@ -1235,6 +1235,8 @@ uint32_t c_lowering::call(const semantic_node &n)
         if (!made)
             made = forwarded_call(n.a, t, arguments);
         if (!made) {
+            if (!record(function_type).non_throwing)
+                body_may_throw = true;
             made =
                 make(AST_NODE_CALL, t, callee,
                      ast_builder_list(c, arguments.data(), count), count, 0, 0);
