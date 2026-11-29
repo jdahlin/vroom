@@ -129,12 +129,16 @@ uint32_t c_lowering::try_statement(const semantic_node &n)
         if (h.a)
             declaration_items(node(h.a), out);
         uint32_t inner = statement(h.c);
-        destroy(mark, out, h.at);
+        if (inner) {
+            /* [except.handle]/15: the variable lives until the
+               handler exits: its destruction follows the statement */
+            out.append(inner);
+            destroy(mark, out, h.at);
+        }
         live.resize(mark);
         exception_symbol = outer;
         if (!inner)
             return 0;
-        out.append(inner);
         k.body = block(out);
         handlers.append(k);
     }
