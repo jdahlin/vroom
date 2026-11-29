@@ -43,6 +43,19 @@ enum {
         << 3, /* currently prevents the new sibling-call transformation */
 };
 
+/*
+ * [ext:gnu_attributes] The conventions in which the callee keeps registers a caller of the C
+ * convention loses: preserve_most all integer argument and temporary registers but the ones the
+ * result is in (x86-64: not r11; arm64: x9-x15), preserve_all the vector registers too (x86-64:
+ * the xmm or ymm registers; arm64: q8-q31).  Arguments and results are the C convention's, so only
+ * the function's definition differs: a caller that expects less is correct.
+ */
+enum ast_preserve : uint8_t {
+    AST_PRESERVE_NOTHING,
+    AST_PRESERVE_MOST,
+    AST_PRESERVE_ALL,
+};
+
 typedef struct attrs { /* the attributes of one declaration */
     x86_features x86_features;
     uint32_t x86_target; /* effective function target features are present */
@@ -63,10 +76,11 @@ typedef struct attrs { /* the attributes of one declaration */
         fmt; /* format(printf, i, j): 1 << 16 | i << 8 | j, 0: none or not printf */
     uint32_t
         ifunc; /* ifunc("resolver"): alias is the resolver, an STT_GNU_IFUNC symbol */
-    uint32_t counted_by; /* identifier id */
-    uint32_t errmsg;     /* error("..."): string index + 1, 0: none */
-    uint32_t interrupt;  /* x86 interrupt calling convention */
-    uint32_t ms_struct;  /* Microsoft record layout: the attribute's location */
+    uint32_t counted_by;   /* identifier id */
+    uint32_t errmsg;       /* error("..."): string index + 1, 0: none */
+    uint32_t interrupt;    /* x86 interrupt calling convention */
+    ast_preserve preserve; /* clang's preserve_most and preserve_all */
+    uint32_t ms_struct; /* Microsoft record layout: the attribute's location */
     uint32_t
         gcc_struct; /* gcc_struct: GCC's record layout even under -mms-bitfields; its location */
     uint32_t

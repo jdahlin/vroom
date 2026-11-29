@@ -63,6 +63,8 @@ compile_behavior(const cplusplus_compile_options *o, const cc_options *co)
         b.claims_musttail = true;
         b.bit_precise_maximum_width = 8388608;
     }
+    if (co->target == PP_WIN64 || PP_IS_WASM(co->target))
+        b.claims_preserve_most = false;
     return b;
 }
 

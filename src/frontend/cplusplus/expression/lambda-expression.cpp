@@ -763,7 +763,7 @@ semantic_analysis::lambda_call_type(SyntaxRef n, SyntaxRef d, lambda_context &l,
                 gnu_attributes g;
                 analysis_result a = gnu_attribute_specifier(part, g);
                 if (a == analysis_result::well_formed) {
-                    uint32_t flags = g.flags;
+                    uint64_t flags = g.flags;
                     if (g.aligned)
                         flags |= gnu_aligned;
                     a = refuse_unapplied_attributes(part, flags, g.section);

@@ -450,7 +450,7 @@ enum class allocation_function : uint8_t {
 
 /* [ext:gnu_attributes] the GNU attributes analysis has rules for, as a
    function's or variable's flags */
-enum gnu_attribute_flag : uint32_t {
+enum gnu_attribute_flag : uint64_t {
     gnu_noinline = 1,
     gnu_always_inline = 2,
     gnu_noreturn = 4,
@@ -536,19 +536,25 @@ enum gnu_attribute_flag : uint32_t {
     /* [impl.clang] diagnose_if(condition, "message", "error" | "warning"):
        a call where the condition holds is diagnosed (diagnose_if_call) */
     gnu_diagnose_if = 524288,
+    /* [ext:gnu_attributes] clang's preserve_most and preserve_all: the
+       function's definition keeps registers (ast_preserve) */
+    gnu_preserve_most = 1ull << 32,
+    gnu_preserve_all = 1ull << 33,
 };
 /* the GNU attributes of a function's own symbol that analysis carries to
    member functions and function templates */
-const uint32_t gnu_function_symbol_flags =
+const uint64_t gnu_function_symbol_flags =
     gnu_hidden_visibility | gnu_default_visibility | gnu_abi_tag |
     gnu_exclude_from_explicit_instantiation | gnu_diagnose_if | gnu_nonnull;
 /* visibility("hidden") and visibility("default") */
-const uint32_t gnu_visibility_flags =
+const uint64_t gnu_visibility_flags =
     gnu_hidden_visibility | gnu_default_visibility;
-/* noinline, always_inline and noreturn, which lowering gives a member
-   function or function template's specialization as a non-member's */
-const uint32_t gnu_inline_flags =
-    gnu_noinline | gnu_always_inline | gnu_noreturn;
+/* noinline, always_inline, noreturn and preserve_most or preserve_all, which
+   lowering gives a member function or function template's specialization as a
+   non-member's */
+const uint64_t gnu_inline_flags = gnu_noinline | gnu_always_inline |
+                                  gnu_noreturn | gnu_preserve_most |
+                                  gnu_preserve_all;
 
 /* [ext:clang_ext_vector_type] ext_vector_type(N) taken where a declaration
    allows it (an alias-declaration, a typedef): N, or the entity of the
@@ -975,7 +981,7 @@ struct entity {
        its declarations gave it (gnu_attribute_flag) and a section
        attribute's string-literal, 0 if none; its aligned attribute's
        alignment is alignment */
-    uint32_t gnu_flags = 0;
+    uint64_t gnu_flags = 0;
     /* ... and an abi_tag attribute's string-literal, 0 if none */
     token_index abi_tag = 0;
     /* a specialization ([temp.spec]): its instantiation record
@@ -2865,7 +2871,7 @@ class semantic_analysis
         bool declares_enumeration = false;
         /* [ext:gnu_attributes] the GNU attributes among the
            decl-specifiers and before them */
-        uint32_t gnu_flags = 0;
+        uint64_t gnu_flags = 0;
         token_index section = 0, abi_tag = 0;
         uint32_t gnu_priority = 0;
         entity_index gnu_cleanup = 0;
@@ -2938,7 +2944,7 @@ class semantic_analysis
            the declared entity must be a function */
         token_index noreturn_suffix = 0;
         uint64_t alignas_suffix_value = 0;
-        uint32_t gnu_flags = 0;
+        uint64_t gnu_flags = 0;
         token_index section = 0, abi_tag = 0;
         uint32_t gnu_priority = 0;
         entity_index gnu_cleanup = 0;
@@ -3685,7 +3691,7 @@ class semantic_analysis
        (or a gnu-attribute-specifier-seq) analysis has rules for */
     struct gnu_attributes {
         uint64_t aligned = 0;
-        uint32_t flags = 0;
+        uint64_t flags = 0;
         token_index section = 0, abi_tag = 0;
         uint32_t priority = 0;
         entity_index cleanup = 0;
@@ -3704,7 +3710,7 @@ class semantic_analysis
     /* a declaration that takes no attributes of the symbol or its layout
        (a friend, a special member, a lambda): one among flags, or a
        section, is refused rather than left out */
-    analysis_result refuse_unapplied_attributes(SyntaxRef at, uint32_t flags,
+    analysis_result refuse_unapplied_attributes(SyntaxRef at, uint64_t flags,
                                                 token_index section);
     /* the same for the GNU attributes before a declaration */
     analysis_result refuse_unapplied_leading_attributes(SyntaxRef declaration);
@@ -3766,7 +3772,7 @@ class semantic_analysis
        -seq or -list) changes nothing vcc generates */
     bool attributes_without_effect(SyntaxElement n) const;
     /* ... or [[noreturn]], whose GCC flag goes into flags */
-    bool attributes_as_gnu(SyntaxElement n, uint32_t &flags) const;
+    bool attributes_as_gnu(SyntaxElement n, uint64_t &flags) const;
     bool gnu_attributes_without_effect(SyntaxElement n) const;
     bool attribute_arguments_are_messages(SyntaxElement c) const;
     bool class_head_attributes_without_effect(SyntaxElement c) const;
@@ -4925,7 +4931,7 @@ class semantic_analysis
     dynamic_exception_value(SyntaxRef n, owned_array<uint32_t> &types);
     exception_specification
     resolved_exceptions(exception_specification exceptions, qualified_type type,
-                        uint32_t gnu_flags) const;
+                        uint64_t gnu_flags) const;
     bool same_exceptions(exception_specification a,
                          exception_specification b) const;
     analysis_result parameter_scope_noexcept(SyntaxRef n, bool member,
@@ -5693,8 +5699,8 @@ class semantic_analysis
                                  qualified_type &type);
     analysis_result
     function_template_attributes(SyntaxRef n, const specified &s,
-                                 const declarator_meaning &m, uint32_t allowed,
-                                 const char *subclause, uint32_t &gnu_flags,
+                                 const declarator_meaning &m, uint64_t allowed,
+                                 const char *subclause, uint64_t &gnu_flags,
                                  token_index &abi_tag);
     analysis_result member_declaration(entity_index c, MemberDeclaration m,
                                        uint8_t access,
@@ -6355,7 +6361,7 @@ class semantic_analysis
         bool unusable = false;
         /* a function template: the GNU attributes of its specializations'
            symbols (gnu_function_symbol_flags) and abi_tag */
-        uint32_t gnu_flags = 0;
+        uint64_t gnu_flags = 0;
         uint32_t enable_if = 0;
         token_index abi_tag = 0;
         /* a function template: its trailing parameters with a default

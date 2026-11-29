@@ -206,6 +206,8 @@ void ast_builder_symbol_priority(cc *c, uint32_t s, uint32_t priority);
    function is called with the variable's address when its scope ends */
 void ast_builder_symbol_cleanup(cc *c, uint32_t s, uint32_t function);
 void ast_builder_symbol_flags_add(cc *c, uint32_t s, uint32_t flags);
+/* clang's preserve_most or preserve_all on a function */
+void ast_builder_symbol_preserve(cc *c, uint32_t s, ast_preserve preserve);
 /* With options->eh: the run-time symbols the landing pads of cleanup variables call (_Unwind_Resume;
    C++: __cxa_begin_catch and std::terminate, C: abort, for a cleanup that throws) and the personality
    routine (C++: __gxx_personality_v0, C: __gcc_personality_v0, as clang).  Once per TU, before a

@@ -274,8 +274,13 @@ static void x64_callee_save_cfi_append(tbuf *b, int r, int64_t off)
             break;
     }
     /* DW_CFA_expression, register (rbx/r12-r15), length, DW_OP_breg12. */
-    vtext_format_append(b, "\t.cfi_escape 0x10, %u, %u, 0x7c", (unsigned)r,
-                        n + 1);
+    /* DWARF's numbering of the general registers */
+    static const uint8_t dwarf[8] = {0, 2, 1, 3, 7, 6, 4, 5};
+    unsigned number = (unsigned)r;
+
+    if (r < 8)
+        number = dwarf[r];
+    vtext_format_append(b, "\t.cfi_escape 0x10, %u, %u, 0x7c", number, n + 1);
     for (unsigned i = 0; i < n; i++)
         vtext_format_append(b, ", %u", (unsigned)leb[i]);
     vtext_char_append(b, '\n');
@@ -512,6 +517,35 @@ static bool x64_record_uses_xmm(const record *i)
     return false;
 }
 
+/* preserve_all: vector register r to or from its frame slot */
+static void x64_vector_save_append(codegen_context *e, tbuf *b, int r,
+                                   bool load)
+{
+    x64_lowering_context *X = e->x64_context;
+    int64_t off = X->vector_save_slots[r];
+    int base = RBP;
+
+    if (e->walk_state->frame_alignment > 16)
+        base = R12;
+    if (X->stack_pointer_frame) {
+        base = RSP;
+        off += X->frame_size - 8;
+    }
+    const char *move = "movups", *bank = "xmm";
+
+    if (X->vector_save_bytes == 32)
+        move = "vmovups", bank = "ymm";
+    vtext_format_append(b, "\t%s\t", move);
+    if (!load)
+        vtext_format_append(b, "%%%s%d, ", bank, r);
+    vtext_format_append(b, "%lld(%%", (long long)off);
+    vtext_string_append(b, x64_register_names_64[base]);
+    vtext_char_append(b, ')');
+    if (load)
+        vtext_format_append(b, ", %%%s%d", bank, r);
+    vtext_char_append(b, '\n');
+}
+
 /* the end of a frame, in two parts: the stack protector's check and the callee-saved registers
    back, then the frame given up (not Windows' frame, x64w_epilogue) */
 static void x64_epilogue_restores_append(codegen_context *e, tbuf *b,
@@ -532,6 +566,12 @@ static void x64_epilogue_restores_append(codegen_context *e, tbuf *b,
         vtext_format_append(b, "\tcmpq\t%lld(%s), %%r11\n\tjne\t.Lspfail%u\n",
                             (long long)canary, base, s);
     }
+    for (int r = 0; r < 16; r++)
+        if (X->vector_save_slots[r]) {
+            x64_vector_save_append(e, b, r, true);
+            if (cfi)
+                vtext_format_append(b, "\t.cfi_same_value %%xmm%d\n", r);
+        }
     for (int r = 0; r < 16; r++)
         if (X->callee_save_slots[r]) {
             x64_callee_save_access_append(e, b, r, true);
@@ -759,6 +799,19 @@ VPRIV void x64_function_print(codegen_context *e, tbuf *b, uint32_t s)
                         b, "\t.cfi_offset %%%s, %lld\n",
                         x64_register_names_64[r],
                         (long long)(X->callee_save_slots[r] - 16));
+            }
+        }
+    for (int r = 0; r < 16; r++)
+        if (X->vector_save_slots[r]) {
+            x64_vector_save_append(e, b, r, false);
+            if (cfi) {
+                if (A > 16)
+                    x64_callee_save_cfi_append(b, 17 + r,
+                                               X->vector_save_slots[r]);
+                else
+                    vtext_format_append(
+                        b, "\t.cfi_offset %%xmm%d, %lld\n", r,
+                        (long long)(X->vector_save_slots[r] - 16));
             }
         }
     /* AVX: each record's text in VEX forms, but for the user's inline asm */

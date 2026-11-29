@@ -617,7 +617,7 @@ semantic_analysis::function_explicit_instantiation(SyntaxRef n, SyntaxRef d,
     for (uint32_t i = 0; i < lead; i++) {
         VTRY(a, gnu_attribute_specifier(d[i], written));
     }
-    uint32_t visibility = (s.gnu_flags | written.flags) & gnu_visibility_flags;
+    uint64_t visibility = (s.gnu_flags | written.flags) & gnu_visibility_flags;
     if (visibility) {
         entity_table[e].gnu_flags &= ~gnu_visibility_flags;
         entity_table[e].gnu_flags |= visibility;
@@ -1241,7 +1241,7 @@ analysis_result semantic_analysis::named_specialization(
     /* [ext:gnu_attributes] a specialization's own symbol may carry
        visibility, abi_tag and exclude_from_explicit_instantiation
        (libc++'s _LIBCPP_HIDE_FROM_ABI); they are the specialization's */
-    uint32_t symbol_flags = 0;
+    uint64_t symbol_flags = 0;
     token_index symbol_abi_tag = 0;
     if (specialization) {
         symbol_flags = (s.gnu_flags | m.gnu_flags) &

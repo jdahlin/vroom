@@ -364,7 +364,7 @@ VPRIV bool only_gnu_attributes(const syntax_tree &tree, node_index n)
    spelling (each also as __name__) */
 struct gnu_attribute_rule {
     const char *name;
-    uint32_t flag;
+    uint64_t flag;
 };
 
 static const gnu_attribute_rule gnu_attribute_rules[] = {
@@ -376,6 +376,11 @@ static const gnu_attribute_rule gnu_attribute_rules[] = {
        the body" (no inlining, which is the one vcc does) */
     {"noinline", gnu_noinline},
     {"noipa", gnu_noinline},
+    /* [ext:gnu_attributes] "preserve_most: On X86-64 and AArch64
+       targets, this attribute changes the calling convention of a function"
+       (the callee keeps more registers; preserve_all the vector ones too) */
+    {"preserve_most", gnu_preserve_most},
+    {"preserve_all", gnu_preserve_all},
     /* "always_inline: Generally, functions are not inlined unless
        optimization is specified.  For functions declared inline, this
        attribute inlines the function independent of any restrictions" */
@@ -795,7 +800,7 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
 {
     /* (standard attributes without effect, or [[noreturn]]:
        leading_gnu_attributes) */
-    uint32_t standard = 0;
+    uint64_t standard = 0;
     if (n.is(syntax_kind::attribute_specifier) &&
         attributes_as_gnu(n, standard)) {
         g.flags |= standard;
@@ -1528,10 +1533,11 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
 }
 
 analysis_result
-semantic_analysis::refuse_unapplied_attributes(SyntaxRef at, uint32_t flags,
+semantic_analysis::refuse_unapplied_attributes(SyntaxRef at, uint64_t flags,
                                                token_index section)
 {
-    const uint32_t unapplied = gnu_weak | gnu_used | gnu_section | gnu_packed |
+    const uint64_t unapplied = gnu_preserve_most | gnu_preserve_all | gnu_weak |
+                               gnu_used | gnu_section | gnu_packed |
                                gnu_aligned | gnu_mode | gnu_vector_size |
                                gnu_constructor | gnu_destructor | gnu_cleanup;
     if ((flags & unapplied) || section)
@@ -1549,7 +1555,7 @@ semantic_analysis::refuse_unapplied_leading_attributes(SyntaxRef declaration)
     for (uint32_t i = 0; i < leading_gnu_attributes(declaration); i++) {
         VTRY(r, gnu_attribute_specifier(declaration[i], g));
     }
-    uint32_t flags = g.flags;
+    uint64_t flags = g.flags;
     if (g.aligned)
         flags |= gnu_aligned;
     return refuse_unapplied_attributes(declaration, flags, g.section);

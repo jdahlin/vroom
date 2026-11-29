@@ -461,7 +461,7 @@ static int more_restrictive(int a, int b)
     return a;
 }
 
-static int flag_visibility(uint32_t gnu_flags)
+static int flag_visibility(uint64_t gnu_flags)
 {
     if (gnu_flags & gnu_hidden_visibility)
         return stv_hidden;
@@ -624,6 +624,10 @@ void c_lowering::gnu_attributes(entity_index e, uint32_t s)
         flags |= AST_SYMBOL_FLAG_GNU_INLINE;
     if (flags)
         ast_builder_symbol_flags_add(c, s, flags);
+    if (x.gnu_flags & gnu_preserve_all)
+        ast_builder_symbol_preserve(c, s, AST_PRESERVE_ALL);
+    else if (x.gnu_flags & gnu_preserve_most)
+        ast_builder_symbol_preserve(c, s, AST_PRESERVE_MOST);
     if (x.gnu_flags & gnu_used)
         ast_builder_symbol_keep(c, s);
     /* [ext:gnu_attributes] constructor and destructor: an entry of the

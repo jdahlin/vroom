@@ -193,7 +193,7 @@ analysis_result semantic_analysis::member_function_template(
     if (s.constexpr_ && !s.static_ && !constructor &&
         tokens.files.behavior.edition < standard_edition::cplusplus_14)
         function_cv |= cv_const;
-    uint32_t gnu_flags = 0;
+    uint64_t gnu_flags = 0;
     token_index abi_tag = 0;
     VTRY_SET(r, function_template_attributes(n, s, m,
                                              gnu_inline_flags | gnu_enable_if,
