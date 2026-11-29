@@ -1537,6 +1537,15 @@ class ListDecls : public MatchFinder::MatchCallback
         auto *d = m.Nodes.getNodeAs<NamedDecl>("decl");
         if (!d || !d->getIdentifier() || d->isImplicit())
             return;
+        // namespace scope only (a local of an extern "C" or inline function is not
+        // a name); extern "C" ones only from system headers: C names stay
+        if (!isa<EnumConstantDecl>(d)) {
+            if (!d->getDeclContext()->getRedeclContext()->isFileContext())
+                return;
+            if (isa<LinkageSpecDecl>(d->getDeclContext()) &&
+                !sm.isInSystemHeader(sm.getExpansionLoc(d->getLocation())))
+                return;
+        }
         // an enumerator of an enum inside a function or class is not the module's name
         if (auto *ec = dyn_cast<EnumConstantDecl>(d))
             if (!cast<Decl>(ec->getDeclContext())
