@@ -630,14 +630,6 @@ analysis_result semantic_analysis::instantiate_definition(SyntaxRef at,
        (horizon_hidden) is the use's as much as the template's
        ([impl.clang] reports the error with a note at the declaration
        that required it) */
-    /* a body with an if consteval is not analysed (its immediate function
-       context has no rules yet), so what instantiating it reports (a member
-       that a dependent object lacks, in either branch) is not known: the
-       use is not judged either */
-    bool undecided_body =
-        r == analysis_result::unsupported &&
-        unsupported.size() > unsupported_before &&
-        !strcmp(unsupported[unsupported_before].detail, "if consteval");
     /* ... an explicit instantiation's too, whose errors are its own: one
        that fails is not known to be well-formed */
     SyntaxRef requester = instantiations.at_index(index).requested_by;
@@ -648,7 +640,7 @@ analysis_result semantic_analysis::instantiate_definition(SyntaxRef at,
         charge_requester(requester, unsupported_before);
     if (r == analysis_result::unsupported &&
         unsupported.size() > unsupported_before &&
-        (horizon_hidden != hidden_before || undecided_body) &&
+        horizon_hidden != hidden_before &&
         instantiations.at_index(index).requested_by != ft.declaration)
         charge_requester(instantiations.at_index(index).requested_by,
                          unsupported_before);

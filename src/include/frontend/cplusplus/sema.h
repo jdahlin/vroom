@@ -4175,6 +4175,15 @@ class semantic_analysis
     /* construct()'s caller stores a result that is no construct node
        (an immediate construction's value) */
     bool immediate_value_stored = false;
+    /* in the substatement of an if consteval that is only constant
+       evaluated */
+    bool consteval_branch = false;
+    bool immediate_function_context() const
+    {
+        return consteval_branch ||
+               (function_state.function &&
+                entity_table[function_state.function].immediate);
+    }
     /* construct() is called for a base class subobject, which may be of an
        abstract class ([class.abstract]/2) */
     bool constructing_base = false;
@@ -7920,6 +7929,8 @@ class semantic_analysis
     analysis_result block_items(SyntaxRef n, uint32_t &built);
     analysis_result expression_statement(ExpressionStatement n,
                                          uint32_t &built);
+    analysis_result consteval_if_statement(SelectionStatement n,
+                                           uint32_t &built);
     analysis_result selection_statement(SelectionStatement n, uint32_t &built);
     analysis_result iteration_statement(IterationStatement n, uint32_t &built);
     /* [except.pre]: a try-block, and one of its handlers */

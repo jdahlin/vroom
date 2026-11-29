@@ -3425,8 +3425,7 @@ analysis_result semantic_analysis::ellipsis_argument(SyntaxRef n,
 analysis_result semantic_analysis::immediate_invocation(SyntaxRef n,
                                                         expression_meaning &m)
 {
-    if (unevaluated || (function_state.function &&
-                        entity_table[function_state.function].immediate))
+    if (unevaluated || immediate_function_context())
         return analysis_result::well_formed;
     constant_value v;
     bool constant = false;

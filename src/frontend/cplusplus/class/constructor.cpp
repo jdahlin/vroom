@@ -1873,8 +1873,7 @@ analysis_result semantic_analysis::construct(
     /* an immediate construction is a value, not constructed into object:
        only a caller that stores the value can take it */
     bool immediate = entity_table[chosen].immediate && !unevaluated &&
-                     !(function_state.function &&
-                       entity_table[function_state.function].immediate);
+                     !immediate_function_context();
     if (immediate && object) {
         if (!immediate_value_stored)
             return not_supported_because(at, "expr.const",
