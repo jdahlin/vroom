@@ -749,6 +749,7 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
     if (!befriended)
         befriended = declared_unbound(space, name, type);
     if (befriended) {
+        withdraw_friend_equality(c, befriended);
         /* /4: "Otherwise, the function retains its previous linkage";
            [over.load]/2, [dcl.link]: a return type or language linkage of
            its own is not analysed */
@@ -1280,6 +1281,28 @@ entity_index semantic_analysis::friend_defined_by(SyntaxRef n,
         if (d.definition == n && d.granting == c)
             return d.function;
     return 0;
+}
+
+/*
+ * [class.compare.default]/5: the == a friend <=> of class c declared
+ * implicitly is not declared when the member-specification declares one
+ * explicitly, here a friend after that <=>: f, found as that
+ * declaration's prior one, is then only what this declaration says.
+ */
+void semantic_analysis::withdraw_friend_equality(entity_index c, entity_index f)
+{
+    if (!entity_table[f].implicit || entity_table[f].details().implemented !=
+                                         preprocessing_op_or_punc::EQUAL_EQUAL)
+        return;
+    for (friend_definition &d : friend_definitions)
+        if (d.granting == c && d.function == f) {
+            d = {};
+            entity &made = entity_table[f];
+            made.implicit = false;
+            made.defined = false;
+            made.inline_ = false;
+            made.constexpr_ = false;
+        }
 }
 
 /*

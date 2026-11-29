@@ -3492,6 +3492,7 @@ class semantic_analysis
                                        uint32_t &block);
     entity_index declare_friend_equality(entity_index c, SyntaxRef definition,
                                          entity_index f);
+    void withdraw_friend_equality(entity_index c, entity_index f);
     analysis_result implicit_friend_equality(entity_index c,
                                              FunctionDefinition definition,
                                              SyntaxElement body,
