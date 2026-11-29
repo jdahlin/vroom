@@ -3848,6 +3848,9 @@ class semantic_analysis
        calls was refused (its reason), else the evaluation's own; cleared
        when read */
     const char *evaluation_cause = nullptr;
+    /* ... and, when that function's body was not analysed, its refusal
+       (body_failures' index plus one), which the report names */
+    uint32_t evaluation_failed_body = 0;
     const char *expr_const_reason()
     {
         const char *r = "expr.const";

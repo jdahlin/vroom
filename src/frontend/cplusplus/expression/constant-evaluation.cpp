@@ -870,6 +870,7 @@ analysis_result semantic_analysis::evaluate_constant(SyntaxRef at,
 {
     constant = false;
     last_unknown_line = 0;
+    evaluation_failed_body = 0;
     whole_constant_expression = true;
     constness c = evaluate_value(node, v);
     whole_constant_expression = false;
@@ -877,7 +878,14 @@ analysis_result semantic_analysis::evaluate_constant(SyntaxRef at,
         /* (the reason of a refused function the evaluation called is the
            subclause; its detail is where the evaluator stopped: a "no
            rules" answer, or a value the analysis does not keep) */
-        analysis_result refused = not_supported(at, expr_const_reason());
+        const char *reason = expr_const_reason();
+        /* the refusal of the body the evaluation could not run, not only
+           that it had none */
+        if (evaluation_failed_body)
+            return not_supported_caused_by(
+                at, reason, "a call of a function whose body was not analysed",
+                body_failures[evaluation_failed_body - 1]);
+        analysis_result refused = not_supported(at, reason);
         evaluation_detail(node, last_unknown_line != 0, v);
         return refused;
     }
@@ -5000,6 +5008,8 @@ constness semantic_analysis::evaluate_invocation(
         (state.defined_before && semantics[body].at > state.defined_before)) {
         if (entity_table[f].details().held_because)
             evaluation_cause = entity_table[f].details().held_because;
+        if (!evaluation_failed_body)
+            evaluation_failed_body = entity_table[f].details().unsupported_body;
         /* [temp.inst]/1, [expr.const]/5.3: a specialization whose
            definition is ill-formed for its arguments (diagnosed where it
            was instantiated) is invalid: its invocation is not a constant
