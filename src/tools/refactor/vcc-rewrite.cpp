@@ -1725,18 +1725,14 @@ class Rename : public MatchFinder::MatchCallback
                                     .match(before))
                                 begin = line;
                         }
-                        std::string whole =
-                            Lexer::getSourceText(
-                                CharSourceRange::getCharRange(begin, end), sm,
-                                lo)
-                                .str();
-                        unsigned from =
-                            sm.getFileOffset(at) - sm.getFileOffset(begin);
-                        whole = whole.substr(0, from) + n->substr(i + 2) +
-                                whole.substr(from + d->getName().size());
-                        edits.add(sm, CharSourceRange::getCharRange(begin, end),
-                                  "namespace " + n->substr(0, i) + " {\n" +
-                                      whole + "\n}");
+                        // the block around it and the new name as separate edits, so the
+                        // renames of the types inside the declaration apply too
+                        edits.add(sm,
+                                  CharSourceRange::getCharRange(begin, begin),
+                                  "namespace " + n->substr(0, i) + " {\n");
+                        edits.add(sm, CharSourceRange::getCharRange(end, end),
+                                  "\n}");
+                        name_at(sm, at, n->substr(i + 2), d->getName());
                         return;
                     }
                 }
@@ -1912,6 +1908,9 @@ class RenameMacros : public PPCallbacks
             for (auto *p : mi->params())
                 if (p == t.getIdentifierInfo())
                     parameter = true;
+            // x.next and x->next name a member, not the declaration of that name
+            if (prev && (prev->is(tok::period) || prev->is(tok::arrow)))
+                parameter = true;
             if (auto *ii = t.getIdentifierInfo(); ii && !parameter)
                 if (auto *n = map.find(ii->getName()))
                     put(t, *n);

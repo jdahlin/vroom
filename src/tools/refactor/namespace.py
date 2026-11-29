@@ -126,6 +126,8 @@ def make_map(module, decls_path):
             # struct pp in namespace pp would make pp::x look inside the struct
             out[name] = f'{ns}::Context'
             del public[name]
+    # a type local to a function is not listed, but its name is taken too
+    taken |= module_types(module)
     used = set(out.values())
     for name, (kind, rest) in sorted(mine.items()):
         new = rest
