@@ -25,7 +25,8 @@ build/refactor/base.  After the edits `check` runs:
      applied to the base's demangled names first, so what is left is a name
      the rename changed by accident, such as one a ## macro builds;
   3. bench/vcc-same.py --base build/refactor/base: every output byte-identical;
-  4. bench/vcc-ctests.py --suite vcc.
+  4. bench/vcc-ctests.py --suite vcc, bench/common-test.py and the fuzz
+     targets' replay (make fuzz-regress).
 --commit commits the result with this command line in the message, so after
 a rebase the commit is made again by rerunning it, not merged.
 """
@@ -145,6 +146,12 @@ def check(args, mapping):
     if run(['python3', f'{R}/bench/vcc-ctests.py', '-j', str(args.jobs), '--suite', 'vcc'],
            env=env).returncode:
         failed.append('vcc-ctests.py')
+    if run(['python3', f'{R}/bench/common-test.py'], stdout=subprocess.DEVNULL).returncode:
+        failed.append('common-test.py')
+    # (the fuzz targets compile vcc's sources themselves; vcc exits with its arenas mapped)
+    if run(['make', '-C', SRC, f'-j{args.jobs}', 'fuzz-regress', f'OUT={newdir}'], stdout=subprocess.DEVNULL,
+           stderr=subprocess.DEVNULL, env=dict(os.environ, ASAN_OPTIONS='detect_leaks=0')).returncode:
+        failed.append('fuzz-regress')
     if failed:
         sys.exit('refactor: check failed: ' + ', '.join(failed))
     print('refactor: check passed')
@@ -219,6 +226,28 @@ def enforce(checks, jobs):
         f.write(text)
     must(['python3', f'{R}/bench/cxx-lint.py', '--checks', checks, '--bless', '-j', str(jobs)], cwd=R)
     must(['git', 'add', '.clang-tidy', 'bench/cxx-lint-baseline.json'], cwd=R)
+
+
+def rename_in_tests(mapping):
+    """The unit tests and fuzz harnesses use vcc's headers but are not in the
+    compile database: the namespace's renames are applied to their text (not
+    to a member access or an already qualified name)."""
+    names = {old: new for old, new in mapping.items() if '_' in old and len(old) > 5}
+    if not names:
+        return
+    rx = re.compile(r'(?<![\w.:>])(' + '|'.join(map(re.escape, sorted(names, key=len, reverse=True))) + r')\b')
+    for d in ('test/common', 'test/port', 'test/fuzz', 'test/f80'):
+        for dirpath, _, files in os.walk(f'{SRC}/{d}'):
+            for name in files:
+                if not name.endswith(('.c', '.cpp', '.h')):
+                    continue
+                path = os.path.join(dirpath, name)
+                with open(path) as f:
+                    text = f.read()
+                new = rx.sub(lambda m: names[m.group(1)], text)
+                if new != text:
+                    with open(path, 'w') as f:
+                        f.write(new)
 
 
 def tidy(args):
@@ -335,6 +364,8 @@ def tidy(args):
     shutil.rmtree(fixdir, ignore_errors=True)
     if getattr(args, 'then', None):
         must(['sh', '-c', args.then], cwd=R)
+    if getattr(args, 'namespace', None):
+        rename_in_tests(mapping)
     touched = changed_files()
     print(f'refactor: {len(touched)} files changed, {len(merged["Diagnostics"])} findings, '
           f'{without_fix} without a fix-it (all findings: {report}), '
