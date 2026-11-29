@@ -577,8 +577,10 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
        holding an object of the specialization itself, is only declared
        here.  The others are defined with their specialization. */
     if (!specialization && !head_qualifier && !unnamed && outer &&
-        key != standard_keyword::union_ && entity_table[outer].instantiation &&
-        (argument_being_defined(outer) || declares_object_of(n, outer))) {
+        key != standard_keyword::union_ &&
+        ((entity_table[outer].instantiation &&
+          (argument_being_defined(outer) || declares_object_of(n, outer))) ||
+         specializes_with_member_class(n, outer))) {
         uint32_t member_name = tokens.identifier(head_name);
         entity_index member = entity_table.find(outer, member_name);
         if (!member) {

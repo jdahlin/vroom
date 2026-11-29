@@ -8548,6 +8548,8 @@ class semantic_analysis
     bool argument_being_defined(entity_index specialization) const;
     bool define_deferred_member_class(entity_index c, bool required = false);
     void define_deferred_member_classes(entity_index specialization);
+    bool specializes_with_member_class(SyntaxRef specifier,
+                                       entity_index c) const;
     bool declares_object_of(SyntaxRef specifier, entity_index c) const;
     /* instantiate_class choosing the definition of a specialization */
     struct class_matching {
