@@ -130,6 +130,7 @@ bool itanium_mangler::encoding(entity_index e)
             enc.write(terminal::Q_requires_clause);
             /* (the class's members named in it) */
             scoped_value<entity_index> members(constraint_members, x.enclosing);
+            scoped_value<entity_index> in_partial(partial_class, x.enclosing);
             return expression_of_constraint(pattern, part[1]);
         }
     }
@@ -162,6 +163,7 @@ bool itanium_mangler::encoding_of_specialization(entity_index e)
                                               encoding_template);
     entity_index pattern_of = analysis.specialized_template(e);
     entity_index scope = table[e].enclosing;
+    scoped_value<entity_index> in_partial(partial_class, scope);
     bool nested = scope && !is_std(scope);
     entity_index local_class = 0;
     entity_index local = 0;

@@ -8325,6 +8325,13 @@ class semantic_analysis
        t's template-parameter scope (what [abi:mangle.template-args] spells) */
     bool constraint_type(entity_index t, SyntaxElement written,
                          qualified_type &type) const;
+    /* the type of member_class's member alias that token i names, in the
+       terms of the parameters of the partial specialization member_class
+       is of (what [impl.clang] mangles for it in a requires-clause);
+       false when it is no such alias */
+    bool constraint_partial_member_alias(entity_index member_class,
+                                         token_index i,
+                                         qualified_type &type) const;
     void constraint_rebind(entity_index t, SyntaxElement written,
                            unsigned depth, owned_array<entity_index> &rebound,
                            owned_array<entity> &saved);
