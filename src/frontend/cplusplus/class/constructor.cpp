@@ -2878,8 +2878,11 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
             bool is_default = type_table[entity_table[q].type.unqualified()]
                                   .parameter_count ==
                               entity_table[q].details().default_arguments;
+            /* (only a copy or move constructor, of those with parameters,
+               is one an implicit member of c calls; any other is called by
+               an expression, checked where it is) */
             if (entity_table[q].access && grants(k, c) && !is_default &&
-                is_aggregate(c))
+                copy_or_move_constructor(k, q) && is_aggregate(c))
                 return not_supported_because(
                     n, "class.friend",
                     "a friend's access to a non-public subobject constructor "
