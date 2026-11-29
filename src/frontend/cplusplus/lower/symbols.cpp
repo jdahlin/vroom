@@ -557,11 +557,19 @@ void c_lowering::symbol_visibility(entity_index e, uint32_t s)
         /* -fvisibility-inlines-hidden: an inline function is hidden; a
            member function whatever its class says, one at namespace
            scope unless its namespace has a visibility attribute */
+        bool member = x.enclosing && analysis.entity_table[x.enclosing].kind ==
+                                         entity_kind::class_type;
+        /* [impl.clang]: a member of an explicitly instantiated class
+           specialization whose class has a visibility attribute (the
+           template's or the instantiation's) keeps it, inline or not */
+        bool explicit_class =
+            member &&
+            analysis.entity_table[x.enclosing]
+                    .details()
+                    .explicitly_instantiated != instantiation_kind::none &&
+            attributed_visibility(x.enclosing, true) >= 0;
         if (inlines_hidden && x.kind == entity_kind::function && x.inline_ &&
-            !x.inline_for_linkage) {
-            bool member =
-                x.enclosing && analysis.entity_table[x.enclosing].kind ==
-                                   entity_kind::class_type;
+            !x.inline_for_linkage && !explicit_class) {
             if (!member)
                 v = attributed_visibility(x.enclosing, false);
             if (v < 0)

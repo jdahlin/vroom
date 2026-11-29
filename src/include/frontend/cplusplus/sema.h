@@ -2797,10 +2797,12 @@ class semantic_analysis
     analysis_result explicit_instantiation(ExplicitInstantiation n);
     void explicitly_instantiated_data_members(SyntaxRef n, entity_index c);
     analysis_result explicitly_instantiate_class(SyntaxRef n, entity_index c,
-                                                 bool extern_, uint32_t prior);
+                                                 bool extern_, uint32_t prior,
+                                                 uint32_t visibility = 0);
     analysis_result class_explicit_instantiation(SyntaxRef n, SyntaxRef id,
                                                  bool extern_,
-                                                 entity_index qualifier = 0);
+                                                 entity_index qualifier = 0,
+                                                 uint32_t visibility = 0);
     analysis_result member_explicit_instantiation(SyntaxRef n,
                                                   SyntaxRef declaration,
                                                   uint32_t lead, bool extern_,

@@ -509,6 +509,22 @@ semantic_analysis::explicit_instantiation(ExplicitInstantiation n)
                      syntax_kind::attribute_specifier_seq) &&
             gnu_attributes_without_effect(ec[1]))
             id = 2;
+        /* [ext:gnu_attributes] [impl.clang]: a visibility attribute after
+           the class-key (libc++'s extern template class
+           _LIBCPP_EXTERN_TEMPLATE_TYPE_VIS C<char>) is the specialization's:
+           its members, virtual table and type_info take it */
+        uint32_t class_visibility = 0;
+        if (id == 2) {
+            gnu_attributes written;
+            if (ec[1].is(syntax_kind::gnu_attribute_specifier)) {
+                VTRY(g, gnu_attribute_specifier(ec[1], written));
+            } else {
+                for (auto each : ec[1].elements()) {
+                    VTRY(g, gnu_attribute_specifier(each, written));
+                }
+            }
+            class_visibility = written.flags & gnu_visibility_flags;
+        }
         if (e.size() == id + 2 && ec[0].is_token() &&
             ec[id].is(syntax_kind::nested_name_specifier) &&
             ec[id + 1].is_token()) {
@@ -552,7 +568,8 @@ semantic_analysis::explicit_instantiation(ExplicitInstantiation n)
                 "an explicit instantiation of a class that is not a "
                 "simple-template-id");
         }
-        return class_explicit_instantiation(n, ec[id], extern_, qualifier);
+        return class_explicit_instantiation(n, ec[id], extern_, qualifier,
+                                            class_visibility);
     }
     /* a constructor or destructor: no decl-specifier-seq,
        extern template S<A>::S(); S<A>::~S(); */
@@ -1565,7 +1582,8 @@ analysis_result semantic_analysis::named_specialization(
  * explicit instantiation declaration (/11), not.
  */
 analysis_result semantic_analysis::class_explicit_instantiation(
-    SyntaxRef n, SyntaxRef id, bool extern_, entity_index qualifier)
+    SyntaxRef n, SyntaxRef id, bool extern_, entity_index qualifier,
+    uint32_t visibility)
 {
     lookup_result x;
     entity_index named = 0;
@@ -1638,7 +1656,7 @@ analysis_result semantic_analysis::class_explicit_instantiation(
         specializations_instantiated.append(static_cast<uint32_t>(k + 1));
         return analysis_result::well_formed;
     }
-    return explicitly_instantiate_class(n, c, extern_, prior);
+    return explicitly_instantiate_class(n, c, extern_, prior, visibility);
 }
 
 /* [temp.explicit]/10: an explicit instantiation definition of class c
@@ -1672,10 +1690,10 @@ void semantic_analysis::explicitly_instantiated_data_members(SyntaxRef n,
  * its members defined ([temp.explicit]/10) or, for an explicit
  * instantiation declaration, not.
  */
-analysis_result semantic_analysis::explicitly_instantiate_class(SyntaxRef n,
-                                                                entity_index c,
-                                                                bool extern_,
-                                                                uint32_t prior)
+analysis_result
+semantic_analysis::explicitly_instantiate_class(SyntaxRef n, entity_index c,
+                                                bool extern_, uint32_t prior,
+                                                uint32_t visibility)
 {
     if (!c || entity_table[c].kind != entity_kind::class_type)
         return not_supported_because(
@@ -1754,6 +1772,10 @@ analysis_result semantic_analysis::explicitly_instantiate_class(SyntaxRef n,
             n, "temp.explicit",
             "a repeated explicit instantiation definition of a class");
     mark_explicit_instantiation(c, extern_);
+    if (visibility) {
+        entity_table[c].gnu_flags &= ~gnu_visibility_flags;
+        entity_table[c].gnu_flags |= visibility;
+    }
     if (!extern_) {
         explicit_instantiation_record(c, n);
         explicitly_instantiated_data_members(n, c);
