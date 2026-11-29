@@ -156,7 +156,10 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
             bool x_has_pack = x.parameter_count > 0 &&
                               template_parameter_is_pack(x.first_parameter +
                                                          x.parameter_count - 1);
-            if (y.is_parameter || y.primary || k >= deduced.size())
+            /* ([temp.over.link]/7: comparing two declarations, A's
+               template is the other's template template-parameter) */
+            if ((y.is_parameter && !dependent) || y.primary ||
+                k >= deduced.size())
                 return false;
             if (x_has_pack) {
                 uint32_t fixed = x.parameter_count - 1;

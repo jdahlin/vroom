@@ -94,10 +94,16 @@ SyntaxRef semantic_analysis::out_of_class_nested(SyntaxRef definition,
        parts) */
     SyntaxTail parts(definition, leading_gnu_attributes(definition));
     /* (a constructor or destructor has no decl-specifier-seq) */
-    size_t at = parts.size() - 2;
-    if ((parts.size() != 3 && parts.size() != 2) ||
+    size_t count = parts.size(), at = count - 2;
+    /* ([dcl.decl]/4: a trailing requires-clause after the declarator) */
+    if (count >= 3 &&
+        parts[static_cast<uint32_t>(at)].is(syntax_kind::requires_clause)) {
+        count--;
+        at--;
+    }
+    if ((count != 3 && count != 2) ||
         parts[static_cast<uint32_t>(at)].is_token() ||
-        (parts.size() == 3 && !parts[0].is(syntax_kind::decl_specifier_seq)))
+        (count == 3 && !parts[0].is(syntax_kind::decl_specifier_seq)))
         return 0;
     DeclaratorParts d(parts[static_cast<uint32_t>(at)]);
     SyntaxElement nested = d.qualifier();

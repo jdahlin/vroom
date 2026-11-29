@@ -55,7 +55,12 @@ bool itanium_mangler::prefix_of_dependent_member(type_index q)
 
     if (prefix.kind == entity_kind::template_specialization) {
         entity_index c = record(t).entity;
-        if (!prefix.enclosing || is_std(prefix.enclosing)) {
+        /* (a template template-parameter's specialization, TT<args>::name:
+           [abi:mangle.template-param], written as the type is) */
+        bool of_parameter =
+            prefix.instantiation && analysis.template_template_parameter(
+                                        analysis.specialized_template(c));
+        if (!prefix.enclosing || is_std(prefix.enclosing) || of_parameter) {
             if (!class_enum_type(t))
                 return false;
         } else if (analysis.entity_table[prefix.enclosing].kind !=

@@ -151,7 +151,7 @@ semantic_analysis::function_template_definition(SyntaxRef n,
         !tail[0].is(syntax_kind::decl_specifier_seq) || tail[1].is_token() ||
         (defines && !tail[2 + trailing].is(syntax_kind::function_body)) ||
         (!defines &&
-         (!tail[2].is(preprocessing_op_or_punc::SEMICOLON) ||
+         (!tail[2 + trailing].is(preprocessing_op_or_punc::SEMICOLON) ||
           (!tail[1].is(syntax_kind::noptr_declarator,
                        syntax_kind::ptr_declarator, syntax_kind::declarator)))))
         return not_supported_because(

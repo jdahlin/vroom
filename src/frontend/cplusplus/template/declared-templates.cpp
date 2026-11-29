@@ -272,7 +272,9 @@ semantic_analysis::template_simple_declaration(TemplateDeclaration t,
     uint32_t gnu = leading_gnu_attributes(s);
     /* a declarator with a trailing-return-type is a function's
        ([dcl.fct]/1; template<class T> auto f() -> T;) */
-    if (s.size() == 3 + gnu &&
+    /* (and [dcl.decl]/4's trailing requires-clause) */
+    uint32_t trailing = static_cast<bool>(trailing_constraint(t));
+    if (s.size() == 3 + gnu + trailing &&
         (s.is(s[1 + gnu], syntax_kind::noptr_declarator) ||
          s.is(s[1 + gnu], syntax_kind::ptr_declarator) ||
          s.is(s[1 + gnu], syntax_kind::declarator)))
@@ -312,14 +314,16 @@ SyntaxElement semantic_analysis::head_constraint(SyntaxRef n) const
     return SyntaxElement();
 }
 
-/* [dcl.decl]/4: a function template's trailing requires-clause, the
-   function-definition's child before its function-body, or none */
+/* [dcl.decl]/4: a function template's trailing requires-clause, after the
+   declarator of its declaration ([class.mem], [dcl.pre]) or of its
+   function-definition ([dcl.fct.def.general]/1), or none */
 SyntaxElement semantic_analysis::trailing_constraint(SyntaxRef n) const
 {
     if (n.size() != 2 || n[1].is_token())
         return SyntaxElement();
     auto d = n[1];
-    if (!d.is(syntax_kind::function_definition))
+    if (!d.is(syntax_kind::function_definition, syntax_kind::simple_declaration,
+              syntax_kind::member_declaration))
         return SyntaxElement();
     for (SyntaxElement c : d.elements()) {
         if (c.is(syntax_kind::requires_clause) && c.size() == 2)
@@ -1711,7 +1715,13 @@ bool semantic_analysis::equivalent_template(const function_template &f,
         entity_index pe = template_parameter_entities[first + i];
         if (!set[i])
             continue;
-        if (template_parameter_is_pack(first + i)) {
+        if (entity_table[pe].kind == entity_kind::template_entity &&
+            !template_parameter_is_pack(first + i)) {
+            /* a template template-parameter: f's names n's own */
+            if (values[i].kind != template_argument::kind_t::template_name ||
+                values[i].value != pe.index())
+                return false;
+        } else if (template_parameter_is_pack(first + i)) {
             if (values[i].kind == template_argument::kind_t::type) {
                 if (entity_table[pe].kind != entity_kind::typedef_name ||
                     !(values[i].type == entity_table[pe].type))
