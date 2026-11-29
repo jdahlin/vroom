@@ -3083,9 +3083,33 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
                 argument_nodes.append(e.node);
                 continue;
             }
-            if (argument_type.kind != type_kind::class_type ||
+            /* (a builtin's own argument checks are its own: clang's builtins
+               take no class through the ellipsis) */
+            bool builtin_call =
+                called && (entity_table[called].gnu_flags &
+                           (gnu_compiler_builtin | gnu_library_function));
+            /* [impl.defects] the result of a defaulted comparison of a class
+               template's specialization: whether that comparison is deleted
+               is known when its definition is analysed, after the use */
+            bool deferred_comparison = false;
+            if (semantics[e.node].kind == semantic_kind::call &&
+                semantics[semantics[e.node].a].kind == semantic_kind::entity) {
+                entity_index callee{semantics[semantics[e.node].a].a};
+                preprocessing_op_or_punc implemented =
+                    entity_table[callee].details().implemented;
+                deferred_comparison =
+                    (implemented == preprocessing_op_or_punc::SPACESHIP ||
+                     implemented == preprocessing_op_or_punc::EQUAL_EQUAL) &&
+                    entity_table[entity_table[callee].enclosing].instantiation;
+            }
+            /* ([expr.call]/7 of C++03: a non-POD class has undefined
+               behaviour, clang's error; not decided here) */
+            bool before_cxx11 =
+                tokens.files.behavior.edition < standard_edition::cplusplus_11;
+            if (builtin_call || deferred_comparison || before_cxx11 ||
+                argument_type.kind != type_kind::class_type ||
                 !class_trivially_copyable(argument_type.entity, known) ||
-                !known)
+                !known || !passable_through_ellipsis(argument_type.entity))
                 return not_supported_because(
                     n, "expr.call",
                     "an ellipsis argument of an unhandled type");

@@ -2482,6 +2482,7 @@ class semantic_analysis
        parameter */
     bool destroyed_by_callee(qualified_type t) const;
     bool trivial_for_calls(entity_index c) const;
+    bool passable_through_ellipsis(entity_index c) const;
     bool copy_or_move_available(entity_index c) const;
     bool move_constructor_declared_deleted(entity_index c) const;
     bool trivial_abi_applies(entity_index c) const;
