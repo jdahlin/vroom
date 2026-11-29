@@ -1382,8 +1382,7 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
     bool declarable = is_namespace(target) ||
                       (entity_table[target].kind == entity_kind::block_scope &&
                        !entity_table[target].parameter_scope);
-    if (!declarable &&
-        (sole || entity_table[target].kind != entity_kind::class_type))
+    if (!declarable && sole)
         return not_supported_because(n, "basic.scope.pdecl",
                                      "an elaborated class declaration in a "
                                      "scope that cannot declare it");
