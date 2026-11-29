@@ -1217,6 +1217,14 @@ analysis_result semantic_analysis::template_argument_for(
                     type_kind::placeholder &&
                 (is_integral(to) ||
                  type_table[to.unqualified()].kind == type_kind::enumeration);
+            /* [temp.arg.nontype]/2, [expr.const]/10: an integral
+               conversion of a value-dependent name (an int parameter as a
+               std::size_t one's argument) is made and checked for
+               narrowing with the instantiation's value */
+            qualified_type from = entity_table[named].type;
+            deferred =
+                deferred || (is_integral(from) && is_integral(to) &&
+                             fundamental_of(to) != fundamental_type::bool_);
             /* (a class parameter's argument is converted from another
                type, checked below: value-dependent) */
             bool converted =
