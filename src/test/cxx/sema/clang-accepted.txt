@@ -1957,6 +1957,7 @@ CXX/temp/temp.decls/temp.class.spec/p6.cpp:87 -std=gnu++17
 CXX/temp/temp.decls/temp.class.spec/p8-0x.cpp:6 -std=c++11
 CXX/temp/temp.decls/temp.class.spec/p8-1y.cpp:22 -std=c++1y
 CXX/temp/temp.decls/temp.class/temp.mem.class/p1.cpp:17 -std=gnu++17
+CXX/temp/temp.decls/temp.class/temp.mem.enum/p1.cpp:23 -std=c++11
 CXX/temp/temp.decls/temp.class/temp.mem.enum/p1.cpp:3 -std=c++11
 CXX/temp/temp.decls/temp.class/temp.mem.func/p1.cpp:49 -std=gnu++17
 CXX/temp/temp.decls/temp.class/temp.mem.func/p1inst.cpp:14 -std=gnu++17
