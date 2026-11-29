@@ -1,4 +1,4 @@
-/* [ext:clang_enable_if]: a constructor's condition on its parameters is
+/* [ext:gnu_attributes]: a constructor's condition on its parameters is
    evaluated per call with them bound to the arguments, and removes the
    constructor where it does not hold; beside it a variadic constructor
    (abseil's FormatSpecTemplate) */
