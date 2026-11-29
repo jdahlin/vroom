@@ -5749,7 +5749,7 @@ VPRIV __attribute__((unused)) void walk_value_free(codegen_context *e,
     return walk_value_free_t<x64_walk_target>(e, v);
 }
 
-static __attribute__((unused)) codegen_value walk_value_from_register(int r)
+VPRIV codegen_value walk_value_from_register(int r)
 {
     return walk_value_from_register_t<x64_walk_target>(r);
 }
