@@ -397,7 +397,7 @@ bool semantic_analysis::conversion_function_to_class(
     owned_array<entity_index> conv_templates;
     conversion_receiver = type_table[a.type.unqualified()].entity;
     if (!visible_conversion_functions(type_table[a.type.unqualified()].entity,
-                                      candidates, &conv_templates) ||
+                                      candidates, conv_templates) ||
         !deduce_conversion_templates(conv_templates, to, candidates)) {
         unknown = true;
         return false;

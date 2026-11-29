@@ -35,7 +35,7 @@ namespace cplusplus
 void semantic_analysis::function_candidates(
     const owned_array<entity_index> &functions, bool member,
     owned_array<overload_candidate> &candidates,
-    owned_array<uint32_t> *first_arguments) const
+    optional<owned_array<uint32_t> &> first_arguments) const
 {
     for (entity_index f : functions) {
         overload_candidate c;
@@ -46,7 +46,7 @@ void semantic_analysis::function_candidates(
             late_candidates_in && declared_past_horizon(f, late_candidates_in);
         candidates.append(c);
         if (first_arguments)
-            first_arguments->append(0);
+            first_arguments.value().append(0);
     }
 }
 
@@ -180,8 +180,7 @@ semantic_analysis::resolve_call(SyntaxRef n,
         owned_array<SyntaxElement> clauses;
         owned_array<uint32_t> packs;
         designation_set designations;
-        VTRY(listed,
-             list_clauses(arguments[i], clauses, &packs, &designations));
+        VTRY(listed, list_clauses(arguments[i], clauses, packs, designations));
         if (designations.any || clauses.size() != 1 ||
             clauses[0].is(syntax_kind::braced_init_list))
             continue;
@@ -234,7 +233,7 @@ semantic_analysis::resolve_call(SyntaxRef n,
     if (object)
         implied_object = &implied;
     VTRY(r, best_viable_function(n, candidates, implied_object, early, chosen,
-                                 nullptr, true, &arguments));
+                                 none_value, true, arguments));
     entity_index c = set[chosen];
     if (entity_table[c].nonstatic_member && !object)
         /* a non-static member function chosen for a call without an object

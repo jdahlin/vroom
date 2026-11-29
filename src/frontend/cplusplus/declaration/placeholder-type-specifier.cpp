@@ -36,17 +36,17 @@ qualified_type semantic_analysis::placeholder_type(bool decltype_auto,
         cv_none);
 }
 
-bool semantic_analysis::contains_placeholder(qualified_type t,
-                                             bool *decltype_auto,
-                                             entity_index *named_concept) const
+bool semantic_analysis::contains_placeholder(
+    qualified_type t, optional<bool &> decltype_auto,
+    optional<entity_index &> named_concept) const
 {
     const struct type &r = type_table[t.unqualified()];
     switch (r.kind) {
     case type_kind::placeholder:
         if (decltype_auto)
-            *decltype_auto = (r.entity.index() & 3) == 2;
+            decltype_auto.value() = (r.entity.index() & 3) == 2;
         if (named_concept)
-            *named_concept = entity_index{r.entity.index() >> 2};
+            named_concept.value() = entity_index{r.entity.index() >> 2};
         return true;
     case type_kind::pointer:
     case type_kind::lvalue_reference:
@@ -192,7 +192,7 @@ analysis_result semantic_analysis::placeholder_declaration(
        the form type-constraint_opt decltype(auto), T shall be the
        placeholder alone." */
     bool decltype_auto = false;
-    if (placeholder && contains_placeholder(type, &decltype_auto) &&
+    if (placeholder && contains_placeholder(type, decltype_auto) &&
         decltype_auto) {
         qualified_type t = type;
         if (kind == entity_kind::function)
@@ -284,7 +284,7 @@ analysis_result semantic_analysis::deduce_placeholder(
 {
     bool decltype_auto = false;
     entity_index named_concept = 0;
-    contains_placeholder(declared, &decltype_auto, &named_concept);
+    contains_placeholder(declared, decltype_auto, named_concept);
     const struct type argument = type_table[e.type.unqualified()];
     if (argument.kind == type_kind::none ||
         argument.kind == type_kind::placeholder ||
@@ -450,7 +450,7 @@ semantic_analysis::deduce_initializer_list(SyntaxElement braced, entity_index e,
     owned_array<SyntaxElement> clauses;
     owned_array<uint32_t> packs;
     designation_set designations;
-    VTRY(gathered, list_clauses(braced, clauses, &packs, &designations));
+    VTRY(gathered, list_clauses(braced, clauses, packs, designations));
     if (designations.any || clauses.empty())
         return analysis_result::well_formed;
     for (uint32_t x : packs)

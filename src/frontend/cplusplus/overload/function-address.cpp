@@ -213,12 +213,12 @@ bool semantic_analysis::overload_set_operand(SyntaxElement e,
     return true;
 }
 
-bool semantic_analysis::function_target(qualified_type target,
-                                        qualified_type &ft,
-                                        entity_index *member_class) const
+bool semantic_analysis::function_target(
+    qualified_type target, qualified_type &ft,
+    optional<entity_index &> member_class) const
 {
     if (member_class)
-        *member_class = 0;
+        member_class.value() = 0;
     ft = target;
     const struct type &t = type_table[target.unqualified()];
     if (t.kind == type_kind::pointer || t.kind == type_kind::lvalue_reference ||
@@ -227,7 +227,7 @@ bool semantic_analysis::function_target(qualified_type target,
     } else if (t.kind == type_kind::pointer_to_member) {
         ft = t.operand;
         if (member_class)
-            *member_class = t.entity;
+            member_class.value() = t.entity;
     }
     return type_table[ft.unqualified()].kind == type_kind::function;
 }
@@ -426,12 +426,12 @@ analysis_result semantic_analysis::template_id_for_target(SyntaxElement e,
     owned_array<template_argument> all;
     if (written_at) {
         VTRY_SET(parts, template_candidates(id.index(), group, {}, candidates,
-                                            &first, &all, &written, written_at,
-                                            nullptr, &expansion, &ft));
+                                            first, all, written, written_at,
+                                            none_value, expansion, ft));
     } else {
         VTRY_SET(parts, template_candidates(id.index(), group, {}, candidates,
-                                            &first, &all, nullptr, 0,
-                                            &specified, nullptr, &ft));
+                                            first, all, none_value, 0,
+                                            specified, none_value, ft));
     }
     if (candidates.empty())
         return ill_formed_at_token(at,
@@ -549,7 +549,7 @@ analysis_result semantic_analysis::target_expression(SyntaxElement e,
 {
     qualified_type ft;
     entity_index member_class = 0;
-    if (!function_target(target, ft, &member_class))
+    if (!function_target(target, ft, member_class))
         return expression(e, m);
     function_set set;
     if (!named_function_set(e, set)) {

@@ -389,7 +389,7 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
        here the class's instantiation has made the template's, replaced) */
     {
         token_index member_name = 0;
-        if (SyntaxRef sid = out_of_class_variable_member(inner, &member_name)) {
+        if (SyntaxRef sid = out_of_class_variable_member(inner, member_name)) {
             nominated_scope ns;
             SyntaxRef item = inner[1];
             /* [temp.expl.spec]/14: without an initializer it is a

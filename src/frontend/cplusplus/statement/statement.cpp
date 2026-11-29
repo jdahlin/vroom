@@ -1122,7 +1122,7 @@ analysis_result semantic_analysis::switch_class_condition(SyntaxRef at,
     entity_index cls = type_table[m.type.unqualified()].entity;
     require_complete(cls);
     owned_array<entity_index> functions, templates;
-    bool followed = visible_conversion_functions(cls, functions, &templates);
+    bool followed = visible_conversion_functions(cls, functions, templates);
     type_index to = 0;
     unsigned types = 0;
     for (entity_index f : functions) {

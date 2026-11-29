@@ -235,7 +235,7 @@ analysis_result semantic_analysis::new_type_id(NewTypeId n,
 analysis_result semantic_analysis::allocation_functions(
     SyntaxRef n, allocation_function kind, entity_index c,
     owned_array<entity_index> &set, bool &in_class, bool class_complete,
-    entity_index *templates)
+    optional<entity_index &> templates)
 {
     implicit_allocation_functions();
     uint32_t name = allocation_function_name(kind);
@@ -255,7 +255,7 @@ analysis_result semantic_analysis::allocation_functions(
             member_function_template_of(found.unknown_entity)) {
             /* only member function templates of the name: [class.free]/1,
                candidates by deduction ([expr.new]/21) */
-            *templates = found.unknown_entity;
+            templates.value() = found.unknown_entity;
             in_class = true;
             return analysis_result::well_formed;
         }
@@ -277,7 +277,7 @@ analysis_result semantic_analysis::allocation_functions(
                         n, "class.free",
                         "a member allocation function template where templates "
                         "are not handled");
-                *templates = member_templates_of(found.entity);
+                templates.value() = member_templates_of(found.entity);
             }
             overload_set(found.entity, set);
             in_class = true;
@@ -584,7 +584,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
         scope = 0;
     entity_index templates = 0;
     VTRY_SET(r, allocation_functions(n, kind, scope, set, in_class, false,
-                                     &templates));
+                                     templates));
     owned_array<overload_candidate> candidates;
     owned_array<uint32_t> first_arguments;
     owned_array<template_argument> all;
@@ -624,10 +624,10 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
             VTRY_SET(r, member_template_candidates(
                             n, templates, false,
                             {arguments.data(), arguments.size()}, candidates,
-                            &first_arguments, &all));
+                            first_arguments, all));
         none_viable = false;
         VTRY_SET(r, best_viable_function(n, candidates, nullptr, arguments,
-                                         chosen, &none_viable));
+                                         chosen, none_viable));
         if (!none_viable || !with_alignment)
             break;
         with_alignment = false;
@@ -719,7 +719,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
            declaration's parentheses, not a lone {} (CWG1902) */
         owned_array<SyntaxElement> written;
         if (has_list)
-            VTRY_SET(r, expression_list_meanings(init[1], list, &written));
+            VTRY_SET(r, expression_list_meanings(init[1], list, written));
         bool braced = false;
         for (const SyntaxElement &w : written)
             if (w.is(syntax_kind::braced_init_list))
@@ -787,7 +787,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
             if (c && (entity_table[c].details().first_constructor ||
                       entity_table[c].details().constructor_templates))
                 r = construct(n, type, list, object.node, value, false,
-                              &written);
+                              written);
             else if (list.size() == 1)
                 r = initialize_with(n, list[0], type, true, false, value);
             else if (c &&

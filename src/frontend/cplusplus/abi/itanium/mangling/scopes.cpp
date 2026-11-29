@@ -297,7 +297,7 @@ bool itanium_mangler::explicit_head(entity_index c) const
         return true;
     bool trailing = false;
     return bool(
-        analysis.lambda_constraint(table[c].details().lambda, &trailing));
+        analysis.lambda_constraint(table[c].details().lambda, trailing));
 }
 
 bool itanium_mangler::closure_type_name(entity_index c)
@@ -359,7 +359,7 @@ bool itanium_mangler::closure_type_name(entity_index c)
            expression */
         bool trailing = false;
         SyntaxElement constraint =
-            analysis.lambda_constraint(table[c].details().lambda, &trailing);
+            analysis.lambda_constraint(table[c].details().lambda, trailing);
         if (constraint && !trailing) {
             enc.write(terminal::Q_requires_clause);
             if (!expression_of_constraint(call, constraint))

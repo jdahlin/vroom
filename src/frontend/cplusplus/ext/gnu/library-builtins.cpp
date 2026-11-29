@@ -2008,9 +2008,9 @@ analysis_result semantic_analysis::builtin_shufflevector(SyntaxRef n,
     /* [temp.variadic]/7: __builtin_shufflevector's indices may be a pack
        expansion (a, b, I...) */
     owned_array<uint32_t> index_packs;
-    owned_array<uint32_t> *index_expansions = nullptr;
+    optional<owned_array<uint32_t> &> index_expansions;
     if (kind == 1)
-        index_expansions = &index_packs;
+        index_expansions = index_packs;
     if (n[2].is(syntax_kind::initializer_list)) {
         VTRY_SET(r, list_clauses(n[2].index(), clauses, index_expansions));
     } else {

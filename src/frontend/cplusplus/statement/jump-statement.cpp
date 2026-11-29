@@ -181,7 +181,7 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
     expression_meaning m;
     bool decltype_auto = false;
     if (function_state.deducing &&
-        contains_placeholder(function_state.declared_returns, &decltype_auto) &&
+        contains_placeholder(function_state.declared_returns, decltype_auto) &&
         decltype_auto && !operand.is_token() && implicitly_movable(operand))
         /* decltype(auto) of a parenthesized implicitly movable entity: an
            xvalue in C++23 (P2266R3), so decltype((x)) is T&&; an

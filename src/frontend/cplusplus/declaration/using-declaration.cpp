@@ -399,7 +399,7 @@ analysis_result semantic_analysis::using_conversion(UsingDeclarator n,
             n, "namespace.udecl",
             "a using of a conversion function of a class not found as a base");
     owned_array<entity_index> functions, templates;
-    if (!visible_conversion_functions(q.entity, functions, &templates))
+    if (!visible_conversion_functions(q.entity, functions, templates))
         return not_supported_because(
             n, "namespace.udecl",
             "a using of a conversion function that is not known");

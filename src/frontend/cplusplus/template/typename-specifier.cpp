@@ -100,7 +100,7 @@ analysis_result semantic_analysis::typename_type(SyntaxRef n, type_index &type,
         count--;
     if (n.is(syntax_kind::type_requirement) && count == 2 &&
         n[1].is(syntax_kind::simple_template_id))
-        return template_type(n[1], 0, false, type, &cv);
+        return template_type(n[1], 0, false, type, cv);
     if (count < 3 || count > 4 || !n[1].is(syntax_kind::nested_name_specifier))
         return not_supported_because(
             n, "temp.res", "a typename-specifier of an unhandled form");
@@ -133,7 +133,7 @@ analysis_result semantic_analysis::typename_type(SyntaxRef n, type_index &type,
                 n, "temp.res",
                 "a typename-specifier whose nested-name-specifier names no "
                 "scope");
-        return template_type(last, scope.entity, true, type, &cv);
+        return template_type(last, scope.entity, true, type, cv);
     }
     if (count != 3)
         return not_supported_because(

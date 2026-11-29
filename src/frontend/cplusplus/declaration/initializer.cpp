@@ -1340,7 +1340,7 @@ semantic_analysis::list_initialization(SyntaxRef list, qualified_type &type,
     owned_array<SyntaxElement> clauses;
     owned_array<uint32_t> packs;
     designation_set designations;
-    VTRY(gathered, list_clauses(list, clauses, &packs, &designations));
+    VTRY(gathered, list_clauses(list, clauses, packs, designations));
     /* the expansions are known to the aggregate and constructor paths:
        another type's clauses are analysed without them */
     bool expanded = false;
@@ -1399,24 +1399,27 @@ semantic_analysis::list_initialization(SyntaxRef list, qualified_type &type,
     return r;
 }
 
-void semantic_analysis::append_clause(
-    SyntaxElement clause, const SyntaxElement *chain, uint32_t count,
-    owned_array<SyntaxElement> &clauses, owned_array<uint32_t> *packs,
-    uint32_t pack, designation_set *designated)
+void semantic_analysis::append_clause(SyntaxElement clause,
+                                      const SyntaxElement *chain,
+                                      uint32_t count,
+                                      owned_array<SyntaxElement> &clauses,
+                                      optional<owned_array<uint32_t> &> packs,
+                                      uint32_t pack,
+                                      optional<designation_set &> designated)
 {
     clauses.append(clause);
     if (packs)
-        packs->append(pack);
+        packs.value().append(pack);
     if (!designated)
         return;
     clause_designation d;
-    d.first = static_cast<uint32_t>(designated->pool.size());
+    d.first = static_cast<uint32_t>(designated.value().pool.size());
     d.count = count;
     for (uint32_t i = 0; i < count; i++)
-        designated->pool.append(chain[i]);
-    designated->of.append(d);
+        designated.value().pool.append(chain[i]);
+    designated.value().of.append(d);
     if (count)
-        designated->any = true;
+        designated.value().any = true;
 }
 
 /*
@@ -1429,9 +1432,11 @@ void semantic_analysis::append_clause(
  * clause of its initializer with its designators kept in designated; a
  * caller that gives none does not analyse designators.
  */
-analysis_result semantic_analysis::gather_clauses(
-    SyntaxRef list, SyntaxRef node, owned_array<SyntaxElement> &clauses,
-    owned_array<uint32_t> *packs, designation_set *designated)
+analysis_result
+semantic_analysis::gather_clauses(SyntaxRef list, SyntaxRef node,
+                                  owned_array<SyntaxElement> &clauses,
+                                  optional<owned_array<uint32_t> &> packs,
+                                  optional<designation_set &> designated)
 {
     size_t n = node.size();
     /* [ext:gnu_designated_initializers]: the designation before the clause
@@ -1521,9 +1526,11 @@ analysis_result semantic_analysis::gather_clauses(
     return analysis_result::well_formed;
 }
 
-analysis_result semantic_analysis::list_clauses(
-    SyntaxRef list, owned_array<SyntaxElement> &clauses,
-    owned_array<uint32_t> *packs, designation_set *designated)
+analysis_result
+semantic_analysis::list_clauses(SyntaxRef list,
+                                owned_array<SyntaxElement> &clauses,
+                                optional<owned_array<uint32_t> &> packs,
+                                optional<designation_set &> designated)
 {
     return gather_clauses(list, list, clauses, packs, designated);
 }
@@ -1820,9 +1827,9 @@ analysis_result semantic_analysis::initializer(SyntaxElement init,
                 owned_array<expression_meaning> arguments;
                 owned_array<SyntaxElement> written;
                 VTRY(r,
-                     expression_list_meanings(parts.list, arguments, &written));
+                     expression_list_meanings(parts.list, arguments, written));
                 return construct(init, type, arguments, 0, result, false,
-                                 &written);
+                                 written);
             }
         }
         if (parts.list_of_several()) {
@@ -1873,9 +1880,9 @@ analysis_result semantic_analysis::initializer(SyntaxElement init,
                 owned_array<expression_meaning> arguments;
                 owned_array<SyntaxElement> written;
                 VTRY(r,
-                     expression_list_meanings(parts.list, arguments, &written));
+                     expression_list_meanings(parts.list, arguments, written));
                 return construct(init, type, arguments, 0, result, false,
-                                 &written);
+                                 written);
             }
             return ill_formed(init,
                               "if the entity being initialized does not have "
@@ -2337,7 +2344,7 @@ analysis_result semantic_analysis::constructor_list_initialization(
         before.append(e);
     bool nested_list =
         clauses.size() == 1 && clauses[0].is(syntax_kind::braced_init_list);
-    VTRY(r, construct(list, type, arguments, 0, result, false, &clauses,
+    VTRY(r, construct(list, type, arguments, 0, result, false, clauses,
                       nested_list));
     if (semantics[result.node].kind != semantic_kind::construct) {
         if (arguments.size() == 1 &&

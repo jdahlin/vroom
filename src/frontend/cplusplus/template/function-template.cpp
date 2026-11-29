@@ -649,13 +649,13 @@ semantic_analysis::function_template_id_value(SyntaxRef n, template_ref ft,
         owned_array<template_argument> all;
         qualified_type no_target;
         if (written_at) {
-            VTRY(made, template_candidates(n, group, {}, candidates, &first,
-                                           &all, &written, written_at, nullptr,
-                                           &expansion, &no_target));
+            VTRY(made, template_candidates(n, group, {}, candidates, first, all,
+                                           written, written_at, none_value,
+                                           expansion, no_target));
         } else {
-            VTRY(made, template_candidates(n, group, {}, candidates, &first,
-                                           &all, nullptr, 0, &specified,
-                                           nullptr, &no_target));
+            VTRY(made, template_candidates(n, group, {}, candidates, first, all,
+                                           none_value, 0, specified, none_value,
+                                           no_target));
         }
         if (candidates.size() != 1)
             return not_supported_because(n, "over.over", none);

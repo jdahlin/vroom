@@ -228,7 +228,7 @@ bool semantic_analysis::subscript_has_no_builtin(qualified_type object,
         other == type_kind::pointer || other == type_kind::array)
         return false;
     owned_array<entity_index> functions, templates;
-    if (!visible_conversion_functions(o.entity, functions, &templates))
+    if (!visible_conversion_functions(o.entity, functions, templates))
         return false;
     for (entity_index f : functions) {
         type_kind k =
@@ -764,8 +764,8 @@ analysis_result semantic_analysis::overloaded_operator(
         if (!held_names.empty())
             known = held_names[0];
         entity_index incomplete_by = 0;
-        if (!argument_dependent_lookup(name, types, set, known, &held_names,
-                                       &incomplete_by)) {
+        if (!argument_dependent_lookup(name, types, set, known, held_names,
+                                       incomplete_by)) {
             analysis_result refused =
                 not_supported_because(n, "basic.lookup.argdep",
                                       "an operator whose argument-dependent "
@@ -966,7 +966,7 @@ analysis_result semantic_analysis::overloaded_operator(
         {
             diagnostics_suppressed_if hush(diagnostics, true);
             t = best_viable_function(n, candidates, nullptr, trial, ignored,
-                                     &none);
+                                     none);
         }
         unsupported.resize(unsupported_before);
         if (t == analysis_result::well_formed && none)
@@ -1005,7 +1005,7 @@ analysis_result semantic_analysis::overloaded_operator(
                 if (ot.kind != type_kind::class_type)
                     return analysis_result::well_formed;
                 owned_array<entity_index> fns, templates;
-                if (!visible_conversion_functions(ot.entity, fns, &templates))
+                if (!visible_conversion_functions(ot.entity, fns, templates))
                     return not_supported_because(
                         n, "over.built",
                         "a built-in operator on a class whose conversion "
@@ -1241,7 +1241,7 @@ analysis_result semantic_analysis::overloaded_operator(
                     {
                         diagnostics_suppressed_if hush(diagnostics, true);
                         t = best_viable_function(n, listed, nullptr, trial,
-                                                 ignored, &none, true, &syntax);
+                                                 ignored, none, true, syntax);
                     }
                     unsupported.resize(unsupported_before);
                     if (t == analysis_result::well_formed && !none)
@@ -1358,7 +1358,7 @@ analysis_result semantic_analysis::overloaded_operator(
                         none = true;
                     else
                         t = best_viable_function(n, others, nullptr, trial,
-                                                 ignored, &none);
+                                                 ignored, none);
                 }
                 unsupported.resize(unsupported_before);
                 if (t == analysis_result::well_formed && none)
@@ -1409,7 +1409,7 @@ analysis_result semantic_analysis::overloaded_operator(
                 {
                     diagnostics_suppressed_if hush(diagnostics, true);
                     t = best_viable_function(n, candidates, nullptr, trial,
-                                             ignored, &none, true, &syntax);
+                                             ignored, none, true, syntax);
                 }
                 unsupported.resize(unsupported_before);
                 if (t == analysis_result::well_formed && none)
@@ -1517,7 +1517,7 @@ analysis_result semantic_analysis::overloaded_operator(
     size_t chosen = 0;
     bool none_viable = false;
     r = best_viable_function(n, candidates, nullptr, arguments, chosen,
-                             &none_viable, true, &argument_syntax);
+                             none_viable, true, argument_syntax);
     if (r == analysis_result::well_formed && deleted_copy) {
         /* the deleted copy assignment operator, const X&, is viable for the
            left operand and the class's own type on the right: it is selected,

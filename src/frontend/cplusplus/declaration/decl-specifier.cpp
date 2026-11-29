@@ -1415,7 +1415,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                 r = elaborated_enum_specifier(c, class_type);
             else if (c.is(syntax_kind::simple_template_id)) {
                 uint32_t named_cv = 0;
-                r = template_type(c, 0, false, class_type, &named_cv);
+                r = template_type(c, 0, false, class_type, named_cv);
                 cv |= named_cv;
             } else if (c.is(syntax_kind::simple_type_specifier)) {
                 uint32_t named_cv = 0;
@@ -2139,8 +2139,7 @@ analysis_result semantic_analysis::qualified_type_name(SyntaxRef n,
                 return not_supported_because(
                     n, "temp.names",
                     "a template-id qualified by neither namespace nor class");
-            return template_type(n[n.size() - 1], scope.entity, true, type,
-                                 &cv);
+            return template_type(n[n.size() - 1], scope.entity, true, type, cv);
         }
         return not_supported_because(
             n, "dcl.type.simple",

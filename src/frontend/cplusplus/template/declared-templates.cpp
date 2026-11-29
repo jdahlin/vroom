@@ -1374,7 +1374,8 @@ bool semantic_analysis::parameters_only_in_expressions(qualified_type t) const
 analysis_result semantic_analysis::template_type(SyntaxRef id,
                                                  entity_index scope,
                                                  bool qualified,
-                                                 type_index &type, uint32_t *cv)
+                                                 type_index &type,
+                                                 optional<uint32_t &> cv)
 {
     SyntaxElement template_name = id.simple_template_id().template_name();
     if (!template_name)
@@ -1722,7 +1723,7 @@ analysis_result semantic_analysis::template_id_arguments(
                     continue;
                 }
                 bool own_pattern = false;
-                if (!expansion_count(first, end, times, &own_pattern) ||
+                if (!expansion_count(first, end, times, own_pattern) ||
                     own_pattern) {
                     if (!own_pattern || a.is_token() || pack >= count ||
                         arguments.size() < pack)

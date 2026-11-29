@@ -259,7 +259,7 @@ void semantic_analysis::grow_argument_scopes()
 
 entity_index semantic_analysis::argument_scope(
     uint32_t first, uint32_t count, const template_argument *arguments,
-    entity_index outer, const entity_index *forwarded)
+    entity_index outer, checked_span<const entity_index> forwarded)
 {
     uint32_t first_word = static_cast<uint32_t>(argument_scope_keys.size());
     argument_scope_keys.append(static_cast<uint64_t>(first) << 32 | count);
@@ -270,7 +270,7 @@ entity_index semantic_analysis::argument_scope(
     for (uint32_t i = 0; i < count; i++) {
         const template_argument &a = arguments[i];
         uint64_t instead = 0;
-        if (forwarded)
+        if (!forwarded.empty())
             instead = forwarded[i].index();
         if (a.kind == template_argument::kind_t::template_name)
             shared = false;
@@ -298,7 +298,7 @@ entity_index semantic_analysis::argument_scope(
     entity_index scope = entity_table.make(entity_kind::block_scope, 0, outer);
     for (uint32_t i = 0; i < count; i++) {
         entity_index parameter = template_parameter_entities[first + i];
-        if (forwarded && forwarded[i]) {
+        if (!forwarded.empty() && forwarded[i]) {
             entity_table.bind(scope, entity_table[parameter].name,
                               forwarded[i]);
             continue;
@@ -396,7 +396,7 @@ entity_index semantic_analysis::dependent_value_structure(SyntaxElement written)
         entity_index none =
             entity_table.make(entity_kind::dependent_value, 0, 0);
         if (!expansion_count(first_token(pattern), pattern.end_token(), times,
-                             &own) ||
+                             own) ||
             own || times < 2)
             return none;
         owned_array<entity_index> parts;
@@ -1325,7 +1325,7 @@ analysis_result semantic_analysis::template_argument_for(
            immediately-declared constraint for the deduced type shall be
            satisfied */
         entity_index constrained_by = 0;
-        contains_placeholder(entity_table[p].type, nullptr, &constrained_by);
+        contains_placeholder(entity_table[p].type, none_value, constrained_by);
         if (constrained_by && !depends_on_template_parameter(deduced)) {
             VTRY(constraint_result,
                  placeholder_constraint(at, constrained_by, deduced));

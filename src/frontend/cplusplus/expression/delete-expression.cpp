@@ -81,8 +81,7 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
         owned_array<entity_index> functions, templates;
         qualified_type to;
         unsigned pointers = 0;
-        bool followed =
-            visible_conversion_functions(cls, functions, &templates);
+        bool followed = visible_conversion_functions(cls, functions, templates);
         /* (an explicit conversion function template is none of /1's) */
         for (entity_index held : templates) {
             owned_array<template_ref> group;

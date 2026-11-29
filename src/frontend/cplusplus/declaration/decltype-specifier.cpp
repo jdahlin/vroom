@@ -323,7 +323,7 @@ void semantic_analysis::collect_written_calls(
             uint32_t count = 0;
             bool own = false;
             if (!expansion_count(items[i].first_token(), items[i].end_token(),
-                                 count, &own) ||
+                                 count, own) ||
                 own)
                 continue;
             for (uint32_t k = 0; k < count; k++)
@@ -750,7 +750,7 @@ void semantic_analysis::collect_written_casts(
                             preprocessing_op_or_punc::ELLIPSIS))
                         end--;
                     bool own = false;
-                    ok = expansion_count(first, end, times, &own) && !own;
+                    ok = expansion_count(first, end, times, own) && !own;
                 }
                 for (uint32_t k = 0; k < times && ok; k++) {
                     qualified_type t;
@@ -1016,12 +1016,13 @@ void semantic_analysis::collect_written_bindings(
 /* the dependent type of decltype-specifier n: one for the operands of the
    same tokens and the same bindings of its names */
 type_index semantic_analysis::dependent_written_type(
-    SyntaxRef n, bool every_name, const owned_array<written_binding> *also)
+    SyntaxRef n, bool every_name,
+    optional<const owned_array<written_binding> &> also)
 {
     owned_array<written_binding> bindings;
     collect_written_bindings(n, bindings, every_name);
     if (also)
-        for (const written_binding &b : *also)
+        for (const written_binding &b : also.value())
             bindings.append(b);
     /* (chained by a hash of the operand's length and its bindings) */
     auto mix = [](uint64_t h, uint64_t v) {

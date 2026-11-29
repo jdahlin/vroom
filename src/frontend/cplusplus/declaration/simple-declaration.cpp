@@ -1096,8 +1096,8 @@ semantic_analysis::function_definition(FunctionDefinition definition)
         return special_member_definition(n, k);
     bool constexpr_specified = false, inline_specified = false;
     if (tail.size() == 3 &&
-        function_specifiers_only(tail[0], constexpr_specified, nullptr, nullptr,
-                                 &inline_specified))
+        function_specifiers_only(tail[0], constexpr_specified, none_value,
+                                 none_value, inline_specified))
         /* the same, constexpr or inline ([class.ctor]/1): a
            decl-specifier-seq of those alone has no type, so names no other
            function */
@@ -1743,7 +1743,7 @@ analysis_result semantic_analysis::init_declarator(SyntaxRef declaration,
 analysis_result semantic_analysis::declare_with_initializer(
     SyntaxRef declaration, SyntaxElement d, SyntaxElement init,
     bool initialized, const specified &s, bool definition,
-    const expression_meaning *supplied)
+    optional<const expression_meaning &> supplied)
 {
     last_declared = 0;
     scoped_value<bool> constant_declarator(declarator_constant,
@@ -2584,7 +2584,7 @@ analysis_result semantic_analysis::declare_with_initializer(
     unsigned temporaries_before = constant_only_temporaries;
     if (supplied) {
         /* an initializer analysis made, "= E" ([stmt.ranged]/1) */
-        expression_meaning given = *supplied;
+        expression_meaning given = supplied.value();
         scoped_value<entity_index> deducing(deducing_variable, declared_entity);
         if (placeholder)
             r = deduced_initialization(declaration, given, false, false, false,

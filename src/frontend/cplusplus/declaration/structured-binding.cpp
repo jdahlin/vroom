@@ -131,7 +131,7 @@ analysis_result semantic_analysis::binding_variable(SyntaxRef n,
     initialized_value value;
     analysis_result r = analysis_result::well_formed;
     entity_index constrained = 0;
-    contains_placeholder(type, nullptr, &constrained);
+    contains_placeholder(type, none_value, constrained);
     if (constrained)
         return ill_formed(n,
                           "the decl-specifier-seq of a structured binding "
@@ -475,8 +475,8 @@ analysis_result semantic_analysis::binding_get_call(SyntaxRef n, token_index at,
         owned_array<template_ref> one;
         one.append(g);
         VTRY_SET(r, template_candidates(n, one, {&object, 1}, candidates,
-                                        &first_arguments, &all, nullptr,
-                                        SyntaxRef(), &given));
+                                        first_arguments, all, none_value,
+                                        SyntaxRef(), given));
     }
     if (candidates.empty())
         return not_supported_because(n, "temp.over", "no candidate for get");

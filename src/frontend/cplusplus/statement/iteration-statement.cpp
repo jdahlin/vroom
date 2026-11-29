@@ -311,7 +311,7 @@ analysis_result semantic_analysis::range_call(SyntaxRef n, token_index at,
         types.append(range.type);
         owned_array<entity_index> found;
         owned_array<entity_index> templates;
-        if (!argument_dependent_lookup(name, types, found, 0, &templates))
+        if (!argument_dependent_lookup(name, types, found, 0, templates))
             return not_supported_because(
                 n, "basic.lookup.argdep",
                 "begin or end with unknown argument-dependent lookup");
@@ -336,17 +336,19 @@ analysis_result semantic_analysis::range_call(SyntaxRef n, token_index at,
             owned_array<overload_candidate> candidates;
             owned_array<uint32_t> first_arguments;
             owned_array<template_argument> all;
-            function_candidates(functions, false, candidates, &first_arguments);
-            VTRY(added, template_candidates(n, group, {early.data(), 1},
-                                            candidates, &first_arguments, &all,
-                                            nullptr, 0, nullptr, nullptr));
+            function_candidates(functions, false, candidates, first_arguments);
+            VTRY(added,
+                 template_candidates(n, group, {early.data(), 1}, candidates,
+                                     first_arguments, all, none_value, 0,
+                                     none_value, none_value));
             if (candidates.empty())
                 return not_supported_because(
                     n, "temp.over",
                     "a begin or end call where deduction left no candidate");
             size_t best = 0;
-            VTRY_SET(r, best_viable_function(n, candidates, nullptr, early,
-                                             best, nullptr, true, nullptr));
+            VTRY_SET(r,
+                     best_viable_function(n, candidates, nullptr, early, best,
+                                          none_value, true, none_value));
             entity_index selected = candidates[best].function;
             if (candidates[best].template_index) {
                 const function_template ft =
@@ -451,7 +453,7 @@ analysis_result semantic_analysis::range_based_for(SyntaxRef n,
            range deduces an array of the common element type */
         owned_array<SyntaxElement> clauses;
         owned_array<uint32_t> packs;
-        VTRY_SET(r, list_clauses(initializer.index(), clauses, &packs));
+        VTRY_SET(r, list_clauses(initializer.index(), clauses, packs));
         if (r != analysis_result::well_formed)
             return failed(r);
         /* [temp.variadic]/5, /7: a pack expansion in the list is its pattern
@@ -707,7 +709,7 @@ analysis_result semantic_analysis::for_range_declaration(
         r = structured_binding_declaration(at, 1, s, &element);
     else
         r = declare_with_initializer(at, at[lead + 1], SyntaxElement(), true, s,
-                                     false, &element);
+                                     false, element);
     declarations_claimable = claimable;
     if (r != analysis_result::well_formed) {
         block_variables.resize(first);

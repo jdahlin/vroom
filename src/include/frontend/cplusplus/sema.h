@@ -3237,8 +3237,8 @@ class semantic_analysis
     bool argument_dependent_lookup(
         uint32_t name, const owned_array<qualified_type> &arguments,
         owned_array<entity_index> &found, entity_index known = 0,
-        owned_array<entity_index> *templates = nullptr,
-        entity_index *held_by = nullptr) const;
+        optional<owned_array<entity_index> &> templates = {},
+        optional<entity_index &> held_by = {}) const;
     /* [basic.lookup.argdep]/2: the associated classes and namespaces of
        arguments of these types, with the inline namespaces /2 adds; false
        as associated_with */
@@ -3692,9 +3692,9 @@ class semantic_analysis
     owned_array<enable_if_term> enable_if_terms;
     owned_array<enable_if_condition> enable_if_chains;
     /* (also: bindings of the caller's, which tell the type apart too) */
-    type_index
-    dependent_written_type(SyntaxRef n, bool every_name = false,
-                           const owned_array<written_binding> *also = nullptr);
+    type_index dependent_written_type(
+        SyntaxRef n, bool every_name = false,
+        optional<const owned_array<written_binding> &> also = {});
     /* the tags of an expression's structure (expression_structure): a
        node (word its syntax_kind, a its first tag_children: a the child,
        b the next), a token (word its kind << 48, keyword << 24 and
@@ -4079,8 +4079,9 @@ class semantic_analysis
     /* whether t is or contains (through pointers, references, arrays and
        a function's return type) a placeholder type, and which (concept:
        its type-constraint's concept, 0 for none) */
-    bool contains_placeholder(qualified_type t, bool *decltype_auto = nullptr,
-                              entity_index *named_concept = nullptr) const;
+    bool
+    contains_placeholder(qualified_type t, optional<bool &> decltype_auto = {},
+                         optional<entity_index &> named_concept = {}) const;
     /* [dcl.type.decltype]/1: the type decltype ( expression ) denotes */
     analysis_result decltype_type(SyntaxRef n, qualified_type &type);
     analysis_result clang_type_transformation(ClangTypeTransformation n,
@@ -4492,9 +4493,9 @@ class semantic_analysis
     /* [expr.call]/14: a call's type and category from its result type */
     void call_result(qualified_type result, expression_meaning &m) const;
     analysis_result immediate_invocation(SyntaxRef n, expression_meaning &m);
-    analysis_result closure_conversion(entity_index c, entity_index call,
-                                       SyntaxRef n,
-                                       entity_index *out_conversion = nullptr);
+    analysis_result
+    closure_conversion(entity_index c, entity_index call, SyntaxRef n,
+                       optional<entity_index &> out_conversion = {});
     analysis_result generic_closure_conversion(entity_index c,
                                                qualified_type to, SyntaxRef at,
                                                expression_meaning &m);
@@ -4928,7 +4929,7 @@ class semantic_analysis
     analysis_result comma(SyntaxRef n, expression_meaning &m);
     /* a type-id ([dcl.name]) */
     analysis_result type_id(TypeId n, qualified_type &type,
-                            uint32_t *typedef_alignment = nullptr);
+                            optional<uint32_t &> typedef_alignment = {});
     analysis_result alignment_specifier(AlignmentSpecifier n,
                                         uint64_t &alignment);
     SyntaxElement class_head_name(SyntaxRef head) const;
@@ -5601,8 +5602,8 @@ class semantic_analysis
        supported */
     analysis_result list_clauses(SyntaxRef list,
                                  owned_array<SyntaxElement> &clauses,
-                                 owned_array<uint32_t> *packs = nullptr,
-                                 designation_set *designated = nullptr);
+                                 optional<owned_array<uint32_t> &> packs = {},
+                                 optional<designation_set &> designated = {});
     /* [over.ics.list]/5: no expression in list is without an implicit
        conversion to the class target */
     bool list_elements_convert(SyntaxRef list, qualified_type target);
@@ -5623,14 +5624,14 @@ class semantic_analysis
     bool initializer_names_nothing(SyntaxRef init) const;
     analysis_result gather_clauses(SyntaxRef list, SyntaxRef node,
                                    owned_array<SyntaxElement> &clauses,
-                                   owned_array<uint32_t> *packs,
-                                   designation_set *designated);
+                                   optional<owned_array<uint32_t> &> packs,
+                                   optional<designation_set &> designated);
     /* a clause with the designators chain[0 .. count) (none: count 0):
        appended to clauses and, when designated is given, to it */
     void append_clause(SyntaxElement clause, const SyntaxElement *chain,
                        uint32_t count, owned_array<SyntaxElement> &clauses,
-                       owned_array<uint32_t> *packs, uint32_t pack,
-                       designation_set *designated);
+                       optional<owned_array<uint32_t> &> packs, uint32_t pack,
+                       optional<designation_set &> designated);
     analysis_result list_initialization_of(
         SyntaxRef list, const owned_array<SyntaxElement> &clauses,
         qualified_type &type, bool direct, initialized_value &result);
@@ -5836,14 +5837,16 @@ class semantic_analysis
         SyntaxRef n, entity_index held, const expression_meaning &object,
         const owned_array<SyntaxElement> &arguments,
         owned_array<expression_meaning> &early,
-        const owned_array<SyntaxElement> *written, SyntaxRef written_at,
-        expression_meaning &m, entity_index through);
-    analysis_result member_template_call(
-        SyntaxRef n, entity_index held, const expression_meaning *object,
-        const owned_array<SyntaxElement> &arguments,
-        owned_array<expression_meaning> &early,
-        const owned_array<SyntaxElement> *written, SyntaxRef written_at,
-        expression_meaning &m, entity_index through = 0);
+        optional<const owned_array<SyntaxElement> &> written,
+        SyntaxRef written_at, expression_meaning &m, entity_index through);
+    analysis_result
+    member_template_call(SyntaxRef n, entity_index held,
+                         optional<const expression_meaning &> object,
+                         const owned_array<SyntaxElement> &arguments,
+                         owned_array<expression_meaning> &early,
+                         optional<const owned_array<SyntaxElement> &> written,
+                         SyntaxRef written_at, expression_meaning &m,
+                         entity_index through = 0);
     analysis_result
     bound_member_call(SyntaxRef n, entity_index f,
                       const expression_meaning &object,
@@ -5854,7 +5857,7 @@ class semantic_analysis
        expression (if any) evaluated and discarded */
     analysis_result
     static_member_call(SyntaxRef n, entity_index f,
-                       const expression_meaning *object,
+                       optional<const expression_meaning &> object,
                        const owned_array<SyntaxElement> &arguments,
                        owned_array<expression_meaning> &early,
                        expression_meaning &m, entity_index through = 0);
@@ -5924,7 +5927,7 @@ class semantic_analysis
     analysis_result instantiated_member_body(entity_index c,
                                              SyntaxRef definition,
                                              bool used = false,
-                                             uint32_t *failure = nullptr);
+                                             optional<uint32_t &> failure = {});
     /* [temp.inst]/4: inside instantiated_member_body, a body of an
        implicit instantiation's member not known to be used, or a
        definition only such a body wanted (instantiation_record::quiet):
@@ -6228,9 +6231,9 @@ class semantic_analysis
         bool inline_specified = false);
     /* virtual_specified: in a class, where virtual is one of them */
     bool function_specifiers_only(SyntaxRef seq, bool &constexpr_specified,
-                                  bool *virtual_specified = nullptr,
-                                  bool *explicit_specified = nullptr,
-                                  bool *inline_specified = nullptr);
+                                  optional<bool &> virtual_specified = {},
+                                  optional<bool &> explicit_specified = {},
+                                  optional<bool &> inline_specified = {});
     /* the function-body of a constructor or destructor definition
        (last_declared): ctor-initializer_opt compound-statement */
     analysis_result special_member_body(FunctionDefinition definition,
@@ -6249,12 +6252,12 @@ class semantic_analysis
     /* [over.match.ctor]: the constructor of class c that initializes an
        object from the analysed arguments, the construct node made (its
        object a) */
-    analysis_result
-    construct(SyntaxRef at, qualified_type type,
-              owned_array<expression_meaning> &arguments, uint32_t object,
-              initialized_value &result, bool copy = false,
-              const owned_array<SyntaxElement> *written_arguments = nullptr,
-              bool nested_list = false);
+    analysis_result construct(
+        SyntaxRef at, qualified_type type,
+        owned_array<expression_meaning> &arguments, uint32_t object,
+        initialized_value &result, bool copy = false,
+        optional<const owned_array<SyntaxElement> &> written_arguments = {},
+        bool nested_list = false);
     /* [expr.type.conv]: C(expression-list) or C{} of the class c */
     analysis_result class_conversion(SyntaxRef n, entity_index c,
                                      expression_meaning &m);
@@ -6262,12 +6265,11 @@ class semantic_analysis
     analysis_result class_direct_initialization(
         SyntaxRef n, entity_index c, owned_array<expression_meaning> &arguments,
         expression_meaning &m,
-        const owned_array<SyntaxElement> *written_arguments = nullptr);
+        optional<const owned_array<SyntaxElement> &> written_arguments = {});
     /* the expressions of an expression-list, analysed */
-    analysis_result
-    expression_list_meanings(SyntaxElement list,
-                             owned_array<expression_meaning> &out,
-                             owned_array<SyntaxElement> *written = nullptr);
+    analysis_result expression_list_meanings(
+        SyntaxElement list, owned_array<expression_meaning> &out,
+        optional<owned_array<SyntaxElement> &> written = {});
     /* the class whose member-specification is analysed, 0 if none */
     entity_index defining_class = 0;
     /* [class.access]/6: the class a member's qualified declarator-id
@@ -6952,10 +6954,10 @@ class semantic_analysis
     analysis_result alias_template_specialization(
         SyntaxRef id, template_ref at,
         const owned_array<template_argument> &arguments, type_index &type,
-        uint32_t *cv = nullptr);
+        optional<uint32_t &> cv = {});
     analysis_result alias_template_type(SyntaxRef id, template_ref at,
                                         type_index &type,
-                                        uint32_t *cv = nullptr);
+                                        optional<uint32_t &> cv = {});
     SyntaxRef variable_specialization_id(SyntaxRef d) const;
     SyntaxRef qualified_variable_specialization_id(SyntaxRef d,
                                                    entity_index &qualifier);
@@ -7277,10 +7279,10 @@ class semantic_analysis
      * specialization keeps as its own is not one of these.  forwarded[i], if
      * not 0, is what parameter i's name is bound to instead.
      */
-    entity_index argument_scope(uint32_t first, uint32_t count,
-                                const template_argument *arguments,
-                                entity_index outer,
-                                const entity_index *forwarded = nullptr);
+    entity_index
+    argument_scope(uint32_t first, uint32_t count,
+                   const template_argument *arguments, entity_index outer,
+                   checked_span<const entity_index> forwarded = {});
     struct argument_scope_record {
         /* its key: argument_scope_keys[first_word .. first_word + words) */
         uint32_t first_word, words, hash;
@@ -7461,11 +7463,12 @@ class semantic_analysis
        function-definition (box<T>::f), or 0; and the member's name (for an
        operator function, its operator keyword's token) */
     SyntaxRef out_of_class_member(SyntaxRef definition,
-                                  token_index *name = nullptr) const;
-    SyntaxRef out_of_class_variable_member(SyntaxRef declaration,
-                                           token_index *name = nullptr) const;
+                                  optional<token_index &> name = {}) const;
+    SyntaxRef
+    out_of_class_variable_member(SyntaxRef declaration,
+                                 optional<token_index &> name = {}) const;
     SyntaxRef out_of_class_nested(SyntaxRef definition,
-                                  token_index *name = nullptr) const;
+                                  optional<token_index &> name = {}) const;
     entity_index explicit_specialization_nominated(TemplateDeclaration t,
                                                    SyntaxRef nested);
     entity_index plain_class_nominated(SyntaxRef nested);
@@ -7510,7 +7513,7 @@ class semantic_analysis
        cv is null */
     analysis_result template_type(SyntaxRef id, entity_index scope,
                                   bool qualified, type_index &type,
-                                  uint32_t *cv = nullptr);
+                                  optional<uint32_t &> cv = {});
     analysis_result specialization_matching_in_progress(
         SyntaxRef at, template_ref class_template,
         const template_argument *arguments, uint32_t count);
@@ -7662,8 +7665,9 @@ class semantic_analysis
        pack_argument set when a specialization in it has a pack of
        arguments */
     bool may_name_template(qualified_type t, entity_index tt) const;
-    bool orderable(qualified_type t, bool packs, bool *pack_argument = nullptr,
-                   unsigned *value_kinds = nullptr) const;
+    bool orderable(qualified_type t, bool packs,
+                   optional<bool &> pack_argument = {},
+                   optional<unsigned &> value_kinds = {}) const;
     bool at_least_as_specialized(template_ref f, template_ref g,
                                  size_t arguments, bool &unknown,
                                  ordering_deduction &found,
@@ -7748,7 +7752,7 @@ class semantic_analysis
        pack expansion within it); own set when it names none but a pack of
        the template's own declaration (own_pack_parameter) */
     bool expansion_count(token_index first, token_index end, uint32_t &count,
-                         bool *own = nullptr) const;
+                         optional<bool &> own = {}) const;
     /* expression(pattern) for the element i of the packs it names */
     analysis_result expansion_element_expression(SyntaxElement pattern,
                                                  uint32_t i,
@@ -7814,7 +7818,7 @@ class semantic_analysis
     deduce_from_call(SyntaxRef at, template_ref function_template,
                      checked_span<const expression_meaning> arguments,
                      owned_array<template_argument> &deduced,
-                     bool *failed = nullptr);
+                     optional<bool &> failed = {});
     /* [class.mem]/6: member function bodies of nested classes, analysed
        at the closing } of the outermost class being defined */
     struct deferred_body {
@@ -7883,7 +7887,7 @@ class semantic_analysis
        statements of a block (function_body's b) */
     analysis_result
     ctor_initializer(SyntaxElement list, uint32_t &built,
-                     const struct inherited_call *inherited = nullptr);
+                     optional<const struct inherited_call &> inherited = {});
     void collect_labels(SyntaxElement s);
     /* the statement functions give the statement's node in built (when
        well-formed) */
@@ -8046,7 +8050,7 @@ class semantic_analysis
        constraint-expression (none: no bits); trailing: whether it follows
        the lambda-declarator's parameters */
     SyntaxElement lambda_constraint(SyntaxRef n,
-                                    bool *trailing = nullptr) const;
+                                    optional<bool &> trailing = {}) const;
     /* the invented template-parameters of lambda-expression n
        ([expr.prim.lambda.closure]/3) */
     uint32_t invented_parameter_count(SyntaxRef n) const;
@@ -8486,31 +8490,31 @@ class semantic_analysis
         SyntaxRef n, entity_index c,
         checked_span<const expression_meaning> arguments, bool copy,
         owned_array<overload_candidate> &candidates,
-        owned_array<uint32_t> *first_arguments = nullptr,
-        owned_array<template_argument> *all = nullptr);
-    void
-    function_candidates(const owned_array<entity_index> &functions, bool member,
-                        owned_array<overload_candidate> &candidates,
-                        owned_array<uint32_t> *first_arguments = nullptr) const;
+        optional<owned_array<uint32_t> &> first_arguments = {},
+        optional<owned_array<template_argument> &> all = {});
+    void function_candidates(
+        const owned_array<entity_index> &functions, bool member,
+        owned_array<overload_candidate> &candidates,
+        optional<owned_array<uint32_t> &> first_arguments = {}) const;
     analysis_result member_template_candidates(
         SyntaxRef n, entity_index held, bool with_object,
         checked_span<const expression_meaning> arguments,
         owned_array<overload_candidate> &candidates,
-        owned_array<uint32_t> *first_arguments = nullptr,
-        owned_array<template_argument> *all = nullptr,
-        const owned_array<SyntaxElement> *written = nullptr,
+        optional<owned_array<uint32_t> &> first_arguments = {},
+        optional<owned_array<template_argument> &> all = {},
+        optional<const owned_array<SyntaxElement> &> written = {},
         SyntaxRef written_at = 0);
     analysis_result template_candidates(
         SyntaxRef n, const owned_array<template_ref> &group,
         checked_span<const expression_meaning> meanings,
         owned_array<overload_candidate> &candidates,
-        owned_array<uint32_t> *first_arguments = nullptr,
-        owned_array<template_argument> *all = nullptr,
-        const owned_array<SyntaxElement> *written = nullptr,
+        optional<owned_array<uint32_t> &> first_arguments = {},
+        optional<owned_array<template_argument> &> all = {},
+        optional<const owned_array<SyntaxElement> &> written = {},
         SyntaxRef written_at = 0,
-        const owned_array<template_argument> *specified = nullptr,
-        const owned_array<bool> *written_expansion = nullptr,
-        const qualified_type *target_function = nullptr);
+        optional<const owned_array<template_argument> &> specified = {},
+        optional<const owned_array<bool> &> written_expansion = {},
+        optional<const qualified_type &> target_function = {});
     /* [over.over]/3 with [temp.deduct.funcaddr]: the expression e, a
        template-id (qualified or not) of function templates not called,
        initializing a target of function type ft: the one specialization
@@ -8673,7 +8677,7 @@ class semantic_analysis
        template, which analysis does not follow */
     bool visible_conversion_functions(
         entity_index c, owned_array<entity_index> &out,
-        owned_array<entity_index> *templates = nullptr) const;
+        optional<owned_array<entity_index> &> templates = {}) const;
     bool
     deduce_conversion_templates(const owned_array<entity_index> &conv_templates,
                                 qualified_type to,
@@ -8712,12 +8716,12 @@ class semantic_analysis
     list_elements_sequence(const owned_array<SyntaxElement> &clauses,
                            const owned_array<uint32_t> &packs,
                            qualified_type element, bool user_defined,
-                           const expression_meaning *known);
+                           optional<const expression_meaning &> known);
     /* [over.ics.list]/6 */
     conversion_sequence
     list_array_sequence(SyntaxElement list, qualified_type array,
                         bool user_defined,
-                        const expression_meaning *known = nullptr);
+                        optional<const expression_meaning &> known = {});
     int compare_standard_conversions(const conversion_sequence &a,
                                      const conversion_sequence &b) const;
     /* [over.match.viable], [over.match.best]: the best viable function of
@@ -8731,8 +8735,8 @@ class semantic_analysis
         SyntaxRef at, const owned_array<overload_candidate> &candidates,
         const expression_meaning *object,
         const owned_array<expression_meaning> &arguments, size_t &chosen,
-        bool *none_viable = nullptr, bool user_defined = true,
-        const owned_array<SyntaxElement> *written_arguments = nullptr,
+        optional<bool &> none_viable = {}, bool user_defined = true,
+        optional<const owned_array<SyntaxElement> &> written_arguments = {},
         entity_index list_class = 0);
     /* whether the braced-init-list list converts to the class x with no
        user-defined conversion ([over.ics.list]) */
@@ -8899,7 +8903,7 @@ class semantic_analysis
     /* the function type FT of the target of a function pointer, function
        reference, pointer to member function or function type */
     bool function_target(qualified_type target, qualified_type &ft,
-                         entity_index *member_class = nullptr) const;
+                         optional<entity_index &> member_class = {}) const;
     /* [over.ics.scs]: the overload set a converted to the parameter */
     conversion_sequence overload_set_sequence(const expression_meaning &a,
                                               qualified_type parameter);
@@ -8909,11 +8913,12 @@ class semantic_analysis
     deduce_from_overload_set(SyntaxRef at, qualified_type p,
                              const expression_meaning &argument,
                              owned_array<template_argument> &values,
-                             owned_array<bool> &set, bool *failed);
+                             owned_array<bool> &set, optional<bool &> failed);
     analysis_result deduce_from_function_type(
         SyntaxRef at, template_ref function_template, qualified_type target,
         owned_array<template_argument> &deduced, bool &failed,
-        const owned_array<template_argument> *explicit_arguments = nullptr);
+        optional<const owned_array<template_argument> &> explicit_arguments =
+            {});
     analysis_result
     arguments_without_deduction(SyntaxRef at, template_ref function_template,
                                 owned_array<template_argument> &arguments,
@@ -8978,12 +8983,11 @@ class semantic_analysis
        class c (0: none; in_class) or else in the global scope;
        class_complete: at c's closing }, whose members (and its bases') are
        all analysed */
-    analysis_result allocation_functions(SyntaxRef n, allocation_function kind,
-                                         entity_index c,
-                                         owned_array<entity_index> &set,
-                                         bool &in_class,
-                                         bool class_complete = false,
-                                         entity_index *templates = nullptr);
+    analysis_result
+    allocation_functions(SyntaxRef n, allocation_function kind, entity_index c,
+                         owned_array<entity_index> &set, bool &in_class,
+                         bool class_complete = false,
+                         optional<entity_index &> templates = {});
 
     /* [expr.new] and [expr.delete]: the expressions */
     analysis_result new_expression(NewExpression n, expression_meaning &m);
@@ -9117,11 +9121,10 @@ class semantic_analysis
     /* a declarator and its initializer (none if !initialized), as in an
        init-declarator or a condition; supplied, if not null, is an
        initializer analysed already ("= E", [stmt.ranged]/1; init none) */
-    analysis_result
-    declare_with_initializer(SyntaxRef declaration, SyntaxElement d,
-                             SyntaxElement init, bool initialized,
-                             const specified &s, bool definition,
-                             const expression_meaning *supplied = nullptr);
+    analysis_result declare_with_initializer(
+        SyntaxRef declaration, SyntaxElement d, SyntaxElement init,
+        bool initialized, const specified &s, bool definition,
+        optional<const expression_meaning &> supplied = {});
 
     const syntax_tree &tree;
     token_stream &tokens;

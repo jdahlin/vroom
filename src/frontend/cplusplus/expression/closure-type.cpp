@@ -81,7 +81,8 @@ analysis_result semantic_analysis::closure_class(entity_index c, SyntaxRef n,
  */
 analysis_result
 semantic_analysis::closure_conversion(entity_index c, entity_index call,
-                                      SyntaxRef n, entity_index *out_conversion)
+                                      SyntaxRef n,
+                                      optional<entity_index &> out_conversion)
 {
     qualified_type function_type = entity_table[call].type;
     const struct type f = type_table[function_type.unqualified()];
@@ -169,7 +170,7 @@ semantic_analysis::closure_conversion(entity_index c, entity_index call,
         entity_table.bind(c, conversion_name, conversion);
     }
     if (out_conversion)
-        *out_conversion = conversion;
+        out_conversion.value() = conversion;
 
     /* __invoke: its parameters, an object of the closure type, and the
        call operator's call on it, returned */
@@ -364,7 +365,7 @@ analysis_result semantic_analysis::generic_closure_conversion(
     SyntaxRef declaration = current_declaration;
     entity_index conversion = 0;
     size_t refusals_before = unsupported.size();
-    analysis_result r = closure_conversion(c, call, at, &conversion);
+    analysis_result r = closure_conversion(c, call, at, conversion);
     function_state = static_cast<function_context &&>(enclosing_function);
     block_variables =
         static_cast<owned_array<entity_index> &&>(enclosing_block_variables);

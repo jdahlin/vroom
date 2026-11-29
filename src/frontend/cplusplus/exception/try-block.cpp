@@ -257,7 +257,7 @@ analysis_result semantic_analysis::handler(Handler n, uint32_t &built)
                                          n.first_token());
                 result = declare_with_initializer(
                     declaration, declaration[name - 1], declaration[name - 1],
-                    true, s, false, &m);
+                    true, s, false, m);
                 if (result == analysis_result::well_formed) {
                     variable = last_declared;
                     declared = declaration_statements(first, n.first_token());

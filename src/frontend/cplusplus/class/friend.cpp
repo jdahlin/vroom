@@ -361,7 +361,7 @@ analysis_result semantic_analysis::friend_elaborated_class(entity_index c,
         uint32_t outer_naming = naming_friend;
         if (type[1][0].is_token())
             naming_friend = tokens.identifier(type[1][0].token());
-        analysis_result r = template_type(type[1], 0, false, named, &cv);
+        analysis_result r = template_type(type[1], 0, false, named, cv);
         naming_friend = outer_naming;
         declaring_specializations--;
         if (r != analysis_result::well_formed)

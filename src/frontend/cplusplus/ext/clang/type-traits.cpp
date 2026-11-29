@@ -1194,7 +1194,7 @@ analysis_result semantic_analysis::builtin_make_integer_seq(SyntaxRef id,
                 static_cast<uint32_t>(entity_table[length].value) + 1;
             parts.append(part);
         }
-        type = dependent_written_type(id, false, &parts);
+        type = dependent_written_type(id, false, parts);
         return analysis_result::well_formed;
     }
     expression_meaning m;
