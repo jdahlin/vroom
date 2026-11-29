@@ -107,7 +107,7 @@ with tempfile.TemporaryDirectory(prefix='vcc-emit-names-') as tmp:
     flags = ['-fsanitize=address,undefined', '-fno-omit-frame-pointer'] if args.sanitize else []
     for program in (SOURCE, BUILTINS):
         source.write_text(program)
-        command = [llvm('clang'), '-std=c11', '-D_GNU_SOURCE', '-O1', '-ffunction-sections',
+        command = [llvm('clang'), '-x', 'c++', '-std=gnu++20', '-D_GNU_SOURCE', '-O1', '-ffunction-sections',
                    '-fdata-sections', '-I' + str(Path(R) / 'src'),
                    '-I' + str(Path(R) / 'src' / 'include'),
                    '-I' + str(Path(BUILD) / 'generated' / 'include'), *flags, str(source),

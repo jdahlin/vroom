@@ -12,7 +12,7 @@ SOURCE = r'''
 #include <assert.h>
 #include "codegen/opt/sdivconst.cpp"
 #include "arch/x64/codegen/x64-internal.h"
-#include "codegen/walk/division-signed-constant.cpp"
+#include "codegen/walk/division-signed-constant.h"
 #include "arch/a64/codegen/sdivconst.cpp"
 VPRIV int x64_nfree(codegen_context *e) { return 8 - __builtin_popcount(e->x64_context->temporaries_in_use & X64_TEMPORARIES); }
 VPRIV i128 em_trunc_to(cc *c, i128 v, ast_qualified_type t) { (void)c; (void)t; return v; }
@@ -80,7 +80,7 @@ static void pressure(void)
             em_sdivconst_recipe r={.add=add,.remainder=rem};
             codegen_value a={.kind=materialize ? CODEGEN_VALUE_ADDRESS : CODEGEN_VALUE_REGISTER};
             unsigned needed=materialize+1+(add||rem);
-            assert(walk_division_signed_constant_check(&e,a,&r)==(count>=needed));
+            assert(walker_divide_signed_constant_check<x64_walk_target>(&e,a,&r)==(count>=needed));
             assert(a64_sdivconst_ok(&e,a,&r)==(count>=needed));
         }
     }
@@ -125,7 +125,7 @@ def main():
         binary = Path(tmp) / 'contract'
         source.write_text(SOURCE)
         flags = ['-fsanitize=address,undefined', '-fno-omit-frame-pointer'] if args.sanitize else []
-        subprocess.run([args.cc, '-std=gnu11', '-O1', '-g', '-Wno-undefined-internal',
+        subprocess.run([args.cc, '-x', 'c++', '-std=gnu++20', '-Wno-c++11-narrowing', '-O1', '-g', '-Wno-undefined-internal',
                         '-I', str(Path(R) / 'src'), '-I', str(Path(R) / 'src' / 'include'), *flags, str(source), '-o', str(binary)],
                        check=True, timeout=30)
         subprocess.run([str(binary)], check=True, timeout=10)
