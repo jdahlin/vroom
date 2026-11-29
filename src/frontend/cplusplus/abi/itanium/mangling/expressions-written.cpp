@@ -968,10 +968,8 @@ itanium_mangler::unresolved_name_of_written(SyntaxElement expression)
                     source_name(analysis.token_identifier(member.token())));
             }
         }
-        /* [abi:expressions] T::A::name, T a template type parameter:
-
-               <unresolved-name> ::= srN <unresolved-type>
-                   <unresolved-qualifier-level>+ E <base-unresolved-name>
+        /* [abi:expressions] T::A::name, T a template type parameter: srN, T
+           its <unresolved-type>, each further name a level, E, the name
          */
         if (member.is_token() && member.is_identifier() && !global &&
             qual.size() >= 4 && qual[0].is_identifier()) {
