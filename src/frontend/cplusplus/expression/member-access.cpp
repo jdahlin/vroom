@@ -372,7 +372,7 @@ analysis_result semantic_analysis::implicit_member_access(token_index at,
                a namespace, static, or of a block, automatic): the name
                designates a member of that variable, no this needed */
             expression_meaning variable;
-            VTRY(r, named_entity(at, object, variable, true));
+            VTRY(r, named_entity(at, object, variable, false));
             VTRY_SET(r, member_access(at, e, variable));
             m = variable;
             return analysis_result::well_formed;
