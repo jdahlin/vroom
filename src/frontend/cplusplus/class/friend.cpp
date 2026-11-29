@@ -763,8 +763,14 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
         block_declared.append(befriended);
     }
     VTRY(rf, befriend_function(c, n, befriended, s, m, defines, bodies));
-    if (defines && explicit_body(tail[count - 1], standard_keyword::default_))
+    if (defines && explicit_body(tail[count - 1], standard_keyword::default_)) {
+        /* [except.spec]/9: a defaulted comparison's specification is
+           implicit (deduced), so a later declaration may say noexcept */
+        if (!entity_table[befriended].exceptions.written)
+            entity_table[befriended].exceptions.allows =
+                exception_allowance::implicit;
         declare_friend_equality(c, n, befriended);
+    }
     return analysis_result::well_formed;
 }
 
@@ -1274,6 +1280,15 @@ entity_index semantic_analysis::declare_friend_equality(entity_index c,
         if (d.definition == definition && d.granting == c && d.function != f)
             return d.function;
     uint32_t eq_name = operator_name(preprocessing_op_or_punc::EQUAL_EQUAL);
+    /* "If the class definition does not explicitly declare an == operator
+       function": a member of any parameters, or a friend, is one */
+    if (entity_table.find(c, eq_name))
+        return 0;
+    for (const friend_record &fr : friends)
+        if (fr.granting == c && fr.befriended &&
+            entity_table[fr.befriended].kind == entity_kind::function &&
+            entity_table[fr.befriended].name == eq_name)
+            return 0;
     entity_index space = enclosing_namespace(c);
     type_index fn_t = entity_table[f].type.unqualified();
     const struct type &ft = type_table[fn_t];
