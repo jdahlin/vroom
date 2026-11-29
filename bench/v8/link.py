@@ -11,7 +11,7 @@ d8 is linked and runs the scripts, whose output must equal the clang d8's.
 work/v8-root is only read.
 
   bench/v8/link.py [-j N] [--timeout S] [--force] [--reuse] [--linker vlink]
-                   [--no-compile]
+                   [--no-compile] [--tree DIR]
                    [--mjsunit STEP]
                    [--only PAT]... [--skip PAT]... [--list FILE] [SCRIPT.js]...
 
@@ -19,6 +19,8 @@ work/v8-root is only read.
 missing).  --only and --skip (regular expressions on the object's path) and
 --list (a file of object paths) choose the vcc objects, for bisection.
 --no-compile takes the objects of an earlier run as they are.
+--tree DIR lays out and links the mixed build in DIR instead of
+build/v8-link/tree, so that a bisection can run beside a compiling run.
 --mjsunit STEP also runs every STEPth test of test/mjsunit (and its wasm
 directory) that the clang d8 passes.
 --linker vlink links with vcc's linker instead of lld.
@@ -352,8 +354,12 @@ def main():
     ap.add_argument('--only', action='append', default=[])
     ap.add_argument('--skip', action='append', default=[])
     ap.add_argument('--list')
+    ap.add_argument('--tree')
     ap.add_argument('--bin-dir', default=os.path.join(ROOT, 'build/linux/src'))
     a = ap.parse_args()
+    global TREE
+    if a.tree:
+        TREE = os.path.abspath(a.tree)
     os.makedirs(OUT, exist_ok=True)
 
     text = ninja('-t', 'commands', 'd8')
