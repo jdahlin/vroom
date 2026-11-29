@@ -158,6 +158,9 @@ generic)
 	step cxx-syntax-conformance python3 bench/cxx-syntax-conformance.py -j "$J" --bin-dir "$BUILD"
 	# each file of the C++ front end alone, with its flags (no RTTI, no C++ library, -Werror)
 	step cxx-files-alone make -C src -k -j "$J" cplusplus-check
+	# no lambda that captures by reference is kept, returned or erased (rule 15)
+	step cxx-lambda-escape-cases env PATH="${LLVM:-/usr/lib/llvm-23}/bin:$PATH" python3 bench/cxx-lambda-escape.py --require --selftest
+	step cxx-lambda-escape env PATH="${LLVM:-/usr/lib/llvm-23}/bin:$PATH" python3 bench/cxx-lambda-escape.py -j "$J" --require --generated "$BUILD/generated/include"
 	# the C++ front end's tables and the claims' encoding (-fcxx-dump=selftest, dump/dump.h)
 	: >"$BUILD/empty.cpp"
 	step cxx-selftest "$BUILD/vpp" -x c++ -fsyntax-only -fcxx-dump=selftest "$BUILD/empty.cpp"
