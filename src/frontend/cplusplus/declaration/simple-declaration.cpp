@@ -2089,9 +2089,10 @@ analysis_result semantic_analysis::declare_with_initializer(
            defined before, not analysed */
         entity &x = entity_table[declared_entity];
         /* (on the initializing declaration itself, an earlier one without
-           it is fine: a static data member's definition outside its class) */
+           it is fine: a static data member's definition outside its class,
+           with or without an initializer, [class.static.data]/3) */
         if (x.first_declaration != x.last_declaration && !x.constinit_ &&
-            !initialized)
+            !initialized && !m.qualifier)
             return not_supported_because(
                 declaration, "dcl.constinit",
                 "constinit added on a later declaration");
