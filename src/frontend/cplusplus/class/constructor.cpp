@@ -2783,14 +2783,17 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
         }
         if (all_dims_known)
             continue;
+        /* [ext:gnu_flexible_array], [ext:gnu_zero_length_array] the
+           elements of a
+           flexible or zero-length array are neither constructed nor
+           destroyed (clang's error for a class whose destruction runs
+           code) */
         const struct type &r = type_table[t.unqualified()];
-        if (r.kind == type_kind::class_type &&
-            (entity_table[r.entity].details().first_constructor ||
-             destroys(r.entity)))
+        if (r.kind == type_kind::class_type && destroys(r.entity))
             return not_supported_because(
                 n, "class.ctor",
-                "a multidimensional or zero or unknown bound array member of a "
-                "class with constructors or a destructor");
+                "a zero or unknown bound array member of a class with a "
+                "destructor");
     }
     owned_array<entity_index> classes;
     subobject_classes(c, classes);
