@@ -73,6 +73,12 @@ semantic_analysis::out_of_class_variable_member(SyntaxRef declaration,
     /* (behind ptr-operators: T *S<T>::m) */
     while (q.is(syntax_kind::ptr_declarator) && q.size())
         q = q[q.size() - 1];
+    /* ([ext:gnu_attributes] after the declarator-id: S<T>::m
+       __attribute__((...))) */
+    if (q.is(syntax_kind::noptr_declarator) && q.size() >= 2 &&
+        q[0].is(syntax_kind::qualified_id) &&
+        q[1].is(syntax_kind::gnu_attribute_specifier))
+        q = q[0];
     /* (an array: S<T>::m[], S<T>::m[N]) */
     if (q.is(syntax_kind::noptr_declarator) && q.size() >= 3 && q[0] &&
         q[1].is(preprocessing_op_or_punc::LEFT_BRACKET))

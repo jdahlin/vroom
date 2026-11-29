@@ -1880,8 +1880,14 @@ analysis_result semantic_analysis::declare_with_initializer(
     uint32_t others =
         gnu_flags & ~(gnu_abi_tag | gnu_visibility_flags | gnu_always_inline |
                       gnu_exclude_from_explicit_instantiation | gnu_noinline);
+    /* (a static data member defined outside its class takes its section
+       and used there) */
+    uint32_t qualified_others = others;
+    if (!is_function_type && !s.typedef_ && m.qualifier)
+        qualified_others &= ~(gnu_section | gnu_used);
     if ((aligned && (s.typedef_ || is_function_type)) ||
-        ((aligned || others) && (m.qualifier || m.qualified_namespace)) ||
+        ((aligned || qualified_others) &&
+         (m.qualifier || m.qualified_namespace)) ||
         (gnu_flags && m.qualified_namespace))
         return not_supported_because(
             declaration, "ext.gnu",
