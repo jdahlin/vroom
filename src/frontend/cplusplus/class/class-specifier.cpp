@@ -2669,15 +2669,13 @@ analysis_result semantic_analysis::member_declarator(
                                        "declared return type that uses a "
                                        "placeholder type",
                                        "dcl.spec.auto");
-        if (!definition ||
-            !tokens.files.behavior.has(
+        if (!tokens.files.behavior.has(
                 language_feature::return_type_deduction) ||
             m.conversion_function || m.destructor || m.literal_operator ||
             (m.operator_function && m.allocation != allocation_function::none))
             return not_supported_because(
                 declaration, "dcl.spec.auto",
-                "a placeholder return type of a member declared without a "
-                "definition, or of a kind not handled");
+                "a placeholder return type of a member of a kind not handled");
     }
     if (!is_function && contains_placeholder(type)) {
         /* [dcl.spec.auto]/6: the subclause lists where a placeholder type may
