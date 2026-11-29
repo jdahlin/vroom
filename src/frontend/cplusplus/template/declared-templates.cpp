@@ -1766,11 +1766,27 @@ static token_index default_argument_start(SyntaxElement e)
     return e.first_token();
 }
 
-/* whether two non-type template-parameters are written with the same
-   tokens up to their default template-argument, naming a type that
-   depends on template parameters */
-bool semantic_analysis::same_dependent_parameter_type(SyntaxRef a, SyntaxRef b)
+/* whether two non-type template-parameters, of the heads whose count
+   parameters start at first and other_first, are written with the same
+   tokens up to their default template-argument ([temp.over.link]/5: the
+   names of the template-parameters aside, which correspond by position),
+   naming a type that depends on template parameters */
+bool semantic_analysis::same_dependent_parameter_type(SyntaxRef a, SyntaxRef b,
+                                                      uint32_t first,
+                                                      uint32_t other_first,
+                                                      uint32_t count)
 {
+    /* the position of the head's parameter t names, else count */
+    auto position = [&](token_index t, uint32_t head) {
+        if (tokens[t].kind != token_kind::identifier)
+            return count;
+        uint32_t name = tokens.identifier(t);
+        for (uint32_t i = 0; i < count; i++)
+            if (entity_table[template_parameter_entities[head + i]].name ==
+                name)
+                return i;
+        return count;
+    };
     template_parameter_parts x, y;
     if (!template_parameter_form(a, x) || !template_parameter_form(b, y))
         return false;
@@ -1782,9 +1798,14 @@ bool semantic_analysis::same_dependent_parameter_type(SyntaxRef a, SyntaxRef b)
         eb = default_argument_start(y.default_argument) - 1;
     if (ea - a.first_token() != eb - b.first_token())
         return false;
-    for (uint32_t i = 0; i < ea - a.first_token(); i++)
-        if (!same_token_spelling(a.first_token() + i, b.first_token() + i))
+    for (uint32_t i = 0; i < ea - a.first_token(); i++) {
+        uint32_t x_at = position(a.first_token() + i, first);
+        if (x_at != position(b.first_token() + i, other_first))
             return false;
+        if (x_at == count &&
+            !same_token_spelling(a.first_token() + i, b.first_token() + i))
+            return false;
+    }
     return ea > a.first_token();
 }
 
@@ -1932,7 +1953,8 @@ bool semantic_analysis::same_template_parameters(uint32_t first,
                    spelling is not judged */
                 if (!same_dependent_parameter_type(
                         template_parameter_nodes[first + i],
-                        template_parameter_nodes[other_first + i]))
+                        template_parameter_nodes[other_first + i], first,
+                        other_first, count))
                     return false;
             } else if (a.type.cv() != b.type.cv() ||
                        at != own_type_parameter_position(b.type, b.enclosing,

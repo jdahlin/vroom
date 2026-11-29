@@ -6937,7 +6937,8 @@ class semantic_analysis
     };
     bool template_parameter_form(SyntaxRef parameter,
                                  template_parameter_parts &out) const;
-    bool same_dependent_parameter_type(SyntaxRef a, SyntaxRef b);
+    bool same_dependent_parameter_type(SyntaxRef a, SyntaxRef b, uint32_t first,
+                                       uint32_t other_first, uint32_t count);
     bool template_parameter_has_default(SyntaxRef parameter) const
     {
         template_parameter_parts x;
