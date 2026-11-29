@@ -334,8 +334,7 @@ void itanium_mangler::function_param(uint32_t position, uint32_t cv, bool outer)
 /*
  * [abi:mangle.function-param]:
  *
- *     <function-param> ::= fL <L-1 non-negative number>
- *                          p <top-level CV-qualifiers> _
+ *     <function-param> ::= fL <L-1 non-negative number> p <top-level CV-qualifiers> _
  *
  * L the function prototype scopes entered since the parameter's own, less
  * one in a return type ([impl.clang]: in a parameter's type of the function
