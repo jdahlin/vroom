@@ -1826,7 +1826,10 @@ analysis_result semantic_analysis::member_explicit_instantiation(
     if (!extern_) {
         if (!variable)
             entity_table[f].member_definition_needed = true;
-        define_waiting_members(m.qualifier, m.id);
+        uint32_t operator_id = 0;
+        if (m.operator_function)
+            operator_id = operator_name(m.implemented);
+        define_waiting_members(m.qualifier, m.id, true, operator_id);
     }
     if (variable) {
         /* an explicit instantiation declaration: the member is defined

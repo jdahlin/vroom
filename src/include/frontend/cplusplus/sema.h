@@ -7609,7 +7609,7 @@ class semantic_analysis
     uint32_t member_definition_lookup_id(const template_member_definition &o,
                                          token_index name);
     void define_waiting_members(entity_index scope, token_index name,
-                                bool define = true);
+                                bool define = true, uint32_t operator_id = 0);
     analysis_result defer_or_define_member(uint32_t m, uint32_t index,
                                            bool recorded = true);
     bool postpone_member_bodies = false;
