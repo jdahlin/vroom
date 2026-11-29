@@ -25,6 +25,7 @@
 #include "platform/win/coff-format.h"
 #include "common/leb128.h"
 #include "common/string-table.h"
+#include "common/span.h"
 
 enum {
     COFF_ENTRY_SECTION,
@@ -424,8 +425,8 @@ static void coff_symbols(ElfObj *o, CoffOut *w)
         }
     }
     /* their records */
-    for (uint32_t i = 0; i < w->entry_count; i++) {
-        CoffEntry *e = &w->entries[i];
+    for (auto &entry : vspan(w->entries, w->entry_count)) {
+        CoffEntry *e = &entry;
         if (e->kind == COFF_ENTRY_SECTION) {
             ElfSec *se = elf_sec(o, e->ref);
             e->name = se->name;
@@ -494,8 +495,8 @@ static void coff_symbols(ElfObj *o, CoffOut *w)
                 unique = e;
             }
         if (unique)
-            for (uint32_t i = 0; i < w->entry_count; i++) {
-                CoffEntry *e = &w->entries[i];
+            for (auto &entry : vspan(w->entries, w->entry_count)) {
+                CoffEntry *e = &entry;
                 if (e->kind != COFF_ENTRY_WEAK_DEFAULT)
                     continue;
                 char *n =
@@ -517,9 +518,9 @@ static void coff_symbols(ElfObj *o, CoffOut *w)
         e->aux_count = (uint8_t)((cs->files[i].length + 17) / 18);
     }
     uint32_t index = 0;
-    for (uint32_t i = 0; i < w->entry_count; i++) {
-        w->entries[i].index = index;
-        index += 1 + w->entries[i].aux_count;
+    for (auto &entry : vspan(w->entries, w->entry_count)) {
+        entry.index = index;
+        index += 1 + entry.aux_count;
     }
     w->symbol_count = index;
     /* the string table: long section names, then long symbol names */
@@ -534,8 +535,8 @@ static void coff_symbols(ElfObj *o, CoffOut *w)
             sv[n++] = VCC_LITERAL(vstring_ref, se->name, se->len,
                                   &w->section_string[s]);
     }
-    for (uint32_t i = 0; i < w->entry_count; i++) {
-        CoffEntry *e = &w->entries[i];
+    for (auto &entry : vspan(w->entries, w->entry_count)) {
+        CoffEntry *e = &entry;
         if (e->length > 8)
             sv[n++] =
                 VCC_LITERAL(vstring_ref, e->name, e->length, &e->string_offset);
@@ -584,13 +585,13 @@ size_t coff_finish(ElfObj *o)
     uint32_t late = o->coff ? o->coff->late_count : 0, k = 1;
     for (uint32_t s = 1; s < ns; s++) {
         int is_late = 0;
-        for (uint32_t i = 0; i < late; i++)
-            is_late |= o->coff->late_sections[i] == s;
+        for (auto late_section : vspan(o->coff->late_sections, late))
+            is_late |= late_section == s;
         if (!is_late)
             w->creation[k++] = s;
     }
-    for (uint32_t i = 0; i < late; i++)
-        w->creation[k++] = o->coff->late_sections[i];
+    for (auto late_section : vspan(o->coff->late_sections, late))
+        w->creation[k++] = late_section;
     if (ns - 1 > COFF_SECTIONS_MAX) {
         elf_error(
             o,
@@ -658,8 +659,8 @@ size_t coff_finish(ElfObj *o)
     coff_symbols(o, w);
     if (o->has_err)
         return 0;
-    for (uint32_t i = 0; i < w->symidx_count; i++) {
-        ElfFix *x = &fx[w->symidx[i]];
+    for (auto entry : vspan(w->symidx, w->symidx_count)) {
+        ElfFix *x = &fx[entry];
         ElfSym *a = elf_symp(o, x->v.add);
         uint32_t index =
             w->entry_of[x->v.add] ? w->entries[w->entry_of[x->v.add] - 1].index
@@ -767,8 +768,8 @@ void coff_emit(ElfObj *o, uint8_t *b)
         if (w->raw_offset[s]) {
             uint8_t *d = b + w->raw_offset[s];
             elf_section_bytes_copy(o, s, d);
-            for (uint64_t i = 0; i < se->size; i++)
-                c = crc_table[(c ^ d[i]) & 0xff] ^
+            for (auto entry : vspan(d, se->size))
+                c = crc_table[(c ^ entry) & 0xff] ^
                     (c >> 8); /* JamCRC from 0 (MC) */
             crc[s] = c;
         }
@@ -799,8 +800,8 @@ void coff_emit(ElfObj *o, uint8_t *b)
             4);
     }
     uint8_t *y = b + w->symbol_offset;
-    for (uint32_t i = 0; i < w->entry_count; i++) {
-        CoffEntry *e = &w->entries[i];
+    for (auto &entry : vspan(w->entries, w->entry_count)) {
+        CoffEntry *e = &entry;
         if (e->length <= 8)
             memcpy(y, e->name, e->length);
         else

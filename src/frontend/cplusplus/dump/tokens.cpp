@@ -8,14 +8,15 @@
 
 #include "../cplusplus-internal.h"
 #include "dump.h"
+#include "common/span.h"
 
 namespace cplusplus
 {
 
 static void dump_escaped(vbuffer *out, const char *s, size_t n)
 {
-    for (size_t i = 0; i < n; i++) {
-        unsigned char c = (unsigned char)s[i];
+    for (auto entry : vspan(s, n)) {
+        unsigned char c = (unsigned char)entry;
         if (c == '\\' || c == '"')
             vbuffer_format_append(out, "\\%c", c);
         else if (c == '\n')

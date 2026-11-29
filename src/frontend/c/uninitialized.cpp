@@ -1,6 +1,7 @@
 /* vcc front end: -Wuninitialized and -Wsometimes-uninitialized, a dataflow over the statement tree */
 #include "common/literal.h"
 #include "cc-internal.h"
+#include "common/span.h"
 
 /*
  * -Wuninitialized (clang's UninitializedValues, its definite case only):
@@ -969,10 +970,10 @@ static void cc_uninitialized_statement(cc_uninitialized_walk *w, uint32_t n,
 
         for (uint32_t i = a->nout; i < a->nout + a->nin; i++)
             cc_uninitialized_expression(w, a->ops[i].expr, st, false);
-        for (uint32_t i = 0; i < a->nout; i++) {
-            uint32_t e = a->ops[i].expr;
+        for (const auto &operand : vspan(a->ops, a->nout)) {
+            uint32_t e = operand.expr;
             const char *cs =
-                a->ops[i].constraint ? c->strs[a->ops[i].constraint - 1].s : "";
+                operand.constraint ? c->strs[operand.constraint - 1].s : "";
 
             (void)cs; /* (clang: a "+" operand is not a use, -Wuninitialized) */
             if (AST_NODE(e)->op == AST_NODE_VARIABLE) {
@@ -980,8 +981,8 @@ static void cc_uninitialized_statement(cc_uninitialized_walk *w, uint32_t n,
             } else
                 cc_uninitialized_lvalue(w, e, st);
         }
-        for (uint32_t i = 0; i < a->nlabel; i++)
-            cc_uninitialized_goto(w, a->labels[i], st);
+        for (auto entry : vspan(a->labels, a->nlabel))
+            cc_uninitialized_goto(w, entry, st);
         return;
     }
     default:
@@ -1083,8 +1084,8 @@ static bool cc_uninitialized_sometimes_report(cc *c, cc_uninitialized_walk *w,
 
                 ord[j] = ord[j - 1], ord[j - 1] = t;
             }
-        for (uint32_t i = 0; i < n; i++) {
-            uint32_t ln = w->swc[k][ord[i]];
+        for (auto entry : vspan(ord, n)) {
+            uint32_t ln = w->swc[k][entry];
             diag_span kr = cc_uninitialized_case_range(c, ln);
 
             if (!cc_report_warning(
@@ -1183,8 +1184,8 @@ CC_PRIVATE void cc_uninitialized_check(cc *c, uint32_t body,
         return;
     w->seen = nl <= 16 ? seen : (uint8_t *)(w->lab + nl);
     memset(small, 0, sizeof small);
-    for (uint32_t i = 0; i < c->nuv; i++)
-        cc_uninitialized_variable_add(w, c->uv[i]);
+    for (auto entry : vspan(c->uv, c->nuv))
+        cc_uninitialized_variable_add(w, entry);
     if (!w->nv && !(c->uv_any & 2)) {
         if (w->lab != small)
             free(w->lab);

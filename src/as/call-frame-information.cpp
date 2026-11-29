@@ -9,6 +9,7 @@
  * numbers follow the object's machine (arm64 or x86-64). */
 #include "common/literal.h"
 #include "as-internal.h"
+#include "common/span.h"
 
 /* ---------------------------------------------------------------- CFI */
 
@@ -86,10 +87,10 @@ static int as_cfi_register_parse(as_context *a, const char **pp, const char *e,
     }
     if (as_char_is_digit((unsigned char)s[0])) {
         uint32_t v = 0;
-        for (size_t i = 0; i < n; i++) {
-            if (!as_char_is_digit((unsigned char)s[i]))
+        for (auto entry : vspan(s, n)) {
+            if (!as_char_is_digit((unsigned char)entry))
                 return as_error_report(a, "invalid register number");
-            v = v * 10 + (uint32_t)(s[i] - '0');
+            v = v * 10 + (uint32_t)(entry - '0');
         }
         *r = v;
         return 0;
@@ -382,9 +383,10 @@ VPRIV void as_cfi_frame_emit(as_context *a)
             return;
         }
     }
-    for (uint32_t i = 0; i < a->cfi_instruction_count; i++)
-        if (a->cfi_instructions[i].operation == AS_CFI_ESCAPE)
-            cap += (size_t)a->cfi_instructions[i].offset;
+    for (const auto &cfi_instruction :
+         vspan(a->cfi_instructions, a->cfi_instruction_count))
+        if (cfi_instruction.operation == AS_CFI_ESCAPE)
+            cap += (size_t)cfi_instruction.offset;
     as_byte_span b = {(uint8_t *)as_region_alloc(&a->definitions, cap), 0};
     size_t *pcbs = (size_t *)(as_region_alloc(
         &a->definitions, sizeof(size_t) * a->frame_description_count));
@@ -644,8 +646,8 @@ VPRIV void as_cfi_frame_emit(as_context *a)
     uint8_t *q = elf_grow(o, fr, b.n);
     memcpy(q, b.p, b.n);
     if (coff) {
-        for (uint32_t oi = 0; oi < a->frame_description_count; oi++) {
-            uint32_t i = ord[oi];
+        for (auto entry : vspan(ord, a->frame_description_count)) {
+            uint32_t i = entry;
             struct as_frame_description *f = &a->frame_descriptions[i];
             elf_fixup(o, fr, at + pcbs[i], q + pcbs[i], R_X86_64_64,
                       VCC_LITERAL(as_value, f->start, 0, 0));
@@ -675,10 +677,10 @@ VPRIV void as_cfi_frame_emit(as_context *a)
             fix[n].type = x86 ? R_X86_64_32 : R_AARCH64_ABS32,
             fix[n++].v = VCC_LITERAL(as_value, f->end, f->start, 0);
         }
-        for (uint32_t k = 0; k < nptrs; k++)
-            fix[n].off = ptrs[k].off,
+        for (const auto &ptr : vspan(ptrs, nptrs))
+            fix[n].off = ptr.off,
             fix[n].type = x86 ? R_X86_64_PC32 : R_AARCH64_PREL32,
-            fix[n++].v = ptrs[k].v;
+            fix[n++].v = ptr.v;
         for (uint32_t i = 1; i < n; i++) {
             uint32_t k = i;
             t = fix[i];
@@ -688,8 +690,8 @@ VPRIV void as_cfi_frame_emit(as_context *a)
             }
             fix[k] = t;
         }
-        for (uint32_t i = 0; i < n; i++)
-            elf_fixup(o, fr, at + fix[i].off, q + fix[i].off, fix[i].type,
-                      fix[i].v);
+        for (const auto &entry : vspan(fix, n))
+            elf_fixup(o, fr, at + entry.off, q + entry.off, entry.type,
+                      entry.v);
     }
 }

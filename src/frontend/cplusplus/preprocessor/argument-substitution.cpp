@@ -16,6 +16,7 @@
  * argument after all macros contained therein have been expanded."
  */
 #include "../cplusplus-internal.h"
+#include "common/span.h"
 
 namespace cplusplus
 {
@@ -172,8 +173,8 @@ void preprocessor::emit(substitution &s, const preprocessing_token *tokens,
     if (!count)
         return;
     size_t first = out.size();
-    for (size_t k = 0; k < count; k++)
-        out.append(tokens[k]);
+    for (auto &token : vspan(tokens, count))
+        out.append(token);
     out[first].after_white_space = s.next_space;
     out[first].at_start_of_line = false;
     s.next_space = false;

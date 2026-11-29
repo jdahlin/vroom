@@ -8,6 +8,7 @@
  */
 #include "codegen-internal.h"
 #include "vir/vir.h"
+#include "common/span.h"
 
 VPRIV uint32_t codegen_eh_type_index(codegen_context *e, codegen_eh_lsda *l,
                                      uint32_t symbol)
@@ -64,8 +65,8 @@ VPRIV uint32_t codegen_eh_action(codegen_context *e, codegen_eh_lsda *l,
         return 0;
     if (k->count == 0)
         return 0; /* only a cleanup: action 0 */
-    for (uint32_t i = 0; i < l->chain_count; i++) {
-        const codegen_eh_chain *o = &l->chains[i];
+    for (const auto &chain : vspan(l->chains, l->chain_count)) {
+        const codegen_eh_chain *o = &chain;
 
         if (o->count == k->count && o->cleanup == k->cleanup &&
             !memcmp(o->types, k->types, k->count * sizeof k->types[0]))
@@ -115,8 +116,8 @@ VPRIV void codegen_eh_table_end(tbuf *b, cc *c, const codegen_eh_lsda *l,
     vtext_format_append(b, ".Lvcccse%u:\n", id);
     if (!l->type_count)
         return;
-    for (uint32_t i = 0; i < l->action_size; i++)
-        vtext_format_append(b, "\t.byte\t%u\n", l->actions[i]);
+    for (auto action : vspan(l->actions, l->action_size))
+        vtext_format_append(b, "\t.byte\t%u\n", action);
     vtext_string_append(b, "\t.p2align\t2\n");
     /* entry i (1-based) is i words in front of the table's base: the last first */
     for (uint32_t i = l->type_count; i > 0; i--) {

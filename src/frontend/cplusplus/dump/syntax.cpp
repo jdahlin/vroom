@@ -8,6 +8,7 @@
 #include "../cplusplus-internal.h"
 #include "dump.h"
 #include "../lexer/simd-search.h"
+#include "common/span.h"
 
 namespace cplusplus
 {
@@ -41,8 +42,8 @@ bool dump_parsing_selftest(vbuffer *out)
         bool same = true;
         for (int round = 0; round < 20000 && same; round++) {
             uint32_t n = random() % 260;
-            for (uint32_t i = 0; i < n; i++)
-                text[i] = static_cast<unsigned char>(
+            for (auto &entry : vspan(text, n))
+                entry = static_cast<unsigned char>(
                     alphabet[random() % (sizeof alphabet - 1)]);
             memset(text + n, 0, 64);
             if (n && !(random() % 8))

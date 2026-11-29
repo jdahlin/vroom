@@ -11,6 +11,7 @@
  * is an object (part) that a derived expression points to.
  */
 #include "../codegen-internal.h"
+#include "common/span.h"
 
 enum { EM_BORROW_DEPTH_MAX = 8 };
 
@@ -175,14 +176,14 @@ static bool em_borrow_parts(em_borrow *B, uint32_t n)
             return false;
         if (x->op == AST_NODE_CONDITIONAL && (!x->b || !em_borrow_ok(B, x->a)))
             return false;
-        for (int i = 0; i < sides; i++) {
+        for (auto item : vspan(side, sides)) {
             bool inside =
-                em_borrow_derived(B, side[i]) || em_borrow_rooted(B, side[i]);
+                em_borrow_derived(B, item) || em_borrow_rooted(B, item);
 
             if (inside) {
-                if (!em_borrow_parts(B, side[i]))
+                if (!em_borrow_parts(B, item))
                     return false;
-            } else if (!em_borrow_ok(B, side[i]))
+            } else if (!em_borrow_ok(B, item))
                 return false;
         }
         return true;

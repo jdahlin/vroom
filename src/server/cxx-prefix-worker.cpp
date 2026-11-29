@@ -28,6 +28,7 @@
  * without the worker: every error a user sees is that path's.
  */
 #include "vccd-internal.h"
+#include "common/span.h"
 
 #ifdef __linux__
 #include "common/attributes.h"
@@ -122,8 +123,8 @@ static void cxx_prefix_probe(void *context, const char *path)
 static bool cxx_prefix_unchanged(const struct cxx_prefix_server *s,
                                  size_t count)
 {
-    for (size_t i = 0; i < count; i++) {
-        const struct cxx_prefix_file *was = &s->files[i];
+    for (const auto &file : vspan(s->files, count)) {
+        const struct cxx_prefix_file *was = &file;
         struct cxx_prefix_file is = *was;
 
         cxx_prefix_stat(&is);

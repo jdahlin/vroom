@@ -30,6 +30,7 @@
 #include <string.h>
 
 #include "obj/obj.h"
+#include "common/span.h"
 
 enum {
     ARM64_RELOC_UNSIGNED,
@@ -667,15 +668,15 @@ size_t macho_finish(ElfObj *o)
     /* strings: temporaries ".Lx" are written "lx" */
     {
         uint32_t size = 1;
-        for (uint32_t k = 0; k < n; k++)
-            size += elf_symp(o, m->nl[k])->len + 1;
+        for (auto entry : vspan(m->nl, n))
+            size += elf_symp(o, entry)->len + 1;
         m->str = (char *)zalloc(o, size + 8);
         if (!m->str)
             return 0;
         uint32_t at = 1;
-        for (uint32_t k = 0; k < n; k++) {
-            ElfSym *y = elf_symp(o, m->nl[k]);
-            m->strx[m->nl[k]] = at;
+        for (auto entry : vspan(m->nl, n)) {
+            ElfSym *y = elf_symp(o, entry);
+            m->strx[entry] = at;
             if (y->len >= 2 && y->name[0] == '.' && y->name[1] == 'L') {
                 m->str[at++] = 'l';
                 memcpy(m->str + at, y->name + 2, y->len - 2);

@@ -14,6 +14,7 @@
  */
 #include "common/literal.h"
 #include "driver-internal.h"
+#include "common/span.h"
 
 #ifdef __APPLE__
 #define ST_MTIME_NS(st)                                                        \
@@ -66,8 +67,8 @@ static unsigned driver_tokens_line_number(const lex_file *f, uint32_t off)
 {
     unsigned l = 1;
 
-    for (uint32_t i = 0; i < off; i++)
-        l += f->src[i] == '\n';
+    for (auto entry : vspan(f->src, off))
+        l += entry == '\n';
     return l;
 }
 
@@ -100,8 +101,8 @@ static uint64_t driver_tokens_hash(const lex_file *f)
                                              MAP_PRIVATE | MAP_ANON, -1, 0);
     uint64_t h;
 
-    for (uint32_t i = 0; i < f->ntok; i++) {
-        const lex_token *t = &f->tok[i];
+    for (auto &token : vspan(f->tok, f->ntok)) {
+        const lex_token *t = &token;
         size_t l;
 
         if (n + 5 + t->len + 64 >

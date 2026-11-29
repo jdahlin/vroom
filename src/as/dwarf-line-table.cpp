@@ -17,6 +17,7 @@
  * sections are .text and, on ELF, every allocated executable one named by .section. */
 #include "common/literal.h"
 #include "as-internal.h"
+#include "common/span.h"
 
 /* ---------------------------------------------------------------- DWARF lines */
 
@@ -421,8 +422,8 @@ VPRIV void as_dwarf_line_finish(as_context *a)
         elf_data(o, ls);
     }
     int md5 = v5;
-    for (uint32_t i = 0; i < a->dwarf_file_count; i++)
-        if (a->dwarf_files[i].is_set && !a->dwarf_files[i].has_md5)
+    for (const auto &dwarf_file : vspan(a->dwarf_files, a->dwarf_file_count))
+        if (dwarf_file.is_set && !dwarf_file.has_md5)
             md5 = 0;
     size_t cap = 256 +
                  32 * (size_t)(a->dwarf_file_count + a->dwarf_directory_count) +
@@ -481,10 +482,10 @@ VPRIV void as_dwarf_line_finish(as_context *a)
     b.p[b.n++] = 1;
     b.p[b.n++] = 0x1f;
     as_leb128_unsigned_append(&b, a->dwarf_directory_count);
-    for (uint32_t i = 0; i < a->dwarf_directory_count; i++) {
+    for (const auto &dwarf_directory :
+         vspan(a->dwarf_directories, a->dwarf_directory_count)) {
         sfix[2 * nsfix] = (uint32_t)b.n;
-        sfix[2 * nsfix + 1] =
-            as_dwarf_string_add(o, ls, a->dwarf_directories[i]);
+        sfix[2 * nsfix + 1] = as_dwarf_string_add(o, ls, dwarf_directory);
         nsfix++;
         memset(b.p + b.n, 0, 4);
         b.n += 4;
@@ -499,8 +500,8 @@ VPRIV void as_dwarf_line_finish(as_context *a)
         b.p[b.n++] = 0x1e;
     }
     as_leb128_unsigned_append(&b, a->dwarf_file_count);
-    for (uint32_t i = 0; i < a->dwarf_file_count; i++) {
-        struct as_dwarf_file *f = &a->dwarf_files[i];
+    for (auto &dwarf_file : vspan(a->dwarf_files, a->dwarf_file_count)) {
+        struct as_dwarf_file *f = &dwarf_file;
         sfix[2 * nsfix] = (uint32_t)b.n;
         sfix[2 * nsfix + 1] = as_dwarf_string_add(o, ls, f->name);
         nsfix++;
@@ -709,8 +710,8 @@ static void as_gen_file_register(as_context *a, uint32_t n, const char *dir,
     }
     if (md5) {
         q += sprintf(q, "md5 0x");
-        for (int i = 0; i < 16; i++)
-            q += sprintf(q, "%02x", md5[i]);
+        for (auto entry : vspan(md5, 16))
+            q += sprintf(q, "%02x", entry);
     }
     int g = a->gen_dwarf;
     a->gen_dwarf = 0;
@@ -720,8 +721,8 @@ static void as_gen_file_register(as_context *a, uint32_t n, const char *dir,
 
 static void as_gen_dwarf_section_push(as_context *a, uint32_t sec)
 {
-    for (uint32_t i = 0; i < a->gen_section_count; i++)
-        if (a->gen_sections[i] == sec)
+    for (auto gen_section : vspan(a->gen_sections, a->gen_section_count))
+        if (gen_section == sec)
             return;
     if (a->gen_section_count == a->gen_section_capacity) {
         uint32_t nc = a->gen_section_capacity ? 2 * a->gen_section_capacity : 8;
@@ -954,9 +955,9 @@ static void as_gen_dwarf_put(ElfObj *o, uint32_t sec, const as_byte_span *b,
     uint64_t at = elf_frag(o, sec)->size;
     uint8_t *q = elf_grow(o, sec, b->n);
     memcpy(q, b->p, b->n);
-    for (uint32_t i = 0; i < nfx; i++)
-        elf_fixup(o, sec, at + fx[i].offset, q + fx[i].offset, fx[i].type,
-                  fx[i].value);
+    for (auto &fixup : vspan(fx, nfx))
+        elf_fixup(o, sec, at + fixup.offset, q + fixup.offset, fixup.type,
+                  fixup.value);
 }
 
 static void as_gen_put(as_byte_span *b, uint64_t v, int n)
@@ -1003,8 +1004,8 @@ VPRIV void as_gen_dwarf_finish(as_context *a)
         a->dwarf_file_count > 1 && a->dwarf_files[1].is_set
             ? &a->dwarf_files[1]
             : &a->dwarf_files[0];
-    for (uint32_t i = 0; i < a->gen_label_count; i++)
-        name_len += a->gen_labels[i].name.length;
+    for (const auto &gen_label : vspan(a->gen_labels, a->gen_label_count))
+        name_len += gen_label.name.length;
     size_t dl =
         a->dwarf_directory_count > 1 ? a->dwarf_directories[1].length : 0;
     size_t cap = 256 + 64 * (size_t)ns + 32 * (size_t)a->gen_label_count +
@@ -1140,8 +1141,8 @@ VPRIV void as_gen_dwarf_finish(as_context *a)
     as_gen_string(&b, cdir, strlen(cdir));
     as_gen_string(&b, producer, strlen(producer));
     as_gen_put(&b, 0x8001, 2); /* DW_LANG_Mips_Assembler */
-    for (uint32_t i = 0; i < a->gen_label_count; i++) {
-        struct as_gen_label *l = &a->gen_labels[i];
+    for (auto &gen_label : vspan(a->gen_labels, a->gen_label_count)) {
+        struct as_gen_label *l = &gen_label;
         b.p[b.n++] = 2;
         as_gen_string(&b, l->name.text, l->name.length);
         as_gen_put(&b, l->file, 4);

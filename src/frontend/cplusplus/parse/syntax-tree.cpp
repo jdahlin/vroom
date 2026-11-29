@@ -8,6 +8,7 @@
  * two blocks of memory with no pointers in them.
  */
 #include "../cplusplus-internal.h"
+#include "common/span.h"
 
 namespace cplusplus
 {
@@ -99,8 +100,8 @@ node_index syntax_tree::make(syntax_kind kind, const syntax_child *children,
     syntax_node n = {kind, static_cast<uint32_t>(child_lists.size()),
                      static_cast<uint32_t>(child_count), first_token,
                      end_token};
-    for (size_t i = 0; i < child_count; i++)
-        child_lists.append(children[i]);
+    for (auto &child : vspan(children, child_count))
+        child_lists.append(child);
     nodes.append(n);
     kind_counts[static_cast<size_t>(kind)]++;
     return static_cast<node_index>(static_cast<uint32_t>(nodes.size() - 1));

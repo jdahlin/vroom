@@ -15,6 +15,7 @@
 #include "../dump/dump.h"
 #include "frontend/cplusplus/compile.h"
 #include "frontend/cplusplus/lower.h"
+#include "common/span.h"
 
 namespace cplusplus
 {
@@ -327,8 +328,8 @@ static bool compile_arguments(const cplusplus_compile_options *o,
                               diagnostic_options &settings, dump_request &r,
                               const char *&prefix)
 {
-    for (int i = 0; i < o->argument_count; i++) {
-        const char *a = o->arguments[i];
+    for (auto argument : vspan(o->arguments, o->argument_count)) {
+        const char *a = argument;
         const char *bad = nullptr;
         if (!strncmp(a, "-fcxx-dump=", 11)) {
             if (!strcmp(a + 11, "help")) {
@@ -484,8 +485,9 @@ static int compile(const cplusplus_compile_options *o, pp *p,
         options.probe_context = o->probe_context;
     }
     compile_search_path(o->search, options);
-    for (int i = 0; i < o->embed_directory_count; i++)
-        options.embed_directories.append(o->embed_directories[i]);
+    for (auto &embed_directory :
+         vspan(o->embed_directories, o->embed_directory_count))
+        options.embed_directories.append(embed_directory);
     preprocessor pp(files, options);
     if (!pp.start(o->path)) {
         dprintf(o->errfd, "vcc: error: cannot read %s\n", o->path);

@@ -16,6 +16,7 @@
 #include "templates.h"
 #include "port/stack-guard.h"
 #include "common/softfloat.h"
+#include "common/span.h"
 
 /* ---------------- types and values ---------------- */
 
@@ -470,11 +471,12 @@ static bool walk_parameter_constant_get_t(codegen_context *e, uint32_t s,
 {
     walk_state *W = e->walk_state;
 
-    for (int i = 0; i < W->parameter_constant_count; i++)
-        if (W->parameter_constants[i].symbol == s &&
-            W->parameter_constants[i].generation ==
+    for (const auto &parameter_constant :
+         vspan(W->parameter_constants, W->parameter_constant_count))
+        if (parameter_constant.symbol == s &&
+            parameter_constant.generation ==
                 W->generation) { /* (the parameters of one copy: its own syms) */
-            *v = W->parameter_constants[i].value;
+            *v = parameter_constant.value;
             return true;
         }
     return false;
@@ -4175,8 +4177,8 @@ static codegen_value walk_builtin_emit_t(codegen_context *e, uint32_t n)
     case CC_BUILTIN_ASSUME_SEPARATE_STORAGE:
         /* an optimization hint: the pointers are evaluated, nothing is
          * emitted for the claim */
-        for (uint32_t i = 0; i < 2; i++) {
-            codegen_value v = walk_value_emit_t<Target>(e, arg[i]);
+        for (auto entry : vspan(arg, 2)) {
+            codegen_value v = walk_value_emit_t<Target>(e, entry);
 
             walk_value_free_t<Target>(e, &v);
         }
@@ -4385,8 +4387,8 @@ static codegen_value walk_builtin_emit_t(codegen_context *e, uint32_t n)
         return codegen_value_constant(0);
     }
     case CC_BUILTIN_ATOMIC_LOCK_FREE: {
-        for (uint32_t i = 0; i < x->c; i++) {
-            codegen_value a = walk_value_emit_t<Target>(e, arg[i]);
+        for (auto entry : vspan(arg, x->c)) {
+            codegen_value a = walk_value_emit_t<Target>(e, entry);
             walk_value_free_t<Target>(e, &a);
         }
         return codegen_value_constant(1);

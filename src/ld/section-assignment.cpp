@@ -2,6 +2,7 @@
 
 #include "common/literal.h"
 #include "ld-internal.h"
+#include "common/span.h"
 
 typedef struct ld_orphan_entry {
     uint64_t key;
@@ -71,8 +72,8 @@ VPRIV void ld_input_sections_assign(struct ld_context *ctx)
                                     ? LD_SECTION_ORDER_NAME
                                     : LD_SECTION_ORDER_ALIGNMENT_DESCENDING);
         else
-            for (uint32_t p = 0; p < d->pattern_count; p++)
-                if (d->patterns[p].sort != LD_SORT_NONE)
+            for (const auto &pattern : vspan(d->patterns, d->pattern_count))
+                if (pattern.sort != LD_SORT_NONE)
                     ld_error_report(ctx, "linker script: SORT mixed with other "
                                          "patterns not supported");
     }
@@ -183,9 +184,9 @@ VPRIV void ld_input_sections_assign(struct ld_context *ctx)
         }
         ld_output_section *os = &ctx->script.sections.v[found];
         uint32_t di = LD_NONE;
-        for (uint32_t k = 0; k < os->commands.n; k++)
-            if (os->commands.v[k].kind == LD_COMMAND_INPUT_SECTION_DESCRIPTION)
-                di = os->commands.v[k].index;
+        for (const auto &command : vspan(os->commands.v, os->commands.n))
+            if (command.kind == LD_COMMAND_INPUT_SECTION_DESCRIPTION)
+                di = command.index;
         if (di == LD_NONE) {
             ld_input_section_description d = {.output_section = found,
                                               .thunk_section = LD_NONE};
@@ -209,14 +210,14 @@ VPRIV void ld_input_sections_assign(struct ld_context *ctx)
         uint32_t oi = ctx->script.commands.v[c].index;
         ld_output_section *os = &ctx->script.sections.v[oi];
         uint32_t first_merge = ctx->inputs.merge_sections.n;
-        for (uint32_t k = 0; k < os->commands.n; k++) {
-            if (os->commands.v[k].kind != LD_COMMAND_INPUT_SECTION_DESCRIPTION)
+        for (const auto &command : vspan(os->commands.v, os->commands.n)) {
+            if (command.kind != LD_COMMAND_INPUT_SECTION_DESCRIPTION)
                 continue;
             ld_input_section_description *d =
-                &ctx->script.input_descriptions.v[os->commands.v[k].index];
+                &ctx->script.input_descriptions.v[command.index];
             uint32_t w = 0;
-            for (uint32_t s = 0; s < d->sections.n; s++) {
-                uint32_t si = d->sections.v[s];
+            for (auto entry : vspan(d->sections.v, d->sections.n)) {
+                uint32_t si = entry;
                 ld_input_section *is = &ctx->inputs.sections.v[si];
                 if (is->kind != LD_SECTION_KIND_MERGE_INPUT) {
                     d->sections.v[w++] = si;
@@ -246,7 +247,7 @@ VPRIV void ld_input_sections_assign(struct ld_context *ctx)
                     ctx->inputs.sections.v[syn].auxiliary_index = m;
                     ctx->inputs.sections.v[syn].entry_size = is->entry_size;
                     ctx->inputs.sections.v[syn].input_description =
-                        os->commands.v[k].index;
+                        command.index;
                     VVEC_PUSH(ctx->inputs.merge_sections, mg, ld_region_alloc);
                     d->sections.v[w++] = syn;
                 }
@@ -274,11 +275,9 @@ VPRIV void ld_input_sections_assign(struct ld_context *ctx)
         ctx->inputs.sections.v[ctx->output.eh_frame_header_section].size =
             12 + 8 * (uint64_t)ctx->layout.eh_frame_fdes.n;
     /* output section ownership */
-    for (uint32_t i = 0; i < ctx->script.input_descriptions.n; i++)
-        for (uint32_t s = 0; s < ctx->script.input_descriptions.v[i].sections.n;
-             s++)
-            ctx->inputs.sections
-                .v[ctx->script.input_descriptions.v[i].sections.v[s]]
-                .output_section =
-                ctx->script.input_descriptions.v[i].output_section;
+    for (const auto &description : vspan(ctx->script.input_descriptions.v,
+                                         ctx->script.input_descriptions.n))
+        for (uint32_t s = 0; s < description.sections.n; s++)
+            ctx->inputs.sections.v[description.sections.v[s]].output_section =
+                description.output_section;
 }

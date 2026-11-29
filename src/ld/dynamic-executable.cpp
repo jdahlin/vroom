@@ -2,6 +2,7 @@
 
 #include "common/literal.h"
 #include "ld-internal.h"
+#include "common/span.h"
 
 static const char *xstr_entry_name(const void *entries, uint32_t index,
                                    uint32_t *length)
@@ -172,11 +173,10 @@ VPRIV void define_reserved(struct ld_context *ctx)
 
 VPRIV uint32_t osec_named(struct ld_context *ctx, const char *n)
 {
-    for (uint32_t i = 0; i < ctx->layout.output_sections.n; i++)
-        if (!strcmp(
-                ctx->script.sections.v[ctx->layout.output_sections.v[i]].name,
-                n))
-            return ctx->layout.output_sections.v[i];
+    for (auto entry :
+         vspan(ctx->layout.output_sections.v, ctx->layout.output_sections.n))
+        if (!strcmp(ctx->script.sections.v[entry].name, n))
+            return entry;
     return LD_NONE;
 }
 
@@ -187,14 +187,14 @@ VPRIV void patch_reserved(struct ld_context *ctx)
     uint64_t etext = 0, edata = 0, end = 0, bss = 0;
     bool have_bss = false;
 
-    for (uint32_t i = 0; i < ctx->layout.output_sections.n; i++) {
-        ld_output_section *os =
-            &ctx->script.sections.v[ctx->layout.output_sections.v[i]];
+    for (auto entry :
+         vspan(ctx->layout.output_sections.v, ctx->layout.output_sections.n)) {
+        ld_output_section *os = &ctx->script.sections.v[entry];
 
         if (!(os->flags & SHF_ALLOC))
             continue;
         if (first == LD_NONE)
-            first = ctx->layout.output_sections.v[i];
+            first = entry;
         bool tbss = (os->flags & SHF_TLS) && os->type == SHT_NOBITS;
 
         if (os->flags & SHF_EXECINSTR)
@@ -441,9 +441,9 @@ VPRIV void drop_isec(struct ld_context *ctx, uint32_t si)
              .v[ctx->inputs.sections.v[si].input_description];
     uint32_t w = 0;
 
-    for (uint32_t k = 0; k < d->sections.n; k++)
-        if (d->sections.v[k] != si)
-            d->sections.v[w++] = d->sections.v[k];
+    for (auto entry : vspan(d->sections.v, d->sections.n))
+        if (entry != si)
+            d->sections.v[w++] = entry;
     d->sections.n = w;
     ctx->inputs.sections.v[si].output_section = LD_NONE;
 }
@@ -459,8 +459,8 @@ VPRIV void dyn_localize(struct ld_context *ctx)
 
     /* (in symbol table order: ids depend on the threads' interning order) */
     ctx->dyn.plts.n = 0;
-    for (uint32_t i = 0; i < ctx->symbols.order.n; i++) {
-        uint32_t g = ctx->symbols.order.v[i];
+    for (auto entry : vspan(ctx->symbols.order.v, ctx->symbols.order.n)) {
+        uint32_t g = entry;
         ld_global_symbol *s = &ctx->symbols.globals[g];
 
         if (!s->dso1 || s->state != LD_SYMBOL_STATE_UNDEFINED)
@@ -618,8 +618,8 @@ VPRIV void dyn_after_scan(struct ld_context *ctx)
             VVEC_PUSH(ctx->dyn.xdsyms, g, ld_region_alloc);
     }
     nund = ctx->dyn.xdsyms.n;
-    for (uint32_t i = 0; i < ctx->symbols.order.n; i++) {
-        uint32_t g = ctx->symbols.order.v[i];
+    for (auto entry : vspan(ctx->symbols.order.v, ctx->symbols.order.n)) {
+        uint32_t g = entry;
         ld_global_symbol *s = &ctx->symbols.globals[g];
         bool def =
             (s->dso1 && s->state == LD_SYMBOL_STATE_SCRIPT) ||
@@ -746,10 +746,9 @@ VPRIV void dyn_after_scan(struct ld_context *ctx)
     /* copy relocations go in .rela.dyn with the copy section's address */
     uint32_t nc = 0;
 
-    for (uint32_t i = 0; i < n; i++)
-        if (ctx->symbols.globals[ctx->dyn.xdsyms.v[i]].needcopy == 1 &&
-            ctx->symbols.globals[ctx->dyn.xdsyms.v[i]].state ==
-                LD_SYMBOL_STATE_SCRIPT)
+    for (auto entry : vspan(ctx->dyn.xdsyms.v, n))
+        if (ctx->symbols.globals[entry].needcopy == 1 &&
+            ctx->symbols.globals[entry].state == LD_SYMBOL_STATE_SCRIPT)
             nc++;
     ctx->inputs.sections.v[ctx->dyn.copy_isec].dynamic_relocation_count = nc;
     if (!ctx->dyn.plts.n) {

@@ -23,6 +23,7 @@
 #include "preir.h"
 #include "pass-table.h"
 #include "port/performance-counters.h"
+#include "common/span.h"
 
 /* every reason VIR gives up on a function (failure.h); vfail points at a message of this table */
 const virbuild_failure_info virbuild_failure_table[VIRBUILD_FAILURE_COUNT] = {
@@ -101,8 +102,8 @@ VPRIV void virbuild_statistics_print(codegen_unit *E)
             (unsigned long long)E->vir_cost_lower_ok,
             (unsigned long long)E->vir_cost_build_failed,
             (unsigned long long)E->vir_cost_lower_failed);
-    for (int i = 0; i < n; i++) {
-        int k = ord[i];
+    for (auto entry : vspan(ord, n)) {
+        int k = entry;
         const vident *id =
             &vintern_ents[E->compile_context->syms[E->vir_failures[k].sym]
                               .name];

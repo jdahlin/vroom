@@ -3,6 +3,7 @@
 #include "../walk/proto.h"
 #include "port/stack-guard.h"
 #include "preir.h"
+#include "common/span.h"
 
 /* ---------------- variables (Braun) ---------------- */
 
@@ -38,9 +39,9 @@ VPRIV uint32_t *virbuild_variable_slot(codegen_context *e, uint32_t b,
 
         if (!live)
             virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
-        for (uint32_t i = 0; i < oc; i++)
-            if (V->variable_entries[i].generation == V->variable_generation)
-                live[n++] = V->variable_entries[i];
+        for (const auto &variable_entry : vspan(V->variable_entries, oc))
+            if (variable_entry.generation == V->variable_generation)
+                live[n++] = variable_entry;
         if (nc > V->variable_entry_allocated) {
             free(V->variable_entries);
             V->variable_entries = (virbuild_variable_entry *)calloc(
@@ -56,13 +57,13 @@ VPRIV uint32_t *virbuild_variable_slot(codegen_context *e, uint32_t b,
             virbuild_variable_table_clear(V);
         }
         V->variable_entry_capacity = nc;
-        for (uint32_t i = 0; i < n; i++) {
-            uint32_t j = (uint32_t)(live[i].key * 0x9e3779b97f4a7c15ull >> 40) &
-                         (nc - 1);
+        for (const auto &entry : vspan(live, n)) {
+            uint32_t j =
+                (uint32_t)(entry.key * 0x9e3779b97f4a7c15ull >> 40) & (nc - 1);
 
             while (V->variable_entries[j].generation == V->variable_generation)
                 j = (j + 1) & (nc - 1);
-            V->variable_entries[j] = live[i];
+            V->variable_entries[j] = entry;
             V->variable_entries[j].generation = V->variable_generation;
         }
         free(live);

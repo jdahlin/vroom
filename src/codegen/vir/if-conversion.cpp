@@ -4,6 +4,7 @@
 #include "../walk/proto.h"
 #include "preir.h"
 #include "simplify.h"
+#include "common/span.h"
 
 /*
  * If-conversion, as LLVM's SimplifyCFG folds a two-entry phi: b ends in brif c, T, F
@@ -157,16 +158,17 @@ static void virbuild_arm_hoist(virbuild_context *V, uint32_t a, uint32_t b,
                 left--) { /* v ... cond: exactly the members, in a row */
                 bool in = false;
 
-                for (uint32_t j = 0; j < nm; j++)
-                    in |= m[j] == q;
+                for (auto entry : vspan(m, nm))
+                    in |= entry == q;
                 if (!in)
                     break;
             }
             ok = !q && !left;
             for (q = V->blocks[a].first_insn; q && ok; q = V->insns[q].next)
-                for (uint32_t j = 0; j < nm; j++)
-                    if (virbuild_value_resolve(V, V->insns[q].insn.a) == m[j] ||
-                        virbuild_value_resolve(V, V->insns[q].insn.b) == m[j])
+                for (auto entry : vspan(m, nm))
+                    if (virbuild_value_resolve(V, V->insns[q].insn.a) ==
+                            entry ||
+                        virbuild_value_resolve(V, V->insns[q].insn.b) == entry)
                         ok = false;
             if (ok)
                 last = v;
@@ -330,9 +332,9 @@ VPRIV bool virbuild_if_convert(codegen_context *e)
     if (any) {
         uint32_t m = 0;
 
-        for (uint32_t i = 0; i < V->block_order_count; i++)
-            if (V->blocks[V->block_order[i]].is_reachable)
-                V->block_order[m++] = V->block_order[i];
+        for (auto entry : vspan(V->block_order, V->block_order_count))
+            if (V->blocks[entry].is_reachable)
+                V->block_order[m++] = entry;
         V->block_order_count = m;
     }
     return any;

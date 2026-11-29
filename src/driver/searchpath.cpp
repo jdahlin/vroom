@@ -13,6 +13,7 @@
  * (MinGW-w64) takes its system directories from --sysroot, as clang's MinGW toolchain does.
  */
 #include "driver-internal.h"
+#include "common/span.h"
 
 /* CPATH-style lists (kept out of driver_job_run: its size decides how clang
    compiles the argument loop; vbench pp +3.7 % instructions inline) */
@@ -89,9 +90,8 @@ VPRIV void driver_searchpath_build(struct driver_job *job,
         driver_predef_darwin_framework_directories(&nfwdirs);
 
     /* search path: -iquote, -I, -isystem, -idirafter; exact duplicates dropped */
-    for (int k = 0; k < job->quote_count; k++)
-        job->search_directories[job->search_count++] =
-            job->quote_directories[k];
+    for (auto quote_directory : vspan(job->quote_directories, job->quote_count))
+        job->search_directories[job->search_count++] = quote_directory;
     job->pp_options.nquote = job->search_count;
 #define ADD(d)                                                                 \
     do {                                                                       \
@@ -128,8 +128,8 @@ VPRIV void driver_searchpath_build(struct driver_job *job,
         /* clang++ on Darwin: the SDK's libc++ (<sdk>/usr/include/c++/v1) first */
         static __thread char cxxdir[1024];
 
-        for (size_t k = 0; k < nsys; k++) {
-            const char *d = darwin_system_dirs[k],
+        for (auto darwin_system_dir : vspan(darwin_system_dirs, nsys)) {
+            const char *d = darwin_system_dir,
                        *u = strstr(d, ".sdk/usr/include");
 
             if (u && !u[16] &&

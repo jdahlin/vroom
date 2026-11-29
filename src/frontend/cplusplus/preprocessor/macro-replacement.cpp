@@ -25,6 +25,7 @@
 #include <stdio.h>
 
 #include "../cplusplus-internal.h"
+#include "common/span.h"
 
 namespace cplusplus
 {
@@ -34,8 +35,8 @@ namespace cplusplus
 uint32_t hash_spelling(const char *s, size_t n)
 {
     uint32_t h = 2166136261u; /* FNV-1a */
-    for (size_t i = 0; i < n; i++)
-        h = (h ^ (unsigned char)s[i]) * 16777619u;
+    for (auto entry : vspan(s, n))
+        h = (h ^ (unsigned char)entry) * 16777619u;
     return h;
 }
 

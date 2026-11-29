@@ -7,6 +7,7 @@
 
 #include "common/literal.h"
 #include "lowering-internal.h"
+#include "common/span.h"
 
 /* The callbacks of the shared driver (codegen/vir/lowering-driver.h) */
 
@@ -193,8 +194,8 @@ static bool x64_vir_high_vectors_check(vir_function *f, const vir_alloc_out *o)
                     x64_vir_high_vector_fits(f, o->operand_registers[at++], i);
         }
     }
-    for (uint32_t k = 0; k < o->edit_count; k++) {
-        const vir_edit *x = &o->edit[k];
+    for (const auto &edit : vspan(o->edit, o->edit_count)) {
+        const vir_edit *x = &edit;
 
         if (x->kind == VIR_EDIT_SWAP)
             continue;
@@ -203,8 +204,8 @@ static bool x64_vir_high_vectors_check(vir_function *f, const vir_alloc_out *o)
         if (x->kind != VIR_EDIT_STORE)
             ok &= x64_vir_high_vector_fits(f, x->dst, x->value);
     }
-    for (uint32_t k = 0; k < o->move_count; k++) {
-        const vir_edge_move *m = &o->move[k];
+    for (const auto &move : vspan(o->move, o->move_count)) {
+        const vir_edge_move *m = &move;
 
         if (!(m->dst & VIR_LOCATION_SLOT))
             ok &= x64_vir_high_vector_fits(f, m->dst, m->value);
@@ -234,8 +235,8 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     /* a slot aligned past 16 (a 32-byte vector): the printer realigns the
        frame, with r12 its base */
     bool realigned = false;
-    for (uint32_t i = 0; i < f->slot_count; i++)
-        realigned = realigned || f->slot[i].align > 16;
+    for (const auto &slot : vspan(f->slot, f->slot_count))
+        realigned = realigned || slot.align > 16;
     if (realigned) {
         spframe = false;
         cs &= ~(UINT64_C(1) << R12);
@@ -254,9 +255,9 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         .fixed = x64_vir_fixed_registers_get,
         .context = &L};
     L.vector_size = 16;
-    for (uint32_t k = 0; k < f->insn_count; k++)
-        if ((int)vir_type_size(f->insns[k].type) > L.vector_size)
-            L.vector_size = (int)vir_type_size(f->insns[k].type);
+    for (const auto &insn : vspan(f->insns, f->insn_count))
+        if ((int)vir_type_size(insn.type) > L.vector_size)
+            L.vector_size = (int)vir_type_size(insn.type);
     /* zmm16-zmm31, for 512-bit values only; none is kept across a call */
     if (L.vector_size == 64 &&
         x86_feature_has(cc_x86_features_get(e->compile_context, sym),
@@ -321,13 +322,13 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     }
     uint64_t framesz =
         (uint64_t)f->insn_count * 16; /* worst-case spill slots */
-    for (uint32_t i = 0; i < f->slot_count; i++) {
-        if (f->slot[i].align > 64 || (ms && f->slot[i].align > 16) ||
-            f->slot[i].size > INT32_MAX / 4) {
+    for (const auto &slot : vspan(f->slot, f->slot_count)) {
+        if (slot.align > 64 || (ms && slot.align > 16) ||
+            slot.size > INT32_MAX / 4) {
             *why = VIRBUILD_FAILURE(x64_slot_size);
             return false;
         }
-        framesz += f->slot[i].size + 16;
+        framesz += slot.size + 16;
     }
     if (framesz > INT32_MAX / 2) {
         *why = VIRBUILD_FAILURE(x64_frame_size);
@@ -360,8 +361,9 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     bool allocated = vir_alloc(f, &V->loops, &regs, dopt, &V->allocation),
          scratch = false;
     if (allocated && r10)
-        for (uint32_t k = 0; k < V->allocation.move_count; k++) {
-            const vir_edge_move *m = &V->allocation.move[k];
+        for (const auto &move :
+             vspan(V->allocation.move, V->allocation.move_count)) {
+            const vir_edge_move *m = &move;
             if (m->src == VIR_REGISTER_SCRATCH0 ||
                 m->dst == VIR_REGISTER_SCRATCH0) {
                 scratch = true;
@@ -497,8 +499,8 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
                                          V->allocation.slot_sizes[k] > 16
                                              ? 16
                                              : V->allocation.slot_sizes[k]);
-    for (uint32_t b = 0; b < f->block_count; b++)
-        L.label[b] = walk_label_new(e);
+    for (auto &entry : vspan(L.label, f->block_count))
+        entry = walk_label_new(e);
     L.ret = walk_label_new(e);
     uint32_t *layout = V->lowering_layout = (uint32_t *)(vvector_reserve(
         V->lowering_layout, &V->lowering_layout_capacity, 5 * f->block_count,

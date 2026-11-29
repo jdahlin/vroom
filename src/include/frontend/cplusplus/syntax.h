@@ -40,6 +40,7 @@
 
 #include "common/fail.h"
 #include "frontend/cplusplus/parse.h"
+#include "common/span.h"
 
 namespace cplusplus
 {
@@ -925,11 +926,10 @@ template <uint32_t Slots> struct SyntaxAlternative {
                                               SyntaxElement(children[at])))) {
                 /* (GCC's attributes before it move it) */
                 if (!attributes_known) {
-                    for (uint32_t i = 0; i < size; i++)
-                        attributes =
-                            attributes ||
-                            SyntaxElement(children[i])
-                                .is(syntax_kind::gnu_attribute_specifier);
+                    for (auto &child : vspan(children, size))
+                        attributes = attributes ||
+                                     SyntaxElement(child).is(
+                                         syntax_kind::gnu_attribute_specifier);
                     attributes_known = true;
                 }
                 if (!attributes)

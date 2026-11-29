@@ -1,6 +1,7 @@
 /* Collecting the undefined symbols the stub object is to define. */
 
 #include "ld-internal.h"
+#include "common/span.h"
 
 /* names of undefined symbols that the -O0 stub object defines */
 static void ld_stub_target_mark(struct ld_context *ctx, ld_assignment *a)
@@ -55,7 +56,8 @@ VPRIV void ld_stub_list_write(struct ld_context *ctx)
         ld_error_report(ctx, "cannot write %s", p);
         return;
     }
-    for (uint32_t i = 0; i < ctx->symbols.stub_count; i++)
-        fprintf(f, "%s\n", ctx->symbols.stub_names[i]);
+    for (auto stub_name :
+         vspan(ctx->symbols.stub_names, ctx->symbols.stub_count))
+        fprintf(f, "%s\n", stub_name);
     fclose(f);
 }

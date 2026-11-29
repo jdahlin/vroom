@@ -1,6 +1,7 @@
 /* Finding out whether any relocation needs a GOT slot. */
 
 #include "ld-internal.h"
+#include "common/span.h"
 
 /* ---------------- the final link ---------------- */
 
@@ -11,8 +12,8 @@ static void ld_got_find(void *arg, size_t i)
     if (is->kind == LD_SECTION_KIND_NONE ||
         atomic_load_explicit(&ctx->relocations.got_seen, memory_order_relaxed))
         return;
-    for (uint32_t r = 0; r < is->rela_count; r++) {
-        uint32_t t = (uint32_t)is->rela[r].r_info;
+    for (auto &rela : vspan(is->rela, is->rela_count)) {
+        uint32_t t = (uint32_t)rela.r_info;
         if (t == R_AARCH64_ADR_GOT_PAGE || t == R_AARCH64_LD64_GOT_LO12_NC) {
             atomic_store(&ctx->relocations.got_seen, true);
             return;

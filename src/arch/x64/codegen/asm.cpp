@@ -1,6 +1,7 @@
 /* vcc code generator, x86-64: inline asm in AT&T syntax (for -S) */
 #include "common/literal.h"
 #include "x64-internal.h"
+#include "common/span.h"
 
 /*
  * An operand: in a register (a temporary, or a fixed one a constraint or
@@ -333,8 +334,8 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
         bool valid = true;
         uint32_t occupied = 0, early = 0;
         const char *q_cc;
-        for (uint32_t i = 0; i < a->nclob; i++) {
-            int r = x64_asm_register_find(c->strs[a->clob[i] - 1].s);
+        for (auto entry : vspan(a->clob, a->nclob)) {
+            int r = x64_asm_register_find(c->strs[entry - 1].s);
             if (r >= 0)
                 occupied |= 1u << r;
         }
@@ -381,15 +382,15 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
     if (!selected)
         codegen_fatal_report(
             e, x->loc, "no allocatable x86 inline asm constraint alternative");
-    for (uint32_t i = 0; i < a->nlabel; i++)
-        edges[i] = walk_label_new(e);
+    for (auto &entry : vspan(edges, a->nlabel))
+        entry = walk_label_new(e);
     if (a->nlabel)
         done = walk_label_new(e);
     op = (x64_asm_operand *)(alloca((nops + 1) * sizeof(x64_asm_operand)));
     memset(op, 0, (nops + 1) * sizeof(x64_asm_operand));
     /* the fixed registers: clobbers and register constraints */
-    for (uint32_t i = 0; i < a->nclob; i++) {
-        int r = x64_asm_register_find(c->strs[a->clob[i] - 1].s);
+    for (auto entry : vspan(a->clob, a->nclob)) {
+        int r = x64_asm_register_find(c->strs[entry - 1].s);
 
         if (r >= 0) {
             fixed |= 1u << r;
@@ -447,8 +448,9 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
     /* Preserve current register-local values independently of the prologue's
 	   original caller values. These homes are not expression temporaries. */
     uint32_t homes = 0;
-    for (unsigned i = 0; i < X->local_register_count; i++)
-        homes |= 1u << X->local_registers[i];
+    for (auto local_register :
+         vspan(X->local_registers, X->local_register_count))
+        homes |= 1u << local_register;
     /* Fixed registers stay reserved while operands are evaluated. */
     for (int r = 0; r < 32; r++)
         if (fixed & (1u << r)) {
@@ -730,8 +732,8 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
         }
     }
     /* output registers */
-    for (uint32_t i = 0; i < a->nout; i++) {
-        x64_asm_operand *o = &op[i];
+    for (auto &operand : vspan(op, a->nout)) {
+        x64_asm_operand *o = &operand;
 
         if (o->kind != X64_ASM_OPERAND_REGISTER || o->fixed)
             continue;
@@ -749,28 +751,28 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
         }
     }
     /* the fixed registers loaded last: nothing evaluated after can clobber them */
-    for (uint32_t i = 0; i < nops; i++)
-        if (op[i].parked_slot) {
+    for (const auto &operand : vspan(op, nops))
+        if (operand.parked_slot) {
             codegen_lvalue s = {.kind = CODEGEN_LVALUE_FRAME,
                                 .align = 8,
-                                .offset = op[i].parked_slot};
+                                .offset = operand.parked_slot};
 
             x64_record_emit_memory(e, X64_OP_LD,
-                                   op[i].is_float ? op[i].size : 8,
-                                   op[i].register_number, &s, false);
+                                   operand.is_float ? operand.size : 8,
+                                   operand.register_number, &s, false);
         }
     /* x87 inputs pushed: st(1) first, then st(0) */
     for (int st = 1; st >= 0; st--)
-        for (uint32_t i = 0; i < nops; i++)
-            if (op[i].kind == X64_ASM_OPERAND_X87 &&
-                (!op[i].is_output || op[i].is_input_output) &&
-                op[i].register_number == st) {
+        for (const auto &operand : vspan(op, nops))
+            if (operand.kind == X64_ASM_OPERAND_X87 &&
+                (!operand.is_output || operand.is_input_output) &&
+                operand.register_number == st) {
                 codegen_lvalue m = {.kind = CODEGEN_LVALUE_REGISTER,
                                     .register_number =
-                                        op[i].value.register_number};
+                                        operand.value.register_number};
 
                 x64_x87(e, X64_X87_LDT, &m, 10);
-                x64_tfree(e, op[i].value.register_number);
+                x64_tfree(e, operand.value.register_number);
                 break;
             }
     /* the template: {att|intel} alternatives keep the first */
@@ -968,19 +970,19 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
         int depth = 0, popped = 0;
         bool in0 = false, in1 = false, out0 = false, out1 = false;
 
-        for (uint32_t i = 0; i < nops; i++)
-            if (op[i].kind == X64_ASM_OPERAND_X87) {
-                if (op[i].is_output && op[i].register_number)
+        for (const auto &operand : vspan(op, nops))
+            if (operand.kind == X64_ASM_OPERAND_X87) {
+                if (operand.is_output && operand.register_number)
                     out1 = true;
-                else if (op[i].is_output)
+                else if (operand.is_output)
                     out0 = true;
-                else if (op[i].register_number)
+                else if (operand.register_number)
                     in1 = true;
                 else
                     in0 = true;
             }
-        for (uint32_t i = 0; i < a->nclob; i++) {
-            const char *cl = c->strs[a->clob[i] - 1].s;
+        for (auto entry : vspan(a->clob, a->nclob)) {
+            const char *cl = c->strs[entry - 1].s;
 
             if (!strcmp(cl, "st(1)"))
                 popped |= 2;
@@ -1018,9 +1020,9 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
             !op[i].is_stack_pointer)
             writeback_live &= ~(1u << op[i].register_number);
     }
-    for (uint32_t i = 0; i < a->nout; i++)
-        if (op[i].kind == X64_ASM_OPERAND_REGISTER)
-            writeback_live |= 1u << op[i].register_number;
+    for (const auto &operand : vspan(op, a->nout))
+        if (operand.kind == X64_ASM_OPERAND_REGISTER)
+            writeback_live |= 1u << operand.register_number;
     for (uint32_t edge = 0; edge <= a->nlabel; edge++) {
         X->temporaries_in_use = writeback_live;
         if (edge)
@@ -1029,8 +1031,8 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
 		   address was evaluated after fixed registers were reserved, so it
 		   uses an independent temporary, never a persistent home. Store the
 		   physical result before restoring any overlapping saved home. */
-        for (uint32_t i = 0; i < a->nout; i++) {
-            x64_asm_operand *o = &op[i];
+        for (auto &operand : vspan(op, a->nout)) {
+            x64_asm_operand *o = &operand;
 
             if (o->kind != X64_ASM_OPERAND_REGISTER || o->is_stack_pointer)
                 continue;
@@ -1074,8 +1076,8 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
         x64_label(e, done);
     X->temporaries_in_use = asm_live;
     /* temporaries given back, the saved ones restored */
-    for (uint32_t i = 0; i < nops; i++) {
-        x64_asm_operand *o = &op[i];
+    for (auto &operand : vspan(op, nops)) {
+        x64_asm_operand *o = &operand;
 
         if (o->kind == X64_ASM_OPERAND_REGISTER && !o->fixed &&
             o->tied_output < 0)

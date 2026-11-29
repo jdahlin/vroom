@@ -1,6 +1,7 @@
 /* Program header creation (lld's createPhdrs) and finishing. */
 
 #include "ld-internal.h"
+#include "common/span.h"
 
 /* ---------------- phdrs (lld createPhdrs) ---------------- */
 
@@ -165,9 +166,9 @@ VPRIV void ld_program_headers_create(struct ld_context *ctx)
 VPRIV void ld_program_headers_finish(struct ld_context *ctx)
 {
     uint64_t min = UINT64_MAX;
-    for (uint32_t i = 0; i < ctx->layout.output_sections.n; i++) {
-        ld_output_section *os =
-            &ctx->script.sections.v[ctx->layout.output_sections.v[i]];
+    for (auto entry :
+         vspan(ctx->layout.output_sections.v, ctx->layout.output_sections.n)) {
+        ld_output_section *os = &ctx->script.sections.v[entry];
         if ((os->flags & SHF_ALLOC) && os->address < min)
             min = os->address;
     }
@@ -212,9 +213,9 @@ VPRIV void ld_program_headers_finish(struct ld_context *ctx)
         }
     }
     ctx->layout.program_headers.n = ctx->layout.program_header_sections.n = w;
-    for (uint32_t k = 0; k < ctx->layout.output_sections.n; k++) {
-        ld_output_section *os =
-            &ctx->script.sections.v[ctx->layout.output_sections.v[k]];
+    for (auto entry :
+         vspan(ctx->layout.output_sections.v, ctx->layout.output_sections.n)) {
+        ld_output_section *os = &ctx->script.sections.v[entry];
         if (os->load_segment >= 0)
             os->load_segment = map[os->load_segment];
     }

@@ -7,6 +7,7 @@
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "declared-templates.h"
+#include "common/span.h"
 
 namespace cplusplus
 {
@@ -667,12 +668,12 @@ size_t semantic_analysis::instantiation_bucket(entity_index t,
         h = (h ^ v) * 0x9E3779B97F4A7C15u;
         h ^= h >> 29;
     };
-    for (uint32_t i = 0; i < count; i++) {
-        mix(static_cast<uint64_t>(a[i].type.bits) << 8 |
-            static_cast<uint64_t>(a[i].kind));
-        mix(a[i].value);
-        mix(static_cast<uint64_t>(a[i].template_entity.index()) << 32 |
-            a[i].count);
+    for (auto &argument : vspan(a, count)) {
+        mix(static_cast<uint64_t>(argument.type.bits) << 8 |
+            static_cast<uint64_t>(argument.kind));
+        mix(argument.value);
+        mix(static_cast<uint64_t>(argument.template_entity.index()) << 32 |
+            argument.count);
     }
     return h >> 48;
 }
@@ -712,8 +713,8 @@ semantic_analysis::record_instantiation(const function_template &ft,
     record.template_entity = ft.entity;
     record.first_argument = static_cast<uint32_t>(template_arguments.size());
     record.argument_count = count;
-    for (uint32_t i = 0; i < count; i++)
-        template_arguments.append(arguments[i]);
+    for (auto &argument : vspan(arguments, count))
+        template_arguments.append(argument);
     entity_index scope = entity_table[ft.entity].enclosing;
     if (ft.friend_class)
         scope = ft.friend_class;

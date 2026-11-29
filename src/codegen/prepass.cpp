@@ -16,6 +16,7 @@
 #include "common/literal.h"
 #include "codegen-internal.h"
 #include "common/scoped-cleanup.h"
+#include "common/span.h"
 
 /* Object alignment can exceed the C type alignment. The x86-64 SysV ABI
  * gives arrays of at least 16 bytes 16-byte alignment, unless the declaration
@@ -358,8 +359,9 @@ VPRIV uint8_t *codegen_function_once_flags(cc *c)
                 r[s] += 4;
         }
     }
-    for (uint32_t s = 0; s < c->nsym; s++)
-        r[s] = r[s] == (1 | 4); /* (bit 1: calls setjmp, set by the prepass) */
+    for (auto &entry : vspan(r, c->nsym))
+        entry =
+            entry == (1 | 4); /* (bit 1: calls setjmp, set by the prepass) */
     return r;
 }
 
@@ -1105,10 +1107,10 @@ static int codegen_prepass_node_walk(codegen_prepass_state *P, uint32_t n)
                     1; /* may become a memory operand */
             lab |= codegen_prepass_node_walk(P, a->ops[i].expr);
         }
-        for (uint32_t k = 0; k < a->nlabel; k++)
-            P->E->label_flags[a->labels[k]] |=
+        for (auto entry : vspan(a->labels, a->nlabel))
+            P->E->label_flags[entry] |=
                 CODEGEN_LABEL_REFERENCED |
-                (P->E->label_flags[a->labels[k]] & CODEGEN_LABEL_DEFINED
+                (P->E->label_flags[entry] & CODEGEN_LABEL_DEFINED
                      ? CODEGEN_LABEL_BACKWARD
                      : 0);
         break;

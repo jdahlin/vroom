@@ -1,6 +1,7 @@
 /* arm64 relocation scan: which relocations are supported, which need a dynamic relocation (a part of the ELF linker, ld/ld-internal.h) */
 
 #include "../../../ld/ld-internal.h"
+#include "common/span.h"
 
 /* ---------------- relocation scan ---------------- */
 
@@ -50,8 +51,8 @@ VPRIV void a64_ld_relocation_scan(void *arg, size_t i)
     ld_object *o = ctx->inputs.objects.v[is->object];
     uint32_t n = 0;
     ld_relocation_target t;
-    for (uint32_t r = 0; r < is->rela_count; r++) {
-        const elf_rela *rl = &is->rela[r];
+    for (auto &rela : vspan(is->rela, is->rela_count)) {
+        const elf_rela *rl = &rela;
         uint32_t type = (uint32_t)rl->r_info, symi = rl->r_info >> 32;
         if (symi >= o->symbol_count) {
             ld_error_report(ctx, "%s: bad symbol index in relocation", o->path);

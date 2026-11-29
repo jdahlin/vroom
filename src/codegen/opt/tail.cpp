@@ -14,6 +14,7 @@
  * passes and, for the two rules, by arm64's VIR lowering (arch/a64/vir).
  */
 #include "../codegen-internal.h"
+#include "common/span.h"
 
 static bool em_tail_word(cc *c, ast_qualified_type t)
 {
@@ -212,8 +213,8 @@ VPRIV void em_tail_sites_find(codegen_context *e, uint32_t fn)
 
 VPRIV bool em_tail_site(const codegen_context *e, uint32_t call)
 {
-    for (uint32_t i = 0; i < e->tail_site_count; i++)
-        if (e->tail_sites[i] == call)
+    for (auto tail_site : vspan(e->tail_sites, e->tail_site_count))
+        if (tail_site == call)
             return true;
     return false;
 }

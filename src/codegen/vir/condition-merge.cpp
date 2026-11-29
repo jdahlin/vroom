@@ -4,6 +4,7 @@
 #include "../walk/proto.h"
 #include "preir.h"
 #include "simplify.h"
+#include "common/span.h"
 
 /*
  * Two branches to a common destination become one, as LLVM's SimplifyCFG
@@ -256,9 +257,9 @@ VPRIV bool virbuild_conditions_merge(codegen_context *e)
     if (any) {
         uint32_t m = 0;
 
-        for (uint32_t i = 0; i < V->block_order_count; i++)
-            if (V->blocks[V->block_order[i]].is_reachable)
-                V->block_order[m++] = V->block_order[i];
+        for (auto entry : vspan(V->block_order, V->block_order_count))
+            if (V->blocks[entry].is_reachable)
+                V->block_order[m++] = entry;
         V->block_order_count = m;
     }
     return any;

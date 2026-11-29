@@ -4,6 +4,7 @@
 #include "../walk/proto.h"
 #include "vectorize.h"
 #include "simplify.h"
+#include "common/span.h"
 
 VPRIV bool virbuild_byte_or_reduce(virbuild_vectorize_state *S)
 {
@@ -80,8 +81,8 @@ VPRIV bool virbuild_byte_or_reduce(virbuild_vectorize_state *S)
         return false;
     /* Only the header test may execute on the final (empty) iteration.
 	 * All loop-body operations must belong to the matched expression. */
-    for (uint32_t k = 0; k < S->loop_block_count; k++) {
-        uint32_t b = S->loop_blocks[k];
+    for (auto loop_block : vspan(S->loop_blocks, S->loop_block_count)) {
+        uint32_t b = loop_block;
         for (uint32_t q = V->blocks[b].first_insn; q; q = V->insns[q].next) {
             if (virbuild_vectorize_insn_is_skipped(V, q))
                 continue;

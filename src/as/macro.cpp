@@ -9,6 +9,7 @@
  * syntax (a->altmacro_mode). */
 #include "common/literal.h"
 #include "as-internal.h"
+#include "common/span.h"
 
 /* ---------------------------------------------------------------- macros */
 
@@ -443,8 +444,8 @@ static size_t as_template_expand(as_context *a, char *o, const char *b,
                                  uint32_t count)
 {
     char *o0 = o;
-    for (uint32_t i = 0; i < t.count; i++) {
-        const as_template_piece *p = &t.pieces[i];
+    for (const auto &piece : vspan(t.pieces, t.count)) {
+        const as_template_piece *p = &piece;
         as_text_copy_overrun(o, b + p->offset, p->length);
         o += p->length;
         if (p->argument_index >= 0) {
@@ -463,9 +464,9 @@ static size_t as_template_expand_bound(as_text body, const as_text *args,
                                        uint32_t np)
 {
     size_t m = 0;
-    for (uint32_t k = 0; k < np; k++)
-        if (args[k].length > m)
-            m = args[k].length;
+    for (auto &arg : vspan(args, np))
+        if (arg.length > m)
+            m = arg.length;
     return body.length * (m + 12) + 16;
 }
 
@@ -769,14 +770,14 @@ VPRIV int as_directive_irp(as_context *a, const char *p, const char *e,
         memcpy(vals, cv, sizeof(as_text) * nv);
     }
     size_t tot = 0;
-    for (uint32_t i = 0; i < nv; i++)
-        tot += as_template_expand_bound(body, &vals[i], 1);
+    for (const auto &val : vspan(vals, nv))
+        tot += as_template_expand_bound(body, &val, 1);
     as_template t =
         as_template_compile(a, &a->expansion_text, body, &par, 1, 1);
     char *o = (char *)as_region_alloc(&a->expansion_text, tot + 1);
     size_t n = 0;
-    for (uint32_t i = 0; i < nv; i++)
-        n += as_template_expand(a, o + n, body.text, t, &vals[i], 0);
+    for (const auto &val : vspan(vals, nv))
+        n += as_template_expand(a, o + n, body.text, t, &val, 0);
     vregion_truncate(&a->expansion_text,
                      (size_t)((uint8_t *)o - a->expansion_text.base) + n);
     if (as_frame_push(a, o, n, AS_FRAME_LOOP, mark))

@@ -1,5 +1,6 @@
 /* vcc front end: -Wreturn-type, can control reach the end of a body, and the path that explains it */
 #include "cc-internal.h"
+#include "common/span.h"
 
 /* ---------------- -Wreturn-type: can control reach the end of the body ---------------- */
 
@@ -301,8 +302,8 @@ static bool cc_return_path_reach(cc *c, uint32_t n, bool reach,
         const ast_asm_statement *a = &c->asms[x->a];
 
         if (reach)
-            for (uint32_t i = 0; i < a->nlabel; i++)
-                cc_return_path_goto_label(f, a->labels[i]);
+            for (auto entry : vspan(a->labels, a->nlabel))
+                cc_return_path_goto_label(f, entry);
         return reach;
     }
     case AST_NODE_IF: {

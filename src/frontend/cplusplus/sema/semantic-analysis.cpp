@@ -11,6 +11,7 @@
  */
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "common/span.h"
 
 namespace cplusplus
 {
@@ -587,8 +588,8 @@ void semantic_analysis::begin_translation_unit()
 void semantic_analysis::analyse_declarations(const node_index *first,
                                              size_t count)
 {
-    for (size_t i = 0; i < count; i++)
-        declaration(first[i]);
+    for (auto &entry : vspan(first, count))
+        declaration(entry);
 }
 
 void semantic_analysis::end_translation_unit()

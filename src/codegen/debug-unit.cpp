@@ -8,6 +8,7 @@
  */
 #include "common/literal.h"
 #include "codegen-internal.h"
+#include "common/span.h"
 
 enum {
     DEBUG_TAG_ARRAY_TYPE = 0x01,
@@ -222,16 +223,16 @@ static void debug_die_write(debug_writer *w, const debug_die *d)
     tbuf *b = w->b;
 
     vtext_format_append(b, "\t.uleb128\t%u\n", debug_abbreviation_find(w, d));
-    for (int k = 0; k < d->count; k++) {
-        const debug_attribute *a = &d->attributes[k];
+    for (auto &attribute : vspan(d->attributes, d->count)) {
+        const debug_attribute *a = &attribute;
 
         switch (a->form) {
         case DEBUG_FORM_STRING:
             vtext_string_append(b, "\t.asciz\t\"");
-            for (size_t i = 0; i < a->number; i++) {
-                if (a->text[i] == '"' || a->text[i] == '\\')
+            for (auto entry : vspan(a->text, a->number)) {
+                if (entry == '"' || entry == '\\')
                     vtext_char_append(b, '\\');
-                vtext_char_append(b, a->text[i]);
+                vtext_char_append(b, entry);
             }
             vtext_string_append(b, "\"\n");
             break;
@@ -638,8 +639,8 @@ static void debug_record_write(debug_writer *w, ast_qualified_type t)
     debug_die_write(w, &d);
     if (!complete)
         return;
-    for (uint32_t i = 0; i < r->nfield; i++) {
-        const field *f = &r->f[i];
+    for (const auto &entry : vspan(r->f, r->nfield)) {
+        const field *f = &entry;
 
         if ((f->bitfield && !f->name) || f->debug_kind == AST_DEBUG_HIDDEN)
             continue;
@@ -916,8 +917,8 @@ static void debug_abbreviations_write(const debug_writer *w, tbuf *b)
 
         vtext_format_append(b, "\t.uleb128\t%u\n\t.uleb128\t%d\n\t.byte\t%d\n",
                             i + 2, s->tag, s->children);
-        for (int k = 0; k < s->count; k++) {
-            int form = s->attributes[k].form;
+        for (auto &attribute : vspan(s->attributes, s->count)) {
+            int form = attribute.form;
 
             if (form == DEBUG_FORM_LENGTH)
                 form = 6; /* data4 */
@@ -933,7 +934,7 @@ static void debug_abbreviations_write(const debug_writer *w, tbuf *b)
                     form = 0x18; /* exprloc */
             }
             vtext_format_append(b, "\t.uleb128\t%d\n\t.uleb128\t%d\n",
-                                s->attributes[k].attribute, form);
+                                attribute.attribute, form);
         }
         vtext_string_append(b, "\t.byte\t0, 0\n");
     }
@@ -1310,8 +1311,8 @@ VPRIV void codegen_debug_unit_append(cc *c, tbuf *tail,
                                             sizeof(debug_member));
     if (!writer.statics)
         vout_of_memory();
-    for (uint32_t i = 0; i < chunk_count; i++) {
-        uint64_t key = chunks[i].key;
+    for (auto &chunk : vspan(chunks, chunk_count)) {
+        uint64_t key = chunk.key;
         uint32_t s = (uint32_t)(key >> 1);
 
         if (!(key & 1) || key >= ((uint64_t)1 << 62) ||
@@ -1322,16 +1323,16 @@ VPRIV void codegen_debug_unit_append(cc *c, tbuf *tail,
     }
     qsort(writer.statics, writer.static_count, sizeof *writer.statics,
           debug_member_compare);
-    for (uint32_t i = 0; i < chunk_count; i++) {
-        uint32_t function = (uint32_t)(chunks[i].key >> 1);
+    for (auto &chunk : vspan(chunks, chunk_count)) {
+        uint32_t function = (uint32_t)(chunk.key >> 1);
 
-        uint64_t key = chunks[i].key;
+        uint64_t key = chunk.key;
 
         if ((key & 1) && key < ((uint64_t)1 << 62))
             debug_global_write(&writer, function, w);
         /* (COFF: a weak function's name is a weak external, whose address in
            the object is not the code's: no entry) */
-        if (debug_chunk_is_function(c, &chunks[i]) &&
+        if (debug_chunk_is_function(c, &chunk) &&
             !(w && (c->syms[function].flags & AST_SYMBOL_FLAG_WEAK))) {
             const codegen_debug_frame *frame = NULL;
 
@@ -1368,10 +1369,10 @@ VPRIV void codegen_debug_unit_append(cc *c, tbuf *tail,
                       ".Ldbg_rnglists_start:\n\t.short\t5\n\t.byte\t8, "
                       "0\n\t.long\t0\n");
         vtext_string_append(tail, ".Ldbg_ranges:\n");
-        for (uint32_t i = 0; i < chunk_count; i++) {
-            uint32_t function = (uint32_t)(chunks[i].key >> 1);
+        for (auto &chunk : vspan(chunks, chunk_count)) {
+            uint32_t function = (uint32_t)(chunk.key >> 1);
 
-            if (!debug_chunk_is_function(c, &chunks[i]))
+            if (!debug_chunk_is_function(c, &chunk))
                 continue;
             /* DWARF 5: DW_RLE_start_end (6); below: a begin, end pair (the base is the unit's 0) */
             vtext_string_append(tail,

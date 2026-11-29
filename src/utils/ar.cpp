@@ -67,6 +67,7 @@
 #include "common/buffer.h"
 #include "port/file.h"
 #include "common/scoped-cleanup.h"
+#include "common/span.h"
 
 /* ---------------- growable buffer ---------------- */
 
@@ -133,9 +134,9 @@ static bool ar_member_list_push(ar_member_list *l, ar_member m)
 
 static void ar_member_list_free(ar_member_list *l)
 {
-    for (size_t i = 0; i < l->count; i++) {
-        free(l->members[i].name);
-        free(l->members[i].absolute_name);
+    for (const auto &member : vspan(l->members, l->count)) {
+        free(member.name);
+        free(member.absolute_name);
     }
     free(l->members);
     l->members = NULL;
@@ -1258,17 +1259,17 @@ static bool ar_archive_write(ar_request *q, const char *archive_abs,
                 for (i = 0; i < l->count; i++)
                     ar_buffer_append_u32_le(&out, (uint32_t)mpos[i]);
                 ar_buffer_append_u32_le(&out, (uint32_t)unique);
-                for (uint64_t k = 0; k < unique; k++) {
-                    uint32_t m = syms.symbols[sorted[k]].member + 1;
+                for (auto entry : vspan(sorted, unique)) {
+                    uint32_t m = syms.symbols[entry].member + 1;
                     unsigned char c[2] = {(unsigned char)m,
                                           (unsigned char)(m >> 8)};
 
                     vbuffer_append(&out, c, 2);
                 }
-                for (uint64_t k = 0; k < unique; k++)
-                    vbuffer_append(
-                        &out, syms.names.p + syms.symbols[sorted[k]].offset,
-                        syms.symbols[sorted[k]].length + 1);
+                for (auto entry : vspan(sorted, unique))
+                    vbuffer_append(&out,
+                                   syms.names.p + syms.symbols[entry].offset,
+                                   syms.symbols[entry].length + 1);
                 vbuffer_append(&out, ar_zero_padding,
                                60 + symsize2 - (out.n - start));
             }
@@ -1444,8 +1445,8 @@ static int ar_regular_archive_operate(ar_request *q, const vfile_mapping *d,
 
     if (!found || !ar_regular_archive_read(q, d, shown, &l, &format))
         return 1;
-    for (size_t k = 0; k < l.count; k++) {
-        const char *name = l.members[k].name;
+    for (const auto &member : vspan(l.members, l.count)) {
+        const char *name = member.name;
         bool want = !nfiles;
 
         for (int i = 0; i < nfiles; i++)
@@ -1459,7 +1460,7 @@ static int ar_regular_archive_operate(ar_request *q, const vfile_mapping *d,
             vbuffer_string_append(&out, name);
             vbuffer_append(&out, "\n", 1);
         } else if (op == 'p') {
-            vbuffer_append(&out, l.members[k].data, l.members[k].size);
+            vbuffer_append(&out, member.data, member.size);
         } else if (strchr(name, '/') || !strcmp(name, "..") ||
                    !strcmp(name, ".")) {
             ar_error_report(q, "ar: error: %s: %s\n", name,
@@ -1471,8 +1472,7 @@ static int ar_regular_archive_operate(ar_request *q, const vfile_mapping *d,
             snprintf(path, sizeof path, "%s/%s", q->cwd, name);
             VAUTOCLOSE int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
 
-            if (fd < 0 ||
-                !ar_fd_write_all(fd, l.members[k].data, l.members[k].size)) {
+            if (fd < 0 || !ar_fd_write_all(fd, member.data, member.size)) {
                 ar_error_report(q, "ar: error: %s: %s\n", name,
                                 strerror(errno));
                 rc = 1;
@@ -1639,13 +1639,13 @@ int ar_run(const char *cwd, int argc, char **argv, int outfd, int errfd)
         size_t dl = s ? (size_t)(s - archive) : 0;
         SBUF vbuffer b = VBUFFER_STICKY_INIT;
 
-        for (size_t k = 0; k < old.count; k++) {
+        for (const auto &member : vspan(old.members, old.count)) {
             if (s) {
                 vbuffer_append(&b, archive, dl ? dl : 1);
                 if (dl)
                     vbuffer_append(&b, "/", 1);
             }
-            vbuffer_string_append(&b, old.members[k].name);
+            vbuffer_string_append(&b, member.name);
             vbuffer_append(&b, "\n", 1);
         }
         rc = 0;
@@ -1695,8 +1695,8 @@ int ar_run(const char *cwd, int argc, char **argv, int outfd, int errfd)
 
         if (!used)
             return rc;
-        for (size_t k = 0; k < old.count; k++) {
-            ar_member *m = &old.members[k];
+        for (auto &member : vspan(old.members, old.count)) {
+            ar_member *m = &member;
             int match = -1;
 
             if (relpos && !strcmp(m->name, relpos))
@@ -1736,8 +1736,8 @@ int ar_run(const char *cwd, int argc, char **argv, int outfd, int errfd)
                     ar_member_list_free(&nw);
                     return rc;
                 }
-                for (size_t j = 0; j < nw.count; j++)
-                    ar_member_list_push(&res, nw.members[j]);
+                for (const auto &entry : vspan(nw.members, nw.count))
+                    ar_member_list_push(&res, entry);
                 free(nw.members);
                 free(m->name);
                 free(m->absolute_name);

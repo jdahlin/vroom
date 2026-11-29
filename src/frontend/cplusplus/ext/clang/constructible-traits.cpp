@@ -17,6 +17,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "common/span.h"
 
 namespace cplusplus
 {
@@ -420,8 +421,8 @@ analysis_result semantic_analysis::constructible_types(
     if (abstract_class(t))
         return analysis_result::well_formed;
     owned_array<expression_meaning> arguments;
-    for (uint32_t i = 0; i < count; i++)
-        arguments.append(declval_meaning(types[i]));
+    for (auto &entry : vspan(types, count))
+        arguments.append(declval_meaning(entry));
     bool is_class = k.kind == type_kind::class_type;
     entity_index c = 0;
     if (is_class) {
@@ -588,8 +589,8 @@ bool semantic_analysis::trivially_constructed(qualified_type t,
         }
         return false;
     }
-    for (uint32_t i = 0; i < count; i++) {
-        qualified_type argument = types[i];
+    for (auto &entry : vspan(types, count)) {
+        qualified_type argument = entry;
         type_kind argument_kind = type_table[argument.unqualified()].kind;
         if (argument_kind == type_kind::lvalue_reference ||
             argument_kind == type_kind::rvalue_reference)

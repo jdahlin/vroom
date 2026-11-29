@@ -2,6 +2,7 @@
 
 #include "common/literal.h"
 #include "ld-internal.h"
+#include "common/span.h"
 
 /* ---------------- -shared: versions, dynamic sections, PHDRS ---------------- */
 
@@ -28,10 +29,10 @@ VPRIV uint32_t ld_symbol_name_gnu_hash(const char *n)
 static uint32_t ld_dynamic_string_add(struct ld_context *ctx, const char *str)
 {
     size_t n = strlen(str);
-    for (uint32_t i = 0; i < ctx->dynamic.string_offsets.n; i++)
-        if (!strcmp(ctx->dynamic.strings.v + ctx->dynamic.string_offsets.v[i],
-                    str))
-            return ctx->dynamic.string_offsets.v[i];
+    for (auto entry :
+         vspan(ctx->dynamic.string_offsets.v, ctx->dynamic.string_offsets.n))
+        if (!strcmp(ctx->dynamic.strings.v + entry, str))
+            return entry;
     uint32_t o = ctx->dynamic.strings.n;
     for (size_t i = 0; i <= n; i++)
         VVEC_PUSH(ctx->dynamic.strings, str[i], ld_region_alloc);
@@ -49,14 +50,16 @@ VPRIV void ld_symbol_versions_assign(struct ld_context *ctx)
             s->state == LD_SYMBOL_STATE_UNDEFINED)
             continue;
         const char *n = ld_global_name(ctx, ctx->symbols.order.v[i]);
-        for (uint32_t k = 0; k < ctx->script.version_locals.n; k++)
-            if (ld_glob_match(ctx->script.version_locals.v[k], n)) {
+        for (auto entry :
+             vspan(ctx->script.version_locals.v, ctx->script.version_locals.n))
+            if (ld_glob_match(entry, n)) {
                 s->version = 0;
                 break;
             }
         uint16_t named = 2;
-        for (uint32_t v = 0; v < ctx->script.version_nodes.n; v++) {
-            ld_version_node *vn = &ctx->script.version_nodes.v[v];
+        for (auto &node :
+             vspan(ctx->script.version_nodes.v, ctx->script.version_nodes.n)) {
+            ld_version_node *vn = &node;
             bool hit = false;
             for (uint32_t k = 0; k < vn->globs.n && !hit; k++)
                 hit = ld_glob_match(vn->globs.v[k], n);
@@ -124,11 +127,10 @@ VPRIV void ld_dynamic_sections_build(struct ld_context *ctx)
     uint32_t n = ctx->dynamic.symbols.n, nund = 0;
     uint32_t *tmp =
         (uint32_t *)(ld_region_alloc((size_t)(n + 1) * sizeof(uint32_t)));
-    for (uint32_t i = 0; i < n; i++)
-        if (ctx->symbols.globals[ctx->dynamic.symbols.v[i]].state ==
-                LD_SYMBOL_STATE_UNDEFINED ||
-            ctx->symbols.globals[ctx->dynamic.symbols.v[i]].demoted)
-            tmp[nund++] = ctx->dynamic.symbols.v[i];
+    for (auto entry : vspan(ctx->dynamic.symbols.v, n))
+        if (ctx->symbols.globals[entry].state == LD_SYMBOL_STATE_UNDEFINED ||
+            ctx->symbols.globals[entry].demoted)
+            tmp[nund++] = entry;
     uint32_t nh = n - nund;
     ctx->dynamic.gnu_hash_buckets = nh / 4 > 1 ? nh / 4 : 1;
     uint64_t words = (uint64_t)nh * 12 / 64;

@@ -1,5 +1,6 @@
 /* vcc front end: x86 SSE and pcmpstr builtins in ordinary vector lanes; see builtin-table.c for where a builtin's other facts live */
 #include "cc-internal.h"
+#include "common/span.h"
 
 CC_PRIVATE uint32_t cc_builtin_x86_addcarry_build(cc *c, const cc_builtin *b,
                                                   const cc_id_list *args,
@@ -129,8 +130,8 @@ CC_PRIVATE uint32_t cc_x86_generic_build(cc *c, const char *name,
         return cc_node_error_new(c, loc);
     }
     /* the operands in their own types: no integer promotion */
-    for (uint32_t i = 0; i < n; i++) {
-        uint32_t a = cc_conversion_decay(c, values[i]);
+    for (auto value : vspan(values, n)) {
+        uint32_t a = cc_conversion_decay(c, value);
         cc_id_list_append(
             c, &args,
             cc_conversion_apply(

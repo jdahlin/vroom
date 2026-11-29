@@ -3,6 +3,7 @@
  */
 #include "common/literal.h"
 #include "../codegen-internal.h"
+#include "common/span.h"
 
 static void *record_slot_grow(void *p, uint32_t *cap, uint32_t n, size_t size)
 {
@@ -181,9 +182,9 @@ VPRIV bool record_slot_finish(record_slot_cells *s)
         uint32_t u = 0;
 
         record_slot_sort(s->cells, nm);
-        for (uint32_t k = 0; k < nm; k++)
-            if (!u || record_slot_compare(&s->cells[k], &s->cells[u - 1]))
-                s->cells[u++] = s->cells[k];
+        for (auto &cell : vspan(s->cells, nm))
+            if (!u || record_slot_compare(&cell, &s->cells[u - 1]))
+                s->cells[u++] = cell;
         s->cell_count = nm = u;
         for (uint32_t k = 0, g; k < nm; k = g) {
             int64_t maxend = INT64_MIN;

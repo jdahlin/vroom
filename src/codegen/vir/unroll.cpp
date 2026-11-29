@@ -11,6 +11,7 @@
 #include "../walk/proto.h"
 #include "preir.h"
 #include "simplify.h"
+#include "common/span.h"
 
 #define VIRBUILD_UNROLL_TRIPS 16
 /* with the vectorizer, which runs later: a longer loop of scalars is its */
@@ -64,8 +65,8 @@ static bool virbuild_unroll_count(virbuild_context *V, virbuild_unroll_loop *L)
 {
     L->size = 0;
     L->has_vector = false;
-    for (uint32_t i = 0; i < L->block_count; i++)
-        for (uint32_t q = V->blocks[L->block[i]].first_insn; q;
+    for (auto entry : vspan(L->block, L->block_count))
+        for (uint32_t q = V->blocks[entry].first_insn; q;
              q = V->insns[q].next) {
             if (virbuild_value_resolve(V, q) != q ||
                 virbuild_promote_store_is_dead(V, q))
@@ -341,9 +342,9 @@ VPRIV bool virbuild_loops_unroll(codegen_context *e)
         return false;
     uint32_t n = 0;
 
-    for (uint32_t i = 0; i < V->block_order_count; i++)
-        if (V->blocks[V->block_order[i]].is_reachable)
-            V->block_order[n++] = V->block_order[i];
+    for (auto entry : vspan(V->block_order, V->block_order_count))
+        if (V->blocks[entry].is_reachable)
+            V->block_order[n++] = entry;
     V->block_order_count = n;
     return true;
 }

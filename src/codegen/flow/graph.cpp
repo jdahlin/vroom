@@ -1,5 +1,6 @@
 /* Dense-ID CSR topology, shared by native records and typed wasm events. */
 #include "../codegen-internal.h"
+#include "common/span.h"
 
 VPRIV bool em_flow_build(em_flow_graph *g, uint32_t blocks,
                          const em_flow_edge *edges, uint32_t count,
@@ -15,8 +16,8 @@ VPRIV bool em_flow_build(em_flow_graph *g, uint32_t blocks,
                      (uint64_t)(predecessors ? 2 : 1) * count;
     if (words > UINT32_MAX || words > SIZE_MAX / sizeof(uint32_t))
         return false;
-    for (uint32_t i = 0; i < count; i++)
-        if (edges[i].from >= blocks || edges[i].to >= blocks)
+    for (auto &edge : vspan(edges, count))
+        if (edge.from >= blocks || edge.to >= blocks)
             return false;
     if (words > g->capacity) {
         uint32_t capacity = g->capacity ? g->capacity : 64;
@@ -40,10 +41,10 @@ VPRIV bool em_flow_build(em_flow_graph *g, uint32_t blocks,
     memset(g->succ_off, 0, ((size_t)blocks + 1) * sizeof(uint32_t));
     if (predecessors)
         memset(g->pred_off, 0, ((size_t)blocks + 1) * sizeof(uint32_t));
-    for (uint32_t i = 0; i < count; i++) {
-        g->succ_off[edges[i].from + 1]++;
+    for (auto &edge : vspan(edges, count)) {
+        g->succ_off[edge.from + 1]++;
         if (predecessors)
-            g->pred_off[edges[i].to + 1]++;
+            g->pred_off[edge.to + 1]++;
     }
     for (uint32_t b = 1; b <= blocks; b++) {
         g->succ_off[b] += g->succ_off[b - 1];
@@ -51,12 +52,12 @@ VPRIV bool em_flow_build(em_flow_graph *g, uint32_t blocks,
             g->pred_off[b] += g->pred_off[b - 1];
     }
     memcpy(cursor, g->succ_off, (size_t)blocks * sizeof(*cursor));
-    for (uint32_t i = 0; i < count; i++)
-        g->succ[cursor[edges[i].from]++] = edges[i].to;
+    for (auto &edge : vspan(edges, count))
+        g->succ[cursor[edge.from]++] = edge.to;
     if (predecessors) {
         memcpy(cursor, g->pred_off, (size_t)blocks * sizeof(*cursor));
-        for (uint32_t i = 0; i < count; i++)
-            g->pred[cursor[edges[i].to]++] = edges[i].from;
+        for (auto &edge : vspan(edges, count))
+            g->pred[cursor[edge.to]++] = edge.from;
     }
     g->blocks = blocks;
     g->edges = count;

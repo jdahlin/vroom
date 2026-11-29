@@ -1,5 +1,6 @@
 /* vcc front end: -Warray-bounds and its text art */
 #include "cc-internal.h"
+#include "common/span.h"
 
 /* -Warray-bounds as a picture (GCC's -fdiagnostics-text-art): the array's elements as cells,
    the index's cell outside them, "..." for what lies between:
@@ -57,8 +58,8 @@ cc_array_bounds_art_draw(cc *c, diag_record *d, const char *nm, int nml,
     }
     if (i >= n)
         gap = i > n, oob = nc, cell[nc++] = i;
-    for (int k = 0; k < nc; k++) {
-        int l = snprintf(t, sizeof t, "[%lld]", cell[k]) + 2;
+    for (auto entry : vspan(cell, nc)) {
+        int l = snprintf(t, sizeof t, "[%lld]", entry) + 2;
 
         w = l > w ? l : w;
     }

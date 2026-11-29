@@ -21,6 +21,7 @@
  */
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "common/span.h"
 
 namespace cplusplus
 {
@@ -257,8 +258,8 @@ semantic_analysis::make_pack(const template_argument *elements, uint32_t count)
             return prior;
     }
     a.value = pack_arguments.size();
-    for (uint32_t i = 0; i < count; i++)
-        pack_arguments.append(elements[i]);
+    for (auto &element : vspan(elements, count))
+        pack_arguments.append(element);
     canonical_packs.append(a);
     return a;
 }
@@ -274,8 +275,8 @@ entity_index semantic_analysis::make_bound_pack(entity_index scope,
     entity_table[e].defined = true;
     /* (its elements are an instantiation's arguments) */
     entity_table[e].argument_bound = true;
-    for (uint32_t i = 0; i < count; i++)
-        pack_elements.append(elements[i]);
+    for (auto &element : vspan(elements, count))
+        pack_elements.append(element);
     entity_table.bind(scope, name, e);
     return e;
 }

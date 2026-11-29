@@ -30,6 +30,7 @@
 
 #include "vir/register-allocation.h"
 #include "vir/synthetic-target.h"
+#include "common/span.h"
 
 static char *viralloc_file_read(const char *path, size_t *n)
 {
@@ -383,8 +384,8 @@ int main(int argc, char **argv)
                 if (t1 - t0 < bestl)
                     bestl = t1 - t0;
             }
-            for (uint32_t b = 0; b < f.block_count; b++)
-                nb += f.blocks[b].insn_count;
+            for (const auto &block : vspan(f.blocks, f.block_count))
+                nb += block.insn_count;
             fprintf(stderr,
                     "@%s: %u instructions, %u blocks, %u loops: alloc %.1f "
                     "ns/ins (%.3f ms), loops %.1f ns/ins%s\n",

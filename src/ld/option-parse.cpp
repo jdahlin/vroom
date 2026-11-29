@@ -3,6 +3,7 @@
 #include "common/cmdlib.h"
 #include "common/literal.h"
 #include "ld-internal.h"
+#include "common/span.h"
 
 /* ---------------- main link ---------------- */
 
@@ -15,8 +16,9 @@ static void ld_usage_error_report(struct ld_context *ctx, const char *a)
  * dynamic linking yet, so as lld under -Bstatic); -l:FILE takes FILE as is */
 VPRIV const char *ld_library_find(struct ld_context *ctx, const char *name)
 {
-    for (uint32_t k = 0; k < ctx->options.library_directories.n; k++) {
-        const char *d = ctx->options.library_directories.v[k];
+    for (auto entry : vspan(ctx->options.library_directories.v,
+                            ctx->options.library_directories.n)) {
+        const char *d = entry;
         size_t n = strlen(d) + strlen(name) + 8;
         char *p = (char *)ld_region_alloc(n);
 
