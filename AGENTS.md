@@ -84,6 +84,8 @@ relative to it); `TODO.md` stays at the top.
   in vcc: other projects' rules and how they enforce them, the C++ front end
   measured with clang-tidy and clang-query, 30 candidate rules by what a
   checker must know, the front end run on vcc's own sources, decisions needed.
+- `PLAN-walker-template.md` (steps T0-T7): the shared AST walker, compiled twice
+  by `#define` today, as a template over its lowering target.
 - `RESEARCH-cxx-performance.md`: the C++ front end's speed: instructions and
   heap calls per token against clang and vcc's C front end, where they go
   (a profile, three findings), how the fastest compilers write their source,

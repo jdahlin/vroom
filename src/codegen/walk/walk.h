@@ -231,3 +231,4 @@ enum {
 
 /* the prototypes: again for every instantiation of the walker (proto.h has no guard) */
 #include "proto.h"
+#include "target.h"
