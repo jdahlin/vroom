@@ -532,6 +532,16 @@ bool itanium_mangler::template_param_of_constraint(entity_index t,
     const entities &table = analysis.entity_table;
     uint64_t level = constraint_level(t);
     if (!level || !analysis.constraint_parameter_is_own(t, parameter)) {
+        /* [abi:mangling-compression] a template template-parameter named
+           as an argument is a candidate, the one its specializations'
+           <template-template-param> adds */
+        if (analysis.template_template_parameter(parameter)) {
+            if (!substitution(parameter)) {
+                template_param(table[parameter].value);
+                add_candidate(parameter);
+            }
+            return true;
+        }
         /* a non-type parameter (its type is the value's, not the
            parameter's): T_ or T <n> _ alone */
         if (record(table[parameter].type).kind !=

@@ -578,9 +578,17 @@ int semantic_analysis::function_template_order(template_ref f, template_ref g,
             else if (dependent_types && form.template_template) {
                 entity_index pe =
                     template_parameter_entities[t.first_parameter + i];
+                /* (as below: where the other's parameter is a template
+                   parameter alone, TT<A> deduces nothing from its unique
+                   type and it deduces from TT<A>) */
+                template_ref other = f;
+                if (x == f)
+                    other = g;
                 for (uint32_t k = 0; k < d.parameter_count; k++)
-                    template_used =
-                        template_used || may_name_template(types_of[k], pe);
+                    if (may_name_template(types_of[k], pe) &&
+                        (f_reversed || g_reversed ||
+                         !template_parameter_alone(other, k)))
+                        template_used = true;
                 if (whole_type)
                     template_used =
                         template_used || may_name_template(d.operand, pe);
