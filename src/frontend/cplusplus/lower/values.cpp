@@ -517,6 +517,21 @@ uint32_t c_lowering::conversion(const semantic_node &n)
             return 0;
         ast_qualified_type vp = pointer_to(void_type);
         ast_qualified_type ptrdiff = ast_builder_type_basic(AST_TYPE_LONG);
+        const struct type &pointee =
+            record(analysis.type_table[n.type.unqualified()].operand);
+        if (pointee.kind == type_kind::fundamental &&
+            pointee.fundamental == fundamental_type::void_) {
+            /* [expr.dynamic.cast]/7: the most derived object, the offset to
+               top ([abi:vtable-components]) from the object */
+            uint32_t second = read_again(r);
+            uint32_t moved = table_adjusted(second, read_again(r), -2, t);
+            if (!moved)
+                return 0;
+            uint32_t null = cast(ast_builder_integer(c, ptrdiff, 0), t,
+                                 AST_CAST_NULL_POINTER);
+            return make(AST_NODE_CONDITIONAL, AST_QUALIFIED_TYPE_UNQUALIFIED(t),
+                        truth(first), moved, null, 0, 0);
+        }
         uint32_t src_ti =
             typeinfo_address(analysis.type_table[node(n.a).type.unqualified()]
                                  .operand.unqualified(),
