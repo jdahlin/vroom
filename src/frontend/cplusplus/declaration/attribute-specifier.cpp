@@ -144,8 +144,8 @@ constexpr const char *thread_safety[] = {"capability",
  * since they say nothing about what is generated and analysis has no rule
  * that looks at them: beside the thread-safety attributes, clang's
  * lifetime annotations, annotate (metadata for tools in LLVM's IR),
- * nomerge and gsl::Owner and gsl::Pointer (analyses), and
- * hints about use and optimization.
+ * nomerge, unsafe_buffer_usage and gsl::Owner and gsl::Pointer (analyses),
+ * and hints about use and optimization.
  */
 constexpr const char *ignored_by_the_parser[] = {"lifetimebound",
                                                  "coro_lifetimebound",
@@ -155,6 +155,7 @@ constexpr const char *ignored_by_the_parser[] = {"lifetimebound",
                                                  "annotate",
                                                  "annotate_type",
                                                  "nomerge",
+                                                 "unsafe_buffer_usage",
                                                  "unused",
                                                  "warn_unused_result",
                                                  "warn_unused",
