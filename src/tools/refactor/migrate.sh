@@ -38,10 +38,13 @@ step() {
 			xargs -P "${JOBS:-8}" -n 20 sh -c 'build/refactor/vcc-rewrite list-decls -p "$0" "$@" > '"$d"'/$$.txt 2>/dev/null' "$db"
 		cat $d/*.txt | sort -u >build/refactor/decls.txt
 		"$here/namespace.py" map "$2" build/refactor/decls.txt >"build/refactor/$2.map"
+		# hand changes that only make sense once the module is renamed
+		after=
+		[ -f "$here/patches/after-$2.diff" ] && after="$here/patches/after-$2.diff"
 		bench/refactor.py rewrite rename src "$H" $opts --rule-arg="--map=$top/build/refactor/$2.map" \
 			--rule-arg="--module-files=$("$here/namespace.py" files-regex "$2")" \
 			--namespace "$2" --rename-map "build/refactor/$2.map" \
-			--then "$here/namespace.py wrap $2" --title "$3" --reason "$4" ${5:+--enforce "$5"} ;;
+			--then "$here/namespace.py wrap $2${after:+ && git apply $after}" --title "$3" --reason "$4" ${5:+--enforce "$5"} ;;
 	esac
 	echo "--- step $n done: $(git log -1 --format='%h %s')"
 }

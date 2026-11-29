@@ -244,7 +244,9 @@ def rename_in_tests(mapping):
                 path = os.path.join(dirpath, name)
                 with open(path, errors='surrogateescape') as f:  # raw bytes in literals
                     text = f.read()
-                new = rx.sub(lambda m: names[m.group(1)], text)
+                # a macro's name cannot be qualified: #define lines stay
+                new = '\n'.join(line if line.lstrip().startswith('#define')
+                                else rx.sub(lambda m: names[m.group(1)], line) for line in text.split('\n'))
                 if new != text:
                     with open(path, 'w', errors='surrogateescape') as f:
                         f.write(new)
