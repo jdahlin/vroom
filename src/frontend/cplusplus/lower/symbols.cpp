@@ -512,6 +512,13 @@ int c_lowering::type_visibility(qualified_type t, uint32_t depth) const
         if (v < 0 && (analysis.entity_table[y.entity].gnu_flags &
                       gnu_type_visibility_default))
             v = stv_default;
+        /* [impl.clang]: a namespace's type_visibility("default")
+           (libc++'s namespace std) is its types' */
+        for (entity_index k = analysis.entity_table[y.entity].enclosing;
+             v < 0 && k; k = analysis.entity_table[k].enclosing)
+            if (analysis.entity_table[k].gnu_flags &
+                gnu_type_visibility_default)
+                v = stv_default;
         if (v < 0)
             v = default_visibility;
         for (entity_index k = y.entity; k;
@@ -524,18 +531,20 @@ int c_lowering::type_visibility(qualified_type t, uint32_t depth) const
     }
 }
 
-/* [impl.clang]: an explicit instantiation's own visibility attribute
-   decides its specialization's symbols, whatever the visibilities of its
-   template arguments' types (libc++'s extern template class
+/* [impl.clang]: a class specialization with an explicit visibility (the
+   attribute or type_visibility of its template, or its own explicit
+   instantiation's or specialization's) takes none from its template
+   arguments' types (clang's hasExplicitVisibilityAlready; libc++'s
+   basic_filebuf<wchar_t>, extern template class
    _LIBCPP_EXTERN_TEMPLATE_TYPE_VIS basic_filebuf<char>) */
 static bool instantiation_visibility_decides(const semantic_analysis &a,
                                              entity_index k)
 {
     const entity &x = a.entity_table[k];
-    return (x.details().explicitly_instantiated != instantiation_kind::none ||
-            (x.kind == entity_kind::class_type &&
-             a.is_explicit_specialization(k))) &&
-           flag_visibility(x.gnu_flags) >= 0;
+    if (x.kind != entity_kind::class_type)
+        return false;
+    return flag_visibility(x.gnu_flags) >= 0 ||
+           (x.gnu_flags & gnu_type_visibility_default) != 0;
 }
 
 int c_lowering::arguments_visibility(entity_index k, uint32_t depth) const
