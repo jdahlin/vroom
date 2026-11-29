@@ -35,6 +35,7 @@ MODULES = {
     'lex': ('lex', ['lex_'], ['frontend/lex/', 'include/frontend/lex/']),
     'diag': ('diag', ['diag_'], ['diag/', 'include/diag/']),
     'driver': ('driver', ['driver_'], ['driver/', 'include/driver/']),
+    'utils': ('utils', ['ar_', 'shell_', 'fixdep_'], ['utils/', 'include/utils/']),
     'vccd': ('vccd', ['vccd_'], ['server/', 'include/server/']),
 }
 
