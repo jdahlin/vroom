@@ -29,6 +29,9 @@ namespace cplusplus
 /* address space per array, not memory: pages are taken as they are written
    (OpenTTD's network_command.cpp outgrows 1 GiB in one table) */
 inline constexpr size_t STABLE_ARRAY_BYTES = size_t{1} << 32;
+/* the least a host short of address space is given; a table that outgrows
+   its reservation fails the job ("too many records") */
+inline constexpr size_t STABLE_ARRAY_LEAST_BYTES = size_t{256} << 20;
 
 inline vjob_region_pool stable_array_regions = VJOB_REGION_POOL_INIT(1);
 
@@ -42,9 +45,11 @@ template <typename T, typename Index = size_t> class stable_array
   public:
     stable_array() : set(vjob_region_pool_take(&stable_array_regions))
     {
-        void *base =
-            vjob_region_acquire(set, STABLE_ARRAY_BYTES, "stable array");
-        vregion_init(&region, base, STABLE_ARRAY_BYTES);
+        size_t bytes = STABLE_ARRAY_BYTES;
+        if (set->cap < bytes || set->busy)
+            bytes = vjob_region_fit(bytes, STABLE_ARRAY_LEAST_BYTES);
+        void *base = vjob_region_acquire(set, bytes, "stable array");
+        vregion_init(&region, base, bytes);
         elements = static_cast<T *>(base);
     }
     ~stable_array()
@@ -74,6 +79,10 @@ template <typename T, typename Index = size_t> class stable_array
         count = n;
         vregion_truncate(&region, n * sizeof(T));
     }
+    void clear()
+    {
+        truncate(0);
+    }
     T &back()
     {
         check_element(count);
@@ -98,12 +107,56 @@ template <typename T, typename Index = size_t> class stable_array
     {
         return count;
     }
+    T *begin()
+    {
+        return elements;
+    }
+    T *end()
+    {
+        return elements + count;
+    }
+    const T *begin() const
+    {
+        return elements;
+    }
+    const T *end() const
+    {
+        return elements + count;
+    }
 
   private:
     vjob_region *set;
     vregion region{};
     T *elements = nullptr;
     size_t count = 0;
+};
+
+/* a stable_array whose records go by a Ref (record_ref).  A bare number is
+   no subscript: a 1-based record number less one would pass for a
+   position, so a position is asked for by name (at_index).  The templates
+   and instantiations are made while analysis holds references to others,
+   so they never move either. */
+template <typename T, typename Ref> class record_table : public stable_array<T>
+{
+  public:
+    T &operator[](size_t) = delete;
+    const T &operator[](size_t) const = delete;
+    T &operator[](Ref r)
+    {
+        return at_index(r.index());
+    }
+    const T &operator[](Ref r) const
+    {
+        return at_index(r.index());
+    }
+    T &at_index(size_t i)
+    {
+        return stable_array<T>::operator[](i);
+    }
+    const T &at_index(size_t i) const
+    {
+        return stable_array<T>::operator[](i);
+    }
 };
 
 } // namespace cplusplus

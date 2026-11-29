@@ -48,9 +48,10 @@ def nest(open_, close, n, inner):
 #        main file, extra args)
 def cases(d):
     C = {}
-    def case(name, expect, files, main, args=(), regex=None, xfail=None, budget=None, env=None, closed_stdout=False):
+    def case(name, expect, files, main, args=(), regex=None, xfail=None, budget=None, env=None, closed_stdout=False,
+             address_space=None):
         C[name] = dict(expect=expect, regex=regex, xfail=xfail, files=files, main=main, args=list(args), budget=budget, env=env,
-                       closed_stdout=closed_stdout)
+                       closed_stdout=closed_stdout, address_space=address_space)
 
     # front end recursion: vstack.h ends the TU before the stack runs out (clang itself crashes here)
     case('paren-200k', 'error', {'a.c': 'int x = ' + nest('(', ')', 200000, '1') + ';\n'}, 'a.c')
@@ -147,6 +148,13 @@ def cases(d):
                              'flat_declarators_labels.c')).read()
     case('batch-stack', 'batch-ok', {'p.c': 'int x = ' + nest('(', ')', 5000, '1') + ';\n', 'f.c': flat},
          ['p.c', 'f.c'])
+    # a host with little address space (a 39-bit arm64 Linux, a low ulimit -v): the C++ front end's
+    # tables (stable-array.h, 4 GiB each) take what is left, halving down to 256 MiB; with too
+    # little (for them or a region after them) the job fails with a message, never a crash.  Not under vccd (the limit is the
+    # client's) or a sanitizer build (its shadow memory needs the space)
+    cxx = {'a.cpp': 'struct A { int x; };\ntemplate <class T> T f(T t) { return t; }\nint g() { return f(A{0}).x; }\n'}
+    case('cxx-address-space-24G', 'error', cxx, 'a.cpp', ['-x', 'c++', '-fsyntax-only'], regex='cannot map memory',
+         address_space=24 << 30)
     # control: a normal TU
     case('normal', 'ok', {'a.c': 'int f(int a) { return a * 2 + 1; }\n'}, 'a.c')
     return C
@@ -213,7 +221,12 @@ def run(c, d, vccd):
         cmd, env = [vd.VPP] + argv, dict(os.environ, **c['env']) if c.get('env') else None
     t0 = time.time()
     try:
-        pre = (lambda: os.close(1)) if c['closed_stdout'] else None
+        def pre():
+            if c['closed_stdout']:
+                os.close(1)
+            if c['address_space']:
+                import resource
+                resource.setrlimit(resource.RLIMIT_AS, (c['address_space'], c['address_space']))
         p = subprocess.run(cmd, cwd=d, stdout=None if c['closed_stdout'] else subprocess.PIPE, stderr=subprocess.PIPE,
                            timeout=TIMEOUT, env=env, preexec_fn=pre)
         rc, err = p.returncode, p.stderr.decode(errors='replace')
@@ -249,7 +262,8 @@ def main():
     verbose = '-v' in av; av = [a for a in av if a != '-v']
     pat = av[0] if av else None
     tmp = tempfile.mkdtemp(prefix='vcc-stress-')
-    C = {k: v for k, v in cases(tmp).items() if (not pat or re.search(pat, k)) and not (use_vccd and v['closed_stdout'])}
+    C = {k: v for k, v in cases(tmp).items() if (not pat or re.search(pat, k)) and not (use_vccd and v['closed_stdout'])
+         and not (v['address_space'] and (use_vccd or 'san' in os.path.basename(vd.BIN)))}
     vccd = Vccd(tmp) if use_vccd else None
     if vccd: vccd.start()
     fails = xfails = passes = 0
