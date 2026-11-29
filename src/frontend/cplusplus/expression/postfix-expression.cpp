@@ -3101,7 +3101,7 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
         called = f.entity;
     if (called && entity_table[called].explicit_object &&
         explicit_object_callee != called) {
-        /* [over.match.funcs]/4, [class.mfct.non.static]/3 (C++23): an
+        /* [over.match.funcs]/4, [ext:clang_later_edition_features] (C++23's class.mfct.non.static/3): an
            explicit object member function is called through an object
            expression: by its name alone it is ill-formed (with a *this
            the implied object argument: not analysed) */

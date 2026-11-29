@@ -375,7 +375,7 @@ void semantic_analysis::use_ill_formed(SyntaxRef d)
                        d.end_token() <= analysing->node.end_token())))
         analysing->recovered = true;
     /* (d is a member function's definition inside a class: the class's
-       declaration, the one that holds it, is the use that clang rejects) */
+       declaration, the one that holds it, is the use that [impl.clang] rejects) */
     for (analysed_declaration &x : declarations)
         if (x.result == analysis_result::well_formed &&
             (x.node == d || (x.node.first_token() <= d.first_token() &&

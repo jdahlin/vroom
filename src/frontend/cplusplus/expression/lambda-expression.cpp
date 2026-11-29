@@ -793,7 +793,7 @@ semantic_analysis::lambda_call_type(SyntaxRef n, SyntaxRef d, lambda_context &l,
                 if (kw == standard_keyword::mutable_)
                     l.mutable_ = true;
                 else if (kw == standard_keyword::static_)
-                /* [ext:clang_static_lambda] P1169R4 (C++23): the
+                /* [ext:clang_later_edition_features] P1169R4 (C++23): the
                        function call operator is a static member function */
                 {
                     l.static_ = true;

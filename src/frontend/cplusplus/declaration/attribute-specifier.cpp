@@ -557,8 +557,8 @@ node_index parser::attribute(bool using_prefix, attribute_facts &facts)
     size_t clause_mark = begin_node();
     add_token();
     token_index arguments = position;
-    /* [dcl.attr.assume] (C++23, not in n4861; clang has it as an
-       extension in C++11 on): the attribute-argument-clause of assume is
+    /* [ext:clang_later_edition_features] (C++23's dcl.attr.assume, which
+       clang has in C++11 on): the attribute-argument-clause of assume is
        ( conditional-expression ), not a balanced-token-seq; an
        assignment-expression is read, as clang's parser does */
     owned_buffer name_spelling;

@@ -498,7 +498,7 @@ void semantic_analysis::introduce_member_templates(entity_index c,
 }
 
 /*
- * [class.mfct.non.static]/3 (C++23): the body of an explicit object member
+ * [ext:clang_later_edition_features] (C++23's class.mfct.non.static/3): the body of an explicit object member
  * function template has no `this` and names no member of its class
  * without an object expression: the definition's own check, which a
  * template's body does not get before its instantiation, is not made:

@@ -704,7 +704,7 @@ semantic_analysis::conversion_function_call(SyntaxRef at, expression_meaning &m,
     if (entity_table[f].immediate && !unevaluated &&
         !(function_state.function &&
           entity_table[function_state.function].immediate)) {
-        /* (clang reports it at the lambda-expression, whose declaration is
+        /* ([impl.clang] reports it at the lambda-expression, whose declaration is
            the ill-formed one) */
         SyntaxRef lambda = entity_table[c].details().lambda;
         ill_formed(lambda,

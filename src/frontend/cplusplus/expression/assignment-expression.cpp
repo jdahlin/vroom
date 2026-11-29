@@ -222,7 +222,7 @@ semantic_analysis::braced_assignment(SyntaxRef n, preprocessing_op_or_punc op,
                           "no operator function for a compound assignment to "
                           "a class",
                           "over.match.oper");
-    /* [expr.ass]/9: x = {v} is x.operator=({v}); no declared operator= takes
+    /* [expr.ass]/8: x = {v} is x.operator=({v}); no declared operator= takes
        the list, so the implicit copy or move assignment operator does, its
        parameter initialized from the list ([over.ics.list]/7, a constructor
        of the class): the temporary the list initializes is assigned */

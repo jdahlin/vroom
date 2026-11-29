@@ -5793,7 +5793,7 @@ constness semantic_analysis::evaluate_statement(constant_evaluation &state,
     case semantic_kind::null_statement:
         return c;
     case semantic_kind::assume_statement: {
-        /* [dcl.attr.assume]/2: "If the converted expression would evaluate
+        /* [ext:clang_later_edition_features] (C++23's dcl.attr.assume/2): "If the converted expression would evaluate
            to false at the point where the assume-attribute appears, the
            behavior is undefined": not a constant expression
            ([expr.const]/5.8).  An expression the evaluation cannot follow

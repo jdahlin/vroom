@@ -632,7 +632,7 @@ static SyntaxElement argument_clause_at(SyntaxElement c, token_index at)
 }
 
 /*
- * [dcl.attr.assume]/1 (C++23, not in n4861): the argument of assume at the
+ * [ext:clang_later_edition_features] (C++23's dcl.attr.assume/1): the argument of assume at the
  * attribute-token t of c, "an expression ... contextually converted to
  * bool"; "The expression is not evaluated" (/2).  t is left at the
  * clause's last token.  The GNU spelling, __attribute__((assume(...))),
@@ -764,7 +764,7 @@ analysis_result semantic_analysis::attributed_statement(Statement n,
                                       "stmt.return");
                 musttail = true;
             } else if (a == statement_attribute::assume && !wrapper) {
-                /* [dcl.attr.assume]/1 (C++23, not in n4861): "The
+                /* [ext:clang_later_edition_features] (C++23's dcl.attr.assume/1): "The
                    expression is contextually converted to bool ... is not
                    evaluated"; /2: "the attribute may be ignored" for code
                    generation: only the argument is analysed, as an
@@ -792,7 +792,7 @@ analysis_result semantic_analysis::attributed_statement(Statement n,
     }
     analysis_result r = statement(inner, built);
     if (assumed) {
-        /* [dcl.attr.assume]/1: "The attribute-token assume may be applied
+        /* [ext:clang_later_edition_features] (C++23's dcl.attr.assume/1): "The attribute-token assume may be applied
            to a null statement" */
         if (!built || semantics[built].kind != semantic_kind::null_statement)
             return not_supported_because(n, "dcl.attr.assume",
