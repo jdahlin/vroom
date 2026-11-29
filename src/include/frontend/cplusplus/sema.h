@@ -7639,6 +7639,7 @@ class semantic_analysis
     void specialization_atoms(uint32_t s, owned_array<uint64_t> &atoms);
     bool more_constrained_specialization(uint32_t s, uint32_t t);
     bool template_parameter_alone(template_ref t, uint32_t i) const;
+    bool template_specialization_parameter(template_ref t, uint32_t i) const;
     bool non_deduced(qualified_type t) const;
     bool member_of_unknown_specialization(qualified_type t) const;
     /* a type partial ordering compares with deduce_type's rules alone;

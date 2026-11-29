@@ -533,6 +533,27 @@ bool semantic_analysis::template_parameter_alone(template_ref t,
     return type_table[p.unqualified()].kind == type_kind::template_parameter;
 }
 
+/* whether t's function parameter i is, after
+   [temp.deduct.partial]/5-/7, a template specialization named with
+   dependent arguments */
+bool semantic_analysis::template_specialization_parameter(template_ref t,
+                                                          uint32_t i) const
+{
+    qualified_type type = entity_table[function_templates[t].entity].type;
+    const struct type &r = type_table[type.unqualified()];
+    if (r.kind != type_kind::function || i >= r.parameter_count)
+        return false;
+    unsigned cv = 0;
+    qualified_type p = transformed(
+        type_table, type_table.parameters(type.unqualified())[i], cv);
+    const struct type &q = type_table[p.unqualified()];
+    if (q.kind != type_kind::dependent)
+        return false;
+    const entity &e = entity_table[q.entity];
+    return e.kind != entity_kind::dependent_member &&
+           static_cast<bool>(e.instantiation);
+}
+
 int semantic_analysis::function_template_order(template_ref f, template_ref g,
                                                size_t arguments, bool &unknown,
                                                bool f_reversed, bool g_reversed,
@@ -578,16 +599,17 @@ int semantic_analysis::function_template_order(template_ref f, template_ref g,
             else if (dependent_types && form.template_template) {
                 entity_index pe =
                     template_parameter_entities[t.first_parameter + i];
-                /* (as below: where the other's parameter is a template
-                   parameter alone, TT<A> deduces nothing from its unique
-                   type and it deduces from TT<A>) */
+                /* [temp.deduct.type]/8: TT<A> is compared with the other's
+                   parameter where that is a template parameter alone or
+                   itself a specialization */
                 template_ref other = f;
                 if (x == f)
                     other = g;
                 for (uint32_t k = 0; k < d.parameter_count; k++)
                     if (may_name_template(types_of[k], pe) &&
                         (f_reversed || g_reversed ||
-                         !template_parameter_alone(other, k)))
+                         (!template_parameter_alone(other, k) &&
+                          !template_specialization_parameter(other, k))))
                         template_used = true;
                 if (whole_type)
                     template_used =

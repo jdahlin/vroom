@@ -764,8 +764,7 @@ int semantic_analysis::deduce_from_base(qualified_type p, qualified_type a,
         ar.kind == type_kind::enumeration || ar.kind == type_kind::pointer ||
         ar.kind == type_kind::pointer_to_member || is_vector_kind(ar.kind))
         return 0;
-    if (ar.kind != type_kind::class_type ||
-        template_template_parameter(specialized_template(pr.entity)))
+    if (ar.kind != type_kind::class_type)
         return -1;
     /* (a class declared and not defined is no derived class here; a
        specialization's bases are known once it is complete,
