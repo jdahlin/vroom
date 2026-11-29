@@ -867,11 +867,21 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
        non-placement form of an object; the call, whose argument is the
        allocated pointer, is the node's `first` (the lowering runs it while
        unwinding) */
-    if (value.node && !array && !placement && !over_aligned) {
+    /* an array's: only where its elements' initialization may throw; its
+       size is not known to the unwinding code, so only an unsized one */
+    if (value.node && !placement && !over_aligned && (!array || c)) {
         entity_index deallocation = 0;
         bool sized = false;
-        VTRY_SET(r, usual_deallocation(n, c, global, false, deallocation, sized,
-                                       false, false, false, false, true));
+        /* (an array's cookie, if any, selects between the two forms as for
+           delete[]) */
+        VTRY_SET(r, usual_deallocation(n, c, global, array, deallocation, sized,
+                                       false, array && cookie != 0, false,
+                                       false, true));
+        /* without a cookie a runtime count is not recoverable while
+           unwinding: no call (the storage is not freed) */
+        if (array && sized && !cookie &&
+            semantics[element_count.node].kind != semantic_kind::constant)
+            return analysis_result::well_formed;
         expression_meaning freed;
         freed.type =
             qualified_type::make(type_table.pointer_to(qualified_type::make(
@@ -882,9 +892,26 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
         freed.node = expression_node(semantic_kind::allocated, freed, at);
         owned_array<expression_meaning> release;
         release.append(freed);
-        if (sized)
+        if (sized && array && cookie) {
+            /* [expr.delete]/11: the array's size and cookie, from the count
+               the cookie holds */
+            expression_meaning held;
+            held.type = qualified_type::make(
+                type_table.fundamental(fundamental_type::unsigned_long_int),
+                cv_none);
+            held.category = value_category::prvalue;
+            held.evaluation = constness::not_constant;
+            expression_meaning bytes = held;
+            bytes.node = expression_node(
+                semantic_kind::array_size, bytes, at,
+                expression_node(semantic_kind::array_count, held, at));
+            semantics[bytes.node].value = size;
+            semantics[bytes.node].d = static_cast<uint32_t>(cookie);
+            release.append(bytes);
+        } else if (sized) {
             release.append(integer_constant(fundamental_type::unsigned_long_int,
                                             size, at));
+        }
         expression_meaning release_call;
         VTRY_SET(r, call_function(n, at, deallocation, release, release_call));
         semantics[m.node].first = release_call.node;

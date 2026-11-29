@@ -86,7 +86,8 @@ void c_lowering::static_initialization(entity_index e, uint32_t init,
                                        owned_array<uint32_t> &out,
                                        token_index at)
 {
-    collection k = collect();
+    /* (in a function's block, where [except.ctor]/3's guards go) */
+    collection k = collect(in_function);
     owned_array<uint32_t> after;
     uint32_t list = init;
     if (list && node(list).kind == semantic_kind::bind_reference)

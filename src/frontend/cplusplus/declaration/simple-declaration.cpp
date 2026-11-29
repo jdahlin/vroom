@@ -1634,13 +1634,10 @@ analysis_result semantic_analysis::default_initialize_variable(
         !trivial_defaulted_default_constructor(record)) {
         /* [dcl.init]/7.2: "If T is an array type, each element is
            default-initialized": one element's construction, which the
-           lowering repeats for each, first to last, in an automatic
-           array of one dimension */
-        /* (one of static storage duration of any dimension) */
+           lowering repeats for each, first to last, the elements of an
+           array of arrays as one sequence ([dcl.array]/6) */
         const struct type array = type_table[type.unqualified()];
-        if (!(object == type) &&
-            (!array.bound_known || !array.bound ||
-             (entity_table[e].automatic && !(array.operand == object))))
+        if (!(object == type) && (!array.bound_known || !array.bound))
             return not_supported_because(declaration, "dcl.init",
                                          "default construction of this array");
         owned_array<expression_meaning> none;

@@ -488,6 +488,26 @@ class c_lowering
     /* (parallel to them: the function takes a base object destructor's
        sub-VTT too) */
     owned_array<uint8_t> unwind_with_vtt;
+    /* (parallel: the elements of the array destroyed, 0 for one object) */
+    owned_array<uint64_t> unwind_counts;
+    /* [except.ctor]/3 for an array part way through its initialization: the
+       guard of a pair, the first element and how many are built, which
+       partial_array_set stores before each element's initialization */
+    struct partial_array {
+        uint32_t pair = 0, guard = 0;
+        ast_qualified_type array{};
+    };
+    /* the unwind_counts value of that function */
+    static constexpr uint64_t counted_at_run_time = UINT64_MAX;
+    partial_array partial_array_cleanup(qualified_type element, token_index at,
+                                        owned_array<uint32_t> &declarations);
+    uint32_t partial_array_set(const partial_array &p, uint32_t first,
+                               uint32_t count);
+    uint32_t partial_unwind_function(entity_index destructor,
+                                     qualified_type element, token_index at);
+    uint32_t cleanup_body(uint32_t f, uint32_t g, uint32_t statement);
+    /* the member array whose array_loop is being lowered */
+    partial_array member_array;
     uint32_t throw_expression(const semantic_node &n);
     uint32_t exception_object(const semantic_node &n);
     uint32_t try_statement(const semantic_node &n);
@@ -551,7 +571,8 @@ class c_lowering
     uint32_t each_element(uint32_t s, ast_qualified_type array,
                           ast_qualified_type element, uint64_t bound,
                           bool reverse, entity_index e, token_index at,
-                          const semantic_node *construct = nullptr);
+                          const semantic_node *construct = nullptr,
+                          qualified_type built_type = qualified_type());
 
     /* declaring every function's symbol, which uses none */
     bool declaring_symbols = false;
@@ -744,7 +765,8 @@ class c_lowering
        the node each of new_object or delete_object lowers */
     uint32_t element_loop(uint32_t first, ast_qualified_type object,
                           ast_qualified_type size, uint32_t count, bool reverse,
-                          uint32_t each);
+                          uint32_t each,
+                          qualified_type built_type = qualified_type());
     uint32_t held_value(uint32_t value, ast_qualified_type t,
                         owned_array<uint32_t> &items);
     uint32_t new_object(const semantic_node &n);
@@ -813,7 +835,6 @@ class c_lowering
     /* ... of a variable of static storage being initialized: its array
        has static storage too */
     const semantic_node *static_backing = nullptr;
-    owned_array<uint32_t> *kept_element_guards = nullptr;
     uint32_t reference_temporary_symbol(ast_qualified_type t, token_index at);
     uint32_t static_array(uint32_t n);
     /* [basic.stc.static]: the namespace-scope variable whose dynamic

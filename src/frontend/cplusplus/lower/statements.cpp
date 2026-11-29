@@ -164,7 +164,7 @@ void c_lowering::initialized_variable(const semantic_node &n,
         r.symbol = symbol(e, n.at);
         r.object_type = x.type;
         r.owner = e;
-        if (x.automatic && element_count(x.type, object) == 0)
+        if (x.automatic)
             r.guard = guard_object(r.symbol, x.type, destructor, n.at, out);
         live.append(r);
     }
@@ -785,7 +785,27 @@ uint32_t c_lowering::array_loop(const semantic_node &n)
     uint32_t i = c_local(c, index_type);
     uint32_t enclosing = array_index_symbol;
     array_index_symbol = i;
+    partial_array elements = member_array;
+    member_array = partial_array();
+    uint32_t built = 0;
+    if (elements.guard) {
+        /* the elements before this one are built */
+        const semantic_node &each = node(node(n.a).a);
+        uint32_t lvalue = expression(each.a);
+        if (!lvalue)
+            return 0;
+        ast_qualified_type pointer = pointer_to(type(each.type, each.at));
+        uint32_t first = make(
+            AST_NODE_BINARY, pointer, address_of(lvalue, pointer),
+            to_ptrdiff(c_variable(c, i, index_type)), 0, LEX_TOKEN_MINUS, 0);
+        built = c_statement(c, partial_array_set(elements, first,
+                                                 c_variable(c, i, index_type)));
+    }
     uint32_t body = statement(n.a);
+    if (built && body) {
+        uint32_t both[2] = {built, body};
+        body = block(both, 2);
+    }
     array_index_symbol = enclosing;
     if (!body)
         return 0;
