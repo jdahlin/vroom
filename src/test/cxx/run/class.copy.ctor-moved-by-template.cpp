@@ -6,13 +6,14 @@ template <class T> struct Arr {
     T *p = nullptr;
     int n = 0;
     Arr() = default;
+    ~Arr() {} // not trivially copyable, as with a unique_ptr member
     Arr(T *q, int m) : p(q), n(m) {}
     Arr(const Arr &) = delete;
     Arr &operator=(const Arr &) = delete;
     template <class U> requires conv<U, T> Arr(Arr<U> &&o) { *this = static_cast<Arr<U> &&>(o); }
     template <class U> requires conv<U, T> Arr &operator=(Arr<U> &&o) { p = o.p; n = o.n; o.p = nullptr; o.n = 0; return *this; }
 };
-struct Holder { Arr<int> a; int tag = 0; };
+struct Holder { Arr<int> a; int tag; };
 static int x[3] = {1, 2, 3};
 Holder make() { Holder h; h.a = Arr<int>(x, 3); h.tag = 4; return h; }
 int main()
