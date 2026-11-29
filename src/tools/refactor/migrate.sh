@@ -27,6 +27,7 @@ step() {
 	case $1 in
 	patch) git am -q --3way "$here/patches/$2" ;;
 	tidy | rewrite) bench/refactor.py "$1" "$2" src "$H" $opts ${NOSYM:+--no-symbols} --title "$3" --reason "$4" ${5:+--enforce "$5"} ;;
+	script) bench/refactor.py script "$2" -j "${JOBS:-8}" --modes "${MODES:-c0,c2,x2}" --commit --title "$3" --reason "$4" ${5:+--enforce "$5"} ;;
 	namespace)
 		# the declarations of the tree as it is now, the module's map, then
 		# the renames and the wrap as one checked commit
@@ -205,6 +206,16 @@ VCLEANUP() keep their names, since cleanup() takes a plain identifier.
 Symbols change only by utils:: and the map's renames, which the check
 verifies." \
 	"custom-module-namespace-function,custom-module-namespace-type,readability-identifier-naming"
+
+step script defines.py \
+	"Use constexpr constants instead of #define for literal values" \
+	"A #define has no type or scope and the compiler and debugger never see
+its name (PLAN-cxx-style 2.4, Core Guidelines ES.31).  An object-like
+macro whose value is an expression of literals becomes constexpr auto,
+so it keeps the literal's type; only where the preprocessor does not
+read the name (#if, ##, #), no assembly or C file names it, and it is not
+in the twice-compiled walker." \
+	"cppcoreguidelines-macro-usage"
 
 # if/else changes the compiler's inlining, so no symbol comparison; the outputs
 # still must be identical

@@ -252,6 +252,34 @@ def rename_in_tests(mapping):
                         f.write(new)
 
 
+def script(args):
+    """A rewrite a script of src/tools/refactor makes (its name is args.checks):
+    the same base build, formatting, check, enforcement and commit."""
+    if changed_files():
+        sys.exit('refactor: the tree has uncommitted changes: commit or set them aside first')
+    make(BASE, args.jobs)
+    must([f'{SRC}/tools/refactor/{args.checks}'], cwd=R)
+    touched = changed_files()
+    if not touched:
+        sys.exit('refactor: the script changed nothing')
+    must([tool('git-clang-format'), '-f', '--'] + touched, cwd=R)
+    args.no_symbols = True
+    check(args, {})
+    if args.enforce:
+        enforce(args.enforce, args.jobs)
+    if args.commit:
+        why = ''
+        if args.reason:
+            why = args.reason.strip() + '\n\n'
+        msg = (f'{args.title or args.checks}\n\n{why}Made by src/tools/refactor/{args.checks} '
+               f'(src/tools/refactor/migrate.sh).\nCo-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>\n')
+        for attempt in range(4):
+            if run(['git', 'commit', '-q', '-a', '-m', msg], cwd=R).returncode == 0:
+                break
+        else:
+            sys.exit('refactor: git commit failed four times (the pre-commit hook)')
+
+
 def tidy(args):
     if changed_files() and not args.dry_run:
         sys.exit('refactor: the tree has uncommitted changes: commit or set them aside first')
@@ -428,15 +456,23 @@ def main():
         p.add_argument('--enforce', help="checks that hold the step's result (.clang-tidy, the lint baseline)")
         p.add_argument('--title', help='the commit message title')
         p.add_argument('--then', help='a shell command run after the edits, before formatting')
+    x = sub.add_parser('script', help='a script of src/tools/refactor as the rewrite')
+    x.add_argument('checks', metavar='script')
+    x.add_argument('--enforce')
+    x.add_argument('--reason')
+    x.add_argument('--title')
+    x.add_argument('--commit', action='store_true')
     c = sub.add_parser('check')
-    for p in (t, w, c):
+    for p in (t, w, c, x):
         p.add_argument('--rename-map', help='OLD NEW per line: renames the check expects (default: from the fixes)')
         p.add_argument('--no-symbols', action='store_true', help='do not compare the defined symbols')
         p.add_argument('--namespace', action='append', help='symbols may gain this NS:: (a module wrapped in it)')
         p.add_argument('-j', '--jobs', type=int, default=os.cpu_count())
         p.add_argument('--modes', help='vcc-same.py modes (default all)')
     args = ap.parse_args()
-    if args.cmd in ('tidy', 'rewrite'):
+    if args.cmd == 'script':
+        script(args)
+    elif args.cmd in ('tidy', 'rewrite'):
         tidy(args)
     else:
         if not os.path.exists(f'{BASE}/vpp'):
