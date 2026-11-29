@@ -178,6 +178,13 @@ bool c_lowering::definition_body(entity_index e, uint32_t s, int variant)
 bool c_lowering::function_definition_or_drop(entity_index e)
 {
     const entity &x = analysis.entity_table[e];
+    /* [dcl.constexpr]/2, [expr.const]/13: an immediate function has no code,
+       its calls are its values: a member template's specialization is not
+       lowered though used, nor are the immediate calls in its body, which
+       are none of them immediate invocations.  (A virtual one's table entry
+       would name it.) */
+    if (x.kind == entity_kind::function && x.immediate && !x.virtual_)
+        return true;
     bool instantiated_member =
         x.enclosing &&
         analysis.entity_table[x.enclosing].kind == entity_kind::class_type &&
