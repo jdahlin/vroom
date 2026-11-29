@@ -3691,6 +3691,9 @@ semantic_analysis::static_member_initializer(SyntaxRef declarator,
         s.constexpr_ &&
         (record.kind == type_kind::class_type ||
          record.kind == type_kind::array || record.kind == type_kind::pointer);
+    /* std::nullptr_t, a scalar type ([basic.types.general]/9) */
+    const bool constexpr_null =
+        s.constexpr_ && fundamental_of(type) == fundamental_type::std_nullptr_t;
     const bool constexpr_reference =
         s.constexpr_ && (record.kind == type_kind::lvalue_reference ||
                          record.kind == type_kind::rvalue_reference);
@@ -3731,7 +3734,8 @@ semantic_analysis::static_member_initializer(SyntaxRef declarator,
     }
     if (!constexpr_reference &&
         (!(cv & cv_const) || (cv & cv_volatile) ||
-         (!integral_or_enumeration && !constexpr_floating && !constexpr_class)))
+         (!integral_or_enumeration && !constexpr_floating && !constexpr_class &&
+          !constexpr_null)))
         return not_supported_because(
             declarator, "class.static.data",
             "an in-class initializer of a static data member of a non-const, "
