@@ -264,6 +264,7 @@ struct as_context {
         coff_symbol_definition; /* COFF: the symbol of the open .def, 0 none */
     int x64_lock_prefix,
         x64_operand_size; /* x86: "lock insn" on one line (after 0x66, as MC); the operation's size (a constant immediate is taken at it) */
+    int x64_high_byte;    /* x86: the instruction names ah..bh (4..7), else 0 */
     char messages
         [4096]; /* the errors so far, one per line group (clang goes on after one) */
     uint32_t message_length, error_count;

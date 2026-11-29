@@ -684,6 +684,14 @@ VPRIV int x64_emit(as_context *a, XForm *f)
     } else {
         if (f->rep)
             *out++ = (uint8_t)f->rep;
+        /* with a REX prefix the encodings of ah..bh mean spl..dil */
+        if (a->x64_high_byte && (rex != 0x40 || f->rex8)) {
+            static const char *const names[4] = {"ah", "ch", "dh", "bh"};
+            return as_error_report(a,
+                                   "can't encode '%s' in an instruction "
+                                   "requiring a REX prefix",
+                                   names[a->x64_high_byte - 4]);
+        }
         if (rex != 0x40 || f->rex8)
             *out++ = (uint8_t)rex;
         for (auto entry : vspan(f->op, f->nop))
@@ -1210,6 +1218,10 @@ int as_x64_insn(as_context *a, char *mn, XOp *o, int nops)
     if (a->dwarf_row_is_pending)
         as_dwarf_row_emit(a);
     a->x64_operand_size = 0;
+    a->x64_high_byte = 0;
+    for (auto &xop : vspan(o, nops))
+        if (xop.kind == XK_REG && xop.cls == XR_GPR && xop.hi8)
+            a->x64_high_byte = xop.reg;
     int scalar = x64_scalar_sized(a, mn, o, nops);
     if (scalar != X64_NEXT)
         return scalar;
