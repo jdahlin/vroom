@@ -8099,6 +8099,11 @@ class semantic_analysis
     {
         return variable_template_of(held) != 0;
     }
+    /* ... or a class template */
+    bool names_class_template(entity_index held) const
+    {
+        return class_template_of(held) != 0;
+    }
     /* whether type t names a template parameter (is dependent) */
     bool type_depends_on_template_parameter(qualified_type t) const
     {

@@ -636,6 +636,55 @@ itanium_mangler::template_id_of_written(SyntaxElement expression)
     return form::none;
 }
 
+entity_index
+itanium_mangler::deduced_template_of_written(SyntaxElement type) const
+{
+    SyntaxElement inner = type;
+    SyntaxElement qualifier;
+    while (inner.is_node()) {
+        if (inner.size() == 1) {
+            inner = inner[0];
+            continue;
+        }
+        if (inner.size() != 2 ||
+            !inner[0].is(syntax_kind::nested_name_specifier))
+            return 0;
+        qualifier = inner[0];
+        inner = inner[1];
+    }
+    if (!inner.is_identifier())
+        return 0;
+    entity_index scope = analysis.entity_table[encoding_template].enclosing;
+    entity_index named = 0;
+    if (!qualifier) {
+        named = analysis.constraint_name(scope, inner.token());
+    } else {
+        /* namespace names alone, each followed by :: */
+        if (qualifier.size() % 2)
+            return 0;
+        for (uint32_t i = 0; i < qualifier.size(); i += 2) {
+            SyntaxElement part = qualifier[i];
+            while (part.is_node() && part.size() == 1)
+                part = part[0];
+            if (!part.is_token() || !part.is_identifier())
+                return 0;
+            if (!i)
+                named = analysis.constraint_name(scope, part.token());
+            else
+                named = analysis.entity_table.find(
+                    named, analysis.token_identifier(part.token()));
+            if (!named || analysis.entity_table[named].kind !=
+                              entity_kind::namespace_entity)
+                return 0;
+        }
+        named = analysis.entity_table.find(
+            named, analysis.token_identifier(inner.token()));
+    }
+    if (!named || !analysis.names_class_template(named))
+        return 0;
+    return named;
+}
+
 /* [abi:expressions] the casts and the explicit type conversions, ( type-id ) e, the named casts, T(e), T{e}, T() */
 itanium_mangler::form itanium_mangler::cast_of_written(SyntaxElement expression)
 {
@@ -704,10 +753,21 @@ itanium_mangler::form itanium_mangler::cast_of_written(SyntaxElement expression)
         expression[3].is(preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
         qualified_type operand;
         fundamental_type keyword_type = fundamental_type::none;
-        if (type_of_written_operand(expression[0], operand, keyword_type)) {
+        entity_index deduced = 0;
+        bool typed =
+            type_of_written_operand(expression[0], operand, keyword_type);
+        if (!typed)
+            deduced = deduced_template_of_written(expression[0]);
+        if (typed || deduced) {
             enc.write(terminal::cv_cast);
-            if (!type_operand_of_written(expression[0]))
+            /* [abi:expressions] a deduced class type: its template's name
+               as the <type> */
+            if (deduced) {
+                if (!template_template_arg(deduced, 0))
+                    return written_form(false);
+            } else if (!type_operand_of_written(expression[0])) {
                 return written_form(false);
+            }
             owned_array<SyntaxElement> arguments;
             for (auto argument :
                  expression[2].items(syntax_kind::initializer_list))
@@ -772,6 +832,23 @@ itanium_mangler::form itanium_mangler::cast_of_written(SyntaxElement expression)
         enc.write(terminal::underscore);
         enc.write(terminal::E_end);
         return written_form(true);
+    }
+
+    /* V{x, y} of a deduced class type: tl <template name>
+       <braced-expression>* E */
+    if (expression.is(syntax_kind::postfix_expression) &&
+        expression.size() == 2 &&
+        expression[1].is(syntax_kind::braced_init_list)) {
+        if (entity_index deduced = deduced_template_of_written(expression[0])) {
+            enc.write(terminal::tl_braced_cast);
+            if (!template_template_arg(deduced, 0))
+                return written_form(false);
+            if (expression[1].size() > 2 &&
+                !expression_list_of_written(expression[1][1]))
+                return written_form(false);
+            enc.write(terminal::E_end);
+            return written_form(true);
+        }
     }
 
     /* S<A>{x, y}: tl <type> <braced-expression>* E */

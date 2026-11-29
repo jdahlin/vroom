@@ -471,6 +471,9 @@ class itanium_mangler
     bool template_arg(entity_index c, uint32_t i, uint32_t element);
     bool template_arg_of(entity_index c, uint32_t i, uint32_t element);
     bool template_template_arg(entity_index t, uint32_t parameter);
+    /* the class template a functional cast's type names for deduction
+       (V(a), ns::V{a}), 0 if it names none */
+    entity_index deduced_template_of_written(SyntaxElement type) const;
     void template_template_param_decl(entity_index parameter);
     bool own_pack_expansion(qualified_type pattern);
     bool constrained_parameter_decl(entity_index t, SyntaxRef q);
