@@ -5434,8 +5434,8 @@ int walk_condition_fold_t(codegen_context *e, uint32_t n)
         return v != 0;
     if (e->unit->options->no_builtin)
         return -1;
-    for (unsigned i = 0; i < CC_DISABLED_BUILTIN_WORDS; i++)
-        if (e->unit->options->disabled_builtins[i])
+    for (auto disabled_builtin : e->unit->options->disabled_builtins)
+        if (disabled_builtin)
             return -1;
     return codegen_condition_fold(e, n);
 }
@@ -5749,7 +5749,7 @@ VPRIV __attribute__((unused)) void walk_value_free(codegen_context *e,
     return walk_value_free_t<x64_walk_target>(e, v);
 }
 
-static __attribute__((unused)) codegen_value walk_value_from_register(int r)
+VPRIV codegen_value walk_value_from_register(int r)
 {
     return walk_value_from_register_t<x64_walk_target>(r);
 }

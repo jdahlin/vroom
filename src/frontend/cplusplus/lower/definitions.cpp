@@ -612,11 +612,11 @@ bool c_lowering::lower_waiting_functions()
     scoped_value<bool> waiting(lowering_waiting, true);
     for (bool progress = true; progress;) {
         progress = false;
-        for (size_t i = 0; i < waiting_functions.size(); i++) {
-            entity_index e = waiting_functions[i];
+        for (auto &waiting_function : waiting_functions) {
+            entity_index e = waiting_function;
             if (!e || !used_symbols[e])
                 continue;
-            waiting_functions[i] = 0;
+            waiting_function = 0;
             is_waiting[e] = 0;
             progress = true;
             if (!function_definition_or_drop(e))

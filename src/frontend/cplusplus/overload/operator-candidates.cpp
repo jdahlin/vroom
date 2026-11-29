@@ -107,7 +107,7 @@ bool semantic_analysis::builtin_comparison_beats_all(
    function ([class.conv.fct]/2) is no implicit conversion of a built-in
    candidate's parameter ([over.best.ics]), unless explicit_counts */
 bool semantic_analysis::converts_to_non_class(entity_index c,
-                                              bool explicit_counts) const
+                                              bool explicit_counts)
 {
     if (entity_table[c].kind != entity_kind::class_type)
         return true;
@@ -126,8 +126,12 @@ bool semantic_analysis::converts_to_non_class(entity_index c,
             return true;
     for (entity_index f = own_conversion_functions(c); f;
          f = entity_table[f].details().next_overload) {
-        if (!entity_table[f].conversion_function)
-            return true;
+        if (!entity_table[f].conversion_function) {
+            if (explicit_counts || !member_function_template_of(f) ||
+                implicit_conversion_template(f))
+                return true;
+            continue;
+        }
         if (entity_table[f].explicit_ && !explicit_counts)
             continue;
         qualified_type to = conversion_function_result(f).type;
@@ -1006,6 +1010,18 @@ analysis_result semantic_analysis::overloaded_operator(
                         n, "over.built",
                         "a built-in operator on a class whose conversion "
                         "functions are unknown");
+                /* [over.built]'s operands are converted implicitly: no
+                   explicit conversion function or template takes part
+                   ([over.match.oper], [class.conv.fct]/2), and a class with
+                   none else has no built-in candidate (view_interface's
+                   explicit operator bool template) */
+                bool implicit =
+                    !templates.empty() &&
+                    has_implicit_conversion_function_templates(ot.entity);
+                for (entity_index f : fns)
+                    implicit = implicit || !entity_table[f].explicit_;
+                if (!implicit && (!fns.empty() || !templates.empty()))
+                    return analysis_result::well_formed;
                 /* [temp.deduct.conv]: conversion function templates alone
                    convert to the pointer type of a comparison's other
                    operand, whose built-in candidate is then exact */
@@ -1141,7 +1157,25 @@ analysis_result semantic_analysis::overloaded_operator(
                 qualified_type p =
                     type_table.parameters(k.type.unqualified())[0];
                 const struct type &ref = type_table[p.unqualified()];
-                if (ref.kind == type_kind::rvalue_reference ||
+                /* [class.copy.assign]/4: where an implicit move
+                   assignment operator is declared, its C&& ties with a
+                   specialization's for an rvalue of the class and, no
+                   template, wins ([over.match.best]/2.4) */
+                const entity &x = entity_table[c];
+                bool implicit_move =
+                    !x.defaulted_copy_assignment &&
+                    !x.defaulted_copy_constructor &&
+                    !declares_copy_constructor(c) &&
+                    !(x.details().destructor &&
+                      !entity_table[x.details().destructor].implicit);
+                bool rvalue_operand =
+                    operands.size() == 2 &&
+                    operands[1].category != value_category::lvalue &&
+                    operands[1].type.unqualified() ==
+                        operands[0].type.unqualified();
+                if ((ref.kind == type_kind::rvalue_reference &&
+                     !(implicit_move && rvalue_operand &&
+                       assigned_bitwise(c))) ||
                     (ref.kind == type_kind::lvalue_reference &&
                      !(ref.operand.cv() & cv_const)) ||
                     !assigned_bitwise(c))
@@ -1284,6 +1318,14 @@ analysis_result semantic_analysis::overloaded_operator(
                              ref.operand.unqualified() ==
                                  operands[0].type.unqualified() &&
                              ref.operand.cv() == cv_const))
+                            continue;
+                        /* (an rvalue: the implicit C&& is as good as a
+                           forwarding reference's C&&, and no template) */
+                        if (ref.kind == type_kind::rvalue_reference &&
+                            ref.operand.unqualified() ==
+                                operands[0].type.unqualified() &&
+                            ref.operand.cv() == cv_none &&
+                            operands[1].category != value_category::lvalue)
                             continue;
                     }
                     others.append(k);

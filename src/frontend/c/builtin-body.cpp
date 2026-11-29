@@ -84,9 +84,8 @@ CC_PRIVATE const cc_body_binding *cc_builtin_body_find(const cc *c,
 {
     if (!b->body)
         return NULL;
-    for (size_t i = 0; i < sizeof cc_body_bindings / sizeof *cc_body_bindings;
-         i++) {
-        const cc_body_binding *k = &cc_body_bindings[i];
+    for (const auto &entry : cc_body_bindings) {
+        const cc_body_binding *k = &entry;
 
         if (strcmp(k->spelling, b->name))
             continue;
@@ -389,9 +388,8 @@ uint32_t cc_x86_header_call_build(cc *c, const char *name, size_t length,
 
     if (!CC_X86_64(c) || length < 7 || name[0] != '_')
         return 0;
-    for (size_t i = 0;
-         i < sizeof cc_x86_header_bodies / sizeof *cc_x86_header_bodies; i++) {
-        const cc_x86_header_body *b = &cc_x86_header_bodies[i];
+    for (const auto &body : cc_x86_header_bodies) {
+        const cc_x86_header_body *b = &body;
 
         if (strlen(b->name) == length && !memcmp(b->name, name, length)) {
             k = b;

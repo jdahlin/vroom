@@ -415,17 +415,16 @@ CC_PRIVATE void cc_field_uses_finish(cc *c)
         const char *names[2] = {u->sel[i].star ? NULL : u->sel[i].field,
                                 u->sel[i].neu};
 
-        for (int k = 0; k < 2; k++) {
+        for (auto &name : names) {
             bool dup = false;
 
-            if (!names[k])
+            if (!name)
                 continue;
             for (uint32_t j = 0; j < i; j++)
-                dup |=
-                    (!u->sel[j].star && !strcmp(u->sel[j].field, names[k])) ||
-                    (u->sel[j].neu && !strcmp(u->sel[j].neu, names[k]));
-            if (!dup && pp_macro_id_is_defined(c->p, vintern_cstr(names[k])))
-                fu_printf(u, "macro\t%s\n", names[k]);
+                dup |= (!u->sel[j].star && !strcmp(u->sel[j].field, name)) ||
+                       (u->sel[j].neu && !strcmp(u->sel[j].neu, name));
+            if (!dup && pp_macro_id_is_defined(c->p, vintern_cstr(name)))
+                fu_printf(u, "macro\t%s\n", name);
         }
     }
 out:

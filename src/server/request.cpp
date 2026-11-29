@@ -86,9 +86,9 @@ VPRIV bool vccd_request_receive(struct vccd_worker *w, int conn,
     }
     if (bad || nfd != 3 || (m.msg_flags & MSG_CTRUNC) ||
         got != (ssize_t)sizeof(*h)) {
-        for (int i = 0; i < 3; i++)
-            if (r->fds[i] >= 0)
-                close(r->fds[i]), r->fds[i] = -1;
+        for (int &fd : r->fds)
+            if (fd >= 0)
+                close(fd), fd = -1;
         return false;
     }
     if (h->magic != VCCD_PROTOCOL_MAGIC ||

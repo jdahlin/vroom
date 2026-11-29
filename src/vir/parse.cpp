@@ -1329,12 +1329,12 @@ static void vir_parse_flags(vir_parse_state *p, vir_insn *in)
                 VIR_PARSE_ERROR(p, t, "`tag` is not allowed on %s", oi->name);
             continue;
         }
-        for (size_t i = 0; i < sizeof(F) / sizeof(F[0]); i++)
-            if (vir_parse_token_is_identifier(t, F[i].n)) {
-                if (F[i].low && vir_parse_form_has_low_bit_fields(oi->form))
+        for (auto entry : F)
+            if (vir_parse_token_is_identifier(t, entry.n)) {
+                if (entry.low && vir_parse_form_has_low_bit_fields(oi->form))
                     VIR_PARSE_ERROR(p, t, "flag `%s` is not allowed on %s",
-                                    F[i].n, oi->name);
-                in->flags |= F[i].bit;
+                                    entry.n, oi->name);
+                in->flags |= entry.bit;
                 p->position++;
                 found = true;
                 break;
