@@ -828,6 +828,8 @@ analysis_result semantic_analysis::special_member_declarator(
     function_cv = 0;
     in_member_declarator = true;
     function_parameters.clear();
+    scoped_value<bool> deferral(enable_if_deferral_allowed, true);
+    scoped_value<uint32_t> deferred(enable_ifs_deferred, 0);
     analysis_result r = declarator(declaration, d, type, m);
     in_member_declarator = false;
     if (r != analysis_result::well_formed)
@@ -874,9 +876,9 @@ analysis_result semantic_analysis::special_member_declarator(
                                    "volatile",
                                    "class.ctor");
     const struct type &f = type_table[type.unqualified()];
-    if (f.variadic)
+    if (f.variadic && m.destructor)
         return not_supported_because(declaration, "dcl.fct",
-                                     "a variadic constructor or destructor");
+                                     "a variadic destructor");
     checked_span<const qualified_type> parameters =
         type_table.parameters(type.unqualified());
     /* [over.load]/2: constructors whose trailing requires-clauses differ
@@ -984,8 +986,11 @@ analysis_result semantic_analysis::special_member_declarator(
     if (m.id)
         used(m.id, c);
     /* [ext:gnu_attributes] its symbol's */
-    x.gnu_flags = m.gnu_flags & (gnu_function_symbol_flags | gnu_enable_if);
-    if (m.enable_if)
+    x.gnu_flags = m.gnu_flags &
+                  (gnu_function_symbol_flags | gnu_enable_if | gnu_unavailable);
+    /* (a condition evaluated per call has no mangled form kept, so the
+       constructor's symbol is refused: all of them or none) */
+    if (m.enable_if && !enable_ifs_deferred)
         x.set(&entity_details::enable_if, m.enable_if);
     x.abi_tag = m.abi_tag;
     x.explicit_ = explicit_specified;
@@ -1002,6 +1007,7 @@ analysis_result semantic_analysis::special_member_declarator(
     if (has_defaults)
         defer_default_arguments(e, declaration, listed);
     diagnose_if_declared(declaration, e);
+    enable_if_declared(declaration, e);
     if (kind == special_member::destructor) {
         entity_table[c].set(&entity_details::destructor, e);
     } else if (!entity_table[c].details().first_constructor) {
@@ -1714,8 +1720,17 @@ analysis_result semantic_analysis::construct(
         /* [over.match.ctor]: each parameter copy-initialized from its
            argument ([expr.call]/7) */
         initialized_value one;
-        if (written_arguments &&
-            (*written_arguments)[i].is(syntax_kind::braced_init_list)) {
+        if (i >= p.size()) {
+            /* [expr.call]/12 */
+            if (written_arguments &&
+                (*written_arguments)[i].is(syntax_kind::braced_init_list))
+                return not_supported_because(
+                    at, "expr.call", "a braced list passed for an ellipsis");
+            VTRY(read, operand_value(at, arguments[i]));
+            VTRY(passed, ellipsis_argument(at, arguments[i]));
+            one.node = arguments[i].node;
+        } else if (written_arguments &&
+                   (*written_arguments)[i].is(syntax_kind::braced_init_list)) {
             /* copy-list-initialization, as a call's argument
                ([dcl.init.list]/3.10 for a reference parameter) */
             qualified_type pt = p[i];
