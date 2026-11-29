@@ -469,6 +469,12 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
     /* [dcl.fct.def.delete]/4: = delete on the specialization's first
        declaration; no body to analyse */
     if (deleted_body) {
+        uint32_t first = entity_table[e].first_declaration;
+        if (first && entity_table.declaration(first).node != inner)
+            return ill_formed(n,
+                              "deleted definition shall be the first "
+                              "declaration of the function",
+                              "dcl.fct.def.delete");
         entity_table[e].deleted = true;
         entity_table[e].defined = true;
         return analysis_result::well_formed;

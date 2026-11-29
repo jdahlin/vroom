@@ -3269,7 +3269,14 @@ analysis_result semantic_analysis::template_call(
     }
     /* [dcl.fct.def.delete]/2: the specialization chosen, in a substitution
        (partial ordering by constraints is not followed everywhere) */
-    if (substituting) {
+    /* an explicit specialization declared deleted is that function */
+    bool written_specialization = false;
+    if (specialization && entity_table[specialization].instantiation)
+        written_specialization =
+            instantiations
+                .at_index(entity_table[specialization].instantiation.index())
+                .explicit_specialization;
+    if (substituting || written_specialization) {
         VTRY(deleted, deleted_use(name, specialization));
     }
     analysis_result r = analysis_result::well_formed;
