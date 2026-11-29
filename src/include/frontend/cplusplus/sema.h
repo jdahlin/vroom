@@ -4786,6 +4786,8 @@ class semantic_analysis
     analysis_result gnu_offsetof(SyntaxRef n, expression_meaning &m);
     analysis_result clang_bit_cast(SyntaxRef n, expression_meaning &m);
     analysis_result gnu_va_arg(SyntaxRef n, expression_meaning &m);
+    analysis_result read_through_ellipsis(SyntaxRef n, qualified_type t,
+                                          bool &kept);
     /* ---- ext/gnu/labels-as-values.cpp ---- */
     analysis_result gnu_label_address(SyntaxRef n, expression_meaning &m);
     analysis_result gnu_computed_goto(SyntaxRef n, uint32_t &built);
