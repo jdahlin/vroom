@@ -6811,12 +6811,16 @@ class semantic_analysis
     /* [temp.inst]/4, [temp.point]: the use at declaration d instantiated a
        definition whose argument-dependent error makes it ill-formed */
     void use_ill_formed(SyntaxRef d);
+
+  public:
     /* [ext.clang] clang's C++ library builtins (Builtins.td's std::move,
        std::forward, ...): a call of one is the builtin's, whose definition
        is not instantiated.  resolving_calls counts the overload
        resolutions of calls under way (call): a specialization instantiated
        there is a called function's candidate, not a use of its name */
     bool cxx_library_builtin(entity_index f) const;
+
+  private:
     uint32_t resolving_calls = 0;
     struct resolving_call {
         uint32_t &count;
@@ -7709,6 +7713,8 @@ class semantic_analysis
     record_chains canonical_packs_by_key;
     template_argument make_pack(const template_argument *elements,
                                 uint32_t count);
+    bool pack_base_aggregate(const function_template &record,
+                             ClassSpecifier specifier) const;
     bool deduce_argument(const template_argument &x, const template_argument &y,
                          owned_array<template_argument> &d,
                          owned_array<bool> &set);
