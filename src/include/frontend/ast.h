@@ -50,11 +50,12 @@ enum {
  * the xmm or ymm registers; arm64: q8-q31).  Arguments and results are the C convention's, so only
  * the function's definition differs: a caller that expects less is correct.
  */
-enum ast_preserve : uint8_t {
+enum {
     AST_PRESERVE_NOTHING,
     AST_PRESERVE_MOST,
     AST_PRESERVE_ALL,
 };
+typedef uint8_t ast_preserve; /* an AST_PRESERVE_* (C has no enum base) */
 
 typedef struct attrs { /* the attributes of one declaration */
     x86_features x86_features;

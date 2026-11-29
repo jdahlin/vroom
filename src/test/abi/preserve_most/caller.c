@@ -1,5 +1,7 @@
 /* preserve_most and preserve_all definitions (preserve.h) built by one compiler and called by the
    other: the registers they keep, their results and their arguments */
+/* vcc-skip-win64: vcc refuses preserve_most and preserve_all for x86_64-w64-mingw32 (clang has
+   them with the Win64 callee-saved set), and the trampoline is System V assembly */
 #include <stdio.h>
 #include "preserve.h"
 
