@@ -425,7 +425,12 @@ semantic_analysis::lookup_unqualified(uint32_t name, lookup_filter filter) const
             /* [class.member.lookup]: a class scope's lookup includes its
                bases'; an ambiguous one finds nothing analysis uses */
             bool ambiguous = false;
-            entity_index e = class_member_lookup(s, name, ambiguous);
+            /* (the scope's own binding, a template-parameter's name
+               included: [temp.local]) */
+            require_complete(s);
+            entity_index e = entity_table.find(s, name);
+            if (!e)
+                e = base_member_lookup(s, name, ambiguous);
             /* (a member alias template named as a template of an
                enclosing scope, or of a base, in its own type-id) */
             if (e && locus && entity_table[e].enclosing == s &&

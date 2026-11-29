@@ -120,6 +120,9 @@ struct implementation_defined_behavior {
        clang::musttail: on x86-64 Linux, where Skia's and skcms's stages were
        checked to compile to jumps */
     bool claims_musttail = false;
+    /* [ext:gnu_attributes] whether the target has preserve_most and
+       preserve_all (not Windows x64 or WebAssembly) */
+    bool claims_preserve_most = true;
 
     /* the choices of clang -cc1 -triple aarch64-unknown-linux-gnu -std=... */
     static implementation_defined_behavior for_edition(standard_edition edition,

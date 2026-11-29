@@ -764,13 +764,41 @@ entity_index semantic_analysis::base_step(entity_index c, entity_index base,
  * ambiguous".  A name declared in two bases is ambiguous here even when
  * it is the same static member ([class.member.lookup]/6.2 allows that).
  */
+/*
+ * [temp.local]: whether e, which class scope c binds name to, is a
+ * template-parameter's name bound to its argument (instantiate_class's), not
+ * a member of c: no member lookup finds it.  [temp.local]/6 lets no member of
+ * the template's definition have a parameter's name; an explicit
+ * specialization's may, and is its own member.
+ */
+bool semantic_analysis::names_template_argument(entity_index c, uint32_t name,
+                                                entity_index e) const
+{
+    if (!entity_table[c].instantiation)
+        return false;
+    if (!entity_table[e].argument_bound && entity_table[e].enclosing == c)
+        return false;
+    const instantiation_record &record =
+        instantiations[entity_table[c].instantiation];
+    template_ref of = entity_table[record.template_entity].template_record;
+    if (record.pattern)
+        of = template_ref::from_number(record.pattern);
+    const function_template &t = function_templates[of];
+    for (uint32_t i = 0; i < t.parameter_count; i++)
+        if (entity_table[template_parameter_entities[t.first_parameter + i]]
+                .name == name)
+            return true;
+    return false;
+}
+
 entity_index semantic_analysis::class_member_lookup(entity_index c,
                                                     uint32_t name,
                                                     bool &ambiguous) const
 {
     require_complete(c);
     if (entity_index e = entity_table.find(c, name))
-        return e;
+        if (!names_template_argument(c, name, e))
+            return e;
     return base_member_lookup(c, name, ambiguous);
 }
 

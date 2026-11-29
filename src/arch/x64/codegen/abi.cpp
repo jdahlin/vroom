@@ -241,6 +241,42 @@ static bool x64_abi_type_is_wide_record(cc *c, ast_qualified_type t)
     return true;
 }
 
+/* the registers (bit = register) a System V result of type t is returned in;
+   none for a result in memory or on the x87 stack */
+VPRIV uint32_t x64_abi_result_registers(codegen_context *e,
+                                        ast_qualified_type t)
+{
+    cc *c = e->compile_context;
+
+    if (KIND(c, t) == AST_TYPE_VOID)
+        return 0;
+    uint64_t size = codegen_type_size(c, t);
+
+    if (size > 16) {
+        /* wide vectors, in up to four registers */
+        if (codegen_type_is_vector(c, t))
+            return UINT32_C(0xf) << XMM0;
+        if (x64_abi_type_is_wide_record(c, t))
+            return UINT32_C(1) << XMM0;
+        return 0;
+    }
+    int cls[2] = {X64_ABI_CLASS_NONE, X64_ABI_CLASS_NONE};
+
+    if (!x64_abi_classes_find(c, t, 0, cls))
+        return 0;
+    static const uint8_t general_results[2] = {RAX, RDX};
+    uint32_t registers = 0;
+    int general = 0, vector = 0;
+
+    for (int word : cls) {
+        if (word == X64_ABI_CLASS_INTEGER)
+            registers |= UINT32_C(1) << general_results[general++];
+        else if (word == X64_ABI_CLASS_SSE)
+            registers |= UINT32_C(1) << (XMM0 + vector++);
+    }
+    return registers;
+}
+
 /* the bytes of the widest vector register the features give */
 static uint64_t x64_abi_vector_register_bytes(x86_features features)
 {

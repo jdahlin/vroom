@@ -1027,7 +1027,7 @@ bool semantic_analysis::same_abi_tag(token_index a, token_index b) const
    [[nodiscard]] before libc++'s functions */
 bool semantic_analysis::gnu_or_without_effect(SyntaxRef n) const
 {
-    uint32_t flags = 0;
+    uint64_t flags = 0;
     if (n.is(syntax_kind::attribute_specifier))
         return attributes_as_gnu(n, flags);
     if (!n.is(syntax_kind::attribute_specifier_seq))
@@ -1803,7 +1803,7 @@ analysis_result semantic_analysis::declare_with_initializer(
     uint64_t aligned = m.aligned;
     if (s.aligned > aligned)
         aligned = s.aligned;
-    uint32_t gnu_flags =
+    uint64_t gnu_flags =
         (m.gnu_flags | s.gnu_flags) &
         ~(gnu_aligned | gnu_packed | gnu_mode | gnu_vector_size);
     if (m.mode) {
@@ -1877,9 +1877,10 @@ analysis_result semantic_analysis::declare_with_initializer(
        abi_tag and visibility: checked against the member below; and
        exclude_from_explicit_instantiation and noinline, which only mark
        the member) */
-    uint32_t others =
+    uint64_t others =
         gnu_flags & ~(gnu_abi_tag | gnu_visibility_flags | gnu_always_inline |
-                      gnu_exclude_from_explicit_instantiation | gnu_noinline);
+                      gnu_exclude_from_explicit_instantiation | gnu_noinline |
+                      gnu_preserve_most | gnu_preserve_all);
     if ((aligned && (s.typedef_ || is_function_type)) ||
         ((aligned || others) && (m.qualifier || m.qualified_namespace)) ||
         (gnu_flags && m.qualified_namespace))
@@ -1922,7 +1923,8 @@ analysis_result semantic_analysis::declare_with_initializer(
            member's (V8's ALWAYS_INLINE) */
         if (redeclared == analysis_result::well_formed && last_declared)
             entity_table[last_declared].gnu_flags |=
-                gnu_flags & (gnu_noinline | gnu_always_inline);
+                gnu_flags & (gnu_noinline | gnu_always_inline |
+                             gnu_preserve_most | gnu_preserve_all);
         if (redeclared != analysis_result::well_formed ||
             !added_member_defaults || !last_declared)
             return redeclared;

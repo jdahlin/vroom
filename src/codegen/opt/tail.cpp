@@ -6,7 +6,7 @@
  * VIR finds its own on its instructions (codegen/vir/lowering-driver.cpp).
  *
  * em_tail_caller_ok and em_tail_target_ok are the option and attribute rules (-O1 or more, sibling
- * calls not disabled, not instrumented, no interrupt, error or ifunc function, no attribute that
+ * calls not disabled, not instrumented, no interrupt, preserve_most, error or ifunc function, no attribute that
  * disables tail calls or returns twice, and no setjmp-family target), and em_tail_candidate adds the
  * shape: no variadics, the arguments fit the target's register arguments (maxargs), word-sized
  * integer or pointer types.  The target must separately reject ABI and frame states it cannot do;
@@ -33,6 +33,7 @@ VPRIV bool em_tail_caller_ok(codegen_context *e, uint32_t fn)
            e->unit->options->sibling_calls >= 0 &&
            !e->unit->options->instrument &&
            !codegen_symbol_attributes(e->compile_context, fn)->interrupt &&
+           !codegen_symbol_attributes(e->compile_context, fn)->preserve &&
            !(codegen_symbol_attributes(e->compile_context, fn)->flags &
              (CC_ATTRIBUTE_FLAG_TAIL_DISABLE |
               CC_ATTRIBUTE_FLAG_TAIL_RETURNS_TWICE |

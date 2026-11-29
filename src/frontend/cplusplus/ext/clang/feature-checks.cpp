@@ -304,27 +304,28 @@ bool has_feature(const implementation_defined_behavior &b, const char *name,
     return answer(b, kind, name, length) != 0;
 }
 
-/* clang's calling conventions in which the callee keeps registers: the
-   front end has none of them and refuses a function declared with one, so
-   the answer is 0 and a header takes its portable branch (V8's
-   V8_PRESERVE_MOST) */
-static bool convention_not_had(const char *name, size_t length)
+/* clang's calling conventions vcc does not have: preserve_none anywhere,
+   preserve_most and preserve_all on a target without them
+   (claims_preserve_most), so that a header takes its portable branch */
+static bool convention_not_had(const implementation_defined_behavior &b,
+                               const char *name, size_t length)
 {
-    static const char *const conventions[] = {"preserve_all", "preserve_most",
-                                              "preserve_none"};
     if (length > 7 && !memcmp(name, "clang::", 7))
         name += 7, length -= 7;
-    for (const char *c : conventions)
-        if (strlen(c) == length && !memcmp(c, name, length))
-            return true;
-    return false;
+    if (length == 13 && !memcmp(name, "preserve_none", 13))
+        return true;
+    if (b.claims_preserve_most)
+        return false;
+    if (length == 13 && !memcmp(name, "preserve_most", 13))
+        return true;
+    return length == 12 && !memcmp(name, "preserve_all", 12);
 }
 
 int64_t has_gnu_attribute(const implementation_defined_behavior &b,
                           const char *name, size_t length)
 {
     if (target_without_musttail(b, "musttail", name, length) ||
-        convention_not_had(name, length))
+        convention_not_had(b, name, length))
         return 0;
     return answer(b, check_kind::attribute, name, length);
 }
@@ -400,7 +401,7 @@ int64_t clang_cpp_attribute_value(const implementation_defined_behavior &b,
     if (c_attribute)
         kind = check_kind::c_attribute;
     if (target_without_musttail(b, "clang::musttail", operand, length) ||
-        convention_not_had(operand, length))
+        convention_not_had(b, operand, length))
         return 0;
     return answer(b, kind, operand, length);
 }

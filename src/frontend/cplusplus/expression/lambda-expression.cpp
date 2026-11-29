@@ -725,7 +725,7 @@ analysis_result semantic_analysis::lambda_gnu_attributes(SyntaxRef part)
     analysis_result a = gnu_attribute_specifier(part, g);
     if (a != analysis_result::well_formed)
         return a;
-    uint32_t flags = g.flags;
+    uint64_t flags = g.flags;
     if (g.aligned)
         flags |= gnu_aligned;
     return refuse_unapplied_attributes(part, flags, g.section);

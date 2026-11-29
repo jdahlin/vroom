@@ -1477,6 +1477,21 @@ bool semantic_analysis::copy_argument_candidate(
  * implicitly-declared copy constructor ([class.copy.ctor]/6), which for a
  * class that declares none copies the object's bytes (copies_bytes).
  */
+/* [dcl.init]/8.2: a value-initialization by an X() = default that is not
+   public, an entity for its access, zero-initializes the object first (op 1):
+   it is not user-provided */
+void semantic_analysis::mark_value_initialization(uint32_t node)
+{
+    semantic_node &made = semantics[node];
+    if (made.kind != semantic_kind::construct || made.count)
+        return;
+    const entity &chosen = entity_table[made.entity_b()];
+    if (chosen.implicit &&
+        entity_table[chosen.enclosing].defaulted_default_constructor &&
+        !type_table[chosen.type.unqualified()].parameter_count)
+        made.op = 1;
+}
+
 analysis_result semantic_analysis::construct(
     SyntaxRef at, qualified_type type,
     owned_array<expression_meaning> &arguments, uint32_t object,
@@ -2304,6 +2319,8 @@ semantic_analysis::ctor_initializer(SyntaxElement list, uint32_t &built,
                 constructing_base = false;
                 if (r != analysis_result::well_formed)
                     return r;
+                if (arguments.empty())
+                    mark_value_initialization(value.node);
                 if (semantics[value.node].kind != semantic_kind::construct) {
                     /* [class.copy.ctor]/14: the implicit copy constructor of a
                    class that copies its bytes (construct gave the
@@ -4689,6 +4706,8 @@ analysis_result semantic_analysis::class_direct_initialization(
         }
     } else {
         r = construct(n, type, arguments, 0, value, false, written_arguments);
+        if (r == analysis_result::well_formed && arguments.empty())
+            mark_value_initialization(value.node);
     }
     if (r == analysis_result::well_formed)
         class_prvalue(type, value.evaluation, value.node, m);

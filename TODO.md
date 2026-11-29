@@ -635,12 +635,15 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
 ## Tier 3: features general C needs
 
 ### Codegen (`emit.c`)
-- [ ] **`preserve_most`, `preserve_all`, `preserve_none`.**  C ignores the
-  attributes (a caller built by clang would find registers clobbered) and
-  answers `__has_attribute` as clang; C++ refuses them and answers 0, so
-  headers take their portable branch (V8's `V8_PRESERVE_MOST`; a link of
-  vcc's objects with clang's then disagrees on those functions).
-  *Validate:* `bench/vcc-abi.py` cases with the attributes pass both ways.
+- [ ] **`preserve_none`; `preserve_most` and `preserve_all` on Windows x64.**
+  `preserve_most` and `preserve_all` are the function definition's (arm64 and
+  x86-64 System V save the registers clang does; a call is compiled as any
+  other, which a caller may).  `preserve_none` passes arguments in other
+  registers: both front ends refuse it and answer `__has_attribute` 0, as for
+  the other two on Windows x64 and WebAssembly.  The attribute is not part of
+  the function type, so a pointer of one convention to a function of the other
+  is not diagnosed, and a caller does not keep values in the kept registers.
+  *Validate:* `bench/vcc-abi.py preserve` (`preserve_most`, done).
 - [ ] **Windows x64: packed boolean vectors at calls** [C].  clang passes an
   `ext_vector_type` `_Bool` vector of N lanes on the Microsoft convention one
   lane per argument position (results through a hidden pointer, the bits

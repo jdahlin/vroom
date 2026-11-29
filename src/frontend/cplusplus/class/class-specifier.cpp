@@ -1208,7 +1208,7 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
        changes what vcc generates (class_head_attributes_without_effect) */
     auto e = n;
     uint32_t at = 1;
-    uint32_t visibility = 0;
+    uint64_t visibility = 0;
     if (e.size() > 2 && class_head_attributes_without_effect(e[1])) {
         at = 2;
     } else if (e.size() > 2 && e[1].is(syntax_kind::gnu_attribute_specifier)) {

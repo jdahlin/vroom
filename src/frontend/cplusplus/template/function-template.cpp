@@ -96,7 +96,7 @@ analysis_result semantic_analysis::function_template_declarator(
  */
 analysis_result semantic_analysis::function_template_attributes(
     SyntaxRef n, const specified &s, const declarator_meaning &m,
-    uint32_t allowed, const char *subclause, uint32_t &gnu_flags,
+    uint64_t allowed, const char *subclause, uint64_t &gnu_flags,
     token_index &abi_tag)
 {
     gnu_flags = s.gnu_flags | m.gnu_flags;
@@ -202,7 +202,7 @@ semantic_analysis::function_template_definition(SyntaxRef n,
     if (c_language)
         return not_supported_because(
             n, "temp.fct", "a function template with C language linkage");
-    uint32_t gnu_flags = 0;
+    uint64_t gnu_flags = 0;
     token_index abi_tag = 0;
     VTRY_SET(r, function_template_attributes(n, s, m,
                                              gnu_inline_flags | gnu_enable_if,

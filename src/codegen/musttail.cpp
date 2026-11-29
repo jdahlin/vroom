@@ -26,6 +26,8 @@ VPRIV void codegen_musttail_check(codegen_context *e, uint32_t call,
         codegen_musttail_refuse(e, "WebAssembly");
     if (CODEGEN_IS_WIN64(c))
         codegen_musttail_refuse(e, "Windows x64");
+    if (codegen_symbol_attributes(c, function)->preserve)
+        codegen_musttail_refuse(e, "preserve_most");
     if (e->unit->options->instrument &&
         !(codegen_symbol_attributes(c, function) &&
           codegen_symbol_attributes(c, function)->noinstr))
