@@ -425,6 +425,7 @@ bool c_lowering::fundamental_typeinfos()
                 uint32_t s = ast_builder_symbol(c, AST_SYMBOL_VARIABLE,
                                                 id.data(), id.size(), array,
                                                 AST_STORAGE_NONE, flags, 0);
+                ast_builder_symbol_visibility(c, s, "default", 7);
                 ast_builder_toplevel(c, s);
                 owned_buffer sid;
                 vbuffer_string_append(sid.get(), "_ZTS");
@@ -434,6 +435,7 @@ bool c_lowering::fundamental_typeinfos()
                 uint32_t ns = ast_builder_symbol(
                     c, AST_SYMBOL_VARIABLE, sid.data(), sid.size(), string_type,
                     AST_STORAGE_NONE, flags, 0);
+                ast_builder_symbol_visibility(c, ns, "default", 7);
                 ast_builder_toplevel(c, ns);
                 owned_array<uint8_t> bytes;
                 bytes.resize(text.size() + 1);
