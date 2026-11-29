@@ -96,7 +96,8 @@ def symbols(bindir):
 def apply_map(names, mapping):
     if not mapping:
         return names
-    rx = re.compile(r'\b(' + '|'.join(map(re.escape, sorted(mapping, key=len, reverse=True))) + r')\b')
+    # not a function's local static (f()::cc): the map is of namespace-scope names
+    rx = re.compile(r'(?<!\)::)\b(' + '|'.join(map(re.escape, sorted(mapping, key=len, reverse=True))) + r')\b')
     return {rx.sub(lambda m: mapping[m.group(1)], n) for n in names}
 
 

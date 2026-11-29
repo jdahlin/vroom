@@ -228,6 +228,15 @@ namespace replaces it (PLAN-cxx-style 2.1).  Symbols change only by
 port:: and the map's renames, which the check verifies." \
 	"custom-module-namespace-function,custom-module-namespace-type,readability-identifier-naming"
 
+step namespace cc \
+	"Put the C front end in namespace cc; its types in CamelCase" \
+	"The front end's names carried the prefix cc_; the namespace does
+that.  Its context, struct cc, becomes cc::Context, so the type no
+longer has the namespace's name (PLAN-cxx-style 2.1).  Types in
+CamelCase.  Symbols change only by cc:: and the map's renames, which the
+check verifies." \
+	"custom-module-namespace-function,custom-module-namespace-type,readability-identifier-naming"
+
 step script defines.py \
 	"Use constexpr constants instead of #define for literal values" \
 	"A #define has no type or scope and the compiler and debugger never see
