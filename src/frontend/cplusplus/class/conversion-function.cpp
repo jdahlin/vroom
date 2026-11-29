@@ -696,6 +696,23 @@ semantic_analysis::conversion_function_call(SyntaxRef at, expression_meaning &m,
     token_index t = at.first_token();
     VTRY(r, deleted_use(t, f));
     VTRY_SET(r, need_specialization_definition(at, f));
+    /* [expr.prim.lambda.closure]/9: the conversion function of a lambda
+       whose call operator is consteval is consteval; calling it outside an
+       immediate function context makes an immediate invocation whose value,
+       the address of a consteval function, is no constant expression
+       ([expr.const]/13) */
+    if (entity_table[f].immediate && !unevaluated &&
+        !(function_state.function &&
+          entity_table[function_state.function].immediate)) {
+        /* (clang reports it at the lambda-expression, whose declaration is
+           the ill-formed one) */
+        SyntaxRef lambda = entity_table[c].details().lambda;
+        ill_formed(lambda,
+                   "cannot take the address of the consteval call operator "
+                   "of a lambda",
+                   "expr.const");
+        lambda_error_in_enclosing(lambda);
+    }
     /* (a captureless lambda's closure object has no members: its
        temporary is the call's object argument, as for its call operator) */
     if (aggregate_prvalue(m) && !entity_table[c].details().lambda) {
