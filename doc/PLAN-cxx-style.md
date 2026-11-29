@@ -193,9 +193,13 @@ CI containers, Windows, arm64 hosts, `vbench.py gate`.
 
 Next, with what is known to be in the way:
 
-- codegen and `arch`: the walker is compiled twice under other names by
-  `#define` (`walk/prefix.h`), which a namespace rename must either keep
-  or replace with two namespaces.
+- codegen and `arch` (tried 2026-11-29: 2,341 names): the walker is
+  compiled twice by `#define` (`walk/prefix.h`, `WALK_LOWER`'s `##`), and
+  `walk/walk.h` and `proto.h` are included twice without a guard, so a
+  namespace around them leaves stray braces and the pasted names
+  (`virbuild_`...) unresolved.  It needs a design first: two namespaces
+  for the two instantiations, or the walker as a template over its
+  lowering.
 - `enum class` (C3): about 290 enums, no rule yet.
 
 Bugs in the tools found on this tree, each with what handles it:
