@@ -674,6 +674,10 @@ static bool deduction_may_succeed(const types &table, qualified_type p,
     case type_kind::ext_vector:
     case type_kind::vector:
         return false;
+    case type_kind::pointer_to_member:
+        /* (no conversion makes a pointer to member of another type) */
+        return ar.kind == type_kind::pointer_to_member ||
+               ar.kind == type_kind::dependent;
     case type_kind::pointer: {
         /* (A with fewer levels of pointers than P never matches it) */
         qualified_type x = p, y = a;
