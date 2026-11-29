@@ -1,0 +1,176 @@
+#ifndef VCC_CPLUSPLUS_OPTIONAL_H
+#define VCC_CPLUSPLUS_OPTIONAL_H
+
+/*
+ * optional<T>: a T or none, without the C++ library (CPLUSPLUS_FLAGS has
+ * -nostdinc++).  Three shapes:
+ *
+ *   optional<T>                any trivially copyable T: the value and a flag
+ *   optional<table_index<Tag>> the index alone, 4 bytes: none is the index
+ *                              index_none<Tag>::value (0 unless a table says
+ *                              otherwise, as scope_index's UINT32_MAX)
+ *   optional<T &>              one pointer, none is null
+ *
+ * value() of none is a bug; the ASan build checks it (VBUG), as
+ * owned_array's subscript.  value_or() and the explicit bool are the ways
+ * to read one that may be none.
+ */
+
+#include "common/fail.h"
+#include "frontend/cplusplus/table-index.h"
+
+namespace cplusplus
+{
+
+/* none, as a value of its own: optional<T> o = none_value; */
+struct none_t {
+    explicit constexpr none_t(int)
+    {
+    }
+};
+inline constexpr none_t none_value{0};
+
+inline void check_present(bool present)
+{
+#if VCC_ASAN
+    if (!present)
+        VBUG("value() of an optional that is none");
+#else
+    (void)present;
+#endif
+}
+
+/* the index a table's optional reads as none; a table whose record 0 is a
+   real record specialises it */
+template <typename Tag> struct index_none {
+    static constexpr uint32_t value = 0;
+};
+
+template <typename T> class optional
+{
+    static_assert(__is_trivially_copyable(T) && __is_trivially_destructible(T),
+                  "optional holds trivially copyable values");
+
+  public:
+    constexpr optional() = default;
+    constexpr optional(none_t)
+    {
+    }
+    constexpr optional(T v) : stored(v), present(true)
+    {
+    }
+    explicit constexpr operator bool() const
+    {
+        return present;
+    }
+    constexpr bool has_value() const
+    {
+        return present;
+    }
+    constexpr T value() const
+    {
+        check_present(present);
+        return stored;
+    }
+    constexpr T value_or(T otherwise) const
+    {
+        if (present)
+            return stored;
+        return otherwise;
+    }
+    friend constexpr bool operator==(optional a, optional b)
+    {
+        if (a.present != b.present)
+            return false;
+        if (!a.present)
+            return true;
+        return a.stored == b.stored;
+    }
+
+  private:
+    T stored{};
+    bool present = false;
+};
+
+template <typename Tag> class optional<table_index<Tag>>
+{
+    using index_type = table_index<Tag>;
+    static constexpr uint32_t none = index_none<Tag>::value;
+
+  public:
+    constexpr optional() = default;
+    constexpr optional(none_t)
+    {
+    }
+    constexpr optional(index_type v) : stored(v)
+    {
+    }
+    explicit constexpr operator bool() const
+    {
+        return stored.index() != none;
+    }
+    constexpr bool has_value() const
+    {
+        return stored.index() != none;
+    }
+    constexpr index_type value() const
+    {
+        check_present(has_value());
+        return stored;
+    }
+    constexpr index_type value_or(index_type otherwise) const
+    {
+        if (has_value())
+            return stored;
+        return otherwise;
+    }
+    friend constexpr bool operator==(optional, optional) = default;
+
+  private:
+    index_type stored{none};
+};
+
+template <typename T> class optional<T &>
+{
+  public:
+    constexpr optional() = default;
+    constexpr optional(none_t)
+    {
+    }
+    constexpr optional(T &v) : stored(&v)
+    {
+    }
+    explicit constexpr operator bool() const
+    {
+        return stored != nullptr;
+    }
+    constexpr bool has_value() const
+    {
+        return stored != nullptr;
+    }
+    constexpr T &value() const
+    {
+        check_present(stored != nullptr);
+        return *stored;
+    }
+    constexpr T &value_or(T &otherwise) const
+    {
+        if (stored != nullptr)
+            return *stored;
+        return otherwise;
+    }
+    /* the same object, or both none */
+    friend constexpr bool operator==(optional, optional) = default;
+
+  private:
+    T *stored = nullptr;
+};
+
+/* the shapes keep their sizes: an index stays 4 bytes, a reference one
+   pointer */
+static_assert(sizeof(optional<table_index<struct optional_size_tag>>) == 4);
+static_assert(sizeof(optional<int &>) == sizeof(int *));
+
+} // namespace cplusplus
+
+#endif

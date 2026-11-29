@@ -17,6 +17,7 @@
 #define VCC_CPLUSPLUS_PARSE_H
 
 #include "frontend/cplusplus/stable-array.h"
+#include "frontend/cplusplus/optional.h"
 #include "frontend/cplusplus/table-index.h"
 #include "frontend/cplusplus/cplusplus.h"
 
@@ -355,8 +356,11 @@ enum class scope_kind : uint8_t {
 /* a declarative region of declared_names.  Record 0 is the global
    namespace, and also what a condition reads as no region */
 using scope_index = table_index<struct scope_tag>;
-/* where even the global namespace is a region, this names none */
-inline constexpr scope_index no_scope{UINT32_MAX};
+/* an optional<scope_index> is none at UINT32_MAX: record 0, the global
+   namespace, is a region there */
+template <> struct index_none<scope_tag> {
+    static constexpr uint32_t value = UINT32_MAX;
+};
 
 /*
  * The declarations of a translation unit as far as the grammar needs them:
@@ -1452,8 +1456,8 @@ class parser
     bool parameters_implicit_typename = false;
     bool type_id_only = false;
     /* the scope a template-declaration's declaration declares its name in
-       (none: UINT32_MAX); a declaration there declares a template */
-    scope_index template_scope = no_scope;
+       (or none); a declaration there declares a template */
+    optional<scope_index> template_scope;
     /* the kind a declaration that would declare plain declares: a
        template's ([temp.pre]/1) when it is the template-declaration's */
     name_kind declared_kind(name_kind plain);
@@ -1477,7 +1481,7 @@ class parser
        explicit-instantiation declares its name in ([temp.pre]/5: "the
        init-declarator-list in the declaration shall contain at most one
        declarator") */
-    scope_index single_declarator_scope = no_scope;
+    optional<scope_index> single_declarator_scope;
     /* [temp.pre]/5: a second declarator, or one after a class template's
        definition: the failure at the current token, else false */
     bool template_declarator_violates(const decl_specifier_facts &specifiers,
