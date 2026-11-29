@@ -43,6 +43,10 @@ static bool x64_abi_classes_find(cc *c, ast_qualified_type t, uint64_t off,
     if (k == AST_TYPE_STRUCT || k == AST_TYPE_UNION) {
         const tag *r = &c->tags[x->aux];
 
+        /* [abi:calls] and the psABI: an empty class, a field or base too,
+           gives its eightbyte no class */
+        if (r->flags & AST_RECORD_FLAG_NO_DATA)
+            return true;
         for (const auto &entry : vspan(r->f, r->nfield)) {
             const field *f = &entry;
             uint64_t fo = off + f->off / 8;

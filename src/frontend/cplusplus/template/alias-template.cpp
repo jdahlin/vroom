@@ -183,7 +183,7 @@ template_ref semantic_analysis::class_template_for_deduction(entity_index e)
 analysis_result semantic_analysis::alias_template_type(SyntaxRef id,
                                                        template_ref at,
                                                        type_index &type,
-                                                       uint32_t *cv)
+                                                       optional<uint32_t &> cv)
 {
     owned_array<template_argument> arguments;
     VTRY(r, template_id_arguments(id, at, arguments));
@@ -195,7 +195,7 @@ analysis_result semantic_analysis::alias_template_type(SyntaxRef id,
 analysis_result semantic_analysis::alias_template_specialization(
     SyntaxRef id, template_ref at,
     const owned_array<template_argument> &arguments, type_index &type,
-    uint32_t *cv)
+    optional<uint32_t &> cv)
 {
     const function_template ft = function_templates[at];
     analysis_result r = analysis_result::well_formed;
@@ -267,7 +267,8 @@ analysis_result semantic_analysis::alias_template_specialization(
     }
     entity_index scope =
         argument_scope(ft.first_parameter, ft.parameter_count, arguments.data(),
-                       entity_table[ft.entity].enclosing, forwarded.data());
+                       entity_table[ft.entity].enclosing,
+                       {forwarded.data(), forwarded.size()});
     entity_index saved_scope = current_scope;
     token_index saved_horizon = lookup_horizon;
     bool saved_expanding = expanding;
@@ -354,13 +355,13 @@ analysis_result semantic_analysis::alias_template_specialization(
                 &entity_details::alias_expansion,
                 qualified_type::make(t.unqualified(), cv_none));
             if (cv)
-                *cv = t.cv();
+                cv.value() = t.cv();
             return analysis_result::well_formed;
         }
     }
     type = t.unqualified();
     if (cv)
-        *cv = t.cv();
+        cv.value() = t.cv();
     return analysis_result::well_formed;
 }
 

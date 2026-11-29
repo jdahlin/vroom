@@ -2123,8 +2123,8 @@ analysis_result semantic_analysis::member_declaration_with_specifiers(
     if (!alignas_count && node.size() > lead + 1 &&
         node[lead].is(syntax_kind::decl_specifier_seq) &&
         function_specifiers_only(node[lead], constexpr_specified,
-                                 &virtual_specified, &explicit_specified,
-                                 &inline_specified) &&
+                                 virtual_specified, explicit_specified,
+                                 inline_specified) &&
         declares_special_member(c, special(node[lead + 1])))
         at = lead + 1;
     if (lead == node.size() || at > lead ||
@@ -3460,10 +3460,8 @@ analysis_result semantic_analysis::member_function_body(entity_index c,
  * left undefined, so that no code is made for it; one that is unsupported
  * also makes a use of the function a refusal.
  */
-analysis_result semantic_analysis::instantiated_member_body(entity_index c,
-                                                            SyntaxRef n,
-                                                            bool used,
-                                                            uint32_t *failure)
+analysis_result semantic_analysis::instantiated_member_body(
+    entity_index c, SyntaxRef n, bool used, optional<uint32_t &> failure)
 {
     /* [temp.inst]/1, /4: a member function used is instantiated, and an
        ill-formed instantiation makes the program ill-formed: its errors
@@ -3502,7 +3500,7 @@ analysis_result semantic_analysis::instantiated_member_body(entity_index c,
                 &entity_details::unsupported_body,
                 static_cast<uint32_t>(body_failures.size()));
             if (failure)
-                *failure = static_cast<uint32_t>(body_failures.size());
+                failure.value() = static_cast<uint32_t>(body_failures.size());
         }
     }
     if (failed)
@@ -3544,8 +3542,8 @@ semantic_analysis::member_function_definition(entity_index c,
     uint32_t at = 0;
     auto seq = definition.decl_specifier_seq();
     if (seq && definition.size() > leading_gnu_attributes(definition) + 2 &&
-        function_specifiers_only(seq, constexpr_specified, &body_virtual,
-                                 &body_explicit, &body_inline) &&
+        function_specifiers_only(seq, constexpr_specified, body_virtual,
+                                 body_explicit, body_inline) &&
         declares_special_member(c, definition.declarator()))
         at = 1;
     if (at || !seq) {
@@ -3646,7 +3644,7 @@ semantic_analysis::member_function_definition(entity_index c,
             type_index eq_type = type_table.function(
                 qualified_type::make(
                     type_table.fundamental(fundamental_type::bool_), cv_none),
-                params.data(), static_cast<uint32_t>(params.size()), false);
+                {params.data(), params.size()}, false);
             entity_index eq =
                 entity_table.make(entity_kind::function, eq_name, c);
             entity_table.bind(c, eq_name, eq);

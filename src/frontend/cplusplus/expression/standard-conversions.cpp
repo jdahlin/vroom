@@ -1011,7 +1011,7 @@ analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
             if (tokens.files.behavior.has(
                     language_feature::list_initialization)) {
                 VTRY(r, extension_used(diagnostic_id::sema_writable_string,
-                                       m.string_literal, nullptr));
+                                       m.string_literal));
             }
             converts = true;
         }

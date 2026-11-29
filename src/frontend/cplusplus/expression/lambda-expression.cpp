@@ -877,7 +877,7 @@ semantic_analysis::lambda_call_type(SyntaxRef n, SyntaxRef d, lambda_context &l,
             r = function(d, type);
     } else {
         type = qualified_type::make(
-            type_table.function(returns, nullptr, 0, false, false), cv_none);
+            type_table.function(returns, {}, false, false), cv_none);
     }
     parameters =
         static_cast<owned_array<parameter_meaning> &&>(function_parameters);
@@ -1133,8 +1133,9 @@ analysis_result semantic_analysis::generic_lambda(SyntaxRef n, SyntaxRef list,
  * template-parameter-list or its lambda-declarator (generic_lambda
  * refuses both), or none
  */
-SyntaxElement semantic_analysis::lambda_constraint(SyntaxRef n,
-                                                   bool *trailing) const
+SyntaxElement
+semantic_analysis::lambda_constraint(SyntaxRef n,
+                                     optional<bool &> trailing) const
 {
     for (uint32_t i = 1; i + 1 < n.size(); i++) {
         SyntaxElement c = n[i];
@@ -1144,7 +1145,7 @@ SyntaxElement semantic_analysis::lambda_constraint(SyntaxRef n,
         if (!c.is(syntax_kind::requires_clause) || c.size() != 2)
             continue;
         if (trailing)
-            *trailing = in_declarator;
+            trailing.value() = in_declarator;
         return c[1];
     }
     return SyntaxElement();

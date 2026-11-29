@@ -312,7 +312,7 @@ analysis_result semantic_analysis::extension_used(diagnostic_id id,
 {
     diagnostic_severity severity = diagnostics.severity_now(id);
     diagnostic_message &m = diagnostics.issue(id, tokens.location(at));
-    if (argument)
+    if (*argument)
         m << argument;
     if (severity == diagnostic_severity::error ||
         severity == diagnostic_severity::fatal) {
@@ -328,7 +328,7 @@ analysis_result semantic_analysis::extension_used(diagnostic_id id,
 analysis_result semantic_analysis::recoverable_extension_used(diagnostic_id id,
                                                               token_index at)
 {
-    analysis_result r = extension_used(id, at, nullptr);
+    analysis_result r = extension_used(id, at);
     if (r == analysis_result::ill_formed) {
         record_recovered_error();
         return analysis_result::well_formed;

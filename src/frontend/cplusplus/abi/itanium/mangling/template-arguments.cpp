@@ -440,6 +440,48 @@ bool itanium_mangler::zero_object_value(uint32_t node) const
     return true;
 }
 
+/* the subobjects of a class or array value in order: a class's direct base
+   classes, then its members; an empty base, which has no initializer (node
+   0), is an element too ([impl.clang]: it is written, tl <type> E, unless
+   only zero values follow) */
+void itanium_mangler::parameter_object_elements(
+    qualified_type t, checked_span<const uint32_t> items, uint32_t count,
+    owned_array<object_element> &elements)
+{
+    const struct type r = record(t);
+    if (r.kind != type_kind::class_type) {
+        for (uint32_t i = 0; i < count; i++)
+            elements.append(object_element{r.operand, items[i]});
+        return;
+    }
+    const entity &c = analysis.entity_table[r.entity];
+    uint32_t item = 0, member = 0;
+    for (uint32_t i = 0; i < c.details().base_count; i++) {
+        const entity &base =
+            analysis
+                .entity_table[analysis.class_bases[c.details().first_base + i]];
+        if (base.field == UINT32_MAX) {
+            elements.append(object_element{base.type, 0});
+            continue;
+        }
+        elements.append(object_element{base.type, items[item]});
+        item++;
+        member++;
+    }
+    while (item < count) {
+        while (!analysis.initializer_member(
+            analysis.class_members[c.first_member + member]))
+            member++;
+        elements.append(object_element{
+            analysis
+                .entity_table[analysis.class_members[c.first_member + member]]
+                .type,
+            items[item]});
+        item++;
+        member++;
+    }
+}
+
 /* [abi:expressions] a value of a template parameter object or of its
    subobject: tl <type> <braced-expression>* E for a class or array (a
    union's active member di <field source-name> <value>), else a literal
@@ -451,35 +493,34 @@ bool itanium_mangler::parameter_object_value(qualified_type t, uint32_t node)
         enc.write(terminal::tl_braced_cast);
         if (!type(qualified_type::make(t.unqualified(), cv_none)))
             return false;
-        const struct type r = record(t);
         checked_span<const uint32_t> items = analysis.semantics.items(x.first);
-        uint32_t count = x.count;
-        while (count && zero_object_value(items[count - 1]) && !x.a)
-            count--;
-        if (x.a && !zero_object_value(node)) {
-            entity_index member = entity_index_in(x.a);
-            enc.write(terminal::di_designator);
-            if (!source_name(analysis.entity_table[member].name) ||
-                !parameter_object_value(analysis.entity_table[member].type,
-                                        items[0]))
-                return false;
-        } else if (!x.a) {
-            uint32_t member = 0;
-            for (uint32_t i = 0; i < count; i++) {
-                qualified_type element = r.operand;
-                if (r.kind == type_kind::class_type) {
-                    const entity &c = analysis.entity_table[r.entity];
-                    while (!analysis.initializer_member(
-                        analysis.class_members[c.first_member + member]))
-                        member++;
-                    element = analysis
-                                  .entity_table[analysis.class_members
-                                                    [c.first_member + member]]
-                                  .type;
-                    member++;
-                }
-                if (!parameter_object_value(element, items[i]))
+        if (x.a) {
+            if (!zero_object_value(node)) {
+                entity_index member = entity_index_in(x.a);
+                enc.write(terminal::di_designator);
+                if (!source_name(analysis.entity_table[member].name) ||
+                    !parameter_object_value(analysis.entity_table[member].type,
+                                            items[0]))
                     return false;
+            }
+        } else {
+            owned_array<object_element> elements;
+            parameter_object_elements(t, items, x.count, elements);
+            size_t count = elements.size();
+            while (count && (!elements[count - 1].node ||
+                             zero_object_value(elements[count - 1].node)))
+                count--;
+            for (size_t i = 0; i < count; i++) {
+                const object_element e = elements[i];
+                if (e.node) {
+                    if (!parameter_object_value(e.type, e.node))
+                        return false;
+                    continue;
+                }
+                enc.write(terminal::tl_braced_cast);
+                if (!type(qualified_type::make(e.type.unqualified(), cv_none)))
+                    return false;
+                enc.write(terminal::E_end);
             }
         }
         enc.write(terminal::E_end);

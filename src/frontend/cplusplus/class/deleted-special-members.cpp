@@ -194,6 +194,77 @@ bool semantic_analysis::default_constructor_deleted(entity_index c) const
     return false;
 }
 
+/* whether default-initializing an object of class c finds no constructor
+   callable without arguments, or one declared deleted (templates, defaulted
+   and inherited ones are not followed: false) */
+bool semantic_analysis::lacks_default_constructor(entity_index c)
+{
+    require_complete(c);
+    const entity &x = entity_table[c];
+    if (x.defaulted_default_constructor || x.details().constructor_templates ||
+        x.inherits_constructors)
+        return false;
+    bool user_declared = false;
+    for (entity_index k = x.details().first_constructor; k;
+         k = entity_table[k].details().next_constructor) {
+        const entity &f = entity_table[k];
+        if (type_table[f.type.unqualified()].parameter_count <=
+            f.details().default_arguments)
+            return f.deleted && !f.implicit;
+        if (!f.implicit)
+            user_declared = true;
+    }
+    return user_declared;
+}
+
+/*
+ * [class.inhctor.init]/1: an inherited constructor initializes the
+ * subobjects beside its base "as if by a defaulted default constructor", and
+ * is ill-formed to invoke where that would be ([class.default.ctor]/2): such
+ * a constructor of class c, inherited from base subobject from, is deleted,
+ * an error only where it is called ([dcl.fct.def.delete]/2).  A reference or
+ * const scalar member without an initializer, or a subobject whose class has
+ * no default constructor or a deleted one.  With no from, the same of c's
+ * own default constructor.
+ */
+bool semantic_analysis::inheriting_constructor_deleted(entity_index c,
+                                                       entity_index from)
+{
+    const uint32_t member_count = entity_table[c].member_count;
+    const uint32_t first_member = entity_table[c].first_member;
+    owned_array<entity_index> classes;
+    for (uint32_t i = 0; i < entity_table[c].details().base_count; i++) {
+        entity_index b = class_bases[entity_table[c].details().first_base + i];
+        if (!from || entity_table[b].type.unqualified() !=
+                         entity_table[from].type.unqualified())
+            classes.append(
+                type_table[entity_table[b].type.unqualified()].entity);
+    }
+    for (uint32_t i = 0; i < member_count; i++) {
+        const entity &m = entity_table[class_members[first_member + i]];
+        if (m.kind != entity_kind::variable || !m.nonstatic_member ||
+            m.base_subobject || m.details().default_initializer ||
+            (m.bit_field && !m.name) || entity_table[c].union_)
+            continue;
+        qualified_type t = m.type;
+        type_kind k = type_table[t.unqualified()].kind;
+        if (k == type_kind::lvalue_reference ||
+            k == type_kind::rvalue_reference)
+            return true;
+        while (type_table[t.unqualified()].kind == type_kind::array)
+            t = type_table[t.unqualified()].operand;
+        if (type_table[t.unqualified()].kind == type_kind::class_type)
+            classes.append(type_table[t.unqualified()].entity);
+        else if (cv_of(type_table, m.type) & cv_const)
+            return true;
+    }
+    for (entity_index k : classes)
+        if (entity_table[k].kind == entity_kind::class_type &&
+            (default_constructor_deleted(k) || lacks_default_constructor(k)))
+            return true;
+    return false;
+}
+
 /*
  * [class.copy.ctor]/6: "If the class definition declares a move
  * constructor or move assignment operator, the implicitly declared copy

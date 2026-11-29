@@ -250,8 +250,7 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                     flat.append(y);
                 }
             }
-            template_argument y_pack =
-                make_pack(flat.data(), static_cast<uint32_t>(flat.size()));
+            template_argument y_pack = make_pack({flat.data(), flat.size()});
             const template_argument x_pack =
                 specialization_template_argument(pr.entity, ttp_fixed);
             return deduce_pack_argument(x_pack, y_pack, deduced, set);
@@ -290,8 +289,7 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                     flat.append(y);
                 }
             }
-            template_argument y_pack =
-                make_pack(flat.data(), static_cast<uint32_t>(flat.size()));
+            template_argument y_pack = make_pack({flat.data(), flat.size()});
             const template_argument x_pack =
                 specialization_template_argument(pr.entity, fixed);
             return deduce_pack_argument(x_pack, y_pack, deduced, set);
@@ -565,8 +563,7 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                 }
                 rest.append(element);
             }
-            template_argument pack =
-                make_pack(rest.data(), static_cast<uint32_t>(rest.size()));
+            template_argument pack = make_pack({rest.data(), rest.size()});
             uint64_t at =
                 entity_table[type_table[type_table[pp[fixed].unqualified()]
                                             .operand.unqualified()]
@@ -1041,11 +1038,12 @@ int semantic_analysis::deduce_from_braced_list(
 
 analysis_result semantic_analysis::deduce_from_call(
     SyntaxRef at, template_ref function_template,
-    const expression_meaning *arguments, uint32_t count,
-    owned_array<template_argument> &deduced, bool *failed)
+    checked_span<const expression_meaning> arguments,
+    owned_array<template_argument> &deduced, optional<bool &> failed)
 {
+    uint32_t count = static_cast<uint32_t>(arguments.size());
     if (failed)
-        *failed = false;
+        failed.value() = false;
     const struct function_template &ft = function_templates[function_template];
     qualified_type type = entity_table[ft.entity].type;
     const struct type f = type_table[type.unqualified()];
@@ -1100,7 +1098,7 @@ analysis_result semantic_analysis::deduce_from_call(
             return not_supported_because(at, "temp.deduct.call",
                                          "a call with an unsuitable number of "
                                          "arguments for the template");
-        *failed = true;
+        failed.value() = true;
         return analysis_result::well_formed;
     }
     /* the first template parameter pack, wherever it is ([temp.param]/14:
@@ -1147,7 +1145,7 @@ analysis_result semantic_analysis::deduce_from_call(
         set.append(i < given);
     }
     if (given < specified) {
-        values[pack] = make_pack(&deduced[pack], specified - pack);
+        values[pack] = make_pack({&deduced[pack], specified - pack});
         set[pack] = true;
     }
     /* A specified pack occupies one template parameter, regardless of
@@ -1193,7 +1191,7 @@ analysis_result semantic_analysis::deduce_from_call(
                     "an overload set argument for a function parameter pack");
             VTRY(r, deduce_from_overload_set(at, p, arguments[i], values, set,
                                              failed));
-            if (failed && *failed)
+            if (failed && failed.value())
                 return analysis_result::well_formed;
             continue;
         }
@@ -1210,7 +1208,7 @@ analysis_result semantic_analysis::deduce_from_call(
                     return not_supported_because(
                         at, "temp.deduct.call",
                         "a braced-list argument that fails deduction");
-                *failed = true;
+                failed.value() = true;
                 return analysis_result::well_formed;
             }
             continue;
@@ -1271,7 +1269,7 @@ analysis_result semantic_analysis::deduce_from_call(
                 return not_supported_because(at, "temp.deduct.call",
                                              "a call argument that does not "
                                              "deduce against its parameter");
-            *failed = true;
+            failed.value() = true;
             return analysis_result::well_formed;
         }
         /* (a template with several packs, <class... T, class... Args>:
@@ -1304,7 +1302,7 @@ analysis_result semantic_analysis::deduce_from_call(
                 return not_supported_because(
                     at, "temp.deduct.call",
                     "a pack element argument that does not deduce");
-            *failed = true;
+            failed.value() = true;
             return analysis_result::well_formed;
         }
         if (!one_set[fpack])
@@ -1333,20 +1331,18 @@ analysis_result semantic_analysis::deduce_from_call(
                 element = pack_arguments[x.value];
             flat.append(element);
         }
-        if (!(make_pack(flat.data(), static_cast<uint32_t>(flat.size())) ==
-              values[fpack])) {
+        if (!(make_pack({flat.data(), flat.size()}) == values[fpack])) {
             if (!failed)
                 return not_supported_because(
                     at, "temp.deduct.call",
                     "a pack deduced differently by another parameter and a "
                     "function pack");
-            *failed = true;
+            failed.value() = true;
             return analysis_result::well_formed;
         }
     }
     if (fpack < ft.parameter_count && !set[fpack]) {
-        values[fpack] =
-            make_pack(elements.data(), static_cast<uint32_t>(elements.size()));
+        values[fpack] = make_pack({elements.data(), elements.size()});
         set[fpack] = true;
     }
     /* [temp.deduct]/5: "If a template argument has not been deduced and
@@ -1363,7 +1359,7 @@ analysis_result semantic_analysis::deduce_from_call(
             template_parameter_parts form;
             if (!template_parameter_form(node, form) ||
                 !(form.has_default || form.pack)) {
-                *failed = true;
+                failed.value() = true;
                 return analysis_result::well_formed;
             }
         }
@@ -1384,7 +1380,7 @@ analysis_result semantic_analysis::deduce_from_call(
             return not_supported_because(at, "temp.deduct",
                                          "deduced template arguments that do "
                                          "not satisfy the constraints");
-        *failed = true;
+        failed.value() = true;
         return analysis_result::well_formed;
     }
     deduced.clear();
@@ -1403,7 +1399,7 @@ analysis_result semantic_analysis::deduce_from_call(
 analysis_result semantic_analysis::deduce_from_function_type(
     SyntaxRef at, template_ref function_template, qualified_type target,
     owned_array<template_argument> &deduced, bool &failed,
-    const owned_array<template_argument> *explicit_arguments)
+    optional<const owned_array<template_argument> &> explicit_arguments)
 {
     failed = false;
     const struct function_template &ft = function_templates[function_template];
@@ -1422,23 +1418,25 @@ analysis_result semantic_analysis::deduce_from_function_type(
         trailing = ft.parameter_count - 1;
     size_t written = 0;
     if (explicit_arguments)
-        written = explicit_arguments->size();
+        written = explicit_arguments.value().size();
     if (written > ft.parameter_count && trailing == ft.parameter_count)
         return not_supported_because(
             at, "temp.arg.explicit",
             "more explicit template arguments than template parameters");
     for (size_t i = 0; i < written; i++)
-        if ((*explicit_arguments)[i].kind == template_argument::kind_t::pack)
+        if (explicit_arguments.value()[i].kind ==
+            template_argument::kind_t::pack)
             return not_supported_because(at, "temp.deduct.funcaddr",
                                          "an explicit pack argument when "
                                          "deducing from a function type");
     for (size_t i = 0; i < written && i < trailing; i++) {
-        values[i] = (*explicit_arguments)[i];
+        values[i] = explicit_arguments.value()[i];
         set[i] = true;
     }
     if (written > trailing) {
-        values[trailing] = make_pack(&(*explicit_arguments)[trailing],
-                                     static_cast<uint32_t>(written - trailing));
+        values[trailing] =
+            make_pack({&explicit_arguments.value()[trailing],
+                       static_cast<uint32_t>(written - trailing)});
         set[trailing] = true;
     }
     uint32_t unknowns = deduction_unknowns;
@@ -1454,7 +1452,7 @@ analysis_result semantic_analysis::deduce_from_function_type(
                 "a target function type whose deduction is unknown");
         /* (P with the explicit arguments substituted, which reference
            collapsing ([dcl.ref]/6) may change, is not formed here) */
-        if (explicit_arguments && !explicit_arguments->empty())
+        if (explicit_arguments && !explicit_arguments.value().empty())
             return not_supported_because(
                 at, "temp.deduct.funcaddr",
                 "a target type not matching with explicit template arguments");
@@ -1465,7 +1463,7 @@ analysis_result semantic_analysis::deduce_from_function_type(
        empty, where the others were written */
     if (trailing < ft.parameter_count && !set[trailing] &&
         written == trailing) {
-        values[trailing] = make_pack(nullptr, 0);
+        values[trailing] = make_pack({});
         set[trailing] = true;
     }
     for (uint32_t i = 0; i < ft.parameter_count; i++)
@@ -1551,7 +1549,7 @@ analysis_result semantic_analysis::arguments_without_deduction(
 analysis_result semantic_analysis::deduce_from_overload_set(
     SyntaxRef at, qualified_type p, const expression_meaning &argument,
     owned_array<template_argument> &values, owned_array<bool> &set,
-    bool *failed)
+    optional<bool &> failed)
 {
     qualified_type ft;
     qualified_type referred = p;
@@ -1564,7 +1562,7 @@ analysis_result semantic_analysis::deduce_from_overload_set(
             return not_supported_because(
                 at, "temp.deduct.call",
                 "an overload set argument for a parameter of no function type");
-        *failed = true;
+        failed.value() = true;
         return analysis_result::well_formed;
     }
     function_set members;
@@ -1601,7 +1599,7 @@ analysis_result semantic_analysis::deduce_from_overload_set(
             return not_supported_because(
                 at, "temp.deduct.call",
                 "an overload set argument with no member that deduces");
-        *failed = true;
+        failed.value() = true;
         return analysis_result::well_formed;
     }
     if (count == 1)

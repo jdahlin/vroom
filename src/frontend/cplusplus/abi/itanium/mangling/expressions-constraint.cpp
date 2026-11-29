@@ -246,6 +246,8 @@ bool itanium_mangler::expression_of_constraint(entity_index t, SyntaxElement c)
         }
         if (c[1].is(syntax_kind::simple_template_id))
             return unresolved_name_of_constraint_member(t, c[0], c[1]);
+        if (c[0].size() > 2 && c[1].is_token() && c[1].is_identifier())
+            return unresolved_name_of_namespace_template_member(t, c[0], c[1]);
         if (c[0].size() != 2 || !c[0][0].is(syntax_kind::simple_template_id) ||
             !c[1].is_token() || !c[1].is_identifier())
             return false;
@@ -382,6 +384,47 @@ bool itanium_mangler::unresolved_name_of_constraint_member(
     if (!source_name(analysis.token_identifier(id[0].token())))
         return false;
     return template_args_of_constraint(t, id);
+}
+
+/* ns::Q<args>::name in t's requires-clause, Q a class template of
+   namespace ns: [abi:expressions]' <unresolved-name>, each namespace and
+   Q<args> a qualifier level,
+
+       sr <unresolved-qualifier-level>+ E <base-unresolved-name> */
+bool itanium_mangler::unresolved_name_of_namespace_template_member(
+    entity_index t, SyntaxElement qualifier, SyntaxElement name)
+{
+    if (qualifier.size() < 4 || qualifier.size() % 2)
+        return false;
+    uint32_t last = qualifier.size() - 2;
+    SyntaxElement q = qualifier[last];
+    if (!q.is(syntax_kind::simple_template_id) || !q[0].is_token())
+        return false;
+    entity_index scope = 0;
+    for (uint32_t i = 0; i < last; i += 2) {
+        if (!qualifier[i].is_identifier())
+            return false;
+        entity_index outer = scope;
+        if (!outer)
+            scope = analysis.constraint_name(analysis.entity_table[t].enclosing,
+                                             qualifier[i].token());
+        else
+            scope = analysis.constraint_member(outer, qualifier[i].token());
+        if (!scope ||
+            analysis.entity_table[scope].kind != entity_kind::namespace_entity)
+            return false;
+    }
+    if (!analysis.constraint_class_template(scope, q[0].token()))
+        return false;
+    enc.write(terminal::sr_unresolved_scope);
+    for (uint32_t i = 0; i < last; i += 2)
+        if (!source_name(analysis.token_identifier(qualifier[i].token())))
+            return false;
+    if (!source_name(analysis.token_identifier(q[0].token())) ||
+        !template_args_of_constraint(t, q))
+        return false;
+    enc.write(terminal::E_end);
+    return source_name(analysis.token_identifier(name.token()));
 }
 
 /* the <template-args> of a template-id c written in t's requires-clause:

@@ -29,7 +29,7 @@ bool itanium_mangler::name(entity_index e)
     if ((scope == 0 || is_std(scope)) && !table[e].details().closure_variable)
         return unscoped_name(e);
     entity_index local_class = 0;
-    entity_index local = local_function(e, &local_class);
+    entity_index local = local_function(e, local_class);
     if (local && table[scope].kind == entity_kind::class_type) {
         /* a member of a local class: Z <function encoding> E
            <nested-name> */

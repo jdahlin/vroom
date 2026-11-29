@@ -733,20 +733,19 @@ bool semantic_analysis::declares_copy_constructor(entity_index c) const
  * ([class.dtor]/1, [dcl.fct.spec]/2; on a constructor it is ill-formed,
  * left to special_member_declarator).
  */
-bool semantic_analysis::function_specifiers_only(SyntaxRef seq,
-                                                 bool &constexpr_specified,
-                                                 bool *virtual_specified,
-                                                 bool *explicit_specified,
-                                                 bool *inline_specified)
+bool semantic_analysis::function_specifiers_only(
+    SyntaxRef seq, bool &constexpr_specified,
+    optional<bool &> virtual_specified, optional<bool &> explicit_specified,
+    optional<bool &> inline_specified)
 {
     constexpr_specified = false;
     bool virtual_seen = false, explicit_seen = false, inline_seen = false;
     if (inline_specified)
-        *inline_specified = false;
+        inline_specified.value() = false;
     if (explicit_specified)
-        *explicit_specified = false;
+        explicit_specified.value() = false;
     if (virtual_specified)
-        *virtual_specified = false;
+        virtual_specified.value() = false;
     for (SyntaxElement c : seq.elements()) {
         /* [ext:gnu_attributes] between the specifiers (libc++'s inline
            _LIBCPP_HIDE_FROM_ABI explicit X(...)): special_member_declarator
@@ -765,7 +764,7 @@ bool semantic_analysis::function_specifiers_only(SyntaxRef seq,
             if (r != analysis_result::well_formed || !constant)
                 return false;
             explicit_seen = true;
-            *explicit_specified = value;
+            explicit_specified.value() = value;
             continue;
         }
         if (!c.is_token())
@@ -780,7 +779,7 @@ bool semantic_analysis::function_specifiers_only(SyntaxRef seq,
             if (!virtual_specified || virtual_seen)
                 return false;
             virtual_seen = true;
-            *virtual_specified = true;
+            virtual_specified.value() = true;
             break;
         case standard_keyword::explicit_:
             /* [class.ctor]/1: "an explicit-specifier" (the keyword alone;
@@ -788,14 +787,14 @@ bool semantic_analysis::function_specifiers_only(SyntaxRef seq,
             if (!explicit_specified || explicit_seen)
                 return false;
             explicit_seen = true;
-            *explicit_specified = true;
+            explicit_specified.value() = true;
             break;
         case standard_keyword::inline_:
             /* [class.ctor]/1: inline, where the caller takes it */
             if (!inline_specified || inline_seen)
                 return false;
             inline_seen = true;
-            *inline_specified = true;
+            inline_specified.value() = true;
             break;
         default:
             return false;
@@ -1355,7 +1354,7 @@ analysis_result semantic_analysis::defaulted_copy_assignment(entity_index c,
    [over.match.ctor] and [over.ics.list] to initialize the parameter from it. */
 analysis_result semantic_analysis::expression_list_meanings(
     SyntaxElement list, owned_array<expression_meaning> &out,
-    owned_array<SyntaxElement> *written)
+    optional<owned_array<SyntaxElement> &> written)
 {
     auto items = list.items(syntax_kind::initializer_list);
     auto end = items.end();
@@ -1370,7 +1369,7 @@ analysis_result semantic_analysis::expression_list_meanings(
                     "a braced-init-list argument where none is taken, or "
                     "before an ellipsis");
             out.append(expression_meaning());
-            written->append(a);
+            written.value().append(a);
             continue;
         }
         if (a.is(preprocessing_op_or_punc::ELLIPSIS))
@@ -1383,7 +1382,7 @@ analysis_result semantic_analysis::expression_list_meanings(
             VTRY(r, expression(a, e));
             out.append(e);
             if (written)
-                written->append(a);
+                written.value().append(a);
             continue;
         }
         ++i;
@@ -1401,7 +1400,7 @@ analysis_result semantic_analysis::expression_list_meanings(
             VTRY(r, expansion_element_expression(a, k, e));
             out.append(e);
             if (written)
-                written->append(a);
+                written.value().append(a);
         }
     }
     return analysis_result::well_formed;
@@ -1418,7 +1417,7 @@ semantic_analysis::trivial_constructor_candidate(qualified_type parameter)
         type_table.function(
             qualified_type::make(
                 type_table.fundamental(fundamental_type::void_), cv_none),
-            &parameter, 1, false),
+            {&parameter, 1}, false),
         cv_none);
     return one;
 }
@@ -1494,7 +1493,8 @@ analysis_result semantic_analysis::construct(
     SyntaxRef at, qualified_type type,
     owned_array<expression_meaning> &arguments, uint32_t object,
     initialized_value &result, bool copy,
-    const owned_array<SyntaxElement> *written_arguments, bool nested_list)
+    optional<const owned_array<SyntaxElement> &> written_arguments,
+    bool nested_list)
 {
     entity_index c = type_table[type.unqualified()].entity;
     /* (a copy: instantiating a constructor template can move the table) */
@@ -1585,17 +1585,18 @@ analysis_result semantic_analysis::construct(
         owned_array<expression_meaning> deducing;
         for (size_t i = 0; i < arguments.size(); i++) {
             expression_meaning e = arguments[i];
-            if (written_arguments && i < written_arguments->size() &&
-                (*written_arguments)[i].is(syntax_kind::braced_init_list)) {
-                VTRY(braced,
-                     braced_deduction_elements((*written_arguments)[i], e));
+            if (written_arguments && i < written_arguments.value().size() &&
+                written_arguments.value()[i].is(
+                    syntax_kind::braced_init_list)) {
+                VTRY(braced, braced_deduction_elements(
+                                 written_arguments.value()[i], e));
             }
             deducing.append(e);
         }
         VTRY(r, constructor_template_candidates(
-                    at, c, deducing.data(),
-                    static_cast<uint32_t>(arguments.size()), copy, candidates,
-                    &first_arguments, &deduced));
+                    at, c,
+                    {deducing.data(), static_cast<uint32_t>(arguments.size())},
+                    copy, candidates, first_arguments, deduced));
     }
     /* the implicitly-declared copy constructor X(const X&)
        ([class.copy.ctor]/6: "If the class definition does not explicitly
@@ -1653,9 +1654,9 @@ analysis_result semantic_analysis::construct(
         owned_array<expression_meaning> trial;
         for (const expression_meaning &e : arguments)
             trial.append(e);
-        VTRY(tried, best_viable_function(at, candidates, nullptr, trial, best,
-                                         &none_viable, true, written_arguments,
-                                         list_class));
+        VTRY(tried, best_viable_function(at, candidates, none_value, trial,
+                                         best, none_viable, true,
+                                         written_arguments, list_class));
         if (none_viable) {
             qualified_type unqualified =
                 qualified_type::make(type.unqualified(), cv_none);
@@ -1678,12 +1679,12 @@ analysis_result semantic_analysis::construct(
         !copy && !nested_list &&
         tokens.files.behavior.edition >= standard_edition::cplusplus_20 &&
         is_aggregate(c) &&
-        !(written_arguments && written_arguments->size() == 1 &&
-          (*written_arguments)[0].is(syntax_kind::braced_init_list));
-    bool *no_viable_out = nullptr;
+        !(written_arguments && written_arguments.value().size() == 1 &&
+          written_arguments.value()[0].is(syntax_kind::braced_init_list));
+    optional<bool &> no_viable_out;
     if (try_paren_aggregate)
-        no_viable_out = &no_viable;
-    VTRY(resolved, best_viable_function(at, candidates, nullptr, arguments,
+        no_viable_out = no_viable;
+    VTRY(resolved, best_viable_function(at, candidates, none_value, arguments,
                                         best, no_viable_out, !copy,
                                         written_arguments, list_class));
     if (no_viable)
@@ -1715,18 +1716,18 @@ analysis_result semantic_analysis::construct(
                 at, "class.copy.ctor",
                 "a copy or move with no chosen constructor of a class that "
                 "does not copy its bytes");
-        if (written_arguments && !written_arguments->empty() &&
-            (*written_arguments)[0].is(syntax_kind::braced_init_list) &&
+        if (written_arguments && !written_arguments.value().empty() &&
+            written_arguments.value()[0].is(syntax_kind::braced_init_list) &&
             /* (not T{{a}}, where [over.best.ics]/4 allows the parameter no
                user-defined conversion: not told apart here) */
-            parenthesized_argument((*written_arguments)[0])) {
+            parenthesized_argument(written_arguments.value()[0])) {
             /* [over.ics.list]/7, [dcl.init.list]/3: T x({a, b}): the
                parameter is copy-list-initialized from the list, and the
                trivial constructor's copy of that temporary is elided into
                the object */
             qualified_type temporary =
                 qualified_type::make(type.unqualified(), cv_none);
-            return list_initialization((*written_arguments)[0], temporary,
+            return list_initialization(written_arguments.value()[0], temporary,
                                        false, result);
         }
         bool ambiguous = false;
@@ -1769,19 +1770,19 @@ analysis_result semantic_analysis::construct(
         if (i >= p.size()) {
             /* [expr.call]/12 */
             if (written_arguments &&
-                (*written_arguments)[i].is(syntax_kind::braced_init_list))
+                written_arguments.value()[i].is(syntax_kind::braced_init_list))
                 return not_supported_because(
                     at, "expr.call", "a braced list passed for an ellipsis");
             VTRY(read, operand_value(at, arguments[i]));
             VTRY(passed, ellipsis_argument(at, arguments[i], 0));
             one.node = arguments[i].node;
-        } else if (written_arguments &&
-                   (*written_arguments)[i].is(syntax_kind::braced_init_list)) {
+        } else if (written_arguments && written_arguments.value()[i].is(
+                                            syntax_kind::braced_init_list)) {
             /* copy-list-initialization, as a call's argument
                ([dcl.init.list]/3.10 for a reference parameter) */
             qualified_type pt = p[i];
-            VTRY(r,
-                 list_initialization((*written_arguments)[i], pt, false, one));
+            VTRY(r, list_initialization(written_arguments.value()[i], pt, false,
+                                        one));
         } else {
             VTRY(r, initialize_with(at, arguments[i], p[i], false, false, one));
         }
@@ -1824,7 +1825,7 @@ analysis_result semantic_analysis::construct(
     result.node = expression_node(semantic_kind::construct, made,
                                   at.first_token(), object, chosen.index());
     if (!nodes.empty()) {
-        semantics.set_list(result.node, &nodes[0], nodes.size());
+        semantics.set_list(result.node, {&nodes[0], nodes.size()});
     }
     return analysis_result::well_formed;
 }
@@ -1847,9 +1848,9 @@ analysis_result semantic_analysis::construct(
  * mem-initializers)."  /9: a member not named is default-initialized: no
  * initialization for the members analysis has.
  */
-analysis_result
-semantic_analysis::ctor_initializer(SyntaxElement list, uint32_t &built,
-                                    const struct inherited_call *inherited)
+analysis_result semantic_analysis::ctor_initializer(
+    SyntaxElement list, uint32_t &built,
+    optional<const struct inherited_call &> inherited)
 {
     entity_index c = current_class();
     token_index at = current_declaration.first_token();
@@ -1917,7 +1918,7 @@ semantic_analysis::ctor_initializer(SyntaxElement list, uint32_t &built,
         } else {
             if (item.size() == 4) {
                 VTRY(r, expression_list_meanings(item[2], arguments,
-                                                 &listed_arguments));
+                                                 listed_arguments));
             } else if (item.size() != 3) {
                 return not_supported_because(
                     item, "class.base.init",
@@ -1925,7 +1926,7 @@ semantic_analysis::ctor_initializer(SyntaxElement list, uint32_t &built,
             }
             scoped_value<bool> delegating(constructing_base, true);
             VTRY(r, construct(item, entity_table[c].type, arguments, 0, value,
-                              false, &listed_arguments));
+                              false, listed_arguments));
         }
         expression_meaning ptr;
         VTRY(pointed, this_pointer(id, ptr));
@@ -2203,7 +2204,7 @@ semantic_analysis::ctor_initializer(SyntaxElement list, uint32_t &built,
                 }
                 if (written.list && !braced)
                     r = expression_list_meanings(written.list, arguments,
-                                                 &listed_arguments);
+                                                 listed_arguments);
                 else if (braced) {
                     bool base = entity_table[e].base_subobject;
                     initialized_value listed;
@@ -2313,7 +2314,7 @@ semantic_analysis::ctor_initializer(SyntaxElement list, uint32_t &built,
                 }
                 constructing_base = entity_table[e].base_subobject;
                 r = construct(item, type, arguments, object.node, value, false,
-                              &listed_arguments);
+                              listed_arguments);
                 constructing_base = false;
                 if (r != analysis_result::well_formed)
                     return r;
@@ -2524,11 +2525,11 @@ semantic_analysis::ctor_initializer(SyntaxElement list, uint32_t &built,
                most derived class, thus its constructors never initialize
                virtual base classes" */
             continue;
-        if (inherited && subobjects[i] == inherited->base) {
+        if (inherited && subobjects[i] == inherited.value().base) {
             /* [class.inhctor.init]/1: the base the constructor was
                inherited from, initialized by it */
-            VTRY(r, inherited_base_construct(at, *inherited, subobjects[i],
-                                             initialized[i]));
+            VTRY(r, inherited_base_construct(at, inherited.value(),
+                                             subobjects[i], initialized[i]));
             continue;
         }
         if (entity_table[subobjects[i]].details().default_initializer) {
@@ -2738,7 +2739,7 @@ semantic_analysis::block_statement(token_index at,
 {
     uint32_t built = statement_node(semantic_kind::block, at);
     if (!statements.empty()) {
-        semantics.set_list(built, &statements[0], statements.size());
+        semantics.set_list(built, {&statements[0], statements.size()});
     }
     return built;
 }
@@ -3056,8 +3057,8 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
            unique_ptr()) is the subobject's default constructor */
         if (!default_ok && sub.details().constructor_templates && !sub.union_) {
             owned_array<overload_candidate> found;
-            VTRY(probe, constructor_template_candidates(n, k, nullptr, 0, false,
-                                                        found));
+            VTRY(probe,
+                 constructor_template_candidates(n, k, {}, false, found));
             if (!found.empty())
                 default_ok = true;
         }
@@ -3467,7 +3468,8 @@ analysis_result semantic_analysis::inherit_constructors(entity_index c,
            constructor, or a deleted one) */
         if (!user_declared && !has_default &&
             !entity_table[c].implicit_default_deleted &&
-            default_constructor_deleted(base_class))
+            (default_constructor_deleted(base_class) ||
+             inheriting_constructor_deleted(c, 0)))
             entity_table[c].implicit_default_deleted = true;
         if (!user_declared && !has_default &&
             !entity_table[c].implicit_default_deleted)
@@ -3526,9 +3528,9 @@ analysis_result semantic_analysis::inherit_constructors(entity_index c,
             qualified_type v = qualified_type::make(
                 type_table.fundamental(fundamental_type::void_), cv_none);
             qualified_type type = qualified_type::make(
-                type_table.function(v, parameters.data(),
-                                    base_type.parameter_count, false,
-                                    base_type.non_throwing),
+                type_table.function(
+                    v, {parameters.data(), base_type.parameter_count}, false,
+                    base_type.non_throwing),
                 cv_none);
             entity_index e = entity_table.make(entity_kind::function,
                                                entity_table[c].name, c);
@@ -3542,7 +3544,8 @@ analysis_result semantic_analysis::inherit_constructors(entity_index c,
             f.set(&entity_details::inherited_constructor, k);
             f.linkage_of_name = entity_table[c].linkage_of_name;
             f.explicit_ = entity_table[k].explicit_;
-            f.deleted = entity_table[k].deleted;
+            f.deleted = entity_table[k].deleted ||
+                        inheriting_constructor_deleted(c, inheriting[d].base);
             f.access = entity_table[k].access;
             /* [dcl.fct.default]/1: a call that needs a default argument
                that was not analysed is refused, as of the base's */
@@ -3714,7 +3717,7 @@ analysis_result semantic_analysis::inherited_base_construct(
     uint32_t built = expression_node(semantic_kind::construct, made, at,
                                      object.node, chosen.index());
     if (!nodes.empty())
-        semantics.set_list(built, &nodes[0], nodes.size());
+        semantics.set_list(built, {&nodes[0], nodes.size()});
     statement = statement_node(semantic_kind::expression_statement, at, built);
     return analysis_result::well_formed;
 }
@@ -3791,7 +3794,7 @@ void semantic_analysis::declare_implicit(entity_index c, special_member kind,
                         tokens.files.behavior.has(
                             language_feature::exception_specification_in_type);
     qualified_type type = qualified_type::make(
-        type_table.function(v, &parameter, count, false, non_throwing),
+        type_table.function(v, {&parameter, count}, false, non_throwing),
         cv_none);
     entity_index e =
         entity_table.make(entity_kind::function, entity_table[c].name, c);
@@ -3925,7 +3928,7 @@ analysis_result semantic_analysis::define_defaulted_special_member(
                         [entity_table[f].details().inherited_constructor]
                             .enclosing)
                 call.base = d.base;
-        r = ctor_initializer(SyntaxElement(), members, &call);
+        r = ctor_initializer(SyntaxElement(), members, call);
     } else if (source) {
         bool move =
             type_table[type_table
@@ -4355,8 +4358,8 @@ analysis_result semantic_analysis::special_member_definition(SyntaxRef n,
        alone (function_specifiers_only) */
     bool constexpr_specified = false, inline_specified = false;
     if (at > 0 && n[at - 1].is(syntax_kind::decl_specifier_seq))
-        function_specifiers_only(n[at - 1], constexpr_specified, nullptr,
-                                 nullptr, &inline_specified);
+        function_specifiers_only(n[at - 1], constexpr_specified, none_value,
+                                 none_value, inline_specified);
     auto body = n.function_definition().function_body();
     if (n.size() != at + 2 || !body || body.function_try_block() ||
         at_block_scope() || function_state.active)
@@ -4513,10 +4516,10 @@ analysis_result semantic_analysis::class_conversion(SyntaxRef n, entity_index c,
     } else {
         owned_array<SyntaxElement> as_written;
         if (written.list) {
-            owned_array<SyntaxElement> *keep = nullptr;
+            optional<owned_array<SyntaxElement> &> keep;
             require_complete(c);
             if (entity_table[c].details().first_constructor || is_aggregate(c))
-                keep = &as_written;
+                keep = as_written;
             VTRY_SET(r,
                      expression_list_meanings(written.list, arguments, keep));
         } else if (!written) {
@@ -4524,9 +4527,9 @@ analysis_result semantic_analysis::class_conversion(SyntaxRef n, entity_index c,
                 n, "expr.type.conv",
                 "a type conversion with neither an expression-list nor braces");
         }
-        const owned_array<SyntaxElement> *lists = nullptr;
+        optional<const owned_array<SyntaxElement> &> lists;
         if (!as_written.empty())
-            lists = &as_written;
+            lists = as_written;
         return class_direct_initialization(n, c, arguments, m, lists);
     }
     if (r == analysis_result::well_formed)
@@ -4542,7 +4545,8 @@ analysis_result semantic_analysis::class_conversion(SyntaxRef n, entity_index c,
  */
 analysis_result semantic_analysis::class_direct_initialization(
     SyntaxRef n, entity_index c, owned_array<expression_meaning> &arguments,
-    expression_meaning &m, const owned_array<SyntaxElement> *written_arguments)
+    expression_meaning &m,
+    optional<const owned_array<SyntaxElement> &> written_arguments)
 {
     qualified_type type = entity_table[c].type;
     require_complete(c);
@@ -4560,7 +4564,7 @@ analysis_result semantic_analysis::class_direct_initialization(
         tokens.files.behavior.edition >= standard_edition::cplusplus_17 &&
         arguments[0].type.unqualified() == type.unqualified() &&
         !(written_arguments &&
-          (*written_arguments)[0].is(syntax_kind::braced_init_list))) {
+          written_arguments.value()[0].is(syntax_kind::braced_init_list))) {
         m = arguments[0];
         return analysis_result::well_formed;
     }
@@ -4613,7 +4617,7 @@ analysis_result semantic_analysis::class_direct_initialization(
     initialized_value value;
     analysis_result r = analysis_result::well_formed;
     if (arguments.size() == 1 && written_arguments &&
-        (*written_arguments)[0].is(syntax_kind::braced_init_list) &&
+        written_arguments.value()[0].is(syntax_kind::braced_init_list) &&
         is_aggregate(c)) {
         /* [dcl.init]/17.6.2.1: T({...}) of an aggregate: its copy or move
            constructor is viable, the list initializing the parameter's
@@ -4627,8 +4631,8 @@ analysis_result semantic_analysis::class_direct_initialization(
                 n, "dcl.init",
                 "a braced list moved into a class whose move constructor is "
                 "deleted or not known");
-        VTRY_SET(r, list_initialization((*written_arguments)[0], type, false,
-                                        value));
+        VTRY_SET(r, list_initialization(written_arguments.value()[0], type,
+                                        false, value));
         if (r == analysis_result::well_formed)
             class_prvalue(type, value.evaluation, value.node, m);
         return r;
@@ -4676,8 +4680,8 @@ analysis_result semantic_analysis::class_direct_initialization(
             if (is_aggregate(c) && written_arguments &&
                 tokens.files.behavior.has(
                     language_feature::three_way_comparison_operator)) {
-                r = parenthesized_values(n, type, arguments, *written_arguments,
-                                         value);
+                r = parenthesized_values(n, type, arguments,
+                                         written_arguments.value(), value);
             } else {
                 return not_supported_because(
                     n, "expr.type.conv",
@@ -4718,8 +4722,8 @@ analysis_result semantic_analysis::class_direct_initialization(
         if (written_arguments &&
             tokens.files.behavior.has(
                 language_feature::three_way_comparison_operator)) {
-            r = parenthesized_values(n, type, arguments, *written_arguments,
-                                     value);
+            r = parenthesized_values(n, type, arguments,
+                                     written_arguments.value(), value);
         } else {
             return not_supported_because(
                 n, "expr.type.conv",

@@ -123,8 +123,8 @@ bool semantic_analysis::may_name_template(qualified_type t,
 
 /* a type partial ordering compares with deduce_type's rules alone */
 bool semantic_analysis::orderable(qualified_type t, bool packs,
-                                  bool *pack_argument,
-                                  unsigned *value_kinds) const
+                                  optional<bool &> pack_argument,
+                                  optional<unsigned &> value_kinds) const
 {
     const struct type &r = type_table[t.unqualified()];
     switch (r.kind) {
@@ -162,15 +162,15 @@ bool semantic_analysis::orderable(qualified_type t, bool packs,
                 bool decltype_auto = false;
                 entity_index named_concept = entity_index();
                 bool placeholder = contains_placeholder(
-                    parameter.type, &decltype_auto, &named_concept);
+                    parameter.type, decltype_auto, named_concept);
                 if (placeholder &&
                     (!value_kinds || decltype_auto || named_concept))
                     return false;
                 if (value_kinds) {
                     if (placeholder)
-                        *value_kinds |= 1;
+                        value_kinds.value() |= 1;
                     else
-                        *value_kinds |= 2;
+                        value_kinds.value() |= 2;
                 }
                 return true;
             };
@@ -188,7 +188,7 @@ bool semantic_analysis::orderable(qualified_type t, bool packs,
                                       template_argument::kind_t::pack &&
                                   pack_arguments[x.value].template_entity;
             if (pack_argument && !pure_expansion)
-                *pack_argument = true;
+                pack_argument.value() = true;
             for (uint32_t k = 0; k < x.count; k++) {
                 const template_argument &y = pack_arguments[x.value + k];
                 bool expansion = y.kind == template_argument::kind_t::pack &&
@@ -641,7 +641,7 @@ int semantic_analysis::function_template_order(template_ref f, template_ref g,
             unknown = true;
         if (whole_type && !unknown && !non_deduced(r.operand) &&
             !member_of_unknown_specialization(r.operand) &&
-            !orderable(r.operand, false, &packs_taken, &value_kinds))
+            !orderable(r.operand, false, packs_taken, value_kinds))
             unknown = true;
         for (uint32_t i = 0; i < r.parameter_count && !unknown; i++)
             /* (a non-deduced parameter itself: at_least_as_specialized
@@ -649,7 +649,7 @@ int semantic_analysis::function_template_order(template_ref f, template_ref g,
             if (!non_deduced(list[i]) &&
                 !member_of_unknown_specialization(list[i]) &&
                 !pointer_to_non_deduced(list[i]) &&
-                !orderable(list[i], true, &packs_taken, &value_kinds)) {
+                !orderable(list[i], true, packs_taken, value_kinds)) {
                 /* (a class template's specialization with an expression
                    among its arguments, Vec128<T, 8 / sizeof(T)>: where
                    the other's parameter is a template parameter alone, it

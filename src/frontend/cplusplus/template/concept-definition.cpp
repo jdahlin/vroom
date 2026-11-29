@@ -105,7 +105,7 @@ node_index parser::deduction_guide()
     /* ( parameter-declaration-clause ) as a function declarator's
        parameters-and-qualifiers ([dcl.fct]/1), which sema reads the guide's
        function type from; no qualifier follows before the arrow */
-    parameters_and_qualifiers(nullptr);
+    parameters_and_qualifiers(none_value);
     if (failed())
         return 0;
     if (!accept(preprocessing_op_or_punc::ARROW))

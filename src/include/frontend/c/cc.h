@@ -175,6 +175,9 @@ enum {
     AST_RECORD_FLAG_CALLS_IN_MEMORY =
         16384, /* C++'s class non-trivial for the purposes of calls: passed
                   and returned by address ([abi:calls]), whatever its size */
+    AST_RECORD_FLAG_NO_DATA =
+        32768, /* C++'s empty class: its one byte holds no value, which
+                  x86-64's classification passes in no register */
 };
 
 typedef struct tag {

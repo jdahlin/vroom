@@ -162,7 +162,7 @@ uint32_t semantic_analysis::parameter_object_node(
             return 0;
         uint32_t node = expression_node(semantic_kind::initializer_list, m, at,
                                         active.index());
-        semantics.set_list(node, items.data(), items.size());
+        semantics.set_list(node, {items.data(), items.size()});
         return node;
     }
     if (record.kind == type_kind::pointer_to_member) {

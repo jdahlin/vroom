@@ -131,7 +131,7 @@ analysis_result semantic_analysis::binding_variable(SyntaxRef n,
     initialized_value value;
     analysis_result r = analysis_result::well_formed;
     entity_index constrained = 0;
-    contains_placeholder(type, nullptr, &constrained);
+    contains_placeholder(type, none_value, constrained);
     if (constrained)
         return ill_formed(n,
                           "the decl-specifier-seq of a structured binding "
@@ -209,7 +209,7 @@ analysis_result semantic_analysis::array_binding_object(
     list.category = value_category::prvalue;
     list.evaluation = constness::not_constant;
     list.node = expression_node(semantic_kind::initializer_list, list, at);
-    semantics.set_list(list.node, elements.data(), elements.size());
+    semantics.set_list(list.node, {elements.data(), elements.size()});
     e = entity_table.make(entity_kind::variable, 0, current_scope);
     entity_table[e].defined = true;
     entity_table[e].automatic = true;
@@ -474,17 +474,17 @@ analysis_result semantic_analysis::binding_get_call(SyntaxRef n, token_index at,
         given.append(index);
         owned_array<template_ref> one;
         one.append(g);
-        VTRY_SET(r, template_candidates(n, one, &object, 1, candidates,
-                                        &first_arguments, &all, nullptr,
-                                        SyntaxRef(), &given));
+        VTRY_SET(r, template_candidates(n, one, {&object, 1}, candidates,
+                                        first_arguments, all, none_value,
+                                        SyntaxRef(), given));
     }
     if (candidates.empty())
         return not_supported_because(n, "temp.over", "no candidate for get");
     owned_array<expression_meaning> arguments;
     arguments.append(object);
     size_t chosen = 0;
-    VTRY_SET(r,
-             best_viable_function(n, candidates, nullptr, arguments, chosen));
+    VTRY_SET(
+        r, best_viable_function(n, candidates, none_value, arguments, chosen));
     const function_template ft =
         function_templates[candidates[chosen].template_index];
     entity_index specialization = 0;
@@ -562,7 +562,7 @@ analysis_result semantic_analysis::binding_members_class(SyntaxRef n,
 
 analysis_result semantic_analysis::structured_binding_declaration(
     SyntaxRef declaration, uint32_t first, const specified &s,
-    const expression_meaning *supplied)
+    optional<const expression_meaning &> supplied)
 {
     uint32_t i = first;
     bool reference = false, rvalue = false;
@@ -679,7 +679,7 @@ analysis_result semantic_analysis::structured_binding_declaration(
     expression_meaning m;
     bool named = false, direct = false, initializer_list = false;
     if (supplied) {
-        m = *supplied;
+        m = supplied.value();
     } else {
         SyntaxElement clause;
         /* [dcl.pre]/8: "The initializer shall be of the form "=

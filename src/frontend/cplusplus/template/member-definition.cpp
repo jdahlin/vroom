@@ -15,8 +15,9 @@ namespace cplusplus
 
 /* a function-definition's declarator-id S<A...>::f (behind ptr-operators):
    the simple-template-id, else 0 */
-SyntaxRef semantic_analysis::out_of_class_member(SyntaxRef definition,
-                                                 token_index *name) const
+SyntaxRef
+semantic_analysis::out_of_class_member(SyntaxRef definition,
+                                       optional<token_index &> name) const
 {
     SyntaxRef nested = out_of_class_nested(definition, name);
     if (!nested)
@@ -35,7 +36,7 @@ SyntaxRef semantic_analysis::out_of_class_member(SyntaxRef definition,
 SyntaxRef semantic_analysis::out_of_class_member_class_function(
     SyntaxRef definition) const
 {
-    SyntaxRef nested = out_of_class_nested(definition, nullptr);
+    SyntaxRef nested = out_of_class_nested(definition, none_value);
     if (!nested || nested.size() != 4 ||
         !nested[0].is(syntax_kind::simple_template_id) ||
         !(nested[2].is(syntax_kind::simple_template_id) ||
@@ -49,9 +50,8 @@ SyntaxRef semantic_analysis::out_of_class_member_class_function(
    = 1;) or of one declarator without an initializer (template<class T> int
    S<T>::m;: [temp.static]/1, a definition, [basic.def]/2), else 0; and the
    member's name */
-SyntaxRef
-semantic_analysis::out_of_class_variable_member(SyntaxRef declaration,
-                                                token_index *name) const
+SyntaxRef semantic_analysis::out_of_class_variable_member(
+    SyntaxRef declaration, optional<token_index &> name) const
 {
     if (!declaration.is(syntax_kind::simple_declaration))
         return 0;
@@ -92,14 +92,15 @@ semantic_analysis::out_of_class_variable_member(SyntaxRef declaration,
     if (nested.size() != 2 || !nested[0].is(syntax_kind::simple_template_id))
         return 0;
     if (name)
-        *name = q[1].token();
+        name.value() = q[1].token();
     return nested[0].index();
 }
 
 /* a function-definition's declarator-id N::f (behind ptr-operators): the
    nested-name-specifier N::, else 0; and the member's name */
-SyntaxRef semantic_analysis::out_of_class_nested(SyntaxRef definition,
-                                                 token_index *name) const
+SyntaxRef
+semantic_analysis::out_of_class_nested(SyntaxRef definition,
+                                       optional<token_index &> name) const
 {
     /* ([ext:gnu_attributes] before the declaration are not among its
        parts) */
@@ -132,13 +133,13 @@ SyntaxRef semantic_analysis::out_of_class_nested(SyntaxRef definition,
         !member.is_identifier())
         return 0;
     if (name && destructor)
-        *name = member[1].token();
+        name.value() = member[1].token();
     else if (name && operator_name)
-        *name = member.operator_function_id().operator_keyword().token();
+        name.value() = member.operator_function_id().operator_keyword().token();
     else if (name && conversion_name)
-        *name = member[0].token();
+        name.value() = member[0].token();
     else if (name)
-        *name = member.token();
+        name.value() = member.token();
     return nested.index();
 }
 
@@ -292,7 +293,7 @@ analysis_result semantic_analysis::member_definition_of_template(
         SyntaxRef only = sole_decl_specifier(definition);
         if (only && only.is(syntax_kind::class_specifier))
             class_member = only;
-        enum_nested = out_of_class_member_enum(only, &enum_name);
+        enum_nested = out_of_class_member_enum(only, enum_name);
         if (enum_nested && inner)
             return not_supported_because(n, "temp.mem",
                                          "a member enumeration of a member "
@@ -338,7 +339,7 @@ analysis_result semantic_analysis::member_definition_of_template(
         id = SyntaxElement(enum_nested)[SyntaxElement(enum_nested).size() - 2]
                  .index();
     } else if (class_member) {
-        id = out_of_class_class_member(class_member, &class_member_name,
+        id = out_of_class_class_member(class_member, class_member_name,
                                        static_cast<bool>(inner));
     } else if (variable) {
         id = out_of_class_variable_member(definition);
@@ -470,7 +471,7 @@ analysis_result semantic_analysis::member_definition_of_template(
             after_declarator_id = definition[1][0].end_token();
     } else {
         token_index name = 0;
-        out_of_class_member(definition, &name);
+        out_of_class_member(definition, name);
         after_declarator_id = name + 1;
     }
     const template_argument *mine = arguments.data();
@@ -503,7 +504,7 @@ analysis_result semantic_analysis::member_definition_of_template(
     /* (a member of a member of the template, A<T>::B<U>::f, not either) */
     bool deeper = false;
     if (inner && definition.is(syntax_kind::function_definition)) {
-        SyntaxRef nested = out_of_class_nested(definition, nullptr);
+        SyntaxRef nested = out_of_class_nested(definition, none_value);
         deeper = !nested || nested.size() != 2;
     }
     if ((class_member || enum_nested || pattern || deeper) &&
@@ -526,7 +527,7 @@ analysis_result semantic_analysis::member_definition_of_template(
            alone, of a name only member templates of the class declare
            (each member that writes the name, a template-declaration) */
         token_index name = 0;
-        out_of_class_member(definition, &name);
+        out_of_class_member(definition, name);
         uint32_t wanted = 0;
         if (name && tokens[name].kind == token_kind::identifier)
             wanted = tokens.identifier(name);
@@ -644,7 +645,7 @@ analysis_result semantic_analysis::member_definition_of_template(
                                          "a member class template definition "
                                          "with an unmatched template-head");
         token_index declarator_name = 0;
-        out_of_class_nested(definition, &declarator_name);
+        out_of_class_nested(definition, declarator_name);
         for (uint32_t i = 0; i < mine_parameters.size(); i++) {
             SyntaxRef a = mine_parameters[i], b = class_parameters[i];
             if (!a.is(syntax_kind::type_parameter) ||
@@ -943,14 +944,14 @@ analysis_result semantic_analysis::define_template_member(uint32_t member,
     if (r == analysis_result::well_formed && variable) {
         SyntaxRef only = sole_decl_specifier(o.definition);
         token_index class_name = 0;
-        if (out_of_class_member_enum(only, &class_name)) {
+        if (out_of_class_member_enum(only, class_name)) {
             entity_index me = entity_table.find(x.specialization,
                                                 tokens.identifier(class_name));
             if (me && entity_table[me].kind == entity_kind::enumeration &&
                 entity_table[me].defined)
                 return r;
             r = analysis_result::unsupported;
-        } else if (out_of_class_class_member(only, &class_name)) {
+        } else if (out_of_class_class_member(only, class_name)) {
             entity_index mc = entity_table.find(x.specialization,
                                                 tokens.identifier(class_name));
             if (mc && entity_table[mc].kind == entity_kind::class_type &&
@@ -960,7 +961,7 @@ analysis_result semantic_analysis::define_template_member(uint32_t member,
         } else {
             /* [temp.static]/1: the specialization's static data member */
             token_index name = 0;
-            out_of_class_variable_member(o.definition, &name);
+            out_of_class_variable_member(o.definition, name);
             entity_index v =
                 entity_table.find(x.specialization, tokens.identifier(name));
             if (v && entity_table[v].kind == entity_kind::variable &&
@@ -971,7 +972,7 @@ analysis_result semantic_analysis::define_template_member(uint32_t member,
         }
     } else if (r == analysis_result::well_formed) {
         token_index name = 0;
-        out_of_class_member(o.definition, &name);
+        out_of_class_member(o.definition, name);
         /* [class.mfct]/1: a member of a member class Y of the class
            template, X<T>::Y::f: the class is Y of the specialization */
         entity_index owner = x.specialization;
@@ -1087,7 +1088,7 @@ semantic_analysis::define_member_of_member_class(uint32_t member,
             return member_definition_unsupported(o.declaration, recorded,
                                                  refusals_before);
     token_index declarator_name = 0;
-    out_of_class_nested(o.definition, &declarator_name);
+    out_of_class_nested(o.definition, declarator_name);
     if (parameter_names_after_declarator(o.definition, declarator_name + 1,
                                          first, d.first_parameter,
                                          d.parameter_count))
@@ -1268,7 +1269,7 @@ analysis_result semantic_analysis::define_member_class_template_of(
     SyntaxRef only = sole_decl_specifier(definition);
     token_index name_token = 0;
     analysis_result r = analysis_result::well_formed;
-    if (!only || !out_of_class_class_member(only, &name_token, true) ||
+    if (!only || !out_of_class_class_member(only, name_token, true) ||
         template_head_parameters(inner, parameters, true, true, true, true) !=
             analysis_result::well_formed ||
         head_constraint(inner) || trailing_constraint(inner)) {

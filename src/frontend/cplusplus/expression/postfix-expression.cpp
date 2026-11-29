@@ -748,7 +748,7 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
                    type: the simple-type-specifier names that type */
                 type_index t = 0;
                 uint32_t cv = 0;
-                VTRY(r, template_type(n[0], 0, false, t, &cv));
+                VTRY(r, template_type(n[0], 0, false, t, cv));
                 if (cv)
                     return not_supported_because(n, "expr.type.conv",
                                                  "an explicit conversion to a "
@@ -1175,8 +1175,7 @@ bool semantic_analysis::aggregate_deduction(
                 qualified_type::make(arguments[i].type.unqualified(), cv_none);
             types.append(a);
         }
-        values[0] =
-            make_pack(types.data(), static_cast<uint32_t>(types.size()));
+        values[0] = make_pack({types.data(), types.size()});
         set[0] = true;
         return true;
     }
@@ -1267,7 +1266,7 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
     if (!parts)
         parts = InitializerParts::after(n, 1);
     if (SyntaxElement list = parts.braced_list()) {
-        VTRY(gathered, list_clauses(list, clauses, &packs));
+        VTRY(gathered, list_clauses(list, clauses, packs));
     } else if (parts.form == InitializerParts::syntax_form::equals) {
         /* [dcl.type.class.deduct]/1: C x = e; the guides are resolved
            for the argument e ([over.match.class.deduct]/3) */
@@ -1383,8 +1382,8 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
                     analysis_result::well_formed &&
                 braced_arg.braced_known) {
                 VTRY(b_added,
-                     template_candidates(n, group, &braced_arg, 1, candidates,
-                                         &first_arguments, &all, nullptr, 0));
+                     template_candidates(n, group, {&braced_arg, 1}, candidates,
+                                         first_arguments, all, none_value, 0));
                 if (!candidates.empty()) {
                     call_args.append(braced_arg);
                     used_braced = true;
@@ -1398,8 +1397,8 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
             lists.append(parts.braced_list());
             bool none_viable = false;
             VTRY(best,
-                 best_viable_function(n, candidates, nullptr, call_args, chosen,
-                                      &none_viable, false, &lists));
+                 best_viable_function(n, candidates, none_value, call_args,
+                                      chosen, none_viable, false, lists));
             if (none_viable) {
                 candidates.clear();
                 first_arguments.clear();
@@ -1411,16 +1410,15 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
         }
         if (!used_braced) {
             VTRY(added, template_candidates(
-                            n, group, arguments.data(),
-                            static_cast<uint32_t>(arguments.size()), candidates,
-                            &first_arguments, &all, nullptr, 0));
+                            n, group, {arguments.data(), arguments.size()},
+                            candidates, first_arguments, all, none_value, 0));
             if (!candidates.empty()) {
-                const owned_array<SyntaxElement> *lists = nullptr;
+                optional<const owned_array<SyntaxElement> &> lists;
                 if (any_braced)
-                    lists = &clauses;
+                    lists = clauses;
                 VTRY(best,
-                     best_viable_function(n, candidates, nullptr, arguments,
-                                          chosen, nullptr, false, lists));
+                     best_viable_function(n, candidates, none_value, arguments,
+                                          chosen, none_value, false, lists));
                 chosen_ok = true;
             }
         }
@@ -1762,12 +1760,12 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
             owned_array<expression_meaning> early;
             for (const expression_meaning &e : expanded)
                 early.append(e);
-            const expression_meaning *implied = nullptr;
+            optional<const expression_meaning &> implied;
             if (has_object)
-                implied = &object;
-            const owned_array<SyntaxElement> *as_written = nullptr;
+                implied = object;
+            optional<const owned_array<SyntaxElement> &> as_written;
             if (written_at)
-                as_written = &written;
+                as_written = written;
             return member_template_call(n, held, implied, arguments, early,
                                         as_written, written_at, m);
         }
@@ -1889,9 +1887,10 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
             for (entity_index e : set)
                 overload_set(e, found_by_adl);
             if (several) {
+                token_index outer_callee = overloaded_callee;
                 overloaded_callee = t;
                 r = named_entity(t, set[0], f);
-                overloaded_callee = 0;
+                overloaded_callee = outer_callee;
                 if (r != analysis_result::well_formed)
                     return r;
                 looked_up = true;
@@ -1924,7 +1923,7 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
                 for (entity_index d : declared)
                     set.append(d);
             owned_array<entity_index> held;
-            if (!argument_dependent_lookup(name, types, set, 0, &held))
+            if (!argument_dependent_lookup(name, types, set, 0, held))
                 return not_supported_because(
                     n, "basic.lookup.argdep",
                     "argument-dependent lookup that could not be completed");
@@ -1994,18 +1993,20 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
             if (first_early) {
                 /* the callee named here: its own lookup would not tell
                    the later declarations apart */
+                token_index outer_callee = overloaded_callee;
                 overloaded_callee = t;
                 r = named_entity(t, first_early, f);
-                overloaded_callee = 0;
+                overloaded_callee = outer_callee;
                 if (r != analysis_result::well_formed)
                     return r;
                 looked_up = true;
             } else if (!x.entity && !set.empty()) {
                 /* found by argument-dependent lookup alone: no claim is
                    made about the name, which names nothing elsewhere */
+                token_index outer_callee = overloaded_callee;
                 overloaded_callee = t;
                 r = named_entity(t, set[0], f);
-                overloaded_callee = 0;
+                overloaded_callee = outer_callee;
                 if (r != analysis_result::well_formed)
                     return r;
                 looked_up = true;
@@ -2030,12 +2031,17 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
         for (const expression_meaning &e : expanded)
             early.append(e);
     if (!looked_up) {
+        /* (restored, not cleared: this call may be in the callee's name of
+           another, a default template argument of its qualifier,
+           [temp.arg]/4, which must stay that call's callee) */
+        token_index outer_callee = overloaded_callee;
+        bool outer_has_arguments = callee_has_arguments;
         overloaded_callee = callee_name(callee);
         callee_has_arguments = !arguments.empty();
         member_template_name = 0;
         r = expression(callee, f);
-        overloaded_callee = 0;
-        callee_has_arguments = false;
+        overloaded_callee = outer_callee;
+        callee_has_arguments = outer_has_arguments;
     }
     if (entity_index held = member_template_name) {
         member_template_name = 0;
@@ -2050,10 +2056,10 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
         SyntaxRef written_at = member_template_written_at;
         member_template_written.clear();
         member_template_written_at = 0;
-        const owned_array<SyntaxElement> *as_written = nullptr;
+        optional<const owned_array<SyntaxElement> &> as_written;
         if (written_at)
-            as_written = &written;
-        return member_template_call(n, held, &object, arguments, early,
+            as_written = written;
+        return member_template_call(n, held, object, arguments, early,
                                     as_written, written_at, m, through);
     }
     if (r != analysis_result::well_formed)
@@ -2698,20 +2704,21 @@ uint32_t semantic_analysis::explicit_argument_position(template_ref ft,
  */
 analysis_result semantic_analysis::template_candidates(
     SyntaxRef n, const owned_array<template_ref> &group,
-    const expression_meaning *meanings, uint32_t count,
+    checked_span<const expression_meaning> meanings,
     owned_array<overload_candidate> &candidates,
-    owned_array<uint32_t> *first_arguments, owned_array<template_argument> *all,
-    const owned_array<SyntaxElement> *written, SyntaxRef written_at,
-    const owned_array<template_argument> *specified,
-    const owned_array<bool> *written_expansion,
-    const qualified_type *target_function)
+    optional<owned_array<uint32_t> &> first_arguments,
+    optional<owned_array<template_argument> &> all,
+    optional<const owned_array<SyntaxElement> &> written, SyntaxRef written_at,
+    optional<const owned_array<template_argument> &> specified,
+    optional<const owned_array<bool> &> written_expansion,
+    optional<const qualified_type &> target_function)
 {
     for (template_ref number : group) {
         const template_ref g = number;
         /* the explicit template arguments ([temp.arg.explicit]), if given */
         owned_array<template_argument> d;
         if (specified)
-            for (const template_argument &a : *specified)
+            for (const template_argument &a : specified.value())
                 d.append(a);
         bool failed = false;
         /* [temp.deduct]/8: an invalid type or expression in the
@@ -2725,9 +2732,9 @@ analysis_result semantic_analysis::template_candidates(
            checked against this template's parameters; more than it has,
            or one of another kind, is no candidate ([temp.deduct]/2) */
         if (written) {
-            for (size_t i = 0; !failed && i < written->size(); i++) {
-                SyntaxElement a = (*written)[i];
-                bool is_exp = written_expansion && (*written_expansion)[i];
+            for (size_t i = 0; !failed && i < written.value().size(); i++) {
+                SyntaxElement a = written.value()[i];
+                bool is_exp = written_expansion && written_expansion.value()[i];
                 uint32_t times = 1;
                 if (is_exp) {
                     token_index first = first_token(a);
@@ -2778,7 +2785,8 @@ analysis_result semantic_analysis::template_candidates(
         }
         bool value_use =
             target_function &&
-            type_table[target_function->unqualified()].kind == type_kind::none;
+            type_table[target_function.value().unqualified()].kind ==
+                type_kind::none;
         if (r == analysis_result::well_formed && !failed) {
             if (value_use) {
                 r = arguments_without_deduction(n, g, d, failed);
@@ -2787,10 +2795,10 @@ analysis_result semantic_analysis::template_candidates(
                 owned_array<template_argument> given;
                 for (const template_argument &a : d)
                     given.append(a);
-                r = deduce_from_function_type(n, g, *target_function, d, failed,
-                                              &given);
+                r = deduce_from_function_type(n, g, target_function.value(), d,
+                                              failed, given);
             } else {
-                r = deduce_from_call(n, g, meanings, count, d, &failed);
+                r = deduce_from_call(n, g, meanings, d, failed);
             }
         }
         entity_index e = 0;
@@ -2809,8 +2817,8 @@ analysis_result semantic_analysis::template_candidates(
                the target's, after the [conv.fctptr] conversion */
             qualified_type t = entity_table[e].type;
             bool compatible = type_table[t.unqualified()].non_throwing &&
-                              differ_in_exceptions(t, *target_function);
-            if (t.unqualified() != target_function->unqualified() &&
+                              differ_in_exceptions(t, target_function.value());
+            if (t.unqualified() != target_function.value().unqualified() &&
                 !compatible)
                 failed = true;
         }
@@ -2827,9 +2835,10 @@ analysis_result semantic_analysis::template_candidates(
         c.template_index = g;
         candidates.append(c);
         if (first_arguments) {
-            first_arguments->append(static_cast<uint32_t>(all->size()));
+            first_arguments.value().append(
+                static_cast<uint32_t>(all.value().size()));
             for (const template_argument &x : d)
-                all->append(x);
+                all.value().append(x);
         }
     }
     return analysis_result::well_formed;
@@ -2842,7 +2851,7 @@ semantic_analysis::braced_deduction_elements(SyntaxElement list,
     owned_array<SyntaxElement> clauses;
     owned_array<uint32_t> packs;
     designation_set designations;
-    VTRY(gathered, list_clauses(list, clauses, &packs, &designations));
+    VTRY(gathered, list_clauses(list, clauses, packs, designations));
     if (designations.any)
         return analysis_result::well_formed;
     owned_array<expression_meaning> found;
@@ -2969,7 +2978,7 @@ analysis_result semantic_analysis::template_call(
     if (!qualified &&
         (!argument_dependent_lookup(tokens.identifier(name), types, others,
                                     function_templates[function_template].name,
-                                    &adl_templates)))
+                                    adl_templates)))
         return not_supported_because(
             n, "basic.lookup.argdep",
             "argument-dependent lookup for a template call that failed");
@@ -3092,17 +3101,17 @@ analysis_result semantic_analysis::template_call(
         owned_array<overload_candidate> candidates;
         owned_array<uint32_t> first_arguments;
         owned_array<template_argument> all;
-        function_candidates(functions, false, candidates, &first_arguments);
-        const owned_array<SyntaxElement> *given_written = nullptr;
-        const owned_array<bool> *given_expansion = nullptr;
+        function_candidates(functions, false, candidates, first_arguments);
+        optional<const owned_array<SyntaxElement> &> given_written;
+        optional<const owned_array<bool> &> given_expansion;
         if (written_at) {
-            given_written = &written;
-            given_expansion = &written_expansion;
+            given_written = written;
+            given_expansion = written_expansion;
         }
-        VTRY(added, template_candidates(
-                        n, group, meanings, static_cast<uint32_t>(early.size()),
-                        candidates, &first_arguments, &all, given_written,
-                        written_at, nullptr, given_expansion));
+        VTRY(added,
+             template_candidates(n, group, {meanings, early.size()}, candidates,
+                                 first_arguments, all, given_written,
+                                 written_at, none_value, given_expansion));
         if (candidates.empty()) {
             /* [temp.deduct]/8: no viable candidate in an immediate context
                is a substitution failure */
@@ -3114,21 +3123,22 @@ analysis_result semantic_analysis::template_call(
                 n, "temp.over",
                 "a call where deduction left no candidate template");
         }
-        const owned_array<SyntaxElement> *call_written = nullptr;
+        optional<const owned_array<SyntaxElement> &> call_written;
         if (!given && arguments.size() == early.size())
-            call_written = &arguments;
+            call_written = arguments;
         size_t chosen = 0;
-        VTRY(r, best_viable_function(n, candidates, nullptr, early, chosen,
-                                     nullptr, true, call_written));
+        VTRY(r, best_viable_function(n, candidates, none_value, early, chosen,
+                                     none_value, true, call_written));
         if (!candidates[chosen].template_index) {
             /* a non-template function: [dcl.fct.def.delete]/2 "If a
                function is overloaded, it is referenced only if the
                function is selected by overload resolution." */
             entity_index c = candidates[chosen].function;
             VTRY_SET(r, deleted_use(name, c));
+            token_index outer_callee = overloaded_callee;
             overloaded_callee = name;
             r = named_entity(name, c, f);
-            overloaded_callee = 0;
+            overloaded_callee = outer_callee;
             return r;
         }
         const struct function_template ft =
@@ -3139,12 +3149,11 @@ analysis_result semantic_analysis::template_call(
         /* [temp.deduct]/8: in an immediate context, a deduction that fails
            is a substitution failure */
         bool failed = false;
-        bool *soft = nullptr;
+        optional<bool &> soft;
         if (substituting)
-            soft = &failed;
-        VTRY(r, deduce_from_call(n, function_template, meanings,
-                                 static_cast<uint32_t>(early.size()), deduced,
-                                 soft));
+            soft = failed;
+        VTRY(r, deduce_from_call(n, function_template, {meanings, early.size()},
+                                 deduced, soft));
         if (failed)
             return analysis_result::ill_formed;
         VTRY_SET(r,
@@ -3166,9 +3175,10 @@ analysis_result semantic_analysis::template_call(
     analysis_result r = analysis_result::well_formed;
     /* no claim is made about the name, whose declaration clang finds is
        the template's */
+    token_index outer_callee = overloaded_callee;
     overloaded_callee = name;
     r = named_entity(name, specialization, f);
-    overloaded_callee = 0;
+    overloaded_callee = outer_callee;
     return r;
 }
 
@@ -3415,7 +3425,7 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
                              object);
     if (dispatched)
         semantics[m.node].c = 1;
-    semantics.set_list(m.node, argument_nodes.data(), argument_nodes.size());
+    semantics.set_list(m.node, {argument_nodes.data(), argument_nodes.size()});
     if (called && entity_table[called].immediate)
         return immediate_invocation(n, m);
     return analysis_result::well_formed;

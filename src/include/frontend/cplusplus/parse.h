@@ -242,9 +242,8 @@ class syntax_tree
     syntax_tree(const syntax_tree &) = delete;
     syntax_tree &operator=(const syntax_tree &) = delete;
 
-    node_index make(syntax_kind kind, const syntax_child *children,
-                    size_t child_count, token_index first_token,
-                    token_index end_token);
+    node_index make(syntax_kind kind, checked_span<const syntax_child> children,
+                    token_index first_token, token_index end_token);
     const syntax_node &operator[](node_index n) const
     {
         return nodes[n.index()];
@@ -423,7 +422,7 @@ class declared_names
     bool declares_here(uint32_t name) const
     {
         bool concrete = false;
-        return find(declaring_scope(), name, 0, &concrete);
+        return find(declaring_scope(), name, 0, concrete);
     }
     /* [basic.lookup.classref]/1, [temp.names]/4: whether some class
        declares a member template of the name (a function template, a
@@ -505,8 +504,9 @@ class declared_names
        the order listed ...; name lookup ends as soon as a declaration is
        found for the name"; *scope is the region of the namespace-name or
        class-name found */
-    name_kind lookup_unqualified(uint32_t name, scope_index *scope = nullptr,
-                                 bool *dependent = nullptr);
+    name_kind lookup_unqualified(uint32_t name,
+                                 optional<scope_index &> scope = {},
+                                 optional<bool &> dependent = {});
     /* [basic.lookup.elab]/2: an elaborated-type-specifier's identifier "is
        looked up according to [basic.lookup.unqual] but ignoring any
        non-type names that have been declared" */
@@ -517,16 +517,16 @@ class declared_names
        is ignored; the same of a name after one :: in a nested-name-specifier
        (the _nested forms, for a name a :: follows) */
     name_kind lookup_unqualified_nested(uint32_t name,
-                                        scope_index *scope = nullptr,
-                                        bool *dependent = nullptr);
+                                        optional<scope_index &> scope = {},
+                                        optional<bool &> dependent = {});
     name_kind lookup_qualified_nested(scope_index in, uint32_t name,
-                                      scope_index *scope = nullptr,
-                                      bool *dependent = nullptr);
+                                      optional<scope_index &> scope = {},
+                                      optional<bool &> dependent = {});
     /* [basic.lookup.qual]: the name in the namespace a
        nested-name-specifier named */
     name_kind lookup_qualified(scope_index in, uint32_t name,
-                               scope_index *scope = nullptr,
-                               bool *dependent = nullptr);
+                               optional<scope_index &> scope = {},
+                               optional<bool &> dependent = {});
 
     struct recorded_lookup {
         uint32_t name;
@@ -600,7 +600,7 @@ class declared_names
        variable template */
     owned_array<uint8_t> member_template_names;
     const declaration *find(scope_index in, uint32_t name, unsigned depth = 0,
-                            bool *concrete = nullptr) const;
+                            optional<bool &> concrete = {}) const;
     /* find skips the names of no type (lookup_elaborated) */
     bool ignoring_non_types = false;
     /* lookup_unqualified_nested: also keeps namespace-names */
@@ -1119,7 +1119,7 @@ class parser
     /* ---- ext/gnu/compound-literal.cpp: ( type-id ) { ... } */
     node_index gnu_compound_literal(size_t mark, token_index first);
     node_index gnu_conditional_omitted(size_t mark, token_index first,
-                                       bool *conditional);
+                                       optional<bool &> conditional);
     /* ---- ext/clang/type-traits.cpp: __is_same(T, U), __remove_cv(T) */
     node_index clang_type_trait_expression();
     node_index clang_type_transformation();
@@ -1232,7 +1232,8 @@ class parser
     node_index ptr_operator(derivation *kind);
     node_index cv_qualifier_seq();
     /* *parameters: the function parameter scope it made */
-    node_index parameters_and_qualifiers(scope_index *parameters = nullptr);
+    node_index
+    parameters_and_qualifiers(optional<scope_index &> parameters = {});
     bool parameters_follow(declarator_form form);
     node_index parameter_declaration_clause();
     node_index parameter_declaration();
@@ -1427,7 +1428,7 @@ class parser
        lowest_level and above ([expr.mptr.oper] to [expr.log.or]) */
     node_index binary_expression(unsigned lowest_level);
     /* *conditional: the second alternative matched */
-    node_index conditional_expression(bool *conditional = nullptr);
+    node_index conditional_expression(optional<bool &> conditional = {});
     node_index assignment_expression();
     node_index expression();
     node_index constant_expression();
