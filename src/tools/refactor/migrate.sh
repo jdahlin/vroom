@@ -69,7 +69,6 @@ step patch 03-unreachable-return-worker.patch
 step patch 04-environ-file-scope.patch
 step patch 05-tests-as-cxx.patch
 step patch 06-driver-forward-diag-sink.patch
-step patch 07-codegen-forward-walk-state.patch
 
 step tidy modernize-use-nullptr \
 	"Use nullptr instead of NULL and 0 for null pointers" \
@@ -236,15 +235,6 @@ that.  Its context, struct cc, becomes cc::Context, so the type no
 longer has the namespace's name (PLAN-cxx-style 2.1).  Types in
 CamelCase.  Symbols change only by cc:: and the map's renames, which the
 check verifies." \
-	"custom-module-namespace-function,custom-module-namespace-type,readability-identifier-naming"
-
-step namespace codegen \
-	"Put the code generator in namespace codegen; its types in CamelCase" \
-	"The code generator and the arm64 and x86-64 backends compiled with it
-move from the prefix codegen_ to a namespace, types in CamelCase
-(PLAN-cxx-style 2.1).  The walker (codegen/walk/) stays global for now:
-it is compiled twice under #define-built names, which a namespace cannot
-follow yet.  Symbols change only by codegen:: and the map's renames." \
 	"custom-module-namespace-function,custom-module-namespace-type,readability-identifier-naming"
 
 step script defines.py \

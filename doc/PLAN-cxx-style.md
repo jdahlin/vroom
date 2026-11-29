@@ -200,6 +200,9 @@ Next, with what is known to be in the way:
   (`virbuild_`...) unresolved.  It needs a design first: two namespaces
   for the two instantiations, or the walker as a template over its
   lowering.
+  Leaving only `codegen/walk/` global was tried too: the walker calls
+  the backends (`x64_call`, `virbuild_*`) through its own global
+  prototypes, so their definitions cannot move without it.
 - `enum class` (C3): about 290 enums, no rule yet.
 
 Bugs in the tools found on this tree, each with what handles it:
