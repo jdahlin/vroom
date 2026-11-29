@@ -1752,6 +1752,15 @@ semantic_analysis::member_declaration(entity_index c, MemberDeclaration m,
             declaration_access = 0;
             return r;
         },
+        [&](UsingEnumDeclaration u) {
+            /* [enum.udecl]/3: it "adds the enumerators of the named
+               enumeration as members to the scope", with the member
+               access in force */
+            declaration_access = access;
+            analysis_result r = using_enum_declaration(u, c);
+            declaration_access = 0;
+            return r;
+        },
         [&](AliasDeclaration a) {
             /* [dcl.typedef]/2: "A typedef-name can also be introduced by
                an alias-declaration", a member-declaration ([class.mem]/1) */

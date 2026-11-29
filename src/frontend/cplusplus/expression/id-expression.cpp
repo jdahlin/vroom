@@ -1080,7 +1080,12 @@ analysis_result semantic_analysis::qualified_id(QualifiedId n,
         !entity_table[e].details().next_overload || t == overloaded_callee)
         used(t, e);
     if (entity_table[e].kind == entity_kind::enumerator) {
-        if (!accessible(e))
+        /* [namespace.udecl]/19: one a using-enum-declaration introduced
+           has its access in the naming class */
+        entity_index through = 0;
+        if (entity_table.bound_by_using(c, name))
+            through = c;
+        if (!accessible(e, through))
             return ill_formed_at_token(t,
                                        "a private or protected member's name "
                                        "can be used only by members and "

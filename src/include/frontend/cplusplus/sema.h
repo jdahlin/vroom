@@ -3485,7 +3485,8 @@ class semantic_analysis
     analysis_result using_declaration(UsingDeclaration n);
     /* [enum.udecl]/2: the enumerators of a scoped enumeration as if
        declared in the current scope by using-declarations */
-    analysis_result using_enum_declaration(UsingEnumDeclaration n);
+    analysis_result using_enum_declaration(UsingEnumDeclaration n,
+                                           entity_index scope);
     analysis_result using_declarator(UsingDeclarator n, bool if_exists = false);
     analysis_result using_typename(UsingDeclarator n);
     analysis_result using_conversion(UsingDeclarator n, SyntaxRef id);
