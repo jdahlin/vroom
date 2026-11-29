@@ -1226,6 +1226,14 @@ analysis_result semantic_analysis::potentially_throwing(SyntaxRef n, uint32_t x,
             allocated_object = s.b;
             break;
         case semantic_kind::conversion:
+            /* /6: std::bad_cast from a dynamic_cast to a reference
+               ([expr.dynamic.cast]/9) */
+            if (s.op ==
+                static_cast<uint8_t>(conversion_kind::dynamic_cast_reference))
+                throwing = true;
+            if (s.a)
+                work.append(s.a);
+            break;
         case semantic_kind::unary:
         case semantic_kind::address:
         case semantic_kind::indirection:

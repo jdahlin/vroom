@@ -523,6 +523,42 @@ uint32_t c_lowering::conversion(const semantic_node &n)
     case conversion_kind::qualification_cast:
     case conversion_kind::pointer_cast:
         return cast(expression(n.a), t, AST_CAST_POINTER_TO_POINTER);
+    case conversion_kind::dynamic_cast_reference: {
+        /* [abi:dynamic_cast] on the object's address, never null;
+           [expr.dynamic.cast]/9: __cxa_bad_cast where the result is */
+        if (!collecting)
+            return fail("a dynamic_cast to a reference outside a statement",
+                        n.at);
+        ast_qualified_type vp = pointer_to(void_type);
+        ast_qualified_type ptrdiff = ast_builder_type_basic(AST_TYPE_LONG);
+        uint32_t src_ti =
+            typeinfo_address(analysis.type_table[node(n.a).type.unqualified()]
+                                 .operand.unqualified(),
+                             n.at);
+        uint32_t dst_ti = typeinfo_address(
+            analysis.type_table[n.type.unqualified()].operand.unqualified(),
+            n.at);
+        uint32_t operand = expression(n.a);
+        if (!src_ti || !dst_ti || !operand)
+            return 0;
+        ast_qualified_type params[4] = {vp, vp, vp, ptrdiff};
+        uint32_t args[4] = {cast(operand, vp, AST_CAST_POINTER_TO_POINTER),
+                            src_ti, dst_ti,
+                            ast_builder_integer(c, ptrdiff, -1)};
+        uint32_t call = runtime_call(cxa_dynamic_cast, "__dynamic_cast", vp,
+                                     params, args, 4);
+        ast_qualified_type result = AST_QUALIFIED_TYPE_UNQUALIFIED(t);
+        uint32_t found = full_expression_temporary(result);
+        uint32_t set = assign(result, c_variable(c, found, result),
+                              cast(call, result, AST_CAST_POINTER_TO_POINTER));
+        uint32_t bad = runtime_call(cxa_bad_cast, "__cxa_bad_cast", void_type,
+                                    nullptr, nullptr, 0);
+        uint32_t checked = make(
+            AST_NODE_CONDITIONAL, result, truth(c_variable(c, found, result)),
+            c_variable(c, found, result),
+            comma(result, bad, c_variable(c, found, result)), 0, 0);
+        return comma(result, set, checked);
+    }
     case conversion_kind::dynamic_cast_: {
         /* [abi:dynamic_cast]: void *__dynamic_cast(const void *sub,
            const __class_type_info *src, const __class_type_info *dst,

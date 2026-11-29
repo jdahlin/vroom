@@ -2056,12 +2056,14 @@ enum class conversion_kind : uint8_t {
     to_void,      /* [expr.static.cast]/6 */
     /* the explicit conversions of a cast ([expr.cast]/4) that are not
        implicit ones: */
-    qualification_cast,  /* [expr.const.cast]/3: the same address */
-    pointer_cast,        /* [expr.static.cast]/13, [expr.reinterpret.cast]/6,
+    qualification_cast,     /* [expr.const.cast]/3: the same address */
+    pointer_cast,           /* [expr.static.cast]/13, [expr.reinterpret.cast]/6,
                             /7, /8: the same address, another type */
-    dynamic_cast_,       /* [expr.dynamic.cast]: run-time __dynamic_cast */
-    pointer_to_integral, /* [expr.reinterpret.cast]/4 */
-    integral_to_pointer, /* [expr.reinterpret.cast]/5 */
+    dynamic_cast_,          /* [expr.dynamic.cast]: run-time __dynamic_cast */
+    dynamic_cast_reference, /* the same for a reference's address:
+                               std::bad_cast where it finds no object */
+    pointer_to_integral,    /* [expr.reinterpret.cast]/4 */
+    integral_to_pointer,    /* [expr.reinterpret.cast]/5 */
     /* [conv.ptr]/3: a pointer to a derived class to a pointer to its base
        class subobject: b: the base subobject (entity::base_subobject); a
        null pointer stays one */
@@ -4987,6 +4989,8 @@ class semantic_analysis
                                      expression_meaning &right,
                                      expression_meaning &m);
     /* [expr.static.cast], [expr.const.cast], [expr.reinterpret.cast] */
+    analysis_result dynamic_cast_to_reference(SyntaxRef n, qualified_type to,
+                                              expression_meaning &m);
     /* [expr.typeid] */
     analysis_result type_identification(PostfixOperationTypeidOperation n,
                                         expression_meaning &m);
