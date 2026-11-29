@@ -579,7 +579,47 @@ bool semantic_analysis::same_constraints(SyntaxRef a, SyntaxRef b)
     if (x.is_token() || y.is_token())
         return x.is_token() && y.is_token() &&
                same_token_spelling(x.token(), y.token());
-    return same_tokens(x, y);
+    return same_constraint_tokens(x, y, pa, pb);
+}
+
+/* the position, among a template-head's parameters, of the one token t
+   names, or their count */
+size_t semantic_analysis::parameter_named_by(
+    token_index t, const owned_array<SyntaxRef> &parameters) const
+{
+    if (tokens[t].kind != token_kind::identifier)
+        return parameters.size();
+    for (size_t i = 0; i < parameters.size(); i++) {
+        template_parameter_parts x;
+        if (template_parameter_form(parameters[i], x) && x.named &&
+            tokens.identifier(x.id) == tokens.identifier(t))
+            return i;
+    }
+    return parameters.size();
+}
+
+/*
+ * [temp.over.link]/5, /6: expressions of two template-heads are equivalent
+ * where they differ only in the names of parameters of the same position:
+ * the same tokens, a parameter's name matching the name of the other
+ * head's parameter at its position and nothing else
+ */
+bool semantic_analysis::same_constraint_tokens(SyntaxRef a, SyntaxRef b,
+                                               const owned_array<SyntaxRef> &pa,
+                                               const owned_array<SyntaxRef> &pb)
+{
+    if (a.end_token() - a.first_token() != b.end_token() - b.first_token())
+        return false;
+    for (uint32_t i = 0; i < a.end_token() - a.first_token(); i++) {
+        token_index s = a.first_token() + i, t = b.first_token() + i;
+        size_t u = parameter_named_by(s, pa), v = parameter_named_by(t, pb);
+        bool named_a = u != pa.size(), named_b = v != pb.size();
+        if (named_a != named_b || (named_a && u != v))
+            return false;
+        if (!named_a && !same_token_spelling(s, t))
+            return false;
+    }
+    return true;
 }
 
 /* whether template-head n has a requires-clause or a type-constraint */

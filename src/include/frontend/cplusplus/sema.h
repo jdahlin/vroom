@@ -7017,6 +7017,11 @@ class semantic_analysis
     bool dependent_arguments(const owned_array<template_argument> &a) const;
     bool same_token_spelling(token_index a, token_index b);
     bool same_tokens(SyntaxRef a, SyntaxRef b);
+    size_t parameter_named_by(token_index t,
+                              const owned_array<SyntaxRef> &parameters) const;
+    bool same_constraint_tokens(SyntaxRef a, SyntaxRef b,
+                                const owned_array<SyntaxRef> &pa,
+                                const owned_array<SyntaxRef> &pb);
     /* [temp.names]/7: whether the arguments deduced for U in each parameter
        type TT<U> satisfy the constraints of the template template-parameter
        TT's own parameters */
