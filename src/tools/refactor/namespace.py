@@ -35,6 +35,10 @@ MODULES = {
     'lex': ('lex', ['lex_'], ['frontend/lex/', 'include/frontend/lex/']),
     'diag': ('diag', ['diag_'], ['diag/', 'include/diag/']),
     'driver': ('driver', ['driver_'], ['driver/', 'include/driver/']),
+    # the code generator but its walker (codegen/walk/), which is compiled
+    # twice by #define and stays global
+    'codegen': ('codegen', ['codegen_'], ['codegen/', 'include/codegen/', 'arch/a64/codegen/', 'arch/a64/vir/',
+                                         'arch/x64/codegen/', 'arch/x64/vir/']),
     # the library's prefix is `v` + facility (vbuffer_append): the v goes
     'common': ('common', ['v'], ['common/', 'include/common/']),
     'port': ('port', ['v'], ['port/', 'include/port/']),
@@ -69,7 +73,8 @@ GLOBAL_HEADERS = ('include/common/literal.h', 'include/common/scoped-cleanup.h',
 
 
 # other hosts' code: not compiled here, so neither renamed nor checked
-OTHER_HOSTS = ('port/darwin/', 'port/wasm/', 'include/port/darwin/', 'include/port/wasm/')
+OTHER_HOSTS = ('codegen/walk/',  # twice-compiled, left out like other hosts' code
+               'port/darwin/', 'port/wasm/', 'include/port/darwin/', 'include/port/wasm/')
 
 
 def in_module(path, dirs):
@@ -245,7 +250,7 @@ def module_types(module):
             for dirpath, _, files in os.walk(SRC):
                 for name in files:
                     rel = os.path.relpath(os.path.join(dirpath, name), SRC)
-                    if name.endswith(('.cpp', '.h', '.inc')) and rel.startswith(d):
+                    if name.endswith(('.cpp', '.h', '.inc')) and rel.startswith(d) and not rel.startswith(OTHER_HOSTS):
                         with open(os.path.join(SRC, rel), errors='surrogateescape') as f:
                             text = f.read()
                         names |= set(re.findall(r'\b(?:struct|union|class|enum(?:\s+class)?)\s+(\w+)\s*(?::[^{;]*)?\{', text))
@@ -309,6 +314,20 @@ def wrap_file(path, ns, write=True):
                 break
         if not code:
             return False  # no definition besides main(), at most prototypes: stays global
+    # the namespace's two braces must be in the same #if blocks (a body under
+    # a feature flag that is off would leave one of them out)
+    def conditionals(upto):
+        depth = []
+        for line in lines[:upto]:
+            m = re.match(r'\s*#\s*(if|ifdef|ifndef|endif)\b', line)
+            if m and m[1] == 'endif':
+                if depth:
+                    depth.pop()
+            elif m:
+                depth.append(line)
+        return depth
+    if conditionals(start) != conditionals(end):
+        return False
     if not write:
         return True
     # a header (or a part, .cpp) included after code at top level would land inside the

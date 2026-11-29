@@ -1,0 +1,30 @@
+From 9ebcef91c79e497dd4e4973644a28eb39684c8e3 Mon Sep 17 00:00:00 2001
+From: Johan Dahlin <jdahlin@gmail.com>
+Date: Sun, 29 Nov 2026 05:48:11 +0100
+Subject: [PATCH] codegen: declare struct walk_state before it is used
+
+The member struct walk_state *walk_state declared the type on the spot;
+in a namespace that declares a second type.  Needed before namespace
+codegen.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ src/codegen/codegen-internal.h | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/src/codegen/codegen-internal.h b/src/codegen/codegen-internal.h
+index 634dc2510..4ed271b7f 100644
+--- a/src/codegen/codegen-internal.h
++++ b/src/codegen/codegen-internal.h
+@@ -63,6 +63,8 @@
+  * record buffer, text buffer and binding tables (mmap'd, indexed by 32-bit
+  * sym/label/node numbers); chunks are stitched in a fixed order at the end.
+  */
++struct walk_state; /* codegen/walk/walk.h */
++
+ #include <pthread.h>
+ #include <stdarg.h>
+ #include <stdatomic.h>
+-- 
+2.53.0
+
