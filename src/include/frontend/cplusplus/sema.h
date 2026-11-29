@@ -8409,6 +8409,9 @@ class semantic_analysis
        sequence, more than 0 when b is, 0 when neither is */
     int compare_conversions(const conversion_sequence &a,
                             const conversion_sequence &b) const;
+    /* the sequence of a list's single element */
+    conversion_sequence list_element_sequence(SyntaxElement clause,
+                                              uint32_t pack, qualified_type to);
     /* [over.ics.list]/10 */
     conversion_sequence list_scalar_sequence(SyntaxElement list,
                                              qualified_type to);

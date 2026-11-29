@@ -259,10 +259,20 @@ semantic_analysis::list_scalar_sequence(SyntaxElement list, qualified_type to)
         s.kind = conversion_sequence::form::bad;
         return s;
     }
+    return list_element_sequence(clauses[0], packs[0], to);
+}
+
+/* the sequence of a list's single element, clause, to the type to */
+semantic_analysis::conversion_sequence
+semantic_analysis::list_element_sequence(SyntaxElement clause, uint32_t pack,
+                                         qualified_type to)
+{
+    conversion_sequence s;
+    s.kind = conversion_sequence::form::unknown;
     substitution_mark mark = mark_substitution();
     expression_meaning e;
     substituting++;
-    analysis_result r = expansion_expression(clauses[0], packs[0], e);
+    analysis_result r = expansion_expression(clause, pack, e);
     if (r == analysis_result::well_formed && e.node)
         s = implicit_conversion_sequence(e, to, false);
     substituting--;
@@ -619,6 +629,10 @@ analysis_result semantic_analysis::best_viable_function(
                                                     list_target)) {
                             a.kind = sequence::form::bad;
                         } else if (r == analysis_result::well_formed) {
+                            bool to_reference =
+                                tr.kind == type_kind::lvalue_reference ||
+                                tr.kind == type_kind::rvalue_reference;
+                            bool bound_to_element = false;
                             entity_index to_class =
                                 type_table[list_target.unqualified()].entity;
                             if (list_is_identity((*written_arguments)[k],
@@ -628,6 +642,20 @@ analysis_result semantic_analysis::best_viable_function(
                                    element" */
                                 a = list_scalar_sequence(
                                     (*written_arguments)[k], list_target);
+                                /* [dcl.init.list]/3: a reference to a type
+                                   reference-related to the element's binds
+                                   to the element itself, an rvalue reference
+                                   to no lvalue ([over.ics.ref]/3) */
+                                owned_array<SyntaxElement> sole;
+                                owned_array<uint32_t> sole_pack;
+                                if (to_reference &&
+                                    list_clauses((*written_arguments)[k], sole,
+                                                 &sole_pack) ==
+                                        analysis_result::well_formed) {
+                                    a = list_element_sequence(
+                                        sole[0], sole_pack[0], target);
+                                    bound_to_element = true;
+                                }
                             } else {
                                 /* where the elements are not followed, and
                                    to another class (/7, /8), a user-defined
@@ -645,8 +673,7 @@ analysis_result semantic_analysis::best_viable_function(
                                 a.to_initializer_list =
                                     list_initializer_list(list_target);
                             }
-                            if (tr.kind == type_kind::lvalue_reference ||
-                                tr.kind == type_kind::rvalue_reference) {
+                            if (to_reference && !bound_to_element) {
                                 a.reference = true;
                                 a.binds_rvalue = true;
                                 a.rvalue_reference =
