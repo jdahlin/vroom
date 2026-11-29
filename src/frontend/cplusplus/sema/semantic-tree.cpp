@@ -189,6 +189,11 @@ void semantic_analysis::default_argument_used(uint32_t node)
    the translation unit that defines it) */
 bool semantic_analysis::virtual_table_needed(entity_index c) const
 {
+    /* [temp.explicit]/10 [impl.clang]: an explicit instantiation definition
+       of the class emits the table whatever its constructors do */
+    if (entity_table[c].details().explicitly_instantiated ==
+        instantiation_kind::definition)
+        return true;
     for (entity_index k = entity_table[c].details().first_constructor; k;
          k = entity_table[k].details().next_constructor) {
         const entity &x = entity_table[k];

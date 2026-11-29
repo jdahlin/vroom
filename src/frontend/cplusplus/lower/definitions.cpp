@@ -253,7 +253,11 @@ bool c_lowering::function_definition(entity_index e)
             if (analysis.entity_table[i].kind == entity_kind::variable &&
                 analysis.entity_table[i].automatic)
                 symbols[i] = 0;
-        if (x.inline_ && !complete_symbols[e]) {
+        /* ([temp.explicit]/10: an explicit instantiation definition's
+           is emitted whether used or not) */
+        if (x.inline_ && !complete_symbols[e] &&
+            analysis.explicitly_instantiated(e) !=
+                instantiation_kind::definition) {
             /* [abi:vague-inline]: made where called (complete_variants) */
             inline_structors.append(e);
         } else if (!complete_variant(e)) {
@@ -508,6 +512,15 @@ bool c_lowering::translation_unit()
         const dynamic_class *d = analysis.dynamic_of(k);
         if (d && d->key_function &&
             analysis.entity_table[d->key_function].defined && !vtable(k, 0))
+            return false;
+        /* [temp.explicit]/10, [impl.clang]: an explicit instantiation
+           definition of a polymorphic class emits its virtual table, though
+           none of the members it defines (all excluded from explicit
+           instantiation, libc++'s _LIBCPP_HIDE_FROM_ABI ones) uses it */
+        if (d && !d->key_function &&
+            analysis.entity_table[k].details().explicitly_instantiated ==
+                instantiation_kind::definition &&
+            !vtable(k, 0))
             return false;
         if (d && d->key_function &&
             analysis.entity_table[d->key_function].defined) {
