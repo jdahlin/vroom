@@ -392,13 +392,18 @@ def one_(t):
         if m and re.match(r'link_(error|failure)', m.group(1)):
             return t, 'fail', 'opt', 'undefined ' + m.group(1)
         return t, 'fail', 'link', 'undefined ' + m.group(1) if m else first_err(err)
-    rc, out = qemu(f'{wd}/vcc.elf', os.environ.get('VCC_QEMU_CPU', 'max'))
+    rc, out, err = qemu(f'{wd}/vcc.elf', os.environ.get('VCC_QEMU_CPU', 'max'), diagnostics=True)
     if rc == ref['rc'] and out == ref['out']:
         os.makedirs(os.path.dirname(pf), exist_ok=True)
         open(pf, 'w').write(pk)
         shutil.rmtree(wd, ignore_errors=True)
         return t, 'pass', '', ''
     why = f'exit {rc} (clang {ref["rc"]})' if rc != ref['rc'] else 'output differs'
+    # qemu's own failures (no memory for the guest, ...) exit 1 like a program's
+    # check: what it or the guest wrote to stderr tells them apart
+    said = err.decode(errors='replace').strip()
+    if said:
+        why += ': ' + said.splitlines()[0]
     open(f'{wd}/vcc.out', 'w').write(out); open(f'{wd}/ref.out', 'w').write(ref['out'])
     return t, 'fail', 'run', why
 
