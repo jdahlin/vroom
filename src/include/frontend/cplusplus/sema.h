@@ -1439,7 +1439,7 @@ class entities
 /* ---- analysis ----------------------------------------------------------- */
 
 /* what analysis concluded about one declaration of the translation unit */
-enum class analysis_result : uint8_t {
+enum class [[nodiscard]] analysis_result : uint8_t {
     /* its rules are written, and it meets them */
     well_formed,
     /* [intro.compliance]/2.2: it "contains a violation of [a] diagnosable
@@ -4050,6 +4050,7 @@ class semantic_analysis
        are analysed for (an integer, enumeration or pointer of 1, 2, 4 or 8
        bytes, which the code generator reads and writes with one
        instruction); 0 for any other */
+    type_index atomic_class_value_type(qualified_type t) const;
     type_index atomic_value_type(qualified_type t) const;
     analysis_result atomic_value_check(SyntaxRef n, qualified_type value);
     /* whether e (analysed as m, of type __float128) is an object's name or
@@ -5038,6 +5039,7 @@ class semantic_analysis
                                    qualified_type to) const;
     /* [conv.fctptr]/1: whether a prvalue of type from (pointer to noexcept
        function) converts to type to (pointer to function) */
+    bool noexcept_function_pair(qualified_type a, qualified_type b) const;
     bool function_pointer_convertible(qualified_type from,
                                       qualified_type to) const;
     /* whether the function types a and b differ in their exception
@@ -5921,6 +5923,12 @@ class semantic_analysis
     member_declaration_with_specifiers(entity_index c, SyntaxRef node,
                                        uint8_t access,
                                        owned_array<SyntaxRef> &bodies);
+    analysis_result member_declarator_constraint(entity_index c, SyntaxRef n,
+                                                 SyntaxElement d,
+                                                 SyntaxElement clause,
+                                                 bool &satisfied);
+    analysis_result unordered_constraints(entity_index c, SyntaxRef at,
+                                          entity_index f);
     analysis_result member_declarators(entity_index c, SyntaxRef n,
                                        const specified &s, uint8_t access,
                                        uint32_t first,
@@ -6657,6 +6665,8 @@ class semantic_analysis
     }
     /* the function type of an implicit guide specialization: the
        constructor's parameters returning the class specialization */
+    bool guide_parameter_names_no_member(const function_template &ft,
+                                         const template_argument *arguments);
     analysis_result implicit_guide_type(const function_template &ft,
                                         const template_argument *arguments,
                                         SyntaxRef at, qualified_type &type);
@@ -7042,6 +7052,7 @@ class semantic_analysis
                                              bool pack_anywhere = false,
                                              bool type_constraints = false);
     SyntaxElement head_constraint(SyntaxRef n) const;
+    static SyntaxElement member_requires_clause(SyntaxElement declaration);
     SyntaxElement trailing_constraint(SyntaxRef n) const;
     /* [dcl.fct]/22: the decl-specifier-seqs of the parameters of the
        function that declaration (a template-declaration's or a
@@ -8569,8 +8580,10 @@ class semantic_analysis
     };
     owned_array<deferred_member_class> deferred_member_classes;
     bool argument_being_defined(entity_index specialization) const;
-    bool define_deferred_member_class(entity_index c);
+    bool define_deferred_member_class(entity_index c, bool required = false);
     void define_deferred_member_classes(entity_index specialization);
+    bool specializes_with_member_class(SyntaxRef specifier,
+                                       entity_index c) const;
     bool declares_object_of(SyntaxRef specifier, entity_index c) const;
     /* instantiate_class choosing the definition of a specialization */
     struct class_matching {

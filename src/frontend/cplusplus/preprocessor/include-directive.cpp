@@ -83,25 +83,25 @@ bool preprocessor::find_header(const char *name, size_t length, bool angled,
     const auto &dirs = options.include_directories;
     int32_t position = 0;
     for (unsigned rank = 0; rank < 4; rank++)
-        for (auto dir : dirs) {
-            if (search_rank(dir.search) != rank)
+        for (size_t i = 0; i < dirs.size(); i++) {
+            if (search_rank(dirs[i].search) != rank)
                 continue;
             int32_t here = position++;
             if (here <= after_directory)
                 continue;
-            if (angled && dir.search == include_search::quote)
+            if (angled && dirs[i].search == include_search::quote)
                 continue;
             path.clear();
-            size_t n = strlen(dir.path);
-            vbuffer_append(path.get(), dir.path, n);
-            if (n && dir.path[n - 1] != '/')
+            size_t n = strlen(dirs[i].path);
+            vbuffer_append(path.get(), dirs[i].path, n);
+            if (n && dirs[i].path[n - 1] != '/')
                 vbuffer_append(path.get(), "/", 1);
             vbuffer_append(path.get(), name, length);
             vbuffer_append(path.get(), "", 1);
             if (stat_file(path.data(), &st) == 0 && S_ISREG(st.st_mode)) {
                 *directory = here;
-                *system = dir.search == include_search::system ||
-                          dir.search == include_search::after;
+                *system = dirs[i].search == include_search::system ||
+                          dirs[i].search == include_search::after;
                 return true;
             }
         }

@@ -2600,13 +2600,14 @@ semantic_analysis::ctor_initializer(SyntaxElement list, uint32_t &built,
             if (constexpr_constructor &&
                 !tokens.files.behavior.has(
                     language_feature::three_way_comparison_operator))
-                for (auto subobject : subobjects) {
+                for (size_t j = 0; j < subobjects.size(); j++) {
                     const struct type &other =
-                        type_table[entity_table[subobject].type.unqualified()];
+                        type_table[entity_table[subobjects[j]]
+                                       .type.unqualified()];
                     if (other.kind == type_kind::class_type &&
                         entity_table[other.entity].details().anonymous_object ==
-                            subobject &&
-                        !variant_initialized(subobject))
+                            subobjects[j] &&
+                        !variant_initialized(subobjects[j]))
                         return not_supported_because(
                             current_declaration, "dcl.constexpr",
                             "a constexpr constructor that leaves an anonymous "

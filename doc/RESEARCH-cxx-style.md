@@ -509,7 +509,11 @@ fast code are in `RESEARCH-cxx-performance.md`.
    `value()` of none is a VBUG in the ASan build.  First user: the
    parser's template and single-declarator scopes (was `no_scope`).
 6. **`[[nodiscard]]`** (22) on every function that returns failure?
-   Recommended: yes.
+   Recommended: yes.  Done (2026-11-29): `analysis_result` is a
+   `[[nodiscard]]` type, so every function returning it is covered; the 20
+   drops it found were all intended and carry `(void)` with the reason.
+   Parse results (`node_index`, 0 on failure) wait for the distinct index
+   types of item 5, which can carry the attribute.
 7. **`auto`** (14): lambdas, range-`for` and syntax views (`syntax.h`), whose
    initializer shows the type; a type's name elsewhere?
 8. **Out of memory in `owned.h`** (30): `abort()` or `vout_of_memory`?

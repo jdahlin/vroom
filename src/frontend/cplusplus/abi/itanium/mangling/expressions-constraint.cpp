@@ -412,8 +412,8 @@ bool itanium_mangler::template_args_of_constraint(entity_index t,
     /* (more than one argument: a template-argument-list) */
     owned_array<SyntaxElement> written;
     template_argument_elements(c, written);
-    for (auto wi : written) {
-        SyntaxElement a = wi;
+    for (size_t wi = 0; wi < written.size(); wi++) {
+        SyntaxElement a = written[wi];
         /* (a pack expansion: the type-id's '...') */
         bool expansion = a.is_node() && a.is(syntax_kind::type_id) &&
                          a.size() == 2 &&
@@ -445,7 +445,7 @@ bool itanium_mangler::template_args_of_constraint(entity_index t,
         if (!a.is_token()) {
             /* another type (an alias template's specialization, a
                typename, ...): analysed in the template's parameter scope */
-            if (!constraint_written_type(t, wi))
+            if (!constraint_written_type(t, written[wi]))
                 return false;
             continue;
         }
@@ -477,7 +477,7 @@ bool itanium_mangler::template_args_of_constraint(entity_index t,
         }
         /* a member alias of a class template's: the type it names in the
            template's parameters */
-        if (!constraint_written_type(t, wi))
+        if (!constraint_written_type(t, written[wi]))
             return false;
     }
     enc.write(terminal::E_end);

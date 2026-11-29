@@ -871,6 +871,9 @@ semantic_analysis::atomic_builtin_result(SyntaxRef n, entity_index called,
                               "ext.clang");
         if (atomic_object) {
             type_index value = atomic_value_type(pointee);
+            /* a class value is only moved */
+            if (!value && !spelled_with(spelling, length, "fetch"))
+                value = atomic_class_value_type(pointee);
             if (!value)
                 return not_supported_because(n, "ext.clang",
                                              "an atomic builtin on an _Atomic "
@@ -901,6 +904,9 @@ semantic_analysis::atomic_builtin_result(SyntaxRef n, entity_index called,
                             !spelled_with(spelling, length, "__sync_");
         bool class_object =
             type_table[pointee.unqualified()].kind == type_kind::class_type;
+        qualified_type moved_class = pointee;
+        if (class_object && c11)
+            f = fundamental_type::unsigned_long_int;
         if (class_object && generic_form) {
             bool known = false;
             entity_index c = type_table[pointee.unqualified()].entity;
@@ -965,7 +971,9 @@ semantic_analysis::atomic_builtin_result(SyntaxRef n, entity_index called,
             /* (an unscoped enumeration converts to an integer: the
                memory_order of <stdatomic.h>) */
             if (fundamental_of(t) == fundamental_type::none && !is_pointer(t) &&
-                !enumeration_of(t))
+                !enumeration_of(t) &&
+                !(class_object && c11 &&
+                  t.unqualified() == moved_class.unqualified()))
                 return not_supported_builtin(
                     n, "ext.gnu", called,
                     "with an argument that is not an arithmetic, enumeration "
@@ -1464,8 +1472,8 @@ analysis_result semantic_analysis::query_builtin_result(
     if (nodes.size() != expected)
         return ill_formed(n, "a builtin takes the arguments its form does",
                           "ext.gnu");
-    for (auto node : nodes) {
-        qualified_type t = semantics[node].type;
+    for (size_t i = 0; i < nodes.size(); i++) {
+        qualified_type t = semantics[nodes[i]].type;
         fundamental_type f = fundamental_of(t);
         if (!is_pointer(t) &&
             (f == fundamental_type::none || f == fundamental_type::void_))

@@ -1252,6 +1252,36 @@ analysis_result semantic_analysis::conditional_operands(
             return analysis_result::well_formed;
         }
     }
+    /* [impl.clang] two function lvalues whose types differ only in
+       noexcept: clang's result is an lvalue of the type without it, where
+       [expr.cond]/7 would make a prvalue pointer that no function
+       reference binds (clang calls that a defect) */
+    if (e2.category == value_category::lvalue &&
+        e3.category == value_category::lvalue &&
+        noexcept_function_pair(e2.type, e3.type)) {
+        qualified_type plain = e2.type;
+        if (type_table[e2.type.unqualified()].non_throwing)
+            plain = e3.type;
+        m = expression_meaning();
+        m.type = plain;
+        m.category = value_category::lvalue;
+        m.beyond_integral_constant = c.beyond_integral_constant ||
+                                     e2.beyond_integral_constant ||
+                                     e3.beyond_integral_constant;
+        if (chosen_known) {
+            m.evaluation = chosen.evaluation;
+            m.entity = chosen.entity;
+        } else {
+            m.evaluation = combined_constness(
+                c.evaluation, combined_constness(e2.evaluation, e3.evaluation));
+            if (m.evaluation == constness::constant)
+                m.evaluation = constness::unknown;
+        }
+        m.node = expression_node(semantic_kind::conditional, m, n.first_token(),
+                                 c.node, e2.node);
+        semantics[m.node].c = e3.node;
+        return analysis_result::well_formed;
+    }
     if (is_class_type(e2.type) &&
         e2.type.unqualified() == e3.type.unqualified()) {
         /* [expr.cond]/6: "the result is a prvalue", whose object is
