@@ -455,6 +455,27 @@ accessors of `owned_array` with `-Wdangling`, and clang 23's
 `-Wlifetime-safety` once the owners carry `[[gsl::Owner]]`; neither was
 tried here.
 
+Outcome (2026-11-29): the tables analysis appends to while it holds
+references into them no longer move, so that bug class (nine fixes one by
+one since August) is gone in release builds too, at no cost per access.
+`stable_array` (`stable-array.h`) is one `vregion` per table over a 4 GiB
+`MAP_NORESERVE` reservation, taken from a `vjob_region` pool so vccd maps
+it once and reuses it from job to job.  The tables are types, parameter lists,
+entities, entity details and declarations (3d94d7c8a), the tokens and the
+semantic tree's lists, and now the template and instantiation
+`record_table`s.  That is 10 tables, 40 GiB of address space per
+concurrent C++ TU, beside the preprocessor's 16 GiB and the 4 GiB arenas.
+A host with less (a 39-bit arm64 Linux, `ulimit -v`) gets smaller
+reservations (`vjob_region_fit`, halving down to 256 MiB).  A full
+table, or no room for a later region, ends the job with a message
+(`vcc-stress.py` `cxx-address-space-24G`).  `cxx-fe-bench` -0.023%.
+
+What still moves: the hash tables rehashed in `entities::grow` and
+`types::grow`, and the many smaller `owned_array`s.  These are checked in
+the ASan build and not compiled in otherwise: ASan's `realloc` always moves
+the block and poisons the old one, so a reference kept across a growth is a
+heap-use-after-free report.  Running `cxx-run` under ASan is that check.
+
 ## 7. Order of work
 
 Decided 2026-11-18: finishing the semantic integration into code generation
