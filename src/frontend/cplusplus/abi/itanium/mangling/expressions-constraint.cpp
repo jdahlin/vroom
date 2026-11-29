@@ -22,6 +22,12 @@ bool itanium_mangler::expression_of_constraint(entity_index t, SyntaxElement c)
             return template_param_of_constraint(t, parameter);
         if (expr_primary_of_variable(t, c))
             return true;
+        /* an enumerator of the template's scope: its value */
+        if (entity_index named = analysis.constraint_name(
+                analysis.entity_table[t].enclosing, c.token());
+            named &&
+            analysis.entity_table[named].kind == entity_kind::enumerator)
+            return expr_primary_of_enumerator(named);
         /* a decimal integer-literal of type int: Li <value> E */
         owned_buffer spelling;
         analysis.token_spelling(c.token(), spelling.get());
@@ -105,6 +111,9 @@ bool itanium_mangler::expression_of_constraint(entity_index t, SyntaxElement c)
                expression_of_constraint(t, c[2]);
     }
     case syntax_kind::postfix_expression:
+        if (c.size() == 4 &&
+            punctuator(c[1], preprocessing_op_or_punc::LEFT_PARENTHESIS))
+            return call_of_constraint(t, c);
         /* Q<args>::name() and f<args>(), f a function of the template's
            scope: cl <unresolved-name> E ([abi:expressions]); a call with
            arguments is not mangled yet */
@@ -282,6 +291,43 @@ bool itanium_mangler::expression_of_constraint(entity_index t, SyntaxElement c)
     default:
         return false;
     }
+}
+
+/* f ( a, b ) in t's requires-clause, f the one function of its name, a
+   namespace's and no template: [abi:expressions]' call of the function
+   named by its external name,
+
+       cl L _Z <encoding> E <expression>* E
+
+   each argument one of t's parameters or an enumerator ([impl.clang]) */
+bool itanium_mangler::call_of_constraint(entity_index t, SyntaxElement c)
+{
+    if (!c[0].is_token() || !c[0].is_identifier())
+        return false;
+    entity_index called = analysis.constraint_name(
+        analysis.entity_table[t].enclosing, c[0].token());
+    if (!called)
+        return false;
+    const entity &x = analysis.entity_table[called];
+    if (x.kind != entity_kind::function || x.details().next_overload ||
+        x.instantiation ||
+        (x.enclosing && analysis.entity_table[x.enclosing].kind !=
+                            entity_kind::namespace_entity))
+        return false;
+    enc.write(itanium_operator::cl_call);
+    if (!expr_primary_external(called))
+        return false;
+    /* (more than one argument: an expression-list, commas between) */
+    SyntaxElement list = c[2];
+    if (list.is_node() && list.is(syntax_kind::initializer_list)) {
+        for (uint32_t i = 0; i < list.size(); i += 2)
+            if (!expression_of_constraint(t, list[i]))
+                return false;
+    } else if (!expression_of_constraint(t, list)) {
+        return false;
+    }
+    enc.write(terminal::E_end);
+    return true;
 }
 
 /* f<args> called in t's requires-clause, f a member function template of

@@ -533,6 +533,7 @@ class itanium_mangler
                                               SyntaxElement qualifier,
                                               SyntaxElement id);
     bool function_id_of_constraint(entity_index t, SyntaxElement id);
+    bool call_of_constraint(entity_index t, SyntaxElement c);
     bool unresolved_name_of_namespace_template_member(entity_index t,
                                                       SyntaxElement qualifier,
                                                       SyntaxElement name);
