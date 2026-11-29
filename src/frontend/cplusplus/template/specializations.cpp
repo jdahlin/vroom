@@ -1933,7 +1933,7 @@ analysis_result semantic_analysis::member_explicit_instantiation(
         entity_index held = 0;
         if (!has_specifiers && !m.destructor) {
             held = c.details().constructor_templates;
-        } else if (!m.destructor && !m.operator_function) {
+        } else if (!m.destructor) {
             held = entity_table.find(m.qualifier, tokens.identifier(m.id));
             if (held)
                 held = member_templates_of(held);
