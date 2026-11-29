@@ -3399,17 +3399,17 @@ analysis_result semantic_analysis::immediate_invocation(SyntaxRef n,
         type_table[m.type.unqualified()].kind == type_kind::class_type) {
         constness c =
             evaluate_variable(m.type, m.node, semantics[m.node].at, data);
-        if (c == constness::constant) {
-            /* (a value with no such tree, a union's: the call stays, which
-               the evaluator runs again; lowering refuses to emit it) */
-            if (data)
-                m.node = data;
-            return analysis_result::well_formed;
-        }
-        if (c != constness::not_constant)
+        /* (not constant by itself may be so in the full-expression that
+           reads it, *f().p of an allocation: not decided here) */
+        if (c != constness::constant)
             return not_supported_because(
                 n, "expr.const",
                 "an immediate call of class type that is not evaluated");
+        /* (a value with no such tree: the call stays, which the evaluator
+           runs again; lowering refuses to emit it) */
+        if (data)
+            m.node = data;
+        return analysis_result::well_formed;
     } else {
         VTRY(r, evaluate_constant(n, m.node, v, constant));
     }
