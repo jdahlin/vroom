@@ -1868,7 +1868,9 @@ class Rename : public MatchFinder::MatchCallback
         if (!edits.may_edit(sm, loc))
             return;
         const char *p = sm.getCharacterData(loc);
-        if (llvm::StringRef(p, old.size()) != old)
+        // the whole identifier: not cc_switch_case inside cc_switch_case_order
+        if (llvm::StringRef(p, old.size()) != old ||
+            Lexer::isAsciiIdentifierContinueChar(p[old.size()], LangOptions()))
             return;
         edits.add(sm,
                   CharSourceRange::getCharRange(

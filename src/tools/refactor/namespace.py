@@ -175,7 +175,7 @@ def make_map(module, decls_path):
             prefixes_seen.add('_'.join(parts[:k]) + '_')
     safe = []
     for p in sorted(prefixes_seen):
-        if len(p) < 4:
+        if len(p) < 3:
             continue
         users = [n for n in all_names if n.startswith(p)]
         if users and all(n in unchanged for n in users):
