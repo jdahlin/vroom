@@ -54,6 +54,8 @@ analysis_result semantic_analysis::function_this(token_index t,
         m.category = value_category::prvalue;
         m.type = unbound;
         m.evaluation = constness::not_constant;
+        /* never evaluated: a leaf that only has the type */
+        m.node = expression_node(semantic_kind::constant, m, t, 0);
         return analysis_result::well_formed;
     }
     if (!e) {

@@ -50,8 +50,31 @@ struct Spaceship {
     int a;
     bool operator==(const Spaceship &) const = default;
 };
+class PaddedBase {
+    int i;
+    char c;
+
+  public:
+    bool operator==(const PaddedBase &) const = default;
+};
+struct Filled : PaddedBase {
+    char j[3];
+    bool operator==(const Filled &) const = default;
+};
+template <class T> struct Holds {
+    T t;
+    bool operator==(const Holds &) const = default;
+};
+template <class T> struct FriendHolds {
+    T t;
+    friend bool operator==(const FriendHolds &, const FriendHolds &) = default;
+};
 template <class T>
 constexpr bool trivial = __is_trivially_equality_comparable(T);
+static_assert(!trivial<PaddedBase> && trivial<Filled>);
+static_assert(trivial<Holds<int>> && !trivial<Holds<float>> &&
+              !trivial<Holds<int &>> && trivial<Holds<int[4]>>);
+static_assert(trivial<FriendHolds<int>> && !trivial<FriendHolds<float>>);
 static_assert(!trivial<E> && !trivial<U> && !trivial<F> && !trivial<N>);
 static_assert(trivial<P> && trivial<V> && trivial<Nested>);
 static_assert(!trivial<Padded> && !trivial<Floating> && trivial<Enumerated>);

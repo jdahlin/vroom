@@ -3499,6 +3499,7 @@ class semantic_analysis
     /* [ext:clang_type_traits] __is_trivially_equality_comparable of a
        class: false when the analysis cannot tell */
     bool trivially_equality_comparable_class(entity_index c, bool &answer);
+    bool defaulted_equality_subobjects(entity_index c, bool &answer);
     bool defaulted_equality_declared(entity_index c, uint32_t name,
                                      qualified_type type);
     bool defaulted_member_equality(entity_index c, SyntaxElement d,

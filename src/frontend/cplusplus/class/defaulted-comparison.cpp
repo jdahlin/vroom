@@ -49,8 +49,10 @@ void semantic_analysis::note_defaulted_equality(entity_index c, entity_index f)
 {
     checked_span<const qualified_type> parameters =
         type_table.parameters(entity_table[f].type.unqualified());
-    /* a member's one parameter, a friend's two */
-    if (!parameters.size())
+    /* a member's one parameter, a friend's two; clang does not count a
+       member that is not public */
+    if (!parameters.size() ||
+        (entity_table[f].nonstatic_member && entity_table[f].access))
         return;
     type_kind kind = type_table[parameters[0].unqualified()].kind;
     if (kind == type_kind::lvalue_reference)

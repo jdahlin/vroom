@@ -943,27 +943,59 @@ bool semantic_analysis::standard_layout_class(entity_index c, bool &answer)
  * unknown bound).
  */
 /*
- * clang's rule for a class: no union; an operator== defaulted, taking
- * references, or values of a trivially copyable class; no base or member
- * that is a reference, an enumeration with its own operator==, or a class
- * that fails this; and
- * unique object representations.  Not followed: a lambda, and a class
- * that passes but is not trivially copyable.
+ * clang's rule for a class: defaulted_equality_subobjects, and unique
+ * object representations of the whole (a base's tail padding may be
+ * filled by what follows it).  Not followed: a class that is not
+ * trivially copyable and passes the first.
  */
 bool semantic_analysis::trivially_equality_comparable_class(entity_index c,
                                                             bool &answer)
+{
+    answer = false;
+    bool compares = false;
+    if (!defaulted_equality_subobjects(c, compares))
+        return false;
+    if (!compares)
+        return true;
+    bool known = true;
+    if (!class_trivially_copyable(c, known) || !known)
+        return false;
+    return unique_representation(entity_table[c].type, answer);
+}
+
+/* no union; an operator== defaulted, taking references, or values of a
+   trivially copyable class; no base or member that is a reference, an
+   enumeration with its own operator==, or a class that fails this.  A
+   lambda is not followed */
+bool semantic_analysis::defaulted_equality_subobjects(entity_index c,
+                                                      bool &answer)
 {
     answer = false;
     require_complete(c);
     const entity &x = entity_table[c];
     if (!x.details().size || x.details().lambda)
         return false;
+    /* a namespace-scope operator== that takes the class (one defaulted
+       outside it, or one overload resolution would prefer) is not
+       followed */
+    for (entity_index o = entity_table.find(
+             enclosing_namespace(c),
+             operator_name(preprocessing_op_or_punc::EQUAL_EQUAL));
+         o; o = entity_table[o].details().next_overload) {
+        if (entity_table[o].kind != entity_kind::function)
+            continue;
+        for (qualified_type parameter :
+             type_table.parameters(entity_table[o].type.unqualified()))
+            if (referenced_type(parameter).unqualified() ==
+                entity_table[c].type.unqualified())
+                return false;
+    }
     if (x.union_ ||
         (!x.defaulted_equality_by_reference && !x.defaulted_equality_by_value))
         return true;
-    bool known = true;
-    bool copyable = class_trivially_copyable(c, known);
     if (!x.defaulted_equality_by_reference) {
+        bool known = true;
+        bool copyable = class_trivially_copyable(c, known);
         if (!known)
             return false;
         if (!copyable)
@@ -997,15 +1029,14 @@ bool semantic_analysis::trivially_equality_comparable_class(entity_index c,
         }
         if (record.kind == type_kind::class_type) {
             bool member = false;
-            if (!trivially_equality_comparable_class(record.entity, member))
+            if (!defaulted_equality_subobjects(record.entity, member))
                 return false;
             if (!member)
                 return true;
         }
     }
-    if (!known || !copyable)
-        return false;
-    return unique_representation(entity_table[c].type, answer);
+    answer = true;
+    return true;
 }
 
 bool semantic_analysis::unique_representation(qualified_type t, bool &answer)
