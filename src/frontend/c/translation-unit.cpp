@@ -290,8 +290,9 @@ CC_PRIVATE void cc_translation_unit_free(cc *c)
                         CC_TRANSLATION_UNIT_USED_BYTES(c->nsym, c->syms));
     vjob_region_release(&cc_regions[4],
                         CC_TRANSLATION_UNIT_USED_BYTES(c->nnode, c->nodes));
+    /* cc_id_list_freeze copies 16-byte blocks: up to 3 words past nlist */
     vjob_region_release(&cc_regions[5],
-                        CC_TRANSLATION_UNIT_USED_BYTES(c->nlist, c->lists));
+                        CC_TRANSLATION_UNIT_USED_BYTES(c->nlist + 1, c->lists));
     vjob_region_release(&cc_regions[6],
                         CC_TRANSLATION_UNIT_USED_BYTES(c->nipool, c->ipool));
     vjob_region_release(&cc_regions[7],
