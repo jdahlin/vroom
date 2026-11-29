@@ -730,6 +730,18 @@ bool semantic_analysis::differ_in_exceptions(qualified_type a,
     return true;
 }
 
+/* whether a and b are function types, one noexcept, otherwise the same
+   ([conv.fctptr]/1) */
+bool semantic_analysis::noexcept_function_pair(qualified_type a,
+                                               qualified_type b) const
+{
+    const struct type x = type_table[a.unqualified()];
+    const struct type y = type_table[b.unqualified()];
+    if (x.kind != type_kind::function || y.kind != type_kind::function)
+        return false;
+    return x.non_throwing != y.non_throwing && differ_in_exceptions(a, b);
+}
+
 bool semantic_analysis::function_pointer_convertible(qualified_type from,
                                                      qualified_type to) const
 {

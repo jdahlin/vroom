@@ -5034,6 +5034,7 @@ class semantic_analysis
                                    qualified_type to) const;
     /* [conv.fctptr]/1: whether a prvalue of type from (pointer to noexcept
        function) converts to type to (pointer to function) */
+    bool noexcept_function_pair(qualified_type a, qualified_type b) const;
     bool function_pointer_convertible(qualified_type from,
                                       qualified_type to) const;
     /* whether the function types a and b differ in their exception
