@@ -808,6 +808,29 @@ analysis_result semantic_analysis::undeduced_use(token_index t, entity_index e)
                                "dcl.spec.auto");
 }
 
+entity_index
+semantic_analysis::declarator_member_class(SyntaxRef declaration,
+                                           entity_index qualifier) const
+{
+    entity_index c = qualifier;
+    if (!c)
+        c = current_scope;
+    while (c && entity_table[c].kind != entity_kind::class_type &&
+           !is_namespace(c))
+        c = entity_table[c].enclosing;
+    if (!c || entity_table[c].kind != entity_kind::class_type)
+        return 0;
+    /* [expr.prim.this]/2: not of a static member function */
+    for (auto part : declaration.elements())
+        if (auto seq = part.decl_specifier_seq())
+            for (auto specifier : seq.elements())
+                if (specifier.is_token() &&
+                    (specifier.keyword() == standard_keyword::static_ ||
+                     specifier.keyword() == standard_keyword::friend_))
+                    return 0;
+    return c;
+}
+
 /*
  * [dcl.fct]/2: "In a declaration T D where D has the form D1 (
  * parameter-declaration-clause ) cv-qualifier-seq_opt ref-qualifier_opt
@@ -874,7 +897,35 @@ analysis_result semantic_analysis::trailing_return(SyntaxRef declaration,
     else if (!m.qualifier && m.namespace_qualifier)
         current_scope = m.namespace_qualifier;
     open_parameter_scope();
-    r = type_id(trailing[1], returned);
+    {
+        /* [expr.prim.this]/2: "the expression this is a prvalue of type
+           "pointer to cv-qualifier-seq X" between the optional
+           cv-qualifier-seq and the end of the function-definition", and
+           members named there are members of (*this)
+           ([class.mfct.non-static]/2) */
+        scoped_value<qualified_type> self(declarator_this, declarator_this);
+        scoped_value<entity_index> around(function_state.this_class,
+                                          function_state.this_class);
+        scoped_value<bool> body(function_state.active, function_state.active);
+        scoped_value<entity_index> own(function_state.this_entity,
+                                       function_state.this_entity);
+        entity_index member_of = 0;
+        /* (a specialization's declarator is analysed again wherever it is
+           named, in another function's body) */
+        if (!function_state.active || in_member_template_declarator == 2)
+            member_of = declarator_member_class(declaration, m.qualifier);
+        if (member_of) {
+            function_state.active = false;
+            function_state.this_entity = 0;
+            function_state.this_class = member_of;
+            declarator_this = qualified_type::make(
+                type_table.pointer_to(qualified_type::make(
+                    entity_table[member_of].type.unqualified(),
+                    cv & (cv_const | cv_volatile))),
+                cv_none);
+        }
+        r = type_id(trailing[1], returned);
+    }
     current_scope = outer;
     function_parameters.clear();
     for (const parameter_meaning &parameter : parameters)
