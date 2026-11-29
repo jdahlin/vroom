@@ -5,8 +5,9 @@
 
 Each test is one C file that includes the headers it tests and returns the
 number of failed CHECKs; it is compiled here with the host C compiler ($CC,
-else cc) against -Isrc/include and common/fail.cpp, under ASan and UBSan when
-that compiler has them, with warnings as errors, and run.  Needs only the
+else cc) against -Isrc/include, common/fail.cpp and port/reserve.cpp, under ASan and UBSan when
+that compiler has them (unless the test says "common-test: no-sanitize"),
+with warnings as errors, and run.  Needs only the
 checkout (no build of vcc), so it is part of ci/premerge.sh.
 """
 import concurrent.futures, os, subprocess, sys, tempfile
@@ -15,7 +16,7 @@ R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T = f'{R}/src/test/common'
 OUT = f'{R}/build/common-test'
 CC = os.environ.get('CC', 'cc')
-SOURCES = [f'{R}/src/common/fail.cpp']
+SOURCES = [f'{R}/src/common/fail.cpp', f'{R}/src/port/reserve.cpp']
 
 
 def sanitizer_flags():
@@ -27,6 +28,9 @@ def sanitizer_flags():
 
 def run_one(name, flags):
     exe = f'{OUT}/{name}'
+    # a test that says so runs without the sanitizers (port/reserve.h: their shadow memory is where it maps)
+    if 'common-test: no-sanitize' in open(f'{T}/{name}.c').read():
+        flags = []
     cmd = [CC, '-x', 'c', '-std=gnu11', '-O1', '-g', '-Wall', '-Wextra', '-Werror', '-pthread', f'-I{R}/src/include', f'-I{T}',
            *flags, f'{T}/{name}.c', *SOURCES, '-o', exe]
     p = subprocess.run(cmd, capture_output=True, text=True)

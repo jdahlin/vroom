@@ -22,6 +22,7 @@
 #include "common/buffer.h"
 #include "common/scoped-cleanup.h"
 #include "port/task.h"
+#include "port/reserve.h"
 #include "common/span.h"
 
 VPRIV void *codegen_memory_reserve(size_t n)
@@ -937,6 +938,8 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
                 iov[0] = VCC_LITERAL(struct iovec, mo.p, mo.n);
                 k = 1;
             }
+            for (int i = 0; i < k; i++)
+                vaddress_touch(iov[i].iov_base, iov[i].iov_len);
             for (int i = 0; i < k;) {
                 int m = k - i > 1024 ? 1024 : k - i;
                 ssize_t w = writev(o->outfd, iov + i, m);

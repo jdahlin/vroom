@@ -148,13 +148,16 @@ def cases(d):
                              'flat_declarators_labels.c')).read()
     case('batch-stack', 'batch-ok', {'p.c': 'int x = ' + nest('(', ')', 5000, '1') + ';\n', 'f.c': flat},
          ['p.c', 'f.c'])
-    # a host with little address space (a 39-bit arm64 Linux, a low ulimit -v): the C++ front end's
-    # tables (stable-array.h, 4 GiB each) take what is left, halving down to 256 MiB; with too
-    # little (for them or a region after them) the job fails with a message, never a crash.  Not under vccd (the limit is the
-    # client's) or a sanitizer build (its shadow memory needs the space)
+    # little address space (ulimit -v, a 39-bit arm64 Linux): reservations are mapped where touched
+    # (port/reserve.h), so a small TU compiles in 64 MiB (gcc needs ~60, clang ~240), and with too
+    # little it fails with a message, never a crash.  Not under vccd (the limit is the client's) or
+    # a sanitizer build (its shadow memory needs the space; reservations are mapped whole there)
     cxx = {'a.cpp': 'struct A { int x; };\ntemplate <class T> T f(T t) { return t; }\nint g() { return f(A{0}).x; }\n'}
-    case('cxx-address-space-24G', 'error', cxx, 'a.cpp', ['-x', 'c++', '-fsyntax-only'], regex='cannot map memory',
-         address_space=24 << 30)
+    cc = {'a.c': 'struct A { int x; };\nint g(struct A a) { return a.x * 2; }\n'}
+    case('cxx-address-space-64M', 'ok', cxx, 'a.cpp', ['-x', 'c++'], address_space=64 << 20)
+    case('c-address-space-64M', 'ok', cc, 'a.c', ['-O2'], address_space=64 << 20)
+    case('cxx-address-space-22M', 'error', cxx, 'a.cpp', ['-x', 'c++'], regex='out of (memory|address space)|Cannot allocate memory',
+         address_space=22 << 20)
     # control: a normal TU
     case('normal', 'ok', {'a.c': 'int f(int a) { return a * 2 + 1; }\n'}, 'a.c')
     return C

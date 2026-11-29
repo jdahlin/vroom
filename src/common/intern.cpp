@@ -1,8 +1,16 @@
 /*
- * The identifier table behind common/intern.h: one open-addressing table of
- * 2^23 64-bit slots (hash << 32 | id) shared by all threads and inserted with
- * a single CAS, the entries (spelling, length, hash, first 16 bytes) indexed
- * by id, and the registration of a language's preset names (its keywords).
+ * The identifier table behind common/intern.h: an open-addressing table of
+ * 64-bit slots (hash << 32 | id) shared by all threads, the entries
+ * (spelling, length, hash, first 16 bytes) indexed by id, and the
+ * registration of a language's preset names (its keywords).
+ *
+ * The table starts at 2^15 slots and doubles at half full, up to 2^24: a
+ * hello world touches 256 KiB, not a 64 MiB table at random.  A lookup takes
+ * no lock: it probes the table it loaded.  An insert takes a mutex, probes
+ * the current table again, and grows it into a new one built from the
+ * entries; an old table stays for the lookups still in it (a lookup there
+ * can only miss, and a miss goes to the insert, which looks again).  The
+ * old tables together are no larger than the current one.
  * The table and the entries are job regions (port/job-regions.h) that
  * outlive a job; the hash is CRC32C over 8-byte words (port/crc32c.h).
  */
@@ -19,9 +27,9 @@
 #include "common/fail.h"
 #include "port/job-regions.h"
 
-#define SLOT_BITS 23 /* 64 MB of slots, touched as ids arrive */
-#define NSLOT (1u << SLOT_BITS)
-#define MAX_ENT (NSLOT / 4 * 3)
+#define SLOT_BITS_FIRST 15
+#define SLOT_BITS_MAX 24
+#define MAX_ENT ((1u << VINTERN_ID_BITS) / 4 * 3)
 _Static_assert(MAX_ENT <= (1u << VINTERN_ID_BITS),
                "ids must fit the id-indexed tables");
 
@@ -37,13 +45,22 @@ const uint64_t vintern_wmask[17][2] = {
 #undef BM
 #undef CL8
 
-static _Atomic uint64_t *slots;
+typedef struct vintern_table {
+    uint32_t bits;
+    _Atomic uint64_t slot[];
+} vintern_table;
+
+static _Atomic(vintern_table *) table;
+static pthread_mutex_t table_lock = PTHREAD_MUTEX_INITIALIZER;
+static uint32_t table_used; /* slots in use (table_lock) */
 vident *vintern_ents;
 static _Atomic uint32_t nent = 1; /* id 0 = none */
 
+/* mapped where touched (port/reserve.h): the records and spellings are
+   written front to back */
 static void *reserve(size_t n)
 {
-    return vreserve(n, 0, "vcc: mmap");
+    return vreserve(n, MAP_NORESERVE, "vcc: mmap");
 }
 
 /* little-endian load of the first n (< 8) bytes of the word at s */
@@ -100,40 +117,92 @@ static __attribute__((noreturn, noinline)) void vintern_full(void)
     vjob_fail_table_full(m);
 }
 
-/* the probe from slot i on, inserting at the first empty slot */
-static __attribute__((noinline)) uint32_t insert(const char *s, size_t len,
-                                                 uint32_t hash, uint32_t i,
-                                                 uint64_t w0, uint64_t w1)
+static vintern_table *table_new(uint32_t bits)
 {
-    uint32_t id = 0;
+    vintern_table *t = (vintern_table *)(calloc(
+        1, sizeof(vintern_table) + ((size_t)1 << bits) * sizeof(uint64_t)));
 
-    for (;; i = (i + 1) & (NSLOT - 1)) {
-        uint64_t v = atomic_load_explicit(&slots[i], memory_order_acquire);
+    if (!t)
+        vout_of_memory();
+    t->bits = bits;
+    return t;
+}
+
+static int entry_is(uint64_t v, uint32_t hash, const char *s, size_t len,
+                    uint64_t w0, uint64_t w1)
+{
+    if ((uint32_t)(v >> 32) != hash)
+        return 0;
+    const vident *e = &vintern_ents[(uint32_t)v];
+    return e->len == len && e->w0 == w0 && e->w1 == w1 &&
+           (len <= 16 || same(e->s + 16, s + 16, len - 16));
+}
+
+/* the id of s in t, or 0 with *empty the slot where it would go */
+static inline uint32_t probe(vintern_table *t, const char *s, size_t len,
+                             uint32_t hash, uint64_t w0, uint64_t w1,
+                             uint32_t *empty)
+{
+    uint32_t mask = (1u << t->bits) - 1;
+
+    for (uint32_t i = hash >> (32 - t->bits);; i = (i + 1) & mask) {
+        uint64_t v = atomic_load_explicit(&t->slot[i], memory_order_acquire);
 
         if (!v) {
-            if (!id) {
-                id = atomic_fetch_add_explicit(&nent, 1, memory_order_relaxed);
-                if (id >= MAX_ENT) {
-                    atomic_fetch_sub_explicit(&nent, 1, memory_order_relaxed);
-                    vintern_full();
-                }
-                vintern_ents[id] =
-                    VCC_LITERAL(vident, s, (uint32_t)len, hash, w0, w1);
-            }
-            if (atomic_compare_exchange_strong_explicit(
-                    &slots[i], &v, (uint64_t)hash << 32 | id,
-                    memory_order_release, memory_order_acquire))
-                return id;
-            /* lost the race: v is the winner, compare with it */
+            *empty = i;
+            return 0;
         }
-        if ((uint32_t)(v >> 32) == hash) {
-            const vident *e = &vintern_ents[(uint32_t)v];
-
-            if (e->len == len && e->w0 == w0 && e->w1 == w1 &&
-                (len <= 16 || same(e->s + 16, s + 16, len - 16)))
-                return (uint32_t)v; /* a reserved id, if any, is wasted */
-        }
+        if (entry_is(v, hash, s, len, w0, w1))
+            return (uint32_t)v;
     }
+}
+
+/* the table twice as large, from the entries (table_lock held) */
+static void grow(vintern_table *t)
+{
+    if (t->bits >= SLOT_BITS_MAX)
+        return;
+    vintern_table *n = table_new(t->bits + 1);
+    uint32_t mask = (1u << n->bits) - 1;
+    uint32_t count = atomic_load_explicit(&nent, memory_order_relaxed);
+
+    for (uint32_t id = 1; id < count; id++) {
+        uint32_t hash = vintern_ents[id].hash;
+        uint32_t i = hash >> (32 - n->bits);
+        while (atomic_load_explicit(&n->slot[i], memory_order_relaxed))
+            i = (i + 1) & mask;
+        atomic_store_explicit(&n->slot[i], (uint64_t)hash << 32 | id,
+                              memory_order_relaxed);
+    }
+    /* the old table is left to the lookups still probing it */
+    atomic_store_explicit(&table, n, memory_order_release);
+}
+
+/* a miss: under the lock, looked up again and inserted */
+static __attribute__((noinline)) uint32_t insert(const char *s, size_t len,
+                                                 uint32_t hash, uint64_t w0,
+                                                 uint64_t w1)
+{
+    uint32_t empty, id;
+
+    pthread_mutex_lock(&table_lock);
+    vintern_table *t = atomic_load_explicit(&table, memory_order_relaxed);
+    id = probe(t, s, len, hash, w0, w1, &empty);
+    if (!id) {
+        id = atomic_load_explicit(&nent, memory_order_relaxed);
+        if (id >= MAX_ENT) {
+            pthread_mutex_unlock(&table_lock);
+            vintern_full();
+        }
+        vintern_ents[id] = VCC_LITERAL(vident, s, (uint32_t)len, hash, w0, w1);
+        atomic_store_explicit(&nent, id + 1, memory_order_release);
+        atomic_store_explicit(&t->slot[empty], (uint64_t)hash << 32 | id,
+                              memory_order_release);
+        if (++table_used * 2 > (1u << t->bits))
+            grow(t);
+    }
+    pthread_mutex_unlock(&table_lock);
+    return id;
 }
 
 #ifdef VLEX_STATS
@@ -150,26 +219,18 @@ uint32_t vintern(const char *s, size_t len, uint32_t hash)
 #define vintern vintern_
 static
 #endif
-    /* a lookup loop without the insertion (most identifiers exist already) */
+    /* a lookup loop without the lock (most identifiers exist already) */
     uint32_t vintern(const char *s, size_t len, uint32_t hash)
 {
-    uint32_t i = hash >> (32 - SLOT_BITS);
     uint64_t w0, w1;
+    uint32_t empty;
 
     vintern_words(s, len, &w0, &w1);
-    for (;; i = (i + 1) & (NSLOT - 1)) {
-        uint64_t v = atomic_load_explicit(&slots[i], memory_order_acquire);
-
-        if (!v)
-            return insert(s, len, hash, i, w0, w1);
-        if ((uint32_t)(v >> 32) == hash) {
-            const vident *e = &vintern_ents[(uint32_t)v];
-
-            if (e->len == len && e->w0 == w0 && e->w1 == w1 &&
-                (len <= 16 || same(e->s + 16, s + 16, len - 16)))
-                return (uint32_t)v;
-        }
-    }
+    uint32_t id = probe(atomic_load_explicit(&table, memory_order_acquire), s,
+                        len, hash, w0, w1, &empty);
+    if (id)
+        return id;
+    return insert(s, len, hash, w0, w1);
 }
 
 uint32_t vintern_long(const char *s, size_t len)
@@ -181,21 +242,11 @@ uint32_t vintern_long(const char *s, size_t len)
 uint32_t vintern_find(const char *s, size_t len, uint32_t hash)
 {
     uint64_t w0, w1;
+    uint32_t empty;
 
     vintern_words(s, len, &w0, &w1);
-    for (uint32_t i = hash >> (32 - SLOT_BITS);; i = (i + 1) & (NSLOT - 1)) {
-        uint64_t v = atomic_load_explicit(&slots[i], memory_order_acquire);
-
-        if (!v)
-            return 0;
-        if ((uint32_t)(v >> 32) == hash) {
-            const vident *e = &vintern_ents[(uint32_t)v];
-
-            if (e->len == len && e->w0 == w0 && e->w1 == w1 &&
-                (len <= 16 || same(e->s + 16, s + 16, len - 16)))
-                return (uint32_t)v;
-        }
-    }
+    return probe(atomic_load_explicit(&table, memory_order_acquire), s, len,
+                 hash, w0, w1, &empty);
 }
 
 /* bump allocator for copied spellings */
@@ -249,7 +300,8 @@ void vintern_preset(const char *const *names, size_t n)
 static void init_once(void)
 {
     /* lazily backed: only touched pages cost anything */
-    slots = (_Atomic(uint64_t) *)(reserve(NSLOT * sizeof(*slots)));
+    atomic_store_explicit(&table, table_new(SLOT_BITS_FIRST),
+                          memory_order_release);
     vintern_ents = (vident *)(reserve(MAX_ENT * sizeof(*vintern_ents)));
     copy_buf = (char *)reserve(COPY_MAX);
     for (size_t i = 0; i < npreset; i++) {
