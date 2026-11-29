@@ -172,7 +172,7 @@ static void report_failure(int fd, token_stream &tokens,
         dprintf(fd, "%s:%u:%u: note: refused by vcc's %s:%u (%s)\n",
                 at.file_name, at.line, at.column, file, why.line, why.function);
     }
-    if (why.cause_subclause) {
+    if (*why.cause_subclause) {
         source_position cause = tokens.position(why.cause_at);
         dprintf(fd,
                 "%s:%u:%u: note: caused by [%s], refused by vcc's %s:%u: %s\n",
