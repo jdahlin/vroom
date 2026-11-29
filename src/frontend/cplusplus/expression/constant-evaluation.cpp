@@ -1660,11 +1660,14 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             pin_objects(state);
             return constness::constant;
         }
-        /* a weak variable's address may be null, a thread-local one's is
-           not a constant */
-        if (e.kind == entity_kind::variable &&
-            ((e.gnu_flags & gnu_weak) || e.c11_thread_local))
+        /* a weak variable's address may be null */
+        if (e.kind == entity_kind::variable && (e.gnu_flags & gnu_weak))
             return CONST_UNKNOWN;
+        /* [expr.const]/13: a constant expression's pointer designates an
+           object of static storage duration, not of thread storage
+           duration */
+        if (e.kind == entity_kind::variable && e.c11_thread_local)
+            return CONST_NOT_CONSTANT_RULE;
         if (x.a && e.kind == entity_kind::variable && e.name && !e.automatic &&
             scalar_variable && !(e.constexpr_ && e.definition)) {
             for (size_t i = 0; i < state.objects.size(); i++)
