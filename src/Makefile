@@ -177,9 +177,12 @@ cxxlower_SRC = $(wildcard frontend/cplusplus/lower/*.cpp)
 cplusplus_SRC = $(filter-out $(cxxlower_SRC),$(wildcard frontend/cplusplus/*/*.cpp frontend/cplusplus/ext/*/*.cpp frontend/cplusplus/abi/*/*.cpp frontend/cplusplus/abi/*/*/*.cpp))
 CXX_OBJ = $(call mod,cplusplus) $(call o,$(cxxlower_SRC))
 # its subset of C++ (doc/PLAN-cxx-spec.md, Conventions), held by the compiler:
-# no RTTI, no C++ library header (C headers only), no object with a static
-# constructor or destructor, and no warning
-CPLUSPLUS_FLAGS = -fno-rtti -nostdinc++ -Wglobal-constructors -Wexit-time-destructors -Wold-style-cast -Werror
+# no RTTI, no C++ library header outside bench/std-headers.py's allowlist
+# (doc/RESEARCH-std-freestanding.md), no object with a static constructor or
+# destructor, and no warning.  _GLIBCXX_NO_ASSERTIONS: libstdc++ 15 checks
+# preconditions through std::__glibcxx_assert_fail, defined in libstdc++.so,
+# when not optimizing; vcc links with the C driver and has no C++ library
+CPLUSPLUS_FLAGS = -fno-rtti -D_GLIBCXX_NO_ASSERTIONS -Wglobal-constructors -Wexit-time-destructors -Wold-style-cast -Werror
 $(OBJ)/unity/cplusplus.o $(call o,$(cplusplus_SRC) $(cxxlower_SRC)): XFLAGS = $(CPLUSPLUS_FLAGS)
 # one module's objects: its unity TU, or its files
 mod = $(if $(VCC_UNITY),$(OBJ)/unity/$(1).o,$(call o,$($(1)_SRC)))

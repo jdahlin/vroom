@@ -41,8 +41,7 @@ analysis_result semantic_analysis::closure_class(entity_index c, SyntaxRef n,
     VTRY(r, implicit_special_members(c, n));
     /* the definitions are analysed as functions of their own: the
        enclosing function's state aside meanwhile (class_definition) */
-    function_context enclosing_function =
-        static_cast<function_context &&>(function_state);
+    function_context enclosing_function = std::move(function_state);
     function_state = function_context();
     owned_array<entity_index> enclosing_block_variables =
         static_cast<owned_array<entity_index> &&>(block_variables);
@@ -56,7 +55,7 @@ analysis_result semantic_analysis::closure_class(entity_index c, SyntaxRef n,
         r = closure_conversion(c, call, n);
     if (r == analysis_result::well_formed)
         r = implicit_definitions(c, n);
-    function_state = static_cast<function_context &&>(enclosing_function);
+    function_state = std::move(enclosing_function);
     block_variables =
         static_cast<owned_array<entity_index> &&>(enclosing_block_variables);
     current_scope = enclosing_scope;
@@ -355,8 +354,7 @@ analysis_result semantic_analysis::generic_closure_conversion(
             return not_supported_because(at, "expr.prim.lambda.closure",
                                          "an instantiated lambda call operator "
                                          "with other parameter types");
-    function_context enclosing_function =
-        static_cast<function_context &&>(function_state);
+    function_context enclosing_function = std::move(function_state);
     function_state = function_context();
     owned_array<entity_index> enclosing_block_variables =
         static_cast<owned_array<entity_index> &&>(block_variables);
@@ -366,7 +364,7 @@ analysis_result semantic_analysis::generic_closure_conversion(
     entity_index conversion = 0;
     size_t refusals_before = unsupported.size();
     analysis_result r = closure_conversion(c, call, at, conversion);
-    function_state = static_cast<function_context &&>(enclosing_function);
+    function_state = std::move(enclosing_function);
     block_variables =
         static_cast<owned_array<entity_index> &&>(enclosing_block_variables);
     current_scope = enclosing_scope;

@@ -712,8 +712,7 @@ analysis_result semantic_analysis::named_assignment_operators(entity_index c,
             return analysis_result::well_formed;
     VTRY(declared, implicit_assignments(c, true));
     /* the enclosing function's state kept aside, as for a lambda's body */
-    function_context enclosing_function =
-        static_cast<function_context &&>(function_state);
+    function_context enclosing_function = std::move(function_state);
     function_state = function_context();
     owned_array<entity_index> enclosing_block_variables =
         static_cast<owned_array<entity_index> &&>(block_variables);
@@ -721,7 +720,7 @@ analysis_result semantic_analysis::named_assignment_operators(entity_index c,
     entity_index enclosing_scope = current_scope;
     SyntaxRef enclosing_declaration = current_declaration;
     analysis_result r = implicit_assignment_definitions(c, at);
-    function_state = static_cast<function_context &&>(enclosing_function);
+    function_state = std::move(enclosing_function);
     block_variables =
         static_cast<owned_array<entity_index> &&>(enclosing_block_variables);
     current_scope = enclosing_scope;

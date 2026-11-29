@@ -2202,7 +2202,7 @@ void semantic_analysis::enter_instantiation(instantiation_context &c,
     c.in_condition = in_condition;
     c.claimable = declarations_claimable;
     c.expanding = expanding;
-    c.function = static_cast<function_context &&>(function_state);
+    c.function = std::move(function_state);
     function_state = function_context();
     c.parameters =
         static_cast<owned_array<parameter_meaning> &&>(function_parameters);
@@ -2262,7 +2262,7 @@ void semantic_analysis::leave_instantiation(instantiation_context &c)
     in_condition = c.in_condition;
     declarations_claimable = c.claimable;
     expanding = c.expanding;
-    function_state = static_cast<function_context &&>(c.function);
+    function_state = std::move(c.function);
     function_parameters =
         static_cast<owned_array<parameter_meaning> &&>(c.parameters);
     expressions.resize(c.expressions_before);

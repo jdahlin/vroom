@@ -2837,7 +2837,7 @@ analysis_result semantic_analysis::member_default_in_aggregate(
     bool this_unsupported = function_state.active || at_block_scope() ||
                             defining_class || call_site_depth;
     /* the class's scope with a `this` of its own: no function's */
-    function_context outer = static_cast<function_context &&>(function_state);
+    function_context outer = std::move(function_state);
     entity_index outer_scope = current_scope;
     function_state = function_context();
     entity_index this_object_entity =
@@ -2857,7 +2857,7 @@ analysis_result semantic_analysis::member_default_in_aggregate(
                                       member_initializer_horizon(owner));
     analysis_result r = initializer(default_initializer, member_type, one);
     member_defaults_analysed.resize(member_defaults_analysed.size() - 1);
-    function_state = static_cast<function_context &&>(outer);
+    function_state = std::move(outer);
     current_scope = outer_scope;
     if (r != analysis_result::well_formed)
         return r;

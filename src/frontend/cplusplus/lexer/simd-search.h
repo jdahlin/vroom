@@ -15,6 +15,8 @@
 
 #include <stdint.h>
 
+#include <bit>
+
 #if defined(__ARM_NEON)
 #include <arm_neon.h>
 #define CPLUSPLUS_LEX_NEON 1
@@ -128,7 +130,7 @@ inline uint32_t lex_search(lex_stop kind, const unsigned char *p, uint32_t at)
     for (;; at += 16) {
         uint64_t m = lex_neon_nibbles(lex_neon_stops(kind, vld1q_u8(p + at)));
         if (m)
-            return at + static_cast<uint32_t>(__builtin_ctzll(m) >> 2);
+            return at + static_cast<uint32_t>(std::countr_zero(m)) / 4;
     }
 }
 #elif CPLUSPLUS_LEX_AVX512
@@ -165,7 +167,7 @@ inline uint32_t lex_search(lex_stop kind, const unsigned char *p, uint32_t at)
     for (;; at += 64) {
         uint64_t m = lex_avx512_stops(kind, _mm512_loadu_si512(p + at));
         if (m)
-            return at + static_cast<uint32_t>(__builtin_ctzll(m));
+            return at + static_cast<uint32_t>(std::countr_zero(m));
     }
 }
 #elif CPLUSPLUS_LEX_AVX2 || CPLUSPLUS_LEX_SSE2
@@ -238,7 +240,7 @@ inline uint32_t lex_search(lex_stop kind, const unsigned char *p, uint32_t at)
         if (lex_vector_bytes == 16)
             m &= 0xffff;
         if (m)
-            return at + static_cast<uint32_t>(__builtin_ctz(m));
+            return at + static_cast<uint32_t>(std::countr_zero(m));
     }
 }
 #undef LEX_SET1

@@ -159,6 +159,8 @@ generic)
 	# the syntax views generated from the grammar (syntax-views.inc)
 	step cxx-syntax-views python3 src/tools/gen-syntax-views.py --check
 	step cxx-syntax-conformance python3 bench/cxx-syntax-conformance.py -j "$J" --bin-dir "$BUILD"
+	# no C++ library header outside the allowlist (doc/RESEARCH-std-freestanding.md)
+	step std-headers python3 bench/std-headers.py
 	# each file of the C++ front end alone, with its flags (no RTTI, no C++ library, -Werror)
 	step cxx-files-alone make -C src -k -j "$J" cplusplus-check
 	# no lambda that captures by reference is kept, returned or erased (rule 15)

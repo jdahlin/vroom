@@ -55,10 +55,12 @@ the old names.
   `owned_array`, `owned_buffer`, `owned_string`, RAII): no `free()`,
   `malloc()`, `realloc()` or `strdup()` outside that header.  The pre-commit
   hook `no-raw-allocation` enforces it, and CI runs it on every file.
-- **C++20 without exceptions, RTTI or the standard library**: namespace
+- **C++20 without exceptions, RTTI or the allocating standard library**: namespace
   `cplusplus`, `enum class`, classes with member functions, RAII.  The module
   is not built with `VCC_LANG=c`.  The compiler holds it: the front end's
-  objects are built with `-fno-rtti -nostdinc++` (C headers only), with
+  objects are built with `-fno-rtti` and include only the C headers and
+  the C++ library headers `bench/std-headers.py` allows
+  (doc/RESEARCH-std-freestanding.md: header-only, non-allocating), with
   `-Wglobal-constructors -Wexit-time-destructors` (no object with a static
   constructor or destructor) and `-Werror` (`CPLUSPLUS_FLAGS`,
   `src/Makefile`); `make -C src -k -j 6 cplusplus-check` compiles each file

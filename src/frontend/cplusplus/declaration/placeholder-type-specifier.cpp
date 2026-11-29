@@ -688,8 +688,7 @@ bool semantic_analysis::deduce_member_body_now(entity_index e)
                 continue;
             (*defining_bodies)[i] = nullptr;
             SyntaxRef outer_declaration = current_declaration;
-            function_context outer_function =
-                static_cast<function_context &&>(function_state);
+            function_context outer_function = std::move(function_state);
             function_state = function_context();
             owned_array<entity_index> outer_variables =
                 static_cast<owned_array<entity_index> &&>(block_variables);
@@ -701,7 +700,7 @@ bool semantic_analysis::deduce_member_body_now(entity_index e)
             /* the outcome is kept on the member (defined, unsupported_body) */
             (void)instantiated_member_body(x.enclosing, body);
             current_declaration = outer_declaration;
-            function_state = static_cast<function_context &&>(outer_function);
+            function_state = std::move(outer_function);
             block_variables =
                 static_cast<owned_array<entity_index> &&>(outer_variables);
             current_scope = outer_scope;
@@ -731,8 +730,7 @@ bool semantic_analysis::deduce_member_body_now(entity_index e)
         b.c = 0;
         if (taken.function)
             entity_table[taken.function].member_body_deferred = false;
-        function_context outer_function =
-            static_cast<function_context &&>(function_state);
+        function_context outer_function = std::move(function_state);
         function_state = function_context();
         owned_array<entity_index> outer_variables =
             static_cast<owned_array<entity_index> &&>(block_variables);
@@ -757,7 +755,7 @@ bool semantic_analysis::deduce_member_body_now(entity_index e)
                                            taken.function != 0);
             leave_instantiation(context);
         }
-        function_state = static_cast<function_context &&>(outer_function);
+        function_state = std::move(outer_function);
         block_variables =
             static_cast<owned_array<entity_index> &&>(outer_variables);
         return !contains_placeholder(
