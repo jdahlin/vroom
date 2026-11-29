@@ -531,17 +531,20 @@ int c_lowering::type_visibility(qualified_type t, uint32_t depth) const
     }
 }
 
-/* [impl.clang]: a class specialization with an explicit visibility (the
-   attribute or type_visibility of its template, or its own explicit
-   instantiation's or specialization's) takes none from its template
-   arguments' types (clang's hasExplicitVisibilityAlready; libc++'s
-   basic_filebuf<wchar_t>, extern template class
-   _LIBCPP_EXTERN_TEMPLATE_TYPE_VIS basic_filebuf<char>) */
+/* [impl.clang]: an explicitly instantiated or specialized class with an
+   explicit visibility (the attribute or type_visibility of its template, or
+   its own) takes none from its template arguments' types (clang's
+   hasExplicitVisibilityAlready; libc++'s extern template class
+   _LIBCPP_EXTERN_TEMPLATE_TYPE_VIS basic_filebuf<char>).  An implicit
+   instantiation is still narrowed by them (Box<H> of a hidden H) */
 static bool instantiation_visibility_decides(const semantic_analysis &a,
                                              entity_index k)
 {
     const entity &x = a.entity_table[k];
     if (x.kind != entity_kind::class_type)
+        return false;
+    if (x.details().explicitly_instantiated == instantiation_kind::none &&
+        !a.is_explicit_specialization(k))
         return false;
     return flag_visibility(x.gnu_flags) >= 0 ||
            (x.gnu_flags & gnu_type_visibility_default) != 0;
