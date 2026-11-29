@@ -13,7 +13,6 @@ type (std_nullptr_t, decltype(nullptr)).  Elsewhere a file may not gain one.
 """
 import os
 import re
-import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -29,10 +28,14 @@ COMMENT = re.compile(r"^\s*(/\*|\*|//)")
 
 
 def counts():
-    files = subprocess.run(
-        ["git", "ls-files", "src/frontend/cplusplus",
-         "src/include/frontend/cplusplus"],
-        cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
+    # (walked, not git ls-files: CI's container checkout is not a git
+    # repository it may read)
+    files = []
+    for top in ("src/frontend/cplusplus", "src/include/frontend/cplusplus"):
+        for d, _, names in os.walk(os.path.join(ROOT, top)):
+            files += [os.path.relpath(os.path.join(d, n), ROOT) for n in names
+                      if n.endswith((".cpp", ".h", ".inc"))]
+    files.sort()
     result = {}
     for f in files:
         if f.endswith(".inc") or f.startswith(ALLOWED):
