@@ -529,6 +529,11 @@ static const gnu_attribute_rule gnu_attribute_rules[] = {
     {"artificial", 0},
     {"no_instrument_function", 0},
     {"no_sanitize", 0},
+    {"no_sanitize_address", 0},
+    {"no_sanitize_memory", 0},
+    {"no_sanitize_thread", 0},
+    /* (only a stack trace could tell a tail call from a call) */
+    {"disable_tail_calls", 0},
     /* clang's noescape: a pointer parameter does not escape the call
        (libc++'s _LIBCPP_NOESCAPE), a promise vcc does not use */
     {"noescape", 0},
