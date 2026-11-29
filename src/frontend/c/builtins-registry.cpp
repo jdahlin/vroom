@@ -142,6 +142,10 @@ static const cc_builtin cc_builtin_table[] = {
     {"__builtin_return_address", CC_BUILTIN_RETURN_ADDRESS, 0, "pu"},
     {"__builtin_frame_address", CC_BUILTIN_FRAME_ADDRESS, 0, "pu"},
     {"__builtin_vcc_result_address", CC_BUILTIN_RESULT_ADDRESS, 0, "p"},
+    /* the DWARF number of the register that passes exception data N to a
+       landing pad: N, on x86-64 (rax, rdx) and arm64 (x0, x1) */
+    {"__builtin_eh_return_data_regno", CC_BUILTIN_EH_RETURN_DATA_REGNO, 1,
+     "ii"},
     {"__builtin_extract_return_addr", CC_BUILTIN_EXTRACT_RETURN_ADDRESS, 0,
      "pp"},
     {"__builtin_add_overflow", CC_BUILTIN_ADD_OVERFLOW, 0, "b."},

@@ -88,6 +88,7 @@ static const gnu_builtin builtin_registry[] = {
     ROW("__builtin_ffsl", signature, 3, integer),
     ROW("__builtin_ffsll", signature, 3, integer),
     ROW("__builtin_ffs", library, 3, integer),
+    ROW("__builtin_eh_return_data_regno", signature, 11, integer),
     ROW("__builtin_expect", signature, 11, integer),
     ROW("__builtin_assume", signature, 0, assume),
     ROW("__builtin_expect_with_probability", signature, 11, integer),

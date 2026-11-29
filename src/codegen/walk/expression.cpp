@@ -3987,6 +3987,7 @@ static codegen_value walk_builtin_emit(codegen_context *e, uint32_t n)
         return WALK_LOWER(root4)(e, walk_value_emit(e, arg[0]));
     case CC_BUILTIN_CONSTANT_P:
         return codegen_value_constant(walk_builtin_constant_p(e, arg[0]));
+    case CC_BUILTIN_EH_RETURN_DATA_REGNO:
     case CC_BUILTIN_EXPECT:
     case CC_BUILTIN_EXPECT_PROB:
     case CC_BUILTIN_ASSUME_ALIGNED:

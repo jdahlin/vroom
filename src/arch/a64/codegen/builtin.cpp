@@ -1076,6 +1076,7 @@ VPRIV codegen_value gen_builtin(codegen_context *e, uint32_t n)
             e, a64_word_fmov_from_vector(d, v.register_number, 16));
         return v;
     }
+    case CC_BUILTIN_EH_RETURN_DATA_REGNO:
     case CC_BUILTIN_EXPECT:
     case CC_BUILTIN_EXPECT_PROB:
         /* the hint is still evaluated (argument order is unspecified: first, so that
