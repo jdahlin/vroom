@@ -432,7 +432,9 @@ analysis_result semantic_analysis::base_clause(entity_index c, BaseClause n,
         /* [class.derived]/2: complete each base before recording this class's
            first_base, since completing a base specialization appends its own
            entries to class_bases */
-        require_complete(base);
+        /* ([temp.inst]/2: also a specialization whose instantiation was
+           deferred to the end of the class it was named in) */
+        complete_for_trait(base);
         named_bases.append(base);
         named_ids.append(id);
     }

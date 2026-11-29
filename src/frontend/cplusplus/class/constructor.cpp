@@ -3468,7 +3468,8 @@ analysis_result semantic_analysis::inherit_constructors(entity_index c,
            constructor, or a deleted one) */
         if (!user_declared && !has_default &&
             !entity_table[c].implicit_default_deleted &&
-            default_constructor_deleted(base_class))
+            (default_constructor_deleted(base_class) ||
+             inheriting_constructor_deleted(c, 0)))
             entity_table[c].implicit_default_deleted = true;
         if (!user_declared && !has_default &&
             !entity_table[c].implicit_default_deleted)
@@ -3543,7 +3544,8 @@ analysis_result semantic_analysis::inherit_constructors(entity_index c,
             f.set(&entity_details::inherited_constructor, k);
             f.linkage_of_name = entity_table[c].linkage_of_name;
             f.explicit_ = entity_table[k].explicit_;
-            f.deleted = entity_table[k].deleted;
+            f.deleted = entity_table[k].deleted ||
+                        inheriting_constructor_deleted(c, d.base);
             f.access = entity_table[k].access;
             /* [dcl.fct.default]/1: a call that needs a default argument
                that was not analysed is refused, as of the base's */
