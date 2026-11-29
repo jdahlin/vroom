@@ -1274,6 +1274,9 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
        (C b(args); or O::C b(args);) */
     analysis_result r = analysis_result::well_formed;
     bool ctad_done = false;
+    /* (the initialization after the deduction analyses the initializer
+       again) */
+    deduction_closures closures(*this);
     if (!definition && specifiers.size() == 1 && declaration.size() >= 3) {
         template_ref ct = 0;
         if (specifiers[0].is_identifier()) {
@@ -1312,6 +1315,7 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
                     syntax_kind::initializer, syntax_kind::braced_init_list,
                     syntax_kind::brace_or_equal_initializer)) {
                 entity_index deduced_c = 0;
+                closures.keep(declaration[spec_at + 1][1].index());
                 r = deduced_class(declaration[spec_at + 1][1].index(), ct,
                                   deduced_c);
                 if (r == analysis_result::well_formed && deduced_c) {

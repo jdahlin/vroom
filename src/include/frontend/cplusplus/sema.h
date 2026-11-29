@@ -4214,6 +4214,38 @@ class semantic_analysis
        entity's), while the expression is
        analysed); 0 when none */
     entity_index closure_reuse = 0;
+    /* while one lives, the lambda-expressions analysed are those of the
+       deduction at `node`; the closures kept are forgotten after it */
+    struct deduction_closures {
+        semantic_analysis &analysis;
+        entity_index saved;
+        explicit deduction_closures(semantic_analysis &a)
+            : analysis(a), saved(a.closure_reuse)
+        {
+        }
+        deduction_closures(const deduction_closures &) = delete;
+        deduction_closures &operator=(const deduction_closures &) = delete;
+        /* a deduction within another's initializer keeps its closures
+           under the outer one, which analyses it again */
+        void keep(node_index node)
+        {
+            if (!analysis.closure_reuse)
+                analysis.closure_reuse =
+                    entity_index{node.index() | 0x80000000u};
+        }
+        ~deduction_closures()
+        {
+            if (analysis.closure_reuse == saved)
+                return;
+            owned_array<member_closure> &kept = analysis.member_closures;
+            size_t count = 0;
+            for (size_t i = 0; i < kept.size(); i++)
+                if (kept[i].member != analysis.closure_reuse)
+                    kept[count++] = kept[i];
+            kept.resize(count);
+            analysis.closure_reuse = saved;
+        }
+    };
     /* a generic lambda's closure: what its specializations' bodies need of
        the lambda-expression, and the captures it made */
     struct generic_closure {
