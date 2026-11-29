@@ -30,7 +30,7 @@ FLAGS = ['--target=aarch64-linux-gnu', '-nostdinc', '-x', 'c++', '-std=c++20']
 def normal(text):
     # the dump names vcc's sources by their full path
     text = re.sub(r"\S*/(frontend/cplusplus/[^ :]+):\d+", r'\1:N', text)
-    return re.sub(r"(refused by vcc's [^ :]+):\d+ ", r'\1:N ', text)
+    return re.sub(r"(refused by vcc's [^ :]+):\d+([ :])", r'\1:N\2', text)
 
 
 def main():

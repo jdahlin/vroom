@@ -45,6 +45,22 @@ bool semantic_analysis::defaulted_equality_declared(entity_index c,
            (parameters[0] == object || parameters[0] == reference);
 }
 
+void semantic_analysis::note_defaulted_equality(entity_index c, entity_index f)
+{
+    checked_span<const qualified_type> parameters =
+        type_table.parameters(entity_table[f].type.unqualified());
+    /* a member's one parameter, a friend's two; [ext:clang_type_traits] no
+       member that is not public counts */
+    if (!parameters.size() ||
+        (entity_table[f].nonstatic_member && entity_table[f].access))
+        return;
+    type_kind kind = type_table[parameters[0].unqualified()].kind;
+    if (kind == type_kind::lvalue_reference)
+        entity_table[c].defaulted_equality_by_reference = true;
+    else
+        entity_table[c].defaulted_equality_by_value = true;
+}
+
 /*
  * [class.eq]/3: "comparing corresponding elements x_i and y_i in the
  * expanded lists of subobjects": an array member's elements are the

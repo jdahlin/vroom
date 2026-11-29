@@ -853,6 +853,17 @@ analysis_result semantic_analysis::undeduced_use(token_index t, entity_index e)
                                "dcl.spec.auto");
 }
 
+/* whether declaration's decl-specifier-seq has the keyword */
+static bool declares_with(SyntaxRef declaration, standard_keyword keyword)
+{
+    for (auto part : declaration.elements())
+        if (auto seq = part.decl_specifier_seq())
+            for (auto specifier : seq.elements())
+                if (specifier.is_token() && specifier.keyword() == keyword)
+                    return true;
+    return false;
+}
+
 entity_index
 semantic_analysis::declarator_member_class(SyntaxRef declaration,
                                            entity_index qualifier) const
@@ -866,13 +877,9 @@ semantic_analysis::declarator_member_class(SyntaxRef declaration,
     if (!c || entity_table[c].kind != entity_kind::class_type)
         return 0;
     /* [expr.prim.this]/2: not of a static member function */
-    for (auto part : declaration.elements())
-        if (auto seq = part.decl_specifier_seq())
-            for (auto specifier : seq.elements())
-                if (specifier.is_token() &&
-                    (specifier.keyword() == standard_keyword::static_ ||
-                     specifier.keyword() == standard_keyword::friend_))
-                    return 0;
+    if (declares_with(declaration, standard_keyword::static_) ||
+        declares_with(declaration, standard_keyword::friend_))
+        return 0;
     return c;
 }
 
@@ -959,6 +966,11 @@ analysis_result semantic_analysis::trailing_return(SyntaxRef declaration,
            named, in another function's body) */
         if (!function_state.active || in_member_template_declarator == 2)
             member_of = declarator_member_class(declaration, m.qualifier);
+        bool is_static = !member_of && defining_class &&
+                         declares_with(declaration, standard_keyword::static_);
+        flag_set static_member(declarator_static_member, is_static);
+        if (is_static)
+            function_state.this_class = defining_class;
         if (member_of) {
             function_state.active = false;
             function_state.this_entity = 0;

@@ -1196,6 +1196,11 @@ struct entity {
     /* [expr.prim.lambda.closure]/13: a closure type's copy assignment
        operator is deleted (a lambda-capture) */
     bool closure_assignment_deleted : 1 = false;
+    /* a class with an operator== that is defaulted, a member or a friend,
+       taking references or taking values
+       (__is_trivially_equality_comparable) */
+    bool defaulted_equality_by_reference : 1 = false;
+    bool defaulted_equality_by_value : 1 = false;
     /* a function (the first of its overloads) a using-declaration names
        ([namespace.udecl]/11) */
     bool named_by_using : 1 = false;
@@ -3493,6 +3498,12 @@ class semantic_analysis
     entity_index lexical_parent(entity_index s) const;
     /* [class.compare.default]: = default; the class of the defaulted
        comparison function whose body function_body makes */
+    /* records on c that f, its operator== , is defaulted */
+    void note_defaulted_equality(entity_index c, entity_index f);
+    /* [ext:clang_type_traits] __is_trivially_equality_comparable of a
+       class: false when the analysis cannot tell */
+    bool trivially_equality_comparable_class(entity_index c, bool &answer);
+    bool defaulted_equality_subobjects(entity_index c, bool &answer);
     bool defaulted_equality_declared(entity_index c, uint32_t name,
                                      qualified_type type);
     bool defaulted_member_equality(entity_index c, SyntaxElement d,
@@ -4431,6 +4442,9 @@ class semantic_analysis
        non-static member function after its cv-qualifier-seq, while its
        trailing-return-type is analysed; none elsewhere */
     qualified_type declarator_this;
+    /* the declarator analysed now is a static member function's, its
+       trailing-return-type among them ([over.call.func]/3) */
+    bool declarator_static_member = false;
     /* this has only its type here: an unevaluated operand of such a
        declarator */
     bool in_declarator_with_this() const

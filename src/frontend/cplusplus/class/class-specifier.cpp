@@ -2431,6 +2431,17 @@ analysis_result semantic_analysis::member_declarators(
         r = member_declarator(c, n, n[first], s, access, true);
         virt_override = virt_final = false;
         if (r == analysis_result::well_formed) {
+            /* ([class.spaceship]/3: a defaulted <=> declares a defaulted
+               == where the class declares none) */
+            if (compared && body.defaulted() && last_declared &&
+                (entity_table[last_declared].name ==
+                     operator_name(preprocessing_op_or_punc::EQUAL_EQUAL) ||
+                 (entity_table[last_declared].name ==
+                      operator_name(preprocessing_op_or_punc::SPACESHIP) &&
+                  !entity_table.find(
+                      c,
+                      operator_name(preprocessing_op_or_punc::EQUAL_EQUAL)))))
+                note_defaulted_equality(c, last_declared);
             if (!constrained && shadow_assignment(c, last_declared))
                 satisfied = false;
             entity_table[last_declared].constraint_unsatisfied = !satisfied;

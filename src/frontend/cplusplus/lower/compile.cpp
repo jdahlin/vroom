@@ -122,6 +122,15 @@ static void compile_predefines(const cplusplus_compile_options *o,
  * subclause, and in a note the check in vcc that refused it (its source
  * file under src/, line and function), so the gap is found at once.
  */
+/* vcc's source file under src/ */
+static const char *under_src(const char *path)
+{
+    const char *file = strstr(path, "/src/");
+    if (file)
+        return file + 5;
+    return path;
+}
+
 static void report_failure(int fd, token_stream &tokens,
                            const lowering_failure &why)
 {
@@ -159,13 +168,16 @@ static void report_failure(int fd, token_stream &tokens,
                 declared.line, declared.column);
     }
     if (why.file && *why.file) {
-        const char *file = strstr(why.file, "/src/");
-        if (file)
-            file += 5;
-        else
-            file = why.file;
+        const char *file = under_src(why.file);
         dprintf(fd, "%s:%u:%u: note: refused by vcc's %s:%u (%s)\n",
                 at.file_name, at.line, at.column, file, why.line, why.function);
+    }
+    if (why.cause_subclause) {
+        source_position cause = tokens.position(why.cause_at);
+        dprintf(fd,
+                "%s:%u:%u: note: caused by [%s], refused by vcc's %s:%u: %s\n",
+                cause.file_name, cause.line, cause.column, why.cause_subclause,
+                under_src(why.cause_file), why.cause_line, why.cause_detail);
     }
     if (why.expected) {
         /* where the parse of a declaration kept as tokens stopped: the
