@@ -3329,6 +3329,7 @@ SemaCXX/member-init.cpp:166 -std=c++11 -Wall
 SemaCXX/member-init.cpp:202 -std=c++11 -Wall
 SemaCXX/member-init.cpp:210 -std=c++11 -Wall
 SemaCXX/member-init.cpp:64 -std=c++11 -Wall
+SemaCXX/member-init.cpp:88 -std=c++11 -Wall
 SemaCXX/member-pointer-ms.cpp:200 -std=c++11 -fms-compatibility -DVMB
 SemaCXX/member-pointer-ms.cpp:200 -std=c++11 -fms-compatibility -DVMV
 SemaCXX/member-pointer-ms.cpp:208 -std=c++11 -fms-compatibility -DVMB

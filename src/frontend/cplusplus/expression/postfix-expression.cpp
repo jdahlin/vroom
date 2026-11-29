@@ -684,17 +684,11 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
             entity_index deduced = 0;
             /* a lambda-expression among the arguments is one closure for
                the deduction and the initialization */
-            entity_index saved_reuse = closure_reuse;
-            closure_reuse = entity_index{n.index().index() | 0x80000000u};
+            deduction_closures closures(*this);
+            closures.keep(n.index());
             analysis_result r = deduced_class(n, ct, deduced);
             if (r == analysis_result::well_formed)
                 r = class_conversion(n, deduced, m);
-            size_t kept = 0;
-            for (size_t i = 0; i < member_closures.size(); i++)
-                if (member_closures[i].member != closure_reuse)
-                    member_closures[kept++] = member_closures[i];
-            member_closures.resize(kept);
-            closure_reuse = saved_reuse;
             return r;
         }
     }
