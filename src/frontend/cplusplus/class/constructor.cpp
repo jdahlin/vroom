@@ -1536,8 +1536,20 @@ analysis_result semantic_analysis::construct(
     owned_array<uint32_t> first_arguments;
     owned_array<template_argument> deduced;
     if (x.details().constructor_templates) {
+        /* [temp.deduct.call]/1: a braced-init-list argument deduces from
+           its elements */
+        owned_array<expression_meaning> deducing;
+        for (size_t i = 0; i < arguments.size(); i++) {
+            expression_meaning e = arguments[i];
+            if (written_arguments && i < written_arguments->size() &&
+                (*written_arguments)[i].is(syntax_kind::braced_init_list)) {
+                VTRY(braced,
+                     braced_deduction_elements((*written_arguments)[i], e));
+            }
+            deducing.append(e);
+        }
         VTRY(r, constructor_template_candidates(
-                    at, c, arguments.data(),
+                    at, c, deducing.data(),
                     static_cast<uint32_t>(arguments.size()), copy, candidates,
                     &first_arguments, &deduced));
     }
