@@ -1666,6 +1666,22 @@ class Rename : public MatchFinder::MatchCallback
     void run(const MatchFinder::MatchResult &m) override
     {
         auto &sm = *m.SourceManager;
+        // a constructor or destructor is written with its class's name
+        if (auto *d = m.Nodes.getNodeAs<NamedDecl>("decl");
+            d && (isa<CXXConstructorDecl>(d) || isa<CXXDestructorDecl>(d))) {
+            auto *method = cast<CXXMethodDecl>(d);
+            const CXXRecordDecl *record = method->getParent();
+            if (method->isImplicit() || !record->getIdentifier())
+                return;
+            if (auto *n = map.find(record->getName())) {
+                SourceLocation at = method->getLocation();
+                if (isa<CXXDestructorDecl>(d) && !at.isMacroID())
+                    at = Lexer::getLocForEndOfToken(
+                        at, 0, sm, m.Context->getLangOpts()); // after '~'
+                name_at(sm, at, last_component(*n), record->getName());
+            }
+            return;
+        }
         if (auto *d = m.Nodes.getNodeAs<NamedDecl>("decl")) {
             const std::string *n = nullptr;
             if (d->getIdentifier())
