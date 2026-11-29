@@ -261,6 +261,7 @@ class c_lowering
     bool typeinfo_internal(type_index t) const;
     bool class_internal(entity_index k) const;
     uint32_t typeinfo_class_vtable(const char *name);
+    bool fundamental_typeinfos();
     uint32_t string_symbol_pointer(uint32_t s, ast_qualified_type array,
                                    ast_qualified_type element);
     owned_array<type_index> typeinfo_types;

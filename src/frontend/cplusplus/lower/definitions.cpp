@@ -509,6 +509,18 @@ bool c_lowering::translation_unit()
         if (d && d->key_function &&
             analysis.entity_table[d->key_function].defined && !vtable(k, 0))
             return false;
+        if (d && d->key_function &&
+            analysis.entity_table[d->key_function].defined) {
+            /* [impl.clang]: the key function of the run-time library's
+               class of the fundamental types' type_info objects */
+            owned_buffer qualified;
+            qualified_entity_name(k, qualified.get());
+            if (qualified.size() == 35 &&
+                !memcmp(qualified.data(), "__cxxabiv1::__fundamental_type_info",
+                        35) &&
+                !fundamental_typeinfos())
+                return false;
+        }
     }
     /* the member functions defined, in the order of their definitions,
        and the functions friend declarations define ([class.friend]/6) */
