@@ -1141,7 +1141,25 @@ analysis_result semantic_analysis::overloaded_operator(
                 qualified_type p =
                     type_table.parameters(k.type.unqualified())[0];
                 const struct type &ref = type_table[p.unqualified()];
-                if (ref.kind == type_kind::rvalue_reference ||
+                /* [class.copy.assign]/4: where an implicit move
+                   assignment operator is declared, its C&& ties with a
+                   specialization's for an rvalue of the class and, no
+                   template, wins ([over.match.best]/2.4) */
+                const entity &x = entity_table[c];
+                bool implicit_move =
+                    !x.defaulted_copy_assignment &&
+                    !x.defaulted_copy_constructor &&
+                    !declares_copy_constructor(c) &&
+                    !(x.details().destructor &&
+                      !entity_table[x.details().destructor].implicit);
+                bool rvalue_operand =
+                    operands.size() == 2 &&
+                    operands[1].category != value_category::lvalue &&
+                    operands[1].type.unqualified() ==
+                        operands[0].type.unqualified();
+                if ((ref.kind == type_kind::rvalue_reference &&
+                     !(implicit_move && rvalue_operand &&
+                       assigned_bitwise(c))) ||
                     (ref.kind == type_kind::lvalue_reference &&
                      !(ref.operand.cv() & cv_const)) ||
                     !assigned_bitwise(c))
@@ -1284,6 +1302,14 @@ analysis_result semantic_analysis::overloaded_operator(
                              ref.operand.unqualified() ==
                                  operands[0].type.unqualified() &&
                              ref.operand.cv() == cv_const))
+                            continue;
+                        /* (an rvalue: the implicit C&& is as good as a
+                           forwarding reference's C&&, and no template) */
+                        if (ref.kind == type_kind::rvalue_reference &&
+                            ref.operand.unqualified() ==
+                                operands[0].type.unqualified() &&
+                            ref.operand.cv() == cv_none &&
+                            operands[1].category != value_category::lvalue)
                             continue;
                     }
                     others.append(k);
