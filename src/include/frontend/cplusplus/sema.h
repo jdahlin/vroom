@@ -8215,6 +8215,9 @@ class semantic_analysis
     bool undo_substitution(const substitution_mark &m);
     void remove_hidden_assignments(entity_index c,
                                    owned_array<entity_index> &members) const;
+    bool builtin_comparison_beats_all(
+        const owned_array<expression_meaning> &operands,
+        const owned_array<overload_candidate> &candidates);
     /* [temp.over]/1: the specializations of the templates in group
        whose deduction from the call's arguments succeeds, appended to
        candidates; with first_arguments, where each one's deduced

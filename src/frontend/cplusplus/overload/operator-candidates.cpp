@@ -61,6 +61,44 @@ qualified_type compared_pointer_type(types &table, qualified_type t)
 
 } // namespace
 
+/* [over.match.best]/2, [over.built]/16: whether bool operator@(T, T) of
+   two operands of one enumeration type T, an exact match for both, is
+   better than every candidate: each converts an operand by more than an
+   exact match, and none has the parameter-type-list (T, T)
+   ([over.match.oper]/3.3.4) */
+bool semantic_analysis::builtin_comparison_beats_all(
+    const owned_array<expression_meaning> &operands,
+    const owned_array<overload_candidate> &candidates)
+{
+    type_index enumeration = operands[0].type.unqualified();
+    if (type_table[enumeration].kind != type_kind::enumeration ||
+        operands[1].type.unqualified() != enumeration || candidates.empty())
+        return false;
+    for (const overload_candidate &k : candidates) {
+        const struct type &f = type_table[k.type.unqualified()];
+        if (k.member || k.template_index || f.kind != type_kind::function ||
+            f.parameter_count != 2)
+            return false;
+        checked_span<const qualified_type> parameters =
+            type_table.parameters(k.type.unqualified());
+        bool exact = true;
+        for (size_t i = 0; i < 2; i++) {
+            size_t argument = i;
+            if (k.reversed)
+                argument = 1 - i;
+            conversion_sequence s = implicit_conversion_sequence(
+                operands[argument], parameters[i], true);
+            if (s.kind == conversion_sequence::form::unknown)
+                return false;
+            exact = exact && s.kind == conversion_sequence::form::standard &&
+                    s.rank == 0;
+        }
+        if (exact)
+            return false;
+    }
+    return true;
+}
+
 /* whether class c may convert to a built-in candidate's parameter type:
    [over.built] has no class-typed parameters, and a conversion function to
    a class type ([over.best.ics]/4: no second user-defined conversion)
@@ -1336,6 +1374,10 @@ analysis_result semantic_analysis::overloaded_operator(
         arguments.append(zero);
         argument_syntax.append(SyntaxElement{});
     }
+    if (r == analysis_result::well_formed && is_comparison(op) &&
+        operands.size() == 2 &&
+        builtin_comparison_beats_all(operands, candidates))
+        return analysis_result::well_formed;
     size_t chosen = 0;
     bool none_viable = false;
     r = best_viable_function(n, candidates, nullptr, arguments, chosen,
