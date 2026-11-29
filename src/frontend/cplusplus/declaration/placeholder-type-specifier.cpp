@@ -637,11 +637,11 @@ bool semantic_analysis::deduce_member_body_now(entity_index e)
                                      overload_target_token);
     if (defining_bodies && x.enclosing == defining_bodies_class &&
         entity_table[x.enclosing].instantiation) {
-        for (size_t i = 0; i < defining_bodies->size(); i++) {
-            SyntaxRef body = (*defining_bodies)[i];
+        for (auto &defining : *defining_bodies) {
+            SyntaxRef body = defining;
             if (!body || !declared_by(e, body))
                 continue;
-            (*defining_bodies)[i] = nullptr;
+            defining = nullptr;
             SyntaxRef outer_declaration = current_declaration;
             function_context outer_function =
                 static_cast<function_context &&>(function_state);
@@ -662,8 +662,7 @@ bool semantic_analysis::deduce_member_body_now(entity_index e)
             return !contains_placeholder(entity_table[e].type);
         }
     }
-    for (size_t i = 0; i < postponed_bodies.size(); i++) {
-        postponed_body &b = postponed_bodies[i];
+    for (auto &b : postponed_bodies) {
         if (!b.c)
             continue;
         if (b.function) {

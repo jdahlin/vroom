@@ -404,9 +404,9 @@ semantic_analysis::quiet_definition_failed(SyntaxRef at, uint32_t index,
        its semantic tree) */
     entity_table[x.specialization].definition = 0;
     size_t kept = 0;
-    for (size_t i = 0; i < definitions.size(); i++)
-        if (definitions[i].entity != x.specialization)
-            definitions[kept++] = definitions[i];
+    for (auto &definition : definitions)
+        if (definition.entity != x.specialization)
+            definitions[kept++] = definition;
     definitions.resize(kept);
     /* (and code that calls it, analysed before it failed, is refused
        when lowered, as a member's body that failed) */
@@ -1135,8 +1135,7 @@ void semantic_analysis::complete_for_trait(entity_index c)
         entity_table[c].defined || entity_table[c].details().size ||
         !entity_table[c].instantiation)
         return;
-    for (size_t i = 0; i < deferred_class_instantiations.size(); i++) {
-        const deferred_class_instantiation d = deferred_class_instantiations[i];
+    for (auto d : deferred_class_instantiations) {
         if (d.specialization != c || instantiations.at_index(d.index).defining)
             continue;
         entity_index done = 0;
@@ -1710,8 +1709,8 @@ void semantic_analysis::instantiate_pending(bool at_end)
     do {
         progress = emitted_functions_needed();
         progress = pass_deferred_needs() || progress;
-        for (size_t i = 0; i < postponed_bodies.size(); i++) {
-            const postponed_body b = postponed_bodies[i];
+        for (auto &postponed : postponed_bodies) {
+            const postponed_body b = postponed;
             if (!at_end && b.c && !instantiable_early(b.declaration))
                 continue;
             if (b.c && b.member_definition) {
@@ -1723,7 +1722,7 @@ void semantic_analysis::instantiate_pending(bool at_end)
                 } else if (!member_definition_wanted(b)) {
                     continue;
                 }
-                postponed_bodies[i].c = 0;
+                postponed.c = 0;
                 define_template_member(b.member_definition - 1, b.instantiation,
                                        true);
                 progress = true;
@@ -1736,7 +1735,7 @@ void semantic_analysis::instantiate_pending(bool at_end)
                          explicitly_instantiated(b.function) !=
                              instantiation_kind::definition))
                 continue;
-            postponed_bodies[i].c = 0;
+            postponed.c = 0;
             if (b.function)
                 entity_table[b.function].member_body_deferred = false;
             instantiation_context context;

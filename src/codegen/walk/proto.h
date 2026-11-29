@@ -55,6 +55,7 @@ VPRIV uint32_t walk_eh_call_node(
     codegen_context *
         e); /* what a call unwinds into: 0 none, UINT32_MAX terminate, else a cleanup node */
 VPRIV codegen_value walk_value_emit(codegen_context *e, uint32_t n);
+VPRIV codegen_value walk_value_from_register(int r); /* expression.cpp */
 VPRIV codegen_lvalue walk_lvalue_emit(codegen_context *e, uint32_t n);
 VPRIV int walk_value_to_register(codegen_context *e, codegen_value *v);
 VPRIV void walk_value_free(codegen_context *e, const codegen_value *v);

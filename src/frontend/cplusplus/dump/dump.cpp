@@ -72,9 +72,9 @@ void dump_help(vbuffer *out)
              "(-fcxx-phase4-diagnostics-only: no phase 7 diagnostics; "
              "-fcxx-debug-fallbacks: the parser reports what it keeps as "
              "tokens)\n");
-    for (size_t i = 0; i < dump_description_count; i++)
-        vbuffer_format_append(out, "  %-20s %s\n", dump_descriptions[i].name,
-                              dump_descriptions[i].what);
+    for (const auto &dump_description : dump_descriptions)
+        vbuffer_format_append(out, "  %-20s %s\n", dump_description.name,
+                              dump_description.what);
 }
 
 bool dump_selftest(vbuffer *out)

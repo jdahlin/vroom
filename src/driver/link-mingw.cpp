@@ -67,8 +67,8 @@ static bool driver_mingw_option_takes_value(const char *a)
         "-u",
     };
 
-    for (size_t k = 0; k < sizeof v / sizeof *v; k++)
-        if (!strcmp(a, v[k]))
+    for (auto entry : v)
+        if (!strcmp(a, entry))
             return true;
     return false;
 }

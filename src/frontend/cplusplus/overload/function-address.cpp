@@ -488,14 +488,17 @@ semantic_analysis::overload_set_sequence(const expression_meaning &a,
         return s;
     }
     if (!function_target(parameter, ft)) {
-        /* the pointer or reference to something that is no function (a
-           reference to a pointer: [over.over]/1 wants the type of the
-           target as the pointer to function) */
+        /* [over.over]/1: the targets are functions, pointers to them and
+           to members.  A reference to a pointer or to a class is not
+           followed here; a reference to any other type (const E &) takes
+           no function name, which has no type to convert */
         if (p.kind == type_kind::lvalue_reference ||
             p.kind == type_kind::rvalue_reference) {
-            s.kind = conversion_sequence::form::unknown;
-            if (type_table[p.operand.unqualified()].kind ==
-                type_kind::class_type)
+            type_kind referred = type_table[p.operand.unqualified()].kind;
+            if (referred != type_kind::fundamental &&
+                referred != type_kind::enumeration)
+                s.kind = conversion_sequence::form::unknown;
+            if (referred == type_kind::class_type)
                 s.user_defined_if_viable = true;
         }
         return s;

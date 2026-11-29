@@ -152,14 +152,14 @@ static bool em_borrow_parts(em_borrow *B, uint32_t n)
     case AST_NODE_BINARY: {
         uint32_t side[2] = {x->a, x->b};
 
-        for (int i = 0; i < 2; i++) {
+        for (auto entry : side) {
             bool inside =
-                em_borrow_derived(B, side[i]) || em_borrow_rooted(B, side[i]);
+                em_borrow_derived(B, entry) || em_borrow_rooted(B, entry);
 
             if (inside) {
-                if (!em_borrow_parts(B, side[i]))
+                if (!em_borrow_parts(B, entry))
                     return false;
-            } else if (!em_borrow_ok(B, side[i]))
+            } else if (!em_borrow_ok(B, entry))
                 return false;
         }
         return true;

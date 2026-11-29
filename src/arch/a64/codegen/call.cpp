@@ -618,8 +618,8 @@ static bool reg_scalar(codegen_context *e, ast_qualified_type t)
 
 static bool is_temp(int r)
 {
-    for (int i = 0; i < CODEGEN_TEMPORARY_COUNT; i++)
-        if (codegen_temporary_registers[i] == r)
+    for (auto codegen_temporary_register : codegen_temporary_registers)
+        if (codegen_temporary_register == r)
             return true;
     return false;
 }

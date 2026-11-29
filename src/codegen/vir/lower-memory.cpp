@@ -335,8 +335,8 @@ VPRIV void virbuild_store(codegen_context *e, int rs, const codegen_lvalue *l,
 }
 
 /* the vector of type vt loaded from the address in register r */
-static uint32_t virbuild_vector_load(codegen_context *e, uint32_t vt, int lane,
-                                     int r, int at)
+VPRIV uint32_t virbuild_vector_load(codegen_context *e, uint32_t vt, int lane,
+                                    int r, int at)
 {
     uint32_t flags = virbuild_memory_flags_make(lane, (uint32_t)lane, false);
     uint32_t a = virbuild_register_read(e, r, VIR_TYPE_PTR);

@@ -69,7 +69,7 @@ analysis_result semantic_analysis::deduction_guide(TemplateDeclaration t,
                                                    DeductionGuide n)
 {
     VTRY(named, deduction_guide(n));
-    /* a guide whose form is not analysed (a pack, a constraint) is no
+    /* a guide whose form is not analysed (a pack) is no
        candidate, as every guide was before: no refusal of its own, which
        would refuse the headers that only declare it */
     size_t unsupported_before = unsupported.size();
@@ -99,9 +99,8 @@ semantic_analysis::deduction_guide_candidate(TemplateDeclaration t,
             "a deduction guide for a name that is no class template");
     owned_array<SyntaxRef> parameters;
     VTRY(head, template_head_parameters(t, parameters, true, true, true, true));
-    if (trailing_constraint(t) || head_constraint(t))
-        return not_supported_because(t, "temp.constr",
-                                     "a deduction guide with a constraint");
+    /* [temp.pre]/1, [temp.constr.decl]: a guide template's requires-clause
+       is checked as any function template's, with its candidates */
     uint32_t index = 0, first = 0;
     entity_index scope = 0;
     VTRY(declared, template_parameter_scope(t, parameters, outer, 0, index,
