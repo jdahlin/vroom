@@ -971,8 +971,7 @@ itanium_mangler::unresolved_name_of_written(SyntaxElement expression)
         /* T::A::name, T a template type parameter, the names between it
            and the member identifiers:
 
-               <unresolved-name> ::= srN <unresolved-type>
-                   <unresolved-qualifier-level>+ E <base-unresolved-name>
+               <unresolved-name> ::= srN <unresolved-type> <unresolved-qualifier-level>+ E <base-unresolved-name>
          */
         if (member.is_token() && member.is_identifier() && !global &&
             qual.size() > 2 && qual[0].is_identifier()) {
