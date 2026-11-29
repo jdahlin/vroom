@@ -338,6 +338,9 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                 }
                 if (match) {
                     entity_table[match].member_body_deferred = false;
+                    entity_table[match].set(
+                        &entity_details::explicitly_instantiated,
+                        instantiation_kind::specialization);
                     /* the template's body, queued with the class, is no
                        longer this function's */
                     for (size_t k = 0; k < postponed_bodies.size(); k++)
@@ -1945,6 +1948,11 @@ analysis_result semantic_analysis::member_explicit_instantiation(
 void semantic_analysis::mark_explicit_instantiation(entity_index e,
                                                     bool extern_)
 {
+    /* [temp.explicit]/10: a member explicitly specialized before is not
+       explicitly instantiated; its definition is the specialization's */
+    if (entity_table[e].details().explicitly_instantiated ==
+        instantiation_kind::specialization)
+        return;
     if (extern_)
         entity_table[e].set(&entity_details::explicitly_instantiated,
                             instantiation_kind::declaration);

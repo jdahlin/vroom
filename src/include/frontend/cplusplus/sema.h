@@ -437,7 +437,14 @@ enum class special_member : uint8_t { none, constructor, destructor };
 enum class initializer_exception : uint8_t { unknown, cannot_throw, may_throw };
 /* [temp.explicit]/2: "An explicit instantiation definition is an explicit
    instantiation that does not begin with the extern keyword" */
-enum class instantiation_kind : uint8_t { none, declaration, definition };
+/* specialization: a member explicitly specialized ([temp.expl.spec]/1.3); a
+   later explicit instantiation of it has no effect ([temp.explicit]/10) */
+enum class instantiation_kind : uint8_t {
+    none,
+    declaration,
+    definition,
+    specialization
+};
 /* [basic.stc.dynamic]/1: operator new, operator new[], operator delete
    and operator delete[] */
 enum class allocation_function : uint8_t {
