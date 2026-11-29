@@ -324,7 +324,8 @@ relative to it); `TODO.md` stays at the top.
 ```
 make -C src -j 6 vcc                # all vcc tools, hosted in GNU C++20
 make -C src -j 6 vcc VCC_UNITY= OUT=../build/src-parts   # file by file: each file compiles alone
-make -C src -k -j 6 cplusplus-check # the C++ front end's files, each alone with its flags (CPLUSPLUS_FLAGS: no RTTI, no C++ library, -Werror; ~3 s)
+make -C src -k -j 6 cplusplus-check # the C++ front end's files, each alone with its flags (CPLUSPLUS_FLAGS: no RTTI, -Werror; ~3 s)
+bench/std-headers.py                # no C++ library header outside the allowlist (doc/RESEARCH-std-freestanding.md; <1 s)
 bench/vcc-diff.py ref -j 6          # clang -E references (once, ~1 min)
 bench/vcc-diff.py cmp -j 6 --kernel # preprocessor parity, kernel TUs
 bench/vcc-diff.py cmp -j 6          # ... including host tools (scripts/)
@@ -641,6 +642,15 @@ input in `regress/lex` or `regress/pp`.
   still targets main (its diff shows the lower PR's commits until that one
   merges; say "on top of #N" in the description).  Do not open, retarget or
   merge a PR into another branch unless the user asks for that PR.
+- C++ library: only the header-only, non-allocating headers that
+  `bench/std-headers.py` allows (`<utility>`, `<bit>`, `<type_traits>`,
+  `<concepts>`, `<limits>`, `<initializer_list>`, `<cstdint>`, `<cstddef>`,
+  `<array>`, `<algorithm>`, `<atomic>`), and only in C++-only code (code that
+  still builds with `VCC_LANG=c` stays C).  Containers, strings, streams,
+  `std::function`, smart pointers and `std::stable_sort` allocate and stay
+  banned; `std::sort` gets a comparator (libc++ keeps the plain one in its
+  dylib); `std::atomic` only of lock-free sizes.  Reasons and measurements:
+  `doc/RESEARCH-std-freestanding.md`; CI runs the check.
 - Clang is the reference: when behaviour is unclear, test it against clang
   on a small file before implementing.
 - Measure before and after performance work; report numbers in the plan.

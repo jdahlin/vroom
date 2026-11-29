@@ -253,7 +253,7 @@ or matcher that reports the same thing, for section 6.4.
 |---|---|---|---|---|
 | 1 | No exceptions: `throw`, `try`, `catch` | 0 | F | `-fno-exceptions` (in the build) |
 | 2 | No RTTI: `dynamic_cast`, `typeid` | 0 | F | `-fno-rtti` (missing) |
-| 3 | No C++ standard library: no library header, no `std::`; C headers as `<name.h>`.  Language features that need library support go with it (`std::initializer_list`, `<=>` with `<compare>`, coroutines) | 0 | F | `-nostdinc++` (missing) |
+| 3 | No allocating C++ standard library: only the header-only, non-allocating, non-throwing headers of the allowlist (`<utility>`, `<bit>`, `<type_traits>`, `<concepts>`, `<limits>`, `<initializer_list>`, `<cstdint>`, `<cstddef>`, `<array>`, `<algorithm>`, `<atomic>`; RESEARCH-std-freestanding.md); C headers as `<name.h>`.  Superseded on 2026-11-29: it was no library at all | allowlist | F | `bench/std-headers.py` in `ci/premerge.sh` |
 | 4 | No object with a static constructor or destructor; no mutable namespace-scope object | 0 | F, N | `-Wglobal-constructors`, `-Wexit-time-destructors`; `cppcoreguidelines-avoid-non-const-global-variables` |
 | 5 | Memory belongs to an owner: no `new` or `delete` expression and no allocation function outside `owned.h` | 0 outside | S | `cxxNewExpr()`, `cxxDeleteExpr()`, `cppcoreguidelines-no-malloc` |
 | 6 | No conditional operator | 0 | S | `conditionalOperator()` |
@@ -489,6 +489,8 @@ fast code are in `RESEARCH-cxx-performance.md`.
    1-4); CI runs the conditional-operator hook on all files; the two files
    include `sema.h`, and `make cplusplus-check` compiles each of the 140
    files alone with those flags, a step of `ci/premerge.sh arm64` (rule 28).
+   On 2026-11-29 `-nostdinc++` gave way to the allowlist of
+   `bench/std-headers.py` (rule 3, RESEARCH-std-freestanding.md).
    Clean with Apple clang and Debian's clang 23.1.6, also with the
    sanitizers' flags.  Still open: rule 5 can move from the hook into the compiler as GCC has it:
    `#pragma GCC poison malloc calloc realloc free strdup strndup` after the
