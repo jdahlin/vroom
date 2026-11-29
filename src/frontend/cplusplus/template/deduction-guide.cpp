@@ -385,7 +385,15 @@ semantic_analysis::implicit_guide_type(const function_template &ft,
     function_cv = 0;
     function_parameters.clear();
     entity_index saved_scope = current_scope;
-    if (!ft.guide_of_template)
+    /* [over.match.class.deduct]/1.1: the guide is the primary template's
+       constructor.  For arguments that choose an explicit or partial
+       specialization, that class declares none of the primary's names: the
+       guide's own parameter scope stays */
+    uint32_t made_by = entity_table[c].instantiation.number();
+    bool from_primary =
+        !made_by ||
+        !instantiations[instantiation_ref::from_number(made_by)].pattern;
+    if (!ft.guide_of_template && from_primary)
         current_scope = c;
     /* [over.match.class.deduct]/1: a guide has its constructor's template
        parameters, parameter types and class, not its exception
