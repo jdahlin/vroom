@@ -11,6 +11,8 @@ in vcc's source is compared as N (it moves with every edit there).
 /* cxx-unsupported: lowering */ in a test: only -c fails (the analysis accepts
 it, as for a member function of a class template that is unsupported and
 used: lowering refuses the use, -fsyntax-only does not).
+/* cxx-unsupported: dump */: every refusal, not the first alone, is compared
+(-fcxx-dump=unsupported's lines), for the reason a later one gives.
 
     bench/cxx-unsupported.py [-v] [--bless] [--bin-dir DIR] [PATTERN]
 """
@@ -26,6 +28,8 @@ FLAGS = ['--target=aarch64-linux-gnu', '-nostdinc', '-x', 'c++', '-std=c++20']
 
 
 def normal(text):
+    # the dump names vcc's sources by their full path
+    text = re.sub(r"\S*/(frontend/cplusplus/[^ :]+):\d+", r'\1:N', text)
     return re.sub(r"(refused by vcc's [^ :]+):\d+ ", r'\1:N ', text)
 
 
@@ -42,9 +46,17 @@ def main():
         modes = [['-fsyntax-only'], ['-c', '-o', '/dev/null']]
         if 'cxx-unsupported: lowering' in open(f'{D}/{name}').read():
             modes = modes[1:]
+        dump = 'cxx-unsupported: dump' in open(f'{D}/{name}').read()
+        if dump:
+            modes = [['-fsyntax-only', '-fcxx-dump=unsupported']]
         for mode in modes:
             r = subprocess.run([VPP] + FLAGS + extra + mode + [name], cwd=D, capture_output=True, text=True)
-            outs.append((mode[0], r.returncode, normal(r.stderr)))
+            said = r.stderr
+            status = r.returncode
+            if dump:
+                # the dump is written whatever the analysis refused
+                said, status = r.stdout, 1
+            outs.append((mode[0], status, normal(said)))
         snap = f'{D}/{name}.stderr'
         if bless:
             open(snap, 'w').write(outs[0][2])

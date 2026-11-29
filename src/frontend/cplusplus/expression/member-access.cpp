@@ -46,10 +46,13 @@ analysis_result semantic_analysis::function_this(token_index t,
        again, away from the member function the lambda-expression is in,
        whose this it names ([expr.prim.this]/2); in an unevaluated operand
        (decltype(f(this))) only its type matters */
-    if (!e && unevaluated && specializing_lambda_this.unqualified()) {
+    qualified_type unbound = specializing_lambda_this;
+    if (in_declarator_with_this())
+        unbound = declarator_this;
+    if (!e && unevaluated && unbound.unqualified()) {
         m = expression_meaning();
         m.category = value_category::prvalue;
-        m.type = specializing_lambda_this;
+        m.type = unbound;
         m.evaluation = constness::not_constant;
         return analysis_result::well_formed;
     }
@@ -416,7 +419,8 @@ analysis_result semantic_analysis::implicit_member_access(token_index at,
         m = object;
         return analysis_result::well_formed;
     }
-    if (!function_state.this_entity || !of_current) {
+    if ((!function_state.this_entity && !in_declarator_with_this()) ||
+        !of_current) {
         /* [class.static.mfct]/1: an overload set containing both non-static
            and static member functions can still be called without `this`
            (overload resolution selects the static overloads) */
@@ -522,10 +526,10 @@ analysis_result semantic_analysis::member_object(SyntaxRef n, bool arrow,
                 return not_supported_because(
                     n, "ext.clang",
                     "member access through a pointer to a vector type");
-            return ill_formed(n,
-                              "the first expression of -> shall be a "
-                              "pointer to a class",
-                              "expr.ref");
+            return ill_formed_at_token(n[1].token(),
+                                       "the first expression of -> shall be a "
+                                       "pointer to a class",
+                                       "expr.ref");
         }
         m.type = pointer.operand;
         m.category = value_category::lvalue;
@@ -629,10 +633,10 @@ analysis_result semantic_analysis::member_reference(SyntaxRef n,
             return not_supported_because(
                 n, "expr.ref",
                 "member access on an operand of an unhandled type");
-        return ill_formed(n,
-                          "the object expression of a class member access "
-                          "shall be of class type",
-                          "expr.ref");
+        return ill_formed_at_token(n[1].token(),
+                                   "the object expression of a class member "
+                                   "access shall be of class type",
+                                   "expr.ref");
     }
     entity_index c = object.entity;
     /* [temp.inst]/2: a specialization named only is defined here; one

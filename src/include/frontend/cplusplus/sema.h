@@ -3850,6 +3850,9 @@ class semantic_analysis
        calls was refused (its reason), else the evaluation's own; cleared
        when read */
     const char *evaluation_cause = nullptr;
+    /* ... and, when that function's body was not analysed, its refusal
+       (body_failures' index plus one), which the report names */
+    uint32_t evaluation_failed_body = 0;
     const char *expr_const_reason()
     {
         const char *r = "expr.const";
@@ -4422,6 +4425,21 @@ class semantic_analysis
     /* the enclosing member function's this type while a generic lambda's
        specialization's lambda-declarator is analysed (function_this) */
     qualified_type specializing_lambda_this;
+    /* [expr.prim.this]/2: the type of this in the declarator of a
+       non-static member function after its cv-qualifier-seq, while its
+       trailing-return-type is analysed; none elsewhere */
+    qualified_type declarator_this;
+    /* this has only its type here: an unevaluated operand of such a
+       declarator */
+    bool in_declarator_with_this() const
+    {
+        return unevaluated && declarator_this.unqualified() &&
+               !function_state.this_entity;
+    }
+    /* the class whose non-static member function the declarator analysed
+       now declares (qualifier: its declarator-id's), else none */
+    entity_index declarator_member_class(SyntaxRef declaration,
+                                         entity_index qualifier) const;
     owned_array<capture_record> generic_closure_captures;
     /* [expr.prim.lambda.capture]/7: the entities and this a generic
        lambda's body names that its capture-default captures */

@@ -1,0 +1,2 @@
+[temp.deduct.call] postfix-expression constexpr-call-of-refused-body.cpp:13:5	an overload set argument to a member template call	frontend/cplusplus/template/member-template.cpp:N
+[temp.deduct.call] postfix-expression constexpr-call-of-refused-body.cpp:16:15	a call of a function whose body was not analysed: caused by [temp.deduct.call] frontend/cplusplus/template/member-template.cpp:N an overload set argument to a member template call	frontend/cplusplus/expression/constant-evaluation.cpp:N

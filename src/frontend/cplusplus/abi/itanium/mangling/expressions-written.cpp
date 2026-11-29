@@ -1160,6 +1160,19 @@ itanium_mangler::postfix_of_written(SyntaxElement expression)
                 if (!expr_primary_external(resolved))
                     return written_form(false);
             } else if (unresolved_name) {
+                /* [class.mfct.non-static]/2: a non-static member function
+                   named alone is (*this).name: dt de fpT <source-name> */
+                entity_index member = analysis.entity_table.find(
+                    analysis.entity_table[encoding_template].enclosing,
+                    unresolved_name);
+                if (member &&
+                    analysis.entity_table[member].kind ==
+                        entity_kind::function &&
+                    analysis.entity_table[member].nonstatic_member) {
+                    enc.write(terminal::dt_member_access);
+                    enc.write(itanium_operator::de_dereference);
+                    enc.write(terminal::fpT_this_parameter);
+                }
                 if (!source_name(unresolved_name))
                     return written_form(false);
             } else if (!expression_of_written(base))

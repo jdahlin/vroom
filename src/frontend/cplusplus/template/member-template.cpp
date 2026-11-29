@@ -801,7 +801,7 @@ bool semantic_analysis::has_this_object()
                 return true;
         return false;
     }
-    return function_state.this_entity != 0;
+    return function_state.this_entity != 0 || in_declarator_with_this();
 }
 
 /* member function f called on object (of its class or a class derived

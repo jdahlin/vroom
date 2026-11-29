@@ -761,12 +761,29 @@ semantic_analysis::static_assert_declaration(StaticAssertDeclaration n)
         evaluator_stop_detail();
         return refused;
     }
-    if (!value)
-        return ill_formed(n,
-                          "if the value of the expression when so converted "
-                          "is true, the declaration has no effect; "
-                          "otherwise, the program is ill-formed",
-                          "dcl.pre");
+    if (!value) {
+        /* [dcl.pre]: "the resulting diagnostic message should include the
+           text of the static_assert-message"; the expression is where
+           [impl.clang] reports it */
+        owned_buffer message;
+        if (n.size() > 5 && n[4].is_token())
+            tokens.spelling(n[4].token(), message.get());
+        const char *words = message.data();
+        size_t length = message.size();
+        if (length > 1 && !words[length - 1])
+            length--;
+        if (length >= 2 && words[0] == '"' && words[length - 1] == '"') {
+            words++;
+            length -= 2;
+        }
+        char text[512];
+        if (length)
+            snprintf(text, sizeof text, "static assertion failed: %.*s",
+                     static_cast<int>(length), words);
+        else
+            snprintf(text, sizeof text, "static assertion failed");
+        return ill_formed(n[2], text, "dcl.pre");
+    }
     return analysis_result::well_formed;
 }
 
