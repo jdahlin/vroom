@@ -2517,6 +2517,7 @@ class semantic_analysis
        (class/triviality.cpp) */
     bool bases_construct_nothing(entity_index c) const;
     bool trivial_defaulted_default_constructor(entity_index c) const;
+    bool defaulted_default_constructor_is_the_one(entity_index c) const;
     bool trivial_default_constructor(entity_index c, bool &known) const;
     bool trivial_copy_constructor(entity_index c) const;
     bool trivial_copy_selected(entity_index c, bool rvalue, bool source_const,
