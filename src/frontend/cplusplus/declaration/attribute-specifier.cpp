@@ -693,7 +693,8 @@ bool attribute_without_effect(const char *ns, size_t ns_length,
        and vcc has no way to ask code generation for it */
     static const char *const clang[] = {"preferred_name", "no_specializations",
                                         "lifetimebound",  "availability",
-                                        "trivial_abi",    "nomerge"};
+                                        "trivial_abi",    "nomerge",
+                                        "not_tail_called"};
     if (!ns) {
         for (const char *s : standard)
             if (name_is(name, length, s))
@@ -756,6 +757,20 @@ semantic_analysis::statement_attribute_at(token_index t) const
     return statement_attribute::other;
 }
 
+/* [ext:gnu_attributes] clang::preserve_most and clang::preserve_all, the
+   gnu-attribute's flag; 0 for another attribute */
+static uint64_t preserve_flag(const char *ns, size_t ns_length,
+                              const char *name, size_t length)
+{
+    if (!name_is(ns, ns_length, "clang") && !name_is(ns, ns_length, "_Clang"))
+        return 0;
+    if (name_is(name, length, "preserve_most"))
+        return gnu_preserve_most;
+    if (name_is(name, length, "preserve_all"))
+        return gnu_preserve_all;
+    return 0;
+}
+
 /*
  * [dcl.attr.grammar]/4: "Each attribute-specifier-seq is said to appertain
  * to some entity or statement, identified by the syntactic context where
@@ -766,7 +781,7 @@ semantic_analysis::statement_attribute_at(token_index t) const
  */
 bool semantic_analysis::attributes_without_effect(SyntaxElement n) const
 {
-    uint32_t flags = 0;
+    uint64_t flags = 0;
     return attributes_as_gnu(n, flags) && !flags;
 }
 
@@ -774,7 +789,7 @@ bool semantic_analysis::attributes_without_effect(SyntaxElement n) const
    gnu::noreturn), whose GCC flag goes into flags: GCC's noreturn says
    the same */
 bool semantic_analysis::attributes_as_gnu(SyntaxElement n,
-                                          uint32_t &flags) const
+                                          uint64_t &flags) const
 {
     /* [dcl.attr.grammar]/6: "For an attribute-token (including an
        attribute-scoped-token) not specified in this document, the behavior is
@@ -875,9 +890,12 @@ bool semantic_analysis::attributes_as_gnu(SyntaxElement n,
                 const char *name;
                 size_t length;
                 attribute_name(spelling, &name, &length);
+                uint64_t kept = preserve_flag(ns, ns_length, name, length);
                 if (name_is(ns, ns_length, "gnu") &&
                     name_is(name, length, "noreturn"))
                     flags |= gnu_noreturn;
+                else if (kept)
+                    flags |= kept;
                 else if (!ignorable(ns, ns_length, name, length))
                     return false;
             }
@@ -912,6 +930,10 @@ bool semantic_analysis::attributes_as_gnu(SyntaxElement n,
         if (name_is(ns, ns_length, "gnu") &&
             name_is(name, length, "noreturn")) {
             flags |= gnu_noreturn;
+            continue;
+        }
+        if (uint64_t kept = preserve_flag(ns, ns_length, name, length)) {
+            flags |= kept;
             continue;
         }
         if (!ignorable(ns, ns_length, name, length))

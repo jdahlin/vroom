@@ -377,8 +377,12 @@ VPRIV void ld_dynamic_sections_write(struct ld_context *ctx)
     } while (0)
     if (ctx->options.soname)
         LD_DYNAMIC_ENTRY_APPEND(DT_SONAME, ctx->dynamic.soname_offset);
-    if (ctx->options.rpath)
-        LD_DYNAMIC_ENTRY_APPEND(29 /* DT_RUNPATH */, ctx->dynamic.rpath_offset);
+    if (ctx->options.rpath) {
+        uint64_t tag = 29; /* DT_RUNPATH */
+        if (ctx->options.old_dtags)
+            tag = 15; /* DT_RPATH */
+        LD_DYNAMIC_ENTRY_APPEND(tag, ctx->dynamic.rpath_offset);
+    }
     if (ctx->options.bsymbolic)
         LD_DYNAMIC_ENTRY_APPEND(DT_FLAGS, DF_SYMBOLIC);
     LD_DYNAMIC_ENTRY_APPEND(DT_SYMTAB, ld_input_section_address(

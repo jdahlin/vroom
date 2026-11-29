@@ -310,7 +310,7 @@ analysis_result semantic_analysis::namespace_definition(SyntaxRef n)
     owned_array<component> components;
     bool inline_next = false;
     bool body = false;
-    uint32_t namespace_visibility = 0;
+    uint64_t namespace_visibility = 0;
     /* the tokens before the '{': inline, namespace, the names and ::, and
        those of an enclosing-namespace-specifier */
     owned_array<SyntaxElement> head;

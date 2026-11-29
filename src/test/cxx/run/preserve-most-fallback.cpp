@@ -1,6 +1,6 @@
 /* A header that uses clang's preserve_most where __has_attribute says the
- * compiler has it (V8's V8_PRESERVE_MOST).  vcc has no such convention and
- * says so: an attribute it refused held the class, then every global
+ * compiler has it (V8's V8_PRESERVE_MOST).  vcc has the convention now; an
+ * attribute it refused held the class, then every global
  * operator new beside an overload naming the class, then a requires
  * { ::new T; } in a deduced return type's body, reported as
  * [dcl.spec.auto]/11. */

@@ -54,6 +54,9 @@ enum {
     CC_ATTRIBUTE_DISABLE_TAIL_CALLS,
     CC_ATTRIBUTE_NOT_TAIL_CALLED,
     CC_ATTRIBUTE_OPTNONE,
+    CC_ATTRIBUTE_PRESERVE_MOST,
+    CC_ATTRIBUTE_PRESERVE_ALL,
+    CC_ATTRIBUTE_PRESERVE_NONE,
     /* from here on only where clang knows them for the target (cc_attribute_is_known): else "unknown attribute" */
     CC_ATTRIBUTE_GCC_STRUCT,
     CC_ATTRIBUTE_MS_ABI,
@@ -113,6 +116,9 @@ static const char *const cc_attribute_names[CC_ATTRIBUTE_COUNT] = {
     [CC_ATTRIBUTE_DISABLE_TAIL_CALLS] = "disable_tail_calls",
     [CC_ATTRIBUTE_NOT_TAIL_CALLED] = "not_tail_called",
     [CC_ATTRIBUTE_OPTNONE] = "optnone",
+    [CC_ATTRIBUTE_PRESERVE_MOST] = "preserve_most",
+    [CC_ATTRIBUTE_PRESERVE_ALL] = "preserve_all",
+    [CC_ATTRIBUTE_PRESERVE_NONE] = "preserve_none",
     [CC_ATTRIBUTE_GCC_STRUCT] = "gcc_struct",
     [CC_ATTRIBUTE_MS_ABI] = "ms_abi",
     [CC_ATTRIBUTE_SYSV_ABI] = "sysv_abi",
@@ -878,6 +884,23 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
             case CC_ATTRIBUTE_NOINLINE:
                 a->noinline = 1;
                 break;
+            case CC_ATTRIBUTE_PRESERVE_MOST:
+            case CC_ATTRIBUTE_PRESERVE_ALL:
+                if (CC_WIN64(c) || c->o->target == PP_WASM64) {
+                    cc_report_error(c, loc,
+                                    "'%s' is not supported for this target",
+                                    cc_attribute_names[an]);
+                } else if (an == CC_ATTRIBUTE_PRESERVE_ALL) {
+                    a->preserve = AST_PRESERVE_ALL;
+                } else if (a->preserve != AST_PRESERVE_ALL) {
+                    a->preserve = AST_PRESERVE_MOST;
+                }
+                break;
+            case CC_ATTRIBUTE_PRESERVE_NONE:
+                /* its arguments travel in other registers: a call or a
+                   definition compiled as the C convention's is wrong */
+                cc_report_error(c, loc, "'preserve_none' is not supported");
+                break;
             case CC_ATTRIBUTE_NOINSTR:
                 a->noinstr = 1;
                 break;
@@ -1008,6 +1031,8 @@ CC_PRIVATE void cc_attribute_merge(attrs *to, const attrs *from)
         to->aligned = from->aligned;
     if (from->interrupt)
         to->interrupt = from->interrupt;
+    if (from->preserve > to->preserve)
+        to->preserve = from->preserve;
     if (from->ms_struct)
         to->ms_struct = from->ms_struct;
     if (from->gcc_struct)

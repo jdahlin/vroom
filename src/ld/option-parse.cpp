@@ -222,6 +222,31 @@ VPRIV bool ld_arguments_parse(struct ld_context *ctx, int argc, char **argv)
             ctx->options.export_dynamic = false;
             continue;
         }
+        if (LD_ARGUMENT_IS("--fatal-warnings")) {
+            ctx->options.fatal_warnings = true;
+            continue;
+        }
+        if (LD_ARGUMENT_IS("--no-fatal-warnings")) {
+            ctx->options.fatal_warnings = false;
+            continue;
+        }
+        if (LD_ARGUMENT_IS("--disable-new-dtags")) {
+            ctx->options.old_dtags = true;
+            continue;
+        }
+        if (LD_ARGUMENT_IS("--enable-new-dtags")) {
+            ctx->options.old_dtags = false;
+            continue;
+        }
+        /* Identical code folding only makes the output smaller, and vld has
+         * none: the unfolded link is a correct one.  The other three ask for
+         * what vld does anyway. */
+        if (LD_ARGUMENT_IS("--icf=all") || LD_ARGUMENT_IS("--icf=safe") ||
+            LD_ARGUMENT_IS("--icf=none") ||
+            LD_ARGUMENT_IS("--color-diagnostics") ||
+            LD_ARGUMENT_IS("--undefined-version") ||
+            LD_ARGUMENT_IS("--no-call-graph-profile-sort"))
+            continue;
         if ((v = LD_ARGUMENT_VALUE("--hash-style"))) {
             if (strcmp(v, "gnu") && strcmp(v, "sysv") && strcmp(v, "both"))
                 ld_error_report(ctx, "unknown --hash-style: %s", v);
@@ -324,7 +349,9 @@ VPRIV bool ld_arguments_parse(struct ld_context *ctx, int argc, char **argv)
         }
         if ((v = LD_ARGUMENT_VALUE("-z")) ||
             (!strncmp(a, "-z", 2) && a[2] && (v = a + 2))) {
-            if (!strcmp(v, "notext"))
+            if (!strcmp(v, "defs"))
+                ctx->options.no_undefined = true;
+            else if (!strcmp(v, "notext"))
                 ctx->options.notext = true;
             else if (!strcmp(v, "norelro"))
                 ctx->options.no_relro = true;

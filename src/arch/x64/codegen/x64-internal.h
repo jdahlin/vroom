@@ -235,6 +235,10 @@ typedef struct x64_lowering_context {
 	   asm and register locals take (x64_callee_save_use); wsave: the bytes of that save area, which the
 	   printer puts between rbp and the locals */
     bool msfn, winframe;
+    /* preserve_most and preserve_all (ast_preserve): the vector registers
+       the prologue saves, their frame slots (0: not saved) and width */
+    int64_t vector_save_slots[16];
+    uint32_t vector_save_bytes;
     uint64_t csmask;
     int64_t wsave;
 } x64_lowering_context;
@@ -260,6 +264,8 @@ VPRIV uint32_t x64_save(codegen_context *e, const uint8_t *regs, int n, int k0,
                         int k1);
 VPRIV void x64_restore(codegen_context *e, uint32_t sv);
 VPRIV int x64_ftreg(codegen_context *e);
+VPRIV uint32_t x64_abi_result_registers(codegen_context *e,
+                                        ast_qualified_type t);
 VPRIV void x64_callee_save_use(
     codegen_context *e,
     int r); /* a callee-saved register used: the prologue saves it */

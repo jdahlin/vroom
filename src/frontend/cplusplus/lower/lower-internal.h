@@ -137,6 +137,7 @@ class c_lowering
             s = 0;
     }
 
+    bool explicit_instantiations_complete();
     bool translation_unit();
 
     lowering_failure failure;
@@ -245,6 +246,7 @@ class c_lowering
     uint32_t pure_virtual = 0;
     /* __cxa_deleted_virtual, the slot of a destructor defined as deleted */
     uint32_t deleted_virtual = 0;
+    bool tables_elsewhere(entity_index k) const;
     uint32_t vtable(entity_index k, token_index at);
     /* [abi:rtti]: type t's std::type_info object, the symbol _ZTI <type>
        (the exception lowering's way to a thrown or caught type's: call
@@ -624,6 +626,7 @@ class c_lowering
     void spelling(entity_index e, owned_buffer &out);
     /* a constructor or destructor called: its symbol for a call */
     uint32_t special_callee(entity_index e, token_index at);
+    bool trivial_default_constructor_entity(entity_index e) const;
     /* a call of the constructor or destructor e on the object at the
        address object, with the arguments; with a VTT argument, of its
        base object variant */
@@ -812,6 +815,8 @@ class c_lowering
     bool static_glvalue = false;
     uint32_t static_temporary(const semantic_node &n,
                               ast_qualified_type pointer);
+    uint32_t handed_on_argument(const semantic_node &item,
+                                qualified_type parameter, token_index at);
     /* the destruction of the temporary of the prvalue n: at the end of
        the full-expression, or with the block's variables */
     void destroyed_temporary(const semantic_node &n, uint32_t temporary,
@@ -1051,6 +1056,7 @@ class c_lowering
     bool lower_waiting_functions();
     bool variable_definition(entity_index e);
     bool constant_initializer(uint32_t n) const;
+    bool calls_immediate_function(const semantic_node &n) const;
     bool wide_constant_arithmetic(uint32_t n) const;
     uint32_t wide_integer(qualified_type t, unsigned __int128 v);
     bool address_constant(uint32_t n) const;

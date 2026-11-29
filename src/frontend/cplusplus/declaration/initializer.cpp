@@ -2104,6 +2104,8 @@ analysis_result semantic_analysis::class_list_initialization(
         if (clauses.empty() && entity_table[c].details().first_constructor) {
             owned_array<expression_meaning> none;
             analysis_result r = construct(list, type, none, 0, result);
+            if (r == analysis_result::well_formed)
+                mark_value_initialization(result.node);
             if (r == analysis_result::well_formed && !direct &&
                 semantics[result.node].kind == semantic_kind::construct &&
                 entity_table[semantics[result.node].entity_b()].explicit_)
@@ -2220,6 +2222,33 @@ analysis_result semantic_analysis::constructor_list_initialization(
         if (p0.kind == type_kind::class_type && p0.entity != c &&
             named(p0.entity, "initializer_list") &&
             std_namespace(entity_table[p0.entity].enclosing)) {
+            ilist_ctors.append(k);
+            ilist_types.append(
+                qualified_type::make(first.unqualified(), cv_none));
+        }
+    }
+    /* ... and constructor templates whose one parameter is a
+       std::initializer_list that depends on no template-parameter
+       (abseil's Span); construct deduces their other arguments */
+    if (entity_index held = entity_table[c].details().constructor_templates) {
+        owned_array<template_ref> group;
+        function_template_overloads(held, group);
+        for (template_ref g : group) {
+            entity_index k = function_templates[g].entity;
+            qualified_type signature = entity_table[k].type;
+            if (type_table[signature.unqualified()].parameter_count != 1)
+                continue;
+            qualified_type first =
+                type_table.parameters(signature.unqualified())[0];
+            const struct type &p = type_table[first.unqualified()];
+            if (p.kind == type_kind::lvalue_reference ||
+                p.kind == type_kind::rvalue_reference)
+                first = p.operand;
+            const struct type &p0 = type_table[first.unqualified()];
+            if (p0.kind != type_kind::class_type ||
+                !named(p0.entity, "initializer_list") ||
+                !std_namespace(entity_table[p0.entity].enclosing))
+                continue;
             ilist_ctors.append(k);
             ilist_types.append(
                 qualified_type::make(first.unqualified(), cv_none));
@@ -2969,7 +2998,10 @@ analysis_result semantic_analysis::omitted_element_value(
             return class_list_initialization(list, no_clauses, element, false,
                                              one);
         }
-        return construct(list, element, none, 0, one);
+        analysis_result r = construct(list, element, none, 0, one);
+        if (r == analysis_result::well_formed)
+            mark_value_initialization(one.node);
+        return r;
     }
     expression_meaning zero;
     zero.type = qualified_type::make(element.unqualified(), cv_none);

@@ -1282,7 +1282,7 @@ constness semantic_analysis::evaluate_initialization(constant_evaluation &state,
         }
         if (k != semantic_kind::initializer_list) {
             /* a copy of a class object ([class.copy.ctor]/14) or a value
-               a call returned; a string literal: not modelled */
+               a call returned */
             if (!c_entity)
                 return CONST_UNKNOWN;
             constant_value v;
@@ -2233,15 +2233,14 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         if (k != increment_kind::pre_increment &&
             k != increment_kind::pre_decrement)
             return CONST_UNKNOWN;
-        /* the operand evaluated again for its object: only one whose
-           evaluation has no side effect */
-        if (semantics[x.a].kind != semantic_kind::entity)
-            return CONST_UNKNOWN;
+        /* [expr.pre.incr]/1: the result is the updated operand, the lvalue
+           the increment's evaluation wrote */
         constant_value updated;
         c = evaluate_node(state, node, updated);
         if (c != constness::constant)
             return c;
-        return evaluate_object(state, x.a, object);
+        object = state.incremented;
+        return constness::constant;
     }
     case semantic_kind::comma: {
         /* [expr.ref]/6.1: the object expression of a static data member's
@@ -3931,6 +3930,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         constant_value old = place_value(state, object);
         if (old.kind == constant_value_kind::none)
             return undefined_value(state);
+        state.incremented = object;
         increment_kind k = static_cast<increment_kind>(x.op);
         if (pointer) {
             /* [expr.pre.incr]/1: the pointer moved by one element
@@ -5652,6 +5652,20 @@ uint32_t semantic_analysis::value_tree(const constant_evaluation &state,
         return expression_node(semantic_kind::member_pointer, m, at,
                                v.designator.index());
     }
+    /* [class.union]/2: the active member's value, in a list that names the
+       member; none active: zero ([basic.start.static]/2) */
+    if (v.kind == constant_value_kind::union_object) {
+        if (!v.member)
+            return expression_node(semantic_kind::zero, m, at);
+        uint32_t held = value_tree(state, entity_table[v.member].type,
+                                   state.elements[v.first], at);
+        if (!held)
+            return 0;
+        uint32_t list = expression_node(semantic_kind::initializer_list, m, at,
+                                        v.member.index());
+        semantics.set_list(list, &held, 1);
+        return list;
+    }
     if (v.kind != constant_value_kind::array &&
         v.kind != constant_value_kind::class_object)
         return 0;
@@ -6074,10 +6088,9 @@ constness semantic_analysis::potential_constant(uint32_t body)
  * not decided) is not "true", as clang's rule is ("a diagnose_if condition
  * that is not a constant expression is not diagnosed").
  */
-bool semantic_analysis::diagnose_if_holds(uint32_t condition,
-                                          const entity_index *parameters,
-                                          size_t parameter_count,
-                                          const uint32_t *arguments)
+condition_answer semantic_analysis::condition_with_arguments(
+    uint32_t condition, const entity_index *parameters, size_t parameter_count,
+    const uint32_t *arguments)
 {
     constant_evaluation state;
     reset_evaluation_trace();
@@ -6111,8 +6124,12 @@ bool semantic_analysis::diagnose_if_holds(uint32_t condition,
     constant_value v;
     constness c = evaluate_node(state, condition, v);
     semantics[condition].evaluation = folded;
-    return c == constness::constant && v.kind == constant_value_kind::integer &&
-           v.integer != 0;
+    if (c == constness::unknown)
+        return condition_answer::unknown;
+    if (c == constness::constant && v.kind == constant_value_kind::integer &&
+        v.integer != 0)
+        return condition_answer::holds;
+    return condition_answer::fails;
 }
 
 } // namespace cplusplus

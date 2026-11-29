@@ -208,7 +208,8 @@ bool c_lowering::function_definition_or_drop(entity_index e)
     /* (a call of a trivial assignment operator copies the bytes where it
        is: only its address needs the function) */
     if (!used && !lowering_waiting && x.inline_ &&
-        (!x.member_definition_needed || x.trivial_assignment)) {
+        (!x.member_definition_needed || x.trivial_assignment ||
+         trivial_default_constructor_entity(e))) {
         while (is_waiting.size() <= e.index())
             is_waiting.append(0);
         if (is_waiting[e])
@@ -418,9 +419,31 @@ bool c_lowering::variable_definition(entity_index e)
     return true;
 }
 
+/* [temp.explicit]/10: an explicit instantiation definition defines the
+   members it names, whether used or not: one whose body the analysis could
+   not follow (left undefined, instantiated_member_body) is this unit's
+   refusal, never a definition silently missing from it */
+bool c_lowering::explicit_instantiations_complete()
+{
+    for (entity_index f{1}; f.index() < analysis.entity_table.size(); f++) {
+        const entity &x = analysis.entity_table[f];
+        if (x.kind != entity_kind::function || !x.details().unsupported_body ||
+            x.deleted ||
+            analysis.explicitly_instantiated(f) !=
+                instantiation_kind::definition)
+            continue;
+        /* (the refusal a use of it would report) */
+        if (!symbol(f, token_index{}))
+            return false;
+    }
+    return true;
+}
+
 bool c_lowering::translation_unit()
 {
     if (!cplusplus::analysis_complete(analysis, failure))
+        return false;
+    if (!explicit_instantiations_complete())
         return false;
     /* the namespace-scope functions and variables, in the order they are
        first declared */

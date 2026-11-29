@@ -461,7 +461,7 @@ static int more_restrictive(int a, int b)
     return a;
 }
 
-static int flag_visibility(uint32_t gnu_flags)
+static int flag_visibility(uint64_t gnu_flags)
 {
     if (gnu_flags & gnu_hidden_visibility)
         return stv_hidden;
@@ -589,8 +589,10 @@ void c_lowering::symbol_visibility(entity_index e, uint32_t s)
         /* [impl.clang]: a member of an explicitly instantiated class
            specialization whose class has a visibility attribute (the
            template's or the instantiation's) keeps it, inline or not */
+        /* (a member template's specialization is not the class's to
+           instantiate, [temp.explicit]/10: x.instantiation) */
         bool explicit_class =
-            member && !x.implicit &&
+            member && !x.implicit && !x.instantiation &&
             analysis.entity_table[x.enclosing]
                     .details()
                     .explicitly_instantiated != instantiation_kind::none &&
@@ -664,6 +666,10 @@ void c_lowering::gnu_attributes(entity_index e, uint32_t s)
         flags |= AST_SYMBOL_FLAG_GNU_INLINE;
     if (flags)
         ast_builder_symbol_flags_add(c, s, flags);
+    if (x.gnu_flags & gnu_preserve_all)
+        ast_builder_symbol_preserve(c, s, AST_PRESERVE_ALL);
+    else if (x.gnu_flags & gnu_preserve_most)
+        ast_builder_symbol_preserve(c, s, AST_PRESERVE_MOST);
     if (x.gnu_flags & gnu_used)
         ast_builder_symbol_keep(c, s);
     /* [depr.static.constexpr]/1 [impl.clang]: the redundant redeclaration of
@@ -728,10 +734,25 @@ uint32_t c_lowering::special_callee(entity_index e, token_index at)
     return s;
 }
 
+/* whether e is a trivial default constructor, an entity only for its access
+   (X() = default that is not public): [class.default.ctor]/3, it performs
+   nothing, so nothing calls it and, as clang, no code is made for it */
+bool c_lowering::trivial_default_constructor_entity(entity_index e) const
+{
+    const entity &x = analysis.entity_table[e];
+    if (x.special != special_member::constructor || !x.implicit ||
+        analysis.type_table[x.type.unqualified()].parameter_count)
+        return false;
+    bool known = true;
+    return analysis.trivial_default_constructor(x.enclosing, known) && known;
+}
+
 uint32_t c_lowering::special_call(entity_index e, uint32_t object,
                                   const uint32_t *arguments, uint32_t count,
                                   token_index at, uint32_t vtt_argument)
 {
+    if (object && !vtt_argument && trivial_default_constructor_entity(e))
+        return cast(object, void_type, AST_CAST_VOID);
     uint32_t s = 0;
     ast_qualified_type f = 0;
     if (vtt_argument) {

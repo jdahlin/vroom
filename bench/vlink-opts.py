@@ -69,6 +69,14 @@ CASES = [
     ('gc -e', '--gc-sections -e alt {t}/gc.o'),
     ('gc comdat', '--gc-sections {t}/g1.o {t}/g2.o'),
     ('gc archive', '--gc-sections {t}/c.o {a}/libch.a'),
+    # a group whose relocation section lies between two members (clang's order)
+    ('gc group members', '--gc-sections {t}/grp.o'),
+    # SHT_CREL (clang -Wa,--crel), a COMDAT and its LSDA among it
+    ('crel', '{t}/crel.o {t}/pers.o'),
+    ('crel gc', '--gc-sections {t}/crel.o {t}/pers.o'),
+    # options clang++ passes in V8's link (--icf only saves space: ld.lld none)
+    ('lld options', '--fatal-warnings --icf=none --color-diagnostics --undefined-version '
+                    '--no-call-graph-profile-sort --disable-new-dtags -z defs {o}'),
     ('no gc', '--gc-sections --no-gc-sections {t}/gc.o'),
     # __start_X / __stop_X: output section X; under gc they keep the X sections
     ('start-stop', '{t}/ss.o {t}/ss2.o'),
@@ -117,6 +125,10 @@ ASM = {	# cm: _start uses cv and cw; cm1/cm2 common of other sizes, cmd defines 
           ' ldr x1, [x1, :got_lo12:cv]\n adrp x2, :got:loc2\n ldr x2, [x2, :got_lo12:loc2]\n'
           ' adrp x3, :got:loc\n ldr x3, [x3, :got_lo12:loc]\n ret\n'
           '.data\n.p2align 3\nloc: .quad 1\nloc2: .quad 2\n',
+    # grp: .text.f's relocation section comes before the group's .data member
+    'grp': '.text\n.globl _start\n_start: bl f\n ret\n'
+           '.section .text.f,"axG",@progbits,f,comdat\n.weak f\nf: adrp x0, tbl\n add x0, x0, :lo12:tbl\n ret\n'
+           '.section .data.tbl,"awG",@progbits,f,comdat\ntbl: .quad 1\n',
     'cmw': '.data\n.weak cv\n.p2align 3\ncv: .quad 7\n',
 }
 GC = {	# with -ffunction-sections -fdata-sections
@@ -176,11 +188,17 @@ def main():
             subprocess.run([VPP, '--target=aarch64-linux-gnu', '-w', '-fasynchronous-unwind-tables', '-ffunction-sections',
                             '-c', f'{t}/{name}.c', '-o', f'{t}/{name}.o'], check=True)
         # ep: clang -fexceptions, a personality and an LSDA (a cleanup); pers defines the personality
+        open(f'{t}/crel.c', 'w').write('int d = 3; void g(int *); static void cl(int *p) { g(p); }\n'
+                                       '__attribute__((weak)) inline int f(int x) { int __attribute__((cleanup(cl))) v = x; g(&v); return v + d; }\n'
+                                       'int (*p)(int) = f; void g(int *p) { ++*p; }\n'
+                                       'int _start(void) { return f(1) + p(2); }\n')
         open(f'{t}/ep.c', 'w').write('void g(int *);\nstatic void cl(int *p) { g(p); }\n'
                                      'int ep(int x) { int __attribute__((cleanup(cl))) v = x; g(&v); return v; }\n'
                                      'void g(int *p) { ++*p; }\n')
         subprocess.run([llvm('clang'), '--target=aarch64-linux-gnu', '-O1', '-fexceptions', '-ffunction-sections',
                         '-c', f'{t}/ep.c', '-o', f'{t}/ep.o'], check=True)
+        subprocess.run([llvm('clang'), '--target=aarch64-linux-gnu', '-O1', '-fexceptions', '-ffunction-sections',
+                        '-Wa,--crel,--allow-experimental-crel', '-c', f'{t}/crel.c', '-o', f'{t}/crel.o'], check=True)
         open(f'{t}/pers.s', 'w').write('.text\n.globl __gcc_personality_v0\n__gcc_personality_v0: ret\n'
                                        '.globl _Unwind_Resume\n_Unwind_Resume: ret\n')
         subprocess.run([VPP, '--target=aarch64-linux-gnu', '-c', f'{t}/pers.s', '-o', f'{t}/pers.o'], check=True)

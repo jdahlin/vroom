@@ -457,7 +457,7 @@ enum class allocation_function : uint8_t {
 
 /* [ext:gnu_attributes] the GNU attributes analysis has rules for, as a
    function's or variable's flags */
-enum gnu_attribute_flag : uint32_t {
+enum gnu_attribute_flag : uint64_t {
     gnu_noinline = 1,
     gnu_always_inline = 2,
     gnu_noreturn = 4,
@@ -543,30 +543,36 @@ enum gnu_attribute_flag : uint32_t {
     /* [impl.clang] diagnose_if(condition, "message", "error" | "warning"):
        a call where the condition holds is diagnosed (diagnose_if_call) */
     gnu_diagnose_if = 524288,
+    /* [ext:gnu_attributes] clang's preserve_most and preserve_all: the
+       function's definition keeps registers (ast_preserve) */
+    gnu_preserve_most = 1ull << 32,
+    gnu_preserve_all = 1ull << 33,
 };
 /* the GNU attributes of a function's own symbol that analysis carries to
    member functions and function templates */
-const uint32_t gnu_function_symbol_flags =
+const uint64_t gnu_function_symbol_flags =
     gnu_hidden_visibility | gnu_default_visibility | gnu_abi_tag |
     gnu_exclude_from_explicit_instantiation | gnu_diagnose_if | gnu_nonnull;
 /* [impl.clang] type_visibility("default") on a class: its virtual table
    and type_info objects are default whatever -fvisibility= says, its members
    keep theirs (libc++abi's _LIBCXXABI_TYPE_VIS).  A class has no use for
    the coroutine builtin's bit, which it shares. */
-const uint32_t gnu_type_visibility_default = gnu_coroutine_builtin;
+const uint64_t gnu_type_visibility_default = gnu_coroutine_builtin;
 /* visibility("hidden") and visibility("default"), type_visibility("default") */
-const uint32_t gnu_visibility_flags = gnu_hidden_visibility |
+const uint64_t gnu_visibility_flags = gnu_hidden_visibility |
                                       gnu_default_visibility |
                                       gnu_type_visibility_default;
 /* the attributes a class template's declaration (not its definition) may
    carry without effect: libc++'s _LIBCPP_HIDE_FROM_ABI on struct */
-const uint32_t gnu_class_template_declaration_flags =
+const uint64_t gnu_class_template_declaration_flags =
     gnu_visibility_flags | gnu_exclude_from_explicit_instantiation |
     gnu_abi_tag;
-/* noinline, always_inline and noreturn, which lowering gives a member
-   function or function template's specialization as a non-member's */
-const uint32_t gnu_inline_flags =
-    gnu_noinline | gnu_always_inline | gnu_noreturn;
+/* noinline, always_inline, noreturn and preserve_most or preserve_all, which
+   lowering gives a member function or function template's specialization as a
+   non-member's */
+const uint64_t gnu_inline_flags = gnu_noinline | gnu_always_inline |
+                                  gnu_noreturn | gnu_preserve_most |
+                                  gnu_preserve_all;
 
 /* [ext:clang_ext_vector_type] ext_vector_type(N) taken where a declaration
    allows it (an alias-declaration, a typedef): N, or the entity of the
@@ -638,6 +644,12 @@ enum class enable_if_term_kind : uint8_t {
     prefix_operator,
     binary_operator,
     conditional,
+    /* a call: its function (an external term), then argument_end's
+       arguments */
+    call,
+    argument_end,
+    /* the function's parameter at value (from 1) */
+    parameter,
     /* a form whose mangling is not written: no symbol */
     unmangled
 };
@@ -658,6 +670,10 @@ struct enable_if_condition {
     uint32_t previous = 0;
     uint32_t first = 0, count = 0;
 };
+
+/* what a condition on a call's arguments evaluates to: unknown where the
+   evaluator cannot tell */
+enum class condition_answer : uint8_t { holds, fails, unknown };
 
 /*
  * The members of an entity that few entities set (under 2% of a large
@@ -996,7 +1012,7 @@ struct entity {
        its declarations gave it (gnu_attribute_flag) and a section
        attribute's string-literal, 0 if none; its aligned attribute's
        alignment is alignment */
-    uint32_t gnu_flags = 0;
+    uint64_t gnu_flags = 0;
     /* ... and an abi_tag attribute's string-literal, 0 if none */
     token_index abi_tag = 0;
     /* a specialization ([temp.spec]): its instantiation record
@@ -1753,7 +1769,8 @@ enum class semantic_kind : uint8_t {
     /* a: the variable or function named; a reference variable names the
        object or function it refers to.  op 1: an inheriting constructor's
        parameter handed on as the inherited constructor's parameter object
-       itself ([class.inhctor.init]/1) */
+       itself ([class.inhctor.init]/1), or a closure's __invoke's as the
+       call operator's */
     entity,
     /* op: a conversion_kind; a: the operand */
     conversion,
@@ -2586,6 +2603,8 @@ class semantic_analysis
     bool copy_assignment_deleted(entity_index c);
     bool bytewise_const_member(entity_index c) const;
     bool trivial_special_members(entity_index c) const;
+    entity_index class_or_reference_to(qualified_type t) const;
+    bool declares_assignment_of_itself(entity_index head) const;
     bool copy_or_move_constructor(entity_index c, entity_index k) const;
     bool constructor_takes_class(entity_index c, entity_index from) const;
     /* [class.copy.elision]/3: c has constructor templates and a deleted
@@ -2921,7 +2940,7 @@ class semantic_analysis
         bool declares_enumeration = false;
         /* [ext:gnu_attributes] the GNU attributes among the
            decl-specifiers and before them */
-        uint32_t gnu_flags = 0;
+        uint64_t gnu_flags = 0;
         token_index section = 0, abi_tag = 0;
         uint32_t gnu_priority = 0;
         entity_index gnu_cleanup = 0;
@@ -2994,7 +3013,7 @@ class semantic_analysis
            the declared entity must be a function */
         token_index noreturn_suffix = 0;
         uint64_t alignas_suffix_value = 0;
-        uint32_t gnu_flags = 0;
+        uint64_t gnu_flags = 0;
         token_index section = 0, abi_tag = 0;
         uint32_t gnu_priority = 0;
         entity_index gnu_cleanup = 0;
@@ -3165,6 +3184,19 @@ class semantic_analysis
     void name_held_detail(token_index t, held_cause by);
     const char *unknown_scope_subclause(entity_index s) const;
     lookup_result lookup_unqualified(uint32_t name, lookup_filter filter) const;
+    /* a member definition of a class template that names the template's
+       parameters otherwise than the class, instantiated for specialization
+       member_of: within definition, names holds the definition's own
+       parameter names ([temp.local]/1, [basic.scope.temp]), found before
+       the class's, which the specialization's scope binds */
+    struct renamed_member_definition {
+        SyntaxRef definition = 0;
+        entity_index member_of = 0, names = 0;
+        uint32_t class_parameters = 0, parameter_count = 0;
+    };
+    owned_array<renamed_member_definition> renamed_member_definitions;
+    entity_index renamed_parameter(entity_index s, uint32_t name,
+                                   lookup_filter filter) const;
     /* when set, lookup_unqualified appends the declarations it finds in
        namespaces: the overload set of functions of several */
     owned_array<entity_index> *collected_names = nullptr;
@@ -3480,6 +3512,7 @@ class semantic_analysis
                                        uint32_t &block);
     entity_index declare_friend_equality(entity_index c, SyntaxRef definition,
                                          entity_index f);
+    void withdraw_friend_equality(entity_index c, entity_index f);
     analysis_result implicit_friend_equality(entity_index c,
                                              FunctionDefinition definition,
                                              SyntaxElement body,
@@ -3747,7 +3780,7 @@ class semantic_analysis
        (or a gnu-attribute-specifier-seq) analysis has rules for */
     struct gnu_attributes {
         uint64_t aligned = 0;
-        uint32_t flags = 0;
+        uint64_t flags = 0;
         token_index section = 0, abi_tag = 0;
         uint32_t priority = 0;
         entity_index cleanup = 0;
@@ -3766,7 +3799,7 @@ class semantic_analysis
     /* a declaration that takes no attributes of the symbol or its layout
        (a friend, a special member, a lambda): one among flags, or a
        section, is refused rather than left out */
-    analysis_result refuse_unapplied_attributes(SyntaxRef at, uint32_t flags,
+    analysis_result refuse_unapplied_attributes(SyntaxRef at, uint64_t flags,
                                                 token_index section);
     /* the same for the GNU attributes before a declaration */
     analysis_result refuse_unapplied_leading_attributes(SyntaxRef declaration);
@@ -3830,7 +3863,7 @@ class semantic_analysis
        -seq or -list) changes nothing vcc generates */
     bool attributes_without_effect(SyntaxElement n) const;
     /* ... or [[noreturn]], whose GCC flag goes into flags */
-    bool attributes_as_gnu(SyntaxElement n, uint32_t &flags) const;
+    bool attributes_as_gnu(SyntaxElement n, uint64_t &flags) const;
     bool gnu_attributes_without_effect(SyntaxElement n) const;
     bool attribute_arguments_are_messages(SyntaxElement c) const;
     bool class_head_attributes_without_effect(SyntaxElement c) const;
@@ -4110,6 +4143,14 @@ class semantic_analysis
     /* clang's enable_if accepted: in a constructor template's declarator
        (constructor_template_declarator) */
     bool enable_if_allowed = false;
+    /* the position of the parameter whose default argument is analysed,
+       counted from the last, which is 1 ([abi:closure-types]) */
+    uint32_t default_argument_from_end = 0;
+    /* a constructor's declarator, where a condition that is not constant
+       true waits for the parameters (enable_if_deferred), and how many did
+       in the declaration analysed */
+    bool enable_if_deferral_allowed = false;
+    uint32_t enable_ifs_deferred = 0;
     /* construct() is called for a base class subobject, which may be of an
        abstract class ([class.abstract]/2) */
     bool constructing_base = false;
@@ -4277,6 +4318,38 @@ class semantic_analysis
        entity's), while the expression is
        analysed); 0 when none */
     entity_index closure_reuse = 0;
+    /* while one lives, the lambda-expressions analysed are those of the
+       deduction at `node`; the closures kept are forgotten after it */
+    struct deduction_closures {
+        semantic_analysis &analysis;
+        entity_index saved;
+        explicit deduction_closures(semantic_analysis &a)
+            : analysis(a), saved(a.closure_reuse)
+        {
+        }
+        deduction_closures(const deduction_closures &) = delete;
+        deduction_closures &operator=(const deduction_closures &) = delete;
+        /* a deduction within another's initializer keeps its closures
+           under the outer one, which analyses it again */
+        void keep(node_index node)
+        {
+            if (!analysis.closure_reuse)
+                analysis.closure_reuse =
+                    entity_index{node.index() | 0x80000000u};
+        }
+        ~deduction_closures()
+        {
+            if (analysis.closure_reuse == saved)
+                return;
+            owned_array<member_closure> &kept = analysis.member_closures;
+            size_t count = 0;
+            for (size_t i = 0; i < kept.size(); i++)
+                if (kept[i].member != analysis.closure_reuse)
+                    kept[count++] = kept[i];
+            kept.resize(count);
+            analysis.closure_reuse = saved;
+        }
+    };
     /* a generic lambda's closure: what its specializations' bodies need of
        the lambda-expression, and the captures it made */
     struct generic_closure {
@@ -4894,6 +4967,8 @@ class semantic_analysis
        function-to-pointer conversions of an operand that is to be a
        prvalue */
     analysis_result operand_value(SyntaxRef at, expression_meaning &m);
+    analysis_result ellipsis_argument(SyntaxRef n, expression_meaning &e,
+                                      entity_index called);
     /* [conv.prom] */
     void promote(expression_meaning &m);
     /* the type the integral prvalue m promotes to (its own type when no
@@ -5002,7 +5077,7 @@ class semantic_analysis
     dynamic_exception_value(SyntaxRef n, owned_array<uint32_t> &types);
     exception_specification
     resolved_exceptions(exception_specification exceptions, qualified_type type,
-                        uint32_t gnu_flags) const;
+                        uint64_t gnu_flags) const;
     bool same_exceptions(exception_specification a,
                          exception_specification b) const;
     analysis_result parameter_scope_noexcept(SyntaxRef n, bool member,
@@ -5163,6 +5238,8 @@ class semantic_analysis
         entity_index initialized_variable = 0;
         /* evaluate_object for the object expression of a member call */
         bool member_call_object = false;
+        /* the object the last increment or decrement evaluated wrote */
+        uint32_t incremented = 0;
         /* [basic.life]/1, [expr.const]/5.8: the places whose initialization
            (a constructor's store of a member) is under way: an assignment
            to one from its own initializer is outside its lifetime */
@@ -5344,8 +5421,10 @@ class semantic_analysis
     /* [impl.clang] diagnose_if: whether the condition is a constant
        expression with the value true when the parameters have the values of
        the arguments (diagnose_if_call) */
-    bool diagnose_if_holds(uint32_t condition, const entity_index *parameters,
-                           size_t parameter_count, const uint32_t *arguments);
+    condition_answer condition_with_arguments(uint32_t condition,
+                                              const entity_index *parameters,
+                                              size_t parameter_count,
+                                              const uint32_t *arguments);
     bool function_pointer_type(qualified_type t) const;
     constness evaluate_object(constant_evaluation &state, uint32_t node,
                               uint32_t &object);
@@ -5479,6 +5558,9 @@ class semantic_analysis
     analysis_result constant_initialized(SyntaxRef declaration,
                                          qualified_type type,
                                          initialized_value &value);
+    /* [basic.start.static]/2: a static variable's construction, evaluated */
+    void constant_construction(entity_index variable, qualified_type type,
+                               initialized_value &value);
     /* a variable declared with a placeholder type: its initializer
        analysed, the type deduced, the variable's type made it */
     /* the assignment-expression of an initializer "= E", "( E )" or
@@ -5793,6 +5875,7 @@ class semantic_analysis
        the class c, join the templates of the name of the class's own
        function head (its held name is made if it has none): copies of
        their records */
+    bool no_own_member_templates(entity_index c, entity_index head) const;
     void introduce_member_templates(entity_index c, entity_index head,
                                     entity_index from);
     analysis_result
@@ -5802,8 +5885,8 @@ class semantic_analysis
                                  qualified_type &type);
     analysis_result
     function_template_attributes(SyntaxRef n, const specified &s,
-                                 const declarator_meaning &m, uint32_t allowed,
-                                 const char *subclause, uint32_t &gnu_flags,
+                                 const declarator_meaning &m, uint64_t allowed,
+                                 const char *subclause, uint64_t &gnu_flags,
                                  token_index &abi_tag);
     bool nested_class_awaits(entity_index c, SyntaxRef declaration,
                              uint8_t access);
@@ -5874,6 +5957,8 @@ class semantic_analysis
                                     entity_index v, expression_meaning &m);
     /* [class.member.lookup]: name looked up in class c and its bases;
        ambiguous when found in more than one base */
+    bool names_template_argument(entity_index c, uint32_t name,
+                                 entity_index e) const;
     entity_index class_member_lookup(entity_index c, uint32_t name,
                                      bool &ambiguous) const;
     /* the same without c's own declarations */
@@ -6150,6 +6235,7 @@ class semantic_analysis
     /* whether the declarator d with no decl-specifier-seq declares a
        constructor or destructor of c */
     bool declares_special_member(entity_index c, SyntaxElement d) const;
+    void mark_value_initialization(uint32_t node);
     /* [over.match.ctor]: the constructor of class c that initializes an
        object from the analysed arguments, the construct node made (its
        object a) */
@@ -6470,7 +6556,7 @@ class semantic_analysis
         bool unusable = false;
         /* a function template: the GNU attributes of its specializations'
            symbols (gnu_function_symbol_flags) and abi_tag */
-        uint32_t gnu_flags = 0;
+        uint64_t gnu_flags = 0;
         uint32_t enable_if = 0;
         token_index abi_tag = 0;
         /* a function template: its trailing parameters with a default
@@ -6740,6 +6826,9 @@ class semantic_analysis
     void complete_member_class(entity_index c);
     /* require_complete for a type trait's operand */
     void complete_for_trait(entity_index c);
+    /* whether a type argument of instantiation `index` is a class that is
+       declared and not defined */
+    bool declared_class_argument(uint32_t index) const;
     void complete_instantiation(entity_index c);
     /* [temp.inst]/2: "unless a class template specialization has been
        explicitly instantiated or explicitly specialized, the class template
@@ -6989,6 +7078,11 @@ class semantic_analysis
     bool dependent_arguments(const owned_array<template_argument> &a) const;
     bool same_token_spelling(token_index a, token_index b);
     bool same_tokens(SyntaxRef a, SyntaxRef b);
+    size_t parameter_named_by(token_index t,
+                              const owned_array<SyntaxRef> &parameters) const;
+    bool same_constraint_tokens(SyntaxRef a, SyntaxRef b,
+                                const owned_array<SyntaxRef> &pa,
+                                const owned_array<SyntaxRef> &pb);
     /* [temp.names]/7: whether the arguments deduced for U in each parameter
        type TT<U> satisfy the constraints of the template template-parameter
        TT's own parameters */
@@ -7020,7 +7114,10 @@ class semantic_analysis
     };
     bool template_parameter_form(SyntaxRef parameter,
                                  template_parameter_parts &out) const;
-    bool same_dependent_parameter_type(SyntaxRef a, SyntaxRef b);
+    uint32_t parameter_position_named(token_index at, uint32_t first,
+                                      uint32_t count) const;
+    bool same_dependent_parameter_type(SyntaxRef a, SyntaxRef b, uint32_t first,
+                                       uint32_t other_first, uint32_t count);
     bool template_parameter_has_default(SyntaxRef parameter) const
     {
         template_parameter_parts x;
@@ -7335,6 +7432,10 @@ class semantic_analysis
                               token_index name) const;
     SyntaxRef out_of_class_member_class_function(SyntaxRef definition) const;
     bool member_class_function_unjudged(const SyntaxTail &parts) const;
+    void record_renamed_parameters(const template_member_definition &o,
+                                   const instantiation_record &x);
+    bool parameters_renamed(uint32_t mine, uint32_t theirs,
+                            uint32_t count) const;
     bool parameter_names_after_declarator(SyntaxRef definition,
                                           token_index after, uint32_t mine,
                                           uint32_t theirs,
@@ -7538,6 +7639,7 @@ class semantic_analysis
     /* a type partial ordering compares with deduce_type's rules alone;
        pack_argument set when a specialization in it has a pack of
        arguments */
+    bool may_name_template(qualified_type t, entity_index tt) const;
     bool orderable(qualified_type t, bool packs, bool *pack_argument = nullptr,
                    unsigned *value_kinds = nullptr) const;
     bool at_least_as_specialized(template_ref f, template_ref g,
@@ -8288,6 +8390,8 @@ class semantic_analysis
         bool user_defined_if_viable = false;
         /* [over.best.ics]/10: an ambiguous conversion sequence */
         bool ambiguous = false;
+        /* a derived-to-base conversion whose base class is ambiguous */
+        bool ambiguous_base = false;
         /* the type converted to: the parameter's, or the type a
            reference refers to */
         qualified_type target;
@@ -8334,6 +8438,11 @@ class semantic_analysis
     substitution_mark mark_substitution() const;
     /* false (nothing undone) when the failure is not the substitution's */
     bool undo_substitution(const substitution_mark &m);
+    void remove_hidden_assignments(entity_index c,
+                                   owned_array<entity_index> &members) const;
+    bool builtin_comparison_beats_all(
+        const owned_array<expression_meaning> &operands,
+        const owned_array<overload_candidate> &candidates);
     /* [temp.over]/1: the specializations of the templates in group
        whose deduction from the call's arguments succeeds, appended to
        candidates; with first_arguments, where each one's deduced
@@ -8563,6 +8672,9 @@ class semantic_analysis
        sequence, more than 0 when b is, 0 when neither is */
     int compare_conversions(const conversion_sequence &a,
                             const conversion_sequence &b) const;
+    /* the sequence of a list's single element */
+    conversion_sequence list_element_sequence(SyntaxElement clause,
+                                              uint32_t pack, qualified_type to);
     /* [over.ics.list]/10 */
     conversion_sequence list_scalar_sequence(SyntaxElement list,
                                              qualified_type to);
@@ -8634,6 +8746,26 @@ class semantic_analysis
     owned_array<diagnose_if_condition> pending_diagnose_ifs;
     owned_array<diagnose_if_condition> diagnose_ifs;
     owned_array<entity_index> diagnose_if_parameters;
+    /* [ext:gnu_attributes] the conditions of constructors that are not
+       constant true, written, analysed and keeping their parameters as
+       diagnose_if's are; condition 0 where analysis could not */
+    owned_array<diagnose_if_condition> pending_enable_ifs;
+    owned_array<diagnose_if_condition> enable_ifs_by_call;
+    /* chain, where not null, has the condition's mangling added */
+    bool analyse_with_parameters(SyntaxRef declaration,
+                                 diagnose_if_condition &d, entity_index e,
+                                 uint32_t *chain);
+    /* while the terms of a condition on parameters are made: the first of
+       its parameters in diagnose_if_parameters and their count */
+    uint32_t condition_first_parameter = 0, condition_parameter_count = 0;
+    analysis_result enable_if_call_terms(SyntaxElement e);
+    void enable_if_declared(SyntaxRef declaration, entity_index e);
+    bool constant_true_condition(SyntaxRef at, SyntaxElement condition);
+    /* whether the conditions of the constructor f hold for the arguments,
+       converted to the parameter types of function */
+    condition_answer
+    enable_if_answer(SyntaxRef at, entity_index f, qualified_type function,
+                     const owned_array<expression_meaning> &arguments);
     bool plain_string_token(token_index t, owned_buffer &text) const;
     analysis_result diagnose_if_attribute(SyntaxRef at, SyntaxElement a,
                                           uint32_t count);

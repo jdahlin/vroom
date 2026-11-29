@@ -1808,7 +1808,7 @@ analysis_result semantic_analysis::declarator(SyntaxRef declaration,
                    attributes appertain to the entity declared;
                    [dcl.attr.noreturn]/1 noreturn to a function (GCC's
                    noreturn flag says the same) */
-                uint32_t flags = 0;
+                uint64_t flags = 0;
                 /* clang: "'fallthrough' attribute cannot be applied to a
                    declaration" */
                 if (token_index t = statement_only_attribute(c.first_token(),

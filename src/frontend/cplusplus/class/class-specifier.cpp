@@ -970,6 +970,14 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
         for (const deferred_class_instantiation &d : ready) {
             if (!entity_table[d.specialization].defined &&
                 !instantiations.at_index(d.index).defining) {
+                /* (not one whose argument is a class still only declared,
+                   as a member class defined later is: the use that needs
+                   it complete defines it, in complete_instantiation) */
+                if (declared_class_argument(d.index)) {
+                    instantiations.at_index(d.index).lazy = true;
+                    instantiations.at_index(d.index).lazy_at = d.at;
+                    continue;
+                }
                 entity_index done = d.specialization;
                 size_t mark = unsupported.size();
                 analysis_result defined =
@@ -1208,7 +1216,7 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
        changes what vcc generates (class_head_attributes_without_effect) */
     auto e = n;
     uint32_t at = 1;
-    uint32_t visibility = 0;
+    uint64_t visibility = 0;
     if (e.size() > 2 && class_head_attributes_without_effect(e[1])) {
         at = 2;
     } else if (e.size() > 2 && e[1].is(syntax_kind::gnu_attribute_specifier)) {
@@ -2661,15 +2669,13 @@ analysis_result semantic_analysis::member_declarator(
                                        "declared return type that uses a "
                                        "placeholder type",
                                        "dcl.spec.auto");
-        if (!definition ||
-            !tokens.files.behavior.has(
+        if (!tokens.files.behavior.has(
                 language_feature::return_type_deduction) ||
             m.conversion_function || m.destructor || m.literal_operator ||
             (m.operator_function && m.allocation != allocation_function::none))
             return not_supported_because(
                 declaration, "dcl.spec.auto",
-                "a placeholder return type of a member declared without a "
-                "definition, or of a kind not handled");
+                "a placeholder return type of a member of a kind not handled");
     }
     if (!is_function && contains_placeholder(type)) {
         /* [dcl.spec.auto]/6: the subclause lists where a placeholder type may
@@ -2706,10 +2712,14 @@ analysis_result semantic_analysis::member_declarator(
     /* (a static data member's require_constant_initialization asks for a
        diagnostic of its definition's initializer, which changes nothing
        generated) */
-    uint32_t unhandled = gnu_weak | gnu_section | gnu_mode | gnu_constructor |
-                         gnu_destructor | gnu_cleanup;
+    uint32_t unhandled =
+        gnu_weak | gnu_mode | gnu_constructor | gnu_destructor | gnu_cleanup;
     if (is_function || !is_static)
         unhandled |= gnu_require_constant_initialization;
+    /* (a member function's section is its definition's: abseil's
+       LowLevelAlloc::Alloc) */
+    if (!is_function)
+        unhandled |= gnu_section;
     if ((m.gnu_flags & unhandled) ||
         (!is_function && !is_static &&
          (m.gnu_flags & (gnu_inline_flags | gnu_function_symbol_flags))) ||
@@ -2748,11 +2758,21 @@ analysis_result semantic_analysis::member_declarator(
        the name declared here joins as an overload, or hides one of them
        (overload_set) */
     entity_index introduced = 0;
+    /* /14: ... or its member function templates, which are candidates
+       beside the function */
+    entity_index introduced_templates = 0;
     if (prior && entity_table[prior].enclosing != c) {
-        if (is_function && entity_table[prior].kind == entity_kind::function &&
-            entity_table[prior].special == special_member::none &&
+        if (is_function && entity_table[prior].kind == entity_kind::none &&
+            member_function_template_of(prior) &&
             entity_table.bound_by_using(c, name) && !m.conversion_function &&
             !m.destructor) {
+            introduced_templates = prior;
+            prior = 0;
+        } else if (is_function &&
+                   entity_table[prior].kind == entity_kind::function &&
+                   entity_table[prior].special == special_member::none &&
+                   entity_table.bound_by_using(c, name) &&
+                   !m.conversion_function && !m.destructor) {
             introduced = prior;
             prior = 0;
         } else {
@@ -2917,12 +2937,33 @@ analysis_result semantic_analysis::member_declarator(
            and its invocations in constant expressions are the evaluator's
            (S6) */
         entity_table[e].constexpr_ = s.constexpr_;
+        /* [dcl.constexpr]/2: "A function or constructor declared with the
+           consteval specifier is called an immediate function."  A call of
+           a member one, an operator's too, is an immediate invocation
+           ([expr.const]/13) */
+        entity_table[e].immediate = s.consteval_;
+        /* [support.srcloc.cons]: std::source_location::current()'s value
+           is the call site's, a default argument's use too, and its class
+           value is not kept as constant data: it stays a call made at run
+           time, which passes the site's __builtin_source_location() */
+        if (entity_table[e].name && named(e, "current") &&
+            named(c, "source_location")) {
+            entity_index around = entity_table[c].enclosing;
+            while (around && entity_table[around].inline_)
+                around = entity_table[around].enclosing;
+            if (std_namespace(around))
+                entity_table[e].immediate = false;
+        }
         entity_table[e].defined = definition;
         /* [ext:gnu_attributes] its symbol's */
         entity_table[e].gnu_flags |=
             m.gnu_flags & (gnu_function_symbol_flags | gnu_inline_flags |
                            gnu_enable_if | gnu_used);
         entity_table[e].abi_tag = m.abi_tag;
+        if (m.section) {
+            entity_table[e].gnu_flags |= gnu_section;
+            entity_table[e].set(&entity_details::section, m.section);
+        }
         if (m.enable_if)
             entity_table[e].set(&entity_details::enable_if, m.enable_if);
         diagnose_if_declared(declaration, e);
@@ -3208,6 +3249,8 @@ analysis_result semantic_analysis::member_declarator(
             introduce_member_templates(
                 c, e, entity_table[introduced].details().member_templates);
     }
+    if (introduced_templates)
+        introduce_member_templates(c, e, introduced_templates);
     last_declared = e;
     return analysis_result::well_formed;
 }
@@ -3405,7 +3448,12 @@ semantic_analysis::member_function_definition(entity_index c,
         reanalysing_member_declarator = true;
         entity_index saved_class = defining_class;
         defining_class = c;
+        /* [ext:gnu_attributes] a constructor's conditions on its
+           parameters are the declaration's: these are dropped */
+        scoped_value<bool> deferral(enable_if_deferral_allowed, true);
+        size_t pending = pending_enable_ifs.size();
         analysis_result r = declarator(definition, tail[at], type, m);
+        pending_enable_ifs.resize(pending);
         defining_class = saved_class;
         reanalysing_member_declarator = false;
         in_member_declarator = false;
@@ -3672,6 +3720,8 @@ semantic_analysis::static_member_initializer(SyntaxRef declarator,
         if (entity_table[e].constinit_) {
             VTRY(r,
                  constant_initialized(declarator, entity_table[e].type, value));
+        } else {
+            constant_construction(e, entity_table[e].type, value);
         }
         entity &x = entity_table[e];
         x.definition = value.node;

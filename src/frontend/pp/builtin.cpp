@@ -178,6 +178,25 @@ static int pp_constexpr_builtin_answer(pp *p, const char *name)
     return -1;
 }
 
+/* clang's calling conventions vcc does not have, where clang's tables say
+   it does: preserve_none anywhere, preserve_most and preserve_all on Windows
+   and WebAssembly (the attribute is an error there) */
+static bool pp_convention_not_had(const pp *p, const char *name)
+{
+    if (!strncmp(name, "clang::", 7))
+        name += 7;
+    if (!strncmp(name, "__", 2))
+        name += 2;
+    if (strncmp(name, "preserve_", 9))
+        return false;
+    name += 9;
+    if (!strncmp(name, "none", 4))
+        return true;
+    if (strncmp(name, "most", 4) && strncmp(name, "all", 3))
+        return false;
+    return p->options->target == PP_WIN64 || PP_IS_WASM(p->options->target);
+}
+
 static int pp_feature_query_answer(pp *p, int b, const char *name, uint32_t loc)
 {
     static const char *const q[] = {
@@ -202,6 +221,10 @@ static int pp_feature_query_answer(pp *p, int b, const char *name, uint32_t loc)
 
     size_t lo = 0, hi = sizeof(has_tab) / sizeof(has_tab[0]);
 
+    if ((b == PP_BUILTIN_HAS_ATTRIBUTE || b == PP_BUILTIN_HAS_C_ATTRIBUTE ||
+         b == PP_BUILTIN_HAS_CPP_ATTRIBUTE) &&
+        pp_convention_not_had(p, name))
+        return 0;
     if (b == PP_BUILTIN_BUILDING_MODULE)
         return 0; /* no modules */
     if (b == PP_BUILTIN_HAS_CONSTEXPR_BUILTIN) {

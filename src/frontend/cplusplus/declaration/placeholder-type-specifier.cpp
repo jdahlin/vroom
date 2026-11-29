@@ -228,6 +228,10 @@ analysis_result semantic_analysis::placeholder_declaration(
             "a placeholder type in this kind of declaration");
     if (tokens[m.id].kind != token_kind::identifier)
         return analysis_result::well_formed;
+    /* [temp.expl.spec], [temp.spec.partial]: a variable template's
+       specialization declares its template-id, not the name again */
+    if (m.template_id && kind == entity_kind::variable)
+        return analysis_result::well_formed;
     entity_index scope = current_scope;
     if (m.qualifier)
         scope = m.qualifier;
@@ -665,6 +669,14 @@ bool semantic_analysis::deduce_member_body_now(entity_index e)
         if (b.function) {
             if (b.function != e)
                 continue;
+        } else if (b.member_definition) {
+            /* (a definition outside the class not yet declared in the
+               specialization: the ones of e's name) */
+            token_index n = member_definition_name(
+                template_member_definitions[b.member_definition - 1]);
+            if (b.c != entity_table[e].enclosing || !n ||
+                tokens.identifier(n) != entity_table[e].name)
+                continue;
         } else if (!declared_by(e, b.body)) {
             continue;
         }
@@ -678,10 +690,20 @@ bool semantic_analysis::deduce_member_body_now(entity_index e)
         owned_array<entity_index> outer_variables =
             static_cast<owned_array<entity_index> &&>(block_variables);
         block_variables = owned_array<entity_index>();
-        instantiation_context context;
-        enter_instantiation(context, taken.scope, taken.declaration);
-        instantiated_member_body(taken.c, taken.body);
-        leave_instantiation(context);
+        if (taken.member_definition) {
+            /* [temp.inst]/4: a definition written outside the class, needed
+               here for the type its return statements deduce */
+            entity_index outer_scope = current_scope;
+            entity_table[e].member_definition_needed = true;
+            define_template_member(taken.member_definition - 1,
+                                   taken.instantiation, true);
+            current_scope = outer_scope;
+        } else {
+            instantiation_context context;
+            enter_instantiation(context, taken.scope, taken.declaration);
+            instantiated_member_body(taken.c, taken.body);
+            leave_instantiation(context);
+        }
         function_state = static_cast<function_context &&>(outer_function);
         block_variables =
             static_cast<owned_array<entity_index> &&>(outer_variables);

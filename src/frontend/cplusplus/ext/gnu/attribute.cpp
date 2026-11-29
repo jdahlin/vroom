@@ -364,7 +364,7 @@ VPRIV bool only_gnu_attributes(const syntax_tree &tree, node_index n)
    spelling (each also as __name__) */
 struct gnu_attribute_rule {
     const char *name;
-    uint32_t flag;
+    uint64_t flag;
 };
 
 static const gnu_attribute_rule gnu_attribute_rules[] = {
@@ -376,6 +376,11 @@ static const gnu_attribute_rule gnu_attribute_rules[] = {
        the body" (no inlining, which is the one vcc does) */
     {"noinline", gnu_noinline},
     {"noipa", gnu_noinline},
+    /* [ext:gnu_attributes] "preserve_most: On X86-64 and AArch64
+       targets, this attribute changes the calling convention of a function"
+       (the callee keeps more registers; preserve_all the vector ones too) */
+    {"preserve_most", gnu_preserve_most},
+    {"preserve_all", gnu_preserve_all},
     /* "always_inline: Generally, functions are not inlined unless
        optimization is specified.  For functions declared inline, this
        attribute inlines the function independent of any restrictions" */
@@ -515,6 +520,10 @@ static const gnu_attribute_rule gnu_attribute_rules[] = {
     {"unavailable", gnu_unavailable},
     {"sentinel", 0},
     {"flatten", 0},
+    /* clang's not_tail_called: calls of the function are not made as tail
+       calls, which a backtrace sees and the program does not
+       (partition_alloc's crash reporting functions) */
+    {"not_tail_called", 0},
     {"no_icf", 0},
     {"no_reorder", 0},
     {"artificial", 0},
@@ -643,7 +652,8 @@ bool parser::is_gnu_namespace(unsigned ahead)
 
 /* [dcl.attr.grammar]/6: whether the attribute-scoped-token of the tokens
    ahead has the meaning of __attribute__ of its name: a gnu:: one, and
-   clang's always_inline and noinline by clang:: too */
+   clang's always_inline, noinline and exclude_from_explicit_instantiation
+   by clang:: too (the last is how a newer libc++ spells it) */
 bool parser::has_gnu_meaning(unsigned scope, unsigned name)
 {
     if (is_gnu_namespace(scope))
@@ -653,8 +663,12 @@ bool parser::has_gnu_meaning(unsigned scope, unsigned name)
     if (n != 5 || memcmp(space.data(), "clang", 5))
         return false;
     n = tokens.spelling(position + name, spelling.get());
-    return (n == 13 && !memcmp(spelling.data(), "always_inline", 13)) ||
-           (n == 8 && !memcmp(spelling.data(), "noinline", 8));
+    static const char *const clang[] = {"always_inline", "noinline",
+                                        "exclude_from_explicit_instantiation"};
+    for (const char *c : clang)
+        if (strlen(c) == n && !memcmp(spelling.data(), c, n))
+            return true;
+    return false;
 }
 
 /* whether analysis has a rule for the attribute named by the token ahead */
@@ -828,7 +842,7 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
 {
     /* (standard attributes without effect, or [[noreturn]]:
        leading_gnu_attributes) */
-    uint32_t standard = 0;
+    uint64_t standard = 0;
     if (n.is(syntax_kind::attribute_specifier) &&
         attributes_as_gnu(n, standard)) {
         g.flags |= standard;
@@ -966,6 +980,16 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
                     at, "ext.gnu",
                     "an enable_if attribute without two arguments where "
                     "not allowed");
+            }
+            if (enable_if_deferral_allowed &&
+                !constant_true_condition(at, condition)) {
+                diagnose_if_condition d;
+                d.at = at.first_token();
+                d.source = condition;
+                pending_enable_ifs.append(d);
+                enable_ifs_deferred++;
+                g.flags |= gnu_enable_if;
+                continue;
             }
             bool constant = false, value = false;
             VTRY(r, bool_constant_expression(at, condition, constant, value));
@@ -1415,6 +1439,9 @@ analysis_result semantic_analysis::enable_if_condition_terms(SyntaxElement e,
     bool valued = false, size_or_alignment = false;
     /* the operands converted to bool, a bit each */
     uint32_t boolean_operands = 0;
+    if (!e.is_token() && e.is(syntax_kind::postfix_expression) &&
+        e.size() >= 3 && e[1].is(preprocessing_op_or_punc::LEFT_PARENTHESIS))
+        return enable_if_call_terms(e);
     if (e.is(syntax_kind::primary_expression) && e.size() == 3 &&
         e[0].is(preprocessing_op_or_punc::LEFT_PARENTHESIS))
         return enable_if_condition_terms(e[1], boolean);
@@ -1468,9 +1495,17 @@ analysis_result semantic_analysis::enable_if_condition_terms(SyntaxElement e,
         bool integral = record.kind == type_kind::fundamental &&
                         fundamental_type_is_integral(record.fundamental);
         bool enumeration = record.kind == type_kind::enumeration;
-        if (m.entity &&
-            (entity_table[m.entity].kind == entity_kind::variable ||
-             entity_table[m.entity].kind == entity_kind::function)) {
+        uint32_t position = 0;
+        for (uint32_t i = 0; i < condition_parameter_count && m.entity; i++)
+            if (diagnose_if_parameters[condition_first_parameter + i] ==
+                m.entity)
+                position = i + 1;
+        if (position) {
+            term.kind = enable_if_term_kind::parameter;
+            term.value = position;
+        } else if (m.entity &&
+                   (entity_table[m.entity].kind == entity_kind::variable ||
+                    entity_table[m.entity].kind == entity_kind::function)) {
             term.kind = enable_if_term_kind::external;
             term.entity = m.entity;
         } else if (m.category == value_category::prvalue &&
@@ -1500,6 +1535,48 @@ analysis_result semantic_analysis::enable_if_condition_terms(SyntaxElement e,
         VTRY(r,
              enable_if_condition_terms(operands[i], boolean_operands >> i & 1));
     }
+    return analysis_result::well_formed;
+}
+
+/* [abi:expressions] cl <expression>+ E: a call of a function named, the
+   function the analysis chose, then the arguments as written */
+analysis_result semantic_analysis::enable_if_call_terms(SyntaxElement e)
+{
+    expression_meaning m;
+    unevaluated++;
+    analysis_result r = expression(e, m);
+    unevaluated--;
+    if (r != analysis_result::well_formed)
+        return r;
+    enable_if_term term, callee;
+    if (m.node && semantics[m.node].kind == semantic_kind::call) {
+        uint32_t named = semantics[m.node].a;
+        if (named && semantics[named].kind == semantic_kind::entity &&
+            entity_table[semantics[named].entity_a()].kind ==
+                entity_kind::function &&
+            !entity_table[semantics[named].entity_a()].nonstatic_member) {
+            term.kind = enable_if_term_kind::call;
+            callee.kind = enable_if_term_kind::external;
+            callee.entity = semantics[named].entity_a();
+        }
+    }
+    enable_if_terms.append(term);
+    if (term.kind != enable_if_term_kind::call)
+        return analysis_result::well_formed;
+    enable_if_terms.append(callee);
+    if (!e[2].is(preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
+        SyntaxElement list = e[2];
+        if (!list.is_token() && list.is(syntax_kind::initializer_list)) {
+            for (uint32_t i = 0; i < list.size(); i += 2) {
+                VTRY(one, enable_if_condition_terms(list[i], false));
+            }
+        } else {
+            VTRY(one, enable_if_condition_terms(list, false));
+        }
+    }
+    enable_if_term end;
+    end.kind = enable_if_term_kind::argument_end;
+    enable_if_terms.append(end);
     return analysis_result::well_formed;
 }
 
@@ -1598,10 +1675,11 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
 }
 
 analysis_result
-semantic_analysis::refuse_unapplied_attributes(SyntaxRef at, uint32_t flags,
+semantic_analysis::refuse_unapplied_attributes(SyntaxRef at, uint64_t flags,
                                                token_index section)
 {
-    const uint32_t unapplied = gnu_weak | gnu_used | gnu_section | gnu_packed |
+    const uint64_t unapplied = gnu_preserve_most | gnu_preserve_all | gnu_weak |
+                               gnu_used | gnu_section | gnu_packed |
                                gnu_aligned | gnu_mode | gnu_vector_size |
                                gnu_constructor | gnu_destructor | gnu_cleanup;
     if ((flags & unapplied) || section)
@@ -1619,7 +1697,7 @@ semantic_analysis::refuse_unapplied_leading_attributes(SyntaxRef declaration)
     for (uint32_t i = 0; i < leading_gnu_attributes(declaration); i++) {
         VTRY(r, gnu_attribute_specifier(declaration[i], g));
     }
-    uint32_t flags = g.flags;
+    uint64_t flags = g.flags;
     if (g.aligned)
         flags |= gnu_aligned;
     return refuse_unapplied_attributes(declaration, flags, g.section);

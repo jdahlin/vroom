@@ -304,6 +304,34 @@ struct visible_namespace {
 
 } // namespace
 
+/* the entity the member definition being analysed binds to name as its
+   template parameter, where class s's scope is searched; 0 if none.  A
+   member of the class of that name hides it ([temp.local]/7). */
+entity_index semantic_analysis::renamed_parameter(entity_index s, uint32_t name,
+                                                  lookup_filter filter) const
+{
+    for (const renamed_member_definition &d : renamed_member_definitions) {
+        /* (the current declaration is the definition, its
+           template-declaration or a part of it) */
+        if (d.member_of != s ||
+            current_declaration.first_token() >= d.definition.end_token() ||
+            current_declaration.end_token() <= d.definition.first_token())
+            continue;
+        entity_index own = declared_in(d.names, name, filter);
+        if (!own)
+            continue;
+        bool class_parameter = false;
+        for (uint32_t i = 0; i < d.parameter_count; i++)
+            if (entity_table[template_parameter_entities[d.class_parameters +
+                                                         i]]
+                    .name == name)
+                class_parameter = true;
+        if (class_parameter || !entity_table.find(s, name))
+            return own;
+    }
+    return 0;
+}
+
 /*
  * [basic.lookup.unqual]/1: "In all the cases listed in
  * [basic.lookup.unqual], the scopes are searched for a declaration in the
@@ -417,6 +445,10 @@ semantic_analysis::lookup_unqualified(uint32_t name, lookup_filter filter) const
                         entity_table[v.nominated].details().unknown_by);
             }
         } else if (entity_table[s].kind == entity_kind::class_type) {
+            if (entity_index own = renamed_parameter(s, name, filter)) {
+                found_also(r, own, s);
+                break;
+            }
             if (filter == lookup_filter::non_members) {
                 if (r.unknown || r.ambiguous || !s)
                     break;
@@ -425,7 +457,12 @@ semantic_analysis::lookup_unqualified(uint32_t name, lookup_filter filter) const
             /* [class.member.lookup]: a class scope's lookup includes its
                bases'; an ambiguous one finds nothing analysis uses */
             bool ambiguous = false;
-            entity_index e = class_member_lookup(s, name, ambiguous);
+            /* (the scope's own binding, a template-parameter's name
+               included: [temp.local]) */
+            require_complete(s);
+            entity_index e = entity_table.find(s, name);
+            if (!e)
+                e = base_member_lookup(s, name, ambiguous);
             /* (a member alias template named as a template of an
                enclosing scope, or of a base, in its own type-id) */
             if (e && locus && entity_table[e].enclosing == s &&

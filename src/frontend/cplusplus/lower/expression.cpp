@@ -4,6 +4,15 @@
 namespace cplusplus::lowering
 {
 
+/* [expr.const]/13: whether call n names an immediate function */
+bool c_lowering::calls_immediate_function(const semantic_node &n) const
+{
+    uint32_t callee = n.a;
+    while (callee && node(callee).kind == semantic_kind::conversion)
+        callee = node(callee).a;
+    return callee && node(callee).kind == semantic_kind::entity &&
+           analysis.entity_table[node(callee).entity_a()].immediate;
+}
 uint32_t c_lowering::expression(uint32_t index)
 {
     if (failure.what)
@@ -186,6 +195,10 @@ uint32_t c_lowering::expression(uint32_t index)
         /* [expr.const]/13: an immediate invocation is its value */
         if (n.evaluation == constness::constant)
             return constant(n);
+        if (calls_immediate_function(n))
+            return fail("an immediate invocation whose value is not kept "
+                        "as data",
+                        n.at);
         /* a class result returned by address that initializes no object:
            materialized ([class.temporary]/2) */
         if (!at_result_object && !is_glvalue(n) && built_in_place(n.type))

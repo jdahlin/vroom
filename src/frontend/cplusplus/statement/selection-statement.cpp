@@ -182,16 +182,18 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
            statement, otherwise the second substatement, if present, is a
            discarded statement." */
         bool constant = false;
+        /* (a declaration's: its converted value, [stmt.pre]/4, the
+           variable's initialization the statement's to keep) */
+        expression_meaning value = m;
         if (c == analysis_result::well_formed &&
             parts.condition.is(syntax_kind::condition)) {
-            current_scope = outer;
-            return not_supported_because(
-                n, "stmt.if",
-                "a constexpr if whose condition is a declaration");
+            value.node = semantics[m.node].b;
+            value.entity = 0;
+            value.evaluation = constness::unknown;
         }
         if (c == analysis_result::well_formed)
             result = worse(result, constant_expression(node_of(parts.condition),
-                                                       m, constant));
+                                                       value, constant));
         if (c == analysis_result::well_formed && !constant &&
             result == analysis_result::well_formed)
             result = ill_formed(node_of(parts.condition),
@@ -208,7 +210,17 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
                                    0, init);
             return worse(result, analysis_result::unsupported);
         }
-        bool taken = constant && m.value != 0;
+        bool taken = constant && value.value != 0;
+        /* (no call of the conversion at run time: the declaration, then the
+           value it gave, [impl.clang]) */
+        if (constant && result == analysis_result::well_formed &&
+            parts.condition.is(syntax_kind::condition)) {
+            const uint32_t folded = expression_node(
+                semantic_kind::constant, value, semantics[m.node].at);
+            semantics[folded].value = value.value;
+            semantics[folded].evaluation = constness::constant;
+            semantics[m.node].b = folded;
+        }
         /* "During the instantiation of an enclosing templated entity, if
            the condition is not value-dependent after its instantiation, the
            discarded substatement (if any) is not instantiated": it is

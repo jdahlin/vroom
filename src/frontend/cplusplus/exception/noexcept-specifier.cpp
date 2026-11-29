@@ -608,7 +608,7 @@ semantic_analysis::dynamic_exception_value(SyntaxRef n,
 exception_specification
 semantic_analysis::resolved_exceptions(exception_specification exceptions,
                                        qualified_type type,
-                                       uint32_t gnu_flags) const
+                                       uint64_t gnu_flags) const
 {
     if (exceptions.allows != exception_allowance::implicit)
         return exceptions;

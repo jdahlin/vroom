@@ -1225,6 +1225,18 @@ bool semantic_analysis::depends_on_parameter_from(qualified_type t,
            type_table[inner.unqualified()].kind == type_kind::rvalue_reference)
         inner = type_table[inner.unqualified()].operand;
     const struct type &r = type_table[inner.unqualified()];
+    /* (a function type's, as std::function<Node<T>()>'s argument: each of
+       its types so, [temp.arg.explicit]/7) */
+    if (r.kind == type_kind::function) {
+        if (depends_on_parameter_from(r.operand, from))
+            return true;
+        checked_span<const qualified_type> p =
+            type_table.parameters(inner.unqualified());
+        for (uint32_t i = 0; i < r.parameter_count; i++)
+            if (depends_on_parameter_from(p[i], from))
+                return true;
+        return false;
+    }
     if (r.kind == type_kind::dependent && r.entity &&
         entity_table[r.entity].kind == entity_kind::template_specialization &&
         entity_table[r.entity].instantiation) {
@@ -1787,10 +1799,40 @@ static token_index default_argument_start(SyntaxElement e)
     return e.first_token();
 }
 
-/* whether two non-type template-parameters are written with the same
-   tokens up to their default template-argument, naming a type that
-   depends on template parameters */
-bool semantic_analysis::same_dependent_parameter_type(SyntaxRef a, SyntaxRef b)
+/* the position of the parameter among template_parameter_entities[first ..
+   + count) that the token at names by itself (not as a member after "::",
+   "." or "->"), count when it names none */
+uint32_t semantic_analysis::parameter_position_named(token_index at,
+                                                     uint32_t first,
+                                                     uint32_t count) const
+{
+    if (tokens[at].kind != token_kind::identifier)
+        return count;
+    if (at > 0 && tokens[at - 1].kind == token_kind::operator_or_punctuator) {
+        preprocessing_op_or_punc op =
+            preprocessing_op_or_punc_primary(tokens[at - 1].op_or_punc);
+        if (op == preprocessing_op_or_punc::COLON_COLON ||
+            op == preprocessing_op_or_punc::DOT ||
+            op == preprocessing_op_or_punc::ARROW)
+            return count;
+    }
+    uint32_t name = tokens.identifier(at);
+    for (uint32_t i = 0; i < count; i++)
+        if (entity_table[template_parameter_entities[first + i]].name == name)
+            return i;
+    return count;
+}
+
+/* [temp.over.link]/5: whether two non-type template-parameters, of the
+   heads template_parameter_entities[first ..] and [other_first ..], are
+   written with the same tokens up to their default template-argument, each
+   head's own parameter names standing for the other's at the same position
+   ([temp.over.link]/6: the names do not matter), naming a type that depends
+   on template parameters */
+bool semantic_analysis::same_dependent_parameter_type(SyntaxRef a, SyntaxRef b,
+                                                      uint32_t first,
+                                                      uint32_t other_first,
+                                                      uint32_t count)
 {
     template_parameter_parts x, y;
     if (!template_parameter_form(a, x) || !template_parameter_form(b, y))
@@ -1803,9 +1845,14 @@ bool semantic_analysis::same_dependent_parameter_type(SyntaxRef a, SyntaxRef b)
         eb = default_argument_start(y.default_argument) - 1;
     if (ea - a.first_token() != eb - b.first_token())
         return false;
-    for (uint32_t i = 0; i < ea - a.first_token(); i++)
-        if (!same_token_spelling(a.first_token() + i, b.first_token() + i))
+    for (uint32_t i = 0; i < ea - a.first_token(); i++) {
+        token_index p = a.first_token() + i, q = b.first_token() + i;
+        uint32_t k = parameter_position_named(p, first, count);
+        if (k != parameter_position_named(q, other_first, count))
             return false;
+        if (k == count && !same_token_spelling(p, q))
+            return false;
+    }
     return ea > a.first_token();
 }
 
@@ -1953,7 +2000,8 @@ bool semantic_analysis::same_template_parameters(uint32_t first,
                    spelling is not judged */
                 if (!same_dependent_parameter_type(
                         template_parameter_nodes[first + i],
-                        template_parameter_nodes[other_first + i]))
+                        template_parameter_nodes[other_first + i], first,
+                        other_first, count))
                     return false;
             } else if (a.type.cv() != b.type.cv() ||
                        at != own_type_parameter_position(b.type, b.enclosing,

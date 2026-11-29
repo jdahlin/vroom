@@ -650,7 +650,7 @@ semantic_analysis::function_explicit_instantiation(SyntaxRef n, SyntaxRef d,
     for (uint32_t i = 0; i < lead; i++) {
         VTRY(a, gnu_attribute_specifier(d[i], written));
     }
-    uint32_t visibility = (s.gnu_flags | written.flags) & gnu_visibility_flags;
+    uint64_t visibility = (s.gnu_flags | written.flags) & gnu_visibility_flags;
     if (visibility) {
         entity_table[e].gnu_flags &= ~gnu_visibility_flags;
         entity_table[e].gnu_flags |= visibility;
@@ -886,7 +886,12 @@ semantic_analysis::variable_specialization(SyntaxRef n, SyntaxRef inner,
     instantiations.at_index(index).explicit_specialization = true;
     variable_instantiating = index + 1;
     declarator_template_id = true;
-    r = simple_declaration(inner);
+    {
+        /* [temp.expl.spec]: its name is the template-id, so a placeholder
+           type's ([dcl.spec.auto]) is deduced as a variable's */
+        scoped_value<bool> of_specialization(specialization_declarator, true);
+        r = simple_declaration(inner);
+    }
     declarator_template_id = false;
     variable_instantiating = 0;
     if (r != analysis_result::well_formed)
@@ -1325,7 +1330,7 @@ analysis_result semantic_analysis::named_specialization(
     /* [ext:gnu_attributes] a specialization's own symbol may carry
        visibility, abi_tag and exclude_from_explicit_instantiation
        (libc++'s _LIBCPP_HIDE_FROM_ABI); they are the specialization's */
-    uint32_t symbol_flags = 0;
+    uint64_t symbol_flags = 0;
     token_index symbol_abi_tag = 0;
     if (specialization) {
         symbol_flags = (s.gnu_flags | m.gnu_flags) &
@@ -2094,6 +2099,10 @@ semantic_analysis::explicitly_instantiated(entity_index f) const
        among them (an implicitly-declared one is defined where used,
        [class.default.ctor]/4) */
     if (x.implicit)
+        return instantiation_kind::none;
+    /* /10: a member template is not instantiated with its class, so its
+       specializations are implicit ones */
+    if (x.instantiation)
         return instantiation_kind::none;
     for (entity_index c = x.enclosing;
          c && entity_table[c].kind == entity_kind::class_type;
