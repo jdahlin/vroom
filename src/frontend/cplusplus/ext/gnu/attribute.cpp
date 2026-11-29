@@ -934,6 +934,16 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
                     "an enable_if attribute without two arguments where "
                     "not allowed");
             }
+            if (enable_if_deferral_allowed &&
+                !constant_true_condition(at, condition)) {
+                diagnose_if_condition d;
+                d.at = at.first_token();
+                d.source = condition;
+                pending_enable_ifs.append(d);
+                enable_ifs_deferred++;
+                g.flags |= gnu_enable_if;
+                continue;
+            }
             bool constant = false, value = false;
             VTRY(r, bool_constant_expression(at, condition, constant, value));
             if (!constant || !value)
@@ -1345,6 +1355,9 @@ analysis_result semantic_analysis::enable_if_condition_terms(SyntaxElement e,
     bool valued = false, size_or_alignment = false;
     /* the operands converted to bool, a bit each */
     uint32_t boolean_operands = 0;
+    if (!e.is_token() && e.is(syntax_kind::postfix_expression) &&
+        e.size() >= 3 && e[1].is(preprocessing_op_or_punc::LEFT_PARENTHESIS))
+        return enable_if_call_terms(e);
     if (e.is(syntax_kind::primary_expression) && e.size() == 3 &&
         e[0].is(preprocessing_op_or_punc::LEFT_PARENTHESIS))
         return enable_if_condition_terms(e[1], boolean);
@@ -1398,9 +1411,17 @@ analysis_result semantic_analysis::enable_if_condition_terms(SyntaxElement e,
         bool integral = record.kind == type_kind::fundamental &&
                         fundamental_type_is_integral(record.fundamental);
         bool enumeration = record.kind == type_kind::enumeration;
-        if (m.entity &&
-            (entity_table[m.entity].kind == entity_kind::variable ||
-             entity_table[m.entity].kind == entity_kind::function)) {
+        uint32_t position = 0;
+        for (uint32_t i = 0; i < condition_parameter_count && m.entity; i++)
+            if (diagnose_if_parameters[condition_first_parameter + i] ==
+                m.entity)
+                position = i + 1;
+        if (position) {
+            term.kind = enable_if_term_kind::parameter;
+            term.value = position;
+        } else if (m.entity &&
+                   (entity_table[m.entity].kind == entity_kind::variable ||
+                    entity_table[m.entity].kind == entity_kind::function)) {
             term.kind = enable_if_term_kind::external;
             term.entity = m.entity;
         } else if (m.category == value_category::prvalue &&
@@ -1430,6 +1451,48 @@ analysis_result semantic_analysis::enable_if_condition_terms(SyntaxElement e,
         VTRY(r,
              enable_if_condition_terms(operands[i], boolean_operands >> i & 1));
     }
+    return analysis_result::well_formed;
+}
+
+/* [abi:expressions] cl <expression>+ E: a call of a function named, the
+   function the analysis chose, then the arguments as written */
+analysis_result semantic_analysis::enable_if_call_terms(SyntaxElement e)
+{
+    expression_meaning m;
+    unevaluated++;
+    analysis_result r = expression(e, m);
+    unevaluated--;
+    if (r != analysis_result::well_formed)
+        return r;
+    enable_if_term term, callee;
+    if (m.node && semantics[m.node].kind == semantic_kind::call) {
+        uint32_t named = semantics[m.node].a;
+        if (named && semantics[named].kind == semantic_kind::entity &&
+            entity_table[semantics[named].entity_a()].kind ==
+                entity_kind::function &&
+            !entity_table[semantics[named].entity_a()].nonstatic_member) {
+            term.kind = enable_if_term_kind::call;
+            callee.kind = enable_if_term_kind::external;
+            callee.entity = semantics[named].entity_a();
+        }
+    }
+    enable_if_terms.append(term);
+    if (term.kind != enable_if_term_kind::call)
+        return analysis_result::well_formed;
+    enable_if_terms.append(callee);
+    if (!e[2].is(preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
+        SyntaxElement list = e[2];
+        if (!list.is_token() && list.is(syntax_kind::initializer_list)) {
+            for (uint32_t i = 0; i < list.size(); i += 2) {
+                VTRY(one, enable_if_condition_terms(list[i], false));
+            }
+        } else {
+            VTRY(one, enable_if_condition_terms(list, false));
+        }
+    }
+    enable_if_term end;
+    end.kind = enable_if_term_kind::argument_end;
+    enable_if_terms.append(end);
     return analysis_result::well_formed;
 }
 

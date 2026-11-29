@@ -3049,34 +3049,7 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
             argument_nodes.append(e.node);
             continue;
         }
-        promote_enumeration(e);
-        fundamental_type passed = fundamental_of(e.type);
-        if (passed == fundamental_type::void_)
-            return ill_formed(n,
-                              "an argument passed for an ellipsis shall have "
-                              "arithmetic, enumeration, pointer, "
-                              "pointer-to-member, or class type",
-                              "expr.call");
-        if (passed == fundamental_type::none && !is_pointer(e.type))
-            return not_supported_because(
-                n, "expr.call", "an ellipsis argument of an unhandled type");
-        if (passed == fundamental_type::std_nullptr_t) {
-            /* "An argument that has type cv std::nullptr_t is converted to
-               type void*" */
-            qualified_type v = qualified_type::make(
-                type_table.fundamental(fundamental_type::void_), cv_none);
-            e.type = qualified_type::make(type_table.pointer_to(v), cv_none);
-            converted(e, conversion_kind::null_pointer);
-        } else if (passed == fundamental_type::float_) {
-            /* "If the argument has integral or enumeration type that is
-               subject to the integral promotions, or a floating-point type
-               that is subject to the floating-point promotion, the value of
-               the argument is converted to the promoted type before the
-               call." ([conv.fpprom]: float to double) */
-            convert_arithmetic(e, fundamental_type::double_);
-        } else {
-            promote(e);
-        }
+        VTRY(passed, ellipsis_argument(n, e));
         argument_nodes.append(e.node);
     }
     /* [expr.call]/7: "If there is no corresponding argument, the default
@@ -3183,6 +3156,42 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
     semantics.set_list(m.node, argument_nodes.data(), argument_nodes.size());
     if (called && entity_table[called].immediate)
         return immediate_invocation(n, m);
+    return analysis_result::well_formed;
+}
+
+/* [expr.call]/12 of the argument m passed for an ellipsis, after the lvalue
+   conversions: its type checked and promoted */
+analysis_result semantic_analysis::ellipsis_argument(SyntaxRef n,
+                                                     expression_meaning &e)
+{
+    promote_enumeration(e);
+    fundamental_type passed = fundamental_of(e.type);
+    if (passed == fundamental_type::void_)
+        return ill_formed(n,
+                          "an argument passed for an ellipsis shall have "
+                          "arithmetic, enumeration, pointer, "
+                          "pointer-to-member, or class type",
+                          "expr.call");
+    if (passed == fundamental_type::none && !is_pointer(e.type))
+        return not_supported_because(
+            n, "expr.call", "an ellipsis argument of an unhandled type");
+    if (passed == fundamental_type::std_nullptr_t) {
+        /* "An argument that has type cv std::nullptr_t is converted to
+           type void*" */
+        qualified_type v = qualified_type::make(
+            type_table.fundamental(fundamental_type::void_), cv_none);
+        e.type = qualified_type::make(type_table.pointer_to(v), cv_none);
+        converted(e, conversion_kind::null_pointer);
+    } else if (passed == fundamental_type::float_) {
+        /* "If the argument has integral or enumeration type that is
+           subject to the integral promotions, or a floating-point type
+           that is subject to the floating-point promotion, the value of
+           the argument is converted to the promoted type before the
+           call." ([conv.fpprom]: float to double) */
+        convert_arithmetic(e, fundamental_type::double_);
+    } else {
+        promote(e);
+    }
     return analysis_result::well_formed;
 }
 

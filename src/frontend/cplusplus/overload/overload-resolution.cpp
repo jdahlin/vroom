@@ -694,6 +694,15 @@ analysis_result semantic_analysis::best_viable_function(
             else if (a.kind == sequence::form::unknown)
                 v = viability::unknown;
         }
+        if (v == viability::viable && c.function && !c.template_index &&
+            (entity_table[c.function].gnu_flags & gnu_enable_if)) {
+            condition_answer answer =
+                enable_if_answer(at, c.function, c.type, arguments);
+            if (answer == condition_answer::fails)
+                v = viability::not_viable;
+            else if (answer == condition_answer::unknown)
+                v = viability::unknown;
+        }
         if (assumed && v != viability::not_viable)
             return not_supported_because(
                 at, "dcl.fct.default",

@@ -620,6 +620,12 @@ enum class enable_if_term_kind : uint8_t {
     prefix_operator,
     binary_operator,
     conditional,
+    /* a call: its function (an external term), then argument_end's
+       arguments */
+    call,
+    argument_end,
+    /* the function's parameter at value (from 1) */
+    parameter,
     /* a form whose mangling is not written: no symbol */
     unmangled
 };
@@ -640,6 +646,10 @@ struct enable_if_condition {
     uint32_t previous = 0;
     uint32_t first = 0, count = 0;
 };
+
+/* what a condition on a call's arguments evaluates to: unknown where the
+   evaluator cannot tell */
+enum class condition_answer : uint8_t { holds, fails, unknown };
 
 /*
  * The members of an entity that few entities set (under 2% of a large
@@ -4049,6 +4059,11 @@ class semantic_analysis
     /* clang's enable_if accepted: in a constructor template's declarator
        (constructor_template_declarator) */
     bool enable_if_allowed = false;
+    /* a constructor's declarator, where a condition that is not constant
+       true waits for the parameters (enable_if_deferred), and how many did
+       in the declaration analysed */
+    bool enable_if_deferral_allowed = false;
+    uint32_t enable_ifs_deferred = 0;
     /* construct() is called for a base class subobject, which may be of an
        abstract class ([class.abstract]/2) */
     bool constructing_base = false;
@@ -4828,6 +4843,7 @@ class semantic_analysis
        function-to-pointer conversions of an operand that is to be a
        prvalue */
     analysis_result operand_value(SyntaxRef at, expression_meaning &m);
+    analysis_result ellipsis_argument(SyntaxRef n, expression_meaning &e);
     /* [conv.prom] */
     void promote(expression_meaning &m);
     /* the type the integral prvalue m promotes to (its own type when no
@@ -5263,8 +5279,10 @@ class semantic_analysis
     /* [impl.clang] diagnose_if: whether the condition is a constant
        expression with the value true when the parameters have the values of
        the arguments (diagnose_if_call) */
-    bool diagnose_if_holds(uint32_t condition, const entity_index *parameters,
-                           size_t parameter_count, const uint32_t *arguments);
+    condition_answer condition_with_arguments(uint32_t condition,
+                                              const entity_index *parameters,
+                                              size_t parameter_count,
+                                              const uint32_t *arguments);
     bool function_pointer_type(qualified_type t) const;
     constness evaluate_object(constant_evaluation &state, uint32_t node,
                               uint32_t &object);
@@ -8501,6 +8519,26 @@ class semantic_analysis
     owned_array<diagnose_if_condition> pending_diagnose_ifs;
     owned_array<diagnose_if_condition> diagnose_ifs;
     owned_array<entity_index> diagnose_if_parameters;
+    /* [ext:clang_enable_if] the conditions of constructors that are not
+       constant true, written, analysed and keeping their parameters as
+       diagnose_if's are; condition 0 where analysis could not */
+    owned_array<diagnose_if_condition> pending_enable_ifs;
+    owned_array<diagnose_if_condition> enable_ifs_by_call;
+    /* chain, where not null, has the condition's mangling added */
+    bool analyse_with_parameters(SyntaxRef declaration,
+                                 diagnose_if_condition &d, entity_index e,
+                                 uint32_t *chain);
+    /* while the terms of a condition on parameters are made: the first of
+       its parameters in diagnose_if_parameters and their count */
+    uint32_t condition_first_parameter = 0, condition_parameter_count = 0;
+    analysis_result enable_if_call_terms(SyntaxElement e);
+    void enable_if_declared(SyntaxRef declaration, entity_index e);
+    bool constant_true_condition(SyntaxRef at, SyntaxElement condition);
+    /* whether the conditions of the constructor f hold for the arguments,
+       converted to the parameter types of function */
+    condition_answer
+    enable_if_answer(SyntaxRef at, entity_index f, qualified_type function,
+                     const owned_array<expression_meaning> &arguments);
     bool plain_string_token(token_index t, owned_buffer &text) const;
     analysis_result diagnose_if_attribute(SyntaxRef at, SyntaxElement a,
                                           uint32_t count);
