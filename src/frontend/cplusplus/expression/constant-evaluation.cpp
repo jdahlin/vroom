@@ -2182,15 +2182,14 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         if (k != increment_kind::pre_increment &&
             k != increment_kind::pre_decrement)
             return CONST_UNKNOWN;
-        /* the operand evaluated again for its object: only one whose
-           evaluation has no side effect */
-        if (semantics[x.a].kind != semantic_kind::entity)
-            return CONST_UNKNOWN;
+        /* [expr.pre.incr]/1: the result is the updated operand, the lvalue
+           the increment's evaluation wrote */
         constant_value updated;
         c = evaluate_node(state, node, updated);
         if (c != constness::constant)
             return c;
-        return evaluate_object(state, x.a, object);
+        object = state.incremented;
+        return constness::constant;
     }
     case semantic_kind::comma: {
         /* [expr.ref]/6.1: the object expression of a static data member's
@@ -3790,6 +3789,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         constant_value old = place_value(state, object);
         if (old.kind == constant_value_kind::none)
             return undefined_value(state);
+        state.incremented = object;
         increment_kind k = static_cast<increment_kind>(x.op);
         if (pointer) {
             /* [expr.pre.incr]/1: the pointer moved by one element
