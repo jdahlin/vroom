@@ -207,8 +207,9 @@ static _Atomic uint32_t pp_include_answer_count;
 /* a new build: forget every include answer (pp.h) */
 void pp_include_cache_flush(void)
 {
-    for (auto &entry : pp_include_answer_table)
-        atomic_store_explicit(&entry, NULL, memory_order_release);
+    for (size_t i = 0; i < (1u << PP_INCLUDE_ANSWER_TABLE_BITS); i++)
+        atomic_store_explicit(&pp_include_answer_table[i], NULL,
+                              memory_order_release);
     atomic_store(&pp_include_answer_count, 0);
 }
 

@@ -594,8 +594,8 @@ static void lex_tables_init(void)
         LEX_TOKEN_SLASH,
     };
 
-    for (auto &c : lex_fast_class_table)
-        c = LEX_FAST_SLOW;
+    for (int c = 0; c < 256; c++)
+        lex_fast_class_table[c] = LEX_FAST_SLOW;
     for (int c = 0; c < 256; c++)
         if (lex_identifier_byte_table[c])
             lex_fast_class_table[c] =
@@ -610,10 +610,10 @@ static void lex_tables_init(void)
         lex_punctuator_table[i + 1]['\\'] |=
             LEX_PUNCTUATOR_SLOW; /* maybe a splice */
     }
-    for (auto entry : two)
-        lex_punctuator_table[lex_punctuator_row_table[(uint8_t)entry.a]]
-                            [(uint8_t)entry.b] =
-                                (uint16_t)(entry.kind | 2 << 8);
+    for (unsigned i = 0; i < sizeof(two) / sizeof(two[0]); i++)
+        lex_punctuator_table[lex_punctuator_row_table[(uint8_t)two[i].a]]
+                            [(uint8_t)two[i].b] =
+                                (uint16_t)(two[i].kind | 2 << 8);
     /* three-character forms: decided by the third character */
     lex_punctuator_table[lex_punctuator_row_table['<']]['<'] |=
         LEX_PUNCTUATOR_ALTERNATIVE;
@@ -719,8 +719,8 @@ static bool lex_character_is_c11_identifier(uint32_t c, bool first)
         return false;
     if (c >= 0x10000)
         return c <= 0xeffff && (c & 0xffff) <= 0xfffd;
-    for (auto entry : r)
-        if (c >= entry[0] && c <= entry[1])
+    for (unsigned i = 0; i < sizeof(r) / sizeof(r[0]); i++)
+        if (c >= r[i][0] && c <= r[i][1])
             return true;
     return false;
 }
@@ -1233,9 +1233,9 @@ static uint32_t lex_tokenize_mode(const char *s, size_t n, lex_token *out,
                 disp[c] = c >= 0x80                      ? &&l_high
                           : lex_identifier_byte_table[c] ? &&l_ident
                                                          : &&l_other;
-            for (auto entry : map)
-                for (const char *c = entry.chars; *c; c++)
-                    disp[(uint8_t)*c] = entry.label;
+            for (unsigned i = 0; i < sizeof(map) / sizeof(map[0]); i++)
+                for (const char *c = map[i].chars; *c; c++)
+                    disp[(uint8_t)*c] = map[i].label;
             atomic_store_explicit((_Atomic(const void *) *)&disp[0], &&l_nul,
                                   memory_order_release);
         }
@@ -2269,8 +2269,8 @@ const lex_file *(*lex_file_get_hook)(const char *path, size_t len);
  * again.  Old entries are not freed, so pointers into them stay valid. */
 void lex_cache_flush(void)
 {
-    for (auto &entry : lex_cache_table)
-        atomic_store_explicit(&entry, NULL, memory_order_release);
+    for (size_t i = 0; i < (1u << LEX_CACHE_TABLE_BITS); i++)
+        atomic_store_explicit(&lex_cache_table[i], NULL, memory_order_release);
 }
 
 const lex_file *lex_file_get(const char *path, size_t len)

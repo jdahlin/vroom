@@ -140,7 +140,9 @@ VPRIV void pp_line_marker_builtin_count(pp *p)
 
     if (p->marker_predefine_count)
         return;
-    for (auto pg : p->macro_directory) {
+    for (uint32_t d = 0; d < PP_MACRO_DIRECTORY_SIZE; d++) {
+        const uintptr_t *pg = p->macro_directory[d];
+
         for (uint32_t k = 0; pg && k < PP_MACRO_PAGE_SIZE; k++) {
             const pp_macro *m = (const pp_macro *)(pg[k] & ~(uintptr_t)1);
 
