@@ -92,6 +92,10 @@ relative to it); `TODO.md` stays at the top.
 - `RESEARCH-refactoring-tools.md`: the tools for those rewrites, tried here
   (clang-tidy -fix, Transformer, ast-grep, ...), what to write, the frame
   every rewrite runs in.
+- `RESEARCH-std-freestanding.md`: which C++ library headers vcc's own code
+  may use (header-only, non-allocating; `bench/std-headers.py`), what each
+  replaces, its cost (memory, atomics, start-up, link) and vcc's front end
+  on it.
 - `RESEARCH-cxx-performance.md`: the C++ front end's speed: instructions and
   heap calls per token against clang and vcc's C front end, where they go
   (a profile, three findings), how the fastest compilers write their source,
