@@ -156,6 +156,23 @@ namespace vir { struct Function; }.  Symbols change only by vir:: and
 the map's renames, which the check verifies." \
 	"custom-module-namespace-function,custom-module-namespace-type,readability-identifier-naming"
 
+step namespace obj \
+	"Put the in-memory object in namespace obj; its types in CamelCase" \
+	"The module's names move from a prefix to a namespace the compiler
+checks, and its types become CamelCase (PLAN-cxx-style 2.1).  The ELF,
+COFF and Mach-O writers and the fixups are parts of it and move with it.
+Symbols change only by obj:: and the map's renames, which the check
+verifies." \
+	"custom-module-namespace-function,custom-module-namespace-type,readability-identifier-naming"
+
+step namespace lex \
+	"Put the lexer in namespace lex; its types in CamelCase" \
+	"The lexer's names move from the prefix lex_ to a namespace the
+compiler checks, types in CamelCase (PLAN-cxx-style 2.1).  The header the
+assembly includes stays global.  Symbols change only by lex:: and the
+map's renames, which the check verifies." \
+	"custom-module-namespace-function,custom-module-namespace-type,readability-identifier-naming"
+
 # if/else changes the compiler's inlining, so no symbol comparison; the outputs
 # still must be identical
 NOSYM=1 step rewrite conditional-to-if \

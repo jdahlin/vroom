@@ -163,28 +163,31 @@ merged.
 
 ## 4. Steps
 
-### Status (2026-11-28)
+### Status (2026-11-29)
 
 The migrations are a replayable list, `src/tools/refactor/migrate.sh`:
-each step is one commit with its reason, made by `bench/refactor.py`
-(rewrite, format, check against HEAD's build, commit) or a hand patch in
-`src/tools/refactor/patches/`.  After a rebase it is rerun from main, not
-merged.  The rules clang-tidy lacks are `vcc-rewrite`
-(`src/tools/refactor/vcc-rewrite.cpp`, LibTooling): `redundant-typedef`,
-`typedef-to-using`, `struct-spelling`, `conditional-to-if`, `list-decls`,
-`rename`; `namespace.py` builds a module's rename map and wraps its files.
+each step is one commit with its reason and its checks, made by
+`bench/refactor.py` (rewrite, format, check against HEAD's build,
+enforce, commit) or a hand patch in `src/tools/refactor/patches/`.  After a
+rebase it is rerun from main, not merged.
 
-| Step | In migrate.sh | Status |
-|---|---|---|
-| C1 check | `.clang-tidy`, `bench/cxx-lint.py` | written; no baseline yet, not in CI |
-| C2 nullptr | `tidy modernize-use-nullptr` | passes: 414 files |
-| C2 named casts | `tidy google-readability-casting` | passed alone; the casts it cannot classify are listed |
-| C3 typedefs | `rewrite redundant-typedef`, `rewrite typedef-to-using` | passes |
-| C3 enum class | | not started |
-| C4 conditional operator | `rewrite conditional-to-if` | returns and assignments; ~4,500 other uses listed |
-| struct spelling | `rewrite struct-spelling` | passed alone |
-| C5/C6 namespaces | `namespace ld`, `namespace vir` | both pass alone (symbols equal after the map and the namespace); the other modules next |
-| C7 C idioms | | not started |
+All 15 steps replay on main (870d45d09): patches 01-05, nullptr,
+redundant typedefs, using, named casts, struct spelling, namespaces `ld`,
+`driver`, `vccd`, `vir`, conditional operator.  On the result: the vcc
+suites at -O1, -O2, -O3, cxx-run, vccd-test, common-test, fuzz-regress,
+vas-obj, vlink-opts, vir-test, the file-by-file build, cplusplus-check and
+cxx-lint pass; vpp's instruction count over 400 test files is unchanged at
+-O0 and -O2.  Not run: kernel parity and boot, the CI containers, Windows,
+arm64 hosts, `vbench.py gate`.
+
+| Plan step | Status |
+|---|---|
+| C1 check | `.clang-tidy`, `bench/cxx-lint.py`, baseline written by the migration; in `ci/premerge.sh generic`, not yet run in CI |
+| C2 nullptr, named casts | done (what the casts leave: macros, pointer puns, `(void)x`) |
+| C3 typedefs / enum class | typedefs done; `enum class` not started |
+| C4 conditional operator | done where it cannot reorder evaluation; the rest listed |
+| C5/C6 namespaces | `ld`, `driver`, `vccd`, `vir`; others next |
+| C7 C idioms | not started; no struct-spelling check yet |
 
 Bugs in the tools found on this tree, each with what handles it:
 modernize-use-using's overlapping edits on `typedef struct X {...} X` and
