@@ -151,31 +151,13 @@ analysis_result semantic_analysis::assignment(SyntaxRef n,
             if (found.entity && !found.ambiguous && !found.unknown) {
                 owned_array<entity_index> candidates;
                 overload_set(found.entity, candidates);
-                bool others = false, declared_copy = false;
-                bool declared_move = false;
-                for (entity_index f : candidates) {
-                    if (copy_assignment_operator(f, c))
-                        declared_copy = true;
-                    else if (move_assignment_operator(f, c))
-                        declared_move = true;
-                    else
-                        others = true;
-                }
-                /* a class whose copy assignment operator is an entity
-                   (declared, or the implicit one, not trivial), as its
-                   defaulted move one if it has one, has no candidate
-                   beside them ([class.copy.assign]/2, /4): overload
-                   resolution takes the list as the argument */
-                if (others && declared_copy &&
-                    (declared_move ||
-                     !entity_table[c].defaulted_move_assignment))
-                    return braced_assignment(n, op, left, m);
-                if (others)
-                    return not_supported_because(
-                        n, "over.match.oper",
-                        "a braced assignment to a class with other "
-                        "assignment operators and an implicit or defaulted "
-                        "one");
+                /* the implicit and defaulted ones are candidates with
+                   no entity: overload resolution decides them, or says
+                   it cannot (class.copy.assign) */
+                for (entity_index f : candidates)
+                    if (!copy_assignment_operator(f, c) &&
+                        !move_assignment_operator(f, c))
+                        return braced_assignment(n, op, left, m);
             }
         }
         /* [impl.clang] a scalar's E1 op= {v} is E1 op= T{v}, T the left

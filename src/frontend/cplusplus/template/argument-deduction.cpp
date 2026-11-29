@@ -1034,25 +1034,39 @@ analysis_result semantic_analysis::deduce_from_call(
        function template parameter type.  Each deduction deduces template
        arguments for subsequent positions in the template parameter packs
        expanded by the function parameter pack." */
-    uint32_t fixed = f.parameter_count;
-    if (fixed && type_table[parameters[fixed - 1].unqualified()].kind ==
+    /* [temp.deduct.call]/1: "When a function parameter pack appears in a
+       non-deduced context ([temp.deduct.type]), the type of that pack is
+       never deduced", as one before the last parameter does
+       ([temp.deduct.type]/5.7): with no template arguments written, it is
+       empty and takes no argument */
+    owned_array<qualified_type> list;
+    bool inner_pack = false;
+    for (uint32_t i = 0; i < f.parameter_count; i++) {
+        if (i + 1 < f.parameter_count &&
+            type_table[parameters[i].unqualified()].kind ==
+                type_kind::pack_expansion) {
+            inner_pack = true;
+            continue;
+        }
+        list.append(parameters[i]);
+    }
+    uint32_t parameter_count = static_cast<uint32_t>(list.size());
+    uint32_t fixed = parameter_count;
+    if (fixed && type_table[list[fixed - 1].unqualified()].kind ==
                      type_kind::pack_expansion)
         fixed--;
-    /* a function parameter pack before the last parameter is a
-       non-deduced context ([temp.deduct.type]/11): not analysed */
-    for (uint32_t i = 0; i + 1 < fixed; i++)
-        if (type_table[parameters[i].unqualified()].kind ==
-            type_kind::pack_expansion)
-            return not_supported_because(at, "temp.deduct.call",
-                                         "a function parameter pack not last");
+    if (inner_pack &&
+        (!deduced.empty() || f.variadic || fixed != parameter_count))
+        return not_supported_because(at, "temp.deduct.call",
+                                     "a function parameter pack not last");
     /* [dcl.fct]/3's ellipsis: the arguments after the parameters match
        it, and deduce nothing ([temp.deduct.call]/1 for each parameter) */
-    if (f.variadic && fixed != f.parameter_count)
+    if (f.variadic && fixed != parameter_count)
         return not_supported_because(at, "temp.deduct.call",
                                      "a function pack before the end of a "
                                      "variadic function's parameters");
     if (count + ft.default_arguments < fixed ||
-        (fixed == f.parameter_count && count > fixed && !f.variadic)) {
+        (fixed == parameter_count && count > fixed && !f.variadic)) {
         /* [over.match.viable]/2: a template of another number of
            parameters, less those with a default argument, cannot be
            called with these arguments */
@@ -1088,10 +1102,10 @@ analysis_result semantic_analysis::deduce_from_call(
             later_pack || template_parameter_is_pack(ft.first_parameter + i);
     /* ... or its elements number the call's arguments: the pack is
        the specified ones, and none is left to extend it by */
-    bool pack_covered = fixed != f.parameter_count && !f.variadic &&
+    bool pack_covered = fixed != parameter_count && !f.variadic &&
                         count >= fixed && count - fixed == specified - pack;
     if (specified > pack &&
-        (fixed == f.parameter_count || later_pack || pack_covered))
+        (fixed == parameter_count || later_pack || pack_covered))
         given = pack;
     if (given > ft.parameter_count || given > pack)
         return not_supported_because(
@@ -1131,9 +1145,9 @@ analysis_result semantic_analysis::deduce_from_call(
         /* (the arguments past the parameters are the trailing pack's) */
         qualified_type p;
         if (i < fixed)
-            p = parameters[i];
+            p = list[i];
         else
-            p = type_table[parameters[fixed].unqualified()].operand;
+            p = type_table[list[fixed].unqualified()].operand;
         /* /7: "Implicit conversions will be performed on a function
            argument to convert it to the type of the corresponding function
            parameter if the parameter type contains no template-parameters
