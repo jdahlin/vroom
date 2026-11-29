@@ -36,6 +36,36 @@ qualified_type semantic_analysis::placeholder_type(bool decltype_auto,
         cv_none);
 }
 
+/* (the two low bits 3, which no auto has: the template-name above them) */
+qualified_type
+semantic_analysis::class_placeholder_type(entity_index named_template)
+{
+    uint32_t which = named_template.index() << 2 | 3;
+    return qualified_type::make(
+        type_table.of_entity(type_kind::placeholder, entity_index{which}),
+        cv_none);
+}
+
+entity_index
+semantic_analysis::placeholder_class_template(qualified_type t) const
+{
+    const struct type &r = type_table[t.unqualified()];
+    if (r.kind != type_kind::placeholder || (r.entity.index() & 3) != 3)
+        return 0;
+    return entity_index{r.entity.index() >> 2};
+}
+
+bool semantic_analysis::specializes_placeholder_template(
+    entity_index named_template, qualified_type deduced)
+{
+    const struct type &r = type_table[deduced.unqualified()];
+    if (r.kind != type_kind::class_type ||
+        !entity_table[r.entity].instantiation)
+        return false;
+    template_ref named = class_template_for_deduction(named_template);
+    return named && class_template_of(r.entity) == named;
+}
+
 bool semantic_analysis::contains_placeholder(qualified_type t,
                                              bool *decltype_auto,
                                              entity_index *named_concept) const
@@ -45,8 +75,11 @@ bool semantic_analysis::contains_placeholder(qualified_type t,
     case type_kind::placeholder:
         if (decltype_auto)
             *decltype_auto = (r.entity.index() & 3) == 2;
-        if (named_concept)
+        if (named_concept) {
             *named_concept = entity_index{r.entity.index() >> 2};
+            if ((r.entity.index() & 3) == 3)
+                *named_concept = 0;
+        }
         return true;
     case type_kind::pointer:
     case type_kind::lvalue_reference:
@@ -324,6 +357,15 @@ analysis_result semantic_analysis::deduce_placeholder(
             at, "dcl.type.auto.deduct",
             "an initializer type the placeholder is not deduced from");
     replacement = values[0].type;
+    /* [dcl.type.class.deduct]: deduced as for auto, which is right only
+       where the initializer is a specialization of the template already;
+       anything else needs the guides ([over.match.class.deduct]) */
+    if (entity_index template_name = placeholder_class_template(declared)) {
+        if (!specializes_placeholder_template(template_name, replacement))
+            return not_supported_because(
+                at, "dcl.type.class.deduct",
+                "class template argument deduction in this context");
+    }
     deduced = replace_placeholder(declared, replacement);
     return placeholder_constraint(at, named_concept, replacement);
 }
@@ -439,6 +481,10 @@ semantic_analysis::deduce_initializer_list(SyntaxElement braced, entity_index e,
                                            initialized_value &value, bool &done)
 {
     done = false;
+    if (placeholder_class_template(type))
+        return not_supported_because(
+            braced, "dcl.type.class.deduct",
+            "class template argument deduction in this context");
     if (type_table[type.unqualified()].kind != type_kind::placeholder ||
         declaration_deduced.unqualified())
         return analysis_result::well_formed;

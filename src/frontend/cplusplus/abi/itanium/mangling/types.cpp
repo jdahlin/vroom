@@ -481,6 +481,11 @@ bool itanium_mangler::placeholder_type(const struct type &r)
         {terminal::Dk_constrained_auto_type,
          terminal::DK_constrained_decltype_auto_type}};
     uint32_t at = r.entity.index() >> 2;
+    /* [impl.clang]: a placeholder for a deduced class type is mangled as
+       the template's name (<class-enum-type>) */
+    if ((r.entity.index() & 3) == 3)
+        return template_template_arg(
+            analysis.deduced_template_name(entity_index{at}), 0);
     entity_index concept_entity;
     if (at)
         concept_entity = analysis.placeholder_concept(at);

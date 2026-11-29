@@ -1475,7 +1475,43 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
                               declaration.first_token(), nullptr);
     placeholder_group = items.size() > 1 && contains_placeholder(s.type);
     analysis_result result = analysis_result::well_formed;
+    /* [dcl.type.class.deduct]/1: C b(args) with other decl-specifiers
+       (static C b{x};) or several declarators: deduced for each */
+    const qualified_type written_type = s.type;
+    template_ref deduced_template = 0;
+    if (!definition && !ctad_done) {
+        if (entity_index named = placeholder_class_template(written_type))
+            deduced_template = class_template_for_deduction(named);
+    }
+    if (deduced_template && function_templates[deduced_template].is_alias)
+        deduced_template = 0;
+    qualified_type first_deduced;
     for (SyntaxElement item : items) {
+        s.type = written_type;
+        if (deduced_template && item.is(syntax_kind::init_declarator) &&
+            item.size() == 2 && item[0].is_identifier() &&
+            item[1].is(syntax_kind::initializer, syntax_kind::braced_init_list,
+                       syntax_kind::brace_or_equal_initializer)) {
+            entity_index deduced_c = 0;
+            closure_reuse = entity_index{item.index().index() | 0x80000000u};
+            r = deduced_class(item[1].index(), deduced_template, deduced_c);
+            if (r == analysis_result::ill_formed)
+                return r;
+            if (r == analysis_result::well_formed && deduced_c) {
+                s.type =
+                    add_cv(entity_table[deduced_c].type, written_type.cv());
+                /* [dcl.spec.auto]/[dcl.type.class.deduct]: the same
+                   specialization for every declarator */
+                if (first_deduced.unqualified() && !(s.type == first_deduced))
+                    return ill_formed(item,
+                                      "the deduced class types of the "
+                                      "declarators differ",
+                                      "dcl.spec.auto");
+                first_deduced = s.type;
+            } else if (r != analysis_result::well_formed) {
+                return r;
+            }
+        }
         r = init_declarator(declaration, item, s, definition);
         if (r == analysis_result::ill_formed)
             result = r;
