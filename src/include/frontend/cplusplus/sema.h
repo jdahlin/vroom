@@ -7713,6 +7713,8 @@ class semantic_analysis
     record_chains canonical_packs_by_key;
     template_argument make_pack(const template_argument *elements,
                                 uint32_t count);
+    uint32_t pattern_pack(const function_template &ft, qualified_type p,
+                          qualified_type a, size_t count, uint32_t wanted);
     bool pack_base_aggregate(const function_template &record,
                              ClassSpecifier specifier) const;
     bool deduce_argument(const template_argument &x, const template_argument &y,

@@ -917,6 +917,26 @@ void semantic_analysis::adjust_call_deduction(qualified_type &p,
     }
 }
 
+/* the template parameter pack of ft that P names, found by deducing A
+   against it alone: wanted if it names that one or no pack */
+uint32_t semantic_analysis::pattern_pack(const function_template &ft,
+                                         qualified_type p, qualified_type a,
+                                         size_t count, uint32_t wanted)
+{
+    owned_array<template_argument> values;
+    owned_array<bool> set;
+    for (size_t i = 0; i < count; i++) {
+        values.append(template_argument());
+        set.append(false);
+    }
+    if (!deduce_type(p, a, values, set) || (wanted < count && set[wanted]))
+        return wanted;
+    for (uint32_t i = 0; i < count && i < ft.parameter_count; i++)
+        if (set[i] && template_parameter_is_pack(ft.first_parameter + i))
+            return i;
+    return wanted;
+}
+
 /*
  * [temp.deduct.call]/1: "If removing references and cv-qualifiers from P
  * gives std::initializer_list<P'> or P'[N] for some P' and N and the
@@ -1254,6 +1274,10 @@ analysis_result semantic_analysis::deduce_from_call(
             *failed = true;
             return analysis_result::well_formed;
         }
+        /* (a template with several packs, <class... T, class... Args>:
+           the one the pattern names, deducing it into nothing) */
+        if (elements.empty() && later_pack)
+            fpack = pattern_pack(ft, p, a, values.size(), fpack);
         /* the pack's next element, the other parameters the pattern names
            the same in each */
         owned_array<template_argument> one;
