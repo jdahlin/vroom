@@ -633,6 +633,17 @@ analysis_result semantic_analysis::id_expression(token_index t,
                 m.node = expression_node(semantic_kind::constant, m, t, 0);
             return analysis_result::well_formed;
         }
+        /* [temp.param]/8: a std::nullptr_t parameter's name is a prvalue
+           of the null pointer value ([basic.fundamental]) */
+        if (ue.kind == entity_kind::none && ue.argument_bound &&
+            fundamental_of(ue.type) == fundamental_type::std_nullptr_t) {
+            m.type = qualified_type::make(ue.type.unqualified(), cv_none);
+            m.category = value_category::prvalue;
+            m.evaluation = constness::constant;
+            m.value = 0;
+            m.node = expression_node(semantic_kind::constant, m, t, 0);
+            return analysis_result::well_formed;
+        }
         if (ue.kind == entity_kind::none && ue.argument_bound &&
             address_parameter_type(ue.type))
             return address_parameter(t, found.unknown_entity, m);
