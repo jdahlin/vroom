@@ -1,0 +1,1 @@
+cxx_static_member_calls_nonstatic.cpp:5:33: error: a non-static member function shall not be called without an object in the declaration of a static member function ([over.call.func])

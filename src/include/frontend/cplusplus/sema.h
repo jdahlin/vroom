@@ -4394,6 +4394,9 @@ class semantic_analysis
        non-static member function after its cv-qualifier-seq, while its
        trailing-return-type is analysed; none elsewhere */
     qualified_type declarator_this;
+    /* the declarator analysed now is a static member function's, its
+       trailing-return-type among them ([over.call.func]/3) */
+    bool declarator_static_member = false;
     /* this has only its type here: an unevaluated operand of such a
        declarator */
     bool in_declarator_with_this() const
