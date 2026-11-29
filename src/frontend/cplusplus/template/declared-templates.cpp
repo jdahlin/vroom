@@ -19,6 +19,8 @@
  * for any declaration that is not well-formed) keeps the names they
  * declare, marked as a template's ([temp.names]).
  */
+#include <algorithm>
+
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "declared-templates.h"
@@ -898,12 +900,9 @@ void semantic_analysis::function_template_overloads(
     /* in declaration order, each once */
     if (out.size() < 2)
         return;
-    qsort(out.begin(), out.size(), sizeof(uint32_t),
-          [](const void *x, const void *y) {
-              uint32_t l = *static_cast<const uint32_t *>(x);
-              uint32_t r = *static_cast<const uint32_t *>(y);
-              return (l > r) - (l < r);
-          });
+    std::sort(
+        out.begin(), out.begin() + out.size(),
+        [](template_ref l, template_ref r) { return l.number() < r.number(); });
     size_t kept = 0;
     for (size_t i = 0; i < out.size(); i++)
         if (!kept || out[kept - 1] != out[i])
