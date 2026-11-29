@@ -40,12 +40,16 @@ step() {
 		cat $d/*.txt | sort -u >build/refactor/decls.txt
 		"$here/namespace.py" map "$2" build/refactor/decls.txt >"build/refactor/$2.map"
 		# hand changes that only make sense once the module is renamed
+		# the library's types have no module prefix the cautious test rename
+		# would take (vbuffer, vregion): rename every mapped name there
+		tests=
+		case $2 in common | port) tests="python3 $here/testrename.py build/refactor/$2.map" ;; esac
 		after=
 		[ -f "$here/patches/after-$2.diff" ] && after="$here/patches/after-$2.diff"
 		bench/refactor.py rewrite rename src "$H" $opts --rule-arg="--map=$top/build/refactor/$2.map" \
 			--rule-arg="--module-files=$("$here/namespace.py" files-regex "$2")" \
 			--namespace "$2" --rename-map "build/refactor/$2.map" \
-			--then "$here/namespace.py wrap $2${after:+ && git apply $after}" --title "$3" --reason "$4" ${5:+--enforce "$5"} ;;
+			--then "$here/namespace.py wrap $2${after:+ && git apply $after}${tests:+ && $tests}" --title "$3" --reason "$4" ${5:+--enforce "$5"} ;;
 	esac
 	echo "--- step $n done: $(git log -1 --format='%h %s')"
 }

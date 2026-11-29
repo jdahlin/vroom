@@ -203,14 +203,20 @@ def rewrite_files(args, files, fixdir):
     if not os.path.exists(REWRITE):
         must([f'{SRC}/tools/refactor/build.sh'])
 
+    # a rename must also see the code only a sanitizer build compiles: a second
+    # pass with ASan on, its edits merged with the first's
+    variants = [[]]
+    if getattr(args, 'namespace', None):
+        variants.append(['--extra-arg=-fsanitize=address'])
+
     def one(item):
-        i, path = item
+        i, (path, extra) = item
         cmd = [REWRITE, args.checks, '-p', BUILD, f'--export-fixes={fixdir}/{i}.yaml',
-               f'--header-filter={args.headers or ".*"}', *(args.rule_arg or []), path]
+               f'--header-filter={args.headers or ".*"}', *(args.rule_arg or []), *extra, path]
         return subprocess.run(cmd, capture_output=True, text=True).stdout
 
     with ThreadPoolExecutor(args.jobs) as pool:
-        return ''.join(pool.map(one, enumerate(files)))
+        return ''.join(pool.map(one, enumerate((f, v) for v in variants for f in files)))
 
 
 def enforce(checks, jobs):
