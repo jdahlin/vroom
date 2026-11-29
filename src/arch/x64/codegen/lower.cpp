@@ -785,6 +785,8 @@ VPRIV void x64_begin(codegen_context *e, uint32_t s)
     X->outstanding_pushes = 0;
     e->discarded_scalar = false;
     memset(X->callee_save_slots, 0, sizeof X->callee_save_slots);
+    memset(X->vector_save_slots, 0, sizeof X->vector_save_slots);
+    X->vector_save_bytes = 0;
     e->debug_row_count = 0;
     e->raw.n = 0;
     e->asm_statement_count = 0;
@@ -800,6 +802,42 @@ static void x64_compact_remap(void *ctx, uint32_t old, uint32_t next)
     x64_compact_debug *d = (x64_compact_debug *)ctx;
 
     codegen_debug_rows_remap(d->context, &d->cursor, old, next);
+}
+
+/*
+ * [ext:gnu_attributes] preserve_most and preserve_all (ast_preserve): the
+ * registers beyond System V's callee-saved ones that the function gives back as
+ * it found them, saved whatever the body writes (a callee of the C convention
+ * writes them all).  Those the result is in stay the result's; a result in
+ * memory leaves rax as the caller had it (clang).
+ */
+static void x64_preserved_registers_save(codegen_context *e, uint32_t s)
+{
+    cc *c = e->compile_context;
+    x64_lowering_context *X = e->x64_context;
+    ast_preserve preserve = codegen_symbol_attributes(c, s)->preserve;
+
+    if (preserve == AST_PRESERVE_NOTHING)
+        return;
+    if (X->winframe || X->interrupt)
+        codegen_fatal_report(e, c->syms[s].loc,
+                             "x86-64: preserve_most and preserve_all are not "
+                             "supported with this calling convention");
+    uint32_t result = x64_abi_result_registers(e, T(c, c->syms[s].ty)->base);
+    static const uint8_t general[] = {RAX, RCX, RDX, RSI, RDI, R8, R9, R10};
+
+    for (uint8_t r : general)
+        if (!(result >> r & 1))
+            X->callee_save_slots[r] = walk_slot_permanent(e, 8, 8);
+    if (preserve != AST_PRESERVE_ALL || x64_target_has_no_simd(e))
+        return;
+    X->vector_save_bytes = 16;
+    if (x86_feature_has(cc_x86_features_get(c, s), X86_FEATURE_AVX))
+        X->vector_save_bytes = 32;
+    for (int r = 0; r < 16; r++)
+        if (!(result >> (XMM0 + r) & 1))
+            X->vector_save_slots[r] =
+                walk_slot_permanent(e, X->vector_save_bytes, 16);
 }
 
 VPRIV void x64_finish(codegen_context *e, uint32_t s)
@@ -826,6 +864,7 @@ VPRIV void x64_finish(codegen_context *e, uint32_t s)
             sizeof(record), offsetof(record, opcode), x64_flow_table(),
             X64_OP_COUNT, e->debug_row_count ? x64_compact_remap : NULL, &d);
     d.cursor = 0;
+    x64_preserved_registers_save(e, s);
     if (e->unit->options->opt >= 1)
         e->x64_context->record_count = record_fallthrough_drop(
             e->x64_context->records, e->x64_context->record_count, &layout,

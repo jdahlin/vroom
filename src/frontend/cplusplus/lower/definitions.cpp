@@ -208,7 +208,8 @@ bool c_lowering::function_definition_or_drop(entity_index e)
     /* (a call of a trivial assignment operator copies the bytes where it
        is: only its address needs the function) */
     if (!used && !lowering_waiting && x.inline_ &&
-        (!x.member_definition_needed || x.trivial_assignment)) {
+        (!x.member_definition_needed || x.trivial_assignment ||
+         trivial_default_constructor_entity(e))) {
         while (is_waiting.size() <= e.index())
             is_waiting.append(0);
         if (is_waiting[e])

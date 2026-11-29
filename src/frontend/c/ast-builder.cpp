@@ -519,6 +519,14 @@ void ast_builder_symbol_flags_add(cc *c, uint32_t s, uint32_t flags)
     c->syms[s].flags |= flags;
 }
 
+void ast_builder_symbol_preserve(cc *c, uint32_t s, ast_preserve preserve)
+{
+    attrs a = {};
+
+    a.preserve = preserve;
+    cc_attribute_apply_symbol(c, &c->syms[s], &a);
+}
+
 void ast_builder_symbol_body(cc *c, uint32_t s, uint32_t node)
 {
     c->syms[s].body = node;

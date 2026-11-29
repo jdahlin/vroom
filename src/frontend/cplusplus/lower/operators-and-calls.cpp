@@ -1184,8 +1184,12 @@ uint32_t c_lowering::call(const semantic_node &n)
         analysis.type_table.parameters(function_type.unqualified());
     for (uint32_t i = 0; i < n.count; i++) {
         uint32_t a = 0;
-        if (i < ft.parameter_count && collecting &&
-            nontrivial_object(parameters[i]))
+        const semantic_node &item = node(items[i]);
+        if (item.kind == semantic_kind::entity && item.op) {
+            /* a closure's __invoke: the address its caller passed */
+            a = handed_on_argument(item, parameters[i], n.at);
+        } else if (i < ft.parameter_count && collecting &&
+                   nontrivial_object(parameters[i]))
             a = class_argument(items[i], parameters[i], n.at);
         else if (i < ft.parameter_count && passed_indirectly(parameters[i]))
             a = indirect_argument(items[i], parameters[i], n.at);
