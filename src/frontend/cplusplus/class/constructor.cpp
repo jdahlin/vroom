@@ -1818,11 +1818,27 @@ semantic_analysis::ctor_initializer(SyntaxElement list, uint32_t &built,
     }
     /* [class.base.init]/6: a delegating constructor (the sole mem-initializer
        names the constructor's own class) */
-    if (items.size() == 1 && !item_expands[0] && items[0].size() >= 2 &&
+    bool delegating_item =
+        items.size() == 1 && !item_expands[0] && items[0].size() >= 2 &&
         items[0][0].is_identifier() &&
-        tokens.identifier(items[0][0].token()) == entity_table[c].name) {
+        tokens.identifier(items[0][0].token()) == entity_table[c].name;
+    token_index delegating_id = 0;
+    if (items.size() == 1 && !item_expands[0] && items[0].size() >= 2 &&
+        !delegating_item &&
+        items[0][0].is(syntax_kind::simple_template_id,
+                       syntax_kind::class_or_decltype)) {
+        /* (the class named by its template-id, numpunct_byname<char>(...)
+           in numpunct_byname<char>'s constructor: the same type) */
+        entity_index named_class = 0;
+        VTRY(r, base_class_name(items[0][0], items[0], named_class,
+                                delegating_id));
+        delegating_item = named_class == c;
+    }
+    if (delegating_item) {
         SyntaxElement item = items[0];
-        token_index id = item[0].token();
+        token_index id = delegating_id;
+        if (item[0].is_identifier())
+            id = item[0].token();
         owned_array<expression_meaning> arguments;
         owned_array<SyntaxElement> listed_arguments;
         initialized_value value;
