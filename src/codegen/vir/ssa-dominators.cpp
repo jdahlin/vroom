@@ -104,11 +104,14 @@ static void virbuild_dominator_preorder(codegen_context *e,
     }
 }
 
-/* dominance frontiers (Cooper, Harvey, Kennedy): counted, then filled */
-static void virbuild_dominance_frontiers(codegen_context *e,
+/* dominance frontiers (Cooper, Harvey, Kennedy): counted, then filled.  false: they are more
+   than 16 entries per block (they can be quadratic: case labels falling through below a chain of
+   compares), and Braun's construction stays */
+static bool virbuild_dominance_frontiers(codegen_context *e,
                                          virbuild_dominator_ssa *D)
 {
     virbuild_context *V = e->vir_builder;
+    uint64_t entries = 0, most = 16 * (uint64_t)V->block_count;
 
     for (uint32_t b = 0; b < V->block_count; b++)
         D->frontier_count[b] = 0;
@@ -130,6 +133,8 @@ static void virbuild_dominance_frontiers(codegen_context *e,
                             .at[D->frontier_first[r] + D->frontier_count[r]] =
                             b;
                     D->frontier_count[r]++;
+                    if (!fill && ++entries > most)
+                        return false;
                     r = D->immediate_dominators[r];
                 }
             }
@@ -150,6 +155,7 @@ static void virbuild_dominance_frontiers(codegen_context *e,
     for (uint32_t b = 0; b < V->block_count; b++)
         D->mark[b] = 0;
     D->mark_generation = 0;
+    return true;
 }
 
 /* the block and variable of a table entry that is a definition: not a promotion mark, and not
@@ -348,7 +354,8 @@ VPRIV void virbuild_dominator_ssa_begin(codegen_context *e)
     S.reverse_postorder_index = D->reverse_postorder_index;
     virbuild_block_dominators_compute(e, &S);
     virbuild_dominator_preorder(e, D);
-    virbuild_dominance_frontiers(e, D);
+    if (!virbuild_dominance_frontiers(e, D))
+        return;
     D->break_position.count = D->break_block.count = 0;
     virbuild_dominator_definitions(e, D);
     V->dominator_ssa_active = true;
