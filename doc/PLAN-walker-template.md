@@ -1,7 +1,7 @@
 # Plan: the walker as a template over its target
 
-Status: design decided 2026-11-29 (a template, not two namespaces); T0 done:
-one file converted.  Needed before codegen and `arch` can move into
+Status: design decided 2026-11-29 (a template, not two namespaces); T0-T4
+done: every walker function is a template over its target.  Needed before codegen and `arch` can move into
 namespaces (PLAN-cxx-style C5): today the walker is compiled twice under
 names built by `#define`, which a namespace cannot follow.
 
@@ -39,9 +39,7 @@ those entries go, and so do `prefix.h`, `unprefix.h`, `WALK_LOWER` and
 |---|---|---|
 | T0 | `walk/target.h`; `division-signed-power-of-two` as a template | done: outputs identical in all 13 `vcc-same.py` modes, same binary size, vcc suite passes |
 | T1 | the other two division files and `switch-values` | done: outputs identical, `vpp` 4 KB larger, vcc suite at -O1 and -O2 |
-| T2 | the 88 functions closed under calls (below) | analysed; needs a conversion tool |
-| T3 | `statement.cpp` | |
-| T4 | `expression.cpp` (5,400 lines; split by topic first) | |
+| T2-T4 | `statement.cpp` and `expression.cpp`: all 133 functions, 80 lowering operations, by `src/tools/walker-template.py` | done: outputs identical in all 13 modes; vcc suite at -O1..-O3; cxx-run; instructions within 0.07 %; `vpp` 10 KB larger |
 | T5 | the `#ifdef WALK_PREFIX` blocks to `if constexpr` | |
 | T6 | remove the prefix machinery; the VIR files' `#define WALK_PREFIX` | |
 | T7 | `namespace codegen` (PLAN-cxx-style C5) | |
@@ -53,25 +51,18 @@ compile path.
 T0 and T1 against main: vpp's user instructions compiling 400 test files
 change by -0.04 % at -O0, -0.02 % at -O1 and +0.01 % at -O2.
 
-## T2, as measured (2026-11-29)
+## How the big files were converted (T2-T4)
 
-Call graph of `statement.cpp` and `expression.cpp` (134 functions parsed of
-139): 88 functions (about 2,250 lines, 41 with lowering operations, 22
-using the walker state) call only each other, so they can move together;
-the other 46 (about 5,100 lines) call them and one another.
+No code moved to headers: while the `.cpp` files are compiled twice, each
+function is a template where it is (`walk_f_t`, renamed per instantiation
+by `prefix.h` like any walker function), so file-local types and tables
+stay put.  `walk/templates.h` declares them all for the recursion; a
+template another walker file calls has external linkage and an explicit
+instantiation (the file-by-file build); what code outside the walker calls
+stays as a `walk_f` wrapper.  The target's entries are `op_NAME` (`asm`
+and `alloca` are a keyword and a macro).  `walker-template.py` makes the
+conversion from the unconverted files, so after main moves it is rerun,
+not merged.
 
-What a conversion tool has to do, which T1's script did not need to:
-- put the templates in guarded headers (the `.cpp` files are still compiled
-  twice), with forward declarations for the recursion among them;
-- move the file-local types and tables a template uses out of the `.cpp`;
-- turn calls within the set into `walker_f<Target>(...)`, and keep a
-  `walk_f` wrapper only where unconverted code or a lowering calls it.
-
-## To settle in T1
-
-- (T1: kept as function pointers, which compiled everywhere it was used.)
-- Whether the target's entries stay function pointers or become static
-  member functions the lowerings define (clearer errors, no pointer to
-  inline through).
-- Where the templates live: headers named after today's files, as in T0, or
-  one `walker.h` per topic.
+T6 is what is left of the machinery: one compilation of each walker file,
+instantiated for both targets.

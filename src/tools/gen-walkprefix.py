@@ -26,7 +26,8 @@ D = f'{R}/src/codegen/walk'
 OUT = f'{D}/prefix.h'
 UNOUT = f'{D}/unprefix.h'
 
-DEF = re.compile(r'^(?:VPRIV|static)\b(?:__attribute__\(\(.*?\)\)|[^();=])*?\b(walk_\w+)\s*\(', re.M)
+# (a template may have its head on the line, and no `static`)
+DEF = re.compile(r'^(?:(?:VPRIV|static)\b|template <class Target>)(?:__attribute__\(\(.*?\)\)|[^();={}])*?\b(walk_\w+)\s*\(', re.M)
 
 
 def defined():
