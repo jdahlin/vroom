@@ -779,7 +779,17 @@ analysis_result semantic_analysis::class_pointer_cast(SyntaxRef at,
         derived = tp.entity;
         base = fp.entity;
     }
-    if (kinds != cast_static && !single_nonvirtual_path(derived, base))
+    /* [expr.cast]/4.2: a pointer to a virtual base is the static_cast's
+       too, converted as [conv.ptr]/3's (one that is a public virtual base:
+       pointer_to_base checks access) */
+    bool to_virtual = false;
+    if (upward && kinds != cast_static &&
+        !single_nonvirtual_path(derived, base))
+        to_virtual = base_subobjects(derived, base) == 1 &&
+                     virtual_base_of(derived, base) &&
+                     public_path_to(derived, base);
+    if (kinds != cast_static && !to_virtual &&
+        !single_nonvirtual_path(derived, base))
         return not_supported_because(at, "expr.cast",
                                      "a C-style or reinterpret cast along a "
                                      "virtual or ambiguous base path");
@@ -797,7 +807,7 @@ analysis_result semantic_analysis::class_pointer_cast(SyntaxRef at,
         cv_none);
     token_index t = at.first_token();
     analysis_result r = analysis_result::well_formed;
-    if (kinds != cast_static)
+    if (kinds != cast_static && !to_virtual)
         /* [expr.cast]/4: "in performing a static_cast in the following
            situations the conversion is valid even if the base class is
            inaccessible" */
