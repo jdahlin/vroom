@@ -131,9 +131,14 @@ def make_map(module, decls_path):
     # name: the preprocessor's view of it differs between configurations
     for rel in module_files(module):
         with open(os.path.join(SRC, rel)) as f:
-            for name in re.findall(r'^\s*#\s*define\s+(\w+)', f.read(), re.M):
+            text = f.read()
+            for name in re.findall(r'^\s*#\s*define\s+(\w+)', text, re.M):
                 if name in out:
                     out[name] = f'{ns}::{name}'
+            # cleanup() takes a plain identifier only: such a function is not
+            # renamed (inside the namespace the plain name is found)
+            for name in re.findall(r'\bVCLEANUP\(\s*(\w+)\s*\)', text):
+                out.pop(name, None)
     # the prefixes a ## may build a name from: those where every name of the
     # tree that starts with it is the module's and only gains the namespace
     # (VIR_OP_ ## x is vir::VIR_OP_ ## x); vcc-rewrite qualifies only these
