@@ -134,9 +134,9 @@ static inline const vfold_row *vfold_find(const char *name, size_t length)
 #undef BUILTIN_FOLD
     };
 
-    for (size_t i = 0; i < sizeof rows / sizeof rows[0]; i++)
-        if (!strncmp(rows[i].name, name, length) && !rows[i].name[length])
-            return &rows[i];
+    for (const auto &row : rows)
+        if (!strncmp(row.name, name, length) && !row.name[length])
+            return &row;
     return NULL;
 }
 

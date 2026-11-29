@@ -475,11 +475,11 @@ static uint32_t cc_complex_atomic_increment(cc *c, uint32_t n, int op,
         cc_id_list_append(
             c, &body, cc_statement_new(c, AST_NODE_EXPRESSION, loc, pre, 0, 0));
     }
-    for (int i = 0; i < 2; i++)
+    for (auto var : vars)
         cc_id_list_append(c, &body,
                           cc_node_new_operands(c, AST_NODE_DECLARATION,
                                                cc_type_basic(AST_TYPE_VOID),
-                                               loc, AST_NODE(vars[i])->a, 0));
+                                               loc, AST_NODE(var)->a, 0));
     cc_id_list_append(c, &args, address);
     cc_id_list_append(c, &args, pointers[0]);
     cc_id_list_append(

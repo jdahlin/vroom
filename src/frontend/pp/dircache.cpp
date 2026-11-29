@@ -61,9 +61,8 @@ _Atomic unsigned long pp_directory_probe_count; /* VPP_TIME */
 
 void pp_directory_cache_flush(void) /* (lex.c's lex_cache_flush) */
 {
-    for (size_t i = 0; i < (1u << PP_DIRECTORY_CACHE_TABLE_BITS); i++)
-        atomic_store_explicit(&pp_directory_cache_table[i], NULL,
-                              memory_order_release);
+    for (auto &entry : pp_directory_cache_table)
+        atomic_store_explicit(&entry, NULL, memory_order_release);
 }
 
 static void *pp_directory_cache_allocate(size_t n)

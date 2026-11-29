@@ -1082,12 +1082,12 @@ VPRIV void dyn_write(struct ld_context *ctx)
         {".init_array", 25, 27},
         {".fini_array", 26, 28},
     };
-    for (uint32_t k = 0; k < 3; k++) {
-        uint32_t o = osec_named(ctx, arr[k].name);
+    for (auto entry : arr) {
+        uint32_t o = osec_named(ctx, entry.name);
 
         if (o != LD_NONE && ctx->script.sections.v[o].size) {
-            XDYN(arr[k].tag, ctx->script.sections.v[o].address);
-            XDYN(arr[k].sz, ctx->script.sections.v[o].size);
+            XDYN(entry.tag, ctx->script.sections.v[o].address);
+            XDYN(entry.sz, ctx->script.sections.v[o].size);
         }
     }
     if (ctx->options.znow)

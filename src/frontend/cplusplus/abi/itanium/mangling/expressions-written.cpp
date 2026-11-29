@@ -307,8 +307,7 @@ bool itanium_mangler::template_args_of_written(SyntaxElement id,
     enc.write(terminal::I_template_args);
     owned_array<SyntaxElement> written;
     template_argument_elements(id, written);
-    for (size_t k = 0; k < written.size(); k++) {
-        SyntaxElement a = written[k];
+    for (auto a : written) {
         if (a.is(syntax_kind::type_id)) {
             bool expanded = false;
             if (!expansion_of_written(a, expanded))

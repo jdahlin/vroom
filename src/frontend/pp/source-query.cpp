@@ -248,10 +248,10 @@ uint32_t pp_token_end_find(const pp *p, uint32_t loc)
                 "<=",  ">=",  "==",  "!=", "&&", "||", "*=", "/=",
                 "%=",  "+=",  "-=",  "&=", "^=", "|=", "##"};
 
-            for (size_t i = 0; i < sizeof(ops) / sizeof(ops[0]); i++) {
-                size_t l = strlen(ops[i]);
+            for (auto op : ops) {
+                size_t l = strlen(op);
 
-                if ((size_t)(end - q) >= l && !memcmp(q, ops[i], l))
+                if ((size_t)(end - q) >= l && !memcmp(q, op, l))
                     return loc + (uint32_t)l;
             }
         }

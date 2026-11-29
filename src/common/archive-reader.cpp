@@ -48,8 +48,8 @@ static bool varchive_name_is_bsd_symbol_table(const char *name, size_t length)
     static const char *const names[] = {"__.SYMDEF", "__.SYMDEF SORTED",
                                         "__.SYMDEF_64"};
 
-    for (size_t i = 0; i < sizeof names / sizeof *names; i++)
-        if (strlen(names[i]) == length && !memcmp(names[i], name, length))
+    for (auto entry : names)
+        if (strlen(entry) == length && !memcmp(entry, name, length))
             return true;
     return false;
 }

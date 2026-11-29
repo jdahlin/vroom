@@ -356,9 +356,9 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                             gnu_visibility_flags);
                     /* the template's body, queued with the class, is no
                        longer this function's */
-                    for (size_t k = 0; k < postponed_bodies.size(); k++)
-                        if (postponed_bodies[k].function == match)
-                            postponed_bodies[k].c = 0;
+                    for (auto &postponed : postponed_bodies)
+                        if (postponed.function == match)
+                            postponed.c = 0;
                     if (deleted_body) {
                         entity_table[match].deleted = true;
                         entity_table[match].defined = true;
@@ -1079,8 +1079,8 @@ analysis_result semantic_analysis::declared_template_matches(
        declared one; a parameter in a non-deduced context
        ([temp.deduct.type]/5.1, libc++'s type_identity_t<string_view<C>>
        against a const C*) matched by deduce_type is compared here */
-    for (size_t i = 0; i < set.size(); i++)
-        if (!set[i])
+    for (bool entry : set)
+        if (!entry)
             return analysis_result::well_formed;
     entity_index e = 0;
     const bool existed =
