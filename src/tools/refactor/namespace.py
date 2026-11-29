@@ -326,6 +326,9 @@ def wrap_file(path, ns, write=True):
             elif m:
                 depth.append(line)
         return depth
+    # open above the #if the includes are in, when the end is outside it
+    while start > 0 and len(conditionals(start)) > len(conditionals(end)):
+        start -= 1
     if conditionals(start) != conditionals(end):
         return False
     if not write:
