@@ -522,8 +522,8 @@ ast_qualified_type c_lowering::class_type(entity_index e, token_index at,
        member; then each member says what it is */
     for (uint32_t f = 0; f < fields.size(); f++)
         ast_builder_type_record_debug_kind(c, made, f, AST_DEBUG_HIDDEN, 0);
-    for (auto entry : member_order) {
-        const entity &m = analysis.entity_table[entry];
+    for (uint32_t i = 0; i < member_order.size(); i++) {
+        const entity &m = analysis.entity_table[member_order[i]];
         int kind = AST_DEBUG_PLAIN;
         ast_qualified_type base = 0;
         if (m.base_subobject) {
@@ -531,11 +531,11 @@ ast_qualified_type c_lowering::class_type(entity_index e, token_index at,
             base = type(m.type, at);
         } else if (is_reference(m.type))
             kind = reference_debug_kind(m.type);
-        ast_builder_type_record_debug_kind(c, made, c_fields[entry], kind,
-                                           base);
+        ast_builder_type_record_debug_kind(c, made, c_fields[member_order[i]],
+                                           kind, base);
         if (!m.base_subobject)
-            ast_builder_type_record_debug_type(c, made, c_fields[entry],
-                                               debug_type(m.type, at));
+            ast_builder_type_record_debug_type(
+                c, made, c_fields[member_order[i]], debug_type(m.type, at));
     }
     debug_virtual_bases(e, made, at);
     for (uint32_t i = 0; i < x.member_count; i++) {

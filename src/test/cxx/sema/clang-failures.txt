@@ -566,6 +566,7 @@ verdict CXX/special/class.copy/p12-0x.cpp -std=c++11 -Wno-deprecated-builtins -W
 verdict CXX/special/class.copy/p25-0x.cpp -std=c++11 -Wno-deprecated-builtins -DCLANG_ABI_COMPAT=14: ill-formed for us, accepted by clang: line 126 (16 declarations)
 verdict CXX/special/class.copy/p25-0x.cpp -std=c++11 -Wno-deprecated-builtins: ill-formed for us, accepted by clang: line 126 (16 declarations)
 verdict CXX/special/class.copy/p25-0x.cpp -std=c++2b -DDEDUCING_THIS -Wno-deprecated-builtins: ill-formed for us, accepted by clang: line 208 (3 declarations)
+verdict CXX/temp/temp.constr/temp.constr.order/non-template-functions.cpp -std=c++2a: ill-formed for us, accepted by clang: line 23 (1 declarations)
 verdict CXX/temp/temp.fct.spec/temp.deduct/p7.cpp -std=c++11: ill-formed for us, accepted by clang: line 12 (1 declarations)
 verdict CXX/temp/temp.fct.spec/temp.deduct/p7.cpp -std=c++2a: ill-formed for us, accepted by clang: line 12 (1 declarations)
 verdict CXX/temp/temp.fct.spec/temp.deduct/temp.deduct.conv/p5.cpp -std=c++1z: ill-formed for us, accepted by clang: line 28 (1 declarations)

@@ -109,10 +109,11 @@ bool semantic_analysis::covariant_override(type_index base_function,
     if (!single_nonvirtual_path(dt.entity, bt.entity) ||
         !nonvirtual_path(dt.entity, bt.entity, steps))
         return false;
-    for (auto step : steps) {
+    for (size_t i = 0; i < steps.size(); i++) {
         /* "unambiguous and accessible": a private or protected base is not
            analysed */
-        if (entity_table[step].details().offset || entity_table[step].access)
+        if (entity_table[steps[i]].details().offset ||
+            entity_table[steps[i]].access)
             return false;
     }
     return true;

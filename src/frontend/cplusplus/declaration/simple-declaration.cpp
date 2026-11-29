@@ -1324,9 +1324,9 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
         {
             if (sa.closure_reuse != saved) {
                 size_t kept = 0;
-                for (auto &member_closure : sa.member_closures)
-                    if (member_closure.member != sa.closure_reuse)
-                        sa.member_closures[kept++] = member_closure;
+                for (size_t i = 0; i < sa.member_closures.size(); i++)
+                    if (sa.member_closures[i].member != sa.closure_reuse)
+                        sa.member_closures[kept++] = sa.member_closures[i];
                 sa.member_closures.resize(kept);
             }
             sa.closure_reuse = saved;
@@ -1426,8 +1426,10 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
         if (c.is(syntax_kind::function_body))
             break;
         /* [dcl.decl]/4: a function template's trailing requires-clause,
-           checked at deduction (template_constraints_satisfied) */
-        if (instantiating && c.is(syntax_kind::requires_clause))
+           checked at deduction (template_constraints_satisfied); a member
+           of a class template defined outside it repeats its declaration's */
+        if ((instantiating || template_member_scope) &&
+            c.is(syntax_kind::requires_clause))
             continue;
         /* [dcl.struct.bind]/1: ref-qualifier_opt [ identifier-list ] */
         if (c.is(preprocessing_op_or_punc::LEFT_BRACKET,

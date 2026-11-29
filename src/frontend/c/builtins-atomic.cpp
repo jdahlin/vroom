@@ -316,7 +316,10 @@ CC_PRIVATE uint32_t cc_builtin_atomic_apply(cc *c, const cc_builtin *b,
     if (((id >= CC_BUILTIN_ATOMIC_LOAD_N &&
           id <= CC_BUILTIN_ATOMIC_MIN_FETCH) ||
          id == CC_BUILTIN_SYNC_VAL_CAS || id == CC_BUILTIN_SYNC_BOOL_CAS) &&
-        cc_atomic_wide_type_is_wide(c, t))
+        (cc_atomic_wide_type_is_wide(c, t) ||
+         /* a record's value operands and results are objects: the generic
+            forms with temporaries, as for a wide type */
+         (id <= CC_BUILTIN_ATOMIC_CMPXCHG_N && cc_type_is_record(c, t))))
         return cc_atomic_wide_builtin_build(c, id, t, &args, loc);
     return cc_builtin_node_new(c, id, rt, loc, &args);
 }

@@ -405,9 +405,9 @@ semantic_analysis::quiet_definition_failed(SyntaxRef at, uint32_t index,
        its semantic tree) */
     entity_table[x.specialization].definition = 0;
     size_t kept = 0;
-    for (auto &definition : definitions)
-        if (definition.entity != x.specialization)
-            definitions[kept++] = definition;
+    for (size_t i = 0; i < definitions.size(); i++)
+        if (definitions[i].entity != x.specialization)
+            definitions[kept++] = definitions[i];
     definitions.resize(kept);
     /* (and code that calls it, analysed before it failed, is refused
        when lowered, as a member's body that failed) */
@@ -1045,6 +1045,39 @@ bool semantic_analysis::declares_object_of(SyntaxRef specifier,
     return false;
 }
 
+/* whether c is a member class of a class template specialization (at any
+   depth) and the class-specifier writes c's name as a template argument
+   (WP<C> state_;), a specialization that needs c complete */
+bool semantic_analysis::specializes_with_member_class(SyntaxRef specifier,
+                                                      entity_index c) const
+{
+    entity_index outer = entity_table[c].enclosing;
+    while (outer && entity_table[outer].kind == entity_kind::class_type &&
+           !entity_table[outer].instantiation)
+        outer = entity_table[outer].enclosing;
+    if (!outer || entity_table[outer].kind != entity_kind::class_type)
+        return false;
+    uint32_t name = entity_table[c].name;
+    auto punctuator = [&](token_index t, preprocessing_op_or_punc a,
+                          preprocessing_op_or_punc b) {
+        if (tokens[t].kind != token_kind::operator_or_punctuator)
+            return false;
+        preprocessing_op_or_punc op =
+            preprocessing_op_or_punc_primary(tokens[t].op_or_punc);
+        return op == a || op == b;
+    };
+    for (token_index t = specifier.first_token() + 1;
+         t + 1 < specifier.end_token(); t++)
+        if (tokens[t].kind == token_kind::identifier &&
+            tokens.identifier(t) == name &&
+            punctuator(t - 1, preprocessing_op_or_punc::LESS,
+                       preprocessing_op_or_punc::COMMA) &&
+            punctuator(t + 1, preprocessing_op_or_punc::GREATER,
+                       preprocessing_op_or_punc::COMMA))
+            return true;
+    return false;
+}
+
 void semantic_analysis::define_deferred_member_classes(
     entity_index specialization)
 {
@@ -1059,10 +1092,13 @@ void semantic_analysis::define_deferred_member_classes(
 /*
  * [temp.inst]/2: the definition of a member class that was only declared
  * with its specialization, where it must be complete: analysed in the
- * specialization's scope, once no argument is being defined any more.  A
+ * specialization's scope, once no argument is being defined any more, or
+ * where a non-static data member of it requires it (CRTP's base<D> holding
+ * its own member class).  A
  * failure leaves the class incomplete, the use's to report.
  */
-bool semantic_analysis::define_deferred_member_class(entity_index c)
+bool semantic_analysis::define_deferred_member_class(entity_index c,
+                                                     bool required)
 {
     size_t at = 0;
     while (at < deferred_member_classes.size() &&
@@ -1072,7 +1108,7 @@ bool semantic_analysis::define_deferred_member_class(entity_index c)
         return false;
     const deferred_member_class d = deferred_member_classes[at];
     entity_index outer = entity_table[c].enclosing;
-    if (argument_being_defined(outer))
+    if (!required && argument_being_defined(outer))
         return true;
     deferred_member_classes[at] =
         deferred_member_classes[deferred_member_classes.size() - 1];

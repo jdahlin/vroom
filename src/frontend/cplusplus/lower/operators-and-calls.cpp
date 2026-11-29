@@ -684,8 +684,8 @@ uint32_t c_lowering::special_builtin(builtin_lowering lowering,
             return cast(arguments[0], void_type, AST_CAST_VOID);
         owned_array<uint8_t> covered;
         covered.resize(static_cast<size_t>(total));
-        for (auto &entry : covered)
-            entry = 0;
+        for (size_t i = 0; i < covered.size(); i++)
+            covered[i] = 0;
         auto mark_type = [&](auto &&self, qualified_type qt,
                              uint64_t base_off) -> void {
             const struct type &rt = record(qt);

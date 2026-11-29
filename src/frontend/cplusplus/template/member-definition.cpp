@@ -201,8 +201,16 @@ bool semantic_analysis::declares_member_enum(SyntaxRef class_definition,
 bool semantic_analysis::member_class_function_unjudged(
     const SyntaxTail &parts) const
 {
-    size_t last = parts.size() - 1;
-    if (parts.size() == 3 && parts[0].is(syntax_kind::decl_specifier_seq)) {
+    size_t last = parts.size() - 1, declarator = last - 1;
+    /* ([dcl.decl]/4: a trailing requires-clause behind the declarator) */
+    bool constrained = parts[static_cast<uint32_t>(declarator)].is(
+        syntax_kind::requires_clause);
+    if (constrained)
+        declarator--;
+    size_t count = parts.size();
+    if (constrained)
+        count--;
+    if (count == 3 && parts[0].is(syntax_kind::decl_specifier_seq)) {
         bool typename_seen = false, qualified = false;
         for (token_index t = parts[0].first_token(); t < parts[0].end_token();
              t++) {
@@ -218,8 +226,8 @@ bool semantic_analysis::member_class_function_unjudged(
             return true;
     }
     bool in_params = false;
-    for (token_index t = parts[static_cast<uint32_t>(last - 1)].first_token();
-         t < parts[static_cast<uint32_t>(last)].first_token(); t++) {
+    for (token_index t = parts[static_cast<uint32_t>(declarator)].first_token();
+         t < parts[static_cast<uint32_t>(declarator)].end_token(); t++) {
         const token &x = tokens[t];
         if (x.kind == token_kind::operator_or_punctuator) {
             preprocessing_op_or_punc op =
@@ -292,7 +300,14 @@ analysis_result semantic_analysis::member_definition_of_template(
     }
     SyntaxTail parts(definition, leading_gnu_attributes(definition));
     /* (a constructor or destructor has no decl-specifier-seq) */
-    if (!variable && ((parts.size() != 3 && parts.size() != 2) ||
+    /* ([dcl.decl]/4: a trailing requires-clause, between the declarator and
+       the body) */
+    size_t unconstrained = parts.size();
+    if (!variable && unconstrained >= 3 &&
+        parts[static_cast<uint32_t>(unconstrained - 2)].is(
+            syntax_kind::requires_clause))
+        unconstrained--;
+    if (!variable && ((unconstrained != 3 && unconstrained != 2) ||
                       !parts[parts.size() - 1].is(syntax_kind::function_body)))
         return not_supported_because(
             n, "temp.mem.func",
