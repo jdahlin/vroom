@@ -1413,7 +1413,8 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
         if (c.is(preprocessing_op_or_punc::LEFT_BRACKET,
                  preprocessing_op_or_punc::AMPERSAND,
                  preprocessing_op_or_punc::AMPERSAND_AMPERSAND))
-            return structured_binding_declaration(declaration, i, s, nullptr);
+            return structured_binding_declaration(declaration, i, s,
+                                                  none_value);
         /* a declarator that is only its identifier is the token */
         if (c.is_token()) {
             if (tokens[c.token()].kind != token_kind::identifier)
@@ -1472,7 +1473,7 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
     }
     if (items.empty())
         return extension_used(diagnostic_id::sema_no_declarator,
-                              declaration.first_token(), nullptr);
+                              declaration.first_token());
     placeholder_group = items.size() > 1 && contains_placeholder(s.type);
     analysis_result result = analysis_result::well_formed;
     for (SyntaxElement item : items) {

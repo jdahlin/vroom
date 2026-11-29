@@ -113,7 +113,7 @@ bool itanium_mangler::class_enum_type(qualified_type t)
         x.kind != entity_kind::template_specialization)
         return false;
     entity_index local_class = 0;
-    entity_index local = local_function(c, &local_class);
+    entity_index local = local_function(c, local_class);
     /* [abi:mangling-compression]: a template's name seen before, with its
        prefix, is a <substitution> before the arguments */
     if (x.instantiation && x.enclosing && !is_std(x.enclosing) && !local &&

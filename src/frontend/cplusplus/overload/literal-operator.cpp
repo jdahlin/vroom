@@ -366,8 +366,8 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
         owned_array<overload_candidate> candidates;
         function_candidates(set, false, candidates);
         size_t index = 0;
-        VTRY(r, best_viable_function(current_declaration, candidates, nullptr,
-                                     arguments, index));
+        VTRY(r, best_viable_function(current_declaration, candidates,
+                                     none_value, arguments, index));
         chosen = set[index];
     }
     /* the call's node is the literal's own: its first token */

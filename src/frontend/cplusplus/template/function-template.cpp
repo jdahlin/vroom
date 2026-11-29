@@ -250,7 +250,7 @@ semantic_analysis::function_template_definition(SyntaxRef n,
                 for (uint32_t k = 0; k < parameters.size(); k++)
                     if (template_parameter_is_pack(first + k) &&
                         made_of_template_parameter(type_table, pt.operand,
-                                                   &entity_table, k))
+                                                   entity_table, k))
                         of_a_pack = true;
                 if (ft.variadic || !of_a_pack)
                     return not_supported_because(
@@ -278,7 +278,7 @@ semantic_analysis::function_template_definition(SyntaxRef n,
            in pack expansions (res<A...>, tuple<A...>&), each name of it
            followed by ... */
         if (pack &&
-            made_of_template_parameter(type_table, ft.operand, &entity_table,
+            made_of_template_parameter(type_table, ft.operand, entity_table,
                                        last) &&
             !pack_only_expanded(pack_name, tail[0].first_token(),
                                 tail[0].end_token()))
@@ -290,7 +290,7 @@ semantic_analysis::function_template_definition(SyntaxRef n,
             if (pt.kind != type_kind::pack_expansion) {
                 if (pack &&
                     made_of_template_parameter(type_table, list[i],
-                                               &entity_table, last) &&
+                                               entity_table, last) &&
                     !pack_only_expanded(pack_name, tail[1].first_token(),
                                         tail[1].end_token()))
                     return not_supported_because(
@@ -303,7 +303,7 @@ semantic_analysis::function_template_definition(SyntaxRef n,
                 continue;
             if (!pack || ft.variadic ||
                 !made_of_template_parameter(type_table, pt.operand,
-                                            &entity_table, last))
+                                            entity_table, last))
                 return not_supported_because(
                     n, "temp.variadic",
                     "a function parameter pack of an unhandled form");

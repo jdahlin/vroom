@@ -326,7 +326,7 @@ node_index parser::noptr_declarator(declarator_form form,
             if (form != declarator_form::concrete) {
                 if (!parameters_follow(form))
                     break;
-                parameters_and_qualifiers(&facts.parameters);
+                parameters_and_qualifiers(facts.parameters);
                 if (failed())
                     return 0;
                 facts.has_parameters = true;
@@ -344,7 +344,7 @@ node_index parser::noptr_declarator(declarator_form form,
                     scope_index outer = names.current();
                     if (facts.has_member_of)
                         names.reenter(facts.member_of);
-                    parameters_and_qualifiers(&facts.parameters);
+                    parameters_and_qualifiers(facts.parameters);
                     names.reenter(outer);
                     if (!failed()) {
                         attempt.commit();

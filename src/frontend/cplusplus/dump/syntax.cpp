@@ -95,14 +95,14 @@ bool dump_parsing_selftest(vbuffer *out)
         ok &= parsing_check(
             out,
             names.lookup_qualified(declared_names::global_namespace, N,
-                                   &found) == name_kind::namespace_name &&
+                                   found) == name_kind::namespace_name &&
                 found == n,
             "[basic.lookup.qual]/1: a namespace-name and its region");
         ok &=
             parsing_check(out, names.lookup_qualified(n, x) == name_kind::other,
                           "a qualified member");
         ok &= parsing_check(out,
-                            names.lookup_qualified(n, M, &found) ==
+                            names.lookup_qualified(n, M, found) ==
                                     name_kind::namespace_name &&
                                 found == m,
                             "a nested namespace");

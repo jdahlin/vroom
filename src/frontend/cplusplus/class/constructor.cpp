@@ -1652,9 +1652,9 @@ analysis_result semantic_analysis::construct(
         owned_array<expression_meaning> trial;
         for (const expression_meaning &e : arguments)
             trial.append(e);
-        VTRY(tried, best_viable_function(at, candidates, nullptr, trial, best,
-                                         none_viable, true, written_arguments,
-                                         list_class));
+        VTRY(tried, best_viable_function(at, candidates, none_value, trial,
+                                         best, none_viable, true,
+                                         written_arguments, list_class));
         if (none_viable) {
             qualified_type unqualified =
                 qualified_type::make(type.unqualified(), cv_none);
@@ -1682,7 +1682,7 @@ analysis_result semantic_analysis::construct(
     optional<bool &> no_viable_out;
     if (try_paren_aggregate)
         no_viable_out = no_viable;
-    VTRY(resolved, best_viable_function(at, candidates, nullptr, arguments,
+    VTRY(resolved, best_viable_function(at, candidates, none_value, arguments,
                                         best, no_viable_out, !copy,
                                         written_arguments, list_class));
     if (no_viable)

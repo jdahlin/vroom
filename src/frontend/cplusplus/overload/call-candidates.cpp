@@ -229,9 +229,9 @@ semantic_analysis::resolve_call(SyntaxRef n,
        refused below ([class.mfct.non-static]/3) */
     function_candidates(set, false, candidates);
     size_t chosen = 0;
-    const expression_meaning *implied_object = nullptr;
+    optional<const expression_meaning &> implied_object;
     if (object)
-        implied_object = &implied;
+        implied_object = implied;
     VTRY(r, best_viable_function(n, candidates, implied_object, early, chosen,
                                  none_value, true, arguments));
     entity_index c = set[chosen];

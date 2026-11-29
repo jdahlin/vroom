@@ -139,7 +139,7 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
     if (function_state.deducing && n.size() == 2) {
         /* [dcl.type.auto.deduct]/2: "If the return statement has no
            operand, then E is void()" */
-        VTRY(r, deduce_return(n, nullptr, false));
+        VTRY(r, deduce_return(n, none_value, false));
         returns_void = true;
     }
     if (function_state.deducing && n.size() == 3 &&
@@ -153,7 +153,7 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
         if (returns_void)
             return analysis_result::well_formed;
         return extension_used(diagnostic_id::sema_return_without_value,
-                              n[0].token(), nullptr);
+                              n[0].token());
     }
     if (n.size() != 3)
         return not_supported_because(n, "stmt.return",
@@ -193,7 +193,7 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
     if (function_state.deducing) {
         analysis_result r = expression(operand, m);
         if (r == analysis_result::well_formed)
-            VTRY_SET(r, deduce_return(n, &m, names_entity(operand)));
+            VTRY_SET(r, deduce_return(n, m, names_entity(operand)));
         returns = function_state.returns;
         returns_void = fundamental_of(returns) == fundamental_type::void_;
     }
@@ -281,7 +281,7 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
         if (void_operand)
             return analysis_result::well_formed;
         return extension_used(diagnostic_id::sema_return_with_value,
-                              n[0].token(), nullptr);
+                              n[0].token());
     }
     if (void_operand)
         return ill_formed(n,

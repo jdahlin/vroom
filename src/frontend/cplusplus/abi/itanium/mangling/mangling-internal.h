@@ -419,8 +419,9 @@ class itanium_mangler
     /* ---- scopes.cpp: [abi:mangling-scope], [abi:closure-types] ---- */
     bool local_name(entity_index e, entity_index function);
     bool local_name_scope(entity_index function);
-    entity_index local_function(entity_index e,
-                                entity_index *local_class = nullptr) const;
+    entity_index
+    local_function(entity_index e,
+                   optional<entity_index &> local_class = {}) const;
     uint64_t local_class_ordinal(entity_index c, entity_index function) const;
     void local_class_discriminator(entity_index c, entity_index function);
     bool closure_type_name(entity_index c);

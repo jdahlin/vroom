@@ -633,7 +633,7 @@ analysis_result semantic_analysis::array(SyntaxRef at, SyntaxElement bound,
             return not_supported_because(
                 at, "dcl.array", "a multidimensional variable length array");
         VTRY_SET(r, extension_used(diagnostic_id::sema_variable_length_array,
-                                   at.first_token(), nullptr));
+                                   at.first_token()));
         type = qualified_type::make(
             type_table.array_of_variable_bound(type, m.node), cv_none);
         return analysis_result::well_formed;
@@ -655,7 +655,7 @@ analysis_result semantic_analysis::array(SyntaxRef at, SyntaxElement bound,
     /* "N shall be greater than zero": zero is clang's extension */
     if (!value) {
         VTRY_SET(r, extension_used(diagnostic_id::sema_zero_length_array,
-                                   at.first_token(), nullptr));
+                                   at.first_token()));
     }
     type = qualified_type::make(type_table.array_of(type, uint64_t(value)),
                                 cv_none);

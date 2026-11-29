@@ -54,7 +54,7 @@ node_index parser::typename_specifier()
        type names its members too (typedef typename std::list<V> List;) */
     scope_index region = 0;
     if (known)
-        names.lookup_qualified(scope, tokens.identifier(name_first), &region);
+        names.lookup_qualified(scope, tokens.identifier(name_first), region);
     if (!arguments && at(preprocessing_op_or_punc::LESS)) {
         if (!known)
             return violates("template before a dependent template-name",

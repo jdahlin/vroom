@@ -571,15 +571,14 @@ analysis_result semantic_analysis::deduced_initialization(
  * in a function, however, the return type deduced from that statement can
  * be used in the rest of the function".
  */
-analysis_result semantic_analysis::deduce_return(SyntaxRef at,
-                                                 const expression_meaning *e,
-                                                 bool named)
+analysis_result semantic_analysis::deduce_return(
+    SyntaxRef at, optional<const expression_meaning &> e, bool named)
 {
     qualified_type declared = function_state.declared_returns;
     qualified_type deduced;
     bool void_operand =
-        !e || (e->category == value_category::prvalue &&
-               fundamental_of(e->type) == fundamental_type::void_);
+        !e || (e.value().category == value_category::prvalue &&
+               fundamental_of(e.value().type) == fundamental_type::void_);
     if (void_operand) {
         if (type_table[declared.unqualified()].kind != type_kind::placeholder)
             return ill_formed(at,
@@ -596,8 +595,8 @@ analysis_result semantic_analysis::deduce_return(SyntaxRef at,
             type_table.fundamental(fundamental_type::void_), cv_none);
     } else {
         qualified_type replacement;
-        VTRY(r,
-             deduce_placeholder(at, declared, *e, named, deduced, replacement));
+        VTRY(r, deduce_placeholder(at, declared, e.value(), named, deduced,
+                                   replacement));
         VTRY_SET(r, deduced_type_supported(at, deduced));
     }
     if (function_state.deduced) {
@@ -910,7 +909,7 @@ analysis_result semantic_analysis::finish_return_deduction(
 {
     if (function_state.deducing && !function_state.deduced &&
         result == analysis_result::well_formed)
-        result = deduce_return(definition, nullptr, false);
+        result = deduce_return(definition, none_value, false);
     function_state.deducing = false;
     returns = function_state.returns;
     return result;

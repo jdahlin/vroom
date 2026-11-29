@@ -41,7 +41,7 @@ bool parser::parameters_follow(declarator_form form)
     return specifier;
 }
 
-node_index parser::parameters_and_qualifiers(scope_index *parameters)
+node_index parser::parameters_and_qualifiers(optional<scope_index &> parameters)
 {
     /* [temp.names]/3: a > in brackets nested in a template-argument-list
        is an operator */
@@ -65,7 +65,7 @@ node_index parser::parameters_and_qualifiers(scope_index *parameters)
     } scope{names};
     scope_index made = names.enter(scope_kind::function_prototype);
     if (parameters)
-        *parameters = made;
+        parameters.value() = made;
     explicit_object_clause = true;
     parameter_declaration_clause();
     if (failed())

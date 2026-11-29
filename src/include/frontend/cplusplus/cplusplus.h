@@ -25,6 +25,7 @@
 
 #include "common/buffer.h"
 #include "frontend/cplusplus/owned.h"
+#include "frontend/cplusplus/optional.h"
 
 struct stat;
 
@@ -978,7 +979,7 @@ class preprocessor
     void suggest_conditional_directive(const preprocessing_token &name);
     bool evaluate_condition(source_location at);
     bool evaluate_expression(const preprocessing_token *tokens, size_t count,
-                             uint64_t *result, bool *negative = nullptr);
+                             uint64_t *result, optional<bool &> negative = {});
     bool evaluate_defined_condition(const preprocessing_token &name,
                                     bool negated);
     bool expansion_is_function_like(const preprocessing_token &token) const;

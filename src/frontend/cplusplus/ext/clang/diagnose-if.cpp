@@ -56,7 +56,8 @@ analysis_result semantic_analysis::diagnose_if_attribute(SyntaxRef at,
    (function_parameters), as a trial: false where analysis cannot follow */
 bool semantic_analysis::analyse_with_parameters(SyntaxRef declaration,
                                                 diagnose_if_condition &d,
-                                                entity_index e, uint32_t *chain)
+                                                entity_index e,
+                                                optional<uint32_t &> chain)
 {
     if (names_dependent_entity(d.source.first_token(), d.source.end_token()))
         return false;
@@ -91,7 +92,7 @@ bool semantic_analysis::analyse_with_parameters(SyntaxRef declaration,
                                          d.first_parameter);
             scoped_value<uint32_t> count(condition_parameter_count,
                                          d.parameter_count);
-            r = enable_if_condition_added(d.source, *chain);
+            r = enable_if_condition_added(d.source, chain.value());
         }
     }
     current_scope = outer;
@@ -117,7 +118,7 @@ void semantic_analysis::diagnose_if_declared(SyntaxRef declaration,
             kept.append(d);
             continue;
         }
-        if (analyse_with_parameters(declaration, d, e, nullptr))
+        if (analyse_with_parameters(declaration, d, e, none_value))
             diagnose_ifs.append(d);
     }
     pending_diagnose_ifs.clear();
@@ -186,7 +187,7 @@ void semantic_analysis::enable_if_declared(SyntaxRef declaration,
             kept.append(d);
             continue;
         }
-        if (!analyse_with_parameters(declaration, d, e, &chain)) {
+        if (!analyse_with_parameters(declaration, d, e, chain)) {
             analysed = false;
             d.condition = 0;
             d.function = e;

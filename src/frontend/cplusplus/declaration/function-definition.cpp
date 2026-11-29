@@ -722,7 +722,7 @@ analysis_result semantic_analysis::analyse_function_body_of(
             result = worse(
                 result,
                 extension_used(diagnostic_id::sema_constexpr_never_constant,
-                               first_token(compound), nullptr));
+                               first_token(compound)));
     }
     definition_record record;
     record.declaration = current_declaration;

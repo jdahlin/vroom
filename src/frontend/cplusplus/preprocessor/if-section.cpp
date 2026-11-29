@@ -764,7 +764,7 @@ bool preprocessor::evaluate_condition(source_location at)
    tokens, macros replaced; false if it cannot be evaluated (diagnosed) */
 bool preprocessor::evaluate_expression(const preprocessing_token *tokens,
                                        size_t count, uint64_t *result,
-                                       bool *negative)
+                                       optional<bool &> negative)
 {
     size_t depth = contexts.size();
     push_tokens(tokens, count, -1, true);
@@ -786,7 +786,7 @@ bool preprocessor::evaluate_expression(const preprocessing_token *tokens,
         pop_context();
     *result = v.bits;
     if (negative)
-        *negative = v.negative();
+        negative.value() = v.negative();
     return ok;
 }
 

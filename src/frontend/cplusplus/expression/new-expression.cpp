@@ -626,7 +626,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
                             {arguments.data(), arguments.size()}, candidates,
                             first_arguments, all));
         none_viable = false;
-        VTRY_SET(r, best_viable_function(n, candidates, nullptr, arguments,
+        VTRY_SET(r, best_viable_function(n, candidates, none_value, arguments,
                                          chosen, none_viable));
         if (!none_viable || !with_alignment)
             break;

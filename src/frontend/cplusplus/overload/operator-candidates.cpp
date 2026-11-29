@@ -965,7 +965,7 @@ analysis_result semantic_analysis::overloaded_operator(
         analysis_result t = analysis_result::well_formed;
         {
             diagnostics_suppressed_if hush(diagnostics, true);
-            t = best_viable_function(n, candidates, nullptr, trial, ignored,
+            t = best_viable_function(n, candidates, none_value, trial, ignored,
                                      none);
         }
         unsupported.resize(unsupported_before);
@@ -1240,7 +1240,7 @@ analysis_result semantic_analysis::overloaded_operator(
                     analysis_result t = analysis_result::well_formed;
                     {
                         diagnostics_suppressed_if hush(diagnostics, true);
-                        t = best_viable_function(n, listed, nullptr, trial,
+                        t = best_viable_function(n, listed, none_value, trial,
                                                  ignored, none, true, syntax);
                     }
                     unsupported.resize(unsupported_before);
@@ -1357,7 +1357,7 @@ analysis_result semantic_analysis::overloaded_operator(
                     if (others.empty())
                         none = true;
                     else
-                        t = best_viable_function(n, others, nullptr, trial,
+                        t = best_viable_function(n, others, none_value, trial,
                                                  ignored, none);
                 }
                 unsupported.resize(unsupported_before);
@@ -1408,7 +1408,7 @@ analysis_result semantic_analysis::overloaded_operator(
                 analysis_result t = analysis_result::well_formed;
                 {
                     diagnostics_suppressed_if hush(diagnostics, true);
-                    t = best_viable_function(n, candidates, nullptr, trial,
+                    t = best_viable_function(n, candidates, none_value, trial,
                                              ignored, none, true, syntax);
                 }
                 unsupported.resize(unsupported_before);
@@ -1516,7 +1516,7 @@ analysis_result semantic_analysis::overloaded_operator(
         return analysis_result::well_formed;
     size_t chosen = 0;
     bool none_viable = false;
-    r = best_viable_function(n, candidates, nullptr, arguments, chosen,
+    r = best_viable_function(n, candidates, none_value, arguments, chosen,
                              none_viable, true, argument_syntax);
     if (r == analysis_result::well_formed && deleted_copy) {
         /* the deleted copy assignment operator, const X&, is viable for the

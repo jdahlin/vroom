@@ -347,8 +347,8 @@ analysis_result semantic_analysis::range_call(SyntaxRef n, token_index at,
                     "a begin or end call where deduction left no candidate");
             size_t best = 0;
             VTRY_SET(r,
-                     best_viable_function(n, candidates, nullptr, early, best,
-                                          none_value, true, none_value));
+                     best_viable_function(n, candidates, none_value, early,
+                                          best, none_value, true, none_value));
             entity_index selected = candidates[best].function;
             if (candidates[best].template_index) {
                 const function_template ft =
@@ -706,7 +706,7 @@ analysis_result semantic_analysis::for_range_declaration(
     bool claimable = declarations_claimable;
     declarations_claimable = false;
     if (binding)
-        r = structured_binding_declaration(at, 1, s, &element);
+        r = structured_binding_declaration(at, 1, s, element);
     else
         r = declare_with_initializer(at, at[lead + 1], SyntaxElement(), true, s,
                                      false, element);

@@ -276,7 +276,7 @@ analysis_result semantic_analysis::converted_constant_expression(
                     narrows));
         if (narrows) {
             VTRY_SET(r, extension_used(diagnostic_id::sema_narrowing,
-                                       at.first_token(), nullptr));
+                                       at.first_token()));
         }
     }
     convert_arithmetic(m, to);

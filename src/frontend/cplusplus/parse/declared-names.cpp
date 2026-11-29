@@ -29,10 +29,9 @@ declared_names::declared_names()
     global.enclosing = global_namespace;
 }
 
-const declared_names::declaration *declared_names::find(scope_index in,
-                                                        uint32_t name,
-                                                        unsigned depth,
-                                                        bool *concrete) const
+const declared_names::declaration *
+declared_names::find(scope_index in, uint32_t name, unsigned depth,
+                     optional<bool &> concrete) const
 {
     const scope &s = scopes[in];
     /* the latest declaration first: a later one of another kind is the one
@@ -75,7 +74,7 @@ const declared_names::declaration *declared_names::find(scope_index in,
         const declaration *d = find(other.region, name, depth + 1, concrete);
         if (d) {
             if (other.concrete && concrete)
-                *concrete = true;
+                concrete.value() = true;
             return d;
         }
     }
@@ -409,8 +408,9 @@ void declared_names::rollback(mark m)
     current_scope = m.current;
 }
 
-name_kind declared_names::lookup_unqualified(uint32_t name, scope_index *scope,
-                                             bool *dependent)
+name_kind declared_names::lookup_unqualified(uint32_t name,
+                                             optional<scope_index &> scope,
+                                             optional<bool &> dependent)
 {
     /* [basic.lookup.unqual]/1: "In all the cases listed in
        [basic.lookup.unqual], the scopes are searched for a declaration in
@@ -428,7 +428,7 @@ name_kind declared_names::lookup_unqualified(uint32_t name, scope_index *scope,
             parameters_searched = true;
             for (size_t i = template_parameters_in_effect.size();
                  !d && i-- > 0;)
-                d = find(template_parameters_in_effect[i], name, 0, &concrete);
+                d = find(template_parameters_in_effect[i], name, 0, concrete);
             if (d)
                 break;
         }
@@ -437,9 +437,9 @@ name_kind declared_names::lookup_unqualified(uint32_t name, scope_index *scope,
            that a member template declared after a function of the same
            name keeps the overload set a template-name ([temp.names]/2) */
         if (complete_contexts && scopes[s].complete)
-            d = find(scopes[s].complete, name, 0, &concrete);
+            d = find(scopes[s].complete, name, 0, concrete);
         if (!d)
-            d = find(s, name, 0, &concrete);
+            d = find(s, name, 0, concrete);
         if (d || s == global_namespace)
             break;
     }
@@ -447,9 +447,9 @@ name_kind declared_names::lookup_unqualified(uint32_t name, scope_index *scope,
         found = d->kind;
         bool is_dep = d->dependent && !concrete;
         if (scope)
-            *scope = d->scope;
+            scope.value() = d->scope;
         if (dependent)
-            *dependent = is_dep;
+            dependent.value() = is_dep;
         if (is_dep)
             dependent_found++;
     }
@@ -465,9 +465,8 @@ name_kind declared_names::lookup_elaborated(uint32_t name)
     return found;
 }
 
-name_kind declared_names::lookup_unqualified_nested(uint32_t name,
-                                                    scope_index *scope,
-                                                    bool *dependent)
+name_kind declared_names::lookup_unqualified_nested(
+    uint32_t name, optional<scope_index &> scope, optional<bool &> dependent)
 {
     ignoring_non_scopes = true;
     name_kind found = lookup_unqualified(name, scope, dependent);
@@ -476,8 +475,8 @@ name_kind declared_names::lookup_unqualified_nested(uint32_t name,
 }
 
 name_kind declared_names::lookup_qualified_nested(scope_index in, uint32_t name,
-                                                  scope_index *scope,
-                                                  bool *dependent)
+                                                  optional<scope_index &> scope,
+                                                  optional<bool &> dependent)
 {
     ignoring_non_scopes = true;
     name_kind found = lookup_qualified(in, name, scope, dependent);
@@ -486,7 +485,8 @@ name_kind declared_names::lookup_qualified_nested(scope_index in, uint32_t name,
 }
 
 name_kind declared_names::lookup_qualified(scope_index in, uint32_t name,
-                                           scope_index *scope, bool *dependent)
+                                           optional<scope_index &> scope,
+                                           optional<bool &> dependent)
 {
     /* [basic.lookup.qual]/1: "The name of a class or namespace member or
        enumerator can be referred to after the :: scope resolution operator
@@ -496,9 +496,9 @@ name_kind declared_names::lookup_qualified(scope_index in, uint32_t name,
     const declaration *d = nullptr;
     bool concrete = false;
     if (complete_contexts && scopes[in].complete)
-        d = find(scopes[in].complete, name, 0, &concrete);
+        d = find(scopes[in].complete, name, 0, concrete);
     if (!d)
-        d = find(in, name, 0, &concrete);
+        d = find(in, name, 0, concrete);
     if (d) {
         found = d->kind;
         /* [temp.dep]/1: outside a template nothing depends on a template
@@ -506,9 +506,9 @@ name_kind declared_names::lookup_qualified(scope_index in, uint32_t name,
            (A<int>::alias::Item) is that specialization's */
         bool is_dep = d->dependent && !concrete && within_template();
         if (scope)
-            *scope = d->scope;
+            scope.value() = d->scope;
         if (dependent)
-            *dependent = is_dep;
+            dependent.value() = is_dep;
         if (is_dep)
             dependent_found++;
     }

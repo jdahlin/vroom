@@ -1320,8 +1320,9 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
             owned_array<SyntaxElement> lists;
             lists.append(parts.braced_list());
             bool none_viable = false;
-            VTRY(best, best_viable_function(n, candidates, nullptr, call_args,
-                                            chosen, none_viable, false, lists));
+            VTRY(best,
+                 best_viable_function(n, candidates, none_value, call_args,
+                                      chosen, none_viable, false, lists));
             if (none_viable) {
                 candidates.clear();
                 first_arguments.clear();
@@ -1340,7 +1341,7 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
                 if (any_braced)
                     lists = clauses;
                 VTRY(best,
-                     best_viable_function(n, candidates, nullptr, arguments,
+                     best_viable_function(n, candidates, none_value, arguments,
                                           chosen, none_value, false, lists));
                 chosen_ok = true;
             }
@@ -3034,7 +3035,7 @@ analysis_result semantic_analysis::template_call(
         if (!given && arguments.size() == early.size())
             call_written = arguments;
         size_t chosen = 0;
-        VTRY(r, best_viable_function(n, candidates, nullptr, early, chosen,
+        VTRY(r, best_viable_function(n, candidates, none_value, early, chosen,
                                      none_value, true, call_written));
         if (!candidates[chosen].template_index) {
             /* a non-template function: [dcl.fct.def.delete]/2 "If a

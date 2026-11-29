@@ -694,8 +694,8 @@ analysis_result semantic_analysis::member_template_call(
             operand_syntax.append(a);
         lists = operand_syntax;
     }
-    VTRY_SET(r, best_viable_function(n, candidates, nullptr, operands, chosen,
-                                     none_viable, true, lists));
+    VTRY_SET(r, best_viable_function(n, candidates, none_value, operands,
+                                     chosen, none_viable, true, lists));
     if (none_viable)
         return ill_formed(n,
                           "overload resolution fails when there is no viable "

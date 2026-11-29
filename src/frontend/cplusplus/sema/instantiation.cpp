@@ -1113,7 +1113,7 @@ void semantic_analysis::complete_member_class(entity_index c)
             continue;
         token_index name = 0;
         if (!out_of_class_class_member(sole_decl_specifier(o.definition),
-                                       &name) ||
+                                       name) ||
             tokens.identifier(name) != entity_table[c].name)
             continue;
         /* (a failure is the use's to report: the class stays incomplete) */
@@ -1305,11 +1305,11 @@ analysis_result semantic_analysis::defer_or_define_member(uint32_t m,
     /* [temp.mem.enum]/1: a member enumeration is defined with the class
        (its enumerators are used in constant expressions) */
     if (!now && o.definition.is(syntax_kind::simple_declaration) &&
-        out_of_class_member_enum(sole_decl_specifier(o.definition), nullptr))
+        out_of_class_member_enum(sole_decl_specifier(o.definition), none_value))
         now = true;
     if (!now && o.definition.is(syntax_kind::simple_declaration) &&
         out_of_class_class_member(sole_decl_specifier(o.definition),
-                                  &class_name)) {
+                                  class_name)) {
         /* (one already needed complete within the class's instantiation:
            complete_member_class) */
         entity_index mc =

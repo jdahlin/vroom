@@ -1314,7 +1314,7 @@ semantic_analysis::scalar_initialization(SyntaxRef at, expression_meaning &m,
                 "a narrowing conversion under Microsoft extensions");
         if (narrows) {
             VTRY_SET(r, extension_used(diagnostic_id::sema_narrowing,
-                                       at.first_token(), nullptr));
+                                       at.first_token()));
         }
     }
     VTRY_SET(r, implicit_conversion(at, m, type, direct));
@@ -1614,7 +1614,7 @@ analysis_result semantic_analysis::array_list_initialization(
         bound = clauses.size();
         if (!bound) {
             VTRY(r, extension_used(diagnostic_id::sema_zero_length_array,
-                                   list.first_token(), nullptr));
+                                   list.first_token()));
         }
         type = qualified_type::make(type_table.array_of(element, bound),
                                     type.cv());
@@ -2398,7 +2398,7 @@ analysis_result semantic_analysis::constructor_list_initialization(
                 "narrowing into a reference or under Microsoft extensions");
         if (narrows) {
             VTRY_SET(r, extension_used(diagnostic_id::sema_narrowing,
-                                       at.first_token(), nullptr));
+                                       at.first_token()));
         }
     }
     return analysis_result::well_formed;

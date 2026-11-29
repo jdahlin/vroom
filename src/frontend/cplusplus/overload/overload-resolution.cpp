@@ -475,7 +475,7 @@ enum class viability : uint8_t { not_viable, viable, unknown };
 
 analysis_result semantic_analysis::best_viable_function(
     SyntaxRef at, const owned_array<overload_candidate> &candidates,
-    const expression_meaning *object,
+    optional<const expression_meaning &> object,
     const owned_array<expression_meaning> &arguments, size_t &chosen,
     optional<bool &> none_viable, bool user_defined,
     optional<const owned_array<SyntaxElement> &> written_arguments,
@@ -521,7 +521,7 @@ analysis_result semantic_analysis::best_viable_function(
         s.kind = sequence::form::standard;
         s.any_object = true;
         if (object && c.function && v == viability::viable)
-            s = object_sequence(*object, c.function);
+            s = object_sequence(object.value(), c.function);
         ics.append(s);
         size_t base = ics.size();
         ics.extend(n);

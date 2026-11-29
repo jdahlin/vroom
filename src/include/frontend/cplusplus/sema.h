@@ -258,9 +258,11 @@ class types
 
   private:
     /* the type equal to t, or t added */
-    type_index intern(const type &t, const qualified_type *parameters);
-    uint32_t hash(const type &t, const qualified_type *parameters) const;
-    bool same(const type &a, const qualified_type *a_parameters,
+    type_index intern(const type &t,
+                      checked_span<const qualified_type> parameters);
+    uint32_t hash(const type &t,
+                  checked_span<const qualified_type> parameters) const;
+    bool same(const type &a, checked_span<const qualified_type> a_parameters,
               type_index b) const;
     void grow();
 
@@ -2805,7 +2807,7 @@ class semantic_analysis
        const) */
     mutable uint32_t horizon_hidden = 0;
     analysis_result extension_used(diagnostic_id id, token_index at,
-                                   const char *argument);
+                                   const char *argument = "");
 
     /* [dcl.pre] */
     analysis_result empty_declaration(EmptyDeclaration n);
@@ -4140,7 +4142,8 @@ class semantic_analysis
     bool deduce_member_body_now(entity_index e);
     /* [dcl.spec.auto]/8-9: a return statement's operand (or none) in a
        function whose declared return type has a placeholder */
-    analysis_result deduce_return(SyntaxRef at, const expression_meaning *e,
+    analysis_result deduce_return(SyntaxRef at,
+                                  optional<const expression_meaning &> e,
                                   bool named);
     /* a function body's analysis begins and ends: its declared return
        type's deduction ([dcl.spec.auto]/3, /9), its return type after */
@@ -7933,10 +7936,9 @@ class semantic_analysis
        decl-specifier-seq's meaning s; supplied: its initializer, analysed
        ("= E", [stmt.ranged]/1), else its last children's.  Its variables
        go to block_variables */
-    analysis_result
-    structured_binding_declaration(SyntaxRef declaration, uint32_t first,
-                                   const specified &s,
-                                   const expression_meaning *supplied);
+    analysis_result structured_binding_declaration(
+        SyntaxRef declaration, uint32_t first, const specified &s,
+        optional<const expression_meaning &> supplied);
     /* the expression the structured binding b names, at t */
     analysis_result structured_binding_use(token_index t, entity_index b,
                                            expression_meaning &m);
@@ -8733,7 +8735,7 @@ class semantic_analysis
     overload_candidate trivial_constructor_candidate(qualified_type parameter);
     analysis_result best_viable_function(
         SyntaxRef at, const owned_array<overload_candidate> &candidates,
-        const expression_meaning *object,
+        optional<const expression_meaning &> object,
         const owned_array<expression_meaning> &arguments, size_t &chosen,
         optional<bool &> none_viable = {}, bool user_defined = true,
         optional<const owned_array<SyntaxElement> &> written_arguments = {},
@@ -8787,7 +8789,7 @@ class semantic_analysis
     /* chain, where not null, has the condition's mangling added */
     bool analyse_with_parameters(SyntaxRef declaration,
                                  diagnose_if_condition &d, entity_index e,
-                                 uint32_t *chain);
+                                 optional<uint32_t &> chain);
     /* while the terms of a condition on parameters are made: the first of
        its parameters in diagnose_if_parameters and their count */
     uint32_t condition_first_parameter = 0, condition_parameter_count = 0;

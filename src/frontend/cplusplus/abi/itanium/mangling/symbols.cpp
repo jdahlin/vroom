@@ -174,7 +174,7 @@ bool itanium_mangler::encoding_of_specialization(entity_index e)
             return false;
         /* (a member of a local class: its function scope first, as
            name()'s) */
-        local = local_function(e, &local_class);
+        local = local_function(e, local_class);
         if (member && local && !local_name_scope(local))
             return false;
         enc.write(terminal::N_nested_name);

@@ -483,8 +483,8 @@ analysis_result semantic_analysis::binding_get_call(SyntaxRef n, token_index at,
     owned_array<expression_meaning> arguments;
     arguments.append(object);
     size_t chosen = 0;
-    VTRY_SET(r,
-             best_viable_function(n, candidates, nullptr, arguments, chosen));
+    VTRY_SET(
+        r, best_viable_function(n, candidates, none_value, arguments, chosen));
     const function_template ft =
         function_templates[candidates[chosen].template_index];
     entity_index specialization = 0;
@@ -562,7 +562,7 @@ analysis_result semantic_analysis::binding_members_class(SyntaxRef n,
 
 analysis_result semantic_analysis::structured_binding_declaration(
     SyntaxRef declaration, uint32_t first, const specified &s,
-    const expression_meaning *supplied)
+    optional<const expression_meaning &> supplied)
 {
     uint32_t i = first;
     bool reference = false, rvalue = false;
@@ -679,7 +679,7 @@ analysis_result semantic_analysis::structured_binding_declaration(
     expression_meaning m;
     bool named = false, direct = false, initializer_list = false;
     if (supplied) {
-        m = *supplied;
+        m = supplied.value();
     } else {
         SyntaxElement clause;
         /* [dcl.pre]/8: "The initializer shall be of the form "=
