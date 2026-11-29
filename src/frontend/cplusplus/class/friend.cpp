@@ -412,6 +412,16 @@ analysis_result semantic_analysis::friend_elaborated_class(entity_index c,
             befriend_by_name(c, space, name);
         return analysis_result::well_formed;
     }
+    /* [class.friend]/11, [namespace.memdef]: a name the innermost
+       enclosing namespace declares, by a declaration with no rules (a
+       class definition refused): the friend is that class by its name,
+       and the class granting friendship is not lost with it */
+    if (found.unknown && !found.ambiguous && !local && !found.entity && later &&
+        entity_table[later].kind == entity_kind::none &&
+        !entity_table[later].held_by_template) {
+        befriend_by_name(c, space, name);
+        return analysis_result::well_formed;
+    }
     if (found.unknown || found.ambiguous)
         return not_supported_because(
             n, "class.friend",
