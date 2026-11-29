@@ -164,6 +164,12 @@ def make_map(module, decls_path):
             # renamed (inside the namespace the plain name is found)
     for name in cleanup_names():
         out.pop(name, None)
+    # defined in an .inc fragment, which is neither wrapped nor rewritten
+    with open(decls_path) as f:
+        for line in f:
+            parts = line.split()
+            if len(parts) >= 3 and parts[2].endswith('.inc') and 'decl' not in parts[3:] and parts[0] != 'enumerator':
+                out.pop(parts[1], None)
     # the prefixes a ## may build a name from: those where every name of the
     # tree that starts with it is the module's and only gains the namespace
     # (VIR_OP_ ## x is vir::VIR_OP_ ## x); vcc-rewrite qualifies only these

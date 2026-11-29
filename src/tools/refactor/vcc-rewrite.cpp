@@ -1911,7 +1911,13 @@ class RenameMacros : public PPCallbacks
         if (auto *n = map.find(name.getIdentifierInfo()->getName()))
             put(name, last_component(*n));
         const Token *prev = nullptr;
-        for (const Token &t : mi->tokens()) {
+        auto tokens = mi->tokens();
+        for (size_t k = 0; k < tokens.size(); k++) {
+            const Token &t = tokens[k];
+            // standing alone between separators: (next) or , next ,
+            bool alone =
+                k + 1 < tokens.size() && (tokens[k + 1].is(tok::comma) ||
+                                          tokens[k + 1].is(tok::r_paren));
             if (t.is(tok::hashhash) && prev && prev->getIdentifierInfo())
                 pasted_prefix(*prev, mi);
             // a macro's own parameter is not the declaration of that name
@@ -1925,7 +1931,7 @@ class RenameMacros : public PPCallbacks
             // a plain word (next, size) in a macro body is more often a member
             // passed along than a function: left, the build says if wrong
             if (auto *ii0 = t.getIdentifierInfo();
-                ii0 && prev &&
+                ii0 && alone && prev &&
                 (prev->is(tok::comma) || prev->is(tok::l_paren)) &&
                 ii0->getName().find('_') == llvm::StringRef::npos &&
                 ii0->getName().lower() == ii0->getName().str())
