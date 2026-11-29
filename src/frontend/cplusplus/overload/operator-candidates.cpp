@@ -571,6 +571,9 @@ analysis_result semantic_analysis::overloaded_operator(
                         "a member operator name that is not a usable member "
                         "function");
                 overload_set(found.entity, members);
+                if (op == preprocessing_op_or_punc::EQUAL &&
+                    !entity_table.find(c, name))
+                    remove_hidden_assignments(c, members);
             }
         }
         /* /3.2: "The set of non-member candidates is the result of the
@@ -1817,6 +1820,32 @@ analysis_result semantic_analysis::binary_operator_function(
         right = operands[1];
     }
     return r;
+}
+
+/* [class.copy.assign]/2, /4, [class.member.lookup]/4: c's copy and move
+   assignment operators, implicit where c declares no operator=, hide a
+   base's operator= that takes c (a CRTP base's operator=(Derived)).  (The
+   base's others are hidden too; they are left, standing in for the
+   implicit operators that call them) */
+void semantic_analysis::remove_hidden_assignments(
+    entity_index c, owned_array<entity_index> &members) const
+{
+    type_index self = entity_table[c].type.unqualified();
+    size_t kept = 0;
+    for (entity_index f : members) {
+        type_index function = entity_table[f].type.unqualified();
+        if (type_table[function].parameter_count == 1) {
+            qualified_type p = type_table.parameters(function)[0];
+            const struct type &t = type_table[p.unqualified()];
+            if (t.kind == type_kind::lvalue_reference ||
+                t.kind == type_kind::rvalue_reference)
+                p = t.operand;
+            if (p.unqualified() == self)
+                continue;
+        }
+        members[kept++] = f;
+    }
+    members.resize(kept);
 }
 
 } // namespace cplusplus

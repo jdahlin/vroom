@@ -8205,6 +8205,8 @@ class semantic_analysis
     substitution_mark mark_substitution() const;
     /* false (nothing undone) when the failure is not the substitution's */
     bool undo_substitution(const substitution_mark &m);
+    void remove_hidden_assignments(entity_index c,
+                                   owned_array<entity_index> &members) const;
     /* [temp.over]/1: the specializations of the templates in group
        whose deduction from the call's arguments succeeds, appended to
        candidates; with first_arguments, where each one's deduced
