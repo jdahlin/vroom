@@ -46,16 +46,6 @@ true try typedef typeid typename union unsigned using virtual void volatile wcha
 '''.split())
 
 
-def OTHER_PREFIXES(module):
-    """The prefixes of the other modules and of the library: diag_next_id in a
-    header of pp is diag's, not pp's (STYLE.md's prefix table)."""
-    out = ['v', 'cc_', 'ast_', 'codegen_', 'walk_', 'record_', 'virbuild_', 'a64_', 'x64_', 'elf_', 'macho_', 'coff_']
-    for m, (_, prefixes, _) in MODULES.items():
-        if m != module:
-            out += prefixes
-    return [p for p in out if p not in MODULES[module][1]]
-
-
 def camel(name):
     return ''.join(w[:1].upper() + w[1:] for w in name.split('_') if w)
 
@@ -102,7 +92,7 @@ def make_map(module, decls_path):
                     if (rel.endswith('.h') and kind in ('function', 'type', 'typedef')
                             and not (kind == 'type' and 'decl' in parts[3:])
                             and not any(name.startswith(p) for p in prefixes)
-                            and not any(name.startswith(p) for p in OTHER_PREFIXES(module))):
+                            and not (name.startswith('cc_') and module != 'cc')):
                         public.setdefault(name, kind)
     out = {}
     for name, kind in list(public.items()):
