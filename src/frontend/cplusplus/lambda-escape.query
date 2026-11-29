@@ -1,0 +1,23 @@
+# Rule 15 (doc/RESEARCH-cxx-style.md): a lambda that captures by reference does
+# not outlive its scope.  A closure type has no name and no assignment, and
+# captureless lambdas alone convert to a function pointer, so it leaves its scope
+# only as a template argument: these are the places a template can keep it.
+# Run by bench/cxx-lambda-escape.py; the cases: src/test/cxx/lambda-escape/.
+set bind-root false
+set output diag
+
+# a closure type with a reference capture, one that holds such a closure by
+# value, and a class derived from either (Overloaded)
+let Direct cxxRecordDecl(isLambda(), has(fieldDecl(hasType(referenceType()))))
+let DirectType hasUnqualifiedDesugaredType(recordType(hasDeclaration(Direct)))
+let Holder cxxRecordDecl(isLambda(), has(fieldDecl(hasType(qualType(DirectType)))))
+let Closure cxxRecordDecl(anyOf(Direct, Holder))
+let Kept cxxRecordDecl(anyOf(Closure, isDerivedFrom(Closure)))
+let Value hasUnqualifiedDesugaredType(recordType(hasDeclaration(Kept)))
+let Any qualType(anyOf(qualType(Value), references(qualType(Value)), pointsTo(qualType(Value))))
+
+match fieldDecl(unless(hasParent(cxxRecordDecl(isLambda()))), hasType(Any)).bind("field")
+match varDecl(anyOf(hasStaticStorageDuration(), hasThreadStorageDuration()), hasType(Any)).bind("static")
+match cxxNewExpr(has(cxxConstructExpr(hasType(Any)))).bind("new")
+match castExpr(hasType(anyOf(pointsTo(voidType()), pointsTo(isAnyCharacter()))), hasSourceExpression(ignoringParenImpCasts(hasType(pointsTo(qualType(Value)))))).bind("cast")
+match functionDecl(unless(isImplicit()), unless(cxxDeductionGuideDecl()), unless(cxxMethodDecl(ofClass(cxxRecordDecl(isLambda())))), returns(Any)).bind("return")

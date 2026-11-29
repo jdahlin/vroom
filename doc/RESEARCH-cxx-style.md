@@ -270,7 +270,7 @@ or matcher that reports the same thing, for section 6.4.
 | 12 | `struct`: data, all public, no invariant.  `class`: private data behind member functions | 329 public members in classes | S | `misc-non-private-member-variables-in-classes` |
 | 13 | One way to give a name internal linkage | 66 `static`, 57 unnamed namespaces | S | `llvm-prefer-static-over-anonymous-namespace` or `misc-use-anonymous-namespace` |
 | 14 | `auto` for a lambda, in a range-`for`, and for a syntax view (`auto body = n.function_definition().function_body();`: the initializer names the view's type); a type's name elsewhere | 50 of 51 before the views; about 290 `auto x =` now, nearly all views | S | none (`modernize-use-auto` is the opposite rule) |
-| 15 | A lambda that captures by reference does not outlive its scope | not known | D | none |
+| 15 | A lambda that captures by reference does not outlive its scope | holds: 257 reference captures (254 `[&]`), none escapes (2026-11-29) | T | `bench/cxx-lambda-escape.py` (CI) |
 | 16 | Templates for owners, containers and parse helpers; no computation in types | 10 | S (count) | none |
 | 17 | Macros: include guards and X-macro tables; code is a `constexpr` or `inline` function | 36 `#define` | T | `cppcoreguidelines-macro-usage` |
 | 18 | One convention for output parameters | 576 references, 380 pointers | S | `google-runtime-references` was removed with Google's rule |
@@ -303,6 +303,39 @@ no more than tokens or the syntax tree, 4 need declared names, 2 need types,
 Eight have no clang-tidy check that says the same thing (14, 15, 16, 23,
 25, 26, 29, and 19 where it must stop at a directory's edge): the rules
 most specific to this tree are the ones a general tool does not have.
+
+### Rule 15: how it is checked (2026-11-29)
+
+A closure type has no name and no assignment, and only a captureless lambda
+converts to a function pointer, so a lambda leaves its scope only through a
+template argument, and the template then keeps it in one of a few places.
+`bench/cxx-lambda-escape.py` matches those on the instantiated types of
+every file (`frontend/cplusplus/lambda-escape.query`): a member, a static,
+placement `new`, a cast to `void *` or `char *`, a return, of a closure that
+captures by reference.  So parameters need no annotation, and a `[&]` that
+is only called or passed down needs nothing.  Today none of the 257 captures
+escapes, and the front end starts no thread and queues no callback.  A
+finding names the template's line that keeps the closure, not the lambda.
+Cases: `src/test/cxx/lambda-escape/cases.cpp` (`--selftest`).  CI runs both
+(`ci/premerge.sh generic`); about 10 s on 8 cores.
+
+Not seen: a captured `this` that outlives its object; a closure two by-value
+captures deep, or kept in a union; and a capture of something that dies or
+moves while the lambda is still in scope (an element of a growing array).
+
+What clang 23 offers instead, tried:
+
+- `-Wreturn-stack-address` (on by default): a lambda returned directly.
+- `-Wlifetime-safety`: also one returned through a local name; not one kept
+  by a template in a member or a global.  No finding in the front end.
+- `[[clang::noescape]]`, `[[clang::lifetimebound]]`: with
+  `-Wlifetime-safety`, a `noescape` reference parameter stored in a static is
+  reported; one stored in a member or a global was not.
+- clang-tidy: no check for it (`cppcoreguidelines-avoid-capturing-lambda-coroutines`
+  is about coroutines).
+
+A ban on the `[&]` default instead (every capture named) would rewrite 254
+lambdas and still not say whether a named reference outlives the lambda.
 
 ## 6. A lint in vcc
 
