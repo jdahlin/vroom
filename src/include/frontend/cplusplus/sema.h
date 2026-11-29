@@ -6048,6 +6048,7 @@ class semantic_analysis
     /* whether the declarator d with no decl-specifier-seq declares a
        constructor or destructor of c */
     bool declares_special_member(entity_index c, SyntaxElement d) const;
+    void mark_value_initialization(uint32_t node);
     /* [over.match.ctor]: the constructor of class c that initializes an
        object from the analysed arguments, the construct node made (its
        object a) */

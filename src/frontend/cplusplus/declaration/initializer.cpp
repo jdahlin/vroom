@@ -2104,6 +2104,8 @@ analysis_result semantic_analysis::class_list_initialization(
         if (clauses.empty() && entity_table[c].details().first_constructor) {
             owned_array<expression_meaning> none;
             analysis_result r = construct(list, type, none, 0, result);
+            if (r == analysis_result::well_formed)
+                mark_value_initialization(result.node);
             if (r == analysis_result::well_formed && !direct &&
                 semantics[result.node].kind == semantic_kind::construct &&
                 entity_table[semantics[result.node].entity_b()].explicit_)
@@ -2969,7 +2971,10 @@ analysis_result semantic_analysis::omitted_element_value(
             return class_list_initialization(list, no_clauses, element, false,
                                              one);
         }
-        return construct(list, element, none, 0, one);
+        analysis_result r = construct(list, element, none, 0, one);
+        if (r == analysis_result::well_formed)
+            mark_value_initialization(one.node);
+        return r;
     }
     expression_meaning zero;
     zero.type = qualified_type::make(element.unqualified(), cv_none);

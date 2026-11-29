@@ -684,10 +684,25 @@ uint32_t c_lowering::special_callee(entity_index e, token_index at)
     return s;
 }
 
+/* whether e is a trivial default constructor, an entity only for its access
+   (X() = default that is not public): [class.default.ctor]/3, it performs
+   nothing, so nothing calls it and, as clang, no code is made for it */
+bool c_lowering::trivial_default_constructor_entity(entity_index e) const
+{
+    const entity &x = analysis.entity_table[e];
+    if (x.special != special_member::constructor || !x.implicit ||
+        analysis.type_table[x.type.unqualified()].parameter_count)
+        return false;
+    bool known = true;
+    return analysis.trivial_default_constructor(x.enclosing, known) && known;
+}
+
 uint32_t c_lowering::special_call(entity_index e, uint32_t object,
                                   const uint32_t *arguments, uint32_t count,
                                   token_index at, uint32_t vtt_argument)
 {
+    if (object && !vtt_argument && trivial_default_constructor_entity(e))
+        return cast(object, void_type, AST_CAST_VOID);
     uint32_t s = 0;
     ast_qualified_type f = 0;
     if (vtt_argument) {

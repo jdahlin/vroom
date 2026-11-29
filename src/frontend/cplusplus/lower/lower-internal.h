@@ -616,6 +616,7 @@ class c_lowering
     void spelling(entity_index e, owned_buffer &out);
     /* a constructor or destructor called: its symbol for a call */
     uint32_t special_callee(entity_index e, token_index at);
+    bool trivial_default_constructor_entity(entity_index e) const;
     /* a call of the constructor or destructor e on the object at the
        address object, with the arguments; with a VTT argument, of its
        base object variant */
