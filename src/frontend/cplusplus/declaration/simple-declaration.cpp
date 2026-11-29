@@ -2520,14 +2520,33 @@ analysis_result semantic_analysis::declare_with_initializer(
                      special_member::constructor &&
                  entity_table[type_table[element.unqualified()].entity]
                      .defaulted_default_constructor);
+            /* (a constructor of the class's own: asked, but only a
+               constant answer is taken, as the constexpr constructor may
+               leave subobjects uninitialized, which constinit allows,
+               [dcl.constinit]/2, [dcl.constexpr]/4) */
+            bool own_construction =
+                !defaulted_construction && !s.constexpr_ && constinit_here &&
+                semantics[value.node].kind == semantic_kind::construct;
             /* (or an address constant: a pointer to a function, an object
                or a string literal, [expr.const]/13) */
             bool address_constant =
                 type_table[type.unqualified()].kind == type_kind::pointer ||
                 type_table[type.unqualified()].kind ==
                     type_kind::pointer_to_member;
-            if (s.constexpr_ || (constinit_here && (defaulted_construction ||
-                                                    address_constant))) {
+            if (own_construction) {
+                uint32_t data = 0;
+                /* (data: the value as a tree, which lowering emits; none,
+                   and the initialization stays dynamic, unproved) */
+                if (evaluate_variable(type, value.node,
+                                      semantics[value.node].at,
+                                      data) == constness::constant &&
+                    data) {
+                    value.evaluation = constness::constant;
+                    value.node = data;
+                }
+            } else if (s.constexpr_ ||
+                       (constinit_here &&
+                        (defaulted_construction || address_constant))) {
                 uint32_t data = 0;
                 constness c = evaluate_variable(type, value.node,
                                                 semantics[value.node].at, data);

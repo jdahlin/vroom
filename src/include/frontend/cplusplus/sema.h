@@ -5065,6 +5065,12 @@ class semantic_analysis
             /* ... a variable of static storage duration that is not
                usable in constant expressions ([expr.const]/4) */
             bool static_unusable = false;
+            /* ... a member of such an object, designated only (its
+               address is a constant, [expr.const]/13): no value */
+            bool static_part = false;
+            /* ... and the pointer to it as an expression (the analysis's
+               tree of its address), or 0 when none is known */
+            uint32_t tree = 0;
             constant_value value;
         };
         owned_array<object> objects;
@@ -5172,16 +5178,18 @@ class semantic_analysis
                                             entity_index c_entity);
     void assign_value(constant_evaluation &state, uint32_t place,
                       const constant_value &v);
-    constness base_subobject_place(const constant_evaluation &state,
-                                   uint32_t place, entity_index base,
-                                   uint32_t &out) const;
+    bool designate_static_part(constant_evaluation &state, uint32_t whole,
+                               uint32_t &part, uint32_t tree);
+    constness base_subobject_place(constant_evaluation &state, uint32_t place,
+                                   entity_index base, uint32_t &out,
+                                   qualified_type pointer_type, token_index at);
     constness derived_object_place(const constant_evaluation &state,
                                    uint32_t place, entity_index base,
                                    uint32_t &out) const;
-    constness convert_base_pointer(const constant_evaluation &state,
-                                   bool to_base, entity_index base,
-                                   const constant_value &p,
-                                   constant_value &v) const;
+    constness convert_base_pointer(constant_evaluation &state, bool to_base,
+                                   entity_index base, const constant_value &p,
+                                   constant_value &v,
+                                   qualified_type pointer_type, token_index at);
     constness evaluate_subscript_pointer(constant_evaluation &state,
                                          uint32_t node, constant_value &moved);
     constant_value bit_field_stored(uint32_t target, constant_value v) const;
