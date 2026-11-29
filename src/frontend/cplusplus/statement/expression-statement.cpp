@@ -57,10 +57,6 @@ analysis_result semantic_analysis::expression_statement(ExpressionStatement n,
                           "a bound member function can be used only as the "
                           "operand of a call",
                           "expr.mptr.oper");
-    if (r == analysis_result::well_formed && destroyed_temporary(m))
-        return not_supported_because(
-            n, "class.temporary",
-            "a discarded temporary that needs destruction");
     built = statement_node(semantic_kind::expression_statement, n.first_token(),
                            m.node);
     return r;

@@ -645,10 +645,6 @@ analysis_result semantic_analysis::fold(SyntaxRef n, expression_meaning &m)
                                                   pattern, rhs, handled, out));
         if (handled)
             return analysis_result::well_formed;
-        if (!unevaluated && destroyed_temporary(lhs))
-            return not_supported_because(n, "class.temporary",
-                                         "a comma whose discarded left operand "
-                                         "is a destroyed temporary");
         /* [expr.comma]/1: "the lhs expression is a discarded-value
            expression"; the result is the rhs operand's */
         out = rhs;

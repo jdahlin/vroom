@@ -170,13 +170,23 @@ uint32_t c_lowering::discard(uint32_t n)
 {
     const semantic_node &x = node(n);
     if (x.kind == semantic_kind::comma) {
+        /* a first: temporaries are destroyed in the reverse of the order
+           they are lowered ([class.temporary]/4) */
+        uint32_t a = discard(x.a);
         uint32_t b = discard(x.b);
-        return comma(type_of(b), discard(x.a), b);
+        return comma(type_of(b), a, b);
     }
     if (x.kind == semantic_kind::conditional && x.b && is_glvalue(x))
         return make(AST_NODE_CONDITIONAL, void_type, expression(x.a),
                     cast(discard(x.b), void_type, AST_CAST_VOID),
                     cast(discard(x.c), void_type, AST_CAST_VOID), 0, 0);
+    /* [class.temporary]/2, /4: a discarded class prvalue is materialized,
+       and destroyed at the end of the full-expression (a call's result is
+       made so where it is lowered) */
+    if (!is_glvalue(x) && x.kind != semantic_kind::call &&
+        record(x.type).kind == type_kind::class_type &&
+        analysis.entity_table[record(x.type).entity].details().destructor)
+        return temporary_object(n);
     return expression(n);
 }
 

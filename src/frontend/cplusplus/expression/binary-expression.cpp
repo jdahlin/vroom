@@ -1375,13 +1375,6 @@ analysis_result semantic_analysis::comma(SyntaxRef n, expression_meaning &m)
                 continue;
             }
         }
-        /* [dcl.type.decltype]: nothing is destroyed in an unevaluated
-           operand */
-        if (any && !unevaluated && destroyed_temporary(m))
-            /* the discarded left operand's temporary */
-            return not_supported_because(n, "class.temporary",
-                                         "a comma whose discarded left operand "
-                                         "is a destroyed temporary");
         uint32_t previous = m.node;
         if (any) {
             /* a discarded class prvalue is not "constant" as a value
