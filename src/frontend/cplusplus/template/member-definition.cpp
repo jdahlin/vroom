@@ -434,9 +434,12 @@ analysis_result semantic_analysis::member_definition_of_template(
     owned_array<template_argument> deduced;
     partial_arguments++;
     declaring_specializations++;
-    r = matching_specialization(id, ct, arguments.data(),
-                                static_cast<uint32_t>(arguments.size()),
-                                pattern, deduced);
+    {
+        scoped_value<SyntaxRef> head(declaring_member_head, n);
+        r = matching_specialization(id, ct, arguments.data(),
+                                    static_cast<uint32_t>(arguments.size()),
+                                    pattern, deduced);
+    }
     declaring_specializations--;
     partial_arguments--;
     if (r != analysis_result::well_formed)
