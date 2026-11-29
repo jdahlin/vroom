@@ -93,7 +93,13 @@ def run(objs, elf):
     rc, err = ct.link(objs, elf)
     if rc:
         return None, 'link: ' + ct.first_err(err)
-    return ct.qemu(elf), None
+    rc, out, err = ct.qemu(elf, diagnostics=True)
+    # qemu's own failures exit 1 like a program's check: keep what was said on
+    # stderr beside the status, for the failure's line
+    said = err.decode(errors='replace').strip()
+    if rc != 0 and said:
+        run.said = said.splitlines()[0]
+    return (rc, out), None
 
 
 def macro_parameters():
@@ -225,11 +231,13 @@ def one(job):
                         continue
             except OSError:
                 pass
+        run.said = ''
         got, why = run([o] + objs, elf)
         if why:
             results.append((level, why))
         elif got != expected:
-            results.append((level, f'ran {got!r}, clang {expected!r}'))
+            said = getattr(run, 'said', '')
+            results.append((level, f'ran {got!r}, clang {expected!r}' + (f' (stderr: {said})' if said else '')))
         else:
             os.makedirs(os.path.dirname(pf), exist_ok=True)
             with open(pf, 'w') as f:
