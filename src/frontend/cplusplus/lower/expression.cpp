@@ -184,7 +184,7 @@ uint32_t c_lowering::expression(uint32_t index)
         /* [expr.comma]/1, [class.copy.elision]/1: a prvalue's result object
            is the right operand's: it is no temporary of its own */
         bool initializes = at_result_object;
-        uint32_t a = discard(n.a);
+        uint32_t a = discard_written(n.a);
         if (!is_glvalue(n)) {
             if (initializes)
                 result_object = n.b;

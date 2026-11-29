@@ -17,6 +17,15 @@ struct M {
 };
 template <class... U> int fold(U... u) { return ((T(u), 1), ...); }
 static T mk() { return T(9); }
+/* a statement that initializes a subobject discards nothing */
+struct B {
+    T t;
+    B() : t(20) {}
+    B(int) : B() { printf("delegated\n"); }
+};
+struct Pair {
+    T a, b;
+};
 int main(int argc, char **)
 {
     M{};
@@ -38,4 +47,9 @@ int main(int argc, char **)
         printf("if\n");
     T t = (T(70), T(71));
     printf("%d\n", t.v);
+    B b(0);
+    Pair p{T(30), T(31)};
+    Pair q = p;
+    auto copy = [p, q] { return p.a.v + q.b.v; };
+    printf("%d\n", copy());
 }

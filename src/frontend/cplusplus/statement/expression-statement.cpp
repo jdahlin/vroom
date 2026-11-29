@@ -59,6 +59,10 @@ analysis_result semantic_analysis::expression_statement(ExpressionStatement n,
                           "expr.mptr.oper");
     built = statement_node(semantic_kind::expression_statement, n.first_token(),
                            m.node);
+    /* as written: its value is discarded (the lowering materializes a
+       class prvalue), unlike a statement that initializes a subobject */
+    if (built)
+        semantics[built].c = 1;
     return r;
 }
 

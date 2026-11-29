@@ -858,7 +858,9 @@ uint32_t c_lowering::statement(uint32_t index)
                variant 3) */
             return c_statement(c, 0);
         owned_array<uint32_t> items, after;
+        materialize_discarded = n.c != 0;
         uint32_t e = full_expression(n.a, true, items, after, true);
+        materialize_discarded = false;
         if (!e)
             return 0;
         if (items.empty() && after.empty())

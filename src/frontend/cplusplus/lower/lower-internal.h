@@ -953,7 +953,10 @@ class c_lowering
     uint32_t to_ptrdiff(uint32_t integer);
     uint32_t expression(uint32_t n);
     uint32_t read(uint32_t n);
+    /* whether discard's operand is a discarded-value expression as written */
+    bool materialize_discarded = false;
     uint32_t discard(uint32_t n);
+    uint32_t discard_written(uint32_t n);
     uint32_t object(uint32_t n);
     uint32_t member_access(const semantic_node &n, uint32_t object);
     uint32_t address_of(uint32_t lvalue, ast_qualified_type pointer);

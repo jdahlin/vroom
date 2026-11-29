@@ -142,7 +142,7 @@ uint32_t c_lowering::read(uint32_t n)
     const semantic_node &x = node(n);
     ast_qualified_type t = type(x.type, x.at);
     if (x.kind == semantic_kind::comma)
-        return comma(AST_QUALIFIED_TYPE_UNQUALIFIED(t), discard(x.a),
+        return comma(AST_QUALIFIED_TYPE_UNQUALIFIED(t), discard_written(x.a),
                      read(x.b));
     if (x.kind == semantic_kind::conditional && x.b)
         return make(AST_NODE_CONDITIONAL, AST_QUALIFIED_TYPE_UNQUALIFIED(t),
@@ -166,13 +166,22 @@ uint32_t c_lowering::read(uint32_t n)
 
 /* [expr.context]/2: a discarded-value expression, evaluated for its
    effects; a glvalue comma or conditional selects no object then */
+uint32_t c_lowering::discard_written(uint32_t n)
+{
+    materialize_discarded = true;
+    return discard(n);
+}
+
 uint32_t c_lowering::discard(uint32_t n)
 {
     const semantic_node &x = node(n);
+    bool materialize = materialize_discarded;
+    materialize_discarded = false;
     if (x.kind == semantic_kind::comma) {
         /* a first: temporaries are destroyed in the reverse of the order
            they are lowered ([class.temporary]/4) */
-        uint32_t a = discard(x.a);
+        uint32_t a = discard_written(x.a);
+        materialize_discarded = materialize;
         uint32_t b = discard(x.b);
         return comma(type_of(b), a, b);
     }
@@ -183,7 +192,7 @@ uint32_t c_lowering::discard(uint32_t n)
     /* [class.temporary]/2, /4: a discarded class prvalue is materialized,
        and destroyed at the end of the full-expression (a call's result is
        made so where it is lowered) */
-    if (!is_glvalue(x) && x.kind != semantic_kind::call &&
+    if (materialize && !is_glvalue(x) && x.kind != semantic_kind::call &&
         record(x.type).kind == type_kind::class_type &&
         analysis.entity_table[record(x.type).entity].details().destructor)
         return temporary_object(n);
@@ -658,7 +667,7 @@ uint32_t c_lowering::conversion(const semantic_node &n)
     case conversion_kind::integral_to_pointer:
         return cast(expression(n.a), t, AST_CAST_INTEGER_TO_POINTER);
     case conversion_kind::to_void:
-        return cast(discard(n.a), void_type, AST_CAST_VOID);
+        return cast(discard_written(n.a), void_type, AST_CAST_VOID);
     }
     return fail("a conversion", n.at);
 }

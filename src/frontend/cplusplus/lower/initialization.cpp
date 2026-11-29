@@ -143,7 +143,7 @@ uint32_t c_lowering::initialize_into(uint32_t s, qualified_type object_type,
     /* [expr.comma]/1: the right operand initializes the object */
     if (x.kind == semantic_kind::comma && !is_glvalue(x) &&
         built_in_place(object_type)) {
-        uint32_t a = discard(x.a);
+        uint32_t a = discard_written(x.a);
         uint32_t b = initialize_into(s, object_type, t, x.b, through);
         if (!a || !b)
             return 0;
@@ -268,7 +268,7 @@ uint32_t c_lowering::initialize_list_into(uint32_t object,
         return construct_at(x, object, 0, x.at);
     if (x.kind == semantic_kind::comma && !is_glvalue(x) &&
         built_in_place(object_type)) {
-        uint32_t a = discard(x.a);
+        uint32_t a = discard_written(x.a);
         uint32_t b = initialize_list_into(object, object_type, t, x.b);
         if (!a || !b)
             return 0;
