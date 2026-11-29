@@ -238,3 +238,6 @@ the whole compile +9.5 % (+18 % cycles).  PLAN-vir.md's V7 proposes at most
 (`bench/vccd-kbuild.sh`, `-O2`, now through VIR) builds in 17.1 s at `-j 6`
 on the loaded machine and boots Debian (`bench/boot-test.py`); VIR lowers
 about half of its functions (inline assembly is most of the rest).
+
+`-fa64-walker` is a developer option, not an optimization: arm64 below `-O2`
+through the shared walker where it can (a trial, PLAN-walker-a64.md).

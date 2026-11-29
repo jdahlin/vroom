@@ -217,10 +217,12 @@ VPRIV bool WALK_LOWER(local)(codegen_context *e, uint32_t s, codegen_lvalue *l);
 /* a parameter of the function (not of an inlined copy) whose frame slot holds its address: the
    Microsoft convention's by-reference arguments, used in place (PLAN-win64.md WIN2) */
 VPRIV bool WALK_LOWER(byref)(codegen_context *e, uint32_t s);
+#ifndef WALK_LOWER_NO_UNDECL
 #ifdef WALK_LOWER_PREFIX
 /* VIR: a local declared without an initializer: its value is indeterminate from here (C11 6.2.4) */
 VPRIV void WALK_LOWER(undecl)(codegen_context *e, const codegen_lvalue *l,
                               uint64_t size);
+#endif
 #endif
 /* The walker hands out the frame offset off (negative, from the frame base)
    for size bytes at align: fresh, or an earlier slot of the same size and

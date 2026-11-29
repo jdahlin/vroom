@@ -77,7 +77,9 @@ VPRIV bool driver_optimization_option(struct driver_job *job, const char *a)
         return false;
     no = !strncmp(a + 2, "no-", 3);
     name = a + (no ? 5 : 2);
-    if (!strcmp(name, "vir-lower"))
+    if (!strcmp(name, "a64-walker"))
+        v->a64_walker = !no;
+    else if (!strcmp(name, "vir-lower"))
         v->build_only = no;
     else if (!strcmp(name, "vir-verify"))
         v->verify = !no;
