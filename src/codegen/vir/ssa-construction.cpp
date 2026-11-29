@@ -164,6 +164,9 @@ VPRIV uint32_t virbuild_variable_read(codegen_context *e, uint32_t var,
         virbuild_variable_write(e, var, b, v);
         return v;
     }
+    if (V->dominator_ssa_active)
+        return virbuild_dominator_ssa_read(e, var, b, ty,
+                                           virbuild_parameter_type(e, var, ty));
     /* one level per block between a read and the definition it reaches (through virbuild_parameter_operands_fill
 	 * at a join): a function of tens of thousands of blocks in a row goes the ordinary way */
     if (vstack_guard_low())

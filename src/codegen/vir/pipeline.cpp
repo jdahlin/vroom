@@ -16,6 +16,7 @@ VPRIV void virbuild_blocks_seal(codegen_context *e)
     VIRBUILD_ARRAY_GROW(V->forward, 0, V->forward_capacity, V->insn_count + 1);
     for (uint32_t i = 0; i < V->insn_count; i++)
         V->forward[i] = i;
+    virbuild_dominator_ssa_begin(e);
     for (auto entry : V->block_order_range()) {
         uint32_t b = entry;
 
@@ -23,6 +24,7 @@ VPRIV void virbuild_blocks_seal(codegen_context *e)
             if (V->insns[p].insn.b == VIRBUILD_BLOCK_NONE)
                 virbuild_parameter_operands_fill(e, p, b);
     }
+    virbuild_dominator_ssa_end(e);
 }
 
 /* stores to a slot that is not exposed and that nothing reads are dead */

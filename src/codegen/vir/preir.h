@@ -152,6 +152,9 @@ typedef struct virbuild_context {
     uint32_t indirect_count, indirect_capacity;
     uint32_t current_block; /* the block being built */
     bool sealing;
+    bool
+        dominator_ssa_active; /* reads place parameters by the dominators (ssa-dominators.cpp) */
+    struct virbuild_dominator_ssa *dominator_ssa;
     uint32_t result_type; /* the result's type, VIR_TYPE_VOID none */
     uint32_t parameter_count,
         function_signature; /* the function's signature (pre extra offset) */
@@ -336,6 +339,15 @@ VPRIV void virbuild_parameter_operands_fill(codegen_context *e, uint32_t p,
 VPRIV uint32_t virbuild_undefined_value(codegen_context *e, uint32_t ty);
 VPRIV uint32_t virbuild_variable_read(codegen_context *e, uint32_t var,
                                       uint32_t b, uint32_t ty);
+
+/* ssa-dominators.cpp: a function of this many blocks or more */
+#define VIRBUILD_DOMINATOR_SSA_BLOCKS 1024
+VPRIV void virbuild_dominator_ssa_begin(codegen_context *e);
+VPRIV void virbuild_dominator_ssa_end(codegen_context *e);
+VPRIV uint32_t virbuild_dominator_ssa_read(codegen_context *e, uint32_t var,
+                                           uint32_t b, uint32_t ty,
+                                           uint32_t parameter_type);
+VPRIV void virbuild_dominator_ssa_free(virbuild_context *V);
 
 /* lower-value.c */
 VPRIV uint32_t virbuild_value_convert_in_block(codegen_context *e, uint32_t b,

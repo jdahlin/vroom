@@ -439,6 +439,7 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
     }
     for (uint32_t k = 0; k < nf; k++)
         cst[k] = UINT32_MAX;
+    virbuild_dominator_ssa_begin(e);
     for (uint32_t oi = 0; oi < V->block_order_count; oi++) {
         uint32_t b = V->block_order[oi];
 
@@ -492,6 +493,7 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
             }
         }
     }
+    virbuild_dominator_ssa_end(e);
     free(cur);
     for (const auto &entry : vspan(fd, nf))
         if (!bad[entry.slot])

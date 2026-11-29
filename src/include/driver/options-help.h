@@ -110,6 +110,7 @@ static inline void compiler_options_print(void)
         "-fvir-ccmp=VALUE\n"
         "  -fvir-probe=VALUE -fvir-map-function=VALUE -fvir-passes=VALUE\n"
         "  -fvir-functions=VALUE -f[no-]a64-walker\n"
+        "  -f[no-]vir-ssa-dominators\n"
         "MinGW link driver\n"
         "  -L DIR -l NAME -Wl,ARG,... -Xlinker ARG -e SYMBOL -u SYMBOL -shared "
         "-mdll\n"

@@ -198,6 +198,7 @@ kbuild's probes do not see them.  They have no effect below `-O2`.
 | Option | What it does |
 |---|---|
 | `-fno-vir-lower` | build VIR (and verify, dump, report it), then compile the function with the direct emitter |
+| `-fvir-ssa-dominators` | every function's SSA parameters are placed by the dominance frontiers (`codegen/vir/ssa-dominators.cpp`), not only those of 1024 blocks or more: for testing that path |
 | `-fvir-verify` | the verifier runs on every function built; a rejected one falls back, with a message |
 | `-fvir-dump` | each function's VIR on stderr |
 | `-fvir-report` | a line per function on stderr: `vir: F: lowered, N spills`, or why not |

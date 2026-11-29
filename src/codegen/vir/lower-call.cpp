@@ -591,6 +591,7 @@ VPRIV void virbuild_begin(codegen_context *e, uint32_t s)
         memset(V->labels, 0xff, V->label_high * sizeof *V->labels);
     V->label_high = 0;
     V->sealing = false;
+    V->dominator_ssa_active = false;
     V->failure_reason =
         NULL; /* (one function's reason is not the next one's) */
     V->result_type = VIR_TYPE_VOID;
@@ -656,6 +657,7 @@ VPRIV void virbuild_ecx_free(codegen_context *e)
     if (!V)
         return;
     vscratch_destroy(&V->pass_scratch);
+    virbuild_dominator_ssa_free(V);
     free(V->indirect_targets);
     free(V->insns), free(V->blocks), free(V->extra), free(V->variable_entries),
         free(V->local_hash), free(V->forward), free(V->labels), free(V->slots),

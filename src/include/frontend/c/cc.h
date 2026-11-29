@@ -501,7 +501,9 @@ typedef struct cc_vir_aids {
         vectorize_report; /* -fvir-vectorize-report: a line per innermost loop the vectorizer looked at */
     bool
         a64_walker; /* -fa64-walker: arm64 below -O2 through the shared walker where it can (a trial) */
-    uint8_t ccmp;   /* -fvir-ccmp=select|all|none: CC_CCMP_* */
+    bool
+        ssa_dominators; /* -fvir-ssa-dominators: every function's SSA by the dominators (codegen/vir/ssa-dominators.cpp) */
+    uint8_t ccmp;       /* -fvir-ccmp=select|all|none: CC_CCMP_* */
     int probe; /* -fvir-probe=MASK: a nop after each allocator edit of the kinds in MASK */
     bool
         map; /* -fvir-map: x86-64, each allocator edit between # vl-site and # vl-end, its decisions on stderr */
