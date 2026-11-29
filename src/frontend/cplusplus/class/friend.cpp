@@ -308,7 +308,16 @@ analysis_result semantic_analysis::friend_elaborated_class(entity_index c,
            before */
         type_index named = 0;
         declaring_specializations++;
+        /* ([temp.friend]/1: N::X<args> too names a specialization only,
+           choosing no pattern: V8's friend struct
+           crdtp::ProtocolTypeTraits<std::unique_ptr<Object>> in Object,
+           whose partial specializations ask what Object derives from) */
+        uint32_t outer_naming = naming_friend;
+        if (type[2].is(syntax_kind::simple_template_id) &&
+            type[2][0].is_token())
+            naming_friend = tokens.identifier(type[2][0].token());
         analysis_result r = elaborated_type_specifier(type, named);
+        naming_friend = outer_naming;
         declaring_specializations--;
         if (r != analysis_result::well_formed)
             return r;
