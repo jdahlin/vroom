@@ -195,6 +195,31 @@ VPRIV SyntaxRef out_of_class_class_member(SyntaxRef only, token_index *name,
     return head[1][0][0].index();
 }
 
+/* [dcl.enum]'s enum-head-name with a nested-name-specifier, the last of
+   its parts a simple-template-id */
+VPRIV SyntaxRef out_of_class_member_enum(SyntaxRef only, token_index *name)
+{
+    if (!only || !only.is(syntax_kind::enum_specifier) || !only.size())
+        return 0;
+    SyntaxElement head = only[0];
+    if (!head.is(syntax_kind::enum_head))
+        head = only;
+    for (SyntaxElement part : head.elements()) {
+        if (!part.is(syntax_kind::enum_head_name) || part.size() != 2 ||
+            !part[0].is(syntax_kind::nested_name_specifier) ||
+            !part[1].is_identifier())
+            continue;
+        SyntaxElement nested = part[0];
+        if (nested.size() < 2 ||
+            !nested[nested.size() - 2].is(syntax_kind::simple_template_id))
+            return 0;
+        if (name)
+            *name = part[1].token();
+        return nested.index();
+    }
+    return 0;
+}
+
 /* a template-declaration whose declaration is a simple-declaration */
 analysis_result
 semantic_analysis::template_simple_declaration(TemplateDeclaration t,
@@ -215,6 +240,8 @@ semantic_analysis::template_simple_declaration(TemplateDeclaration t,
             return member_definition_of_template(t, s);
         return class_template_definition(t, only);
     }
+    if (out_of_class_member_enum(only, nullptr))
+        return member_definition_of_template(t, s);
     /* [temp.class]/1's declaration without a definition (template<class T>
        struct S;) */
     if (only && only.is(syntax_kind::elaborated_type_specifier))

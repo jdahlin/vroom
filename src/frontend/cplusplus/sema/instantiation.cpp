@@ -1196,6 +1196,11 @@ analysis_result semantic_analysis::defer_or_define_member(uint32_t m,
     const template_member_definition o = template_member_definitions[m];
     bool now = o.inner || !instantiations.at_index(index).specialization;
     token_index class_name = 0;
+    /* [temp.mem.enum]/1: a member enumeration is defined with the class
+       (its enumerators are used in constant expressions) */
+    if (!now && o.definition.is(syntax_kind::simple_declaration) &&
+        out_of_class_member_enum(sole_decl_specifier(o.definition), nullptr))
+        now = true;
     if (!now && o.definition.is(syntax_kind::simple_declaration) &&
         out_of_class_class_member(sole_decl_specifier(o.definition),
                                   &class_name)) {

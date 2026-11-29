@@ -196,10 +196,18 @@ analysis_result semantic_analysis::member_definition_of_template(
        simple-declaration */
     bool variable = definition.is(syntax_kind::simple_declaration);
     SyntaxRef class_member = 0;
+    /* [temp.mem.enum]/1: or a member enumeration's definition */
+    SyntaxRef enum_nested = 0;
+    token_index enum_name = 0;
     if (variable) {
         SyntaxRef only = sole_decl_specifier(definition);
         if (only && only.is(syntax_kind::class_specifier))
             class_member = only;
+        enum_nested = out_of_class_member_enum(only, &enum_name);
+        if (enum_nested && inner)
+            return not_supported_because(n, "temp.mem",
+                                         "a member enumeration of a member "
+                                         "class template defined outside");
     }
     SyntaxTail parts(definition, leading_gnu_attributes(definition));
     /* (a constructor or destructor has no decl-specifier-seq) */
@@ -230,7 +238,10 @@ analysis_result semantic_analysis::member_definition_of_template(
     }
     SyntaxRef id = 0;
     token_index class_member_name = 0;
-    if (class_member) {
+    if (enum_nested) {
+        id = SyntaxElement(enum_nested)[SyntaxElement(enum_nested).size() - 2]
+                 .index();
+    } else if (class_member) {
         id = out_of_class_class_member(class_member, &class_member_name,
                                        static_cast<bool>(inner));
     } else if (variable) {
@@ -249,8 +260,10 @@ analysis_result semantic_analysis::member_definition_of_template(
     lookup_result x;
     entity_index named = 0;
     entity_index owner_cls = 0;
-    if (!class_member && !variable) {
-        SyntaxRef nested = out_of_class_nested(definition);
+    if (!class_member && (!variable || enum_nested)) {
+        SyntaxRef nested = enum_nested;
+        if (!enum_nested)
+            nested = out_of_class_nested(definition);
         if (nested && nested.size() == 4 && nested[0].is_identifier() &&
             nested[2].is(syntax_kind::simple_template_id)) {
             lookup_result q = lookup_unqualified(
@@ -310,7 +323,7 @@ analysis_result semantic_analysis::member_definition_of_template(
        declaration in the class" ([dcl.stc]/1: the storage class specifier
        is not part of a definition outside the class): clang, "'static'
        can only be specified inside the class definition" */
-    if (variable && !class_member && definition.size() &&
+    if (variable && !class_member && !enum_nested && definition.size() &&
         definition[0].is(syntax_kind::decl_specifier_seq)) {
         for (auto sp : definition[0].elements())
             if (sp.is(standard_keyword::static_))
@@ -345,7 +358,9 @@ analysis_result semantic_analysis::member_definition_of_template(
     if (r != analysis_result::well_formed)
         return r;
     token_index after_declarator_id = 0;
-    if (class_member) {
+    if (enum_nested) {
+        after_declarator_id = enum_name + 1;
+    } else if (class_member) {
         after_declarator_id = class_member_name + 1;
     } else if (variable) {
         after_declarator_id = definition[1].end_token();
@@ -766,7 +781,14 @@ analysis_result semantic_analysis::define_template_member(uint32_t member,
     if (r == analysis_result::well_formed && variable) {
         SyntaxRef only = sole_decl_specifier(o.definition);
         token_index class_name = 0;
-        if (out_of_class_class_member(only, &class_name)) {
+        if (out_of_class_member_enum(only, &class_name)) {
+            entity_index me = entity_table.find(x.specialization,
+                                                tokens.identifier(class_name));
+            if (me && entity_table[me].kind == entity_kind::enumeration &&
+                entity_table[me].defined)
+                return r;
+            r = analysis_result::unsupported;
+        } else if (out_of_class_class_member(only, &class_name)) {
             entity_index mc = entity_table.find(x.specialization,
                                                 tokens.identifier(class_name));
             if (mc && entity_table[mc].kind == entity_kind::class_type &&
