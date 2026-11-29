@@ -6862,6 +6862,9 @@ class semantic_analysis
        analysed: a specialization named there needs no definition
        ([temp.inst]/5) */
     unsigned unevaluated = 0;
+    /* an operand of sizeof, decltype or typeid is analysed: before C++20 no
+       lambda-expression appears there */
+    unsigned unevaluated_operator = 0;
     /* the conversion function templates (index << 32 | destination type)
        whose default template-arguments are being substituted for a
        conversion: deduce_conversion_templates */

@@ -439,7 +439,9 @@ analysis_result semantic_analysis::size_of(SyntaxRef n, bool alignment,
            an unevaluated operand ([expr.prop])" */
         unevaluated++;
         atomic_object_operand = true;
+        unevaluated_operator++;
         analysis_result r = expression(n[1], e);
+        unevaluated_operator--;
         unevaluated--;
         if (r != analysis_result::well_formed)
             return r;

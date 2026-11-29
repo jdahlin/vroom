@@ -375,10 +375,19 @@ analysis_result semantic_analysis::lambda_expression(LambdaExpression n,
     /* [expr.prim.lambda.closure]/1 (C++20): a lambda-expression may be in
        an unevaluated operand; its compound-statement is no unevaluated
        operand, the function call operator being a function of its own */
+    /* [expr.prim.lambda]/2 (C++17): "A lambda-expression shall not appear in
+       an unevaluated operand" */
+    if (unevaluated_operator &&
+        !tokens.files.behavior.has(language_feature::unevaluated_lambdas))
+        return ill_formed(n, "lambda expression in an unevaluated operand",
+                          "expr.prim.lambda");
     unsigned outer_unevaluated = unevaluated;
+    unsigned outer_operator = unevaluated_operator;
     unevaluated = 0;
+    unevaluated_operator = 0;
     analysis_result r = lambda_expression_analysed(n, m);
     unevaluated = outer_unevaluated;
+    unevaluated_operator = outer_operator;
     return r;
 }
 

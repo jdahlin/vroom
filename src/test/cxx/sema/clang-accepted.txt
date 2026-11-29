@@ -1749,7 +1749,6 @@ CXX/expr/expr.prim/expr.prim.lambda/templates.cpp:131 -std=c++11 -Winvalid-noret
 CXX/expr/expr.prim/expr.prim.lambda/templates.cpp:132 -std=c++11 -Winvalid-noreturn
 CXX/expr/expr.prim/expr.prim.lambda/templates.cpp:141 -std=c++11 -Winvalid-noreturn
 CXX/expr/expr.prim/expr.prim.lambda/templates.cpp:69 -std=c++11 -Winvalid-noreturn
-CXX/expr/expr.prim/expr.prim.lambda/templates.cpp:77 -std=c++11 -Winvalid-noreturn
 CXX/expr/expr.prim/expr.prim.lambda/templates.cpp:86 -std=c++11 -Winvalid-noreturn
 CXX/expr/expr.prim/expr.prim.req/compound-requirement.cpp:127 -std=c++2a
 CXX/expr/expr.prim/expr.prim.req/nested-requirement.cpp:133 -std=c++2a
