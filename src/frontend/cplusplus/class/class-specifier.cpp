@@ -3697,6 +3697,8 @@ semantic_analysis::static_member_initializer(SyntaxRef declarator,
         if (entity_table[e].constinit_) {
             VTRY(r,
                  constant_initialized(declarator, entity_table[e].type, value));
+        } else {
+            constant_construction(e, entity_table[e].type, value);
         }
         entity &x = entity_table[e];
         x.definition = value.node;

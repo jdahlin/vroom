@@ -5551,6 +5551,9 @@ class semantic_analysis
     analysis_result constant_initialized(SyntaxRef declaration,
                                          qualified_type type,
                                          initialized_value &value);
+    /* [basic.start.static]/2: a static variable's construction, evaluated */
+    void constant_construction(entity_index variable, qualified_type type,
+                               initialized_value &value);
     /* a variable declared with a placeholder type: its initializer
        analysed, the type deduced, the variable's type made it */
     /* the assignment-expression of an initializer "= E", "( E )" or
