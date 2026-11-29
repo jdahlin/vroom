@@ -266,6 +266,13 @@ analysis_result semantic_analysis::implicit_guide_member(template_ref ct,
     if (!decl.is(syntax_kind::function_definition,
                  syntax_kind::member_declaration))
         return analysis_result::unsupported;
+    /* [over.match.class.deduct]/1.1: a guide has its constructor's
+       associated constraints, which an implicit guide's record does not
+       keep: no guide from a constrained constructor template only
+       declared, rather than one that is viable regardless */
+    if (mem.is(syntax_kind::template_declaration) &&
+        decl.is(syntax_kind::member_declaration) && head_constraint(mem))
+        return analysis_result::unsupported;
     uint32_t at = leading_gnu_attributes(decl.index());
     bool is_explicit = false;
     if (at < decl.size() && decl[at].is(syntax_kind::decl_specifier_seq)) {
