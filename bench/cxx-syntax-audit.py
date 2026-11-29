@@ -39,7 +39,7 @@ FRONT = os.path.join(ROOT, "src", "frontend", "cplusplus")
 CONFIG = os.path.join(FRONT, "syntax-audit.clang-tidy")
 
 FLAGS = ["-x", "c++", "-std=gnu++20", "-fno-exceptions", "-fno-rtti",
-         "-nostdinc++", "-D_GNU_SOURCE", "-I" + os.path.join(ROOT, "src", "include"),
+         "-D_GLIBCXX_NO_ASSERTIONS", "-D_GNU_SOURCE", "-I" + os.path.join(ROOT, "src", "include"),
          '-DVCC_INCDIR="/x"', "-Wno-everything"]
 # headers the build generates (frontend/integer-builtins.inc)
 FLAGS += ["-I" + d for d in
