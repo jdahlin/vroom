@@ -421,6 +421,21 @@ semantic_analysis::function_template_definition(SyntaxRef n,
             record.definition = definition;
             record.declarator = definition;
             if (renamed) {
+                /* [temp.explicit]/10: an explicit instantiation
+                   declaration (extern template) before the definition made
+                   specializations whose scope binds the first
+                   declaration's parameter names; the definition's names,
+                   which its body uses, are bound to the same arguments */
+                for (uint32_t k = 0; k < instantiations.size(); k++) {
+                    const instantiation_record &x = instantiations.at_index(k);
+                    if (x.template_entity != f.entity ||
+                        x.argument_count != f.parameter_count)
+                        continue;
+                    for (uint32_t i = 0; i < x.argument_count; i++)
+                        bind_template_argument(
+                            x.scope, template_parameter_entities[first + i],
+                            template_arguments[x.first_argument + i]);
+                }
                 record.first_parameter = first;
                 entity_table[f.entity].type = type;
             }

@@ -46,6 +46,7 @@
 #include "glob-match.cpp"
 #include "input-mapping.cpp"
 #include "dso.cpp"
+#include "compact-relocations.cpp"
 #include "object-validate.cpp"
 #include "input-sections.cpp"
 #include "symbol-resolution.cpp"

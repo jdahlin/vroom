@@ -95,6 +95,7 @@ CC_PRIVATE bool cc_builtin_is_pure(unsigned id)
     switch (id) {
     case CC_BUILTIN_CLASSIFY_TYPE:
     case CC_BUILTIN_CONSTANT_P:
+    case CC_BUILTIN_EH_RETURN_DATA_REGNO:
     case CC_BUILTIN_EXPECT:
     case CC_BUILTIN_EXPECT_PROB:
     case CC_BUILTIN_ISNAN:
@@ -150,6 +151,13 @@ CC_PRIVATE bool cc_builtin_fold(cc *c, const node *x, cc_value *v)
             v->i = 1;
         else
             v->i = 0;
+        return true;
+    case CC_BUILTIN_EH_RETURN_DATA_REGNO:
+        /* the DWARF register number of exception data N: N, for the two
+           data registers of x86-64 (rax, rdx) and arm64 (x0, x1) */
+        if (!cc_constant_eval(c, arg[0], v) || v->kind != CC_VALUE_INTEGER ||
+            (v->i != 0 && v->i != 1))
+            return false;
         return true;
     case CC_BUILTIN_EXPECT:
     case CC_BUILTIN_EXPECT_PROB:

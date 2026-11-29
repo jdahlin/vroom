@@ -403,9 +403,14 @@ analysis_result semantic_analysis::range_based_for(SyntaxRef n,
         /* [stmt.ranged]/1, [dcl.type.auto.deduct]/4: a braced-init-list
            range deduces an array of the common element type */
         owned_array<SyntaxElement> clauses;
-        VTRY_SET(r, list_clauses(initializer.index(), clauses));
+        owned_array<uint32_t> packs;
+        VTRY_SET(r, list_clauses(initializer.index(), clauses, &packs));
         if (r != analysis_result::well_formed)
             return failed(r);
+        /* [temp.variadic]/5, /7: a pack expansion in the list is its pattern
+           once for each element of the pack; clause_packs holds them only
+           while the clauses are analysed */
+        const owned_array<uint32_t> *saved_packs = clause_packs;
         /* [dcl.type.auto.deduct]/4: nothing is deduced from {} */
         if (clauses.empty())
             return failed(ill_formed(n,
@@ -415,7 +420,9 @@ analysis_result semantic_analysis::range_based_for(SyntaxRef n,
         qualified_type elem;
         for (size_t i = 0; i < clauses.size(); i++) {
             expression_meaning item;
-            r = expression(clauses[i], item);
+            clause_packs = &packs;
+            r = clause_expression(clauses, i, item);
+            clause_packs = saved_packs;
             if (r != analysis_result::well_formed)
                 return failed(r);
             qualified_type t = item.type;
@@ -458,8 +465,10 @@ analysis_result semantic_analysis::range_based_for(SyntaxRef n,
             return failed(r);
         qualified_type ilist_type = entity_table[ilist_class].type;
         initialized_value ilist_val;
+        clause_packs = &packs;
         r = class_list_initialization(initializer.index(), clauses, ilist_type,
                                       false, ilist_val);
+        clause_packs = saved_packs;
         if (r != analysis_result::well_formed)
             return failed(r);
         m.type = ilist_type;

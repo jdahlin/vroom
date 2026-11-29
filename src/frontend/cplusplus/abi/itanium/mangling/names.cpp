@@ -99,6 +99,8 @@ bool itanium_mangler::nested_name(entity_index e)
     enc.write(terminal::N_nested_name);
     if (x.kind == entity_kind::function && x.nonstatic_member)
         member_cv_ref_qualifiers(x);
+    else if (x.kind == entity_kind::function && x.explicit_object)
+        enc.write(terminal::H_explicit_object);
     if (!prefix(x.enclosing))
         return false;
     if (!unqualified_name(e))
@@ -281,7 +283,8 @@ bool itanium_mangler::enable_if_arguments(uint32_t chain)
     enable_if_term_kind first = analysis.enable_if_terms[condition.first].kind;
     bool operation = first == enable_if_term_kind::prefix_operator ||
                      first == enable_if_term_kind::binary_operator ||
-                     first == enable_if_term_kind::conditional;
+                     first == enable_if_term_kind::conditional ||
+                     first == enable_if_term_kind::call;
     if (operation)
         enc.write(terminal::X_template_arg_expression);
     for (uint32_t i = 0; i < condition.count; i++)
@@ -313,6 +316,15 @@ bool itanium_mangler::enable_if_term_of(const enable_if_term &term)
     }
     case enable_if_term_kind::conditional:
         enc.write(itanium_operator::qu_conditional);
+        return true;
+    case enable_if_term_kind::call:
+        enc.write(itanium_operator::cl_call);
+        return true;
+    case enable_if_term_kind::argument_end:
+        enc.write(terminal::E_end);
+        return true;
+    case enable_if_term_kind::parameter:
+        function_param(static_cast<uint32_t>(term.value), 0, true);
         return true;
     case enable_if_term_kind::unmangled:
         break;
@@ -370,7 +382,7 @@ bool itanium_mangler::unqualified_name_without_tags(entity_index e,
     if (declared == linkage::internal && namespace_scope &&
         (x.kind == entity_kind::function || x.kind == entity_kind::variable) &&
         !in_unnamed_namespace(e) && !x.unnamed_type_linkage &&
-        !x.operator_function)
+        !x.operator_function && !anonymous_union_variable(e))
         enc.write(terminal::L_internal_linkage);
     if (x.special != special_member::none) {
         /* [impl.clang] an inherited default constructor is named as

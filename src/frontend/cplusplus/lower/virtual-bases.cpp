@@ -289,6 +289,7 @@ uint32_t c_lowering::thunk(entity_index f, int64_t adjustment, token_index at,
     uint32_t s =
         ast_builder_symbol(c, AST_SYMBOL_FUNCTION, name.data(), name.size(),
                            entity_type(f, at), storage, flags, 0);
+    symbol_visibility(f, s);
     ast_builder_toplevel(c, s);
     thunk_record r;
     r.f = f;

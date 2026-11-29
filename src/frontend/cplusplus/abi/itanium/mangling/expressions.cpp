@@ -46,8 +46,51 @@ bool itanium_mangler::expr_primary_of_variable(entity_index t,
     }
     if (!target || analysis.entity_table[target].kind != entity_kind::variable)
         return false;
-    if (!expr_primary_external(target))
+    entity_index of = analysis.entity_table[target].enclosing;
+    if (of && analysis.entity_table[of].kind == entity_kind::class_type &&
+        analysis.entity_table[of].instantiation)
+        return expr_primary_of_pattern_member(target);
+    return expr_primary_external(target);
+}
+
+/* [impl.clang] a member of a class template as its member template's
+   requires-clause names it, in the template itself:
+
+       L_Z N <namespace prefix> <source-name> <source-name> E E
+
+   the templated class's name without template-args, a candidate apart from
+   the template's as a prefix */
+bool itanium_mangler::expr_primary_of_pattern_member(entity_index member)
+{
+    const entities &table = analysis.entity_table;
+    entity_index of = table[member].enclosing;
+    entity_index written = analysis.specialized_template(of);
+    entity_index space = table[of].enclosing;
+    if (space && table[space].kind != entity_kind::namespace_entity)
+        return refuse("a member of a member class template in a "
+                      "requires-clause");
+    enc.write(terminal::L_Z_external_name);
+    enc.write(terminal::N_nested_name);
+    size_t seen = enc.candidate_count();
+    for (size_t i = 0; i < enc.candidate_count(); i++)
+        if (enc.candidate_at(i).pattern && enc.candidate_at(i).scope == written)
+            seen = i;
+    if (seen < enc.candidate_count()) {
+        enc.substitution(seen);
+    } else {
+        if (space && !prefix(space))
+            return false;
+        if (!source_name(table[of].name))
+            return false;
+        mangling_candidate c;
+        c.scope = written;
+        c.pattern = true;
+        enc.add_candidate(c);
+    }
+    if (!source_name(table[member].name))
         return false;
+    enc.write(terminal::E_end);
+    enc.write(terminal::E_end);
     return true;
 }
 

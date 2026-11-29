@@ -129,6 +129,22 @@ scope_index declared_names::enter_namespace(uint32_t name, bool inline_)
             }
     }
     scope_index enclosing = current_scope;
+    if (!name && !inline_ && scopes[enclosing].unnamed.index()) {
+        /* [namespace.unnamed]/1: "The unnamed-namespace-definition ... all
+           occurrences of unique in a translation unit are replaced by the
+           same identifier": the same namespace, searched with its
+           enclosing one (the entry a rollback may have undone) */
+        scope_index again = scopes[enclosing].unnamed;
+        bool searched = false;
+        for (const scope::searched &x : scopes[enclosing].searched_with)
+            searched |= x.region == again;
+        if (!searched) {
+            scopes[enclosing].searched_with.append({again, false});
+            journal.append(enclosing.index() | 0x80000000u);
+        }
+        current_scope = again;
+        return again;
+    }
     scope &s = scopes.make();
     s.kind = scope_kind::namespace_;
     s.enclosing = enclosing;
@@ -142,6 +158,8 @@ scope_index declared_names::enter_namespace(uint32_t name, bool inline_)
        followed by `using namespace unique;`; [namespace.def]/7: "Members of
        an inline namespace can be used in most respects as though they were
        members of the enclosing namespace." */
+    if (!name && !inline_)
+        scopes[enclosing].unnamed = made;
     if (!name || inline_) {
         scopes[enclosing].searched_with.append({made, false});
         journal.append(enclosing.index() | 0x80000000u);
@@ -261,6 +279,19 @@ bool declared_names::within_template() const
          s = scopes[s].enclosing) {
         if (scopes[s].kind == scope_kind::template_parameter)
             return true;
+    }
+    return false;
+}
+
+bool declared_names::within_class_template_member() const
+{
+    bool in_class = false;
+    for (scope_index s = current_scope; s != global_namespace;
+         s = scopes[s].enclosing) {
+        if (scopes[s].kind == scope_kind::class_)
+            in_class = true;
+        else if (scopes[s].kind == scope_kind::template_parameter)
+            return in_class;
     }
     return false;
 }

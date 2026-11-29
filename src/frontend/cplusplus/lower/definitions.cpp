@@ -254,7 +254,11 @@ bool c_lowering::function_definition(entity_index e)
             if (analysis.entity_table[i].kind == entity_kind::variable &&
                 analysis.entity_table[i].automatic)
                 symbols[i] = 0;
-        if (x.inline_ && !complete_symbols[e]) {
+        /* ([temp.explicit]/10: an explicit instantiation definition's
+           is emitted whether used or not) */
+        if (x.inline_ && !complete_symbols[e] &&
+            analysis.explicitly_instantiated(e) !=
+                instantiation_kind::definition) {
             /* [abi:vague-inline]: made where called (complete_variants) */
             inline_structors.append(e);
         } else if (!complete_variant(e)) {
@@ -415,9 +419,31 @@ bool c_lowering::variable_definition(entity_index e)
     return true;
 }
 
+/* [temp.explicit]/10: an explicit instantiation definition defines the
+   members it names, whether used or not: one whose body the analysis could
+   not follow (left undefined, instantiated_member_body) is this unit's
+   refusal, never a definition silently missing from it */
+bool c_lowering::explicit_instantiations_complete()
+{
+    for (entity_index f{1}; f.index() < analysis.entity_table.size(); f++) {
+        const entity &x = analysis.entity_table[f];
+        if (x.kind != entity_kind::function || !x.details().unsupported_body ||
+            x.deleted ||
+            analysis.explicitly_instantiated(f) !=
+                instantiation_kind::definition)
+            continue;
+        /* (the refusal a use of it would report) */
+        if (!symbol(f, token_index{}))
+            return false;
+    }
+    return true;
+}
+
 bool c_lowering::translation_unit()
 {
     if (!cplusplus::analysis_complete(analysis, failure))
+        return false;
+    if (!explicit_instantiations_complete())
         return false;
     /* the namespace-scope functions and variables, in the order they are
        first declared */
@@ -513,7 +539,8 @@ bool c_lowering::translation_unit()
         }
     }
     if (!(initializers.empty() && constant_initializers.empty() &&
-          constant_member_initializers.empty()) &&
+          constant_member_initializers.empty() &&
+          prioritized_initializers.empty()) &&
         !dynamic_initialization())
         return false;
     /* [abi:vague-vtable]: the virtual table of each class whose key
@@ -523,6 +550,29 @@ bool c_lowering::translation_unit()
         if (d && d->key_function &&
             analysis.entity_table[d->key_function].defined && !vtable(k, 0))
             return false;
+        /* [temp.explicit]/10, [impl.clang]: an explicit instantiation
+           definition of a polymorphic class emits its virtual table, though
+           none of the members it defines (all excluded from explicit
+           instantiation, libc++'s _LIBCPP_HIDE_FROM_ABI ones) uses it */
+        if (d && analysis.entity_table[k].details().explicitly_instantiated ==
+                     instantiation_kind::definition) {
+            uint32_t table = vtable(k, 0);
+            if (!table)
+                return false;
+            ast_builder_symbol_keep(c, table);
+        }
+        if (d && d->key_function &&
+            analysis.entity_table[d->key_function].defined) {
+            /* [impl.clang]: the key function of the run-time library's
+               class of the fundamental types' type_info objects */
+            owned_buffer qualified;
+            qualified_entity_name(k, qualified.get());
+            if (qualified.size() == 35 &&
+                !memcmp(qualified.data(), "__cxxabiv1::__fundamental_type_info",
+                        35) &&
+                !fundamental_typeinfos())
+                return false;
+        }
     }
     /* the member functions defined, in the order of their definitions,
        and the functions friend declarations define ([class.friend]/6) */

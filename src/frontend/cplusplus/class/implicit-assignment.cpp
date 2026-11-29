@@ -50,14 +50,18 @@ bool semantic_analysis::move_assignment_operator(entity_index f,
     const entity &x = entity_table[f];
     /* (a function template's specialization is none, whatever its
        parameter) */
-    if (x.instantiation || !x.nonstatic_member || x.enclosing != c ||
-        !x.operator_function ||
+    if (x.instantiation || !(x.nonstatic_member || x.explicit_object) ||
+        x.enclosing != c || !x.operator_function ||
         x.details().implemented != preprocessing_op_or_punc::EQUAL)
         return false;
     const struct type &function = type_table[x.type.unqualified()];
-    if (function.parameter_count != 1 || function.variadic)
+    uint32_t object_parameters = 0;
+    if (x.explicit_object)
+        object_parameters = 1;
+    if (function.parameter_count != 1 + object_parameters || function.variadic)
         return false;
-    qualified_type p = type_table.parameters(x.type.unqualified())[0];
+    qualified_type p =
+        type_table.parameters(x.type.unqualified())[object_parameters];
     const struct type &r = type_table[p.unqualified()];
     if (r.kind != type_kind::rvalue_reference)
         return false;
@@ -761,6 +765,12 @@ semantic_analysis::defaulted_assignment_definition(SyntaxRef n, entity_index f)
         return not_supported_because(
             n, "class.copy.assign",
             "a defaulted assignment of a union or a class with virtual bases");
+    /* [dcl.fct.def.default]/2: of the implicit declaration's type */
+    if (entity_table[f].member_cv & (cv_const | cv_volatile))
+        return ill_formed(n,
+                          "an explicitly-defaulted assignment operator "
+                          "cannot have cv-qualifiers",
+                          "dcl.fct.def.default");
     qualified_type returns = qualified_type::make(
         type_table.lvalue_reference_to(
             qualified_type::make(entity_table[c].type.unqualified(), cv_none)),

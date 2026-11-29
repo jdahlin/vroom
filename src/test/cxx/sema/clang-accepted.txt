@@ -133,10 +133,6 @@ CXX/class/class.compare/class.compare.default/p4.cpp:136 -std=c++23 -Wunused-fun
 CXX/class/class.compare/class.compare.default/p4.cpp:136 -std=c++2a -Wunused-function
 CXX/class/class.compare/class.compare.default/p4.cpp:157 -std=c++2a -Wunused-function
 CXX/class/class.compare/class.compare.default/p4.cpp:169 -std=c++2a -Wunused-function
-CXX/class/class.compare/class.compare.default/p4.cpp:210 -std=c++23 -Wunused-function
-CXX/class/class.compare/class.compare.default/p4.cpp:210 -std=c++2a -Wunused-function
-CXX/class/class.compare/class.compare.default/p4.cpp:28 -std=c++23 -Wunused-function
-CXX/class/class.compare/class.compare.default/p4.cpp:28 -std=c++2a -Wunused-function
 CXX/class/class.compare/class.eq/p1.cpp:20 -std=c++2a
 CXX/class/class.compare/class.eq/p1.cpp:27 -std=c++2a
 CXX/class/class.compare/class.eq/p2.cpp:37 -std=c++2a
@@ -771,18 +767,6 @@ CXX/drs/cwg16xx.cpp:218 -std=c++98 -pedantic-errors
 CXX/drs/cwg16xx.cpp:239 -std=c++98 -pedantic-errors
 CXX/drs/cwg16xx.cpp:247 -std=c++98 -pedantic-errors
 CXX/drs/cwg16xx.cpp:29 -std=c++98 -pedantic-errors
-CXX/drs/cwg16xx.cpp:506 -std=c++14 -pedantic-errors
-CXX/drs/cwg16xx.cpp:506 -std=c++17 -pedantic-errors
-CXX/drs/cwg16xx.cpp:506 -std=c++20 -pedantic-errors
-CXX/drs/cwg16xx.cpp:506 -std=c++23 -pedantic-errors
-CXX/drs/cwg16xx.cpp:506 -std=c++2c -pedantic-errors
-CXX/drs/cwg16xx.cpp:543 -std=c++11 -pedantic-errors
-CXX/drs/cwg16xx.cpp:543 -std=c++14 -pedantic-errors
-CXX/drs/cwg16xx.cpp:543 -std=c++17 -pedantic-errors
-CXX/drs/cwg16xx.cpp:543 -std=c++20 -pedantic-errors
-CXX/drs/cwg16xx.cpp:543 -std=c++23 -pedantic-errors
-CXX/drs/cwg16xx.cpp:543 -std=c++2c -pedantic-errors
-CXX/drs/cwg16xx.cpp:543 -std=c++98 -pedantic-errors
 CXX/drs/cwg16xx.cpp:576 -std=c++11 -pedantic-errors
 CXX/drs/cwg16xx.cpp:576 -std=c++14 -pedantic-errors
 CXX/drs/cwg16xx.cpp:576 -std=c++17 -pedantic-errors
@@ -2060,7 +2044,6 @@ CXX/temp/temp.deduct.guide/p3.cpp:46 -std=c++1z
 CXX/temp/temp.deduct.guide/p3.cpp:50 -std=c++1z
 CXX/temp/temp.deduct.guide/p3.cpp:57 -std=c++1z
 CXX/temp/temp.deduct.guide/p3.cpp:60 -std=c++1z
-CXX/temp/temp.deduct.guide/p3.cpp:7 -std=c++1z
 CXX/temp/temp.deduct.guide/p3.cpp:9 -std=c++1z
 CXX/temp/temp.deduct/p7.cpp:10 -std=gnu++17
 CXX/temp/temp.deduct/p9.cpp:11 -std=c++20
@@ -2493,8 +2476,6 @@ SemaCXX/constant-expression-cxx14.cpp:108 -std=c++20 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:1221 -std=c++14 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:1221 -std=c++20 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:1221 -std=c++23 -Werror=return-type
-SemaCXX/constant-expression-cxx14.cpp:187 -std=c++14 -Werror=return-type
-SemaCXX/constant-expression-cxx14.cpp:187 -std=c++20 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:243 -std=c++14 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:243 -std=c++20 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:243 -std=c++23 -Werror=return-type
@@ -2985,7 +2966,6 @@ SemaCXX/cxx2c-enum-compare.cpp:6 -std=c++2c -Wno-enum-enum-conversion
 SemaCXX/cxx2c-fold-exprs.cpp:275 -std=c++2c
 SemaCXX/cxx2c-fold-exprs.cpp:279 -std=c++2c
 SemaCXX/cxx2c-fold-exprs.cpp:520 -std=c++2c
-SemaCXX/cxx2c-pack-indexing.cpp:363 -std=c++2c
 SemaCXX/cxx2c-pack-indexing.cpp:63 -std=c++2c
 SemaCXX/cxx2c-trivially-relocatable.cpp:227 -std=c++2c
 SemaCXX/cxx2c-trivially-relocatable.cpp:231 -std=c++2c
@@ -3060,8 +3040,6 @@ SemaCXX/defaulted-private-dtor.cpp:34 -std=c++11
 SemaCXX/defaulted-private-dtor.cpp:8 -std=c++11
 SemaCXX/delete-and-function-templates.cpp:62 -std=c++11
 SemaCXX/delete-and-function-templates.cpp:62 -std=c++11 -fms-extensions
-SemaCXX/delete-and-function-templates.cpp:78 -std=c++11
-SemaCXX/delete-and-function-templates.cpp:78 -std=c++11 -fms-extensions
 SemaCXX/deleted-operator.cpp:15 -std=c++11
 SemaCXX/dependent-auto.cpp:15 -std=c++11
 SemaCXX/dependent-types.cpp:5 -pedantic -std=c++11
@@ -3737,7 +3715,6 @@ SemaCXX/vtable-instantiation.cpp:53 -std=gnu++17
 SemaCXX/vtable-instantiation.cpp:65 -std=gnu++17
 SemaCXX/warn-array-comparion.cpp:11 -std=c++26 -Wdeprecated
 SemaCXX/warn-array-comparion.cpp:20 -std=c++26 -Wdeprecated
-SemaCXX/warn-dangling-field.cpp:21 -Wdangling-field -std=c++11
 SemaCXX/warn-dangling-field.cpp:44 -Wdangling-field -std=c++11
 SemaCXX/warn-dangling-field.cpp:49 -Wdangling-field -std=c++11
 SemaCXX/warn-self-comparisons.cpp:5 -std=c++26 -Wdeprecated
@@ -4138,9 +4115,6 @@ SemaTemplate/default-expr-arguments.cpp:21 -std=gnu++17
 SemaTemplate/default-expr-arguments.cpp:231 -std=c++11
 SemaTemplate/default-expr-arguments.cpp:231 -std=c++98
 SemaTemplate/default-expr-arguments.cpp:231 -std=gnu++17
-SemaTemplate/default-expr-arguments.cpp:240 -std=c++11
-SemaTemplate/default-expr-arguments.cpp:240 -std=c++98
-SemaTemplate/default-expr-arguments.cpp:240 -std=gnu++17
 SemaTemplate/default-expr-arguments.cpp:266 -std=c++11
 SemaTemplate/default-expr-arguments.cpp:266 -std=c++98
 SemaTemplate/default-expr-arguments.cpp:266 -std=gnu++17
@@ -4833,10 +4807,6 @@ SemaTemplate/virtual-member-functions.cpp:201 -std=c++11
 SemaTemplate/virtual-member-functions.cpp:201 -std=c++98
 SemaTemplate/virtual-member-functions.cpp:201 -std=gnu++17
 SemaTemplate/virtual-member-functions.cpp:201 -std=gnu++17 -DMSABI
-SemaTemplate/virtual-member-functions.cpp:211 -DMSABI -std=c++11
-SemaTemplate/virtual-member-functions.cpp:211 -std=c++11
-SemaTemplate/virtual-member-functions.cpp:211 -std=gnu++17
-SemaTemplate/virtual-member-functions.cpp:211 -std=gnu++17 -DMSABI
 SemaTemplate/virtual-member-functions.cpp:45 -DMSABI -std=c++11
 SemaTemplate/virtual-member-functions.cpp:45 -std=c++11
 SemaTemplate/virtual-member-functions.cpp:45 -std=gnu++17

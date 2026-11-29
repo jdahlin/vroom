@@ -18,6 +18,25 @@ ast_qualified_type c_lowering::vtable_type(entity_index k)
                                   true);
 }
 
+/* [temp.explicit]/11, [abi:vague-vtable] [impl.clang]: the virtual table,
+   VTT and type_info of a class that an explicit instantiation declaration
+   names (or a member class of one) are the unit's with the definition, with
+   or without a key function */
+bool c_lowering::tables_elsewhere(entity_index k) const
+{
+    if (class_internal(k))
+        return false;
+    for (entity_index e = k;
+         e && analysis.entity_table[e].kind == entity_kind::class_type;
+         e = analysis.entity_table[e].enclosing) {
+        instantiation_kind kind =
+            analysis.entity_table[e].details().explicitly_instantiated;
+        if (kind != instantiation_kind::none)
+            return kind == instantiation_kind::declaration;
+    }
+    return false;
+}
+
 /*
  * [abi:vague-vtable]: "If the class has a key function ..., the virtual
  * table is emitted in the object file containing the definition of the
@@ -40,12 +59,14 @@ uint32_t c_lowering::vtable(entity_index k, token_index at)
        a key function declared inline after the class, are emitted where
        used */
     entity_index key = d->key_function;
-    if (key && (x.instantiation || analysis.entity_table[key].inline_))
+    if (key && ((x.instantiation && !analysis.is_explicit_specialization(k)) ||
+                analysis.entity_table[key].inline_))
         key = 0;
-    bool here = !key || analysis.entity_table[key].defined;
+    bool elsewhere = tables_elsewhere(k);
+    bool here = !elsewhere && (!key || analysis.entity_table[key].defined);
     int storage = AST_STORAGE_NONE;
     uint32_t flags = AST_SYMBOL_FLAG_GLOBAL;
-    if (!key)
+    if (!key && !elsewhere)
         flags |= AST_SYMBOL_FLAG_LINKONCE | AST_SYMBOL_FLAG_WEAK |
                  AST_SYMBOL_FLAG_COMDAT;
     if (class_internal(k)) {
@@ -667,6 +688,9 @@ uint32_t c_lowering::vtt_define(entity_index k, uint32_t table, int storage,
             ast_builder_type_array(c, vp, table_length(t), true);
         uint32_t ts = ast_builder_symbol(c, AST_SYMBOL_VARIABLE, name.data(),
                                          name.size(), ta, storage, flags, 0);
+        if (storage != AST_STORAGE_STATIC)
+            class_symbol_visibility(analysis.entity_table[k].type.unqualified(),
+                                    ts);
         ast_builder_toplevel(c, ts);
         if (!table_definition(t, ts, at))
             return 0;

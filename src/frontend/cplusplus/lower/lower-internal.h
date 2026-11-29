@@ -137,6 +137,7 @@ class c_lowering
             s = 0;
     }
 
+    bool explicit_instantiations_complete();
     bool translation_unit();
 
     lowering_failure failure;
@@ -161,6 +162,13 @@ class c_lowering
     /* ... those of constexpr variables, which run before them: a template's
        static members first (static-storage.cpp) */
     owned_array<uint32_t> constant_member_initializers, constant_initializers;
+    /* ... and those of variables with an init_priority, which run in
+       their own functions, by priority ([ext:gnu_attributes]) */
+    struct prioritized_initializer {
+        uint32_t priority;
+        uint32_t call;
+    };
+    owned_array<prioritized_initializer> prioritized_initializers;
     bool global_initializer(entity_index e, bool only_destroy);
     bool dynamic_initialization();
     /* [basic.start.term], [abi:guards]: the run time's functions and
@@ -238,6 +246,7 @@ class c_lowering
     uint32_t pure_virtual = 0;
     /* __cxa_deleted_virtual, the slot of a destructor defined as deleted */
     uint32_t deleted_virtual = 0;
+    bool tables_elsewhere(entity_index k) const;
     uint32_t vtable(entity_index k, token_index at);
     /* [abi:rtti]: type t's std::type_info object, the symbol _ZTI <type>
        (the exception lowering's way to a thrown or caught type's: call
@@ -254,6 +263,7 @@ class c_lowering
     bool typeinfo_internal(type_index t) const;
     bool class_internal(entity_index k) const;
     uint32_t typeinfo_class_vtable(const char *name);
+    bool fundamental_typeinfos();
     uint32_t string_symbol_pointer(uint32_t s, ast_qualified_type array,
                                    ast_qualified_type element);
     owned_array<type_index> typeinfo_types;
@@ -1049,6 +1059,7 @@ class c_lowering
     bool wide_constant_arithmetic(uint32_t n) const;
     uint32_t wide_integer(qualified_type t, unsigned __int128 v);
     bool address_constant(uint32_t n) const;
+    bool constant_offset(uint32_t n) const;
     bool nonnull_address(uint32_t n) const;
     bool null_pointer(uint32_t n) const;
     bool needs_run_time(uint32_t n) const;

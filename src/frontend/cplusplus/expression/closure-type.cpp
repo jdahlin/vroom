@@ -116,6 +116,7 @@ semantic_analysis::closure_conversion(entity_index c, entity_index call,
     /* /11: constexpr from C++17 */
     entity_table[conversion].constexpr_ =
         tokens.files.behavior.edition >= standard_edition::cplusplus_17;
+    entity_table[conversion].immediate = entity_table[call].immediate;
     entity_table[conversion].inline_ = true;
     entity_table[conversion].defined = true;
     entity_table.add_declaration(conversion, n);

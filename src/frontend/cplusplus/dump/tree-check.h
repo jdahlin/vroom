@@ -462,6 +462,10 @@ struct tree_checker {
         case semantic_kind::continue_statement:
         case semantic_kind::null_statement:
             break;
+        case semantic_kind::assume_statement:
+            child(n, node.a, tree_sort::expression, false, "condition");
+            prvalue(n, node.a, "condition");
+            break;
         case semantic_kind::gnu_asm_statement:
             list(n, tree_sort::expression, "operand");
             break;

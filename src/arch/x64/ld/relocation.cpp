@@ -7,7 +7,8 @@
  *     symbol relaxes: mov -> lea, call/jmp * -> addr32 call / jmp + nop,
  *     test and the ALU ops (with REX, not PIC) -> their immediate forms;
  *     anything else gets a .got slot;
- *   - initial-exec GOTTPOFF and general-dynamic TLSGD relax to local-exec;
+ *   - initial-exec GOTTPOFF, general-dynamic TLSGD and local-dynamic TLSLD
+ *     relax to local-exec;
  *     the thread pointer is the TLS block's end rounded to its alignment
  *     (variant 2): tpoff = va - tls_thread_pointer, dtpoff = va - the block's start.
  */
@@ -125,10 +126,12 @@ VPRIV void x64_ld_relocation_scan(void *arg, size_t i)
         case R_X86_64_DTPOFF64:
         case R_X86_64_GOTTPOFF:
         case R_X86_64_TLSGD:
+        case R_X86_64_TLSLD:
         case R_X86_64_SIZE32:
         case R_X86_64_SIZE64:
             if (ctx->options.shared &&
-                (type == R_X86_64_GOTTPOFF || type == R_X86_64_TLSGD))
+                (type == R_X86_64_GOTTPOFF || type == R_X86_64_TLSGD ||
+                 type == R_X86_64_TLSLD))
                 ld_error_report(ctx,
                                 "%s:(%s+0x%llx): TLS relocation %u in a shared "
                                 "object is not supported",
@@ -315,7 +318,13 @@ VPRIV void x64_ld_input_section_relocate(struct ld_context *ctx, uint32_t si,
             break;
         case R_X86_64_DTPOFF32:
         case R_X86_64_DTPOFF64:
-            v = (int64_t)(t.address - ctx->layout.tls_start);
+            /* In an executable the TLSLD sequence leaves the thread pointer
+             * in %rax, so offsets in code and data count from there; debug
+             * information keeps the offset in the TLS block. */
+            if ((is->flags & SHF_ALLOC) && !ctx->options.shared)
+                v = (int64_t)(t.address - ctx->layout.tls_thread_pointer);
+            else
+                v = (int64_t)(t.address - ctx->layout.tls_start);
             if (type == R_X86_64_DTPOFF64)
                 ld_u64_store(loc, (uint64_t)v);
             else
@@ -370,6 +379,28 @@ VPRIV void x64_ld_input_section_relocate(struct ld_context *ctx, uint32_t si,
             ld_u32_store(
                 loc + 8,
                 (uint32_t)(t.address - ctx->layout.tls_thread_pointer + 4));
+            r++; /* (the call to __tls_get_addr is gone) */
+            break;
+        }
+        case R_X86_64_TLSLD: {
+            /* local dynamic -> local-exec: mov %fs:0, %rax, padded with
+             * prefixes over lea and call (lld's relaxTlsLdToLe) */
+            static const uint8_t in[13] = {0x66, 0x66, 0x66, 0x66, 0x64,
+                                           0x48, 0x8b, 0x04, 0x25, 0,
+                                           0,    0,    0};
+            size_t length = 12; /* call rel32 */
+
+            if (rl->r_offset + 5 < is->size && loc[4] == 0xff && loc[5] == 0x15)
+                length = 13; /* call *rel32(%rip) */
+            else if (rl->r_offset + 4 >= is->size || loc[4] != 0xe8)
+                length = 0;
+            if (rl->r_offset < 3 || !length ||
+                rl->r_offset - 3 + length > is->size) {
+                a64_ld_relocation_error_report(ctx, o, is, rl,
+                                               "malformed TLSLD sequence", 0);
+                break;
+            }
+            memcpy(loc - 3, in + (sizeof in - length), length);
             r++; /* (the call to __tls_get_addr is gone) */
             break;
         }

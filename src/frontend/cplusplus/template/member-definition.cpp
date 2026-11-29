@@ -60,7 +60,8 @@ semantic_analysis::out_of_class_variable_member(SyntaxRef declaration,
     SyntaxTail parts(declaration, leading_gnu_attributes(declaration));
     if (parts.size() != 3 || !parts[0].is(syntax_kind::decl_specifier_seq) ||
         !parts[1].is(syntax_kind::init_declarator, syntax_kind::qualified_id,
-                     syntax_kind::ptr_declarator))
+                     syntax_kind::ptr_declarator,
+                     syntax_kind::noptr_declarator))
         return 0;
     auto item = parts[1];
     auto q = item;
@@ -72,6 +73,10 @@ semantic_analysis::out_of_class_variable_member(SyntaxRef declaration,
     /* (behind ptr-operators: T *S<T>::m) */
     while (q.is(syntax_kind::ptr_declarator) && q.size())
         q = q[q.size() - 1];
+    /* (an array: S<T>::m[], S<T>::m[N]) */
+    if (q.is(syntax_kind::noptr_declarator) && q.size() >= 3 && q[0] &&
+        q[1].is(preprocessing_op_or_punc::LEFT_BRACKET))
+        q = q[0];
     if (!q.is(syntax_kind::qualified_id))
         return 0;
     if (q.size() != 2 || !q[0].is(syntax_kind::nested_name_specifier) ||
@@ -664,8 +669,19 @@ entity_index semantic_analysis::plain_class_nominated(SyntaxRef nested)
     size_t u = unsupported.size();
     nominated_scope scope;
     analysis_result r = analysis_result::well_formed;
+    /* [class.access]/6, /7: the names of the declarator-id of a member
+       defined outside its class are checked as in that class (a private
+       nested class is named by the nested-name-specifier) */
+    entity_index declarator_context = qualifier_class(nested);
+    if (!declarator_context)
+        declarator_context = access_class;
+    scoped_value<entity_index> member_context(access_class, declarator_context);
     {
         diagnostics_suppressed_if hush(diagnostics, true);
+        /* [class.access]/6: the qualified declarator-id of a member's
+           definition has the member's access (Outer::Private::member) */
+        scoped_value<entity_index> access(
+            access_class, qualifier_class(NestedNameSpecifier(nested)));
         r = nested_name_specifier(nested, scope, false);
     }
     unsupported.resize(u);

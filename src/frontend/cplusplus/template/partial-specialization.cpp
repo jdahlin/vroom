@@ -590,6 +590,35 @@ analysis_result semantic_analysis::class_specialization_definition(
                     match = deduce_argument(arguments[i], y, d, set);
             }
             matching_partial = false;
+            if (match && !parameters.empty() && template_head_constrained(n)) {
+                /* [temp.class.spec.match]/3: it is used for the instance
+                   only if "the deduced template arguments satisfy the
+                   associated constraints of the partial specialization":
+                   judged on a provisional record of this one */
+                bool all_set = true;
+                for (size_t i = 0; i < set.size(); i++)
+                    all_set = all_set && set[i];
+                if (all_set) {
+                    function_template provisional;
+                    provisional.entity = primary.entity;
+                    provisional.declaration = n;
+                    provisional.first_parameter = first;
+                    provisional.parameter_count =
+                        static_cast<uint32_t>(parameters.size());
+                    provisional.is_class = true;
+                    provisional.primary = ct;
+                    function_templates.append(provisional);
+                    bool satisfied = true;
+                    analysis_result judged = template_constraints_satisfied(
+                        template_ref::at(function_templates.size() - 1), d,
+                        satisfied);
+                    function_templates.resize(function_templates.size() - 1);
+                    if (judged != analysis_result::well_formed)
+                        return judged;
+                    if (!satisfied)
+                        match = false;
+                }
+            }
             if (match)
                 return not_supported_because(n, rule,
                                              "a specialization declared after "
@@ -693,6 +722,14 @@ analysis_result semantic_analysis::substitute_specialization(
            its class */
         scoped_value<entity_index> declared_in(
             current_scope, entity_table[s.entity].enclosing);
+        /* ... not from the member-specification of a class being defined
+           now (a use while a class is instantiated): lookup_unqualified
+           would start in that class and not reach the namespace the
+           template is in, and no partial specialization would match */
+        entity_index class_kept = defining_class;
+        if (is_namespace(entity_table[s.entity].enclosing))
+            class_kept = 0;
+        scoped_value<entity_index> not_in_class(defining_class, class_kept);
         id = variable_specialization_id(s.declarator);
         /* named by a qualified template-id, N::v<args> ([dcl.meaning]/1;
            it was checked where the specialization was declared) */
@@ -808,6 +845,12 @@ bool semantic_analysis::deduce_argument(const template_argument &x,
        (substitute_specialization) */
     if (entity_table[x.template_entity].kind == entity_kind::dependent_value)
         return true;
+    /* [temp.deduct.type]/13 (the type of a non-type parameter declared
+       with a dependent type, R (*F)(A...)): the parameters of that type
+       are deduced from the type of the argument */
+    if (x.type.unqualified() && depends_on_template_parameter(x.type) &&
+        y.type.unqualified() && !deduce_type(x.type, y.type, d, set, true))
+        return false;
     if (set[x.value])
         return d[x.value] == y;
     d[x.value] = y;

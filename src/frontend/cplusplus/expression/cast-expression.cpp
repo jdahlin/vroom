@@ -905,6 +905,20 @@ analysis_result semantic_analysis::reference_cast(SyntaxRef at,
         m.category = value_category::lvalue;
         return analysis_result::well_formed;
     }
+    /* [expr.reinterpret.cast]/11, /8 (conditionally-supported, clang's):
+       a glvalue object cast to a reference to function type is the
+       function lvalue of that type, as *reinterpret_cast<T2 *>(&x)
+       (libc++'s __direct_invoke_result_t, decltype's operand only) */
+    if (kinds == cast_reinterpret &&
+        type_table[referenced.unqualified()].kind == type_kind::function &&
+        type_table[m.type.unqualified()].kind != type_kind::function &&
+        !m.bit_field_width &&
+        (m.category == value_category::lvalue ||
+         m.category == value_category::xvalue)) {
+        m.type = referenced;
+        m.category = value_category::lvalue;
+        return analysis_result::well_formed;
+    }
     if (type_table[referenced.unqualified()].kind == type_kind::function ||
         m.bit_field_width)
         return not_supported_because(
@@ -945,9 +959,13 @@ analysis_result semantic_analysis::reference_cast(SyntaxRef at,
             return not_supported_because(
                 at, "expr.cast",
                 "a prvalue cast to a reference without a temporary");
+        /* [expr.reinterpret.cast]/11: "A glvalue of type T1 can be cast to
+           the type 'reference to T2'", an xvalue too, whether the
+           reference is an lvalue reference or not */
         bool xvalue_ok =
             m.category == value_category::xvalue &&
-            (!lvalue_reference || (to_const && (kinds & cast_static)));
+            (!lvalue_reference || (to_const && (kinds & cast_static)) ||
+             kinds == cast_reinterpret);
         if (lvalue_reference && m.category != value_category::lvalue &&
             !xvalue_ok) {
             if (kinds == cast_static)

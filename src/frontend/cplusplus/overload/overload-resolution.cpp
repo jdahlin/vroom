@@ -721,6 +721,15 @@ analysis_result semantic_analysis::best_viable_function(
             else if (a.kind == sequence::form::unknown)
                 v = viability::unknown;
         }
+        if (v == viability::viable && c.function && !c.template_index &&
+            (entity_table[c.function].gnu_flags & gnu_enable_if)) {
+            condition_answer answer =
+                enable_if_answer(at, c.function, c.type, arguments);
+            if (answer == condition_answer::fails)
+                v = viability::not_viable;
+            else if (answer == condition_answer::unknown)
+                v = viability::unknown;
+        }
         if (assumed && v != viability::not_viable)
             return not_supported_because(
                 at, "dcl.fct.default",
@@ -793,6 +802,18 @@ analysis_result semantic_analysis::best_viable_function(
                    depends_on_template_parameter(
                        type_table.parameters(t.unqualified())[0]);
         };
+        /* (2.4) "F1 is not a function template specialization and F2 is":
+           a deduction-guide declared with no template-head
+           (Foo(int) -> Foo<X>, no template parameter) is a non-template
+           function, an implicit guide or a guide template is a template
+           ([over.match.class.deduct]/1) */
+        if (x.template_index && y.template_index) {
+            const function_template &gx = function_templates[x.template_index];
+            const function_template &gy = function_templates[y.template_index];
+            if (gx.guide_of && gy.guide_of && !gx.implicit_guide &&
+                gx.parameter_count == 0 && gy.parameter_count != 0)
+                return true;
+        }
         bool crossed = x.template_index && y.template_index && x.member &&
                        y.member && x.reversed != y.reversed &&
                        takes_dependent(x) && takes_dependent(y);
@@ -1112,6 +1133,15 @@ analysis_result semantic_analysis::best_viable_function(
         return not_supported_because(
             at, "temp.func.order",
             "a best function that depends on an unknown partial ordering");
+    /* [conv.ptr]/3: a base class that is
+       ambiguous makes the selected function's call ill-formed, though the
+       conversion ranked as any other ([over.best.ics]/6) */
+    for (size_t i = 0; i < width; i++)
+        if (ics[w * width + i].ambiguous_base)
+            return ill_formed(at,
+                              "a function that converts to an ambiguous base "
+                              "class is selected as the best viable function",
+                              "conv.ptr");
     /* [over.best.ics]/10: "If a function that uses the ambiguous conversion
        sequence is selected as the best viable function, the call will be
        ill-formed" */

@@ -73,16 +73,51 @@ analysis_result semantic_analysis::concept_id(SyntaxRef n, template_ref ct,
                                               expression_meaning &m)
 {
     owned_array<template_argument> arguments;
-    analysis_result r = template_id_arguments(n, ct, arguments);
     /* [temp.constr.normal]/1.4: a concept-id's arguments are substituted
        into the normal form's atomic constraints, each only where it is
-       checked; formed here as a whole, a failure is not known to be one */
-    if (r == analysis_result::ill_formed && substituting)
-        return not_supported_because(
-            n, "temp.constr.normal",
-            "a concept-id whose argument substitution failed");
+       checked, and [temp.constr.atomic]/3: a substitution that fails makes
+       that atomic constraint not satisfied.  An argument that fails is
+       taken back and its parameter marked: the atomic constraints of the
+       concept that name it are not satisfied, the others are checked */
+    owned_array<bool> failed;
+    if (substituting && concept_id_is_atom(n))
+        failed_arguments = &failed;
+    analysis_result r = template_id_arguments(n, ct, arguments);
+    failed_arguments = nullptr;
     if (r != analysis_result::well_formed)
         return r;
+    bool any = false;
+    for (bool f : failed)
+        any = any || f;
+    if (any) {
+        const function_template c = function_templates[ct];
+        entity_index scope = entity_table.make(
+            entity_kind::block_scope, 0, entity_table[c.entity].enclosing);
+        size_t mark = invalid_parameters.size();
+        for (uint32_t i = 0; i < c.parameter_count; i++) {
+            entity_index p = template_parameter_entities[c.first_parameter + i];
+            bind_template_argument(scope, p, arguments[i]);
+            if (i < failed.size() && failed[i]) {
+                entity_index bound =
+                    entity_table.find(scope, entity_table[p].name);
+                if (!bound)
+                    return not_supported_because(
+                        n, "temp.constr.atomic",
+                        "an argument that failed to substitute, whose "
+                        "parameter cannot be marked");
+                invalid_parameters.append(bound);
+            }
+        }
+        bool satisfied = false;
+        r = constraint_satisfied(c.definition[3], scope,
+                                 c.declaration.first_token(), satisfied);
+        invalid_parameters.resize(mark);
+        if (r != analysis_result::well_formed)
+            return r;
+        m = integer_constant(fundamental_type::bool_, satisfied,
+                             n.first_token());
+        return analysis_result::well_formed;
+    }
     if (dependent_arguments(arguments))
         return not_supported_because(n, "temp.constr",
                                      "a concept-id with dependent arguments");
@@ -368,6 +403,46 @@ analysis_result semantic_analysis::concept_satisfied(
     return r;
 }
 
+/* the token after the element e's last */
+static token_index element_end(SyntaxElement e)
+{
+    if (e.is_token())
+        return e.token() + 1;
+    return e.end_token();
+}
+
+/* whether the concept-id n, as qualified or not, is all of the atomic
+   constraint checked (constraint_satisfied) */
+bool semantic_analysis::concept_id_is_atom(SyntaxRef n) const
+{
+    if (!atom_end || n.end_token() != atom_end || n.first_token() < atom_first)
+        return false;
+    for (token_index t = atom_first; t < n.first_token(); t++)
+        if (tokens[t].kind != token_kind::identifier &&
+            !is_operator(tokens[t], preprocessing_op_or_punc::COLON_COLON))
+            return false;
+    return true;
+}
+
+/* whether an identifier of e names (in the current scope) a parameter of
+   a concept whose argument failed to substitute (invalid_parameters) */
+bool semantic_analysis::mentions_invalid_parameter(SyntaxElement e)
+{
+    if (invalid_parameters.empty())
+        return false;
+    token_index end = element_end(e);
+    for (token_index t = first_token(e); t < end; t++) {
+        if (tokens[t].kind != token_kind::identifier)
+            continue;
+        entity_index found =
+            lookup_unqualified(tokens.identifier(t), lookup_filter::any).entity;
+        for (entity_index p : invalid_parameters)
+            if (found == p)
+                return true;
+    }
+    return false;
+}
+
 /*
  * [temp.constr.constr]: whether the constraint-expression e is satisfied
  * with the template parameters' names bound in scope (looked up as from
@@ -421,7 +496,19 @@ analysis_result semantic_analysis::constraint_satisfied(SyntaxElement e,
     lookup_horizon = horizon;
     substituting++;
     expression_meaning value;
-    analysis_result r = expression(e, value);
+    analysis_result r = analysis_result::well_formed;
+    scoped_value<token_index> first_of_atom(atom_first, first_token(e));
+    scoped_value<token_index> end_of_atom(atom_end, element_end(e));
+    /* [temp.constr.atomic]/3: its parameter mapping names a parameter whose
+       argument failed to substitute: not satisfied */
+    if (mentions_invalid_parameter(e)) {
+        substituting--;
+        current_scope = saved_scope;
+        lookup_horizon = saved_horizon;
+        satisfied = false;
+        return analysis_result::well_formed;
+    }
+    r = expression(e, value);
     if (r == analysis_result::well_formed)
         r = operand_value(at, value);
     substituting--;
@@ -722,7 +809,15 @@ bool semantic_analysis::constraint_type_in(entity_index t,
         /* (A...: the expansion of the pattern's type) */
         bool expansion = ends_in_ellipsis(written);
         expansion_scope expanding_pattern(*this, expansion, 0, true);
-        r = type_id(written, type);
+        if (written.is(syntax_kind::simple_template_id)) {
+            /* (the qualifier of TT<args>::name) */
+            type_index named = 0;
+            r = template_type(written, 0, false, named);
+            if (r == analysis_result::well_formed)
+                type = qualified_type::make(named, cv_none);
+        } else {
+            r = type_id(written, type);
+        }
         if (expansion && r == analysis_result::well_formed)
             type = qualified_type::make(type_table.pack_expansion_of(type),
                                         cv_none);

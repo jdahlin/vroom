@@ -214,10 +214,15 @@ uint32_t c_lowering::typeinfo(type_index t, token_index at)
         return fail("a std::type_info object with -fno-rtti", at);
     } else if (typeinfo_internal(t)) {
         storage = AST_STORAGE_STATIC;
+    } else if (d && tables_elsewhere(k)) {
+        storage = AST_STORAGE_EXTERN;
+        define = false;
     } else if (d && d->key_function &&
                !analysis.entity_table[d->key_function].inline_ &&
-               !analysis.entity_table[analysis.type_table[t].entity]
-                    .instantiation) {
+               (!analysis.entity_table[analysis.type_table[t].entity]
+                     .instantiation ||
+                analysis.is_explicit_specialization(
+                    analysis.type_table[t].entity))) {
         if (!analysis.entity_table[d->key_function].defined) {
             storage = AST_STORAGE_EXTERN;
             define = false;
@@ -378,6 +383,108 @@ uint32_t c_lowering::typeinfo_address(type_index t, token_index at)
         i++;
     return cast(element_address(s, typeinfo_arrays[i], 0),
                 pointer_to(void_type), AST_CAST_POINTER_TO_POINTER);
+}
+
+/*
+ * [abi:rtti]: "The C++ runtime library ... defines the type_info objects of
+ * the fundamental types and of pointers (and pointers to const) to them";
+ * [impl.clang] the translation unit that defines the key function of
+ * __cxxabiv1::__fundamental_type_info (its destructor) emits them, strong
+ * and with the default visibility: _ZTI T, _ZTS T for T, PT and PKT, by
+ * the types' Itanium codes (clang's EmitFundamentalRTTIDescriptors).
+ */
+bool c_lowering::fundamental_typeinfos()
+{
+    if (!rtti)
+        return true;
+    static const char *const codes[] = {
+        "Dn", "v", "b", "w", "c",  "a", "h", "s", "t", "i",  "j",  "l", "m",
+        "x",  "y", "n", "o", "Dh", "f", "d", "e", "g", "Du", "Ds", "Di"};
+    static const char *const forms[] = {"", "P", "PK"};
+    static const char *const library_names[] = {"__fundamental_type_info",
+                                                "__pointer_type_info",
+                                                "__pointer_type_info"};
+    static const uint32_t lengths[] = {2, 4, 4};
+    static const uint32_t qualifier_bits[] = {0, 0, pointer_const};
+    ast_qualified_type vp = pointer_to(void_type);
+    ast_qualified_type element = ast_builder_type_qualified(
+        c, ast_builder_type_basic(AST_TYPE_CHAR), AST_QUALIFIER_CONST);
+    uint32_t flags = AST_SYMBOL_FLAG_GLOBAL;
+    ast_qualified_type vtable_array = ast_builder_type_array(c, vp, 3, true);
+    owned_array<uint32_t> plain_objects;
+    for (int pass = 0; pass < 2; pass++) {
+        for (size_t at = 0; at < sizeof codes / sizeof *codes; at++) {
+            const char *code = codes[at];
+            for (int form = 0; form < 3; form++) {
+                if ((pass == 0) != (form == 0))
+                    continue;
+                const char *prefix = forms[form];
+                owned_buffer text;
+                vbuffer_string_append(text.get(), prefix);
+                vbuffer_string_append(text.get(), code);
+                owned_buffer id;
+                vbuffer_string_append(id.get(), "_ZTI");
+                vbuffer_string_append(id.get(), text.data());
+                ast_qualified_type array =
+                    ast_builder_type_array(c, vp, lengths[form], true);
+                uint32_t s = ast_builder_symbol(c, AST_SYMBOL_VARIABLE,
+                                                id.data(), id.size(), array,
+                                                AST_STORAGE_NONE, flags, 0);
+                ast_builder_symbol_visibility(c, s, "default", 7);
+                ast_builder_toplevel(c, s);
+                owned_buffer sid;
+                vbuffer_string_append(sid.get(), "_ZTS");
+                vbuffer_string_append(sid.get(), text.data());
+                ast_qualified_type string_type =
+                    ast_builder_type_array(c, element, text.size() + 1, true);
+                uint32_t ns = ast_builder_symbol(
+                    c, AST_SYMBOL_VARIABLE, sid.data(), sid.size(), string_type,
+                    AST_STORAGE_NONE, flags, 0);
+                ast_builder_symbol_visibility(c, ns, "default", 7);
+                ast_builder_toplevel(c, ns);
+                owned_array<uint8_t> bytes;
+                bytes.resize(text.size() + 1);
+                for (size_t i = 0; i < text.size(); i++)
+                    bytes[i] = static_cast<uint8_t>(text.data()[i]);
+                bytes[text.size()] = 0;
+                ast_builder_symbol_body(
+                    c, ns,
+                    ast_builder_string(c, element, bytes.data(),
+                                       static_cast<uint32_t>(bytes.size()), 1,
+                                       LEX_TOKEN_STRING));
+                ast_builder_symbol_flags_add(c, ns, AST_SYMBOL_FLAG_DEFINED);
+                owned_array<uint32_t> runs;
+                auto entry = [&](uint32_t index, uint32_t value) {
+                    runs.append(index);
+                    runs.append(index);
+                    runs.append(value);
+                };
+                uint32_t library_vtable =
+                    typeinfo_class_vtable(library_names[form]);
+                entry(0, cast(element_address(library_vtable, vtable_array, 2),
+                              vp, AST_CAST_POINTER_TO_POINTER));
+                entry(1, string_symbol_pointer(ns, string_type, element));
+                if (form != 0) {
+                    entry(2, cast(ast_builder_integer(
+                                      c, ast_builder_type_ptrdiff(c),
+                                      qualifier_bits[form]),
+                                  vp, AST_CAST_INTEGER_TO_POINTER));
+                    /* the pointee's object, the plain type's, made in the
+                       first pass */
+                    uint32_t base = plain_objects[at];
+                    entry(3,
+                          cast(element_address(
+                                   base, ast_builder_type_array(c, vp, 2, true),
+                                   0),
+                               vp, AST_CAST_POINTER_TO_POINTER));
+                }
+                define_array(s, array, runs);
+                if (pass == 0)
+                    plain_objects.append(s);
+            }
+        }
+    }
+    return true;
 }
 
 } // namespace cplusplus::lowering

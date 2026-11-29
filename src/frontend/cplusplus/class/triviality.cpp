@@ -36,6 +36,27 @@ bool semantic_analysis::trivial_defaulted_default_constructor(
     return true;
 }
 
+/* [class.default.ctor]/1: X() = default is the class's default constructor
+   when no other constructor without parameters is declared.  The entity
+   declared for X() = default itself beside a constructor template
+   ([class.copy.ctor]/6) is not another, whether trivial or not. */
+bool semantic_analysis::defaulted_default_constructor_is_the_one(
+    entity_index c) const
+{
+    const entity &x = entity_table[c];
+    if (!x.defaulted_default_constructor)
+        return false;
+    for (entity_index k = x.details().first_constructor; k;
+         k = entity_table[k].details().next_constructor) {
+        if (entity_table[k].implicit)
+            continue;
+        if (!type_table[entity_table[k].type.unqualified()].parameter_count &&
+            !entity_table[k].constraint_unsatisfied)
+            return false;
+    }
+    return true;
+}
+
 /*
  * [class.default.ctor]/3: "A default constructor is trivial if it is not
  * user-provided and if:
@@ -73,7 +94,9 @@ bool semantic_analysis::trivial_default_constructor(entity_index c,
         /* [ext:clang_type_traits] X() = delete is not user-provided
            ([dcl.fct.def.default]/5): clang counts it trivial, and the
            class has a default constructor beside other constructors */
-        if (entity_table[k].deleted && !f.parameter_count) {
+        /* (A(...) = delete is not one of them, though a default
+           constructor too) */
+        if (entity_table[k].deleted && !f.parameter_count && !f.variadic) {
             deleted_default = true;
             continue;
         }
@@ -100,7 +123,7 @@ bool semantic_analysis::trivial_default_constructor(entity_index c,
     /* /1: a user-declared constructor and no X() = default: there is no
        default constructor to be trivial */
     if (user_declared && !deleted_default &&
-        !trivial_defaulted_default_constructor(c))
+        !defaulted_default_constructor_is_the_one(c))
         return false;
     /* (3.2) */
     for (uint32_t i = 0; i < x.member_count; i++)

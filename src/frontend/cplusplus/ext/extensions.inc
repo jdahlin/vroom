@@ -111,7 +111,8 @@ EXTENSION(clang_later_edition_features, clang,
           "a later edition's preprocessor in an earlier one, with a warning: #elifdef, #elifndef, "
           "#warning (C++23), omitted variable arguments (C++20), variadic macros (C++11); "
           "an alias-declaration as an init-statement (P2360R0, C++23); explicit ( constant-expression ) "
-          "(P0892R2, C++20)")
+          "(P0892R2, C++20); static lambdas (P1169R4), explicit object member functions (P0847R7) and "
+          "[[assume]] (P1774R8), all C++23")
 EXTENSION(clang_import_directive, clang, "Objective-C's #import, an include done once")
 EXTENSION(clang_embed, clang,
           "C23 6.10.4 #embed and __has_embed (C++26's [cpp.embed], P1967R14) in C++")

@@ -267,8 +267,7 @@ semantic_analysis::standard_conversion_sequence(const expression_meaning &a,
         if (!entity_table[fp.entity].details().size || !cv_kept ||
             !base_step(fp.entity, tp.entity, ambiguous))
             return of_form(sequence::form::bad);
-        if (ambiguous)
-            return of_form(sequence::form::unknown);
+        s.ambiguous_base = ambiguous;
         s.base_from = fp.entity;
         s.base_to = tp.entity;
         return s;
@@ -490,8 +489,8 @@ semantic_analysis::class_sequence(const expression_meaning &a,
         bool ambiguous = false;
         require_complete(c2);
         if (entity_table[c2].details().size && base_step(c2, c1, ambiguous)) {
-            if (ambiguous)
-                return of_form(sequence::form::unknown);
+            /* /6: the sequence all the same; ill-formed once selected */
+            s.ambiguous_base = ambiguous;
             s.identity = false;
             s.rank = 2;
             s.base_from = c2;
@@ -705,8 +704,6 @@ semantic_analysis::conversion_sequence semantic_analysis::reference_sequence(
         bool related = c1 && c2 &&
                        (c1 == c2 || entity_table[c2].details().size) &&
                        reference_related(t1, t2, ambiguous);
-        if (ambiguous)
-            return of_form(sequence::form::unknown);
         if (related) {
             /* [dcl.init.ref]/5.1 and /5.3: bound directly when
                reference-compatible; /5.4.4: "cv1 shall be the same
@@ -719,6 +716,7 @@ semantic_analysis::conversion_sequence semantic_analysis::reference_sequence(
                 return of_form(sequence::form::bad);
             s = of_form(sequence::form::standard);
             if (c1 != c2) {
+                s.ambiguous_base = ambiguous;
                 s.identity = false;
                 s.rank = 2;
                 s.base_from = c2;

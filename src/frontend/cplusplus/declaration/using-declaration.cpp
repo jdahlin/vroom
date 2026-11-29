@@ -423,6 +423,21 @@ analysis_result semantic_analysis::using_conversion(UsingDeclarator n,
     return analysis_result::well_formed;
 }
 
+/* whether none of the member function templates of the name of head are
+   class c's own: all brought in by using-declarations (a pack's elements,
+   one base each) */
+bool semantic_analysis::no_own_member_templates(entity_index c,
+                                                entity_index head) const
+{
+    entity_index held = entity_table[head].details().member_templates;
+    if (!held)
+        return true;
+    for (const function_template &t : function_templates)
+        if (t.name == held && entity_table[t.entity].enclosing == c)
+            return false;
+    return true;
+}
+
 /*
  * [namespace.udecl]/19: a using-declarator with typename names a type
  * ([temp.res]/5): "the name introduced is a synonym" for it, here a typedef
@@ -605,7 +620,7 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
         } else if (prior != held && class_base_template_using &&
                    entity_table[prior].kind == entity_kind::function &&
                    entity_table[prior].enclosing == scope &&
-                   !entity_table[prior].details().member_templates) {
+                   no_own_member_templates(scope, prior)) {
             /* [namespace.udecl]/14: the base's member function templates
                beside the class's own functions of the name, which keep
                it (as one declared after the using-declaration,

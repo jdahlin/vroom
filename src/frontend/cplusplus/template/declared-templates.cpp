@@ -1503,6 +1503,10 @@ semantic_analysis::dependent_pack_element(SyntaxElement pattern)
 analysis_result semantic_analysis::template_id_arguments(
     SyntaxRef id, template_ref ct, owned_array<template_argument> &arguments)
 {
+    /* (taken by this template-id alone, not the ones in its arguments) */
+    owned_array<bool> *failed = failed_arguments;
+    failed_arguments = nullptr;
+    bool any_failed = false;
     /* [temp.param]/17: a template-id naming the argument of a template
        template-parameter that has defaults takes them */
     template_ref formal = bound_template_template_of(id);
@@ -1699,10 +1703,23 @@ analysis_result semantic_analysis::template_id_arguments(
                                                  "the template has parameters");
                 template_argument v;
                 analysis_result r = analysis_result::well_formed;
-                {
+                substitution_mark mark = mark_substitution();
+                if (failed && mentions_invalid_parameter(a))
+                    r = analysis_result::ill_formed;
+                else {
                     expansion_scope scope(*this, expansion[w], k, true);
                     r = template_argument_for(id, ct, position, a,
                                               arguments.data(), v);
+                }
+                if (failed && r == analysis_result::ill_formed &&
+                    position < pack && undo_substitution(mark)) {
+                    /* [temp.constr.atomic]/3: this one only */
+                    while (failed->size() < count)
+                        failed->append(false);
+                    (*failed)[position] = true;
+                    any_failed = true;
+                    v = template_argument();
+                    r = analysis_result::well_formed;
                 }
                 if (r != analysis_result::well_formed)
                     return r;
@@ -1719,6 +1736,10 @@ analysis_result semantic_analysis::template_id_arguments(
     owned_array<bool> set;
     for (uint32_t i = 0; i < count; i++)
         set.append(i < arguments.size() || i == pack);
+    if (any_failed && arguments.size() < count)
+        return not_supported_because(id, "temp.constr.atomic",
+                                     "an argument that failed to substitute "
+                                     "before a defaulted one");
     while (arguments.size() < count)
         arguments.append(template_argument());
     if (pack < count)
@@ -1766,10 +1787,40 @@ static token_index default_argument_start(SyntaxElement e)
     return e.first_token();
 }
 
-/* whether two non-type template-parameters are written with the same
-   tokens up to their default template-argument, naming a type that
-   depends on template parameters */
-bool semantic_analysis::same_dependent_parameter_type(SyntaxRef a, SyntaxRef b)
+/* the position of the parameter among template_parameter_entities[first ..
+   + count) that the token at names by itself (not as a member after "::",
+   "." or "->"), count when it names none */
+uint32_t semantic_analysis::parameter_position_named(token_index at,
+                                                     uint32_t first,
+                                                     uint32_t count) const
+{
+    if (tokens[at].kind != token_kind::identifier)
+        return count;
+    if (at > 0 && tokens[at - 1].kind == token_kind::operator_or_punctuator) {
+        preprocessing_op_or_punc op =
+            preprocessing_op_or_punc_primary(tokens[at - 1].op_or_punc);
+        if (op == preprocessing_op_or_punc::COLON_COLON ||
+            op == preprocessing_op_or_punc::DOT ||
+            op == preprocessing_op_or_punc::ARROW)
+            return count;
+    }
+    uint32_t name = tokens.identifier(at);
+    for (uint32_t i = 0; i < count; i++)
+        if (entity_table[template_parameter_entities[first + i]].name == name)
+            return i;
+    return count;
+}
+
+/* [temp.over.link]/5: whether two non-type template-parameters, of the
+   heads template_parameter_entities[first ..] and [other_first ..], are
+   written with the same tokens up to their default template-argument, each
+   head's own parameter names standing for the other's at the same position
+   ([temp.over.link]/6: the names do not matter), naming a type that depends
+   on template parameters */
+bool semantic_analysis::same_dependent_parameter_type(SyntaxRef a, SyntaxRef b,
+                                                      uint32_t first,
+                                                      uint32_t other_first,
+                                                      uint32_t count)
 {
     template_parameter_parts x, y;
     if (!template_parameter_form(a, x) || !template_parameter_form(b, y))
@@ -1782,9 +1833,14 @@ bool semantic_analysis::same_dependent_parameter_type(SyntaxRef a, SyntaxRef b)
         eb = default_argument_start(y.default_argument) - 1;
     if (ea - a.first_token() != eb - b.first_token())
         return false;
-    for (uint32_t i = 0; i < ea - a.first_token(); i++)
-        if (!same_token_spelling(a.first_token() + i, b.first_token() + i))
+    for (uint32_t i = 0; i < ea - a.first_token(); i++) {
+        token_index p = a.first_token() + i, q = b.first_token() + i;
+        uint32_t k = parameter_position_named(p, first, count);
+        if (k != parameter_position_named(q, other_first, count))
             return false;
+        if (k == count && !same_token_spelling(p, q))
+            return false;
+    }
     return ea > a.first_token();
 }
 
@@ -1932,7 +1988,8 @@ bool semantic_analysis::same_template_parameters(uint32_t first,
                    spelling is not judged */
                 if (!same_dependent_parameter_type(
                         template_parameter_nodes[first + i],
-                        template_parameter_nodes[other_first + i]))
+                        template_parameter_nodes[other_first + i], first,
+                        other_first, count))
                     return false;
             } else if (a.type.cv() != b.type.cv() ||
                        at != own_type_parameter_position(b.type, b.enclosing,

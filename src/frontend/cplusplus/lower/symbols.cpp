@@ -509,6 +509,16 @@ int c_lowering::type_visibility(qualified_type t, uint32_t depth) const
         if (!y.entity)
             return stv_default;
         int v = attributed_visibility(y.entity, true);
+        if (v < 0 && (analysis.entity_table[y.entity].gnu_flags &
+                      gnu_type_visibility_default))
+            v = stv_default;
+        /* [impl.clang]: a namespace's type_visibility("default")
+           (libc++'s namespace std) is its types' */
+        for (entity_index k = analysis.entity_table[y.entity].enclosing;
+             v < 0 && k; k = analysis.entity_table[k].enclosing)
+            if (analysis.entity_table[k].gnu_flags &
+                gnu_type_visibility_default)
+                v = stv_default;
         if (v < 0)
             v = default_visibility;
         for (entity_index k = y.entity; k;
@@ -521,10 +531,30 @@ int c_lowering::type_visibility(qualified_type t, uint32_t depth) const
     }
 }
 
+/* [impl.clang]: an explicitly instantiated or specialized class with an
+   explicit visibility (the attribute or type_visibility of its template, or
+   its own) takes none from its template arguments' types (clang's
+   hasExplicitVisibilityAlready; libc++'s extern template class
+   _LIBCPP_EXTERN_TEMPLATE_TYPE_VIS basic_filebuf<char>).  An implicit
+   instantiation is still narrowed by them (Box<H> of a hidden H) */
+static bool instantiation_visibility_decides(const semantic_analysis &a,
+                                             entity_index k)
+{
+    const entity &x = a.entity_table[k];
+    if (x.kind != entity_kind::class_type)
+        return false;
+    if (x.details().explicitly_instantiated == instantiation_kind::none &&
+        !a.is_explicit_specialization(k))
+        return false;
+    return flag_visibility(x.gnu_flags) >= 0 ||
+           (x.gnu_flags & gnu_type_visibility_default) != 0;
+}
+
 int c_lowering::arguments_visibility(entity_index k, uint32_t depth) const
 {
     int v = stv_default;
-    if (!analysis.entity_table[k].instantiation)
+    if (!analysis.entity_table[k].instantiation ||
+        instantiation_visibility_decides(analysis, k))
         return v;
     uint32_t count = analysis.specialization_argument_count(k);
     for (uint32_t i = 0; i < count; i++)
@@ -554,11 +584,21 @@ void c_lowering::symbol_visibility(entity_index e, uint32_t s)
         /* -fvisibility-inlines-hidden: an inline function is hidden; a
            member function whatever its class says, one at namespace
            scope unless its namespace has a visibility attribute */
+        bool member = x.enclosing && analysis.entity_table[x.enclosing].kind ==
+                                         entity_kind::class_type;
+        /* [impl.clang]: a member of an explicitly instantiated class
+           specialization whose class has a visibility attribute (the
+           template's or the instantiation's) keeps it, inline or not */
+        /* (a member template's specialization is not the class's to
+           instantiate, [temp.explicit]/10: x.instantiation) */
+        bool explicit_class =
+            member && !x.implicit && !x.instantiation &&
+            analysis.entity_table[x.enclosing]
+                    .details()
+                    .explicitly_instantiated != instantiation_kind::none &&
+            attributed_visibility(x.enclosing, true) >= 0;
         if (inlines_hidden && x.kind == entity_kind::function && x.inline_ &&
-            !x.inline_for_linkage) {
-            bool member =
-                x.enclosing && analysis.entity_table[x.enclosing].kind ==
-                                   entity_kind::class_type;
+            !x.inline_for_linkage && !explicit_class) {
             if (!member)
                 v = attributed_visibility(x.enclosing, false);
             if (v < 0)
@@ -594,7 +634,9 @@ void c_lowering::class_symbol_visibility(type_index t, uint32_t s)
     if (v == default_visibility &&
         !(analysis.type_table[t].kind == type_kind::class_type &&
           analysis.type_table[t].entity &&
-          attributed_visibility(analysis.type_table[t].entity, true) >= 0))
+          (attributed_visibility(analysis.type_table[t].entity, true) >= 0 ||
+           (analysis.entity_table[analysis.type_table[t].entity].gnu_flags &
+            gnu_type_visibility_default))))
         return;
     if (v == stv_hidden)
         ast_builder_symbol_visibility(c, s, "hidden", 6);
@@ -630,6 +672,14 @@ void c_lowering::gnu_attributes(entity_index e, uint32_t s)
         ast_builder_symbol_preserve(c, s, AST_PRESERVE_MOST);
     if (x.gnu_flags & gnu_used)
         ast_builder_symbol_keep(c, s);
+    /* [depr.static.constexpr]/1 [impl.clang]: the redundant redeclaration of
+       an inline member at namespace scope is a definition clang emits
+       whether used or not, internal in an unnamed namespace */
+    if (x.kind == entity_kind::variable &&
+        x.linkage_of_name == linkage::internal)
+        for (entity_index member : analysis.weak_static_members)
+            if (member == e)
+                ast_builder_symbol_keep(c, s);
     /* [ext:gnu_attributes] constructor and destructor: an entry of the
        program's .init_array or .fini_array, ordered by the priority, where
        the function is defined; it is emitted though nothing refers to it */

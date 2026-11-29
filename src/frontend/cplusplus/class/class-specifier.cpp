@@ -133,7 +133,10 @@ analysis_result semantic_analysis::anonymous_union_member(entity_index c,
        analysed): a variable of internal linkage, its members names of the
        namespace */
     bool in_namespace = is_namespace(c);
-    if (in_namespace && !s.static_)
+    /* [class.union.anon]/1: at block scope an anonymous union variable of
+       automatic storage duration */
+    bool in_block = entity_table[c].kind == entity_kind::block_scope;
+    if (in_namespace && !s.static_ && !within_unnamed_namespace(c))
         return not_supported_because(
             n, "class.union.anon",
             "a namespace-scope anonymous union that is not static");
@@ -151,6 +154,10 @@ analysis_result semantic_analysis::anonymous_union_member(entity_index c,
         return not_supported_because(
             n, "class.union.anon",
             "an anonymous union with a base class or no size");
+    if (in_block && (!x.union_ || !trivial_class(u)))
+        return not_supported_because(n, "class.union.anon",
+                                     "a block-scope anonymous struct or "
+                                     "union with a non-trivial member");
     if (in_namespace && !x.union_)
         return not_supported_because(n, "class.union.anon",
                                      "a namespace-scope anonymous struct");
@@ -167,7 +174,15 @@ analysis_result semantic_analysis::anonymous_union_member(entity_index c,
                               "union",
                               "class.union.anon");
     }
-    entity_index e = entity_table.make(entity_kind::variable, 0, c);
+    /* [impl.clang] an anonymous union variable of a namespace has the
+       symbol of its first named member (_ZL1i, _ZN12_GLOBAL__N_11lE): the
+       entity carries that name, unbound in the namespace */
+    uint32_t symbol_name = 0;
+    if (in_namespace) {
+        for (uint32_t i = 0; i < x.member_count && !symbol_name; i++)
+            symbol_name = entity_table[class_members[x.first_member + i]].name;
+    }
+    entity_index e = entity_table.make(entity_kind::variable, symbol_name, c);
     /* [impl.defects] const union { ... }; as a member: the members are
        taken as not const, so that only a program assigning one, ill-formed,
        is told apart (and an overload on a non-const reference to one) */
@@ -177,6 +192,24 @@ analysis_result semantic_analysis::anonymous_union_member(entity_index c,
         entity_table[e].linkage_of_name = linkage::internal;
         entity_table.add_declaration(e, n);
         entity_table[u].set(&entity_details::anonymous_object, e);
+        /* the variable is defined here, zero-initialized
+           ([basic.stc.static]/2) */
+        declared_name d;
+        d.declaration = n;
+        d.outermost = current_declaration;
+        d.entity = e;
+        d.id = n.first_token();
+        d.kind = entity_kind::variable;
+        d.type = entity_table[e].type;
+        d.claimable = false;
+        declared_names.append(d);
+        return bind_anonymous_members(c, n, u);
+    }
+    if (in_block) {
+        entity_table[e].defined = true;
+        entity_table[e].automatic = true;
+        entity_table[u].set(&entity_details::anonymous_object, e);
+        block_variables.append(e);
         return bind_anonymous_members(c, n, u);
     }
     entity_table[e].nonstatic_member = true;
@@ -796,6 +829,13 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
     token_index outer_members_end = defining_members_end;
     owned_array<SyntaxRef> *outer_bodies = defining_bodies;
     entity_index outer_bodies_class = defining_bodies_class;
+    /* [temp.inst]/3: the member classes of a specialization whose
+       definition waits for the specialization's (nested_class_awaits) */
+    struct awaiting_member_class {
+        SyntaxRef declaration;
+        uint8_t access;
+    };
+    owned_array<awaiting_member_class> awaiting;
     defining_bodies = &bodies;
     defining_bodies_class = c;
     defining_members_first = spec.first_token();
@@ -832,6 +872,12 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
                                   member, syntax_kind_subclause(member.kind()),
                                   "an element of a member-specification that "
                                   "is no member-declaration"));
+            continue;
+        }
+        if (entity_table[c].instantiation &&
+            nested_class_awaits(c, SyntaxRef(declaration), access)) {
+            awaiting.append(
+                awaiting_member_class{SyntaxRef(declaration), access});
             continue;
         }
         entity_index before_member =
@@ -874,6 +920,23 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
                                        "a class whose layout is not computed");
     if (result == analysis_result::well_formed)
         result = implicit_special_members(c, n);
+    if (result == analysis_result::well_formed && awaiting.size()) {
+        /* [temp.inst]/3: the specialization is complete: the member classes
+           that need it so are defined now, in its scope */
+        defining_class = c;
+        for (const awaiting_member_class &w : awaiting) {
+            owned_array<SyntaxRef> nested_declaration_bodies;
+            declaration_access = w.access;
+            result =
+                worse(result,
+                      member_declaration(c, MemberDeclaration(w.declaration),
+                                         w.access, nested_declaration_bodies));
+        }
+        defining_class = outer;
+        declaration_access = outer_access;
+        if (outer)
+            make_members_contiguous(outer);
+    }
     if (result == analysis_result::well_formed &&
         entity_table[c].trivial_abi_attribute)
         entity_table[c].trivial_abi = trivial_abi_applies(c);
@@ -1151,11 +1214,22 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
     } else if (e.size() > 2 && e[1].is(syntax_kind::gnu_attribute_specifier)) {
         /* [ext:gnu_attributes] visibility("hidden") (libc++'s
            _LIBCPP_HIDDEN) in a class's forward or friend declaration: the
-           class's, which its definition keeps */
+           class's, which its definition keeps; type_visibility("default")
+           (libc++abi's _LIBCXXABI_TYPE_VIS) sets no flag: it has no
+           effect on the symbols vcc emits */
         gnu_attributes gnu;
         VTRY(g, gnu_attribute_specifier(e[1], gnu));
+        /* (__attribute__ ( ( name: the one that sets no flag is no other
+           ignored attribute, which clang may reject) */
+        owned_buffer name;
+        tokens.spelling(e[1].first_token() + 3, name.get());
+        bool flagless =
+            name.size() == 15 && !memcmp(name.data(), "type_visibility", 15);
+        flagless =
+            flagless || (name.size() == 19 &&
+                         !memcmp(name.data(), "__type_visibility__", 19));
         if (!gnu.aligned && !gnu.section && !gnu.priority && !gnu.cleanup &&
-            gnu.flags && !(gnu.flags & ~gnu_visibility_flags)) {
+            (gnu.flags || flagless) && !(gnu.flags & ~gnu_visibility_flags)) {
             at = 2;
             visibility = gnu.flags;
         }
@@ -1750,6 +1824,73 @@ bool semantic_analysis::accessible_here(entity_index member,
     return false;
 }
 
+/*
+ * [temp.inst]/3: "the implicit instantiation of a class template
+ * specialization causes the implicit instantiation of the declarations, but
+ * not of the definitions ... of ... member classes", so a member class that
+ * has a non-static data member of the specialization's own type (libc++'s
+ * BigInt::Division { BigInt quotient; }) is complete only after the
+ * specialization is: [class.mem]/15 would otherwise find the member's type
+ * incomplete.  Such a member class is declared here (the name finds an
+ * incomplete class, [class.mem]/1's declaration) and defined by
+ * class_definition once the specialization is complete.
+ */
+bool semantic_analysis::nested_class_awaits(entity_index c,
+                                            SyntaxRef declaration,
+                                            uint8_t access)
+{
+    SyntaxRef only = sole_decl_specifier(declaration);
+    if (!only || !only.is(syntax_kind::class_specifier))
+        return false;
+    auto head = only.class_specifier().class_head();
+    if (!head || head.size() != 2 || !head[1].is_identifier() ||
+        !head[0].is_token())
+        return false;
+    standard_keyword key = head[0].keyword();
+    if (!is_class_key(key))
+        return false;
+    uint32_t self = entity_table[c].name;
+    bool own_type = false;
+    for (auto member :
+         only.class_specifier().member_specification().elements()) {
+        if (member.is_token())
+            continue;
+        token_index first = member.first_token();
+        if (tokens[first].kind != token_kind::identifier ||
+            tokens.identifier(first) != self)
+            continue;
+        /* a data member: no ( before the first ; { or = */
+        bool function = false;
+        for (token_index t = first; t < member.end_token(); t++) {
+            if (tokens[t].kind != token_kind::operator_or_punctuator)
+                continue;
+            preprocessing_op_or_punc op = tokens[t].op_or_punc;
+            if (op == preprocessing_op_or_punc::LEFT_PARENTHESIS)
+                function = true;
+            if (op == preprocessing_op_or_punc::LEFT_PARENTHESIS ||
+                op == preprocessing_op_or_punc::SEMICOLON ||
+                op == preprocessing_op_or_punc::LEFT_BRACE ||
+                op == preprocessing_op_or_punc::EQUAL)
+                break;
+        }
+        if (!function)
+            own_type = true;
+    }
+    if (!own_type)
+        return false;
+    uint32_t name = tokens.identifier(head[1].token());
+    if (entity_table.find(c, name))
+        return false;
+    entity_index e = entity_table.make(entity_kind::class_type, name, c);
+    entity_table[e].linkage_of_name = entity_table[c].linkage_of_name;
+    entity_table[e].type = qualified_type::make(
+        type_table.of_entity(type_kind::class_type, e), cv_none);
+    entity_table[e].union_ = key == standard_keyword::union_;
+    entity_table[e].access = access;
+    entity_table.bind(c, name, e);
+    return true;
+}
+
 /* ---- [class.mem] -------------------------------------------------------- */
 
 /*
@@ -2254,6 +2395,47 @@ analysis_result semantic_analysis::member_declarators(
 }
 
 /*
+ * [dcl.fct]/6 (C++23): the member function just declared in class c, whose
+ * first parameter is an explicit object parameter: it shall not be static
+ * or virtual or have a cv-qualifier-seq; the forms whose meaning is not
+ * analysed (a conversion function, destructor, operator=, a body that
+ * uses `this`).  Out of member_declarator, whose frame every nested
+ * instantiation pays.
+ */
+__attribute__((noinline)) analysis_result
+semantic_analysis::explicit_object_member(entity_index c, SyntaxRef declaration,
+                                          const declarator_meaning &m,
+                                          bool declared_static,
+                                          bool declared_virtual)
+{
+    if (m.conversion_function || m.destructor)
+        return not_supported_because(
+            declaration, "dcl.fct",
+            "an explicit object parameter of a conversion function or "
+            "destructor");
+    if (m.operator_function && m.implemented == preprocessing_op_or_punc::EQUAL)
+        /* [class.copy.assign]/1 (CWG2586): whether it declares the class's
+           copy or move assignment operator and what that leaves implicit
+           is not analysed */
+        return not_supported_because(
+            declaration, "class.copy.assign",
+            "an operator= with an explicit object parameter");
+    if (declared_static || declared_virtual || function_cv)
+        return ill_formed_at_token(
+            m.id,
+            "an explicit object member function shall not be static or "
+            "virtual and shall not have a cv-qualifier-seq",
+            "dcl.fct");
+    if (declaration.is(syntax_kind::function_definition)) {
+        /* a `this` in the body (a lambda's parameter): no object */
+        VTRY(body, explicit_object_body(declaration, c,
+                                        declaration[declaration.size() - 1],
+                                        false, 0));
+    }
+    return analysis_result::well_formed;
+}
+
+/*
  *     member-declarator:
  *         declarator virt-specifier-seq_opt pure-specifier_opt
  *         declarator requires-clause
@@ -2267,6 +2449,8 @@ analysis_result semantic_analysis::member_declarator(
     entity_index c, SyntaxRef declaration, SyntaxElement d, const specified &s,
     uint8_t access, bool definition, bool initialized)
 {
+    /* an explicit object parameter makes the member static-like */
+    bool is_static = s.static_;
     if (d.is(syntax_kind::member_declarator)) {
         /* identifier_opt attribute-specifier-seq_opt : constant-expression */
         for (auto x : d.elements())
@@ -2340,7 +2524,7 @@ analysis_result semantic_analysis::member_declarator(
         return not_supported_because(declaration, "class.ctor",
                                      "a constructor declared with a specifier "
                                      "or cv-qualifier but no type");
-    if (s.cxx_thread_local && !s.static_)
+    if (s.cxx_thread_local && !is_static)
         /* [dcl.stc]/3: "It shall be applied only to the declaration of a
            variable of namespace or block scope, to a structured binding
            declaration, or to the declaration of a static data member." */
@@ -2360,10 +2544,21 @@ analysis_result semantic_analysis::member_declarator(
         r = misplaced_function_qualifiers(declaration, type, true);
     if (r != analysis_result::well_formed)
         return r;
+    /* [dcl.fct]/6 (C++23): "a member function with an explicit object
+       parameter" is not static ([class.static.mfct] "static member
+       function" excludes it) but has no `this`: kept as a member whose
+       object is its first argument */
+    bool explicit_object = function_explicit_object;
+    function_explicit_object = false;
+    if (explicit_object) {
+        VTRY(checked,
+             explicit_object_member(c, declaration, m, is_static, s.virtual_));
+        is_static = true;
+    }
     /* C++11 [dcl.constexpr]/8: "A constexpr specifier for a non-static
        member function that is not a constructor declares that member
        function to be const" (C++14 dropped it) */
-    if (s.constexpr_ && !s.static_ &&
+    if (s.constexpr_ && !is_static &&
         tokens.files.behavior.edition < standard_edition::cplusplus_14 &&
         type_table[type.unqualified()].kind == type_kind::function)
         function_cv |= cv_const;
@@ -2422,7 +2617,7 @@ analysis_result semantic_analysis::member_declarator(
        the definition of a variable or variable template or the declaration
        of a function or function template": a static data member's is not
        analysed yet */
-    if (s.constexpr_ && !s.static_ &&
+    if (s.constexpr_ && !is_static &&
         type_table[type.unqualified()].kind != type_kind::function)
         return not_supported_because(declaration, "dcl.constexpr",
                                      "a constexpr non-static data member");
@@ -2480,7 +2675,7 @@ analysis_result semantic_analysis::member_declarator(
         /* [dcl.spec.auto]/6: the subclause lists where a placeholder type may
            appear: a non-static data member is none of them
            ("'auto' not allowed in non-static struct member") */
-        if (!s.static_)
+        if (!is_static)
             return ill_formed_at_token(m.id,
                                        "a placeholder type is not allowed in "
                                        "a non-static data member",
@@ -2498,7 +2693,7 @@ analysis_result semantic_analysis::member_declarator(
                                    "member function",
                                    "dcl.fct.spec");
     if ((is_function && (m.aligned || (m.gnu_flags & gnu_packed))) ||
-        (m.gnu_flags & gnu_used))
+        (!is_function && (m.gnu_flags & gnu_used)))
         return not_supported_because(
             declaration, "ext.gnu",
             "a member function with aligned or packed, or a member with used");
@@ -2511,14 +2706,18 @@ analysis_result semantic_analysis::member_declarator(
     /* (a static data member's require_constant_initialization asks for a
        diagnostic of its definition's initializer, which changes nothing
        generated) */
-    uint32_t unhandled = gnu_weak | gnu_used | gnu_section | gnu_mode |
-                         gnu_constructor | gnu_destructor | gnu_cleanup;
-    if (is_function || !s.static_)
+    uint32_t unhandled =
+        gnu_weak | gnu_mode | gnu_constructor | gnu_destructor | gnu_cleanup;
+    if (is_function || !is_static)
         unhandled |= gnu_require_constant_initialization;
+    /* (a member function's section is its definition's: abseil's
+       LowLevelAlloc::Alloc) */
+    if (!is_function)
+        unhandled |= gnu_section;
     if ((m.gnu_flags & unhandled) ||
-        (!is_function && !s.static_ &&
+        (!is_function && !is_static &&
          (m.gnu_flags & (gnu_inline_flags | gnu_function_symbol_flags))) ||
-        (!is_function && s.static_ &&
+        (!is_function && is_static &&
          (m.gnu_flags & ((gnu_inline_flags | gnu_function_symbol_flags) &
                          ~static_member_symbol_flags))))
         return not_supported_because(declaration, "ext.gnu",
@@ -2529,7 +2728,7 @@ analysis_result semantic_analysis::member_declarator(
        member of class T; every member function of class T ...; every
        member of class T that is itself a type ..." (and [class.mem]/21 a
        non-static data member, when the class has a constructor) */
-    if (name == entity_table[c].name && (is_function || s.static_))
+    if (name == entity_table[c].name && (is_function || is_static))
         return ill_formed_at_token(m.id,
                                    "a member function or static data member "
                                    "of a class shall have a name different "
@@ -2553,11 +2752,21 @@ analysis_result semantic_analysis::member_declarator(
        the name declared here joins as an overload, or hides one of them
        (overload_set) */
     entity_index introduced = 0;
+    /* /14: ... or its member function templates, which are candidates
+       beside the function */
+    entity_index introduced_templates = 0;
     if (prior && entity_table[prior].enclosing != c) {
-        if (is_function && entity_table[prior].kind == entity_kind::function &&
-            entity_table[prior].special == special_member::none &&
+        if (is_function && entity_table[prior].kind == entity_kind::none &&
+            member_function_template_of(prior) &&
             entity_table.bound_by_using(c, name) && !m.conversion_function &&
             !m.destructor) {
+            introduced_templates = prior;
+            prior = 0;
+        } else if (is_function &&
+                   entity_table[prior].kind == entity_kind::function &&
+                   entity_table[prior].special == special_member::none &&
+                   entity_table.bound_by_using(c, name) &&
+                   !m.conversion_function && !m.destructor) {
             introduced = prior;
             prior = 0;
         } else {
@@ -2617,25 +2826,34 @@ analysis_result semantic_analysis::member_declarator(
                      syntax_kind::requires_clause)))
                 continue;
             if ((placeholder_return || x.placeholder_return) &&
-                x.member_cv == function_cv && x.nonstatic_member == !s.static_)
+                x.member_cv == function_cv && x.nonstatic_member == !is_static)
                 return not_supported_because(
                     declaration, "dcl.spec.auto",
                     "a redeclaration beside a member function with a "
                     "placeholder return type");
+            if (x.kind == entity_kind::function &&
+                x.explicit_object != explicit_object &&
+                (explicit_object || x.nonstatic_member))
+                /* [over.load]/2: the parameter-type-lists compared with
+                   the implied object parameter's: not analysed */
+                return not_supported_because(
+                    declaration, "over.load",
+                    "an explicit object member function beside an implicit "
+                    "object one of its name");
             if (x.member_cv == function_cv &&
-                x.nonstatic_member == !s.static_ && x.type == type)
+                x.nonstatic_member == !is_static && x.type == type)
                 /* [class.mem]/5 */
                 return ill_formed_at_token(m.id,
                                            "a member shall not be declared "
                                            "twice in the member-specification",
                                            "class.mem");
-            if (x.member_cv == function_cv && x.nonstatic_member == !s.static_)
+            if (x.member_cv == function_cv && x.nonstatic_member == !is_static)
                 return ill_formed_at_token(m.id,
                                            "function declarations that differ "
                                            "only in the return type cannot be "
                                            "overloaded",
                                            "over.load");
-            if (x.nonstatic_member != !s.static_)
+            if (x.nonstatic_member != !is_static)
                 return ill_formed_at_token(m.id,
                                            "member function declarations "
                                            "with the same name and the same "
@@ -2672,7 +2890,7 @@ analysis_result semantic_analysis::member_declarator(
         /* [class.static.mfct]/2: "A static member function shall not be
            virtual ... A static member function shall not be declared
            const, volatile, or const volatile." */
-        if (s.static_ && function_cv)
+        if (is_static && function_cv)
             return ill_formed_at_token(m.id,
                                        "a static member function shall not "
                                        "be declared const, volatile, or "
@@ -2695,14 +2913,15 @@ analysis_result semantic_analysis::member_declarator(
             declaration.size() >= 3 &&
             declaration[declaration.size() - 2].is(
                 syntax_kind::requires_clause);
-        entity_table[e].nonstatic_member = !s.static_;
+        entity_table[e].nonstatic_member = !is_static;
+        entity_table[e].explicit_object = explicit_object;
         entity_table[e].member_cv = function_cv;
         /* [class.mfct]/1: "A member function may be defined in its class
            definition, in which case it is an inline member function
            ([dcl.inline])" */
         /* [dcl.constexpr]/3 (and clang before C++20 for any non-static
            member function): not in a class with virtual bases */
-        if (s.constexpr_ && !s.static_ &&
+        if (s.constexpr_ && !is_static &&
             entity_table[c].details().virtual_base_count)
             return not_supported_because(
                 declaration, "dcl.constexpr",
@@ -2715,9 +2934,13 @@ analysis_result semantic_analysis::member_declarator(
         entity_table[e].defined = definition;
         /* [ext:gnu_attributes] its symbol's */
         entity_table[e].gnu_flags |=
-            m.gnu_flags &
-            (gnu_function_symbol_flags | gnu_inline_flags | gnu_enable_if);
+            m.gnu_flags & (gnu_function_symbol_flags | gnu_inline_flags |
+                           gnu_enable_if | gnu_used);
         entity_table[e].abi_tag = m.abi_tag;
+        if (m.section) {
+            entity_table[e].gnu_flags |= gnu_section;
+            entity_table[e].set(&entity_details::section, m.section);
+        }
         if (m.enable_if)
             entity_table[e].set(&entity_details::enable_if, m.enable_if);
         diagnose_if_declared(declaration, e);
@@ -2781,7 +3004,7 @@ analysis_result semantic_analysis::member_declarator(
         return not_supported_because(
             declaration, "dcl.fct.default",
             "a default argument on a member that is not a function");
-    } else if (s.static_) {
+    } else if (is_static) {
         /* [class.static.data]/3: "The declaration of a non-inline static
            data member in its class definition is not a definition and may
            be of an incomplete type other than cv void." */
@@ -2809,6 +3032,7 @@ analysis_result semantic_analysis::member_declarator(
         entity_table[e].nonstatic_member = false;
         entity_table[e].inline_ = s.inline_;
         entity_table[e].defined = s.inline_;
+        entity_table[e].initializer_declared = initialized;
         /* [basic.stc.thread]: one object per thread; [dcl.constinit]/1:
            the definition outside the class is checked too */
         entity_table[e].c11_thread_local = s.c11_thread_local;
@@ -3002,6 +3226,8 @@ analysis_result semantic_analysis::member_declarator(
             introduce_member_templates(
                 c, e, entity_table[introduced].details().member_templates);
     }
+    if (introduced_templates)
+        introduce_member_templates(c, e, introduced_templates);
     last_declared = e;
     return analysis_result::well_formed;
 }
@@ -3199,7 +3425,12 @@ semantic_analysis::member_function_definition(entity_index c,
         reanalysing_member_declarator = true;
         entity_index saved_class = defining_class;
         defining_class = c;
+        /* [ext:gnu_attributes] a constructor's conditions on its
+           parameters are the declaration's: these are dropped */
+        scoped_value<bool> deferral(enable_if_deferral_allowed, true);
+        size_t pending = pending_enable_ifs.size();
         analysis_result r = declarator(definition, tail[at], type, m);
+        pending_enable_ifs.resize(pending);
         defining_class = saved_class;
         reanalysing_member_declarator = false;
         in_member_declarator = false;
