@@ -1,5 +1,6 @@
 /* vcc code generator: calls and inline expansion */
 #include "../../../codegen/codegen-internal.h"
+#include "common/span.h"
 
 /* the first report of an error() call at loc (inlined copies share it) */
 static bool err_call_once(codegen_context *e, uint32_t loc)
@@ -8,8 +9,8 @@ static bool err_call_once(codegen_context *e, uint32_t loc)
     bool fresh = true;
 
     pthread_mutex_lock(&E->diagnostic_mutex);
-    for (uint32_t i = 0; i < E->nerrcall_loc; i++)
-        if (E->errcall[i] == loc)
+    for (auto entry : vspan(E->errcall, E->nerrcall_loc))
+        if (entry == loc)
             fresh = false;
     if (fresh && E->nerrcall_loc < 256)
         E->errcall[E->nerrcall_loc++] = loc;
@@ -367,8 +368,8 @@ VPRIV codegen_value do_call(codegen_context *e, uint32_t ref,
                                   rslot);
     /* a call in tail position: a jump where musttail could be one */
     sibling = sibling && !nsaa && !sret && !e->dynamic_frame;
-    for (int i = 0; i < n; i++)
-        if (args[i].argument.kind == A64_ABI_ARGUMENT_REFERENCE_REGISTER) {
+    for (const auto &arg : vspan(args, n))
+        if (arg.argument.kind == A64_ABI_ARGUMENT_REFERENCE_REGISTER) {
             if (musttail)
                 codegen_musttail_refuse(
                     e, "an argument passed by reference to a copy");

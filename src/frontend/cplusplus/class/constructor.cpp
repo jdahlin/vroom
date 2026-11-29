@@ -3421,11 +3421,13 @@ analysis_result semantic_analysis::inheriting_using(UsingDeclarator n,
 analysis_result semantic_analysis::inherit_constructors(entity_index c,
                                                         SyntaxRef n)
 {
-    for (auto &d : inheriting) {
-        if (d.c != c)
+    /* by index: declaring a constructor may append to inheriting */
+    for (size_t d = 0; d < inheriting.size(); d++) {
+        if (inheriting[d].c != c)
             continue;
         entity_index base_class =
-            type_table[entity_table[d.base].type.unqualified()].entity;
+            type_table[entity_table[inheriting[d].base].type.unqualified()]
+                .entity;
         if (entity_table[base_class].details().constructor_template)
             return not_supported_because(n, "temp.mem",
                                          "inherited constructors from a base "
@@ -3548,7 +3550,7 @@ analysis_result semantic_analysis::inherit_constructors(entity_index c,
             f.linkage_of_name = entity_table[c].linkage_of_name;
             f.explicit_ = entity_table[k].explicit_;
             f.deleted = entity_table[k].deleted ||
-                        inheriting_constructor_deleted(c, d.base);
+                        inheriting_constructor_deleted(c, inheriting[d].base);
             f.access = entity_table[k].access;
             /* [dcl.fct.default]/1: a call that needs a default argument
                that was not analysed is refused, as of the base's */
@@ -4501,6 +4503,12 @@ analysis_result semantic_analysis::class_conversion(SyntaxRef n, entity_index c,
 {
     qualified_type type = entity_table[c].type;
     require_complete(c);
+    if (!entity_table[c].details().size && !entity_table[c].defined &&
+        substituting)
+        /* /1: "the specified type shall not be an incomplete type" but
+           void (a substitution failure: requires { std::tuple_size<T>(); }) */
+        return ill_formed(n, "a type conversion to an incomplete class",
+                          "expr.type.conv");
     if (!entity_table[c].details().size)
         return not_supported_because(
             n, "expr.type.conv", "a type conversion to a class with no size");

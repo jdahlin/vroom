@@ -23,6 +23,7 @@
 #include "driver-internal.h"
 
 #include <limits.h>
+#include "common/span.h"
 
 /* the triple says Windows x64 through MinGW-w64 */
 static bool driver_mingw_triple(const char *t)
@@ -394,14 +395,14 @@ int driver_mingw_link_run(int argc, char **argv, const driver_environment *env,
             dprintf(errfd, "%s%s", lav[i], i + 1 < nl ? " " : "\n");
     if (!status)
         status = link(nl, lav, ctx);
-    for (int t = 0; t < ntmp; t++) {
+    for (auto &entry : vspan(tmp, ntmp)) {
         char path[PATH_MAX + 64];
 
-        unlink(driver_path_resolve(env->cwd, tmp[t], path, sizeof path));
+        unlink(driver_path_resolve(env->cwd, entry, path, sizeof path));
     }
 done:
-    for (int k = 0; k < nwl; k++)
-        free(wl[k]);
+    for (auto entry : vspan(wl, nwl))
+        free(entry);
     free(wl);
     free(cav);
     free(lav);

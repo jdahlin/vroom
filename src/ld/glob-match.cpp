@@ -1,6 +1,7 @@
 /* Glob matching for input section patterns. */
 
 #include "ld-internal.h"
+#include "common/span.h"
 
 /* ---------------- glob matching ---------------- */
 
@@ -57,8 +58,8 @@ VPRIV bool ld_glob_match(const char *p, const char *s)
 
 VPRIV bool ld_pattern_match(const ld_pattern *p, const char *name)
 {
-    for (uint32_t i = 0; i < p->glob_count; i++)
-        if (ld_glob_match(p->globs[i], name))
+    for (auto glob : vspan(p->globs, p->glob_count))
+        if (ld_glob_match(glob, name))
             return true;
     return false;
 }

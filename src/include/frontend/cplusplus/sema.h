@@ -1968,7 +1968,9 @@ enum class semantic_kind : uint8_t {
        work on an array member ([class.base.init]/9, [class.copy.ctor]/14,
        [class.dtor]/13) */
     array_loop,
-    /* a: the condition (promoted), b: the substatement, d: the
+    /* a: the condition (promoted), b: the substatement, c: its value, a
+       constant node, where it evaluates to a constant (0: not), which code
+       generation switches on instead ([impl.clang]), d: the
        init-statement */
     switch_statement,
     /* value: the case's converted value; a: the statement */
@@ -2817,6 +2819,7 @@ class semantic_analysis
     analysis_result static_assert_declaration(StaticAssertDeclaration n);
     /* [dcl.typedef]/2: an alias-declaration's typedef-name */
     analysis_result alias_declaration(AliasDeclaration n);
+    void lower_unnamed_class_alignment(qualified_type type, uint64_t asked);
     /* ... the type its defining-type-id denotes */
     analysis_result alias_type(SyntaxRef n, qualified_type &type,
                                uint32_t &alignment);
@@ -4158,6 +4161,11 @@ class semantic_analysis
     /* clang's enable_if accepted: in a constructor template's declarator
        (constructor_template_declarator) */
     bool enable_if_allowed = false;
+    /* a namespace-scope function template's declarator, where a condition
+       that is not constant true is left unanalysed and counted: a call that
+       would choose the template is not followed */
+    bool enable_if_template_allowed = false;
+    uint32_t enable_ifs_unanalysed = 0;
     /* the position of the parameter whose default argument is analysed,
        counted from the last, which is 1 ([abi:closure-types]) */
     uint32_t default_argument_from_end = 0;
@@ -4572,6 +4580,7 @@ class semantic_analysis
                                        bool &handled);
     /* [expr.mul] to [expr.log.or] */
     analysis_result binary(SyntaxRef n, expression_meaning &m);
+    bool arithmetic_or_enumeration(qualified_type t) const;
     /* E1 op E2 of the operands analysed (their syntax, none for operands
        [stmt.ranged]/1 makes): an operator function ([over.binary]) or the
        built-in operator */
@@ -6553,6 +6562,8 @@ class semantic_analysis
         entity_index entity = 0, name = 0;
         entity_index friend_class = 0;
         bool hidden_friend = false;
+        /* declared with an enable_if condition that was not analysed */
+        bool unanalysed_enable_if = false;
         /* a friend declaration (not a definition) in a class: not found by
            an ordinary lookup until a declaration at namespace scope
            redeclares it ([namespace.memdef]/3) */
@@ -7615,6 +7626,7 @@ class semantic_analysis
                             ordering_context context = ordering_context::call);
     bool function_type_at_least_as_specialized(template_ref f, template_ref g,
                                                ordering_deduction &found);
+    bool sole_function_template(template_ref ft) const;
     /* [temp.deduct.decl]: the one of a name's templates that a declaration
        (an explicit specialization or instantiation) of function type type
        in scope owner refers to; id the declarator-id's template-id with
@@ -7664,6 +7676,7 @@ class semantic_analysis
     bool template_parameter_alone(template_ref t, uint32_t i) const;
     bool template_specialization_parameter(template_ref t, uint32_t i) const;
     bool non_deduced(qualified_type t) const;
+    bool pointer_to_non_deduced(qualified_type t) const;
     bool member_of_unknown_specialization(qualified_type t) const;
     /* a type partial ordering compares with deduce_type's rules alone;
        pack_argument set when a specialization in it has a pack of
@@ -8664,6 +8677,11 @@ class semantic_analysis
     bool base_has_conversion_functions(entity_index c) const;
     bool converts_to_non_class(entity_index c, bool explicit_counts);
     bool converts_to_callable(entity_index c) const;
+    /* [over.built]: other's type, if it is a scoped enumeration that one
+       of the conversion functions fns yields; 0 otherwise */
+    qualified_type
+    scoped_enumeration_among(const owned_array<entity_index> &fns,
+                             qualified_type other);
     /* whether class c may bind to a non-const lvalue reference to a non-class
        type: a conversion function returning an lvalue reference
        ([over.match.ref]) */
@@ -8935,6 +8953,7 @@ class semantic_analysis
        (operator+ for both forms of +, [over.unary]/2) */
     uint32_t operator_name(preprocessing_op_or_punc op);
     void name_operator_declarator(SyntaxElement d);
+    void name_operator_function(OperatorFunctionId f);
     /* operator followed by the spelling rest, as an identifier number (no
        identifier is spelt so) */
     uint32_t operator_identifier(const char *rest, size_t length) const;

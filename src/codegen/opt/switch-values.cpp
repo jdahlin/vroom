@@ -11,6 +11,7 @@
  */
 #include "common/literal.h"
 #include "../codegen-internal.h"
+#include "common/span.h"
 
 typedef struct svproof {
     cc *c;
@@ -194,9 +195,9 @@ VPRIV bool em_switch_values_plan(cc *c, uint32_t n, em_switch_values_recipe *r)
         return false;
     unsigned slots = (unsigned)span + 1, covered = 0, distinct = 1;
     uint64_t seen[65] = {p.fallback};
-    for (unsigned i = 0; i < p.n; i++) {
-        covered += (unsigned)((u128)p.cases[i].hi - (u128)p.cases[i].lo) + 1;
-        uint64_t v = p.value[p.cases[i].target];
+    for (const auto &entry : vspan(p.cases, p.n)) {
+        covered += (unsigned)((u128)entry.hi - (u128)entry.lo) + 1;
+        uint64_t v = p.value[entry.target];
         unsigned j = 0;
         while (j < distinct && seen[j] != v)
             j++;
@@ -213,13 +214,13 @@ VPRIV bool em_switch_values_plan(cc *c, uint32_t n, em_switch_values_recipe *r)
                      .slots = (uint16_t)slots, .selector_bits = (uint8_t)bits,
                      .element_bytes = (uint8_t)codegen_type_size(c, p.ty),
                      .is_return = p.is_return);
-    for (unsigned i = 0; i < slots; i++)
-        r->values[i] = p.fallback;
-    for (unsigned i = 0; i < p.n; i++) {
-        unsigned a = (unsigned)((u128)p.cases[i].lo - (u128)lo);
-        unsigned b = (unsigned)((u128)p.cases[i].hi - (u128)lo);
+    for (auto &value : vspan(r->values, slots))
+        value = p.fallback;
+    for (const auto &entry : vspan(p.cases, p.n)) {
+        unsigned a = (unsigned)((u128)entry.lo - (u128)lo);
+        unsigned b = (unsigned)((u128)entry.hi - (u128)lo);
         for (; a <= b; a++)
-            r->values[a] = p.value[p.cases[i].target];
+            r->values[a] = p.value[entry.target];
     }
     return true;
 }

@@ -19,6 +19,7 @@
  * (IdentifierTable.cpp, getKeywordStatus).
  */
 #include "../cplusplus-internal.h"
+#include "common/span.h"
 
 namespace cplusplus
 {
@@ -70,8 +71,8 @@ constexpr int keyword_count = sizeof keywords / sizeof *keywords;
 constexpr uint32_t keyword_hash(const char *spelling, size_t length)
 {
     uint32_t h = 2166136261u;
-    for (size_t i = 0; i < length; i++)
-        h = (h ^ static_cast<unsigned char>(spelling[i])) * 16777619u;
+    for (auto entry : vspan(spelling, length))
+        h = (h ^ static_cast<unsigned char>(entry)) * 16777619u;
     return h;
 }
 

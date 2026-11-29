@@ -9,6 +9,7 @@
  * (excluding placemarker tokens)."
  */
 #include "../cplusplus-internal.h"
+#include "common/span.h"
 
 namespace cplusplus
 {
@@ -32,8 +33,8 @@ preprocessing_token preprocessor::stringize(const preprocessing_token *tokens,
     owned_buffer text, spelling;
     vbuffer_append(text.get(), "\"", 1);
     bool first = true;
-    for (size_t i = 0; i < count; i++) {
-        const preprocessing_token &t = tokens[i];
+    for (auto &token : vspan(tokens, count)) {
+        const preprocessing_token &t = token;
         if (t.kind == preprocessing_token_kind::placemarker)
             continue;
         if (!first && (t.after_white_space || t.at_start_of_line))

@@ -9,6 +9,7 @@
  * (a->literal_pools) and are written by .ltorg (a64_as_pools_ltorg) or at as_end (a64_as_pools_flush).  A malformed statement fails the assembly through as_error_report. */
 #include "common/literal.h"
 #include "../../../as/as-internal.h"
+#include "common/span.h"
 
 /* ---------------------------------------------------------------- instructions */
 
@@ -46,10 +47,10 @@ static int parse_regnum(const char *s, size_t n, int max)
     if (!n || n > 2)
         return -1;
     int v = 0;
-    for (size_t i = 0; i < n; i++) {
-        if (!as_char_is_digit((unsigned char)s[i]))
+    for (auto entry : vspan(s, n)) {
+        if (!as_char_is_digit((unsigned char)entry))
             return -1;
-        v = v * 10 + s[i] - '0';
+        v = v * 10 + entry - '0';
     }
     if (n == 2 && s[0] == '0')
         return -1;
@@ -541,8 +542,9 @@ static uint32_t pool_entry(as_context *a, as_value v, uint32_t size)
     uint32_t sec = elf_frag(a->object, a->fragment_current)->sec;
     int plain = (v.add && !v.sub && !v.c) || (!v.add && !v.sub);
     if (plain)
-        for (uint32_t i = 0; i < a->literal_pool_count; i++) {
-            Pool *q = &a->literal_pools[i];
+        for (auto &literal_pool :
+             vspan(a->literal_pools, a->literal_pool_count)) {
+            Pool *q = &literal_pool;
             if (q->sec == sec && q->size == size && q->v.add == v.add &&
                 q->v.sub == v.sub && q->v.c == v.c)
                 return q->label;
@@ -570,8 +572,8 @@ VPRIV int a64_as_pools_flush(as_context *a)
     for (uint32_t i = 0; i < a->literal_pool_count; i++) {
         uint32_t sec = a->literal_pools[i].sec;
         int seen = 0;
-        for (uint32_t j = 0; j < i; j++)
-            if (a->literal_pools[j].sec == sec)
+        for (const auto &literal_pool : vspan(a->literal_pools, i))
+            if (literal_pool.sec == sec)
                 seen = 1;
         if (seen)
             continue;

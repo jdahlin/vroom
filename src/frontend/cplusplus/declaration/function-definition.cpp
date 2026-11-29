@@ -17,6 +17,7 @@
  */
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "common/span.h"
 
 namespace cplusplus
 {
@@ -773,10 +774,10 @@ analysis_result semantic_analysis::analyse_function_body_of(
 void semantic_analysis::require_parameter_destructors(
     const uint32_t *parameters, size_t count)
 {
-    for (size_t i = 0; i < count; i++) {
-        if (!parameters[i])
+    for (auto parameter : vspan(parameters, count)) {
+        if (!parameter)
             continue;
-        qualified_type t = entity_table[entity_index_in(parameters[i])].type;
+        qualified_type t = entity_table[entity_index_in(parameter)].type;
         if (!depends_on_template_parameter(t) && destroyed_by_callee(t))
             require_destructor_definition(t);
     }

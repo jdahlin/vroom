@@ -11,6 +11,7 @@
 #include <string.h>
 #include <strings.h>
 #include <pthread.h>
+#include "common/span.h"
 
 typedef struct {
     const char *name;
@@ -39,10 +40,10 @@ static int cinum(const char *s, size_t n, int max)
     if (!n || n > 2)
         return -1;
     int v = 0;
-    for (size_t i = 0; i < n; i++) {
-        if (s[i] < '0' || s[i] > '9')
+    for (auto entry : vspan(s, n)) {
+        if (entry < '0' || entry > '9')
             return -1;
-        v = v * 10 + s[i] - '0';
+        v = v * 10 + entry - '0';
     }
     return v <= max ? v : -1;
 }
@@ -51,8 +52,8 @@ static int cinum(const char *s, size_t n, int max)
 static uint32_t lc_hash(const char *s, size_t n)
 {
     uint32_t h = 2166136261u;
-    for (size_t i = 0; i < n; i++)
-        h = (h ^ ((uint8_t)s[i] | 32)) * 16777619u;
+    for (auto entry : vspan(s, n))
+        h = (h ^ ((uint8_t)entry | 32)) * 16777619u;
     return h ^ h >> 15;
 }
 
@@ -2465,20 +2466,20 @@ static int sysop(Ctx *c, const SysOp *t, size_t nt)
     const A64Op *o = c->op;
     if (c->n < 1 || c->n > 2 || o[0].kind != A64O_NAME)
         BADOPS;
-    for (size_t i = 0; i < nt; i++) {
-        if (strlen(t[i].n) != o[0].nlen ||
-            strncasecmp(o[0].name, t[i].n, o[0].nlen))
+    for (auto &entry : vspan(t, nt)) {
+        if (strlen(entry.n) != o[0].nlen ||
+            strncasecmp(o[0].name, entry.n, o[0].nlen))
             continue;
         unsigned rt = 31;
-        if (t[i].needreg) {
+        if (entry.needreg) {
             if (c->n != 2 || !isx(&o[1]) || o[1].sp)
                 FAIL("specified op requires a register");
             rt = R(&o[1]);
         } else if (c->n != 1)
             FAIL("specified op does not use a register");
-        *c->out = 0xd5080000u | (unsigned)t[i].op1 << 16 |
-                  (unsigned)t[i].crn << 12 | (unsigned)t[i].crm << 8 |
-                  (unsigned)t[i].op2 << 5 | rt;
+        *c->out = 0xd5080000u | (unsigned)entry.op1 << 16 |
+                  (unsigned)entry.crn << 12 | (unsigned)entry.crm << 8 |
+                  (unsigned)entry.op2 << 5 | rt;
         return 0;
     }
     FAIL("invalid operand for system instruction");
@@ -3161,8 +3162,8 @@ static int k_atomic(Ctx *c, const char *mn, size_t n, int *r)
     case 11: /* casp: Rs, Rs+1, Rt, Rt+1, [Xn] */
         if (sz >= 0 || c->n != 5 || !mem0(&o[4]))
             return 1;
-        for (int i = 0; i < 4; i++)
-            if (!gpr_nosp(&o[i]) || isx(&o[i]) != isx(&o[0]))
+        for (auto &a64op : vspan(o, 4))
+            if (!gpr_nosp(&a64op) || isx(&a64op) != isx(&o[0]))
                 return 1;
         if ((R(&o[0]) & 1) || R(&o[1]) != R(&o[0]) + 1 || (R(&o[2]) & 1) ||
             R(&o[3]) != R(&o[2]) + 1)

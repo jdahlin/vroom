@@ -8,6 +8,7 @@
  */
 #include "x64-internal.h"
 #include "../../../codegen/walk/proto.h"
+#include "common/span.h"
 
 /* how an operation is done: op on (xmm a, xmm b), the operands swapped, the
    result inverted; both signs flipped first for an unsigned order */
@@ -1038,8 +1039,8 @@ VPRIV codegen_value x64_x86_instruction(codegen_context *e, uint32_t n)
     case PTEST:
         break;
     }
-    for (unsigned i = 0; i < operands; i++)
-        x64_tfree(e, r[i]);
+    for (auto entry : vspan(r, operands))
+        x64_tfree(e, entry);
     codegen_value result = codegen_value_constant(0);
     if (in->signature[0] == 'i' || in->signature[0] == 'u' ||
         in->signature[0] == 'w' || in->signature[0] == 'W') {

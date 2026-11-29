@@ -9,6 +9,7 @@
  * be defined after it. */
 #include "common/literal.h"
 #include "as-internal.h"
+#include "common/span.h"
 
 /* ---------------------------------------------------------------- symbols */
 
@@ -266,10 +267,10 @@ VPRIV int as_directive_symver(as_context *a, const char *p, const char *e)
 VPRIV void as_symver_finish(as_context *a)
 {
     ElfObj *o = a->object;
-    for (uint32_t i = 0; i < a->symver_count; i++) {
-        uint32_t yo = a->symvers[i].orig, yv = a->symvers[i].ver;
+    for (const auto &symver : vspan(a->symvers, a->symver_count)) {
+        uint32_t yo = symver.orig, yv = symver.ver;
         ElfSym *s = elf_symp(o, yo), *t = elf_symp(o, yv);
-        if (a->symvers[i].rm == 2) { /* .weakref yo -> yv */
+        if (symver.rm == 2) { /* .weakref yo -> yv */
             if (t->flags & ESYM_DEFINED) {
                 elf_define(o, yo, t->frag, t->value);
                 s->flags |= (t->flags & ESYM_ABS) | ESYM_NOSYMTAB;
@@ -294,7 +295,7 @@ VPRIV void as_symver_finish(as_context *a)
             s->flags = (uint8_t)((s->flags & ~ESYM_USED) | ESYM_NOSYMTAB);
             continue;
         }
-        int def = (s->flags & ESYM_DEFINED) != 0, rm = (int)a->symvers[i].rm;
+        int def = (s->flags & ESYM_DEFINED) != 0, rm = (int)symver.rm;
         const char *at = (const char *)memchr(t->name, '@', t->len);
         if (at && t->len - (size_t)(at - t->name) >= 3 &&
             !memcmp(at, "@@@", 3)) {
@@ -323,11 +324,11 @@ VPRIV void as_symver_finish(as_context *a)
         if (!def || rm) {
             /* references go to the versioned name; the original disappears */
             ElfFix *fx = (ElfFix *)o->fixes.base;
-            for (uint32_t k = 0; k < o->nfix; k++) {
-                if (fx[k].v.add == yo)
-                    fx[k].v.add = yv;
-                if (fx[k].v.sub == yo)
-                    fx[k].v.sub = yv;
+            for (auto &elffix : vspan(fx, o->nfix)) {
+                if (elffix.v.add == yo)
+                    elffix.v.add = yv;
+                if (elffix.v.sub == yo)
+                    elffix.v.sub = yv;
             }
             if (s->flags & ESYM_USED)
                 t->flags |= ESYM_USED;

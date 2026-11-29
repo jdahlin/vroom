@@ -1,6 +1,7 @@
 /* Validation of a relocatable ELF input (every offset and size is checked before use) and its parsing into an Obj. */
 
 #include "ld-internal.h"
+#include "common/span.h"
 
 /* the bytes of a relocation's field (0: none, 4: an instruction) */
 static uint32_t ld_relocation_width(uint32_t type, uint16_t machine)
@@ -131,10 +132,10 @@ VPRIV bool ld_object_is_valid(struct ld_context *ctx, ld_object *o,
         const elf_symbol *y =
             (const elf_symbol *)(o->file_bytes + symtab->sh_offset);
 
-        for (uint64_t k = 0; k < nsym; k++) {
-            if (y[k].st_name >= strsz)
+        for (auto &symbol : vspan(y, nsym)) {
+            if (symbol.st_name >= strsz)
                 LD_OBJECT_INVALID("%s: invalid symbol name offset", o->path);
-            uint16_t x = y[k].st_shndx;
+            uint16_t x = symbol.st_shndx;
 
             if (x == SHN_XINDEX)
                 LD_OBJECT_INVALID("%s: SHN_XINDEX symbols are not supported",
@@ -254,16 +255,17 @@ VPRIV void ld_object_parse(void *arg, size_t i)
         }
         break;
     }
-    for (uint32_t s = 0; s < o->section_header_count; s++) {
-        if (o->section_headers[s].sh_type == SHT_SYMTAB) {
-            o->symbols = (const elf_symbol *)(o->file_bytes +
-                                              o->section_headers[s].sh_offset);
+    for (auto &section_header :
+         vspan(o->section_headers, o->section_header_count)) {
+        if (section_header.sh_type == SHT_SYMTAB) {
+            o->symbols =
+                (const elf_symbol *)(o->file_bytes + section_header.sh_offset);
             o->symbol_count =
-                (uint32_t)(o->section_headers[s].sh_size / sizeof(elf_symbol));
-            o->first_global_index = o->section_headers[s].sh_info;
+                (uint32_t)(section_header.sh_size / sizeof(elf_symbol));
+            o->first_global_index = section_header.sh_info;
             o->string_table =
                 (const char *)o->file_bytes +
-                o->section_headers[o->section_headers[s].sh_link].sh_offset;
+                o->section_headers[section_header.sh_link].sh_offset;
         }
     }
     if (o->symbol_count > o->first_global_index)

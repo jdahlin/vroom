@@ -2,6 +2,7 @@
 
 #include "common/literal.h"
 #include "ld-internal.h"
+#include "common/span.h"
 
 /* ---------------- stubs for unresolved symbols (-O0 dead branches) ---------------- */
 
@@ -22,8 +23,8 @@ VPRIV ld_object *ld_stub_object_create(struct ld_context *ctx,
                                        const char **names, uint32_t n)
 {
     size_t strsz = 1 + 3;
-    for (uint32_t i = 0; i < n; i++)
-        strsz += strlen(names[i]) + 1;
+    for (auto name : vspan(names, n))
+        strsz += strlen(name) + 1;
     size_t datasz = 64 * (size_t)n;
     uint8_t *b = (uint8_t *)(ld_region_alloc(
         sizeof(elf_file_header) + 5 * sizeof(elf_section_header) +

@@ -10,6 +10,7 @@
  * status 1 and clang's message on its error fd.
  */
 #include "driver-internal.h"
+#include "common/span.h"
 
 /* 0 to go on; 1: the job ends (status and message set) */
 VPRIV int driver_warning_groups_check(struct driver_job *job)
@@ -22,9 +23,9 @@ VPRIV int driver_warning_groups_check(struct driver_job *job)
         };
         bool strict = false;
 
-        for (int i = 0; i < job->warning_argument_count; i++)
-            if (!strcmp(job->warning_arguments[i],
-                        "-Werror=unknown-warning-option"))
+        for (auto warning_argument :
+             vspan(job->warning_arguments, job->warning_argument_count))
+            if (!strcmp(warning_argument, "-Werror=unknown-warning-option"))
                 strict = true;
         for (int i = 0; strict && i < job->warning_argument_count; i++) {
             const char *w = job->warning_arguments[i] + 2;

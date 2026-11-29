@@ -869,7 +869,16 @@ uint32_t c_lowering::statement(uint32_t index)
         size_t mark = live.size();
         owned_array<uint32_t> items;
         init_statement(n.d, items);
-        uint32_t cond = condition(n.a, items);
+        /* [impl.clang]: a switch's constant condition (c) stands for the
+           condition's evaluation; a declaration in it is still made */
+        uint32_t selector = n.a;
+        if (n.kind == semantic_kind::switch_statement && n.c) {
+            selector = n.c;
+            const semantic_node &declares = node(n.a);
+            if (declares.kind == semantic_kind::condition_declaration)
+                declaration_items(node(declares.a), items);
+        }
+        uint32_t cond = condition(selector, items);
         if (!cond)
             return 0;
         uint32_t made = 0;

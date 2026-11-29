@@ -31,6 +31,7 @@
 #include "frontend/lex/lex.h"
 #include "port/darwin/pmc.h"
 #include "port/performance-counters.h"
+#include "common/span.h"
 
 static double lextest_clock_seconds(clockid_t c)
 {
@@ -43,8 +44,8 @@ static double lextest_clock_seconds(clockid_t c)
 /* llvm::write_escaped, as used by clang's token dump */
 static void lextest_stringify(const char *s, size_t n)
 {
-    for (size_t i = 0; i < n; i++) {
-        unsigned char c = (unsigned char)s[i];
+    for (auto entry : vspan(s, n)) {
+        unsigned char c = (unsigned char)entry;
 
         if (c == '\\' || c == '"')
             putchar('\\'), putchar(c);
@@ -73,8 +74,8 @@ static int lextest_dump(const char *arg)
         return 1;
     }
     buf = (char *)malloc(f->size + 1);
-    for (uint32_t i = 0; i < f->ntok; i++) {
-        const lex_token *t = &f->tok[i];
+    for (auto &token : vspan(f->tok, f->ntok)) {
+        const lex_token *t = &token;
         size_t l;
 
         for (; pos < t->off; pos++) {
@@ -178,8 +179,8 @@ static int lextest_bench(int nthr, const char *list)
             lex_file_prefetch(lextest_paths[i], lextest_path_lengths[i]);
     for (int i = 0; i < nthr; i++)
         pthread_create(&th[i], NULL, lextest_worker, (void *)(intptr_t)i);
-    for (int i = 0; i < nthr; i++)
-        pthread_join(th[i], NULL);
+    for (auto entry : vspan(th, nthr))
+        pthread_join(entry, NULL);
     wall = lextest_clock_seconds(CLOCK_MONOTONIC) - t0;
     for (int i = 0; i < nthr; i++)
         cpu += lextest_cpu_time[i];

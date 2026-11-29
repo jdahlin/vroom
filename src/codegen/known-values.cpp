@@ -9,6 +9,7 @@
  * code: a label or loop header clears them (walk_label_place), so nothing is guessed across a join.
  */
 #include "codegen-internal.h"
+#include "common/span.h"
 
 /* the kv slot of a[CONST] (create: allocate one), or -1 */
 VPRIV int codegen_array_element_slot(codegen_context *e, uint32_t n,
@@ -39,10 +40,10 @@ VPRIV int codegen_array_element_slot(codegen_context *e, uint32_t n,
     idx = codegen_expression_constant_index(c, n);
     if (idx >= at->n)
         return -1;
-    for (int i = 0; i < e->array_element_count; i++)
-        if (e->array_elements[i].symbol == s &&
-            e->array_elements[i].index == idx)
-            return e->array_elements[i].known_value_index;
+    for (const auto &array_element :
+         vspan(e->array_elements, e->array_element_count))
+        if (array_element.symbol == s && array_element.index == idx)
+            return array_element.known_value_index;
     if (!create || e->known_value_count == CODEGEN_KNOWN_VALUE_MAX ||
         e->array_element_count == CODEGEN_KNOWN_VALUE_MAX)
         return -1;

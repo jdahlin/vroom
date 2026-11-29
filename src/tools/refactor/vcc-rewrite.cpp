@@ -16,13 +16,18 @@
 //   struct-spelling    `struct X` / `union X` / `enum X` naming a type that
 //                      is already declared to plain `X`, unless an ordinary
 //                      name X hides it (the C `struct stat` / `stat()` case).
+//   index-to-range     `for (T i = 0; i < N; i++)` whose body uses i only as
+//                      A[i] to `for (auto &x : vspan(A, N))` (common/span.h),
+//                      when the body cannot change A or N (see the rule).
 //
 // Built by src/tools/refactor/build.sh against clang's headers.
 
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/ParentMapContext.h"
 #include "clang/AST/Decl.h"
+#include "clang/AST/RecursiveASTVisitor.h"
 #include "clang/AST/TypeLoc.h"
+#include "clang/Analysis/Analyses/ExprMutationAnalyzer.h"
 #include "clang/ASTMatchers/ASTMatchFinder.h"
 #include "clang/ASTMatchers/ASTMatchers.h"
 #include "clang/Basic/SourceManager.h"
@@ -66,8 +71,50 @@ static llvm::cl::opt<std::string>
                   llvm::cl::desc("edit headers matching this regex too"),
                   llvm::cl::init("^$"), llvm::cl::cat(category));
 
+static llvm::cl::opt<std::string>
+    exclude("exclude",
+            llvm::cl::desc("a file of paths (one per line, from the top of "
+                           "the checkout) never to edit"),
+            llvm::cl::cat(category));
+
 namespace
 {
+
+// the paths of --exclude, read once
+const std::vector<std::string> &excluded()
+{
+    static std::vector<std::string> paths;
+    static bool read = false;
+    if (read)
+        return paths;
+    read = true;
+    if (exclude.empty())
+        return paths;
+    auto buffer = llvm::MemoryBuffer::getFile(exclude);
+    if (!buffer) {
+        llvm::errs() << "vcc-rewrite: " << exclude << ": cannot read\n";
+        exit(2);
+    }
+    llvm::SmallVector<llvm::StringRef> lines;
+    (*buffer)->getBuffer().split(lines, '\n', -1, false);
+    for (auto line : lines)
+        if (!line.trim().empty())
+            paths.push_back(line.trim().str());
+    return paths;
+}
+
+bool is_excluded(llvm::StringRef file)
+{
+    // a relative name is from the compile command's directory, the working
+    // directory while the tool runs it
+    llvm::SmallString<256> path(file);
+    llvm::sys::fs::make_absolute(path);
+    llvm::sys::path::remove_dots(path, true);
+    for (auto &x : excluded())
+        if (path.str().ends_with("/" + x) || path.str() == x)
+            return true;
+    return false;
+}
 
 struct Edits {
     // the edits made in macro bodies, by index into list, with the name
@@ -86,7 +133,7 @@ struct Edits {
         if (loc.isInvalid() || loc.isMacroID())
             return false;
         auto file = sm.getFilename(loc);
-        if (file.empty())
+        if (file.empty() || is_excluded(file))
             return false;
         if (sm.isInMainFile(loc))
             return true;
@@ -2044,6 +2091,536 @@ struct RenameFactory : public tooling::FrontendActionFactory {
 
 } // namespace
 
+// index-to-range ---------------------------------------------------------
+//
+// for (T i = 0; i < N; i++) BODY, where every use of i in BODY is A[i] for
+// one array A, becomes for (auto &x : vspan(A, N)) with each A[i] as x.  A
+// range-based for reads A and N once, the index loop at every iteration, so
+// the loop is rewritten only when BODY cannot change them:
+//   - A and N are paths (a local or a parameter, then members through . and
+//     ->) or N is an integer literal, written outside any macro;
+//   - no part of a path (p, p->q, p->q.v) is assigned, incremented, has its
+//     address taken, is bound to a non-const reference or is the object of a
+//     non-const member call in BODY, and none whose value is a pointer to a
+//     non-const object is used other than to reach a member or an element
+//     (so it is never passed on, stored or returned);
+//   - i is not changed in BODY.
+// What a call reaches through another pointer is not seen: a body that
+// grows the array through an alias keeps an index loop by hand.  The
+// element is `auto` when it is a scalar only read, else `auto &`; its name
+// is the array's name made singular, else the last word of the element
+// type's name, else `entry`, never one the function or the file already
+// uses.  `#include "common/span.h"` goes after the file's last include
+// before the loop.
+
+namespace index_to_range
+{
+
+const Expr *strip(const Expr *e)
+{
+    return e->IgnoreParenImpCasts();
+}
+
+// the local or parameter a path starts at, or null when e is not a path
+const VarDecl *root_of(const Expr *e)
+{
+    e = strip(e);
+    if (auto *d = dyn_cast<DeclRefExpr>(e)) {
+        auto *v = dyn_cast<VarDecl>(d->getDecl());
+        if (v && v->hasLocalStorage() && !isa<DecompositionDecl>(v))
+            return v;
+        return nullptr;
+    }
+    if (auto *m = dyn_cast<MemberExpr>(e)) {
+        if (!isa<FieldDecl>(m->getMemberDecl()))
+            return nullptr;
+        return root_of(m->getBase());
+    }
+    return nullptr;
+}
+
+// the parts of a path, longest first: p->q.v, p->q, p
+void parts_of(const Expr *e, std::vector<const Expr *> &out)
+{
+    e = strip(e);
+    out.push_back(e);
+    if (auto *m = dyn_cast<MemberExpr>(e))
+        parts_of(m->getBase(), out);
+}
+
+llvm::FoldingSetNodeID id_of(const ASTContext &ctx, const Expr *e)
+{
+    llvm::FoldingSetNodeID id;
+    strip(e)->Profile(id, ctx, true);
+    return id;
+}
+
+bool non_const_pointer(QualType t)
+{
+    const auto *p = t->getAs<PointerType>();
+    return p && !p->getPointeeType().isConstQualified();
+}
+
+bool is_keyword(ASTContext &ctx, llvm::StringRef name)
+{
+    return ctx.Idents.get(name).isKeyword(ctx.getLangOpts());
+}
+
+std::string singular(llvm::StringRef name)
+{
+    if (name.size() < 4)
+        return "";
+    if (name.ends_with("ies"))
+        return (name.drop_back(3) + "y").str();
+    if (name.ends_with("sses") || name.ends_with("xes") ||
+        name.ends_with("shes") || name.ends_with("ches"))
+        return name.drop_back(2).str();
+    if (name.ends_with("ss") || name.ends_with("us") || name.ends_with("is"))
+        return "";
+    if (name.ends_with("s"))
+        return name.drop_back(1).str();
+    return "";
+}
+
+// the names a function's body declares or refers to
+class Names : public RecursiveASTVisitor<Names>
+{
+  public:
+    std::set<std::string> names;
+
+    bool VisitNamedDecl(NamedDecl *d)
+    {
+        if (d->getIdentifier())
+            names.insert(d->getName().str());
+        return true;
+    }
+
+    bool VisitDeclRefExpr(DeclRefExpr *e)
+    {
+        if (e->getDecl()->getIdentifier())
+            names.insert(e->getDecl()->getName().str());
+        return true;
+    }
+
+    bool VisitTypeLoc(TypeLoc tl)
+    {
+        if (auto *t = tl.getType()->getAs<TypedefType>())
+            names.insert(t->getDecl()->getName().str());
+        if (auto *t = tl.getType()->getAsTagDecl())
+            if (t->getIdentifier())
+                names.insert(t->getName().str());
+        return true;
+    }
+};
+
+class IndexToRange : public MatchFinder::MatchCallback
+{
+  public:
+    explicit IndexToRange(Edits &e) : edits(e)
+    {
+    }
+
+    void run(const MatchFinder::MatchResult &m) override
+    {
+        ctx = m.Context;
+        sm = m.SourceManager;
+        auto *loop = m.Nodes.getNodeAs<ForStmt>("loop");
+        auto *index = m.Nodes.getNodeAs<VarDecl>("i");
+        auto *count = m.Nodes.getNodeAs<Expr>("n");
+        if (!loop || !index || !count)
+            return;
+        if (!edits.may_edit(*sm, loop->getBeginLoc()) ||
+            loop->getRParenLoc().isMacroID() ||
+            loop->getBody()->getEndLoc().isMacroID())
+            return;
+        // one file: the loop's header and its body are where the edits go
+        if (sm->getFileID(loop->getBeginLoc()) !=
+            sm->getFileID(loop->getBody()->getEndLoc()))
+            return;
+        const Expr *n = strip(count);
+        if (!isa<IntegerLiteral>(n) && !root_of(n))
+            return;
+        if (n->getBeginLoc().isMacroID())
+            return;
+
+        // every use of i: the index of A[i], one A
+        uses.clear();
+        array = nullptr;
+        bad = false;
+        this->index = index;
+        visit(loop->getBody());
+        if (bad || uses.empty() || !array || !root_of(array))
+            return;
+        if (array->getBeginLoc().isMacroID())
+            return;
+        QualType element = uses[0]->getType();
+        if (element.isNull() || element->isIncompleteType() ||
+            element->isFunctionType())
+            return;
+
+        // nothing in the body changes A or N, or lets them escape
+        parts.clear();
+        parts_of(array, parts);
+        if (!isa<IntegerLiteral>(n))
+            parts_of(n, parts);
+        part_ids.clear();
+        for (auto *p : parts)
+            part_ids.push_back(id_of(*ctx, p));
+        if (!body_keeps_parts(loop->getBody()))
+            return;
+
+        const FunctionDecl *function = enclosing_function(loop);
+        if (!function)
+            return;
+        current = loop->getSourceRange();
+        std::string name = choose_name(function, array, element);
+        if (name.empty()) {
+            note(*sm, loop->getBeginLoc(), "no free name for the element");
+            return;
+        }
+
+        // a scalar only read is a copy, a record only read a const reference
+        bool mutated = false;
+        bool read_only = true;
+        {
+            ExprMutationAnalyzer analyzer(*loop->getBody(), *ctx);
+            for (auto *u : uses) {
+                if (analyzer.isMutated(u))
+                    mutated = true;
+                if (!value_read(u))
+                    read_only = false;
+            }
+        }
+        std::string binding = "auto &";
+        if (element->isScalarType() && !mutated && read_only)
+            binding = "auto ";
+        else if (!element->isScalarType() && !mutated &&
+                 !element.isConstQualified())
+            binding = "const auto &";
+
+        if (!add_include(loop->getBeginLoc()))
+            return;
+        auto &lo = ctx->getLangOpts();
+        std::string header = "(" + binding + name + " : vspan(" +
+                             text_of(*sm, lo, array->getSourceRange()) + ", " +
+                             text_of(*sm, lo, n->getSourceRange()) + "))";
+        edits.add(*sm,
+                  CharSourceRange::getTokenRange(loop->getLParenLoc(),
+                                                 loop->getRParenLoc()),
+                  header);
+        for (auto *u : uses)
+            edits.add(*sm, CharSourceRange::getTokenRange(u->getSourceRange()),
+                      name);
+        taken[function].push_back({name, loop->getSourceRange()});
+    }
+
+  private:
+    Edits &edits;
+    ASTContext *ctx = nullptr;
+    SourceManager *sm = nullptr;
+    const VarDecl *index = nullptr;
+    const Expr *array = nullptr;
+    std::vector<const ArraySubscriptExpr *> uses;
+    std::vector<const Expr *> parts;
+    std::vector<llvm::FoldingSetNodeID> part_ids;
+    bool bad = false;
+    // the names this rule gave, with their loop: a nested loop needs another
+    std::map<const FunctionDecl *,
+             std::vector<std::pair<std::string, SourceRange>>>
+        taken;
+    SourceRange current;
+    std::map<const FunctionDecl *, std::set<std::string>> function_names;
+
+    const Stmt *parent_of(const Stmt *s)
+    {
+        auto parents = ctx->getParents(*s);
+        if (parents.size() != 1)
+            return nullptr;
+        return parents[0].get<Stmt>();
+    }
+
+    // the first parent that is not a parenthesis or an implicit cast
+    const Stmt *user_of(const Expr *e, const Expr **child, bool *read)
+    {
+        const Stmt *s = e;
+        *read = false;
+        for (;;) {
+            const Stmt *p = parent_of(s);
+            if (!p)
+                return nullptr;
+            if (auto *c = dyn_cast<ImplicitCastExpr>(p)) {
+                if (c->getCastKind() == CK_LValueToRValue)
+                    *read = true;
+                s = p;
+                continue;
+            }
+            if (isa<ParenExpr>(p)) {
+                s = p;
+                continue;
+            }
+            *child = cast<Expr>(s);
+            return p;
+        }
+    }
+
+    bool value_read(const ArraySubscriptExpr *u)
+    {
+        const Expr *child = nullptr;
+        bool read = false;
+        user_of(u, &child, &read);
+        return read;
+    }
+
+    // the uses of i, all A[i] with one A
+    void visit(const Stmt *s)
+    {
+        if (!s || bad)
+            return;
+        if (auto *d = dyn_cast<DeclRefExpr>(s))
+            if (d->getDecl() == index) {
+                use_of_index(d);
+                return;
+            }
+        for (auto *c : s->children())
+            visit(c);
+    }
+
+    void use_of_index(const DeclRefExpr *d)
+    {
+        const Stmt *s = d;
+        const Stmt *p = parent_of(s);
+        while (p && (isa<ImplicitCastExpr>(p) || isa<ParenExpr>(p))) {
+            s = p;
+            p = parent_of(p);
+        }
+        auto *sub = p ? dyn_cast<ArraySubscriptExpr>(p) : nullptr;
+        if (!sub || sub->getIdx() != s || sub->getBeginLoc().isMacroID() ||
+            sub->getEndLoc().isMacroID()) {
+            bad = true;
+            return;
+        }
+        const Expr *base = sub->getBase();
+        if (!base->getType()->isPointerType()) {
+            bad = true;
+            return;
+        }
+        if (!array)
+            array = strip(base);
+        else if (id_of(*ctx, array) != id_of(*ctx, base)) {
+            bad = true;
+            return;
+        }
+        // i before A: the base is written after the index
+        if (sm->isBeforeInTranslationUnit(sub->getIdx()->getBeginLoc(),
+                                          base->getBeginLoc())) {
+            bad = true;
+            return;
+        }
+        uses.push_back(sub);
+    }
+
+    int part_index(const Expr *e)
+    {
+        auto id = id_of(*ctx, e);
+        for (size_t k = 0; k < part_ids.size(); k++)
+            if (part_ids[k] == id)
+                return (int)k;
+        return -1;
+    }
+
+    bool body_keeps_parts(const Stmt *body)
+    {
+        bool ok = true;
+        std::function<void(const Stmt *)> walk = [&](const Stmt *s) {
+            if (!s || !ok)
+                return;
+            if (auto *e = dyn_cast<Expr>(s))
+                if ((isa<DeclRefExpr>(e) || isa<MemberExpr>(e)) &&
+                    part_index(e) >= 0 && !use_keeps(e)) {
+                    ok = false;
+                    return;
+                }
+            for (auto *c : s->children())
+                walk(c);
+        };
+        walk(body);
+        return ok;
+    }
+
+    // is this use of a part of A's or N's path one that leaves it as it is
+    bool use_keeps(const Expr *e)
+    {
+        const Expr *child = nullptr;
+        bool read = false;
+        const Stmt *user = user_of(e, &child, &read);
+        if (!user)
+            return false;
+        if (auto *m = dyn_cast<MemberExpr>(user))
+            return m->getBase() == child;
+        if (auto *sub = dyn_cast<ArraySubscriptExpr>(user))
+            return sub->getBase() == child;
+        if (isa<UnaryExprOrTypeTraitExpr>(user))
+            return true;
+        if (auto *b = dyn_cast<BinaryOperator>(user))
+            if (b->isComparisonOp() || b->isLogicalOp())
+                return read;
+        if (auto *u = dyn_cast<UnaryOperator>(user))
+            if (u->getOpcode() == UO_LNot)
+                return read;
+        if (read) {
+            // a value: a pointer to a non-const object must not go on
+            return !non_const_pointer(e->getType());
+        }
+        if (auto *construct = dyn_cast<CXXConstructExpr>(user)) {
+            auto *ctor = construct->getConstructor();
+            if (construct->getNumArgs() == 1 && ctor->getNumParams() == 1) {
+                QualType p = ctor->getParamDecl(0)->getType();
+                return p->isReferenceType() &&
+                       p->getPointeeType().isConstQualified();
+            }
+            return false;
+        }
+        return false;
+    }
+
+    const FunctionDecl *enclosing_function(const Stmt *s)
+    {
+        DynTypedNode node = DynTypedNode::create(*s);
+        for (;;) {
+            auto parents = ctx->getParents(node);
+            if (parents.empty())
+                return nullptr;
+            node = parents[0];
+            if (auto *f = node.get<FunctionDecl>())
+                return f;
+        }
+    }
+
+    bool overlaps(SourceRange a, SourceRange b)
+    {
+        return !sm->isBeforeInTranslationUnit(a.getEnd(), b.getBegin()) &&
+               !sm->isBeforeInTranslationUnit(b.getEnd(), a.getBegin());
+    }
+
+    bool free_name(const FunctionDecl *function, const std::string &name)
+    {
+        if (name.size() < 3 || is_keyword(*ctx, name))
+            return false;
+        auto &id = ctx->Idents.get(name);
+        if (id.hasMacroDefinition())
+            return false;
+        if (!ctx->getTranslationUnitDecl()->lookup(&id).empty())
+            return false;
+        auto it = function_names.find(function);
+        if (it == function_names.end()) {
+            Names names;
+            names.TraverseDecl(const_cast<FunctionDecl *>(function));
+            it = function_names.emplace(function, names.names).first;
+        }
+        if (it->second.count(name))
+            return false;
+        for (auto &[given, range] : taken[function])
+            if (given == name && overlaps(range, current))
+                return false;
+        // a member of the class the function belongs to
+        if (auto *method = dyn_cast<CXXMethodDecl>(function))
+            if (!method->getParent()->lookup(&id).empty())
+                return false;
+        return true;
+    }
+
+    std::string choose_name(const FunctionDecl *function, const Expr *a,
+                            QualType element)
+    {
+        std::vector<std::string> candidates;
+        const NamedDecl *leaf = nullptr;
+        if (auto *d = dyn_cast<DeclRefExpr>(a))
+            leaf = d->getDecl();
+        else if (auto *m = dyn_cast<MemberExpr>(a))
+            leaf = m->getMemberDecl();
+        if (leaf && leaf->getIdentifier())
+            candidates.push_back(singular(leaf->getName()));
+        std::string type_name;
+        QualType t = element.getUnqualifiedType();
+        if (auto *td = t->getAs<TypedefType>())
+            type_name = td->getDecl()->getName().str();
+        else if (auto *tag = t->getAsTagDecl())
+            if (tag->getIdentifier())
+                type_name = tag->getName().str();
+        if (!type_name.empty()) {
+            auto last = llvm::StringRef(type_name).rsplit('_').second;
+            if (last.empty())
+                last = type_name;
+            if (last != "t")
+                candidates.push_back(last.lower());
+        }
+        candidates.push_back("entry");
+        candidates.push_back("item");
+        for (auto &c : candidates)
+            if (!c.empty() && free_name(function, c))
+                return c;
+        return "";
+    }
+
+    // #include "common/span.h" in the loop's file, after the last include of
+    // its leading lines (comments and preprocessor lines only, outside any
+    // #if but a header's include guard); false when there is none
+    bool add_include(SourceLocation at)
+    {
+        FileID file = sm->getFileID(sm->getExpansionLoc(at));
+        llvm::StringRef text = sm->getBufferData(file);
+        if (text.contains("#include \"common/span.h\""))
+            return true;
+        size_t after = llvm::StringRef::npos;
+        bool comment = false;
+        bool continued = false;
+        bool guard = false;
+        int depth = 0;
+        size_t pos = 0;
+        while (pos < text.size()) {
+            size_t end = text.find('\n', pos);
+            if (end == llvm::StringRef::npos)
+                end = text.size();
+            llvm::StringRef line = text.slice(pos, end).trim();
+            bool was_continued = continued;
+            continued = line.ends_with("\\");
+            if (comment) {
+                if (line.contains("*/"))
+                    comment = false;
+            } else if (was_continued || line.empty() ||
+                       line.starts_with("//")) {
+            } else if (line.starts_with("/*")) {
+                comment = !line.contains("*/");
+            } else if (line.starts_with("#")) {
+                llvm::StringRef d = line.drop_front(1).ltrim();
+                if (d.starts_with("if")) {
+                    if (depth == 0 && after == llvm::StringRef::npos &&
+                        d.starts_with("ifndef"))
+                        guard = true;
+                    depth++;
+                } else if (d.starts_with("endif")) {
+                    depth--;
+                } else if (d.starts_with("include ") &&
+                           depth == (guard ? 1 : 0)) {
+                    after = end;
+                }
+            } else {
+                break;
+            }
+            pos = end + 1;
+        }
+        if (after == llvm::StringRef::npos || after >= text.size())
+            return false;
+        SourceLocation where =
+            sm->getLocForStartOfFile(file).getLocWithOffset((int)after + 1);
+        edits.add(*sm, CharSourceRange::getCharRange(where, where),
+                  "#include \"common/span.h\"\n");
+        return true;
+    }
+};
+
+} // namespace index_to_range
+
 static int finish(const std::vector<std::string> &sources, Edits &edits,
                   int status)
 {
@@ -2132,6 +2709,23 @@ int main(int argc, const char **argv)
                             enumConstantDecl()))
                 .bind("decl"),
             &list);
+    } else if (rule_name == "index-to-range") {
+        static index_to_range::IndexToRange rule(edits);
+        auto is_index = declRefExpr(to(varDecl(equalsBoundNode("i"))));
+        finder.addMatcher(
+            forStmt(hasLoopInit(declStmt(hasSingleDecl(
+                        varDecl(hasType(isInteger()),
+                                hasInitializer(ignoringParenImpCasts(
+                                    integerLiteral(equals(0)))))
+                            .bind("i")))),
+                    hasCondition(
+                        binaryOperator(hasOperatorName("<"),
+                                       hasLHS(ignoringParenImpCasts(is_index)),
+                                       hasRHS(expr().bind("n")))),
+                    hasIncrement(unaryOperator(hasOperatorName("++"),
+                                               hasUnaryOperand(is_index))))
+                .bind("loop"),
+            &rule);
     } else if (rule_name == "rename") {
         static RenameMap map;
         if (!map.load())

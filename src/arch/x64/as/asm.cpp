@@ -6,6 +6,7 @@
  */
 #include "x64as.h"
 #include "common/bytes.h"
+#include "common/span.h"
 
 /* ---------------------------------------------------------------- operands */
 
@@ -685,8 +686,8 @@ VPRIV int x64_emit(as_context *a, XForm *f)
             *out++ = (uint8_t)f->rep;
         if (rex != 0x40 || f->rex8)
             *out++ = (uint8_t)rex;
-        for (int i = 0; i < f->nop; i++)
-            *out++ = f->op[i];
+        for (auto entry : vspan(f->op, f->nop))
+            *out++ = entry;
         if (f->oreg)
             out[-1] += (f->oreg - 1) & 7;
     }
@@ -1056,8 +1057,8 @@ VPRIV int x64_as_instruction_assemble(as_context *a, const char *p,
         strlen(mn) == 5 && sfxsize(mn[4])) {
         int implicit = 1;
 
-        for (int i = 0; i < nops; i++)
-            if (o[i].kind != XK_MEM && !(o[i].kind == XK_REG && o[i].reg == 0))
+        for (const auto &xop : vspan(o, nops))
+            if (xop.kind != XK_MEM && !(xop.kind == XK_REG && xop.reg == 0))
                 implicit = 0;
         if (implicit) {
             int z = sfxsize(mn[4]);
@@ -1186,14 +1187,14 @@ static bool x64_needs_evex(const char *mn, const XOp *o, int nops)
         "vbroadcasti32x8", "vbroadcasti64x4",
     };
 
-    for (int i = 0; i < nops; i++) {
-        if (o[i].mask)
+    for (auto &xop : vspan(o, nops)) {
+        if (xop.mask)
             return true;
-        if (o[i].kind != XK_REG)
+        if (xop.kind != XK_REG)
             continue;
-        if (o[i].cls == XR_ZMM || o[i].cls == XR_MASK)
+        if (xop.cls == XR_ZMM || xop.cls == XR_MASK)
             return true;
-        if (o[i].cls == XR_XMM && o[i].reg > 15)
+        if (xop.cls == XR_XMM && xop.reg > 15)
             return true;
     }
     if (*mn != 'v')

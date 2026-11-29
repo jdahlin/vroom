@@ -2,6 +2,7 @@
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "preir.h"
+#include "common/span.h"
 
 /* p's one value other than itself, 0 none (its operands are all p), VIRBUILD_BLOCK_NONE two or more */
 static uint32_t virbuild_parameter_trivial_value(virbuild_context *V,
@@ -31,8 +32,8 @@ VPRIV bool virbuild_parameters_trivial_remove(codegen_context *e)
     uint32_t np = V->insn_count, nedge = 0, nw = 0;
     bool any = false;
 
-    for (uint32_t i = 0; i < V->block_order_count; i++) {
-        virbuild_preir_block *k = &V->blocks[V->block_order[i]];
+    for (auto entry : vspan(V->block_order, V->block_order_count)) {
+        virbuild_preir_block *k = &V->blocks[entry];
 
         for (uint32_t p = k->first_parameter; p; p = V->insns[p].next)
             if (V->forward[p] == p)
@@ -184,8 +185,8 @@ VPRIV void virbuild_parameters_dead_remove(codegen_context *e)
             virbuild_parameter_live_mark(V, stk, &n,
                                          V->extra[V->insns[p].insn.b + j]);
     }
-    for (uint32_t i = 0; i < V->block_order_count; i++) {
-        virbuild_preir_block *k = &V->blocks[V->block_order[i]];
+    for (auto entry : vspan(V->block_order, V->block_order_count)) {
+        virbuild_preir_block *k = &V->blocks[entry];
 
         for (uint32_t p = k->first_parameter; p; p = V->insns[p].next)
             if (V->forward[p] == p && !V->value_map[p])

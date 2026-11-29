@@ -3,6 +3,7 @@
 #include "../walk/proto.h"
 #include "preir.h"
 #include "vectorize.h"
+#include "common/span.h"
 
 /* The loop's constants that cost instructions each time round, made once in front of it (block
  * pre, which only the loop follows): a symbol's address, a float constant, a compare's bound
@@ -17,15 +18,15 @@ VPRIV void virbuild_loop_constants_pin(virbuild_vectorize_state *S,
     virbuild_context *V = e->vir_builder;
     uint32_t from[6], to[6], n = 0;
 
-    for (uint32_t i = 0; i < S->loop_block_count; i++)
-        for (uint32_t q = V->blocks[S->loop_blocks[i]].first_insn; q;
+    for (auto loop_block : vspan(S->loop_blocks, S->loop_block_count))
+        for (uint32_t q = V->blocks[loop_block].first_insn; q;
              q = V->insns[q].next)
             if (!virbuild_vectorize_insn_is_skipped(V, q) &&
                 vir_opcode_table[V->insns[q].insn.op].effects &
                     (VIR_EFFECT_C | VIR_EFFECT_A | VIR_EFFECT_T))
                 return;
-    for (uint32_t i = 0; i < S->loop_block_count; i++)
-        for (uint32_t q = V->blocks[S->loop_blocks[i]].first_insn; q;
+    for (auto loop_block : vspan(S->loop_blocks, S->loop_block_count))
+        for (uint32_t q = V->blocks[loop_block].first_insn; q;
              q = V->insns[q].next) {
             vir_insn in = V->insns[q].insn;
             uint32_t m =

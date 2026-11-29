@@ -11,6 +11,7 @@
  */
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "common/span.h"
 
 namespace cplusplus
 {
@@ -308,14 +309,14 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
             owned_array<template_argument> chars;
             qualified_type char_type = qualified_type::make(
                 type_table.fundamental(fundamental_type::char_), cv_none);
-            for (size_t j = 0; j < length; j++) {
-                if (s[j] == '\'')
+            for (auto entry : vspan(s, length)) {
+                if (entry == '\'')
                     continue;
                 template_argument ch;
                 ch.kind = template_argument::kind_t::value;
                 ch.type = char_type;
                 ch.value =
-                    static_cast<uint64_t>(static_cast<unsigned char>(s[j]));
+                    static_cast<uint64_t>(static_cast<unsigned char>(entry));
                 chars.append(ch);
             }
             template_argument pack =

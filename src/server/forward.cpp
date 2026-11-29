@@ -10,6 +10,7 @@
  * job meanwhile.
  */
 #include "vccd-internal.h"
+#include "common/span.h"
 
 static int vccd_backend_relay(const struct vccd_request *r, const char *sock);
 
@@ -78,8 +79,8 @@ VPRIV int vccd_backend_forward_argv(const struct vccd_request *r, int argc,
     char *raw, *p;
     int st;
 
-    for (int i = 0; i < argc; i++)
-        len += strlen(argv[i]) + 1;
+    for (auto entry : vspan(argv, argc))
+        len += strlen(entry) + 1;
     for (char **e = r->envp; *e; e++, envc++)
         len += strlen(*e) + 1;
     if (len > VCCD_PROTOCOL_PAYLOAD_MAX ||
@@ -92,8 +93,8 @@ VPRIV int vccd_backend_forward_argv(const struct vccd_request *r, int argc,
     nh->payload_len = (uint32_t)len;
     p = raw + sizeof(*nh);
     p = stpcpy(p, r->cwd) + 1;
-    for (int i = 0; i < argc; i++)
-        p = stpcpy(p, argv[i]) + 1;
+    for (auto entry : vspan(argv, argc))
+        p = stpcpy(p, entry) + 1;
     for (char **e = r->envp; *e; e++)
         p = stpcpy(p, *e) + 1;
     r2.raw = raw;

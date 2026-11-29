@@ -500,6 +500,14 @@ fast code are in `RESEARCH-cxx-performance.md`.
 5. **Index types** (23): make `token_index`, `node_index`, `type_index`
    distinct types, so the compiler checks, or keep aliases and lint?
    Recommended: distinct types; a lint rule is the weaker tool here.
+   **Decided (2026-11): distinct types.**  `table_index<Tag>` and
+   `record_ref<Tag>` (`table-index.h`) for `scope_index`, `type_index`
+   (#695), `entity_index` (#700), `token_index` (#701), template and
+   instantiation records (#708, #720); `ast::node` before them.  Where
+   none is a valid value, `optional<T>` (`optional.h`): an index stays 4
+   bytes with its table's sentinel, `optional<T &>` is one pointer,
+   `value()` of none is a VBUG in the ASan build.  First user: the
+   parser's template and single-declarator scopes (was `no_scope`).
 6. **`[[nodiscard]]`** (22) on every function that returns failure?
    Recommended: yes.
 7. **`auto`** (14): lambdas, range-`for` and syntax views (`syntax.h`), whose

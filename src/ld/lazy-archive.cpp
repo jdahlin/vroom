@@ -2,6 +2,7 @@
 
 #include "common/literal.h"
 #include "ld-internal.h"
+#include "common/span.h"
 
 /* ---- lazy archives: which members, in which order (as lld) ----
  * lld reads the inputs in order; an object's undefined (non-weak) reference to
@@ -82,17 +83,17 @@ static const elf_symbol *ld_lazy_object_globals(struct ld_context *ctx,
     ctx->inputs.quiet = false;
     if (!ok)
         return NULL;
-    for (uint32_t s = 0; s < o.section_header_count; s++)
-        if (o.section_headers[s].sh_type == SHT_SYMTAB) {
+    for (auto &section_header :
+         vspan(o.section_headers, o.section_header_count))
+        if (section_header.sh_type == SHT_SYMTAB) {
             const elf_symbol *y =
-                (const elf_symbol *)(o.file_bytes +
-                                     o.section_headers[s].sh_offset);
+                (const elf_symbol *)(o.file_bytes + section_header.sh_offset);
 
-            *n = (uint32_t)(o.section_headers[s].sh_size / sizeof(elf_symbol) -
-                            o.section_headers[s].sh_info);
+            *n = (uint32_t)(section_header.sh_size / sizeof(elf_symbol) -
+                            section_header.sh_info);
             *str = (const char *)o.file_bytes +
-                   o.section_headers[o.section_headers[s].sh_link].sh_offset;
-            return y + o.section_headers[s].sh_info;
+                   o.section_headers[section_header.sh_link].sh_offset;
+            return y + section_header.sh_info;
         }
     *n = 0;
     return NULL;

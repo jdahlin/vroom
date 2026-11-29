@@ -64,7 +64,9 @@ def diagnostics(td):
     version = os.path.basename(td.rstrip('/'))
     names = sorted(n for n, r in diags.items()
                    if r['file'] in ('DiagnosticLexKinds.td', 'DiagnosticCommonKinds.td') or n in OTHER_DIAGNOSTICS)
-    group_names = sorted({g[0] for g in groups.values()} | {diags[n]['group'] for n in names if diags[n]['group']} | OTHER_GROUPS)
+    # (every diagnostic's group: one defined only where Parse or Sema uses it
+    # is known to a #pragma diagnostic too)
+    group_names = sorted({g[0] for g in groups.values()} | {r['group'] for r in diags.values() if r['group']} | OTHER_GROUPS)
     lines = [HEADER % f"clang {version}'s Diagnostic{{Lex,Common}}Kinds.td and a few of Sema's",
              '/* DIAGNOSTIC(name, class, default mapping, -W group or "", format) */']
     for n in names:

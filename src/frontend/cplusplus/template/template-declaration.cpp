@@ -94,9 +94,9 @@ node_index parser::template_declaration(node_index (parser::*declaration)())
         add_token();
         add_token();
         add_token();
-        scoped_value<scope_index> none(template_scope, no_scope);
-        scoped_value<scope_index> single(single_declarator_scope,
-                                         names.declaring_scope());
+        scoped_value<optional<scope_index>> none(template_scope, none_value);
+        scoped_value<optional<scope_index>> single(single_declarator_scope,
+                                                   names.declaring_scope());
         flag_set explicit_(explicit_declaration, true);
         flag_set not_instantiation(explicit_instantiation_, false);
         (this->*declaration)();
@@ -116,9 +116,10 @@ node_index parser::template_declaration(node_index (parser::*declaration)())
         return violates("a declaration that declares a name in a "
                         "template-declaration",
                         "temp.pre", position);
-    scoped_value<scope_index> scope(template_scope, names.declaring_scope());
-    scoped_value<scope_index> single(single_declarator_scope,
-                                     names.declaring_scope());
+    scoped_value<optional<scope_index>> scope(template_scope,
+                                              names.declaring_scope());
+    scoped_value<optional<scope_index>> single(single_declarator_scope,
+                                               names.declaring_scope());
     flag_set not_explicit(explicit_declaration, false);
     flag_set not_instantiation(explicit_instantiation_, false);
     if (at(standard_keyword::concept_))
@@ -147,9 +148,9 @@ node_index parser::explicit_instantiation(node_index (parser::*declaration)())
         add_token();
     }
     add_token(); /* template */
-    scoped_value<scope_index> none(template_scope, no_scope);
-    scoped_value<scope_index> single(single_declarator_scope,
-                                     names.declaring_scope());
+    scoped_value<optional<scope_index>> none(template_scope, none_value);
+    scoped_value<optional<scope_index>> single(single_declarator_scope,
+                                               names.declaring_scope());
     flag_set explicit_(explicit_declaration, true);
     flag_set instantiation(explicit_instantiation_, true);
     /* [temp.explicit]/3: the declaration is no explicit-instantiation, an

@@ -22,6 +22,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include "common/span.h"
 
 struct vccd_diagnostics_record {
     unsigned char level;
@@ -374,11 +375,11 @@ static void vccd_diagnostics_table_print(int fd, const char *title,
         return;
     qsort(v, n, sizeof(*v), vccd_diagnostics_key_compare);
     dprintf(fd, "%s:\n", title);
-    for (unsigned i = 0; i < n; i++) {
-        int l =
-            snprintf(line, sizeof line, "  %6u warning%s %6u error%s  %s\n",
-                     v[i].counts[0], v[i].counts[0] == 1 ? " " : "s",
-                     v[i].counts[1], v[i].counts[1] == 1 ? " " : "s", v[i].key);
+    for (const auto &count : vspan(v, n)) {
+        int l = snprintf(line, sizeof line, "  %6u warning%s %6u error%s  %s\n",
+                         count.counts[0], count.counts[0] == 1 ? " " : "s",
+                         count.counts[1], count.counts[1] == 1 ? " " : "s",
+                         count.key);
 
         vccd_diagnostics_write(
             fd, line,
@@ -408,15 +409,15 @@ int vccd_diagnostics_query(const char *what, int fd, int errfd)
     if (n)
         qsort(all, n, sizeof(*all), vccd_diagnostics_unit_compare);
     if (json) {
-        for (size_t i = 0; i < n; i++)
-            vccd_diagnostics_write(fd, all[i]->json, all[i]->json_length);
+        for (auto entry : vspan(all, n))
+            vccd_diagnostics_write(fd, entry->json, entry->json_length);
     } else {
         vccd_diagnostics_key_count *fl = NULL, *fi = NULL;
         unsigned nfl = 0, cfl = 0, nfi = 0, cfi = 0, w = 0, e = 0;
 
-        for (size_t i = 0; i < n; i++)
-            for (unsigned k = 0; k < all[i]->record_count; k++) {
-                const struct vccd_diagnostics_record *r = &all[i]->records[k];
+        for (auto entry : vspan(all, n))
+            for (unsigned k = 0; k < entry->record_count; k++) {
+                const struct vccd_diagnostics_record *r = &entry->records[k];
                 int err = r->level >= DIAG_LEVEL_ERROR;
 
                 if (r->level < DIAG_LEVEL_WARNING)
@@ -433,15 +434,15 @@ int vccd_diagnostics_query(const char *what, int fd, int errfd)
                 w, w == 1 ? "" : "s", e, e == 1 ? "" : "s", n,
                 n == 1 ? "" : "s", vccd_diagnostics_duplicate_count,
                 vccd_diagnostics_duplicate_count == 1 ? "" : "s");
-        for (unsigned i = 0; i < nfl; i++)
-            if (strcmp(fl[i].key, "(no flag)")) {
+        for (auto &count : vspan(fl, nfl))
+            if (strcmp(count.key, "(no flag)")) {
                 char *f = (char *)(vccd_diagnostics_realloc(
-                    NULL, strlen(fl[i].key) + 3));
+                    NULL, strlen(count.key) + 3));
 
-                strcpy(f, "-W"), strcat(f, fl[i].key);
-                fl[i].key = f;
+                strcpy(f, "-W"), strcat(f, count.key);
+                count.key = f;
             } else {
-                fl[i].key = vccd_diagnostics_strdup(fl[i].key);
+                count.key = vccd_diagnostics_strdup(count.key);
             }
         vccd_diagnostics_table_print(fd, "by flag", fl, nfl);
         vccd_diagnostics_table_print(fd, "by file", fi, nfi);

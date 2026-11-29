@@ -2,6 +2,7 @@
  * Constant reads use bounded 128-bit windows. Padding remains unknown rather
  * than becoming a fabricated zero; no buffer proportional to an object size. */
 #include "cc-internal.h"
+#include "common/span.h"
 
 static u128 cc_bit_cast_mask(unsigned n)
 {
@@ -63,8 +64,8 @@ static bool cc_bit_cast_type_is_eligible(cc *c, ast_qualified_type t,
         return cc_bit_cast_type_is_eligible(c, AST_TYPE(c, t)->base, depth + 1);
     if (k == AST_TYPE_STRUCT) {
         const tag *g = &c->tags[AST_TYPE(c, t)->aux];
-        for (uint32_t i = 0; i < g->nfield; i++)
-            if (!cc_bit_cast_type_is_eligible(c, g->f[i].ty, depth + 1))
+        for (const auto &entry : vspan(g->f, g->nfield))
+            if (!cc_bit_cast_type_is_eligible(c, entry.ty, depth + 1))
                 return false;
     }
     return true;
@@ -316,8 +317,8 @@ static bool cc_bit_cast_memo_add(cc_bit_cast_state *state, uint32_t n)
         uint32_t *valid = (uint32_t *)(calloc(capacity, sizeof(*valid)));
         if (!valid)
             return false;
-        for (size_t i = 0; i < state->capacity; i++) {
-            uint32_t key = state->valid[i];
+        for (auto entry : vspan(state->valid, state->capacity)) {
+            uint32_t key = entry;
             if (!key)
                 continue;
             size_t slot = ((uint64_t)key * 2654435761u) & (capacity - 1);
@@ -805,8 +806,8 @@ static bool cc_bit_cast_check(cc_bit_cast_state *state, cc *c, uint32_t n,
     }
     if (k == AST_TYPE_STRUCT) {
         const tag *g = &c->tags[AST_TYPE(c, t)->aux];
-        for (uint32_t i = 0; i < g->nfield; i++) {
-            const field *f = &g->f[i];
+        for (const auto &entry : vspan(g->f, g->nfield)) {
+            const field *f = &entry;
             if (f->bitfield && !f->name)
                 continue;
             u128 v, known;

@@ -28,6 +28,7 @@
 #include "vir/vir.h"
 #include "vir/layout.h"
 #include "vir/pass.h"
+#include "common/span.h"
 
 static char *virtest_file_read(const char *path, size_t *n)
 {
@@ -480,8 +481,8 @@ static bool add_steps(step *steps, uint32_t *ns, const char *s, size_t n,
                 vbuffer_format_append(err,
                                       "%s: unknown pass `%.*s` (passes: canon",
                                       path, (int)(e - i), s + i);
-                for (uint32_t k = 0; k < np; k++)
-                    vbuffer_format_append(err, " %s", all[k].name);
+                for (auto &info : vspan(all, np))
+                    vbuffer_format_append(err, " %s", info.name);
                 vbuffer_string_append(err, ")\n");
                 return false;
             }
@@ -640,8 +641,8 @@ int main(int argc, char **argv)
         uint32_t before = nbad;
 
         vir_function_load(&f, &u, i);
-        for (uint32_t k = 0; k < nsteps; k++) {
-            const vir_pass_info *p = steps[k].pass;
+        for (const auto &entry : vspan(steps, nsteps)) {
+            const vir_pass_info *p = entry.pass;
 
             if (!p) {
                 if (!vir_canon(&f)) {

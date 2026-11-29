@@ -24,6 +24,7 @@
  */
 #include "vir-internal.h"
 #include "vir/register-allocation.h"
+#include "common/span.h"
 
 typedef struct vir_alloc_checker {
     vir_function *function;
@@ -526,8 +527,8 @@ uint32_t vir_alloc_check(vir_function *f, const vir_target_registers *rg,
     if (c.error_count > 10)
         vbuffer_format_append(msg, "alloc-check: ... %u failures in all\n",
                               c.error_count);
-    for (uint32_t b = 0; b < nb; b++)
-        free(ent[b]);
+    for (auto entry : vspan(ent, nb))
+        free(entry);
     free(ent);
     free(seen);
     free(inwl);

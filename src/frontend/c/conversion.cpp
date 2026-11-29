@@ -1,6 +1,7 @@
 /* vcc front end: implicit conversions: casts, decay, promotion, rvalues and lvalue checks */
 #include "common/literal.h"
 #include "cc-internal.h"
+#include "common/span.h"
 
 /* a floating constant to an integer: folded, as clang does (the kernel has no FP code); UINT32_MAX: not constant */
 static __attribute__((noinline)) uint32_t
@@ -182,8 +183,8 @@ CC_PRIVATE bool cc_conversion_is_union_target(cc *c, ast_qualified_type u,
     const tag *r = &c->tags[AST_TYPE(c, u)->aux];
     ast_qualified_type from = AST_NODE(n)->ty;
 
-    for (uint32_t i = 0; i < r->nfield; i++) {
-        ast_qualified_type ft = r->f[i].ty;
+    for (const auto &entry : vspan(r->f, r->nfield)) {
+        ast_qualified_type ft = entry.ty;
 
         if (cc_type_is_compatible(c, ft, from))
             return true;

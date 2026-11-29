@@ -8,6 +8,7 @@
  */
 #include "common/vector.h"
 #include "x64-internal.h"
+#include "common/span.h"
 
 /* the index of a new call site (no limit: a function without all of them in its table would let an
    exception pass its handlers and destructors, [except.ctor]) */
@@ -70,8 +71,8 @@ VPRIV void x64_eh_pads(codegen_context *e)
         return;
     need = (uint8_t *)calloc(n + 1, 1),
     run = (uint32_t *)calloc(n + 1, sizeof *run);
-    for (uint32_t k = 0; k < W->eh_nsites; k++)
-        for (uint32_t m = W->eh_sites[k].node; m && m <= n && !need[m];
+    for (const auto &eh_site : vspan(W->eh_sites, W->eh_nsites))
+        for (uint32_t m = eh_site.node; m && m <= n && !need[m];
              m = W->cleanup_nodes[m].parent)
             need[m] = 1, any = true;
     W->eh_pad = (uint32_t *)vvector_reserve(W->eh_pad, &W->eh_pad_capacity,
@@ -176,8 +177,8 @@ VPRIV bool x64_eh_wanted(codegen_context *e)
 
     if (!W || !W->eh_fn)
         return false;
-    for (uint32_t k = 0; k < W->eh_nsites; k++) {
-        uint32_t m = W->eh_sites[k].node;
+    for (const auto &eh_site : vspan(W->eh_sites, W->eh_nsites)) {
+        uint32_t m = eh_site.node;
 
         if (m ==
             UINT32_MAX) { /* (a call in a landing pad: the terminate pad) */

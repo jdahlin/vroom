@@ -1,6 +1,7 @@
 /* The undefined-symbol diagnostics: spelling suggestions, reference locations, the report. */
 
 #include "ld-internal.h"
+#include "common/span.h"
 
 /* lld's getAlternativeSpelling: a defined global (or a local of the referencing object) one edit
    away, tried in lld's order: substitute, transpose, insert, delete (characters '0'..'z') */
@@ -118,8 +119,8 @@ static void ld_undefined_references_report(struct ld_context *ctx, uint32_t gid,
     ld_object *reffile = NULL;
 
     vbuffer_format_append(&b, "undefined symbol: %s", ld_global_name(ctx, gid));
-    for (uint32_t oi = 0; oi < ctx->inputs.objects.n; oi++) {
-        ld_object *o = ctx->inputs.objects.v[oi];
+    for (auto entry : vspan(ctx->inputs.objects.v, ctx->inputs.objects.n)) {
+        ld_object *o = entry;
 
         for (uint32_t k = 1; k < o->section_header_count; k++) {
             const elf_section_header *h = &o->section_headers[k];

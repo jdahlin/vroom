@@ -1,5 +1,6 @@
 /* vcc front end: diagnostics in clang's format, the report entries and their flags */
 #include "cc-internal.h"
+#include "common/span.h"
 
 /* ---------------- diagnostics ---------------- */
 
@@ -35,8 +36,8 @@ CC_PRIVATE void diag(cc *c, uint32_t loc, const char *what, const char *fmt,
 /* -Winvalid-pp-token for the unknown tokens read ahead (they always end in an error: here, not per token) */
 static void cc_report_unknown_tokens(cc *c)
 {
-    for (int i = 0; i < c->ntk; i++) {
-        const ptok *t = &c->tk[i];
+    for (const auto &entry : vspan(c->tk, c->ntk)) {
+        const ptok *t = &entry;
 
         if (t->kind == LEX_TOKEN_UNKNOWN &&
             !(t->flags & PP_TOKEN_FLAG_FROM_MACRO) && t->loc != c->unk_loc) {
@@ -117,10 +118,10 @@ static diag_record *rec(cc *c, int level, uint32_t loc, const diag_span *r,
     diag_record *d = diag_record_begin_va(c->p, level, loc, fmt, ap);
 
     cc_report_macro_notes_take(c, d);
-    for (int i = 0; i < nr; i++)
-        diag_record_label_add(c->p, d, r[i].b, r[i].e, NULL);
-    for (int i = 0; i < nfx; i++)
-        diag_record_fixit_add(c->p, d, fx[i].b, fx[i].e, fx[i].s, fx[i].app);
+    for (auto &span : vspan(r, nr))
+        diag_record_label_add(c->p, d, span.b, span.e, NULL);
+    for (auto &fixit : vspan(fx, nfx))
+        diag_record_fixit_add(c->p, d, fixit.b, fixit.e, fixit.s, fixit.app);
     return d;
 }
 
@@ -192,8 +193,8 @@ CC_PRIVATE void cc_report_runtime(cc *c, diag_record *d)
 /* the function's body is done */
 CC_PRIVATE void cc_report_runtime_flush(cc *c)
 {
-    for (uint32_t i = 0; i < c->nrtq; i++)
-        diag_record_emit(c->p, c->rtq[i]);
+    for (auto entry : vspan(c->rtq, c->nrtq))
+        diag_record_emit(c->p, entry);
     c->nrtq = 0;
 }
 

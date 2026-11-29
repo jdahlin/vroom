@@ -15,6 +15,7 @@
 #include "frontend/cplusplus/sema.h"
 #include "../template/declared-templates.h"
 #include "port/stack-guard.h"
+#include "common/span.h"
 
 namespace cplusplus
 {
@@ -750,11 +751,10 @@ semantic_analysis::instantiate_class(SyntaxRef at, template_ref class_template,
     bool incomplete_argument = false;
     bool defining_argument = false;
     if (!require_complete_class) {
-        for (uint32_t i = 0; i < count; i++) {
-            if (arguments[i].kind != template_argument::kind_t::type)
+        for (auto &argument : vspan(arguments, count)) {
+            if (argument.kind != template_argument::kind_t::type)
                 continue;
-            const struct type &arg =
-                type_table[arguments[i].type.unqualified()];
+            const struct type &arg = type_table[argument.type.unqualified()];
             if (arg.kind != type_kind::class_type ||
                 entity_table[arg.entity].kind != entity_kind::class_type ||
                 entity_table[arg.entity].details().size)
@@ -886,8 +886,8 @@ semantic_analysis::instantiate_class(SyntaxRef at, template_ref class_template,
     record.pattern = pattern;
     record.first_argument = static_cast<uint32_t>(template_arguments.size());
     record.argument_count = count;
-    for (uint32_t i = 0; i < count; i++)
-        template_arguments.append(arguments[i]);
+    for (auto &argument : vspan(arguments, count))
+        template_arguments.append(argument);
     record.first_deduced = static_cast<uint32_t>(template_arguments.size());
     for (const template_argument &a : deduced)
         template_arguments.append(a);
@@ -1135,7 +1135,8 @@ void semantic_analysis::complete_for_trait(entity_index c)
         entity_table[c].defined || entity_table[c].details().size ||
         !entity_table[c].instantiation)
         return;
-    for (auto d : deferred_class_instantiations) {
+    for (size_t i = 0; i < deferred_class_instantiations.size(); i++) {
+        const deferred_class_instantiation d = deferred_class_instantiations[i];
         if (d.specialization != c || instantiations.at_index(d.index).defining)
             continue;
         entity_index done = 0;
@@ -1709,8 +1710,9 @@ void semantic_analysis::instantiate_pending(bool at_end)
     do {
         progress = emitted_functions_needed();
         progress = pass_deferred_needs() || progress;
-        for (auto &postponed : postponed_bodies) {
-            const postponed_body b = postponed;
+        /* by index: a body's definition appends to postponed_bodies */
+        for (size_t i = 0; i < postponed_bodies.size(); i++) {
+            const postponed_body b = postponed_bodies[i];
             if (!at_end && b.c && !instantiable_early(b.declaration))
                 continue;
             if (b.c && b.member_definition) {
@@ -1722,7 +1724,7 @@ void semantic_analysis::instantiate_pending(bool at_end)
                 } else if (!member_definition_wanted(b)) {
                     continue;
                 }
-                postponed.c = 0;
+                postponed_bodies[i].c = 0;
                 define_template_member(b.member_definition - 1, b.instantiation,
                                        true);
                 progress = true;
@@ -1735,7 +1737,7 @@ void semantic_analysis::instantiate_pending(bool at_end)
                          explicitly_instantiated(b.function) !=
                              instantiation_kind::definition))
                 continue;
-            postponed.c = 0;
+            postponed_bodies[i].c = 0;
             if (b.function)
                 entity_table[b.function].member_body_deferred = false;
             instantiation_context context;

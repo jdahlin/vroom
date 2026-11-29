@@ -19,6 +19,7 @@
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "vir-internal.h"
+#include "common/span.h"
 
 /* ---------------- the thread's reservations (22.2) ---------------- */
 
@@ -488,8 +489,8 @@ bool vir_cfg_build(vir_function *f)
     if (ne > VIR_MAX_EXTRA - f->extra_count)
         return false;
     memset(cnt, 0, (size_t)n * 4);
-    for (uint32_t i = 0; i < ne; i++)
-        cnt[succ[i]]++;
+    for (auto entry : vspan(succ, ne))
+        cnt[entry]++;
     for (uint32_t b = 0, p = f->extra_count; b < n; b++) {
         f->blocks[b].predecessor_first = p;
         f->blocks[b].predecessor_count = 0;
@@ -661,13 +662,13 @@ bool vir_dominators_build(vir_function *f)
     np = vir_blocks_reverse_postorder(f, off, succ, rpo, stk, rn);
     vir_dominators_semi_nca(f, off, succ, id, x->bs + 6);
     /* subtree sizes, then preorder numbers: a child's range is inside its parent's */
-    for (uint32_t b = 0; b < n; b++)
-        sz[b] = 1;
+    for (auto &entry : vspan(sz, n))
+        entry = 1;
     for (uint32_t i = np; i-- > 1;)
         sz[id[rpo[i]]] += sz[rpo[i]];
-    for (uint32_t b = 0; b < n; b++) {
-        f->blocks[b].immediate_dominator = VIR_BLOCK_NONE;
-        f->blocks[b].preorder = f->blocks[b].preorder_last = VIR_BLOCK_NONE;
+    for (auto &block : vspan(f->blocks, n)) {
+        block.immediate_dominator = VIR_BLOCK_NONE;
+        block.preorder = block.preorder_last = VIR_BLOCK_NONE;
     }
     f->blocks[0].immediate_dominator = 0;
     f->blocks[0].preorder = 0;
@@ -689,8 +690,8 @@ bool vir_dominators_build(vir_function *f)
 void vir_uses_count(const vir_function *f, uint8_t *cnt)
 {
     memset(cnt, 0, f->insn_count);
-    for (uint32_t b = 0; b < f->block_count; b++) {
-        const vir_block *k = &f->blocks[b];
+    for (const auto &block : vspan(f->blocks, f->block_count)) {
+        const vir_block *k = &block;
 
         for (uint32_t i = k->first;
              i < k->first + k->insn_count && i < f->insn_count; i++) {
@@ -763,8 +764,8 @@ bool vir_canon(vir_function *f)
             if (f->blocks[b].immediate_dominator != VIR_BLOCK_NONE)
                 order[nord++] = b;
     } else {
-        for (uint32_t i = 0; i < np; i++)
-            order[nord++] = rpo[i];
+        for (auto entry : vspan(rpo, np))
+            order[nord++] = entry;
     }
     for (uint32_t i = 0; i < nord; i++)
         nb[order[i]] = i;
@@ -778,8 +779,8 @@ bool vir_canon(vir_function *f)
         vir_function g = *f; /* the table is searched in dst's numbering */
 
         g.insns = dst;
-        for (uint32_t i = 0; i < nord; i++) {
-            const vir_block *kb = &f->blocks[order[i]];
+        for (auto entry : vspan(order, nord)) {
+            const vir_block *kb = &f->blocks[entry];
 
             if ((uint64_t)kb->first + kb->insn_count > f->insn_count)
                 return false;
@@ -948,15 +949,15 @@ VPRIV const char *vir_unit_string_copy(vir_unit *u, const char *s, size_t n)
 
 void vir_unit_free(vir_unit *u)
 {
-    for (uint32_t i = 0; i < u->function_count; i++) {
-        free(u->functions[i].insns);
-        free(u->functions[i].blocks);
-        free(u->functions[i].slot);
-        free(u->functions[i].extra);
-        free(u->functions[i].locations);
+    for (const auto &function : vspan(u->functions, u->function_count)) {
+        free(function.insns);
+        free(function.blocks);
+        free(function.slot);
+        free(function.extra);
+        free(function.locations);
     }
-    for (uint32_t i = 0; i < u->heap_size; i++)
-        free(u->heap[i]);
+    for (auto entry : vspan(u->heap, u->heap_size))
+        free(entry);
     free(u->heap);
     free(u->symbols);
     free(u->signatures);

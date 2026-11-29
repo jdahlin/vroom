@@ -2,6 +2,7 @@
 
 #include "common/literal.h"
 #include "../../../ld/ld-internal.h"
+#include "common/span.h"
 
 /* ---------------- thunk pass ---------------- */
 
@@ -17,20 +18,20 @@ static void a64_ld_thunk_calls_collect(struct ld_context *ctx,
                                        ld_input_section_description *d)
 {
     uint32_t n = 0;
-    for (uint32_t s = 0; s < d->sections.n; s++) {
-        ld_input_section *is = &ctx->inputs.sections.v[d->sections.v[s]];
+    for (auto entry : vspan(d->sections.v, d->sections.n)) {
+        ld_input_section *is = &ctx->inputs.sections.v[entry];
         if (is->object == LD_NONE)
             continue;
-        for (uint32_t r = 0; r < is->rela_count; r++) {
-            uint32_t type = (uint32_t)is->rela[r].r_info;
+        for (auto &rela : vspan(is->rela, is->rela_count)) {
+            uint32_t type = (uint32_t)rela.r_info;
             n += type == R_AARCH64_CALL26 || type == R_AARCH64_JUMP26;
         }
     }
     d->calls = (struct a64_ld_call *)(ld_region_alloc(
         (size_t)n * sizeof(a64_ld_call) + 1));
     d->call_count = 0;
-    for (uint32_t s = 0; s < d->sections.n; s++) {
-        uint32_t si = d->sections.v[s];
+    for (auto entry : vspan(d->sections.v, d->sections.n)) {
+        uint32_t si = entry;
         ld_input_section *is = &ctx->inputs.sections.v[si];
         if (is->object == LD_NONE)
             continue;
@@ -90,10 +91,10 @@ VPRIV bool a64_ld_thunks_create(struct ld_context *ctx, int pass)
         if (!os->live || (os->flags & (SHF_ALLOC | SHF_EXECINSTR)) !=
                              (SHF_ALLOC | SHF_EXECINSTR))
             continue;
-        for (uint32_t k = 0; k < os->commands.n; k++) {
-            if (os->commands.v[k].kind != LD_COMMAND_INPUT_SECTION_DESCRIPTION)
+        for (const auto &command : vspan(os->commands.v, os->commands.n)) {
+            if (command.kind != LD_COMMAND_INPUT_SECTION_DESCRIPTION)
                 continue;
-            uint32_t di = os->commands.v[k].index;
+            uint32_t di = command.index;
             ld_input_section_description *d =
                 &ctx->script.input_descriptions.v[di];
             if (pass == 0 && d->sections.n) {
@@ -223,17 +224,15 @@ VPRIV bool a64_ld_thunks_create(struct ld_context *ctx, int pass)
                 a64_ld_thunk_section *tsx =
                     &ctx->relocations.thunk_sections.v[ts->auxiliary_index];
                 uint64_t off = 0;
-                for (uint32_t x = 0; x < tsx->list.n; x++) {
-                    a64_ld_thunk *tx =
-                        &ctx->relocations.thunks.v[tsx->list.v[x]];
+                for (auto entry : vspan(tsx->list.v, tsx->list.n)) {
+                    a64_ld_thunk *tx = &ctx->relocations.thunks.v[entry];
                     tx->offset = (uint32_t)off;
                     /* getMayUseShortThunk(): b if the destination is within
 					   +-128 MiB, decided against the current layout */
                     if (!tx->is_long) {
-                        int64_t dd = (int64_t)(a64_ld_thunk_destination(
-                                                   ctx, tsx->list.v[x]) -
-                                               a64_ld_thunk_address(
-                                                   ctx, tsx->list.v[x]));
+                        int64_t dd =
+                            (int64_t)(a64_ld_thunk_destination(ctx, entry) -
+                                      a64_ld_thunk_address(ctx, entry));
                         tx->is_long = !ld_value_fits_signed(dd, 28);
                     }
                     tx->size = tx->is_long ? 12 : 4;
@@ -246,8 +245,9 @@ VPRIV bool a64_ld_thunks_create(struct ld_context *ctx, int pass)
         }
     }
     /* merge newly created thunk sections into their ld_input_section_description lists */
-    for (uint32_t i = 0; i < ctx->script.input_descriptions.n; i++) {
-        ld_input_section_description *d = &ctx->script.input_descriptions.v[i];
+    for (auto &description : vspan(ctx->script.input_descriptions.v,
+                                   ctx->script.input_descriptions.n)) {
+        ld_input_section_description *d = &description;
         if (d->thunk_section == LD_NONE)
             continue;
         bool present = false;

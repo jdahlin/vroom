@@ -15,6 +15,7 @@
  * `__T` in a body is the type the binding fixes (the builtin's result type, or the type of the first
  * argument), so one body serves the typed variants (addc, addcl, addcll ...) and the generic ones. */
 #include "cc-internal.h"
+#include "common/span.h"
 
 enum {
     BODY_T_RESULT, /* __T: the builtin's result type (the signature's first letter) */
@@ -125,20 +126,20 @@ static void cc_body_tokens_append(cc *c, const char *text, uint32_t loc,
     lex_identifiers_not_interned = 1;
     count = lex_tokenize(src, n, toks, scratch);
     lex_identifiers_not_interned = not_interned;
-    for (uint32_t i = 0; i < count; i++)
-        if (toks[i].kind == LEX_TOKEN_IDENTIFIER)
-            toks[i].id = vintern_copy(src + toks[i].off, toks[i].len);
+    for (auto &token : vspan(toks, count))
+        if (token.kind == LEX_TOKEN_IDENTIFIER)
+            token.id = vintern_copy(src + token.off, token.len);
     *first = c->nlzt;
-    for (uint32_t i = 0; i < count; i++) {
+    for (const auto &token : vspan(toks, count)) {
         ptok t;
 
         memset(&t, 0, sizeof t);
-        t.s = src + toks[i].off;
-        t.len = toks[i].len;
-        t.id = toks[i].id;
+        t.s = src + token.off;
+        t.len = token.len;
+        t.id = token.id;
         t.loc = loc;
-        t.kind = toks[i].kind;
-        t.flags = toks[i].flags & (uint8_t)~LEX_TOKEN_FLAG_SPLICED;
+        t.kind = token.kind;
+        t.flags = token.flags & (uint8_t)~LEX_TOKEN_FLAG_SPLICED;
         cc_lazy_body_token_append(c, &t);
     }
 }

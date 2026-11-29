@@ -2,6 +2,7 @@
 
 #include "common/literal.h"
 #include "ld-internal.h"
+#include "common/span.h"
 
 /* ---------------- layout ---------------- */
 
@@ -61,8 +62,8 @@ VPRIV uint32_t ld_input_section_description_match(struct ld_context *ctx,
                 continue;
             ld_input_section_description *d =
                 &ctx->script.input_descriptions.v[cc->index];
-            for (uint32_t p = 0; p < d->pattern_count; p++)
-                if (ld_pattern_match(&d->patterns[p], name)) {
+            for (const auto &pattern : vspan(d->patterns, d->pattern_count))
+                if (ld_pattern_match(&pattern, name)) {
                     res = cc->index;
                     break;
                 }
@@ -210,14 +211,13 @@ VPRIV int ld_rank_proximity(int a, int b)
 VPRIV int ld_output_section_rank(struct ld_context *ctx, uint32_t oi)
 {
     ld_output_section *os = &ctx->script.sections.v[oi];
-    for (uint32_t k = 0; k < os->commands.n; k++)
-        if (os->commands.v[k].kind == LD_COMMAND_INPUT_SECTION_DESCRIPTION &&
-            ctx->script.input_descriptions.v[os->commands.v[k].index]
-                .sections.n) {
+    for (const auto &command : vspan(os->commands.v, os->commands.n))
+        if (command.kind == LD_COMMAND_INPUT_SECTION_DESCRIPTION &&
+            ctx->script.input_descriptions.v[command.index].sections.n) {
             ld_input_section *is =
-                &ctx->inputs.sections.v[ctx->script.input_descriptions
-                                            .v[os->commands.v[k].index]
-                                            .sections.v[0]];
+                &ctx->inputs.sections
+                     .v[ctx->script.input_descriptions.v[command.index]
+                            .sections.v[0]];
             return ld_orphan_section_rank(
                 ctx, is->flags, is->type,
                 ctx->dyn.deflayout ? ld_default_output_section_name(is->name)

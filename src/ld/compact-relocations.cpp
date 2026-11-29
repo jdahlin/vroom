@@ -5,6 +5,7 @@
 #include "common/checked-arithmetic.h"
 #include "common/leb128.h"
 #include "ld-internal.h"
+#include "common/span.h"
 
 #define LD_SHT_CREL 0x40000014u
 
@@ -29,7 +30,7 @@ static bool ld_crel_decode(const uint8_t *p, const uint8_t *end, uint64_t count,
     uint64_t offset = 0, addend = 0;
     uint32_t symbol = 0, type = 0;
 
-    for (uint64_t k = 0; k < count; k++) {
+    for (auto &rela : vspan(out, count)) {
         if (p >= end)
             return false;
         /* three flag bits, then the offset delta's low bits */
@@ -57,9 +58,9 @@ static bool ld_crel_decode(const uint8_t *p, const uint8_t *end, uint64_t count,
                 return false;
             addend += (uint64_t)delta;
         }
-        out[k].r_offset = offset << shift;
-        out[k].r_info = (uint64_t)symbol << 32 | type;
-        out[k].r_addend = (int64_t)addend;
+        rela.r_offset = offset << shift;
+        rela.r_info = (uint64_t)symbol << 32 | type;
+        rela.r_addend = (int64_t)addend;
     }
     return true;
 }

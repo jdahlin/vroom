@@ -4,6 +4,7 @@
 #include "../walk/proto.h"
 #include "preir.h"
 #include "lowering-driver.h"
+#include "common/span.h"
 
 /* ---------------- calls ---------------- */
 
@@ -231,8 +232,8 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
         e->musttail = false;
         bool copies = sret;
 
-        for (int k = 0; k < n; k++)
-            copies = copies || a[k].is_in_memory;
+        for (auto &argument : vspan(a, n))
+            copies = copies || argument.is_in_memory;
         if (copies) {
             e->musttail = true;
             virbuild_fail(e, VIRBUILD_FAILURE(musttail));
@@ -263,8 +264,8 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
         successor_words = 2;
     o = V->extra_count;
     uint32_t count = sret, word = 0;
-    for (int k = 0; k < n; k++)
-        count += a[k].is_in_memory ? 1 : a[k].eightbyte_count;
+    for (auto &argument : vspan(a, n))
+        count += argument.is_in_memory ? 1 : argument.eightbyte_count;
     VIRBUILD_ARRAY_GROW(V->extra, V->extra_count, V->extra_capacity,
                         1 + count + successor_words);
     V->extra_count += 1 + count + successor_words;
@@ -284,22 +285,24 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
         }
         V->extra[o + 1 + word++] = ptr;
     }
-    for (int k = 0; k < n; k++) {
-        for (int j = 0; j < (a[k].is_in_memory ? 1 : a[k].eightbyte_count);
-             j++) {
+    for (auto &argument : vspan(a, n)) {
+        for (int j = 0;
+             j < (argument.is_in_memory ? 1 : argument.eightbyte_count); j++) {
             uint32_t ty = virbuild_pass_class_type(
-                virbuild_piece_class(&a[k], (unsigned)j));
+                virbuild_piece_class(&argument, (unsigned)j));
             uint32_t x;
             uint64_t bytes = 8;
 
-            if (a[k].is_record && !a[k].is_in_memory && ty == VIR_TYPE_I64)
-                bytes = a[k].size - 8 * (uint64_t)j;
-            if (a[k].is_in_memory)
-                x = virbuild_call_slot_pointer(e, a[k].slot);
+            if (argument.is_record && !argument.is_in_memory &&
+                ty == VIR_TYPE_I64)
+                bytes = argument.size - 8 * (uint64_t)j;
+            if (argument.is_in_memory)
+                x = virbuild_call_slot_pointer(e, argument.slot);
             else if (bytes == 1 || bytes == 2 || bytes == 4)
-                x = virbuild_call_narrow_load(e, a[k].slot + 8 * j, (int)bytes);
+                x = virbuild_call_narrow_load(e, argument.slot + 8 * j,
+                                              (int)bytes);
             else
-                x = virbuild_call_word_load(e, a[k].slot + 8 * j, ty);
+                x = virbuild_call_word_load(e, argument.slot + 8 * j, ty);
             V->extra[o + 1 + word++] = x;
         }
     }
@@ -630,8 +633,9 @@ VPRIV void virbuild_finish(codegen_context *e, uint32_t s)
         uint32_t targets = virbuild_extra_append(e, &V->indirect_count, 1);
         VIRBUILD_ARRAY_GROW(V->extra, V->extra_count, V->extra_capacity,
                             V->indirect_count);
-        for (uint32_t k = 0; k < V->indirect_count; k++)
-            V->extra[V->extra_count++] = V->indirect_targets[k].block;
+        for (const auto &indirect_target :
+             vspan(V->indirect_targets, V->indirect_count))
+            V->extra[V->extra_count++] = indirect_target.block;
         uint32_t dispatch = V->indirect_dispatch;
         uint32_t addr = virbuild_variable_read(e, VIRBUILD_JUMP_VARIABLE,
                                                dispatch, VIR_TYPE_PTR);

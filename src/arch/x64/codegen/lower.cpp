@@ -1,6 +1,7 @@
 /* vcc code generator, x86-64: the walker's operations as records (x64-internal.h) */
 #include "common/literal.h"
 #include "x64-internal.h"
+#include "common/span.h"
 
 #define X64_RECORD_MAX (1u << 22)
 #define X64_RECORD_BUFFER                                                      \
@@ -328,10 +329,9 @@ VPRIV uint32_t x64_save(codegen_context *e, const uint8_t *regs, int n, int k0,
     x64_lowering_context *X = e->x64_context;
     uint32_t sv = 0;
 
-    for (int k = 0; k < n; k++)
-        if ((X->temporaries_in_use & (1u << regs[k])) && regs[k] != k0 &&
-            regs[k] != k1)
-            sv |= 1u << regs[k];
+    for (auto reg : vspan(regs, n))
+        if ((X->temporaries_in_use & (1u << reg)) && reg != k0 && reg != k1)
+            sv |= 1u << reg;
     /* x64_restore pops in descending register order, independent of the
 	   caller's list order. Match it even when several registers are live. */
     for (int r = 0; r < 16; r++)

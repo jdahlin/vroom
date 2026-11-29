@@ -5,6 +5,7 @@
  * offsets from.  debug-unit.cpp writes them.
  */
 #include "codegen-internal.h"
+#include "common/span.h"
 
 VPRIV void codegen_debug_local_add(codegen_context *e, uint32_t s,
                                    int64_t offset, bool is_placed,
@@ -54,8 +55,9 @@ VPRIV void codegen_debug_frame_store(codegen_context *e, uint32_t function,
     f->count = 0;
     f->scope_count = 0;
     f->scopes = NULL; /* (codegen_debug_scopes_store, after the printing) */
-    for (uint32_t i = 0; i < e->debug_local_count; i++) {
-        codegen_debug_local l = e->debug_locals[i];
+    for (const auto &debug_local :
+         vspan(e->debug_locals, e->debug_local_count)) {
+        codegen_debug_local l = debug_local;
 
         if (!l.is_placed)
             continue;

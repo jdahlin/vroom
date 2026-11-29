@@ -1,6 +1,7 @@
 /* Writing .eh_frame_hdr (lld's EhFrameHeader::write). */
 
 #include "ld-internal.h"
+#include "common/span.h"
 
 /* .eh_frame_hdr (lld EhFrameHeader::write): version 1, eh_frame_ptr pcrel
  * sdata4, fde_count udata4, a table datarel sdata4 of (initial location,
@@ -61,10 +62,10 @@ VPRIV void ld_eh_frame_header_write(struct ld_context *ctx)
             }
     qsort(t, n, sizeof *t, ld_eh_frame_header_pair_cmp);
     uint32_t m = 0;
-    for (uint32_t k = 0; k < n; k++)
-        if (!m || t[k][0] != t[m - 1][0]) {
-            t[m][0] = t[k][0];
-            t[m][1] = t[k][1];
+    for (const auto &entry : vspan(t, n))
+        if (!m || entry[0] != t[m - 1][0]) {
+            t[m][0] = entry[0];
+            t[m][1] = entry[1];
             m++;
         }
     h[0] = 1;

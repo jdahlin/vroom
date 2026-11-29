@@ -3,6 +3,7 @@
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "preir.h"
+#include "common/span.h"
 
 /* ---------------- slots and memory ---------------- */
 
@@ -13,8 +14,8 @@ VPRIV void virbuild_debug_locals_place(codegen_context *e,
 {
     const virbuild_context *V = e->vir_builder;
 
-    for (uint32_t i = 0; i < e->debug_local_count; i++) {
-        codegen_debug_local *l = &e->debug_locals[i];
+    for (auto &debug_local : vspan(e->debug_locals, e->debug_local_count)) {
+        codegen_debug_local *l = &debug_local;
 
         for (uint32_t k = 0; !l->is_placed && k < V->slot_count; k++) {
             const virbuild_preir_slot *s = &V->slots[k];
@@ -37,12 +38,12 @@ VPRIV void virbuild_slot(codegen_context *e, int64_t off, uint64_t size,
     if (!size)
         size = 1;
     /* the new slot owns [off, off+size): earlier owners of an overlapping range are no longer current */
-    for (uint32_t i = 0; i < V->active_slot_count; i++) {
-        virbuild_preir_slot *s = &V->slots[V->active_slots[i]];
+    for (auto active_slot : vspan(V->active_slots, V->active_slot_count)) {
+        virbuild_preir_slot *s = &V->slots[active_slot];
 
         if (s->off < off + (int64_t)size && off < s->off + (int64_t)s->size)
             continue;
-        V->active_slots[n++] = V->active_slots[i];
+        V->active_slots[n++] = active_slot;
     }
     V->active_slot_count = n;
     VIRBUILD_ARRAY_GROW(V->slots, V->slot_count, V->slot_capacity, 1);

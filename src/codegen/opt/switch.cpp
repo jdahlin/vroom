@@ -8,6 +8,7 @@
  * Called by the shared walker (walk/statement.c) and by arm64's and wasm's statement lowering.
  */
 #include "../codegen-internal.h"
+#include "common/span.h"
 
 VPRIV int em_switch_strategy(uint32_t n, i128 lo, i128 hi, bool ranges,
                              bool tables)
@@ -40,10 +41,10 @@ static int em_switch_compare(const void *a, const void *b)
 VPRIV bool em_switch_prepare(em_switch_case *cases, uint32_t n, unsigned bits,
                              bool sg)
 {
-    for (uint32_t i = 0; i < n; i++) {
-        cases[i].lo = em_switch_normalize(cases[i].lo, bits, sg);
-        cases[i].hi = em_switch_normalize(cases[i].hi, bits, sg);
-        if (cases[i].lo > cases[i].hi)
+    for (auto &entry : vspan(cases, n)) {
+        entry.lo = em_switch_normalize(entry.lo, bits, sg);
+        entry.hi = em_switch_normalize(entry.hi, bits, sg);
+        if (entry.lo > entry.hi)
             return false;
     }
     qsort(cases, n, sizeof *cases, em_switch_compare);

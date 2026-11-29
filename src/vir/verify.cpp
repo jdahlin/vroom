@@ -11,6 +11,7 @@
  */
 #include "common/literal.h"
 #include "vir-internal.h"
+#include "common/span.h"
 
 typedef struct vir_verify_state {
     vir_function *function;
@@ -683,9 +684,8 @@ static void vir_verify_asm_check(vir_verify_state *v, uint32_t b, uint32_t i,
     }
     a = &v->unit->asms[in->a];
     nops = a->output_count + a->input_count;
-    for (uint32_t k = 0; k < a->output_count; k++)
-        vir_verify_asm_constraint_is_memory(a->outputs[k]) ? memout++
-                                                           : regout++;
+    for (auto output : vspan(a->outputs, a->output_count))
+        vir_verify_asm_constraint_is_memory(output) ? memout++ : regout++;
     if (no != regout || ni != a->input_count + memout) {
         vir_verify_fail(v, "A4", b, i,
                         "asm !%u has %u register outputs and %u inputs, the "
@@ -779,8 +779,8 @@ static void vir_verify_call_check(vir_verify_state *v, uint32_t b, uint32_t i,
                             "call: too many argument words for the checker");
             return;
         }
-        for (uint32_t k = 0; k < m; k++)
-            want[expect++] = pt[k];
+        for (auto entry : vspan(pt, m))
+            want[expect++] = entry;
     }
     if (n != expect) {
         vir_verify_fail(
@@ -1094,8 +1094,8 @@ static void vir_verify_graph_check(vir_verify_state *v)
                 uint32_t n = f->extra[x.c], vir_alloc_stamp_next = idx + 1;
                 bool vir_alloc_check_failure_add = false;
 
-                for (uint32_t j = 0; j < f->block_count; j++)
-                    mark[j] = 0;
+                for (auto &entry : vspan(mark, f->block_count))
+                    entry = 0;
                 for (uint32_t j = 0; j < n && !vir_alloc_check_failure_add;
                      j++) {
                     uint32_t t = f->extra[x.c + 1 + j];

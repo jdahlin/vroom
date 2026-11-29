@@ -19,6 +19,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include "common/span.h"
 
 typedef struct vstring_ref {
     const char *s;
@@ -51,15 +52,15 @@ static inline uint32_t vstring_table_layout(vstring_ref *v, uint32_t n,
     const char *prev = NULL;
 
     qsort(v, n, sizeof *v, vstring_ref_tail_compare);
-    for (uint32_t i = 0; i < n; i++) {
-        if (prev && prevn >= v[i].n &&
-            !memcmp(prev + prevn - v[i].n, v[i].s, v[i].n)) {
-            *v[i].out = prevoff + prevn - v[i].n;
+    for (const auto &ref : vspan(v, n)) {
+        if (prev && prevn >= ref.n &&
+            !memcmp(prev + prevn - ref.n, ref.s, ref.n)) {
+            *ref.out = prevoff + prevn - ref.n;
             continue;
         }
-        *v[i].out = size;
-        prevoff = size, prev = v[i].s, prevn = v[i].n;
-        size += v[i].n + 1;
+        *ref.out = size;
+        prevoff = size, prev = ref.s, prevn = ref.n;
+        size += ref.n + 1;
     }
     return size;
 }
@@ -67,9 +68,9 @@ static inline uint32_t vstring_table_layout(vstring_ref *v, uint32_t n,
 static inline void vstring_table_fill(uint8_t *t, const vstring_ref *v,
                                       uint32_t n, uint32_t bias)
 {
-    for (uint32_t i = 0; i < n; i++) {
-        memcpy(t + *v[i].out - bias, v[i].s, v[i].n);
-        t[*v[i].out - bias + v[i].n] = 0;
+    for (auto &ref : vspan(v, n)) {
+        memcpy(t + *ref.out - bias, ref.s, ref.n);
+        t[*ref.out - bias + ref.n] = 0;
     }
 }
 

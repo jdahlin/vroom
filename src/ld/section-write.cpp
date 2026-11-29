@@ -1,6 +1,7 @@
 /* Copying each input section into the output image and applying its relocations, in parallel. */
 
 #include "ld-internal.h"
+#include "common/span.h"
 
 VPRIV void ld_input_section_write(void *arg, size_t j)
 {
@@ -32,8 +33,8 @@ VPRIV void ld_input_section_write(void *arg, size_t j)
         ld_merge_section *mg =
             &ctx->inputs.merge_sections.v[is->auxiliary_index];
         for (auto &unique_piece : mg->unique_pieces)
-            for (uint32_t k = 0; k < unique_piece.n; k++) {
-                uint64_t u = unique_piece.v[k];
+            for (auto entry : vspan(unique_piece.v, unique_piece.n)) {
+                uint64_t u = entry;
                 ld_merge_input *m = &ctx->inputs.merge_inputs.v[u >> 32];
                 uint32_t p = (uint32_t)u;
                 memcpy(dst + m->output_offsets[p],
@@ -46,8 +47,8 @@ VPRIV void ld_input_section_write(void *arg, size_t j)
     case LD_SECTION_KIND_THUNK: {
         a64_ld_thunk_section *ts =
             &ctx->relocations.thunk_sections.v[is->auxiliary_index];
-        for (uint32_t k = 0; k < ts->list.n; k++) {
-            uint32_t t = ts->list.v[k];
+        for (auto entry : vspan(ts->list.v, ts->list.n)) {
+            uint32_t t = entry;
             uint8_t *b = dst + ctx->relocations.thunks.v[t].offset;
             uint64_t s = a64_ld_thunk_destination(ctx, t),
                      p = a64_ld_thunk_address(ctx, t);
