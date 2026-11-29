@@ -1477,17 +1477,15 @@ analysis_result semantic_analysis::constant_initialized(
         element = type_table[element.unqualified()].operand;
     const type_kind kind = type_table[type.unqualified()].kind;
     const type_kind element_kind = type_table[element.unqualified()].kind;
-    const bool reference = kind == type_kind::lvalue_reference ||
-                           kind == type_kind::rvalue_reference;
     const bool object = !(element == type) ||
                         element_kind == type_kind::class_type ||
                         element_kind == type_kind::pointer ||
                         element_kind == type_kind::pointer_to_member ||
                         element_kind == type_kind::complex;
     if (value.evaluation != constness::constant && value.node) {
-        if (reference) {
-            value.evaluation = evaluate_reference_binding(value.node);
-        } else if (object) {
+        /* (a reference stays as analysis left it: the evaluator takes one
+           bound to what another reference names for constant) */
+        if (object) {
             /* (an object the analysis takes for no constant may be one:
                [expr.const]/5's temporaries within the evaluation) */
             uint32_t data = 0;
@@ -1496,7 +1494,9 @@ analysis_result semantic_analysis::constant_initialized(
             value.evaluation = c;
             if (c == constness::constant && data)
                 value.node = data;
-        } else if (value.evaluation == constness::unknown) {
+        } else if (value.evaluation == constness::unknown &&
+                   kind != type_kind::lvalue_reference &&
+                   kind != type_kind::rvalue_reference) {
             constant_value v;
             bool constant = false;
             VTRY(r, evaluate_constant(declaration, value.node, v, constant));
@@ -2134,6 +2134,13 @@ analysis_result semantic_analysis::declare_with_initializer(
            clang's "added after initialization" when the variable was
            defined before, not analysed */
         entity &x = entity_table[declared_entity];
+        /* (a static data member initialized in its class: clang's "added
+           after initialization") */
+        if (m.qualifier && !initialized && !x.constinit_ && x.definition)
+            return ill_formed(declaration,
+                              "the constinit specifier shall be applied to "
+                              "the initializing declaration",
+                              "dcl.constinit");
         if (s.extern_ && !initialized && x.defined && !x.constinit_)
             return not_supported_because(
                 declaration, "dcl.constinit",
