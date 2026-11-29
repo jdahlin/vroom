@@ -519,6 +519,12 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
        class's members') */
     uint32_t leading = leading_gnu_attributes(n);
     VTRY(attributes, refuse_unapplied_leading_attributes(n));
+    /* [impl.clang]: its visibility is the function's, as of any later
+       declaration (hidden before friend, libc++'s _LIBCPP_HIDE_FROM_ABI) */
+    gnu_attributes leading_written;
+    for (uint32_t i = 0; i < leading; i++) {
+        VTRY(a, gnu_attribute_specifier(n[i], leading_written));
+    }
     SyntaxTail tail(n, leading);
     uint32_t count = n.size() - leading;
     bool defines = n.is(syntax_kind::function_definition);
@@ -762,6 +768,9 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
             made.linkage_of_name = linkage::internal;
         block_declared.append(befriended);
     }
+    apply_instantiation_visibility(befriended,
+                                   (s.gnu_flags | leading_written.flags) &
+                                       gnu_visibility_flags);
     VTRY(rf, befriend_function(c, n, befriended, s, m, defines, bodies));
     if (defines && explicit_body(tail[count - 1], standard_keyword::default_)) {
         /* [except.spec]/9: a defaulted comparison's specification is
