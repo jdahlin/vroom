@@ -189,7 +189,8 @@ bool preprocessor::enter_main(const char *path)
         return false;
     struct stat st;
     if (stat_file(path, &st) == 0)
-        entered_files.append({(uint64_t)st.st_dev, (uint64_t)st.st_ino});
+        entered_files.append({static_cast<uint64_t>(st.st_dev),
+                              static_cast<uint64_t>(st.st_ino)});
     inclusions[0] = {main_file, -1, 0, 0, false, false, preprocessing_token()};
     if (main_pending) /* (a server's stop may be long ago) */
         set_translation_time();

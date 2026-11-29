@@ -85,7 +85,7 @@ static constexpr struct homoglyph {
 /* the code point as clang names it in a diagnostic: <U+XXXX> */
 VPRIV size_t format_code_point(uint32_t code_point, char out[12])
 {
-    return (size_t)snprintf(out, 12, "%04X", code_point);
+    return static_cast<size_t>(snprintf(out, 12, "%04X", code_point));
 }
 
 /*
@@ -150,7 +150,7 @@ bool lexer::accept_extended_identifier_character(uint32_t code_point,
 bool lexer::is_identifier_start(uint32_t code_point) const
 {
     if (code_point < 0x80)
-        return is_nondigit((unsigned char)code_point) ||
+        return is_nondigit(static_cast<unsigned char>(code_point)) ||
                (code_point == '$' && behavior.dollar_in_identifier);
     if (is_mathematical_notation(code_point, true))
         return true;
@@ -162,8 +162,8 @@ bool lexer::is_identifier_start(uint32_t code_point) const
 bool lexer::is_identifier_continue(uint32_t code_point) const
 {
     if (code_point < 0x80)
-        return is_nondigit((unsigned char)code_point) ||
-               is_digit((unsigned char)code_point) ||
+        return is_nondigit(static_cast<unsigned char>(code_point)) ||
+               is_digit(static_cast<unsigned char>(code_point)) ||
                (code_point == '$' && behavior.dollar_in_identifier);
     if (is_mathematical_notation(code_point, false))
         return true;

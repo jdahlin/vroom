@@ -69,7 +69,8 @@ bool preprocessor::find_header(const char *name, size_t length, bool angled,
         const char *includer = inclusions.back().file->name.c_str();
         const char *slash = strrchr(includer, '/');
         if (slash)
-            vbuffer_append(path.get(), includer, (size_t)(slash - includer));
+            vbuffer_append(path.get(), includer,
+                           static_cast<size_t>(slash - includer));
         else
             vbuffer_append(path.get(), ".", 1);
         vbuffer_append(path.get(), "/", 1);
@@ -191,7 +192,7 @@ void preprocessor::directive_include(const preprocessing_token &name,
     files.spelling(name, directive.get());
     char directive_text[16];
     snprintf(directive_text, sizeof directive_text, "%.*s",
-             (int)directive.size(), directive.data());
+             static_cast<int>(directive.size()), directive.data());
     /* [ext:gnu_include_next], [ext:clang_import_directive] */
     if (kind == directive_kind::include_next)
         diagnostics.issue(diagnostic_id::ext_pp_include_next_directive,
@@ -246,20 +247,24 @@ void preprocessor::directive_include(const preprocessing_token &name,
     /* before a skip below: a file included again is still depended on */
     note_dependency(path.data(), system);
     for (const included_once &o : once_files)
-        if (o.device == (uint64_t)st.st_dev && o.inode == (uint64_t)st.st_ino)
+        if (o.device == static_cast<uint64_t>(st.st_dev) &&
+            o.inode == static_cast<uint64_t>(st.st_ino))
             return;
     /* [ext.clang] #import: not a file entered before, the main file too */
     if (kind == directive_kind::import)
         for (const included_once &o : entered_files)
-            if (o.device == (uint64_t)st.st_dev &&
-                o.inode == (uint64_t)st.st_ino)
+            if (o.device == static_cast<uint64_t>(st.st_dev) &&
+                o.inode == static_cast<uint64_t>(st.st_ino))
                 return;
-    entered_files.append({(uint64_t)st.st_dev, (uint64_t)st.st_ino});
+    entered_files.append(
+        {static_cast<uint64_t>(st.st_dev), static_cast<uint64_t>(st.st_ino)});
     /* OPTIMIZATION: the multiple-include guard; a file it skips was opened
        before, so an #import of it is recorded as if entered */
-    if (identified && guard_skips((uint64_t)st.st_dev, (uint64_t)st.st_ino)) {
+    if (identified && guard_skips(static_cast<uint64_t>(st.st_dev),
+                                  static_cast<uint64_t>(st.st_ino))) {
         if (kind == directive_kind::import)
-            once_files.append({(uint64_t)st.st_dev, (uint64_t)st.st_ino});
+            once_files.append({static_cast<uint64_t>(st.st_dev),
+                               static_cast<uint64_t>(st.st_ino)});
         return;
     }
     source_files::entry *file = files.open(path.data());
@@ -269,15 +274,17 @@ void preprocessor::directive_include(const preprocessing_token &name,
         return;
     }
     if (kind == directive_kind::import) /* [ext.clang]: included once */
-        once_files.append({(uint64_t)st.st_dev, (uint64_t)st.st_ino});
+        once_files.append({static_cast<uint64_t>(st.st_dev),
+                           static_cast<uint64_t>(st.st_ino)});
     file->system_header = system;
-    inclusions.append({file, directory, (uint32_t)conditionals.size(),
+    inclusions.append({file, directory,
+                       static_cast<uint32_t>(conditionals.size()),
                        name.location, system, false, preprocessing_token()});
     inclusion &entered = inclusions.back();
     if (identified)
         entered.guard_state = 1;
-    entered.device = (uint64_t)st.st_dev;
-    entered.inode = (uint64_t)st.st_ino;
+    entered.device = static_cast<uint64_t>(st.st_dev);
+    entered.inode = static_cast<uint64_t>(st.st_ino);
 }
 
 /*
@@ -332,7 +339,8 @@ void preprocessor::include_once()
 {
     struct stat st;
     if (stat_file(inclusions.back().file->name.c_str(), &st) == 0)
-        once_files.append({(uint64_t)st.st_dev, (uint64_t)st.st_ino});
+        once_files.append({static_cast<uint64_t>(st.st_dev),
+                           static_cast<uint64_t>(st.st_ino)});
 }
 
 } // namespace cplusplus

@@ -165,7 +165,7 @@ void c_lowering::psabi_call(const semantic_node &n, uint32_t call)
        and no parenthesis */
     owned_buffer word;
     analysis.token_spelling(n.at, word.get());
-    if (word.size() && ispunct((unsigned char)word.data()[0]) &&
+    if (word.size() && ispunct(static_cast<unsigned char>(word.data()[0])) &&
         word.data()[0] != '_' && !spelled(n.at, "(") && !spelled(n.at, "{") &&
         !spelled(n.at, "::")) {
         at = n.at;

@@ -80,7 +80,7 @@ uint32_t lexer::scan_ud_suffix(uint32_t at, preprocessing_token &token)
                 }
                 if (length == 3)
                     break;
-                suffix[length++] = (char)c.character;
+                suffix[length++] = static_cast<char>(c.character);
                 q += c.extent;
             }
         }

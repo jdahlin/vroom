@@ -109,7 +109,8 @@ void parser::report_fallback(token_index first,
     fprintf(stderr, "vcc: declaration at %s:%u:%u: %s%s%s%s at %u:%u `%.*s`\n",
             at.file_name, tokens.position(first).line,
             tokens.position(first).column, why, failed_with.expected, in_word,
-            in, at.line, at.column, (int)spelling.size(), spelling.data());
+            in, at.line, at.column, static_cast<int>(spelling.size()),
+            spelling.data());
 }
 
 /*
@@ -2015,11 +2016,11 @@ analysis_result semantic_analysis::declare_with_initializer(
        and used there) */
     uint64_t qualified_others = others;
     if (!is_function_type && !s.typedef_ && m.qualifier)
-        qualified_others &= ~uint64_t(gnu_section | gnu_used);
+        qualified_others &= ~(gnu_section | gnu_used);
     /* (noreturn repeated on a member function's definition:
        partition_alloc's [[noreturn]] void C::f()) */
     if (is_function_type && m.qualifier)
-        qualified_others &= ~uint64_t(gnu_noreturn);
+        qualified_others &= ~static_cast<uint64_t>(gnu_noreturn);
     /* [dcl.align]/6: the defining declaration of a variable may have an
        alignment its other declarations have not (partition_alloc's static
        member); [ext:gnu_attributes] visibility on the definition of a

@@ -46,7 +46,7 @@ bool dump_request_parse(const char *list, dump_request &r, const char **bad)
         const char *comma = strchr(s, ',');
         size_t n = strlen(s);
         if (comma)
-            n = size_t(comma - s);
+            n = static_cast<size_t>(comma - s);
         bool found = false;
         for (size_t i = 0; i < dump_description_count; i++)
             if (strlen(dump_descriptions[i].name) == n &&

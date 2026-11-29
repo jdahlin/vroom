@@ -77,10 +77,10 @@ uint64_t integer_wrap(const implementation_defined_behavior &behavior,
     unsigned width = fundamental_type_width(behavior, t);
     uint64_t bits = static_cast<uint64_t>(v);
     if (width < 64)
-        bits &= (uint64_t(1) << width) - 1;
+        bits &= (static_cast<uint64_t>(1) << width) - 1;
     if (fundamental_type_is_signed(behavior, t) && width < 64 &&
         (bits >> (width - 1)) & 1)
-        bits |= ~((uint64_t(1) << width) - 1);
+        bits |= ~((static_cast<uint64_t>(1) << width) - 1);
     return bits;
 }
 
@@ -147,8 +147,9 @@ uint32_t float_storage_bits(uint64_t kept)
     const uint64_t exponent = UINT64_C(0x7ff) << 52;
     const uint64_t fraction = (UINT64_C(1) << 52) - 1;
     if ((kept & exponent) == exponent && (kept & fraction))
-        return ((uint32_t)(kept >> 32) & UINT32_C(0x80000000)) |
-               UINT32_C(0x7f800000) | (uint32_t)((kept & fraction) >> 29);
+        return (static_cast<uint32_t>(kept >> 32) & UINT32_C(0x80000000)) |
+               UINT32_C(0x7f800000) |
+               static_cast<uint32_t>((kept & fraction) >> 29);
     float f = static_cast<float>(floating_value(kept));
     uint32_t bits;
     memcpy(&bits, &f, sizeof bits);

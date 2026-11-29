@@ -128,7 +128,7 @@ inline uint32_t lex_search(lex_stop kind, const unsigned char *p, uint32_t at)
     for (;; at += 16) {
         uint64_t m = lex_neon_nibbles(lex_neon_stops(kind, vld1q_u8(p + at)));
         if (m)
-            return at + (uint32_t)(__builtin_ctzll(m) >> 2);
+            return at + static_cast<uint32_t>(__builtin_ctzll(m) >> 2);
     }
 }
 #elif CPLUSPLUS_LEX_AVX512
@@ -157,7 +157,7 @@ inline uint64_t lex_avx512_stops(lex_stop kind, __m512i v)
     case lex_stop::blank:
         return ~(eq(' ') | eq('\t'));
     }
-    return ~(uint64_t)0;
+    return ~uint64_t{0};
 }
 
 inline uint32_t lex_search(lex_stop kind, const unsigned char *p, uint32_t at)
@@ -165,30 +165,32 @@ inline uint32_t lex_search(lex_stop kind, const unsigned char *p, uint32_t at)
     for (;; at += 64) {
         uint64_t m = lex_avx512_stops(kind, _mm512_loadu_si512(p + at));
         if (m)
-            return at + (uint32_t)__builtin_ctzll(m);
+            return at + static_cast<uint32_t>(__builtin_ctzll(m));
     }
 }
 #elif CPLUSPLUS_LEX_AVX2 || CPLUSPLUS_LEX_SSE2
 #if CPLUSPLUS_LEX_AVX2
 typedef __m256i lex_vector;
 constexpr uint32_t lex_vector_bytes = 32;
-#define LEX_SET1(c) _mm256_set1_epi8((char)(c))
+#define LEX_SET1(c) _mm256_set1_epi8(static_cast<char>(c))
 #define LEX_EQ(a, b) _mm256_cmpeq_epi8(a, b)
 #define LEX_OR(a, b) _mm256_or_si256(a, b)
 #define LEX_SUB(a, b) _mm256_sub_epi8(a, b)
 #define LEX_MIN(a, b) _mm256_min_epu8(a, b)
-#define LEX_LOAD(p) _mm256_loadu_si256((const __m256i *)(p))
-#define LEX_MASK(m) (uint32_t)_mm256_movemask_epi8(m)
+/* reinterpret_cast: the unaligned load reads the bytes as bytes */
+#define LEX_LOAD(p) _mm256_loadu_si256(reinterpret_cast<const __m256i *>(p))
+#define LEX_MASK(m) static_cast<uint32_t>(_mm256_movemask_epi8(m))
 #else
 typedef __m128i lex_vector;
 constexpr uint32_t lex_vector_bytes = 16;
-#define LEX_SET1(c) _mm_set1_epi8((char)(c))
+#define LEX_SET1(c) _mm_set1_epi8(static_cast<char>(c))
 #define LEX_EQ(a, b) _mm_cmpeq_epi8(a, b)
 #define LEX_OR(a, b) _mm_or_si128(a, b)
 #define LEX_SUB(a, b) _mm_sub_epi8(a, b)
 #define LEX_MIN(a, b) _mm_min_epu8(a, b)
-#define LEX_LOAD(p) _mm_loadu_si128((const __m128i *)(p))
-#define LEX_MASK(m) (uint32_t)_mm_movemask_epi8(m)
+/* reinterpret_cast: the unaligned load reads the bytes as bytes */
+#define LEX_LOAD(p) _mm_loadu_si128(reinterpret_cast<const __m128i *>(p))
+#define LEX_MASK(m) static_cast<uint32_t>(_mm_movemask_epi8(m))
 #endif
 
 /* the bytes a search stops at, as a bit mask (identifier and blank: the
@@ -226,7 +228,7 @@ inline uint32_t lex_x86_stops(lex_stop kind, lex_vector v)
         return ~LEX_MASK(
             LEX_OR(LEX_EQ(v, LEX_SET1(' ')), LEX_EQ(v, LEX_SET1('\t'))));
     }
-    return ~(uint32_t)0;
+    return ~uint32_t{0};
 }
 
 inline uint32_t lex_search(lex_stop kind, const unsigned char *p, uint32_t at)
@@ -236,7 +238,7 @@ inline uint32_t lex_search(lex_stop kind, const unsigned char *p, uint32_t at)
         if (lex_vector_bytes == 16)
             m &= 0xffff;
         if (m)
-            return at + (uint32_t)__builtin_ctz(m);
+            return at + static_cast<uint32_t>(__builtin_ctz(m));
     }
 }
 #undef LEX_SET1

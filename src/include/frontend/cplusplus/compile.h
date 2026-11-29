@@ -7,8 +7,7 @@
  * code generator.  The interface is C's, so that the driver needs no C++
  * type; only a C++-hosted build (VCC_LANG=c++) has the front end.
  */
-#include "frontend/c/cc.h"
-#include "frontend/pp/pp.h"
+#include "frontend/cplusplus/c-front-end.h"
 
 #ifdef __cplusplus
 extern "C" {

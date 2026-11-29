@@ -23,7 +23,7 @@
 #include <string.h>
 
 #include "common/asan.h"
-#include "common/buffer.h"
+#include "frontend/cplusplus/c-headers.h"
 #include "common/fail.h"
 
 namespace cplusplus

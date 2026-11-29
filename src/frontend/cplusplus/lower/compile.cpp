@@ -109,10 +109,11 @@ static void compile_predefines(const cplusplus_compile_options *o,
            line's -D, -U and -include in "<command line>", as clang
            reports their places */
         if (!own && s < builtin_end)
-            memcpy(pp.built_in.extend(size_t(next - s)), s, size_t(next - s));
+            memcpy(pp.built_in.extend(static_cast<size_t>(next - s)), s,
+                   static_cast<size_t>(next - s));
         else if (!own)
-            memcpy(pp.command_line.extend(size_t(next - s)), s,
-                   size_t(next - s));
+            memcpy(pp.command_line.extend(static_cast<size_t>(next - s)), s,
+                   static_cast<size_t>(next - s));
         s = next;
     }
 }
@@ -186,8 +187,8 @@ static void report_failure(int fd, token_stream &tokens,
         owned_buffer spelling;
         tokens.spelling(why.parse_at, spelling.get());
         dprintf(fd, "%s:%u:%u: note: the parser stopped at '%.*s': ",
-                stop.file_name, stop.line, stop.column, (int)spelling.size(),
-                spelling.data());
+                stop.file_name, stop.line, stop.column,
+                static_cast<int>(spelling.size()), spelling.data());
         if (why.later_step)
             dprintf(fd, "grammar it does not parse yet");
         else
@@ -369,7 +370,8 @@ static bool compile_arguments(const cplusplus_compile_options *o,
         else if (!strcmp(a, "-fcxx-debug-fallbacks"))
             r.debug_fallbacks = true;
         else if (!strncmp(a, "-fcxx-speculation-limit=", 24))
-            r.speculation_limit = (uint32_t)strtoul(a + 24, nullptr, 10);
+            r.speculation_limit =
+                static_cast<uint32_t>(strtoul(a + 24, nullptr, 10));
         else if (!strncmp(a, "-fcxx-", 6)) {
             dprintf(o->errfd, "vcc: error: unknown argument: '%s'\n", a);
             return false;
@@ -426,7 +428,7 @@ static bool compile_write(int fd, const owned_buffer &b)
         if (k <= 0)
             return false;
         s += k;
-        n -= size_t(k);
+        n -= static_cast<size_t>(k);
     }
     return true;
 }

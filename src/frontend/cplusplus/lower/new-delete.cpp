@@ -171,8 +171,7 @@ uint32_t c_lowering::new_array(const semantic_node &n, ast_qualified_type t)
     if (target_id == PP_DARWIN && n.value)
         /* Apple's arm64 cookie has the element size too */
         return fail("an array cookie of Apple's arm64 ABI", n.at);
-    ast_qualified_type size =
-        AST_QUALIFIED_TYPE_UNQUALIFIED(type(node(n.d).type, n.at));
+    ast_qualified_type size = ast_unqualified_type(type(node(n.d).type, n.at));
     ast_qualified_type bytes =
         pointer_to(ast_builder_type_basic(AST_TYPE_CHAR));
     qualified_type element = record(n.type).operand;
@@ -307,7 +306,7 @@ uint32_t c_lowering::array_size(const semantic_node &n)
 {
     if (n.value == 1 && !n.d)
         return expression(n.a);
-    ast_qualified_type t = AST_QUALIFIED_TYPE_UNQUALIFIED(type(n.type, n.at));
+    ast_qualified_type t = ast_unqualified_type(type(n.type, n.at));
     owned_array<uint32_t> items;
     uint32_t symbol = held_value(n.a, t, items);
     if (!symbol)

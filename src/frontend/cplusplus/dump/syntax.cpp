@@ -50,8 +50,9 @@ bool dump_parsing_selftest(vbuffer *out)
                 text[random() % n] = 0;
             for (int k = 0; k < 5; k++)
                 for (uint32_t at = 0; at <= n; at += 1 + random() % 5)
-                    same &= lex_search((lex_stop)k, text, at) ==
-                            lex_search_scalar((lex_stop)k, text, at);
+                    same &=
+                        lex_search(static_cast<lex_stop>(k), text, at) ==
+                        lex_search_scalar(static_cast<lex_stop>(k), text, at);
         }
         ok &= parsing_check(out, same, "simd-search.h searches = scalar");
     }
@@ -441,11 +442,14 @@ void dump_parsing(const dump_request &r, const syntax_tree &tree,
             "tokens %llu\nnodes %llu\ntentative-parses %llu\nrewinds %llu\n"
             "rewound-tokens %llu\nlookups %llu\nunparsed %llu\n"
             "erroneous %llu\n",
-            (unsigned long long)s.tokens, (unsigned long long)s.nodes,
-            (unsigned long long)s.tentative_parses,
-            (unsigned long long)s.rewinds, (unsigned long long)s.rewound_tokens,
-            (unsigned long long)s.lookups, (unsigned long long)s.unparsed,
-            (unsigned long long)s.erroneous);
+            static_cast<unsigned long long>(s.tokens),
+            static_cast<unsigned long long>(s.nodes),
+            static_cast<unsigned long long>(s.tentative_parses),
+            static_cast<unsigned long long>(s.rewinds),
+            static_cast<unsigned long long>(s.rewound_tokens),
+            static_cast<unsigned long long>(s.lookups),
+            static_cast<unsigned long long>(s.unparsed),
+            static_cast<unsigned long long>(s.erroneous));
     }
 }
 

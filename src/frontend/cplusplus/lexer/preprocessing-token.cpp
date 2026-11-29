@@ -75,7 +75,7 @@ static bool find_literal_start(const lexer &l, uint32_t at,
         letters[i] = 0;
         positions[i] = p;
         if (t.extent) {
-            letters[i] = (char)t.character;
+            letters[i] = static_cast<char>(t.character);
             /* where the character itself is: after any splices before it
                (a quote is never a trigraph) */
             positions[i] = p + t.extent - 1;
@@ -104,7 +104,8 @@ static bool find_literal_start(const lexer &l, uint32_t at,
     if (letters[i] == '\'' && prefix == encoding_prefix::u8 &&
         !l.behavior.has(language_feature::utf8_character_literals))
         return false;
-    *start = {prefix, raw, (unsigned char)letters[i], positions[i]};
+    *start = {prefix, raw, static_cast<unsigned char>(letters[i]),
+              positions[i]};
     return true;
 }
 
@@ -320,7 +321,7 @@ preprocessing_token lexer::lex(bool header_name_permitted)
             end = start + ucn;
             scan_universal_character_name(start, &code_point, true);
             if (code_point >= 0x20 && code_point < 0x7F) {
-                char basic = (char)code_point;
+                char basic = static_cast<char>(code_point);
                 diagnostics
                     .issue(diagnostic_id::err_ucn_escape_basic_scs, start)
                     .text(&basic, 1);

@@ -47,10 +47,10 @@ void preprocessor::expand_argument(argument &a,
     push_tokens(tokens.data() + a.begin, a.end - a.begin, -1, true);
     bool saved_flags = pending_flags;
     pending_flags = false;
-    a.expanded_begin = (int32_t)tokens.size();
+    a.expanded_begin = static_cast<int32_t>(tokens.size());
     for (preprocessing_token t; read_expanded(t);)
         tokens.append(t);
-    a.expanded_end = (int32_t)tokens.size();
+    a.expanded_end = static_cast<int32_t>(tokens.size());
     pending_flags = saved_flags;
     while (contexts.size() > depth)
         pop_context();
@@ -255,8 +255,8 @@ void preprocessor::substitute_range(substitution &s, uint32_t i,
                 }
             } else {
                 expand_argument(a, s.tokens);
-                begin = (uint32_t)a.expanded_begin;
-                end = (uint32_t)a.expanded_end;
+                begin = static_cast<uint32_t>(a.expanded_begin);
+                end = static_cast<uint32_t>(a.expanded_end);
             }
             emit(s, s.tokens.data() + begin, end - begin, out);
             i++;

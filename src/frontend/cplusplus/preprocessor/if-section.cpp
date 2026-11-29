@@ -52,7 +52,7 @@ struct preprocessor::value {
     preprocessing_token identifier_token;
     bool negative() const
     {
-        return !is_unsigned && (int64_t)bits < 0;
+        return !is_unsigned && static_cast<int64_t>(bits) < 0;
     }
 };
 
@@ -311,7 +311,7 @@ static bool evaluate_value(preprocessor &p, preprocessor::expression_reader &r,
             if (!p.has_include(r, t, condition_word(p, t, "__has_include_next"),
                                &found))
                 return false;
-            v.bits = (uint64_t)found;
+            v.bits = static_cast<uint64_t>(found);
             r.advance();
             return true;
         }
@@ -463,8 +463,8 @@ static void converted_to_positive(preprocessor &p, int side,
                                   source_location at)
 {
     char text[64];
-    snprintf(text, sizeof text, "%lld to %llu", (long long)v.bits,
-             (unsigned long long)v.bits);
+    snprintf(text, sizeof text, "%lld to %llu", static_cast<long long>(v.bits),
+             static_cast<unsigned long long>(v.bits));
     p.diagnostics.issue(diagnostic_id::warn_pp_convert_to_positive, at)
         << side << text;
 }
@@ -535,7 +535,8 @@ static bool evaluate_binary(preprocessor &p, preprocessor::expression_reader &r,
         }
         uint64_t result = 0;
         bool overflow = false;
-        int64_t a = (int64_t)left.bits, b = (int64_t)right.bits;
+        int64_t a = static_cast<int64_t>(left.bits),
+                b = static_cast<int64_t>(right.bits);
         switch (o) {
         case op::PERCENT:
             if (right.bits == 0) {
@@ -549,7 +550,7 @@ static bool evaluate_binary(preprocessor &p, preprocessor::expression_reader &r,
             else if (b == -1)
                 result = 0; /* INT64_MIN % -1 overflows in C++ */
             else
-                result = (uint64_t)(a % b);
+                result = static_cast<uint64_t>(a % b);
             break;
         case op::SLASH:
             if (right.bits == 0) {
@@ -561,9 +562,9 @@ static bool evaluate_binary(preprocessor &p, preprocessor::expression_reader &r,
             } else if (is_unsigned)
                 result = left.bits / right.bits;
             else if (a == INT64_MIN && b == -1)
-                result = (uint64_t)a, overflow = true;
+                result = static_cast<uint64_t>(a), overflow = true;
             else
-                result = (uint64_t)(a / b);
+                result = static_cast<uint64_t>(a / b);
             break;
         case op::STAR:
             if (is_unsigned)
@@ -571,7 +572,7 @@ static bool evaluate_binary(preprocessor &p, preprocessor::expression_reader &r,
             else {
                 int64_t product;
                 overflow = __builtin_mul_overflow(a, b, &product);
-                result = (uint64_t)product;
+                result = static_cast<uint64_t>(product);
             }
             break;
         case op::LESS_LESS: {
@@ -606,7 +607,7 @@ static bool evaluate_binary(preprocessor &p, preprocessor::expression_reader &r,
             if (left.is_unsigned)
                 result = left.bits >> shift;
             else
-                result = (uint64_t)(a >> shift);
+                result = static_cast<uint64_t>(a >> shift);
             break;
         }
         case op::PLUS:
@@ -615,7 +616,7 @@ static bool evaluate_binary(preprocessor &p, preprocessor::expression_reader &r,
             else {
                 int64_t sum;
                 overflow = __builtin_add_overflow(a, b, &sum);
-                result = (uint64_t)sum;
+                result = static_cast<uint64_t>(sum);
             }
             break;
         case op::MINUS:
@@ -624,7 +625,7 @@ static bool evaluate_binary(preprocessor &p, preprocessor::expression_reader &r,
             else {
                 int64_t difference;
                 overflow = __builtin_sub_overflow(a, b, &difference);
-                result = (uint64_t)difference;
+                result = static_cast<uint64_t>(difference);
             }
             break;
         case op::LESS_EQUAL:
@@ -826,8 +827,8 @@ bool preprocessor::evaluate_defined_condition(const preprocessing_token &name,
         macros[static_cast<size_t>(m)].used = true;
     defined_condition_operand = operand; /* OPTIMIZATION: the guard */
     char name_text[16];
-    snprintf(name_text, sizeof name_text, "%.*s", (int)directive.size(),
-             directive.data());
+    snprintf(name_text, sizeof name_text, "%.*s",
+             static_cast<int>(directive.size()), directive.data());
     expect_end_of_directive(name_text);
     return (m >= 0) != negated;
 }
@@ -878,8 +879,8 @@ void preprocessor::directive_if(const preprocessing_token &name,
     if (in.guard_state == 1 && kind == directive_kind::ifndef &&
         defined_condition_operand >= 0 && condition) {
         in.guard_state = 2;
-        in.guard_name = (uint32_t)defined_condition_operand;
-        in.guard_conditional = (uint32_t)conditionals.size();
+        in.guard_name = static_cast<uint32_t>(defined_condition_operand);
+        in.guard_conditional = static_cast<uint32_t>(conditionals.size());
     } else if (in.guard_state == 1)
         in.guard_state = 4;
     conditionals.append({name.location, condition, false});
@@ -1148,8 +1149,8 @@ bool preprocessor::has_include(expression_reader &r,
     owned_buffer spelling;
     files.spelling(name, spelling.get());
     char name_text[24];
-    snprintf(name_text, sizeof name_text, "%.*s", (int)spelling.size(),
-             spelling.data());
+    snprintf(name_text, sizeof name_text, "%.*s",
+             static_cast<int>(spelling.size()), spelling.data());
     r.advance_unexpanded();
     if (!is_operator(r.token, preprocessing_op_or_punc::LEFT_PARENTHESIS)) {
         diagnostics.issue(diagnostic_id::err_pp_expected_after,
@@ -1323,7 +1324,8 @@ int64_t cpp_attribute_value(const implementation_defined_behavior &b,
         return 0;
     owned_buffer full;
     if (scope_length)
-        vbuffer_format_append(full.get(), "%.*s::", (int)scope_length, scope);
+        vbuffer_format_append(full.get(),
+                              "%.*s::", static_cast<int>(scope_length), scope);
     vbuffer_append(full.get(), name, length);
     return clang_cpp_attribute_value(b, full.data(), full.size(), false);
 }

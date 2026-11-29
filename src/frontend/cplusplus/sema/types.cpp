@@ -9,7 +9,7 @@
  * (qualified_type).
  */
 #include "../cplusplus-internal.h"
-#include "common/hash.h"
+#include "frontend/cplusplus/c-headers.h"
 #include "frontend/cplusplus/sema.h"
 #include "common/span.h"
 
@@ -175,7 +175,7 @@ type_index types::array_of_variable_bound(qualified_type element, uint32_t node)
     t.kind = type_kind::array;
     t.operand = element;
     t.bound_known = true;
-    t.bound = ~uint64_t(0);
+    t.bound = ~static_cast<uint64_t>(0);
     t.variable_bound = node;
     return intern(t, {});
 }

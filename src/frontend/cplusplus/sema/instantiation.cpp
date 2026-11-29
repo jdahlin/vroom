@@ -14,7 +14,7 @@
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "../template/declared-templates.h"
-#include "port/stack-guard.h"
+#include "frontend/cplusplus/c-headers.h"
 #include "common/span.h"
 
 namespace cplusplus

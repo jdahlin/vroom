@@ -30,7 +30,7 @@ static unsigned escape_digit_value(unsigned char h)
 {
     if (is_digit(h))
         return h - '0';
-    return (unsigned)((h | 32) - 'a' + 10);
+    return static_cast<unsigned>((h | 32) - 'a' + 10);
 }
 
 /* the largest value one code unit of an encoding holds */
@@ -65,8 +65,8 @@ lexer::c_char lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
     diagnostic_consumer &d = diagnostics;
     c_char c;
     size_t start = *i;
-    source_location here = at + (uint32_t)start;
-    unsigned char first = (unsigned char)s[start];
+    source_location here = at + static_cast<uint32_t>(start);
+    unsigned char first = static_cast<unsigned char>(s[start]);
 
     /* the rules for the character a universal-character-name designates
        ([lex.charset]/2), for \u, \U and \N alike */
@@ -86,7 +86,7 @@ lexer::c_char lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
            C++11; C++03 forbade it everywhere ($ @ ` are not basic). */
         if (value < 0xA0 && value != '$' && value != '@' && value != '`') {
             bool basic = value >= 0x20 && value < 0x7F;
-            char text = (char)value;
+            char text = static_cast<char>(value);
             if (!b.has(
                     language_feature::
                         universal_character_names_for_basic_characters_in_literals)) {
@@ -119,7 +119,7 @@ lexer::c_char lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
         uint32_t code_point;
         uint32_t length =
             decode_utf8(reinterpret_cast<const unsigned char *>(s + start),
-                        (uint32_t)(n - start), &code_point);
+                        static_cast<uint32_t>(n - start), &code_point);
         if (!length) {
             /* not UTF-8: the byte as it is, as clang (with a warning for an
                ordinary literal, an error otherwise) */
@@ -136,7 +136,7 @@ lexer::c_char lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
 
     unsigned char e = 0;
     if (start + 1 < n)
-        e = (unsigned char)s[start + 1];
+        e = static_cast<unsigned char>(s[start + 1]);
     *i = start + 2;
     switch (e) {
     /* [lex.ccon]/6, Table 9: simple-escape-sequence */
@@ -172,7 +172,7 @@ lexer::c_char lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
         /* "Escape sequences in which the character following the backslash
            is not listed in Table 9 are conditionally-supported": GNU's \e is
            ESC */
-        char text = (char)e;
+        char text = static_cast<char>(e);
         d.issue(diagnostic_id::ext_nonstandard_escape, here).text(&text, 1);
         c.value = 27;
         return c;
@@ -187,9 +187,10 @@ lexer::c_char lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
         bool delimited = e == 'u' && j < n && s[j] == '{';
         if (delimited)
             j++;
-        while (j < n && is_hexadecimal_digit((unsigned char)s[j]) &&
+        while (j < n &&
+               is_hexadecimal_digit(static_cast<unsigned char>(s[j])) &&
                (delimited || digits < want)) {
-            unsigned char h = (unsigned char)s[j++];
+            unsigned char h = static_cast<unsigned char>(s[j++]);
             if (value > 0x10FFFF)
                 value = 0x110000;
             else
@@ -216,7 +217,7 @@ lexer::c_char lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
                     << 0 << 0;
         } else if (digits != want) {
             /* "'\u' hex-quad": no hexadecimal-digit at all, or too few */
-            char kind = (char)e;
+            char kind = static_cast<char>(e);
             if (!digits)
                 d.issue(diagnostic_id::err_hex_escape_no_digits, here)
                     .text(&kind, 1);
@@ -262,7 +263,8 @@ lexer::c_char lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
         uint32_t value = code_point_of_unicode_name(s + j + 1, close - j - 1);
         if (value == UINT32_MAX) {
             /* at the name, after \N{ */
-            d.issue(diagnostic_id::err_invalid_ucn_name, at + (uint32_t)(j + 1))
+            d.issue(diagnostic_id::err_invalid_ucn_name,
+                    at + static_cast<uint32_t>(j + 1))
                 .text(s + j + 1, close - j - 1);
             c.error = true;
             return c;
@@ -296,7 +298,7 @@ lexer::c_char lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
         bool overflow = false;
         size_t digits = 0;
         for (; j < n; j++) {
-            unsigned char h = (unsigned char)s[j];
+            unsigned char h = static_cast<unsigned char>(s[j]);
             unsigned v;
             if (base == 16 && is_hexadecimal_digit(h))
                 v = escape_digit_value(h);
@@ -314,7 +316,7 @@ lexer::c_char lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
                 if (j < n)
                     bad = s[j];
                 d.issue(diagnostic_id::err_delimited_escape_invalid,
-                        at + (uint32_t)j)
+                        at + static_cast<uint32_t>(j))
                     .text(&bad, 1);
                 c.error = true;
                 *i = j;
@@ -342,10 +344,10 @@ lexer::c_char lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
            clang) for the others */
         if (overflow || value > largest_code_unit(b, prefix)) {
             d.issue(diagnostic_id::err_escape_too_large, here)
-                << (int)(base != 16);
+                << static_cast<int>(base != 16);
             c.error = true;
         }
-        c.value = (uint32_t)value;
+        c.value = static_cast<uint32_t>(value);
         return c;
     }
     default:
@@ -355,7 +357,7 @@ lexer::c_char lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
             size_t j = start + 1;
             uint32_t value = 0;
             for (int k = 0; k < 3 && j < n && s[j] >= '0' && s[j] <= '7'; k++)
-                value = value * 8 + (uint32_t)(s[j++] - '0');
+                value = value * 8 + static_cast<uint32_t>(s[j++] - '0');
             *i = j;
             if (value > largest_code_unit(b, prefix)) {
                 d.issue(diagnostic_id::err_escape_too_large, here) << 1;
@@ -366,7 +368,7 @@ lexer::c_char lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
         }
         /* [lex.ccon]/6: conditionally-supported; clang warns and takes the
            character itself */
-        char text = (char)e;
+        char text = static_cast<char>(e);
         d.issue(diagnostic_id::ext_unknown_escape, here).text(&text, 1);
         c.value = e;
         return c;
@@ -483,7 +485,8 @@ void lexer::convert_character_literal(const char *spelling, size_t length,
             if (multicharacter_too_long && !error)
                 diagnostics.issue(diagnostic_id::warn_char_constant_too_large,
                                   at);
-            add_value(out).value = (uint64_t)(int64_t)(int32_t)multicharacter;
+            add_value(out).value = static_cast<uint64_t>(
+                static_cast<int64_t>(static_cast<int32_t>(multicharacter)));
             out.value_known = !error;
             return;
         }
@@ -491,14 +494,15 @@ void lexer::convert_character_literal(const char *spelling, size_t length,
            c-chars is ill-formed", the same for UTF-16 and UTF-32; clang also
            for wide ones ([lex.ccon]/5 leaves them implementation-defined) */
         diagnostics.issue(diagnostic_id::err_multichar_character_literal, at)
-            << (int)(prefix != encoding_prefix::L);
+            << static_cast<int>(prefix != encoding_prefix::L);
         error = true;
     }
     uint64_t value = last;
     /* [basic.fundamental]/7: a plain char that is signed sign-extends */
     if (out.type == fundamental_type::char_ && behavior.plain_char_is_signed &&
         (value & 0x80))
-        value = (uint64_t)(int64_t)(int8_t)value;
+        value = static_cast<uint64_t>(
+            static_cast<int64_t>(static_cast<int8_t>(value)));
     add_value(out).value = value;
     out.value_known = !error;
 }

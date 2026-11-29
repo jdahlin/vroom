@@ -93,7 +93,7 @@ static bool write_type_claim_unqualified(const types &table, type_index t,
         return false;
     if (record.kind == type_kind::array && record.bound_known)
         vbuffer_format_append(out, ", (%llu)",
-                              (unsigned long long)record.bound);
+                              static_cast<unsigned long long>(record.bound));
     if (record.kind == type_kind::function) {
         vbuffer_string_append(out, "(");
         for (uint32_t i = 0; i < record.parameter_count; i++) {

@@ -86,7 +86,7 @@ bool group_reaches(const char *setting, size_t length, const char *group,
         const char *e = strchr(s, ' ');
         size_t n = strlen(s);
         if (e)
-            n = (size_t)(e - s);
+            n = static_cast<size_t>(e - s);
         if (group_reaches(s, n, group, depth + 1))
             return true;
         s += n + (e != nullptr);
@@ -215,7 +215,7 @@ diagnostic_message &diagnostic_message::text(const char *t, size_t length)
         size_t kept = length;
         if (kept > sizeof a.text)
             kept = sizeof a.text;
-        a.length = (uint8_t)kept;
+        a.length = static_cast<uint8_t>(kept);
         memcpy(a.text, t, a.length);
     }
     return *this;
@@ -241,7 +241,7 @@ bool diagnostic_consumer::map_group(const char *group,
 
 void diagnostic_consumer::push_mappings()
 {
-    mapping_pushes.append((uint32_t)mappings.size());
+    mapping_pushes.append(static_cast<uint32_t>(mappings.size()));
 }
 
 bool diagnostic_consumer::pop_mappings()
@@ -348,7 +348,7 @@ void append_alternative(const char *body, size_t length, int64_t n,
 void append_argument(const diagnostic_argument &a, vbuffer *out)
 {
     if (a.is_integer)
-        vbuffer_format_append(out, "%lld", (long long)a.integer);
+        vbuffer_format_append(out, "%lld", static_cast<long long>(a.integer));
     else
         vbuffer_append(out, a.text, a.length);
 }
@@ -375,7 +375,7 @@ static void format_into(const diagnostic_message &message, const char *f,
         const char *name = f;
         while ((*f >= 'a' && *f <= 'z') || (*f >= 'A' && *f <= 'Z'))
             f++;
-        size_t name_length = (size_t)(f - name);
+        size_t name_length = static_cast<size_t>(f - name);
         const char *body = nullptr;
         size_t body_length = 0;
         if (*f == '{') {
@@ -388,11 +388,11 @@ static void format_into(const diagnostic_message &message, const char *f,
                     depth--;
                 f++;
             }
-            body_length = (size_t)(f - body - 1);
+            body_length = static_cast<size_t>(f - body - 1);
         }
         unsigned index = 0;
         while (*f >= '0' && *f <= '9')
-            index = index * 10 + (unsigned)(*f++ - '0');
+            index = index * 10 + static_cast<unsigned>(*f++ - '0');
         if (index >= message.argument_count)
             continue;
         const diagnostic_argument &a = message.arguments[index];
@@ -406,15 +406,19 @@ static void format_into(const diagnostic_message &message, const char *f,
                 vbuffer_append(out, "s", 1);
         } else if (name_length == 6 && !memcmp(name, "plural", 6)) {
             /* {1:one|:other} */
-            const char *colon = (const char *)memchr(body, ':', body_length);
+            const char *colon =
+                static_cast<const char *>(memchr(body, ':', body_length));
             bool one =
                 colon && colon == body + 1 && body[0] == '1' && a.integer == 1;
-            const char *bar = (const char *)memchr(body, '|', body_length);
+            const char *bar =
+                static_cast<const char *>(memchr(body, '|', body_length));
             if (one && bar)
-                vbuffer_append(out, colon + 1, (size_t)(bar - colon - 1));
+                vbuffer_append(out, colon + 1,
+                               static_cast<size_t>(bar - colon - 1));
             else if (bar)
-                vbuffer_append(out, bar + 2,
-                               (size_t)(body + body_length - bar - 2));
+                vbuffer_append(
+                    out, bar + 2,
+                    static_cast<size_t>(body + body_length - bar - 2));
         } else
             append_argument(a, out);
     }

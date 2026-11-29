@@ -614,7 +614,8 @@ bool itanium_mangler::operator_name(const entity &x)
     /* the operator of the function's operand count, else the one row of
        its token (++, ->, (), [] whatever their count) */
     const struct type &function = analysis.type_table[x.type.unqualified()];
-    unsigned operands = function.parameter_count + unsigned(x.nonstatic_member);
+    unsigned operands =
+        function.parameter_count + static_cast<unsigned>(x.nonstatic_member);
     unsigned arity = 2;
     if (operands == 1)
         arity = 1;

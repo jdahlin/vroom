@@ -171,7 +171,7 @@ constness fold_binary(const implementation_defined_behavior &b,
         else
             r = static_cast<__int128>(static_cast<unsigned __int128>(p) *
                                           static_cast<unsigned __int128>(q) &
-                                      ~uint64_t(0));
+                                      ~static_cast<uint64_t>(0));
         break;
     case preprocessing_op_or_punc::SLASH:
     case preprocessing_op_or_punc::PERCENT:

@@ -184,7 +184,7 @@ uint32_t c_lowering::read_first(uint32_t n, reread &r, const char *what)
     uint32_t p = expression(n);
     if (!p)
         return 0;
-    r.type = AST_QUALIFIED_TYPE_UNQUALIFIED(type_of(p));
+    r.type = ast_unqualified_type(type_of(p));
     if (side_effect_free(p) || rereadable_member_pointer(n))
         return p;
     if (!collecting)

@@ -24,7 +24,7 @@ namespace cplusplus
 literal_value &lexer::add_value(token &out)
 {
     literal_value &v = values.append(literal_value());
-    out.value_index = (uint32_t)values.size();
+    out.value_index = static_cast<uint32_t>(values.size());
     return v;
 }
 
@@ -46,7 +46,7 @@ token lexer::convert(const preprocessing_token &pp)
             out.op_or_punc = op;
         } else if (k >= 0) {
             out.kind = token_kind::keyword;
-            out.keyword = (int16_t)k;
+            out.keyword = static_cast<int16_t>(k);
             /* [lex.bool]/1: "The Boolean literals are the keywords false and
                true."  [lex.nullptr]/1: "The pointer literal is the keyword
                nullptr." */
@@ -87,7 +87,8 @@ token lexer::convert(const preprocessing_token &pp)
             out.kind = token_kind::invalid;
         else if (a.ud_suffix) {
             out.literal = literal_kind::user_defined_literal;
-            out.preprocessing.ud_suffix_offset = (uint32_t)a.suffix_begin;
+            out.preprocessing.ud_suffix_offset =
+                static_cast<uint32_t>(a.suffix_begin);
         } else if (a.floating)
             convert_floating_point_literal(a, out);
         else

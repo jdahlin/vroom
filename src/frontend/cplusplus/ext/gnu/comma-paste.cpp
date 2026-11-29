@@ -21,7 +21,7 @@ uint32_t preprocessor::gnu_comma_paste(substitution &s, uint32_t at,
 {
     const macro_definition &m = s.m;
     /* the variable arguments' parameter is the last one (-1: no parameter) */
-    int32_t variable = (int32_t)m.parameter_count - 1;
+    int32_t variable = static_cast<int32_t>(m.parameter_count) - 1;
     /* x ## , ## __VA_ARGS__ with the variable arguments left out: x alone
        ([impl.clang]: the comma and both ## go) */
     if (m.variadic && s.variadic_elided && at + 3 < s.end &&

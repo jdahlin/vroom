@@ -380,9 +380,9 @@ uint32_t semantic_analysis::expression_node_make(uint32_t tag, uint64_t word,
         for (size_t i = 0; i < 64; i++)
             expression_node_slots[i] = 0;
     }
-    uint64_t h =
-        (word ^ (uint64_t)tag << 59 ^ (uint64_t)a << 29 ^ (uint64_t)b) *
-        0x9e3779b97f4a7c15ull;
+    uint64_t h = (word ^ static_cast<uint64_t>(tag) << 59 ^
+                  static_cast<uint64_t>(a) << 29 ^ static_cast<uint64_t>(b)) *
+                 0x9e3779b97f4a7c15ull;
     size_t mask = expression_node_slots.size() - 1;
     size_t i = (h >> 32) & mask;
     for (;; i = (i + 1) & mask) {
@@ -403,8 +403,9 @@ uint32_t semantic_analysis::expression_node_make(uint32_t tag, uint64_t word,
             expression_node_slots[j] = 0;
         for (uint32_t k = 1; k < expression_nodes.size(); k++) {
             const structure_node &n = expression_nodes[k];
-            uint64_t g = (n.word ^ (uint64_t)n.tag << 59 ^ (uint64_t)n.a << 29 ^
-                          (uint64_t)n.b) *
+            uint64_t g = (n.word ^ static_cast<uint64_t>(n.tag) << 59 ^
+                          static_cast<uint64_t>(n.a) << 29 ^
+                          static_cast<uint64_t>(n.b)) *
                          0x9e3779b97f4a7c15ull;
             size_t j = (g >> 32) & (grown - 1);
             while (expression_node_slots[j])
@@ -473,7 +474,8 @@ uint32_t semantic_analysis::expression_structure(SyntaxElement e)
         for (uint32_t i = n.size(); i-- > 0;)
             children = expression_node_make(
                 tag_children, 0, expression_structure(n[i]), children);
-        return expression_node_make(tag_node, (uint64_t)n.kind(), children, 0);
+        return expression_node_make(tag_node, static_cast<uint64_t>(n.kind()),
+                                    children, 0);
     }
     token_index t = e.token();
     const token &k = tokens[t];
@@ -507,14 +509,16 @@ uint32_t semantic_analysis::expression_structure(SyntaxElement e)
         else if (k.literal == literal_kind::string_literal ||
                  k.literal == literal_kind::user_defined_literal)
             floating = expression_node_make(tag_token, t.index(), 0, 0);
-        return expression_node_make(tag_literal + (uint32_t)k.literal, v.value,
-                                    (uint32_t)k.type, floating);
+        return expression_node_make(
+            tag_literal + static_cast<uint32_t>(k.literal), v.value,
+            static_cast<uint32_t>(k.type), floating);
     }
-    return expression_node_make(tag_token,
-                                (uint64_t)k.kind << 48 |
-                                    (uint64_t)(uint16_t)k.keyword << 24 |
-                                    (uint64_t)k.op_or_punc,
-                                0, 0);
+    return expression_node_make(
+        tag_token,
+        static_cast<uint64_t>(k.kind) << 48 |
+            static_cast<uint64_t>(static_cast<uint16_t>(k.keyword)) << 24 |
+            static_cast<uint64_t>(k.op_or_punc),
+        0, 0);
 }
 
 /*
@@ -657,8 +661,8 @@ analysis_result semantic_analysis::array(SyntaxRef at, SyntaxElement bound,
         VTRY_SET(r, extension_used(diagnostic_id::sema_zero_length_array,
                                    at.first_token()));
     }
-    type = qualified_type::make(type_table.array_of(type, uint64_t(value)),
-                                cv_none);
+    type = qualified_type::make(
+        type_table.array_of(type, static_cast<uint64_t>(value)), cv_none);
     return analysis_result::well_formed;
 }
 

@@ -8,7 +8,7 @@
  * the order they appeared.
  */
 #include "../cplusplus-internal.h"
-#include "common/hash.h"
+#include "frontend/cplusplus/c-headers.h"
 #include "frontend/cplusplus/sema.h"
 
 namespace cplusplus

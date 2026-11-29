@@ -158,7 +158,8 @@ int preprocessor::parse_embed_parameters(const preprocessing_token *t, size_t n,
                 return -1;
             if (negative) {
                 char text[24];
-                snprintf(text, sizeof text, "%lld", (long long)value);
+                snprintf(text, sizeof text, "%lld",
+                         static_cast<long long>(value));
                 (diagnostics.issue(diagnostic_id::err_requires_positive_value,
                                    inside[0].location)
                  << text)
@@ -193,7 +194,8 @@ bool preprocessor::find_embed(const char *name, size_t length, bool angled,
         return true;
     for (const char *d : options.embed_directories) {
         path.clear();
-        vbuffer_format_append(path.get(), "%s/%.*s", d, (int)length, name);
+        vbuffer_format_append(path.get(), "%s/%.*s", d,
+                              static_cast<int>(length), name);
         vbuffer_append(path.get(), "", 1);
         struct stat st;
         if (stat_file(path.data(), &st) == 0)
@@ -209,7 +211,7 @@ bool preprocessor::embedded_size(const char *path, const embed_parameters &p,
     struct stat st;
     if (stat_file(path, &st) != 0)
         return false;
-    uint64_t n = (uint64_t)st.st_size;
+    uint64_t n = static_cast<uint64_t>(st.st_size);
     if (p.offset < n)
         n -= p.offset;
     else
@@ -331,7 +333,7 @@ void preprocessor::clang_embed_directive(const preprocessing_token &name)
         owned_buffer text;
         owned_buffer storage;
         FILE *f = fopen(files.on_disk(path.data(), storage), "rb");
-        if (f && fseek(f, (long)p.offset, SEEK_SET) == 0) {
+        if (f && fseek(f, static_cast<long>(p.offset), SEEK_SET) == 0) {
             for (uint64_t i = 0; i < size; i++) {
                 int c = fgetc(f);
                 if (c == EOF)

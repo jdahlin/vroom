@@ -515,8 +515,8 @@ bool semantic_analysis::deduce_conversion_templates(
                (json's `get<T>()` detection converts to T again) is
                being substituted: no candidate, as the recursion cannot
                end otherwise */
-            const uint64_t key =
-                (uint64_t(g.number()) << 32) | dest.unqualified().index();
+            const uint64_t key = (static_cast<uint64_t>(g.number()) << 32) |
+                                 dest.unqualified().index();
             bool busy = false;
             for (uint64_t a : defaulting_conversions)
                 if (a == key)

@@ -7,7 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "frontend/builtin-fold.h"
+#include "frontend/cplusplus/c-builtin-fold.h"
 
 namespace cplusplus
 {

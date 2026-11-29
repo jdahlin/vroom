@@ -198,8 +198,7 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                 gnu_attributes hints;
                 VTRY(a, gnu_attribute_specifier(inner[i], hints));
                 without = hints.flags &&
-                          !(hints.flags &
-                            ~uint64_t(gnu_noinline | gnu_always_inline));
+                          !(hints.flags & ~(gnu_noinline | gnu_always_inline));
             }
         } else
             without = attributes_without_effect(inner[i]);

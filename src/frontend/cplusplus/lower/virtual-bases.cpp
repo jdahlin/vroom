@@ -242,8 +242,8 @@ uint32_t c_lowering::null_checked_offset(const semantic_node &n, int64_t offset,
     uint32_t null =
         cast(ast_builder_integer(c, ast_builder_type_basic(AST_TYPE_INT), 0), t,
              AST_CAST_NULL_POINTER);
-    return make(AST_NODE_CONDITIONAL, AST_QUALIFIED_TYPE_UNQUALIFIED(t),
-                truth(p), offset_pointer(again, offset, t), null, 0, 0);
+    return make(AST_NODE_CONDITIONAL, ast_unqualified_type(t), truth(p),
+                offset_pointer(again, offset, t), null, 0, 0);
 }
 
 uint32_t c_lowering::offset_pointer(uint32_t p, int64_t offset,
@@ -419,7 +419,7 @@ bool c_lowering::thunk_body(const thunk_record &r, token_index at)
             ast_builder_node(c, AST_NODE_RETURN, void_type, value, 0, 0, 0, 0);
         ast_builder_symbol_flags_add(c, r.symbol, AST_SYMBOL_FLAG_NOINLINE);
     } else if (record(ft.operand).kind == type_kind::fundamental &&
-               AST_QUALIFIED_TYPE_UNQUALIFIED(result) == void_type)
+               ast_unqualified_type(result) == void_type)
         statement_node = c_statement(c, call);
     else
         statement_node =
@@ -479,7 +479,7 @@ bool c_lowering::deleting_destructor(entity_index e, token_index at,
                         AST_CAST_POINTER_TO_POINTER);
     if (d->deallocation_sized) {
         arguments[1] = ast_builder_integer(
-            c, AST_QUALIFIED_TYPE_UNQUALIFIED(parameter_type(types[1], at)),
+            c, ast_unqualified_type(parameter_type(types[1], at)),
             static_cast<int64_t>(analysis.entity_table[k].details().size));
         count = 2;
     }

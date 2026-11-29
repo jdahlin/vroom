@@ -43,13 +43,17 @@ bool itanium_mangler::expression_of_structure(uint32_t s)
         template_param(word);
         return true;
     }
-    if (tag == sa::tag_literal + (uint32_t)literal_kind::integer_literal ||
-        tag == sa::tag_literal + (uint32_t)literal_kind::character_literal ||
-        tag == sa::tag_literal + (uint32_t)literal_kind::boolean_literal) {
+    if (tag == sa::tag_literal +
+                   static_cast<uint32_t>(literal_kind::integer_literal) ||
+        tag == sa::tag_literal +
+                   static_cast<uint32_t>(literal_kind::character_literal) ||
+        tag == sa::tag_literal +
+                   static_cast<uint32_t>(literal_kind::boolean_literal)) {
         return expr_primary_value(static_cast<fundamental_type>(a), false,
                                   word);
     }
-    if (tag == sa::tag_literal + (uint32_t)literal_kind::pointer_literal) {
+    if (tag == sa::tag_literal +
+                   static_cast<uint32_t>(literal_kind::pointer_literal)) {
         /* [abi:mangling.literal]: nullptr is its type alone */
         expr_primary_nullptr();
         return true;
