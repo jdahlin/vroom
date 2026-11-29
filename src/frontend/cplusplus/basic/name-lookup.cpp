@@ -1271,6 +1271,11 @@ analysis_result semantic_analysis::nested_name_specifier(NestedNameSpecifier n,
                 entity_index done = e;
                 VTRY(dr, define_class_outside(n, record - 1, done));
             }
+            /* (a member class of a specialization naming the class being
+               defined, base<D>::result in D: deferred with it, needed
+               here) */
+            if (!entity_table[e].defined && !entity_table[e].details().size)
+                define_deferred_member_class(e, true);
         }
         const entity &x = entity_table[e];
         if (x.kind == entity_kind::class_type) {

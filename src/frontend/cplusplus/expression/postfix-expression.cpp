@@ -3089,6 +3089,21 @@ analysis_result semantic_analysis::template_call(
             for (entity_index o = d; o;
                  o = entity_table[o].details().next_overload)
                 others.append(o);
+    /* ([namespace.udir]/6: where lookup found the template first, those
+       of a using-directive's namespace, an unnamed one's, are overloads
+       with it) */
+    if (!template_id && !qualified && directed.empty()) {
+        owned_array<entity_index> declared;
+        size_t uses_before = name_uses.size();
+        collected_names = &declared;
+        lookup_unqualified(tokens.identifier(name), lookup_filter::any);
+        collected_names = nullptr;
+        name_uses.resize(uses_before);
+        for (entity_index d : declared)
+            if (entity_table[d].kind == entity_kind::function &&
+                is_namespace(entity_table[d].enclosing))
+                others.append(d);
+    }
     /* [basic.lookup.argdep]/3: the non-template functions argument-dependent
        lookup found are candidates too, every overload of each */
     if (!template_id)

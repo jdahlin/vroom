@@ -1198,6 +1198,14 @@ analysis_result semantic_analysis::qualified_template_id(SyntaxRef n,
         if (!function_templates[t2].friend_declaration)
             found_templates.append(t2);
     group = static_cast<owned_array<template_ref> &&>(found_templates);
+    /* [temp.deduct]/8: a class with no member of the name (T::template
+       f<T> in a requires-expression) */
+    if (group.empty() && !x.ambiguous && !x.unknown && !x.entity &&
+        !x.unknown_entity)
+        return ill_formed(n,
+                          "a qualified name shall name a member of the class "
+                          "its nested-name-specifier nominates",
+                          "class.qual");
     if (group.size() != 1)
         return not_supported_because(
             n, "over.over",

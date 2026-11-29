@@ -1142,6 +1142,20 @@ analysis_result semantic_analysis::deduce_from_call(
                 fpack = i;
                 break;
             }
+    /* [temp.variadic]/5: the pattern of the function parameter pack says
+       which template parameter pack it expands, which need not be the
+       first (template<class... T, class... A> f(L<T...> *, A...)) */
+    if (fixed != parameter_count) {
+        qualified_type pattern =
+            type_table[parameters[fixed].unqualified()].operand;
+        for (uint32_t i = ft.parameter_count; i > first_deducible; i--)
+            if (template_parameter_is_pack(ft.first_parameter + i - 1) &&
+                depends_on_parameter_from(pattern, i - 1) &&
+                !depends_on_parameter_from(pattern, i)) {
+                fpack = i - 1;
+                break;
+            }
+    }
     owned_array<template_argument> elements;
     if (f.variadic && count > fixed)
         count = fixed;
@@ -1257,7 +1271,12 @@ analysis_result semantic_analysis::deduce_from_call(
         owned_array<template_argument> one;
         owned_array<bool> one_set;
         for (uint32_t k = 0; k < values.size(); k++) {
-            one.append(values[k]);
+            /* (what another parameter deduced for the pack is not this
+               element's: compared as a whole below) */
+            if (k == fpack)
+                one.append(template_argument());
+            else
+                one.append(values[k]);
             one_set.append(set[k] && k != fpack);
         }
         if (fpack >= one.size())

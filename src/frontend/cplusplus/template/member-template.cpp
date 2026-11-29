@@ -255,6 +255,20 @@ analysis_result semantic_analysis::member_function_template(
                                    copy.details().member_templates);
             copy.set(&entity_details::member_templates, held);
             entity_table[shadow] = copy;
+            /* each of the base's overloads, not only the first */
+            owned_array<entity_index> rest;
+            overload_set(entity_table[prior].details().next_overload, rest);
+            entity_index last = shadow;
+            for (entity_index introduced : rest) {
+                entity other = entity_table[introduced];
+                other.set(&entity_details::next_overload, 0);
+                other.set(&entity_details::using_shadow_of, introduced);
+                entity_index copied = entity_table.make(entity_kind::function,
+                                                        name, other.enclosing);
+                entity_table[copied] = other;
+                entity_table[last].set(&entity_details::next_overload, copied);
+                last = copied;
+            }
             entity_table.bind(c, name, shadow);
             prior = held;
         } else if (member_function_template_of(prior)) {
