@@ -3691,7 +3691,7 @@ semantic_analysis::static_member_initializer(SyntaxRef declarator,
         s.constexpr_ &&
         (record.kind == type_kind::class_type ||
          record.kind == type_kind::array || record.kind == type_kind::pointer);
-    /* std::nullptr_t, a scalar type ([basic.types.general]/9) */
+    /* std::nullptr_t, a scalar type ([basic.types]/9) */
     const bool constexpr_null =
         s.constexpr_ && fundamental_of(type) == fundamental_type::std_nullptr_t;
     const bool constexpr_reference =
