@@ -253,8 +253,12 @@ analysis_result semantic_analysis::member_access(token_index at, entity_index e,
        object member function is its first argument: bound as one's
        object is, the call turns it into the argument (call_candidates) */
     bool explicit_object = x.kind == entity_kind::function && x.explicit_object;
+    /* [over.call.func]: a set of static member functions alone, called
+       through an object, is resolved like a mixed one */
+    bool static_set = x.kind == entity_kind::function &&
+                      x.details().next_overload && at == overloaded_callee;
     if (x.kind == entity_kind::function &&
-        (x.nonstatic_member || mixed_set || explicit_object)) {
+        (x.nonstatic_member || mixed_set || explicit_object || static_set)) {
         /* [expr.ref]/6.3.2: "Otherwise, if E1.E2 refers to a non-static
            member function and the type of E2 is "function of
            parameter-type-list cv ref-qualifier_opt returning T", then
