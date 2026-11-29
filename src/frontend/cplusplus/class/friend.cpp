@@ -261,10 +261,31 @@ analysis_result semantic_analysis::friend_type(entity_index c, SyntaxRef n,
         return friend_elaborated_class(c, n, elaborated);
     /* friend simple-type-specifier ; or friend typename-specifier ;: the
        type is analysed as any decl-specifier-seq's */
+    /* [temp.inst]/1: a specialization named as a friend (friend X<E>;
+       friend N::X<E>;) is not instantiated, nothing requiring it to be
+       complete (V8's friend ObjectTraits<ExternalString>, explicitly
+       specialized after the class) */
+    SyntaxElement id = {};
+    for (SyntaxElement x : seq.elements()) {
+        if (x.is(syntax_kind::simple_template_id))
+            id = x;
+        else if (x.is(syntax_kind::simple_type_specifier))
+            for (SyntaxElement part : x.elements())
+                if (part.is(syntax_kind::simple_template_id))
+                    id = part;
+    }
     specified s;
     bool outer = friend_allowed;
     friend_allowed = true;
+    uint32_t outer_naming = naming_friend;
+    if (id && id[0].is_token()) {
+        naming_friend = tokens.identifier(id[0].token());
+        declaring_specializations++;
+    }
     analysis_result r = decl_specifier_seq(seq, s, false);
+    if (id && id[0].is_token())
+        declaring_specializations--;
+    naming_friend = outer_naming;
     friend_allowed = outer;
     if (r != analysis_result::well_formed)
         return r;
