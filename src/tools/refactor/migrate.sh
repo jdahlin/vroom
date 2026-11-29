@@ -63,6 +63,7 @@ step patch 02-files-compile-alone.patch
 step patch 03-unreachable-return-worker.patch
 step patch 04-environ-file-scope.patch
 step patch 05-tests-as-cxx.patch
+step patch 06-driver-forward-diag-sink.patch
 
 step tidy modernize-use-nullptr \
 	"Use nullptr instead of NULL and 0 for null pointers" \
@@ -183,6 +184,16 @@ compiler checks, types in CamelCase (PLAN-cxx-style 2.1).  The arm64 and
 x86-64 operand parsers and the Apple dialect translation are parts of it.
 Symbols change only by as:: and the map's renames, which the check
 verifies." \
+	"custom-module-namespace-function,custom-module-namespace-type,readability-identifier-naming"
+
+step namespace pp \
+	"Put the preprocessor and diagnostics in namespace pp; types in CamelCase" \
+	"The preprocessor's names move from the prefix pp_ to a namespace the
+compiler checks, types in CamelCase (PLAN-cxx-style 2.1); struct pp,
+its context, is pp::Context.  diag/ is compiled as part of the module and
+moves with it, keeping its diag_ names.  Names whose short form is a
+library function (pp_open, pp_close) keep the prefix.  Symbols change
+only by pp:: and the map's renames, which the check verifies." \
 	"custom-module-namespace-function,custom-module-namespace-type,readability-identifier-naming"
 
 # if/else changes the compiler's inlining, so no symbol comparison; the outputs

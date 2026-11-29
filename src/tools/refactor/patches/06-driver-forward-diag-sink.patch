@@ -1,0 +1,29 @@
+From a5ceb988152cadd57766d8db67882c85e92926ca Mon Sep 17 00:00:00 2001
+From: Johan Dahlin <jdahlin@gmail.com>
+Date: Sun, 29 Nov 2026 02:49:26 +0100
+Subject: [PATCH] driver: declare struct diag_sink before it is used
+
+The member struct diag_sink *diag_sink declared the type on the spot;
+in a namespace that declares a second type.  Needed before namespace pp.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ src/include/driver/driver.h | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/src/include/driver/driver.h b/src/include/driver/driver.h
+index 991e72fd5..9b276ff52 100644
+--- a/src/include/driver/driver.h
++++ b/src/include/driver/driver.h
+@@ -15,6 +15,8 @@
+ #ifndef VCC_PPDRIVER_H
+ #define VCC_PPDRIVER_H
+ 
++struct diag_sink; /* diag/: the engine a compile reports through */
++
+ #include <stdbool.h>
+ /* the files of a -c job; depfile NULL: no -MD */
+ struct driver_files {
+-- 
+2.53.0
+
