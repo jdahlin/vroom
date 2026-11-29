@@ -2942,6 +2942,18 @@ analysis_result semantic_analysis::member_declarator(
            a member one, an operator's too, is an immediate invocation
            ([expr.const]/13) */
         entity_table[e].immediate = s.consteval_;
+        /* [support.srcloc.cons]: std::source_location::current()'s value
+           is the call site's, a default argument's use too, and its class
+           value is not kept as constant data: it stays a call made at run
+           time, which passes the site's __builtin_source_location() */
+        if (entity_table[e].name && named(e, "current") &&
+            named(c, "source_location")) {
+            entity_index around = entity_table[c].enclosing;
+            while (around && entity_table[around].inline_)
+                around = entity_table[around].enclosing;
+            if (std_namespace(around))
+                entity_table[e].immediate = false;
+        }
         entity_table[e].defined = definition;
         /* [ext:gnu_attributes] its symbol's */
         entity_table[e].gnu_flags |=
