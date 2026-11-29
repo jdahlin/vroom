@@ -37,6 +37,8 @@ struct D : L, R {
     int d = 4;
 };
 
+static_assert(!noexcept(dynamic_cast<D &>(*static_cast<V *>(nullptr))), "");
+
 static int down(V &v)
 {
     Guard g;
