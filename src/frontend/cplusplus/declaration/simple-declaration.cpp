@@ -2060,7 +2060,16 @@ analysis_result semantic_analysis::declare_with_initializer(
                           "the declaration of a function or function "
                           "template",
                           "dcl.constexpr");
-    if (s.constexpr_ && kind == entity_kind::variable) {
+    /* [depr.static.constexpr]/1: the member, inline and initialized in its
+       class, redeclared without an initializer outside it (in a template's
+       member definition too) is not initialized again */
+    bool redundant =
+        m.qualifier && !initialized && !variable_instantiating &&
+        tokens.files.behavior.edition >= standard_edition::cplusplus_17 &&
+        constexpr_member_redeclaration(m);
+    if (redundant && s.constexpr_)
+        type = add_cv(type, cv_const);
+    if (s.constexpr_ && kind == entity_kind::variable && !redundant) {
         /* [dcl.constexpr]/10: "A constexpr specifier used in an object
            declaration declares the object as const.  Such an object shall
            have literal type and shall be initialized." */
@@ -2125,26 +2134,16 @@ analysis_result semantic_analysis::declare_with_initializer(
                 "a reference to an array of unknown bound");
     }
     entity_index declared_entity = 0;
-    if (m.qualifier && (instantiating || variable_instantiating)) {
-        bool var_inst = variable_instantiating != 0;
-        if (var_inst)
-            r = declare(declaration, m.id, kind, type, s, m.exceptions,
-                        definition, initialized, declared_entity);
-        else
-            r = declare_specialization(declaration, m.id, type, s, m.exceptions,
-                                       declared_entity);
-        if (r == analysis_result::well_formed && !var_inst)
-            current_scope = m.qualifier;
-    } else if (m.qualifier && !initialized &&
-               tokens.files.behavior.edition >=
-                   standard_edition::cplusplus_17 &&
-               constexpr_member_redeclaration(m)) {
+    if (redundant) {
         /* [depr.static.constexpr]/1: the member, inline and defined in its
            class, redeclared without an initializer: no second definition */
         declared_entity =
             entity_table.find(m.qualifier, tokens.identifier(m.id));
         entity_table.add_declaration(declared_entity, declaration);
-        weak_static_members.append(declared_entity);
+        /* (a class specialization's member is instantiated where it is
+           used, [temp.inst]/1; another is defined here) */
+        if (!entity_table[m.qualifier].instantiation)
+            weak_static_members.append(declared_entity);
         /* (lowered from here: clang defines it, internal in an unnamed
            namespace, whether it is used or not) */
         declared_name redeclared;
@@ -2155,8 +2154,19 @@ analysis_result semantic_analysis::declare_with_initializer(
         redeclared.kind = entity_kind::variable;
         redeclared.type = type;
         redeclared.claimable = declarations_claimable;
-        declared_names.append(redeclared);
+        if (!entity_table[m.qualifier].instantiation)
+            declared_names.append(redeclared);
         current_scope = m.qualifier;
+    } else if (m.qualifier && (instantiating || variable_instantiating)) {
+        bool var_inst = variable_instantiating != 0;
+        if (var_inst)
+            r = declare(declaration, m.id, kind, type, s, m.exceptions,
+                        definition, initialized, declared_entity);
+        else
+            r = declare_specialization(declaration, m.id, type, s, m.exceptions,
+                                       declared_entity);
+        if (r == analysis_result::well_formed && !var_inst)
+            current_scope = m.qualifier;
     } else if (m.qualifier) {
         r = static_member_definition(declaration, m.id, m.qualifier, type, s,
                                      definition, declared_entity);
@@ -2450,7 +2460,7 @@ analysis_result semantic_analysis::declare_with_initializer(
                               "class.access");
     }
     bool default_constructed = false;
-    if (r == analysis_result::well_formed && !initialized &&
+    if (r == analysis_result::well_formed && !initialized && !redundant &&
         kind == entity_kind::variable &&
         entity_table[declared_entity].defined && !s.extern_) {
         VTRY(r2,
