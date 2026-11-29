@@ -198,6 +198,12 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                                          "an explicit specialization with an "
                                          "attribute that has an effect");
     }
+    gnu_attributes lead_written;
+    for (uint32_t i = 0; i < lead; i++) {
+        if (inner[i].is(syntax_kind::gnu_attribute_specifier)) {
+            VTRY(a, gnu_attribute_specifier(inner[i], lead_written));
+        }
+    }
     bool defines = inner.is(syntax_kind::function_definition);
     bool deleted_body =
         defines && inner.function_definition().function_body().deleted();
@@ -341,6 +347,13 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                     entity_table[match].set(
                         &entity_details::explicitly_instantiated,
                         instantiation_kind::specialization);
+                    /* [ext:gnu_attributes] [impl.clang]: its visibility
+                       attribute (libc++'s _LIBCPP_EXPORTED_FROM_ABI on
+                       template<> R C<T>::f()) is the symbol's */
+                    apply_instantiation_visibility(
+                        match,
+                        (ms.gnu_flags | m.gnu_flags | lead_written.flags) &
+                            gnu_visibility_flags);
                     /* the template's body, queued with the class, is no
                        longer this function's */
                     for (size_t k = 0; k < postponed_bodies.size(); k++)

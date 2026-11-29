@@ -532,7 +532,9 @@ static bool instantiation_visibility_decides(const semantic_analysis &a,
                                              entity_index k)
 {
     const entity &x = a.entity_table[k];
-    return x.details().explicitly_instantiated != instantiation_kind::none &&
+    return (x.details().explicitly_instantiated != instantiation_kind::none ||
+            (x.kind == entity_kind::class_type &&
+             a.is_explicit_specialization(k))) &&
            flag_visibility(x.gnu_flags) >= 0;
 }
 
