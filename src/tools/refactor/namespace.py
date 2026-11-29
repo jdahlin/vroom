@@ -35,6 +35,9 @@ MODULES = {
     'lex': ('lex', ['lex_'], ['frontend/lex/', 'include/frontend/lex/']),
     'diag': ('diag', ['diag_'], ['diag/', 'include/diag/']),
     'driver': ('driver', ['driver_'], ['driver/', 'include/driver/']),
+    # the library's prefix is `v` + facility (vbuffer_append): the v goes
+    'common': ('common', ['v'], ['common/', 'include/common/']),
+    'port': ('port', ['v'], ['port/', 'include/port/']),
     'utils': ('utils', ['ar_', 'shell_', 'fixdep_'], ['utils/', 'include/utils/']),
     'vccd': ('vccd', ['vccd_'], ['server/', 'include/server/']),
     'cc': ('cc', ['cc_'], ['frontend/c/', 'include/frontend/c/']),
@@ -49,13 +52,25 @@ true try typedef typeid typename union unsigned using virtual void volatile wcha
 '''.split())
 
 
+# what follows `v` in the library's names (STYLE.md: v + facility)
+FACILITIES = ('arena', 'region', 'buffer', 'vector', 'string', 'intern', 'digest', 'job', 'file', 'task', 'tables',
+              'out_of', 'format', 'bytes', 'leb128', 'archive', 'response', 'bigint', 'softfloat', 'hash', 'clock',
+              'counters', 'perf', 'stack', 'crc32c', 'defer', 'lock', 'attr', 'checked', 'size', 'xxh', 'blake3', 'sha256')
+
+
 def camel(name):
     return ''.join(w[:1].upper() + w[1:] for w in name.split('_') if w)
 
 
+# macro and cleanup() support: used where no namespace can follow, so global
+GLOBAL_HEADERS = ('include/common/literal.h', 'include/common/scoped-cleanup.h', 'include/common/attributes.h',
+                  'include/common/asan.h', 'include/common/common.h',
+                  'include/common/bytes.h')  # builds its names with ##
+
+
 def in_module(path, dirs):
     rel = os.path.relpath(os.path.normpath(os.path.join(SRC, path)), SRC)
-    return any(rel.startswith(d) for d in dirs)
+    return any(rel.startswith(d) for d in dirs) and rel not in GLOBAL_HEADERS
 
 
 def make_map(module, decls_path):
@@ -88,6 +103,9 @@ def make_map(module, decls_path):
                 if kind in ('function', 'variable', 'type', 'typedef') and 'macro' not in parts[3:]:
                     for p in prefixes:
                         if name.startswith(p) and len(name) > len(p):
+                            # `v` is a prefix only before a facility: not value_of
+                            if p == 'v' and not name[1:].startswith(FACILITIES):
+                                continue
                             mine.setdefault(name, (kind, name[len(p):]))
                     # a name without the prefix in the module's public header is
                     # used by other modules: it moves into the namespace too
@@ -95,7 +113,7 @@ def make_map(module, decls_path):
                     # module's header of another module's type is not the module's)
                     if (rel.endswith('.h') and kind in ('function', 'type', 'typedef', 'variable')
                             and not (kind == 'type' and 'decl' in parts[3:])
-                            and not any(name.startswith(p) for p in prefixes)
+                            and name not in mine
                             and not (name.startswith('cc_') and module != 'cc')):  # cc_ declared elsewhere stays global
                         public.setdefault(name, kind)
     out = {}
@@ -359,7 +377,8 @@ def module_files(module):
             path = os.path.join(dirpath, name)
             rel = os.path.relpath(path, SRC)
             if (name.endswith(('.cpp', '.h')) and any(rel.startswith(d) for d in dirs)
-                    and not rel.startswith('test/') and os.path.normpath(path) not in asm):
+                    and not rel.startswith('test/') and rel not in GLOBAL_HEADERS
+                    and os.path.normpath(path) not in asm):
                 if wrap_file(path, ns, write=False):
                     out.append(rel)
     return out

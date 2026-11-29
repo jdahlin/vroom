@@ -207,6 +207,16 @@ Symbols change only by utils:: and the map's renames, which the check
 verifies." \
 	"custom-module-namespace-function,custom-module-namespace-type,readability-identifier-naming"
 
+step namespace common \
+	"Put the shared library in namespace common; its types in CamelCase" \
+	"The library's v prefix (vbuffer_append, vregion) did the job of a
+namespace by hand; it becomes common::buffer_append and common::Region
+(PLAN-cxx-style 2.1: a namespace per module).  The headers that are
+macro, cleanup() or token-pasting support (literal.h, scoped-cleanup.h,
+attributes.h, asan.h, common.h, bytes.h) stay global.  Symbols change
+only by common:: and the map's renames, which the check verifies." \
+	"custom-module-namespace-function,custom-module-namespace-type,readability-identifier-naming"
+
 step script defines.py \
 	"Use constexpr constants instead of #define for literal values" \
 	"A #define has no type or scope and the compiler and debugger never see
