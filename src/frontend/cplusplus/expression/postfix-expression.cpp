@@ -3074,6 +3074,15 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
                parameter of that type (clang's behaviour) */
             const struct type &argument_type = type_table[e.type.unqualified()];
             bool known = false;
+            /* (an enumeration left after the promotion of an unscoped one
+               is scoped: [conv.prom]/3 does not apply; a pointer to member is "or
+               pointer-to-member" of [expr.call]/12; each is passed as
+               its own type) */
+            if (argument_type.kind == type_kind::enumeration ||
+                argument_type.kind == type_kind::pointer_to_member) {
+                argument_nodes.append(e.node);
+                continue;
+            }
             if (argument_type.kind != type_kind::class_type ||
                 !class_trivially_copyable(argument_type.entity, known) ||
                 !known)
