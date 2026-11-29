@@ -2081,6 +2081,9 @@ analysis_result semantic_analysis::declare_with_initializer(
         declared_entity && initialized)
         entity_table[declared_entity].holder = declaration;
     if (r == analysis_result::well_formed && kind == entity_kind::variable &&
+        declared_entity && initialized)
+        entity_table[declared_entity].initializer_declared = true;
+    if (r == analysis_result::well_formed && kind == entity_kind::variable &&
         (s.constinit_ || require_constant_initialization)) {
         /* [dcl.constinit]/1: "If the specifier is applied to any
            declaration of a variable, it shall be applied to the
@@ -2092,7 +2095,7 @@ analysis_result semantic_analysis::declare_with_initializer(
            it is fine: a static data member's definition outside its class,
            with or without an initializer, [class.static.data]/3) */
         if (x.first_declaration != x.last_declaration && !x.constinit_ &&
-            !initialized && !m.qualifier)
+            !initialized && !(m.qualifier && !x.initializer_declared))
             return not_supported_because(
                 declaration, "dcl.constinit",
                 "constinit added on a later declaration");

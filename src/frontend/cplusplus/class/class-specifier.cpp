@@ -2989,6 +2989,7 @@ analysis_result semantic_analysis::member_declarator(
         entity_table[e].nonstatic_member = false;
         entity_table[e].inline_ = s.inline_;
         entity_table[e].defined = s.inline_;
+        entity_table[e].initializer_declared = initialized;
         entity_table[e].set(&entity_details::alignment,
                             static_cast<uint32_t>(m.aligned));
         entity_table[e].gnu_flags |= m.gnu_flags & static_member_symbol_flags;
