@@ -512,7 +512,7 @@ semantic_analysis::overload_set_sequence(const expression_meaning &a,
     entity_index function = 0;
     template_ref template_index;
     owned_array<template_argument> deduced;
-    const char *why = nullptr;
+    const char *why = "";
     analysis_result r = select_for_target(0, set, ft, how, function,
                                           template_index, deduced, why);
     if (r != analysis_result::well_formed || how == set_selection::unknown) {
@@ -570,7 +570,7 @@ analysis_result semantic_analysis::target_expression(SyntaxElement e,
     entity_index chosen = 0;
     template_ref template_index;
     owned_array<template_argument> deduced;
-    const char *why = nullptr;
+    const char *why = "";
     VTRY(r, select_for_target(at, set, ft, how, chosen, template_index, deduced,
                               why, member_class));
     if (how == set_selection::unknown)

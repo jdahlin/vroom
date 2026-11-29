@@ -331,12 +331,12 @@ static void dump_syntax_conformance(const syntax_tree &tree,
             if (c.is_token() || !c.index())
                 continue;
             syntax_kind kind = tree[c.node()].kind;
-            const char *why = nullptr;
+            const char *why = "";
             if (!syntax_kind_in(kind, allowed))
                 why = "not-allowed";
             else if (kind == parent && syntax_kind_in(kind, syntax_list_kinds))
                 why = "nested-list";
-            if (why) {
+            if (*why) {
                 source_position at =
                     tokens.position(tree[c.node()].first_token);
                 vbuffer_format_append(

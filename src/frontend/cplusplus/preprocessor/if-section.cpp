@@ -1086,7 +1086,7 @@ void preprocessor::suggest_conditional_directive(
     size_t count = 6;
     if (behavior.has(language_feature::elifdef_directives))
         count = 8;
-    const char *best = nullptr;
+    const char *best = "";
     size_t n = s.size(), best_distance = SIZE_MAX;
     for (size_t i = 0; i < count; i++)
         if (strlen(candidates[i]) == n &&
@@ -1095,7 +1095,7 @@ void preprocessor::suggest_conditional_directive(
             best_distance = 0;
             break;
         }
-    if (!best) {
+    if (!*best) {
         size_t limit = n / 3;
         if (n < 3)
             limit = n - 1;
@@ -1106,7 +1106,7 @@ void preprocessor::suggest_conditional_directive(
                 best = candidates[i], best_distance = d;
         }
     }
-    if (best)
+    if (*best)
         (diagnostics.issue(diagnostic_id::warn_pp_invalid_directive,
                            name.location)
          << 1)

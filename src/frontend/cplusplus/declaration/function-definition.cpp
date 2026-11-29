@@ -729,10 +729,10 @@ analysis_result semantic_analysis::analyse_function_body_of(
     record.entity = f;
     definitions.append(record);
     for (const goto_record &g : function_state.gotos) {
-        const label_record *target = nullptr;
+        optional<const label_record &> target;
         for (const label_record &l : function_state.labels)
             if (l.name == g.name && !target)
-                target = &l;
+                target = l;
         /* [stmt.goto]/1: "The identifier shall be a label located in the
            current function." */
         if (!target) {
@@ -742,14 +742,14 @@ analysis_result semantic_analysis::analyse_function_body_of(
                                               "stmt.goto"));
             continue;
         }
-        if (!target->analysed) {
+        if (!target.value().analysed) {
             result =
                 worse(result, not_supported_because(
                                   g.node, "stmt.dcl",
                                   "a goto to a label that was not analysed"));
             continue;
         }
-        if (jump_bypasses(g.point, target->point))
+        if (jump_bypasses(g.point, target.value().point))
             result = worse(result,
                            ill_formed(g.node,
                                       "it is possible to transfer into a "

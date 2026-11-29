@@ -756,7 +756,7 @@ semantic_analysis::conversion_function_call(SyntaxRef at, expression_meaning &m,
     /* (a captureless lambda's closure object has no members: its
        temporary is the call's object argument, as for its call operator) */
     if (aggregate_prvalue(m) && !entity_table[c].details().lambda) {
-        const char *why = nullptr;
+        const char *why = "";
         if (!at_block_scope() && !constant_only)
             why = "an aggregate prvalue at namespace scope";
         else if (entity_table[c].details().destructor)
@@ -776,7 +776,7 @@ semantic_analysis::conversion_function_call(SyntaxRef at, expression_meaning &m,
                 why = "an aggregate prvalue, one of several conversion "
                       "function templates";
         }
-        if (why)
+        if (*why)
             return not_supported_because(at, "class.temporary", why);
     }
     /* [basic.lval]/7, [class.temporary]/4: a prvalue the function is called

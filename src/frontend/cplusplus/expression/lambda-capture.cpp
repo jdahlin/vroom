@@ -137,19 +137,19 @@ qualified_type semantic_analysis::enclosing_capture_type(entity_index e,
         size_t last = end;
         if (k + 1 < count)
             last = lambdas[k + 1].first_capture;
-        const capture_record *found = nullptr;
+        optional<const capture_record &> found;
         for (size_t i = l.first_capture; i < last; i++)
             if (lambda_captures[i].variable == e &&
                 !lambda_captures[i].init_capture)
-                found = &lambda_captures[i];
+                found = lambda_captures[i];
         bool by_reference = l.default_capture == capture_default::reference;
         if (found)
-            by_reference = found->by_reference;
+            by_reference = found.value().by_reference;
         else if (l.default_capture == capture_default::none)
             break;
         if (!by_reference) {
             if (found)
-                t = entity_table[found->member].type;
+                t = entity_table[found.value().member].type;
             else {
                 type_kind kind = type_table[t.unqualified()].kind;
                 if (kind == type_kind::lvalue_reference ||
