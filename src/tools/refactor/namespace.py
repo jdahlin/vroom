@@ -123,6 +123,14 @@ def make_map(module, decls_path):
     for name, kind in sorted(public.items()):
         if name not in out and name not in ('main', 'environ'):
             out[name] = f'{ns}::{name}'
+    # a name the module also #defines (an alias or a per-configuration
+    # stand-in, with its #undef and a variable of the same name) keeps its
+    # name: the preprocessor's view of it differs between configurations
+    for rel in module_files(module):
+        with open(os.path.join(SRC, rel)) as f:
+            for name in re.findall(r'^\s*#\s*define\s+(\w+)', f.read(), re.M):
+                if name in out:
+                    out[name] = f'{ns}::{name}'
     # the prefixes a ## may build a name from: those where every name of the
     # tree that starts with it is the module's and only gains the namespace
     # (VIR_OP_ ## x is vir::VIR_OP_ ## x); vcc-rewrite qualifies only these
