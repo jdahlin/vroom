@@ -50,6 +50,9 @@ Each step: `vcc-same.py` against the step before must be identical, and the
 instruction gate (`vbench.py gate`) within budget, since the walker is on the
 compile path.
 
+T0 and T1 against main: vpp's user instructions compiling 400 test files
+change by -0.04 % at -O0, -0.02 % at -O1 and +0.01 % at -O2.
+
 ## To settle in T1
 
 - (T1: kept as function pointers, which compiled everywhere it was used.)
