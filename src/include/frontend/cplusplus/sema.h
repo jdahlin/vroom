@@ -3677,8 +3677,13 @@ class semantic_analysis
            operands depends (cast: the call's node, element: of the
            enclosing expansion) the specialization called */
         entity_index specialization = 0;
+        /* a functional cast of a placeholder for a deduced class type,
+           C(e...): the class template (cast: the postfix-expression's
+           node), which cv <type> names alone */
+        entity_index placeholder = 0;
     };
     owned_array<written_binding> written_bindings;
+    entity_index placeholder_template_named(SyntaxElement x);
     owned_array<enable_if_term> enable_if_terms;
     owned_array<enable_if_condition> enable_if_chains;
     /* (also: bindings of the caller's, which tell the type apart too) */
