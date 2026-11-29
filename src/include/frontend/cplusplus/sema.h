@@ -2557,6 +2557,8 @@ class semantic_analysis
     bool copy_assignment_deleted(entity_index c);
     bool bytewise_const_member(entity_index c) const;
     bool trivial_special_members(entity_index c) const;
+    entity_index class_or_reference_to(qualified_type t) const;
+    bool declares_assignment_of_itself(entity_index head) const;
     bool copy_or_move_constructor(entity_index c, entity_index k) const;
     bool constructor_takes_class(entity_index c, entity_index from) const;
     /* [class.copy.elision]/3: c has constructor templates and a deleted

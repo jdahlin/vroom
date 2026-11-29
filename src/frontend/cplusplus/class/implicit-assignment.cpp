@@ -761,6 +761,12 @@ semantic_analysis::defaulted_assignment_definition(SyntaxRef n, entity_index f)
         return not_supported_because(
             n, "class.copy.assign",
             "a defaulted assignment of a union or a class with virtual bases");
+    /* [dcl.fct.def.default]/2: of the implicit declaration's type */
+    if (entity_table[f].member_cv & (cv_const | cv_volatile))
+        return ill_formed(n,
+                          "an explicitly-defaulted assignment operator "
+                          "cannot have cv-qualifiers",
+                          "dcl.fct.def.default");
     qualified_type returns = qualified_type::make(
         type_table.lvalue_reference_to(
             qualified_type::make(entity_table[c].type.unqualified(), cv_none)),
