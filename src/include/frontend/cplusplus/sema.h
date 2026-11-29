@@ -5769,6 +5769,8 @@ class semantic_analysis
                                     entity_index v, expression_meaning &m);
     /* [class.member.lookup]: name looked up in class c and its bases;
        ambiguous when found in more than one base */
+    bool names_template_argument(entity_index c, uint32_t name,
+                                 entity_index e) const;
     entity_index class_member_lookup(entity_index c, uint32_t name,
                                      bool &ambiguous) const;
     /* the same without c's own declarations */
