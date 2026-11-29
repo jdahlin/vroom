@@ -7527,6 +7527,12 @@ class semantic_analysis
                                   const owned_array<SyntaxElement> &arguments,
                                   owned_array<expression_meaning> &early,
                                   expression_meaning &f);
+    /* [temp.arg.explicit]: the written template arguments of ft */
+    analysis_result
+    explicit_function_arguments(SyntaxElement id, template_ref ft,
+                                const owned_array<SyntaxElement> &written,
+                                const owned_array<bool> &expansion,
+                                owned_array<template_argument> &specified);
     /* a callee that names a function template: f, f<A...>, N::f or
        N::f<A...>; its name, the template (plus one, 0 if the callee is no
        template's name) and the template-arguments given */

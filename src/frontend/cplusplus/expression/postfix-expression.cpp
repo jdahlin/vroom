@@ -2493,6 +2493,18 @@ analysis_result semantic_analysis::template_callee_parts(
             return analysis_result::well_formed;
         }
     }
+    return explicit_function_arguments(id, function_template, written,
+                                       expansion, specified);
+}
+
+/* [temp.arg.explicit]: the template arguments written for function template
+   ft, one by one, those not written left to deduction */
+analysis_result semantic_analysis::explicit_function_arguments(
+    SyntaxElement id, template_ref ft,
+    const owned_array<SyntaxElement> &written,
+    const owned_array<bool> &expansion,
+    owned_array<template_argument> &specified)
+{
     /* [temp.arg.explicit]/6: "The template argument list shall not
        specify more template-arguments than there are corresponding
        template-parameters" (clang: no candidate) */
@@ -2519,7 +2531,7 @@ analysis_result semantic_analysis::template_callee_parts(
         }
         for (uint32_t k = 0; k < times; k++) {
             uint32_t position = explicit_argument_position(
-                function_template, static_cast<uint32_t>(specified.size()));
+                ft, static_cast<uint32_t>(specified.size()));
             if (position == UINT32_MAX)
                 return not_supported_because(
                     id.index(), "temp.arg.explicit",
@@ -2528,8 +2540,8 @@ analysis_result semantic_analysis::template_callee_parts(
             analysis_result r = analysis_result::well_formed;
             {
                 expansion_scope scope2(*this, expansion[w], k, true);
-                r = template_argument_for(id.index(), function_template,
-                                          position, a, specified.data(), x2);
+                r = template_argument_for(id.index(), ft, position, a,
+                                          specified.data(), x2);
             }
             if (r != analysis_result::well_formed)
                 return r;
