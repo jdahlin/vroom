@@ -116,6 +116,17 @@ bool semantic_analysis::bound_pack_is_dependent(entity_index e) const
     return false;
 }
 
+/* a value argument that is an address, a pointer to member or a null
+   pointer rather than a number */
+bool semantic_analysis::address_like_argument(const template_argument &a) const
+{
+    const struct type &at = type_table[a.type.unqualified()];
+    return address_parameter_type(a.type) ||
+           at.kind == type_kind::pointer_to_member ||
+           (at.kind == type_kind::fundamental &&
+            at.fundamental == fundamental_type::std_nullptr_t);
+}
+
 /* the parameter's name in scope as its argument: [temp.arg.type]'s type,
    or [temp.arg.nontype]'s value, a prvalue ([temp.param]/8) that
    enumerator_value gives as an enumerator's */
@@ -137,6 +148,11 @@ void semantic_analysis::bind_template_argument(entity_index scope,
                     type_kind::class_type) {
                 elements.append(entity_index_in(x.value));
                 continue;
+            } else if (x.kind == template_argument::kind_t::value &&
+                       address_like_argument(x)) {
+                /* (an address element, as the one argument below) */
+                e = entity_table.make(entity_kind::none, name, scope);
+                entity_table[e].value = x.value;
             } else if (x.kind == template_argument::kind_t::value) {
                 e = entity_table.make(entity_kind::enumerator, name, scope);
                 entity_table[e].value = x.value;
@@ -194,10 +210,7 @@ void semantic_analysis::bind_template_argument(entity_index scope,
         return;
     }
     if (a.kind == template_argument::kind_t::value &&
-        (address_parameter_type(a.type) ||
-         at.kind == type_kind::pointer_to_member ||
-         (at.kind == type_kind::fundamental &&
-          at.fundamental == fundamental_type::std_nullptr_t))) {
+        address_like_argument(a)) {
         /* an address or null pointer: an entity whose uses have no rules
            yet but as another template-argument (template_argument_for) */
         e = entity_table.make(entity_kind::none, name, scope);

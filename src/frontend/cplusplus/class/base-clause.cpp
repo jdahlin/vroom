@@ -794,6 +794,19 @@ entity_index semantic_analysis::base_member_lookup(entity_index c,
         if (!one && b.name == name && b.kind == entity_kind::class_type &&
             !b.instantiation)
             one = of;
+        /* [temp.local]/1: the injected-class-names of two specializations
+           of one class template, as the template-name of a template-id,
+           name that template ([class.member.lookup]/6's declaration sets
+           do not differ): call<X>, call<Y> bases, `using call<X>::f` */
+        bool same_template =
+            one && found && one != found &&
+            entity_table[one].kind == entity_kind::class_type &&
+            entity_table[found].kind == entity_kind::class_type &&
+            entity_table[one].name == name &&
+            entity_table[found].name == name && class_template_of(one) &&
+            class_template_of(one) == class_template_of(found);
+        if (same_template)
+            continue;
         if (one && found && one != found) {
             /* [class.member.lookup]/6.1: a declaration in a virtual base
                is hidden by one of a class derived from that base */
