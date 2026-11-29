@@ -90,12 +90,13 @@ def unexplained_casts(path):
 
 
 def cast_files():
-    out = subprocess.run(
-        ["git", "ls-files", "--", "src/frontend/cplusplus",
-         "src/include/frontend/cplusplus"],
-        cwd=ROOT, capture_output=True, text=True, check=True).stdout
-    return [os.path.join(ROOT, f) for f in out.split()
-            if f.endswith((".cpp", ".h", ".inc"))]
+    # (walked, not git ls-files: CI's container cannot run git on the checkout)
+    found = []
+    for top in ("src/frontend/cplusplus", "src/include/frontend/cplusplus"):
+        for d, _, names in os.walk(os.path.join(ROOT, top)):
+            found += [os.path.join(d, n) for n in names
+                      if n.endswith((".cpp", ".h", ".inc"))]
+    return sorted(found)
 
 
 def report(found):

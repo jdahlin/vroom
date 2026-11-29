@@ -969,6 +969,8 @@ bool semantic_analysis::constraint_partial_member_alias(
     if (!aliased || !aliased.is(syntax_kind::defining_type_id) ||
         aliased.size() != 1)
         return false;
+    /* const_cast: the analysis made here is undone below, so this const
+       query leaves the object as it found it */
     semantic_analysis &self = *const_cast<semantic_analysis *>(this);
     size_t expressions_before = expressions.size();
     size_t uses_before = name_uses.size();
