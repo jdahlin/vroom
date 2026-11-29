@@ -1449,6 +1449,13 @@ analysis_result semantic_analysis::friend_function_body(
         if (body.defaulted()) {
             scoped_value<entity_index> compared(defaulted_comparison, c);
             r = analyse_function_body(definition, body);
+            if (entity_table[f].name ==
+                operator_name(preprocessing_op_or_punc::EQUAL_EQUAL))
+                note_defaulted_equality(c, f);
+            /* [class.spaceship]/3's implicit friend operator== */
+            if (entity_table[f].name ==
+                operator_name(preprocessing_op_or_punc::SPACESHIP))
+                note_defaulted_equality(c, f);
             if (r == analysis_result::well_formed)
                 r = implicit_friend_equality(c, definition, body, f);
         } else {

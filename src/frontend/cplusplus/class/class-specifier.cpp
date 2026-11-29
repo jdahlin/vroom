@@ -3615,6 +3615,9 @@ semantic_analysis::member_function_definition(entity_index c,
         entity_index fn = last_declared;
         scoped_value<entity_index> compared(defaulted_comparison, c);
         VTRY(br, analyse_function_body(definition, body));
+        if (entity_table[fn].name ==
+            operator_name(preprocessing_op_or_punc::EQUAL_EQUAL))
+            note_defaulted_equality(c, fn);
         /* [class.spaceship]/3: a defaulted operator<=> implicitly declares a
            defaulted operator== if the class does not declare one */
         uint32_t eq_name = operator_name(preprocessing_op_or_punc::EQUAL_EQUAL);
@@ -3644,6 +3647,7 @@ semantic_analysis::member_function_definition(entity_index c,
             entity_table[eq].set(&entity_details::implemented,
                                  preprocessing_op_or_punc::EQUAL_EQUAL);
             entity_table[eq].exceptions = entity_table[fn].exceptions;
+            note_defaulted_equality(c, eq);
             last_declared = eq;
             VTRY(eq_r, analyse_function_body(definition, body));
         }
