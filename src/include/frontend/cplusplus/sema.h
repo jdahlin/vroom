@@ -4563,6 +4563,7 @@ class semantic_analysis
                                        bool &handled);
     /* [expr.mul] to [expr.log.or] */
     analysis_result binary(SyntaxRef n, expression_meaning &m);
+    bool arithmetic_or_enumeration(qualified_type t) const;
     /* E1 op E2 of the operands analysed (their syntax, none for operands
        [stmt.ranged]/1 makes): an operator function ([over.binary]) or the
        built-in operator */

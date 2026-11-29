@@ -456,6 +456,20 @@ analysis_result semantic_analysis::composite_pointer_type(SyntaxRef at,
             qualified_type c =
                 qualified_type::make(base.unqualified(), x.cv() | y.cv());
             composite = qualified_type::make(type_table.pointer_to(c), cv_none);
+        } else if (function_pointer_convertible(a.type, b.type)) {
+            /* [expr.type]/3.5: "if T1 or T2 is "pointer to noexcept
+               function" and the other type is "pointer to function", where
+               the function types are otherwise the same", the latter */
+            composite = b.type;
+        } else if (function_pointer_convertible(b.type, a.type)) {
+            composite = a.type;
+        } else if (arithmetic_or_enumeration(x) &&
+                   arithmetic_or_enumeration(y)) {
+            /* /3.8: two such types, not the same one, are not similar and
+               neither converts to the other (int * and char *, in a
+               requirement or an immediate context) */
+            return ill_formed(at, "operands have no composite pointer type",
+                              "expr.type");
         } else {
             return not_supported_because(
                 at, "expr.type",
@@ -476,6 +490,15 @@ analysis_result semantic_analysis::composite_pointer_type(SyntaxRef at,
             at, "expr.type",
             "an operand that does not convert to the composite pointer type");
     return r;
+}
+
+/* [basic.fundamental]: t is a fundamental type but void, or an
+   enumeration */
+bool semantic_analysis::arithmetic_or_enumeration(qualified_type t) const
+{
+    if (type_table[t.unqualified()].kind == type_kind::fundamental)
+        return fundamental_of(t) != fundamental_type::void_;
+    return type_table[t.unqualified()].kind == type_kind::enumeration;
 }
 
 /* whether operand m has class type */
