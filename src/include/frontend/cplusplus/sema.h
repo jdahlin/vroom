@@ -5727,6 +5727,7 @@ class semantic_analysis
        the class c, join the templates of the name of the class's own
        function head (its held name is made if it has none): copies of
        their records */
+    bool no_own_member_templates(entity_index c, entity_index head) const;
     void introduce_member_templates(entity_index c, entity_index head,
                                     entity_index from);
     analysis_result
