@@ -184,7 +184,7 @@ analysis_result semantic_analysis::type_constraint_satisfied(SyntaxElement q,
     first.type = u;
     arguments.append(first);
     if (rest == 1 && function_templates[ct].parameter_count == 2) {
-        arguments.append(make_pack(nullptr, 0));
+        arguments.append(make_pack({}));
     } else if (rest != 1) {
         substitution_mark mark = mark_substitution();
         analysis_result r = template_id_arguments(q, ct, arguments);
@@ -1166,7 +1166,7 @@ analysis_result semantic_analysis::template_constraints_satisfied(
        ([expr.prim.lambda]/1) is a trailing one */
     SyntaxElement lambda_declarator;
     if (constraint && ft.declaration.is(syntax_kind::lambda_expression)) {
-        lambda_constraint(ft.declaration, &is_trailing);
+        lambda_constraint(ft.declaration, is_trailing);
         for (uint32_t i = 1; i + 1 < ft.declaration.size(); i++)
             if (ft.declaration[i].is(syntax_kind::lambda_declarator))
                 lambda_declarator = ft.declaration[i];

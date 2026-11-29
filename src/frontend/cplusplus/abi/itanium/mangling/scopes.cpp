@@ -53,8 +53,9 @@ bool visible_local_class(const entities &table, entity_index c)
 }
 
 /* Find the outermost class in the function's scope. */
-entity_index itanium_mangler::local_function(entity_index e,
-                                             entity_index *local_class) const
+entity_index
+itanium_mangler::local_function(entity_index e,
+                                optional<entity_index &> local_class) const
 {
     const entities &table = analysis.entity_table;
     entity_index c = e;
@@ -73,7 +74,7 @@ entity_index itanium_mangler::local_function(entity_index e,
         return 0;
     entity_index function = enclosing_function(table, c);
     if (function && local_class)
-        *local_class = c;
+        local_class.value() = c;
     return function;
 }
 
@@ -297,7 +298,7 @@ bool itanium_mangler::explicit_head(entity_index c) const
         return true;
     bool trailing = false;
     return bool(
-        analysis.lambda_constraint(table[c].details().lambda, &trailing));
+        analysis.lambda_constraint(table[c].details().lambda, trailing));
 }
 
 bool itanium_mangler::closure_type_name(entity_index c)
@@ -359,7 +360,7 @@ bool itanium_mangler::closure_type_name(entity_index c)
            expression */
         bool trailing = false;
         SyntaxElement constraint =
-            analysis.lambda_constraint(table[c].details().lambda, &trailing);
+            analysis.lambda_constraint(table[c].details().lambda, trailing);
         if (constraint && !trailing) {
             enc.write(terminal::Q_requires_clause);
             if (!expression_of_constraint(call, constraint))

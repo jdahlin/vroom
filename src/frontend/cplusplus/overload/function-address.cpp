@@ -213,12 +213,12 @@ bool semantic_analysis::overload_set_operand(SyntaxElement e,
     return true;
 }
 
-bool semantic_analysis::function_target(qualified_type target,
-                                        qualified_type &ft,
-                                        entity_index *member_class) const
+bool semantic_analysis::function_target(
+    qualified_type target, qualified_type &ft,
+    optional<entity_index &> member_class) const
 {
     if (member_class)
-        *member_class = 0;
+        member_class.value() = 0;
     ft = target;
     const struct type &t = type_table[target.unqualified()];
     if (t.kind == type_kind::pointer || t.kind == type_kind::lvalue_reference ||
@@ -227,7 +227,7 @@ bool semantic_analysis::function_target(qualified_type target,
     } else if (t.kind == type_kind::pointer_to_member) {
         ft = t.operand;
         if (member_class)
-            *member_class = t.entity;
+            member_class.value() = t.entity;
     }
     return type_table[ft.unqualified()].kind == type_kind::function;
 }
@@ -327,9 +327,10 @@ analysis_result semantic_analysis::select_for_target(
                 parameters.append(
                     type_table.parameters(target.unqualified())[i]);
             target = qualified_type::make(
-                type_table.function(wanted.operand, parameters.data(),
-                                    parameters.size(), wanted.variadic, true,
-                                    wanted.function_cv, wanted.function_ref),
+                type_table.function(wanted.operand,
+                                    {parameters.data(), parameters.size()},
+                                    wanted.variadic, true, wanted.function_cv,
+                                    wanted.function_ref),
                 target.cv());
         }
         VTRY(r, deduce_from_function_type(at, t, target, arguments, failed));
@@ -424,14 +425,13 @@ analysis_result semantic_analysis::template_id_for_target(SyntaxElement e,
     owned_array<uint32_t> first;
     owned_array<template_argument> all;
     if (written_at) {
-        VTRY_SET(parts,
-                 template_candidates(id.index(), group, nullptr, 0, candidates,
-                                     &first, &all, &written, written_at,
-                                     nullptr, &expansion, &ft));
+        VTRY_SET(parts, template_candidates(id.index(), group, {}, candidates,
+                                            first, all, written, written_at,
+                                            none_value, expansion, ft));
     } else {
-        VTRY_SET(parts, template_candidates(id.index(), group, nullptr, 0,
-                                            candidates, &first, &all, nullptr,
-                                            0, &specified, nullptr, &ft));
+        VTRY_SET(parts, template_candidates(id.index(), group, {}, candidates,
+                                            first, all, none_value, 0,
+                                            specified, none_value, ft));
     }
     if (candidates.empty())
         return ill_formed_at_token(at,
@@ -512,7 +512,7 @@ semantic_analysis::overload_set_sequence(const expression_meaning &a,
     entity_index function = 0;
     template_ref template_index;
     owned_array<template_argument> deduced;
-    const char *why = nullptr;
+    const char *why = "";
     analysis_result r = select_for_target(0, set, ft, how, function,
                                           template_index, deduced, why);
     if (r != analysis_result::well_formed || how == set_selection::unknown) {
@@ -549,7 +549,7 @@ analysis_result semantic_analysis::target_expression(SyntaxElement e,
 {
     qualified_type ft;
     entity_index member_class = 0;
-    if (!function_target(target, ft, &member_class))
+    if (!function_target(target, ft, member_class))
         return expression(e, m);
     function_set set;
     if (!named_function_set(e, set)) {
@@ -570,7 +570,7 @@ analysis_result semantic_analysis::target_expression(SyntaxElement e,
     entity_index chosen = 0;
     template_ref template_index;
     owned_array<template_argument> deduced;
-    const char *why = nullptr;
+    const char *why = "";
     VTRY(r, select_for_target(at, set, ft, how, chosen, template_index, deduced,
                               why, member_class));
     if (how == set_selection::unknown)

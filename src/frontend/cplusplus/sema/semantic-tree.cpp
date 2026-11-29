@@ -116,9 +116,10 @@ uint32_t semantic_tree::add(const semantic_node &n)
     return index;
 }
 
-uint32_t semantic_tree::list(const uint32_t *items, size_t count)
+uint32_t semantic_tree::list(checked_span<const uint32_t> items)
 {
     uint32_t first = static_cast<uint32_t>(lists.size());
+    size_t count = items.size();
     for (size_t i = 0; i < count; i++) {
         lists.append(items[i]);
         list_rest.append(static_cast<uint32_t>(count - i));

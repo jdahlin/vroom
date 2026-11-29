@@ -109,7 +109,7 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
             token_index class_name = 0;
             SyntaxRef id = 0;
             if (only && only.is(syntax_kind::class_specifier))
-                id = out_of_class_class_member(only, &class_name, true);
+                id = out_of_class_class_member(only, class_name, true);
             if (id) {
                 nominated_scope ns;
                 SyntaxRef head = only.class_specifier().class_head()[1][0];
@@ -402,7 +402,7 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
        here the class's instantiation has made the template's, replaced) */
     {
         token_index member_name = 0;
-        if (SyntaxRef sid = out_of_class_variable_member(inner, &member_name)) {
+        if (SyntaxRef sid = out_of_class_variable_member(inner, member_name)) {
             nominated_scope ns;
             SyntaxRef item = inner[1];
             /* [temp.expl.spec]/14: without an initializer it is a
@@ -996,8 +996,7 @@ void semantic_analysis::gather_trailing_pack(
     for (size_t i = p; i < values.size(); i++)
         elements.append(values[i]);
     values.resize(p);
-    values.append(
-        make_pack(elements.data(), static_cast<uint32_t>(elements.size())));
+    values.append(make_pack({elements.data(), elements.size()}));
 }
 
 /*

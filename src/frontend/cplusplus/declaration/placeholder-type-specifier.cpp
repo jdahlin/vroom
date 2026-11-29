@@ -36,17 +36,50 @@ qualified_type semantic_analysis::placeholder_type(bool decltype_auto,
         cv_none);
 }
 
-bool semantic_analysis::contains_placeholder(qualified_type t,
-                                             bool *decltype_auto,
-                                             entity_index *named_concept) const
+/* (the two low bits 3, which no auto has: the template-name above them) */
+qualified_type
+semantic_analysis::class_placeholder_type(entity_index named_template)
+{
+    uint32_t which = named_template.index() << 2 | 3;
+    return qualified_type::make(
+        type_table.of_entity(type_kind::placeholder, entity_index{which}),
+        cv_none);
+}
+
+entity_index
+semantic_analysis::placeholder_class_template(qualified_type t) const
+{
+    const struct type &r = type_table[t.unqualified()];
+    if (r.kind != type_kind::placeholder || (r.entity.index() & 3) != 3)
+        return 0;
+    return entity_index{r.entity.index() >> 2};
+}
+
+bool semantic_analysis::specializes_placeholder_template(
+    entity_index named_template, qualified_type deduced)
+{
+    const struct type &r = type_table[deduced.unqualified()];
+    if (r.kind != type_kind::class_type ||
+        !entity_table[r.entity].instantiation)
+        return false;
+    template_ref named = class_template_for_deduction(named_template);
+    return named && class_template_of(r.entity) == named;
+}
+
+bool semantic_analysis::contains_placeholder(
+    qualified_type t, optional<bool &> decltype_auto,
+    optional<entity_index &> named_concept) const
 {
     const struct type &r = type_table[t.unqualified()];
     switch (r.kind) {
     case type_kind::placeholder:
         if (decltype_auto)
-            *decltype_auto = (r.entity.index() & 3) == 2;
-        if (named_concept)
-            *named_concept = entity_index{r.entity.index() >> 2};
+            decltype_auto.value() = (r.entity.index() & 3) == 2;
+        if (named_concept) {
+            named_concept.value() = entity_index{r.entity.index() >> 2};
+            if ((r.entity.index() & 3) == 3)
+                named_concept.value() = 0;
+        }
         return true;
     case type_kind::pointer:
     case type_kind::lvalue_reference:
@@ -97,7 +130,7 @@ qualified_type semantic_analysis::function_returning(qualified_type f,
     for (uint32_t i = 0; i < r.parameter_count; i++)
         parameters.append(list[i]);
     return qualified_type::make(
-        type_table.function(returns, parameters.data(), parameters.size(),
+        type_table.function(returns, {parameters.data(), parameters.size()},
                             r.variadic, r.non_throwing, r.function_cv,
                             r.function_ref),
         f.cv());
@@ -192,7 +225,7 @@ analysis_result semantic_analysis::placeholder_declaration(
        the form type-constraint_opt decltype(auto), T shall be the
        placeholder alone." */
     bool decltype_auto = false;
-    if (placeholder && contains_placeholder(type, &decltype_auto) &&
+    if (placeholder && contains_placeholder(type, decltype_auto) &&
         decltype_auto) {
         qualified_type t = type;
         if (kind == entity_kind::function)
@@ -284,7 +317,7 @@ analysis_result semantic_analysis::deduce_placeholder(
 {
     bool decltype_auto = false;
     entity_index named_concept = 0;
-    contains_placeholder(declared, &decltype_auto, &named_concept);
+    contains_placeholder(declared, decltype_auto, named_concept);
     const struct type argument = type_table[e.type.unqualified()];
     if (argument.kind == type_kind::none ||
         argument.kind == type_kind::placeholder ||
@@ -324,6 +357,15 @@ analysis_result semantic_analysis::deduce_placeholder(
             at, "dcl.type.auto.deduct",
             "an initializer type the placeholder is not deduced from");
     replacement = values[0].type;
+    /* [dcl.type.class.deduct]: deduced as for auto, which is right only
+       where the initializer is a specialization of the template already;
+       anything else needs the guides ([over.match.class.deduct]) */
+    if (entity_index template_name = placeholder_class_template(declared)) {
+        if (!specializes_placeholder_template(template_name, replacement))
+            return not_supported_because(
+                at, "dcl.type.class.deduct",
+                "class template argument deduction in this context");
+    }
     deduced = replace_placeholder(declared, replacement);
     return placeholder_constraint(at, named_concept, replacement);
 }
@@ -439,6 +481,10 @@ semantic_analysis::deduce_initializer_list(SyntaxElement braced, entity_index e,
                                            initialized_value &value, bool &done)
 {
     done = false;
+    if (placeholder_class_template(type))
+        return not_supported_because(
+            braced, "dcl.type.class.deduct",
+            "class template argument deduction in this context");
     if (type_table[type.unqualified()].kind != type_kind::placeholder ||
         declaration_deduced.unqualified())
         return analysis_result::well_formed;
@@ -450,7 +496,7 @@ semantic_analysis::deduce_initializer_list(SyntaxElement braced, entity_index e,
     owned_array<SyntaxElement> clauses;
     owned_array<uint32_t> packs;
     designation_set designations;
-    VTRY(gathered, list_clauses(braced, clauses, &packs, &designations));
+    VTRY(gathered, list_clauses(braced, clauses, packs, designations));
     if (designations.any || clauses.empty())
         return analysis_result::well_formed;
     for (uint32_t x : packs)
@@ -571,15 +617,14 @@ analysis_result semantic_analysis::deduced_initialization(
  * in a function, however, the return type deduced from that statement can
  * be used in the rest of the function".
  */
-analysis_result semantic_analysis::deduce_return(SyntaxRef at,
-                                                 const expression_meaning *e,
-                                                 bool named)
+analysis_result semantic_analysis::deduce_return(
+    SyntaxRef at, optional<const expression_meaning &> e, bool named)
 {
     qualified_type declared = function_state.declared_returns;
     qualified_type deduced;
     bool void_operand =
-        !e || (e->category == value_category::prvalue &&
-               fundamental_of(e->type) == fundamental_type::void_);
+        !e || (e.value().category == value_category::prvalue &&
+               fundamental_of(e.value().type) == fundamental_type::void_);
     if (void_operand) {
         if (type_table[declared.unqualified()].kind != type_kind::placeholder)
             return ill_formed(at,
@@ -596,8 +641,8 @@ analysis_result semantic_analysis::deduce_return(SyntaxRef at,
             type_table.fundamental(fundamental_type::void_), cv_none);
     } else {
         qualified_type replacement;
-        VTRY(r,
-             deduce_placeholder(at, declared, *e, named, deduced, replacement));
+        VTRY(r, deduce_placeholder(at, declared, e.value(), named, deduced,
+                                   replacement));
         VTRY_SET(r, deduced_type_supported(at, deduced));
     }
     if (function_state.deduced) {
@@ -915,7 +960,7 @@ analysis_result semantic_analysis::finish_return_deduction(
 {
     if (function_state.deducing && !function_state.deduced &&
         result == analysis_result::well_formed)
-        result = deduce_return(definition, nullptr, false);
+        result = deduce_return(definition, none_value, false);
     function_state.deducing = false;
     returns = function_state.returns;
     return result;

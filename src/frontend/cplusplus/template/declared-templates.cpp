@@ -116,7 +116,7 @@ analysis_result semantic_analysis::template_declaration(TemplateDeclaration t)
             if (d.is(syntax_kind::simple_declaration)) {
                 SyntaxRef only = sole_decl_specifier(d);
                 if (only && only.is(syntax_kind::class_specifier) &&
-                    out_of_class_class_member(only, nullptr, true))
+                    out_of_class_class_member(only, none_value, true))
                     return member_definition_of_template(t, d, inner);
             }
             /* what the nested template declaration is, for the detail */
@@ -199,7 +199,8 @@ analysis_result semantic_analysis::template_declaration(TemplateDeclaration t)
 /* [temp.mem.class]/1: a member class of a class template defined outside
    it (template<class T> class O<T>::S { ... };): returns the
    simple-template-id O<T> and optionally the member class name token S */
-VPRIV SyntaxRef out_of_class_class_member(SyntaxRef only, token_index *name,
+VPRIV SyntaxRef out_of_class_class_member(SyntaxRef only,
+                                          optional<token_index &> name,
                                           bool partial)
 {
     if (!only || !only.is(syntax_kind::class_specifier))
@@ -215,19 +216,20 @@ VPRIV SyntaxRef out_of_class_class_member(SyntaxRef only, token_index *name,
        ([temp.class.spec]/5) */
     if (partial && head[1][1].is(syntax_kind::simple_template_id)) {
         if (name)
-            *name = head[1][1].first_token();
+            name.value() = head[1][1].first_token();
         return head[1][0][0].index();
     }
     if (!head[1][1].is_identifier())
         return 0;
     if (name)
-        *name = head[1][1].token();
+        name.value() = head[1][1].token();
     return head[1][0][0].index();
 }
 
 /* [dcl.enum]'s enum-head-name with a nested-name-specifier, the last of
    its parts a simple-template-id */
-VPRIV SyntaxRef out_of_class_member_enum(SyntaxRef only, token_index *name)
+VPRIV SyntaxRef out_of_class_member_enum(SyntaxRef only,
+                                         optional<token_index &> name)
 {
     if (!only || !only.is(syntax_kind::enum_specifier) || !only.size())
         return 0;
@@ -244,7 +246,7 @@ VPRIV SyntaxRef out_of_class_member_enum(SyntaxRef only, token_index *name)
             !nested[nested.size() - 2].is(syntax_kind::simple_template_id))
             return 0;
         if (name)
-            *name = part[1].token();
+            name.value() = part[1].token();
         return nested.index();
     }
     return 0;
@@ -270,7 +272,7 @@ semantic_analysis::template_simple_declaration(TemplateDeclaration t,
             return member_definition_of_template(t, s);
         return class_template_definition(t, only);
     }
-    if (out_of_class_member_enum(only, nullptr))
+    if (out_of_class_member_enum(only, none_value))
         return member_definition_of_template(t, s);
     /* [temp.class]/1's declaration without a definition (template<class T>
        struct S;) */
@@ -1061,34 +1063,37 @@ type_index semantic_analysis::dependent_specialization(
 /* whether a type is made of a template-parameter type, of one at
    position from or after if from is given */
 VPRIV bool made_of_template_parameter(const types &table, qualified_type t,
-                                      const entities *parameters, uint64_t from)
+                                      optional<const entities &> parameters,
+                                      uint64_t from)
 {
     const struct type &r = table[t.unqualified()];
     switch (r.kind) {
     case type_kind::template_parameter:
-        return !parameters || (*parameters)[r.entity].value >= from;
+        return !parameters || parameters.value()[r.entity].value >= from;
     case type_kind::dependent:
         /* typename Q::name depends on what Q does */
         if (parameters &&
-            (*parameters)[r.entity].kind == entity_kind::dependent_member)
+            parameters.value()[r.entity].kind == entity_kind::dependent_member)
             return made_of_template_parameter(
                 table,
                 qualified_type::make(
-                    type_index_in((*parameters)[r.entity].value), cv_none),
+                    type_index_in(parameters.value()[r.entity].value), cv_none),
                 parameters, from);
         return true;
     case type_kind::bit_int:
         return r.entity &&
-               (!parameters || (*parameters)[r.entity].value >= from);
+               (!parameters || parameters.value()[r.entity].value >= from);
     case type_kind::vector:
         return made_of_template_parameter(table, r.operand, parameters, from);
     case type_kind::ext_vector:
-        if (r.entity && (!parameters || (*parameters)[r.entity].value >= from))
+        if (r.entity &&
+            (!parameters || parameters.value()[r.entity].value >= from))
             return true;
         return made_of_template_parameter(table, r.operand, parameters, from);
     case type_kind::array:
         /* T[N]: N a non-type template-parameter */
-        if (r.entity && (!parameters || (*parameters)[r.entity].value >= from))
+        if (r.entity &&
+            (!parameters || parameters.value()[r.entity].value >= from))
             return true;
         return made_of_template_parameter(table, r.operand, parameters, from);
     case type_kind::pointer_to_member:
@@ -1293,7 +1298,7 @@ bool semantic_analysis::depends_on_parameter_from(qualified_type t,
             if (a.template_entity)
                 return a.value >= from;
             return a.kind != template_argument::kind_t::value ||
-                   made_of_template_parameter(type_table, a.type, &entity_table,
+                   made_of_template_parameter(type_table, a.type, entity_table,
                                               from);
         };
         for (uint32_t i = 0; i < x.argument_count; i++) {
@@ -1311,7 +1316,7 @@ bool semantic_analysis::depends_on_parameter_from(qualified_type t,
         }
         return false;
     }
-    return made_of_template_parameter(type_table, t, &entity_table, from);
+    return made_of_template_parameter(type_table, t, entity_table, from);
 }
 
 bool semantic_analysis::argument_deduces_nothing(const template_argument &a,
@@ -1374,7 +1379,8 @@ bool semantic_analysis::parameters_only_in_expressions(qualified_type t) const
 analysis_result semantic_analysis::template_type(SyntaxRef id,
                                                  entity_index scope,
                                                  bool qualified,
-                                                 type_index &type, uint32_t *cv)
+                                                 type_index &type,
+                                                 optional<uint32_t &> cv)
 {
     SyntaxElement template_name = id.simple_template_id().template_name();
     if (!template_name)
@@ -1643,7 +1649,7 @@ analysis_result semantic_analysis::template_id_arguments(
                             template_parameter_entities[own - 1];
                         v.value = entity_table[v.template_entity].value;
                         v.count = UINT32_MAX;
-                        arguments.append(make_pack(&v, 1));
+                        arguments.append(make_pack({&v, 1}));
                         return analysis_result::well_formed;
                     }
                     if (pack >= count)
@@ -1722,7 +1728,7 @@ analysis_result semantic_analysis::template_id_arguments(
                     continue;
                 }
                 bool own_pattern = false;
-                if (!expansion_count(first, end, times, &own_pattern) ||
+                if (!expansion_count(first, end, times, own_pattern) ||
                     own_pattern) {
                     if (!own_pattern || a.is_token() || pack >= count ||
                         arguments.size() < pack)
@@ -1785,8 +1791,7 @@ analysis_result semantic_analysis::template_id_arguments(
     while (arguments.size() < count)
         arguments.append(template_argument());
     if (pack < count)
-        arguments[pack] =
-            make_pack(elements.data(), static_cast<uint32_t>(elements.size()));
+        arguments[pack] = make_pack({elements.data(), elements.size()});
     /* a default the arguments make ill-formed: [impl.clang] clang reports it at
        the default, "in instantiation of default argument" the use; neither
        declaration is judged */

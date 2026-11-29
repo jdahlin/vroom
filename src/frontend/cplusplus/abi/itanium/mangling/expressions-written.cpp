@@ -1253,7 +1253,7 @@ itanium_mangler::primary_of_written(SyntaxElement expression)
     uint32_t parameter = analysis.function_parameter_position(
         encoding_template, expression.token());
     if (parameter) {
-        function_param(parameter);
+        referenced_function_param(parameter);
         return written_form(true);
     }
     /* an instantiation's pointer or reference parameter: the argument,

@@ -248,7 +248,7 @@ bool semantic_analysis::subscript_has_no_builtin(qualified_type object,
         other == type_kind::pointer || other == type_kind::array)
         return false;
     owned_array<entity_index> functions, templates;
-    if (!visible_conversion_functions(o.entity, functions, &templates))
+    if (!visible_conversion_functions(o.entity, functions, templates))
         return false;
     for (entity_index f : functions) {
         type_kind k =
@@ -671,8 +671,8 @@ analysis_result semantic_analysis::overloaded_operator(
                         integer_constant(fundamental_type::int_, 0, at));
                 size_t first = candidates.size();
                 VTRY(r, member_template_candidates(
-                            n, templates, !explicit_members, rest.data(),
-                            static_cast<uint32_t>(rest.size()), candidates));
+                            n, templates, !explicit_members,
+                            {rest.data(), rest.size()}, candidates));
                 for (size_t i = first; i < candidates.size(); i++) {
                     candidates[i].rewritten = rewritten;
                     candidates[i].reversed = reversed;
@@ -784,8 +784,8 @@ analysis_result semantic_analysis::overloaded_operator(
         if (!held_names.empty())
             known = held_names[0];
         entity_index incomplete_by = 0;
-        if (!argument_dependent_lookup(name, types, set, known, &held_names,
-                                       &incomplete_by)) {
+        if (!argument_dependent_lookup(name, types, set, known, held_names,
+                                       incomplete_by)) {
             analysis_result refused =
                 not_supported_because(n, "basic.lookup.argdep",
                                       "an operator whose argument-dependent "
@@ -824,8 +824,8 @@ analysis_result semantic_analysis::overloaded_operator(
                 in_order.append(
                     integer_constant(fundamental_type::int_, 0, at));
             size_t first = candidates.size();
-            VTRY(r, template_candidates(n, group, in_order.data(),
-                                        static_cast<uint32_t>(in_order.size()),
+            VTRY(r, template_candidates(n, group,
+                                        {in_order.data(), in_order.size()},
                                         candidates));
             size_t kept = first;
             for (size_t i = first; i < candidates.size(); i++) {
@@ -985,8 +985,8 @@ analysis_result semantic_analysis::overloaded_operator(
         analysis_result t = analysis_result::well_formed;
         {
             diagnostics_suppressed_if hush(diagnostics, true);
-            t = best_viable_function(n, candidates, nullptr, trial, ignored,
-                                     &none);
+            t = best_viable_function(n, candidates, none_value, trial, ignored,
+                                     none);
         }
         unsupported.resize(unsupported_before);
         if (t == analysis_result::well_formed && none)
@@ -1025,7 +1025,7 @@ analysis_result semantic_analysis::overloaded_operator(
                 if (ot.kind != type_kind::class_type)
                     return analysis_result::well_formed;
                 owned_array<entity_index> fns, templates;
-                if (!visible_conversion_functions(ot.entity, fns, &templates))
+                if (!visible_conversion_functions(ot.entity, fns, templates))
                     return not_supported_because(
                         n, "over.built",
                         "a built-in operator on a class whose conversion "
@@ -1272,8 +1272,8 @@ analysis_result semantic_analysis::overloaded_operator(
                     analysis_result t = analysis_result::well_formed;
                     {
                         diagnostics_suppressed_if hush(diagnostics, true);
-                        t = best_viable_function(n, listed, nullptr, trial,
-                                                 ignored, &none, true, &syntax);
+                        t = best_viable_function(n, listed, none_value, trial,
+                                                 ignored, none, true, syntax);
                     }
                     unsupported.resize(unsupported_before);
                     if (t == analysis_result::well_formed && !none)
@@ -1389,8 +1389,8 @@ analysis_result semantic_analysis::overloaded_operator(
                     if (others.empty())
                         none = true;
                     else
-                        t = best_viable_function(n, others, nullptr, trial,
-                                                 ignored, &none);
+                        t = best_viable_function(n, others, none_value, trial,
+                                                 ignored, none);
                 }
                 unsupported.resize(unsupported_before);
                 if (t == analysis_result::well_formed && none)
@@ -1440,8 +1440,8 @@ analysis_result semantic_analysis::overloaded_operator(
                 analysis_result t = analysis_result::well_formed;
                 {
                     diagnostics_suppressed_if hush(diagnostics, true);
-                    t = best_viable_function(n, candidates, nullptr, trial,
-                                             ignored, &none, true, &syntax);
+                    t = best_viable_function(n, candidates, none_value, trial,
+                                             ignored, none, true, syntax);
                 }
                 unsupported.resize(unsupported_before);
                 if (t == analysis_result::well_formed && none)
@@ -1548,8 +1548,8 @@ analysis_result semantic_analysis::overloaded_operator(
         return analysis_result::well_formed;
     size_t chosen = 0;
     bool none_viable = false;
-    r = best_viable_function(n, candidates, nullptr, arguments, chosen,
-                             &none_viable, true, &argument_syntax);
+    r = best_viable_function(n, candidates, none_value, arguments, chosen,
+                             none_viable, true, argument_syntax);
     if (r == analysis_result::well_formed && deleted_copy) {
         /* the deleted copy assignment operator, const X&, is viable for the
            left operand and the class's own type on the right: it is selected,
@@ -1759,8 +1759,9 @@ analysis_result semantic_analysis::overloaded_operator(
         }
         /* (a member's object is no argument to deduce from) */
         size_t skip = c.member;
-        r = deduce_from_call(n, c.template_index, in_order.data() + skip,
-                             static_cast<uint32_t>(in_order.size() - skip),
+        r = deduce_from_call(n, c.template_index,
+                             {in_order.data() + skip,
+                              static_cast<uint32_t>(in_order.size() - skip)},
                              deduced);
         if (r == analysis_result::well_formed)
             VTRY_SET(r,

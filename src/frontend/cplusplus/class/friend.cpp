@@ -361,7 +361,7 @@ analysis_result semantic_analysis::friend_elaborated_class(entity_index c,
         uint32_t outer_naming = naming_friend;
         if (type[1][0].is_token())
             naming_friend = tokens.identifier(type[1][0].token());
-        analysis_result r = template_type(type[1], 0, false, named, &cv);
+        analysis_result r = template_type(type[1], 0, false, named, cv);
         naming_friend = outer_naming;
         declaring_specializations--;
         if (r != analysis_result::well_formed)
@@ -1377,7 +1377,7 @@ entity_index semantic_analysis::declare_friend_equality(entity_index c,
         type_table.function(
             qualified_type::make(
                 type_table.fundamental(fundamental_type::bool_), cv_none),
-            params.data(), static_cast<uint32_t>(params.size()), false),
+            {params.data(), params.size()}, false),
         cv_none);
     /* a == of these parameters the program declares is the one used */
     if (entity_index prior = entity_table.find(space, eq_name))

@@ -439,6 +439,32 @@ bool c_lowering::explicit_instantiations_complete()
     return true;
 }
 
+/* whether function type t returns or takes by value, reference or pointer
+   a specialization the analysis never defined or declared as a class */
+bool c_lowering::names_unanalysed_class(qualified_type t) const
+{
+    const struct type &f = analysis.type_table[t.unqualified()];
+    if (f.kind != type_kind::function)
+        return false;
+    for (uint32_t i = 0; i <= f.parameter_count; i++) {
+        qualified_type p = f.operand;
+        if (i < f.parameter_count)
+            p = analysis.type_table.parameters(t.unqualified())[i];
+        while (analysis.type_table[p.unqualified()].kind ==
+                   type_kind::pointer ||
+               analysis.type_table[p.unqualified()].kind ==
+                   type_kind::lvalue_reference ||
+               analysis.type_table[p.unqualified()].kind ==
+                   type_kind::rvalue_reference)
+            p = analysis.type_table[p.unqualified()].operand;
+        const struct type &r = analysis.type_table[p.unqualified()];
+        if (r.kind == type_kind::class_type &&
+            analysis.entity_table[r.entity].kind != entity_kind::class_type)
+            return true;
+    }
+    return false;
+}
+
 bool c_lowering::translation_unit()
 {
     if (!cplusplus::analysis_complete(analysis, failure))
@@ -500,6 +526,13 @@ bool c_lowering::translation_unit()
             if (!mangled)
                 continue;
         }
+        /* [temp.inst]/2: a specialization is instantiated only where it
+           must be complete: a function template's specialization that only
+           names one in its signature (its use is where it is reported) is
+           declared at that use */
+        if (x.kind == entity_kind::function && x.instantiation &&
+            names_unanalysed_class(x.type))
+            continue;
         declaring_symbols = true;
         bool made = symbol(d.entity, 0);
         declaring_symbols = false;

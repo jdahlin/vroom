@@ -397,7 +397,7 @@ bool semantic_analysis::conversion_function_to_class(
     owned_array<entity_index> conv_templates;
     conversion_receiver = type_table[a.type.unqualified()].entity;
     if (!visible_conversion_functions(type_table[a.type.unqualified()].entity,
-                                      candidates, &conv_templates) ||
+                                      candidates, conv_templates) ||
         !deduce_conversion_templates(conv_templates, to, candidates)) {
         unknown = true;
         return false;
@@ -537,7 +537,7 @@ semantic_analysis::class_sequence(const expression_meaning &a,
     }
     if (entity_table[c1].details().constructor_templates) {
         owned_array<overload_candidate> specializations;
-        if (constructor_template_candidates(SyntaxRef(), c1, &a, 1, true,
+        if (constructor_template_candidates(SyntaxRef(), c1, {&a, 1}, true,
                                             specializations) !=
             analysis_result::well_formed) {
             sequence cannot_tell = of_form(sequence::form::unknown);

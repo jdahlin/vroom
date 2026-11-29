@@ -168,6 +168,9 @@ ast_qualified_type ast_builder_type_record(cc *c, const char *name,
 /* a C++ class non-trivial for the purposes of calls: returned through the
    result address (x8 on AArch64, memory on x86-64) whatever its size */
 void ast_builder_type_record_in_memory(cc *c, ast_qualified_type record);
+/* a C++ empty class, one byte of C's layout without a value: x86-64 passes
+   and returns it in nothing, as C's empty struct */
+void ast_builder_type_record_no_data(cc *c, ast_qualified_type record);
 void ast_builder_type_record_complete(
     cc *c, ast_qualified_type record, const ast_qualified_type *fields,
     const char *const *names, const size_t *lengths, const uint32_t *aligned,

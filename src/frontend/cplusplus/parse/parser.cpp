@@ -254,8 +254,9 @@ node_index parser::beyond_this_step(const char *where)
 node_index parser::finish_node(syntax_kind kind, size_t mark,
                                token_index first_token)
 {
-    node_index n = tree.make(kind, pending.data() + mark, pending.size() - mark,
-                             first_token, position);
+    node_index n =
+        tree.make(kind, {pending.data() + mark, pending.size() - mark},
+                  first_token, position);
     pending.resize(mark);
     pending.append(syntax_child::node(n));
     return n;
@@ -662,7 +663,7 @@ node_index parser::unparsed_declaration()
     syntax_kind kind = syntax_kind::unparsed;
     if (erroneous)
         kind = syntax_kind::erroneous;
-    node_index n = tree.make(kind, nullptr, 0, first, position);
+    node_index n = tree.make(kind, {}, first, position);
     add(n);
     return n;
 }
@@ -695,8 +696,7 @@ node_index parser::unparsed_until(const preprocessing_op_or_punc *stops,
     }
     if (position == first)
         return 0;
-    node_index n =
-        tree.make(syntax_kind::unparsed, nullptr, 0, first, position);
+    node_index n = tree.make(syntax_kind::unparsed, {}, first, position);
     add(n);
     return n;
 }
@@ -724,8 +724,7 @@ node_index parser::unparsed_group()
     } while (!closers.empty() && !at_end());
     if (!closers.empty())
         return expected(bracket_spelling(closers.back()), "lex.operators");
-    node_index n =
-        tree.make(syntax_kind::unparsed, nullptr, 0, first, position);
+    node_index n = tree.make(syntax_kind::unparsed, {}, first, position);
     add(n);
     return n;
 }

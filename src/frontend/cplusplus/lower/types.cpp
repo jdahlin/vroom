@@ -484,7 +484,9 @@ ast_qualified_type c_lowering::class_type(entity_index e, token_index at,
         offsets.append(v.details().offset);
         end = v.details().offset + of.details().nv_size;
     }
+    bool no_data = false;
     if (!x.member_count && !end) {
+        no_data = true;
         /* [intro.object]/8: an empty class is one byte, a C struct without
            members none: a char of padding */
         add(byte, "__empty", 7, 0, false, -1);
@@ -553,6 +555,8 @@ ast_qualified_type c_lowering::class_type(entity_index e, token_index at,
         whole_alignment = 1;
     if (ast_builder_type_size(c, made) != whole)
         ast_builder_type_record_set_size(c, made, whole, whole_alignment);
+    if (no_data)
+        ast_builder_type_record_no_data(c, made);
     if (!analysis.passes_in_registers(e))
         /* [abi:calls]: "If the return type is a class type that is
            non-trivial for the purposes of calls, the caller passes an

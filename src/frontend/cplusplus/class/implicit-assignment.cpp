@@ -444,7 +444,7 @@ void semantic_analysis::declare_implicit_assignment(entity_index c, bool move,
                 entity_table[c].type.unqualified(), source_cv)),
             cv_none);
     qualified_type type = qualified_type::make(
-        type_table.function(result, &parameter, 1, false, non_throwing),
+        type_table.function(result, {&parameter, 1}, false, non_throwing),
         cv_none);
     uint32_t name = operator_name(preprocessing_op_or_punc::EQUAL);
     entity_index e = entity_table.make(entity_kind::function, name, c);

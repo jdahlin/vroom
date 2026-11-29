@@ -287,8 +287,7 @@ analysis_result semantic_analysis::aggregate_paren_initialization(
             if ((kind == type_kind::class_type || kind == type_kind::array) &&
                 !m.details().default_initializer) {
                 bool one = false;
-                VTRY(r,
-                     constructible_types(n, m.type, nullptr, 0, nothrow, one));
+                VTRY(r, constructible_types(n, m.type, {}, nothrow, one));
                 if (!one)
                     rest = false;
                 continue;
@@ -376,10 +375,12 @@ semantic_analysis::aggregate_value_initialization(SyntaxRef n, entity_index c,
 
 /* the declaration T t(a...) and whether it can throw (nothrow), as the
    traits ask; value is set when the analysis has an answer */
-analysis_result semantic_analysis::constructible_types(
-    SyntaxRef n, qualified_type t, const qualified_type *types, uint32_t count,
-    bool nothrow, bool &value)
+analysis_result
+semantic_analysis::constructible_types(SyntaxRef n, qualified_type t,
+                                       checked_span<const qualified_type> types,
+                                       bool nothrow, bool &value)
 {
+    uint32_t count = static_cast<uint32_t>(types.size());
     value = false;
     const struct type k = type_table[t.unqualified()];
     /* [dcl.init]: no object of these types is made */
@@ -412,7 +413,7 @@ analysis_result semantic_analysis::constructible_types(
                                          "a constructibility trait: an array "
                                          "initialized from arguments");
         }
-        return constructible_types(n, k.operand, types, 0, nothrow, value);
+        return constructible_types(n, k.operand, {}, nothrow, value);
     }
     bool reference = k.kind == type_kind::lvalue_reference ||
                      k.kind == type_kind::rvalue_reference;
@@ -421,8 +422,8 @@ analysis_result semantic_analysis::constructible_types(
     if (abstract_class(t))
         return analysis_result::well_formed;
     owned_array<expression_meaning> arguments;
-    for (auto &entry : vspan(types, count))
-        arguments.append(declval_meaning(entry));
+    for (qualified_type type : types)
+        arguments.append(declval_meaning(type));
     bool is_class = k.kind == type_kind::class_type;
     entity_index c = 0;
     if (is_class) {
@@ -644,9 +645,10 @@ analysis_result semantic_analysis::clang_constructible_trait(
             n, "temp.dep.constexpr",
             "a constructibility trait of dependent types");
     bool value = false;
-    VTRY_SET(r, constructible_types(n, types[0], types.data() + 1,
-                                    static_cast<uint32_t>(types.size() - 1),
-                                    nothrow, value));
+    VTRY_SET(r, constructible_types(
+                    n, types[0],
+                    {types.data() + 1, static_cast<uint32_t>(types.size() - 1)},
+                    nothrow, value));
     if (value && trivial) {
         bool known = true;
         value = trivially_constructed(types[0], types.data() + 1,

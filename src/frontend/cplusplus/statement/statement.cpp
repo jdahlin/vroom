@@ -255,7 +255,7 @@ node_index parser::statement()
     }
     pending.resize(pending.size() - 1);
     tree.truncate(n.index());
-    n = tree.make(syntax_kind::erroneous, nullptr, 0, first, position);
+    n = tree.make(syntax_kind::erroneous, {}, first, position);
     add(n);
     if (failed_with.beyond_step || failed_with.at > position) {
         diagnostics.issue(diagnostic_id::parse_expected,
@@ -354,8 +354,7 @@ node_index parser::unparsed_statement(bool *ended)
         }
         consume();
     }
-    node_index n =
-        tree.make(syntax_kind::unparsed, nullptr, 0, first, position);
+    node_index n = tree.make(syntax_kind::unparsed, {}, first, position);
     add(n);
     return n;
 }
@@ -977,7 +976,7 @@ analysis_result semantic_analysis::substatement(SyntaxElement s,
     current_scope = outer;
     /* the compound-statement it is as if it were rewritten to */
     built = statement_node(semantic_kind::block, first_token(s));
-    semantics.set_list(built, &declaration, 1);
+    semantics.set_list(built, {&declaration, 1});
     return r;
 }
 
@@ -1001,7 +1000,7 @@ uint32_t semantic_analysis::declaration_statements(size_t first, token_index at)
     if (each.size() == 1)
         return each[0];
     uint32_t built = statement_node(semantic_kind::declarations, at);
-    semantics.set_list(built, &each[0], each.size());
+    semantics.set_list(built, {&each[0], each.size()});
     return built;
 }
 
@@ -1123,7 +1122,7 @@ analysis_result semantic_analysis::switch_class_condition(SyntaxRef at,
     entity_index cls = type_table[m.type.unqualified()].entity;
     require_complete(cls);
     owned_array<entity_index> functions, templates;
-    bool followed = visible_conversion_functions(cls, functions, &templates);
+    bool followed = visible_conversion_functions(cls, functions, templates);
     type_index to = 0;
     unsigned types = 0;
     for (entity_index f : functions) {

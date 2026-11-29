@@ -137,19 +137,19 @@ qualified_type semantic_analysis::enclosing_capture_type(entity_index e,
         size_t last = end;
         if (k + 1 < count)
             last = lambdas[k + 1].first_capture;
-        const capture_record *found = nullptr;
+        optional<const capture_record &> found;
         for (size_t i = l.first_capture; i < last; i++)
             if (lambda_captures[i].variable == e &&
                 !lambda_captures[i].init_capture)
-                found = &lambda_captures[i];
+                found = lambda_captures[i];
         bool by_reference = l.default_capture == capture_default::reference;
         if (found)
-            by_reference = found->by_reference;
+            by_reference = found.value().by_reference;
         else if (l.default_capture == capture_default::none)
             break;
         if (!by_reference) {
             if (found)
-                t = entity_table[found->member].type;
+                t = entity_table[found.value().member].type;
             else {
                 type_kind kind = type_table[t.unqualified()].kind;
                 if (kind == type_kind::lvalue_reference ||
@@ -523,8 +523,7 @@ analysis_result semantic_analysis::bind_init_captures(entity_index scope)
                     entity_table[lambda_captures[k].variable].enclosing = scope;
                     elements.append(lambda_captures[k].variable);
                 }
-            make_bound_pack(scope, name, elements.data(),
-                            static_cast<uint32_t>(elements.size()));
+            make_bound_pack(scope, name, {elements.data(), elements.size()});
             i = k - 1;
             continue;
         }
@@ -1011,7 +1010,7 @@ analysis_result semantic_analysis::copy_array(SyntaxRef at, token_index t,
     list.category = value_category::prvalue;
     list.evaluation = constness::not_constant;
     list.node = expression_node(semantic_kind::initializer_list, list, t);
-    semantics.set_list(list.node, items.data(), items.size());
+    semantics.set_list(list.node, {items.data(), items.size()});
     node = list.node;
     return analysis_result::well_formed;
 }
@@ -1068,7 +1067,7 @@ semantic_analysis::closure_object(lambda_context &l,
     m.category = value_category::prvalue;
     m.evaluation = constness::not_constant;
     m.node = expression_node(semantic_kind::initializer_list, m, at);
-    semantics.set_list(m.node, elements.data(), elements.size());
+    semantics.set_list(m.node, {elements.data(), elements.size()});
     return analysis_result::well_formed;
 }
 

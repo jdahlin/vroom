@@ -129,7 +129,7 @@ node_index parser::function_body(const declarator_facts &declarator,
             if (at(preprocessing_op_or_punc::LEFT_BRACE))
                 position += group_end(0);
         }
-        add(tree.make(syntax_kind::unparsed, nullptr, 0, first, position));
+        add(tree.make(syntax_kind::unparsed, {}, first, position));
         return finish_node(syntax_kind::function_body, mark, first);
     }
     if (at(preprocessing_op_or_punc::LEFT_BRACE) ||
@@ -514,10 +514,9 @@ analysis_result semantic_analysis::analyse_function_body_of(
     if (current_lambda()) /* [expr.prim.lambda.capture]/6 */
         result = worse(result, bind_init_captures(parameters));
     if (!pack_name && function_empty_pack)
-        make_bound_pack(parameters, function_empty_pack, nullptr, 0);
+        make_bound_pack(parameters, function_empty_pack, {});
     if (pack_name && !entity_table.find(parameters, pack_name))
-        make_bound_pack(parameters, pack_name, pack.data(),
-                        static_cast<uint32_t>(pack.size()));
+        make_bound_pack(parameters, pack_name, {pack.data(), pack.size()});
     /* [class.base.init]/2: "Lookup for an unqualified name in a
        mem-initializer-id ignores the constructor's function parameter
        scope" (the name is looked up in the class); the expressions are in
@@ -573,8 +572,8 @@ analysis_result semantic_analysis::analyse_function_body_of(
         statement_node(semantic_kind::function_body, first_token(compound),
                        block, members, destructions);
     if (!parameter_entities.empty()) {
-        semantics.set_list(body, &parameter_entities[0],
-                           parameter_entities.size());
+        semantics.set_list(body,
+                           {&parameter_entities[0], parameter_entities.size()});
     }
     entity_table[f].definition = body;
     require_parameter_destructors(parameter_entities.data(),
@@ -724,17 +723,17 @@ analysis_result semantic_analysis::analyse_function_body_of(
             result = worse(
                 result,
                 extension_used(diagnostic_id::sema_constexpr_never_constant,
-                               first_token(compound), nullptr));
+                               first_token(compound)));
     }
     definition_record record;
     record.declaration = current_declaration;
     record.entity = f;
     definitions.append(record);
     for (const goto_record &g : function_state.gotos) {
-        const label_record *target = nullptr;
+        optional<const label_record &> target;
         for (const label_record &l : function_state.labels)
             if (l.name == g.name && !target)
-                target = &l;
+                target = l;
         /* [stmt.goto]/1: "The identifier shall be a label located in the
            current function." */
         if (!target) {
@@ -744,14 +743,14 @@ analysis_result semantic_analysis::analyse_function_body_of(
                                               "stmt.goto"));
             continue;
         }
-        if (!target->analysed) {
+        if (!target.value().analysed) {
             result =
                 worse(result, not_supported_because(
                                   g.node, "stmt.dcl",
                                   "a goto to a label that was not analysed"));
             continue;
         }
-        if (jump_bypasses(g.point, target->point))
+        if (jump_bypasses(g.point, target.value().point))
             result = worse(result,
                            ill_formed(g.node,
                                       "it is possible to transfer into a "
@@ -824,7 +823,7 @@ void semantic_analysis::finish_synthesized(synthesized_function &s,
 {
     uint32_t body = statement_node(semantic_kind::function_body, at, block,
                                    members, destructions);
-    semantics.set_list(body, s.parameters.data(), s.parameters.size());
+    semantics.set_list(body, {s.parameters.data(), s.parameters.size()});
     entity_table[s.function].definition = body;
     require_parameter_destructors(s.parameters.data(), s.parameters.size());
     definition_record record;

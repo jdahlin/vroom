@@ -401,10 +401,11 @@ analysis_result semantic_analysis::member_function_template(
  */
 analysis_result semantic_analysis::member_template_candidates(
     SyntaxRef n, entity_index held, bool with_object,
-    const expression_meaning *arguments, uint32_t count,
+    checked_span<const expression_meaning> arguments,
     owned_array<overload_candidate> &candidates,
-    owned_array<uint32_t> *first_arguments, owned_array<template_argument> *all,
-    const owned_array<SyntaxElement> *written, SyntaxRef written_at)
+    optional<owned_array<uint32_t> &> first_arguments,
+    optional<owned_array<template_argument> &> all,
+    optional<const owned_array<SyntaxElement> &> written, SyntaxRef written_at)
 {
     owned_array<template_ref> group;
     function_template_overloads(held, group);
@@ -412,16 +413,16 @@ analysis_result semantic_analysis::member_template_candidates(
     /* which of the written template arguments are pack expansions */
     owned_array<SyntaxElement> items;
     owned_array<bool> expansion;
-    const owned_array<bool> *expanded = nullptr;
+    optional<const owned_array<bool> &> expanded;
     if (written && written_at) {
         VTRY(w,
              written_arguments_of(SyntaxElement(written_at), items, expansion));
-        if (items.size() == written->size())
-            expanded = &expansion;
+        if (items.size() == written.value().size())
+            expanded = expansion;
     }
-    analysis_result r = template_candidates(
-        n, group, arguments, count, candidates, first_arguments, all, written,
-        written_at, nullptr, expanded);
+    analysis_result r =
+        template_candidates(n, group, arguments, candidates, first_arguments,
+                            all, written, written_at, none_value, expanded);
     for (size_t i = first; i < candidates.size(); i++)
         candidates[i].member = with_object;
     return r;
@@ -434,9 +435,11 @@ analysis_result semantic_analysis::member_template_candidates(
  * ([class.conv.ctor]/1: not explicit).
  */
 analysis_result semantic_analysis::constructor_template_candidates(
-    SyntaxRef n, entity_index c, const expression_meaning *arguments,
-    uint32_t count, bool copy, owned_array<overload_candidate> &candidates,
-    owned_array<uint32_t> *first_arguments, owned_array<template_argument> *all)
+    SyntaxRef n, entity_index c,
+    checked_span<const expression_meaning> arguments, bool copy,
+    owned_array<overload_candidate> &candidates,
+    optional<owned_array<uint32_t> &> first_arguments,
+    optional<owned_array<template_argument> &> all)
 {
     owned_array<template_ref> group;
     function_template_overloads(entity_table[c].details().constructor_templates,
@@ -451,13 +454,13 @@ analysis_result semantic_analysis::constructor_template_candidates(
     }
     owned_array<template_argument> deduced;
     if (!all)
-        all = &deduced;
+        all = deduced;
     owned_array<uint32_t> firsts;
     if (!first_arguments)
-        first_arguments = &firsts;
+        first_arguments = firsts;
     size_t before = candidates.size();
-    size_t first_before = first_arguments->size();
-    VTRY(r, template_candidates(n, group, arguments, count, candidates,
+    size_t first_before = first_arguments.value().size();
+    VTRY(r, template_candidates(n, group, arguments, candidates,
                                 first_arguments, all));
     if (copy) {
         /* [dcl.fct.spec]/2: filter out specializations whose dependent
@@ -468,13 +471,13 @@ analysis_result semantic_analysis::constructor_template_candidates(
                 continue;
             if (kept != i) {
                 candidates[kept] = candidates[i];
-                (*first_arguments)[first_before + (kept - before)] =
-                    (*first_arguments)[first_before + (i - before)];
+                first_arguments.value()[first_before + (kept - before)] =
+                    first_arguments.value()[first_before + (i - before)];
             }
             kept++;
         }
         candidates.resize(kept);
-        first_arguments->resize(first_before + (kept - before));
+        first_arguments.value().resize(first_before + (kept - before));
     }
     return analysis_result::well_formed;
 }
@@ -599,7 +602,7 @@ analysis_result semantic_analysis::explicit_member_template_call(
     SyntaxRef n, entity_index held, const expression_meaning &object,
     const owned_array<SyntaxElement> &arguments,
     owned_array<expression_meaning> &early,
-    const owned_array<SyntaxElement> *written, SyntaxRef written_at,
+    optional<const owned_array<SyntaxElement> &> written, SyntaxRef written_at,
     expression_meaning &m, entity_index through)
 {
     owned_array<expression_meaning> all;
@@ -611,15 +614,15 @@ analysis_result semantic_analysis::explicit_member_template_call(
     for (SyntaxElement a : arguments)
         syntax.append(a);
     scoped_value<bool> pending(explicit_object_pending, true);
-    return member_template_call(n, held, nullptr, syntax, all, written,
+    return member_template_call(n, held, none_value, syntax, all, written,
                                 written_at, m, through);
 }
 
 analysis_result semantic_analysis::member_template_call(
-    SyntaxRef n, entity_index held, const expression_meaning *object,
+    SyntaxRef n, entity_index held, optional<const expression_meaning &> object,
     const owned_array<SyntaxElement> &arguments,
     owned_array<expression_meaning> &early,
-    const owned_array<SyntaxElement> *written, SyntaxRef written_at,
+    optional<const owned_array<SyntaxElement> &> written, SyntaxRef written_at,
     expression_meaning &m, entity_index through)
 {
     bool braced = false;
@@ -657,9 +660,9 @@ analysis_result semantic_analysis::member_template_call(
                 "an explicit object member function beside implicit ones or "
                 "called with a braced argument");
         if (kind)
-            return explicit_member_template_call(n, held, *object, arguments,
-                                                 early, written, written_at, m,
-                                                 through);
+            return explicit_member_template_call(n, held, object.value(),
+                                                 arguments, early, written,
+                                                 written_at, m, through);
     }
     owned_array<overload_candidate> candidates;
     owned_array<uint32_t> first_arguments;
@@ -672,13 +675,12 @@ analysis_result semantic_analysis::member_template_call(
     if (!written && entity_table[held].kind == entity_kind::function) {
         owned_array<entity_index> functions;
         overload_set(held, functions);
-        function_candidates(functions, object != nullptr, candidates,
-                            &first_arguments);
+        function_candidates(functions, object.has_value(), candidates,
+                            first_arguments);
     }
     VTRY(r, member_template_candidates(
-                n, templates, object != nullptr, early.data(),
-                static_cast<uint32_t>(early.size()), candidates,
-                &first_arguments, &all, written, written_at));
+                n, templates, object.has_value(), {early.data(), early.size()},
+                candidates, first_arguments, all, written, written_at));
     if (candidates.empty()) {
         /* [temp.deduct]/8: no specialization was formed; in an immediate
            context this is a substitution failure. */
@@ -690,7 +692,7 @@ analysis_result semantic_analysis::member_template_call(
     }
     owned_array<expression_meaning> operands;
     if (object)
-        operands.append(*object);
+        operands.append(object.value());
     for (const expression_meaning &e : early)
         operands.append(e);
     size_t chosen = 0;
@@ -698,16 +700,16 @@ analysis_result semantic_analysis::member_template_call(
     /* [over.ics.list]: a braced argument's sequences are the list's, by
        the syntax, the object's operand having none */
     owned_array<SyntaxElement> operand_syntax;
-    const owned_array<SyntaxElement> *lists = nullptr;
+    optional<const owned_array<SyntaxElement> &> lists;
     if (braced) {
         if (object)
             operand_syntax.append(SyntaxElement{});
         for (SyntaxElement a : arguments)
             operand_syntax.append(a);
-        lists = &operand_syntax;
+        lists = operand_syntax;
     }
-    VTRY_SET(r, best_viable_function(n, candidates, nullptr, operands, chosen,
-                                     &none_viable, true, lists));
+    VTRY_SET(r, best_viable_function(n, candidates, none_value, operands,
+                                     chosen, none_viable, true, lists));
     if (none_viable)
         return ill_formed(n,
                           "overload resolution fails when there is no viable "
@@ -747,7 +749,8 @@ analysis_result semantic_analysis::member_template_call(
         return not_supported_because(
             n, "class.mfct.non-static",
             "a non-static member function template called with no object");
-    return bound_member_call(n, f, *object, arguments, early, m, through);
+    return bound_member_call(n, f, object.value(), arguments, early, m,
+                             through);
 }
 
 /*
@@ -756,7 +759,7 @@ analysis_result semantic_analysis::member_template_call(
  * ([over.match.funcs]/4), or by name alone: a comma's left operand.
  */
 analysis_result semantic_analysis::static_member_call(
-    SyntaxRef n, entity_index f, const expression_meaning *object,
+    SyntaxRef n, entity_index f, optional<const expression_meaning &> object,
     const owned_array<SyntaxElement> &arguments,
     owned_array<expression_meaning> &early, expression_meaning &m,
     entity_index through)
@@ -764,7 +767,7 @@ analysis_result semantic_analysis::static_member_call(
     token_index at = n.first_token();
     entity_index object_class = 0;
     if (object)
-        object_class = type_table[object->type.unqualified()].entity;
+        object_class = type_table[object.value().type.unqualified()].entity;
     entity_index named_in = object_class;
     if (through)
         named_in = through;
@@ -776,7 +779,7 @@ analysis_result semantic_analysis::static_member_call(
                           "only by members and friends of the class in which "
                           "it is declared",
                           "class.access");
-    if (object && object->category == value_category::prvalue &&
+    if (object && object.value().category == value_category::prvalue &&
         entity_table[object_class].details().destructor)
         /* the temporary's destruction ([class.temporary]/4) */
         return not_supported_because(
@@ -792,7 +795,7 @@ analysis_result semantic_analysis::static_member_call(
     callee.node = expression_node(semantic_kind::entity, callee, at, f.index());
     if (object)
         callee.node = expression_node(semantic_kind::comma, callee, at,
-                                      object->node, callee.node);
+                                      object.value().node, callee.node);
     return call_with(n, callee, entity_table[f].type, 0, 0, arguments, early,
                      m);
 }

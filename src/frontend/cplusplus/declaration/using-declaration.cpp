@@ -117,7 +117,7 @@ node_index parser::using_declarator()
                nested-name-specifier is dependent */
             dependent = qualifier_dependent;
         } else if (known) {
-            kind = names.lookup_qualified(scope, name, &owned, &dependent);
+            kind = names.lookup_qualified(scope, name, owned, dependent);
         } else if (qualifier_dependent) {
             /* [temp.dep.type]/6, [temp.res]/4: what a dependent base's
                member is, the parser cannot tell, but it names no type
@@ -399,7 +399,7 @@ analysis_result semantic_analysis::using_conversion(UsingDeclarator n,
             n, "namespace.udecl",
             "a using of a conversion function of a class not found as a base");
     owned_array<entity_index> functions, templates;
-    if (!visible_conversion_functions(q.entity, functions, &templates))
+    if (!visible_conversion_functions(q.entity, functions, templates))
         return not_supported_because(
             n, "namespace.udecl",
             "a using of a conversion function that is not known");

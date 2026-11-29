@@ -65,7 +65,7 @@ node_index parser::base_specifier(scope_index derived)
     if (at_identifier() && !at(preprocessing_op_or_punc::LESS, 1) &&
         !at(preprocessing_op_or_punc::COLON_COLON, 1)) {
         scope_index found = 0;
-        if (names.lookup_unqualified(tokens.identifier(position), &found) ==
+        if (names.lookup_unqualified(tokens.identifier(position), found) ==
                 name_kind::template_name &&
             !(found && names.encloses_current(found)))
             return violates("a template-argument-list after a class "
@@ -113,7 +113,7 @@ void parser::add_argument_bases(scope_index derived, token_index first,
             at(preprocessing_op_or_punc::COLON_COLON, 1))
             continue;
         scope_index found = 0;
-        if (names.lookup_unqualified(tokens.identifier(position), &found) ==
+        if (names.lookup_unqualified(tokens.identifier(position), found) ==
                 name_kind::type_name &&
             found && names.kind_of(found) == scope_kind::class_)
             names.add_base(derived, found, concrete);
@@ -156,9 +156,9 @@ node_index parser::class_or_decltype(scope_index *region)
     scope_index found = 0;
     name_kind kind = name_kind::not_declared;
     if (!qualifier)
-        kind = names.lookup_unqualified(name, &found);
+        kind = names.lookup_unqualified(name, found);
     else if (known)
-        kind = names.lookup_qualified(scope, name, &found);
+        kind = names.lookup_qualified(scope, name, found);
     if (at(preprocessing_op_or_punc::LESS) &&
         (template_keyword || is_template_kind(kind) || (qualifier && !known))) {
         if (dependent_qualifier && !template_keyword)
@@ -432,21 +432,9 @@ analysis_result semantic_analysis::base_clause(entity_index c, BaseClause n,
         /* [class.derived]/2: complete each base before recording this class's
            first_base, since completing a base specialization appends its own
            entries to class_bases */
-        require_complete(base);
-        /* (a specialization naming the class being defined, M<B, X> as a
-           base within X, waits for X; a base is needed now) */
-        uint32_t record = 0;
-        if (entity_table[base].kind == entity_kind::class_type)
-            record = entity_table[base].instantiation.number();
-        if (record && !entity_table[base].defined &&
-            !entity_table[base].details().size) {
-            const instantiation_record &x =
-                instantiations[instantiation_ref::from_number(record)];
-            if (!x.defining && x.specialization == base) {
-                entity_index done = base;
-                VTRY(r, define_class_outside(n, record - 1, done));
-            }
-        }
+        /* ([temp.inst]/2: also a specialization whose instantiation was
+           deferred to the end of the class it was named in) */
+        complete_for_trait(base);
         named_bases.append(base);
         named_ids.append(id);
     }

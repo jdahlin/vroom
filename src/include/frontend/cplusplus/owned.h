@@ -57,6 +57,19 @@ template <typename T> class checked_span
     checked_span(T *first, size_t count) : elements(first), length(count)
     {
     }
+    template <size_t N> checked_span(T (&array)[N]) : elements(array), length(N)
+    {
+    }
+    /* a run of T is a run of const T */
+    template <typename U>
+        requires(__is_same(const U, T) && !__is_same(U, T))
+    checked_span(checked_span<U> run) : elements(run.data()), length(run.size())
+    {
+    }
+    bool empty() const
+    {
+        return length == 0;
+    }
     T &operator[](size_t i) const
     {
         check_element(i < length);

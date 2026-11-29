@@ -96,8 +96,9 @@ analysis_result semantic_analysis::array_element_alignment(
     return analysis_result::well_formed;
 }
 
-analysis_result semantic_analysis::type_id(TypeId n, qualified_type &type,
-                                           uint32_t *typedef_alignment)
+analysis_result
+semantic_analysis::type_id(TypeId n, qualified_type &type,
+                           optional<uint32_t &> typedef_alignment)
 {
     if (!n.type_specifier_seq() || n.size() > 2)
         return not_supported_because(n, "dcl.name",
@@ -121,7 +122,7 @@ analysis_result semantic_analysis::type_id(TypeId n, qualified_type &type,
     type = s.type;
     if (count == 1) {
         if (typedef_alignment)
-            *typedef_alignment = s.typedef_aligned;
+            typedef_alignment.value() = s.typedef_aligned;
         return analysis_result::well_formed;
     }
     declarator_meaning m;
@@ -130,7 +131,7 @@ analysis_result semantic_analysis::type_id(TypeId n, qualified_type &type,
         return not_supported_because(
             n, "dcl.name", "an abstract declarator that declares a name");
     if (typedef_alignment)
-        *typedef_alignment =
+        typedef_alignment.value() =
             typedef_alignment_of(s.type.unqualified(), type, s.typedef_aligned);
     return r;
 }

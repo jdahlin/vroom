@@ -160,10 +160,9 @@ node_index parser::namespace_alias_definition()
     name_kind kind;
     if (qualifier)
         kind = names.lookup_qualified(scope, tokens.identifier(position),
-                                      &nominated);
+                                      nominated);
     else
-        kind =
-            names.lookup_unqualified(tokens.identifier(position), &nominated);
+        kind = names.lookup_unqualified(tokens.identifier(position), nominated);
     if (kind != name_kind::namespace_name)
         /* [namespace.alias]/1: a namespace-name is required; a name the
            parser does not know may be a later step's */
@@ -209,10 +208,9 @@ node_index parser::using_directive()
     name_kind kind;
     if (qualifier)
         kind = names.lookup_qualified(scope, tokens.identifier(position),
-                                      &nominated);
+                                      nominated);
     else
-        kind =
-            names.lookup_unqualified(tokens.identifier(position), &nominated);
+        kind = names.lookup_unqualified(tokens.identifier(position), nominated);
     if (kind != name_kind::namespace_name)
         return beyond_this_step();
     add_token();

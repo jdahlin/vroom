@@ -284,7 +284,7 @@ bool semantic_analysis::conversion_may_yield_lvalue(entity_index c,
     owned_array<entity_index> functions, templates, specializations;
     if (entity_table[c].kind != entity_kind::class_type ||
         !entity_table[c].details().size ||
-        !visible_conversion_functions(c, functions, &templates) ||
+        !visible_conversion_functions(c, functions, templates) ||
         !deduce_conversion_templates(
             templates,
             qualified_type::make(type_table.lvalue_reference_to(to), cv_none),
@@ -308,7 +308,7 @@ bool semantic_analysis::conversion_may_yield_rvalue(entity_index c,
     owned_array<entity_index> functions, templates;
     if (entity_table[c].kind != entity_kind::class_type ||
         !entity_table[c].details().size ||
-        !visible_conversion_functions(c, functions, &templates) ||
+        !visible_conversion_functions(c, functions, templates) ||
         !templates.empty())
         return true;
     for (entity_index f : functions) {
@@ -368,7 +368,7 @@ semantic_analysis::conversion_function_result(entity_index f) const
  */
 bool semantic_analysis::visible_conversion_functions(
     entity_index c, owned_array<entity_index> &out,
-    owned_array<entity_index> *templates) const
+    optional<owned_array<entity_index> &> templates) const
 {
     size_t first = out.size();
     for (entity_index f = own_conversion_functions(c); f;
@@ -378,11 +378,12 @@ bool semantic_analysis::visible_conversion_functions(
         if (!entity_table[f].conversion_function) {
             if (!templates || !member_function_template_of(f))
                 return false;
-            templates->append(f);
+            templates.value().append(f);
             continue;
         }
         if (templates && entity_table[f].details().member_templates)
-            templates->append(entity_table[f].details().member_templates);
+            templates.value().append(
+                entity_table[f].details().member_templates);
         out.append(f);
     }
     size_t own_end = out.size();
@@ -555,7 +556,7 @@ bool semantic_analysis::deduce_conversion_templates(
 bool semantic_analysis::has_conversion_function_templates(entity_index c)
 {
     owned_array<entity_index> functions, templates;
-    return !visible_conversion_functions(c, functions, &templates) ||
+    return !visible_conversion_functions(c, functions, templates) ||
            !templates.empty();
 }
 
@@ -591,7 +592,7 @@ bool semantic_analysis::has_implicit_conversion_function_templates(
     entity_index c)
 {
     owned_array<entity_index> functions, templates;
-    if (!visible_conversion_functions(c, functions, &templates))
+    if (!visible_conversion_functions(c, functions, templates))
         return true;
     for (entity_index held : templates)
         if (implicit_conversion_template(held))
@@ -613,7 +614,7 @@ semantic_analysis::conversion_function_for(const expression_meaning &m,
     owned_array<entity_index> candidates;
     owned_array<entity_index> conv_templates;
     conversion_receiver = c;
-    if (!visible_conversion_functions(c, candidates, &conv_templates) ||
+    if (!visible_conversion_functions(c, candidates, conv_templates) ||
         !deduce_conversion_templates(conv_templates, to, candidates)) {
         unknown = true;
         return 0;
@@ -757,7 +758,7 @@ semantic_analysis::conversion_function_call(SyntaxRef at, expression_meaning &m,
     /* (a captureless lambda's closure object has no members: its
        temporary is the call's object argument, as for its call operator) */
     if (aggregate_prvalue(m) && !entity_table[c].details().lambda) {
-        const char *why = nullptr;
+        const char *why = "";
         if (!at_block_scope() && !constant_only)
             why = "an aggregate prvalue at namespace scope";
         else if (entity_table[c].details().destructor)
@@ -770,14 +771,14 @@ semantic_analysis::conversion_function_call(SyntaxRef at, expression_meaning &m,
                to find an ambiguity here) */
             owned_array<entity_index> functions, templates;
             owned_array<template_ref> group;
-            bool all = visible_conversion_functions(c, functions, &templates);
+            bool all = visible_conversion_functions(c, functions, templates);
             for (entity_index held : templates)
                 function_template_overloads(held, group);
             if (!all || group.size() > 1)
                 why = "an aggregate prvalue, one of several conversion "
                       "function templates";
         }
-        if (why)
+        if (*why)
             return not_supported_because(at, "class.temporary", why);
     }
     /* [basic.lval]/7, [class.temporary]/4: a prvalue the function is called

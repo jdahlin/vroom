@@ -120,7 +120,7 @@ bool parser::call_of_undeclared_name(unsigned ahead)
     uint32_t name = tokens.identifier(position + ahead);
     scope_index found = 0;
     bool dependent = false;
-    if (names.lookup_unqualified(name, &found, &dependent) !=
+    if (names.lookup_unqualified(name, found, dependent) !=
         name_kind::not_declared)
         return false;
     if (names.within_template()) {
