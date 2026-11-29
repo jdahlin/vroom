@@ -3179,6 +3179,9 @@ class semantic_analysis
        names analysis did not follow, or in no scope */
     void name_lookup_detail(token_index t, const lookup_result &found);
     bool constexpr_member_redeclaration(const declarator_meaning &m) const;
+    /* a constexpr declaration of a static data member whose in-class
+       declaration has its initializer: it needs none of its own */
+    bool member_initialized_in_class(const declarator_meaning &m) const;
     void template_name_detail(token_index t, const lookup_result &found,
                               entity_index named);
     void name_held_detail(token_index t, held_cause by);

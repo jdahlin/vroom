@@ -691,6 +691,23 @@ bool semantic_analysis::constexpr_member_redeclaration(
            entity_table[e].constexpr_;
 }
 
+/* [dcl.constexpr]/10 "shall be initialized", which the member's in-class
+   initializer ([class.static.data]/4: a const one of literal type) has
+   done: [ext.clang] clang accepts constexpr on the definition of a
+   static const member (V8's SwissNameDictionary::kGroupWidth) */
+bool semantic_analysis::member_initialized_in_class(
+    const declarator_meaning &m) const
+{
+    if (!m.qualifier || !is_class_entity(m.qualifier))
+        return false;
+    entity_index e = entity_table.find(m.qualifier, tokens.identifier(m.id));
+    if (!e || entity_table[e].kind != entity_kind::variable ||
+        entity_table[e].nonstatic_member)
+        return false;
+    return entity_table[e].initializer_declared &&
+           (entity_table[e].type.cv() & cv_const);
+}
+
 analysis_result semantic_analysis::empty_declaration(EmptyDeclaration)
 {
     return analysis_result::well_formed;
@@ -2084,7 +2101,8 @@ analysis_result semantic_analysis::declare_with_initializer(
            ([dcl.init]/7.1) */
         /* [depr.static.constexpr]/1: a member's redundant redeclaration
            initializes nothing, whatever its type */
-        bool undefined = !initialized && !constexpr_member_redeclaration(m);
+        bool undefined = !initialized && !constexpr_member_redeclaration(m) &&
+                         !member_initialized_in_class(m);
         if (undefined && record.kind == type_kind::class_type) {
             const entity &c = entity_table[record.entity];
             /* a class with a default constructor that does something is
@@ -2456,7 +2474,7 @@ analysis_result semantic_analysis::declare_with_initializer(
     if (r == analysis_result::well_formed && !initialized &&
         kind == entity_kind::variable &&
         entity_table[declared_entity].defined && !s.extern_ &&
-        !constexpr_member_redeclaration(m)) {
+        !constexpr_member_redeclaration(m) && !member_initialized_in_class(m)) {
         VTRY(r2,
              default_initialize_variable(declaration, declared_entity, type,
                                          s.constexpr_, default_constructed));
