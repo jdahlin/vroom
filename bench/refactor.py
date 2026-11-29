@@ -242,11 +242,11 @@ def rename_in_tests(mapping):
                 if not name.endswith(('.c', '.cpp', '.h')):
                     continue
                 path = os.path.join(dirpath, name)
-                with open(path) as f:
+                with open(path, errors='surrogateescape') as f:  # raw bytes in literals
                     text = f.read()
                 new = rx.sub(lambda m: names[m.group(1)], text)
                 if new != text:
-                    with open(path, 'w') as f:
+                    with open(path, 'w', errors='surrogateescape') as f:
                         f.write(new)
 
 
