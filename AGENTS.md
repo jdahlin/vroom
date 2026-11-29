@@ -242,9 +242,9 @@ relative to it); `TODO.md` stays at the top.
     `WK_PREFIX`/`LO_PREFIX` defined the walker compiles a second time under
     other names (`src/tools/gen-walkprefix.py`; PLAN-vir.md).
   - `arch/x64/as/`: the x86-64 assembler, AT&T syntax with MC's encodings:
-    operands, the encoder (REX and VEX) and the dispatcher in `asm.cpp`
+    operands, the encoder (REX, VEX and EVEX) and the dispatcher in `asm.cpp`
     (shared header `x64as.h`), one file per instruction family (`sys.cpp`,
-    `gpr.cpp`, `x87.cpp`, `sse.cpp`, `avx.cpp`); `vas-obj.py` checks `x86-*.s` (ELF) and `win64-*.s` (COFF).  The
+    `gpr.cpp`, `x87.cpp`, `sse.cpp`, `avx.cpp`), `intel.cpp` for `.intel_syntax noprefix`; `vas-obj.py` checks `x86-*.s` (ELF) and `win64-*.s` (COFF).  The
     x86-64 target's feature table is `include/arch/x64/x86features.h`.
   - `arch/wasm/codegen/`: the WebAssembly (wasm64) code generator, AST to
     LLVM's wasm `.s` (`wimpl.h`; `wasm.cpp` functions, ABI, header; `wexpr.cpp`,
