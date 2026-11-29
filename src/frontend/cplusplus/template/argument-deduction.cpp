@@ -1084,6 +1084,17 @@ analysis_result semantic_analysis::deduce_from_call(
     /* A specified pack occupies one template parameter, regardless of
        the number of explicit arguments it takes. */
     uint32_t first_deducible = given + (given < specified);
+    /* [temp.deduct.call]/1: the function parameter pack's elements deduce
+       the template pack its pattern names: when explicit arguments filled
+       the first pack ([temp.arg.explicit]/9, template<auto... A, class...
+       B> f(B&&...)), the next one */
+    uint32_t fpack = pack;
+    if (given < specified && later_pack)
+        for (uint32_t i = pack + 1; i < ft.parameter_count; i++)
+            if (template_parameter_is_pack(ft.first_parameter + i)) {
+                fpack = i;
+                break;
+            }
     owned_array<template_argument> elements;
     if (f.variadic && count > fixed)
         count = fixed;
@@ -1197,9 +1208,9 @@ analysis_result semantic_analysis::deduce_from_call(
         owned_array<bool> one_set;
         for (uint32_t k = 0; k < values.size(); k++) {
             one.append(values[k]);
-            one_set.append(set[k] && k != pack);
+            one_set.append(set[k] && k != fpack);
         }
-        if (pack >= one.size())
+        if (fpack >= one.size())
             return not_supported_because(at, "temp.deduct.call",
                                          "a function parameter pack with no "
                                          "template parameter pack to deduce");
@@ -1215,23 +1226,23 @@ analysis_result semantic_analysis::deduce_from_call(
             *failed = true;
             return analysis_result::well_formed;
         }
-        if (!one_set[pack])
+        if (!one_set[fpack])
             return not_supported_because(at, "temp.deduct.call",
                                          "a function parameter pack element "
                                          "that deduces no pack element");
         for (uint32_t k = 0; k < values.size(); k++)
-            if (k != pack && one_set[k] && !set[k]) {
+            if (k != fpack && one_set[k] && !set[k]) {
                 values[k] = one[k];
                 set[k] = true;
             }
-        elements.append(one[pack]);
+        elements.append(one[fpack]);
     }
     /* [temp.arg.explicit]/4: "A trailing template parameter pack not
        otherwise deduced will be deduced as an empty sequence of template
        arguments."  One deduced from another parameter (tuple<Ts...>&)
        as well as from a function parameter pack's elements has to be the
        same from both ([temp.deduct.type]/2) */
-    if (pack < ft.parameter_count && set[pack] && !elements.empty()) {
+    if (fpack < ft.parameter_count && set[fpack] && !elements.empty()) {
         /* (an element deduced for the pack's own pattern, A&&, is a pack
            of that one) */
         owned_array<template_argument> flat;
@@ -1242,7 +1253,7 @@ analysis_result semantic_analysis::deduce_from_call(
             flat.append(element);
         }
         if (!(make_pack(flat.data(), static_cast<uint32_t>(flat.size())) ==
-              values[pack])) {
+              values[fpack])) {
             if (!failed)
                 return not_supported_because(
                     at, "temp.deduct.call",
@@ -1252,10 +1263,10 @@ analysis_result semantic_analysis::deduce_from_call(
             return analysis_result::well_formed;
         }
     }
-    if (pack < ft.parameter_count && !set[pack]) {
-        values[pack] =
+    if (fpack < ft.parameter_count && !set[fpack]) {
+        values[fpack] =
             make_pack(elements.data(), static_cast<uint32_t>(elements.size()));
-        set[pack] = true;
+        set[fpack] = true;
     }
     /* [temp.deduct]/5: "If a template argument has not been deduced and
        its corresponding template parameter has a default argument, the
