@@ -639,7 +639,7 @@ static void debug_record_write(debug_writer *w, ast_qualified_type t)
     debug_die_write(w, &d);
     if (!complete)
         return;
-    for (const auto &entry : vspan(r->f, r->nfield)) {
+    for (const auto &entry : r->fields_range()) {
         const field *f = &entry;
 
         if ((f->bitfield && !f->name) || f->debug_kind == AST_DEBUG_HIDDEN)

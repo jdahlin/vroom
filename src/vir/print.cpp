@@ -789,7 +789,7 @@ void vir_print_function(vbuffer *b, const vir_unit *u, const vir_function *f)
     /* names: v0.. in order of appearance */
     for (uint32_t i = 0; i < f->insn_count; i++)
         nm[i] = VIR_BLOCK_NONE;
-    for (const auto &block : vspan(f->blocks, f->block_count))
+    for (const auto &block : f->blocks_range())
         for (uint32_t i = block.first;
              i < block.first + block.insn_count && i < f->insn_count; i++)
             if (!vir_opcode_is_constant(f->insns[i].op) &&
@@ -838,10 +838,10 @@ void vir_print_unit(vbuffer *b, const vir_unit *u)
 
     vir_print_append_format(&p, "vir %u\ntarget %s\n", u->version,
                             vir_target_name(u->target));
-    for (const auto &symbol : vspan(u->symbols, u->symbol_count))
+    for (const auto &symbol : u->symbols_range())
         if (symbol.kind == VIR_UNIT_ITEM_EXTERN)
             vir_print_append_format(&p, "extern @%s\n", symbol.name);
-    for (const auto &symbol : vspan(u->symbols, u->symbol_count)) {
+    for (const auto &symbol : u->symbols_range()) {
         const vir_unit_symbol *s = &symbol;
 
         if (s->kind != VIR_UNIT_ITEM_DATA && s->kind != VIR_UNIT_ITEM_TDATA)

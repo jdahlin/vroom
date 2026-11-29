@@ -118,7 +118,7 @@ VPRIV bool ld_output_section_offsets_assign(struct ld_context *ctx, uint32_t oi,
             ld_value_align_up(ctx->layout.dot, os->address_alignment);
     bool changed = os->address != ctx->layout.dot;
     os->address = ctx->layout.dot;
-    for (auto &command : vspan(os->commands.v, os->commands.n)) {
+    for (auto &command : os->commands) {
         ld_command *cm = &command;
         if (cm->kind == LD_COMMAND_ASSIGNMENT) {
             *symchg |= ld_script_symbol_assign(ctx, cm->assignment, true);
@@ -126,8 +126,8 @@ VPRIV bool ld_output_section_offsets_assign(struct ld_context *ctx, uint32_t oi,
         }
         ld_input_section_description *d =
             &ctx->script.input_descriptions.v[cm->index];
-        for (auto entry : vspan(d->sections.v, d->sections.n)) {
-            ld_input_section *is = &ctx->inputs.sections.v[entry];
+        for (auto section : d->sections) {
+            ld_input_section *is = &ctx->inputs.sections.v[section];
             ctx->layout.dot = ld_value_align_up(ctx->layout.dot, is->alignment);
             is->offset = ctx->layout.dot - os->address;
             ctx->layout.dot += is->size;
@@ -209,7 +209,7 @@ VPRIV void ld_symbol_assignments_process(struct ld_context *ctx)
             continue;
         }
         ld_output_section *os = &ctx->script.sections.v[c->index];
-        for (const auto &command : vspan(os->commands.v, os->commands.n))
+        for (const auto &command : os->commands)
             if (command.kind == LD_COMMAND_ASSIGNMENT)
                 ld_script_symbol_add(ctx, command.assignment);
     }

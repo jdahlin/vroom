@@ -33,13 +33,13 @@ VPRIV void ld_gap_fills_write(struct ld_context *ctx)
                         (uint8_t)(v)}; /* big-endian (lld readFill) */
         uint8_t *b = ctx->output.image + os->offset;
         uint64_t at = 0;
-        for (const auto &command : vspan(os->commands.v, os->commands.n)) {
+        for (const auto &command : os->commands) {
             if (command.kind != LD_COMMAND_INPUT_SECTION_DESCRIPTION)
                 continue;
             ld_input_section_description *d =
                 &ctx->script.input_descriptions.v[command.index];
-            for (auto entry : vspan(d->sections.v, d->sections.n)) {
-                ld_input_section *is = &ctx->inputs.sections.v[entry];
+            for (auto section : d->sections) {
+                ld_input_section *is = &ctx->inputs.sections.v[section];
                 if (is->offset > at)
                     ld_gap_fill(b + at, is->offset - at, f);
                 at = is->offset + is->size;

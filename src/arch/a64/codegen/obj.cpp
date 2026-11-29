@@ -705,8 +705,8 @@ static uint32_t a64_commit_patch_lower_bound(const codegen_commit_patch *pt,
  * are spread out, and labels (loff) and records (pt) move with them.
  * Returns the number of words added.
  */
-static uint32_t a64_commit_relax(const a64_record *in, uint32_t nin,
-                                 uint32_t *wb, uint32_t at, uint32_t *loff,
+static uint32_t a64_commit_relax(vspan_range<const a64_record> in, uint32_t *wb,
+                                 uint32_t at, uint32_t *loff,
                                  codegen_commit_patch *pt, uint32_t npt)
 {
     static _Thread_local uint32_t
@@ -753,7 +753,7 @@ static uint32_t a64_commit_relax(const a64_record *in, uint32_t nin,
         wb[b + s - 1] = wb[b];
         end_ = b;
     }
-    for (auto &entry : vspan(in, nin))
+    for (auto &entry : in)
         if (entry.opcode == A64_OP_LABEL)
             loff[entry.label] +=
                 cum[a64_commit_patch_lower_bound(pt, npt, loff[entry.label])];
@@ -815,7 +815,8 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
         if (unlikely(
                 at >
                 A64_BRANCH_IMMEDIATE19_MAX)) /* a label can be out of a conditional branch's reach */
-            at += a64_commit_relax(in, h->record_count, wb, at, loff, pt, npt);
+            at += a64_commit_relax(vspan(in, h->record_count), wb, at, loff, pt,
+                                   npt);
         elf_code(o, frag);
         base = elf_frag(o, frag)->size;
         p = elf_grow(o, frag, (size_t)at * 4);

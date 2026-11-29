@@ -342,7 +342,7 @@ VPRIV bool virbuild_loops_unroll(codegen_context *e)
         return false;
     uint32_t n = 0;
 
-    for (auto entry : vspan(V->block_order, V->block_order_count))
+    for (auto entry : V->block_order_range())
         if (V->blocks[entry].is_reachable)
             V->block_order[n++] = entry;
     V->block_order_count = n;

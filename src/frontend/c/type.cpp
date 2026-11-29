@@ -704,7 +704,7 @@ static bool cc_type_is_compatible_parameter(cc *c, ast_qualified_type a,
     if (x->kind != AST_TYPE_UNION || !(x->flags & AST_TYPE_FLAG_TRANSPARENT))
         return false;
     const tag *r = &c->tags[x->aux];
-    for (const auto &entry : vspan(r->f, r->nfield))
+    for (const auto &entry : r->fields_range())
         if (cc_type_is_compatible(c, entry.ty, b))
             return true;
     return false;

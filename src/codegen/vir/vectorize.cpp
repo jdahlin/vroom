@@ -1045,7 +1045,7 @@ static uint32_t virbuild_vectorize_lane_recurrence_rebuild(
 {
     virbuild_context *V = S->context->vir_builder;
     v = virbuild_value_resolve(V, v);
-    for (const auto &entry : vspan(S->fold, S->nfold))
+    for (const auto &entry : S->fold_range())
         if (v == entry.p)
             return entry.cur;
     if (virbuild_vectorize_info_get(S, v)->kind != VIRBUILD_VECTORIZE_KIND_FOLD)
@@ -2195,7 +2195,7 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
             return false;
         V->extra[V->insns[S->carry[i].par].insn.b + 1] = S->carry[i].last;
     }
-    for (auto &entry : vspan(S->fold, S->nfold))
+    for (auto &entry : S->fold_range())
         entry.cur = entry.acc;
     for (uint32_t lane = 0; lane < S->vf; lane++) {
         uint32_t nx[8];
@@ -2209,7 +2209,7 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
         for (uint32_t i = 0; i < S->nfold; i++)
             S->fold[i].cur = nx[i];
     }
-    for (auto &entry : vspan(S->fold, S->nfold)) {
+    for (auto &entry : S->fold_range()) {
         entry.last = entry.cur;
         V->extra[V->insns[entry.acc].insn.b + 1] = entry.last;
     }
@@ -2275,7 +2275,7 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
         for (const auto &entry : vspan(S->carry, S->ncarry))
             if (entry.p == p)
                 fin = entry.last;
-        for (const auto &entry : vspan(S->fold, S->nfold))
+        for (const auto &entry : S->fold_range())
             if (entry.p == p)
                 fin = entry.last;
         if (!fin || njp == 40)
@@ -2447,7 +2447,7 @@ VPRIV void virbuild_function_vectorize(codegen_context *e)
             if (!S.in_loop)
                 break;
         }
-        for (auto loop_block : vspan(S.loop_blocks, S.loop_block_count))
+        for (auto loop_block : S.loop_blocks_range())
             S.in_loop[loop_block] = 1;
         if (on->vectorize && virbuild_byte_or_reduce(&S)) {
             if (e->unit->options->vir_aid.vectorize_report) {
@@ -2458,7 +2458,7 @@ VPRIV void virbuild_function_vectorize(codegen_context *e)
                 fprintf(stderr, "vec: %.*s: loop b%u: vectorized byte OR\n",
                         (int)id->len, id->s, H);
             }
-            for (auto loop_block : vspan(S.loop_blocks, S.loop_block_count))
+            for (auto loop_block : S.loop_blocks_range())
                 S.in_loop[loop_block] = 0;
             continue;
         }
@@ -2488,7 +2488,7 @@ VPRIV void virbuild_function_vectorize(codegen_context *e)
                     : S.why ? S.why
                             : "?");
         }
-        for (auto loop_block : vspan(S.loop_blocks, S.loop_block_count))
+        for (auto loop_block : S.loop_blocks_range())
             S.in_loop[loop_block] = 0;
         for (uint32_t k = 0; k < S.touched_count; k++)
             S.infos[S.touched[k]] = VCC_LITERAL(virbuild_vectorize_info, 0);

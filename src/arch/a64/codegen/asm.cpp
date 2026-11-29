@@ -112,8 +112,8 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
     op = (a64_asm_operand *)(alloca((nops + 1) * sizeof(a64_asm_operand)));
     memset(op, 0, (nops + 1) * sizeof(a64_asm_operand));
     /* clobbered registers: keep temporaries out of them */
-    for (auto entry : vspan(a->clob, a->nclob)) {
-        int r = a64_asm_clobber_register(c->strs[entry - 1].s);
+    for (auto clobber : a->clobbers_range()) {
+        int r = a64_asm_clobber_register(c->strs[clobber - 1].s);
 
         if (r >= 0)
             clobs |= 1u << r;

@@ -88,7 +88,7 @@ VPRIV void ld_sections_garbage_collect(struct ld_context *ctx,
             ld_input_section *is = &ctx->inputs.sections.v[work[--nw]];
             ld_object *o = ctx->inputs.objects.v[is->object];
 
-            for (auto &rela : vspan(is->rela, is->rela_count)) {
+            for (auto &rela : is->rela_range()) {
                 uint32_t y = rela.r_info >> 32;
 
                 if (!y)

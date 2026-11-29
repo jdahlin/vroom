@@ -18,14 +18,14 @@ VPRIV void virbuild_loop_constants_pin(virbuild_vectorize_state *S,
     virbuild_context *V = e->vir_builder;
     uint32_t from[6], to[6], n = 0;
 
-    for (auto loop_block : vspan(S->loop_blocks, S->loop_block_count))
+    for (auto loop_block : S->loop_blocks_range())
         for (uint32_t q = V->blocks[loop_block].first_insn; q;
              q = V->insns[q].next)
             if (!virbuild_vectorize_insn_is_skipped(V, q) &&
                 vir_opcode_table[V->insns[q].insn.op].effects &
                     (VIR_EFFECT_C | VIR_EFFECT_A | VIR_EFFECT_T))
                 return;
-    for (auto loop_block : vspan(S->loop_blocks, S->loop_block_count))
+    for (auto loop_block : S->loop_blocks_range())
         for (uint32_t q = V->blocks[loop_block].first_insn; q;
              q = V->insns[q].next) {
             vir_insn in = V->insns[q].insn;

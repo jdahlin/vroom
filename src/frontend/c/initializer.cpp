@@ -38,6 +38,12 @@ typedef struct cc_initializer_list {
     bool excess; /* -Wexcess-initializers reported for this list */
     uint32_t
         ubase; /* union expanded from this value (cc_initializer_list_expand), 0: none */
+
+    /* the nrun elements at runs */
+    auto runs_range() const
+    {
+        return vspan(runs, nrun);
+    }
 } cc_initializer_list;
 
 static cc_initializer_list *cc_initializer_list_new(cc *c,
@@ -84,7 +90,7 @@ cc_initializer_list_copy(cc *c, const cc_initializer_list *from)
             c, s->caprun * sizeof(cc_initializer_run)));
         if (s->nrun)
             memcpy(s->runs, from->runs, s->nrun * sizeof(cc_initializer_run));
-        for (const auto &run : vspan(s->runs, s->nrun))
+        for (const auto &run : s->runs_range())
             if (run.sub)
                 run.sub->shared = true;
     } else {
@@ -130,7 +136,7 @@ static void cc_initializer_list_run_set(cc *c, cc_initializer_list *l,
     if (lo < l->max) {
         uint32_t k = 0;
 
-        for (const auto &run : vspan(l->runs, l->nrun))
+        for (const auto &run : l->runs_range())
             if (!(run.lo >= lo && run.hi <= hi))
                 l->runs[k++] = run;
         l->nrun = k;
@@ -865,7 +871,7 @@ static uint32_t cc_initializer_list_finish(cc *c, cc_initializer_list *l,
         ty = cc_type_array(c, AST_TYPE(c, ty)->base, l->max, 0);
     n = cc_node_new(c, AST_NODE_INITIALIZER, ty, loc);
     if (l->array) {
-        for (auto &run : vspan(l->runs, l->nrun)) {
+        for (auto &run : l->runs_range()) {
             cc_initializer_run *r = &run;
             uint32_t x =
                 r->sub ? cc_initializer_list_finish(c, r->sub, loc) : r->node;

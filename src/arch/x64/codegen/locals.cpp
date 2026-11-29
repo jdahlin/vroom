@@ -43,7 +43,7 @@ VPRIV void x64_locals_begin(codegen_context *e, uint32_t s)
     if (n > (unsigned)e->unit->local_register_count)
         n = (unsigned)e->unit->local_register_count;
     unsigned selected =
-        em_select_locals(e, s, X->local_symbols, n, em_local_gpr_type);
+        em_select_locals(e, s, vspan(X->local_symbols, n), em_local_gpr_type);
     /* At most four profitability checks; no second walk or candidate buffer.
 	   Filtered homes remain unused; refilling can move into shared selection
 	   if measurements justify a richer profitability interface. */

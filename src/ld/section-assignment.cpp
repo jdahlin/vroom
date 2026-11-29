@@ -184,7 +184,7 @@ VPRIV void ld_input_sections_assign(struct ld_context *ctx)
         }
         ld_output_section *os = &ctx->script.sections.v[found];
         uint32_t di = LD_NONE;
-        for (const auto &command : vspan(os->commands.v, os->commands.n))
+        for (const auto &command : os->commands)
             if (command.kind == LD_COMMAND_INPUT_SECTION_DESCRIPTION)
                 di = command.index;
         if (di == LD_NONE) {
@@ -210,14 +210,14 @@ VPRIV void ld_input_sections_assign(struct ld_context *ctx)
         uint32_t oi = ctx->script.commands.v[c].index;
         ld_output_section *os = &ctx->script.sections.v[oi];
         uint32_t first_merge = ctx->inputs.merge_sections.n;
-        for (const auto &command : vspan(os->commands.v, os->commands.n)) {
+        for (const auto &command : os->commands) {
             if (command.kind != LD_COMMAND_INPUT_SECTION_DESCRIPTION)
                 continue;
             ld_input_section_description *d =
                 &ctx->script.input_descriptions.v[command.index];
             uint32_t w = 0;
-            for (auto entry : vspan(d->sections.v, d->sections.n)) {
-                uint32_t si = entry;
+            for (auto section : d->sections) {
+                uint32_t si = section;
                 ld_input_section *is = &ctx->inputs.sections.v[si];
                 if (is->kind != LD_SECTION_KIND_MERGE_INPUT) {
                     d->sections.v[w++] = si;
@@ -275,9 +275,8 @@ VPRIV void ld_input_sections_assign(struct ld_context *ctx)
         ctx->inputs.sections.v[ctx->output.eh_frame_header_section].size =
             12 + 8 * (uint64_t)ctx->layout.eh_frame_fdes.n;
     /* output section ownership */
-    for (const auto &description : vspan(ctx->script.input_descriptions.v,
-                                         ctx->script.input_descriptions.n))
-        for (uint32_t s = 0; s < description.sections.n; s++)
-            ctx->inputs.sections.v[description.sections.v[s]].output_section =
-                description.output_section;
+    for (const auto &input_description : ctx->script.input_descriptions)
+        for (uint32_t s = 0; s < input_description.sections.n; s++)
+            ctx->inputs.sections.v[input_description.sections.v[s]]
+                .output_section = input_description.output_section;
 }

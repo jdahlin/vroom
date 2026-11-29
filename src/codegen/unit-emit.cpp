@@ -380,7 +380,7 @@ static vjob_region_pool codegen_commit_pool = VJOB_REGION_POOL_INIT(3);
 
 static int codegen_chunks_commit(cc *c, const cc_options *o, const char *hp,
                                  size_t hn, const char *tp, size_t tn,
-                                 const codegen_chunk *ch, uint32_t nch)
+                                 vspan_range<const codegen_chunk> ch)
 {
     /* per function, written before read: reserved once per thread */
     static _Thread_local uint32_t *wb, *lsym, *lser, ser;
@@ -428,7 +428,7 @@ static int codegen_chunks_commit(cc *c, const cc_options *o, const char *hp,
     as_begin(R.assembler, R.object, "<vcc>");
     if (as_snippet_assemble(R.assembler, hp, hn))
         r = -1;
-    for (uint32_t i = 0; !r && i < nch; i++)
+    for (uint32_t i = 0; !r && i < ch.size(); i++)
         r = codegen_commit_chunk(&R, ch[i].text, ch[i].length);
     ser = R.serial;
     if (!r && (as_snippet_assemble(R.assembler, tp, tn) || as_end(R.assembler)))
@@ -465,7 +465,7 @@ static void codegen_keep_make(codegen_keep *K, cc *c, const codegen_unit *E)
     uint32_t ne = 0;
 
     memset(K, 0, sizeof(*K));
-    for (const auto &chunk : vspan(E->chunks, E->chunk_count)) {
+    for (const auto &chunk : E->chunks_range()) {
         const codegen_chunk *ch = &chunk;
 
         if (ch->key >> 62 || (ch->key & 1))
@@ -485,7 +485,7 @@ static void codegen_keep_make(codegen_keep *K, cc *c, const codegen_unit *E)
     K->log_count = nl;
     K->logs = (uint32_t *)(codegen_memory_reserve(nl * sizeof(uint32_t) + 64));
     ne = 0;
-    for (const auto &chunk : vspan(E->chunks, E->chunk_count)) {
+    for (const auto &chunk : E->chunks_range()) {
         const codegen_chunk *ch = &chunk;
         codegen_keep_entry *k;
 
@@ -916,7 +916,7 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
                     E.errors++;
                 }
             } else if (codegen_chunks_commit(c, o, hdr.p, hdr.n, tail.p, tail.n,
-                                             E.chunks, E.chunk_count)) {
+                                             E.chunks_range())) {
                 /* object: the items replayed into the TU's assembler and ElfObj */
                 E.errors++;
             }
@@ -976,7 +976,7 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
         if (getenv("VCC_EMIT_STATS")) {
             size_t bytes = hdr.n + tail.n;
 
-            for (const auto &chunk : vspan(E.chunks, E.chunk_count))
+            for (const auto &chunk : E.chunks_range())
                 bytes += chunk.length;
             fprintf(stderr,
                     "vcc emit: %llu functions, %llu objects, %llu inlined, "

@@ -29,6 +29,7 @@
 
 #include "frontend/pp/pp.h"
 #include "arch/x64/x86features.h"
+#include "common/span.h"
 
 /* ---------------- types ---------------- */
 
@@ -203,6 +204,12 @@ typedef struct tag {
        lists (the base's struct, how far below the virtual table's address
        point its offset is) */
     uint32_t debug_virtual_bases, debug_virtual_base_count;
+
+    /* the nfield elements at f */
+    auto fields_range() const
+    {
+        return vspan(f, nfield);
+    }
 } tag;
 
 /* ---------------- symbols ---------------- */

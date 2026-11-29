@@ -14,10 +14,9 @@ VPRIV void ld_inputs_load(struct ld_context *ctx)
     ctx->options.inputs.n = ex.n;
     ctx->options.inputs.cap = ex.cap;
 
-    for (const auto &argument :
-         vspan(ctx->options.inputs.v, ctx->options.inputs.n))
-        if (!argument.whole) {
-            const char *p = argument.path;
+    for (const auto &input : ctx->options.inputs)
+        if (!input.whole) {
+            const char *p = input.path;
             size_t l = strlen(p);
 
             lazy |= l > 2 && !strcmp(p + l - 2, ".a");
@@ -84,12 +83,11 @@ VPRIV void ld_inputs_load(struct ld_context *ctx)
                     (uint32_t)(uintptr_t)ctx->inputs.pending.v[i].file_bytes);
         ctx->inputs.pending = ctx->inputs.lazy_order;
     }
-    for (const auto &member :
-         vspan(ctx->inputs.pending.v, ctx->inputs.pending.n)) {
+    for (const auto &entry : ctx->inputs.pending) {
         ld_object *o = (ld_object *)ld_region_alloc(sizeof *o);
-        o->path = member.path;
-        o->file_bytes = member.file_bytes;
-        o->size = member.size;
+        o->path = entry.path;
+        o->file_bytes = entry.file_bytes;
+        o->size = entry.size;
         o->index = ctx->inputs.objects.n;
         VVEC_PUSH(ctx->inputs.objects, o, ld_region_alloc);
     }
@@ -126,9 +124,9 @@ VPRIV void ld_input_sections_alloc(struct ld_context *ctx, uint32_t from)
 VPRIV void ld_global_table_init(struct ld_context *ctx)
 {
     uint64_t total = 1024;
-    for (auto entry : vspan(ctx->inputs.objects.v, ctx->inputs.objects.n))
-        if (entry->symbol_count > entry->first_global_index)
-            total += entry->symbol_count - entry->first_global_index;
+    for (auto object : ctx->inputs.objects)
+        if (object->symbol_count > object->first_global_index)
+            total += object->symbol_count - object->first_global_index;
     uint32_t cap = 4096;
     while (cap < total * 2 + 4096)
         cap *= 2;

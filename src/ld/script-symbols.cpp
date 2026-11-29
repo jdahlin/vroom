@@ -15,7 +15,7 @@ VPRIV void ld_script_assignments_for_each(struct ld_context *ctx,
             continue;
         }
         ld_output_section *os = &ctx->script.sections.v[cm->index];
-        for (const auto &command : vspan(os->commands.v, os->commands.n))
+        for (const auto &command : os->commands)
             if (command.kind == LD_COMMAND_ASSIGNMENT)
                 fn(ctx, command.assignment);
     }
@@ -81,8 +81,8 @@ VPRIV void ld_script_symbols_declare(struct ld_context *ctx)
     }
     while (stack.n) {
         ld_provide *p = &ctx->script.provides.v[stack.v[--stack.n]];
-        for (auto entry : vspan(p->references.v, p->references.n)) {
-            uint32_t g = entry;
+        for (auto reference : p->references) {
+            uint32_t g = reference;
             ld_script_symbol_insert(ctx, g);
             for (uint32_t j = 0; j < ctx->script.provides.n; j++) {
                 if (ctx->script.provides.v[j].symbol != g)

@@ -547,7 +547,7 @@ CC_PRIVATE uint32_t cc_literal_string_parse(cc *c)
         }
         next(c);
     }
-    uint32_t r = cc_literal_string_build(c, tokens, count, loc);
+    uint32_t r = cc_literal_string_build(c, vspan(tokens, count), loc);
 
     pp_temporary_hold(c->p, 0);
     if (tokens != local)
@@ -557,18 +557,19 @@ CC_PRIVATE uint32_t cc_literal_string_parse(cc *c)
 
 /* the string literal of these pieces, concatenated (the last prefix the kind of every piece): a
    STRING node, an lvalue of its array type; a raw piece (R"delim(...)delim") is taken as written */
-CC_PRIVATE uint32_t cc_literal_string_build(cc *c, const ptok *tokens,
-                                            size_t count, uint32_t loc)
+CC_PRIVATE uint32_t cc_literal_string_build(cc *c,
+                                            vspan_range<const ptok> tokens,
+                                            uint32_t loc)
 {
     int kind = LEX_TOKEN_STRING;
     size_t n = 0;
 
-    for (auto &token : vspan(tokens, count))
+    for (auto &token : tokens)
         if (token.kind != LEX_TOKEN_STRING)
             kind = token.kind;
     int esz = cc_literal_element_size(kind, c->o->short_wchar);
     char *buf = c->hp; /* decoding does not fetch tokens or allocate AST data */
-    for (auto &token : vspan(tokens, count)) {
+    for (auto &token : tokens) {
         const ptok *t = &token;
         char *tmp = NULL;
         size_t sl = t->len;

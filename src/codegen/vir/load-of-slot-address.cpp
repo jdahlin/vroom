@@ -190,7 +190,7 @@ static void virbuild_slot_load_sweep(codegen_context *e)
             VIRBUILD_FOR_EACH_OPERAND(
                 V, x, o, virbuild_slot_load_mark(V, live, stack, &n, *o));
     }
-    for (auto entry : vspan(V->block_order, V->block_order_count)) {
+    for (auto entry : V->block_order_range()) {
         virbuild_preir_block *k = &V->blocks[entry];
 
         for (uint32_t p = k->first_parameter; p; p = V->insns[p].next)

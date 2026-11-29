@@ -117,8 +117,8 @@ CC_PRIVATE uint32_t cc_builtin_atomic_apply(cc *c, const cc_builtin *b,
     cc_id_list &args = *argument_list;
     ast_qualified_type pt, t, rt = cc_type_basic(AST_TYPE_VOID), tp;
 
-    for (auto &entry : vspan(args.v, args.n))
-        entry = cc_conversion_decay(c, entry);
+    for (auto &arg : args)
+        arg = cc_conversion_decay(c, arg);
     if (id ==
         CC_BUILTIN_SYNC_SYNCHRONIZE) { /* a full barrier: __atomic_thread_fence(seq_cst) */
         if (args.n)

@@ -193,7 +193,7 @@ CI containers, Windows, arm64 hosts, `vbench.py gate`.
 | C3 typedefs / enum class | typedefs done; `enum class` not started |
 | C4 conditional operator | done where it cannot reorder evaluation; the rest listed |
 | C5/C6 namespaces | `ld`, `driver`, `vccd`, `vir`, `obj`, `lex`, `as`, `pp`+`diag`, `utils`, `common`, `port`, `cc`; codegen and arch next |
-| C7 C idioms | started: 144 literal `#define` constants to `constexpr` (`defines.py`); 492 pointer-and-count loops to range-based `for` over `vspan` (`common/span.h`, `vcc-rewrite index-to-range`) |
+| C7 C idioms | started: 144 literal `#define` constants to `constexpr` (`defines.py`) |
 
 Next, with what is known to be in the way:
 

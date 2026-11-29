@@ -211,7 +211,7 @@ VPRIV int ld_rank_proximity(int a, int b)
 VPRIV int ld_output_section_rank(struct ld_context *ctx, uint32_t oi)
 {
     ld_output_section *os = &ctx->script.sections.v[oi];
-    for (const auto &command : vspan(os->commands.v, os->commands.n))
+    for (const auto &command : os->commands)
         if (command.kind == LD_COMMAND_INPUT_SECTION_DESCRIPTION &&
             ctx->script.input_descriptions.v[command.index].sections.n) {
             ld_input_section *is =

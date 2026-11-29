@@ -214,8 +214,8 @@ CC_PRIVATE uint32_t cc_builtin_call_build(cc *c, const cc_builtin *b,
     case CC_BUILTIN_X86_GENERIC: {
         cc_id_list operands;
         cc_builtin_arguments_parse(c, &operands);
-        for (auto &entry : vspan(operands.v, operands.n))
-            entry = cc_conversion_decay(c, entry);
+        for (auto &operand : operands)
+            operand = cc_conversion_decay(c, operand);
         return cc_x86_generic_build(c, b->name, operands.v, operands.n, loc);
     }
     case CC_BUILTIN_NONDETERMINISTIC: {
@@ -338,8 +338,8 @@ CC_PRIVATE uint32_t cc_builtin_call_build(cc *c, const cc_builtin *b,
         c->unevaluated--, c->bcp--;
         if (args.n != 1)
             cc_builtin_arity_check(c, loc, 1, &args);
-        for (auto &entry : vspan(args.v, args.n))
-            entry = cc_conversion_decay(c, entry);
+        for (auto &arg : args)
+            arg = cc_conversion_decay(c, arg);
         n = cc_builtin_node_new(c, b->id, cc_type_basic(AST_TYPE_INT), loc,
                                 &args);
         return n;

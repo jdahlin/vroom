@@ -7,6 +7,7 @@
 #include "../../../codegen/vir/preir.h"
 #include "../../../codegen/vir/lowering-driver.h"
 #include "vir/layout.h"
+#include "common/span.h"
 
 #define A64_VIR_OPERAND_MAX 512
 
@@ -242,7 +243,7 @@ VPRIV __attribute__((noreturn, cold)) void a64_vir_fail(a64_vir_context *L,
                                                         const char *why);
 #include "common/vector.h"
 VPRIV uint32_t a64_vir_arguments_assign(bool darwin, const uint32_t *w,
-                                        a64_vir_argument *out, uint32_t max,
+                                        vspan_range<a64_vir_argument> out,
                                         int32_t *stk);
 VPRIV bool a64_vir_insn_is_big_memory(const vir_function *f,
                                       const vir_insn *in);

@@ -1,8 +1,18 @@
 /*
  * vspan(p, n): the n elements at p as a range, for a range-based for over a
- * pointer and a count (an array and its length, a VVECTOR's v and n):
+ * pointer and a count (an array and its length):
  *
- *   for (auto &block : vspan(f->blocks, f->n_blocks))
+ *   for (auto &block : vspan(blocks, n_blocks))
+ *
+ * and vspan_range<T>, the type of that range, for a parameter that takes a
+ * pointer and a count as one value:
+ *
+ *   static void emit(vspan_range<const vir_block> blocks);
+ *   emit(f->blocks_range());   emit(d->sections);   emit(vspan(p, n));
+ *
+ * A vspan_range converts from anything with begin() and end() that give
+ * pointers to its elements: another vspan_range (T to const T), a vvector
+ * (common/vector.h), a record's accessor.
  *
  * The pointer and the count are read once, when the loop starts, as any
  * range-based for reads its range: a body that grows or reallocates the
@@ -13,9 +23,33 @@
 #ifndef VCC_COMMON_SPAN_H
 #define VCC_COMMON_SPAN_H
 
+#include <stddef.h>
+
 template <class T> struct vspan_range {
     T *first;
     T *last;
+
+    constexpr vspan_range() : first(nullptr), last(nullptr)
+    {
+    }
+
+    constexpr vspan_range(T *begin, T *end) : first(begin), last(end)
+    {
+    }
+
+    /* all of a fixed array */
+    template <size_t N>
+    constexpr vspan_range(T (&array)[N]) : first(array), last(array + N)
+    {
+    }
+
+    /* from a range of the same elements: a vvector, an accessor's range, a
+       vspan_range<U> whose U * converts to T * */
+    template <class C, class = decltype(static_cast<T *>(
+                           static_cast<const C *>(nullptr)->begin()))>
+    constexpr vspan_range(const C &c) : first(c.begin()), last(c.end())
+    {
+    }
 
     constexpr T *begin() const
     {
@@ -25,6 +59,22 @@ template <class T> struct vspan_range {
     constexpr T *end() const
     {
         return last;
+    }
+
+    constexpr size_t size() const
+    {
+        return static_cast<size_t>(last - first);
+    }
+
+    constexpr bool empty() const
+    {
+        return first == last;
+    }
+
+    /* any integer index, as p[i] takes one */
+    template <class I> constexpr T &operator[](I k) const
+    {
+        return first[k];
     }
 };
 

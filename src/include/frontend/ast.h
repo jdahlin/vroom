@@ -14,6 +14,7 @@
  */
 #include <stddef.h>
 #include "frontend/c/cc.h"
+#include "common/span.h"
 
 typedef __int128 i128;
 typedef unsigned __int128 u128;
@@ -127,6 +128,18 @@ typedef struct ast_asm_statement {
     uint32_t *clob;       /* string indices */
     uint32_t *labels;     /* label indices */
     uint8_t vol, go, inl, extended;
+
+    /* the nlabel elements at labels */
+    auto labels_range() const
+    {
+        return vspan(labels, nlabel);
+    }
+
+    /* the nclob elements at clob */
+    auto clobbers_range() const
+    {
+        return vspan(clob, nclob);
+    }
 } ast_asm_statement;
 
 /*

@@ -981,7 +981,7 @@ static void cc_uninitialized_statement(cc_uninitialized_walk *w, uint32_t n,
             } else
                 cc_uninitialized_lvalue(w, e, st);
         }
-        for (auto entry : vspan(a->labels, a->nlabel))
+        for (auto entry : a->labels_range())
             cc_uninitialized_goto(w, entry, st);
         return;
     }

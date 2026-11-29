@@ -1107,7 +1107,7 @@ static int codegen_prepass_node_walk(codegen_prepass_state *P, uint32_t n)
                     1; /* may become a memory operand */
             lab |= codegen_prepass_node_walk(P, a->ops[i].expr);
         }
-        for (auto entry : vspan(a->labels, a->nlabel))
+        for (auto entry : a->labels_range())
             P->E->label_flags[entry] |=
                 CODEGEN_LABEL_REFERENCED |
                 (P->E->label_flags[entry] & CODEGEN_LABEL_DEFINED

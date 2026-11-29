@@ -32,13 +32,13 @@ static bool virbuild_condition_is_zero_test(virbuild_context *V, uint32_t c)
 /* v is a condition the lowering reads from the flags: a compare, or and/or of such a
  * condition and a compare; all in block b, each read once */
 static bool virbuild_condition_is_chainable(virbuild_context *V, uint32_t v,
-                                            const uint32_t *cnt, uint32_t b)
+                                            vspan_range<const uint32_t> cnt)
 {
     for (;;) {
         const virbuild_preir_insn *x = &V->insns[v];
         uint32_t r;
 
-        if (x->block != b || cnt[v] != 1)
+        if (x->block != cnt.size() || cnt[v] != 1)
             return false;
         if (x->insn.op == VIR_OP_ICMP)
             return !virbuild_condition_is_zero_test(V, v);
@@ -46,8 +46,9 @@ static bool virbuild_condition_is_chainable(virbuild_context *V, uint32_t v,
             x->insn.type != VIR_TYPE_I32)
             return false;
         r = virbuild_value_resolve(V, x->insn.b);
-        if (V->insns[r].insn.op != VIR_OP_ICMP || V->insns[r].block != b ||
-            cnt[r] != 1 || virbuild_condition_is_zero_test(V, r))
+        if (V->insns[r].insn.op != VIR_OP_ICMP ||
+            V->insns[r].block != cnt.size() || cnt[r] != 1 ||
+            virbuild_condition_is_zero_test(V, r))
             return false;
         v = virbuild_value_resolve(V, x->insn.a);
     }
@@ -167,7 +168,7 @@ VPRIV bool virbuild_conditions_merge(codegen_context *e)
                 if (nlive || V->insns[c2].insn.op != VIR_OP_ICMP ||
                     V->insns[c2].block != S || cnt[c2] != 1 ||
                     virbuild_condition_is_zero_test(V, c2) ||
-                    !virbuild_condition_is_chainable(V, c1, cnt, b))
+                    !virbuild_condition_is_chainable(V, c1, vspan(cnt, b)))
                     continue;
                 /* c1 is b's last instruction, or a compare that can move there */
                 if (V->blocks[b].last_insn != c1 &&
@@ -257,7 +258,7 @@ VPRIV bool virbuild_conditions_merge(codegen_context *e)
     if (any) {
         uint32_t m = 0;
 
-        for (auto entry : vspan(V->block_order, V->block_order_count))
+        for (auto entry : V->block_order_range())
             if (V->blocks[entry].is_reachable)
                 V->block_order[m++] = entry;
         V->block_order_count = m;

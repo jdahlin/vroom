@@ -2629,7 +2629,7 @@ bool vir_parse(vir_unit *u, const char *src, size_t n, vir_parse_error *err)
                             t->string);
         }
     }
-    for (const auto &symbol : vspan(u->symbols, u->symbol_count))
+    for (const auto &symbol : u->symbols_range())
         if (symbol.kind == VIR_UNIT_ITEM_UNDECL)
             vir_parse_error_at(&p, symbol.line, symbol.column,
                                "undeclared symbol @%s", symbol.name);

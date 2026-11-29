@@ -334,18 +334,18 @@ CC_PRIVATE uint32_t cc_library_forward_build(cc *c, const char *name,
                 cc_node_integer_new(c, 0, cc_type_basic(AST_TYPE_INT), loc),
                 args[1]};
 
-            return cc_library_call_build(c, "__builtin_memset", set, 3, loc);
+            return cc_library_call_build(c, "__builtin_memset", set, loc);
         }
         if (!strcmp(f.name, "bcopy")) {
             uint32_t move[3] = {args[1], args[0], args[2]};
 
-            return cc_library_call_build(c, "__builtin_memmove", move, 3, loc);
+            return cc_library_call_build(c, "__builtin_memmove", move, loc);
         }
         if (!strcmp(f.name, "mempcpy")) {
             uint32_t pre, count = cc_lowering_once(c, args[2], &pre);
             uint32_t copy[3] = {args[0], args[1], count};
             uint32_t end =
-                cc_library_call_build(c, "__builtin_memcpy", copy, 3, loc);
+                cc_library_call_build(c, "__builtin_memcpy", copy, loc);
             ast_qualified_type bytes =
                 cc_type_pointer(c, cc_type_basic(AST_TYPE_CHAR));
 

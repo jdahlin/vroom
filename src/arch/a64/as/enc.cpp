@@ -2461,12 +2461,12 @@ static const SysOp tlbiops[] = {
     {"rvaale1os", 0, 8, 5, 7, 1},
 };
 
-static int sysop(Ctx *c, const SysOp *t, size_t nt)
+static int sysop(Ctx *c, vspan_range<const SysOp> t)
 {
     const A64Op *o = c->op;
     if (c->n < 1 || c->n > 2 || o[0].kind != A64O_NAME)
         BADOPS;
-    for (auto &entry : vspan(t, nt)) {
+    for (auto &entry : t) {
         if (strlen(entry.n) != o[0].nlen ||
             strncasecmp(o[0].name, entry.n, o[0].nlen))
             continue;
@@ -2496,7 +2496,7 @@ static const SysOp atops[] = {
 static int k_at(Ctx *c, const Mn *m)
 {
     (void)m;
-    return sysop(c, atops, sizeof atops / sizeof atops[0]);
+    return sysop(c, atops);
 }
 static int k_rdvl(Ctx *c, const Mn *m)
 {
@@ -2519,17 +2519,17 @@ static int k_preg(Ctx *c, const Mn *m)
 static int k_dc(Ctx *c, const Mn *m)
 {
     (void)m;
-    return sysop(c, dcops, sizeof dcops / sizeof dcops[0]);
+    return sysop(c, dcops);
 }
 static int k_ic(Ctx *c, const Mn *m)
 {
     (void)m;
-    return sysop(c, icops, sizeof icops / sizeof icops[0]);
+    return sysop(c, icops);
 }
 static int k_tlbi(Ctx *c, const Mn *m)
 {
     (void)m;
-    return sysop(c, tlbiops, sizeof tlbiops / sizeof tlbiops[0]);
+    return sysop(c, tlbiops);
 }
 
 static int cname(const A64Op *o)

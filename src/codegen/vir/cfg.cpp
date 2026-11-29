@@ -95,7 +95,7 @@ VPRIV void virbuild_block_order_compute(codegen_context *e)
     stk = V->block_map, it = V->block_map + V->block_count + 1;
     VIRBUILD_ARRAY_GROW(V->block_order, 0, V->block_order_capacity,
                         V->block_count + 1);
-    for (auto &block : vspan(V->blocks, V->block_count))
+    for (auto &block : V->blocks_range())
         block.is_reachable = 0;
     V->blocks[0].is_reachable = 1;
     stk[sp] = 0, it[sp++] = 0;
@@ -129,7 +129,7 @@ VPRIV void virbuild_block_predecessors_compute(codegen_context *e)
 {
     virbuild_context *V = e->vir_builder;
 
-    for (auto &block : vspan(V->blocks, V->block_count))
+    for (auto &block : V->blocks_range())
         block.predecessor_count = 0;
     V->predecessor_count = 0;
     /* count (with repeats), then fill and drop repeats */
@@ -141,7 +141,7 @@ VPRIV void virbuild_block_predecessors_compute(codegen_context *e)
             V->blocks[*virbuild_block_successor_pointer(V, b, k)]
                 .predecessor_count++;
     }
-    for (auto &block : vspan(V->blocks, V->block_count)) {
+    for (auto &block : V->blocks_range()) {
         block.predecessor_first = V->predecessor_count;
         V->predecessor_count += block.predecessor_count;
         block.predecessor_count = 0;
@@ -401,7 +401,7 @@ VPRIV bool virbuild_straight_blocks_join(codegen_context *e)
     }
     if (!changed)
         return false;
-    for (auto entry : vspan(V->block_order, V->block_order_count))
+    for (auto entry : V->block_order_range())
         if (V->blocks[entry].is_reachable)
             V->block_order[n++] = entry;
     V->block_order_count = n;

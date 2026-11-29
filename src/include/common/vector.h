@@ -121,6 +121,27 @@ static inline void *vvector_reserve(void *p, uint32_t *cap, size_t need,
         (v)[(n)++] = (x);                                                      \
     } while (0)
 
+#ifdef __cplusplus
+/* in C++ the struct is one type per element type, with begin() and end() for
+   a range-based for over its n elements: for (auto &x : vec) */
+template <class T> struct vvector {
+    T *v;
+    uint32_t n, cap;
+
+    T *begin() const
+    {
+        return v;
+    }
+
+    T *end() const
+    {
+        return v + n;
+    }
+};
+#define VVECTOR(T) vvector<T>
+/* the arena-only form of the linker (see above) */
+#define VVEC(T) vvector<T>
+#else
 #define VVECTOR(T)                                                             \
     struct {                                                                   \
         T *v;                                                                  \
@@ -133,6 +154,7 @@ static inline void *vvector_reserve(void *p, uint32_t *cap, size_t need,
         T *v;                                                                  \
         uint32_t n, cap;                                                       \
     }
+#endif
 #define VVEC_PUSH(a, x, alloc)                                                 \
     do {                                                                       \
         if ((a).n == (a).cap) {                                                \

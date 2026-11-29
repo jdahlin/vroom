@@ -29,10 +29,9 @@ VPRIV uint32_t ld_symbol_name_gnu_hash(const char *n)
 static uint32_t ld_dynamic_string_add(struct ld_context *ctx, const char *str)
 {
     size_t n = strlen(str);
-    for (auto entry :
-         vspan(ctx->dynamic.string_offsets.v, ctx->dynamic.string_offsets.n))
-        if (!strcmp(ctx->dynamic.strings.v + entry, str))
-            return entry;
+    for (auto string_offset : ctx->dynamic.string_offsets)
+        if (!strcmp(ctx->dynamic.strings.v + string_offset, str))
+            return string_offset;
     uint32_t o = ctx->dynamic.strings.n;
     for (size_t i = 0; i <= n; i++)
         VVEC_PUSH(ctx->dynamic.strings, str[i], ld_region_alloc);
@@ -50,16 +49,14 @@ VPRIV void ld_symbol_versions_assign(struct ld_context *ctx)
             s->state == LD_SYMBOL_STATE_UNDEFINED)
             continue;
         const char *n = ld_global_name(ctx, ctx->symbols.order.v[i]);
-        for (auto entry :
-             vspan(ctx->script.version_locals.v, ctx->script.version_locals.n))
-            if (ld_glob_match(entry, n)) {
+        for (auto version_local : ctx->script.version_locals)
+            if (ld_glob_match(version_local, n)) {
                 s->version = 0;
                 break;
             }
         uint16_t named = 2;
-        for (auto &node :
-             vspan(ctx->script.version_nodes.v, ctx->script.version_nodes.n)) {
-            ld_version_node *vn = &node;
+        for (auto &version_node : ctx->script.version_nodes) {
+            ld_version_node *vn = &version_node;
             bool hit = false;
             for (uint32_t k = 0; k < vn->globs.n && !hit; k++)
                 hit = ld_glob_match(vn->globs.v[k], n);
