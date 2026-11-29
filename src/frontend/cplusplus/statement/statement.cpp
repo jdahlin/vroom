@@ -1171,6 +1171,11 @@ analysis_result semantic_analysis::switch_condition(SyntaxRef at,
         VTRY(c, switch_class_condition(at, m));
     }
     VTRY(r, operand_value(at, m));
+    switched_enumeration = qualified_type();
+    entity_index switched = enumeration_of(m.type);
+    if (switched && entity_table[switched].scoped)
+        switched_enumeration =
+            qualified_type::make(m.type.unqualified(), cv_none);
     /* [stmt.switch]/2: "The condition shall be of integral type,
        enumeration type, or class type. ... If the (possibly converted) type
        is subject to integral promotions, the condition is converted to the

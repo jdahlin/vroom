@@ -279,6 +279,8 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
     switch_record sw;
     if (c == analysis_result::well_formed)
         sw.type = fundamental_of(m.type);
+    if (c == analysis_result::well_formed)
+        sw.enumeration = switched_enumeration;
     sw.point.scope = current_scope;
     sw.point.at = n[i].token();
     sw.first_value = function_state.case_values.size();
