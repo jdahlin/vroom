@@ -1247,9 +1247,37 @@ constness semantic_analysis::evaluate_initialization(constant_evaluation &state,
                 return c;
             return evaluate_construct(state, init, place);
         }
+        if (record.kind == type_kind::array &&
+            k == semantic_kind::string_literal) {
+            /* [dcl.init.string]/1: "Successive characters of the value of
+               the string-literal initialize the elements of the array";
+               /3: the elements beyond them are zero-initialized */
+            fundamental_type f = evaluated_type(record.operand);
+            uint32_t literal = 0;
+            constness c = evaluate_object(state, init, literal);
+            if (c != constness::constant)
+                return c;
+            const constant_value source = state.objects[literal].value;
+            if (f == fundamental_type::none ||
+                source.kind != constant_value_kind::array)
+                return CONST_UNKNOWN;
+            constant_value v;
+            v.kind = constant_value_kind::array;
+            v.first = static_cast<uint32_t>(state.elements.size());
+            v.count = count;
+            for (uint32_t i = 0; i < count; i++) {
+                constant_value unit = value_of(f, 0);
+                if (i < source.count)
+                    unit = state.elements[source.first + i];
+                state.elements.append(unit);
+                state.element_read_only.append(read_only);
+            }
+            place_value(state, place) = v;
+            return constness::constant;
+        }
         if (k != semantic_kind::initializer_list) {
             /* a copy of a class object ([class.copy.ctor]/14) or a value
-               a call returned; a string literal: not modelled */
+               a call returned */
             if (!c_entity)
                 return CONST_UNKNOWN;
             constant_value v;
