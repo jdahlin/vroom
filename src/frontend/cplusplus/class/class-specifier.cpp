@@ -2398,7 +2398,7 @@ analysis_result semantic_analysis::member_declarators(
         bool compared = false;
         if (body_at == first + 1 && body.defaulted() && !constrained) {
             scoped_value<SyntaxRef> member_declaration(current_declaration, n);
-            compared = defaulted_member_equality(c, n[first], s, access);
+            compared = defaulted_member_equality(c, n[first], s);
         }
         if (body_at == first + 1 && body.defaulted() && !compared) {
             if (!constrained)
