@@ -57,10 +57,12 @@ def find_tidy():
 
 
 def files():
-    out = subprocess.run(["git", "ls-files", "*.cpp"], cwd=FRONT,
-                         capture_output=True, text=True, check=True).stdout
+    # (walked, not git ls-files: CI's checkout is an archive without .git)
+    found = sorted(os.path.relpath(os.path.join(d, n), FRONT)
+                   for d, _, names in os.walk(FRONT)
+                   for n in names if n.endswith(".cpp"))
     skipped = ("lower/", "parse/")
-    return [os.path.join(FRONT, f) for f in out.split() if not f.startswith(skipped)]
+    return [os.path.join(FRONT, f) for f in found if not f.startswith(skipped)]
 
 
 CAST = re.compile(r"\b(reinterpret_cast|const_cast)\s*<")

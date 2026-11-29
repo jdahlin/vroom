@@ -99,9 +99,9 @@ def main():
         return 1
     paths = args.files
     if not paths:
-        out = subprocess.run(["git", "ls-files", "*.cpp"], cwd=FRONT,
-                             capture_output=True, text=True, check=True).stdout
-        paths = [os.path.join(FRONT, f) for f in out.split()]
+        # (walked, not git ls-files: CI's checkout is an archive without .git)
+        paths = sorted(os.path.join(d, n) for d, _, names in os.walk(FRONT)
+                       for n in names if n.endswith(".cpp"))
     flags = FLAGS + ["-I" + os.path.abspath(generated)]
     found, broken = set(), 0
     with concurrent.futures.ThreadPoolExecutor(args.j) as pool:
