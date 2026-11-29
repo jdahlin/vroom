@@ -2538,8 +2538,8 @@ analysis_result semantic_analysis::declare_with_initializer(
                 /* (data: the value as a tree, which lowering emits; none,
                    and the initialization stays dynamic, unproved) */
                 if (evaluate_variable(type, value.node,
-                                      semantics[value.node].at,
-                                      data) == constness::constant &&
+                                      semantics[value.node].at, data,
+                                      declared_entity) == constness::constant &&
                     data) {
                     value.evaluation = constness::constant;
                     value.node = data;
@@ -2549,7 +2549,8 @@ analysis_result semantic_analysis::declare_with_initializer(
                         (defaulted_construction || address_constant))) {
                 uint32_t data = 0;
                 constness c = evaluate_variable(type, value.node,
-                                                semantics[value.node].at, data);
+                                                semantics[value.node].at, data,
+                                                declared_entity);
                 if (c == constness::constant && !s.constexpr_)
                     value.evaluation = constness::constant;
                 if (c == constness::unknown) {

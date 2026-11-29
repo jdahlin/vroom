@@ -5071,6 +5071,10 @@ class semantic_analysis
             /* ... and the pointer to it as an expression (the analysis's
                tree of its address), or 0 when none is known */
             uint32_t tree = 0;
+            /* ... of this object, as this member or base: the same
+               designation is the same object ([expr.eq]) */
+            uint32_t part_of = 0;
+            entity_index part_key = 0;
             constant_value value;
         };
         owned_array<object> objects;
@@ -5095,6 +5099,9 @@ class semantic_analysis
            constructed in place) or for a read: a union's member that is
            not active is made so, or is not constant */
         uint32_t writing = 0, reading = 0;
+        /* the variable whose own initializer is evaluated: a member of it
+           is read as that evaluation goes on */
+        entity_index initialized_variable = 0;
         /* evaluate_object for the object expression of a member call */
         bool member_call_object = false;
         /* [basic.life]/1, [expr.const]/5.8: the places whose initialization
@@ -5179,7 +5186,7 @@ class semantic_analysis
     void assign_value(constant_evaluation &state, uint32_t place,
                       const constant_value &v);
     bool designate_static_part(constant_evaluation &state, uint32_t whole,
-                               uint32_t &part, uint32_t tree);
+                               uint32_t &part, uint32_t tree, entity_index key);
     constness base_subobject_place(constant_evaluation &state, uint32_t place,
                                    entity_index base, uint32_t &out,
                                    qualified_type pointer_type, token_index at);
@@ -5346,7 +5353,7 @@ class semantic_analysis
                                  const constant_value &p,
                                  const constant_value &q, constant_value &v);
     constness evaluate_variable(qualified_type t, uint32_t init, token_index at,
-                                uint32_t &value);
+                                uint32_t &value, entity_index variable = 0);
     /* the tree of constant and initializer_list nodes for an evaluated
        object of type t, which lowering emits as data (0: a value it cannot
        be, an indeterminate member, a pointer) */

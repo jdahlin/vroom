@@ -1939,7 +1939,8 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             address.evaluation = constness::unknown;
             uint32_t address_tree =
                 expression_node(semantic_kind::address, address, x.at, node);
-            if (designate_static_part(state, whole, object, address_tree))
+            if (designate_static_part(state, whole, object, address_tree,
+                                      x.entity_b()))
                 return constness::constant;
             /* (a variable's own declaration, which left its value unknown,
                is the reason; a temporary has none) */
@@ -2581,7 +2582,8 @@ constness semantic_analysis::evaluate_read(constant_evaluation &state,
    Another object, opaque as the whole, stands for it. */
 bool semantic_analysis::designate_static_part(constant_evaluation &state,
                                               uint32_t whole, uint32_t &part,
-                                              uint32_t address_tree)
+                                              uint32_t address_tree,
+                                              entity_index key)
 {
     if (state.reading || state.writing || state.member_call_object ||
         (whole & element_place) || whole >= state.objects.size())
@@ -2590,8 +2592,16 @@ bool semantic_analysis::designate_static_part(constant_evaluation &state,
     if (!w.opaque)
         return false;
     if (!w.static_part && !(w.entity && !entity_table[w.entity].automatic &&
+                            !entity_table[w.entity].constexpr_ &&
+                            w.entity != state.initialized_variable &&
                             !entity_table[w.entity].nonstatic_member))
         return false;
+    for (size_t i = 0; i < state.objects.size(); i++)
+        if (state.objects[i].static_part && state.objects[i].part_of == whole &&
+            state.objects[i].part_key == key) {
+            part = static_cast<uint32_t>(i);
+            return true;
+        }
     constant_evaluation::object p;
     p.read_only = w.read_only;
     p.opaque = true;
@@ -2600,6 +2610,8 @@ bool semantic_analysis::designate_static_part(constant_evaluation &state,
     p.static_unusable = w.static_unusable;
     p.static_part = true;
     p.tree = address_tree;
+    p.part_of = whole;
+    p.part_key = key;
     part = static_cast<uint32_t>(state.objects.size());
     append_object(state, p);
     return true;
@@ -2665,7 +2677,7 @@ constness semantic_analysis::base_subobject_place(
             static_cast<uint8_t>(conversion_kind::derived_to_base));
         semantics[converted_tree].set_entity_b(base);
     }
-    if (designate_static_part(state, place, out, converted_tree))
+    if (designate_static_part(state, place, out, converted_tree, base))
         return constness::constant;
     const constant_value &o = place_value(state, place);
     if (o.kind != constant_value_kind::class_object || !o.designator)
@@ -3326,6 +3338,16 @@ constness semantic_analysis::evaluate_pointer_binary(constant_evaluation &state,
                bytes are not known to be a rule) */
         }
         return CONST_NOT_CONSTANT;
+    }
+    /* a designated member of a static object (designate_static_part) has
+       no address of its own here: where it lies among the others is
+       not known */
+    if (p.count && q.count && p.first != q.first) {
+        uint32_t places[2] = {p.first, q.first};
+        for (uint32_t place : places)
+            if (!(place & element_place) && place < state.objects.size() &&
+                state.objects[place].static_part)
+                return CONST_UNKNOWN;
     }
     if (!p.count || !q.count) {
         /* [expr.eq]/3: null pointers compare equal; a pointer to an object
@@ -5294,10 +5316,12 @@ constness semantic_analysis::evaluate_spaceship(
 }
 
 constness semantic_analysis::evaluate_variable(qualified_type t, uint32_t init,
-                                               token_index at, uint32_t &value)
+                                               token_index at, uint32_t &value,
+                                               entity_index variable)
 {
     value = 0;
     constant_evaluation state;
+    state.initialized_variable = variable;
     constant_evaluation::object o;
     append_object(state, o);
     constness c = evaluate_initialization(state, t, init, false, 0);
