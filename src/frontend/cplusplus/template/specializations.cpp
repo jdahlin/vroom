@@ -1407,6 +1407,10 @@ analysis_result semantic_analysis::named_specialization(
         !m.destructor)
         return not_supported_because(n, rule,
                                      "no return type (not a constructor)");
+    /* a lambda's members are neither explicitly specialized nor
+       instantiated ([expr.prim.lambda.closure]): not claimed */
+    if (member_of && entity_table[member_of].details().lambda)
+        return not_supported_because(n, rule, "a member of a closure type");
     if (member_of) {
         owner_scope = member_of;
         entity_index held = 0;

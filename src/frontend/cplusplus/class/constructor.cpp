@@ -4474,7 +4474,8 @@ analysis_result semantic_analysis::class_conversion(SyntaxRef n, entity_index c,
 {
     qualified_type type = entity_table[c].type;
     require_complete(c);
-    if (!entity_table[c].details().size && !entity_table[c].defined)
+    if (!entity_table[c].details().size && !entity_table[c].defined &&
+        substituting)
         /* /1: "the specified type shall not be an incomplete type" but
            void (a substitution failure: requires { std::tuple_size<T>(); }) */
         return ill_formed(n, "a type conversion to an incomplete class",
