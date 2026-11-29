@@ -727,8 +727,15 @@ analysis_result semantic_analysis::define_template_member(uint32_t member,
         /* [temp.inst]/4: a member nobody uses is not instantiated: what
            this definition's body needs waits for its function's use */
         defer_next_body_needs = true;
+        /* (a constructor's or destructor's also where the definition
+           comes after the specialization, record_template_member) */
+        bool special = false;
+        token_index declared_name = member_definition_name(o);
+        if (declared_name && x.specialization)
+            special = tokens.identifier(declared_name) ==
+                      entity_table[x.specialization].name;
         bool defer_unneeded =
-            recorded && x.specialization &&
+            (recorded || special) && x.specialization &&
             entity_table[x.specialization].details().explicitly_instantiated !=
                 instantiation_kind::definition;
         skip_unneeded_member_body = defer_unneeded;
