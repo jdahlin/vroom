@@ -110,11 +110,10 @@ bool semantic_analysis::list_sequence_possible(SyntaxRef list,
         if (list_clauses(list, elements, &expansions) !=
             analysis_result::well_formed)
             return true;
-        for (size_t i = 0; i < elements.size(); i++)
-            if (elements[i].is_token() &&
-                tokens[elements[i].token()].kind == token_kind::literal &&
-                tokens[elements[i].token()].literal ==
-                    literal_kind::string_literal)
+        for (auto clause : elements)
+            if (clause.is_token() &&
+                tokens[clause.token()].kind == token_kind::literal &&
+                tokens[clause.token()].literal == literal_kind::string_literal)
                 return false;
         return true;
     }
@@ -124,16 +123,16 @@ bool semantic_analysis::list_sequence_possible(SyntaxRef list,
     owned_array<uint32_t> packs;
     if (list_clauses(list, clauses, &packs) != analysis_result::well_formed)
         return true;
-    for (size_t i = 0; i < clauses.size(); i++) {
-        if (clauses[i].is(syntax_kind::braced_init_list)) {
-            if (!list_sequence_possible(clauses[i], element))
+    for (auto &clause : clauses) {
+        if (clause.is(syntax_kind::braced_init_list)) {
+            if (!list_sequence_possible(clause, element))
                 return false;
             continue;
         }
         bool string =
-            clauses[i].is_token() &&
-            tokens[clauses[i].token()].kind == token_kind::literal &&
-            tokens[clauses[i].token()].literal == literal_kind::string_literal;
+            clause.is_token() &&
+            tokens[clause.token()].kind == token_kind::literal &&
+            tokens[clause.token()].literal == literal_kind::string_literal;
         if (!string)
             return false;
     }

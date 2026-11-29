@@ -193,8 +193,8 @@ static void cxx_prefix_serve(void *context, struct driver_files *files)
             shutdown(s->control, SHUT_RD);
             do {
                 cxx_prefix_answer(fd[2], CXX_PREFIX_STALE);
-                for (int i = 0; i < 3; i++)
-                    close(fd[i]);
+                for (int entry : fd)
+                    close(entry);
             } while (cxx_prefix_receive(s->control, &s->message, fd, 3));
             _exit(0);
         }
@@ -220,8 +220,8 @@ static void cxx_prefix_serve(void *context, struct driver_files *files)
         }
         if (child < 0)
             cxx_prefix_answer(fd[2], CXX_PREFIX_FAILED);
-        for (int i = 0; i < 3; i++)
-            close(fd[i]);
+        for (int entry : fd)
+            close(entry);
     }
 }
 
@@ -381,8 +381,8 @@ static bool cxx_prefix_environment_counts(const char *e)
 
     if (!strncmp(e, "VCC_FIXDEP_", 11)) /* each job's own */
         return false;
-    for (size_t i = 0; i < sizeof names / sizeof *names; i++)
-        if (!strncmp(e, names[i], strlen(names[i])))
+    for (auto name : names)
+        if (!strncmp(e, name, strlen(name)))
             return true;
     return false;
 }
@@ -494,8 +494,8 @@ static bool cxx_prefix_acquire(const struct cxx_prefix_message *key,
     bool start_it = false;
 
     pthread_mutex_lock(&cxx_prefix_mutex);
-    for (int i = 0; i < CXX_PREFIX_WORKERS; i++) {
-        struct cxx_prefix_worker *x = &cxx_prefix_workers[i];
+    for (auto &entry : cxx_prefix_workers) {
+        struct cxx_prefix_worker *x = &entry;
 
         if (x->key && x->key_length == key->length &&
             !memcmp(x->key, key->data, key->length)) {

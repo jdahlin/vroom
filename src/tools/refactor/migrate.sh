@@ -64,7 +64,6 @@ make -C src compile-commands VCC_UNITY= >/dev/null
 # type spellings are final; conditional-to-if last, since it copies the
 # other rewrites' results into its if/else.
 step patch 01-unreachable-return.patch
-step patch 02-files-compile-alone.patch
 step patch 03-unreachable-return-worker.patch
 step patch 04-environ-file-scope.patch
 step patch 05-tests-as-cxx.patch

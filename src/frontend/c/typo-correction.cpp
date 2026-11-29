@@ -171,9 +171,9 @@ static const char *cc_typo_c23_word(cc *c, uint32_t id)
     if (c->o->std >= 23)
         return NULL;
     n = cc_identifier_name(id, &m);
-    for (size_t i = 0; i < sizeof t / sizeof t[0]; i++)
-        if ((int)strlen(t[i].w) == m && !memcmp(t[i].w, n, (size_t)m))
-            return t[i].h;
+    for (auto entry : t)
+        if ((int)strlen(entry.w) == m && !memcmp(entry.w, n, (size_t)m))
+            return entry.h;
     return NULL;
 }
 

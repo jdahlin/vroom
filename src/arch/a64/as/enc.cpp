@@ -2376,15 +2376,15 @@ static int k_msr(Ctx *c, const Mn *m)
     if (c->n != 2 || o[0].kind != A64O_NAME)
         BADOPS;
     if (iscimm(&o[1])) {
-        for (size_t i = 0; i < sizeof pstate / sizeof pstate[0]; i++) {
-            if (strlen(pstate[i].n) != o[0].nlen ||
-                strncasecmp(o[0].name, pstate[i].n, o[0].nlen))
+        for (auto entry : pstate) {
+            if (strlen(entry.n) != o[0].nlen ||
+                strncasecmp(o[0].name, entry.n, o[0].nlen))
                 continue;
             int64_t v = o[1].imm;
             if (v < 0 || v > 15)
                 FAIL("immediate must be an integer in range [0, 15].");
-            *c->out = 0xd500401fu | (unsigned)pstate[i].op1 << 16 |
-                      (unsigned)v << 8 | (unsigned)pstate[i].op2 << 5;
+            *c->out = 0xd500401fu | (unsigned)entry.op1 << 16 |
+                      (unsigned)v << 8 | (unsigned)entry.op2 << 5;
             return 0;
         }
         FAIL("expected writable system register or pstate");
@@ -2872,9 +2872,9 @@ static int k_fp(Ctx *c, const Mn *m)
                 {0x1e380000, 0x5ea1b800},
                 {0x1e390000, 0x7ea1b800},
             };
-            for (size_t i = 0; i < sizeof sm / sizeof sm[0]; i++)
-                if (sm[i].fp == m->base) {
-                    *c->out = sm[i].simd | (uint32_t)t << 22 | R(&o[1]) << 5 |
+            for (auto entry : sm)
+                if (entry.fp == m->base) {
+                    *c->out = entry.simd | (uint32_t)t << 22 | R(&o[1]) << 5 |
                               R(&o[0]);
                     return 0;
                 }
@@ -4203,10 +4203,10 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
                   {"fminp", 0x7eb0f800},
                   {"fmaxnmp", 0x7e30c800},
                   {"fminnmp", 0x7eb0c800}};
-        for (size_t i = 0; i < sizeof fp / sizeof fp[0]; i++)
-            if (strlen(fp[i].n) == n && !memcmp(fp[i].n, mn, n)) {
+        for (auto entry : fp)
+            if (strlen(entry.n) == n && !memcmp(entry.n, mn, n)) {
                 unsigned cl = op[0].cls, a = op[1].arr;
-                uint32_t b = fp[i].b;
+                uint32_t b = entry.b;
                 if (cl == A64_S && a == A64_2S)
                     ;
                 else if (cl == A64_D && a == A64_2D)

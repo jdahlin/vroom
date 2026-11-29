@@ -54,9 +54,7 @@ driver_explain_run(int argc, char **argv, const driver_environment *env)
                 "ids)\n",
                 id);
     else
-        for (size_t i = 0;
-             i < sizeof(driver_explain_pages) / sizeof(driver_explain_pages[0]);
-             i++)
-            dprintf(outfd, "%s\n", driver_explain_pages[i].id);
+        for (auto driver_explain_page : driver_explain_pages)
+            dprintf(outfd, "%s\n", driver_explain_page.id);
     return id ? 1 : 0;
 }

@@ -57,11 +57,9 @@ static int driver_optimization_find(const char *name)
     for (int i = 0; i < CC_OPTIMIZATION_COUNT; i++)
         if (!strcmp(name, driver_optimizations[i].name))
             return i;
-    for (size_t i = 0; i < sizeof driver_optimization_aliases /
-                               sizeof *driver_optimization_aliases;
-         i++)
-        if (!strcmp(name, driver_optimization_aliases[i].alias))
-            return driver_optimization_aliases[i].row;
+    for (auto alias : driver_optimization_aliases)
+        if (!strcmp(name, alias.alias))
+            return alias.row;
     return -1;
 }
 

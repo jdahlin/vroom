@@ -200,12 +200,12 @@ VPRIV int x64_i_bits(as_context *a, char *mn, XOp *o, int nops)
 
             if (o[0].kind == XK_EXPR)
                 o[0].kind = XK_MEM;
-            for (size_t i = 0; i < sizeof pf / sizeof *pf; i++)
-                if (!strcmp(mn, pf[i].n)) {
-                    uint8_t ops[2] = {0x0f, pf[i].op};
+            for (auto entry : pf)
+                if (!strcmp(mn, entry.n)) {
+                    uint8_t ops[2] = {0x0f, entry.op};
 
                     return x64_emit_form(
-                        a, F(.op = ops, .nop = 2, .reg = pf[i].d, .rm = &o[0]));
+                        a, F(.op = ops, .nop = 2, .reg = entry.d, .rm = &o[0]));
                 }
         }
     }
@@ -511,8 +511,8 @@ VPRIV int x64_i_int(as_context *a, char *mn, XOp *o, int nops)
                     {"not", 2}, {"neg", 3}, {"mul", 4}, {"div", 6}, {"idiv", 7},
                 };
 
-                for (size_t i = 0; i < sizeof un / sizeof *un; i++)
-                    if (!strcmp(m, un[i].n) && nops == 1) {
+                for (auto entry : un)
+                    if (!strcmp(m, entry.n) && nops == 1) {
                         int z = x64_size(a, sz, &o[0], &o[0]);
 
                         if (o[0].kind == XK_EXPR)
@@ -520,7 +520,7 @@ VPRIV int x64_i_int(as_context *a, char *mn, XOp *o, int nops)
                         return x64_emit_form(
                             a, F(.w = z == 8, .opsz16 = z == 2,
                                  .op = z == 1 ? OPB("\xf6") : OPB("\xf7"),
-                                 .nop = 1, .reg = un[i].d, .rm = &o[0],
+                                 .nop = 1, .reg = entry.d, .rm = &o[0],
                                  .rex8 = rex8(&o[0])));
                     }
                 if ((!strcmp(m, "inc") || !strcmp(m, "dec")) && nops == 1) {

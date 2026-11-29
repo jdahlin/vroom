@@ -2289,9 +2289,9 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
        (each evaluation makes one) */
     case semantic_kind::string_literal: {
         /* the same literal evaluated again is the same object */
-        for (size_t i = 0; i < state.literals.size(); i++)
-            if (state.literals[i].at == x.at) {
-                object = state.literals[i].object;
+        for (auto &literal : state.literals)
+            if (literal.at == x.at) {
+                object = literal.object;
                 return constness::constant;
             }
         const struct type &array = type_table[x.type.unqualified()];
@@ -4627,8 +4627,7 @@ void semantic_analysis::analyse_postponed_body(entity_index f)
     }
     if (entity_table[f].definition)
         return;
-    for (size_t i = 0; i < postponed_bodies.size(); i++) {
-        postponed_body &b = postponed_bodies[i];
+    for (auto &b : postponed_bodies) {
         if (!b.c || b.member_definition)
             continue;
         if (b.function) {
@@ -5229,9 +5228,9 @@ constness semantic_analysis::evaluate_construct(constant_evaluation &state,
 const semantic_analysis::ordering_category *
 semantic_analysis::ordering_category_values(entity_index category) const
 {
-    for (uint32_t i = 0; i < ordering_categories.size(); i++)
-        if (ordering_categories[i].category == category)
-            return &ordering_categories[i];
+    for (const auto &values : ordering_categories)
+        if (values.category == category)
+            return &values;
     return nullptr;
 }
 
@@ -5430,8 +5429,7 @@ constness semantic_analysis::permitted_result(const constant_evaluation &state,
             return CONST_UNKNOWN;
         /* an element of a local constexpr array ([expr.const]/13.1: "the
            address of an object with ... automatic storage duration") */
-        for (size_t i = 0; i < state.objects.size(); i++) {
-            const constant_evaluation::object &o = state.objects[i];
+        for (const auto &o : state.objects) {
             if (o.entity && entity_table[o.entity].automatic &&
                 o.value.kind == constant_value_kind::array &&
                 index >= o.value.first && index < o.value.first + o.value.count)
@@ -5551,9 +5549,9 @@ uint32_t semantic_analysis::pointer_tree(const constant_evaluation &state,
         qualified_type array_type;
         if (o.literal) {
             token_index literal_at = 0;
-            for (size_t j = 0; j < state.literals.size(); j++)
-                if (state.literals[j].object == i)
-                    literal_at = state.literals[j].at;
+            for (auto literal : state.literals)
+                if (literal.object == i)
+                    literal_at = literal.at;
             if (!literal_at)
                 return 0;
             array_type = qualified_type::make(

@@ -32,7 +32,7 @@ semantic_analysis::variable_template_definition(SyntaxRef n,
 {
     entity_index outer = current_scope;
     owned_array<SyntaxRef> parameters;
-    VTRY(r, template_head_parameters(n, parameters, true));
+    VTRY(r, template_head_parameters(n, parameters, true, false, false, true));
     uint32_t skip = attributes_without_effect_before(declaration);
     auto item = declaration[skip + 1];
     if (item.is(syntax_kind::member_declarator_list) && item.size() == 1)
@@ -242,6 +242,22 @@ semantic_analysis::instantiate_variable(SyntaxRef at, template_ref vt,
                                          "used by itself or failed before");
         e = x.specialization;
         return analysis_result::well_formed;
+    }
+    /* [temp.names]/8: "When the template-name of a simple-template-id
+       names a constrained non-function template ... the constraints of
+       that template shall be satisfied" */
+    if (template_head_constrained(ft.declaration)) {
+        owned_array<template_argument> values;
+        for (uint32_t i = 0; i < count; i++)
+            values.append(arguments[i]);
+        bool satisfied = true;
+        VTRY(s, template_constraints_satisfied(vt, values, satisfied));
+        if (!satisfied && substituting)
+            return analysis_result::ill_formed;
+        if (!satisfied)
+            return ill_formed(at,
+                              "the template's constraints are not satisfied",
+                              "temp.names");
     }
     if (instantiations_too_deep())
         return not_supported_because(

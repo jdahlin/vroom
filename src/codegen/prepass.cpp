@@ -277,8 +277,8 @@ static void codegen_prepass_float_write_note(codegen_prepass_state *P,
         bool enabled = !P->E->options->no_builtin;
         /* The per-name option table belongs to the front end; conservatively
 		   avoid library facts whenever any named builtin was disabled. */
-        for (unsigned i = 0; i < CC_DISABLED_BUILTIN_WORDS; i++)
-            if (P->E->options->disabled_builtins[i])
+        for (auto disabled_builtin : P->E->options->disabled_builtins)
+            if (disabled_builtin)
                 enabled = false;
         if (enabled && want >= 0 && (fn->flags & AST_SYMBOL_FLAG_GLOBAL) &&
             fn->sc != AST_STORAGE_STATIC &&

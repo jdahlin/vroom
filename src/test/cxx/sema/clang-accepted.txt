@@ -3877,8 +3877,14 @@ SemaCXX/warn-thread-safety-parsing.cpp:929 -std=gnu++17 -Wthread-safety
 SemaCXX/warn-thread-safety-parsing.cpp:931 -Wthread-safety -std=c++11
 SemaCXX/warn-thread-safety-parsing.cpp:931 -Wthread-safety -std=c++98
 SemaCXX/warn-thread-safety-parsing.cpp:931 -std=gnu++17 -Wthread-safety
+SemaCXX/warn-unsafe-buffer-usage-in-container-annotated.cpp:142 -std=c++20 -Wno-all -Wunsafe-buffer-usage -Wno-unsafe-buffer-usage-in-container
+SemaCXX/warn-unsafe-buffer-usage-in-container-annotated.cpp:142 -std=c++20 -Wno-all -Wunsafe-buffer-usage-in-container
 SemaCXX/warn-unsafe-buffer-usage-in-container-annotated.cpp:18 -std=c++20 -Wno-all -Wunsafe-buffer-usage -Wno-unsafe-buffer-usage-in-container
 SemaCXX/warn-unsafe-buffer-usage-in-container-annotated.cpp:18 -std=c++20 -Wno-all -Wunsafe-buffer-usage-in-container
+SemaCXX/warn-unsafe-buffer-usage-in-container-annotated.cpp:29 -std=c++20 -Wno-all -Wunsafe-buffer-usage -Wno-unsafe-buffer-usage-in-container
+SemaCXX/warn-unsafe-buffer-usage-in-container-annotated.cpp:29 -std=c++20 -Wno-all -Wunsafe-buffer-usage-in-container
+SemaCXX/warn-unsafe-buffer-usage-in-container-annotated.cpp:35 -std=c++20 -Wno-all -Wunsafe-buffer-usage -Wno-unsafe-buffer-usage-in-container
+SemaCXX/warn-unsafe-buffer-usage-in-container-annotated.cpp:35 -std=c++20 -Wno-all -Wunsafe-buffer-usage-in-container
 SemaCXX/warn-unused-label-error.cpp:20 -std=gnu++17 -Wunused-variable -Wunused-label
 SemaCXX/writable-strings-deprecated.cpp:13 -std=c++98 -Werror=c++11-compat -DERROR
 SemaCXX/writable-strings-deprecated.cpp:13 -std=c++98 -Werror=deprecated -Wno-error=deprecated-increment-bool -DERROR
