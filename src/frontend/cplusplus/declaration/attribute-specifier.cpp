@@ -745,6 +745,8 @@ semantic_analysis::statement_attribute_at(token_index t) const
         {"code_align", statement_attribute::code_align},
         {"assume", statement_attribute::assume},
         {"musttail", statement_attribute::musttail},
+        {"always_inline", statement_attribute::inlining},
+        {"noinline", statement_attribute::inlining},
     };
     owned_buffer spelling;
     tokens.spelling(t, spelling.get());

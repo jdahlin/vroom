@@ -438,6 +438,43 @@ bool semantic_analysis::collect_written_expansion(
 /* the types of the casts written in x, analysed with the alias template's
    names bound ([expr.cast]: ( type-id ) cast-expression); a type that does
    not analyse is left out (the mangler then has no encoding) */
+/* the class template a simple-type-specifier with no template arguments
+   names, C or N::C; none for another form */
+entity_index semantic_analysis::placeholder_template_named(SyntaxElement x)
+{
+    lookup_result named;
+    if (x.is_token()) {
+        if (!x.is_identifier())
+            return 0;
+        named = lookup_unqualified(tokens.identifier(x.token()),
+                                   lookup_filter::any);
+    } else {
+        if (!x.is(syntax_kind::simple_type_specifier) || x.size() != 2 ||
+            !x[0].is(syntax_kind::nested_name_specifier) || !x[1].is_token() ||
+            !x[1].is_identifier())
+            return 0;
+        nominated_scope scope;
+        size_t unsupported_before = unsupported.size();
+        analysis_result r = nested_name_specifier(x[0], scope, false);
+        unsupported.resize(unsupported_before);
+        if (r != analysis_result::well_formed || !scope.entity)
+            return 0;
+        named = lookup_qualified(scope.entity, tokens.identifier(x[1].token()),
+                                 lookup_filter::any);
+    }
+    entity_index e = named.unknown_entity;
+    if (!e)
+        e = named.entity;
+    template_ref ct = class_template_of(e);
+    if (named.ambiguous || !ct || function_templates[ct].is_alias)
+        return 0;
+    /* (the template's name, not a specialization's) */
+    const entity &k = entity_table[e];
+    if (k.kind == entity_kind::class_type && k.instantiation)
+        return 0;
+    return function_templates[ct].entity;
+}
+
 void semantic_analysis::collect_written_casts(
     SyntaxElement x, owned_array<written_binding> &found)
 {
@@ -584,6 +621,19 @@ void semantic_analysis::collect_written_casts(
             SyntaxRef ar = x;
             b.cast = ar.index().index();
             b.type = entity_table[e].type;
+            found.append(b);
+        }
+    }
+    /* C(e...) and N::C(e...), C a class template with no arguments: a
+       placeholder for a deduced class type ([dcl.type.class.deduct]), which
+       [abi:expressions] cv <type> names as the template */
+    if (x.is(syntax_kind::postfix_expression) && x.size() >= 3 &&
+        x[1].is(preprocessing_op_or_punc::LEFT_PARENTHESIS)) {
+        if (entity_index ct = placeholder_template_named(x[0])) {
+            written_binding b;
+            SyntaxRef whole = x;
+            b.cast = whole.index().index();
+            b.placeholder = ct;
             found.append(b);
         }
     }
@@ -986,6 +1036,7 @@ type_index semantic_analysis::dependent_written_type(
                            b[i].type.bits);
             h = mix(h, static_cast<uint64_t>(b[i].element) << 32 |
                            b[i].pack_position);
+            h = mix(h, b[i].placeholder.index());
         }
         return static_cast<size_t>(h >> 48);
     };
@@ -1017,6 +1068,7 @@ type_index semantic_analysis::dependent_written_type(
                    a.pack_position == bindings[i].pack_position &&
                    a.element == bindings[i].element &&
                    a.specialization == bindings[i].specialization &&
+                   a.placeholder == bindings[i].placeholder &&
                    a.type == bindings[i].type;
         }
         if (same)

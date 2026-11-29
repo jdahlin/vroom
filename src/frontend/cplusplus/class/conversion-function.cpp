@@ -299,6 +299,37 @@ bool semantic_analysis::conversion_may_yield_lvalue(entity_index c,
     return false;
 }
 
+/* [dcl.init.ref]/5.3.1: an rvalue reference binds directly to what a
+   conversion function yields when that is an xvalue or a class prvalue of a
+   reference-compatible type */
+bool semantic_analysis::conversion_may_yield_rvalue(entity_index c,
+                                                    qualified_type to)
+{
+    owned_array<entity_index> functions, templates;
+    if (entity_table[c].kind != entity_kind::class_type ||
+        !entity_table[c].details().size ||
+        !visible_conversion_functions(c, functions, &templates) ||
+        !templates.empty())
+        return true;
+    for (entity_index f : functions) {
+        if (entity_table[f].explicit_)
+            continue;
+        expression_meaning result = conversion_function_result(f);
+        if (result.category == value_category::lvalue)
+            continue;
+        if (result.type.unqualified() == to.unqualified())
+            return true;
+        const struct type &r = type_table[result.type.unqualified()];
+        const struct type &t = type_table[to.unqualified()];
+        bool ambiguous = false;
+        if (r.kind == type_kind::class_type &&
+            t.kind == type_kind::class_type &&
+            base_step(r.entity, t.entity, ambiguous))
+            return true;
+    }
+    return false;
+}
+
 /*
  * [over.match.conv]/1: "A call to a conversion function returning
  * "reference to X" is a glvalue of type X"; [expr.call]/14: "A function
@@ -528,36 +559,43 @@ bool semantic_analysis::has_conversion_function_templates(entity_index c)
            !templates.empty();
 }
 
+/* whether a conversion function template held under the name is not
+   declared explicit (an explicit(bool) may be either) */
+bool semantic_analysis::implicit_conversion_template(entity_index held)
+{
+    owned_array<template_ref> group;
+    function_template_overloads(held, group);
+    for (template_ref g : group) {
+        bool explicit_ = false;
+        SyntaxRef d = function_templates[g].declaration;
+        for (token_index t = d.first_token(); t + 1 < d.end_token(); t++) {
+            standard_keyword k = standard_keyword::none;
+            if (tokens[t].kind == token_kind::keyword)
+                k = syntax_parser.keyword_of(tokens[t]);
+            if (k == standard_keyword::operator_)
+                break;
+            if (k == standard_keyword::explicit_ &&
+                !is_operator(tokens[t + 1],
+                             preprocessing_op_or_punc::LEFT_PARENTHESIS))
+                explicit_ = true;
+        }
+        if (!explicit_)
+            return true;
+    }
+    return false;
+}
+
 /* whether one of them may be a candidate of a copy-initialization
-   ([over.match.copy]/1.2): not declared explicit (an explicit(bool) may be
-   either) */
+   ([over.match.copy]/1.2) */
 bool semantic_analysis::has_implicit_conversion_function_templates(
     entity_index c)
 {
     owned_array<entity_index> functions, templates;
     if (!visible_conversion_functions(c, functions, &templates))
         return true;
-    for (entity_index held : templates) {
-        owned_array<template_ref> group;
-        function_template_overloads(held, group);
-        for (template_ref g : group) {
-            bool explicit_ = false;
-            SyntaxRef d = function_templates[g].declaration;
-            for (token_index t = d.first_token(); t + 1 < d.end_token(); t++) {
-                standard_keyword k = standard_keyword::none;
-                if (tokens[t].kind == token_kind::keyword)
-                    k = syntax_parser.keyword_of(tokens[t]);
-                if (k == standard_keyword::operator_)
-                    break;
-                if (k == standard_keyword::explicit_ &&
-                    !is_operator(tokens[t + 1],
-                                 preprocessing_op_or_punc::LEFT_PARENTHESIS))
-                    explicit_ = true;
-            }
-            if (!explicit_)
-                return true;
-        }
-    }
+    for (entity_index held : templates)
+        if (implicit_conversion_template(held))
+            return true;
     return false;
 }
 

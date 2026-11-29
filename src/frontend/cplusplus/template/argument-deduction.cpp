@@ -95,6 +95,19 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                                  cv_none),
             deduced, set, exact);
     }
+    if (pr.kind == type_kind::dependent && !exact) {
+        /* [temp.alias]/2: an alias template-id is equivalent to the
+           associated type: one whose type names no template parameter
+           (template<class K> using key_arg = key_type) deduces nothing
+           and leaves the argument to the conversions; its template
+           arguments are substituted with the parameter's type
+           ([temp.alias]/4) */
+        qualified_type expansion =
+            entity_table[pr.entity].details().alias_expansion;
+        if (expansion.unqualified() &&
+            !depends_on_template_parameter(expansion))
+            return true;
+    }
     if (pr.kind == type_kind::dependent &&
         !entity_table[pr.entity].instantiation) {
         /* a dependent type known by how it is written (__remove_cv(T),
