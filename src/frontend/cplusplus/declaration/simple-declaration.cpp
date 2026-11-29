@@ -852,6 +852,26 @@ analysis_result semantic_analysis::alias_type(SyntaxRef n, qualified_type &type,
 }
 
 /*
+ * [ext:gnu_attributes] [impl.clang] aligned below its own alignment on the
+ * typedef-name that a declaration gives the unnamed class it defines
+ * (<bits/link.h>'s La_x86_64_vector): the class has no other name, so the
+ * alignment is made its own.  Its members and size are laid out already,
+ * and the size stays a multiple of the smaller power of two.
+ */
+void semantic_analysis::lower_unnamed_class_alignment(qualified_type type,
+                                                      uint64_t asked)
+{
+    const struct type &record = type_table[type.unqualified()];
+    if (type.cv() || record.kind != type_kind::class_type)
+        return;
+    entity &named = entity_table[record.entity];
+    if (named.name || named.details().linkage_name || !named.defined ||
+        asked >= named.details().alignment)
+        return;
+    named.set(&entity_details::alignment, static_cast<uint32_t>(asked));
+}
+
+/*
  * [ext:gnu_attributes] aligned on a typedef-name changes the alignment of
  * the type through that name (a type the type table does not tell apart
  * from the aliased one): asked is the declaration's attribute, inherited
@@ -1889,6 +1909,8 @@ analysis_result semantic_analysis::declare_with_initializer(
         type_table[type.unqualified()].kind == type_kind::function;
     uint32_t typedef_alignment = 0;
     if (s.typedef_ && !is_function_type) {
+        if (s.declares_class && aligned)
+            lower_unnamed_class_alignment(type, aligned);
         VTRY(checked, typedef_name_alignment(
                           declaration, type, aligned,
                           typedef_alignment_of(s.type.unqualified(), type,

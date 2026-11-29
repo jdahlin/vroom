@@ -2810,6 +2810,7 @@ class semantic_analysis
     analysis_result static_assert_declaration(StaticAssertDeclaration n);
     /* [dcl.typedef]/2: an alias-declaration's typedef-name */
     analysis_result alias_declaration(AliasDeclaration n);
+    void lower_unnamed_class_alignment(qualified_type type, uint64_t asked);
     /* ... the type its defining-type-id denotes */
     analysis_result alias_type(SyntaxRef n, qualified_type &type,
                                uint32_t &alignment);
