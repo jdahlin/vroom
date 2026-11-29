@@ -451,7 +451,7 @@ VPRIV void virbuild_function_simplify(codegen_context *e)
         V->forward[q] =
             virbuild_simplify_undefined_value(e, &S, V->insns[q].insn.type);
     }
-    for (auto entry : vspan(V->block_order, V->block_order_count))
+    for (auto entry : V->block_order_range())
         for (uint32_t q = V->blocks[entry].first_insn; q; q = V->insns[q].next)
             if (V->insns[q].insn.op == VIR_OP_CALL && V->forward[q] == q)
                 virbuild_literal_string_call_fold(e, &S, q);

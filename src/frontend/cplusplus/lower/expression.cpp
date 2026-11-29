@@ -86,7 +86,15 @@ uint32_t c_lowering::expression(uint32_t index)
             return dereference(c_variable(c, s, parameter_type(x.type, n.at)),
                                type(x.type, n.at));
         ast_qualified_type t = type(x.type, n.at);
-        uint32_t var = c_variable(c, s, t);
+        uint32_t var = 0;
+        if (needs_thread_wrapper(e)) {
+            uint32_t address = thread_wrapper(e, n.at);
+            if (!address)
+                return 0;
+            var = dereference(address, t);
+        } else {
+            var = c_variable(c, s, t);
+        }
         if (!is_reference(x.type))
             return var;
         /* [dcl.ref]: a name of a reference is the object it refers to */
@@ -181,9 +189,15 @@ uint32_t c_lowering::expression(uint32_t index)
     }
     case semantic_kind::comma: {
         ast_qualified_type t = type(n.type, n.at);
-        uint32_t a = discard(n.a);
-        if (!is_glvalue(n))
+        /* [expr.comma]/1, [class.copy.elision]/1: a prvalue's result object
+           is the right operand's: it is no temporary of its own */
+        bool initializes = at_result_object;
+        uint32_t a = discard_written(n.a);
+        if (!is_glvalue(n)) {
+            if (initializes)
+                result_object = n.b;
             return comma(AST_QUALIFIED_TYPE_UNQUALIFIED(t), a, expression(n.b));
+        }
         ast_qualified_type pointer = pointer_to(t);
         uint32_t b = object(n.b);
         if (!b)

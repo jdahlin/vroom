@@ -18,11 +18,11 @@ static void a64_ld_thunk_calls_collect(struct ld_context *ctx,
                                        ld_input_section_description *d)
 {
     uint32_t n = 0;
-    for (auto entry : vspan(d->sections.v, d->sections.n)) {
-        ld_input_section *is = &ctx->inputs.sections.v[entry];
+    for (auto section : d->sections) {
+        ld_input_section *is = &ctx->inputs.sections.v[section];
         if (is->object == LD_NONE)
             continue;
-        for (auto &rela : vspan(is->rela, is->rela_count)) {
+        for (auto &rela : is->rela_range()) {
             uint32_t type = (uint32_t)rela.r_info;
             n += type == R_AARCH64_CALL26 || type == R_AARCH64_JUMP26;
         }
@@ -30,8 +30,8 @@ static void a64_ld_thunk_calls_collect(struct ld_context *ctx,
     d->calls = (struct a64_ld_call *)(ld_region_alloc(
         (size_t)n * sizeof(a64_ld_call) + 1));
     d->call_count = 0;
-    for (auto entry : vspan(d->sections.v, d->sections.n)) {
-        uint32_t si = entry;
+    for (auto section : d->sections) {
+        uint32_t si = section;
         ld_input_section *is = &ctx->inputs.sections.v[si];
         if (is->object == LD_NONE)
             continue;
@@ -91,7 +91,7 @@ VPRIV bool a64_ld_thunks_create(struct ld_context *ctx, int pass)
         if (!os->live || (os->flags & (SHF_ALLOC | SHF_EXECINSTR)) !=
                              (SHF_ALLOC | SHF_EXECINSTR))
             continue;
-        for (const auto &command : vspan(os->commands.v, os->commands.n)) {
+        for (const auto &command : os->commands) {
             if (command.kind != LD_COMMAND_INPUT_SECTION_DESCRIPTION)
                 continue;
             uint32_t di = command.index;
@@ -224,7 +224,7 @@ VPRIV bool a64_ld_thunks_create(struct ld_context *ctx, int pass)
                 a64_ld_thunk_section *tsx =
                     &ctx->relocations.thunk_sections.v[ts->auxiliary_index];
                 uint64_t off = 0;
-                for (auto entry : vspan(tsx->list.v, tsx->list.n)) {
+                for (auto entry : tsx->list) {
                     a64_ld_thunk *tx = &ctx->relocations.thunks.v[entry];
                     tx->offset = (uint32_t)off;
                     /* getMayUseShortThunk(): b if the destination is within
@@ -245,9 +245,8 @@ VPRIV bool a64_ld_thunks_create(struct ld_context *ctx, int pass)
         }
     }
     /* merge newly created thunk sections into their ld_input_section_description lists */
-    for (auto &description : vspan(ctx->script.input_descriptions.v,
-                                   ctx->script.input_descriptions.n)) {
-        ld_input_section_description *d = &description;
+    for (auto &input_description : ctx->script.input_descriptions) {
+        ld_input_section_description *d = &input_description;
         if (d->thunk_section == LD_NONE)
             continue;
         bool present = false;

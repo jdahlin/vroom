@@ -173,10 +173,9 @@ VPRIV void define_reserved(struct ld_context *ctx)
 
 VPRIV uint32_t osec_named(struct ld_context *ctx, const char *n)
 {
-    for (auto entry :
-         vspan(ctx->layout.output_sections.v, ctx->layout.output_sections.n))
-        if (!strcmp(ctx->script.sections.v[entry].name, n))
-            return entry;
+    for (auto output_section : ctx->layout.output_sections)
+        if (!strcmp(ctx->script.sections.v[output_section].name, n))
+            return output_section;
     return LD_NONE;
 }
 
@@ -187,14 +186,13 @@ VPRIV void patch_reserved(struct ld_context *ctx)
     uint64_t etext = 0, edata = 0, end = 0, bss = 0;
     bool have_bss = false;
 
-    for (auto entry :
-         vspan(ctx->layout.output_sections.v, ctx->layout.output_sections.n)) {
-        ld_output_section *os = &ctx->script.sections.v[entry];
+    for (auto output_section : ctx->layout.output_sections) {
+        ld_output_section *os = &ctx->script.sections.v[output_section];
 
         if (!(os->flags & SHF_ALLOC))
             continue;
         if (first == LD_NONE)
-            first = entry;
+            first = output_section;
         bool tbss = (os->flags & SHF_TLS) && os->type == SHT_NOBITS;
 
         if (os->flags & SHF_EXECINSTR)
@@ -441,9 +439,9 @@ VPRIV void drop_isec(struct ld_context *ctx, uint32_t si)
              .v[ctx->inputs.sections.v[si].input_description];
     uint32_t w = 0;
 
-    for (auto entry : vspan(d->sections.v, d->sections.n))
-        if (entry != si)
-            d->sections.v[w++] = entry;
+    for (auto section : d->sections)
+        if (section != si)
+            d->sections.v[w++] = section;
     d->sections.n = w;
     ctx->inputs.sections.v[si].output_section = LD_NONE;
 }
@@ -459,7 +457,7 @@ VPRIV void dyn_localize(struct ld_context *ctx)
 
     /* (in symbol table order: ids depend on the threads' interning order) */
     ctx->dyn.plts.n = 0;
-    for (auto entry : vspan(ctx->symbols.order.v, ctx->symbols.order.n)) {
+    for (auto entry : ctx->symbols.order) {
         uint32_t g = entry;
         ld_global_symbol *s = &ctx->symbols.globals[g];
 
@@ -618,7 +616,7 @@ VPRIV void dyn_after_scan(struct ld_context *ctx)
             VVEC_PUSH(ctx->dyn.xdsyms, g, ld_region_alloc);
     }
     nund = ctx->dyn.xdsyms.n;
-    for (auto entry : vspan(ctx->symbols.order.v, ctx->symbols.order.n)) {
+    for (auto entry : ctx->symbols.order) {
         uint32_t g = entry;
         ld_global_symbol *s = &ctx->symbols.globals[g];
         bool def =

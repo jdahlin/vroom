@@ -334,8 +334,8 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
         bool valid = true;
         uint32_t occupied = 0, early = 0;
         const char *q_cc;
-        for (auto entry : vspan(a->clob, a->nclob)) {
-            int r = x64_asm_register_find(c->strs[entry - 1].s);
+        for (auto clobber : a->clobbers_range()) {
+            int r = x64_asm_register_find(c->strs[clobber - 1].s);
             if (r >= 0)
                 occupied |= 1u << r;
         }
@@ -389,8 +389,8 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
     op = (x64_asm_operand *)(alloca((nops + 1) * sizeof(x64_asm_operand)));
     memset(op, 0, (nops + 1) * sizeof(x64_asm_operand));
     /* the fixed registers: clobbers and register constraints */
-    for (auto entry : vspan(a->clob, a->nclob)) {
-        int r = x64_asm_register_find(c->strs[entry - 1].s);
+    for (auto clobber : a->clobbers_range()) {
+        int r = x64_asm_register_find(c->strs[clobber - 1].s);
 
         if (r >= 0) {
             fixed |= 1u << r;
@@ -981,8 +981,8 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
                 else
                     in0 = true;
             }
-        for (auto entry : vspan(a->clob, a->nclob)) {
-            const char *cl = c->strs[entry - 1].s;
+        for (auto clobber : a->clobbers_range()) {
+            const char *cl = c->strs[clobber - 1].s;
 
             if (!strcmp(cl, "st(1)"))
                 popped |= 2;

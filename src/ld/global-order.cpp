@@ -7,8 +7,8 @@
 VPRIV void ld_global_order_build(struct ld_context *ctx)
 {
     ctx->symbols.order.n = 0;
-    for (auto entry : vspan(ctx->inputs.objects.v, ctx->inputs.objects.n)) {
-        ld_object *o = entry;
+    for (auto object : ctx->inputs.objects) {
+        ld_object *o = object;
         if (!o->file_bytes)
             continue;
         for (uint32_t s = o->first_global_index; s < o->symbol_count; s++) {

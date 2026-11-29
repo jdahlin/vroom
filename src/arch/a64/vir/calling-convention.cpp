@@ -2,11 +2,12 @@
 
 #include "common/literal.h"
 #include "lowering-internal.h"
+#include "common/span.h"
 
 /* where each argument of signature w goes (AAPCS64; Apple: unnamed on the stack, named
  * packed); returns the count, *stk the bytes of stack arguments */
 VPRIV uint32_t a64_vir_arguments_assign(bool darwin, const uint32_t *w,
-                                        a64_vir_argument *out, uint32_t max,
+                                        vspan_range<a64_vir_argument> out,
                                         int32_t *stk)
 {
     uint32_t ng = VIR_SIGNATURE_GROUP_COUNT(w[0]), ngr = 0, nfr = 0;
@@ -36,7 +37,7 @@ VPRIV uint32_t a64_vir_arguments_assign(bool darwin, const uint32_t *w,
         } else {
             a.size = (uint8_t)size;
         }
-        if (g < max)
+        if (g < out.size())
             out[g] = a;
     }
     *stk = s;
@@ -89,7 +90,8 @@ static void a64_vir_fixed_registers_get(const vir_function *f, uint32_t v,
 
         if (!a || in->a >= ng)
             return;
-        a64_vir_arguments_assign(darwin, &f->extra[f->signature], a, ng, &stk);
+        a64_vir_arguments_assign(darwin, &f->extra[f->signature], vspan(a, ng),
+                                 &stk);
         x->result = a[in->a].reg;
         return;
     }
@@ -103,9 +105,9 @@ static void a64_vir_fixed_registers_get(const vir_function *f, uint32_t v,
         return;
     case VIR_OP_CALL:
     case VIR_OP_INVOKE: {
-        uint32_t n =
-            a64_vir_arguments_assign(darwin, &f->extra[in->b], arg,
-                                     VIR_REGISTER_CONSTRAINT_MAX - 1, &stk);
+        uint32_t n = a64_vir_arguments_assign(
+            darwin, &f->extra[in->b],
+            vspan(arg, VIR_REGISTER_CONSTRAINT_MAX - 1), &stk);
 
         x->operand_count = (uint8_t)(n + 1 < VIR_REGISTER_CONSTRAINT_MAX
                                          ? n + 1

@@ -277,8 +277,11 @@ analysis_result semantic_analysis::constructor_specifiers(SyntaxRef seq,
                 "a constructor template specifier that is no keyword");
         switch (x.keyword()) {
         case standard_keyword::constexpr_:
+            s.constexpr_ = true;
+            continue;
         case standard_keyword::consteval_:
             s.constexpr_ = true;
+            s.consteval_ = true;
             continue;
         case standard_keyword::inline_:
             s.inline_ = true;
@@ -728,8 +731,8 @@ bool semantic_analysis::declares_copy_constructor(entity_index c) const
 
 /*
  * Whether a decl-specifier-seq has only function-specifiers analysis has
- * rules for on a constructor or destructor: constexpr ([class.ctor]/1,
- * [class.dtor]/1) and, in a class (virtual_specified), virtual
+ * rules for on a constructor or destructor: constexpr and consteval
+ * ([class.ctor]/1, [class.dtor]/1) and, in a class (virtual_specified), virtual
  * ([class.dtor]/1, [dcl.fct.spec]/2; on a constructor it is ill-formed,
  * left to special_member_declarator).
  */
@@ -771,6 +774,7 @@ bool semantic_analysis::function_specifiers_only(
             return false;
         switch (c.keyword()) {
         case standard_keyword::constexpr_:
+        case standard_keyword::consteval_:
             if (constexpr_specified)
                 return false;
             constexpr_specified = true;
@@ -848,9 +852,12 @@ analysis_result semantic_analysis::special_member_declarator(
     }
     /* ... and between the function-specifiers */
     uint32_t lead = leading_gnu_attributes(declaration);
+    bool consteval_specified = false;
     if (declaration.size() > lead &&
         declaration[lead].is(syntax_kind::decl_specifier_seq)) {
         for (SyntaxElement x : declaration[lead].elements()) {
+            if (x.is(standard_keyword::consteval_))
+                consteval_specified = true;
             if (x.is(syntax_kind::gnu_attribute_specifier)) {
                 VTRY_SET(r, gnu_attribute_specifier(x, m));
             }
@@ -911,6 +918,14 @@ analysis_result semantic_analysis::special_member_declarator(
            declared 'virtual'" */
         return not_supported_because(declaration, "class.ctor",
                                      "a virtual constructor");
+    if (m.destructor && consteval_specified)
+        /* [dcl.constexpr]/2: "A destructor, an allocation function, or a
+           deallocation function shall not be declared with the consteval
+           specifier." */
+        return ill_formed_at_token(m.id,
+                                   "a destructor shall not be declared "
+                                   "consteval",
+                                   "dcl.constexpr");
     if (m.destructor) {
         kind = special_member::destructor;
         if (f.parameter_count)
@@ -1010,6 +1025,9 @@ analysis_result semantic_analysis::special_member_declarator(
        function or variable" */
     x.inline_ = definition || constexpr_specified || inline_specified;
     x.constexpr_ = constexpr_specified;
+    /* [dcl.constexpr]/2: "A function or constructor declared with the
+       consteval specifier is called an immediate function." */
+    x.immediate = consteval_specified;
     x.defined = definition;
     x.access = access;
     x.linkage_of_name = entity_table[c].linkage_of_name;
@@ -1489,6 +1507,39 @@ void semantic_analysis::mark_value_initialization(uint32_t node)
         made.op = 1;
 }
 
+/*
+ * [expr.const]/13: an invocation of an immediate constructor outside an
+ * immediate function context "shall be a constant expression": its value
+ * replaces the construction, as immediate_invocation's does a call's, so
+ * the constructor needs no definition at run time.
+ */
+analysis_result
+semantic_analysis::immediate_construction(SyntaxRef at, qualified_type type,
+                                          initialized_value &result)
+{
+    /* (the value stored instead of the object constructed in place) */
+    if (!trivial_class(type_table[type.unqualified()].entity))
+        return not_supported_because(
+            at, "expr.const",
+            "an immediate constructor of a class that is not trivially "
+            "copyable and destructible");
+    uint32_t data = 0;
+    constness c =
+        evaluate_variable(type, result.node, semantics[result.node].at, data);
+    if (c == constness::not_constant)
+        return ill_formed(at,
+                          "an immediate invocation shall be a constant "
+                          "expression",
+                          "expr.const");
+    if (c != constness::constant || !data)
+        return not_supported_because(
+            at, "expr.const",
+            "an immediate construction that is not evaluated");
+    result.node = data;
+    result.evaluation = constness::unknown;
+    return analysis_result::well_formed;
+}
+
 analysis_result semantic_analysis::construct(
     SyntaxRef at, qualified_type type,
     owned_array<expression_meaning> &arguments, uint32_t object,
@@ -1822,11 +1873,24 @@ analysis_result semantic_analysis::construct(
     result.value = 0;
     VTRY(du, diagnose_if_call(at.first_token(), chosen, nodes.data(),
                               nodes.size()));
+    /* an immediate construction is a value, not constructed into object:
+       only a caller that stores the value can take it */
+    bool immediate = entity_table[chosen].immediate && !unevaluated &&
+                     !immediate_function_context();
+    if (immediate && object) {
+        if (!immediate_value_stored)
+            return not_supported_because(at, "expr.const",
+                                         "an immediate construction into an "
+                                         "object");
+        object = 0;
+    }
     result.node = expression_node(semantic_kind::construct, made,
                                   at.first_token(), object, chosen.index());
     if (!nodes.empty()) {
         semantics.set_list(result.node, {&nodes[0], nodes.size()});
     }
+    if (immediate)
+        return immediate_construction(at, made.type, result);
     return analysis_result::well_formed;
 }
 
@@ -2313,8 +2377,11 @@ analysis_result semantic_analysis::ctor_initializer(
                     continue;
                 }
                 constructing_base = entity_table[e].base_subobject;
-                r = construct(item, type, arguments, object.node, value, false,
-                              listed_arguments);
+                {
+                    scoped_value<bool> stored(immediate_value_stored, true);
+                    r = construct(item, type, arguments, object.node, value,
+                                  false, listed_arguments);
+                }
                 constructing_base = false;
                 if (r != analysis_result::well_formed)
                     return r;
@@ -3269,6 +3336,13 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
     const entity &y = entity_table[c];
     bool written_move =
         y.defaulted_move_constructor || declares_move_constructor(c);
+    /* [class.default.ctor]/1: X(const X&) = default (or X(X&)) is a
+       user-declared constructor too, with no entity when trivial: no default
+       constructor is declared beside it */
+    if ((x.defaulted_copy_constructor ||
+         x.defaulted_nonconst_copy_constructor) &&
+        !x.defaulted_default_constructor && !user_constructors)
+        entity_table[c].implicit_default_deleted = true;
     if (y.defaulted_move_constructor || y.defaulted_move_assignment) {
         bool trivial_move = !y.details().dynamic;
         for (entity_index k : classes)

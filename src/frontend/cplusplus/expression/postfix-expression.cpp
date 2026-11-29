@@ -263,8 +263,8 @@ bool parser::parenthesized_expression_list(const char *what,
  * is of type T."; [expr.reinterpret.cast]/1: "The result of the expression
  * reinterpret_cast<T>(v) is the result of converting the expression v to
  * type T."  Each the conversions of its own subclause, explicit_conversion
- * (cast-expression.cpp) with that cast alone.  dynamic_cast needs the run-time
- * type information, not analysed.
+ * (cast-expression.cpp) with that cast alone.  A dynamic_cast that is not a
+ * static one calls the run-time library (conversion_kind::dynamic_cast_).
  */
 analysis_result semantic_analysis::named_cast(PostfixOperationNamedCast cast,
                                               expression_meaning &m)
@@ -276,6 +276,10 @@ analysis_result semantic_analysis::named_cast(PostfixOperationNamedCast cast,
         qualified_type to;
         VTRY(r, type_id(cast.type_id(), to));
         VTRY(er, target_expression(cast.operand(), to, m));
+        type_kind written = type_table[to.unqualified()].kind;
+        if (written == type_kind::lvalue_reference ||
+            written == type_kind::rvalue_reference)
+            return dynamic_cast_to_reference(n, to, m);
         if (!is_pointer(to))
             return not_supported_because(
                 n, "expr.dynamic.cast", "a dynamic_cast to a non-pointer type");
@@ -290,7 +294,14 @@ analysis_result semantic_analysis::named_cast(PostfixOperationNamedCast cast,
                 "a dynamic_cast from a non-pointer type");
         qualified_type to_pt = type_table[to.unqualified()].operand;
         qualified_type from_pt = type_table[m.type.unqualified()].operand;
-        if (type_table[to_pt.unqualified()].kind != type_kind::class_type ||
+        /* [expr.dynamic.cast]/1, /7: "pointer to cv void" names the most
+           derived object of a polymorphic class */
+        bool to_void =
+            type_table[to_pt.unqualified()].kind == type_kind::fundamental &&
+            type_table[to_pt.unqualified()].fundamental ==
+                fundamental_type::void_;
+        if ((!to_void &&
+             type_table[to_pt.unqualified()].kind != type_kind::class_type) ||
             type_table[from_pt.unqualified()].kind != type_kind::class_type)
             return not_supported_because(
                 n, "expr.dynamic.cast",
@@ -299,16 +310,22 @@ analysis_result semantic_analysis::named_cast(PostfixOperationNamedCast cast,
             return ill_formed(n, "dynamic_cast cannot cast away qualifiers",
                               "expr.dynamic.cast");
         entity_index src = type_table[from_pt.unqualified()].entity;
-        entity_index dst = type_table[to_pt.unqualified()].entity;
         require_complete(src);
-        require_complete(dst);
-        if (!entity_table[src].defined || !entity_table[dst].defined)
+        if (!entity_table[src].defined)
             return not_supported_because(
                 n, "expr.dynamic.cast",
                 "a dynamic_cast involving an incomplete class");
-        bool ambiguous = false;
-        if (src == dst || base_step(src, dst, ambiguous))
-            return explicit_conversion(n, to, m, cast_static);
+        if (!to_void) {
+            entity_index dst = type_table[to_pt.unqualified()].entity;
+            require_complete(dst);
+            if (!entity_table[dst].defined)
+                return not_supported_because(
+                    n, "expr.dynamic.cast",
+                    "a dynamic_cast involving an incomplete class");
+            bool ambiguous = false;
+            if (src == dst || base_step(src, dst, ambiguous))
+                return explicit_conversion(n, to, m, cast_static);
+        }
         if (!polymorphic_class(src))
             return ill_formed(
                 n, "the operand of a runtime dynamic_cast shall be polymorphic",
@@ -332,6 +349,72 @@ analysis_result semantic_analysis::named_cast(PostfixOperationNamedCast cast,
     if (r == analysis_result::well_formed)
         VTRY_SET(r, target_expression(cast.operand(), to, m));
     return explicit_conversion(n, to, m, kinds);
+}
+
+/*
+ * [expr.dynamic.cast]/2, /8, /9 for a reference target: "If T is an lvalue
+ * reference type, v shall be an lvalue"; the result refers to the object a
+ * pointer cast of the operand's address finds, and where it finds none
+ * "an exception of a type that would match a handler of type
+ * std::bad_cast" is thrown (conversion_kind::dynamic_cast_reference).
+ */
+analysis_result
+semantic_analysis::dynamic_cast_to_reference(SyntaxRef n, qualified_type to,
+                                             expression_meaning &m)
+{
+    const struct type target = type_table[to.unqualified()];
+    qualified_type referenced = target.operand;
+    value_category result = value_category::xvalue;
+    if (target.kind == type_kind::lvalue_reference) {
+        result = value_category::lvalue;
+        if (m.category != value_category::lvalue)
+            return ill_formed(
+                n,
+                "the operand of a dynamic_cast to an lvalue reference "
+                "shall be an lvalue",
+                "expr.dynamic.cast");
+    } else if (m.category == value_category::prvalue) {
+        return not_supported_because(
+            n, "expr.dynamic.cast",
+            "a dynamic_cast of a prvalue to an rvalue reference");
+    }
+    if (type_table[referenced.unqualified()].kind != type_kind::class_type ||
+        type_table[m.type.unqualified()].kind != type_kind::class_type)
+        return not_supported_because(
+            n, "expr.dynamic.cast",
+            "a dynamic_cast of or to a reference to no class");
+    if (m.type.cv() & ~referenced.cv())
+        return ill_formed(n, "dynamic_cast cannot cast away qualifiers",
+                          "expr.dynamic.cast");
+    entity_index src = type_table[m.type.unqualified()].entity;
+    entity_index dst = type_table[referenced.unqualified()].entity;
+    require_complete(src);
+    require_complete(dst);
+    if (!entity_table[src].defined || !entity_table[dst].defined)
+        return not_supported_because(
+            n, "expr.dynamic.cast",
+            "a dynamic_cast involving an incomplete class");
+    bool ambiguous = false;
+    if (src == dst || base_step(src, dst, ambiguous))
+        return explicit_conversion(n, to, m, cast_static);
+    if (!polymorphic_class(src))
+        return ill_formed(
+            n, "the operand of a runtime dynamic_cast shall be polymorphic",
+            "expr.dynamic.cast");
+    token_index at = n.first_token();
+    expression_meaning pointer = m;
+    pointer.type = qualified_type::make(type_table.pointer_to(m.type), cv_none);
+    pointer.category = value_category::prvalue;
+    pointer.evaluation = constness::not_constant;
+    pointer.node = expression_node(semantic_kind::address, pointer, at, m.node);
+    pointer.type =
+        qualified_type::make(type_table.pointer_to(referenced), cv_none);
+    converted(pointer, conversion_kind::dynamic_cast_reference);
+    m.type = referenced;
+    m.category = result;
+    m.evaluation = constness::not_constant;
+    m.node = expression_node(semantic_kind::indirection, m, at, pointer.node);
+    return analysis_result::well_formed;
 }
 
 /*
@@ -1091,6 +1174,38 @@ bool semantic_analysis::copy_candidate_wins(template_ref ct)
     return true;
 }
 
+/* whether the class template's one parameter is a pack, its only base
+   clause that pack expanded, `: Ts...`, and it declares no data member: an
+   overload set of closures */
+bool semantic_analysis::pack_base_aggregate(const function_template &record,
+                                            ClassSpecifier specifier) const
+{
+    if (record.parameter_count != 1)
+        return false;
+    uint32_t name =
+        entity_table[template_parameter_entities[record.first_parameter]].name;
+    SyntaxElement bases = specifier.class_head().base_clause();
+    /* the tokens: an access-specifier or none, between : and Ts ... */
+    token_index first = bases.first_token(), end = bases.end_token();
+    if (end - first < 3 || tokens[end - 2].kind != token_kind::identifier ||
+        tokens.identifier(end - 2) != name ||
+        tokens[end - 1].op_or_punc != preprocessing_op_or_punc::ELLIPSIS)
+        return false;
+    for (token_index t = first + 1; t < end - 2; t++)
+        if (tokens[t].kind != token_kind::keyword)
+            return false;
+    for (SyntaxElement member : specifier.member_specification().elements())
+        if (member.is(syntax_kind::member_declaration,
+                      syntax_kind::simple_declaration)) {
+            uint32_t at = leading_gnu_attributes(member.index());
+            if (at + 1 < member.size() &&
+                member[at].is(syntax_kind::decl_specifier_seq) &&
+                !DeclaratorParts(member[at + 1]).parameters())
+                return false;
+        }
+    return true;
+}
+
 /*
  * [over.match.class.deduct]/1 (P1816, C++20): the aggregate deduction
  * candidate of a class template with no constructors, for a braced list of
@@ -1128,7 +1243,26 @@ bool semantic_analysis::aggregate_deduction(
     };
     size_t element = 0;
     auto specifier = record.definition.class_specifier();
-    if (SyntaxElement bases = specifier.class_head().base_clause()) {
+    SyntaxElement bases = specifier.class_head().base_clause();
+    if (bases && pack_base_aggregate(record, specifier)) {
+        /* [over.match.class.deduct]/1: the elements of a pack of base
+           classes that ends the aggregate's elements take the remaining
+           initializers' types */
+        owned_array<template_argument> types;
+        for (size_t i = 0; i < arguments.size(); i++) {
+            if (braced[i])
+                return false;
+            template_argument a;
+            a.kind = template_argument::kind_t::type;
+            a.type =
+                qualified_type::make(arguments[i].type.unqualified(), cv_none);
+            types.append(a);
+        }
+        values[0] = make_pack({types.data(), types.size()});
+        set[0] = true;
+        return true;
+    }
+    if (bases) {
         for (token_index t = bases.first_token(); t < bases.end_token(); t++)
             if (parameter_named(t) != UINT32_MAX)
                 return false;
@@ -1207,13 +1341,15 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
     bool through_alias = deduction_through_alias;
     deduction_through_alias = false;
     owned_array<SyntaxElement> clauses;
+    /* (a braced list's pack expansions) */
+    owned_array<uint32_t> packs;
     /* a declarator's initializer, or a functional cast's T ( ... ) or
        T { ... } */
     InitializerParts parts(n);
     if (!parts)
         parts = InitializerParts::after(n, 1);
     if (SyntaxElement list = parts.braced_list()) {
-        VTRY(gathered, list_clauses(list, clauses, none_value));
+        VTRY(gathered, list_clauses(list, clauses, packs));
     } else if (parts.form == InitializerParts::syntax_form::equals) {
         /* [dcl.type.class.deduct]/1: C x = e; the guides are resolved
            for the argument e ([over.match.class.deduct]/3) */
@@ -1228,12 +1364,23 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
     owned_array<expression_meaning> arguments;
     owned_array<bool> braced;
     bool any_braced = false;
-    for (SyntaxElement a : clauses) {
+    bool expanded = false;
+    for (size_t i = 0; i < clauses.size(); i++) {
+        SyntaxElement a = clauses[i];
         if (a.is(preprocessing_op_or_punc::ELLIPSIS))
             return not_supported_because(n, "over.match.class.deduct",
                                          "class template argument deduction "
                                          "from a pack");
         expression_meaning e;
+        if (i < packs.size() && packs[i] != no_expansion) {
+            /* [temp.variadic]/5: a pack expansion's element, one of
+               list_clauses' */
+            expanded = true;
+            VTRY(one, expansion_expression(a, packs[i], e));
+            braced.append(false);
+            arguments.append(e);
+            continue;
+        }
         braced.append(a.is(syntax_kind::braced_init_list));
         if (a.is(syntax_kind::braced_init_list)) {
             /* [temp.deduct.type]/5.6: a braced-init-list deduces nothing
@@ -1250,6 +1397,11 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
                 "class template argument deduction from a function argument");
         arguments.append(e);
     }
+    /* (the lists passed below are by position) */
+    if (expanded && any_braced)
+        return not_supported_because(n, "over.match.class.deduct",
+                                     "class template argument deduction from "
+                                     "a pack and a braced-init-list");
     implicit_deduction_guides(ct);
     /* [over.match.class.deduct]/1.2, [over.match.best]: a lone argument of
        the template's own specialization selects the copy deduction
@@ -3012,9 +3164,11 @@ analysis_result semantic_analysis::template_call(
     if (!template_id && !qualified && directed.empty()) {
         owned_array<entity_index> declared;
         size_t uses_before = name_uses.size();
-        collected_names = &declared;
-        lookup_unqualified(tokens.identifier(name), lookup_filter::any);
-        collected_names = nullptr;
+        {
+            scoped_value<owned_array<entity_index> *> collecting(
+                collected_names, &declared);
+            lookup_unqualified(tokens.identifier(name), lookup_filter::any);
+        }
         name_uses.resize(uses_before);
         for (entity_index d : declared)
             if (entity_table[d].kind == entity_kind::function &&
@@ -3126,6 +3280,32 @@ analysis_result semantic_analysis::template_call(
     r = named_entity(name, specialization, f);
     overloaded_callee = outer_callee;
     return r;
+}
+
+/*
+ * Whether the call n names its member function by a qualified-id, in
+ * parentheses or not: [class.virtual]/16, "Explicit qualification with the
+ * scope operator ([expr.prim.id.qual]) suppresses the virtual call
+ * mechanism".  Any other callee dispatches, and so does a call with no
+ * callee written ([stmt.ranged]/1's range.begin()).
+ */
+static bool callee_is_qualified(SyntaxRef n)
+{
+    if (!n.size())
+        return false;
+    SyntaxElement name = n[0];
+    while (!name.is_token()) {
+        if (name.is(syntax_kind::primary_expression) && name.size() == 3)
+            name = name[1];
+        else if (name.is(syntax_kind::postfix_expression) && name.size() >= 3 &&
+                 (name[1].is(preprocessing_op_or_punc::DOT,
+                             preprocessing_op_or_punc::ARROW)))
+            /* (the id-expression after . or ->, past a template keyword) */
+            name = name[name.size() - 1];
+        else
+            return name.is(syntax_kind::qualified_id);
+    }
+    return false;
 }
 
 /*
@@ -3332,31 +3512,10 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
     /* [class.virtual]/16: "Explicit qualification with the scope operator
        ([expr.prim.id.qual]) suppresses the virtual call mechanism" */
     bool dispatched = false;
-    if (member && entity_table[member].virtual_) {
-        if (!n.size())
-            return not_supported_because(
-                n, "class.virtual",
-                "a virtual function call with no call syntax");
-        SyntaxElement name = n[0];
-        if (!name.is_token() && name.is(syntax_kind::postfix_expression) &&
-            name.size() == 3 &&
-            (name[1].is(preprocessing_op_or_punc::DOT,
-                        preprocessing_op_or_punc::ARROW)))
-            name = name[2];
-        if (operator_expression)
-            /* [over.match.oper]/2: the expression is interpreted as the
-               call of the member x.operator@(y), a call of an
-               unqualified name */
-            dispatched = true;
-        else if (name.is(syntax_kind::operator_function_id))
-            dispatched = true;
-        else if (name.is_token() && name.is_identifier())
-            dispatched = true;
-        else if (!name.is(syntax_kind::qualified_id))
-            return not_supported_because(n, "class.virtual",
-                                         "a virtual function call whose callee "
-                                         "name has an unhandled form");
-    }
+    if (member && entity_table[member].virtual_)
+        /* [over.match.oper]/2: an operator expression is the call of
+           x.operator@(y), a call of an unqualified name */
+        dispatched = operator_expression || !callee_is_qualified(n);
     if (called) {
         VTRY(dq,
              diagnose_if_call(n.first_token(), called, argument_nodes.data(),
@@ -3466,8 +3625,7 @@ analysis_result semantic_analysis::ellipsis_argument(SyntaxRef n,
 analysis_result semantic_analysis::immediate_invocation(SyntaxRef n,
                                                         expression_meaning &m)
 {
-    if (unevaluated || (function_state.function &&
-                        entity_table[function_state.function].immediate))
+    if (unevaluated || immediate_function_context())
         return analysis_result::well_formed;
     constant_value v;
     bool constant = false;

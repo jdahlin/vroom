@@ -412,9 +412,14 @@ struct tree_checker {
             break;
         case semantic_kind::if_statement:
             child(n, node.d, tree_sort::statement, true, "init-statement");
-            child(n, node.a, tree_sort::expression, false, "condition");
-            condition(n, node.a);
-            child(n, node.b, tree_sort::statement, false, "substatement");
+            /* (op 2: if consteval, no condition, either substatement may
+               be absent) */
+            if (node.op != 2) {
+                child(n, node.a, tree_sort::expression, false, "condition");
+                condition(n, node.a);
+            }
+            child(n, node.b, tree_sort::statement, node.op == 2,
+                  "substatement");
             child(n, node.c, tree_sort::statement, true, "else");
             break;
         case semantic_kind::while_statement:

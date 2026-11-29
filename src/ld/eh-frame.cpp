@@ -199,8 +199,8 @@ VPRIV void ld_eh_frame_merge(struct ld_context *ctx)
         uint32_t ncie = 0, capc = 0;
         VVEC(uint32_t) rest = {0};
 
-        for (auto entry : vspan(id->sections.v, id->sections.n)) {
-            uint32_t si = entry;
+        for (auto section : id->sections) {
+            uint32_t si = section;
 
             if (!ld_eh_frame_is_input(ctx, &ctx->inputs.sections.v[si])) {
                 VVEC_PUSH(rest, si, ld_region_alloc);
@@ -230,9 +230,9 @@ VPRIV void ld_eh_frame_merge(struct ld_context *ctx)
                     continue; /* lld: an FDE without a live target */
                 const ld_eh_frame_record *ce = NULL;
 
-                for (const auto &item : vspan(rec, nrec))
-                    if (item.is_cie && item.offset == record.cie_offset)
-                        ce = &item;
+                for (const auto &entry : vspan(rec, nrec))
+                    if (entry.is_cie && entry.offset == record.cie_offset)
+                        ce = &entry;
                 if (!ce) {
                     ld_error_report(
                         ctx, "%s:(.eh_frame+0x%x): invalid CIE reference",

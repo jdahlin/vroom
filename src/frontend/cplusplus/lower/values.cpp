@@ -86,6 +86,7 @@ uint32_t c_lowering::object(uint32_t n)
         return member_access(node(n), held);
     }
     if ((node(n).kind == semantic_kind::conditional ||
+         node(n).kind == semantic_kind::comma ||
          node(n).kind == semantic_kind::initializer_list) &&
         !is_glvalue(node(n)) &&
         record(node(n).type).kind == type_kind::class_type)
@@ -141,7 +142,7 @@ uint32_t c_lowering::read(uint32_t n)
     const semantic_node &x = node(n);
     ast_qualified_type t = type(x.type, x.at);
     if (x.kind == semantic_kind::comma)
-        return comma(AST_QUALIFIED_TYPE_UNQUALIFIED(t), discard(x.a),
+        return comma(AST_QUALIFIED_TYPE_UNQUALIFIED(t), discard_written(x.a),
                      read(x.b));
     if (x.kind == semantic_kind::conditional && x.b)
         return make(AST_NODE_CONDITIONAL, AST_QUALIFIED_TYPE_UNQUALIFIED(t),
@@ -165,17 +166,36 @@ uint32_t c_lowering::read(uint32_t n)
 
 /* [expr.context]/2: a discarded-value expression, evaluated for its
    effects; a glvalue comma or conditional selects no object then */
+uint32_t c_lowering::discard_written(uint32_t n)
+{
+    materialize_discarded = true;
+    return discard(n);
+}
+
 uint32_t c_lowering::discard(uint32_t n)
 {
     const semantic_node &x = node(n);
+    bool materialize = materialize_discarded;
+    materialize_discarded = false;
     if (x.kind == semantic_kind::comma) {
+        /* a first: temporaries are destroyed in the reverse of the order
+           they are lowered ([class.temporary]/4) */
+        uint32_t a = discard_written(x.a);
+        materialize_discarded = materialize;
         uint32_t b = discard(x.b);
-        return comma(type_of(b), discard(x.a), b);
+        return comma(type_of(b), a, b);
     }
     if (x.kind == semantic_kind::conditional && x.b && is_glvalue(x))
         return make(AST_NODE_CONDITIONAL, void_type, expression(x.a),
                     cast(discard(x.b), void_type, AST_CAST_VOID),
                     cast(discard(x.c), void_type, AST_CAST_VOID), 0, 0);
+    /* [class.temporary]/2, /4: a discarded class prvalue is materialized,
+       and destroyed at the end of the full-expression (a call's result is
+       made so where it is lowered) */
+    if (materialize && !is_glvalue(x) && x.kind != semantic_kind::call &&
+        record(x.type).kind == type_kind::class_type &&
+        analysis.entity_table[record(x.type).entity].details().destructor)
+        return temporary_object(n);
     return expression(n);
 }
 
@@ -503,6 +523,42 @@ uint32_t c_lowering::conversion(const semantic_node &n)
     case conversion_kind::qualification_cast:
     case conversion_kind::pointer_cast:
         return cast(expression(n.a), t, AST_CAST_POINTER_TO_POINTER);
+    case conversion_kind::dynamic_cast_reference: {
+        /* [abi:dynamic_cast] on the object's address, never null;
+           [expr.dynamic.cast]/9: __cxa_bad_cast where the result is */
+        if (!collecting)
+            return fail("a dynamic_cast to a reference outside a statement",
+                        n.at);
+        ast_qualified_type vp = pointer_to(void_type);
+        ast_qualified_type ptrdiff = ast_builder_type_basic(AST_TYPE_LONG);
+        uint32_t src_ti =
+            typeinfo_address(analysis.type_table[node(n.a).type.unqualified()]
+                                 .operand.unqualified(),
+                             n.at);
+        uint32_t dst_ti = typeinfo_address(
+            analysis.type_table[n.type.unqualified()].operand.unqualified(),
+            n.at);
+        uint32_t operand = expression(n.a);
+        if (!src_ti || !dst_ti || !operand)
+            return 0;
+        ast_qualified_type params[4] = {vp, vp, vp, ptrdiff};
+        uint32_t args[4] = {cast(operand, vp, AST_CAST_POINTER_TO_POINTER),
+                            src_ti, dst_ti,
+                            ast_builder_integer(c, ptrdiff, -1)};
+        uint32_t call = runtime_call(cxa_dynamic_cast, "__dynamic_cast", vp,
+                                     params, args, 4);
+        ast_qualified_type result = AST_QUALIFIED_TYPE_UNQUALIFIED(t);
+        uint32_t found = full_expression_temporary(result);
+        uint32_t set = assign(result, c_variable(c, found, result),
+                              cast(call, result, AST_CAST_POINTER_TO_POINTER));
+        uint32_t bad = runtime_call(cxa_bad_cast, "__cxa_bad_cast", void_type,
+                                    nullptr, nullptr, 0);
+        uint32_t checked = make(
+            AST_NODE_CONDITIONAL, result, truth(c_variable(c, found, result)),
+            c_variable(c, found, result),
+            comma(result, bad, c_variable(c, found, result)), 0, 0);
+        return comma(result, set, checked);
+    }
     case conversion_kind::dynamic_cast_: {
         /* [abi:dynamic_cast]: void *__dynamic_cast(const void *sub,
            const __class_type_info *src, const __class_type_info *dst,
@@ -517,6 +573,21 @@ uint32_t c_lowering::conversion(const semantic_node &n)
             return 0;
         ast_qualified_type vp = pointer_to(void_type);
         ast_qualified_type ptrdiff = ast_builder_type_basic(AST_TYPE_LONG);
+        const struct type &pointee =
+            record(analysis.type_table[n.type.unqualified()].operand);
+        if (pointee.kind == type_kind::fundamental &&
+            pointee.fundamental == fundamental_type::void_) {
+            /* [expr.dynamic.cast]/7: the most derived object, the offset to
+               top ([abi:vtable-components]) from the object */
+            uint32_t second = read_again(r);
+            uint32_t moved = table_adjusted(second, read_again(r), -2, t);
+            if (!moved)
+                return 0;
+            uint32_t null = cast(ast_builder_integer(c, ptrdiff, 0), t,
+                                 AST_CAST_NULL_POINTER);
+            return make(AST_NODE_CONDITIONAL, AST_QUALIFIED_TYPE_UNQUALIFIED(t),
+                        truth(first), moved, null, 0, 0);
+        }
         uint32_t src_ti =
             typeinfo_address(analysis.type_table[node(n.a).type.unqualified()]
                                  .operand.unqualified(),
@@ -632,7 +703,7 @@ uint32_t c_lowering::conversion(const semantic_node &n)
     case conversion_kind::integral_to_pointer:
         return cast(expression(n.a), t, AST_CAST_INTEGER_TO_POINTER);
     case conversion_kind::to_void:
-        return cast(discard(n.a), void_type, AST_CAST_VOID);
+        return cast(discard_written(n.a), void_type, AST_CAST_VOID);
     }
     return fail("a conversion", n.at);
 }

@@ -39,6 +39,7 @@
 #include "common/digest.h"
 #include "port/file.h"
 #include "port/performance-counters.h"
+#include "common/span.h"
 #include "port/task.h"
 #include "elf-definitions.h"
 
@@ -194,6 +195,12 @@ typedef struct ld_input_section {
         next_group_member; /* next member of its section group + 1, 0: none */
     uint32_t
         eh_frame_cie_piece; /* .eh_frame FDE piece: its CIE piece + 1 (the CIE pointer is written) */
+
+    /* the rela_count elements at rela */
+    auto rela_range() const
+    {
+        return vspan(rela, rela_count);
+    }
 } ld_input_section;
 
 #define LD_OUTPUT_SECTION_DISCARD 0xfffffffeu

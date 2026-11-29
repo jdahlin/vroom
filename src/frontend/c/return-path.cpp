@@ -302,7 +302,7 @@ static bool cc_return_path_reach(cc *c, uint32_t n, bool reach,
         const ast_asm_statement *a = &c->asms[x->a];
 
         if (reach)
-            for (auto entry : vspan(a->labels, a->nlabel))
+            for (auto entry : a->labels_range())
                 cc_return_path_goto_label(f, entry);
         return reach;
     }

@@ -294,6 +294,20 @@ analysis_result semantic_analysis::allocation_functions(
     return analysis_result::well_formed;
 }
 
+analysis_result semantic_analysis::deleted_default_construction(SyntaxRef n)
+{
+    /* C++03 has no deleted functions: the implicit default constructor's
+       definition is ill-formed there, reported at the class */
+    if (!tokens.files.behavior.has(language_feature::rvalue_references))
+        return not_supported_because(
+            n, "class.default.ctor",
+            "a deleted default constructor before C++11");
+    return ill_formed(n,
+                      "new calls the default constructor, which is defined as "
+                      "deleted",
+                      "dcl.fct.def.delete");
+}
+
 /*
  * [expr.new]/1: "The new-expression attempts to create an object of the
  * type-id ([dcl.name]) or new-type-id to which it is applied.  The type of
@@ -445,6 +459,10 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
     /* new T[n]() and new T[n]{}: each element value-initialized
        ([dcl.init]/11; [dcl.init.aggr] for an empty list's elements) */
     bool value_initialized = false;
+    /* new T[n]{a, b}: the array list-initialized ([dcl.init.aggr]), n a
+       constant */
+    bool listed_array = false;
+    uint64_t listed_bound = 0;
     if (array) {
         if (init) {
             if (init.is(syntax_kind::braced_init_list))
@@ -452,7 +470,9 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
             else if (init.is(syntax_kind::new_initializer))
                 value_initialized = init.size() == 2;
             /* (a type-id of array type: not yet) */
-            if (!value_initialized || !bound)
+            listed_array =
+                !value_initialized && init.is(syntax_kind::braced_init_list);
+            if ((!value_initialized && !listed_array) || !bound)
                 return not_supported_because(
                     n, "expr.new",
                     "an array new with an initializer other than () or {}");
@@ -482,10 +502,10 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
                           "implicitly or explicitly is ill-formed: the "
                           "destructor of the elements is deleted",
                           "class.dtor");
-    bool elements =
-        value_initialized || (array && c &&
-                              (entity_table[c].details().first_constructor ||
-                               destroys(c) || cookie));
+    bool elements = value_initialized || listed_array ||
+                    (array && c &&
+                     (entity_table[c].details().first_constructor ||
+                      destroys(c) || cookie));
     if (array && bound) {
         /* [expr.new]/9: "If the expression in a noptr-new-declarator is
            present, it is implicitly converted to std::size_t." */
@@ -502,6 +522,14 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
             return not_supported_because(n, "expr.new",
                                          "an array new bound that is not of "
                                          "integral or enumeration type");
+        if (listed_array) {
+            if (b.evaluation != constness::constant || !b.value)
+                return not_supported_because(
+                    n, "expr.new",
+                    "an array new with a braced list and a bound that is not "
+                    "a positive constant");
+            listed_bound = b.value;
+        }
         bool negative = false;
         if (b.evaluation == constness::constant &&
             bt.kind == type_kind::fundamental &&
@@ -683,7 +711,16 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
         new_object_made = object.node;
     initialized_value value;
     owned_array<expression_meaning> none;
-    if (!init) {
+    if (listed_array) {
+        qualified_type whole = qualified_type::make(
+            type_table.array_of(type, listed_bound), cv_none);
+        r = list_initialization(init, whole, true, value);
+        if (r == analysis_result::well_formed &&
+            semantics[value.node].kind != semantic_kind::initializer_list)
+            return not_supported_because(n, "expr.new",
+                                         "an array new initialized by a "
+                                         "string literal");
+    } else if (!init) {
         /* [dcl.init]/7: "To default-initialize an object of type T means:
            (7.1) If T is a (possibly cv-qualified) class type, constructors
            are considered. ... (7.3) Otherwise, no initialization is
@@ -692,9 +729,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
            T, T shall be a const-default-constructible class type" */
         if (c && entity_table[c].kind == entity_kind::class_type &&
             default_constructor_deleted(c))
-            return not_supported_because(n, "class.default.ctor",
-                                         "a default-initialized new of a class "
-                                         "with a deleted default constructor");
+            return deleted_default_construction(n);
         if (c && entity_table[c].details().first_constructor) {
             r = construct(n, type, none, object.node, value);
         } else if (type.cv() & cv_const) {
@@ -771,6 +806,10 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
                 return not_supported_because(
                     n, "dcl.init",
                     "a value-initialized new of a class without a constructor");
+            } else if (c && entity_table[c].kind == entity_kind::class_type &&
+                       default_constructor_deleted(c)) {
+                /* /8.2: "the object is default-initialized" */
+                return deleted_default_construction(n);
             } else {
                 expression_meaning zero;
                 zero.type = qualified_type::make(type.unqualified(), cv_none);
@@ -867,11 +906,25 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
        non-placement form of an object; the call, whose argument is the
        allocated pointer, is the node's `first` (the lowering runs it while
        unwinding) */
-    if (value.node && !array && !placement && !over_aligned) {
+    /* an array's: only where its elements' initialization may throw; its
+       size is not known to the unwinding code, so only an unsized one */
+    if (value.node && !placement && !over_aligned && (!array || c)) {
         entity_index deallocation = 0;
         bool sized = false;
-        VTRY_SET(r, usual_deallocation(n, c, global, false, deallocation, sized,
-                                       false, false, false, false, true));
+        /* (an array's cookie, if any, selects between the two forms as for
+           delete[]) */
+        VTRY_SET(r, usual_deallocation(n, c, global, array, deallocation, sized,
+                                       false, array && cookie != 0, false,
+                                       false, true));
+        /* (a class's operator delete[] defined as deleted is referred to
+           by delete[], not here: clang) [impl.clang] */
+        if (array && deallocation && entity_table[deallocation].deleted)
+            return analysis_result::well_formed;
+        /* without a cookie a runtime count is not recoverable while
+           unwinding */
+        if (array && sized && !cookie &&
+            semantics[element_count.node].kind != semantic_kind::constant)
+            return analysis_result::well_formed;
         expression_meaning freed;
         freed.type =
             qualified_type::make(type_table.pointer_to(qualified_type::make(
@@ -882,9 +935,26 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
         freed.node = expression_node(semantic_kind::allocated, freed, at);
         owned_array<expression_meaning> release;
         release.append(freed);
-        if (sized)
+        if (sized && array && cookie) {
+            /* [expr.delete]/11: the array's size and cookie, from the count
+               the cookie holds */
+            expression_meaning held;
+            held.type = qualified_type::make(
+                type_table.fundamental(fundamental_type::unsigned_long_int),
+                cv_none);
+            held.category = value_category::prvalue;
+            held.evaluation = constness::not_constant;
+            expression_meaning bytes = held;
+            bytes.node = expression_node(
+                semantic_kind::array_size, bytes, at,
+                expression_node(semantic_kind::array_count, held, at));
+            semantics[bytes.node].value = size;
+            semantics[bytes.node].d = static_cast<uint32_t>(cookie);
+            release.append(bytes);
+        } else if (sized) {
             release.append(integer_constant(fundamental_type::unsigned_long_int,
                                             size, at));
+        }
         expression_meaning release_call;
         VTRY_SET(r, call_function(n, at, deallocation, release, release_call));
         semantics[m.node].first = release_call.node;

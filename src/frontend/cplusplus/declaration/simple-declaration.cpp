@@ -761,12 +761,29 @@ semantic_analysis::static_assert_declaration(StaticAssertDeclaration n)
         evaluator_stop_detail();
         return refused;
     }
-    if (!value)
-        return ill_formed(n,
-                          "if the value of the expression when so converted "
-                          "is true, the declaration has no effect; "
-                          "otherwise, the program is ill-formed",
-                          "dcl.pre");
+    if (!value) {
+        /* [dcl.pre]: "the resulting diagnostic message should include the
+           text of the static_assert-message"; the expression is where
+           [impl.clang] reports it */
+        owned_buffer message;
+        if (n.size() > 5 && n[4].is_token())
+            tokens.spelling(n[4].token(), message.get());
+        const char *words = message.data();
+        size_t length = message.size();
+        if (length > 1 && !words[length - 1])
+            length--;
+        if (length >= 2 && words[0] == '"' && words[length - 1] == '"') {
+            words++;
+            length -= 2;
+        }
+        char text[512];
+        if (length)
+            snprintf(text, sizeof text, "static assertion failed: %.*s",
+                     static_cast<int>(length), words);
+        else
+            snprintf(text, sizeof text, "static assertion failed");
+        return ill_formed(n[2], text, "dcl.pre");
+    }
     return analysis_result::well_formed;
 }
 
@@ -1657,13 +1674,10 @@ analysis_result semantic_analysis::default_initialize_variable(
         !trivial_defaulted_default_constructor(record)) {
         /* [dcl.init]/7.2: "If T is an array type, each element is
            default-initialized": one element's construction, which the
-           lowering repeats for each, first to last, in an automatic
-           array of one dimension */
-        /* (one of static storage duration of any dimension) */
+           lowering repeats for each, first to last, the elements of an
+           array of arrays as one sequence ([dcl.array]/6) */
         const struct type array = type_table[type.unqualified()];
-        if (!(object == type) &&
-            (!array.bound_known || !array.bound ||
-             (entity_table[e].automatic && !(array.operand == object))))
+        if (!(object == type) && (!array.bound_known || !array.bound))
             return not_supported_because(declaration, "dcl.init",
                                          "default construction of this array");
         owned_array<expression_meaning> none;
@@ -2465,6 +2479,7 @@ analysis_result semantic_analysis::declare_with_initializer(
             (m.qualifier || x.first_declaration != x.last_declaration))
             return thread_local_mismatch(declaration);
         x.c11_thread_local = true;
+        x.cxx_thread_local |= s.cxx_thread_local;
     }
     if (r == analysis_result::well_formed && !s.c11_thread_local &&
         kind == entity_kind::variable && declared_entity &&

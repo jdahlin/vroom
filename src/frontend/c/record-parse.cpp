@@ -508,7 +508,7 @@ CC_PRIVATE void cc_enum_body_parse(cc *c, uint32_t ti, attrs *after,
         c->tags[ti].align = et->align;
         /* clang: if every value fits int the enumerators are int, else all of
 		 * them have the enumerated type */
-        for (auto entry : vspan(cs.v, cs.n)) {
+        for (auto entry : cs) {
             sym *y = &c->syms[entry];
 
             if (fixed || mn < INT32_MIN || mx > INT32_MAX)

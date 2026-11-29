@@ -1,0 +1,1 @@
+cxx_constexpr_thread_local_address.cpp:3:34: error: in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])

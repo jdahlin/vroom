@@ -30,7 +30,7 @@ static void cc_layout_check_fields(cc *c, vbuffer *o, const char *rname,
 {
     const tag *r = &c->tags[ti];
 
-    for (const auto &entry : vspan(r->f, r->nfield)) {
+    for (const auto &entry : r->fields_range()) {
         const field *f = &entry;
 
         if (f->bitfield)

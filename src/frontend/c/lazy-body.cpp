@@ -25,9 +25,9 @@ void cc_lazy_body_statistics(char *buf, size_t n)
 }
 
 /* n lazy bodies appended by a declaration replay (frontend/c/replay.cpp): counted as kept */
-CC_PRIVATE void cc_lazy_body_replayed(const cc_lazy_function *L, uint32_t n)
+CC_PRIVATE void cc_lazy_body_replayed(vspan_range<const cc_lazy_function> L)
 {
-    for (auto &function : vspan(L, n)) {
+    for (auto &function : L) {
         atomic_fetch_add_explicit(&cc_lazy_body_kept_functions, 1,
                                   memory_order_relaxed);
         atomic_fetch_add_explicit(&cc_lazy_body_kept_tokens,

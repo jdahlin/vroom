@@ -200,14 +200,22 @@ analysis_result semantic_analysis::case_value(SyntaxRef n, SyntaxElement value,
     if (adjusted == fundamental_type::none)
         return not_supported_because(
             n, "stmt.switch", "a case in a switch with no condition type");
-    /* [expr.const]/10: a converted constant expression allows a
-       user-defined conversion: a class value's conversion function */
-    if (type_table[m.type.unqualified()].kind == type_kind::class_type)
-        VTRY_SET(r, switch_class_condition(n, m));
-    VTRY_SET(r, operand_value(n, m));
     const char *rule = "the constant-expression shall be a converted "
                        "constant expression of the adjusted type of the "
                        "switch condition";
+    if (type_table[m.type.unqualified()].kind == type_kind::class_type) {
+        /* [expr.const]/10: the conversion sequence may be user-defined, a
+           conversion function to the condition's type */
+        qualified_type to = function_state.switches[innermost].enumeration;
+        if (!to.unqualified())
+            to =
+                qualified_type::make(type_table.fundamental(adjusted), cv_none);
+        bool converted = false;
+        VTRY_SET(r, conversion_function_call(n, m, to, false, converted));
+        if (!converted)
+            return ill_formed(n, rule, "stmt.switch");
+    }
+    VTRY_SET(r, operand_value(n, m));
     /* (a scoped enumeration's switch is on its underlying type: the
        condition's) */
     if (!promote_enumeration(m))
@@ -215,9 +223,8 @@ analysis_result semantic_analysis::case_value(SyntaxRef n, SyntaxElement value,
     if (!is_integral(m.type)) {
         if (fundamental_of(m.type) == fundamental_type::none &&
             !is_pointer(m.type))
-            return not_supported_because(
-                n, "stmt.switch",
-                "a case value of class or other non-integral type");
+            return not_supported_because(n, "stmt.switch",
+                                         "a case value of non-integral type");
         return ill_formed(n, rule, "stmt.switch");
     }
     bool constant = false;

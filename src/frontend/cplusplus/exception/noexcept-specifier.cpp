@@ -520,6 +520,23 @@ analysis_result semantic_analysis::parameter_scope_noexcept(SyntaxRef n,
         !entity_table[defining_class].details().size)
         current_scope = defining_class;
     open_parameter_scope();
+    /* [expr.prim.this]/2: this "between the optional cv-qualifier-seq and
+       the end of the function-definition", so also in a member's
+       noexcept-specifier */
+    scoped_value<qualified_type> self(declarator_this, declarator_this);
+    scoped_value<entity_index> around(function_state.this_class,
+                                      function_state.this_class);
+    entity_index member_of = 0;
+    if (member && !function_state.active && !function_explicit_object)
+        member_of = declarator_member_class(current_declaration, 0);
+    if (member_of) {
+        function_state.this_class = member_of;
+        declarator_this =
+            qualified_type::make(type_table.pointer_to(qualified_type::make(
+                                     entity_table[member_of].type.unqualified(),
+                                     function_cv & (cv_const | cv_volatile))),
+                                 cv_none);
+    }
     analysis_result r = analysis_result::well_formed;
     bool friend_of_class =
         friend_declarator && defining_class &&

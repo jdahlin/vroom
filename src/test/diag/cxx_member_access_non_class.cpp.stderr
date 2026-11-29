@@ -1,0 +1,2 @@
+cxx_member_access_non_class.cpp:2:18: error: the object expression of a class member access shall be of class type ([expr.ref])
+cxx_member_access_non_class.cpp:3:19: error: the first expression of -> shall be a pointer to a class ([expr.ref])

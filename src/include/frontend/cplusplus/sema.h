@@ -1132,6 +1132,9 @@ struct entity {
     /* a variable: [ext:clang_c11_thread_local] declared _Thread_local, of
        thread storage duration ([basic.stc.thread]) with C11's rules */
     bool c11_thread_local : 1 = false;
+    /* ... declared thread_local, whose initialization may be dynamic
+       ([basic.stc.thread]), not _Thread_local or __thread */
+    bool cxx_thread_local : 1 = false;
     /* a variable: [dcl.constinit]/1 declared constinit (by any of its
        declarations) */
     bool constinit_ : 1 = false;
@@ -1193,6 +1196,11 @@ struct entity {
     /* [expr.prim.lambda.closure]/13: a closure type's copy assignment
        operator is deleted (a lambda-capture) */
     bool closure_assignment_deleted : 1 = false;
+    /* a class with an operator== that is defaulted, a member or a friend,
+       taking references or taking values
+       (__is_trivially_equality_comparable) */
+    bool defaulted_equality_by_reference : 1 = false;
+    bool defaulted_equality_by_value : 1 = false;
     /* a function (the first of its overloads) a using-declaration names
        ([namespace.udecl]/11) */
     bool named_by_using : 1 = false;
@@ -2053,12 +2061,14 @@ enum class conversion_kind : uint8_t {
     to_void,      /* [expr.static.cast]/6 */
     /* the explicit conversions of a cast ([expr.cast]/4) that are not
        implicit ones: */
-    qualification_cast,  /* [expr.const.cast]/3: the same address */
-    pointer_cast,        /* [expr.static.cast]/13, [expr.reinterpret.cast]/6,
+    qualification_cast,     /* [expr.const.cast]/3: the same address */
+    pointer_cast,           /* [expr.static.cast]/13, [expr.reinterpret.cast]/6,
                             /7, /8: the same address, another type */
-    dynamic_cast_,       /* [expr.dynamic.cast]: run-time __dynamic_cast */
-    pointer_to_integral, /* [expr.reinterpret.cast]/4 */
-    integral_to_pointer, /* [expr.reinterpret.cast]/5 */
+    dynamic_cast_,          /* [expr.dynamic.cast]: run-time __dynamic_cast */
+    dynamic_cast_reference, /* the same for a reference's address:
+                               std::bad_cast where it finds no object */
+    pointer_to_integral,    /* [expr.reinterpret.cast]/4 */
+    integral_to_pointer,    /* [expr.reinterpret.cast]/5 */
     /* [conv.ptr]/3: a pointer to a derived class to a pointer to its base
        class subobject: b: the base subobject (entity::base_subobject); a
        null pointer stays one */
@@ -3488,6 +3498,12 @@ class semantic_analysis
     entity_index lexical_parent(entity_index s) const;
     /* [class.compare.default]: = default; the class of the defaulted
        comparison function whose body function_body makes */
+    /* records on c that f, its operator== , is defaulted */
+    void note_defaulted_equality(entity_index c, entity_index f);
+    /* [ext:clang_type_traits] __is_trivially_equality_comparable of a
+       class: false when the analysis cannot tell */
+    bool trivially_equality_comparable_class(entity_index c, bool &answer);
+    bool defaulted_equality_subobjects(entity_index c, bool &answer);
     bool defaulted_equality_declared(entity_index c, uint32_t name,
                                      qualified_type type);
     bool defaulted_member_equality(entity_index c, SyntaxElement d,
@@ -3847,6 +3863,9 @@ class semantic_analysis
        calls was refused (its reason), else the evaluation's own; cleared
        when read */
     const char *evaluation_cause = nullptr;
+    /* ... and, when that function's body was not analysed, its refusal
+       (body_failures' index plus one), which the report names */
+    uint32_t evaluation_failed_body = 0;
     const char *expr_const_reason()
     {
         const char *r = "expr.const";
@@ -4187,6 +4206,26 @@ class semantic_analysis
        in the declaration analysed */
     bool enable_if_deferral_allowed = false;
     uint32_t enable_ifs_deferred = 0;
+    /* construct()'s caller stores a result that is no construct node
+       (an immediate construction's value) */
+    bool immediate_value_stored = false;
+    /* in the substatement of an if consteval that is only constant
+       evaluated */
+    bool consteval_branch = false;
+    /* the constant evaluator does not destroy a discarded temporary: where
+       it may be asked to (a constexpr function's body) one that needs
+       destruction is still refused */
+    bool in_constexpr_function() const
+    {
+        return function_state.function &&
+               entity_table[function_state.function].constexpr_;
+    }
+    bool immediate_function_context() const
+    {
+        return consteval_branch ||
+               (function_state.function &&
+                entity_table[function_state.function].immediate);
+    }
     /* construct() is called for a base class subobject, which may be of an
        abstract class ([class.abstract]/2) */
     bool constructing_base = false;
@@ -4399,6 +4438,24 @@ class semantic_analysis
     /* the enclosing member function's this type while a generic lambda's
        specialization's lambda-declarator is analysed (function_this) */
     qualified_type specializing_lambda_this;
+    /* [expr.prim.this]/2: the type of this in the declarator of a
+       non-static member function after its cv-qualifier-seq, while its
+       trailing-return-type is analysed; none elsewhere */
+    qualified_type declarator_this;
+    /* the declarator analysed now is a static member function's, its
+       trailing-return-type among them ([over.call.func]/3) */
+    bool declarator_static_member = false;
+    /* this has only its type here: an unevaluated operand of such a
+       declarator */
+    bool in_declarator_with_this() const
+    {
+        return unevaluated && declarator_this.unqualified() &&
+               !function_state.this_entity;
+    }
+    /* the class whose non-static member function the declarator analysed
+       now declares (qualifier: its declarator-id's), else none */
+    entity_index declarator_member_class(SyntaxRef declaration,
+                                         entity_index qualifier) const;
     owned_array<capture_record> generic_closure_captures;
     /* [expr.prim.lambda.capture]/7: the entities and this a generic
        lambda's body names that its capture-default captures */
@@ -4946,6 +5003,8 @@ class semantic_analysis
                                      expression_meaning &right,
                                      expression_meaning &m);
     /* [expr.static.cast], [expr.const.cast], [expr.reinterpret.cast] */
+    analysis_result dynamic_cast_to_reference(SyntaxRef n, qualified_type to,
+                                              expression_meaning &m);
     /* [expr.typeid] */
     analysis_result type_identification(PostfixOperationTypeidOperation n,
                                         expression_meaning &m);
@@ -6286,6 +6345,8 @@ class semantic_analysis
        constructor or destructor of c */
     bool declares_special_member(entity_index c, SyntaxElement d) const;
     void mark_value_initialization(uint32_t node);
+    analysis_result immediate_construction(SyntaxRef at, qualified_type type,
+                                           initialized_value &result);
     /* [over.match.ctor]: the constructor of class c that initializes an
        object from the analysed arguments, the construct node made (its
        object a) */
@@ -6392,9 +6453,14 @@ class semantic_analysis
         jump_point point;
         SyntaxRef node = 0;
     };
+    /* the scoped enumeration type of the switch condition just analysed (an
+       unscoped one's adjusted type is its promotion's) */
+    qualified_type switched_enumeration;
     struct switch_record {
         /* the adjusted type of the condition, none if unknown */
         fundamental_type type = fundamental_type::none;
+        /* the condition's scoped enumeration type, if it has one */
+        qualified_type enumeration;
         jump_point point;
         size_t first_value = 0;
         bool has_default = false;
@@ -6408,6 +6474,9 @@ class semantic_analysis
            statement replaced it in returns (deduced) */
         qualified_type declared_returns;
         bool deducing = false, deduced = false;
+        /* in a discarded substatement of an if constexpr, whose return
+           statements deduce nothing */
+        bool discarded = false;
         /* in an instantiation: the declarator named a template argument
            (argument_named), so a return statement's checks against the
            return type are argument-dependent */
@@ -6652,6 +6721,9 @@ class semantic_analysis
         bool implicit_guide = false, explicit_guide = false;
         /* ... of a constructor template */
         bool guide_of_template = false;
+        /* the constructor's member-declaration (or template-declaration),
+           whose requires-clauses are the guide's too */
+        SyntaxRef guide_constructor;
         /* a class template declared (not defined) with alignas: its
            definition carries it too (checked) */
         bool alignas_declared = false;
@@ -6832,12 +6904,16 @@ class semantic_analysis
     /* [temp.inst]/4, [temp.point]: the use at declaration d instantiated a
        definition whose argument-dependent error makes it ill-formed */
     void use_ill_formed(SyntaxRef d);
+
+  public:
     /* [ext.clang] clang's C++ library builtins (Builtins.td's std::move,
        std::forward, ...): a call of one is the builtin's, whose definition
        is not instantiated.  resolving_calls counts the overload
        resolutions of calls under way (call): a specialization instantiated
        there is a called function's candidate, not a use of its name */
     bool cxx_library_builtin(entity_index f) const;
+
+  private:
     uint32_t resolving_calls = 0;
     struct resolving_call {
         uint32_t &count;
@@ -7681,7 +7757,9 @@ class semantic_analysis
        pack's position on, as its one pack */
     void gather_trailing_pack(template_ref t,
                               owned_array<template_argument> &values);
-    int constraint_subsumption_order(template_ref f, template_ref g) const;
+    bool ordering_constrained(template_ref f);
+    int constraint_subsumption_order(template_ref f, template_ref g);
+    void function_template_atoms(template_ref f, owned_array<uint64_t> &atoms);
     struct constraint_binding {
         uint32_t name = 0;
         uint64_t value = 0;
@@ -7731,6 +7809,10 @@ class semantic_analysis
     owned_array<template_argument> canonical_packs;
     record_chains canonical_packs_by_key;
     template_argument make_pack(checked_span<const template_argument> elements);
+    uint32_t pattern_pack(const function_template &ft, qualified_type p,
+                          qualified_type a, size_t count, uint32_t wanted);
+    bool pack_base_aggregate(const function_template &record,
+                             ClassSpecifier specifier) const;
     bool deduce_argument(const template_argument &x, const template_argument &y,
                          owned_array<template_argument> &d,
                          owned_array<bool> &set);
@@ -7951,6 +8033,8 @@ class semantic_analysis
     analysis_result block_items(SyntaxRef n, uint32_t &built);
     analysis_result expression_statement(ExpressionStatement n,
                                          uint32_t &built);
+    analysis_result consteval_if_statement(SelectionStatement n,
+                                           uint32_t &built);
     analysis_result selection_statement(SelectionStatement n, uint32_t &built);
     analysis_result iteration_statement(IterationStatement n, uint32_t &built);
     /* [except.pre]: a try-block, and one of its handlers */
@@ -9052,6 +9136,9 @@ class semantic_analysis
 
     /* [expr.new] and [expr.delete]: the expressions */
     analysis_result new_expression(NewExpression n, expression_meaning &m);
+    /* [dcl.fct.def.delete]/2: n value- or default-initializes, by new, an
+       object of a class whose default constructor is deleted */
+    analysis_result deleted_default_construction(SyntaxRef n);
     analysis_result delete_expression(DeleteExpression n,
                                       expression_meaning &m);
     analysis_result throw_expression(ThrowExpression n, expression_meaning &m);

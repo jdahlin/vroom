@@ -74,6 +74,7 @@
 #include <sys/uio.h>
 #include <time.h>
 #include <unistd.h>
+#include "common/span.h"
 
 #include "frontend/c/ccint.h"
 #include "codegen/emit.h"
@@ -383,6 +384,12 @@ typedef struct codegen_unit {
     uint32_t nerrcall_loc;
     codegen_debug_frame *
         *debug_frames; /* per function symbol; NULL: not described */
+
+    /* the chunk_count elements at chunks */
+    auto chunks_range() const
+    {
+        return vspan(chunks, chunk_count);
+    }
 } codegen_unit;
 
 typedef struct codegen_value {
@@ -703,6 +710,12 @@ typedef struct codegen_context {
 				   (the walker sets it from cc_func_abi right before each; PLAN-win64.md WIN2) */
     struct em_switch_values_data
         *switch_values; /* accepted tables of this real function */
+
+    /* the record_count elements at records */
+    auto records_range() const
+    {
+        return vspan(records, record_count);
+    }
 } codegen_context;
 enum {
     CODEGEN_LIBRARY_MEMCPY,
@@ -1152,8 +1165,8 @@ VPRIV bool a64_tail_return(codegen_context *e, uint32_t expr);
 VPRIV uint32_t a64_tail_ref(const codegen_context *e);
 VPRIV bool em_local_eligible(codegen_context *e, uint32_t s);
 VPRIV bool em_local_gpr_type(cc *c, ast_qualified_type ty);
-VPRIV unsigned em_select_locals(codegen_context *e, uint32_t fn, uint32_t *cand,
-                                unsigned max,
+VPRIV unsigned em_select_locals(codegen_context *e, uint32_t fn,
+                                vspan_range<uint32_t> cand,
                                 bool (*target_ok)(cc *, ast_qualified_type));
 /* rec/fallthrough.c: opaque records; no shared struct layout is assumed. */
 typedef struct record_layout {

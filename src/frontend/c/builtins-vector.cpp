@@ -530,14 +530,14 @@ static uint32_t cc_vector_op(cc *c, int op, ast_qualified_type t, uint32_t l,
 
 /* a vector's lanes picked from a and b by indices (a, then b), of type rt */
 static uint32_t cc_vector_pick(cc *c, ast_qualified_type rt, uint32_t a,
-                               uint32_t b, const int *indices, unsigned n,
+                               uint32_t b, vspan_range<const int> indices,
                                uint32_t loc)
 {
     cc_id_list list;
     cc_id_list_init(&list);
     cc_id_list_append(c, &list, a);
     cc_id_list_append(c, &list, b);
-    for (auto indice : vspan(indices, n))
+    for (auto indice : indices)
         cc_id_list_append(
             c, &list,
             cc_node_integer_new(c, indice, cc_type_basic(AST_TYPE_INT), loc));
@@ -593,7 +593,7 @@ static uint32_t cc_vector_widen_half_build(cc *c, ast_qualified_type rt,
             picked[2 * i + 1] = (int)(2 * lanes + i);
     }
     uint32_t mixed = cc_vector_pick(c, from, cc_node_rvalue(c, held), other,
-                                    picked, 2 * lanes, loc);
+                                    vspan(picked, 2 * lanes), loc);
     if (!zero) { /* each wide lane holds its narrow one twice: shift one out */
         ast_qualified_type shorts = cc_type_basic(AST_TYPE_SHORT);
 
@@ -834,8 +834,8 @@ CC_PRIVATE bool cc_builtin_x86_sse2_build(cc *c, const char *name,
         uint32_t v = cc_vector_hold(c, args->v[0], rt, &pre, loc);
         *out = cc_lowering_sequence(c, pre,
                                     cc_vector_pick(c, rt, cc_node_rvalue(c, v),
-                                                   cc_node_rvalue(c, v), idx, n,
-                                                   loc));
+                                                   cc_node_rvalue(c, v),
+                                                   vspan(idx, n), loc));
         return true;
     }
     if (!strcmp(name, "pslldqi128_byteshift") ||
@@ -861,7 +861,7 @@ CC_PRIVATE bool cc_builtin_x86_sse2_build(cc *c, const char *name,
             cc_vector_op(c, LEX_TOKEN_CARET, bytes, cc_node_rvalue(c, v),
                          cc_node_rvalue(c, v), loc);
         uint32_t shifted =
-            cc_vector_pick(c, bytes, zero, cc_node_rvalue(c, v), idx, 16, loc);
+            cc_vector_pick(c, bytes, zero, cc_node_rvalue(c, v), idx, loc);
         *out = cc_lowering_sequence(
             c, pre, cc_cast_insert(c, shifted, rt, AST_CAST_NOP));
         return true;
@@ -891,7 +891,7 @@ CC_PRIVATE bool cc_builtin_x86_sse2_build(cc *c, const char *name,
         *out = cc_lowering_sequence(c, pre,
                                     cc_vector_pick(c, rt,
                                                    cc_node_rvalue(c, narrowed),
-                                                   zero, idx, 4, loc));
+                                                   zero, vspan(idx, 4), loc));
         return true;
     }
     if (!strncmp(name, "vec_ext_v", 9) || !strncmp(name, "vec_set_v", 9)) {

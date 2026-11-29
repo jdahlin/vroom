@@ -19,6 +19,7 @@ bool c_lowering::definition_body(entity_index e, uint32_t s, int variant)
     function_root = body.a;
     in_function = true;
     defining_symbol = s;
+    body_may_throw = false;
     /* every parameter has a symbol, an unnamed one too */
     owned_array<uint32_t> parameters;
     const struct type &f = record(x.type);
@@ -154,6 +155,9 @@ bool c_lowering::definition_body(entity_index e, uint32_t s, int variant)
         live.clear();
         block_node = block(whole);
     }
+    if (!failure.what && body_may_throw && ast_builder_exceptions_enabled(c) &&
+        record(x.type).non_throwing)
+        block_node = terminating_body(block_node, body.at);
     result_local = 0;
     in_function = false;
     defining_symbol = 0;
@@ -178,6 +182,13 @@ bool c_lowering::definition_body(entity_index e, uint32_t s, int variant)
 bool c_lowering::function_definition_or_drop(entity_index e)
 {
     const entity &x = analysis.entity_table[e];
+    /* [dcl.constexpr]/2, [expr.const]/13: an immediate function has no code,
+       its calls are its values: a member template's specialization is not
+       lowered though used, nor are the immediate calls in its body, which
+       are none of them immediate invocations.  (A virtual one's table entry
+       would name it.) */
+    if (x.kind == entity_kind::function && x.immediate && !x.virtual_)
+        return true;
     bool instantiated_member =
         x.enclosing &&
         analysis.entity_table[x.enclosing].kind == entity_kind::class_type &&
@@ -355,7 +366,7 @@ bool c_lowering::variable_definition(entity_index e)
     entity_index destructor = element_destructor(x.type, object);
     /* a thread's object is made and destroyed by no code yet, whether or
        not it has an initializer */
-    if (x.c11_thread_local && destructor) {
+    if (x.c11_thread_local && !x.cxx_thread_local && destructor) {
         token_index at;
         if (x.definition)
             at = node(x.definition).at;
@@ -382,7 +393,7 @@ bool c_lowering::variable_definition(entity_index e)
         /* clang: "initializer for thread-local variable must be a constant
            expression", "type of thread-local variable has non-trivial
            destruction" */
-        if (x.c11_thread_local && !constant)
+        if (x.c11_thread_local && !x.cxx_thread_local && !constant)
             return fail("a _Thread_local variable initialized or destroyed "
                         "at run time",
                         node(x.definition).at);
@@ -395,20 +406,22 @@ bool c_lowering::variable_definition(entity_index e)
             /* [basic.start.static]/2: zero-initialized, then initialized
                by dynamic_initialization */
             ast_builder_symbol_flags_add(c, s, AST_SYMBOL_FLAG_DEFINED);
+            if (needs_thread_wrapper(e))
+                return thread_initializer(e);
             return global_initializer(e, false);
         }
         uint32_t init = expression(x.definition);
         if (!init)
             return false;
         ast_builder_symbol_body(c, s, init);
-        if (destructor) {
+        if (destructor && !needs_thread_wrapper(e)) {
             /* [basic.start.term]/1: constant-initialized, its destructor
                registered at start-up */
             if (!global_initializer(e, true))
                 return false;
         }
     } else {
-        if (destructor) {
+        if (destructor && !needs_thread_wrapper(e)) {
             /* [basic.start.term]/1: zero-initialized (no non-trivial
                default constructor), its destructor registered */
             if (!global_initializer(e, true))
@@ -416,6 +429,8 @@ bool c_lowering::variable_definition(entity_index e)
         }
     }
     ast_builder_symbol_flags_add(c, s, AST_SYMBOL_FLAG_DEFINED);
+    if (needs_thread_wrapper(e))
+        return thread_initializer(e);
     return true;
 }
 
@@ -576,6 +591,8 @@ bool c_lowering::translation_unit()
           prioritized_initializers.empty()) &&
         !dynamic_initialization())
         return false;
+    /* (after every definition, whose initializers it calls) */
+    thread_initialization();
     /* [abi:vague-vtable]: the virtual table of each class whose key
        function this translation unit defines */
     for (entity_index k{1}; k.index() < analysis.entity_table.size(); k++) {
@@ -667,6 +684,45 @@ namespace cplusplus
 
 using lowering::c_lowering;
 
+/* the first refusal of the declaration holder, 0 if there is none */
+static const unsupported_construct *
+refusal_of_holder(const semantic_analysis &analysis, SyntaxRef holder)
+{
+    for (const analysed_declaration &d : analysis.declarations)
+        if (d.has_unsupported && d.node.first_token() == holder.first_token() &&
+            d.node.end_token() == holder.end_token())
+            return &analysis.unsupported[d.first_unsupported];
+    for (size_t i = 1; i < analysis.unsupported.size(); i++) {
+        const unsupported_construct &u = analysis.unsupported[i];
+        if (u.node.first_token() >= holder.first_token() &&
+            u.node.first_token() < holder.end_token())
+            return &u;
+    }
+    return nullptr;
+}
+
+/* follows the holders from u to the refusal the others come from */
+static void root_cause(const semantic_analysis &analysis,
+                       const unsupported_construct &u, lowering_failure &why)
+{
+    const unsupported_construct *root = &u;
+    /* (a bound: holders could name each other) */
+    for (unsigned step = 0; step < 8 && root->holder; step++) {
+        const unsupported_construct *next =
+            refusal_of_holder(analysis, root->holder);
+        if (!next || next == root)
+            break;
+        root = next;
+    }
+    if (root == &u)
+        return;
+    why.cause_at = root->node.first_token();
+    why.cause_subclause = root->subclause;
+    why.cause_detail = root->detail;
+    why.cause_file = root->file;
+    why.cause_line = root->line;
+}
+
 bool analysis_complete(const semantic_analysis &analysis, lowering_failure &why)
 {
     for (const analysed_declaration &d : analysis.declarations)
@@ -681,6 +737,7 @@ bool analysis_complete(const semantic_analysis &analysis, lowering_failure &why)
                 why.function = u.function;
                 why.detail = u.detail;
                 why.at = u.node.first_token();
+                root_cause(analysis, u, why);
             }
             why.what = "a declaration that is not well-formed";
             why.front_end = true;

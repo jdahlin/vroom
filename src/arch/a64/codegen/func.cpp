@@ -377,7 +377,7 @@ static void a64_tail_expand(codegen_context *e, const int *cs, int ncs,
             1 <=
         6;
 
-    for (const auto &entry : vspan(e->records, e->record_count))
+    for (const auto &entry : e->records_range())
         m += entry.opcode == A64_OP_TAIL && entry.condition >= 2;
     if (!m)
         return;
@@ -613,7 +613,7 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
     A64_RECORD_PASS_END(e, A64_RECORD_PASS_FRAMELESS);
     A64_RECORD_PASS_BEGIN(e);
     if (kpro == UINT32_MAX)
-        for (auto &entry : vspan(e->records, e->record_count))
+        for (auto &entry : e->records_range())
             if (entry.opcode == A64_OP_TAIL)
                 entry.shift = 0;
     a64_tail_expand(e, cs, ncs, csave, leaf,
@@ -644,7 +644,7 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
         codegen_debug_frame_store(e, s, 31, total - 16 - csave, 0);
     /* rewrite frame-slot references */
     A64_RECORD_PASS_BEGIN(e);
-    for (auto &entry : vspan(e->records, e->record_count)) {
+    for (auto &entry : e->records_range()) {
         a64_record *i = &entry;
 
         if (i->opcode == A64_OP_ADDI && i->rn == SP && i->condition == 0xee) {
@@ -937,7 +937,7 @@ static void a64_local_registers_choose(codegen_context *e, uint32_t s, int max)
     e->local_register_candidate_count = 0;
     if (!max || e->is_variadic || e->unit->options->opt < 1)
         return;
-    k = em_select_locals(e, s, cand, (unsigned)max, em_local_gpr_type);
+    k = em_select_locals(e, s, vspan(cand, (unsigned)max), em_local_gpr_type);
     for (unsigned i = 0; i < k; i++) {
         int r = (int)(28 - i);
 

@@ -206,8 +206,7 @@ VPRIV void ld_symbol_table_build(struct ld_context *ctx)
     }
     ctx->symbol_table.symbol_count = idx;
     uint64_t tstr = gstr;
-    for (const auto &thunk :
-         vspan(ctx->relocations.thunks.v, ctx->relocations.thunks.n))
+    for (const auto &thunk : ctx->relocations.thunks)
         tstr += strlen(thunk.name) + 1 + 3;
     ctx->symbol_table.string_size = tstr;
     ld_input_section *st = &ctx->inputs.sections.v[ctx->output.symtab_section],

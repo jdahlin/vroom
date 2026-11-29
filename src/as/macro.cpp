@@ -281,8 +281,8 @@ static int as_macro_argument_parse(as_context *a, const char **pp,
  * compiled once into pieces (r is the region for them), then each
  * expansion is copies. */
 static as_template as_template_compile(as_context *a, vregion *r, as_text body,
-                                       const as_macro_parameter *ps,
-                                       uint32_t np, int at)
+                                       vspan_range<const as_macro_parameter> ps,
+                                       int at)
 {
     const char *b = body.text;
     size_t n = body.length, nbs = 0;
@@ -313,11 +313,11 @@ static as_template as_template_compile(as_context *a, vregion *r, as_text body,
             while (j < n && as_char_is_identifier((unsigned char)b[j]))
                 j++;
             uint32_t m;
-            for (m = 0; m < np; m++)
+            for (m = 0; m < ps.size(); m++)
                 if (ps[m].name.length == j - pos &&
                     !memcmp(ps[m].name.text, b + pos, j - pos))
                     break;
-            if (m == np) {
+            if (m == ps.size()) {
                 i = pos;
                 continue;
             } /* '\' and the name stay as they are */
@@ -337,9 +337,9 @@ static as_template as_template_compile(as_context *a, vregion *r, as_text body,
 
 /* .altmacro: a parameter name is replaced wherever it stands as a whole
  * identifier, with or without the backslash */
-static as_template as_template_compile_altmacro(vregion *r, as_text body,
-                                                const as_macro_parameter *ps,
-                                                uint32_t np)
+static as_template
+as_template_compile_altmacro(vregion *r, as_text body,
+                             vspan_range<const as_macro_parameter> ps)
 {
     const char *b = body.text;
     size_t n = body.length;
@@ -359,11 +359,11 @@ static as_template as_template_compile_altmacro(vregion *r, as_text body,
             while (j < n && as_char_is_identifier((unsigned char)b[j]))
                 j++;
             uint32_t m;
-            for (m = 0; m < np; m++)
+            for (m = 0; m < ps.size(); m++)
                 if (ps[m].name.length == j - i &&
                     !memcmp(ps[m].name.text, b + i, j - i))
                     break;
-            if (m < np) {
+            if (m < ps.size()) {
                 t.pieces[t.count++] =
                     VCC_LITERAL(as_template_piece, (uint32_t)lit,
                                 (uint32_t)(st - lit), (int32_t)m);
@@ -460,11 +460,11 @@ static size_t as_template_expand(as_context *a, char *o, const char *b,
     return (size_t)(o - o0);
 }
 
-static size_t as_template_expand_bound(as_text body, const as_text *args,
-                                       uint32_t np)
+static size_t as_template_expand_bound(as_text body,
+                                       vspan_range<const as_text> args)
 {
     size_t m = 0;
-    for (auto &arg : vspan(args, np))
+    for (auto &arg : args)
         if (arg.length > m)
             m = arg.length;
     return body.length * (m + 12) + 16;
@@ -677,16 +677,16 @@ VPRIV int as_macro_invoke(as_context *a, as_macro *m, const char *p,
     }
     as_template tt;
     if (a->altmacro_mode)
-        tt = as_template_compile_altmacro(&a->definitions, m->body, m->params,
-                                          np);
+        tt = as_template_compile_altmacro(&a->definitions, m->body,
+                                          vspan(m->params, np));
     else {
         if (!m->asm_template.pieces)
             m->asm_template = as_template_compile(a, &a->definitions, m->body,
-                                                  m->params, np, 1);
+                                                  vspan(m->params, np), 1);
         tt = m->asm_template;
     }
     char *o = (char *)as_region_alloc(
-        &a->expansion_text, as_template_expand_bound(m->body, args, np));
+        &a->expansion_text, as_template_expand_bound(m->body, vspan(args, np)));
     size_t n =
         as_template_expand(a, o, m->body.text, tt, args, m->invocation_count);
     vregion_truncate(&a->expansion_text,
@@ -709,9 +709,9 @@ VPRIV int as_directive_rept(as_context *a, const char *p, const char *e)
     if (as_macro_body_collect(a, 0, &body))
         return -1;
     size_t mark = a->expansion_text.used;
-    as_template t = as_template_compile(a, &a->expansion_text, body, 0, 0, 0);
+    as_template t = as_template_compile(a, &a->expansion_text, body, {}, 0);
     char *o = (char *)as_region_alloc(&a->expansion_text,
-                                      as_template_expand_bound(body, 0, 0) *
+                                      as_template_expand_bound(body, {}) *
                                           (size_t)(cnt ? cnt : 1));
     size_t n = 0;
     for (int64_t i = 0; i < cnt; i++)
@@ -771,9 +771,9 @@ VPRIV int as_directive_irp(as_context *a, const char *p, const char *e,
     }
     size_t tot = 0;
     for (const auto &val : vspan(vals, nv))
-        tot += as_template_expand_bound(body, &val, 1);
+        tot += as_template_expand_bound(body, vspan(&val, 1));
     as_template t =
-        as_template_compile(a, &a->expansion_text, body, &par, 1, 1);
+        as_template_compile(a, &a->expansion_text, body, vspan(&par, 1), 1);
     char *o = (char *)as_region_alloc(&a->expansion_text, tot + 1);
     size_t n = 0;
     for (const auto &val : vspan(vals, nv))

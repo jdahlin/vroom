@@ -32,6 +32,7 @@
 #include "common/checked-arithmetic.h"
 #include "elf-definitions.h"
 #include "platform/win/coff-format.h"
+#include "common/span.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -45,7 +46,6 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#include "common/span.h"
 
 #define OBJCOPY_NONE 0xffffffffu
 
@@ -87,7 +87,7 @@ static uint64_t objcopy_value_align_skew(uint64_t v, uint64_t a, uint64_t skew)
 
 /* ---------------- input ---------------- */
 
-typedef struct {
+typedef struct objcopy_elf {
     const uint8_t *file_bytes;
     size_t size;
     const elf_file_header *file_header;
@@ -96,6 +96,12 @@ typedef struct {
     const elf_program_header *program_headers;
     uint32_t program_header_count;
     const char *section_name_table;
+
+    /* the section_header_count elements at section_headers */
+    auto section_headers_range() const
+    {
+        return vspan(section_headers, section_header_count);
+    }
 } objcopy_elf;
 
 /* a table of n entries of sz bytes at off, inside the file and 8-aligned */
@@ -134,8 +140,7 @@ static bool objcopy_elf_is_valid(objcopy_elf *e)
     if (h->e_shstrndx >= e->section_header_count)
         return false;
     /* section 0 too: e_shstrndx and sh_link may name it, and its type is the file's to choose */
-    for (auto &section_header :
-         vspan(e->section_headers, e->section_header_count)) {
+    for (auto &section_header : e->section_headers_range()) {
         const elf_section_header *s = &section_header;
 
         if (s->sh_type != SHT_NOBITS && s->sh_type != SHT_NULL &&
@@ -150,8 +155,7 @@ static bool objcopy_elf_is_valid(objcopy_elf *e)
         e->file_bytes[ss->sh_offset + ss->sh_size - 1])
         return false;
     e->section_name_table = (const char *)e->file_bytes + ss->sh_offset;
-    for (auto &section_header :
-         vspan(e->section_headers, e->section_header_count)) {
+    for (auto &section_header : e->section_headers_range()) {
         const elf_section_header *s = &section_header;
 
         if (s->sh_name >= ss->sh_size)
@@ -516,10 +520,10 @@ static struct objcopy_option_set {
     uint32_t dump_count;
 } objcopy_options;
 
-static bool objcopy_name_list_match(const char **v, uint32_t n,
+static bool objcopy_name_list_match(vspan_range<const char *> v,
                                     const char *name)
 {
-    for (auto entry : vspan(v, n)) {
+    for (auto entry : v) {
         const char *p = entry;
         bool neg = false;
         if (objcopy_options.wildcard && *p == '!') {
@@ -944,8 +948,8 @@ static int objcopy_run(int dirfd)
     for (uint32_t k = 1; k < ns; k++) {
         objcopy_section *s = &sec[k];
         bool rm = objcopy_options.remove_count &&
-                  objcopy_name_list_match(objcopy_options.remove_names,
-                                          objcopy_options.remove_count,
+                  objcopy_name_list_match(vspan(objcopy_options.remove_names,
+                                                objcopy_options.remove_count),
                                           s->original_name ? s->original_name
                                                            : s->name);
         if (objcopy_options.strip_all && !rm && k != shstr_i &&
@@ -958,8 +962,9 @@ static int objcopy_run(int dirfd)
              !strncmp(s->name, ".zdebug", 7) || !strcmp(s->name, ".gdb_index")))
             rm = true; /* llvm-objcopy's isDebugSection */
         if (objcopy_options.only_count) {
-            if (objcopy_name_list_match(objcopy_options.only_sections,
-                                        objcopy_options.only_count, s->name))
+            if (objcopy_name_list_match(vspan(objcopy_options.only_sections,
+                                              objcopy_options.only_count),
+                                        s->name))
                 rm = false;
             else if (!rm)
                 rm = !(k == shstr_i || k == symtab_i || k == symstr_i);
@@ -1056,9 +1061,10 @@ static int objcopy_run(int dirfd)
                 (objcopy_options.strip_debug && type == STT_FILE))
                 y->removed = true;
             else if (objcopy_options.unneeded_count &&
-                     objcopy_name_list_match(objcopy_options.unneeded_symbols,
-                                             objcopy_options.unneeded_count,
-                                             objcopy_symbol_name(y))) {
+                     objcopy_name_list_match(
+                         vspan(objcopy_options.unneeded_symbols,
+                               objcopy_options.unneeded_count),
+                         objcopy_symbol_name(y))) {
                 bool unneeded =
                     !referenced || (!referenced[i] &&
                                     (bind == STB_LOCAL ||
@@ -1974,8 +1980,7 @@ int nm_main(int argc, char **argv, int dirfd, FILE *out, FILE *err)
         } else if (objcopy_elf_open(&e, dirfd, input.path))
             continue;
         const elf_section_header *st = NULL;
-        for (auto &section_header :
-             vspan(e.section_headers, e.section_header_count))
+        for (auto &section_header : e.section_headers_range())
             if (section_header.sh_type == (dyn ? SHT_DYNSYM : SHT_SYMTAB))
                 st = &section_header;
         if ((nf > 1 || input.is_member) && !fname)

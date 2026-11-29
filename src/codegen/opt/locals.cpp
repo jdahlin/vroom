@@ -10,6 +10,7 @@
  * generator, x86-64's locals pass, wasm and VIR's memory lowering.
  */
 #include "../codegen-internal.h"
+#include "common/span.h"
 
 /* Target-independent reasons a local must retain an addressable memory object. */
 VPRIV bool em_local_eligible(codegen_context *e, uint32_t s)
@@ -37,8 +38,8 @@ VPRIV bool em_local_gpr_type(cc *c, ast_qualified_type t)
 
 /* Reuse the prepass's weighted references and symbol span. Equal weights retain
  * symbol order, including when the bounded list is full. The caller owns cand. */
-VPRIV unsigned em_select_locals(codegen_context *e, uint32_t fn, uint32_t *cand,
-                                unsigned max,
+VPRIV unsigned em_select_locals(codegen_context *e, uint32_t fn,
+                                vspan_range<uint32_t> cand,
                                 bool (*target_ok)(cc *, ast_qualified_type))
 {
     codegen_unit *E = e->unit;
@@ -46,7 +47,7 @@ VPRIV unsigned em_select_locals(codegen_context *e, uint32_t fn, uint32_t *cand,
              hi = E->function_local_span[2 * fn + 1];
     unsigned k = 0;
 
-    if (!max || lo > hi)
+    if (!cand.size() || lo > hi)
         return 0;
     for (uint32_t s = lo; s <= hi; s++) {
         unsigned j;
@@ -55,10 +56,10 @@ VPRIV unsigned em_select_locals(codegen_context *e, uint32_t fn, uint32_t *cand,
             em_unused_local(e, s, fn) || !em_local_eligible(e, s) ||
             !target_ok(e->compile_context, e->compile_context->syms[s].ty))
             continue;
-        if (k == max &&
+        if (k == cand.size() &&
             E->local_use_weights[cand[k - 1]] >= E->local_use_weights[s])
             continue;
-        j = k < max ? k++ : k - 1;
+        j = k < cand.size() ? k++ : k - 1;
         while (j &&
                E->local_use_weights[cand[j - 1]] < E->local_use_weights[s]) {
             cand[j] = cand[j - 1];

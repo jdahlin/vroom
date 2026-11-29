@@ -37,6 +37,7 @@
 #include "common/scratch.h"
 #include "vir/vir.h"
 #include "vir/register-allocation.h"
+#include "common/span.h"
 
 typedef struct
     virbuild_preir_insn { /* a pre-IR instruction: operands are pre-IR values, extras in virbuild_context.x */
@@ -173,6 +174,18 @@ typedef struct virbuild_context {
     uint32_t eh_pad_blocks[VIRBUILD_EH_NODES], eh_node_slots[VIRBUILD_EH_NODES];
     uint32_t eh_terminate_block;
     bool eh_used;
+
+    /* the block_order_count elements at block_order */
+    auto block_order_range() const
+    {
+        return vspan(block_order, block_order_count);
+    }
+
+    /* the block_count elements at blocks */
+    auto blocks_range() const
+    {
+        return vspan(blocks, block_count);
+    }
 } virbuild_context;
 
 #define VIRBUILD_REGISTER_NONE 255

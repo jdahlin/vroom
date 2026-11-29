@@ -55,7 +55,7 @@ typedef struct { /* one symbol-table record and its auxiliary records */
     uint32_t comdat_of; /* the section whose COMDAT symbol this is */
 } CoffEntry;
 
-typedef struct {
+typedef struct CoffOut {
     CoffRelocation *relocations;
     uint32_t relocation_count;
     uint32_t *relocation_first; /* per section */
@@ -75,6 +75,12 @@ typedef struct {
         creation; /* sections in MC's creation order (coff_section_late's last) */
     uint8_t *
         is_comdat_key; /* per ElfSym: a section's COMDAT symbol (in the table even when temporary) */
+
+    /* the entry_count elements at entries */
+    auto entries_range() const
+    {
+        return vspan(entries, entry_count);
+    }
 } CoffOut;
 
 /* ---- the per-object state (objimpl.h) ---- */
@@ -425,7 +431,7 @@ static void coff_symbols(ElfObj *o, CoffOut *w)
         }
     }
     /* their records */
-    for (auto &entry : vspan(w->entries, w->entry_count)) {
+    for (auto &entry : w->entries_range()) {
         CoffEntry *e = &entry;
         if (e->kind == COFF_ENTRY_SECTION) {
             ElfSec *se = elf_sec(o, e->ref);
@@ -495,7 +501,7 @@ static void coff_symbols(ElfObj *o, CoffOut *w)
                 unique = e;
             }
         if (unique)
-            for (auto &entry : vspan(w->entries, w->entry_count)) {
+            for (auto &entry : w->entries_range()) {
                 CoffEntry *e = &entry;
                 if (e->kind != COFF_ENTRY_WEAK_DEFAULT)
                     continue;
@@ -518,7 +524,7 @@ static void coff_symbols(ElfObj *o, CoffOut *w)
         e->aux_count = (uint8_t)((cs->files[i].length + 17) / 18);
     }
     uint32_t index = 0;
-    for (auto &entry : vspan(w->entries, w->entry_count)) {
+    for (auto &entry : w->entries_range()) {
         entry.index = index;
         index += 1 + entry.aux_count;
     }
@@ -535,7 +541,7 @@ static void coff_symbols(ElfObj *o, CoffOut *w)
             sv[n++] = VCC_LITERAL(vstring_ref, se->name, se->len,
                                   &w->section_string[s]);
     }
-    for (auto &entry : vspan(w->entries, w->entry_count)) {
+    for (auto &entry : w->entries_range()) {
         CoffEntry *e = &entry;
         if (e->length > 8)
             sv[n++] =
@@ -800,7 +806,7 @@ void coff_emit(ElfObj *o, uint8_t *b)
             4);
     }
     uint8_t *y = b + w->symbol_offset;
-    for (auto &entry : vspan(w->entries, w->entry_count)) {
+    for (auto &entry : w->entries_range()) {
         CoffEntry *e = &entry;
         if (e->length <= 8)
             memcpy(y, e->name, e->length);

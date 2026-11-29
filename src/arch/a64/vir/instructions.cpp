@@ -495,7 +495,8 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
 
         if (!CODEGEN_IS_DARWIN(e->compile_context))
             a64_vir_fail(L, VIRBUILD_FAILURE(variadic_start_lowering));
-        a64_vir_arguments_assign(true, &f->extra[f->signature], &none, 0, &stk);
+        a64_vir_arguments_assign(true, &f->extra[f->signature], vspan(&none, 0),
+                                 &stk);
         if (l.kind == CODEGEN_LVALUE_SYMBOL) {
             a64_reference_address_emit(e, R_X17, l.reference, l.offset);
             l = VCC_LITERAL(codegen_lvalue, .kind = CODEGEN_LVALUE_REGISTER,

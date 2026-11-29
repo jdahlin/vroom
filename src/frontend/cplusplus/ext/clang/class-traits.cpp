@@ -323,11 +323,19 @@ analysis_result semantic_analysis::clang_base_of_trait(SyntaxRef n,
     const struct type dk = type_table[d.unqualified()];
     bool value = false;
     if (bk.kind == type_kind::class_type && dk.kind == type_kind::class_type) {
-        if (entity_table[bk.entity].kind != entity_kind::class_type ||
-            entity_table[dk.entity].kind != entity_kind::class_type)
-            return not_supported_because(
-                n, "meta.rel",
-                "a base-of trait on a class type whose entity is not a class");
+        const entity_index both[] = {bk.entity, dk.entity};
+        for (entity_index e : both)
+            if (entity_table[e].kind != entity_kind::class_type) {
+                /* a class whose definition was refused: for that reason,
+                   and held by its declaration */
+                analysis_result refused = not_supported_because(
+                    n, unknown_name_subclause(e, "meta.rel"),
+                    "a base-of trait on a class type whose entity is not a "
+                    "class");
+                unsupported[unsupported.size() - 1].holder =
+                    entity_table[e].holder;
+                return refused;
+            }
         if (virtual_base) {
             /* __builtin_is_virtual_base_of(B, D): B is one of D's virtual
                bases, direct or indirect ([class.mi]/4); a class is none of
@@ -604,14 +612,14 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
                              known);
         return known;
     }
-    /* clang: not an array or an enumeration; a class needs a defaulted
-       operator==, which is not followed; else the type has unique object
-       representations without being trivially copyable */
+    /* clang: not an array or an enumeration; a class as below; else the
+       type has unique object representations without being trivially
+       copyable */
     case unary_trait_kind::is_trivially_equality_comparable: {
         if (array)
             return true;
         if (is_class)
-            return false;
+            return trivially_equality_comparable_class(c, answer);
         /* an enumeration is, unless an operator== of its namespace may
            take it: not followed */
         if (kind == type_kind::enumeration) {
@@ -934,6 +942,103 @@ bool semantic_analysis::standard_layout_class(entity_index c, bool &answer)
  * it; a bit-field counts its width.  false: not analysed (an array of
  * unknown bound).
  */
+/*
+ * clang's rule for a class: defaulted_equality_subobjects, and unique
+ * object representations of the whole (a base's tail padding may be
+ * filled by what follows it).  Not followed: a class that is not
+ * trivially copyable and passes the first.
+ */
+bool semantic_analysis::trivially_equality_comparable_class(entity_index c,
+                                                            bool &answer)
+{
+    answer = false;
+    bool compares = false;
+    if (!defaulted_equality_subobjects(c, compares))
+        return false;
+    if (!compares)
+        return true;
+    bool known = true;
+    if (!class_trivially_copyable(c, known) || !known)
+        return false;
+    return unique_representation(entity_table[c].type, answer);
+}
+
+/* no union; an operator== defaulted, taking references, or values of a
+   trivially copyable class; no base or member that is a reference, an
+   enumeration with its own operator==, or a class that fails this.  A
+   lambda is not followed */
+bool semantic_analysis::defaulted_equality_subobjects(entity_index c,
+                                                      bool &answer)
+{
+    answer = false;
+    require_complete(c);
+    const entity &x = entity_table[c];
+    if (!x.details().size || x.details().lambda)
+        return false;
+    /* a namespace-scope operator== that takes the class (one defaulted
+       outside it, or one overload resolution would prefer) is not
+       followed */
+    for (entity_index o = entity_table.find(
+             enclosing_namespace(c),
+             operator_name(preprocessing_op_or_punc::EQUAL_EQUAL));
+         o; o = entity_table[o].details().next_overload) {
+        if (entity_table[o].kind != entity_kind::function)
+            continue;
+        for (qualified_type parameter :
+             type_table.parameters(entity_table[o].type.unqualified()))
+            if (referenced_type(parameter).unqualified() ==
+                entity_table[c].type.unqualified())
+                return false;
+    }
+    if (x.union_ ||
+        (!x.defaulted_equality_by_reference && !x.defaulted_equality_by_value))
+        return true;
+    if (!x.defaulted_equality_by_reference) {
+        bool known = true;
+        bool copyable = class_trivially_copyable(c, known);
+        if (!known)
+            return false;
+        if (!copyable)
+            return true;
+    }
+    owned_array<qualified_type> subobjects;
+    for (uint32_t i = 0; i < x.details().base_count; i++)
+        subobjects.append(
+            entity_table[class_bases[x.details().first_base + i]].type);
+    for (uint32_t i = 0; i < x.member_count; i++) {
+        const entity &m = entity_table[class_members[x.first_member + i]];
+        if (m.kind == entity_kind::variable && m.nonstatic_member &&
+            !m.base_subobject)
+            subobjects.append(m.type);
+    }
+    for (qualified_type t : subobjects) {
+        while (type_table[t.unqualified()].kind == type_kind::array)
+            t = type_table[t.unqualified()].operand;
+        const struct type record = type_table[t.unqualified()];
+        if (record.kind == type_kind::lvalue_reference ||
+            record.kind == type_kind::rvalue_reference)
+            return true;
+        /* an enumeration as the trait of it alone: not followed when an
+           operator== may take it */
+        if (record.kind == type_kind::enumeration) {
+            bool enumeration = false;
+            if (!class_property_trait(
+                    int(unary_trait_kind::is_trivially_equality_comparable), t,
+                    enumeration))
+                return false;
+        }
+        if (record.kind == type_kind::class_type) {
+            bool member = false;
+            if (!defaulted_equality_subobjects(record.entity, member))
+                return false;
+            if (!member)
+                return true;
+        }
+    }
+    answer = true;
+    return true;
+}
+
 bool semantic_analysis::unique_representation(qualified_type t, bool &answer)
 {
     t = qualified_type::make(t.unqualified(), cv_none);

@@ -5,6 +5,7 @@ changed nothing it should not (doc/RESEARCH-refactoring-tools.md section 4).
   bench/refactor.py tidy CHECKS [PATH...] [--headers RE] [--options K=V,...]
                     [-j N] [--modes M,...] [--no-check] [--commit]
   bench/refactor.py rewrite RULE [PATH...] [same options]   (src/tools/refactor/vcc-rewrite)
+  bench/refactor.py ... --unity: over the unity build's TUs instead of PATH
   bench/refactor.py ... --dry-run: count the edits over PATH, change nothing
   bench/refactor.py check [--modes M,...] [-j N] [--rename-map FILE]
 
@@ -39,6 +40,9 @@ BASE = f'{WORK}/base'
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hostenv import BUILD  # noqa: E402
 DB = f'{BUILD}/compile_commands.json'  # make -C src compile-commands VCC_UNITY=
+# --unity: the unity build's TUs (a VPRIV function is static there, with
+# every caller in the TU), from src/tools/compile-commands.py
+UNITY_DB_DIR = f'{WORK}/unity-db'
 BINARIES = ['vpp', 'vccd', 'vlink', 'vasm', 'virtest', 'viralloc', 'lextest']
 
 
@@ -158,7 +162,14 @@ def check(args, mapping):
     print('refactor: check passed')
 
 
-def files_under(paths):
+def files_under(paths, unity=False):
+    if unity:
+        os.makedirs(UNITY_DB_DIR, exist_ok=True)
+        must(['python3', f'{SRC}/tools/compile-commands.py', f'{UNITY_DB_DIR}/compile_commands.json', 'vcc'])
+        with open(f'{UNITY_DB_DIR}/compile_commands.json') as f:
+            db = json.load(f)
+        # every TU: the unity ones live in the build tree, not under PATH
+        return [e['file'] for e in db if e['file'].endswith('.cpp')]
     with open(DB) as f:
         db = json.load(f)
     roots = [os.path.abspath(p) for p in paths]
@@ -212,7 +223,8 @@ def rewrite_files(args, files, fixdir):
 
     def one(item):
         i, (path, extra) = item
-        cmd = [REWRITE, args.checks, '-p', BUILD, f'--export-fixes={fixdir}/{i}.yaml',
+        db = UNITY_DB_DIR if getattr(args, 'unity', False) else BUILD
+        cmd = [REWRITE, args.checks, '-p', db, f'--export-fixes={fixdir}/{i}.yaml',
                f'--header-filter={args.headers or ".*"}', *(args.rule_arg or []), *extra, path]
         return subprocess.run(cmd, capture_output=True, text=True).stdout
 
@@ -293,7 +305,7 @@ def tidy(args):
         sys.exit('refactor: the tree has uncommitted changes: commit or set them aside first')
     if not os.path.exists(DB):
         must(['make', '-C', SRC, 'compile-commands', 'VCC_UNITY='])
-    files = files_under(args.paths or [SRC])
+    files = files_under(args.paths or [SRC], getattr(args, 'unity', False))
     if not files:
         sys.exit('refactor: no file of compile_commands.json under ' + ' '.join(args.paths))
     if not args.no_check and not args.dry_run:
@@ -454,6 +466,7 @@ def main():
     w.add_argument('checks', metavar='rule')
     for p in (t, w):
         p.add_argument('paths', nargs='*')
+        p.add_argument('--unity', action='store_true', help='run over the unity build\'s TUs (VPRIV functions static, their callers in one TU); PATH is ignored')
         p.add_argument('--headers', help='edit only headers matching this regex (default: every header under src/)')
         p.add_argument('--options', help='CheckOptions as K=V,K=V')
         p.add_argument('--no-check', action='store_true')

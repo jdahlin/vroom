@@ -33,6 +33,7 @@
 #include <stdint.h>
 
 #include "common/buffer.h"
+#include "common/span.h"
 
 /* ---- 4: types ---- */
 enum {
@@ -321,6 +322,12 @@ typedef struct vir_function {
         scratch; /* per value: scratch for the running pass, undefined between passes */
     uint32_t
         valid; /* VIR_VALID_*: the analyses whose results in blk[] are current (vir_analyses_invalidate) */
+
+    /* the block_count elements at blocks */
+    auto blocks_range() const
+    {
+        return vspan(blocks, block_count);
+    }
 } vir_function;
 
 /* ---- a switch's cases (SPEC 6: extra[c] = n, then per case lo, hi, block; an i64 selector's
@@ -675,6 +682,12 @@ typedef struct vir_unit {
     void **heap;
     uint32_t heap_size,
         heap_capacity; /* what the unit owns, freed by vir_unit_free */
+
+    /* the symbol_count elements at symbols */
+    auto symbols_range() const
+    {
+        return vspan(symbols, symbol_count);
+    }
 } vir_unit;
 void vir_unit_init(vir_unit *u);
 void vir_unit_free(vir_unit *u);

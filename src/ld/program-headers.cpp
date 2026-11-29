@@ -166,9 +166,8 @@ VPRIV void ld_program_headers_create(struct ld_context *ctx)
 VPRIV void ld_program_headers_finish(struct ld_context *ctx)
 {
     uint64_t min = UINT64_MAX;
-    for (auto entry :
-         vspan(ctx->layout.output_sections.v, ctx->layout.output_sections.n)) {
-        ld_output_section *os = &ctx->script.sections.v[entry];
+    for (auto output_section : ctx->layout.output_sections) {
+        ld_output_section *os = &ctx->script.sections.v[output_section];
         if ((os->flags & SHF_ALLOC) && os->address < min)
             min = os->address;
     }
@@ -213,9 +212,8 @@ VPRIV void ld_program_headers_finish(struct ld_context *ctx)
         }
     }
     ctx->layout.program_headers.n = ctx->layout.program_header_sections.n = w;
-    for (auto entry :
-         vspan(ctx->layout.output_sections.v, ctx->layout.output_sections.n)) {
-        ld_output_section *os = &ctx->script.sections.v[entry];
+    for (auto output_section : ctx->layout.output_sections) {
+        ld_output_section *os = &ctx->script.sections.v[output_section];
         if (os->load_segment >= 0)
             os->load_segment = map[os->load_segment];
     }

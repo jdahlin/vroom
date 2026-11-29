@@ -172,6 +172,29 @@ class c_lowering
     owned_array<prioritized_initializer> prioritized_initializers;
     bool global_initializer(entity_index e, bool only_destroy);
     bool dynamic_initialization();
+    /* [basic.stc.thread]: a thread_local variable of namespace
+       or class scope that code may have to initialize is reached through
+       its thread wrapper _ZTW, which runs its initialization function
+       _ZTH first (static-storage.cpp) */
+    struct thread_symbols {
+        entity_index variable;
+        uint32_t wrapper, init;
+    };
+    owned_array<thread_symbols> thread_variables;
+    /* __tls_init and the calls it makes: the ordered ones' initializers
+       ([basic.start.dynamic]/7) */
+    uint32_t tls_init = 0;
+    owned_array<uint32_t> tls_calls;
+    bool needs_thread_wrapper(entity_index e) const;
+    size_t thread_entry(entity_index e, token_index at);
+    uint32_t thread_wrapper(entity_index e, token_index at);
+    uint32_t thread_symbol(entity_index e, const char *prefix,
+                           ast_qualified_type f, token_index at);
+    uint32_t call_void(uint32_t f);
+    uint32_t guarded_by_thread(uint32_t guard,
+                               const owned_array<uint32_t> &calls);
+    bool thread_initializer(entity_index e);
+    void thread_initialization();
     /* [basic.start.term], [abi:guards]: the run time's functions and
        __dso_handle, 0 until declared */
     uint32_t memset_function = 0;
@@ -180,8 +203,8 @@ class c_lowering
     owned_array<entity_index> guarded_entities;
     owned_array<uint32_t> guards;
     uint32_t cxa_atexit = 0, cxa_thread_atexit = 0, cxa_dynamic_cast = 0,
-             dso_handle = 0, guard_acquire = 0, guard_release = 0,
-             noop_coro_symbol = 0;
+             cxa_bad_cast = 0, dso_handle = 0, guard_acquire = 0,
+             guard_release = 0, noop_coro_symbol = 0;
     uint32_t runtime_call(uint32_t &slot, const char *name,
                           ast_qualified_type result,
                           const ast_qualified_type *parameters,
@@ -234,6 +257,12 @@ class c_lowering
     bool in_function = false;
     /* its symbol, for -g's static locals (0: none being lowered) */
     uint32_t defining_symbol = 0;
+    /* the body lowered has a call or throw that can throw */
+    bool body_may_throw = false;
+    /* [except.spec]/5, [except.terminate]/1.4: block of a function that
+       cannot throw, with a handler that calls std::terminate */
+    uint32_t terminating_body(uint32_t block_node, token_index at);
+    uint32_t terminate_function = 0;
     /* the complete object constructor or destructor's symbol (C1, D1) of
        each special member function, 0 until made; symbols has the base
        object one (C2, D2) */
@@ -470,8 +499,15 @@ class c_lowering
            whose function destroys the object when an exception unwinds past it ([except.ctor]/1);
            set to null where the lowering destroys the object itself; 0 if none */
         uint32_t guard = 0;
+        /* the named return variable, which is the result object: guard
+           (set whether or not exceptions are enabled) holds its address
+           until a return statement naming it clears it, and every other
+           way out of its scope destroys it */
+        bool in_result = false;
     };
     owned_array<scope_record> live;
+    void named_return_cleanup(entity_index e, token_index at,
+                              owned_array<uint32_t> &out);
     /* [except]: the exception run-time functions, 0 until declared; in a handler, the void *
        variable holding what __cxa_begin_catch returned; per destructor the function that
        destroys the object its guard points to */
@@ -480,11 +516,40 @@ class c_lowering
     uint32_t exception_symbol = 0;
     owned_array<entity_index> unwind_destructors;
     owned_array<uint32_t> unwind_functions;
+    /* (parallel to them: the function takes a base object destructor's
+       sub-VTT too) */
+    owned_array<uint8_t> unwind_with_vtt;
+    /* (parallel: the elements of the array destroyed, 0 for one object) */
+    owned_array<uint64_t> unwind_counts;
+    /* [except.ctor]/3 for an array part way through its initialization: the
+       guard of a pair, the first element and how many are built, which
+       partial_array_set stores before each element's initialization */
+    struct partial_array {
+        uint32_t pair = 0, guard = 0;
+        ast_qualified_type array{};
+    };
+    /* the unwind_counts value of that function */
+    static constexpr uint64_t counted_at_run_time = UINT64_MAX;
+    partial_array partial_array_cleanup(qualified_type element, token_index at,
+                                        owned_array<uint32_t> &declarations);
+    uint32_t partial_array_set(const partial_array &p, uint32_t first,
+                               uint32_t count);
+    uint32_t partial_unwind_function(entity_index destructor,
+                                     qualified_type element, token_index at);
+    uint32_t cleanup_body(uint32_t f, uint32_t g, uint32_t statement);
+    /* the member array whose array_loop is being lowered */
+    partial_array member_array;
     uint32_t throw_expression(const semantic_node &n);
     uint32_t exception_object(const semantic_node &n);
     uint32_t try_statement(const semantic_node &n);
     uint32_t unwind_function(entity_index destructor, qualified_type object,
-                             token_index at);
+                             token_index at, bool with_vtt = false);
+    /* void f(void **g) { if (*g) __cxa_guard_abort(*g); }, 0 until made */
+    uint32_t guard_abort_cleanup = 0;
+    uint32_t abort_guard(uint32_t guard_address, owned_array<uint32_t> &out);
+    uint32_t guard_base_with_vtt(uint32_t lvalue, qualified_type object,
+                                 entity_index destructor, uint32_t vtt,
+                                 token_index at, owned_array<uint32_t> &out);
     uint32_t guard_object(uint32_t symbol, qualified_type object,
                           entity_index destructor, token_index at,
                           owned_array<uint32_t> &out);
@@ -537,7 +602,8 @@ class c_lowering
     uint32_t each_element(uint32_t s, ast_qualified_type array,
                           ast_qualified_type element, uint64_t bound,
                           bool reverse, entity_index e, token_index at,
-                          const semantic_node *construct = nullptr);
+                          const semantic_node *construct = nullptr,
+                          qualified_type built_type = qualified_type());
 
     /* declaring every function's symbol, which uses none */
     bool declaring_symbols = false;
@@ -730,7 +796,8 @@ class c_lowering
        the node each of new_object or delete_object lowers */
     uint32_t element_loop(uint32_t first, ast_qualified_type object,
                           ast_qualified_type size, uint32_t count, bool reverse,
-                          uint32_t each);
+                          uint32_t each,
+                          qualified_type built_type = qualified_type());
     uint32_t held_value(uint32_t value, ast_qualified_type t,
                         owned_array<uint32_t> &items);
     uint32_t new_object(const semantic_node &n);
@@ -792,6 +859,14 @@ class c_lowering
        the reference it initializes (a declared variable's), not to the
        end of the full-expression */
     const semantic_node *extended_temporary = nullptr;
+    /* the same for the reference members an aggregate's braced list
+       initializes */
+    owned_array<const semantic_node *> extended_members;
+    bool take_extended(const semantic_node &n);
+    void extend_members(uint32_t list);
+    /* the prvalue whose temporary a reference binds, through the members
+       naming its subobjects */
+    const semantic_node *bound_temporary(uint32_t reference) const;
     /* [dcl.init.list]/6: the backing array of the std::initializer_list a
        variable is (or is bound to by reference): the array's initializer,
        0 if init makes none */
@@ -799,7 +874,6 @@ class c_lowering
     /* ... of a variable of static storage being initialized: its array
        has static storage too */
     const semantic_node *static_backing = nullptr;
-    owned_array<uint32_t> *kept_element_guards = nullptr;
     uint32_t reference_temporary_symbol(ast_qualified_type t, token_index at);
     uint32_t static_array(uint32_t n);
     /* [basic.stc.static]: the namespace-scope variable whose dynamic
@@ -918,7 +992,10 @@ class c_lowering
     uint32_t to_ptrdiff(uint32_t integer);
     uint32_t expression(uint32_t n);
     uint32_t read(uint32_t n);
+    /* whether discard's operand is a discarded-value expression as written */
+    bool materialize_discarded = false;
     uint32_t discard(uint32_t n);
+    uint32_t discard_written(uint32_t n);
     uint32_t object(uint32_t n);
     uint32_t member_access(const semantic_node &n, uint32_t object);
     uint32_t address_of(uint32_t lvalue, ast_qualified_type pointer);
@@ -1031,7 +1108,8 @@ class c_lowering
     uint32_t declaration(const semantic_node &n);
     /* a condition's value; a condition that declares has its
        declaration's statements appended to out, its variable live */
-    uint32_t condition(uint32_t n, owned_array<uint32_t> &out);
+    uint32_t condition(uint32_t n, owned_array<uint32_t> &out,
+                       bool in_block = true);
     uint32_t label(uint32_t identifier);
     bool function_definition(entity_index e);
     /* an inline function, a static one of a system header, or a member of

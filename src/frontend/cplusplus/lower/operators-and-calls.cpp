@@ -286,7 +286,9 @@ uint32_t c_lowering::assignment(const semantic_node &n)
 {
     uint32_t a = object(n.a);
     uint32_t b = 0;
-    if (a && n.c && node(n.b).kind == semantic_kind::initializer_list &&
+    /* (an array is not assignable: its list initializes it) */
+    bool initializes = n.c || record(n.type).kind == type_kind::array;
+    if (a && initializes && node(n.b).kind == semantic_kind::initializer_list &&
         piecewise_initializer(n.b)) {
         /* [class.base.init]/9: the member built where it is, its
            constructed elements never copied; the value, the object */
@@ -1050,38 +1052,26 @@ uint32_t c_lowering::call(const semantic_node &n)
                 return make(AST_NODE_COMMA, rtype, seq, result, 0, 0, 0);
             return result;
         }
-        /* [impl.clang] std::move, std::forward, std::as_const of a single
-           argument: fold to the argument itself (no function call emitted) */
+        /* [impl.clang] std::move, std::forward, std::addressof and the
+           other library builtins: the argument's object, no function call
+           emitted (the definition is not instantiated) */
         if (node(named).kind == semantic_kind::entity && n.count == 1 &&
-            n.category != value_category::prvalue) {
-            const entity &fn = analysis.entity_table[node(named).entity_a()];
-            entity_index enc = fn.enclosing;
-            if (enc &&
-                analysis.entity_table[enc].kind ==
-                    entity_kind::namespace_entity &&
-                analysis.entity_table[enc].enclosing == 0 && fn.name) {
-                owned_buffer ns_name, fn_name;
-                spelling(enc, ns_name);
-                spelling(node(named).entity_a(), fn_name);
-                if (ns_name.size() == 3 && !memcmp(ns_name.data(), "std", 3) &&
-                    ((fn_name.size() == 4 &&
-                      !memcmp(fn_name.data(), "move", 4)) ||
-                     (fn_name.size() == 7 &&
-                      !memcmp(fn_name.data(), "forward", 7)) ||
-                     (fn_name.size() == 8 &&
-                      !memcmp(fn_name.data(), "as_const", 8)))) {
-                    checked_span<const uint32_t> items =
-                        analysis.semantics.items(n.first);
-                    uint32_t arg = expression(items[0]);
-                    if (!arg)
-                        return 0;
-                    ast_qualified_type rtype = type(n.type, n.at);
-                    ast_qualified_type want = pointer_to(rtype);
-                    if (type_of(arg) != want)
-                        arg = cast(arg, want, AST_CAST_POINTER_TO_POINTER);
-                    return dereference(arg, rtype);
-                }
-            }
+            analysis.cxx_library_builtin(node(named).entity_a())) {
+            checked_span<const uint32_t> items =
+                analysis.semantics.items(n.first);
+            uint32_t arg = expression(items[0]);
+            if (!arg)
+                return 0;
+            ast_qualified_type rtype = type(n.type, n.at);
+            ast_qualified_type want = pointer_to(rtype);
+            /* (addressof: the address is the value) */
+            if (n.category == value_category::prvalue)
+                want = rtype;
+            if (type_of(arg) != want)
+                arg = cast(arg, want, AST_CAST_POINTER_TO_POINTER);
+            if (n.category == value_category::prvalue)
+                return arg;
+            return dereference(arg, rtype);
         }
         /* [impl.clang] constant-fold __builtin_sqrt / __builtin_ceill on
            floating-point literals (no libm call emitted).  Only the
@@ -1235,6 +1225,8 @@ uint32_t c_lowering::call(const semantic_node &n)
         if (!made)
             made = forwarded_call(n.a, t, arguments);
         if (!made) {
+            if (!record(function_type).non_throwing)
+                body_may_throw = true;
             made =
                 make(AST_NODE_CALL, t, callee,
                      ast_builder_list(c, arguments.data(), count), count, 0, 0);

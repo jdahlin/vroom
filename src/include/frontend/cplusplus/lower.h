@@ -25,6 +25,13 @@ struct lowering_failure {
     /* ... and the construct's form, when the subclause alone is too general
        (unsupported_construct::detail), "" if none */
     const char *detail = "";
+    /* a refusal because a declaration not analysed holds a name
+       (unsupported_construct::holder): what that declaration was refused
+       for, the root cause; cause_subclause "" if none */
+    token_index cause_at = 0;
+    const char *cause_subclause = "", *cause_detail = "";
+    const char *cause_file = "";
+    uint32_t cause_line = 0;
     /* a declaration kept as tokens: where the parse stopped and what it
        expected there (parser::unparsed_reason), at 0 if not known */
     token_index parse_at = 0;

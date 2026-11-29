@@ -2753,7 +2753,16 @@ bool semantic_analysis::makes_no_effect(uint32_t n) const
                 return false;
         return true;
     case semantic_kind::conversion:
+    case semantic_kind::bind_reference:
         return makes_no_effect(x.a);
+    case semantic_kind::call: {
+        /* [forward]: std::forward, std::move and the other library
+           builtins only name their argument */
+        const semantic_node &callee = semantics[x.a];
+        return !x.b && x.count == 1 && callee.kind == semantic_kind::entity &&
+               cxx_library_builtin(callee.entity_a()) &&
+               makes_no_effect(semantics.items(x.first)[0]);
+    }
     default:
         return false;
     }

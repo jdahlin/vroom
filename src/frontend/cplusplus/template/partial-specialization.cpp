@@ -612,7 +612,7 @@ analysis_result semantic_analysis::class_specialization_definition(
                     analysis_result judged = template_constraints_satisfied(
                         template_ref::at(function_templates.size() - 1), d,
                         satisfied);
-                    function_templates.resize(function_templates.size() - 1);
+                    function_templates.truncate(function_templates.size() - 1);
                     if (judged != analysis_result::well_formed)
                         return judged;
                     if (!satisfied)

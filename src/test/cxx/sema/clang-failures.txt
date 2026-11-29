@@ -1,8 +1,6 @@
 # failures of bench/cxx-sema.py on clang's C++ tests that are known (xfail): KIND TEST OPTIONS: reason.
 # --check fails on a failure not listed here and on a listed one that passes now: fix it, then
 # `bench/cxx-sema.py --bless` in the same commit.  Never add a line to hide a regression.
-claims CXX/dcl.dcl/dcl.spec/dcl.type/dcl.spec.auto/p2-1z.cpp -std=c++1z: the declaration before 17:2: `b` is no `::vcc_claim::function<int()>`: static assertion failed due to requirement '__is_same(double (), int ())'
-claims CXX/dcl.dcl/dcl.spec/dcl.type/dcl.spec.auto/p2-1z.cpp -std=c++1z: the declaration before 9:2: `a` is no `::vcc_claim::function<int()>`: static assertion failed due to requirement '__is_same(void (), int ())'
 claims SemaCXX/constant-expression-cxx2b.cpp -std=c++20 -Wno-c++23-extensions: the declaration before 148:28: `m` is no `int`: static assertion failed due to requirement '__is_same(const int, int)'
 claims SemaCXX/constant-expression-cxx2b.cpp -std=c++23 -Wpre-c++23-compat: the declaration before 148:28: `m` is no `int`: static assertion failed due to requirement '__is_same(const int, int)'
 claims SemaCXX/nullability.cpp -std=c++11 -Wno-nullability-declspec -Wnullable-to-nonnull-conversion -I./Inputs: the declaration before 39:55: `nonnull_int_ptr_3` is no `decltype(nullptr)`: static assertion failed due to requirement '__is_same(int, std::nullptr_t)'
@@ -12,8 +10,6 @@ claims SemaCXX/pass-object-size.cpp -std=c++11: the declaration before 129:66: `
 claims SemaCXX/pass-object-size.cpp -std=c++11: the declaration before 4:61: `Foo` is no `::vcc_claim::function<int(::vcc_claim::pointer_to<void>)>`: static assertion failed due to requirement '__is_same(int (void *), int (void *))'
 claims SemaCXX/pass-object-size.cpp -std=c++11: the declaration before 6:64: `OvlFoo` is no `::vcc_claim::function<int(::vcc_claim::pointer_to<void>)>`: static assertion failed due to requirement '__is_same(int (void *), int (void *))'
 claims SemaCXX/pass-object-size.cpp -std=c++11: the declaration before 95:69: `ObjSize` is no `::vcc_claim::function<void(int, ::vcc_claim::pointer_to<void>)>`: static assertion failed due to requirement '__is_same(void (int, void *), void (int, void *))'
-claims SemaCXX/warn-unused-value.cpp -Wunused-value -std=c++17: the declaration before 178:2: `b` is no `::vcc_claim::function<int()>`: static assertion failed due to requirement '__is_same(double (), int ())'
-claims SemaCXX/warn-unused-value.cpp -std=gnu++17 -Wunused-value: the declaration before 178:2: `b` is no `::vcc_claim::function<int()>`: static assertion failed due to requirement '__is_same(double (), int ())'
 layout CXX/special/class.ctor/p5-0x.cpp -std=c++11 -Wno-deprecated-builtins -Wno-defaulted-function-deleted: 11: layout of `Friend`: sizeof, dsize, align (1, 0, 1), clang (1, 1, 1)
 layout CXX/special/class.ctor/p5-0x.cpp -std=c++11 -Wno-deprecated-builtins -Wno-defaulted-function-deleted: 199: layout of `Trivial3`: sizeof, dsize, align (1, 0, 1), clang (1, 1, 1)
 layout SemaCXX/address-packed.cpp -std=c++11: 119: layout of `S2`: sizeof, dsize, align (8, 8, 1), clang (8, 8, 8)
@@ -257,7 +253,6 @@ lookup CXX/drs/cwg5xx.cpp -std=c++20 -pedantic-errors: 620:41: `n` finds the var
 lookup CXX/drs/cwg5xx.cpp -std=c++23 -pedantic-errors: 620:41: `n` finds the variable declared at 616:8, clang the one at 618:36
 lookup CXX/drs/cwg5xx.cpp -std=c++2c -pedantic-errors: 620:41: `n` finds the variable declared at 616:8, clang the one at 618:36
 lookup CXX/drs/cwg5xx.cpp -std=c++98 -pedantic-errors: 620:41: `n` finds the variable declared at 616:8, clang the one at 618:36
-lookup CXX/temp/temp.decls/temp.fct/temp.func.order/p6.cpp -std=c++20: 21:3: `f` finds the function declared at 17:6, clang the one at 18:21
 lookup SemaCXX/builtin-operator-new-delete.cpp -std=c++03: 153:3: `__builtin_operator_new` finds the function declared at 32:7, clang the one at 70:3
 lookup SemaCXX/builtin-operator-new-delete.cpp -std=c++11: 153:3: `__builtin_operator_new` finds the function declared at 32:7, clang the one at 70:3
 lookup SemaCXX/builtin-operator-new-delete.cpp -std=c++1z: 100:3: `__builtin_operator_delete` finds the function declared at 57:6, clang the one at 72:3
@@ -505,7 +500,7 @@ verdict CXX/class/class.init/class.copy.elision/p3.cpp -std=c++11: ill-formed fo
 verdict CXX/class/class.init/class.copy.elision/p3.cpp -std=c++20: ill-formed for us, accepted by clang: line 432 (1 declarations)
 verdict CXX/class/class.init/class.copy.elision/p3.cpp -std=c++23: ill-formed for us, accepted by clang: line 432 (1 declarations)
 verdict CXX/dcl.dcl/dcl.spec/dcl.constexpr/p4.cpp -std=c++20 -DCXX14 -DCXX2A: ill-formed for us, accepted by clang: line 146 (1 declarations)
-verdict CXX/dcl.dcl/dcl.spec/dcl.type/dcl.spec.auto/p2-1z.cpp -std=c++1z: ill-formed for us, accepted by clang: line 10 (3 declarations)
+verdict CXX/dcl.dcl/dcl.spec/dcl.type/dcl.spec.auto/p2-1z.cpp -std=c++1z: ill-formed for us, accepted by clang: line 47 (1 declarations)
 verdict CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.class.deduct/p1.cpp -std=c++1z: ill-formed for us, accepted by clang: line 8 (2 declarations)
 verdict CXX/dcl.decl/dcl.init/dcl.init.aggr/p7.cpp -Wno-uninitialized -std=c++1y: ill-formed for us, accepted by clang: line 21 (1 declarations)
 verdict CXX/dcl.decl/dcl.init/dcl.init.general/p16-cxx20.cpp -std=c++20: ill-formed for us, accepted by clang: line 90 (2 declarations)
@@ -608,8 +603,8 @@ verdict SemaCXX/cxx2a-initializer-aggregates.cpp -std=c++20 -Wmissing-field-init
 verdict SemaCXX/cxx2a-initializer-aggregates.cpp -std=c++20 -Wno-c99-designator -Werror=reorder-init-list -Wno-initializer-overrides: ill-formed for us, accepted by clang: line 113 (1 declarations)
 verdict SemaCXX/cxx2a-initializer-aggregates.cpp -std=c++20 -Wno-c99-designator -Wno-reorder-init-list -Werror=initializer-overrides: ill-formed for us, accepted by clang: line 113 (1 declarations)
 verdict SemaCXX/cxx2a-initializer-aggregates.cpp -std=c++20 -Wno-c99-designator -Wno-reorder-init-list -Wno-initializer-overrides: ill-formed for us, accepted by clang: line 113 (1 declarations)
-verdict SemaCXX/cxx2b-consteval-propagate.cpp -std=c++2a -Wno-unused-value: ill-formed for us, accepted by clang: line 9 (6 declarations)
-verdict SemaCXX/cxx2b-consteval-propagate.cpp -std=c++2b -Wno-unused-value: ill-formed for us, accepted by clang: line 9 (6 declarations)
+verdict SemaCXX/cxx2b-consteval-propagate.cpp -std=c++2a -Wno-unused-value: ill-formed for us, accepted by clang: line 9 (8 declarations)
+verdict SemaCXX/cxx2b-consteval-propagate.cpp -std=c++2b -Wno-unused-value: ill-formed for us, accepted by clang: line 9 (11 declarations)
 verdict SemaCXX/cxx2c-pack-indexing.cpp -std=c++2c: ill-formed for us, accepted by clang: line 33 (5 declarations)
 verdict SemaCXX/deduced-return-type-cxx14.cpp -std=c++23 -DDELAYED_TEMPLATE_PARSING: ill-formed for us, accepted by clang: line 154 (1 declarations)
 verdict SemaCXX/deduced-return-type-cxx14.cpp -std=c++23: ill-formed for us, accepted by clang: line 154 (1 declarations)
@@ -629,7 +624,6 @@ verdict SemaCXX/source_location.cpp -std=c++1z: ill-formed for us, accepted by c
 verdict SemaCXX/source_location.cpp -std=c++2a -DUSE_CONSTEVAL: ill-formed for us, accepted by clang: line 911 (2 declarations)
 verdict SemaCXX/source_location.cpp -std=c++2a -fms-extensions -DMS -DUSE_CONSTEVAL -fms-compatibility: ill-formed for us, accepted by clang: line 911 (2 declarations)
 verdict SemaCXX/source_location.cpp -std=c++2b -DUSE_CONSTEVAL -DPAREN_INIT: ill-formed for us, accepted by clang: line 911 (2 declarations)
-verdict SemaCXX/trailing-return-0x.cpp -std=c++11: ill-formed for us, accepted by clang: line 101 (1 declarations)
 verdict SemaCXX/type-traits.cpp -std=gnu++11 -Wno-deprecated-builtins -Wno-defaulted-function-deleted -Wno-c++17-extensions: ill-formed for us, accepted by clang: line 4619 (2 declarations)
 verdict SemaCXX/type-traits.cpp -std=gnu++14 -Wno-deprecated-builtins -Wno-defaulted-function-deleted -Wno-c++17-extensions: ill-formed for us, accepted by clang: line 4619 (2 declarations)
 verdict SemaCXX/type-traits.cpp -std=gnu++17 -Wno-deprecated-builtins -Wno-defaulted-function-deleted: ill-formed for us, accepted by clang: line 4619 (2 declarations)
@@ -642,12 +636,9 @@ verdict SemaCXX/unavailable_aligned_allocation.cpp -std=c++1z -DWATCHOS: ill-for
 verdict SemaCXX/unavailable_aligned_allocation.cpp -std=c++1z -DZOS: ill-formed for us, accepted by clang: line 172 (1 declarations)
 verdict SemaCXX/vector-shuffle.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 7 (1 declarations)
 verdict SemaCXX/warn-loop-analysis.cpp -std=c++17: ill-formed for us, accepted by clang: line 44 (1 declarations)
-verdict SemaCXX/warn-unused-value.cpp -Wunused-value -std=c++17: ill-formed for us, accepted by clang: line 173 (1 declarations)
-verdict SemaCXX/warn-unused-value.cpp -std=gnu++17 -Wunused-value: ill-formed for us, accepted by clang: line 173 (1 declarations)
 verdict SemaTemplate/concepts-out-of-line-def.cpp -std=c++20 -Wno-c++26-extensions: ill-formed for us, accepted by clang: line 702 (1 declarations)
 verdict SemaTemplate/concepts-out-of-line-def.cpp -std=c++2c -Wno-c++26-extensions: ill-formed for us, accepted by clang: line 702 (1 declarations)
 verdict SemaTemplate/concepts-recursive-inst.cpp -std=c++20 -isystem /usr/lib/llvm-23/lib/clang/23/include: ill-formed for us, accepted by clang: line 303 (1 declarations)
-verdict SemaTemplate/deduction-guide.cpp -std=c++2a: ill-formed for us, accepted by clang: line 566 (1 declarations)
 verdict SemaTemplate/deduction.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 520 (2 declarations)
 verdict SemaTemplate/instantiate-member-template.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 255 (1 declarations)
 verdict SemaTemplate/nested-deduction-guides.cpp -std=c++17: ill-formed for us, accepted by clang: line 83 (2 declarations)

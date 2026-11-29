@@ -184,7 +184,7 @@ VPRIV const char *virbuild_tail_call_reason(codegen_context *e,
 
     while (ch) {
         ch = false;
-        for (const auto &block : vspan(f->blocks, f->block_count))
+        for (const auto &block : f->blocks_range())
             for (uint32_t i = block.first; i < block.first + block.insn_count;
                  i++) {
                 vir_insn x = f->insns[i];

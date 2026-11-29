@@ -11,7 +11,7 @@ static bool ld_output_section_is_discardable(ld_output_section *os)
         return true;
     if (os->uses_symbols || os->used_in_expression)
         return false;
-    for (auto &command : vspan(os->commands.v, os->commands.n)) {
+    for (auto &command : os->commands) {
         ld_command *cm = &command;
         if (cm->kind == LD_COMMAND_ASSIGNMENT) {
             if (cm->assignment->symbol != LD_NONE && !cm->assignment->defined &&

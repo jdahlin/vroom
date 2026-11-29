@@ -1,0 +1,1 @@
+cxx_static_assert_failed.cpp:3:15: error: static assertion failed: int is two bytes ([dcl.pre])

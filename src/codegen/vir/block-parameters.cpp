@@ -32,7 +32,7 @@ VPRIV bool virbuild_parameters_trivial_remove(codegen_context *e)
     uint32_t np = V->insn_count, nedge = 0, nw = 0;
     bool any = false;
 
-    for (auto entry : vspan(V->block_order, V->block_order_count)) {
+    for (auto entry : V->block_order_range()) {
         virbuild_preir_block *k = &V->blocks[entry];
 
         for (uint32_t p = k->first_parameter; p; p = V->insns[p].next)
@@ -185,7 +185,7 @@ VPRIV void virbuild_parameters_dead_remove(codegen_context *e)
             virbuild_parameter_live_mark(V, stk, &n,
                                          V->extra[V->insns[p].insn.b + j]);
     }
-    for (auto entry : vspan(V->block_order, V->block_order_count)) {
+    for (auto entry : V->block_order_range()) {
         virbuild_preir_block *k = &V->blocks[entry];
 
         for (uint32_t p = k->first_parameter; p; p = V->insns[p].next)

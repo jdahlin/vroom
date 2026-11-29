@@ -46,11 +46,16 @@ analysis_result semantic_analysis::function_this(token_index t,
        again, away from the member function the lambda-expression is in,
        whose this it names ([expr.prim.this]/2); in an unevaluated operand
        (decltype(f(this))) only its type matters */
-    if (!e && unevaluated && specializing_lambda_this.unqualified()) {
+    qualified_type unbound = specializing_lambda_this;
+    if (in_declarator_with_this())
+        unbound = declarator_this;
+    if (!e && unevaluated && unbound.unqualified()) {
         m = expression_meaning();
         m.category = value_category::prvalue;
-        m.type = specializing_lambda_this;
+        m.type = unbound;
         m.evaluation = constness::not_constant;
+        /* never evaluated: a leaf that only has the type */
+        m.node = expression_node(semantic_kind::constant, m, t, 0);
         return analysis_result::well_formed;
     }
     if (!e) {
@@ -416,7 +421,8 @@ analysis_result semantic_analysis::implicit_member_access(token_index at,
         m = object;
         return analysis_result::well_formed;
     }
-    if (!function_state.this_entity || !of_current) {
+    if ((!function_state.this_entity && !in_declarator_with_this()) ||
+        !of_current) {
         /* [class.static.mfct]/1: an overload set containing both non-static
            and static member functions can still be called without `this`
            (overload resolution selects the static overloads) */
@@ -438,6 +444,17 @@ analysis_result semantic_analysis::implicit_member_access(token_index at,
                 return analysis_result::well_formed;
             }
         }
+        /* [over.call.func]/3: without this "a contrived object" is the
+           implied one, and a non-static member selected with it makes the
+           call ill-formed */
+        if (declarator_static_member && unevaluated && of_current &&
+            entity_table[e].kind == entity_kind::function)
+            return ill_formed_at_token(at,
+                                       "a non-static member function shall "
+                                       "not be called without an object in "
+                                       "the declaration of a static member "
+                                       "function",
+                                       "over.call.func");
         /* in a static member function, or a member function unevaluated */
         return not_supported_because(
             current_declaration, "expr.prim.id",
@@ -522,10 +539,10 @@ analysis_result semantic_analysis::member_object(SyntaxRef n, bool arrow,
                 return not_supported_because(
                     n, "ext.clang",
                     "member access through a pointer to a vector type");
-            return ill_formed(n,
-                              "the first expression of -> shall be a "
-                              "pointer to a class",
-                              "expr.ref");
+            return ill_formed_at_token(n[1].token(),
+                                       "the first expression of -> shall be a "
+                                       "pointer to a class",
+                                       "expr.ref");
         }
         m.type = pointer.operand;
         m.category = value_category::lvalue;
@@ -629,10 +646,10 @@ analysis_result semantic_analysis::member_reference(SyntaxRef n,
             return not_supported_because(
                 n, "expr.ref",
                 "member access on an operand of an unhandled type");
-        return ill_formed(n,
-                          "the object expression of a class member access "
-                          "shall be of class type",
-                          "expr.ref");
+        return ill_formed_at_token(n[1].token(),
+                                   "the object expression of a class member "
+                                   "access shall be of class type",
+                                   "expr.ref");
     }
     entity_index c = object.entity;
     /* [temp.inst]/2: a specialization named only is defined here; one
@@ -660,13 +677,20 @@ analysis_result semantic_analysis::member_reference(SyntaxRef n,
             n, "temp.inst",
             "member access on a class whose instantiation failed",
             instantiations[entity_table[c].instantiation].failure);
-    if (!entity_table[c].details().size && entity_table[c].defined)
+    /* [expr.ref]/4: "unless the class member access appears in the
+       definition of that class": after this in a member's declarator
+       ([expr.prim.this]/2) the members declared so far are found */
+    bool declarator_of_class =
+        !entity_table[c].details().size && entity_table[c].defined &&
+        in_declarator_with_this() && c == function_state.this_class;
+    if (!entity_table[c].details().size && entity_table[c].defined &&
+        !declarator_of_class)
         /* [expr.ref]/4: in the definition of the class, a complete-class
            context ([class.mem]/6) whose layout is not known yet */
         return not_supported_because(
             n, "expr.ref",
             "a member access of the class being defined before its layout");
-    if (!entity_table[c].details().size)
+    if (!entity_table[c].details().size && !declarator_of_class)
         return ill_formed(n,
                           "the class type shall be complete unless the class "
                           "member access appears in the definition of that "

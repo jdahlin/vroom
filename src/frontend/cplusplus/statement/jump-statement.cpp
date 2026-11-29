@@ -136,6 +136,15 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
         argument_named = true;
     qualified_type returns = function_state.returns;
     bool returns_void = fundamental_of(returns) == fundamental_type::void_;
+    /* [stmt.if]/2, [dcl.spec.auto]: a discarded return statement neither
+       deduces nor, where the type is not deduced yet, is checked against
+       it */
+    if (function_state.deducing && function_state.discarded) {
+        expression_meaning dropped;
+        if (n.size() != 3 || n[1].is(syntax_kind::braced_init_list))
+            return analysis_result::well_formed;
+        return expression(n[1], dropped);
+    }
     if (function_state.deducing && n.size() == 2) {
         /* [dcl.type.auto.deduct]/2: "If the return statement has no
            operand, then E is void()" */

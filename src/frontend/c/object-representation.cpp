@@ -64,7 +64,7 @@ static bool cc_bit_cast_type_is_eligible(cc *c, ast_qualified_type t,
         return cc_bit_cast_type_is_eligible(c, AST_TYPE(c, t)->base, depth + 1);
     if (k == AST_TYPE_STRUCT) {
         const tag *g = &c->tags[AST_TYPE(c, t)->aux];
-        for (const auto &entry : vspan(g->f, g->nfield))
+        for (const auto &entry : g->fields_range())
             if (!cc_bit_cast_type_is_eligible(c, entry.ty, depth + 1))
                 return false;
     }
@@ -806,7 +806,7 @@ static bool cc_bit_cast_check(cc_bit_cast_state *state, cc *c, uint32_t n,
     }
     if (k == AST_TYPE_STRUCT) {
         const tag *g = &c->tags[AST_TYPE(c, t)->aux];
-        for (const auto &entry : vspan(g->f, g->nfield)) {
+        for (const auto &entry : g->fields_range()) {
             const field *f = &entry;
             if (f->bitfield && !f->name)
                 continue;

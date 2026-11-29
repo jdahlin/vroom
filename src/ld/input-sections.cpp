@@ -129,8 +129,8 @@ VPRIV void ld_gnu_property_drop(struct ld_context *ctx)
     }
     if (property_mask)
         return;
-    for (auto entry : vspan(ctx->inputs.objects.v, ctx->inputs.objects.n)) {
-        ld_object *o = entry;
+    for (auto object : ctx->inputs.objects) {
+        ld_object *o = object;
 
         for (uint32_t s = 0; o->file_bytes && s < o->section_header_count; s++)
             if (o->section_headers[s].sh_type == SHT_NOTE &&

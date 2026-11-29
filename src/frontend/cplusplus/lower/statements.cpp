@@ -98,6 +98,35 @@ void c_lowering::initialized_declaration(const semantic_node &n,
     declaring = outer_declaring;
 }
 
+/* [class.copy.elision]/1.1 elides the copy of a return only: leaving the
+   variable's scope otherwise destroys it ([stmt.jump]/2, [except.ctor]/1) */
+void c_lowering::named_return_cleanup(entity_index e, token_index at,
+                                      owned_array<uint32_t> &out)
+{
+    const entity &x = analysis.entity_table[e];
+    qualified_type element;
+    entity_index destructor = element_destructor(x.type, element);
+    if (element_count(x.type, element))
+        return;
+    ast_qualified_type vp = pointer_to(void_type), t = type(x.type, at);
+    scope_record r;
+    r.kind = scope_record::object;
+    r.object_type = x.type;
+    r.owner = e;
+    r.in_result = true;
+    r.guard = c_local(c, vp);
+    if (ast_builder_exceptions_enabled(c)) {
+        uint32_t f = unwind_function(destructor, x.type, at);
+        if (!f)
+            return;
+        ast_builder_symbol_cleanup(c, r.guard, f);
+    }
+    out.append(c_declare(c, r.guard,
+                         cast(address_of(result_node(t), pointer_to(t)), vp,
+                              AST_CAST_POINTER_TO_POINTER)));
+    live.append(r);
+}
+
 void c_lowering::initialized_variable(const semantic_node &n,
                                       owned_array<uint32_t> &out)
 {
@@ -109,12 +138,11 @@ void c_lowering::initialized_variable(const semantic_node &n,
         /* [class.temporary]/6: "The temporary object to which the
            reference is bound ... persists for the lifetime of the
            reference" (through the base subobjects it names) */
-        const semantic_node *root = &node(node(n.b).a);
-        while (root->kind == semantic_kind::member &&
-               !is_glvalue(node(root->a)))
-            root = &node(root->a);
-        extended_temporary = root;
+        extended_temporary = bound_temporary(n.b);
     }
+    extended_members.clear();
+    if (n.b && x.automatic)
+        extend_members(n.b);
     if (n.b && x.automatic) {
         /* [dcl.init.list]/6: the backing array lives as long as the
            initializer_list object */
@@ -158,13 +186,15 @@ void c_lowering::initialized_variable(const semantic_node &n,
         out.append(c_declare(c, s));
         out.append(c_statement(c, made));
     }
+    if (destructor && e == named_return && named_return)
+        named_return_cleanup(e, n.at, out);
     if (destructor && e != named_return) {
         scope_record r;
         r.kind = scope_record::object;
         r.symbol = symbol(e, n.at);
         r.object_type = x.type;
         r.owner = e;
-        if (x.automatic && element_count(x.type, object) == 0)
+        if (x.automatic)
             r.guard = guard_object(r.symbol, x.type, destructor, n.at, out);
         live.append(r);
     }
@@ -217,7 +247,7 @@ uint32_t c_lowering::loop(uint32_t cond_node, uint32_t step_node,
     if (!declares) {
         uint32_t cond = 0, step = 0;
         if (cond_node) {
-            cond = condition(cond_node, no_statements);
+            cond = condition(cond_node, no_statements, false);
             if (!cond)
                 return 0;
         }
@@ -279,9 +309,10 @@ bool c_lowering::static_lvalue(uint32_t n) const
         const entity &e = analysis.entity_table[x.entity_a()];
         if (is_reference(e.type))
             return false;
+        /* (a thread's object has no address the linker resolves) */
         return e.kind == entity_kind::function ||
                (e.kind == entity_kind::variable && !e.automatic &&
-                !e.nonstatic_member);
+                !e.nonstatic_member && !e.c11_thread_local);
     }
     case semantic_kind::member:
         return static_lvalue(x.a);
@@ -423,6 +454,17 @@ bool c_lowering::needs_run_time(uint32_t n) const
     default:
         break;
     }
+    if (x.kind == semantic_kind::address ||
+        x.kind == semantic_kind::bind_reference) {
+        /* [basic.stc.thread]: a thread's object (or a member of it) has its
+           address at run time */
+        uint32_t object = x.a;
+        while (node(object).kind == semantic_kind::member)
+            object = node(object).a;
+        if (node(object).kind == semantic_kind::entity &&
+            analysis.entity_table[node(object).entity_a()].c11_thread_local)
+            return true;
+    }
     if (x.kind == semantic_kind::entity || x.kind == semantic_kind::member ||
         x.kind == semantic_kind::member_pointer)
         return false;
@@ -544,16 +586,35 @@ uint32_t c_lowering::declaration(const semantic_node &n)
 /* [stmt.pre]/4: a condition that declares is that declaration (its
    initializer a full-expression, its variable live in the statement),
    then the variable's value as the condition */
-uint32_t c_lowering::condition(uint32_t n, owned_array<uint32_t> &out)
+uint32_t c_lowering::condition(uint32_t n, owned_array<uint32_t> &out,
+                               bool in_block)
 {
     const semantic_node &x = node(n);
     if (x.kind == semantic_kind::condition_declaration) {
         declaration_items(node(x.a), out);
         n = x.b;
     }
-    uint32_t value = full_value(n, false);
+    if (!in_block) {
+        uint32_t whole = full_value(n, false);
+        if (!whole)
+            return 0;
+        return truth(whole);
+    }
+    /* (in out's block, where the temporaries' unwinding guards go
+       ([except.ctor]/1): the value held, then the temporaries destroyed) */
+    owned_array<uint32_t> after;
+    uint32_t value = full_expression(n, false, out, after, true);
     if (!value)
         return 0;
+    if (!after.empty()) {
+        ast_qualified_type held_type =
+            AST_QUALIFIED_TYPE_UNQUALIFIED(type_of(value));
+        uint32_t held = c_local(c, held_type);
+        out.append(c_declare(c, held, value));
+        for (uint32_t a : after)
+            out.append(a);
+        value = c_variable(c, held, held_type);
+    }
     return truth(value);
 }
 
@@ -785,7 +846,27 @@ uint32_t c_lowering::array_loop(const semantic_node &n)
     uint32_t i = c_local(c, index_type);
     uint32_t enclosing = array_index_symbol;
     array_index_symbol = i;
+    partial_array elements = member_array;
+    member_array = partial_array();
+    uint32_t built = 0;
+    if (elements.guard) {
+        /* the elements before this one are built */
+        const semantic_node &each = node(node(n.a).a);
+        uint32_t lvalue = expression(each.a);
+        if (!lvalue)
+            return 0;
+        ast_qualified_type pointer = pointer_to(type(each.type, each.at));
+        uint32_t first = make(
+            AST_NODE_BINARY, pointer, address_of(lvalue, pointer),
+            to_ptrdiff(c_variable(c, i, index_type)), 0, LEX_TOKEN_MINUS, 0);
+        built = c_statement(c, partial_array_set(elements, first,
+                                                 c_variable(c, i, index_type)));
+    }
     uint32_t body = statement(n.a);
+    if (built && body) {
+        uint32_t both[2] = {built, body};
+        body = block(both, 2);
+    }
     array_index_symbol = enclosing;
     if (!body)
         return 0;
@@ -819,7 +900,9 @@ uint32_t c_lowering::statement(uint32_t index)
                variant 3) */
             return c_statement(c, 0);
         owned_array<uint32_t> items, after;
+        materialize_discarded = n.c != 0;
         uint32_t e = full_expression(n.a, true, items, after, true);
+        materialize_discarded = false;
         if (!e)
             return 0;
         if (items.empty() && after.empty())
@@ -850,6 +933,12 @@ uint32_t c_lowering::statement(uint32_t index)
     }
     case semantic_kind::if_statement:
     case semantic_kind::switch_statement: {
+        /* if consteval: at run time only the other substatement */
+        if (n.kind == semantic_kind::if_statement && n.op == 2) {
+            if (n.c)
+                return statement(n.c);
+            return c_statement(c, 0);
+        }
         /* [stmt.if]/3, [stmt.switch]/7: an init-statement is the statement
            before the if or switch, in a block around both; a condition
            that declares likewise ([stmt.select]: its scope is the
@@ -1085,6 +1174,10 @@ uint32_t c_lowering::statement(uint32_t index)
         }
         for (uint32_t a : after)
             items.append(a);
+        if (n.a && named_return && returned_variable(n.a) == named_return)
+            for (const scope_record &r : live)
+                if (r.in_result)
+                    items.append(c_statement(c, guard_clear(r.guard)));
         destroy(0, items, n.at);
         items.append(ast_builder_node(c, AST_NODE_RETURN, void_type, result, 0,
                                       0, 0, 0));

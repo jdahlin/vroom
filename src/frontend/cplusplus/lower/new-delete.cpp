@@ -65,7 +65,8 @@ uint32_t c_lowering::new_object(const semantic_node &n)
 
 uint32_t c_lowering::element_loop(uint32_t first, ast_qualified_type object,
                                   ast_qualified_type size, uint32_t count,
-                                  bool reverse, uint32_t each)
+                                  bool reverse, uint32_t each,
+                                  qualified_type built_type)
 {
     ast_qualified_type pointer = pointer_to(object);
     uint32_t i = c_local(c, size);
@@ -73,20 +74,54 @@ uint32_t c_lowering::element_loop(uint32_t first, ast_qualified_type object,
     auto index = [&] { return c_variable(c, i, size); };
     auto counted = [&] { return c_variable(c, count, size); };
     allocation bound(*this, element, pointer, count_symbol);
+    /* [class.temporary]/4: a default argument's temporaries are destroyed
+       "before the construction of the next array element" (no unwinding
+       guards inside the loop yet) */
+    bool guarded = temporaries_in_block;
+    collection own = collect(false);
     uint32_t done = expression(each);
+    owned_array<uint32_t> own_before, after;
+    collected(own, own_before, after);
     if (!done)
         return 0;
     uint32_t at_index =
         make(AST_NODE_INDEX, object, c_variable(c, first, pointer),
              to_ptrdiff(index()), 0, 0, AST_NODE_FLAG_LVALUE);
-    uint32_t body_items[2] = {
+    partial_array built;
+    if (built_type != qualified_type() && guarded)
+        built = partial_array_cleanup(built_type, token_index(), temporaries);
+    owned_array<uint32_t> body_items;
+    body_items.append(
         c_statement(c, assign(pointer, c_variable(c, element, pointer),
-                              address_of(at_index, pointer))),
-        c_statement(c, done)};
-    uint32_t items[3] = {
-        c_declare(c, i), c_declare(c, element),
-        counted_loop(i, size, counted(), reverse, block(body_items, 2))};
-    return block(items, 3);
+                              address_of(at_index, pointer))));
+    if (built.guard) {
+        /* counted in innermost elements, as the elements of an array of
+           arrays are destroyed */
+        qualified_type innermost;
+        element_destructor(built_type, innermost);
+        uint64_t each_holds = element_count(built_type, innermost);
+        uint32_t built_before = to_ptrdiff(index());
+        if (each_holds)
+            built_before = make(
+                AST_NODE_BINARY, size, index(),
+                ast_builder_integer(c, size, static_cast<int64_t>(each_holds)),
+                0, LEX_TOKEN_STAR, 0);
+        body_items.append(c_statement(
+            c, partial_array_set(built, c_variable(c, first, pointer),
+                                 built_before)));
+    }
+    for (uint32_t made_first : own_before)
+        body_items.append(made_first);
+    body_items.append(c_statement(c, done));
+    for (uint32_t a : after)
+        body_items.append(a);
+    owned_array<uint32_t> items;
+    items.append(c_declare(c, i));
+    items.append(c_declare(c, element));
+    items.append(counted_loop(i, size, counted(), reverse, block(body_items)));
+    if (built.guard)
+        items.append(c_statement(c, guard_clear(built.guard)));
+    return block(items);
 }
 
 /* a variable symbol declared in items, assigned value if any */
@@ -153,6 +188,11 @@ uint32_t c_lowering::new_array(const semantic_node &n, ast_qualified_type t)
     }
     if (!raw)
         return 0;
+    /* [expr.new]/25: before the elements' guard, so that they are destroyed
+       before their storage is freed */
+    uint32_t guard = allocation_guard(n, raw, bytes, items);
+    if (failure.what)
+        return 0;
     auto variable = [&](uint32_t s, ast_qualified_type st) {
         return c_variable(c, s, st);
     };
@@ -179,8 +219,23 @@ uint32_t c_lowering::new_array(const semantic_node &n, ast_qualified_type t)
         if (!zeroed)
             return 0;
         body.append(c_statement(c, zeroed));
+    } else if (n.b && node(n.b).kind == semantic_kind::initializer_list) {
+        /* [dcl.init.aggr]: the listed elements in order, the rest zero */
+        uint32_t zeroed = zero_elements(element, p, count, size, n.at);
+        qualified_type whole = node(n.b).type;
+        ast_qualified_type listed_type = type(whole, n.at);
+        uint32_t target =
+            dereference(cast(variable(p, t), pointer_to(listed_type),
+                             AST_CAST_POINTER_TO_POINTER),
+                        listed_type);
+        uint32_t listed = initialize_list_into(target, whole, listed_type, n.b);
+        if (!zeroed || !listed)
+            return 0;
+        body.append(c_statement(c, zeroed));
+        body.append(c_statement(c, listed));
     } else if (n.b) {
-        uint32_t loop = element_loop(p, object, size, count, false, n.b);
+        uint32_t loop =
+            element_loop(p, object, size, count, false, n.b, element);
         if (!loop)
             return 0;
         body.append(loop);
@@ -191,6 +246,8 @@ uint32_t c_lowering::new_array(const semantic_node &n, ast_qualified_type t)
             made = if_statement(truth(variable(raw, bytes)), made, 0);
         items.append(made);
     }
+    if (guard)
+        items.append(c_statement(c, guard_clear(guard)));
     items.append(ast_builder_node(c, AST_NODE_EXPRESSION, t, variable(p, t), 0,
                                   0, 0, 0));
     return statement_expression(t, block(items));

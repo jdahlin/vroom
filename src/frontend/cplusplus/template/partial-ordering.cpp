@@ -17,6 +17,7 @@
  */
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "common/span.h"
 
 namespace cplusplus
 {
@@ -737,107 +738,95 @@ int semantic_analysis::function_template_order(template_ref f, template_ref g,
         function_templates[f].parameter_count !=
             function_templates[g].parameter_count)
         return 0;
-    bool fc = template_head_constrained(function_templates[f].declaration);
-    bool gc = template_head_constrained(function_templates[g].declaration);
+    bool fc = ordering_constrained(f);
+    bool gc = ordering_constrained(g);
     if (fc && gc)
         return constraint_subsumption_order(f, g);
     return static_cast<int>(fc) - static_cast<int>(gc);
 }
 
+/* whether the template f has associated constraints ([temp.constr.decl]),
+   an implicit guide's its constructor's too */
+bool semantic_analysis::ordering_constrained(template_ref f)
+{
+    const function_template &ft = function_templates[f];
+    if (template_head_constrained(ft.declaration))
+        return true;
+    if (!ft.implicit_guide || !ft.guide_constructor)
+        return false;
+    SyntaxElement constructor(ft.guide_constructor);
+    if (constructor.is(syntax_kind::template_declaration))
+        return template_head_constrained(ft.guide_constructor) ||
+               trailing_constraint(ft.guide_constructor);
+    for (SyntaxElement c : constructor.elements())
+        if (c.is(syntax_kind::requires_clause))
+            return true;
+    return false;
+}
+
 /*
- * [temp.constr.order]: conjunction subsumption between two function
- * templates with equivalent template-parameter-lists and parameter types.
- * Each top-level conjunction atom is either a concept-id C<T_i> (from a
- * type-constraint or a requires-clause) or an opaque atom.  Template a
- * subsumes template b when every atom of b appears in a.
+ * [temp.constr.order] of two function templates with equivalent
+ * template-parameter-lists and parameter types, by the atomic constraints of
+ * their associated constraints ([temp.constr.normal]: concepts expanded):
+ * 1 where f's subsume g's and are not subsumed by them, -1 the reverse.
  */
 int semantic_analysis::constraint_subsumption_order(template_ref f,
-                                                    template_ref g) const
+                                                    template_ref g)
 {
-    struct atom {
-        entity_index concept_entity = 0;
-        uint32_t param_index = UINT32_MAX;
-    };
-    auto collect_atoms = [&](template_ref tmpl, owned_array<atom> &out) {
-        const function_template &ft = function_templates[tmpl];
-        entity_index scope = entity_table[ft.entity].enclosing;
-        for (uint32_t i = 0; i < ft.parameter_count; i++) {
-            template_parameter_parts parts;
-            if (!template_parameter_form(
-                    template_parameter_nodes[ft.first_parameter + i], parts) ||
-                !parts.constraint)
-                continue;
-            SyntaxElement q = parts.constraint;
-            if (q.size() == 1 && q[0].is_token()) {
-                entity_index ce = constraint_concept(scope, q[0].token());
-                out.append({ce, i});
-            } else {
-                out.append({0, UINT32_MAX});
-            }
-        }
-        auto split = [&](auto &&self, SyntaxElement c) -> void {
-            while (c.is(syntax_kind::primary_expression) && c.size() == 3 &&
-                   c[0].is(preprocessing_op_or_punc::LEFT_PARENTHESIS))
-                c = c[1];
-            if (c.is(syntax_kind::constraint_logical_and_expression,
-                     syntax_kind::logical_and_expression) &&
-                c.size() == 3) {
-                self(self, c[0]);
-                self(self, c[2]);
-                return;
-            }
-            if (c.is(syntax_kind::simple_template_id) && c.size() == 4 &&
-                c[0].is_token()) {
-                entity_index ce = constraint_concept(scope, c[0].token());
-                SyntaxElement arg = c[2];
-                while (arg.is_node() && arg.size() == 1 &&
-                       arg.is(syntax_kind::type_id,
-                              syntax_kind::type_specifier_seq))
-                    arg = arg[0];
-                if (ce && arg.is_token()) {
-                    entity_index pe =
-                        constraint_parameter(ft.entity, arg.token());
-                    if (pe) {
-                        out.append({ce, static_cast<uint32_t>(
-                                            entity_table[pe].value)});
-                        return;
-                    }
-                }
-            }
-            out.append({0, UINT32_MAX});
-        };
-        if (SyntaxElement hc = head_constraint(ft.declaration))
-            split(split, hc);
-        if (SyntaxElement tc = trailing_constraint(ft.declaration))
-            split(split, tc);
-    };
-    owned_array<atom> fa, ga;
-    collect_atoms(f, fa);
-    collect_atoms(g, ga);
-    auto subsumes = [](const owned_array<atom> &a, const owned_array<atom> &b) {
-        for (const atom &x : b) {
-            if (!x.concept_entity)
-                return false;
+    owned_array<uint64_t> a, b;
+    function_template_atoms(f, a);
+    function_template_atoms(g, b);
+    auto subsumes = [](const owned_array<uint64_t> &p,
+                       const owned_array<uint64_t> &q) {
+        for (uint64_t x : q) {
             bool found = false;
-            for (const atom &y : a) {
-                if (y.concept_entity == x.concept_entity &&
-                    y.param_index == x.param_index) {
-                    found = true;
-                    break;
-                }
-            }
+            for (uint64_t y : p)
+                found |= x == y;
             if (!found)
                 return false;
         }
         return true;
     };
-    bool f_sub_g = subsumes(fa, ga);
-    bool g_sub_f = subsumes(ga, fa);
+    bool f_sub_g = subsumes(a, b);
+    bool g_sub_f = subsumes(b, a);
     if (f_sub_g && !g_sub_f)
         return 1;
     if (g_sub_f && !f_sub_g)
         return -1;
     return 0;
+}
+
+/* specialization_atoms' atoms of function template f, then its trailing
+   requires-clause's and, an implicit guide's, its constructor's
+   ([temp.constr.decl]/3, [over.match.class.deduct]/1.1) */
+void semantic_analysis::function_template_atoms(template_ref f,
+                                                owned_array<uint64_t> &atoms)
+{
+    specialization_atoms(f.number(), atoms);
+    const function_template ft = function_templates[f];
+    entity_index scope = entity_table[ft.entity].enclosing;
+    owned_array<constraint_binding> env;
+    for (uint32_t i = 0; i < ft.parameter_count; i++) {
+        entity_index p = template_parameter_entities[ft.first_parameter + i];
+        env.append(constraint_binding{entity_table[p].name, i + 1});
+    }
+    auto add = [&](SyntaxElement constraint) {
+        if (constraint)
+            constraint_atoms(constraint, scope, env, atoms, 0);
+    };
+    add(trailing_constraint(ft.declaration));
+    if (!ft.implicit_guide || !ft.guide_constructor)
+        return;
+    SyntaxElement constructor(ft.guide_constructor);
+    if (constructor.is(syntax_kind::template_declaration)) {
+        SyntaxRef member = ft.guide_constructor;
+        add(head_constraint(member));
+        add(trailing_constraint(member));
+        return;
+    }
+    for (SyntaxElement c : constructor.elements())
+        if (c.is(syntax_kind::requires_clause) && c.size() == 2)
+            add(c[1]);
 }
 
 /* the scope the nested-name-specifier q nominates, from scope (its names
@@ -1133,8 +1122,8 @@ bool semantic_analysis::class_at_least_as_specialized(uint32_t s, uint32_t t,
     }
     const uint32_t firsts[2] = {ss.first_pattern, tt.first_pattern};
     for (uint32_t i = 0; i < ss.pattern_count; i++)
-        for (uint32_t side = 0; side < 2; side++) {
-            const template_argument a = template_arguments[firsts[side] + i];
+        for (auto first : vspan(firsts, 2)) {
+            const template_argument a = template_arguments[first + i];
             if (a.kind == template_argument::kind_t::pack) {
                 if (a.count == UINT32_MAX) {
                     unknown = true;
