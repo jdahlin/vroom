@@ -602,6 +602,15 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
         entity_index prior = entity_table.find(scope, name);
         if (!prior) {
             entity_table.bind(scope, name, held, true);
+        } else if (prior != held && class_base_template_using &&
+                   entity_table[prior].kind == entity_kind::function &&
+                   entity_table[prior].enclosing == scope &&
+                   !entity_table[prior].details().member_templates) {
+            /* [namespace.udecl]/14: the base's member function templates
+               beside the class's own functions of the name, which keep
+               it (as one declared after the using-declaration,
+               introduce_member_templates) */
+            introduce_member_templates(scope, prior, held);
         } else if (prior != held) {
             bool poisoned = false;
             if (entity_table[prior].kind == entity_kind::function) {
