@@ -437,7 +437,14 @@ enum class special_member : uint8_t { none, constructor, destructor };
 enum class initializer_exception : uint8_t { unknown, cannot_throw, may_throw };
 /* [temp.explicit]/2: "An explicit instantiation definition is an explicit
    instantiation that does not begin with the extern keyword" */
-enum class instantiation_kind : uint8_t { none, declaration, definition };
+/* specialization: a member explicitly specialized ([temp.expl.spec]/1.3); a
+   later explicit instantiation of it has no effect ([temp.explicit]/10) */
+enum class instantiation_kind : uint8_t {
+    none,
+    declaration,
+    definition,
+    specialization
+};
 /* [basic.stc.dynamic]/1: operator new, operator new[], operator delete
    and operator delete[] */
 enum class allocation_function : uint8_t {
@@ -542,9 +549,20 @@ enum gnu_attribute_flag : uint32_t {
 const uint32_t gnu_function_symbol_flags =
     gnu_hidden_visibility | gnu_default_visibility | gnu_abi_tag |
     gnu_exclude_from_explicit_instantiation | gnu_diagnose_if | gnu_nonnull;
-/* visibility("hidden") and visibility("default") */
-const uint32_t gnu_visibility_flags =
-    gnu_hidden_visibility | gnu_default_visibility;
+/* [impl.clang] type_visibility("default") on a class: its virtual table
+   and type_info objects are default whatever -fvisibility= says, its members
+   keep theirs (libc++abi's _LIBCXXABI_TYPE_VIS).  A class has no use for
+   the coroutine builtin's bit, which it shares. */
+const uint32_t gnu_type_visibility_default = gnu_coroutine_builtin;
+/* visibility("hidden") and visibility("default"), type_visibility("default") */
+const uint32_t gnu_visibility_flags = gnu_hidden_visibility |
+                                      gnu_default_visibility |
+                                      gnu_type_visibility_default;
+/* the attributes a class template's declaration (not its definition) may
+   carry without effect: libc++'s _LIBCPP_HIDE_FROM_ABI on struct */
+const uint32_t gnu_class_template_declaration_flags =
+    gnu_visibility_flags | gnu_exclude_from_explicit_instantiation |
+    gnu_abi_tag;
 /* noinline, always_inline and noreturn, which lowering gives a member
    function or function template's specialization as a non-member's */
 const uint32_t gnu_inline_flags =
@@ -860,6 +878,9 @@ struct entity_details {
        or private (defaulted_copy_assignment), which the
        entity declared at the class's end takes */
     uint8_t defaulted_copy_access = 0, defaulted_move_access = 0;
+    /* the access of a defaulted copy or move constructor (no entity when
+       trivial): the less accessible of them */
+    uint8_t defaulted_constructor_access = 0;
     /* [ext.clang] #pragma pack's value where the class was defined: no
        member's alignment exceeds it (0: none) */
     uint8_t max_field_alignment = 0;
@@ -1104,6 +1125,9 @@ struct entity {
     /* a variable: [dcl.constinit]/1 declared constinit (by any of its
        declarations) */
     bool constinit_ : 1 = false;
+    /* a variable: one of its declarations has an initializer
+       ([dcl.constinit]/1's initializing declaration) */
+    bool initializer_declared : 1 = false;
     /* a constexpr variable whose initializer is not a constant expression
        ([dcl.constexpr]/10): not usable in constant expressions, a read of
        it is not constant ([expr.const]/5.8) */
@@ -1119,6 +1143,10 @@ struct entity {
        non-static data member or a non-static member function, which has
        a `this` ([class.this]) */
     bool nonstatic_member : 1 = false;
+    /* a member function whose first parameter is an explicit object
+       parameter ([dcl.fct]/6, C++23): not a non-static member in the
+       sense of having a `this`; its object is its first argument */
+    bool explicit_object : 1 = false;
     /* a non-static data member declared mutable ([dcl.stc]/8): the type of
        an access to it takes no const from the object ([expr.ref]/6.2) */
     bool mutable_member : 1 = false;
@@ -1961,6 +1989,10 @@ enum class semantic_kind : uint8_t {
        type the handler matches ([except.handle]/3: the declared type without a reference and top-level
        cv, an array or function adjusted to a pointer) */
     handler,
+    /* [dcl.attr.assume] [[assume(expression)]];: a: the expression
+       contextually converted to bool; not evaluated by code, a false value
+       in a constant evaluation is not constant ([dcl.attr.assume]/2) */
+    assume_statement,
     /* ; */
     null_statement,
     /* a condition that declares: a: the declaration_statement, b: its
@@ -2494,6 +2526,7 @@ class semantic_analysis
        parameter */
     bool destroyed_by_callee(qualified_type t) const;
     bool trivial_for_calls(entity_index c) const;
+    bool passable_through_ellipsis(entity_index c) const;
     bool copy_or_move_available(entity_index c) const;
     bool move_constructor_declared_deleted(entity_index c) const;
     bool trivial_abi_applies(entity_index c) const;
@@ -2508,6 +2541,11 @@ class semantic_analysis
     /* the explicit instantiation a function is the subject of, its own or
        its class's ([temp.explicit]/10) */
     instantiation_kind explicitly_instantiated(entity_index f) const;
+    /* [temp.expl.spec]: the class is an explicit specialization */
+    bool is_explicit_specialization(entity_index c) const
+    {
+        return explicitly_specialized_class(c);
+    }
     /* [temp.explicit]/1: e explicitly instantiated, a declaration (extern)
        or a definition */
     void mark_explicit_instantiation(entity_index e, bool extern_);
@@ -2525,6 +2563,7 @@ class semantic_analysis
        (class/triviality.cpp) */
     bool bases_construct_nothing(entity_index c) const;
     bool trivial_defaulted_default_constructor(entity_index c) const;
+    bool defaulted_default_constructor_is_the_one(entity_index c) const;
     bool trivial_default_constructor(entity_index c, bool &known) const;
     bool trivial_copy_constructor(entity_index c) const;
     bool trivial_copy_selected(entity_index c, bool rvalue, bool source_const,
@@ -2785,11 +2824,14 @@ class semantic_analysis
     bool extraneous_template_headers(SyntaxElement n) const;
     analysis_result explicit_instantiation(ExplicitInstantiation n);
     void explicitly_instantiated_data_members(SyntaxRef n, entity_index c);
+    void apply_instantiation_visibility(entity_index e, uint32_t visibility);
     analysis_result explicitly_instantiate_class(SyntaxRef n, entity_index c,
-                                                 bool extern_, uint32_t prior);
+                                                 bool extern_, uint32_t prior,
+                                                 uint32_t visibility = 0);
     analysis_result class_explicit_instantiation(SyntaxRef n, SyntaxRef id,
                                                  bool extern_,
-                                                 entity_index qualifier = 0);
+                                                 entity_index qualifier = 0,
+                                                 uint32_t visibility = 0);
     analysis_result member_explicit_instantiation(SyntaxRef n,
                                                   SyntaxRef declaration,
                                                   uint32_t lead, bool extern_,
@@ -2814,6 +2856,9 @@ class semantic_analysis
     entity_index member_partial_class = 0;
     analysis_result deduction_guide(DeductionGuide n);
     analysis_result deduction_guide(TemplateDeclaration t, DeductionGuide n);
+    /* [over.match.class.deduct]/1.3: a guide declared with no template-head,
+       a non-template function among the candidates ([over.match.best]/2.4) */
+    analysis_result plain_deduction_guide(DeductionGuide n);
     analysis_result deduction_guide_candidate(TemplateDeclaration t,
                                               DeductionGuide n);
     /* the function type of a deduction-guide: its parameters returning the
@@ -3445,6 +3490,12 @@ class semantic_analysis
     analysis_result defaulted_equality(token_index at,
                                        const owned_array<uint32_t> &parameters,
                                        uint32_t &block);
+    entity_index declare_friend_equality(entity_index c, SyntaxRef definition,
+                                         entity_index f);
+    analysis_result implicit_friend_equality(entity_index c,
+                                             FunctionDefinition definition,
+                                             SyntaxElement body,
+                                             entity_index f);
     analysis_result friend_function_body(entity_index c,
                                          FunctionDefinition definition,
                                          entity_index f);
@@ -3747,6 +3798,8 @@ class semantic_analysis
                                          uint32_t count, gnu_attributes &g);
     bool gnu_cleanup_takes_pointer(entity_index function) const;
     bool code_align_argument(token_index at) const;
+    analysis_result assume_argument(Statement n, SyntaxElement c,
+                                    token_index &t, uint32_t &condition);
     statement_attribute statement_attribute_at(token_index t) const;
     bool fallthrough_statement(SyntaxElement s) const;
     bool case_or_default_label(SyntaxElement s) const;
@@ -3899,6 +3952,14 @@ class semantic_analysis
     /* the cv-qualifier-seq of the function declarator analysed last
        ([dcl.fct]/6: only a member function's) */
     uint32_t function_cv = 0;
+    /* ... and whether its first parameter is an explicit object parameter */
+    bool function_explicit_object = false;
+    /* an explicit object member function is called only through an object
+       expression ([over.match.funcs]/4): the call being made as one's, of
+       the entity called (explicit_object_pending: the call of member
+       templates that does; call_with checks the function it calls) */
+    bool explicit_object_pending = false;
+    entity_index explicit_object_callee;
     /* ... and its exception specification ([except.spec]/1), which the
        declarator takes into its meaning (declarator_meaning::exceptions) */
     exception_specification function_exceptions;
@@ -4203,6 +4264,8 @@ class semantic_analysis
         entity_index enclosing_class = 0;
         capture_default default_capture = capture_default::none;
         bool mutable_ = false, constexpr_ = false, immediate = false;
+        /* P1169R4: static before the body (no captures, not mutable) */
+        bool static_ = false;
         /* the closure's members are made: a capture the body would add
            is not supported (a generic lambda's specialization) */
         bool sealed = false;
@@ -4239,7 +4302,7 @@ class semantic_analysis
     struct generic_closure {
         entity_index closure = 0, enclosing_function = 0, enclosing_class = 0;
         capture_default default_capture = capture_default::none;
-        bool mutable_ = false;
+        bool mutable_ = false, static_ = false;
         qualified_type enclosing_this;
         uint32_t first_capture = 0, capture_count = 0;
     };
@@ -4303,6 +4366,7 @@ class semantic_analysis
     analysis_result
     lambda_default_arguments(SyntaxRef n, entity_index f,
                              const owned_array<parameter_meaning> &list);
+    analysis_result lambda_gnu_attributes(SyntaxRef part);
     analysis_result
     lambda_call_type(SyntaxRef n, SyntaxRef d, lambda_context &l,
                      qualified_type &type,
@@ -4716,6 +4780,8 @@ class semantic_analysis
                                            gnu_attributes &g);
     analysis_result clang_ext_vector_type(SyntaxRef at, const gnu_attributes &g,
                                           qualified_type &type);
+    analysis_result clang_ext_vector_attribute(SyntaxElement c,
+                                               gnu_attributes &g, bool &is);
     uint64_t vector_layout(const type &record, bool alignment) const;
     uint64_t ext_vector_layout(const type &record, bool alignment) const;
     uint64_t bit_int_layout(uint64_t width, bool alignment) const;
@@ -4848,7 +4914,8 @@ class semantic_analysis
        function-to-pointer conversions of an operand that is to be a
        prvalue */
     analysis_result operand_value(SyntaxRef at, expression_meaning &m);
-    analysis_result ellipsis_argument(SyntaxRef n, expression_meaning &e);
+    analysis_result ellipsis_argument(SyntaxRef n, expression_meaning &e,
+                                      entity_index called);
     /* [conv.prom] */
     void promote(expression_meaning &m);
     /* the type the integral prvalue m promotes to (its own type when no
@@ -5079,6 +5146,16 @@ class semantic_analysis
             /* ... a variable of static storage duration that is not
                usable in constant expressions ([expr.const]/4) */
             bool static_unusable = false;
+            /* ... a member of such an object, designated only (its
+               address is a constant, [expr.const]/13): no value */
+            bool static_part = false;
+            /* ... and the pointer to it as an expression (the analysis's
+               tree of its address), or 0 when none is known */
+            uint32_t tree = 0;
+            /* ... of this object, as this member or base: the same
+               designation is the same object ([expr.eq]) */
+            uint32_t part_of = 0;
+            entity_index part_key = 0;
             constant_value value;
         };
         owned_array<object> objects;
@@ -5103,6 +5180,9 @@ class semantic_analysis
            constructed in place) or for a read: a union's member that is
            not active is made so, or is not constant */
         uint32_t writing = 0, reading = 0;
+        /* the variable whose own initializer is evaluated: a member of it
+           is read as that evaluation goes on */
+        entity_index initialized_variable = 0;
         /* evaluate_object for the object expression of a member call */
         bool member_call_object = false;
         /* the object the last increment or decrement evaluated wrote */
@@ -5188,16 +5268,18 @@ class semantic_analysis
                                             entity_index c_entity);
     void assign_value(constant_evaluation &state, uint32_t place,
                       const constant_value &v);
-    constness base_subobject_place(const constant_evaluation &state,
-                                   uint32_t place, entity_index base,
-                                   uint32_t &out) const;
+    bool designate_static_part(constant_evaluation &state, uint32_t whole,
+                               uint32_t &part, uint32_t tree, entity_index key);
+    constness base_subobject_place(constant_evaluation &state, uint32_t place,
+                                   entity_index base, uint32_t &out,
+                                   qualified_type pointer_type, token_index at);
     constness derived_object_place(const constant_evaluation &state,
                                    uint32_t place, entity_index base,
                                    uint32_t &out) const;
-    constness convert_base_pointer(const constant_evaluation &state,
-                                   bool to_base, entity_index base,
-                                   const constant_value &p,
-                                   constant_value &v) const;
+    constness convert_base_pointer(constant_evaluation &state, bool to_base,
+                                   entity_index base, const constant_value &p,
+                                   constant_value &v,
+                                   qualified_type pointer_type, token_index at);
     constness evaluate_subscript_pointer(constant_evaluation &state,
                                          uint32_t node, constant_value &moved);
     constant_value bit_field_stored(uint32_t target, constant_value v) const;
@@ -5356,7 +5438,7 @@ class semantic_analysis
                                  const constant_value &p,
                                  const constant_value &q, constant_value &v);
     constness evaluate_variable(qualified_type t, uint32_t init, token_index at,
-                                uint32_t &value);
+                                uint32_t &value, entity_index variable = 0);
     /* the tree of constant and initializer_list nodes for an evaluated
        object of type t, which lowering emits as data (0: a value it cannot
        be, an indeterminate member, a pointer) */
@@ -5673,6 +5755,23 @@ class semantic_analysis
        ([over.call.func]/2, /3): object is the implied object argument
        (none: a static member's context), written the explicit template
        arguments of f<T>(...) */
+    analysis_result explicit_object_member(entity_index c,
+                                           SyntaxRef declaration,
+                                           const declarator_meaning &m,
+                                           bool declared_static,
+                                           bool declared_virtual);
+    bool counts_the_object(SyntaxRef parameters);
+    bool overrides_but_for_object(entity_index e, entity_index g) const;
+    analysis_result explicit_object_body(SyntaxRef n, entity_index c,
+                                         SyntaxElement body, bool members,
+                                         uint32_t own_name);
+    uint32_t explicit_object_members(entity_index held);
+    analysis_result explicit_member_template_call(
+        SyntaxRef n, entity_index held, const expression_meaning &object,
+        const owned_array<SyntaxElement> &arguments,
+        owned_array<expression_meaning> &early,
+        const owned_array<SyntaxElement> *written, SyntaxRef written_at,
+        expression_meaning &m, entity_index through);
     analysis_result member_template_call(
         SyntaxRef n, entity_index held, const expression_meaning *object,
         const owned_array<SyntaxElement> &arguments,
@@ -5733,6 +5832,8 @@ class semantic_analysis
                                  const declarator_meaning &m, uint32_t allowed,
                                  const char *subclause, uint32_t &gnu_flags,
                                  token_index &abi_tag);
+    bool nested_class_awaits(entity_index c, SyntaxRef declaration,
+                             uint8_t access);
     analysis_result member_declaration(entity_index c, MemberDeclaration m,
                                        uint8_t access,
                                        owned_array<SyntaxRef> &bodies);
@@ -6329,6 +6430,10 @@ class semantic_analysis
         /* a function template's specialization declared by an explicit
            specialization ([temp.expl.spec]/1): never instantiated */
         bool explicit_specialization = false;
+        /* a function template's specialization made only to compare its
+           type with a declaration's ([temp.deduct.decl]/1), not a use of it:
+           an explicit specialization or instantiation may still name it */
+        bool probed = false;
         /* a function template's declaration whose substitution failed
            while a candidate was considered ([temp.deduct]/8) */
         bool substitution_failed = false;
@@ -6706,6 +6811,17 @@ class semantic_analysis
     bool undefined_specialization(entity_index c) const;
     /* the alias template the held name e is, plus one */
     template_ref alias_template_of(entity_index e) const;
+    /* [over.match.class.deduct]/3: the class template whose deduction an
+       alias template's name stands for when the alias is `template<P...>
+       using A = C<P...>` (a defining-type-id naming a class template with
+       the alias's own parameters, in order): its class template, else the
+       class template e names; plus one, 0 if neither */
+    template_ref class_template_for_deduction(entity_index e);
+    /* class_template_for_deduction named an alias template: the deduction
+       that follows has no aggregate deduction candidate ([over.match.class.
+       deduct]/1.4 is for a class template, not an alias) */
+    bool deduction_through_alias = false;
+    template_ref forwarded_class_template(template_ref alias);
     template_ref template_of_form(entity_index e,
                                   bool function_template::*form) const;
     bool template_id_name(SyntaxRef id, lookup_result &x, entity_index &named,
@@ -7411,10 +7527,15 @@ class semantic_analysis
     analysis_result deduce_declared_template(
         SyntaxRef at, const owned_array<template_ref> &group,
         const declared_template_id &declared, template_ref &chosen);
+    analysis_result deduce_declared_template_among(
+        SyntaxRef at, const owned_array<template_ref> &group,
+        const declared_template_id &declared, template_ref &chosen,
+        bool check_type, bool &tied);
     analysis_result declared_template_matches(SyntaxRef at,
                                               template_ref candidate,
                                               const declared_template_id &d,
-                                              bool &matches);
+                                              bool &matches,
+                                              bool check_type = false);
     /* [temp.arg]/1: the arguments from a trailing template parameter
        pack's position on, as its one pack */
     void gather_trailing_pack(template_ref t,
@@ -7654,7 +7775,7 @@ class semantic_analysis
     uint32_t member_definition_lookup_id(const template_member_definition &o,
                                          token_index name);
     void define_waiting_members(entity_index scope, token_index name,
-                                bool define = true);
+                                bool define = true, uint32_t operator_id = 0);
     analysis_result defer_or_define_member(uint32_t m, uint32_t index,
                                            bool recorded = true);
     bool postpone_member_bodies = false;
@@ -8335,6 +8456,19 @@ class semantic_analysis
     /* the concept-ids whose satisfaction is being decided
        ([temp.constr.atomic]/3), the concept where class_template is */
     owned_array<class_matching> concepts_in_progress;
+    /* [temp.constr.atomic]/3: where set, the next template_id_arguments
+       keeps going past an argument whose substitution fails (taken back,
+       a placeholder) and marks its position here: the concept-id's atomic
+       constraints that use that parameter are not satisfied, the others
+       are checked (concept_id) */
+    owned_array<bool> *failed_arguments = nullptr;
+    /* the parameters of concepts bound to such an argument, in scope */
+    owned_array<entity_index> invalid_parameters;
+    bool mentions_invalid_parameter(SyntaxElement e);
+    /* the tokens of the atomic constraint being checked: a concept-id that
+       is all of it (not an operand of ! or ==) is its own normal form */
+    token_index atom_first = 0, atom_end = 0;
+    bool concept_id_is_atom(SyntaxRef n) const;
     struct class_matching_scope {
         owned_array<class_matching> &list;
         class_matching_scope(owned_array<class_matching> &l, template_ref t,
@@ -8560,6 +8694,12 @@ class semantic_analysis
     /* [new.delete.placement]/1: f is a global allocation function
        taking (std::size_t, void *), the reserved placement form */
     bool reserved_placement(entity_index f) const;
+    analysis_result
+    explicit_object_call(SyntaxRef n, expression_meaning &f, uint32_t object,
+                         const owned_array<entity_index> &set,
+                         const owned_array<SyntaxElement> &arguments,
+                         owned_array<expression_meaning> &early,
+                         expression_meaning &m);
     analysis_result resolve_call(SyntaxRef n,
                                  const owned_array<SyntaxElement> &arguments,
                                  owned_array<expression_meaning> &early,
@@ -8620,6 +8760,11 @@ class semantic_analysis
     };
     bool function_set_at(token_index at, function_set &out) const;
     bool named_function_set(SyntaxElement e, function_set &out) const;
+    /* ... that f names in the namespace or class c (entity 0: the global
+       namespace) */
+    bool global_function_set(SyntaxElement id, function_set &out) const;
+    bool scoped_function_set(entity_index c, token_index at,
+                             function_set &out) const;
     /* ... that N::f names, N the identifier at token qualifier */
     bool qualified_function_set(token_index qualifier, token_index at,
                                 function_set &out) const;
@@ -8699,7 +8844,7 @@ class semantic_analysis
     analysis_result allocation_function_declaration(SyntaxRef n,
                                                     entity_index f);
     /* the name of an allocation or deallocation function */
-    uint32_t allocation_function_name(allocation_function kind);
+    uint32_t allocation_function_name(allocation_function kind) const;
     /* [basic.stc.dynamic]/2: the global allocation and deallocation
        functions implicitly declared, declared once */
     void implicit_allocation_functions();

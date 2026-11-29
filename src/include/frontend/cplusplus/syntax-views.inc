@@ -3370,6 +3370,8 @@ struct AttributeArgumentClause : SyntaxExtra<AttributeArgumentClause> {
     }
     static bool accepts(syntax_kind k);
     BalancedTokenSeq balanced_token_seq() const;
+    ConditionalExpression conditional_expression() const;
+    SyntaxElement identifier() const;
 };
 
 /* the attribute-declaration node */
@@ -11090,6 +11092,16 @@ inline BalancedTokenSeq AttributeArgumentClause::balanced_token_seq() const
     return first<BalancedTokenSeq>();
 }
 
+inline ConditionalExpression AttributeArgumentClause::conditional_expression() const
+{
+    return first<ConditionalExpression>();
+}
+
+inline SyntaxElement AttributeArgumentClause::identifier() const
+{
+    return token_of_kind(token_kind::identifier);
+}
+
 inline bool AttributeDeclaration::accepts(syntax_kind k)
 {
     return k == syntax_kind::attribute_declaration;
@@ -18343,7 +18355,7 @@ static const uint64_t syntax_allowed_children[][4] = {
     {0x0u, 0x0u, 0x1c00000u, 0x3000000u}, /* attribute_list */
     {0x0u, 0x0u, 0x3000000u, 0x3000000u}, /* attribute */
     {0x0u, 0x0u, 0x0u, 0x3000000u}, /* attribute_scoped_token */
-    {0x0u, 0x0u, 0xc000000u, 0x3000000u}, /* attribute_argument_clause */
+    {0xfffe0813f8000000u, 0x1c000000000000u, 0x3000300c000000u, 0x387b1c0u}, /* attribute_argument_clause */
     {0x0u, 0x0u, 0xc000000u, 0x3000000u}, /* balanced_token_seq */
     {0x0u, 0x0u, 0xc000000u, 0x3000000u}, /* balanced_token */
     {0x208007cu, 0x2040000000u, 0x30f00300275c0u, 0x3000020u}, /* template_declaration */

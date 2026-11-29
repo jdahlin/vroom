@@ -153,6 +153,33 @@ node_index parser::parameter_declaration_clause()
 }
 
 /*
+ * Whether the tokens of a function declarator name an attribute whose
+ * meaning counts the object (nonnull's indexes, lifetimebound,
+ * lifetime_capture_by): not analysed for an explicit object member
+ * function, for which clang diagnoses their use.  Kept out of the
+ * declarator's function, which recurses with the instantiations.
+ */
+__attribute__((noinline)) bool
+semantic_analysis::counts_the_object(SyntaxRef parameters)
+{
+    for (token_index t = parameters.first_token(); t < parameters.end_token();
+         t++) {
+        if (tokens[t].kind != token_kind::identifier)
+            continue;
+        owned_buffer spelling;
+        tokens.spelling(t, spelling.get());
+        auto is = [&](const char *name) {
+            return spelling.size() == strlen(name) &&
+                   !memcmp(spelling.data(), name, spelling.size());
+        };
+        if (is("nonnull") || is("lifetimebound") || is("lifetime_capture_by") ||
+            is("lifetime_capture_by_this") || is("__nonnull__"))
+            return true;
+    }
+    return false;
+}
+
+/*
  *     parameter-declaration:
  *         attribute-specifier-seq_opt decl-specifier-seq declarator
  *         attribute-specifier-seq_opt decl-specifier-seq declarator = initializer-clause
@@ -277,15 +304,17 @@ analysis_result semantic_analysis::parameter_declaration(
             break;
         lead++;
     }
+    /* [dcl.fct]/6 (C++23): this decl-specifier-seq declarator, an explicit
+       object parameter: analysed as the parameter it declares; the clause
+       makes the function one whose object is its first argument */
+    if (n[lead].is(standard_keyword::this_))
+        lead++;
     /* the children after the attributes left out */
     auto at = [&](uint32_t i) { return n[lead + i]; };
     uint32_t child_count = n.size() - lead;
     /* [dcl.fct]/6 (C++23): this decl-specifier-seq declarator, an explicit
        object parameter: its meaning (the member function's object, its
        deduced type) is not analysed yet */
-    if (at(0).is(standard_keyword::this_))
-        return not_supported_because(n, "dcl.fct",
-                                     "an explicit object parameter");
     if (!at(0).decl_specifier_seq())
         return not_supported_because(
             n, "dcl.attr", "a parameter without a decl-specifier-seq");
@@ -565,6 +594,29 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
     owned_array<qualified_type> list;
     owned_array<parameter_meaning> named;
     uint32_t empty_pack = 0;
+    /* [dcl.fct]/6 (C++23): only the first parameter of a member function's
+       declarator may be `this T x` */
+    bool explicit_object = false;
+    for (size_t k = 0; k < declarations2.size(); k++) {
+        bool has_this = false;
+        for (auto child : declarations2[k].elements())
+            if (child.is(standard_keyword::this_))
+                has_this = true;
+        if (!has_this)
+            continue;
+        if (k || !may_qualify || variadic ||
+            tokens.files.behavior.edition < standard_edition::cplusplus_23)
+            return not_supported_because(declarations2[k], "dcl.fct",
+                                         "an explicit object parameter that "
+                                         "is not the first of a member "
+                                         "function's");
+        explicit_object = true;
+    }
+    if (explicit_object && counts_the_object(parameters))
+        return not_supported_because(
+            parameters, "dcl.fct",
+            "an attribute that counts the object, on a function with an "
+            "explicit object parameter");
     for (size_t k = 0; k < declarations2.size(); k++) {
         qualified_type t;
         bool unnamed = true;
@@ -604,6 +656,11 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
                 ellipsis = clause_ellipsis;
             }
         }
+        if (ellipsis && k == 0 && explicit_object)
+            return ill_formed(declarations2[k],
+                              "an explicit object parameter shall not be a "
+                              "function parameter pack",
+                              "dcl.fct");
         if (ellipsis) {
             uint32_t pack_name = 0;
             if (!clause_expansion &&
@@ -662,6 +719,26 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
         current_scope = outer;
         if (r != analysis_result::well_formed)
             return r;
+        if (k == 0 && explicit_object) {
+            /* [dcl.fct]/6 (C++23): the explicit object parameter */
+            if (declared_pack)
+                return ill_formed(declarations2[k],
+                                  "an explicit object parameter shall not "
+                                  "be a function parameter pack",
+                                  "dcl.fct");
+            if (default_argument)
+                return ill_formed(declarations2[k],
+                                  "an explicit object parameter shall not "
+                                  "have a default argument",
+                                  "dcl.fct.default");
+            const struct type &object = type_table[t.unqualified()];
+            if (object.kind == type_kind::fundamental &&
+                object.fundamental == fundamental_type::void_)
+                return ill_formed(declarations2[k],
+                                  "an explicit object parameter shall not "
+                                  "have type void",
+                                  "dcl.fct");
+        }
         if (declared_pack) {
             /* [temp.variadic]/5: a template's own function parameter
                pack, of a type that names a template parameter pack
@@ -745,6 +822,7 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
         function_parameters.append(parameter);
     function_empty_pack = empty_pack;
     function_cv = cv;
+    function_explicit_object = explicit_object;
     /* [except.spec]/1: none written, the function's implicit one
        (resolved_exceptions) */
     exception_specification value;

@@ -2093,6 +2093,21 @@ analysis_result semantic_analysis::builtin_shufflevector(SyntaxRef n,
     const struct type vector = type_table[a.type.unqualified()];
     if ((kind == 2 || kind == 3) && is_floating(a.type))
         return x86_generic_call(n, clauses, static_cast<uint8_t>(kind + 22), m);
+    /* [ext:clang_builtin_functions] __builtin_elementwise_min, _max, _add_sat and _sub_sat
+       also take two scalars of one integer type */
+    const bool scalar_integer = kind != 1 && is_integral(a.type) &&
+                                a.type.unqualified() == b.type.unqualified();
+    if (scalar_integer) {
+        m = expression_meaning();
+        m.type = qualified_type::make(a.type.unqualified(), cv_none);
+        m.category = value_category::prvalue;
+        m.evaluation = constness::not_constant;
+        m.beyond_integral_constant = true;
+        m.node =
+            expression_node(semantic_kind::vector_shuffle, m, n.first_token(),
+                            a.node, b.node, static_cast<uint8_t>(kind));
+        return analysis_result::well_formed;
+    }
     if (!is_vector_kind(vector.kind) ||
         a.type.unqualified() != b.type.unqualified())
         return ill_formed(n,

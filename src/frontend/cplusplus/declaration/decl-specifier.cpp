@@ -1299,6 +1299,8 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
        may change the class's layout) before any class is defined */
     trailing_class_alignment = 0;
     trailing_class_flags = 0;
+    gnu_attributes vector_attribute;
+    bool vector_given = false;
     for (uint32_t i = 0; i < seq.size(); i++) {
         SyntaxElement c = seq[i];
         if (c.is_token() || c.is(syntax_kind::class_specifier,
@@ -1316,6 +1318,16 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                                  syntax_kind::clang_pack_index_specifier,
                                  syntax_kind::placeholder_type_specifier))
             continue;
+        /* [ext:clang_ext_vector_type] [[clang::ext_vector_type(N)]] after
+           the type-specifier: the type is a vector (applied below) */
+        if (c.is(syntax_kind::attribute_specifier)) {
+            bool is = false;
+            VTRY(vr, clang_ext_vector_attribute(c, vector_attribute, is));
+            if (is) {
+                vector_given = true;
+                continue;
+            }
+        }
         /* an attribute specifier has rules unless a class-specifier is
            among the specifiers */
         bool defines_class = false;
@@ -1548,6 +1560,9 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                 if (r != analysis_result::well_formed)
                     return r;
                 continue;
+            } else if (vector_given && c.is(syntax_kind::attribute_specifier)) {
+                /* (analysed above) */
+                continue;
             } else
                 return not_supported_because(
                     c.index(),
@@ -1617,7 +1632,8 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                 entity_index cand = e;
                 if (!cand)
                     cand = found.unknown_entity;
-                if (allow_placeholder && cand && class_template_of(cand)) {
+                if (allow_placeholder && cand &&
+                    class_template_for_deduction(cand)) {
                     if (named || !k.first)
                         k.first = t;
                     if (named)
@@ -2068,6 +2084,17 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
         type = vector.unqualified();
         s.vector_bytes = 0;
     }
+    if (vector_given) {
+        /* [ext:clang_ext_vector_type] the attribute appertains to the type
+           the specifiers before it determine ([dcl.spec]/1) */
+        if (!type)
+            return not_supported_because(seq, "ext.clang",
+                                         "an ext_vector_type attribute with "
+                                         "no type to apply to");
+        qualified_type vector = qualified_type::make(type, cv_none);
+        VTRY(r, clang_ext_vector_type(seq, vector_attribute, vector));
+        type = vector.unqualified();
+    }
     if (type)
         s.type = add_cv(qualified_type::make(type, cv_none), cv);
     return analysis_result::well_formed;
@@ -2146,7 +2173,7 @@ analysis_result semantic_analysis::qualified_type_name(SyntaxRef n,
                     cand = any.unknown_entity;
             }
         }
-        if (cand && class_template_of(cand))
+        if (cand && class_template_for_deduction(cand))
             e = cand;
     }
     return named_member_type(n, t, e, "basic.lookup.qual", type, cv,
@@ -2171,7 +2198,7 @@ analysis_result semantic_analysis::named_member_type(
               entity_table[e].kind == entity_kind::enumerator))
         return ill_formed_at_token(t, "the qualified name does not name a type",
                                    citation);
-    if (allow_placeholder && e && class_template_of(e)) {
+    if (allow_placeholder && e && class_template_for_deduction(e)) {
         type = placeholder_type(false).unqualified();
         return analysis_result::well_formed;
     }

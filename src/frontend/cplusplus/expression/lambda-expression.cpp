@@ -424,9 +424,15 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
                       syntax_kind::parameter_declaration))
             /* (a list of one template-parameter is that parameter) */
             template_list = x;
-        else if (!x.is_token() && !x.is(syntax_kind::requires_clause,
-                                        syntax_kind::attribute_specifier_seq,
-                                        syntax_kind::attribute_specifier))
+        else if (x.is(syntax_kind::gnu_attribute_specifier)) {
+            /* [ext:clang_lambda_attributes] P2173R1: before the
+               lambda-declarator, as the ones after the parameters */
+            analysis_result a = lambda_gnu_attributes(x);
+            if (a != analysis_result::well_formed)
+                return a;
+        } else if (!x.is_token() && !x.is(syntax_kind::requires_clause,
+                                          syntax_kind::attribute_specifier_seq,
+                                          syntax_kind::attribute_specifier))
             return not_supported_because(
                 n, "expr.prim.lambda",
                 "an unhandled part in a lambda-expression");
@@ -574,9 +580,9 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
         operator_name(preprocessing_op_or_punc::LEFT_PARENTHESIS);
     entity_index f = entity_table.make(entity_kind::function, call_name, c);
     entity_table[f].type = type;
-    entity_table[f].nonstatic_member = true;
+    entity_table[f].nonstatic_member = !l.static_;
     entity_table[f].member_cv = cv_const;
-    if (l.mutable_)
+    if (l.mutable_ || l.static_)
         entity_table[f].member_cv = cv_none;
     entity_table[f].inline_ = true;
     entity_table[f].constexpr_ = l.constexpr_;
@@ -711,6 +717,20 @@ bool semantic_analysis::names_init_capture(SyntaxElement part,
     return false;
 }
 
+/* [ext:gnu_attributes] always_inline, noinline and the like on a lambda: no
+   effect on the closure type */
+analysis_result semantic_analysis::lambda_gnu_attributes(SyntaxRef part)
+{
+    gnu_attributes g;
+    analysis_result a = gnu_attribute_specifier(part, g);
+    if (a != analysis_result::well_formed)
+        return a;
+    uint32_t flags = g.flags;
+    if (g.aligned)
+        flags |= gnu_aligned;
+    return refuse_unapplied_attributes(part, flags, g.section);
+}
+
 /*
  * The function call operator's type and parameters from the
  * lambda-declarator d of lambda-expression n (0: none), in the current
@@ -754,14 +774,7 @@ semantic_analysis::lambda_call_type(SyntaxRef n, SyntaxRef d, lambda_context &l,
             } else if (part.is(syntax_kind::gnu_attribute_specifier)) {
                 /* [ext:gnu_attributes] always_inline and the like: no
                    effect on the closure type */
-                gnu_attributes g;
-                analysis_result a = gnu_attribute_specifier(part, g);
-                if (a == analysis_result::well_formed) {
-                    uint32_t flags = g.flags;
-                    if (g.aligned)
-                        flags |= gnu_aligned;
-                    a = refuse_unapplied_attributes(part, flags, g.section);
-                }
+                analysis_result a = lambda_gnu_attributes(part);
                 if (a != analysis_result::well_formed)
                     r = a;
             } else if (part.is_token()) {
@@ -773,7 +786,20 @@ semantic_analysis::lambda_call_type(SyntaxRef n, SyntaxRef d, lambda_context &l,
                     kw = sp.keyword();
                 if (kw == standard_keyword::mutable_)
                     l.mutable_ = true;
-                else if (kw == standard_keyword::constexpr_)
+                else if (kw == standard_keyword::static_)
+                /* [ext:clang_later_edition_features] P1169R4 (C++23): the
+                       function call operator is a static member function */
+                {
+                    l.static_ = true;
+                    /* P1169R4: "A lambda-expression with a static
+                       specifier shall have no lambda-capture and no
+                       mutable specifier" */
+                    if (l.mutable_ || n.lambda_introducer().size() > 2)
+                        r = ill_formed(n,
+                                       "a static lambda has no captures and "
+                                       "is not mutable",
+                                       "expr.prim.lambda");
+                } else if (kw == standard_keyword::constexpr_)
                     /* [expr.prim.lambda.closure]/4: "The function call
                        operator or any given operator template
                        specialization is a constexpr function if either the
@@ -1070,9 +1096,9 @@ analysis_result semantic_analysis::generic_lambda(SyntaxRef n, SyntaxRef list,
     entity_table[t].type = type;
     entity_table[t].defined = true;
     entity_table[t].linkage_of_name = entity_table[c].linkage_of_name;
-    entity_table[t].nonstatic_member = true;
+    entity_table[t].nonstatic_member = !l.static_;
     entity_table[t].member_cv = cv_const;
-    if (l.mutable_)
+    if (l.mutable_ || l.static_)
         entity_table[t].member_cv = cv_none;
     entity_table[t].inline_ = true;
     entity_table[t].constexpr_ = l.constexpr_;
@@ -1089,6 +1115,7 @@ analysis_result semantic_analysis::generic_lambda(SyntaxRef n, SyntaxRef list,
     g.closure = c;
     g.default_capture = l.default_capture;
     g.mutable_ = l.mutable_;
+    g.static_ = l.static_;
     g.enclosing_this = l.enclosing_this;
     g.enclosing_function = l.enclosing_function;
     g.enclosing_class = l.enclosing_class;
@@ -1160,6 +1187,7 @@ analysis_result semantic_analysis::lambda_specialization(
         if (g.closure == l.closure) {
             l.default_capture = g.default_capture;
             l.mutable_ = g.mutable_;
+            l.static_ = g.static_;
             l.enclosing_this = g.enclosing_this;
             l.enclosing_function = g.enclosing_function;
             l.enclosing_class = g.enclosing_class;

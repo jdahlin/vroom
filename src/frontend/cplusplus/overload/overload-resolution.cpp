@@ -775,6 +775,18 @@ analysis_result semantic_analysis::best_viable_function(
                    depends_on_template_parameter(
                        type_table.parameters(t.unqualified())[0]);
         };
+        /* (2.4) "F1 is not a function template specialization and F2 is":
+           a deduction-guide declared with no template-head
+           (Foo(int) -> Foo<X>, no template parameter) is a non-template
+           function, an implicit guide or a guide template is a template
+           ([over.match.class.deduct]/1) */
+        if (x.template_index && y.template_index) {
+            const function_template &gx = function_templates[x.template_index];
+            const function_template &gy = function_templates[y.template_index];
+            if (gx.guide_of && gy.guide_of && !gx.implicit_guide &&
+                gx.parameter_count == 0 && gy.parameter_count != 0)
+                return true;
+        }
         bool crossed = x.template_index && y.template_index && x.member &&
                        y.member && x.reversed != y.reversed &&
                        takes_dependent(x) && takes_dependent(y);

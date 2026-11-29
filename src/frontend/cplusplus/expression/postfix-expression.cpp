@@ -474,7 +474,7 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
             lookup_result qf = lookup_qualified(
                 scope, tokens.identifier(n[0][1].token()), lookup_filter::any);
             if (!qf.entity && !qf.ambiguous)
-                deduced_ct = class_template_of(qf.unknown_entity);
+                deduced_ct = class_template_for_deduction(qf.unknown_entity);
         }
     }
     if ((parenthesized || braced) && !deduced_ct &&
@@ -624,12 +624,47 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
                 k.alone = 1;
                 k.alone_type = fundamental_type::char32_t_;
                 break;
+            case standard_keyword::auto_: {
+                /* [expr.type.conv]/1 (C++23): auto(x) and auto{x} name the
+                   type deduced for "auto t(x)" ([dcl.type.auto.deduct]/2),
+                   that is, x's type decayed ([temp.deduct.call]/2): a
+                   prvalue copy of x ([expr.type.conv]/2) */
+                if (tokens.files.behavior.edition <
+                    standard_edition::cplusplus_23)
+                    return ill_formed(n,
+                                      "'auto' as a functional-style cast is a "
+                                      "C++23 extension",
+                                      "expr.type.conv");
+                SyntaxElement only = written.list;
+                if (braced && written.clause.size() == 3 &&
+                    !written.clause[1].is(syntax_kind::initializer_list,
+                                          syntax_kind::braced_init_list))
+                    only = written.clause[1];
+                if (!only || (parenthesized && written.list_of_several()) ||
+                    has_pack_expansion(only))
+                    return not_supported_because(
+                        n, "expr.type.conv",
+                        "auto(...) with other than one expression");
+                expression_meaning argument;
+                VTRY(r, expression(only, argument));
+                VTRY_SET(r, operand_value(n, argument));
+                qualified_type deduced = decayed(argument.type);
+                named = deduced.unqualified();
+                named_cv = deduced.cv();
+                if (type_table[named].kind == type_kind::class_type &&
+                    entity_table[type_table[named].entity].kind ==
+                        entity_kind::class_type)
+                    class_named = type_table[named].entity;
+                break;
+            }
             default:
                 return not_supported_because(
                     n, "expr.type.conv",
                     "a type conversion with an unhandled type keyword");
             }
-            VTRY(r, simple_type(n, k, named));
+            if (syntax_parser.keyword_of(t) != standard_keyword::auto_) {
+                VTRY(r, simple_type(n, k, named));
+            }
         }
     }
     if ((parenthesized || braced) &&
@@ -643,7 +678,7 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
         if (!ct) {
             lookup_result x = lookup_unqualified(
                 tokens.identifier(n[0].token()), lookup_filter::any);
-            ct = class_template_of(x.unknown_entity);
+            ct = class_template_for_deduction(x.unknown_entity);
         }
         if (ct && n.size() <= 4) {
             entity_index deduced = 0;
@@ -1168,6 +1203,8 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
                                                  entity_index &c)
 {
     c = 0;
+    bool through_alias = deduction_through_alias;
+    deduction_through_alias = false;
     owned_array<SyntaxElement> clauses;
     /* a declarator's initializer, or a functional cast's T ( ... ) or
        T { ... } */
@@ -1469,7 +1506,8 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
         function_cv = saved_cv;
         function_parameters =
             static_cast<owned_array<parameter_meaning> &&>(saved_params);
-        if (!has_constructor && parts.braced_list() && arguments.size()) {
+        if (!has_constructor && parts.braced_list() && arguments.size() &&
+            !through_alias) {
             owned_array<template_argument> values;
             owned_array<bool> set;
             if (aggregate_deduction(ct, arguments, braced, values, set) &&
@@ -2074,6 +2112,23 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
                 set[kept++] = e;
         set.resize(kept);
     }
+    if (!object && !member && !set.empty() && f.node &&
+        entity_table[set[0]].explicit_object && has_this_object()) {
+        /* [over.call.func]/3: an unqualified call in a member function:
+           the implied object argument is (*this) */
+        entity_index from = current_class();
+        entity_index in = entity_table[set[0]].enclosing;
+        bool ambiguous = false;
+        if (from && (in == from || base_step(from, in, ambiguous)) &&
+            !ambiguous) {
+            expression_meaning self;
+            VTRY_SET(r, this_pointer(semantics[f.node].at, self));
+            object = self.node;
+            member = set[0];
+        }
+    }
+    if (object && member && entity_table[member].explicit_object)
+        return explicit_object_call(n, f, object, set, arguments, early, m);
     if (set.size() > 1 || (hiding_late && set.size() == 1)) {
         {
             resolving_call scope(resolving_calls);
@@ -2110,6 +2165,67 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
         }
     }
     return call_with(n, f, function_type, object, member, arguments, early, m);
+}
+
+/*
+ * [over.match.funcs]/4 (C++23): the member functions of set, which have an
+ * explicit object parameter, take the object expression (the address node
+ * object's operand) as their first argument ([expr.call]/7 initializes the
+ * parameter from it): the call x.f(a) is f(x, a) of static-like functions.
+ * Kept out of the call's own function: that one recurses with every
+ * nested instantiation.
+ */
+analysis_result semantic_analysis::explicit_object_call(
+    SyntaxRef n, expression_meaning &f, uint32_t object,
+    const owned_array<entity_index> &set,
+    const owned_array<SyntaxElement> &arguments,
+    owned_array<expression_meaning> &early, expression_meaning &m)
+{
+    for (entity_index e : set)
+        if (!entity_table[e].explicit_object)
+            return not_supported_because(n, "over.match.funcs",
+                                         "member functions with and without "
+                                         "an explicit object parameter in "
+                                         "one set");
+    expression_meaning self;
+    if (semantics[object].kind == semantic_kind::address) {
+        uint32_t operand = semantics[object].a;
+        self.node = operand;
+        self.type = semantics[operand].type;
+        self.category = semantics[operand].category;
+        self.evaluation = semantics[operand].evaluation;
+        self.value = semantics[operand].value;
+    } else {
+        /* the implied (*this): the pointer's object */
+        self.type = type_table[semantics[object].type.unqualified()].operand;
+        self.category = value_category::lvalue;
+        self.evaluation = constness::not_constant;
+        self.node = expression_node(semantic_kind::indirection, self,
+                                    semantics[f.node].at, object);
+    }
+    owned_array<expression_meaning> all;
+    all.append(self);
+    for (const expression_meaning &e : early)
+        all.append(e);
+    owned_array<SyntaxElement> syntax;
+    syntax.append(SyntaxElement{});
+    for (SyntaxElement a : arguments)
+        syntax.append(a);
+    /* the callee: the function, as a named entity */
+    expression_meaning named_callee;
+    named_callee.type = entity_table[set[0]].type;
+    named_callee.category = value_category::lvalue;
+    named_callee.evaluation = constness::constant;
+    named_callee.entity = set[0];
+    named_callee.node = expression_node(semantic_kind::entity, named_callee,
+                                        semantics[f.node].at, set[0].index());
+    f = named_callee;
+    if (set.size() > 1) {
+        resolving_call scope(resolving_calls);
+        VTRY(r, resolve_call(n, syntax, all, set, 0, f));
+    }
+    scoped_value<entity_index> callee_scope(explicit_object_callee, f.entity);
+    return call_with(n, f, f.type, 0, 0, syntax, all, m);
 }
 
 /*
@@ -2791,7 +2907,16 @@ analysis_result semantic_analysis::template_call(
     {
         size_t length = 0;
         const char *spelled = identifier_text(tokens.identifier(name), &length);
-        if (length > 8 && memcmp(spelled, "operator", 8) == 0) {
+        /* (operator_identifier: "operator" and a space or the operator's
+           characters; operator_new_impl is a plain identifier) */
+        bool operator_name = length > 8 && memcmp(spelled, "operator", 8) == 0;
+        if (operator_name) {
+            char next = spelled[8];
+            operator_name =
+                !(next == '_' || (next >= 'a' && next <= 'z') ||
+                  (next >= 'A' && next <= 'Z') || (next >= '0' && next <= '9'));
+        }
+        if (operator_name) {
             template_id = static_cast<bool>(written_at);
             /* [over.oper]/6: an operator function shall have a parameter of
                class or enumeration type; of a specialization that has none
@@ -2974,6 +3099,21 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
     if (!called && f.entity &&
         entity_table[f.entity].kind == entity_kind::function)
         called = f.entity;
+    if (called && entity_table[called].explicit_object &&
+        explicit_object_callee != called) {
+        /* [over.match.funcs]/4, [ext:clang_later_edition_features] (C++23's class.mfct.non.static/3): an
+           explicit object member function is called through an object
+           expression: by its name alone it is ill-formed (with a *this
+           the implied object argument: not analysed) */
+        if (has_this_object())
+            return not_supported_because(
+                n, "over.call.func",
+                "an unqualified call of an explicit object member function");
+        return ill_formed(n,
+                          "a call to an explicit object member function "
+                          "without an object argument",
+                          "over.call.func");
+    }
     size_t defaults = 0;
     if (called)
         defaults = entity_table[called].details().default_arguments;
@@ -3049,7 +3189,7 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
             argument_nodes.append(e.node);
             continue;
         }
-        VTRY(passed, ellipsis_argument(n, e));
+        VTRY(passed, ellipsis_argument(n, e, called));
         argument_nodes.append(e.node);
     }
     /* [expr.call]/7: "If there is no corresponding argument, the default
@@ -3162,7 +3302,8 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
 /* [expr.call]/12 of the argument m passed for an ellipsis, after the lvalue
    conversions: its type checked and promoted */
 analysis_result semantic_analysis::ellipsis_argument(SyntaxRef n,
-                                                     expression_meaning &e)
+                                                     expression_meaning &e,
+                                                     entity_index called)
 {
     promote_enumeration(e);
     fundamental_type passed = fundamental_of(e.type);
@@ -3172,9 +3313,53 @@ analysis_result semantic_analysis::ellipsis_argument(SyntaxRef n,
                           "arithmetic, enumeration, pointer, "
                           "pointer-to-member, or class type",
                           "expr.call");
-    if (passed == fundamental_type::none && !is_pointer(e.type))
-        return not_supported_because(
-            n, "expr.call", "an ellipsis argument of an unhandled type");
+    if (passed == fundamental_type::none && !is_pointer(e.type)) {
+        /* "or class type" ([expr.call]/12): passing a potentially
+           evaluated class type through an ellipsis is
+           conditionally-supported with an implementation-defined
+           semantics; a trivially copyable class is copied as for a
+           parameter of that type (clang's behaviour) */
+        const struct type &argument_type = type_table[e.type.unqualified()];
+        bool known = false;
+        /* (an enumeration left after the promotion of an unscoped one
+           is scoped: [conv.prom]/3 does not apply; a pointer to member is "or
+           pointer-to-member" of [expr.call]/12; each is passed as
+           its own type) */
+        if (argument_type.kind == type_kind::enumeration ||
+            argument_type.kind == type_kind::pointer_to_member) {
+            return analysis_result::well_formed;
+        }
+        /* (a builtin's own argument checks are its own: clang's builtins
+           take no class through the ellipsis) */
+        bool builtin_call =
+            called && (entity_table[called].gnu_flags &
+                       (gnu_compiler_builtin | gnu_library_function));
+        /* [impl.defects] the result of a defaulted comparison of a class
+           template's specialization: whether that comparison is deleted
+           is known when its definition is analysed, after the use */
+        bool deferred_comparison = false;
+        if (semantics[e.node].kind == semantic_kind::call &&
+            semantics[semantics[e.node].a].kind == semantic_kind::entity) {
+            entity_index callee{semantics[semantics[e.node].a].a};
+            preprocessing_op_or_punc implemented =
+                entity_table[callee].details().implemented;
+            deferred_comparison =
+                (implemented == preprocessing_op_or_punc::SPACESHIP ||
+                 implemented == preprocessing_op_or_punc::EQUAL_EQUAL) &&
+                entity_table[entity_table[callee].enclosing].instantiation;
+        }
+        /* ([expr.call]/7 of C++03: a non-POD class has undefined
+           behaviour, clang's error; not decided here) */
+        bool before_cxx11 =
+            tokens.files.behavior.edition < standard_edition::cplusplus_11;
+        if (builtin_call || deferred_comparison || before_cxx11 ||
+            argument_type.kind != type_kind::class_type ||
+            !class_trivially_copyable(argument_type.entity, known) || !known ||
+            !passable_through_ellipsis(argument_type.entity))
+            return not_supported_because(
+                n, "expr.call", "an ellipsis argument of an unhandled type");
+        return analysis_result::well_formed;
+    }
     if (passed == fundamental_type::std_nullptr_t) {
         /* "An argument that has type cv std::nullptr_t is converted to
            type void*" */

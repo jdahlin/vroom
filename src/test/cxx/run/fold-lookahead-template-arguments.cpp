@@ -13,6 +13,15 @@ template <class... T> struct box {
     static constexpr bool small = (all<is_small<const T>...>::value);
     static constexpr bool nested = (all<all<is_small<T>>...>::value);
 };
+/* a pack expansion op ... inside a template argument list is no fold:
+   libc++'s requires(!A<...> && is_invocable_v<const T&, _Args && ...>) */
+template <class... A> struct count_refs {
+    static constexpr int value = sizeof...(A);
+};
+template <class... A> struct calls {
+    static constexpr bool ok = (count_refs<A && ...>::value == sizeof...(A));
+};
+static_assert(calls<int, char>::ok);
 /* a real fold still is one, also after a template-id */
 template <class... T> constexpr int sum(T... t) { return (t + ...); }
 template <class... T> constexpr bool less(T... t) { return (t < ...); }

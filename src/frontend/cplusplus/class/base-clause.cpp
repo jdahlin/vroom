@@ -781,12 +781,16 @@ entity_index semantic_analysis::base_member_lookup(entity_index c,
     require_complete(c);
     const entity &x = entity_table[c];
     entity_index found = 0;
+    bool found_public = false;
+    entity_index found_of = 0;
     for (uint32_t i = 0; i < x.details().base_count; i++) {
         entity_index of =
             type_table[entity_table[class_bases[x.details().first_base + i]]
                            .type.unqualified()]
                 .entity;
         entity_index one = class_member_lookup(of, name, ambiguous);
+        bool public_base =
+            !entity_table[class_bases[x.details().first_base + i]].access;
         /* [class.pre]/2: a base's injected-class-name is a member of it
            (not of a specialization's here: before '<' it is the
            template's, [temp.local]/1) */
@@ -794,6 +798,22 @@ entity_index semantic_analysis::base_member_lookup(entity_index c,
         if (!one && b.name == name && b.kind == entity_kind::class_type &&
             !b.instantiation)
             one = of;
+        /* [temp.local]/1: the injected-class-names of two specializations
+           of one class template, as the template-name of a template-id,
+           name that template ([class.member.lookup]/6's declaration sets
+           do not differ): call<X>, call<Y> bases, `using call<X>::f` */
+        bool same_template =
+            one && found && one != found &&
+            entity_table[one].kind == entity_kind::class_type &&
+            entity_table[found].kind == entity_kind::class_type &&
+            entity_table[one].name == name &&
+            entity_table[found].name == name && class_template_of(one) &&
+            class_template_of(one) == class_template_of(found);
+        /* (direct bases that are the specializations, public: a name reached through another class or a private base has the access error) */
+        if (same_template && public_base && found_public &&
+            class_template_of(of) == class_template_of(one) &&
+            class_template_of(found_of) == class_template_of(found))
+            continue;
         if (one && found && one != found) {
             /* [class.member.lookup]/6.1: a declaration in a virtual base
                is hidden by one of a class derived from that base */
@@ -808,8 +828,11 @@ entity_index semantic_analysis::base_member_lookup(entity_index c,
             else if (!hides(one, found))
                 ambiguous = true;
         }
-        if (one)
+        if (one) {
             found = one;
+            found_of = of;
+            found_public = public_base;
+        }
     }
     /* [class.pre]/2: C's own injected-class-name is a declaration of the
        name in C, so a base's of the same spelling is hidden (it is not
