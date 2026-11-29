@@ -685,10 +685,11 @@ bool attribute_without_effect(const char *ns, size_t ns_length,
     /* [impl.clang] nomerge: "calls ... are never merged", so that each
        keeps its own source location; what the program does is the same,
        and vcc has no way to ask code generation for it */
-    static const char *const clang[] = {"preferred_name", "no_specializations",
-                                        "lifetimebound",  "availability",
-                                        "trivial_abi",    "nomerge",
-                                        "not_tail_called"};
+    static const char *const clang[] = {
+        "preferred_name", "no_specializations", "lifetimebound", "availability",
+        "trivial_abi", "nomerge", "not_tail_called",
+        /* -Wunsafe-buffer-usage */
+        "unsafe_buffer_usage"};
     if (!ns) {
         for (const char *s : standard)
             if (name_is(name, length, s))
