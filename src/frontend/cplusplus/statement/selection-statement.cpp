@@ -282,6 +282,7 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
             if (templated)
                 return analysis_result::well_formed;
             scoped_value<unsigned> unused(unevaluated, unevaluated + 1);
+            scoped_value<bool> skipped(function_state.discarded, true);
             uint32_t dropped = 0;
             return substatement(s, statement_scope, dropped);
         };
