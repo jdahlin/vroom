@@ -1818,9 +1818,10 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
             for (entity_index e : set)
                 overload_set(e, found_by_adl);
             if (several) {
+                token_index outer_callee = overloaded_callee;
                 overloaded_callee = t;
                 r = named_entity(t, set[0], f);
-                overloaded_callee = 0;
+                overloaded_callee = outer_callee;
                 if (r != analysis_result::well_formed)
                     return r;
                 looked_up = true;
@@ -1923,18 +1924,20 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
             if (first_early) {
                 /* the callee named here: its own lookup would not tell
                    the later declarations apart */
+                token_index outer_callee = overloaded_callee;
                 overloaded_callee = t;
                 r = named_entity(t, first_early, f);
-                overloaded_callee = 0;
+                overloaded_callee = outer_callee;
                 if (r != analysis_result::well_formed)
                     return r;
                 looked_up = true;
             } else if (!x.entity && !set.empty()) {
                 /* found by argument-dependent lookup alone: no claim is
                    made about the name, which names nothing elsewhere */
+                token_index outer_callee = overloaded_callee;
                 overloaded_callee = t;
                 r = named_entity(t, set[0], f);
-                overloaded_callee = 0;
+                overloaded_callee = outer_callee;
                 if (r != analysis_result::well_formed)
                     return r;
                 looked_up = true;
@@ -1959,12 +1962,17 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
         for (const expression_meaning &e : expanded)
             early.append(e);
     if (!looked_up) {
+        /* (restored, not cleared: this call may be in the callee's name of
+           another, a default template argument of its qualifier,
+           [temp.arg]/4, which must stay that call's callee) */
+        token_index outer_callee = overloaded_callee;
+        bool outer_has_arguments = callee_has_arguments;
         overloaded_callee = callee_name(callee);
         callee_has_arguments = !arguments.empty();
         member_template_name = 0;
         r = expression(callee, f);
-        overloaded_callee = 0;
-        callee_has_arguments = false;
+        overloaded_callee = outer_callee;
+        callee_has_arguments = outer_has_arguments;
     }
     if (entity_index held = member_template_name) {
         member_template_name = 0;
@@ -3058,9 +3066,10 @@ analysis_result semantic_analysis::template_call(
                function is selected by overload resolution." */
             entity_index c = candidates[chosen].function;
             VTRY_SET(r, deleted_use(name, c));
+            token_index outer_callee = overloaded_callee;
             overloaded_callee = name;
             r = named_entity(name, c, f);
-            overloaded_callee = 0;
+            overloaded_callee = outer_callee;
             return r;
         }
         const struct function_template ft =
@@ -3097,9 +3106,10 @@ analysis_result semantic_analysis::template_call(
     analysis_result r = analysis_result::well_formed;
     /* no claim is made about the name, whose declaration clang finds is
        the template's */
+    token_index outer_callee = overloaded_callee;
     overloaded_callee = name;
     r = named_entity(name, specialization, f);
-    overloaded_callee = 0;
+    overloaded_callee = outer_callee;
     return r;
 }
 
