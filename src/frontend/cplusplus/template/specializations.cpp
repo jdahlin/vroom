@@ -1473,6 +1473,10 @@ analysis_result semantic_analysis::named_specialization(
            ... specifier is implicitly an inline function") */
         entity_table[e].inline_ = s.inline_ || s.constexpr_;
         entity_table[e].constexpr_ = s.constexpr_;
+        /* [temp.expl.spec]/12: it is a function of its own: the template's
+           "= delete" (instantiate) is not its definition; its own
+           deleted definition sets the flag again */
+        entity_table[e].deleted = false;
         entity_table[e].gnu_flags |= symbol_flags;
         if (symbol_abi_tag)
             entity_table[e].abi_tag = symbol_abi_tag;
