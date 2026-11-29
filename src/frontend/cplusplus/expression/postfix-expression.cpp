@@ -629,6 +629,12 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
                    type deduced for "auto t(x)" ([dcl.type.auto.deduct]/2),
                    that is, x's type decayed ([temp.deduct.call]/2): a
                    prvalue copy of x ([expr.type.conv]/2) */
+                if (tokens.files.behavior.edition <
+                    standard_edition::cplusplus_23)
+                    return ill_formed(n,
+                                      "'auto' as a functional-style cast is a "
+                                      "C++23 extension",
+                                      "expr.type.conv");
                 SyntaxElement only = written.list;
                 if (braced && written.clause.size() == 3 &&
                     !written.clause[1].is(syntax_kind::initializer_list,

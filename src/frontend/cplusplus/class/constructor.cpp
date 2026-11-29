@@ -4427,6 +4427,20 @@ analysis_result semantic_analysis::class_direct_initialization(
         return not_supported_because(
             n, "expr.type.conv",
             "a direct initialization of a class with no size");
+    /* [dcl.init]/17.6.1 (C++17): "If the initializer expression is a
+       prvalue and the cv-unqualified version of the source type is the same
+       class as the class of the destination, the initializer expression is
+       used to initialize the destination object": T(T(x)), auto(T(x)) are
+       that prvalue, whatever T's copy and move constructors are */
+    if (arguments.size() == 1 && arguments[0].node &&
+        arguments[0].category == value_category::prvalue &&
+        tokens.files.behavior.edition >= standard_edition::cplusplus_17 &&
+        arguments[0].type.unqualified() == type.unqualified() &&
+        !(written_arguments &&
+          (*written_arguments)[0].is(syntax_kind::braced_init_list))) {
+        m = arguments[0];
+        return analysis_result::well_formed;
+    }
     if (arguments.size() == 1 && arguments[0].node &&
         tokens.files.behavior.edition >= standard_edition::cplusplus_17 &&
         type_table[arguments[0].type.unqualified()].kind ==
