@@ -2,12 +2,16 @@
 # (rewritten by --bless; one that stops passing is an error)
 2004-03-09-UnmangledBuiltinMethods.cpp
 mangle-98.cpp
+mangle-alias-template.cpp
 mangle-alignof.cpp
 mangle-extern-local.cpp
 mangle-extreme.cpp
 mangle-lambdas-in-dmi-local-class.cpp
 mangle-local-class-names.cpp
+mangle-local-class-vtables.cpp
+mangle-local-classes-nested.cpp
 mangle-nullptr-arg.cpp
 mangle-ref-qualifiers.cpp
 mangle-std-externc.cpp
 mangle-system-header.cpp
+mangle-valist.cpp

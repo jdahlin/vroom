@@ -234,6 +234,8 @@ bool itanium_mangler::bare_function_type(qualified_type t)
 {
     scoped_value<const char *> in_types(mangling_part,
                                         "the parameter or return types");
+    scoped_value<uint32_t> deeper(function_type_depth, function_type_depth + 1);
+    scoped_value<bool> parameter_types(in_result_type, false);
     const struct type &f = record(t);
     if (f.kind != type_kind::function)
         return false;
@@ -247,6 +249,13 @@ bool itanium_mangler::bare_function_type(qualified_type t)
     else if (!f.parameter_count)
         enc.builtin_type(fundamental_type::void_);
     return true;
+}
+
+bool itanium_mangler::result_type(qualified_type t)
+{
+    scoped_value<uint32_t> deeper(function_type_depth, function_type_depth + 1);
+    scoped_value<bool> in_result(in_result_type, true);
+    return type(t);
 }
 
 /*
@@ -481,6 +490,11 @@ bool itanium_mangler::placeholder_type(const struct type &r)
         {terminal::Dk_constrained_auto_type,
          terminal::DK_constrained_decltype_auto_type}};
     uint32_t at = r.entity.index() >> 2;
+    /* [impl.clang]: a placeholder for a deduced class type is mangled as
+       the template's name (<class-enum-type>) */
+    if ((r.entity.index() & 3) == 3)
+        return template_template_arg(
+            analysis.deduced_template_name(entity_index{at}), 0);
     entity_index concept_entity;
     if (at)
         concept_entity = analysis.placeholder_concept(at);
@@ -822,7 +836,7 @@ bool itanium_mangler::function_type(qualified_type t)
         enc.write(terminal::Do_non_throwing);
 
     enc.write(terminal::F_function_type);
-    if (!type(function.operand))
+    if (!result_type(function.operand))
         return false;
     if (!bare_function_type(t))
         return false;

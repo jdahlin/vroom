@@ -3,8 +3,6 @@
 # `bench/cxx-sema.py --bless` in the same commit.  Never add a line to hide a regression.
 claims CXX/dcl.dcl/dcl.spec/dcl.type/dcl.spec.auto/p2-1z.cpp -std=c++1z: the declaration before 17:2: `b` is no `::vcc_claim::function<int()>`: static assertion failed due to requirement '__is_same(double (), int ())'
 claims CXX/dcl.dcl/dcl.spec/dcl.type/dcl.spec.auto/p2-1z.cpp -std=c++1z: the declaration before 9:2: `a` is no `::vcc_claim::function<int()>`: static assertion failed due to requirement '__is_same(void (), int ())'
-claims CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.class.deduct/p2.cpp -std=c++17: the declaration before 10:20: `p` is no `::vcc_claim::pointer_to<int>`: static assertion failed due to requirement '__is_same(A<int> *, int *)'
-claims CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.class.deduct/p2.cpp -std=c++20: the declaration before 10:20: `p` is no `::vcc_claim::pointer_to<int>`: static assertion failed due to requirement '__is_same(A<int> *, int *)'
 claims SemaCXX/constant-expression-cxx2b.cpp -std=c++20 -Wno-c++23-extensions: the declaration before 148:28: `m` is no `int`: static assertion failed due to requirement '__is_same(const int, int)'
 claims SemaCXX/constant-expression-cxx2b.cpp -std=c++23 -Wpre-c++23-compat: the declaration before 148:28: `m` is no `int`: static assertion failed due to requirement '__is_same(const int, int)'
 claims SemaCXX/nullability.cpp -std=c++11 -Wno-nullability-declspec -Wnullable-to-nonnull-conversion -I./Inputs: the declaration before 39:55: `nonnull_int_ptr_3` is no `decltype(nullptr)`: static assertion failed due to requirement '__is_same(int, std::nullptr_t)'
@@ -598,7 +596,7 @@ verdict SemaCXX/cxx11-inheriting-ctors.cpp -std=c++11: ill-formed for us, accept
 verdict SemaCXX/cxx14-compat.cpp -std=c++17 -Wc++14-compat-pedantic: ill-formed for us, accepted by clang: line 19 (1 declarations)
 verdict SemaCXX/cxx1y-generic-lambdas-capturing.cpp -std=c++1y: ill-formed for us, accepted by clang: line 1479 (1 declarations)
 verdict SemaCXX/cxx1y-generic-lambdas-capturing.cpp -std=c++2a -Wno-deprecated-this-capture: ill-formed for us, accepted by clang: line 1479 (1 declarations)
-verdict SemaCXX/cxx1z-class-template-argument-deduction.cpp -std=c++1z -DERRORS -Wundefined-func-template: ill-formed for us, accepted by clang: line 79 (2 declarations)
+verdict SemaCXX/cxx1z-class-template-argument-deduction.cpp -std=c++1z -DERRORS -Wundefined-func-template: ill-formed for us, accepted by clang: line 409 (1 declarations)
 verdict SemaCXX/cxx1z-constexpr-lambdas.cpp -std=c++1z: ill-formed for us, accepted by clang: line 114 (3 declarations)
 verdict SemaCXX/cxx1z-constexpr-lambdas.cpp -std=c++20: ill-formed for us, accepted by clang: line 114 (3 declarations)
 verdict SemaCXX/cxx1z-copy-omission.cpp -std=c++1z -Wno-unused: ill-formed for us, accepted by clang: line 53 (2 declarations)
@@ -649,6 +647,7 @@ verdict SemaCXX/warn-unused-value.cpp -std=gnu++17 -Wunused-value: ill-formed fo
 verdict SemaTemplate/concepts-out-of-line-def.cpp -std=c++20 -Wno-c++26-extensions: ill-formed for us, accepted by clang: line 702 (1 declarations)
 verdict SemaTemplate/concepts-out-of-line-def.cpp -std=c++2c -Wno-c++26-extensions: ill-formed for us, accepted by clang: line 702 (1 declarations)
 verdict SemaTemplate/concepts-recursive-inst.cpp -std=c++20 -isystem /usr/lib/llvm-23/lib/clang/23/include: ill-formed for us, accepted by clang: line 303 (1 declarations)
+verdict SemaTemplate/deduction-guide.cpp -std=c++2a: ill-formed for us, accepted by clang: line 566 (1 declarations)
 verdict SemaTemplate/deduction.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 520 (2 declarations)
 verdict SemaTemplate/instantiate-member-template.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 255 (1 declarations)
 verdict SemaTemplate/nested-deduction-guides.cpp -std=c++17: ill-formed for us, accepted by clang: line 83 (2 declarations)

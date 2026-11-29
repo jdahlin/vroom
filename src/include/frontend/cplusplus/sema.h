@@ -4087,6 +4087,17 @@ class semantic_analysis
     /* whether t is or contains (through pointers, references, arrays and
        a function's return type) a placeholder type, and which (concept:
        its type-constraint's concept, 0 for none) */
+    /* [dcl.type.class.deduct]/1: the placeholder for a deduced class type
+       that the template-name named_template is */
+    qualified_type class_placeholder_type(entity_index named_template);
+    /* the template-name a placeholder for a deduced class type in t (t
+       itself, no declarator over it) is; 0 for another type */
+    entity_index placeholder_class_template(qualified_type t) const;
+    /* whether deduced is a specialization of the class template that
+       named_template names: the one case in which deducing as for auto
+       gives what [over.match.class.deduct] does */
+    bool specializes_placeholder_template(entity_index named_template,
+                                          qualified_type deduced);
     bool
     contains_placeholder(qualified_type t, optional<bool &> decltype_auto = {},
                          optional<entity_index &> named_concept = {}) const;
@@ -8065,6 +8076,15 @@ class semantic_analysis
 
     /* ---- overloading ([over]) ---- */
   public:
+    /* the template a placeholder for a deduced class type names: a class
+       template's own entity; another name (an alias template's) as it is */
+    entity_index deduced_template_name(entity_index named_template) const
+    {
+        template_ref ct = class_template_of(named_template);
+        if (!ct)
+            return named_template;
+        return function_templates[ct].entity;
+    }
     /* a function template's specialization (entity::instantiation): its
        template and its arguments, for its name ([abi:mangle.name]) */
     entity_index specialized_template(entity_index e) const

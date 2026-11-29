@@ -1330,6 +1330,14 @@ analysis_result semantic_analysis::template_argument_for(
             VTRY(constraint_result,
                  placeholder_constraint(at, constrained_by, deduced));
         }
+        if (entity_index named =
+                placeholder_class_template(entity_table[p].type)) {
+            if (!specializes_placeholder_template(named, deduced))
+                return not_supported_because(
+                    at, "dcl.type.class.deduct",
+                    "class template argument deduction for a template "
+                    "argument");
+        }
         to = deduced;
     }
     /* [temp.dep.constexpr]/2: another expression naming a template

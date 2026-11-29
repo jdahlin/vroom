@@ -3545,7 +3545,7 @@ analysis_result semantic_analysis::inherit_constructors(entity_index c,
             f.linkage_of_name = entity_table[c].linkage_of_name;
             f.explicit_ = entity_table[k].explicit_;
             f.deleted = entity_table[k].deleted ||
-                        inheriting_constructor_deleted(c, d.base);
+                        inheriting_constructor_deleted(c, inheriting[d].base);
             f.access = entity_table[k].access;
             /* [dcl.fct.default]/1: a call that needs a default argument
                that was not analysed is refused, as of the base's */
