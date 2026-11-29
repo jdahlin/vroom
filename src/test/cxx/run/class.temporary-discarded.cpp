@@ -15,7 +15,7 @@ struct A {
 struct M {
     ~M() { printf("~M\n"); }
 };
-template <class... U> int fold(U... u) { return ((T(u), 1), ...); }
+template <class... U> void fold(U... u) { (T(u), ...); }
 static T mk() { return T(9); }
 /* a statement that initializes a subobject discards nothing */
 struct B {

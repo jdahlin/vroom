@@ -4178,6 +4178,14 @@ class semantic_analysis
     /* in the substatement of an if consteval that is only constant
        evaluated */
     bool consteval_branch = false;
+    /* the constant evaluator does not destroy a discarded temporary: where
+       it may be asked to (a constexpr function's body) one that needs
+       destruction is still refused */
+    bool in_constexpr_function() const
+    {
+        return function_state.function &&
+               entity_table[function_state.function].constexpr_;
+    }
     bool immediate_function_context() const
     {
         return consteval_branch ||

@@ -900,8 +900,12 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
         VTRY_SET(r, usual_deallocation(n, c, global, array, deallocation, sized,
                                        false, array && cookie != 0, false,
                                        false, true));
+        /* (a class's operator delete[] defined as deleted is referred to
+           by delete[], not here: clang) [impl.clang] */
+        if (array && deallocation && entity_table[deallocation].deleted)
+            return analysis_result::well_formed;
         /* without a cookie a runtime count is not recoverable while
-           unwinding: no call (the storage is not freed) */
+           unwinding */
         if (array && sized && !cookie &&
             semantics[element_count.node].kind != semantic_kind::constant)
             return analysis_result::well_formed;
