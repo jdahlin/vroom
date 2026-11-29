@@ -171,9 +171,9 @@ each step is one commit with its reason and its checks, made by
 enforce, commit) or a hand patch in `src/tools/refactor/patches/`.  After a
 rebase it is rerun from main, not merged.
 
-All 17 steps replay on main (870d45d09): patches 01-05, nullptr,
+All 18 steps replay on main (870d45d09): patches 01-05, nullptr,
 redundant typedefs, using, named casts, struct spelling, namespaces `ld`,
-`driver`, `vccd`, `vir`, `obj`, `lex`, conditional operator.  On the
+`driver`, `vccd`, `vir`, `obj`, `lex`, `as`, conditional operator.  On the
 result: the vcc suites at -O1, -O2, -O3, cxx-run, vccd-test, common-test,
 fuzz-regress, vas-obj, vlink-opts, vir-test, the file-by-file build,
 cplusplus-check and cxx-lint pass; vpp's instruction count over 400 test
@@ -186,7 +186,7 @@ CI containers, Windows, arm64 hosts, `vbench.py gate`.
 | C2 nullptr, named casts | done (what the casts leave: macros, pointer puns, `(void)x`) |
 | C3 typedefs / enum class | typedefs done; `enum class` not started |
 | C4 conditional operator | done where it cannot reorder evaluation; the rest listed |
-| C5/C6 namespaces | `ld`, `driver`, `vccd`, `vir`, `obj`, `lex`; `as`, `pp` with `diag`, `cc`, codegen, arch, common, port, utils next |
+| C5/C6 namespaces | `ld`, `driver`, `vccd`, `vir`, `obj`, `lex`, `as`; `pp` with `diag`, `cc`, codegen, arch, common, port, utils next |
 | C7 C idioms | not started; no struct-spelling check yet |
 
 Bugs in the tools found on this tree, each with what handles it:

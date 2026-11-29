@@ -30,7 +30,8 @@ MODULES = {
     'obj': ('obj', ['obj_'], ['obj/', 'include/obj/', 'arch/a64/obj/', 'arch/x64/obj/', 'platform/linux/elf',
                               'platform/win/coff', 'platform/win/unwind', 'platform/darwin/macho.cpp']),
     'vir': ('vir', ['vir_'], ['vir/', 'include/vir/']),
-    'pp': ('pp', ['pp_'], ['frontend/pp/', 'include/frontend/pp/']),
+    # diag/ is compiled in the pp module (it uses pp-internal.h): they move together
+    'pp': ('pp', ['pp_'], ['frontend/pp/', 'include/frontend/pp/', 'diag/', 'include/diag/']),
     'lex': ('lex', ['lex_'], ['frontend/lex/', 'include/frontend/lex/']),
     'diag': ('diag', ['diag_'], ['diag/', 'include/diag/']),
     'driver': ('driver', ['driver_'], ['driver/', 'include/driver/']),
