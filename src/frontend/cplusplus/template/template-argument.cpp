@@ -180,8 +180,7 @@ void semantic_analysis::bind_template_argument(entity_index scope,
             elements.append(e);
         }
         entity_index bound_pack =
-            make_bound_pack(scope, name, elements.data(),
-                            static_cast<uint32_t>(elements.size()));
+            make_bound_pack(scope, name, {elements.data(), elements.size()});
         /* (the parameter's position plus one, for the mangler:
            collect_written_bindings) */
         entity_table[bound_pack].first_member =
@@ -1897,7 +1896,7 @@ analysis_result semantic_analysis::default_template_arguments(
                         at, "temp.arg",
                         "a pack with no argument beside a non-type pack");
             }
-            arguments[i] = make_pack(nullptr, 0);
+            arguments[i] = make_pack({});
             continue;
         }
         if (!form.has_default) {

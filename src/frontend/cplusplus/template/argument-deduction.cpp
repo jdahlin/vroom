@@ -250,8 +250,7 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                     flat.append(y);
                 }
             }
-            template_argument y_pack =
-                make_pack(flat.data(), static_cast<uint32_t>(flat.size()));
+            template_argument y_pack = make_pack({flat.data(), flat.size()});
             const template_argument x_pack =
                 specialization_template_argument(pr.entity, ttp_fixed);
             return deduce_pack_argument(x_pack, y_pack, deduced, set);
@@ -290,8 +289,7 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                     flat.append(y);
                 }
             }
-            template_argument y_pack =
-                make_pack(flat.data(), static_cast<uint32_t>(flat.size()));
+            template_argument y_pack = make_pack({flat.data(), flat.size()});
             const template_argument x_pack =
                 specialization_template_argument(pr.entity, fixed);
             return deduce_pack_argument(x_pack, y_pack, deduced, set);
@@ -565,8 +563,7 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                 }
                 rest.append(element);
             }
-            template_argument pack =
-                make_pack(rest.data(), static_cast<uint32_t>(rest.size()));
+            template_argument pack = make_pack({rest.data(), rest.size()});
             uint64_t at =
                 entity_table[type_table[type_table[pp[fixed].unqualified()]
                                             .operand.unqualified()]
@@ -1017,9 +1014,10 @@ int semantic_analysis::deduce_from_braced_list(
 
 analysis_result semantic_analysis::deduce_from_call(
     SyntaxRef at, template_ref function_template,
-    const expression_meaning *arguments, uint32_t count,
+    checked_span<const expression_meaning> arguments,
     owned_array<template_argument> &deduced, bool *failed)
 {
+    uint32_t count = static_cast<uint32_t>(arguments.size());
     if (failed)
         *failed = false;
     const struct function_template &ft = function_templates[function_template];
@@ -1123,7 +1121,7 @@ analysis_result semantic_analysis::deduce_from_call(
         set.append(i < given);
     }
     if (given < specified) {
-        values[pack] = make_pack(&deduced[pack], specified - pack);
+        values[pack] = make_pack({&deduced[pack], specified - pack});
         set[pack] = true;
     }
     /* A specified pack occupies one template parameter, regardless of
@@ -1300,8 +1298,7 @@ analysis_result semantic_analysis::deduce_from_call(
                 element = pack_arguments[x.value];
             flat.append(element);
         }
-        if (!(make_pack(flat.data(), static_cast<uint32_t>(flat.size())) ==
-              values[fpack])) {
+        if (!(make_pack({flat.data(), flat.size()}) == values[fpack])) {
             if (!failed)
                 return not_supported_because(
                     at, "temp.deduct.call",
@@ -1312,8 +1309,7 @@ analysis_result semantic_analysis::deduce_from_call(
         }
     }
     if (fpack < ft.parameter_count && !set[fpack]) {
-        values[fpack] =
-            make_pack(elements.data(), static_cast<uint32_t>(elements.size()));
+        values[fpack] = make_pack({elements.data(), elements.size()});
         set[fpack] = true;
     }
     /* [temp.deduct]/5: "If a template argument has not been deduced and
@@ -1404,8 +1400,9 @@ analysis_result semantic_analysis::deduce_from_function_type(
         set[i] = true;
     }
     if (written > trailing) {
-        values[trailing] = make_pack(&(*explicit_arguments)[trailing],
-                                     static_cast<uint32_t>(written - trailing));
+        values[trailing] =
+            make_pack({&(*explicit_arguments)[trailing],
+                       static_cast<uint32_t>(written - trailing)});
         set[trailing] = true;
     }
     uint32_t unknowns = deduction_unknowns;
@@ -1432,7 +1429,7 @@ analysis_result semantic_analysis::deduce_from_function_type(
        empty, where the others were written */
     if (trailing < ft.parameter_count && !set[trailing] &&
         written == trailing) {
-        values[trailing] = make_pack(nullptr, 0);
+        values[trailing] = make_pack({});
         set[trailing] = true;
     }
     for (uint32_t i = 0; i < ft.parameter_count; i++)

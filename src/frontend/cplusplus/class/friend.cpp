@@ -1377,7 +1377,7 @@ entity_index semantic_analysis::declare_friend_equality(entity_index c,
         type_table.function(
             qualified_type::make(
                 type_table.fundamental(fundamental_type::bool_), cv_none),
-            params.data(), static_cast<uint32_t>(params.size()), false),
+            {params.data(), params.size()}, false),
         cv_none);
     /* a == of these parameters the program declares is the one used */
     if (entity_index prior = entity_table.find(space, eq_name))

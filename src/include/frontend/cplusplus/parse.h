@@ -242,9 +242,8 @@ class syntax_tree
     syntax_tree(const syntax_tree &) = delete;
     syntax_tree &operator=(const syntax_tree &) = delete;
 
-    node_index make(syntax_kind kind, const syntax_child *children,
-                    size_t child_count, token_index first_token,
-                    token_index end_token);
+    node_index make(syntax_kind kind, checked_span<const syntax_child> children,
+                    token_index first_token, token_index end_token);
     const syntax_node &operator[](node_index n) const
     {
         return nodes[n.index()];

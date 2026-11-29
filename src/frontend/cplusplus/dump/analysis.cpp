@@ -58,13 +58,13 @@ bool dump_analysis_selftest(vbuffer *out)
                                      t.array_of(plain, 0),
                              "[dcl.array]/1: arrays by bound");
         qualified_type two[] = {plain, qualified_type::make(c, cv_none)};
-        type_index f = t.function(plain, two, 2, false);
+        type_index f = t.function(plain, {two, 2}, false);
         ok &= analysis_check(
             out,
-            t.function(plain, two, 2, false) == f &&
-                t.function(plain, two, 1, false) != f &&
-                t.function(plain, two, 2, true) != f &&
-                t.function(constant, two, 2, false) != f,
+            t.function(plain, {two, 2}, false) == f &&
+                t.function(plain, {two, 1}, false) != f &&
+                t.function(plain, {two, 2}, true) != f &&
+                t.function(constant, {two, 2}, false) != f,
             "[dcl.fct]/1: functions by parameters and return type");
         ok &= analysis_check(
             out, t[f].parameter_count == 2 && t.parameters(f)[1] == two[1],
@@ -128,10 +128,10 @@ bool dump_analysis_selftest(vbuffer *out)
         qualified_type parameters[] = {c, i};
         qualified_type f = qualified_type::make(
             t.function(qualified_type::make(t.pointer_to(a3), cv_none),
-                       parameters, 2, true),
+                       {parameters, 2}, true),
             cv_none);
         qualified_type g =
-            qualified_type::make(t.function(i, nullptr, 0, true), cv_none);
+            qualified_type::make(t.function(i, {}, true), cv_none);
         qualified_type s = qualified_type::make(
             t.of_entity(type_kind::class_type, entity_index{1}), cv_none);
         owned_buffer encoded;

@@ -92,15 +92,15 @@ syntax_tree::syntax_tree()
     nodes.append({syntax_kind::count, 0, 0, 0, 0});
 }
 
-node_index syntax_tree::make(syntax_kind kind, const syntax_child *children,
-                             size_t child_count, token_index first_token,
-                             token_index end_token)
+node_index syntax_tree::make(syntax_kind kind,
+                             checked_span<const syntax_child> children,
+                             token_index first_token, token_index end_token)
 {
     syntax_node n = {kind, static_cast<uint32_t>(child_lists.size()),
-                     static_cast<uint32_t>(child_count), first_token,
+                     static_cast<uint32_t>(children.size()), first_token,
                      end_token};
-    for (size_t i = 0; i < child_count; i++)
-        child_lists.append(children[i]);
+    for (const syntax_child &child : children)
+        child_lists.append(child);
     nodes.append(n);
     kind_counts[static_cast<size_t>(kind)]++;
     return static_cast<node_index>(static_cast<uint32_t>(nodes.size() - 1));

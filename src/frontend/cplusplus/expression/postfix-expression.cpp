@@ -1306,7 +1306,7 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
                     analysis_result::well_formed &&
                 braced_arg.braced_known) {
                 VTRY(b_added,
-                     template_candidates(n, group, &braced_arg, 1, candidates,
+                     template_candidates(n, group, {&braced_arg, 1}, candidates,
                                          &first_arguments, &all, nullptr, 0));
                 if (!candidates.empty()) {
                     call_args.append(braced_arg);
@@ -1334,9 +1334,8 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
         }
         if (!used_braced) {
             VTRY(added, template_candidates(
-                            n, group, arguments.data(),
-                            static_cast<uint32_t>(arguments.size()), candidates,
-                            &first_arguments, &all, nullptr, 0));
+                            n, group, {arguments.data(), arguments.size()},
+                            candidates, &first_arguments, &all, nullptr, 0));
             if (!candidates.empty()) {
                 const owned_array<SyntaxElement> *lists = nullptr;
                 if (any_braced)
@@ -2613,7 +2612,7 @@ uint32_t semantic_analysis::explicit_argument_position(template_ref ft,
  */
 analysis_result semantic_analysis::template_candidates(
     SyntaxRef n, const owned_array<template_ref> &group,
-    const expression_meaning *meanings, uint32_t count,
+    checked_span<const expression_meaning> meanings,
     owned_array<overload_candidate> &candidates,
     owned_array<uint32_t> *first_arguments, owned_array<template_argument> *all,
     const owned_array<SyntaxElement> *written, SyntaxRef written_at,
@@ -2705,7 +2704,7 @@ analysis_result semantic_analysis::template_candidates(
                 r = deduce_from_function_type(n, g, *target_function, d, failed,
                                               &given);
             } else {
-                r = deduce_from_call(n, g, meanings, count, d, &failed);
+                r = deduce_from_call(n, g, meanings, d, &failed);
             }
         }
         entity_index e = 0;
@@ -3014,10 +3013,10 @@ analysis_result semantic_analysis::template_call(
             given_written = &written;
             given_expansion = &written_expansion;
         }
-        VTRY(added, template_candidates(
-                        n, group, meanings, static_cast<uint32_t>(early.size()),
-                        candidates, &first_arguments, &all, given_written,
-                        written_at, nullptr, given_expansion));
+        VTRY(added,
+             template_candidates(n, group, {meanings, early.size()}, candidates,
+                                 &first_arguments, &all, given_written,
+                                 written_at, nullptr, given_expansion));
         if (candidates.empty()) {
             /* [temp.deduct]/8: no viable candidate in an immediate context
                is a substitution failure */
@@ -3057,9 +3056,8 @@ analysis_result semantic_analysis::template_call(
         bool *soft = nullptr;
         if (substituting)
             soft = &failed;
-        VTRY(r, deduce_from_call(n, function_template, meanings,
-                                 static_cast<uint32_t>(early.size()), deduced,
-                                 soft));
+        VTRY(r, deduce_from_call(n, function_template, {meanings, early.size()},
+                                 deduced, soft));
         if (failed)
             return analysis_result::ill_formed;
         VTRY_SET(r,
@@ -3325,7 +3323,7 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
                              object);
     if (dispatched)
         semantics[m.node].c = 1;
-    semantics.set_list(m.node, argument_nodes.data(), argument_nodes.size());
+    semantics.set_list(m.node, {argument_nodes.data(), argument_nodes.size()});
     if (called && entity_table[called].immediate)
         return immediate_invocation(n, m);
     return analysis_result::well_formed;

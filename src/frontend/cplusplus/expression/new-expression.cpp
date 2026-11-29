@@ -622,8 +622,8 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
            [static] candidates without an object */
         if (templates)
             VTRY_SET(r, member_template_candidates(
-                            n, templates, false, arguments.data(),
-                            static_cast<uint32_t>(arguments.size()), candidates,
+                            n, templates, false,
+                            {arguments.data(), arguments.size()}, candidates,
                             &first_arguments, &all));
         none_viable = false;
         VTRY_SET(r, best_viable_function(n, candidates, nullptr, arguments,

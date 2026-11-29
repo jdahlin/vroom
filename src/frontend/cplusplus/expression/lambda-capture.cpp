@@ -523,8 +523,7 @@ analysis_result semantic_analysis::bind_init_captures(entity_index scope)
                     entity_table[lambda_captures[k].variable].enclosing = scope;
                     elements.append(lambda_captures[k].variable);
                 }
-            make_bound_pack(scope, name, elements.data(),
-                            static_cast<uint32_t>(elements.size()));
+            make_bound_pack(scope, name, {elements.data(), elements.size()});
             i = k - 1;
             continue;
         }
@@ -1009,7 +1008,7 @@ analysis_result semantic_analysis::copy_array(SyntaxRef at, token_index t,
     list.category = value_category::prvalue;
     list.evaluation = constness::not_constant;
     list.node = expression_node(semantic_kind::initializer_list, list, t);
-    semantics.set_list(list.node, items.data(), items.size());
+    semantics.set_list(list.node, {items.data(), items.size()});
     node = list.node;
     return analysis_result::well_formed;
 }
@@ -1066,7 +1065,7 @@ semantic_analysis::closure_object(lambda_context &l,
     m.category = value_category::prvalue;
     m.evaluation = constness::not_constant;
     m.node = expression_node(semantic_kind::initializer_list, m, at);
-    semantics.set_list(m.node, elements.data(), elements.size());
+    semantics.set_list(m.node, {elements.data(), elements.size()});
     return analysis_result::well_formed;
 }
 

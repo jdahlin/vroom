@@ -109,7 +109,7 @@ semantic_analysis::closure_conversion(entity_index c, entity_index call,
     entity_index conversion =
         entity_table.make(entity_kind::function, conversion_name, c);
     entity_table[conversion].type = qualified_type::make(
-        type_table.function(pointer, nullptr, 0, false, non_throwing), cv_none);
+        type_table.function(pointer, {}, false, non_throwing), cv_none);
     entity_table[conversion].nonstatic_member = true;
     entity_table[conversion].member_cv = cv_const;
     entity_table[conversion].conversion_function = true;
@@ -147,8 +147,7 @@ semantic_analysis::closure_conversion(entity_index c, entity_index call,
         entity_index conv_tmpl =
             entity_table.make(entity_kind::template_entity, conversion_name, c);
         entity_table[conv_tmpl].type = qualified_type::make(
-            type_table.function(pat_ptr, nullptr, 0, false, non_throwing),
-            cv_none);
+            type_table.function(pat_ptr, {}, false, non_throwing), cv_none);
         entity_table[conv_tmpl].nonstatic_member = true;
         entity_table[conv_tmpl].member_cv = cv_const;
         entity_table[conv_tmpl].conversion_function = true;
@@ -241,7 +240,7 @@ semantic_analysis::closure_conversion(entity_index c, entity_index call,
     result.evaluation = constness::not_constant;
     result.node =
         expression_node(semantic_kind::call, result, at, callee_node, o.node);
-    semantics.set_list(result.node, arguments.data(), arguments.size());
+    semantics.set_list(result.node, {arguments.data(), arguments.size()});
     uint32_t statement = 0;
     if (fundamental_of(f.operand) == fundamental_type::void_) {
         statement = statement_node(semantic_kind::expression_statement, at,
@@ -254,7 +253,7 @@ semantic_analysis::closure_conversion(entity_index c, entity_index call,
     }
     uint32_t items[2] = {declared, statement};
     uint32_t block = statement_node(semantic_kind::block, at);
-    semantics.set_list(block, items, 2);
+    semantics.set_list(block, {items, 2});
     finish_synthesized(sf, current_declaration, at, block);
 
     /* the conversion function: __invoke's address */
@@ -274,7 +273,7 @@ semantic_analysis::closure_conversion(entity_index c, entity_index call,
     VTRY(r, initialize_with(n, named, pointer, false, false, value));
     statement = statement_node(semantic_kind::return_statement, at, value.node);
     block = statement_node(semantic_kind::block, at);
-    semantics.set_list(block, &statement, 1);
+    semantics.set_list(block, {&statement, 1});
     finish_synthesized(sf, current_declaration, at, block);
     return analysis_result::well_formed;
 }

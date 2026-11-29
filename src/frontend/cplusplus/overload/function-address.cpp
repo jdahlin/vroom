@@ -327,9 +327,10 @@ analysis_result semantic_analysis::select_for_target(
                 parameters.append(
                     type_table.parameters(target.unqualified())[i]);
             target = qualified_type::make(
-                type_table.function(wanted.operand, parameters.data(),
-                                    parameters.size(), wanted.variadic, true,
-                                    wanted.function_cv, wanted.function_ref),
+                type_table.function(wanted.operand,
+                                    {parameters.data(), parameters.size()},
+                                    wanted.variadic, true, wanted.function_cv,
+                                    wanted.function_ref),
                 target.cv());
         }
         VTRY(r, deduce_from_function_type(at, t, target, arguments, failed));
@@ -424,14 +425,13 @@ analysis_result semantic_analysis::template_id_for_target(SyntaxElement e,
     owned_array<uint32_t> first;
     owned_array<template_argument> all;
     if (written_at) {
-        VTRY_SET(parts,
-                 template_candidates(id.index(), group, nullptr, 0, candidates,
-                                     &first, &all, &written, written_at,
-                                     nullptr, &expansion, &ft));
+        VTRY_SET(parts, template_candidates(id.index(), group, {}, candidates,
+                                            &first, &all, &written, written_at,
+                                            nullptr, &expansion, &ft));
     } else {
-        VTRY_SET(parts, template_candidates(id.index(), group, nullptr, 0,
-                                            candidates, &first, &all, nullptr,
-                                            0, &specified, nullptr, &ft));
+        VTRY_SET(parts, template_candidates(id.index(), group, {}, candidates,
+                                            &first, &all, nullptr, 0,
+                                            &specified, nullptr, &ft));
     }
     if (candidates.empty())
         return ill_formed_at_token(at,

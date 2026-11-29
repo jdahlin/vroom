@@ -5611,7 +5611,7 @@ uint32_t semantic_analysis::repeated_value(qualified_type t, uint32_t element,
     m.category = value_category::prvalue;
     m.evaluation = constness::constant;
     uint32_t node = expression_node(semantic_kind::initializer_list, m, at);
-    semantics.set_list(node, elements.data(), elements.size());
+    semantics.set_list(node, {elements.data(), elements.size()});
     return node;
 }
 
@@ -5661,7 +5661,7 @@ uint32_t semantic_analysis::value_tree(const constant_evaluation &state,
             return 0;
         uint32_t list = expression_node(semantic_kind::initializer_list, m, at,
                                         v.member.index());
-        semantics.set_list(list, &held, 1);
+        semantics.set_list(list, {&held, 1});
         return list;
     }
     if (v.kind != constant_value_kind::array &&
@@ -5684,7 +5684,7 @@ uint32_t semantic_analysis::value_tree(const constant_evaluation &state,
         return expression_node(semantic_kind::complex_value, m, at, elements[0],
                                elements[1]);
     uint32_t node = expression_node(semantic_kind::initializer_list, m, at);
-    semantics.set_list(node, elements.data(), elements.size());
+    semantics.set_list(node, {elements.data(), elements.size()});
     return node;
 }
 

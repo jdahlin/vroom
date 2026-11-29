@@ -253,7 +253,7 @@ node_index parser::recover_declaration(node_index (parser::*alternative)())
             }
             pending.resize(pending.size() - 1);
             tree.truncate(n.index());
-            n = tree.make(syntax_kind::unparsed, nullptr, 0, first, position);
+            n = tree.make(syntax_kind::unparsed, {}, first, position);
             add(n);
         }
         if (tree[n].kind == syntax_kind::unparsed) {
@@ -272,7 +272,7 @@ node_index parser::recover_declaration(node_index (parser::*alternative)())
            failed parse where it went wrong */
         pending.resize(pending.size() - 1);
         tree.truncate(n.index());
-        n = tree.make(syntax_kind::erroneous, nullptr, 0, first, position);
+        n = tree.make(syntax_kind::erroneous, {}, first, position);
         add(n);
         diagnostics.issue(failed_with.id, tokens.location(failed_with.at))
             << failed_with.expected << failed_with.subclause;

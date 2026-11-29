@@ -273,7 +273,7 @@ analysis_result semantic_analysis::member_noexcept_specifiers(entity_index c)
         for (uint32_t i = 0; i < old.parameter_count; i++)
             parameters.append(type_table.parameters(f.type.unqualified())[i]);
         type_index changed = type_table.function(
-            old.operand, parameters.data(), parameters.size(), old.variadic,
+            old.operand, {parameters.data(), parameters.size()}, old.variadic,
             true, old.function_cv, old.function_ref);
         entity_table[p.function].type =
             qualified_type::make(changed, f.type.cv());
@@ -479,10 +479,9 @@ void semantic_analysis::open_parameter_scope(
         }
     }
     if (!pack_name && empty_pack)
-        make_bound_pack(scope, empty_pack, nullptr, 0);
+        make_bound_pack(scope, empty_pack, {});
     if (pack_name && !entity_table.find(scope, pack_name))
-        make_bound_pack(scope, pack_name, pack.data(),
-                        static_cast<uint32_t>(pack.size()));
+        make_bound_pack(scope, pack_name, {pack.data(), pack.size()});
 }
 
 /*

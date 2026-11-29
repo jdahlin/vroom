@@ -537,7 +537,7 @@ semantic_analysis::class_sequence(const expression_meaning &a,
     }
     if (entity_table[c1].details().constructor_templates) {
         owned_array<overload_candidate> specializations;
-        if (constructor_template_candidates(SyntaxRef(), c1, &a, 1, true,
+        if (constructor_template_candidates(SyntaxRef(), c1, {&a, 1}, true,
                                             specializations) !=
             analysis_result::well_formed) {
             sequence cannot_tell = of_form(sequence::form::unknown);

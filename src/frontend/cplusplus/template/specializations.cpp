@@ -983,8 +983,7 @@ void semantic_analysis::gather_trailing_pack(
     for (size_t i = p; i < values.size(); i++)
         elements.append(values[i]);
     values.resize(p);
-    values.append(
-        make_pack(elements.data(), static_cast<uint32_t>(elements.size())));
+    values.append(make_pack({elements.data(), elements.size()}));
 }
 
 /*

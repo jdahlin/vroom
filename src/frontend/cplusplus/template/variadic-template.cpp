@@ -232,8 +232,9 @@ bool semantic_analysis::names_template_parameter_pack(qualified_type t) const
 /* a pack's argument: its elements stored once, so that two packs of the
    same elements are the same argument (an instantiation's key) */
 semantic_analysis::template_argument
-semantic_analysis::make_pack(const template_argument *elements, uint32_t count)
+semantic_analysis::make_pack(checked_span<const template_argument> elements)
 {
+    uint32_t count = static_cast<uint32_t>(elements.size());
     template_argument a;
     a.kind = template_argument::kind_t::pack;
     a.count = count;
@@ -245,7 +246,7 @@ semantic_analysis::make_pack(const template_argument *elements, uint32_t count)
                                         p.count);
         });
     for (uint32_t k = canonical_packs_by_key.first(
-             instantiation_bucket(0, elements, count));
+             instantiation_bucket(0, elements.data(), count));
          k; k = canonical_packs_by_key.after(k)) {
         const template_argument &prior = canonical_packs[k - 1];
         if (prior.count != count)
@@ -263,19 +264,19 @@ semantic_analysis::make_pack(const template_argument *elements, uint32_t count)
     return a;
 }
 
-entity_index semantic_analysis::make_bound_pack(entity_index scope,
-                                                uint32_t name,
-                                                const entity_index *elements,
-                                                uint32_t count)
+entity_index
+semantic_analysis::make_bound_pack(entity_index scope, uint32_t name,
+                                   checked_span<const entity_index> elements)
 {
+    uint32_t count = static_cast<uint32_t>(elements.size());
     entity_index e = entity_table.make(entity_kind::pack, name, scope);
     entity_table[e].value = pack_elements.size();
     entity_table[e].member_count = count;
     entity_table[e].defined = true;
     /* (its elements are an instantiation's arguments) */
     entity_table[e].argument_bound = true;
-    for (uint32_t i = 0; i < count; i++)
-        pack_elements.append(elements[i]);
+    for (entity_index element : elements)
+        pack_elements.append(element);
     entity_table.bind(scope, name, e);
     return e;
 }

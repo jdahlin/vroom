@@ -318,8 +318,7 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
                     static_cast<uint64_t>(static_cast<unsigned char>(s[j]));
                 chars.append(ch);
             }
-            template_argument pack =
-                make_pack(chars.data(), static_cast<uint32_t>(chars.size()));
+            template_argument pack = make_pack({chars.data(), chars.size()});
             VTRY(ir,
                  instantiate(current_declaration, function_templates[ft].entity,
                              &pack, 1, chosen));

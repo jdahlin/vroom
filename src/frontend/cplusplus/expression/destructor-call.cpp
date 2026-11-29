@@ -379,7 +379,7 @@ analysis_result semantic_analysis::destructor_call(SyntaxRef n,
         result.node = expression_node(semantic_kind::call, result, at, callee,
                                       address.node);
         semantics[result.node].c = 1;
-        semantics.set_list(result.node, nullptr, 0);
+        semantics.set_list(result.node, {});
         m = result;
         return analysis_result::well_formed;
     }

@@ -1643,7 +1643,7 @@ analysis_result semantic_analysis::template_id_arguments(
                             template_parameter_entities[own - 1];
                         v.value = entity_table[v.template_entity].value;
                         v.count = UINT32_MAX;
-                        arguments.append(make_pack(&v, 1));
+                        arguments.append(make_pack({&v, 1}));
                         return analysis_result::well_formed;
                     }
                     if (pack >= count)
@@ -1785,8 +1785,7 @@ analysis_result semantic_analysis::template_id_arguments(
     while (arguments.size() < count)
         arguments.append(template_argument());
     if (pack < count)
-        arguments[pack] =
-            make_pack(elements.data(), static_cast<uint32_t>(elements.size()));
+        arguments[pack] = make_pack({elements.data(), elements.size()});
     /* a default the arguments make ill-formed: [impl.clang] clang reports it at
        the default, "in instantiation of default argument" the use; neither
        declaration is judged */

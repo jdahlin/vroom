@@ -2080,7 +2080,7 @@ analysis_result semantic_analysis::class_list_initialization(
         out.category = value_category::prvalue;
         out.evaluation = constness::not_constant;
         result.node = expression_node(semantic_kind::initializer_list, out, at);
-        semantics.set_list(result.node, items.data(), items.size());
+        semantics.set_list(result.node, {items.data(), items.size()});
         result.evaluation = constness::not_constant;
         return analysis_result::well_formed;
     }
@@ -3027,7 +3027,7 @@ void semantic_analysis::aggregate_value(SyntaxRef list, qualified_type type,
     list_meaning.evaluation = all;
     result.node = expression_node(semantic_kind::initializer_list, list_meaning,
                                   list.first_token());
-    semantics.set_list(result.node, elements.data(), elements.size());
+    semantics.set_list(result.node, {elements.data(), elements.size()});
 }
 
 /*

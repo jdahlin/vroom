@@ -1904,9 +1904,9 @@ void semantic_analysis::implicitly_non_throwing(declarator_meaning &m,
         for (uint32_t i = 0; i < f.parameter_count; i++)
             parameters.append(list[i]);
         type = qualified_type::make(
-            type_table.function(f.operand, parameters.data(), parameters.size(),
-                                f.variadic, true, f.function_cv,
-                                f.function_ref),
+            type_table.function(
+                f.operand, {parameters.data(), parameters.size()}, f.variadic,
+                true, f.function_cv, f.function_ref),
             type.cv());
     }
 }

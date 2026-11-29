@@ -366,8 +366,8 @@ uint32_t c_lowering::expression(uint32_t index)
         if (failure.what)
             return 0;
         return special_call(n.entity_b(),
-                            address_of(object, pointer_to(type_of(object))),
-                            nullptr, 0, n.at, vtt);
+                            address_of(object, pointer_to(type_of(object))), {},
+                            n.at, vtt);
     }
     default:
         return fail("an expression of this kind", n.at);

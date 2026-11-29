@@ -337,7 +337,7 @@ analysis_result semantic_analysis::range_call(SyntaxRef n, token_index at,
             owned_array<uint32_t> first_arguments;
             owned_array<template_argument> all;
             function_candidates(functions, false, candidates, &first_arguments);
-            VTRY(added, template_candidates(n, group, early.data(), 1,
+            VTRY(added, template_candidates(n, group, {early.data(), 1},
                                             candidates, &first_arguments, &all,
                                             nullptr, 0, nullptr, nullptr));
             if (candidates.empty())
@@ -635,11 +635,11 @@ analysis_result semantic_analysis::range_based_for(SyntaxRef n,
     current_scope = outer;
     uint32_t pair[2] = {variable, body};
     uint32_t loop_body = statement_node(semantic_kind::block, at);
-    semantics.set_list(loop_body, pair, 2);
+    semantics.set_list(loop_body, {pair, 2});
     items.append(statement_node(semantic_kind::for_statement, at, 0,
                                 condition.node, step.node, loop_body));
     built = statement_node(semantic_kind::block, first_token(n[0]));
-    semantics.set_list(built, items.data(), items.size());
+    semantics.set_list(built, {items.data(), items.size()});
     return result;
 }
 

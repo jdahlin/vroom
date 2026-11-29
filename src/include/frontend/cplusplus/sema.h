@@ -210,10 +210,10 @@ class types
                                         uint64_t expression = 0);
     /* [ext:clang_vla] element[node], node a run-time bound */
     type_index array_of_variable_bound(qualified_type element, uint32_t node);
-    type_index function(qualified_type result, const qualified_type *parameters,
-                        size_t parameter_count, bool variadic,
-                        bool non_throwing = false, uint32_t function_cv = 0,
-                        uint32_t function_ref = 0);
+    type_index function(qualified_type result,
+                        checked_span<const qualified_type> parameters,
+                        bool variadic, bool non_throwing = false,
+                        uint32_t function_cv = 0, uint32_t function_ref = 0);
     /* the function type f with the qualifiers of [dcl.fct]/6 */
     type_index function_qualified(type_index f, uint32_t function_cv,
                                   uint32_t function_ref);
@@ -2185,13 +2185,13 @@ class semantic_tree
 
     uint32_t add(const semantic_node &n);
     /* a list of node or entity indexes: its first index */
-    uint32_t list(const uint32_t *items, size_t count);
-    /* node n's list ([first, + count)): items[0 .. count) */
-    void set_list(uint32_t n, const uint32_t *items, size_t count)
+    uint32_t list(checked_span<const uint32_t> items);
+    /* node n's list ([first, + count)): items */
+    void set_list(uint32_t n, checked_span<const uint32_t> items)
     {
-        if (count)
-            nodes[n].first = list(items, count);
-        nodes[n].count = static_cast<uint32_t>(count);
+        if (!items.empty())
+            nodes[n].first = list(items);
+        nodes[n].count = static_cast<uint32_t>(items.size());
     }
 
     const semantic_node &operator[](uint32_t n) const
@@ -3898,7 +3898,7 @@ class semantic_analysis
                                   size_t length);
     entity_index declare_builtin(uint32_t name, uint32_t symbol,
                                  qualified_type result,
-                                 const qualified_type *parameters, size_t count,
+                                 checked_span<const qualified_type> parameters,
                                  bool variadic, uint32_t flags,
                                  bool non_throwing = false);
     qualified_type builtin_pointer(fundamental_type f, uint32_t pointee_cv);
@@ -4643,10 +4643,10 @@ class semantic_analysis
     analysis_result clang_constructible_trait(SyntaxRef n, bool nothrow,
                                               bool trivial,
                                               expression_meaning &m);
-    analysis_result constructible_types(SyntaxRef n, qualified_type t,
-                                        const qualified_type *types,
-                                        uint32_t count, bool nothrow,
-                                        bool &value);
+    analysis_result
+    constructible_types(SyntaxRef n, qualified_type t,
+                        checked_span<const qualified_type> types, bool nothrow,
+                        bool &value);
     bool class_destructible(entity_index c, bool &throws,
                             bool subobject = false);
     bool default_initializer_pending(entity_index c) const;
@@ -7681,8 +7681,7 @@ class semantic_analysis
        an overlapping element sequence may appear only after a pack exists. */
     owned_array<template_argument> canonical_packs;
     record_chains canonical_packs_by_key;
-    template_argument make_pack(const template_argument *elements,
-                                uint32_t count);
+    template_argument make_pack(checked_span<const template_argument> elements);
     bool deduce_argument(const template_argument &x, const template_argument &y,
                          owned_array<template_argument> &d,
                          owned_array<bool> &set);
@@ -7734,7 +7733,7 @@ class semantic_analysis
                                       size_t i, expression_meaning &e);
     bool bound_pack_is_dependent(entity_index e) const;
     entity_index make_bound_pack(entity_index scope, uint32_t name,
-                                 const entity_index *elements, uint32_t count);
+                                 checked_span<const entity_index> elements);
     /* the pack an identifier names from the current scope, or 0 */
     entity_index find_pack(uint32_t name) const;
 
@@ -7811,12 +7810,11 @@ class semantic_analysis
                                 owned_array<template_argument> &deduced,
                                 owned_array<bool> &set,
                                 uint32_t first_deducible, bool &unknown);
-    analysis_result deduce_from_call(SyntaxRef at,
-                                     template_ref function_template,
-                                     const expression_meaning *arguments,
-                                     uint32_t count,
-                                     owned_array<template_argument> &deduced,
-                                     bool *failed = nullptr);
+    analysis_result
+    deduce_from_call(SyntaxRef at, template_ref function_template,
+                     checked_span<const expression_meaning> arguments,
+                     owned_array<template_argument> &deduced,
+                     bool *failed = nullptr);
     /* [class.mem]/6: member function bodies of nested classes, analysed
        at the closing } of the outermost class being defined */
     struct deferred_body {
@@ -8485,8 +8483,9 @@ class semantic_analysis
                                                     qualified_type &type,
                                                     declarator_meaning &m);
     analysis_result constructor_template_candidates(
-        SyntaxRef n, entity_index c, const expression_meaning *arguments,
-        uint32_t count, bool copy, owned_array<overload_candidate> &candidates,
+        SyntaxRef n, entity_index c,
+        checked_span<const expression_meaning> arguments, bool copy,
+        owned_array<overload_candidate> &candidates,
         owned_array<uint32_t> *first_arguments = nullptr,
         owned_array<template_argument> *all = nullptr);
     void
@@ -8495,7 +8494,7 @@ class semantic_analysis
                         owned_array<uint32_t> *first_arguments = nullptr) const;
     analysis_result member_template_candidates(
         SyntaxRef n, entity_index held, bool with_object,
-        const expression_meaning *arguments, uint32_t count,
+        checked_span<const expression_meaning> arguments,
         owned_array<overload_candidate> &candidates,
         owned_array<uint32_t> *first_arguments = nullptr,
         owned_array<template_argument> *all = nullptr,
@@ -8503,7 +8502,7 @@ class semantic_analysis
         SyntaxRef written_at = 0);
     analysis_result template_candidates(
         SyntaxRef n, const owned_array<template_ref> &group,
-        const expression_meaning *meanings, uint32_t count,
+        checked_span<const expression_meaning> meanings,
         owned_array<overload_candidate> &candidates,
         owned_array<uint32_t> *first_arguments = nullptr,
         owned_array<template_argument> *all = nullptr,

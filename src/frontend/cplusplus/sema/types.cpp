@@ -188,10 +188,9 @@ type_index types::array_of_unknown_bound_of(qualified_type element)
 
 /* [dcl.fct]/1: "function of parameter-type-list returning T" */
 type_index types::function(qualified_type result,
-                           const qualified_type *parameters,
-                           size_t parameter_count, bool variadic,
-                           bool non_throwing, uint32_t function_cv,
-                           uint32_t function_ref)
+                           checked_span<const qualified_type> parameters,
+                           bool variadic, bool non_throwing,
+                           uint32_t function_cv, uint32_t function_ref)
 {
     type t;
     t.kind = type_kind::function;
@@ -200,8 +199,8 @@ type_index types::function(qualified_type result,
     t.non_throwing = non_throwing;
     t.function_cv = static_cast<uint8_t>(function_cv);
     t.function_ref = static_cast<uint8_t>(function_ref);
-    t.parameter_count = static_cast<uint32_t>(parameter_count);
-    return intern(t, parameters);
+    t.parameter_count = static_cast<uint32_t>(parameters.size());
+    return intern(t, parameters.data());
 }
 
 type_index types::function_qualified(type_index f, uint32_t function_cv,

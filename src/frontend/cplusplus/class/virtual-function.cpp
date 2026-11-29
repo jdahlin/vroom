@@ -87,10 +87,11 @@ bool semantic_analysis::covariant_override(type_index base_function,
                                br.kind != type_kind::rvalue_reference))
         return false;
     /* the rest of the type is the base function's */
-    if (type_table.function(d.operand,
-                            type_table.parameters(base_function).data(),
-                            b.parameter_count, b.variadic, b.non_throwing,
-                            b.function_cv, b.function_ref) != function)
+    if (type_table.function(
+            d.operand,
+            {type_table.parameters(base_function).data(), b.parameter_count},
+            b.variadic, b.non_throwing, b.function_cv,
+            b.function_ref) != function)
         return false;
     qualified_type bc = br.operand, dc = dr.operand;
     if (dc.cv() & ~bc.cv())

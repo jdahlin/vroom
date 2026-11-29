@@ -89,7 +89,7 @@ void semantic_analysis::declare_implicit_allocation_function(
         !allocation && tokens.files.behavior.has(
                            language_feature::exception_specification_in_type);
     x.type = qualified_type::make(
-        type_table.function(result, parameters, count, false, non_throwing),
+        type_table.function(result, {parameters, count}, false, non_throwing),
         cv_none);
     x.linkage_of_name = linkage::external;
     x.operator_function = true;

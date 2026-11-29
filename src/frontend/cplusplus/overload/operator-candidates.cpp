@@ -651,8 +651,8 @@ analysis_result semantic_analysis::overloaded_operator(
                         integer_constant(fundamental_type::int_, 0, at));
                 size_t first = candidates.size();
                 VTRY(r, member_template_candidates(
-                            n, templates, !explicit_members, rest.data(),
-                            static_cast<uint32_t>(rest.size()), candidates));
+                            n, templates, !explicit_members,
+                            {rest.data(), rest.size()}, candidates));
                 for (size_t i = first; i < candidates.size(); i++) {
                     candidates[i].rewritten = rewritten;
                     candidates[i].reversed = reversed;
@@ -804,8 +804,8 @@ analysis_result semantic_analysis::overloaded_operator(
                 in_order.append(
                     integer_constant(fundamental_type::int_, 0, at));
             size_t first = candidates.size();
-            VTRY(r, template_candidates(n, group, in_order.data(),
-                                        static_cast<uint32_t>(in_order.size()),
+            VTRY(r, template_candidates(n, group,
+                                        {in_order.data(), in_order.size()},
                                         candidates));
             size_t kept = first;
             for (size_t i = first; i < candidates.size(); i++) {
@@ -1721,8 +1721,9 @@ analysis_result semantic_analysis::overloaded_operator(
         }
         /* (a member's object is no argument to deduce from) */
         size_t skip = c.member;
-        r = deduce_from_call(n, c.template_index, in_order.data() + skip,
-                             static_cast<uint32_t>(in_order.size() - skip),
+        r = deduce_from_call(n, c.template_index,
+                             {in_order.data() + skip,
+                              static_cast<uint32_t>(in_order.size() - skip)},
                              deduced);
         if (r == analysis_result::well_formed)
             VTRY_SET(r,

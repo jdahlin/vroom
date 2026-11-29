@@ -896,8 +896,7 @@ bool semantic_analysis::deduce_pack_argument(const template_argument &x,
             owned_array<template_argument> rest;
             for (uint32_t r = k; r < y.count; r++)
                 rest.append(pack_arguments[y.value + r]);
-            template_argument p =
-                make_pack(rest.data(), static_cast<uint32_t>(rest.size()));
+            template_argument p = make_pack({rest.data(), rest.size()});
             uint64_t at = e.value;
             if (set[at])
                 return d[at] == p;

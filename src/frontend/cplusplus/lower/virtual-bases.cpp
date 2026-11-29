@@ -461,7 +461,7 @@ bool c_lowering::deleting_destructor(entity_index e, token_index at,
     ast_builder_symbol_flags_add(c, p, AST_SYMBOL_FLAG_PARAMETER);
     auto self_value = [&] { return c_variable(c, p, self); };
     uint32_t statements[2];
-    statements[0] = special_call(e, self_value(), nullptr, 0, at);
+    statements[0] = special_call(e, self_value(), {}, at);
     if (!statements[0])
         return false;
     statements[0] = c_statement(c, statements[0]);
@@ -570,8 +570,8 @@ bool c_lowering::complete_variant(entity_index e)
         c, pointer_to(void_type), layout.entries.size(), true);
     ast_qualified_type pointer =
         pointer_to(type(analysis.entity_table[k].type, body.at));
-    uint32_t call = special_call(e, c_variable(c, self, pointer), nullptr, 0,
-                                 body.at, element_address(table, array, 0));
+    uint32_t call = special_call(e, c_variable(c, self, pointer), {}, body.at,
+                                 element_address(table, array, 0));
     if (!call)
         return false;
     labels.clear();

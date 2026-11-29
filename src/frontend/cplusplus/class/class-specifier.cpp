@@ -3539,7 +3539,7 @@ semantic_analysis::member_function_definition(entity_index c,
             type_index eq_type = type_table.function(
                 qualified_type::make(
                     type_table.fundamental(fundamental_type::bool_), cv_none),
-                params.data(), static_cast<uint32_t>(params.size()), false);
+                {params.data(), params.size()}, false);
             entity_index eq =
                 entity_table.make(entity_kind::function, eq_name, c);
             entity_table.bind(c, eq_name, eq);

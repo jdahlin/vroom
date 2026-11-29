@@ -184,7 +184,7 @@ analysis_result semantic_analysis::type_constraint_satisfied(SyntaxElement q,
     first.type = u;
     arguments.append(first);
     if (rest == 1 && function_templates[ct].parameter_count == 2) {
-        arguments.append(make_pack(nullptr, 0));
+        arguments.append(make_pack({}));
     } else if (rest != 1) {
         substitution_mark mark = mark_substitution();
         analysis_result r = template_id_arguments(q, ct, arguments);

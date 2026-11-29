@@ -889,7 +889,7 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
             language_feature::exception_specification_in_type))
         non_throwing = false;
     type = qualified_type::make(
-        type_table.function(type, list.data(), list.size(), variadic,
+        type_table.function(type, {list.data(), list.size()}, variadic,
                             non_throwing, type_cv, type_ref),
         cv_none);
     return analysis_result::well_formed;

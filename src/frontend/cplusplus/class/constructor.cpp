@@ -1418,7 +1418,7 @@ semantic_analysis::trivial_constructor_candidate(qualified_type parameter)
         type_table.function(
             qualified_type::make(
                 type_table.fundamental(fundamental_type::void_), cv_none),
-            &parameter, 1, false),
+            {&parameter, 1}, false),
         cv_none);
     return one;
 }
@@ -1591,9 +1591,9 @@ analysis_result semantic_analysis::construct(
             deducing.append(e);
         }
         VTRY(r, constructor_template_candidates(
-                    at, c, deducing.data(),
-                    static_cast<uint32_t>(arguments.size()), copy, candidates,
-                    &first_arguments, &deduced));
+                    at, c,
+                    {deducing.data(), static_cast<uint32_t>(arguments.size())},
+                    copy, candidates, &first_arguments, &deduced));
     }
     /* the implicitly-declared copy constructor X(const X&)
        ([class.copy.ctor]/6: "If the class definition does not explicitly
@@ -1822,7 +1822,7 @@ analysis_result semantic_analysis::construct(
     result.node = expression_node(semantic_kind::construct, made,
                                   at.first_token(), object, chosen.index());
     if (!nodes.empty()) {
-        semantics.set_list(result.node, &nodes[0], nodes.size());
+        semantics.set_list(result.node, {&nodes[0], nodes.size()});
     }
     return analysis_result::well_formed;
 }
@@ -2735,7 +2735,7 @@ semantic_analysis::block_statement(token_index at,
 {
     uint32_t built = statement_node(semantic_kind::block, at);
     if (!statements.empty()) {
-        semantics.set_list(built, &statements[0], statements.size());
+        semantics.set_list(built, {&statements[0], statements.size()});
     }
     return built;
 }
@@ -3053,8 +3053,8 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
            unique_ptr()) is the subobject's default constructor */
         if (!default_ok && sub.details().constructor_templates && !sub.union_) {
             owned_array<overload_candidate> found;
-            VTRY(probe, constructor_template_candidates(n, k, nullptr, 0, false,
-                                                        found));
+            VTRY(probe,
+                 constructor_template_candidates(n, k, {}, false, found));
             if (!found.empty())
                 default_ok = true;
         }
@@ -3529,9 +3529,9 @@ analysis_result semantic_analysis::inherit_constructors(entity_index c,
             qualified_type v = qualified_type::make(
                 type_table.fundamental(fundamental_type::void_), cv_none);
             qualified_type type = qualified_type::make(
-                type_table.function(v, parameters.data(),
-                                    base_type.parameter_count, false,
-                                    base_type.non_throwing),
+                type_table.function(
+                    v, {parameters.data(), base_type.parameter_count}, false,
+                    base_type.non_throwing),
                 cv_none);
             entity_index e = entity_table.make(entity_kind::function,
                                                entity_table[c].name, c);
@@ -3693,7 +3693,7 @@ analysis_result semantic_analysis::inherited_base_construct(
     uint32_t built = expression_node(semantic_kind::construct, made, at,
                                      object.node, chosen.index());
     if (!nodes.empty())
-        semantics.set_list(built, &nodes[0], nodes.size());
+        semantics.set_list(built, {&nodes[0], nodes.size()});
     statement = statement_node(semantic_kind::expression_statement, at, built);
     return analysis_result::well_formed;
 }
@@ -3770,7 +3770,7 @@ void semantic_analysis::declare_implicit(entity_index c, special_member kind,
                         tokens.files.behavior.has(
                             language_feature::exception_specification_in_type);
     qualified_type type = qualified_type::make(
-        type_table.function(v, &parameter, count, false, non_throwing),
+        type_table.function(v, {&parameter, count}, false, non_throwing),
         cv_none);
     entity_index e =
         entity_table.make(entity_kind::function, entity_table[c].name, c);

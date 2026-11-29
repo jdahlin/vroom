@@ -198,12 +198,12 @@ bool parser::names_compiler_builtin(uint32_t name)
    linkage and the GNU flags given */
 entity_index semantic_analysis::declare_builtin(
     uint32_t name, uint32_t symbol, qualified_type result,
-    const qualified_type *parameters, size_t count, bool variadic,
+    checked_span<const qualified_type> parameters, bool variadic,
     uint32_t flags, bool non_throwing)
 {
     entity_index e = entity_table.make(entity_kind::function, symbol, 0);
     entity_table[e].type = qualified_type::make(
-        type_table.function(result, parameters, count, variadic, non_throwing),
+        type_table.function(result, parameters, variadic, non_throwing),
         cv_none);
     entity_table[e].linkage_of_name = linkage::external;
     entity_table.give_c_linkage(e);
@@ -399,14 +399,14 @@ entity_index semantic_analysis::compiler_builtin(uint32_t name,
         /* (the type-generic ones have the signature's result type) */
         if (form == builtin_form::generic || form == builtin_form::bit_count)
             builtin_letter_type(signature[0], result);
-        e = declare_builtin(name, name, result, nullptr, 0, true, flags);
+        e = declare_builtin(name, name, result, {}, true, flags);
     } else if (form == builtin_form::floating_constant) {
         qualified_type result;
         builtin_letter_type(signature[0], result);
         qualified_type parameter =
             builtin_pointer(fundamental_type::char_, cv_const);
-        e = declare_builtin(name, name, result, &parameter, signature[1] == 'S',
-                            false, flags);
+        e = declare_builtin(name, name, result,
+                            {&parameter, signature[1] == 'S'}, false, flags);
     } else {
         owned_array<qualified_type> types_of;
         bool known = signature != nullptr;
@@ -452,18 +452,19 @@ entity_index semantic_analysis::compiler_builtin(uint32_t name,
             uint32_t symbol = tokens.pp.identifier(registered->symbol,
                                                    strlen(registered->symbol)) +
                               1;
-            e = declare_builtin(name, symbol, types_of[0], types_of.data() + 1,
-                                types_of.size() - 1, variadic,
-                                gnu_library_function, true);
+            e = declare_builtin(name, symbol, types_of[0],
+                                {types_of.data() + 1, types_of.size() - 1},
+                                variadic, gnu_library_function, true);
             entity_table[e].set(&entity_details::gnu_builtin_row, row);
             return e;
         }
         if (known && types_of.size()) {
-            e = declare_builtin(name, name, types_of[0], types_of.data() + 1,
-                                types_of.size() - 1, variadic, flags);
+            e = declare_builtin(name, name, types_of[0],
+                                {types_of.data() + 1, types_of.size() - 1},
+                                variadic, flags);
         } else {
             form = builtin_form::unsupported;
-            e = declare_builtin(name, name, void_type, nullptr, 0, true, flags);
+            e = declare_builtin(name, name, void_type, {}, true, flags);
         }
     }
     if (form == builtin_form::unsupported)
@@ -518,7 +519,7 @@ entity_index semantic_analysis::library_function_builtin(uint32_t name,
     if (!known || !types_of.size()) {
         entity_index e =
             declare_builtin(name, name, builtin_scalar(fundamental_type::void_),
-                            nullptr, 0, true, gnu_compiler_builtin);
+                            {}, true, gnu_compiler_builtin);
         entity_table[e].set(&entity_details::gnu_builtin_row,
                             gnu_builtin_unsupported_row);
         return e;
@@ -537,9 +538,9 @@ entity_index semantic_analysis::library_function_builtin(uint32_t name,
             flags |= gnu_noreturn;
     /* bound under its __builtin_ name: the program's own declaration of the
        library function is another */
-    entity_index e =
-        declare_builtin(name, library, types_of[0], types_of.data() + 1,
-                        types_of.size() - 1, variadic, flags, true);
+    entity_index e = declare_builtin(name, library, types_of[0],
+                                     {types_of.data() + 1, types_of.size() - 1},
+                                     variadic, flags, true);
     /* (a row of the registry says how a constant expression folds it) */
     uint16_t row = 0;
     if (gnu_builtin_find(spelling, length, &row))
@@ -559,8 +560,8 @@ entity_index semantic_analysis::library_builtin(uint32_t name)
     if (length == 7 && !memcmp(spelling, "__rdtsc", 7) && x86_64_target())
         return declare_builtin(
             name, name,
-            builtin_scalar(fundamental_type::unsigned_long_long_int), nullptr,
-            0, false, 0, true);
+            builtin_scalar(fundamental_type::unsigned_long_long_int), {}, false,
+            0, true);
     if (length <= 10 || memcmp(spelling, "__builtin_", 10))
         return compiler_builtin(name, spelling, length);
     /* clang's bool __builtin_is_constant_evaluated(void) (Builtins.td):
@@ -571,8 +572,8 @@ entity_index semantic_analysis::library_builtin(uint32_t name)
     static const char evaluated[] = "__builtin_is_constant_evaluated";
     if (length == sizeof evaluated - 1 && !memcmp(spelling, evaluated, length))
         return declare_builtin(name, name,
-                               builtin_scalar(fundamental_type::bool_), nullptr,
-                               0, false, gnu_is_constant_evaluated);
+                               builtin_scalar(fundamental_type::bool_), {},
+                               false, gnu_is_constant_evaluated);
     /* [ext:clang_builtin_functions] coroutine handle builtins */
     if (length >= 15 && !memcmp(spelling, "__builtin_coro_", 15)) {
         qualified_type void_t = builtin_scalar(fundamental_type::void_);
@@ -584,17 +585,17 @@ entity_index semantic_analysis::library_builtin(uint32_t name)
         size_t rlen = length - 15;
         if ((rlen == 6 && !memcmp(rest, "resume", 6)) ||
             (rlen == 7 && !memcmp(rest, "destroy", 7)))
-            return declare_builtin(name, name, void_t, &void_ptr, 1, false,
+            return declare_builtin(name, name, void_t, {&void_ptr, 1}, false,
                                    gnu_coroutine_builtin);
         if (rlen == 4 && !memcmp(rest, "done", 4))
-            return declare_builtin(name, name, bool_t, &void_ptr, 1, false,
+            return declare_builtin(name, name, bool_t, {&void_ptr, 1}, false,
                                    gnu_coroutine_builtin);
         if (rlen == 4 && !memcmp(rest, "noop", 4))
-            return declare_builtin(name, name, void_ptr, nullptr, 0, false,
+            return declare_builtin(name, name, void_ptr, {}, false,
                                    gnu_coroutine_builtin);
         if (rlen == 7 && !memcmp(rest, "promise", 7)) {
             qualified_type params[3] = {void_ptr, int_t, bool_t};
-            return declare_builtin(name, name, void_ptr, params, 3, false,
+            return declare_builtin(name, name, void_ptr, {params, 3}, false,
                                    gnu_coroutine_builtin);
         }
     }
@@ -1880,7 +1881,7 @@ semantic_analysis::x86_generic_call(SyntaxRef n,
     m.beyond_integral_constant = true;
     m.node = expression_node(semantic_kind::vector_shuffle, m, n.first_token(),
                              operands[0], operands[0], kind);
-    semantics.set_list(m.node, operands.data(), operands.size());
+    semantics.set_list(m.node, {operands.data(), operands.size()});
     return analysis_result::well_formed;
 }
 
@@ -2175,7 +2176,7 @@ analysis_result semantic_analysis::builtin_shufflevector(SyntaxRef n,
     m.beyond_integral_constant = true;
     m.node = expression_node(semantic_kind::vector_shuffle, m, n.first_token(),
                              a.node, b.node);
-    semantics.set_list(m.node, indices.data(), indices.size());
+    semantics.set_list(m.node, {indices.data(), indices.size()});
     return analysis_result::well_formed;
 }
 

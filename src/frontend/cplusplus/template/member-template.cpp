@@ -387,7 +387,7 @@ analysis_result semantic_analysis::member_function_template(
  */
 analysis_result semantic_analysis::member_template_candidates(
     SyntaxRef n, entity_index held, bool with_object,
-    const expression_meaning *arguments, uint32_t count,
+    checked_span<const expression_meaning> arguments,
     owned_array<overload_candidate> &candidates,
     owned_array<uint32_t> *first_arguments, owned_array<template_argument> *all,
     const owned_array<SyntaxElement> *written, SyntaxRef written_at)
@@ -405,9 +405,9 @@ analysis_result semantic_analysis::member_template_candidates(
         if (items.size() == written->size())
             expanded = &expansion;
     }
-    analysis_result r = template_candidates(
-        n, group, arguments, count, candidates, first_arguments, all, written,
-        written_at, nullptr, expanded);
+    analysis_result r =
+        template_candidates(n, group, arguments, candidates, first_arguments,
+                            all, written, written_at, nullptr, expanded);
     for (size_t i = first; i < candidates.size(); i++)
         candidates[i].member = with_object;
     return r;
@@ -420,8 +420,9 @@ analysis_result semantic_analysis::member_template_candidates(
  * ([class.conv.ctor]/1: not explicit).
  */
 analysis_result semantic_analysis::constructor_template_candidates(
-    SyntaxRef n, entity_index c, const expression_meaning *arguments,
-    uint32_t count, bool copy, owned_array<overload_candidate> &candidates,
+    SyntaxRef n, entity_index c,
+    checked_span<const expression_meaning> arguments, bool copy,
+    owned_array<overload_candidate> &candidates,
     owned_array<uint32_t> *first_arguments, owned_array<template_argument> *all)
 {
     owned_array<template_ref> group;
@@ -443,7 +444,7 @@ analysis_result semantic_analysis::constructor_template_candidates(
         first_arguments = &firsts;
     size_t before = candidates.size();
     size_t first_before = first_arguments->size();
-    VTRY(r, template_candidates(n, group, arguments, count, candidates,
+    VTRY(r, template_candidates(n, group, arguments, candidates,
                                 first_arguments, all));
     if (copy) {
         /* [dcl.fct.spec]/2: filter out specializations whose dependent
@@ -662,9 +663,8 @@ analysis_result semantic_analysis::member_template_call(
                             &first_arguments);
     }
     VTRY(r, member_template_candidates(
-                n, templates, object != nullptr, early.data(),
-                static_cast<uint32_t>(early.size()), candidates,
-                &first_arguments, &all, written, written_at));
+                n, templates, object != nullptr, {early.data(), early.size()},
+                candidates, &first_arguments, &all, written, written_at));
     if (candidates.empty()) {
         /* [temp.deduct]/8: no specialization was formed; in an immediate
            context this is a substitution failure. */

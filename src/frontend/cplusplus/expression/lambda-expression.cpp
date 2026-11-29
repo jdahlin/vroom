@@ -877,7 +877,7 @@ semantic_analysis::lambda_call_type(SyntaxRef n, SyntaxRef d, lambda_context &l,
             r = function(d, type);
     } else {
         type = qualified_type::make(
-            type_table.function(returns, nullptr, 0, false, false), cv_none);
+            type_table.function(returns, {}, false, false), cv_none);
     }
     parameters =
         static_cast<owned_array<parameter_meaning> &&>(function_parameters);

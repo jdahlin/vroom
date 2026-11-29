@@ -195,7 +195,7 @@ analysis_result semantic_analysis::try_block(TryBlock n, uint32_t &built)
         handlers.append(one);
     }
     built = statement_node(semantic_kind::try_statement, n.first_token(), body);
-    semantics.set_list(built, handlers.data(), handlers.size());
+    semantics.set_list(built, {handlers.data(), handlers.size()});
     return result;
 }
 

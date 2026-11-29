@@ -97,7 +97,7 @@ qualified_type semantic_analysis::function_returning(qualified_type f,
     for (uint32_t i = 0; i < r.parameter_count; i++)
         parameters.append(list[i]);
     return qualified_type::make(
-        type_table.function(returns, parameters.data(), parameters.size(),
+        type_table.function(returns, {parameters.data(), parameters.size()},
                             r.variadic, r.non_throwing, r.function_cv,
                             r.function_ref),
         f.cv());

@@ -1264,8 +1264,8 @@ analysis_result semantic_analysis::qualified_template_id(SyntaxRef n,
             n, "over.over", "a template-id not giving every template argument");
     if (trailing_pack) {
         template_argument rest =
-            make_pack(specified.data() + fixed,
-                      static_cast<uint32_t>(specified.size()) - fixed);
+            make_pack({specified.data() + fixed,
+                       static_cast<uint32_t>(specified.size()) - fixed});
         specified.resize(fixed);
         specified.append(rest);
     }

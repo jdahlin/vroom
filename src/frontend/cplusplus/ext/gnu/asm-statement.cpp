@@ -331,13 +331,13 @@ analysis_result semantic_analysis::gnu_asm_statement(GnuAsmStatement n,
     built = statement_node(semantic_kind::gnu_asm_statement, tmpl, outputs);
     semantic_node &made = semantics[built];
     made.value = flags | (static_cast<uint64_t>(labels.size()) << 8);
-    semantics.set_list(built, operands.data(), operands.size());
+    semantics.set_list(built, {operands.data(), operands.size()});
     if (clobbers.size()) {
-        made.b = semantics.list(clobbers.data(), clobbers.size());
+        made.b = semantics.list({clobbers.data(), clobbers.size()});
         made.c = static_cast<uint32_t>(clobbers.size());
     }
     if (labels.size())
-        made.d = semantics.list(labels.data(), labels.size());
+        made.d = semantics.list({labels.data(), labels.size()});
     return analysis_result::well_formed;
 }
 
