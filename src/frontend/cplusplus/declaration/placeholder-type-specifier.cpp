@@ -700,7 +700,10 @@ bool semantic_analysis::deduce_member_body_now(entity_index e)
         } else {
             instantiation_context context;
             enter_instantiation(context, taken.scope, taken.declaration);
-            instantiated_member_body(taken.c, taken.body);
+            /* [temp.inst]/4: a member whose type is needed is used: what
+               its body breaks is an error ([temp.deduct]/8: not in the
+               immediate context of a substitution) */
+            instantiated_member_body(taken.c, taken.body, taken.function != 0);
             leave_instantiation(context);
         }
         function_state = static_cast<function_context &&>(outer_function);
