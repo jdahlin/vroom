@@ -1064,6 +1064,11 @@ entity_index semantic_analysis::constraint_class_template(entity_index scope,
     entity_index e = constraint_name(scope, i);
     if (e && class_template_of(e))
         return e;
+    /* a member alias template of the class: an <unresolved-qualifier-level>
+       the same way (sr 1AIT_E ...) */
+    if (e && alias_template_of(e) &&
+        entity_table[entity_table[e].enclosing].kind == entity_kind::class_type)
+        return e;
     return 0;
 }
 
