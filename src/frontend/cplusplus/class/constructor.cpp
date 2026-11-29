@@ -2864,6 +2864,39 @@ bool semantic_analysis::subobject_destructor_inaccessible(entity_index c,
  * construction or destruction does nothing.  Arrays of classes whose
  * construction or destruction runs code are not analysed.
  */
+/*
+ * [class.copy.ctor]/10.1: a subobject is moved by the constructor that
+ * overload resolution selects for an xvalue of its class, which may be a
+ * constructor template's specialization ([temp.over]/1; it is no move
+ * constructor, [class.copy.ctor]/2).  One taking an rvalue reference to the
+ * class binds the xvalue better than a deleted X(const X&)
+ * ([over.ics.rank]/3.2.3).
+ */
+analysis_result
+semantic_analysis::moved_by_template(SyntaxRef n, entity_index k, bool &moves)
+{
+    expression_meaning from;
+    from.category = value_category::xvalue;
+    from.type = entity_table[k].type;
+    from.evaluation = constness::not_constant;
+    owned_array<overload_candidate> found;
+    VTRY(probe,
+         constructor_template_candidates(n, k, {&from, 1}, false, found));
+    for (const overload_candidate &candidate : found) {
+        const struct type &parameter =
+            type_table[type_table
+                           .parameters(entity_table[candidate.function]
+                                           .type.unqualified())[0]
+                           .unqualified()];
+        if (!entity_table[candidate.function].deleted &&
+            parameter.kind == type_kind::rvalue_reference &&
+            parameter.operand.unqualified() ==
+                entity_table[k].type.unqualified())
+            moves = true;
+    }
+    return analysis_result::well_formed;
+}
+
 analysis_result semantic_analysis::implicit_special_members(entity_index c,
                                                             SyntaxRef n)
 {
@@ -3092,8 +3125,19 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
         bool copies = copy_usable;
         if (!const_member && move_seen)
             copies = false;
-        if (!copies_bytes(k) && !moves && !copies)
-            move_deleted = true;
+        if (!copies_bytes(k) && !moves && !copies) {
+            bool by_template = false;
+            if (!move_seen && !const_member && !sub.union_ &&
+                sub.details().constructor_templates) {
+                VTRY(probe, moved_by_template(n, k, by_template));
+            }
+            /* [class.copy.ctor]/8, /10: the implicit move constructor is
+               declared and calls what overload resolution selects */
+            if (by_template)
+                move_declared = true;
+            else
+                move_deleted = true;
+        }
         /* [class.default.ctor]/2.2: a variant member of a union with a
            default member initializer does not delete the constructor */
         bool variant_initialized = false;
