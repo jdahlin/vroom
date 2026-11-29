@@ -9,6 +9,7 @@
  * as_data_relocation_type is thread-local state that carries an x86 sym@MOD relocation type from the
  * operand parser to as_value_emit.  Bad operands fail the assembly through as_error_report. */
 #include "as-internal.h"
+#include "port/reserve.h"
 #include <ctype.h>
 
 /* ---------------------------------------------------------------- data */
@@ -880,11 +881,18 @@ VPRIV int as_directive_incbin(as_context *a, const char *p, const char *e)
     if (len) {
         uint8_t *dst = elf_grow(a->object, a->fragment_current, len);
         size_t got = 0;
+        /* a section's bytes may be mapped only where touched: pread would
+           fail with EFAULT on a new page (port/reserve.h) */
+        vaddress_touch(dst, len);
         while (got < len) {
             ssize_t k = pread(fd, dst + got, len - got, skip + (off_t)got);
             if (k <= 0)
                 break;
             got += (size_t)k;
+        }
+        if (got < len) {
+            close(fd);
+            return as_error_report(a, "Could not read incbin file '%s'", path);
         }
     }
     close(fd);

@@ -11,6 +11,7 @@
  * with one write.  Failures are reported on the job's error fd and returned as 1.
  */
 #include "driver-internal.h"
+#include "port/reserve.h"
 
 /* path relative to cwd (if set) */
 VPRIV const char *driver_path_resolve(const char *cwd, const char *path,
@@ -24,6 +25,7 @@ VPRIV const char *driver_path_resolve(const char *cwd, const char *path,
 
 VPRIV int driver_output_write_all(int fd, const char *p, size_t n)
 {
+    vaddress_touch(p, n);
     while (n) {
         ssize_t w = write(fd, p, n);
 
@@ -161,11 +163,9 @@ VPRIV void driver_object_state_acquire(void)
         s = (struct driver_object_state *)(calloc(1, sizeof(*s)));
         s->assembler = as_new();
         s->object = elf_new();
-        s->buffer = (uint8_t *)mmap(
-            NULL, DRIVER_OBJECT_BUFFER_CAPACITY, PROT_READ | PROT_WRITE,
-            MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
-        if (s->buffer == MAP_FAILED)
-            abort();
+        s->buffer =
+            (uint8_t *)vreserve(DRIVER_OBJECT_BUFFER_CAPACITY, MAP_NORESERVE,
+                                "cannot map the object buffer");
     }
     driver_object_state_current = s;
     driver_assembler = s->assembler, driver_object = s->object,

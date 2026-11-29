@@ -1,0 +1,375 @@
+/* reserve.cpp: address space mapped where it is touched (include/port/reserve.h) */
+#include "port/reserve.h"
+
+#include <errno.h>
+#include <pthread.h>
+#include <signal.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+#include "common/asan.h"
+#include "common/fail.h"
+
+#if defined(__SANITIZE_THREAD__)
+#define VRESERVE_SANITIZED 1
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer) || __has_feature(address_sanitizer) ||     \
+    __has_feature(memory_sanitizer)
+#define VRESERVE_SANITIZED 1
+#endif
+#endif
+#if !defined(VRESERVE_SANITIZED) && (VCC_ASAN || defined(__SANITIZE_ADDRESS__))
+#define VRESERVE_SANITIZED 1
+#endif
+
+#if defined(__linux__) && defined(MAP_FIXED_NOREPLACE) &&                      \
+    !defined(VRESERVE_SANITIZED) && !defined(__wasm__)
+#define VRESERVE_LAZY 1
+#endif
+
+static void *vaddress_map_whole(size_t n)
+{
+    void *p = mmap(NULL, n, PROT_READ | PROT_WRITE,
+                   MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
+
+    if (p == MAP_FAILED)
+        return NULL;
+    return p;
+}
+
+#ifndef VRESERVE_LAZY
+
+void *vaddress_reserve(size_t n)
+{
+    return vaddress_map_whole(n);
+}
+
+void vaddress_touch(const void *p, size_t n)
+{
+    (void)p;
+    (void)n;
+}
+
+void vaddress_drop(void *p, size_t n)
+{
+    if (mmap(p, n, PROT_READ | PROT_WRITE,
+             MAP_PRIVATE | MAP_ANON | MAP_NORESERVE | MAP_FIXED, -1,
+             0) == MAP_FAILED)
+        vjob_fail_errno("cannot map fresh pages for a job region");
+}
+
+#else
+
+/* a range of the zone: [base, base + size) is ours, [base, base + limit)
+   the reservation (the rest a guard gap); base's page is mapped while the
+   range is in use */
+typedef struct vaddress_range {
+    uintptr_t base;
+    size_t size;
+    size_t limit;
+    uintptr_t frontier; /* the end of the chunks mapped front to back */
+    uint32_t faults;    /* chunks mapped at the frontier */
+    size_t scattered;   /* bytes mapped for touches away from it */
+} vaddress_range;
+
+enum {
+    VADDRESS_RANGES = 1 << 14,
+    VADDRESS_GUARD = 1 << 16,
+    VADDRESS_FIRST_CHUNK_SHIFT = 16, /* 64 KiB */
+    VADDRESS_CHUNK_DOUBLINGS = 10,   /* up to 64 MiB */
+    VADDRESS_SCATTERED = 1 << 12, /* a touch away from the frontier: a page */
+    VADDRESS_SCATTERED_PER_DOUBLING = 64,
+    VADDRESS_SCATTERED_DOUBLINGS = 9, /* up to 2 MiB */
+};
+
+static vaddress_range vaddress_ranges[VADDRESS_RANGES];
+static uint32_t vaddress_range_count;
+static uintptr_t vaddress_zone_low, vaddress_zone_high, vaddress_zone_next;
+static size_t vaddress_page;
+static int vaddress_lazy;
+static struct sigaction vaddress_previous;
+static pthread_once_t vaddress_once = PTHREAD_ONCE_INIT;
+static pthread_mutex_t vaddress_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static uintptr_t vaddress_round_up(uintptr_t x, uintptr_t to)
+{
+    return (x + to - 1) & ~(to - 1);
+}
+
+/* maps [p, p + n) where nothing is mapped; 0, or the errno */
+static int vaddress_map_fixed(uintptr_t p, size_t n)
+{
+    void *got = mmap(
+        (void *)p, n, PROT_READ | PROT_WRITE,
+        MAP_PRIVATE | MAP_ANON | MAP_NORESERVE | MAP_FIXED_NOREPLACE, -1, 0);
+
+    if (got == MAP_FAILED)
+        return errno;
+    if ((uintptr_t)got != p) { /* a kernel before 4.17 took it as a hint */
+        munmap(got, n);
+        return EEXIST;
+    }
+    return 0;
+}
+
+static vaddress_range *vaddress_range_of(uintptr_t a)
+{
+    uint32_t lo = 0,
+             hi = __atomic_load_n(&vaddress_range_count, __ATOMIC_ACQUIRE);
+
+    /* the ranges were made at rising addresses */
+    while (lo < hi) {
+        uint32_t mid = lo + (hi - lo) / 2;
+        if (vaddress_ranges[mid].base <= a)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    if (!lo)
+        return NULL;
+    vaddress_range *r = &vaddress_ranges[lo - 1];
+    if (a - r->base >= __atomic_load_n(&r->limit, __ATOMIC_ACQUIRE))
+        return NULL;
+    return r;
+}
+
+/* the touched address a of r: the chunk around it mapped, as little as
+   will do and exponentially more as a range keeps growing.  A touch just
+   past the frontier (an arena or array filled front to back) maps the next
+   chunk there, 64 KiB doubling to 64 MiB; any other (a hash table) maps a
+   page around it, the unit doubling every 64 such touches, to 2 MiB */
+static void vaddress_grow(vaddress_range *r, uintptr_t a)
+{
+    uintptr_t frontier = __atomic_load_n(&r->frontier, __ATOMIC_RELAXED);
+    uintptr_t end_of_range = r->base + r->limit;
+    /* scattered touches map a page; the unit doubles every
+       VADDRESS_SCATTERED_PER_DOUBLING of them in the range, to 2 MiB:
+       a table a job barely touches costs pages, one it fills takes
+       exponentially fewer faults */
+    size_t density = __atomic_fetch_add(&r->scattered, 1, __ATOMIC_RELAXED) /
+                     VADDRESS_SCATTERED_PER_DOUBLING;
+    uint32_t scattered = 0;
+    while (density && scattered < VADDRESS_SCATTERED_DOUBLINGS) {
+        density >>= 1;
+        scattered++;
+    }
+    size_t chunk = (size_t)VADDRESS_SCATTERED << scattered;
+    if (chunk < vaddress_page) /* (16 or 64 KiB pages on some arm64) */
+        chunk = vaddress_page;
+    uintptr_t start = a & ~(uintptr_t)(chunk - 1);
+    uint32_t k = __atomic_load_n(&r->faults, __ATOMIC_RELAXED);
+    if (k > VADDRESS_CHUNK_DOUBLINGS)
+        k = VADDRESS_CHUNK_DOUBLINGS;
+    size_t next = (size_t)1 << (VADDRESS_FIRST_CHUNK_SHIFT + k);
+    /* within 64 KiB of it: an array written in order touches the page at
+       the frontier, a hash table's slot lands there rarely */
+    if (a >= frontier &&
+        a - frontier < ((size_t)1 << VADDRESS_FIRST_CHUNK_SHIFT)) {
+        chunk = next;
+        start = frontier;
+        __atomic_fetch_add(&r->faults, 1, __ATOMIC_RELAXED);
+    }
+    if (start < r->base)
+        start = r->base;
+
+    for (;;) {
+        uintptr_t end = start + chunk;
+        if (end > end_of_range)
+            end = end_of_range;
+        int e = vaddress_map_fixed(start, end - start);
+        if (!e) {
+            /* a chunk over the frontier moves it (a race only leaves it
+               lower: the next touch there maps from it again) */
+            if (start <= frontier && frontier < end)
+                __atomic_compare_exchange_n(&r->frontier, &frontier, end, 0,
+                                            __ATOMIC_RELAXED, __ATOMIC_RELAXED);
+            return;
+        }
+        if (chunk > vaddress_page) {
+            /* part of it is mapped, or the limit is near: the half the
+               touch is in */
+            chunk /= 2;
+            start = start + ((a - start) & ~(uintptr_t)(chunk - 1));
+            continue;
+        }
+        if (e == EEXIST) /* another thread mapped this page first */
+            return;
+        vjob_fail("out of address space (ulimit -v)");
+    }
+}
+
+static void vaddress_fault(int sig, siginfo_t *info, void *context)
+{
+    uintptr_t a = (uintptr_t)info->si_addr;
+
+    if (info->si_code == SEGV_MAPERR && a >= vaddress_zone_low &&
+        a < vaddress_zone_high) {
+        vaddress_range *r = vaddress_range_of(a);
+        if (r) {
+            /* the interrupted code may be between a system call and its
+               errno */
+            int saved = errno;
+            vaddress_grow(r, a);
+            errno = saved;
+            return;
+        }
+    }
+    /* not ours: as if this handler were not there */
+    if (vaddress_previous.sa_flags & SA_SIGINFO) {
+        vaddress_previous.sa_sigaction(sig, info, context);
+        return;
+    }
+    if (vaddress_previous.sa_handler != SIG_DFL &&
+        vaddress_previous.sa_handler != SIG_IGN) {
+        vaddress_previous.sa_handler(sig);
+        return;
+    }
+    signal(sig, SIG_DFL); /* the access faults again, and the default ends it */
+}
+
+static void vaddress_init(void)
+{
+    const char *env = getenv("VCC_LAZY_RESERVE");
+    if (env && env[0] == '0')
+        return;
+    /* the job regions' debug modes ask mincore about whole regions, which
+       fails on a range with holes (port/job-regions.cpp) */
+    if (getenv("VCC_VMREG_CHECK") || getenv("VCC_VMREG_STATS"))
+        return;
+    vaddress_page = (size_t)sysconf(_SC_PAGESIZE);
+
+    /* the top of user address space: the stack is just below it */
+    int local = 0;
+    uintptr_t s = (uintptr_t)&local;
+    uintptr_t top = (uintptr_t)1
+                    << (64 - __builtin_clzll((unsigned long long)s));
+    vaddress_zone_low = top / 32;
+    vaddress_zone_high = top / 32 * 12;
+    uintptr_t program = (uintptr_t)&vaddress_init;
+    if (program >= vaddress_zone_low && program < vaddress_zone_high)
+        vaddress_zone_high = program & ~(uintptr_t)(VADDRESS_GUARD - 1);
+    if (vaddress_zone_high <= vaddress_zone_low + ((uintptr_t)1 << 32))
+        return; /* (a host whose program sits low: keep the old way) */
+    vaddress_zone_next = vaddress_zone_low;
+
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_sigaction = vaddress_fault;
+    /* NODEFER: an out-of-space fault longjmps out of the handler to the
+       job's end (vjob_fail), and the next job's faults must still come */
+    sa.sa_flags = SA_SIGINFO | SA_NODEFER | SA_RESTART;
+    sigemptyset(&sa.sa_mask);
+    if (sigaction(SIGSEGV, &sa, &vaddress_previous))
+        return;
+    vaddress_lazy = 1;
+}
+
+/* a range that was given back (its first page unmapped) and is at least
+   size long, or NULL */
+static vaddress_range *vaddress_take_back(size_t size)
+{
+    unsigned char resident;
+
+    for (uint32_t i = 0; i < vaddress_range_count; i++) {
+        vaddress_range *r = &vaddress_ranges[i];
+        if (r->size < size)
+            continue;
+        if (mincore((void *)r->base, vaddress_page, &resident) == 0 ||
+            errno != ENOMEM)
+            continue; /* still mapped: in use */
+        /* the rest of it too: a caller may have unmapped only the start */
+        if (munmap((void *)r->base, r->size))
+            continue;
+        return r;
+    }
+    return NULL;
+}
+
+/* a range of the zone for n bytes, its first page mapped, or NULL */
+static void *vaddress_claim(size_t n)
+{
+    size_t size = vaddress_round_up(n, VADDRESS_GUARD) + VADDRESS_GUARD;
+
+    while (vaddress_zone_next + size <= vaddress_zone_high &&
+           vaddress_range_count < VADDRESS_RANGES) {
+        uintptr_t base = vaddress_zone_next;
+        vaddress_zone_next += size;
+        if (vaddress_map_fixed(base, vaddress_page))
+            continue; /* something is there: past it */
+        vaddress_range *r = &vaddress_ranges[vaddress_range_count];
+        r->base = base;
+        r->size = size;
+        r->limit = vaddress_round_up(n, vaddress_page);
+        r->faults = 0;
+        r->scattered = 0;
+        r->frontier = base + vaddress_page;
+        __atomic_store_n(&vaddress_range_count, vaddress_range_count + 1,
+                         __ATOMIC_RELEASE);
+        return (void *)base;
+    }
+    vaddress_range *r = vaddress_take_back(size);
+    if (!r || vaddress_map_fixed(r->base, vaddress_page))
+        return NULL;
+    r->faults = 0;
+    r->scattered = 0;
+    r->frontier = r->base + vaddress_page;
+    __atomic_store_n(&r->limit, vaddress_round_up(n, vaddress_page),
+                     __ATOMIC_RELEASE);
+    return (void *)r->base;
+}
+
+void *vaddress_reserve(size_t n)
+{
+    pthread_once(&vaddress_once, vaddress_init);
+    if (!vaddress_lazy || !n)
+        return vaddress_map_whole(n);
+    pthread_mutex_lock(&vaddress_lock);
+    void *p = vaddress_claim(n);
+    pthread_mutex_unlock(&vaddress_lock);
+    if (!p)
+        return vaddress_map_whole(n);
+    return p;
+}
+
+void vaddress_touch(const void *p, size_t n)
+{
+    uintptr_t a = (uintptr_t)p;
+
+    if (!vaddress_lazy || !n || a < vaddress_zone_low ||
+        a >= vaddress_zone_high)
+        return;
+    /* a read of each page: an untouched one faults, and is mapped */
+    uintptr_t end = a + n;
+    for (a &= ~(uintptr_t)(vaddress_page - 1); a < end; a += vaddress_page)
+        (void)*(const volatile char *)a;
+}
+
+void vaddress_drop(void *p, size_t n)
+{
+    uintptr_t a = (uintptr_t)p;
+
+    if (!vaddress_lazy || !vaddress_range_of(a)) {
+        if (mmap(p, n, PROT_READ | PROT_WRITE,
+                 MAP_PRIVATE | MAP_ANON | MAP_NORESERVE | MAP_FIXED, -1,
+                 0) == MAP_FAILED)
+            vjob_fail_errno("cannot map fresh pages for a job region");
+        return;
+    }
+    vaddress_range *r = vaddress_range_of(a);
+    if (a == r->base) { /* the first page marks the range in use */
+        memset(p, 0, vaddress_page);
+        a += vaddress_page;
+        n -= vaddress_page;
+    }
+    munmap((void *)a, n); /* touched again, it is mapped zero again */
+    /* from here a job fills it front to back again */
+    if (a < __atomic_load_n(&r->frontier, __ATOMIC_RELAXED)) {
+        __atomic_store_n(&r->frontier, a, __ATOMIC_RELAXED);
+        __atomic_store_n(&r->faults, 0, __ATOMIC_RELAXED);
+    }
+}
+
+#endif

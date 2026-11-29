@@ -1,18 +1,16 @@
 /* vcc preprocessor: opening, closing and describing one translation unit (pp_open, pp_close) */
 #include <sys/stat.h>
 #include "pp-internal.h"
+#include "port/reserve.h"
 
 /* address space, backed as touched: NORESERVE, or Linux's heuristic overcommit
    refuses the 16 GB shared region on a machine with less RAM + swap */
 VPRIV void *pp_address_space_reserve(size_t n)
 {
-    void *p = mmap(NULL, n, PROT_READ | PROT_WRITE,
-                   MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
+    void *p = vaddress_reserve(n);
 
-    if (p == MAP_FAILED) {
-        perror("vcc: mmap");
-        abort();
-    }
+    if (!p)
+        vjob_fail_errno("cannot reserve the preprocessor's memory");
     return p;
 }
 

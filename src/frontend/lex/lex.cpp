@@ -9,6 +9,8 @@
 #include "port/x86native.h"
 #endif
 #include <errno.h>
+#include "common/fail.h"
+#include "port/reserve.h"
 #include <fcntl.h>
 #include <pthread.h>
 #ifdef __APPLE__
@@ -1753,12 +1755,9 @@ static void *lex_region_allocate(size_t n)
     if ((size_t)(lex_region_end - lex_region_cursor) < n) {
         size_t sz = n > (64u << 20) ? n : (64u << 20);
 
-        p = (char *)mmap(NULL, sz, PROT_READ | PROT_WRITE,
-                         MAP_PRIVATE | MAP_ANON, -1, 0);
-        if (p == MAP_FAILED) {
-            perror("vcc: mmap");
-            abort();
-        }
+        p = (char *)vaddress_reserve(sz);
+        if (!p)
+            vjob_fail_errno("cannot reserve the lexer's memory");
         lex_region_cursor = p;
         lex_region_end = p + sz;
     }
@@ -1788,6 +1787,7 @@ static char *lex_file_read(int fd, size_t size, size_t *got)
         size + 128); /* not always fresh: lex_region_trim gives tails back */
     size_t n = 0;
 
+    vaddress_touch(b, size);
     while (n < size) {
         ssize_t r = read(fd, b + n, size - n);
 
@@ -2389,17 +2389,26 @@ static void *lex_prefetch_thread_run(void *arg)
     return NULL;
 }
 
+#define LEX_PREFETCH_STACK ((size_t)256 << 10)
+
 static void lex_prefetch_threads_start(void)
 {
     const char *e = getenv("VLEX_IO_THREADS");
     int n = e ? atoi(e) : LEX_PREFETCH_THREADS;
 
+    pthread_attr_t at;
+
+    /* the threads only read files: a small stack, not the default 8 MiB
+       of address space each */
+    pthread_attr_init(&at);
+    pthread_attr_setstacksize(&at, LEX_PREFETCH_STACK);
     for (int i = 0; i < (n > 0 && n <= 32 ? n : LEX_PREFETCH_THREADS); i++) {
         pthread_t t;
 
-        pthread_create(&t, NULL, lex_prefetch_thread_run, NULL);
+        pthread_create(&t, &at, lex_prefetch_thread_run, NULL);
         pthread_detach(t);
     }
+    pthread_attr_destroy(&at);
 }
 
 void lex_file_prefetch(const char *path, size_t len)
