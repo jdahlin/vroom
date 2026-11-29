@@ -6406,9 +6406,14 @@ class semantic_analysis
         jump_point point;
         SyntaxRef node = 0;
     };
+    /* the scoped enumeration type of the switch condition just analysed (an
+       unscoped one's adjusted type is its promotion's) */
+    qualified_type switched_enumeration;
     struct switch_record {
         /* the adjusted type of the condition, none if unknown */
         fundamental_type type = fundamental_type::none;
+        /* the condition's scoped enumeration type, if it has one */
+        qualified_type enumeration;
         jump_point point;
         size_t first_value = 0;
         bool has_default = false;
