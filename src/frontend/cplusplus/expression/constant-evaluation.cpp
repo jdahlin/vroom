@@ -2082,10 +2082,14 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                 return constness::constant;
             }
         }
-        fundamental_type t = evaluated_type(semantics[x.a].type);
+        /* [ext:clang_atomic] a mem-initializer of an _Atomic(T) member
+           (std::atomic's) stores what T's would */
+        qualified_type assigned = semantics[x.a].type;
+        if (type_table[assigned.unqualified()].kind == type_kind::atomic)
+            assigned = type_table[assigned.unqualified()].operand;
+        fundamental_type t = evaluated_type(assigned);
         if (t == fundamental_type::none &&
-            type_table[semantics[x.a].type.unqualified()].kind ==
-                type_kind::pointer) {
+            type_table[assigned.unqualified()].kind == type_kind::pointer) {
             /* [expr.ass]/2 on a pointer: the pointer assigned; [expr.add]/4
                for `p += n` and `p -= n` ("E1 = E1 op E2") */
             preprocessing_op_or_punc op =
@@ -2122,7 +2126,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             /* [class.copy.assign]/10: the implicit copy and move
                assignment of a class assigns its members, an array's
                elements, one by one */
-            type_kind tk = type_table[semantics[x.a].type.unqualified()].kind;
+            type_kind tk = type_table[assigned.unqualified()].kind;
             if (static_cast<preprocessing_op_or_punc>(x.op) !=
                     preprocessing_op_or_punc::EQUAL ||
                 (tk != type_kind::class_type && tk != type_kind::array) ||
@@ -5463,6 +5467,9 @@ uint32_t semantic_analysis::value_tree(const constant_evaluation &state,
                                        qualified_type t,
                                        const constant_value &v, token_index at)
 {
+    /* [ext:clang_atomic] _Atomic(T)'s data is T's */
+    if (type_table[t.unqualified()].kind == type_kind::atomic)
+        t = type_table[t.unqualified()].operand;
     expression_meaning m;
     m.type = qualified_type::make(t.unqualified(), cv_none);
     m.category = value_category::prvalue;
