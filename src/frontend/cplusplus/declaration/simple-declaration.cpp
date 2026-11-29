@@ -2082,7 +2082,10 @@ analysis_result semantic_analysis::declare_with_initializer(
            here yet, except a trivial one of a class without non-static
            data members, which leaves nothing to evaluate
            ([dcl.init]/7.1) */
-        if (!initialized && record.kind == type_kind::class_type) {
+        /* [depr.static.constexpr]/1: a member's redundant redeclaration
+           initializes nothing, whatever its type */
+        bool undefined = !initialized && !constexpr_member_redeclaration(m);
+        if (undefined && record.kind == type_kind::class_type) {
             const entity &c = entity_table[record.entity];
             /* a class with a default constructor that does something is
                default-initialized below, and its evaluation must be a
@@ -2097,7 +2100,7 @@ analysis_result semantic_analysis::declare_with_initializer(
                 return not_supported_because(
                     declaration, "dcl.init",
                     "default-initialization of this class object");
-        } else if (!initialized && !constexpr_member_redeclaration(m))
+        } else if (undefined)
             return ill_formed_at_token(m.id,
                                        "a constexpr object shall be "
                                        "initialized",
@@ -2452,7 +2455,8 @@ analysis_result semantic_analysis::declare_with_initializer(
     bool default_constructed = false;
     if (r == analysis_result::well_formed && !initialized &&
         kind == entity_kind::variable &&
-        entity_table[declared_entity].defined && !s.extern_) {
+        entity_table[declared_entity].defined && !s.extern_ &&
+        !constexpr_member_redeclaration(m)) {
         VTRY(r2,
              default_initialize_variable(declaration, declared_entity, type,
                                          s.constexpr_, default_constructed));
