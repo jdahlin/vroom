@@ -56,7 +56,7 @@ Counts are over `src/`, without `test/`, `runtime/` and `headers/`.
 
 | Header | Replaces | C++ only | Still C (future) |
 |---|---|---|---|
-| `<utility>` | `static_cast<T &&>(x)` as a move; swap/exchange by hand | **23** moves (e.g. `expression/closure-type.cpp:45`, `sema/instantiation.cpp:1758`, `lexer/source-files.cpp:193`) | none (C has no moves) |
+| `<utility>` | `static_cast<T &&>(x)` as a move; swap/exchange by hand | **26** moves (e.g. `expression/closure-type.cpp:45`, `sema/instantiation.cpp:1758`, `lexer/source-files.cpp:193`) | none (C has no moves) |
 | `<bit>` | `__builtin_ctz/clz/popcount` | **3** in `lexer/simd-search.h:131,168,239`; the other 43 hits are *names* of builtins the analysis handles, not uses | 113 uses, e.g. `include/common/format.h:33`, `text-buffer.h:102,135`, `softfloat.h:533` |
 | `<bit>` (C++23) | `__builtin_bswap*` (`std::byteswap`) | 0 | 10, e.g. `include/common/bytes.h:27-29` |
 | `<algorithm>` | `qsort` through `void *`; `umin`/`umax` helpers | **1** qsort, `template/declared-templates.cpp:743` | 37 qsort sites (e.g. `vir/loops.cpp:96`, `codegen/unit-emit.cpp:698`, `ld/section-placement.cpp:117`, `platform/win/pe-layout.cpp:215`); `arch/a64/codegen/opt.cpp:783,787` |
@@ -67,7 +67,7 @@ Counts are over `src/`, without `test/`, `runtime/` and `headers/`.
 | `<array>` | `T a[N]` with `sizeof a / sizeof a[0]` | few; the arrays are tables indexed by enums | 32 count idioms |
 | `<initializer_list>`, `<cstdint>`, `<cstddef>` | the language support of braced lists; `<stdint.h>`/`<stddef.h>` | 0 (C headers are used and stay) | 0 |
 
-The benefit in C++-only code today is small and concentrated: 23 moves, 3
+The benefit in C++-only code today is small and concentrated: 26 moves, 3
 bit scans and 1 sort.  The large numbers are in C code (113 bit builtins,
 37 qsorts, about 470 atomic uses).  They become reachable module by module
 as code turns into C++ (memory "typed C++, not C").
@@ -173,7 +173,7 @@ the dialect in `VCC_CXX_DIALECT`.
 
 | Commit | Header | Sites | Measured |
 |---|---|---|---|
-| std::move | `<utility>` | 23 `static_cast<T &&>` in 7 files | cxx-run 5424/5424; no C++ library symbol in `vpp` |
+| std::move | `<utility>` | 26 `static_cast<T &&>` in 8 files | cxx-run 7668/7668 (after the rebase); no C++ library symbol in `vpp` |
 | countr_zero | `<bit>` | `lexer/simd-search.h` x3 | `bench/cxx-fe-bench.py`: **-0.088 %** instructions against the base (budget +0.5 %) |
 | std::sort | `<algorithm>` | `template/declared-templates.cpp:743` | cxx-sema `--check` unchanged; cxx-run 5424/5424 |
 
@@ -224,9 +224,10 @@ headers (use `<stdio.h>`).
 
 `bench/std-headers.py` fails on any `#include <name>` without a `.` (a C++
 library header) in `src/` that is not in its `ALLOWED`.  It exempts
-`src/test/`, `src/headers/`, `src/runtime/`, and `src/tools/clang-builtins/`
-(a host-only generator that reads clang's `.td` files with `<regex>` and
-`<filesystem>`, and is never linked into vcc).  `ci/premerge.sh` runs it.
+`src/test/`, `src/headers/`, `src/runtime/`, and the host-only developer
+tools that link clang and are never linked into vcc: `src/tools/clang-builtins/`
+(the `.td` reader, `<regex>`, `<filesystem>`) and `src/tools/refactor/`
+(`vcc-rewrite`, LibTooling).  `ci/premerge.sh` runs it.
 The front end's `-nostdinc++` gave way to it.  The link with the C driver
 catches what the lint cannot see: an out-of-line library symbol, such as
 libc++'s plain `std::sort` or a 16-byte atomic.
