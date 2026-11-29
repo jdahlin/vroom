@@ -1925,7 +1925,9 @@ class RenameMacros : public PPCallbacks
             // a plain word (next, size) in a macro body is more often a member
             // passed along than a function: left, the build says if wrong
             if (auto *ii0 = t.getIdentifierInfo();
-                ii0 && ii0->getName().find('_') == llvm::StringRef::npos &&
+                ii0 && prev &&
+                (prev->is(tok::comma) || prev->is(tok::l_paren)) &&
+                ii0->getName().find('_') == llvm::StringRef::npos &&
                 ii0->getName().lower() == ii0->getName().str())
                 parameter = true;
             if (auto *ii = t.getIdentifierInfo(); ii && !parameter)
@@ -1957,7 +1959,9 @@ class RenameMacros : public PPCallbacks
             return;
         }
         SourceLocation loc = prefix.getLocation();
-        if (!loc.isMacroID())
+        // inside the module's files the namespace is the enclosing one (and
+        // KW_##k there may define the enumerators)
+        if (!loc.isMacroID() && !in_module_files(sm.getFilename(loc)))
             edits.add(sm, CharSourceRange::getCharRange(loc, loc), it->second);
     }
 
