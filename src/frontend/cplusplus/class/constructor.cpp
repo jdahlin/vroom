@@ -715,6 +715,22 @@ bool semantic_analysis::declares_move_constructor(entity_index c) const
     return false;
 }
 
+/* declares_move_constructor without the implicitly declared one, which is
+   no move constructor of the class definition ([class.copy.assign]/2) */
+bool semantic_analysis::user_declares_move_constructor(entity_index c) const
+{
+    for (entity_index k = entity_table[c].details().first_constructor; k;
+         k = entity_table[k].details().next_constructor) {
+        if (entity_table[k].implicit || !copy_or_move_constructor(c, k))
+            continue;
+        qualified_type p =
+            type_table.parameters(entity_table[k].type.unqualified())[0];
+        if (type_table[p.unqualified()].kind == type_kind::rvalue_reference)
+            return true;
+    }
+    return false;
+}
+
 bool semantic_analysis::declares_copy_constructor(entity_index c) const
 {
     for (entity_index k = entity_table[c].details().first_constructor; k;

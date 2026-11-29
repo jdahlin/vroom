@@ -2631,6 +2631,7 @@ class semantic_analysis
     bool declares_move_constructor(entity_index c) const;
     /* a user-declared copy constructor whose parameter is an lvalue reference
        ([class.copy.ctor]/1) */
+    bool user_declares_move_constructor(entity_index c) const;
     bool declares_copy_constructor(entity_index c) const;
     /* whether the destructor of subobject class k is not accessible from
        the destructor or constructor of class c ([class.access.base]/1) */
