@@ -299,6 +299,37 @@ bool semantic_analysis::conversion_may_yield_lvalue(entity_index c,
     return false;
 }
 
+/* [dcl.init.ref]/5.3.1: an rvalue reference binds directly to what a
+   conversion function yields when that is an xvalue or a class prvalue of a
+   reference-compatible type */
+bool semantic_analysis::conversion_may_yield_rvalue(entity_index c,
+                                                    qualified_type to)
+{
+    owned_array<entity_index> functions, templates;
+    if (entity_table[c].kind != entity_kind::class_type ||
+        !entity_table[c].details().size ||
+        !visible_conversion_functions(c, functions, &templates) ||
+        !templates.empty())
+        return true;
+    for (entity_index f : functions) {
+        if (entity_table[f].explicit_)
+            continue;
+        expression_meaning result = conversion_function_result(f);
+        if (result.category == value_category::lvalue)
+            continue;
+        if (result.type.unqualified() == to.unqualified())
+            return true;
+        const struct type &r = type_table[result.type.unqualified()];
+        const struct type &t = type_table[to.unqualified()];
+        bool ambiguous = false;
+        if (r.kind == type_kind::class_type &&
+            t.kind == type_kind::class_type &&
+            base_step(r.entity, t.entity, ambiguous))
+            return true;
+    }
+    return false;
+}
+
 /*
  * [over.match.conv]/1: "A call to a conversion function returning
  * "reference to X" is a glvalue of type X"; [expr.call]/14: "A function

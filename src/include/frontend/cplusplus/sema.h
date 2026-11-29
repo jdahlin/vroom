@@ -8618,6 +8618,10 @@ class semantic_analysis
        of its templates deduced for to, may yield an lvalue (true when not
        known) */
     bool conversion_may_yield_lvalue(entity_index c, qualified_type to);
+    /* whether a non-explicit conversion function of class c may yield an
+       rvalue an rvalue reference to `to` binds directly (true when not
+       known) */
+    bool conversion_may_yield_rvalue(entity_index c, qualified_type to);
     /* [basic.type.qualifier]/3: t's cv-qualifiers, an array's being its
        elements' */
     uint32_t qualifiers_of(qualified_type t) const;

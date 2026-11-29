@@ -1040,21 +1040,28 @@ analysis_result semantic_analysis::conditional_conversion(
         return not_supported_because(
             n, "class.member.lookup",
             "a conditional operand conversion to an ambiguous base class");
-    if (to.category == value_category::xvalue &&
-        (to_is_base ||
-         (source_class && has_conversion_functions(source.entity))))
-        /* /4.2's rvalue reference bound directly */
+    /* /4.2: "If E2 is an xvalue, the target type is 'rvalue reference to
+       T2', subject to the constraint that the reference must bind
+       directly": an lvalue does not; a class rvalue binds to its base; a
+       conversion function may yield what binds (not analysed).  Where
+       none does, /4.3 */
+    if (to.category == value_category::xvalue && source_class && !to_is_base &&
+        has_conversion_functions(source.entity) &&
+        conversion_may_yield_rvalue(source.entity, to.type))
         return not_supported_because(n, "expr.cond",
                                      "a conditional operand converted to an "
-                                     "xvalue of a base or by conversion");
+                                     "xvalue by a conversion function");
     if (to.category == value_category::lvalue && source_class && !to_is_base &&
         converts_to_lvalue_reference(source.entity))
         /* /4.1 through a conversion function returning an lvalue reference */
         return not_supported_because(n, "over.match.ref",
                                      "a conditional operand bound to a "
                                      "reference by a conversion function");
-    if (to_is_base && cv_included && to.category == value_category::lvalue &&
-        from.category == value_category::lvalue) {
+    bool binds_lvalue = to.category == value_category::lvalue &&
+                        from.category == value_category::lvalue;
+    bool binds_xvalue = to.category == value_category::xvalue &&
+                        from.category != value_category::lvalue;
+    if (to_is_base && cv_included && (binds_lvalue || binds_xvalue)) {
         possible = true;
         if (!apply)
             return analysis_result::well_formed;
