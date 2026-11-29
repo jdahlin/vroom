@@ -1090,6 +1090,26 @@ analysis_result semantic_analysis::template_argument_for(
             out.type = qualified_type::make(qt, cv);
             return analysis_result::well_formed;
         }
+        /* [temp.arg]/2: "an ambiguity between a type-id and an expression
+           is resolved to a type-id": a name the parser did not know for a
+           type (a member class defined outside its class template naming
+           another in its base-clause) */
+        if (written.is_token() && written.is_identifier()) {
+            lookup_result named = lookup_unqualified(
+                tokens.identifier(written.token()), lookup_filter::any);
+            entity_index t = named.entity;
+            if (t && !named.ambiguous &&
+                (entity_table[t].kind == entity_kind::class_type ||
+                 entity_table[t].kind == entity_kind::enumeration ||
+                 entity_table[t].kind == entity_kind::typedef_name)) {
+                used(written.token(), t);
+                out.type = entity_table[t].type;
+                if (entity_table[t].kind != entity_kind::typedef_name)
+                    out.type =
+                        qualified_type::make(out.type.unqualified(), cv_none);
+                return analysis_result::well_formed;
+            }
+        }
         if (!written.is(syntax_kind::type_id))
             return not_supported_because(
                 at, "temp.arg",
