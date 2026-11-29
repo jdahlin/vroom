@@ -763,8 +763,8 @@ semantic_analysis::static_assert_declaration(StaticAssertDeclaration n)
     }
     if (!value) {
         /* [dcl.pre]: "the resulting diagnostic message should include the
-           text of the static_assert-message"; at the expression, where
-           clang reports it */
+           text of the static_assert-message"; the expression is where
+           [impl.clang] reports it */
         owned_buffer message;
         if (n.size() > 5 && n[4].is_token())
             tokens.spelling(n[4].token(), message.get());
