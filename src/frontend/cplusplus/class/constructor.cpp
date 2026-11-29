@@ -1992,7 +1992,9 @@ semantic_analysis::ctor_initializer(SyntaxElement list, uint32_t &built,
                         item, "class.base.init",
                         "a delegating constructor mem-initializer among other "
                         "forms");
-                e = entity_table.find(c, name);
+                /* ([temp.variadic]/7: in a pack expansion a base pack's
+                   name is its element) */
+                e = declared_in(c, name, lookup_filter::any);
             }
             entity_index found_name = e;
             if (e && entity_table[e].kind == entity_kind::typedef_name)
@@ -2393,12 +2395,23 @@ semantic_analysis::ctor_initializer(SyntaxElement list, uint32_t &built,
                        the base, as for B{...} */
                     r = list_initialization(init, type, true, value);
                 } else if (entity_table[e].base_subobject) {
-                    /* a base copied from an expression: [conv.ptr]/3's
-                   conversion of the source */
-                    return not_supported_because(
-                        item, "class.base.init",
-                        "a base class initialized from a single expression "
-                        "that is not a constructor call");
+                    /* a base without constructors copied from an expression
+                   of its own class (a closure type's, absl::Overload):
+                   its bytes, where it has no tail padding a later member
+                   may use; from another class (a derived one) not
+                   analysed */
+                    expression_meaning source;
+                    VTRY(read, expression(init, source));
+                    const entity &base = entity_table[record.entity];
+                    if (record.kind != type_kind::class_type ||
+                        source.type.unqualified() != type.unqualified() ||
+                        !copies_bytes(record.entity) ||
+                        base.details().data_size != base.object_size())
+                        return not_supported_because(
+                            item, "class.base.init",
+                            "a base class initialized from a single "
+                            "expression that is not a constructor call");
+                    r = initialize_with(item, source, type, true, false, value);
                 } else {
                     r = initialize_from(item, init, type, true, false, value);
                 }
