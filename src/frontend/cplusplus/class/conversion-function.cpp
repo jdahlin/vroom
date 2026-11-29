@@ -559,36 +559,43 @@ bool semantic_analysis::has_conversion_function_templates(entity_index c)
            !templates.empty();
 }
 
+/* whether a conversion function template held under the name is not
+   declared explicit (an explicit(bool) may be either) */
+bool semantic_analysis::implicit_conversion_template(entity_index held)
+{
+    owned_array<template_ref> group;
+    function_template_overloads(held, group);
+    for (template_ref g : group) {
+        bool explicit_ = false;
+        SyntaxRef d = function_templates[g].declaration;
+        for (token_index t = d.first_token(); t + 1 < d.end_token(); t++) {
+            standard_keyword k = standard_keyword::none;
+            if (tokens[t].kind == token_kind::keyword)
+                k = syntax_parser.keyword_of(tokens[t]);
+            if (k == standard_keyword::operator_)
+                break;
+            if (k == standard_keyword::explicit_ &&
+                !is_operator(tokens[t + 1],
+                             preprocessing_op_or_punc::LEFT_PARENTHESIS))
+                explicit_ = true;
+        }
+        if (!explicit_)
+            return true;
+    }
+    return false;
+}
+
 /* whether one of them may be a candidate of a copy-initialization
-   ([over.match.copy]/1.2): not declared explicit (an explicit(bool) may be
-   either) */
+   ([over.match.copy]/1.2) */
 bool semantic_analysis::has_implicit_conversion_function_templates(
     entity_index c)
 {
     owned_array<entity_index> functions, templates;
     if (!visible_conversion_functions(c, functions, &templates))
         return true;
-    for (entity_index held : templates) {
-        owned_array<template_ref> group;
-        function_template_overloads(held, group);
-        for (template_ref g : group) {
-            bool explicit_ = false;
-            SyntaxRef d = function_templates[g].declaration;
-            for (token_index t = d.first_token(); t + 1 < d.end_token(); t++) {
-                standard_keyword k = standard_keyword::none;
-                if (tokens[t].kind == token_kind::keyword)
-                    k = syntax_parser.keyword_of(tokens[t]);
-                if (k == standard_keyword::operator_)
-                    break;
-                if (k == standard_keyword::explicit_ &&
-                    !is_operator(tokens[t + 1],
-                                 preprocessing_op_or_punc::LEFT_PARENTHESIS))
-                    explicit_ = true;
-            }
-            if (!explicit_)
-                return true;
-        }
-    }
+    for (entity_index held : templates)
+        if (implicit_conversion_template(held))
+            return true;
     return false;
 }
 

@@ -8610,6 +8610,7 @@ class semantic_analysis
                                         entity_index f) const;
     /* whether a conversion function template of c may be a candidate of a
        copy-initialization: not declared explicit */
+    bool implicit_conversion_template(entity_index held);
     bool has_implicit_conversion_function_templates(entity_index c);
     /* whether class c or a base class of it declares a conversion
        function ([class.conv.fct]/4: "Conversion functions are
@@ -8645,7 +8646,7 @@ class semantic_analysis
                                           bool explicit_counts = false) const;
     /* ... a base class of c does */
     bool base_has_conversion_functions(entity_index c) const;
-    bool converts_to_non_class(entity_index c, bool explicit_counts) const;
+    bool converts_to_non_class(entity_index c, bool explicit_counts);
     bool converts_to_callable(entity_index c) const;
     /* whether class c may bind to a non-const lvalue reference to a non-class
        type: a conversion function returning an lvalue reference
