@@ -28,7 +28,8 @@
  *
  * Elsewhere (macOS, which does not enforce RLIMIT_AS; wasm; the sanitizer
  * builds, whose shadow memory lies in that zone; VCC_LAZY_RESERVE=0, for a
- * debugger that stops at every SIGSEGV) it is a MAP_NORESERVE mmap.
+ * debugger that stops at every SIGSEGV; VCC_VMREG_CHECK and _STATS) it is a
+ * MAP_NORESERVE mmap.
  * Under gdb: handle SIGSEGV nostop noprint pass.
  */
 #ifndef VCC_PORT_RESERVE_H

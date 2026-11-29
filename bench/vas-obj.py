@@ -22,11 +22,24 @@ CL = llvm('clang'); RE = llvm('llvm-readelf'); RO = llvm('llvm-readobj')
 G_XFAIL = {'symver.s': 'TODO.md WIN6: .symver names are in the symbol table before the -g sections\' symbols (MC: after)'}
 PRODUCER = subprocess.run([CL, '--version'], capture_output=True, text=True).stdout.splitlines()[0]	# (cc1as's -dwarf-debug-producer)
 
+def incbin_large(t):
+    """a generated case: .incbin of more than a section's buffer has mapped
+    (port/reserve.h: pread into untouched pages fails with EFAULT)"""
+    blob = f'{t}/blob.bin'
+    with open(blob, 'wb') as f:
+        f.write(bytes(i * 7 % 251 for i in range(300000)))
+    with open(f'{t}/incbin-large.s', 'w') as f:
+        f.write(f'\t.data\n\t.byte 1\n\t.incbin "{blob}"\n\t.byte 2\n')
+    return f'{t}/incbin-large.s'
+
+
 def main():
     dirs = sys.argv[1:] or [f'{R}/src/test/vas-obj']
     files = sorted(f for d in dirs for f in glob.glob(f'{d}/*.s'))
     ok = bad = gok = gbad = gxfail = 0
     with tempfile.TemporaryDirectory() as t:
+        if not sys.argv[1:]:
+            files.append(incbin_large(t))
         for f in files:
             c, v = f'{t}/c.o', f'{t}/v.o'
             x86 = os.path.basename(f).startswith('x86-')

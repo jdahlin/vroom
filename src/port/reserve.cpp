@@ -209,7 +209,11 @@ static void vaddress_fault(int sig, siginfo_t *info, void *context)
         a < vaddress_zone_high) {
         vaddress_range *r = vaddress_range_of(a);
         if (r) {
+            /* the interrupted code may be between a system call and its
+               errno */
+            int saved = errno;
             vaddress_grow(r, a);
+            errno = saved;
             return;
         }
     }
@@ -230,6 +234,10 @@ static void vaddress_init(void)
 {
     const char *env = getenv("VCC_LAZY_RESERVE");
     if (env && env[0] == '0')
+        return;
+    /* the job regions' debug modes ask mincore about whole regions, which
+       fails on a range with holes (port/job-regions.cpp) */
+    if (getenv("VCC_VMREG_CHECK") || getenv("VCC_VMREG_STATS"))
         return;
     vaddress_page = (size_t)sysconf(_SC_PAGESIZE);
 
