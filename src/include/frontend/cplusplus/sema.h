@@ -5100,6 +5100,8 @@ class semantic_analysis
         uint32_t writing = 0, reading = 0;
         /* evaluate_object for the object expression of a member call */
         bool member_call_object = false;
+        /* the object the last increment or decrement evaluated wrote */
+        uint32_t incremented = 0;
         /* [basic.life]/1, [expr.const]/5.8: the places whose initialization
            (a constructor's store of a member) is under way: an assignment
            to one from its own initializer is outside its lifetime */
