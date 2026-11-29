@@ -1091,6 +1091,38 @@ bool semantic_analysis::copy_candidate_wins(template_ref ct)
     return true;
 }
 
+/* whether the class template's one parameter is a pack, its only base
+   clause that pack expanded, `: Ts...`, and it declares no data member: an
+   overload set of closures */
+bool semantic_analysis::pack_base_aggregate(const function_template &record,
+                                            ClassSpecifier specifier) const
+{
+    if (record.parameter_count != 1)
+        return false;
+    uint32_t name =
+        entity_table[template_parameter_entities[record.first_parameter]].name;
+    SyntaxElement bases = specifier.class_head().base_clause();
+    /* the tokens: an access-specifier or none, between : and Ts ... */
+    token_index first = bases.first_token(), end = bases.end_token();
+    if (end - first < 3 || tokens[end - 2].kind != token_kind::identifier ||
+        tokens.identifier(end - 2) != name ||
+        tokens[end - 1].op_or_punc != preprocessing_op_or_punc::ELLIPSIS)
+        return false;
+    for (token_index t = first + 1; t < end - 2; t++)
+        if (tokens[t].kind != token_kind::keyword)
+            return false;
+    for (SyntaxElement member : specifier.member_specification().elements())
+        if (member.is(syntax_kind::member_declaration,
+                      syntax_kind::simple_declaration)) {
+            uint32_t at = leading_gnu_attributes(member.index());
+            if (at + 1 < member.size() &&
+                member[at].is(syntax_kind::decl_specifier_seq) &&
+                !DeclaratorParts(member[at + 1]).parameters())
+                return false;
+        }
+    return true;
+}
+
 /*
  * [over.match.class.deduct]/1 (P1816, C++20): the aggregate deduction
  * candidate of a class template with no constructors, for a braced list of
@@ -1128,7 +1160,27 @@ bool semantic_analysis::aggregate_deduction(
     };
     size_t element = 0;
     auto specifier = record.definition.class_specifier();
-    if (SyntaxElement bases = specifier.class_head().base_clause()) {
+    SyntaxElement bases = specifier.class_head().base_clause();
+    if (bases && pack_base_aggregate(record, specifier)) {
+        /* [over.match.class.deduct]/1: the elements of a pack of base
+           classes that ends the aggregate's elements take the remaining
+           initializers' types */
+        owned_array<template_argument> types;
+        for (size_t i = 0; i < arguments.size(); i++) {
+            if (braced[i])
+                return false;
+            template_argument a;
+            a.kind = template_argument::kind_t::type;
+            a.type =
+                qualified_type::make(arguments[i].type.unqualified(), cv_none);
+            types.append(a);
+        }
+        values[0] =
+            make_pack(types.data(), static_cast<uint32_t>(types.size()));
+        set[0] = true;
+        return true;
+    }
+    if (bases) {
         for (token_index t = bases.first_token(); t < bases.end_token(); t++)
             if (parameter_named(t) != UINT32_MAX)
                 return false;
@@ -1207,13 +1259,15 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
     bool through_alias = deduction_through_alias;
     deduction_through_alias = false;
     owned_array<SyntaxElement> clauses;
+    /* (a braced list's pack expansions) */
+    owned_array<uint32_t> packs;
     /* a declarator's initializer, or a functional cast's T ( ... ) or
        T { ... } */
     InitializerParts parts(n);
     if (!parts)
         parts = InitializerParts::after(n, 1);
     if (SyntaxElement list = parts.braced_list()) {
-        VTRY(gathered, list_clauses(list, clauses, nullptr));
+        VTRY(gathered, list_clauses(list, clauses, &packs));
     } else if (parts.form == InitializerParts::syntax_form::equals) {
         /* [dcl.type.class.deduct]/1: C x = e; the guides are resolved
            for the argument e ([over.match.class.deduct]/3) */
@@ -1228,12 +1282,23 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
     owned_array<expression_meaning> arguments;
     owned_array<bool> braced;
     bool any_braced = false;
-    for (SyntaxElement a : clauses) {
+    bool expanded = false;
+    for (size_t i = 0; i < clauses.size(); i++) {
+        SyntaxElement a = clauses[i];
         if (a.is(preprocessing_op_or_punc::ELLIPSIS))
             return not_supported_because(n, "over.match.class.deduct",
                                          "class template argument deduction "
                                          "from a pack");
         expression_meaning e;
+        if (i < packs.size() && packs[i] != no_expansion) {
+            /* [temp.variadic]/5: a pack expansion's element, one of
+               list_clauses' */
+            expanded = true;
+            VTRY(one, expansion_expression(a, packs[i], e));
+            braced.append(false);
+            arguments.append(e);
+            continue;
+        }
         braced.append(a.is(syntax_kind::braced_init_list));
         if (a.is(syntax_kind::braced_init_list)) {
             /* [temp.deduct.type]/5.6: a braced-init-list deduces nothing
@@ -1250,6 +1315,11 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
                 "class template argument deduction from a function argument");
         arguments.append(e);
     }
+    /* (the lists passed below are by position) */
+    if (expanded && any_braced)
+        return not_supported_because(n, "over.match.class.deduct",
+                                     "class template argument deduction from "
+                                     "a pack and a braced-init-list");
     implicit_deduction_guides(ct);
     /* [over.match.class.deduct]/1.2, [over.match.best]: a lone argument of
        the template's own specialization selects the copy deduction
