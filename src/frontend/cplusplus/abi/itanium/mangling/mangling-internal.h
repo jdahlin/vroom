@@ -481,6 +481,16 @@ class itanium_mangler
        the object's own name, _ZTA <template-arg> */
     bool parameter_object_arg(entity_index object);
     bool parameter_object_value(qualified_type type, uint32_t node);
+    /* a subobject of a template parameter object's value (node 0: an empty
+       base class) */
+    struct object_element {
+        qualified_type type;
+        uint32_t node = 0;
+    };
+    void parameter_object_elements(qualified_type type,
+                                   checked_span<const uint32_t> items,
+                                   uint32_t count,
+                                   owned_array<object_element> &elements);
     bool zero_object_value(uint32_t node) const;
     bool template_parameter_object_name(entity_index object);
 
