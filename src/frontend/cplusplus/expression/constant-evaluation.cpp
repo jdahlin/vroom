@@ -1282,7 +1282,7 @@ constness semantic_analysis::evaluate_initialization(constant_evaluation &state,
         }
         if (k != semantic_kind::initializer_list) {
             /* a copy of a class object ([class.copy.ctor]/14) or a value
-               a call returned; a string literal: not modelled */
+               a call returned */
             if (!c_entity)
                 return CONST_UNKNOWN;
             constant_value v;

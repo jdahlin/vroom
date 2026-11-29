@@ -2706,10 +2706,14 @@ analysis_result semantic_analysis::member_declarator(
     /* (a static data member's require_constant_initialization asks for a
        diagnostic of its definition's initializer, which changes nothing
        generated) */
-    uint32_t unhandled = gnu_weak | gnu_section | gnu_mode | gnu_constructor |
-                         gnu_destructor | gnu_cleanup;
+    uint32_t unhandled =
+        gnu_weak | gnu_mode | gnu_constructor | gnu_destructor | gnu_cleanup;
     if (is_function || !is_static)
         unhandled |= gnu_require_constant_initialization;
+    /* (a member function's section is its definition's: abseil's
+       LowLevelAlloc::Alloc) */
+    if (!is_function)
+        unhandled |= gnu_section;
     if ((m.gnu_flags & unhandled) ||
         (!is_function && !is_static &&
          (m.gnu_flags & (gnu_inline_flags | gnu_function_symbol_flags))) ||
@@ -2933,6 +2937,10 @@ analysis_result semantic_analysis::member_declarator(
             m.gnu_flags & (gnu_function_symbol_flags | gnu_inline_flags |
                            gnu_enable_if | gnu_used);
         entity_table[e].abi_tag = m.abi_tag;
+        if (m.section) {
+            entity_table[e].gnu_flags |= gnu_section;
+            entity_table[e].set(&entity_details::section, m.section);
+        }
         if (m.enable_if)
             entity_table[e].set(&entity_details::enable_if, m.enable_if);
         diagnose_if_declared(declaration, e);

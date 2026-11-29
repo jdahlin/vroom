@@ -4311,6 +4311,38 @@ class semantic_analysis
        entity's), while the expression is
        analysed); 0 when none */
     entity_index closure_reuse = 0;
+    /* while one lives, the lambda-expressions analysed are those of the
+       deduction at `node`; the closures kept are forgotten after it */
+    struct deduction_closures {
+        semantic_analysis &analysis;
+        entity_index saved;
+        explicit deduction_closures(semantic_analysis &a)
+            : analysis(a), saved(a.closure_reuse)
+        {
+        }
+        deduction_closures(const deduction_closures &) = delete;
+        deduction_closures &operator=(const deduction_closures &) = delete;
+        /* a deduction within another's initializer keeps its closures
+           under the outer one, which analyses it again */
+        void keep(node_index node)
+        {
+            if (!analysis.closure_reuse)
+                analysis.closure_reuse =
+                    entity_index{node.index() | 0x80000000u};
+        }
+        ~deduction_closures()
+        {
+            if (analysis.closure_reuse == saved)
+                return;
+            owned_array<member_closure> &kept = analysis.member_closures;
+            size_t count = 0;
+            for (size_t i = 0; i < kept.size(); i++)
+                if (kept[i].member != analysis.closure_reuse)
+                    kept[count++] = kept[i];
+            kept.resize(count);
+            analysis.closure_reuse = saved;
+        }
+    };
     /* a generic lambda's closure: what its specializations' bodies need of
        the lambda-expression, and the captures it made */
     struct generic_closure {
@@ -7066,6 +7098,8 @@ class semantic_analysis
     };
     bool template_parameter_form(SyntaxRef parameter,
                                  template_parameter_parts &out) const;
+    uint32_t parameter_position_named(token_index at, uint32_t first,
+                                      uint32_t count) const;
     bool same_dependent_parameter_type(SyntaxRef a, SyntaxRef b, uint32_t first,
                                        uint32_t other_first, uint32_t count);
     bool template_parameter_has_default(SyntaxRef parameter) const
@@ -7589,6 +7623,7 @@ class semantic_analysis
     /* a type partial ordering compares with deduce_type's rules alone;
        pack_argument set when a specialization in it has a pack of
        arguments */
+    bool may_name_template(qualified_type t, entity_index tt) const;
     bool orderable(qualified_type t, bool packs, bool *pack_argument = nullptr,
                    unsigned *value_kinds = nullptr) const;
     bool at_least_as_specialized(template_ref f, template_ref g,
@@ -8339,6 +8374,8 @@ class semantic_analysis
         bool user_defined_if_viable = false;
         /* [over.best.ics]/10: an ambiguous conversion sequence */
         bool ambiguous = false;
+        /* a derived-to-base conversion whose base class is ambiguous */
+        bool ambiguous_base = false;
         /* the type converted to: the parameter's, or the type a
            reference refers to */
         qualified_type target;
@@ -8385,6 +8422,11 @@ class semantic_analysis
     substitution_mark mark_substitution() const;
     /* false (nothing undone) when the failure is not the substitution's */
     bool undo_substitution(const substitution_mark &m);
+    void remove_hidden_assignments(entity_index c,
+                                   owned_array<entity_index> &members) const;
+    bool builtin_comparison_beats_all(
+        const owned_array<expression_meaning> &operands,
+        const owned_array<overload_candidate> &candidates);
     /* [temp.over]/1: the specializations of the templates in group
        whose deduction from the call's arguments succeeds, appended to
        candidates; with first_arguments, where each one's deduced

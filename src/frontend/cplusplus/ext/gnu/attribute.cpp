@@ -515,6 +515,10 @@ static const gnu_attribute_rule gnu_attribute_rules[] = {
     {"unavailable", gnu_unavailable},
     {"sentinel", 0},
     {"flatten", 0},
+    /* clang's not_tail_called: calls of the function are not made as tail
+       calls, which a backtrace sees and the program does not
+       (partition_alloc's crash reporting functions) */
+    {"not_tail_called", 0},
     {"no_icf", 0},
     {"no_reorder", 0},
     {"artificial", 0},
@@ -643,7 +647,8 @@ bool parser::is_gnu_namespace(unsigned ahead)
 
 /* [dcl.attr.grammar]/6: whether the attribute-scoped-token of the tokens
    ahead has the meaning of __attribute__ of its name: a gnu:: one, and
-   clang's always_inline and noinline by clang:: too */
+   clang's always_inline, noinline and exclude_from_explicit_instantiation
+   by clang:: too (the last is how a newer libc++ spells it) */
 bool parser::has_gnu_meaning(unsigned scope, unsigned name)
 {
     if (is_gnu_namespace(scope))
@@ -653,8 +658,12 @@ bool parser::has_gnu_meaning(unsigned scope, unsigned name)
     if (n != 5 || memcmp(space.data(), "clang", 5))
         return false;
     n = tokens.spelling(position + name, spelling.get());
-    return (n == 13 && !memcmp(spelling.data(), "always_inline", 13)) ||
-           (n == 8 && !memcmp(spelling.data(), "noinline", 8));
+    static const char *const clang[] = {"always_inline", "noinline",
+                                        "exclude_from_explicit_instantiation"};
+    for (const char *c : clang)
+        if (strlen(c) == n && !memcmp(spelling.data(), c, n))
+            return true;
+    return false;
 }
 
 /* whether analysis has a rule for the attribute named by the token ahead */

@@ -135,6 +135,9 @@ struct mangling_candidate {
     /* a type naming a parameter by its level (TL0__, in leveled_template's
        constraint), not the candidate the same type written T_ is */
     entity_index level_of = 0;
+    /* scope the template whose templated class (the pattern) was seen,
+       not the template as a prefix */
+    bool pattern = false;
 };
 
 /*
@@ -491,6 +494,7 @@ class itanium_mangler
     void function_param(uint32_t position, uint32_t cv = 0, bool outer = false);
     void sizeof_pack(uint64_t position);
     bool expr_primary_of_variable(entity_index t, SyntaxElement name);
+    bool expr_primary_of_pattern_member(entity_index member);
     bool expr_primary_of_enumerator(entity_index e);
     bool expr_primary_of_integer_literal(token_index token);
 
