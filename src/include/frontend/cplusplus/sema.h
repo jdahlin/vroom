@@ -5146,6 +5146,10 @@ class semantic_analysis
     constness leave_scope(constant_evaluation &state, size_t objects,
                           size_t elements, bool &returned,
                           constant_value &result, constness c);
+    constness evaluate_string_initialization(constant_evaluation &state,
+                                             uint32_t init,
+                                             const struct type &array,
+                                             bool read_only, uint32_t place);
     constness evaluate_union_initialization(constant_evaluation &state,
                                             uint32_t init, bool zero,
                                             uint32_t given,

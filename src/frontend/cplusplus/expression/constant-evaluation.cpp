@@ -1111,6 +1111,48 @@ bool semantic_analysis::place_read_only(const constant_evaluation &state,
     return state.objects[place].read_only;
 }
 
+/* [dcl.init.string]/1: "Successive characters of the value of the
+   string-literal initialize the elements of the array", /3: those left
+   are zero-initialized: the array made at place from the literal node
+   init */
+constness semantic_analysis::evaluate_string_initialization(
+    constant_evaluation &state, uint32_t init, const struct type &array,
+    bool read_only, uint32_t place)
+{
+    fundamental_type f = evaluated_type(array.operand);
+    if (!array.bound_known || array.bound > constant_full_expression_limit ||
+        f == fundamental_type::none)
+        return CONST_UNKNOWN;
+    const uint32_t *units = tokens.files.phase7().string_code_units();
+    const literal_value &lit =
+        tokens.files.value_of(tokens[semantics[init].at]);
+    uint32_t count = static_cast<uint32_t>(array.bound);
+    const constant_value held = place_value(state, place);
+    uint32_t first = static_cast<uint32_t>(state.elements.size());
+    bool again = held.kind == constant_value_kind::array &&
+                 held.count == count &&
+                 held.first + count <= state.elements.size();
+    if (again)
+        first = held.first;
+    for (uint32_t i = 0; i < count; i++) {
+        uint32_t u = 0;
+        if (i < lit.string_length)
+            u = units[lit.string_offset + i];
+        if (again) {
+            state.elements[first + i] = value_of(f, u);
+        } else {
+            state.elements.append(value_of(f, u));
+            state.element_read_only.append(read_only);
+        }
+    }
+    constant_value a;
+    a.kind = constant_value_kind::array;
+    a.first = first;
+    a.count = count;
+    place_value(state, place) = a;
+    return constness::constant;
+}
+
 /*
  * [dcl.init]/7: the object of type t at place initialized by init: a
  * scalar by an expression or zero ([dcl.init]/6); an array or an
@@ -1247,6 +1289,10 @@ constness semantic_analysis::evaluate_initialization(constant_evaluation &state,
                 return c;
             return evaluate_construct(state, init, place);
         }
+        if (k == semantic_kind::string_literal &&
+            record.kind == type_kind::array)
+            return evaluate_string_initialization(state, init, record,
+                                                  read_only, place);
         if (k != semantic_kind::initializer_list) {
             /* a copy of a class object ([class.copy.ctor]/14) or a value
                a call returned; a string literal: not modelled */
