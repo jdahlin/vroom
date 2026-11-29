@@ -1066,7 +1066,8 @@ class c_lowering
     uint32_t declaration(const semantic_node &n);
     /* a condition's value; a condition that declares has its
        declaration's statements appended to out, its variable live */
-    uint32_t condition(uint32_t n, owned_array<uint32_t> &out);
+    uint32_t condition(uint32_t n, owned_array<uint32_t> &out,
+                       bool in_block = true);
     uint32_t label(uint32_t identifier);
     bool function_definition(entity_index e);
     /* an inline function, a static one of a system header, or a member of

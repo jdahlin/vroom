@@ -217,7 +217,7 @@ uint32_t c_lowering::loop(uint32_t cond_node, uint32_t step_node,
     if (!declares) {
         uint32_t cond = 0, step = 0;
         if (cond_node) {
-            cond = condition(cond_node, no_statements);
+            cond = condition(cond_node, no_statements, false);
             if (!cond)
                 return 0;
         }
@@ -544,16 +544,35 @@ uint32_t c_lowering::declaration(const semantic_node &n)
 /* [stmt.pre]/4: a condition that declares is that declaration (its
    initializer a full-expression, its variable live in the statement),
    then the variable's value as the condition */
-uint32_t c_lowering::condition(uint32_t n, owned_array<uint32_t> &out)
+uint32_t c_lowering::condition(uint32_t n, owned_array<uint32_t> &out,
+                               bool in_block)
 {
     const semantic_node &x = node(n);
     if (x.kind == semantic_kind::condition_declaration) {
         declaration_items(node(x.a), out);
         n = x.b;
     }
-    uint32_t value = full_value(n, false);
+    if (!in_block) {
+        uint32_t whole = full_value(n, false);
+        if (!whole)
+            return 0;
+        return truth(whole);
+    }
+    /* (in out's block, where the temporaries' unwinding guards go
+       ([except.ctor]/1): the value held, then the temporaries destroyed) */
+    owned_array<uint32_t> after;
+    uint32_t value = full_expression(n, false, out, after, true);
     if (!value)
         return 0;
+    if (!after.empty()) {
+        ast_qualified_type held_type =
+            AST_QUALIFIED_TYPE_UNQUALIFIED(type_of(value));
+        uint32_t held = c_local(c, held_type);
+        out.append(c_declare(c, held, value));
+        for (uint32_t a : after)
+            out.append(a);
+        value = c_variable(c, held, held_type);
+    }
     return truth(value);
 }
 
