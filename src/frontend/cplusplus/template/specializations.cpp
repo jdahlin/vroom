@@ -240,11 +240,8 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
             tail[has_spec].is(syntax_kind::noptr_declarator,
                               syntax_kind::ptr_declarator,
                               syntax_kind::declarator) &&
-            ((defines && has_spec &&
-              (inner.function_definition().plain() || deleted_body)) ||
-             (defines && !has_spec &&
-              (inner.function_definition().function_body().plain() ||
-               ctor_body || deleted_body)) ||
+            ((defines && (inner.function_definition().function_body().plain() ||
+                          ctor_body || deleted_body)) ||
              (!defines &&
               tail[1 + has_spec].is(preprocessing_op_or_punc::SEMICOLON))) &&
             is_namespace(current_scope) && !defining_class &&
@@ -275,6 +272,11 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                         mr = qualified_conversion_type(inner, conv_id, type);
                 } else {
                     type = ms.type;
+                    /* [class.ctor]/1: a constructor beside `inline` or
+                       `constexpr` has no type specifier */
+                    if (has_spec && !ms.has_type)
+                        type = qualified_type::make(
+                            type_table.fundamental(fundamental_type::void_), 0);
                 }
             }
             if (mr == analysis_result::well_formed) {
@@ -339,7 +341,11 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                 /* a constructor or destructor: the class's own, found by
                    its parameters ([temp.expl.spec]/1 has no return type
                    to compare) */
-                if (!has_spec && !match) {
+                if (!ms.has_type && !m.conversion_function && !match) {
+                    /* the template's definitions of the constructors,
+                       waiting with the class: made now, so the one
+                       specialized here is replaced */
+                    define_waiting_members(m.qualifier, m.id, true);
                     entity_index o =
                         entity_table[m.qualifier].details().first_constructor;
                     if (m.destructor)
