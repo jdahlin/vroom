@@ -2337,6 +2337,47 @@ analysis_result semantic_analysis::unordered_constraints(entity_index c,
 }
 
 /*
+ * [class.mem]/1: member-declarator: declarator requires-clause;
+ * [temp.constr.decl]/3.3: whether the requires-clause clause of the member
+ * function d, declared only in class c by n, is satisfied for the
+ * specialization.  Out of member_declarators, whose frame every nested
+ * instantiation pays.
+ */
+__attribute__((noinline)) analysis_result
+semantic_analysis::member_declarator_constraint(entity_index c, SyntaxRef n,
+                                                SyntaxElement d,
+                                                SyntaxElement clause,
+                                                bool &satisfied)
+{
+    if (!templated_class(c))
+        return not_supported_because(
+            n, "temp.constr",
+            "a requires-clause on a member function outside a "
+            "template specialization");
+    /* a constrained operator=: whether it is the class's copy or
+       move assignment operator is not analysed */
+    for (token_index t = d.first_token(); t + 1 < d.end_token(); t++)
+        if (syntax_parser.keyword_of(tokens[t]) ==
+                standard_keyword::operator_ &&
+            tokens[t + 1].kind == token_kind::operator_or_punctuator &&
+            preprocessing_op_or_punc_primary(tokens[t + 1].op_or_punc) ==
+                preprocessing_op_or_punc::EQUAL)
+            return not_supported_because(
+                n, "temp.constr",
+                "a constrained assignment operator declared only");
+    /* a requires-expression, checked where the member is declared,
+       not where it is used: not analysed */
+    for (token_index t = clause.first_token() + 1; t < clause.end_token(); t++)
+        if (syntax_parser.keyword_of(tokens[t]) == standard_keyword::requires_)
+            return not_supported_because(
+                n, "temp.constr",
+                "a requires-expression in the requires-clause of a "
+                "member declared only");
+    return constraint_satisfied(clause[1], current_scope, lookup_horizon,
+                                satisfied);
+}
+
+/*
  * The declarators of the member-declaration (or function-definition) n of
  * class c from node[first] on, after its decl-specifier-seq s.
  */
@@ -2459,35 +2500,8 @@ analysis_result semantic_analysis::member_declarators(
         if (i + 1 < declarators.size() &&
             declarators[i + 1].is(syntax_kind::requires_clause) &&
             declarators[i + 1].size() == 2) {
-            if (!templated_class(c))
-                return not_supported_because(
-                    n, "temp.constr",
-                    "a requires-clause on a member function outside a "
-                    "template specialization");
-            /* a constrained operator=: whether it is the class's copy or
-               move assignment operator is not analysed */
-            for (token_index t = d.first_token(); t + 1 < d.end_token(); t++)
-                if (syntax_parser.keyword_of(tokens[t]) ==
-                        standard_keyword::operator_ &&
-                    tokens[t + 1].kind == token_kind::operator_or_punctuator &&
-                    preprocessing_op_or_punc_primary(
-                        tokens[t + 1].op_or_punc) ==
-                        preprocessing_op_or_punc::EQUAL)
-                    return not_supported_because(
-                        n, "temp.constr",
-                        "a constrained assignment operator declared only");
-            /* a requires-expression, checked where the member is declared,
-               not where it is used: not analysed */
-            for (token_index t = declarators[i + 1].first_token() + 1;
-                 t < declarators[i + 1].end_token(); t++)
-                if (syntax_parser.keyword_of(tokens[t]) ==
-                    standard_keyword::requires_)
-                    return not_supported_because(
-                        n, "temp.constr",
-                        "a requires-expression in the requires-clause of a "
-                        "member declared only");
-            VTRY(cr, constraint_satisfied(declarators[i + 1][1], current_scope,
-                                          lookup_horizon, satisfied));
+            VTRY(cr, member_declarator_constraint(c, n, d, declarators[i + 1],
+                                                  satisfied));
         }
         last_declared = 0;
         result = worse(result, member_declarator(c, n, d, s, access, false));
