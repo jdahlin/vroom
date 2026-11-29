@@ -3760,9 +3760,11 @@ analysis_result semantic_analysis::alignment_specifier(AlignmentSpecifier n,
     }
     expression_meaning e;
     VTRY(r, expression(n[2], e));
-    /* "an integral constant expression" is converted to a prvalue
-       ([expr.const]/8): a constexpr variable's value */
+    /* [expr.const]/8: "An integral constant expression is an expression of
+       integral or unscoped enumeration type, implicitly converted to a
+       prvalue": a constexpr variable's value, an enumerator's promoted */
     VTRY_SET(r, operand_value(n, e));
+    promote_enumeration(e);
     if (!is_integral(e.type) || e.category != value_category::prvalue)
         return not_supported_because(
             n, "dcl.align",
