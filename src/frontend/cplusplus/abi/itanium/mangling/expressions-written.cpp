@@ -968,6 +968,37 @@ itanium_mangler::unresolved_name_of_written(SyntaxElement expression)
                     source_name(analysis.token_identifier(member.token())));
             }
         }
+        /* T::A::name, T a template type parameter, the names between it
+           and the member identifiers:
+
+               <unresolved-name> ::= srN <unresolved-type>
+                   <unresolved-qualifier-level>+ E <base-unresolved-name>
+         */
+        if (member.is_token() && member.is_identifier() && !global &&
+            qual.size() > 2 && qual[0].is_identifier()) {
+            bool identifiers = true;
+            for (uint32_t i = 2; i < qual.size(); i += 2)
+                identifiers = identifiers && qual[i].is_identifier();
+            entity_index pe = analysis.constraint_parameter(encoding_template,
+                                                            qual[0].token());
+            if (identifiers && pe &&
+                analysis.entity_table[pe].kind == entity_kind::typedef_name &&
+                analysis.type_table[analysis.entity_table[pe]
+                                        .type.unqualified()]
+                        .kind == type_kind::template_parameter) {
+                enc.write(terminal::sr_unresolved_scope);
+                enc.write(terminal::N_nested_name);
+                bool good = type(analysis.entity_table[pe].type);
+                for (uint32_t i = 2; i < qual.size(); i += 2)
+                    good =
+                        good &&
+                        source_name(analysis.token_identifier(qual[i].token()));
+                enc.write(terminal::E_end);
+                return written_form(
+                    good &&
+                    source_name(analysis.token_identifier(member.token())));
+            }
+        }
         /* ns::C<args>::name: each namespace as written (std, not its
            inline namespace) a qualifier level, then the specialization:
 
