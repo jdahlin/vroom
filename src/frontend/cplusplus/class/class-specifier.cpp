@@ -2937,6 +2937,11 @@ analysis_result semantic_analysis::member_declarator(
            and its invocations in constant expressions are the evaluator's
            (S6) */
         entity_table[e].constexpr_ = s.constexpr_;
+        /* [dcl.constexpr]/2: "A function or constructor declared with the
+           consteval specifier is called an immediate function."  A call of
+           a member one, an operator's too, is an immediate invocation
+           ([expr.const]/13) */
+        entity_table[e].immediate = s.consteval_;
         entity_table[e].defined = definition;
         /* [ext:gnu_attributes] its symbol's */
         entity_table[e].gnu_flags |=

@@ -701,7 +701,8 @@ semantic_analysis::conversion_function_call(SyntaxRef at, expression_meaning &m,
        immediate function context makes an immediate invocation whose value,
        the address of a consteval function, is no constant expression
        ([expr.const]/13) */
-    if (entity_table[f].immediate && !unevaluated &&
+    if (entity_table[f].immediate && entity_table[c].details().lambda &&
+        !unevaluated &&
         !(function_state.function &&
           entity_table[function_state.function].immediate)) {
         /* ([impl.clang] reports it at the lambda-expression, whose declaration is
