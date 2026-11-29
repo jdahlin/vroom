@@ -7314,6 +7314,9 @@ class semantic_analysis
        template-id there is declared, not defined ([temp.inst]/2: no completely-defined type
        is needed; instantiate_class) */
     uint32_t declaring_specializations = 0;
+    /* the template-declaration of the member definition whose class's
+       partial specialization is being matched */
+    SyntaxRef declaring_member_head = 0;
     /* deducing a partial specialization's arguments from a use's
        (matching_specialization): a decltype is a non-deduced context
        whose substitution substitute_specialization checks */
@@ -7453,6 +7456,8 @@ class semantic_analysis
                                            token_index *name = nullptr) const;
     SyntaxRef out_of_class_nested(SyntaxRef definition,
                                   token_index *name = nullptr) const;
+    entity_index explicit_specialization_nominated(TemplateDeclaration t,
+                                                   SyntaxRef nested);
     entity_index plain_class_nominated(SyntaxRef nested);
     analysis_result define_plain_member_template(SyntaxRef n,
                                                  SyntaxRef definition,

@@ -204,13 +204,6 @@ analysis_result semantic_analysis::member_template_declaration(
         inner[at].is(syntax_kind::decl_specifier_seq) &&
         !declares_special_member(c, inner[at + 1]))
         return member_function_template(c, n, inner, access);
-    /* a constrained constructor template only declared ([temp.constr.decl]);
-       a defined one is a member_function_template, whose deduction checks
-       the constraints ([temp.deduct]/5) */
-    if (head_constraint(n) && !inner.is(syntax_kind::function_definition))
-        return not_supported_because(n, "temp.constr",
-                                     "a constrained constructor or conversion "
-                                     "template that is only declared");
     if (at < inner.size() && inner[at].is(syntax_kind::decl_specifier_seq)) {
         /* (the template-parameters are not in scope here: a condition is
            analysed with the template's declarator, member_function_template;
@@ -4452,7 +4445,7 @@ analysis_result semantic_analysis::special_member_definition(SyntaxRef n,
         entity_table[e].inline_ = true;
     entity_table.add_declaration(e, n);
     last_declared = e;
-    return special_member_body(n, n[at + 1].function_body());
+    return special_member_body(n, body);
 }
 
 /* the prvalue of class type type whose result object the node

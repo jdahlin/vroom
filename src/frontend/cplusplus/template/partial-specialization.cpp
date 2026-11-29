@@ -1024,8 +1024,17 @@ analysis_result semantic_analysis::matching_specialization(
            satisfy the associated constraints of the partial
            specialization, if any" */
         bool satisfied = true;
-        VTRY(c,
-             template_constraints_satisfied(template_ref::at(k), d, satisfied));
+        /* [temp.spec.partial.member]: a member's definition outside a
+           constrained partial specialization repeats its template-head;
+           with dependent arguments there is nothing to check for
+           satisfaction, only that the constraints are equivalent */
+        if (declaring_member_head && dependent_arguments(d) &&
+            head_constraint(s.declaration)) {
+            satisfied = same_constraints(s.declaration, declaring_member_head);
+        } else {
+            VTRY(c, template_constraints_satisfied(template_ref::at(k), d,
+                                                   satisfied));
+        }
         if (!satisfied)
             continue;
         matches++;

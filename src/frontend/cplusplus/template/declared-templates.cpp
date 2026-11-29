@@ -41,6 +41,32 @@ static void qualifier_form(SyntaxRef nested, char (&out)[16])
     out[n] = 0;
 }
 
+/* [temp.expl.spec]/5: "Members of an explicitly specialized class
+   template are defined in the same manner as members of normal classes, and
+   not using the template<> syntax": the explicit specialization that the
+   nested-name-specifier of a member template's definition, t, names, or 0.
+   A specifier that uses a name of t's template-head names no such class */
+entity_index
+semantic_analysis::explicit_specialization_nominated(TemplateDeclaration t,
+                                                     SyntaxRef nested)
+{
+    SyntaxRef head = t.template_head();
+    if (!head)
+        return 0;
+    for (token_index i = nested.first_token(); i < nested.end_token(); i++) {
+        if (tokens[i].kind != token_kind::identifier)
+            continue;
+        for (token_index k = head.first_token(); k < head.end_token(); k++)
+            if (tokens[k].kind == token_kind::identifier &&
+                tokens.identifier(k) == tokens.identifier(i))
+                return 0;
+    }
+    entity_index c = plain_class_nominated(nested);
+    if (!c || !is_explicit_specialization(c))
+        return 0;
+    return c;
+}
+
 /*
  * [temp.pre]/1: "A template defines a family of classes, functions, or
  * variables, an alias for a family of types, or a concept."
@@ -58,6 +84,10 @@ analysis_result semantic_analysis::template_declaration(TemplateDeclaration t)
             /* [temp.mem.func]/1: "A member function of a class template
                may be defined outside of the class template definition in
                which it is declared." */
+            if (SyntaxRef nested = out_of_class_nested(f))
+                if (entity_index c =
+                        explicit_specialization_nominated(t, nested))
+                    return define_plain_member_template(t, f, c);
             if (out_of_class_member(f) || out_of_class_member_class_function(f))
                 return member_definition_of_template(t, f);
             if (SyntaxRef nested = out_of_class_nested(f))

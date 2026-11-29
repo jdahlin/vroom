@@ -2742,12 +2742,32 @@ semantic_analysis::braced_deduction_elements(SyntaxElement list,
     VTRY(gathered, list_clauses(list, clauses, &packs, &designations));
     if (designations.any)
         return analysis_result::well_formed;
-    for (uint32_t x : packs)
-        if (x != no_expansion)
-            return analysis_result::well_formed;
     owned_array<expression_meaning> found;
-    for (SyntaxElement c : clauses) {
+    for (size_t i = 0; i < clauses.size(); i++) {
+        SyntaxElement c = clauses[i];
         expression_meaning e;
+        if (packs[i] != no_expansion) {
+            /* [temp.variadic]/5: an element for each of the packs'
+               arguments ([temp.deduct.call]/1 deduces from each) */
+            uint32_t count = 0;
+            token_index end = first_token(c) + 1;
+            if (!c.is_token())
+                end = c.end_token();
+            if (c.is(syntax_kind::braced_init_list) ||
+                !expansion_count(first_token(c), end, count))
+                return analysis_result::well_formed;
+            for (uint32_t k = 0; k < count; k++) {
+                expression_meaning element;
+                size_t uses_before = name_uses.size();
+                VTRY(r, expansion_element_expression(c, k, element));
+                if (!element.node || element.overload_name) {
+                    name_uses.resize(uses_before);
+                    return analysis_result::well_formed;
+                }
+                found.append(element);
+            }
+            continue;
+        }
         if (c.is(syntax_kind::braced_init_list)) {
             /* an element of no node and no type: a nested list */
             found.append(e);

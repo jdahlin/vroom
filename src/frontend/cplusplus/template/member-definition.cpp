@@ -434,9 +434,12 @@ analysis_result semantic_analysis::member_definition_of_template(
     owned_array<template_argument> deduced;
     partial_arguments++;
     declaring_specializations++;
-    r = matching_specialization(id, ct, arguments.data(),
-                                static_cast<uint32_t>(arguments.size()),
-                                pattern, deduced);
+    {
+        scoped_value<SyntaxRef> head(declaring_member_head, n);
+        r = matching_specialization(id, ct, arguments.data(),
+                                    static_cast<uint32_t>(arguments.size()),
+                                    pattern, deduced);
+    }
     declaring_specializations--;
     partial_arguments--;
     if (r != analysis_result::well_formed)
@@ -1466,7 +1469,8 @@ analysis_result semantic_analysis::define_member_template_of(
         /* [temp.mem]/1, [temp.constr.decl]/3: the member template's
            associated constraints are its own template-head's, not those of
            an enclosing template's head */
-        if (head_constraint(declaration) || head_constraint(inner))
+        if (head_constraint(declaration) || head_constraint(inner) ||
+            trailing_constraint(inner))
             record.declaration = inner;
         else
             record.declaration = declaration;
