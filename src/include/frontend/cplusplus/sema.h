@@ -3019,6 +3019,7 @@ class semantic_analysis
     bool qualified_or_qualifier(token_index t, token_index first,
                                 token_index end) const;
     void hold_names(SyntaxRef declaration);
+    void hold_enum_name(SyntaxRef declaration);
     /* e was just held by the declaration being analysed (a template's:
        held_by_template): that declaration gives it its reason when it is
        refused */

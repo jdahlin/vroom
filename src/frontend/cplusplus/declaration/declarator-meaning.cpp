@@ -841,6 +841,46 @@ bool semantic_analysis::qualified_or_qualifier(token_index t, token_index first,
 }
 
 /*
+ * [dcl.enum]/1: "Its name becomes an enum-name within its scope", also of
+ * an enum-specifier analysis gave up in before it declared the
+ * enumeration (at its enum-base): the name is held, so that a lookup of it
+ * does not find an enumeration of an enclosing scope, and one an
+ * opaque-enum-declaration declared before has enumerators not known (no
+ * underlying type, as enum_specifier leaves a definition it gave up in).
+ */
+void semantic_analysis::hold_enum_name(SyntaxRef declaration)
+{
+    if (!declaration.is(syntax_kind::simple_declaration))
+        return;
+    for (SyntaxElement part : declaration.elements()) {
+        if (!part.is(syntax_kind::decl_specifier_seq))
+            continue;
+        for (SyntaxElement spec : part.elements()) {
+            if (!spec.is(syntax_kind::enum_specifier) || !spec.size() ||
+                !spec[0].is(syntax_kind::enum_head))
+                continue;
+            for (SyntaxElement c : spec[0].elements()) {
+                if (!c.is_identifier())
+                    continue;
+                uint32_t name = tokens.identifier(c.token());
+                entity_index found = entity_table.find(current_scope, name);
+                if (!found) {
+                    entity_index e = entity_table.make(entity_kind::none, name,
+                                                       current_scope);
+                    entity_table.bind(current_scope, name, e);
+                    note_held(e);
+                } else if (entity_table[found].kind ==
+                               entity_kind::enumeration &&
+                           !entity_table[found].defined) {
+                    entity_table[found].set(&entity_details::underlying,
+                                            fundamental_type::none);
+                }
+            }
+        }
+    }
+}
+
+/*
  * A declaration not analysed (unsupported or not parsed) still declares
  * its names, and a later declaration of one of them is a redeclaration whose
  * meaning depends on this one ([basic.link]/11, [dcl.stc]/6 ...): the names
@@ -1258,6 +1298,7 @@ void semantic_analysis::hold_names(SyntaxRef declaration)
               inner2.is(syntax_kind::function_definition))))
             declarator_ids(inner2);
     }
+    hold_enum_name(declaration);
     for (token_index id : ids) {
         if (!id)
             continue;
