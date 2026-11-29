@@ -995,9 +995,8 @@ entity_index semantic_analysis::constraint_parameter(entity_index t,
     uint32_t name = tokens.identifier(i);
     if (!name)
         return 0;
-    entity_index own = t;
+    template_ref ft = template_record(t);
     for (entity_index s = t;;) {
-        template_ref ft = template_record(own);
         if (ft) {
             const struct function_template &f = function_templates[ft];
             for (uint32_t k = 0; k < f.parameter_count; k++) {
@@ -1006,7 +1005,7 @@ entity_index semantic_analysis::constraint_parameter(entity_index t,
                 if (entity_table[pe].name == name)
                     return pe;
             }
-        } else if (own == t) {
+        } else if (s == t) {
             return 0;
         }
         /* the class template whose member t is (its specialization is
@@ -1017,7 +1016,14 @@ entity_index semantic_analysis::constraint_parameter(entity_index t,
                 break;
         if (!s)
             return 0;
-        own = specialized_template(s);
+        /* (a partial specialization's members name its own parameters,
+           not the primary template's) */
+        uint32_t pattern =
+            instantiations[entity_table[s].instantiation].pattern;
+        if (pattern)
+            ft = template_ref::from_number(pattern);
+        else
+            ft = template_record(specialized_template(s));
     }
 }
 
