@@ -74,6 +74,10 @@ template <typename T, typename Index = size_t> class stable_array
         count = n;
         vregion_truncate(&region, n * sizeof(T));
     }
+    void clear()
+    {
+        truncate(0);
+    }
     T &back()
     {
         check_element(count);
@@ -98,12 +102,56 @@ template <typename T, typename Index = size_t> class stable_array
     {
         return count;
     }
+    T *begin()
+    {
+        return elements;
+    }
+    T *end()
+    {
+        return elements + count;
+    }
+    const T *begin() const
+    {
+        return elements;
+    }
+    const T *end() const
+    {
+        return elements + count;
+    }
 
   private:
     vjob_region *set;
     vregion region{};
     T *elements = nullptr;
     size_t count = 0;
+};
+
+/* a stable_array whose records go by a Ref (record_ref).  A bare number is
+   no subscript: a 1-based record number less one would pass for a
+   position, so a position is asked for by name (at_index).  The templates
+   and instantiations are made while analysis holds references to others,
+   so they never move either. */
+template <typename T, typename Ref> class record_table : public stable_array<T>
+{
+  public:
+    T &operator[](size_t) = delete;
+    const T &operator[](size_t) const = delete;
+    T &operator[](Ref r)
+    {
+        return at_index(r.index());
+    }
+    const T &operator[](Ref r) const
+    {
+        return at_index(r.index());
+    }
+    T &at_index(size_t i)
+    {
+        return stable_array<T>::operator[](i);
+    }
+    const T &at_index(size_t i) const
+    {
+        return stable_array<T>::operator[](i);
+    }
 };
 
 } // namespace cplusplus

@@ -268,32 +268,6 @@ template <typename T, typename Index = size_t> class owned_array
     size_t count = 0, capacity = 0;
 };
 
-/* an owned_array whose records go by a Ref (record_ref).  A bare number is
-   no subscript: a 1-based record number less one would pass for a
-   position, so a position is asked for by name (at_index) */
-template <typename T, typename Ref> class record_table : public owned_array<T>
-{
-  public:
-    T &operator[](size_t) = delete;
-    const T &operator[](size_t) const = delete;
-    T &operator[](Ref r)
-    {
-        return at_index(r.index());
-    }
-    const T &operator[](Ref r) const
-    {
-        return at_index(r.index());
-    }
-    T &at_index(size_t i)
-    {
-        return owned_array<T>::operator[](i);
-    }
-    const T &at_index(size_t i) const
-    {
-        return owned_array<T>::operator[](i);
-    }
-};
-
 /*
  * A vbuffer whose storage is freed with the owner.  The first bytes are in
  * the owner itself (VBUFFER_INLINE): most buffers hold one spelling or one
@@ -452,11 +426,12 @@ class owned_string
 class record_chains
 {
   public:
-    template <typename T, typename Key>
-    void update(const owned_array<T> &records, Key key)
+    /* Records: an owned_array or a stable_array (record_table) */
+    template <typename Records, typename Key>
+    void update(const Records &records, Key key)
     {
         for (size_t i = next.size(); i < records.size(); i++) {
-            size_t k = table_slot(key(records[i]));
+            size_t k = table_slot(key(records.begin()[i]));
             chain &ends = ends_of(k);
             uint32_t at = static_cast<uint32_t>(i + 1);
             if (ends.last)
