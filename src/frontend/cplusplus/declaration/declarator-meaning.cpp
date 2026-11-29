@@ -919,13 +919,34 @@ void semantic_analysis::hold_names(SyntaxRef declaration)
         }
         return;
     }
+    /* [temp.expl.spec]/1: an explicit specialization of a member of a
+       specialization (B<0>::v) that was not analysed leaves that member
+       not known: the class template is held, so that no later use takes
+       the primary template's member for it */
+    auto hold_specialized_class = [&](SyntaxElement d) {
+        if (!declaration.is(syntax_kind::explicit_specialization))
+            return;
+        SyntaxElement id = DeclaratorParts(d).id;
+        if (!id || id.is_token())
+            return;
+        token_index first = id.first_token();
+        token_index next = first;
+        next++;
+        if (tokens[first].kind == token_kind::identifier &&
+            next < id.end_token() &&
+            is_operator(tokens[next], preprocessing_op_or_punc::LESS))
+            ids.append(first);
+    };
     /* the declarator-ids of a simple-declaration or function-definition */
     auto declarator_ids = [&](SyntaxRef d) {
         for (auto c : d.elements()) {
             if (c.init_declarators()) {
                 for (auto i : c.elements()) {
                     name_operator_declarator(i);
-                    ids.append(declarator_id(i));
+                    token_index id = declarator_id(i);
+                    ids.append(id);
+                    if (!id)
+                        hold_specialized_class(i);
                 }
             } else if (c.identifier_list()) {
                 /* [dcl.struct.bind]/1: a structured binding declaration's
@@ -935,7 +956,10 @@ void semantic_analysis::hold_names(SyntaxRef declaration)
                         ids.append(i.token());
             } else {
                 name_operator_declarator(c);
-                ids.append(declarator_id(c));
+                token_index id = declarator_id(c);
+                ids.append(id);
+                if (!id)
+                    hold_specialized_class(c);
             }
         }
     };
