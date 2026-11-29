@@ -24,6 +24,8 @@
 #include <sys/stat.h>
 
 #include "frontend/pp/dircache.h"
+#include "common/fail.h"
+#include "port/reserve.h"
 #include "common/intern.h"
 #include "frontend/lex/lex.h"
 
@@ -72,13 +74,10 @@ static void *pp_directory_cache_allocate(size_t n)
     size_t off;
 
     if (!b0) {
-        char *b = (char *)mmap(NULL, PP_DIRECTORY_CACHE_SIZE,
-                               PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON,
-                               -1, 0),
-             *z = NULL;
+        char *b = (char *)vaddress_reserve(PP_DIRECTORY_CACHE_SIZE), *z = NULL;
 
-        if (b == MAP_FAILED)
-            abort();
+        if (!b)
+            vjob_fail_errno("cannot reserve the directory cache");
         if (__atomic_compare_exchange_n(&pp_directory_cache_base, &z, b, 0,
                                         __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
             b0 = b;

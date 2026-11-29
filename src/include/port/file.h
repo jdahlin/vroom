@@ -31,6 +31,7 @@
 #include <unistd.h>
 #include "common/attributes.h"
 #include "common/scoped-cleanup.h"
+#include "port/reserve.h"
 
 typedef struct vfile_mapping {
     const unsigned char *p;
@@ -160,6 +161,7 @@ static inline VNONNULL(2) bool vfile_write_all(int fd, const void *p, size_t n)
 {
     const char *c = (const char *)p;
 
+    vaddress_touch(p, n);
     while (n) {
         ssize_t w = write(fd, c, n);
 

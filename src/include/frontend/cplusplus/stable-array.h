@@ -26,12 +26,10 @@
 namespace cplusplus
 {
 
-/* address space per array, not memory: pages are taken as they are written
-   (OpenTTD's network_command.cpp outgrows 1 GiB in one table) */
+/* address space per array, not memory: pages are mapped as they are
+   touched (port/reserve.h), so only what a TU writes counts toward
+   ulimit -v (OpenTTD's network_command.cpp outgrows 1 GiB in one table) */
 inline constexpr size_t STABLE_ARRAY_BYTES = size_t{1} << 32;
-/* the least a host short of address space is given; a table that outgrows
-   its reservation fails the job ("too many records") */
-inline constexpr size_t STABLE_ARRAY_LEAST_BYTES = size_t{256} << 20;
 
 inline vjob_region_pool stable_array_regions = VJOB_REGION_POOL_INIT(1);
 
@@ -45,11 +43,9 @@ template <typename T, typename Index = size_t> class stable_array
   public:
     stable_array() : set(vjob_region_pool_take(&stable_array_regions))
     {
-        size_t bytes = STABLE_ARRAY_BYTES;
-        if (set->cap < bytes || set->busy)
-            bytes = vjob_region_fit(bytes, STABLE_ARRAY_LEAST_BYTES);
-        void *base = vjob_region_acquire(set, bytes, "stable array");
-        vregion_init(&region, base, bytes);
+        void *base =
+            vjob_region_acquire(set, STABLE_ARRAY_BYTES, "stable array");
+        vregion_init(&region, base, STABLE_ARRAY_BYTES);
         elements = static_cast<T *>(base);
     }
     ~stable_array()

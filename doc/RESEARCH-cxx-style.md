@@ -465,16 +465,31 @@ entities, entity details and declarations (3d94d7c8a), the tokens and the
 semantic tree's lists, and now the template and instantiation
 `record_table`s.  That is 10 tables, 40 GiB of address space per
 concurrent C++ TU, beside the preprocessor's 16 GiB and the 4 GiB arenas.
-A host with less (a 39-bit arm64 Linux, `ulimit -v`) gets smaller
-reservations (`vjob_region_fit`, halving down to 256 MiB).  A full
-table, or no room for a later region, ends the job with a message
-(`vcc-stress.py` `cxx-address-space-24G`).  `cxx-fe-bench` -0.023%.
+That address space is not mapped until touched (`port/reserve.h`, below),
+so on Linux it counts toward `ulimit -v` only as far as a TU writes.
+`cxx-fe-bench` -0.023%.
 
 What still moves: the hash tables rehashed in `entities::grow` and
 `types::grow`, and the many smaller `owned_array`s.  These are checked in
 the ASan build and not compiled in otherwise: ASan's `realloc` always moves
 the block and poisons the old one, so a reference kept across a growth is a
 heap-use-after-free report.  Running `cxx-run` under ASan is that check.
+
+Address space (2026-11-29).  The fixed reservations of all of vcc (these
+tables, the preprocessor's 16 GiB region, codegen's and VIR's per-thread
+regions, the arenas) added up to 330 GiB for a hello world, which Linux
+counts toward `RLIMIT_AS` mapped or not: gcc needs about 60 MiB, clang 240.
+`port/reserve.h` now claims a reservation in a zone of the address space
+and maps it as it is touched (a SIGSEGV handler, `MAP_FIXED_NOREPLACE`).
+Front to back it maps 64 KiB chunks doubling to 64 MiB; scattered touches
+map a page each, the unit doubling every 64 of them in a range, to 2 MiB.
+The identifier hash table (`common/intern.cpp`) was a fixed 64 MiB touched
+at random.  It now starts at 2^15 slots and doubles at half full: lookups
+take no lock, inserts take a mutex.  The main thread's stack bounds no
+longer go through glibc's `sscanf` of `/proc/self/maps`.  Hello world:
+C 33 MiB, C++ 29 MiB (`-fsyntax-only` 24 MiB), and 60% fewer page faults,
+about 20% faster.  SQLite's amalgamation takes 18% fewer page faults
+(about 5000 of the rest are signals).  `cxx-fe-bench` -0.41%.
 
 ## 7. Order of work
 

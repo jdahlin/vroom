@@ -46,6 +46,7 @@
 #include "common/asan.h"
 #include "common/attributes.h"
 #include "common/fail.h"
+#include "port/reserve.h"
 
 typedef struct vjob_region {
     char *p;
@@ -62,29 +63,11 @@ typedef struct vjob_region {
 
 static inline VUSE VRETNONNULL void *vjob_region_map(size_t n)
 {
-    void *p = mmap(NULL, n, PROT_READ | PROT_WRITE,
-                   MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
+    void *p = vaddress_reserve(n);
 
-    if (p == MAP_FAILED)
+    if (!p)
         vjob_fail_errno("cannot map memory for a job region");
     return p;
-}
-
-/* the largest size from want down to least, halving, whose address space
-   the host gives now (a 39-bit arm64 Linux has 512 GiB in all, a low
-   ulimit -v less); least when none: then mapping it fails the job */
-static inline VUSE size_t vjob_region_fit(size_t want, size_t least)
-{
-    while (want > least) {
-        void *p = mmap(NULL, want, PROT_NONE,
-                       MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
-        if (p != MAP_FAILED) {
-            munmap(p, want);
-            return want;
-        }
-        want /= 2;
-    }
-    return least;
 }
 
 /* ---- debugging: VCC_VMREG_CHECK / VCC_VMREG_STATS (job-regions.c) ---- */
@@ -147,11 +130,7 @@ static inline void vjob_region_release(vjob_region *r, size_t used)
         memset(r->p, 0, used);
     } else {
         memset(r->p, 0, VJOB_REGION_KEEP);
-        if (mmap(r->p + VJOB_REGION_KEEP, used - VJOB_REGION_KEEP,
-                 PROT_READ | PROT_WRITE,
-                 MAP_PRIVATE | MAP_ANON | MAP_NORESERVE | MAP_FIXED, -1,
-                 0) == MAP_FAILED)
-            vjob_fail_errno("cannot map fresh pages for a job region");
+        vaddress_drop(r->p + VJOB_REGION_KEEP, used - VJOB_REGION_KEEP);
     }
 }
 
@@ -199,9 +178,16 @@ static inline void vjob_region_pool_give(vjob_region_pool *pl, vjob_region *r)
 static inline VUSE VRETNONNULL void *vreserve(size_t n, int flags,
                                               const char *msg)
 {
-    void *p = mmap(NULL, n, PROT_READ | PROT_WRITE,
-                   MAP_PRIVATE | MAP_ANON | flags, -1, 0);
+    void *p;
 
+    if (flags & MAP_NORESERVE) {
+        p = vaddress_reserve(n);
+        if (!p)
+            vjob_fail_errno(msg);
+        return p;
+    }
+    p = mmap(NULL, n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | flags,
+             -1, 0);
     if (p == MAP_FAILED)
         vjob_fail_errno(msg);
     return p;

@@ -12,8 +12,9 @@
  *   owned_buffer     a vbuffer (common/buffer.h) freed at the end of scope
  *   owned_string     a copy of some characters, NUL-terminated
  *
- * Owners move and do not copy.  An allocation that fails aborts: the front
- * end has no way to continue without the memory, and exceptions are off.
+ * Owners move and do not copy.  An allocation that fails ends the job
+ * ("out of memory", common/fail.h): the front end has no way to continue
+ * without the memory, and exceptions are off.
  */
 #ifndef VCC_FRONTEND_CPLUSPLUS_OWNED_H
 #define VCC_FRONTEND_CPLUSPLUS_OWNED_H
@@ -156,7 +157,7 @@ template <typename T, typename Index = size_t> class owned_array
         T *p = static_cast<T *>(
             ::realloc(static_cast<void *>(elements), grown * sizeof(T)));
         if (!p)
-            abort();
+            vout_of_memory();
         elements = p;
         capacity = grown;
         poison_room();
@@ -351,7 +352,7 @@ template <typename T, typename Index = size_t> class owned_objects
     {
         void *storage = ::malloc(sizeof(T));
         if (!storage)
-            abort();
+            vout_of_memory();
         T *object =
             new (owned_placement{}, storage) T(static_cast<A &&>(arguments)...);
         pointers.append(object);
@@ -383,7 +384,7 @@ class owned_string
     {
         characters = static_cast<char *>(::malloc(n + 1));
         if (!characters)
-            abort();
+            vout_of_memory();
         memcpy(characters, s, n);
         characters[n] = 0;
     }
