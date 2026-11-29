@@ -3895,6 +3895,12 @@ class semantic_analysis
     uint32_t function_cv = 0;
     /* ... and whether its first parameter is an explicit object parameter */
     bool function_explicit_object = false;
+    /* an explicit object member function is called only through an object
+       expression ([over.match.funcs]/4): the call being made as one's, of
+       the entity called (explicit_object_pending: the call of member
+       templates that does; call_with checks the function it calls) */
+    bool explicit_object_pending = false;
+    entity_index explicit_object_callee;
     /* ... and its exception specification ([except.spec]/1), which the
        declarator takes into its meaning (declarator_meaning::exceptions) */
     exception_specification function_exceptions;
@@ -5671,6 +5677,16 @@ class semantic_analysis
        ([over.call.func]/2, /3): object is the implied object argument
        (none: a static member's context), written the explicit template
        arguments of f<T>(...) */
+    analysis_result explicit_object_member(entity_index c,
+                                           SyntaxRef declaration,
+                                           const declarator_meaning &m,
+                                           bool declared_static,
+                                           bool declared_virtual);
+    bool counts_the_object(SyntaxRef parameters);
+    bool overrides_but_for_object(entity_index e, entity_index g) const;
+    analysis_result explicit_object_body(SyntaxRef n, entity_index c,
+                                         SyntaxElement body, bool members,
+                                         uint32_t own_name);
     uint32_t explicit_object_members(entity_index held);
     analysis_result explicit_member_template_call(
         SyntaxRef n, entity_index held, const expression_meaning &object,

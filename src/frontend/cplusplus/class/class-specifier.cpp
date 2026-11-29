@@ -2369,6 +2369,47 @@ analysis_result semantic_analysis::member_declarators(
 }
 
 /*
+ * [dcl.fct]/6 (C++23): the member function just declared in class c, whose
+ * first parameter is an explicit object parameter: it shall not be static
+ * or virtual or have a cv-qualifier-seq; the forms whose meaning is not
+ * analysed (a conversion function, destructor, operator=, a body that
+ * uses `this`).  Out of member_declarator, whose frame every nested
+ * instantiation pays.
+ */
+__attribute__((noinline)) analysis_result
+semantic_analysis::explicit_object_member(entity_index c, SyntaxRef declaration,
+                                          const declarator_meaning &m,
+                                          bool declared_static,
+                                          bool declared_virtual)
+{
+    if (m.conversion_function || m.destructor)
+        return not_supported_because(
+            declaration, "dcl.fct",
+            "an explicit object parameter of a conversion function or "
+            "destructor");
+    if (m.operator_function && m.implemented == preprocessing_op_or_punc::EQUAL)
+        /* [class.copy.assign]/1 (CWG2586): whether it declares the class's
+           copy or move assignment operator and what that leaves implicit
+           is not analysed */
+        return not_supported_because(
+            declaration, "class.copy.assign",
+            "an operator= with an explicit object parameter");
+    if (declared_static || declared_virtual || function_cv)
+        return ill_formed_at_token(
+            m.id,
+            "an explicit object member function shall not be static or "
+            "virtual and shall not have a cv-qualifier-seq",
+            "dcl.fct");
+    if (declaration.is(syntax_kind::function_definition)) {
+        /* a `this` in the body (a lambda's parameter): no object */
+        VTRY(body, explicit_object_body(declaration, c,
+                                        declaration[declaration.size() - 1],
+                                        false, 0));
+    }
+    return analysis_result::well_formed;
+}
+
+/*
  *     member-declarator:
  *         declarator virt-specifier-seq_opt pure-specifier_opt
  *         declarator requires-clause
@@ -2494,11 +2535,8 @@ analysis_result semantic_analysis::member_declarator(
     bool explicit_object = function_explicit_object;
     function_explicit_object = false;
     if (explicit_object) {
-        if (is_static || s.virtual_ || function_cv)
-            return not_supported_because(
-                declaration, "dcl.fct",
-                "an explicit object parameter beside static, virtual or a "
-                "cv-qualifier");
+        VTRY(checked,
+             explicit_object_member(c, declaration, m, is_static, s.virtual_));
         is_static = true;
     }
     /* C++11 [dcl.constexpr]/8: "A constexpr specifier for a non-static
@@ -2754,6 +2792,15 @@ analysis_result semantic_analysis::member_declarator(
                     declaration, "dcl.spec.auto",
                     "a redeclaration beside a member function with a "
                     "placeholder return type");
+            if (x.kind == entity_kind::function &&
+                x.explicit_object != explicit_object &&
+                (explicit_object || x.nonstatic_member))
+                /* [over.load]/2: the parameter-type-lists compared with
+                   the implied object parameter's: not analysed */
+                return not_supported_because(
+                    declaration, "over.load",
+                    "an explicit object member function beside an implicit "
+                    "object one of its name");
             if (x.member_cv == function_cv &&
                 x.nonstatic_member == !is_static && x.type == type)
                 /* [class.mem]/5 */

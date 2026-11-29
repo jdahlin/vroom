@@ -2074,6 +2074,21 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
                 set[kept++] = e;
         set.resize(kept);
     }
+    if (!object && !member && !set.empty() && f.node &&
+        entity_table[set[0]].explicit_object && has_this_object()) {
+        /* [over.call.func]/3: an unqualified call in a member function:
+           the implied object argument is (*this) */
+        entity_index from = current_class();
+        entity_index in = entity_table[set[0]].enclosing;
+        bool ambiguous = false;
+        if (from && (in == from || base_step(from, in, ambiguous)) &&
+            !ambiguous) {
+            expression_meaning self;
+            VTRY_SET(r, this_pointer(semantics[f.node].at, self));
+            object = self.node;
+            member = set[0];
+        }
+    }
     if (object && member && entity_table[member].explicit_object)
         return explicit_object_call(n, f, object, set, arguments, early, m);
     if (set.size() > 1 || (hiding_late && set.size() == 1)) {
@@ -2134,13 +2149,22 @@ analysis_result semantic_analysis::explicit_object_call(
                                          "member functions with and without "
                                          "an explicit object parameter in "
                                          "one set");
-    uint32_t operand = semantics[object].a;
     expression_meaning self;
-    self.node = operand;
-    self.type = semantics[operand].type;
-    self.category = semantics[operand].category;
-    self.evaluation = semantics[operand].evaluation;
-    self.value = semantics[operand].value;
+    if (semantics[object].kind == semantic_kind::address) {
+        uint32_t operand = semantics[object].a;
+        self.node = operand;
+        self.type = semantics[operand].type;
+        self.category = semantics[operand].category;
+        self.evaluation = semantics[operand].evaluation;
+        self.value = semantics[operand].value;
+    } else {
+        /* the implied (*this): the pointer's object */
+        self.type = type_table[semantics[object].type.unqualified()].operand;
+        self.category = value_category::lvalue;
+        self.evaluation = constness::not_constant;
+        self.node = expression_node(semantic_kind::indirection, self,
+                                    semantics[f.node].at, object);
+    }
     owned_array<expression_meaning> all;
     all.append(self);
     for (const expression_meaning &e : early)
@@ -2162,6 +2186,7 @@ analysis_result semantic_analysis::explicit_object_call(
         resolving_call scope(resolving_calls);
         VTRY(r, resolve_call(n, syntax, all, set, 0, f));
     }
+    scoped_value<entity_index> callee_scope(explicit_object_callee, f.entity);
     return call_with(n, f, f.type, 0, 0, syntax, all, m);
 }
 
@@ -3036,6 +3061,21 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
     if (!called && f.entity &&
         entity_table[f.entity].kind == entity_kind::function)
         called = f.entity;
+    if (called && entity_table[called].explicit_object &&
+        explicit_object_callee != called) {
+        /* [over.match.funcs]/4, [class.mfct.non.static]/3 (C++23): an
+           explicit object member function is called through an object
+           expression: by its name alone it is ill-formed (with a *this
+           the implied object argument: not analysed) */
+        if (has_this_object())
+            return not_supported_because(
+                n, "over.call.func",
+                "an unqualified call of an explicit object member function");
+        return ill_formed(n,
+                          "a call to an explicit object member function "
+                          "without an object argument",
+                          "over.call.func");
+    }
     size_t defaults = 0;
     if (called)
         defaults = entity_table[called].details().default_arguments;

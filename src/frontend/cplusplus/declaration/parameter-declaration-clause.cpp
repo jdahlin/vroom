@@ -153,6 +153,33 @@ node_index parser::parameter_declaration_clause()
 }
 
 /*
+ * Whether the tokens of a function declarator name an attribute whose
+ * meaning counts the object (nonnull's indexes, lifetimebound,
+ * lifetime_capture_by): not analysed for an explicit object member
+ * function, for which clang diagnoses their use.  Kept out of the
+ * declarator's function, which recurses with the instantiations.
+ */
+__attribute__((noinline)) bool
+semantic_analysis::counts_the_object(SyntaxRef parameters)
+{
+    for (token_index t = parameters.first_token(); t < parameters.end_token();
+         t++) {
+        if (tokens[t].kind != token_kind::identifier)
+            continue;
+        owned_buffer spelling;
+        tokens.spelling(t, spelling.get());
+        auto is = [&](const char *name) {
+            return spelling.size() == strlen(name) &&
+                   !memcmp(spelling.data(), name, spelling.size());
+        };
+        if (is("nonnull") || is("lifetimebound") || is("lifetime_capture_by") ||
+            is("lifetime_capture_by_this") || is("__nonnull__"))
+            return true;
+    }
+    return false;
+}
+
+/*
  *     parameter-declaration:
  *         attribute-specifier-seq_opt decl-specifier-seq declarator
  *         attribute-specifier-seq_opt decl-specifier-seq declarator = initializer-clause
@@ -579,6 +606,11 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
                                          "function's");
         explicit_object = true;
     }
+    if (explicit_object && counts_the_object(parameters))
+        return not_supported_because(
+            parameters, "dcl.fct",
+            "an attribute that counts the object, on a function with an "
+            "explicit object parameter");
     for (size_t k = 0; k < declarations2.size(); k++) {
         qualified_type t;
         bool unnamed = true;
@@ -618,6 +650,11 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
                 ellipsis = clause_ellipsis;
             }
         }
+        if (ellipsis && k == 0 && explicit_object)
+            return ill_formed(declarations2[k],
+                              "an explicit object parameter shall not be a "
+                              "function parameter pack",
+                              "dcl.fct");
         if (ellipsis) {
             uint32_t pack_name = 0;
             if (!clause_expansion &&
@@ -676,6 +713,26 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
         current_scope = outer;
         if (r != analysis_result::well_formed)
             return r;
+        if (k == 0 && explicit_object) {
+            /* [dcl.fct]/6 (C++23): the explicit object parameter */
+            if (declared_pack)
+                return ill_formed(declarations2[k],
+                                  "an explicit object parameter shall not "
+                                  "be a function parameter pack",
+                                  "dcl.fct");
+            if (default_argument)
+                return ill_formed(declarations2[k],
+                                  "an explicit object parameter shall not "
+                                  "have a default argument",
+                                  "dcl.fct.default");
+            const struct type &object = type_table[t.unqualified()];
+            if (object.kind == type_kind::fundamental &&
+                object.fundamental == fundamental_type::void_)
+                return ill_formed(declarations2[k],
+                                  "an explicit object parameter shall not "
+                                  "have type void",
+                                  "dcl.fct");
+        }
         if (declared_pack) {
             /* [temp.variadic]/5: a template's own function parameter
                pack, of a type that names a template parameter pack

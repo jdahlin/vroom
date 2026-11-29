@@ -93,11 +93,22 @@ analysis_result semantic_analysis::member_function_template(
     bool explicit_object = function_explicit_object;
     function_explicit_object = false;
     if (explicit_object) {
-        if (s.static_ || s.virtual_ || function_cv)
+        if (m.conversion_function)
             return not_supported_because(
                 n, "dcl.fct",
-                "an explicit object parameter beside static, virtual or a "
-                "cv-qualifier");
+                "an explicit object parameter of a conversion function "
+                "template");
+        if (m.operator_function &&
+            m.implemented == preprocessing_op_or_punc::EQUAL)
+            return not_supported_because(
+                n, "class.copy.assign",
+                "an operator= template with an explicit object parameter");
+        if (s.static_ || s.virtual_ || function_cv)
+            return ill_formed_at_token(
+                m.id,
+                "an explicit object member function shall not be static or "
+                "virtual and shall not have a cv-qualifier-seq",
+                "dcl.fct");
         s.static_ = true;
     }
     /* an explicit-specifier's condition ([dcl.fct.spec]/2) may have
@@ -274,6 +285,15 @@ analysis_result semantic_analysis::member_function_template(
         function_template_overloads(prior, group);
         for (template_ref g : group) {
             const function_template f = function_templates[g];
+            if (entity_table[f.entity].explicit_object != explicit_object &&
+                entity_table[f.entity].enclosing == c &&
+                (explicit_object || entity_table[f.entity].nonstatic_member))
+                /* [over.load]/2: the parameter-type-lists compared with
+                   the implied object parameter's: not analysed */
+                return not_supported_because(
+                    n, "over.load",
+                    "an explicit object member function template beside "
+                    "an implicit object one of its name");
             if (entity_table[f.entity].nonstatic_member != s.static_ ||
                 entity_table[f.entity].enclosing != c)
                 continue;
@@ -311,6 +331,10 @@ analysis_result semantic_analysis::member_function_template(
     entity_table[t].linkage_of_name = entity_table[c].linkage_of_name;
     entity_table[t].nonstatic_member = !s.static_;
     entity_table[t].explicit_object = explicit_object;
+    if (explicit_object && defines) {
+        VTRY(body, explicit_object_body(n, c, definition[definition.size() - 1],
+                                        true, name));
+    }
     entity_table[t].member_cv = function_cv;
     entity_table[t].access = access;
     /* [class.mfct]/1: defined in its class, inline; (declared only, it is
@@ -473,6 +497,51 @@ void semantic_analysis::introduce_member_templates(entity_index c,
 }
 
 /*
+ * [class.mfct.non.static]/3 (C++23): the body of an explicit object member
+ * function template has no `this` and names no member of its class
+ * without an object expression: the definition's own check, which a
+ * template's body does not get before its instantiation, is not made:
+ * one that uses `this` or such a name (an identifier that is not after
+ * `.`, `->` or `::`) is not analysed.
+ */
+__attribute__((noinline)) analysis_result
+semantic_analysis::explicit_object_body(SyntaxRef n, entity_index c,
+                                        SyntaxElement body, bool members,
+                                        uint32_t own_name)
+{
+    for (token_index t = body.first_token(); t < body.end_token(); t++) {
+        const token &k = tokens[t];
+        if (k.kind == token_kind::keyword &&
+            syntax_parser.keyword_of(k) == standard_keyword::this_)
+            return not_supported_because(
+                n, "class.mfct.non.static",
+                "`this` in the body of an explicit object member function "
+                "template");
+        if (!members || k.kind != token_kind::identifier ||
+            t == body.first_token())
+            continue;
+        const token &before = tokens[t - 1];
+        if (before.kind == token_kind::operator_or_punctuator &&
+            (before.op_or_punc == preprocessing_op_or_punc::DOT ||
+             before.op_or_punc == preprocessing_op_or_punc::ARROW ||
+             before.op_or_punc == preprocessing_op_or_punc::COLON_COLON))
+            continue;
+        lookup_result found =
+            lookup_qualified(c, tokens.identifier(t), lookup_filter::any);
+        if (found.ambiguous)
+            continue;
+        if (tokens.identifier(t) == own_name || found.unknown ||
+            (found.entity && (entity_table[found.entity].nonstatic_member ||
+                              entity_table[found.entity].explicit_object)))
+            return not_supported_because(
+                n, "class.mfct.non.static",
+                "a member of the class named without an object expression in "
+                "the body of an explicit object member function template");
+    }
+    return analysis_result::well_formed;
+}
+
+/*
  * Whether the member functions and function templates named held have an
  * explicit object parameter ([dcl.fct]/6, C++23); a mixed set is
  * reported as 2 (not analysed).
@@ -526,6 +595,7 @@ analysis_result semantic_analysis::explicit_member_template_call(
     syntax.append(SyntaxElement{});
     for (SyntaxElement a : arguments)
         syntax.append(a);
+    scoped_value<bool> pending(explicit_object_pending, true);
     return member_template_call(n, held, nullptr, syntax, all, written,
                                 written_at, m, through);
 }
@@ -638,8 +708,13 @@ analysis_result semantic_analysis::member_template_call(
         VTRY_SET(r, instantiate(n, ft.entity, &all[first_arguments[chosen]],
                                 ft.parameter_count, f));
     }
-    if (!entity_table[f].nonstatic_member)
+    if (!entity_table[f].nonstatic_member) {
+        entity_index callee;
+        if (explicit_object_pending && entity_table[f].explicit_object)
+            callee = f;
+        scoped_value<entity_index> callee_scope(explicit_object_callee, callee);
         return static_member_call(n, f, object, arguments, early, m, through);
+    }
     if (!object && !current_class() && !defining_class)
         /* [expr.prim.id]/2: "An id-expression that denotes a non-static
            data member or non-static member function of a class can only

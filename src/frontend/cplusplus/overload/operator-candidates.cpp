@@ -1743,6 +1743,7 @@ analysis_result semantic_analysis::overloaded_operator(
         if (callee.node)
             semantics[callee.node].type = callee.type;
     }
+    scoped_value<entity_index> callee_scope(explicit_object_callee, f);
     VTRY_SET(r, call_with(n, callee, entity_table[f].type, object, member,
                           call_syntax, call_arguments, m, true));
     if (from_three_way) {

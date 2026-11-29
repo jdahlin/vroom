@@ -496,16 +496,21 @@ bool semantic_analysis::copy_assignment_operator(entity_index f,
     const entity &x = entity_table[f];
     /* (/1: a function template's specialization is none, whatever its
        parameter) */
-    if (x.instantiation || !x.nonstatic_member || x.enclosing != c)
+    if (x.instantiation || !(x.nonstatic_member || x.explicit_object) ||
+        x.enclosing != c)
         return false;
     /* an operator+ or operator== of that parameter is none */
     if (!x.operator_function ||
         x.details().implemented != preprocessing_op_or_punc::EQUAL)
         return false;
     const struct type &function = type_table[x.type.unqualified()];
-    if (function.parameter_count != 1 || function.variadic)
+    uint32_t object_parameters = 0;
+    if (x.explicit_object)
+        object_parameters = 1;
+    if (function.parameter_count != 1 + object_parameters || function.variadic)
         return false;
-    qualified_type p = type_table.parameters(x.type.unqualified())[0];
+    qualified_type p =
+        type_table.parameters(x.type.unqualified())[object_parameters];
     const struct type &r = type_table[p.unqualified()];
     if (r.kind == type_kind::lvalue_reference)
         p = r.operand;
