@@ -2055,7 +2055,6 @@ CXX/temp/temp.deduct.guide/p3.cpp:46 -std=c++1z
 CXX/temp/temp.deduct.guide/p3.cpp:50 -std=c++1z
 CXX/temp/temp.deduct.guide/p3.cpp:57 -std=c++1z
 CXX/temp/temp.deduct.guide/p3.cpp:60 -std=c++1z
-CXX/temp/temp.deduct.guide/p3.cpp:7 -std=c++1z
 CXX/temp/temp.deduct.guide/p3.cpp:9 -std=c++1z
 CXX/temp/temp.deduct/p7.cpp:10 -std=gnu++17
 CXX/temp/temp.deduct/p9.cpp:11 -std=c++20
