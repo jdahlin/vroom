@@ -219,6 +219,20 @@ bool itanium_mangler::expression_of_constraint(entity_index t, SyntaxElement c)
            the level Q's name and template-args */
         if (c.size() != 2 || !c[0].is(syntax_kind::nested_name_specifier))
             return false;
+        /* [abi:mangling.literal] E::e, E an enumeration of t's scope: the
+           enumerator's <expr-primary> */
+        if (c[0].size() == 2 && c[0][0].is_identifier() && c[1].is_token() &&
+            c[1].is_identifier()) {
+            entity_index named = analysis.constraint_name(
+                analysis.entity_table[t].enclosing, c[0][0].token());
+            entity_index e = 0;
+            if (named && analysis.type_table[analysis.entity_table[named]
+                                                 .type.unqualified()]
+                                 .kind == type_kind::enumeration)
+                e = analysis.constraint_member(named, c[1].token());
+            if (e && analysis.entity_table[e].kind == entity_kind::enumerator)
+                return expr_primary_of_enumerator(e);
+        }
         /* A::name, A a member typedef of the class template t is a member
            of: the qualifier as written, sr <source-name> E <source-name> */
         if (c[0].size() == 2 && c[0][0].is_identifier() &&
