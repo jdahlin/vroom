@@ -6731,6 +6731,7 @@ class semantic_analysis
         owned_array<parameter_meaning> parameters;
         size_t expressions_before = 0, uses_before = 0;
         bool argument_named = false;
+        bool explicit_instantiating = false;
         /* the use's require_complete_class: not the instantiated body's */
         uint32_t require_complete = 0;
         uint32_t dependent_errors = 0, independent_errors = 0;
