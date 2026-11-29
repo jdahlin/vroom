@@ -570,6 +570,13 @@ entity_index semantic_analysis::plain_class_nominated(SyntaxRef nested)
     size_t u = unsupported.size();
     nominated_scope scope;
     analysis_result r = analysis_result::well_formed;
+    /* [class.access]/6, /7: the names of the declarator-id of a member
+       defined outside its class are checked as in that class (a private
+       nested class is named by the nested-name-specifier) */
+    entity_index declarator_context = qualifier_class(nested);
+    if (!declarator_context)
+        declarator_context = access_class;
+    scoped_value<entity_index> member_context(access_class, declarator_context);
     {
         diagnostics_suppressed_if hush(diagnostics, true);
         r = nested_name_specifier(nested, scope, false);
