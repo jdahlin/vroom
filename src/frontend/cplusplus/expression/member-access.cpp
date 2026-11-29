@@ -526,10 +526,10 @@ analysis_result semantic_analysis::member_object(SyntaxRef n, bool arrow,
                 return not_supported_because(
                     n, "ext.clang",
                     "member access through a pointer to a vector type");
-            return ill_formed(n,
-                              "the first expression of -> shall be a "
-                              "pointer to a class",
-                              "expr.ref");
+            return ill_formed_at_token(n[1].token(),
+                                       "the first expression of -> shall be a "
+                                       "pointer to a class",
+                                       "expr.ref");
         }
         m.type = pointer.operand;
         m.category = value_category::lvalue;
@@ -633,10 +633,10 @@ analysis_result semantic_analysis::member_reference(SyntaxRef n,
             return not_supported_because(
                 n, "expr.ref",
                 "member access on an operand of an unhandled type");
-        return ill_formed(n,
-                          "the object expression of a class member access "
-                          "shall be of class type",
-                          "expr.ref");
+        return ill_formed_at_token(n[1].token(),
+                                   "the object expression of a class member "
+                                   "access shall be of class type",
+                                   "expr.ref");
     }
     entity_index c = object.entity;
     /* [temp.inst]/2: a specialization named only is defined here; one
