@@ -7407,6 +7407,7 @@ class semantic_analysis
     /* a type partial ordering compares with deduce_type's rules alone;
        pack_argument set when a specialization in it has a pack of
        arguments */
+    bool may_name_template(qualified_type t, entity_index tt) const;
     bool orderable(qualified_type t, bool packs, bool *pack_argument = nullptr,
                    unsigned *value_kinds = nullptr) const;
     bool at_least_as_specialized(template_ref f, template_ref g,
