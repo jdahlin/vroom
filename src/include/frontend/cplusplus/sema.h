@@ -6394,6 +6394,9 @@ class semantic_analysis
            statement replaced it in returns (deduced) */
         qualified_type declared_returns;
         bool deducing = false, deduced = false;
+        /* in a discarded substatement of an if constexpr, whose return
+           statements deduce nothing */
+        bool discarded = false;
         /* in an instantiation: the declarator named a template argument
            (argument_named), so a return statement's checks against the
            return type are argument-dependent */
@@ -7663,7 +7666,8 @@ class semantic_analysis
     void gather_trailing_pack(template_ref t,
                               owned_array<template_argument> &values);
     bool ordering_constrained(template_ref f);
-    int constraint_subsumption_order(template_ref f, template_ref g) const;
+    int constraint_subsumption_order(template_ref f, template_ref g);
+    void function_template_atoms(template_ref f, owned_array<uint64_t> &atoms);
     struct constraint_binding {
         uint32_t name = 0;
         uint64_t value = 0;

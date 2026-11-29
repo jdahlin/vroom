@@ -556,9 +556,16 @@ bool semantic_analysis::same_constraints(SyntaxRef a, SyntaxRef b)
     /* the type-constraints too, parameter by parameter ([temp.over.link]/6:
        equivalent template-heads) */
     owned_array<SyntaxRef> pa, pb;
-    if (a.size() && b.size() && a[0].is(syntax_kind::template_head) &&
-        b[0].is(syntax_kind::template_head) && template_head_list(a[0], pa) &&
-        template_head_list(b[0], pb)) {
+    /* a template-head's parameters, and then those an abbreviated
+       declaration invents ([dcl.fct]/18, /22) */
+    auto all_parameters = [&](SyntaxRef n, owned_array<SyntaxRef> &p) {
+        if (n.size() && n[0].is(syntax_kind::template_head) &&
+            !template_head_list(n[0], p))
+            return false;
+        abbreviated_parameters(n, p);
+        return true;
+    };
+    if (all_parameters(a, pa) && all_parameters(b, pb)) {
         if (pa.size() != pb.size())
             return false;
         for (size_t i = 0; i < pa.size(); i++) {
