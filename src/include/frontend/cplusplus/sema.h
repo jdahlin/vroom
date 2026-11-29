@@ -5905,6 +5905,8 @@ class semantic_analysis
     member_declaration_with_specifiers(entity_index c, SyntaxRef node,
                                        uint8_t access,
                                        owned_array<SyntaxRef> &bodies);
+    analysis_result unordered_constraints(entity_index c, SyntaxRef at,
+                                          entity_index f);
     analysis_result member_declarators(entity_index c, SyntaxRef n,
                                        const specified &s, uint8_t access,
                                        uint32_t first,

@@ -25,6 +25,26 @@
 namespace cplusplus
 {
 
+/* [dcl.decl]/4: whether the member-declarator d of the declaration has a
+   trailing requires-clause: a function-definition's, or the one behind a
+   declarator of a member-declaration */
+static bool has_trailing_requires(SyntaxElement declaration, SyntaxElement d)
+{
+    if (declaration.is(syntax_kind::function_definition))
+        return declaration.size() >= 3 &&
+               declaration[declaration.size() - 2].is(
+                   syntax_kind::requires_clause);
+    bool after = false;
+    for (SyntaxElement part : declaration.elements())
+        for (SyntaxElement item :
+             part.items(syntax_kind::member_declarator_list)) {
+            if (after)
+                return item.is(syntax_kind::requires_clause);
+            after = !item.is_token() && item.index() == d.index();
+        }
+    return false;
+}
+
 /* the subclause of a class declared in class c's scope: a nested class
    ([class.nest]) or, c in a block, a local one ([class.local]); none for
    a class of namespace scope */
@@ -2120,15 +2140,8 @@ analysis_result semantic_analysis::member_declaration_with_specifiers(
                 "special member");
         }
         if (node.is(syntax_kind::member_declaration)) {
-            /* [dcl.decl]/4: a trailing requires-clause */
-            bool constrained = node.size() == at + 3 &&
-                               node[at + 1].is(syntax_kind::requires_clause) &&
-                               node[at + 1].size() == 2 && templated_class(c);
-            uint32_t semicolon = at + 1;
-            if (constrained)
-                semicolon++;
-            if (node.size() != semicolon + 1 ||
-                !node[semicolon].is(preprocessing_op_or_punc::SEMICOLON))
+            if (node.size() != at + 2 ||
+                !node[at + 1].is(preprocessing_op_or_punc::SEMICOLON))
                 /* = default, = delete, a pure-specifier */
                 return not_supported_because(
                     node, "dcl.fct.def",
@@ -2141,16 +2154,6 @@ analysis_result semantic_analysis::member_declaration_with_specifiers(
                 c, node, special(node[at]), access, false, constexpr_specified,
                 virtual_specified, explicit_specified, inline_specified);
             virt_override = virt_final = virt_pure = false;
-            if (constrained && r == analysis_result::well_formed) {
-                /* [temp.constr.decl]/3.3 */
-                entity_index made = last_declared;
-                bool satisfied = true;
-                VTRY(cr, constraint_satisfied(node[at + 1][1], current_scope,
-                                              lookup_horizon, satisfied));
-                if (!satisfied)
-                    entity_table[made].constraint_unsatisfied = true;
-                last_declared = made;
-            }
             return r;
         }
         uint32_t body_at = at + 1;
@@ -2301,6 +2304,31 @@ bool semantic_analysis::templated_class(entity_index c) const
 }
 
 /*
+ * [over.match.best.general]/2.6: members of one signature whose trailing
+ * constraints are both satisfied are ordered by them: not analysed
+ */
+analysis_result semantic_analysis::unordered_constraints(entity_index c,
+                                                         SyntaxRef at,
+                                                         entity_index f)
+{
+    if (entity_table[f].kind != entity_kind::function)
+        return analysis_result::well_formed;
+    for (entity_index o = entity_table[f].details().next_overload;
+         o && entity_table[o].enclosing == c;
+         o = entity_table[o].details().next_overload)
+        if (entity_table[o].trailing_requires &&
+            !entity_table[o].constraint_unsatisfied &&
+            entity_table[o].member_cv == entity_table[f].member_cv &&
+            same_parameters(type_table, entity_table[o].type.unqualified(),
+                            entity_table[f].type.unqualified()))
+            return not_supported_because(
+                at, "temp.constr.order",
+                "members of one signature whose constraints are both "
+                "satisfied");
+    return analysis_result::well_formed;
+}
+
+/*
  * The declarators of the member-declaration (or function-definition) n of
  * class c from node[first] on, after its decl-specifier-seq s.
  */
@@ -2378,6 +2406,8 @@ analysis_result semantic_analysis::member_declarators(
             entity_table[last_declared].constraint_unsatisfied = !satisfied;
             if (satisfied)
                 bodies.append(n);
+            if (satisfied && constrained)
+                r = unordered_constraints(c, n, last_declared);
         }
         return r;
     }
@@ -2426,6 +2456,16 @@ analysis_result semantic_analysis::member_declarators(
                     n, "temp.constr",
                     "a requires-clause on a member function outside a "
                     "template specialization");
+            /* a requires-expression, checked where the member is declared,
+               not where it is used: not analysed */
+            for (token_index t = declarators[i + 1].first_token() + 1;
+                 t < declarators[i + 1].end_token(); t++)
+                if (syntax_parser.keyword_of(tokens[t]) ==
+                    standard_keyword::requires_)
+                    return not_supported_because(
+                        n, "temp.constr",
+                        "a requires-expression in the requires-clause of a "
+                        "member declared only");
             VTRY(cr, constraint_satisfied(declarators[i + 1][1], current_scope,
                                           lookup_horizon, satisfied));
         }
@@ -2433,6 +2473,8 @@ analysis_result semantic_analysis::member_declarators(
         result = worse(result, member_declarator(c, n, d, s, access, false));
         if (last_declared && !satisfied)
             entity_table[last_declared].constraint_unsatisfied = true;
+        if (last_declared && satisfied && has_trailing_requires(n, d))
+            result = worse(result, unordered_constraints(c, n, last_declared));
         /* (declared only: with no requires-clause of its own) */
         if (last_declared && d.is_token() == false &&
             !d.is(syntax_kind::member_declarator) &&
@@ -2481,26 +2523,6 @@ semantic_analysis::explicit_object_member(entity_index c, SyntaxRef declaration,
                                         false, 0));
     }
     return analysis_result::well_formed;
-}
-
-/* [dcl.decl]/4: whether the member-declarator d of the declaration has a
-   trailing requires-clause: a function-definition's, or the one behind a
-   declarator of a member-declaration */
-static bool has_trailing_requires(SyntaxElement declaration, SyntaxElement d)
-{
-    if (declaration.is(syntax_kind::function_definition))
-        return declaration.size() >= 3 &&
-               declaration[declaration.size() - 2].is(
-                   syntax_kind::requires_clause);
-    bool after = false;
-    for (SyntaxElement part : declaration.elements())
-        for (SyntaxElement item :
-             part.items(syntax_kind::member_declarator_list)) {
-            if (after)
-                return item.is(syntax_kind::requires_clause);
-            after = !item.is_token() && item.index() == d.index();
-        }
-    return false;
 }
 
 /*
@@ -3683,7 +3705,8 @@ analysis_result semantic_analysis::member_redeclaration(
         o = overload_of_type(e, type, function_cv);
     /* [over.load]/2, [temp.over.link]: of the members that differ in their
        trailing requires-clauses, the one with the definition's */
-    if (SyntaxElement own = member_requires_clause(declaration))
+    if (SyntaxElement own = member_requires_clause(declaration)) {
+        bool constrained = false, matched = false;
         for (entity_index f = o; f && entity_table[f].enclosing == qualifier;
              f = entity_table[f].details().next_overload) {
             if (entity_table[f].type != type ||
@@ -3698,9 +3721,18 @@ analysis_result semantic_analysis::member_redeclaration(
                 same_constraint_tokens(own.index(), its.index(), unnamed,
                                        unnamed)) {
                 o = f;
+                matched = true;
                 break;
             }
+            if (its)
+                constrained = true;
         }
+        if (constrained && !matched)
+            return not_supported_because(
+                declaration, "temp.over.link",
+                "a definition whose requires-clause is not written as a "
+                "declaration's");
+    }
     if (o)
         e = o;
     if (!e || entity_table[e].kind != entity_kind::function ||
