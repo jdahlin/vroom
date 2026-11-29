@@ -879,6 +879,13 @@ analysis_result semantic_analysis::special_member_declarator(
                                      "a variadic constructor or destructor");
     checked_span<const qualified_type> parameters =
         type_table.parameters(type.unqualified());
+    /* [over.load]/2: constructors whose trailing requires-clauses differ
+       overload (as member_declarator's functions, whose clauses are not
+       compared) */
+    bool trailing_requires = false;
+    for (auto child : declaration.elements())
+        if (child.is(syntax_kind::requires_clause))
+            trailing_requires = true;
     special_member kind = special_member::constructor;
     if (m.destructor && constexpr_specified &&
         !tokens.files.behavior.has(language_feature::constexpr_destructors))
@@ -940,7 +947,8 @@ analysis_result semantic_analysis::special_member_declarator(
         }
         for (entity_index k = entity_table[c].details().first_constructor; k;
              k = entity_table[k].details().next_constructor)
-            if (entity_table[k].type == type)
+            if (entity_table[k].type == type && !trailing_requires &&
+                !entity_table[k].trailing_requires)
                 /* [class.mem]/5, [over.load] */
                 return ill_formed_at_token(m.id,
                                            "a member shall not be declared "
@@ -967,6 +975,7 @@ analysis_result semantic_analysis::special_member_declarator(
         entity_table.make(entity_kind::function, entity_table[c].name, c);
     entity &x = entity_table[e];
     x.type = type;
+    x.trailing_requires = trailing_requires;
     x.exceptions = resolved_exceptions(m.exceptions, type, m.gnu_flags);
     x.nonstatic_member = true;
     x.special = kind;
