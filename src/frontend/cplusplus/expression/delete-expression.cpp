@@ -150,7 +150,8 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
     uint64_t size = 0;
     if (!incomplete) {
         size = size_of_type(object_type);
-        if (!size)
+        /* [ext:gnu_zero_length_array] a complete class may take no bytes */
+        if (!size && !(c && entity_table[c].details().size))
             return not_supported_because(
                 n, "expr.delete", "a delete of a type with no known size");
     }

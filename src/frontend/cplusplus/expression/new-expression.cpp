@@ -411,7 +411,8 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
                 "a new of a class type whose entity is not a class");
     }
     uint64_t size = size_of_type(type);
-    if (!size)
+    /* [ext:gnu_zero_length_array] a complete class may take no bytes */
+    if (!size && !(c && entity_table[c].details().size))
         return ill_formed(n,
                           "the allocated type shall be a complete object type",
                           "expr.new");

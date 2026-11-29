@@ -811,6 +811,18 @@ bool semantic_analysis::function_specifiers_only(SyntaxRef seq,
     return constexpr_specified || virtual_seen || explicit_seen || inline_seen;
 }
 
+/* the class t is, or refers to, else 0 */
+entity_index semantic_analysis::class_or_reference_to(qualified_type t) const
+{
+    const struct type *record = &type_table[t.unqualified()];
+    if (record->kind == type_kind::lvalue_reference ||
+        record->kind == type_kind::rvalue_reference)
+        record = &type_table[record->operand.unqualified()];
+    if (record->kind != type_kind::class_type)
+        return 0;
+    return record->entity;
+}
+
 /*
  * A constructor or destructor declared in the member-specification of c.
  * [class.ctor]/3: "A constructor shall not be a coroutine.  A constructor
@@ -920,6 +932,19 @@ analysis_result semantic_analysis::special_member_declarator(
                                        "in the member-specification",
                                        "class.mem");
     } else {
+        /* [dcl.fct.default]/9: a copy or move constructor's default
+           argument that needs the constructor itself ("recursive
+           evaluation of default argument", clang): not told apart from
+           one that does not */
+        if (has_defaults && f.parameter_count > 1 &&
+            listed.size() == f.parameter_count && listed[1].default_argument &&
+            class_or_reference_to(parameters[0]) == c)
+            for (uint32_t i = 1; i < f.parameter_count; i++)
+                if (class_or_reference_to(parameters[i]) == c)
+                    return not_supported_because(
+                        declaration, "dcl.fct.default",
+                        "a copy or move constructor with a further "
+                        "parameter of its own class");
         for (uint32_t i = 0; i < f.parameter_count; i++) {
             /* [class.copy.ctor]/5: "A declaration of a constructor for a
                class X is ill-formed if its first parameter is of type cv X
@@ -4161,6 +4186,12 @@ semantic_analysis::special_member_body(FunctionDefinition definition,
            or destructor (e.g. X::X() = default; X::~X() = default;) */
         entity_index f = last_declared;
         entity_index c = entity_table[f].enclosing;
+        /* [dcl.fct.def.default]/2: of the implicit declaration's type */
+        if (type_table[entity_table[f].type.unqualified()].variadic)
+            return ill_formed(definition,
+                              "an explicitly-defaulted function cannot be "
+                              "variadic",
+                              "dcl.fct.def.default");
         if (entity_table[f].special == special_member::constructor ||
             entity_table[f].special == special_member::destructor)
             return define_defaulted_special_member(c, f, definition, true);

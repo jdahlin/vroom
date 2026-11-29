@@ -64,6 +64,10 @@ int main()
     data.table.set(3, Age::young);
     Between b{1, {}, 2};
     printf("%d %d %d\n", storage[3], (int)data.table.get(3), b.before + b.after);
+    Table *table = new Table;
+    delete table;
+    Flexible *flexible = new Flexible;
+    delete flexible;
     Data local;
     Data copy = local;
     copy = local;
