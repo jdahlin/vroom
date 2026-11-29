@@ -2880,25 +2880,15 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
              move_usable = false, move_seen = false;
         for (entity_index q = sub.details().first_constructor; q;
              q = entity_table[q].details().next_constructor) {
-            /* [class.access]/1: c a friend of k may call it, where an
-               aggregate initialization of c may not (not analysed for an
-               aggregate c; any other class initializes k in its own
-               members' context) */
             /* [class.default.ctor]/1: "A default constructor for a class X
                is a constructor of class X for which each parameter that is
                not a function parameter pack has a default argument" */
             bool is_default = type_table[entity_table[q].type.unqualified()]
                                   .parameter_count ==
                               entity_table[q].details().default_arguments;
-            /* (only a copy or move constructor, of those with parameters,
-               is one an implicit member of c calls; any other is called by
-               an expression, checked where it is) */
-            if (entity_table[q].access && grants(k, c) && !is_default &&
-                copy_or_move_constructor(k, q) && is_aggregate(c))
-                return not_supported_because(
-                    n, "class.friend",
-                    "a friend's access to a non-public subobject constructor "
-                    "in an aggregate");
+            /* [class.friend]/2: an implicit member of c is in c's context,
+               so a friend of k may call it; an aggregate initialization
+               of c is checked where it is ([dcl.init.aggr]/4) */
             bool allowed = !entity_table[q].access || grants(k, c);
             /* [class.protected]/1, [class.access.base]: a protected one is the
                derived class's to call for its base subobject */
