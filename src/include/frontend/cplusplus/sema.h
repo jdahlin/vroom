@@ -8992,6 +8992,9 @@ class semantic_analysis
 
     /* [expr.new] and [expr.delete]: the expressions */
     analysis_result new_expression(NewExpression n, expression_meaning &m);
+    /* [dcl.fct.def.delete]/2: n value- or default-initializes, by new, an
+       object of a class whose default constructor is deleted */
+    analysis_result deleted_default_construction(SyntaxRef n);
     analysis_result delete_expression(DeleteExpression n,
                                       expression_meaning &m);
     analysis_result throw_expression(ThrowExpression n, expression_meaning &m);

@@ -3223,6 +3223,13 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
     const entity &y = entity_table[c];
     bool written_move =
         y.defaulted_move_constructor || declares_move_constructor(c);
+    /* [class.default.ctor]/1: X(const X&) = default (or X(X&)) is a
+       user-declared constructor too, with no entity when trivial: no default
+       constructor is declared beside it */
+    if ((x.defaulted_copy_constructor ||
+         x.defaulted_nonconst_copy_constructor) &&
+        !x.defaulted_default_constructor && !user_constructors)
+        entity_table[c].implicit_default_deleted = true;
     if (y.defaulted_move_constructor || y.defaulted_move_assignment) {
         bool trivial_move = !y.details().dynamic;
         for (entity_index k : classes)
