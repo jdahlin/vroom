@@ -19,6 +19,8 @@
 //   index-to-range     `for (T i = 0; i < N; i++)` whose body uses i only as
 //                      A[i] to `for (auto &x : vspan(A, N))` (common/span.h),
 //                      when the body cannot change A or N (see the rule).
+//   span-parameter     `T *p, I n` parameters of a function with internal
+//                      linkage to one `vspan_range<T> p`, its calls with it.
 //
 // Built by src/tools/refactor/build.sh against clang's headers.
 
@@ -2213,6 +2215,98 @@ class Names : public RecursiveASTVisitor<Names>
     }
 };
 
+bool has_method(ASTContext &ctx, const CXXRecordDecl *record,
+                llvm::StringRef name);
+
+// the range: the object when A and N are its v and n and its type has
+// begin() and end(), else its accessor whose body is
+// `return vspan(A's field, N's field);` and whose elements are A's (a
+// const and a non-const overload over an array field: the one the
+// object's constness calls), else vspan(A, N)
+std::string range_for(ASTContext &ctx, SourceManager &sm, const Expr *a,
+                      const Expr *n, std::string &preferred)
+{
+    auto &lo = ctx.getLangOpts();
+    std::string plain = "vspan(" + text_of(sm, lo, a->getSourceRange()) + ", " +
+                        text_of(sm, lo, n->getSourceRange()) + ")";
+    auto *ma = dyn_cast<MemberExpr>(a);
+    auto *mn = dyn_cast<MemberExpr>(n);
+    if (!ma || !mn || id_of(ctx, ma->getBase()) != id_of(ctx, mn->getBase()) ||
+        ma->isArrow() != mn->isArrow())
+        return plain;
+    auto *record =
+        dyn_cast<CXXRecordDecl>(ma->getMemberDecl()->getDeclContext());
+    if (!record || ma->getBase()->getBeginLoc().isMacroID())
+        return plain;
+    std::string base = text_of(sm, lo, ma->getBase()->getSourceRange());
+    auto *fa = ma->getMemberDecl();
+    auto *fn = mn->getMemberDecl();
+    if (fa->getName() == "v" && fn->getName() == "n" &&
+        has_method(ctx, record, "begin") && has_method(ctx, record, "end")) {
+        if (auto *leaf = dyn_cast<MemberExpr>(strip(ma->getBase())))
+            preferred = singular(leaf->getMemberDecl()->getName());
+        else if (auto *leaf = dyn_cast<DeclRefExpr>(strip(ma->getBase())))
+            preferred = singular(leaf->getDecl()->getName());
+        if (ma->isArrow())
+            return "*" + base;
+        return base;
+    }
+    for (auto *method : record->methods()) {
+        if (method->getNumParams() != 0 || !method->getIdentifier() ||
+            !method->hasBody())
+            continue;
+        auto *body = dyn_cast<CompoundStmt>(method->getBody());
+        if (!body || body->size() != 1)
+            continue;
+        auto *ret = dyn_cast<ReturnStmt>(body->body_front());
+        if (!ret || !ret->getRetValue())
+            continue;
+        auto *call = dyn_cast<CallExpr>(ret->getRetValue()->IgnoreImplicit());
+        if (!call || call->getNumArgs() != 2 || !call->getDirectCallee() ||
+            call->getDirectCallee()->getName() != "vspan")
+            continue;
+        auto *ca = dyn_cast<MemberExpr>(strip(call->getArg(0)));
+        auto *cn = dyn_cast<MemberExpr>(strip(call->getArg(1)));
+        if (!ca || !cn || ca->getMemberDecl() != fa ||
+            cn->getMemberDecl() != fn ||
+            !isa<CXXThisExpr>(strip(ca->getBase())) ||
+            !isa<CXXThisExpr>(strip(cn->getBase())))
+            continue;
+        // the accessor's elements are A's, const included (a const
+        // accessor over an array field gives const elements)
+        auto *spec = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
+            method->getReturnType()->getAsCXXRecordDecl());
+        if (!spec || spec->getTemplateArgs().size() < 1)
+            continue;
+        QualType element = a->getType()->getPointeeType();
+        if (element.isNull())
+            if (auto *array = ctx.getAsArrayType(a->getType()))
+                element = array->getElementType();
+        if (element.isNull() ||
+            spec->getTemplateArgs()[0].getAsType().getCanonicalType() !=
+                element.getCanonicalType())
+            continue;
+        std::string arrow = ".";
+        if (ma->isArrow())
+            arrow = "->";
+        llvm::StringRef accessor = method->getName();
+        accessor.consume_back("_range");
+        preferred = singular(accessor);
+        return base + arrow + method->getName().str() + "()";
+    }
+    return plain;
+}
+
+bool has_method(ASTContext &ctx, const CXXRecordDecl *record,
+                llvm::StringRef name)
+{
+    for (auto *d : record->lookup(&ctx.Idents.get(name)))
+        if (auto *m = dyn_cast<CXXMethodDecl>(d))
+            if (m->getNumParams() == 0)
+                return true;
+    return false;
+}
+
 class IndexToRange : public MatchFinder::MatchCallback
 {
   public:
@@ -2315,93 +2409,9 @@ class IndexToRange : public MatchFinder::MatchCallback
         report_pair(loop, array, n);
     }
 
-    // the range: the object when A and N are its v and n and its type has
-    // begin() and end(), else its accessor whose body is
-    // `return vspan(A's field, N's field);` and whose elements are A's (a
-    // const and a non-const overload over an array field: the one the
-    // object's constness calls), else vspan(A, N)
     std::string range_text(const Expr *a, const Expr *n)
     {
-        auto &lo = ctx->getLangOpts();
-        std::string plain = "vspan(" + text_of(*sm, lo, a->getSourceRange()) +
-                            ", " + text_of(*sm, lo, n->getSourceRange()) + ")";
-        auto *ma = dyn_cast<MemberExpr>(a);
-        auto *mn = dyn_cast<MemberExpr>(n);
-        if (!ma || !mn ||
-            id_of(*ctx, ma->getBase()) != id_of(*ctx, mn->getBase()) ||
-            ma->isArrow() != mn->isArrow())
-            return plain;
-        auto *record =
-            dyn_cast<CXXRecordDecl>(ma->getMemberDecl()->getDeclContext());
-        if (!record || ma->getBase()->getBeginLoc().isMacroID())
-            return plain;
-        std::string base = text_of(*sm, lo, ma->getBase()->getSourceRange());
-        auto *fa = ma->getMemberDecl();
-        auto *fn = mn->getMemberDecl();
-        if (fa->getName() == "v" && fn->getName() == "n" &&
-            has_method(record, "begin") && has_method(record, "end")) {
-            if (auto *leaf = dyn_cast<MemberExpr>(strip(ma->getBase())))
-                preferred = singular(leaf->getMemberDecl()->getName());
-            else if (auto *leaf = dyn_cast<DeclRefExpr>(strip(ma->getBase())))
-                preferred = singular(leaf->getDecl()->getName());
-            if (ma->isArrow())
-                return "*" + base;
-            return base;
-        }
-        for (auto *method : record->methods()) {
-            if (method->getNumParams() != 0 || !method->getIdentifier() ||
-                !method->hasBody())
-                continue;
-            auto *body = dyn_cast<CompoundStmt>(method->getBody());
-            if (!body || body->size() != 1)
-                continue;
-            auto *ret = dyn_cast<ReturnStmt>(body->body_front());
-            if (!ret || !ret->getRetValue())
-                continue;
-            auto *call =
-                dyn_cast<CallExpr>(ret->getRetValue()->IgnoreImplicit());
-            if (!call || call->getNumArgs() != 2 || !call->getDirectCallee() ||
-                call->getDirectCallee()->getName() != "vspan")
-                continue;
-            auto *ca = dyn_cast<MemberExpr>(strip(call->getArg(0)));
-            auto *cn = dyn_cast<MemberExpr>(strip(call->getArg(1)));
-            if (!ca || !cn || ca->getMemberDecl() != fa ||
-                cn->getMemberDecl() != fn ||
-                !isa<CXXThisExpr>(strip(ca->getBase())) ||
-                !isa<CXXThisExpr>(strip(cn->getBase())))
-                continue;
-            // the accessor's elements are A's, const included (a const
-            // accessor over an array field gives const elements)
-            auto *spec = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
-                method->getReturnType()->getAsCXXRecordDecl());
-            if (!spec || spec->getTemplateArgs().size() < 1)
-                continue;
-            QualType element = a->getType()->getPointeeType();
-            if (element.isNull())
-                if (auto *array = ctx->getAsArrayType(a->getType()))
-                    element = array->getElementType();
-            if (element.isNull() ||
-                spec->getTemplateArgs()[0].getAsType().getCanonicalType() !=
-                    element.getCanonicalType())
-                continue;
-            std::string arrow = ".";
-            if (ma->isArrow())
-                arrow = "->";
-            llvm::StringRef accessor = method->getName();
-            accessor.consume_back("_range");
-            preferred = singular(accessor);
-            return base + arrow + method->getName().str() + "()";
-        }
-        return plain;
-    }
-
-    bool has_method(const CXXRecordDecl *record, llvm::StringRef name)
-    {
-        for (auto *d : record->lookup(&ctx->Idents.get(name)))
-            if (auto *m = dyn_cast<CXXMethodDecl>(d))
-                if (m->getNumParams() == 0)
-                    return true;
-        return false;
+        return range_for(*ctx, *sm, a, n, preferred);
     }
 
     // which record's two fields the loop ran over: what an accessor or a
@@ -2737,6 +2747,445 @@ class IndexToRange : public MatchFinder::MatchCallback
 
 } // namespace index_to_range
 
+// span-parameter ---------------------------------------------------------
+//
+// A pointer and a count among a function's parameters, `T *p, I n`,
+// become one `vspan_range<T> p` (common/span.h): in the body vspan(p, n)
+// becomes p and n becomes p.size(); every call passes one range, the
+// container or accessor index-to-range would use, else vspan(a, b).  Only
+// when the function is defined in the main file with internal linkage and
+// no other declaration, is not a template, every reference to it is the
+// callee of a call outside any macro, and the file names it no more often
+// than the compiled code does (no call in an #if branch left out); p is
+// used only as p[i] or in vspan(p, n), n only read, and only in vspan(p, n)
+// unless I is size_t.  T is not a character type: a string view's job.
+
+namespace span_parameter
+{
+
+using index_to_range::strip;
+
+class SpanParameter : public MatchFinder::MatchCallback
+{
+  public:
+    explicit SpanParameter(Edits &e) : edits(e)
+    {
+    }
+
+    void run(const MatchFinder::MatchResult &m) override
+    {
+        ctx = m.Context;
+        sm = m.SourceManager;
+        if (auto *f = m.Nodes.getNodeAs<FunctionDecl>("function"))
+            functions.push_back(f);
+        if (auto *r = m.Nodes.getNodeAs<DeclRefExpr>("ref"))
+            if (auto *f = dyn_cast<FunctionDecl>(r->getDecl()))
+                refs[f->getCanonicalDecl()].push_back(r);
+    }
+
+    void onEndOfTranslationUnit() override
+    {
+        for (auto *f : functions)
+            convert(f);
+        functions.clear();
+        refs.clear();
+        names_by_file.clear();
+    }
+
+  private:
+    Edits &edits;
+    ASTContext *ctx = nullptr;
+    SourceManager *sm = nullptr;
+    std::vector<const FunctionDecl *> functions;
+    std::map<const FunctionDecl *, std::vector<const DeclRefExpr *>> refs;
+
+    std::string reason;
+
+    struct Use {
+        const Expr *expr;
+        std::string text;
+    };
+
+    const Stmt *parent_of(const Stmt *s)
+    {
+        auto parents = ctx->getParents(*s);
+        if (parents.size() != 1)
+            return nullptr;
+        return parents[0].get<Stmt>();
+    }
+
+    const Stmt *user_of(const Stmt *s, const Stmt **child)
+    {
+        for (;;) {
+            const Stmt *p = parent_of(s);
+            if (!p)
+                return nullptr;
+            if (isa<ImplicitCastExpr>(p) || isa<ParenExpr>(p)) {
+                s = p;
+                continue;
+            }
+            *child = s;
+            return p;
+        }
+    }
+
+    // a count read whose type no longer matters: a comparison with an
+    // unsigned value, or a truth value
+    bool size_neutral(const Expr *read)
+    {
+        const Stmt *child = nullptr;
+        const Stmt *user = user_of(read, &child);
+        if (!user)
+            return false;
+        if (auto *b = dyn_cast<BinaryOperator>(user)) {
+            if (b->isLogicalOp())
+                return true;
+            if (!b->isComparisonOp())
+                return false;
+            const Expr *other = b->getLHS();
+            if (other->IgnoreParenImpCasts() == strip(cast<Expr>(child)))
+                other = b->getRHS();
+            QualType t = strip(other)->getType();
+            return t->isUnsignedIntegerType();
+        }
+        if (auto *u = dyn_cast<UnaryOperator>(user))
+            return u->getOpcode() == UO_LNot;
+        if (isa<IfStmt>(user) || isa<WhileStmt>(user) ||
+            isa<ConditionalOperator>(user))
+            return true;
+        if (auto *c = dyn_cast<ImplicitCastExpr>(user))
+            return c->getCastKind() == CK_IntegralToBoolean;
+        return false;
+    }
+
+    bool is_vspan_pair(const CallExpr *call, const ParmVarDecl *p,
+                       const ParmVarDecl *n)
+    {
+        auto *callee = call->getDirectCallee();
+        if (!callee || callee->getName() != "vspan" || call->getNumArgs() != 2)
+            return false;
+        auto *a = dyn_cast<DeclRefExpr>(strip(call->getArg(0)));
+        auto *b = dyn_cast<DeclRefExpr>(strip(call->getArg(1)));
+        return a && b && a->getDecl() == p && b->getDecl() == n;
+    }
+
+    // the edits in the body, or false when p or n is used another way
+    bool body_uses(const Stmt *body, const ParmVarDecl *p, const ParmVarDecl *n,
+                   bool size_t_count, std::vector<Use> &out)
+    {
+        bool ok = true;
+        std::set<const CallExpr *> pairs;
+        std::function<void(const Stmt *)> walk = [&](const Stmt *s) {
+            if (!s || !ok)
+                return;
+            if (auto *d = dyn_cast<DeclRefExpr>(s)) {
+                if (d->getDecl() == p || d->getDecl() == n) {
+                    const Stmt *child = nullptr;
+                    const Stmt *user = user_of(d, &child);
+                    if (!user || d->getBeginLoc().isMacroID()) {
+                        ok = false;
+                        reason = "used in a macro";
+                        return;
+                    }
+                    if (auto *call = dyn_cast<CallExpr>(user))
+                        if (is_vspan_pair(call, p, n)) {
+                            if (pairs.insert(call).second)
+                                out.push_back({call, p->getName().str()});
+                            return;
+                        }
+                    if (d->getDecl() == p) {
+                        auto *sub = dyn_cast<ArraySubscriptExpr>(user);
+                        if (!sub || sub->getBase() != child) {
+                            ok = false;
+                            reason = "the pointer is used other than p[i]";
+                        }
+                        return;
+                    }
+                    // n: a read, and size_t, to become p.size(); another
+                    // integer only where size_t changes no type after it
+                    auto *cast = dyn_cast<ImplicitCastExpr>(parent_of(d));
+                    if (cast && cast->getCastKind() == CK_LValueToRValue &&
+                        !size_t_count && size_neutral(cast)) {
+                        out.push_back({d, p->getName().str() + ".size()"});
+                        return;
+                    }
+                    if (!size_t_count || !cast ||
+                        cast->getCastKind() != CK_LValueToRValue) {
+                        ok = false;
+                        if (!size_t_count)
+                            reason = "the count is read and not a size_t";
+                        else
+                            reason = "the count is changed";
+                        return;
+                    }
+                    out.push_back({d, p->getName().str() + ".size()"});
+                    return;
+                }
+            }
+            for (auto *c : s->children())
+                walk(c);
+        };
+        walk(body);
+        return ok;
+    }
+
+    // how many times the TU's files (those under an editable path) name the
+    // function: each file lexed once
+    std::map<FileID, llvm::StringMap<unsigned>> names_by_file;
+
+    unsigned mentions(const FunctionDecl *f)
+    {
+        if (names_by_file.empty())
+            for (auto it = sm->fileinfo_begin(); it != sm->fileinfo_end();
+                 ++it) {
+                FileID file = sm->translateFile(it->first);
+                if (file.isInvalid())
+                    continue;
+                auto &counts = names_by_file[file];
+                llvm::StringRef text = sm->getBufferData(file);
+                Lexer lexer(sm->getLocForStartOfFile(file), ctx->getLangOpts(),
+                            text.begin(), text.begin(), text.end());
+                Token tok;
+                for (;;) {
+                    bool last = lexer.LexFromRawLexer(tok);
+                    if (tok.is(tok::raw_identifier))
+                        counts[tok.getRawIdentifier()]++;
+                    if (last)
+                        break;
+                }
+            }
+        unsigned count = 0;
+        for (auto &[file, counts] : names_by_file) {
+            auto it = counts.find(f->getName());
+            if (it != counts.end())
+                count += it->second;
+        }
+        return count;
+    }
+
+    bool character(QualType t)
+    {
+        t = t.getCanonicalType().getUnqualifiedType();
+        return t->isCharType() || t->isChar8Type();
+    }
+
+    // the first T *p, I n pair among f's parameters, or k = -1
+    int pair_of(const FunctionDecl *f)
+    {
+        for (unsigned k = 0; k + 1 < f->getNumParams(); k++) {
+            const ParmVarDecl *p = f->getParamDecl(k);
+            const ParmVarDecl *n = f->getParamDecl(k + 1);
+            QualType pt = p->getType();
+            if (!pt->isPointerType() || !n->getType()->isIntegerType() ||
+                n->getType()->isBooleanType() || !p->getIdentifier() ||
+                !n->getIdentifier())
+                continue;
+            QualType element = pt->getPointeeType();
+            if (element->isVoidType() || element->isFunctionType() ||
+                element->isIncompleteType() || character(element))
+                continue;
+            return (int)k;
+        }
+        return -1;
+    }
+
+    void convert(const FunctionDecl *f)
+    {
+        if (!f->hasBody() || !f->isThisDeclarationADefinition() ||
+            !edits.may_edit(*sm, f->getLocation()) || pair_of(f) < 0)
+            return;
+        // in a .cpp file: a header's static function is also another TU's
+        if (!sm->getFilename(f->getLocation()).ends_with(".cpp"))
+            return;
+        const char *why = nullptr;
+        if (f->isExternallyVisible())
+            why = "external linkage";
+        else if (f->isTemplated() || f->isVariadic() || f->isMain() ||
+                 isa<CXXMethodDecl>(f))
+            why = "a template, variadic, main or a method";
+        else
+            for (auto *d : f->redecls())
+                if (d != f && (!edits.may_edit(*sm, d->getLocation()) ||
+                               d->getNumParams() != f->getNumParams()))
+                    why = "a declaration that cannot be edited";
+        if (why) {
+            note(*sm, f->getLocation(), std::string("pair kept: ") + why);
+            return;
+        }
+        for (unsigned k = 0; k + 1 < f->getNumParams(); k++) {
+            const ParmVarDecl *p = f->getParamDecl(k);
+            const ParmVarDecl *n = f->getParamDecl(k + 1);
+            QualType pt = p->getType();
+            if (!pt->isPointerType() || !n->getType()->isIntegerType() ||
+                n->getType()->isBooleanType() || !p->getIdentifier() ||
+                !n->getIdentifier())
+                continue;
+            QualType element = pt->getPointeeType();
+            if (element->isVoidType() || element->isFunctionType() ||
+                element->isIncompleteType() || character(element))
+                continue;
+            if (try_pair(f, p, n))
+                return; // one pair per run: the calls' edits stay apart
+        }
+    }
+
+    bool try_pair(const FunctionDecl *f, const ParmVarDecl *p,
+                  const ParmVarDecl *n)
+    {
+        auto &lo = ctx->getLangOpts();
+        bool size_t_count = ctx->hasSameType(n->getType().getUnqualifiedType(),
+                                             ctx->getSizeType());
+        std::vector<Use> uses;
+        if (!body_uses(f->getBody(), p, n, size_t_count, uses)) {
+            note(*sm, p->getLocation(), "pair kept: " + reason);
+            return false;
+        }
+        // the calls
+        auto &calls = refs[f->getCanonicalDecl()];
+        if (calls.empty())
+            return false;
+        unsigned k = p->getFunctionScopeIndex();
+        std::vector<std::pair<const CallExpr *, std::string>> args;
+        for (auto *r : calls) {
+            const Stmt *child = nullptr;
+            const Stmt *user = user_of(r, &child);
+            auto *call = user ? dyn_cast<CallExpr>(user) : nullptr;
+            if (!call || call->getCallee()->IgnoreParenImpCasts() != r ||
+                call->getBeginLoc().isMacroID() ||
+                call->getEndLoc().isMacroID() || call->getNumArgs() <= k + 1) {
+                note(*sm, r->getLocation(),
+                     "pair kept: a use that is not a plain call");
+                return false;
+            }
+            const Expr *a = call->getArg(k);
+            const Expr *b = call->getArg(k + 1);
+            if (a->getBeginLoc().isMacroID() || b->getEndLoc().isMacroID() ||
+                !edits.may_edit(*sm, a->getBeginLoc()))
+                return false;
+            std::string text;
+            if (a->isNullPointerConstant(*ctx,
+                                         Expr::NPC_ValueDependentIsNotNull))
+                text = "{}";
+            else
+                text = range_text(strip(a), strip(b));
+            args.push_back({call, text});
+        }
+        // every mention in the file is the definition or a call seen here
+        unsigned declarations = 0;
+        for (auto *d : f->redecls()) {
+            (void)d;
+            declarations++;
+        }
+        if (mentions(f) != calls.size() + declarations) {
+            note(*sm, f->getLocation(),
+                 "pair kept: named where the compiled code does not call it");
+            return false;
+        }
+
+        // the parameter
+        auto ptl = p->getTypeSourceInfo()->getTypeLoc().getAs<PointerTypeLoc>();
+        if (ptl.isNull() || p->getBeginLoc().isMacroID() ||
+            n->getEndLoc().isMacroID())
+            return false;
+        // the element as written, qualifiers included: the text before '*'
+        std::string element =
+            Lexer::getSourceText(CharSourceRange::getCharRange(
+                                     p->getBeginLoc(), ptl.getStarLoc()),
+                                 *sm, lo)
+                .rtrim()
+                .str();
+        if (element.empty())
+            return false;
+        if (!edits.may_edit(*sm, p->getBeginLoc()))
+            return false;
+        for (auto *d : f->redecls()) {
+            const ParmVarDecl *dp = d->getParamDecl(p->getFunctionScopeIndex());
+            const ParmVarDecl *dn = d->getParamDecl(n->getFunctionScopeIndex());
+            if (dp->getBeginLoc().isMacroID() || dn->getEndLoc().isMacroID())
+                return false;
+        }
+        std::string parameter =
+            "vspan_range<" + element + "> " + p->getName().str();
+        edits.add(
+            *sm,
+            CharSourceRange::getTokenRange(p->getBeginLoc(), n->getEndLoc()),
+            parameter);
+        for (auto *d : f->redecls()) {
+            if (d == f)
+                continue;
+            const ParmVarDecl *dp = d->getParamDecl(p->getFunctionScopeIndex());
+            const ParmVarDecl *dn = d->getParamDecl(n->getFunctionScopeIndex());
+            std::string text = "vspan_range<" + element + ">";
+            if (dp->getIdentifier())
+                text += " " + dp->getName().str();
+            edits.add(*sm,
+                      CharSourceRange::getTokenRange(dp->getBeginLoc(),
+                                                     dn->getEndLoc()),
+                      text);
+            add_include(d->getLocation());
+        }
+        for (auto &u : uses)
+            edits.add(*sm,
+                      CharSourceRange::getTokenRange(u.expr->getSourceRange()),
+                      u.text);
+        for (auto &[call, text] : args) {
+            const Expr *a = call->getArg(k);
+            const Expr *b = call->getArg(k + 1);
+            edits.add(*sm,
+                      CharSourceRange::getTokenRange(a->getBeginLoc(),
+                                                     b->getEndLoc()),
+                      text);
+        }
+        add_include(f->getLocation());
+        return true;
+    }
+
+    // a fixed array whose length b is, else index-to-range's choice
+    std::string range_text(const Expr *a, const Expr *b)
+    {
+        if (auto *d = dyn_cast<DeclRefExpr>(a))
+            if (auto *array = ctx->getAsConstantArrayType(d->getType())) {
+                Expr::EvalResult r;
+                if (!b->isValueDependent() && b->EvaluateAsInt(r, *ctx) &&
+                    r.Val.getInt().getZExtValue() == array->getZExtSize())
+                    return text_of(*sm, ctx->getLangOpts(),
+                                   d->getSourceRange());
+            }
+        std::string unused;
+        return index_to_range::range_for(*ctx, *sm, a, b, unused);
+    }
+
+    void add_include(SourceLocation at)
+    {
+        FileID file = sm->getFileID(at);
+        llvm::StringRef text = sm->getBufferData(file);
+        if (text.contains("#include \"common/span.h\""))
+            return;
+        size_t after = llvm::StringRef::npos;
+        size_t pos = 0;
+        while (pos < text.size()) {
+            size_t end = text.find('\n', pos);
+            if (end == llvm::StringRef::npos)
+                break;
+            llvm::StringRef line = text.slice(pos, end).trim();
+            if (line.starts_with("#include "))
+                after = end;
+            else if (!line.empty() && !line.starts_with("#") &&
+                     !line.starts_with("/") && !line.starts_with("*"))
+                break;
+            pos = end + 1;
+        }
+        if (after == llvm::StringRef::npos)
+            return;
+        SourceLocation where =
+            sm->getLocForStartOfFile(file).getLocWithOffset((int)after + 1);
+        edits.add(*sm, CharSourceRange::getCharRange(where, where),
+                  "#include \"common/span.h\"\n");
+    }
+};
+
+} // namespace span_parameter
+
 static int finish(const std::vector<std::string> &sources, Edits &edits,
                   int status)
 {
@@ -2842,6 +3291,10 @@ int main(int argc, const char **argv)
                                                hasUnaryOperand(is_index))))
                 .bind("loop"),
             &rule);
+    } else if (rule_name == "span-parameter") {
+        static span_parameter::SpanParameter rule(edits);
+        finder.addMatcher(functionDecl(isDefinition()).bind("function"), &rule);
+        finder.addMatcher(declRefExpr(to(functionDecl())).bind("ref"), &rule);
     } else if (rule_name == "rename") {
         static RenameMap map;
         if (!map.load())
