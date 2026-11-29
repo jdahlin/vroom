@@ -7657,6 +7657,7 @@ class semantic_analysis
     bool template_parameter_alone(template_ref t, uint32_t i) const;
     bool template_specialization_parameter(template_ref t, uint32_t i) const;
     bool non_deduced(qualified_type t) const;
+    bool pointer_to_non_deduced(qualified_type t) const;
     bool member_of_unknown_specialization(qualified_type t) const;
     /* a type partial ordering compares with deduce_type's rules alone;
        pack_argument set when a specialization in it has a pack of
