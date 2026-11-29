@@ -262,7 +262,7 @@ def script(args):
     touched = changed_files()
     if not touched:
         sys.exit('refactor: the script changed nothing')
-    must([tool('git-clang-format'), '-f', '--'] + touched, cwd=R)
+    run([tool('git-clang-format'), '-f', '--'] + touched, cwd=R)  # exits 1 when it reformats
     args.no_symbols = True
     check(args, {})
     if args.enforce:
