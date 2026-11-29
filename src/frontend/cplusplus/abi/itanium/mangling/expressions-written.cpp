@@ -1091,6 +1091,20 @@ itanium_mangler::unresolved_name_of_written(SyntaxElement expression)
     return form::none;
 }
 
+/* [abi:mangle.template-param] a non-type template parameter named in an
+   expression: [impl.clang] a requires-clause is mangled unsubstituted and
+   keeps the parameter's level; a specialization's signature is substituted,
+   which leaves the template's own parameters as T_ */
+bool itanium_mangler::template_param_of_written(entity_index parameter)
+{
+    if (in_specialization_signature && !leveled_template &&
+        analysis.constraint_parameter_is_own(encoding_template, parameter)) {
+        template_param(analysis.entity_table[parameter].value);
+        return true;
+    }
+    return template_param_of_constraint(encoding_template, parameter);
+}
+
 /* [abi:expressions] a call, a subscript and a member access */
 itanium_mangler::form
 itanium_mangler::postfix_of_written(SyntaxElement expression)
@@ -1254,8 +1268,7 @@ itanium_mangler::primary_of_written(SyntaxElement expression)
     if (expression.is_identifier())
         if (entity_index pe = analysis.constraint_parameter(encoding_template,
                                                             expression.token()))
-            return written_form(
-                template_param_of_constraint(encoding_template, pe));
+            return written_form(template_param_of_written(pe));
     if (expression.is_identifier()) {
         entity_index named = analysis.constraint_name(
             analysis.entity_table[encoding_template].enclosing,

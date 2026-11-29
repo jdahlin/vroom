@@ -365,6 +365,9 @@ class itanium_mangler
         *requirement_parameters = nullptr;
     /* the requires-clause being mangled is a template-head's */
     bool in_head_constraint = false;
+    /* writing a specialization's return and parameter types, whose own
+       template parameters are at depth 0 ([abi:mangle.template-param]) */
+    bool in_specialization_signature = false;
     /* (set by type_operand_of_written when a type it mangled is dependent) */
     bool operand_dependent = false;
     /* (the dependent values being mangled, template_arg_of_dependent_value) */
@@ -510,6 +513,7 @@ class itanium_mangler
     uint64_t constraint_level(entity_index t) const;
     bool type_constraint(entity_index t, SyntaxElement q);
     bool template_param_of_constraint(entity_index t, entity_index parameter);
+    bool template_param_of_written(entity_index parameter);
 
     /* ---- expressions-written.cpp: an expression as written ---- */
     bool expression_of_written(SyntaxElement c);

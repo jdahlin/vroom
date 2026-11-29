@@ -244,14 +244,18 @@ bool itanium_mangler::encoding_of_specialization(entity_index e)
     /* (a constructor or conversion function template's has none:
        [abi:mangle.function-type]'s exception for constructors and conversion
        operators) */
-    if (table[e].special == special_member::none &&
-        !table[e].conversion_function) {
-        scoped_value<const char *> in_return(mangling_part, "the return type");
-        if (!type(record(pattern).operand))
+    {
+        scoped_value<bool> in_signature(in_specialization_signature, true);
+        if (table[e].special == special_member::none &&
+            !table[e].conversion_function) {
+            scoped_value<const char *> in_return(mangling_part,
+                                                 "the return type");
+            if (!type(record(pattern).operand))
+                return false;
+        }
+        if (!bare_function_type(pattern))
             return false;
     }
-    if (!bare_function_type(pattern))
-        return false;
     /* [impl.clang] a generic lambda's or a function template's trailing
        requires-clause: Q and its expression, after the parameters (one after its template-parameters
        is the closure type's, closure_type_name) */
