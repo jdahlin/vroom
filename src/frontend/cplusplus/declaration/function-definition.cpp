@@ -527,7 +527,10 @@ analysis_result semantic_analysis::analyse_function_body_of(
        default-initializes its bases and members as well */
     if (ctor_init || entity_table[f].special == special_member::constructor)
         result = worse(result, ctor_initializer(ctor_init, members));
-    else if (entity_table[f].special == special_member::destructor)
+    else if (entity_table[f].special == special_member::destructor &&
+             !(compound.is(syntax_kind::compound_statement) &&
+               compound.size() == 2 &&
+               destructor_vtable_store_unneeded(entity_table[f].enclosing)))
         /* [class.cdtor]/4: in the destructor, a virtual call finds this
            class's final overriders: its virtual table pointer stored on
            entry ([abi:vtable-ctor]) */

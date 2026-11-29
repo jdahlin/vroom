@@ -51,6 +51,10 @@ uint32_t c_lowering::vtable(entity_index k, token_index at)
     const dynamic_class *d = analysis.dynamic_of(k);
     if (!d)
         return fail("the virtual table of a class that is not dynamic", at);
+    /* (its vcall and vbase offsets are not laid out: the record's layout
+       refuses it too, but a key function alone never lays the record out) */
+    if (d->primary_is_virtual)
+        return fail("a class whose primary base is a virtual base", at);
     owned_buffer name;
     if (!itanium_vtable_name(analysis, tokens.pp, k, name.get()))
         return fail("a virtual table whose symbol is not mangled", at);

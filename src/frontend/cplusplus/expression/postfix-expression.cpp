@@ -440,7 +440,9 @@ semantic_analysis::type_identification(PostfixOperationTypeidOperation syntax,
     } else {
         expression_meaning e;
         unevaluated++;
+        unevaluated_operator++;
         analysis_result r = expression(written, e);
+        unevaluated_operator--;
         unevaluated--;
         if (r != analysis_result::well_formed)
             return r;

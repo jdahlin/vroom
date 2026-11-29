@@ -2631,6 +2631,7 @@ class semantic_analysis
     bool declares_move_constructor(entity_index c) const;
     /* a user-declared copy constructor whose parameter is an lvalue reference
        ([class.copy.ctor]/1) */
+    bool user_declares_move_constructor(entity_index c) const;
     bool declares_copy_constructor(entity_index c) const;
     /* whether the destructor of subobject class k is not accessible from
        the destructor or constructor of class c ([class.access.base]/1) */
@@ -4250,6 +4251,9 @@ class semantic_analysis
                                    SyntaxRef declaration, token_index id,
                                    bool virtual_specified);
     uint32_t vtable_pointer_store(entity_index c, token_index at);
+    /* the destructor of c, its body empty or implicit, need not store c's
+       virtual table pointer */
+    bool destructor_vtable_store_unneeded(entity_index c);
     /* whether the syntax is a virt-specifier or virt-specifier-seq
        ([class.mem]/1), and which */
     bool virt_specifier(SyntaxElement d, bool &override_, bool &final_) const;
@@ -6861,6 +6865,9 @@ class semantic_analysis
        analysed: a specialization named there needs no definition
        ([temp.inst]/5) */
     unsigned unevaluated = 0;
+    /* an operand of sizeof, decltype or typeid is analysed: before C++20 no
+       lambda-expression appears there */
+    unsigned unevaluated_operator = 0;
     /* the conversion function templates (index << 32 | destination type)
        whose default template-arguments are being substituted for a
        conversion: deduce_conversion_templates */

@@ -120,6 +120,10 @@ def cases(d):
     case('asm-rept-200M', 'any', {'a.S': '.rept 200000000\nnop\n.endr\n'}, 'a.S')
     case('asm-space-512G', 'any', {'a.S': '.space 0x7fffffffff\n'}, 'a.S')
     case('asm-macro-recursion', 'error', {'a.S': '.macro m\nm\n.endm\nm\n'}, 'a.S')
+    # with a REX prefix the encodings of ah..bh name spl..dil: an error, not other registers
+    for name, insn in (('reg', 'movb %r10b,%ah'), ('wide', 'movzbq %ah,%rax'), ('base', 'addb %ch,(%r9)')):
+        case('asm-x86-high-byte-rex-' + name, 'error', {'a.s': insn + '\n'}, 'a.s',
+             ['--target=x86_64-linux-gnu'], regex='requiring a REX prefix')
     # diagnostics (PLAN-diag lager 7): 40 000 errors in one TU stay linear (typo correction scans
     # every symbol: clang's -fspell-checking-limit of 50 attempts bounds it; records are in an arena)
     case('errors-40k', 'error', {'a.c': 'int counter;\n' + ''.join(f'int v{i} = countr + undeclared{i};\n' for i in range(40000))},

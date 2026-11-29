@@ -554,16 +554,8 @@ analysis_result semantic_analysis::implicit_assignments(entity_index c,
                            !entity_table[x.details().destructor].implicit;
     bool user_copy_constructor =
         declares_copy_constructor(c) || x.defaulted_copy_constructor;
-    /* (declares_move_constructor counts the implicit one too) */
-    bool user_move_constructor = x.defaulted_move_constructor;
-    for (entity_index k = x.details().first_constructor; k;
-         k = entity_table[k].details().next_constructor)
-        if (!entity_table[k].implicit && copy_or_move_constructor(c, k) &&
-            type_table[type_table
-                           .parameters(entity_table[k].type.unqualified())[0]
-                           .unqualified()]
-                    .kind == type_kind::rvalue_reference)
-            user_move_constructor = true;
+    bool user_move_constructor =
+        x.defaulted_move_constructor || user_declares_move_constructor(c);
     /* [class.copy.assign]/2, /3: beside a user-declared move assignment
        operator and no copy one, the implicit copy one is deleted and no move
        one is declared, whatever the subobjects are */

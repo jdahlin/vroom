@@ -515,6 +515,55 @@ RT_COMPLEX_DIV(long double, __divxc3, rt_cdivl, 16384, 64,
                __builtin_fabsl, __builtin_copysignl, __builtin_infl())
 #endif
 #undef RT_COMPLEX_DIV
+/* Complex multiplication with the C Annex G recovery of infinite results,
+ * as compiler-rt's: products call it when both parts come out NaN. */
+#define RT_COMPLEX_MUL(T, NAME, ABS, SIGN, INF) \
+_Complex T NAME(T a, T b, T c, T d) \
+{ \
+	T ac = a * c, bd = b * d, ad = a * d, bc = b * c; \
+	T re = ac - bd, im = ad + bc; \
+	if (__builtin_isnan(re) && __builtin_isnan(im)) { \
+		int again = 0; \
+		if (__builtin_isinf(a) || __builtin_isinf(b)) { \
+			a = SIGN((T)!!__builtin_isinf(a), a); \
+			b = SIGN((T)!!__builtin_isinf(b), b); \
+			if (__builtin_isnan(c)) c = SIGN((T)0, c); \
+			if (__builtin_isnan(d)) d = SIGN((T)0, d); \
+			again = 1; \
+		} \
+		if (__builtin_isinf(c) || __builtin_isinf(d)) { \
+			c = SIGN((T)!!__builtin_isinf(c), c); \
+			d = SIGN((T)!!__builtin_isinf(d), d); \
+			if (__builtin_isnan(a)) a = SIGN((T)0, a); \
+			if (__builtin_isnan(b)) b = SIGN((T)0, b); \
+			again = 1; \
+		} \
+		if (!again && (__builtin_isinf(ac) || __builtin_isinf(bd) || \
+		               __builtin_isinf(ad) || __builtin_isinf(bc))) { \
+			if (__builtin_isnan(a)) a = SIGN((T)0, a); \
+			if (__builtin_isnan(b)) b = SIGN((T)0, b); \
+			if (__builtin_isnan(c)) c = SIGN((T)0, c); \
+			if (__builtin_isnan(d)) d = SIGN((T)0, d); \
+			again = 1; \
+		} \
+		if (again) { \
+			re = INF * (a * c - b * d); im = INF * (a * d + b * c); \
+		} \
+	} \
+	_Complex T r; __real__ r = re; __imag__ r = im; return r; \
+}
+RT_COMPLEX_MUL(float, __mulsc3, __builtin_fabsf, __builtin_copysignf,
+               __builtin_inff())
+RT_COMPLEX_MUL(double, __muldc3, __builtin_fabs, __builtin_copysign,
+               __builtin_inf())
+#if __LDBL_MANT_DIG__ == 113
+RT_COMPLEX_MUL(long double, __multc3, __builtin_fabsl, __builtin_copysignl,
+               __builtin_infl())
+#elif __LDBL_MANT_DIG__ == 64
+RT_COMPLEX_MUL(long double, __mulxc3, __builtin_fabsl, __builtin_copysignl,
+               __builtin_infl())
+#endif
+#undef RT_COMPLEX_MUL
 /* Work on integer IEEE encodings: casts here would call these same helpers.
  * Round to nearest, ties to even, directly from the full 128-bit integer. */
 static uint64_t rt_ti_ieee(unsigned __int128 m, int sign, int p, int bias)

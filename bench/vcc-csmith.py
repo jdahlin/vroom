@@ -107,6 +107,8 @@ def one(generator, seed, args, base, runner, runroot):
         for i, source in enumerate(sources):
             obj = wd / f'{compiler}-{i}.o'
             opts = [*base, *extra, '-O2' if compiler == 'clang-O2' else '-O0']
+            if compiler == 'vcc':
+                opts += [f'-O{args.vcc_opt}', *args.vflags.split()]
             if compiler == 'clang-ubsan':
                 opts += ['-fsanitize=undefined', '-fsanitize-trap=undefined']
             if compiler == 'vcc':
@@ -149,6 +151,9 @@ def main():
     ap.add_argument('--timeout', type=int, default=10)
     ap.add_argument('--compile-timeout', type=int, default=60)
     ap.add_argument('--generate-timeout', type=int, default=30)
+    ap.add_argument('--vcc-opt', choices=['0', '1', '2', '3'], default='0',
+                    help="vcc's optimization level (clang's oracles stay -O0 and -O2)")
+    ap.add_argument('--vflags', default='', help='extra flags for vcc alone')
     ap.add_argument('--out', type=Path, default=Path(WORK) / 'random-tests')
     args = ap.parse_args()
     if min(args.count, args.seed, args.j, args.timeout, args.compile_timeout, args.generate_timeout) < 1 or args.j > 6:
@@ -183,7 +188,8 @@ def main():
                 'vpp_sha256': hashlib.sha256(args.vpp.read_bytes()).hexdigest(),
                 'clang': command([args.clang, '--version'], runroot, 10),
                 'suite_manifest': (SOURCES / 'MANIFEST').read_text(),
-                'max_array_dims': args.max_array_dims, 'started': time.time()}
+                'max_array_dims': args.max_array_dims,
+                'vcc_opt': args.vcc_opt, 'vflags': args.vflags, 'started': time.time()}
     deadline = time.monotonic() + args.duration if args.duration else float('inf')
     results, counts, signatures = [], Counter(), Counter()
     seed, gi = args.seed, 0
