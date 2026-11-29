@@ -500,6 +500,12 @@ static const gnu_attribute_rule gnu_attribute_rules[] = {
     {"format_arg", 0},
     {"alloc_size", 0},
     {"alloc_align", 0},
+    /* assume_aligned(alignment, offset), a hint about a returned pointer
+       vcc does not use; tls_model("..."), a choice among access sequences
+       for a thread-local variable, of which vcc keeps its own (V8's
+       cppgc allocation functions and g_current_isolate_) */
+    {"assume_aligned", 0},
+    {"tls_model", 0},
     {"warn_unused_result", 0},
     {"deprecated", 0},
     /* clang's unavailable("message"): a use is an error (unavailable_use) */
