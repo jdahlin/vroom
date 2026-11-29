@@ -1,7 +1,7 @@
-From b2bacb5f510310ecead99338f41ae46fdb01f0d4 Mon Sep 17 00:00:00 2001
+From ddf1fdd2076bdeb9f0f568561d3ab5962347ccae Mon Sep 17 00:00:00 2001
 From: Johan Dahlin <jdahlin@gmail.com>
-Date: Sat, 28 Nov 2026 22:09:33 +0100
-Subject: [PATCH] codegen, frontend/c: every file compiles alone again (make
+Date: Sun, 29 Nov 2026 10:25:17 +0100
+Subject: [PATCH] codegen, frontend/c: every file compiles alone again (make 
  VCC_UNITY=)
 
 x64's register names move into x64-internal.h (inline constexpr);
@@ -72,10 +72,10 @@ index d834989aa..ad9ffc790 100644
 +
  #endif
 diff --git a/src/codegen/vir/if-conversion.cpp b/src/codegen/vir/if-conversion.cpp
-index fd1652cf8..f1cfc656e 100644
+index f72fb0368..e4ceae57a 100644
 --- a/src/codegen/vir/if-conversion.cpp
 +++ b/src/codegen/vir/if-conversion.cpp
-@@ -5,6 +5,7 @@
+@@ -3,6 +3,7 @@
  #include "../walk/walk.h"
  #include "../walk/proto.h"
  #include "preir.h"
@@ -84,10 +84,10 @@ index fd1652cf8..f1cfc656e 100644
  /*
   * If-conversion, as LLVM's SimplifyCFG folds a two-entry phi: b ends in brif c, T, F
 diff --git a/src/codegen/vir/lower-memory.cpp b/src/codegen/vir/lower-memory.cpp
-index 93e4e2b20..a3f7bb1d1 100644
+index 5749fd7ee..59e5cb4df 100644
 --- a/src/codegen/vir/lower-memory.cpp
 +++ b/src/codegen/vir/lower-memory.cpp
-@@ -337,8 +337,8 @@ VPRIV void virbuild_store(codegen_context *e, int rs, const codegen_lvalue *l,
+@@ -335,8 +335,8 @@ VPRIV void virbuild_store(codegen_context *e, int rs, const codegen_lvalue *l,
  }
  
  /* the vector of type vt loaded from the address in register r */
@@ -99,10 +99,10 @@ index 93e4e2b20..a3f7bb1d1 100644
      uint32_t flags = virbuild_memory_flags_make(lane, (uint32_t)lane, false);
      uint32_t a = virbuild_register_read(e, r, VIR_TYPE_PTR);
 diff --git a/src/codegen/vir/lower-value.cpp b/src/codegen/vir/lower-value.cpp
-index 6c911ef4a..fc16f2b6f 100644
+index 83d5e1cd9..a8bad400d 100644
 --- a/src/codegen/vir/lower-value.cpp
 +++ b/src/codegen/vir/lower-value.cpp
-@@ -5,6 +5,7 @@
+@@ -3,6 +3,7 @@
  #include "../walk/walk.h"
  #include "../walk/proto.h"
  #include "preir.h"
@@ -111,7 +111,7 @@ index 6c911ef4a..fc16f2b6f 100644
  /* ---------------- conversions ---------------- */
  
 diff --git a/src/codegen/vir/preir.h b/src/codegen/vir/preir.h
-index a07de6586..eb8f21f44 100644
+index 60cfd1d5e..1b1577970 100644
 --- a/src/codegen/vir/preir.h
 +++ b/src/codegen/vir/preir.h
 @@ -423,6 +423,10 @@ VPRIV bool virbuild_to_vir_insn_emit(codegen_context *e, uint32_t i,
@@ -126,10 +126,10 @@ index a07de6586..eb8f21f44 100644
  VPRIV bool virbuild_function_emit(codegen_context *e);
  
 diff --git a/src/codegen/vir/vector-from-elements.cpp b/src/codegen/vir/vector-from-elements.cpp
-index 3647eb37c..8af83ff44 100644
+index 1d1e78f05..92ba13107 100644
 --- a/src/codegen/vir/vector-from-elements.cpp
 +++ b/src/codegen/vir/vector-from-elements.cpp
-@@ -10,6 +10,7 @@
+@@ -8,6 +8,7 @@
  #include "../walk/walk.h"
  #include "../walk/proto.h"
  #include "preir.h"
@@ -138,30 +138,30 @@ index 3647eb37c..8af83ff44 100644
  
  typedef struct virbuild_elements {
 diff --git a/src/codegen/walk/expression.cpp b/src/codegen/walk/expression.cpp
-index 78ef87800..37c453ea1 100644
+index 8c7ff24de..38287d98b 100644
 --- a/src/codegen/walk/expression.cpp
 +++ b/src/codegen/walk/expression.cpp
-@@ -185,7 +185,7 @@ VPRIV void walk_value_free(codegen_context *e, const codegen_value *v)
-         WALK_LOWER(tfree)(e, v->register_number);
+@@ -5739,7 +5739,7 @@ VPRIV __attribute__((unused)) void walk_value_free(codegen_context *e,
+     return walk_value_free_t<x64_walk_target>(e, v);
  }
  
--static codegen_value walk_value_from_register(int r)
+-static __attribute__((unused)) codegen_value walk_value_from_register(int r)
 +VPRIV codegen_value walk_value_from_register(int r)
  {
-     return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
-                        .register_number = (uint8_t)r);
+     return walk_value_from_register_t<x64_walk_target>(r);
+ }
 diff --git a/src/codegen/walk/proto.h b/src/codegen/walk/proto.h
-index 415833838..317571a3a 100644
+index eb7da72f0..6c2d6a398 100644
 --- a/src/codegen/walk/proto.h
 +++ b/src/codegen/walk/proto.h
-@@ -76,6 +76,7 @@ VPRIV void WALK_LOWER(eh_pads)(
+@@ -55,6 +55,7 @@ VPRIV uint32_t walk_eh_call_node(
      codegen_context *
-         e); /* arch/x64/codegen/eh.cpp: the landing pads of the function's exception table (VIR: refuses) */
+         e); /* what a call unwinds into: 0 none, UINT32_MAX terminate, else a cleanup node */
  VPRIV codegen_value walk_value_emit(codegen_context *e, uint32_t n);
 +VPRIV codegen_value walk_value_from_register(int r); /* expression.cpp */
  VPRIV codegen_lvalue walk_lvalue_emit(codegen_context *e, uint32_t n);
- VPRIV codegen_value walk_division_signed_power_of_two_emit(
-     codegen_context *e, ast_qualified_type t, codegen_value a,
+ VPRIV int walk_value_to_register(codegen_context *e, codegen_value *v);
+ VPRIV void walk_value_free(codegen_context *e, const codegen_value *v);
 diff --git a/src/frontend/c/builtins-library.cpp b/src/frontend/c/builtins-library.cpp
 index 2bf2104de..28ca03b0a 100644
 --- a/src/frontend/c/builtins-library.cpp

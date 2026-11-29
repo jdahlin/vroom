@@ -64,3 +64,5 @@ and `alloca` are a keyword and a macro).  `walker-template.py` makes the
 conversion from the unconverted files, so after main moves it is rerun,
 not merged.
 
+The migration of `PLAN-cxx-style.md` edits the walker too: its patch 02 was
+regenerated for this tree, and `namespace codegen` can be tried again (T7).
