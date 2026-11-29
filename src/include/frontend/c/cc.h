@@ -489,7 +489,9 @@ typedef struct cc_vir_aids {
         stats; /* -fvir-stats: per TU on stderr, functions through VIR and the reasons the others were not */
     bool
         vectorize_report; /* -fvir-vectorize-report: a line per innermost loop the vectorizer looked at */
-    uint8_t ccmp; /* -fvir-ccmp=select|all|none: CC_CCMP_* */
+    bool
+        a64_walker; /* -fa64-walker: arm64 below -O2 through the shared walker where it can (a trial) */
+    uint8_t ccmp;   /* -fvir-ccmp=select|all|none: CC_CCMP_* */
     int probe; /* -fvir-probe=MASK: a nop after each allocator edit of the kinds in MASK */
     bool
         map; /* -fvir-map: x86-64, each allocator edit between # vl-site and # vl-end, its decisions on stderr */

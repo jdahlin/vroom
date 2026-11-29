@@ -5869,6 +5869,54 @@ walk_condition_emit(codegen_context *e, uint32_t n, bool jump_if, uint32_t lbl)
 }
 template codegen_lvalue
 walk_lvalue_emit_t<virbuild_walk_target>(codegen_context *e, uint32_t n);
+template void walk_array_elements_clear_t<a64_walk_target>(codegen_context *e,
+                                                           uint32_t s);
+template void walk_bitfield_initialize_t<a64_walk_target>(
+    codegen_context *e, const codegen_lvalue *l, ast_qualified_type t,
+    uint32_t init);
+template void walk_condition_emit_t<a64_walk_target>(codegen_context *e,
+                                                     uint32_t n, bool jump_if,
+                                                     uint32_t lbl);
+template int walk_condition_fold_t<a64_walk_target>(codegen_context *e,
+                                                    uint32_t n);
+template bool walk_expression_is_constant_t<a64_walk_target>(codegen_context *e,
+                                                             uint32_t n);
+template int64_t walk_local_slot_t<a64_walk_target>(codegen_context *e,
+                                                    uint32_t s);
+template codegen_value walk_lvalue_reload_t<a64_walk_target>(
+    codegen_context *e, const codegen_lvalue *l, ast_qualified_type t);
+template void walk_lvalue_store_t<a64_walk_target>(codegen_context *e,
+                                                   const codegen_lvalue *l,
+                                                   ast_qualified_type t,
+                                                   codegen_value *v);
+template codegen_value walk_lvalue_store_memory_t<a64_walk_target>(
+    codegen_context *e, codegen_lvalue *l, ast_qualified_type t,
+    codegen_value v);
+template bool
+walk_symbol_address_may_be_zero_t<a64_walk_target>(cc *c, codegen_value v);
+template bool walk_type_is_in_memory_t<a64_walk_target>(codegen_context *e,
+                                                        ast_qualified_type t);
+template bool walk_type_is_signed_t<a64_walk_target>(cc *c,
+                                                     ast_qualified_type t);
+template bool walk_type_is_wide_t<a64_walk_target>(cc *c, ast_qualified_type t);
+template int walk_type_size_t<a64_walk_target>(cc *c, ast_qualified_type t);
+template codegen_value
+walk_value_convert_t<a64_walk_target>(codegen_context *e, codegen_value v,
+                                      ast_qualified_type from,
+                                      ast_qualified_type to);
+template codegen_value walk_value_emit_t<a64_walk_target>(codegen_context *e,
+                                                          uint32_t n);
+template void walk_value_free_t<a64_walk_target>(codegen_context *e,
+                                                 const codegen_value *v);
+template int walk_value_to_register_t<a64_walk_target>(codegen_context *e,
+                                                       codegen_value *v);
+template void walk_vla_declare_t<a64_walk_target>(codegen_context *e,
+                                                  uint32_t s, bool zero);
+template void walk_vla_sizes_evaluate_t<a64_walk_target>(codegen_context *e,
+                                                         ast_qualified_type t,
+                                                         bool pure);
+template codegen_lvalue walk_lvalue_emit_t<a64_walk_target>(codegen_context *e,
+                                                            uint32_t n);
 
 VPRIV void virbuild_walk_array_elements_clear(codegen_context *e, uint32_t s)
 {

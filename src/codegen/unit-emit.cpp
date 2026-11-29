@@ -269,7 +269,8 @@ static void codegen_work_item_run(codegen_context *e, uint32_t it)
         if (!virbuild_function_try(e, it))
             walk_function_emit(e, it);
     } else if (c->syms[it].kind == AST_SYMBOL_FUNCTION) {
-        if (!codegen_round_chunk_reuse(e, it) && !virbuild_function_try(e, it))
+        if (!codegen_round_chunk_reuse(e, it) &&
+            !virbuild_function_try(e, it) && !a64_walker_function_try(e, it))
             emit_function(e, it);
     } else {
         codegen_data_object_emit(e, it);

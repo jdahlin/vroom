@@ -2442,6 +2442,36 @@ template void walk_statement_emit_t<virbuild_walk_target>(codegen_context *e,
 template bool
 walk_symbol_constant_get_t<virbuild_walk_target>(codegen_context *e, uint32_t s,
                                                  codegen_value *v);
+template bool walk_branch_entry_check_t<a64_walk_target>(cc *c, uint32_t n);
+template bool walk_call_can_inline_t<a64_walk_target>(codegen_context *e,
+                                                      uint32_t s,
+                                                      uint32_t call);
+template codegen_value
+walk_call_inline_t<a64_walk_target>(codegen_context *e, uint32_t n, uint32_t s);
+template void walk_cleanups_run_t<a64_walk_target>(codegen_context *e, int to);
+template void walk_initializer_emit_t<a64_walk_target>(codegen_context *e,
+                                                       const codegen_lvalue *d,
+                                                       ast_qualified_type t,
+                                                       uint32_t init);
+template uint32_t walk_label_new_t<a64_walk_target>(codegen_context *e);
+template void walk_label_place_t<a64_walk_target>(codegen_context *e,
+                                                  uint32_t label);
+template int64_t walk_slot_permanent_t<a64_walk_target>(codegen_context *e,
+                                                        uint64_t size,
+                                                        uint32_t align);
+template int64_t walk_slot_permanent_kind_t<a64_walk_target>(codegen_context *e,
+                                                             uint64_t size,
+                                                             uint32_t align,
+                                                             int kind);
+template int64_t walk_slot_temporary_t<a64_walk_target>(codegen_context *e,
+                                                        uint64_t size,
+                                                        uint32_t align);
+template walk_state *walk_state_get_t<a64_walk_target>(codegen_context *e);
+template void walk_statement_emit_t<a64_walk_target>(codegen_context *e,
+                                                     uint32_t n);
+template bool walk_symbol_constant_get_t<a64_walk_target>(codegen_context *e,
+                                                          uint32_t s,
+                                                          codegen_value *v);
 
 /* what code outside the walker calls: this instantiation's target */
 VPRIV __attribute__((unused)) void walk_label_place(codegen_context *e,
@@ -2603,4 +2633,9 @@ VPRIV int64_t virbuild_walk_slot_temporary(codegen_context *e, uint64_t size,
 VPRIV uint32_t virbuild_walk_user_label_find(codegen_context *e, uint32_t l)
 {
     return walk_user_label_find_t<virbuild_walk_target>(e, l);
+}
+
+VPRIV void a64w_walk_function_emit(codegen_context *e, uint32_t s)
+{
+    walk_function_emit_t<a64_walk_target>(e, s);
 }

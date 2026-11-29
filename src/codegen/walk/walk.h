@@ -235,7 +235,13 @@ enum {
 #define WALK_LOWER_PREFIX virbuild_
 #include "lowering.h"
 #undef WALK_LOWER_PREFIX
+#define WALK_LOWER_PREFIX a64w_
+#define WALK_LOWER_NO_UNDECL
+#include "lowering.h"
+#undef WALK_LOWER_NO_UNDECL
+#undef WALK_LOWER_PREFIX
 #undef WALK_LOWER
 #define WALK_LOWER(name) x64_##name
 #endif
 #include "target.h"
+VPRIV void a64w_walk_function_emit(codegen_context *e, uint32_t s);
