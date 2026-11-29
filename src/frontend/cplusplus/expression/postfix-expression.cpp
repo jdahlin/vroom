@@ -624,12 +624,41 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
                 k.alone = 1;
                 k.alone_type = fundamental_type::char32_t_;
                 break;
+            case standard_keyword::auto_: {
+                /* [expr.type.conv]/1 (C++23): auto(x) and auto{x} name the
+                   type deduced for "auto t(x)" ([dcl.type.auto.deduct]/2),
+                   that is, x's type decayed ([temp.deduct.call]/2): a
+                   prvalue copy of x ([expr.type.conv]/2) */
+                SyntaxElement only = written.list;
+                if (braced && written.clause.size() == 3 &&
+                    !written.clause[1].is(syntax_kind::initializer_list,
+                                          syntax_kind::braced_init_list))
+                    only = written.clause[1];
+                if (!only || (parenthesized && written.list_of_several()) ||
+                    has_pack_expansion(only))
+                    return not_supported_because(
+                        n, "expr.type.conv",
+                        "auto(...) with other than one expression");
+                expression_meaning argument;
+                VTRY(r, expression(only, argument));
+                VTRY_SET(r, operand_value(n, argument));
+                qualified_type deduced = decayed(argument.type);
+                named = deduced.unqualified();
+                named_cv = deduced.cv();
+                if (type_table[named].kind == type_kind::class_type &&
+                    entity_table[type_table[named].entity].kind ==
+                        entity_kind::class_type)
+                    class_named = type_table[named].entity;
+                break;
+            }
             default:
                 return not_supported_because(
                     n, "expr.type.conv",
                     "a type conversion with an unhandled type keyword");
             }
-            VTRY(r, simple_type(n, k, named));
+            if (syntax_parser.keyword_of(t) != standard_keyword::auto_) {
+                VTRY(r, simple_type(n, k, named));
+            }
         }
     }
     if ((parenthesized || braced) &&
