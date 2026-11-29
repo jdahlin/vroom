@@ -1733,6 +1733,10 @@ analysis_result semantic_analysis::declarator(SyntaxRef declaration,
             current_scope = scope_before;
         else if (m.qualifier)
             current_scope = m.qualifier;
+        else if (entity_table[scope_before].kind == entity_kind::block_scope &&
+                 entity_table[scope_before].enclosing == m.namespace_qualifier)
+            /* (a friend template's: its template-parameters' scope) */
+            current_scope = scope_before;
         else
             current_scope = m.namespace_qualifier;
     } else if (auto u = id.destructor_type_id()) {

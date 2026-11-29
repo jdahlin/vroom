@@ -731,7 +731,11 @@ analysis_result semantic_analysis::friend_function_template(
         if (d.noptr && d.qualifier()) {
             nominated_scope ns;
             VTRY(nr, nested_name_specifier(d.qualifier().index(), ns));
-            if (is_class_entity(ns.entity)) {
+            /* ([temp.friend]/1 with [dcl.meaning]/1: or a function
+               template of the namespace its qualified name nominates) */
+            bool in_namespace = inner.is(syntax_kind::member_declaration) &&
+                                is_namespace(ns.entity);
+            if (is_class_entity(ns.entity) || in_namespace) {
                 entity_index target = ns.entity;
                 owned_array<SyntaxRef> parameters;
                 entity_index saved_class = defining_class;
@@ -753,10 +757,15 @@ analysis_result semantic_analysis::friend_function_template(
                 bool saved_friend = friend_allowed;
                 scoped_value<entity_index> member_scope(template_member_scope,
                                                         scope);
+                scoped_value<bool> declarator_of_friend(friend_declarator,
+                                                        in_namespace);
                 defining_class = 0;
                 friend_allowed = true;
+                entity_index member_of = target;
+                if (in_namespace)
+                    member_of = 0;
                 analysis_result dr = function_template_declarator(
-                    inner, lead, target, scope, s, m, type);
+                    inner, lead, member_of, scope, s, m, type);
                 uint32_t cv = function_cv;
                 current_scope = saved_scope;
                 defining_class = saved_class;
@@ -764,14 +773,17 @@ analysis_result semantic_analysis::friend_function_template(
                 friend_allowed = saved_friend;
                 if (dr != analysis_result::well_formed)
                     return dr;
-                if (!m.has_id || m.qualifier != target)
+                entity_index named_in = m.qualifier;
+                if (in_namespace)
+                    named_in = m.namespace_qualifier;
+                if (!m.has_id || named_in != target)
                     return not_supported_because(
                         n, "temp.friend",
                         "a friend member template whose declarator names "
                         "another scope");
                 entity_index held =
                     entity_table.find(target, tokens.identifier(m.id));
-                if (held)
+                if (held && !in_namespace)
                     held = member_templates_of(held);
                 if (!held)
                     return not_supported_because(
@@ -783,7 +795,8 @@ analysis_result semantic_analysis::friend_function_template(
                 for (template_ref g : group) {
                     const function_template f = function_templates[g];
                     const entity old = entity_table[f.entity];
-                    if (old.enclosing != target || old.member_cv != cv)
+                    if ((!in_namespace && old.enclosing != target) ||
+                        old.member_cv != cv)
                         continue;
                     if (!equivalent_template(
                             f, n, first,
