@@ -179,8 +179,8 @@ class c_lowering
     owned_array<entity_index> guarded_entities;
     owned_array<uint32_t> guards;
     uint32_t cxa_atexit = 0, cxa_thread_atexit = 0, cxa_dynamic_cast = 0,
-             dso_handle = 0, guard_acquire = 0, guard_release = 0,
-             noop_coro_symbol = 0;
+             cxa_bad_cast = 0, dso_handle = 0, guard_acquire = 0,
+             guard_release = 0, noop_coro_symbol = 0;
     uint32_t runtime_call(uint32_t &slot, const char *name,
                           ast_qualified_type result,
                           const ast_qualified_type *parameters,

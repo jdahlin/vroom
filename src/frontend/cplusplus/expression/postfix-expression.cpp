@@ -263,8 +263,8 @@ bool parser::parenthesized_expression_list(const char *what,
  * is of type T."; [expr.reinterpret.cast]/1: "The result of the expression
  * reinterpret_cast<T>(v) is the result of converting the expression v to
  * type T."  Each the conversions of its own subclause, explicit_conversion
- * (cast-expression.cpp) with that cast alone.  dynamic_cast needs the run-time
- * type information, not analysed.
+ * (cast-expression.cpp) with that cast alone.  A dynamic_cast that is not a
+ * static one calls the run-time library (conversion_kind::dynamic_cast_).
  */
 analysis_result semantic_analysis::named_cast(PostfixOperationNamedCast cast,
                                               expression_meaning &m)
@@ -276,6 +276,10 @@ analysis_result semantic_analysis::named_cast(PostfixOperationNamedCast cast,
         qualified_type to;
         VTRY(r, type_id(cast.type_id(), to));
         VTRY(er, target_expression(cast.operand(), to, m));
+        type_kind written = type_table[to.unqualified()].kind;
+        if (written == type_kind::lvalue_reference ||
+            written == type_kind::rvalue_reference)
+            return dynamic_cast_to_reference(n, to, m);
         if (!is_pointer(to))
             return not_supported_because(
                 n, "expr.dynamic.cast", "a dynamic_cast to a non-pointer type");
@@ -345,6 +349,72 @@ analysis_result semantic_analysis::named_cast(PostfixOperationNamedCast cast,
     if (r == analysis_result::well_formed)
         VTRY_SET(r, target_expression(cast.operand(), to, m));
     return explicit_conversion(n, to, m, kinds);
+}
+
+/*
+ * [expr.dynamic.cast]/2, /8, /9 for a reference target: "If T is an lvalue
+ * reference type, v shall be an lvalue"; the result refers to the object a
+ * pointer cast of the operand's address finds, and where it finds none
+ * "an exception of a type that would match a handler of type
+ * std::bad_cast" is thrown (conversion_kind::dynamic_cast_reference).
+ */
+analysis_result
+semantic_analysis::dynamic_cast_to_reference(SyntaxRef n, qualified_type to,
+                                             expression_meaning &m)
+{
+    const struct type target = type_table[to.unqualified()];
+    qualified_type referenced = target.operand;
+    value_category result = value_category::xvalue;
+    if (target.kind == type_kind::lvalue_reference) {
+        result = value_category::lvalue;
+        if (m.category != value_category::lvalue)
+            return ill_formed(
+                n,
+                "the operand of a dynamic_cast to an lvalue reference "
+                "shall be an lvalue",
+                "expr.dynamic.cast");
+    } else if (m.category == value_category::prvalue) {
+        return not_supported_because(
+            n, "expr.dynamic.cast",
+            "a dynamic_cast of a prvalue to an rvalue reference");
+    }
+    if (type_table[referenced.unqualified()].kind != type_kind::class_type ||
+        type_table[m.type.unqualified()].kind != type_kind::class_type)
+        return not_supported_because(
+            n, "expr.dynamic.cast",
+            "a dynamic_cast of or to a reference to no class");
+    if (m.type.cv() & ~referenced.cv())
+        return ill_formed(n, "dynamic_cast cannot cast away qualifiers",
+                          "expr.dynamic.cast");
+    entity_index src = type_table[m.type.unqualified()].entity;
+    entity_index dst = type_table[referenced.unqualified()].entity;
+    require_complete(src);
+    require_complete(dst);
+    if (!entity_table[src].defined || !entity_table[dst].defined)
+        return not_supported_because(
+            n, "expr.dynamic.cast",
+            "a dynamic_cast involving an incomplete class");
+    bool ambiguous = false;
+    if (src == dst || base_step(src, dst, ambiguous))
+        return explicit_conversion(n, to, m, cast_static);
+    if (!polymorphic_class(src))
+        return ill_formed(
+            n, "the operand of a runtime dynamic_cast shall be polymorphic",
+            "expr.dynamic.cast");
+    token_index at = n.first_token();
+    expression_meaning pointer = m;
+    pointer.type = qualified_type::make(type_table.pointer_to(m.type), cv_none);
+    pointer.category = value_category::prvalue;
+    pointer.evaluation = constness::not_constant;
+    pointer.node = expression_node(semantic_kind::address, pointer, at, m.node);
+    pointer.type =
+        qualified_type::make(type_table.pointer_to(referenced), cv_none);
+    converted(pointer, conversion_kind::dynamic_cast_reference);
+    m.type = referenced;
+    m.category = result;
+    m.evaluation = constness::not_constant;
+    m.node = expression_node(semantic_kind::indirection, m, at, pointer.node);
+    return analysis_result::well_formed;
 }
 
 /*
