@@ -8921,6 +8921,7 @@ class semantic_analysis
        (operator+ for both forms of +, [over.unary]/2) */
     uint32_t operator_name(preprocessing_op_or_punc op);
     void name_operator_declarator(SyntaxElement d);
+    void name_operator_function(OperatorFunctionId f);
     /* operator followed by the spelling rest, as an identifier number (no
        identifier is spelt so) */
     uint32_t operator_identifier(const char *rest, size_t length) const;
