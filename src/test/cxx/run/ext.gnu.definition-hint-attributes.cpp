@@ -1,6 +1,11 @@
 /* [ext:gnu_attributes] noreturn and inlining hints repeated on a member
    function's definition or an explicit specialization, and
    no_profile_instrument_function (partition_alloc). */
+extern "C" [[noreturn]] void _exit(int);
+[[noreturn]] static void throw_away(int code)
+{
+    _exit(code);
+}
 struct s {
     [[noreturn]] __attribute__((noinline)) void stop(int);
     template <int N> struct q {
@@ -9,7 +14,7 @@ struct s {
 };
 [[noreturn]] __attribute__((noinline)) void s::stop(int code)
 {
-    __builtin_exit(code);
+    throw_away(code);
 }
 template <>
 __attribute__((always_inline)) inline void s::q<2>::run(int &x)
