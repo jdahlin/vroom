@@ -100,6 +100,11 @@ uint32_t c_lowering::construct_at(const semantic_node &n, uint32_t object,
         arguments.data(), n.count, at, vtt);
     if (!call || !n.op)
         return call;
+    /* [intro.object]/8: an empty class subobject may share its address
+       with another one ([[no_unique_address]], an empty base), whose value
+       zeroing its byte would destroy; it has no value to zero */
+    if (empty_object(n.type))
+        return call;
     /* [dcl.init]/8.2: the object is zero-initialized, then the
        implicit default constructor runs on it */
     if (holds_data_member_pointer(n.type))
