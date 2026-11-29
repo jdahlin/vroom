@@ -433,6 +433,20 @@ analysis_result semantic_analysis::base_clause(entity_index c, BaseClause n,
            first_base, since completing a base specialization appends its own
            entries to class_bases */
         require_complete(base);
+        /* (a specialization naming the class being defined, M<B, X> as a
+           base within X, waits for X; a base is needed now) */
+        uint32_t record = 0;
+        if (entity_table[base].kind == entity_kind::class_type)
+            record = entity_table[base].instantiation.number();
+        if (record && !entity_table[base].defined &&
+            !entity_table[base].details().size) {
+            const instantiation_record &x =
+                instantiations[instantiation_ref::from_number(record)];
+            if (!x.defining && x.specialization == base) {
+                entity_index done = base;
+                VTRY(r, define_class_outside(n, record - 1, done));
+            }
+        }
         named_bases.append(base);
         named_ids.append(id);
     }
