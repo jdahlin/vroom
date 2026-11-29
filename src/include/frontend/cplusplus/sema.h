@@ -4172,6 +4172,9 @@ class semantic_analysis
        in the declaration analysed */
     bool enable_if_deferral_allowed = false;
     uint32_t enable_ifs_deferred = 0;
+    /* construct()'s caller stores a result that is no construct node
+       (an immediate construction's value) */
+    bool immediate_value_stored = false;
     /* construct() is called for a base class subobject, which may be of an
        abstract class ([class.abstract]/2) */
     bool constructing_base = false;
@@ -6257,6 +6260,8 @@ class semantic_analysis
        constructor or destructor of c */
     bool declares_special_member(entity_index c, SyntaxElement d) const;
     void mark_value_initialization(uint32_t node);
+    analysis_result immediate_construction(SyntaxRef at, qualified_type type,
+                                           initialized_value &result);
     /* [over.match.ctor]: the constructor of class c that initializes an
        object from the analysed arguments, the construct node made (its
        object a) */
