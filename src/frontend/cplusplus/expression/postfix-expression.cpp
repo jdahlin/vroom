@@ -3095,9 +3095,11 @@ analysis_result semantic_analysis::template_call(
     if (!template_id && !qualified && directed.empty()) {
         owned_array<entity_index> declared;
         size_t uses_before = name_uses.size();
-        collected_names = &declared;
-        lookup_unqualified(tokens.identifier(name), lookup_filter::any);
-        collected_names = nullptr;
+        {
+            scoped_value<owned_array<entity_index> *> collecting(
+                collected_names, &declared);
+            lookup_unqualified(tokens.identifier(name), lookup_filter::any);
+        }
         name_uses.resize(uses_before);
         for (entity_index d : declared)
             if (entity_table[d].kind == entity_kind::function &&
