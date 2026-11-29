@@ -528,6 +528,7 @@ static const gnu_attribute_rule gnu_attribute_rules[] = {
     {"no_reorder", 0},
     {"artificial", 0},
     {"no_instrument_function", 0},
+    {"no_profile_instrument_function", 0},
     {"no_sanitize", 0},
     {"no_sanitize_address", 0},
     {"no_sanitize_memory", 0},

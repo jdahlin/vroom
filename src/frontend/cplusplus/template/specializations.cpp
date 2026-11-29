@@ -189,9 +189,18 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
     uint32_t lead = leading_gnu_attributes(inner);
     for (uint32_t i = 0; i < lead; i++) {
         bool without;
-        if (inner[i].is(syntax_kind::gnu_attribute_specifier))
+        if (inner[i].is(syntax_kind::gnu_attribute_specifier)) {
             without = gnu_attributes_without_effect(inner[i]);
-        else
+            if (!without) {
+                /* [ext:gnu_attributes] inlining hints (partition_alloc's
+                   PA_ALWAYS_INLINE): a member's below, otherwise unused */
+                gnu_attributes hints;
+                VTRY(a, gnu_attribute_specifier(inner[i], hints));
+                without = hints.flags &&
+                          !(hints.flags &
+                            ~uint64_t(gnu_noinline | gnu_always_inline));
+            }
+        } else
             without = attributes_without_effect(inner[i]);
         if (!without)
             return not_supported_because(n, "temp.expl.spec",
@@ -354,6 +363,9 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                         match,
                         (ms.gnu_flags | m.gnu_flags | lead_written.flags) &
                             gnu_visibility_flags);
+                    entity_table[match].gnu_flags |=
+                        (ms.gnu_flags | m.gnu_flags | lead_written.flags) &
+                        (gnu_noinline | gnu_always_inline);
                     /* the template's body, queued with the class, is no
                        longer this function's */
                     for (size_t k = 0; k < postponed_bodies.size(); k++)

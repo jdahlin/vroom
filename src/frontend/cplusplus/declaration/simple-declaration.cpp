@@ -1943,6 +1943,10 @@ analysis_result semantic_analysis::declare_with_initializer(
     uint64_t qualified_others = others;
     if (!is_function_type && !s.typedef_ && m.qualifier)
         qualified_others &= ~uint64_t(gnu_section | gnu_used);
+    /* (noreturn repeated on a member function's definition:
+       partition_alloc's [[noreturn]] void C::f()) */
+    if (is_function_type && m.qualifier)
+        qualified_others &= ~uint64_t(gnu_noreturn);
     if ((aligned && (s.typedef_ || is_function_type)) ||
         ((aligned || qualified_others) &&
          (m.qualifier || m.qualified_namespace)) ||
