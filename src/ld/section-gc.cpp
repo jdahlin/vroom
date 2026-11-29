@@ -1,6 +1,7 @@
 /* --gc-sections as lld's MarkLive. */
 
 #include "ld-internal.h"
+#include "common/span.h"
 
 /* --gc-sections as lld's MarkLive: roots are the entry symbol, KEEP, SHF_GNU_RETAIN,
  * non-allocated sections, init/fini/preinit arrays, notes outside groups,
@@ -87,8 +88,8 @@ VPRIV void ld_sections_garbage_collect(struct ld_context *ctx,
             ld_input_section *is = &ctx->inputs.sections.v[work[--nw]];
             ld_object *o = ctx->inputs.objects.v[is->object];
 
-            for (uint32_t r = 0; r < is->rela_count; r++) {
-                uint32_t y = is->rela[r].r_info >> 32;
+            for (auto &rela : vspan(is->rela, is->rela_count)) {
+                uint32_t y = rela.r_info >> 32;
 
                 if (!y)
                     continue;

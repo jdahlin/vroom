@@ -2,6 +2,7 @@
    this file only supplies physical homes and preserves the System V ABI. */
 #include "common/literal.h"
 #include "x64-internal.h"
+#include "common/span.h"
 
 /* A home adds a save and restore; a stack parameter also needs an entry load.
    Require at least four weighted references to repay that memory traffic.
@@ -46,9 +47,9 @@ VPRIV void x64_locals_begin(codegen_context *e, uint32_t s)
     /* At most four profitability checks; no second walk or candidate buffer.
 	   Filtered homes remain unused; refilling can move into shared selection
 	   if measurements justify a richer profitability interface. */
-    for (unsigned i = 0; i < selected; i++)
-        if (x64_local_profitable(e, X->local_symbols[i]))
-            X->local_symbols[X->local_register_count++] = X->local_symbols[i];
+    for (auto local_symbol : vspan(X->local_symbols, selected))
+        if (x64_local_profitable(e, local_symbol))
+            X->local_symbols[X->local_register_count++] = local_symbol;
     for (unsigned i = 0; i < X->local_register_count; i++) {
         X->local_registers[i] = regs[i];
         if (X->winframe)

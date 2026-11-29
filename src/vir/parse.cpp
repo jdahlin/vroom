@@ -13,6 +13,7 @@
 #include <setjmp.h>
 
 #include "vir-internal.h"
+#include "common/span.h"
 
 /* ---------------- growable vectors and name maps ---------------- */
 
@@ -55,8 +56,8 @@ static uint32_t vir_parse_name_hash(const char *s, uint32_t n)
 {
     uint32_t h = 2166136261u;
 
-    for (uint32_t i = 0; i < n; i++)
-        h = (h ^ (unsigned char)s[i]) * 16777619u;
+    for (auto entry : vspan(s, n))
+        h = (h ^ (unsigned char)entry) * 16777619u;
     return h;
 }
 
@@ -2628,10 +2629,10 @@ bool vir_parse(vir_unit *u, const char *src, size_t n, vir_parse_error *err)
                             t->string);
         }
     }
-    for (uint32_t i = 0; i < u->symbol_count; i++)
-        if (u->symbols[i].kind == VIR_UNIT_ITEM_UNDECL)
-            vir_parse_error_at(&p, u->symbols[i].line, u->symbols[i].column,
-                               "undeclared symbol @%s", u->symbols[i].name);
+    for (const auto &symbol : vspan(u->symbols, u->symbol_count))
+        if (symbol.kind == VIR_UNIT_ITEM_UNDECL)
+            vir_parse_error_at(&p, symbol.line, symbol.column,
+                               "undeclared symbol @%s", symbol.name);
     vir_parse_state_free(&p);
     return true;
 }

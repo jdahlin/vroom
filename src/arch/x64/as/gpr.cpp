@@ -9,6 +9,7 @@
  * LLVM MC picks, so objects stay byte-identical with clang's; bench/vas-enc.py checks them. */
 #include "x64as.h"
 #include "common/bytes.h"
+#include "common/span.h"
 
 /* jrcxz, jecxz and loop: an 8-bit displacement only */
 static int x64_short_branch(as_context *a, const char *mn, as_value target)
@@ -219,9 +220,9 @@ static int x64_mov(as_context *a, int sz, XOp *o)
     XOp *s = &o[0], *d = &o[1];
     int z = x64_size(a, sz, s, d);
 
-    for (int i = 0; i < 2; i++)
-        if (o[i].kind == XK_EXPR)
-            o[i].kind = XK_MEM;
+    for (auto &xop : vspan(o, 2))
+        if (xop.kind == XK_EXPR)
+            xop.kind = XK_MEM;
     if (s->kind == XK_IMM) {
         int64_t c = 0;
         XForm f =
@@ -300,9 +301,9 @@ static int x64_imul(as_context *a, int sz, XOp *o, int nops)
     int z = x64_size(a, sz, &o[0], &o[nops - 1]);
 
     a->x64_operand_size = z;
-    for (int i = 0; i < nops; i++)
-        if (o[i].kind == XK_EXPR)
-            o[i].kind = XK_MEM;
+    for (auto &xop : vspan(o, nops))
+        if (xop.kind == XK_EXPR)
+            xop.kind = XK_MEM;
     if (nops == 1)
         return x64_emit_form(a, F(.w = z == 8, .opsz16 = z == 2,
                                   .op = z == 1 ? OPB("\xf6") : OPB("\xf7"),
@@ -335,8 +336,8 @@ VPRIV int x64_scalar_sized(as_context *a, const char *mn, XOp *o, int nops)
 {
     if (nops < 1 || nops > 3)
         return X64_NEXT;
-    for (int i = 0; i < nops; i++)
-        if (o[i].kind == XK_REG && o[i].cls != XR_GPR)
+    for (const auto &xop : vspan(o, nops))
+        if (xop.kind == XK_REG && xop.cls != XR_GPR)
             return X64_NEXT;
 
     const char *suffix;
@@ -385,9 +386,9 @@ VPRIV int x64_scalar_sized(as_context *a, const char *mn, XOp *o, int nops)
         return X64_NEXT;
     if (op == X64O_MOV)
         return x64_mov(a, size, o);
-    for (int i = 0; i < 2; i++)
-        if (o[i].kind == XK_EXPR)
-            o[i].kind = XK_MEM;
+    for (auto &xop : vspan(o, 2))
+        if (xop.kind == XK_EXPR)
+            xop.kind = XK_MEM;
     return x64_alu(a, op, size, o, 2);
 }
 
@@ -414,9 +415,9 @@ VPRIV int x64_i_int(as_context *a, char *mn, XOp *o, int nops)
             }
             for (k = 0; k < 8; k++)
                 if (m[0] == alu[k][0] && !strcmp(m, alu[k])) {
-                    for (int i = 0; i < nops; i++)
-                        if (o[i].kind == XK_EXPR)
-                            o[i].kind = XK_MEM;
+                    for (auto &xop : vspan(o, nops))
+                        if (xop.kind == XK_EXPR)
+                            xop.kind = XK_MEM;
                     return x64_alu(
                         a, k, x64_size(a, sz, &o[0], nops > 1 ? &o[1] : &o[0]),
                         o, nops);
@@ -483,9 +484,9 @@ VPRIV int x64_i_int(as_context *a, char *mn, XOp *o, int nops)
                 XOp *s = &o[0], *d = &o[1];
                 int z = x64_size(a, sz, s, d);
 
-                for (int i = 0; i < 2; i++)
-                    if (o[i].kind == XK_EXPR)
-                        o[i].kind = XK_MEM;
+                for (auto &xop : vspan(o, 2))
+                    if (xop.kind == XK_EXPR)
+                        xop.kind = XK_MEM;
                 if (s->kind == XK_IMM) {
                     int64_t c = 0;
                     XForm f = F(.w = z == 8, .opsz16 = z == 2, .rex8 = rex8(d),

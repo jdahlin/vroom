@@ -10,6 +10,7 @@
  * changes the function.
  */
 #include "vir-internal.h"
+#include "common/span.h"
 
 typedef struct vir_print_state {
     vbuffer *buffer;
@@ -98,8 +99,8 @@ static void vir_print_bytes_append(vir_print_state *p, const char *s,
                                    uint64_t n)
 {
     vbuffer_append(p->buffer, "\"", 1);
-    for (uint64_t i = 0; i < n; i++) {
-        unsigned char c = (unsigned char)s[i];
+    for (auto entry : vspan(s, n)) {
+        unsigned char c = (unsigned char)entry;
 
         if (c == '"' || c == '\\')
             vir_print_append_format(p, "\\%c", c);
@@ -788,11 +789,9 @@ void vir_print_function(vbuffer *b, const vir_unit *u, const vir_function *f)
     /* names: v0.. in order of appearance */
     for (uint32_t i = 0; i < f->insn_count; i++)
         nm[i] = VIR_BLOCK_NONE;
-    for (uint32_t k = 0; k < f->block_count; k++)
-        for (uint32_t i = f->blocks[k].first;
-             i < f->blocks[k].first + f->blocks[k].insn_count &&
-             i < f->insn_count;
-             i++)
+    for (const auto &block : vspan(f->blocks, f->block_count))
+        for (uint32_t i = block.first;
+             i < block.first + block.insn_count && i < f->insn_count; i++)
             if (!vir_opcode_is_constant(f->insns[i].op) &&
                 f->insns[i].type != VIR_TYPE_VOID)
                 nm[i] = n++;
@@ -839,11 +838,11 @@ void vir_print_unit(vbuffer *b, const vir_unit *u)
 
     vir_print_append_format(&p, "vir %u\ntarget %s\n", u->version,
                             vir_target_name(u->target));
-    for (uint32_t i = 0; i < u->symbol_count; i++)
-        if (u->symbols[i].kind == VIR_UNIT_ITEM_EXTERN)
-            vir_print_append_format(&p, "extern @%s\n", u->symbols[i].name);
-    for (uint32_t i = 0; i < u->symbol_count; i++) {
-        const vir_unit_symbol *s = &u->symbols[i];
+    for (const auto &symbol : vspan(u->symbols, u->symbol_count))
+        if (symbol.kind == VIR_UNIT_ITEM_EXTERN)
+            vir_print_append_format(&p, "extern @%s\n", symbol.name);
+    for (const auto &symbol : vspan(u->symbols, u->symbol_count)) {
+        const vir_unit_symbol *s = &symbol;
 
         if (s->kind != VIR_UNIT_ITEM_DATA && s->kind != VIR_UNIT_ITEM_TDATA)
             continue;

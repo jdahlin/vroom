@@ -1,6 +1,7 @@
 /* vcc front end: initializers */
 #include "common/literal.h"
 #include "cc-internal.h"
+#include "common/span.h"
 
 /* at '{': "{}" before C23 (clang -pedantic) */
 static inline void cc_initializer_empty_extension_check(cc *c)
@@ -83,9 +84,9 @@ cc_initializer_list_copy(cc *c, const cc_initializer_list *from)
             c, s->caprun * sizeof(cc_initializer_run)));
         if (s->nrun)
             memcpy(s->runs, from->runs, s->nrun * sizeof(cc_initializer_run));
-        for (uint32_t i = 0; i < s->nrun; i++)
-            if (s->runs[i].sub)
-                s->runs[i].sub->shared = true;
+        for (const auto &run : vspan(s->runs, s->nrun))
+            if (run.sub)
+                run.sub->shared = true;
     } else {
         s->slot =
             (uint32_t *)(cc_heap_allocate(c, (s->n + 1) * sizeof(uint32_t)));
@@ -93,9 +94,9 @@ cc_initializer_list_copy(cc *c, const cc_initializer_list *from)
             c, (s->n + 1) * sizeof(cc_initializer_list *)));
         memcpy(s->slot, from->slot, (s->n + 1) * sizeof(uint32_t));
         memcpy(s->sub, from->sub, (s->n + 1) * sizeof(cc_initializer_list *));
-        for (uint64_t i = 0; i < s->n; i++)
-            if (s->sub[i])
-                s->sub[i]->shared = true;
+        for (auto entry : vspan(s->sub, s->n))
+            if (entry)
+                entry->shared = true;
     }
     return s;
 }
@@ -129,9 +130,9 @@ static void cc_initializer_list_run_set(cc *c, cc_initializer_list *l,
     if (lo < l->max) {
         uint32_t k = 0;
 
-        for (uint32_t j = 0; j < l->nrun; j++)
-            if (!(l->runs[j].lo >= lo && l->runs[j].hi <= hi))
-                l->runs[k++] = l->runs[j];
+        for (const auto &run : vspan(l->runs, l->nrun))
+            if (!(run.lo >= lo && run.hi <= hi))
+                l->runs[k++] = run;
         l->nrun = k;
     }
     if (sub && lo != hi)
@@ -649,8 +650,8 @@ static uint64_t cc_initializer_list_designation_path(cc *c,
     /* Remember the final selected element at every level. Undesignated
 	 * elements resume there after the entire range has been installed. */
     if (depth > 1) {
-        for (int i = 0; i < depth; i++)
-            cc_id_list_append(c, cursor, path[i]);
+        for (auto entry : vspan(path, depth))
+            cc_id_list_append(c, cursor, entry);
     } else {
         cc_id_list_append(c, cursor, (uint32_t)hi);
     }
@@ -864,8 +865,8 @@ static uint32_t cc_initializer_list_finish(cc *c, cc_initializer_list *l,
         ty = cc_type_array(c, AST_TYPE(c, ty)->base, l->max, 0);
     n = cc_node_new(c, AST_NODE_INITIALIZER, ty, loc);
     if (l->array) {
-        for (uint32_t i = 0; i < l->nrun; i++) {
-            cc_initializer_run *r = &l->runs[i];
+        for (auto &run : vspan(l->runs, l->nrun)) {
+            cc_initializer_run *r = &run;
             uint32_t x =
                 r->sub ? cc_initializer_list_finish(c, r->sub, loc) : r->node;
 

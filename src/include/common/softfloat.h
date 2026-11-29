@@ -15,6 +15,7 @@
 #include <string.h>
 
 #include "common/fail.h"
+#include "common/span.h"
 
 typedef __int128 f128_i;
 typedef unsigned __int128 f128_u;
@@ -514,10 +515,10 @@ F128_UNUSED static void vsoftfloat_big_multiply_small(qbig *b, uint32_t mul,
 {
     uint64_t carry = add;
 
-    for (int i = 0; i < b->n; i++) {
-        uint64_t t = (uint64_t)b->w[i] * mul + carry;
+    for (auto &entry : vspan(b->w, b->n)) {
+        uint64_t t = (uint64_t)entry * mul + carry;
 
-        b->w[i] = (uint32_t)t;
+        entry = (uint32_t)t;
         carry = t >> 32;
     }
     if (carry)

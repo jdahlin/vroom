@@ -14,6 +14,7 @@
  */
 #include "vir-internal.h"
 #include "vir/pass.h"
+#include "common/span.h"
 
 #define VIR_COMPACT_NONE 0xffffffffu
 
@@ -51,8 +52,8 @@ uint32_t vir_function_compact(vir_function *f)
         if (tmp[i] == 0)
             tmp[i] = nc++;
     k = nc;
-    for (uint32_t b = 0; b < f->block_count; b++) {
-        const vir_block *kb = &f->blocks[b];
+    for (const auto &block : vspan(f->blocks, f->block_count)) {
+        const vir_block *kb = &block;
 
         for (uint32_t i = kb->first; i < kb->first + kb->insn_count && i < nins;
              i++)
@@ -66,8 +67,8 @@ uint32_t vir_function_compact(vir_function *f)
         uint32_t nl = 0;
 
         q = nconst;
-        for (uint32_t j = 0; j < f->location_count; j++) {
-            vir_location r = f->locations[j];
+        for (const auto &location : vspan(f->locations, f->location_count)) {
+            vir_location r = location;
 
             if (q < r.first)
                 q = r.first;
@@ -113,9 +114,9 @@ uint32_t vir_function_compact(vir_function *f)
     {
         uint32_t at = nc;
 
-        for (uint32_t b = 0; b < f->block_count; b++) {
-            f->blocks[b].first = at;
-            at += f->blocks[b].insn_count;
+        for (auto &block : vspan(f->blocks, f->block_count)) {
+            block.first = at;
+            at += block.insn_count;
         }
     }
     f->insn_count = k;

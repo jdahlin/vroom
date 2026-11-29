@@ -45,6 +45,7 @@
 #include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "common/span.h"
 
 extern char **environ;
 
@@ -447,8 +448,8 @@ int main(int argc, char **argv)
         char *av[argc + 3];
         int n = 0;
 
-        for (int i = 0; i < argc; i++)
-            av[n++] = argv[i];
+        for (auto entry : vspan(argv, argc))
+            av[n++] = entry;
         av[n++] = "-o";
         av[n++] = "/dev/null";
         av[n] = NULL;

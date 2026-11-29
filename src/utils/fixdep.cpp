@@ -26,6 +26,7 @@
 #include "frontend/lex/lex.h"
 #include "utils/fixdep.h"
 #include "common/buffer.h"
+#include "common/span.h"
 
 /* ---------------- output buffer ---------------- */
 
@@ -48,8 +49,8 @@ static unsigned int fixdep_string_hash(const char *str, unsigned int sz)
 {
     unsigned int hash = 2166136261U;
 
-    for (unsigned int i = 0; i < sz; i++)
-        hash = (hash ^ (unsigned char)str[i]) * 0x01000193;
+    for (auto entry : vspan(str, sz))
+        hash = (hash ^ (unsigned char)entry) * 0x01000193;
     return hash;
 }
 

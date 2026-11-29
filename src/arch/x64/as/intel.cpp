@@ -4,6 +4,7 @@
  * makes, then the operand order and the few differing mnemonics turned into
  * AT&T's, so both syntaxes share the instruction families and encodings. */
 #include "x64as.h"
+#include "common/span.h"
 
 static bool x64_intel_word_is(const char *s, size_t n, const char *word)
 {
@@ -254,10 +255,10 @@ VPRIV int x64_intel_convert(as_context *a, char *mn, size_t capacity, XOp *o,
     bool branch = *mn == 'j' || !strcmp(mn, "call") || !strncmp(mn, "loop", 4);
     bool general_register = false;
 
-    for (int i = 0; i < nops; i++) {
-        if (o[i].kind == XK_EXPR && !branch)
+    for (const auto &xop : vspan(o, nops)) {
+        if (xop.kind == XK_EXPR && !branch)
             return as_error_report(a, "unsupported Intel syntax operand");
-        if (o[i].kind == XK_REG)
+        if (xop.kind == XK_REG)
             general_register = true;
     }
     for (int i = 0; i < nops / 2; i++) {

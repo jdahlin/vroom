@@ -1,5 +1,6 @@
 /* vcc front end: typing of a builtin call, cc_builtin_call_build's one switch by id; see builtin-table.c for where a builtin's other facts live */
 #include "cc-internal.h"
+#include "common/span.h"
 
 CC_PRIVATE uint32_t cc_builtin_arguments_parse(cc *c, cc_id_list *args)
 {
@@ -132,8 +133,8 @@ CC_PRIVATE uint32_t cc_builtin_offsetof_build(cc *c, uint32_t loc)
             }
             if (unlikely(c->field_uses))
                 cc_field_uses_path_record(c, FU_OFFSETOF, ti, path, d);
-            for (int i = 0; i < d; i++) {
-                const field *f = &c->tags[ti].f[path[i]];
+            for (auto entry : vspan(path, d)) {
+                const field *f = &c->tags[ti].f[entry];
 
                 off += (i128)(f->off / 8);
                 t = f->ty;
@@ -213,8 +214,8 @@ CC_PRIVATE uint32_t cc_builtin_call_build(cc *c, const cc_builtin *b,
     case CC_BUILTIN_X86_GENERIC: {
         cc_id_list operands;
         cc_builtin_arguments_parse(c, &operands);
-        for (uint32_t i = 0; i < operands.n; i++)
-            operands.v[i] = cc_conversion_decay(c, operands.v[i]);
+        for (auto &entry : vspan(operands.v, operands.n))
+            entry = cc_conversion_decay(c, entry);
         return cc_x86_generic_build(c, b->name, operands.v, operands.n, loc);
     }
     case CC_BUILTIN_NONDETERMINISTIC: {
@@ -337,8 +338,8 @@ CC_PRIVATE uint32_t cc_builtin_call_build(cc *c, const cc_builtin *b,
         c->unevaluated--, c->bcp--;
         if (args.n != 1)
             cc_builtin_arity_check(c, loc, 1, &args);
-        for (uint32_t i = 0; i < args.n; i++)
-            args.v[i] = cc_conversion_decay(c, args.v[i]);
+        for (auto &entry : vspan(args.v, args.n))
+            entry = cc_conversion_decay(c, entry);
         n = cc_builtin_node_new(c, b->id, cc_type_basic(AST_TYPE_INT), loc,
                                 &args);
         return n;

@@ -1,6 +1,7 @@
 /* vcc front end: literals: numbers, characters, strings */
 #include "common/literal.h"
 #include "cc-internal.h"
+#include "common/span.h"
 
 /* ---------------- literals ---------------- */
 
@@ -123,8 +124,8 @@ static uint32_t cc_literal_number_parse_text(cc *c, const ptok *t,
             if (s[k] == '.' || s[k] == 'p' || s[k] == 'P')
                 isf = true;
     } else {
-        for (size_t k = 0; k < n; k++)
-            if (s[k] == '.' || s[k] == 'e' || s[k] == 'E')
+        for (auto entry : vspan(s, n))
+            if (entry == '.' || entry == 'e' || entry == 'E')
                 isf = true;
     }
     if (isf) {
@@ -562,13 +563,13 @@ CC_PRIVATE uint32_t cc_literal_string_build(cc *c, const ptok *tokens,
     int kind = LEX_TOKEN_STRING;
     size_t n = 0;
 
-    for (size_t i = 0; i < count; i++)
-        if (tokens[i].kind != LEX_TOKEN_STRING)
-            kind = tokens[i].kind;
+    for (auto &token : vspan(tokens, count))
+        if (token.kind != LEX_TOKEN_STRING)
+            kind = token.kind;
     int esz = cc_literal_element_size(kind, c->o->short_wchar);
     char *buf = c->hp; /* decoding does not fetch tokens or allocate AST data */
-    for (size_t i = 0; i < count; i++) {
-        const ptok *t = &tokens[i];
+    for (auto &token : vspan(tokens, count)) {
+        const ptok *t = &token;
         char *tmp = NULL;
         size_t sl = t->len;
         const char *s = t->s, *e;
@@ -737,8 +738,8 @@ CC_PRIVATE i128 cc_literal_character_value(cc *c, const ptok *t,
                 char u[4];
                 size_t k = cc_literal_utf8_encode(x & 0x7fffffffu, u);
 
-                for (size_t j = 0; j < k; j++)
-                    v = (v << 8) | (unsigned char)u[j], nch++;
+                for (auto entry : vspan(u, k))
+                    v = (v << 8) | (unsigned char)entry, nch++;
                 continue;
             }
             v = (v << 8) | (x & 0xff);

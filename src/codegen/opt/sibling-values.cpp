@@ -13,6 +13,7 @@
  * emitters.
  */
 #include "../codegen-internal.h"
+#include "common/span.h"
 
 typedef struct em_sibling_state {
     em_value_table table;
@@ -40,8 +41,8 @@ static uint32_t em_sibling_value(cc *c, em_sibling_state *s, uint32_t n)
         return 0;
     if (x->op == AST_NODE_VARIABLE) {
         if (s->check_killed)
-            for (uint32_t i = 0; i < s->nkilled; i++)
-                if (s->killed[i] == x->a)
+            for (auto entry : vspan(s->killed, s->nkilled))
+                if (entry == x->a)
                     return 0;
         sym = &c->syms[x->a];
         if (!codegen_symbol_is_local_variable(c, x->a) ||
@@ -193,8 +194,8 @@ VPRIV bool em_decl_reuse_values(codegen_context *e, uint32_t decl,
         N(d->b)->op != AST_NODE_BINARY || c->nsym >= UINT32_MAX - 32)
         return false;
     s = &c->syms[d->a];
-    for (uint32_t i = 0; i < nkilled; i++)
-        if (killed[i] == d->a)
+    for (auto entry : vspan(killed, nkilled))
+        if (entry == d->a)
             return false;
     if (!codegen_symbol_is_local_variable(c, d->a) ||
         s->kind != AST_SYMBOL_VARIABLE || s->sc == AST_STORAGE_STATIC ||
@@ -254,9 +255,9 @@ VPRIV bool em_decl_reuse_values(codegen_context *e, uint32_t decl,
     /* Common two-variable expressions need no table when an operand was written. */
     if (nkilled) {
         const node *init = N(d->b), *a = N(init->a), *b = N(init->b);
-        for (uint32_t i = 0; i < nkilled; i++)
-            if ((a->op == AST_NODE_VARIABLE && a->a == killed[i]) ||
-                (b->op == AST_NODE_VARIABLE && b->a == killed[i]))
+        for (auto entry : vspan(killed, nkilled))
+            if ((a->op == AST_NODE_VARIABLE && a->a == entry) ||
+                (b->op == AST_NODE_VARIABLE && b->a == entry))
                 return false;
     }
     return em_decl_reuse_match(c, d->b, expr, d->a, killed, nkilled, from, to);
@@ -398,8 +399,8 @@ VPRIV bool em_block_value_reuse(codegen_context *e, const node *block,
             break;
         if (em_decl_reuse_values(e, prev, consumer, killed, nkilled, from,
                                  to)) {
-            for (uint32_t j = 0; j < nkilled; j++)
-                if (!em_value_local_assignment(e, writes[j]))
+            for (auto entry : vspan(writes, nkilled))
+                if (!em_value_local_assignment(e, entry))
                     return false;
             return true;
         }

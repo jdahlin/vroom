@@ -1,6 +1,7 @@
 /* vcc front end: types: interning, predicates, compatibility (C11 6.2.7) */
 #include "frontend/vector-layout.h"
 #include "cc-internal.h"
+#include "common/span.h"
 
 const cc_basic_type_layout cc_basic_types[AST_TYPE_POINTER] = {
     [AST_TYPE_VOID] = {1, 1},
@@ -153,8 +154,8 @@ CC_PRIVATE uint32_t cc_type_intern(cc *c, const ctype *t)
                              c, ncap * sizeof(uint32_t)));
 
                 memset(nh, 0, ncap * sizeof(uint32_t));
-                for (uint32_t j = 0; j < c->tyhcap; j++) {
-                    uint32_t x = c->tyhash[j], k;
+                for (auto entry : vspan(c->tyhash, c->tyhcap)) {
+                    uint32_t x = entry, k;
 
                     if (!x)
                         continue;
@@ -298,8 +299,8 @@ CC_PRIVATE uint32_t cc_type_function_hash(ast_qualified_type ret,
 {
     uint32_t h = (ret * 0x9E3779B1u) ^ (n * 0x85EBCA77u) ^ (uint32_t)flags;
 
-    for (uint32_t i = 0; i < n; i++)
-        h = (h ^ par[i]) * 0x01000193u;
+    for (auto type : vspan(par, n))
+        h = (h ^ type) * 0x01000193u;
     return h ^ (h >> 15);
 }
 
@@ -366,8 +367,8 @@ CC_PRIVATE ast_qualified_type cc_type_function(cc *c, ast_qualified_type ret,
                              c, ncap * sizeof(uint32_t)));
 
                 memset(nh, 0, ncap * sizeof(uint32_t));
-                for (uint32_t j = 0; j < c->fnhcap; j++) {
-                    uint32_t x = c->fnhash[j], k;
+                for (auto entry : vspan(c->fnhash, c->fnhcap)) {
+                    uint32_t x = entry, k;
                     const ctype *f = &c->ty[x];
 
                     if (!x)
@@ -703,8 +704,8 @@ static bool cc_type_is_compatible_parameter(cc *c, ast_qualified_type a,
     if (x->kind != AST_TYPE_UNION || !(x->flags & AST_TYPE_FLAG_TRANSPARENT))
         return false;
     const tag *r = &c->tags[x->aux];
-    for (uint32_t i = 0; i < r->nfield; i++)
-        if (cc_type_is_compatible(c, r->f[i].ty, b))
+    for (const auto &entry : vspan(r->f, r->nfield))
+        if (cc_type_is_compatible(c, entry.ty, b))
             return true;
     return false;
 }

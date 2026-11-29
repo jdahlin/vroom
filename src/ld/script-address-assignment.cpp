@@ -2,6 +2,7 @@
 
 #include "common/literal.h"
 #include "ld-internal.h"
+#include "common/span.h"
 
 /* ================= script symbols and address assignment ================= */
 
@@ -117,16 +118,16 @@ VPRIV bool ld_output_section_offsets_assign(struct ld_context *ctx, uint32_t oi,
             ld_value_align_up(ctx->layout.dot, os->address_alignment);
     bool changed = os->address != ctx->layout.dot;
     os->address = ctx->layout.dot;
-    for (uint32_t c = 0; c < os->commands.n; c++) {
-        ld_command *cm = &os->commands.v[c];
+    for (auto &command : vspan(os->commands.v, os->commands.n)) {
+        ld_command *cm = &command;
         if (cm->kind == LD_COMMAND_ASSIGNMENT) {
             *symchg |= ld_script_symbol_assign(ctx, cm->assignment, true);
             continue;
         }
         ld_input_section_description *d =
             &ctx->script.input_descriptions.v[cm->index];
-        for (uint32_t k = 0; k < d->sections.n; k++) {
-            ld_input_section *is = &ctx->inputs.sections.v[d->sections.v[k]];
+        for (auto entry : vspan(d->sections.v, d->sections.n)) {
+            ld_input_section *is = &ctx->inputs.sections.v[entry];
             ctx->layout.dot = ld_value_align_up(ctx->layout.dot, is->alignment);
             is->offset = ctx->layout.dot - os->address;
             ctx->layout.dot += is->size;
@@ -208,8 +209,8 @@ VPRIV void ld_symbol_assignments_process(struct ld_context *ctx)
             continue;
         }
         ld_output_section *os = &ctx->script.sections.v[c->index];
-        for (uint32_t k = 0; k < os->commands.n; k++)
-            if (os->commands.v[k].kind == LD_COMMAND_ASSIGNMENT)
-                ld_script_symbol_add(ctx, os->commands.v[k].assignment);
+        for (const auto &command : vspan(os->commands.v, os->commands.n))
+            if (command.kind == LD_COMMAND_ASSIGNMENT)
+                ld_script_symbol_add(ctx, command.assignment);
     }
 }

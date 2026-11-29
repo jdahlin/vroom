@@ -2,6 +2,7 @@
 
 #include "common/literal.h"
 #include "ld-internal.h"
+#include "common/span.h"
 
 /* ---------------- .eh_frame (lld's EhFrameSection) ---------------- */
 
@@ -198,8 +199,8 @@ VPRIV void ld_eh_frame_merge(struct ld_context *ctx)
         uint32_t ncie = 0, capc = 0;
         VVEC(uint32_t) rest = {0};
 
-        for (uint32_t k = 0; k < id->sections.n; k++) {
-            uint32_t si = id->sections.v[k];
+        for (auto entry : vspan(id->sections.v, id->sections.n)) {
+            uint32_t si = entry;
 
             if (!ld_eh_frame_is_input(ctx, &ctx->inputs.sections.v[si])) {
                 VVEC_PUSH(rest, si, ld_region_alloc);
@@ -215,27 +216,27 @@ VPRIV void ld_eh_frame_merge(struct ld_context *ctx)
             const ld_object *o =
                 ctx->inputs.objects.v[ctx->inputs.sections.v[si].object];
 
-            for (uint32_t r = 0; r < nrec; r++) {
-                if (rec[r].is_cie)
+            for (const auto &record : vspan(rec, nrec)) {
+                if (record.is_cie)
                     continue;
                 const ld_input_section *is = &ctx->inputs.sections.v[si];
 
-                if (rec[r].first_relocation == rec[r].end_relocation ||
+                if (record.first_relocation == record.end_relocation ||
                     !ld_eh_frame_piece_is_live(
                         ctx,
                         ld_relocation_symbol_input_section(
                             ctx, o,
-                            is->rela[rec[r].first_relocation].r_info >> 32)))
+                            is->rela[record.first_relocation].r_info >> 32)))
                     continue; /* lld: an FDE without a live target */
                 const ld_eh_frame_record *ce = NULL;
 
-                for (uint32_t q = 0; q < nrec; q++)
-                    if (rec[q].is_cie && rec[q].offset == rec[r].cie_offset)
-                        ce = &rec[q];
+                for (const auto &item : vspan(rec, nrec))
+                    if (item.is_cie && item.offset == record.cie_offset)
+                        ce = &item;
                 if (!ce) {
                     ld_error_report(
                         ctx, "%s:(.eh_frame+0x%x): invalid CIE reference",
-                        o->path, rec[r].offset);
+                        o->path, record.offset);
                     continue;
                 }
                 uint32_t c = 0;
@@ -251,7 +252,7 @@ VPRIV void ld_eh_frame_merge(struct ld_context *ctx)
                     cies[ncie++] =
                         VCC_LITERAL(struct Cie, .sec = si, .rec = *ce);
                 }
-                uint32_t p = ld_eh_frame_record_section_make(ctx, si, &rec[r]);
+                uint32_t p = ld_eh_frame_record_section_make(ctx, si, &record);
 
                 VVEC_PUSH(cies[c].fdes, p, ld_region_alloc);
             }

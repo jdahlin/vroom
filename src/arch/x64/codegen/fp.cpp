@@ -3,6 +3,7 @@
  * in 16-byte frame slots (the walker holds their addresses, as for records). */
 #include "common/literal.h"
 #include "x64-internal.h"
+#include "common/span.h"
 
 VPRIV bool x64_ldmem(void)
 {
@@ -349,8 +350,8 @@ static codegen_value x64_tfcall(codegen_context *e, int fn, const tfarg *a,
                 x64_record_emit_memory(e, X64_OP_ST, 8, a[k].r, &d, false);
             }
         }
-        for (int k = 0; k < n; k++)
-            x64_tfree(e, a[k].r);
+        for (auto &entry : vspan(a, n))
+            x64_tfree(e, entry.r);
         out = x64_tmpslot(e, 16);
         x64w_helper(e, fn, in, ty, n, out.offset,
                     codegen_type_primitive(kinds[rk]));
@@ -361,18 +362,19 @@ static codegen_value x64_tfcall(codegen_context *e, int fn, const tfarg *a,
                                false);
         return x64_vr(res);
     }
-    for (int k = 0; k < n; k++)
+    for (auto &entry : vspan(a, n))
         x64_tfree(
             e,
-            a[k].r); /* (the values stay in their registers until loaded below) */
+            entry
+                .r); /* (the values stay in their registers until loaded below) */
     saved = X->temporaries_in_use & X64_TEMPORARIES,
     fsaved = X->temporaries_in_use & X64_FLOAT_TEMPORARIES;
     if (rk == TQ || rk == TX || rk == TW)
         out = x64_tmpslot(e, 16);
     e->has_calls = true;
     x64_temporaries_save(e, saved, fsaved);
-    for (int k = 0; k < n; k++)
-        stk += a[k].k == TX ? 16 : 0;
+    for (auto &entry : vspan(a, n))
+        stk += entry.k == TX ? 16 : 0;
     pad = X->outstanding_pushes & 1 ? 8 : 0;
     if (pad + stk)
         x64_record_emit(e, X64_OP_ADJSP)->immediate = -(pad + stk);

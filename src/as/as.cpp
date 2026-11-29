@@ -6,6 +6,7 @@
 #include "as-internal.h"
 #include <ctype.h>
 #include <stdbool.h>
+#include "common/span.h"
 
 VPRIV as_text as_text_duplicate(as_context *a, const char *s, size_t n)
 {
@@ -281,8 +282,8 @@ static int as_label_define(as_context *a, const char *s, size_t n)
 {
     if (as_char_is_digit((unsigned char)s[0])) {
         uint32_t num = 0;
-        for (size_t i = 0; i < n; i++)
-            num = num * 10 + (uint32_t)(s[i] - '0');
+        for (auto entry : vspan(s, n))
+            num = num * 10 + (uint32_t)(entry - '0');
         as_numeric_label *nl = as_numeric_label_find(a, num);
         uint32_t y = nl->forward ? nl->forward : as_symbol_temporary(a);
         nl->forward = 0;
@@ -358,10 +359,12 @@ static int as_symbol_assign(as_context *a, as_text n, const char *p,
                 return 0;
             }
         }
-        for (uint32_t i = 0; i < a->register_alias_count;
-             i++) /* (redefined as a value: no longer an alias) */
-            if (a->register_aliases[i].sym == y)
-                a->register_aliases[i].reg[0] = 0;
+        for (
+            auto &register_aliase : vspan(
+                a->register_aliases,
+                a->register_alias_count)) /* (redefined as a value: no longer an alias) */
+            if (register_aliase.sym == y)
+                register_aliase.reg[0] = 0;
     }
     if (as_expression_value_parse(a, &p, e, &v))
         return -1;
@@ -915,8 +918,8 @@ static int as_statement_assemble(as_context *a, const char *p, const char *e)
             break;
         if (q < e && *q == ':') {
             int numeric = 1;
-            for (uint32_t i = 0; i < w.length; i++)
-                if (!as_char_is_digit((unsigned char)w.text[i]))
+            for (auto entry : vspan(w.text, w.length))
+                if (!as_char_is_digit((unsigned char)entry))
                     numeric = 0;
             if (!numeric && as_char_is_digit((unsigned char)w.text[0]))
                 break;

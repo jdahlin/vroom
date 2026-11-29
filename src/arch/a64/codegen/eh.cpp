@@ -12,6 +12,7 @@
  * entered from outside the function's branches.
  */
 #include "../../../codegen/codegen-internal.h"
+#include "common/span.h"
 
 /* a function's state, at its start (emit_function1, and again on a retry) */
 VPRIV void a64_eh_function_begin(codegen_context *e)
@@ -217,9 +218,9 @@ VPRIV void a64_eh_pads(codegen_context *e)
 
     if (!e->eh_function || !n)
         return;
-    for (uint32_t k = 0; k < e->eh_site_count; k++)
-        for (uint32_t m = e->eh_sites[k].node;
-             m && m <= n && !e->eh_nodes[m].pad; m = e->eh_nodes[m].parent)
+    for (const auto &eh_site : vspan(e->eh_sites, e->eh_site_count))
+        for (uint32_t m = eh_site.node; m && m <= n && !e->eh_nodes[m].pad;
+             m = e->eh_nodes[m].parent)
             e->eh_nodes[m].pad = 1, any = true; /* (needed: its label below) */
     if (!any)
         return;
@@ -298,10 +299,9 @@ static uint8_t *a64_eh_labels_present(const codegen_context *e)
 {
     uint8_t *seen = (uint8_t *)calloc(e->label_count + 1, 1);
 
-    for (uint32_t k = 0; k < e->record_count; k++)
-        if (e->records[k].opcode == A64_OP_LABEL &&
-            e->records[k].label <= e->label_count)
-            seen[e->records[k].label] = 1;
+    for (const auto &entry : vspan(e->records, e->record_count))
+        if (entry.opcode == A64_OP_LABEL && entry.label <= e->label_count)
+            seen[entry.label] = 1;
     return seen;
 }
 

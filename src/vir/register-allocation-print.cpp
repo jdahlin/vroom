@@ -8,6 +8,7 @@
  */
 #include "vir-internal.h"
 #include "vir/register-allocation.h"
+#include "common/span.h"
 
 void vir_alloc_register_name(char *o, uint32_t r)
 {
@@ -100,9 +101,8 @@ void vir_alloc_print(vbuffer *b, const vir_unit *u, vir_function *f,
     d.names = (uint32_t *)(malloc((size_t)f->insn_count * 4 + 4));
     if (!d.names)
         abort();
-    for (uint32_t k = 0; k < f->block_count; k++)
-        for (uint32_t i = f->blocks[k].first;
-             i < f->blocks[k].first + f->blocks[k].insn_count; i++)
+    for (const auto &block : vspan(f->blocks, f->block_count))
+        for (uint32_t i = block.first; i < block.first + block.insn_count; i++)
             if (f->insns[i].type != VIR_TYPE_VOID)
                 d.names[i] = nv++;
     vir_print_function(&t, u, f);
@@ -229,8 +229,8 @@ void vir_alloc_print(vbuffer *b, const vir_unit *u, vir_function *f,
         vbuffer_string_append(b, "\n");
         i = j + 1;
     }
-    for (uint32_t x = 0; x < o->edge_count; x++) {
-        const vir_alloc_edge *g = &o->edge[x];
+    for (const auto &edge : vspan(o->edge, o->edge_count)) {
+        const vir_alloc_edge *g = &edge;
 
         vbuffer_format_append(b, "; edge b%u.%u -> b%u:", g->from,
                               g->successor_index, g->to);

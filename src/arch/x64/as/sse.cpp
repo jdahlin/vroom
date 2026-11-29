@@ -8,6 +8,7 @@
  * bytes equal LLVM MC's (bench/vas-enc.py); a bad operand shape fails the assembly through
  * as_error_report. */
 #include "x64as.h"
+#include "common/span.h"
 
 VPRIV int x64_i_sse(as_context *a, char *mn, XOp *o, int nops)
 {
@@ -83,9 +84,9 @@ VPRIV int x64_i_sse(as_context *a, char *mn, XOp *o, int nops)
             if (nops == 2)
                 for (auto entry : mv)
                     if (!strcmp(mn, entry.n)) {
-                        for (int k = 0; k < 2; k++)
-                            if (o[k].kind == XK_EXPR)
-                                o[k].kind = XK_MEM;
+                        for (auto &xop : vspan(o, 2))
+                            if (xop.kind == XK_EXPR)
+                                xop.kind = XK_MEM;
                         if (o[1].kind == XK_REG && o[1].cls == XR_XMM &&
                             !(o[0].kind == XK_REG && entry.ld == 0x28 && 0))
                             return x64_sse(a, entry.pfx, entry.ld, 0, o[1].reg,
@@ -101,9 +102,9 @@ VPRIV int x64_i_sse(as_context *a, char *mn, XOp *o, int nops)
              (o[1].kind == XK_REG && o[1].cls == XR_XMM))) {
             int w = mn[3] == 'q';
 
-            for (int k = 0; k < 2; k++)
-                if (o[k].kind == XK_EXPR)
-                    o[k].kind = XK_MEM;
+            for (auto &xop : vspan(o, 2))
+                if (xop.kind == XK_EXPR)
+                    xop.kind = XK_MEM;
             if (o[1].kind == XK_REG && o[1].cls == XR_XMM &&
                 o[0].kind == XK_REG && o[0].cls == XR_XMM)
                 return x64_sse(a, 0xf3, 0x7e, 0, o[1].reg,
@@ -134,9 +135,9 @@ VPRIV int x64_i_sse(as_context *a, char *mn, XOp *o, int nops)
                     w = !strncmp(t, "cvtsi", 5) ? opsize(&o[0]) == 8
                                                 : opsize(&o[1]) == 8;
                 }
-                for (int k = 0; k < 2; k++)
-                    if (o[k].kind == XK_EXPR)
-                        o[k].kind = XK_MEM;
+                for (auto &xop : vspan(o, 2))
+                    if (xop.kind == XK_EXPR)
+                        xop.kind = XK_MEM;
                 if (!strcmp(t, "cvtsi2sd") || !strcmp(t, "cvtsi2ss"))
                     return x64_sse(a, t[7] == 'd' ? 0xf2 : 0xf3, 0x2a, w,
                                    o[1].reg, &o[0]);
@@ -575,9 +576,9 @@ VPRIV int x64_i_ssepk(as_context *a, char *mn, XOp *o, int nops)
             if (nops == 2)
                 for (auto entry : lh)
                     if (!strcmp(mn, entry.n)) {
-                        for (int k = 0; k < 2; k++)
-                            if (o[k].kind == XK_EXPR)
-                                o[k].kind = XK_MEM;
+                        for (auto &xop : vspan(o, 2))
+                            if (xop.kind == XK_EXPR)
+                                xop.kind = XK_MEM;
                         if (o[1].kind == XK_REG && o[1].cls == XR_XMM)
                             return x64_sse(a, entry.pfx, entry.ld, 0, o[1].reg,
                                            &o[0]);

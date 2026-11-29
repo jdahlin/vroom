@@ -1,6 +1,7 @@
 /* vcc front end: the errors and warnings of implicit conversions, in clang's words */
 #include "common/literal.h"
 #include "cc-internal.h"
+#include "common/span.h"
 
 static void cc_conversion_parameter_note(cc *c);
 
@@ -409,8 +410,8 @@ static void cc_conversion_float_format(char *o, double v, int prec)
             k += sprintf(o + k, "E%c%d", msd >= 0 ? '+' : '-',
                          msd < 0 ? -msd : msd);
         } else if (exp >= 0) {
-            for (int i = 0; i < nd; i++)
-                o[k++] = dg[i];
+            for (auto entry : vspan(dg, nd))
+                o[k++] = entry;
             for (int i = 0; i < exp; i++)
                 o[k++] = '0';
         } else if (nd + exp > 0) {
@@ -423,8 +424,8 @@ static void cc_conversion_float_format(char *o, double v, int prec)
             o[k++] = '0', o[k++] = '.';
             for (int i = 0; i < -(nd + exp); i++)
                 o[k++] = '0';
-            for (int i = 0; i < nd; i++)
-                o[k++] = dg[i];
+            for (auto entry : vspan(dg, nd))
+                o[k++] = entry;
         }
     }
     o[k] = 0;

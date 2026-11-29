@@ -8,6 +8,7 @@
  */
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "common/span.h"
 
 namespace cplusplus
 {
@@ -1031,12 +1032,12 @@ type_index semantic_analysis::dependent_written_type(
     auto hashed = [&](uint64_t length, const written_binding *b,
                       uint32_t count) {
         uint64_t h = mix(length, count);
-        for (uint32_t i = 0; i < count; i++) {
-            h = mix(h, static_cast<uint64_t>(b[i].identifier) << 32 |
-                           b[i].type.bits);
-            h = mix(h, static_cast<uint64_t>(b[i].element) << 32 |
-                           b[i].pack_position);
-            h = mix(h, b[i].placeholder.index());
+        for (auto &binding : vspan(b, count)) {
+            h = mix(h, static_cast<uint64_t>(binding.identifier) << 32 |
+                           binding.type.bits);
+            h = mix(h, static_cast<uint64_t>(binding.element) << 32 |
+                           binding.pack_position);
+            h = mix(h, binding.placeholder.index());
         }
         return static_cast<size_t>(h >> 48);
     };

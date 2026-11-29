@@ -1,6 +1,7 @@
 /* Segments declared by the script's PHDRS command. */
 
 #include "ld-internal.h"
+#include "common/span.h"
 
 /* PHDRS: segments from the script, sections assigned by their :phdr lists */
 VPRIV void ld_script_program_headers_create(struct ld_context *ctx)
@@ -34,14 +35,14 @@ VPRIV void ld_script_program_headers_create(struct ld_context *ctx)
         if (!ncur)
             ld_error_report(
                 ctx, "section %s is not assigned to a PHDRS segment", os->name);
-        for (uint32_t k = 0; k < ncur; k++) {
+        for (auto entry : vspan(cur, ncur)) {
             uint32_t p = 0;
             while (p < ctx->script.segments.n &&
-                   strcmp(ctx->script.segments.v[p].name, cur[k]))
+                   strcmp(ctx->script.segments.v[p].name, entry))
                 p++;
             if (p == ctx->script.segments.n) {
                 ld_error_report(
-                    ctx, "section header '%s' is not listed in PHDRS", cur[k]);
+                    ctx, "section header '%s' is not listed in PHDRS", entry);
                 continue;
             }
             ld_segment_section_add(ctx, (int)p, oi);

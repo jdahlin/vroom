@@ -3,6 +3,7 @@
 #include "../walk/proto.h"
 #include "preir.h"
 #include "simplify.h"
+#include "common/span.h"
 
 /* ---------------- sealing and emission ---------------- */
 
@@ -94,8 +95,8 @@ VPRIV void virbuild_block_order_compute(codegen_context *e)
     stk = V->block_map, it = V->block_map + V->block_count + 1;
     VIRBUILD_ARRAY_GROW(V->block_order, 0, V->block_order_capacity,
                         V->block_count + 1);
-    for (uint32_t b = 0; b < V->block_count; b++)
-        V->blocks[b].is_reachable = 0;
+    for (auto &block : vspan(V->blocks, V->block_count))
+        block.is_reachable = 0;
     V->blocks[0].is_reachable = 1;
     stk[sp] = 0, it[sp++] = 0;
     while (sp) {
@@ -128,8 +129,8 @@ VPRIV void virbuild_block_predecessors_compute(codegen_context *e)
 {
     virbuild_context *V = e->vir_builder;
 
-    for (uint32_t b = 0; b < V->block_count; b++)
-        V->blocks[b].predecessor_count = 0;
+    for (auto &block : vspan(V->blocks, V->block_count))
+        block.predecessor_count = 0;
     V->predecessor_count = 0;
     /* count (with repeats), then fill and drop repeats */
     for (uint32_t i = 0; i < V->block_order_count; i++) {
@@ -140,10 +141,10 @@ VPRIV void virbuild_block_predecessors_compute(codegen_context *e)
             V->blocks[*virbuild_block_successor_pointer(V, b, k)]
                 .predecessor_count++;
     }
-    for (uint32_t b = 0; b < V->block_count; b++) {
-        V->blocks[b].predecessor_first = V->predecessor_count;
-        V->predecessor_count += V->blocks[b].predecessor_count;
-        V->blocks[b].predecessor_count = 0;
+    for (auto &block : vspan(V->blocks, V->block_count)) {
+        block.predecessor_first = V->predecessor_count;
+        V->predecessor_count += block.predecessor_count;
+        block.predecessor_count = 0;
     }
     VIRBUILD_ARRAY_GROW(V->predecessors, 0, V->predecessor_capacity,
                         V->predecessor_count + 1);
@@ -318,8 +319,8 @@ VPRIV void virbuild_critical_edges_split(codegen_context *e)
                 next[tail[b]] = j;
             tail[b] = j;
         }
-        for (uint32_t i = 0; i < n0; i++) {
-            uint32_t b = V->block_order[i];
+        for (auto entry : vspan(V->block_order, n0)) {
+            uint32_t b = entry;
 
             o[m++] = b;
             for (uint32_t j = head[b]; j != VIRBUILD_BLOCK_NONE; j = next[j])
@@ -357,8 +358,8 @@ VPRIV bool virbuild_straight_blocks_join(codegen_context *e)
     bool changed = false;
 
     /* a label's address names a block */
-    for (uint32_t i = 0; i < V->insn_count; i++)
-        if (V->insns[i].insn.op == VIR_OP_LABELADDR)
+    for (const auto &insn : vspan(V->insns, V->insn_count))
+        if (insn.insn.op == VIR_OP_LABELADDR)
             return false;
     for (uint32_t i = 0; i < V->block_order_count; i++) {
         uint32_t b = V->block_order[i];
@@ -400,9 +401,9 @@ VPRIV bool virbuild_straight_blocks_join(codegen_context *e)
     }
     if (!changed)
         return false;
-    for (uint32_t i = 0; i < V->block_order_count; i++)
-        if (V->blocks[V->block_order[i]].is_reachable)
-            V->block_order[n++] = V->block_order[i];
+    for (auto entry : vspan(V->block_order, V->block_order_count))
+        if (V->blocks[entry].is_reachable)
+            V->block_order[n++] = entry;
     V->block_order_count = n;
     return true;
 }

@@ -16,6 +16,7 @@
 #include "common/literal.h"
 #include "vir-internal.h"
 #include "vir/register-allocation.h"
+#include "common/span.h"
 
 #define VIR_ALLOC_KILL 0x80000000u
 #define VIR_ALLOC_HINT_REGISTER                                                \
@@ -1329,11 +1330,10 @@ static void vir_alloc_moves_sequence(vir_allocator *a, uint32_t n,
                 continue;
             d = vir_alloc_location_index(pm[i].dst);
             held = pm[i].value;
-            for (uint32_t j = 0; j < n; j++)
-                if (pm[j].kind != 0xff &&
-                    pm[j].kind != VIR_EDIT_REMATERIALIZE &&
-                    vir_alloc_location_index(pm[j].src) == d) {
-                    held = pm[j].value; /* what d holds */
+            for (const auto &move : vspan(pm, n))
+                if (move.kind != 0xff && move.kind != VIR_EDIT_REMATERIALIZE &&
+                    vir_alloc_location_index(move.src) == d) {
+                    held = move.value; /* what d holds */
                     break;
                 }
             c = vir_alloc_value_class(a->function, held);
@@ -2072,10 +2072,10 @@ static bool vir_alloc_insn_assign(vir_allocator *a, uint32_t b, uint32_t i,
                 : 0;
     }
     if (in->op == VIR_OP_BR) {
-        for (uint32_t j = 0; j < n; j++)
+        for (auto entry : vspan(ops, n))
             ax.opr[a->operand_register_count++] =
-                vir_alloc_value_is_in_register(a, ops[j]) ? ax.reg[ops[j]]
-                                                          : VIR_REGISTER_NONE;
+                vir_alloc_value_is_in_register(a, entry) ? ax.reg[entry]
+                                                         : VIR_REGISTER_NONE;
         vir_alloc_state_save(a, ax.end_off, ax.end_n, b);
         return true;
     }
@@ -2207,8 +2207,8 @@ static bool vir_alloc_insn_assign(vir_allocator *a, uint32_t b, uint32_t i,
             byte[j] = (uint8_t)r;
         }
     }
-    for (uint32_t j = 0; j < n; j++)
-        ax.opr[a->operand_register_count++] = byte[j];
+    for (auto entry : vspan(byte, n))
+        ax.opr[a->operand_register_count++] = entry;
     if (term) {
         /* A dead operand or fixed-register copy in a clobbered register needs
 		 * no preservation. The physical input remains readable until dispatch. */
@@ -2475,8 +2475,8 @@ static uint32_t vir_alloc_save_point_find(vir_allocator *a,
             n = vir_alloc_insn_operands(a, i);
             if (a->failed)
                 return VIR_BLOCK_NONE;
-            for (uint32_t j = 0; j < n; j++)
-                need |= f->insns[a->operands[j]].op == VIR_OP_SLOTADDR;
+            for (auto operand : vspan(a->operands, n))
+                need |= f->insns[operand].op == VIR_OP_SLOTADDR;
         }
         if (need)
             s = s == VIR_BLOCK_NONE ? b : vir_alloc_dominator_common(f, s, b);

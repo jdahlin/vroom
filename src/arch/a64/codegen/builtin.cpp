@@ -1,6 +1,7 @@
 /* vcc code generator: builtins */
 #include "common/literal.h"
 #include "../../../codegen/codegen-internal.h"
+#include "common/span.h"
 
 /* ---------------- builtins ---------------- */
 
@@ -1094,8 +1095,8 @@ VPRIV codegen_value gen_builtin(codegen_context *e, uint32_t n)
     case CC_BUILTIN_ASSUME:
         return codegen_value_none();
     case CC_BUILTIN_ASSUME_SEPARATE_STORAGE:
-        for (uint32_t i = 0; i < 2; i++) {
-            codegen_value sep = gen(e, arg[i]);
+        for (auto entry : vspan(arg, 2)) {
+            codegen_value sep = gen(e, entry);
 
             val_free(e, &sep);
         }
@@ -1348,9 +1349,10 @@ VPRIV codegen_value gen_builtin(codegen_context *e, uint32_t n)
         return codegen_value_none();
     }
     case CC_BUILTIN_ATOMIC_LOCK_FREE: {
-        for (uint32_t i = 0; i < x->c;
-             i++) { /* (size, p); __c11_atomic_is_lock_free: (size) */
-            codegen_value a = gen(e, arg[i]);
+        for (auto entry :
+             vspan(arg,
+                   x->c)) { /* (size, p); __c11_atomic_is_lock_free: (size) */
+            codegen_value a = gen(e, entry);
 
             val_free(e, &a);
         }

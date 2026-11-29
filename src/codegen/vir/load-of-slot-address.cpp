@@ -10,6 +10,7 @@
 #include "../walk/proto.h"
 #include "preir.h"
 #include "simplify.h"
+#include "common/span.h"
 
 #define VIRBUILD_SLOT_LOAD_DEPTH 6
 #define VIRBUILD_SLOT_LOAD_LEAVES 8 /* loads one rewritten load may become */
@@ -189,8 +190,8 @@ static void virbuild_slot_load_sweep(codegen_context *e)
             VIRBUILD_FOR_EACH_OPERAND(
                 V, x, o, virbuild_slot_load_mark(V, live, stack, &n, *o));
     }
-    for (uint32_t i = 0; i < V->block_order_count; i++) {
-        virbuild_preir_block *k = &V->blocks[V->block_order[i]];
+    for (auto entry : vspan(V->block_order, V->block_order_count)) {
+        virbuild_preir_block *k = &V->blocks[entry];
 
         for (uint32_t p = k->first_parameter; p; p = V->insns[p].next)
             if (V->forward[p] == p && !live[p])

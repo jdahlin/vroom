@@ -40,6 +40,7 @@
 #include "preir.h"
 #include "simplify.h"
 #include "vectorize.h"
+#include "common/span.h"
 
 static bool virbuild_vectorize_reject(virbuild_vectorize_state *S,
                                       const char *why)
@@ -212,8 +213,8 @@ static bool virbuild_vectorize_insn_classify(virbuild_vectorize_state *S,
             allinv &= o[k]->kind == VIRBUILD_VECTORIZE_KIND_INV;
             no++;
         }
-    for (uint32_t k = 0; k < no; k++)
-        if (o[k]->kind == VIRBUILD_VECTORIZE_KIND_FOLD) {
+    for (auto entry : vspan(o, no))
+        if (entry->kind == VIRBUILD_VECTORIZE_KIND_FOLD) {
             if (!(vir_opcode_table[in.op].effects & VIR_EFFECT_P))
                 return virbuild_vectorize_reject(
                     S, "an ordered reduction used by an effect");
@@ -580,10 +581,10 @@ static bool virbuild_vectorize_insn_classify(virbuild_vectorize_state *S,
          in.op == VIR_OP_P2I || in.op == VIR_OP_PTRADD || in.op == VIR_OP_AND ||
          in.op == VIR_OP_OR || in.op == VIR_OP_XOR)) {
         bool ok = true;
-        for (uint32_t k = 0; k < no; k++)
-            ok &= virbuild_vectorize_info_is_lane(o[k]) ||
-                  o[k]->kind == VIRBUILD_VECTORIZE_KIND_W32 ||
-                  o[k]->kind == VIRBUILD_VECTORIZE_KIND_SCALAR;
+        for (auto entry : vspan(o, no))
+            ok &= virbuild_vectorize_info_is_lane(entry) ||
+                  entry->kind == VIRBUILD_VECTORIZE_KIND_W32 ||
+                  entry->kind == VIRBUILD_VECTORIZE_KIND_SCALAR;
         if (ok) {
             r.kind = VIRBUILD_VECTORIZE_KIND_SCALAR;
             if (in.op == VIR_OP_ADD || in.op == VIR_OP_PTRADD ||
@@ -625,8 +626,8 @@ done:
 static bool virbuild_vectorize_range_pair_add(virbuild_vectorize_state *S,
                                               uint32_t x, uint32_t y)
 {
-    for (uint32_t i = 0; i < S->nchk; i++)
-        if (S->chk[i].a == x && S->chk[i].b == y)
+    for (const auto &entry : vspan(S->chk, S->nchk))
+        if (entry.a == x && entry.b == y)
             return true;
     if (S->nchk == 8)
         return virbuild_vectorize_reject(
@@ -1044,9 +1045,9 @@ static uint32_t virbuild_vectorize_lane_recurrence_rebuild(
 {
     virbuild_context *V = S->context->vir_builder;
     v = virbuild_value_resolve(V, v);
-    for (uint32_t i = 0; i < S->nfold; i++)
-        if (v == S->fold[i].p)
-            return S->fold[i].cur;
+    for (const auto &entry : vspan(S->fold, S->nfold))
+        if (v == entry.p)
+            return entry.cur;
     if (virbuild_vectorize_info_get(S, v)->kind != VIRBUILD_VECTORIZE_KIND_FOLD)
         return virbuild_vectorize_lane_expression_rebuild(S, v, lane, budget);
     if (!*budget || V->insns[v].insn.op == VIR_OP_BPARAM)
@@ -1227,9 +1228,9 @@ static uint32_t virbuild_vectorize_vector_make(virbuild_vectorize_state *S,
             const virbuild_vectorize_info *addr =
                 virbuild_vectorize_info_get(S, virbuild_value_resolve(V, in.a));
             uint32_t pos = UINT32_MAX;
-            for (uint32_t k = 0; k < S->access_count; k++)
-                if (S->accesses[k].insn == v)
-                    pos = S->accesses[k].position;
+            for (const auto &entry : vspan(S->accesses, S->access_count))
+                if (entry.insn == v)
+                    pos = entry.position;
             if (pos == UINT32_MAX || (addr->step != (int64_t)S->esz &&
                                       addr->step != -(int64_t)S->esz))
                 return virbuild_vectorize_reject(S,
@@ -1292,9 +1293,9 @@ static uint32_t virbuild_vectorize_address_make(virbuild_vectorize_state *S,
     uint32_t a = virbuild_value_resolve(V, V->insns[q].insn.a), s;
 
     *rev = virbuild_vectorize_info_get(S, a)->step == -(int64_t)S->esz;
-    for (uint32_t i = 0; i < S->npin; i++)
-        if (S->pin[i].a == a)
-            return S->pin[i].par;
+    for (const auto &entry : vspan(S->pin, S->npin))
+        if (entry.a == a)
+            return entry.par;
     if (S->npin == 32)
         return virbuild_vectorize_reject(S, "too many addresses"), 0;
     if (!(s = virbuild_vectorize_scalar_make(S, a, VIRBUILD_VECTORIZE_MODE_T0)))
@@ -1778,8 +1779,8 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
     {
         bool st = S->reduction_count != 0, fold = S->nfold != 0;
 
-        for (uint32_t i = 0; i < S->access_count; i++)
-            st |= S->accesses[i].store;
+        for (const auto &entry : vspan(S->accesses, S->access_count))
+            st |= entry.store;
         if (!st && !fold)
             return virbuild_vectorize_reject(
                 S, "nothing to vectorize: no store and no sum");
@@ -2194,8 +2195,8 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
             return false;
         V->extra[V->insns[S->carry[i].par].insn.b + 1] = S->carry[i].last;
     }
-    for (uint32_t i = 0; i < S->nfold; i++)
-        S->fold[i].cur = S->fold[i].acc;
+    for (auto &entry : vspan(S->fold, S->nfold))
+        entry.cur = entry.acc;
     for (uint32_t lane = 0; lane < S->vf; lane++) {
         uint32_t nx[8];
         for (uint32_t i = 0; i < S->nfold; i++) {
@@ -2208,9 +2209,9 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
         for (uint32_t i = 0; i < S->nfold; i++)
             S->fold[i].cur = nx[i];
     }
-    for (uint32_t i = 0; i < S->nfold; i++) {
-        S->fold[i].last = S->fold[i].cur;
-        V->extra[V->insns[S->fold[i].acc].insn.b + 1] = S->fold[i].last;
+    for (auto &entry : vspan(S->fold, S->nfold)) {
+        entry.last = entry.cur;
+        V->extra[V->insns[entry.acc].insn.b + 1] = entry.last;
     }
     /* the inductions step four iterations; the counter */
     for (uint32_t i = 0; i < S->nind; i++) {
@@ -2225,9 +2226,9 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
             0);
         V->extra[V->insns[S->indb[i]].insn.b + 1] = S->indn[i];
     }
-    for (uint32_t i = 0; i < S->reduction_count; i++)
-        V->extra[V->insns[S->reductions[i].accumulator].insn.b + 1] =
-            S->reductions[i].accumulator_next;
+    for (const auto &reduction : vspan(S->reductions, S->reduction_count))
+        V->extra[V->insns[reduction.accumulator].insn.b + 1] =
+            reduction.accumulator_next;
     for (uint32_t i = 0; i < S->npin; i++)
         V->extra[V->insns[S->pin[i].par].insn.b + 1] =
             virbuild_vectorize_insn_append(
@@ -2271,12 +2272,12 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
                                                      VIR_OP_ADD, S->ity, 0,
                                                      init, fin, 0);
             }
-        for (uint32_t i = 0; i < S->ncarry; i++)
-            if (S->carry[i].p == p)
-                fin = S->carry[i].last;
-        for (uint32_t i = 0; i < S->nfold; i++)
-            if (S->fold[i].p == p)
-                fin = S->fold[i].last;
+        for (const auto &entry : vspan(S->carry, S->ncarry))
+            if (entry.p == p)
+                fin = entry.last;
+        for (const auto &entry : vspan(S->fold, S->nfold))
+            if (entry.p == p)
+                fin = entry.last;
         if (!fin || njp == 40)
             return virbuild_vectorize_reject(
                 S, "a parameter without a final value");
@@ -2393,15 +2394,15 @@ VPRIV void virbuild_function_vectorize(codegen_context *e)
     hs = (uint32_t *)(malloc(((size_t)n0 + 1) * sizeof *hs));
     if (!hs)
         return;
-    for (uint32_t i = 0; i < n0;
-         i++) /* (the candidates first: vectorizing adds blocks) */
-        if (V->blocks[V->block_order[i]].predecessor_count == 2 &&
-            V->blocks[V->block_order[i]].terminator &&
-            V->insns[V->blocks[V->block_order[i]].terminator].insn.op ==
-                VIR_OP_BRIF)
-            hs[nh++] = V->block_order[i];
-    for (uint32_t i = 0; i < nh; i++) {
-        uint32_t H = hs[i], t = V->blocks[H].terminator;
+    for (auto entry :
+         vspan(V->block_order,
+               n0)) /* (the candidates first: vectorizing adds blocks) */
+        if (V->blocks[entry].predecessor_count == 2 &&
+            V->blocks[entry].terminator &&
+            V->insns[V->blocks[entry].terminator].insn.op == VIR_OP_BRIF)
+            hs[nh++] = entry;
+    for (auto entry : vspan(hs, nh)) {
+        uint32_t H = entry, t = V->blocks[H].terminator;
         bool found = false, done;
 
         for (int arm = 0; arm < 2 && !found; arm++) {
@@ -2446,8 +2447,8 @@ VPRIV void virbuild_function_vectorize(codegen_context *e)
             if (!S.in_loop)
                 break;
         }
-        for (uint32_t k = 0; k < S.loop_block_count; k++)
-            S.in_loop[S.loop_blocks[k]] = 1;
+        for (auto loop_block : vspan(S.loop_blocks, S.loop_block_count))
+            S.in_loop[loop_block] = 1;
         if (on->vectorize && virbuild_byte_or_reduce(&S)) {
             if (e->unit->options->vir_aid.vectorize_report) {
                 const vident *id =
@@ -2457,8 +2458,8 @@ VPRIV void virbuild_function_vectorize(codegen_context *e)
                 fprintf(stderr, "vec: %.*s: loop b%u: vectorized byte OR\n",
                         (int)id->len, id->s, H);
             }
-            for (uint32_t k = 0; k < S.loop_block_count; k++)
-                S.in_loop[S.loop_blocks[k]] = 0;
+            for (auto loop_block : vspan(S.loop_blocks, S.loop_block_count))
+                S.in_loop[loop_block] = 0;
             continue;
         }
         done = on->vectorize && virbuild_vectorize_loop(&S);
@@ -2487,8 +2488,8 @@ VPRIV void virbuild_function_vectorize(codegen_context *e)
                     : S.why ? S.why
                             : "?");
         }
-        for (uint32_t k = 0; k < S.loop_block_count; k++)
-            S.in_loop[S.loop_blocks[k]] = 0;
+        for (auto loop_block : vspan(S.loop_blocks, S.loop_block_count))
+            S.in_loop[loop_block] = 0;
         for (uint32_t k = 0; k < S.touched_count; k++)
             S.infos[S.touched[k]] = VCC_LITERAL(virbuild_vectorize_info, 0);
         S.touched_count = 0;

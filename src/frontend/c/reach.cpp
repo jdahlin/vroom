@@ -1,5 +1,6 @@
 /* vcc front end: can a function body fall off its end (clang's CheckFallThrough, -Wreturn-type, -Winvalid-noreturn) */
 #include "cc-internal.h"
+#include "common/span.h"
 
 /*
  * Reachability over the statement tree, as clang's CFG sees it: constant
@@ -347,8 +348,8 @@ static bool cc_reach_statement(cc_reach_state *f, uint32_t n, bool in)
         const ast_asm_statement *a = &c->asms[x->a];
 
         if (in)
-            for (uint32_t i = 0; i < a->nlabel; i++)
-                cc_reach_label_mark(f, a->labels[i]);
+            for (auto entry : vspan(a->labels, a->nlabel))
+                cc_reach_label_mark(f, entry);
         return in;
     }
     default:

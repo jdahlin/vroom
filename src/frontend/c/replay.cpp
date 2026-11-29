@@ -35,6 +35,7 @@
 #include <stddef.h>
 
 #include "cc-internal.h"
+#include "common/span.h"
 
 #define VEC(AST_TYPE)                                                          \
     struct {                                                                   \
@@ -865,8 +866,8 @@ static const void *tc_intern(const char *b, uint32_t n)
     tcont *x;
     uint32_t j;
 
-    for (uint32_t i = 0; i < n; i++)
-        h = (h ^ (unsigned char)b[i]) * 0x100000001b3ull;
+    for (auto entry : vspan(b, n))
+        h = (h ^ (unsigned char)entry) * 0x100000001b3ull;
     j = (uint32_t)(h >> 40) & (TC_NB - 1);
     for (x = atomic_load_explicit(&tc_tab[j], memory_order_acquire); x;
          x = x->next)
@@ -920,13 +921,13 @@ static bool rs_add(struct drrec *r, uint64_t k)
         uint32_t ncap = r->hcap ? r->hcap * 2 : 1024;
         uint64_t *nh = (uint64_t *)(calloc(ncap, sizeof(uint64_t)));
 
-        for (uint32_t i = 0; i < r->hcap; i++)
-            if (r->hs[i]) {
-                uint32_t j = hmix(r->hs[i]) & (ncap - 1);
+        for (auto entry : vspan(r->hs, r->hcap))
+            if (entry) {
+                uint32_t j = hmix(entry) & (ncap - 1);
 
                 while (nh[j])
                     j = (j + 1) & (ncap - 1);
-                nh[j] = r->hs[i];
+                nh[j] = entry;
             }
         free(r->hs);
         r->hs = nh, r->hcap = ncap;
@@ -1098,10 +1099,10 @@ static void w_list(cc *c, uint32_t l, uint32_t n)
 /* the refs of an older record */
 static void w_refs(cc *c, const void *rec, const fd *f, int n)
 {
-    for (int i = 0; i < n; i++) {
-        uint64_t v = rd(rec, f[i]);
+    for (auto &entry : vspan(f, n)) {
+        uint64_t v = rd(rec, entry);
 
-        switch (f[i].kind) {
+        switch (entry.kind) {
         case K_SYM:
             w_sym(c, (uint32_t)v);
             break;
@@ -1277,8 +1278,8 @@ static void rt_insert(struct drrec *r, cc *c, uint32_t idx)
         uint32_t ncap = r->rcap * 2,
                  *nh = (uint32_t *)(calloc(ncap, sizeof(uint32_t)));
 
-        for (uint32_t j = 0; j < r->rcap; j++) {
-            uint32_t x = r->rt[j], k;
+        for (auto entry : vspan(r->rt, r->rcap)) {
+            uint32_t x = entry, k;
 
             if (!x)
                 continue;
@@ -1330,8 +1331,8 @@ static void rf_insert(struct drrec *r, cc *c, uint32_t idx)
         uint32_t ncap = r->rfcap * 2,
                  *nh = (uint32_t *)(calloc(ncap, sizeof(uint32_t)));
 
-        for (uint32_t j = 0; j < r->rfcap; j++) {
-            uint32_t x = r->rf[j], k;
+        for (auto entry : vspan(r->rf, r->rfcap)) {
+            uint32_t x = entry, k;
             const ctype *f = &c->ty[x];
 
             if (!x)
@@ -1673,19 +1674,19 @@ static uint64_t tr(trx *x, int k, uint64_t v64)
 /* a record's refs, in place */
 static void tr_rec(trx *x, void *rec, const fd *f, int n, uint32_t self)
 {
-    for (int i = 0; i < n; i++) {
-        if (f[i].kind == K_IMM)
+    for (auto &entry : vspan(f, n)) {
+        if (entry.kind == K_IMM)
             continue;
-        if (f[i].kind == K_SELF) {
+        if (entry.kind == K_SELF) {
             if (!x->check)
-                wr(rec, f[i], self);
+                wr(rec, entry, self);
             continue;
         }
         {
-            uint64_t v = tr(x, f[i].kind, rd(rec, f[i]));
+            uint64_t v = tr(x, entry.kind, rd(rec, entry));
 
             if (!x->check)
-                wr(rec, f[i], v);
+                wr(rec, entry, v);
         }
     }
 }
@@ -1885,8 +1886,8 @@ static inline bool rel_rec(const drent *e, relset *rl, uint32_t off,
 {
     bool ok = true;
 
-    for (int i = 0; i < n; i++)
-        ok &= rel_one(e, rl, off, f[i], rd(rec, f[i]));
+    for (auto &entry : vspan(f, n))
+        ok &= rel_one(e, rl, off, entry, rd(rec, entry));
     return ok;
 }
 
@@ -2023,8 +2024,8 @@ static void rel_apply(const trx *x, char *base, int a)
         }
     }
 
-    for (uint32_t i = 0; i < n; i++) {
-        const drrel *q = &rl[i];
+    for (auto &entry : vspan(rl, n)) {
+        const drrel *q = &entry;
         char *p = base + q->off;
         uint64_t v = rdz(p, q->size);
 
@@ -2275,9 +2276,9 @@ static void rec_close(cc *c, uint64_t endpos)
         if (w.mask)
             VPUSH(xa, w);
     }
-    for (uint32_t i = 0; i < r->wl.n; i++)
-        if (memcmp(&r->wv.v[r->wl.v[i].vo], &c->lists[r->wl.v[i].a],
-                   r->wl.v[i].n * sizeof(uint32_t)))
+    for (const auto &item : vspan(r->wl.v, r->wl.n))
+        if (memcmp(&r->wv.v[item.vo], &c->lists[item.a],
+                   item.n * sizeof(uint32_t)))
             fail |= 1u << F_LISTWRITE;
     if (dr_check) {
         for (uint32_t i = 1; i < r->s0; i++)
@@ -2635,8 +2636,8 @@ static void rec_close(cc *c, uint64_t endpos)
         if (c->tags[r->wt.v[i].a].nenum)
             MARK(c->tags[r->wt.v[i].a].enums, c->tags[r->wt.v[i].a].nenum,
                  K_SYM, true);
-    for (uint32_t i = 0; i < r->ws.n; i++) {
-        const sym *s = &c->syms[r->ws.v[i].a];
+    for (const auto &item : vspan(r->ws.v, r->ws.n)) {
+        const sym *s = &c->syms[item.a];
 
         if (s->psyms && s->psyms - 1 >= e->l0) {
             const ctype *t = &c->ty[AST_QUALIFIED_TYPE_INDEX(s->ty)];
@@ -2667,21 +2668,21 @@ static void rec_close(cc *c, uint64_t endpos)
     e->attr = (attrs *)(xdup(&c->attr[e->a0], (e->a1 - e->a0) * sizeof(attrs)));
 
     /* writes: the changed fields must map */
-    for (uint32_t i = 0; i < xs.n; i++) {
-        n = sym_fd(&xs.v[i].u.s, f);
+    for (auto &item : vspan(xs.v, xs.n)) {
+        n = sym_fd(&item.u.s, f);
         for (int k = 0; k < n; k++)
-            if (xs.v[i].mask & (1u << k))
+            if (item.mask & (1u << k))
                 tr(&x, f[k].kind == K_SHADOW ? K_BAD : f[k].kind,
-                   rd(&xs.v[i].u.s, f[k]));
+                   rd(&item.u.s, f[k]));
     }
-    for (uint32_t i = 0; i < xt.n; i++) {
-        tag *t = &xt.v[i].u.t;
+    for (auto &item : vspan(xt.v, xt.n)) {
+        tag *t = &item.u.t;
 
         n = tag_fd(t, f);
         for (int k = 0; k < n; k++)
-            if (xt.v[i].mask & (1u << k))
+            if (item.mask & (1u << k))
                 tr(&x, f[k].kind, rd(t, f[k]));
-        if (xt.v[i].mask & XF_F) {
+        if (item.mask & XF_F) {
             fd g[8];
             int m = field_fd(g);
             uint32_t at = heap_piece(&hp, c, heap0, t->f,
@@ -2699,18 +2700,18 @@ static void rec_close(cc *c, uint64_t endpos)
             t->f = (field *)(uintptr_t)at;
         }
     }
-    for (uint32_t i = 0; i < xy.n; i++) {
-        n = ty_fd(&xy.v[i].u.y, f);
+    for (auto &item : vspan(xy.v, xy.n)) {
+        n = ty_fd(&item.u.y, f);
         for (int k = 0; k < n; k++)
-            if (xy.v[i].mask & (1u << k))
+            if (item.mask & (1u << k))
                 tr(&x, f[k].kind == K_SELF ? K_BAD : f[k].kind,
-                   rd(&xy.v[i].u.y, f[k]));
+                   rd(&item.u.y, f[k]));
     }
-    for (uint32_t i = 0; i < xa.n; i++) {
+    for (auto &item : vspan(xa.v, xa.n)) {
         n = attr_fd(f);
         for (int k = 0; k < n; k++)
-            if (xa.v[i].mask & (1u << k))
-                tr(&x, f[k].kind, rd(&xa.v[i].u.r, f[k]));
+            if (item.mask & (1u << k))
+                tr(&x, f[k].kind, rd(&item.u.r, f[k]));
     }
     /* file-scope bindings: own syms only */
     {
@@ -2885,18 +2886,18 @@ static bool pair(un *u, int k, uint64_t a64, uint64_t b64);
 /* pair a record's references that tc_intern did not take as values (types not builtin, refs not 0) */
 static bool refs_rest(un *u, const void *a, const void *b, const fd *f, int n)
 {
-    for (int i = 0; i < n; i++) {
-        int k = f[i].kind;
+    for (auto &entry : vspan(f, n)) {
+        int k = entry.kind;
         uint64_t v;
 
         if (k == K_IMM || k == K_LOC || k == K_SHADOW)
             continue;
-        v = rd(a, f[i]);
+        v = rd(a, entry);
         if (k == K_TYPE   ? AST_QUALIFIED_TYPE_INDEX((uint32_t)v) < u->e->nty_bi
             : k == K_TIDX ? v < u->e->nty_bi
                           : !v)
             continue;
-        if (!pair(u, k, v, rd(b, f[i])))
+        if (!pair(u, k, v, rd(b, entry)))
             return false;
     }
     return true;
@@ -3060,9 +3061,9 @@ static int ty_vx(const ctype *t)
 
 static void vm_build(const fd *f, int n, uint64_t *m)
 {
-    for (int i = 0; i < n; i++)
-        if (f[i].kind == K_IMM)
-            memset((char *)m + f[i].off, 0xff, f[i].size);
+    for (auto &entry : vspan(f, n))
+        if (entry.kind == K_IMM)
+            memset((char *)m + entry.off, 0xff, entry.size);
 }
 
 static void vm_init(void)
@@ -3091,11 +3092,11 @@ static void vm_init(void)
             continue;
         n = ty_fd(&y, f);
         vm_build(f, n, vm_ty[v]);
-        for (int i = 0; i < n; i++)
-            if (f[i].kind != K_IMM && f[i].kind != K_LOC &&
-                f[i].kind != K_SHADOW && f[i].kind != K_PARAMS &&
-                f[i].kind != K_SELF)
-                ty_refs[v][nty_refs[v]++] = f[i];
+        for (const auto &entry : vspan(f, n))
+            if (entry.kind != K_IMM && entry.kind != K_LOC &&
+                entry.kind != K_SHADOW && entry.kind != K_PARAMS &&
+                entry.kind != K_SELF)
+                ty_refs[v][nty_refs[v]++] = entry;
     }
 }
 
@@ -3161,8 +3162,8 @@ static bool un_ty(un *u, const ctype *a, const ctype *b)
 
 static bool un_rec(un *u, const void *a, const void *b, const fd *f, int n)
 {
-    for (int i = 0; i < n; i++) {
-        if (!pair(u, f[i].kind, rd(a, f[i]), rd(b, f[i]))) {
+    for (auto &entry : vspan(f, n)) {
+        if (!pair(u, entry.kind, rd(a, entry), rd(b, entry))) {
             return false;
         }
     }
@@ -3258,16 +3259,16 @@ static bool validate(cc *c, const drent *e)
     r->uw.n = 0;
     r->tdone.n = 0;
     /* first the bindings themselves (bound or not, kind, flags): most variants that fail, fail here */
-    for (uint32_t i = 0; i < e->nrd; i++) {
-        const drread *d = &e->rd[i];
+    for (const auto &entry : vspan(e->rd, e->nrd)) {
+        const drread *d = &entry;
         uint32_t b = cc_scope_get(d->ns ? c->tdir : c->odir, d->id);
 
         if (!d->s != !b ||
             (b && (c->syms[b].kind != d->kind || c->syms[b].flags != d->flags)))
             return false;
     }
-    for (uint32_t i = 0; i < e->nrd; i++) {
-        const drread *d = &e->rd[i];
+    for (const auto &entry : vspan(e->rd, e->nrd)) {
+        const drread *d = &entry;
         uint32_t b = cc_scope_get(d->ns ? c->tdir : c->odir, d->id);
 
         if (!pair(&u, K_SYM, d->s, b))
@@ -3315,8 +3316,8 @@ static void apply(cc *c, const drent *e, uint32_t baseB)
 
     ensure(&r->tymap, &r->ctymap, e->y1 - e->y0 + 1, false);
     /* 1. the type log */
-    for (uint32_t i = 0; i < e->nops; i++) {
-        const drop *o = &e->ops[i];
+    for (const auto &entry : vspan(e->ops, e->nops)) {
+        const drop *o = &entry;
         uint32_t b;
 
         if (o->op == OP_NEW) {
@@ -3423,9 +3424,9 @@ static void apply(cc *c, const drent *e, uint32_t baseB)
         cstr *to = &c->strs[c->nstr];
 
         memcpy(to, e->strs, nr * sizeof(cstr));
-        for (uint32_t i = 0; i < nr; i++)
-            if (to[i].s)
-                to[i].s = x.heapB + ((uintptr_t)to[i].s - 1);
+        for (auto &entry : vspan(to, nr))
+            if (entry.s)
+                entry.s = x.heapB + ((uintptr_t)entry.s - 1);
     }
     {
         uint32_t na = e->a1 - e->a0;
@@ -3450,8 +3451,8 @@ static void apply(cc *c, const drent *e, uint32_t baseB)
     c->nipool += e->i1 - e->i0, c->nfpool += e->f1 - e->f0,
         c->nstr += e->r1 - e->r0, c->nattr += e->a1 - e->a0;
     /* 4. writes to older records: the fields the region changed */
-    for (uint32_t i = 0; i < e->nxs; i++) {
-        const xrec *w = &e->xs[i];
+    for (const auto &entry : vspan(e->xs, e->nxs)) {
+        const xrec *w = &entry;
         sym *b = &c->syms[r->slot[W_SYM][w->w] - 1];
 
         n = sym_fd(&w->u.s, f);
@@ -3459,8 +3460,8 @@ static void apply(cc *c, const drent *e, uint32_t baseB)
             if (w->mask & (1u << k))
                 wr(b, f[k], tr(&x, f[k].kind, rd(&w->u.s, f[k])));
     }
-    for (uint32_t i = 0; i < e->nxt; i++) {
-        const xrec *w = &e->xt[i];
+    for (const auto &entry : vspan(e->xt, e->nxt)) {
+        const xrec *w = &entry;
         tag *b = &c->tags[r->slot[W_TAG][w->w] - 1];
 
         tk_set(r, r->slot[W_TAG][w->w] - 1, NULL);
@@ -3472,8 +3473,8 @@ static void apply(cc *c, const drent *e, uint32_t baseB)
             b->f = w->u.t.f ? (field *)(x.heapB + ((uintptr_t)w->u.t.f - 1))
                             : NULL;
     }
-    for (uint32_t i = 0; i < e->nxy; i++) {
-        const xrec *w = &e->xy[i];
+    for (const auto &entry : vspan(e->xy, e->nxy)) {
+        const xrec *w = &entry;
         ctype *b = &c->ty[r->slot[W_TY][w->w] - 1];
 
         n = ty_fd(&w->u.y, f);
@@ -3481,8 +3482,8 @@ static void apply(cc *c, const drent *e, uint32_t baseB)
             if (w->mask & (1u << k))
                 wr(b, f[k], tr(&x, f[k].kind, rd(&w->u.y, f[k])));
     }
-    for (uint32_t i = 0; i < e->nxa; i++) {
-        const xrec *w = &e->xa[i];
+    for (const auto &entry : vspan(e->xa, e->nxa)) {
+        const xrec *w = &entry;
         attrs *b = &c->attr[r->slot[W_ATTR][w->w] - 1];
 
         n = attr_fd(f);
@@ -3491,12 +3492,12 @@ static void apply(cc *c, const drent *e, uint32_t baseB)
                 wr(b, f[k], tr(&x, f[k].kind, rd(&w->u.r, f[k])));
     }
     /* 5. file-scope bindings, toplevel, the last token */
-    for (uint32_t i = 0; i < e->nbind; i++)
-        cc_symbol_bind(c, (uint32_t)(e->bind[i] + x.ds));
-    for (uint32_t i = 0; i < e->ntl; i++)
-        c->toplevel[c->ntoplevel++] = (uint32_t)tr(&x, K_SYM, e->tl[i]);
-    for (uint32_t i = 0; i < e->nlz; i++)
-        c->lzf[c->nlzf++] = lz_tr(e, &e->lz[i], x.ds, x.dl, lb, c->nlzt);
+    for (auto entry : vspan(e->bind, e->nbind))
+        cc_symbol_bind(c, (uint32_t)(entry + x.ds));
+    for (auto entry : vspan(e->tl, e->ntl))
+        c->toplevel[c->ntoplevel++] = (uint32_t)tr(&x, K_SYM, entry);
+    for (const auto &function : vspan(e->lz, e->nlz))
+        c->lzf[c->nlzf++] = lz_tr(e, &function, x.ds, x.dl, lb, c->nlzt);
     if (e->nlz)
         cc_lazy_body_replayed(e->lz, e->nlz);
     c->prevloc = (uint32_t)tr(&x, K_LOC, e->prevloc);
@@ -3843,8 +3844,8 @@ CC_PRIVATE bool cc_replay_boundary(cc *c)
                 vs[j] = vs[j - 1], vh[j] = vh[j - 1];
             vs[j] = e, vh[j] = hv;
         }
-        for (uint32_t vi = 0; vi < nv; vi++) {
-            drent *e = vs[vi];
+        for (auto entry : vspan(vs, nv)) {
+            drent *e = entry;
 
             any = true;
             nvar++;
@@ -3929,12 +3930,12 @@ static void schema_check(void)
             : pass == 2 ? field_fd(f)
             : pass == 3 ? ty_fd(&y, f)
                         : attr_fd(f);
-        for (int i = 0; i < n; i++)
-            bad |= f[i].size > 8 || !f[i].size;
+        for (const auto &entry : vspan(f, n))
+            bad |= entry.size > 8 || !entry.size;
     }
     n = node_fd(&x, f);
-    for (int i = 0; i < n; i++)
-        bad |= f[i].size > 8 || !f[i].size;
+    for (const auto &entry : vspan(f, n))
+        bad |= entry.size > 8 || !entry.size;
     /* SYM_REFS, FIELD_REFS: sym_fd's and field_fd's non-value fields */
     for (int pass = 0; pass < 3; pass++) {
         fd want[24];

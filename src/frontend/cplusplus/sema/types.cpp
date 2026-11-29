@@ -11,6 +11,7 @@
 #include "../cplusplus-internal.h"
 #include "common/hash.h"
 #include "frontend/cplusplus/sema.h"
+#include "common/span.h"
 
 namespace cplusplus
 {
@@ -92,8 +93,8 @@ type_index types::intern(const type &t, const qualified_type *parameters)
     }
     type added = t;
     added.first_parameter = static_cast<uint32_t>(parameter_lists.size());
-    for (uint32_t k = 0; k < t.parameter_count; k++)
-        parameter_lists.append(parameters[k]);
+    for (auto &parameter : vspan(parameters, t.parameter_count))
+        parameter_lists.append(parameter);
     type_index index = type_index{static_cast<uint32_t>(records.size())};
     records.append(added);
     slots[i] = index;

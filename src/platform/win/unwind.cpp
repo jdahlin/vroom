@@ -20,6 +20,7 @@
  */
 #include "common/literal.h"
 #include "../../obj/objimpl.h"
+#include "common/span.h"
 
 #define SEH_NO_FRAME ".seh_ directive must appear within an active frame"
 
@@ -289,8 +290,8 @@ static void coff_seh_info(ElfObj *o, CoffSehFrame *f)
         flags |= 2 << 3;
     if (f->handles_except)
         flags |= 1 << 3;
-    for (uint32_t i = 0; i < f->count; i++)
-        count += coff_seh_slots(&codes[i]);
+    for (const auto &code : vspan(codes, f->count))
+        count += coff_seh_slots(&code);
     coff_seh_byte(o, frag, flags);
     if (f->prolog_end)
         coff_seh_offset(o, frag, f->prolog_end, f->begin);
@@ -389,8 +390,8 @@ VPRIV void coff_unwind_finish(ElfObj *o)
         elf_error(o, "Unfinished frame!");
         return;
     }
-    for (uint32_t i = 0; i < c->frame_count; i++) {
-        CoffSehFrame *f = &c->frames[i];
+    for (auto &frame : vspan(c->frames, c->frame_count)) {
+        CoffSehFrame *f = &frame;
         if (coff_seh_section_of(o, f->end) != f->section) {
             elf_error(o, "Cannot represent this expression (.seh_endproc in "
                          "another section than .seh_proc)");

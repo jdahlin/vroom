@@ -15,6 +15,7 @@
 #include "frontend/cplusplus/sema.h"
 #include "../template/declared-templates.h"
 #include "port/stack-guard.h"
+#include "common/span.h"
 
 namespace cplusplus
 {
@@ -750,11 +751,10 @@ semantic_analysis::instantiate_class(SyntaxRef at, template_ref class_template,
     bool incomplete_argument = false;
     bool defining_argument = false;
     if (!require_complete_class) {
-        for (uint32_t i = 0; i < count; i++) {
-            if (arguments[i].kind != template_argument::kind_t::type)
+        for (auto &argument : vspan(arguments, count)) {
+            if (argument.kind != template_argument::kind_t::type)
                 continue;
-            const struct type &arg =
-                type_table[arguments[i].type.unqualified()];
+            const struct type &arg = type_table[argument.type.unqualified()];
             if (arg.kind != type_kind::class_type ||
                 entity_table[arg.entity].kind != entity_kind::class_type ||
                 entity_table[arg.entity].details().size)
@@ -886,8 +886,8 @@ semantic_analysis::instantiate_class(SyntaxRef at, template_ref class_template,
     record.pattern = pattern;
     record.first_argument = static_cast<uint32_t>(template_arguments.size());
     record.argument_count = count;
-    for (uint32_t i = 0; i < count; i++)
-        template_arguments.append(arguments[i]);
+    for (auto &argument : vspan(arguments, count))
+        template_arguments.append(argument);
     record.first_deduced = static_cast<uint32_t>(template_arguments.size());
     for (const template_argument &a : deduced)
         template_arguments.append(a);

@@ -2,6 +2,7 @@
 
 #include "common/literal.h"
 #include "ld-internal.h"
+#include "common/span.h"
 
 VPRIV void ld_script_assignments_for_each(struct ld_context *ctx,
                                           void (*fn)(struct ld_context *,
@@ -14,9 +15,9 @@ VPRIV void ld_script_assignments_for_each(struct ld_context *ctx,
             continue;
         }
         ld_output_section *os = &ctx->script.sections.v[cm->index];
-        for (uint32_t k = 0; k < os->commands.n; k++)
-            if (os->commands.v[k].kind == LD_COMMAND_ASSIGNMENT)
-                fn(ctx, os->commands.v[k].assignment);
+        for (const auto &command : vspan(os->commands.v, os->commands.n))
+            if (command.kind == LD_COMMAND_ASSIGNMENT)
+                fn(ctx, command.assignment);
     }
 }
 
@@ -80,8 +81,8 @@ VPRIV void ld_script_symbols_declare(struct ld_context *ctx)
     }
     while (stack.n) {
         ld_provide *p = &ctx->script.provides.v[stack.v[--stack.n]];
-        for (uint32_t k = 0; k < p->references.n; k++) {
-            uint32_t g = p->references.v[k];
+        for (auto entry : vspan(p->references.v, p->references.n)) {
+            uint32_t g = entry;
             ld_script_symbol_insert(ctx, g);
             for (uint32_t j = 0; j < ctx->script.provides.n; j++) {
                 if (ctx->script.provides.v[j].symbol != g)

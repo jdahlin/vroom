@@ -24,6 +24,7 @@
  */
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "common/span.h"
 
 namespace cplusplus
 {
@@ -108,9 +109,9 @@ node_index parser::operator_unqualified_id()
         bool suffixed = t.literal == literal_kind::user_defined_literal;
         size_t count = 0;
         const preprocessing_token *pieces = tokens.pieces(position, &count);
-        for (size_t i = 0; i < count; i++) {
+        for (auto &piece : vspan(pieces, count)) {
             owned_buffer spelling;
-            tokens.files.spelling(pieces[i], spelling.get());
+            tokens.files.spelling(piece, spelling.get());
             const char *text = spelling.data();
             bool prefixed =
                 spelling.size() < 2 ||

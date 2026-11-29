@@ -1,6 +1,7 @@
 /* vcc front end: "did you mean" for undeclared identifiers and keywords (clang's typo correction) */
 #include "common/literal.h"
 #include "cc-internal.h"
+#include "common/span.h"
 
 /* Levenshtein distance, giving up above max */
 static int cc_typo_edit_distance(const char *a, int na, const char *b, int nb,
@@ -106,16 +107,16 @@ static uint32_t cc_typo_symbol_find(cc *c, uint32_t id, bool types, int kws,
 
         if (l && !(kws & CC_TYPO_KEYWORDS_STATEMENT))
             break;
-        for (size_t i = 0; i < nv; i++) {
+        for (auto entry : vspan(v, nv)) {
             int m, d;
             const char *t;
 
-            if (!cc_typo_keyword_is_offered(c, v[i]))
+            if (!cc_typo_keyword_is_offered(c, entry))
                 continue;
-            t = cc_identifier_name(v[i], &m);
+            t = cc_identifier_name(entry, &m);
             d = cc_typo_edit_distance(s, n, t, m, max);
             if (d <= max && (!(pick || kpick) || d < best))
-                kpick = v[i], pick = 0, best = d;
+                kpick = entry, pick = 0, best = d;
         }
     }
     if ((pick || kpick) && best > 0 && n / best < 3)

@@ -1,6 +1,7 @@
 /* The script's =fill patterns between and after input sections. */
 
 #include "ld-internal.h"
+#include "common/span.h"
 
 /* =fill: lld fills before, between and after the input sections, restarting the pattern per gap */
 static void ld_gap_fill(uint8_t *b, uint64_t n, const uint8_t f[4])
@@ -32,14 +33,13 @@ VPRIV void ld_gap_fills_write(struct ld_context *ctx)
                         (uint8_t)(v)}; /* big-endian (lld readFill) */
         uint8_t *b = ctx->output.image + os->offset;
         uint64_t at = 0;
-        for (uint32_t k = 0; k < os->commands.n; k++) {
-            if (os->commands.v[k].kind != LD_COMMAND_INPUT_SECTION_DESCRIPTION)
+        for (const auto &command : vspan(os->commands.v, os->commands.n)) {
+            if (command.kind != LD_COMMAND_INPUT_SECTION_DESCRIPTION)
                 continue;
             ld_input_section_description *d =
-                &ctx->script.input_descriptions.v[os->commands.v[k].index];
-            for (uint32_t q = 0; q < d->sections.n; q++) {
-                ld_input_section *is =
-                    &ctx->inputs.sections.v[d->sections.v[q]];
+                &ctx->script.input_descriptions.v[command.index];
+            for (auto entry : vspan(d->sections.v, d->sections.n)) {
+                ld_input_section *is = &ctx->inputs.sections.v[entry];
                 if (is->offset > at)
                     ld_gap_fill(b + at, is->offset - at, f);
                 at = is->offset + is->size;
