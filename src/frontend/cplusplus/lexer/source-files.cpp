@@ -224,7 +224,7 @@ source_files::entry *source_files::open(const char *path, lexer_options o)
     if (!read.open(on_disk(path, storage)))
         return nullptr;
     entry &e = files.make(behavior, diagnostics, o);
-    e.file = static_cast<source_file &&>(read);
+    e.file = std::move(read);
     e.name = owned_string(path, strlen(path));
     e.file.name = e.name.c_str();
     place(e);

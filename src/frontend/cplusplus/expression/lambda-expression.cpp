@@ -921,7 +921,7 @@ semantic_analysis::lambda_body(SyntaxRef n, SyntaxElement body,
     /* the compound-statement, the function call operator's body
        ([expr.prim.lambda.closure]/12) */
     lambda_enclosing_state saved;
-    saved.function = static_cast<function_context &&>(function_state);
+    saved.function = std::move(function_state);
     function_state = function_context();
     saved.block_variables =
         static_cast<owned_array<entity_index> &&>(block_variables);
@@ -962,7 +962,7 @@ semantic_analysis::lambda_body(SyntaxRef n, SyntaxElement body,
     lambda_captures.resize(l.first_capture);
     function_parameters =
         static_cast<owned_array<parameter_meaning> &&>(saved.parameters);
-    function_state = static_cast<function_context &&>(saved.function);
+    function_state = std::move(saved.function);
     block_variables =
         static_cast<owned_array<entity_index> &&>(saved.block_variables);
     current_scope = saved.scope;

@@ -1026,8 +1026,7 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
     bool bodies_only_ill_formed = false;
     /* [class.local]: a local class's member functions are analysed inside
        the enclosing function's body, whose state is kept aside meanwhile */
-    function_context enclosing_function =
-        static_cast<function_context &&>(function_state);
+    function_context enclosing_function = std::move(function_state);
     function_state = function_context();
     owned_array<entity_index> enclosing_block_variables =
         static_cast<owned_array<entity_index> &&>(block_variables);
@@ -1192,7 +1191,7 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
             result = worse(result, implicit);
     }
     current_declaration = outer_declaration;
-    function_state = static_cast<function_context &&>(enclosing_function);
+    function_state = std::move(enclosing_function);
     block_variables =
         static_cast<owned_array<entity_index> &&>(enclosing_block_variables);
     current_scope = enclosing_scope;
