@@ -8650,6 +8650,11 @@ class semantic_analysis
     bool base_has_conversion_functions(entity_index c) const;
     bool converts_to_non_class(entity_index c, bool explicit_counts);
     bool converts_to_callable(entity_index c) const;
+    /* [over.built]: other's type, if it is a scoped enumeration that one
+       of the conversion functions fns yields; 0 otherwise */
+    qualified_type
+    scoped_enumeration_among(const owned_array<entity_index> &fns,
+                             qualified_type other);
     /* whether class c may bind to a non-const lvalue reference to a non-class
        type: a conversion function returning an lvalue reference
        ([over.match.ref]) */
