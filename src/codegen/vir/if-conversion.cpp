@@ -3,6 +3,7 @@
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "preir.h"
+#include "simplify.h"
 
 /*
  * If-conversion, as LLVM's SimplifyCFG folds a two-entry phi: b ends in brif c, T, F

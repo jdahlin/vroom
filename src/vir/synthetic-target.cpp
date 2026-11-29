@@ -261,8 +261,8 @@ bool vir_synth_init(vir_synthetic_target *t, uint32_t ni, uint32_t nf,
         return false;
     }
     memset(t, 0, sizeof(*t));
-    for (size_t i = 0; i < sizeof(ops); i++)
-        vir_synth_operand_fixes[ops[i]] = 1;
+    for (auto op : ops)
+        vir_synth_operand_fixes[op] = 1;
     t->is_x86 = x86;
     t->registers.alloc[0] = ni == 64 ? ~0ull : (1ull << ni) - 1;
     t->registers.alloc[1] = nf == 64 ? ~0ull : (1ull << nf) - 1;

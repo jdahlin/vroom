@@ -302,13 +302,12 @@ VPRIV void virbuild_pass_switch_read(virbuild_pass_switch *w, const char *s)
     else
         w->skip |=
             off & ~plus; /* the rows that are off unless asked for (+NAME) */
-    for (uint32_t i = 0; i < VIRBUILD_PASS_COUNT;
-         i++) /* a VIR row carries its registry entry's name */
-        if (virbuild_passes[i].vir &&
-            strcmp(virbuild_passes[i].vir->name, virbuild_passes[i].name)) {
+    for (const auto &pass :
+         virbuild_passes) /* a VIR row carries its registry entry's name */
+        if (pass.vir && strcmp(pass.vir->name, pass.name)) {
             snprintf(msg, sizeof msg,
-                     "the VIR builder's row %s runs the VIR pass %s",
-                     virbuild_passes[i].name, virbuild_passes[i].vir->name);
+                     "the VIR builder's row %s runs the VIR pass %s", pass.name,
+                     pass.vir->name);
             VBUG(msg);
         }
     for (

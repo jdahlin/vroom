@@ -42,12 +42,11 @@ VPRIV int x64_i_sse(as_context *a, char *mn, XOp *o, int nops)
         };
 
         if (nops == 2 && o[1].kind == XK_REG && o[1].cls == XR_XMM)
-            for (size_t i = 0; i < sizeof sse / sizeof *sse; i++)
-                if (!strcmp(mn, sse[i].n)) {
+            for (auto entry : sse)
+                if (!strcmp(mn, entry.n)) {
                     if (o[0].kind == XK_EXPR)
                         o[0].kind = XK_MEM;
-                    return x64_sse(a, sse[i].pfx, sse[i].op, 0, o[1].reg,
-                                   &o[0]);
+                    return x64_sse(a, entry.pfx, entry.op, 0, o[1].reg, &o[0]);
                 }
         if (nops == 2 && (o[0].cls == XR_MM || o[1].cls == XR_MM)) {
             int dst = o[1].kind == XK_REG && o[1].cls == XR_MM;
@@ -82,17 +81,17 @@ VPRIV int x64_i_sse(as_context *a, char *mn, XOp *o, int nops)
             };
 
             if (nops == 2)
-                for (size_t i = 0; i < sizeof mv / sizeof *mv; i++)
-                    if (!strcmp(mn, mv[i].n)) {
+                for (auto entry : mv)
+                    if (!strcmp(mn, entry.n)) {
                         for (int k = 0; k < 2; k++)
                             if (o[k].kind == XK_EXPR)
                                 o[k].kind = XK_MEM;
                         if (o[1].kind == XK_REG && o[1].cls == XR_XMM &&
-                            !(o[0].kind == XK_REG && mv[i].ld == 0x28 && 0))
-                            return x64_sse(a, mv[i].pfx, mv[i].ld, 0, o[1].reg,
+                            !(o[0].kind == XK_REG && entry.ld == 0x28 && 0))
+                            return x64_sse(a, entry.pfx, entry.ld, 0, o[1].reg,
                                            &o[0]);
                         if (o[0].kind == XK_REG && o[0].cls == XR_XMM)
-                            return x64_sse(a, mv[i].pfx, mv[i].st, 0, o[0].reg,
+                            return x64_sse(a, entry.pfx, entry.st, 0, o[0].reg,
                                            &o[1]);
                     }
         }
@@ -287,12 +286,12 @@ VPRIV int x64_i_sse4(as_context *a, char *mn, XOp *o, int nops)
         }
         if (src && (src->kind == XK_MEM || src->kind == XK_EXPR ||
                     (src->kind == XK_REG && src->cls == XR_XMM)))
-            for (size_t i = 0; i < sizeof x3 / sizeof *x3; i++)
-                if (!strcmp(mn, x3[i].n) && !!im == !!x3[i].imm) {
-                    uint8_t ops[3] = {0x0f, x3[i].map, x3[i].op};
+            for (auto entry : x3)
+                if (!strcmp(mn, entry.n) && !!im == !!entry.imm) {
+                    uint8_t ops[3] = {0x0f, entry.map, entry.op};
                     int64_t c = 0;
                     XForm f =
-                        F(.opsz16 = x3[i].pfx == 0x66, .op = ops, .nop = 3,
+                        F(.opsz16 = entry.pfx == 0x66, .op = ops, .nop = 3,
                           .reg = dst->reg, .rm = src, .isz = im ? 1 : 0);
 
                     if (src->kind == XK_EXPR)
@@ -459,28 +458,28 @@ VPRIV int x64_i_ssepk(as_context *a, char *mn, XOp *o, int nops)
         bool mm = nops == 2 && o[1].kind == XK_REG && o[1].cls == XR_MM;
         if (nops == 2 && o[1].kind == XK_REG && (mm || o[1].cls == XR_XMM)) {
             if (o[0].kind == XK_IMM) {
-                for (size_t i = 0; i < sizeof pki / sizeof *pki; i++)
-                    if (!strcmp(mn, pki[i].n) &&
-                        !(mm && pki[i].op == 0x73 && (pki[i].d & 1))) {
+                for (auto entry : pki)
+                    if (!strcmp(mn, entry.n) &&
+                        !(mm && entry.op == 0x73 && (entry.d & 1))) {
                         int64_t c = 0;
-                        uint8_t ops[2] = {0x0f, pki[i].op};
+                        uint8_t ops[2] = {0x0f, entry.op};
                         XForm f = F(.opsz16 = !mm, .op = ops, .nop = 2,
-                                    .reg = pki[i].d, .rm = &o[1], .isz = 1);
+                                    .reg = entry.d, .rm = &o[1], .isz = 1);
 
                         x64_imm(a, &o[0], &f, &c);
                         f.imm = c;
                         return x64_emit(a, &f);
                     }
             }
-            for (size_t i = 0; i < sizeof pk / sizeof *pk; i++)
-                if (!strcmp(mn, pk[i].n) &&
+            for (auto entry : pk)
+                if (!strcmp(mn, entry.n) &&
                     (!mm ||
-                     (mn[0] == 'p' && pk[i].op != 0x6c && pk[i].op != 0x6d)) &&
+                     (mn[0] == 'p' && entry.op != 0x6c && entry.op != 0x6d)) &&
                     (o[0].kind != XK_REG || o[0].cls == o[1].cls) &&
                     o[0].kind != XK_IMM) {
                     if (o[0].kind == XK_EXPR)
                         o[0].kind = XK_MEM;
-                    return x64_sse(a, mm ? 0 : pk[i].pfx, pk[i].op, 0, o[1].reg,
+                    return x64_sse(a, mm ? 0 : entry.pfx, entry.op, 0, o[1].reg,
                                    &o[0]);
                 }
         }
@@ -498,15 +497,15 @@ VPRIV int x64_i_ssepk(as_context *a, char *mn, XOp *o, int nops)
                 {"cmpps", 0, 0xc2},      {"cmppd", 0x66, 0xc2},
             };
 
-            for (size_t i = 0; i < sizeof si / sizeof *si; i++)
-                if (!strcmp(mn, si[i].n) &&
+            for (auto entry : si)
+                if (!strcmp(mn, entry.n) &&
                     (o[2].cls == XR_MM) == !strcmp(mn, "pshufw") &&
                     (o[1].kind != XK_REG || o[1].cls == o[2].cls)) {
                     int64_t c = 0;
-                    uint8_t ops[2] = {0x0f, si[i].op};
+                    uint8_t ops[2] = {0x0f, entry.op};
                     XForm f =
-                        F(.opsz16 = si[i].pfx == 0x66,
-                          .rep = si[i].pfx == 0x66 ? 0 : si[i].pfx, .op = ops,
+                        F(.opsz16 = entry.pfx == 0x66,
+                          .rep = entry.pfx == 0x66 ? 0 : entry.pfx, .op = ops,
                           .nop = 2, .reg = o[2].reg, .rm = &o[1], .isz = 1);
 
                     if (o[1].kind == XK_EXPR)
@@ -574,15 +573,15 @@ VPRIV int x64_i_ssepk(as_context *a, char *mn, XOp *o, int nops)
             };
 
             if (nops == 2)
-                for (size_t i = 0; i < sizeof lh / sizeof *lh; i++)
-                    if (!strcmp(mn, lh[i].n)) {
+                for (auto entry : lh)
+                    if (!strcmp(mn, entry.n)) {
                         for (int k = 0; k < 2; k++)
                             if (o[k].kind == XK_EXPR)
                                 o[k].kind = XK_MEM;
                         if (o[1].kind == XK_REG && o[1].cls == XR_XMM)
-                            return x64_sse(a, lh[i].pfx, lh[i].ld, 0, o[1].reg,
+                            return x64_sse(a, entry.pfx, entry.ld, 0, o[1].reg,
                                            &o[0]);
-                        return x64_sse(a, lh[i].pfx, lh[i].ld + 1, 0, o[0].reg,
+                        return x64_sse(a, entry.pfx, entry.ld + 1, 0, o[0].reg,
                                        &o[1]);
                     }
         }

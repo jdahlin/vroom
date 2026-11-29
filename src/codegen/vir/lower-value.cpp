@@ -3,6 +3,7 @@
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "preir.h"
+#include "../../arch/x64/codegen/x64-internal.h"
 
 /* ---------------- conversions ---------------- */
 
@@ -893,15 +894,15 @@ static codegen_value virbuild_halved_builtin(codegen_context *e, uint32_t n,
 		 * (the simplifier puts a constant one in the instruction) */
         virbuild_vector_scalar(e, VIR_OP_X86, code, wide, 8, r[0], r[1], 4,
                                false, &d, 0);
-        for (unsigned i = 0; i < 2; i++)
-            virbuild_tfree(e, r[i]);
+        for (int entry : r)
+            virbuild_tfree(e, entry);
         return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                            .register_number = (uint8_t)virbuild_laddr(e, &d));
     }
     if (!count && wide) { /* one VEX or EVEX instruction */
         virbuild_vector_binary(e, VIR_OP_X86, code, wide, 8, r[0], r[1], &d, 0);
-        for (unsigned i = 0; i < 2; i++)
-            virbuild_tfree(e, r[i]);
+        for (int entry : r)
+            virbuild_tfree(e, entry);
         return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                            .register_number = (uint8_t)virbuild_laddr(e, &d));
     }
@@ -915,8 +916,8 @@ static codegen_value virbuild_halved_builtin(codegen_context *e, uint32_t n,
             virbuild_vector_binary(e, VIR_OP_X86, code, VIR_TYPE_I64X2, 8, r[0],
                                    r[1], &to, at);
     }
-    for (unsigned i = 0; i < 2; i++)
-        virbuild_tfree(e, r[i]);
+    for (int entry : r)
+        virbuild_tfree(e, entry);
     return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                        .register_number = (uint8_t)virbuild_laddr(e, &d));
 }
@@ -948,8 +949,8 @@ VPRIV codegen_value virbuild_x86_instruction(codegen_context *e, uint32_t n)
                             .offset =
                                 virbuild_walk_slot_temporary(e, bytes, 16)};
         virbuild_vector_dot(e, virbuild_wide_type(e, bytes), r, &d);
-        for (unsigned i = 0; i < 3; i++)
-            virbuild_tfree(e, r[i]);
+        for (int entry : r)
+            virbuild_tfree(e, entry);
         return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                            .register_number = (uint8_t)virbuild_laddr(e, &d));
     }

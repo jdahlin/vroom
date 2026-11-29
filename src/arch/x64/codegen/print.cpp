@@ -104,18 +104,7 @@ VPRIV void x64_two_address_convert(codegen_context *e)
 
 /* ---------------- printing ---------------- */
 
-static const char *const x64_register_names_64[] = {
-    "rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi", "r8",
-    "r9",  "r10", "r11", "r12", "r13", "r14", "r15", "rip"};
-static const char *const x64_register_names_32[] = {
-    "eax", "ecx", "edx",  "ebx",  "esp",  "ebp",  "esi",  "edi",
-    "r8d", "r9d", "r10d", "r11d", "r12d", "r13d", "r14d", "r15d"};
-static const char *const x64_register_names_16[] = {
-    "ax",  "cx",  "dx",   "bx",   "sp",   "bp",   "si",   "di",
-    "r8w", "r9w", "r10w", "r11w", "r12w", "r13w", "r14w", "r15w"};
-static const char *const x64_register_names_8[] = {
-    "al",  "cl",  "dl",   "bl",   "spl",  "bpl",  "sil",  "dil",
-    "r8b", "r9b", "r10b", "r11b", "r12b", "r13b", "r14b", "r15b"};
+/* x64_register_names_*: x64-internal.h */
 static const char *const x64_condition_names[] = {
     "o", "no", "b", "ae", "e", "ne", "be", "a",
     "s", "ns", "p", "np", "l", "ge", "le", "g"};
@@ -724,8 +713,7 @@ VPRIV void x64_function_print(codegen_context *e, tbuf *b, uint32_t s)
             vtext_format_append(b, "\t.cfi_offset %%rsp, %d\n", uintr ? 8 : 16);
         }
         int off = 0;
-        for (int k = 0; k < 14; k++) {
-            int r = x64_interrupt_saved_registers[k];
+        for (int r : x64_interrupt_saved_registers) {
             vtext_format_append(b, "\tpushq\t%%%s\n", x64_register_names_64[r]);
             off -= 8;
             if (cfi)

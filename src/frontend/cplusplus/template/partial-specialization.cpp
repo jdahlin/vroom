@@ -596,8 +596,8 @@ analysis_result semantic_analysis::class_specialization_definition(
                    associated constraints of the partial specialization":
                    judged on a provisional record of this one */
                 bool all_set = true;
-                for (size_t i = 0; i < set.size(); i++)
-                    all_set = all_set && set[i];
+                for (bool entry : set)
+                    all_set = all_set && entry;
                 if (all_set) {
                     function_template provisional;
                     provisional.entity = primary.entity;

@@ -455,19 +455,19 @@ CC_PRIVATE uint32_t cc_format_check_attribute(cc *c, uint32_t fs)
         return 0;
     if (len < 6 || len > 9 || !strchr("psafv", nm[0]))
         return 0;
-    for (size_t i = 0; i < sizeof(lib) / sizeof(lib[0]); i++) {
+    for (auto entry : lib) {
         ast_qualified_type pt;
 
-        if (strlen(lib[i].n) != len || memcmp(lib[i].n, nm, len))
+        if (strlen(entry.n) != len || memcmp(entry.n, nm, len))
             continue;
         f = AST_TYPE(c, canon(c, y->ty));
         if ((f->flags & AST_TYPE_FLAG_NO_PROTOTYPE) ||
             AST_TYPE_KIND(c, canon(c, f->base)) != AST_TYPE_INT ||
-            f->n != lib[i].fi + (lib[i].first ? 0 : 1) ||
-            !(f->flags & AST_TYPE_FLAG_VARIADIC) != !lib[i].first)
+            f->n != entry.fi + (entry.first ? 0 : 1) ||
+            !(f->flags & AST_TYPE_FLAG_VARIADIC) != !entry.first)
             return 0;
         /* the format: const char * */
-        pt = canon(c, c->params[f->aux + lib[i].fi - 1]);
+        pt = canon(c, c->params[f->aux + entry.fi - 1]);
         if (AST_TYPE_KIND(c, pt) != AST_TYPE_POINTER ||
             AST_TYPE_KIND(c, canon(c, AST_TYPE(c, pt)->base)) !=
                 AST_TYPE_CHAR ||
@@ -475,19 +475,19 @@ CC_PRIVATE uint32_t cc_format_check_attribute(cc *c, uint32_t fs)
               AST_QUALIFIER_CONST))
             return 0;
         /* before it: pointers (char *, char **, FILE *), snprintf's size */
-        for (uint32_t k = 0; k + 1 < lib[i].fi; k++) {
+        for (uint32_t k = 0; k + 1 < entry.fi; k++) {
             ast_qualified_type a = canon(c, c->params[f->aux + k]);
 
             if (AST_TYPE_KIND(c, a) != AST_TYPE_POINTER &&
-                !(k == 1 && lib[i].fi == 3 && cc_type_is_integer(c, a)))
+                !(k == 1 && entry.fi == 3 && cc_type_is_integer(c, a)))
                 return 0;
             /* fprintf/vfprintf: FILE *, a struct */
-            if ((lib[i].n[0] == 'f' || !strcmp(lib[i].n, "vfprintf")) &&
+            if ((entry.n[0] == 'f' || !strcmp(entry.n, "vfprintf")) &&
                 AST_TYPE_KIND(c, canon(c, AST_TYPE(c, a)->base)) !=
                     AST_TYPE_STRUCT)
                 return 0;
         }
-        return 1u << 16 | (uint32_t)lib[i].fi << 8 | lib[i].first;
+        return 1u << 16 | (uint32_t)entry.fi << 8 | entry.first;
     }
     return 0;
 }
@@ -876,16 +876,15 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
                             "resulting in undefined behavior",
                             conv);
                 }
-                for (int o = 0; o < 6; o++) {
-                    int k = order[o];
-                    uint32_t at = k == 0   ? f.fminus
-                                  : k == 1 ? f.fplus
-                                  : k == 2 ? f.fspace
-                                  : k == 3 ? f.fhash
-                                  : k == 4 ? f.fzero
-                                           : f.fquote;
+                for (int entry : order) {
+                    uint32_t at = entry == 0   ? f.fminus
+                                  : entry == 1 ? f.fplus
+                                  : entry == 2 ? f.fspace
+                                  : entry == 3 ? f.fhash
+                                  : entry == 4 ? f.fzero
+                                               : f.fquote;
 
-                    if (at && !strchr(cc_format_valid_flags[k], cc0)) {
+                    if (at && !strchr(cc_format_valid_flags[entry], cc0)) {
                         uint32_t l = cc_format_check_location(&x, at - 1);
 
                         if (l)
@@ -893,7 +892,7 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
                                 &x, "format", l, &sr, 1, NULL, 0,
                                 "flag '%c' results in undefined behavior with "
                                 "'%c' conversion specifier",
-                                fl[k], conv);
+                                fl[entry], conv);
                     }
                 }
                 if (f.fspace && f.fplus) {

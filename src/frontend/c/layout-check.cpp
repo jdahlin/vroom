@@ -12,9 +12,9 @@ static bool x86_header_builtin(cc *c, uint32_t name)
 
     if (!CC_X86_64(c))
         return false;
-    for (size_t i = 0; i < sizeof(names) / sizeof(*names); i++)
-        if ((size_t)cc_identifier_length(name) == strlen(names[i]) &&
-            !memcmp(cc_identifier_string(name), names[i],
+    for (auto entry : names)
+        if ((size_t)cc_identifier_length(name) == strlen(entry) &&
+            !memcmp(cc_identifier_string(name), entry,
                     (size_t)cc_identifier_length(name)))
             return true;
     return false;

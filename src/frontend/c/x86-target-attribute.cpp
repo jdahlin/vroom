@@ -39,9 +39,9 @@ CC_PRIVATE void cc_x86_target_attribute_parse(cc *c, attrs *a, uint32_t str,
         if (!strcmp(part, "general-regs-only")) {
             const unsigned bits[] = {X86_FEATURE_X87, X86_FEATURE_MMX,
                                      X86_FEATURE_SSE};
-            for (unsigned k = 0; k < sizeof(bits) / sizeof(*bits); k++) {
-                x86_feature_apply(&features, bits[k], false);
-                disabled.bits[bits[k] / 64] |= UINT64_C(1) << (bits[k] % 64);
+            for (auto bit : bits) {
+                x86_feature_apply(&features, bit, false);
+                disabled.bits[bit / 64] |= UINT64_C(1) << (bit % 64);
             }
             continue;
         }

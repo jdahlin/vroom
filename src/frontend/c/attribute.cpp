@@ -410,18 +410,16 @@ static const char *cc_attribute_name_correction(cc *c, int scope, const char *s,
 
     cc_attribute_name_normalize(&s, &n);
     max = (unsigned)(n + 2) / 3, best = max + 1;
-    for (size_t i = 0;
-         i < sizeof(cc_attribute_spellings) / sizeof(cc_attribute_spellings[0]);
-         i++) {
-        size_t cn = strlen(cc_attribute_spellings[i]),
+    for (auto cc_attribute_spelling : cc_attribute_spellings) {
+        size_t cn = strlen(cc_attribute_spelling),
                ld = cn > n ? cn - n : n - cn;
         unsigned d;
 
         if (ld && n / ld < 3)
             continue;
-        d = cc_attribute_edit_distance(s, n, cc_attribute_spellings[i], cn);
+        d = cc_attribute_edit_distance(s, n, cc_attribute_spelling, cn);
         if (d < best)
-            best = d, bn = cc_attribute_spellings[i];
+            best = d, bn = cc_attribute_spelling;
     }
     if (!bn || !best || !cc_attribute_is_known(c, scope, bn, strlen(bn)))
         return NULL;
