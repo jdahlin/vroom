@@ -1036,11 +1036,25 @@ analysis_result semantic_analysis::declared_template_matches(
                 (!form.has_default && !form.pack))
                 return analysis_result::well_formed;
         }
+        /* a trial: arguments the template's parameters do not take (a
+           type-id for a non-type parameter) leave it out, and say
+           nothing */
         size_t uses = name_uses.size();
-        analysis_result w = template_id_arguments(d.id, candidate, values);
+        uint32_t independent = independent_errors;
+        uint32_t dependent = dependent_errors;
+        size_t unsupported_before = unsupported.size();
+        analysis_result w = analysis_result::well_formed;
+        {
+            diagnostics_suppressed hush(diagnostics);
+            w = template_id_arguments(d.id, candidate, values);
+        }
         name_uses.resize(uses);
-        if (w != analysis_result::well_formed)
+        if (w != analysis_result::well_formed) {
+            independent_errors = independent;
+            dependent_errors = dependent;
+            unsupported.resize(unsupported_before);
             return analysis_result::well_formed;
+        }
         gather_trailing_pack(candidate, values);
         if (values.size() > c.parameter_count)
             return analysis_result::well_formed;
@@ -1104,6 +1118,14 @@ analysis_result semantic_analysis::declared_template_matches(
         return r;
     matches = entity_table[e].type == d.type;
     return analysis_result::well_formed;
+}
+
+/* ft is the only function template of its name */
+bool semantic_analysis::sole_function_template(template_ref ft) const
+{
+    owned_array<template_ref> group;
+    function_template_overloads(function_templates[ft].name, group);
+    return group.size() <= 1;
 }
 
 /*
@@ -1385,7 +1407,10 @@ analysis_result semantic_analysis::named_specialization(
         }
         if (held)
             ft = member_function_template_of(held);
-        if (ft && m.template_id && m.template_id.size() > 3) {
+        /* (of several templates of the name, the arguments are the one's
+           chosen below) */
+        if (ft && m.template_id && m.template_id.size() > 3 &&
+            sole_function_template(ft)) {
             owned_array<SyntaxElement> written;
             owned_array<bool> expansion;
             VTRY(wr, written_arguments_of(m.template_id, written, expansion));
@@ -1402,7 +1427,10 @@ analysis_result semantic_analysis::named_specialization(
                                                       tokens.identifier(m.id),
                                                       lookup_filter::any)
                                       .unknown_entity);
-        if (ft && m.template_id && m.template_id.size() > 3) {
+        /* (of several templates of the name, the arguments are the one's
+           chosen below) */
+        if (ft && m.template_id && m.template_id.size() > 3 &&
+            sole_function_template(ft)) {
             owned_array<SyntaxElement> written;
             owned_array<bool> expansion;
             VTRY(wr, written_arguments_of(m.template_id, written, expansion));

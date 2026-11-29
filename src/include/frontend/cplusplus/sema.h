@@ -7606,6 +7606,7 @@ class semantic_analysis
                             ordering_context context = ordering_context::call);
     bool function_type_at_least_as_specialized(template_ref f, template_ref g,
                                                ordering_deduction &found);
+    bool sole_function_template(template_ref ft) const;
     /* [temp.deduct.decl]: the one of a name's templates that a declaration
        (an explicit specialization or instantiation) of function type type
        in scope owner refers to; id the declarator-id's template-id with
