@@ -513,6 +513,18 @@ bool itanium_mangler::template_args_of_constraint(entity_index t,
         /* (other expansions are not mangled yet) */
         if (expansion)
             a = whole;
+        /* a member alias of a partial specialization's class: its type
+           in the partial specialization's parameters */
+        qualified_type aliased;
+        if (a.is_token() && analysis.constraint_partial_member_alias(
+                                partial_class, a.token(), aliased)) {
+            /* (the class's level: T_, not a leveled parameter) */
+            scoped_value<entity_index> in_level(leveled_template, 0);
+            scoped_value<entity_index> in_alias(partial_alias_pattern, t);
+            if (!type(aliased))
+                return false;
+            continue;
+        }
         if (!a.is_token()) {
             /* another type (an alias template's specialization, a
                typename, ...): analysed in the template's parameter scope */

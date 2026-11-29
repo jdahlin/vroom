@@ -945,6 +945,51 @@ bool semantic_analysis::constraint_type_in(entity_index t,
     return r == analysis_result::well_formed;
 }
 
+bool semantic_analysis::constraint_partial_member_alias(
+    entity_index member_class, token_index i, qualified_type &type) const
+{
+    uint32_t name = tokens.identifier(i);
+    if (!member_class || !name || !entity_table[member_class].instantiation)
+        return false;
+    const auto &made = instantiations[entity_table[member_class].instantiation];
+    entity_index alias = entity_table.find(member_class, name);
+    if (!made.pattern || !alias ||
+        entity_table[alias].kind != entity_kind::typedef_name ||
+        !entity_table[alias].first_declaration)
+        return false;
+    const function_template &partial =
+        function_templates[template_ref::from_number(made.pattern)];
+    if (!partial.parameter_count)
+        return false;
+    SyntaxRef declaration =
+        entity_table.declaration(entity_table[alias].first_declaration).node;
+    SyntaxElement aliased;
+    for (uint32_t k = 0; k + 1 < declaration.size(); k++)
+        if (declaration[k].is(preprocessing_op_or_punc::EQUAL))
+            aliased = declaration[k + 1];
+    if (!aliased || !aliased.is(syntax_kind::defining_type_id) ||
+        aliased.size() != 1)
+        return false;
+    semantic_analysis &self = *const_cast<semantic_analysis *>(this);
+    size_t expressions_before = expressions.size();
+    size_t uses_before = name_uses.size();
+    size_t unsupported_before = unsupported.size();
+    entity_index saved_scope = current_scope;
+    self.current_scope =
+        entity_table[template_parameter_entities[partial.first_parameter]]
+            .enclosing;
+    specified spelled;
+    analysis_result r = self.decl_specifier_seq(aliased[0], spelled, false);
+    self.current_scope = saved_scope;
+    self.expressions.resize(expressions_before);
+    self.name_uses.resize(uses_before);
+    self.unsupported.resize(unsupported_before);
+    if (r != analysis_result::well_formed || !spelled.has_type)
+        return false;
+    type = spelled.type;
+    return true;
+}
+
 bool semantic_analysis::constraint_requirement_parameters(
     entity_index t, SyntaxElement list, qualified_type &function_type,
     owned_array<requirement_parameter> &names) const

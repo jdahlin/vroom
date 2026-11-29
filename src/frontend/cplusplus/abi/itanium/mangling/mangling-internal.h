@@ -358,6 +358,12 @@ class itanium_mangler
     /* while a member's requires-clause is mangled: the class
        specialization whose members it names */
     entity_index constraint_members = 0;
+    /* while the requires-clause of a member of a partial specialization's
+       class is mangled, or of its member template: that class */
+    entity_index partial_class = 0;
+    /* while such a class's member alias is written: the template whose
+       requires-clause names it */
+    entity_index partial_alias_pattern = 0;
     /* the dependent_written type being mangled: its bindings
        (sema.h: written_bindings), and the element of the packs among them
        a fold's pattern is mangled for */

@@ -335,6 +335,14 @@ bool itanium_mangler::type(qualified_type t, entity_index member_class)
                 scoped_value<entity_index> unleveled(leveled_template, 0);
                 return type(analysis.entity_table[o.parameter].type);
             }
+    /* (a partial specialization's parameter, in its class's member alias:
+       apart from an own parameter's T_ when only one is a pack) */
+    if (!t.cv() && r.kind == type_kind::template_parameter &&
+        partial_alias_pattern) {
+        entity_index pattern = partial_alias_pattern;
+        scoped_value<entity_index> written(partial_alias_pattern, 0);
+        return template_param_of_constraint(pattern, r.entity);
+    }
     if (!t.cv() && r.kind == type_kind::template_parameter &&
         leveled_template) {
         entity_index own = analysis.constraint_own_type_parameter(
