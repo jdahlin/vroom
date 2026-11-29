@@ -4059,6 +4059,9 @@ class semantic_analysis
     /* clang's enable_if accepted: in a constructor template's declarator
        (constructor_template_declarator) */
     bool enable_if_allowed = false;
+    /* the position of the parameter whose default argument is analysed,
+       counted from the last, which is 1 ([abi:closure-types]) */
+    uint32_t default_argument_from_end = 0;
     /* a constructor's declarator, where a condition that is not constant
        true waits for the parameters (enable_if_deferred), and how many did
        in the declaration analysed */
