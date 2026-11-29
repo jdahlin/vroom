@@ -368,6 +368,11 @@ class itanium_mangler
     /* writing a specialization's return and parameter types, whose own
        template parameters are at depth 0 ([abi:mangle.template-param]) */
     bool in_specialization_signature = false;
+    /* [abi:mangle.function-param]'s L: the function types whose parameter
+       and return types are being written, and whether the innermost's
+       return type is */
+    uint32_t function_type_depth = 0;
+    bool in_result_type = false;
     /* (set by type_operand_of_written when a type it mangled is dependent) */
     bool operand_dependent = false;
     /* (the dependent values being mangled, template_arg_of_dependent_value) */
@@ -440,6 +445,11 @@ class itanium_mangler
     void ref_qualifier(int ref);
     bool function_type(qualified_type t);
     bool bare_function_type(qualified_type t);
+    /* a function type's return type */
+    bool result_type(qualified_type t);
+    /* a parameter of the function being named, referred to in an
+       <expression> where the mangler now is */
+    void referenced_function_param(uint32_t position);
     bool enable_if_qualifier(entity_index e);
     bool enable_if_arguments(uint32_t chain);
     bool enable_if_term_of(const enable_if_term &term);

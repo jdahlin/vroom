@@ -250,7 +250,7 @@ bool itanium_mangler::encoding_of_specialization(entity_index e)
             !table[e].conversion_function) {
             scoped_value<const char *> in_return(mangling_part,
                                                  "the return type");
-            if (!type(record(pattern).operand))
+            if (!result_type(record(pattern).operand))
                 return false;
         }
         if (!bare_function_type(pattern))

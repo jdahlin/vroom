@@ -331,6 +331,33 @@ void itanium_mangler::function_param(uint32_t position, uint32_t cv, bool outer)
     enc.write(terminal::underscore);
 }
 
+/*
+ * [abi:mangle.function-param]:
+ *
+ *     <function-param> ::= fL <L-1 non-negative number>
+ *                          p <top-level CV-qualifiers> _
+ *
+ * L the function prototype scopes entered since the parameter's own, less
+ * one in a return type ([impl.clang]: in a parameter's type of the function
+ * itself, decltype(x), L is 1: fL0p; in its return type, 0: fp)
+ */
+void itanium_mangler::referenced_function_param(uint32_t position)
+{
+    uint32_t level = function_type_depth;
+    if (level && in_result_type)
+        level--;
+    if (!level) {
+        function_param(position);
+        return;
+    }
+    enc.write(terminal::fL_outer_function_param);
+    enc.number(level - 1);
+    enc.write(terminal::p_parameter_of_level);
+    if (position > 1)
+        enc.number(position - 2);
+    enc.write(terminal::underscore);
+}
+
 /* [abi:expressions] <expression> ::= sZ <template-param>, sizeof... of a
    parameter pack */
 void itanium_mangler::sizeof_pack(uint64_t position)

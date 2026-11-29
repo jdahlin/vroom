@@ -234,6 +234,8 @@ bool itanium_mangler::bare_function_type(qualified_type t)
 {
     scoped_value<const char *> in_types(mangling_part,
                                         "the parameter or return types");
+    scoped_value<uint32_t> deeper(function_type_depth, function_type_depth + 1);
+    scoped_value<bool> parameter_types(in_result_type, false);
     const struct type &f = record(t);
     if (f.kind != type_kind::function)
         return false;
@@ -247,6 +249,13 @@ bool itanium_mangler::bare_function_type(qualified_type t)
     else if (!f.parameter_count)
         enc.builtin_type(fundamental_type::void_);
     return true;
+}
+
+bool itanium_mangler::result_type(qualified_type t)
+{
+    scoped_value<uint32_t> deeper(function_type_depth, function_type_depth + 1);
+    scoped_value<bool> in_result(in_result_type, true);
+    return type(t);
 }
 
 /*
@@ -827,7 +836,7 @@ bool itanium_mangler::function_type(qualified_type t)
         enc.write(terminal::Do_non_throwing);
 
     enc.write(terminal::F_function_type);
-    if (!type(function.operand))
+    if (!result_type(function.operand))
         return false;
     if (!bare_function_type(t))
         return false;
