@@ -370,11 +370,25 @@ def assembly_includes():
     return out
 
 
+def compiled_includes():
+    """What the sources outside test/ include by name."""
+    names = set()
+    for dirpath, _, files in os.walk(SRC):
+        if os.path.relpath(dirpath, SRC).startswith('test'):
+            continue
+        for name in files:
+            if name.endswith(('.cpp', '.h', '.inc')):
+                with open(os.path.join(dirpath, name), errors='surrogateescape') as f:
+                    names |= set(re.findall(r'^\s*#\s*include\s*"([^"]+)"', f.read(), re.M))
+    return names
+
+
 def module_files(module):
     """The files wrap() puts in the namespace: the module's .cpp and .h, not a
     header an assembly file includes, not a file with main()."""
     ns, _, dirs = MODULES[module]
     asm = assembly_includes()
+    included = compiled_includes()
     out = []
     for dirpath, _, files in os.walk(SRC):
         for name in sorted(files):
@@ -383,6 +397,10 @@ def module_files(module):
             if (name.endswith(('.cpp', '.h')) and any(rel.startswith(d) for d in dirs)
                     and not rel.startswith('test/') and rel not in GLOBAL_HEADERS and not rel.startswith(OTHER_HOSTS)
                     and os.path.normpath(path) not in asm):
+                # a header no compiled source includes (only a test does) was never
+                # seen by the declaration list: wrapped, its names would move unrenamed
+                if rel.startswith('include/') and rel[len('include/'):] not in included:
+                    continue
                 if wrap_file(path, ns, write=False):
                     out.append(rel)
     return out
