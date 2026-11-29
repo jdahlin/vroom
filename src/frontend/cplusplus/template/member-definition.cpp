@@ -1130,8 +1130,7 @@ analysis_result semantic_analysis::define_member_template_of(
        class encloses c (A::B::f) */
     template_member_scope = current_scope;
     if (template_head_parameters(inner, parameters, true, true, true, true) !=
-            analysis_result::well_formed ||
-        head_constraint(inner) || trailing_constraint(inner)) {
+        analysis_result::well_formed) {
         leave_instantiation(context);
         return member_definition_unsupported(declaration, recorded,
                                              refusals_before);
@@ -1220,7 +1219,12 @@ analysis_result semantic_analysis::define_member_template_of(
         if (old.enclosing != c || old.member_cv != cv ||
             old.constexpr_ != s.constexpr_)
             continue;
-        if (equivalent_template(f, inner, first, count, type, true)) {
+        /* (one with a requires-clause is matched by it too, never by the
+           signature alone) */
+        if (!head_constraint(f.declaration) && !head_constraint(inner) &&
+            !trailing_constraint(f.declaration) &&
+            !trailing_constraint(inner) &&
+            equivalent_template(f, inner, first, count, type, true)) {
             alike = g;
             alike_count++;
         }
@@ -1261,7 +1265,13 @@ analysis_result semantic_analysis::define_member_template_of(
             return analysis_result::well_formed;
         }
         function_template &record = function_templates[g];
-        record.declaration = declaration;
+        /* [temp.mem]/1, [temp.constr.decl]/3: the member template's
+           associated constraints are its own template-head's, not those of
+           an enclosing template's head */
+        if (head_constraint(declaration) || head_constraint(inner))
+            record.declaration = inner;
+        else
+            record.declaration = declaration;
         record.definition = definition;
         /* the outer template-head's renamed parameters, bound again in
            each specialization's scope (record_instantiation) */
