@@ -671,7 +671,6 @@ verdict SemaCXX/warn-unused-value.cpp -std=gnu++17 -Wunused-value: ill-formed fo
 verdict SemaTemplate/concepts-out-of-line-def.cpp -std=c++20 -Wno-c++26-extensions: ill-formed for us, accepted by clang: line 702 (1 declarations)
 verdict SemaTemplate/concepts-out-of-line-def.cpp -std=c++2c -Wno-c++26-extensions: ill-formed for us, accepted by clang: line 702 (1 declarations)
 verdict SemaTemplate/concepts-recursive-inst.cpp -std=c++20 -isystem /usr/lib/llvm-23/lib/clang/23/include: ill-formed for us, accepted by clang: line 303 (1 declarations)
-verdict SemaTemplate/cxx2a-constraint-caching.cpp -std=c++2a: ill-formed for us, accepted by clang: line 27 (1 declarations)
 verdict SemaTemplate/deduction.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 520 (2 declarations)
 verdict SemaTemplate/instantiate-member-template.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 255 (1 declarations)
 verdict SemaTemplate/nested-deduction-guides.cpp -std=c++17: ill-formed for us, accepted by clang: line 79 (3 declarations)
