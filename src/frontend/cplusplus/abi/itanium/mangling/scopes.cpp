@@ -297,7 +297,7 @@ bool itanium_mangler::explicit_head(entity_index c) const
         analysis.invented_parameter_count(table[c].details().lambda))
         return true;
     bool trailing = false;
-    return bool(
+    return static_cast<bool>(
         analysis.lambda_constraint(table[c].details().lambda, trailing));
 }
 

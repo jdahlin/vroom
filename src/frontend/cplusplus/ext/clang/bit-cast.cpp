@@ -109,8 +109,9 @@ bool bit_cast_kept(const implementation_defined_behavior &behavior,
             b32 <<= 16;
         uint32_t fraction = b32 & UINT32_C(0x007fffff);
         if ((b32 & UINT32_C(0x7f800000)) == UINT32_C(0x7f800000) && fraction) {
-            result = (uint64_t)(b32 & UINT32_C(0x80000000)) << 32 |
-                     UINT64_C(0x7ff0000000000000) | (uint64_t)fraction << 29;
+            result = static_cast<uint64_t>(b32 & UINT32_C(0x80000000)) << 32 |
+                     UINT64_C(0x7ff0000000000000) |
+                     static_cast<uint64_t>(fraction) << 29;
             return true;
         }
         float f;
@@ -131,7 +132,7 @@ bool bit_cast_kept(const implementation_defined_behavior &behavior,
         return false;
     unsigned width = fundamental_type_width(behavior, to);
     if (width < 64)
-        bits &= (uint64_t(1) << width) - 1;
+        bits &= (static_cast<uint64_t>(1) << width) - 1;
     result = integer_wrap(behavior, to, bits);
     return true;
 }

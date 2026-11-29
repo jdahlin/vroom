@@ -607,8 +607,7 @@ uint32_t c_lowering::condition(uint32_t n, owned_array<uint32_t> &out,
     if (!value)
         return 0;
     if (!after.empty()) {
-        ast_qualified_type held_type =
-            AST_QUALIFIED_TYPE_UNQUALIFIED(type_of(value));
+        ast_qualified_type held_type = ast_unqualified_type(type_of(value));
         uint32_t held = c_local(c, held_type);
         out.append(c_declare(c, held, value));
         for (uint32_t a : after)
@@ -1163,8 +1162,7 @@ uint32_t c_lowering::statement(uint32_t index)
            destruction of local variables ([stmt.jump]) of the block
            enclosing the return statement." */
         uint32_t result = 0;
-        if (value &&
-            AST_QUALIFIED_TYPE_UNQUALIFIED(type_of(value)) != void_type) {
+        if (value && ast_unqualified_type(type_of(value)) != void_type) {
             ast_qualified_type t = type_of(value);
             uint32_t held = c_local(c, t);
             items.append(c_declare(c, held, value));

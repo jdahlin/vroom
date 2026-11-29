@@ -930,7 +930,8 @@ void semantic_analysis::constraint_atoms(
     if (e.is_token())
         key = constraint_mapping(e, env);
     else
-        key = (uint64_t(e.first_token().index()) * 0x9e3779b97f4a7c15ull) ^
+        key = (static_cast<uint64_t>(e.first_token().index()) *
+               0x9e3779b97f4a7c15ull) ^
               constraint_mapping(e, env);
     atoms.append(key);
 }
@@ -1062,7 +1063,8 @@ void semantic_analysis::specialization_atoms(uint32_t s,
                 ct = concept_of(named);
         }
         if (!ct) {
-            atoms.append(constraint_mapping(q, env) ^ (uint64_t(i + 1) << 32));
+            atoms.append(constraint_mapping(q, env) ^
+                         (static_cast<uint64_t>(i + 1) << 32));
             continue;
         }
         owned_array<uint64_t> arguments;

@@ -114,7 +114,7 @@ uint32_t c_lowering::vector_lane(const semantic_node &n)
         lane.fundamental == fundamental_type::bool_)
         bits = 1;
     return make(AST_NODE_INDEX, type(n.type, n.at), first, to_ptrdiff(index),
-                AST_QUALIFIED_TYPE_UNQUALIFIED(vector), bits, flags);
+                ast_unqualified_type(vector), bits, flags);
 }
 
 /*
@@ -138,8 +138,7 @@ uint32_t c_lowering::spaceship(const semantic_node &n)
     entity_index member = analysis.class_members[x.first_member];
     class_type(category, n.at);
     ast_qualified_type integer = ast_builder_type_basic(AST_TYPE_INT);
-    ast_qualified_type t =
-        AST_QUALIFIED_TYPE_UNQUALIFIED(type(node(n.a).type, n.at));
+    ast_qualified_type t = ast_unqualified_type(type(node(n.a).type, n.at));
     uint32_t p = expression(n.a), q = expression(n.b);
     if (!p || !q)
         return 0;
@@ -165,8 +164,7 @@ uint32_t c_lowering::spaceship(const semantic_node &n)
                   compare(preprocessing_op_or_punc::LESS),
                   constant_int(values[0]), chosen, 0, 0);
     ast_qualified_type field = type(analysis.entity_table[member].type, n.at);
-    chosen =
-        cast(chosen, AST_QUALIFIED_TYPE_UNQUALIFIED(field), AST_CAST_INTEGER);
+    chosen = cast(chosen, ast_unqualified_type(field), AST_CAST_INTEGER);
     owned_array<uint32_t> values_list;
     while (values_list.size() < c_fields[member])
         values_list.append(0);
@@ -180,8 +178,8 @@ uint32_t c_lowering::spaceship(const semantic_node &n)
     uint32_t stored_p = assign(t, left(), p);
     uint32_t stored_q = assign(t, right(), q);
     ast_qualified_type result = type(n.type, n.at);
-    return comma(AST_QUALIFIED_TYPE_UNQUALIFIED(result),
-                 comma(t, stored_p, stored_q), object);
+    return comma(ast_unqualified_type(result), comma(t, stored_p, stored_q),
+                 object);
 }
 
 uint32_t c_lowering::binary(const semantic_node &n)
@@ -215,7 +213,7 @@ uint32_t c_lowering::binary(const semantic_node &n)
         return to_bool(make(AST_NODE_BINARY,
                             ast_builder_type_basic(AST_TYPE_INT), a, b, 0,
                             static_cast<uint16_t>(op), 0));
-    ast_qualified_type t = AST_QUALIFIED_TYPE_UNQUALIFIED(type(n.type, n.at));
+    ast_qualified_type t = ast_unqualified_type(type(n.type, n.at));
     /* [expr.add]/4: a pointer and an integer; C has the pointer first and
        the integer as a ptrdiff_t */
     bool a_pointer = record(node(n.a).type).kind == type_kind::pointer;
@@ -245,7 +243,7 @@ uint32_t c_lowering::data_size_assignment(const semantic_node &n, uint32_t a,
                     "statement",
                     n.at);
     const entity &x = analysis.entity_table[record(n.type).entity];
-    ast_qualified_type t = AST_QUALIFIED_TYPE_UNQUALIFIED(type(n.type, n.at));
+    ast_qualified_type t = ast_unqualified_type(type(n.type, n.at));
     ast_qualified_type pointer = pointer_to(t);
     if (!(ast_builder_ast(c)->nodes[b].flags & AST_NODE_FLAG_LVALUE)) {
         /* [basic.lval]/7: materialize the source before copying its data. */
@@ -292,8 +290,7 @@ uint32_t c_lowering::assignment(const semantic_node &n)
         piecewise_initializer(n.b)) {
         /* [class.base.init]/9: the member built where it is, its
            constructed elements never copied; the value, the object */
-        ast_qualified_type t =
-            AST_QUALIFIED_TYPE_UNQUALIFIED(type(n.type, n.at));
+        ast_qualified_type t = ast_unqualified_type(type(n.type, n.at));
         uint32_t made = initialize_list_into(a, n.type, t, n.b);
         if (!made)
             return 0;
@@ -325,7 +322,7 @@ uint32_t c_lowering::assignment(const semantic_node &n)
         b = expression(n.b);
     if (!a || !b)
         return 0;
-    ast_qualified_type t = AST_QUALIFIED_TYPE_UNQUALIFIED(type(n.type, n.at));
+    ast_qualified_type t = ast_unqualified_type(type(n.type, n.at));
     if (preprocessing_op_or_punc_primary(static_cast<preprocessing_op_or_punc>(
             n.op)) == preprocessing_op_or_punc::EQUAL) {
         const struct type &r = record(n.type);
@@ -360,7 +357,7 @@ uint32_t c_lowering::assignment(const semantic_node &n)
         computation = t;
         b = to_ptrdiff(b);
     } else
-        computation = AST_QUALIFIED_TYPE_UNQUALIFIED(type(n.computation, n.at));
+        computation = ast_unqualified_type(type(n.computation, n.at));
     return make(AST_NODE_ASSIGN, t, a, b, computation,
                 static_cast<uint16_t>(op), 0);
 }
@@ -398,8 +395,7 @@ uint32_t c_lowering::stdc_bits(const semantic_node &n, ast_qualified_type t,
         gnu_builtin_at(analysis.entity_table[node(callee).entity_a()]
                            .details()
                            .gnu_builtin_row);
-    ast_qualified_type x_type =
-        AST_QUALIFIED_TYPE_UNQUALIFIED(type_of(argument));
+    ast_qualified_type x_type = ast_unqualified_type(type_of(argument));
     uint64_t bytes = ast_builder_type_size(c, x_type);
     if (bytes > 8)
         return fail("a C23 bit function (__builtin_stdc_*, "
@@ -892,7 +888,7 @@ uint32_t c_lowering::trivial_assignment_call(const semantic_node &n)
     uint32_t source = expression(analysis.semantics.items(n.first)[0]);
     if (!source)
         return 0;
-    ast_qualified_type t = AST_QUALIFIED_TYPE_UNQUALIFIED(type(n.type, n.at));
+    ast_qualified_type t = ast_unqualified_type(type(n.type, n.at));
     ast_qualified_type pointer = pointer_to(t);
     uint32_t held = c_local(c, pointer);
     temporaries.append(c_declare(c, held));
@@ -990,8 +986,7 @@ uint32_t c_lowering::call(const semantic_node &n)
              gnu_is_constant_evaluated))
             return ast_builder_integer(
                 c,
-                AST_QUALIFIED_TYPE_UNQUALIFIED(
-                    type(record(function_type).operand, n.at)),
+                ast_unqualified_type(type(record(function_type).operand, n.at)),
                 0);
         if (node(named).kind == semantic_kind::entity &&
             (analysis.entity_table[node(named).entity_a()].gnu_flags &
@@ -1011,8 +1006,7 @@ uint32_t c_lowering::call(const semantic_node &n)
                 else
                     seq = a;
             }
-            ast_qualified_type rtype =
-                AST_QUALIFIED_TYPE_UNQUALIFIED(type(n.type, n.at));
+            ast_qualified_type rtype = ast_unqualified_type(type(n.type, n.at));
             const struct type &rt = analysis.type_table[n.type.unqualified()];
             if (rt.kind == type_kind::fundamental &&
                 rt.fundamental == fundamental_type::void_) {
@@ -1205,7 +1199,7 @@ uint32_t c_lowering::call(const semantic_node &n)
     /* an atomic builtin's type is by its arguments: the call's */
     if (untyped_builtin)
         result = n.type;
-    ast_qualified_type t = AST_QUALIFIED_TYPE_UNQUALIFIED(type(result, n.at));
+    ast_qualified_type t = ast_unqualified_type(type(result, n.at));
     uint32_t count = static_cast<uint32_t>(arguments.size());
     uint32_t made = 0;
     if (builtin && lowering != builtin_lowering::node) {
@@ -1261,8 +1255,8 @@ uint32_t c_lowering::conditional_omitted(const semantic_node &n,
         uint32_t value = expression(n.d), otherwise = expression(n.c);
         if (!value || !otherwise)
             return 0;
-        return make(AST_NODE_CONDITIONAL, AST_QUALIFIED_TYPE_UNQUALIFIED(t),
-                    value, 0, otherwise, 0, 0);
+        return make(AST_NODE_CONDITIONAL, ast_unqualified_type(t), value, 0,
+                    otherwise, 0, 0);
     }
     if (!in_function)
         return fail("a conditional with an omitted operand and an lvalue "
@@ -1304,8 +1298,8 @@ uint32_t c_lowering::conditional(const semantic_node &n)
         if (initializes)
             result_object = n.c;
         uint32_t third = expression(n.c);
-        return make(AST_NODE_CONDITIONAL, AST_QUALIFIED_TYPE_UNQUALIFIED(t),
-                    condition, second, third, 0, 0);
+        return make(AST_NODE_CONDITIONAL, ast_unqualified_type(t), condition,
+                    second, third, 0, 0);
     }
     /* the object one of the operands is: its address selected */
     ast_qualified_type pointer = pointer_to(t);

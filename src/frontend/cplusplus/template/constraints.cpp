@@ -15,7 +15,7 @@
  * not formed yet.
  */
 #include "../cplusplus-internal.h"
-#include "common/hash.h"
+#include "frontend/cplusplus/c-headers.h"
 #include "frontend/cplusplus/sema.h"
 
 namespace cplusplus
@@ -802,8 +802,7 @@ bool semantic_analysis::outer_parameter_clashes(entity_index t,
 bool semantic_analysis::constraint_type(entity_index t, SyntaxElement written,
                                         qualified_type &type) const
 {
-    return const_cast<semantic_analysis *>(this)->constraint_type_in(t, written,
-                                                                     type);
+    return lazy().constraint_type_in(t, written, type);
 }
 
 /*
@@ -949,8 +948,8 @@ bool semantic_analysis::constraint_requirement_parameters(
     entity_index t, SyntaxElement list, qualified_type &function_type,
     owned_array<requirement_parameter> &names) const
 {
-    return const_cast<semantic_analysis *>(this)
-        ->constraint_requirement_parameters_in(t, list, function_type, names);
+    return lazy().constraint_requirement_parameters_in(t, list, function_type,
+                                                       names);
 }
 
 bool semantic_analysis::constraint_requirement_parameters_in(
@@ -1296,7 +1295,7 @@ analysis_result semantic_analysis::template_constraints_satisfied(
         words.append(a.template_entity.index());
         words.append(a.count);
     }
-    uint32_t key = vhash_bytes(reinterpret_cast<const char *>(words.data()),
+    uint32_t key = vhash_bytes(object_bytes(words.data()),
                                words.size() * sizeof(uint64_t));
     for (uint32_t k : constraints_in_progress)
         if (k == key)

@@ -179,7 +179,7 @@ CXX_OBJ = $(call mod,cplusplus) $(call o,$(cxxlower_SRC))
 # its subset of C++ (doc/PLAN-cxx-spec.md, Conventions), held by the compiler:
 # no RTTI, no C++ library header (C headers only), no object with a static
 # constructor or destructor, and no warning
-CPLUSPLUS_FLAGS = -fno-rtti -nostdinc++ -Wglobal-constructors -Wexit-time-destructors -Werror
+CPLUSPLUS_FLAGS = -fno-rtti -nostdinc++ -Wglobal-constructors -Wexit-time-destructors -Wold-style-cast -Werror
 $(OBJ)/unity/cplusplus.o $(call o,$(cplusplus_SRC) $(cxxlower_SRC)): XFLAGS = $(CPLUSPLUS_FLAGS)
 # one module's objects: its unity TU, or its files
 mod = $(if $(VCC_UNITY),$(OBJ)/unity/$(1).o,$(call o,$($(1)_SRC)))

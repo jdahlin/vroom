@@ -2696,7 +2696,7 @@ analysis_result semantic_analysis::member_declarator(
     if (s.aligned > m.aligned)
         m.aligned = s.aligned;
     /* clang's layout of a data member keeps alignments up to 2^28 only */
-    if (m.aligned > (uint64_t(1) << 28))
+    if (m.aligned > (static_cast<uint64_t>(1) << 28))
         return not_supported_because(declaration, "dcl.align",
                                      "a member alignment above 2^28");
     m.gnu_flags |= s.gnu_flags;
@@ -3895,7 +3895,8 @@ semantic_analysis::static_member_initializer(SyntaxRef declarator,
     if (!deduced) {
         qualified_type before = type;
         scoped_value<unsigned> constant_initializer(
-            constant_only, constant_only + unsigned(constant_scalar));
+            constant_only,
+            constant_only + static_cast<unsigned>(constant_scalar));
         VTRY_SET(r, initializer(init, type, value));
         if (!(before == type)) {
             /* [dcl.array]/7: an array of unknown bound completed by its
@@ -4235,10 +4236,10 @@ analysis_result semantic_analysis::alignment_specifier(AlignmentSpecifier n,
                           "dcl.align");
     /* clang: "requested alignment must be 4294967296 bytes or smaller"
        (Linux); the entities keep 32 bits of alignment */
-    if (alignment > (uint64_t(1) << 32))
+    if (alignment > (static_cast<uint64_t>(1) << 32))
         return ill_formed(n, "the requested alignment is too large",
                           "dcl.align");
-    if (alignment > (uint64_t(1) << 31))
+    if (alignment > (static_cast<uint64_t>(1) << 31))
         return not_supported_because(n, "dcl.align", "an alignment above 2^31");
     return analysis_result::well_formed;
 }

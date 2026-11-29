@@ -70,8 +70,9 @@ constexpr extension_description extensions[] = {
 
 bool implementation_defined_behavior::has(extension e) const
 {
-    unsigned vendor = (unsigned)extensions[static_cast<int>(e)].vendor;
-    if (vendor == (unsigned)extension_vendor::microsoft)
+    unsigned vendor =
+        static_cast<unsigned>(extensions[static_cast<int>(e)].vendor);
+    if (vendor == static_cast<unsigned>(extension_vendor::microsoft))
         return microsoft_extensions;
     return extension_vendors >> vendor & 1;
 }

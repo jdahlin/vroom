@@ -23,7 +23,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "common/buffer.h"
+#include "frontend/cplusplus/c-headers.h"
 #include "frontend/cplusplus/owned.h"
 #include "frontend/cplusplus/optional.h"
 
@@ -33,6 +33,29 @@ namespace cplusplus
 {
 
 class source_files;
+
+/* the front end's byte views, so that the other files need no
+   reinterpret_cast of their own */
+
+inline const char *chars_of(const unsigned char *bytes)
+{
+    /* reinterpret_cast: char may alias any object, and both are one byte */
+    return reinterpret_cast<const char *>(bytes);
+}
+
+inline const unsigned char *bytes_of(const char *characters)
+{
+    /* reinterpret_cast: unsigned char may alias any object */
+    return reinterpret_cast<const unsigned char *>(characters);
+}
+
+/* an array's object representation, to hash it: T has no padding */
+template <class T> inline const char *object_bytes(const T *p)
+{
+    static_assert(__has_unique_object_representations(T));
+    /* reinterpret_cast: char may alias any object */
+    return reinterpret_cast<const char *>(p);
+}
 
 /* ---- [intro.scope], [intro.defs], [intro.compliance] ------------------- */
 
@@ -132,8 +155,8 @@ struct implementation_defined_behavior {
     bool has(language_feature feature) const;
     /* the vendors whose extensions are on (clang and GNU's always, as in
        clang; Microsoft's with -fms-extensions) */
-    uint8_t extension_vendors =
-        1 << (int)extension_vendor::gnu | 1 << (int)extension_vendor::clang;
+    uint8_t extension_vendors = 1 << static_cast<int>(extension_vendor::gnu) |
+                                1 << static_cast<int>(extension_vendor::clang);
     /* whether an extension is on */
     bool has(extension e) const;
 };
@@ -220,7 +243,7 @@ struct diagnostic_message {
     diagnostic_message &operator<<(int64_t value);
     diagnostic_message &operator<<(int value)
     {
-        return *this << (int64_t)value;
+        return *this << static_cast<int64_t>(value);
     }
     diagnostic_message &text(const char *text, size_t length);
     diagnostic_message &operator<<(const char *text);

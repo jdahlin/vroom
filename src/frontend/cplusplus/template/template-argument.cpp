@@ -5,7 +5,7 @@
  * template-arguments, and the parameters' names bound to the arguments.
  */
 #include "../cplusplus-internal.h"
-#include "common/hash.h"
+#include "frontend/cplusplus/c-headers.h"
 #include "frontend/cplusplus/sema.h"
 
 namespace cplusplus
@@ -283,9 +283,9 @@ entity_index semantic_analysis::argument_scope(
     }
     uint32_t words =
         static_cast<uint32_t>(argument_scope_keys.size()) - first_word;
-    uint32_t hash = vhash_bytes(
-        reinterpret_cast<const char *>(argument_scope_keys.data() + first_word),
-        words * sizeof(uint64_t));
+    uint32_t hash =
+        vhash_bytes(object_bytes(argument_scope_keys.data() + first_word),
+                    words * sizeof(uint64_t));
     if (shared) {
         if (argument_scopes.size() * 2 >= argument_scope_slots.size())
             grow_argument_scopes();

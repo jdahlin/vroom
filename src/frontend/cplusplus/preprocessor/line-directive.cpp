@@ -41,10 +41,10 @@ bool preprocessor::line_number(const preprocessing_token &t, bool gnu_marker,
         if (c < '0' || c > '9') {
             diagnostics.issue(diagnostic_id::err_pp_line_digit_sequence,
                               t.location)
-                << (int)gnu_marker;
+                << static_cast<int>(gnu_marker);
             return false;
         }
-        uint32_t next = v * 10 + (uint32_t)(c - '0');
+        uint32_t next = v * 10 + static_cast<uint32_t>(c - '0');
         if (next < v) {
             diagnostics.issue(requires_integer(gnu_marker), t.location);
             return false;
@@ -53,7 +53,7 @@ bool preprocessor::line_number(const preprocessing_token &t, bool gnu_marker,
     }
     if (s.data()[0] == '0' && v)
         diagnostics.issue(diagnostic_id::warn_pp_line_decimal, t.location)
-            << (int)gnu_marker;
+            << static_cast<int>(gnu_marker);
     *value = v;
     return true;
 }
@@ -70,7 +70,7 @@ bool preprocessor::string_contents(const preprocessing_token &t,
     const uint32_t *units = files.phase7().string_code_units();
     out.clear();
     for (uint32_t i = 0; i < string.string_length; i++) {
-        char c = (char)units[string.string_offset + i];
+        char c = static_cast<char>(units[string.string_offset + i]);
         vbuffer_append(out.get(), &c, 1);
     }
     return true;
@@ -138,7 +138,7 @@ void preprocessor::directive_line(const preprocessing_token &name)
     if (number >= limit)
         diagnostics.issue(diagnostic_id::ext_pp_line_too_big,
                           operands[0].location)
-            << (int64_t)limit;
+            << static_cast<int64_t>(limit);
     else if (behavior.has(language_feature::long_long) && number >= 32768)
         diagnostics.issue(diagnostic_id::warn_cxx98_compat_pp_line_too_big,
                           operands[0].location);

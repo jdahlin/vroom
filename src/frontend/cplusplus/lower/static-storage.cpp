@@ -76,7 +76,7 @@ uint32_t c_lowering::initialization(entity_index e, uint32_t init,
     if (node(init).kind == semantic_kind::initializer_list &&
         record(t).kind == type_kind::array)
         return initialize_list_into(c_variable(c, s, u), t,
-                                    AST_QUALIFIED_TYPE_UNQUALIFIED(u), init);
+                                    ast_unqualified_type(u), init);
     return initialize_into(s, t, u, init);
 }
 

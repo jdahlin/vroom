@@ -16,7 +16,7 @@ namespace cplusplus
 static void dump_escaped(vbuffer *out, const char *s, size_t n)
 {
     for (auto entry : vspan(s, n)) {
-        unsigned char c = (unsigned char)entry;
+        unsigned char c = static_cast<unsigned char>(entry);
         if (c == '\\' || c == '"')
             vbuffer_format_append(out, "\\%c", c);
         else if (c == '\n')
@@ -51,7 +51,7 @@ void dump_token(vbuffer *out, const char *name, const char *spelling, size_t n,
         vbuffer_string_append(out, " [LeadingSpace]");
     if (pp.spelling_differs && physical) {
         vbuffer_string_append(out, " [UnClean='");
-        dump_escaped(out, reinterpret_cast<const char *>(physical), pp.extent);
+        dump_escaped(out, chars_of(physical), pp.extent);
         vbuffer_string_append(out, "']");
     }
     vbuffer_string_append(out, "\n");
@@ -92,20 +92,22 @@ static void dump_literal_claim(vbuffer *out, const lexer &l, const token &t,
             "_Static_assert(__is_same(__decltype(%.*s), %s), \"\"); "
             "_Static_assert(__builtin_bit_cast(%s, %.*s) == "
             "(((unsigned __int128)0x%llxull << 64) | 0x%llxull), \"\");\n",
-            (int)n, spelling, type, bits, (int)n, spelling,
-            (unsigned long long)v.floating_bits_high,
-            (unsigned long long)v.floating_bits_low);
+            static_cast<int>(n), spelling, type, bits, static_cast<int>(n),
+            spelling, static_cast<unsigned long long>(v.floating_bits_high),
+            static_cast<unsigned long long>(v.floating_bits_low));
         return;
     }
     if (t.literal == literal_kind::string_literal) {
         vbuffer_format_append(out,
                               "_Static_assert(__is_same(__decltype(%.*s), "
                               "const %s(&)[%u]), \"\");",
-                              (int)n, spelling, type, v.string_length + 1);
+                              static_cast<int>(n), spelling, type,
+                              v.string_length + 1);
         for (uint32_t k = 0; k < v.string_length && k < 64; k++)
             vbuffer_format_append(
-                out, " _Static_assert(%.*s[%u] == (%s)0x%xu, \"\");", (int)n,
-                spelling, k, type, l.string_code_units()[v.string_offset + k]);
+                out, " _Static_assert(%.*s[%u] == (%s)0x%xu, \"\");",
+                static_cast<int>(n), spelling, k, type,
+                l.string_code_units()[v.string_offset + k]);
         vbuffer_string_append(out, "\n");
         return;
     }
@@ -113,8 +115,8 @@ static void dump_literal_claim(vbuffer *out, const lexer &l, const token &t,
         out,
         "_Static_assert(__is_same(__decltype(%.*s), %s), \"\"); "
         "_Static_assert(%.*s == (%s)0x%llxull, \"\");\n",
-        (int)n, spelling, type, (int)n, spelling, type,
-        (unsigned long long)v.value);
+        static_cast<int>(n), spelling, type, static_cast<int>(n), spelling,
+        type, static_cast<unsigned long long>(v.value));
 }
 
 static bool dump_is_string(const preprocessing_token &pp)

@@ -82,7 +82,7 @@ void preprocessor::gnu_pragma_diagnostic(const preprocessing_token *t,
         return;
     }
     char group[64];
-    snprintf(group, sizeof group, "%.*s", (int)option.size() - 2,
+    snprintf(group, sizeof group, "%.*s", static_cast<int>(option.size()) - 2,
              option.data() + 2);
     if (!diagnostics.map_group(group, severity))
         diagnostics

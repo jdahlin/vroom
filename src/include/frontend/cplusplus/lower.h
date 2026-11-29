@@ -4,7 +4,7 @@
  * lower.h: the semantic tree of a translation unit as the AST C's code
  * generator reads (frontend/c/ast-builder.h; doc/PLAN-cxx-sema.md S1d).
  */
-#include "frontend/c/ast-builder.h"
+#include "frontend/cplusplus/c-front-end.h"
 #include "frontend/cplusplus/sema.h"
 
 namespace cplusplus

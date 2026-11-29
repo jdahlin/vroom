@@ -153,6 +153,8 @@ generic)
 	# no new analysis function without a citation, no unmarked "as clang"
 	step cxx-spec-anchors python3 bench/cxx-spec-anchors.py --check
 	step cxx-nullptr python3 bench/cxx-nullptr.py --check
+	# every reinterpret_cast and const_cast of the front end says why it is safe
+	step cxx-casts python3 bench/cxx-syntax-audit.py --casts
 	# the syntax views generated from the grammar (syntax-views.inc)
 	step cxx-syntax-views python3 src/tools/gen-syntax-views.py --check
 	step cxx-syntax-conformance python3 bench/cxx-syntax-conformance.py -j "$J" --bin-dir "$BUILD"

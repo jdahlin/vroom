@@ -157,8 +157,7 @@ semantic_analysis::clang_type_transformation(ClangTypeTransformation n,
     token_index keyword = n[0].token();
     owned_buffer written;
     tokens.spelling(keyword, written.get());
-    transformation which = transformation_named(
-        reinterpret_cast<const char *>(written.data()), written.size());
+    transformation which = transformation_named(written.data(), written.size());
     if (which == transformation::none)
         return not_supported_because(
             n, "ext.clang",
@@ -169,11 +168,10 @@ semantic_analysis::clang_type_transformation(ClangTypeTransformation n,
         /* (the keyword's name as an identifier: a keyword token has
            none of its own) */
         uint32_t name =
-            tokens.pp.identifier(reinterpret_cast<const char *>(written.data()),
-                                 written.size()) +
-            1;
+            tokens.pp.identifier(written.data(), written.size()) + 1;
         /* the operand: its type and cv-qualifiers */
-        uint64_t operand = (uint64_t(t.cv()) << 32) | t.unqualified().index();
+        uint64_t operand =
+            (static_cast<uint64_t>(t.cv()) << 32) | t.unqualified().index();
         type = qualified_type::make(
             dependent_type(type_transformations,
                            entity_kind::type_transformation, name, operand),
@@ -285,7 +283,7 @@ static int unary_trait_named(const char *s, size_t n)
         s = "__is_literal", n = 12;
     for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
         if (spelled(s, n, names[i]))
-            return int(i);
+            return static_cast<int>(i);
     return -1;
 }
 
@@ -615,7 +613,7 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
 {
     owned_buffer written;
     tokens.spelling(n[0].token(), written.get());
-    const char *name = reinterpret_cast<const char *>(written.data());
+    const char *name = written.data();
     bool same = spelled(name, written.size(), "__is_same") ||
                 spelled(name, written.size(), "__is_same_as");
     bool convertible = spelled(name, written.size(), "__is_convertible") ||
@@ -743,7 +741,7 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
                 n, "ext.clang",
                 "a unary type trait with no answer for this type");
         fundamental_type result = fundamental_type::bool_;
-        if (which == int(unary_trait_kind::array_rank))
+        if (which == static_cast<int>(unary_trait_kind::array_rank))
             result = fundamental_type::unsigned_long_int;
         m = integer_constant(result, static_cast<uint64_t>(value),
                              n.first_token());

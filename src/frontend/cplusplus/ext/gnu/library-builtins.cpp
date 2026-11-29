@@ -14,9 +14,9 @@
  * under the library's name, which is its symbol.
  */
 #include "../../cplusplus-internal.h"
-#include "common/softfloat.h"
-#include "frontend/builtin-fold.h"
-#include "frontend/c/ast-builder.h"
+#include "frontend/cplusplus/c-headers.h"
+#include "frontend/cplusplus/c-builtin-fold.h"
+#include "frontend/cplusplus/c-front-end.h"
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/sema.h"
 

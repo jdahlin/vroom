@@ -16,10 +16,17 @@ The trap of -DVCC_CHECK_SYNTAX_VIEWS (SyntaxElement::index() of a token, a
 node converted to a view of another kind), run by cxx-run.py and
 cxx-sema.py, is the net for the rest.  Skipped without clang-tidy.
 
+And, with or without clang-tidy, every reinterpret_cast and const_cast of
+the front end says why it is safe: a comment starting with the cast's name
+("reinterpret_cast: ..."), on its line or the few above it
+(doc/RESEARCH-cxx-style.md, rule 19; C-style casts are -Wold-style-cast's).
+
   bench/cxx-syntax-audit.py [-j N] [FILE...]     exit 1 if any use is found
+  bench/cxx-syntax-audit.py --casts [FILE...]    the casts' comments only (<1 s)
 """
 import argparse
 import concurrent.futures
+import glob
 import os
 import re
 import shutil
@@ -34,6 +41,11 @@ CONFIG = os.path.join(FRONT, "syntax-audit.clang-tidy")
 FLAGS = ["-x", "c++", "-std=gnu++20", "-fno-exceptions", "-fno-rtti",
          "-nostdinc++", "-D_GNU_SOURCE", "-I" + os.path.join(ROOT, "src", "include"),
          '-DVCC_INCDIR="/x"', "-Wno-everything"]
+# headers the build generates (frontend/integer-builtins.inc)
+FLAGS += ["-I" + d for d in
+          glob.glob(os.path.join(ROOT, "build", "src", "generated", "include")) +
+          glob.glob(os.path.join(ROOT, "build", "*", "src", "generated",
+                                 "include"))]
 
 
 def find_tidy():
@@ -51,6 +63,47 @@ def files():
     return [os.path.join(FRONT, f) for f in out.split() if not f.startswith(skipped)]
 
 
+CAST = re.compile(r"\b(reinterpret_cast|const_cast)\s*<")
+# comments and literals, so that a cast named in one is not a cast
+SKIP = re.compile(r"""/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'""",
+                  re.S)
+REACH = 4  # lines above a cast where its comment may end
+
+
+def blank(match):
+    return re.sub(r"[^\n]", " ", match.group())
+
+
+def unexplained_casts(path):
+    with open(path) as f:
+        text = f.read()
+    lines = text.split("\n")
+    found = []
+    for number, code in enumerate(SKIP.sub(blank, text).split("\n")):
+        for m in CAST.finditer(code):
+            name = m.group(1)
+            near = "\n".join(lines[max(0, number - REACH):number + 1])
+            if not re.search(r"(/\*|//)\s*%s: \S" % name, near):
+                found.append((path, number + 1, "%s without a comment "
+                              '"%s: why it is safe"' % (name, name)))
+    return found
+
+
+def cast_files():
+    out = subprocess.run(
+        ["git", "ls-files", "--", "src/frontend/cplusplus",
+         "src/include/frontend/cplusplus"],
+        cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    return [os.path.join(ROOT, f) for f in out.split()
+            if f.endswith((".cpp", ".h", ".inc"))]
+
+
+def report(found):
+    for path, line, message in found:
+        print("%s:%d: %s" % (os.path.relpath(path, ROOT), line, message))
+    return len(found)
+
+
 def audit(tidy, path):
     run = subprocess.run([tidy, "--experimental-custom-checks", "--quiet",
                           "--config-file=" + CONFIG, path, "--"] + FLAGS,
@@ -66,21 +119,28 @@ def audit(tidy, path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("-j", type=int, default=os.cpu_count())
+    ap.add_argument("--casts", action="store_true",
+                    help="only the comments of reinterpret_cast and const_cast")
     ap.add_argument("files", nargs="*")
     args = ap.parse_args()
+    named = [os.path.abspath(f) for f in args.files]
+    casts = named or cast_files()
+    unexplained = report([x for p in casts for x in unexplained_casts(p)])
+    print("cxx-syntax-audit: casts: %d files, %d finding(s)"
+          % (len(casts), unexplained))
+    if args.casts:
+        return int(unexplained > 0)
     tidy = find_tidy()
     if not tidy:
-        print("cxx-syntax-audit: skipped (no clang-tidy)")
-        return 0
-    paths = [os.path.abspath(f) for f in args.files] or files()
+        print("cxx-syntax-audit: views skipped (no clang-tidy)")
+        return int(unexplained > 0)
+    paths = named or files()
     bad = 0
     with concurrent.futures.ThreadPoolExecutor(args.j) as pool:
         for found in pool.map(lambda p: audit(tidy, p), paths):
-            for path, line, message in found:
-                bad += 1
-                print("%s:%d: %s" % (os.path.relpath(path, ROOT), line, message))
+            bad += report(found)
     print("cxx-syntax-audit: %d files, %d finding(s)" % (len(paths), bad))
-    return 1 if bad else 0
+    return int(bad + unexplained > 0)
 
 
 if __name__ == "__main__":

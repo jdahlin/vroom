@@ -19,9 +19,8 @@
 
 #include <stddef.h>
 
-#include "common/region.h"
+#include "frontend/cplusplus/c-headers.h"
 #include "frontend/cplusplus/owned.h"
-#include "port/job-regions.h"
 
 namespace cplusplus
 {
@@ -58,8 +57,8 @@ template <typename T, typename Index = size_t> class stable_array
         /* the elements are written before they are read, so a region goes
            back as it is unless it holds more than the pool should keep */
         size_t dirty = region.used;
-        if (dirty <= VJOB_REGION_KEEP)
-            dirty = VJOB_REGION_SCRATCH;
+        if (dirty <= job_region_keep)
+            dirty = job_region_scratch;
         vjob_region_release(set, dirty);
         vjob_region_pool_give(&stable_array_regions, set);
     }

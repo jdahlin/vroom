@@ -23,9 +23,8 @@ constexpr uint32_t source_file_padding = 64;
 void source_file::take(owned_array<char> text, size_t length)
 {
     characters = static_cast<owned_array<char> &&>(text);
-    physical_characters =
-        reinterpret_cast<const unsigned char *>(characters.data());
-    size = (uint32_t)length;
+    physical_characters = bytes_of(characters.data());
+    size = static_cast<uint32_t>(length);
     index_lines();
 }
 
@@ -62,7 +61,7 @@ bool source_file::open(const char *path)
     size_t chunk = 65536;
     struct stat st;
     if (fstat(fileno(f), &st) == 0 && S_ISREG(st.st_mode))
-        chunk = (size_t)st.st_size + source_file_padding;
+        chunk = static_cast<size_t>(st.st_size) + source_file_padding;
     owned_array<char> text;
     size_t length = 0;
     for (;;) {
@@ -115,7 +114,7 @@ void source_file::index_lines()
 void source_file::add_line_directive(source_location next_line, uint32_t line,
                                      const char *presumed_name, size_t length)
 {
-    uint32_t lo = 0, hi = (uint32_t)physical_line_starts.size();
+    uint32_t lo = 0, hi = static_cast<uint32_t>(physical_line_starts.size());
     while (hi - lo > 1) {
         uint32_t mid = (lo + hi) / 2;
         if (physical_line_starts[mid] <= next_line)
@@ -139,7 +138,7 @@ void source_file::add_line_directive(source_location next_line, uint32_t line,
  */
 source_position source_file::position(source_location location) const
 {
-    uint32_t lo = 0, hi = (uint32_t)physical_line_starts.size();
+    uint32_t lo = 0, hi = static_cast<uint32_t>(physical_line_starts.size());
     while (hi - lo > 1) {
         uint32_t mid = (lo + hi) / 2;
         if (physical_line_starts[mid] <= location)
@@ -196,7 +195,7 @@ source_files::source_files(const implementation_defined_behavior &b,
 void source_files::place(entry &e)
 {
     e.base = next_base;
-    e.index = (uint32_t)files.size() - 1;
+    e.index = static_cast<uint32_t>(files.size()) - 1;
     e.lex.files = this;
     /* one location past the end: the end of file has a place of its own */
     next_base += e.file.size + 1;

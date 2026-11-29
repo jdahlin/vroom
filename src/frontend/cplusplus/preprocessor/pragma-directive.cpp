@@ -186,8 +186,8 @@ void preprocessor::attribute_pragma_directive(const preprocessing_token *t,
         owned_buffer features;
         /* the enclosing push's first, then these */
         if (files.target_pragma) {
-            const char *outer = reinterpret_cast<const char *>(
-                files.target_strings.data() + files.target_pragma - 1);
+            const char *outer =
+                files.target_strings.data() + files.target_pragma - 1;
             owned_buffer copy;
             vbuffer_append(copy.get(), outer, strlen(outer));
             vbuffer_append(features.get(), copy.data(), copy.size());

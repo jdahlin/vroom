@@ -6,7 +6,7 @@
  *         decimal-floating-point-literal
  *         hexadecimal-floating-point-literal
  */
-#include "common/softfloat.h"
+#include "frontend/cplusplus/c-headers.h"
 
 #include "../cplusplus-internal.h"
 
@@ -58,7 +58,8 @@ unsigned __int128 round_to_format(const char *s, size_t n,
         vsoftfloat_parse_with_precision(s, n, f.fraction_bits);
     if (f.fraction_bits == 112)
         return wide;
-    int exponent = (int)((wide >> 112) & 0x7FFF) - 16383; /* unbiased */
+    int exponent =
+        static_cast<int>((wide >> 112) & 0x7FFF) - 16383; /* unbiased */
     int minimum_exponent = 1 - f.bias;                    /* of a normal */
     if (wide && exponent < minimum_exponent) {
         int subnormal_bits = f.fraction_bits - (minimum_exponent - exponent);
@@ -69,11 +70,13 @@ unsigned __int128 round_to_format(const char *s, size_t n,
                have rounded up to it): the nearest is 2^k above 2^(k-1), 0 at
                or below it (exactly 2^(k-1) is a tie, to the even 0) */
             unsigned __int128 full = vsoftfloat_parse_with_precision(s, n, 112);
-            int full_exponent = (int)((full >> 112) & 0x7FFF) - 16383;
+            int full_exponent =
+                static_cast<int>((full >> 112) & 0x7FFF) - 16383;
             bool above_half =
                 full_exponent > exponent ||
                 (full_exponent == exponent &&
-                 (full & (((unsigned __int128)1 << 112) - 1)) != 0);
+                 (full & ((static_cast<unsigned __int128>(1) << 112) - 1)) !=
+                     0);
             if (above_half)
                 return 1;
             return 0;
@@ -133,7 +136,7 @@ void lexer::convert_floating_point_literal(const pp_number_analysis &a,
         if (!in_exponent &&
             ((c >= '1' && c <= '9') ||
              (a.base == 16 && i >= 2 &&
-              is_hexadecimal_digit((unsigned char)c) && c != '0')))
+              is_hexadecimal_digit(static_cast<unsigned char>(c)) && c != '0')))
             nonzero = true;
         significand_and_exponent[n++] = c;
     }
@@ -152,8 +155,8 @@ void lexer::convert_floating_point_literal(const pp_number_analysis &a,
     floating_point_format f = format_of(behavior, out.type);
     unsigned __int128 bits = round_to_format(significand_and_exponent, n, f);
     /* the literal has no sign: its bits are its magnitude */
-    unsigned __int128 infinity = (unsigned __int128)f.maximum_exponent
-                                 << f.fraction_bits;
+    unsigned __int128 infinity =
+        static_cast<unsigned __int128>(f.maximum_exponent) << f.fraction_bits;
     char type_name[32];
     int type_length = snprintf(type_name, sizeof type_name, "'%s'",
                                fundamental_type_name(out.type));
@@ -161,13 +164,13 @@ void lexer::convert_floating_point_literal(const pp_number_analysis &a,
         diagnostics
                 .issue(diagnostic_id::warn_float_overflow,
                        out.preprocessing.location)
-                .text(type_name, (size_t)type_length)
+                .text(type_name, static_cast<size_t>(type_length))
             << f.maximum;
     else if (bits == 0 && nonzero)
         diagnostics
                 .issue(diagnostic_id::warn_float_underflow,
                        out.preprocessing.location)
-                .text(type_name, (size_t)type_length)
+                .text(type_name, static_cast<size_t>(type_length))
             << f.minimum;
     literal_value &v = add_value(out);
     if (out.type == fundamental_type::long_double) {
@@ -184,8 +187,8 @@ void lexer::convert_floating_point_literal(const pp_number_analysis &a,
             v.long_double_in_double = true;
         }
     }
-    v.floating_bits_low = (uint64_t)bits;
-    v.floating_bits_high = (uint64_t)(bits >> 64);
+    v.floating_bits_low = static_cast<uint64_t>(bits);
+    v.floating_bits_high = static_cast<uint64_t>(bits >> 64);
     out.value_known = true;
 }
 

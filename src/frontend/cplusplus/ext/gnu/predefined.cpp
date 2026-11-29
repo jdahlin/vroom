@@ -37,7 +37,7 @@ bool preprocessor::gnu_dynamic_macro(const macro_definition &m,
         return true;
     case dynamic_macro::include_level:
         vbuffer_format_append(text.get(), "%u",
-                              (unsigned)(inclusions.size() - 1));
+                              static_cast<unsigned>(inclusions.size() - 1));
         return true;
     case dynamic_macro::base_file:
         if (main_file)

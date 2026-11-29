@@ -9,7 +9,7 @@
  * constant expression.
  */
 #include "../../cplusplus-internal.h"
-#include "frontend/builtin-fold.h"
+#include "frontend/cplusplus/c-builtin-fold.h"
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/sema.h"
 
@@ -311,8 +311,13 @@ constness semantic_analysis::evaluate_string_builtin(constant_evaluation &state,
         if (!pointer.count || !pointer.extent ||
             pointer.offset + i >= pointer.extent)
             return false;
-        value = static_cast<uint64_t>(
-            state.elements[pointer.base + pointer.offset + i].integer);
+        /* an array the evaluation holds no values of (a variable that is
+           not constexpr) has its extent but a base past every element
+           (evaluate_array_pointer): nothing to read */
+        const uint64_t at = pointer.base + pointer.offset + i;
+        if (at >= state.elements.size())
+            return false;
+        value = static_cast<uint64_t>(state.elements[at].integer);
         return true;
     };
     qualified_type from = semantics[nodes[0]].type;
@@ -330,9 +335,9 @@ constness semantic_analysis::evaluate_string_builtin(constant_evaluation &state,
                   op != builtin_string_op::wmemchr;
     if (narrow && width != 8)
         return constness::unknown;
-    uint64_t mask = ~uint64_t(0);
+    uint64_t mask = ~static_cast<uint64_t>(0);
     if (width < 64)
-        mask = (uint64_t(1) << width) - 1;
+        mask = (static_cast<uint64_t>(1) << width) - 1;
     bool wide_signed = fundamental_type_is_signed(tokens.files.behavior, f);
     auto signed_value = [&](uint64_t u) -> int64_t {
         u &= mask;
@@ -354,7 +359,7 @@ constness semantic_analysis::evaluate_string_builtin(constant_evaluation &state,
         return constness::constant;
     }
     if (op == builtin_string_op::strcmp || op == builtin_string_op::strncmp) {
-        uint64_t limit = ~uint64_t(0);
+        uint64_t limit = ~static_cast<uint64_t>(0);
         if (op == builtin_string_op::strncmp)
             limit = static_cast<uint64_t>(x[2].integer);
         for (uint64_t n = 0; n < limit; n++) {

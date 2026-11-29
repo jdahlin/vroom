@@ -36,7 +36,7 @@ uint32_t hash_spelling(const char *s, size_t n)
 {
     uint32_t h = 2166136261u; /* FNV-1a */
     for (auto entry : vspan(s, n))
-        h = (h ^ (unsigned char)entry) * 16777619u;
+        h = (h ^ static_cast<unsigned char>(entry)) * 16777619u;
     return h;
 }
 
@@ -62,15 +62,16 @@ uint32_t preprocessor::identifier(const char *s, size_t n)
         uint32_t slot = identifier_slots[k];
         if (!slot) {
             identifier_entry e{};
-            e.spelling_offset = (uint32_t)identifier_spellings.size();
-            e.length = (uint32_t)n;
+            e.spelling_offset =
+                static_cast<uint32_t>(identifier_spellings.size());
+            e.length = static_cast<uint32_t>(n);
             e.hash = h;
             e.macro = -1;
             memcpy(identifier_spellings.extend(n + 1), s, n);
             identifier_spellings[identifier_spellings.size() - 1] = 0;
             identifiers.append(e);
-            identifier_slots[k] = (uint32_t)identifiers.size();
-            return (uint32_t)identifiers.size() - 1;
+            identifier_slots[k] = static_cast<uint32_t>(identifiers.size());
+            return static_cast<uint32_t>(identifiers.size()) - 1;
         }
         const identifier_entry &e = identifiers[slot - 1];
         if (e.hash == h && e.length == n &&
@@ -87,28 +88,28 @@ void append_utf8(vbuffer *out, uint32_t c)
     unsigned char b[4];
     size_t n;
     if (c < 0x80)
-        b[0] = (unsigned char)c, n = 1;
+        b[0] = static_cast<unsigned char>(c), n = 1;
     else if (c < 0x800)
-        b[0] = (unsigned char)(0xC0 | c >> 6),
-        b[1] = (unsigned char)(0x80 | (c & 0x3F)), n = 2;
+        b[0] = static_cast<unsigned char>(0xC0 | c >> 6),
+        b[1] = static_cast<unsigned char>(0x80 | (c & 0x3F)), n = 2;
     else if (c < 0x10000)
-        b[0] = (unsigned char)(0xE0 | c >> 12),
-        b[1] = (unsigned char)(0x80 | (c >> 6 & 0x3F)),
-        b[2] = (unsigned char)(0x80 | (c & 0x3F)), n = 3;
+        b[0] = static_cast<unsigned char>(0xE0 | c >> 12),
+        b[1] = static_cast<unsigned char>(0x80 | (c >> 6 & 0x3F)),
+        b[2] = static_cast<unsigned char>(0x80 | (c & 0x3F)), n = 3;
     else
-        b[0] = (unsigned char)(0xF0 | c >> 18),
-        b[1] = (unsigned char)(0x80 | (c >> 12 & 0x3F)),
-        b[2] = (unsigned char)(0x80 | (c >> 6 & 0x3F)),
-        b[3] = (unsigned char)(0x80 | (c & 0x3F)), n = 4;
+        b[0] = static_cast<unsigned char>(0xF0 | c >> 18),
+        b[1] = static_cast<unsigned char>(0x80 | (c >> 12 & 0x3F)),
+        b[2] = static_cast<unsigned char>(0x80 | (c >> 6 & 0x3F)),
+        b[3] = static_cast<unsigned char>(0x80 | (c & 0x3F)), n = 4;
     vbuffer_append(out, b, n);
 }
 
 /* the value of a hexadecimal digit */
 uint32_t hexadecimal_value(char c)
 {
-    if (is_digit((unsigned char)c))
-        return (uint32_t)(c - '0');
-    return (uint32_t)((c | 32) - 'a' + 10);
+    if (is_digit(static_cast<unsigned char>(c)))
+        return static_cast<uint32_t>(c - '0');
+    return static_cast<uint32_t>((c | 32) - 'a' + 10);
 }
 
 /* the code point of the universal-character-name at s[i] ('\' 'u' or 'U'
@@ -130,7 +131,7 @@ size_t universal_character_name(const char *s, size_t n, size_t i, uint32_t *c)
             v = code_point_of_unicode_name(s + j + 1, close - j - 1);
         else
             for (size_t k = j + 1; k < close; k++) {
-                if (!is_hexadecimal_digit((unsigned char)s[k]))
+                if (!is_hexadecimal_digit(static_cast<unsigned char>(s[k])))
                     return 0;
                 v = v * 16 + hexadecimal_value(s[k]);
             }
@@ -147,7 +148,7 @@ size_t universal_character_name(const char *s, size_t n, size_t i, uint32_t *c)
     if (!digits || j + digits > n)
         return 0;
     for (size_t k = j; k < j + digits; k++) {
-        if (!is_hexadecimal_digit((unsigned char)s[k]))
+        if (!is_hexadecimal_digit(static_cast<unsigned char>(s[k])))
             return 0;
         v = v * 16 + hexadecimal_value(s[k]);
     }
@@ -301,7 +302,7 @@ bool preprocessor::identical_definitions(const macro_definition &a,
 int32_t preprocessor::add_definition(const macro_definition &m)
 {
     macros.append(m);
-    int32_t index = (int32_t)macros.size() - 1;
+    int32_t index = static_cast<int32_t>(macros.size()) - 1;
     identifiers[m.name].macro = index;
     definition_order.append(index);
     return index;
@@ -358,7 +359,7 @@ void preprocessor::directive_define(const preprocessing_token &directive)
     /* [cpp.replace]/8: "Any white-space characters preceding or following
        the replacement list of preprocessing tokens are not considered part
        of the replacement list" */
-    m.first_element = (uint32_t)elements.size();
+    m.first_element = static_cast<uint32_t>(elements.size());
     uint32_t va_args = identifier("__VA_ARGS__", 11),
              va_opt = identifier("__VA_OPT__", 10);
     int va_opt_depth = -1; /* parentheses inside __VA_OPT__ ( ... ) */
@@ -369,7 +370,7 @@ void preprocessor::directive_define(const preprocessing_token &directive)
         int32_t found = -1;
         for (uint32_t i = 0; i < names.size(); i++)
             if (names[i] == id)
-                found = (int32_t)i;
+                found = static_cast<int32_t>(i);
         return found;
     };
     for (; !is_end(t); t = directive_token(), first = false) {
@@ -495,9 +496,9 @@ void preprocessor::directive_define(const preprocessing_token &directive)
         elements.resize(m.first_element);
         return;
     }
-    m.length = (uint32_t)(elements.size() - m.first_element);
-    m.first_parameter = (uint32_t)parameters.size();
-    m.parameter_count = (uint32_t)names.size();
+    m.length = static_cast<uint32_t>(elements.size() - m.first_element);
+    m.first_parameter = static_cast<uint32_t>(parameters.size());
+    m.parameter_count = static_cast<uint32_t>(names.size());
     for (uint32_t id : names)
         parameters.append(id);
 
@@ -729,7 +730,7 @@ bool preprocessor::collect_arguments(const preprocessing_token &name,
                                      preprocessing_token *right_parenthesis)
 {
     unsigned depth = 0;
-    uint32_t begin = (uint32_t)tokens.size();
+    uint32_t begin = static_cast<uint32_t>(tokens.size());
     variadic_elided = false;
     collecting_arguments++;
     for (;;) {
@@ -747,15 +748,17 @@ bool preprocessor::collect_arguments(const preprocessing_token &name,
             depth++;
         else if (is_operator(t, preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
             if (depth-- == 0) {
-                arguments.append({begin, (uint32_t)tokens.size(), -1, -1});
+                arguments.append(
+                    {begin, static_cast<uint32_t>(tokens.size()), -1, -1});
                 *right_parenthesis = t;
                 break;
             }
         } else if (is_operator(t, preprocessing_op_or_punc::COMMA) &&
                    depth == 0 &&
                    !(m.variadic && arguments.size() + 1 >= m.parameter_count)) {
-            arguments.append({begin, (uint32_t)tokens.size(), -1, -1});
-            begin = (uint32_t)tokens.size();
+            arguments.append(
+                {begin, static_cast<uint32_t>(tokens.size()), -1, -1});
+            begin = static_cast<uint32_t>(tokens.size());
             continue;
         }
         tokens.append(t);
@@ -805,7 +808,7 @@ bool preprocessor::collect_arguments(const preprocessing_token &name,
                 diagnostics.issue(
                     diagnostic_id::warn_cxx17_compat_missing_varargs_arg,
                     right_parenthesis->location);
-            uint32_t at = (uint32_t)tokens.size();
+            uint32_t at = static_cast<uint32_t>(tokens.size());
             arguments.append({at, at, -1, -1});
             variadic_elided = true;
         } else {

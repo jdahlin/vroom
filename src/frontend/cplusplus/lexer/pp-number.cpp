@@ -176,18 +176,18 @@ bool lexer::analyze_pp_number(const char *s, size_t n, source_location at,
         if (s[q] != '\'')
             return;
         diagnostics.issue(diagnostic_id::err_digit_separator_not_between_digits,
-                          at + (uint32_t)q)
-            << (int64_t)after_digits;
+                          at + static_cast<uint32_t>(q))
+            << static_cast<int64_t>(after_digits);
         a.error = true;
     };
     auto skip_digits = [&](size_t j, unsigned base) {
         for (; j < n; j++) {
-            unsigned char c = (unsigned char)s[j];
+            unsigned char c = static_cast<unsigned char>(s[j]);
             bool digit;
             if (base == 16)
                 digit = is_hexadecimal_digit(c);
             else
-                digit = is_digit(c) && (unsigned)(c - '0') < base;
+                digit = is_digit(c) && static_cast<unsigned>(c - '0') < base;
             if (!digit && c != '\'')
                 break;
         }
@@ -201,7 +201,9 @@ bool lexer::analyze_pp_number(const char *s, size_t n, source_location at,
     };
     auto invalid_digit = [&](size_t j, int form) {
         char digit = s[j];
-        diagnostics.issue(diagnostic_id::err_invalid_digit, at + (uint32_t)j)
+        diagnostics
+                .issue(diagnostic_id::err_invalid_digit,
+                       at + static_cast<uint32_t>(j))
                 .text(&digit, 1)
             << form;
         a.error = true;
@@ -225,7 +227,7 @@ bool lexer::analyze_pp_number(const char *s, size_t n, source_location at,
         if (!contains_digits(j, end)) {
             if (!a.error)
                 diagnostics.issue(diagnostic_id::err_exponent_has_no_digits,
-                                  at + (uint32_t)exponent);
+                                  at + static_cast<uint32_t>(exponent));
             a.error = true;
             return j;
         }
@@ -236,8 +238,9 @@ bool lexer::analyze_pp_number(const char *s, size_t n, source_location at,
        fractional-constant's period and an exponent-part make it a
        decimal-floating-point-literal */
     auto decimal_or_octal_rest = [&](size_t j) {
-        if (j < n && is_hexadecimal_digit((unsigned char)s[j]) && s[j] != 'e' &&
-            s[j] != 'E' && !is_valid_ud_suffix(behavior, s + j, n - j)) {
+        if (j < n && is_hexadecimal_digit(static_cast<unsigned char>(s[j])) &&
+            s[j] != 'e' && s[j] != 'E' &&
+            !is_valid_ud_suffix(behavior, s + j, n - j)) {
             invalid_digit(j, a.base == 8);
             return j;
         }
@@ -267,7 +270,8 @@ bool lexer::analyze_pp_number(const char *s, size_t n, source_location at,
         if (i < n)
             i = decimal_or_octal_rest(i);
     } else if ((s[1] == 'x' || s[1] == 'X') &&
-               (is_hexadecimal_digit((unsigned char)s[2]) || s[2] == '.')) {
+               (is_hexadecimal_digit(static_cast<unsigned char>(s[2])) ||
+                s[2] == '.')) {
         /*
          * hexadecimal-literal:
          *     hexadecimal-prefix hexadecimal-digit-sequence
@@ -291,7 +295,7 @@ bool lexer::analyze_pp_number(const char *s, size_t n, source_location at,
         if (!significand_digits) {
             /* [lex.fcon]: the significand needs a hexadecimal-digit */
             diagnostics.issue(diagnostic_id::err_hex_constant_requires,
-                              at + (uint32_t)i)
+                              at + static_cast<uint32_t>(i))
                 << 1 << 1;
             return false;
         }
@@ -312,7 +316,7 @@ bool lexer::analyze_pp_number(const char *s, size_t n, source_location at,
             /* "hexadecimal-prefix hexadecimal-fractional-constant
                binary-exponent-part": the exponent is not optional */
             diagnostics.issue(diagnostic_id::err_hex_constant_requires,
-                              at + (uint32_t)i)
+                              at + static_cast<uint32_t>(i))
                 << 1 << 0;
             a.error = true;
         }
@@ -333,7 +337,7 @@ bool lexer::analyze_pp_number(const char *s, size_t n, source_location at,
         a.base = 2;
         a.digits_begin = i = 2;
         i = skip_digits(i, 2);
-        if (i < n && is_hexadecimal_digit((unsigned char)s[i]) &&
+        if (i < n && is_hexadecimal_digit(static_cast<unsigned char>(s[i])) &&
             !is_valid_ud_suffix(behavior, s + i, n - i))
             invalid_digit(i, 2);
     } else {
@@ -347,7 +351,7 @@ bool lexer::analyze_pp_number(const char *s, size_t n, source_location at,
         a.base = 8;
         i = skip_digits(1, 8);
         a.digits_begin = i != 1;
-        if (i < n && is_digit((unsigned char)s[i])) {
+        if (i < n && is_digit(static_cast<unsigned char>(s[i]))) {
             size_t end = skip_digits(i, 10);
             if (end < n && (s[end] == '.' || s[end] == 'e' || s[end] == 'E')) {
                 i = end;
@@ -474,9 +478,9 @@ bool lexer::analyze_pp_number(const char *s, size_t n, source_location at,
         if (i != n) {
             diagnostics
                     .issue(diagnostic_id::err_invalid_suffix_constant,
-                           at + (uint32_t)a.suffix_begin)
+                           at + static_cast<uint32_t>(a.suffix_begin))
                     .text(s + a.suffix_begin, n - a.suffix_begin)
-                << (int64_t)a.floating;
+                << static_cast<int64_t>(a.floating);
             return false;
         }
     }

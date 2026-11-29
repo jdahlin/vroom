@@ -12,8 +12,8 @@
  * (entity::gnu_builtin_row).
  */
 #include "../../cplusplus-internal.h"
-#include "frontend/c/ast-builder.h"
-#include "frontend/builtin-fold.h"
+#include "frontend/cplusplus/c-front-end.h"
+#include "frontend/cplusplus/c-builtin-fold.h"
 #include "frontend/cplusplus/builtin-registry.h"
 
 namespace cplusplus

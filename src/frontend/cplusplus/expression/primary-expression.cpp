@@ -325,7 +325,8 @@ bool semantic_analysis::string_literal_meaning(token_index t,
         qualified_type::make(type_table.fundamental(element), cv_const);
     m.type = qualified_type::make(
         type_table.array_of(
-            e, uint64_t(tokens.files.value_of(k).string_length) + 1),
+            e,
+            static_cast<uint64_t>(tokens.files.value_of(k).string_length) + 1),
         cv_none);
     m.category = value_category::lvalue;
     m.evaluation = constness::constant;

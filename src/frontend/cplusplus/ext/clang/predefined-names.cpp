@@ -109,7 +109,7 @@ static void append_number(owned_buffer &out, uint64_t v)
     char digits[24];
     size_t n = 0;
     do {
-        digits[n++] = char('0' + v % 10);
+        digits[n++] = static_cast<char>('0' + v % 10);
         v /= 10;
     } while (v);
     while (n)
@@ -470,7 +470,7 @@ static void join_token(semantic_analysis &a, token_index t, owned_buffer &out)
 {
     owned_buffer spelled;
     a.token_spelling(t, spelled.get());
-    join(out, reinterpret_cast<const char *>(spelled.data()), spelled.size());
+    join(out, spelled.data(), spelled.size());
 }
 
 static bool spelled_token(semantic_analysis &a, token_index t, const char *w)
@@ -1090,7 +1090,7 @@ bool semantic_analysis::predefined_name_text(entity_index f,
             }
         return false;
     }
-    unqualified_function_name(const_cast<semantic_analysis &>(*this), f, out);
+    unqualified_function_name(lazy(), f, out);
     return true;
 }
 
@@ -1190,7 +1190,8 @@ analysis_result semantic_analysis::predefined_name(token_index t,
         type_table.fundamental(fundamental_type::char_), cv_const);
     m = expression_meaning();
     m.type = qualified_type::make(
-        type_table.array_of(element, uint64_t(text.size()) + 1), cv_none);
+        type_table.array_of(element, static_cast<uint64_t>(text.size()) + 1),
+        cv_none);
     m.category = value_category::lvalue;
     m.evaluation = constness::unknown;
     m.node = expression_node(semantic_kind::predefined_name, m, t, 0, f.index(),

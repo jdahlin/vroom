@@ -27,8 +27,8 @@
 #include <stdio.h>
 
 #include "../../cplusplus-internal.h"
-#include "frontend/builtin-fold.h"
-#include "frontend/c/ast-builder.h"
+#include "frontend/cplusplus/c-builtin-fold.h"
+#include "frontend/cplusplus/c-front-end.h"
 #include "frontend/cplusplus/builtin-registry.h"
 
 namespace cplusplus
@@ -117,8 +117,9 @@ int preprocessor::clang_dynamic_macro(preprocessing_token &name,
         if (scope.size()) {
             /* clang: a scoped name is asked as [[scope::name]] */
             owned_buffer full;
-            vbuffer_format_append(full.get(), "%.*s::%.*s", (int)scope.size(),
-                                  scope.data(), (int)n, o);
+            vbuffer_format_append(full.get(), "%.*s::%.*s",
+                                  static_cast<int>(scope.size()), scope.data(),
+                                  static_cast<int>(n), o);
             value = clang_cpp_attribute_value(behavior, full.data(),
                                               full.size(), false) != 0;
         } else
@@ -127,7 +128,8 @@ int preprocessor::clang_dynamic_macro(preprocessing_token &name,
     case dynamic_macro::has_c_attribute: {
         owned_buffer full;
         if (scope.size())
-            vbuffer_format_append(full.get(), "%.*s::", (int)scope.size(),
+            vbuffer_format_append(full.get(),
+                                  "%.*s::", static_cast<int>(scope.size()),
                                   scope.data());
         vbuffer_append(full.get(), o, n);
         value =
@@ -188,15 +190,15 @@ int preprocessor::clang_dynamic_macro(preprocessing_token &name,
         if (operand.size() > 4 && operand.data()[1] == '-' &&
             operand.data()[2] == 'W') {
             char group[64];
-            snprintf(group, sizeof group, "%.*s", (int)operand.size() - 4,
-                     operand.data() + 3);
+            snprintf(group, sizeof group, "%.*s",
+                     static_cast<int>(operand.size()) - 4, operand.data() + 3);
             value = diagnostic_group_exists(group);
         }
         break;
     default:
         break;
     }
-    vbuffer_format_append(text.get(), "%lld", (long long)value);
+    vbuffer_format_append(text.get(), "%lld", static_cast<long long>(value));
     return 1;
 }
 

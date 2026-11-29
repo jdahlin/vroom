@@ -111,7 +111,7 @@ uint32_t c_lowering::construct_at(const semantic_node &n, uint32_t object,
         return fail("a zero-initialized object with a pointer to data member "
                     "in it",
                     n.at);
-    ast_qualified_type t = AST_QUALIFIED_TYPE_UNQUALIFIED(type_of(object));
+    ast_qualified_type t = ast_unqualified_type(type_of(object));
     uint32_t zero = make(AST_NODE_ZERO, t, 0, 0, 0, 0, 0);
     return comma(type_of(call), assign(t, object, zero), call);
 }
@@ -128,7 +128,7 @@ uint32_t c_lowering::initialize_into(uint32_t s, qualified_type object_type,
     uint32_t object = c_variable(c, s, t);
     if (through)
         object = dereference(c_variable(c, s, pointer_to(t)), t);
-    t = AST_QUALIFIED_TYPE_UNQUALIFIED(t);
+    t = ast_unqualified_type(t);
     /* a constructor's call on an object the tree names (new's) */
     if (x.kind == semantic_kind::construct && x.a)
         return expression(n);
@@ -361,8 +361,7 @@ uint32_t c_lowering::initialize_list_into(uint32_t object,
     if (x.kind == semantic_kind::initializer_list)
         value = compound_literal(n);
     else if (zeroed_in_place(x, object_type))
-        return zero_in_place(x, object_type, object,
-                             AST_QUALIFIED_TYPE_UNQUALIFIED(t));
+        return zero_in_place(x, object_type, object, ast_unqualified_type(t));
     else if (x.kind == semantic_kind::zero &&
              record(x.type).kind != type_kind::class_type)
         value = scalar_zero(x.type, t, x.at);
@@ -370,7 +369,7 @@ uint32_t c_lowering::initialize_list_into(uint32_t object,
         value = initializer(n);
     if (!value)
         return 0;
-    return store(AST_QUALIFIED_TYPE_UNQUALIFIED(t), object_type, object, value);
+    return store(ast_unqualified_type(t), object_type, object, value);
 }
 
 /* [dcl.init]/6: "To zero-initialize an object ... of scalar type T means
@@ -495,10 +494,10 @@ uint32_t c_lowering::static_array(uint32_t n)
     bool destroyed = element_destructor(x.type, element) != 0;
     /* (written when the program runs: not in read-only data, though its
        elements are const) */
-    ast_qualified_type t = AST_QUALIFIED_TYPE_UNQUALIFIED(type(x.type, x.at));
+    ast_qualified_type t = ast_unqualified_type(type(x.type, x.at));
     const struct type &array = record(x.type);
     ast_qualified_type element_type =
-        AST_QUALIFIED_TYPE_UNQUALIFIED(type(array.operand, x.at));
+        ast_unqualified_type(type(array.operand, x.at));
     t = ast_builder_type_array(c, element_type, array.bound, true);
     uint32_t s = reference_temporary_symbol(t, x.at);
     if (!s)
@@ -730,7 +729,7 @@ uint32_t c_lowering::class_argument(uint32_t argument, qualified_type parameter,
     uint32_t made = initialize_into(held, x.type, t, argument);
     if (!made)
         return 0;
-    ast_qualified_type value = AST_QUALIFIED_TYPE_UNQUALIFIED(t);
+    ast_qualified_type value = ast_unqualified_type(t);
     return comma(value, made, c_variable(c, held, t));
 }
 
@@ -801,14 +800,14 @@ uint32_t c_lowering::full_value(uint32_t e, bool discarded)
     if (!value || (items.empty() && after.empty()))
         return value;
     ast_qualified_type t = type_of(value);
-    if (discarded || AST_QUALIFIED_TYPE_UNQUALIFIED(t) == void_type) {
+    if (discarded || ast_unqualified_type(t) == void_type) {
         items.append(c_statement(c, value));
         for (uint32_t a : after)
             items.append(a);
         return statement_expression(void_type, block(items));
     }
     bool lvalue = ast_builder_ast(c)->nodes[value].flags & AST_NODE_FLAG_LVALUE;
-    ast_qualified_type held_type = AST_QUALIFIED_TYPE_UNQUALIFIED(t);
+    ast_qualified_type held_type = ast_unqualified_type(t);
     if (lvalue) {
         held_type = pointer_to(t);
         value = address_of(value, held_type);

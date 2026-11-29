@@ -370,8 +370,9 @@ analysis_result semantic_analysis::clang_base_of_trait(SyntaxRef n,
            its bases is not standard-layout (not by this rule) */
         if (interconvertible && value) {
             bool layout = false;
-            if (!class_property_trait(int(unary_trait_kind::is_standard_layout),
-                                      d, layout))
+            if (!class_property_trait(
+                    static_cast<int>(unary_trait_kind::is_standard_layout), d,
+                    layout))
                 return not_supported_because(
                     n, "meta.rel",
                     "a pointer-interconvertible base trait with unknown "
@@ -455,12 +456,14 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
                              .parameter_count)
                         return false;
             }
-        } else if (!class_property_trait(int(unary_trait_kind::is_trivial), t,
-                                         trivial)) {
+        } else if (!class_property_trait(
+                       static_cast<int>(unary_trait_kind::is_trivial), t,
+                       trivial)) {
             return false;
         }
-        if (!class_property_trait(int(unary_trait_kind::is_standard_layout), t,
-                                  layout))
+        if (!class_property_trait(
+                static_cast<int>(unary_trait_kind::is_standard_layout), t,
+                layout))
             return false;
         answer = trivial && layout;
         return true;
@@ -875,8 +878,9 @@ bool semantic_analysis::standard_layout_class(entity_index c, bool &answer)
         else if (m.access != first_access)
             return true;
         bool sub = false;
-        if (!class_property_trait(int(unary_trait_kind::is_standard_layout),
-                                  m.type, sub))
+        if (!class_property_trait(
+                static_cast<int>(unary_trait_kind::is_standard_layout), m.type,
+                sub))
             return false;
         if (!sub)
             return true;
@@ -884,8 +888,9 @@ bool semantic_analysis::standard_layout_class(entity_index c, bool &answer)
     for (uint32_t i = 0; i < x.details().base_count; i++) {
         const entity &b = entity_table[class_bases[x.details().first_base + i]];
         bool sub = false;
-        if (!class_property_trait(int(unary_trait_kind::is_standard_layout),
-                                  b.type, sub))
+        if (!class_property_trait(
+                static_cast<int>(unary_trait_kind::is_standard_layout), b.type,
+                sub))
             return false;
         if (!sub)
             return true;
@@ -1023,8 +1028,9 @@ bool semantic_analysis::defaulted_equality_subobjects(entity_index c,
         if (record.kind == type_kind::enumeration) {
             bool enumeration = false;
             if (!class_property_trait(
-                    int(unary_trait_kind::is_trivially_equality_comparable), t,
-                    enumeration))
+                    static_cast<int>(
+                        unary_trait_kind::is_trivially_equality_comparable),
+                    t, enumeration))
                 return false;
         }
         if (record.kind == type_kind::class_type) {

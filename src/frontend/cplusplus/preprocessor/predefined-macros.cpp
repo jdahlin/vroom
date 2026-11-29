@@ -275,7 +275,8 @@ bool preprocessor::replace_dynamic(preprocessing_token &name,
                                 operand.data(), operand.size());
         /* [impl.clang] a date-like version as a long literal, as Table 18
            writes them; 1 (an attribute with no version) as it is */
-        vbuffer_format_append(text.get(), "%lld", (long long)value);
+        vbuffer_format_append(text.get(), "%lld",
+                              static_cast<long long>(value));
         if (value > 1)
             vbuffer_append(text.get(), "L", 1);
         break;
@@ -314,7 +315,7 @@ void preprocessor::write_definitions(vbuffer *out)
             continue;
         size_t n;
         const char *name = identifier_spelling(m.name, &n);
-        vbuffer_format_append(out, "#define %.*s", (int)n, name);
+        vbuffer_format_append(out, "#define %.*s", static_cast<int>(n), name);
         if (m.function_like) {
             vbuffer_append(out, "(", 1);
             for (uint32_t i = 0; i < m.parameter_count; i++) {

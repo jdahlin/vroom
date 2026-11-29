@@ -89,13 +89,13 @@ void lexer::convert_integer_literal(const pp_number_analysis &a, token &out)
     unsigned __int128 value = 0;
     bool beyond_128_bits = false;
     for (size_t i = a.digits_begin; i < a.suffix_begin; i++) {
-        unsigned char c = (unsigned char)a.spelling[i];
+        unsigned char c = static_cast<unsigned char>(a.spelling[i]);
         if (c == '\'')
             continue;
-        unsigned digit = (unsigned)((c | 32) - 'a' + 10);
+        unsigned digit = static_cast<unsigned>((c | 32) - 'a' + 10);
         if (is_digit(c))
             digit = c - '0';
-        if (value > (~(unsigned __int128)0 - digit) / a.base)
+        if (value > (~static_cast<unsigned __int128>(0) - digit) / a.base)
             beyond_128_bits = true;
         value = value * a.base + digit;
     }
@@ -104,7 +104,7 @@ void lexer::convert_integer_literal(const pp_number_analysis &a, token &out)
         value_bits++;
     bool too_large = beyond_128_bits || value_bits > 64;
     out.literal = literal_kind::integer_literal;
-    add_value(out).value = (uint64_t)value;
+    add_value(out).value = static_cast<uint64_t>(value);
     out.value_known = true;
 
     if (a.bit_precise_suffix) {
@@ -122,11 +122,11 @@ void lexer::convert_integer_literal(const pp_number_analysis &a, token &out)
             width = narrowest;
         if (beyond_128_bits || width > behavior.bit_precise_maximum_width) {
             diagnostics.issue(diagnostic_id::err_integer_literal_too_large, at)
-                << (int)a.unsigned_suffix;
+                << static_cast<int>(a.unsigned_suffix);
             out.value_known = false;
             return;
         }
-        out.bit_precise_width = (uint16_t)width;
+        out.bit_precise_width = static_cast<uint16_t>(width);
         out.value_known = value_bits <= 64;
         return;
     }
@@ -160,7 +160,8 @@ void lexer::convert_integer_literal(const pp_number_analysis &a, token &out)
         return;
     }
     bool represented;
-    out.type = first_type_in_list(behavior, a, (uint64_t)value, &represented);
+    out.type = first_type_in_list(behavior, a, static_cast<uint64_t>(value),
+                                  &represented);
     if (!represented)
         /* [lex.icon]/4: "If an integer-literal cannot be represented by any
            type in its list and an extended integer type can represent its

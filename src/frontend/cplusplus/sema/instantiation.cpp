@@ -14,7 +14,7 @@
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "../template/declared-templates.h"
-#include "port/stack-guard.h"
+#include "frontend/cplusplus/c-headers.h"
 #include "common/span.h"
 
 namespace cplusplus
@@ -1186,7 +1186,7 @@ bool semantic_analysis::require_complete(entity_index c) const
 {
     if (!c || entity_table[c].kind != entity_kind::class_type)
         return true;
-    const_cast<semantic_analysis *>(this)->complete_instantiation(c);
+    lazy().complete_instantiation(c);
     const entity &x = entity_table[c];
     return x.details().size || x.defined;
 }

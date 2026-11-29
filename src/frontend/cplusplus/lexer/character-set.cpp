@@ -107,7 +107,7 @@ uint32_t lexer::scan_universal_character_name(uint32_t at, uint32_t *code_point,
             q += t.extent;
             if (t.character == '}')
                 break;
-            name[length++] = (char)t.character;
+            name[length++] = static_cast<char>(t.character);
         }
         uint32_t value = UINT32_MAX;
         if (length)
@@ -139,7 +139,7 @@ uint32_t lexer::scan_universal_character_name(uint32_t at, uint32_t *code_point,
         if (!is_hexadecimal_digit(d.character) ||
             (!delimited && found == digits))
             break;
-        unsigned v = (unsigned)((d.character | 32) - 'a' + 10);
+        unsigned v = static_cast<unsigned>((d.character | 32) - 'a' + 10);
         if (is_digit(d.character))
             v = d.character - '0';
         if (value > 0x10FFFF)
@@ -167,7 +167,7 @@ uint32_t lexer::scan_universal_character_name(uint32_t at, uint32_t *code_point,
     } else if (found != digits) {
         if (issue && !diagnostics.suppressed) {
             if (!found) {
-                char k = (char)kind.character;
+                char k = static_cast<char>(kind.character);
                 diagnostics.issue(diagnostic_id::warn_ucn_escape_no_digits, at)
                     .text(&k, 1);
             } else
@@ -229,14 +229,14 @@ int base64_digit(char c)
 size_t decode_name_entry(size_t at, char *name, size_t *length,
                          uint32_t *code_point)
 {
-    size_t shared = (size_t)base64_digit(unicode_names[at++]);
+    size_t shared = static_cast<size_t>(base64_digit(unicode_names[at++]));
     *length = shared;
     while (unicode_names[at] != ';')
         name[(*length)++] = unicode_names[at++];
     at++;
     uint32_t cp = 0;
     for (int k = 0; k < 4; k++)
-        cp = cp << 6 | (uint32_t)base64_digit(unicode_names[at++]);
+        cp = cp << 6 | static_cast<uint32_t>(base64_digit(unicode_names[at++]));
     *code_point = cp;
     return at;
 }
@@ -293,7 +293,7 @@ VPRIV uint32_t code_point_of_unicode_name(const char *name, size_t n)
             int k = snprintf(syllable, sizeof syllable, "%s%s%s",
                              hangul_l[s / (21 * 28)],
                              hangul_v[s % (21 * 28) / 28], hangul_t[s % 28]);
-            if ((size_t)k == rest_length &&
+            if (static_cast<size_t>(k) == rest_length &&
                 !memcmp(syllable, rest, rest_length))
                 return 0xAC00 + s;
         }
@@ -309,9 +309,9 @@ VPRIV uint32_t code_point_of_unicode_name(const char *name, size_t n)
         for (size_t k = p + 1; hex && k < n; k++) {
             char c = name[k];
             hex = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F');
-            uint32_t v = (uint32_t)(c - 'A' + 10);
+            uint32_t v = static_cast<uint32_t>(c - 'A' + 10);
             if (c <= '9')
-                v = (uint32_t)(c - '0');
+                v = static_cast<uint32_t>(c - '0');
             cp = cp << 4 | v;
         }
         /* the name is spelled with exactly four digits below U+10000 */

@@ -38,7 +38,7 @@ uint32_t c_lowering::truth(uint32_t value)
 uint32_t c_lowering::to_ptrdiff(uint32_t integer)
 {
     ast_qualified_type d = ast_builder_type_ptrdiff(c);
-    if (AST_QUALIFIED_TYPE_UNQUALIFIED(type_of(integer)) == d)
+    if (ast_unqualified_type(type_of(integer)) == d)
         return integer;
     return cast(integer, d, AST_CAST_INTEGER);
 }
@@ -142,10 +142,9 @@ uint32_t c_lowering::read(uint32_t n)
     const semantic_node &x = node(n);
     ast_qualified_type t = type(x.type, x.at);
     if (x.kind == semantic_kind::comma)
-        return comma(AST_QUALIFIED_TYPE_UNQUALIFIED(t), discard_written(x.a),
-                     read(x.b));
+        return comma(ast_unqualified_type(t), discard_written(x.a), read(x.b));
     if (x.kind == semantic_kind::conditional && x.b)
-        return make(AST_NODE_CONDITIONAL, AST_QUALIFIED_TYPE_UNQUALIFIED(t),
+        return make(AST_NODE_CONDITIONAL, ast_unqualified_type(t),
                     expression(x.a), read(x.b), read(x.c), 0, 0);
     /* [basic.def.odr]/4: a variable usable in constant expressions whose
        value is read is not odr-used; its value, which a static data member
@@ -211,7 +210,7 @@ uint32_t c_lowering::constant(const semantic_node &n)
          r.fundamental == fundamental_type::std_nullptr_t))
         return cast(
             ast_builder_integer(c, ast_builder_type_basic(AST_TYPE_INT), 0),
-            AST_QUALIFIED_TYPE_UNQUALIFIED(t), AST_CAST_NULL_POINTER);
+            ast_unqualified_type(t), AST_CAST_NULL_POINTER);
     fundamental_type f = r.fundamental;
     if (r.kind == type_kind::enumeration)
         f = analysis.entity_table[r.entity].details().underlying;
@@ -265,7 +264,7 @@ uint32_t c_lowering::constant(const semantic_node &n)
         return cast(bits, t, AST_CAST_BIT_CAST);
     }
     default:
-        return ast_builder_integer(c, AST_QUALIFIED_TYPE_UNQUALIFIED(t),
+        return ast_builder_integer(c, ast_unqualified_type(t),
                                    static_cast<int64_t>(n.value));
     }
 }
@@ -327,7 +326,7 @@ uint32_t c_lowering::source_location(const semantic_node &n)
     }
     source_position p = tokens.position(at);
     source_location_builtin which = static_cast<source_location_builtin>(n.op);
-    ast_qualified_type t = AST_QUALIFIED_TYPE_UNQUALIFIED(type(n.type, n.at));
+    ast_qualified_type t = ast_unqualified_type(type(n.type, n.at));
     if (which == source_location_builtin::line)
         return ast_builder_integer(c, t, p.line);
     if (which == source_location_builtin::column)
@@ -434,7 +433,7 @@ uint32_t c_lowering::default_argument(const semantic_node &n)
 
 uint32_t c_lowering::conversion(const semantic_node &n)
 {
-    ast_qualified_type t = AST_QUALIFIED_TYPE_UNQUALIFIED(type(n.type, n.at));
+    ast_qualified_type t = ast_unqualified_type(type(n.type, n.at));
     switch (static_cast<conversion_kind>(n.op)) {
     case conversion_kind::lvalue_to_rvalue:
         /* [dcl.init.list]/5: a std::initializer_list's pointer to its
@@ -547,7 +546,7 @@ uint32_t c_lowering::conversion(const semantic_node &n)
                             ast_builder_integer(c, ptrdiff, -1)};
         uint32_t call = runtime_call(cxa_dynamic_cast, "__dynamic_cast", vp,
                                      params, args, 4);
-        ast_qualified_type result = AST_QUALIFIED_TYPE_UNQUALIFIED(t);
+        ast_qualified_type result = ast_unqualified_type(t);
         uint32_t found = full_expression_temporary(result);
         uint32_t set = assign(result, c_variable(c, found, result),
                               cast(call, result, AST_CAST_POINTER_TO_POINTER));
@@ -585,7 +584,7 @@ uint32_t c_lowering::conversion(const semantic_node &n)
                 return 0;
             uint32_t null = cast(ast_builder_integer(c, ptrdiff, 0), t,
                                  AST_CAST_NULL_POINTER);
-            return make(AST_NODE_CONDITIONAL, AST_QUALIFIED_TYPE_UNQUALIFIED(t),
+            return make(AST_NODE_CONDITIONAL, ast_unqualified_type(t),
                         truth(first), moved, null, 0, 0);
         }
         uint32_t src_ti =
@@ -611,9 +610,8 @@ uint32_t c_lowering::conversion(const semantic_node &n)
         uint32_t nonnull =
             make(AST_NODE_BINARY, ast_builder_type_basic(AST_TYPE_INT), first,
                  null_src, 0, LEX_TOKEN_EXCLAMATION_EQUAL, 0);
-        return make(AST_NODE_CONDITIONAL, AST_QUALIFIED_TYPE_UNQUALIFIED(t),
-                    nonnull, cast(call, t, AST_CAST_POINTER_TO_POINTER),
-                    null_dst, 0, 0);
+        return make(AST_NODE_CONDITIONAL, ast_unqualified_type(t), nonnull,
+                    cast(call, t, AST_CAST_POINTER_TO_POINTER), null_dst, 0, 0);
     }
     case conversion_kind::derived_to_base:
         if (analysis.entity_table[n.entity_b()].virtual_base) {
@@ -654,15 +652,14 @@ uint32_t c_lowering::conversion(const semantic_node &n)
                 uint32_t moved = virtual_base_address(second, third, k, v, t);
                 if (!moved)
                     return 0;
-                return comma(AST_QUALIFIED_TYPE_UNQUALIFIED(t), first, moved);
+                return comma(ast_unqualified_type(t), first, moved);
             }
             uint32_t null = cast(
                 ast_builder_integer(c, ast_builder_type_basic(AST_TYPE_INT), 0),
                 t, AST_CAST_NULL_POINTER);
-            return make(AST_NODE_CONDITIONAL, AST_QUALIFIED_TYPE_UNQUALIFIED(t),
-                        truth(first),
-                        virtual_base_address(second, third, k, v, t), null, 0,
-                        0);
+            return make(
+                AST_NODE_CONDITIONAL, ast_unqualified_type(t), truth(first),
+                virtual_base_address(second, third, k, v, t), null, 0, 0);
         }
         /* [conv.ptr]/3: a base at offset 0 (which analysis makes sure
            of): the same address, a null pointer one too */

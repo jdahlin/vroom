@@ -56,8 +56,7 @@ bool semantic_analysis::declares_special_member(entity_index c,
     }
     if (!head.is_token() || tokens[head.token()].kind != token_kind::identifier)
         return false;
-    return const_cast<token_stream &>(tokens).identifier(head.token()) ==
-           entity_table[c].name;
+    return tokens.identifier(head.token()) == entity_table[c].name;
 }
 
 /*

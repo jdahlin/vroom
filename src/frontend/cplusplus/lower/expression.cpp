@@ -117,9 +117,8 @@ uint32_t c_lowering::expression(uint32_t index)
                                 0, 0, LEX_TOKEN_EXCLAMATION, 0));
         if (!op)
             return fail("a unary operator", n.at);
-        return make(AST_NODE_UNARY,
-                    AST_QUALIFIED_TYPE_UNQUALIFIED(type(n.type, n.at)), a, 0, 0,
-                    static_cast<uint16_t>(op), 0);
+        return make(AST_NODE_UNARY, ast_unqualified_type(type(n.type, n.at)), a,
+                    0, 0, static_cast<uint16_t>(op), 0);
     }
     case semantic_kind::address: {
         if (!is_glvalue(node(n.a)))
@@ -160,8 +159,7 @@ uint32_t c_lowering::expression(uint32_t index)
             op = AST_NODE_POST_DECREMENT;
             break;
         }
-        return make(op, AST_QUALIFIED_TYPE_UNQUALIFIED(type_of(a)), a, 0, 0, 0,
-                    0);
+        return make(op, ast_unqualified_type(type_of(a)), a, 0, 0, 0, 0);
     }
     case semantic_kind::binary:
         return binary(n);
@@ -196,7 +194,7 @@ uint32_t c_lowering::expression(uint32_t index)
         if (!is_glvalue(n)) {
             if (initializes)
                 result_object = n.b;
-            return comma(AST_QUALIFIED_TYPE_UNQUALIFIED(t), a, expression(n.b));
+            return comma(ast_unqualified_type(t), a, expression(n.b));
         }
         ast_qualified_type pointer = pointer_to(t);
         uint32_t b = object(n.b);
@@ -304,16 +302,16 @@ uint32_t c_lowering::expression(uint32_t index)
         for (uint32_t i = 0; i < n.count && i < 64; i++)
             indices[i] = static_cast<int32_t>(node(items[i]).value);
         return ast_builder_shuffle_vector(
-            c, AST_QUALIFIED_TYPE_UNQUALIFIED(type(n.type, n.at)), a, b,
-            indices, n.count);
+            c, ast_unqualified_type(type(n.type, n.at)), a, b, indices,
+            n.count);
     }
     case semantic_kind::complex_value: {
         uint32_t re = expression(n.a);
         uint32_t im = expression(n.b);
         if (!re || !im)
             return 0;
-        return ast_builder_complex(
-            c, AST_QUALIFIED_TYPE_UNQUALIFIED(type(n.type, n.at)), re, im);
+        return ast_builder_complex(c, ast_unqualified_type(type(n.type, n.at)),
+                                   re, im);
     }
     case semantic_kind::complex_part: {
         uint32_t v = expression(n.a);
@@ -360,10 +358,9 @@ uint32_t c_lowering::expression(uint32_t index)
         uint32_t list = expression(n.a);
         if (!list)
             return 0;
-        return ast_builder_node(
-            c, AST_NODE_VA_ARG,
-            AST_QUALIFIED_TYPE_UNQUALIFIED(type(n.type, n.at)), list, 0, 0, 0,
-            0);
+        return ast_builder_node(c, AST_NODE_VA_ARG,
+                                ast_unqualified_type(type(n.type, n.at)), list,
+                                0, 0, 0, 0);
     }
     case semantic_kind::label_address:
         return ast_builder_label_address(c,
