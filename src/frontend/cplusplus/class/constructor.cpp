@@ -1482,8 +1482,10 @@ void semantic_analysis::mark_value_initialization(uint32_t node)
     if (made.kind != semantic_kind::construct || made.count)
         return;
     const entity &chosen = entity_table[made.entity_b()];
-    if (chosen.implicit &&
-        entity_table[chosen.enclosing].defaulted_default_constructor &&
+    /* [dcl.init]/8: zero-initialized first unless the default constructor
+       is user-provided: X() = default's, and the implicitly-declared one
+       of a class without it */
+    if (chosen.implicit && !chosen.details().inherited_constructor &&
         !type_table[chosen.type.unqualified()].parameter_count)
         made.op = 1;
 }
@@ -3477,12 +3479,7 @@ analysis_result semantic_analysis::inherit_constructors(entity_index c,
             (!entity_table[base_class].details().first_constructor ||
              trivial_defaulted_default_constructor(base_class)) &&
             !default_constructor_deleted(base_class))
-            /* the base's trivial default constructor has no entity to
-               forward to */
-            return not_supported_because(
-                n, "class.inhctor.init",
-                "inherited constructors where the base's trivial default "
-                "constructor must be forwarded to");
+            inherit_trivial_default_constructor(c);
         for (entity_index k =
                  entity_table[base_class].details().first_constructor;
              k; k = entity_table[k].details().next_constructor) {
@@ -3491,11 +3488,10 @@ analysis_result semantic_analysis::inherit_constructors(entity_index c,
             if (copy_or_move_constructor(base_class, k) ||
                 (!base_type.parameter_count && !user_declared))
                 continue;
-            if (base_type.variadic || entity_table[k].unknown_defaults)
-                return not_supported_because(
-                    n, "namespace.udecl",
-                    "an inherited constructor that is variadic or has unknown "
-                    "default arguments");
+            if (base_type.variadic)
+                return not_supported_because(n, "namespace.udecl",
+                                             "a variadic inherited "
+                                             "constructor");
             owned_array<qualified_type> parameters;
             for (uint32_t i = 0; i < base_type.parameter_count; i++) {
                 parameters.append(type_table.parameters(
@@ -3515,14 +3511,12 @@ analysis_result semantic_analysis::inherit_constructors(entity_index c,
                             .parameters(entity_table[q].type.unqualified())[i]
                             .unqualified() != parameters[i].unqualified())
                         same = false;
-                if (same) {
-                    if (entity_table[q].details().inherited_constructor)
-                        return not_supported_because(
-                            n, "namespace.udecl",
-                            "an inherited constructor with the signature of "
-                            "one already inherited");
+                /* [namespace.udecl]/15: hidden by one of c's own; one
+                   inherited from another base stays beside it, and a call
+                   that chooses between them is ambiguous
+                   ([over.match.best]/3) */
+                if (same && !entity_table[q].details().inherited_constructor)
                     hidden = true;
-                }
             }
             if (hidden)
                 continue;
@@ -3547,6 +3541,9 @@ analysis_result semantic_analysis::inherit_constructors(entity_index c,
             f.explicit_ = entity_table[k].explicit_;
             f.deleted = entity_table[k].deleted;
             f.access = entity_table[k].access;
+            /* [dcl.fct.default]/1: a call that needs a default argument
+               that was not analysed is refused, as of the base's */
+            f.unknown_defaults = entity_table[k].unknown_defaults;
             f.set(&entity_details::first_default,
                   entity_table[k].details().first_default);
             f.set(&entity_details::default_arguments,
@@ -3562,6 +3559,27 @@ analysis_result semantic_analysis::inherit_constructors(entity_index c,
         }
     }
     return analysis_result::well_formed;
+}
+
+/*
+ * [namespace.udecl]/14: a base's default constructor is inherited as any
+ * other, so it is a candidate of c beside c's user-declared constructors.  A
+ * trivial one is no entity to forward to, and invoking it does what c's
+ * defaulted default constructor does ([class.inhctor.init]/1: the other
+ * subobjects "as if by a defaulted default constructor"): that is declared,
+ * unless c has a constructor without parameters of its own, which hides the
+ * base's ([namespace.udecl]/15), or would have it deleted.
+ */
+void semantic_analysis::inherit_trivial_default_constructor(entity_index c)
+{
+    if (entity_table[c].defaulted_default_constructor)
+        return;
+    for (entity_index k = entity_table[c].details().first_constructor; k;
+         k = entity_table[k].details().next_constructor)
+        if (!type_table[entity_table[k].type.unqualified()].parameter_count)
+            return;
+    if (!default_constructor_deleted(c))
+        declare_implicit(c, special_member::constructor, false);
 }
 
 /*

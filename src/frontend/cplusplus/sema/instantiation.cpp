@@ -2166,6 +2166,11 @@ void semantic_analysis::enter_instantiation(instantiation_context &c,
     c.expressions_before = expressions.size();
     c.uses_before = name_uses.size();
     c.argument_named = argument_named;
+    /* [temp.inst]/2: an explicit instantiation directive defines the
+       specialization it names; what the definitions instantiated for it
+       only name is not defined */
+    c.explicit_instantiating = explicit_instantiating;
+    explicit_instantiating = false;
     c.require_complete = require_complete_class;
     require_complete_class = 0;
     c.dependent_errors = dependent_errors;
@@ -2195,6 +2200,7 @@ void semantic_analysis::leave_instantiation(instantiation_context &c)
         independent_errors = c.independent_errors;
     }
     argument_named = c.argument_named;
+    explicit_instantiating = c.explicit_instantiating;
     require_complete_class = c.require_complete;
     current_scope = c.scope;
     defining_class = c.defining_class;
