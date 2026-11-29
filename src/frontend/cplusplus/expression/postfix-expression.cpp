@@ -1958,7 +1958,7 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
     if (!looked_up) {
         /* (restored, not cleared: this call may be in the callee's name of
            another, a default template argument of its qualifier,
-           [temp.arg.general]/8, which must stay that call's callee) */
+           [temp.arg]/4, which must stay that call's callee) */
         token_index outer_callee = overloaded_callee;
         bool outer_has_arguments = callee_has_arguments;
         overloaded_callee = callee_name(callee);

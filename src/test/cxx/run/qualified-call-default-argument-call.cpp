@@ -1,6 +1,6 @@
 // [expr.call]/1, [over.call.func]: a call of an overloaded function named by
 // a qualified-id whose qualifier's template-id needs a default template
-// argument that is itself a call ([temp.arg.general]/8): the inner call must
+// argument that is itself a call ([temp.arg]/4): the inner call must
 // leave the outer name the callee.  abseil's CompressedTuple::get<I> calls
 // StorageT<I>::get() so; vcc refused it, and in a member of a class template
 // left that member undefined, a weak symbol that is address 0.
