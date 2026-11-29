@@ -240,9 +240,9 @@ relative to it); `TODO.md` stays at the top.
     also the Windows frame and its `.seh_*`), calls by System V's rules
     (`abi.cpp`) and Microsoft's (`abi-win64.cpp`, chosen per call by `e->msabi`).
     x86-64 is their only user; arm64 moves to them later (TODO.md).
-    `walk/prefix.h` is generated from the walker's definitions: with
-    `WK_PREFIX`/`LO_PREFIX` defined the walker compiles a second time under
-    other names (`src/tools/gen-walkprefix.py`; PLAN-vir.md).
+    Every walker function is a template over its target (`walk/target.h`:
+    x86-64's lowering and the VIR builder), compiled once;
+    PLAN-walker-template.md.
   - `arch/x64/as/`: the x86-64 assembler, AT&T syntax with MC's encodings:
     operands, the encoder (REX and VEX) and the dispatcher in `asm.cpp`
     (shared header `x64as.h`), one file per instruction family (`sys.cpp`,
@@ -421,7 +421,6 @@ bench/vcc-mutate.py show firstloc     # ... the mutants of one category with bot
 bench/vcc-mutate.py -j 6 --fix       # ... vcc --fix on every rejected mutant: never worse for clang
 bench/vcc-explain.py                # doc/diag pages: the wrong example gives the id, the fixed one nothing
 src/tools/gen-explain.py [--check]      # driver/explain.inc from doc/diag/*.md (vcc --explain ID)
-src/tools/gen-walkprefix.py [--check]   # codegen/walk/prefix.h: the walker's function names, WK_PREFIX compiles it under another name (VIR)
 build/src/viralloc --sweep F.vir     # VIR register allocation (vir/register-allocation.cpp) on a synthetic target: dump + counters, checker at every register count
 bench/vir-alloc.py [--bless]        # src/test/vir-alloc: expected dumps and sweeps (<1 s); `random -n N`: generated functions (~1 s/unit)
 bench/vir-alloc.py mutate|time      # the checker catches corrupted allocations; ns per VIR instruction (budget 200 for now, target 60: SPEC 22.1)

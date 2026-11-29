@@ -17,8 +17,6 @@
  *   -fvir-passes=ITEMS     time, leave out or check the builder's passes by name
  *                          (pass-table.c); its lines are printed with -fvir-stats's
  */
-#define WALK_PREFIX virbuild_
-#define WALK_LOWER_PREFIX virbuild_
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"

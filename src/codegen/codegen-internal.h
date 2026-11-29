@@ -997,7 +997,6 @@ VPRIV bool em_switch_values_queue(codegen_context *e, uint32_t n,
 VPRIV void em_switch_values_reset(codegen_context *e);
 VPRIV void em_switch_values_emit(codegen_context *e);
 VPRIV bool a64_switch_values(codegen_context *e, uint32_t n);
-VPRIV bool walk_switch_values_emit(codegen_context *e, uint32_t n);
 #ifdef VCC_WASM
 VPRIV bool wswitch_values(codegen_context *e, uint32_t n);
 #endif

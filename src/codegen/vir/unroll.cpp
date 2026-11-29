@@ -6,8 +6,6 @@
  * Only a straight-line loop: a header that branches on counter <cc> constant, a chain of blocks
  * joined by br back to it, no calls.
  */
-#define WALK_PREFIX virbuild_
-#define WALK_LOWER_PREFIX virbuild_
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"

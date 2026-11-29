@@ -1,6 +1,4 @@
 /* Placeholder parameters: trivial ones removed, dead ones dropped. */
-#define WALK_PREFIX virbuild_
-#define WALK_LOWER_PREFIX virbuild_
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "preir.h"

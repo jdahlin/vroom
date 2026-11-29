@@ -1,6 +1,4 @@
 /* If-conversion of diamonds and triangles into selects. */
-#define WALK_PREFIX virbuild_
-#define WALK_LOWER_PREFIX virbuild_
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"

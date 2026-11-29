@@ -5,8 +5,6 @@
  * promote-again turns the slots into SSA values.  Loading a slot that is not chosen is safe:
  * a frame slot can always be read.
  */
-#define WALK_PREFIX virbuild_
-#define WALK_LOWER_PREFIX virbuild_
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"

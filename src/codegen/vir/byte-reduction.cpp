@@ -1,7 +1,5 @@
 /* Pack the complete 16-byte chunks of a short, fixed-trip unsigned byte OR.
  * The scalar loop handles the remaining bytes and carries the original seed. */
-#define WALK_PREFIX virbuild_
-#define WALK_LOWER_PREFIX virbuild_
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "vectorize.h"

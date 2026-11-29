@@ -1,6 +1,4 @@
 /* The simplifier's value numbering: constants, pure instructions and loads of the dominators. */
-#define WALK_PREFIX virbuild_
-#define WALK_LOWER_PREFIX virbuild_
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"

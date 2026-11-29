@@ -24,13 +24,14 @@ static bool walker_switch_values(codegen_context *e, uint32_t n)
     em_switch_values_recipe p;
     if (!em_switch_values_plan(c, n, &p) || !em_switch_values_queue(e, n, &p))
         return false;
-    codegen_value v = Target::value_emit(e, N(n)->a);
-    int r = Target::value_to_register(e, &v), w = p.selector_bits / 8;
+    codegen_value v = walk_value_emit_t<Target>(e, N(n)->a);
+    int r = walk_value_to_register_t<Target>(e, &v), w = p.selector_bits / 8;
     if (p.lo)
         v = Target::op_bin(e, LEX_TOKEN_MINUS, w, false, v,
                            codegen_value_constant(p.lo));
     r = v.register_number;
-    uint32_t fallback = Target::label_new(e), done = Target::label_new(e);
+    uint32_t fallback = walk_label_new_t<Target>(e),
+             done = walk_label_new_t<Target>(e);
     Target::op_cmpbr(e, LEX_TOKEN_GREATER, w, false, v,
                      codegen_value_constant(p.slots - 1), fallback);
     Target::op_tkeep(e, r);
@@ -59,23 +60,23 @@ static bool walker_switch_values(codegen_context *e, uint32_t n)
                          .register_number = v.register_number,
                          .align = p.element_bytes};
     Target::op_load(e, v.register_number, &at, p.element_bytes,
-                    Target::type_is_signed(c, p.ty));
+                    walk_type_is_signed_t<Target>(c, p.ty));
     r = v.register_number;
     Target::op_jump(e, done);
-    Target::label_place(e, fallback);
+    walk_label_place_t<Target>(e, fallback);
     codegen_value d = codegen_value_constant(p.fallback);
     int dr = Target::op_toreg(e, &d);
     Target::op_mov(e, r, dr);
     Target::op_tfree(e, dr);
-    Target::label_place(e, done);
+    walk_label_place_t<Target>(e, done);
     e->known_values_valid = 0;
     if (p.is_return) {
         Target::op_ret(e, &v, W->return_type, W->return_label);
         e->is_reachable = false;
     } else {
-        codegen_lvalue dest = Target::lvalue_emit(e, p.destination);
-        Target::lvalue_store(e, &dest, p.ty, &v);
-        Target::value_free(e, &v);
+        codegen_lvalue dest = walk_lvalue_emit_t<Target>(e, p.destination);
+        walk_lvalue_store_t<Target>(e, &dest, p.ty, &v);
+        walk_value_free_t<Target>(e, &v);
         if (dest.kind == CODEGEN_LVALUE_REGISTER)
             Target::op_tfree(e, dest.register_number);
     }

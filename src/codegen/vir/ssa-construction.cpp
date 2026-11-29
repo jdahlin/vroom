@@ -1,6 +1,4 @@
 /* Variables as SSA: Braun et al.'s construction on the pre-IR (placeholder parameters, reads and writes). */
-#define WALK_PREFIX virbuild_
-#define WALK_LOWER_PREFIX virbuild_
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "port/stack-guard.h"

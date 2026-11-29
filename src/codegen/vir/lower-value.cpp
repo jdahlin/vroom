@@ -1,6 +1,4 @@
 /* The walker's lowering interface for values: conversions, registers, integer and floating point operations. */
-#define WALK_PREFIX virbuild_
-#define WALK_LOWER_PREFIX virbuild_
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"
@@ -639,7 +637,7 @@ VPRIV codegen_value virbuild_wide_pack(codegen_context *e, uint32_t lo,
 {
     codegen_lvalue at = {.kind = CODEGEN_LVALUE_FRAME,
                          .align = 8,
-                         .offset = walk_slot_temporary(e, 16, 16)};
+                         .offset = virbuild_walk_slot_temporary(e, 16, 16)};
     int q = virbuild_treg(e);
     virbuild_register_write(e, q, lo);
     virbuild_store(e, q, &at, 8);
@@ -883,31 +881,29 @@ static codegen_value virbuild_halved_builtin(codegen_context *e, uint32_t n,
     const uint32_t *arg = &c->lists[x->b];
     int r[2];
     for (unsigned i = 0; i < 2; i++) {
-        codegen_value v = walk_value_emit(e, arg[i]);
-        r[i] = walk_value_to_register(e, &v);
+        codegen_value v = virbuild_walk_value_emit(e, arg[i]);
+        r[i] = virbuild_walk_value_to_register(e, &v);
     }
-    codegen_lvalue d = {
-        .kind = CODEGEN_LVALUE_FRAME,
-        .align = 16,
-        .offset = walk_slot_temporary(e, codegen_type_size(c, x->ty), 16)};
+    codegen_lvalue d = {.kind = CODEGEN_LVALUE_FRAME,
+                        .align = 16,
+                        .offset = virbuild_walk_slot_temporary(
+                            e, codegen_type_size(c, x->ty), 16)};
     if (count && wide) {
         /* one VEX shift of the whole vector, the count in an xmm register
 		 * (the simplifier puts a constant one in the instruction) */
         virbuild_vector_scalar(e, VIR_OP_X86, code, wide, 8, r[0], r[1], 4,
                                false, &d, 0);
         for (unsigned i = 0; i < 2; i++)
-            WALK_LOWER(tfree)(e, r[i]);
+            virbuild_tfree(e, r[i]);
         return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
-                           .register_number =
-                               (uint8_t)WALK_LOWER(laddr)(e, &d));
+                           .register_number = (uint8_t)virbuild_laddr(e, &d));
     }
     if (!count && wide) { /* one VEX or EVEX instruction */
         virbuild_vector_binary(e, VIR_OP_X86, code, wide, 8, r[0], r[1], &d, 0);
         for (unsigned i = 0; i < 2; i++)
-            WALK_LOWER(tfree)(e, r[i]);
+            virbuild_tfree(e, r[i]);
         return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
-                           .register_number =
-                               (uint8_t)WALK_LOWER(laddr)(e, &d));
+                           .register_number = (uint8_t)virbuild_laddr(e, &d));
     }
     for (int at = 0; at < 32; at += 16) {
         codegen_lvalue to = d;
@@ -920,9 +916,9 @@ static codegen_value virbuild_halved_builtin(codegen_context *e, uint32_t n,
                                    r[1], &to, at);
     }
     for (unsigned i = 0; i < 2; i++)
-        WALK_LOWER(tfree)(e, r[i]);
+        virbuild_tfree(e, r[i]);
     return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
-                       .register_number = (uint8_t)WALK_LOWER(laddr)(e, &d));
+                       .register_number = (uint8_t)virbuild_laddr(e, &d));
 }
 
 /* a builtin that is one instruction on vector values: its result in a
@@ -942,20 +938,20 @@ VPRIV codegen_value virbuild_x86_instruction(codegen_context *e, uint32_t n)
         int r[3];
 
         for (unsigned i = 0; i < 3; i++) {
-            codegen_value v = walk_value_emit(e, argument[i]);
+            codegen_value v = virbuild_walk_value_emit(e, argument[i]);
 
-            r[i] = walk_value_to_register(e, &v);
+            r[i] = virbuild_walk_value_to_register(e, &v);
         }
         uint64_t bytes = codegen_type_size(c, x->ty);
         codegen_lvalue d = {.kind = CODEGEN_LVALUE_FRAME,
                             .align = 16,
-                            .offset = walk_slot_temporary(e, bytes, 16)};
+                            .offset =
+                                virbuild_walk_slot_temporary(e, bytes, 16)};
         virbuild_vector_dot(e, virbuild_wide_type(e, bytes), r, &d);
         for (unsigned i = 0; i < 3; i++)
-            WALK_LOWER(tfree)(e, r[i]);
+            virbuild_tfree(e, r[i]);
         return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
-                           .register_number =
-                               (uint8_t)WALK_LOWER(laddr)(e, &d));
+                           .register_number = (uint8_t)virbuild_laddr(e, &d));
     }
     if (crossing >= 9 && crossing <= 11) { /* 16 dwords compared to a mask */
         const uint32_t *argument = &c->lists[x->b];
@@ -965,11 +961,11 @@ VPRIV codegen_value virbuild_x86_instruction(codegen_context *e, uint32_t n)
         if (crossing == 10)
             mnemonic = "pcmpeqd";
         for (unsigned i = 0; i < 2; i++) {
-            codegen_value v = walk_value_emit(e, argument[i]);
-            int r = walk_value_to_register(e, &v);
+            codegen_value v = virbuild_walk_value_emit(e, argument[i]);
+            int r = virbuild_walk_value_to_register(e, &v);
 
             value[i] = virbuild_vector_load(e, VIR_TYPE_I64X8, 8, r, 0);
-            WALK_LOWER(tfree)(e, r);
+            virbuild_tfree(e, r);
         }
         if (crossing == 11) { /* a < b as b > a */
             uint32_t swap = value[0];
@@ -977,7 +973,7 @@ VPRIV codegen_value virbuild_x86_instruction(codegen_context *e, uint32_t n)
             value[0] = value[1];
             value[1] = swap;
         }
-        int result = WALK_LOWER(treg)(e);
+        int result = virbuild_treg(e);
 
         virbuild_register_write(
             e, result,
@@ -996,7 +992,7 @@ VPRIV codegen_value virbuild_x86_instruction(codegen_context *e, uint32_t n)
         if (crossing >= 6)
             mnemonic = "pdep";
         for (unsigned i = 0; i < 2; i++) {
-            codegen_value v = walk_value_emit(e, argument[i]);
+            codegen_value v = virbuild_walk_value_emit(e, argument[i]);
 
             value[i] = virbuild_walker_value_get(e, &v, type);
             if (v.kind == CODEGEN_VALUE_REGISTER)
@@ -1013,10 +1009,10 @@ VPRIV codegen_value virbuild_x86_instruction(codegen_context *e, uint32_t n)
     }
     if (crossing) {
         const uint32_t *argument = &c->lists[x->b];
-        codegen_value v = walk_value_emit(e, argument[0]);
-        int ra = walk_value_to_register(e, &v);
+        codegen_value v = virbuild_walk_value_emit(e, argument[0]);
+        int ra = virbuild_walk_value_to_register(e, &v);
         if (crossing == 1) {
-            int result = WALK_LOWER(treg)(e);
+            int result = virbuild_treg(e);
 
             if (virbuild_wide_type(e, 32)) { /* vmovmskps on all of it */
                 uint32_t value =
@@ -1031,7 +1027,7 @@ VPRIV codegen_value virbuild_x86_instruction(codegen_context *e, uint32_t n)
                 virbuild_register_write(e, result,
                                         virbuild_vector_sign_bits(e, ra));
             }
-            WALK_LOWER(tfree)(e, ra);
+            virbuild_tfree(e, ra);
             return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                                .register_number = (uint8_t)result);
         }
@@ -1043,18 +1039,20 @@ VPRIV codegen_value virbuild_x86_instruction(codegen_context *e, uint32_t n)
                 virbuild_fail(e, VIRBUILD_FAILURE(vector_operation));
             codegen_lvalue part = {.kind = CODEGEN_LVALUE_FRAME,
                                    .align = 16,
-                                   .offset = walk_slot_temporary(e, 16, 16)};
+                                   .offset =
+                                       virbuild_walk_slot_temporary(e, 16, 16)};
             virbuild_vector_half(e, ra, 16 * (int)(half.i & 1), &part);
-            WALK_LOWER(tfree)(e, ra);
+            virbuild_tfree(e, ra);
             return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                                .register_number =
-                                   (uint8_t)WALK_LOWER(laddr)(e, &part));
+                                   (uint8_t)virbuild_laddr(e, &part));
         }
-        codegen_value w = walk_value_emit(e, argument[1]);
-        int rb = walk_value_to_register(e, &w);
+        codegen_value w = virbuild_walk_value_emit(e, argument[1]);
+        int rb = virbuild_walk_value_to_register(e, &w);
         codegen_lvalue out = {.kind = CODEGEN_LVALUE_FRAME,
                               .align = 16,
-                              .offset = walk_slot_temporary(e, 32, 16)};
+                              .offset =
+                                  virbuild_walk_slot_temporary(e, 32, 16)};
         if ((crossing == 2 || crossing == 12) && virbuild_wide_type(e, 32)) {
             const char *permute = "permd";
 
@@ -1067,11 +1065,10 @@ VPRIV codegen_value virbuild_x86_instruction(codegen_context *e, uint32_t n)
         } else {
             virbuild_vector_permute(e, ra, rb, &out);
         }
-        WALK_LOWER(tfree)(e, ra);
-        WALK_LOWER(tfree)(e, rb);
+        virbuild_tfree(e, ra);
+        virbuild_tfree(e, rb);
         return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
-                           .register_number =
-                               (uint8_t)WALK_LOWER(laddr)(e, &out));
+                           .register_number = (uint8_t)virbuild_laddr(e, &out));
     }
     bool count = false;
     if (CODEGEN_IS_X64(c) && codegen_type_is_vector(c, x->ty) &&
@@ -1092,18 +1089,18 @@ VPRIV codegen_value virbuild_x86_instruction(codegen_context *e, uint32_t n)
 
         if (codegen_type_is_vector(c, at) && codegen_type_size(c, at) == 16 &&
             codegen_type_size(c, x->ty) == 4) {
-            codegen_value v = walk_value_emit(e, arg[0]);
-            int ra = walk_value_to_register(e, &v);
+            codegen_value v = virbuild_walk_value_emit(e, arg[0]);
+            int ra = virbuild_walk_value_to_register(e, &v);
             int lane = 0;
             uint32_t type = virbuild_vector_type(e, at, &lane);
             uint32_t value = virbuild_vector_load(e, type, lane, ra, 0);
-            int result = WALK_LOWER(treg)(e);
+            int result = virbuild_treg(e);
 
             virbuild_register_write(e, result,
                                     virbuild_insn_append(e, VIR_OP_X86,
                                                          VIR_TYPE_I32, 0, value,
                                                          value, code));
-            WALK_LOWER(tfree)(e, ra);
+            virbuild_tfree(e, ra);
             return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                                .register_number = (uint8_t)result);
         }
@@ -1121,20 +1118,20 @@ VPRIV codegen_value virbuild_x86_instruction(codegen_context *e, uint32_t n)
             virbuild_fail(e, VIRBUILD_FAILURE(vector_operation));
     }
     for (unsigned i = 0; i < operands; i++) {
-        codegen_value v = walk_value_emit(e, arg[i]);
-        r[i] = walk_value_to_register(e, &v);
+        codegen_value v = virbuild_walk_value_emit(e, arg[i]);
+        r[i] = virbuild_walk_value_to_register(e, &v);
     }
     int lane = 0;
     uint32_t type = virbuild_vector_type(e, x->ty, &lane);
     codegen_lvalue d = {.kind = CODEGEN_LVALUE_FRAME,
                         .align = 16,
-                        .offset = walk_slot_temporary(e, 16, 16)};
+                        .offset = virbuild_walk_slot_temporary(e, 16, 16)};
     /* (an operand's lanes may be another type's: loaded as the result's) */
     virbuild_vector_binary(e, VIR_OP_X86, code, type, lane, r[0], r[1], &d);
     for (unsigned i = 0; i < operands; i++)
-        WALK_LOWER(tfree)(e, r[i]);
+        virbuild_tfree(e, r[i]);
     return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
-                       .register_number = (uint8_t)WALK_LOWER(laddr)(e, &d));
+                       .register_number = (uint8_t)virbuild_laddr(e, &d));
 }
 VPRIV codegen_value virbuild_bigcvt(codegen_context *e, codegen_value v,
                                     ast_qualified_type from,
@@ -1390,9 +1387,9 @@ VPRIV codegen_value virbuild_wcvt(codegen_context *e, codegen_value v,
         virbuild_fail(e, VIRBUILD_FAILURE(wide_integer));
     if (tw) {
         int q = virbuild_toreg(e, &v);
-        bool sign = walk_type_is_signed(c, from);
-        if (walk_type_size(c, from) < 8)
-            virbuild_ext(e, q, walk_type_size(c, from), sign);
+        bool sign = virbuild_walk_type_is_signed(c, from);
+        if (virbuild_walk_type_size(c, from) < 8)
+            virbuild_ext(e, q, virbuild_walk_type_size(c, from), sign);
         uint32_t lo = virbuild_register_read(e, q, VIR_TYPE_I64);
         uint32_t hi =
             sign ? virbuild_insn_append(
@@ -1415,7 +1412,8 @@ VPRIV codegen_value virbuild_wcvt(codegen_context *e, codegen_value v,
                                  0));
     } else {
         virbuild_register_write(e, q, w[0]);
-        virbuild_ext(e, q, walk_type_size(c, to), walk_type_is_signed(c, to));
+        virbuild_ext(e, q, virbuild_walk_type_size(c, to),
+                     virbuild_walk_type_is_signed(c, to));
     }
     return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                        .register_number = (uint8_t)(q));
@@ -1633,7 +1631,8 @@ VPRIV codegen_value virbuild_cvt(codegen_context *e, codegen_value v,
 {
     cc *c = e->compile_context;
     bool ff = codegen_type_is_float(c, from), tf = codegen_type_is_float(c, to);
-    int fs = walk_type_size(c, from), ts = walk_type_size(c, to);
+    int fs = virbuild_walk_type_size(c, from),
+        ts = virbuild_walk_type_size(c, to);
     uint32_t x;
     int r;
 
@@ -1652,7 +1651,7 @@ VPRIV codegen_value virbuild_cvt(codegen_context *e, codegen_value v,
                            .register_number = (uint8_t)r);
     }
     if (tf) { /* integer to float */
-        bool sg = walk_type_is_signed(c, from);
+        bool sg = virbuild_walk_type_is_signed(c, from);
         uint32_t b = virbuild_float_type(e, to),
                  it = fs == 8 ? VIR_TYPE_I64 : VIR_TYPE_I32;
 
@@ -1706,7 +1705,7 @@ VPRIV codegen_value virbuild_cvt(codegen_context *e, codegen_value v,
     { /* float to integer */
         uint32_t a = virbuild_float_type(e, from),
                  it = ts == 8 ? VIR_TYPE_I64 : VIR_TYPE_I32;
-        bool sg = walk_type_is_signed(c, to);
+        bool sg = virbuild_walk_type_is_signed(c, to);
 
         x = virbuild_walker_value_get(e, &v, a);
         if (v.kind == CODEGEN_VALUE_REGISTER)

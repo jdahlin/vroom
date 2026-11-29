@@ -17,12 +17,12 @@ static codegen_value
 walker_divide_signed_power_of_two(codegen_context *e, ast_qualified_type t,
                                   codegen_value a, const em_sdivpow2_recipe *r)
 {
-    int size = r->bits / 8, ra = Target::value_to_register(e, &a), rb;
+    int size = r->bits / 8, ra = walk_value_to_register_t<Target>(e, &a), rb;
     codegen_value bias;
 
     if (!r->shift) {
         if (r->remainder) {
-            Target::value_free(e, &a);
+            walk_value_free_t<Target>(e, &a);
             return codegen_value_constant(0);
         }
         if (r->negative)

@@ -1,12 +1,12 @@
 /*
  * The VIR builder: the walker's lowering interface (codegen/walk/proto.h) as a
  * virtual target, virbuild_ (SPEC-vir.md section 19, PLAN-vir.md V2).  The walker
- * is compiled a second time against it (codegen/vir/walker-instance.cpp); what it builds is
+ * is instantiated against it (virbuild_walk_target); what it builds is
  * a function in VIR, handed to vir_canon and from there to the allocator and
  * a real target's lowering (codegen/vir/a64.c).
  *
  * The walker's registers are names (X9): 0-191 integer, 192-254 float, 255
- * the result.  A name, and every local the walker gives us (WALK_LOWER(local), X3),
+ * the result.  A name, and every local the walker gives us (virbuild_local, X3),
  * is a variable; reads and writes go through Braun et al.'s construction
  * ("Simple and Efficient Construction of SSA Form", CC 2013) on a pre-IR of
  * our own: every block is unsealed until the walk is done, a read with no

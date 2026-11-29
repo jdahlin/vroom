@@ -1,6 +1,4 @@
 /* The walker's lowering interface for memory: frame slots, loads and stores, locals. */
-#define WALK_PREFIX virbuild_
-#define WALK_LOWER_PREFIX virbuild_
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"

@@ -29,7 +29,7 @@ static codegen_value
 walker_divide_signed_constant(codegen_context *e, ast_qualified_type ty,
                               codegen_value a, const em_sdivconst_recipe *r)
 {
-    int size = r->bits / 8, input = Target::value_to_register(e, &a),
+    int size = r->bits / 8, input = walk_value_to_register_t<Target>(e, &a),
         saved = -1;
     codegen_value q;
 

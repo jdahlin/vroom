@@ -1,11 +1,11 @@
 # Plan: the walker as a template over its target
 
-Status: design decided 2026-11-29 (a template, not two namespaces); T0-T4
-done: every walker function is a template over its target.  Needed before codegen and `arch` can move into
-namespaces (PLAN-cxx-style C5): today the walker is compiled twice under
-names built by `#define`, which a namespace cannot follow.
+Status: design decided 2026-11-29 (a template, not two namespaces); T0-T6
+done: the walker is compiled once and every function is a template over its
+target.  T7 (`namespace codegen`) is left.  After main moves, rerun
+`walker-template.py` (on the unconverted big files) and `walker-single.py`.
 
-## Today
+## Before (2026-11-29)
 
 - `codegen/walk/` (about 8,900 lines) is compiled twice into the codegen
   unity TU: as x86-64's lowering walker, and again from
@@ -40,8 +40,8 @@ those entries go, and so do `prefix.h`, `unprefix.h`, `WALK_LOWER` and
 | T0 | `walk/target.h`; `division-signed-power-of-two` as a template | done: outputs identical in all 13 `vcc-same.py` modes, same binary size, vcc suite passes |
 | T1 | the other two division files and `switch-values` | done: outputs identical, `vpp` 4 KB larger, vcc suite at -O1 and -O2 |
 | T2-T4 | `statement.cpp` and `expression.cpp`: all 133 functions, 80 lowering operations, by `src/tools/walker-template.py` | done: outputs identical in all 13 modes; vcc suite at -O1..-O3; cxx-run; instructions within 0.07 %; `vpp` 10 KB larger |
-| T5 | the `#ifdef WALK_PREFIX` blocks to `if constexpr` | |
-| T6 | remove the prefix machinery; the VIR files' `#define WALK_PREFIX` | |
+| T5 | the `#ifdef WALK_PREFIX` blocks to `if constexpr` | done (`src/tools/walker-single.py`) |
+| T6 | compile the walker once; remove the prefix machinery | done: identical in all 13 modes, suites at -O1..-O3 (also with VIR's verifier), instructions within 0.03 %, `vpp` 10 KB larger |
 | T7 | `namespace codegen` (PLAN-cxx-style C5) | |
 
 Each step: `vcc-same.py` against the step before must be identical, and the
@@ -64,5 +64,3 @@ and `alloca` are a keyword and a macro).  `walker-template.py` makes the
 conversion from the unconverted files, so after main moves it is rerun,
 not merged.
 
-T6 is what is left of the machinery: one compilation of each walker file,
-instantiated for both targets.

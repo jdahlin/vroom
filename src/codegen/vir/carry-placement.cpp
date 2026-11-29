@@ -20,8 +20,6 @@
  *
  * -fno-carry-flags leaves the compares where they are, and the lowerings then compare.
  */
-#define WALK_PREFIX virbuild_
-#define WALK_LOWER_PREFIX virbuild_
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"

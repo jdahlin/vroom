@@ -4,8 +4,6 @@
  * its 32-bit words are one value, else vsplat and vinsert.  A 256-bit one (AVX2) is built when
  * every element is one value.  The element stores are then of a slot nothing reads.
  */
-#define WALK_PREFIX virbuild_
-#define WALK_LOWER_PREFIX virbuild_
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"

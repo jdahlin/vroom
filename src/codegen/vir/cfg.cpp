@@ -1,6 +1,4 @@
 /* The pre-IR's control flow graph: successors, block order, predecessors, dominators, edge splitting. */
-#define WALK_PREFIX virbuild_
-#define WALK_LOWER_PREFIX virbuild_
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "preir.h"

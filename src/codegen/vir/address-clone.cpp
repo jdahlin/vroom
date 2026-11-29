@@ -15,8 +15,6 @@
  * a few KiB and what the lowering folds there is decided by its own range), and not for the
  * addresses of frame slots, which the slot passes handle.  -fno-address-clone leaves it out.
  */
-#define WALK_PREFIX virbuild_
-#define WALK_LOWER_PREFIX virbuild_
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"

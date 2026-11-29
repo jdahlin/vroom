@@ -6,9 +6,8 @@
  * it: what a node means, constant folding of the values it builds, frame
  * slots for locals, labels and the loop stack, the call sequence, switch
  * strategy.  What an operation becomes is the target's: every call into it
- * goes through WALK_LOWER(name), x64_name (arch/x64/codegen/) in the first
- * instantiation and virbuild_function_name_get, the VIR builder, in the second, which
- * codegen/vir/walker-instance.cpp compiles with WALK_PREFIX and WALK_LOWER_PREFIX defined.
+ * goes through Target::op_name (target.h), x64_name (arch/x64/codegen/) for one
+ * target and virbuild_name, the VIR builder (codegen/vir/), for the other.
  *
  * Values are the emitter's val (constant, address, physical register);
  * lvalues its lval (frame slot, symbol, register base).  Frame slots are
@@ -21,7 +20,6 @@
  */
 #ifndef VCC_CODEGEN_WALK_H
 #define VCC_CODEGEN_WALK_H
-#include "prefix.h" /* generated (src/tools/gen-walkprefix.py): WALK_PREFIX renames the walker's functions; first, so that codegen-internal.h's wk_ prototypes are renamed too */
 #include "../codegen-internal.h"
 #include "../rec/record.h"
 
@@ -231,4 +229,13 @@ enum {
 
 /* the prototypes: again for every instantiation of the walker (proto.h has no guard) */
 #include "proto.h"
+#include "lowering.h"
+#ifndef VCC_CODEGEN_WALK_LOWERING_DECLARED
+#define VCC_CODEGEN_WALK_LOWERING_DECLARED
+#define WALK_LOWER_PREFIX virbuild_
+#include "lowering.h"
+#undef WALK_LOWER_PREFIX
+#undef WALK_LOWER
+#define WALK_LOWER(name) x64_##name
+#endif
 #include "target.h"
