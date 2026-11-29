@@ -668,6 +668,9 @@ uint32_t c_lowering::vtt_define(entity_index k, uint32_t table, int storage,
             ast_builder_type_array(c, vp, table_length(t), true);
         uint32_t ts = ast_builder_symbol(c, AST_SYMBOL_VARIABLE, name.data(),
                                          name.size(), ta, storage, flags, 0);
+        if (storage != AST_STORAGE_STATIC)
+            class_symbol_visibility(analysis.entity_table[k].type.unqualified(),
+                                    ts);
         ast_builder_toplevel(c, ts);
         if (!table_definition(t, ts, at))
             return 0;

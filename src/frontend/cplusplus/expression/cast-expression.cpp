@@ -905,6 +905,20 @@ analysis_result semantic_analysis::reference_cast(SyntaxRef at,
         m.category = value_category::lvalue;
         return analysis_result::well_formed;
     }
+    /* [expr.reinterpret.cast]/11, /8 (conditionally-supported, clang's):
+       a glvalue object cast to a reference to function type is the
+       function lvalue of that type, as *reinterpret_cast<T2 *>(&x)
+       (libc++'s __direct_invoke_result_t, decltype's operand only) */
+    if (kinds == cast_reinterpret &&
+        type_table[referenced.unqualified()].kind == type_kind::function &&
+        type_table[m.type.unqualified()].kind != type_kind::function &&
+        !m.bit_field_width &&
+        (m.category == value_category::lvalue ||
+         m.category == value_category::xvalue)) {
+        m.type = referenced;
+        m.category = value_category::lvalue;
+        return analysis_result::well_formed;
+    }
     if (type_table[referenced.unqualified()].kind == type_kind::function ||
         m.bit_field_width)
         return not_supported_because(
