@@ -147,19 +147,13 @@ constexpr const char *thread_safety[] = {"capability",
  * nomerge and gsl::Owner and gsl::Pointer (analyses), and
  * hints about use and optimization.
  */
-constexpr const char *ignored_by_the_parser[] = {"lifetimebound",
-                                                 "coro_lifetimebound",
-                                                 "coro_disable_lifetimebound",
-                                                 "lifetime_capture_by",
-                                                 "lifetime_capture_by_this",
-                                                 "annotate",
-                                                 "annotate_type",
-                                                 "nomerge",
-                                                 "unused",
-                                                 "warn_unused_result",
-                                                 "warn_unused",
-                                                 "cold",
-                                                 "hot"};
+constexpr const char *ignored_by_the_parser[] = {
+    "lifetimebound", "coro_lifetimebound", "coro_disable_lifetimebound",
+    "lifetime_capture_by", "lifetime_capture_by_this", "annotate",
+    "annotate_type",
+    /* -Wunsafe-buffer-usage */
+    "unsafe_buffer_usage", "nomerge", "unused", "warn_unused_result",
+    "warn_unused", "cold", "hot"};
 
 bool parser_ignores(const char *name, size_t length)
 {
