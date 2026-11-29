@@ -1015,6 +1015,29 @@ void semantic_analysis::complete_member_class(entity_index c)
     }
 }
 
+/*
+ * [meta.unary.prop]/1, [meta.rel]/5: a trait's class shall be complete,
+ * which requires its specialization's definition ([temp.inst]/2) here, also
+ * one deferred to the end of the class it was named in (an argument of it,
+ * struct O { static_assert(!__is_base_of(B, up<O>)); };).
+ */
+void semantic_analysis::complete_for_trait(entity_index c)
+{
+    require_complete(c);
+    if (!c || entity_table[c].kind != entity_kind::class_type ||
+        entity_table[c].defined || entity_table[c].details().size ||
+        !entity_table[c].instantiation)
+        return;
+    for (size_t i = 0; i < deferred_class_instantiations.size(); i++) {
+        const deferred_class_instantiation d = deferred_class_instantiations[i];
+        if (d.specialization != c || instantiations.at_index(d.index).defining)
+            continue;
+        entity_index done = 0;
+        define_class_outside(d.at, d.index, done);
+        return;
+    }
+}
+
 bool semantic_analysis::require_complete(entity_index c) const
 {
     if (!c || entity_table[c].kind != entity_kind::class_type)

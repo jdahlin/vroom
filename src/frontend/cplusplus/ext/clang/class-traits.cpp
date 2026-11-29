@@ -348,7 +348,7 @@ analysis_result semantic_analysis::clang_base_of_trait(SyntaxRef n,
         } else if (bk.entity == dk.entity) {
             value = !entity_table[bk.entity].union_;
         } else {
-            require_complete(dk.entity);
+            complete_for_trait(dk.entity);
             if (!entity_table[dk.entity].details().size)
                 return not_supported_because(
                     n, "meta.rel",
@@ -396,7 +396,7 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
     entity_index c = 0;
     if (is_class) {
         c = type_table[t.unqualified()].entity;
-        require_complete(c);
+        complete_for_trait(c);
         if (!entity_table[c].details().size)
             return false;
     }

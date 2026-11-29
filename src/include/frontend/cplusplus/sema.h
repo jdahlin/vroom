@@ -6616,6 +6616,8 @@ class semantic_analysis
     /* [temp.inst]/2: member class c of a specialization being defined,
        from its definition outside the class template */
     void complete_member_class(entity_index c);
+    /* require_complete for a type trait's operand */
+    void complete_for_trait(entity_index c);
     void complete_instantiation(entity_index c);
     /* [temp.inst]/2: "unless a class template specialization has been
        explicitly instantiated or explicitly specialized, the class template
