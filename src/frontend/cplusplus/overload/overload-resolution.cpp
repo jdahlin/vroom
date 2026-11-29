@@ -729,6 +729,9 @@ analysis_result semantic_analysis::best_viable_function(
             else if (answer == condition_answer::unknown)
                 v = viability::unknown;
         }
+        if (v == viability::viable && c.template_index &&
+            function_templates[c.template_index].unanalysed_enable_if)
+            v = viability::unknown;
         if (assumed && v != viability::not_viable)
             return not_supported_because(
                 at, "dcl.fct.default",

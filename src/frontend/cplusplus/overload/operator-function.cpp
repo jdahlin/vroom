@@ -222,7 +222,13 @@ void semantic_analysis::name_operator_declarator(SyntaxElement d)
     SyntaxElement id = DeclaratorParts(d).id;
     if (!id.is(syntax_kind::operator_function_id))
         return;
-    OperatorFunctionId f = id.operator_function_id();
+    name_operator_function(id.operator_function_id());
+}
+
+/* the `operator` token of f named by the operator (a declarator's, or a
+   template-id's in an expression: [temp.names]/1) */
+void semantic_analysis::name_operator_function(OperatorFunctionId f)
+{
     if (!f.operator_keyword().is_token() || !f.symbol().is_token())
         return;
     if ((f.size() == 2 || f.size() == 4) &&

@@ -869,6 +869,26 @@ analysis_result semantic_analysis::alias_type(SyntaxRef n, qualified_type &type,
 }
 
 /*
+ * [ext:gnu_attributes] [impl.clang] aligned below its own alignment on the
+ * typedef-name that a declaration gives the unnamed class it defines
+ * (<bits/link.h>'s La_x86_64_vector): the class has no other name, so the
+ * alignment is made its own.  Its members and size are laid out already,
+ * and the size stays a multiple of the smaller power of two.
+ */
+void semantic_analysis::lower_unnamed_class_alignment(qualified_type type,
+                                                      uint64_t asked)
+{
+    const struct type &record = type_table[type.unqualified()];
+    if (type.cv() || record.kind != type_kind::class_type)
+        return;
+    entity &named = entity_table[record.entity];
+    if (named.name || named.details().linkage_name || !named.defined ||
+        asked >= named.details().alignment)
+        return;
+    named.set(&entity_details::alignment, static_cast<uint32_t>(asked));
+}
+
+/*
  * [ext:gnu_attributes] aligned on a typedef-name changes the alignment of
  * the type through that name (a type the type table does not tell apart
  * from the aliased one): asked is the declaration's attribute, inherited
@@ -1906,6 +1926,8 @@ analysis_result semantic_analysis::declare_with_initializer(
         type_table[type.unqualified()].kind == type_kind::function;
     uint32_t typedef_alignment = 0;
     if (s.typedef_ && !is_function_type) {
+        if (s.declares_class && aligned)
+            lower_unnamed_class_alignment(type, aligned);
         VTRY(checked, typedef_name_alignment(
                           declaration, type, aligned,
                           typedef_alignment_of(s.type.unqualified(), type,
@@ -1941,10 +1963,20 @@ analysis_result semantic_analysis::declare_with_initializer(
     uint64_t qualified_others = others;
     if (!is_function_type && !s.typedef_ && m.qualifier)
         qualified_others &= ~uint64_t(gnu_section | gnu_used);
+    /* (noreturn repeated on a member function's definition:
+       partition_alloc's [[noreturn]] void C::f()) */
+    if (is_function_type && m.qualifier)
+        qualified_others &= ~uint64_t(gnu_noreturn);
+    /* [dcl.align]/6: the defining declaration of a variable may have an
+       alignment its other declarations have not (partition_alloc's static
+       member); [ext:gnu_attributes] visibility on the definition of a
+       namespace's variable (boringssl's OPENSSL_ia32cap_P) */
+    bool defines_variable = !is_function_type && !s.typedef_;
     if ((aligned && (s.typedef_ || is_function_type)) ||
-        ((aligned || qualified_others) &&
+        ((qualified_others || (aligned && !defines_variable)) &&
          (m.qualifier || m.qualified_namespace)) ||
-        (gnu_flags && m.qualified_namespace))
+        (m.qualified_namespace &&
+         (gnu_flags & ~(defines_variable * gnu_visibility_flags))))
         return not_supported_because(
             declaration, "ext.gnu",
             "a GNU attribute on this typedef, function or qualified name");

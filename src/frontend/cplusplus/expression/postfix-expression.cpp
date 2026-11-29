@@ -2316,6 +2316,12 @@ analysis_result semantic_analysis::member_callee(
         declarator_meaning function_name;
         VTRY(r, operator_function_id(function, function_name));
         name = function_name.id;
+    } else if (id.is(syntax_kind::template_id) && id.size() >= 3 &&
+               id[0].operator_function_id()) {
+        /* [temp.names]/1: operator-function-id <
+           template-argument-list > (abseil's operator<< <char>(v)) */
+        name_operator_function(id[0].operator_function_id());
+        name = id[0].operator_function_id().operator_keyword().token();
     } else {
         return analysis_result::well_formed;
     }
@@ -2347,7 +2353,8 @@ analysis_result semantic_analysis::member_callee(
         name_uses.resize(uses_before);
         return analysis_result::well_formed;
     }
-    if (id.is(syntax_kind::simple_template_id)) {
+    if (id.is(syntax_kind::simple_template_id) ||
+        id.is(syntax_kind::template_id)) {
         owned_array<bool> expansion;
         VTRY(r, written_arguments_of(id, written, expansion));
         written_at = id.index();
@@ -2431,8 +2438,9 @@ analysis_result semantic_analysis::template_callee_parts(
         VTRY(r, written_arguments_of(id, written, expansion));
     } else if (id.is(syntax_kind::template_id) && id.size() >= 3 &&
                id[0].operator_function_id() && !qualified) {
-        /* [temp.names]/1: operator-function-id < template-argument-list >;
-           its name token was named by the operator-function-id's analysis */
+        /* [temp.names]/1: operator-function-id < template-argument-list >,
+           looked up by the operator's name */
+        name_operator_function(id[0].operator_function_id());
         name = id[0].operator_function_id().operator_keyword().token();
         VTRY(r, written_arguments_of(id, written, expansion));
     } else {
