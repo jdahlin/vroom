@@ -253,7 +253,7 @@ node_index parser::recover_declaration(node_index (parser::*alternative)())
             }
             pending.resize(pending.size() - 1);
             tree.truncate(n.index());
-            n = tree.make(syntax_kind::unparsed, nullptr, 0, first, position);
+            n = tree.make(syntax_kind::unparsed, {}, first, position);
             add(n);
         }
         if (tree[n].kind == syntax_kind::unparsed) {
@@ -272,7 +272,7 @@ node_index parser::recover_declaration(node_index (parser::*alternative)())
            failed parse where it went wrong */
         pending.resize(pending.size() - 1);
         tree.truncate(n.index());
-        n = tree.make(syntax_kind::erroneous, nullptr, 0, first, position);
+        n = tree.make(syntax_kind::erroneous, {}, first, position);
         add(n);
         diagnostics.issue(failed_with.id, tokens.location(failed_with.at))
             << failed_with.expected << failed_with.subclause;
@@ -1116,8 +1116,8 @@ semantic_analysis::function_definition(FunctionDefinition definition)
         return special_member_definition(n, k);
     bool constexpr_specified = false, inline_specified = false;
     if (tail.size() == 3 &&
-        function_specifiers_only(tail[0], constexpr_specified, nullptr, nullptr,
-                                 &inline_specified))
+        function_specifiers_only(tail[0], constexpr_specified, none_value,
+                                 none_value, inline_specified))
         /* the same, constexpr or inline ([class.ctor]/1): a
            decl-specifier-seq of those alone has no type, so names no other
            function */
@@ -1435,7 +1435,8 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
         if (c.is(preprocessing_op_or_punc::LEFT_BRACKET,
                  preprocessing_op_or_punc::AMPERSAND,
                  preprocessing_op_or_punc::AMPERSAND_AMPERSAND))
-            return structured_binding_declaration(declaration, i, s, nullptr);
+            return structured_binding_declaration(declaration, i, s,
+                                                  none_value);
         /* a declarator that is only its identifier is the token */
         if (c.is_token()) {
             if (tokens[c.token()].kind != token_kind::identifier)
@@ -1494,7 +1495,7 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
     }
     if (items.empty())
         return extension_used(diagnostic_id::sema_no_declarator,
-                              declaration.first_token(), nullptr);
+                              declaration.first_token());
     placeholder_group = items.size() > 1 && contains_placeholder(s.type);
     analysis_result result = analysis_result::well_formed;
     for (SyntaxElement item : items) {
@@ -1765,7 +1766,7 @@ analysis_result semantic_analysis::init_declarator(SyntaxRef declaration,
 analysis_result semantic_analysis::declare_with_initializer(
     SyntaxRef declaration, SyntaxElement d, SyntaxElement init,
     bool initialized, const specified &s, bool definition,
-    const expression_meaning *supplied)
+    optional<const expression_meaning &> supplied)
 {
     last_declared = 0;
     scoped_value<bool> constant_declarator(declarator_constant,
@@ -2618,7 +2619,7 @@ analysis_result semantic_analysis::declare_with_initializer(
     unsigned temporaries_before = constant_only_temporaries;
     if (supplied) {
         /* an initializer analysis made, "= E" ([stmt.ranged]/1) */
-        expression_meaning given = *supplied;
+        expression_meaning given = supplied.value();
         scoped_value<entity_index> deducing(deducing_variable, declared_entity);
         if (placeholder)
             r = deduced_initialization(declaration, given, false, false, false,

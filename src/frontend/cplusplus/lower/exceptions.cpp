@@ -165,8 +165,7 @@ uint32_t c_lowering::unwind_function(entity_index destructor,
     ast_builder_symbol_flags_add(c, g, AST_SYMBOL_FLAG_PARAMETER);
     uint32_t held = dereference(c_variable(c, g, vpp), vp);
     uint32_t call = special_call(
-        destructor, cast(held, pointer, AST_CAST_POINTER_TO_POINTER), nullptr,
-        0, at);
+        destructor, cast(held, pointer, AST_CAST_POINTER_TO_POINTER), {}, at);
     if (!call)
         return 0;
     uint32_t guarded = if_statement(

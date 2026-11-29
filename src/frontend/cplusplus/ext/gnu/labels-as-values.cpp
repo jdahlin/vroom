@@ -130,13 +130,13 @@ analysis_result semantic_analysis::check_indirect_gotos()
                                         "ext.gnu"));
     for (const goto_record &g : function_state.indirect_gotos)
         for (const goto_record &a : function_state.label_addresses) {
-            const label_record *target = nullptr;
+            optional<const label_record &> target;
             for (const label_record &l : function_state.labels)
                 if (l.name == a.name && !target)
-                    target = &l;
+                    target = l;
             if (!target)
                 continue;
-            if (!target->analysed) {
+            if (!target.value().analysed) {
                 result = worse(
                     result,
                     not_supported_because(
@@ -146,7 +146,7 @@ analysis_result semantic_analysis::check_indirect_gotos()
             }
             bool exits = false;
             for (const jump_point &v : function_state.destroyed)
-                if (in_scope(v, g.point) && !in_scope(v, target->point))
+                if (in_scope(v, g.point) && !in_scope(v, target.value().point))
                     exits = true;
             if (exits) {
                 result = worse(
@@ -157,7 +157,7 @@ analysis_result semantic_analysis::check_indirect_gotos()
                                "stmt.dcl"));
                 break;
             }
-            if (jump_bypasses(g.point, target->point)) {
+            if (jump_bypasses(g.point, target.value().point)) {
                 /* Microsoft's modes make the jump past a trivially
                    initialized variable a warning, which analysis does
                    not tell apart */

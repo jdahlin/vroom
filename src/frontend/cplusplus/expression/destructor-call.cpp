@@ -63,7 +63,7 @@ semantic_analysis::destructor_type_name(SyntaxRef n, SyntaxElement name,
     if (written.is(syntax_kind::simple_template_id)) {
         uint32_t cv = 0;
         in_destructor_name = true;
-        analysis_result r = template_type(written, scope, in_scope, type, &cv);
+        analysis_result r = template_type(written, scope, in_scope, type, cv);
         in_destructor_name = false;
         if (r != analysis_result::well_formed)
             return r;
@@ -379,7 +379,7 @@ analysis_result semantic_analysis::destructor_call(SyntaxRef n,
         result.node = expression_node(semantic_kind::call, result, at, callee,
                                       address.node);
         semantics[result.node].c = 1;
-        semantics.set_list(result.node, nullptr, 0);
+        semantics.set_list(result.node, {});
         m = result;
         return analysis_result::well_formed;
     }

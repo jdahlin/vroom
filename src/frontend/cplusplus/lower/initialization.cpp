@@ -97,7 +97,7 @@ uint32_t c_lowering::construct_at(const semantic_node &n, uint32_t object,
     }
     uint32_t call = special_call(
         n.entity_b(), address_of(object, pointer_to(type_of(object))),
-        arguments.data(), n.count, at, vtt);
+        {arguments.data(), n.count}, at, vtt);
     if (!call || !n.op)
         return call;
     /* [intro.object]/8: an empty class subobject may share its address

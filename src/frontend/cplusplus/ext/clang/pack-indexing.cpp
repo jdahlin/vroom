@@ -64,7 +64,7 @@ analysis_result semantic_analysis::pack_index(SyntaxRef n, uint32_t &element,
     token_index name = n[0].token();
     uint32_t count = 0;
     bool own = false;
-    if (!expansion_count(name, name + 1, count, &own)) {
+    if (!expansion_count(name, name + 1, count, own)) {
         if (!own)
             return not_supported_because(
                 n, "ext.clang", "an index into a pack that has no rules here");

@@ -1194,7 +1194,7 @@ analysis_result semantic_analysis::builtin_make_integer_seq(SyntaxRef id,
                 static_cast<uint32_t>(entity_table[length].value) + 1;
             parts.append(part);
         }
-        type = dependent_written_type(id, false, &parts);
+        type = dependent_written_type(id, false, parts);
         return analysis_result::well_formed;
     }
     expression_meaning m;
@@ -1231,8 +1231,7 @@ analysis_result semantic_analysis::builtin_make_integer_seq(SyntaxRef id,
         a.value = i;
         values.append(a);
     }
-    arguments.append(
-        make_pack(values.data(), static_cast<uint32_t>(values.size())));
+    arguments.append(make_pack({values.data(), values.size()}));
     if (ft.is_alias)
         return alias_template_specialization(id, t, arguments, type);
     entity_index c = 0;
@@ -1468,8 +1467,7 @@ semantic_analysis::template_with_types(SyntaxRef id, entity_index named,
             a.type = types[i];
             elements.append(a);
         }
-        arguments.append(
-            make_pack(elements.data(), static_cast<uint32_t>(elements.size())));
+        arguments.append(make_pack({elements.data(), elements.size()}));
     }
     if (alias)
         return alias_template_specialization(id, t, arguments, type);

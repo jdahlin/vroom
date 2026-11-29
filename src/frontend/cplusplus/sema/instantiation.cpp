@@ -1156,7 +1156,7 @@ void semantic_analysis::complete_member_class(entity_index c)
             continue;
         token_index name = 0;
         if (!out_of_class_class_member(sole_decl_specifier(o.definition),
-                                       &name) ||
+                                       name) ||
             tokens.identifier(name) != entity_table[c].name)
             continue;
         /* (a failure is the use's to report: the class stays incomplete) */
@@ -1352,11 +1352,11 @@ analysis_result semantic_analysis::defer_or_define_member(uint32_t m,
     /* [temp.mem.enum]/1: a member enumeration is defined with the class
        (its enumerators are used in constant expressions) */
     if (!now && o.definition.is(syntax_kind::simple_declaration) &&
-        out_of_class_member_enum(sole_decl_specifier(o.definition), nullptr))
+        out_of_class_member_enum(sole_decl_specifier(o.definition), none_value))
         now = true;
     if (!now && o.definition.is(syntax_kind::simple_declaration) &&
         out_of_class_class_member(sole_decl_specifier(o.definition),
-                                  &class_name)) {
+                                  class_name)) {
         /* (one already needed complete within the class's instantiation:
            complete_member_class) */
         entity_index mc =
@@ -1396,9 +1396,9 @@ semantic_analysis::member_definition_name(const template_member_definition &o)
 {
     token_index name = 0;
     if (o.definition.is(syntax_kind::simple_declaration))
-        out_of_class_variable_member(o.definition, &name);
+        out_of_class_variable_member(o.definition, name);
     else
-        out_of_class_member(o.definition, &name);
+        out_of_class_member(o.definition, name);
     return name;
 }
 
@@ -1455,7 +1455,7 @@ uint32_t semantic_analysis::member_definition_lookup_id(
         /* (a conversion function is entered under the keyword's name) */
         return tokens.identifier(name);
     } else if (o.definition.is(syntax_kind::function_definition)) {
-        SyntaxRef nested = out_of_class_nested(o.definition, nullptr);
+        SyntaxRef nested = out_of_class_nested(o.definition, none_value);
         if (nested && nested.end_token() + 1 < o.definition.end_token() &&
             syntax_parser.keyword_of(tokens[nested.end_token()]) ==
                 standard_keyword::operator_)
@@ -1500,7 +1500,7 @@ static int clause_parameters(SyntaxElement c)
 int semantic_analysis::definition_parameter_count(SyntaxRef definition) const
 {
     if (!definition.is(syntax_kind::function_definition) ||
-        !out_of_class_nested(definition, nullptr))
+        !out_of_class_nested(definition, none_value))
         return -1;
     SyntaxTail parts(definition, leading_gnu_attributes(definition));
     if (parts.size() < 2)
@@ -1548,7 +1548,7 @@ bool semantic_analysis::member_definition_wanted(const postponed_body &b)
         instantiations.at_index(b.instantiation).specialization;
     /* [temp.mem]/1, [basic.lookup.qual]/1: of S<T>::C::f the member is C's,
        C looked up in the specialization (not S's own member of that name) */
-    if (SyntaxRef nested = out_of_class_nested(o.definition, nullptr);
+    if (SyntaxRef nested = out_of_class_nested(o.definition, none_value);
         nested && nested.size() == 4) {
         if (!nested[2].is_identifier())
             return true;
@@ -1810,7 +1810,7 @@ void semantic_analysis::instantiate_pending(bool at_end)
             uint32_t dependent_before = dependent_errors;
             uint32_t independent_before = independent_errors;
             analysis_result r = instantiated_member_body(
-                b.c, b.body, b.function != 0 || explicit_, &failure);
+                b.c, b.body, b.function != 0 || explicit_, failure);
             /* (as instantiate_definition's) */
             bool dependent = dependent_errors > dependent_before &&
                              independent_errors == independent_before;

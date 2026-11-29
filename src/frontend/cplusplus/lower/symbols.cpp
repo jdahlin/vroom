@@ -749,7 +749,7 @@ bool c_lowering::trivial_default_constructor_entity(entity_index e) const
 }
 
 uint32_t c_lowering::special_call(entity_index e, uint32_t object,
-                                  const uint32_t *arguments, uint32_t count,
+                                  checked_span<const uint32_t> arguments,
                                   token_index at, uint32_t vtt_argument)
 {
     if (object && !vtt_argument && trivial_default_constructor_entity(e))
@@ -774,7 +774,7 @@ uint32_t c_lowering::special_call(entity_index e, uint32_t object,
     all.append(object);
     if (vtt_argument)
         all.append(vtt_argument);
-    for (auto &argument : vspan(arguments, count))
+    for (uint32_t argument : arguments)
         all.append(argument);
     uint32_t n = static_cast<uint32_t>(all.size());
     uint32_t made = make(AST_NODE_CALL, void_type, callee,

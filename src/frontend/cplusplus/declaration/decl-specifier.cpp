@@ -29,8 +29,9 @@ namespace
 {
 
 name_kind lookup_qualified_or_specialization(const parser &p, scope_index scope,
-                                             uint32_t name, scope_index *found,
-                                             bool *dependent)
+                                             uint32_t name,
+                                             optional<scope_index &> found,
+                                             optional<bool &> dependent)
 {
     name_kind kind = p.names.lookup_qualified(scope, name, found, dependent);
     if (kind != name_kind::not_declared)
@@ -75,8 +76,8 @@ static bool arguments_dependent(parser &p, unsigned first, unsigned end)
             continue;
         scope_index found = 0;
         bool found_dependent = false;
-        p.names.lookup_unqualified(p.tokens.identifier(p.position + i), &found,
-                                   &found_dependent);
+        p.names.lookup_unqualified(p.tokens.identifier(p.position + i), found,
+                                   found_dependent);
         if (found_dependent)
             return true;
     }
@@ -134,17 +135,16 @@ name_class classify(parser &p, unsigned ahead, unsigned *length,
                and templates count */
             bool nested = p.at(preprocessing_op_or_punc::COLON_COLON, i + 1);
             if (qualified && nested)
-                kind = p.names.lookup_qualified_nested(scope, name, &found,
-                                                       &found_dependent);
+                kind = p.names.lookup_qualified_nested(scope, name, found,
+                                                       found_dependent);
             else if (qualified)
-                kind = lookup_qualified_or_specialization(
-                    p, scope, name, &found, &found_dependent);
+                kind = lookup_qualified_or_specialization(p, scope, name, found,
+                                                          found_dependent);
             else if (nested)
-                kind = p.names.lookup_unqualified_nested(name, &found,
-                                                         &found_dependent);
+                kind = p.names.lookup_unqualified_nested(name, found,
+                                                         found_dependent);
             else
-                kind =
-                    p.names.lookup_unqualified(name, &found, &found_dependent);
+                kind = p.names.lookup_unqualified(name, found, found_dependent);
             /* [ext:gnu_library_builtins] a builtin function clang declares
                at its first use: a function's name, no type */
             if (!qualified && kind == name_kind::not_declared &&
@@ -888,10 +888,10 @@ node_index parser::simple_type_specifier_with_name()
     bool dependent = false;
     scope_index region = 0;
     if (!qualifier)
-        kind = names.lookup_unqualified(name, &region, &dependent);
+        kind = names.lookup_unqualified(name, region, dependent);
     else if (known)
-        kind = lookup_qualified_or_specialization(*this, scope, name, &region,
-                                                  &dependent);
+        kind = lookup_qualified_or_specialization(*this, scope, name, region,
+                                                  dependent);
     if (kind == name_kind::template_name && !at(preprocessing_op_or_punc::LESS))
         tree.template_names_as_types.append(name_first);
     if (at(preprocessing_op_or_punc::LESS) && qualifier &&
@@ -1030,9 +1030,9 @@ node_index parser::elaborated_or_class_specifier(decl_specifier_facts &facts)
             if (!qualifier || known) {
                 name_kind kind;
                 if (qualifier)
-                    kind = names.lookup_qualified(scope, name, &primary);
+                    kind = names.lookup_qualified(scope, name, primary);
                 else
-                    kind = names.lookup_unqualified(name, &primary);
+                    kind = names.lookup_unqualified(name, primary);
                 if (kind != name_kind::template_name)
                     return violates("a class template's name before the "
                                     "template-argument-list",
@@ -1169,10 +1169,10 @@ node_index parser::elaborated_or_class_specifier(decl_specifier_facts &facts)
     }
     scope_index type_region = 0;
     if (!qualifier)
-        names.lookup_unqualified(name, &type_region);
+        names.lookup_unqualified(name, type_region);
     else if (scope)
-        lookup_qualified_or_specialization(*this, scope, name, &type_region,
-                                           nullptr);
+        lookup_qualified_or_specialization(*this, scope, name, type_region,
+                                           none_value);
     if (type_region)
         facts.type_region = type_region;
     return finish_node(syntax_kind::elaborated_type_specifier, mark, first);
@@ -1415,7 +1415,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                 r = elaborated_enum_specifier(c, class_type);
             else if (c.is(syntax_kind::simple_template_id)) {
                 uint32_t named_cv = 0;
-                r = template_type(c, 0, false, class_type, &named_cv);
+                r = template_type(c, 0, false, class_type, named_cv);
                 cv |= named_cv;
             } else if (c.is(syntax_kind::simple_type_specifier)) {
                 uint32_t named_cv = 0;
@@ -2139,8 +2139,7 @@ analysis_result semantic_analysis::qualified_type_name(SyntaxRef n,
                 return not_supported_because(
                     n, "temp.names",
                     "a template-id qualified by neither namespace nor class");
-            return template_type(n[n.size() - 1], scope.entity, true, type,
-                                 &cv);
+            return template_type(n[n.size() - 1], scope.entity, true, type, cv);
         }
         return not_supported_because(
             n, "dcl.type.simple",

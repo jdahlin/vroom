@@ -54,9 +54,8 @@ uint32_t c_lowering::destruction(uint32_t s, qualified_type object_type,
     if (uint64_t count = element_count(object_type, element))
         return each_element(s, t, type(element, at), count, true, destructor,
                             at);
-    uint32_t call =
-        special_call(destructor, address_of(c_variable(c, s, t), pointer_to(t)),
-                     nullptr, 0, at);
+    uint32_t call = special_call(
+        destructor, address_of(c_variable(c, s, t), pointer_to(t)), {}, at);
     if (!call)
         return 0;
     return c_statement(c, call);
@@ -92,7 +91,7 @@ uint32_t c_lowering::each_element(uint32_t s, ast_qualified_type array,
         }
     }
     uint32_t call = special_call(e, address_of(object, pointer),
-                                 arguments.data(), argument_count, at);
+                                 {arguments.data(), argument_count}, at);
     if (!call)
         return 0;
     uint32_t items[2] = {

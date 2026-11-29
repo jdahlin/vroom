@@ -152,6 +152,7 @@ generic)
 	step cxx-mangle-unit python3 bench/cxx-mangle-unit.py --clang -j "$J"
 	# no new analysis function without a citation, no unmarked "as clang"
 	step cxx-spec-anchors python3 bench/cxx-spec-anchors.py --check
+	step cxx-nullptr python3 bench/cxx-nullptr.py --check
 	# the syntax views generated from the grammar (syntax-views.inc)
 	step cxx-syntax-views python3 src/tools/gen-syntax-views.py --check
 	step cxx-syntax-conformance python3 bench/cxx-syntax-conformance.py -j "$J" --bin-dir "$BUILD"

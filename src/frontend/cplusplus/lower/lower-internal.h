@@ -631,7 +631,7 @@ class c_lowering
        address object, with the arguments; with a VTT argument, of its
        base object variant */
     uint32_t special_call(entity_index e, uint32_t object,
-                          const uint32_t *arguments, uint32_t count,
+                          checked_span<const uint32_t> arguments,
                           token_index at, uint32_t vtt_argument = 0);
     /* whether e is a constructor or destructor of a class with virtual
        bases ([abi:mangling-special-ctor-dtor]: its variants differ) */

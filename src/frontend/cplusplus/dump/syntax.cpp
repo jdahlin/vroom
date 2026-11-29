@@ -96,14 +96,14 @@ bool dump_parsing_selftest(vbuffer *out)
         ok &= parsing_check(
             out,
             names.lookup_qualified(declared_names::global_namespace, N,
-                                   &found) == name_kind::namespace_name &&
+                                   found) == name_kind::namespace_name &&
                 found == n,
             "[basic.lookup.qual]/1: a namespace-name and its region");
         ok &=
             parsing_check(out, names.lookup_qualified(n, x) == name_kind::other,
                           "a qualified member");
         ok &= parsing_check(out,
-                            names.lookup_qualified(n, M, &found) ==
+                            names.lookup_qualified(n, M, found) ==
                                     name_kind::namespace_name &&
                                 found == m,
                             "a nested namespace");
@@ -122,15 +122,14 @@ bool dump_parsing_selftest(vbuffer *out)
     }
     {
         syntax_tree tree;
-        node_index a =
-            tree.make(syntax_kind::unparsed, nullptr, 0, 0, token_index{2});
+        node_index a = tree.make(syntax_kind::unparsed, {}, 0, token_index{2});
         size_t size = tree.size();
-        node_index b = tree.make(syntax_kind::unparsed, nullptr, 0,
-                                 token_index{2}, token_index{3});
+        node_index b = tree.make(syntax_kind::unparsed, {}, token_index{2},
+                                 token_index{3});
         syntax_child both[] = {syntax_child::node(a), syntax_child::node(b),
                                syntax_child::token(token_index{3})};
-        node_index seq =
-            tree.make(syntax_kind::declaration_seq, both, 3, 0, token_index{4});
+        node_index seq = tree.make(syntax_kind::declaration_seq, {both, 3}, 0,
+                                   token_index{4});
         ok &= parsing_check(out,
                             tree[seq].child_count == 3 &&
                                 tree.children(seq)[1].node() == b &&
@@ -146,8 +145,8 @@ bool dump_parsing_selftest(vbuffer *out)
                                 tree.count(syntax_kind::unparsed) == 1 &&
                                 tree.count(syntax_kind::declaration_seq) == 0,
                             "truncate takes back the nodes of a failed parse");
-        node_index c =
-            tree.make(syntax_kind::declaration_seq, both, 1, 0, token_index{2});
+        node_index c = tree.make(syntax_kind::declaration_seq, {both, 1}, 0,
+                                 token_index{2});
         ok &= parsing_check(out,
                             c == b && tree[c].first_child == 0 &&
                                 tree.children(c)[0].node() == a,
@@ -333,12 +332,12 @@ static void dump_syntax_conformance(const syntax_tree &tree,
             if (c.is_token() || !c.index())
                 continue;
             syntax_kind kind = tree[c.node()].kind;
-            const char *why = nullptr;
+            const char *why = "";
             if (!syntax_kind_in(kind, allowed))
                 why = "not-allowed";
             else if (kind == parent && syntax_kind_in(kind, syntax_list_kinds))
                 why = "nested-list";
-            if (why) {
+            if (*why) {
                 source_position at =
                     tokens.position(tree[c.node()].first_token);
                 vbuffer_format_append(

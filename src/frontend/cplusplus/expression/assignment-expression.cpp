@@ -29,12 +29,12 @@ namespace cplusplus
  * operand is an assignment-expression, which a conditional-expression is.
  * *conditional says which alternative matched.
  */
-node_index parser::conditional_expression(bool *conditional)
+node_index parser::conditional_expression(optional<bool &> conditional)
 {
     size_t mark = begin_node();
     token_index first = position;
     if (conditional)
-        *conditional = false;
+        conditional.value() = false;
     node_index n = binary_expression(0);
     if (failed())
         return 0;
@@ -56,7 +56,7 @@ node_index parser::conditional_expression(bool *conditional)
     if (failed())
         return 0;
     if (conditional)
-        *conditional = true;
+        conditional.value() = true;
     return finish_node(syntax_kind::conditional_expression, mark, first);
 }
 
@@ -83,7 +83,7 @@ node_index parser::assignment_expression()
     size_t mark = begin_node();
     token_index first = position;
     bool conditional = false;
-    node_index n = conditional_expression(&conditional);
+    node_index n = conditional_expression(conditional);
     if (failed())
         return 0;
     if (conditional || !is_assignment_operator(peek()))

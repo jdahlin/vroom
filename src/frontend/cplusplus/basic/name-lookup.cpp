@@ -931,7 +931,8 @@ bool semantic_analysis::associated_namespaces(
 bool semantic_analysis::argument_dependent_lookup(
     uint32_t name, const owned_array<qualified_type> &arguments,
     owned_array<entity_index> &found, entity_index known,
-    owned_array<entity_index> *templates, entity_index *held_by) const
+    optional<owned_array<entity_index> &> templates,
+    optional<entity_index &> held_by) const
 {
     owned_array<entity_index> classes, namespaces;
     if (!associated_namespaces(arguments, classes, namespaces))
@@ -954,7 +955,7 @@ bool semantic_analysis::argument_dependent_lookup(
                candidates too */
             if (!function_template_of(e)) {
                 if (held_by)
-                    *held_by = e;
+                    held_by.value() = e;
                 /* /4.2: a class, alias or variable template's name is
                    ignored */
                 if (class_template_of(e) || alias_template_of(e) ||
@@ -964,15 +965,15 @@ bool semantic_analysis::argument_dependent_lookup(
             }
             if (!templates) {
                 if (held_by)
-                    *held_by = e;
+                    held_by.value() = e;
                 return false;
             }
             bool listed = false;
-            for (entity_index other : *templates)
+            for (entity_index other : templates.value())
                 if (other == e)
                     listed = true;
             if (!listed)
-                templates->append(e);
+                templates.value().append(e);
             continue;
         }
         if (entity_table[e].kind != entity_kind::function)

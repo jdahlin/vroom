@@ -154,7 +154,7 @@ int preprocessor::parse_embed_parameters(const preprocessing_token *t, size_t n,
             uint64_t value;
             bool negative;
             if (!evaluate_expression(inside.data(), inside.size(), &value,
-                                     &negative))
+                                     negative))
                 return -1;
             if (negative) {
                 char text[24];

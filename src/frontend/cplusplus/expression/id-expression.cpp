@@ -165,11 +165,11 @@ node_index parser::nested_name_specifier(scope_index *scope, bool *known,
         bool found_dependent = false;
         if (*known) {
             if (qualified)
-                kind = names.lookup_qualified_nested(*scope, name, &found,
-                                                     &found_dependent);
+                kind = names.lookup_qualified_nested(*scope, name, found,
+                                                     found_dependent);
             else
-                kind = names.lookup_unqualified_nested(name, &found,
-                                                       &found_dependent);
+                kind = names.lookup_unqualified_nested(name, found,
+                                                       found_dependent);
         }
         bool in_class =
             qualified && *known && names.kind_of(*scope) == scope_kind::class_;
@@ -1264,8 +1264,8 @@ analysis_result semantic_analysis::qualified_template_id(SyntaxRef n,
             n, "over.over", "a template-id not giving every template argument");
     if (trailing_pack) {
         template_argument rest =
-            make_pack(specified.data() + fixed,
-                      static_cast<uint32_t>(specified.size()) - fixed);
+            make_pack({specified.data() + fixed,
+                       static_cast<uint32_t>(specified.size()) - fixed});
         specified.resize(fixed);
         specified.append(rest);
     }
