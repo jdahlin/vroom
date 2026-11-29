@@ -960,7 +960,7 @@ void semantic_analysis::gather_trailing_pack(
  */
 analysis_result semantic_analysis::declared_template_matches(
     SyntaxRef at, template_ref candidate, const declared_template_id &d,
-    bool &matches)
+    bool &matches, bool check_type)
 {
     matches = false;
     const function_template c = function_templates[candidate];
@@ -1035,6 +1035,36 @@ analysis_result semantic_analysis::declared_template_matches(
     if (r != analysis_result::well_formed)
         return r;
     matches = satisfied;
+    if (!matches || !check_type)
+        return analysis_result::well_formed;
+    /* [temp.deduct.decl]/1: the specialization's function type is the
+       declared one; a parameter in a non-deduced context
+       ([temp.deduct.type]/5.1, libc++'s type_identity_t<string_view<C>>
+       against a const C*) matched by deduce_type is compared here */
+    for (size_t i = 0; i < set.size(); i++)
+        if (!set[i])
+            return analysis_result::well_formed;
+    entity_index e = 0;
+    const bool existed =
+        find_instantiation(c.entity, values.data(),
+                           static_cast<uint32_t>(values.size())) != 0;
+    unevaluated++;
+    substituting++;
+    r = instantiate(at, c.entity, values.data(),
+                    static_cast<uint32_t>(values.size()), e);
+    substituting--;
+    unevaluated--;
+    if (!existed && r == analysis_result::well_formed && e)
+        instantiations.at_index(entity_table[e].instantiation.index()).probed =
+            true;
+    if (r == analysis_result::ill_formed ||
+        (r == analysis_result::well_formed && !e)) {
+        matches = false;
+        return analysis_result::well_formed;
+    }
+    if (r != analysis_result::well_formed)
+        return r;
+    matches = entity_table[e].type == d.type;
     return analysis_result::well_formed;
 }
 
@@ -1048,10 +1078,27 @@ analysis_result semantic_analysis::deduce_declared_template(
     SyntaxRef at, const owned_array<template_ref> &group,
     const declared_template_id &d, template_ref &chosen)
 {
+    /* the candidates deduction matches; when partial ordering does not
+       separate them, those whose specialization's type is the declared one
+       ([temp.deduct.decl]/1: a parameter in a non-deduced context matches
+       any argument in deduction) */
+    bool tied = false;
+    VTRY(r, deduce_declared_template_among(at, group, d, chosen, false, tied));
+    if (!tied)
+        return r;
+    return deduce_declared_template_among(at, group, d, chosen, true, tied);
+}
+
+analysis_result semantic_analysis::deduce_declared_template_among(
+    SyntaxRef at, const owned_array<template_ref> &group,
+    const declared_template_id &d, template_ref &chosen, bool check_type,
+    bool &tied)
+{
+    tied = false;
     owned_array<template_ref> matched;
     for (template_ref g : group) {
         bool matches = false;
-        VTRY(r, declared_template_matches(at, g, d, matches));
+        VTRY(r, declared_template_matches(at, g, d, matches, check_type));
         if (matches)
             matched.append(g);
     }
@@ -1080,6 +1127,10 @@ analysis_result semantic_analysis::deduce_declared_template(
                 at, "temp.func.order",
                 "a declaration naming overloaded function templates whose "
                 "partial ordering is unknown");
+        if (result <= 0 && !check_type && matched.size() > 1) {
+            tied = true;
+            return analysis_result::well_formed;
+        }
         if (result <= 0)
             return not_supported_because(
                 at, "temp.deduct.decl",
@@ -1387,6 +1438,12 @@ analysis_result semantic_analysis::named_specialization(
                                    refusals_before);
     uint32_t prior = find_instantiation(f.entity, values.data(),
                                         static_cast<uint32_t>(values.size()));
+    /* a specialization declared_template_matches made to compare types is
+       no use of it: this declaration is its first */
+    if (prior && instantiations.at_index(prior - 1).probed) {
+        instantiations.at_index(prior - 1).probed = false;
+        prior = 0;
+    }
     if (prior) {
         const instantiation_record &x =
             instantiations[instantiation_ref::from_number(prior)];

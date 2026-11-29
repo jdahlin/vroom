@@ -6351,6 +6351,10 @@ class semantic_analysis
         /* a function template's specialization declared by an explicit
            specialization ([temp.expl.spec]/1): never instantiated */
         bool explicit_specialization = false;
+        /* a function template's specialization made only to compare its
+           type with a declaration's ([temp.deduct.decl]/1), not a use of it:
+           an explicit specialization or instantiation may still name it */
+        bool probed = false;
         /* a function template's declaration whose substitution failed
            while a candidate was considered ([temp.deduct]/8) */
         bool substitution_failed = false;
@@ -7402,10 +7406,15 @@ class semantic_analysis
     analysis_result deduce_declared_template(
         SyntaxRef at, const owned_array<template_ref> &group,
         const declared_template_id &declared, template_ref &chosen);
+    analysis_result deduce_declared_template_among(
+        SyntaxRef at, const owned_array<template_ref> &group,
+        const declared_template_id &declared, template_ref &chosen,
+        bool check_type, bool &tied);
     analysis_result declared_template_matches(SyntaxRef at,
                                               template_ref candidate,
                                               const declared_template_id &d,
-                                              bool &matches);
+                                              bool &matches,
+                                              bool check_type = false);
     /* [temp.arg]/1: the arguments from a trailing template parameter
        pack's position on, as its one pack */
     void gather_trailing_pack(template_ref t,
