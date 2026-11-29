@@ -666,6 +666,10 @@ entity_index semantic_analysis::plain_class_nominated(SyntaxRef nested)
     analysis_result r = analysis_result::well_formed;
     {
         diagnostics_suppressed_if hush(diagnostics, true);
+        /* [class.access]/6: the qualified declarator-id of a member's
+           definition has the member's access (Outer::Private::member) */
+        scoped_value<entity_index> access(
+            access_class, qualifier_class(NestedNameSpecifier(nested)));
         r = nested_name_specifier(nested, scope, false);
     }
     unsupported.resize(u);
