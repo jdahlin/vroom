@@ -929,8 +929,12 @@ void semantic_analysis::complete_instantiation(entity_index c)
     if (!c || entity_table[c].kind != entity_kind::class_type)
         return;
     const entity &x = entity_table[c];
-    if (!x.instantiation || x.defined || x.details().size)
+    if (x.defined || x.details().size)
         return;
+    if (!x.instantiation) {
+        complete_member_class(c);
+        return;
+    }
     uint32_t index = x.instantiation.index();
     if (instantiations.at_index(index).defining)
         return;
@@ -974,6 +978,41 @@ void semantic_analysis::complete_instantiation(entity_index c)
     instantiations.at_index(index).lazy = false;
     entity_index done = 0;
     define_class_outside(instantiations.at_index(index).lazy_at, index, done);
+}
+
+/*
+ * [temp.inst]/2: a member class of a class template specialization that the
+ * template declares and defines outside it (template<class T> struct
+ * S<T>::M { ... };) is instantiated where it must be complete, which may be
+ * within the instantiation of S<T> itself (a member's static_assert naming
+ * std::atomic<M>), before the members defined outside are (V8's
+ * SegmentedTable::FreelistHead).
+ */
+void semantic_analysis::complete_member_class(entity_index c)
+{
+    entity_index outer = entity_table[c].enclosing;
+    if (!outer || entity_table[outer].kind != entity_kind::class_type ||
+        !entity_table[outer].instantiation)
+        return;
+    uint32_t index = entity_table[outer].instantiation.index();
+    const instantiation_record record = instantiations.at_index(index);
+    if (record.specialization != outer || !record.defining)
+        return;
+    for (uint32_t m = 0; m < template_member_definitions.size(); m++) {
+        const template_member_definition o = template_member_definitions[m];
+        if (o.template_entity != record.template_entity ||
+            o.pattern != record.pattern || o.inner ||
+            !o.definition.is(syntax_kind::simple_declaration))
+            continue;
+        token_index name = 0;
+        if (!out_of_class_class_member(sole_decl_specifier(o.definition),
+                                       &name) ||
+            tokens.identifier(name) != entity_table[c].name)
+            continue;
+        /* (a failure is the use's to report: the class stays incomplete) */
+        define_template_member(m, index, false);
+        return;
+    }
 }
 
 bool semantic_analysis::require_complete(entity_index c) const
@@ -1133,9 +1172,20 @@ analysis_result semantic_analysis::defer_or_define_member(uint32_t m,
 {
     const template_member_definition o = template_member_definitions[m];
     bool now = o.inner || !instantiations.at_index(index).specialization;
+    token_index class_name = 0;
     if (!now && o.definition.is(syntax_kind::simple_declaration) &&
-        out_of_class_class_member(sole_decl_specifier(o.definition), nullptr))
+        out_of_class_class_member(sole_decl_specifier(o.definition),
+                                  &class_name)) {
+        /* (one already needed complete within the class's instantiation:
+           complete_member_class) */
+        entity_index mc =
+            entity_table.find(instantiations.at_index(index).specialization,
+                              tokens.identifier(class_name));
+        if (mc && entity_table[mc].kind == entity_kind::class_type &&
+            entity_table[mc].defined)
+            return analysis_result::well_formed;
         now = true;
+    }
     /* [temp.inst]/3: a constexpr or const static data member is usable in
        constant expressions: defined with the class */
     if (!now && o.definition.is(syntax_kind::simple_declaration)) {
