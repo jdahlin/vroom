@@ -184,8 +184,8 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
             return assignment_use::deleted;
         return assignment_use::usable;
     }
-    bool has_templates =
-        bool(entity_table[found.entity].details().member_templates);
+    bool has_templates = static_cast<bool>(
+        entity_table[found.entity].details().member_templates);
     bool other_class_op = false;
     /* the candidates for the source: a const lvalue binds to X, const X&;
        an xvalue also to X&& */

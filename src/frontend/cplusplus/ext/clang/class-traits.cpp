@@ -1028,8 +1028,9 @@ bool semantic_analysis::defaulted_equality_subobjects(entity_index c,
         if (record.kind == type_kind::enumeration) {
             bool enumeration = false;
             if (!class_property_trait(
-                    int(unary_trait_kind::is_trivially_equality_comparable), t,
-                    enumeration))
+                    static_cast<int>(
+                        unary_trait_kind::is_trivially_equality_comparable),
+                    t, enumeration))
                 return false;
         }
         if (record.kind == type_kind::class_type) {

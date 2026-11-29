@@ -607,8 +607,7 @@ uint32_t c_lowering::condition(uint32_t n, owned_array<uint32_t> &out,
     if (!value)
         return 0;
     if (!after.empty()) {
-        ast_qualified_type held_type =
-            AST_QUALIFIED_TYPE_UNQUALIFIED(type_of(value));
+        ast_qualified_type held_type = ast_unqualified_type(type_of(value));
         uint32_t held = c_local(c, held_type);
         out.append(c_declare(c, held, value));
         for (uint32_t a : after)

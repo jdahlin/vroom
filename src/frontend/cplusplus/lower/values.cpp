@@ -142,8 +142,7 @@ uint32_t c_lowering::read(uint32_t n)
     const semantic_node &x = node(n);
     ast_qualified_type t = type(x.type, x.at);
     if (x.kind == semantic_kind::comma)
-        return comma(ast_unqualified_type(t), discard_written(x.a),
-                     read(x.b));
+        return comma(ast_unqualified_type(t), discard_written(x.a), read(x.b));
     if (x.kind == semantic_kind::conditional && x.b)
         return make(AST_NODE_CONDITIONAL, ast_unqualified_type(t),
                     expression(x.a), read(x.b), read(x.c), 0, 0);
@@ -547,7 +546,7 @@ uint32_t c_lowering::conversion(const semantic_node &n)
                             ast_builder_integer(c, ptrdiff, -1)};
         uint32_t call = runtime_call(cxa_dynamic_cast, "__dynamic_cast", vp,
                                      params, args, 4);
-        ast_qualified_type result = AST_QUALIFIED_TYPE_UNQUALIFIED(t);
+        ast_qualified_type result = ast_unqualified_type(t);
         uint32_t found = full_expression_temporary(result);
         uint32_t set = assign(result, c_variable(c, found, result),
                               cast(call, result, AST_CAST_POINTER_TO_POINTER));
