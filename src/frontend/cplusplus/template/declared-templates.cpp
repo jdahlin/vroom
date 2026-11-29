@@ -458,12 +458,13 @@ analysis_result semantic_analysis::validate_template_parameters(
                deduced": a partial specialization's are all deduced
                ([temp.class.spec]/8.3 aside) */
             if (!packs || (i + 1 != parameters.size() && !pack_anywhere) ||
-                x.template_template || x.has_default)
+                x.has_default)
                 return not_supported_because(
                     p, "temp.variadic",
                     "a template parameter pack not allowed in this position or "
                     "form");
-            continue;
+            if (!x.template_template)
+                continue;
         }
         if (!x.template_template)
             continue;
@@ -478,7 +479,7 @@ analysis_result semantic_analysis::validate_template_parameters(
         for (size_t k = 0; k < inner.size(); k++) {
             template_parameter_parts y;
             if (!template_parameter_form(inner[k], y) || y.has_declarator ||
-                y.template_template || (y.pack && k + 1 != inner.size()))
+                (y.pack && k + 1 != inner.size()))
                 return not_supported_because(
                     p, "temp.arg.template",
                     "a template template parameter with an unhandled inner "

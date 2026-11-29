@@ -116,6 +116,18 @@ bool semantic_analysis::bound_pack_is_dependent(entity_index e) const
     return false;
 }
 
+/* [temp.arg.template]/1: the name of the class or alias template a
+   template_name argument gives, or none */
+entity_index
+semantic_analysis::template_name_of_argument(const template_argument &a) const
+{
+    for (const function_template &t : function_templates)
+        if (t.entity == entity_index_in(a.value) &&
+            (t.is_class || t.is_alias) && !t.primary)
+            return t.name;
+    return 0;
+}
+
 /* the parameter's name in scope as its argument: [temp.arg.type]'s type,
    or [temp.arg.nontype]'s value, a prvalue ([temp.param]/8) that
    enumerator_value gives as an enumerator's */
@@ -142,6 +154,16 @@ void semantic_analysis::bind_template_argument(entity_index scope,
                 entity_table[e].value = x.value;
             } else if (x.kind == template_argument::kind_t::type) {
                 e = entity_table.make(entity_kind::typedef_name, name, scope);
+            } else if (x.kind == template_argument::kind_t::template_name &&
+                       x.template_entity) {
+                elements.append(x.template_entity);
+                continue;
+            } else if (x.kind == template_argument::kind_t::template_name) {
+                /* [temp.arg.template]/1: the class or alias template's
+                   name, as a parameter's that is no pack */
+                if (entity_index named = template_name_of_argument(x))
+                    elements.append(named);
+                continue;
             } else if (x.kind == template_argument::kind_t::pack &&
                        x.count == UINT32_MAX && x.template_entity) {
                 /* a partial specialization's own pack parameter bound to
@@ -175,14 +197,11 @@ void semantic_analysis::bind_template_argument(entity_index scope,
     }
     if (a.kind == template_argument::kind_t::template_name) {
         /* [temp.arg.template]: the class or alias template's name */
-        for (const function_template &t : function_templates)
-            if (t.entity == entity_index_in(a.value) &&
-                (t.is_class || t.is_alias) && !t.primary) {
-                entity_table.bind(scope, name, t.name);
-                if (is_template_template_parameter(parameter))
-                    bound_template_templates.append({name, t.name, parameter});
-                return;
-            }
+        if (entity_index named = template_name_of_argument(a)) {
+            entity_table.bind(scope, name, named);
+            if (is_template_template_parameter(parameter))
+                bound_template_templates.append({name, named, parameter});
+        }
         return;
     }
     entity_index e = 0;
@@ -1633,7 +1652,12 @@ analysis_result semantic_analysis::template_template_argument(
     SyntaxElement name = written;
     SyntaxRef qualifier = 0;
     if (name.is(syntax_kind::type_id)) {
-        if (name.size() != 1 || !name[0].is(syntax_kind::type_specifier_seq))
+        /* (a pack expansion's pattern, TT...: the type-id ends in the
+           ellipsis) */
+        bool expansion =
+            name.size() == 2 && name[1].is(preprocessing_op_or_punc::ELLIPSIS);
+        if ((name.size() != 1 && !expansion) ||
+            !name[0].is(syntax_kind::type_specifier_seq))
             return not_supported_because(
                 at, "temp.arg.template",
                 "a template template argument that is not a plain type name");

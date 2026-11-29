@@ -216,7 +216,17 @@ bool itanium_mangler::template_args(entity_index c, entity_index function,
                         return false;
                     continue;
                 }
-                /* (a template pack: not mangled yet) */
+                /* a template template-parameter pack's: Dp, then the
+                   <template-template-param> */
+                if (analysis.entity_table[own].kind ==
+                    entity_kind::template_entity) {
+                    enc.write(terminal::Dp_pack_expansion);
+                    uint32_t position =
+                        static_cast<uint32_t>(analysis.entity_table[own].value);
+                    if (!template_template_arg(own, position + 1))
+                        return false;
+                    continue;
+                }
                 if (analysis.entity_table[own].kind !=
                     entity_kind::typedef_name)
                     return false;

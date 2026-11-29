@@ -7009,6 +7009,9 @@ class semantic_analysis
     default_template_arguments(SyntaxRef at, template_ref template_index,
                                owned_array<template_argument> &arguments,
                                const owned_array<bool> &set);
+    /* [temp.arg.template]/1: the name of the class or alias template a
+       template_name argument gives, or none */
+    entity_index template_name_of_argument(const template_argument &a) const;
     /* a template-parameter's name in scope, as the argument: a
        typedef-name of the type, or a constant of the value */
     void bind_template_argument(entity_index scope, entity_index parameter,
