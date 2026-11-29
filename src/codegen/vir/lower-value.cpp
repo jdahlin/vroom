@@ -3,6 +3,7 @@
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "preir.h"
+#include "../../arch/x64/codegen/x64-internal.h"
 
 /* ---------------- conversions ---------------- */
 
