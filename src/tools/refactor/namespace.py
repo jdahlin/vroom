@@ -59,6 +59,7 @@ def in_module(path, dirs):
 def make_map(module, decls_path):
     ns, prefixes, dirs = MODULES[module]
     taken, mine, public, outside, enumerators = set(KEYWORDS), {}, {}, set(), set()
+    taken |= {m[0] for m in MODULES.values()}  # pp_lex -> lex would hide namespace lex
     all_names = set()
     with open(decls_path) as f:
         for line in f:
@@ -90,7 +91,7 @@ def make_map(module, decls_path):
                     # used by other modules: it moves into the namespace too
                     # (a type only by its definition: a forward declaration in the
                     # module's header of another module's type is not the module's)
-                    if (rel.endswith('.h') and kind in ('function', 'type', 'typedef')
+                    if (rel.endswith('.h') and kind in ('function', 'type', 'typedef', 'variable')
                             and not (kind == 'type' and 'decl' in parts[3:])
                             and not any(name.startswith(p) for p in prefixes)
                             and not (name.startswith('cc_') and module != 'cc')):
