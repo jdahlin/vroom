@@ -895,7 +895,27 @@ analysis_result semantic_analysis::overloaded_operator(
                                 "an operator declared after the template in "
                                 "an associated namespace");
                     }
-                    late.append(e);
+                    /* an operand's class declared after the template can
+                       only be a dependent expression's: the declaration
+                       is argument-dependent lookup's, a candidate as any
+                       other ([temp.dep.candidate]/1) */
+                    bool dependent = false;
+                    for (size_t k = 0; k < count; k++) {
+                        const type &t =
+                            type_table[operand(k).type.unqualified()];
+                        if (t.kind != type_kind::class_type)
+                            continue;
+                        uint32_t first =
+                            entity_table[t.entity].first_declaration;
+                        if (first &&
+                            entity_table.declaration(first).node.first_token() >
+                                lookup_horizon)
+                            dependent = true;
+                    }
+                    if (dependent)
+                        others[kept++] = e;
+                    else
+                        late.append(e);
                 }
             }
             others.resize(kept);

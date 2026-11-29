@@ -6180,6 +6180,7 @@ class semantic_analysis
     /* [class.default.ctor]/4, [class.dtor]/11: what an implicitly
        defined constructor or destructor of c would do that analysis does
        not; checked when c is complete */
+    analysis_result moved_by_template(SyntaxRef n, entity_index k, bool &moves);
     analysis_result implicit_special_members(entity_index c, SyntaxRef n);
     /* copy: X(const X&); move (with copy): X(X&&) */
     void declare_implicit(entity_index c, special_member kind, bool copy,
@@ -6193,6 +6194,8 @@ class semantic_analysis
        operators that are not trivial (class/implicit-assignment.cpp) */
     enum class assignment_use : uint8_t { usable, deleted, unknown };
     bool declared_deleted(entity_index f) const;
+    bool move_assigned_by_template(entity_index k, entity_index head,
+                                   bool &non_throwing);
     assignment_use subobject_assignment(entity_index k, entity_index c,
                                         bool move, bool &non_throwing,
                                         bool &nonconst_form);

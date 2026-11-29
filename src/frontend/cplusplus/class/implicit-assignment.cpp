@@ -118,6 +118,45 @@ bool semantic_analysis::variant_member_prevents_assignment(entity_index u,
     return false;
 }
 
+/* whether a member function template operator= of class k (held by the
+   chain headed by head) has a specialization for an xvalue of k that takes
+   it by rvalue reference ([temp.deduct.call]) */
+bool semantic_analysis::move_assigned_by_template(entity_index k,
+                                                  entity_index head,
+                                                  bool &non_throwing)
+{
+    expression_meaning from;
+    from.category = value_category::xvalue;
+    from.type = entity_table[k].type;
+    from.evaluation = constness::not_constant;
+    owned_array<overload_candidate> found;
+    size_t unsupported_before = unsupported.size();
+    analysis_result r = analysis_result::well_formed;
+    {
+        diagnostics_suppressed hush(diagnostics);
+        r = member_template_candidates(
+            SyntaxRef(), entity_table[head].details().member_templates, true,
+            {&from, 1}, found);
+    }
+    unsupported.resize(unsupported_before);
+    if (r != analysis_result::well_formed)
+        return false;
+    for (const overload_candidate &candidate : found) {
+        const entity &f = entity_table[candidate.function];
+        const struct type &parameter =
+            type_table[type_table.parameters(f.type.unqualified())[0]
+                           .unqualified()];
+        if (f.deleted || parameter.kind != type_kind::rvalue_reference ||
+            parameter.operand.unqualified() !=
+                entity_table[k].type.unqualified())
+            continue;
+        if (!type_table[f.type.unqualified()].non_throwing)
+            non_throwing = false;
+        return true;
+    }
+    return false;
+}
+
 /*
  * [class.copy.assign]/7: whether the assignment of a subobject of class k,
  * from a const lvalue (the copy) or an xvalue (the move, /13's "x"), is
@@ -321,6 +360,14 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
     }
     if (count > 1)
         return assignment_use::unknown;
+    /* [class.copy.assign]/7.4, [temp.over]/1: an xvalue's corresponding
+       operator beside a deleted copy one may be a member template's
+       specialization taking X&&, which binds it better
+       ([over.ics.rank]/3.2.3) */
+    if (move && !movings && has_templates && !other_class_op && !from_base &&
+        copy && declared_deleted(copy) &&
+        move_assigned_by_template(k, found.entity, non_throwing))
+        return assignment_use::usable;
     /* [over.match.best]/2.4, [over.ics.rank]/3.2: a non-template exact-match
        copy/move operator= beats member templates and operators taking another
        class; otherwise their viability is not analysed */

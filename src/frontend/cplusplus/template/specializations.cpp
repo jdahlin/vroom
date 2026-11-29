@@ -239,11 +239,8 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
             tail[has_spec].is(syntax_kind::noptr_declarator,
                               syntax_kind::ptr_declarator,
                               syntax_kind::declarator) &&
-            ((defines && has_spec &&
-              (inner.function_definition().plain() || deleted_body)) ||
-             (defines && !has_spec &&
-              (inner.function_definition().function_body().plain() ||
-               ctor_body || deleted_body)) ||
+            ((defines && (inner.function_definition().function_body().plain() ||
+                          ctor_body || deleted_body)) ||
              (!defines &&
               tail[1 + has_spec].is(preprocessing_op_or_punc::SEMICOLON))) &&
             is_namespace(current_scope) && !defining_class &&
@@ -274,6 +271,11 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                         mr = qualified_conversion_type(inner, conv_id, type);
                 } else {
                     type = ms.type;
+                    /* [class.ctor]/1: a constructor beside `inline` or
+                       `constexpr` has no type specifier */
+                    if (has_spec && !ms.has_type)
+                        type = qualified_type::make(
+                            type_table.fundamental(fundamental_type::void_), 0);
                 }
             }
             if (mr == analysis_result::well_formed) {
@@ -338,7 +340,11 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                 /* a constructor or destructor: the class's own, found by
                    its parameters ([temp.expl.spec]/1 has no return type
                    to compare) */
-                if (!has_spec && !match) {
+                if (!ms.has_type && !m.conversion_function && !match) {
+                    /* the template's definitions of the constructors,
+                       waiting with the class: made now, so the one
+                       specialized here is replaced */
+                    define_waiting_members(m.qualifier, m.id, true);
                     entity_index o =
                         entity_table[m.qualifier].details().first_constructor;
                     if (m.destructor)
@@ -459,6 +465,19 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
         return not_supported_because(
             n, "basic.def.odr",
             "a second definition of an explicit specialization");
+    /* [dcl.fct.def.delete]/4: = delete on the specialization's first
+       declaration; no body to analyse */
+    if (deleted_body) {
+        uint32_t first = entity_table[e].first_declaration;
+        if (first && entity_table.declaration(first).node != inner)
+            return ill_formed(n,
+                              "deleted definition shall be the first "
+                              "declaration of the function",
+                              "dcl.fct.def.delete");
+        entity_table[e].deleted = true;
+        entity_table[e].defined = true;
+        return analysis_result::well_formed;
+    }
     /* the definition: the function-definition's declarator declares the
        specialization again (declare_specialization), its body analysed
        as any function's */
@@ -1273,7 +1292,9 @@ analysis_result semantic_analysis::named_specialization(
         declaration.function_definition().function_body().ctor_initializer();
     if (declaration.is(syntax_kind::function_definition) &&
         !declaration.function_definition().function_body().plain() &&
-        !ctor_body)
+        !ctor_body &&
+        !(specialization &&
+          declaration.function_definition().function_body().deleted()))
         return not_supported_because(
             n, rule, "a function definition with a non-plain body");
     if (declaration.is(syntax_kind::simple_declaration,
