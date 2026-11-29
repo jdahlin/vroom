@@ -359,7 +359,7 @@ bool c_lowering::variable_definition(entity_index e)
     entity_index destructor = element_destructor(x.type, object);
     /* a thread's object is made and destroyed by no code yet, whether or
        not it has an initializer */
-    if (x.c11_thread_local && destructor) {
+    if (x.c11_thread_local && !x.cxx_thread_local && destructor) {
         token_index at;
         if (x.definition)
             at = node(x.definition).at;
@@ -386,7 +386,7 @@ bool c_lowering::variable_definition(entity_index e)
         /* clang: "initializer for thread-local variable must be a constant
            expression", "type of thread-local variable has non-trivial
            destruction" */
-        if (x.c11_thread_local && !constant)
+        if (x.c11_thread_local && !x.cxx_thread_local && !constant)
             return fail("a _Thread_local variable initialized or destroyed "
                         "at run time",
                         node(x.definition).at);
@@ -399,20 +399,22 @@ bool c_lowering::variable_definition(entity_index e)
             /* [basic.start.static]/2: zero-initialized, then initialized
                by dynamic_initialization */
             ast_builder_symbol_flags_add(c, s, AST_SYMBOL_FLAG_DEFINED);
+            if (needs_thread_wrapper(e))
+                return thread_initializer(e);
             return global_initializer(e, false);
         }
         uint32_t init = expression(x.definition);
         if (!init)
             return false;
         ast_builder_symbol_body(c, s, init);
-        if (destructor) {
+        if (destructor && !needs_thread_wrapper(e)) {
             /* [basic.start.term]/1: constant-initialized, its destructor
                registered at start-up */
             if (!global_initializer(e, true))
                 return false;
         }
     } else {
-        if (destructor) {
+        if (destructor && !needs_thread_wrapper(e)) {
             /* [basic.start.term]/1: zero-initialized (no non-trivial
                default constructor), its destructor registered */
             if (!global_initializer(e, true))
@@ -420,6 +422,8 @@ bool c_lowering::variable_definition(entity_index e)
         }
     }
     ast_builder_symbol_flags_add(c, s, AST_SYMBOL_FLAG_DEFINED);
+    if (needs_thread_wrapper(e))
+        return thread_initializer(e);
     return true;
 }
 
@@ -580,6 +584,8 @@ bool c_lowering::translation_unit()
           prioritized_initializers.empty()) &&
         !dynamic_initialization())
         return false;
+    /* (after every definition, whose initializers it calls) */
+    thread_initialization();
     /* [abi:vague-vtable]: the virtual table of each class whose key
        function this translation unit defines */
     for (entity_index k{1}; k.index() < analysis.entity_table.size(); k++) {

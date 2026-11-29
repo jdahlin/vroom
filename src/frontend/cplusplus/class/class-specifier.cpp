@@ -1062,33 +1062,14 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
         if (!(incomplete_argument || specialization) ||
             body.function_definition().function_body().deleted())
             return false;
-        /* a body that names a member class of its class not defined yet,
-           which a definition outside the class template may still give
-           (libc++'s filter_view<>::end, returning __iterator): its
-           placeholder type is deduced where it is used too */
-        bool awaits_member_class = false;
-        for (token_index t = body.first_token(); t < tree[body].end_token;
-             t++) {
-            if (tokens[t].kind != token_kind::identifier)
-                continue;
-            entity_index m = entity_table.find(owner, tokens.identifier(t));
-            awaits_member_class |=
-                m && entity_table[m].kind == entity_kind::class_type &&
-                entity_table[m].enclosing == owner &&
-                !entity_table[m].details().size && !entity_table[m].defined;
-        }
         for (entity_index f = first_member_entity;
              f.index() < entity_table.size(); f++) {
             entity &member = entity_table[f];
             /* [dcl.spec.auto]/12: a deduced return type is deduced when
                the definition is instantiated, which a use of the member
-               asks for (deduce_member_body_now); with an incomplete
-               argument the body cannot be analysed before that */
+               asks for (deduce_member_body_now) */
             if (member.kind != entity_kind::function ||
                 member.enclosing != owner || member.virtual_ ||
-                (!awaits_member_class && !incomplete_argument &&
-                 contains_placeholder(
-                     type_table[member.type.unqualified()].operand)) ||
                 !declared_by(f, body))
                 continue;
             /* [temp.inst]/3, /11: an unused member definition need
@@ -3169,6 +3150,7 @@ analysis_result semantic_analysis::member_declarator(
         /* [basic.stc.thread]: one object per thread; [dcl.constinit]/1:
            the definition outside the class is checked too */
         entity_table[e].c11_thread_local = s.c11_thread_local;
+        entity_table[e].cxx_thread_local = s.cxx_thread_local;
         entity_table[e].constinit_ = s.constinit_;
         entity_table[e].set(&entity_details::alignment,
                             static_cast<uint32_t>(m.aligned));
@@ -3475,9 +3457,10 @@ analysis_result semantic_analysis::instantiated_member_body(
        kept in deferred_needs until then, as a defaulted special member's */
     scoped_value<entity_index> deferring(needs_deferred_by, needs_deferred_by);
     defer_next_body_needs = !used;
-    quiet_member_bodies++;
+    /* (what a used member's body wants is as used) */
+    quiet_member_bodies += !used;
     analysis_result r = member_function_body(c, n);
-    quiet_member_bodies--;
+    quiet_member_bodies -= !used;
     defer_next_body_needs = false;
     /* ill-formed for these arguments (its diagnostics hushed, or a
        definition it wanted failed quietly): a use of the member is

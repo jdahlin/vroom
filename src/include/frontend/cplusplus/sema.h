@@ -1132,6 +1132,9 @@ struct entity {
     /* a variable: [ext:clang_c11_thread_local] declared _Thread_local, of
        thread storage duration ([basic.stc.thread]) with C11's rules */
     bool c11_thread_local : 1 = false;
+    /* ... declared thread_local, whose initialization may be dynamic
+       ([basic.stc.thread]), not _Thread_local or __thread */
+    bool cxx_thread_local : 1 = false;
     /* a variable: [dcl.constinit]/1 declared constinit (by any of its
        declarations) */
     bool constinit_ : 1 = false;
@@ -9073,6 +9076,9 @@ class semantic_analysis
 
     /* [expr.new] and [expr.delete]: the expressions */
     analysis_result new_expression(NewExpression n, expression_meaning &m);
+    /* [dcl.fct.def.delete]/2: n value- or default-initializes, by new, an
+       object of a class whose default constructor is deleted */
+    analysis_result deleted_default_construction(SyntaxRef n);
     analysis_result delete_expression(DeleteExpression n,
                                       expression_meaning &m);
     analysis_result throw_expression(ThrowExpression n, expression_meaning &m);

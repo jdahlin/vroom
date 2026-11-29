@@ -86,7 +86,15 @@ uint32_t c_lowering::expression(uint32_t index)
             return dereference(c_variable(c, s, parameter_type(x.type, n.at)),
                                type(x.type, n.at));
         ast_qualified_type t = type(x.type, n.at);
-        uint32_t var = c_variable(c, s, t);
+        uint32_t var = 0;
+        if (needs_thread_wrapper(e)) {
+            uint32_t address = thread_wrapper(e, n.at);
+            if (!address)
+                return 0;
+            var = dereference(address, t);
+        } else {
+            var = c_variable(c, s, t);
+        }
         if (!is_reference(x.type))
             return var;
         /* [dcl.ref]: a name of a reference is the object it refers to */

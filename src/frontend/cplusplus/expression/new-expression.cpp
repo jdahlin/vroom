@@ -294,6 +294,20 @@ analysis_result semantic_analysis::allocation_functions(
     return analysis_result::well_formed;
 }
 
+analysis_result semantic_analysis::deleted_default_construction(SyntaxRef n)
+{
+    /* C++03 has no deleted functions: the implicit default constructor's
+       definition is ill-formed there, reported at the class */
+    if (!tokens.files.behavior.has(language_feature::rvalue_references))
+        return not_supported_because(
+            n, "class.default.ctor",
+            "a deleted default constructor before C++11");
+    return ill_formed(n,
+                      "new calls the default constructor, which is defined as "
+                      "deleted",
+                      "dcl.fct.def.delete");
+}
+
 /*
  * [expr.new]/1: "The new-expression attempts to create an object of the
  * type-id ([dcl.name]) or new-type-id to which it is applied.  The type of
@@ -692,9 +706,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
            T, T shall be a const-default-constructible class type" */
         if (c && entity_table[c].kind == entity_kind::class_type &&
             default_constructor_deleted(c))
-            return not_supported_because(n, "class.default.ctor",
-                                         "a default-initialized new of a class "
-                                         "with a deleted default constructor");
+            return deleted_default_construction(n);
         if (c && entity_table[c].details().first_constructor) {
             r = construct(n, type, none, object.node, value);
         } else if (type.cv() & cv_const) {
@@ -771,6 +783,10 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
                 return not_supported_because(
                     n, "dcl.init",
                     "a value-initialized new of a class without a constructor");
+            } else if (c && entity_table[c].kind == entity_kind::class_type &&
+                       default_constructor_deleted(c)) {
+                /* /8.2: "the object is default-initialized" */
+                return deleted_default_construction(n);
             } else {
                 expression_meaning zero;
                 zero.type = qualified_type::make(type.unqualified(), cv_none);
