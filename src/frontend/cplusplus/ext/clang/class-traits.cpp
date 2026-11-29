@@ -1398,8 +1398,8 @@ bool semantic_analysis::passable_through_ellipsis(entity_index c) const
     if (!trivial_for_calls(c) || destructor_deleted(c))
         return false;
     /* (a defaulted copy or move constructor of a trivial class is no entity:
-       its access is not kept, and it may be private) */
-    if (x.defaulted_copy_constructor || x.defaulted_move_constructor ||
+       the access it was written with is kept in the class) */
+    if (x.details().defaulted_constructor_access ||
         x.defaulted_nonconst_copy_constructor)
         return false;
     for (entity_index k = x.details().first_constructor; k;

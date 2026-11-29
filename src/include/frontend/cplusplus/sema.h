@@ -855,6 +855,9 @@ struct entity_details {
        or private (defaulted_copy_assignment), which the
        entity declared at the class's end takes */
     uint8_t defaulted_copy_access = 0, defaulted_move_access = 0;
+    /* the access of a defaulted copy or move constructor (no entity when
+       trivial): the less accessible of them */
+    uint8_t defaulted_constructor_access = 0;
     /* [ext.clang] #pragma pack's value where the class was defined: no
        member's alignment exceeds it (0: none) */
     uint8_t max_field_alignment = 0;

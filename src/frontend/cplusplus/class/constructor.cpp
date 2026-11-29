@@ -1145,6 +1145,9 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
                     "a defaulted copy constructor in a class with an earlier "
                     "copy or move constructor");
         x.defaulted_copy_constructor = true;
+        if (access > x.details().defaulted_constructor_access)
+            entity_table[c].set(&entity_details::defaulted_constructor_access,
+                                access);
         return analysis_result::well_formed;
     }
     /* [class.copy.ctor]/3: X(X&&) = default, the move constructor as
@@ -1157,6 +1160,9 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
                                          "a defaulted move constructor in a "
                                          "class that already declares one");
         x.defaulted_move_constructor = true;
+        if (access > x.details().defaulted_constructor_access)
+            entity_table[c].set(&entity_details::defaulted_constructor_access,
+                                access);
         return analysis_result::well_formed;
     }
     /* [dcl.fct.def.default]/2: "The type T1 of an explicitly defaulted
