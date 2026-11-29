@@ -89,6 +89,9 @@ VPRIV void ld_warning_report(struct ld_context *ctx, const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
-    ld_diagnostic_report(&ctx->diagnostics, "warning", fmt, ap);
+    const char *kind = "warning";
+    if (ctx->options.fatal_warnings)
+        kind = "error";
+    ld_diagnostic_report(&ctx->diagnostics, kind, fmt, ap);
     va_end(ap);
 }

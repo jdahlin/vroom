@@ -2,6 +2,28 @@
 
 #include "ld-internal.h"
 
+/* A group's members in a ring, for --gc-sections (lld nextInSectionGroup).
+ * Relocation sections and others that are no input section stay out of it: the
+ * marking stops at one and would not reach the members behind it. */
+static void ld_group_members_link(struct ld_context *ctx, const ld_object *o,
+                                  const uint32_t *w, uint64_t nword)
+{
+    uint32_t first = LD_NONE, last = LD_NONE;
+
+    for (uint64_t k = 1; k < nword; k++) {
+        uint32_t m = o->first_input_section + w[k];
+        if (ctx->inputs.sections.v[m].kind == LD_SECTION_KIND_NONE)
+            continue;
+        if (first == LD_NONE)
+            first = m;
+        else
+            ctx->inputs.sections.v[last].next_group_member = m + 1;
+        last = m;
+    }
+    if (last != LD_NONE)
+        ctx->inputs.sections.v[last].next_group_member = first + 1;
+}
+
 /* ---------------- symbol resolution ---------------- */
 
 /* lld: the first COMDAT group of a signature (in file order) is kept; a later
@@ -27,12 +49,7 @@ VPRIV void ld_comdat_groups_deduplicate(struct ld_context *ctx)
 
             if (h->sh_type != SHT_GROUP)
                 continue;
-            /* members in a ring, for --gc-sections (lld nextInSectionGroup) */
-            for (uint64_t k = 1; k < h->sh_size / 4; k++)
-                ctx->inputs.sections.v[o->first_input_section + w[k]]
-                    .next_group_member = o->first_input_section +
-                                         w[k + 1 < h->sh_size / 4 ? k + 1 : 1] +
-                                         1;
+            ld_group_members_link(ctx, o, w, h->sh_size / 4);
             if (!(w[0] & 1)) /* GRP_COMDAT */
                 continue;
             const char *name = o->string_table + o->symbols[h->sh_info].st_name;
