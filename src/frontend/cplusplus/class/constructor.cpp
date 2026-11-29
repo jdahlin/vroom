@@ -4336,7 +4336,12 @@ analysis_result semantic_analysis::special_member_definition(SyntaxRef n,
         function_specifiers_only(n[at - 1], constexpr_specified, nullptr,
                                  nullptr, &inline_specified);
     auto body = n.function_definition().function_body();
-    if (n.size() != at + 2 || !body || body.function_try_block() ||
+    /* [dcl.decl]/4: a trailing requires-clause before the body */
+    SyntaxElement own = member_requires_clause(n);
+    uint32_t parts = at + 2;
+    if (own)
+        parts++;
+    if (n.size() != parts || !body || body.function_try_block() ||
         at_block_scope() || function_state.active)
         return not_supported_because(
             n, "dcl.fct.def.general",
@@ -4422,8 +4427,23 @@ analysis_result semantic_analysis::special_member_definition(SyntaxRef n,
     } else {
         for (entity_index k = entity_table[c].details().first_constructor; k;
              k = entity_table[k].details().next_constructor)
-            if (entity_table[k].type == type)
+            if (entity_table[k].type == type) {
                 e = k;
+                /* [temp.over.link]: of the constructors that differ in
+                   their trailing requires-clauses, the one with the
+                   definition's */
+                if (!own || own.is_token() ||
+                    !entity_table[k].first_declaration)
+                    continue;
+                SyntaxElement its = member_requires_clause(
+                    entity_table.declaration(entity_table[k].first_declaration)
+                        .node);
+                owned_array<SyntaxRef> unnamed;
+                if (its && !its.is_token() &&
+                    same_constraint_tokens(own.index(), its.index(), unnamed,
+                                           unnamed))
+                    break;
+            }
     }
     if (!e || (function_cv && !conversion))
         return ill_formed_at_token(m.id,

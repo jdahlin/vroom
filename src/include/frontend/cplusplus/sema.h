@@ -7021,6 +7021,7 @@ class semantic_analysis
                                              bool pack_anywhere = false,
                                              bool type_constraints = false);
     SyntaxElement head_constraint(SyntaxRef n) const;
+    static SyntaxElement member_requires_clause(SyntaxElement declaration);
     SyntaxElement trailing_constraint(SyntaxRef n) const;
     /* [dcl.fct]/22: the decl-specifier-seqs of the parameters of the
        function that declaration (a template-declaration's or a

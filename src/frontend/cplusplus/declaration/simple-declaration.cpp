@@ -1389,8 +1389,10 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
         if (c.is(syntax_kind::function_body))
             break;
         /* [dcl.decl]/4: a function template's trailing requires-clause,
-           checked at deduction (template_constraints_satisfied) */
-        if (instantiating && c.is(syntax_kind::requires_clause))
+           checked at deduction (template_constraints_satisfied); a member
+           of a class template defined outside it repeats its declaration's */
+        if ((instantiating || template_member_scope) &&
+            c.is(syntax_kind::requires_clause))
             continue;
         /* [dcl.struct.bind]/1: ref-qualifier_opt [ identifier-list ] */
         if (c.is(preprocessing_op_or_punc::LEFT_BRACKET,
