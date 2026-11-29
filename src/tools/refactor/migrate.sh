@@ -262,4 +262,6 @@ case gets braces.  What is left is listed with its reason: macros, loop
 conditions, operands of && and ||, else-if conditions, class types.
 Last, so that its copies of the operands carry the earlier rewrites." \
 	"custom-no-conditional-operator"
+# harnesses that compile vcc's headers, with the names the steps gave them
+step patch 90-harnesses-after.patch
 echo "migrate: all $n steps done"
