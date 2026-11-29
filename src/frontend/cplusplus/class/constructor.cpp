@@ -1479,8 +1479,10 @@ void semantic_analysis::mark_value_initialization(uint32_t node)
     if (made.kind != semantic_kind::construct || made.count)
         return;
     const entity &chosen = entity_table[made.entity_b()];
-    if (chosen.implicit &&
-        entity_table[chosen.enclosing].defaulted_default_constructor &&
+    /* [dcl.init]/8: zero-initialized first unless the default constructor
+       is user-provided: X() = default's, and the implicitly-declared one
+       of a class without it */
+    if (chosen.implicit && !chosen.details().inherited_constructor &&
         !type_table[chosen.type.unqualified()].parameter_count)
         made.op = 1;
 }
