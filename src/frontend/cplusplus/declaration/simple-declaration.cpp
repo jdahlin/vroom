@@ -2499,7 +2499,14 @@ analysis_result semantic_analysis::declare_with_initializer(
                      special_member::constructor &&
                  entity_table[type_table[element.unqualified()].entity]
                      .defaulted_default_constructor);
-            if (s.constexpr_ || (constinit_here && defaulted_construction)) {
+            /* (or an address constant: a pointer to a function, an object
+               or a string literal, [expr.const]/13) */
+            bool address_constant =
+                type_table[type.unqualified()].kind == type_kind::pointer ||
+                type_table[type.unqualified()].kind ==
+                    type_kind::pointer_to_member;
+            if (s.constexpr_ || (constinit_here && (defaulted_construction ||
+                                                    address_constant))) {
                 uint32_t data = 0;
                 constness c = evaluate_variable(type, value.node,
                                                 semantics[value.node].at, data);
