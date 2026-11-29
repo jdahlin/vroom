@@ -466,6 +466,13 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
         return not_supported_because(
             n, "basic.def.odr",
             "a second definition of an explicit specialization");
+    /* [dcl.fct.def.delete]/4: = delete on the specialization's first
+       declaration; no body to analyse */
+    if (deleted_body) {
+        entity_table[e].deleted = true;
+        entity_table[e].defined = true;
+        return analysis_result::well_formed;
+    }
     /* the definition: the function-definition's declarator declares the
        specialization again (declare_specialization), its body analysed
        as any function's */
@@ -1280,7 +1287,9 @@ analysis_result semantic_analysis::named_specialization(
         declaration.function_definition().function_body().ctor_initializer();
     if (declaration.is(syntax_kind::function_definition) &&
         !declaration.function_definition().function_body().plain() &&
-        !ctor_body)
+        !ctor_body &&
+        !(specialization &&
+          declaration.function_definition().function_body().deleted()))
         return not_supported_because(
             n, rule, "a function definition with a non-plain body");
     if (declaration.is(syntax_kind::simple_declaration,
