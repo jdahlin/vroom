@@ -516,11 +516,11 @@ analysis_result semantic_analysis::instantiate_definition(SyntaxRef at,
             ft.definition, d_syntax[d_skip + specifiers], type, m);
         last_declared = instantiations.at_index(index).specialization;
         if (r == analysis_result::well_formed)
+            /* (the definition's own body: its declarator may have a
+               requires-clause that the class's declaration has not) */
             r = special_member_body(
-                d_syntax, d_syntax[d_skip + specifiers + 1 +
-                                   (static_cast<bool>(
-                                       trailing_constraint(ft.declaration)))]
-                              .function_body());
+                d_syntax,
+                SyntaxRef(d_syntax).function_definition().function_body());
     } else if (entity_table[instantiations.at_index(index).specialization]
                    .conversion_function) {
         auto d_syntax = ft.definition;

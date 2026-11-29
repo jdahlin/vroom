@@ -1466,7 +1466,8 @@ analysis_result semantic_analysis::define_member_template_of(
         /* [temp.mem]/1, [temp.constr.decl]/3: the member template's
            associated constraints are its own template-head's, not those of
            an enclosing template's head */
-        if (head_constraint(declaration) || head_constraint(inner))
+        if (head_constraint(declaration) || head_constraint(inner) ||
+            trailing_constraint(inner))
             record.declaration = inner;
         else
             record.declaration = declaration;

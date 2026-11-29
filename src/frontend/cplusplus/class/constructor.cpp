@@ -4445,7 +4445,7 @@ analysis_result semantic_analysis::special_member_definition(SyntaxRef n,
         entity_table[e].inline_ = true;
     entity_table.add_declaration(e, n);
     last_declared = e;
-    return special_member_body(n, n[at + 1].function_body());
+    return special_member_body(n, body);
 }
 
 /* the prvalue of class type type whose result object the node
