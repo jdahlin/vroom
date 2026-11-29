@@ -28,19 +28,19 @@ static long fake_syscall(long nr, ...) {
  return atomic_fetch_add(&opened,1)+100;
 }
 static int fake_close(int fd) { assert(fd>=100); atomic_fetch_add(&closed,1); return 0; }
-static ssize_t fake_read(int fd,void *p,size_t n) { unsigned long long *v=p; v[0]=2;v[1]=10;v[2]=20;return n; }
+static ssize_t fake_read(int fd,void *p,size_t n) { unsigned long long *v=static_cast<unsigned long long *>(p); v[0]=2;v[1]=10;v[2]=20;return n; }
 #define syscall fake_syscall
 #define close fake_close
 #define read fake_read
 #include "port/performance-counters.h"
-static void *worker(void *p) { vperf v=vperformance_now(); assert(v.ins==(fail_member?0:10)); vperformance_now();return 0; }
+static void *worker(void *p) { port::Perf v=port::performance_now(); assert(v.ins==(fail_member?0:10)); port::performance_now();return 0; }
 int main(void) { for (fail_member=0;fail_member<2;fail_member++) for(int i=0;i<20;i++){pthread_t t;assert(!pthread_create(&t,0,worker,0));pthread_join(t,0);assert(opened==closed);} }
 '''
 with tempfile.TemporaryDirectory(prefix='vperf-test-') as tmp:
     src = Path(tmp) / 'test.c'
     exe = Path(tmp) / 'test'
     src.write_text(source)
-    subprocess.run([os.environ.get('CC', 'clang'), '-pthread', '-I' + str(root / 'src/include'),
+    subprocess.run([os.environ.get('CXX', 'clang++'), '-x', 'c++', '-std=gnu++20', '-pthread', '-I' + str(root / 'src/include'),
                     str(src), '-o', str(exe)], check=True)
     subprocess.run([str(exe)], check=True)
 print('vperf-test: thread cleanup, partial-open cleanup and CLOEXEC pass')
