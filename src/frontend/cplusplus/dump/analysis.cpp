@@ -819,7 +819,7 @@ static void dump_layout_claims(const semantic_analysis &analysis,
         vbuffer_append(lines.get(), name.data(), name.size());
         vbuffer_format_append(
             lines.get(), "\t%llu\t%llu\t%u\n",
-            static_cast<unsigned long long>(x.details().size),
+            static_cast<unsigned long long>(x.object_size()),
             static_cast<unsigned long long>(x.details().data_size),
             x.details().alignment);
         bool nameable = true;

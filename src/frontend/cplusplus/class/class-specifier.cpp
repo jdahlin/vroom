@@ -516,6 +516,31 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
        the template's scope that no name binds there */
     uint32_t specialization = class_instantiating;
     class_instantiating = 0;
+    /* [temp.inst]/2: "The implicit instantiation of a class template
+       specialization causes the implicit instantiation of the
+       declarations, but not of the definitions, of ... member classes":
+       one of a specialization an argument of which is a class still being
+       defined (CRTP's base<D, D>, whose member class holds a D), or one
+       holding an object of the specialization itself, is only declared
+       here.  The others are defined with their specialization. */
+    if (!specialization && !head_qualifier && !unnamed && outer &&
+        key != standard_keyword::union_ && entity_table[outer].instantiation &&
+        (argument_being_defined(outer) || declares_object_of(n, outer))) {
+        uint32_t member_name = tokens.identifier(head_name);
+        entity_index member = entity_table.find(outer, member_name);
+        if (!member) {
+            member = declare_class(outer, member_name, false);
+            entity_table[member].access = declaration_access;
+        }
+        if (entity_table[member].kind == entity_kind::class_type &&
+            entity_table[member].enclosing == outer &&
+            !entity_table[member].defined) {
+            deferred_member_classes.append(
+                deferred_member_class{member, n, current_declaration});
+            type = entity_table[member].type.unqualified();
+            return analysis_result::well_formed;
+        }
+    }
     token_index id = head_children[0].token();
     uint32_t name = 0;
     entity_index c = 0;
@@ -900,6 +925,7 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
             }
         }
     }
+    define_deferred_member_classes(c);
     /* [class.mem]/6: "A complete-class context of a class is a function
        body ... within the member-specification of the class": the bodies
        are analysed with the class complete */
@@ -2834,6 +2860,9 @@ analysis_result semantic_analysis::member_declarator(
                                        "a union shall not have a non-static "
                                        "data member of reference type",
                                        "class.union");
+        /* [temp.inst]/2: a member class only declared so far */
+        if (record.kind == type_kind::class_type)
+            define_deferred_member_class(record.entity);
         uint64_t size = size_of_type(type);
         if (record.kind == type_kind::class_type && !size &&
             entity_table[record.entity].kind == entity_kind::class_type &&
@@ -2878,7 +2907,9 @@ analysis_result semantic_analysis::member_declarator(
                 declaration, "class.mem",
                 "a data member whose class type is not known as a class");
         }
-        if (record.kind == type_kind::class_type && !size) {
+        bool no_bytes = record.kind == type_kind::class_type &&
+                        entity_table[record.entity].no_bytes;
+        if (record.kind == type_kind::class_type && !size && !no_bytes) {
             /* [class.mem]/15: "The type of a non-static data member shall
                not be an incomplete type"; clang drops the member and
                goes on with the class complete */
@@ -2905,7 +2936,7 @@ analysis_result semantic_analysis::member_declarator(
            member, and an array of zero elements, their extension
            (declarator_meaning warns of it), take no bytes: glibc's struct
            file_handle) */
-        if (!size && record.kind != type_kind::array)
+        if (!size && !no_bytes && record.kind != type_kind::array)
             return not_supported_because(
                 declaration, "class.mem",
                 "a data member of a type with no size");

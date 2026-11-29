@@ -324,12 +324,16 @@ VPRIV int x64_i_sse4(as_context *a, char *mn, XOp *o, int nops)
         if (nops == 3 && o[0].kind == XK_IMM &&
             (!strcmp(mn, "pinsrd") || !strcmp(mn, "pinsrq") ||
              !strcmp(mn, "pinsrb") || !strcmp(mn, "pextrd") ||
-             !strcmp(mn, "pextrq") || !strcmp(mn, "pextrb"))) {
+             !strcmp(mn, "pextrq") || !strcmp(mn, "pextrb") ||
+             /* to memory only; to a register it is 0f c5, below */
+             (!strcmp(mn, "pextrw") && o[2].kind != XK_REG))) {
             bool ins = mn[1] == 'i';
             XOp *x = ins ? &o[2] : &o[1], *g = ins ? &o[1] : &o[2];
             uint8_t ops[3] = {0x0f, 0x3a,
                               (uint8_t)(ins ? (mn[5] == 'b' ? 0x20 : 0x22)
                                             : (mn[5] == 'b' ? 0x14 : 0x16))};
+            if (mn[5] == 'w')
+                ops[2] = 0x15;
             int64_t c = 0;
             XForm f = F(.w = mn[5] == 'q', .opsz16 = 1, .op = ops, .nop = 3,
                         .reg = x->reg, .rm = g, .isz = 1);

@@ -32,6 +32,7 @@ typedef struct {
     int gotx;
     int oreg; /* a register in the last opcode byte, + 1 (0: none) */
     int tuple, mask, zero; /* EVEX disp8 scale (0 for legacy/VEX), writemask */
+    int evex_length;       /* EVEX L'L: 0 128-bit, 1 256-bit, 2 512-bit */
     int vex, vvvv,
         vl; /* VEX: the second source (0..15), 256-bit; the map from op (0f, 0f 38, 0f 3a) */
 } XForm;
@@ -63,8 +64,17 @@ VPRIV int x64_sse(as_context *a, int pfx, int op, int w, int reg,
                   const XOp *rm);
 VPRIV int x64_x87m(as_context *a, int op, int digit, const XOp *m);
 VPRIV int x64_x87r(as_context *a, int op, int base, int i);
+/* a register's name without its %: 0 and *o filled, -1 for none */
+VPRIV int x64_regname(const char *s, size_t n, XOp *o);
+/* one Intel syntax (noprefix) operand; memory_size: its "ptr" size, or 0 */
+VPRIV int x64_intel_operand(as_context *a, const char **pp, const char *e,
+                            XOp *o, int *memory_size);
+/* parsed Intel operands (destination first) as the AT&T mnemonic and order */
+VPRIV int x64_intel_convert(as_context *a, char *mn, size_t capacity, XOp *o,
+                            int nops, int memory_size);
 
 /* the families, in the order x64_as_instruction_assemble tries them */
+VPRIV int x64_i_bmi(as_context *a, char *mn, XOp *o, int nops);
 VPRIV int x64_i_crdr(as_context *a, char *mn, XOp *o, int nops);
 VPRIV int x64_i_zero(as_context *a, char *mn, XOp *o, int nops);
 VPRIV int x64_i_jump(as_context *a, char *mn, XOp *o, int nops);
