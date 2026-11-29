@@ -147,20 +147,13 @@ constexpr const char *thread_safety[] = {"capability",
  * nomerge, unsafe_buffer_usage and gsl::Owner and gsl::Pointer (analyses),
  * and hints about use and optimization.
  */
-constexpr const char *ignored_by_the_parser[] = {"lifetimebound",
-                                                 "coro_lifetimebound",
-                                                 "coro_disable_lifetimebound",
-                                                 "lifetime_capture_by",
-                                                 "lifetime_capture_by_this",
-                                                 "annotate",
-                                                 "annotate_type",
-                                                 "nomerge",
-                                                 "unsafe_buffer_usage",
-                                                 "unused",
-                                                 "warn_unused_result",
-                                                 "warn_unused",
-                                                 "cold",
-                                                 "hot"};
+constexpr const char *ignored_by_the_parser[] = {
+    "lifetimebound", "coro_lifetimebound", "coro_disable_lifetimebound",
+    "lifetime_capture_by", "lifetime_capture_by_this", "annotate",
+    "annotate_type",
+    /* -Wunsafe-buffer-usage */
+    "unsafe_buffer_usage", "nomerge", "unused", "warn_unused_result",
+    "warn_unused", "cold", "hot"};
 
 bool parser_ignores(const char *name, size_t length)
 {
@@ -692,10 +685,11 @@ bool attribute_without_effect(const char *ns, size_t ns_length,
     /* [impl.clang] nomerge: "calls ... are never merged", so that each
        keeps its own source location; what the program does is the same,
        and vcc has no way to ask code generation for it */
-    static const char *const clang[] = {"preferred_name", "no_specializations",
-                                        "lifetimebound",  "availability",
-                                        "trivial_abi",    "nomerge",
-                                        "not_tail_called"};
+    static const char *const clang[] = {
+        "preferred_name", "no_specializations", "lifetimebound", "availability",
+        "trivial_abi", "nomerge", "not_tail_called",
+        /* -Wunsafe-buffer-usage */
+        "unsafe_buffer_usage"};
     if (!ns) {
         for (const char *s : standard)
             if (name_is(name, length, s))
@@ -746,6 +740,8 @@ semantic_analysis::statement_attribute_at(token_index t) const
         {"code_align", statement_attribute::code_align},
         {"assume", statement_attribute::assume},
         {"musttail", statement_attribute::musttail},
+        {"always_inline", statement_attribute::inlining},
+        {"noinline", statement_attribute::inlining},
     };
     owned_buffer spelling;
     tokens.spelling(t, spelling.get());

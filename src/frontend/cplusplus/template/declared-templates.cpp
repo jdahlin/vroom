@@ -664,9 +664,9 @@ analysis_result semantic_analysis::declare_template_parameters(
        reserved first, a template template-parameter's inner parameters
        (declared as it is met, so that a later parameter's type can use
        it) come after them */
-    for (size_t i = 0; i < parameters.size(); i++) {
+    for (auto parameter : parameters) {
         template_parameter_entities.append(0);
-        template_parameter_nodes.append(parameters[i]);
+        template_parameter_nodes.append(parameter);
         template_parameter_default_names.append(first);
     }
     for (size_t i = 0; i < parameters.size(); i++) {

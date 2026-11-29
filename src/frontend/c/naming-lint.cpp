@@ -55,12 +55,12 @@ static const lint_module *lint_module_of(const char *path, uint32_t len)
             rest = s + 4;
     if (!rest)
         return NULL;
-    for (size_t i = 0; i < sizeof lint_modules / sizeof *lint_modules; i++) {
-        size_t n = strlen(lint_modules[i].dir);
+    for (const auto &lint_module : lint_modules) {
+        size_t n = strlen(lint_module.dir);
 
         if ((size_t)(path + len - rest) > n &&
-            !memcmp(rest, lint_modules[i].dir, n))
-            return &lint_modules[i];
+            !memcmp(rest, lint_module.dir, n))
+            return &lint_module;
     }
     return NULL;
 }

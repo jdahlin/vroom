@@ -71,10 +71,10 @@ static void dt_section(DBuf *b, const char *p, const char *e)
 
     while (q < e && !(*q == ',' && ++commas == 2) && *q != ' ' && *q != '\t')
         q++;
-    for (size_t k = 0; k < sizeof t / sizeof t[0]; k++)
-        if ((size_t)(q - p) == strlen(t[k].m) &&
-            !memcmp(p, t[k].m, (size_t)(q - p))) {
-            db_s(b, t[k].elf);
+    for (auto entry : t)
+        if ((size_t)(q - p) == strlen(entry.m) &&
+            !memcmp(p, entry.m, (size_t)(q - p))) {
+            db_s(b, entry.elf);
             return;
         }
     /* section("seg,sect") as the attribute gave it; flags from the segment and type
@@ -139,10 +139,10 @@ static void dt_operands(DBuf *b, const char *p, const char *e)
         const char *after = p;
 
         if (p < e && *p == '@')
-            for (size_t k = 0; k < sizeof sp / sizeof sp[0]; k++)
-                if (dt_word(p + 1, e, sp[k].spec)) {
-                    mod = sp[k].mod;
-                    after = p + 1 + strlen(sp[k].spec);
+            for (auto entry : sp)
+                if (dt_word(p + 1, e, entry.spec)) {
+                    mod = entry.mod;
+                    after = p + 1 + strlen(entry.spec);
                     break;
                 }
         if (mod)
@@ -279,12 +279,12 @@ static bool dt_neon(DBuf *b, const char *s, const char *c)
     const char *src = NULL;
     int nv = 0;
 
-    for (size_t k = 0; k < sizeof wide / sizeof wide[0]; k++)
-        if (strlen(wide[k].op) == (size_t)(d - s) &&
-            !memcmp(wide[k].op, s, (size_t)(d - s)) &&
-            strlen(wide[k].t) == (size_t)(m - d) &&
-            !memcmp(wide[k].t, d, (size_t)(m - d)))
-            src = wide[k].src;
+    for (const auto &entry : wide)
+        if (strlen(entry.op) == (size_t)(d - s) &&
+            !memcmp(entry.op, s, (size_t)(d - s)) &&
+            strlen(entry.t) == (size_t)(m - d) &&
+            !memcmp(entry.t, d, (size_t)(m - d)))
+            src = entry.src;
     db_put(&t, "\t", 1);
     db_put(&t, s, (size_t)(d - s));
     for (const char *q = m; q < c; q++) {

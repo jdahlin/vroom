@@ -172,10 +172,10 @@ VPRIV int as_directive_reloc(as_context *a, const char *p, const char *e)
         return as_error_report(a, "expected comma");
     as_text nm = as_text_first_word(p + 1, e);
     uint32_t type = (uint32_t)-1, size = 0;
-    for (size_t i = 0; i < sizeof types / sizeof types[0]; i++)
-        if (strlen(types[i].n) == nm.length &&
-            !memcmp(types[i].n, nm.text, nm.length))
-            type = types[i].t;
+    for (auto entry : types)
+        if (strlen(entry.n) == nm.length &&
+            !memcmp(entry.n, nm.text, nm.length))
+            type = entry.t;
     if (type == (uint32_t)-1)
         return as_error_report(a, "unknown relocation name");
     size = type == R_AARCH64_NONE || type == R_AARCH64_TLSDESC_CALL ? 0

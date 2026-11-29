@@ -296,7 +296,10 @@ def cmd_mkbase(rev, quiet=False):
         try:
             shutil.rmtree(d, ignore_errors=True); os.makedirs(d)
             top = tree_dir(sha_)
-            a = subprocess.run(['git', '-C', R, 'archive', sha_, top], capture_output=True, check=True).stdout
+            # the build reads clang's builtin tables from contrib/ too
+            paths = [top] + [q for q in ['contrib/clang-builtins']
+                             if subprocess.run(['git', '-C', R, 'cat-file', '-e', f'{sha_}:{q}'], capture_output=True).returncode == 0]
+            a = subprocess.run(['git', '-C', R, 'archive', sha_, *paths], capture_output=True, check=True).stdout
             subprocess.run(['tar', '-x', '-C', d], input=a, check=True)
             p = subprocess.run(['make', '-C', f'{d}/{top}', '-j', '6', 'vcc'], capture_output=True, text=True)
             if p.returncode: die(f'base build failed:\n{p.stdout[-1500:]}{p.stderr[-1500:]}')

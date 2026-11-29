@@ -58,13 +58,13 @@ static const char *driver_target_features_parse(
         if (!strcmp(a, "-mgeneral-regs-only")) {
             const unsigned bits[] = {X86_FEATURE_X87, X86_FEATURE_MMX,
                                      X86_FEATURE_SSE};
-            for (unsigned j = 0; j < sizeof(bits) / sizeof(*bits); j++) {
-                x86_feature_apply(features, bits[j], false);
+            for (auto bit : bits) {
+                x86_feature_apply(features, bit, false);
                 for (unsigned w = 0; w < X86_FEATURE_WORDS; w++) {
-                    off->bits[w] |= x86_feature_deps[bits[j]][0].bits[w];
-                    on->bits[w] &= ~x86_feature_deps[bits[j]][0].bits[w];
+                    off->bits[w] |= x86_feature_deps[bit][0].bits[w];
+                    on->bits[w] &= ~x86_feature_deps[bit][0].bits[w];
                 }
-                disabled->bits[bits[j] / 64] |= UINT64_C(1) << (bits[j] % 64);
+                disabled->bits[bit / 64] |= UINT64_C(1) << (bit % 64);
             }
             continue;
         }

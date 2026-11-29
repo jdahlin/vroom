@@ -2142,6 +2142,12 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
                 semantic_kind::bound_member_function) {
                 member = semantics[f.node].entity_b();
             } else {
+                /* [expr.ref]/1: the object of a static member function
+                   chosen is evaluated, as a comma's left operand */
+                if (object)
+                    f.node =
+                        expression_node(semantic_kind::comma, f,
+                                        semantics[f.node].at, object, f.node);
                 object = 0;
                 member = 0;
             }

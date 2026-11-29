@@ -132,8 +132,7 @@ analysis_result semantic_analysis::diagnose_if_call(token_index at,
 {
     if (!(entity_table[f].gnu_flags & gnu_diagnose_if))
         return analysis_result::well_formed;
-    for (size_t i = 0; i < diagnose_ifs.size(); i++) {
-        const diagnose_if_condition d = diagnose_ifs[i];
+    for (auto d : diagnose_ifs) {
         if (d.function != f || d.parameter_count > count ||
             condition_with_arguments(
                 d.condition, diagnose_if_parameters.data() + d.first_parameter,
@@ -213,8 +212,7 @@ condition_answer semantic_analysis::enable_if_answer(
     const owned_array<expression_meaning> &arguments)
 {
     condition_answer answer = condition_answer::holds;
-    for (size_t i = 0; i < enable_ifs_by_call.size(); i++) {
-        const diagnose_if_condition d = enable_ifs_by_call[i];
+    for (auto d : enable_ifs_by_call) {
         if (d.function != f)
             continue;
         if (!d.condition || d.parameter_count > arguments.size())
