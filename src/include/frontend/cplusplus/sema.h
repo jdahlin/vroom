@@ -4039,6 +4039,7 @@ class semantic_analysis
        are analysed for (an integer, enumeration or pointer of 1, 2, 4 or 8
        bytes, which the code generator reads and writes with one
        instruction); 0 for any other */
+    type_index atomic_class_value_type(qualified_type t) const;
     type_index atomic_value_type(qualified_type t) const;
     analysis_result atomic_value_check(SyntaxRef n, qualified_type value);
     /* whether e (analysed as m, of type __float128) is an object's name or

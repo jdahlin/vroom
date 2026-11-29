@@ -20,8 +20,9 @@
  * sizeof or an assignment's left operand (expression, operand_value: C's
  * atomic load), assigned and compound-assigned (assignment_of: C's atomic
  * store and read-modify-write), and the __atomic builtins take a pointer
- * to it.  Other atomic types, ++ and --, and the __c11_atomic builtins are
- * not analysed yet.
+ * to it, as do the __c11_atomic builtins, which also move a class value
+ * (atomic_class_value_type).  Other atomic types, ++ and --, are not
+ * analysed yet.
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
@@ -92,6 +93,25 @@ analysis_result semantic_analysis::atomic_value_check(SyntaxRef n,
                           "trivially copyable",
                           "ext.clang");
     return analysis_result::well_formed;
+}
+
+/* [ext:clang_atomic] the class value type of an atomic object that the
+   __c11_atomic builtins move (initialize, load, store, exchange,
+   compare-exchange) with one instruction: a trivially copyable class
+   (atomic_value_check) of 1, 2, 4 or 8 bytes; else 0.  Such an object is
+   not read or assigned implicitly. */
+type_index semantic_analysis::atomic_class_value_type(qualified_type t) const
+{
+    const struct type &atomic = type_table[t.unqualified()];
+    if (atomic.kind != type_kind::atomic)
+        return 0;
+    qualified_type value = atomic.operand;
+    if (type_table[value.unqualified()].kind != type_kind::class_type)
+        return 0;
+    uint64_t size = size_of_type(value);
+    if (size != 1 && size != 2 && size != 4 && size != 8)
+        return 0;
+    return value.unqualified();
 }
 
 /* [ext:clang_atomic] the value types whose atomic objects analysis reads
