@@ -10766,6 +10766,7 @@ struct UsingDeclaration : SyntaxExtra<UsingDeclaration> {
         narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
     }
     static bool accepts(syntax_kind k);
+    AttributeSpecifierSeq attribute_specifier_seq() const;
     UsingDeclaratorList using_declarator_list() const;
 };
 
@@ -10841,6 +10842,7 @@ struct UsingDeclarators : SyntaxExtra<UsingDeclarators> {
         narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
     }
     static bool accepts(syntax_kind k);
+    AttributeSpecifierSeq attribute_specifier_seq() const;
 };
 
 /* the using-directive node */
@@ -15076,6 +15078,11 @@ inline bool UsingDeclaration::accepts(syntax_kind k)
     return k == syntax_kind::using_declaration;
 }
 
+inline AttributeSpecifierSeq UsingDeclaration::attribute_specifier_seq() const
+{
+    return first<AttributeSpecifierSeq>();
+}
+
 inline UsingDeclaratorList UsingDeclaration::using_declarator_list() const
 {
     return first<UsingDeclaratorList>();
@@ -15115,6 +15122,11 @@ template <class F> decltype(auto) UsingDeclaratorList::visit(F &&f) const
 inline bool UsingDeclarators::accepts(syntax_kind k)
 {
     return k == syntax_kind::using_declarator_list;
+}
+
+inline AttributeSpecifierSeq UsingDeclarators::attribute_specifier_seq() const
+{
+    return first<AttributeSpecifierSeq>();
 }
 
 inline bool UsingDirective::accepts(syntax_kind k)
@@ -18320,8 +18332,8 @@ static const uint64_t syntax_allowed_children[][4] = {
     {0x4000000u, 0x0u, 0x0u, 0x3000000u}, /* qualified_namespace_specifier */
     {0x4000000u, 0x0u, 0x40000000001c0000u, 0x3000000u}, /* using_directive */
     {0x208007eu, 0x40000000u, 0x30e00100275c0u, 0x3000020u}, /* linkage_specification */
-    {0x0u, 0x0u, 0x4000000000018000u, 0x3000000u}, /* using_declaration */
-    {0x0u, 0x0u, 0x4000000000018000u, 0x3000000u}, /* using_declarator_list */
+    {0x0u, 0x0u, 0x40000000001d8000u, 0x3000000u}, /* using_declaration */
+    {0x0u, 0x0u, 0x40000000001d8000u, 0x3000000u}, /* using_declarator_list */
     {0x14000000u, 0x1c000000000000u, 0x3000000000u, 0x3000000u}, /* using_declarator */
     {0x0u, 0x0u, 0x40000000001c0000u, 0x3000000u}, /* asm_declaration */
     {0x0u, 0x0u, 0x40000000001c0000u, 0x3000000u}, /* attribute_specifier_seq */

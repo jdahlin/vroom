@@ -106,7 +106,9 @@ bool semantic_analysis::list_sequence_possible(SyntaxRef list,
     if (t.kind == type_kind::class_type &&
         type_table[element.unqualified()].kind == type_kind::fundamental) {
         owned_array<SyntaxElement> elements;
-        if (list_clauses(list, elements) != analysis_result::well_formed)
+        owned_array<uint32_t> expansions;
+        if (list_clauses(list, elements, &expansions) !=
+            analysis_result::well_formed)
             return true;
         for (size_t i = 0; i < elements.size(); i++)
             if (elements[i].is_token() &&
@@ -119,7 +121,8 @@ bool semantic_analysis::list_sequence_possible(SyntaxRef list,
     if (type_table[element.unqualified()].kind != type_kind::array)
         return true;
     owned_array<SyntaxElement> clauses;
-    if (list_clauses(list, clauses) != analysis_result::well_formed)
+    owned_array<uint32_t> packs;
+    if (list_clauses(list, clauses, &packs) != analysis_result::well_formed)
         return true;
     for (size_t i = 0; i < clauses.size(); i++) {
         if (clauses[i].is(syntax_kind::braced_init_list)) {
@@ -202,14 +205,15 @@ static bool designated_list(SyntaxElement list)
 bool semantic_analysis::list_is_identity(SyntaxElement list, entity_index x)
 {
     owned_array<SyntaxElement> clauses;
+    owned_array<uint32_t> packs;
     if (designated_list(list) ||
-        list_clauses(list, clauses) != analysis_result::well_formed ||
+        list_clauses(list, clauses, &packs) != analysis_result::well_formed ||
         clauses.size() != 1 || clauses[0].is(syntax_kind::braced_init_list))
         return false;
     substitution_mark mark = mark_substitution();
     expression_meaning e;
     substituting++;
-    analysis_result r = expression(clauses[0], e);
+    analysis_result r = expansion_expression(clauses[0], packs[0], e);
     substituting--;
     undo_substitution(mark);
     if (r != analysis_result::well_formed || !e.node)
@@ -235,6 +239,7 @@ semantic_analysis::list_scalar_sequence(SyntaxElement list, qualified_type to)
     conversion_sequence s;
     type_kind kind = type_table[to.unqualified()].kind;
     owned_array<SyntaxElement> clauses;
+    owned_array<uint32_t> packs;
     s.kind = conversion_sequence::form::unknown;
     if (kind == type_kind::lvalue_reference ||
         kind == type_kind::rvalue_reference)
@@ -243,7 +248,7 @@ semantic_analysis::list_scalar_sequence(SyntaxElement list, qualified_type to)
         s.kind = conversion_sequence::form::bad;
         return s;
     }
-    if (list_clauses(list, clauses) != analysis_result::well_formed)
+    if (list_clauses(list, clauses, &packs) != analysis_result::well_formed)
         return s;
     if (clauses.empty()) {
         s.kind = conversion_sequence::form::standard;
@@ -257,7 +262,7 @@ semantic_analysis::list_scalar_sequence(SyntaxElement list, qualified_type to)
     substitution_mark mark = mark_substitution();
     expression_meaning e;
     substituting++;
-    analysis_result r = expression(clauses[0], e);
+    analysis_result r = expansion_expression(clauses[0], packs[0], e);
     if (r == analysis_result::well_formed && e.node)
         s = implicit_conversion_sequence(e, to, false);
     substituting--;

@@ -230,14 +230,61 @@ semantic_analysis::class_template_definition(SyntaxRef n, SyntaxRef specifier)
 }
 
 /*
+ * [temp.param]/10: "The set of default template-arguments available for use
+ * with a template ... is obtained by merging the default arguments from all
+ * prior declarations of the template", those of a redeclaration (its
+ * parameters from first) joining the record d's.  /12: "A template-parameter
+ * shall not be given default template-arguments by two different
+ * declarations."  /14 on the merged set.
+ */
+analysis_result semantic_analysis::redeclared_template_defaults(
+    SyntaxRef n, const function_template &d, uint32_t first, bool defined)
+{
+    bool any = false;
+    for (uint32_t i = 0; i < d.parameter_count; i++) {
+        if (!template_parameter_has_default(
+                template_parameter_nodes[first + i]))
+            continue;
+        if (template_parameter_has_default(
+                template_parameter_nodes[d.first_parameter + i]))
+            return not_supported_because(
+                n, "temp.param", "a default template argument given twice");
+        any = true;
+    }
+    if (!any)
+        return analysis_result::well_formed;
+    if (defined)
+        return not_supported_because(n, "temp.param",
+                                     "a default template argument in a "
+                                     "redeclaration after the definition");
+    for (uint32_t i = 0; i < d.parameter_count; i++) {
+        if (!template_parameter_has_default(
+                template_parameter_nodes[first + i]))
+            continue;
+        template_parameter_nodes[d.first_parameter + i] =
+            template_parameter_nodes[first + i];
+        template_parameter_default_names[d.first_parameter + i] = first;
+    }
+    for (uint32_t i = 1; i < d.parameter_count; i++)
+        if (template_parameter_has_default(
+                template_parameter_nodes[d.first_parameter + i - 1]) &&
+            !template_parameter_has_default(
+                template_parameter_nodes[d.first_parameter + i]) &&
+            !template_parameter_is_pack(d.first_parameter + i))
+            return not_supported_because(n, "temp.param",
+                                         "merged defaults with a parameter "
+                                         "lacking one after a defaulted one");
+    return analysis_result::well_formed;
+}
+
+/*
  * [temp.class]/1 with [dcl.type.elab]/2: template<class T> struct S; (a
  * class-key and an identifier).  The first declares the template, whose
  * definition comes later (class_template_definition completes its
  * record); a specialization named before then is an incomplete class
  * (instantiate_class).  Another declaration of the same template-head
- * declares it again ([temp.over.link]/6's equivalent heads; default
- * template-arguments merged across declarations are only the
- * definition's, [temp.param]/10).
+ * declares it again ([temp.over.link]/6's equivalent heads), its default
+ * template-arguments merged with the earlier ones ([temp.param]/10).
  */
 analysis_result
 semantic_analysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
@@ -347,9 +394,7 @@ semantic_analysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
                                          scope, first));
     entity_index held = entity_table.find(outer, name);
     if (held) {
-        /* a redeclaration of the template, with no default
-           template-argument (/12 forbids one given twice; merging is
-           not analysed) */
+        /* a redeclaration of the template */
         template_ref ct = class_template_of(held);
         if (!ct || function_templates[ct].name != held ||
             function_templates[ct].primary)
@@ -365,11 +410,8 @@ semantic_analysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
             return not_supported_because(
                 n, "temp.class",
                 "a class template redeclaration that differs from the first");
-        for (SyntaxRef x : parameters)
-            if (template_parameter_has_default(x))
-                return not_supported_because(n, "temp.param",
-                                             "a default template argument in a "
-                                             "class template redeclaration");
+        VTRY(added, redeclared_template_defaults(
+                        n, d, first, static_cast<bool>(d.definition)));
         if (alignment_declared)
             function_templates[ct].alignas_declared = true;
         entity_table.add_declaration(d.entity, n);

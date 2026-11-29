@@ -350,6 +350,18 @@ bool c_lowering::variable_definition(entity_index e)
         return false;
     if (!static_zero_initialization(x, s, 0))
         return false;
+    qualified_type object;
+    entity_index destructor = element_destructor(x.type, object);
+    /* a thread's object is made and destroyed by no code yet, whether or
+       not it has an initializer */
+    if (x.c11_thread_local && destructor) {
+        token_index at;
+        if (x.definition)
+            at = node(x.definition).at;
+        return fail("a _Thread_local variable initialized or destroyed "
+                    "at run time",
+                    at);
+    }
     if (x.wide_value) {
         /* [basic.start.static]/2: constant-initialized with a 128-bit
            value the evaluator found (semantic_analysis::wide_variables) */
@@ -365,15 +377,18 @@ bool c_lowering::variable_definition(entity_index e)
             !needs_run_time(x.definition))
             return fail("a constant whose value analysis does not know",
                         node(x.definition).at);
-        qualified_type object;
-        entity_index destructor = element_destructor(x.type, object);
         bool constant = constant_initializer(x.definition);
         /* clang: "initializer for thread-local variable must be a constant
            expression", "type of thread-local variable has non-trivial
            destruction" */
-        if (x.c11_thread_local && (!constant || destructor))
+        if (x.c11_thread_local && !constant)
             return fail("a _Thread_local variable initialized or destroyed "
                         "at run time",
+                        node(x.definition).at);
+        /* [dcl.constinit]/2: never code before main for its value */
+        if (!constant && x.constinit_)
+            return fail("a constinit variable whose initialization is not "
+                        "emitted as data",
                         node(x.definition).at);
         if (!constant) {
             /* [basic.start.static]/2: zero-initialized, then initialized
@@ -392,8 +407,7 @@ bool c_lowering::variable_definition(entity_index e)
                 return false;
         }
     } else {
-        qualified_type object;
-        if (element_destructor(x.type, object)) {
+        if (destructor) {
             /* [basic.start.term]/1: zero-initialized (no non-trivial
                default constructor), its destructor registered */
             if (!global_initializer(e, true))

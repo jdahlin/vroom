@@ -1036,11 +1036,38 @@ analysis_result
 semantic_analysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
                                              type_index &type)
 {
-    if (n.size() != 2 || !n[1].is_identifier())
+    entity_index e = 0;
+    if (n.size() == 2 && n[1].is_identifier()) {
+        e = lookup(tokens.identifier(n[1].token()));
+    } else if (n.size() == 3 && n[1].nested_name_specifier() &&
+               n[2].is_identifier()) {
+        /* [basic.lookup.elab]/3: with a nested-name-specifier, qualified
+           name lookup "ignoring any non-type names" */
+        nominated_scope q;
+        VTRY(r, nested_name_specifier(n[1], q));
+        token_index t = n[2].token();
+        lookup_result found = lookup_qualified(q.entity, tokens.identifier(t),
+                                               lookup_filter::types);
+        if (found.ambiguous || found.unknown || !found.entity)
+            return not_supported_because(
+                n, "basic.lookup.elab",
+                "a qualified elaborated enum name that was not found");
+        e = found.entity;
+        if (entity_table[e].enclosing &&
+            entity_table[entity_table[e].enclosing].kind ==
+                entity_kind::class_type &&
+            !accessible(e))
+            return ill_formed_at_token(t,
+                                       "a private or protected member's name "
+                                       "can be used only by members and "
+                                       "friends of the class in which it is "
+                                       "declared",
+                                       "class.access");
+    } else {
         return not_supported_because(
             n, "dcl.type.elab",
             "an elaborated enum specifier that is no plain name");
-    entity_index e = lookup(tokens.identifier(n[1].token()));
+    }
     /* [enum.udecl]/1: "The using-enum-declarator ... shall name a
        non-dependent previously declared enumeration type": a typedef-name
        of one is (elaborated by a using-enum-declaration, [enum.udecl]/1's
@@ -1066,11 +1093,13 @@ semantic_analysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
  * non-dependent previously declared enumeration type", /2: the declaration
  * "introduces the enumerator names of the named enumeration as if by a
  * using-declaration for each enumerator".  A scoped enumeration's
- * enumerators are the entities enclosed by it; a name the scope has already
+ * enumerators are the entities enclosed by it, introduced into scope (a
+ * class, or the current block or namespace); a name the scope has already
  * is not analysed.
  */
 analysis_result
-semantic_analysis::using_enum_declaration(UsingEnumDeclaration n)
+semantic_analysis::using_enum_declaration(UsingEnumDeclaration n,
+                                          entity_index scope)
 {
     if (n.size() != 3 || !n[1].is(syntax_kind::elaborated_enum_specifier))
         return not_supported_because(
@@ -1100,7 +1129,7 @@ semantic_analysis::using_enum_declaration(UsingEnumDeclaration n)
             return not_supported_because(
                 n, "enum.udecl",
                 "a using enum whose enumerator name is already in the scope");
-        entity_table.bind(scope, x.name, en, true);
+        entity_table.bind(scope, x.name, en, true, declaration_access);
         any = true;
     }
     if (!any)

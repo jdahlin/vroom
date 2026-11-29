@@ -195,6 +195,31 @@ VPRIV SyntaxRef out_of_class_class_member(SyntaxRef only, token_index *name,
     return head[1][0][0].index();
 }
 
+/* [dcl.enum]'s enum-head-name with a nested-name-specifier, the last of
+   its parts a simple-template-id */
+VPRIV SyntaxRef out_of_class_member_enum(SyntaxRef only, token_index *name)
+{
+    if (!only || !only.is(syntax_kind::enum_specifier) || !only.size())
+        return 0;
+    SyntaxElement head = only[0];
+    if (!head.is(syntax_kind::enum_head))
+        head = only;
+    for (SyntaxElement part : head.elements()) {
+        if (!part.is(syntax_kind::enum_head_name) || part.size() != 2 ||
+            !part[0].is(syntax_kind::nested_name_specifier) ||
+            !part[1].is_identifier())
+            continue;
+        SyntaxElement nested = part[0];
+        if (nested.size() < 2 ||
+            !nested[nested.size() - 2].is(syntax_kind::simple_template_id))
+            return 0;
+        if (name)
+            *name = part[1].token();
+        return nested.index();
+    }
+    return 0;
+}
+
 /* a template-declaration whose declaration is a simple-declaration */
 analysis_result
 semantic_analysis::template_simple_declaration(TemplateDeclaration t,
@@ -215,6 +240,8 @@ semantic_analysis::template_simple_declaration(TemplateDeclaration t,
             return member_definition_of_template(t, s);
         return class_template_definition(t, only);
     }
+    if (out_of_class_member_enum(only, nullptr))
+        return member_definition_of_template(t, s);
     /* [temp.class]/1's declaration without a definition (template<class T>
        struct S;) */
     if (only && only.is(syntax_kind::elaborated_type_specifier))
@@ -272,7 +299,9 @@ semantic_analysis::template_simple_declaration(TemplateDeclaration t,
     uint32_t gnu = leading_gnu_attributes(s);
     /* a declarator with a trailing-return-type is a function's
        ([dcl.fct]/1; template<class T> auto f() -> T;) */
-    if (s.size() == 3 + gnu &&
+    /* (and [dcl.decl]/4's trailing requires-clause) */
+    uint32_t trailing = static_cast<bool>(trailing_constraint(t));
+    if (s.size() == 3 + gnu + trailing &&
         (s.is(s[1 + gnu], syntax_kind::noptr_declarator) ||
          s.is(s[1 + gnu], syntax_kind::ptr_declarator) ||
          s.is(s[1 + gnu], syntax_kind::declarator)))
@@ -312,14 +341,16 @@ SyntaxElement semantic_analysis::head_constraint(SyntaxRef n) const
     return SyntaxElement();
 }
 
-/* [dcl.decl]/4: a function template's trailing requires-clause, the
-   function-definition's child before its function-body, or none */
+/* [dcl.decl]/4: a function template's trailing requires-clause, after the
+   declarator of its declaration ([class.mem], [dcl.pre]) or of its
+   function-definition ([dcl.fct.def.general]/1), or none */
 SyntaxElement semantic_analysis::trailing_constraint(SyntaxRef n) const
 {
     if (n.size() != 2 || n[1].is_token())
         return SyntaxElement();
     auto d = n[1];
-    if (!d.is(syntax_kind::function_definition))
+    if (!d.is(syntax_kind::function_definition, syntax_kind::simple_declaration,
+              syntax_kind::member_declaration))
         return SyntaxElement();
     for (SyntaxElement c : d.elements()) {
         if (c.is(syntax_kind::requires_clause) && c.size() == 2)
@@ -389,6 +420,20 @@ analysis_result semantic_analysis::template_head_parameters(
                                         type_constraints);
 }
 
+/* whether non-type template-parameter p's decl-specifier-seq names anything
+   (an identifier before its declared name) */
+bool semantic_analysis::names_identifier(SyntaxRef p) const
+{
+    SyntaxRef specifiers = p;
+    if (!p.is(syntax_kind::decl_specifier_seq))
+        specifiers = p[0];
+    for (token_index t = specifiers.first_token(); t < specifiers.end_token();
+         t++)
+        if (tokens[t].kind == token_kind::identifier)
+            return true;
+    return false;
+}
+
 analysis_result semantic_analysis::validate_template_parameters(
     SyntaxRef n, const owned_array<SyntaxRef> &parameters, bool packs,
     bool pack_anywhere, bool type_constraints)
@@ -454,12 +499,13 @@ analysis_result semantic_analysis::validate_template_parameters(
                deduced": a partial specialization's are all deduced
                ([temp.class.spec]/8.3 aside) */
             if (!packs || (i + 1 != parameters.size() && !pack_anywhere) ||
-                x.template_template || x.has_default)
+                x.has_default)
                 return not_supported_because(
                     p, "temp.variadic",
                     "a template parameter pack not allowed in this position or "
                     "form");
-            continue;
+            if (!x.template_template)
+                continue;
         }
         if (!x.template_template)
             continue;
@@ -473,8 +519,17 @@ analysis_result semantic_analysis::validate_template_parameters(
                                          "an unhandled or empty head");
         for (size_t k = 0; k < inner.size(); k++) {
             template_parameter_parts y;
-            if (!template_parameter_form(inner[k], y) || y.has_declarator ||
-                y.template_template || (y.pack && k + 1 != inner.size()))
+            /* [temp.deduct]/7: a pack's head with a non-type parameter of
+               a named type (T::type) is substituted into at deduction,
+               also for no elements: not analysed */
+            if (x.pack && template_parameter_form(inner[k], y) && !y.type &&
+                names_identifier(inner[k]))
+                return not_supported_because(
+                    p, "temp.arg.template",
+                    "a template template parameter pack whose head has a "
+                    "non-type parameter of a named type");
+            if (!template_parameter_form(inner[k], y) ||
+                (y.pack && k + 1 != inner.size()))
                 return not_supported_because(
                     p, "temp.arg.template",
                     "a template template parameter with an unhandled inner "
@@ -544,6 +599,18 @@ analysis_result semantic_analysis::template_template_record(SyntaxRef n,
     record.is_class = true;
     record.is_parameter = true;
     VTRY(r, declare_template_parameters(n, inner, inner_scope, own, 0));
+    /* [temp.arg.template]/3 matches a placeholder parameter (auto *,
+       auto &) by deduction, which template_parameters_match does not do */
+    for (uint32_t k = 0; k < record.parameter_count; k++) {
+        template_parameter_parts y;
+        entity_index inner_parameter =
+            template_parameter_entities[record.first_parameter + k];
+        if (template_parameter_form(inner[k], y) && y.has_declarator &&
+            contains_placeholder(entity_table[inner_parameter].type))
+            return not_supported_because(n, "temp.arg.template",
+                                         "a template template parameter with "
+                                         "a placeholder declarator");
+    }
     entity_table[e].template_record = template_ref::at(own);
     function_templates.append(record);
     return analysis_result::well_formed;
@@ -1205,6 +1272,58 @@ bool semantic_analysis::depends_on_parameter_from(qualified_type t,
     return made_of_template_parameter(type_table, t, &entity_table, from);
 }
 
+bool semantic_analysis::argument_deduces_nothing(const template_argument &a,
+                                                 bool &seen) const
+{
+    /* (a pack of count UINT32_MAX stands for an expansion: of the
+       parameter it names, which deduces, or of an expression) */
+    if (a.kind == template_argument::kind_t::pack && a.count != UINT32_MAX) {
+        for (uint32_t k = 0; k < a.count; k++)
+            if (!argument_deduces_nothing(pack_arguments[a.value + k], seen))
+                return false;
+        return true;
+    }
+    if (a.kind == template_argument::kind_t::type)
+        return !depends_on_parameter_from(a.type, 0);
+    if (!a.template_entity)
+        return true;
+    entity_kind written = entity_table[a.template_entity].kind;
+    /* (an expansion of a type-id pattern, A<T<Args>...>, deduces) */
+    if (written == entity_kind::dependent_written &&
+        SyntaxRef(node_index(static_cast<uint32_t>(
+                      entity_table[a.template_entity].value)))
+            .is(syntax_kind::type_id))
+        return false;
+    if (written != entity_kind::dependent_value &&
+        written != entity_kind::dependent_written)
+        return false;
+    seen = true;
+    return true;
+}
+
+bool semantic_analysis::parameters_only_in_expressions(qualified_type t) const
+{
+    while (type_table[t.unqualified()].kind == type_kind::pointer ||
+           type_table[t.unqualified()].kind == type_kind::lvalue_reference ||
+           type_table[t.unqualified()].kind == type_kind::rvalue_reference)
+        t = type_table[t.unqualified()].operand;
+    const struct type &r = type_table[t.unqualified()];
+    if (r.kind != type_kind::dependent || !r.entity ||
+        entity_table[r.entity].kind != entity_kind::template_specialization ||
+        !entity_table[r.entity].instantiation)
+        return false;
+    const instantiation_record &x =
+        instantiations[entity_table[r.entity].instantiation];
+    if (template_template_parameter(x.template_entity))
+        return false;
+    bool seen = false;
+    for (uint32_t i = 0; i < x.argument_count; i++)
+        if (!argument_deduces_nothing(template_arguments[x.first_argument + i],
+                                      seen))
+            return false;
+    return seen;
+}
+
 /*
  * [temp.names]/1 with [temp.arg.type]/1: template-name <
  * template-argument-list > naming a class template, its arguments type-ids;
@@ -1732,7 +1851,13 @@ bool semantic_analysis::equivalent_template(const function_template &f,
         entity_index pe = template_parameter_entities[first + i];
         if (!set[i])
             continue;
-        if (template_parameter_is_pack(first + i)) {
+        if (entity_table[pe].kind == entity_kind::template_entity &&
+            !template_parameter_is_pack(first + i)) {
+            /* a template template-parameter: f's names n's own */
+            if (values[i].kind != template_argument::kind_t::template_name ||
+                values[i].value != pe.index())
+                return false;
+        } else if (template_parameter_is_pack(first + i)) {
             if (values[i].kind == template_argument::kind_t::type) {
                 if (entity_table[pe].kind != entity_kind::typedef_name ||
                     !(values[i].type == entity_table[pe].type))

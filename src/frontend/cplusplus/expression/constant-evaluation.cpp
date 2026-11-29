@@ -4918,6 +4918,25 @@ constness semantic_analysis::evaluate_invocation(
            conversion function and the function it returns (/11) too */
         if (e.enclosing && entity_table[e.enclosing].details().lambda)
             return CONST_UNKNOWN;
+        /* [impl.clang] in a body checked for a potential constant
+           expression, the arguments come first: one that needs a
+           parameter's value ends the evaluation before the call is
+           reached (/6 of [dcl.constexpr] is then not diagnosed) */
+        if (state.potential) {
+            size_t objects = state.objects.size();
+            size_t elements = state.elements.size();
+            constness evaluated = constness::constant;
+            for (uint32_t i = 0; i < count && evaluated == constness::constant;
+                 i++) {
+                constant_value value;
+                evaluated =
+                    evaluate_node(state, semantics.items(first)[i], value);
+            }
+            restore(state, objects,
+                    kept_elements(state, elements, returned, result));
+            if (evaluated != constness::constant)
+                return evaluated;
+        }
         /* [expr.const]/5.2: a call of a function that is not constexpr */
         return CONST_NOT_CONSTANT_NOTE(rule_note::call_non_constexpr_function);
     }

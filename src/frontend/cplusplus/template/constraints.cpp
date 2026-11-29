@@ -516,19 +516,29 @@ analysis_result semantic_analysis::constraint_satisfied(SyntaxElement e,
     lookup_horizon = saved_horizon;
     if (r == analysis_result::ill_formed && undo_substitution(mark))
         return analysis_result::well_formed;
+    bool boolean = false;
+    if (r == analysis_result::well_formed) {
+        const struct type &t = type_table[value.type.unqualified()];
+        boolean = t.kind == type_kind::fundamental &&
+                  t.fundamental == fundamental_type::bool_;
+    }
+    /* [temp.constr.atomic]/3: "E shall be a constant expression of type
+       bool": what the operators did not fold (a call) is the evaluator's,
+       asked while what the analysis recorded of E is still there */
+    bool constant = false;
+    if (boolean)
+        r = constant_expression(at, value, constant);
     expressions.resize(mark.expressions);
     name_uses.resize(mark.uses);
     if (r != analysis_result::well_formed)
         return r;
-    const struct type &t = type_table[value.type.unqualified()];
-    if (t.kind != type_kind::fundamental ||
-        t.fundamental != fundamental_type::bool_)
+    if (!boolean)
         /* ill-formed ([temp.constr.atomic]/3), which [impl.clang] clang reports
            at the constraint, not where its satisfaction is checked */
         return not_supported_because(
             at, "temp.constr.atomic",
             "an atomic constraint whose type is not bool");
-    if (value.evaluation != constness::constant)
+    if (!constant)
         return not_supported_because(
             at, "temp.constr.atomic",
             "an atomic constraint that is not a constant expression");

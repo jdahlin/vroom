@@ -1472,6 +1472,83 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
 /* [dcl.init]/12: variable e of type type, defined without an initializer
    (a static data member's declaration in its class too):
    default-initialized; constructed is set when a constructor does it */
+/* [dcl.stc]/1: "If thread_local appears in any declaration of a variable it
+   shall be present in all declarations of that entity" */
+analysis_result semantic_analysis::thread_local_mismatch(SyntaxRef declaration)
+{
+    return ill_formed(declaration,
+                      "thread_local shall be present in all declarations of "
+                      "a variable that has it",
+                      "dcl.stc");
+}
+
+analysis_result semantic_analysis::dynamic_constinit(SyntaxRef declaration)
+{
+    return ill_formed(declaration,
+                      "a variable declared with the constinit specifier "
+                      "shall have constant initialization",
+                      "dcl.constinit");
+}
+
+/*
+ * [dcl.constinit]/2: "If a variable declared with the constinit specifier
+ * has dynamic initialization, the program is ill-formed."
+ * [basic.start.static]/2: constant initialization is what the evaluator
+ * finds constant; its value then is the initializer, which lowering emits as
+ * data.  What is not known to be constant is not claimed either way.
+ */
+analysis_result semantic_analysis::constant_initialized(
+    SyntaxRef declaration, qualified_type type, initialized_value &value)
+{
+    qualified_type element = type;
+    while (type_table[element.unqualified()].kind == type_kind::array)
+        element = type_table[element.unqualified()].operand;
+    const type_kind kind = type_table[type.unqualified()].kind;
+    const type_kind element_kind = type_table[element.unqualified()].kind;
+    const bool object = !(element == type) ||
+                        element_kind == type_kind::class_type ||
+                        element_kind == type_kind::pointer ||
+                        element_kind == type_kind::pointer_to_member ||
+                        element_kind == type_kind::complex;
+    if (value.evaluation != constness::constant && value.node) {
+        /* (a reference stays as analysis left it: the evaluator takes one
+           bound to what another reference names for constant) */
+        if (object) {
+            /* (an object the analysis takes for no constant may be one:
+               [expr.const]/5's temporaries within the evaluation) */
+            uint32_t data = 0;
+            constness c = evaluate_variable(type, value.node,
+                                            semantics[value.node].at, data);
+            value.evaluation = c;
+            if (c == constness::constant && data)
+                value.node = data;
+        } else if (value.evaluation == constness::unknown &&
+                   kind != type_kind::lvalue_reference &&
+                   kind != type_kind::rvalue_reference) {
+            constant_value v;
+            bool constant = false;
+            VTRY(r, evaluate_constant(declaration, value.node, v, constant));
+            if (constant) {
+                expression_meaning folded;
+                folded.type = semantics[value.node].type;
+                folded.category = value_category::prvalue;
+                evaluated_meaning(folded, v);
+                value.node = expression_node(semantic_kind::constant, folded,
+                                             semantics[value.node].at);
+                value.evaluation = constness::constant;
+                value.value = folded.value;
+            }
+        }
+    }
+    if (value.evaluation == constness::not_constant)
+        return dynamic_constinit(declaration);
+    if (value.evaluation != constness::constant)
+        return not_supported_because(
+            declaration, "dcl.constinit",
+            "constinit initialization not known to be constant");
+    return analysis_result::well_formed;
+}
+
 analysis_result semantic_analysis::default_initialize_variable(
     SyntaxRef declaration, entity_index e, qualified_type type,
     bool constexpr_variable, bool &constructed)
@@ -1552,6 +1629,14 @@ analysis_result semantic_analysis::default_initialize_variable(
                 data = repeated_value(type, data, semantics[value.node].at);
             if (c == constness::constant && data)
                 value.node = data;
+            /* [dcl.constinit]/2: static initialization only if the
+               evaluator ran the constructor */
+            if (entity_table[e].constinit_ && c == constness::not_constant)
+                return dynamic_constinit(declaration);
+            if (entity_table[e].constinit_ && c != constness::constant)
+                return not_supported_because(
+                    declaration, "dcl.constinit",
+                    "constinit initialization not known to be constant");
             if (c != constness::constant && constexpr_variable) {
                 /* (a constexpr variable whose initialization is not
                    followed is not known to be unusable) */
@@ -2091,11 +2176,14 @@ analysis_result semantic_analysis::declare_with_initializer(
            clang's "added after initialization" when the variable was
            defined before, not analysed */
         entity &x = entity_table[declared_entity];
-        /* (on the initializing declaration itself, an earlier one without
-           it is fine: a static data member's definition outside its class,
-           with or without an initializer, [class.static.data]/3) */
-        if (x.first_declaration != x.last_declaration && !x.constinit_ &&
-            !initialized && !(m.qualifier && !x.initializer_declared))
+        /* (a static data member initialized in its class: clang's "added
+           after initialization") */
+        if (m.qualifier && !initialized && !x.constinit_ && x.definition)
+            return ill_formed(declaration,
+                              "the constinit specifier shall be applied to "
+                              "the initializing declaration",
+                              "dcl.constinit");
+        if (s.extern_ && !initialized && x.defined && !x.constinit_)
             return not_supported_because(
                 declaration, "dcl.constinit",
                 "constinit added on a later declaration");
@@ -2204,7 +2292,8 @@ analysis_result semantic_analysis::declare_with_initializer(
             return ill_formed(declaration,
                               "_Thread_local applies only to a variable",
                               "ext.clang");
-        if (!s.cxx_thread_local && !s.static_ && !s.extern_ && at_block_scope())
+        if (!s.cxx_thread_local && !s.static_ && !s.extern_ && !m.qualifier &&
+            at_block_scope())
             return ill_formed(declaration,
                               "a _Thread_local variable at block scope is "
                               "declared static",
@@ -2219,8 +2308,18 @@ analysis_result semantic_analysis::declare_with_initializer(
             return not_supported_because(
                 declaration, "dcl.constexpr",
                 "thread_local in a constexpr function");
+        /* (an earlier declaration without it) */
+        if (!x.c11_thread_local && !specialization_declares_member &&
+            !variable_instantiating &&
+            (m.qualifier || x.first_declaration != x.last_declaration))
+            return thread_local_mismatch(declaration);
         x.c11_thread_local = true;
     }
+    if (r == analysis_result::well_formed && !s.c11_thread_local &&
+        kind == entity_kind::variable && declared_entity &&
+        entity_table[declared_entity].c11_thread_local &&
+        !specialization_declares_member && !variable_instantiating)
+        return thread_local_mismatch(declaration);
     /* [dcl.stc]: register only on a variable of block scope.
        [ext:gnu_asm_labels] GNU's register variables, which name a machine
        register, have no rules */
@@ -2611,6 +2710,9 @@ analysis_result semantic_analysis::declare_with_initializer(
                                    "of that object shall not be an "
                                    "incomplete type",
                                    "basic.def");
+    if (entity_table[declared_entity].constinit_) {
+        VTRY(made, constant_initialized(declaration, type, value));
+    }
     entity &e = entity_table[declared_entity];
     e.definition = value.node;
     if (!function_state.active) {
@@ -2618,22 +2720,6 @@ analysis_result semantic_analysis::declare_with_initializer(
         d2.declaration = current_declaration;
         d2.entity = declared_entity;
         definitions.append(d2);
-    }
-    /* [dcl.constinit]/2: "If a variable declared with the constinit
-       specifier has dynamic initialization, the program is ill-formed."
-       (what is not known to be constant initialization is not claimed) */
-    if (s.constinit_ || declarator_constinit ||
-        entity_table[declared_entity].constinit_) {
-        if (value.evaluation == constness::not_constant)
-            return ill_formed_at_token(m.id,
-                                       "a variable declared with the "
-                                       "constinit specifier shall have "
-                                       "constant initialization",
-                                       "dcl.constinit");
-        if (value.evaluation != constness::constant)
-            return not_supported_because(
-                declaration, "dcl.constinit",
-                "constinit initialization not known to be constant");
     }
     /* [dcl.constexpr]/10: "In any constexpr variable declaration, the
        full-expression of the initialization shall be a constant

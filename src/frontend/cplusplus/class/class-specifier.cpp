@@ -1893,6 +1893,15 @@ semantic_analysis::member_declaration(entity_index c, MemberDeclaration m,
             declaration_access = 0;
             return r;
         },
+        [&](UsingEnumDeclaration u) {
+            /* [enum.udecl]/3: it "adds the enumerators of the named
+               enumeration as members to the scope", with the member
+               access in force */
+            declaration_access = access;
+            analysis_result r = using_enum_declaration(u, c);
+            declaration_access = 0;
+            return r;
+        },
         [&](AliasDeclaration a) {
             /* [dcl.typedef]/2: "A typedef-name can also be introduced by
                an alias-declaration", a member-declaration ([class.mem]/1) */
@@ -2506,16 +2515,6 @@ analysis_result semantic_analysis::member_declarator(
                           "thread_local is only allowed on variable "
                           "declarations and static data members",
                           "dcl.stc");
-    if (s.cxx_thread_local)
-        /* a static data member of thread storage duration: its definition
-           outside the class is not analysed */
-        return not_supported_because(declaration, "dcl.stc",
-                                     "a thread_local static data member");
-    if (s.constinit_)
-        /* [dcl.constinit]/1: on the initializing declaration of a static
-           data member, an inline one in the class */
-        return not_supported_because(declaration, "dcl.constinit",
-                                     "a constinit static data member");
     qualified_type type = s.type;
     declarator_meaning m;
     m.alignas_allowed = true;
@@ -2615,6 +2614,15 @@ analysis_result semantic_analysis::member_declarator(
     uint32_t name = tokens.identifier(m.id);
     bool is_function =
         type_table[type.unqualified()].kind == type_kind::function;
+    /* [dcl.constinit]/1: "applied only to a declaration of a variable with
+       static or thread storage duration": of members, a static data
+       member */
+    if (s.constinit_ && (is_function || !s.static_))
+        return ill_formed_at_token(m.id,
+                                   "the constinit specifier shall be applied "
+                                   "only to a declaration of a variable with "
+                                   "static or thread storage duration",
+                                   "dcl.constinit");
     if (is_function && !s.typedef_ &&
         type_table[s.type.unqualified()].kind == type_kind::function &&
         type == s.type && entity_table[c].instantiation)
@@ -2990,6 +2998,10 @@ analysis_result semantic_analysis::member_declarator(
         entity_table[e].inline_ = s.inline_;
         entity_table[e].defined = s.inline_;
         entity_table[e].initializer_declared = initialized;
+        /* [basic.stc.thread]: one object per thread; [dcl.constinit]/1:
+           the definition outside the class is checked too */
+        entity_table[e].c11_thread_local = s.c11_thread_local;
+        entity_table[e].constinit_ = s.constinit_;
         entity_table[e].set(&entity_details::alignment,
                             static_cast<uint32_t>(m.aligned));
         entity_table[e].gnu_flags |= m.gnu_flags & static_member_symbol_flags;
@@ -3635,6 +3647,10 @@ semantic_analysis::static_member_initializer(SyntaxRef declarator,
                     declared_names.back().type = type;
             }
         }
+        if (entity_table[e].constinit_) {
+            VTRY(r,
+                 constant_initialized(declarator, entity_table[e].type, value));
+        }
         entity &x = entity_table[e];
         x.definition = value.node;
         x.inline_ = true;
@@ -3975,9 +3991,11 @@ analysis_result semantic_analysis::alignment_specifier(AlignmentSpecifier n,
     }
     expression_meaning e;
     VTRY(r, expression(n[2], e));
-    /* "an integral constant expression" is converted to a prvalue
-       ([expr.const]/8): a constexpr variable's value */
+    /* [expr.const]/8: "An integral constant expression is an expression of
+       integral or unscoped enumeration type, implicitly converted to a
+       prvalue": a constexpr variable's value, an enumerator's promoted */
     VTRY_SET(r, operand_value(n, e));
+    promote_enumeration(e);
     if (!is_integral(e.type) || e.category != value_category::prvalue)
         return not_supported_because(
             n, "dcl.align",

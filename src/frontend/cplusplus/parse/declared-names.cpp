@@ -204,6 +204,12 @@ void declared_names::declare_in(scope_index in, uint32_t name, name_kind kind,
         for (const declaration &d : scopes[in].declarations)
             if (d.name == name && d.kind == name_kind::function_template)
                 kind = name_kind::function_template;
+    /* what is declared in a template-parameter scope is a template
+       parameter: a non-type one's name is value-dependent
+       ([temp.dep.constexpr]/2), so a simple-template-id it is an argument
+       of is a dependent type ([temp.dep.type]) */
+    if (scopes[in].kind == scope_kind::template_parameter)
+        dependent = true;
     scopes[in].declarations.append({name, kind, region, dependent});
     journal.append(in.index());
     if (scopes[in].kind == scope_kind::class_ && is_template_kind(kind)) {

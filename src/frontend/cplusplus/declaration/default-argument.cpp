@@ -147,6 +147,15 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
                    kw == standard_keyword::decltype_ ||
                    kw == standard_keyword::noexcept_;
         };
+        /* [basic.lookup.qual]/1: the lookup of a name followed by ::
+           considers only namespaces, types and templates whose
+           specializations are types, so it names no non-static member and
+           no parameter (base::T beside a member function base) */
+        auto before_scope_operator = [&](token_index k) {
+            return k + 1 < end &&
+                   is_operator(tokens[k + 1],
+                               preprocessing_op_or_punc::COLON_COLON);
+        };
         int depth = 0;
         int unevaluated_depth = -1;
         for (token_index t = first; t < end && member; t++) {
@@ -166,7 +175,7 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
                 continue;
             }
             if (tokens[t].kind != token_kind::identifier ||
-                unevaluated_depth >= 0)
+                unevaluated_depth >= 0 || before_scope_operator(t))
                 continue;
             if (t > first &&
                 (is_operator(tokens[t - 1],
@@ -184,7 +193,8 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
                     "member");
         }
         for (token_index t = first; t < end; t++) {
-            if (tokens[t].kind != token_kind::identifier)
+            if (tokens[t].kind != token_kind::identifier ||
+                before_scope_operator(t))
                 continue;
             if (t > first &&
                 (is_operator(tokens[t - 1],

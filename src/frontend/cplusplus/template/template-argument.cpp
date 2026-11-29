@@ -31,13 +31,10 @@ bool semantic_analysis::structural_parameter_type(qualified_type t) const
         return true;
     if (r.kind == type_kind::class_type)
         return structural_class(r.entity);
-    if (r.kind != type_kind::pointer && r.kind != type_kind::lvalue_reference)
-        return false;
-    const struct type &to = type_table[r.operand.unqualified()];
-    return to.kind == type_kind::function ||
-           to.kind == type_kind::fundamental || to.kind == type_kind::pointer ||
-           to.kind == type_kind::enumeration ||
-           to.kind == type_kind::class_type;
+    /* [temp.param]/6: "a structural type is ... an lvalue reference type"
+       or a scalar type: a pointer or an lvalue reference to any type */
+    return r.kind == type_kind::pointer ||
+           r.kind == type_kind::lvalue_reference;
 }
 
 /* [temp.param]/6: why a non-type template-parameter is not one this
@@ -60,19 +57,6 @@ semantic_analysis::parameter_refusal_reason(qualified_type t,
     if (sp.gnu_flags & ~gnu_default_visibility)
         return "parameter has a GNU decl-specifier";
     const struct type &r = type_table[t.unqualified()];
-    if (r.kind == type_kind::pointer || r.kind == type_kind::lvalue_reference) {
-        type_kind to = type_table[r.operand.unqualified()].kind;
-        if (r.kind == type_kind::lvalue_reference) {
-            if (to == type_kind::array)
-                return "parameter type reference to array";
-            if (to == type_kind::pointer_to_member)
-                return "parameter type reference to pointer to member";
-            return "parameter type reference to other";
-        }
-        if (to == type_kind::array)
-            return "parameter type pointer to array";
-        return "parameter type pointer to other";
-    }
     if (is_floating(t))
         return "parameter type floating-point";
     switch (r.kind) {
@@ -116,15 +100,31 @@ bool semantic_analysis::bound_pack_is_dependent(entity_index e) const
     return false;
 }
 
-/* a value argument that is an address, a pointer to member or a null
-   pointer rather than a number */
-bool semantic_analysis::address_like_argument(const template_argument &a) const
+/* [temp.arg.template]/1: the name of the class or alias template a
+   template_name argument gives, or none */
+entity_index
+semantic_analysis::template_name_of_argument(const template_argument &a) const
 {
-    const struct type &at = type_table[a.type.unqualified()];
-    return address_parameter_type(a.type) ||
-           at.kind == type_kind::pointer_to_member ||
-           (at.kind == type_kind::fundamental &&
-            at.fundamental == fundamental_type::std_nullptr_t);
+    for (const function_template &t : function_templates)
+        if (t.entity == entity_index_in(a.value) &&
+            (t.is_class || t.is_alias) && !t.primary)
+            return t.name;
+    return 0;
+}
+
+/* the kind of the entity a non-type argument of type t, not of class type,
+   binds a name to: an enumerator's for a value; for an address or null
+   pointer, an entity of kind none, whose uses are address_parameter's or
+   another template-argument's (template_argument_for) */
+entity_kind
+semantic_analysis::value_argument_entity_kind(qualified_type t) const
+{
+    const struct type &r = type_table[t.unqualified()];
+    if (address_parameter_type(t) || r.kind == type_kind::pointer_to_member ||
+        (r.kind == type_kind::fundamental &&
+         r.fundamental == fundamental_type::std_nullptr_t))
+        return entity_kind::none;
+    return entity_kind::enumerator;
 }
 
 /* the parameter's name in scope as its argument: [temp.arg.type]'s type,
@@ -148,16 +148,22 @@ void semantic_analysis::bind_template_argument(entity_index scope,
                     type_kind::class_type) {
                 elements.append(entity_index_in(x.value));
                 continue;
-            } else if (x.kind == template_argument::kind_t::value &&
-                       address_like_argument(x)) {
-                /* (an address element, as the one argument below) */
-                e = entity_table.make(entity_kind::none, name, scope);
-                entity_table[e].value = x.value;
             } else if (x.kind == template_argument::kind_t::value) {
-                e = entity_table.make(entity_kind::enumerator, name, scope);
+                e = entity_table.make(value_argument_entity_kind(x.type), name,
+                                      scope);
                 entity_table[e].value = x.value;
             } else if (x.kind == template_argument::kind_t::type) {
                 e = entity_table.make(entity_kind::typedef_name, name, scope);
+            } else if (x.kind == template_argument::kind_t::template_name &&
+                       x.template_entity) {
+                elements.append(x.template_entity);
+                continue;
+            } else if (x.kind == template_argument::kind_t::template_name) {
+                /* [temp.arg.template]/1: the class or alias template's
+                   name, as a parameter's that is no pack */
+                if (entity_index named = template_name_of_argument(x))
+                    elements.append(named);
+                continue;
             } else if (x.kind == template_argument::kind_t::pack &&
                        x.count == UINT32_MAX && x.template_entity) {
                 /* a partial specialization's own pack parameter bound to
@@ -191,14 +197,11 @@ void semantic_analysis::bind_template_argument(entity_index scope,
     }
     if (a.kind == template_argument::kind_t::template_name) {
         /* [temp.arg.template]: the class or alias template's name */
-        for (const function_template &t : function_templates)
-            if (t.entity == entity_index_in(a.value) &&
-                (t.is_class || t.is_alias) && !t.primary) {
-                entity_table.bind(scope, name, t.name);
-                if (is_template_template_parameter(parameter))
-                    bound_template_templates.append({name, t.name, parameter});
-                return;
-            }
+        if (entity_index named = template_name_of_argument(a)) {
+            entity_table.bind(scope, name, named);
+            if (is_template_template_parameter(parameter))
+                bound_template_templates.append({name, named, parameter});
+        }
         return;
     }
     entity_index e = 0;
@@ -209,14 +212,8 @@ void semantic_analysis::bind_template_argument(entity_index scope,
         entity_table.bind(scope, name, entity_index_in(a.value));
         return;
     }
-    if (a.kind == template_argument::kind_t::value &&
-        address_like_argument(a)) {
-        /* an address or null pointer: an entity whose uses have no rules
-           yet but as another template-argument (template_argument_for) */
-        e = entity_table.make(entity_kind::none, name, scope);
-        entity_table[e].value = a.value;
-    } else if (a.kind == template_argument::kind_t::value) {
-        e = entity_table.make(entity_kind::enumerator, name, scope);
+    if (a.kind == template_argument::kind_t::value) {
+        e = entity_table.make(value_argument_entity_kind(a.type), name, scope);
         entity_table[e].value = a.value;
     } else {
         e = entity_table.make(entity_kind::typedef_name, name, scope);
@@ -1084,6 +1081,26 @@ analysis_result semantic_analysis::template_argument_for(
             out.type = qualified_type::make(qt, cv);
             return analysis_result::well_formed;
         }
+        /* [temp.arg]/2: "an ambiguity between a type-id and an expression
+           is resolved to a type-id": a name the parser did not know for a
+           type (a member class defined outside its class template naming
+           another in its base-clause) */
+        if (written.is_token() && written.is_identifier()) {
+            lookup_result named = lookup_unqualified(
+                tokens.identifier(written.token()), lookup_filter::any);
+            entity_index t = named.entity;
+            if (t && !named.ambiguous &&
+                (entity_table[t].kind == entity_kind::class_type ||
+                 entity_table[t].kind == entity_kind::enumeration ||
+                 entity_table[t].kind == entity_kind::typedef_name)) {
+                used(written.token(), t);
+                out.type = entity_table[t].type;
+                if (entity_table[t].kind != entity_kind::typedef_name)
+                    out.type =
+                        qualified_type::make(out.type.unqualified(), cv_none);
+                return analysis_result::well_formed;
+            }
+        }
         if (!written.is(syntax_kind::type_id))
             return not_supported_because(
                 at, "temp.arg",
@@ -1205,6 +1222,19 @@ analysis_result semantic_analysis::template_argument_for(
                     type_kind::placeholder &&
                 (is_integral(to) ||
                  type_table[to.unqualified()].kind == type_kind::enumeration);
+            /* [temp.arg.nontype]/2, [expr.const]/10: an integral
+               conversion of a value-dependent name (an int parameter as a
+               std::size_t one's argument) is made and checked for
+               narrowing with the instantiation's value */
+            qualified_type from = entity_table[named].type;
+            /* (not in a function parameter's type or a specialization's
+               arguments, which deduction matches against: [temp.deduct.type]
+               /17's types shall not differ there, which it does not
+               check) */
+            deferred = deferred ||
+                       (is_integral(from) && is_integral(to) &&
+                        fundamental_of(to) != fundamental_type::bool_ &&
+                        !parameter_specifiers && !declaring_specializations);
             /* (a class parameter's argument is converted from another
                type, checked below: value-dependent) */
             bool converted =
@@ -1451,8 +1481,8 @@ analysis_result semantic_analysis::template_argument_for(
  * temporary object, a string literal object, the result of a typeid
  * expression, a predefined __func__ variable, or a subobject of one of the
  * above."  Here &id or id naming a variable of namespace scope (a function,
- * an array decaying to the pointer) of exactly the type referred to, or
- * nullptr: the argument's value is the entity (0 for a null pointer).
+ * an array decaying to the pointer) of a type reference-compatible with the
+ * one referred to, or nullptr: the argument's value is the entity (0 for a null pointer).
  */
 analysis_result semantic_analysis::address_argument(SyntaxRef at,
                                                     qualified_type to,
@@ -1537,15 +1567,36 @@ analysis_result semantic_analysis::address_argument(SyntaxRef at,
                                      "an address argument not a plain "
                                      "namespace-scope or static member "
                                      "object or function");
-    const struct type &xr = type_table[x.type.unqualified()];
+    /* [expr.const]/10: a converted constant expression allows
+       qualification and function pointer conversions, and a reference
+       binding directly: the type referred to is reference-compatible
+       ([dcl.init.ref]/4) with the object's, an array's element's for a
+       pointer it decays to */
+    /* clang's "builtin functions must be directly called" [impl.clang] */
+    if (x.kind == entity_kind::function && operand.is_token() &&
+        operand.is_identifier() &&
+        builtin_spelled(tokens.identifier(operand.token())))
+        return not_supported_because(at, "temp.arg.nontype",
+                                     "the address of a builtin function");
+    /* (before C++11 only the parameter's own type: clang's later rules
+       for an object of internal linkage are not checked) */
+    bool converting =
+        tokens.files.behavior.edition >= standard_edition::cplusplus_11;
+    const struct type xr = type_table[x.type.unqualified()];
+    auto fits = [&](qualified_type wanted, qualified_type given) {
+        if (wanted == given)
+            return true;
+        return converting && reference_compatible(wanted, given);
+    };
     bool same = false;
     if (reference || address_of)
-        same = r.operand == x.type && xr.kind != type_kind::lvalue_reference &&
-               xr.kind != type_kind::rvalue_reference;
+        same = xr.kind != type_kind::lvalue_reference &&
+               xr.kind != type_kind::rvalue_reference &&
+               fits(r.operand, x.type);
     else if (xr.kind == type_kind::array)
-        same = r.operand == xr.operand;
+        same = fits(r.operand, xr.operand);
     else if (xr.kind == type_kind::function)
-        same = r.operand == x.type;
+        same = fits(r.operand, x.type);
     if (!same)
         return not_supported_because(
             at, "temp.arg.nontype",
@@ -1680,7 +1731,12 @@ analysis_result semantic_analysis::template_template_argument(
     SyntaxElement name = written;
     SyntaxRef qualifier = 0;
     if (name.is(syntax_kind::type_id)) {
-        if (name.size() != 1 || !name[0].is(syntax_kind::type_specifier_seq))
+        /* (a pack expansion's pattern, TT...: the type-id ends in the
+           ellipsis) */
+        bool expansion =
+            name.size() == 2 && name[1].is(preprocessing_op_or_punc::ELLIPSIS);
+        if ((name.size() != 1 && !expansion) ||
+            !name[0].is(syntax_kind::type_specifier_seq))
             return not_supported_because(
                 at, "temp.arg.template",
                 "a template template argument that is not a plain type name");
@@ -1845,6 +1901,12 @@ analysis_result semantic_analysis::default_template_arguments(
                                             template_lexical_outer(ft));
         current_scope = scope;
         lookup_horizon = ft.declaration.first_token();
+        /* ([temp.param]/10: a later redeclaration may have given it,
+           after names the first declaration did not see) */
+        token_index given =
+            template_parameter_nodes[ft.first_parameter + i].first_token();
+        if (given > lookup_horizon)
+            lookup_horizon = given;
         template_argument a;
         analysis_result r = template_argument_for(
             at, template_index, i, form.default_argument, arguments.data(), a);

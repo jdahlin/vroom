@@ -495,9 +495,23 @@ bool parser::at_ptr_operator()
         i++;
     }
     bool any = i > 0;
-    while (at_identifier(i) &&
-           at(preprocessing_op_or_punc::COLON_COLON, i + 1)) {
-        i += 2;
+    /* its components: template_opt identifier or simple-template-id, as in
+       type_identity<T>::type::* ([expr.prim.id.qual]) */
+    for (;;) {
+        unsigned after = i;
+        if (any && at(standard_keyword::template_, after))
+            after++;
+        if (!at_identifier(after))
+            break;
+        after++;
+        if (at(preprocessing_op_or_punc::LESS, after)) {
+            after = angle_group_end(after);
+            if (!after)
+                break;
+        }
+        if (!at(preprocessing_op_or_punc::COLON_COLON, after))
+            break;
+        i = after + 1;
         any = true;
     }
     return any && at(preprocessing_op_or_punc::STAR, i);

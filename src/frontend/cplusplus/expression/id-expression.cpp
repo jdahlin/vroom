@@ -740,12 +740,19 @@ analysis_result semantic_analysis::address_parameter(token_index t,
         m.evaluation = constness::unknown;
         return analysis_result::well_formed;
     }
-    /* (an array argument's pointer is to its first element) */
-    if (declared.kind == type_kind::array && record.operand != object) {
+    /* (an array argument's pointer is to its first element, unless the
+       parameter points to the array) */
+    if (declared.kind == type_kind::array && !similar(record.operand, object)) {
         VTRY(r, operand_value(current_declaration, m));
-        return analysis_result::well_formed;
+    } else {
+        address_of_glvalue(t, m);
     }
-    address_of_glvalue(t, m);
+    /* [temp.arg.nontype]/2: the argument converted to the parameter's type
+       ([conv.qual], [conv.fctptr]) */
+    if (m.type.unqualified() != to.unqualified()) {
+        m.type = qualified_type::make(to.unqualified(), cv_none);
+        converted(m, conversion_kind::qualification_cast);
+    }
     return analysis_result::well_formed;
 }
 
@@ -1080,7 +1087,12 @@ analysis_result semantic_analysis::qualified_id(QualifiedId n,
         !entity_table[e].details().next_overload || t == overloaded_callee)
         used(t, e);
     if (entity_table[e].kind == entity_kind::enumerator) {
-        if (!accessible(e))
+        /* [namespace.udecl]/19: one a using-enum-declaration introduced
+           has its access in the naming class */
+        entity_index through = 0;
+        if (entity_table.bound_by_using(c, name))
+            through = c;
+        if (!accessible(e, through))
             return ill_formed_at_token(t,
                                        "a private or protected member's name "
                                        "can be used only by members and "

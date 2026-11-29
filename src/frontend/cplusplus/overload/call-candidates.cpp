@@ -178,14 +178,15 @@ semantic_analysis::resolve_call(SyntaxRef n,
         if (!has_scalar_parameter)
             continue;
         owned_array<SyntaxElement> clauses;
+        owned_array<uint32_t> packs;
         designation_set designations;
         VTRY(listed,
-             list_clauses(arguments[i], clauses, nullptr, &designations));
+             list_clauses(arguments[i], clauses, &packs, &designations));
         if (designations.any || clauses.size() != 1 ||
             clauses[0].is(syntax_kind::braced_init_list))
             continue;
         expression_meaning element;
-        VTRY(r, expression(clauses[0], element));
+        VTRY(r, expansion_expression(clauses[0], packs[0], element));
         early[i] = element;
     }
     /* [over.call.func]/3: an unqualified call in a non-static member

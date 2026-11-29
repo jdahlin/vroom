@@ -99,10 +99,16 @@ SyntaxRef semantic_analysis::out_of_class_nested(SyntaxRef definition,
        parts) */
     SyntaxTail parts(definition, leading_gnu_attributes(definition));
     /* (a constructor or destructor has no decl-specifier-seq) */
-    size_t at = parts.size() - 2;
-    if ((parts.size() != 3 && parts.size() != 2) ||
+    size_t count = parts.size(), at = count - 2;
+    /* ([dcl.decl]/4: a trailing requires-clause after the declarator) */
+    if (count >= 3 &&
+        parts[static_cast<uint32_t>(at)].is(syntax_kind::requires_clause)) {
+        count--;
+        at--;
+    }
+    if ((count != 3 && count != 2) ||
         parts[static_cast<uint32_t>(at)].is_token() ||
-        (parts.size() == 3 && !parts[0].is(syntax_kind::decl_specifier_seq)))
+        (count == 3 && !parts[0].is(syntax_kind::decl_specifier_seq)))
         return 0;
     DeclaratorParts d(parts[static_cast<uint32_t>(at)]);
     SyntaxElement nested = d.qualifier();
@@ -128,6 +134,57 @@ SyntaxRef semantic_analysis::out_of_class_nested(SyntaxRef definition,
     else if (name)
         *name = member.token();
     return nested.index();
+}
+
+void semantic_analysis::enum_head_text(token_index name,
+                                       owned_buffer &out) const
+{
+    token_index key = name;
+    while (key.index() &&
+           syntax_parser.keyword_of(tokens[key]) != standard_keyword::enum_)
+        key = token_index{key.index() - 1};
+    standard_keyword scope = syntax_parser.keyword_of(tokens[key + 1]);
+    if (scope == standard_keyword::class_ || scope == standard_keyword::struct_)
+        vbuffer_string_append(out.get(), "scoped");
+    for (token_index t = name + 1;; t++) {
+        if (tokens[t].kind == token_kind::end_of_file)
+            break;
+        if (tokens[t].kind == token_kind::operator_or_punctuator) {
+            preprocessing_op_or_punc op =
+                preprocessing_op_or_punc_primary(tokens[t].op_or_punc);
+            if (op == preprocessing_op_or_punc::LEFT_BRACE ||
+                op == preprocessing_op_or_punc::SEMICOLON)
+                break;
+        }
+        vbuffer_string_append(out.get(), " ");
+        tokens.spelling(t, out.get());
+    }
+}
+
+/* [dcl.enum]/3, [temp.mem.enum]/1: a definition's enum-key and enum-base
+   are its declaration's (here: written the same) */
+bool semantic_analysis::declares_member_enum(SyntaxRef class_definition,
+                                             token_index name) const
+{
+    owned_buffer defined;
+    enum_head_text(name, defined);
+    for (token_index t = class_definition.first_token();
+         t < class_definition.end_token(); t++) {
+        if (tokens[t].kind != token_kind::identifier ||
+            tokens.identifier(t) != tokens.identifier(name))
+            continue;
+        standard_keyword before = syntax_parser.keyword_of(tokens[t - 1]);
+        if (before == standard_keyword::class_ ||
+            before == standard_keyword::struct_)
+            before = syntax_parser.keyword_of(tokens[t - 2]);
+        if (before != standard_keyword::enum_)
+            continue;
+        owned_buffer declared;
+        enum_head_text(t, declared);
+        return declared.size() == defined.size() &&
+               !memcmp(declared.data(), defined.data(), declared.size());
+    }
+    return false;
 }
 
 /* a function-definition of a member of a member class of a class template
@@ -190,15 +247,42 @@ analysis_result semantic_analysis::member_definition_of_template(
 {
     entity_index outer = current_scope;
     owned_array<SyntaxRef> parameters;
-    VTRY(r, template_head_parameters(n, parameters, true, true, true, true));
+    /* [class.access]/6: the template-head of a member's definition has the
+       member's access too; of C::T<...>::m, at least that of C */
+    entity_index head_access = access_class;
+    if (definition.is(syntax_kind::function_definition)) {
+        SyntaxRef qualified = out_of_class_nested(definition);
+        if (qualified && qualified.size() == 4 &&
+            qualified[0].is_identifier()) {
+            lookup_result first_part = lookup_unqualified(
+                tokens.identifier(qualified[0].token()), lookup_filter::any);
+            if (first_part.entity &&
+                entity_table[first_part.entity].kind == entity_kind::class_type)
+                head_access = first_part.entity;
+        }
+    }
+    analysis_result r = analysis_result::well_formed;
+    {
+        scoped_value<entity_index> access(access_class, head_access);
+        VTRY_SET(
+            r, template_head_parameters(n, parameters, true, true, true, true));
+    }
     /* [temp.static]/1: a static data member's definition is a
        simple-declaration */
     bool variable = definition.is(syntax_kind::simple_declaration);
     SyntaxRef class_member = 0;
+    /* [temp.mem.enum]/1: or a member enumeration's definition */
+    SyntaxRef enum_nested = 0;
+    token_index enum_name = 0;
     if (variable) {
         SyntaxRef only = sole_decl_specifier(definition);
         if (only && only.is(syntax_kind::class_specifier))
             class_member = only;
+        enum_nested = out_of_class_member_enum(only, &enum_name);
+        if (enum_nested && inner)
+            return not_supported_because(n, "temp.mem",
+                                         "a member enumeration of a member "
+                                         "class template defined outside");
     }
     SyntaxTail parts(definition, leading_gnu_attributes(definition));
     /* (a constructor or destructor has no decl-specifier-seq) */
@@ -229,7 +313,10 @@ analysis_result semantic_analysis::member_definition_of_template(
     }
     SyntaxRef id = 0;
     token_index class_member_name = 0;
-    if (class_member) {
+    if (enum_nested) {
+        id = SyntaxElement(enum_nested)[SyntaxElement(enum_nested).size() - 2]
+                 .index();
+    } else if (class_member) {
         id = out_of_class_class_member(class_member, &class_member_name,
                                        static_cast<bool>(inner));
     } else if (variable) {
@@ -248,8 +335,10 @@ analysis_result semantic_analysis::member_definition_of_template(
     lookup_result x;
     entity_index named = 0;
     entity_index owner_cls = 0;
-    if (!class_member && !variable) {
-        SyntaxRef nested = out_of_class_nested(definition);
+    if (!class_member && (!variable || enum_nested)) {
+        SyntaxRef nested = enum_nested;
+        if (!enum_nested)
+            nested = out_of_class_nested(definition);
         if (nested && nested.size() == 4 && nested[0].is_identifier() &&
             nested[2].is(syntax_kind::simple_template_id)) {
             lookup_result q = lookup_unqualified(
@@ -309,7 +398,7 @@ analysis_result semantic_analysis::member_definition_of_template(
        declaration in the class" ([dcl.stc]/1: the storage class specifier
        is not part of a definition outside the class): clang, "'static'
        can only be specified inside the class definition" */
-    if (variable && !class_member && definition.size() &&
+    if (variable && !class_member && !enum_nested && definition.size() &&
         definition[0].is(syntax_kind::decl_specifier_seq)) {
         for (auto sp : definition[0].elements())
             if (sp.is(standard_keyword::static_))
@@ -320,8 +409,11 @@ analysis_result semantic_analysis::member_definition_of_template(
     }
     uint32_t index = 0, first = 0;
     entity_index scope = 0;
-    VTRY_SET(r, template_parameter_scope(n, parameters, outer, 0, index, scope,
-                                         first));
+    {
+        scoped_value<entity_index> access(access_class, head_access);
+        VTRY_SET(r, template_parameter_scope(n, parameters, outer, 0, index,
+                                             scope, first));
+    }
     /* the template-id's arguments in terms of the parameters; what they
        record for claims is the template's */
     owned_array<template_argument> arguments;
@@ -344,7 +436,9 @@ analysis_result semantic_analysis::member_definition_of_template(
     if (r != analysis_result::well_formed)
         return r;
     token_index after_declarator_id = 0;
-    if (class_member) {
+    if (enum_nested) {
+        after_declarator_id = enum_name + 1;
+    } else if (class_member) {
         after_declarator_id = class_member_name + 1;
     } else if (variable) {
         after_declarator_id = definition[1].end_token();
@@ -384,6 +478,11 @@ analysis_result semantic_analysis::member_definition_of_template(
         return not_supported_because(
             n, "basic.lookup.qual",
             "renamed class template parameters used in a member definition");
+    if (enum_nested && !declares_member_enum(of.definition, enum_name))
+        return not_supported_because(
+            n, "dcl.enum",
+            "a member enumeration defined with another enum-key or "
+            "enum-base than declared");
     if (!variable && !inner && of.definition.is(syntax_kind::class_specifier)) {
         /* [temp.mem]/1: "A member template of a class template that is
            defined outside of its class template definition shall be
@@ -716,6 +815,11 @@ analysis_result semantic_analysis::define_template_member(uint32_t member,
     declaration_access = 0;
     instantiating = 0;
     class_instantiating = 0;
+    /* [class.access]/6: the whole definition, its return type and
+       qualified declarator-id too, has the access of the class whose member
+       it defines (declarator_access_class does not follow a
+       simple-template-id) */
+    scoped_value<entity_index> member_access(access_class, x.specialization);
     analysis_result r = analysis_result::well_formed;
     if (member_variable_template) {
         /* [temp.static]/1: the member variable template of this
@@ -733,8 +837,15 @@ analysis_result semantic_analysis::define_template_member(uint32_t member,
         /* [temp.inst]/4: a member nobody uses is not instantiated: what
            this definition's body needs waits for its function's use */
         defer_next_body_needs = true;
+        /* (a constructor's or destructor's also where the definition
+           comes after the specialization, record_template_member) */
+        bool special = false;
+        token_index declared_name = member_definition_name(o);
+        if (declared_name && x.specialization)
+            special = tokens.identifier(declared_name) ==
+                      entity_table[x.specialization].name;
         bool defer_unneeded =
-            recorded && x.specialization &&
+            (recorded || special) && x.specialization &&
             entity_table[x.specialization].details().explicitly_instantiated !=
                 instantiation_kind::definition;
         skip_unneeded_member_body = defer_unneeded;
@@ -760,7 +871,14 @@ analysis_result semantic_analysis::define_template_member(uint32_t member,
     if (r == analysis_result::well_formed && variable) {
         SyntaxRef only = sole_decl_specifier(o.definition);
         token_index class_name = 0;
-        if (out_of_class_class_member(only, &class_name)) {
+        if (out_of_class_member_enum(only, &class_name)) {
+            entity_index me = entity_table.find(x.specialization,
+                                                tokens.identifier(class_name));
+            if (me && entity_table[me].kind == entity_kind::enumeration &&
+                entity_table[me].defined)
+                return r;
+            r = analysis_result::unsupported;
+        } else if (out_of_class_class_member(only, &class_name)) {
             entity_index mc = entity_table.find(x.specialization,
                                                 tokens.identifier(class_name));
             if (mc && entity_table[mc].kind == entity_kind::class_type &&
@@ -1142,8 +1260,7 @@ analysis_result semantic_analysis::define_member_template_of(
        class encloses c (A::B::f) */
     template_member_scope = current_scope;
     if (template_head_parameters(inner, parameters, true, true, true, true) !=
-            analysis_result::well_formed ||
-        head_constraint(inner) || trailing_constraint(inner)) {
+        analysis_result::well_formed) {
         leave_instantiation(context);
         return member_definition_unsupported(declaration, recorded,
                                              refusals_before);
@@ -1232,7 +1349,12 @@ analysis_result semantic_analysis::define_member_template_of(
         if (old.enclosing != c || old.member_cv != cv ||
             old.constexpr_ != s.constexpr_)
             continue;
-        if (equivalent_template(f, inner, first, count, type, true)) {
+        /* (one with a requires-clause is matched by it too, never by the
+           signature alone) */
+        if (!head_constraint(f.declaration) && !head_constraint(inner) &&
+            !trailing_constraint(f.declaration) &&
+            !trailing_constraint(inner) &&
+            equivalent_template(f, inner, first, count, type, true)) {
             alike = g;
             alike_count++;
         }
@@ -1273,7 +1395,13 @@ analysis_result semantic_analysis::define_member_template_of(
             return analysis_result::well_formed;
         }
         function_template &record = function_templates[g];
-        record.declaration = declaration;
+        /* [temp.mem]/1, [temp.constr.decl]/3: the member template's
+           associated constraints are its own template-head's, not those of
+           an enclosing template's head */
+        if (head_constraint(declaration) || head_constraint(inner))
+            record.declaration = inner;
+        else
+            record.declaration = declaration;
         record.definition = definition;
         /* the outer template-head's renamed parameters, bound again in
            each specialization's scope (record_instantiation) */
