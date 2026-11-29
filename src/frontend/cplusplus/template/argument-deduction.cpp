@@ -183,6 +183,13 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                         deduction_unknowns++;
                         return false;
                     }
+                /* (A's template with more parameters, the others
+                   defaulted, may match too, [temp.arg.template]/4: not
+                   analysed, so no claim that deduction fails) */
+                if (x.parameter_count < y.parameter_count) {
+                    deduction_unknowns++;
+                    return false;
+                }
                 if (x.parameter_count != y.parameter_count ||
                     !same_template_parameters(x.first_parameter,
                                               y.first_parameter,
@@ -637,6 +644,13 @@ static bool deduction_may_succeed(const types &table, qualified_type p,
                 (pointee == type_kind::template_parameter && pr.operand.cv()))
                 return false;
         }
+        /* (a T** never matches a pointer to a class or function: no
+           conversion adds a level of pointer) */
+        if ((k == type_kind::class_type || k == type_kind::function ||
+             k == type_kind::dependent) &&
+            pr.kind == type_kind::pointer &&
+            table[pr.operand.unqualified()].kind == type_kind::pointer)
+            return false;
         /* (a T* that does not deduce from a class or function pointer: a T
            deduced otherwise elsewhere, no base to try) */
         if ((k == type_kind::class_type || k == type_kind::function) &&
@@ -764,8 +778,7 @@ int semantic_analysis::deduce_from_base(qualified_type p, qualified_type a,
         ar.kind == type_kind::enumeration || ar.kind == type_kind::pointer ||
         ar.kind == type_kind::pointer_to_member || is_vector_kind(ar.kind))
         return 0;
-    if (ar.kind != type_kind::class_type ||
-        template_template_parameter(specialized_template(pr.entity)))
+    if (ar.kind != type_kind::class_type)
         return -1;
     /* (a class declared and not defined is no derived class here; a
        specialization's bases are known once it is complete,
@@ -1339,24 +1352,35 @@ analysis_result semantic_analysis::deduce_from_function_type(
         set.append(false);
     }
     /* [temp.deduct]/2: the explicit template arguments first */
-    if (explicit_arguments) {
-        if (explicit_arguments->size() > ft.parameter_count)
-            return not_supported_because(
-                at, "temp.arg.explicit",
-                "more explicit template arguments than template parameters");
-        for (size_t i = 0; i < explicit_arguments->size(); i++) {
-            if ((*explicit_arguments)[i].kind ==
-                template_argument::kind_t::pack)
-                return not_supported_because(at, "temp.deduct.funcaddr",
-                                             "an explicit pack argument when "
-                                             "deducing from a function type");
-            values[i] = (*explicit_arguments)[i];
-            set[i] = true;
-        }
+    /* (a trailing parameter pack: the arguments from its position on are
+       its elements, [temp.variadic]/4) */
+    uint32_t trailing = ft.parameter_count;
+    if (ft.parameter_count &&
+        template_parameter_is_pack(ft.first_parameter + ft.parameter_count - 1))
+        trailing = ft.parameter_count - 1;
+    size_t written = 0;
+    if (explicit_arguments)
+        written = explicit_arguments->size();
+    if (written > ft.parameter_count && trailing == ft.parameter_count)
+        return not_supported_because(
+            at, "temp.arg.explicit",
+            "more explicit template arguments than template parameters");
+    for (size_t i = 0; i < written; i++)
+        if ((*explicit_arguments)[i].kind == template_argument::kind_t::pack)
+            return not_supported_because(at, "temp.deduct.funcaddr",
+                                         "an explicit pack argument when "
+                                         "deducing from a function type");
+    for (size_t i = 0; i < written && i < trailing; i++) {
+        values[i] = (*explicit_arguments)[i];
+        set[i] = true;
+    }
+    if (written > trailing) {
+        values[trailing] = make_pack(&(*explicit_arguments)[trailing],
+                                     static_cast<uint32_t>(written - trailing));
+        set[trailing] = true;
     }
     uint32_t unknowns = deduction_unknowns;
-    bool all_explicit =
-        explicit_arguments && explicit_arguments->size() == ft.parameter_count;
+    bool all_explicit = explicit_arguments && written >= ft.parameter_count;
     if (all_explicit) {
         /* nothing left to deduce: the caller compares the
            specialization's type with the target's */
@@ -1374,6 +1398,13 @@ analysis_result semantic_analysis::deduce_from_function_type(
                 "a target type not matching with explicit template arguments");
         failed = true;
         return analysis_result::well_formed;
+    }
+    /* [temp.arg.explicit]/4: a trailing pack not otherwise deduced is
+       empty, where the others were written */
+    if (trailing < ft.parameter_count && !set[trailing] &&
+        written == trailing) {
+        values[trailing] = make_pack(nullptr, 0);
+        set[trailing] = true;
     }
     for (uint32_t i = 0; i < ft.parameter_count; i++)
         if (template_parameter_is_pack(ft.first_parameter + i) && !set[i])

@@ -799,6 +799,91 @@ bool semantic_analysis::constraint_type(entity_index t, SyntaxElement written,
                                                                      type);
 }
 
+/*
+ * For constraint_type_in: the names written there that the specialization
+ * has bound, given their types in the template's terms again, saved to be
+ * restored: an enclosing template's type parameter a stand-in parameter,
+ * and a member alias-declaration of the class the type its type-id names
+ * with those (using init_type = typename Traits<P>::init_type;), which is
+ * what is mangled ([impl.clang]).
+ */
+void semantic_analysis::constraint_rebind(entity_index t, SyntaxElement written,
+                                          unsigned depth,
+                                          owned_array<entity_index> &rebound,
+                                          owned_array<entity> &saved)
+{
+    for (token_index k = written.first_token(); k < written.end_token(); k++) {
+        /* (a name after :: is looked up in its qualifier's) */
+        if (!tokens.identifier(k) ||
+            (k != written.first_token() &&
+             is_operator(tokens[k - 1], preprocessing_op_or_punc::COLON_COLON)))
+            continue;
+        entity_index pe = constraint_parameter(t, k);
+        if (pe && (constraint_parameter_is_own(t, pe) ||
+                   type_table[entity_table[pe].type.unqualified()].kind !=
+                       type_kind::template_parameter))
+            continue;
+        entity_index bound =
+            lookup_unqualified(tokens.identifier(k), lookup_filter::any).entity;
+        if (!bound || entity_table[bound].kind != entity_kind::typedef_name)
+            continue;
+        bool done = false;
+        for (entity_index already : rebound)
+            done |= already == bound;
+        if (done)
+            continue;
+        qualified_type type;
+        if (pe) {
+            outer_parameter stand;
+            for (const outer_parameter &o : outer_parameters)
+                if (o.parameter == pe)
+                    stand = o;
+            if (!stand.parameter) {
+                stand.parameter = pe;
+                stand.stand_in =
+                    entity_table.make(entity_kind::typedef_name, 0, 0);
+                entity_table[stand.stand_in].value = entity_table[pe].value;
+                stand.type = type_table.of_entity(type_kind::template_parameter,
+                                                  stand.stand_in);
+                outer_parameters.append(stand);
+            }
+            type = qualified_type::make(stand.type, cv_none);
+        } else {
+            const entity &x = entity_table[bound];
+            if (depth > 8 || !x.first_declaration || !x.enclosing ||
+                entity_table[x.enclosing].kind != entity_kind::class_type ||
+                !entity_table[x.enclosing].instantiation)
+                continue;
+            SyntaxRef declaration =
+                entity_table.declaration(x.first_declaration).node;
+            SyntaxElement aliased;
+            for (uint32_t i = 0; i + 1 < declaration.size(); i++)
+                if (declaration[i].is(preprocessing_op_or_punc::EQUAL))
+                    aliased = declaration[i + 1];
+            if (!aliased)
+                continue;
+            size_t before = rebound.size();
+            constraint_rebind(t, aliased, depth + 1, rebound, saved);
+            /* (one that names nothing of the class template's stays) */
+            /* (one that names nothing of the class template's stays; a
+               declarator's is not analysed here) */
+            if (rebound.size() == before ||
+                !aliased.is(syntax_kind::defining_type_id) ||
+                aliased.size() != 1)
+                continue;
+            specified spelled;
+            if (decl_specifier_seq(aliased[0], spelled, false) !=
+                    analysis_result::well_formed ||
+                !spelled.has_type)
+                continue;
+            type = spelled.type;
+        }
+        rebound.append(bound);
+        saved.append(entity_table[bound]);
+        entity_table[bound].type = type;
+    }
+}
+
 bool semantic_analysis::constraint_type_in(entity_index t,
                                            SyntaxElement written,
                                            qualified_type &type)
@@ -818,32 +903,7 @@ bool semantic_analysis::constraint_type_in(entity_index t,
        its argument: back to a parameter, which is what is mangled */
     owned_array<entity_index> rebound;
     owned_array<entity> saved;
-    for (token_index k = written.first_token(); k < written.end_token(); k++) {
-        entity_index pe = constraint_parameter(t, k);
-        if (!pe || constraint_parameter_is_own(t, pe) ||
-            type_table[entity_table[pe].type.unqualified()].kind !=
-                type_kind::template_parameter)
-            continue;
-        entity_index bound =
-            lookup_unqualified(tokens.identifier(k), lookup_filter::any).entity;
-        if (!bound || entity_table[bound].kind != entity_kind::typedef_name)
-            continue;
-        outer_parameter stand;
-        for (const outer_parameter &o : outer_parameters)
-            if (o.parameter == pe)
-                stand = o;
-        if (!stand.parameter) {
-            stand.parameter = pe;
-            stand.stand_in = entity_table.make(entity_kind::typedef_name, 0, 0);
-            entity_table[stand.stand_in].value = entity_table[pe].value;
-            stand.type = type_table.of_entity(type_kind::template_parameter,
-                                              stand.stand_in);
-            outer_parameters.append(stand);
-        }
-        rebound.append(bound);
-        saved.append(entity_table[bound]);
-        entity_table[bound].type = qualified_type::make(stand.type, cv_none);
-    }
+    constraint_rebind(t, written, 0, rebound, saved);
     analysis_result r = analysis_result::well_formed;
     {
         /* (A...: the expansion of the pattern's type) */
@@ -1063,6 +1123,11 @@ entity_index semantic_analysis::constraint_class_template(entity_index scope,
 {
     entity_index e = constraint_name(scope, i);
     if (e && class_template_of(e))
+        return e;
+    /* a member alias template of the class: an <unresolved-qualifier-level>
+       the same way (sr 1AIT_E ...) */
+    if (e && alias_template_of(e) &&
+        entity_table[entity_table[e].enclosing].kind == entity_kind::class_type)
         return e;
     return 0;
 }

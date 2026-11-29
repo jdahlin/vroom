@@ -1058,9 +1058,13 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
         for (entity_index f = first_member_entity;
              f.index() < entity_table.size(); f++) {
             entity &member = entity_table[f];
+            /* [dcl.spec.auto]/12: a deduced return type is deduced when
+               the definition is instantiated, which a use of the member
+               asks for (deduce_member_body_now); with an incomplete
+               argument the body cannot be analysed before that */
             if (member.kind != entity_kind::function ||
                 member.enclosing != owner || member.virtual_ ||
-                (!awaits_member_class &&
+                (!awaits_member_class && !incomplete_argument &&
                  contains_placeholder(
                      type_table[member.type.unqualified()].operand)) ||
                 !declared_by(f, body))
@@ -1378,8 +1382,7 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
     bool declarable = is_namespace(target) ||
                       (entity_table[target].kind == entity_kind::block_scope &&
                        !entity_table[target].parameter_scope);
-    if (!declarable &&
-        (sole || entity_table[target].kind != entity_kind::class_type))
+    if (!declarable && sole)
         return not_supported_because(n, "basic.scope.pdecl",
                                      "an elaborated class declaration in a "
                                      "scope that cannot declare it");
