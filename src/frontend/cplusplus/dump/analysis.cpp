@@ -425,6 +425,9 @@ static void dump_symbols(const semantic_analysis &analysis,
             defined = "defined";
         if (explicit_ == instantiation_kind::declaration)
             defined = "declared";
+        /* [dcl.fct.def.delete]: no code, so no symbol of its own */
+        if (e.deleted)
+            defined = "declared";
         vbuffer_format_append(out, "\t%s\t%s\n", defined, linkage);
     }
 }
