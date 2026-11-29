@@ -242,7 +242,26 @@ analysis_result semantic_analysis::member_definition_of_template(
 {
     entity_index outer = current_scope;
     owned_array<SyntaxRef> parameters;
-    VTRY(r, template_head_parameters(n, parameters, true, true, true, true));
+    /* [class.access]/6: the template-head of a member's definition has the
+       member's access too; of C::T<...>::m, at least that of C */
+    entity_index head_access = access_class;
+    if (definition.is(syntax_kind::function_definition)) {
+        SyntaxRef qualified = out_of_class_nested(definition);
+        if (qualified && qualified.size() == 4 &&
+            qualified[0].is_identifier()) {
+            lookup_result first_part = lookup_unqualified(
+                tokens.identifier(qualified[0].token()), lookup_filter::any);
+            if (first_part.entity &&
+                entity_table[first_part.entity].kind == entity_kind::class_type)
+                head_access = first_part.entity;
+        }
+    }
+    analysis_result r = analysis_result::well_formed;
+    {
+        scoped_value<entity_index> access(access_class, head_access);
+        VTRY_SET(
+            r, template_head_parameters(n, parameters, true, true, true, true));
+    }
     /* [temp.static]/1: a static data member's definition is a
        simple-declaration */
     bool variable = definition.is(syntax_kind::simple_declaration);
@@ -385,8 +404,11 @@ analysis_result semantic_analysis::member_definition_of_template(
     }
     uint32_t index = 0, first = 0;
     entity_index scope = 0;
-    VTRY_SET(r, template_parameter_scope(n, parameters, outer, 0, index, scope,
-                                         first));
+    {
+        scoped_value<entity_index> access(access_class, head_access);
+        VTRY_SET(r, template_parameter_scope(n, parameters, outer, 0, index,
+                                             scope, first));
+    }
     /* the template-id's arguments in terms of the parameters; what they
        record for claims is the template's */
     owned_array<template_argument> arguments;
