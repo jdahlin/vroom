@@ -1,0 +1,29 @@
+From 591d7682c1bfb6666ad676dd48bb0c8c9b9770ce Mon Sep 17 00:00:00 2001
+From: Johan Dahlin <jdahlin@gmail.com>
+Date: Sat, 28 Nov 2026 22:41:00 +0100
+Subject: [PATCH] server/worker: no return after an endless loop
+
+The return NULL was unreachable; the macro kept -Wunreachable-code-return
+quiet, nullptr does not.  Needed before modernize-use-nullptr.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/server/worker.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/server/worker.cpp b/src/server/worker.cpp
+index 961d4dee0..c2eae9a1c 100644
+--- a/src/server/worker.cpp
++++ b/src/server/worker.cpp
+@@ -110,7 +110,7 @@ VPRIV void *vccd_worker_main(void *arg)
+     for (;;)
+         vccd_worker_connection_serve(
+             w, vccd_queue_pop()); /* (counts itself in vccd_active_count) */
+-    return NULL;
++    /* not reached: the loop above never ends */
+ }
+ 
+ /* --shared-pool: one job per accepted socket (spawned by the accept thread
+-- 
+2.53.0
+

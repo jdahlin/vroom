@@ -841,6 +841,46 @@ bool semantic_analysis::qualified_or_qualifier(token_index t, token_index first,
 }
 
 /*
+ * [dcl.enum]/1: "Its name becomes an enum-name within its scope", also of
+ * an enum-specifier analysis gave up in before it declared the
+ * enumeration (at its enum-base): the name is held, so that a lookup of it
+ * does not find an enumeration of an enclosing scope, and one an
+ * opaque-enum-declaration declared before has enumerators not known (no
+ * underlying type, as enum_specifier leaves a definition it gave up in).
+ */
+void semantic_analysis::hold_enum_name(SyntaxRef declaration)
+{
+    if (!declaration.is(syntax_kind::simple_declaration))
+        return;
+    for (SyntaxElement part : declaration.elements()) {
+        if (!part.is(syntax_kind::decl_specifier_seq))
+            continue;
+        for (SyntaxElement spec : part.elements()) {
+            if (!spec.is(syntax_kind::enum_specifier) || !spec.size() ||
+                !spec[0].is(syntax_kind::enum_head))
+                continue;
+            for (SyntaxElement c : spec[0].elements()) {
+                if (!c.is_identifier())
+                    continue;
+                uint32_t name = tokens.identifier(c.token());
+                entity_index found = entity_table.find(current_scope, name);
+                if (!found) {
+                    entity_index e = entity_table.make(entity_kind::none, name,
+                                                       current_scope);
+                    entity_table.bind(current_scope, name, e);
+                    note_held(e);
+                } else if (entity_table[found].kind ==
+                               entity_kind::enumeration &&
+                           !entity_table[found].defined) {
+                    entity_table[found].set(&entity_details::underlying,
+                                            fundamental_type::none);
+                }
+            }
+        }
+    }
+}
+
+/*
  * A declaration not analysed (unsupported or not parsed) still declares
  * its names, and a later declaration of one of them is a redeclaration whose
  * meaning depends on this one ([basic.link]/11, [dcl.stc]/6 ...): the names
@@ -879,13 +919,34 @@ void semantic_analysis::hold_names(SyntaxRef declaration)
         }
         return;
     }
+    /* [temp.expl.spec]/1: an explicit specialization of a member of a
+       specialization (B<0>::v) that was not analysed leaves that member
+       not known: the class template is held, so that no later use takes
+       the primary template's member for it */
+    auto hold_specialized_class = [&](SyntaxElement d) {
+        if (!declaration.is(syntax_kind::explicit_specialization))
+            return;
+        SyntaxElement id = DeclaratorParts(d).id;
+        if (!id || id.is_token())
+            return;
+        token_index first = id.first_token();
+        token_index next = first;
+        next++;
+        if (tokens[first].kind == token_kind::identifier &&
+            next < id.end_token() &&
+            is_operator(tokens[next], preprocessing_op_or_punc::LESS))
+            ids.append(first);
+    };
     /* the declarator-ids of a simple-declaration or function-definition */
     auto declarator_ids = [&](SyntaxRef d) {
         for (auto c : d.elements()) {
             if (c.init_declarators()) {
                 for (auto i : c.elements()) {
                     name_operator_declarator(i);
-                    ids.append(declarator_id(i));
+                    token_index id = declarator_id(i);
+                    ids.append(id);
+                    if (!id)
+                        hold_specialized_class(i);
                 }
             } else if (c.identifier_list()) {
                 /* [dcl.struct.bind]/1: a structured binding declaration's
@@ -895,7 +956,10 @@ void semantic_analysis::hold_names(SyntaxRef declaration)
                         ids.append(i.token());
             } else {
                 name_operator_declarator(c);
-                ids.append(declarator_id(c));
+                token_index id = declarator_id(c);
+                ids.append(id);
+                if (!id)
+                    hold_specialized_class(c);
             }
         }
     };
@@ -921,7 +985,9 @@ void semantic_analysis::hold_names(SyntaxRef declaration)
        declarator-id is what it declares, not the names its return type
        uses (size_t) */
     bool template_head_declares = false;
-    if (!by_declarator && declaration.is(syntax_kind::template_declaration)) {
+    bool headed = declaration.is(syntax_kind::template_declaration,
+                                 syntax_kind::explicit_specialization);
+    if (!by_declarator && headed) {
         SyntaxRef last = declaration;
         bool heads_parsed = true;
         while (
@@ -939,11 +1005,12 @@ void semantic_analysis::hold_names(SyntaxRef declaration)
             template_head_declares = true;
         }
     }
-    /* a template of a function or of declarators: what its declarator-ids
-       name (below), not the types its declaration names (an explicit
-       specialization's name is a template-id: all its names held) */
-    if (!by_declarator && declaration.is(syntax_kind::template_declaration) &&
-        parsed_completely(declaration))
+    /* a template or explicit specialization of a function or of
+       declarators declares what its declarator-ids name (below), not the
+       types its declaration or its template-arguments name
+       ([temp.expl.spec]/1): of C<A>::f nothing in this scope, of f<A> the
+       template's name */
+    if (!by_declarator && headed && parsed_completely(declaration))
         by_declarator = declares_by_declarator(declaration);
     /* A parsed class template specialization declares its class-head name;
        its template arguments and base clause name existing entities. */
@@ -1235,7 +1302,7 @@ void semantic_analysis::hold_names(SyntaxRef declaration)
     } else if (declaration.is(syntax_kind::condition)) {
         if (declaration.size() > 1)
             ids.append(declarator_id(declaration[1]));
-    } else if (!declaration.is(syntax_kind::template_declaration)) {
+    } else if (!headed) {
         /* (a template's: its declaration's, below) */
         declarator_ids(declaration);
     }
@@ -1258,6 +1325,7 @@ void semantic_analysis::hold_names(SyntaxRef declaration)
               inner2.is(syntax_kind::function_definition))))
             declarator_ids(inner2);
     }
+    hold_enum_name(declaration);
     for (token_index id : ids) {
         if (!id)
             continue;
@@ -1665,6 +1733,10 @@ analysis_result semantic_analysis::declarator(SyntaxRef declaration,
             current_scope = scope_before;
         else if (m.qualifier)
             current_scope = m.qualifier;
+        else if (entity_table[scope_before].kind == entity_kind::block_scope &&
+                 entity_table[scope_before].enclosing == m.namespace_qualifier)
+            /* (a friend template's: its template-parameters' scope) */
+            current_scope = scope_before;
         else
             current_scope = m.namespace_qualifier;
     } else if (auto u = id.destructor_type_id()) {

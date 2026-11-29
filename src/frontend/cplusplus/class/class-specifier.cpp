@@ -516,6 +516,31 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
        the template's scope that no name binds there */
     uint32_t specialization = class_instantiating;
     class_instantiating = 0;
+    /* [temp.inst]/2: "The implicit instantiation of a class template
+       specialization causes the implicit instantiation of the
+       declarations, but not of the definitions, of ... member classes":
+       one of a specialization an argument of which is a class still being
+       defined (CRTP's base<D, D>, whose member class holds a D), or one
+       holding an object of the specialization itself, is only declared
+       here.  The others are defined with their specialization. */
+    if (!specialization && !head_qualifier && !unnamed && outer &&
+        key != standard_keyword::union_ && entity_table[outer].instantiation &&
+        (argument_being_defined(outer) || declares_object_of(n, outer))) {
+        uint32_t member_name = tokens.identifier(head_name);
+        entity_index member = entity_table.find(outer, member_name);
+        if (!member) {
+            member = declare_class(outer, member_name, false);
+            entity_table[member].access = declaration_access;
+        }
+        if (entity_table[member].kind == entity_kind::class_type &&
+            entity_table[member].enclosing == outer &&
+            !entity_table[member].defined) {
+            deferred_member_classes.append(
+                deferred_member_class{member, n, current_declaration});
+            type = entity_table[member].type.unqualified();
+            return analysis_result::well_formed;
+        }
+    }
     token_index id = head_children[0].token();
     uint32_t name = 0;
     entity_index c = 0;
@@ -900,6 +925,7 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
             }
         }
     }
+    define_deferred_member_classes(c);
     /* [class.mem]/6: "A complete-class context of a class is a function
        body ... within the member-specification of the class": the bodies
        are analysed with the class complete */
@@ -1752,6 +1778,15 @@ semantic_analysis::member_declaration(entity_index c, MemberDeclaration m,
             declaration_access = 0;
             return r;
         },
+        [&](UsingEnumDeclaration u) {
+            /* [enum.udecl]/3: it "adds the enumerators of the named
+               enumeration as members to the scope", with the member
+               access in force */
+            declaration_access = access;
+            analysis_result r = using_enum_declaration(u, c);
+            declaration_access = 0;
+            return r;
+        },
         [&](AliasDeclaration a) {
             /* [dcl.typedef]/2: "A typedef-name can also be introduced by
                an alias-declaration", a member-declaration ([class.mem]/1) */
@@ -2313,16 +2348,6 @@ analysis_result semantic_analysis::member_declarator(
                           "thread_local is only allowed on variable "
                           "declarations and static data members",
                           "dcl.stc");
-    if (s.cxx_thread_local)
-        /* a static data member of thread storage duration: its definition
-           outside the class is not analysed */
-        return not_supported_because(declaration, "dcl.stc",
-                                     "a thread_local static data member");
-    if (s.constinit_)
-        /* [dcl.constinit]/1: on the initializing declaration of a static
-           data member, an inline one in the class */
-        return not_supported_because(declaration, "dcl.constinit",
-                                     "a constinit static data member");
     qualified_type type = s.type;
     declarator_meaning m;
     m.alignas_allowed = true;
@@ -2411,6 +2436,15 @@ analysis_result semantic_analysis::member_declarator(
     uint32_t name = tokens.identifier(m.id);
     bool is_function =
         type_table[type.unqualified()].kind == type_kind::function;
+    /* [dcl.constinit]/1: "applied only to a declaration of a variable with
+       static or thread storage duration": of members, a static data
+       member */
+    if (s.constinit_ && (is_function || !s.static_))
+        return ill_formed_at_token(m.id,
+                                   "the constinit specifier shall be applied "
+                                   "only to a declaration of a variable with "
+                                   "static or thread storage duration",
+                                   "dcl.constinit");
     if (is_function && !s.typedef_ &&
         type_table[s.type.unqualified()].kind == type_kind::function &&
         type == s.type && entity_table[c].instantiation)
@@ -2775,6 +2809,10 @@ analysis_result semantic_analysis::member_declarator(
         entity_table[e].nonstatic_member = false;
         entity_table[e].inline_ = s.inline_;
         entity_table[e].defined = s.inline_;
+        /* [basic.stc.thread]: one object per thread; [dcl.constinit]/1:
+           the definition outside the class is checked too */
+        entity_table[e].c11_thread_local = s.c11_thread_local;
+        entity_table[e].constinit_ = s.constinit_;
         entity_table[e].set(&entity_details::alignment,
                             static_cast<uint32_t>(m.aligned));
         entity_table[e].gnu_flags |= m.gnu_flags & static_member_symbol_flags;
@@ -2822,6 +2860,9 @@ analysis_result semantic_analysis::member_declarator(
                                        "a union shall not have a non-static "
                                        "data member of reference type",
                                        "class.union");
+        /* [temp.inst]/2: a member class only declared so far */
+        if (record.kind == type_kind::class_type)
+            define_deferred_member_class(record.entity);
         uint64_t size = size_of_type(type);
         if (record.kind == type_kind::class_type && !size &&
             entity_table[record.entity].kind == entity_kind::class_type &&
@@ -2866,7 +2907,9 @@ analysis_result semantic_analysis::member_declarator(
                 declaration, "class.mem",
                 "a data member whose class type is not known as a class");
         }
-        if (record.kind == type_kind::class_type && !size) {
+        bool no_bytes = record.kind == type_kind::class_type &&
+                        entity_table[record.entity].no_bytes;
+        if (record.kind == type_kind::class_type && !size && !no_bytes) {
             /* [class.mem]/15: "The type of a non-static data member shall
                not be an incomplete type"; clang drops the member and
                goes on with the class complete */
@@ -2893,7 +2936,7 @@ analysis_result semantic_analysis::member_declarator(
            member, and an array of zero elements, their extension
            (declarator_meaning warns of it), take no bytes: glibc's struct
            file_handle) */
-        if (!size && record.kind != type_kind::array)
+        if (!size && !no_bytes && record.kind != type_kind::array)
             return not_supported_because(
                 declaration, "class.mem",
                 "a data member of a type with no size");
@@ -3420,6 +3463,10 @@ semantic_analysis::static_member_initializer(SyntaxRef declarator,
                     declared_names.back().type = type;
             }
         }
+        if (entity_table[e].constinit_) {
+            VTRY(r,
+                 constant_initialized(declarator, entity_table[e].type, value));
+        }
         entity &x = entity_table[e];
         x.definition = value.node;
         x.inline_ = true;
@@ -3760,9 +3807,11 @@ analysis_result semantic_analysis::alignment_specifier(AlignmentSpecifier n,
     }
     expression_meaning e;
     VTRY(r, expression(n[2], e));
-    /* "an integral constant expression" is converted to a prvalue
-       ([expr.const]/8): a constexpr variable's value */
+    /* [expr.const]/8: "An integral constant expression is an expression of
+       integral or unscoped enumeration type, implicitly converted to a
+       prvalue": a constexpr variable's value, an enumerator's promoted */
     VTRY_SET(r, operand_value(n, e));
+    promote_enumeration(e);
     if (!is_integral(e.type) || e.category != value_category::prvalue)
         return not_supported_because(
             n, "dcl.align",

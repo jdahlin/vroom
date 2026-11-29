@@ -894,7 +894,7 @@ bool semantic_analysis::associated_namespaces(
 bool semantic_analysis::argument_dependent_lookup(
     uint32_t name, const owned_array<qualified_type> &arguments,
     owned_array<entity_index> &found, entity_index known,
-    owned_array<entity_index> *templates) const
+    owned_array<entity_index> *templates, entity_index *held_by) const
 {
     owned_array<entity_index> classes, namespaces;
     if (!associated_namespaces(arguments, classes, namespaces))
@@ -916,6 +916,8 @@ bool semantic_analysis::argument_dependent_lookup(
             /* [temp.over]/1: a function template's specializations are
                candidates too */
             if (!function_template_of(e)) {
+                if (held_by)
+                    *held_by = e;
                 /* /4.2: a class, alias or variable template's name is
                    ignored */
                 if (class_template_of(e) || alias_template_of(e) ||
@@ -923,8 +925,11 @@ bool semantic_analysis::argument_dependent_lookup(
                     continue;
                 return false;
             }
-            if (!templates)
+            if (!templates) {
+                if (held_by)
+                    *held_by = e;
                 return false;
+            }
             bool listed = false;
             for (entity_index other : *templates)
                 if (other == e)

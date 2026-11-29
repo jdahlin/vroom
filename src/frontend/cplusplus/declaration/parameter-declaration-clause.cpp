@@ -184,11 +184,12 @@ node_index parser::parameter_declaration()
        parameter it may be and what it means are the analysis's
        ([dcl.fct]/6 of C++23: the first parameter of a member function) */
     if (at(standard_keyword::this_)) {
-        /* only the first parameter of a function's declarator; in a
-           template the declaration's analysis (a redeclaration the
-           explicit object parameter conflicts with, [over.load]/2.2) is
-           not made until instantiation: a later step's */
-        if (!explicit_object || names.within_template())
+        /* only the first parameter of a function's declarator.  In a
+           template too: what is not analysed before instantiation is
+           refused then (parameter_declaration's analysis); a
+           redeclaration that conflicts ([over.load]/2.2) in a template
+           never instantiated goes unreported */
+        if (!explicit_object)
             return beyond_this_step();
         add_token();
     }
@@ -289,7 +290,12 @@ analysis_result semantic_analysis::parameter_declaration(
         return not_supported_because(
             n, "dcl.attr", "a parameter without a decl-specifier-seq");
     specified s;
-    VTRY(r, decl_specifier_seq(at(0), s, true));
+    bool outer_specifiers = parameter_specifiers;
+    parameter_specifiers = true;
+    analysis_result r = decl_specifier_seq(at(0), s, true);
+    parameter_specifiers = outer_specifiers;
+    if (r != analysis_result::well_formed)
+        return r;
     /* [dcl.type]/3: "at least one defining-type-specifier that is not a
        cv-qualifier shall appear in a complete type-specifier-seq or a
        complete decl-specifier-seq" */

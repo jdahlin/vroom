@@ -8,6 +8,12 @@
 namespace cplusplus
 {
 
+/* [temp.mem.enum]/1: a member enumeration of a class template defined
+   outside it (template<class T> enum A<T>::E : T {...};): the
+   nested-name-specifier before the enum's name (name), whose last
+   component is the simple-template-id A<T>, or 0 */
+VPRIV SyntaxRef out_of_class_member_enum(SyntaxRef only, token_index *name);
+
 /* whether a type is made of a template-parameter type, of one at position
    from or after if from is given (declared-templates.cpp) */
 VPRIV bool made_of_template_parameter(const types &table, qualified_type t,

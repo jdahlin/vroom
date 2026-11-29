@@ -152,6 +152,8 @@ analysis_result semantic_analysis::alias_template_specialization(
                          !template_parameter_is_pack(ft.first_parameter + i) ||
                          (entity_table[x.template_entity].kind !=
                               entity_kind::typedef_name &&
+                          entity_table[x.template_entity].kind !=
+                              entity_kind::template_entity &&
                           !same_non_type)) {
                     type = dependent_specialization(ft.entity, arguments);
                     return analysis_result::well_formed;

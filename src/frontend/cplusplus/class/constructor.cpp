@@ -879,6 +879,13 @@ analysis_result semantic_analysis::special_member_declarator(
                                      "a variadic constructor or destructor");
     checked_span<const qualified_type> parameters =
         type_table.parameters(type.unqualified());
+    /* [over.load]/2: constructors whose trailing requires-clauses differ
+       overload (as member_declarator's functions, whose clauses are not
+       compared) */
+    bool trailing_requires = false;
+    for (auto child : declaration.elements())
+        if (child.is(syntax_kind::requires_clause))
+            trailing_requires = true;
     special_member kind = special_member::constructor;
     if (m.destructor && constexpr_specified &&
         !tokens.files.behavior.has(language_feature::constexpr_destructors))
@@ -940,7 +947,8 @@ analysis_result semantic_analysis::special_member_declarator(
         }
         for (entity_index k = entity_table[c].details().first_constructor; k;
              k = entity_table[k].details().next_constructor)
-            if (entity_table[k].type == type)
+            if (entity_table[k].type == type && !trailing_requires &&
+                !entity_table[k].trailing_requires)
                 /* [class.mem]/5, [over.load] */
                 return ill_formed_at_token(m.id,
                                            "a member shall not be declared "
@@ -967,6 +975,7 @@ analysis_result semantic_analysis::special_member_declarator(
         entity_table.make(entity_kind::function, entity_table[c].name, c);
     entity &x = entity_table[e];
     x.type = type;
+    x.trailing_requires = trailing_requires;
     x.exceptions = resolved_exceptions(m.exceptions, type, m.gnu_flags);
     x.nonstatic_member = true;
     x.special = kind;
@@ -2774,14 +2783,17 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
         }
         if (all_dims_known)
             continue;
+        /* a flexible array member, [ext:gnu_zero_length_array]: the
+           elements of a
+           flexible or zero-length array are neither constructed nor
+           destroyed (clang's error for a class whose destruction runs
+           code) */
         const struct type &r = type_table[t.unqualified()];
-        if (r.kind == type_kind::class_type &&
-            (entity_table[r.entity].details().first_constructor ||
-             destroys(r.entity)))
+        if (r.kind == type_kind::class_type && destroys(r.entity))
             return not_supported_because(
                 n, "class.ctor",
-                "a multidimensional or zero or unknown bound array member of a "
-                "class with constructors or a destructor");
+                "a zero or unknown bound array member of a class with a "
+                "destructor");
     }
     owned_array<entity_index> classes;
     subobject_classes(c, classes);
@@ -2868,22 +2880,15 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
              move_usable = false, move_seen = false;
         for (entity_index q = sub.details().first_constructor; q;
              q = entity_table[q].details().next_constructor) {
-            /* [class.access]/1: c a friend of k may call it, where an
-               aggregate initialization of c may not (not analysed for an
-               aggregate c; any other class initializes k in its own
-               members' context) */
             /* [class.default.ctor]/1: "A default constructor for a class X
                is a constructor of class X for which each parameter that is
                not a function parameter pack has a default argument" */
             bool is_default = type_table[entity_table[q].type.unqualified()]
                                   .parameter_count ==
                               entity_table[q].details().default_arguments;
-            if (entity_table[q].access && grants(k, c) && !is_default &&
-                is_aggregate(c))
-                return not_supported_because(
-                    n, "class.friend",
-                    "a friend's access to a non-public subobject constructor "
-                    "in an aggregate");
+            /* [class.friend]/2: an implicit member of c is in c's context,
+               so a friend of k may call it; an aggregate initialization
+               of c is checked where it is ([dcl.init.aggr]/4) */
             bool allowed = !entity_table[q].access || grants(k, c);
             /* [class.protected]/1, [class.access.base]: a protected one is the
                derived class's to call for its base subobject */

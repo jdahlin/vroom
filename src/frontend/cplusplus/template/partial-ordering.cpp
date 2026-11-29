@@ -100,7 +100,9 @@ bool semantic_analysis::orderable(qualified_type t, bool packs,
                (deduce_type's TT<i>), not an expression naming parameters
                (a non-deduced context, [temp.deduct.type]/5.3) */
             auto comparable = [&](const template_argument &y) {
-                if (y.kind == template_argument::kind_t::type)
+                /* (a template: deduced or compared by its name) */
+                if (y.kind == template_argument::kind_t::type ||
+                    y.kind == template_argument::kind_t::template_name)
                     return true;
                 if (y.kind != template_argument::kind_t::value)
                     return false;
@@ -1051,13 +1053,13 @@ bool semantic_analysis::class_at_least_as_specialized(uint32_t s, uint32_t t,
                     if (is_expansion_element(e) && j + 1 == a.count &&
                         e.value != UINT32_MAX)
                         continue;
-                    if (e.kind != template_argument::kind_t::type ||
-                        !orderable(e.type, false))
+                    if (e.kind != template_argument::kind_t::template_name &&
+                        (e.kind != template_argument::kind_t::type ||
+                         !orderable(e.type, false)))
                         unknown = true;
                 }
-            } else if (a.kind == template_argument::kind_t::template_name ||
-                       (a.kind == template_argument::kind_t::type &&
-                        !orderable(a.type, false))) {
+            } else if (a.kind == template_argument::kind_t::type &&
+                       !orderable(a.type, false)) {
                 unknown = true;
             }
         }

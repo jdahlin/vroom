@@ -74,6 +74,16 @@ static int as_cfi_register_parse(as_context *a, const char **pp, const char *e,
     if (!n)
         return as_error_report(a, "expected register");
     *pp = p;
+    /* x86-64: a register's name may come without its % */
+    if (a->object->machine == EM_X86_64 &&
+        !as_char_is_digit((unsigned char)s[0])) {
+        int k = as_cfi_register_x64_parse(s, n);
+
+        if (k < 0)
+            return as_error_report(a, "invalid register name");
+        *r = (uint32_t)k;
+        return 0;
+    }
     if (as_char_is_digit((unsigned char)s[0])) {
         uint32_t v = 0;
         for (size_t i = 0; i < n; i++) {

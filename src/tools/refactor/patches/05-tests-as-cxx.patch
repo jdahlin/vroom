@@ -1,0 +1,260 @@
+From c31fdeccb22ff936f672604d5d33d02bfd751f91 Mon Sep 17 00:00:00 2001
+From: Johan Dahlin <jdahlin@gmail.com>
+Date: Sun, 29 Nov 2026 00:53:17 +0100
+Subject: [PATCH] test: compile the common unit tests and fuzz targets as C++
+
+vcc builds as C++ only; these still compiled its headers and sources as
+C, which the C++ migrations break.  void * conversions get static_cast,
+the fuzzer entry points C linkage.  common-test 8/8 (7/8 before),
+fuzz-regress passes.  Needed before the rewrites.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ bench/common-test.py                |  8 ++++++--
+ src/Makefile                        | 13 ++++++++-----
+ src/test/common/file-test.c         |  6 +++---
+ src/test/common/string-index-test.c |  6 +++---
+ src/test/fuzz/fuzz-diag.c           |  6 +++---
+ src/test/fuzz/fuzz-lex.c            | 10 +++++-----
+ src/test/fuzz/fuzz-pp.c             |  8 ++++----
+ src/test/fuzz/fuzz.h                |  2 ++
+ 8 files changed, 34 insertions(+), 25 deletions(-)
+
+diff --git a/bench/common-test.py b/bench/common-test.py
+index 127bee1a7..586837979 100755
+--- a/bench/common-test.py
++++ b/bench/common-test.py
+@@ -9,12 +9,13 @@ else cc) against -Isrc/include and common/fail.cpp, under ASan and UBSan when
+ that compiler has them, with warnings as errors, and run.  Needs only the
+ checkout (no build of vcc), so it is part of ci/premerge.sh.
+ """
++import shutil
+ import concurrent.futures, os, subprocess, sys, tempfile
+ 
+ R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ T = f'{R}/src/test/common'
+ OUT = f'{R}/build/common-test'
+-CC = os.environ.get('CC', 'cc')
++CC = os.environ.get('CXX') or shutil.which('clang++-23') or 'clang++'  # vcc builds as C++, and so do its unit tests
+ SOURCES = [f'{R}/src/common/fail.cpp']
+ 
+ 
+@@ -27,7 +28,10 @@ def sanitizer_flags():
+ 
+ def run_one(name, flags):
+     exe = f'{OUT}/{name}'
+-    cmd = [CC, '-x', 'c', '-std=gnu11', '-O1', '-g', '-Wall', '-Wextra', '-Werror', '-pthread', f'-I{R}/src/include', f'-I{T}',
++    cmd = [CC, '-x', 'c++', '-std=gnu++20', '-fno-exceptions', '-O1', '-g', '-Wall', '-Wextra', '-Werror', '-pthread',
++           # the tests initialize aggregates C's way
++           '-Wno-missing-field-initializers', '-Wno-missing-designated-field-initializers', '-Wno-c99-designator',
++           '-Wno-deprecated-volatile', f'-I{R}/src/include', f'-I{T}',
+            *flags, f'{T}/{name}.c', *SOURCES, '-o', exe]
+     p = subprocess.run(cmd, capture_output=True, text=True)
+     if p.returncode:
+diff --git a/src/Makefile b/src/Makefile
+index 92fc1e13a..485b8310c 100644
+--- a/src/Makefile
++++ b/src/Makefile
+@@ -391,11 +391,11 @@ $(CPLUSPLUS_CHECK): check-cplusplus/%: %
+ # On Linux: the distro clang's libFuzzer and the host's CPU flags.
+ FUZZ_LIBFUZZER := $(wildcard $(LLVM)/lib/clang/*/lib/darwin/libclang_rt.fuzzer_osx.a $(LLVM)/lib/clang/*/lib/linux/libclang_rt.fuzzer-$(shell uname -m).a)
+ ifneq ($(FUZZ_LIBFUZZER),)
+-FUZZ_CC = $(LLVM)/bin/clang
++FUZZ_CC = $(LLVM)/bin/clang++
+ FUZZ_ENGINE = -fsanitize=fuzzer
+ FUZZ_DRIVER =
+ else
+-FUZZ_CC = $(HOST_CC)
++FUZZ_CC = $(HOST_CXX)
+ FUZZ_ENGINE =
+ FUZZ_DRIVER = test/fuzz/driver.c
+ endif
+@@ -410,14 +410,17 @@ fuzz: $(FUZZ_OUT)/fuzz-lex $(FUZZ_OUT)/fuzz-pp $(FUZZ_OUT)/fuzz-diag
+ $(FUZZ_OUT):
+ 	mkdir -p $@
+ 
++# vcc is C++: its fuzz harnesses and the sources they include compile as C++
++FUZZ_CXX_DIALECT = -x c++ -std=gnu++20 -fno-exceptions
++
+ $(FUZZ_OUT)/fuzz-lex: test/fuzz/fuzz-lex.c test/fuzz/lexref.c test/fuzz/fuzz.h $(FUZZ_DRIVER) $(LEX_ASM) $(LEX_SRC) $(FUZZ_HDR) | $(FUZZ_OUT)
+-	$(FUZZ_CC) $(FUZZ_CFLAGS) $(FUZZ_ENGINE) test/fuzz/fuzz-lex.c test/fuzz/lexref.c $(FUZZ_DRIVER) $(LEX_ASM) -x c $(LEX_SRC) $(LIB_SRC) -o $@
++	$(FUZZ_CC) $(FUZZ_CFLAGS) $(FUZZ_ENGINE) $(FUZZ_CXX_DIALECT) test/fuzz/fuzz-lex.c test/fuzz/lexref.c $(FUZZ_DRIVER) -x none $(LEX_ASM) $(FUZZ_CXX_DIALECT) $(LEX_SRC) $(LIB_SRC) -o $@
+ 
+ $(FUZZ_OUT)/fuzz-pp: test/fuzz/fuzz-pp.c test/fuzz/fuzz.h $(FUZZ_DRIVER) $(wildcard frontend/pp/*.cpp frontend/pp/*.h diag/*.cpp) $(LEX_ASM) $(LEX_SRC) $(FUZZ_HDR) $(BUILTIN_GENERATED) | $(FUZZ_OUT)
+-	$(FUZZ_CC) $(FUZZ_CFLAGS) $(FUZZ_ENGINE) test/fuzz/fuzz-pp.c $(FUZZ_DRIVER) $(LEX_ASM) -x c $(pp_SRC) frontend/pp/dircache.cpp $(LEX_SRC) $(LIB_SRC) -o $@
++	$(FUZZ_CC) $(FUZZ_CFLAGS) $(FUZZ_ENGINE) $(FUZZ_CXX_DIALECT) test/fuzz/fuzz-pp.c $(FUZZ_DRIVER) -x none $(LEX_ASM) $(FUZZ_CXX_DIALECT) $(pp_SRC) frontend/pp/dircache.cpp $(LEX_SRC) $(LIB_SRC) -o $@
+ 
+ $(FUZZ_OUT)/fuzz-diag: test/fuzz/fuzz-diag.c test/fuzz/fuzz.h $(FUZZ_DRIVER) $(wildcard frontend/pp/*.cpp frontend/pp/*.h diag/*.cpp) $(LEX_ASM) $(LEX_SRC) $(FUZZ_HDR) $(BUILTIN_GENERATED) | $(FUZZ_OUT)
+-	$(FUZZ_CC) $(FUZZ_CFLAGS) $(FUZZ_ENGINE) test/fuzz/fuzz-diag.c $(FUZZ_DRIVER) $(LEX_ASM) -x c $(pp_SRC) frontend/pp/dircache.cpp $(LEX_SRC) $(LIB_SRC) -o $@
++	$(FUZZ_CC) $(FUZZ_CFLAGS) $(FUZZ_ENGINE) $(FUZZ_CXX_DIALECT) test/fuzz/fuzz-diag.c $(FUZZ_DRIVER) -x none $(LEX_ASM) $(FUZZ_CXX_DIALECT) $(pp_SRC) frontend/pp/dircache.cpp $(LEX_SRC) $(LIB_SRC) -o $@
+ 
+ # replay the regression inputs (test/fuzz/regress/{lex,pp}/): every one must pass
+ fuzz-regress: fuzz
+diff --git a/src/test/common/file-test.c b/src/test/common/file-test.c
+index 80a853b2b..42ad9030b 100644
+--- a/src/test/common/file-test.c
++++ b/src/test/common/file-test.c
+@@ -33,7 +33,7 @@ int main(void)
+ 	fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+ 	CHECK(fd >= 0 && vfile_write_all(fd, "hello", 5) && vfile_write_all(fd, "", 0) && vfile_write_all(fd, " world", 6));
+ 	close(fd);
+-	data = vfile_read(dfd, "a.txt", &n);
++	data = static_cast<char *>(vfile_read(dfd, "a.txt", &n));
+ 	CHECK(data && n == 11 && !strcmp(data, "hello world"));
+ 	free(data);
+ 	CHECK(vfile_map_at(dfd, "a.txt", &m) && m.n == 11 && !memcmp(m.p, "hello world", 11));
+@@ -48,7 +48,7 @@ int main(void)
+ 	fd = open((vpath_join(dir, "empty", path, sizeof path), path), O_WRONLY | O_CREAT, 0600);
+ 	close(fd);
+ 	CHECK(vfile_map_at(dfd, "empty", &m) && m.p == NULL && m.n == 0);
+-	data = vfile_read(dfd, "empty", &n);
++	data = static_cast<char *>(vfile_read(dfd, "empty", &n));
+ 	CHECK(data && n == 0 && data[0] == 0);
+ 	free(data);
+ 
+@@ -68,7 +68,7 @@ int main(void)
+ 		struct sigaction sa = { .sa_handler = on_alarm };
+ 		pid_t child;
+ 		size_t total = 0, want = 4 << 20;
+-		char *src = malloc(want);
++		char *src = static_cast<char *>(malloc(want));
+ 
+ 		memset(src, 'x', want);
+ 		sigaction(SIGUSR1, &sa, NULL);	/* no SA_RESTART: write returns EINTR */
+diff --git a/src/test/common/string-index-test.c b/src/test/common/string-index-test.c
+index 0df07dd53..452d4182d 100644
+--- a/src/test/common/string-index-test.c
++++ b/src/test/common/string-index-test.c
+@@ -7,7 +7,7 @@ typedef struct { char *s; uint32_t n; } entry;
+ 
+ static const char *name_of(const void *entries, uint32_t index, uint32_t *length)
+ {
+-	const entry *e = entries;
++	const entry *e = static_cast<const entry *>(entries);
+ 
+ 	*length = e[index].n;
+ 	return e[index].s;
+@@ -20,7 +20,7 @@ int main(void)
+ {
+ 	vstring_index t = { 0 };
+ 	enum { N = 5000 };
+-	entry *e = calloc(N + 1, sizeof *e);
++	entry *e = static_cast<entry *>(calloc(N + 1, sizeof *e));
+ 	uint32_t n = 0;
+ 
+ 	CHECK(vstring_index_find(&t, e, name_of, "x", 1) == VSTRING_INDEX_NONE);	/* the zero table */
+@@ -33,7 +33,7 @@ int main(void)
+ 			buf[k] = (char)('a' + next() % 3);	/* few letters: many near-collisions */
+ 		if (vstring_index_find(&t, e, name_of, buf, len) != VSTRING_INDEX_NONE)
+ 			continue;
+-		e[n].s = malloc(len + 1);
++		e[n].s = static_cast<char *>(malloc(len + 1));
+ 		memcpy(e[n].s, buf, len);
+ 		e[n].n = len;
+ 		vstring_index_add(&t, e, name_of, n);
+diff --git a/src/test/fuzz/fuzz-diag.c b/src/test/fuzz/fuzz-diag.c
+index e1dd67af1..98d63365c 100644
+--- a/src/test/fuzz/fuzz-diag.c
++++ b/src/test/fuzz/fuzz-diag.c
+@@ -152,7 +152,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
+ 		{ DIAG_FORMAT_TEXT, DIAG_STYLE_NARRATED, 0, -1 }, { DIAG_FORMAT_TEXT, DIAG_STYLE_VCC, 0, 1 },
+ 		{ DIAG_FORMAT_JSON, DIAG_STYLE_VCC, 0, -1 },      { DIAG_FORMAT_SARIF, DIAG_STYLE_VCC, 1, -1 },
+ 	};
+-	const uint8_t *sep = memchr(d, 1, n);
++	const uint8_t *sep = static_cast<const uint8_t *>(memchr(d, 1, n));
+ 	uint32_t before = vintern_count();
+ 	size_t cn, sn;
+ 	char *src;
+@@ -162,10 +162,10 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
+ 	if (!sep || n > MAXIN || before > INTERN_MAX)
+ 		return 0;
+ 	cn = (size_t)(sep - d), sn = n - cn - 1;
+-	src = malloc(sn + 128);
++	src = static_cast<char *>(malloc(sn + 128));
+ 	memcpy(src, sep + 1, sn);
+ 	memset(src + sn, 0, 128);
+-	tk = malloc((sn + 2) * sizeof(lex_token));
++	tk = static_cast<lex_token *>(malloc((sn + 2) * sizeof(lex_token)));
+ 	scr = malloc(lex_scratch_size(sn));
+ 	file = (lex_file){ .path = name, .src = src, .size = (uint32_t)sn };
+ 	file.ntok = lex_tokenize(src, sn, tk, scr);
+diff --git a/src/test/fuzz/fuzz-lex.c b/src/test/fuzz/fuzz-lex.c
+index ab7bca0e6..94740c116 100644
+--- a/src/test/fuzz/fuzz-lex.c
++++ b/src/test/fuzz/fuzz-lex.c
+@@ -31,7 +31,7 @@ extern _Thread_local int vlex_no_intern_ref;
+ /* a copy of src at offset off in a buffer with exactly 128 zero bytes after it */
+ static char *place(const uint8_t *d, size_t n, size_t off, char **base)
+ {
+-	char *b = malloc(off + n + 128);
++	char *b = static_cast<char *>(malloc(off + n + 128));
+ 
+ 	memset(b, 0x55, off);
+ 	memcpy(b + off, d, n);
+@@ -162,11 +162,11 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
+ 	if (n > MAXIN)
+ 		return 0;
+ 	s = place(d, n, 0, &b0);
+-	t0 = malloc((n + 2) * sizeof(lex_token));
+-	t1 = malloc((n + 2) * sizeof(lex_token));
+-	t2 = malloc((n + 2) * sizeof(lex_token));
++	t0 = static_cast<lex_token *>(malloc((n + 2) * sizeof(lex_token)));
++	t1 = static_cast<lex_token *>(malloc((n + 2) * sizeof(lex_token)));
++	t2 = static_cast<lex_token *>(malloc((n + 2) * sizeof(lex_token)));
+ 	scr = malloc(lex_scratch_size(n));
+-	sp = malloc(n + 1);
++	sp = static_cast<char *>(malloc(n + 1));
+ 
+ 	/* the real thing, interning while the table has room */
+ 	before = vintern_count();
+diff --git a/src/test/fuzz/fuzz-pp.c b/src/test/fuzz/fuzz-pp.c
+index 0f9ad9f51..120fd5a23 100644
+--- a/src/test/fuzz/fuzz-pp.c
++++ b/src/test/fuzz/fuzz-pp.c
+@@ -71,8 +71,8 @@ int LLVMFuzzerInitialize(int *argc, char ***argv)
+ /* lex [d, d + n) as file i (interning: the source must then stay) */
+ static char *load(int i, const uint8_t *d, size_t n, void *scr)
+ {
+-	char *s = malloc(n + 128);
+-	lex_token *t = malloc((n + 2) * sizeof(lex_token));
++	char *s = static_cast<char *>(malloc(n + 128));
++	lex_token *t = static_cast<lex_token *>(malloc((n + 2) * sizeof(lex_token)));
+ 
+ 	memcpy(s, d, n);
+ 	memset(s + n, 0, 128);
+@@ -102,7 +102,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
+ 	}
+ 	scr = malloc(lex_scratch_size(n));
+ 	for (int i = 0; i < NFILE; i++) {
+-		const uint8_t *e = i < NFILE - 1 ? memchr(d, 1, n) : NULL;
++		const uint8_t *e = static_cast<const uint8_t *>(i < NFILE - 1 ? memchr(d, 1, n) : NULL);
+ 		size_t l = e ? (size_t)(e - d) : n;
+ 
+ 		src[i] = load(i, d, l, scr);
+@@ -125,7 +125,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
+ 	p = pp_open(&o);
+ 	if (!p)
+ 		goto out;	/* a fatal error in the main file */
+-	sp = malloc(MAXIN + 64);
++	sp = static_cast<char *>(malloc(MAXIN + 64));
+ 	pp_fatal_jump_set(p, &jb);
+ 	if (!setjmp(jb)) {
+ 		ptok t;
+diff --git a/src/test/fuzz/fuzz.h b/src/test/fuzz/fuzz.h
+index 28b4f8836..4b41ff559 100644
+--- a/src/test/fuzz/fuzz.h
++++ b/src/test/fuzz/fuzz.h
+@@ -5,8 +5,10 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ 
++extern "C" {
+ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
+ int LLVMFuzzerInitialize(int *argc, char ***argv);
++}
+ 
+ /* an invariant failed: say which and crash (the fuzzer saves the input) */
+ #define FUZZ_CHECK(c, ...) do {						\
+-- 
+2.53.0
+

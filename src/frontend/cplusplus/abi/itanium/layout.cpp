@@ -243,7 +243,7 @@ class class_layout
        of them) is, at most most_recorded_elements (too_many past it) */
     uint64_t elements(const entity &m, entity_index of)
     {
-        uint64_t element = table[of].details().size;
+        uint64_t element = table[of].object_size();
         uint64_t count = 1;
         if (element)
             count = analysis.size_of_type(m.type) / element;
@@ -308,7 +308,7 @@ bool class_layout::each_subobject(entity_index of, uint64_t at, bool complete,
         entity_index inner = class_of_component(analysis, m);
         if (!inner || m.base_subobject || !has_empty_subobject(inner, true))
             continue;
-        uint64_t element = table[inner].details().size;
+        uint64_t element = table[inner].object_size();
         uint64_t count = elements(m, inner);
         for (uint64_t k = 0; k < count; k++)
             if (!each_subobject(inner, at + m.details().offset + k * element,
@@ -400,7 +400,7 @@ static uint64_t nonvirtual_size(semantic_analysis &analysis, entity_index of)
         if (b.virtual_base)
             continue;
         entity_index bc = class_of_component(analysis, b);
-        uint64_t to = b.details().offset + table[bc].details().size;
+        uint64_t to = b.details().offset + table[bc].object_size();
         if (!empty_class(analysis, bc))
             to = b.details().offset + nonvirtual_size(analysis, bc);
         if (to > end)
@@ -444,7 +444,7 @@ const char *class_layout::base(entity &b)
     b.set(&entity_details::offset, at);
     record(of, at, false);
     if (empty) {
-        raise_size(at + d.details().size);
+        raise_size(at + d.object_size());
     } else {
         data_bits = (at + nonvirtual_size(analysis, of)) * 8;
         raise_size(data_size());
@@ -528,7 +528,7 @@ void class_layout::potentially_overlapping_member(entity &m, entity_index of,
                 m.edit().offset += member_alignment;
         }
         record(of, m.details().offset, true);
-        raise_size(m.details().offset + table[of].details().size);
+        raise_size(m.details().offset + table[of].object_size());
     } else {
         m.set(&entity_details::offset, align_up(data_size(), member_alignment));
         while (conflicts(of, m.details().offset, true))
@@ -597,7 +597,7 @@ const char *class_layout::data_member(entity &m)
         }
         uint64_t element = 0, count = 0;
         if (of && has_empty_subobject(of, true)) {
-            element = table[of].details().size;
+            element = table[of].object_size();
             count = elements(m, of);
         }
         m.set(&entity_details::offset, align_up(data_size(), member_alignment));
@@ -742,10 +742,9 @@ bool class_layout::zero_size_members_only(const entity &x) const
     bool any = false;
     for (uint32_t i = 0; i < x.member_count; i++) {
         const entity &m = table[analysis.class_members[x.first_member + i]];
-        const struct type &t = analysis.type_table[m.type.unqualified()];
         if (m.bit_field && !m.details().bit_width)
             continue;
-        if (t.kind != type_kind::array || analysis.size_of_type(m.type))
+        if (analysis.size_of_type(m.type))
             return false;
         any = true;
     }
@@ -758,17 +757,16 @@ const char *class_layout::finalization()
     x.set(&entity_details::alignment, alignment);
     raise_size(data_size());
     x.set(&entity_details::size, align_up(size, alignment));
-    /* (a class whose data members are all arrays of zero elements or of
-       unknown bound (flexible), with
-       no base class or virtual table pointer, takes no bytes: clang's and
-       GCC's size is zero, which analysis takes for an incomplete class's) */
-    if (!x.details().size && zero_size_members_only(x))
-        return "class.mem";
+    /* [ext:gnu_zero_length_array] a class whose data members are all arrays of
+       zero elements or of unknown bound (flexible), or classes of such,
+       with no base class or virtual table pointer, takes no bytes
+       (clang's and GCC's) */
+    x.no_bytes = !x.details().size && zero_size_members_only(x);
     if (!x.details().size)
         x.set(&entity_details::size, alignment);
     x.set(&entity_details::data_size, data_size());
     if (pod_for_layout(analysis, c))
-        x.set(&entity_details::data_size, x.details().size);
+        x.set(&entity_details::data_size, x.object_size());
     if (!x.details().virtual_base_count) {
         x.set(&entity_details::nv_size, x.details().data_size);
         x.set(&entity_details::nv_alignment, x.details().alignment);

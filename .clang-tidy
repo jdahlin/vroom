@@ -1,0 +1,42 @@
+# The style's checks (doc/PLAN-cxx-style.md), run by bench/cxx-lint.py
+# against bench/cxx-lint-baseline.json: a count per check and file may only
+# fall.  Each migration of src/tools/refactor/migrate.sh adds its checks to
+# the list below in the commit that applies it (refactor.py --enforce), so
+# what it fixed stays fixed and what it left is counted.
+Checks: >
+  -*,
+CheckOptions:
+  readability-identifier-naming.ClassCase: CamelCase
+  readability-identifier-naming.StructCase: CamelCase
+  readability-identifier-naming.UnionCase: CamelCase
+  readability-identifier-naming.EnumCase: CamelCase
+  readability-identifier-naming.TypeAliasCase: CamelCase
+  readability-identifier-naming.TypedefCase: CamelCase
+  readability-identifier-naming.TemplateParameterCase: CamelCase
+  readability-identifier-naming.NamespaceCase: lower_case
+  readability-identifier-naming.FunctionCase: lower_case
+  readability-identifier-naming.MethodCase: lower_case
+# The rules clang-tidy has no check for, as clang-query matchers
+# (clang-tidy --experimental-custom-checks, which bench/cxx-lint.py passes).
+CustomChecks:
+  - Name: no-conditional-operator
+    Query: |
+      match conditionalOperator().bind("x")
+    Diagnostic:
+      - BindName: x
+        Message: no conditional operator (PLAN-cxx-style 2.3); if/else, a switch, a table or a named helper
+        Level: Warning
+  - Name: module-namespace-function
+    Query: |
+      match functionDecl(hasDeclContext(translationUnitDecl()), unless(isMain()), unless(isExternC()), unless(isImplicit())).bind("x")
+    Diagnostic:
+      - BindName: x
+        Message: a function at global scope; it belongs in its module's namespace (PLAN-cxx-style C5)
+        Level: Warning
+  - Name: module-namespace-type
+    Query: |
+      match tagDecl(hasDeclContext(translationUnitDecl()), isDefinition(), unless(isImplicit())).bind("x")
+    Diagnostic:
+      - BindName: x
+        Message: a type at global scope; it belongs in its module's namespace (PLAN-cxx-style C5)
+        Level: Warning
