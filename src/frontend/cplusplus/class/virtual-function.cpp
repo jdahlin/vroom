@@ -816,4 +816,28 @@ uint32_t semantic_analysis::vtable_pointer_store(entity_index c, token_index at)
     return statement_node(semantic_kind::expression_statement, at, e);
 }
 
+/*
+ * [impl.clang] Nothing can observe the pointer in a destructor that runs no
+ * code of its own or of its members: its body is empty and no member has a
+ * non-trivial destructor, or the class is final and the pointer is already
+ * its own.  Storing it would name the virtual table, and so emit the table
+ * and every virtual function of a class template's specialization that
+ * nothing else needs.
+ */
+bool semantic_analysis::destructor_vtable_store_unneeded(entity_index c)
+{
+    const entity &x = entity_table[c];
+    if (x.final_)
+        return true;
+    for (uint32_t i = 0; i < x.member_count; i++) {
+        const entity &m = entity_table[class_members[x.first_member + i]];
+        if (m.base_subobject)
+            continue;
+        entity_index k = element_class(m.type);
+        if (k && entity_table[k].kind == entity_kind::class_type && destroys(k))
+            return false;
+    }
+    return true;
+}
+
 } // namespace cplusplus

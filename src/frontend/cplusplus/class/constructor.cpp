@@ -4005,7 +4005,8 @@ analysis_result semantic_analysis::define_defaulted_special_member(
     uint32_t members = 0, destructions = 0;
     if (entity_table[f].special == special_member::destructor) {
         /* [class.cdtor]/4: the destructor's virtual table pointer */
-        members = vtable_pointer_store(c, at);
+        if (!destructor_vtable_store_unneeded(c))
+            members = vtable_pointer_store(c, at);
         destructions = subobject_destructions(c, at);
     } else if (entity_table[f].details().inherited_constructor) {
         inherited_call call;

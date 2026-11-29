@@ -4251,6 +4251,9 @@ class semantic_analysis
                                    SyntaxRef declaration, token_index id,
                                    bool virtual_specified);
     uint32_t vtable_pointer_store(entity_index c, token_index at);
+    /* the destructor of c, its body empty or implicit, need not store c's
+       virtual table pointer */
+    bool destructor_vtable_store_unneeded(entity_index c);
     /* whether the syntax is a virt-specifier or virt-specifier-seq
        ([class.mem]/1), and which */
     bool virt_specifier(SyntaxElement d, bool &override_, bool &final_) const;
