@@ -1,7 +1,5 @@
 /* Forward the fields of a freshly initialized record to its copy destination.
  * Keep the original writes until slot promotion proves the local is private. */
-#define WALK_PREFIX virbuild_
-#define WALK_LOWER_PREFIX virbuild_
 #include <stdlib.h>
 #include "common/literal.h"
 #include "common/scoped-cleanup.h"

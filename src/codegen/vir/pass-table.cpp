@@ -24,8 +24,6 @@
  * A row with a `vir` entry runs that pass of the registry (vir/pass.h) on V->f.
  * An unknown pass or item fails the job with the list of passes.
  */
-#define WALK_PREFIX virbuild_
-#define WALK_LOWER_PREFIX virbuild_
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"

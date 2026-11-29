@@ -1,6 +1,4 @@
 /* The walker's lowering interface for calls, parameters and returns, and the start and end of a function. */
-#define WALK_PREFIX virbuild_
-#define WALK_LOWER_PREFIX virbuild_
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"
@@ -355,8 +353,8 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
                            .register_number = (uint8_t)q);
     }
     {
-        int q = virbuild_treg(e), size = walk_type_size(c, rt);
-        bool sgn = walk_type_is_signed(c, rt);
+        int q = virbuild_treg(e), size = virbuild_walk_type_size(c, rt);
+        bool sgn = virbuild_walk_type_is_signed(c, rt);
 
         if (codegen_type_is_pointer(c, rt))
             v = virbuild_value_convert(e, v, VIR_TYPE_PTR);
@@ -434,7 +432,7 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
             V->slots[slot].incoming_object = v;
             continue;
         }
-        if (walk_type_is_in_memory(e, ty)) {
+        if (virbuild_walk_type_is_in_memory(e, ty)) {
             codegen_lvalue at = {
                 .kind = CODEGEN_LVALUE_FRAME, .align = 8, .offset = a[k].slot};
             q = !a[k].is_in_memory && pc != VIR_CLASS_INT ? virbuild_ftreg(e)
@@ -461,18 +459,18 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
         }
         q = pc == VIR_CLASS_INT ? virbuild_treg(e) : virbuild_ftreg(e);
         virbuild_register_write(e, q, v);
-        if (pc == VIR_CLASS_INT && walk_type_size(c, ty) == 4)
+        if (pc == VIR_CLASS_INT && virbuild_walk_type_size(c, ty) == 4)
             virbuild_register_write(
                 e, q,
                 virbuild_value_convert(
                     e, v,
                     VIR_TYPE_I32)); /* (the low half is the int; an i32 for the walker) */
-        else if (pc == VIR_CLASS_INT && walk_type_size(c, ty) < 4)
-            virbuild_ext(e, q, walk_type_size(c, ty),
-                         walk_type_is_signed(c, ty));
+        else if (pc == VIR_CLASS_INT && virbuild_walk_type_size(c, ty) < 4)
+            virbuild_ext(e, q, virbuild_walk_type_size(c, ty),
+                         virbuild_walk_type_is_signed(c, ty));
         if (virbuild_local(e, sym, &home)) {
             virbuild_store(e, q, &home,
-                           pc == VIR_CLASS_INT ? walk_type_size(c, ty)
+                           pc == VIR_CLASS_INT ? virbuild_walk_type_size(c, ty)
                                                : (int)a[k].size);
         } else {
             codegen_lvalue s = {
@@ -520,8 +518,8 @@ VPRIV void virbuild_ret(codegen_context *e, codegen_value *v,
         if (codegen_type_is_float(c, t)) {
             x = virbuild_walker_value_get(e, v, virbuild_float_type(e, t));
         } else {
-            int size = walk_type_size(c, t);
-            bool sgn = walk_type_is_signed(c, t);
+            int size = virbuild_walk_type_size(c, t);
+            bool sgn = virbuild_walk_type_is_signed(c, t);
 
             if (v->kind == CODEGEN_VALUE_CONSTANT) {
                 int64_t k = (int64_t)v->integer;

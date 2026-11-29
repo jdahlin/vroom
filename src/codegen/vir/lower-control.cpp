@@ -1,6 +1,4 @@
 /* The walker's lowering interface for builtins and control: atomics, varargs, labels, jumps; what the builder does not handle. */
-#define WALK_PREFIX virbuild_
-#define WALK_LOWER_PREFIX virbuild_
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"
@@ -127,7 +125,7 @@ VPRIV bool virbuild_asm_is_crc32q(cc *c, const ast_asm_statement *a)
             AST_QUALIFIED_TYPE_QUALIFIERS(operand->ty) ||
             !codegen_type_is_integer(c, operand->ty) ||
             codegen_type_is_bitint(c, operand->ty) ||
-            walk_type_size(c, operand->ty) != 8)
+            virbuild_walk_type_size(c, operand->ty) != 8)
             return false;
     }
     return true;
@@ -140,9 +138,9 @@ VPRIV void virbuild_asm(codegen_context *e, uint32_t n)
     if (!virbuild_asm_is_crc32q(c, a))
         virbuild_fail(e, VIRBUILD_FAILURE(inline_assembly));
     uint32_t out = a->ops[0].expr;
-    codegen_lvalue dest = walk_lvalue_emit(e, out);
-    codegen_value acc = walk_lvalue_reload(e, &dest, N(out)->ty);
-    codegen_value word = walk_value_emit(e, a->ops[1].expr);
+    codegen_lvalue dest = virbuild_walk_lvalue_emit(e, out);
+    codegen_value acc = virbuild_walk_lvalue_reload(e, &dest, N(out)->ty);
+    codegen_value word = virbuild_walk_value_emit(e, a->ops[1].expr);
     uint32_t seed = virbuild_walker_value_get(e, &acc, VIR_TYPE_I64);
     uint32_t data = virbuild_walker_value_get(e, &word, VIR_TYPE_I64);
     int r = virbuild_result_register_pick(e, &acc, &word);
@@ -150,7 +148,7 @@ VPRIV void virbuild_asm(codegen_context *e, uint32_t n)
                             virbuild_insn_append(e, VIR_OP_CRC32C64,
                                                  VIR_TYPE_I64, 0, seed, data,
                                                  0));
-    walk_lvalue_store_register(e, &dest, N(out)->ty, r);
+    virbuild_walk_lvalue_store_register(e, &dest, N(out)->ty, r);
     virbuild_tfree(e, r);
     if (dest.kind == CODEGEN_LVALUE_REGISTER)
         virbuild_tfree(e, dest.register_number);
@@ -293,7 +291,7 @@ VPRIV void virbuild_label(codegen_context *e, uint32_t l)
         e, VIR_OP_BR, VIR_TYPE_VOID, 0, b, 0, 0, V->current_block);
     V->current_block = b;
     V->store_count = 0;
-    walk_array_elements_clear(e, UINT32_MAX);
+    virbuild_walk_array_elements_clear(e, UINT32_MAX);
 }
 
 VPRIV void virbuild_jump(codegen_context *e, uint32_t l)

@@ -1,6 +1,4 @@
 /* Loop constants: what a loop computes each time round that costs instructions, made once in front of it (virbuild_loop_constants_pin). */
-#define WALK_PREFIX virbuild_
-#define WALK_LOWER_PREFIX virbuild_
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "preir.h"

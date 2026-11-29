@@ -1,6 +1,4 @@
 /* The pre-IR: instructions and blocks, constants, terminators (PLAN-vir.md V2). */
-#define WALK_PREFIX virbuild_
-#define WALK_LOWER_PREFIX virbuild_
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"

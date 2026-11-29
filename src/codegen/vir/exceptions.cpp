@@ -12,8 +12,6 @@
  * variable's frame offset may be another object's (X2): each node keeps the slot its variable had
  * when the node's first call was built, and a pad's cleanup finds that one.
  */
-#define WALK_PREFIX virbuild_
-#define WALK_LOWER_PREFIX virbuild_
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "preir.h"
@@ -53,7 +51,8 @@ static void virbuild_eh_node_slots_note(codegen_context *e, uint32_t node)
          m = W->cleanup_nodes[m].parent) {
         int64_t rel;
         uint32_t s = virbuild_slot_find(
-            e, walk_local_slot(e, virbuild_eh_node_variable(e, m)), 1, &rel);
+            e, virbuild_walk_local_slot(e, virbuild_eh_node_variable(e, m)), 1,
+            &rel);
 
         V->eh_node_slots[m] = s + 1;
     }
@@ -63,7 +62,7 @@ static void virbuild_eh_node_slots_note(codegen_context *e, uint32_t node)
 VPRIV uint32_t virbuild_eh_unwind_block(codegen_context *e)
 {
     virbuild_context *V = e->vir_builder;
-    uint32_t node = walk_eh_call_node(e);
+    uint32_t node = virbuild_walk_eh_call_node(e);
 
     if (!node)
         return VIRBUILD_BLOCK_NONE;
@@ -131,7 +130,7 @@ static void virbuild_eh_runtime_call(codegen_context *e, uint32_t fn,
 
     codegen_reference_note(e, ref);
     if (exception) { /* fn(exception), through a slot as the walker passes arguments */
-        int64_t slot = walk_slot_permanent(e, 8, 8);
+        int64_t slot = virbuild_walk_slot_permanent(e, 8, 8);
         codegen_lvalue l = {
             .kind = CODEGEN_LVALUE_FRAME, .align = 8, .offset = slot};
         int r = virbuild_treg(e);
@@ -139,7 +138,7 @@ static void virbuild_eh_runtime_call(codegen_context *e, uint32_t fn,
         virbuild_register_write(e, r, exception);
         virbuild_store(e, r, &l, 8);
         virbuild_tfree(e, r);
-        walk_call_slot_argument(e, fn, slot);
+        virbuild_walk_call_slot_argument(e, fn, slot);
         return;
     }
     codegen_value v = virbuild_call(e, ref, NULL, NULL, 0, false, NULL,
@@ -219,10 +218,10 @@ VPRIV void virbuild_eh_pads(codegen_context *e)
         uint32_t depth = V->active_slot_count;
 
         if (h) { /* a catch scope: the exception to its variable, then each handler whose type the selector names */
-            codegen_lvalue var = {
-                .kind = CODEGEN_LVALUE_FRAME,
-                .align = 8,
-                .offset = walk_local_slot(e, virbuild_eh_node_variable(e, m))};
+            codegen_lvalue var = {.kind = CODEGEN_LVALUE_FRAME,
+                                  .align = 8,
+                                  .offset = virbuild_walk_local_slot(
+                                      e, virbuild_eh_node_variable(e, m))};
             int r = virbuild_treg(e);
             bool all = false;
 
@@ -233,7 +232,8 @@ VPRIV void virbuild_eh_pads(codegen_context *e)
             virbuild_store(e, r, &var, 8);
             virbuild_tfree(e, r);
             for (uint32_t i = 0; i < count && !all; i++) {
-                uint32_t target = walk_user_label_find(e, h[2 * i + 1]);
+                uint32_t target =
+                    virbuild_walk_user_label_find(e, h[2 * i + 1]);
 
                 if (!h[2 * i]) {
                     virbuild_jump(e, target);
@@ -266,7 +266,7 @@ VPRIV void virbuild_eh_pads(codegen_context *e)
             continue;
         }
         W->eh_in_pads = 2;
-        walk_cleanup_call(e, W->cleanup_nodes[m].symbol);
+        virbuild_walk_cleanup_call(e, W->cleanup_nodes[m].symbol);
         W->eh_in_pads = 1;
         if (V->active_slot_count == depth)
             V->active_slot_count--;
