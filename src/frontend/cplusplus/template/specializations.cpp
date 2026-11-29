@@ -1387,7 +1387,11 @@ analysis_result semantic_analysis::named_specialization(
         if (held)
             ft = member_function_template_of(held);
         if (ft && m.template_id && m.template_id.size() > 3) {
-            VTRY(ar, template_id_arguments(m.template_id, ft, values));
+            owned_array<SyntaxElement> written;
+            owned_array<bool> expansion;
+            VTRY(wr, written_arguments_of(m.template_id, written, expansion));
+            VTRY(ar, explicit_function_arguments(m.template_id, ft, written,
+                                                 expansion, values));
         }
     } else if (m.qualified_namespace) {
         owner_scope = m.namespace_qualifier;
@@ -1400,7 +1404,11 @@ analysis_result semantic_analysis::named_specialization(
                                                       lookup_filter::any)
                                       .unknown_entity);
         if (ft && m.template_id && m.template_id.size() > 3) {
-            VTRY(ar, template_id_arguments(m.template_id, ft, values));
+            owned_array<SyntaxElement> written;
+            owned_array<bool> expansion;
+            VTRY(wr, written_arguments_of(m.template_id, written, expansion));
+            VTRY(ar, explicit_function_arguments(m.template_id, ft, written,
+                                                 expansion, values));
         }
     } else {
         SyntaxElement callee = SyntaxElement::from_token(m.id);
@@ -1434,7 +1442,12 @@ analysis_result semantic_analysis::named_specialization(
             VTRY(chosen, deduce_declared_template(n, group, declared, ft));
             if (declared.id) {
                 values.clear();
-                VTRY(ar, template_id_arguments(m.template_id, ft, values));
+                owned_array<SyntaxElement> written;
+                owned_array<bool> expansion;
+                VTRY(wr,
+                     written_arguments_of(m.template_id, written, expansion));
+                VTRY(ar, explicit_function_arguments(m.template_id, ft, written,
+                                                     expansion, values));
             }
         }
     }
@@ -1462,14 +1475,6 @@ analysis_result semantic_analysis::named_specialization(
             values.append(template_argument());
         set.append(i < given);
     }
-    /* [temp.arg.explicit]/4: a trailing pack no argument was written for
-       is deduced, not the empty one the template-id was completed with */
-    uint32_t last = f.parameter_count - 1;
-    if (f.parameter_count && last < given &&
-        template_parameter_is_pack(f.first_parameter + last) &&
-        values[last].kind == template_argument::kind_t::pack &&
-        !values[last].count)
-        set[last] = false;
     matching_declaration = true;
     bool deduced_from_declaration =
         deduce_type(t.type, type, values, set, true);
