@@ -489,6 +489,7 @@ analysis_result semantic_analysis::best_viable_function(
     size_t width = n + 1;
     owned_array<sequence> ics;
     owned_array<viability> state;
+    owned_array<bool> relies_on_unknown;
     for (const overload_candidate &c : candidates) {
         const struct type f = type_table[c.type.unqualified()];
         size_t count = f.parameter_count;
@@ -733,10 +734,7 @@ analysis_result semantic_analysis::best_viable_function(
         if (v == viability::viable && c.template_index &&
             function_templates[c.template_index].unanalysed_enable_if)
             v = viability::unknown;
-        if (assumed && v != viability::not_viable)
-            return not_supported_because(
-                at, "dcl.fct.default",
-                "a call relying on default arguments that are not known");
+        relies_on_unknown.append(assumed && v != viability::not_viable);
         state.append(v);
     }
     /* an unknown sequence at its best */
@@ -987,6 +985,13 @@ analysis_result semantic_analysis::best_viable_function(
                           "function, and the invocation is ill-formed",
                           "over.match");
     }
+    /* default arguments that are not known matter only where such a
+       candidate is chosen, or is not worse than the one chosen */
+    for (size_t i = 0; i < candidates.size(); i++)
+        if (relies_on_unknown[i] && (i == w || !better(w, i)))
+            return not_supported_because(
+                at, "dcl.fct.default",
+                "a call relying on default arguments that are not known");
     if (candidates[w].late)
         for (size_t i = 0; i < candidates.size(); i++)
             if (state[i] != viability::not_viable && !candidates[i].late &&
