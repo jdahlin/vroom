@@ -393,6 +393,20 @@ analysis_result semantic_analysis::template_head_parameters(
                                         type_constraints);
 }
 
+/* whether non-type template-parameter p's decl-specifier-seq names anything
+   (an identifier before its declared name) */
+bool semantic_analysis::names_identifier(SyntaxRef p) const
+{
+    SyntaxRef specifiers = p;
+    if (!p.is(syntax_kind::decl_specifier_seq))
+        specifiers = p[0];
+    for (token_index t = specifiers.first_token(); t < specifiers.end_token();
+         t++)
+        if (tokens[t].kind == token_kind::identifier)
+            return true;
+    return false;
+}
+
 analysis_result semantic_analysis::validate_template_parameters(
     SyntaxRef n, const owned_array<SyntaxRef> &parameters, bool packs,
     bool pack_anywhere, bool type_constraints)
@@ -478,6 +492,15 @@ analysis_result semantic_analysis::validate_template_parameters(
                                          "an unhandled or empty head");
         for (size_t k = 0; k < inner.size(); k++) {
             template_parameter_parts y;
+            /* [temp.deduct]/7: a pack's head with a non-type parameter of
+               a named type (T::type) is substituted into at deduction,
+               also for no elements: not analysed */
+            if (x.pack && template_parameter_form(inner[k], y) && !y.type &&
+                names_identifier(inner[k]))
+                return not_supported_because(
+                    p, "temp.arg.template",
+                    "a template template parameter pack whose head has a "
+                    "non-type parameter of a named type");
             if (!template_parameter_form(inner[k], y) || y.has_declarator ||
                 (y.pack && k + 1 != inner.size()))
                 return not_supported_because(

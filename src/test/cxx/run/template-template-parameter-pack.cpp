@@ -34,8 +34,12 @@ template <typename...> struct list {};
 template <template <typename> typename X, typename Acc> struct wrap { using type = X<Acc>; };
 template <template <typename> typename... Ts> int count(list1<Ts...>) { return sizeof...(Ts); }
 template <typename T, template <typename> typename... Ts> int sum() { return (Ts<T>::v + ... + 0); }
+/* [temp.alias]/2: forwarded through an alias */
+template <template <typename> typename... Ts> using alias = list1<Ts...>;
+template <template <typename> typename... Ts> int through(alias<Ts...>) { return sizeof...(Ts); }
 int main()
 {
+    printf("%d\n", through(alias<A, B>()));
     printf("%d %d\n", count(list1<A, B, C>{}), sum<int, A, B, C>());
     using L = append<list1<A, B>, C>::type;
     printf("%d %d %d\n", length<L>::value, index_of<0, C, L>::value, index_of<0, A, list1<B>>::value);

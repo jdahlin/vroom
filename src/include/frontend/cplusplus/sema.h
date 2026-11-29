@@ -6805,6 +6805,8 @@ class semantic_analysis
                             owned_array<SyntaxRef> &parameters) const;
     /* [dcl.fct]/22 and a template-parameter-list's rules for the
        template-parameters (a template-head's or a lambda's) */
+    /* whether a non-type template-parameter's type names anything */
+    bool names_identifier(SyntaxRef p) const;
     analysis_result validate_template_parameters(
         SyntaxRef n, const owned_array<SyntaxRef> &parameters, bool packs,
         bool pack_anywhere, bool type_constraints);
