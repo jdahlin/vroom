@@ -381,8 +381,14 @@ analysis_result semantic_analysis::friend_elaborated_class(entity_index c,
                          entity_table[later].kind == entity_kind::class_type &&
                          !entity_table[later].details().size;
     if (found.unknown && !found.ambiguous && instantiation_depth && !local &&
-        !found.entity && !being_defined) {
-        befriend_by_name(c, space, name);
+        !found.entity) {
+        /* (one whose base-clause makes this specialization is the friend
+           itself: class Pointer : Table<int>, a member class of Table
+           naming friend class Pointer) */
+        if (being_defined)
+            befriend(c, later);
+        else
+            befriend_by_name(c, space, name);
         return analysis_result::well_formed;
     }
     if (found.unknown || found.ambiguous)
