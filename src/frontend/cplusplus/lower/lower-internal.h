@@ -835,6 +835,14 @@ class c_lowering
        the reference it initializes (a declared variable's), not to the
        end of the full-expression */
     const semantic_node *extended_temporary = nullptr;
+    /* the same for the reference members an aggregate's braced list
+       initializes */
+    owned_array<const semantic_node *> extended_members;
+    bool take_extended(const semantic_node &n);
+    void extend_members(uint32_t list);
+    /* the prvalue whose temporary a reference binds, through the members
+       naming its subobjects */
+    const semantic_node *bound_temporary(uint32_t reference) const;
     /* [dcl.init.list]/6: the backing array of the std::initializer_list a
        variable is (or is bound to by reference): the array's initializer,
        0 if init makes none */

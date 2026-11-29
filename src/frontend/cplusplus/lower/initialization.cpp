@@ -582,11 +582,48 @@ uint32_t c_lowering::full_expression_temporary(ast_qualified_type t)
     return temporary;
 }
 
+bool c_lowering::take_extended(const semantic_node &n)
+{
+    if (&n == extended_temporary) {
+        extended_temporary = nullptr;
+        return true;
+    }
+    for (const semantic_node *m : extended_members)
+        if (m == &n)
+            return true;
+    return false;
+}
+
+const semantic_node *c_lowering::bound_temporary(uint32_t reference) const
+{
+    const semantic_node *root = &node(node(reference).a);
+    while (root->kind == semantic_kind::member && !is_glvalue(node(root->a)))
+        root = &node(root->a);
+    return root;
+}
+
+/* [class.temporary]/6: a temporary bound to a reference member in an
+   aggregate's braced-init-list lives as long as the reference */
+void c_lowering::extend_members(uint32_t list)
+{
+    const semantic_node &x = node(list);
+    /* (op 1: from parentheses, which extend nothing) */
+    if (x.kind != semantic_kind::initializer_list || x.op)
+        return;
+    checked_span<const uint32_t> items = analysis.semantics.items(x.first);
+    for (uint32_t i = 0; i < x.count; i++) {
+        if (node(items[i]).kind == semantic_kind::bind_reference)
+            extended_members.append(bound_temporary(items[i]));
+        else
+            extend_members(items[i]);
+    }
+}
+
 void c_lowering::destroyed_temporary(const semantic_node &n, uint32_t temporary,
                                      token_index at, uint32_t flag,
                                      uint32_t guard)
 {
-    if (&n != extended_temporary) {
+    if (!take_extended(n)) {
         uint32_t destroyed = destruction(temporary, n.type, at);
         if (destroyed && guard) {
             /* the lowering destroys it here: the unwinding cleanup is off */
@@ -599,7 +636,6 @@ void c_lowering::destroyed_temporary(const semantic_node &n, uint32_t temporary,
     }
     /* [class.temporary]/6: "The temporary object to which the reference
        is bound ... persists for the lifetime of the reference" */
-    extended_temporary = nullptr;
     scope_record r;
     r.kind = scope_record::object;
     r.symbol = temporary;

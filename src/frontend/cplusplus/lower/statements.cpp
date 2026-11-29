@@ -138,12 +138,11 @@ void c_lowering::initialized_variable(const semantic_node &n,
         /* [class.temporary]/6: "The temporary object to which the
            reference is bound ... persists for the lifetime of the
            reference" (through the base subobjects it names) */
-        const semantic_node *root = &node(node(n.b).a);
-        while (root->kind == semantic_kind::member &&
-               !is_glvalue(node(root->a)))
-            root = &node(root->a);
-        extended_temporary = root;
+        extended_temporary = bound_temporary(n.b);
     }
+    extended_members.clear();
+    if (n.b && x.automatic)
+        extend_members(n.b);
     if (n.b && x.automatic) {
         /* [dcl.init.list]/6: the backing array lives as long as the
            initializer_list object */
