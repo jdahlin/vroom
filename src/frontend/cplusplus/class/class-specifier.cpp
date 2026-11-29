@@ -2528,11 +2528,21 @@ analysis_result semantic_analysis::member_declarator(
        the name declared here joins as an overload, or hides one of them
        (overload_set) */
     entity_index introduced = 0;
+    /* /14: ... or its member function templates, which are candidates
+       beside the function */
+    entity_index introduced_templates = 0;
     if (prior && entity_table[prior].enclosing != c) {
-        if (is_function && entity_table[prior].kind == entity_kind::function &&
-            entity_table[prior].special == special_member::none &&
+        if (is_function && entity_table[prior].kind == entity_kind::none &&
+            member_function_template_of(prior) &&
             entity_table.bound_by_using(c, name) && !m.conversion_function &&
             !m.destructor) {
+            introduced_templates = prior;
+            prior = 0;
+        } else if (is_function &&
+                   entity_table[prior].kind == entity_kind::function &&
+                   entity_table[prior].special == special_member::none &&
+                   entity_table.bound_by_using(c, name) &&
+                   !m.conversion_function && !m.destructor) {
             introduced = prior;
             prior = 0;
         } else {
@@ -2975,6 +2985,8 @@ analysis_result semantic_analysis::member_declarator(
             introduce_member_templates(
                 c, e, entity_table[introduced].details().member_templates);
     }
+    if (introduced_templates)
+        introduce_member_templates(c, e, introduced_templates);
     last_declared = e;
     return analysis_result::well_formed;
 }
