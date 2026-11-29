@@ -127,7 +127,7 @@ def passed_key(objs, key):
 def oracle_key(src, units, cxx):
     """clang's answers (output, exit status, -O0 symbols) are a function of
     the sources, the flags, the C run time and clang itself"""
-    h = hashlib.sha1(('cxx-run-oracle-v3 ' + ' '.join(cxx) + ORACLE).encode())
+    h = hashlib.sha1(('cxx-run-oracle-v4 ' + ' '.join(cxx) + ORACLE).encode())
     for path in [src] + units:
         h.update(path.encode() + b'\0')
         with open(path, 'rb') as f:
