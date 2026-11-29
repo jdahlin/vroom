@@ -735,7 +735,14 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
                         "class");
                 return class_conversion(n, type_table[t].entity, m);
             }
-            if (alias_template_of(found)) {
+            /* [ext:clang_builtin_templates] clang's predeclared templates
+               name types too, with no declaration lookup finds */
+            uint32_t spelled = tokens.identifier(id[0].token());
+            bool builtin = !found && !x.ambiguous &&
+                           (is_builtin_make_integer_seq(spelled) ||
+                            is_builtin_type_pack_element(spelled) ||
+                            is_builtin_common_type(spelled));
+            if (builtin || alias_template_of(found)) {
                 /* [temp.alias]/2: the alias template-id "is equivalent to
                    the substitution of its template-arguments" in its
                    type: the simple-type-specifier names that type */
