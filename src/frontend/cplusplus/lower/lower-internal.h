@@ -1053,6 +1053,7 @@ class c_lowering
     bool lower_waiting_functions();
     bool variable_definition(entity_index e);
     bool constant_initializer(uint32_t n) const;
+    bool calls_immediate_function(const semantic_node &n) const;
     bool wide_constant_arithmetic(uint32_t n) const;
     uint32_t wide_integer(qualified_type t, unsigned __int128 v);
     bool address_constant(uint32_t n) const;

@@ -3399,8 +3399,11 @@ analysis_result semantic_analysis::immediate_invocation(SyntaxRef n,
         type_table[m.type.unqualified()].kind == type_kind::class_type) {
         constness c =
             evaluate_variable(m.type, m.node, semantics[m.node].at, data);
-        if (c == constness::constant && data) {
-            m.node = data;
+        if (c == constness::constant) {
+            /* (a value with no such tree, a union's: the call stays, which
+               the evaluator runs again; lowering refuses to emit it) */
+            if (data)
+                m.node = data;
             return analysis_result::well_formed;
         }
         if (c != constness::not_constant)
