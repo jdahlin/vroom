@@ -6638,6 +6638,8 @@ class semantic_analysis
     }
     /* the function type of an implicit guide specialization: the
        constructor's parameters returning the class specialization */
+    bool guide_parameter_names_no_member(const function_template &ft,
+                                         const template_argument *arguments);
     analysis_result implicit_guide_type(const function_template &ft,
                                         const template_argument *arguments,
                                         SyntaxRef at, qualified_type &type);
