@@ -1059,10 +1059,13 @@ void semantic_analysis::define_deferred_member_classes(
 /*
  * [temp.inst]/2: the definition of a member class that was only declared
  * with its specialization, where it must be complete: analysed in the
- * specialization's scope, once no argument is being defined any more.  A
+ * specialization's scope, once no argument is being defined any more, or
+ * where a non-static data member of it requires it (CRTP's base<D> holding
+ * its own member class).  A
  * failure leaves the class incomplete, the use's to report.
  */
-bool semantic_analysis::define_deferred_member_class(entity_index c)
+bool semantic_analysis::define_deferred_member_class(entity_index c,
+                                                     bool required)
 {
     size_t at = 0;
     while (at < deferred_member_classes.size() &&
@@ -1072,7 +1075,7 @@ bool semantic_analysis::define_deferred_member_class(entity_index c)
         return false;
     const deferred_member_class d = deferred_member_classes[at];
     entity_index outer = entity_table[c].enclosing;
-    if (argument_being_defined(outer))
+    if (!required && argument_being_defined(outer))
         return true;
     deferred_member_classes[at] =
         deferred_member_classes[deferred_member_classes.size() - 1];

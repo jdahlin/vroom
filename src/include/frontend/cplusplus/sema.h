@@ -8542,7 +8542,7 @@ class semantic_analysis
     };
     owned_array<deferred_member_class> deferred_member_classes;
     bool argument_being_defined(entity_index specialization) const;
-    bool define_deferred_member_class(entity_index c);
+    bool define_deferred_member_class(entity_index c, bool required = false);
     void define_deferred_member_classes(entity_index specialization);
     bool declares_object_of(SyntaxRef specifier, entity_index c) const;
     /* instantiate_class choosing the definition of a specialization */
