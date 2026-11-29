@@ -1947,10 +1947,16 @@ analysis_result semantic_analysis::declare_with_initializer(
        partition_alloc's [[noreturn]] void C::f()) */
     if (is_function_type && m.qualifier)
         qualified_others &= ~uint64_t(gnu_noreturn);
+    /* [dcl.align]/6: the defining declaration of a variable may have an
+       alignment its other declarations have not (partition_alloc's static
+       member); [ext:gnu_attributes] visibility on the definition of a
+       namespace's variable (boringssl's OPENSSL_ia32cap_P) */
+    bool defines_variable = !is_function_type && !s.typedef_;
     if ((aligned && (s.typedef_ || is_function_type)) ||
-        ((aligned || qualified_others) &&
+        ((qualified_others || (aligned && !defines_variable)) &&
          (m.qualifier || m.qualified_namespace)) ||
-        (gnu_flags && m.qualified_namespace))
+        (m.qualified_namespace &&
+         (gnu_flags & ~(defines_variable * gnu_visibility_flags))))
         return not_supported_because(
             declaration, "ext.gnu",
             "a GNU attribute on this typedef, function or qualified name");
