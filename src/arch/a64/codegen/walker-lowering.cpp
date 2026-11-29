@@ -695,11 +695,8 @@ VPRIV bool a64_walker_function_try(codegen_context *e, uint32_t s)
             result = e->vir_failure_reason;
         if (!result)
             result = "out of registers";
-        fprintf(stderr,
-                "a64-walker: %.*s: %s
-                ",
-                (int)vintern_ents[e->compile_context->syms[s].name]
-                    .len,
+        fprintf(stderr, "a64-walker: %.*s: %s\n",
+                (int)vintern_ents[e->compile_context->syms[s].name].len,
                 vintern_ents[e->compile_context->syms[s].name].s, result);
     }
     return a64w_finished;
