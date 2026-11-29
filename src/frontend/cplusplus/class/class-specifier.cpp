@@ -3211,7 +3211,7 @@ semantic_analysis::member_function_definition(entity_index c,
         reanalysing_member_declarator = true;
         entity_index saved_class = defining_class;
         defining_class = c;
-        /* [ext:clang_enable_if] a constructor's conditions on its
+        /* [ext:gnu_attributes] a constructor's conditions on its
            parameters are the declaration's: these are dropped */
         scoped_value<bool> deferral(enable_if_deferral_allowed, true);
         size_t pending = pending_enable_ifs.size();

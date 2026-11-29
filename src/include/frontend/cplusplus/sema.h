@@ -8527,7 +8527,7 @@ class semantic_analysis
     owned_array<diagnose_if_condition> pending_diagnose_ifs;
     owned_array<diagnose_if_condition> diagnose_ifs;
     owned_array<entity_index> diagnose_if_parameters;
-    /* [ext:clang_enable_if] the conditions of constructors that are not
+    /* [ext:gnu_attributes] the conditions of constructors that are not
        constant true, written, analysed and keeping their parameters as
        diagnose_if's are; condition 0 where analysis could not */
     owned_array<diagnose_if_condition> pending_enable_ifs;

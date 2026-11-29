@@ -171,7 +171,7 @@ bool semantic_analysis::constant_true_condition(SyntaxRef at,
     return r == analysis_result::well_formed && constant && value;
 }
 
-/* [ext:clang_enable_if] the deferred conditions written in the declaration
+/* [ext:gnu_attributes] the deferred conditions written in the declaration
    of the constructor e */
 void semantic_analysis::enable_if_declared(SyntaxRef declaration,
                                            entity_index e)
@@ -202,7 +202,7 @@ void semantic_analysis::enable_if_declared(SyntaxRef declaration,
 }
 
 /*
- * [ext:clang_enable_if] (clang Attributes, enable_if): "If the condition
+ * [ext:gnu_attributes] (clang Attributes, enable_if): "If the condition
  * ... can be constant evaluated with the arguments of the call and is false,
  * the function is removed from the overload set"; one that cannot be constant
  * evaluated removes it too.  The parameters are bound to the arguments
