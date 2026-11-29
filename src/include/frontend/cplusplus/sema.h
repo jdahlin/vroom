@@ -2988,6 +2988,8 @@ class semantic_analysis
                                     qualified_type &type,
                                     declarator_meaning &m);
     bool pack_declarator = false;
+    /* analysing a parameter-declaration's decl-specifier-seq */
+    bool parameter_specifiers = false;
     /* a type-id T ... is a pack expansion's pattern T */
     bool type_id_expansion = false;
     /* [temp.variadic]/5: whether the parameter-declaration d is a pack
@@ -3003,6 +3005,10 @@ class semantic_analysis
     /* whether a type is made of a template-parameter type at position from
        or after */
     bool depends_on_parameter_from(qualified_type t, uint64_t from) const;
+    /* [temp.deduct.type]/5.3: whether t is a template-id (or a pointer or
+       reference to one) whose arguments name template-parameters only in
+       expressions, at least one such: none participates in deduction */
+    bool parameters_only_in_expressions(qualified_type t) const;
     /* the ellipsis of the last parameter-declaration's declarator, if it
        declares a function parameter pack, else 0 */
     token_index declared_pack = 0;
@@ -3019,6 +3025,7 @@ class semantic_analysis
     bool qualified_or_qualifier(token_index t, token_index first,
                                 token_index end) const;
     void hold_names(SyntaxRef declaration);
+    void hold_enum_name(SyntaxRef declaration);
     /* e was just held by the declaration being analysed (a template's:
        held_by_template): that declaration gives it its reason when it is
        refused */
@@ -3137,7 +3144,8 @@ class semantic_analysis
     bool argument_dependent_lookup(
         uint32_t name, const owned_array<qualified_type> &arguments,
         owned_array<entity_index> &found, entity_index known = 0,
-        owned_array<entity_index> *templates = nullptr) const;
+        owned_array<entity_index> *templates = nullptr,
+        entity_index *held_by = nullptr) const;
     /* [basic.lookup.argdep]/2: the associated classes and namespaces of
        arguments of these types, with the inline namespaces /2 adds; false
        as associated_with */
@@ -3485,7 +3493,8 @@ class semantic_analysis
     analysis_result using_declaration(UsingDeclaration n);
     /* [enum.udecl]/2: the enumerators of a scoped enumeration as if
        declared in the current scope by using-declarations */
-    analysis_result using_enum_declaration(UsingEnumDeclaration n);
+    analysis_result using_enum_declaration(UsingEnumDeclaration n,
+                                           entity_index scope);
     analysis_result using_declarator(UsingDeclarator n, bool if_exists = false);
     analysis_result using_typename(UsingDeclarator n);
     analysis_result using_conversion(UsingDeclarator n, SyntaxRef id);
@@ -5317,6 +5326,8 @@ class semantic_analysis
        be, an indeterminate member, a pointer) */
     uint32_t value_tree(const constant_evaluation &state, qualified_type t,
                         const constant_value &v, token_index at);
+    analysis_result thread_local_mismatch(SyntaxRef declaration);
+    analysis_result dynamic_constinit(SyntaxRef declaration);
     analysis_result default_initialize_variable(SyntaxRef declaration,
                                                 entity_index e,
                                                 qualified_type type,
@@ -5373,6 +5384,9 @@ class semantic_analysis
         /* the initialization in the semantic tree */
         uint32_t node = 0;
     };
+    analysis_result constant_initialized(SyntaxRef declaration,
+                                         qualified_type type,
+                                         initialized_value &value);
     /* a variable declared with a placeholder type: its initializer
        analysed, the type deduced, the variable's type made it */
     /* the assignment-expression of an initializer "= E", "( E )" or
@@ -6606,6 +6620,11 @@ class semantic_analysis
     /* a lazily named specialization (instantiation_record::lazy) defined
        now: a use that needs the class complete (a call's result, a member
        lookup, its size); nothing for any other class */
+    /* [temp.inst]/2: member class c of a specialization being defined,
+       from its definition outside the class template */
+    void complete_member_class(entity_index c);
+    /* require_complete for a type trait's operand */
+    void complete_for_trait(entity_index c);
     void complete_instantiation(entity_index c);
     /* [temp.inst]/2: "unless a class template specialization has been
        explicitly instantiated or explicitly specialized, the class template
@@ -6793,6 +6812,8 @@ class semantic_analysis
                             owned_array<SyntaxRef> &parameters) const;
     /* [dcl.fct]/22 and a template-parameter-list's rules for the
        template-parameters (a template-head's or a lambda's) */
+    /* whether a non-type template-parameter's type names anything */
+    bool names_identifier(SyntaxRef p) const;
     analysis_result validate_template_parameters(
         SyntaxRef n, const owned_array<SyntaxRef> &parameters, bool packs,
         bool pack_anywhere, bool type_constraints);
@@ -6983,6 +7004,7 @@ class semantic_analysis
     uint32_t own_type_parameter_position(qualified_type t, entity_index scope,
                                          uint32_t first) const;
     bool address_parameter_type(qualified_type t) const;
+    entity_kind value_argument_entity_kind(qualified_type t) const;
     analysis_result member_pointer_argument(SyntaxRef at, qualified_type to,
                                             SyntaxElement written,
                                             template_argument &out);
@@ -7002,6 +7024,9 @@ class semantic_analysis
     default_template_arguments(SyntaxRef at, template_ref template_index,
                                owned_array<template_argument> &arguments,
                                const owned_array<bool> &set);
+    /* [temp.arg.template]/1: the name of the class or alias template a
+       template_name argument gives, or none */
+    entity_index template_name_of_argument(const template_argument &a) const;
     /* a template-parameter's name in scope, as the argument: a
        typedef-name of the type, or a constant of the value */
     void bind_template_argument(entity_index scope, entity_index parameter,
@@ -7132,6 +7157,12 @@ class semantic_analysis
        types, count of each */
     bool same_template_parameters(uint32_t first, uint32_t other_first,
                                   uint32_t count);
+    /* [temp.param]/10: a class template redeclaration's default
+       template-arguments (parameters from first) merged into the record
+       d's */
+    analysis_result redeclared_template_defaults(SyntaxRef n,
+                                                 const function_template &d,
+                                                 uint32_t first, bool defined);
     /* [temp.param]/10, /12, /14: merge default template-arguments from
        prior declaration (old_first) into redeclaration (new_first) */
     analysis_result merge_template_defaults(SyntaxRef n, uint32_t old_first,
@@ -7166,6 +7197,13 @@ class semantic_analysis
         uint32_t outer_record = 0, outer_instantiation = 0;
     };
     owned_array<template_member_definition> template_member_definitions;
+    /* the enum-key and enum-base of the enum-head whose name is the token
+       name, as text */
+    void enum_head_text(token_index name, owned_buffer &out) const;
+    /* whether class_definition declares an enumeration of the enum-key and
+       enum-base the definition naming it at the token name writes */
+    bool declares_member_enum(SyntaxRef class_definition,
+                              token_index name) const;
     SyntaxRef out_of_class_member_class_function(SyntaxRef definition) const;
     bool member_class_function_unjudged(const SyntaxTail &parts) const;
     bool parameter_names_after_declarator(SyntaxRef definition,
@@ -7271,6 +7309,9 @@ class semantic_analysis
        (of value category c) adjusted for deduce_type */
     void adjust_call_deduction(qualified_type &p, qualified_type &a,
                                value_category c);
+    /* one argument of it: false when it deduces; seen when it is such an
+       expression */
+    bool argument_deduces_nothing(const template_argument &a, bool &seen) const;
     /* [temp.deduct.call]/4.3: P a simple-template-id, from a base class
        of the class A; 1 deduced, 0 failed, -1 not known */
     int deduce_from_base(qualified_type p, qualified_type a,

@@ -348,7 +348,7 @@ analysis_result semantic_analysis::clang_base_of_trait(SyntaxRef n,
         } else if (bk.entity == dk.entity) {
             value = !entity_table[bk.entity].union_;
         } else {
-            require_complete(dk.entity);
+            complete_for_trait(dk.entity);
             if (!entity_table[dk.entity].details().size)
                 return not_supported_because(
                     n, "meta.rel",
@@ -396,7 +396,7 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
     entity_index c = 0;
     if (is_class) {
         c = type_table[t.unqualified()].entity;
-        require_complete(c);
+        complete_for_trait(c);
         if (!entity_table[c].details().size)
             return false;
     }
@@ -1506,8 +1506,11 @@ bool semantic_analysis::relocatable_type(qualified_type t, bool cpp26,
          k = entity_table[k].details().next_constructor)
         if (!entity_table[k].implicit && copy_or_move_constructor(c, k))
             return false;
-    if (x.details().user_copy_assignments || x.implicit_copy_deleted ||
-        x.details().constructor_template || x.details().constructor_templates) {
+    /* (a constructor template changes nothing: the class has no
+       user-declared copy or move constructor, so its implicit move
+       constructor, a non-template, is preferred to a specialization for an
+       xvalue, [over.match.best]) */
+    if (x.details().user_copy_assignments || x.implicit_copy_deleted) {
         known = false;
         return false;
     }

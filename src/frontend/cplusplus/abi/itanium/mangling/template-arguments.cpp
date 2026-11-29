@@ -202,6 +202,24 @@ bool itanium_mangler::template_args(entity_index c, entity_index function,
                 if (analysis.entity_table[own].kind ==
                     entity_kind::dependent_written) {
                     const entity &w = analysis.entity_table[own];
+                    SyntaxRef pattern =
+                        SyntaxRef(node_index(static_cast<uint32_t>(w.value)));
+                    if (!pattern.is(syntax_kind::type_id)) {
+                        /* an expression's (A<f(Ts)()...>): X sp
+                           <expression> E */
+                        scoped_value<uint32_t> first(written_first,
+                                                     w.first_member);
+                        scoped_value<uint32_t> bound(written_count,
+                                                     w.member_count);
+                        scoped_value<uint32_t> in_value(
+                            dependent_value_depth, dependent_value_depth + 1);
+                        enc.write(terminal::X_template_arg_expression);
+                        enc.write(terminal::sp_pack_expansion_expression);
+                        if (!expression_of_written(pattern))
+                            return false;
+                        enc.write(terminal::E_end);
+                        continue;
+                    }
                     bool found = false;
                     for (uint32_t b = 0; b < w.member_count && !found; b++) {
                         const auto &x =
@@ -216,7 +234,17 @@ bool itanium_mangler::template_args(entity_index c, entity_index function,
                         return false;
                     continue;
                 }
-                /* (a template pack: not mangled yet) */
+                /* a template template-parameter pack's: Dp, then the
+                   <template-template-param> */
+                if (analysis.entity_table[own].kind ==
+                    entity_kind::template_entity) {
+                    enc.write(terminal::Dp_pack_expansion);
+                    uint32_t position =
+                        static_cast<uint32_t>(analysis.entity_table[own].value);
+                    if (!template_template_arg(own, position + 1))
+                        return false;
+                    continue;
+                }
                 if (analysis.entity_table[own].kind !=
                     entity_kind::typedef_name)
                     return false;
@@ -543,27 +571,43 @@ bool itanium_mangler::template_arg_of(entity_index c, uint32_t i,
            argument, [conv.array]): the address of the subobject, X ad so
            <element type> L _Z <encoding> E E E ([abi:expressions]' sub-object
            expression, offset 0 left out) */
-        const struct type &object = record(analysis.entity_table[named].type);
-        const struct type &parameter_type =
-            record(analysis.specialization_argument(c, i, element));
+        qualified_type object_type = analysis.entity_table[named].type;
+        const struct type &object = record(object_type);
+        qualified_type argument_type =
+            analysis.specialization_argument(c, i, element);
+        const struct type &parameter_type = record(argument_type);
         bool element_of =
             !reference && object.kind == type_kind::array &&
             parameter_type.kind == type_kind::pointer &&
-            record(parameter_type.operand).kind != type_kind::array;
-        if (!reference) {
+            (record(parameter_type.operand).kind != type_kind::array ||
+             parameter_type.operand.unqualified() ==
+                 object.operand.unqualified());
+        /* [impl.clang] a function template's argument converted to its
+           parameter's type ([conv.qual], [conv.fctptr]): the conversion,
+           X cv <type> <expression> E; a class template's is written
+           without it */
+        bool converted = !element_of && parameter_type.operand != object_type &&
+                         analysis.entity_table[c].kind == entity_kind::function;
+        if (converted) {
             enc.write(terminal::X_template_arg_expression);
-            enc.write(itanium_operator::ad_address_of);
+            enc.write(terminal::cv_cast);
+            if (!type(argument_type))
+                return false;
+        } else if (!reference) {
+            enc.write(terminal::X_template_arg_expression);
         }
+        if (!reference)
+            enc.write(itanium_operator::ad_address_of);
         if (element_of) {
             enc.write(terminal::so_subobject);
-            if (!type(object.operand))
+            if (!type(parameter_type.operand))
                 return false;
         }
         if (!expr_primary_external(named))
             return false;
         if (element_of)
             enc.write(terminal::E_end);
-        if (!reference)
+        if (converted || !reference)
             enc.write(terminal::E_end);
         return true;
     }

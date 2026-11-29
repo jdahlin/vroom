@@ -305,6 +305,9 @@ tree CXX/drs/cwg16xx.cpp -std=c++20 -pedantic-errors: cwg16xx.cpp:543:12: assign
 tree CXX/drs/cwg16xx.cpp -std=c++23 -pedantic-errors: cwg16xx.cpp:543:12: assignment: the right operand is a bind_reference
 tree CXX/drs/cwg16xx.cpp -std=c++2c -pedantic-errors: cwg16xx.cpp:543:12: assignment: the right operand is a bind_reference
 tree CXX/drs/cwg16xx.cpp -std=c++98 -pedantic-errors: cwg16xx.cpp:543:12: assignment: the right operand is a bind_reference
+tree CXX/drs/cwg26xx.cpp -std=c++20 -pedantic-errors: cwg26xx.cpp:311:38: expression_statement: no expression
+tree CXX/drs/cwg26xx.cpp -std=c++23 -pedantic-errors: cwg26xx.cpp:311:38: expression_statement: no expression
+tree CXX/drs/cwg26xx.cpp -std=c++2c -pedantic-errors: cwg26xx.cpp:311:38: expression_statement: no expression
 tree CXX/expr/expr.prim/expr.prim.lambda/p12.cpp -std=c++11 -Wunused -Wno-unused-but-set-variable -Wno-unused-lambda-capture: p12.cpp:46:5: initializer_list: no element
 tree CXX/expr/p10-0x.cpp -std=c++11: p10-0x.cpp:34:3: expression_statement: the expression is a statement_expression
 tree CXX/special/class.copy/p11.0x.move.cpp -std=c++11: p11.0x.move.cpp:151:1: assignment: the right operand is a bind_reference
@@ -504,6 +507,8 @@ types SemaCXX/pass-object-size.cpp -std=c++11: 39:11: `Foo` is no `::vcc_claim::
 types SemaCXX/pass-object-size.cpp -std=c++11: 41:15: `& OvlFoo` is no `::vcc_claim::pointer_to<::vcc_claim::function<int(::vcc_claim::pointer_to<void>)>>`
 types SemaCXX/pass-object-size.cpp -std=c++11: 41:15: `OvlFoo` is no `::vcc_claim::lvalue_reference_to<::vcc_claim::function<int(::vcc_claim::pointer_to<void>)>>`
 types SemaCXX/pass-object-size.cpp -std=c++11: 42:14: `OvlFoo` is no `::vcc_claim::lvalue_reference_to<::vcc_claim::function<int(::vcc_claim::pointer_to<void>)>>`
+types SemaCXX/pass-object-size.cpp -std=c++11: 68:34: `Foo < void * >` is no `::vcc_claim::lvalue_reference_to<::vcc_claim::function<int(::vcc_claim::pointer_to<void>)>>`
+types SemaCXX/pass-object-size.cpp -std=c++11: 74:19: `Foo < void * >` is no `::vcc_claim::lvalue_reference_to<::vcc_claim::function<int(::vcc_claim::pointer_to<void>)>>`
 types SemaCXX/pass-object-size.cpp -std=c++11: 98:19: `ObjSize` is no `::vcc_claim::lvalue_reference_to<::vcc_claim::function<void(int, ::vcc_claim::pointer_to<void>)>>`
 types SemaCXX/pass-object-size.cpp -std=c++11: 99:20: `ObjSize` is no `::vcc_claim::lvalue_reference_to<::vcc_claim::function<void(int, ::vcc_claim::pointer_to<void>)>>`
 verdict CXX/basic/basic.def/p2.cpp -std=c++1z -Wdeprecated: ill-formed for us, accepted by clang: line 7 (1 declarations)
@@ -596,6 +601,9 @@ verdict SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-
 verdict SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof: ill-formed for us, accepted by clang: line 661 (1 declarations)
 verdict SemaCXX/class-layout.cpp -std=c++98 -Wno-inaccessible-base -Wno-c++11-extensions -Wno-invalid-offsetof: ill-formed for us, accepted by clang: line 661 (1 declarations)
 verdict SemaCXX/class-layout.cpp -std=c++98 -Wno-inaccessible-base -Wno-invalid-offsetof -Wno-c++11-extensions: ill-formed for us, accepted by clang: line 661 (1 declarations)
+verdict SemaCXX/constant-expression-cxx11.cpp -std=c++11 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include: ill-formed for us, accepted by clang: line 1176 (7 declarations)
+verdict SemaCXX/constant-expression-cxx11.cpp -std=c++20 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include: ill-formed for us, accepted by clang: line 1176 (7 declarations)
+verdict SemaCXX/constant-expression-cxx11.cpp -std=c++23 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include: ill-formed for us, accepted by clang: line 1176 (7 declarations)
 verdict SemaCXX/constant-expression-cxx14.cpp -std=c++14 -Werror=return-type: ill-formed for us, accepted by clang: line 245 (1 declarations)
 verdict SemaCXX/constant-expression-cxx14.cpp -std=c++20 -Werror=return-type: ill-formed for us, accepted by clang: line 245 (1 declarations)
 verdict SemaCXX/constant-expression-cxx2a.cpp -std=c++2a -Wno-mismatched-new-delete: ill-formed for us, accepted by clang: line 914 (4 declarations)
@@ -634,6 +642,7 @@ verdict SemaCXX/imaginary-constants.cpp -std=c++14 -DCXX14=1: ill-formed for us,
 verdict SemaCXX/libstdcxx_common_type_hack.cpp -std=c++11 -D__GLIBCXX__=20100000L: ill-formed for us, accepted by clang: line 28 (1 declarations)
 verdict SemaCXX/ms-ctor-closure.cpp -std=c++23 -fms-extensions: ill-formed for us, accepted by clang: line 19 (1 declarations)
 verdict SemaCXX/ms_mutable_reference_member.cpp -std=gnu++17 -fms-compatibility: ill-formed for us, accepted by clang: line 3 (1 declarations)
+verdict SemaCXX/nullability.cpp -std=c++11 -Wno-nullability-declspec -Wnullable-to-nonnull-conversion -I./Inputs: ill-formed for us, accepted by clang: line 111 (1 declarations)
 verdict SemaCXX/overload-resolution-deferred-templates.cpp -std=c++11: ill-formed for us, accepted by clang: line 235 (1 declarations)
 verdict SemaCXX/overload-resolution-deferred-templates.cpp -std=c++20: ill-formed for us, accepted by clang: line 235 (1 declarations)
 verdict SemaCXX/overload-resolution-deferred-templates.cpp -std=c++2c: ill-formed for us, accepted by clang: line 235 (1 declarations)
@@ -665,7 +674,6 @@ verdict SemaCXX/warn-unused-value.cpp -std=gnu++17 -Wunused-value: ill-formed fo
 verdict SemaTemplate/concepts-out-of-line-def.cpp -std=c++20 -Wno-c++26-extensions: ill-formed for us, accepted by clang: line 702 (1 declarations)
 verdict SemaTemplate/concepts-out-of-line-def.cpp -std=c++2c -Wno-c++26-extensions: ill-formed for us, accepted by clang: line 702 (1 declarations)
 verdict SemaTemplate/concepts-recursive-inst.cpp -std=c++20 -isystem /usr/lib/llvm-23/lib/clang/23/include: ill-formed for us, accepted by clang: line 303 (1 declarations)
-verdict SemaTemplate/cxx2a-constraint-caching.cpp -std=c++2a: ill-formed for us, accepted by clang: line 27 (1 declarations)
 verdict SemaTemplate/deduction.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 520 (2 declarations)
 verdict SemaTemplate/instantiate-member-template.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 255 (1 declarations)
 verdict SemaTemplate/nested-deduction-guides.cpp -std=c++17: ill-formed for us, accepted by clang: line 79 (3 declarations)

@@ -1,8 +1,8 @@
 /* A declaration the parser keeps as tokens (an attribute-specifier-seq
-   after a using-declarator, clang's extension): the note says where the
+   before a using-declaration, clang's extension): the note says where the
    parse stopped and what it expected. */
 int x;
 namespace n {
-using ::x [[deprecated]];
+[[deprecated]] using ::x;
 }
 int y = n::x;

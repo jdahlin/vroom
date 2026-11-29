@@ -63,10 +63,11 @@ analysis_result semantic_analysis::member_function_template(
        outside it (member_template_definition_of_template): a
        member-declaration of a decl-specifier-seq and a declarator */
     bool defines = definition.is(syntax_kind::function_definition);
-    if (!defines &&
-        ((!specifiers && !constructor && !conversion) || trailing ||
-         tail.size() != 2 + specifiers || tail[specifiers].is_token() ||
-         !tail[specifiers + 1].is(preprocessing_op_or_punc::SEMICOLON)))
+    if (!defines && ((!specifiers && !constructor && !conversion) ||
+                     tail.size() != 2 + specifiers + trailing ||
+                     tail[specifiers].is_token() ||
+                     !tail[specifiers + 1 + trailing].is(
+                         preprocessing_op_or_punc::SEMICOLON)))
         return not_supported_because(
             n, "temp.mem",
             "a member template declaration of an unhandled form");
