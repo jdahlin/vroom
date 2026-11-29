@@ -219,6 +219,26 @@ bool itanium_mangler::expression_of_constraint(entity_index t, SyntaxElement c)
            the level Q's name and template-args */
         if (c.size() != 2 || !c[0].is(syntax_kind::nested_name_specifier))
             return false;
+        /* A::name, A a member typedef of the class template t is a member
+           of: the qualifier as written, sr <source-name> E <source-name> */
+        if (c[0].size() == 2 && c[0][0].is_identifier() &&
+            c[1].is_identifier()) {
+            entity_index alias = analysis.constraint_name(
+                analysis.entity_table[t].enclosing, c[0][0].token());
+            entity_index of = 0;
+            if (alias &&
+                analysis.entity_table[alias].kind == entity_kind::typedef_name)
+                of = analysis.entity_table[alias].enclosing;
+            if (of &&
+                analysis.entity_table[of].kind == entity_kind::class_type &&
+                analysis.entity_table[of].instantiation) {
+                enc.write(terminal::sr_unresolved_scope);
+                if (!source_name(analysis.token_identifier(c[0][0].token())))
+                    return false;
+                enc.write(terminal::E_end);
+                return source_name(analysis.token_identifier(c[1].token()));
+            }
+        }
         if (c[1].is(syntax_kind::simple_template_id))
             return unresolved_name_of_constraint_member(t, c[0], c[1]);
         if (c[0].size() != 2 || !c[0][0].is(syntax_kind::simple_template_id) ||
