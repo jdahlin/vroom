@@ -142,6 +142,31 @@ uint32_t c_lowering::try_statement(const semantic_node &n)
                            static_cast<uint32_t>(handlers.size()));
 }
 
+/*
+ * [except.spec]/5: "Whenever an exception is thrown and the search for a
+ * handler encounters the outermost block of a function with a non-throwing
+ * exception specification, the function std::terminate is invoked": the
+ * body in a try block whose catch (...) calls it.
+ */
+uint32_t c_lowering::terminating_body(uint32_t block_node, token_index at)
+{
+    ast_builder_exceptions_ready(c, true);
+    ast_qualified_type vp = pointer_to(void_type);
+    uint32_t exception = c_local(c, vp);
+    uint32_t argument = c_variable(c, exception, vp);
+    uint32_t begun = runtime_call(cxa_begin_catch, "__cxa_begin_catch", vp, &vp,
+                                  &argument, 1);
+    uint32_t terminate = runtime_call(terminate_function, "_ZSt9terminatev",
+                                      void_type, nullptr, nullptr, 0);
+    if (!begun || !terminate)
+        return fail("a call of std::terminate", at);
+    uint32_t handled[2] = {c_statement(c, begun), c_statement(c, terminate)};
+    ast_builder_catch all = {};
+    all.body = block(handled, 2);
+    uint32_t guarded = ast_builder_try(c, block_node, exception, &all, 1);
+    return block(&guarded, 1);
+}
+
 /* the function that destroys what a guard points to: void f(void **g) { if (*g) ~T(*g); } */
 uint32_t c_lowering::unwind_function(entity_index destructor,
                                      qualified_type object, token_index at)

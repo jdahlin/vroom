@@ -233,6 +233,12 @@ class c_lowering
     bool in_function = false;
     /* its symbol, for -g's static locals (0: none being lowered) */
     uint32_t defining_symbol = 0;
+    /* the body lowered has a call or throw that can throw */
+    bool body_may_throw = false;
+    /* [except.spec]/5, [except.terminate]/1.4: block of a function that
+       cannot throw, with a handler that calls std::terminate */
+    uint32_t terminating_body(uint32_t block_node, token_index at);
+    uint32_t terminate_function = 0;
     /* the complete object constructor or destructor's symbol (C1, D1) of
        each special member function, 0 until made; symbols has the base
        object one (C2, D2) */
