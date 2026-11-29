@@ -1300,7 +1300,7 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
         if (specifiers[0].is_identifier()) {
             lookup_result found = lookup_unqualified(
                 tokens.identifier(specifiers[0].token()), lookup_filter::any);
-            ct = class_template_of(found.unknown_entity);
+            ct = class_template_for_deduction(found.unknown_entity);
         } else if (specifiers[0].is(syntax_kind::simple_type_specifier) &&
                    specifiers[0].size() == 2 &&
                    specifiers[0][0].is(syntax_kind::nested_name_specifier) &&
@@ -1316,7 +1316,7 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
                             .unknown_entity;
                 else if (is_class_entity(ns.entity))
                     held = entity_table.find(ns.entity, nm);
-                ct = class_template_of(held);
+                ct = class_template_for_deduction(held);
             }
         }
         if (ct && !function_templates[ct].is_alias) {

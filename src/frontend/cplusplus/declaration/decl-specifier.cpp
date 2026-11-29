@@ -1609,7 +1609,8 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                 entity_index cand = e;
                 if (!cand)
                     cand = found.unknown_entity;
-                if (allow_placeholder && cand && class_template_of(cand)) {
+                if (allow_placeholder && cand &&
+                    class_template_for_deduction(cand)) {
                     if (named || !k.first)
                         k.first = t;
                     if (named)
@@ -2149,7 +2150,7 @@ analysis_result semantic_analysis::qualified_type_name(SyntaxRef n,
                     cand = any.unknown_entity;
             }
         }
-        if (cand && class_template_of(cand))
+        if (cand && class_template_for_deduction(cand))
             e = cand;
     }
     return named_member_type(n, t, e, "basic.lookup.qual", type, cv,
@@ -2174,7 +2175,7 @@ analysis_result semantic_analysis::named_member_type(
               entity_table[e].kind == entity_kind::enumerator))
         return ill_formed_at_token(t, "the qualified name does not name a type",
                                    citation);
-    if (allow_placeholder && e && class_template_of(e)) {
+    if (allow_placeholder && e && class_template_for_deduction(e)) {
         type = placeholder_type(false).unqualified();
         return analysis_result::well_formed;
     }

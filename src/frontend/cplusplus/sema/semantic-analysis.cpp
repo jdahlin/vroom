@@ -502,7 +502,7 @@ analysis_result semantic_analysis::declaration_by_kind(SyntaxRef n)
         [&](EmptyDeclaration e) { return empty_declaration(e); },
         [&](ExplicitSpecialization s) { return explicit_specialization(s); },
         [&](ExplicitInstantiation i) { return explicit_instantiation(i); },
-        [&](DeductionGuide g) { return deduction_guide(g); },
+        [&](DeductionGuide g) { return plain_deduction_guide(g); },
         [&](LinkageSpecification l) { return linkage_specification(l); },
         [&](NamespaceDefinition d) {
             /* in a linkage-specification */

@@ -87,6 +87,91 @@ analysis_result semantic_analysis::alias_template_definition(SyntaxRef n,
 }
 
 /*
+ * [over.match.class.deduct]/3: "When resolving a placeholder for a deduced
+ * class type where the template-name names an alias template A, the
+ * guides of A are derived from those of the class template that A names"
+ * ([dcl.type.class.deduct]/2).  Only the alias whose defining-type-id is a
+ * template-id C<P1, ..., Pn> of a class template with the alias's own
+ * template-parameters in order is handled (libc++'s __exception_guard):
+ * its guides are C's, the deduced type C's specialization, which is what
+ * the alias names for those arguments.
+ */
+template_ref semantic_analysis::forwarded_class_template(template_ref alias)
+{
+    const function_template ft = function_templates[alias];
+    SyntaxRef declaration = ft.definition;
+    if (!ft.is_alias || !declaration || declaration.size() < 5)
+        return 0;
+    /* a constrained alias adds its constraints to each guide
+       ([over.match.class.deduct]/3.3): not forwarded */
+    if (template_head_constrained(ft.declaration) ||
+        head_constraint(ft.declaration))
+        return 0;
+    SyntaxRef id = 0;
+    for (uint32_t i = 0; i < declaration.size(); i++)
+        if (declaration[i].is(syntax_kind::defining_type_id))
+            id = declaration[i].index();
+    if (!id || id.size() != 1 || id[0].is_token())
+        return 0;
+    SyntaxRef specifiers = id[0].index();
+    if (specifiers.size() != 1 ||
+        !specifiers[0].is(syntax_kind::simple_template_id))
+        return 0;
+    SyntaxRef target = specifiers[0].index();
+    if (target.size() < 3 || target[0].is(syntax_kind::nested_name_specifier))
+        return 0;
+    owned_array<SyntaxElement> written;
+    owned_array<bool> expansion;
+    for (uint32_t i = 2; i + 1 < target.size(); i++) {
+        if (target[i].is(preprocessing_op_or_punc::ELLIPSIS))
+            return 0;
+        if (target[i].is(syntax_kind::template_argument_list)) {
+            if (!expansion_list(target[i], written, expansion))
+                return 0;
+        } else {
+            written.append(target[i]);
+            expansion.append(false);
+        }
+    }
+    if (written.size() != ft.parameter_count)
+        return 0;
+    for (uint32_t i = 0; i < written.size(); i++) {
+        if (expansion[i])
+            return 0;
+        SyntaxElement a = written[i];
+        token_index at = a.first_token();
+        if (a.end_token() != at + 1 ||
+            tokens[at].kind != token_kind::identifier ||
+            tokens.identifier(at) !=
+                entity_table[template_parameter_entities[ft.first_parameter +
+                                                         i]]
+                    .name)
+            return 0;
+    }
+    scoped_value<entity_index> declared_in(current_scope,
+                                           entity_table[ft.entity].enclosing);
+    lookup_result x;
+    entity_index named = 0;
+    if (!template_id_name(target, x, named) || x.ambiguous)
+        return 0;
+    return class_template_of(named);
+}
+
+template_ref semantic_analysis::class_template_for_deduction(entity_index e)
+{
+    deduction_through_alias = false;
+    template_ref ct = class_template_of(e);
+    if (ct)
+        return ct;
+    template_ref alias = alias_template_of(e);
+    if (!alias)
+        return 0;
+    ct = forwarded_class_template(alias);
+    deduction_through_alias = static_cast<bool>(ct);
+    return ct;
+}
+
+/*
  * [temp.alias]/2: "When a template-id refers to the specialization of an
  * alias template, it is equivalent to the associated type obtained by
  * substitution of its template-arguments for the template-parameters in

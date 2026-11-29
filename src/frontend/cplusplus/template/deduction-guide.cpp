@@ -132,6 +132,56 @@ semantic_analysis::deduction_guide_candidate(TemplateDeclaration t,
     return analysis_result::well_formed;
 }
 
+/*
+ * [temp.deduct.guide]/1: a deduction-guide is a declaration; with no
+ * template-head it has no template parameter: a non-template function of the
+ * guide's parameters returning the class named, a candidate of deduced_class
+ * like a guide template (parameter_count 0), kept the same way.  A form not
+ * analysed makes no candidate and no refusal, as for a guide template.
+ */
+analysis_result semantic_analysis::plain_deduction_guide(DeductionGuide n)
+{
+    VTRY(named, deduction_guide(n));
+    size_t unsupported_before = unsupported.size();
+    entity_index outer = current_scope;
+    analysis_result r = analysis_result::well_formed;
+    lookup_result x = lookup_unqualified(
+        tokens.identifier(guide_parts_of(n).name), lookup_filter::any);
+    template_ref ct = class_template_of(x.unknown_entity);
+    if (ct && !function_templates[ct].is_alias) {
+        owned_array<SyntaxRef> parameters;
+        uint32_t index = 0, first = 0;
+        entity_index scope = 0;
+        r = template_parameter_scope(n, parameters, outer, 0, index, scope,
+                                     first);
+        qualified_type type;
+        if (r == analysis_result::well_formed) {
+            current_scope = scope;
+            r = deduction_guide_type(n, type);
+            current_scope = outer;
+        }
+        if (r == analysis_result::well_formed) {
+            if (index != function_templates.size())
+                index = static_cast<uint32_t>(function_templates.size());
+            function_template record =
+                new_template(tokens.identifier(guide_parts_of(n).name), outer,
+                             n, index, first, 0);
+            record.declarator = n;
+            record.guide_of = ct;
+            entity_table[record.entity].type = type;
+            if (!is_namespace(outer))
+                entity_table[record.entity].inline_ = true;
+            function_templates.append(record);
+        }
+    }
+    current_scope = outer;
+    if (r == analysis_result::unsupported) {
+        unsupported.resize(unsupported_before);
+        return analysis_result::well_formed;
+    }
+    return r;
+}
+
 analysis_result semantic_analysis::deduction_guide_type(SyntaxRef guide,
                                                         qualified_type &type)
 {

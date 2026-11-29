@@ -474,7 +474,7 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
             lookup_result qf = lookup_qualified(
                 scope, tokens.identifier(n[0][1].token()), lookup_filter::any);
             if (!qf.entity && !qf.ambiguous)
-                deduced_ct = class_template_of(qf.unknown_entity);
+                deduced_ct = class_template_for_deduction(qf.unknown_entity);
         }
     }
     if ((parenthesized || braced) && !deduced_ct &&
@@ -678,7 +678,7 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
         if (!ct) {
             lookup_result x = lookup_unqualified(
                 tokens.identifier(n[0].token()), lookup_filter::any);
-            ct = class_template_of(x.unknown_entity);
+            ct = class_template_for_deduction(x.unknown_entity);
         }
         if (ct && n.size() <= 4) {
             entity_index deduced = 0;
@@ -1203,6 +1203,8 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
                                                  entity_index &c)
 {
     c = 0;
+    bool through_alias = deduction_through_alias;
+    deduction_through_alias = false;
     owned_array<SyntaxElement> clauses;
     /* a declarator's initializer, or a functional cast's T ( ... ) or
        T { ... } */
@@ -1504,7 +1506,8 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
         function_cv = saved_cv;
         function_parameters =
             static_cast<owned_array<parameter_meaning> &&>(saved_params);
-        if (!has_constructor && parts.braced_list() && arguments.size()) {
+        if (!has_constructor && parts.braced_list() && arguments.size() &&
+            !through_alias) {
             owned_array<template_argument> values;
             owned_array<bool> set;
             if (aggregate_deduction(ct, arguments, braced, values, set) &&

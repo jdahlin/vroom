@@ -2809,6 +2809,9 @@ class semantic_analysis
     entity_index member_partial_class = 0;
     analysis_result deduction_guide(DeductionGuide n);
     analysis_result deduction_guide(TemplateDeclaration t, DeductionGuide n);
+    /* [over.match.class.deduct]/1.3: a guide declared with no template-head,
+       a non-template function among the candidates ([over.match.best]/2.4) */
+    analysis_result plain_deduction_guide(DeductionGuide n);
     analysis_result deduction_guide_candidate(TemplateDeclaration t,
                                               DeductionGuide n);
     /* the function type of a deduction-guide: its parameters returning the
@@ -6724,6 +6727,17 @@ class semantic_analysis
     bool undefined_specialization(entity_index c) const;
     /* the alias template the held name e is, plus one */
     template_ref alias_template_of(entity_index e) const;
+    /* [over.match.class.deduct]/3: the class template whose deduction an
+       alias template's name stands for when the alias is `template<P...>
+       using A = C<P...>` (a defining-type-id naming a class template with
+       the alias's own parameters, in order): its class template, else the
+       class template e names; plus one, 0 if neither */
+    template_ref class_template_for_deduction(entity_index e);
+    /* class_template_for_deduction named an alias template: the deduction
+       that follows has no aggregate deduction candidate ([over.match.class.
+       deduct]/1.4 is for a class template, not an alias) */
+    bool deduction_through_alias = false;
+    template_ref forwarded_class_template(template_ref alias);
     template_ref template_of_form(entity_index e,
                                   bool function_template::*form) const;
     bool template_id_name(SyntaxRef id, lookup_result &x, entity_index &named,
