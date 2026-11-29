@@ -150,6 +150,96 @@ static u128 cc_complex_float_round(cc *c, ast_qualified_type t, u128 q)
                                     : vsoftfloat_to_double(q));
 }
 
+/* the complex constant re + im*i, rounded to element type et */
+static uint32_t cc_complex_constant_node(cc *c, ast_qualified_type ct,
+                                         ast_qualified_type et, u128 re,
+                                         u128 im, uint32_t loc)
+{
+    if (cc_type_is_float128(c, et))
+        return cc_complex_node_new(
+            c, ct,
+            cc_node_float128_new(
+                c, vsoftfloat_to_precision(re, cc_float_precision_bits(c, et)),
+                et, loc),
+            cc_node_float128_new(
+                c, vsoftfloat_to_precision(im, cc_float_precision_bits(c, et)),
+                et, loc),
+            loc);
+    if (AST_TYPE_KIND(c, et) == AST_TYPE_FLOAT16)
+        return cc_complex_node_new(
+            c, ct,
+            cc_node_float_new(c, h_to_d(vsoftfloat_to_half(re)), et, loc),
+            cc_node_float_new(c, h_to_d(vsoftfloat_to_half(im)), et, loc), loc);
+    return cc_complex_node_new(
+        c, ct,
+        cc_node_float_new(c,
+                          AST_TYPE_KIND(c, et) == AST_TYPE_FLOAT
+                              ? vsoftfloat_to_float(re)
+                              : vsoftfloat_to_double(re),
+                          et, loc),
+        cc_node_float_new(c,
+                          AST_TYPE_KIND(c, et) == AST_TYPE_FLOAT
+                              ? vsoftfloat_to_float(im)
+                              : vsoftfloat_to_double(im),
+                          et, loc),
+        loc);
+}
+
+/* Annex G multiplication of constants whose plain product is NaN + NaN*i:
+ * an infinite operand or partial product still gives an infinite result
+ * (the same recovery as __muldc3 and its siblings). */
+static uint32_t cc_complex_multiply_constant(cc *c, ast_qualified_type ct,
+                                             ast_qualified_type et, u128 *q,
+                                             uint32_t loc)
+{
+    const u128 inf = (u128)0x7fff << 112, one = (u128)16383 << 112;
+    auto round = [c, et](u128 x) { return cc_complex_float_round(c, et, x); };
+    auto times = [&round](u128 a, u128 b) {
+        return round(vsoftfloat_multiply(a, b));
+    };
+    u128 partial[4] = {times(q[0], q[2]), times(q[1], q[3]), times(q[0], q[3]),
+                       times(q[1], q[2])};
+    u128 re = round(vsoftfloat_subtract(partial[0], partial[1]));
+    u128 im = round(vsoftfloat_add(partial[2], partial[3]));
+
+    if (!vsoftfloat_is_nan(re) || !vsoftfloat_is_nan(im))
+        return cc_complex_constant_node(c, ct, et, re, im, loc);
+    bool recalculate = false;
+    auto zero_nan = [q](int i) {
+        if (vsoftfloat_is_nan(q[i]))
+            q[i] &= Q_SIGN;
+    };
+    for (int first = 0; first < 4; first += 2) {
+        if (!vsoftfloat_is_infinity(q[first]) &&
+            !vsoftfloat_is_infinity(q[first + 1]))
+            continue;
+        for (int i = first; i < first + 2; i++) {
+            u128 magnitude = 0;
+            if (vsoftfloat_is_infinity(q[i]))
+                magnitude = one;
+            q[i] = (q[i] & Q_SIGN) | magnitude;
+        }
+        zero_nan((first + 2) % 4);
+        zero_nan((first + 3) % 4);
+        recalculate = true;
+    }
+    if (!recalculate) {
+        for (u128 product : partial)
+            if (vsoftfloat_is_infinity(product))
+                recalculate = true;
+        if (recalculate)
+            for (int i = 0; i < 4; i++)
+                zero_nan(i);
+    }
+    if (recalculate) {
+        re = times(inf, round(vsoftfloat_subtract(times(q[0], q[2]),
+                                                  times(q[1], q[3]))));
+        im = times(inf,
+                   round(vsoftfloat_add(times(q[0], q[3]), times(q[1], q[2]))));
+    }
+    return cc_complex_constant_node(c, ct, et, re, im, loc);
+}
+
 /* Clang's Annex G constant division: scale the denominator, rounding every
  * operation at the target precision, including static initializers. */
 static uint32_t cc_complex_divide_constant(cc *c, ast_qualified_type ct,
@@ -238,39 +328,12 @@ static uint32_t cc_complex_divide_constant(cc *c, ast_qualified_type ct,
 #undef CC_COMPLEX_ADD
 #undef CC_COMPLEX_SUBTRACT
 #undef CC_COMPLEX_DIVIDE
-    if (cc_type_is_float128(c, et))
-        return cc_complex_node_new(
-            c, ct,
-            cc_node_float128_new(
-                c, vsoftfloat_to_precision(re, cc_float_precision_bits(c, et)),
-                et, loc),
-            cc_node_float128_new(
-                c, vsoftfloat_to_precision(im, cc_float_precision_bits(c, et)),
-                et, loc),
-            loc);
-    if (AST_TYPE_KIND(c, et) == AST_TYPE_FLOAT16)
-        return cc_complex_node_new(
-            c, ct,
-            cc_node_float_new(c, h_to_d(vsoftfloat_to_half(re)), et, loc),
-            cc_node_float_new(c, h_to_d(vsoftfloat_to_half(im)), et, loc), loc);
-    return cc_complex_node_new(
-        c, ct,
-        cc_node_float_new(c,
-                          AST_TYPE_KIND(c, et) == AST_TYPE_FLOAT
-                              ? vsoftfloat_to_float(re)
-                              : vsoftfloat_to_double(re),
-                          et, loc),
-        cc_node_float_new(c,
-                          AST_TYPE_KIND(c, et) == AST_TYPE_FLOAT
-                              ? vsoftfloat_to_float(im)
-                              : vsoftfloat_to_double(im),
-                          et, loc),
-        loc);
+    return cc_complex_constant_node(c, ct, et, re, im, loc);
 }
 
 /* The runtime helper owns overflow/underflow scaling and IEEE special cases.
  * It returns the real complex ABI type, rather than an ordinary two-field struct. */
-static uint32_t cc_complex_divide_call(cc *c, ast_qualified_type ct,
+static uint32_t cc_complex_helper_call(cc *c, int op, ast_qualified_type ct,
                                        ast_qualified_type et, uint32_t *a,
                                        uint32_t loc)
 {
@@ -279,11 +342,18 @@ static uint32_t cc_complex_divide_call(cc *c, ast_qualified_type ct,
         et = cc_type_basic(AST_TYPE_FLOAT);
         ct = cc_type_complex(c, et);
     }
-    const char *name = AST_TYPE_KIND(c, et) == AST_TYPE_FLOAT ? "__divsc3"
-                       : !cc_type_is_float128(c, et)          ? "__divdc3"
-                       : cc_float_precision_bits(c, et) == VSOFTFLOAT_X87_80
-                           ? "__divxc3"
-                           : "__divtc3";
+    /* by operation, then float, double, x87 long double, binary128 */
+    static const char *const names[2][4] = {
+        {"__mulsc3", "__muldc3", "__mulxc3", "__multc3"},
+        {"__divsc3", "__divdc3", "__divxc3", "__divtc3"}};
+    int format = 3;
+    if (AST_TYPE_KIND(c, et) == AST_TYPE_FLOAT)
+        format = 0;
+    else if (!cc_type_is_float128(c, et))
+        format = 1;
+    else if (cc_float_precision_bits(c, et) == VSOFTFLOAT_X87_80)
+        format = 2;
+    const char *name = names[op == LEX_TOKEN_SLASH][format];
     uint32_t id = vintern_cstr(name), s, fn, n;
     ast_qualified_type params[4] = {et, et, et, et};
     ast_qualified_type ft = cc_type_function(c, ct, params, 4, 0);
@@ -303,6 +373,47 @@ static uint32_t cc_complex_divide_call(cc *c, ast_qualified_type ct,
     AST_NODE(n)->b = cc_id_list_freeze(c, &args);
     AST_NODE(n)->c = 4;
     return cc_complex_convert(c, n, result_ty);
+}
+
+/* (a + b*i) * (cr + d*i) in a floating type: the plain formula inline, and
+ * the runtime helper when both parts come out NaN (Annex G: an infinite
+ * operand gives an infinite product), as clang does. */
+static uint32_t cc_complex_multiply(cc *c, ast_qualified_type ct,
+                                    ast_qualified_type et, uint32_t *args,
+                                    uint32_t x, uint32_t y, uint32_t loc)
+{
+    u128 q[4];
+    int constants = 0;
+
+    for (int i = 0; i < 4; i++) {
+        cc_value v;
+
+        if (!cc_eval(c, args[i], &v) || v.kind != CC_VALUE_FLOAT)
+            break;
+        if (v.ld)
+            q[i] = v.q;
+        else
+            q[i] = vsoftfloat_of_double(v.f);
+        constants++;
+    }
+    if (constants == 4)
+        return cc_complex_multiply_constant(c, ct, et, q, loc);
+
+    uint32_t save_x, save_y;
+    x = cc_lowering_save(c, x, &save_x);
+    y = cc_lowering_save(c, y, &save_y);
+    uint32_t x_nan = cc_node_binary_new(c, LEX_TOKEN_EXCLAMATION_EQUAL,
+                                        cc_type_basic(AST_TYPE_INT), x, x, loc);
+    uint32_t y_nan = cc_node_binary_new(c, LEX_TOKEN_EXCLAMATION_EQUAL,
+                                        cc_type_basic(AST_TYPE_INT), y, y, loc);
+    uint32_t n = cc_node_new(c, AST_NODE_CONDITIONAL, ct, loc);
+    AST_NODE(n)->a =
+        cc_node_new_operands(c, AST_NODE_LOGICAL_AND,
+                             cc_type_basic(AST_TYPE_INT), loc, x_nan, y_nan);
+    AST_NODE(n)->b =
+        cc_complex_helper_call(c, LEX_TOKEN_STAR, ct, et, args, loc);
+    AST_NODE(n)->c = cc_complex_node_new(c, ct, x, y, loc);
+    return cc_lowering_sequence(c, save_x, cc_lowering_sequence(c, save_y, n));
 }
 
 /* l op r with a complex operand: + - * / == != on the parts */
@@ -357,6 +468,16 @@ CC_PRIVATE uint32_t cc_complex_binary(cc *c, int op, uint32_t l, uint32_t r,
             y = CC_COMPLEX_BINARY(LEX_TOKEN_PLUS,
                                   CC_COMPLEX_BINARY(LEX_TOKEN_STAR, a, d),
                                   CC_COMPLEX_BINARY(LEX_TOKEN_STAR, b, cr));
+        /* _Float16 products are exact enough in the plain formula's wider
+         * evaluation and have no helper here */
+        if (lc && rc && cc_type_is_float(c, et) && !c->o->fast_math &&
+            AST_TYPE_KIND(c, et) != AST_TYPE_FLOAT16) {
+            uint32_t args[4] = {a, b, cr, d};
+            uint32_t result = cc_complex_multiply(c, ct, et, args, x, y, loc);
+
+            return cc_lowering_sequence(c, p1,
+                                        cc_lowering_sequence(c, p2, result));
+        }
         break;
     case LEX_TOKEN_SLASH:
         if (!rc) {
@@ -370,7 +491,7 @@ CC_PRIVATE uint32_t cc_complex_binary(cc *c, int op, uint32_t l, uint32_t r,
                     cc_complex_divide_constant(c, ct, et, args, loc);
 
                 if (!result)
-                    result = cc_complex_divide_call(c, ct, et, args, loc);
+                    result = cc_complex_helper_call(c, op, ct, et, args, loc);
                 return cc_lowering_sequence(
                     c, p1, cc_lowering_sequence(c, p2, result));
             }
