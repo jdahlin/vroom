@@ -1514,7 +1514,7 @@ bool semantic_analysis::relocatable_type(qualified_type t, bool cpp26,
     if (x.details().dynamic && !cpp26)
         return false;
     /* a user-declared move assignment operator: user-provided or deleted */
-    if (cpp26 && declares_move_assignment(c))
+    if (cpp26 && declares_move_assignment(c) && !x.defaulted_move_assignment)
         return false;
     if (x.union_) {
         /* a union of members that copy as bytes */
@@ -1537,13 +1537,26 @@ bool semantic_analysis::relocatable_type(qualified_type t, bool cpp26,
        user-declared copy or move constructor, so its implicit move
        constructor, a non-template, is preferred to a specialization for an
        xvalue, [over.match.best]) */
-    if (x.details().user_copy_assignments || x.implicit_copy_deleted) {
-        known = false;
+    /* P2786's default movable: construction and assignment from an xvalue
+       both choose implicit or defaulted members.  A defaulted move member
+       alone leaves the other operation the implicitly deleted copy
+       ([class.copy.ctor]/6, [class.copy.assign]/2) unless that is
+       defaulted too (deletion by a base or member is theirs to answer,
+       below) */
+    if (cpp26 && x.defaulted_move_constructor && !x.defaulted_move_assignment &&
+        !x.defaulted_copy_assignment)
         return false;
-    }
-    if (cpp26 &&
-        (x.defaulted_move_constructor || x.defaulted_move_assignment ||
-         x.defaulted_copy_constructor || x.defaulted_copy_assignment)) {
+    if (cpp26 && x.defaulted_move_assignment && !x.defaulted_move_constructor &&
+        !x.defaulted_copy_constructor)
+        return false;
+    /* (both operations an xvalue takes defaulted) */
+    bool defaulted_pair =
+        cpp26 &&
+        ((x.defaulted_move_constructor && x.defaulted_move_assignment) ||
+         (x.defaulted_copy_constructor && x.defaulted_copy_assignment &&
+          !x.defaulted_move_constructor && !x.defaulted_move_assignment));
+    if (!defaulted_pair &&
+        (x.details().user_copy_assignments || x.implicit_copy_deleted)) {
         known = false;
         return false;
     }
