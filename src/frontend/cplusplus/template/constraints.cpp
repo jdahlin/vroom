@@ -722,7 +722,15 @@ bool semantic_analysis::constraint_type_in(entity_index t,
         /* (A...: the expansion of the pattern's type) */
         bool expansion = ends_in_ellipsis(written);
         expansion_scope expanding_pattern(*this, expansion, 0, true);
-        r = type_id(written, type);
+        if (written.is(syntax_kind::simple_template_id)) {
+            /* (the qualifier of TT<args>::name) */
+            type_index named = 0;
+            r = template_type(written, 0, false, named);
+            if (r == analysis_result::well_formed)
+                type = qualified_type::make(named, cv_none);
+        } else {
+            r = type_id(written, type);
+        }
         if (expansion && r == analysis_result::well_formed)
             type = qualified_type::make(type_table.pack_expansion_of(type),
                                         cv_none);

@@ -104,6 +104,17 @@ bool itanium_mangler::expression_of_constraint(entity_index t, SyntaxElement c)
         return expression_of_constraint(t, c[0]) &&
                expression_of_constraint(t, c[2]);
     }
+    case syntax_kind::postfix_expression:
+        /* Q<args>::name(): cl <unresolved-name> E ([abi:expressions]); a
+           call with arguments is not mangled yet */
+        if (c.size() != 3 || !c[0].is(syntax_kind::qualified_id) ||
+            !punctuator(c[1], preprocessing_op_or_punc::LEFT_PARENTHESIS))
+            return false;
+        enc.write(itanium_operator::cl_call);
+        if (!expression_of_constraint(t, c[0]))
+            return false;
+        enc.write(terminal::E_end);
+        return true;
     case syntax_kind::fold_expression: {
         /* [abi:expressions]: a unary fold, fl or fr, the operator, the
            pattern: ( pattern op ... ) is a right fold */
@@ -216,6 +227,21 @@ bool itanium_mangler::expression_of_constraint(entity_index t, SyntaxElement c)
         SyntaxElement q = c[0][0];
         if (!q[0].is_token())
             return false;
+        /* TT<args>::name, TT a template template parameter: an
+           <unresolved-type>, so no <unresolved-qualifier-level> and no E,
+
+               sr <template-param> <template-args> <base-unresolved-name>
+
+           the qualifier mangled as the type it is */
+        if (analysis.constraint_parameter(t, q[0].token())) {
+            qualified_type qualifier;
+            if (!analysis.constraint_type(t, q, qualifier))
+                return false;
+            scoped_value<entity_index> in_template(encoding_template, t);
+            enc.write(terminal::sr_unresolved_scope);
+            return type(qualifier) &&
+                   source_name(analysis.token_identifier(c[1].token()));
+        }
         if (!analysis.constraint_class_template(
                 analysis.entity_table[t].enclosing, q[0].token()))
             return false;
