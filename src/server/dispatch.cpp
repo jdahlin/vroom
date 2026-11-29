@@ -292,8 +292,8 @@ plain:
                                 .errfd = r->fds[2],
                                 .envp = r->envp,
                                 .infd = r->fds[0]};
-        int status = driver_mingw_link_run(r->argc, r->argv, &e,
-                                           vccd_mingw_link, (void *)r);
+        int status = driver_mingw_link_run(
+            r->argc, r->argv, &e, vccd_mingw_link, (void *)(uintptr_t)r);
 
         *kind = "cc-link";
         atomic_fetch_add(status ? &vccd_failure_count : &vccd_link_count, 1);

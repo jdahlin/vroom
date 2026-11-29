@@ -986,7 +986,7 @@ VPRIV codegen_value virbuild_x86_instruction(codegen_context *e, uint32_t n)
                         .align = 16,
                         .offset = walk_slot_temporary(e, 16, 16)};
     /* (an operand's lanes may be another type's: loaded as the result's) */
-    virbuild_vector_binary(e, VIR_OP_X86, code, type, lane, r[0], r[1], &d);
+    virbuild_vector_binary(e, VIR_OP_X86, code, type, lane, r[0], r[1], &d, 0);
     for (unsigned i = 0; i < operands; i++)
         WALK_LOWER(tfree)(e, r[i]);
     return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,

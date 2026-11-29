@@ -14,7 +14,7 @@ void vir_alloc_register_name(char *o, uint32_t r)
     if (r == VIR_REGISTER_NONE)
         strcpy(o, "-");
     else if (r == VIR_REGISTER_SCRATCH0 || r == VIR_REGISTER_SCRATCH1)
-        snprintf(o, 8, "s%u", r == VIR_REGISTER_SCRATCH1);
+        snprintf(o, 8, "s%u", (unsigned)(r == VIR_REGISTER_SCRATCH1));
     else if (r < 128)
         snprintf(o, 8, "%c%u", VIR_REGISTER_CLASS(r) ? 'f' : 'r',
                  VIR_REGISTER_NUMBER(r));

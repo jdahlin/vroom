@@ -217,8 +217,7 @@ VPRIV bool virbuild_vectors_from_elements(codegen_context *e)
                 if (E.slot == slot && (E.covered & bytes << offset))
                     zeroed = 0;
                 if (E.slot != slot || (E.covered & bytes << offset)) {
-                    E = {};
-                    E.slot = slot;
+                    E = VCC_LITERAL(virbuild_elements, .slot = slot);
                 }
                 E.covered = (uint16_t)(E.covered | bytes << offset);
                 E.value[offset] = virbuild_value_resolve(V, in.b);

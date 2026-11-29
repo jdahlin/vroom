@@ -96,7 +96,7 @@ static inline VUSE VNONNULL_ALL bool vfile_map_at(int dirfd, const char *path,
 static inline VNONNULL_ALL void vfile_unmap(vfile_mapping *m)
 {
     if (m->p)
-        munmap((void *)m->p, m->n);
+        munmap((void *)(uintptr_t)m->p, m->n);
 }
 
 static inline void vdefer_unmap(vfile_mapping *m)

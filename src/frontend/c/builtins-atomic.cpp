@@ -113,51 +113,52 @@ CC_PRIVATE uint32_t cc_builtin_atomic_apply(cc *c, const cc_builtin *b,
                                             uint32_t loc)
 {
     int id = b->id, want = atomic_arguments(id);
-    cc_id_list &args = *argument_list;
+    cc_id_list *args = argument_list;
     ast_qualified_type pt, t, rt = cc_type_basic(AST_TYPE_VOID), tp;
 
-    for (uint32_t i = 0; i < args.n; i++)
-        args.v[i] = cc_conversion_decay(c, args.v[i]);
+    for (uint32_t i = 0; i < args->n; i++)
+        args->v[i] = cc_conversion_decay(c, args->v[i]);
     if (id ==
         CC_BUILTIN_SYNC_SYNCHRONIZE) { /* a full barrier: __atomic_thread_fence(seq_cst) */
-        if (args.n)
-            cc_builtin_arity_check(c, loc, 0, &args);
-        args.n = 0;
+        if (args->n)
+            cc_builtin_arity_check(c, loc, 0, args);
+        args->n = 0;
         cc_id_list_append(
-            c, &args,
+            c, args,
             cc_node_integer_new(c, 5, cc_type_basic(AST_TYPE_INT), loc));
         return cc_builtin_node_new(c, CC_BUILTIN_ATOMIC_THREAD_FENCE,
-                                   cc_type_basic(AST_TYPE_VOID), loc, &args);
+                                   cc_type_basic(AST_TYPE_VOID), loc, args);
     }
     if (id == CC_BUILTIN_SYNC_LOCK_RELEASE &&
-        args.n == 1) { /* __atomic_store_n(p, 0, release) */
+        args->n == 1) { /* __atomic_store_n(p, 0, release) */
         cc_id_list_append(
-            c, &args,
+            c, args,
             cc_node_integer_new(c, 0, cc_type_basic(AST_TYPE_INT), loc));
         cc_id_list_append(
-            c, &args,
+            c, args,
             cc_node_integer_new(c, 3, cc_type_basic(AST_TYPE_INT), loc));
         id = CC_BUILTIN_ATOMIC_STORE_N;
     }
     if (b->sig[0] == 's' &&
-        (int)args.n == want - 1) /* __sync_*: sequentially consistent */
+        (int)args->n == want - 1) /* __sync_*: sequentially consistent */
         cc_id_list_append(
-            c, &args,
+            c, args,
             cc_node_integer_new(c, 5, cc_type_basic(AST_TYPE_INT), loc));
     if (b->sig[1] == 'c' &&
-        args.n ==
+        args->n ==
             5) { /* __c11_atomic_compare_exchange_*: weak goes before the orders */
-        cc_id_list_append(c, &args, args.v[4]);
-        args.v[4] = args.v[3];
-        args.v[3] = cc_node_integer_new(c, 0, cc_type_basic(AST_TYPE_INT), loc);
+        cc_id_list_append(c, args, args->v[4]);
+        args->v[4] = args->v[3];
+        args->v[3] =
+            cc_node_integer_new(c, 0, cc_type_basic(AST_TYPE_INT), loc);
     }
-    if ((int)args.n != want) {
-        cc_builtin_arity_check(c, loc, (unsigned)want, &args);
+    if ((int)args->n != want) {
+        cc_builtin_arity_check(c, loc, (unsigned)want, args);
         return cc_node_integer_new(c, 0, cc_type_basic(AST_TYPE_INT), loc);
     }
-    pt = AST_NODE(args.v[0])->ty;
+    pt = AST_NODE(args->v[0])->ty;
     if (!cc_type_is_pointer(c, pt)) {
-        diag_span r = cc_node_range(c, args.v[0]);
+        diag_span r = cc_node_range(c, args->v[0]);
 
         report(c, "error", loc, &r, 1, NULL, 0,
                "address argument to atomic builtin must be a pointer ('%s' "
@@ -171,9 +172,9 @@ CC_PRIVATE uint32_t cc_builtin_atomic_apply(cc *c, const cc_builtin *b,
         ast_qualified_type it = cc_type_basic(
             b->sig[1] == 'i' ? AST_TYPE_INT : AST_TYPE_UNSIGNED_INT);
 
-        args.v[0] = cc_conversion_apply(
-            c, args.v[0], cc_type_pointer(c, (it | AST_QUALIFIER_VOLATILE)));
-        pt = AST_NODE(args.v[0])->ty;
+        args->v[0] = cc_conversion_apply(
+            c, args->v[0], cc_type_pointer(c, (it | AST_QUALIFIER_VOLATILE)));
+        pt = AST_NODE(args->v[0])->ty;
     }
     if (id == CC_BUILTIN_ATOMIC_TEST_AND_SET || id == CC_BUILTIN_ATOMIC_CLEAR) {
         /* (p, order) on the byte at p: __atomic_exchange_n(p, 1, o) != 0 / __atomic_store_n(p, 0, o) */
@@ -185,7 +186,7 @@ CC_PRIVATE uint32_t cc_builtin_atomic_apply(cc *c, const cc_builtin *b,
         cc_id_list_append(
             c, &a,
             cc_cast_insert(
-                c, args.v[0],
+                c, args->v[0],
                 cc_type_pointer(c, (bt | (AST_QUALIFIED_TYPE_QUALIFIERS(
                                               AST_TYPE(c, pt)->base) &
                                           AST_QUALIFIER_VOLATILE))),
@@ -196,7 +197,7 @@ CC_PRIVATE uint32_t cc_builtin_atomic_apply(cc *c, const cc_builtin *b,
                                 loc));
         cc_id_list_append(
             c, &a,
-            cc_conversion_apply(c, args.v[1], cc_type_basic(AST_TYPE_INT)));
+            cc_conversion_apply(c, args->v[1], cc_type_basic(AST_TYPE_INT)));
         if (id == CC_BUILTIN_ATOMIC_CLEAR)
             return cc_builtin_node_new(c, CC_BUILTIN_ATOMIC_STORE_N,
                                        cc_type_basic(AST_TYPE_VOID), loc, &a);
@@ -222,32 +223,32 @@ CC_PRIVATE uint32_t cc_builtin_atomic_apply(cc *c, const cc_builtin *b,
         rt = t;
         break;
     case CC_BUILTIN_ATOMIC_STORE_N:
-        args.v[1] = cc_conversion_apply(c, args.v[1], t);
+        args->v[1] = cc_conversion_apply(c, args->v[1], t);
         break;
     case CC_BUILTIN_ATOMIC_EXCHANGE_N:
-        args.v[1] = cc_conversion_apply(c, args.v[1], t);
+        args->v[1] = cc_conversion_apply(c, args->v[1], t);
         rt = t;
         break;
     case CC_BUILTIN_ATOMIC_CMPXCHG_N:
-        args.v[1] = cc_conversion_apply(c, args.v[1], tp);
-        args.v[2] = cc_conversion_apply(c, args.v[2], t);
-        args.v[3] =
-            cc_conversion_apply(c, args.v[3], cc_type_basic(AST_TYPE_BOOL));
+        args->v[1] = cc_conversion_apply(c, args->v[1], tp);
+        args->v[2] = cc_conversion_apply(c, args->v[2], t);
+        args->v[3] =
+            cc_conversion_apply(c, args->v[3], cc_type_basic(AST_TYPE_BOOL));
         rt = cc_type_basic(AST_TYPE_BOOL);
         break;
     case CC_BUILTIN_ATOMIC_LOAD:
     case CC_BUILTIN_ATOMIC_STORE:
-        args.v[1] = cc_conversion_apply(c, args.v[1], tp);
+        args->v[1] = cc_conversion_apply(c, args->v[1], tp);
         break;
     case CC_BUILTIN_ATOMIC_EXCHANGE:
-        args.v[1] = cc_conversion_apply(c, args.v[1], tp);
-        args.v[2] = cc_conversion_apply(c, args.v[2], tp);
+        args->v[1] = cc_conversion_apply(c, args->v[1], tp);
+        args->v[2] = cc_conversion_apply(c, args->v[2], tp);
         break;
     case CC_BUILTIN_ATOMIC_CMPXCHG:
-        args.v[1] = cc_conversion_apply(c, args.v[1], tp);
-        args.v[2] = cc_conversion_apply(c, args.v[2], tp);
-        args.v[3] =
-            cc_conversion_apply(c, args.v[3], cc_type_basic(AST_TYPE_BOOL));
+        args->v[1] = cc_conversion_apply(c, args->v[1], tp);
+        args->v[2] = cc_conversion_apply(c, args->v[2], tp);
+        args->v[3] =
+            cc_conversion_apply(c, args->v[3], cc_type_basic(AST_TYPE_BOOL));
         rt = cc_type_basic(AST_TYPE_BOOL);
         break;
     case CC_BUILTIN_SYNC_VAL_CAS:
@@ -257,8 +258,8 @@ CC_PRIVATE uint32_t cc_builtin_atomic_apply(cc *c, const cc_builtin *b,
                             "address argument to atomic operation must be a "
                             "pointer to integer or pointer ('%s' invalid)",
                             tyname(c, pt));
-        args.v[1] = cc_conversion_apply(c, args.v[1], t);
-        args.v[2] = cc_conversion_apply(c, args.v[2], t);
+        args->v[1] = cc_conversion_apply(c, args->v[1], t);
+        args->v[2] = cc_conversion_apply(c, args->v[2], t);
         rt = id == CC_BUILTIN_SYNC_VAL_CAS ? t : cc_type_basic(AST_TYPE_BOOL);
         break;
     case CC_BUILTIN_ATOMIC_FETCH_MAX:
@@ -271,7 +272,7 @@ CC_PRIVATE uint32_t cc_builtin_atomic_apply(cc *c, const cc_builtin *b,
             cc_report_error(c, loc,
                             "address argument to atomic operation must be a "
                             "pointer to integer");
-        args.v[1] = cc_conversion_apply(c, args.v[1], t);
+        args->v[1] = cc_conversion_apply(c, args->v[1], t);
         rt = t;
         break;
     case CC_BUILTIN_ATOMIC_FETCH_NAND:
@@ -280,7 +281,7 @@ CC_PRIVATE uint32_t cc_builtin_atomic_apply(cc *c, const cc_builtin *b,
             cc_report_error(c, loc,
                             "address argument to atomic operation must be a "
                             "pointer to integer");
-        args.v[1] = cc_conversion_apply(c, args.v[1], t);
+        args->v[1] = cc_conversion_apply(c, args->v[1], t);
         rt = t;
         break;
     default: /* fetch_op / op_fetch */
@@ -289,8 +290,8 @@ CC_PRIVATE uint32_t cc_builtin_atomic_apply(cc *c, const cc_builtin *b,
                             "address argument to atomic operation must be a "
                             "pointer to integer or pointer ('%s' invalid)",
                             tyname(c, pt));
-        args.v[1] = cc_conversion_apply(
-            c, args.v[1], cc_type_is_pointer(c, t) ? c->t_ptrdiff : t);
+        args->v[1] = cc_conversion_apply(
+            c, args->v[1], cc_type_is_pointer(c, t) ? c->t_ptrdiff : t);
         rt = t;
         break;
     }
@@ -299,14 +300,14 @@ CC_PRIVATE uint32_t cc_builtin_atomic_apply(cc *c, const cc_builtin *b,
                              ? 2
                              : 1);
          i < want; i++)
-        args.v[i] =
-            cc_conversion_apply(c, args.v[i], cc_type_basic(AST_TYPE_INT));
+        args->v[i] =
+            cc_conversion_apply(c, args->v[i], cc_type_basic(AST_TYPE_INT));
     if (((id >= CC_BUILTIN_ATOMIC_LOAD_N &&
           id <= CC_BUILTIN_ATOMIC_MIN_FETCH) ||
          id == CC_BUILTIN_SYNC_VAL_CAS || id == CC_BUILTIN_SYNC_BOOL_CAS) &&
         cc_atomic_wide_type_is_wide(c, t))
-        return cc_atomic_wide_builtin_build(c, id, t, &args, loc);
-    return cc_builtin_node_new(c, id, rt, loc, &args);
+        return cc_atomic_wide_builtin_build(c, id, t, args, loc);
+    return cc_builtin_node_new(c, id, rt, loc, args);
 }
 
 /* The always query is a constant expression; its pointer is unevaluated.
@@ -327,18 +328,18 @@ CC_PRIVATE uint32_t cc_builtin_atomic_lock_free_apply(cc *c,
                                                       cc_id_list *argument_list,
                                                       uint32_t loc)
 {
-    cc_id_list &args = *argument_list;
+    cc_id_list *args = argument_list;
     unsigned want = 2;
     if (!strcmp(b->name, "__c11_atomic_is_lock_free"))
         want = 1;
-    if (args.n != want) {
-        cc_builtin_arity_check(c, loc, want, &args);
+    if (args->n != want) {
+        cc_builtin_arity_check(c, loc, want, args);
         return cc_node_error_new(c, loc);
     }
     bool always = !strcmp(b->name, "__atomic_always_lock_free");
     uint32_t size =
-        cc_conversion_apply(c, cc_conversion_decay(c, args.v[0]), c->t_size);
-    uint32_t pointer = want == 2 ? cc_conversion_decay(c, args.v[1])
+        cc_conversion_apply(c, cc_conversion_decay(c, args->v[0]), c->t_size);
+    uint32_t pointer = want == 2 ? cc_conversion_decay(c, args->v[1])
                                  : cc_node_integer_new(c, 0, c->t_size, loc);
     uint64_t alignment =
         cc_type_is_pointer(c, AST_NODE(pointer)->ty)
@@ -393,11 +394,11 @@ CC_PRIVATE uint32_t cc_builtin_atomic_lock_free_apply(cc *c,
 	 * evaluate the optional pointer. The runtime path evaluates it once. */
     if (native)
         return cc_node_integer_new(c, 1, cc_type_basic(AST_TYPE_BOOL), loc);
-    args.n = 0;
-    cc_id_list_append(c, &args, size);
-    cc_id_list_append(c, &args, pointer);
+    args->n = 0;
+    cc_id_list_append(c, args, size);
+    cc_id_list_append(c, args, pointer);
     if (c->o->target == PP_LINUX_AARCH64 || CC_X86_64(c))
-        return cc_atomic_wide_lock_free_runtime_build(c, &args, loc);
+        return cc_atomic_wide_lock_free_runtime_build(c, args, loc);
     return cc_builtin_node_new(c, CC_BUILTIN_ATOMIC_LOCK_FREE,
-                               cc_type_basic(AST_TYPE_BOOL), loc, &args);
+                               cc_type_basic(AST_TYPE_BOOL), loc, args);
 }

@@ -254,7 +254,7 @@ CC_PRIVATE uint32_t cc_library_forward_build(cc *c, const char *name,
 {
     /* the arguments' kinds: p pointer, z integer, x _Complex;
        literal: only where every pointer argument is a string literal */
-    static const struct {
+    static const struct library_forward {
         const char *name, *kinds;
         bool literal;
     } functions[] = {{"alloca", "z", false},  {"creal", "x", false},
@@ -264,27 +264,28 @@ CC_PRIVATE uint32_t cc_library_forward_build(cc *c, const char *name,
                      {"strcmp", "pp", true},  {"bzero", "pz", false},
                      {"bcopy", "ppz", false}, {"mempcpy", "ppz", false}};
 
-    for (const auto &f : functions) {
+    for (size_t fi = 0; fi < sizeof functions / sizeof functions[0]; fi++) {
+        const struct library_forward *f = &functions[fi];
         /* (alloca is no library function: computed at -O0 too, as clang) */
-        if (!c->o->opt && strcmp(f.name, "alloca"))
+        if (!c->o->opt && strcmp(f->name, "alloca"))
             continue;
-        if (strlen(f.name) != length || memcmp(f.name, name, length) ||
-            strlen(f.kinds) != n)
+        if (strlen(f->name) != length || memcmp(f->name, name, length) ||
+            strlen(f->kinds) != n)
             continue;
         for (uint32_t i = 0; i < n; i++) {
             ast_qualified_type t = AST_NODE(args[i])->ty;
             int kind = AST_TYPE_KIND(c, t);
             bool fits = false;
 
-            if (f.kinds[i] == 'p')
+            if (f->kinds[i] == 'p')
                 fits = kind == AST_TYPE_POINTER;
-            else if (f.kinds[i] == 'z')
+            else if (f->kinds[i] == 'z')
                 fits = cc_type_is_integer(c, t);
             else
                 fits = cc_type_is_complex(c, t);
             if (!fits)
                 return 0;
-            if (f.literal) {
+            if (f->literal) {
                 uint32_t a = args[i];
 
                 while (AST_NODE(a)->op == AST_NODE_CAST)
@@ -293,14 +294,14 @@ CC_PRIVATE uint32_t cc_library_forward_build(cc *c, const char *name,
                     return 0;
             }
         }
-        if (f.kinds[0] == 'x') {
+        if (f->kinds[0] == 'x') {
             /* creal, cimag: the part; conj: the imaginary one negated */
             uint32_t pre, z = cc_lowering_once(c, args[0], &pre);
             uint32_t value;
 
-            if (f.name[1] == 'r')
+            if (f->name[1] == 'r')
                 value = cc_complex_part(c, z, 0);
-            else if (f.name[1] == 'i')
+            else if (f->name[1] == 'i')
                 value = cc_complex_part(c, z, 1);
             else {
                 uint32_t im = cc_complex_part(c, z, 1);
@@ -310,7 +311,7 @@ CC_PRIVATE uint32_t cc_library_forward_build(cc *c, const char *name,
             }
             return cc_lowering_sequence(c, pre, value);
         }
-        if (!strcmp(f.name, "strcmp")) {
+        if (!strcmp(f->name, "strcmp")) {
             /* two literals: -1, 0 or 1, as clang */
             uint32_t string[2];
 
@@ -327,7 +328,7 @@ CC_PRIVATE uint32_t cc_library_forward_build(cc *c, const char *name,
             return cc_node_integer_new(c, (order > 0) - (order < 0), result,
                                        loc);
         }
-        if (!strcmp(f.name, "bzero")) {
+        if (!strcmp(f->name, "bzero")) {
             uint32_t set[3] = {
                 args[0],
                 cc_node_integer_new(c, 0, cc_type_basic(AST_TYPE_INT), loc),
@@ -335,12 +336,12 @@ CC_PRIVATE uint32_t cc_library_forward_build(cc *c, const char *name,
 
             return cc_library_call_build(c, "__builtin_memset", set, 3, loc);
         }
-        if (!strcmp(f.name, "bcopy")) {
+        if (!strcmp(f->name, "bcopy")) {
             uint32_t move[3] = {args[1], args[0], args[2]};
 
             return cc_library_call_build(c, "__builtin_memmove", move, 3, loc);
         }
-        if (!strcmp(f.name, "mempcpy")) {
+        if (!strcmp(f->name, "mempcpy")) {
             uint32_t pre, count = cc_lowering_once(c, args[2], &pre);
             uint32_t copy[3] = {args[0], args[1], count};
             uint32_t end =
@@ -358,7 +359,7 @@ CC_PRIVATE uint32_t cc_library_forward_build(cc *c, const char *name,
         }
         char builtin[32];
 
-        snprintf(builtin, sizeof builtin, "__builtin_%s", f.name);
+        snprintf(builtin, sizeof builtin, "__builtin_%s", f->name);
         return ast_builder_builtin_call(c, builtin, strlen(builtin), result,
                                         args, n);
     }

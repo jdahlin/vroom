@@ -212,7 +212,7 @@ static int objcopy_elf_open(objcopy_elf *e, int dirfd, const char *path)
 static void objcopy_elf_close(objcopy_elf *e)
 {
     if (e->file_bytes)
-        munmap((void *)e->file_bytes, e->size);
+        munmap((void *)(uintptr_t)e->file_bytes, e->size);
 }
 
 /* ---------------- StringTableBuilder (ELF, optimized) ---------------- */

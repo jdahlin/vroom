@@ -49,8 +49,8 @@ static lex_file driver_tokens_lex_string(const char *s, size_t n)
 
 static void driver_tokens_lex_free(lex_file *f)
 {
-    munmap((void *)f->src, f->size + 4096);
-    munmap((void *)f->tok, (f->size + 2) * sizeof(lex_token));
+    munmap((void *)(uintptr_t)f->src, f->size + 4096);
+    munmap((void *)(uintptr_t)f->tok, (f->size + 2) * sizeof(lex_token));
 }
 
 static size_t driver_tokens_spelling_get(const lex_file *f, const lex_token *t,

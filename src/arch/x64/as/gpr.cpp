@@ -349,7 +349,7 @@ VPRIV int x64_scalar_sized(as_context *a, const char *mn, XOp *o, int nops)
     for (int i = 0; i < 2; i++)
         if (o[i].kind == XK_EXPR)
             o[i].kind = XK_MEM;
-    return x64_alu(a, op, size, o, 2);
+    return x64_alu(a, (int)op, size, o, 2);
 }
 
 VPRIV int x64_i_int(as_context *a, char *mn, XOp *o, int nops)
@@ -624,7 +624,7 @@ static bool x64_numeric_modrm(as_context *a, enum X64Op op, int size,
     uint8_t opcode;
     bool escape = false;
     if (op <= X64O_CMP)
-        opcode = op * 8 + 2 * load + (size != 1);
+        opcode = (uint8_t)(op * 8 + 2 * load + (size != 1));
     else if (op == X64O_MOV)
         opcode = 0x88 + 2 * load + (size != 1);
     else if (op == X64O_TEST)
@@ -696,7 +696,7 @@ int as_x64_op(as_context *a, enum X64Op op, int size, XOp *o)
     if (x64_numeric_modrm(a, op, size, o))
         return 0;
     if (op <= X64O_CMP)
-        return x64_alu(a, op, size, o, 2);
+        return x64_alu(a, (int)op, size, o, 2);
     if (op == X64O_TEST)
         return x64_test_register(a, size, &o[0], &o[1]);
     if (op == X64O_MOV)

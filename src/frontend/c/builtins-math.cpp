@@ -136,18 +136,19 @@ CC_PRIVATE uint32_t cc_builtin_math_call_build(cc *c, const cc_builtin *b,
 CC_PRIVATE uint32_t cc_builtin_abs_build(cc *c, const char *name, size_t length,
                                          uint32_t arg, uint32_t loc)
 {
-    static const struct {
+    static const struct abs_function {
         const char *name;
         int kind;
     } functions[] = {{"abs", AST_TYPE_INT},
                      {"labs", AST_TYPE_LONG},
                      {"llabs", AST_TYPE_LONG_LONG}};
 
-    for (const auto &f : functions) {
-        if (strlen(f.name) != length || memcmp(f.name, name, length) ||
-            AST_TYPE_KIND(c, AST_NODE(arg)->ty) != f.kind)
+    for (size_t fi = 0; fi < sizeof functions / sizeof functions[0]; fi++) {
+        const struct abs_function *f = &functions[fi];
+        if (strlen(f->name) != length || memcmp(f->name, name, length) ||
+            AST_TYPE_KIND(c, AST_NODE(arg)->ty) != f->kind)
             continue;
-        ast_qualified_type t = cc_type_basic(f.kind);
+        ast_qualified_type t = cc_type_basic(f->kind);
         uint32_t pre, x = cc_lowering_once(c, arg, &pre);
         uint32_t neg = cc_node_binary_new(
             c, LEX_TOKEN_MINUS, t, cc_node_integer_new(c, 0, t, loc), x, loc);

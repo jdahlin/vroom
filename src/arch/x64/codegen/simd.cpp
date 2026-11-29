@@ -129,7 +129,7 @@ static x64_simd_plan x64_simd_integer_plan(int op, unsigned size,
 static x64_simd_plan x64_simd_plan_for(codegen_context *e, int op,
                                        ast_qualified_type vt, bool a_vector,
                                        bool b_vector, bool unary,
-                                       unsigned width = 16)
+                                       unsigned width)
 {
     cc *c = e->compile_context;
     x64_simd_plan none = {};
@@ -165,7 +165,8 @@ VPRIV bool x64_vector_operation_exists(codegen_context *e, int op,
                                        ast_qualified_type vt, bool a_vector,
                                        bool b_vector, bool unary)
 {
-    return x64_simd_plan_for(e, op, vt, a_vector, b_vector, unary).op != NULL;
+    return x64_simd_plan_for(e, op, vt, a_vector, b_vector, unary, 16).op !=
+           NULL;
 }
 
 static void x64_simd_text(codegen_context *e, const char *text)
@@ -258,7 +259,8 @@ VPRIV bool x64_vector_operation(codegen_context *e, int op,
                                 const codegen_lvalue *d, bool unary)
 {
     cc *c = e->compile_context;
-    x64_simd_plan p = x64_simd_plan_for(e, op, vt, a_vector, b_vector, unary);
+    x64_simd_plan p =
+        x64_simd_plan_for(e, op, vt, a_vector, b_vector, unary, 16);
 
     if (!p.op)
         return false;
@@ -424,7 +426,7 @@ static x64_shuffle_plan x64_shuffle_plan_for(const int *bytes)
                 return p;
             }
         }
-    p = {};
+    p = VCC_LITERAL(x64_shuffle_plan, .width = 0);
     if (x64_shuffle_control(bytes, 4, 0, &p.first, &p.control)) {
         p.kind = X64_SHUFFLE_DWORDS;
         return p;
@@ -734,16 +736,17 @@ static const char *x64_stencil_name(unsigned row)
 
 /* whether the target has the features: names joined by ',' (all of) and '|'
    (one of), with parentheses */
-static bool x64_stencil_features(codegen_context *e, const char *&p,
-                                 const x86_features &have)
+static bool x64_stencil_features(codegen_context *e, const char **text,
+                                 const x86_features *have)
 {
+    const char *p = *text;
     bool any = false, all = true;
 
     for (;;) {
         bool one = true;
         if (*p == '(') {
             p++;
-            one = x64_stencil_features(e, p, have);
+            one = x64_stencil_features(e, &p, have);
             if (*p == ')')
                 p++;
         } else {
@@ -753,7 +756,7 @@ static bool x64_stencil_features(codegen_context *e, const char *&p,
                 memcpy(name, p, n);
                 name[n] = 0;
                 int bit = x86_feature_find(name);
-                one = bit >= 0 && x86_feature_has(have, (unsigned)bit);
+                one = bit >= 0 && x86_feature_has(*have, (unsigned)bit);
             }
             p += n;
         }
@@ -763,8 +766,10 @@ static bool x64_stencil_features(codegen_context *e, const char *&p,
             continue;
         }
         any = any || all;
-        if (*p != '|')
+        if (*p != '|') {
+            *text = p;
             return any;
+        }
         p++;
         all = true;
     }
@@ -864,7 +869,8 @@ static codegen_value x64_x86_stencil(codegen_context *e, uint32_t n)
     const char *features = x64_stencil_features_names[s->features];
 
     x64_nofp(e);
-    if (!x64_stencil_features(e, features, cc_x86_features_get(c, fn)))
+    x86_features have = cc_x86_features_get(c, fn);
+    if (!x64_stencil_features(e, &features, &have))
         codegen_fatal_report(
             e, x->loc, "'__builtin_%s' needs target feature %s",
             x64_stencil_name(row), x64_stencil_features_names[s->features]);
@@ -1119,8 +1125,8 @@ VPRIV bool x64_x86_shift_immediate_code(uint32_t code, uint32_t count,
         return false;
     if (count > 255) /* (past every lane's width, as 255 is) */
         count = 255;
-    for (const char *shift : shifts)
-        if (!strcmp(shift, x64_x86_operators[code])) {
+    for (size_t i = 0; i < sizeof shifts / sizeof *shifts; i++)
+        if (!strcmp(shifts[i], x64_x86_operators[code])) {
             *out = code | X64_X86_SHIFT | count << 16;
             return true;
         }
@@ -1161,8 +1167,7 @@ VPRIV bool x64_x86_shuffle_code(codegen_context *e, const int *bytes,
     const char *mnemonic = NULL;
     uint32_t extra = 0;
 
-    *out = {};
-    out->first = p.first;
+    *out = VCC_LITERAL(x64_x86_shuffle, .first = p.first);
     out->second = -1;
     switch (p.kind) {
     case X64_SHUFFLE_UNPACK:
@@ -1343,11 +1348,14 @@ VPRIV bool x64_x86_halved_code(codegen_context *e, uint32_t n, uint32_t *code,
         fn = e->walk_state->inline_call->function;
     if (!x86_feature_has(cc_x86_features_get(c, fn), X86_FEATURE_AVX2))
         return false; /* (the direct emitter reports it) */
-    for (const x64_halved_builtin &h : x64_halved_builtins)
-        if (!strcmp(name, h.name)) {
-            *count = h.count;
-            return x64_x86_operator_find(h.mnemonic, code);
+    for (size_t i = 0;
+         i < sizeof x64_halved_builtins / sizeof *x64_halved_builtins; i++) {
+        const struct x64_halved_builtin *h = &x64_halved_builtins[i];
+        if (!strcmp(name, h->name)) {
+            *count = h->count;
+            return x64_x86_operator_find(h->mnemonic, code);
         }
+    }
     return false;
 }
 

@@ -332,7 +332,7 @@ void ast_builder_symbol_target(cc *c, uint32_t s, const char *features,
 {
     /* (clang takes white space around a feature, as its headers write) */
     uint32_t string = ast_builder_attribute_string(c, features, length);
-    char *packed = const_cast<char *>(c->strs[string - 1].s), *to = packed;
+    char *packed = (char *)(uintptr_t)c->strs[string - 1].s, *to = packed;
     for (const char *from = packed; *from; from++)
         if (*from != ' ')
             *to++ = *from;

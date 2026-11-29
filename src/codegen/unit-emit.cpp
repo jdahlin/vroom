@@ -941,8 +941,9 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
         }
         iov[k++] = VCC_LITERAL(struct iovec, hdr.p, hdr.n);
         for (uint32_t i = 0; i < E.chunk_count; i++)
-            iov[k++] = VCC_LITERAL(struct iovec, (void *)E.chunks[i].text,
-                                   E.chunks[i].length);
+            iov[k++] =
+                VCC_LITERAL(struct iovec, (void *)(uintptr_t)E.chunks[i].text,
+                            E.chunks[i].length);
         iov[k++] = VCC_LITERAL(struct iovec, tail.p, tail.n);
         *again = E.newly_marked_count != 0 && !last;
         if (*again && next && !E.errors)

@@ -49,7 +49,7 @@ static uint32_t virbuild_population_parity(codegen_context *e, uint32_t ty,
                                 virbuild_constant_integer(e, ty, 1), 0);
 }
 
-static uint32_t virbuild_bswap16(codegen_context *e, uint32_t, uint32_t x)
+static uint32_t virbuild_bswap16(codegen_context *e, uint32_t size, uint32_t x)
 {
     x = virbuild_insn_append(e, VIR_OP_BSWAP, VIR_TYPE_I32, 0,
                              virbuild_value_convert(e, x, VIR_TYPE_I32), 0, 0);

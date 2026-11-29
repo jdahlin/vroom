@@ -304,7 +304,7 @@ VPRIV int x64_function_commit(codegen_commit_context *R, const char *p,
         case X64_OP_XOR:
         case X64_OP_ADC:
         case X64_OP_SBB:
-            op = integer_op[i->opcode];
+            op = (int)integer_op[i->opcode];
             x64_encode_register(&o[0], i->registers[2], sz);
             break;
         case X64_OP_ADDI:
@@ -312,7 +312,7 @@ VPRIV int x64_function_commit(codegen_commit_context *R, const char *p,
         case X64_OP_ANDI:
         case X64_OP_ORI:
         case X64_OP_XORI:
-            op = integer_op[i->opcode];
+            op = (int)integer_op[i->opcode];
             x64_encode_immediate(&o[0], i->immediate);
             break;
         case X64_OP_IMUL:

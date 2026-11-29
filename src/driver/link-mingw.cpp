@@ -212,9 +212,9 @@ int driver_mingw_link_run(int argc, char **argv, const driver_environment *env,
     size_t cap = (size_t)argc * 2 + 96;
     char **cav = (char **)(malloc(((size_t)argc + 8) * sizeof(char *))),
          **lav = (char **)(malloc(cap * sizeof(char *)));
-    char (*tmp)[PATH_MAX + 32] =
-        (decltype(tmp))(nsrc ? malloc((size_t)nsrc * sizeof(*tmp)) : NULL);
-    char (*own)[PATH_MAX + 64] = (decltype(own))(malloc(
+    char (*tmp)[PATH_MAX + 32] = (char (*)[PATH_MAX + 32])(
+        nsrc ? malloc((size_t)nsrc * sizeof(*tmp)) : NULL);
+    char (*own)[PATH_MAX + 64] = (char (*)[PATH_MAX + 64])(malloc(
         ((size_t)argc + 16) * sizeof(*own))); /* paths and -lX made here */
     char **wl = (char **)(malloc(((size_t)argc + 1) *
                                  sizeof(char *))); /* the -Wl, copies */

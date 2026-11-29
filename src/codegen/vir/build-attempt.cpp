@@ -55,7 +55,7 @@ static void virbuild_failure_note(codegen_context *e, uint32_t s,
     k = virbuild_failure_find(why);
     if (k <
         0) { /* a diagnostic of the shared walker or emitter: its format (a literal) is the detail */
-        k = other;
+        k = (int)other;
         detail = why ? why : "";
     }
     pthread_mutex_lock(&E->diagnostic_mutex);
