@@ -1506,8 +1506,11 @@ bool semantic_analysis::relocatable_type(qualified_type t, bool cpp26,
          k = entity_table[k].details().next_constructor)
         if (!entity_table[k].implicit && copy_or_move_constructor(c, k))
             return false;
-    if (x.details().user_copy_assignments || x.implicit_copy_deleted ||
-        x.details().constructor_template || x.details().constructor_templates) {
+    /* (a constructor template changes nothing: the class has no
+       user-declared copy or move constructor, so its implicit move
+       constructor, a non-template, is preferred to a specialization for an
+       xvalue, [over.match.best]) */
+    if (x.details().user_copy_assignments || x.implicit_copy_deleted) {
         known = false;
         return false;
     }
