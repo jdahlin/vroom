@@ -1276,10 +1276,22 @@ analysis_result semantic_analysis::nested_name_specifier(NestedNameSpecifier n,
             /* [basic.lookup.qual]/1 with [class.qual]: the class's members
                are looked up, so it is complete or being defined */
             if (!incomplete_allowed && !x.details().size &&
-                e != defining_class && !x.defined)
+                e != defining_class && !x.defined) {
+                /* [temp.deduct]/8: in a substitution, a member of a class
+                   that is no specialization and has no definition is a
+                   failure of deduction (a partial specialization's
+                   enable_if_t<T::k> where T is only declared) */
+                bool open = false;
+                for (entity_index c = defining_class; c;
+                     c = entity_table[c].enclosing)
+                    if (c == e)
+                        open = true;
+                if (substituting && !open && !x.instantiation.number())
+                    return analysis_result::ill_formed;
                 return not_supported_because(
                     n, "basic.lookup.qual",
                     "a member lookup in a class that is not yet defined");
+            }
         } else if (x.kind != entity_kind::namespace_entity &&
                    x.kind != entity_kind::enumeration) {
             return not_supported_because(n, "basic.lookup.qual",
