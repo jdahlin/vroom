@@ -219,6 +219,21 @@ bool semantic_analysis::names_template_parameter_pack(qualified_type t) const
         r.kind == type_kind::rvalue_reference || r.kind == type_kind::pointer ||
         r.kind == type_kind::array)
         return names_template_parameter_pack(r.operand);
+    /* ([temp.variadic]/5: node<T>'s T, not expanded within it) */
+    if (r.kind == type_kind::dependent && r.entity &&
+        entity_table[r.entity].kind == entity_kind::template_specialization &&
+        entity_table[r.entity].instantiation) {
+        const instantiation_record &x =
+            instantiations[entity_table[r.entity].instantiation];
+        for (uint32_t i = 0; i < x.argument_count; i++) {
+            const template_argument &a =
+                template_arguments[x.first_argument + i];
+            if (a.kind == template_argument::kind_t::type &&
+                !a.template_entity && names_template_parameter_pack(a.type))
+                return true;
+        }
+        return false;
+    }
     if (r.kind != type_kind::template_parameter)
         return false;
     /* the first slot holding it */
