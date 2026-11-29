@@ -391,7 +391,7 @@ def cleanup_names():
         for name in files:
             if name.endswith(('.cpp', '.h', '.inc')):
                 with open(os.path.join(dirpath, name), errors='surrogateescape') as f:
-                    names |= set(re.findall(r'\b(?:VCLEANUP|cleanup)\(\s*(?:\w+::)?(\w+)\s*\)', f.read()))
+                    names |= set(re.findall(r'\b(?:VCLEANUP|cleanup)\([\s\\]*(?:\w+::)?(\w+)[\s\\]*\)', f.read()))
     return names
 
 
