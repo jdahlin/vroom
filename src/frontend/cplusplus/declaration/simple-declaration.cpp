@@ -1444,11 +1444,12 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
            object (an unnamed struct so, clang's extension); in a
            namespace, a static one is a variable ([class.union.anon]/3) */
         if (anonymous) {
-            if (is_namespace(current_scope))
+            if (is_namespace(current_scope) ||
+                entity_table[current_scope].kind == entity_kind::block_scope)
                 return anonymous_union_member(current_scope, declaration, s, 0);
             return not_supported_because(
                 declaration, "class.union.anon",
-                "an unnamed union outside a namespace");
+                "an unnamed union outside a namespace, block or class");
         }
         return analysis_result::well_formed;
     }

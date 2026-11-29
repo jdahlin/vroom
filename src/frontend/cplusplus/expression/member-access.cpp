@@ -141,9 +141,11 @@ analysis_result semantic_analysis::member_access(token_index at, entity_index e,
     entity_index object_class = type_table[m.type.unqualified()].entity;
     entity_index through =
         entity_table[entity_table[e].enclosing].details().anonymous_object;
-    if (entity_table[e].nonstatic_member && through) {
+    if (entity_table[e].nonstatic_member && through &&
+        entity_table[through].nonstatic_member) {
         /* [class.union.anon]/1: a member of an anonymous union, of its
-           unnamed object */
+           unnamed object (one of a namespace or block, an anonymous union
+           variable, is the object m already) */
         VTRY(r, member_access(at, through, m));
         object_class = type_table[m.type.unqualified()].entity;
     }
@@ -362,10 +364,21 @@ analysis_result semantic_analysis::implicit_member_access(token_index at,
     /* [class.union.anon]/1: a member of an anonymous union is one of the
        class whose member its unnamed object is */
     entity_index member_of = entity_table[e].enclosing;
-    while (entity_table[member_of].details().anonymous_object)
-        member_of =
-            entity_table[entity_table[member_of].details().anonymous_object]
-                .enclosing;
+    while (entity_table[member_of].details().anonymous_object) {
+        entity_index object =
+            entity_table[member_of].details().anonymous_object;
+        if (!entity_table[object].nonstatic_member) {
+            /* [class.union.anon]/1, /3: "an anonymous union variable" (of
+               a namespace, static, or of a block, automatic): the name
+               designates a member of that variable, no this needed */
+            expression_meaning variable;
+            VTRY(r, named_entity(at, object, variable, true));
+            VTRY_SET(r, member_access(at, e, variable));
+            m = variable;
+            return analysis_result::well_formed;
+        }
+        member_of = entity_table[object].enclosing;
+    }
     entity_index cls = current_class();
     if (!cls)
         cls = defining_class;

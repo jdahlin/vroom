@@ -133,7 +133,10 @@ analysis_result semantic_analysis::anonymous_union_member(entity_index c,
        analysed): a variable of internal linkage, its members names of the
        namespace */
     bool in_namespace = is_namespace(c);
-    if (in_namespace && !s.static_)
+    /* [class.union.anon]/1: at block scope an anonymous union variable of
+       automatic storage duration */
+    bool in_block = entity_table[c].kind == entity_kind::block_scope;
+    if (in_namespace && !s.static_ && !within_unnamed_namespace(c))
         return not_supported_because(
             n, "class.union.anon",
             "a namespace-scope anonymous union that is not static");
@@ -151,6 +154,10 @@ analysis_result semantic_analysis::anonymous_union_member(entity_index c,
         return not_supported_because(
             n, "class.union.anon",
             "an anonymous union with a base class or no size");
+    if (in_block && (!x.union_ || !trivial_class(u)))
+        return not_supported_because(n, "class.union.anon",
+                                     "a block-scope anonymous struct or "
+                                     "union with a non-trivial member");
     if (in_namespace && !x.union_)
         return not_supported_because(n, "class.union.anon",
                                      "a namespace-scope anonymous struct");
@@ -167,7 +174,15 @@ analysis_result semantic_analysis::anonymous_union_member(entity_index c,
                               "union",
                               "class.union.anon");
     }
-    entity_index e = entity_table.make(entity_kind::variable, 0, c);
+    /* [impl.clang] an anonymous union variable of a namespace has the
+       symbol of its first named member (_ZL1i, _ZN12_GLOBAL__N_11lE): the
+       entity carries that name, unbound in the namespace */
+    uint32_t symbol_name = 0;
+    if (in_namespace) {
+        for (uint32_t i = 0; i < x.member_count && !symbol_name; i++)
+            symbol_name = entity_table[class_members[x.first_member + i]].name;
+    }
+    entity_index e = entity_table.make(entity_kind::variable, symbol_name, c);
     /* [impl.defects] const union { ... }; as a member: the members are
        taken as not const, so that only a program assigning one, ill-formed,
        is told apart (and an overload on a non-const reference to one) */
@@ -177,6 +192,24 @@ analysis_result semantic_analysis::anonymous_union_member(entity_index c,
         entity_table[e].linkage_of_name = linkage::internal;
         entity_table.add_declaration(e, n);
         entity_table[u].set(&entity_details::anonymous_object, e);
+        /* the variable is defined here, zero-initialized
+           ([basic.stc.static]/2) */
+        declared_name d;
+        d.declaration = n;
+        d.outermost = current_declaration;
+        d.entity = e;
+        d.id = n.first_token();
+        d.kind = entity_kind::variable;
+        d.type = entity_table[e].type;
+        d.claimable = false;
+        declared_names.append(d);
+        return bind_anonymous_members(c, n, u);
+    }
+    if (in_block) {
+        entity_table[e].defined = true;
+        entity_table[e].automatic = true;
+        entity_table[u].set(&entity_details::anonymous_object, e);
+        block_variables.append(e);
         return bind_anonymous_members(c, n, u);
     }
     entity_table[e].nonstatic_member = true;
