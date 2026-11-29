@@ -1222,9 +1222,14 @@ analysis_result semantic_analysis::template_argument_for(
                std::size_t one's argument) is made and checked for
                narrowing with the instantiation's value */
             qualified_type from = entity_table[named].type;
-            deferred =
-                deferred || (is_integral(from) && is_integral(to) &&
-                             fundamental_of(to) != fundamental_type::bool_);
+            /* (not in a function parameter's type or a specialization's
+               arguments, which deduction matches against: [temp.deduct.type]
+               /17's types shall not differ there, which it does not
+               check) */
+            deferred = deferred ||
+                       (is_integral(from) && is_integral(to) &&
+                        fundamental_of(to) != fundamental_type::bool_ &&
+                        !parameter_specifiers && !declaring_specializations);
             /* (a class parameter's argument is converted from another
                type, checked below: value-dependent) */
             bool converted =
@@ -1533,16 +1538,31 @@ analysis_result semantic_analysis::address_argument(SyntaxRef at,
        binding directly: the type referred to is reference-compatible
        ([dcl.init.ref]/4) with the object's, an array's element's for a
        pointer it decays to */
+    /* clang's "builtin functions must be directly called" [impl.clang] */
+    if (x.kind == entity_kind::function && operand.is_token() &&
+        operand.is_identifier() &&
+        builtin_spelled(tokens.identifier(operand.token())))
+        return not_supported_because(at, "temp.arg.nontype",
+                                     "the address of a builtin function");
+    /* (before C++11 only the parameter's own type: clang's later rules
+       for an object of internal linkage are not checked) */
+    bool converting =
+        tokens.files.behavior.edition >= standard_edition::cplusplus_11;
     const struct type xr = type_table[x.type.unqualified()];
+    auto fits = [&](qualified_type wanted, qualified_type given) {
+        if (wanted == given)
+            return true;
+        return converting && reference_compatible(wanted, given);
+    };
     bool same = false;
     if (reference || address_of)
         same = xr.kind != type_kind::lvalue_reference &&
                xr.kind != type_kind::rvalue_reference &&
-               reference_compatible(r.operand, x.type);
+               fits(r.operand, x.type);
     else if (xr.kind == type_kind::array)
-        same = reference_compatible(r.operand, xr.operand);
+        same = fits(r.operand, xr.operand);
     else if (xr.kind == type_kind::function)
-        same = reference_compatible(r.operand, x.type);
+        same = fits(r.operand, x.type);
     if (!same)
         return not_supported_because(
             at, "temp.arg.nontype",

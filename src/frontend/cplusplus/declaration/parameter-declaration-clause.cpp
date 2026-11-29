@@ -290,7 +290,12 @@ analysis_result semantic_analysis::parameter_declaration(
         return not_supported_because(
             n, "dcl.attr", "a parameter without a decl-specifier-seq");
     specified s;
-    VTRY(r, decl_specifier_seq(at(0), s, true));
+    bool outer_specifiers = parameter_specifiers;
+    parameter_specifiers = true;
+    analysis_result r = decl_specifier_seq(at(0), s, true);
+    parameter_specifiers = outer_specifiers;
+    if (r != analysis_result::well_formed)
+        return r;
     /* [dcl.type]/3: "at least one defining-type-specifier that is not a
        cv-qualifier shall appear in a complete type-specifier-seq or a
        complete decl-specifier-seq" */

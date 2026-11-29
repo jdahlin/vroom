@@ -572,6 +572,18 @@ analysis_result semantic_analysis::template_template_record(SyntaxRef n,
     record.is_class = true;
     record.is_parameter = true;
     VTRY(r, declare_template_parameters(n, inner, inner_scope, own, 0));
+    /* [temp.arg.template]/3 matches a placeholder parameter (auto *,
+       auto &) by deduction, which template_parameters_match does not do */
+    for (uint32_t k = 0; k < record.parameter_count; k++) {
+        template_parameter_parts y;
+        entity_index inner_parameter =
+            template_parameter_entities[record.first_parameter + k];
+        if (template_parameter_form(inner[k], y) && y.has_declarator &&
+            contains_placeholder(entity_table[inner_parameter].type))
+            return not_supported_because(n, "temp.arg.template",
+                                         "a template template parameter with "
+                                         "a placeholder declarator");
+    }
     entity_table[e].template_record = template_ref::at(own);
     function_templates.append(record);
     return analysis_result::well_formed;

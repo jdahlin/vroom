@@ -2988,6 +2988,8 @@ class semantic_analysis
                                     qualified_type &type,
                                     declarator_meaning &m);
     bool pack_declarator = false;
+    /* analysing a parameter-declaration's decl-specifier-seq */
+    bool parameter_specifiers = false;
     /* a type-id T ... is a pack expansion's pattern T */
     bool type_id_expansion = false;
     /* [temp.variadic]/5: whether the parameter-declaration d is a pack

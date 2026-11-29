@@ -25,6 +25,8 @@ template <class T, const T &R> int dep() { return R; }
 template <const int &R> struct C {
     static int f() { return R; }
 };
+int m[2][3] = {{1, 2, 3}, {4, 5, 6}};
+template <int (*P)[3]> int row() { return (*P)[1]; }
 int pick(const int *) { return 1; }
 int pick(int *) { return 2; }
 template <const int *P> int which() { return pick(P); }
@@ -38,4 +40,5 @@ int main()
     fp<&nf>();
     printf("%d %d %d\n", rr<g, g>(), dep<const int, g>(), dep<int, g>());
     printf("%d %d %d\n", C<g>::f(), C<S::s>::f(), which<&g>());
+    printf("%d\n", row<m>());
 }

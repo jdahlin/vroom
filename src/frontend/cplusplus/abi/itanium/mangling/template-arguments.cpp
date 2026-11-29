@@ -561,7 +561,9 @@ bool itanium_mangler::template_arg_of(entity_index c, uint32_t i,
         bool element_of =
             !reference && object.kind == type_kind::array &&
             parameter_type.kind == type_kind::pointer &&
-            record(parameter_type.operand).kind != type_kind::array;
+            (record(parameter_type.operand).kind != type_kind::array ||
+             parameter_type.operand.unqualified() ==
+                 object.operand.unqualified());
         /* [impl.clang] a function template's argument converted to its
            parameter's type ([conv.qual], [conv.fctptr]): the conversion,
            X cv <type> <expression> E; a class template's is written

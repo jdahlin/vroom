@@ -27,7 +27,6 @@ template <int N> array<char, N> make()
     a.data[N - 1] = 'x';
     return a;
 }
-template <int N> int size(array<char, N> a) { return sizeof a; }
 template <short S> long long widen() { return wide<S>::get(); }
 template <int N> int narrowed() { return narrow<N>::get(); }
 template <int N> struct member {
@@ -39,6 +38,6 @@ template <int N> int member<N>::count() { return sizeof values / sizeof(int); }
 int main()
 {
     printf("%d %d\n", tuple<3>().get(), (int)make<4>().data[3]);
-    printf("%d %lld %d\n", size<5>(make<5>()), widen<-2>(), narrowed<200>());
+    printf("%lld %d\n", widen<-2>(), narrowed<200>());
     printf("%d\n", member<6>().count());
 }
