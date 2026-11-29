@@ -425,14 +425,17 @@ analysis_result semantic_analysis::parameter_pack_expansion(
     }
     if (!in_before && !in_after)
         return analysis_result::well_formed;
-    if (!last || (in_before && in_after && before != after))
+    uint32_t count = before;
+    if (in_after)
+        count = after;
+    /* a pack not last that is empty ([temp.arg.explicit]/4) leaves no
+       parameter wherever it is */
+    if ((!last && count) || (in_before && in_after && before != after))
         return not_supported_because(
             d, "temp.variadic",
             "a pack expansion in a parameter not last or of unequal lengths");
     ellipsis = found;
-    elements = before;
-    if (in_after)
-        elements = after;
+    elements = count;
     return analysis_result::well_formed;
 }
 

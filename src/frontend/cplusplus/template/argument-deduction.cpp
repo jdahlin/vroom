@@ -1012,8 +1012,29 @@ analysis_result semantic_analysis::deduce_from_call(
     const struct function_template &ft = function_templates[function_template];
     qualified_type type = entity_table[ft.entity].type;
     const struct type f = type_table[type.unqualified()];
-    checked_span<const qualified_type> parameters =
-        type_table.parameters(type.unqualified());
+    /* [temp.deduct.type]/5.7: a function parameter pack before the last
+       parameter is a non-deduced context, and [temp.arg.explicit]/4 makes a
+       pack not otherwise deduced empty: with no explicit arguments it takes
+       none of the call's, so the parameters are those without it */
+    owned_array<qualified_type> parameters;
+    {
+        checked_span<const qualified_type> declared =
+            type_table.parameters(type.unqualified());
+        for (uint32_t i = 0; i < f.parameter_count; i++) {
+            if (i + 1 < f.parameter_count &&
+                type_table[declared[i].unqualified()].kind ==
+                    type_kind::pack_expansion) {
+                if (!deduced.empty() || f.variadic)
+                    return not_supported_because(
+                        at, "temp.deduct.call",
+                        "a function parameter pack not last, with explicit "
+                        "arguments or an ellipsis");
+                continue;
+            }
+            parameters.append(declared[i]);
+        }
+    }
+    uint32_t parameter_count = static_cast<uint32_t>(parameters.size());
     /* [temp.deduct.call]/1: "For a function parameter pack that occurs at
        the end of the parameter-declaration-list, deduction is performed
        for each remaining argument of the call, taking the type P of the
@@ -1021,25 +1042,18 @@ analysis_result semantic_analysis::deduce_from_call(
        function template parameter type.  Each deduction deduces template
        arguments for subsequent positions in the template parameter packs
        expanded by the function parameter pack." */
-    uint32_t fixed = f.parameter_count;
+    uint32_t fixed = parameter_count;
     if (fixed && type_table[parameters[fixed - 1].unqualified()].kind ==
                      type_kind::pack_expansion)
         fixed--;
-    /* a function parameter pack before the last parameter is a
-       non-deduced context ([temp.deduct.type]/11): not analysed */
-    for (uint32_t i = 0; i + 1 < fixed; i++)
-        if (type_table[parameters[i].unqualified()].kind ==
-            type_kind::pack_expansion)
-            return not_supported_because(at, "temp.deduct.call",
-                                         "a function parameter pack not last");
     /* [dcl.fct]/3's ellipsis: the arguments after the parameters match
        it, and deduce nothing ([temp.deduct.call]/1 for each parameter) */
-    if (f.variadic && fixed != f.parameter_count)
+    if (f.variadic && fixed != parameter_count)
         return not_supported_because(at, "temp.deduct.call",
                                      "a function pack before the end of a "
                                      "variadic function's parameters");
     if (count + ft.default_arguments < fixed ||
-        (fixed == f.parameter_count && count > fixed && !f.variadic)) {
+        (fixed == parameter_count && count > fixed && !f.variadic)) {
         /* [over.match.viable]/2: a template of another number of
            parameters, less those with a default argument, cannot be
            called with these arguments */
@@ -1075,10 +1089,10 @@ analysis_result semantic_analysis::deduce_from_call(
             later_pack || template_parameter_is_pack(ft.first_parameter + i);
     /* ... or its elements number the call's arguments: the pack is
        the specified ones, and none is left to extend it by */
-    bool pack_covered = fixed != f.parameter_count && !f.variadic &&
+    bool pack_covered = fixed != parameter_count && !f.variadic &&
                         count >= fixed && count - fixed == specified - pack;
     if (specified > pack &&
-        (fixed == f.parameter_count || later_pack || pack_covered))
+        (fixed == parameter_count || later_pack || pack_covered))
         given = pack;
     if (given > ft.parameter_count || given > pack)
         return not_supported_because(
