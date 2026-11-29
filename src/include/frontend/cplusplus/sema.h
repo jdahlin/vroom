@@ -1965,7 +1965,9 @@ enum class semantic_kind : uint8_t {
        work on an array member ([class.base.init]/9, [class.copy.ctor]/14,
        [class.dtor]/13) */
     array_loop,
-    /* a: the condition (promoted), b: the substatement, d: the
+    /* a: the condition (promoted), b: the substatement, c: its value, a
+       constant node, where it evaluates to a constant (0: not), which code
+       generation switches on instead ([impl.clang]), d: the
        init-statement */
     switch_statement,
     /* value: the case's converted value; a: the statement */
