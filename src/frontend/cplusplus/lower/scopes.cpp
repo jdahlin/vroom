@@ -27,6 +27,23 @@ void c_lowering::destroy(size_t mark, owned_array<uint32_t> &out,
         }
         if (r.kind != scope_record::object)
             continue;
+        if (r.in_result) {
+            ast_qualified_type vp = pointer_to(void_type);
+            ast_qualified_type pointer = pointer_to(type(r.object_type, at));
+            qualified_type element;
+            uint32_t call =
+                special_call(element_destructor(r.object_type, element),
+                             cast(c_variable(c, r.guard, vp), pointer,
+                                  AST_CAST_POINTER_TO_POINTER),
+                             nullptr, 0, at);
+            if (!call)
+                continue;
+            uint32_t items[2] = {c_statement(c, call),
+                                 c_statement(c, guard_clear(r.guard))};
+            out.append(if_statement(truth(c_variable(c, r.guard, vp)),
+                                    block(items, 2), 0));
+            continue;
+        }
         uint32_t destroyed = destruction(r.symbol, r.object_type, at);
         if (destroyed && r.guard) {
             /* the lowering destroys it here: the unwinding cleanup is off */

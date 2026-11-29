@@ -475,8 +475,15 @@ class c_lowering
            whose function destroys the object when an exception unwinds past it ([except.ctor]/1);
            set to null where the lowering destroys the object itself; 0 if none */
         uint32_t guard = 0;
+        /* the named return variable, which is the result object: guard
+           (set whether or not exceptions are enabled) holds its address
+           until a return statement naming it clears it, and every other
+           way out of its scope destroys it */
+        bool in_result = false;
     };
     owned_array<scope_record> live;
+    void named_return_cleanup(entity_index e, token_index at,
+                              owned_array<uint32_t> &out);
     /* [except]: the exception run-time functions, 0 until declared; in a handler, the void *
        variable holding what __cxa_begin_catch returned; per destructor the function that
        destroys the object its guard points to */

@@ -98,6 +98,35 @@ void c_lowering::initialized_declaration(const semantic_node &n,
     declaring = outer_declaring;
 }
 
+/* [class.copy.elision]/1.1 elides the copy of a return only: leaving the
+   variable's scope otherwise destroys it ([stmt.jump]/2, [except.ctor]/1) */
+void c_lowering::named_return_cleanup(entity_index e, token_index at,
+                                      owned_array<uint32_t> &out)
+{
+    const entity &x = analysis.entity_table[e];
+    qualified_type element;
+    entity_index destructor = element_destructor(x.type, element);
+    if (element_count(x.type, element))
+        return;
+    ast_qualified_type vp = pointer_to(void_type), t = type(x.type, at);
+    scope_record r;
+    r.kind = scope_record::object;
+    r.object_type = x.type;
+    r.owner = e;
+    r.in_result = true;
+    r.guard = c_local(c, vp);
+    if (ast_builder_exceptions_enabled(c)) {
+        uint32_t f = unwind_function(destructor, x.type, at);
+        if (!f)
+            return;
+        ast_builder_symbol_cleanup(c, r.guard, f);
+    }
+    out.append(c_declare(c, r.guard,
+                         cast(address_of(result_node(t), pointer_to(t)), vp,
+                              AST_CAST_POINTER_TO_POINTER)));
+    live.append(r);
+}
+
 void c_lowering::initialized_variable(const semantic_node &n,
                                       owned_array<uint32_t> &out)
 {
@@ -158,6 +187,8 @@ void c_lowering::initialized_variable(const semantic_node &n,
         out.append(c_declare(c, s));
         out.append(c_statement(c, made));
     }
+    if (destructor && e == named_return && named_return)
+        named_return_cleanup(e, n.at, out);
     if (destructor && e != named_return) {
         scope_record r;
         r.kind = scope_record::object;
@@ -1123,6 +1154,10 @@ uint32_t c_lowering::statement(uint32_t index)
         }
         for (uint32_t a : after)
             items.append(a);
+        if (n.a && named_return && returned_variable(n.a) == named_return)
+            for (const scope_record &r : live)
+                if (r.in_result)
+                    items.append(c_statement(c, guard_clear(r.guard)));
         destroy(0, items, n.at);
         items.append(ast_builder_node(c, AST_NODE_RETURN, void_type, result, 0,
                                       0, 0, 0));
