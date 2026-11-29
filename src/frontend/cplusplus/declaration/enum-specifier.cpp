@@ -1113,10 +1113,6 @@ semantic_analysis::using_enum_declaration(UsingEnumDeclaration n,
             n, "enum.udecl",
             "a using enum of a type that is no named enumeration");
     entity_index enumeration = t.entity;
-    /* [class.mem]/1: in a class the names are members of it */
-    entity_index scope = current_scope;
-    if (defining_class)
-        scope = defining_class;
     bool any = false;
     /* (the enumerators are made after their enumeration's entity, an
        opaque declaration's too) */
