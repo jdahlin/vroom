@@ -1343,6 +1343,12 @@ analysis_result semantic_analysis::overloaded_operator(
     bool address_of = unary_prefix && op == preprocessing_op_or_punc::AMPERSAND;
     if (r == analysis_result::well_formed && none_viable && converts &&
         !address_of) {
+        /* [over.built]/26: operator!(bool), operator&&(bool, bool) and
+           operator||(bool, bool): with no viable operator function the
+           built-in operator is selected, and the caller converts the
+           operands contextually to bool ([over.match.oper]/10) */
+        if (logical)
+            return analysis_result::well_formed;
         /* a built-in candidate may be viable through the conversion */
         analysis_result br = builtin_via_conversion();
         if (br != analysis_result::ill_formed)
