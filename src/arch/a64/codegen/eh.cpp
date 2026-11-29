@@ -370,11 +370,37 @@ VPRIV void a64_eh_table(codegen_context *e, tbuf *b, uint32_t s)
     vtext_string_append(b,
                         "\t.pushsection\t.gcc_except_table,\"a\",@progbits\n");
     codegen_eh_table_begin(b, &e->eh_lsda, s);
+    /* every address of the function is in the table: C++'s personality
+       routine terminates at a call in none.  Between the sites listed, one
+       without a pad (a call that unwinds through, which is given no site) */
+    uint32_t after = 0;
+    auto gap = [&](uint32_t until) {
+        vtext_string_append(b, "\t.uleb128 ");
+        if (after) {
+            a64_print_label(b, s, after);
+            vtext_char_append(b, '-');
+            codegen_symbol_name_append(c, b, s);
+        } else
+            vtext_char_append(b, '0');
+        vtext_string_append(b, "\n\t.uleb128 ");
+        if (until)
+            a64_print_label(b, s, until);
+        else
+            vtext_format_append(b, ".Lfe%u", s);
+        vtext_char_append(b, '-');
+        if (after)
+            a64_print_label(b, s, after);
+        else
+            codegen_symbol_name_append(c, b, s);
+        vtext_string_append(b, "\n\t.byte\t0\n\t.uleb128 0\n");
+    };
     for (uint32_t k = 0; k < e->eh_site_count; k++) {
         const struct codegen_eh_site *t = &e->eh_sites[k];
 
         if (!seen[t->begin] || !t->end || !seen[t->end])
             continue;
+        gap(t->begin);
+        after = t->end;
         vtext_string_append(b, "\t.uleb128 ");
         a64_print_label(b, s, t->begin);
         vtext_char_append(b, '-');
@@ -394,6 +420,7 @@ VPRIV void a64_eh_table(codegen_context *e, tbuf *b, uint32_t s)
             vtext_string_append(b, "\t.byte\t0\n");
         vtext_format_append(b, "\t.uleb128 %u\n", action[k]);
     }
+    gap(0);
     codegen_eh_table_end(b, c, &e->eh_lsda, s);
     vtext_string_append(b, "\t.popsection\n");
     free(seen), free(action), free(pads);
