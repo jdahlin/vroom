@@ -171,6 +171,49 @@ uint32_t c_lowering::terminating_body(uint32_t block_node, token_index at)
     return block(&guarded, 1);
 }
 
+/* [stmt.dcl]/3: "If the initialization exits by throwing an exception, the initialization is not
+   complete, so it will be tried again": while unwinding, __cxa_guard_abort ([abi:once-ctor]) on the
+   guard; the cleanup variable, which out declares holding the guard's address (the caller clears it once
+   __cxa_guard_release ran) */
+uint32_t c_lowering::abort_guard(uint32_t guard_address,
+                                 owned_array<uint32_t> &out)
+{
+    ast_qualified_type vp = pointer_to(void_type), vpp = pointer_to(vp);
+    if (!guard_abort_cleanup) {
+        ast_qualified_type ft =
+            ast_builder_type_function(c, void_type, &vpp, 1, false);
+        owned_buffer name;
+        vbuffer_string_append(name.get(), ".Lcxx_guard_abort");
+        uint32_t f =
+            ast_builder_symbol(c, AST_SYMBOL_FUNCTION, name.data(), name.size(),
+                               ft, AST_STORAGE_STATIC, 0, 0);
+        ast_builder_toplevel(c, f);
+        uint32_t g = c_local(c, vpp);
+        ast_builder_symbol_flags_add(c, g, AST_SYMBOL_FLAG_PARAMETER);
+        uint32_t argument = dereference(c_variable(c, g, vpp), vp);
+        uint32_t abort = 0;
+        uint32_t call = runtime_call(abort, "__cxa_guard_abort", void_type, &vp,
+                                     &argument, 1);
+        if (!call)
+            return 0;
+        uint32_t guarded =
+            if_statement(truth(dereference(c_variable(c, g, vpp), vp)),
+                         c_statement(c, call), 0);
+        uint32_t body = block(&guarded, 1);
+        struct node &b = ast_builder_ast(c)->nodes[body];
+        b.a = ast_builder_list(c, &g, 1);
+        b.aux = 1;
+        ast_builder_symbol_body(c, f, body);
+        ast_builder_symbol_flags_add(c, f, AST_SYMBOL_FLAG_DEFINED);
+        guard_abort_cleanup = f;
+    }
+    uint32_t held = c_local(c, vp);
+    ast_builder_symbol_cleanup(c, held, guard_abort_cleanup);
+    out.append(c_declare(c, held,
+                         cast(guard_address, vp, AST_CAST_POINTER_TO_POINTER)));
+    return held;
+}
+
 /* the function that destroys what a guard points to: void f(void **g) { if (*g) ~T(*g); }; with_vtt,
    *g points to the pair of the object and the sub-VTT its base object destructor takes */
 uint32_t c_lowering::unwind_function(entity_index destructor,

@@ -493,6 +493,9 @@ class c_lowering
     uint32_t try_statement(const semantic_node &n);
     uint32_t unwind_function(entity_index destructor, qualified_type object,
                              token_index at, bool with_vtt = false);
+    /* void f(void **g) { if (*g) __cxa_guard_abort(*g); }, 0 until made */
+    uint32_t guard_abort_cleanup = 0;
+    uint32_t abort_guard(uint32_t guard_address, owned_array<uint32_t> &out);
     uint32_t guard_base_with_vtt(uint32_t lvalue, qualified_type object,
                                  entity_index destructor, uint32_t vtt,
                                  token_index at, owned_array<uint32_t> &out);

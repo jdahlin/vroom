@@ -338,12 +338,21 @@ void c_lowering::guarded_initialization(const semantic_node &n,
         out.append(if_statement(unmade, block(inner), 0));
         return;
     }
+    uint32_t aborting = 0;
+    if (!constant && ast_builder_exceptions_enabled(c)) {
+        aborting = abort_guard(guard_address(), inner);
+        if (!aborting)
+            return;
+    }
     if (!constant)
         static_initialization(e, n.b, inner, n.at);
     if (destructor)
         static_destruction(e, inner, n.at);
     if (failure.what)
         return;
+    if (aborting) {
+        inner.append(c_statement(c, guard_clear(aborting)));
+    }
     uint32_t argument = guard_address();
     uint32_t release = runtime_call(guard_release, "__cxa_guard_release",
                                     void_type, &i64p, &argument, 1);
