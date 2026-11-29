@@ -6816,6 +6816,9 @@ class semantic_analysis
     void complete_member_class(entity_index c);
     /* require_complete for a type trait's operand */
     void complete_for_trait(entity_index c);
+    /* whether a type argument of instantiation `index` is a class that is
+       declared and not defined */
+    bool declared_class_argument(uint32_t index) const;
     void complete_instantiation(entity_index c);
     /* [temp.inst]/2: "unless a class template specialization has been
        explicitly instantiated or explicitly specialized, the class template

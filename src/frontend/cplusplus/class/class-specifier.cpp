@@ -970,6 +970,14 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
         for (const deferred_class_instantiation &d : ready) {
             if (!entity_table[d.specialization].defined &&
                 !instantiations.at_index(d.index).defining) {
+                /* (not one whose argument is a class still only declared,
+                   as a member class defined later is: the use that needs
+                   it complete defines it, in complete_instantiation) */
+                if (declared_class_argument(d.index)) {
+                    instantiations.at_index(d.index).lazy = true;
+                    instantiations.at_index(d.index).lazy_at = d.at;
+                    continue;
+                }
                 entity_index done = d.specialization;
                 size_t mark = unsupported.size();
                 analysis_result defined =
