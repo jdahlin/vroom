@@ -178,12 +178,17 @@ bool itanium_mangler::type_of_written_operand(
     for (uint32_t i = 0; i < written_count; i++) {
         const auto &w = analysis.written_bindings[written_first + i];
         /* (a called specialization's binding is no type written) */
-        if (!w.identifier && !w.specialization &&
+        if (!w.identifier && !w.specialization && !w.placeholder &&
             w.cast == ar.index().index()) {
             t = w.type;
             return true;
         }
     }
+    /* in a requirement of a requires-expression, whose names the template's
+       declaration binds, no type is recorded: N::C<A>(e) there */
+    if (requirement_parameters && a.is(syntax_kind::simple_type_specifier,
+                                       syntax_kind::simple_template_id))
+        return analysis.constraint_type(encoding_template, a, t);
     return false;
 }
 
@@ -636,6 +641,24 @@ itanium_mangler::template_id_of_written(SyntaxElement expression)
     return form::none;
 }
 
+/* [abi:expressions] cv <type>'s operands: one expression, or _
+   <expression>* E */
+bool itanium_mangler::cast_arguments_of_written(SyntaxElement list)
+{
+    uint32_t count = 0;
+    for (auto argument : list.items(syntax_kind::initializer_list)) {
+        (void)argument;
+        count++;
+    }
+    if (count != 1)
+        enc.write(terminal::underscore);
+    if (!expression_list_of_written(list))
+        return false;
+    if (count != 1)
+        enc.write(terminal::E_end);
+    return true;
+}
+
 /* [abi:expressions] the casts and the explicit type conversions, ( type-id ) e, the named casts, T(e), T{e}, T() */
 itanium_mangler::form itanium_mangler::cast_of_written(SyntaxElement expression)
 {
@@ -695,6 +718,20 @@ itanium_mangler::form itanium_mangler::cast_of_written(SyntaxElement expression)
      */
     if (expression.is(syntax_kind::postfix_expression) &&
         expression.size() == 4 &&
+        expression[1].is(preprocessing_op_or_punc::LEFT_PARENTHESIS)) {
+        SyntaxRef whole = expression;
+        for (uint32_t i = 0; i < written_count; i++) {
+            const auto &b = analysis.written_bindings[written_first + i];
+            if (!b.placeholder || b.cast != whole.index().index())
+                continue;
+            enc.write(terminal::cv_cast);
+            if (!template_template_arg(b.placeholder, 0))
+                return written_form(false);
+            return written_form(cast_arguments_of_written(expression[2]));
+        }
+    }
+    if (expression.is(syntax_kind::postfix_expression) &&
+        expression.size() == 4 &&
         ((expression[0].is_token() &&
           (expression[0].is_identifier() ||
            expression[0].keyword() != standard_keyword::none)) ||
@@ -708,17 +745,7 @@ itanium_mangler::form itanium_mangler::cast_of_written(SyntaxElement expression)
             enc.write(terminal::cv_cast);
             if (!type_operand_of_written(expression[0]))
                 return written_form(false);
-            owned_array<SyntaxElement> arguments;
-            for (auto argument :
-                 expression[2].items(syntax_kind::initializer_list))
-                arguments.append(argument);
-            if (arguments.size() != 1)
-                enc.write(terminal::underscore);
-            if (!expression_list_of_written(expression[2]))
-                return written_form(false);
-            if (arguments.size() != 1)
-                enc.write(terminal::E_end);
-            return written_form(true);
+            return written_form(cast_arguments_of_written(expression[2]));
         }
     }
     /* [abi:expressions] T{}, T a class the analysis recorded:
