@@ -194,6 +194,30 @@ def wrappable(text, ns):
     return f'}} // namespace {ns}' not in text
 
 
+TYPES = {}
+
+
+def module_types(module):
+    """The types the module's files define (empty while module_files runs)."""
+    if module not in MODULES:
+        return set()
+    if module not in TYPES:
+        TYPES[module] = set()
+        names = set()
+        for d in MODULES[module][2]:
+            for dirpath, _, files in os.walk(SRC):
+                for name in files:
+                    rel = os.path.relpath(os.path.join(dirpath, name), SRC)
+                    if name.endswith(('.cpp', '.h', '.inc')) and rel.startswith(d):
+                        with open(os.path.join(SRC, rel), errors='surrogateescape') as f:
+                            text = f.read()
+                        names |= set(re.findall(r'\b(?:struct|union|class|enum(?:\s+class)?)\s+(\w+)\s*(?::[^{;]*)?\{', text))
+                        names |= set(re.findall(r'\busing\s+(\w+)\s*=', text))
+                        names |= set(re.findall(r'^\}\s*(\w+)\s*;', text, re.M))
+        TYPES[module] = names
+    return TYPES[module]
+
+
 def wrap_file(path, ns, write=True):
     with open(path) as f:
         text = f.read()
@@ -255,6 +279,7 @@ def wrap_file(path, ns, write=True):
     late_header = re.compile(r'^\s*#\s*include\s*(<[^>]+>|"[^"]+\.(h|cpp)")')
     depth, in_comment, out, foreign_open = 0, False, [], False
     block_open, block_depth = False, 0  # another namespace's block, kept outside ours
+    own_types = module_types(ns)
     others = []  # the C front end's functions declared in another module's header
     if ns != 'cc':
         others = ['cc_']
@@ -271,6 +296,11 @@ def wrap_file(path, ns, write=True):
             if block_depth == 0 and (before > 0 or '}' in line):
                 out.append(f'namespace {ns} {{')
                 block_open = False
+            continue
+        fwd = re.match(r'\s*(struct|union|class)\s+(\w+)\s*;', line)
+        if depth == 0 and not in_comment and not foreign_open and fwd and own_types and fwd[2] not in own_types:
+            # a forward declaration of another module's type stays global
+            out += [f'}} // namespace {ns}', line, f'namespace {ns} {{']
             continue
         if foreign_open:
             out.append(line)
