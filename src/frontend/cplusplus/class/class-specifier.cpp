@@ -1148,7 +1148,8 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
                 for (SyntaxRef &other : bodies)
                     if (other == taken)
                         other = nullptr;
-                instantiated_member_body(c, taken);
+                /* the outcome is kept on the member (defined, unsupported_body) */
+                (void)instantiated_member_body(c, taken);
                 current_declaration = outer_declaration;
                 continue;
             }
@@ -1174,7 +1175,8 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
                 continue;
             if (quiet) {
                 queued = nullptr;
-                instantiated_member_body(c, body);
+                /* the outcome is kept on the member (defined, unsupported_body) */
+                (void)instantiated_member_body(c, body);
             } else
                 result = worse(result, member_function_body(c, body));
             current_declaration = outer_declaration;
@@ -1188,7 +1190,8 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
                 queue_body_until_used(nested.c, nested.body))
                 continue;
             if (quiet)
-                instantiated_member_body(nested.c, nested.body);
+                /* the outcome is kept on the member (defined, unsupported_body) */
+                (void)instantiated_member_body(nested.c, nested.body);
             else
                 result =
                     worse(result, member_function_body(nested.c, nested.body));

@@ -1195,7 +1195,8 @@ analysis_result semantic_analysis::member_definition_unsupported(
     SyntaxRef declaration, bool recorded, size_t refusals_before)
 {
     size_t unsupported_before = unsupported.size();
-    not_supported_since(
+    /* recorded in unsupported; this function returns its own result */
+    (void)not_supported_since(
         declaration, "temp.inst",
         "an out-of-class member definition that fails for a specialization",
         refusals_before);

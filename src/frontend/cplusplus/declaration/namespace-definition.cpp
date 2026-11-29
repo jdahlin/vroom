@@ -643,7 +643,8 @@ void semantic_analysis::declaration_seq_in(SyntaxRef container)
 {
     for (auto child : container.elements())
         for (auto d : child.declaration_seq().declarations())
-            declaration(d);
+            /* each declaration records its own result (analysed_declaration) */
+            (void)declaration(d);
 }
 
 /* [namespace.std]/1: "the namespace std" of the global namespace */

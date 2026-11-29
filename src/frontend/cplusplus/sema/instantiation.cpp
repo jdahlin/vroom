@@ -415,9 +415,11 @@ semantic_analysis::quiet_definition_failed(SyntaxRef at, uint32_t index,
     static const char *const what =
         "a specialization whose definition failed in a quiet instantiation";
     if (cause)
-        not_supported_caused_by(at, "temp.inst", what, *cause);
+        /* the refusal is recorded in unsupported and moved to body_failures below */
+        (void)not_supported_caused_by(at, "temp.inst", what, *cause);
     else
-        not_supported_because(at, "temp.inst", what);
+        /* the refusal is recorded in unsupported and moved to body_failures below */
+        (void)not_supported_because(at, "temp.inst", what);
     body_failures.append(unsupported[before]);
     unsupported.resize(before);
     entity_table[x.specialization].set(
@@ -995,14 +997,18 @@ void semantic_analysis::complete_instantiation(entity_index c)
             again.append(a);
         }
         entity_index done = 0;
-        instantiate_class(current_declaration,
-                          entity_table[record.template_entity].template_record,
-                          again.data(), record.argument_count, done);
+        /* the outcome is kept on the instantiation record */
+        (void)instantiate_class(
+            current_declaration,
+            entity_table[record.template_entity].template_record, again.data(),
+            record.argument_count, done);
         return;
     }
     instantiations.at_index(index).lazy = false;
     entity_index done = 0;
-    define_class_outside(instantiations.at_index(index).lazy_at, index, done);
+    /* the outcome is kept on the instantiation record */
+    (void)define_class_outside(instantiations.at_index(index).lazy_at, index,
+                               done);
 }
 
 /* whether a type template argument of the specialization is a class whose
@@ -1116,7 +1122,8 @@ bool semantic_analysis::define_deferred_member_class(entity_index c,
     instantiation_context context;
     enter_instantiation(context, outer, d.declaration);
     type_index type = 0;
-    class_specifier(ClassSpecifier(d.specifier), type);
+    /* a failure leaves the class incomplete, for its use to report */
+    (void)class_specifier(ClassSpecifier(d.specifier), type);
     leave_instantiation(context);
     return true;
 }
@@ -1153,7 +1160,8 @@ void semantic_analysis::complete_member_class(entity_index c)
             tokens.identifier(name) != entity_table[c].name)
             continue;
         /* (a failure is the use's to report: the class stays incomplete) */
-        define_template_member(m, index, false);
+        /* the outcome is kept on the member and its refusals */
+        (void)define_template_member(m, index, false);
         return;
     }
 }
@@ -1176,7 +1184,8 @@ void semantic_analysis::complete_for_trait(entity_index c)
         if (d.specialization != c || instantiations.at_index(d.index).defining)
             continue;
         entity_index done = 0;
-        define_class_outside(d.at, d.index, done);
+        /* the outcome is kept on the instantiation record */
+        (void)define_class_outside(d.at, d.index, done);
         return;
     }
 }
@@ -1297,7 +1306,8 @@ analysis_result semantic_analysis::define_class_instantiation(SyntaxRef at,
             if (template_member_definitions[m].template_entity ==
                     record.template_entity &&
                 template_member_definitions[m].pattern == record.pattern)
-                defer_or_define_member(m, index);
+                /* the outcome is kept on the member and its refusals */
+                (void)defer_or_define_member(m, index);
     /* a class being defined named the specialization: its members so far
        again after the specialization's, as after a nested class
        (class_definition) */
@@ -1421,8 +1431,9 @@ void semantic_analysis::define_waiting_members(entity_index scope,
         }
         postponed_bodies[i].c = 0;
         if (define)
-            define_template_member(b.member_definition - 1, b.instantiation,
-                                   true);
+            /* the outcome is kept on the member and its refusals */
+            (void)define_template_member(b.member_definition - 1,
+                                         b.instantiation, true);
     }
 }
 
@@ -1761,8 +1772,9 @@ void semantic_analysis::instantiate_pending(bool at_end)
                     continue;
                 }
                 postponed_bodies[i].c = 0;
-                define_template_member(b.member_definition - 1, b.instantiation,
-                                       true);
+                /* the outcome is kept on the member and its refusals */
+                (void)define_template_member(b.member_definition - 1,
+                                             b.instantiation, true);
                 progress = true;
                 continue;
             }
@@ -1827,7 +1839,8 @@ void semantic_analysis::instantiate_pending(bool at_end)
                 instantiations.at_index(index).pending = false;
                 continue;
             }
-            instantiate_definition(ft.declaration, index);
+            /* the outcome is kept on the instantiation record */
+            (void)instantiate_definition(ft.declaration, index);
             progress = true;
         }
     } while (progress);

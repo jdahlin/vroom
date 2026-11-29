@@ -1436,7 +1436,7 @@ class entities
 /* ---- analysis ----------------------------------------------------------- */
 
 /* what analysis concluded about one declaration of the translation unit */
-enum class analysis_result : uint8_t {
+enum class [[nodiscard]] analysis_result : uint8_t {
     /* its rules are written, and it meets them */
     well_formed,
     /* [intro.compliance]/2.2: it "contains a violation of [a] diagnosable

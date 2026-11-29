@@ -4588,7 +4588,9 @@ void semantic_analysis::analyse_postponed_body(entity_index f)
         const function_template &ft =
             function_templates[entity_table[x.template_entity].template_record];
         if (ft.definition)
-            instantiate_definition(ft.declaration, static_cast<uint32_t>(i));
+            /* the outcome is kept on the instantiation record */
+            (void)instantiate_definition(ft.declaration,
+                                         static_cast<uint32_t>(i));
         return;
     }
     /* (C++26's later points of instantiation are not followed) */
@@ -4622,7 +4624,9 @@ void semantic_analysis::analyse_postponed_body(entity_index f)
         }
         entity_table[f].member_definition_needed = true;
         postponed_bodies[i].c = 0;
-        define_template_member(m.member_definition - 1, m.instantiation, true);
+        /* the outcome is kept on the member and its refusals */
+        (void)define_template_member(m.member_definition - 1, m.instantiation,
+                                     true);
         /* (the definition may have left its body to wait for the use) */
         waiting = postponed_bodies.size();
     }
@@ -4652,7 +4656,8 @@ void semantic_analysis::analyse_postponed_body(entity_index f)
             entity_table[taken.function].member_body_deferred = false;
         instantiation_context context;
         enter_instantiation(context, taken.scope, taken.declaration);
-        instantiated_member_body(taken.c, taken.body);
+        /* the outcome is kept on the member (defined, unsupported_body) */
+        (void)instantiated_member_body(taken.c, taken.body);
         leave_instantiation(context);
         return;
     }

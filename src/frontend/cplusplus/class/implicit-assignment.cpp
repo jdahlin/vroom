@@ -733,9 +733,10 @@ semantic_analysis::implicit_assignment_definitions(entity_index c, SyntaxRef n)
            what analysis does not follow is left undefined, and a use of it
            is a refusal (lowering), never code without what the body did */
         if (r == analysis_result::ill_formed || unsupported.size() <= before)
-            not_supported_because(n, "class.copy.assign",
-                                  "an implicit assignment operator whose "
-                                  "definition could not be formed");
+            /* the refusal is recorded in unsupported and moved to body_failures below */
+            (void)not_supported_because(n, "class.copy.assign",
+                                        "an implicit assignment operator whose "
+                                        "definition could not be formed");
         entity_table[f].defined = false;
         body_failures.append(unsupported[before]);
         entity_table[f].set(&entity_details::unsupported_body,
