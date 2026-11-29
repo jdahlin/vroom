@@ -682,6 +682,8 @@ analysis_result semantic_analysis::assume_argument(Statement n, SyntaxElement c,
  * respective statement."  [dcl.attr.likelihood]/1: "The attribute-token
  * likely and unlikely may be applied to labels or statements"; /2 they are
  * hints for the path of execution, which change nothing vcc generates.
+ * [ext:clang_attributes] clang's always_inline and noinline on a statement
+ * choose how its calls are inlined, an optimization vcc does not take.
  * Other attributes of a statement have no rules here.
  */
 analysis_result semantic_analysis::attributed_statement(Statement n,
@@ -784,7 +786,8 @@ analysis_result semantic_analysis::attributed_statement(Statement n,
                         "a fallthrough attribute not on an empty statement in "
                         "a switch");
             } else if (a != statement_attribute::likely &&
-                       a != statement_attribute::unlikely && !wrapper) {
+                       a != statement_attribute::unlikely &&
+                       a != statement_attribute::inlining && !wrapper) {
                 return not_supported_because(
                     n, "dcl.attr", "an attribute that changes the program");
             }

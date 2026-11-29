@@ -586,7 +586,9 @@ enum class statement_attribute : uint8_t {
     fallthrough,
     code_align,
     assume,
-    musttail
+    musttail,
+    /* clang's always_inline and noinline of the statement's calls */
+    inlining
 };
 
 struct ext_vector_attribute {
