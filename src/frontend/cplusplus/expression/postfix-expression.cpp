@@ -3103,6 +3103,32 @@ analysis_result semantic_analysis::template_call(
 }
 
 /*
+ * Whether the call n names its member function by a qualified-id, in
+ * parentheses or not: [class.virtual]/16, "Explicit qualification with the
+ * scope operator ([expr.prim.id.qual]) suppresses the virtual call
+ * mechanism".  Any other callee dispatches, and so does a call with no
+ * callee written ([stmt.ranged]/1's range.begin()).
+ */
+static bool callee_is_qualified(SyntaxRef n)
+{
+    if (!n.size())
+        return false;
+    SyntaxElement name = n[0];
+    while (!name.is_token()) {
+        if (name.is(syntax_kind::primary_expression) && name.size() == 3)
+            name = name[1];
+        else if (name.is(syntax_kind::postfix_expression) && name.size() >= 3 &&
+                 (name[1].is(preprocessing_op_or_punc::DOT,
+                             preprocessing_op_or_punc::ARROW)))
+            /* (the id-expression after . or ->, past a template keyword) */
+            name = name[name.size() - 1];
+        else
+            return name.is(syntax_kind::qualified_id);
+    }
+    return false;
+}
+
+/*
  * [expr.call]/7: "When a function is called, each parameter is initialized
  * with its corresponding argument."  The call of f, its function chosen.
  */
@@ -3306,31 +3332,10 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
     /* [class.virtual]/16: "Explicit qualification with the scope operator
        ([expr.prim.id.qual]) suppresses the virtual call mechanism" */
     bool dispatched = false;
-    if (member && entity_table[member].virtual_) {
-        if (!n.size())
-            return not_supported_because(
-                n, "class.virtual",
-                "a virtual function call with no call syntax");
-        SyntaxElement name = n[0];
-        if (!name.is_token() && name.is(syntax_kind::postfix_expression) &&
-            name.size() == 3 &&
-            (name[1].is(preprocessing_op_or_punc::DOT,
-                        preprocessing_op_or_punc::ARROW)))
-            name = name[2];
-        if (operator_expression)
-            /* [over.match.oper]/2: the expression is interpreted as the
-               call of the member x.operator@(y), a call of an
-               unqualified name */
-            dispatched = true;
-        else if (name.is(syntax_kind::operator_function_id))
-            dispatched = true;
-        else if (name.is_token() && name.is_identifier())
-            dispatched = true;
-        else if (!name.is(syntax_kind::qualified_id))
-            return not_supported_because(n, "class.virtual",
-                                         "a virtual function call whose callee "
-                                         "name has an unhandled form");
-    }
+    if (member && entity_table[member].virtual_)
+        /* [over.match.oper]/2: an operator expression is the call of
+           x.operator@(y), a call of an unqualified name */
+        dispatched = operator_expression || !callee_is_qualified(n);
     if (called) {
         VTRY(dq,
              diagnose_if_call(n.first_token(), called, argument_nodes.data(),
