@@ -32,7 +32,8 @@ entity_index next_enclosing_function(const entities &table, entity_index f)
 
 bool visible_local_class(const entities &table, entity_index c)
 {
-    if (table[c].details().closure_variable)
+    if (table[c].details().closure_variable ||
+        table[c].details().default_argument_parameter)
         return true;
     /* (a class nested in a local class: as a member of it) */
     entity_index f = next_enclosing_function(table, c);
@@ -179,7 +180,8 @@ bool itanium_mangler::local_name(entity_index e, entity_index function)
 bool itanium_mangler::closure_numbered(entity_index c) const
 {
     const entities &table = analysis.entity_table;
-    if (table[c].details().closure_variable)
+    if (table[c].details().closure_variable ||
+        table[c].details().default_argument_parameter)
         return true;
     /* (a member function of a local class: its enclosing function's
        too) */

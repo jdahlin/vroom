@@ -154,7 +154,7 @@ bool itanium_mangler::substitution(entity_index scope)
 size_t itanium_mangler::candidate_of(entity_index scope) const
 {
     for (size_t i = 0; i < enc.candidate_count(); i++)
-        if (enc.candidate_at(i).scope == scope)
+        if (enc.candidate_at(i).scope == scope && !enc.candidate_at(i).pattern)
             return i;
     return no_candidate;
 }

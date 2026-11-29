@@ -380,15 +380,13 @@ VPRIV int ld_link_run(struct ld_context *ctx, int argc, char **argv)
                 ld_thread_count);
     ld_region_unmap(ctx->output.image, ctx->layout.file_size);
     for (uint32_t i = 0; i < ctx->inputs.objects.n; i++)
-        if (ctx->inputs.objects.v[i]->mapped &&
-            ctx->inputs.objects.v[i]->file_bytes)
-            ld_region_unmap(ctx->inputs.objects.v[i]->file_bytes,
-                            ctx->inputs.objects.v[i]->size);
+        ld_object_unmap(ctx->inputs.objects.v[i]);
     for (uint32_t i = 0; i < ctx->dso.dsos.n; i++)
         for (uint32_t k = 0; k < ctx->options.inputs.n; k++)
             if (ctx->options.inputs.v[k].buf == ctx->dso.dsos.v[i]->buf)
                 ld_region_unmap(ctx->dso.dsos.v[i]->buf,
                                 ctx->dso.dsos.v[i]->size);
     ld_global_table_free(ctx);
+    vstring_index_free(&ctx->dyn.xstr_index);
     return rc || atomic_load(&ctx->diagnostics.error_count) ? 1 : 0;
 }

@@ -2225,6 +2225,33 @@ analysis_result semantic_analysis::constructor_list_initialization(
                 qualified_type::make(first.unqualified(), cv_none));
         }
     }
+    /* ... and constructor templates whose one parameter is a
+       std::initializer_list that depends on no template-parameter
+       (abseil's Span); construct deduces their other arguments */
+    if (entity_index held = entity_table[c].details().constructor_templates) {
+        owned_array<template_ref> group;
+        function_template_overloads(held, group);
+        for (template_ref g : group) {
+            entity_index k = function_templates[g].entity;
+            qualified_type signature = entity_table[k].type;
+            if (type_table[signature.unqualified()].parameter_count != 1)
+                continue;
+            qualified_type first =
+                type_table.parameters(signature.unqualified())[0];
+            const struct type &p = type_table[first.unqualified()];
+            if (p.kind == type_kind::lvalue_reference ||
+                p.kind == type_kind::rvalue_reference)
+                first = p.operand;
+            const struct type &p0 = type_table[first.unqualified()];
+            if (p0.kind != type_kind::class_type ||
+                !named(p0.entity, "initializer_list") ||
+                !std_namespace(entity_table[p0.entity].enclosing))
+                continue;
+            ilist_ctors.append(k);
+            ilist_types.append(
+                qualified_type::make(first.unqualified(), cv_none));
+        }
+    }
     /* (not viable when an element converts to no E: std::string{""}) */
     if (ilist_ctors.size() == 1 &&
         list_sequence_possible(list, ilist_types[0])) {

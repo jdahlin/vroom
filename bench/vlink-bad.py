@@ -13,7 +13,7 @@ size past the end of the file, an index or relocation field out of range.
 """
 import argparse, os, struct, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hostenv import R, has_wasm
+from hostenv import R, has_wasm, llvm
 
 SRC = r'''
 int d = 3, *p = &d;
@@ -83,6 +83,17 @@ def x64_cases(o):
     sym = u('<Q', o, relaoff + 8) >> 32
     yield 'x64-abs64-at-size-4', put(put(o, relaoff + 8, '<Q', sym << 32 | 1), relaoff, '<Q', u('<Q', o, tgt + 32) - 4)
     yield 'x64-gottpoff-at-0', put(put(o, relaoff + 8, '<Q', sym << 32 | 22), relaoff, '<Q', 0)
+
+def crel_cases(o):
+    """SHT_CREL (clang -Wa,--crel): a count past the section, no addends, an entry cut off,
+    a symbol index out of range"""
+    h = sec(o, 0x40000014)
+    off, size = u('<Q', o, h + 24), u('<Q', o, h + 32)
+    yield 'crel-count-huge', o[:off] + b'\xfc\x7f' + o[off + 2:]
+    yield 'crel-no-addends', o[:off] + bytes([o[off] & ~4]) + o[off + 1:]
+    yield 'crel-truncated', put(o, h + 32, '<Q', size - 1)
+    yield 'crel-header-cut', put(o, h + 32, '<Q', 0)
+    yield 'crel-symbol-range', o[:off + 1] + bytes([o[off + 1] | 1, 0x3f]) + o[off + 3:]
 
 def hdr(name, n):
     return f'{name:<16}{0:<12}{0:<6}{0:<6}{644:<8}{n:<10}`\n'.encode()
@@ -211,6 +222,10 @@ def main():
         subprocess.run([vpp, '--target=x86_64-linux-gnu', '-c', f'{t}/a.c', '-o', f'{t}/x.o'], check=True, env=env)
         x = open(f'{t}/x.o', 'rb').read()
         cases += [('good-x64', x, True)] + [(n, b, False) for n, b in x64_cases(x)]
+        subprocess.run([llvm('clang'), '--target=x86_64-linux-gnu', '-O1', '-Wa,--crel,--allow-experimental-crel',
+                        '-c', f'{t}/a.c', '-o', f'{t}/c.o'], check=True)
+        crel = open(f'{t}/c.o', 'rb').read()
+        cases += [('good-crel', crel, True)] + [(n, b, False) for n, b in crel_cases(crel)]
         cases = [c + (False,) for c in cases]
         if has_wasm(vpp):
             open(f'{t}/w.c', 'w').write(SRC)

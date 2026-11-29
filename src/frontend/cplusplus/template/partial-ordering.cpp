@@ -77,6 +77,43 @@ bool semantic_analysis::non_deduced(qualified_type t) const
                .is(syntax_kind::decltype_specifier);
 }
 
+/* [temp.deduct.partial]/12: whether type t may name template tt (a
+   template template parameter), as a specialization's template or as a
+   template argument; true where this does not look inside */
+bool semantic_analysis::may_name_template(qualified_type t,
+                                          entity_index tt) const
+{
+    const struct type &r = type_table[t.unqualified()];
+    switch (r.kind) {
+    case type_kind::fundamental:
+    case type_kind::class_type:
+    case type_kind::enumeration:
+    case type_kind::template_parameter:
+        return false;
+    case type_kind::pointer:
+    case type_kind::lvalue_reference:
+    case type_kind::rvalue_reference:
+    case type_kind::pack_expansion:
+        return may_name_template(r.operand, tt);
+    case type_kind::dependent:
+        break;
+    default:
+        return true;
+    }
+    if (entity_table[r.entity].kind == entity_kind::dependent_member ||
+        !entity_table[r.entity].instantiation ||
+        specialized_template(r.entity) == tt)
+        return true;
+    for (uint32_t i = 0; i < specialization_argument_count(r.entity); i++) {
+        const template_argument &a =
+            specialization_template_argument(r.entity, i);
+        if (a.kind != template_argument::kind_t::type ||
+            may_name_template(a.type, tt))
+            return true;
+    }
+    return false;
+}
+
 /* a type partial ordering compares with deduce_type's rules alone */
 bool semantic_analysis::orderable(qualified_type t, bool packs,
                                   bool *pack_argument,
@@ -534,11 +571,22 @@ int semantic_analysis::function_template_order(template_ref f, template_ref g,
                ordering", and a use in a parameter type is a type orderable
                refuses) */
             template_parameter_parts form;
+            bool template_used = false;
             if (!template_parameter_form(
-                    template_parameter_nodes[t.first_parameter + i], form) ||
-                (dependent_types && form.template_template))
+                    template_parameter_nodes[t.first_parameter + i], form))
                 unknown = true;
-            else if (dependent_types && !form.type && form.pack)
+            else if (dependent_types && form.template_template) {
+                entity_index pe =
+                    template_parameter_entities[t.first_parameter + i];
+                for (uint32_t k = 0; k < d.parameter_count; k++)
+                    template_used =
+                        template_used || may_name_template(types_of[k], pe);
+                if (whole_type)
+                    template_used =
+                        template_used || may_name_template(d.operand, pe);
+                if (template_used)
+                    unknown = true;
+            } else if (dependent_types && !form.type && form.pack)
                 packs_taken = true;
         }
         qualified_type type = entity_table[t.entity].type;

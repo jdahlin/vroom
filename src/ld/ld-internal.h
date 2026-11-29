@@ -79,6 +79,8 @@ struct ld_options {
     const char *script;
     const char *soname;
     const char *rpath; /* -rpath, ':'-separated: DT_RUNPATH */
+    bool old_dtags;    /* --disable-new-dtags: DT_RPATH instead */
+    bool fatal_warnings;
     const char *entry;
     int orphan_handling;
     /* --orphan-handling: 0 place, 1 warn, 2 error */ /* -e/--entry: over the script's ENTRY() */
@@ -128,7 +130,17 @@ typedef struct ld_object {
     uint64_t local_string_bytes;  /* strtab bytes of kept locals */
     uint64_t string_offset;
     bool mapped;
+    /* the mapping, when file_bytes is a copy of it (CREL) */
+    const uint8_t *mapping;
+    size_t mapping_size;
 } ld_object;
+
+/* ld_compact_relocations_expand */
+enum ld_crel_result {
+    LD_CREL_NONE,
+    LD_CREL_EXPANDED,
+    LD_CREL_INVALID,
+};
 
 enum {
     LD_SECTION_KIND_NONE,
@@ -643,6 +655,7 @@ struct ld_script {
 
 #include "dso.h"
 
+#include "common/string-index.h"
 #include "dyn.h"
 
 struct ld_context {
@@ -825,6 +838,11 @@ VPRIV void ld_archive_add(struct ld_context *ctx, const char *path,
 VPRIV bool ld_object_is_valid(struct ld_context *ctx, ld_object *o,
                               const elf_file_header *eh);
 VPRIV void ld_object_parse(void *arg, size_t i);
+
+/* compact-relocations.c */
+VPRIV ld_crel_result ld_compact_relocations_expand(struct ld_context *ctx,
+                                                   ld_object *o);
+VPRIV void ld_object_unmap(ld_object *o);
 /* input-sections.c */
 VPRIV void ld_input_sections_fill(void *arg, size_t i);
 VPRIV void ld_gnu_property_drop(struct ld_context *ctx);

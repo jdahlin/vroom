@@ -684,17 +684,11 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
             entity_index deduced = 0;
             /* a lambda-expression among the arguments is one closure for
                the deduction and the initialization */
-            entity_index saved_reuse = closure_reuse;
-            closure_reuse = entity_index{n.index().index() | 0x80000000u};
+            deduction_closures closures(*this);
+            closures.keep(n.index());
             analysis_result r = deduced_class(n, ct, deduced);
             if (r == analysis_result::well_formed)
                 r = class_conversion(n, deduced, m);
-            size_t kept = 0;
-            for (size_t i = 0; i < member_closures.size(); i++)
-                if (member_closures[i].member != closure_reuse)
-                    member_closures[kept++] = member_closures[i];
-            member_closures.resize(kept);
-            closure_reuse = saved_reuse;
             return r;
         }
     }
@@ -3189,81 +3183,7 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
             argument_nodes.append(e.node);
             continue;
         }
-        promote_enumeration(e);
-        fundamental_type passed = fundamental_of(e.type);
-        if (passed == fundamental_type::void_)
-            return ill_formed(n,
-                              "an argument passed for an ellipsis shall have "
-                              "arithmetic, enumeration, pointer, "
-                              "pointer-to-member, or class type",
-                              "expr.call");
-        if (passed == fundamental_type::none && !is_pointer(e.type)) {
-            /* "or class type" ([expr.call]/12): passing a potentially
-               evaluated class type through an ellipsis is
-               conditionally-supported with an implementation-defined
-               semantics; a trivially copyable class is copied as for a
-               parameter of that type (clang's behaviour) */
-            const struct type &argument_type = type_table[e.type.unqualified()];
-            bool known = false;
-            /* (an enumeration left after the promotion of an unscoped one
-               is scoped: [conv.prom]/3 does not apply; a pointer to member is "or
-               pointer-to-member" of [expr.call]/12; each is passed as
-               its own type) */
-            if (argument_type.kind == type_kind::enumeration ||
-                argument_type.kind == type_kind::pointer_to_member) {
-                argument_nodes.append(e.node);
-                continue;
-            }
-            /* (a builtin's own argument checks are its own: clang's builtins
-               take no class through the ellipsis) */
-            bool builtin_call =
-                called && (entity_table[called].gnu_flags &
-                           (gnu_compiler_builtin | gnu_library_function));
-            /* [impl.defects] the result of a defaulted comparison of a class
-               template's specialization: whether that comparison is deleted
-               is known when its definition is analysed, after the use */
-            bool deferred_comparison = false;
-            if (semantics[e.node].kind == semantic_kind::call &&
-                semantics[semantics[e.node].a].kind == semantic_kind::entity) {
-                entity_index callee{semantics[semantics[e.node].a].a};
-                preprocessing_op_or_punc implemented =
-                    entity_table[callee].details().implemented;
-                deferred_comparison =
-                    (implemented == preprocessing_op_or_punc::SPACESHIP ||
-                     implemented == preprocessing_op_or_punc::EQUAL_EQUAL) &&
-                    entity_table[entity_table[callee].enclosing].instantiation;
-            }
-            /* ([expr.call]/7 of C++03: a non-POD class has undefined
-               behaviour, clang's error; not decided here) */
-            bool before_cxx11 =
-                tokens.files.behavior.edition < standard_edition::cplusplus_11;
-            if (builtin_call || deferred_comparison || before_cxx11 ||
-                argument_type.kind != type_kind::class_type ||
-                !class_trivially_copyable(argument_type.entity, known) ||
-                !known || !passable_through_ellipsis(argument_type.entity))
-                return not_supported_because(
-                    n, "expr.call",
-                    "an ellipsis argument of an unhandled type");
-            argument_nodes.append(e.node);
-            continue;
-        }
-        if (passed == fundamental_type::std_nullptr_t) {
-            /* "An argument that has type cv std::nullptr_t is converted to
-               type void*" */
-            qualified_type v = qualified_type::make(
-                type_table.fundamental(fundamental_type::void_), cv_none);
-            e.type = qualified_type::make(type_table.pointer_to(v), cv_none);
-            converted(e, conversion_kind::null_pointer);
-        } else if (passed == fundamental_type::float_) {
-            /* "If the argument has integral or enumeration type that is
-               subject to the integral promotions, or a floating-point type
-               that is subject to the floating-point promotion, the value of
-               the argument is converted to the promoted type before the
-               call." ([conv.fpprom]: float to double) */
-            convert_arithmetic(e, fundamental_type::double_);
-        } else {
-            promote(e);
-        }
+        VTRY(passed, ellipsis_argument(n, e, called));
         argument_nodes.append(e.node);
     }
     /* [expr.call]/7: "If there is no corresponding argument, the default
@@ -3370,6 +3290,87 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
     semantics.set_list(m.node, argument_nodes.data(), argument_nodes.size());
     if (called && entity_table[called].immediate)
         return immediate_invocation(n, m);
+    return analysis_result::well_formed;
+}
+
+/* [expr.call]/12 of the argument m passed for an ellipsis, after the lvalue
+   conversions: its type checked and promoted */
+analysis_result semantic_analysis::ellipsis_argument(SyntaxRef n,
+                                                     expression_meaning &e,
+                                                     entity_index called)
+{
+    promote_enumeration(e);
+    fundamental_type passed = fundamental_of(e.type);
+    if (passed == fundamental_type::void_)
+        return ill_formed(n,
+                          "an argument passed for an ellipsis shall have "
+                          "arithmetic, enumeration, pointer, "
+                          "pointer-to-member, or class type",
+                          "expr.call");
+    if (passed == fundamental_type::none && !is_pointer(e.type)) {
+        /* "or class type" ([expr.call]/12): passing a potentially
+           evaluated class type through an ellipsis is
+           conditionally-supported with an implementation-defined
+           semantics; a trivially copyable class is copied as for a
+           parameter of that type (clang's behaviour) */
+        const struct type &argument_type = type_table[e.type.unqualified()];
+        bool known = false;
+        /* (an enumeration left after the promotion of an unscoped one
+           is scoped: [conv.prom]/3 does not apply; a pointer to member is "or
+           pointer-to-member" of [expr.call]/12; each is passed as
+           its own type) */
+        if (argument_type.kind == type_kind::enumeration ||
+            argument_type.kind == type_kind::pointer_to_member) {
+            return analysis_result::well_formed;
+        }
+        /* (a builtin's own argument checks are its own: clang's builtins
+           take no class through the ellipsis) */
+        bool builtin_call =
+            called && (entity_table[called].gnu_flags &
+                       (gnu_compiler_builtin | gnu_library_function));
+        /* [impl.defects] the result of a defaulted comparison of a class
+           template's specialization: whether that comparison is deleted
+           is known when its definition is analysed, after the use */
+        bool deferred_comparison = false;
+        if (semantics[e.node].kind == semantic_kind::call &&
+            semantics[semantics[e.node].a].kind == semantic_kind::entity) {
+            entity_index callee{semantics[semantics[e.node].a].a};
+            preprocessing_op_or_punc implemented =
+                entity_table[callee].details().implemented;
+            deferred_comparison =
+                (implemented == preprocessing_op_or_punc::SPACESHIP ||
+                 implemented == preprocessing_op_or_punc::EQUAL_EQUAL) &&
+                entity_table[entity_table[callee].enclosing].instantiation;
+        }
+        /* ([expr.call]/7 of C++03: a non-POD class has undefined
+           behaviour, clang's error; not decided here) */
+        bool before_cxx11 =
+            tokens.files.behavior.edition < standard_edition::cplusplus_11;
+        if (builtin_call || deferred_comparison || before_cxx11 ||
+            argument_type.kind != type_kind::class_type ||
+            !class_trivially_copyable(argument_type.entity, known) || !known ||
+            !passable_through_ellipsis(argument_type.entity))
+            return not_supported_because(
+                n, "expr.call", "an ellipsis argument of an unhandled type");
+        return analysis_result::well_formed;
+    }
+    if (passed == fundamental_type::std_nullptr_t) {
+        /* "An argument that has type cv std::nullptr_t is converted to
+           type void*" */
+        qualified_type v = qualified_type::make(
+            type_table.fundamental(fundamental_type::void_), cv_none);
+        e.type = qualified_type::make(type_table.pointer_to(v), cv_none);
+        converted(e, conversion_kind::null_pointer);
+    } else if (passed == fundamental_type::float_) {
+        /* "If the argument has integral or enumeration type that is
+           subject to the integral promotions, or a floating-point type
+           that is subject to the floating-point promotion, the value of
+           the argument is converted to the promoted type before the
+           call." ([conv.fpprom]: float to double) */
+        convert_arithmetic(e, fundamental_type::double_);
+    } else {
+        promote(e);
+    }
     return analysis_result::well_formed;
 }
 

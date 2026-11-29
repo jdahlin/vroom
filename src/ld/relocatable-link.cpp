@@ -510,10 +510,7 @@ VPRIV int ld_relocatable_link(struct ld_context *ctx)
     ld_region_unmap(ctx->relocatable.image, fsize);
     ctx->output.image = NULL;
     for (uint32_t i = 0; i < ctx->inputs.objects.n; i++)
-        if (ctx->inputs.objects.v[i]->mapped &&
-            ctx->inputs.objects.v[i]->file_bytes)
-            ld_region_unmap(ctx->inputs.objects.v[i]->file_bytes,
-                            ctx->inputs.objects.v[i]->size);
+        ld_object_unmap(ctx->inputs.objects.v[i]);
     ld_global_table_free(ctx);
     memset(&ctx->relocatable.sections, 0, sizeof ctx->relocatable.sections);
     return rc || atomic_load(&ctx->diagnostics.error_count) ? 1 : 0;

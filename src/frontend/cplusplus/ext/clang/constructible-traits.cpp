@@ -157,7 +157,7 @@ bool semantic_analysis::subobject_constructor_throws(entity_index k, bool copy,
         const struct type &f = type_table[entity_table[e].type.unqualified()];
         if (!copy && f.parameter_count == 0)
             found = e;
-        if (copy && f.parameter_count == 1) {
+        if (copy && copy_or_move_constructor(k, e)) {
             const struct type &p = type_table
                 [type_table.parameters(entity_table[e].type.unqualified())[0]
                      .unqualified()];

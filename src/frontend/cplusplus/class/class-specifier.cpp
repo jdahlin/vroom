@@ -2706,10 +2706,14 @@ analysis_result semantic_analysis::member_declarator(
     /* (a static data member's require_constant_initialization asks for a
        diagnostic of its definition's initializer, which changes nothing
        generated) */
-    uint32_t unhandled = gnu_weak | gnu_section | gnu_mode | gnu_constructor |
-                         gnu_destructor | gnu_cleanup;
+    uint32_t unhandled =
+        gnu_weak | gnu_mode | gnu_constructor | gnu_destructor | gnu_cleanup;
     if (is_function || !is_static)
         unhandled |= gnu_require_constant_initialization;
+    /* (a member function's section is its definition's: abseil's
+       LowLevelAlloc::Alloc) */
+    if (!is_function)
+        unhandled |= gnu_section;
     if ((m.gnu_flags & unhandled) ||
         (!is_function && !is_static &&
          (m.gnu_flags & (gnu_inline_flags | gnu_function_symbol_flags))) ||
@@ -2748,11 +2752,21 @@ analysis_result semantic_analysis::member_declarator(
        the name declared here joins as an overload, or hides one of them
        (overload_set) */
     entity_index introduced = 0;
+    /* /14: ... or its member function templates, which are candidates
+       beside the function */
+    entity_index introduced_templates = 0;
     if (prior && entity_table[prior].enclosing != c) {
-        if (is_function && entity_table[prior].kind == entity_kind::function &&
-            entity_table[prior].special == special_member::none &&
+        if (is_function && entity_table[prior].kind == entity_kind::none &&
+            member_function_template_of(prior) &&
             entity_table.bound_by_using(c, name) && !m.conversion_function &&
             !m.destructor) {
+            introduced_templates = prior;
+            prior = 0;
+        } else if (is_function &&
+                   entity_table[prior].kind == entity_kind::function &&
+                   entity_table[prior].special == special_member::none &&
+                   entity_table.bound_by_using(c, name) &&
+                   !m.conversion_function && !m.destructor) {
             introduced = prior;
             prior = 0;
         } else {
@@ -2923,6 +2937,10 @@ analysis_result semantic_analysis::member_declarator(
             m.gnu_flags & (gnu_function_symbol_flags | gnu_inline_flags |
                            gnu_enable_if | gnu_used);
         entity_table[e].abi_tag = m.abi_tag;
+        if (m.section) {
+            entity_table[e].gnu_flags |= gnu_section;
+            entity_table[e].set(&entity_details::section, m.section);
+        }
         if (m.enable_if)
             entity_table[e].set(&entity_details::enable_if, m.enable_if);
         diagnose_if_declared(declaration, e);
@@ -3208,6 +3226,8 @@ analysis_result semantic_analysis::member_declarator(
             introduce_member_templates(
                 c, e, entity_table[introduced].details().member_templates);
     }
+    if (introduced_templates)
+        introduce_member_templates(c, e, introduced_templates);
     last_declared = e;
     return analysis_result::well_formed;
 }
@@ -3405,7 +3425,12 @@ semantic_analysis::member_function_definition(entity_index c,
         reanalysing_member_declarator = true;
         entity_index saved_class = defining_class;
         defining_class = c;
+        /* [ext:gnu_attributes] a constructor's conditions on its
+           parameters are the declaration's: these are dropped */
+        scoped_value<bool> deferral(enable_if_deferral_allowed, true);
+        size_t pending = pending_enable_ifs.size();
         analysis_result r = declarator(definition, tail[at], type, m);
+        pending_enable_ifs.resize(pending);
         defining_class = saved_class;
         reanalysing_member_declarator = false;
         in_member_declarator = false;
