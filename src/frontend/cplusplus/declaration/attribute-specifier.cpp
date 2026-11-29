@@ -680,7 +680,8 @@ bool attribute_without_effect(const char *ns, size_t ns_length,
        and vcc has no way to ask code generation for it */
     static const char *const clang[] = {"preferred_name", "no_specializations",
                                         "lifetimebound",  "availability",
-                                        "trivial_abi",    "nomerge"};
+                                        "trivial_abi",    "nomerge",
+                                        "not_tail_called"};
     if (!ns) {
         for (const char *s : standard)
             if (name_is(name, length, s))
