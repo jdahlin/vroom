@@ -1,5 +1,5 @@
 // std: c++20
-// [ext:clang_attributes] [[clang::always_inline]] and [[clang::noinline]] on a
+// [ext:gnu_attributes] [[clang::always_inline]] and [[clang::noinline]] on a
 // statement change how its calls are inlined, nothing else
 static int calls;
 static int twice(int x)
