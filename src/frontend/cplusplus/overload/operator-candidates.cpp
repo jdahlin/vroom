@@ -646,10 +646,16 @@ analysis_result semantic_analysis::overloaded_operator(
         entity_index known = 0;
         if (!held_names.empty())
             known = held_names[0];
-        if (!argument_dependent_lookup(name, types, set, known, &held_names))
-            return not_supported_because(n, "basic.lookup.argdep",
-                                         "an operator whose argument-dependent "
-                                         "lookup could not be completed");
+        entity_index incomplete_by = 0;
+        if (!argument_dependent_lookup(name, types, set, known, &held_names,
+                                       &incomplete_by)) {
+            analysis_result refused =
+                not_supported_because(n, "basic.lookup.argdep",
+                                      "an operator whose argument-dependent "
+                                      "lookup could not be completed");
+            last_unsupported_held_by(incomplete_by);
+            return refused;
+        }
         if (!held_names.empty()) {
             owned_array<template_ref> group;
             owned_array<entity_index> associated_classes, associated_spaces;

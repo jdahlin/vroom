@@ -3140,7 +3140,8 @@ class semantic_analysis
     bool argument_dependent_lookup(
         uint32_t name, const owned_array<qualified_type> &arguments,
         owned_array<entity_index> &found, entity_index known = 0,
-        owned_array<entity_index> *templates = nullptr) const;
+        owned_array<entity_index> *templates = nullptr,
+        entity_index *held_by = nullptr) const;
     /* [basic.lookup.argdep]/2: the associated classes and namespaces of
        arguments of these types, with the inline namespaces /2 adds; false
        as associated_with */
