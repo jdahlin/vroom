@@ -84,6 +84,12 @@ relative to it); `TODO.md` stays at the top.
   in vcc: other projects' rules and how they enforce them, the C++ front end
   measured with clang-tidy and clang-query, 30 candidate rules by what a
   checker must know, the front end run on vcc's own sources, decisions needed.
+- `PLAN-cxx-style.md` (steps C0-C8, a proposal): the C++ style (LLVM's guide,
+  CamelCase types in a namespace per module), the clang-tidy and Transformer
+  rewrites that migrate the tree, the baseline check that keeps it there.
+- `RESEARCH-refactoring-tools.md`: the tools for those rewrites, tried here
+  (clang-tidy -fix, Transformer, ast-grep, ...), what to write, the frame
+  every rewrite runs in.
 - `RESEARCH-cxx-performance.md`: the C++ front end's speed: instructions and
   heap calls per token against clang and vcc's C front end, where they go
   (a profile, three findings), how the fastest compilers write their source,
@@ -439,6 +445,7 @@ vcc --vccd-diagnostics[=json]       # vccd's diagnostics store: summary by flag/
 VCC_DIAG_DEDUP=1 make ...           # under vccd: a header warning another TU of the build printed is left out
 bench/vccd-kbuild.sh work/build-X -j 6   # cold kernel build, vccd only (no clang/vroomd/lld; ~10 s)
 python3 bench/boot-test.py --kernel work/build-X/arch/arm64/boot/Image --timeout 60   # boots Debian
+bench/refactor.py tidy CHECKS [PATH...] [--headers RE] [--options K=V,..] [--commit]   # clang-tidy fix-its over PATH, then build, symbols (renames mapped), vcc-same.py, vcc-ctests.py vs HEAD's build (doc/RESEARCH-refactoring-tools.md; ~30 s for a module)
 bench/vbench.py gate                # performance gate: instructions vs the merge-base, budget 1 % (~1 min)
 bench/quality.py [--clones N]       # source quality numbers: duplication, private copies of what common/ offers; common/ and port/ gated apart, threads, state, module includes (PLAN-quality.md, 3 s)
 bench/quality.py --check            # ... none above bench/quality-baseline.json (--bless rewrites it)
