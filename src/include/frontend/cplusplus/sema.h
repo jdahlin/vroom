@@ -3177,6 +3177,19 @@ class semantic_analysis
     void name_held_detail(token_index t, held_cause by);
     const char *unknown_scope_subclause(entity_index s) const;
     lookup_result lookup_unqualified(uint32_t name, lookup_filter filter) const;
+    /* a member definition of a class template that names the template's
+       parameters otherwise than the class, instantiated for specialization
+       member_of: within definition, names holds the definition's own
+       parameter names ([temp.local]/1, [basic.scope.temp]), found before
+       the class's, which the specialization's scope binds */
+    struct renamed_member_definition {
+        SyntaxRef definition = 0;
+        entity_index member_of = 0, names = 0;
+        uint32_t class_parameters = 0, parameter_count = 0;
+    };
+    owned_array<renamed_member_definition> renamed_member_definitions;
+    entity_index renamed_parameter(entity_index s, uint32_t name,
+                                   lookup_filter filter) const;
     /* when set, lookup_unqualified appends the declarations it finds in
        namespaces: the overload set of functions of several */
     owned_array<entity_index> *collected_names = nullptr;
@@ -7369,6 +7382,10 @@ class semantic_analysis
                               token_index name) const;
     SyntaxRef out_of_class_member_class_function(SyntaxRef definition) const;
     bool member_class_function_unjudged(const SyntaxTail &parts) const;
+    void record_renamed_parameters(const template_member_definition &o,
+                                   const instantiation_record &x);
+    bool parameters_renamed(uint32_t mine, uint32_t theirs,
+                            uint32_t count) const;
     bool parameter_names_after_declarator(SyntaxRef definition,
                                           token_index after, uint32_t mine,
                                           uint32_t theirs,

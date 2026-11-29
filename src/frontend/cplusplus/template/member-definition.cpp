@@ -479,7 +479,17 @@ analysis_result semantic_analysis::member_definition_of_template(
             return not_supported_because(n, "temp.mem.func",
                                          "a member definition whose class "
                                          "arguments are not its parameters");
-    if (parameter_names_after_declarator(definition, after_declarator_id, first,
+    /* (a member function or static data member of the class template
+       itself takes its own parameter names when instantiated; the other
+       members do not yet) */
+    /* (a member of a member of the template, A<T>::B<U>::f, not either) */
+    bool deeper = false;
+    if (inner && definition.is(syntax_kind::function_definition)) {
+        SyntaxRef nested = out_of_class_nested(definition, nullptr);
+        deeper = !nested || nested.size() != 2;
+    }
+    if ((class_member || enum_nested || pattern || deeper) &&
+        parameter_names_after_declarator(definition, after_declarator_id, first,
                                          of.first_parameter, mine_count))
         return not_supported_because(
             n, "basic.lookup.qual",
@@ -750,6 +760,39 @@ semantic_analysis::defined_special_member(entity_index specialization,
  * instantiation's, not judged here ([temp.inst]/1; [impl.clang] clang reports
  * them at the definition "in instantiation of" the use): unsupported.
  */
+/*
+ * [temp.local]/1, [basic.scope.temp]/1: where the member definition o
+ * names the class template's parameters otherwise than the class, its
+ * names bound to the arguments of specialization x, found while the
+ * definition is analysed for it (renamed_parameter)
+ */
+void semantic_analysis::record_renamed_parameters(
+    const template_member_definition &o, const instantiation_record &x)
+{
+    function_template of =
+        function_templates[entity_table[x.template_entity].template_record];
+    uint32_t first = x.first_argument;
+    if (x.pattern) {
+        of = function_templates[template_ref::from_number(x.pattern)];
+        first = x.first_deduced;
+    }
+    if (!x.specialization || !o.first_parameter ||
+        !parameters_renamed(o.first_parameter, of.first_parameter,
+                            of.parameter_count))
+        return;
+    for (const renamed_member_definition &d : renamed_member_definitions)
+        if (d.definition == o.definition && d.member_of == x.specialization)
+            return;
+    entity_index scope = entity_table.make(
+        entity_kind::block_scope, 0, entity_table[x.template_entity].enclosing);
+    for (uint32_t i = 0; i < of.parameter_count; i++)
+        bind_template_argument(
+            scope, template_parameter_entities[o.first_parameter + i],
+            template_arguments[first + i]);
+    renamed_member_definitions.append({o.definition, x.specialization, scope,
+                                       of.first_parameter, of.parameter_count});
+}
+
 analysis_result semantic_analysis::define_template_member(uint32_t member,
                                                           uint32_t index,
                                                           bool recorded)
@@ -766,6 +809,7 @@ analysis_result semantic_analysis::define_template_member(uint32_t member,
         out_of_class_variable_member(o.definition);
     if (o.member_class)
         return define_member_of_member_class(member, index, recorded);
+    record_renamed_parameters(o, x);
     if (o.inner && !member_variable_template)
         return define_member_template(member, index, recorded);
     function_template of =
@@ -1050,6 +1094,20 @@ semantic_analysis::define_member_of_member_class(uint32_t member,
  * definition writes either name from token after on (such a definition is
  * not analysed)
  */
+bool semantic_analysis::parameters_renamed(uint32_t mine, uint32_t theirs,
+                                           uint32_t count) const
+{
+    for (uint32_t i = 0; i < count; i++) {
+        uint32_t class_name =
+            entity_table[template_parameter_entities[theirs + i]].name;
+        if (class_name &&
+            entity_table[template_parameter_entities[mine + i]].name !=
+                class_name)
+            return true;
+    }
+    return false;
+}
+
 bool semantic_analysis::parameter_names_after_declarator(SyntaxRef definition,
                                                          token_index after,
                                                          uint32_t mine,
