@@ -107,8 +107,12 @@ analysis_result semantic_analysis::expression(SyntaxElement e,
         return not_supported_because(e.index(), "ext.gnu",
                                      "a __float128 value in this use");
     }
-    if ((k == type_kind::atomic && (m.category == value_category::prvalue ||
-                                    !atomic_value_type(m.type))) ||
+    /* (an unevaluated lvalue reads nothing: decltype(a->v) of any
+       _Atomic(T), libc++'s __cxx_atomic_load) */
+    bool atomic_unsupported = k == type_kind::atomic &&
+                              (m.category == value_category::prvalue ||
+                               (!unevaluated && !atomic_value_type(m.type)));
+    if (atomic_unsupported ||
         (k == type_kind::bit_int &&
          type_table[m.type.unqualified()].bound > 64) ||
         (k == type_kind::ext_vector &&
