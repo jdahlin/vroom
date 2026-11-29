@@ -2087,6 +2087,10 @@ analysis_result semantic_analysis::declare_with_initializer(
         m.qualifier && !initialized && !variable_instantiating &&
         tokens.files.behavior.edition >= standard_edition::cplusplus_17 &&
         constexpr_member_redeclaration(m);
+    /* (a definition whose member has its initializer from the class) */
+    bool initialized_in_class =
+        !initialized &&
+        (constexpr_member_redeclaration(m) || member_initialized_in_class(m));
     if (redundant && s.constexpr_)
         type = add_cv(type, cv_const);
     if (s.constexpr_ && kind == entity_kind::variable && !redundant) {
@@ -2113,8 +2117,7 @@ analysis_result semantic_analysis::declare_with_initializer(
            ([dcl.init]/7.1) */
         /* [depr.static.constexpr]/1: a member's redundant redeclaration
            initializes nothing, whatever its type */
-        bool undefined = !initialized && !constexpr_member_redeclaration(m) &&
-                         !member_initialized_in_class(m);
+        bool undefined = !initialized && !initialized_in_class;
         if (undefined && record.kind == type_kind::class_type) {
             const entity &c = entity_table[record.entity];
             /* a class with a default constructor that does something is
@@ -2484,10 +2487,9 @@ analysis_result semantic_analysis::declare_with_initializer(
                               "class.access");
     }
     bool default_constructed = false;
-    if (r == analysis_result::well_formed && !initialized && !redundant &&
-        kind == entity_kind::variable &&
-        entity_table[declared_entity].defined && !s.extern_ &&
-        !constexpr_member_redeclaration(m) && !member_initialized_in_class(m)) {
+    if (r == analysis_result::well_formed && !initialized &&
+        !initialized_in_class && kind == entity_kind::variable &&
+        entity_table[declared_entity].defined && !s.extern_) {
         VTRY(r2,
              default_initialize_variable(declaration, declared_entity, type,
                                          s.constexpr_, default_constructed));

@@ -958,7 +958,10 @@ analysis_result semantic_analysis::special_member_declarator(
         for (entity_index k = entity_table[c].details().first_constructor; k;
              k = entity_table[k].details().next_constructor)
             if (entity_table[k].type == type && !trailing_requires &&
-                !entity_table[k].trailing_requires)
+                !entity_table[k].trailing_requires &&
+                /* [ext:gnu_attributes] [impl.clang] a constructor with
+                   clang's enable_if is another than one without */
+                !((entity_table[k].gnu_flags ^ m.gnu_flags) & gnu_enable_if))
                 /* [class.mem]/5, [over.load] */
                 return ill_formed_at_token(m.id,
                                            "a member shall not be declared "

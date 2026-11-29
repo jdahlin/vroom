@@ -1799,20 +1799,22 @@ analysis_result semantic_analysis::overloaded_operator(
            resolution for an operator @, its return type shall be cv bool" */
         qualified_type result =
             qualified_type::make(type.operand.unqualified(), cv_none);
-        if (fundamental_of(result) != fundamental_type::bool_) {
-            if (is_integral(result) || enumeration_of(result))
-                /* [impl.clang] an integral or unscoped enumeration type is
-                   accepted, with a warning */
-                return not_supported_because(
-                    n, "over.match.oper",
-                    "a rewritten operator== returning an integer or "
-                    "enumeration, not bool");
+        entity_index result_enum = enumeration_of(result);
+        /* [impl.clang] an integral or unscoped enumeration type is accepted
+           too (V8's `int operator==`), with a warning there: != converts it
+           to bool below, == keeps it.  Not in a substitution, where clang
+           takes the expression as invalid ([temp.deduct]/8) */
+        bool accepted_extension =
+            !substituting &&
+            (is_integral(result) ||
+             (result_enum && !entity_table[result_enum].scoped));
+        if (fundamental_of(result) != fundamental_type::bool_ &&
+            !accepted_extension)
             return ill_formed(n,
                               "a rewritten operator== candidate selected by "
                               "overload resolution shall have the return type "
                               "cv bool",
                               "over.match.oper");
-        }
     }
     entity_index object_class =
         type_table[ordered[0].type.unqualified()].entity;
@@ -1944,6 +1946,7 @@ analysis_result semantic_analysis::overloaded_operator(
     }
     if (c.rewritten && op == preprocessing_op_or_punc::EXCLAMATION_EQUAL) {
         /* /9: x != y is "!(x == y)", or "!(y == x)" */
+        VTRY_SET(r, contextual_bool(n, m));
         expression_meaning negated;
         negated.type = qualified_type::make(
             type_table.fundamental(fundamental_type::bool_), cv_none);
