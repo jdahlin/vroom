@@ -39,7 +39,7 @@ those entries go, and so do `prefix.h`, `unprefix.h`, `WALK_LOWER` and
 |---|---|---|
 | T0 | `walk/target.h`; `division-signed-power-of-two` as a template | done: outputs identical in all 13 `vcc-same.py` modes, same binary size, vcc suite passes |
 | T1 | the other two division files and `switch-values` | done: outputs identical, `vpp` 4 KB larger, vcc suite at -O1 and -O2 |
-| T2 | `walk_state` and the helpers that touch only it | |
+| T2 | the 88 functions closed under calls (below) | analysed; needs a conversion tool |
 | T3 | `statement.cpp` | |
 | T4 | `expression.cpp` (5,400 lines; split by topic first) | |
 | T5 | the `#ifdef WALK_PREFIX` blocks to `if constexpr` | |
@@ -52,6 +52,20 @@ compile path.
 
 T0 and T1 against main: vpp's user instructions compiling 400 test files
 change by -0.04 % at -O0, -0.02 % at -O1 and +0.01 % at -O2.
+
+## T2, as measured (2026-11-29)
+
+Call graph of `statement.cpp` and `expression.cpp` (134 functions parsed of
+139): 88 functions (about 2,250 lines, 41 with lowering operations, 22
+using the walker state) call only each other, so they can move together;
+the other 46 (about 5,100 lines) call them and one another.
+
+What a conversion tool has to do, which T1's script did not need to:
+- put the templates in guarded headers (the `.cpp` files are still compiled
+  twice), with forward declarations for the recursion among them;
+- move the file-local types and tables a template uses out of the `.cpp`;
+- turn calls within the set into `walker_f<Target>(...)`, and keep a
+  `walk_f` wrapper only where unconverted code or a lowering calls it.
 
 ## To settle in T1
 
