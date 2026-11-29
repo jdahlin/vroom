@@ -1182,11 +1182,18 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
         /* [class.copy.ctor]/7's X(const X&), as implicitly declared */
         for (entity_index k = x.details().first_constructor; k;
              k = entity_table[k].details().next_constructor)
-            if (copy_or_move_constructor(c, k))
+            /* (an earlier move constructor is another function:
+               [class.copy.ctor]/1, /2) */
+            if (copy_or_move_constructor(c, k) &&
+                type_table[type_table
+                               .parameters(
+                                   entity_table[k].type.unqualified())[0]
+                               .unqualified()]
+                        .kind == type_kind::lvalue_reference)
                 return not_supported_because(
                     n, "class.mem",
                     "a defaulted copy constructor in a class with an earlier "
-                    "copy or move constructor");
+                    "copy constructor");
         x.defaulted_copy_constructor = true;
         if (access > x.details().defaulted_constructor_access)
             entity_table[c].set(&entity_details::defaulted_constructor_access,
