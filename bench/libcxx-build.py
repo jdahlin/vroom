@@ -171,7 +171,30 @@ def main():
     if count['OK'] != len(res):
         print('link: skipped (not every TU compiled)')
         return 1
-    return 0 if link() else 1
+    return 0 if link() and compare_exports() else 1
+
+
+def exported(path):
+    p = subprocess.run(['nm', '-D', '--defined-only', path], capture_output=True, text=True)
+    return {l.split()[-1] for l in p.stdout.splitlines() if len(l.split()) >= 3}
+
+
+def compare_exports():
+    """The dynamic symbol tables against clang's libraries: everything clang
+    exports must be exported (vpp's visibility rules are clang's); extra
+    exports are only counted."""
+    ok = True
+    for lib in ('libc++.so.1.0', 'libc++abi.so.1.0'):
+        ref = exported(f'{REF}/lib/{lib}')
+        got = exported(f'{OUT}/lib/{lib}')
+        missing, extra = sorted(ref - got), sorted(got - ref)
+        print(f'exports {lib}: clang {len(ref)}, vpp {len(got)}, missing {len(missing)}, extra {len(extra)}')
+        for n in missing[:5]:
+            print('   missing', n)
+        for n in extra[:3]:
+            print('   extra', n)
+        ok = ok and not missing
+    return ok
 
 
 def link():
