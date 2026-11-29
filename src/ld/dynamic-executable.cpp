@@ -3,23 +3,32 @@
 #include "common/literal.h"
 #include "ld-internal.h"
 
+static const char *xstr_entry_name(const void *entries, uint32_t index,
+                                   uint32_t *length)
+{
+    const struct ld_context *ctx = (const struct ld_context *)entries;
+    const char *s = ctx->dyn.xstr.v + ctx->dyn.xstr_offsets.v[index];
+
+    *length = (uint32_t)strlen(s);
+    return s;
+}
+
+/* a string's offset in .dynstr, each string once (as lld dedups) */
 VPRIV uint32_t xstr_add(struct ld_context *ctx, const char *str)
 {
-    size_t n = strlen(str);
+    uint32_t n = (uint32_t)strlen(str);
+    uint32_t found =
+        vstring_index_find(&ctx->dyn.xstr_index, ctx, xstr_entry_name, str, n);
 
-    for (uint32_t o = 1;
-         o + n < ctx->dyn.xstr
-                     .n;) { /* (few strings: a linear search, lld dedups too) */
-        size_t l = strlen(ctx->dyn.xstr.v + o);
-
-        if (l == n && !memcmp(ctx->dyn.xstr.v + o, str, n))
-            return o;
-        o += l + 1;
-    }
+    if (found != VSTRING_INDEX_NONE)
+        return ctx->dyn.xstr_offsets.v[found];
     uint32_t o = ctx->dyn.xstr.n;
 
     for (size_t i = 0; i <= n; i++)
         VVEC_PUSH(ctx->dyn.xstr, str[i], ld_region_alloc);
+    VVEC_PUSH(ctx->dyn.xstr_offsets, o, ld_region_alloc);
+    vstring_index_add(&ctx->dyn.xstr_index, ctx, xstr_entry_name,
+                      ctx->dyn.xstr_offsets.n - 1);
     return o;
 }
 
@@ -632,6 +641,8 @@ VPRIV void dyn_after_scan(struct ld_context *ctx)
         dyn_symbols_sort(ctx, nund, nh);
     ctx->dyn.xsymndx = nund + 1;
     ctx->dyn.xstr.n = 0;
+    ctx->dyn.xstr_offsets.n = 0;
+    vstring_index_free(&ctx->dyn.xstr_index);
     VVEC_PUSH(ctx->dyn.xstr, 0, ld_region_alloc);
     ctx->dyn.xname = (uint32_t *)(ld_region_alloc((n + 1) * sizeof(uint32_t)));
     ctx->dyn.xhash = (uint32_t *)(ld_region_alloc((n + 1) * sizeof(uint32_t)));
@@ -1014,9 +1025,13 @@ VPRIV void dyn_write(struct ld_context *ctx)
     } while (0)
     for (uint32_t k = 0; k < ctx->dyn.needed.n; k++)
         XDYN(1, ctx->dyn.needed.v[k]); /* DT_NEEDED */
-    if (ctx->options.rpath)
-        XDYN(29, ctx->dyn.rpath); /* DT_RUNPATH */
-    XDYN(21, 0);                  /* DT_DEBUG */
+    if (ctx->options.rpath) {
+        uint64_t tag = 29; /* DT_RUNPATH */
+        if (ctx->options.old_dtags)
+            tag = 15; /* DT_RPATH */
+        XDYN(tag, ctx->dyn.rpath);
+    }
+    XDYN(21, 0); /* DT_DEBUG */
     if (ld_input_section_is_live(ctx, ctx->output.rela_dyn_section) &&
         ctx->inputs.sections.v[ctx->output.rela_dyn_section].size) {
         XDYN(7, ld_input_section_address(ctx, ctx->output.rela_dyn_section,

@@ -18,7 +18,9 @@ struct ld_dynamic_executable {
         copy_isec;
     VVEC(uint32_t) plts, xdsyms; /* PLT order and .dynsym order */
     uint32_t xsymndx, xgh_nb, xgh_mw;
-    VVEC(char) xstr; /* .dynstr bytes */
+    VVEC(char) xstr;             /* .dynstr bytes */
+    VVEC(uint32_t) xstr_offsets; /* the strings in it, for xstr_index */
+    vstring_index xstr_index;
     uint32_t *xname, *xhash;
     uint16_t *xver;
     VVEC(NeedVer) needvers;

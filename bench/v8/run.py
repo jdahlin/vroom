@@ -19,7 +19,7 @@ lib/clang/23/lib/x86_64-unknown-linux-gnu/libclang_rt.builtins.a.
 
 Each TU of d8 is compiled by vpp with clang's own arguments (without the
 dependency file); the summary groups the TUs that fail by their first error,
-as bench/cxx-json.py does.  Nothing is linked yet.
+as bench/cxx-json.py does.  bench/v8/link.py links and runs them.
 
   bench/v8/run.py [-j N] [--timeout S] [--force] [-v] [PAT]
 

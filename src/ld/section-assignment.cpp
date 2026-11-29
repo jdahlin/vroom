@@ -3,6 +3,45 @@
 #include "common/literal.h"
 #include "ld-internal.h"
 
+typedef struct ld_orphan_entry {
+    uint64_t key;
+    uint32_t ordinal; /* equal keys keep the input order */
+    uint32_t section;
+} ld_orphan_entry;
+
+static int ld_orphan_entry_compare(const void *a, const void *b)
+{
+    const ld_orphan_entry *x = (const ld_orphan_entry *)a;
+    const ld_orphan_entry *y = (const ld_orphan_entry *)b;
+
+    if (x->key != y->key) {
+        if (x->key < y->key)
+            return -1;
+        return 1;
+    }
+    if (x->ordinal < y->ordinal)
+        return -1;
+    return 1;
+}
+
+static void ld_orphans_sort(struct ld_context *ctx)
+{
+    uint32_t n = ctx->layout.orphans.n;
+    ld_orphan_entry *v =
+        (ld_orphan_entry *)ld_region_alloc(n * sizeof *v + sizeof *v);
+
+    for (uint32_t i = 0; i < n; i++) {
+        uint32_t section = ctx->layout.orphans.v[i];
+
+        v[i].key = ld_orphan_section_key(ctx, &ctx->inputs.sections.v[section]);
+        v[i].ordinal = i;
+        v[i].section = section;
+    }
+    qsort(v, n, sizeof *v, ld_orphan_entry_compare);
+    for (uint32_t i = 0; i < n; i++)
+        ctx->layout.orphans.v[i] = v[i].section;
+}
+
 VPRIV void ld_input_sections_assign(struct ld_context *ctx)
 {
     ld_name_cache_init(ctx);
@@ -55,31 +94,7 @@ VPRIV void ld_input_sections_assign(struct ld_context *ctx)
     }
     /* lld sortSections: orphans stable-sorted by rank (non-allocated last), then
 	 * placed one by one, each seeing those placed before it */
-    {
-        uint32_t n = ctx->layout.orphans.n,
-                 *tmp = (uint32_t *)(ld_region_alloc(n * sizeof(uint32_t) + 1)),
-                 k = 0;
-
-        /* stable: by rank, non-allocated last */
-        for (uint32_t i = 0; i < n; i++) {
-            const ld_input_section *is =
-                &ctx->inputs.sections.v[ctx->layout.orphans.v[i]];
-            uint64_t q = ld_orphan_section_key(ctx, is);
-            uint32_t at = k++;
-
-            while (at > 0) {
-                const ld_input_section *p =
-                    &ctx->inputs.sections.v[tmp[at - 1]];
-
-                if (ld_orphan_section_key(ctx, p) <= q)
-                    break;
-                tmp[at] = tmp[at - 1];
-                at--;
-            }
-            tmp[at] = ctx->layout.orphans.v[i];
-        }
-        memcpy(ctx->layout.orphans.v, tmp, n * sizeof(uint32_t));
-    }
+    ld_orphans_sort(ctx);
     for (uint32_t i = 0; i < ctx->layout.orphans.n; i++) {
         ld_input_section *is =
             &ctx->inputs.sections.v[ctx->layout.orphans.v[i]];

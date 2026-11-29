@@ -589,8 +589,10 @@ void c_lowering::symbol_visibility(entity_index e, uint32_t s)
         /* [impl.clang]: a member of an explicitly instantiated class
            specialization whose class has a visibility attribute (the
            template's or the instantiation's) keeps it, inline or not */
+        /* (a member template's specialization is not the class's to
+           instantiate, [temp.explicit]/10: x.instantiation) */
         bool explicit_class =
-            member && !x.implicit &&
+            member && !x.implicit && !x.instantiation &&
             analysis.entity_table[x.enclosing]
                     .details()
                     .explicitly_instantiated != instantiation_kind::none &&

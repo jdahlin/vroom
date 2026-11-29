@@ -4,7 +4,7 @@
   bench/vlink-dyn.py [-v] [PAT]
 
 Every C file in src/test/vlink-dyn is compiled by clang and by vpp, in
-three modes: -fPIE linked -pie, -fno-pic linked -no-pie (copy relocations,
+four modes: -fPIE linked -pie, -fPIC linked -pie, -fno-pic linked -no-pie (copy relocations,
 canonical PLT entries), -fPIE linked -pie -z now.  Each object is linked by
 ld.lld and by vlink with the link line clang's driver gives (crt files, libc.so
 as a linker script, --as-needed libgcc_s), both programs run, and their exit
@@ -22,6 +22,8 @@ MODES = {
     'pie':   (['-fPIE'], ['-pie'], []),
     'nopie': (['-fno-pic'], ['-no-pie'], []),
     'now':   (['-fPIE'], ['-pie'], ['-z', 'now']),
+    # -fPIC objects in an executable: GOT calls, general- and local-dynamic TLS
+    'pic':   (['-fPIC'], ['-pie'], []),
 }
 
 
