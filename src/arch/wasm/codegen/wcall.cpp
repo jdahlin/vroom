@@ -1249,6 +1249,7 @@ VPRIV int wbuiltin(ecx *e, uint32_t n, bool want)
         return wexpr(e, warg_n(c, n, 0), want);
     case CC_BUILTIN_ASSUME:
         return WT_NONE;
+    case CC_BUILTIN_ASSUME_SEPARATE_STORAGE:
     case CC_BUILTIN_PREFETCH:
         for (uint32_t i = 0; i < x->c; i++)
             wexpr(e, warg_n(c, n, i), false);

@@ -1274,12 +1274,33 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
        (C b(args); or O::C b(args);) */
     analysis_result r = analysis_result::well_formed;
     bool ctad_done = false;
+    /* the closures kept for a deduction's lambda-expressions live until the
+       declaration, whose initializer analyses them again, is done */
+    struct closure_reuse_scope {
+        semantic_analysis &sa;
+        entity_index saved;
+        explicit closure_reuse_scope(semantic_analysis &a)
+            : sa(a), saved(a.closure_reuse)
+        {
+        }
+        ~closure_reuse_scope()
+        {
+            if (sa.closure_reuse != saved) {
+                size_t kept = 0;
+                for (size_t i = 0; i < sa.member_closures.size(); i++)
+                    if (sa.member_closures[i].member != sa.closure_reuse)
+                        sa.member_closures[kept++] = sa.member_closures[i];
+                sa.member_closures.resize(kept);
+            }
+            sa.closure_reuse = saved;
+        }
+    } reuse_scope(*this);
     if (!definition && specifiers.size() == 1 && declaration.size() >= 3) {
         template_ref ct = 0;
         if (specifiers[0].is_identifier()) {
             lookup_result found = lookup_unqualified(
                 tokens.identifier(specifiers[0].token()), lookup_filter::any);
-            ct = class_template_of(found.unknown_entity);
+            ct = class_template_for_deduction(found.unknown_entity);
         } else if (specifiers[0].is(syntax_kind::simple_type_specifier) &&
                    specifiers[0].size() == 2 &&
                    specifiers[0][0].is(syntax_kind::nested_name_specifier) &&
@@ -1295,7 +1316,7 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
                             .unknown_entity;
                 else if (is_class_entity(ns.entity))
                     held = entity_table.find(ns.entity, nm);
-                ct = class_template_of(held);
+                ct = class_template_for_deduction(held);
             }
         }
         if (ct && !function_templates[ct].is_alias) {
@@ -1312,6 +1333,12 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
                     syntax_kind::initializer, syntax_kind::braced_init_list,
                     syntax_kind::brace_or_equal_initializer)) {
                 entity_index deduced_c = 0;
+                /* a lambda-expression among the arguments is one closure
+                   for the deduction and the initialization
+                   ([expr.prim.lambda.closure]/1: one closure type per
+                   lambda-expression evaluated) */
+                closure_reuse = entity_index{
+                    declaration[spec_at + 1].index().index() | 0x80000000u};
                 r = deduced_class(declaration[spec_at + 1][1].index(), ct,
                                   deduced_c);
                 if (r == analysis_result::well_formed && deduced_c) {
@@ -1417,11 +1444,12 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
            object (an unnamed struct so, clang's extension); in a
            namespace, a static one is a variable ([class.union.anon]/3) */
         if (anonymous) {
-            if (is_namespace(current_scope))
+            if (is_namespace(current_scope) ||
+                entity_table[current_scope].kind == entity_kind::block_scope)
                 return anonymous_union_member(current_scope, declaration, s, 0);
             return not_supported_because(
                 declaration, "class.union.anon",
-                "an unnamed union outside a namespace");
+                "an unnamed union outside a namespace, block or class");
         }
         return analysis_result::well_formed;
     }
@@ -2064,7 +2092,7 @@ analysis_result semantic_analysis::declare_with_initializer(
                                        declared_entity);
         if (r == analysis_result::well_formed && !var_inst)
             current_scope = m.qualifier;
-    } else if (m.qualifier && !initialized && s.constexpr_ &&
+    } else if (m.qualifier && !initialized &&
                tokens.files.behavior.edition >=
                    standard_edition::cplusplus_17 &&
                constexpr_member_redeclaration(m)) {
@@ -2074,6 +2102,17 @@ analysis_result semantic_analysis::declare_with_initializer(
             entity_table.find(m.qualifier, tokens.identifier(m.id));
         entity_table.add_declaration(declared_entity, declaration);
         weak_static_members.append(declared_entity);
+        /* (lowered from here: clang defines it, internal in an unnamed
+           namespace, whether it is used or not) */
+        declared_name redeclared;
+        redeclared.declaration = declaration;
+        redeclared.outermost = current_declaration;
+        redeclared.entity = declared_entity;
+        redeclared.id = m.id;
+        redeclared.kind = entity_kind::variable;
+        redeclared.type = type;
+        redeclared.claimable = declarations_claimable;
+        declared_names.append(redeclared);
         current_scope = m.qualifier;
     } else if (m.qualifier) {
         r = static_member_definition(declaration, m.id, m.qualifier, type, s,
@@ -2127,6 +2166,9 @@ analysis_result semantic_analysis::declare_with_initializer(
         declared_entity && initialized)
         entity_table[declared_entity].holder = declaration;
     if (r == analysis_result::well_formed && kind == entity_kind::variable &&
+        declared_entity && initialized)
+        entity_table[declared_entity].initializer_declared = true;
+    if (r == analysis_result::well_formed && kind == entity_kind::variable &&
         (s.constinit_ || require_constant_initialization)) {
         /* [dcl.constinit]/1: "If the specifier is applied to any
            declaration of a variable, it shall be applied to the
@@ -2161,6 +2203,27 @@ analysis_result semantic_analysis::declare_with_initializer(
                  named.kind == entity_kind::enumeration)
             named.set(&entity_details::self_typedef_alignment,
                       typedef_alignment);
+    }
+    if (r == analysis_result::well_formed && gnu_priority && !s.typedef_ &&
+        !(gnu_flags & (gnu_constructor | gnu_destructor))) {
+        /* [ext:gnu_attributes] init_priority(N): "the order of dynamic
+           initialization of namespace-scope objects" (GCC, Attribute
+           Syntax); on a static data member or a local variable not
+           analysed */
+        entity &x = entity_table[declared_entity];
+        if (x.kind == entity_kind::function)
+            return ill_formed(declaration,
+                              "init_priority applies only to variables",
+                              "ext.gnu");
+        if (x.kind != entity_kind::variable || x.automatic ||
+            !is_namespace(x.enclosing) || !element_class(x.type))
+            /* (clang: "can only use 'init_priority' attribute on
+               file-scope definitions of objects of class type") */
+            return ill_formed(declaration,
+                              "init_priority applies only to file-scope "
+                              "definitions of objects of class type",
+                              "ext.gnu");
+        x.set(&entity_details::gnu_priority, gnu_priority);
     }
     if (r == analysis_result::well_formed && !s.typedef_ &&
         (aligned || gnu_flags || object_alignment)) {
@@ -2516,8 +2579,13 @@ analysis_result semantic_analysis::declare_with_initializer(
             value.value = folded.value;
         }
     }
-    if ((s.constexpr_ || (!entity_table[declared_entity].automatic &&
-                          constexpr_calls != calls_before)) &&
+    /* [dcl.constinit]/2: a constinit variable's initialization is checked
+       as a constexpr variable's is */
+    bool constinit_here = s.constinit_ || declarator_constinit ||
+                          entity_table[declared_entity].constinit_;
+    if ((s.constexpr_ || constinit_here ||
+         (!entity_table[declared_entity].automatic &&
+          constexpr_calls != calls_before)) &&
         value.evaluation == constness::unknown) {
         /* an initializer with no tree (a list of a class's members, ...)
            the evaluator cannot run */
@@ -2543,10 +2611,52 @@ analysis_result semantic_analysis::declare_with_initializer(
                initialization is a constant expression, and lowering
                initializes it as written (a variable that is not constexpr
                is initialized dynamically, which gives the same value) */
-            if (s.constexpr_) {
+            /* (a constinit variable of a class with no user-provided
+               constructor in the initialization: a list, a value
+               initialization or a defaulted default constructor; the
+               evaluator is not asked of a constexpr constructor's
+               uninitialized subobjects or union members, [dcl.constinit]/2) */
+            bool defaulted_construction =
+                semantics[value.node].kind == semantic_kind::zero ||
+                semantics[value.node].kind == semantic_kind::initializer_list ||
+                (semantics[value.node].kind == semantic_kind::construct &&
+                 entity_table[semantics[value.node].entity_b()].special ==
+                     special_member::constructor &&
+                 entity_table[type_table[element.unqualified()].entity]
+                     .defaulted_default_constructor);
+            /* (a constructor of the class's own: asked, but only a
+               constant answer is taken, as the constexpr constructor may
+               leave subobjects uninitialized, which constinit allows,
+               [dcl.constinit]/2, [dcl.constexpr]/4) */
+            bool own_construction =
+                !defaulted_construction && !s.constexpr_ && constinit_here &&
+                semantics[value.node].kind == semantic_kind::construct;
+            /* (or an address constant: a pointer to a function, an object
+               or a string literal, [expr.const]/13) */
+            bool address_constant =
+                type_table[type.unqualified()].kind == type_kind::pointer ||
+                type_table[type.unqualified()].kind ==
+                    type_kind::pointer_to_member;
+            if (own_construction) {
+                uint32_t data = 0;
+                /* (data: the value as a tree, which lowering emits; none,
+                   and the initialization stays dynamic, unproved) */
+                if (evaluate_variable(type, value.node,
+                                      semantics[value.node].at, data,
+                                      declared_entity) == constness::constant &&
+                    data) {
+                    value.evaluation = constness::constant;
+                    value.node = data;
+                }
+            } else if (s.constexpr_ ||
+                       (constinit_here &&
+                        (defaulted_construction || address_constant))) {
                 uint32_t data = 0;
                 constness c = evaluate_variable(type, value.node,
-                                                semantics[value.node].at, data);
+                                                semantics[value.node].at, data,
+                                                declared_entity);
+                if (c == constness::constant && !s.constexpr_)
+                    value.evaluation = constness::constant;
                 if (c == constness::unknown) {
                     analysis_result refused =
                         not_supported(declaration, expr_const_reason());

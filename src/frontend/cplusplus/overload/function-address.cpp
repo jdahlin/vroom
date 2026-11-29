@@ -105,6 +105,33 @@ bool semantic_analysis::function_set_at(token_index at, function_set &out) const
     return true;
 }
 
+/* [expr.prim.id.qual]: ::f or ::operator new[], the global namespace
+   (entity 0) nominated by a nested-name-specifier of the one `::` */
+bool semantic_analysis::global_function_set(SyntaxElement id,
+                                            function_set &out) const
+{
+    if (id.is_identifier())
+        return scoped_function_set(0, id.token(), out);
+    auto function = id.operator_function_id();
+    if (!function || (function.size() != 2 && function.size() != 4) ||
+        !function.symbol().is(standard_keyword::new_,
+                              standard_keyword::delete_))
+        return false;
+    /* (named as operator_function_id names it, for id_expression) */
+    bool is_new = function.symbol().is(standard_keyword::new_);
+    bool array = function.is_array_form();
+    allocation_function kind = allocation_function::delete_;
+    if (is_new && array)
+        kind = allocation_function::new_array;
+    else if (is_new)
+        kind = allocation_function::new_;
+    else if (array)
+        kind = allocation_function::delete_array;
+    token_index keyword = function.operator_keyword().token();
+    tokens.name_token(keyword, allocation_function_name(kind));
+    return scoped_function_set(0, keyword, out);
+}
+
 bool semantic_analysis::named_function_set(SyntaxElement e,
                                            function_set &out) const
 {
@@ -114,6 +141,9 @@ bool semantic_analysis::named_function_set(SyntaxElement e,
         name = without_parentheses(name[1]);
     if (name.is_identifier())
         return function_set_at(name.token(), out);
+    if (name.is(syntax_kind::qualified_id) && name.size() == 2 &&
+        name[0].is(syntax_kind::nested_name_specifier) && name[0].size() == 1)
+        return global_function_set(name[1], out);
     if (name.is(syntax_kind::qualified_id) && name.size() == 2 &&
         name[0].is(syntax_kind::nested_name_specifier) &&
         name[1].is_identifier()) {
@@ -135,7 +165,12 @@ bool semantic_analysis::qualified_function_set(token_index qualifier,
         lookup_unqualified(tokens.identifier(qualifier), lookup_filter::any);
     if (!scope.entity || scope.ambiguous || scope.unknown)
         return false;
-    entity_index c = scope.entity;
+    return scoped_function_set(scope.entity, at, out);
+}
+
+bool semantic_analysis::scoped_function_set(entity_index c, token_index at,
+                                            function_set &out) const
+{
     if (!is_class_entity(c) && !is_namespace(c))
         return false;
     lookup_result found =

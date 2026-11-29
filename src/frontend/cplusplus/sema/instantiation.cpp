@@ -370,10 +370,16 @@ void semantic_analysis::use_ill_formed(SyntaxRef d)
 {
     /* (the declaration under analysis, a constexpr specialization's
        definition instantiated at its use: ill-formed when it ends) */
-    if (analysing && analysing->node == d)
+    if (analysing && (analysing->node == d ||
+                      (analysing->node.first_token() <= d.first_token() &&
+                       d.end_token() <= analysing->node.end_token())))
         analysing->recovered = true;
+    /* (d is a member function's definition inside a class: the class's
+       declaration, the one that holds it, is the use that [impl.clang] rejects) */
     for (analysed_declaration &x : declarations)
-        if (x.node == d && x.result == analysis_result::well_formed)
+        if (x.result == analysis_result::well_formed &&
+            (x.node == d || (x.node.first_token() <= d.first_token() &&
+                             d.end_token() <= x.node.end_token())))
             x.result = analysis_result::ill_formed;
 }
 
@@ -1306,7 +1312,7 @@ analysis_result semantic_analysis::defer_or_define_member(uint32_t m,
                                   tokens.identifier(name));
         if (v && entity_table[v].kind == entity_kind::variable &&
             (entity_table[v].constexpr_ ||
-             (entity_table[v].type.cv() & cv_const)))
+             (cv_of(type_table, entity_table[v].type) & cv_const)))
             now = true;
     }
     if (now) {
@@ -1335,7 +1341,8 @@ semantic_analysis::member_definition_name(const template_member_definition &o)
    definitions waiting for it are made now; [temp.expl.spec]/7: an explicit
    specialization of it replaces them (define false) */
 void semantic_analysis::define_waiting_members(entity_index scope,
-                                               token_index name, bool define)
+                                               token_index name, bool define,
+                                               uint32_t operator_id)
 {
     size_t count = postponed_bodies.size();
     for (size_t i = 0; i < count; i++) {
@@ -1345,10 +1352,18 @@ void semantic_analysis::define_waiting_members(entity_index scope,
             continue;
         token_index n = member_definition_name(
             template_member_definitions[b.member_definition - 1]);
-        /* (only the definitions of that member: one whose name is not a
-           token, an operator's or a conversion's, is no member so named) */
-        if (!n || tokens.identifier(n) != tokens.identifier(name))
+        /* [over.oper]/1: an operator function is named by its operator
+           (operator_id), which the definition's tokens give */
+        if (operator_id) {
+            if (member_definition_lookup_id(
+                    template_member_definitions[b.member_definition - 1], n) !=
+                operator_id)
+                continue;
+        } else if (!n || tokens.identifier(n) != tokens.identifier(name)) {
+            /* (only the definitions of that member: one whose name is not a
+               token, a conversion's, is no member so named) */
             continue;
+        }
         postponed_bodies[i].c = 0;
         if (define)
             define_template_member(b.member_definition - 1, b.instantiation,
@@ -1864,6 +1879,7 @@ analysis_result semantic_analysis::declare_specialization(
     /* a member function template's specialization: a member function of
        its class ([temp.mem]) */
     entity_table[e].nonstatic_member = t.nonstatic_member;
+    entity_table[e].explicit_object = t.explicit_object;
     entity_table[e].member_cv = t.member_cv;
     entity_table[e].access = t.access;
     entity_table[e].special = t.special;

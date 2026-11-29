@@ -1112,8 +1112,13 @@ analysis_result semantic_analysis::template_argument_for(
             at, "temp.arg",
             "a type-id as the argument of a non-type template parameter");
     qualified_type to = entity_table[p].type;
+    /* ([dcl.type.auto.deduct]/4: auto* is a placeholder parameter too,
+       its argument's whole type deduced and then checked below) */
     bool placeholder_to =
-        type_table[to.unqualified()].kind == type_kind::placeholder && !to.cv();
+        (type_table[to.unqualified()].kind == type_kind::placeholder ||
+         (type_table[to.unqualified()].kind == type_kind::pointer &&
+          contains_placeholder(to))) &&
+        !to.cv();
     /* [temp.param]/4: a parameter whose type is an earlier type parameter
        of the template (template <class T, T v>): that argument's type, the
        cv-qualifiers ignored (/6) */
@@ -1270,6 +1275,35 @@ analysis_result semantic_analysis::template_argument_for(
             out.kind = template_argument::kind_t::value;
             out.type = to;
             out.value = entity_table[named].value;
+            return analysis_result::well_formed;
+        }
+    }
+    if (placeholder_to) {
+        /* [temp.dep.constexpr]/2: an expression naming a template parameter
+           (cw<T::value>) is value-dependent, and so is its type
+           ([temp.dep.expr]); the deduction of the placeholder
+           ([temp.arg.nontype]/1) waits for the instantiation */
+        /* (only an expression of qualified names and operators, T::value:
+           a call or a pack expansion has rules of its own, and a bare
+           parameter's name an operator's operand is refused as before) */
+        bool qualified = false, other = false;
+        for (token_index t = first; t < end; t++) {
+            if (is_operator(tokens[t], preprocessing_op_or_punc::COLON_COLON))
+                qualified = true;
+            if (is_operator(tokens[t], preprocessing_op_or_punc::ELLIPSIS) ||
+                (t + 1 < end && tokens[t].kind == token_kind::identifier &&
+                 is_operator(tokens[t + 1],
+                             preprocessing_op_or_punc::LEFT_PARENTHESIS)))
+                other = true;
+        }
+        for (token_index t = first; qualified && !other && t < end; t++) {
+            if (tokens[t].kind != token_kind::identifier ||
+                !dependent_entity_named(t, first))
+                continue;
+            out.kind = template_argument::kind_t::value;
+            out.type = to;
+            out.template_entity = dependent_value_entity(written);
+            out.value = UINT32_MAX;
             return analysis_result::well_formed;
         }
     }

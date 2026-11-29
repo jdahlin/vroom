@@ -9,7 +9,8 @@ for, with the same flags.  Both are linked with the C suites' run time (src/test
 under qemu-system-aarch64 with semihosting, as bench/vcc-ctests.py does;
 the exit status and output must be clang's.  The functions and variables
 the -O0 object defines are also clang -O0's, by name, binding (global,
-local, weak) and COMDAT group.  A program of several translation units names the others in
+local, weak), COMDAT group and visibility (hidden or protected; a test of
+the export rules has /* cxx-run-flags: -fvisibility=hidden ... */).  A program of several translation units names the others in
 /* cxx-run-units: FILE... */ (files of src/test/cxx/run/units, which hold
 their headers too); each compiler compiles them as the program and links
 them with it.  /* cxx-run-local-names-differ: why */ compares only the
@@ -78,6 +79,13 @@ def defined(obj):
         if (len(parts) == 8 and parts[6] in grouped and parts[7] in symbols
                 and not (parts[7].startswith('_ZGV') and not parts[7].startswith('_ZGVZ'))):
             symbols[parts[7]] += ' comdat'
+    # the visibility of a symbol that is not default (-fvisibility=hidden,
+    # a visibility attribute): ' hidden' or ' protected', so that the tests
+    # of an export rule compare it with clang's
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) == 8 and parts[7] in symbols and parts[5] in ('HIDDEN', 'PROTECTED'):
+            symbols[parts[7]] += ' ' + parts[5].lower()
     return symbols
 
 
@@ -119,7 +127,7 @@ def passed_key(objs, key):
 def oracle_key(src, units, cxx):
     """clang's answers (output, exit status, -O0 symbols) are a function of
     the sources, the flags, the C run time and clang itself"""
-    h = hashlib.sha1(('cxx-run-oracle-v3 ' + ' '.join(cxx) + ORACLE).encode())
+    h = hashlib.sha1(('cxx-run-oracle-v4 ' + ' '.join(cxx) + ORACLE).encode())
     for path in [src] + units:
         h.update(path.encode() + b'\0')
         with open(path, 'rb') as f:

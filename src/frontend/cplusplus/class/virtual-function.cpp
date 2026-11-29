@@ -22,6 +22,25 @@
 namespace cplusplus
 {
 
+/* (CWG2553, C++23) whether explicit object member function e has the
+   name and the parameters but the object's of virtual function g */
+__attribute__((noinline)) bool
+semantic_analysis::overrides_but_for_object(entity_index e,
+                                            entity_index g) const
+{
+    const entity &gx = entity_table[g];
+    const struct type &gt = type_table[gx.type.unqualified()];
+    const struct type &et = type_table[entity_table[e].type.unqualified()];
+    bool same = gx.name == entity_table[e].name &&
+                gx.special == special_member::none &&
+                gt.parameter_count + 1 == et.parameter_count &&
+                gt.variadic == et.variadic;
+    for (uint32_t p = 0; same && p < gt.parameter_count; p++)
+        same = type_table.parameters(gx.type.unqualified())[p] ==
+               type_table.parameters(entity_table[e].type.unqualified())[p + 1];
+    return same;
+}
+
 /* [class.virtual]/2: whether member function e has the name,
    parameter-type-list and cv-qualification of virtual function g */
 bool semantic_analysis::overrides_function(entity_index e, entity_index g) const
@@ -136,6 +155,21 @@ analysis_result semantic_analysis::virtual_member(entity_index c,
         for (uint32_t k = first.first_slot;
              k < last.first_slot + last.slot_count; k++) {
             entity_index g = vtable_slots[k];
+            if (entity_table[e].explicit_object) {
+                /* [class.virtual]/? (CWG2553, C++23): an explicit object
+                   member function with the name and the other
+                   parameters of a virtual function of a base would
+                   override it were it not for its object parameter:
+                   ill-formed */
+                bool same = overrides_but_for_object(e, g);
+                if (same)
+                    return ill_formed_at_token(
+                        id,
+                        "an explicit object parameter cannot appear in a "
+                        "virtual function",
+                        "class.virtual");
+                continue;
+            }
             if (!overrides_function(e, g))
                 continue;
             if (overridden && overridden != g &&

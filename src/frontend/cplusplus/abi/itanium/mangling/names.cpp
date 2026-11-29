@@ -99,6 +99,8 @@ bool itanium_mangler::nested_name(entity_index e)
     enc.write(terminal::N_nested_name);
     if (x.kind == entity_kind::function && x.nonstatic_member)
         member_cv_ref_qualifiers(x);
+    else if (x.kind == entity_kind::function && x.explicit_object)
+        enc.write(terminal::H_explicit_object);
     if (!prefix(x.enclosing))
         return false;
     if (!unqualified_name(e))
@@ -370,7 +372,7 @@ bool itanium_mangler::unqualified_name_without_tags(entity_index e,
     if (declared == linkage::internal && namespace_scope &&
         (x.kind == entity_kind::function || x.kind == entity_kind::variable) &&
         !in_unnamed_namespace(e) && !x.unnamed_type_linkage &&
-        !x.operator_function)
+        !x.operator_function && !anonymous_union_variable(e))
         enc.write(terminal::L_internal_linkage);
     if (x.special != special_member::none) {
         /* [impl.clang] an inherited default constructor is named as

@@ -286,13 +286,23 @@ bool c_lowering::static_lvalue(uint32_t n) const
     case semantic_kind::member:
         return static_lvalue(x.a);
     case semantic_kind::subscript:
-        return address_constant(x.a) && constant_initializer(x.b) &&
-               node(x.b).kind == semantic_kind::constant;
+        return address_constant(x.a) && constant_offset(x.b);
     case semantic_kind::indirection:
         return address_constant(x.a);
     default:
         return false;
     }
+}
+
+/* the integer an address constant adds to an address ([expr.const]/11):
+   a literal, or an expression constant_initializer folds (a const
+   variable's read, its conversions and arithmetic) */
+bool c_lowering::constant_offset(uint32_t n) const
+{
+    const semantic_node &x = node(n);
+    if (x.kind == semantic_kind::constant)
+        return true;
+    return !address_constant(n) && constant_initializer(n);
 }
 
 /* [expr.const]/11: "a prvalue core constant expression of pointer type ...
@@ -328,10 +338,10 @@ bool c_lowering::address_constant(uint32_t n) const
         /* E1 + E2, E1 - E2 of a pointer and a constant integer */
         if (record(x.type).kind != type_kind::pointer)
             return false;
-        const semantic_node &a = node(x.a), &b = node(x.b);
+        const semantic_node &a = node(x.a);
         if (record(a.type).kind == type_kind::pointer)
-            return address_constant(x.a) && b.kind == semantic_kind::constant;
-        return address_constant(x.b) && a.kind == semantic_kind::constant;
+            return address_constant(x.a) && constant_offset(x.b);
+        return address_constant(x.b) && constant_offset(x.a);
     }
     default:
         return false;
@@ -819,6 +829,7 @@ uint32_t c_lowering::statement(uint32_t index)
             items.append(a);
         return block(items);
     }
+    case semantic_kind::assume_statement:
     case semantic_kind::null_statement:
         return c_statement(c, 0);
     case semantic_kind::array_loop:

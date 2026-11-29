@@ -50,14 +50,18 @@ bool semantic_analysis::move_assignment_operator(entity_index f,
     const entity &x = entity_table[f];
     /* (a function template's specialization is none, whatever its
        parameter) */
-    if (x.instantiation || !x.nonstatic_member || x.enclosing != c ||
-        !x.operator_function ||
+    if (x.instantiation || !(x.nonstatic_member || x.explicit_object) ||
+        x.enclosing != c || !x.operator_function ||
         x.details().implemented != preprocessing_op_or_punc::EQUAL)
         return false;
     const struct type &function = type_table[x.type.unqualified()];
-    if (function.parameter_count != 1 || function.variadic)
+    uint32_t object_parameters = 0;
+    if (x.explicit_object)
+        object_parameters = 1;
+    if (function.parameter_count != 1 + object_parameters || function.variadic)
         return false;
-    qualified_type p = type_table.parameters(x.type.unqualified())[0];
+    qualified_type p =
+        type_table.parameters(x.type.unqualified())[object_parameters];
     const struct type &r = type_table[p.unqualified()];
     if (r.kind != type_kind::rvalue_reference)
         return false;

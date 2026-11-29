@@ -40,7 +40,8 @@ uint32_t c_lowering::vtable(entity_index k, token_index at)
        a key function declared inline after the class, are emitted where
        used */
     entity_index key = d->key_function;
-    if (key && (x.instantiation || analysis.entity_table[key].inline_))
+    if (key && ((x.instantiation && !analysis.is_explicit_specialization(k)) ||
+                analysis.entity_table[key].inline_))
         key = 0;
     bool here = !key || analysis.entity_table[key].defined;
     int storage = AST_STORAGE_NONE;
@@ -667,6 +668,9 @@ uint32_t c_lowering::vtt_define(entity_index k, uint32_t table, int storage,
             ast_builder_type_array(c, vp, table_length(t), true);
         uint32_t ts = ast_builder_symbol(c, AST_SYMBOL_VARIABLE, name.data(),
                                          name.size(), ta, storage, flags, 0);
+        if (storage != AST_STORAGE_STATIC)
+            class_symbol_visibility(analysis.entity_table[k].type.unqualified(),
+                                    ts);
         ast_builder_toplevel(c, ts);
         if (!table_definition(t, ts, at))
             return 0;

@@ -18,6 +18,16 @@ namespace cplusplus
  * is the one the C run-time calls ([basic.start.main]/1 makes it the
  * program's start, and every Itanium implementation spells it main).
  */
+bool itanium_mangler::anonymous_union_variable(entity_index e) const
+{
+    const entity &x = analysis.entity_table[e];
+    if (x.kind != entity_kind::variable || x.name == 0)
+        return false;
+    const struct type &t = analysis.type_table[x.type.unqualified()];
+    return t.kind == type_kind::class_type &&
+           analysis.entity_table[t.entity].details().anonymous_object == e;
+}
+
 bool itanium_mangler::mangled_name(entity_index e)
 {
     const entity &x = analysis.entity_table[e];
@@ -53,6 +63,9 @@ bool itanium_mangler::mangled_name(entity_index e)
                              x.linkage_of_name == linkage::internal;
     if (x.unnamed_type_linkage)
         internal_variable = false;
+    /* [impl.clang] a static anonymous union variable: _Z1i, the name of its
+       first member, no L, though the symbol is local */
+    bool anonymous_union = anonymous_union_variable(e);
     /* [dcl.link]/7: "At most one function with a particular name can have
        C language linkage.  Two declarations for a function with C language
        linkage with the same function name ... that appear in different
@@ -61,8 +74,8 @@ bool itanium_mangler::mangled_name(entity_index e)
     /* (a variable template's specialization is mangled, _Z2piIdE) */
     bool specialization = x.kind == entity_kind::variable && x.instantiation;
     if (x.c_language_linkage ||
-        (global && !internal_variable && !specialization && !binding &&
-         (x.kind == entity_kind::variable || is_main))) {
+        (global && !internal_variable && !anonymous_union && !specialization &&
+         !binding && (x.kind == entity_kind::variable || is_main))) {
         enc.unmangled(identifier, length);
         return true;
     }
@@ -167,6 +180,8 @@ bool itanium_mangler::encoding_of_specialization(entity_index e)
         enc.write(terminal::N_nested_name);
         if (member && x.nonstatic_member)
             member_cv_ref_qualifiers(x);
+        else if (member && x.kind == entity_kind::function && x.explicit_object)
+            enc.write(terminal::H_explicit_object);
     }
     /* [abi:mangling-compression]: a template named before (a local type's
        function, itself the specialization being named, in a parameter of

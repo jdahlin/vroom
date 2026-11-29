@@ -534,6 +534,12 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
        class's members') */
     uint32_t leading = leading_gnu_attributes(n);
     VTRY(attributes, refuse_unapplied_leading_attributes(n));
+    /* [impl.clang]: its visibility is the function's, as of any later
+       declaration (hidden before friend, libc++'s _LIBCPP_HIDE_FROM_ABI) */
+    gnu_attributes leading_written;
+    for (uint32_t i = 0; i < leading; i++) {
+        VTRY(a, gnu_attribute_specifier(n[i], leading_written));
+    }
     SyntaxTail tail(n, leading);
     uint32_t count = n.size() - leading;
     bool defines = n.is(syntax_kind::function_definition);
@@ -777,7 +783,19 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
             made.linkage_of_name = linkage::internal;
         block_declared.append(befriended);
     }
-    return befriend_function(c, n, befriended, s, m, defines, bodies);
+    apply_instantiation_visibility(befriended,
+                                   (s.gnu_flags | leading_written.flags) &
+                                       gnu_visibility_flags);
+    VTRY(rf, befriend_function(c, n, befriended, s, m, defines, bodies));
+    if (defines && explicit_body(tail[count - 1], standard_keyword::default_)) {
+        /* [except.spec]/9: a defaulted comparison's specification is
+           implicit (deduced), so a later declaration may say noexcept */
+        if (!entity_table[befriended].exceptions.written)
+            entity_table[befriended].exceptions.allows =
+                exception_allowance::implicit;
+        declare_friend_equality(c, n, befriended);
+    }
+    return analysis_result::well_formed;
 }
 
 /*
@@ -1264,6 +1282,88 @@ entity_index semantic_analysis::friend_defined_by(SyntaxRef n,
     return 0;
 }
 
+/*
+ * [class.compare.default]/5: "If the class definition does not explicitly
+ * declare an == operator function, but declares a defaulted three-way
+ * comparison operator function, an == operator function is declared
+ * implicitly with the same access as the three-way comparison operator
+ * function"; a friend <=> declares a friend == of the same parameters, found
+ * by argument-dependent lookup ([basic.lookup.argdep]/4.3), defaulted as
+ * the <=> is.  The member form is in class-specifier.cpp.
+ */
+entity_index semantic_analysis::declare_friend_equality(entity_index c,
+                                                        SyntaxRef definition,
+                                                        entity_index f)
+{
+    if (entity_table[f].details().implemented !=
+        preprocessing_op_or_punc::SPACESHIP)
+        return 0;
+    /* (declared with the friend declaration, in the complete-class context
+       of the outermost class too) */
+    for (const friend_definition &d : friend_definitions)
+        if (d.definition == definition && d.granting == c && d.function != f)
+            return d.function;
+    uint32_t eq_name = operator_name(preprocessing_op_or_punc::EQUAL_EQUAL);
+    /* "If the class definition does not explicitly declare an == operator
+       function": a member of any parameters, or a friend, is one */
+    if (entity_table.find(c, eq_name))
+        return 0;
+    for (const friend_record &fr : friends)
+        if (fr.granting == c && fr.befriended &&
+            entity_table[fr.befriended].kind == entity_kind::function &&
+            entity_table[fr.befriended].name == eq_name)
+            return 0;
+    entity_index space = enclosing_namespace(c);
+    type_index fn_t = entity_table[f].type.unqualified();
+    const struct type &ft = type_table[fn_t];
+    owned_array<qualified_type> params;
+    for (uint32_t i = 0; i < ft.parameter_count; i++)
+        params.append(type_table.parameters(fn_t)[i]);
+    qualified_type eq_type = qualified_type::make(
+        type_table.function(
+            qualified_type::make(
+                type_table.fundamental(fundamental_type::bool_), cv_none),
+            params.data(), static_cast<uint32_t>(params.size()), false),
+        cv_none);
+    /* a == of these parameters the program declares is the one used */
+    if (entity_index prior = entity_table.find(space, eq_name))
+        if (entity_table[prior].kind == entity_kind::function &&
+            overload_with_parameters(prior, eq_type))
+            return 0;
+    entity_index eq = entity_table.make(entity_kind::function, eq_name, space);
+    entity &made = entity_table[eq];
+    made.type = eq_type;
+    made.inline_ = true;
+    made.constexpr_ = entity_table[f].constexpr_;
+    made.defined = true;
+    made.implicit = true;
+    made.operator_function = true;
+    made.set(&entity_details::implemented,
+             preprocessing_op_or_punc::EQUAL_EQUAL);
+    made.exceptions = entity_table[f].exceptions;
+    made.linkage_of_name = linkage::external;
+    if (within_unnamed_namespace(space))
+        made.linkage_of_name = linkage::internal;
+    block_declared.append(eq);
+    befriend(c, eq);
+    /* (defined by the friend declaration, which lowering emits) */
+    friend_definitions.append({definition, eq, c});
+    return eq;
+}
+
+/* its body, with the <=>'s */
+analysis_result
+semantic_analysis::implicit_friend_equality(entity_index c,
+                                            FunctionDefinition definition,
+                                            SyntaxElement body, entity_index f)
+{
+    entity_index eq = declare_friend_equality(c, definition, f);
+    if (!eq)
+        return analysis_result::well_formed;
+    last_declared = eq;
+    return analyse_function_body(definition, body);
+}
+
 /* /7: the body of a friend defined in class c, in the class's scope: its
    declarator again for the parameters, then the body */
 analysis_result semantic_analysis::friend_function_body(
@@ -1295,6 +1395,8 @@ analysis_result semantic_analysis::friend_function_body(
         if (body.defaulted()) {
             scoped_value<entity_index> compared(defaulted_comparison, c);
             r = analyse_function_body(definition, body);
+            if (r == analysis_result::well_formed)
+                r = implicit_friend_equality(c, definition, body, f);
         } else {
             r = analyse_function_body(definition, body.compound_statement());
         }
