@@ -37,6 +37,7 @@ MODULES = {
     'driver': ('driver', ['driver_'], ['driver/', 'include/driver/']),
     'utils': ('utils', ['ar_', 'shell_', 'fixdep_'], ['utils/', 'include/utils/']),
     'vccd': ('vccd', ['vccd_'], ['server/', 'include/server/']),
+    'cc': ('cc', ['cc_'], ['frontend/c/', 'include/frontend/c/']),
 }
 
 KEYWORDS = set('''alignas alignof and asm auto bool break case catch char class const consteval
@@ -95,7 +96,7 @@ def make_map(module, decls_path):
                     if (rel.endswith('.h') and kind in ('function', 'type', 'typedef', 'variable')
                             and not (kind == 'type' and 'decl' in parts[3:])
                             and not any(name.startswith(p) for p in prefixes)
-                            and not (name.startswith('cc_') and module != 'cc')):
+                            and not (name.startswith('cc_') and module != 'cc')):  # cc_ declared elsewhere stays global
                         public.setdefault(name, kind)
     out = {}
     for name, kind in list(public.items()):
