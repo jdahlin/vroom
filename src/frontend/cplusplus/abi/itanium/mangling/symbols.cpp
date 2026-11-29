@@ -128,6 +128,8 @@ bool itanium_mangler::encoding(entity_index e)
             if (!pattern)
                 return false;
             enc.write(terminal::Q_requires_clause);
+            /* (the class's members named in it) */
+            scoped_value<entity_index> members(constraint_members, x.enclosing);
             return expression_of_constraint(pattern, part[1]);
         }
     }

@@ -2300,7 +2300,11 @@ bool semantic_analysis::cxx_library_builtin(entity_index f) const
     if (x.kind != entity_kind::function || !x.instantiation)
         return false;
     entity_index t = specialized_template(f);
-    if (!std_namespace(entity_table[t].enclosing))
+    /* (std itself or an inline namespace of it, libc++'s std::__1) */
+    entity_index around = entity_table[t].enclosing;
+    while (around && entity_table[around].inline_)
+        around = entity_table[around].enclosing;
+    if (!std_namespace(around))
         return false;
     const struct type &shape = type_table[x.type.unqualified()];
     if (shape.kind != type_kind::function || shape.parameter_count != 1)

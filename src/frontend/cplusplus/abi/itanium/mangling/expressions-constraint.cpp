@@ -105,14 +105,19 @@ bool itanium_mangler::expression_of_constraint(entity_index t, SyntaxElement c)
                expression_of_constraint(t, c[2]);
     }
     case syntax_kind::postfix_expression:
-        /* Q<args>::name(): cl <unresolved-name> E ([abi:expressions]); a
-           call with arguments is not mangled yet */
-        if (c.size() != 3 || !c[0].is(syntax_kind::qualified_id) ||
+        /* Q<args>::name() and f<args>(), f a function of the template's
+           scope: cl <unresolved-name> E ([abi:expressions]); a call with
+           arguments is not mangled yet */
+        if (c.size() != 3 ||
             !punctuator(c[1], preprocessing_op_or_punc::LEFT_PARENTHESIS))
             return false;
         enc.write(itanium_operator::cl_call);
-        if (!expression_of_constraint(t, c[0]))
+        if (c[0].is(syntax_kind::qualified_id)) {
+            if (!expression_of_constraint(t, c[0]))
+                return false;
+        } else if (!function_id_of_constraint(t, c[0])) {
             return false;
+        }
         enc.write(terminal::E_end);
         return true;
     case syntax_kind::fold_expression: {
@@ -277,6 +282,26 @@ bool itanium_mangler::expression_of_constraint(entity_index t, SyntaxElement c)
     default:
         return false;
     }
+}
+
+/* f<args> called in t's requires-clause, f a member function template of
+   the class whose member t constrains, or one of the template's scope: <source-name> <template-args> */
+bool itanium_mangler::function_id_of_constraint(entity_index t,
+                                                SyntaxElement id)
+{
+    if (id.is_token() || !id.is(syntax_kind::simple_template_id) ||
+        !id[0].is_identifier())
+        return false;
+    entity_index named = 0;
+    if (constraint_members)
+        named = analysis.constraint_name(constraint_members, id[0].token());
+    if (!named)
+        named = analysis.constraint_name(analysis.entity_table[t].enclosing,
+                                         id[0].token());
+    if (!named)
+        return false;
+    return source_name(analysis.token_identifier(id[0].token())) &&
+           template_args_of_constraint(t, id);
 }
 
 /* { e } noexcept -> C<args>; in t's requires-clause, C a concept named
@@ -461,6 +486,30 @@ bool itanium_mangler::template_args_of_constraint(entity_index t,
         fundamental_type ft = simple_type_keyword_alone(a.keyword());
         if (ft != fundamental_type::none) {
             if (!builtin_type(ft))
+                return false;
+            continue;
+        }
+        /* a decimal literal: its value, [abi:mangling.literal] */
+        owned_buffer literal;
+        analysis.token_spelling(a.token(), literal.get());
+        if (literal.size() && literal.data()[0] >= '0' &&
+            literal.data()[0] <= '9') {
+            if (!expression_of_constraint(t, a))
+                return false;
+            continue;
+        }
+        /* an enumerator of the class or of the template's scope: its
+           value */
+        entity_index enumerator = 0;
+        if (constraint_members)
+            enumerator =
+                analysis.constraint_name(constraint_members, a.token());
+        if (!enumerator)
+            enumerator = analysis.constraint_name(
+                analysis.entity_table[t].enclosing, a.token());
+        if (enumerator &&
+            analysis.entity_table[enumerator].kind == entity_kind::enumerator) {
+            if (!expr_primary_of_enumerator(enumerator))
                 return false;
             continue;
         }

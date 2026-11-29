@@ -355,6 +355,9 @@ class itanium_mangler
        a specialization is mangled: that template, whose own parameters the
        type's template parameter types are */
     entity_index leveled_template = 0;
+    /* while a member's requires-clause is mangled: the class
+       specialization whose members it names */
+    entity_index constraint_members = 0;
     /* the dependent_written type being mangled: its bindings
        (sema.h: written_bindings), and the element of the packs among them
        a fold's pattern is mangled for */
@@ -529,6 +532,7 @@ class itanium_mangler
     bool unresolved_name_of_constraint_member(entity_index t,
                                               SyntaxElement qualifier,
                                               SyntaxElement id);
+    bool function_id_of_constraint(entity_index t, SyntaxElement id);
     bool unresolved_name_of_namespace_template_member(entity_index t,
                                                       SyntaxElement qualifier,
                                                       SyntaxElement name);
