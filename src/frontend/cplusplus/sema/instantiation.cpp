@@ -370,10 +370,16 @@ void semantic_analysis::use_ill_formed(SyntaxRef d)
 {
     /* (the declaration under analysis, a constexpr specialization's
        definition instantiated at its use: ill-formed when it ends) */
-    if (analysing && analysing->node == d)
+    if (analysing && (analysing->node == d ||
+                      (analysing->node.first_token() <= d.first_token() &&
+                       d.end_token() <= analysing->node.end_token())))
         analysing->recovered = true;
+    /* (d is a member function's definition inside a class: the class's
+       declaration, the one that holds it, is the use that clang rejects) */
     for (analysed_declaration &x : declarations)
-        if (x.node == d && x.result == analysis_result::well_formed)
+        if (x.result == analysis_result::well_formed &&
+            (x.node == d || (x.node.first_token() <= d.first_token() &&
+                             d.end_token() <= x.node.end_token())))
             x.result = analysis_result::ill_formed;
 }
 
