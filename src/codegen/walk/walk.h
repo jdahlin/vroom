@@ -131,8 +131,9 @@ typedef struct walk_state {
     ast_qualified_type return_type;
     walk_argument return_record; /* a record result: as the ABI returns it */
     uint32_t function_symbol;
-    uint32_t cleanups
-        [WALK_CLEANUP_MAX]; /* variables with __attribute__((cleanup)) in scope, innermost last */
+    uint32_t *
+        cleanups; /* variables with __attribute__((cleanup)) in scope, innermost last; grown (no limit: a fold's temporaries) */
+    uint32_t cleanup_capacity;
     int cleanup_count;
     int eh_cleanup_limit; /* while cleanup k runs on the normal path: k (its calls are covered by those below) */
     uint32_t vla

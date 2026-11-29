@@ -126,6 +126,8 @@ template <class Target> static void walk_context_free_t(codegen_context *e)
         munmap(W->vla_offsets, ((size_t)c->nnode + 64) * sizeof(int64_t));
     }
     munmap(W->cases, WALK_CASE_MAX * sizeof(walk_case));
+    free(W->cleanups);
+    free(W->cleanup_nodes);
     free(W);
     e->walk_state = NULL;
 }
@@ -681,10 +683,10 @@ static void walk_declaration_emit_t(codegen_context *e, const node *x)
         walk_initializer_emit_t<Target>(e, &l, y->ty, x->b);
     }
     if (codegen_symbol_attributes(c, s)->cleanup) {
-        if (e->walk_state->cleanup_count == WALK_CLEANUP_MAX)
-            codegen_fatal_report(e, x->loc,
-                                 "too many cleanup variables in scope");
-        e->walk_state->cleanups[e->walk_state->cleanup_count++] = s;
+        walk_state *W = e->walk_state;
+
+        VVECTOR_NEED(W->cleanups, W->cleanup_count, W->cleanup_capacity, 1);
+        W->cleanups[W->cleanup_count++] = s;
     }
 }
 
