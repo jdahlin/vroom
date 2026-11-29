@@ -23,13 +23,25 @@ template <class... T> struct Both : T... {
     Both(int v) : T(v)... {}
 };
 
+struct Empty {
+};
+template <class... T> struct Value : T... {
+    Value();
+    int made = 1;
+};
+template <class... T> Value<T...>::Value() : T()...
+{
+}
+
 int main()
 {
+    Value<Empty> value;
     int k = 10;
     auto o = Overload{[k](int x) { return x + k; },
                       [](long x) { return static_cast<int>(x) * 3; }};
     Both<A, B> both(21);
     Both<A> one(5);
-    printf("%d %d %d %d %d\n", o(1), o(2L), both.a, both.b, one.a);
+    printf("%d %d %d %d %d %d\n", o(1), o(2L), both.a, both.b, one.a,
+           value.made);
     return 0;
 }

@@ -2326,6 +2326,11 @@ semantic_analysis::ctor_initializer(SyntaxElement list, uint32_t &built,
                         "reference member in a mem-initializer is "
                         "ill-formed",
                         "class.base.init");
+            } else if (written && !written.list &&
+                       entity_table[e].base_subobject &&
+                       entity_table[e].field == UINT32_MAX) {
+                /* ( ) of an empty base: no byte to zero */
+                continue;
             } else if (written && !written.list) {
                 /* ( ): value-initialization ([dcl.init]/11): zero for the
                members analysis has */
