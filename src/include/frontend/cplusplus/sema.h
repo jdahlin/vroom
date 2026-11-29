@@ -6140,6 +6140,7 @@ class semantic_analysis
     analysis_result inheriting_using(UsingDeclarator n, token_index at,
                                      entity_index base);
     analysis_result inherit_constructors(entity_index c, SyntaxRef n);
+    void inherit_trivial_default_constructor(entity_index c);
     analysis_result inherited_base_construct(token_index at,
                                              const struct inherited_call &call,
                                              entity_index base,
