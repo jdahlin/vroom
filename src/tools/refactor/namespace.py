@@ -68,9 +68,13 @@ GLOBAL_HEADERS = ('include/common/literal.h', 'include/common/scoped-cleanup.h',
                   'include/common/bytes.h')  # builds its names with ##
 
 
+# other hosts' code: not compiled here, so neither renamed nor checked
+OTHER_HOSTS = ('port/darwin/', 'port/wasm/', 'include/port/darwin/', 'include/port/wasm/')
+
+
 def in_module(path, dirs):
     rel = os.path.relpath(os.path.normpath(os.path.join(SRC, path)), SRC)
-    return any(rel.startswith(d) for d in dirs) and rel not in GLOBAL_HEADERS
+    return any(rel.startswith(d) for d in dirs) and rel not in GLOBAL_HEADERS and not rel.startswith(OTHER_HOSTS)
 
 
 def make_map(module, decls_path):
@@ -377,7 +381,7 @@ def module_files(module):
             path = os.path.join(dirpath, name)
             rel = os.path.relpath(path, SRC)
             if (name.endswith(('.cpp', '.h')) and any(rel.startswith(d) for d in dirs)
-                    and not rel.startswith('test/') and rel not in GLOBAL_HEADERS
+                    and not rel.startswith('test/') and rel not in GLOBAL_HEADERS and not rel.startswith(OTHER_HOSTS)
                     and os.path.normpath(path) not in asm):
                 if wrap_file(path, ns, write=False):
                     out.append(rel)
