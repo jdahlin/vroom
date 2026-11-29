@@ -4184,6 +4184,8 @@ class semantic_analysis
         entity_index enclosing_class = 0;
         capture_default default_capture = capture_default::none;
         bool mutable_ = false, constexpr_ = false, immediate = false;
+        /* P1169R4: static before the body (no captures, not mutable) */
+        bool static_ = false;
         /* the closure's members are made: a capture the body would add
            is not supported (a generic lambda's specialization) */
         bool sealed = false;
@@ -4220,7 +4222,7 @@ class semantic_analysis
     struct generic_closure {
         entity_index closure = 0, enclosing_function = 0, enclosing_class = 0;
         capture_default default_capture = capture_default::none;
-        bool mutable_ = false;
+        bool mutable_ = false, static_ = false;
         qualified_type enclosing_this;
         uint32_t first_capture = 0, capture_count = 0;
     };
@@ -4284,6 +4286,7 @@ class semantic_analysis
     analysis_result
     lambda_default_arguments(SyntaxRef n, entity_index f,
                              const owned_array<parameter_meaning> &list);
+    analysis_result lambda_gnu_attributes(SyntaxRef part);
     analysis_result
     lambda_call_type(SyntaxRef n, SyntaxRef d, lambda_context &l,
                      qualified_type &type,

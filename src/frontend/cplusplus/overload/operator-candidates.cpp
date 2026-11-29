@@ -338,8 +338,11 @@ analysis_result semantic_analysis::overloaded_operator(
         const struct type &t = type_table[operands[0].type.unqualified()];
         if (t.kind == type_kind::class_type &&
             entity_table[t.entity].details().lambda &&
-            entity_table[entity_table[t.entity].details().call_operator]
-                    .member_cv == cv_const) {
+            (entity_table[entity_table[t.entity].details().call_operator]
+                     .member_cv == cv_const ||
+             !entity_table[entity_table[t.entity].details().call_operator]
+                  .nonstatic_member)) {
+            /* (a static function call operator, P1169R4, has no object) */
             converts = false;
         } else if (t.kind == type_kind::class_type &&
                    entity_table[t.entity].kind == entity_kind::class_type) {
