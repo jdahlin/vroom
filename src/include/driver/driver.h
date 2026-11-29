@@ -15,6 +15,8 @@
 #ifndef VCC_PPDRIVER_H
 #define VCC_PPDRIVER_H
 
+struct diag_sink; /* diag/: the engine a compile reports through */
+
 #include <stdbool.h>
 /* the files of a -c job; depfile NULL: no -MD */
 struct driver_files {
