@@ -89,7 +89,7 @@ static lexer::translation_character translate(const lexer &l, uint32_t at,
             length = 3;
             if (issue && c != '\\')
                 l.diagnostics.issue(diagnostic_id::trigraph_converted, at)
-                    .text(reinterpret_cast<const char *>(&c), 1);
+                    .text(chars_of(&c), 1);
         }
         if (c != '\\')
             return {c, at + length - start};

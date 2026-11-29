@@ -163,7 +163,7 @@ uint32_t lexer::scan_raw_string(uint32_t quote, preprocessing_token &token,
        preprocessing token" */
     diagnostics
         .issue(diagnostic_id::err_unterminated_raw_string, token.location)
-        .text(reinterpret_cast<const char *>(p + delimiter), length);
+        .text(chars_of(p + delimiter), length);
     *ok = false;
     return file.size;
 }
@@ -251,9 +251,9 @@ bool lexer::append_string_literal_piece(const char *spelling, size_t length,
         size_t close = end - delimiter - 1; /* the ')' */
         for (size_t r = open + 1; r < close;) {
             uint32_t code_point;
-            uint32_t n = decode_utf8(
-                reinterpret_cast<const unsigned char *>(spelling + r),
-                static_cast<uint32_t>(close - r), &code_point);
+            uint32_t n =
+                decode_utf8(bytes_of(spelling + r),
+                            static_cast<uint32_t>(close - r), &code_point);
             if (!n) {
                 if (prefix == encoding_prefix::none)
                     diagnostics.issue(diagnostic_id::warn_bad_string_encoding,

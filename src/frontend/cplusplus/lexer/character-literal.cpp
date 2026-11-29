@@ -117,9 +117,8 @@ lexer::c_char lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
         /* a member of the basic source character set, or an extended
            character: [lex.phases]/1.1 made it a universal-character-name */
         uint32_t code_point;
-        uint32_t length =
-            decode_utf8(reinterpret_cast<const unsigned char *>(s + start),
-                        static_cast<uint32_t>(n - start), &code_point);
+        uint32_t length = decode_utf8(
+            bytes_of(s + start), static_cast<uint32_t>(n - start), &code_point);
         if (!length) {
             /* not UTF-8: the byte as it is, as clang (with a warning for an
                ordinary literal, an error otherwise) */

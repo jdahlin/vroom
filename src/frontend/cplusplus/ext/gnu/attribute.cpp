@@ -682,8 +682,7 @@ bool parser::gnu_attribute_known(unsigned ahead)
 {
     owned_buffer spelling;
     size_t n = tokens.spelling(position + ahead, spelling.get());
-    return gnu_attribute_rule_of(
-        reinterpret_cast<const char *>(spelling.data()), n);
+    return gnu_attribute_rule_of(spelling.data(), n);
 }
 
 /* ... and it is not one the standard syntax's rules take already */
@@ -691,8 +690,7 @@ bool parser::gnu_attribute_has_effect(unsigned ahead)
 {
     owned_buffer spelling;
     size_t n = tokens.spelling(position + ahead, spelling.get());
-    const gnu_attribute_rule *rule = gnu_attribute_rule_of(
-        reinterpret_cast<const char *>(spelling.data()), n);
+    const gnu_attribute_rule *rule = gnu_attribute_rule_of(spelling.data(), n);
     return rule && strcmp(rule->name, "noreturn") &&
            !gnu_attribute_without_effect(rule->name);
 }
@@ -700,7 +698,7 @@ bool parser::gnu_attribute_has_effect(unsigned ahead)
 /* [ext:clang_ext_vector_type] ext_vector_type or __ext_vector_type__ */
 static bool spelling_is_ext_vector_type(const owned_buffer &spelling)
 {
-    const char *name = reinterpret_cast<const char *>(spelling.data());
+    const char *name = spelling.data();
     size_t length = spelling.size();
     if (length > 4 && name[0] == '_' && name[1] == '_') {
         name += 2;
@@ -747,8 +745,7 @@ bool parser::at_availability()
         return false;
     owned_buffer spelling;
     size_t n = tokens.spelling(position, spelling.get());
-    const gnu_attribute_rule *rule = gnu_attribute_rule_of(
-        reinterpret_cast<const char *>(spelling.data()), n);
+    const gnu_attribute_rule *rule = gnu_attribute_rule_of(spelling.data(), n);
     return rule && !strcmp(rule->name, "availability");
 }
 
@@ -933,8 +930,8 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
         }
         owned_buffer spelling;
         tokens.spelling(name_token, spelling.get());
-        const gnu_attribute_rule *rule = gnu_attribute_rule_of(
-            reinterpret_cast<const char *>(spelling.data()), spelling.size());
+        const gnu_attribute_rule *rule =
+            gnu_attribute_rule_of(spelling.data(), spelling.size());
         SyntaxRef at = n;
         if (!a.is_token())
             at = a.index();
@@ -1316,7 +1313,7 @@ analysis_result semantic_analysis::gnu_mode_type(SyntaxRef at, token_index mode,
 {
     owned_buffer spelling;
     tokens.spelling(mode, spelling.get());
-    const char *name = reinterpret_cast<const char *>(spelling.data());
+    const char *name = spelling.data();
     size_t length = spelling.size();
     if (length > 4 && name[0] == '_' && name[1] == '_' &&
         name[length - 1] == '_' && name[length - 2] == '_') {

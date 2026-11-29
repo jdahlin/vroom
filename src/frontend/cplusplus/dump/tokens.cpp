@@ -51,7 +51,7 @@ void dump_token(vbuffer *out, const char *name, const char *spelling, size_t n,
         vbuffer_string_append(out, " [LeadingSpace]");
     if (pp.spelling_differs && physical) {
         vbuffer_string_append(out, " [UnClean='");
-        dump_escaped(out, reinterpret_cast<const char *>(physical), pp.extent);
+        dump_escaped(out, chars_of(physical), pp.extent);
         vbuffer_string_append(out, "']");
     }
     vbuffer_string_append(out, "\n");

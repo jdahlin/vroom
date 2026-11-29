@@ -6970,6 +6970,16 @@ class semantic_analysis
        with a layout or being defined, any other type (not tracked here).
        The entity overload is the same for a class c.  A reference into
        entity_table taken before the call may not be kept across it. */
+    /* for the const queries that complete or analyse lazily (require_complete,
+       the constraint and predefined-name queries): the one place the front
+       end casts const away */
+    semantic_analysis &lazy() const
+    {
+        /* const_cast: safe, no semantic_analysis is defined const
+           (lower/compile.cpp makes the only one), so what a const query
+           writes through this was never a const object */
+        return const_cast<semantic_analysis &>(*this);
+    }
     bool require_complete(qualified_type t) const;
     bool require_complete(entity_index c) const;
     /* a class, or an array of one, that takes no bytes (entity::no_bytes),

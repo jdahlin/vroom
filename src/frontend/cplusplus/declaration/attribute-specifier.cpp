@@ -81,7 +81,7 @@ const standard_attribute *find_standard_attribute(const char *s, size_t n)
 void attribute_name(const owned_buffer &spelling, const char **name,
                     size_t *length)
 {
-    *name = reinterpret_cast<const char *>(spelling.data());
+    *name = spelling.data();
     *length = spelling.size();
     if (*length > 4 && (*name)[0] == '_' && (*name)[1] == '_' &&
         (*name)[*length - 1] == '_' && (*name)[*length - 2] == '_') {

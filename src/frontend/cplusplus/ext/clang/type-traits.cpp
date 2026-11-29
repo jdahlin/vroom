@@ -157,8 +157,7 @@ semantic_analysis::clang_type_transformation(ClangTypeTransformation n,
     token_index keyword = n[0].token();
     owned_buffer written;
     tokens.spelling(keyword, written.get());
-    transformation which = transformation_named(
-        reinterpret_cast<const char *>(written.data()), written.size());
+    transformation which = transformation_named(written.data(), written.size());
     if (which == transformation::none)
         return not_supported_because(
             n, "ext.clang",
@@ -169,9 +168,7 @@ semantic_analysis::clang_type_transformation(ClangTypeTransformation n,
         /* (the keyword's name as an identifier: a keyword token has
            none of its own) */
         uint32_t name =
-            tokens.pp.identifier(reinterpret_cast<const char *>(written.data()),
-                                 written.size()) +
-            1;
+            tokens.pp.identifier(written.data(), written.size()) + 1;
         /* the operand: its type and cv-qualifiers */
         uint64_t operand =
             (static_cast<uint64_t>(t.cv()) << 32) | t.unqualified().index();
@@ -616,7 +613,7 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
 {
     owned_buffer written;
     tokens.spelling(n[0].token(), written.get());
-    const char *name = reinterpret_cast<const char *>(written.data());
+    const char *name = written.data();
     bool same = spelled(name, written.size(), "__is_same") ||
                 spelled(name, written.size(), "__is_same_as");
     bool convertible = spelled(name, written.size(), "__is_convertible") ||

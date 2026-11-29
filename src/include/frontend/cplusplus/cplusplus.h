@@ -34,6 +34,29 @@ namespace cplusplus
 
 class source_files;
 
+/* the front end's byte views, so that the other files need no
+   reinterpret_cast of their own */
+
+inline const char *chars_of(const unsigned char *bytes)
+{
+    /* reinterpret_cast: char may alias any object, and both are one byte */
+    return reinterpret_cast<const char *>(bytes);
+}
+
+inline const unsigned char *bytes_of(const char *characters)
+{
+    /* reinterpret_cast: unsigned char may alias any object */
+    return reinterpret_cast<const unsigned char *>(characters);
+}
+
+/* an array's object representation, to hash it: T has no padding */
+template <class T> inline const char *object_bytes(const T *p)
+{
+    static_assert(__has_unique_object_representations(T));
+    /* reinterpret_cast: char may alias any object */
+    return reinterpret_cast<const char *>(p);
+}
+
 /* ---- [intro.scope], [intro.defs], [intro.compliance] ------------------- */
 
 /* [intro.scope]/1: "This document specifies requirements for implementations

@@ -23,8 +23,7 @@ constexpr uint32_t source_file_padding = 64;
 void source_file::take(owned_array<char> text, size_t length)
 {
     characters = static_cast<owned_array<char> &&>(text);
-    physical_characters =
-        reinterpret_cast<const unsigned char *>(characters.data());
+    physical_characters = bytes_of(characters.data());
     size = static_cast<uint32_t>(length);
     index_lines();
 }

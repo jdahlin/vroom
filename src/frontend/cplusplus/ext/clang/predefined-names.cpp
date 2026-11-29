@@ -470,7 +470,7 @@ static void join_token(semantic_analysis &a, token_index t, owned_buffer &out)
 {
     owned_buffer spelled;
     a.token_spelling(t, spelled.get());
-    join(out, reinterpret_cast<const char *>(spelled.data()), spelled.size());
+    join(out, spelled.data(), spelled.size());
 }
 
 static bool spelled_token(semantic_analysis &a, token_index t, const char *w)
@@ -1090,7 +1090,7 @@ bool semantic_analysis::predefined_name_text(entity_index f,
             }
         return false;
     }
-    unqualified_function_name(const_cast<semantic_analysis &>(*this), f, out);
+    unqualified_function_name(lazy(), f, out);
     return true;
 }
 

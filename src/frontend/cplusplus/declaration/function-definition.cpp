@@ -312,8 +312,7 @@ void semantic_analysis::record_target_features(SyntaxRef definition,
     uint32_t pragma = tokens.target_pragma_at(first);
     owned_buffer features;
     if (pragma) {
-        const char *s = reinterpret_cast<const char *>(
-            tokens.files.target_strings.data() + pragma - 1);
+        const char *s = tokens.files.target_strings.data() + pragma - 1;
         vbuffer_append(features.get(), s, strlen(s));
     }
     auto is = [&](token_index i, const char *word) {

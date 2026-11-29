@@ -41,9 +41,9 @@ uint32_t types::hash(const type &t,
                         static_cast<uint32_t>(t.function_cv) << 8 |
                             t.function_ref,
                         t.variable_bound};
-    uint32_t h = vhash_string(reinterpret_cast<const char *>(key), sizeof key);
+    uint32_t h = vhash_string(object_bytes(key), sizeof key);
     if (t.parameter_count)
-        h ^= vhash_string(reinterpret_cast<const char *>(parameters.data()),
+        h ^= vhash_string(object_bytes(parameters.data()),
                           t.parameter_count * sizeof parameters[0]);
     return h;
 }
