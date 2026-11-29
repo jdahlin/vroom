@@ -26,35 +26,35 @@ walker_divide_signed_power_of_two(codegen_context *e, ast_qualified_type t,
             return codegen_value_constant(0);
         }
         if (r->negative)
-            return Target::unary(e, LEX_TOKEN_MINUS, size, a);
+            return Target::un(e, LEX_TOKEN_MINUS, size, a);
         return a;
     }
-    rb = Target::temporary_register(e);
-    Target::move(e, rb, ra);
-    bias = Target::binary(e, LEX_TOKEN_GREATER_GREATER, size, true,
-                          VCC_LITERAL(codegen_value,
-                                      .kind = CODEGEN_VALUE_REGISTER,
-                                      .register_number = (uint8_t)rb),
-                          codegen_value_constant(r->bits - 1));
-    bias = Target::binary(e, LEX_TOKEN_GREATER_GREATER, size, false, bias,
-                          codegen_value_constant(r->bits - r->shift));
+    rb = Target::treg(e);
+    Target::mov(e, rb, ra);
+    bias =
+        Target::bin(e, LEX_TOKEN_GREATER_GREATER, size, true,
+                    VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
+                                .register_number = (uint8_t)rb),
+                    codegen_value_constant(r->bits - 1));
+    bias = Target::bin(e, LEX_TOKEN_GREATER_GREATER, size, false, bias,
+                       codegen_value_constant(r->bits - r->shift));
     if (r->remainder) {
-        int saved = Target::temporary_register(e);
+        int saved = Target::treg(e);
 
-        Target::move(e, saved, bias.register_number);
-        a = Target::binary(e, LEX_TOKEN_PLUS, size, false, a, bias);
-        a = Target::binary(e, LEX_TOKEN_AMPERSAND, size, false, a,
-                           codegen_value_constant(((i128)1 << r->shift) - 1));
-        return Target::binary(e, LEX_TOKEN_MINUS, size, false, a,
-                              VCC_LITERAL(codegen_value,
-                                          .kind = CODEGEN_VALUE_REGISTER,
-                                          .register_number = (uint8_t)saved));
+        Target::mov(e, saved, bias.register_number);
+        a = Target::bin(e, LEX_TOKEN_PLUS, size, false, a, bias);
+        a = Target::bin(e, LEX_TOKEN_AMPERSAND, size, false, a,
+                        codegen_value_constant(((i128)1 << r->shift) - 1));
+        return Target::bin(e, LEX_TOKEN_MINUS, size, false, a,
+                           VCC_LITERAL(codegen_value,
+                                       .kind = CODEGEN_VALUE_REGISTER,
+                                       .register_number = (uint8_t)saved));
     }
-    a = Target::binary(e, LEX_TOKEN_PLUS, size, false, a, bias);
-    a = Target::binary(e, LEX_TOKEN_GREATER_GREATER, size, true, a,
-                       codegen_value_constant(r->shift));
+    a = Target::bin(e, LEX_TOKEN_PLUS, size, false, a, bias);
+    a = Target::bin(e, LEX_TOKEN_GREATER_GREATER, size, true, a,
+                    codegen_value_constant(r->shift));
     if (r->negative)
-        return Target::unary(e, LEX_TOKEN_MINUS, size, a);
+        return Target::un(e, LEX_TOKEN_MINUS, size, a);
     return a;
 }
 

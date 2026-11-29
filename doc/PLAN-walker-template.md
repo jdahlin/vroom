@@ -22,7 +22,8 @@ A target is a type.  A walker function is a template over it:
     template <class Target>
     static codegen_value walker_divide_signed_power_of_two(codegen_context *e, ...);
 
-and calls `Target::binary(...)` where it called `WALK_LOWER(bin)(...)`.
+and calls `Target::bin(...)` where it called `WALK_LOWER(bin)(...)`: the
+operations keep their names.
 `walk/target.h` defines the target of each instantiation, today as constexpr
 pointers to the existing functions, so nothing changes in what is called.
 
@@ -37,7 +38,7 @@ those entries go, and so do `prefix.h`, `unprefix.h`, `WALK_LOWER` and
 | Step | | Status |
 |---|---|---|
 | T0 | `walk/target.h`; `division-signed-power-of-two` as a template | done: outputs identical in all 13 `vcc-same.py` modes, same binary size, vcc suite passes |
-| T1 | the other two division files and `switch-values` | |
+| T1 | the other two division files and `switch-values` | done: outputs identical, `vpp` 4 KB larger, vcc suite at -O1 and -O2 |
 | T2 | `walk_state` and the helpers that touch only it | |
 | T3 | `statement.cpp` | |
 | T4 | `expression.cpp` (5,400 lines; split by topic first) | |
@@ -51,6 +52,7 @@ compile path.
 
 ## To settle in T1
 
+- (T1: kept as function pointers, which compiled everywhere it was used.)
 - Whether the target's entries stay function pointers or become static
   member functions the lowerings define (clearer errors, no pointer to
   inline through).
