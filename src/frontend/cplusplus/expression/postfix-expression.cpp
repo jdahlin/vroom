@@ -3066,9 +3066,23 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
                               "arithmetic, enumeration, pointer, "
                               "pointer-to-member, or class type",
                               "expr.call");
-        if (passed == fundamental_type::none && !is_pointer(e.type))
-            return not_supported_because(
-                n, "expr.call", "an ellipsis argument of an unhandled type");
+        if (passed == fundamental_type::none && !is_pointer(e.type)) {
+            /* "or class type" ([expr.call]/12): passing a potentially
+               evaluated class type through an ellipsis is
+               conditionally-supported with an implementation-defined
+               semantics; a trivially copyable class is copied as for a
+               parameter of that type (clang's behaviour) */
+            const struct type &argument_type = type_table[e.type.unqualified()];
+            bool known = false;
+            if (argument_type.kind != type_kind::class_type ||
+                !class_trivially_copyable(argument_type.entity, known) ||
+                !known)
+                return not_supported_because(
+                    n, "expr.call",
+                    "an ellipsis argument of an unhandled type");
+            argument_nodes.append(e.node);
+            continue;
+        }
         if (passed == fundamental_type::std_nullptr_t) {
             /* "An argument that has type cv std::nullptr_t is converted to
                type void*" */
