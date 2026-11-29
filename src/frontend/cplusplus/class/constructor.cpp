@@ -3414,11 +3414,13 @@ analysis_result semantic_analysis::inheriting_using(UsingDeclarator n,
 analysis_result semantic_analysis::inherit_constructors(entity_index c,
                                                         SyntaxRef n)
 {
-    for (auto &d : inheriting) {
-        if (d.c != c)
+    /* by index: declaring a constructor may append to inheriting */
+    for (size_t d = 0; d < inheriting.size(); d++) {
+        if (inheriting[d].c != c)
             continue;
         entity_index base_class =
-            type_table[entity_table[d.base].type.unqualified()].entity;
+            type_table[entity_table[inheriting[d].base].type.unqualified()]
+                .entity;
         if (entity_table[base_class].details().constructor_template)
             return not_supported_because(n, "temp.mem",
                                          "inherited constructors from a base "

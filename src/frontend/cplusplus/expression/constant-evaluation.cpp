@@ -4628,7 +4628,9 @@ void semantic_analysis::analyse_postponed_body(entity_index f)
     }
     if (entity_table[f].definition)
         return;
-    for (auto &b : postponed_bodies) {
+    /* by index: the analysis of a body appends to postponed_bodies */
+    for (size_t i = 0; i < postponed_bodies.size(); i++) {
+        postponed_body &b = postponed_bodies[i];
         if (!b.c || b.member_definition)
             continue;
         if (b.function) {
