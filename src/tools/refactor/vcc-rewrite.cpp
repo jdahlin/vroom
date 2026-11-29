@@ -2066,11 +2066,14 @@ int main(int argc, const char **argv)
         return finish(parser->getSourcePathList(), edits, status);
     } else if (rule_name == "list-decls") {
         static ListDecls list;
-        finder.addMatcher(namedDecl(anyOf(hasDeclContext(translationUnitDecl()),
-                                          hasDeclContext(namespaceDecl()),
-                                          enumConstantDecl()))
-                              .bind("decl"),
-                          &list);
+        finder.addMatcher(
+            namedDecl(anyOf(hasDeclContext(translationUnitDecl()),
+                            hasDeclContext(namespaceDecl()),
+                            hasDeclContext(
+                                linkageSpecDecl()), // libc's, in extern "C"
+                            enumConstantDecl()))
+                .bind("decl"),
+            &list);
     } else if (rule_name == "rename") {
         static RenameMap map;
         if (!map.load())
