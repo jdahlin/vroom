@@ -4621,7 +4621,9 @@ void semantic_analysis::analyse_postponed_body(entity_index f)
         }
         entity_table[f].member_definition_needed = true;
         postponed_bodies[i].c = 0;
-        define_template_member(m.member_definition - 1, m.instantiation, true);
+        /* the outcome is kept on the member and its refusals */
+        (void)define_template_member(m.member_definition - 1, m.instantiation,
+                                     true);
         /* (the definition may have left its body to wait for the use) */
         waiting = postponed_bodies.size();
     }

@@ -653,7 +653,8 @@ bool semantic_analysis::deduce_member_body_now(entity_index e)
             /* [basic.def.odr]/4: the body is not the unevaluated operand
                that needs its type: what it names is odr-used */
             scoped_value<unsigned> evaluated(unevaluated, 0);
-            instantiated_member_body(x.enclosing, body);
+            /* the outcome is kept on the member (defined, unsupported_body) */
+            (void)instantiated_member_body(x.enclosing, body);
             current_declaration = outer_declaration;
             function_state = static_cast<function_context &&>(outer_function);
             block_variables =
@@ -694,13 +695,15 @@ bool semantic_analysis::deduce_member_body_now(entity_index e)
                here for the type its return statements deduce */
             entity_index outer_scope = current_scope;
             entity_table[e].member_definition_needed = true;
-            define_template_member(taken.member_definition - 1,
-                                   taken.instantiation, true);
+            /* the outcome is kept on the member and its refusals */
+            (void)define_template_member(taken.member_definition - 1,
+                                         taken.instantiation, true);
             current_scope = outer_scope;
         } else {
             instantiation_context context;
             enter_instantiation(context, taken.scope, taken.declaration);
-            instantiated_member_body(taken.c, taken.body);
+            /* the outcome is kept on the member (defined, unsupported_body) */
+            (void)instantiated_member_body(taken.c, taken.body);
             leave_instantiation(context);
         }
         function_state = static_cast<function_context &&>(outer_function);
