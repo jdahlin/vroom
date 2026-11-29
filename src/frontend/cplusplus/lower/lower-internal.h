@@ -139,6 +139,7 @@ class c_lowering
 
     bool explicit_instantiations_complete();
     bool translation_unit();
+    bool names_unanalysed_class(qualified_type t) const;
 
     lowering_failure failure;
 
