@@ -1157,8 +1157,12 @@ node_index parser::elaborated_or_class_specifier(decl_specifier_facts &facts)
         scope_index outer = names.current();
         scope_index region = names.enter(scope_kind::class_);
         names.reenter(outer);
+        /* [temp.dep.type]: a class template's member class is a dependent
+           type; declared and not yet defined, its members are unknown, so
+           Segment::Delete(p); is no declaration ([temp.res]/6) */
         if (alone)
-            names.declare(name, declared_kind(name_kind::type_name), region);
+            names.declare(name, declared_kind(name_kind::type_name), region,
+                          names.within_class_template_member());
         else
             names.declare_in(names.nearest_namespace_or_block(), name,
                              name_kind::type_name, region);
