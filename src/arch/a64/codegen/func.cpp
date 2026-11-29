@@ -937,7 +937,7 @@ static void a64_local_registers_choose(codegen_context *e, uint32_t s, int max)
     e->local_register_candidate_count = 0;
     if (!max || e->is_variadic || e->unit->options->opt < 1)
         return;
-    k = em_select_locals(e, s, cand, (unsigned)max, em_local_gpr_type);
+    k = em_select_locals(e, s, vspan(cand, (unsigned)max), em_local_gpr_type);
     for (unsigned i = 0; i < k; i++) {
         int r = (int)(28 - i);
 

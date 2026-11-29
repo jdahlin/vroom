@@ -36,6 +36,7 @@
 #include "driver/declaration-cache.h"
 #include "port/job-regions.h"
 #include "common/softfloat.h"
+#include "common/span.h"
 
 /* functions one file defines and another calls: static when the directory is
    compiled as one TU (VCC_UNITY, the default build), so they stay internal */
@@ -601,8 +602,9 @@ CC_PRIVATE void cc_unused_variables_report(cc *c, uint32_t m);
 CC_PRIVATE uint32_t cc_literal_number_parse(cc *c, const ptok *t);
 CC_PRIVATE bool cc_token_kind_is_string(int k);
 CC_PRIVATE uint32_t cc_literal_string_parse(cc *c);
-CC_PRIVATE uint32_t cc_literal_string_build(cc *c, const ptok *tokens,
-                                            size_t count, uint32_t loc);
+CC_PRIVATE uint32_t cc_literal_string_build(cc *c,
+                                            vspan_range<const ptok> tokens,
+                                            uint32_t loc);
 CC_PRIVATE uint32_t cc_literal_character_build(cc *c);
 CC_PRIVATE i128 cc_literal_character_value(cc *c, const ptok *t,
                                            ast_qualified_type *ty);
@@ -734,7 +736,7 @@ CC_PRIVATE uint32_t cc_builtin_math_inline_build(cc *c, const char *name,
 /* a call of the library function the builtin `name` names, with its
    arguments converted to the parameters' types */
 CC_PRIVATE uint32_t cc_library_call_build(cc *c, const char *name,
-                                          const uint32_t *args, uint32_t n,
+                                          vspan_range<const uint32_t> args,
                                           uint32_t loc);
 CC_PRIVATE uint32_t cc_library_forward_build(cc *c, const char *name,
                                              size_t length,
@@ -957,7 +959,7 @@ CC_PRIVATE bool cc_lazy_body_eligible(cc *c, uint32_t s,
                                       const cc_declarator *d);
 CC_PRIVATE void cc_lazy_body_token_append(cc *c, const ptok *t);
 CC_PRIVATE void cc_lazy_body_capture(cc *c, uint32_t s, const cc_declarator *d);
-CC_PRIVATE void cc_lazy_body_replayed(const cc_lazy_function *L, uint32_t n);
+CC_PRIVATE void cc_lazy_body_replayed(vspan_range<const cc_lazy_function> L);
 CC_PRIVATE void cc_lazy_body_closure(cc *c);
 /* func.c */
 CC_PRIVATE void cc_function_definition_parse(cc *c, uint32_t s,

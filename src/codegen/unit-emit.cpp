@@ -380,7 +380,7 @@ static vjob_region_pool codegen_commit_pool = VJOB_REGION_POOL_INIT(3);
 
 static int codegen_chunks_commit(cc *c, const cc_options *o, const char *hp,
                                  size_t hn, const char *tp, size_t tn,
-                                 const codegen_chunk *ch, uint32_t nch)
+                                 vspan_range<const codegen_chunk> ch)
 {
     /* per function, written before read: reserved once per thread */
     static _Thread_local uint32_t *wb, *lsym, *lser, ser;
@@ -428,7 +428,7 @@ static int codegen_chunks_commit(cc *c, const cc_options *o, const char *hp,
     as_begin(R.assembler, R.object, "<vcc>");
     if (as_snippet_assemble(R.assembler, hp, hn))
         r = -1;
-    for (uint32_t i = 0; !r && i < nch; i++)
+    for (uint32_t i = 0; !r && i < ch.size(); i++)
         r = codegen_commit_chunk(&R, ch[i].text, ch[i].length);
     ser = R.serial;
     if (!r && (as_snippet_assemble(R.assembler, tp, tn) || as_end(R.assembler)))
@@ -916,7 +916,7 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
                     E.errors++;
                 }
             } else if (codegen_chunks_commit(c, o, hdr.p, hdr.n, tail.p, tail.n,
-                                             E.chunks, E.chunk_count)) {
+                                             E.chunks_range())) {
                 /* object: the items replayed into the TU's assembler and ElfObj */
                 E.errors++;
             }

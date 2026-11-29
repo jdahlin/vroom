@@ -520,10 +520,10 @@ static struct objcopy_option_set {
     uint32_t dump_count;
 } objcopy_options;
 
-static bool objcopy_name_list_match(const char **v, uint32_t n,
+static bool objcopy_name_list_match(vspan_range<const char *> v,
                                     const char *name)
 {
-    for (auto entry : vspan(v, n)) {
+    for (auto entry : v) {
         const char *p = entry;
         bool neg = false;
         if (objcopy_options.wildcard && *p == '!') {
@@ -948,8 +948,8 @@ static int objcopy_run(int dirfd)
     for (uint32_t k = 1; k < ns; k++) {
         objcopy_section *s = &sec[k];
         bool rm = objcopy_options.remove_count &&
-                  objcopy_name_list_match(objcopy_options.remove_names,
-                                          objcopy_options.remove_count,
+                  objcopy_name_list_match(vspan(objcopy_options.remove_names,
+                                                objcopy_options.remove_count),
                                           s->original_name ? s->original_name
                                                            : s->name);
         if (objcopy_options.strip_all && !rm && k != shstr_i &&
@@ -962,8 +962,9 @@ static int objcopy_run(int dirfd)
              !strncmp(s->name, ".zdebug", 7) || !strcmp(s->name, ".gdb_index")))
             rm = true; /* llvm-objcopy's isDebugSection */
         if (objcopy_options.only_count) {
-            if (objcopy_name_list_match(objcopy_options.only_sections,
-                                        objcopy_options.only_count, s->name))
+            if (objcopy_name_list_match(vspan(objcopy_options.only_sections,
+                                              objcopy_options.only_count),
+                                        s->name))
                 rm = false;
             else if (!rm)
                 rm = !(k == shstr_i || k == symtab_i || k == symstr_i);
@@ -1060,9 +1061,10 @@ static int objcopy_run(int dirfd)
                 (objcopy_options.strip_debug && type == STT_FILE))
                 y->removed = true;
             else if (objcopy_options.unneeded_count &&
-                     objcopy_name_list_match(objcopy_options.unneeded_symbols,
-                                             objcopy_options.unneeded_count,
-                                             objcopy_symbol_name(y))) {
+                     objcopy_name_list_match(
+                         vspan(objcopy_options.unneeded_symbols,
+                               objcopy_options.unneeded_count),
+                         objcopy_symbol_name(y))) {
                 bool unneeded =
                     !referenced || (!referenced[i] &&
                                     (bind == STB_LOCAL ||

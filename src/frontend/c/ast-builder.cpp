@@ -776,7 +776,7 @@ uint32_t ast_builder_math_call(cc *c, const char *name, size_t length,
 }
 
 CC_PRIVATE uint32_t cc_library_call_build(cc *c, const char *name,
-                                          const uint32_t *args, uint32_t n,
+                                          vspan_range<const uint32_t> args,
                                           uint32_t loc)
 {
     const cc_builtin *b = cc_builtin_table_get();
@@ -791,7 +791,7 @@ CC_PRIVATE uint32_t cc_library_call_build(cc *c, const char *name,
     cc_id_list typed;
 
     cc_id_list_init(&typed);
-    for (uint32_t i = 0; i < n; i++)
+    for (uint32_t i = 0; i < args.size(); i++)
         cc_id_list_append(
             c, &typed, cc_conversion_apply(c, args[i], c->params[f->aux + i]));
     uint32_t s = cc_symbol_new(c, AST_SYMBOL_BUILTIN, 0, ft, loc);

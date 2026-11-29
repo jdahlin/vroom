@@ -1166,7 +1166,7 @@ static int x64_vex_derive(as_context *a, char *mn, XOp *o, int nops)
 }
 
 /* an AVX-512 register or writemask, or a mnemonic that has no VEX form */
-static bool x64_needs_evex(const char *mn, const XOp *o, int nops)
+static bool x64_needs_evex(const char *mn, vspan_range<const XOp> o)
 {
     static const char *const evex_only[] = {
         "vpternlogd",      "vpternlogq",      "vpandd",
@@ -1187,7 +1187,7 @@ static bool x64_needs_evex(const char *mn, const XOp *o, int nops)
         "vbroadcasti32x8", "vbroadcasti64x4",
     };
 
-    for (auto &xop : vspan(o, nops)) {
+    for (auto &xop : o) {
         if (xop.mask)
             return true;
         if (xop.kind != XK_REG)
@@ -1213,7 +1213,7 @@ int as_x64_insn(as_context *a, char *mn, XOp *o, int nops)
     int scalar = x64_scalar_sized(a, mn, o, nops);
     if (scalar != X64_NEXT)
         return scalar;
-    if (x64_needs_evex(mn, o, nops))
+    if (x64_needs_evex(mn, vspan(o, nops)))
         return x64_i_avx512(a, mn, o, nops);
     int r = x64_family_assemble(a, mn, o, nops);
 

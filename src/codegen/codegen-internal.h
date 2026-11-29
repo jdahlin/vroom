@@ -1165,8 +1165,8 @@ VPRIV bool a64_tail_return(codegen_context *e, uint32_t expr);
 VPRIV uint32_t a64_tail_ref(const codegen_context *e);
 VPRIV bool em_local_eligible(codegen_context *e, uint32_t s);
 VPRIV bool em_local_gpr_type(cc *c, ast_qualified_type ty);
-VPRIV unsigned em_select_locals(codegen_context *e, uint32_t fn, uint32_t *cand,
-                                unsigned max,
+VPRIV unsigned em_select_locals(codegen_context *e, uint32_t fn,
+                                vspan_range<uint32_t> cand,
                                 bool (*target_ok)(cc *, ast_qualified_type));
 /* rec/fallthrough.c: opaque records; no shared struct layout is assumed. */
 typedef struct record_layout {
