@@ -51,14 +51,43 @@ bool semantic_analysis::is_va_list(qualified_type t, uint32_t &cv) const
     return true;
 }
 
+/* [expr.call]/12 whether an argument of the unqualified type t passed for an
+   ellipsis arrives as a t: va_arg may read it as that type */
+analysis_result semantic_analysis::read_through_ellipsis(SyntaxRef n,
+                                                         qualified_type t,
+                                                         bool &kept)
+{
+    const implementation_defined_behavior &b = tokens.files.behavior;
+    const struct type &record = type_table[t.unqualified()];
+    fundamental_type f = fundamental_of(t);
+    if (record.kind == type_kind::class_type) {
+        if (!require_complete(t))
+            return not_supported_because(n, "expr.call",
+                                         "va_arg of an incomplete class");
+        bool known = false;
+        kept = class_trivially_copyable(record.entity, known) && known &&
+               passable_through_ellipsis(record.entity);
+        return analysis_result::well_formed;
+    }
+    if (entity_index e = enumeration_of(t))
+        f = entity_table[e].details().underlying;
+    kept = is_pointer(t) || record.kind == type_kind::pointer_to_member ||
+           f == fundamental_type::double_ ||
+           f == fundamental_type::long_double ||
+           (fundamental_type_is_integral(f) && f != fundamental_type::bool_ &&
+            fundamental_type_width(b, f) >= b.int_width);
+    return analysis_result::well_formed;
+}
+
 /* [ext:gnu_va_arg] a prvalue of the type-id's type read from the va_list,
    an lvalue.  The type is one the caller's default argument promotions
    ([expr.call]/12) leave as it is: an integer of at least int's width, a
    double, long double or pointer.  clang's SemaBuiltinVAArg answers a
    promotable type with a warning and a trap in place of the read, which is
-   not what this lowering does: those are not supported; so are class and
-   enumeration types, whose passing through an ellipsis is
-   conditionally-supported ([expr.call]/12) */
+   not what this lowering does: those are not supported.  A class type that
+   ellipsis_argument passes ([expr.call]/12: trivially copyable, passed as
+   a parameter of that type), an enumeration of at least int's width and a
+   pointer to member are read as passed */
 analysis_result semantic_analysis::gnu_va_arg(SyntaxRef n,
                                               expression_meaning &m)
 {
@@ -86,17 +115,11 @@ analysis_result semantic_analysis::gnu_va_arg(SyntaxRef n,
         return ill_formed(n, "the va_list of va_arg shall not be const",
                           "ext.gnu");
     t = qualified_type::make(t.unqualified(), cv_none);
-    const implementation_defined_behavior &b = tokens.files.behavior;
-    fundamental_type f = fundamental_of(t);
-    bool kept =
-        is_pointer(t) || f == fundamental_type::double_ ||
-        f == fundamental_type::long_double ||
-        (fundamental_type_is_integral(f) && f != fundamental_type::bool_ &&
-         fundamental_type_width(b, f) >= b.int_width);
+    bool kept = false;
+    VTRY_SET(r, read_through_ellipsis(n, t, kept));
     if (!kept)
-        return not_supported_because(n, "ext.gnu",
-                                     "va_arg of a type other than a pointer, "
-                                     "wide integer, double or long double");
+        return not_supported_because(
+            n, "ext.gnu", "va_arg of a promotable or unhandled type");
     m = expression_meaning();
     m.type = t;
     m.category = value_category::prvalue;
