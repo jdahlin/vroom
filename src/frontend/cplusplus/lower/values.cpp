@@ -417,6 +417,16 @@ uint32_t c_lowering::conversion(const semantic_node &n)
     ast_qualified_type t = AST_QUALIFIED_TYPE_UNQUALIFIED(type(n.type, n.at));
     switch (static_cast<conversion_kind>(n.op)) {
     case conversion_kind::lvalue_to_rvalue:
+        /* [dcl.init.list]/5: a std::initializer_list's pointer to its
+           backing array (backing_array): the array's address, said so for
+           code generation, which must keep the frame while it is held (no
+           sibling call) */
+        if (node(n.a).kind == semantic_kind::compound_literal &&
+            record(node(n.a).type).kind == type_kind::array) {
+            uint32_t array = object(n.a);
+            address_taken(array);
+            return cast(array, t, AST_CAST_ARRAY_DECAY);
+        }
         /* [ext:clang_atomic] an atomic object's value: C's atomic load, a
            conversion of the atomic lvalue to its value type */
         if (analysis.type_table[node(n.a).type.unqualified()].kind ==
