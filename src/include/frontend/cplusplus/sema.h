@@ -4143,6 +4143,11 @@ class semantic_analysis
     /* clang's enable_if accepted: in a constructor template's declarator
        (constructor_template_declarator) */
     bool enable_if_allowed = false;
+    /* a namespace-scope function template's declarator, where a condition
+       that is not constant true is left unanalysed and counted: a call that
+       would choose the template is not followed */
+    bool enable_if_template_allowed = false;
+    uint32_t enable_ifs_unanalysed = 0;
     /* the position of the parameter whose default argument is analysed,
        counted from the last, which is 1 ([abi:closure-types]) */
     uint32_t default_argument_from_end = 0;
@@ -6537,6 +6542,8 @@ class semantic_analysis
         entity_index entity = 0, name = 0;
         entity_index friend_class = 0;
         bool hidden_friend = false;
+        /* declared with an enable_if condition that was not analysed */
+        bool unanalysed_enable_if = false;
         /* a friend declaration (not a definition) in a class: not found by
            an ordinary lookup until a declaration at namespace scope
            redeclares it ([namespace.memdef]/3) */
