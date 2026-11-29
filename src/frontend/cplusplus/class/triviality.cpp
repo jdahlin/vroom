@@ -94,7 +94,9 @@ bool semantic_analysis::trivial_default_constructor(entity_index c,
         /* [ext:clang_type_traits] X() = delete is not user-provided
            ([dcl.fct.def.default]/5): clang counts it trivial, and the
            class has a default constructor beside other constructors */
-        if (entity_table[k].deleted && !f.parameter_count) {
+        /* (A(...) = delete is not one of them, though a default
+           constructor too) */
+        if (entity_table[k].deleted && !f.parameter_count && !f.variadic) {
             deleted_default = true;
             continue;
         }

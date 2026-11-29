@@ -391,12 +391,12 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
        namespace scope */
     /* ([temp.deduct]/8: a function body analysed to deduce a return type is
        no immediate context: its lambdas are made) */
-    /* a default argument of an inline function (a member defined in its
-       class): the closure type is named in the function's scope, which
-       the other kinds are not analysed for */
+    /* a default argument of a member declared in its class, whose
+       definition every translation unit repeats (clang's closure type and
+       name in the function's scope, whether or not the function is
+       inline); the other kinds are not analysed */
     bool in_default =
         !function_state.active && default_argument_function &&
-        entity_table[default_argument_function].inline_ &&
         entity_table[entity_table[default_argument_function].enclosing].kind ==
             entity_kind::class_type;
     /* (an aggregate's default member initializer: the class's scope,
@@ -500,15 +500,9 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
     uint32_t default_parameter = 0;
     if (in_default && !current_lambda()) {
         scope = default_argument_function;
-        /* the number of the closure among those of the function's default
-           arguments ([abi:closure-types]: d [<number>] _, number - 2 for
-           the second) */
-        default_parameter = 1;
-        for (entity_index k{1}; k.index() < entity_table.size(); k++)
-            if (entity_table[k].kind == entity_kind::class_type &&
-                entity_table[k].enclosing == scope &&
-                entity_table[k].details().default_argument_parameter)
-                default_parameter++;
+        /* [abi:closure-types] "d [<number>] _": the parameter, counted
+           from the last (omitted), 0 the one before it */
+        default_parameter = default_argument_from_end;
     } else if (initialized_member && !current_lambda()) {
         member = initialized_member;
         scope = entity_table[member].enclosing;

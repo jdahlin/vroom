@@ -298,6 +298,21 @@ bool semantic_analysis::converts_to_lvalue_reference(entity_index c) const
     return false;
 }
 
+/* whether one of the functions from head is a copy or move assignment
+   operator of its class: what a derived class's implicit one calls, and
+   stands for it among the candidates */
+bool semantic_analysis::declares_assignment_of_itself(entity_index head) const
+{
+    for (entity_index f = head; f;
+         f = entity_table[f].details().next_overload) {
+        entity_index c = entity_table[f].enclosing;
+        if (entity_table[f].kind == entity_kind::function &&
+            (copy_assignment_operator(f, c) || move_assignment_operator(f, c)))
+            return true;
+    }
+    return false;
+}
+
 /* whether an unqualified lookup is unknown only because it found functions
    of several namespaces (declared: what it collected) */
 bool semantic_analysis::functions_of_several_namespaces(
@@ -574,6 +589,15 @@ analysis_result semantic_analysis::overloaded_operator(
                     "an operator on a left operand class that is incomplete or "
                     "not a plain class");
             lookup_result found = lookup_qualified(c, name, lookup_filter::any);
+            /* [class.copy.assign]/2, /5, [class.member.lookup]: a class has
+               a copy assignment operator, declared or implicit, which hides
+               its bases' operator= (but for one a using-declaration brings
+               in): the implicit one is no entity, so the base's would be
+               found */
+            if (op == preprocessing_op_or_punc::EQUAL && found.found_in &&
+                found.found_in != c && !entity_table.find(c, name) &&
+                !declares_assignment_of_itself(found.entity))
+                found = lookup_result{};
             entity_index templates = 0;
             if (found.unknown && !found.ambiguous && !found.entity &&
                 member_function_template_of(found.unknown_entity))
