@@ -1385,6 +1385,33 @@ bool semantic_analysis::trivial_for_calls(entity_index c) const
     return true;
 }
 
+/*
+ * [expr.call]/12, [impl.clang]: an object of class type passed for an
+ * ellipsis is conditionally-supported; clang passes one whose copy and move
+ * constructors and destructor are trivial for the purposes of calls and
+ * none deleted (and rejects the call otherwise: "call to deleted
+ * constructor", "cannot pass object of non-trivial type").
+ */
+bool semantic_analysis::passable_through_ellipsis(entity_index c) const
+{
+    const entity &x = entity_table[c];
+    if (!trivial_for_calls(c) || destructor_deleted(c))
+        return false;
+    /* (a defaulted copy or move constructor of a trivial class is no entity:
+       the access it was written with is kept in the class) */
+    if (x.details().defaulted_constructor_access ||
+        x.defaulted_nonconst_copy_constructor)
+        return false;
+    for (entity_index k = x.details().first_constructor; k;
+         k = entity_table[k].details().next_constructor)
+        /* (a private or protected one is accessed from the call's context,
+           which is not decided here: not passed) */
+        if ((entity_table[k].deleted || entity_table[k].access) &&
+            copy_or_move_constructor(c, k))
+            return false;
+    return true;
+}
+
 /* [impl.clang] such a specialization whose subobjects alone would not let
    it be passed as trivial: clang passes it by its members' conventions
    (in memory on x86-64), which code generation does not */

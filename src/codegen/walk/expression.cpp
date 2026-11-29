@@ -4158,6 +4158,7 @@ static codegen_value walk_builtin_emit_t(codegen_context *e, uint32_t n)
     case CC_BUILTIN_CONSTANT_P:
         return codegen_value_constant(
             walk_builtin_constant_p_t<Target>(e, arg[0]));
+    case CC_BUILTIN_EH_RETURN_DATA_REGNO:
     case CC_BUILTIN_EXPECT:
     case CC_BUILTIN_EXPECT_PROB:
     case CC_BUILTIN_ASSUME_ALIGNED:
@@ -4171,6 +4172,15 @@ static codegen_value walk_builtin_emit_t(codegen_context *e, uint32_t n)
         }
         return walk_value_emit_t<Target>(e, arg[0]);
     }
+    case CC_BUILTIN_ASSUME_SEPARATE_STORAGE:
+        /* an optimization hint: the pointers are evaluated, nothing is
+         * emitted for the claim */
+        for (uint32_t i = 0; i < 2; i++) {
+            codegen_value v = walk_value_emit_t<Target>(e, arg[i]);
+
+            walk_value_free_t<Target>(e, &v);
+        }
+        return codegen_value_constant(0);
     case CC_BUILTIN_ASSUME:
     case CC_BUILTIN_IS_CONSTANT_EVALUATED:
         return codegen_value_constant(0);

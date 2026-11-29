@@ -27,6 +27,8 @@ ITANIUM_TERMINAL(underscore, "_")
  *     <unqualified-name> ::= DC <source-name>+ E
  */
 ITANIUM_TERMINAL(N_nested_name, "N")
+/* an explicit object member function (C++23): N H <prefix> <unqualified-name> E */
+ITANIUM_TERMINAL(H_explicit_object, "H")
 ITANIUM_TERMINAL(DC_structured_binding, "DC")
 /*
  * [abi:mangle.abi-tag]:

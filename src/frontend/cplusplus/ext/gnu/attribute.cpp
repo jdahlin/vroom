@@ -437,6 +437,9 @@ static const gnu_attribute_rule gnu_attribute_rules[] = {
        one parameter, a pointer to a type compatible with the variable."
        (below) */
     {"cleanup", gnu_cleanup},
+    /* "init_priority (priority)": the order of the dynamic initialization of
+       namespace-scope objects (the priority is gnu_priority) */
+    {"init_priority", 0},
     /* "aligned (alignment)" (below) */
     {"aligned", gnu_aligned},
     /* "mode (mode)": the size of the type of a typedef or variable by the
@@ -684,6 +687,36 @@ static bool spelling_is_ext_vector_type(const owned_buffer &spelling)
         length -= 4;
     }
     return length == 15 && !memcmp(name, "ext_vector_type", 15);
+}
+
+/* [dcl.spec]/1: an attribute-specifier among the decl-specifiers appertains
+   to the type the specifiers before it determine; clang's
+   [[clang::ext_vector_type(N)]] (libc++'s libc, a partial specialization on
+   T [[clang::ext_vector_type(N)]]) is the standard spelling of
+   __attribute__((ext_vector_type(N))).  is: c is exactly that attribute,
+   whose count is then in g. */
+analysis_result semantic_analysis::clang_ext_vector_attribute(SyntaxElement c,
+                                                              gnu_attributes &g,
+                                                              bool &is)
+{
+    is = false;
+    if (!c.is(syntax_kind::attribute_specifier) || c.size() != 5 ||
+        !c[2].is(syntax_kind::attribute) || c[2].size() != 2 ||
+        !c[2][0].is(syntax_kind::attribute_scoped_token) ||
+        c[2][0].size() != 3 || !c[2][0][0].is_token() ||
+        !c[2][0][2].is_token() ||
+        !c[2][1].is(syntax_kind::attribute_argument_clause) ||
+        c[2][1].size() != 3)
+        return analysis_result::well_formed;
+    owned_buffer ns, name;
+    tokens.spelling(c[2][0][0].token(), ns.get());
+    tokens.spelling(c[2][0][2].token(), name.get());
+    if (ns.size() != 5 || memcmp(ns.data(), "clang", 5) ||
+        !spelling_is_ext_vector_type(name) ||
+        !tokens.files.behavior.has(extension::clang_ext_vector_type))
+        return analysis_result::well_formed;
+    is = true;
+    return clang_ext_vector_count(c.index(), c[2][1][1], g);
 }
 
 /* [ext:clang_availability] the attribute at the token is clang's
@@ -1001,6 +1034,41 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
             g.priority = static_cast<uint32_t>(priority);
             continue;
         }
+        if (!strcmp(rule->name, "init_priority")) {
+            /* [impl.clang] clang knows no [[gnu::init_priority]]: ignored
+               with a warning */
+            if (name_token &&
+                is_operator(tokens[name_token - 1],
+                            preprocessing_op_or_punc::COLON_COLON))
+                continue;
+            /* an integer constant, 0 to 65535 (clang: "'init_priority'
+               attribute requires integer constant between 0 and 65535
+               inclusive"); 0 to 100 are "reserved for internal use" (an
+               error, except in a system header: libc++'s own objects) */
+            uint64_t priority = 0;
+            if (count != 4)
+                return not_supported_because(
+                    at, "ext.gnu",
+                    "an init_priority attribute with an unrecognized "
+                    "argument form");
+            VTRY(r, gnu_integer_argument(at, a[2], priority));
+            if (priority > 65535)
+                return ill_formed(at,
+                                  "an init_priority shall be between 0 and "
+                                  "65535 inclusive",
+                                  "ext.gnu");
+            if (priority < 101 && !in_system_header(name_token))
+                /* (clang's error, a warning under
+                   -Wno-error=init-priority-reserved) */
+                return not_supported_because(
+                    at, "ext.gnu",
+                    "an init_priority below 101 outside a system header");
+            if (!priority)
+                return not_supported_because(at, "ext.gnu",
+                                             "an init_priority of 0");
+            g.priority = static_cast<uint32_t>(priority);
+            continue;
+        }
         if (rule->flag == gnu_cleanup) {
             VTRY(r, gnu_cleanup_function(at, a, count, g));
             continue;
@@ -1059,6 +1127,8 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
                 if (strcmp(rule->name, "type_visibility")) {
                     g.flags &= ~gnu_hidden_visibility;
                     g.flags |= gnu_default_visibility;
+                } else {
+                    g.flags |= gnu_type_visibility_default;
                 }
                 continue;
             }
