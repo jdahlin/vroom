@@ -38,6 +38,12 @@ typedef struct cc_initializer_list {
     bool excess; /* -Wexcess-initializers reported for this list */
     uint32_t
         ubase; /* union expanded from this value (cc_initializer_list_expand), 0: none */
+
+    /* the nrun elements at runs */
+    auto runs_range() const
+    {
+        return vspan(runs, nrun);
+    }
 } cc_initializer_list;
 
 static cc_initializer_list *cc_initializer_list_new(cc *c,

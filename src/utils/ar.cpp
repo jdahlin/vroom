@@ -87,6 +87,12 @@ typedef struct ar_member {
 typedef struct ar_member_list {
     ar_member *members;
     size_t count, capacity;
+
+    /* the count elements at members */
+    auto members_range() const
+    {
+        return vspan(members, count);
+    }
 } ar_member_list;
 
 typedef struct ar_request {

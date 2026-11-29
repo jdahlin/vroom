@@ -55,7 +55,7 @@ typedef struct { /* one symbol-table record and its auxiliary records */
     uint32_t comdat_of; /* the section whose COMDAT symbol this is */
 } CoffEntry;
 
-typedef struct {
+typedef struct CoffOut {
     CoffRelocation *relocations;
     uint32_t relocation_count;
     uint32_t *relocation_first; /* per section */
@@ -75,6 +75,12 @@ typedef struct {
         creation; /* sections in MC's creation order (coff_section_late's last) */
     uint8_t *
         is_comdat_key; /* per ElfSym: a section's COMDAT symbol (in the table even when temporary) */
+
+    /* the entry_count elements at entries */
+    auto entries_range() const
+    {
+        return vspan(entries, entry_count);
+    }
 } CoffOut;
 
 /* ---- the per-object state (objimpl.h) ---- */

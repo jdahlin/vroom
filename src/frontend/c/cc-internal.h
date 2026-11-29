@@ -87,6 +87,16 @@ typedef struct cc_id_list {
     uint32_t *v;
     uint32_t n, cap;
     uint32_t inl[16];
+
+    auto begin() const
+    {
+        return v;
+    }
+
+    auto end() const
+    {
+        return v + n;
+    }
 } cc_id_list;
 
 /* ---------------- builtins ---------------- */

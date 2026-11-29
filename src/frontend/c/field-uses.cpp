@@ -39,6 +39,12 @@ struct cc_field_uses {
         *cont_fld; /* at the end: the record an untagged record is a member of */
     char *out;
     size_t nout, capout;
+
+    /* the nsel elements at sel */
+    auto sel_range() const
+    {
+        return vspan(sel, nsel);
+    }
 };
 
 typedef struct cc_field_uses fu;

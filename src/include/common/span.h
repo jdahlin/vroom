@@ -13,6 +13,8 @@
 #ifndef VCC_COMMON_SPAN_H
 #define VCC_COMMON_SPAN_H
 
+#include <stddef.h>
+
 template <class T> struct vspan_range {
     T *first;
     T *last;
@@ -25,6 +27,21 @@ template <class T> struct vspan_range {
     constexpr T *end() const
     {
         return last;
+    }
+
+    constexpr size_t size() const
+    {
+        return static_cast<size_t>(last - first);
+    }
+
+    constexpr bool empty() const
+    {
+        return first == last;
+    }
+
+    constexpr T &operator[](size_t k) const
+    {
+        return first[k];
     }
 };
 

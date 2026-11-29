@@ -2312,6 +2312,30 @@ class IndexToRange : public MatchFinder::MatchCallback
             edits.add(*sm, CharSourceRange::getTokenRange(u->getSourceRange()),
                       name);
         taken[function].push_back({name, loop->getSourceRange()});
+        report_pair(loop, array, n);
+    }
+
+    // which record's two fields the loop ran over: what an accessor or a
+    // container type would serve (the notes of --dry-run)
+    void report_pair(const ForStmt *loop, const Expr *a, const Expr *n)
+    {
+        auto *ma = dyn_cast<MemberExpr>(a);
+        auto *mn = dyn_cast<MemberExpr>(n);
+        if (!ma || !mn ||
+            id_of(*ctx, ma->getBase()) != id_of(*ctx, mn->getBase()))
+            return;
+        auto *r = dyn_cast<RecordDecl>(ma->getMemberDecl()->getDeclContext());
+        if (!r)
+            return;
+        std::string rname = r->getName().str();
+        if (rname.empty())
+            if (auto *td = r->getTypedefNameForAnonDecl())
+                rname = td->getName().str();
+        if (rname.empty())
+            rname = "(anonymous)";
+        note(*sm, loop->getBeginLoc(),
+             "pair " + rname + " " + ma->getMemberDecl()->getName().str() +
+                 " " + mn->getMemberDecl()->getName().str());
     }
 
   private:

@@ -2,6 +2,7 @@
 #ifndef VCC_CODEGEN_VIR_VECTORIZE_H
 #define VCC_CODEGEN_VIR_VECTORIZE_H
 #include "preir.h"
+#include "common/span.h"
 
 enum {
     VIRBUILD_VECTORIZE_KIND_NONE,
@@ -101,6 +102,18 @@ typedef struct virbuild_vectorize_state {
         fty; /* lanes; a lane's bytes, their log2; its integer and float types */
     uint32_t pos;
     const char *why; /* why not (NULL: so far, yes) */
+
+    /* the loop_block_count elements at loop_blocks */
+    auto loop_blocks_range() const
+    {
+        return vspan(loop_blocks, loop_block_count);
+    }
+
+    /* the nfold elements at fold */
+    auto fold_range() const
+    {
+        return vspan(fold, nfold);
+    }
 } virbuild_vectorize_state;
 
 enum {

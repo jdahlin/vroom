@@ -32,6 +32,7 @@
 #include "common/checked-arithmetic.h"
 #include "elf-definitions.h"
 #include "platform/win/coff-format.h"
+#include "common/span.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -87,7 +88,7 @@ static uint64_t objcopy_value_align_skew(uint64_t v, uint64_t a, uint64_t skew)
 
 /* ---------------- input ---------------- */
 
-typedef struct {
+typedef struct objcopy_elf {
     const uint8_t *file_bytes;
     size_t size;
     const elf_file_header *file_header;
@@ -96,6 +97,12 @@ typedef struct {
     const elf_program_header *program_headers;
     uint32_t program_header_count;
     const char *section_name_table;
+
+    /* the section_header_count elements at section_headers */
+    auto section_headers_range() const
+    {
+        return vspan(section_headers, section_header_count);
+    }
 } objcopy_elf;
 
 /* a table of n entries of sz bytes at off, inside the file and 8-aligned */
