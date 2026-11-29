@@ -2635,7 +2635,9 @@ constness semantic_analysis::base_subobject_place(
     }
     /* [intro.object]/9: an empty base at its object's address, the object
        of a member call that reads none of it (Traits().LanesPerKey()) */
-    if (state.member_call_object && empty_class(base)) {
+    /* (base is the base class subobject's entity: its class is asked) */
+    if (state.member_call_object &&
+        empty_class(type_table[entity_table[base].type.unqualified()].entity)) {
         out = place;
         return constness::constant;
     }
