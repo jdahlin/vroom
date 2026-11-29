@@ -52,6 +52,14 @@ bool semantic_analysis::overrides_function(entity_index e, entity_index g) const
     if (gx.special == special_member::destructor ||
         entity_table[e].special == special_member::destructor)
         return gx.special == entity_table[e].special;
+    /* [class.conv.fct]/1: conversion functions to different types are
+       different functions, though vcc gives them one name */
+    if (gx.conversion_function != entity_table[e].conversion_function)
+        return false;
+    if (gx.conversion_function &&
+        type_table[gx.type.unqualified()].operand !=
+            type_table[entity_table[e].type.unqualified()].operand)
+        return false;
     return gx.name == entity_table[e].name &&
            gx.member_cv == entity_table[e].member_cv &&
            same_parameters(type_table, gx.type.unqualified(),

@@ -195,11 +195,6 @@ semantic_analysis::conversion_function_member(entity_index c, SyntaxRef n,
             return not_supported_because(
                 n, "class.conv.fct",
                 "a conversion function declared typedef or extern");
-        if (s.virtual_)
-            /* [class.virtual]/2: an overrider is the conversion function
-               to the same type, which virtual_member does not tell yet */
-            return not_supported_because(n, "class.conv.fct",
-                                         "a virtual conversion function");
     }
     qualified_type type;
     VTRY(r, conversion_type(id, type));
@@ -827,8 +822,10 @@ semantic_analysis::conversion_function_call(SyntaxRef at, expression_meaning &m,
     owned_array<SyntaxElement> syntax;
     owned_array<expression_meaning> arguments;
     expression_meaning result;
+    /* [class.virtual]/16: no name is written, so the call is not one that
+       explicit qualification keeps from dispatching */
     VTRY_SET(r, call_with(at, callee, x.type, address.node, f, syntax,
-                          arguments, result));
+                          arguments, result, true));
     m = result;
     converted = true;
     return analysis_result::well_formed;

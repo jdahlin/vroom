@@ -1366,7 +1366,6 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
     owned_array<expression_meaning> arguments;
     owned_array<bool> braced;
     bool any_braced = false;
-    bool expanded = false;
     for (size_t i = 0; i < clauses.size(); i++) {
         SyntaxElement a = clauses[i];
         if (a.is(preprocessing_op_or_punc::ELLIPSIS))
@@ -1377,7 +1376,11 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
         if (i < packs.size() && packs[i] != no_expansion) {
             /* [temp.variadic]/5: a pack expansion's element, one of
                list_clauses' */
-            expanded = true;
+            if (a.is(syntax_kind::braced_init_list))
+                return not_supported_because(
+                    n, "over.match.class.deduct",
+                    "class template argument deduction from a pack of "
+                    "braced-init-lists");
             VTRY(one, expansion_expression(a, packs[i], e));
             braced.append(false);
             arguments.append(e);
@@ -1399,11 +1402,6 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
                 "class template argument deduction from a function argument");
         arguments.append(e);
     }
-    /* (the lists passed below are by position) */
-    if (expanded && any_braced)
-        return not_supported_because(n, "over.match.class.deduct",
-                                     "class template argument deduction from "
-                                     "a pack and a braced-init-list");
     implicit_deduction_guides(ct);
     /* [over.match.class.deduct]/1.2, [over.match.best]: a lone argument of
        the template's own specialization selects the copy deduction
