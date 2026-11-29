@@ -915,6 +915,13 @@ bool semantic_analysis::constraint_type_in(entity_index t,
             r = template_type(written, 0, false, named);
             if (r == analysis_result::well_formed)
                 type = qualified_type::make(named, cv_none);
+        } else if (written.is(syntax_kind::simple_type_specifier)) {
+            /* (a functional cast's N::C<args> in a requirement) */
+            type_index named = 0;
+            uint32_t cv = 0;
+            r = qualified_type_name(written, named, cv);
+            if (r == analysis_result::well_formed)
+                type = qualified_type::make(named, cv);
         } else {
             r = type_id(written, type);
         }

@@ -100,8 +100,8 @@ static void virbuild_literal_memcmp_fold(codegen_context *e,
         codegen_symbol_attributes(c, symid)->asmname ||
         e->unit->options->no_builtin)
         return;
-    for (unsigned i = 0; i < CC_DISABLED_BUILTIN_WORDS; i++)
-        if (e->unit->options->disabled_builtins[i])
+    for (auto disabled_builtin : e->unit->options->disabled_builtins)
+        if (disabled_builtin)
             return;
     const ctype *ft = T(c, y->ty);
     if (ft->kind != AST_TYPE_FUNCTION || ft->n != 3 ||
@@ -182,8 +182,8 @@ static const char *virbuild_library_callee(codegen_context *e,
         codegen_symbol_attributes(c, index)->asmname ||
         e->unit->options->no_builtin)
         return NULL;
-    for (unsigned i = 0; i < CC_DISABLED_BUILTIN_WORDS; i++)
-        if (e->unit->options->disabled_builtins[i])
+    for (auto disabled_builtin : e->unit->options->disabled_builtins)
+        if (disabled_builtin)
             return NULL;
     if (CODEGEN_IDENTIFIER_IS(y->name, "strlen"))
         return "strlen";

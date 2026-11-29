@@ -586,7 +586,9 @@ enum class statement_attribute : uint8_t {
     fallthrough,
     code_align,
     assume,
-    musttail
+    musttail,
+    /* clang's always_inline and noinline of the statement's calls */
+    inlining
 };
 
 struct ext_vector_attribute {
@@ -3678,8 +3680,13 @@ class semantic_analysis
            operands depends (cast: the call's node, element: of the
            enclosing expansion) the specialization called */
         entity_index specialization = 0;
+        /* a functional cast of a placeholder for a deduced class type,
+           C(e...): the class template (cast: the postfix-expression's
+           node), which cv <type> names alone */
+        entity_index placeholder = 0;
     };
     owned_array<written_binding> written_bindings;
+    entity_index placeholder_template_named(SyntaxElement x);
     owned_array<enable_if_term> enable_if_terms;
     owned_array<enable_if_condition> enable_if_chains;
     /* (also: bindings of the caller's, which tell the type apart too) */
@@ -8620,6 +8627,7 @@ class semantic_analysis
                                         entity_index f) const;
     /* whether a conversion function template of c may be a candidate of a
        copy-initialization: not declared explicit */
+    bool implicit_conversion_template(entity_index held);
     bool has_implicit_conversion_function_templates(entity_index c);
     /* whether class c or a base class of it declares a conversion
        function ([class.conv.fct]/4: "Conversion functions are
@@ -8630,6 +8638,10 @@ class semantic_analysis
        of its templates deduced for to, may yield an lvalue (true when not
        known) */
     bool conversion_may_yield_lvalue(entity_index c, qualified_type to);
+    /* whether a non-explicit conversion function of class c may yield an
+       rvalue an rvalue reference to `to` binds directly (true when not
+       known) */
+    bool conversion_may_yield_rvalue(entity_index c, qualified_type to);
     /* [basic.type.qualifier]/3: t's cv-qualifiers, an array's being its
        elements' */
     uint32_t qualifiers_of(qualified_type t) const;
@@ -8651,7 +8663,7 @@ class semantic_analysis
                                           bool explicit_counts = false) const;
     /* ... a base class of c does */
     bool base_has_conversion_functions(entity_index c) const;
-    bool converts_to_non_class(entity_index c, bool explicit_counts) const;
+    bool converts_to_non_class(entity_index c, bool explicit_counts);
     bool converts_to_callable(entity_index c) const;
     /* whether class c may bind to a non-const lvalue reference to a non-class
        type: a conversion function returning an lvalue reference

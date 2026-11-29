@@ -54,9 +54,9 @@ vir_context *vir_context_get(void)
     c->ctab = (struct vir_cent *)(vreserve(
         ((size_t)1 << VIR_CONSTANT_TABLE_BITS) * sizeof(*c->ctab),
         MAP_NORESERVE, "vir: constants"));
-    for (int i = 0; i < 12; i++)
-        c->bs[i] = (uint32_t *)(vreserve((size_t)VIR_MAX_BLK * 4, MAP_NORESERVE,
-                                         "vir: block scratch"));
+    for (auto &b : c->bs)
+        b = (uint32_t *)(vreserve((size_t)VIR_MAX_BLK * 4, MAP_NORESERVE,
+                                  "vir: block scratch"));
     c->sc = (uint32_t *)(vreserve((size_t)VIR_MAX_EXTRA * 4, MAP_NORESERVE,
                                   "vir: successors"));
     vir_context_thread = c;

@@ -35,10 +35,9 @@ const vir_pass_info *vir_pass_list(uint32_t *n)
 
 const vir_pass_info *vir_pass_find(const char *name, size_t n)
 {
-    for (uint32_t i = 0; i < VIR_NPASS; i++)
-        if (strlen(vir_passes[i].name) == n &&
-            !memcmp(vir_passes[i].name, name, n))
-            return &vir_passes[i];
+    for (const auto &pass : vir_passes)
+        if (strlen(pass.name) == n && !memcmp(pass.name, name, n))
+            return &pass;
     return NULL;
 }
 

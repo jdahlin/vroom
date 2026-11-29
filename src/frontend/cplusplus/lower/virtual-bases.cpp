@@ -600,11 +600,11 @@ bool c_lowering::complete_variants()
 {
     for (bool again = true; again;) {
         again = false;
-        for (uint32_t i = 0; i < inline_structors.size(); i++) {
-            entity_index e = inline_structors[i];
+        for (auto &inline_structor : inline_structors) {
+            entity_index e = inline_structor;
             if (!e || !complete_symbols[e])
                 continue;
-            inline_structors[i] = 0;
+            inline_structor = 0;
             again = true;
             if (!complete_variant(e))
                 return false;

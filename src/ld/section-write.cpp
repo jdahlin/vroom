@@ -31,9 +31,9 @@ VPRIV void ld_input_section_write(void *arg, size_t j)
     case LD_SECTION_KIND_MERGE: {
         ld_merge_section *mg =
             &ctx->inputs.merge_sections.v[is->auxiliary_index];
-        for (int s = 0; s < 32; s++)
-            for (uint32_t k = 0; k < mg->unique_pieces[s].n; k++) {
-                uint64_t u = mg->unique_pieces[s].v[k];
+        for (auto &unique_piece : mg->unique_pieces)
+            for (uint32_t k = 0; k < unique_piece.n; k++) {
+                uint64_t u = unique_piece.v[k];
                 ld_merge_input *m = &ctx->inputs.merge_inputs.v[u >> 32];
                 uint32_t p = (uint32_t)u;
                 memcpy(dst + m->output_offsets[p],

@@ -398,9 +398,8 @@ int vccd_diagnostics_query(const char *what, int fd, int errfd)
         return 1;
     }
     VLOCK_AS(dg, vccd_diagnostics_lock);
-    for (unsigned b = 0; b < VCCD_DIAGNOSTICS_BUCKETS; b++)
-        for (vccd_diagnostics_unit *t = vccd_diagnostics_unit_buckets[b]; t;
-             t = t->next) {
+    for (vccd_diagnostics_unit *head : vccd_diagnostics_unit_buckets)
+        for (vccd_diagnostics_unit *t = head; t; t = t->next) {
             if (n == c)
                 all = (vccd_diagnostics_unit **)(vccd_diagnostics_realloc(
                     all, (c = c ? 2 * c : 64) * sizeof(*all)));

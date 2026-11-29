@@ -385,4 +385,18 @@ VPRIV uint32_t x64_eh_site_new(walk_state *W);
 VPRIV bool x64_eh_wanted(codegen_context *e);
 VPRIV void x64_eh_table(codegen_context *e, tbuf *b, uint32_t s);
 
+/* the registers' names by size (print.cpp and the VIR lowering print them) */
+inline constexpr const char *const x64_register_names_64[] = {
+    "rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi", "r8",
+    "r9",  "r10", "r11", "r12", "r13", "r14", "r15", "rip"};
+inline constexpr const char *const x64_register_names_32[] = {
+    "eax", "ecx", "edx",  "ebx",  "esp",  "ebp",  "esi",  "edi",
+    "r8d", "r9d", "r10d", "r11d", "r12d", "r13d", "r14d", "r15d"};
+inline constexpr const char *const x64_register_names_16[] = {
+    "ax",  "cx",  "dx",   "bx",   "sp",   "bp",   "si",   "di",
+    "r8w", "r9w", "r10w", "r11w", "r12w", "r13w", "r14w", "r15w"};
+inline constexpr const char *const x64_register_names_8[] = {
+    "al",  "cl",  "dl",   "bl",   "spl",  "bpl",  "sil",  "dil",
+    "r8b", "r9b", "r10b", "r11b", "r12b", "r13b", "r14b", "r15b"};
+
 #endif

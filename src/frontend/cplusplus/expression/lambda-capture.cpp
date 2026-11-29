@@ -707,8 +707,7 @@ analysis_result semantic_analysis::resolve_pending_uses(lambda_context &l)
     size_t depth = lambdas.size();
     size_t keep = 0;
     analysis_result result = analysis_result::well_formed;
-    for (size_t i = 0; i < pending_uses.size(); i++) {
-        pending_use u = pending_uses[i];
+    for (auto u : pending_uses) {
         if (u.lambda_depth != depth) {
             pending_uses[keep++] = u;
             continue;

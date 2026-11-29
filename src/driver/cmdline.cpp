@@ -22,10 +22,10 @@ static bool driver_input_is_source(const char *a)
                                       ".C",   ".hpp", ".hh", ".hxx", ".ii"};
     size_t l = strlen(a);
 
-    for (size_t i = 0; i < sizeof sfx / sizeof *sfx; i++) {
-        size_t n = strlen(sfx[i]);
+    for (auto entry : sfx) {
+        size_t n = strlen(entry);
 
-        if (l > n && !strcmp(a + l - n, sfx[i]))
+        if (l > n && !strcmp(a + l - n, entry))
             return true;
     }
     return false;
@@ -61,8 +61,8 @@ static bool driver_cxx_argument(const char *a)
                                         "-fno-dollars-in-identifiers",
                                         "-fno-operator-names"};
 
-    for (size_t i = 0; i < sizeof exact / sizeof *exact; i++)
-        if (!strcmp(a, exact[i]))
+    for (auto entry : exact)
+        if (!strcmp(a, entry))
             return true;
     return (a[0] == '-' && a[1] == 'W' && a[2] && a[3] != ',') ||
            !strncmp(a, "-fcxx-", 6);
@@ -459,11 +459,11 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(struct driver_job *job,
                 "-mindirect-branch-register",
             };
 
-            for (size_t k = 0; k < sizeof gcconly / sizeof *gcconly; k++) {
-                size_t n = strlen(gcconly[k]);
+            for (auto entry : gcconly) {
+                size_t n = strlen(entry);
 
-                if (!strncmp(a, gcconly[k], n) &&
-                    (!a[n] || a[n] == '=' || gcconly[k][n - 1] == '=')) {
+                if (!strncmp(a, entry, n) &&
+                    (!a[n] || a[n] == '=' || entry[n - 1] == '=')) {
                     dprintf(job->errfd,
                             "clang: error: unknown argument: '%s'\n", a);
                     job->status = 1;
@@ -895,9 +895,9 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(struct driver_job *job,
                                                       ".c++", ".C",   ".hpp",
                                                       ".hh",  ".hxx", ".ii"};
 
-                for (size_t k = 0; k < sizeof cxx_sfx / sizeof *cxx_sfx; k++)
-                    if (l > strlen(cxx_sfx[k]) &&
-                        !strcmp(a + l - strlen(cxx_sfx[k]), cxx_sfx[k]))
+                for (auto entry : cxx_sfx)
+                    if (l > strlen(entry) &&
+                        !strcmp(a + l - strlen(entry), entry))
                         job->cxx = job->cxx > 0 ? job->cxx : -1;
             }
         }
@@ -913,10 +913,9 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(struct driver_job *job,
             ".cpp", ".cc", ".cxx", ".c++", ".C", ".hpp", ".hh", ".hxx", ".ii"};
         int is_cxx = 0;
 
-        for (size_t k = 0; k < sizeof cxx_sfx / sizeof *cxx_sfx; k++)
-            is_cxx |=
-                l > strlen(cxx_sfx[k]) &&
-                !strcmp(job->main_file + l - strlen(cxx_sfx[k]), cxx_sfx[k]);
+        for (auto entry : cxx_sfx)
+            is_cxx |= l > strlen(entry) &&
+                      !strcmp(job->main_file + l - strlen(entry), entry);
         if (!is_cxx)
             job->cxx =
                 0; /* clang: -std=c++20 on a .c file is an error; vcc lexes C */

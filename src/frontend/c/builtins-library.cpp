@@ -1,5 +1,6 @@
 /* vcc front end: builtins that are a library call in disguise (strncmp, narrowed and fast math, fabs/copysign); see builtin-table.c for where a builtin's other facts live */
 #include "cc-internal.h"
+#include "frontend/c/ast-builder.h"
 
 /* A zero bound reads neither string, but all argument expressions still run. */
 CC_PRIVATE uint32_t cc_builtin_strncmp_zero_fold(cc *c, const cc_id_list *args,

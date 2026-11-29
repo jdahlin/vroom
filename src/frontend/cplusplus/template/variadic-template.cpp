@@ -428,8 +428,8 @@ analysis_result semantic_analysis::parameter_pack_expansion(
     uint32_t count = before;
     if (in_after)
         count = after;
-    /* a pack not last that is empty ([temp.arg.explicit]/4) leaves no
-       parameter wherever it is */
+    /* [temp.deduct.type]/5.7: a pack before the last parameter is not
+       deduced; empty, it declares no parameter wherever it is */
     if ((!last && count) || (in_before && in_after && before != after))
         return not_supported_because(
             d, "temp.variadic",

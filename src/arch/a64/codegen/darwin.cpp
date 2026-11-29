@@ -165,10 +165,10 @@ VPRIV void a64_darwin_text_translate(tbuf *o, const char *t, size_t tn)
             vtext_char_append(o, '\n');
             goto next;
         }
-        for (size_t i = 0; i < sizeof(dirs) / sizeof(dirs[0]); i++)
-            if (a64_darwin_text_starts_with(p, le, dirs[i].from)) {
-                vtext_string_append(o, dirs[i].to);
-                p += strlen(dirs[i].from);
+        for (auto dir : dirs)
+            if (a64_darwin_text_starts_with(p, le, dir.from)) {
+                vtext_string_append(o, dir.to);
+                p += strlen(dir.from);
                 break;
             }
         {
