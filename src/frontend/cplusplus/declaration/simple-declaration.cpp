@@ -2394,6 +2394,7 @@ analysis_result semantic_analysis::declare_with_initializer(
             (m.qualifier || x.first_declaration != x.last_declaration))
             return thread_local_mismatch(declaration);
         x.c11_thread_local = true;
+        x.cxx_thread_local |= s.cxx_thread_local;
     }
     if (r == analysis_result::well_formed && !s.c11_thread_local &&
         kind == entity_kind::variable && declared_entity &&

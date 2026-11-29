@@ -172,6 +172,29 @@ class c_lowering
     owned_array<prioritized_initializer> prioritized_initializers;
     bool global_initializer(entity_index e, bool only_destroy);
     bool dynamic_initialization();
+    /* [basic.stc.thread]: a thread_local variable of namespace
+       or class scope that code may have to initialize is reached through
+       its thread wrapper _ZTW, which runs its initialization function
+       _ZTH first (static-storage.cpp) */
+    struct thread_symbols {
+        entity_index variable;
+        uint32_t wrapper, init;
+    };
+    owned_array<thread_symbols> thread_variables;
+    /* __tls_init and the calls it makes: the ordered ones' initializers
+       ([basic.start.dynamic]/7) */
+    uint32_t tls_init = 0;
+    owned_array<uint32_t> tls_calls;
+    bool needs_thread_wrapper(entity_index e) const;
+    size_t thread_entry(entity_index e, token_index at);
+    uint32_t thread_wrapper(entity_index e, token_index at);
+    uint32_t thread_symbol(entity_index e, const char *prefix,
+                           ast_qualified_type f, token_index at);
+    uint32_t call_void(uint32_t f);
+    uint32_t guarded_by_thread(uint32_t guard,
+                               const owned_array<uint32_t> &calls);
+    bool thread_initializer(entity_index e);
+    void thread_initialization();
     /* [basic.start.term], [abi:guards]: the run time's functions and
        __dso_handle, 0 until declared */
     uint32_t memset_function = 0;

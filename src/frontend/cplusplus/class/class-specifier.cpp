@@ -3043,6 +3043,7 @@ analysis_result semantic_analysis::member_declarator(
         /* [basic.stc.thread]: one object per thread; [dcl.constinit]/1:
            the definition outside the class is checked too */
         entity_table[e].c11_thread_local = s.c11_thread_local;
+        entity_table[e].cxx_thread_local = s.cxx_thread_local;
         entity_table[e].constinit_ = s.constinit_;
         entity_table[e].set(&entity_details::alignment,
                             static_cast<uint32_t>(m.aligned));

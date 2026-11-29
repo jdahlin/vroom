@@ -1130,6 +1130,9 @@ struct entity {
     /* a variable: [ext:clang_c11_thread_local] declared _Thread_local, of
        thread storage duration ([basic.stc.thread]) with C11's rules */
     bool c11_thread_local : 1 = false;
+    /* ... declared thread_local, whose initialization may be dynamic
+       ([basic.stc.thread]), not _Thread_local or __thread */
+    bool cxx_thread_local : 1 = false;
     /* a variable: [dcl.constinit]/1 declared constinit (by any of its
        declarations) */
     bool constinit_ : 1 = false;

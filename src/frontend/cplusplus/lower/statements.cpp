@@ -279,9 +279,10 @@ bool c_lowering::static_lvalue(uint32_t n) const
         const entity &e = analysis.entity_table[x.entity_a()];
         if (is_reference(e.type))
             return false;
+        /* (a thread's object has no address the linker resolves) */
         return e.kind == entity_kind::function ||
                (e.kind == entity_kind::variable && !e.automatic &&
-                !e.nonstatic_member);
+                !e.nonstatic_member && !e.c11_thread_local);
     }
     case semantic_kind::member:
         return static_lvalue(x.a);
@@ -422,6 +423,17 @@ bool c_lowering::needs_run_time(uint32_t n) const
         break;
     default:
         break;
+    }
+    if (x.kind == semantic_kind::address ||
+        x.kind == semantic_kind::bind_reference) {
+        /* [basic.stc.thread]: a thread's object (or a member of it) has its
+           address at run time */
+        uint32_t object = x.a;
+        while (node(object).kind == semantic_kind::member)
+            object = node(object).a;
+        if (node(object).kind == semantic_kind::entity &&
+            analysis.entity_table[node(object).entity_a()].c11_thread_local)
+            return true;
     }
     if (x.kind == semantic_kind::entity || x.kind == semantic_kind::member ||
         x.kind == semantic_kind::member_pointer)
