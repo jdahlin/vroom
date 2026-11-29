@@ -310,10 +310,59 @@ analysis_result semantic_analysis::range_call(SyntaxRef n, token_index at,
         owned_array<qualified_type> types;
         types.append(range.type);
         owned_array<entity_index> found;
-        if (!argument_dependent_lookup(name, types, found))
+        owned_array<entity_index> templates;
+        if (!argument_dependent_lookup(name, types, found, 0, &templates))
             return not_supported_because(
                 n, "basic.lookup.argdep",
                 "begin or end with unknown argument-dependent lookup");
+        arguments.append(SyntaxElement());
+        early.append(range);
+        if (!templates.empty()) {
+            /* [temp.over]/1: the function templates' specializations are
+               candidates beside the functions found */
+            owned_array<template_ref> group;
+            for (entity_index held : templates) {
+                owned_array<template_ref> one;
+                function_template_overloads(held, one);
+                for (template_ref t : one)
+                    if (!function_templates[t].hidden_friend)
+                        group.append(t);
+            }
+            owned_array<entity_index> functions;
+            for (entity_index e : found)
+                overload_set(e, functions);
+            for (entity_index held : templates)
+                inline_set_functions(held, functions);
+            owned_array<overload_candidate> candidates;
+            owned_array<uint32_t> first_arguments;
+            owned_array<template_argument> all;
+            function_candidates(functions, false, candidates, &first_arguments);
+            VTRY(added, template_candidates(n, group, early.data(), 1,
+                                            candidates, &first_arguments, &all,
+                                            nullptr, 0, nullptr, nullptr));
+            if (candidates.empty())
+                return not_supported_because(
+                    n, "temp.over",
+                    "a begin or end call where deduction left no candidate");
+            size_t best = 0;
+            VTRY_SET(r, best_viable_function(n, candidates, nullptr, early,
+                                             best, nullptr, true, nullptr));
+            entity_index selected = candidates[best].function;
+            if (candidates[best].template_index) {
+                const function_template ft =
+                    function_templates[candidates[best].template_index];
+                VTRY_SET(r,
+                         instantiate(n, ft.entity, &all[first_arguments[best]],
+                                     ft.parameter_count, selected));
+            }
+            f = expression_meaning();
+            overloaded_callee = at;
+            r = named_entity(at, selected, f, false);
+            overloaded_callee = 0;
+            if (r != analysis_result::well_formed)
+                return r;
+            return call_with(n, f, f.type, 0, 0, arguments, early, m);
+        }
         for (entity_index e : found)
             overload_set(e, set);
         if (set.empty())
@@ -322,8 +371,6 @@ analysis_result semantic_analysis::range_call(SyntaxRef n, token_index at,
                               "end(range), where begin and end are looked up "
                               "in the associated namespaces",
                               "stmt.ranged");
-        arguments.append(SyntaxElement());
-        early.append(range);
         f = expression_meaning();
         overloaded_callee = at;
         r = named_entity(at, set[0], f, false);

@@ -6094,13 +6094,19 @@ condition_answer semantic_analysis::condition_with_arguments(
     reset_evaluation_trace();
     owned_array<constant_value> values;
     owned_array<uint8_t> known;
+    owned_array<uint8_t> not_constant;
     for (size_t i = 0; i < parameter_count; i++) {
         constant_value value;
         /* (an argument that is not constant is a parameter whose value the
            condition may not need: a read of it is not decided) */
-        known.append(parameters[i] &&
-                     evaluate_node(state, arguments[i], value) ==
-                         constness::constant);
+        constness argument = constness::unknown;
+        if (parameters[i])
+            argument = evaluate_node(state, arguments[i], value);
+        known.append(argument == constness::constant);
+        /* [ext:gnu_attributes] a condition that cannot be constant
+           evaluated with the call's arguments is not met: reading an
+           argument that is not constant is */
+        not_constant.append(argument == constness::not_constant);
         values.append(value);
     }
     uint32_t frame = state.frames + 1;
@@ -6112,6 +6118,7 @@ condition_answer semantic_analysis::condition_with_arguments(
         o.entity = parameters[i];
         o.frame = frame;
         o.opaque = !known[i];
+        o.outside = not_constant[i] != 0;
         append_object(state, o);
     }
     state.frames = frame;

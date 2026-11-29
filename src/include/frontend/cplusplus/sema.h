@@ -3181,6 +3181,9 @@ class semantic_analysis
        names analysis did not follow, or in no scope */
     void name_lookup_detail(token_index t, const lookup_result &found);
     bool constexpr_member_redeclaration(const declarator_meaning &m) const;
+    /* a constexpr declaration of a static data member whose in-class
+       declaration has its initializer: it needs none of its own */
+    bool member_initialized_in_class(const declarator_meaning &m) const;
     void template_name_detail(token_index t, const lookup_result &found,
                               entity_index named);
     void name_held_detail(token_index t, held_cause by);
@@ -7527,6 +7530,12 @@ class semantic_analysis
                                   const owned_array<SyntaxElement> &arguments,
                                   owned_array<expression_meaning> &early,
                                   expression_meaning &f);
+    /* [temp.arg.explicit]: the written template arguments of ft */
+    analysis_result
+    explicit_function_arguments(SyntaxElement id, template_ref ft,
+                                const owned_array<SyntaxElement> &written,
+                                const owned_array<bool> &expansion,
+                                owned_array<template_argument> &specified);
     /* a callee that names a function template: f, f<A...>, N::f or
        N::f<A...>; its name, the template (plus one, 0 if the callee is no
        template's name) and the template-arguments given */
