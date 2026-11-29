@@ -1288,6 +1288,12 @@ bool semantic_analysis::argument_deduces_nothing(const template_argument &a,
     if (!a.template_entity)
         return true;
     entity_kind written = entity_table[a.template_entity].kind;
+    /* (an expansion of a type-id pattern, A<T<Args>...>, deduces) */
+    if (written == entity_kind::dependent_written &&
+        SyntaxRef(node_index(static_cast<uint32_t>(
+                      entity_table[a.template_entity].value)))
+            .is(syntax_kind::type_id))
+        return false;
     if (written != entity_kind::dependent_value &&
         written != entity_kind::dependent_written)
         return false;

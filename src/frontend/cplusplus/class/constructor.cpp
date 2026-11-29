@@ -2783,7 +2783,7 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
         }
         if (all_dims_known)
             continue;
-        /* [ext:gnu_flexible_array], [ext:gnu_zero_length_array] the
+        /* a flexible array member, [ext:gnu_zero_length_array]: the
            elements of a
            flexible or zero-length array are neither constructed nor
            destroyed (clang's error for a class whose destruction runs

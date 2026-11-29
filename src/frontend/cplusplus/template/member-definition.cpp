@@ -131,6 +131,57 @@ SyntaxRef semantic_analysis::out_of_class_nested(SyntaxRef definition,
     return nested.index();
 }
 
+void semantic_analysis::enum_head_text(token_index name,
+                                       owned_buffer &out) const
+{
+    token_index key = name;
+    while (key.index() &&
+           syntax_parser.keyword_of(tokens[key]) != standard_keyword::enum_)
+        key = token_index{key.index() - 1};
+    standard_keyword scope = syntax_parser.keyword_of(tokens[key + 1]);
+    if (scope == standard_keyword::class_ || scope == standard_keyword::struct_)
+        vbuffer_string_append(out.get(), "scoped");
+    for (token_index t = name + 1;; t++) {
+        if (tokens[t].kind == token_kind::end_of_file)
+            break;
+        if (tokens[t].kind == token_kind::operator_or_punctuator) {
+            preprocessing_op_or_punc op =
+                preprocessing_op_or_punc_primary(tokens[t].op_or_punc);
+            if (op == preprocessing_op_or_punc::LEFT_BRACE ||
+                op == preprocessing_op_or_punc::SEMICOLON)
+                break;
+        }
+        vbuffer_string_append(out.get(), " ");
+        tokens.spelling(t, out.get());
+    }
+}
+
+/* [dcl.enum]/3, [temp.mem.enum]/1: a definition's enum-key and enum-base
+   are its declaration's (here: written the same) */
+bool semantic_analysis::declares_member_enum(SyntaxRef class_definition,
+                                             token_index name) const
+{
+    owned_buffer defined;
+    enum_head_text(name, defined);
+    for (token_index t = class_definition.first_token();
+         t < class_definition.end_token(); t++) {
+        if (tokens[t].kind != token_kind::identifier ||
+            tokens.identifier(t) != tokens.identifier(name))
+            continue;
+        standard_keyword before = syntax_parser.keyword_of(tokens[t - 1]);
+        if (before == standard_keyword::class_ ||
+            before == standard_keyword::struct_)
+            before = syntax_parser.keyword_of(tokens[t - 2]);
+        if (before != standard_keyword::enum_)
+            continue;
+        owned_buffer declared;
+        enum_head_text(t, declared);
+        return declared.size() == defined.size() &&
+               !memcmp(declared.data(), defined.data(), declared.size());
+    }
+    return false;
+}
+
 /* a function-definition of a member of a member class of a class template
    (X<T>::Y::f) that has a default argument ([dcl.fct.default]/6: "default
    arguments ... shall not be specified in the definition of a member
@@ -400,6 +451,11 @@ analysis_result semantic_analysis::member_definition_of_template(
         return not_supported_because(
             n, "basic.lookup.qual",
             "renamed class template parameters used in a member definition");
+    if (enum_nested && !declares_member_enum(of.definition, enum_name))
+        return not_supported_because(
+            n, "dcl.enum",
+            "a member enumeration defined with another enum-key or "
+            "enum-base than declared");
     if (!variable && !inner && of.definition.is(syntax_kind::class_specifier)) {
         /* [temp.mem]/1: "A member template of a class template that is
            defined outside of its class template definition shall be

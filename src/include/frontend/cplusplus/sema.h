@@ -7197,6 +7197,13 @@ class semantic_analysis
         uint32_t outer_record = 0, outer_instantiation = 0;
     };
     owned_array<template_member_definition> template_member_definitions;
+    /* the enum-key and enum-base of the enum-head whose name is the token
+       name, as text */
+    void enum_head_text(token_index name, owned_buffer &out) const;
+    /* whether class_definition declares an enumeration of the enum-key and
+       enum-base the definition naming it at the token name writes */
+    bool declares_member_enum(SyntaxRef class_definition,
+                              token_index name) const;
     SyntaxRef out_of_class_member_class_function(SyntaxRef definition) const;
     bool member_class_function_unjudged(const SyntaxTail &parts) const;
     bool parameter_names_after_declarator(SyntaxRef definition,

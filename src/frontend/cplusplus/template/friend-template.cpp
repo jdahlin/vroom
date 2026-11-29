@@ -783,6 +783,14 @@ analysis_result semantic_analysis::friend_function_template(
                         "another scope");
                 entity_index held =
                     entity_table.find(target, tokens.identifier(m.id));
+                /* [namespace.udecl]/11 (clang: "cannot befriend target
+                   of using declaration") */
+                if (in_namespace && entity_table.bound_by_using(
+                                        target, tokens.identifier(m.id)))
+                    return not_supported_because(
+                        n, "temp.friend",
+                        "a friend template named through a "
+                        "using-declaration");
                 if (held && !in_namespace)
                     held = member_templates_of(held);
                 if (!held)

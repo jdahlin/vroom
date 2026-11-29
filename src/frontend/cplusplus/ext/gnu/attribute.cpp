@@ -500,8 +500,8 @@ static const gnu_attribute_rule gnu_attribute_rules[] = {
     {"format_arg", 0},
     {"alloc_size", 0},
     {"alloc_align", 0},
-    /* assume_aligned(alignment, offset), a hint about a returned pointer
-       vcc does not use; tls_model("..."), a choice among access sequences
+    /* assume_aligned(alignment), a hint about a returned pointer vcc does
+       not use (below); tls_model("..."), a choice among access sequences
        for a thread-local variable, of which vcc keeps its own (V8's
        cppgc allocation functions and g_current_isolate_) */
     {"assume_aligned", 0},
@@ -942,6 +942,21 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
                     "an enable_if condition that is not constant true");
             VTRY_SET(r, enable_if_condition_added(condition, g.enable_if));
             g.flags |= gnu_enable_if;
+            continue;
+        }
+        if (!strcmp(rule->name, "assume_aligned")) {
+            /* clang checks the alignment (a power of two), also per
+               specialization: only the one-argument form with a constant
+               is accepted */
+            uint64_t assumed = 0;
+            if (count == 4) {
+                VTRY(r, gnu_integer_argument(at, a[2], assumed));
+            }
+            if (!assumed || (assumed & (assumed - 1)))
+                return not_supported_because(
+                    at, "ext.gnu",
+                    "an assume_aligned attribute that is not one constant "
+                    "power of two");
             continue;
         }
         if (rule->flag == gnu_aligned) {
