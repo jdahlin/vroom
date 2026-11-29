@@ -1085,6 +1085,15 @@ analysis_result semantic_analysis::best_viable_function(
         return not_supported_because(
             at, "temp.func.order",
             "a best function that depends on an unknown partial ordering");
+    /* [conv.ptr]/3: a base class that is
+       ambiguous makes the selected function's call ill-formed, though the
+       conversion ranked as any other ([over.best.ics]/6) */
+    for (size_t i = 0; i < width; i++)
+        if (ics[w * width + i].ambiguous_base)
+            return ill_formed(at,
+                              "a function that converts to an ambiguous base "
+                              "class is selected as the best viable function",
+                              "conv.ptr");
     /* [over.best.ics]/10: "If a function that uses the ambiguous conversion
        sequence is selected as the best viable function, the call will be
        ill-formed" */

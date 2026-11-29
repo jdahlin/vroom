@@ -8157,6 +8157,8 @@ class semantic_analysis
         bool user_defined_if_viable = false;
         /* [over.best.ics]/10: an ambiguous conversion sequence */
         bool ambiguous = false;
+        /* a derived-to-base conversion whose base class is ambiguous */
+        bool ambiguous_base = false;
         /* the type converted to: the parameter's, or the type a
            reference refers to */
         qualified_type target;
