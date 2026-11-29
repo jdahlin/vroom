@@ -710,6 +710,11 @@ analysis_result semantic_analysis::define_template_member(uint32_t member,
     declaration_access = 0;
     instantiating = 0;
     class_instantiating = 0;
+    /* [class.access]/6: the whole definition, its return type and
+       qualified declarator-id too, has the access of the class whose member
+       it defines (declarator_access_class does not follow a
+       simple-template-id) */
+    scoped_value<entity_index> member_access(access_class, x.specialization);
     analysis_result r = analysis_result::well_formed;
     if (member_variable_template) {
         /* [temp.static]/1: the member variable template of this
