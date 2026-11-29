@@ -740,12 +740,19 @@ analysis_result semantic_analysis::address_parameter(token_index t,
         m.evaluation = constness::unknown;
         return analysis_result::well_formed;
     }
-    /* (an array argument's pointer is to its first element) */
-    if (declared.kind == type_kind::array && record.operand != object) {
+    /* (an array argument's pointer is to its first element, unless the
+       parameter points to the array) */
+    if (declared.kind == type_kind::array && !similar(record.operand, object)) {
         VTRY(r, operand_value(current_declaration, m));
-        return analysis_result::well_formed;
+    } else {
+        address_of_glvalue(t, m);
     }
-    address_of_glvalue(t, m);
+    /* [temp.arg.nontype]/2: the argument converted to the parameter's type
+       ([conv.qual], [conv.fctptr]) */
+    if (m.type.unqualified() != to.unqualified()) {
+        m.type = qualified_type::make(to.unqualified(), cv_none);
+        converted(m, conversion_kind::qualification_cast);
+    }
     return analysis_result::well_formed;
 }
 

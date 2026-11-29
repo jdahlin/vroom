@@ -501,7 +501,7 @@ analysis_result semantic_analysis::validate_template_parameters(
                     p, "temp.arg.template",
                     "a template template parameter pack whose head has a "
                     "non-type parameter of a named type");
-            if (!template_parameter_form(inner[k], y) || y.has_declarator ||
+            if (!template_parameter_form(inner[k], y) ||
                 (y.pack && k + 1 != inner.size()))
                 return not_supported_because(
                     p, "temp.arg.template",

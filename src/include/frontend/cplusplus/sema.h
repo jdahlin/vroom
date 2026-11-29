@@ -6997,6 +6997,7 @@ class semantic_analysis
     uint32_t own_type_parameter_position(qualified_type t, entity_index scope,
                                          uint32_t first) const;
     bool address_parameter_type(qualified_type t) const;
+    entity_kind value_argument_entity_kind(qualified_type t) const;
     analysis_result member_pointer_argument(SyntaxRef at, qualified_type to,
                                             SyntaxElement written,
                                             template_argument &out);

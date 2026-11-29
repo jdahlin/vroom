@@ -553,27 +553,41 @@ bool itanium_mangler::template_arg_of(entity_index c, uint32_t i,
            argument, [conv.array]): the address of the subobject, X ad so
            <element type> L _Z <encoding> E E E ([abi:expressions]' sub-object
            expression, offset 0 left out) */
-        const struct type &object = record(analysis.entity_table[named].type);
-        const struct type &parameter_type =
-            record(analysis.specialization_argument(c, i, element));
+        qualified_type object_type = analysis.entity_table[named].type;
+        const struct type &object = record(object_type);
+        qualified_type argument_type =
+            analysis.specialization_argument(c, i, element);
+        const struct type &parameter_type = record(argument_type);
         bool element_of =
             !reference && object.kind == type_kind::array &&
             parameter_type.kind == type_kind::pointer &&
             record(parameter_type.operand).kind != type_kind::array;
-        if (!reference) {
+        /* [impl.clang] a function template's argument converted to its
+           parameter's type ([conv.qual], [conv.fctptr]): the conversion,
+           X cv <type> <expression> E; a class template's is written
+           without it */
+        bool converted = !element_of && parameter_type.operand != object_type &&
+                         analysis.entity_table[c].kind == entity_kind::function;
+        if (converted) {
             enc.write(terminal::X_template_arg_expression);
-            enc.write(itanium_operator::ad_address_of);
+            enc.write(terminal::cv_cast);
+            if (!type(argument_type))
+                return false;
+        } else if (!reference) {
+            enc.write(terminal::X_template_arg_expression);
         }
+        if (!reference)
+            enc.write(itanium_operator::ad_address_of);
         if (element_of) {
             enc.write(terminal::so_subobject);
-            if (!type(object.operand))
+            if (!type(parameter_type.operand))
                 return false;
         }
         if (!expr_primary_external(named))
             return false;
         if (element_of)
             enc.write(terminal::E_end);
-        if (!reference)
+        if (converted || !reference)
             enc.write(terminal::E_end);
         return true;
     }

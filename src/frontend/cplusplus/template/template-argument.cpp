@@ -31,13 +31,10 @@ bool semantic_analysis::structural_parameter_type(qualified_type t) const
         return true;
     if (r.kind == type_kind::class_type)
         return structural_class(r.entity);
-    if (r.kind != type_kind::pointer && r.kind != type_kind::lvalue_reference)
-        return false;
-    const struct type &to = type_table[r.operand.unqualified()];
-    return to.kind == type_kind::function ||
-           to.kind == type_kind::fundamental || to.kind == type_kind::pointer ||
-           to.kind == type_kind::enumeration ||
-           to.kind == type_kind::class_type;
+    /* [temp.param]/6: "a structural type is ... an lvalue reference type"
+       or a scalar type: a pointer or an lvalue reference to any type */
+    return r.kind == type_kind::pointer ||
+           r.kind == type_kind::lvalue_reference;
 }
 
 /* [temp.param]/6: why a non-type template-parameter is not one this
@@ -60,19 +57,6 @@ semantic_analysis::parameter_refusal_reason(qualified_type t,
     if (sp.gnu_flags & ~gnu_default_visibility)
         return "parameter has a GNU decl-specifier";
     const struct type &r = type_table[t.unqualified()];
-    if (r.kind == type_kind::pointer || r.kind == type_kind::lvalue_reference) {
-        type_kind to = type_table[r.operand.unqualified()].kind;
-        if (r.kind == type_kind::lvalue_reference) {
-            if (to == type_kind::array)
-                return "parameter type reference to array";
-            if (to == type_kind::pointer_to_member)
-                return "parameter type reference to pointer to member";
-            return "parameter type reference to other";
-        }
-        if (to == type_kind::array)
-            return "parameter type pointer to array";
-        return "parameter type pointer to other";
-    }
     if (is_floating(t))
         return "parameter type floating-point";
     switch (r.kind) {
@@ -128,6 +112,21 @@ semantic_analysis::template_name_of_argument(const template_argument &a) const
     return 0;
 }
 
+/* the kind of the entity a non-type argument of type t, not of class type,
+   binds a name to: an enumerator's for a value; for an address or null
+   pointer, an entity of kind none, whose uses are address_parameter's or
+   another template-argument's (template_argument_for) */
+entity_kind
+semantic_analysis::value_argument_entity_kind(qualified_type t) const
+{
+    const struct type &r = type_table[t.unqualified()];
+    if (address_parameter_type(t) || r.kind == type_kind::pointer_to_member ||
+        (r.kind == type_kind::fundamental &&
+         r.fundamental == fundamental_type::std_nullptr_t))
+        return entity_kind::none;
+    return entity_kind::enumerator;
+}
+
 /* the parameter's name in scope as its argument: [temp.arg.type]'s type,
    or [temp.arg.nontype]'s value, a prvalue ([temp.param]/8) that
    enumerator_value gives as an enumerator's */
@@ -150,7 +149,8 @@ void semantic_analysis::bind_template_argument(entity_index scope,
                 elements.append(entity_index_in(x.value));
                 continue;
             } else if (x.kind == template_argument::kind_t::value) {
-                e = entity_table.make(entity_kind::enumerator, name, scope);
+                e = entity_table.make(value_argument_entity_kind(x.type), name,
+                                      scope);
                 entity_table[e].value = x.value;
             } else if (x.kind == template_argument::kind_t::type) {
                 e = entity_table.make(entity_kind::typedef_name, name, scope);
@@ -212,17 +212,8 @@ void semantic_analysis::bind_template_argument(entity_index scope,
         entity_table.bind(scope, name, entity_index_in(a.value));
         return;
     }
-    if (a.kind == template_argument::kind_t::value &&
-        (address_parameter_type(a.type) ||
-         at.kind == type_kind::pointer_to_member ||
-         (at.kind == type_kind::fundamental &&
-          at.fundamental == fundamental_type::std_nullptr_t))) {
-        /* an address or null pointer: an entity whose uses have no rules
-           yet but as another template-argument (template_argument_for) */
-        e = entity_table.make(entity_kind::none, name, scope);
-        entity_table[e].value = a.value;
-    } else if (a.kind == template_argument::kind_t::value) {
-        e = entity_table.make(entity_kind::enumerator, name, scope);
+    if (a.kind == template_argument::kind_t::value) {
+        e = entity_table.make(value_argument_entity_kind(a.type), name, scope);
         entity_table[e].value = a.value;
     } else {
         e = entity_table.make(entity_kind::typedef_name, name, scope);
@@ -1443,8 +1434,8 @@ analysis_result semantic_analysis::template_argument_for(
  * temporary object, a string literal object, the result of a typeid
  * expression, a predefined __func__ variable, or a subobject of one of the
  * above."  Here &id or id naming a variable of namespace scope (a function,
- * an array decaying to the pointer) of exactly the type referred to, or
- * nullptr: the argument's value is the entity (0 for a null pointer).
+ * an array decaying to the pointer) of a type reference-compatible with the
+ * one referred to, or nullptr: the argument's value is the entity (0 for a null pointer).
  */
 analysis_result semantic_analysis::address_argument(SyntaxRef at,
                                                     qualified_type to,
@@ -1529,15 +1520,21 @@ analysis_result semantic_analysis::address_argument(SyntaxRef at,
                                      "an address argument not a plain "
                                      "namespace-scope or static member "
                                      "object or function");
-    const struct type &xr = type_table[x.type.unqualified()];
+    /* [expr.const]/10: a converted constant expression allows
+       qualification and function pointer conversions, and a reference
+       binding directly: the type referred to is reference-compatible
+       ([dcl.init.ref]/4) with the object's, an array's element's for a
+       pointer it decays to */
+    const struct type xr = type_table[x.type.unqualified()];
     bool same = false;
     if (reference || address_of)
-        same = r.operand == x.type && xr.kind != type_kind::lvalue_reference &&
-               xr.kind != type_kind::rvalue_reference;
+        same = xr.kind != type_kind::lvalue_reference &&
+               xr.kind != type_kind::rvalue_reference &&
+               reference_compatible(r.operand, x.type);
     else if (xr.kind == type_kind::array)
-        same = r.operand == xr.operand;
+        same = reference_compatible(r.operand, xr.operand);
     else if (xr.kind == type_kind::function)
-        same = r.operand == x.type;
+        same = reference_compatible(r.operand, x.type);
     if (!same)
         return not_supported_because(
             at, "temp.arg.nontype",
