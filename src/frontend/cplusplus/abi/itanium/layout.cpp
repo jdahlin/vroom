@@ -374,7 +374,12 @@ const char *class_layout::initialization()
         uint64_t pointer = analysis.pointer_size();
         size = pointer;
         data_bits = pointer * 8;
-        raise_alignment(pointer);
+        /* [ext.clang] #pragma pack caps the pointer's alignment */
+        uint64_t cap = table[c].details().max_field_alignment;
+        if (cap && pointer > cap)
+            raise_alignment(cap);
+        else
+            raise_alignment(pointer);
     }
     return nullptr;
 }
@@ -631,10 +636,9 @@ const char *class_layout::allocation_of_members()
         (x.details().base_count || x.details().virtual_base_count ||
          x.details().dynamic))
         return "ext.gnu";
-    /* [ext.clang] #pragma pack with virtual bases or a virtual table
-       pointer: rules this does not follow yet */
-    if (x.details().max_field_alignment &&
-        (x.details().virtual_base_count || x.details().dynamic))
+    /* [ext.clang] #pragma pack with virtual bases: rules this does not
+       follow yet */
+    if (x.details().max_field_alignment && x.details().virtual_base_count)
         return "cpp.pragma";
     /* [abi:class-types] II: the primary base (virtual or non-virtual) is
        allocated first, at offset 0 */
