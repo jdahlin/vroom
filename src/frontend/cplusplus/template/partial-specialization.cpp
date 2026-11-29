@@ -722,6 +722,14 @@ analysis_result semantic_analysis::substitute_specialization(
            its class */
         scoped_value<entity_index> declared_in(
             current_scope, entity_table[s.entity].enclosing);
+        /* ... not from the member-specification of a class being defined
+           now (a use while a class is instantiated): lookup_unqualified
+           would start in that class and not reach the namespace the
+           template is in, and no partial specialization would match */
+        entity_index class_kept = defining_class;
+        if (is_namespace(entity_table[s.entity].enclosing))
+            class_kept = 0;
+        scoped_value<entity_index> not_in_class(defining_class, class_kept);
         id = variable_specialization_id(s.declarator);
         /* named by a qualified template-id, N::v<args> ([dcl.meaning]/1;
            it was checked where the specialization was declared) */
