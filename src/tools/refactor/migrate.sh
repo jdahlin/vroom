@@ -221,6 +221,13 @@ attributes.h, asan.h, common.h, bytes.h) stay global.  Symbols change
 only by common:: and the map's renames, which the check verifies." \
 	"custom-module-namespace-function,custom-module-namespace-type,readability-identifier-naming"
 
+step namespace port \
+	"Put the host-dependent code in namespace port; its types in CamelCase" \
+	"port/ shares the library's v prefix (vfile_map, vtask_run); the
+namespace replaces it (PLAN-cxx-style 2.1).  Symbols change only by
+port:: and the map's renames, which the check verifies." \
+	"custom-module-namespace-function,custom-module-namespace-type,readability-identifier-naming"
+
 step script defines.py \
 	"Use constexpr constants instead of #define for literal values" \
 	"A #define has no type or scope and the compiler and debugger never see
