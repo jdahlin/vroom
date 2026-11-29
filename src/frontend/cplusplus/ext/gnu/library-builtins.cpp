@@ -1472,8 +1472,8 @@ analysis_result semantic_analysis::query_builtin_result(
     if (nodes.size() != expected)
         return ill_formed(n, "a builtin takes the arguments its form does",
                           "ext.gnu");
-    for (auto node : nodes) {
-        qualified_type t = semantics[node].type;
+    for (size_t i = 0; i < nodes.size(); i++) {
+        qualified_type t = semantics[nodes[i]].type;
         fundamental_type f = fundamental_of(t);
         if (!is_pointer(t) &&
             (f == fundamental_type::none || f == fundamental_type::void_))

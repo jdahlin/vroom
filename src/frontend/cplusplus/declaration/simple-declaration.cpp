@@ -1287,9 +1287,9 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
         {
             if (sa.closure_reuse != saved) {
                 size_t kept = 0;
-                for (auto &member_closure : sa.member_closures)
-                    if (member_closure.member != sa.closure_reuse)
-                        sa.member_closures[kept++] = member_closure;
+                for (size_t i = 0; i < sa.member_closures.size(); i++)
+                    if (sa.member_closures[i].member != sa.closure_reuse)
+                        sa.member_closures[kept++] = sa.member_closures[i];
                 sa.member_closures.resize(kept);
             }
             sa.closure_reuse = saved;

@@ -1344,8 +1344,8 @@ semantic_analysis::list_initialization(SyntaxRef list, qualified_type &type,
     /* the expansions are known to the aggregate and constructor paths:
        another type's clauses are analysed without them */
     bool expanded = false;
-    for (auto pack : packs)
-        if (pack != no_expansion)
+    for (size_t i = 0; i < packs.size(); i++)
+        if (packs[i] != no_expansion)
             expanded = true;
     type_kind target = type_table[type.unqualified()].kind;
     /* ([ext:gnu_vector_size] a vector's elements as an array's) */

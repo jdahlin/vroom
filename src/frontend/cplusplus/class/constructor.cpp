@@ -2598,13 +2598,14 @@ semantic_analysis::ctor_initializer(SyntaxElement list, uint32_t &built,
             if (constexpr_constructor &&
                 !tokens.files.behavior.has(
                     language_feature::three_way_comparison_operator))
-                for (auto subobject : subobjects) {
+                for (size_t j = 0; j < subobjects.size(); j++) {
                     const struct type &other =
-                        type_table[entity_table[subobject].type.unqualified()];
+                        type_table[entity_table[subobjects[j]]
+                                       .type.unqualified()];
                     if (other.kind == type_kind::class_type &&
                         entity_table[other.entity].details().anonymous_object ==
-                            subobject &&
-                        !variant_initialized(subobject))
+                            subobjects[j] &&
+                        !variant_initialized(subobjects[j]))
                         return not_supported_because(
                             current_declaration, "dcl.constexpr",
                             "a constexpr constructor that leaves an anonymous "
@@ -3412,11 +3413,12 @@ analysis_result semantic_analysis::inheriting_using(UsingDeclarator n,
 analysis_result semantic_analysis::inherit_constructors(entity_index c,
                                                         SyntaxRef n)
 {
-    for (auto &d : inheriting) {
-        if (d.c != c)
+    for (size_t d = 0; d < inheriting.size(); d++) {
+        if (inheriting[d].c != c)
             continue;
         entity_index base_class =
-            type_table[entity_table[d.base].type.unqualified()].entity;
+            type_table[entity_table[inheriting[d].base].type.unqualified()]
+                .entity;
         if (entity_table[base_class].details().constructor_template)
             return not_supported_because(n, "temp.mem",
                                          "inherited constructors from a base "

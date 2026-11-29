@@ -183,15 +183,15 @@ analysis_result semantic_analysis::try_block(TryBlock n, uint32_t &built)
             items.append(n[i]);
         }
     }
-    for (auto &item : items) {
-        if (!item.is(syntax_kind::handler))
+    for (size_t i = 0; i < items.size(); i++) {
+        if (!items[i].is(syntax_kind::handler))
             return worse(result,
                          not_supported_because(
                              n, "except.pre",
                              "something other than a handler after try"));
         uint32_t one = 0;
         /* [except.handle]/5: "A handler for a ... catch (...) ... shall be the last handler" */
-        result = worse(result, handler(Handler(item), one));
+        result = worse(result, handler(Handler(items[i]), one));
         handlers.append(one);
     }
     built = statement_node(semantic_kind::try_statement, n.first_token(), body);
