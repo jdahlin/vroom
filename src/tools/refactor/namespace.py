@@ -102,7 +102,7 @@ def make_map(module, decls_path):
                 taken.add(name)
                 # an enumerator of a plain enum moves into the namespace with
                 # its enum: uses outside are qualified, the name stays
-                if kind == 'enumerator' and 'macro' not in parts[3:]:
+                if kind == 'enumerator':
                     enumerators.add(name)
                 if kind in ('function', 'variable', 'type', 'typedef') and 'macro' not in parts[3:]:
                     for p in prefixes:

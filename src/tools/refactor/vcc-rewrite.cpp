@@ -1797,6 +1797,15 @@ class Rename : public MatchFinder::MatchCallback
     // (another module's STV_DEFAULT of the same name is not)
     bool declared_in_module(const SourceManager &sm, const Decl *d)
     {
+        // a name with the module's own prefix is the module's, even where only
+        // another module's header declares it
+        if (auto *nd = dyn_cast<NamedDecl>(d); nd && nd->getIdentifier())
+            if (auto *n = map.find(nd->getName())) {
+                auto q = n->find("::");
+                if (q != std::string::npos &&
+                    nd->getName().starts_with(n->substr(0, q) + "_"))
+                    return true;
+            }
         for (const Decl *r : d->redecls()) {
             SourceLocation at = sm.getExpansionLoc(r->getLocation());
             if (in_module_files(sm.getFilename(at)))
@@ -1912,6 +1921,12 @@ class RenameMacros : public PPCallbacks
                     parameter = true;
             // x.next and x->next name a member, not the declaration of that name
             if (prev && (prev->is(tok::period) || prev->is(tok::arrow)))
+                parameter = true;
+            // a plain word (next, size) in a macro body is more often a member
+            // passed along than a function: left, the build says if wrong
+            if (auto *ii0 = t.getIdentifierInfo();
+                ii0 && ii0->getName().find('_') == llvm::StringRef::npos &&
+                ii0->getName().lower() == ii0->getName().str())
                 parameter = true;
             if (auto *ii = t.getIdentifierInfo(); ii && !parameter)
                 if (auto *n = map.find(ii->getName()))
