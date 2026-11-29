@@ -179,7 +179,10 @@ redundant typedefs, using, named casts, struct spelling, namespaces `ld`,
 result: the vcc suites at -O1, -O2, -O3, cxx-run, vccd-test, common-test,
 fuzz-regress, vas-obj, vlink-opts, vir-test, the file-by-file build,
 cplusplus-check and cxx-lint pass; vpp's instruction count over 400 test
-files is unchanged at -O0 and -O2.  Not run: kernel parity and boot, the
+files is unchanged at -O0 and -O2.  `ci/premerge.sh` on the result
+(host, not the containers): generic and x86 pass after the final harness
+patch; asan passes except `cxx-run instantiation-depth-1000`, which
+unmigrated main refuses the same way under ASan.  Not run: kernel parity and boot, the
 CI containers, Windows, arm64 hosts, `vbench.py gate`.
 
 | Plan step | Status |
