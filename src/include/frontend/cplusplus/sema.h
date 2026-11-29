@@ -7453,6 +7453,8 @@ class semantic_analysis
                                            token_index *name = nullptr) const;
     SyntaxRef out_of_class_nested(SyntaxRef definition,
                                   token_index *name = nullptr) const;
+    entity_index explicit_specialization_nominated(TemplateDeclaration t,
+                                                   SyntaxRef nested);
     entity_index plain_class_nominated(SyntaxRef nested);
     analysis_result define_plain_member_template(SyntaxRef n,
                                                  SyntaxRef definition,
