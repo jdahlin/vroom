@@ -2273,6 +2273,8 @@ class IndexToRange : public MatchFinder::MatchCallback
         if (!function)
             return;
         current = loop->getSourceRange();
+        preferred.clear();
+        std::string range = range_text(array, n);
         std::string name = choose_name(function, array, element);
         if (name.empty()) {
             note(*sm, loop->getBeginLoc(), "no free name for the element");
@@ -2301,9 +2303,7 @@ class IndexToRange : public MatchFinder::MatchCallback
         if (!add_include(loop->getBeginLoc()))
             return;
         auto &lo = ctx->getLangOpts();
-        std::string header = "(" + binding + name + " : vspan(" +
-                             text_of(*sm, lo, array->getSourceRange()) + ", " +
-                             text_of(*sm, lo, n->getSourceRange()) + "))";
+        std::string header = "(" + binding + name + " : " + range + ")";
         edits.add(*sm,
                   CharSourceRange::getTokenRange(loop->getLParenLoc(),
                                                  loop->getRParenLoc()),
@@ -2313,6 +2313,95 @@ class IndexToRange : public MatchFinder::MatchCallback
                       name);
         taken[function].push_back({name, loop->getSourceRange()});
         report_pair(loop, array, n);
+    }
+
+    // the range: the object when A and N are its v and n and its type has
+    // begin() and end(), else its accessor whose body is
+    // `return vspan(A's field, N's field);` and whose elements are A's (a
+    // const and a non-const overload over an array field: the one the
+    // object's constness calls), else vspan(A, N)
+    std::string range_text(const Expr *a, const Expr *n)
+    {
+        auto &lo = ctx->getLangOpts();
+        std::string plain = "vspan(" + text_of(*sm, lo, a->getSourceRange()) +
+                            ", " + text_of(*sm, lo, n->getSourceRange()) + ")";
+        auto *ma = dyn_cast<MemberExpr>(a);
+        auto *mn = dyn_cast<MemberExpr>(n);
+        if (!ma || !mn ||
+            id_of(*ctx, ma->getBase()) != id_of(*ctx, mn->getBase()) ||
+            ma->isArrow() != mn->isArrow())
+            return plain;
+        auto *record =
+            dyn_cast<CXXRecordDecl>(ma->getMemberDecl()->getDeclContext());
+        if (!record || ma->getBase()->getBeginLoc().isMacroID())
+            return plain;
+        std::string base = text_of(*sm, lo, ma->getBase()->getSourceRange());
+        auto *fa = ma->getMemberDecl();
+        auto *fn = mn->getMemberDecl();
+        if (fa->getName() == "v" && fn->getName() == "n" &&
+            has_method(record, "begin") && has_method(record, "end")) {
+            if (auto *leaf = dyn_cast<MemberExpr>(strip(ma->getBase())))
+                preferred = singular(leaf->getMemberDecl()->getName());
+            else if (auto *leaf = dyn_cast<DeclRefExpr>(strip(ma->getBase())))
+                preferred = singular(leaf->getDecl()->getName());
+            if (ma->isArrow())
+                return "*" + base;
+            return base;
+        }
+        for (auto *method : record->methods()) {
+            if (method->getNumParams() != 0 || !method->getIdentifier() ||
+                !method->hasBody())
+                continue;
+            auto *body = dyn_cast<CompoundStmt>(method->getBody());
+            if (!body || body->size() != 1)
+                continue;
+            auto *ret = dyn_cast<ReturnStmt>(body->body_front());
+            if (!ret || !ret->getRetValue())
+                continue;
+            auto *call =
+                dyn_cast<CallExpr>(ret->getRetValue()->IgnoreImplicit());
+            if (!call || call->getNumArgs() != 2 || !call->getDirectCallee() ||
+                call->getDirectCallee()->getName() != "vspan")
+                continue;
+            auto *ca = dyn_cast<MemberExpr>(strip(call->getArg(0)));
+            auto *cn = dyn_cast<MemberExpr>(strip(call->getArg(1)));
+            if (!ca || !cn || ca->getMemberDecl() != fa ||
+                cn->getMemberDecl() != fn ||
+                !isa<CXXThisExpr>(strip(ca->getBase())) ||
+                !isa<CXXThisExpr>(strip(cn->getBase())))
+                continue;
+            // the accessor's elements are A's, const included (a const
+            // accessor over an array field gives const elements)
+            auto *spec = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
+                method->getReturnType()->getAsCXXRecordDecl());
+            if (!spec || spec->getTemplateArgs().size() < 1)
+                continue;
+            QualType element = a->getType()->getPointeeType();
+            if (element.isNull())
+                if (auto *array = ctx->getAsArrayType(a->getType()))
+                    element = array->getElementType();
+            if (element.isNull() ||
+                spec->getTemplateArgs()[0].getAsType().getCanonicalType() !=
+                    element.getCanonicalType())
+                continue;
+            std::string arrow = ".";
+            if (ma->isArrow())
+                arrow = "->";
+            llvm::StringRef accessor = method->getName();
+            accessor.consume_back("_range");
+            preferred = singular(accessor);
+            return base + arrow + method->getName().str() + "()";
+        }
+        return plain;
+    }
+
+    bool has_method(const CXXRecordDecl *record, llvm::StringRef name)
+    {
+        for (auto *d : record->lookup(&ctx->Idents.get(name)))
+            if (auto *m = dyn_cast<CXXMethodDecl>(d))
+                if (m->getNumParams() == 0)
+                    return true;
+        return false;
     }
 
     // which record's two fields the loop ran over: what an accessor or a
@@ -2353,6 +2442,8 @@ class IndexToRange : public MatchFinder::MatchCallback
              std::vector<std::pair<std::string, SourceRange>>>
         taken;
     SourceRange current;
+    // the element's name the range suggests (a container's, an accessor's)
+    std::string preferred;
     std::map<const FunctionDecl *, std::set<std::string>> function_names;
 
     const Stmt *parent_of(const Stmt *s)
@@ -2557,6 +2648,7 @@ class IndexToRange : public MatchFinder::MatchCallback
                             QualType element)
     {
         std::vector<std::string> candidates;
+        candidates.push_back(preferred);
         const NamedDecl *leaf = nullptr;
         if (auto *d = dyn_cast<DeclRefExpr>(a))
             leaf = d->getDecl();

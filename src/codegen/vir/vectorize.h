@@ -103,14 +103,26 @@ typedef struct virbuild_vectorize_state {
     uint32_t pos;
     const char *why; /* why not (NULL: so far, yes) */
 
-    /* the loop_block_count elements at loop_blocks */
+    /* the loop_block_count elements at loop_blocks (an array: const
+       elements from a const state) */
     auto loop_blocks_range() const
     {
         return vspan(loop_blocks, loop_block_count);
     }
 
-    /* the nfold elements at fold */
+    auto loop_blocks_range()
+    {
+        return vspan(loop_blocks, loop_block_count);
+    }
+
+    /* the nfold elements at fold (an array: const elements from a const
+       state) */
     auto fold_range() const
+    {
+        return vspan(fold, nfold);
+    }
+
+    auto fold_range()
     {
         return vspan(fold, nfold);
     }
