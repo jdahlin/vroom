@@ -140,7 +140,7 @@ uint32_t c_lowering::initialize_into(uint32_t s, qualified_type object_type,
             return construct_at(x, object, 0, x.at);
         /* [dcl.init]/7.2: each element, first to last */
         uint32_t loop = each_element(s, t, type(element, x.at), count, false,
-                                     x.entity_b(), x.at, &x);
+                                     x.entity_b(), x.at, &x, element);
         if (!loop)
             return 0;
         return statement_expression(void_type, block(&loop, 1));
@@ -148,7 +148,7 @@ uint32_t c_lowering::initialize_into(uint32_t s, qualified_type object_type,
     /* [expr.comma]/1: the right operand initializes the object */
     if (x.kind == semantic_kind::comma && !is_glvalue(x) &&
         built_in_place(object_type)) {
-        uint32_t a = discard(x.a);
+        uint32_t a = discard_written(x.a);
         uint32_t b = initialize_into(s, object_type, t, x.b, through);
         if (!a || !b)
             return 0;
@@ -231,8 +231,7 @@ void c_lowering::guard_element(uint32_t lvalue, qualified_type element,
 {
     qualified_type object;
     entity_index destructor = element_destructor(element, object);
-    if (!destructor || element_count(element, object) ||
-        record(element).kind != type_kind::class_type)
+    if (!destructor)
         return;
     uint32_t guard = guard_temporary(element, destructor, at);
     if (!guard)
@@ -274,7 +273,7 @@ uint32_t c_lowering::initialize_list_into(uint32_t object,
         return construct_at(x, object, 0, x.at);
     if (x.kind == semantic_kind::comma && !is_glvalue(x) &&
         built_in_place(object_type)) {
-        uint32_t a = discard(x.a);
+        uint32_t a = discard_written(x.a);
         uint32_t b = initialize_list_into(object, object_type, t, x.b);
         if (!a || !b)
             return 0;
@@ -298,10 +297,6 @@ uint32_t c_lowering::initialize_list_into(uint32_t object,
         checked_span<const uint32_t> items = analysis.semantics.items(x.first);
         owned_array<uint32_t> stmts;
         owned_array<uint32_t> aggregate_guards;
-        /* the outermost list of a temporary array keeps its guards set: the array is destroyed
-           at the end of the full-expression, where array_temporary clears them */
-        owned_array<uint32_t> *kept = kept_element_guards;
-        kept_element_guards = nullptr;
         if (record(object_type).kind == type_kind::class_type) {
             entity_index ce = record(object_type).entity;
             const entity &k = analysis.entity_table[ce];
@@ -333,12 +328,8 @@ uint32_t c_lowering::initialize_list_into(uint32_t object,
                     ast_builder_member(c, object, c_fields[member], mt), m.type,
                     x.at, stmts, aggregate_guards);
             }
-            for (uint32_t g : aggregate_guards) {
-                if (kept)
-                    kept->append(g);
-                else
-                    stmts.append(c_statement(c, guard_clear(g)));
-            }
+            for (uint32_t g : aggregate_guards)
+                stmts.append(c_statement(c, guard_clear(g)));
             return statement_expression(void_type, block(stmts));
         }
         if (record(object_type).kind == type_kind::array) {
@@ -361,12 +352,8 @@ uint32_t c_lowering::initialize_list_into(uint32_t object,
                                       AST_NODE_FLAG_LVALUE);
                 guard_element(again, et, x.at, stmts, aggregate_guards);
             }
-            for (uint32_t g : aggregate_guards) {
-                if (kept)
-                    kept->append(g);
-                else
-                    stmts.append(c_statement(c, guard_clear(g)));
-            }
+            for (uint32_t g : aggregate_guards)
+                stmts.append(c_statement(c, guard_clear(g)));
             return statement_expression(void_type, block(stmts));
         }
     }
@@ -552,17 +539,17 @@ uint32_t c_lowering::array_temporary(uint32_t n)
     ast_qualified_type t = type(x.type, x.at);
     uint32_t held = full_expression_temporary(t);
     uint32_t flag = constructed_flag();
-    owned_array<uint32_t> kept;
-    kept_element_guards = &kept;
-    uint32_t initialized = initialize_into(held, x.type, t, n);
-    kept_element_guards = nullptr;
-    uint32_t made = mark_constructed(initialized, flag);
+    qualified_type element;
+    entity_index destructor = element_destructor(x.type, element);
+    uint32_t guard = 0;
+    if (destructor)
+        guard = guard_temporary(x.type, destructor, x.at);
+    uint32_t made = mark_constructed(initialize_into(held, x.type, t, n), flag);
     if (!made)
         return 0;
-    destroyed_temporary(x, held, x.at, flag);
-    /* (run before the destruction: the guards are off once the lowering destroys the array) */
-    for (uint32_t g : kept)
-        destructions.append(c_statement(c, guard_clear(g)));
+    if (guard)
+        made = comma(void_type, made, guard_set(guard, held, t));
+    destroyed_temporary(x, held, x.at, flag, guard);
     ast_qualified_type pointer = pointer_to(t);
     uint32_t variable = c_variable(c, held, t);
     return dereference(comma(pointer, made, address_of(variable, pointer)), t);
@@ -600,11 +587,48 @@ uint32_t c_lowering::full_expression_temporary(ast_qualified_type t)
     return temporary;
 }
 
+bool c_lowering::take_extended(const semantic_node &n)
+{
+    if (&n == extended_temporary) {
+        extended_temporary = nullptr;
+        return true;
+    }
+    for (const semantic_node *m : extended_members)
+        if (m == &n)
+            return true;
+    return false;
+}
+
+const semantic_node *c_lowering::bound_temporary(uint32_t reference) const
+{
+    const semantic_node *root = &node(node(reference).a);
+    while (root->kind == semantic_kind::member && !is_glvalue(node(root->a)))
+        root = &node(root->a);
+    return root;
+}
+
+/* [class.temporary]/6: a temporary bound to a reference member in an
+   aggregate's braced-init-list lives as long as the reference */
+void c_lowering::extend_members(uint32_t list)
+{
+    const semantic_node &x = node(list);
+    /* (op 1: from parentheses, which extend nothing) */
+    if (x.kind != semantic_kind::initializer_list || x.op)
+        return;
+    checked_span<const uint32_t> items = analysis.semantics.items(x.first);
+    for (uint32_t i = 0; i < x.count; i++) {
+        if (node(items[i]).kind == semantic_kind::bind_reference)
+            extended_members.append(bound_temporary(items[i]));
+        else
+            extend_members(items[i]);
+    }
+}
+
 void c_lowering::destroyed_temporary(const semantic_node &n, uint32_t temporary,
                                      token_index at, uint32_t flag,
                                      uint32_t guard)
 {
-    if (&n != extended_temporary) {
+    if (!take_extended(n)) {
         uint32_t destroyed = destruction(temporary, n.type, at);
         if (destroyed && guard) {
             /* the lowering destroys it here: the unwinding cleanup is off */
@@ -617,7 +641,6 @@ void c_lowering::destroyed_temporary(const semantic_node &n, uint32_t temporary,
     }
     /* [class.temporary]/6: "The temporary object to which the reference
        is bound ... persists for the lifetime of the reference" */
-    extended_temporary = nullptr;
     scope_record r;
     r.kind = scope_record::object;
     r.symbol = temporary;

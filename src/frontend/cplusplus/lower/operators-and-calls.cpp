@@ -286,7 +286,9 @@ uint32_t c_lowering::assignment(const semantic_node &n)
 {
     uint32_t a = object(n.a);
     uint32_t b = 0;
-    if (a && n.c && node(n.b).kind == semantic_kind::initializer_list &&
+    /* (an array is not assignable: its list initializes it) */
+    bool initializes = n.c || record(n.type).kind == type_kind::array;
+    if (a && initializes && node(n.b).kind == semantic_kind::initializer_list &&
         piecewise_initializer(n.b)) {
         /* [class.base.init]/9: the member built where it is, its
            constructed elements never copied; the value, the object */

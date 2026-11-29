@@ -57,12 +57,18 @@ analysis_result semantic_analysis::expression_statement(ExpressionStatement n,
                           "a bound member function can be used only as the "
                           "operand of a call",
                           "expr.mptr.oper");
-    if (r == analysis_result::well_formed && destroyed_temporary(m))
+    if (r == analysis_result::well_formed && in_constexpr_function() &&
+        destroyed_temporary(m))
         return not_supported_because(
             n, "class.temporary",
-            "a discarded temporary that needs destruction");
+            "a discarded temporary that needs destruction in a constexpr "
+            "function");
     built = statement_node(semantic_kind::expression_statement, n.first_token(),
                            m.node);
+    /* as written: its value is discarded (the lowering materializes a
+       class prvalue), unlike a statement that initializes a subobject */
+    if (built)
+        semantics[built].c = 1;
     return r;
 }
 

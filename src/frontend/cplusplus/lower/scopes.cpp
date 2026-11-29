@@ -27,6 +27,23 @@ void c_lowering::destroy(size_t mark, owned_array<uint32_t> &out,
         }
         if (r.kind != scope_record::object)
             continue;
+        if (r.in_result) {
+            ast_qualified_type vp = pointer_to(void_type);
+            ast_qualified_type pointer = pointer_to(type(r.object_type, at));
+            qualified_type element;
+            uint32_t call =
+                special_call(element_destructor(r.object_type, element),
+                             cast(c_variable(c, r.guard, vp), pointer,
+                                  AST_CAST_POINTER_TO_POINTER),
+                             {}, at);
+            if (!call)
+                continue;
+            uint32_t items[2] = {c_statement(c, call),
+                                 c_statement(c, guard_clear(r.guard))};
+            out.append(if_statement(truth(c_variable(c, r.guard, vp)),
+                                    block(items, 2), 0));
+            continue;
+        }
         uint32_t destroyed = destruction(r.symbol, r.object_type, at);
         if (destroyed && r.guard) {
             /* the lowering destroys it here: the unwinding cleanup is off */
@@ -64,7 +81,8 @@ uint32_t c_lowering::destruction(uint32_t s, qualified_type object_type,
 uint32_t c_lowering::each_element(uint32_t s, ast_qualified_type array,
                                   ast_qualified_type element, uint64_t bound,
                                   bool reverse, entity_index e, token_index at,
-                                  const semantic_node *construct)
+                                  const semantic_node *construct,
+                                  qualified_type built_type)
 {
     ast_qualified_type index_type = ast_builder_type_basic(AST_TYPE_LONG);
     uint32_t i = c_local(c, index_type);
@@ -79,7 +97,13 @@ uint32_t c_lowering::each_element(uint32_t s, ast_qualified_type array,
              AST_NODE_FLAG_LVALUE);
     owned_array<uint32_t> arguments;
     uint32_t argument_count = 0;
+    /* [class.temporary]/4: a default argument's temporaries are destroyed
+       "before the construction of the next array element": the element's
+       own, in the loop's body (no unwinding guards there yet) */
+    bool guarded = temporaries_in_block;
+    collection each;
     if (construct) {
+        each = collect(false);
         checked_span<const uint32_t> given =
             analysis.semantics.items(construct->first);
         argument_count = construct->count;
@@ -94,13 +118,36 @@ uint32_t c_lowering::each_element(uint32_t s, ast_qualified_type array,
                                  {arguments.data(), argument_count}, at);
     if (!call)
         return 0;
-    uint32_t items[2] = {
-        c_declare(c, i),
-        counted_loop(
-            i, index_type,
-            ast_builder_integer(c, index_type, static_cast<int64_t>(bound)),
-            reverse, c_statement(c, call))};
-    return block(items, 2);
+    uint32_t body = c_statement(c, call);
+    if (construct) {
+        owned_array<uint32_t> before, after;
+        collected(each, before, after);
+        if (!before.empty() || !after.empty()) {
+            before.append(body);
+            for (uint32_t a : after)
+                before.append(a);
+            body = block(before);
+        }
+    }
+    partial_array built;
+    if (built_type != qualified_type() && guarded)
+        built = partial_array_cleanup(built_type, at, temporaries);
+    if (built.guard) {
+        uint32_t both[2] = {
+            c_statement(c, partial_array_set(built, first,
+                                             c_variable(c, i, index_type))),
+            body};
+        body = block(both, 2);
+    }
+    owned_array<uint32_t> items;
+    items.append(c_declare(c, i));
+    items.append(counted_loop(
+        i, index_type,
+        ast_builder_integer(c, index_type, static_cast<int64_t>(bound)),
+        reverse, body));
+    if (built.guard)
+        items.append(c_statement(c, guard_clear(built.guard)));
+    return block(items);
 }
 
 /* for (i = 0; i < count; i++) body, or reverse for (i = count; i-- > 0;)
