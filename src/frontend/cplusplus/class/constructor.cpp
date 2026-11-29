@@ -2339,20 +2339,6 @@ semantic_analysis::ctor_initializer(SyntaxElement list, uint32_t &built,
             initialized_value value;
             if (SyntaxElement braced = written.braced_list()) {
                 r = list_initialization(braced, type, true, value);
-                if (r == analysis_result::well_formed &&
-                    (record.kind == type_kind::lvalue_reference ||
-                     record.kind == type_kind::rvalue_reference) &&
-                    semantics[value.node].kind ==
-                        semantic_kind::bind_reference &&
-                    semantics[value.node].category == value_category::prvalue)
-                    /* the reference is bound to the temporary the list
-                   initialized (reference_list_initialization) */
-                    return ill_formed(
-                        item,
-                        "a temporary expression bound to a "
-                        "reference member in a mem-initializer is "
-                        "ill-formed",
-                        "class.base.init");
             } else if (written && !written.list &&
                        entity_table[e].base_subobject &&
                        entity_table[e].field == UINT32_MAX) {
@@ -2454,6 +2440,18 @@ semantic_analysis::ctor_initializer(SyntaxElement list, uint32_t &built,
             }
             if (r != analysis_result::well_formed)
                 return r;
+            /* [class.base.init]/8: "A temporary expression bound to a
+               reference member in a mem-initializer is ill-formed" */
+            if ((record.kind == type_kind::lvalue_reference ||
+                 record.kind == type_kind::rvalue_reference) &&
+                value.node &&
+                semantics[value.node].kind == semantic_kind::bind_reference &&
+                semantics[value.node].category == value_category::prvalue)
+                return ill_formed(item,
+                                  "a temporary expression bound to a "
+                                  "reference member in a mem-initializer is "
+                                  "ill-formed",
+                                  "class.base.init");
             /* the member's initialization: its bytes, stored as by an
            assignment to (*this).member */
             set_slot(slot, id, subobject_store(object, type, id, value.node));
