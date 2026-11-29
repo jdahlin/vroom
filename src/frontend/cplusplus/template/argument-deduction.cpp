@@ -183,6 +183,13 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                         deduction_unknowns++;
                         return false;
                     }
+                /* (A's template with more parameters, the others
+                   defaulted, may match too, [temp.arg.template]/4: not
+                   analysed, so no claim that deduction fails) */
+                if (x.parameter_count < y.parameter_count) {
+                    deduction_unknowns++;
+                    return false;
+                }
                 if (x.parameter_count != y.parameter_count ||
                     !same_template_parameters(x.first_parameter,
                                               y.first_parameter,
