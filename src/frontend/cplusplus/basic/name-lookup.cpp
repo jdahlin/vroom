@@ -1286,7 +1286,12 @@ analysis_result semantic_analysis::nested_name_specifier(NestedNameSpecifier n,
                      c = entity_table[c].enclosing)
                     if (c == e)
                         open = true;
-                if (substituting && !open && !x.instantiation.number())
+                /* (a member class is left refused: of a class template's
+                   specialization its use is a hard error, [impl.clang]) */
+                bool member = x.enclosing && entity_table[x.enclosing].kind ==
+                                                 entity_kind::class_type;
+                if (substituting && !open && !member &&
+                    !x.instantiation.number())
                     return analysis_result::ill_formed;
                 return not_supported_because(
                     n, "basic.lookup.qual",
