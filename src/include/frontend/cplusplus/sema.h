@@ -3005,6 +3005,10 @@ class semantic_analysis
     /* whether a type is made of a template-parameter type at position from
        or after */
     bool depends_on_parameter_from(qualified_type t, uint64_t from) const;
+    /* [temp.deduct.type]/5.3: whether t is a template-id (or a pointer or
+       reference to one) whose arguments name template-parameters only in
+       expressions, at least one such: none participates in deduction */
+    bool parameters_only_in_expressions(qualified_type t) const;
     /* the ellipsis of the last parameter-declaration's declarator, if it
        declares a function parameter pack, else 0 */
     token_index declared_pack = 0;
@@ -7292,6 +7296,9 @@ class semantic_analysis
        (of value category c) adjusted for deduce_type */
     void adjust_call_deduction(qualified_type &p, qualified_type &a,
                                value_category c);
+    /* one argument of it: false when it deduces; seen when it is such an
+       expression */
+    bool argument_deduces_nothing(const template_argument &a, bool &seen) const;
     /* [temp.deduct.call]/4.3: P a simple-template-id, from a base class
        of the class A; 1 deduced, 0 failed, -1 not known */
     int deduce_from_base(qualified_type p, qualified_type a,

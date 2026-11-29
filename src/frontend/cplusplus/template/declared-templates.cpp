@@ -1245,6 +1245,52 @@ bool semantic_analysis::depends_on_parameter_from(qualified_type t,
     return made_of_template_parameter(type_table, t, &entity_table, from);
 }
 
+bool semantic_analysis::argument_deduces_nothing(const template_argument &a,
+                                                 bool &seen) const
+{
+    /* (a pack of count UINT32_MAX stands for an expansion: of the
+       parameter it names, which deduces, or of an expression) */
+    if (a.kind == template_argument::kind_t::pack && a.count != UINT32_MAX) {
+        for (uint32_t k = 0; k < a.count; k++)
+            if (!argument_deduces_nothing(pack_arguments[a.value + k], seen))
+                return false;
+        return true;
+    }
+    if (a.kind == template_argument::kind_t::type)
+        return !depends_on_parameter_from(a.type, 0);
+    if (!a.template_entity)
+        return true;
+    entity_kind written = entity_table[a.template_entity].kind;
+    if (written != entity_kind::dependent_value &&
+        written != entity_kind::dependent_written)
+        return false;
+    seen = true;
+    return true;
+}
+
+bool semantic_analysis::parameters_only_in_expressions(qualified_type t) const
+{
+    while (type_table[t.unqualified()].kind == type_kind::pointer ||
+           type_table[t.unqualified()].kind == type_kind::lvalue_reference ||
+           type_table[t.unqualified()].kind == type_kind::rvalue_reference)
+        t = type_table[t.unqualified()].operand;
+    const struct type &r = type_table[t.unqualified()];
+    if (r.kind != type_kind::dependent || !r.entity ||
+        entity_table[r.entity].kind != entity_kind::template_specialization ||
+        !entity_table[r.entity].instantiation)
+        return false;
+    const instantiation_record &x =
+        instantiations[entity_table[r.entity].instantiation];
+    if (template_template_parameter(x.template_entity))
+        return false;
+    bool seen = false;
+    for (uint32_t i = 0; i < x.argument_count; i++)
+        if (!argument_deduces_nothing(template_arguments[x.first_argument + i],
+                                      seen))
+            return false;
+    return seen;
+}
+
 /*
  * [temp.names]/1 with [temp.arg.type]/1: template-name <
  * template-argument-list > naming a class template, its arguments type-ids;

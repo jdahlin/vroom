@@ -202,6 +202,24 @@ bool itanium_mangler::template_args(entity_index c, entity_index function,
                 if (analysis.entity_table[own].kind ==
                     entity_kind::dependent_written) {
                     const entity &w = analysis.entity_table[own];
+                    SyntaxRef pattern =
+                        SyntaxRef(node_index(static_cast<uint32_t>(w.value)));
+                    if (!pattern.is(syntax_kind::type_id)) {
+                        /* an expression's (A<f(Ts)()...>): X sp
+                           <expression> E */
+                        scoped_value<uint32_t> first(written_first,
+                                                     w.first_member);
+                        scoped_value<uint32_t> bound(written_count,
+                                                     w.member_count);
+                        scoped_value<uint32_t> in_value(
+                            dependent_value_depth, dependent_value_depth + 1);
+                        enc.write(terminal::X_template_arg_expression);
+                        enc.write(terminal::sp_pack_expansion_expression);
+                        if (!expression_of_written(pattern))
+                            return false;
+                        enc.write(terminal::E_end);
+                        continue;
+                    }
                     bool found = false;
                     for (uint32_t b = 0; b < w.member_count && !found; b++) {
                         const auto &x =

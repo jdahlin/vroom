@@ -1102,7 +1102,10 @@ analysis_result semantic_analysis::deduce_from_call(
            parameter if the parameter type contains no template-parameters
            that participate in template argument deduction", which those
            explicitly specified do not */
-        if (!depends_on_parameter_from(p, first_deducible))
+        /* ([temp.deduct.call]/1 with [temp.deduct.type]/4's note: nor if
+           its template-parameters appear in non-deduced contexts only) */
+        if (!depends_on_parameter_from(p, first_deducible) ||
+            parameters_only_in_expressions(p))
             continue;
         if (arguments[i].overload_name) {
             /* [temp.deduct.call]/6: an overload set as the argument of a
