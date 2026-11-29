@@ -14,6 +14,16 @@
  */
 enum { A64_ABI_HFA_VECTOR = 0x100 };
 
+/* a C++ empty class: it overlaps ([[no_unique_address]]) or pads, and is no
+   member of a homogeneous aggregate (clang) */
+static bool a64_abi_no_data(cc *c, ast_qualified_type t)
+{
+    const ctype *y = T(c, t);
+
+    return y->kind == AST_TYPE_STRUCT &&
+           (c->tags[y->aux].flags & AST_RECORD_FLAG_NO_DATA);
+}
+
 static int a64_abi_hfa_scan(cc *c, ast_qualified_type t, int *base, uint64_t *n)
 {
     const ctype *y = T(c, t);
@@ -58,7 +68,8 @@ static int a64_abi_hfa_scan(cc *c, ast_qualified_type t, int *base, uint64_t *n)
 			   homogeneous members. Any padding they introduce is rejected
 			   by the size check below. */
             if ((entry.bitfield && !entry.width) ||
-                (!entry.bitfield && codegen_type_size(c, entry.ty) == 0))
+                (!entry.bitfield && codegen_type_size(c, entry.ty) == 0) ||
+                (!entry.bitfield && a64_abi_no_data(c, entry.ty)))
                 continue;
             if (entry.bitfield || !a64_abi_hfa_scan(c, entry.ty, base, &m))
                 return 0;
