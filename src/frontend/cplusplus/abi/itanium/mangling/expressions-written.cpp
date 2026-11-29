@@ -975,6 +975,7 @@ itanium_mangler::unresolved_name_of_written(SyntaxElement expression)
         if (member.is_token() && member.is_identifier()) {
             entity_index scope = 0;
             bool first_lookup = !global;
+            bool all_namespaces = true;
             while (qi + 1 < qual.size()) {
                 if (!qual[qi].is_identifier())
                     return written_form(false);
@@ -995,6 +996,9 @@ itanium_mangler::unresolved_name_of_written(SyntaxElement expression)
                 if (!next)
                     return written_form(false);
                 scope = next;
+                all_namespaces =
+                    all_namespaces && analysis.entity_table[scope].kind ==
+                                          entity_kind::namespace_entity;
                 qi += 2;
             }
             entity_index target = analysis.entity_table.find(
@@ -1015,16 +1019,17 @@ itanium_mangler::unresolved_name_of_written(SyntaxElement expression)
                     return written_form(false);
                 return written_form(true);
             }
-            /* ns::f as a callee: sr <source-name of ns> E <source-name> (a
-               function, or a name an inline namespace of ns holds) */
-            if (scope && !global && qual.size() == 2 &&
-                analysis.entity_table[scope].kind ==
-                    entity_kind::namespace_entity &&
+            /* ns::f as a callee: sr <source-name of ns>+ E <source-name>,
+               the namespaces as written (a function, or a name an inline
+               namespace of ns holds) */
+            if (scope && !global && all_namespaces &&
                 (!target ||
                  analysis.entity_table[target].kind != entity_kind::variable)) {
                 enc.write(terminal::sr_unresolved_scope);
-                if (!source_name(analysis.entity_table[scope].name))
-                    return written_form(false);
+                for (uint32_t i = 0; i + 1 < qual.size(); i += 2)
+                    if (!source_name(
+                            analysis.token_identifier(qual[i].token())))
+                        return written_form(false);
                 enc.write(terminal::E_end);
                 return written_form(
                     source_name(analysis.token_identifier(member.token())));
