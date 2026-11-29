@@ -176,6 +176,15 @@ assembly includes stays global.  Symbols change only by lex:: and the
 map's renames, which the check verifies." \
 	"custom-module-namespace-function,custom-module-namespace-type,readability-identifier-naming"
 
+step namespace as \
+	"Put the assembler in namespace as; its types in CamelCase" \
+	"The assembler's names move from the prefix as_ to a namespace the
+compiler checks, types in CamelCase (PLAN-cxx-style 2.1).  The arm64 and
+x86-64 operand parsers and the Apple dialect translation are parts of it.
+Symbols change only by as:: and the map's renames, which the check
+verifies." \
+	"custom-module-namespace-function,custom-module-namespace-type,readability-identifier-naming"
+
 # if/else changes the compiler's inlining, so no symbol comparison; the outputs
 # still must be identical
 NOSYM=1 step rewrite conditional-to-if \
