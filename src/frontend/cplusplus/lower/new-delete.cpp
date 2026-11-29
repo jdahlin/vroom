@@ -219,6 +219,20 @@ uint32_t c_lowering::new_array(const semantic_node &n, ast_qualified_type t)
         if (!zeroed)
             return 0;
         body.append(c_statement(c, zeroed));
+    } else if (n.b && node(n.b).kind == semantic_kind::initializer_list) {
+        /* [dcl.init.aggr]: the listed elements in order, the rest zero */
+        uint32_t zeroed = zero_elements(element, p, count, size, n.at);
+        qualified_type whole = node(n.b).type;
+        ast_qualified_type listed_type = type(whole, n.at);
+        uint32_t target =
+            dereference(cast(variable(p, t), pointer_to(listed_type),
+                             AST_CAST_POINTER_TO_POINTER),
+                        listed_type);
+        uint32_t listed = initialize_list_into(target, whole, listed_type, n.b);
+        if (!zeroed || !listed)
+            return 0;
+        body.append(c_statement(c, zeroed));
+        body.append(c_statement(c, listed));
     } else if (n.b) {
         uint32_t loop =
             element_loop(p, object, size, count, false, n.b, element);

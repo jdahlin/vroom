@@ -445,6 +445,10 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
     /* new T[n]() and new T[n]{}: each element value-initialized
        ([dcl.init]/11; [dcl.init.aggr] for an empty list's elements) */
     bool value_initialized = false;
+    /* new T[n]{a, b}: the array list-initialized ([dcl.init.aggr]), n a
+       constant */
+    bool listed_array = false;
+    uint64_t listed_bound = 0;
     if (array) {
         if (init) {
             if (init.is(syntax_kind::braced_init_list))
@@ -452,7 +456,9 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
             else if (init.is(syntax_kind::new_initializer))
                 value_initialized = init.size() == 2;
             /* (a type-id of array type: not yet) */
-            if (!value_initialized || !bound)
+            listed_array =
+                !value_initialized && init.is(syntax_kind::braced_init_list);
+            if ((!value_initialized && !listed_array) || !bound)
                 return not_supported_because(
                     n, "expr.new",
                     "an array new with an initializer other than () or {}");
@@ -482,10 +488,10 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
                           "implicitly or explicitly is ill-formed: the "
                           "destructor of the elements is deleted",
                           "class.dtor");
-    bool elements =
-        value_initialized || (array && c &&
-                              (entity_table[c].details().first_constructor ||
-                               destroys(c) || cookie));
+    bool elements = value_initialized || listed_array ||
+                    (array && c &&
+                     (entity_table[c].details().first_constructor ||
+                      destroys(c) || cookie));
     if (array && bound) {
         /* [expr.new]/9: "If the expression in a noptr-new-declarator is
            present, it is implicitly converted to std::size_t." */
@@ -502,6 +508,14 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
             return not_supported_because(n, "expr.new",
                                          "an array new bound that is not of "
                                          "integral or enumeration type");
+        if (listed_array) {
+            if (b.evaluation != constness::constant || !b.value)
+                return not_supported_because(
+                    n, "expr.new",
+                    "an array new with a braced list and a bound that is not "
+                    "a positive constant");
+            listed_bound = b.value;
+        }
         bool negative = false;
         if (b.evaluation == constness::constant &&
             bt.kind == type_kind::fundamental &&
@@ -683,7 +697,16 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
         new_object_made = object.node;
     initialized_value value;
     owned_array<expression_meaning> none;
-    if (!init) {
+    if (listed_array) {
+        qualified_type whole = qualified_type::make(
+            type_table.array_of(type, listed_bound), cv_none);
+        r = list_initialization(init, whole, true, value);
+        if (r == analysis_result::well_formed &&
+            semantics[value.node].kind != semantic_kind::initializer_list)
+            return not_supported_because(n, "expr.new",
+                                         "an array new initialized by a "
+                                         "string literal");
+    } else if (!init) {
         /* [dcl.init]/7: "To default-initialize an object of type T means:
            (7.1) If T is a (possibly cv-qualified) class type, constructors
            are considered. ... (7.3) Otherwise, no initialization is
