@@ -2379,11 +2379,11 @@ analysis_result semantic_analysis::member_declarators(
  * node is one with a bit-field, an initializer or a specifier.
  */
 analysis_result semantic_analysis::member_declarator(
-    entity_index c, SyntaxRef declaration, SyntaxElement d,
-    const specified &written, uint8_t access, bool definition, bool initialized)
+    entity_index c, SyntaxRef declaration, SyntaxElement d, const specified &s,
+    uint8_t access, bool definition, bool initialized)
 {
-    /* a copy: an explicit object parameter makes the member static-like */
-    specified s = written;
+    /* an explicit object parameter makes the member static-like */
+    bool is_static = s.static_;
     if (d.is(syntax_kind::member_declarator)) {
         /* identifier_opt attribute-specifier-seq_opt : constant-expression */
         for (auto x : d.elements())
@@ -2457,7 +2457,7 @@ analysis_result semantic_analysis::member_declarator(
         return not_supported_because(declaration, "class.ctor",
                                      "a constructor declared with a specifier "
                                      "or cv-qualifier but no type");
-    if (s.cxx_thread_local && !s.static_)
+    if (s.cxx_thread_local && !is_static)
         /* [dcl.stc]/3: "It shall be applied only to the declaration of a
            variable of namespace or block scope, to a structured binding
            declaration, or to the declaration of a static data member." */
@@ -2494,17 +2494,17 @@ analysis_result semantic_analysis::member_declarator(
     bool explicit_object = function_explicit_object;
     function_explicit_object = false;
     if (explicit_object) {
-        if (s.static_ || s.virtual_ || function_cv)
+        if (is_static || s.virtual_ || function_cv)
             return not_supported_because(
                 declaration, "dcl.fct",
                 "an explicit object parameter beside static, virtual or a "
                 "cv-qualifier");
-        s.static_ = true;
+        is_static = true;
     }
     /* C++11 [dcl.constexpr]/8: "A constexpr specifier for a non-static
        member function that is not a constructor declares that member
        function to be const" (C++14 dropped it) */
-    if (s.constexpr_ && !s.static_ &&
+    if (s.constexpr_ && !is_static &&
         tokens.files.behavior.edition < standard_edition::cplusplus_14 &&
         type_table[type.unqualified()].kind == type_kind::function)
         function_cv |= cv_const;
@@ -2563,7 +2563,7 @@ analysis_result semantic_analysis::member_declarator(
        the definition of a variable or variable template or the declaration
        of a function or function template": a static data member's is not
        analysed yet */
-    if (s.constexpr_ && !s.static_ &&
+    if (s.constexpr_ && !is_static &&
         type_table[type.unqualified()].kind != type_kind::function)
         return not_supported_because(declaration, "dcl.constexpr",
                                      "a constexpr non-static data member");
@@ -2612,7 +2612,7 @@ analysis_result semantic_analysis::member_declarator(
         /* [dcl.spec.auto]/6: the subclause lists where a placeholder type may
            appear: a non-static data member is none of them
            ("'auto' not allowed in non-static struct member") */
-        if (!s.static_)
+        if (!is_static)
             return ill_formed_at_token(m.id,
                                        "a placeholder type is not allowed in "
                                        "a non-static data member",
@@ -2645,12 +2645,12 @@ analysis_result semantic_analysis::member_declarator(
        generated) */
     uint32_t unhandled = gnu_weak | gnu_section | gnu_mode | gnu_constructor |
                          gnu_destructor | gnu_cleanup;
-    if (is_function || !s.static_)
+    if (is_function || !is_static)
         unhandled |= gnu_require_constant_initialization;
     if ((m.gnu_flags & unhandled) ||
-        (!is_function && !s.static_ &&
+        (!is_function && !is_static &&
          (m.gnu_flags & (gnu_inline_flags | gnu_function_symbol_flags))) ||
-        (!is_function && s.static_ &&
+        (!is_function && is_static &&
          (m.gnu_flags & ((gnu_inline_flags | gnu_function_symbol_flags) &
                          ~static_member_symbol_flags))))
         return not_supported_because(declaration, "ext.gnu",
@@ -2661,7 +2661,7 @@ analysis_result semantic_analysis::member_declarator(
        member of class T; every member function of class T ...; every
        member of class T that is itself a type ..." (and [class.mem]/21 a
        non-static data member, when the class has a constructor) */
-    if (name == entity_table[c].name && (is_function || s.static_))
+    if (name == entity_table[c].name && (is_function || is_static))
         return ill_formed_at_token(m.id,
                                    "a member function or static data member "
                                    "of a class shall have a name different "
@@ -2749,25 +2749,25 @@ analysis_result semantic_analysis::member_declarator(
                      syntax_kind::requires_clause)))
                 continue;
             if ((placeholder_return || x.placeholder_return) &&
-                x.member_cv == function_cv && x.nonstatic_member == !s.static_)
+                x.member_cv == function_cv && x.nonstatic_member == !is_static)
                 return not_supported_because(
                     declaration, "dcl.spec.auto",
                     "a redeclaration beside a member function with a "
                     "placeholder return type");
             if (x.member_cv == function_cv &&
-                x.nonstatic_member == !s.static_ && x.type == type)
+                x.nonstatic_member == !is_static && x.type == type)
                 /* [class.mem]/5 */
                 return ill_formed_at_token(m.id,
                                            "a member shall not be declared "
                                            "twice in the member-specification",
                                            "class.mem");
-            if (x.member_cv == function_cv && x.nonstatic_member == !s.static_)
+            if (x.member_cv == function_cv && x.nonstatic_member == !is_static)
                 return ill_formed_at_token(m.id,
                                            "function declarations that differ "
                                            "only in the return type cannot be "
                                            "overloaded",
                                            "over.load");
-            if (x.nonstatic_member != !s.static_)
+            if (x.nonstatic_member != !is_static)
                 return ill_formed_at_token(m.id,
                                            "member function declarations "
                                            "with the same name and the same "
@@ -2804,7 +2804,7 @@ analysis_result semantic_analysis::member_declarator(
         /* [class.static.mfct]/2: "A static member function shall not be
            virtual ... A static member function shall not be declared
            const, volatile, or const volatile." */
-        if (s.static_ && function_cv)
+        if (is_static && function_cv)
             return ill_formed_at_token(m.id,
                                        "a static member function shall not "
                                        "be declared const, volatile, or "
@@ -2827,7 +2827,7 @@ analysis_result semantic_analysis::member_declarator(
             declaration.size() >= 3 &&
             declaration[declaration.size() - 2].is(
                 syntax_kind::requires_clause);
-        entity_table[e].nonstatic_member = !s.static_;
+        entity_table[e].nonstatic_member = !is_static;
         entity_table[e].explicit_object = explicit_object;
         entity_table[e].member_cv = function_cv;
         /* [class.mfct]/1: "A member function may be defined in its class
@@ -2835,7 +2835,7 @@ analysis_result semantic_analysis::member_declarator(
            ([dcl.inline])" */
         /* [dcl.constexpr]/3 (and clang before C++20 for any non-static
            member function): not in a class with virtual bases */
-        if (s.constexpr_ && !s.static_ &&
+        if (s.constexpr_ && !is_static &&
             entity_table[c].details().virtual_base_count)
             return not_supported_because(
                 declaration, "dcl.constexpr",
@@ -2914,7 +2914,7 @@ analysis_result semantic_analysis::member_declarator(
         return not_supported_because(
             declaration, "dcl.fct.default",
             "a default argument on a member that is not a function");
-    } else if (s.static_) {
+    } else if (is_static) {
         /* [class.static.data]/3: "The declaration of a non-inline static
            data member in its class definition is not a definition and may
            be of an incomplete type other than cv void." */

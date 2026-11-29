@@ -5671,6 +5671,13 @@ class semantic_analysis
        ([over.call.func]/2, /3): object is the implied object argument
        (none: a static member's context), written the explicit template
        arguments of f<T>(...) */
+    uint32_t explicit_object_members(entity_index held);
+    analysis_result explicit_member_template_call(
+        SyntaxRef n, entity_index held, const expression_meaning &object,
+        const owned_array<SyntaxElement> &arguments,
+        owned_array<expression_meaning> &early,
+        const owned_array<SyntaxElement> *written, SyntaxRef written_at,
+        expression_meaning &m, entity_index through);
     analysis_result member_template_call(
         SyntaxRef n, entity_index held, const expression_meaning *object,
         const owned_array<SyntaxElement> &arguments,

@@ -472,6 +472,64 @@ void semantic_analysis::introduce_member_templates(entity_index c,
         }
 }
 
+/*
+ * Whether the member functions and function templates named held have an
+ * explicit object parameter ([dcl.fct]/6, C++23); a mixed set is
+ * reported as 2 (not analysed).
+ */
+uint32_t semantic_analysis::explicit_object_members(entity_index held)
+{
+    bool explicit_object = false, implicit_object = false;
+    owned_array<template_ref> group;
+    function_template_overloads(member_templates_of(held), group);
+    for (template_ref g : group) {
+        if (entity_table[function_templates[g].entity].explicit_object)
+            explicit_object = true;
+        else
+            implicit_object = true;
+    }
+    if (entity_table[held].kind == entity_kind::function) {
+        owned_array<entity_index> functions;
+        overload_set(held, functions);
+        for (entity_index fn : functions) {
+            if (entity_table[fn].explicit_object)
+                explicit_object = true;
+            else
+                implicit_object = true;
+        }
+    }
+    if (explicit_object && implicit_object)
+        return 2;
+    if (explicit_object)
+        return 1;
+    return 0;
+}
+
+/*
+ * [over.match.funcs]/4 (C++23): the call x.f(a) of member function
+ * templates with an explicit object parameter is f(x, a): the object is
+ * the first argument, deduced from and converted as any, and the one
+ * chosen is called as a static member.
+ */
+analysis_result semantic_analysis::explicit_member_template_call(
+    SyntaxRef n, entity_index held, const expression_meaning &object,
+    const owned_array<SyntaxElement> &arguments,
+    owned_array<expression_meaning> &early,
+    const owned_array<SyntaxElement> *written, SyntaxRef written_at,
+    expression_meaning &m, entity_index through)
+{
+    owned_array<expression_meaning> all;
+    all.append(object);
+    for (const expression_meaning &e : early)
+        all.append(e);
+    owned_array<SyntaxElement> syntax;
+    syntax.append(SyntaxElement{});
+    for (SyntaxElement a : arguments)
+        syntax.append(a);
+    return member_template_call(n, held, nullptr, syntax, all, written,
+                                written_at, m, through);
+}
+
 analysis_result semantic_analysis::member_template_call(
     SyntaxRef n, entity_index held, const expression_meaning *object,
     const owned_array<SyntaxElement> &arguments,
@@ -505,48 +563,18 @@ analysis_result semantic_analysis::member_template_call(
                                          "argument to a member template call");
     /* [over.match.funcs]/4 (C++23): a member function with an explicit
        object parameter has no implied object parameter: the object
-       expression is the first argument, deduced from and converted as
-       any (a call x.f(a) is f(x, a)) */
-    bool explicit_object = false, implicit_object = false;
-    {
-        owned_array<template_ref> group;
-        function_template_overloads(member_templates_of(held), group);
-        for (template_ref g : group) {
-            if (entity_table[function_templates[g].entity].explicit_object)
-                explicit_object = true;
-            else
-                implicit_object = true;
-        }
-        if (entity_table[held].kind == entity_kind::function) {
-            owned_array<entity_index> functions;
-            overload_set(held, functions);
-            for (entity_index fn : functions) {
-                if (entity_table[fn].explicit_object)
-                    explicit_object = true;
-                else
-                    implicit_object = true;
-            }
-        }
-    }
-    if (explicit_object && implicit_object && object)
-        return not_supported_because(n, "over.match.funcs",
-                                     "member functions with and without an "
-                                     "explicit object parameter in one set");
-    owned_array<SyntaxElement> shifted;
-    const owned_array<SyntaxElement> *call_arguments = &arguments;
-    if (explicit_object && object) {
-        owned_array<expression_meaning> rest;
-        for (const expression_meaning &e : early)
-            rest.append(e);
-        early.clear();
-        early.append(*object);
-        for (const expression_meaning &e : rest)
-            early.append(e);
-        shifted.append(SyntaxElement{});
-        for (SyntaxElement a : arguments)
-            shifted.append(a);
-        call_arguments = &shifted;
-        object = nullptr;
+       expression is the first argument */
+    if (object) {
+        uint32_t kind = explicit_object_members(held);
+        if (kind == 2 || (kind && braced))
+            return not_supported_because(
+                n, "over.match.funcs",
+                "an explicit object member function beside implicit ones or "
+                "called with a braced argument");
+        if (kind)
+            return explicit_member_template_call(n, held, *object, arguments,
+                                                 early, written, written_at, m,
+                                                 through);
     }
     owned_array<overload_candidate> candidates;
     owned_array<uint32_t> first_arguments;
@@ -589,7 +617,7 @@ analysis_result semantic_analysis::member_template_call(
     if (braced) {
         if (object)
             operand_syntax.append(SyntaxElement{});
-        for (SyntaxElement a : *call_arguments)
+        for (SyntaxElement a : arguments)
             operand_syntax.append(a);
         lists = &operand_syntax;
     }
@@ -611,8 +639,7 @@ analysis_result semantic_analysis::member_template_call(
                                 ft.parameter_count, f));
     }
     if (!entity_table[f].nonstatic_member)
-        return static_member_call(n, f, object, *call_arguments, early, m,
-                                  through);
+        return static_member_call(n, f, object, arguments, early, m, through);
     if (!object && !current_class() && !defining_class)
         /* [expr.prim.id]/2: "An id-expression that denotes a non-static
            data member or non-static member function of a class can only
@@ -630,7 +657,7 @@ analysis_result semantic_analysis::member_template_call(
         return not_supported_because(
             n, "class.mfct.non-static",
             "a non-static member function template called with no object");
-    return bound_member_call(n, f, *object, *call_arguments, early, m, through);
+    return bound_member_call(n, f, *object, arguments, early, m, through);
 }
 
 /*
