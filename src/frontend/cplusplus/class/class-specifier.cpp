@@ -2304,7 +2304,7 @@ bool semantic_analysis::templated_class(entity_index c) const
 }
 
 /*
- * [over.match.best.general]/2.6: members of one signature whose trailing
+ * [over.match.best]/2: members of one signature whose trailing
  * constraints are both satisfied are ordered by them: not analysed
  */
 analysis_result semantic_analysis::unordered_constraints(entity_index c,
