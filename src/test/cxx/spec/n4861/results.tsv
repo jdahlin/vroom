@@ -754,9 +754,9 @@ lib/stream.iterators.1.cpp:0	pass
 lib/string.view.comparison.1.cpp:0	pass
 lib/thread.once.callonce.1.cpp:0	pass
 lib/time.cal.operators.1.cpp:46	pass
-lib/time.cal.operators.1.cpp:47	wrong
-lib/time.duration.literals.1.cpp:0	pass
-lib/time.format.1.cpp:0	pass
+lib/time.cal.operators.1.cpp:47	refused
+lib/time.duration.literals.1.cpp:0	refused
+lib/time.format.1.cpp:0	refused
 lib/time.format.2.cpp:0	pass
 lib/tuple.creation.2.cpp:0	pass
 lib/util.smartptr.atomic.1.cpp:0	pass
@@ -1075,7 +1075,7 @@ temp/temp.param.8.cpp:5	pass
 temp/temp.res.1.cpp:19	wrong
 temp/temp.res.1.cpp:21	refused
 temp/temp.res.5.cpp:6	pass
-temp/temp.res.7.cpp:0	pass
+temp/temp.res.7.cpp:0	refused
 temp/temp.res.8.cpp:10	refused
 temp/temp.spec.1.cpp:0	pass
 temp/temp.spec.2.cpp:0	pass
