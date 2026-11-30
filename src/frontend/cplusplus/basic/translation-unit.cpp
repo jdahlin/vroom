@@ -1553,7 +1553,7 @@ analysis_result semantic_analysis::declare_in_block_with_linkage(
             if (kind == entity_kind::function) {
                 owned_array<entity_index> functions;
                 overload_set(visible.entity, functions);
-                same = 0;
+                same = {};
                 for (entity_index f : functions)
                     if (entity_table[f].kind == entity_kind::function &&
                         same_parameters(type_table,

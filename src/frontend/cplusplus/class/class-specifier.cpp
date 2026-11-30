@@ -1958,7 +1958,7 @@ bool semantic_analysis::accessible_at_here(entity_index naming,
         return false;
     if (in_friend_of(naming))
         return true;
-    entity_index starts[4] = {0, defining_class, 0, access_class};
+    entity_index starts[4] = {{}, defining_class, {}, access_class};
     if (function_state.active)
         starts[0] = function_state.function;
     if (!is_namespace(current_scope))
@@ -3560,7 +3560,7 @@ analysis_result semantic_analysis::member_typedef(
                                    "a type shall have a name different from "
                                    "the class",
                                    "class.mem");
-    entity_index hides = 0;
+    entity_index hides = {};
     if (entity_index prior = entity_table.find(c, name)) {
         /* [dcl.typedef]/3: a typedef can redeclare a type's name only "in a
            given non-class scope" */

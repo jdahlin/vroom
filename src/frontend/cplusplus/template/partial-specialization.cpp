@@ -363,7 +363,7 @@ bool semantic_analysis::member_enumeration_specialization(
     if (!head.is(syntax_kind::enum_head))
         return false;
     SyntaxRef nested;
-    token_index id = 0;
+    token_index id = {};
     for (SyntaxElement part : head.elements())
         if (part.is(syntax_kind::enum_head_name) && part.size() == 2 &&
             part[0].is(syntax_kind::nested_name_specifier) &&

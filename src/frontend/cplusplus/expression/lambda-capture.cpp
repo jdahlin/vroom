@@ -467,8 +467,9 @@ analysis_result semantic_analysis::init_capture(InitCapture n,
             expansion_scope scope(*this, pack, k);
             /* ([dcl.fct.default]/7: the initializer is in the default
                argument, not in the lambda's body) */
-            scoped_value<bool> in_default(init_capture_in_default,
-                                          default_argument_function != 0);
+            scoped_value<bool> in_default(
+                init_capture_in_default,
+                static_cast<bool>(default_argument_function));
             r = deduced_initializer(n[i + 1], v, type, value);
         }
         declaration_deduced = outer_deduced;

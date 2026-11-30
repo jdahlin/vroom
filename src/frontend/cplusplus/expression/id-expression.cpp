@@ -915,7 +915,7 @@ analysis_result semantic_analysis::named_entity(token_index t, entity_index e,
             current_declaration, "dcl.init",
             "a use of an array variable of unknown bound");
     bool deferred_use = false;
-    entity_index not_odr_usable_in = 0;
+    entity_index not_odr_usable_in = {};
     qualified_type captured_view;
     m.category = value_category::lvalue;
     m.type = x.type;
@@ -1417,7 +1417,7 @@ entity_index semantic_analysis::using_naming_class(token_index t) const
    its nested-name-specifier nominates (0: none, or a dependent one) */
 entity_index semantic_analysis::qualified_naming_class(SyntaxRef n)
 {
-    entity_index naming = 0;
+    entity_index naming = {};
     if (!n.is(syntax_kind::qualified_id) || !n.size() ||
         !n[0].is(syntax_kind::nested_name_specifier))
         return naming;
@@ -1475,7 +1475,7 @@ analysis_result semantic_analysis::class_member_value(SyntaxRef n,
        accessible "in a member or friend of class N, or in a member of a
        class P derived from N": not in a friend of P, unless P is the class
        the nested-name-specifier names (/5.4) */
-    entity_index naming = 0;
+    entity_index naming = {};
     if (x.access == 1 && !using_naming_class(t) && !overload_set_called(t, e) &&
         x.enclosing &&
         entity_table[x.enclosing].kind == entity_kind::class_type)

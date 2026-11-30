@@ -93,7 +93,7 @@ bool semantic_analysis::within_unnamed_namespace(entity_index n) const
 __attribute__((noinline)) entity_index
 semantic_analysis::using_hidden_type_of(entity_index scope, uint32_t name) const
 {
-    entity_index hidden = 0;
+    entity_index hidden = {};
     for (const UsingHiddenType &u : using_hidden_types)
         if (u.scope == scope && u.name == name)
             hidden = u.hidden;

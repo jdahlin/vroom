@@ -1404,7 +1404,7 @@ analysis_result semantic_analysis::template_argument_for(
            argument's decltype ([dcl.type.decltype]/1): a reference for a
            parenthesized lvalue or an xvalue ((y) deduces Y&) */
         bool by_decltype = false;
-        entity_index decltype_constraint = 0;
+        entity_index decltype_constraint = {};
         contains_placeholder(entity_table[p].type, by_decltype,
                              decltype_constraint);
         qualified_type declared_type;
@@ -1864,7 +1864,7 @@ bool semantic_analysis::template_parameters_match(
             if (type_table[y.type.unqualified()].kind ==
                 type_kind::placeholder) {
                 bool decltype_auto = false;
-                entity_index constrained = 0;
+                entity_index constrained = {};
                 contains_placeholder(y.type, decltype_auto, constrained);
                 plain_auto = !decltype_auto && !constrained;
             }

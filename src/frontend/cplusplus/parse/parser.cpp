@@ -253,7 +253,7 @@ bool parser::undeclared_for_certain(uint32_t name, bool in_template)
     for (uint32_t declared : friend_names)
         if (declared == name)
             return false;
-    scope_index found = 0;
+    scope_index found = {};
     bool dependent = false;
     return names.lookup_unqualified(name, found, dependent) ==
            name_kind::not_declared;

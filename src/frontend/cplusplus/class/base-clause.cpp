@@ -926,7 +926,7 @@ entity_index semantic_analysis::dominant_member(entity_index c, uint32_t name,
     declares.resize(nodes.size());
     for (size_t i = 0; i < nodes.size(); i++) {
         entity_index of = nodes[i].of;
-        declares[i] = 0;
+        declares[i] = {};
         if (!i)
             continue;
         if (entity_index e = entity_table.find(of, name)) {
@@ -941,7 +941,7 @@ entity_index semantic_analysis::dominant_member(entity_index c, uint32_t name,
             !bx.instantiation)
             declares[i] = of;
     }
-    entity_index found = 0;
+    entity_index found = {};
     bool several = false, unsure = false;
     for (uint32_t i = 1; i < nodes.size(); i++) {
         if (!declares[i])
@@ -971,7 +971,7 @@ entity_index semantic_analysis::dominant_member(entity_index c, uint32_t name,
     }
     proven = several && !unsure;
     if (several)
-        return 0;
+        return {};
     return found;
 }
 
@@ -1281,7 +1281,7 @@ semantic_analysis::direct_base_by_microsoft_extension(entity_index from,
                                                       entity_index to) const
 {
     if (!tokens.files.behavior.microsoft_compatibility)
-        return 0;
+        return {};
     const entity &x = entity_table[from];
     for (uint32_t i = 0; i < x.details().base_count; i++) {
         entity_index b = class_bases[x.details().first_base + i];
@@ -1289,12 +1289,12 @@ semantic_analysis::direct_base_by_microsoft_extension(entity_index from,
             continue;
         /* (only the ambiguity is overlooked: a public base) */
         if (entity_table[b].access)
-            return 0;
+            return {};
         if (entity_table[b].virtual_base)
             return virtual_base_of(from, to);
         return b;
     }
-    return 0;
+    return {};
 }
 
 /* [conv.ptr]/3: "If B is an inaccessible or ambiguous base class of D, a

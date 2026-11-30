@@ -1350,7 +1350,7 @@ analysis_result semantic_analysis::defer_or_define_member(uint32_t m,
        class ("the implicit instantiation of the definitions of ...
        unscoped member enumerations"), a scoped one where its scope is
        named (define_member_enumeration) */
-    token_index enum_name = 0;
+    token_index enum_name = {};
     if (!now && o.definition.is(syntax_kind::simple_declaration) &&
         out_of_class_member_enum(sole_decl_specifier(o.definition),
                                  enum_name)) {
@@ -1428,7 +1428,7 @@ void semantic_analysis::define_member_enumeration(entity_index e)
         const postponed_body b = postponed_bodies[i];
         if (!b.c || b.c != c || !b.member_definition)
             continue;
-        token_index name = 0;
+        token_index name = {};
         const template_member_definition o =
             template_member_definitions[b.member_definition - 1];
         if (!o.definition.is(syntax_kind::simple_declaration) ||
@@ -1436,7 +1436,7 @@ void semantic_analysis::define_member_enumeration(entity_index e)
                                       name) ||
             tokens.identifier(name) != entity_table[e].name)
             continue;
-        postponed_bodies[i].c = 0;
+        postponed_bodies[i].c = {};
         /* the outcome is kept on the member and its refusals */
         (void)define_template_member(b.member_definition - 1, b.instantiation,
                                      true);
