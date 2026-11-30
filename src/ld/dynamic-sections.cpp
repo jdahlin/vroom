@@ -4,9 +4,12 @@
 #include "ld-internal.h"
 #include "common/span.h"
 
+namespace ld
+{
+
 /* ---------------- -shared: versions, dynamic sections, PHDRS ---------------- */
 
-VPRIV uint32_t ld_symbol_name_elf_hash(const char *n)
+VPRIV uint32_t symbol_name_elf_hash(const char *n)
 {
     uint32_t h = 0;
     for (; *n; n++) {
@@ -18,7 +21,7 @@ VPRIV uint32_t ld_symbol_name_elf_hash(const char *n)
     }
     return h;
 }
-VPRIV uint32_t ld_symbol_name_gnu_hash(const char *n)
+VPRIV uint32_t symbol_name_gnu_hash(const char *n)
 {
     uint32_t h = 5381;
     for (; *n; n++)
@@ -26,7 +29,7 @@ VPRIV uint32_t ld_symbol_name_gnu_hash(const char *n)
     return h;
 }
 
-static uint32_t ld_dynamic_string_add(ld_context *ctx, const char *str)
+static uint32_t dynamic_string_add(ld::Context *ctx, const char *str)
 {
     size_t n = strlen(str);
     for (auto string_offset : ctx->dynamic.string_offsets)
@@ -34,32 +37,32 @@ static uint32_t ld_dynamic_string_add(ld_context *ctx, const char *str)
             return string_offset;
     uint32_t o = ctx->dynamic.strings.n;
     for (size_t i = 0; i <= n; i++)
-        VVEC_PUSH(ctx->dynamic.strings, str[i], ld_region_alloc);
-    VVEC_PUSH(ctx->dynamic.string_offsets, o, ld_region_alloc);
+        VVEC_PUSH(ctx->dynamic.strings, str[i], ld::region_alloc);
+    VVEC_PUSH(ctx->dynamic.string_offsets, o, ld::region_alloc);
     return o;
 }
 
 /* VERSION: local patterns first, then each node's globals override (lld scanVersionScript) */
-VPRIV void ld_symbol_versions_assign(ld_context *ctx)
+VPRIV void symbol_versions_assign(ld::Context *ctx)
 {
     for (uint32_t i = 0; i < ctx->symbols.order.n; i++) {
-        ld_global_symbol *s = &ctx->symbols.globals[ctx->symbols.order.v[i]];
+        ld::GlobalSymbol *s = &ctx->symbols.globals[ctx->symbols.order.v[i]];
         s->version = 1;
         if (!ctx->script.version_nodes.n ||
-            s->state == LD_SYMBOL_STATE_UNDEFINED)
+            s->state == ld::LD_SYMBOL_STATE_UNDEFINED)
             continue;
-        const char *n = ld_global_name(ctx, ctx->symbols.order.v[i]);
+        const char *n = ld::global_name(ctx, ctx->symbols.order.v[i]);
         for (auto version_local : ctx->script.version_locals)
-            if (ld_glob_match(version_local, n)) {
+            if (ld::glob_match(version_local, n)) {
                 s->version = 0;
                 break;
             }
         uint16_t named = 2;
         for (auto &version_node : ctx->script.version_nodes) {
-            ld_version_node *vn = &version_node;
+            ld::VersionNode *vn = &version_node;
             bool hit = false;
             for (uint32_t k = 0; k < vn->globs.n && !hit; k++)
-                hit = ld_glob_match(vn->globs.v[k], n);
+                hit = ld::glob_match(vn->globs.v[k], n);
             if (hit)
                 s->version = *vn->name ? named : 1;
             if (*vn->name)
@@ -68,7 +71,7 @@ VPRIV void ld_symbol_versions_assign(ld_context *ctx)
     }
 }
 
-VPRIV bool ld_input_section_is_live(ld_context *ctx, uint32_t isec)
+VPRIV bool input_section_is_live(ld::Context *ctx, uint32_t isec)
 {
     uint32_t o =
         isec == LD_NONE ? LD_NONE : ctx->inputs.sections.v[isec].output_section;
@@ -76,56 +79,57 @@ VPRIV bool ld_input_section_is_live(ld_context *ctx, uint32_t isec)
 }
 
 /* _DYNAMIC: lld defines it (weak, hidden) after the script's symbols */
-VPRIV void ld_dynamic_symbol_define(ld_context *ctx)
+VPRIV void dynamic_symbol_define(ld::Context *ctx)
 {
     ctx->output.dynamic_live =
         ctx->options.shared &&
-        ld_input_section_is_live(ctx, ctx->output.dynamic_section);
+        ld::input_section_is_live(ctx, ctx->output.dynamic_section);
     if (!ctx->output.dynamic_live)
         return;
-    uint32_t g = ld_global_name_intern(ctx, "_DYNAMIC");
-    ld_global_symbol *s = &ctx->symbols.globals[g];
-    if (!ld_global_symbol_is_referenced(ctx, g)) {
-        VVEC_PUSH(ctx->symbols.order, g, ld_region_alloc);
-        ld_atomic_u64_min(&s->first_occurrence, ctx->symbols.script_order++);
+    uint32_t g = ld::global_name_intern(ctx, "_DYNAMIC");
+    ld::GlobalSymbol *s = &ctx->symbols.globals[g];
+    if (!ld::global_symbol_is_referenced(ctx, g)) {
+        VVEC_PUSH(ctx->symbols.order, g, ld::region_alloc);
+        ld::atomic_u64_min(&s->first_occurrence, ctx->symbols.script_order++);
     }
-    s->state = LD_SYMBOL_STATE_SCRIPT;
-    s->expression_value =
-        VCC_LITERAL(ld_expression_value, .kind = LD_VALUE_KIND_INPUT_SECTION,
-                    .index = ctx->output.dynamic_section, .alignment = 1);
-    s->binding = STB_WEAK;
-    s->type = STT_NOTYPE;
-    s->visibility = STV_HIDDEN;
+    s->state = ld::LD_SYMBOL_STATE_SCRIPT;
+    s->expression_value = VCC_LITERAL(
+        ld::ExpressionValue, .kind = ld::LD_VALUE_KIND_INPUT_SECTION,
+        .index = ctx->output.dynamic_section, .alignment = 1);
+    s->binding = ld::STB_WEAK;
+    s->type = ld::STT_NOTYPE;
+    s->visibility = ld::STV_HIDDEN;
     s->thunk = LD_NONE;
     s->version = 1;
 }
 
 /* contents and sizes of the dynamic sections (addresses are filled in later) */
-VPRIV void ld_dynamic_sections_build(ld_context *ctx)
+VPRIV void dynamic_sections_build(ld::Context *ctx)
 {
     if (!ctx->output.dynamic_live)
         return;
     if (ctx->output.relative_count)
-        ld_error_report(ctx, "dynamic relocations in a shared object with "
-                             ".dynamic are not supported");
+        ld::error_report(ctx, "dynamic relocations in a shared object with "
+                              ".dynamic are not supported");
     ctx->dynamic.symbols.n = 0;
     for (uint32_t i = 0; i < ctx->symbols.order.n; i++) {
         uint32_t g = ctx->symbols.order.v[i];
-        ld_global_symbol *s = &ctx->symbols.globals[g];
-        if (!ld_global_symbol_is_in_symbol_table(ctx, g) ||
-            ld_global_symbol_is_local(ctx, g))
+        ld::GlobalSymbol *s = &ctx->symbols.globals[g];
+        if (!ld::global_symbol_is_in_symbol_table(ctx, g) ||
+            ld::global_symbol_is_local(ctx, g))
             continue;
-        if (s->state == LD_SYMBOL_STATE_UNDEFINED &&
-            (ld_key_load(&s->first_occurrence) >> 32) >= ctx->inputs.objects.n)
+        if (s->state == ld::LD_SYMBOL_STATE_UNDEFINED &&
+            (ld::key_load(&s->first_occurrence) >> 32) >= ctx->inputs.objects.n)
             continue;
-        VVEC_PUSH(ctx->dynamic.symbols, g, ld_region_alloc);
+        VVEC_PUSH(ctx->dynamic.symbols, g, ld::region_alloc);
     }
     /* .gnu.hash: undefined symbols first, then stable by bucket */
     uint32_t n = ctx->dynamic.symbols.n, nund = 0;
     uint32_t *tmp = static_cast<uint32_t *>(
-        ld_region_alloc(static_cast<size_t>(n + 1) * sizeof(uint32_t)));
+        ld::region_alloc(static_cast<size_t>(n + 1) * sizeof(uint32_t)));
     for (auto entry : vspan(ctx->dynamic.symbols.v, n))
-        if (ctx->symbols.globals[entry].state == LD_SYMBOL_STATE_UNDEFINED ||
+        if (ctx->symbols.globals[entry].state ==
+                ld::LD_SYMBOL_STATE_UNDEFINED ||
             ctx->symbols.globals[entry].demoted)
             tmp[nund++] = entry;
     uint32_t nh = n - nund;
@@ -136,16 +140,16 @@ VPRIV void ld_dynamic_sections_build(ld_context *ctx)
            words) /* llvm::NextPowerOf2: strictly greater */
         ctx->dynamic.gnu_hash_mask_words <<= 1;
     ctx->dynamic.symbol_hashes = static_cast<uint32_t *>(
-        ld_region_alloc(static_cast<size_t>(n + 1) * sizeof(uint32_t)));
+        ld::region_alloc(static_cast<size_t>(n + 1) * sizeof(uint32_t)));
     uint32_t w = nund;
     for (uint32_t b = 0; b < ctx->dynamic.gnu_hash_buckets; b++)
         for (uint32_t i = 0; i < n; i++) {
-            ld_global_symbol *s =
+            ld::GlobalSymbol *s =
                 &ctx->symbols.globals[ctx->dynamic.symbols.v[i]];
-            if (s->state == LD_SYMBOL_STATE_UNDEFINED || s->demoted)
+            if (s->state == ld::LD_SYMBOL_STATE_UNDEFINED || s->demoted)
                 continue;
-            if (ld_symbol_name_gnu_hash(
-                    ld_global_name(ctx, ctx->dynamic.symbols.v[i])) %
+            if (ld::symbol_name_gnu_hash(
+                    ld::global_name(ctx, ctx->dynamic.symbols.v[i])) %
                     ctx->dynamic.gnu_hash_buckets ==
                 b)
                 tmp[w++] = ctx->dynamic.symbols.v[i];
@@ -155,40 +159,41 @@ VPRIV void ld_dynamic_sections_build(ld_context *ctx)
     ctx->dynamic.first_hashed_symbol = nund + 1;
     /* .dynstr: symbol names, then the file's name and version names */
     ctx->dynamic.strings.n = ctx->dynamic.string_offsets.n = 0;
-    VVEC_PUSH(ctx->dynamic.strings, 0, ld_region_alloc);
+    VVEC_PUSH(ctx->dynamic.strings, 0, ld::region_alloc);
     ctx->dynamic.symbol_names = static_cast<uint32_t *>(
-        ld_region_alloc(static_cast<size_t>(n + 1) * sizeof(uint32_t)));
+        ld::region_alloc(static_cast<size_t>(n + 1) * sizeof(uint32_t)));
     for (uint32_t i = 0; i < n; i++) {
         ctx->symbols.globals[ctx->dynamic.symbols.v[i]].dynamic_index = i + 1;
-        ctx->dynamic.symbol_hashes[i] = ld_symbol_name_gnu_hash(
-            ld_global_name(ctx, ctx->dynamic.symbols.v[i]));
-        ctx->dynamic.symbol_names[i] = ld_dynamic_string_add(
-            ctx, ld_global_name(ctx, ctx->dynamic.symbols.v[i]));
+        ctx->dynamic.symbol_hashes[i] = ld::symbol_name_gnu_hash(
+            ld::global_name(ctx, ctx->dynamic.symbols.v[i]));
+        ctx->dynamic.symbol_names[i] = ld::dynamic_string_add(
+            ctx, ld::global_name(ctx, ctx->dynamic.symbols.v[i]));
     }
     const char *fname =
         ctx->options.soname ? ctx->options.soname : ctx->options.output_path;
-    ctx->dynamic.version_name_offsets = static_cast<uint32_t *>(ld_region_alloc(
-        (ctx->script.version_definition_count + 1) * sizeof(uint32_t)));
+    ctx->dynamic.version_name_offsets =
+        static_cast<uint32_t *>(ld::region_alloc(
+            (ctx->script.version_definition_count + 1) * sizeof(uint32_t)));
     if (ctx->script.version_definition_count) {
-        ctx->dynamic.soname_offset = ld_dynamic_string_add(ctx, fname);
+        ctx->dynamic.soname_offset = ld::dynamic_string_add(ctx, fname);
         for (uint32_t v = 0, k = 0; v < ctx->script.version_nodes.n; v++)
             if (*ctx->script.version_nodes.v[v].name)
-                ctx->dynamic.version_name_offsets[k++] = ld_dynamic_string_add(
+                ctx->dynamic.version_name_offsets[k++] = ld::dynamic_string_add(
                     ctx, ctx->script.version_nodes.v[v].name);
     }
     if (ctx->options.soname)
         ctx->dynamic.soname_offset =
-            ld_dynamic_string_add(ctx, ctx->options.soname);
+            ld::dynamic_string_add(ctx, ctx->options.soname);
     if (ctx->options.rpath)
         ctx->dynamic.rpath_offset =
-            ld_dynamic_string_add(ctx, ctx->options.rpath);
+            ld::dynamic_string_add(ctx, ctx->options.rpath);
     ctx->dynamic.entry_count =
         (ctx->options.rpath != nullptr) + (ctx->options.soname ? 1 : 0) +
         (ctx->options.bsymbolic ? 1 : 0) + 4 + 2 +
         (ctx->script.version_definition_count ? 3 : 0) + 1;
 
     ctx->inputs.sections.v[ctx->output.dynsym_section].size =
-        static_cast<uint64_t>(n + 1) * sizeof(elf_symbol);
+        static_cast<uint64_t>(n + 1) * sizeof(ld::elf_symbol);
     ctx->inputs.sections.v[ctx->output.dynstr_section].size =
         ctx->dynamic.strings.n;
     ctx->inputs.sections.v[ctx->output.hash_section].size =
@@ -209,109 +214,113 @@ VPRIV void ld_dynamic_sections_build(ld_context *ctx)
 }
 
 /* sh_link / sh_info of the dynamic sections */
-VPRIV void ld_dynamic_section_links_set(ld_context *ctx)
+VPRIV void dynamic_section_links_set(ld::Context *ctx)
 {
     if (!ctx->output.dynamic_live)
         return;
     uint32_t ds = ctx->script.sections
-                      .v[ld_input_section_output_section(
+                      .v[ld::input_section_output_section(
                           ctx, ctx->output.dynsym_section)]
                       .section_header_index,
              dstr = ctx->script.sections
-                        .v[ld_input_section_output_section(
+                        .v[ld::input_section_output_section(
                             ctx, ctx->output.dynstr_section)]
                         .section_header_index;
     ctx->script.sections
-        .v[ld_input_section_output_section(ctx, ctx->output.dynsym_section)]
+        .v[ld::input_section_output_section(ctx, ctx->output.dynsym_section)]
         .link = dstr;
     ctx->script.sections
-        .v[ld_input_section_output_section(ctx, ctx->output.dynsym_section)]
+        .v[ld::input_section_output_section(ctx, ctx->output.dynsym_section)]
         .info = 1; /* no local dynamic symbols */
     ctx->script.sections
-        .v[ld_input_section_output_section(ctx, ctx->output.hash_section)]
+        .v[ld::input_section_output_section(ctx, ctx->output.hash_section)]
         .link = ds;
     ctx->script.sections
-        .v[ld_input_section_output_section(ctx, ctx->output.gnu_hash_section)]
+        .v[ld::input_section_output_section(ctx, ctx->output.gnu_hash_section)]
         .link = ds;
     ctx->script.sections
-        .v[ld_input_section_output_section(ctx, ctx->output.dynamic_section)]
+        .v[ld::input_section_output_section(ctx, ctx->output.dynamic_section)]
         .link = dstr;
     if (ctx->output.versym_section != LD_NONE) {
         ctx->script.sections
-            .v[ld_input_section_output_section(ctx, ctx->output.versym_section)]
+            .v[ld::input_section_output_section(ctx,
+                                                ctx->output.versym_section)]
             .link = ds;
         ctx->script.sections
-            .v[ld_input_section_output_section(ctx, ctx->output.verdef_section)]
+            .v[ld::input_section_output_section(ctx,
+                                                ctx->output.verdef_section)]
             .link = dstr;
         ctx->script.sections
-            .v[ld_input_section_output_section(ctx, ctx->output.verdef_section)]
+            .v[ld::input_section_output_section(ctx,
+                                                ctx->output.verdef_section)]
             .info = ctx->script.version_definition_count + 1;
     }
 }
 
-static uint8_t *ld_input_section_image_pointer(ld_context *ctx, uint32_t isec)
+static uint8_t *input_section_image_pointer(ld::Context *ctx, uint32_t isec)
 {
     return ctx->output.image +
-           ctx->script.sections.v[ld_input_section_output_section(ctx, isec)]
+           ctx->script.sections.v[ld::input_section_output_section(ctx, isec)]
                .offset +
            ctx->inputs.sections.v[isec].offset;
 }
 
-VPRIV void ld_dynamic_sections_write(ld_context *ctx)
+VPRIV void dynamic_sections_write(ld::Context *ctx)
 {
     if (!ctx->output.dynamic_live)
         return;
     uint32_t n = ctx->dynamic.symbols.n;
-    elf_symbol *ds = static_cast<elf_symbol *>(static_cast<void *>(
-        ld_input_section_image_pointer(ctx, ctx->output.dynsym_section)));
+    ld::elf_symbol *ds = static_cast<ld::elf_symbol *>(static_cast<void *>(
+        ld::input_section_image_pointer(ctx, ctx->output.dynsym_section)));
     for (uint32_t i = 0; i < n; i++) {
         uint32_t g = ctx->dynamic.symbols.v[i];
-        ld_global_symbol *s = &ctx->symbols.globals[g];
-        elf_symbol *d = &ds[i + 1];
+        ld::GlobalSymbol *s = &ctx->symbols.globals[g];
+        ld::elf_symbol *d = &ds[i + 1];
         d->st_name = ctx->dynamic.symbol_names[i];
         d->st_info = static_cast<uint8_t>(s->binding << 4 | s->type);
         d->st_other = s->visibility;
-        if (s->state == LD_SYMBOL_STATE_SCRIPT) {
+        if (s->state == ld::LD_SYMBOL_STATE_SCRIPT) {
             d->st_shndx =
-                s->expression_value.kind == LD_VALUE_KIND_ABSOLUTE ? SHN_ABS
-                : s->expression_value.kind == LD_VALUE_KIND_OUTPUT_SECTION
-                    ? static_cast<uint16_t>(ld_output_section_header_index(
+                s->expression_value.kind == ld::LD_VALUE_KIND_ABSOLUTE
+                    ? ld::SHN_ABS
+                : s->expression_value.kind == ld::LD_VALUE_KIND_OUTPUT_SECTION
+                    ? static_cast<uint16_t>(ld::output_section_header_index(
                           ctx, s->expression_value.index))
-                    : ld_symbol_section_index_of_input_section(
+                    : ld::symbol_section_index_of_input_section(
                           ctx, s->expression_value.index);
-            d->st_value = ld_global_symbol_address(ctx, g);
-        } else if (s->state == LD_SYMBOL_STATE_OBJECT && !s->demoted) {
+            d->st_value = ld::global_symbol_address(ctx, g);
+        } else if (s->state == ld::LD_SYMBOL_STATE_OBJECT && !s->demoted) {
             d->st_shndx = s->input_section == LD_NONE
-                              ? SHN_ABS
-                              : ld_symbol_section_index_of_input_section(
+                              ? ld::SHN_ABS
+                              : ld::symbol_section_index_of_input_section(
                                     ctx, s->input_section);
-            d->st_value = ld_global_symbol_address(ctx, g);
+            d->st_value = ld::global_symbol_address(ctx, g);
             d->st_size = s->size;
         }
     }
-    memcpy(ld_input_section_image_pointer(ctx, ctx->output.dynstr_section),
+    memcpy(ld::input_section_image_pointer(ctx, ctx->output.dynstr_section),
            ctx->dynamic.strings.v, ctx->dynamic.strings.n);
     /* .hash: nbucket = nchain = symbol count */
-    uint8_t *h = ld_input_section_image_pointer(ctx, ctx->output.hash_section);
+    uint8_t *h = ld::input_section_image_pointer(ctx, ctx->output.hash_section);
     uint32_t nb = n + 1,
              *bk = static_cast<uint32_t *>(static_cast<void *>(h + 8)),
              *ch = bk + nb;
-    ld_u32_store(h, nb);
-    ld_u32_store(h + 4, nb);
+    ld::u32_store(h, nb);
+    ld::u32_store(h + 4, nb);
     for (uint32_t i = 0; i < n; i++) {
-        uint32_t b = ld_symbol_name_elf_hash(
-                         ld_global_name(ctx, ctx->dynamic.symbols.v[i])) %
+        uint32_t b = ld::symbol_name_elf_hash(
+                         ld::global_name(ctx, ctx->dynamic.symbols.v[i])) %
                      nb;
         ch[i + 1] = bk[b];
         bk[b] = i + 1;
     }
     /* .gnu.hash */
     uint8_t *gh =
-        ld_input_section_image_pointer(ctx, ctx->output.gnu_hash_section);
-    ld_u32_store(gh, ctx->dynamic.gnu_hash_buckets);
-    ld_u32_store(gh + 4, ctx->dynamic.first_hashed_symbol);
-    ld_u32_store(gh + 8, ctx->dynamic.gnu_hash_mask_words);
-    ld_u32_store(gh + 12, 26);
+        ld::input_section_image_pointer(ctx, ctx->output.gnu_hash_section);
+    ld::u32_store(gh, ctx->dynamic.gnu_hash_buckets);
+    ld::u32_store(gh + 4, ctx->dynamic.first_hashed_symbol);
+    ld::u32_store(gh + 8, ctx->dynamic.gnu_hash_mask_words);
+    ld::u32_store(gh + 12, 26);
     uint64_t *bloom = static_cast<uint64_t *>(static_cast<void *>(gh + 16));
     uint32_t *gb = static_cast<uint32_t *>(static_cast<void *>(
                  gh + 16 + ctx->dynamic.gnu_hash_mask_words * 8)),
@@ -335,14 +344,14 @@ VPRIV void ld_dynamic_sections_write(ld_context *ctx)
     /* .gnu.version, .gnu.version_d */
     if (ctx->output.versym_section != LD_NONE) {
         uint8_t *vs =
-            ld_input_section_image_pointer(ctx, ctx->output.versym_section);
+            ld::input_section_image_pointer(ctx, ctx->output.versym_section);
         for (uint32_t i = 0; i < n; i++) {
             uint16_t v =
                 ctx->symbols.globals[ctx->dynamic.symbols.v[i]].version;
             memcpy(vs + 2 * (i + 1), &v, 2);
         }
         uint8_t *vd =
-            ld_input_section_image_pointer(ctx, ctx->output.verdef_section);
+            ld::input_section_image_pointer(ctx, ctx->output.verdef_section);
         const char *fname = ctx->options.soname ? ctx->options.soname
                                                 : ctx->options.output_path;
         for (uint32_t k = 0; k <= ctx->script.version_definition_count; k++) {
@@ -359,27 +368,27 @@ VPRIV void ld_dynamic_sections_write(ld_context *ctx)
             memcpy(e + 2, &flags, 2);
             memcpy(e + 4, &ndx, 2);
             memcpy(e + 6, &cnt, 2);
-            ld_u32_store(e + 8, ld_symbol_name_elf_hash(nm));
-            ld_u32_store(e + 12, 20);
-            ld_u32_store(e + 16,
-                         k == ctx->script.version_definition_count ? 0 : 28);
-            ld_u32_store(e + 20, k ? ctx->dynamic.version_name_offsets[k - 1]
-                                   : ctx->dynamic.soname_offset);
-            ld_u32_store(e + 24, 0);
+            ld::u32_store(e + 8, ld::symbol_name_elf_hash(nm));
+            ld::u32_store(e + 12, 20);
+            ld::u32_store(e + 16,
+                          k == ctx->script.version_definition_count ? 0 : 28);
+            ld::u32_store(e + 20, k ? ctx->dynamic.version_name_offsets[k - 1]
+                                    : ctx->dynamic.soname_offset);
+            ld::u32_store(e + 24, 0);
         }
     }
     /* .dynamic (lld DynamicSection::computeContents order) */
     uint8_t *dy =
-        ld_input_section_image_pointer(ctx, ctx->output.dynamic_section);
+        ld::input_section_image_pointer(ctx, ctx->output.dynamic_section);
     uint32_t at = 0;
 #define LD_DYNAMIC_ENTRY_APPEND(tag, v)                                        \
     do {                                                                       \
-        ld_u64_store(dy + 16 * at, (uint64_t)(tag));                           \
-        ld_u64_store(dy + 16 * at + 8, (uint64_t)(v));                         \
+        ld::u64_store(dy + 16 * at, (uint64_t)(tag));                          \
+        ld::u64_store(dy + 16 * at + 8, (uint64_t)(v));                        \
         at++;                                                                  \
     } while (0)
     if (ctx->options.soname)
-        LD_DYNAMIC_ENTRY_APPEND(DT_SONAME, ctx->dynamic.soname_offset);
+        LD_DYNAMIC_ENTRY_APPEND(ld::DT_SONAME, ctx->dynamic.soname_offset);
     if (ctx->options.rpath) {
         uint64_t tag = 29; /* DT_RUNPATH */
         if (ctx->options.old_dtags)
@@ -387,28 +396,32 @@ VPRIV void ld_dynamic_sections_write(ld_context *ctx)
         LD_DYNAMIC_ENTRY_APPEND(tag, ctx->dynamic.rpath_offset);
     }
     if (ctx->options.bsymbolic)
-        LD_DYNAMIC_ENTRY_APPEND(DT_FLAGS, DF_SYMBOLIC);
-    LD_DYNAMIC_ENTRY_APPEND(DT_SYMTAB, ld_input_section_address(
-                                           ctx, ctx->output.dynsym_section, 0));
-    LD_DYNAMIC_ENTRY_APPEND(DT_SYMENT, sizeof(elf_symbol));
-    LD_DYNAMIC_ENTRY_APPEND(DT_STRTAB, ld_input_section_address(
-                                           ctx, ctx->output.dynstr_section, 0));
-    LD_DYNAMIC_ENTRY_APPEND(DT_STRSZ, ctx->dynamic.strings.n);
+        LD_DYNAMIC_ENTRY_APPEND(ld::DT_FLAGS, ld::DF_SYMBOLIC);
+    LD_DYNAMIC_ENTRY_APPEND(
+        ld::DT_SYMTAB,
+        ld::input_section_address(ctx, ctx->output.dynsym_section, 0));
+    LD_DYNAMIC_ENTRY_APPEND(ld::DT_SYMENT, sizeof(ld::elf_symbol));
+    LD_DYNAMIC_ENTRY_APPEND(
+        ld::DT_STRTAB,
+        ld::input_section_address(ctx, ctx->output.dynstr_section, 0));
+    LD_DYNAMIC_ENTRY_APPEND(ld::DT_STRSZ, ctx->dynamic.strings.n);
     LD_DYNAMIC_ENTRY_APPEND(
         DT_GNU_HASH,
-        ld_input_section_address(ctx, ctx->output.gnu_hash_section, 0));
-    LD_DYNAMIC_ENTRY_APPEND(
-        DT_HASH, ld_input_section_address(ctx, ctx->output.hash_section, 0));
+        ld::input_section_address(ctx, ctx->output.gnu_hash_section, 0));
+    LD_DYNAMIC_ENTRY_APPEND(ld::DT_HASH, ld::input_section_address(
+                                             ctx, ctx->output.hash_section, 0));
     if (ctx->output.versym_section != LD_NONE) {
         LD_DYNAMIC_ENTRY_APPEND(
             DT_VERSYM,
-            ld_input_section_address(ctx, ctx->output.versym_section, 0));
+            ld::input_section_address(ctx, ctx->output.versym_section, 0));
         LD_DYNAMIC_ENTRY_APPEND(
             DT_VERDEF,
-            ld_input_section_address(ctx, ctx->output.verdef_section, 0));
+            ld::input_section_address(ctx, ctx->output.verdef_section, 0));
         LD_DYNAMIC_ENTRY_APPEND(DT_VERDEFNUM,
                                 ctx->script.version_definition_count + 1);
     }
-    LD_DYNAMIC_ENTRY_APPEND(DT_NULL, 0);
+    LD_DYNAMIC_ENTRY_APPEND(ld::DT_NULL, 0);
 #undef LD_DYNAMIC_ENTRY_APPEND
 }
+
+} // namespace ld

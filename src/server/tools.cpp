@@ -43,7 +43,7 @@ VPRIV int vccd_linker_run_in_process(const struct vccd_request *r, int argc,
         if (efd >= 0 && !err)
             close(efd);
     } else {
-        status = ld_main(argc, argv, dfd, err);
+        status = ld::ld_main(argc, argv, dfd, err);
     }
     if (err)
         fclose(err);
@@ -110,8 +110,8 @@ VPRIV int vccd_objcopy_run(const struct vccd_request *r, bool nm)
             close(ofd);
     } else {
         vtask_mutex_lock(&lock);
-        status = nm ? nm_main(r->argc, r->argv, dfd, out, err)
-                    : objcopy_main(r->argc, r->argv, dfd, err);
+        status = nm ? ld::nm_main(r->argc, r->argv, dfd, out, err)
+                    : ld::objcopy_main(r->argc, r->argv, dfd, err);
         pthread_mutex_unlock(&lock);
     }
     if (out && fclose(out))

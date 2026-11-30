@@ -3,9 +3,12 @@
 #include "ld-internal.h"
 #include "common/span.h"
 
+namespace ld
+{
+
 /* ---------------- glob matching ---------------- */
 
-VPRIV bool ld_glob_match(const char *p, const char *s)
+VPRIV bool glob_match(const char *p, const char *s)
 {
     const char *star_p = nullptr, *star_s = nullptr;
     while (*s) {
@@ -58,10 +61,12 @@ VPRIV bool ld_glob_match(const char *p, const char *s)
     return !*p;
 }
 
-VPRIV bool ld_pattern_match(const ld_pattern *p, const char *name)
+VPRIV bool pattern_match(const ld::Pattern *p, const char *name)
 {
     for (auto glob : vspan(p->globs, p->glob_count))
-        if (ld_glob_match(glob, name))
+        if (ld::glob_match(glob, name))
             return true;
     return false;
 }
+
+} // namespace ld

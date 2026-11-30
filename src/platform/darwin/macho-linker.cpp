@@ -44,6 +44,9 @@
 #define MACHO_IMAGE_BASE 0x100000000ull
 #define MACHO_PAGE_SIZE 0x4000ull
 
+namespace ld
+{
+
 enum {
     MH_MAGIC_64 = 0xfeedfacf,
     CPU_ARM64 = 0x0100000c,
@@ -159,7 +162,7 @@ struct macho_fixup {
  * (read once, by macho_libsystem_load).
  */
 struct macho_context {
-    ld_diagnostics
+    ld::Diagnostics
         diagnostics; /* at most 20 errors, without lld's announcement */
     macho_object *objects;
     uint32_t object_count;
@@ -184,7 +187,7 @@ static void macho_error_report(macho_context *ctx, const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
-    ld_diagnostic_report(&ctx->diagnostics, "error", fmt, ap);
+    ld::diagnostic_report(&ctx->diagnostics, "error", fmt, ap);
     va_end(ap);
 }
 
@@ -260,10 +263,10 @@ static uint32_t macho_output_section_get(macho_context *ctx, const char *seg,
     o->flags = flags;
     o->align = 1;
     uint32_t t = flags & 0xff;
-    o->zerofill = t == S_ZEROFILL || t == S_GB_ZEROFILL;
-    o->segment_index = !strncmp(seg, "__TEXT", 16)         ? SEG_TEXT
-                       : !strncmp(seg, "__DATA_CONST", 16) ? SEG_DATA_CONST
-                                                           : SEG_DATA;
+    o->zerofill = t == ld::S_ZEROFILL || t == ld::S_GB_ZEROFILL;
+    o->segment_index = !strncmp(seg, "__TEXT", 16)         ? ld::SEG_TEXT
+                       : !strncmp(seg, "__DATA_CONST", 16) ? ld::SEG_DATA_CONST
+                                                           : ld::SEG_DATA;
     return ctx->output_section_count++;
 }
 
@@ -487,9 +490,9 @@ static bool macho_libsystem_is_exported(const char *name)
 static bool macho_object_read(macho_context *ctx, macho_object *o)
 {
     const uint8_t *b = o->file_bytes;
-    if (o->size < 32 || macho_u32_load(b) != MH_MAGIC_64 ||
-        macho_u32_load(b + 4) != CPU_ARM64 ||
-        macho_u32_load(b + 12) != MH_OBJECT) {
+    if (o->size < 32 || macho_u32_load(b) != ld::MH_MAGIC_64 ||
+        macho_u32_load(b + 4) != ld::CPU_ARM64 ||
+        macho_u32_load(b + 12) != ld::MH_OBJECT) {
         macho_error_report(ctx, "%s: not an arm64 Mach-O object", o->path);
         return false;
     }
@@ -506,7 +509,7 @@ static bool macho_object_read(macho_context *ctx, macho_object *o)
             macho_error_report(ctx, "%s: bad load command", o->path);
             return false;
         }
-        if (cmd == LC_SEGMENT_64) {
+        if (cmd == ld::LC_SEGMENT_64) {
             uint32_t ns = macho_u32_load(lc + 64);
             if (72 + static_cast<uint64_t>(ns) * 80 > sz) {
                 macho_error_report(ctx, "%s: bad segment", o->path);
@@ -516,7 +519,7 @@ static bool macho_object_read(macho_context *ctx, macho_object *o)
                 macho_alloc(ctx, ns * sizeof(macho_section_header)));
             memcpy(o->sections, lc + 72, ns * sizeof(macho_section_header));
             o->section_count = ns;
-        } else if (cmd == LC_SYMTAB) {
+        } else if (cmd == ld::LC_SYMTAB) {
             uint32_t symoff = macho_u32_load(lc + 8),
                      nsyms = macho_u32_load(lc + 12),
                      stroff = macho_u32_load(lc + 16),
@@ -533,7 +536,7 @@ static bool macho_object_read(macho_context *ctx, macho_object *o)
             o->symbol_count = nsyms;
             o->string_table = reinterpret_cast<const char *>(b) + stroff;
             o->string_table_size = strsize;
-        } else if (cmd == LC_BUILD_VERSION) {
+        } else if (cmd == ld::LC_BUILD_VERSION) {
             o->minimum_os_version = macho_u32_load(lc + 12);
         }
         lc += sz;
@@ -541,7 +544,7 @@ static bool macho_object_read(macho_context *ctx, macho_object *o)
     for (auto &section : vspan(o->sections, o->section_count)) {
         macho_section_header *x = &section;
         uint32_t t = x->flags & 0xff;
-        bool zf = t == S_ZEROFILL || t == S_GB_ZEROFILL;
+        bool zf = t == ld::S_ZEROFILL || t == ld::S_GB_ZEROFILL;
         if (!zf && static_cast<uint64_t>(x->offset) + x->size > o->size) {
             macho_error_report(ctx, "%s: section %.16s out of range", o->path,
                                x->section_name);
@@ -615,7 +618,7 @@ static uint64_t macho_local_symbol_address(macho_context *ctx,
                                            const macho_object *o, uint32_t i)
 {
     const macho_nlist *n = &o->symbols[i];
-    if ((n->type & N_TYPE) == N_ABS)
+    if ((n->type & ld::N_TYPE) == ld::N_ABS)
         return n->value;
     uint32_t s = n->section_number - 1u;
     if (s >= o->section_count || o->output_sections[s] == MACHO_NONE)
@@ -706,7 +709,7 @@ static void macho_relocations_process(macho_context *ctx, int pass,
                                        o->path, x->section_name);
                     continue;
                 }
-                if (type == R_ADDEND) {
+                if (type == ld::R_ADDEND) {
                     addend = static_cast<int32_t>(symnum << 8) >> 8;
                     continue;
                 }
@@ -725,7 +728,7 @@ static void macho_relocations_process(macho_context *ctx, int pass,
                 int64_t A = addend;
                 addend = 0;
                 switch (type) {
-                case R_UNSIGNED: {
+                case ld::R_UNSIGNED: {
                     if (len != 3 || pcrel) {
                         macho_error_report(ctx,
                                            "%s: UNSIGNED relocation of %u "
@@ -758,7 +761,7 @@ static void macho_relocations_process(macho_context *ctx, int pass,
                     /* the fixup chain is written over the slot later */
                     break;
                 }
-                case R_BRANCH26: {
+                case ld::R_BRANCH26: {
                     if (!pass) {
                         if (t.is_import)
                             macho_stub_index(ctx, t.global);
@@ -779,8 +782,8 @@ static void macho_relocations_process(macho_context *ctx, int pass,
                                  (static_cast<uint32_t>(d >> 2) & 0x03ffffffu));
                     break;
                 }
-                case R_PAGE21:
-                case R_PAGEOFF12:
+                case ld::R_PAGE21:
+                case ld::R_PAGEOFF12:
                     if (t.is_import) {
                         if (!pass)
                             macho_error_report(
@@ -790,7 +793,7 @@ static void macho_relocations_process(macho_context *ctx, int pass,
                     }
                     if (!pass)
                         break;
-                    if (type == R_PAGE21)
+                    if (type == ld::R_PAGE21)
                         macho_page21_store(ctx, loc,
                                            t.address + static_cast<uint64_t>(A),
                                            P, o->path);
@@ -798,8 +801,8 @@ static void macho_relocations_process(macho_context *ctx, int pass,
                         macho_lo12_store(loc,
                                          t.address + static_cast<uint64_t>(A));
                     break;
-                case R_GOT_PAGE21:
-                case R_GOT_PAGEOFF12: {
+                case ld::R_GOT_PAGE21:
+                case ld::R_GOT_PAGEOFF12: {
                     if (!pass) {
                         if (t.is_import)
                             macho_import_index(ctx, t.global),
@@ -808,7 +811,7 @@ static void macho_relocations_process(macho_context *ctx, int pass,
                     }
                     if (!t.is_import) {
                         /* relax: ADRP to the symbol, LDR -> ADD (ld64) */
-                        if (type == R_GOT_PAGE21) {
+                        if (type == ld::R_GOT_PAGE21) {
                             macho_page21_store(ctx, loc, t.address, P, o->path);
                         } else {
                             uint32_t ins = macho_u32_load(loc);
@@ -831,7 +834,7 @@ static void macho_relocations_process(macho_context *ctx, int pass,
                     uint64_t S =
                         ctx->output_sections[ctx->got_section].address +
                         8ull * ctx->globals[t.global].got_slot;
-                    if (type == R_GOT_PAGE21)
+                    if (type == ld::R_GOT_PAGE21)
                         macho_page21_store(ctx, loc, S, P, o->path);
                     else
                         macho_lo12_store(loc, S);
@@ -977,7 +980,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
         return 1;
     }
     ctx->diagnostics =
-        VCC_LITERAL(struct ld_diagnostics, .error_stream = err ? err : stderr,
+        VCC_LITERAL(struct ld::Diagnostics, .error_stream = err ? err : stderr,
                     .program = "vld", .error_limit = 20);
     ctx->text_section = ctx->stubs_section = ctx->got_section = MACHO_NONE;
     const char *out = "a.out";
@@ -1065,15 +1068,16 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
         return macho_link_finish(ctx, inputs, 1);
 
     /* output sections: __text and __stubs first in __TEXT, __got alone in __DATA_CONST */
-    ctx->text_section = macho_output_section_get(ctx, "__TEXT", "__text",
-                                                 S_ATTR_PURE_INSTRUCTIONS |
-                                                     S_ATTR_SOME_INSTRUCTIONS);
+    ctx->text_section = macho_output_section_get(
+        ctx, "__TEXT", "__text",
+        ld::S_ATTR_PURE_INSTRUCTIONS | ld::S_ATTR_SOME_INSTRUCTIONS);
     ctx->stubs_section = macho_output_section_get(
         ctx, "__TEXT", "__stubs",
-        S_SYMBOL_STUBS | S_ATTR_PURE_INSTRUCTIONS | S_ATTR_SOME_INSTRUCTIONS);
+        ld::S_SYMBOL_STUBS | ld::S_ATTR_PURE_INSTRUCTIONS |
+            ld::S_ATTR_SOME_INSTRUCTIONS);
     ctx->output_sections[ctx->stubs_section].align = 4;
     ctx->got_section = macho_output_section_get(ctx, "__DATA_CONST", "__got",
-                                                S_NON_LAZY_SYMBOL_POINTERS);
+                                                ld::S_NON_LAZY_SYMBOL_POINTERS);
     ctx->output_sections[ctx->got_section].align = 8;
     uint32_t minos = 0;
     for (uint32_t oi = 0; oi < ctx->object_count; oi++) {
@@ -1088,12 +1092,13 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
             macho_section_header *x = &o->sections[s];
             uint32_t t = x->flags & 0xff;
             o->output_sections[s] = MACHO_NONE;
-            if ((x->flags & S_ATTR_DEBUG) ||
+            if ((x->flags & ld::S_ATTR_DEBUG) ||
                 !strncmp(x->segment_name, "__LD", 16) ||
                 !strncmp(x->segment_name, "__DWARF", 16))
                 continue;
-            if (t == S_THREAD_LOCAL_REGULAR || t == S_THREAD_LOCAL_ZEROFILL ||
-                t == S_THREAD_LOCAL_VARIABLES) {
+            if (t == ld::S_THREAD_LOCAL_REGULAR ||
+                t == ld::S_THREAD_LOCAL_ZEROFILL ||
+                t == ld::S_THREAD_LOCAL_VARIABLES) {
                 macho_error_report(
                     ctx, "%s: thread-local section %.16s is not supported",
                     o->path, x->section_name);
@@ -1127,14 +1132,14 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
         for (uint32_t i = 0; i < o->symbol_count; i++) {
             const macho_nlist *n = &o->symbols[i];
             o->global_ids[i] = MACHO_NONE;
-            if ((n->type & N_STAB) || !(n->type & N_EXT))
+            if ((n->type & ld::N_STAB) || !(n->type & ld::N_EXT))
                 continue;
             uint32_t g = macho_global_find_or_add(
                 ctx, macho_object_symbol_name(o, i), true);
             o->global_ids[i] = g;
             macho_global_symbol *x = &ctx->globals[g];
-            uint8_t ty = n->type & N_TYPE;
-            if (ty == N_UNDF && n->value) { /* common */
+            uint8_t ty = n->type & ld::N_TYPE;
+            if (ty == ld::N_UNDF && n->value) { /* common */
                 if (x->object == MACHO_NONE) {
                     x->common = true;
                     if (n->value > x->common_size)
@@ -1145,12 +1150,12 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
                 }
                 continue;
             }
-            if (ty == N_UNDF) {
+            if (ty == ld::N_UNDF) {
                 if (x->first_reference_object == MACHO_NONE)
                     x->first_reference_object = oi;
                 continue;
             }
-            bool weak = n->description & N_WEAK_DEF;
+            bool weak = n->description & ld::N_WEAK_DEF;
             if (x->object != MACHO_NONE) {
                 if (x->weak && !weak) {
                     x->object = oi, x->symbol = i, x->weak = false;
@@ -1172,8 +1177,8 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
     /* commons into __DATA,__common */
     for (uint32_t g = 0; g < ctx->global_count; g++)
         if (ctx->globals[g].common && ctx->globals[g].object == MACHO_NONE) {
-            uint32_t osi =
-                macho_output_section_get(ctx, "__DATA", "__common", S_ZEROFILL);
+            uint32_t osi = macho_output_section_get(ctx, "__DATA", "__common",
+                                                    ld::S_ZEROFILL);
             macho_output_section *os = &ctx->output_sections[osi];
             uint32_t al = ctx->globals[g].common_alignment
                               ? ctx->globals[g].common_alignment
@@ -1225,7 +1230,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
     uint32_t *order = static_cast<uint32_t *>(macho_alloc(
                  ctx, (ctx->output_section_count + 1) * sizeof(uint32_t))),
              nord = 0;
-    for (int seg = 0; seg < SEG_LINKEDIT; seg++)
+    for (int seg = 0; seg < ld::SEG_LINKEDIT; seg++)
         for (int zf = 0; zf < 2; zf++)
             for (uint32_t i = 0; i < ctx->output_section_count; i++)
                 if (ctx->output_sections[i].segment_index == seg &&
@@ -1236,14 +1241,15 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
     /* load commands: sizes first */
     const char *dylinker = "/usr/lib/dyld",
                *libsys = "/usr/lib/libSystem.B.dylib";
-    uint32_t nsegsecs[MACHO_SEGMENT_COUNT] = {0};
+    uint32_t nsegsecs[ld::MACHO_SEGMENT_COUNT] = {0};
     for (auto entry : vspan(order, nord))
         nsegsecs[ctx->output_sections[entry].segment_index]++;
-    bool segpresent[MACHO_SEGMENT_COUNT] = {true, nsegsecs[SEG_DATA_CONST] > 0,
-                                            nsegsecs[SEG_DATA] > 0, true};
+    bool segpresent[ld::MACHO_SEGMENT_COUNT] = {
+        true, nsegsecs[ld::SEG_DATA_CONST] > 0, nsegsecs[ld::SEG_DATA] > 0,
+        true};
     uint32_t nsegs = 1; /* __PAGEZERO */
     uint32_t sizeofcmds = 72;
-    for (int s = 0; s < MACHO_SEGMENT_COUNT; s++)
+    for (int s = 0; s < ld::MACHO_SEGMENT_COUNT; s++)
         if (segpresent[s]) {
             nsegs++;
             sizeofcmds += 72 + 80 * nsegsecs[s];
@@ -1260,13 +1266,14 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
 
     /* layout */
     uint64_t addr = MACHO_IMAGE_BASE + 32 + sizeofcmds,
-             segstart[MACHO_SEGMENT_COUNT], segend[MACHO_SEGMENT_COUNT],
-             segfile[MACHO_SEGMENT_COUNT], segfilesz[MACHO_SEGMENT_COUNT];
+             segstart[ld::MACHO_SEGMENT_COUNT], segend[ld::MACHO_SEGMENT_COUNT],
+             segfile[ld::MACHO_SEGMENT_COUNT],
+             segfilesz[ld::MACHO_SEGMENT_COUNT];
     uint64_t fileoff = 0;
-    segstart[SEG_TEXT] = MACHO_IMAGE_BASE;
-    segfile[SEG_TEXT] = 0;
-    for (int seg = 0; seg < SEG_LINKEDIT; seg++) {
-        if (seg > SEG_TEXT) {
+    segstart[ld::SEG_TEXT] = MACHO_IMAGE_BASE;
+    segfile[ld::SEG_TEXT] = 0;
+    for (int seg = 0; seg < ld::SEG_LINKEDIT; seg++) {
+        if (seg > ld::SEG_TEXT) {
             segstart[seg] = addr = macho_value_align_up(addr, MACHO_PAGE_SIZE);
             segfile[seg] = fileoff =
                 macho_value_align_up(fileoff, MACHO_PAGE_SIZE);
@@ -1285,7 +1292,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
                 fend = addr;
         }
         segend[seg] = macho_value_align_up(addr, MACHO_PAGE_SIZE);
-        if (seg == SEG_TEXT) {
+        if (seg == ld::SEG_TEXT) {
             segend[seg] = macho_value_align_up(addr, MACHO_PAGE_SIZE);
             segfilesz[seg] = segend[seg] - segstart[seg];
         } else {
@@ -1294,7 +1301,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
                                                         MACHO_PAGE_SIZE)
                                  : 0;
         }
-        if (seg == SEG_TEXT)
+        if (seg == ld::SEG_TEXT)
             fileoff = segfilesz[seg];
         else if (!segfilesz[seg])
             segfile[seg] =
@@ -1306,8 +1313,8 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
             addr = segstart[seg];
         }
     }
-    segstart[SEG_LINKEDIT] = macho_value_align_up(addr, MACHO_PAGE_SIZE);
-    segfile[SEG_LINKEDIT] = macho_value_align_up(fileoff, MACHO_PAGE_SIZE);
+    segstart[ld::SEG_LINKEDIT] = macho_value_align_up(addr, MACHO_PAGE_SIZE);
+    segfile[ld::SEG_LINKEDIT] = macho_value_align_up(fileoff, MACHO_PAGE_SIZE);
 
     /* final symbol addresses */
     for (uint32_t g = 0; g < ctx->global_count; g++) {
@@ -1316,10 +1323,10 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
             x->address = macho_local_symbol_address(
                 ctx, &ctx->objects[x->object], x->symbol);
         else if (x->common)
-            x->address +=
-                ctx->output_sections[macho_output_section_get(
-                                         ctx, "__DATA", "__common", S_ZEROFILL)]
-                    .address;
+            x->address += ctx
+                              ->output_sections[macho_output_section_get(
+                                  ctx, "__DATA", "__common", ld::S_ZEROFILL)]
+                              .address;
     }
     /* fixups again, now with addresses: GOT slots and data pointers */
     ctx->fixup_count = 0;
@@ -1361,10 +1368,10 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
     uint64_t cf_off = 0;
     {
         macho_buffer cf = {nullptr};
-        uint32_t segidx[MACHO_SEGMENT_COUNT +
+        uint32_t segidx[ld::MACHO_SEGMENT_COUNT +
                         1]; /* LC_SEGMENT ordinal of each of our segments */
         uint32_t si = 1;
-        for (int s = 0; s < MACHO_SEGMENT_COUNT; s++)
+        for (int s = 0; s < ld::MACHO_SEGMENT_COUNT; s++)
             segidx[s] = segpresent[s] ? si++ : MACHO_NONE;
         /* header (28 bytes), padded to 32 */
         for (int i = 0; i < 8; i++)
@@ -1375,7 +1382,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
         size_t seginfo_at = cf.length;
         for (uint32_t i = 0; i < seg_count; i++)
             macho_buffer_append_u32(ctx, &cf, 0);
-        for (int s = SEG_DATA_CONST; s <= SEG_DATA; s++) {
+        for (int s = ld::SEG_DATA_CONST; s <= ld::SEG_DATA; s++) {
             if (!segpresent[s])
                 continue;
             uint64_t lo = segstart[s], hi = segend[s];
@@ -1461,8 +1468,8 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
         macho_object *o = &ctx->objects[oi];
         for (uint32_t i = 0; i < o->symbol_count; i++) {
             const macho_nlist *n = &o->symbols[i];
-            if ((n->type & N_STAB) || (n->type & N_EXT) ||
-                (n->type & N_TYPE) != N_SECT)
+            if ((n->type & ld::N_STAB) || (n->type & ld::N_EXT) ||
+                (n->type & ld::N_TYPE) != ld::N_SECT)
                 continue;
             const char *nm = macho_object_symbol_name(o, i);
             if (nm[0] == 'l' || nm[0] == 'L' || !nm[0])
@@ -1475,7 +1482,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
                                   sizeof(macho_output_symbol)));
             syms[nsyms++] =
                 VCC_LITERAL(macho_output_symbol, nm,
-                            macho_local_symbol_address(ctx, o, i), N_SECT,
+                            macho_local_symbol_address(ctx, o, i), ld::N_SECT,
                             (uint8_t)macho_section_index_find(
                                 o->output_sections[s], order, nord),
                             0);
@@ -1484,8 +1491,9 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
     }
     syms = static_cast<macho_output_symbol *>(realloc(
         syms, (nsyms + ctx->global_count + 2) * sizeof(macho_output_symbol)));
-    syms[nsyms++] = VCC_LITERAL(macho_output_symbol, "__mh_execute_header",
-                                MACHO_IMAGE_BASE, N_SECT | N_EXT, 1, 0x10);
+    syms[nsyms++] =
+        VCC_LITERAL(macho_output_symbol, "__mh_execute_header",
+                    MACHO_IMAGE_BASE, ld::N_SECT | ld::N_EXT, 1, 0x10);
     nextdef++;
     for (uint32_t g = 0; g < ctx->global_count; g++)
         if (ctx->globals[g].object != MACHO_NONE || ctx->globals[g].common)
@@ -1497,15 +1505,15 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
         if (x->object != MACHO_NONE) {
             const macho_object *o = &ctx->objects[x->object];
             const macho_nlist *n = &o->symbols[x->symbol];
-            if ((n->type & N_TYPE) == N_SECT &&
+            if ((n->type & ld::N_TYPE) == ld::N_SECT &&
                 n->section_number - 1u < o->section_count)
                 osi = o->output_sections[n->section_number - 1u];
         } else {
-            osi =
-                macho_output_section_get(ctx, "__DATA", "__common", S_ZEROFILL);
+            osi = macho_output_section_get(ctx, "__DATA", "__common",
+                                           ld::S_ZEROFILL);
         }
         syms[nsyms++] = VCC_LITERAL(
-            macho_output_symbol, x->name, x->address, N_SECT | N_EXT,
+            macho_output_symbol, x->name, x->address, ld::N_SECT | ld::N_EXT,
             (uint8_t)(osi == MACHO_NONE
                           ? 0
                           : macho_section_index_find(osi, order, nord)),
@@ -1533,7 +1541,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
     for (uint32_t k = 0; k < ns; k++) {
         syms[nsyms++] =
             VCC_LITERAL(macho_output_symbol, ctx->globals[sorted[k]].name, 0,
-                        N_UNDF | N_EXT, 0, 1u << 8);
+                        ld::N_UNDF | ld::N_EXT, 0, 1u << 8);
         ctx->globals[sorted[k]].common_alignment =
             nsyms - 1; /* reused: symbol index of the import */
         nundef++;
@@ -1572,22 +1580,22 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
 
     /* code signature size */
     const char *ident = strrchr(out, '/') ? strrchr(out, '/') + 1 : out;
-    uint64_t code_limit = segfile[SEG_LINKEDIT] + sig_off;
+    uint64_t code_limit = segfile[ld::SEG_LINKEDIT] + sig_off;
     uint32_t nslots = static_cast<uint32_t>((code_limit + 4095) / 4096);
     uint32_t cd_size =
         88 + static_cast<uint32_t>(strlen(ident)) + 1 + 32 * nslots;
     uint32_t sig_size = 20 + cd_size;
     uint64_t le_size = sig_off + sig_size;
-    uint64_t filesize = segfile[SEG_LINKEDIT] + le_size;
+    uint64_t filesize = segfile[ld::SEG_LINKEDIT] + le_size;
 
     /* ---- the image ---- */
     uint8_t *img = static_cast<uint8_t *>(macho_alloc(ctx, filesize));
     macho_buffer lc = {nullptr};
     {
-        uint32_t mh[8] = {MH_MAGIC_64,
-                          CPU_ARM64,
+        uint32_t mh[8] = {ld::MH_MAGIC_64,
+                          ld::CPU_ARM64,
                           0,
-                          MH_EXECUTE,
+                          ld::MH_EXECUTE,
                           ncmds,
                           sizeofcmds,
                           0x1 | 0x4 | 0x80 | 0x200000,
@@ -1599,7 +1607,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
     do {                                                                       \
         char sn[16] = {0};                                                     \
         strncpy(sn, name, 16);                                                 \
-        macho_buffer_append_u32(ctx, &lc, LC_SEGMENT_64);                      \
+        macho_buffer_append_u32(ctx, &lc, ld::LC_SEGMENT_64);                  \
         macho_buffer_append_u32(ctx, &lc, 72 + 80 * (nsec));                   \
         macho_buffer_append(ctx, &lc, sn, 16);                                 \
         macho_buffer_append_u64(ctx, &lc, vmaddr);                             \
@@ -1613,16 +1621,16 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
     } while (0)
     MACHO_SEGMENT_COMMAND_WRITE("__PAGEZERO", 0, MACHO_IMAGE_BASE, 0, 0, 0, 0,
                                 0, 0);
-    static const char *segnames[MACHO_SEGMENT_COUNT] = {
+    static const char *segnames[ld::MACHO_SEGMENT_COUNT] = {
         "__TEXT", "__DATA_CONST", "__DATA", "__LINKEDIT"};
-    for (int s = 0; s < SEG_LINKEDIT; s++) {
+    for (int s = 0; s < ld::SEG_LINKEDIT; s++) {
         if (!segpresent[s])
             continue;
-        uint32_t prot = s == SEG_TEXT ? 5 : 3;
+        uint32_t prot = s == ld::SEG_TEXT ? 5 : 3;
         MACHO_SEGMENT_COMMAND_WRITE(segnames[s], segstart[s],
                                     segend[s] - segstart[s], segfile[s],
                                     segfilesz[s], prot, prot, nsegsecs[s],
-                                    s == SEG_DATA_CONST ? 0x10u : 0u);
+                                    s == ld::SEG_DATA_CONST ? 0x10u : 0u);
         for (auto entry : vspan(order, nord)) {
             macho_output_section *os = &ctx->output_sections[entry];
             if (os->segment_index != s)
@@ -1650,30 +1658,30 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
             macho_buffer_append_u32(ctx, &lc, 0);
         }
     }
-    MACHO_SEGMENT_COMMAND_WRITE("__LINKEDIT", segstart[SEG_LINKEDIT],
+    MACHO_SEGMENT_COMMAND_WRITE("__LINKEDIT", segstart[ld::SEG_LINKEDIT],
                                 macho_value_align_up(le_size, MACHO_PAGE_SIZE),
-                                segfile[SEG_LINKEDIT], le_size, 1, 1, 0, 0);
-    macho_buffer_append_u32(ctx, &lc, LC_DYLD_CHAINED_FIXUPS);
+                                segfile[ld::SEG_LINKEDIT], le_size, 1, 1, 0, 0);
+    macho_buffer_append_u32(ctx, &lc, ld::LC_DYLD_CHAINED_FIXUPS);
     macho_buffer_append_u32(ctx, &lc, 16);
     macho_buffer_append_u32(
-        ctx, &lc, static_cast<uint32_t>(segfile[SEG_LINKEDIT] + cf_off));
+        ctx, &lc, static_cast<uint32_t>(segfile[ld::SEG_LINKEDIT] + cf_off));
     macho_buffer_append_u32(ctx, &lc, static_cast<uint32_t>(cf_size));
-    macho_buffer_append_u32(ctx, &lc, LC_DYLD_EXPORTS_TRIE);
+    macho_buffer_append_u32(ctx, &lc, ld::LC_DYLD_EXPORTS_TRIE);
     macho_buffer_append_u32(ctx, &lc, 16);
     macho_buffer_append_u32(
-        ctx, &lc, static_cast<uint32_t>(segfile[SEG_LINKEDIT] + ex_off));
+        ctx, &lc, static_cast<uint32_t>(segfile[ld::SEG_LINKEDIT] + ex_off));
     macho_buffer_append_u32(ctx, &lc, static_cast<uint32_t>(ex_size));
-    macho_buffer_append_u32(ctx, &lc, LC_SYMTAB);
+    macho_buffer_append_u32(ctx, &lc, ld::LC_SYMTAB);
     macho_buffer_append_u32(ctx, &lc, 24);
     macho_buffer_append_u32(
-        ctx, &lc, static_cast<uint32_t>(segfile[SEG_LINKEDIT] + sym_off));
+        ctx, &lc, static_cast<uint32_t>(segfile[ld::SEG_LINKEDIT] + sym_off));
     macho_buffer_append_u32(ctx, &lc, nsyms);
     macho_buffer_append_u32(
-        ctx, &lc, static_cast<uint32_t>(segfile[SEG_LINKEDIT] + str_off));
+        ctx, &lc, static_cast<uint32_t>(segfile[ld::SEG_LINKEDIT] + str_off));
     macho_buffer_append_u32(ctx, &lc, static_cast<uint32_t>(str_size));
     {
         uint32_t d[18] = {
-            LC_DYSYMTAB,
+            ld::LC_DYSYMTAB,
             80,
             0,
             nlocal,
@@ -1687,7 +1695,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
             0,
             0,
             0,
-            static_cast<uint32_t>(segfile[SEG_LINKEDIT] + ind_off),
+            static_cast<uint32_t>(segfile[ld::SEG_LINKEDIT] + ind_off),
             nind,
             0,
             0};
@@ -1697,7 +1705,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
     }
     {
         size_t at = lc.length;
-        macho_buffer_append_u32(ctx, &lc, LC_LOAD_DYLINKER);
+        macho_buffer_append_u32(ctx, &lc, ld::LC_LOAD_DYLINKER);
         macho_buffer_append_u32(ctx, &lc, dylinker_sz);
         macho_buffer_append_u32(ctx, &lc, 12);
         macho_buffer_append(ctx, &lc, dylinker, strlen(dylinker) + 1);
@@ -1705,28 +1713,28 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
             macho_buffer_append(ctx, &lc, "", 1);
     }
     size_t uuid_at = lc.length + 8;
-    macho_buffer_append_u32(ctx, &lc, LC_UUID);
+    macho_buffer_append_u32(ctx, &lc, ld::LC_UUID);
     macho_buffer_append_u32(ctx, &lc, 24);
     macho_buffer_append_u64(ctx, &lc, 0);
     macho_buffer_append_u64(ctx, &lc, 0);
-    macho_buffer_append_u32(ctx, &lc, LC_BUILD_VERSION);
+    macho_buffer_append_u32(ctx, &lc, ld::LC_BUILD_VERSION);
     macho_buffer_append_u32(ctx, &lc, 24);
     macho_buffer_append_u32(ctx, &lc, 1); /* macOS */
     macho_buffer_append_u32(ctx, &lc, minos ? minos : 0x000b0000);
     macho_buffer_append_u32(ctx, &lc,
                             macho_sdk_version ? macho_sdk_version : minos);
     macho_buffer_append_u32(ctx, &lc, 0);
-    macho_buffer_append_u32(ctx, &lc, LC_SOURCE_VERSION);
+    macho_buffer_append_u32(ctx, &lc, ld::LC_SOURCE_VERSION);
     macho_buffer_append_u32(ctx, &lc, 16);
     macho_buffer_append_u64(ctx, &lc, 0);
-    macho_buffer_append_u32(ctx, &lc, LC_MAIN);
+    macho_buffer_append_u32(ctx, &lc, ld::LC_MAIN);
     macho_buffer_append_u32(ctx, &lc, 24);
     macho_buffer_append_u64(ctx, &lc,
                             ctx->globals[gmain].address - MACHO_IMAGE_BASE);
     macho_buffer_append_u64(ctx, &lc, 0);
     {
         size_t at = lc.length;
-        macho_buffer_append_u32(ctx, &lc, LC_LOAD_DYLIB);
+        macho_buffer_append_u32(ctx, &lc, ld::LC_LOAD_DYLIB);
         macho_buffer_append_u32(ctx, &lc, libsys_sz);
         macho_buffer_append_u32(ctx, &lc, 24);
         macho_buffer_append_u32(ctx, &lc, 2);
@@ -1736,10 +1744,10 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
         while (lc.length - at < libsys_sz)
             macho_buffer_append(ctx, &lc, "", 1);
     }
-    macho_buffer_append_u32(ctx, &lc, LC_CODE_SIGNATURE);
+    macho_buffer_append_u32(ctx, &lc, ld::LC_CODE_SIGNATURE);
     macho_buffer_append_u32(ctx, &lc, 16);
     macho_buffer_append_u32(
-        ctx, &lc, static_cast<uint32_t>(segfile[SEG_LINKEDIT] + sig_off));
+        ctx, &lc, static_cast<uint32_t>(segfile[ld::SEG_LINKEDIT] + sig_off));
     macho_buffer_append_u32(ctx, &lc, sig_size);
     if (lc.length != 32 + sizeofcmds)
         macho_error_report(ctx,
@@ -1813,7 +1821,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
                             (f->address - ctx->output_sections[osi].address),
                         w);
     }
-    memcpy(img + segfile[SEG_LINKEDIT], le.bytes, le.length);
+    memcpy(img + segfile[ld::SEG_LINKEDIT], le.bytes, le.length);
     free(le.bytes);
 
     /* UUID: from the content before the signature */
@@ -1830,7 +1838,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
     }
     /* ad-hoc linker signature */
     {
-        uint8_t *sg = img + segfile[SEG_LINKEDIT] + sig_off;
+        uint8_t *sg = img + segfile[ld::SEG_LINKEDIT] + sig_off;
         macho_u32_store_big_endian(sg, 0xfade0cc0);
         macho_u32_store_big_endian(sg + 4, sig_size);
         macho_u32_store_big_endian(sg + 8, 1);
@@ -1858,9 +1866,9 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
         macho_u32_store_big_endian(cd + 52, 0); /* spare3 */
         macho_u64_store_big_endian(cd + 56, 0); /* codeLimit64 */
         macho_u64_store_big_endian(cd + 64,
-                                   segfile[SEG_TEXT]); /* execSegBase */
+                                   segfile[ld::SEG_TEXT]); /* execSegBase */
         macho_u64_store_big_endian(cd + 72,
-                                   segfilesz[SEG_TEXT]); /* execSegLimit */
+                                   segfilesz[ld::SEG_TEXT]); /* execSegLimit */
         macho_u64_store_big_endian(cd + 80, 1); /* CS_EXECSEG_MAIN_BINARY */
         memcpy(cd + 88, ident, idlen);
         uint8_t *h = cd + 88 + idlen;
@@ -1913,3 +1921,5 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
     }
     return macho_link_finish(ctx, inputs, 0);
 }
+
+} // namespace ld

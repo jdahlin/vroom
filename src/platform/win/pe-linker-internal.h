@@ -19,6 +19,9 @@
 #include <stdint.h>
 #include <stdio.h>
 
+namespace ld
+{
+
 struct pe_chunk;
 struct pe_symbol;
 struct pe_file;
@@ -65,24 +68,24 @@ struct pe_chunk {
     uint32_t size;
     uint32_t rva;
     uint32_t order; /* creation order (stable sorts) */
-    pe_output *os;
-    pe_file *file;
+    ld::pe_output *os;
+    ld::pe_file *file;
     /* section chunks */
     const uint8_t *data;   /* contents (NULL when !has_data) */
     const uint8_t *relocs; /* COFF relocation records */
     uint32_t nrelocs;
     uint32_t section_index;
-    pe_chunk *assoc_first, *assoc_next; /* associative children */
-    pe_symbol *leader;                  /* COMDAT leader */
+    ld::pe_chunk *assoc_first, *assoc_next; /* associative children */
+    ld::pe_symbol *leader;                  /* COMDAT leader */
     /* synthetic payload */
-    pe_symbol *
+    ld::pe_symbol *
         sym; /* thunk: the __imp_ symbol; local import: the target; common: its symbol */
-    pe_chunk *
+    ld::pe_chunk *
         target; /* lookup: its hint/name chunk; import directory: lookup table */
-    pe_chunk *target2; /* import directory: address table */
-    pe_chunk *target3; /* import directory: the DLL name */
-    uint64_t value;    /* absolute pointer value; ordinal; hint */
-    const char *str;   /* string, hint/name name */
+    ld::pe_chunk *target2; /* import directory: address table */
+    ld::pe_chunk *target3; /* import directory: the DLL name */
+    uint64_t value;        /* absolute pointer value; ordinal; hint */
+    const char *str;       /* string, hint/name name */
     uint8_t
         *bytes; /* prebuilt contents (base relocation block, export tables) */
     void *aux;  /* pseudo relocation list, debug records, export model */
@@ -121,13 +124,13 @@ struct pe_symbol {
         storage_class; /* of the defining COFF symbol (or 0: not a COFF definition) */
     uint16_t type;
     uint64_t value; /* offset in chunk; absolute VA; common size */
-    pe_chunk *chunk;
-    pe_file *file;         /* defining (or referencing) file */
-    pe_symbol *weak_alias; /* undefined: the weak external's default */
-    pe_archive *archive;   /* lazy: where */
+    ld::pe_chunk *chunk;
+    ld::pe_file *file;         /* defining (or referencing) file */
+    ld::pe_symbol *weak_alias; /* undefined: the weak external's default */
+    ld::pe_archive *archive;   /* lazy: where */
     uint32_t member_offset;
-    pe_symbol *wrapped; /* import thunk: the __imp_ symbol */
-    pe_symbol *hash_next;
+    ld::pe_symbol *wrapped; /* import thunk: the __imp_ symbol */
+    ld::pe_symbol *hash_next;
 };
 
 /* ---------------- files ---------------- */
@@ -138,8 +141,8 @@ struct pe_export {
     const char *name;        /* exported name */
     const char *symbol_name; /* the symbol it refers to */
     const char *forward_to;
-    pe_symbol *sym;
-    pe_chunk *forward_chunk;
+    ld::pe_symbol *sym;
+    ld::pe_chunk *forward_chunk;
     uint16_t ordinal;
     uint16_t
         given_ordinal; /* as written (.def @N, -export:,@N): the import library's hint */
@@ -164,10 +167,10 @@ struct pe_file {
     uint32_t nsyms;
     const char *strtab;
     uint32_t strtab_size;
-    pe_chunk **
+    ld::pe_chunk **
         sparse; /* per section: its chunk, NULL (discarded) or PE_PENDING_COMDAT */
-    pe_symbol **syms; /* per symbol index */
-    pe_chunk **chunks;
+    ld::pe_symbol **syms; /* per symbol index */
+    ld::pe_chunk **chunks;
     uint32_t nchunks, chunk_capacity;
     const char *directives;
     size_t directives_len;
@@ -178,8 +181,8 @@ struct pe_file {
     uint16_t hint;
     uint8_t import_type;
     uint8_t name_type;
-    pe_symbol *imp_sym, *thunk_sym;
-    pe_chunk *location; /* the IAT slot (address table entry) */
+    ld::pe_symbol *imp_sym, *thunk_sym;
+    ld::pe_chunk *location; /* the IAT slot (address table entry) */
 };
 
 struct pe_archive {
@@ -202,14 +205,14 @@ struct pe_archive {
 struct pe_partial {
     const char *name;
     uint32_t chars;
-    pe_chunk **chunks;
+    ld::pe_chunk **chunks;
     uint32_t nchunks, capacity;
 };
 
 struct pe_output {
     const char *name;
     uint32_t chars; /* characteristics written to the header */
-    pe_chunk **chunks;
+    ld::pe_chunk **chunks;
     uint32_t nchunks, capacity;
     uint32_t rva, virtual_size, raw_size, file_offset;
     uint32_t index;         /* 1-based once assigned */
@@ -261,7 +264,7 @@ struct pe_config {
     bool exclude_libs_all;
     const char **exclude_symbols;
     uint32_t nexclude_symbols;
-    pe_export *exports;
+    ld::pe_export *exports;
     uint32_t nexports, export_capacity;
     struct {
         const char *name;
@@ -278,6 +281,7 @@ struct pe_config {
     uint32_t nmerges;
 };
 
-#define PE_PENDING_COMDAT ((pe_chunk *)1)
+#define PE_PENDING_COMDAT ((ld::pe_chunk *)1)
 
+} // namespace ld
 #endif

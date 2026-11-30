@@ -4,16 +4,19 @@
 #include "ld-internal.h"
 #include "common/span.h"
 
-struct ld_orphan_entry {
+namespace ld
+{
+
+struct OrphanEntry {
     uint64_t key;
     uint32_t ordinal; /* equal keys keep the input order */
     uint32_t section;
 };
 
-static int ld_orphan_entry_compare(const void *a, const void *b)
+static int orphan_entry_compare(const void *a, const void *b)
 {
-    const ld_orphan_entry *x = static_cast<const ld_orphan_entry *>(a);
-    const ld_orphan_entry *y = static_cast<const ld_orphan_entry *>(b);
+    const ld::OrphanEntry *x = static_cast<const ld::OrphanEntry *>(a);
+    const ld::OrphanEntry *y = static_cast<const ld::OrphanEntry *>(b);
 
     if (x->key != y->key) {
         if (x->key < y->key)
@@ -25,69 +28,72 @@ static int ld_orphan_entry_compare(const void *a, const void *b)
     return 1;
 }
 
-static void ld_orphans_sort(ld_context *ctx)
+static void orphans_sort(ld::Context *ctx)
 {
     uint32_t n = ctx->layout.orphans.n;
-    ld_orphan_entry *v = static_cast<ld_orphan_entry *>(
-        ld_region_alloc(n * sizeof *v + sizeof *v));
+    ld::OrphanEntry *v = static_cast<ld::OrphanEntry *>(
+        ld::region_alloc(n * sizeof *v + sizeof *v));
 
     for (uint32_t i = 0; i < n; i++) {
         uint32_t section = ctx->layout.orphans.v[i];
 
-        v[i].key = ld_orphan_section_key(ctx, &ctx->inputs.sections.v[section]);
+        v[i].key =
+            ld::orphan_section_key(ctx, &ctx->inputs.sections.v[section]);
         v[i].ordinal = i;
         v[i].section = section;
     }
-    qsort(v, n, sizeof *v, ld_orphan_entry_compare);
+    qsort(v, n, sizeof *v, ld::orphan_entry_compare);
     for (uint32_t i = 0; i < n; i++)
         ctx->layout.orphans.v[i] = v[i].section;
 }
 
-VPRIV void ld_input_sections_assign(ld_context *ctx)
+VPRIV void input_sections_assign(ld::Context *ctx)
 {
-    ld_name_cache_init(ctx);
+    ld::name_cache_init(ctx);
     for (uint32_t i = 0; i < ctx->inputs.sections.n; i++) {
-        ld_input_section *is = &ctx->inputs.sections.v[i];
-        if (is->kind == LD_SECTION_KIND_NONE)
+        ld::InputSection *is = &ctx->inputs.sections.v[i];
+        if (is->kind == ld::LD_SECTION_KIND_NONE)
             continue;
-        uint32_t d = ld_input_section_description_match(ctx, is->name);
+        uint32_t d = ld::input_section_description_match(ctx, is->name);
         if (d == LD_NONE) {
-            VVEC_PUSH(ctx->layout.orphans, i, ld_region_alloc);
+            VVEC_PUSH(ctx->layout.orphans, i, ld::region_alloc);
             continue;
         }
-        ld_input_section_description *isd =
-            &ctx->script.input_descriptions.v[d];
+        ld::InputSectionDescription *isd = &ctx->script.input_descriptions.v[d];
         if (ctx->script.sections.v[isd->output_section].discard) {
             is->output_section = LD_OUTPUT_SECTION_DISCARD;
             continue;
         }
         is->input_description = d;
-        VVEC_PUSH(isd->sections, i, ld_region_alloc);
+        VVEC_PUSH(isd->sections, i, ld::region_alloc);
     }
     for (uint32_t i = 0; i < ctx->script.input_descriptions.n; i++) {
-        ld_input_section_description *d = &ctx->script.input_descriptions.v[i];
-        if (d->pattern_count == 1 && d->patterns[0].sort != LD_SORT_NONE)
-            ld_section_ids_sort(ctx, d->sections.v, d->sections.n,
-                                d->patterns[0].sort == LD_SORT_NAME
-                                    ? LD_SECTION_ORDER_NAME
-                                    : LD_SECTION_ORDER_ALIGNMENT_DESCENDING);
+        ld::InputSectionDescription *d = &ctx->script.input_descriptions.v[i];
+        if (d->pattern_count == 1 && d->patterns[0].sort != ld::LD_SORT_NONE)
+            ld::section_ids_sort(
+                ctx, d->sections.v, d->sections.n,
+                d->patterns[0].sort == ld::LD_SORT_NAME
+                    ? ld::LD_SECTION_ORDER_NAME
+                    : ld::LD_SECTION_ORDER_ALIGNMENT_DESCENDING);
         else
             for (const auto &pattern : vspan(d->patterns, d->pattern_count))
-                if (pattern.sort != LD_SORT_NONE)
-                    ld_error_report(ctx, "linker script: SORT mixed with other "
-                                         "patterns not supported");
+                if (pattern.sort != ld::LD_SORT_NONE)
+                    ld::error_report(ctx,
+                                     "linker script: SORT mixed with other "
+                                     "patterns not supported");
     }
     for (uint32_t i = 0; i < ctx->layout.orphans.n; i++) {
-        ld_input_section *is =
+        ld::InputSection *is =
             &ctx->inputs.sections.v[ctx->layout.orphans.v[i]];
-        if (!strcmp(is->name, ".note.GNU-stack") || (is->flags & SHF_EXCLUDE))
+        if (!strcmp(is->name, ".note.GNU-stack") ||
+            (is->flags & ld::SHF_EXCLUDE))
             is->output_section = LD_OUTPUT_SECTION_DISCARD;
         else if (!ctx->options.orphan_handling ||
-                 is->kind == LD_SECTION_KIND_GOT)
+                 is->kind == ld::LD_SECTION_KIND_GOT)
             ; /* lld: placed silently by default */
         else
-            (ctx->options.orphan_handling == 2 ? ld_error_report
-                                               : ld_warning_report)(
+            (ctx->options.orphan_handling == 2 ? ld::error_report
+                                               : ld::warning_report)(
                 ctx, "%s:(%s) is being placed in '%s'",
                 is->object != LD_NONE ? ctx->inputs.objects.v[is->object]->path
                                       : "<internal>",
@@ -95,40 +101,40 @@ VPRIV void ld_input_sections_assign(ld_context *ctx)
     }
     /* lld sortSections: orphans stable-sorted by rank (non-allocated last), then
 	 * placed one by one, each seeing those placed before it */
-    ld_orphans_sort(ctx);
+    ld::orphans_sort(ctx);
     for (uint32_t i = 0; i < ctx->layout.orphans.n; i++) {
-        ld_input_section *is =
+        ld::InputSection *is =
             &ctx->inputs.sections.v[ctx->layout.orphans.v[i]];
         if (is->output_section == LD_OUTPUT_SECTION_DISCARD)
             continue;
         const char *oname = ctx->dyn.deflayout
-                                ? ld_default_output_section_name(is->name)
+                                ? ld::default_output_section_name(is->name)
                                 : is->name;
         uint32_t found = LD_NONE;
         for (uint32_t k = 0; k < ctx->script.sections.n; k++)
             if (!strcmp(ctx->script.sections.v[k].name, oname))
                 found = k;
         if (found == LD_NONE) {
-            found = ld_output_section_find(ctx, oname);
+            found = ld::output_section_find(ctx, oname);
             VVEC_PUSH(
                 ctx->script.commands,
-                (VCC_LITERAL(ld_command, .kind = LD_COMMAND_OUTPUT_SECTION,
+                (VCC_LITERAL(ld::Command, .kind = ld::LD_COMMAND_OUTPUT_SECTION,
                              .index = found)),
-                ld_region_alloc);
+                ld::region_alloc);
             /* lld findOrphanPos, on the coarse ranks: the first output section of
 			 * the closest rank (sections without input sections do not count),
 			 * then past those as close whose rank is not above the orphan's */
-            int r = ld_orphan_section_rank(ctx, is->flags, is->type, oname);
+            int r = ld::orphan_section_rank(ctx, is->flags, is->type, oname);
             if (r >= 0) {
                 uint32_t at = LD_NONE;
                 int best = -1;
                 for (uint32_t c = 0; c + 1 < ctx->script.commands.n; c++)
                     if (ctx->script.commands.v[c].kind ==
-                        LD_COMMAND_OUTPUT_SECTION) {
-                        int q = ld_output_section_rank(
+                        ld::LD_COMMAND_OUTPUT_SECTION) {
+                        int q = ld::output_section_rank(
                             ctx, ctx->script.commands.v[c].index);
-                        if (q >= 0 && ld_rank_proximity(q, r) > best) {
-                            best = ld_rank_proximity(q, r);
+                        if (q >= 0 && ld::rank_proximity(q, r) > best) {
+                            best = ld::rank_proximity(q, r);
                             at = c;
                         }
                     }
@@ -136,13 +142,13 @@ VPRIV void ld_input_sections_assign(ld_context *ctx)
                     uint32_t c = at;
                     for (; c + 1 < ctx->script.commands.n; c++) {
                         if (ctx->script.commands.v[c].kind !=
-                            LD_COMMAND_OUTPUT_SECTION)
+                            ld::LD_COMMAND_OUTPUT_SECTION)
                             continue;
-                        int q = ld_output_section_rank(
+                        int q = ld::output_section_rank(
                             ctx, ctx->script.commands.v[c].index);
                         if (q < 0)
                             continue;
-                        if (ld_rank_proximity(q, r) != best || r < q)
+                        if (ld::rank_proximity(q, r) != best || r < q)
                             break;
                     }
                     /* lld: back to just past the last output section with input
@@ -151,19 +157,19 @@ VPRIV void ld_input_sections_assign(ld_context *ctx)
                         uint32_t j = c;
                         while (j > 0 &&
                                !(ctx->script.commands.v[j - 1].kind ==
-                                     LD_COMMAND_OUTPUT_SECTION &&
-                                 ld_output_section_rank(
+                                     ld::LD_COMMAND_OUTPUT_SECTION &&
+                                 ld::output_section_rank(
                                      ctx,
                                      ctx->script.commands.v[j - 1].index) >= 0))
                             j--;
                         if (j ==
                             0) /* none before: not ahead of the commands before the first section */
                             while (j < c && ctx->script.commands.v[j].kind !=
-                                                LD_COMMAND_OUTPUT_SECTION)
+                                                ld::LD_COMMAND_OUTPUT_SECTION)
                                 j++;
                         while (j < c &&
                                ctx->script.commands.v[j].kind ==
-                                   LD_COMMAND_ASSIGNMENT &&
+                                   ld::LD_COMMAND_ASSIGNMENT &&
                                ctx->script.commands.v[j].assignment->symbol !=
                                    LD_NONE)
                             j++;
@@ -171,75 +177,77 @@ VPRIV void ld_input_sections_assign(ld_context *ctx)
                     }
                     /* lld: with no section with input sections after, the orphan goes at the very end */
                     if (c + 1 < ctx->script.commands.n) {
-                        ld_command cm =
+                        ld::Command cm =
                             ctx->script.commands.v[ctx->script.commands.n - 1];
                         memmove(&ctx->script.commands.v[c + 1],
                                 &ctx->script.commands.v[c],
                                 (ctx->script.commands.n - 1 - c) *
-                                    sizeof(ld_command));
+                                    sizeof(ld::Command));
                         ctx->script.commands.v[c] = cm;
                     }
                 }
             }
         }
-        ld_output_section *os = &ctx->script.sections.v[found];
+        ld::OutputSection *os = &ctx->script.sections.v[found];
         uint32_t di = LD_NONE;
         for (const auto &command : os->commands)
-            if (command.kind == LD_COMMAND_INPUT_SECTION_DESCRIPTION)
+            if (command.kind == ld::LD_COMMAND_INPUT_SECTION_DESCRIPTION)
                 di = command.index;
         if (di == LD_NONE) {
-            ld_input_section_description d = {.output_section = found,
-                                              .thunk_section = LD_NONE};
-            VVEC_PUSH(ctx->script.input_descriptions, d, ld_region_alloc);
+            ld::InputSectionDescription d = {.output_section = found,
+                                             .thunk_section = LD_NONE};
+            VVEC_PUSH(ctx->script.input_descriptions, d, ld::region_alloc);
             di = ctx->script.input_descriptions.n - 1;
-            VVEC_PUSH(ctx->script.sections.v[found].commands,
-                      (VCC_LITERAL(ld_command,
-                                   .kind = LD_COMMAND_INPUT_SECTION_DESCRIPTION,
-                                   .index = di)),
-                      ld_region_alloc);
+            VVEC_PUSH(
+                ctx->script.sections.v[found].commands,
+                (VCC_LITERAL(ld::Command,
+                             .kind = ld::LD_COMMAND_INPUT_SECTION_DESCRIPTION,
+                             .index = di)),
+                ld::region_alloc);
         }
         is->input_description = di;
         VVEC_PUSH(ctx->script.input_descriptions.v[di].sections,
-                  ctx->layout.orphans.v[i], ld_region_alloc);
+                  ctx->layout.orphans.v[i], ld::region_alloc);
     }
 
     /* merge sections: one synthetic per (flags, entsize[, align]) per output section */
     for (uint32_t c = 0; c < ctx->script.commands.n; c++) {
-        if (ctx->script.commands.v[c].kind != LD_COMMAND_OUTPUT_SECTION)
+        if (ctx->script.commands.v[c].kind != ld::LD_COMMAND_OUTPUT_SECTION)
             continue;
         uint32_t oi = ctx->script.commands.v[c].index;
-        ld_output_section *os = &ctx->script.sections.v[oi];
+        ld::OutputSection *os = &ctx->script.sections.v[oi];
         uint32_t first_merge = ctx->inputs.merge_sections.n;
         for (const auto &command : os->commands) {
-            if (command.kind != LD_COMMAND_INPUT_SECTION_DESCRIPTION)
+            if (command.kind != ld::LD_COMMAND_INPUT_SECTION_DESCRIPTION)
                 continue;
-            ld_input_section_description *d =
+            ld::InputSectionDescription *d =
                 &ctx->script.input_descriptions.v[command.index];
             uint32_t w = 0;
             for (auto section : d->sections) {
                 uint32_t si = section;
-                ld_input_section *is = &ctx->inputs.sections.v[si];
-                if (is->kind != LD_SECTION_KIND_MERGE_INPUT) {
+                ld::InputSection *is = &ctx->inputs.sections.v[si];
+                if (is->kind != ld::LD_SECTION_KIND_MERGE_INPUT) {
                     d->sections.v[w++] = si;
                     continue;
                 }
                 uint32_t m;
                 for (m = first_merge; m < ctx->inputs.merge_sections.n; m++) {
-                    ld_merge_section *mg = &ctx->inputs.merge_sections.v[m];
+                    ld::MergeSection *mg = &ctx->inputs.merge_sections.v[m];
                     if (mg->flags == is->flags &&
                         mg->entry_size == is->entry_size &&
                         (mg->alignment == is->alignment ||
-                         !(mg->flags & SHF_STRINGS)))
+                         !(mg->flags & ld::SHF_STRINGS)))
                         break;
                 }
                 if (m == ctx->inputs.merge_sections.n) {
-                    ld_merge_section mg = {.output_section = oi,
+                    ld::MergeSection mg = {.output_section = oi,
                                            .flags = is->flags,
                                            .entry_size = is->entry_size,
                                            .alignment = is->alignment};
-                    uint32_t syn = ld_input_section_create(
+                    uint32_t syn = ld::input_section_create(
                         ctx, ctx->inputs.sections.v[si].name,
-                        LD_SECTION_KIND_MERGE, ctx->inputs.sections.v[si].type,
+                        ld::LD_SECTION_KIND_MERGE,
+                        ctx->inputs.sections.v[si].type,
                         ctx->inputs.sections.v[si].flags,
                         ctx->inputs.sections.v[si].alignment);
                     is = &ctx->inputs.sections.v[si];
@@ -248,19 +256,19 @@ VPRIV void ld_input_sections_assign(ld_context *ctx)
                     ctx->inputs.sections.v[syn].entry_size = is->entry_size;
                     ctx->inputs.sections.v[syn].input_description =
                         command.index;
-                    VVEC_PUSH(ctx->inputs.merge_sections, mg, ld_region_alloc);
+                    VVEC_PUSH(ctx->inputs.merge_sections, mg, ld::region_alloc);
                     d->sections.v[w++] = syn;
                 }
-                ld_merge_section *mg = &ctx->inputs.merge_sections.v[m];
+                ld::MergeSection *mg = &ctx->inputs.merge_sections.v[m];
                 if (is->alignment > mg->alignment)
                     mg->alignment = is->alignment;
-                ld_merge_input mi = {.input_section = si,
+                ld::MergeInput mi = {.input_section = si,
                                      .synthetic_section =
                                          mg->synthetic_section};
-                VVEC_PUSH(ctx->inputs.merge_inputs, mi, ld_region_alloc);
+                VVEC_PUSH(ctx->inputs.merge_inputs, mi, ld::region_alloc);
                 is->auxiliary_index = ctx->inputs.merge_inputs.n - 1;
                 VVEC_PUSH(mg->members, ctx->inputs.merge_inputs.n - 1,
-                          ld_region_alloc);
+                          ld::region_alloc);
             }
             d->sections.n = w;
         }
@@ -269,7 +277,7 @@ VPRIV void ld_input_sections_assign(ld_context *ctx)
                 .v[ctx->inputs.merge_sections.v[m].synthetic_section]
                 .alignment = ctx->inputs.merge_sections.v[m].alignment;
     }
-    ld_eh_frame_merge(ctx);
+    ld::eh_frame_merge(ctx);
     if (ctx->output.eh_frame_header_section !=
         LD_NONE) /* lld EhFrameHeader::getSize: 12 + 8 per FDE */
         ctx->inputs.sections.v[ctx->output.eh_frame_header_section].size =
@@ -280,3 +288,5 @@ VPRIV void ld_input_sections_assign(ld_context *ctx)
             ctx->inputs.sections.v[input_description.sections.v[s]]
                 .output_section = input_description.output_section;
 }
+
+} // namespace ld

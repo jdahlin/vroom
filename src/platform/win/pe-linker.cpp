@@ -52,21 +52,24 @@
 #include <time.h>
 #include <unistd.h>
 
+namespace ld
+{
+
 /* ---------------- state of the one link that runs at a time ---------------- */
 
-static pe_config cfg;
+static ld::pe_config cfg;
 static FILE *pe_err_stream;
 static const char *pe_prog = "vlink";
 static int pe_error_count, pe_warning_count;
 static int pe_dirfd = AT_FDCWD;
 
-static pe_file **pe_objects; /* lld's objFileInstances */
+static ld::pe_file **pe_objects; /* lld's objFileInstances */
 static uint32_t pe_object_count, pe_object_capacity;
-static pe_file **pe_imports; /* lld's importFileInstances */
+static ld::pe_file **pe_imports; /* lld's importFileInstances */
 static uint32_t pe_import_count, pe_import_capacity;
-static pe_symbol **pe_globals; /* every global, in insertion order */
+static ld::pe_symbol **pe_globals; /* every global, in insertion order */
 static uint32_t pe_global_count, pe_global_capacity;
-static pe_symbol **pe_hash;
+static ld::pe_symbol **pe_hash;
 static uint32_t pe_hash_mask;
 static uint32_t pe_chunk_order;
 
@@ -198,7 +201,7 @@ static const char *pe_basename(const char *p)
 }
 
 /* lld's toString(InputFile): "archive.a(member.o)" or the path */
-static const char *pe_file_name(const pe_file *f)
+static const char *pe_file_name(const ld::pe_file *f)
 {
     if (!f)
         return "<internal>";
@@ -212,12 +215,30 @@ static inline uint64_t pe_align_up(uint64_t v, uint64_t a)
     return a ? (v + a - 1) / a * a : v;
 }
 
+} // namespace ld
 #include "pe-options.cpp"
+namespace ld
+{
+} // namespace ld
 #include "pe-input.cpp"
+namespace ld
+{
+} // namespace ld
 #include "pe-resolve.cpp"
+namespace ld
+{
+} // namespace ld
 #include "pe-export.cpp"
+namespace ld
+{
+} // namespace ld
 #include "pe-layout.cpp"
+namespace ld
+{
+} // namespace ld
 #include "pe-write.cpp"
+namespace ld
+{
 
 /* ---------------- entry ---------------- */
 
@@ -313,3 +334,5 @@ bool pe_link_wanted(int argc, char **argv, int dirfd)
     }
     return false;
 }
+
+} // namespace ld

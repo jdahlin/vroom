@@ -2,13 +2,16 @@
 
 #include "ld-internal.h"
 
+namespace ld
+{
+
 /* ---------------- output state ---------------- */
 
-VPRIV uint32_t ld_input_section_create(ld_context *ctx, const char *name,
-                                       uint8_t kind, uint32_t type,
-                                       uint64_t flags, uint32_t align)
+VPRIV uint32_t input_section_create(ld::Context *ctx, const char *name,
+                                    uint8_t kind, uint32_t type, uint64_t flags,
+                                    uint32_t align)
 {
-    ld_input_section is = {.name = name,
+    ld::InputSection is = {.name = name,
                            .flags = flags,
                            .type = type,
                            .alignment = align,
@@ -18,6 +21,8 @@ VPRIV uint32_t ld_input_section_create(ld_context *ctx, const char *name,
                            .input_description = LD_NONE,
                            .auxiliary_index = LD_NONE,
                            .kind = kind};
-    VVEC_PUSH(ctx->inputs.sections, is, ld_region_alloc);
+    VVEC_PUSH(ctx->inputs.sections, is, ld::region_alloc);
     return ctx->inputs.sections.n - 1;
 }
+
+} // namespace ld

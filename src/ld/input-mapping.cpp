@@ -4,19 +4,22 @@
 #include "common/literal.h"
 #include "ld-internal.h"
 
+namespace ld
+{
+
 /* ---------------- loading ---------------- */
 
-VPRIV uint8_t *ld_file_map(ld_context *ctx, const char *path, size_t *size)
+VPRIV uint8_t *file_map(ld::Context *ctx, const char *path, size_t *size)
 {
     VAUTOCLOSE int fd = openat(ctx->options.directory_fd, path, O_RDONLY);
     if (fd < 0) {
-        ld_error_report(ctx, "cannot open %s: %s", path, strerror(errno));
+        ld::error_report(ctx, "cannot open %s: %s", path, strerror(errno));
         return nullptr;
     }
     vfile_mapping m;
     struct stat st;
     if (!vfile_map_fd(fd, &m, &st)) {
-        ld_error_report(ctx, "cannot mmap %s", path);
+        ld::error_report(ctx, "cannot mmap %s", path);
         return nullptr;
     }
     *size = m.n;
@@ -26,26 +29,26 @@ VPRIV uint8_t *ld_file_map(ld_context *ctx, const char *path, size_t *size)
 
 /* the members of the archive at path into the pending list: by path for a thin archive, else as
    "path(member)" with their bytes in the mapping */
-VPRIV void ld_archive_add(ld_context *ctx, const char *path, const uint8_t *b,
-                          size_t n)
+VPRIV void archive_add(ld::Context *ctx, const char *path, const uint8_t *b,
+                       size_t n)
 {
     varchive_cursor cursor;
     varchive_cursor_init(&cursor, b, n);
     const char *dir = "";
     const char *slash = strrchr(path, '/');
     if (cursor.thin && slash)
-        dir = ld_script_text_duplicate(path, slash + 1);
+        dir = ld::script_text_duplicate(path, slash + 1);
     varchive_member m;
     for (; varchive_member_next(&cursor, &m);
          varchive_cursor_advance(&cursor, &m)) {
         if (!m.header_valid) {
-            ld_error_report(ctx,
-                            "%s: invalid archive member header at offset %zu",
-                            path, m.header_offset);
+            ld::error_report(ctx,
+                             "%s: invalid archive member header at offset %zu",
+                             path, m.header_offset);
             return;
         }
         if (m.kind == VARCHIVE_MEMBER_LONG_NAMES && !m.data_fits) {
-            ld_error_report(ctx, "%s: archive member // is truncated", path);
+            ld::error_report(ctx, "%s: archive member // is truncated", path);
             return;
         }
         if (m.kind != VARCHIVE_MEMBER_FILE)
@@ -54,34 +57,36 @@ VPRIV void ld_archive_add(ld_context *ctx, const char *path, const uint8_t *b,
             int field = 16;
             while (field && m.header[field - 1] == ' ')
                 field--;
-            ld_error_report(ctx, "%s: invalid long name offset %.*s", path,
-                            field, m.header);
+            ld::error_report(ctx, "%s: invalid long name offset %.*s", path,
+                             field, m.header);
             return;
         }
         const char *name =
-            ld_script_text_duplicate(m.name, m.name + m.name_length);
+            ld::script_text_duplicate(m.name, m.name + m.name_length);
         if (cursor.thin) {
             char *full = static_cast<char *>(
-                ld_region_alloc(strlen(dir) + strlen(name) + 1));
+                ld::region_alloc(strlen(dir) + strlen(name) + 1));
             strcpy(full, name[0] == '/' ? "" : dir);
             strcat(full, name);
             VVEC_PUSH(ctx->inputs.pending,
-                      (VCC_LITERAL(ld_pending_member, .path = full)),
-                      ld_region_alloc);
+                      (VCC_LITERAL(ld::PendingMember, .path = full)),
+                      ld::region_alloc);
         } else {
             if (!m.data_fits) {
-                ld_error_report(
+                ld::error_report(
                     ctx, "%s(%s): archive member goes past the end of the file",
                     path, name);
                 return;
             }
             char *full = static_cast<char *>(
-                ld_region_alloc(strlen(path) + strlen(name) + 3));
+                ld::region_alloc(strlen(path) + strlen(name) + 3));
             sprintf(full, "%s(%s)", path, name);
             VVEC_PUSH(ctx->inputs.pending,
-                      (VCC_LITERAL(ld_pending_member, .path = full,
+                      (VCC_LITERAL(ld::PendingMember, .path = full,
                                    .file_bytes = m.data, .size = m.size)),
-                      ld_region_alloc);
+                      ld::region_alloc);
         }
     }
 }
+
+} // namespace ld

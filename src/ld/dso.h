@@ -4,11 +4,14 @@
  */
 #ifndef VCC_LD_DSO_H
 #define VCC_LD_DSO_H
+
+namespace ld
+{
 struct Dso {
     const char *path, *soname;
     const uint8_t *buf;
     size_t size;
-    const elf_symbol *dsym;
+    const ld::elf_symbol *dsym;
     uint32_t ndsym;
     const char *dstr;
     uint64_t dstrsz;
@@ -24,21 +27,22 @@ struct DsoSym {
     const char *name;
     uint32_t len, h, dso, idx;
 };
-struct ld_dso_state {
-    VVEC(Dso *) dsos;
+struct DsoState {
+    VVEC(ld::Dso *) dsos;
     struct {
-        DsoSym *v;
+        ld::DsoSym *v;
         uint32_t mask, n;
     } symbols;
 };
 
-using ld_input_vector = VVEC(ld_input_argument);
-struct ld_context;
-VPRIV void ld_dso_add(ld_context *, const char *, const uint8_t *, size_t,
-                      bool);
-VPRIV const DsoSym *ld_dso_lookup(ld_context *, const char *);
-VPRIV const char *ld_dso_vername(const Dso *, uint32_t);
-VPRIV void ld_input_expand(ld_context *, ld_input_vector *, ld_input_argument,
-                           int);
-VPRIV const char *ld_library_find(ld_context *, const char *);
+using InputVector = VVEC(ld::InputArgument);
+struct Context;
+VPRIV void dso_add(ld::Context *, const char *, const uint8_t *, size_t, bool);
+VPRIV const ld::DsoSym *dso_lookup(ld::Context *, const char *);
+VPRIV const char *dso_vername(const ld::Dso *, uint32_t);
+VPRIV void input_expand(ld::Context *, ld::InputVector *, ld::InputArgument,
+                        int);
+VPRIV const char *library_find(ld::Context *, const char *);
+
+} // namespace ld
 #endif

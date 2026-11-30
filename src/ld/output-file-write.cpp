@@ -2,7 +2,10 @@
 
 #include "ld-internal.h"
 
-VPRIV int ld_output_file_write(ld_context *ctx)
+namespace ld
+{
+
+VPRIV int output_file_write(ld::Context *ctx)
 {
     /* replace, don't truncate in place: the old file may be mmap'ed by a reader */
     unlinkat(ctx->options.directory_fd, ctx->options.output_path, 0);
@@ -10,8 +13,8 @@ VPRIV int ld_output_file_write(ld_context *ctx)
                     O_WRONLY | O_CREAT | O_TRUNC,
                     ctx->options.relocatable ? 0666 : 0777);
     if (fd < 0) {
-        ld_error_report(ctx, "cannot open output file %s: %s",
-                        ctx->options.output_path, strerror(errno));
+        ld::error_report(ctx, "cannot open output file %s: %s",
+                         ctx->options.output_path, strerror(errno));
         return 1;
     }
     uint64_t off = 0;
@@ -21,8 +24,8 @@ VPRIV int ld_output_file_write(ld_context *ctx)
                               ? (1 << 30)
                               : ctx->layout.file_size - off);
         if (w <= 0) {
-            ld_error_report(ctx, "write %s: %s", ctx->options.output_path,
-                            strerror(errno));
+            ld::error_report(ctx, "write %s: %s", ctx->options.output_path,
+                             strerror(errno));
             close(fd);
             return 1;
         }
@@ -32,10 +35,12 @@ VPRIV int ld_output_file_write(ld_context *ctx)
     return 0;
 }
 
-VPRIV void ld_build_id_chunk_hash(void *arg, size_t i)
+VPRIV void build_id_chunk_hash(void *arg, size_t i)
 {
-    const ld_build_id_job *job = static_cast<const ld_build_id_job *>(arg);
+    const ld::BuildIdJob *job = static_cast<const ld::BuildIdJob *>(arg);
     uint64_t b = static_cast<uint64_t>(i) << 20,
              n = job->size - b < (1u << 20) ? job->size - b : (1u << 20);
     vdigest_blake3(job->image + b, n, job->hashes + i * 20, 20);
 }
+
+} // namespace ld

@@ -3,34 +3,39 @@
 #include "common/response-files.h"
 #include "ld-internal.h"
 
+namespace ld
+{
+
 /* one ELF link at a time in the process */
-static pthread_mutex_t ld_link_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t link_lock = PTHREAD_MUTEX_INITIALIZER;
 
 int ld_main(int argc, char **argv, int dirfd, FILE *err)
 {
     vresponse_memory *rsp = nullptr;
     vresponse_files_expand(&argc, &argv, dirfd, &rsp);
     int rc;
-    if (ld_first_input_is_macho(argc, argv, dirfd)) {
-        rc = macho_link(argc, argv, dirfd, err);
-    } else if (pe_link_wanted(argc, argv, dirfd)) {
-        rc = pe_link(argc, argv, dirfd, err);
+    if (ld::first_input_is_macho(argc, argv, dirfd)) {
+        rc = ld::macho_link(argc, argv, dirfd, err);
+    } else if (ld::pe_link_wanted(argc, argv, dirfd)) {
+        rc = ld::pe_link(argc, argv, dirfd, err);
     } else {
         FILE *error_stream = err ? err : stderr;
 
         vtask_mutex_lock(
-            &ld_link_lock); /* (a second link waits off the CPU budget) */
-        ld_context *ctx = ld_context_create(error_stream, dirfd);
+            &ld::link_lock); /* (a second link waits off the CPU budget) */
+        ld::Context *ctx = ld::context_create(error_stream, dirfd);
         if (ctx) {
-            rc = ld_link_run(ctx, argc, argv);
-            ld_context_destroy(ctx);
+            rc = ld::link_run(ctx, argc, argv);
+            ld::context_destroy(ctx);
         } else {
             fprintf(error_stream, "vld: error: out of memory\n");
             rc = 1;
         }
-        ld_regions_free();
-        pthread_mutex_unlock(&ld_link_lock);
+        ld::regions_free();
+        pthread_mutex_unlock(&ld::link_lock);
     }
     vresponse_files_free(rsp);
     return rc;
 }
+
+} // namespace ld

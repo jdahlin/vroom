@@ -19,6 +19,9 @@
 #include <stdbool.h>
 #include <stdio.h>
 
+namespace ld
+{
+
 /*
  * Where a linker tool's errors and warnings go (ld/diagnostics.cpp): lines of
  * the form "PROGRAM: error: MESSAGE", as lld and llvm's tools write them.
@@ -26,7 +29,7 @@
  * vnm; each run has its own.  Written under a process-wide lock, so the
  * threads of one link can report at once.
  */
-struct ld_diagnostics {
+struct Diagnostics {
     FILE *error_stream;
     const char *program;    /* "vld", "vobjcopy", "vnm" */
     atomic_int error_count; /* errors reported, also past the limit */
@@ -38,11 +41,11 @@ struct ld_diagnostics {
     bool last_was_multiline;
 };
 __attribute__((format(printf, 3, 0))) void
-ld_diagnostic_report(ld_diagnostics *diagnostics, const char *kind,
-                     const char *fmt, va_list ap);
-void ld_diagnostic_error(ld_diagnostics *diagnostics, const char *fmt, ...)
+diagnostic_report(ld::Diagnostics *diagnostics, const char *kind,
+                  const char *fmt, va_list ap);
+void diagnostic_error(ld::Diagnostics *diagnostics, const char *fmt, ...)
     __attribute__((format(printf, 2, 3)));
-void ld_diagnostic_warning(ld_diagnostics *diagnostics, const char *fmt, ...)
+void diagnostic_warning(ld::Diagnostics *diagnostics, const char *fmt, ...)
     __attribute__((format(printf, 2, 3)));
 
 int ld_main(int argc, char **argv, int dirfd, FILE *err);
@@ -54,11 +57,15 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err);
 /* x86-64 PE32+ executables and DLLs from COFF objects (platform/win/pe-linker.cpp);
    ld_main dispatches here when the first input is COFF x86-64 or -m i386pep is given */
 int pe_link(int argc, char **argv, int dirfd, FILE *err);
+} // namespace ld
 #include <stdbool.h>
+namespace ld
+{
 bool pe_link_wanted(int argc, char **argv, int dirfd);
 
 /* objcopy/nm subset used by the kernel build (objcopy.c) */
 int objcopy_main(int argc, char **argv, int dirfd, FILE *err);
 int nm_main(int argc, char **argv, int dirfd, FILE *out, FILE *err);
 
+} // namespace ld
 #endif

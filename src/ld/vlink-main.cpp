@@ -25,13 +25,13 @@ int main(int argc, char **argv)
             "Usage: %s [OPTIONS] INPUT...\n  --help  Show available options.\n",
             b);
         if (is_wasm)
-            wasm_linker_options_print();
+            ld::wasm_linker_options_print();
         else if (strstr(b, "objcopy"))
-            objcopy_options_print();
+            ld::objcopy_options_print();
         else if (strstr(b, "nm") && !strstr(b, "link"))
-            nm_options_print();
+            ld::nm_options_print();
         else
-            linker_options_print();
+            ld::linker_options_print();
         return 0;
     }
     if (is_wasm) {
@@ -44,16 +44,16 @@ int main(int argc, char **argv)
 #endif
     }
     if (strstr(b, "objcopy"))
-        return objcopy_main(argc, argv, AT_FDCWD, stderr);
+        return ld::objcopy_main(argc, argv, AT_FDCWD, stderr);
     if (strstr(b, "nm") && !strstr(b, "link"))
-        return nm_main(argc, argv, AT_FDCWD, stdout, stderr);
-    ld_standalone = true;
+        return ld::nm_main(argc, argv, AT_FDCWD, stdout, stderr);
+    ld::standalone = true;
     /* VLD_REPEAT=N: link N times in one process (for profilers) */
     const char *rep = getenv("VLD_REPEAT");
     for (int i = rep ? atoi(rep) : 1; i > 1; i--)
-        if (ld_main(argc, argv, AT_FDCWD, stderr))
+        if (ld::ld_main(argc, argv, AT_FDCWD, stderr))
             return 1;
-    ld_keep_mappings = true;
-    return ld_main(argc, argv, AT_FDCWD, stderr);
+    ld::keep_mappings = true;
+    return ld::ld_main(argc, argv, AT_FDCWD, stderr);
 }
 #endif

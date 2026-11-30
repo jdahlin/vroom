@@ -1,3 +1,6 @@
+
+namespace ld
+{
 /*
  * Exports: -export: directives, MinGW's automatic export of every eligible
  * global of a DLL (lld's AutoExporter), the .edata tables (lld's
@@ -55,10 +58,10 @@ static bool pe_auto_export_excluded_lib(const char *lib)
 }
 
 /* lld AutoExporter::shouldExport */
-static bool pe_should_export(pe_symbol *s)
+static bool pe_should_export(ld::pe_symbol *s)
 {
-    if ((s->kind != PE_SYM_REGULAR && s->kind != PE_SYM_COMMON) || !s->chunk ||
-        !s->file)
+    if ((s->kind != ld::PE_SYM_REGULAR && s->kind != ld::PE_SYM_COMMON) ||
+        !s->chunk || !s->file)
         return false;
     static const char *const syms[] = {
         "__NULL_IMPORT_DESCRIPTOR",
@@ -127,11 +130,11 @@ static void pe_auto_export(void)
             return;
     }
     for (uint32_t i = 0; i < pe_global_count; i++) {
-        pe_symbol *s = pe_globals[i];
+        ld::pe_symbol *s = pe_globals[i];
         if (!pe_should_export(s))
             continue;
         pe_gc_root_add(s);
-        pe_export e = {nullptr};
+        ld::pe_export e = {nullptr};
         e.name = e.symbol_name = s->name;
         e.sym = s;
         if (!(s->chunk->chars & IMAGE_SCN_MEM_EXECUTE))
@@ -142,8 +145,8 @@ static void pe_auto_export(void)
 
 static int pe_export_cmp(const void *a, const void *b)
 {
-    const pe_export *x = static_cast<const pe_export *>(a),
-                    *y = static_cast<const pe_export *>(b);
+    const ld::pe_export *x = static_cast<const ld::pe_export *>(a),
+                        *y = static_cast<const ld::pe_export *>(b);
     int c = strcmp(x->name, y->name);
     return c;
 }
@@ -162,7 +165,7 @@ static void pe_exports_fixup(void)
     /* unique names: the first wins, a directive's entry is overridden silently */
     uint32_t n = 0;
     for (uint32_t i = 0; i < cfg.nexports; i++) {
-        pe_export *e = &cfg.exports[i];
+        ld::pe_export *e = &cfg.exports[i];
         bool dup = false;
         for (uint32_t k = 0; k < n && !dup; k++)
             if (!strcmp(cfg.exports[k].name, e->name)) {
@@ -189,7 +192,7 @@ static void pe_exports_fixup(void)
         pe_error("too many exported symbols (got %u, max 65535)", max);
     /* the symbols: exports of data are not functions; resolve to definitions */
     for (uint32_t i = 0; i < cfg.nexports; i++) {
-        pe_export *e = &cfg.exports[i];
+        ld::pe_export *e = &cfg.exports[i];
         if (!e->sym && !e->forward_to)
             e->sym = pe_sym_find(e->symbol_name ? e->symbol_name : e->name);
     }
@@ -450,7 +453,7 @@ static bool pe_implib_write(const char *path)
     }
     /* one short import record per export */
     for (uint32_t i = 0; i < cfg.nexports; i++) {
-        pe_export *e = &cfg.exports[i];
+        ld::pe_export *e = &cfg.exports[i];
         if (e->private_)
             continue;
         memset(&mem, 0, sizeof mem);
@@ -565,3 +568,5 @@ static bool pe_implib_write(const char *path)
     free(out.p);
     return ok;
 }
+
+} // namespace ld

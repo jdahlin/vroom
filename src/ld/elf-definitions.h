@@ -6,6 +6,9 @@
 #define VCC_LDELF_H
 #include <stdint.h>
 
+namespace ld
+{
+
 struct elf_file_header {
     uint8_t e_ident[16];
     uint16_t e_type, e_machine;
@@ -127,4 +130,5 @@ enum {
     R_AARCH64_RELATIVE = 1027,
 };
 
+} // namespace ld
 #endif

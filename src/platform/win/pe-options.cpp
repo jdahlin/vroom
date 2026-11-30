@@ -1,3 +1,6 @@
+
+namespace ld
+{
 /*
  * The command line: GNU ld's options as lld's MinGW driver (lld/MinGW)
  * accepts them, with its defaults for x86-64 (-m i386pep).  Long options take
@@ -173,7 +176,7 @@ static void pe_input_add(const char *path, bool whole)
     PE_PUSH(pe_inputs, pe_input_count, pe_input_capacity, a);
 }
 
-static void pe_export_add(const pe_export *e)
+static void pe_export_add(const ld::pe_export *e)
 {
     PE_PUSH(cfg.exports, cfg.nexports, cfg.export_capacity, *e);
 }
@@ -181,7 +184,7 @@ static void pe_export_add(const pe_export *e)
 /* "NAME[,data]" or "NAME=OTHER[,data]" as in a .def file or -export: (lld parseExport) */
 static void pe_export_parse(const char *spec, bool from_directive)
 {
-    pe_export e = {nullptr};
+    ld::pe_export e = {nullptr};
     e.from_directive = from_directive;
     const char *comma = strchr(spec, ',');
     char *name = pe_strndup(spec, comma ? static_cast<size_t>(comma - spec)
@@ -292,7 +295,7 @@ static void pe_def_file_read(const char *path)
             pe_error("%s: unknown directive: %s", path, tok[0]);
             continue;
         }
-        pe_export e = {nullptr};
+        ld::pe_export e = {nullptr};
         e.name = e.symbol_name = tok[0];
         int k = 1;
         if (k + 1 < nt && !strcmp(tok[k], "=")) {
@@ -841,3 +844,5 @@ static bool pe_options_parse(int argc, char **argv)
         pe_error("no input files");
     return true;
 }
+
+} // namespace ld

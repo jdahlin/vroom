@@ -7,6 +7,9 @@
 
 #include <stdio.h>
 
+namespace ld
+{
+
 static inline void linker_options_print(void)
 {
     puts(
@@ -121,4 +124,5 @@ static inline void nm_options_print(void)
          "--print-file-name");
 }
 
+} // namespace ld
 #endif

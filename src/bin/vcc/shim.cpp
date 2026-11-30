@@ -179,11 +179,11 @@ int main(int argc, char **argv)
                  "  Operations: r m t p x d q s\n  Modifiers: c P D U u s S T "
                  "i b a");
         else if (!strcmp(tool, "vld") || !strcmp(tool, "ld"))
-            linker_options_print();
+            ld::linker_options_print();
         else if (!strcmp(tool, "vcc-nm"))
-            nm_options_print();
+            ld::nm_options_print();
         else if (!strcmp(tool, "vcc-objcopy"))
-            objcopy_options_print();
+            ld::objcopy_options_print();
         else {
             puts("  -o FILE INPUT.c    Compile and link an executable.\n"
                  "  -c INPUT.c         Compile to an object.\n"

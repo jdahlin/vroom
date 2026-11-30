@@ -2,25 +2,28 @@
 
 #include "ld-internal.h"
 
+namespace ld
+{
+
 /* ---------------- global symbols ---------------- */
 
-VPRIV uint32_t ld_visibility_rank(uint8_t v)
+VPRIV uint32_t visibility_rank(uint8_t v)
 {
     switch (v & 3) {
-    case STV_INTERNAL:
+    case ld::STV_INTERNAL:
         return 0;
-    case STV_HIDDEN:
+    case ld::STV_HIDDEN:
         return 1;
-    case STV_PROTECTED:
+    case ld::STV_PROTECTED:
         return 2;
     default:
         return 3;
     }
 }
-VPRIV uint8_t ld_visibility_from_rank(uint32_t r)
+VPRIV uint8_t visibility_from_rank(uint32_t r)
 {
-    static const uint8_t m[4] = {STV_INTERNAL, STV_HIDDEN, STV_PROTECTED,
-                                 STV_DEFAULT};
+    static const uint8_t m[4] = {ld::STV_INTERNAL, ld::STV_HIDDEN,
+                                 ld::STV_PROTECTED, ld::STV_DEFAULT};
     return m[r];
 }
 
@@ -28,14 +31,14 @@ VPRIV uint8_t ld_visibility_from_rank(uint32_t r)
  * Slots live in zeroed mmap memory, so "unset" must be 0: keys are stored
  * complemented and combined with atomic max, which is a min on the key.
  */
-VPRIV void ld_atomic_u64_min(_Atomic uint64_t *p, uint64_t v)
+VPRIV void atomic_u64_min(_Atomic uint64_t *p, uint64_t v)
 {
     v = ~v;
     uint64_t cur = atomic_load_explicit(p, memory_order_relaxed);
     while (v > cur && !atomic_compare_exchange_weak(p, &cur, v))
         ;
 }
-VPRIV void ld_atomic_u8_min(_Atomic uint8_t *p, uint8_t v)
+VPRIV void atomic_u8_min(_Atomic uint8_t *p, uint8_t v)
 {
     v = static_cast<uint8_t>(~v);
     uint8_t cur = atomic_load_explicit(p, memory_order_relaxed);
@@ -50,10 +53,10 @@ VPRIV void ld_atomic_u8_min(_Atomic uint8_t *p, uint8_t v)
  * ~1 MB instead of a sparse 100-byte-per-slot table.  Ids depend on thread
  * timing; nothing orders by them.
  */
-VPRIV uint32_t ld_global_name_intern(ld_context *ctx, const char *name)
+VPRIV uint32_t global_name_intern(ld::Context *ctx, const char *name)
 {
     size_t n = strlen(name);
-    uint32_t h = ld_name_hash(name, n);
+    uint32_t h = ld::name_hash(name, n);
     for (uint32_t i = h & ctx->symbols.slot_mask;;
          i = (i + 1) & ctx->symbols.slot_mask) {
         const char *cur = atomic_load_explicit(&ctx->symbols.slot_names[i],
@@ -84,10 +87,10 @@ VPRIV uint32_t ld_global_name_intern(ld_context *ctx, const char *name)
         }
     }
 }
-VPRIV uint32_t ld_global_name_find(ld_context *ctx, const char *name)
+VPRIV uint32_t global_name_find(ld::Context *ctx, const char *name)
 {
     size_t n = strlen(name);
-    uint32_t h = ld_name_hash(name, n);
+    uint32_t h = ld::name_hash(name, n);
     for (uint32_t i = h & ctx->symbols.slot_mask;;
          i = (i + 1) & ctx->symbols.slot_mask) {
         const char *cur = atomic_load(&ctx->symbols.slot_names[i]);
@@ -98,3 +101,5 @@ VPRIV uint32_t ld_global_name_find(ld_context *ctx, const char *name)
             return static_cast<uint32_t>(w) - 1;
     }
 }
+
+} // namespace ld

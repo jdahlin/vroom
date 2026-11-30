@@ -11,12 +11,15 @@
 
 #include "ld-internal.h"
 
+namespace ld
+{
+
 /* one line at a time from all threads and all links of the process */
-static pthread_mutex_t ld_diagnostics_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t diagnostics_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static __attribute__((format(printf, 3, 0))) void
-ld_diagnostic_print(ld_diagnostics *d, const char *kind, const char *fmt,
-                    va_list ap)
+diagnostic_print(ld::Diagnostics *d, const char *kind, const char *fmt,
+                 va_list ap)
 {
     va_list aq;
     char small[512], *m = small;
@@ -31,7 +34,7 @@ ld_diagnostic_print(ld_diagnostics *d, const char *kind, const char *fmt,
     if (!m)
         m = small;
     {
-        VLOCK(ld_diagnostics_lock);
+        VLOCK(ld::diagnostics_lock);
         if (d->blank_line_after_multiline) {
             if (d->last_was_multiline)
                 fputc('\n', d->error_stream);
@@ -44,14 +47,14 @@ ld_diagnostic_print(ld_diagnostics *d, const char *kind, const char *fmt,
 }
 
 /* kind "error" counts against the limit; past it nothing is printed */
-void ld_diagnostic_report(ld_diagnostics *d, const char *kind, const char *fmt,
-                          va_list ap)
+void diagnostic_report(ld::Diagnostics *d, const char *kind, const char *fmt,
+                       va_list ap)
 {
     if (!strcmp(kind, "error")) {
         int n = atomic_fetch_add(&d->error_count, 1);
         if (d->error_limit && n >= d->error_limit) {
             if (n == d->error_limit && d->limit_is_announced) {
-                VLOCK(ld_diagnostics_lock);
+                VLOCK(ld::diagnostics_lock);
                 fprintf(d->error_stream,
                         "%s: error: too many errors emitted, stopping now\n",
                         d->program);
@@ -59,40 +62,42 @@ void ld_diagnostic_report(ld_diagnostics *d, const char *kind, const char *fmt,
             return;
         }
     }
-    ld_diagnostic_print(d, kind, fmt, ap);
+    ld::diagnostic_print(d, kind, fmt, ap);
 }
 
-void ld_diagnostic_error(ld_diagnostics *d, const char *fmt, ...)
+void diagnostic_error(ld::Diagnostics *d, const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
-    ld_diagnostic_report(d, "error", fmt, ap);
+    ld::diagnostic_report(d, "error", fmt, ap);
     va_end(ap);
 }
 
-void ld_diagnostic_warning(ld_diagnostics *d, const char *fmt, ...)
+void diagnostic_warning(ld::Diagnostics *d, const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
-    ld_diagnostic_report(d, "warning", fmt, ap);
+    ld::diagnostic_report(d, "warning", fmt, ap);
     va_end(ap);
 }
 
-VPRIV void ld_error_report(ld_context *ctx, const char *fmt, ...)
+VPRIV void error_report(ld::Context *ctx, const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
-    ld_diagnostic_report(&ctx->diagnostics, "error", fmt, ap);
+    ld::diagnostic_report(&ctx->diagnostics, "error", fmt, ap);
     va_end(ap);
 }
 
-VPRIV void ld_warning_report(ld_context *ctx, const char *fmt, ...)
+VPRIV void warning_report(ld::Context *ctx, const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
     const char *kind = "warning";
     if (ctx->options.fatal_warnings)
         kind = "error";
-    ld_diagnostic_report(&ctx->diagnostics, kind, fmt, ap);
+    ld::diagnostic_report(&ctx->diagnostics, kind, fmt, ap);
     va_end(ap);
 }
+
+} // namespace ld

@@ -5,6 +5,9 @@
 # what it fixed stays fixed and what it left is counted.
 Checks: >
   -*,
+  readability-identifier-naming,
+  custom-module-namespace-type,
+  custom-module-namespace-function,
   cppcoreguidelines-pro-type-reinterpret-cast,
   cppcoreguidelines-pro-type-cstyle-cast,
   modernize-use-using,
