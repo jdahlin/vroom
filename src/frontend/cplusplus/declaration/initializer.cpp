@@ -1194,6 +1194,7 @@ semantic_analysis::class_initialization(SyntaxRef at, expression_meaning &m,
         conversion_sequence found;
         bool cannot_tell = false;
         if (conversion_function_to_class(m, unqualified, found, cannot_tell)) {
+            scoped_value<bool> copying(copy_initializing_class, !direct);
             conversion_sequence s = class_sequence(m, unqualified, true);
             /* before C++17 the result initializes the object by a copy
                constructor, which may be elided but shall be viable

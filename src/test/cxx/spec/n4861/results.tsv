@@ -723,7 +723,7 @@ expr/expr.static.cast.2.cpp:8	pass
 expr/expr.throw.1.cpp:0	pass
 expr/expr.type.1.cpp:0	pass
 lex/lex.pptoken.1.cpp:5	pass
-lib/any.nonmembers.2.cpp:0	wrong
+lib/any.nonmembers.2.cpp:0	pass
 lib/concept.booleantestable.1.cpp:0	pass
 lib/concept.swappable.1.cpp:0	pass
 lib/concepts.equality.2.cpp:0	pass
@@ -842,7 +842,7 @@ over/over.match.class.deduct.1.cpp:76	pass
 over/over.match.class.deduct.1.cpp:77	pass
 over/over.match.class.deduct.1.cpp:78	refused
 over/over.match.funcs.1.cpp:13	pass
-over/over.match.funcs.2.cpp:0	wrong
+over/over.match.funcs.2.cpp:0	pass
 over/over.match.oper.1.cpp:12	pass
 over/over.match.oper.2.cpp:0	pass
 over/over.match.oper.3.cpp:12	pass

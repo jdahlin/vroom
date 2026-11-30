@@ -462,6 +462,55 @@ analysis_result semantic_analysis::constructor_template_candidates(
     size_t first_before = first_arguments.value().size();
     VTRY(r, template_candidates(n, group, arguments, candidates,
                                 first_arguments, all));
+    if (arguments.size() == 1) {
+        /* [over.match.funcs]/8: "A constructor inherited from class type C
+           that has a first parameter of type 'reference to cv1 P'
+           (including such a constructor instantiated from a template) is
+           excluded from the set of candidate functions when constructing
+           an object of type cv2 D if the argument list has exactly one
+           argument and C is reference-related to P and P is
+           reference-related to D." */
+        size_t kept = before;
+        for (size_t i = before; i < candidates.size(); i++) {
+            bool excluded = false;
+            template_ref g = candidates[i].template_index;
+            if (g) {
+                entity_index inherited_from =
+                    entity_table[function_templates[g].entity].enclosing;
+                const struct type &fn =
+                    type_table[candidates[i].type.unqualified()];
+                if (inherited_from != c && fn.parameter_count) {
+                    const struct type &p =
+                        type_table[type_table
+                                       .parameters(
+                                           candidates[i].type.unqualified())[0]
+                                       .unqualified()];
+                    if (p.kind == type_kind::lvalue_reference ||
+                        p.kind == type_kind::rvalue_reference) {
+                        const struct type &o =
+                            type_table[p.operand.unqualified()];
+                        bool ambiguous = false;
+                        if (o.kind == type_kind::class_type &&
+                            (o.entity == inherited_from ||
+                             base_step(o.entity, inherited_from, ambiguous)) &&
+                            (o.entity == c ||
+                             base_step(c, o.entity, ambiguous)))
+                            excluded = true;
+                    }
+                }
+            }
+            if (excluded)
+                continue;
+            if (kept != i) {
+                candidates[kept] = candidates[i];
+                first_arguments.value()[first_before + (kept - before)] =
+                    first_arguments.value()[first_before + (i - before)];
+            }
+            kept++;
+        }
+        candidates.resize(kept);
+        first_arguments.value().resize(first_before + (kept - before));
+    }
     if (copy) {
         /* [dcl.fct.spec]/2: filter out specializations whose dependent
            explicit(bool) condition evaluated to true */

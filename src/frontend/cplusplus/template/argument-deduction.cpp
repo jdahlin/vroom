@@ -95,6 +95,28 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                                  cv_none),
             deduced, set, exact);
     }
+    if (pr.kind == type_kind::dependent && exact &&
+        entity_table[pr.entity].kind == entity_kind::type_transformation) {
+        /* [temp.over.link]/6: two declarations' __add_pointer(T) are
+           equivalent when their operands are, the template parameters
+           renamed: the operands compared as the dependent member's
+           qualifiers are */
+        const struct type &ar = type_table[a.unqualified()];
+        if (ar.kind == type_kind::dependent &&
+            entity_table[ar.entity].kind == entity_kind::type_transformation &&
+            entity_table[ar.entity].name == entity_table[pr.entity].name &&
+            p.cv() == a.cv() &&
+            (entity_table[ar.entity].value >> 32) ==
+                (entity_table[pr.entity].value >> 32))
+            return deduce_type(
+                qualified_type::make(type_index_in(static_cast<uint32_t>(
+                                         entity_table[pr.entity].value)),
+                                     cv_none),
+                qualified_type::make(type_index_in(static_cast<uint32_t>(
+                                         entity_table[ar.entity].value)),
+                                     cv_none),
+                deduced, set, exact);
+    }
     if (pr.kind == type_kind::dependent && !exact) {
         /* [temp.alias]/2: an alias template-id is equivalent to the
            associated type: one whose type names no template parameter

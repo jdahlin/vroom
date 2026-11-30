@@ -6125,6 +6125,12 @@ class semantic_analysis
        default argument, enumerator-list and initializer, an instantiation
        the declaration causes; a function body is function_state.active */
     bool explicit_declaration_names = false;
+    /* [over.match.copy]: class_sequence is asked for the copy-initialization
+       of a class by user-defined conversion (class_initialization), where a
+       conversion function and a converting constructor compete in one
+       overload resolution; elsewhere (a constructor's parameter in a
+       direct-initialization) they are not ranked */
+    bool copy_initializing_class = false;
     bool parenthesized_argument(SyntaxElement list) const;
     bool copy_argument_candidate(
         entity_index c, const owned_array<expression_meaning> &arguments) const;
