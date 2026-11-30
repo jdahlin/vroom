@@ -779,6 +779,23 @@ semantic_analysis::constraint_own_type_parameter(entity_index t,
 
 /* whether an enclosing template's type parameter and t's own of the same
    position differ in being packs: then two types, each T_ */
+/* whether template parameter entity p is a pack: its place among the
+   template parameters is remembered (and checked), as a scan of them all at
+   each call made the mangling quadratic in a large translation unit */
+bool semantic_analysis::template_parameter_entity_is_pack(entity_index p) const
+{
+    while (template_parameter_position.size() <= p.index())
+        template_parameter_position.append(0);
+    uint32_t at = template_parameter_position[p.index()];
+    if (!at || template_parameter_entities[at - 1] != p) {
+        at = static_cast<uint32_t>(template_parameter_entities.size());
+        while (at && template_parameter_entities[at - 1] != p)
+            at--;
+        template_parameter_position[p.index()] = at;
+    }
+    return at && template_parameter_is_pack(at - 1);
+}
+
 bool semantic_analysis::outer_parameter_clashes(entity_index t,
                                                 entity_index outer) const
 {
@@ -786,15 +803,8 @@ bool semantic_analysis::outer_parameter_clashes(entity_index t,
         constraint_own_type_parameter(t, entity_table[outer].value);
     if (!own)
         return false;
-    bool own_pack = false;
-    bool outer_pack = false;
-    for (uint32_t i = 0; i < template_parameter_entities.size(); i++) {
-        if (template_parameter_entities[i] == own)
-            own_pack = template_parameter_is_pack(i);
-        if (template_parameter_entities[i] == outer)
-            outer_pack = template_parameter_is_pack(i);
-    }
-    return own_pack != outer_pack;
+    return template_parameter_entity_is_pack(own) !=
+           template_parameter_entity_is_pack(outer);
 }
 
 /* (the mangler holds the analysis const; this analysis leaves nothing
