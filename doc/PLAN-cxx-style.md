@@ -163,7 +163,7 @@ merged.
 
 ## 4. Steps
 
-### Status (2026-11-29)
+### Status (2026-11-30)
 
 The migrations are a replayable list, `src/tools/refactor/migrate.sh`:
 each step is one commit with its reason and its checks, made by
@@ -171,7 +171,11 @@ each step is one commit with its reason and its checks, made by
 enforce, commit) or a hand patch in `src/tools/refactor/patches/`.  After a
 rebase it is rerun from main, not merged.
 
-All 25 steps replay on main (870d45d09): patches 01-06, nullptr,
+Applied to main on 2026-11-30 (replayed on 096b90c3d; what the replay needed: 05 and 90
+refreshed for `port/reserve.cpp`, `after-as.diff` and `after-common.diff` for
+names the rename misses, conditional-to-if taught range-for bodies, and the
+nullptr step keeps out of `frontend/cplusplus`, whose own rule is
+`cxx-nullptr.py`).  Earlier, all 25 steps replayed on main (870d45d09): patches 01-06, nullptr,
 redundant typedefs, using, named casts, struct spelling, namespaces `ld`,
 `driver`, `vccd`, `vir`, `obj`, `lex`, `as`, `pp` (with `diag`),
 `utils`, `common`, `port`, `cc`, literal `#define`s to
@@ -188,7 +192,7 @@ CI containers, Windows, arm64 hosts, `vbench.py gate`.
 | Plan step | Status |
 |---|---|
 | struct spelling | enforced by `cxx-lint.py`'s `vcc-struct-spelling` (the rewrite rule's edits as findings; 0 on the migrated tree) |
-| C1 check | `.clang-tidy`, `bench/cxx-lint.py`, baseline written by the migration; in `ci/premerge.sh generic`, not yet run in CI |
+| C1 check | `.clang-tidy` (11 checks), `bench/cxx-lint.py`, `bench/cxx-lint-baseline.json` (7,761 findings) on main; in `ci/premerge.sh generic` |
 | C2 nullptr, named casts | done (what the casts leave: macros, pointer puns, `(void)x`) |
 | C3 typedefs / enum class | typedefs done; `enum class` not started |
 | C4 conditional operator | done where it cannot reorder evaluation; the rest listed |
