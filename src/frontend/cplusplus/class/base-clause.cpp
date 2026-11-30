@@ -845,14 +845,14 @@ entity_index semantic_analysis::base_member_lookup(entity_index c,
  * base class however many classes have it
  */
 void semantic_analysis::subobject_graph(entity_index c,
-                                        owned_array<subobject_node> &nodes,
+                                        owned_array<SubobjectNode> &nodes,
                                         owned_array<uint32_t> &edges) const
 {
     owned_array<entity_index> virtual_classes;
     owned_array<uint32_t> virtual_nodes, work;
     nodes.clear();
     edges.clear();
-    nodes.append(subobject_node{c, 0, 0, false});
+    nodes.append(SubobjectNode{c, 0, 0, false});
     work.append(0);
     while (!work.empty()) {
         uint32_t i = work.back();
@@ -876,8 +876,8 @@ void semantic_analysis::subobject_graph(entity_index c,
                         node = virtual_nodes[v];
             if (node == UINT32_MAX) {
                 node = static_cast<uint32_t>(nodes.size());
-                nodes.append(subobject_node{base_of, 0, 0,
-                                            entity_table[b].virtual_base});
+                nodes.append(
+                    SubobjectNode{base_of, 0, 0, entity_table[b].virtual_base});
                 work.append(node);
                 if (entity_table[b].virtual_base) {
                     virtual_classes.append(base_of);
@@ -891,8 +891,8 @@ void semantic_analysis::subobject_graph(entity_index c,
 
 /* whether node to is a base class subobject of node from (or it) */
 bool semantic_analysis::subobject_reaches(
-    const owned_array<subobject_node> &nodes,
-    const owned_array<uint32_t> &edges, uint32_t from, uint32_t to) const
+    const owned_array<SubobjectNode> &nodes, const owned_array<uint32_t> &edges,
+    uint32_t from, uint32_t to) const
 {
     owned_array<uint8_t> seen;
     owned_array<uint32_t> work;
@@ -917,7 +917,7 @@ bool semantic_analysis::subobject_reaches(
 entity_index semantic_analysis::dominant_member(entity_index c, uint32_t name,
                                                 bool &proven) const
 {
-    owned_array<subobject_node> nodes;
+    owned_array<SubobjectNode> nodes;
     owned_array<uint32_t> edges;
     subobject_graph(c, nodes, edges);
     /* the declaration of name each subobject's class has (c's own left

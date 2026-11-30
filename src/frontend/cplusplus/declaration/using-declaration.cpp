@@ -325,7 +325,7 @@ semantic_analysis::using_join_chains(UsingDeclarator n, token_index t,
                 if (!is_class && !instantiating && !class_instantiating &&
                     !instantiation_depth &&
                     !entity_table[o].details().using_shadow_of)
-                    for (const using_hidden_type &b : block_function_scopes)
+                    for (const UsingHiddenType &b : block_function_scopes)
                         if (b.scope == c && b.name == name)
                             return ill_formed_at_token(
                                 t,
@@ -977,7 +977,7 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
         (kind == entity_kind::variable || kind == entity_kind::function) &&
         !entity_table[e].details().hidden_type &&
         entity_table.bound_by_using(scope, name)) {
-        using_hidden_type h;
+        UsingHiddenType h;
         h.scope = scope;
         h.name = name;
         h.hidden = prior;

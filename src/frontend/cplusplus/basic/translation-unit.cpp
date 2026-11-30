@@ -1644,7 +1644,7 @@ analysis_result semantic_analysis::declare_in_block_with_linkage(
                                    "dcl.inline");
     entity_table.add_declaration(target, declaration);
     if (kind == entity_kind::function) {
-        using_hidden_type b;
+        UsingHiddenType b;
         b.scope = block;
         b.name = name;
         block_function_scopes.append(b);

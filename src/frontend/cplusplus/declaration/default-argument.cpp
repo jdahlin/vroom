@@ -28,10 +28,10 @@ namespace cplusplus
 
 void semantic_analysis::block_defaults_open(entity_index f)
 {
-    for (const block_default_save &b : block_default_saves)
+    for (const BlockDefaultSave &b : block_default_saves)
         if (b.scope == current_scope && b.function == f)
             return;
-    block_default_save b;
+    BlockDefaultSave b;
     b.scope = current_scope;
     b.function = f;
     b.first = entity_table[f].details().first_default;
@@ -47,7 +47,7 @@ void semantic_analysis::block_defaults_restore(entity_index scope)
 {
     while (!block_default_saves.empty() &&
            block_default_saves[block_default_saves.size() - 1].scope == scope) {
-        const block_default_save b =
+        const BlockDefaultSave b =
             block_default_saves[block_default_saves.size() - 1];
         block_default_saves.resize(block_default_saves.size() - 1);
         entity_table[b.function].set(&entity_details::first_default, b.first);

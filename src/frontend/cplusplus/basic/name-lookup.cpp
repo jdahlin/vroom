@@ -94,7 +94,7 @@ __attribute__((noinline)) entity_index
 semantic_analysis::using_hidden_type_of(entity_index scope, uint32_t name) const
 {
     entity_index hidden = 0;
-    for (const using_hidden_type &u : using_hidden_types)
+    for (const UsingHiddenType &u : using_hidden_types)
         if (u.scope == scope && u.name == name)
             hidden = u.hidden;
     return hidden;

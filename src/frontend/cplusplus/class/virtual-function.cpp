@@ -767,7 +767,7 @@ analysis_result semantic_analysis::dynamic_class_record(entity_index c,
                 return v.f;
         return entity_index{};
     };
-    owned_array<subobject_node> graph;
+    owned_array<SubobjectNode> graph;
     owned_array<uint32_t> graph_edges;
     if (!virtual_order.empty())
         subobject_graph(c, graph, graph_edges);

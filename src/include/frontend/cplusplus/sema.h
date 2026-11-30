@@ -3239,7 +3239,7 @@ class semantic_analysis
            it (its naming class), 0 for a namespace or block scope; last,
            in the padding after the flags, so that the struct stays 32
            bytes (it is on the stack in each nested instantiation) */
-        entity_index naming_class = 0;
+        entity_index naming_class{};
     };
     /* the subclause an unsupported use of the name found as r (not
        known, kind none) waits for: [temp.names] for a template's name,
@@ -4081,7 +4081,7 @@ class semantic_analysis
     entity_index default_argument_function = 0;
     /* the entities made before the default argument was analysed are
        below this */
-    entity_index default_argument_entities_from = 0;
+    entity_index default_argument_entities_from{};
     /* an init-capture's initializer in a default argument is analysed */
     bool init_capture_in_default = false;
     analysis_result member_default_arguments(entity_index c);
@@ -4090,13 +4090,13 @@ class semantic_analysis
        block_defaults_scope has its set emptied for that block (what the
        declarations of the block add is the set), and the set it had is
        put back where the block ends (block_defaults_restore) */
-    entity_index block_defaults_scope = 0;
-    struct block_default_save {
-        entity_index scope = 0, function = 0;
+    entity_index block_defaults_scope{};
+    struct BlockDefaultSave {
+        entity_index scope{}, function{};
         uint32_t first = 0, count = 0;
         bool unknown = false;
     };
-    owned_array<block_default_save> block_default_saves;
+    owned_array<BlockDefaultSave> block_default_saves;
     void block_defaults_open(entity_index f);
     void block_defaults_restore(entity_index scope);
     /* ... of the member function f declared by declaration: kept for then */
@@ -4604,7 +4604,7 @@ class semantic_analysis
         /* [basic.def.odr]/9: named in function `function` (a local
            class's member), where the variable is not odr-usable: an
            odr-use is ill-formed (resolve_not_odr_usable_uses) */
-        entity_index not_odr_usable_in = 0;
+        entity_index not_odr_usable_in{};
     };
     owned_array<pending_use> pending_uses;
     analysis_result resolve_not_odr_usable_uses(entity_index function);
@@ -6236,14 +6236,14 @@ class semantic_analysis
        entities analysis knows (else they may be one) */
     entity_index dominant_member(entity_index c, uint32_t name,
                                  bool &proven) const;
-    struct subobject_node {
+    struct SubobjectNode {
         entity_index of;
         uint32_t first_base, base_count; /* in the graph's edges */
         bool virtual_base;
     };
-    void subobject_graph(entity_index c, owned_array<subobject_node> &nodes,
+    void subobject_graph(entity_index c, owned_array<SubobjectNode> &nodes,
                          owned_array<uint32_t> &edges) const;
-    bool subobject_reaches(const owned_array<subobject_node> &nodes,
+    bool subobject_reaches(const owned_array<SubobjectNode> &nodes,
                            const owned_array<uint32_t> &edges, uint32_t from,
                            uint32_t to) const;
     /* the glvalue m of a class derived from base converted to its base
@@ -6999,11 +6999,11 @@ class semantic_analysis
     /* [basic.scope.hiding]/2: a class or enumeration a using-declaration's
        variable or function hides in a scope, which a lookup that ignores
        non-type names finds (declared_in) */
-    struct using_hidden_type {
-        entity_index scope = 0, hidden = 0;
+    struct UsingHiddenType {
+        entity_index scope{}, hidden{};
         uint32_t name = 0;
     };
-    owned_array<using_hidden_type> using_hidden_types;
+    owned_array<UsingHiddenType> using_hidden_types;
     entity_index using_hidden_type_of(entity_index scope, uint32_t name) const;
     analysis_result using_function_conflict(token_index id, entity_index prior,
                                             entity_index scope,
@@ -7012,7 +7012,7 @@ class semantic_analysis
     /* [basic.lookup.argdep]/3.2: the blocks (scope) that declare a function
        of a name (name, hidden unused) by a block-scope function declaration:
        its lookup set holds one, so argument-dependent lookup finds nothing */
-    owned_array<using_hidden_type> block_function_scopes;
+    owned_array<UsingHiddenType> block_function_scopes;
     /* an initializer of a 128-bit integer type the evaluator finds
        constant with a value 64 bits do not hold: e keeps it (wide_value) */
     bool keep_wide_value(entity_index e, uint32_t node);
@@ -9281,7 +9281,7 @@ class semantic_analysis
     analysis_result address_of_bit_field(token_index t);
     analysis_result member_pointer_constant(token_index t, entity_index e,
                                             expression_meaning &m,
-                                            entity_index naming = 0);
+                                            entity_index naming = {});
     /* [expr.call]: the call of the function f (whose type is function_type;
        a member function's object's address object, member the function)
        with the arguments, those analysed so far in early: m */

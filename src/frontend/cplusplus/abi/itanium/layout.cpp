@@ -173,13 +173,13 @@ class class_layout
     /* [abi:class-types] III: a virtual base that is the primary base of a
        base class subobject (an indirect primary base), at the offset of
        that subobject: within c (anchor 0) or within virtual base anchor */
-    struct primary_claim {
+    struct PrimaryClaim {
         entity_index virtual_class, anchor;
         uint64_t offset;
     };
     void indirect_primary_bases(entity_index of, entity_index anchor,
                                 uint64_t offset,
-                                owned_array<primary_claim> &claims,
+                                owned_array<PrimaryClaim> &claims,
                                 owned_array<entity_index> &visited) const;
     const char *finalization();
     bool zero_size_members_only(const entity &x) const;
@@ -714,17 +714,16 @@ const char *class_layout::allocation_of_members()
  */
 void class_layout::indirect_primary_bases(
     entity_index of, entity_index anchor, uint64_t offset,
-    owned_array<primary_claim> &claims,
-    owned_array<entity_index> &visited) const
+    owned_array<PrimaryClaim> &claims, owned_array<entity_index> &visited) const
 {
     const dynamic_class *dyn = analysis.dynamic_of(of);
     if (dyn && dyn->primary_base && dyn->primary_is_virtual) {
         entity_index p = class_of_component(analysis, table[dyn->primary_base]);
         bool claimed = false;
-        for (const primary_claim &k : claims)
+        for (const PrimaryClaim &k : claims)
             claimed = claimed || k.virtual_class == p;
         if (!claimed)
-            claims.append(primary_claim{p, anchor, offset});
+            claims.append(PrimaryClaim{p, anchor, offset});
     }
     const entity &x = table[of];
     for (uint32_t i = 0; i < x.details().base_count; i++) {
@@ -756,9 +755,9 @@ const char *class_layout::virtual_base_allocation()
     owned_array<entity_index> order;
     analysis.virtual_bases_in_graph_order(c, order);
     const dynamic_class *dyn = analysis.dynamic_of(c);
-    owned_array<primary_claim> claims;
+    owned_array<PrimaryClaim> claims;
     owned_array<entity_index> visited, placed, work;
-    indirect_primary_bases(c, 0, 0, claims, visited);
+    indirect_primary_bases(c, {}, 0, claims, visited);
     /* v placed: the indirect primary bases of its subobjects with it */
     auto place_with = [&](entity_index v) {
         placed.append(v);
@@ -769,7 +768,7 @@ const char *class_layout::virtual_base_allocation()
             work.resize(work.size() - 1);
             uint64_t at =
                 table[analysis.virtual_base_of(c, a)].details().offset;
-            for (const primary_claim &k : claims) {
+            for (const PrimaryClaim &k : claims) {
                 if (k.anchor != a)
                     continue;
                 table[analysis.virtual_base_of(c, k.virtual_class)].set(
@@ -806,7 +805,7 @@ const char *class_layout::virtual_base_allocation()
            (place_with) */
         bool claimed = false, in_c = false;
         uint64_t claimed_offset = 0;
-        for (const primary_claim &k : claims)
+        for (const PrimaryClaim &k : claims)
             if (k.virtual_class == v && !claimed) {
                 claimed = true;
                 in_c = !k.anchor;
