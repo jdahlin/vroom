@@ -36,6 +36,31 @@ analysis_result semantic_analysis::this_pointer(token_index t,
     return function_this(t, m);
 }
 
+/* [expr.prim.this]/3: the class defined now (no closure type) is local to
+   a member function of this's class, whose this its member declarations
+   are not inside: its enclosing scopes reach a function before that
+   class */
+bool semantic_analysis::this_outside_local_class() const
+{
+    entity_index e = function_state.this_entity;
+    if (!e || !defining_class || entity_table[defining_class].details().lambda)
+        return false;
+    const struct type &pointee =
+        type_table[type_table[entity_table[e].type.unqualified()]
+                       .operand.unqualified()];
+    if (pointee.kind != type_kind::class_type ||
+        pointee.entity == defining_class)
+        return false;
+    for (entity_index s = entity_table[defining_class].enclosing; s;
+         s = entity_table[s].enclosing) {
+        if (entity_table[s].kind == entity_kind::function)
+            return entity_table[s].enclosing == pointee.entity;
+        if (s == pointee.entity)
+            return false;
+    }
+    return false;
+}
+
 /* this in the function analysed now, its own (a lambda's function call
    operator's: its closure object's address) */
 analysis_result semantic_analysis::function_this(token_index t,
@@ -74,30 +99,12 @@ analysis_result semantic_analysis::function_this(token_index t,
     /* [expr.prim.this]/3: "It shall not appear ... elsewhere": a member
        declaration of a local class in a member function is not inside that
        function's this (its own member functions have theirs) */
-    if (defining_class && !entity_table[defining_class].details().lambda) {
-        const struct type &pointee =
-            type_table[type_table[entity_table[e].type.unqualified()]
-                           .operand.unqualified()];
-        /* the class defined now is local to a function of this's class:
-           its enclosing scopes reach a function before that class */
-        bool local_to_member = false;
-        for (entity_index s = entity_table[defining_class].enclosing; s;
-             s = entity_table[s].enclosing) {
-            if (entity_table[s].kind == entity_kind::function) {
-                local_to_member = entity_table[s].enclosing == pointee.entity;
-                break;
-            }
-            if (s == pointee.entity)
-                break;
-        }
-        if (pointee.kind == type_kind::class_type &&
-            pointee.entity != defining_class && local_to_member)
-            return ill_formed_at_token(t,
-                                       "the expression this shall appear only "
-                                       "in a member function or a default "
-                                       "member initializer of its class",
-                                       "expr.prim.this");
-    }
+    if (this_outside_local_class())
+        return ill_formed_at_token(t,
+                                   "the expression this shall appear only in "
+                                   "a member function or a default member "
+                                   "initializer of its class",
+                                   "expr.prim.this");
     if (entity_table[e].argument_bound)
         argument_named = true;
     m = expression_meaning();
@@ -428,8 +435,10 @@ analysis_result semantic_analysis::implicit_member_access(token_index at,
     bool of_current =
         cls && (member_of == cls || base_step(cls, member_of, ambiguous));
     expression_meaning object;
-    if ((!function_state.this_entity || !of_current) && unevaluated &&
-        entity_table[e].kind == entity_kind::variable &&
+    /* (a local class's member declaration has no this: [expr.prim.this]/3) */
+    if ((!function_state.this_entity || !of_current ||
+         this_outside_local_class()) &&
+        unevaluated && entity_table[e].kind == entity_kind::variable &&
         entity_table[e].nonstatic_member) {
         /* (C++11's N2253 allows a non-static data member in an unevaluated
            operand; before it clang's "invalid use of non-static data

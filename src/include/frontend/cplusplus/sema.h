@@ -4405,6 +4405,7 @@ class semantic_analysis
                                  expression_meaning &m, bool record_use = true);
     /* [expr.prim.this] */
     analysis_result function_this(token_index t, expression_meaning &m);
+    bool this_outside_local_class() const;
     analysis_result this_pointer(token_index t, expression_meaning &m);
     /* *this, an lvalue ([expr.unary.op]/1); own: the function's own this
        (function_this), not a lambda's captured one */
