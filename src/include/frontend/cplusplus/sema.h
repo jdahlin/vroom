@@ -2915,6 +2915,10 @@ class semantic_analysis
        the declaration's own, without braces ([dcl.link]/7) */
     bool c_language = false;
     bool linkage_without_braces = false;
+    /* [dcl.link]/7: the next decl-specifier-seq analysed is that of a
+       declaration directly contained in a linkage-specification without
+       braces (decl_specifier_seq checks it and clears this) */
+    bool linkage_direct_specifiers = false;
     analysis_result init_declarators(SyntaxRef declaration,
                                      SyntaxRef specifiers, bool definition);
 

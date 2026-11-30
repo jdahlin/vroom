@@ -1935,10 +1935,75 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                           "decl-specifier-seq",
                           "dcl.spec");
     constexpr_ += consteval_;
-    if (parameter && (typedef_ || static_ || extern_ || inline_ || constexpr_ ||
-                      c11_thread_local || constinit_ || thread_local_))
-        return not_supported_because(
-            seq, "dcl.fct", "a storage or function specifier on a parameter");
+    if (linkage_direct_specifiers && !parameter) {
+        linkage_direct_specifiers = false;
+        /* [dcl.link]/7: "A declaration directly contained in a
+           linkage-specification is treated as if it contains the extern
+           specifier ... Such a declaration shall not specify a storage
+           class." */
+        if (static_ || extern_ || register_ || mutable_ || thread_local_ ||
+            c11_thread_local)
+            return ill_formed(seq,
+                              "a declaration directly contained in a "
+                              "linkage-specification shall not specify a "
+                              "storage class",
+                              "dcl.link");
+    }
+    if (parameter) {
+        /* [dcl.typedef]/1: typedef "shall not be used in the
+           decl-specifier-seq of a parameter-declaration" */
+        if (typedef_)
+            return ill_formed(seq,
+                              "the typedef specifier shall not be used in the "
+                              "decl-specifier-seq of a parameter-declaration",
+                              "dcl.typedef");
+        /* [dcl.stc]/4: "nor any static function parameters" */
+        if (static_)
+            return ill_formed(seq, "there can be no static function parameters",
+                              "dcl.stc");
+        /* [dcl.stc]/5: "The extern specifier shall not be used in the
+           declaration of a class member or function parameter." */
+        if (extern_)
+            return ill_formed(seq,
+                              "the extern specifier shall not be used in the "
+                              "declaration of a function parameter",
+                              "dcl.stc");
+        /* [dcl.stc]/3: thread_local "shall be applied only to the
+           declaration of a variable of namespace or block scope, ..., or
+           to the declaration of a static data member" ([ext:clang_c11_
+           thread_local] _Thread_local alike) */
+        if (c11_thread_local || thread_local_)
+            return ill_formed(seq,
+                              "the thread_local specifier shall be applied "
+                              "only to a variable of namespace or block "
+                              "scope or a static data member",
+                              "dcl.stc");
+        /* [dcl.inline]/4: "The inline specifier shall not appear on ... the
+           declaration of a function parameter." */
+        if (inline_)
+            return ill_formed(seq,
+                              "the inline specifier shall not appear on the "
+                              "declaration of a function parameter",
+                              "dcl.inline");
+        /* [dcl.constexpr]/1: constexpr "shall be applied only to the
+           definition of a variable or variable template or the declaration
+           of a function or function template" (consteval alike, /2) */
+        if (constexpr_)
+            return ill_formed(seq,
+                              "the constexpr specifier shall be applied only "
+                              "to the definition of a variable or variable "
+                              "template or the declaration of a function or "
+                              "function template",
+                              "dcl.constexpr");
+        /* [dcl.constinit]/1: "applied only to a declaration of a variable
+           with static or thread storage duration" */
+        if (constinit_)
+            return ill_formed(seq,
+                              "the constinit specifier shall be applied only "
+                              "to a declaration of a variable with static or "
+                              "thread storage duration",
+                              "dcl.constinit");
+    }
     /* [dcl.stc]/1: "At most one storage-class-specifier shall appear in a
        given decl-specifier-seq, except that thread_local may appear with
        static or extern." */

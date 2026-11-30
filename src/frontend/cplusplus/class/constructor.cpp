@@ -988,6 +988,7 @@ analysis_result semantic_analysis::special_member_declarator(
              k = entity_table[k].details().next_constructor)
             if (entity_table[k].type == type && !trailing_requires &&
                 !entity_table[k].trailing_requires &&
+                !entity_table[k].constraint_unsatisfied &&
                 /* [ext:gnu_attributes] [impl.clang] a constructor with
                    clang's enable_if is another than one without */
                 !((entity_table[k].gnu_flags ^ m.gnu_flags) & gnu_enable_if))

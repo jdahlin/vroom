@@ -305,7 +305,7 @@ dcl/dcl.constexpr.1.cpp:12	pass
 dcl/dcl.constexpr.1.cpp:14	pass
 dcl/dcl.constexpr.1.cpp:17	pass
 dcl/dcl.constexpr.1.cpp:20	pass
-dcl/dcl.constexpr.1.cpp:21	wrong
+dcl/dcl.constexpr.1.cpp:21	pass
 dcl/dcl.constexpr.1.cpp:24	pass
 dcl/dcl.constexpr.1.cpp:4	pass
 dcl/dcl.constexpr.1.cpp:5	pass
@@ -461,8 +461,8 @@ dcl/dcl.link.2.cpp:26	pass
 dcl/dcl.link.2.cpp:30	pass
 dcl/dcl.link.3.cpp:0	pass
 dcl/dcl.link.4.cpp:14	pass
-dcl/dcl.link.4.cpp:9	wrong
-dcl/dcl.link.5.cpp:10	wrong
+dcl/dcl.link.4.cpp:9	pass
+dcl/dcl.link.5.cpp:10	pass
 dcl/dcl.link.5.cpp:5	pass
 dcl/dcl.meaning.1.cpp:0	pass
 dcl/dcl.mptr.1.cpp:0	pass
@@ -806,7 +806,7 @@ over/over.load.1.cpp:7	pass
 over/over.load.1.cpp:8	pass
 over/over.load.2.cpp:6	pass
 over/over.load.2.cpp:7	pass
-over/over.load.2.cpp:9	wrong
+over/over.load.2.cpp:9	pass
 over/over.load.3.cpp:7	pass
 over/over.load.3.cpp:9	pass
 over/over.load.4.cpp:0	pass
