@@ -226,8 +226,15 @@ VPRIV SyntaxRef out_of_class_class_member(SyntaxRef only,
     if (!head || head.size() < 2 || !head[1].is(syntax_kind::class_head_name) ||
         head[1].size() != 2 ||
         !head[1][0].is(syntax_kind::nested_name_specifier) ||
-        head[1][0].size() != 2 ||
         !head[1][0][0].is(syntax_kind::simple_template_id))
+        return 0;
+    /* [temp.class.spec]/6: a member class template of a member class,
+       O<T>::C::X<U*>, of its partial specializations only */
+    SyntaxElement nested = head[1][0];
+    bool member_class = partial && nested.size() == 4 &&
+                        nested[2].is_identifier() &&
+                        head[1][1].is(syntax_kind::simple_template_id);
+    if (nested.size() != 2 && !member_class)
         return 0;
     /* ... or a partial specialization's simple-template-id, O<T>::X<U*>
        ([temp.class.spec]/5) */
@@ -1492,6 +1499,19 @@ analysis_result semantic_analysis::template_type(SyntaxRef id,
     if (!named && qualified && !x.unknown) {
         VTRY(m, missing_member(template_name.token(), scope));
     }
+    /* [class.access]/4: a member template named by a qualified template-id
+       (A<short>::C::B<int*>) is access-checked like any member's name */
+    if (qualified && named && scope && !is_namespace(scope) &&
+        entity_table[scope].kind == entity_kind::class_type &&
+        entity_table[named].enclosing &&
+        entity_table[entity_table[named].enclosing].kind ==
+            entity_kind::class_type &&
+        !accessible(named))
+        return ill_formed_at_token(template_name.token(),
+                                   "a private or protected member's name can "
+                                   "be used only by members and friends of "
+                                   "the class in which it is declared",
+                                   "class.access");
     if (!named && !qualified && is_builtin_common_type(name))
         return builtin_common_type(id, type);
     if (!named && !qualified && is_builtin_dedup_pack(name))

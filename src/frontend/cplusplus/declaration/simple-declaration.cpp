@@ -2138,6 +2138,10 @@ analysis_result semantic_analysis::declare_with_initializer(
     else if (type_table[type.unqualified()].kind == type_kind::function)
         kind = entity_kind::function;
     bool placeholder = contains_placeholder(type);
+    if (placeholder && kind == entity_kind::variable && initialized) {
+        VTRY(pr, redeclared_placeholder_variable(declaration, m, init, type,
+                                                 placeholder));
+    }
     if (placeholder || kind == entity_kind::function) {
         VTRY_SET(r, placeholder_declaration(declaration, m, type, kind,
                                             placeholder, initialized));

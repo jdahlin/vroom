@@ -337,6 +337,50 @@ analysis_result semantic_analysis::placeholder_declaration(
 }
 
 /*
+ * [dcl.spec.auto]/13: "auto v = 17;" after "extern int v;" redeclares v,
+ * and "auto S::i = 23;" defines the static member S::i: the placeholder's
+ * type is deduced from the initializer first and the declaration then
+ * matched as one of that type ([basic.link]/11).  (clang: MergeVarDecl
+ * waits for the deduced type.)  The initializer is analysed here for its
+ * type alone, unevaluated, and nothing of the trial is kept: it is
+ * analysed again as it initializes.
+ */
+analysis_result semantic_analysis::redeclared_placeholder_variable(
+    SyntaxRef declaration, const declarator_meaning &m, SyntaxElement init,
+    qualified_type &type, bool &placeholder)
+{
+    if (instantiating || variable_instantiating || placeholder_group ||
+        m.template_id || tokens[m.id].kind != token_kind::identifier ||
+        placeholder_class_template(type))
+        return analysis_result::well_formed;
+    if (!m.qualifier && !m.qualified_namespace) {
+        entity_index prior =
+            entity_table.find(current_scope, tokens.identifier(m.id));
+        if (!prior || entity_table[prior].kind != entity_kind::variable)
+            return analysis_result::well_formed;
+    }
+    SyntaxElement clause;
+    bool direct = false, list = false;
+    if (!initializer_form(init, clause, direct, list))
+        return analysis_result::well_formed;
+    expression_meaning e;
+    substitution_mark mark = mark_substitution();
+    unevaluated++;
+    analysis_result r = expression(clause, e);
+    unevaluated--;
+    undo_substitution(mark);
+    if (r != analysis_result::well_formed)
+        return analysis_result::well_formed;
+    qualified_type deduced, replacement;
+    VTRY(d, deduce_placeholder(declaration, type, e, names_entity(clause),
+                               deduced, replacement));
+    VTRY(s, deduced_type_supported(declaration, deduced));
+    type = deduced;
+    placeholder = false;
+    return analysis_result::well_formed;
+}
+
+/*
  * [dcl.type.auto.deduct]/4: "If the placeholder-type-specifier is of the
  * form type-constraint_opt auto, the deduced type T' replacing T is
  * determined using the rules for template argument deduction.  Obtain P

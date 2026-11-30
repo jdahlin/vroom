@@ -122,6 +122,18 @@ analysis_result semantic_analysis::member_template_declaration(
             analysis_result r = class_template_definition(n, only);
             current_scope = saved;
             defining_class = saved_class;
+            /* [class.access.spec]/1: the member class template has the
+               access of its member-declaration */
+            SyntaxElement head_name = class_head_name(only[0]);
+            if (head_name && head_name.is_identifier()) {
+                entity_index t =
+                    entity_table.find(c, tokens.identifier(head_name.token()));
+                /* (the name's entity: the template's, or the one holding
+                   its name, hold_template_name) */
+                if (t && (entity_table[t].template_record ||
+                          entity_table[t].held_by_template))
+                    entity_table[t].access = access;
+            }
             return r;
         }
     }

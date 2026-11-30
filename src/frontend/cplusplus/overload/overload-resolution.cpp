@@ -766,6 +766,13 @@ analysis_result semantic_analysis::best_viable_function(
        or better conversion sequence than ICS1(G) when F is a static member
        function" (compare_conversions) */
     bool order_unknown = false;
+    /* [temp.func.order]/3: x alone is "originally a non-static member",
+       so partial ordering inserts its object parameter */
+    auto object_inserted = [&](const overload_candidate &x,
+                               const overload_candidate &y) {
+        return x.member && !y.member && x.function &&
+               entity_table[x.function].nonstatic_member;
+    };
     auto better = [&](size_t f1, size_t f2) {
         /* [impl.clang] a string literal converted to char* ([diff.lex]/3)
            makes a function worse than any that needs no such conversion */
@@ -832,7 +839,8 @@ analysis_result semantic_analysis::best_viable_function(
                the same class's implicit object parameter, [temp.func.order]/3) */
             int order = function_template_order(
                 x.template_index, y.template_index, n - (x.member && y.member),
-                unknown, x.reversed, y.reversed);
+                unknown, x.reversed, y.reversed, ordering_context::call,
+                object_inserted(x, y), object_inserted(y, x));
             if (x.reversed != y.reversed && unknown) {
                 order_unknown = true;
                 return false;
@@ -1017,9 +1025,10 @@ analysis_result semantic_analysis::best_viable_function(
             x.template_index == y.template_index)
             return false;
         bool order_unknown2 = false;
-        int order =
-            function_template_order(x.template_index, y.template_index,
-                                    n - (x.member && y.member), order_unknown2);
+        int order = function_template_order(
+            x.template_index, y.template_index, n - (x.member && y.member),
+            order_unknown2, false, false, ordering_context::call,
+            object_inserted(x, y), object_inserted(y, x));
         if (order_unknown2 || order != 0 || !x.function || !y.function)
             return false;
         /* the specializations take the same parameter types, so every

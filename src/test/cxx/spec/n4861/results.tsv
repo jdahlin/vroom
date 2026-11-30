@@ -272,7 +272,7 @@ class/class.virtual.2.cpp:7	pass
 class/class.virtual.3.cpp:9	pass
 class/class.virtual.4.cpp:10	pass
 class/class.virtual.4.cpp:9	pass
-class/class.virtual.5.cpp:5	refused
+class/class.virtual.5.cpp:5	pass
 class/class.virtual.6.cpp:16	pass
 class/class.virtual.6.cpp:23	pass
 class/class.virtual.6.cpp:24	pass
@@ -499,7 +499,7 @@ dcl/dcl.spec.auto.6.cpp:13	pass
 dcl/dcl.spec.auto.6.cpp:15	pass
 dcl/dcl.spec.auto.6.cpp:16	pass
 dcl/dcl.spec.auto.6.cpp:19	pass
-dcl/dcl.spec.auto.6.cpp:26	refused
+dcl/dcl.spec.auto.6.cpp:26	pass
 dcl/dcl.spec.auto.6.cpp:30	pass
 dcl/dcl.spec.auto.6.cpp:6	pass
 dcl/dcl.spec.auto.6.cpp:7	pass
@@ -774,7 +774,7 @@ module/module.interface.4.cpp:8	refused
 module/module.interface.6.cpp:14	refused
 module/module.interface.6.cpp:6	refused
 module/module.interface.6.cpp:8	refused
-over/over.ass.1.cpp:0	refused
+over/over.ass.1.cpp:0	pass
 over/over.best.ics.1.cpp:11	pass
 over/over.best.ics.1.cpp:6	pass
 over/over.call.object.1.cpp:0	refused
@@ -916,7 +916,7 @@ temp/temp.class.order.1.cpp:0	pass
 temp/temp.class.order.2.cpp:0	pass
 temp/temp.class.spec.1.cpp:0	pass
 temp/temp.class.spec.2.cpp:0	pass
-temp/temp.class.spec.3.cpp:0	refused
+temp/temp.class.spec.3.cpp:0	pass
 temp/temp.class.spec.4.cpp:0	pass
 temp/temp.class.spec.5.cpp:5	pass
 temp/temp.class.spec.5.cpp:9	pass
@@ -926,7 +926,7 @@ temp/temp.class.spec.match.3.cpp:5	pass
 temp/temp.class.spec.match.3.cpp:7	pass
 temp/temp.class.spec.mfunc.2.cpp:0	pass
 temp/temp.concept.1.cpp:0	pass
-temp/temp.constr.atomic.1.cpp:13	refused
+temp/temp.constr.atomic.1.cpp:13	pass
 temp/temp.constr.atomic.1.cpp:23	pass
 temp/temp.constr.decl.1.cpp:0	pass
 temp/temp.constr.decl.2.cpp:11	pass
@@ -1009,7 +1009,7 @@ temp/temp.friend.2.cpp:6	pass
 temp/temp.friend.3.cpp:10	pass
 temp/temp.friend.3.cpp:9	pass
 temp/temp.friend.5.cpp:6	pass
-temp/temp.func.order.1.cpp:0	refused
+temp/temp.func.order.1.cpp:0	pass
 temp/temp.func.order.3.cpp:0	pass
 temp/temp.func.order.4.cpp:13	pass
 temp/temp.func.order.4.cpp:14	pass

@@ -66,6 +66,27 @@ bool semantic_analysis::overrides_function(entity_index e, entity_index g) const
                            entity_table[e].type.unqualified());
 }
 
+/*
+ * [class.copy.assign]/12: whether the virtual operator= e of class c takes
+ * a class that is neither c nor one of its bases, which a class derived
+ * from both could make the parameter of its implicit assignment operator.
+ */
+bool semantic_analysis::virtual_assignment_may_be_overridden_implicitly(
+    entity_index c, entity_index e) const
+{
+    checked_span<const qualified_type> p =
+        type_table.parameters(entity_table[e].type.unqualified());
+    for (size_t i = 0; i < p.size(); i++) {
+        qualified_type t = referenced_type(p[i]);
+        if (!is_class_type(t))
+            continue;
+        entity_index k = type_table[t.unqualified()].entity;
+        if (k != c && !derives_from(c, k))
+            return true;
+    }
+    return false;
+}
+
 /* [class.virtual]/8: whether a direct base step is accessible where the
    overrider is declared: public, or its derived class declares it or is
    a friend of the step's class */
@@ -207,21 +228,31 @@ analysis_result semantic_analysis::virtual_member(entity_index c,
     if (!overridden && !specified)
         return analysis_result::well_formed;
     if ((entity_table[e].operator_function &&
-         (entity_table[e].details().implemented ==
-              preprocessing_op_or_punc::EQUAL ||
-          entity_table[e].details().implemented ==
-              preprocessing_op_or_punc::EQUAL_EQUAL)) ||
+         entity_table[e].details().implemented ==
+             preprocessing_op_or_punc::EQUAL_EQUAL) ||
         entity_table[c].union_)
-        /* a virtual assignment operator, which a derived class's implicit
-           copy assignment overrides ([class.copy.assign]), a virtual
-           operator==, which a defaulted operator<=> declares again
-           ([class.compare.default]/4), [class.union]/2's "A union shall
-           not have virtual functions": not analysed (a constexpr virtual
-           function is an inline one, [dcl.constexpr]/1) */
+        /* a virtual operator==, which a defaulted operator<=> declares
+           again ([class.compare.default]/4), [class.union]/2's "A union
+           shall not have virtual functions": not analysed (a constexpr
+           virtual function is an inline one, [dcl.constexpr]/1) */
         return not_supported_because(
             declaration, "class.virtual",
-            "a virtual assignment operator, operator== or three-way "
-            "comparison, or a virtual function of a union");
+            "a virtual operator== or three-way comparison, or a virtual "
+            "function of a union");
+    /* [over.ass]/3: an assignment operator may be virtual like any other
+       member function.  A derived class D's implicit copy or move
+       assignment takes a reference to D, and overrides a base's virtual
+       one only if that takes D too ([class.copy.assign]/12): a virtual
+       operator= whose parameter is a class other than c or one of its
+       bases is not analysed */
+    if (entity_table[e].operator_function &&
+        entity_table[e].details().implemented ==
+            preprocessing_op_or_punc::EQUAL &&
+        virtual_assignment_may_be_overridden_implicitly(c, e))
+        return not_supported_because(
+            declaration, "class.virtual",
+            "a virtual assignment operator whose parameter is a class that "
+            "may derive from its own");
     if (!entity_table[e].nonstatic_member) {
         /* [class.static.mfct]/2: "A static member function shall not be
            virtual" */

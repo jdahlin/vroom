@@ -4212,6 +4212,15 @@ class semantic_analysis
                                             qualified_type type,
                                             entity_kind kind, bool placeholder,
                                             bool initialized);
+    /* [dcl.spec.auto]/13: a variable declared with a placeholder that
+       redeclares an earlier variable (or defines one by a qualified name):
+       its type deduced from INIT before the declaration is matched
+       (placeholder cleared); false leaves both unchanged */
+    analysis_result redeclared_placeholder_variable(SyntaxRef declaration,
+                                                    const declarator_meaning &m,
+                                                    SyntaxElement init,
+                                                    qualified_type &type,
+                                                    bool &placeholder);
     /* [over.load]/3: no function of the name has TYPE's parameters */
     bool other_function_of_placeholder(entity_index prior, entity_index scope,
                                        qualified_type type) const;
@@ -4897,6 +4906,8 @@ class semantic_analysis
     analysis_result clang_layout_compatible_trait(SyntaxRef n,
                                                   expression_meaning &m);
     void base_classes_of(entity_index c, owned_array<entity_index> &out) const;
+    bool virtual_assignment_may_be_overridden_implicitly(entity_index c,
+                                                         entity_index e) const;
     void layout_member_types(entity_index c, owned_array<type_index> &out);
     bool first_data_class(entity_index c, entity_index &owner) const;
     bool derives_from(entity_index d, entity_index b) const;
@@ -5329,6 +5340,9 @@ class semantic_analysis
     };
     owned_array<constrained_default> constrained_defaults;
     bool templated_class(entity_index c) const;
+    bool namespace_scope_class(entity_index c) const;
+    analysis_result untemplated_requires_clause(SyntaxRef n, entity_index c,
+                                                const char *what);
     bool shadow_assignment(entity_index c, entity_index f);
     bool implicit_assignment_signature(entity_index f, bool move) const;
     bool noexcept_needs_complete_class(SyntaxRef n);
@@ -8005,7 +8019,12 @@ class semantic_analysis
     function_template_order(template_ref f, template_ref g, size_t arguments,
                             bool &unknown, bool f_reversed = false,
                             bool g_reversed = false,
-                            ordering_context context = ordering_context::call);
+                            ordering_context context = ordering_context::call,
+                            bool f_object = false, bool g_object = false);
+    void with_object_parameter(template_ref t,
+                               checked_span<const qualified_type> own,
+                               checked_span<const qualified_type> other,
+                               owned_array<qualified_type> &out);
     bool function_type_at_least_as_specialized(template_ref f, template_ref g,
                                                ordering_deduction &found);
     bool sole_function_template(template_ref ft) const;
@@ -8073,7 +8092,8 @@ class semantic_analysis
                                  size_t arguments, bool &unknown,
                                  ordering_deduction &found,
                                  bool f_reversed = false,
-                                 bool g_reversed = false);
+                                 bool g_reversed = false, bool f_object = false,
+                                 bool g_object = false);
     /* [temp.class.order]: whether partial specialization s (index plus
        one) is at least as specialized as t */
     bool class_at_least_as_specialized(uint32_t s, uint32_t t, bool &unknown,
