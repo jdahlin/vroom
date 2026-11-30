@@ -1,4 +1,3 @@
-#include <stdlib.h>
 /* definitions.cpp: definitions: functions, variables, the translation unit (lower-internal.h) */
 #include "lower-internal.h"
 
@@ -224,8 +223,7 @@ bool c_lowering::function_definition_or_drop(entity_index e)
     /* PROTOTYPE, VCC_LOWER_LAZY=3: a prefix's droppable function waits for
        a use too: "needed" is the prefix's need, not this translation
        unit's */
-    const char *lazy = getenv("VCC_LOWER_LAZY");
-    bool of_prefix = lazy && lazy[0] == '3' &&
+    bool of_prefix = analysis.prefix_lazy >= 3 &&
                      e.index() < analysis.prefix_entities &&
                      /* (defined in the prefix, not only declared there) */
                      node(x.definition).at.index() < analysis.prefix_tokens;
@@ -513,8 +511,8 @@ bool c_lowering::translation_unit()
            definition gets its symbol where it is used, not in every
            translation unit */
         if (d.entity.index() < analysis.prefix_entities &&
-            getenv("VCC_LOWER_LAZY") &&
-            (!x.defined || getenv("VCC_LOWER_LAZY")[0] >= '2'))
+            (analysis.prefix_lazy >= 2 ||
+             (analysis.prefix_lazy == 1 && !x.defined)))
             continue;
         if (x.enclosing &&
             analysis.entity_table[x.enclosing].kind == entity_kind::none)

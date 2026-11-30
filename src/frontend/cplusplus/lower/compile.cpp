@@ -272,7 +272,10 @@ static int compile_translation_unit(const cplusplus_compile_options *o,
            templates in the prefix too ([temp.point]/7) */
         analysis.instantiate_so_far(getenv("VCC_PREFIX_EARLY") != nullptr);
         uint32_t answered = analysis.allocation_names_answered;
-        analysis.note_prefix_end(tokens.made());
+        int lazy = 0;
+        if (const char *level = getenv("VCC_LOWER_LAZY"))
+            lazy = level[0] - '0';
+        analysis.note_prefix_end(tokens.made(), lazy);
         if (o->boundary)
             o->boundary(o->boundary_context, &path);
         if (!tokens.pp.enter_main(path)) {

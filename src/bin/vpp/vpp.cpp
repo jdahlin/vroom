@@ -330,11 +330,43 @@ struct vpp_fork_batch {
     int count, width;
 };
 
+/* the parent's writable anonymous memory collapsed into huge pages before
+   the forks, so that a fork copies and an exit tears down fewer page table
+   entries; only speed depends on it (doc/PLAN-header-units.md) */
+static void vpp_collapse_parent()
+{
+#ifdef __linux__
+    FILE *maps = fopen("/proc/self/maps", "r");
+    char line[512];
+    const uintptr_t huge = uintptr_t(2) << 20;
+    while (maps && fgets(line, sizeof line, maps)) {
+        unsigned long a, e;
+        char perms[8], name[256] = "";
+        if (sscanf(line, "%lx-%lx %7s %*s %*s %*s %255s", &a, &e, perms, name) <
+            3)
+            continue;
+        if (perms[1] != 'w' || perms[3] != 'p' ||
+            (name[0] && strcmp(name, "[heap]")))
+            continue;
+        uintptr_t from = (a + huge - 1) & ~(huge - 1), to = e & ~(huge - 1);
+        if (to <= from)
+            continue;
+        (void)madvise(reinterpret_cast<void *>(from), to - from, MADV_HUGEPAGE);
+#ifdef MADV_COLLAPSE
+        (void)madvise(reinterpret_cast<void *>(from), to - from, MADV_COLLAPSE);
+#endif
+    }
+    if (maps)
+        fclose(maps);
+#endif
+}
+
 static void vpp_fork_at_boundary(void *context, driver::Files *files)
 {
     vpp_fork_batch *b = static_cast<vpp_fork_batch *>(context);
     int running = 0, failed = 0, status;
 
+    vpp_collapse_parent();
     for (int i = 0; i < b->count || running;) {
         if (i < b->count && running < b->width) {
             pid_t child = fork();

@@ -2348,8 +2348,10 @@ class semantic_analysis
     /* PROTOTYPE (doc/PLAN-header-units.md): the entities before this are
        a shared prefix's (0: no prefix) */
     uint32_t prefix_entities = 0, prefix_tokens = 0;
-    void note_prefix_end(size_t token_count)
+    int prefix_lazy = 0; /* VCC_LOWER_LAZY's level */
+    void note_prefix_end(size_t token_count, int lazy)
     {
+        prefix_lazy = lazy;
         prefix_entities = static_cast<uint32_t>(entity_table.size());
         prefix_tokens = static_cast<uint32_t>(token_count);
     }

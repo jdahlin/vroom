@@ -863,6 +863,19 @@ functions missing, 4 extra, 10 sizes differ.  Over all 232: the same
 linked or run.  Against clang's 15.5 s at 6 jobs: 6.4x (with vcc's code
 3.5x clang's size).
 
+**Huge pages for the forking parent** (`VPP_HUGE=1`): the parent's writable
+anonymous memory collapsed (`MADV_COLLAPSE`) before the forks, and the
+prefix lazy level read once (a `getenv` per prefix declaration was 2.7 %
+of a child).  Forked `-c`, -j6: 46.6 G, 2.16-2.20 s wall, system 4.3 ->
+3.0 s (2.14 s, 2.7 s with `glibc.malloc.hugetlb=1` too).  228 of 232
+objects define the batch's symbols, as before.
+
+User-space CPU samples by kind (batch / forked): malloc 8.7 / 2.0 %,
+lexing and token conversion 12.5 / 1.4 %, float literal conversion 2.6 /
+0.1 %, functions named for hashing and lookup tables 6.2 / 3.3 % (a lower
+bound: inlined hashing counts in its caller), I/O functions 0.2 / 0.2 %.
+System time: batch 2.5 of 43 s, forked 3.0 of 9.8 s.
+
 ## 6. Risks
 
 - **HU3 touches every part of the analysis**, which others change daily (the
