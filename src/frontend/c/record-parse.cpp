@@ -26,9 +26,9 @@ static void cc_record_scratch_grow(cc_record_scratch *x, uint32_t need)
 static __attribute__((noinline, cold)) void
 cc_record_member_semicolon_expect(cc *c)
 {
-    uint32_t e = pp_token_end_find(c->p, c->prevloc);
-    diag_fixit fx = {e, e, ";",
-                     static_cast<uint8_t>(cc_token_semicolon_approximate(c))};
+    uint32_t e = pp::token_end_find(c->p, c->prevloc);
+    pp::diag_fixit fx = {
+        e, e, ";", static_cast<uint8_t>(cc_token_semicolon_approximate(c))};
     bool end = cc_token_is(c, lex::LEX_TOKEN_RIGHT_BRACE);
 
     report(c, end ? "warning" : "error", e, nullptr, 0, &fx, 1,
@@ -71,7 +71,7 @@ __attribute__((noinline)) CC_PRIVATE void cc_record_body_parse(cc *c,
         cc_declaration_specifiers ds;
 
         if (cc_token_is(c, lex::LEX_TOKEN_EOF)) {
-            cc_report_error(c, pp_token_end_find(c->p, c->prevloc),
+            cc_report_error(c, pp::token_end_find(c->p, c->prevloc),
                             "expected '}'");
             longjmp(c->bail, 1);
         }
@@ -149,11 +149,11 @@ __attribute__((noinline)) CC_PRIVATE void cc_record_body_parse(cc *c,
                 uint64_t bits = AST_TYPE_KIND(c, t) == AST_TYPE_BOOL
                                     ? 1
                                     : cc_type_integer_bits(c, t);
-                diag_span wr;
+                pp::diag_span wr;
 
                 cc_constant_expression_parse(c, &w, &wn);
                 wr = wn ? cc_node_range(c, wn)
-                        : VCC_LITERAL(diag_span, d.loc, d.loc);
+                        : VCC_LITERAL(pp::diag_span, d.loc, d.loc);
                 if (!cc_type_complete(c, t))
                     ; /* clang: only "field has incomplete type", below */
                 else if (!cc_type_is_integer(c, t))

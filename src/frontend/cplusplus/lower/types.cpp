@@ -33,7 +33,7 @@ ast_qualified_type c_lowering::fundamental(fundamental_type f, token_index at)
     case fundamental_type::wchar_t_:
         /* [impl.clang]: the target's wchar_t, as C's (unsigned on Linux
            arm64) */
-        if (target_id == PP_LINUX_AARCH64)
+        if (target_id == pp::PP_LINUX_AARCH64)
             return ast_builder_type_basic(AST_TYPE_UNSIGNED_INT);
         return ast_builder_type_basic(AST_TYPE_INT);
     case fundamental_type::long_int:
@@ -60,7 +60,7 @@ ast_qualified_type c_lowering::fundamental(fundamental_type f, token_index at)
         return ast_builder_type_basic(AST_TYPE_BFLOAT16);
     case fundamental_type::float128:
         /* as C: a type of its own on x86-64, long double elsewhere */
-        if (target_id == PP_LINUX_X86_64)
+        if (target_id == pp::PP_LINUX_X86_64)
             return ast_builder_type_basic(AST_TYPE_FLOAT128);
         return ast_builder_type_basic(AST_TYPE_LONG_DOUBLE);
     case fundamental_type::std_nullptr_t:

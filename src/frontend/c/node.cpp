@@ -18,24 +18,24 @@ CC_PRIVATE uint32_t cc_node_new(cc *c, int op, ast_qualified_type ty,
 }
 
 /* the character range of n for a diagnostic (implicit conversions: their operand's) */
-CC_PRIVATE diag_span cc_node_range_bare(cc *c, uint32_t n)
+CC_PRIVATE pp::diag_span cc_node_range_bare(cc *c, uint32_t n)
 {
     while (n && !c->span[n].e && AST_NODE(n)->op == AST_NODE_CAST &&
            AST_NODE(n)->a)
         n = AST_NODE(n)->a;
     if (!n)
-        return VCC_LITERAL(diag_span, 0, 0);
+        return VCC_LITERAL(pp::diag_span, 0, 0);
     if (!c->span[n].e)
-        return VCC_LITERAL(diag_span, AST_NODE(n)->loc,
-                           pp_token_end_find(c->p, AST_NODE(n)->loc));
-    return VCC_LITERAL(diag_span, c->span[n].b,
-                       pp_token_end_find(c->p, c->span[n].e));
+        return VCC_LITERAL(pp::diag_span, AST_NODE(n)->loc,
+                           pp::token_end_find(c->p, AST_NODE(n)->loc));
+    return VCC_LITERAL(pp::diag_span, c->span[n].b,
+                       pp::token_end_find(c->p, c->span[n].e));
 }
 
 /* ... with its outermost parentheses (clang's ParenExpr) */
-CC_PRIVATE diag_span cc_node_range(cc *c, uint32_t n)
+CC_PRIVATE pp::diag_span cc_node_range(cc *c, uint32_t n)
 {
-    diag_span r;
+    pp::diag_span r;
 
     while (n && !c->span[n].e && AST_NODE(n)->op == AST_NODE_CAST &&
            AST_NODE(n)->a)
@@ -45,7 +45,7 @@ CC_PRIVATE diag_span cc_node_range(cc *c, uint32_t n)
         uint32_t e =
             (c->span[n].e ? c->span[n].e : AST_NODE(n)->loc) + c->paren[n].r;
 
-        r.b -= c->paren[n].l, r.e = pp_token_end_find(c->p, e);
+        r.b -= c->paren[n].l, r.e = pp::token_end_find(c->p, e);
     }
     return r;
 }

@@ -226,7 +226,7 @@ static void job_pp_options_finish(driver::Job *job,
 struct CxxBoundary {
     driver::Job *job;
     const driver::Environment *env;
-    pp *p;
+    pp::Context *p;
 };
 
 static void cxx_boundary_reached(void *context, const char **path)
@@ -238,7 +238,7 @@ static void cxx_boundary_reached(void *context, const char **path)
 
     b->env->cxx_boundary(b->env->cxx_boundary_context, &f);
     if (strcmp(f.main_file, b->job->main_file))
-        pp_dependency_main_set(b->p, f.main_file);
+        pp::dependency_main_set(b->p, f.main_file);
     b->job->main_file = f.main_file;
     b->job->output_file = f.output_file;
     b->job->depfile = f.depfile;
@@ -251,7 +251,7 @@ static void cxx_boundary_reached(void *context, const char **path)
    the predefines and search path the driver resolved, the code generator's
    options C has; the C preprocessor p only reports the code generator's
    diagnostics */
-static int job_compile_cplusplus(driver::Job *job, pp *p,
+static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
                                  const driver::Environment *env,
                                  const cc_options *co)
 {
@@ -288,7 +288,7 @@ static int job_compile_cplusplus(driver::Job *job, pp *p,
         o.boundary = driver::cxx_boundary_reached;
         o.boundary_context = &boundary;
     }
-    return cplusplus_compile(&o, p, co) || pp_error_count(p) ? 1 : 0;
+    return cplusplus_compile(&o, p, co) || pp::error_count(p) ? 1 : 0;
 #else
     (void)job, (void)p, (void)env, (void)co;
     return 1;
@@ -297,7 +297,8 @@ static int job_compile_cplusplus(driver::Job *job, pp *p,
 
 /* -fsyntax-only, -S, -c of C and C++: the front end and code generator,
    then the output files */
-static void job_compile(driver::Job *job, pp *p, const driver::Environment *env)
+static void job_compile(driver::Job *job, pp::Context *p,
+                        const driver::Environment *env)
 {
     const char *field_uses = driver::environment_get(
         env, "VCC_FIELD_USES"); /* test aid: frontend/c/field-uses.cpp */
@@ -445,11 +446,11 @@ static void job_compile(driver::Job *job, pp *p, const driver::Environment *env)
             job->status = driver::job_compile_cplusplus(job, p, env, &co);
         else
             job->status =
-                cc_translation_unit_run(p, &co) || pp_error_count(p) ? 1 : 0;
+                cc_translation_unit_run(p, &co) || pp::error_count(p) ? 1 : 0;
         driver::compile_nanoseconds += driver::clock_nanoseconds() - t1;
         driver::phase_add(driver::DRIVER_PHASE_COMPILE, v1);
-        driver::tokens_taken += pp_token_count(p);
-        driver::tokens_skipped += pp_skipped_token_count(p);
+        driver::tokens_taken += pp::token_count(p);
+        driver::tokens_skipped += pp::skipped_token_count(p);
     }
     if (fd >= 0) {
         if (!job->status && driver::client_is_gone())
@@ -483,7 +484,7 @@ static void job_compile(driver::Job *job, pp *p, const driver::Environment *env)
 }
 
 /* -E, -dM, -M, and -c of preprocessed assembler */
-static void job_preprocess(driver::Job *job, pp *p,
+static void job_preprocess(driver::Job *job, pp::Context *p,
                            const driver::Environment *env)
 {
     driver::Buffer o = {nullptr};
@@ -492,13 +493,13 @@ static void job_preprocess(driver::Job *job, pp *p,
         const char *s;
         size_t l;
 
-        pp_text_render(p, &s, &l);
+        pp::text_render(p, &s, &l);
         o.data = VUNCONST(char *, s);
         o.length = l;
         if (job->dump_macros) {
             char *m;
 
-            pp_macros_dump(p, &m, &l);
+            pp::macros_dump(p, &m, &l);
             o.data = m; /* freed with the process or the next job: small */
             o.length = l;
         }
@@ -508,11 +509,11 @@ static void job_preprocess(driver::Job *job, pp *p,
                 "vpp: %.1f ms, %zu bytes out; include candidates %lu, %lu "
                 "ruled out by the directory cache (%lu dirs probed)\n",
                 (driver::clock_seconds() - job->start_time) * 1e3, o.length,
-                atomic_load(&pp_include_lookup_count),
-                atomic_load(&pp_include_guard_skip_count),
-                atomic_load(&pp_directory_probe_count));
+                atomic_load(&pp::include_lookup_count),
+                atomic_load(&pp::include_guard_skip_count),
+                atomic_load(&pp::directory_probe_count));
     }
-    if (pp_error_count(p)) {
+    if (pp::error_count(p)) {
         /* clang: -E to stdout still prints the text; with -o it writes no file */
         if (!job->compare_file && !job->object_mode &&
             !job->dependency_print_mode &&
@@ -630,7 +631,7 @@ static __attribute__((noinline)) int job_run_one(int argc, char **argv,
                     },
                 *job = &jobstore;
     jmp_buf jb;
-    pp *p;
+    pp::Context *p;
     int r;
 
     driver::searchpath_alloc(job, argc, env);
@@ -711,14 +712,14 @@ static __attribute__((noinline)) int job_run_one(int argc, char **argv,
             goto out;
         }
         vjob_jb = &jo;
-        p = pp_open(&job->pp_options);
+        p = pp::pp_open(&job->pp_options);
         vjob_jb = nullptr;
     }
     if (!p) {
         job->status = 1;
         goto out;
     }
-    pp_fatal_jump_set(p, &jb);
+    pp::fatal_jump_set(p, &jb);
     if (setjmp(jb)) {
         vjob_jb = nullptr;
         job->status = 1;
@@ -736,8 +737,8 @@ static __attribute__((noinline)) int job_run_one(int argc, char **argv,
     driver::job_preprocess(job, p, env);
 done:
     vjob_jb = nullptr;
-    diag_summary_print(p);
-    pp_close(p); /* frees the text in o */
+    pp::diag_summary_print(p);
+    pp::pp_close(p); /* frees the text in o */
 out:
     vjob_fail_fd = 2;
     driver::buffer_free(&job->predefines);

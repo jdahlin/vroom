@@ -44,7 +44,7 @@ VPRIV bool codegen_target_supports_sve(cc *c)
     uint32_t loc = 0;
     const char *what = "an SVE argument or result";
 
-    if (c->o->target != PP_LINUX_AARCH64 && c->o->target != PP_DARWIN)
+    if (c->o->target != pp::PP_LINUX_AARCH64 && c->o->target != pp::PP_DARWIN)
         return true;
     for (uint32_t i = 1; i < c->nsym && !loc; i++) {
         const sym *s = &c->syms[i];
@@ -75,10 +75,10 @@ VPRIV bool codegen_target_supports_sve(cc *c)
     }
     if (!loc)
         return true;
-    diag_record_emit(
-        c->p,
-        diag_record_begin(c->p, DIAG_LEVEL_ERROR, loc,
-                          "code generation for %s is not supported yet", what));
+    pp::diag_record_emit(
+        c->p, pp::diag_record_begin(
+                  c->p, pp::DIAG_LEVEL_ERROR, loc,
+                  "code generation for %s is not supported yet", what));
     return false;
 }
 
@@ -86,7 +86,7 @@ VPRIV bool codegen_target_supports_sve(cc *c)
    explicit until their runtime precision and calling conventions are checked. */
 VPRIV bool codegen_target_supports_bitint(cc *c)
 {
-    if (PP_IS_X86_64(c->o->target) || c->o->target == PP_LINUX_AARCH64)
+    if (PP_IS_X86_64(c->o->target) || c->o->target == pp::PP_LINUX_AARCH64)
         return true;
     for (uint32_t i = 1; i < c->nsym; i++) {
         const sym *s = &c->syms[i];
@@ -99,10 +99,10 @@ VPRIV bool codegen_target_supports_bitint(cc *c)
         for (uint32_t j = 0; j < t->n && !bad; j++)
             bad = codegen_type_is_bitint(c, c->params[t->aux + j]);
         if (bad) {
-            diag_record_emit(
+            pp::diag_record_emit(
                 c->p,
-                diag_record_begin(
-                    c->p, DIAG_LEVEL_ERROR, s->loc,
+                pp::diag_record_begin(
+                    c->p, pp::DIAG_LEVEL_ERROR, s->loc,
                     "_BitInt runtime ABI is not supported on this target yet"));
             return false;
         }

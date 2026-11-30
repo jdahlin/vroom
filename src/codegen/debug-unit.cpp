@@ -523,7 +523,7 @@ static void debug_base_write(debug_writer *w, ast_qualified_type t)
     int encoding = base[y->kind].encoding;
 
     /* plain char is unsigned on Linux arm64 */
-    if (y->kind == AST_TYPE_CHAR && w->c->o->target == PP_LINUX_AARCH64)
+    if (y->kind == AST_TYPE_CHAR && w->c->o->target == pp::PP_LINUX_AARCH64)
         encoding = 8;
     debug_die_text(&d, DEBUG_AT_NAME, base[y->kind].name,
                    strlen(base[y->kind].name));

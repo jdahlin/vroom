@@ -102,20 +102,20 @@
 #define N(i) (&c->nodes[i])
 /* Apple arm64 (Mach-O): '_' names, GOT for symbols outside the TU, variadic
  * arguments on the stack, va_list a char *, stack arguments packed */
-#define CODEGEN_IS_DARWIN(c) ((c)->o->target == PP_DARWIN)
+#define CODEGEN_IS_DARWIN(c) ((c)->o->target == pp::PP_DARWIN)
 /* WebAssembly (wasm64): arch/wasm/codegen/ generates the functions, data-objects.c the data */
 #ifdef VCC_WASM
 #define WASM(c) PP_IS_WASM((c)->o->target)
 #else
 #define WASM(c) 0 /* wasm is not built (make VCC_WASM=1): the branches vanish */
 #endif
-#define WASM32(c) ((c)->o->target == PP_WASM32)
+#define WASM32(c) ((c)->o->target == pp::PP_WASM32)
 /* the x86-64 CPU: codegen/walk/ and arch/x64/codegen/ generate the functions (PLAN-x86.md), for
  * x86-64 Linux and Windows x64 */
 #define CODEGEN_IS_X64(c) PP_IS_X86_64((c)->o->target)
 /* Windows x64 (MinGW-w64, PLAN-win64.md): the OS branches (COFF, SEH unwind directives, the
  * Microsoft calling convention, LLP64) */
-#define CODEGEN_IS_WIN64(c) ((c)->o->target == PP_WIN64)
+#define CODEGEN_IS_WIN64(c) ((c)->o->target == pp::PP_WIN64)
 /* -g's DWARF version: -gdwarf-N, else clang's default (MinGW 4, else 5); below 5 the main file is .file 1 */
 #define CODEGEN_DWARF_VERSION(c)                                               \
     ((c)->o->dbg_version ? (c)->o->dbg_version : CODEGEN_IS_WIN64(c) ? 4 : 5)

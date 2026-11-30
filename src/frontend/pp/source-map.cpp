@@ -8,7 +8,11 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-VPRIV const pp_file_entry *pp_location_file_entry(const pp *p, uint32_t loc)
+namespace pp
+{
+
+VPRIV const pp::FileEntry *location_file_entry(const pp::Context *p,
+                                               uint32_t loc)
 {
     uint32_t lo = 0, hi = p->file_count;
 
@@ -27,15 +31,15 @@ VPRIV const pp_file_entry *pp_location_file_entry(const pp *p, uint32_t loc)
     return p->file_count ? &p->files[lo] : nullptr;
 }
 
-VPRIV uint32_t pp_location_line(const pp *p, uint32_t loc)
+VPRIV uint32_t location_line(const pp::Context *p, uint32_t loc)
 {
-    const pp_file_entry *e = pp_location_file_entry(p, loc);
+    const pp::FileEntry *e = pp::location_file_entry(p, loc);
     uint32_t l, fe;
 
     if (!e)
         return 0;
-    l = pp_file_line_of_offset(e->lex_file, e->skeleton,
-                               loc - e->location_base);
+    l = pp::file_line_of_offset(e->lex_file, e->skeleton,
+                                loc - e->location_base);
     fe = static_cast<uint32_t>(e - p->files);
     for (uint32_t i = p->line_mark_count; i-- > 0;)
         if (p->line_marks[i].file == fe &&
@@ -45,10 +49,10 @@ VPRIV uint32_t pp_location_line(const pp *p, uint32_t loc)
 }
 
 /* the presumed file name at loc in file context fc (#line can change it) */
-VPRIV const char *pp_location_presumed_name(const pp *p, uint32_t fe,
-                                            uint32_t loc, uint32_t *len)
+VPRIV const char *location_presumed_name(const pp::Context *p, uint32_t fe,
+                                         uint32_t loc, uint32_t *len)
 {
-    const pp_file_entry *e = &p->files[fe];
+    const pp::FileEntry *e = &p->files[fe];
 
     for (uint32_t i = p->line_mark_count; i-- > 0;)
         if (p->line_marks[i].file == fe &&
@@ -61,25 +65,25 @@ VPRIV const char *pp_location_presumed_name(const pp *p, uint32_t fe,
     return e->name;
 }
 
-int pp_location_is_in_system_header(const pp *p, uint32_t loc)
+int location_is_in_system_header(const pp::Context *p, uint32_t loc)
 {
-    const pp_file_entry *e = pp_location_file_entry(p, loc);
+    const pp::FileEntry *e = pp::location_file_entry(p, loc);
 
     return e && loc - e->location_base <= e->lex_file->size && e->is_system;
 }
 
-int pp_location_is_in_main_file(const pp *p, uint32_t loc)
+int location_is_in_main_file(const pp::Context *p, uint32_t loc)
 {
-    const pp_file_entry *e = pp_location_file_entry(p, loc);
+    const pp::FileEntry *e = pp::location_file_entry(p, loc);
 
     return e && e->lex_file == p->files[0].lex_file &&
            loc - e->location_base <= e->lex_file->size;
 }
 
-int pp_location_describe(const pp *p, uint32_t loc, const char **name,
-                         uint32_t *namelen, uint32_t *line, uint32_t *col)
+int location_describe(const pp::Context *p, uint32_t loc, const char **name,
+                      uint32_t *namelen, uint32_t *line, uint32_t *col)
 {
-    const pp_file_entry *e = pp_location_file_entry(p, loc);
+    const pp::FileEntry *e = pp::location_file_entry(p, loc);
     uint32_t off, b;
 
     if (!e || loc - e->location_base > e->lex_file->size) {
@@ -89,19 +93,21 @@ int pp_location_describe(const pp *p, uint32_t loc, const char **name,
     off = loc - e->location_base;
     for (b = off; b > 0 && e->lex_file->src[b - 1] != '\n'; b--)
         ;
-    *line = pp_location_line(p, loc);
+    *line = pp::location_line(p, loc);
     *col = off - b + 1;
-    *name = pp_location_presumed_name(p, static_cast<uint32_t>(e - p->files),
-                                      loc, namelen);
+    *name = pp::location_presumed_name(p, static_cast<uint32_t>(e - p->files),
+                                       loc, namelen);
     return 1;
 }
 
 /* ---------------- diagnostics in clang's text format ---------------- */
 
-VPRIV bool pp_location_is_valid(const pp *p, uint32_t loc,
-                                const pp_file_entry **e)
+VPRIV bool location_is_valid(const pp::Context *p, uint32_t loc,
+                             const pp::FileEntry **e)
 {
-    *e = pp_location_file_entry(p, loc);
+    *e = pp::location_file_entry(p, loc);
     return *e && loc >= (*e)->location_base &&
            loc - (*e)->location_base <= (*e)->lex_file->size;
 }
+
+} // namespace pp

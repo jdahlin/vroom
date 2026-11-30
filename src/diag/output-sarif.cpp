@@ -8,6 +8,9 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+namespace pp
+{
+
 static void diag_sarif_uri_path_append(vbuffer *b, const char *s, size_t n)
 {
     static const char hex[] = "0123456789ABCDEF";
@@ -35,7 +38,7 @@ static void diag_sarif_artifact_append(vbuffer *b, const char *name, size_t nl)
         vbuffer_string_append(&u, "file://");
     diag_sarif_uri_path_append(&u, name, nl);
     vbuffer_string_append(b, "{\"uri\":");
-    diag_json_string_append(b, u.p, u.n);
+    pp::diag_json_string_append(b, u.p, u.n);
     if (!(nl && name[0] == '/'))
         vbuffer_string_append(b, ",\"uriBaseId\":\"%SRCROOT%\"");
     vbuffer_string_append(b, "}");
@@ -43,15 +46,15 @@ static void diag_sarif_artifact_append(vbuffer *b, const char *name, size_t nl)
 }
 
 /* the presumed line and the code point column (1-based) of loc */
-static bool diag_sarif_position_find(pp *p, uint32_t loc, const char **name,
-                                     uint32_t *nl, uint32_t *line,
-                                     uint32_t *ucol)
+static bool diag_sarif_position_find(pp::Context *p, uint32_t loc,
+                                     const char **name, uint32_t *nl,
+                                     uint32_t *line, uint32_t *ucol)
 {
-    const pp_file_entry *e;
+    const pp::FileEntry *e;
     uint32_t col, off, ls;
 
-    if (loc == UINT32_MAX || !pp_location_is_valid(p, loc, &e) ||
-        !diag_location_presumed(p, loc, name, nl, line, &col))
+    if (loc == UINT32_MAX || !pp::location_is_valid(p, loc, &e) ||
+        !pp::diag_location_presumed(p, loc, name, nl, line, &col))
         return false;
     off = loc - e->location_base;
     ls = off - (col - 1);
@@ -63,8 +66,8 @@ static bool diag_sarif_position_find(pp *p, uint32_t loc, const char **name,
 }
 
 /* "physicalLocation" of [b, e) (e == b: the token at b) */
-static bool diag_sarif_physical_location_append(pp *p, vbuffer *b, uint32_t lb,
-                                                uint32_t le)
+static bool diag_sarif_physical_location_append(pp::Context *p, vbuffer *b,
+                                                uint32_t lb, uint32_t le)
 {
     const char *name, *n2;
     uint32_t nl, l2n, line, col, l2, c2;
@@ -72,7 +75,7 @@ static bool diag_sarif_physical_location_append(pp *p, vbuffer *b, uint32_t lb,
     if (!diag_sarif_position_find(p, lb, &name, &nl, &line, &col))
         return false;
     if (le <= lb)
-        le = pp_token_end_find(p, lb);
+        le = pp::token_end_find(p, lb);
     if (!diag_sarif_position_find(p, le, &n2, &l2n, &l2, &c2) || l2n != nl ||
         memcmp(n2, name, nl) || l2 < line)
         l2 = line, c2 = col + 1;
@@ -85,29 +88,30 @@ static bool diag_sarif_physical_location_append(pp *p, vbuffer *b, uint32_t lb,
     return true;
 }
 
-static void diag_sarif_result_append(pp *p, vbuffer *b, const diag_record *d,
+static void diag_sarif_result_append(pp::Context *p, vbuffer *b,
+                                     const pp::diag_record *d,
                                      const char *const *rules, uint32_t nrules)
 {
     uint32_t rule = 0, nrel = 0, id = 1;
-    const pp_file_entry *e;
+    const pp::FileEntry *e;
     uint32_t pe = d->loc;
 
     while (rule < nrules && strcmp(rules[rule], d->id ? d->id : "vcc_unknown"))
         rule++;
     vbuffer_string_append(b, "{\"ruleId\":");
-    diag_json_cstring_append(b, d->id ? d->id : "vcc_unknown");
+    pp::diag_json_cstring_append(b, d->id ? d->id : "vcc_unknown");
     vbuffer_format_append(
         b, ",\"ruleIndex\":%u,\"level\":\"%s\",\"message\":{\"text\":", rule,
-        d->level >= DIAG_LEVEL_ERROR     ? "error"
-        : d->level == DIAG_LEVEL_WARNING ? "warning"
-                                         : "note");
-    diag_json_cstring_append(b, d->msg);
+        d->level >= pp::DIAG_LEVEL_ERROR     ? "error"
+        : d->level == pp::DIAG_LEVEL_WARNING ? "warning"
+                                             : "note");
+    pp::diag_json_cstring_append(b, d->msg);
     vbuffer_string_append(b, "}");
     /* the primary location: the span that holds loc, else the token at loc */
     for (uint32_t i = 0; i < d->nspan; i++)
         if (d->span[i].b <= d->loc && d->loc < d->span[i].e)
             pe = d->span[i].e;
-    if (d->loc != UINT32_MAX && pp_location_is_valid(p, d->loc, &e)) {
+    if (d->loc != UINT32_MAX && pp::location_is_valid(p, d->loc, &e)) {
         vbuffer m = {nullptr};
         int nchain = 0;
 
@@ -118,11 +122,11 @@ static void diag_sarif_result_append(pp *p, vbuffer *b, const diag_record *d,
         free(m.p);
         if (d->label) {
             vbuffer_string_append(b, ",\"message\":{\"text\":");
-            diag_json_cstring_append(b, d->label);
+            pp::diag_json_cstring_append(b, d->label);
             vbuffer_string_append(b, "}");
         }
-        for (const pp_file_entry *x = e; x && x->included_from && nchain < 64;
-             x = pp_location_file_entry(p, x->included_from))
+        for (const pp::FileEntry *x = e; x && x->included_from && nchain < 64;
+             x = pp::location_file_entry(p, x->included_from))
             nchain++;
         if (nchain) {
             vbuffer_string_append(b, ",\"relationships\":[{\"target\":1,"
@@ -132,10 +136,10 @@ static void diag_sarif_result_append(pp *p, vbuffer *b, const diag_record *d,
         /* related: the include chain (each included by the next), spans, notes */
         vbuffer_string_append(b, ",\"relatedLocations\":[");
         nchain = 0;
-        for (const pp_file_entry *x = e; x && x->included_from && nchain < 64;
-             x = pp_location_file_entry(p, x->included_from), nchain++) {
-            const pp_file_entry *up =
-                pp_location_file_entry(p, x->included_from);
+        for (const pp::FileEntry *x = e; x && x->included_from && nchain < 64;
+             x = pp::location_file_entry(p, x->included_from), nchain++) {
+            const pp::FileEntry *up =
+                pp::location_file_entry(p, x->included_from);
 
             vbuffer_format_append(b, "%s{\"id\":%u,", nrel++ ? "," : "", id);
             diag_sarif_physical_location_append(p, b, x->included_from,
@@ -166,12 +170,12 @@ static void diag_sarif_result_append(pp *p, vbuffer *b, const diag_record *d,
             free(s.p);
             if (d->span[i].label) {
                 vbuffer_string_append(b, ",\"message\":{\"text\":");
-                diag_json_cstring_append(b, d->span[i].label);
+                pp::diag_json_cstring_append(b, d->span[i].label);
                 vbuffer_string_append(b, "}");
             }
             vbuffer_string_append(b, "}");
         }
-        for (const diag_record *k = d->kids; k; k = k->next) {
+        for (const pp::diag_record *k = d->kids; k; k = k->next) {
             vbuffer s = {nullptr};
 
             vbuffer_format_append(b, "%s{\"id\":%u,", nrel++ ? "," : "", id++);
@@ -181,7 +185,7 @@ static void diag_sarif_result_append(pp *p, vbuffer *b, const diag_record *d,
             }
             free(s.p);
             vbuffer_string_append(b, "\"message\":{\"text\":");
-            diag_json_cstring_append(b, k->msg);
+            pp::diag_json_cstring_append(b, k->msg);
             vbuffer_string_append(b, "}}");
         }
         vbuffer_string_append(b, "]");
@@ -207,29 +211,29 @@ noloc:
                                   "\"endLine\":%u,\"endColumn\":%u},"
                                   "\"insertedContent\":{\"text\":",
                                   line, col, l2, c2);
-            diag_json_cstring_append(b, d->fix[i].s);
+            pp::diag_json_cstring_append(b, d->fix[i].s);
             vbuffer_string_append(b, "}}]}");
         }
         vbuffer_string_append(b, "]}]");
     }
     vbuffer_string_append(b, ",\"properties\":{\"vcc/help\":");
-    diag_json_cstring_append(b, d->help);
+    pp::diag_json_cstring_append(b, d->help);
     if (d->art) {
         vbuffer_string_append(b, ",\"vcc/art\":");
-        diag_json_cstring_append(b, d->art);
+        pp::diag_json_cstring_append(b, d->art);
     }
     vbuffer_string_append(b, ",\"vcc/flag\":");
-    diag_json_cstring_append(b, d->flag);
+    pp::diag_json_cstring_append(b, d->flag);
     vbuffer_format_append(b, ",\"vcc/werror\":%s}}",
                           d->werror ? "true" : "false");
 }
 
-VPRIV void diag_sarif_log_write(pp *p, vbuffer *b)
+VPRIV void diag_sarif_log_write(pp::Context *p, vbuffer *b)
 {
     const char *rules[512];
     uint32_t nr = 0;
 
-    for (const diag_record *d = p->diagnostic_head; d; d = d->next) {
+    for (const pp::diag_record *d = p->diagnostic_head; d; d = d->next) {
         const char *id = d->id ? d->id : "vcc_unknown";
         uint32_t i = 0;
 
@@ -244,7 +248,7 @@ VPRIV void diag_sarif_log_write(pp *p, vbuffer *b)
                           "\"tool\":{\"driver\":{\"name\":\"vcc\",\"rules\":[");
     for (uint32_t i = 0; i < nr; i++) {
         vbuffer_string_append(b, i ? ",{\"id\":" : "{\"id\":");
-        diag_json_cstring_append(b, rules[i]);
+        pp::diag_json_cstring_append(b, rules[i]);
         vbuffer_string_append(b, "}");
     }
     vbuffer_string_append(b, "]}},\"columnKind\":\"unicodeCodePoints\","
@@ -257,7 +261,7 @@ VPRIV void diag_sarif_log_write(pp *p, vbuffer *b)
         diag_sarif_uri_path_append(&u, cwd, strlen(cwd));
         if (!u.n || u.p[u.n - 1] != '/')
             vbuffer_string_append(&u, "/");
-        diag_json_string_append(b, u.p, u.n);
+        pp::diag_json_string_append(b, u.p, u.n);
         free(u.p);
     }
     vbuffer_format_append(
@@ -266,10 +270,10 @@ VPRIV void diag_sarif_log_write(pp *p, vbuffer *b)
     for (int i = 0; i < p->options->argc; i++) {
         if (i)
             vbuffer_string_append(b, ",");
-        diag_json_cstring_append(b, p->options->argv[i]);
+        pp::diag_json_cstring_append(b, p->options->argv[i]);
     }
     vbuffer_string_append(b, "]}],\"results\":[");
-    for (const diag_record *d = p->diagnostic_head; d; d = d->next) {
+    for (const pp::diag_record *d = p->diagnostic_head; d; d = d->next) {
         diag_sarif_result_append(p, b, d, rules, nr);
         if (d->next)
             vbuffer_string_append(b, ",");
@@ -278,3 +282,5 @@ VPRIV void diag_sarif_log_write(pp *p, vbuffer *b)
 }
 
 /* vccd: every top-level record, as JSON, to the build's store */
+
+} // namespace pp

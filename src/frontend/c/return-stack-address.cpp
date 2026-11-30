@@ -126,7 +126,7 @@ CC_PRIVATE void cc_return_stack_address_check(cc *c, uint32_t e, bool addr)
             continue;
         case AST_NODE_COMPOUND_LITERAL: {
             const sym *y = &c->syms[x->b];
-            diag_span r = cc_node_range(c, e);
+            pp::diag_span r = cc_node_range(c, e);
             size_t len = 0;
             const char *t;
             char buf[256];
@@ -134,7 +134,7 @@ CC_PRIVATE void cc_return_stack_address_check(cc *c, uint32_t e, bool addr)
 
             if (!addr || !x->b || y->depth == 0 || y->sc == AST_STORAGE_STATIC)
                 return;
-            t = pp_source_text(c->p, r.b, r.e, &len);
+            t = pp::source_text(c->p, r.b, r.e, &len);
             k = cc_return_stack_address_compound_literal_text(t, len, buf,
                                                               sizeof buf);
             cc_report_warning(c, "return-stack-address", true, nullptr, r.b, &r,
@@ -146,7 +146,7 @@ CC_PRIVATE void cc_return_stack_address_check(cc *c, uint32_t e, bool addr)
         }
         case AST_NODE_VARIABLE: {
             const sym *y = &c->syms[x->a];
-            diag_span r = cc_node_range(c, e);
+            pp::diag_span r = cc_node_range(c, e);
 
             if (!addr || y->kind != AST_SYMBOL_VARIABLE || y->depth == 0 ||
                 y->sc == AST_STORAGE_STATIC || y->sc == AST_STORAGE_EXTERN ||

@@ -148,7 +148,7 @@ struct ast_asm_statement {
  * and as an anonymous one (c->syms) with one layout.
  */
 #define AST_FIELDS                                                                              \
-    pp *p; /* diagnostics */                                                                    \
+    pp::Context *p; /* diagnostics */                                                           \
     const cc_options *o;                                                                        \
     ctype *ty;                                                                                  \
     uint32_t nty;                                                                               \

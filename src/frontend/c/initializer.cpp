@@ -360,10 +360,10 @@ static uint32_t cc_initializer_braced_scalar_parse(cc *c, ast_qualified_type ty,
                                                    bool st);
 
 /* a braced initializer skipped (excess elements): its range */
-static diag_span cc_initializer_braces_skip(cc *c)
+static pp::diag_span cc_initializer_braces_skip(cc *c)
 {
     int depth = 0;
-    diag_span r = {tok(c)->loc, 0};
+    pp::diag_span r = {tok(c)->loc, 0};
 
     do {
         r.e = tok(c)->loc;
@@ -375,7 +375,7 @@ static diag_span cc_initializer_braces_skip(cc *c)
             cc_report_fatal(c, tok(c)->loc, "expected '}'");
         next(c);
     } while (depth > 0);
-    r.e = pp_token_end_find(c->p, r.e);
+    r.e = pp::token_end_find(c->p, r.e);
     return r;
 }
 
@@ -419,7 +419,7 @@ static void cc_initializer_string_fit_check(cc *c, ast_qualified_type arr,
         AST_NODE(s)->op == AST_NODE_STRING &&
         c->strs[AST_NODE(s)->a].esz == 1 &&
         c->strs[AST_NODE(s)->a].n - 1 > AST_TYPE(c, arr)->n) {
-        diag_span r = cc_node_range(c, s);
+        pp::diag_span r = cc_node_range(c, s);
 
         cc_report_warning(c, "excess-initializers", true, nullptr, r.b, &r, 1,
                           nullptr, 0,
@@ -429,7 +429,7 @@ static void cc_initializer_string_fit_check(cc *c, ast_qualified_type arr,
 
 /* clang's -Wexcess-initializers, once per list: at the first excess element */
 static void cc_initializer_excess_warn(cc *c, ast_qualified_type ty, bool *done,
-                                       diag_span r)
+                                       pp::diag_span r)
 {
     const char *k = cc_type_is_array(c, ty)                  ? "array"
                     : cc_type_is_vector(c, ty)               ? "vector"

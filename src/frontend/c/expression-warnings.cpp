@@ -6,7 +6,7 @@ CC_PRIVATE void cc_expression_runtime_warn(cc *c, int op, uint32_t l,
                                            uint32_t r, uint32_t loc)
 {
     cc_value cv;
-    diag_span rr;
+    pp::diag_span rr;
 
     if (c->dead ||
         (op != lex::LEX_TOKEN_SLASH && op != lex::LEX_TOKEN_PERCENT &&
@@ -47,7 +47,7 @@ CC_PRIVATE void cc_expression_runtime_warn(cc *c, int op, uint32_t l,
     {
         ast_qualified_type pt = cc_node_promoted_type(c, l);
         uint64_t w = cc_type_size(c, pt) * 8;
-        diag_record *d =
+        pp::diag_record *d =
             cv.i < 0 ? cc_report_warning_begin(c, "shift-count-negative", true,
                                                nullptr, loc,
                                                "shift count is negative")
@@ -57,12 +57,12 @@ CC_PRIVATE void cc_expression_runtime_warn(cc *c, int op, uint32_t l,
 
         if (!d)
             return;
-        diag_record_label_add(c->p, d, rr.b, rr.e, nullptr);
+        pp::diag_record_label_add(c->p, d, rr.b, rr.e, nullptr);
         if (cv.i < 0)
-            diag_record_help_set(c->p, d,
-                                 "a shift by a negative count is undefined");
+            pp::diag_record_help_set(
+                c->p, d, "a shift by a negative count is undefined");
         else
-            diag_record_help_set(
+            pp::diag_record_help_set(
                 c->p, d,
                 "'%s' is %llu bits wide: a shift by %lld or more is "
                 "undefined%s",
@@ -83,29 +83,29 @@ cc_expression_logical_constant_warn(cc *c, int op, uint32_t l, uint32_t r,
 {
     const char *o = op == lex::LEX_TOKEN_AMPERSAND_AMPERSAND ? "&&" : "||",
                *bo = op == lex::LEX_TOKEN_AMPERSAND_AMPERSAND ? "&" : "|";
-    diag_span lr = cc_node_range(c, l), rr = cc_node_range(c, r);
-    diag_record *d = cc_report_warning_begin(
-                    c, "constant-logical-operand", true, nullptr, loc,
-                    "use of logical '%s' with constant operand", o),
-                *n;
+    pp::diag_span lr = cc_node_range(c, l), rr = cc_node_range(c, r);
+    pp::diag_record *d = cc_report_warning_begin(
+                        c, "constant-logical-operand", true, nullptr, loc,
+                        "use of logical '%s' with constant operand", o),
+                    *n;
 
     (void)v;
     if (!d)
         return;
-    diag_record_label_add(c->p, d, rr.b, rr.e, nullptr);
-    n = diag_record_note_add(c->p, d, loc, "use '%s' for a bitwise operation",
-                             bo);
+    pp::diag_record_label_add(c->p, d, rr.b, rr.e, nullptr);
+    n = pp::diag_record_note_add(c->p, d, loc,
+                                 "use '%s' for a bitwise operation", bo);
     if (n)
-        diag_record_fixit_add(c->p, n, loc, loc + 2, bo,
-                              DIAG_APPLICABILITY_MAYBE);
+        pp::diag_record_fixit_add(c->p, n, loc, loc + 2, bo,
+                                  pp::DIAG_APPLICABILITY_MAYBE);
     if (op == lex::LEX_TOKEN_AMPERSAND_AMPERSAND) {
-        n = diag_record_note_add(c->p, d, loc,
-                                 "remove constant to silence this warning");
+        n = pp::diag_record_note_add(c->p, d, loc,
+                                     "remove constant to silence this warning");
         if (n)
-            diag_record_fixit_add(c->p, n, lr.e, rr.e, "",
-                                  DIAG_APPLICABILITY_MAYBE);
+            pp::diag_record_fixit_add(c->p, n, lr.e, rr.e, "",
+                                      pp::DIAG_APPLICABILITY_MAYBE);
     }
-    diag_record_emit(c->p, d);
+    pp::diag_record_emit(c->p, d);
 }
 
 /* clang's isSameComparisonOperand: the same variable, member chain or subscript once
@@ -135,10 +135,10 @@ CC_PRIVATE bool cc_expression_is_same_reference(cc *c, uint32_t a, uint32_t b,
 
         return AST_NODE(a)->a == AST_NODE(b)->a &&
                c->syms[AST_NODE(a)->a].kind == AST_SYMBOL_VARIABLE && nm &&
-               pp_location_spells(
+               pp::location_spells(
                    c->p, AST_NODE(a)->loc, cc_identifier_string(nm),
                    static_cast<uint32_t>(cc_identifier_length(nm))) &&
-               pp_location_spells(
+               pp::location_spells(
                    c->p, AST_NODE(b)->loc, cc_identifier_string(nm),
                    static_cast<uint32_t>(cc_identifier_length(nm)));
     }
@@ -181,7 +181,7 @@ cc_expression_self_compare_warn(cc *c, int op, uint32_t l, uint32_t r,
     bool t = op == lex::LEX_TOKEN_EQUAL_EQUAL ||
              op == lex::LEX_TOKEN_LESS_EQUAL ||
              op == lex::LEX_TOKEN_GREATER_EQUAL;
-    diag_record *d;
+    pp::diag_record *d;
 
     (void)l, (void)r;
     if (c->dead && c->fn)
@@ -191,12 +191,12 @@ cc_expression_self_compare_warn(cc *c, int op, uint32_t l, uint32_t r,
                                 t ? "true" : "false");
     if (!d)
         return;
-    diag_record_help_set(
+    pp::diag_record_help_set(
         c->p, d, "both sides are the same %s: was another one meant?",
         AST_NODE(cc_node_without_implicit(c, l))->op == AST_NODE_VARIABLE
             ? "variable"
             : "object");
-    diag_record_emit(c->p, d);
+    pp::diag_record_emit(c->p, d);
 }
 
 /* an operand as clang prints it in these messages: v, s.f, p->f (appended at b[*k]) */
@@ -246,8 +246,8 @@ cc_expression_null_compare_warn(cc *c, int op, uint32_t x, uint32_t nul)
     bool fn = false, eq = op == lex::LEX_TOKEN_EQUAL_EQUAL;
     char nm[160];
     size_t nl = 0;
-    diag_span xr, nr = cc_node_range(c, nul);
-    diag_record *d;
+    pp::diag_span xr, nr = cc_node_range(c, nul);
+    pp::diag_record *d;
 
     if (y->op == AST_NODE_ADDRESS) {
         uint32_t in = cc_node_without_implicit(c, y->a);
@@ -287,30 +287,31 @@ cc_expression_null_compare_warn(cc *c, int op, uint32_t x, uint32_t nul)
         "comparison of %s'%s' %s to a null pointer is always %s", what, nm,
         eq ? "equal" : "not equal", eq ? "false" : "true");
     if (d) {
-        diag_record_label_add(c->p, d, xr.b, xr.e, nullptr);
-        diag_record_label_add(c->p, d, nr.b, nr.e, nullptr);
+        pp::diag_record_label_add(c->p, d, xr.b, xr.e, nullptr);
+        pp::diag_record_label_add(c->p, d, nr.b, nr.e, nullptr);
         if (fn) {
             const ctype *ft = AST_TYPE(c, y->ty);
-            diag_record *k = diag_record_note_add(
+            pp::diag_record *k = pp::diag_record_note_add(
                 c->p, d, xr.b,
                 "prefix with the address-of operator to silence this warning");
 
             if (k)
-                diag_record_fixit_add(c->p, k, xr.b, xr.b, "&",
-                                      DIAG_APPLICABILITY_MAYBE);
+                pp::diag_record_fixit_add(c->p, k, xr.b, xr.b, "&",
+                                          pp::DIAG_APPLICABILITY_MAYBE);
             if (!ft->n && !(ft->flags & AST_TYPE_FLAG_VARIADIC) &&
                 !cc_type_is_void(c, ft->base)) {
-                k = diag_record_note_add(c->p, d, xr.b,
-                                         "suffix with parentheses to turn this "
-                                         "into a function call");
+                k = pp::diag_record_note_add(
+                    c->p, d, xr.b,
+                    "suffix with parentheses to turn this "
+                    "into a function call");
                 if (k)
-                    diag_record_fixit_add(c->p, k, xr.e, xr.e, "()",
-                                          DIAG_APPLICABILITY_MAYBE);
+                    pp::diag_record_fixit_add(c->p, k, xr.e, xr.e, "()",
+                                              pp::DIAG_APPLICABILITY_MAYBE);
             }
         } else {
-            diag_record_help_set(c->p, d, "%s'%s' is never null", what, nm);
+            pp::diag_record_help_set(c->p, d, "%s'%s' is never null", what, nm);
         }
-        diag_record_emit(c->p, d);
+        pp::diag_record_emit(c->p, d);
     }
 }
 
@@ -329,9 +330,9 @@ cc_expression_range_compare_warn(cc *c, uint32_t n, int nk, uint32_t loc)
     uint64_t w;
     bool above, res;
     char vs[48];
-    diag_span orr = cc_node_range(c, os),
-              kr = cc_node_range(c, cc_node_without_implicit(c, k));
-    diag_record *d;
+    pp::diag_span orr = cc_node_range(c, os),
+                  kr = cc_node_range(c, cc_node_without_implicit(c, k));
+    pp::diag_record *d;
 
     if (!cc_type_is_integer(c, ot) ||
         (cc_eval(c, os, &ov) && ov.kind == CC_VALUE_INTEGER) ||
@@ -383,17 +384,18 @@ cc_expression_range_compare_warn(cc *c, uint32_t n, int nk, uint32_t loc)
     if (!d)
         return;
     if (nk)
-        diag_record_label_add(c->p, d, orr.b, orr.e, nullptr),
-            diag_record_label_add(c->p, d, kr.b, kr.e, nullptr);
+        pp::diag_record_label_add(c->p, d, orr.b, orr.e, nullptr),
+            pp::diag_record_label_add(c->p, d, kr.b, kr.e, nullptr);
     else
-        diag_record_label_add(c->p, d, kr.b, kr.e, nullptr),
-            diag_record_label_add(c->p, d, orr.b, orr.e, nullptr);
+        pp::diag_record_label_add(c->p, d, kr.b, kr.e, nullptr),
+            pp::diag_record_label_add(c->p, d, orr.b, orr.e, nullptr);
     {
         char ls[48], hs[48];
 
         cc_format_i128(ls, sizeof ls, lo), cc_format_i128(hs, sizeof hs, hi);
-        diag_record_help_set(c->p, d, "'%s' holds %s to %s%s", tyname(c, ot),
-                             ls, hs, cc_conversion_char_signedness(c, ot));
+        pp::diag_record_help_set(c->p, d, "'%s' holds %s to %s%s",
+                                 tyname(c, ot), ls, hs,
+                                 cc_conversion_char_signedness(c, ot));
     }
     cc_report_runtime(c, d);
 }
@@ -465,7 +467,7 @@ CC_PRIVATE void cc_expression_overflow_warn(cc *c, int op, uint32_t n,
         uint64_t m =
             w < 0 ? -static_cast<uint64_t>(w) : static_cast<uint64_t>(w);
         int nd = 0, k = 0;
-        diag_span r = cc_node_range(c, n);
+        pp::diag_span r = cc_node_range(c, n);
 
         do
             d[nd++] = static_cast<char>('0' + m % 10), m /= 10;
@@ -501,18 +503,18 @@ CC_PRIVATE void cc_expression_self_assign_warn(cc *c, uint32_t l, uint32_t r,
     {
         uint32_t nm = c->syms[AST_NODE(l)->a].name;
 
-        if (!pp_location_spells(
+        if (!pp::location_spells(
                 c->p, AST_NODE(l)->loc, cc_identifier_string(nm),
                 static_cast<uint32_t>(cc_identifier_length(nm))) ||
-            !pp_location_spells(
+            !pp::location_spells(
                 c->p, AST_NODE(r)->loc, cc_identifier_string(nm),
                 static_cast<uint32_t>(cc_identifier_length(nm))))
             return; /* (clang: not from a macro) */
     }
     {
-        diag_span rr[2] = {
-            {AST_NODE(l)->loc, pp_token_end_find(c->p, AST_NODE(l)->loc)},
-            {AST_NODE(r)->loc, pp_token_end_find(c->p, AST_NODE(r)->loc)}};
+        pp::diag_span rr[2] = {
+            {AST_NODE(l)->loc, pp::token_end_find(c->p, AST_NODE(l)->loc)},
+            {AST_NODE(r)->loc, pp::token_end_find(c->p, AST_NODE(r)->loc)}};
 
         cc_report_warning(
             c, "self-assign", false, cc_warning_group_self_assign, loc, rr, 2,

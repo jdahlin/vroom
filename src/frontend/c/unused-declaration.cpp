@@ -7,7 +7,7 @@
 static uint32_t cc_report_hard_error_count(cc *c)
 {
     uint32_t ce = static_cast<uint32_t>(c->errors),
-             pe = static_cast<uint32_t>(pp_error_count(c->p)),
+             pe = static_cast<uint32_t>(pp::error_count(c->p)),
              e = ce > pe ? ce : pe;
 
     return e > c->nconv ? e - c->nconv : 0;
@@ -22,7 +22,7 @@ CC_PRIVATE void cc_unused_variables_report(cc *c, uint32_t m)
     for (uint32_t i = m; i < c->nsstack; i++) {
         sym *y = &c->syms[c->sstack[i]];
         const attrs *a = y->attrs ? &c->attr[y->attrs] : nullptr;
-        diag_span r;
+        pp::diag_span r;
 
         if (y->kind != AST_SYMBOL_VARIABLE || !y->name ||
             (y->flags &
@@ -33,7 +33,7 @@ CC_PRIVATE void cc_unused_variables_report(cc *c, uint32_t m)
         if (y->flags &
             AST_SYMBOL_FLAG_REFERENCED) { /* -Wunused-but-set-variable: only assigned */
             if (!y->nref) {
-                diag_info d = {
+                pp::diag_info d = {
                     "warning",
                     y->loc,
                     nullptr,
@@ -45,15 +45,16 @@ CC_PRIVATE void cc_unused_variables_report(cc *c, uint32_t m)
                 static const char *const gb[] = {"unused-but-set", "unused",
                                                  "all", "most", nullptr};
 
-                diag_warning_report(c->p, "unused-but-set-variable", false, gb,
-                                    &d, "variable '%.*s' set but not used",
-                                    CC_IDENTIFIER(y->name));
+                pp::diag_warning_report(
+                    c->p, "unused-but-set-variable", false, gb, &d,
+                    "variable '%.*s' set but not used", CC_IDENTIFIER(y->name));
             }
             continue;
         }
-        r = VCC_LITERAL(diag_span, y->loc, pp_token_end_find(c->p, y->loc));
+        r = VCC_LITERAL(pp::diag_span, y->loc,
+                        pp::token_end_find(c->p, y->loc));
         {
-            diag_info d = {
+            pp::diag_info d = {
                 "warning",
                 y->loc,
                 &r,
@@ -63,9 +64,9 @@ CC_PRIVATE void cc_unused_variables_report(cc *c, uint32_t m)
                 cc_identifier_string(y->name),
                 static_cast<uint32_t>(cc_identifier_length(y->name))};
 
-            diag_warning_report(c->p, "unused-variable", false, g, &d,
-                                "unused variable '%.*s'",
-                                CC_IDENTIFIER(y->name));
+            pp::diag_warning_report(c->p, "unused-variable", false, g, &d,
+                                    "unused variable '%.*s'",
+                                    CC_IDENTIFIER(y->name));
         }
     }
 }
@@ -112,15 +113,15 @@ CC_PRIVATE void cc_unused_statics_report(cc *c)
         }
         at = y->defloc ? y->defloc : y->loc;
         if (used || skip ||
-            !pp_location_is_in_main_file(
+            !pp::location_is_in_main_file(
                 c->p,
                 at) /* clang: also a non-inline header function (vcc: its references from unparsed lazy bodies are unknown) */)
             continue;
         {
             ast_qualified_type t = y->ty;
             bool k = false;
-            diag_span r = {at, pp_token_end_find(c->p, at)};
-            diag_info d = {
+            pp::diag_span r = {at, pp::token_end_find(c->p, at)};
+            pp::diag_info d = {
                 "warning",
                 at,
                 &r,
@@ -143,16 +144,16 @@ CC_PRIVATE void cc_unused_statics_report(cc *c)
                 static const char *const gu[] = {"unused-function", "unused",
                                                  "all", "most", nullptr};
 
-                diag_warning_report(
+                pp::diag_warning_report(
                     c->p, "unneeded-internal-declaration", false, gu, &d,
                     "%s '%.*s' is not needed and will not be emitted",
                     fn ? "function" : "variable", CC_IDENTIFIER(y->name));
             } else if (fn)
-                diag_warning_report(c->p, "unused-function", false, g, &d,
-                                    "unused function '%.*s'",
-                                    CC_IDENTIFIER(y->name));
+                pp::diag_warning_report(c->p, "unused-function", false, g, &d,
+                                        "unused function '%.*s'",
+                                        CC_IDENTIFIER(y->name));
             else
-                diag_warning_report(
+                pp::diag_warning_report(
                     c->p, k ? "unused-const-variable" : "unused-variable",
                     false, k ? gc : g, &d, "unused variable '%.*s'",
                     CC_IDENTIFIER(y->name));
@@ -166,7 +167,7 @@ CC_PRIVATE void cc_unused_typedefs_report(cc *c)
     static const char *const g[] = {"unused-local-typedefs", "unused", "all",
                                     "most", nullptr};
 
-    if (c->errors || pp_error_count(c->p))
+    if (c->errors || pp::error_count(c->p))
         return;
     for (uint32_t i = 1; i < c->nsym; i++) {
         const sym *y = &c->syms[i];
@@ -177,7 +178,7 @@ CC_PRIVATE void cc_unused_typedefs_report(cc *c)
             (a && (a->unused || a->used)))
             continue;
         {
-            diag_info d = {
+            pp::diag_info d = {
                 "warning",
                 y->loc,
                 nullptr,
@@ -187,9 +188,9 @@ CC_PRIVATE void cc_unused_typedefs_report(cc *c)
                 cc_identifier_string(y->name),
                 static_cast<uint32_t>(cc_identifier_length(y->name))};
 
-            diag_warning_report(c->p, "unused-local-typedef", false, g, &d,
-                                "unused typedef '%.*s'",
-                                CC_IDENTIFIER(y->name));
+            pp::diag_warning_report(c->p, "unused-local-typedef", false, g, &d,
+                                    "unused typedef '%.*s'",
+                                    CC_IDENTIFIER(y->name));
         }
     }
 }

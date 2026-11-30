@@ -7,7 +7,7 @@
 #include "common/string-index.h"
 #include <pthread.h>
 
-cc *ast_builder_open(pp *p, const cc_options *o)
+cc *ast_builder_open(pp::Context *p, const cc_options *o)
 {
     cc *c = cc_translation_unit_open(p, o);
 
@@ -38,7 +38,7 @@ int ast_builder_emit(cc *c)
 
 bool ast_builder_psabi_wanted(cc *c, ast_qualified_type t)
 {
-    return (c->o->target == PP_LINUX_X86_64) && cc_type_is_vector(c, t) &&
+    return (c->o->target == pp::PP_LINUX_X86_64) && cc_type_is_vector(c, t) &&
            cc_type_size(c, t) > 16;
 }
 

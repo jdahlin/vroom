@@ -31,7 +31,7 @@ CC_PRIVATE void cc_unused_result_check(cc *c, uint32_t e, bool last)
         if (AST_NODE(f)->op == AST_NODE_VARIABLE &&
             (c->syms[AST_NODE(f)->a].flags &
              AST_SYMBOL_FLAG_WARN_UNUSED_RESULT)) {
-            diag_span r = cc_node_range(c, e);
+            pp::diag_span r = cc_node_range(c, e);
             const attrs *a = &c->attr[c->syms[AST_NODE(f)->a].attrs];
 
             cc_report_warning(c, "unused-result", true, nullptr,
@@ -47,7 +47,7 @@ CC_PRIVATE void cc_unused_result_check(cc *c, uint32_t e, bool last)
 /* clang's Expr::isUnusedResultAWarning: does dropping e's value warn, where */
 struct cc_unused_value_state {
     uint32_t loc;
-    diag_span r[2];
+    pp::diag_span r[2];
     int nr;
     uint32_t e;
 };
@@ -195,8 +195,8 @@ CC_PRIVATE bool cc_unused_comparison_check(cc *c, uint32_t e)
     {
         int k = AST_NODE(e)->aux;
         uint32_t op = AST_NODE(e)->loc;
-        diag_span r = {cc_node_range_bare(c, AST_NODE(e)->a).b,
-                       cc_node_range_bare(c, AST_NODE(e)->b).e};
+        pp::diag_span r = {cc_node_range_bare(c, AST_NODE(e)->a).b,
+                           cc_node_range_bare(c, AST_NODE(e)->b).e};
         bool eq = k == lex::LEX_TOKEN_EQUAL_EQUAL ||
                   k == lex::LEX_TOKEN_EXCLAMATION_EQUAL;
 
@@ -205,11 +205,11 @@ CC_PRIVATE bool cc_unused_comparison_check(cc *c, uint32_t e)
                               "%s comparison result unused",
                               eq ? "equality" : "relational") &&
             k == lex::LEX_TOKEN_EQUAL_EQUAL) {
-            diag_span orr = {op, op + 2};
-            diag_fixit fx = {op, op + 2, "=", 0};
-            diag_info d = {"note", op, &orr, 1, &fx, 1, nullptr, 0};
+            pp::diag_span orr = {op, op + 2};
+            pp::diag_fixit fx = {op, op + 2, "=", 0};
+            pp::diag_info d = {"note", op, &orr, 1, &fx, 1, nullptr, 0};
 
-            diag_report_extended(
+            pp::diag_report_extended(
                 c->p, &d,
                 "use '=' to turn this equality comparison into an assignment");
         }

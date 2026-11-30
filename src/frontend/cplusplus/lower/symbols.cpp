@@ -323,7 +323,7 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
         /* a local static: [basic.stc.static]/1, its symbol the mangled one
            (codegen writes an assembler name as given) */
         owned_buffer written;
-        if (target_id == PP_DARWIN)
+        if (target_id == pp::PP_DARWIN)
             vbuffer_string_append(written.get(), "_");
         vbuffer_append(written.get(), name.data(), name.size());
         owned_buffer identifier;

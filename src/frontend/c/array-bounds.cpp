@@ -33,11 +33,11 @@ static void cc_array_bounds_art_repeat(cc_array_bounds_art *a, const char *s,
 }
 
 static __attribute__((cold, noinline)) void
-cc_array_bounds_art_draw(cc *c, diag_record *d, const char *nm, int nml,
+cc_array_bounds_art_draw(cc *c, pp::diag_record *d, const char *nm, int nml,
                          long long n, long long i, long long esz,
                          const char *ety)
 {
-    bool u = diag_art_style(c->p) == 2;
+    bool u = pp::diag_art_style(c->p) == 2;
     const char *h = u ? "\xe2\x94\x80" : "-", *v = u ? "\xe2\x94\x82" : "|";
     const char *cn[2][3] = {{u ? "\xe2\x94\x8c" : "+", u ? "\xe2\x94\xac" : "+",
                              u ? "\xe2\x94\x90" : "+"},
@@ -137,7 +137,7 @@ cc_array_bounds_art_draw(cc *c, diag_record *d, const char *nm, int nml,
                  i, i * esz, i * esz + esz - 1, -i * esz,
                  -i * esz == 1 ? "" : "s");
     cc_array_bounds_art_append(&a, t);
-    diag_record_art_set(c->p, d, a.s, a.n);
+    pp::diag_record_art_set(c->p, d, a.s, a.n);
 }
 
 /* -Warray-bounds: a[CONST] outside a's array type (addr: &a[n] may point one past the end) */
@@ -172,8 +172,8 @@ CC_PRIVATE void cc_array_bounds_warn(cc *c, uint32_t n, bool addr)
                    (addr && i == static_cast<i128>(at->n))))
         return;
     {
-        diag_span r[2] = {cc_node_range(c, a), cc_node_range(c, x->b)};
-        diag_record *d;
+        pp::diag_span r[2] = {cc_node_range(c, a), cc_node_range(c, x->b)};
+        pp::diag_record *d;
 
         if (i < 0)
             d = cc_report_warning_begin(
@@ -189,10 +189,10 @@ CC_PRIVATE void cc_array_bounds_warn(cc *c, uint32_t n, bool addr)
                                         cc_type_array_name(c, AST_NODE(a)->ty));
         if (!d)
             return;
-        diag_record_label_add(c->p, d, r[1].b, r[1].e, nullptr);
-        if (diag_art_style(c->p) && i > -(1LL << 40) && i < (1LL << 40)) {
+        pp::diag_record_label_add(c->p, d, r[1].b, r[1].e, nullptr);
+        if (pp::diag_art_style(c->p) && i > -(1LL << 40) && i < (1LL << 40)) {
             size_t len;
-            const char *src = pp_source_text(c->p, r[0].b, r[0].e, &len);
+            const char *src = pp::source_text(c->p, r[0].b, r[0].e, &len);
             int m = 0;
             const char *nm =
                 s ? cc_identifier_name(c->syms[s].name, &m) : nullptr;
@@ -210,7 +210,7 @@ CC_PRIVATE void cc_array_bounds_warn(cc *c, uint32_t n, bool addr)
             int m;
             const char *nm = cc_identifier_name(c->syms[s].name, &m);
 
-            diag_record_note_add(
+            pp::diag_record_note_add(
                 c->p, d, c->syms[s].ple ? c->syms[s].plb : c->syms[s].loc,
                 "array '%.*s' declared here", m, nm);
         } else { /* a member */
@@ -224,7 +224,7 @@ CC_PRIVATE void cc_array_bounds_warn(cc *c, uint32_t n, bool addr)
             /* clang: at the declaration's start, after the ';', '{' or '}' before it */
             for (uint32_t k = 256; k && !t; k /= 2)
                 if (f->loc >= k)
-                    t = pp_source_text(c->p, f->loc - k, f->loc, &len);
+                    t = pp::source_text(c->p, f->loc - k, f->loc, &len);
             if (t) {
                 size_t j = len;
 
@@ -236,8 +236,8 @@ CC_PRIVATE void cc_array_bounds_warn(cc *c, uint32_t n, bool addr)
                 if (j && j < len)
                     at0 = f->loc - static_cast<uint32_t>(len - j);
             }
-            diag_record_note_add(c->p, d, at0, "array '%.*s' declared here", m,
-                                 nm);
+            pp::diag_record_note_add(c->p, d, at0, "array '%.*s' declared here",
+                                     m, nm);
         }
         cc_report_runtime(c, d); /* (clang: DiagRuntimeBehavior) */
     }

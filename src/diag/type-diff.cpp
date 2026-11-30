@@ -12,12 +12,15 @@
     "\033[0;1;32m" /* type diff: the part only the first type has */
 #define DIAG_COLOR_TYPE_NEW "\033[0;1;35m" /* ... and the second */
 
+namespace pp
+{
+
 /* ---------------- type diff (colour only) ---------------- */
 
 /* the message with the parts in which its two quoted types differ highlighted
    (GCC 15's contrasting colours): the tokens of the first that are not in the
    second, and the other way round, after their common prefix and suffix */
-VPRIV void diag_type_diff_render(vbuffer *b, const diag_record *d,
+VPRIV void diag_type_diff_render(vbuffer *b, const pp::diag_record *d,
                                  const char *plain)
 {
     const char *m = d->msg, *q[4];
@@ -68,3 +71,5 @@ VPRIV void diag_type_diff_render(vbuffer *b, const diag_record *d,
         vbuffer_string_append(b, c + nc - suf);
     }
 }
+
+} // namespace pp

@@ -96,19 +96,19 @@ static const char *text(ctl *c, const char *src, uint32_t size, char *buf)
 }
 
 /* build the records of the control program and emit them */
-static void records(pp *p, const uint8_t *cd, size_t cn, const char *src, uint32_t base, uint32_t size)
+static void records(pp::Context *p, const uint8_t *cd, size_t cn, const char *src, uint32_t base, uint32_t size)
 {
 	ctl c = { cd, cn, 0 };
 	char t1[48], t2[48];
 
 	for (int r = 0; r < MAXREC && c.i < c.n; r++) {
 		unsigned op = byte(&c);
-		int level = op % 5 == DIAG_LEVEL_NOTE ? DIAG_LEVEL_ERROR : op % 5;	/* a top-level note is a stray note */
+		int level = op % 5 == pp::DIAG_LEVEL_NOTE ? pp::DIAG_LEVEL_ERROR : op % 5;	/* a top-level note is a stray note */
 		uint32_t at = loc(&c, base, size);
-		diag_record *d = diag_record_begin(p, level, at, "%s", text(&c, src, size, t1));
+		pp::diag_record *d = pp::diag_record_begin(p, level, at, "%s", text(&c, src, size, t1));
 
 		if (op & 0x08)
-			diag_record_flag_set(d, "fuzz-flag");
+			pp::diag_record_flag_set(d, "fuzz-flag");
 		for (unsigned k = byte(&c) % 5; k--;) {
 			uint32_t b = loc(&c, base, size), e = loc(&c, base, size);
 
@@ -119,7 +119,7 @@ static void records(pp *p, const uint8_t *cd, size_t cn, const char *src, uint32
 
 				b = e, e = x;
 			}
-			diag_record_label_add(p, d, b, e, byte(&c) & 1 ? text(&c, src, size, t2) : NULL);
+			pp::diag_record_label_add(p, d, b, e, byte(&c) & 1 ? text(&c, src, size, t2) : NULL);
 		}
 		for (unsigned k = byte(&c) % 4; k--;) {
 			uint32_t b = loc(&c, base, size), e = b;
@@ -129,28 +129,28 @@ static void records(pp *p, const uint8_t *cd, size_t cn, const char *src, uint32
 			e = b + byte(&c) % 8;
 			if (e > base + size)
 				e = base + size;
-			diag_record_fixit_add(p, d, b, e, text(&c, src, size, t2), byte(&c) % 4);
+			pp::diag_record_fixit_add(p, d, b, e, text(&c, src, size, t2), byte(&c) % 4);
 		}
 		if (op & 0x10)
-			diag_record_help_set(p, d, "%s", text(&c, src, size, t2));
+			pp::diag_record_help_set(p, d, "%s", text(&c, src, size, t2));
 		for (unsigned k = byte(&c) % 4; k--;) {
-			diag_record *n = diag_record_note_add(p, d, loc(&c, base, size), "%s", text(&c, src, size, t2));
+			pp::diag_record *n = pp::diag_record_note_add(p, d, loc(&c, base, size), "%s", text(&c, src, size, t2));
 			uint32_t b = loc(&c, base, size);
 
 			if (n && b != UINT32_MAX && byte(&c) & 1)
-				diag_record_label_add(p, n, b, b + 1 <= base + size ? b + 1 : b, NULL);
+				pp::diag_record_label_add(p, n, b, b + 1 <= base + size ? b + 1 : b, NULL);
 		}
-		diag_record_emit(p, d);
+		pp::diag_record_emit(p, d);
 	}
 }
 
 int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
 {
 	static const struct { int fmt, style, uni, color; } outs[] = {
-		{ DIAG_FORMAT_TEXT, DIAG_STYLE_VCC, 0, -1 },      { DIAG_FORMAT_TEXT, DIAG_STYLE_VCC, 1, 1 },
-		{ DIAG_FORMAT_TEXT, DIAG_STYLE_CLANG, 0, -1 },    { DIAG_FORMAT_TEXT, DIAG_STYLE_CLANG, 0, 1 },
-		{ DIAG_FORMAT_TEXT, DIAG_STYLE_NARRATED, 0, -1 }, { DIAG_FORMAT_TEXT, DIAG_STYLE_VCC, 0, 1 },
-		{ DIAG_FORMAT_JSON, DIAG_STYLE_VCC, 0, -1 },      { DIAG_FORMAT_SARIF, DIAG_STYLE_VCC, 1, -1 },
+		{ pp::DIAG_FORMAT_TEXT, pp::DIAG_STYLE_VCC, 0, -1 },      { pp::DIAG_FORMAT_TEXT, pp::DIAG_STYLE_VCC, 1, 1 },
+		{ pp::DIAG_FORMAT_TEXT, pp::DIAG_STYLE_CLANG, 0, -1 },    { pp::DIAG_FORMAT_TEXT, pp::DIAG_STYLE_CLANG, 0, 1 },
+		{ pp::DIAG_FORMAT_TEXT, pp::DIAG_STYLE_NARRATED, 0, -1 }, { pp::DIAG_FORMAT_TEXT, pp::DIAG_STYLE_VCC, 0, 1 },
+		{ pp::DIAG_FORMAT_JSON, pp::DIAG_STYLE_VCC, 0, -1 },      { pp::DIAG_FORMAT_SARIF, pp::DIAG_STYLE_VCC, 1, -1 },
 	};
 	const uint8_t *sep = static_cast<const uint8_t *>(memchr(d, 1, n));
 	uint32_t before = vintern_count();
@@ -173,39 +173,39 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
 	free(scr);
 
 	for (size_t k = 0; k < sizeof outs / sizeof *outs; k++) {
-		pp_opts o = { 0 };
+		pp::Opts o = { 0 };
 		jmp_buf jb;
-		pp *p;
+		pp::Context *p;
 
 		o.main = name;
 		o.predef = "";
 		o.unsigned_char = 1;
 		o.errfd = devnull;
-		o.target = PP_LINUX_AARCH64;
+		o.target = pp::PP_LINUX_AARCH64;
 		o.diag_format = outs[k].fmt;
 		o.diag_style = outs[k].style;
 		o.diag_unicode = outs[k].uni;
 		o.diag_color = outs[k].color;
 		o.fatal_continue = 1;
-		p = pp_open(&o);
+		p = pp::pp_open(&o);
 		if (!p)
 			break;
-		pp_fatal_jump_set(p, &jb);
+		pp::fatal_jump_set(p, &jb);
 		if (!setjmp(jb)) {
-			ptok t;
+			pp::ptok t;
 			uint32_t eof, base;
 
 			do
-				pp_token_next(p, &t);
+				pp::token_next(p, &t);
 			while (t.kind != lex::LEX_TOKEN_EOF);
-			eof = pp_main_file_end(p);
+			eof = pp::main_file_end(p);
 			base = eof - (sn && src[sn - 1] == '\n' ? (uint32_t)sn - 1 : (uint32_t)sn);
 			records(p, d, cn, src, base, (uint32_t)sn);
-			diag_summary_print(p);
+			pp::diag_summary_print(p);
 		}
 		if (print)
 			fprintf(stderr, "---- output %zu ----\n", k);
-		pp_close(p);
+		pp::pp_close(p);
 	}
 	free(tk);
 	if (vintern_count() == before)

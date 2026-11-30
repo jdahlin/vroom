@@ -23,8 +23,8 @@ struct cplusplus_compile_options {
        #define/#undef/#include lines (the driver's predefine text) */
     const char *predefines;
     size_t predefines_length;
-    const pp_opts *search; /* the include search path (dirs, nquote, ...) */
-    int errfd;             /* where diagnostics go */
+    const pp::Opts *search; /* the include search path (dirs, nquote, ...) */
+    int errfd;              /* where diagnostics go */
     /* the options the front end reads itself, in command-line order:
        -W..., -w, -pedantic, -pedantic-errors, -fms-extensions,
        -fms-compatibility, -f[no-]char8_t, -[f][no-]trigraphs,
@@ -51,7 +51,7 @@ struct cplusplus_compile_options {
    -fcxx-dump= the outputs asked for go to co->outfd, the translation unit
    is taken only as far as they need, and code is generated only when -S or
    -c asks for it too */
-int cplusplus_compile(const struct cplusplus_compile_options *o, pp *p,
+int cplusplus_compile(const struct cplusplus_compile_options *o, pp::Context *p,
                       const cc_options *co);
 
 /* the text of a file that the front end reads in place of the file's on

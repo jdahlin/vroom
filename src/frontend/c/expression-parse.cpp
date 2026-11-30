@@ -6,7 +6,7 @@
 
 /* r: the operand's range for a diagnostic; e (if any) gives it, else r.e is its last token's start */
 static uint32_t cc_sizeof_type_build(cc *c, ast_qualified_type t, uint32_t loc,
-                                     uint32_t e, diag_span r)
+                                     uint32_t e, pp::diag_span r)
 {
     int k = AST_TYPE_KIND(c, t);
 
@@ -32,7 +32,7 @@ static uint32_t cc_sizeof_type_build(cc *c, ast_qualified_type t, uint32_t loc,
     }
     if (!cc_type_complete(c, t)) {
         r = e ? cc_node_range(c, e)
-              : VCC_LITERAL(diag_span, r.b, pp_token_end_find(c->p, r.e));
+              : VCC_LITERAL(pp::diag_span, r.b, pp::token_end_find(c->p, r.e));
         report(c, "error", loc, &r, 1, nullptr, 0,
                "invalid application of 'sizeof' to an incomplete type '%s'",
                tyname(c, t));
@@ -70,7 +70,7 @@ static uint32_t unary(cc *c);
    span in *r (if r), anything else the (unevaluated) unary expression; '(' is
    consumed before looking at the type */
 static uint32_t cc_sizeof_operand_parse(cc *c, ast_qualified_type *ty,
-                                        diag_span *r)
+                                        pp::diag_span *r)
 {
     uint32_t n;
 
@@ -83,7 +83,7 @@ static uint32_t cc_sizeof_operand_parse(cc *c, ast_qualified_type *ty,
             cc_token_expect_match(c, lex::LEX_TOKEN_RIGHT_PAREN, ploc);
             if (r)
                 *r = VCC_LITERAL(
-                    diag_span, ploc,
+                    pp::diag_span, ploc,
                     c->prevloc); /* resolved by cc_sizeof_type_build if needed */
             return UINT32_MAX;
         }
@@ -100,7 +100,7 @@ static uint32_t cc_sizeof_operand_parse(cc *c, ast_qualified_type *ty,
 
 static __attribute__((noinline)) uint32_t cc_unary_operator_parse(cc *c)
 {
-    ptok *t = tok(c);
+    pp::ptok *t = tok(c);
     uint32_t loc = t->loc, n;
     int kw = cc_token_keyword(t);
 
@@ -164,7 +164,7 @@ static __attribute__((noinline)) uint32_t cc_unary_operator_parse(cc *c)
         if (!amp && !c->unevaluated &&
             AST_NODE(n)->op == AST_NODE_DEREFERENCE &&
             AST_TYPE_KIND(c, AST_NODE(n)->ty) == AST_TYPE_VOID) {
-            diag_span r = cc_node_range(c, AST_NODE(n)->a);
+            pp::diag_span r = cc_node_range(c, AST_NODE(n)->a);
 
             cc_report_warning(
                 c, "void-ptr-dereference", true, nullptr, loc, &r, 1, nullptr,
@@ -191,7 +191,7 @@ static __attribute__((noinline)) uint32_t cc_unary_operator_parse(cc *c)
                 : !cc_type_is_arithmetic(c, AST_NODE(n)->ty) ||
                       (op == lex::LEX_TOKEN_TILDE &&
                        !cc_type_is_integer(c, AST_NODE(n)->ty))) {
-            diag_span r = cc_node_range(c, n);
+            pp::diag_span r = cc_node_range(c, n);
 
             report(c, "error", loc, &r, 1, nullptr, 0,
                    "invalid argument type '%s' to unary expression",
@@ -253,7 +253,7 @@ static __attribute__((noinline)) uint32_t cc_unary_operator_parse(cc *c)
     switch (kw) {
     case KW_sizeof: {
         ast_qualified_type ty;
-        diag_span r;
+        pp::diag_span r;
 
         next(c);
         n = cc_sizeof_operand_parse(c, &ty, &r);
@@ -270,7 +270,7 @@ static __attribute__((noinline)) uint32_t cc_unary_operator_parse(cc *c)
                 AST_NODE(cl)->flags = AST_NODE_FLAG_LVALUE;
                 n = cc_postfix_parse(c, cl);
                 return cc_sizeof_type_build(c, AST_NODE(n)->ty, loc, n,
-                                            VCC_LITERAL(diag_span, 0, 0));
+                                            VCC_LITERAL(pp::diag_span, 0, 0));
             }
             return cc_sizeof_type_build(c, ty, loc, 0, r);
         }
@@ -278,7 +278,7 @@ static __attribute__((noinline)) uint32_t cc_unary_operator_parse(cc *c)
             cc_report_error(c, loc,
                             "invalid application of 'sizeof' to bit-field");
         return cc_sizeof_type_build(c, AST_NODE(n)->ty, loc, n,
-                                    VCC_LITERAL(diag_span, 0, 0));
+                                    VCC_LITERAL(pp::diag_span, 0, 0));
     }
     case KW__Alignof:
     case KW___alignof__:
@@ -346,7 +346,7 @@ static __attribute__((noinline)) uint32_t cc_unary_operator_parse(cc *c)
 
 static uint32_t unary(cc *c)
 {
-    const ptok *t = tok(c);
+    const pp::ptok *t = tok(c);
     uint32_t b = t->loc, n;
 
     switch (t->kind) {
@@ -400,7 +400,7 @@ static uint32_t cc_explicit_cast_build(cc *c, uint32_t n, ast_qualified_type to,
     if (AST_TYPE_KIND(c, to) == AST_TYPE_UNION &&
         !cc_type_is_compatible(c, to, AST_NODE(n)->ty)) {
         if (!cc_conversion_is_union_target(c, to, n)) {
-            diag_span sp = cc_node_range(c, n);
+            pp::diag_span sp = cc_node_range(c, n);
 
             report(c, "error", loc, &sp, 1, nullptr, 0,
                    "cast to union type from type '%s' not present in union",
@@ -483,7 +483,7 @@ static uint32_t cc_explicit_cast_build(cc *c, uint32_t n, ast_qualified_type to,
                                 AST_QUALIFIED_TYPE_UNQUALIFIED(to), n);
     if (k < 0 && cc_type_is_scalar(c, to) &&
         !cc_type_is_scalar(c, AST_NODE(n)->ty)) {
-        diag_span r2 = cc_node_range(c, n);
+        pp::diag_span r2 = cc_node_range(c, n);
 
         report(
             c, "error", r2.b, &r2, 1, nullptr, 0,
@@ -606,7 +606,7 @@ cc_cast_parenthesized_parse(cc *c, uint32_t loc)
    is reported with the keyword and parsed as a cast; '(' is consumed */
 static bool cc_cast_is_parenthesized_type_typo(cc *c)
 {
-    ptok *t = tok(c);
+    pp::ptok *t = tok(c);
     uint32_t kw;
     int k;
 
@@ -753,7 +753,7 @@ static __attribute__((noinline)) uint32_t cc_binary_operators_parse(cc *c,
 
         if (!p || p < minp)
             return l;
-        bool mac = tok(c)->flags & PP_TOKEN_FLAG_FROM_MACRO;
+        bool mac = tok(c)->flags & pp::PP_TOKEN_FLAG_FROM_MACRO;
 
         loc = tok(c)->loc;
         next(c);
@@ -913,7 +913,7 @@ static __attribute__((noinline)) uint32_t cc_assignment_rest_parse(cc *c,
                                                                    int op)
 {
     uint32_t loc = tok(c)->loc, r;
-    bool mac = tok(c)->flags & PP_TOKEN_FLAG_FROM_MACRO;
+    bool mac = tok(c)->flags & pp::PP_TOKEN_FLAG_FROM_MACRO;
 
     next(c);
     {
@@ -931,7 +931,7 @@ static __attribute__((noinline)) uint32_t cc_assignment_rest_parse(cc *c,
         return cc_node_error_new(c, loc);
     if (op < 0 && !mac &&
         !(c->prevflags &
-          PP_TOKEN_FLAG_FROM_MACRO)) /* (the right side's last token) */
+          pp::PP_TOKEN_FLAG_FROM_MACRO)) /* (the right side's last token) */
         cc_expression_self_assign_warn(c, l, r, loc);
     r = cc_assignment_build(c, op < 0 ? 0 : op, l, r, loc);
     if (mac)

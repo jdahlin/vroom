@@ -404,7 +404,7 @@ static void cc_return_path_step_add(cc *c, cc_return_path *P, uint32_t b,
     s = &P->st[P->n++];
     s->b = b, s->e = e, s->what = what, s->tb = s->te = 0;
     if (q) {
-        diag_span r = cc_node_range(c, q);
+        pp::diag_span r = cc_node_range(c, q);
 
         s->tb = r.b, s->te = r.e;
     }
@@ -511,7 +511,7 @@ static bool cc_return_path_walk(cc *c, uint32_t n, bool reach, bool brk,
     case AST_NODE_DEFAULT:
         if (!reach && P->f->sw)
             cc_return_path_step_add(
-                c, P, x->loc, pp_token_end_find(c->p, x->loc),
+                c, P, x->loc, pp::token_end_find(c->p, x->loc),
                 x->op == AST_NODE_CASE ? "the switch jumps to this case"
                                        : "the switch jumps to 'default'",
                 0);
@@ -519,7 +519,7 @@ static bool cc_return_path_walk(cc *c, uint32_t n, bool reach, bool brk,
     case AST_NODE_BREAK:
         if (!reach || !brk)
             return false;
-        cc_return_path_step_add(c, P, x->loc, pp_token_end_find(c->p, x->loc),
+        cc_return_path_step_add(c, P, x->loc, pp::token_end_find(c->p, x->loc),
                                 P->brk && P->brk[0] == 's'
                                     ? "this 'break' leaves the switch"
                                     : "this 'break' leaves the loop",
@@ -639,8 +639,9 @@ static int cc_return_path_step_compare(const void *a, const void *b)
 
 /* the steps as labels "(1) 'x > 0' is false", ..., the last at the closing brace */
 static void cc_return_path_report(cc *c, uint32_t body,
-                                  cc_return_path_reach_state *f, diag_record *d,
-                                  uint32_t rbrace, const sym *y)
+                                  cc_return_path_reach_state *f,
+                                  pp::diag_record *d, uint32_t rbrace,
+                                  const sym *y)
 {
     cc_return_path P = {.f = f};
     char buf[160];
@@ -656,7 +657,7 @@ static void cc_return_path_report(cc *c, uint32_t body,
 
         if (s->te > s->tb) {
             size_t len;
-            const char *t = pp_source_text(c->p, s->tb, s->te, &len);
+            const char *t = pp::source_text(c->p, s->tb, s->te, &len);
 
             if (t && len <= 48 && !memchr(t, '\n', len))
                 snprintf(buf, sizeof buf, "(%d) '%.*s' %s", i + 1,
@@ -664,15 +665,15 @@ static void cc_return_path_report(cc *c, uint32_t body,
             else
                 snprintf(buf, sizeof buf, "(%d) the condition %s", i + 1,
                          s->what);
-            diag_record_label_add(c->p, d, s->tb, s->te, buf);
+            pp::diag_record_label_add(c->p, d, s->tb, s->te, buf);
         } else {
             snprintf(buf, sizeof buf, "(%d) %s", i + 1, s->what);
-            diag_record_label_add(c->p, d, s->b, s->e, buf);
+            pp::diag_record_label_add(c->p, d, s->b, s->e, buf);
         }
     }
     snprintf(buf, sizeof buf, "(%d) '%.*s' ends here without a return", i + 1,
              CC_IDENTIFIER(y->name));
-    diag_record_label_add(c->p, d, rbrace, rbrace + 1, buf);
+    pp::diag_record_label_add(c->p, d, rbrace, rbrace + 1, buf);
 }
 
 /* clang's -Wreturn-type at the body's closing brace (flow.c decides: k 1 "in all control
@@ -686,7 +687,7 @@ cc_return_type_check(cc *c, uint32_t s, uint32_t body, uint32_t rbrace,
     uint8_t small[64];
     cc_return_path_reach_state f = {0};
     bool end = false;
-    diag_record *d;
+    pp::diag_record *d;
 
     d = cc_report_warning_begin(
         c, "return-type", true, nullptr, rbrace,
@@ -708,10 +709,10 @@ cc_return_type_check(cc *c, uint32_t s, uint32_t body, uint32_t rbrace,
             f.ret) /* some paths return: show one that does not */
             cc_return_path_report(c, body, &f, d, rbrace, y);
     }
-    diag_record_help_set(
+    pp::diag_record_help_set(
         c->p, d, "'%.*s' returns '%s': end it with a return statement",
         CC_IDENTIFIER(y->name), tyname(c, AST_TYPE(c, y->ty)->base));
-    diag_record_emit(c->p, d);
+    pp::diag_record_emit(c->p, d);
     if (f.lab != small)
         free(f.lab);
 }

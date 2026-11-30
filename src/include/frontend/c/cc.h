@@ -609,7 +609,7 @@ void cc_builtin_disable(uint64_t *bits, const char *name);
 struct cc;
 
 /* parse and analyse the whole TU; returns the number of errors */
-int cc_translation_unit_run(pp *p, const cc_options *o);
+int cc_translation_unit_run(pp::Context *p, const cc_options *o);
 /* lazy bodies kept and parsed so far (all TUs of the process) */
 void cc_lazy_body_statistics(char *buf, size_t n);
 /* VCC_DRCOV: header-cache hits that start and end at file-scope declaration boundaries */

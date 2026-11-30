@@ -53,10 +53,10 @@ compile_behavior(const cplusplus_compile_options *o, const cc_options *co)
     /* [basic.fundamental]/7, /8, /12: the target's char, wchar_t and long
        double, as clang's target info has them */
     b.plain_char_is_signed = !co->unsigned_char;
-    if (co->target == PP_DARWIN) {
+    if (co->target == pp::PP_DARWIN) {
         b.wchar_t_is_signed = true;
         b.long_double_fraction_bits = 52;
-    } else if (co->target == PP_LINUX_X86_64) {
+    } else if (co->target == pp::PP_LINUX_X86_64) {
         b.wchar_t_is_signed = true;
         b.long_double_fraction_bits = 63;
         b.vector_alignment_uncapped = true;
@@ -64,14 +64,14 @@ compile_behavior(const cplusplus_compile_options *o, const cc_options *co)
         b.claims_musttail = true;
         b.bit_precise_maximum_width = 8388608;
     }
-    if (co->target == PP_WIN64 || PP_IS_WASM(co->target))
+    if (co->target == pp::PP_WIN64 || PP_IS_WASM(co->target))
         b.claims_preserve_most = false;
     return b;
 }
 
 /* the driver's search path: dirs[0..nquote) for "" only, then -I, then the
    system directories from nsys1 - 1 (-isystem, -idirafter: one search) */
-static void compile_search_path(const pp_opts *s, preprocessor_options &pp)
+static void compile_search_path(const pp::Opts *s, preprocessor_options &pp)
 {
     for (int i = 0; i < s->ndirs; i++) {
         include_search search = include_search::angled;
@@ -228,13 +228,13 @@ static bool describe_location(void *context, uint32_t location,
 /* the driver's C preprocessor p keeps the list -MD writes */
 static void compile_dependency(void *context, const char *path, bool system)
 {
-    pp_dependency_note(static_cast<pp *>(context), path, system);
+    pp::dependency_note(static_cast<pp::Context *>(context), path, system);
 }
 
 /* phases 7 to 9: the parse, the analysis, and unless -fsyntax-only the
    code; the developer outputs of the parse or of the analysis on out */
-static int compile_translation_unit(const cplusplus_compile_options *o, pp *p,
-                                    const cc_options *co,
+static int compile_translation_unit(const cplusplus_compile_options *o,
+                                    pp::Context *p, const cc_options *co,
                                     const dump_request &request,
                                     source_files &files, token_stream &tokens,
                                     diagnostic_consumer &diagnostics,
@@ -433,11 +433,11 @@ static bool compile_write(int fd, const owned_buffer &b)
     return true;
 }
 
-static int compile(const cplusplus_compile_options *o, pp *p,
+static int compile(const cplusplus_compile_options *o, pp::Context *p,
                    const cc_options *co)
 {
-    if (co->target != PP_LINUX_AARCH64 && co->target != PP_DARWIN &&
-        co->target != PP_LINUX_X86_64) {
+    if (co->target != pp::PP_LINUX_AARCH64 && co->target != pp::PP_DARWIN &&
+        co->target != pp::PP_LINUX_X86_64) {
         dprintf(o->errfd, "vcc: error: C++ is not compiled for this target "
                           "yet\n");
         return 1;
@@ -527,7 +527,7 @@ static int compile(const cplusplus_compile_options *o, pp *p,
 
 } // namespace cplusplus
 
-int cplusplus_compile(const cplusplus_compile_options *o, pp *p,
+int cplusplus_compile(const cplusplus_compile_options *o, pp::Context *p,
                       const cc_options *co)
 {
     return cplusplus::compile(o, p, co);

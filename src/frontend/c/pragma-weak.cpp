@@ -172,12 +172,12 @@ CC_PRIVATE void cc_pragma_weak_declared(cc *c, uint32_t s)
 /* the end of the TU: never declared, or an alias of nothing */
 CC_PRIVATE void cc_pragma_weak_finish(cc *c)
 {
-    int st = diag_warning_state(c->p, "", true, nullptr);
+    int st = pp::diag_warning_state(c->p, "", true, nullptr);
 
     for (uint32_t i = 0; i < c->npweak; i++) {
         const struct pweak *w = &c->pweak[i];
 
-        if (!w->sym && st && !pp_location_is_in_system_header(c->p, w->loc))
+        if (!w->sym && st && !pp::location_is_in_system_header(c->p, w->loc))
             report(c, st == 2 ? "error" : "warning", w->loc, nullptr, 0,
                    nullptr, 0, "weak identifier '%.*s' never declared%s",
                    CC_IDENTIFIER(w->key), st == 2 ? " [-Werror]" : "");

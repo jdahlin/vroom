@@ -42,7 +42,7 @@ CC_PRIVATE void cc_declaration_specifiers_unknown_type_report(
     ds->invalid = !s;
 }
 
-CC_PRIVATE bool cc_token_is_type_start(cc *c, const ptok *t)
+CC_PRIVATE bool cc_token_is_type_start(cc *c, const pp::ptok *t)
 {
     if (t->kind != lex::LEX_TOKEN_IDENTIFIER)
         return false;
@@ -52,7 +52,7 @@ CC_PRIVATE bool cc_token_is_type_start(cc *c, const ptok *t)
     return cc_symbol_is_typedef_identifier(c, t->id);
 }
 
-CC_PRIVATE bool cc_token_is_declaration_start(cc *c, const ptok *t)
+CC_PRIVATE bool cc_token_is_declaration_start(cc *c, const pp::ptok *t)
 {
     if (t->kind != lex::LEX_TOKEN_IDENTIFIER)
         return false;
@@ -226,7 +226,7 @@ static ast_qualified_type cc_declaration_specifiers_typeof_parse(cc *c,
 
 /* a token that may follow the name in a declarator (clang's
    isValidAfterIdentifierInDeclarator): "static x = 4" is implicit int, not a typo */
-static bool cc_token_is_valid_after_declarator_identifier(const ptok *t)
+static bool cc_token_is_valid_after_declarator_identifier(const pp::ptok *t)
 {
     int kw = cc_token_keyword(t);
 
@@ -377,7 +377,7 @@ cc_declaration_specifiers_base_clash(cc *c, int base, int kw, int nlong,
 static __attribute__((noinline, cold)) bool
 cc_declaration_specifiers_is_valid_after_tag(cc *c)
 {
-    const ptok *t = tok(c);
+    const pp::ptok *t = tok(c);
     int kw;
 
     switch (t->kind) {
@@ -426,7 +426,7 @@ cc_declaration_specifiers_is_valid_after_tag(cc *c)
     case KW__Thread_local:
     case KW_constexpr: {
         /* likely the next declaration's, unless a type specifier follows (isKnownToBeTypeSpecifier) */
-        const ptok *n = cc_token_peek(c, 1);
+        const pp::ptok *n = cc_token_peek(c, 1);
         int k = n->kind == lex::LEX_TOKEN_IDENTIFIER ? cc_token_keyword(n) : 0;
 
         return !(k && (cc_keyword_class[k] & CC_KEYWORD_CLASS_STARTS_TYPE) &&
@@ -448,16 +448,17 @@ cc_declaration_specifiers_is_valid_after_tag(cc *c)
 static __attribute__((noinline, cold)) void
 cc_declaration_specifiers_tag_semicolon_recover(cc *c, int kind)
 {
-    uint32_t e = c->prevflags & PP_TOKEN_FLAG_FROM_MACRO
+    uint32_t e = c->prevflags & pp::PP_TOKEN_FLAG_FROM_MACRO
                      ? tok(c)->loc
-                     : pp_token_end_find(c->p, c->prevloc);
-    diag_fixit fx = {
+                     : pp::token_end_find(c->p, c->prevloc);
+    pp::diag_fixit fx = {
         e, e, ";",
-        DIAG_APPLICABILITY_MAYBE}; /* (a guess: often two names in a row) */
-    ptok *t = c->tk;
+        pp::DIAG_APPLICABILITY_MAYBE}; /* (a guess: often two names in a row) */
+    pp::ptok *t = c->tk;
 
     report(c, "error", e, nullptr, 0, &fx,
-           !(c->prevflags & PP_TOKEN_FLAG_FROM_MACRO), "expected ';' after %s",
+           !(c->prevflags & pp::PP_TOKEN_FLAG_FROM_MACRO),
+           "expected ';' after %s",
            kind == AST_TYPE_ENUM    ? "enum"
            : kind == AST_TYPE_UNION ? "union"
                                     : "struct");
@@ -468,7 +469,7 @@ cc_declaration_specifiers_tag_semicolon_recover(cc *c, int kind)
         c->ntk = 1;
     memmove(t + 1, t, static_cast<size_t>(c->ntk) * sizeof(*t));
     c->ntk++;
-    t[0] = VCC_LITERAL(ptok, .s = ";", .len = 1, .loc = e,
+    t[0] = VCC_LITERAL(pp::ptok, .s = ";", .len = 1, .loc = e,
                        .kind = lex::LEX_TOKEN_SEMICOLON);
 }
 
@@ -490,7 +491,7 @@ cc_declaration_specifiers_clash_report(cc *c,
                                        const cc_declaration_specifiers *ds,
                                        int base)
 {
-    const ptok *t = tok(c);
+    const pp::ptok *t = tok(c);
     int kw = cc_token_keyword(t);
 
     if (!base && cc_declaration_specifiers_tag_ends_line(c, ds))
@@ -532,7 +533,7 @@ static __attribute__((noinline, cold)) ast_qualified_type
 cc_declaration_specifiers_implicit_int_name(cc *c,
                                             cc_declaration_specifiers *ds)
 {
-    ptok *t;
+    pp::ptok *t;
     uint32_t kwc, s;
 
     if (cc_token_keyword(tok(c)) ||
@@ -596,7 +597,7 @@ CC_PRIVATE bool cc_declaration_specifiers_parse(cc *c,
     }
 again:
     for (;;) {
-        ptok *t = tok(c);
+        pp::ptok *t = tok(c);
         int kw = cc_token_keyword(t);
 
         if (cc_token_at_standard_attribute(c)) {
@@ -748,7 +749,7 @@ again:
 
                 cc_constant_expression_parse(c, &v, &vn);
                 if (v < 0 || (v & (v - 1))) { /* 0: no effect (C11) */
-                    diag_span r = cc_node_range(c, vn);
+                    pp::diag_span r = cc_node_range(c, vn);
 
                     report(c, "error", aloc, &r, vn ? 1 : 0, nullptr, 0,
                            "requested alignment is not a power of 2");
@@ -1053,7 +1054,7 @@ done:
                 /* C23: 'auto' without a type specifier infers the type, as __auto_type */
                 ds->auto_type = true;
             } else if (!c->o->implicit_int &&
-                       !pp_location_is_in_system_header(c->p, ds->loc))
+                       !pp::location_is_in_system_header(c->p, ds->loc))
                 cc_declaration_specifiers_implicit_int_error(c);
         }
         ds->ty = cc_declaration_specifiers_integer_type(c, nlong, sgn, base,

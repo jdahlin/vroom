@@ -75,7 +75,7 @@ static void codegen_psabi_report(codegen_psabi *P, uint32_t loc,
                                  int feature)
 {
     cc *c = P->c;
-    diag_info d = {"warning", loc, nullptr, 0, nullptr, 0, nullptr, 0};
+    pp::diag_info d = {"warning", loc, nullptr, 0, nullptr, 0, nullptr, 0};
     const char *name = "avx";
 
     if (!loc)
@@ -86,13 +86,13 @@ static void codegen_psabi_report(codegen_psabi *P, uint32_t loc,
         codegen_psabi_report_built(P, loc, what, t, name);
         return;
     }
-    if (diag_warning_level(c->p, "psabi", true, nullptr, loc) ==
-        DIAG_LEVEL_ERROR)
+    if (pp::diag_warning_level(c->p, "psabi", true, nullptr, loc) ==
+        pp::DIAG_LEVEL_ERROR)
         P->errors++;
-    diag_warning_report(c->p, "psabi", true, nullptr, &d,
-                        "AVX vector %s of type '%s' without '%s' enabled "
-                        "changes the ABI",
-                        what, cc_type_diagnostic_name(c, t), name);
+    pp::diag_warning_report(c->p, "psabi", true, nullptr, &d,
+                            "AVX vector %s of type '%s' without '%s' enabled "
+                            "changes the ABI",
+                            what, cc_type_diagnostic_name(c, t), name);
 }
 
 static void codegen_psabi_definition(codegen_psabi *P, uint32_t s)

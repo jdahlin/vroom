@@ -28,7 +28,7 @@ static void cc_call_nonnull_check(cc *c, uint32_t fs, ast_qualified_type ft,
             cv.i)
             continue;
         {
-            diag_span r = cc_node_range(c, args[i]);
+            pp::diag_span r = cc_node_range(c, args[i]);
 
             if (cc_report_runtime_is_quiet(
                     c)) /* (clang: DiagRuntimeBehavior, at the body's end) */
@@ -83,7 +83,7 @@ CC_PRIVATE __attribute__((noinline)) uint32_t call(cc *c, uint32_t fn,
     ft = AST_NODE(fn)->ty;
     if (!cc_type_is_pointer(c, ft) ||
         !cc_type_is_function(c, AST_TYPE(c, ft)->base)) {
-        diag_span r = cc_node_range(c, fn);
+        pp::diag_span r = cc_node_range(c, fn);
 
         report(c, "error", loc, &r, 1, nullptr, 0,
                "called object type '%s' is not a function or function pointer",
@@ -117,7 +117,7 @@ CC_PRIVATE __attribute__((noinline)) uint32_t call(cc *c, uint32_t fn,
             uint32_t p1 = fs && c->syms[fs].psyms && f->n == 1
                               ? c->lists[c->syms[fs].psyms - 1]
                               : 0;
-            diag_span cr = cc_node_range(c, callee);
+            pp::diag_span cr = cc_node_range(c, callee);
 
             if (p1 && !c->syms[p1].name)
                 p1 = 0;
@@ -133,9 +133,9 @@ CC_PRIVATE __attribute__((noinline)) uint32_t call(cc *c, uint32_t fn,
                            "have %u",
                            v, f->n, args.n);
             } else {
-                diag_span r[2] = {cr,
-                                  {cc_node_range(c, args.v[f->n]).b,
-                                   cc_node_range(c, args.v[args.n - 1]).e}};
+                pp::diag_span r[2] = {cr,
+                                      {cc_node_range(c, args.v[f->n]).b,
+                                       cc_node_range(c, args.v[args.n - 1]).e}};
 
                 if (p1)
                     report(c, "error", r[1].b, r, 2, nullptr, 0,
@@ -150,11 +150,11 @@ CC_PRIVATE __attribute__((noinline)) uint32_t call(cc *c, uint32_t fn,
             }
             if (fs) {
                 const sym *y = &c->syms[fs];
-                diag_span pr = {y->plb, y->ple};
+                pp::diag_span pr = {y->plb, y->ple};
                 size_t len = 0;
-                const char *t = y->ple > y->plb
-                                    ? pp_source_text(c->p, y->plb, y->ple, &len)
-                                    : nullptr;
+                const char *t = y->ple > y->plb ? pp::source_text(c->p, y->plb,
+                                                                  y->ple, &len)
+                                                : nullptr;
 
                 if (t) {
                     while (len && (t[len - 1] == ' ' || t[len - 1] == '\t' ||
@@ -217,7 +217,7 @@ CC_PRIVATE __attribute__((noinline)) uint32_t call(cc *c, uint32_t fn,
             a = cc_node_rvalue(c, a);
             if (!(AST_NODE(a)->flags & AST_NODE_FLAG_ERROR) &&
                 !cc_type_complete(c, AST_NODE(a)->ty)) {
-                diag_span r = cc_node_range(c, a);
+                pp::diag_span r = cc_node_range(c, a);
 
                 report(c, "error", r.b, &r, 1, nullptr, 0,
                        "argument type '%s' is incomplete",

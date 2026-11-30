@@ -877,7 +877,7 @@ CC_PRIVATE void cc_declaration_parse(cc *c, cc_id_list *out, bool file)
                     v = 0;
                 } else {
                     /* clang: at the name, the initializer underlined */
-                    diag_span r = cc_node_range(c, cc_assignment_parse(c));
+                    pp::diag_span r = cc_node_range(c, cc_assignment_parse(c));
 
                     report(c, "error", d.loc, &r, 1, nullptr, 0,
                            "variable-sized object may not be initialized");
@@ -962,7 +962,7 @@ CC_PRIVATE void cc_declaration_parse(cc *c, cc_id_list *out, bool file)
                     c->sie = false;
                 }
                 if (!ok) {
-                    diag_span r = cc_node_range(c, bad);
+                    pp::diag_span r = cc_node_range(c, bad);
 
                     report(
                         c, "error", cc_expression_location(c, bad), &r, 1,

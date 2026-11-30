@@ -168,7 +168,7 @@ uint32_t c_lowering::zero_elements(qualified_type element, uint32_t first,
    when the allocation function may return null */
 uint32_t c_lowering::new_array(const semantic_node &n, ast_qualified_type t)
 {
-    if (target_id == PP_DARWIN && n.value)
+    if (target_id == pp::PP_DARWIN && n.value)
         /* Apple's arm64 cookie has the element size too */
         return fail("an array cookie of Apple's arm64 ABI", n.at);
     ast_qualified_type size = ast_unqualified_type(type(node(n.d).type, n.at));
@@ -257,7 +257,7 @@ uint32_t c_lowering::new_array(const semantic_node &n, ast_qualified_type t)
    last first: its destruction; deallocation (raw, k * size + cookie); } }) */
 uint32_t c_lowering::delete_array(const semantic_node &n)
 {
-    if (target_id == PP_DARWIN)
+    if (target_id == pp::PP_DARWIN)
         return fail("an array cookie of Apple's arm64 ABI", n.at);
     ast_qualified_type t = type(n.computation, n.at);
     ast_qualified_type size = ast_builder_type_basic(AST_TYPE_UNSIGNED_LONG);

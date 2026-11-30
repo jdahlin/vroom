@@ -171,7 +171,7 @@ CC_PRIVATE uint32_t cc_builtin_math_inline_build(cc *c, const char *name,
                                                  uint32_t loc)
 {
     if (!c->o->opt || c->o->general_regs_only ||
-        (!CC_X86_64(c) && c->o->target != PP_LINUX_AARCH64) ||
+        (!CC_X86_64(c) && c->o->target != pp::PP_LINUX_AARCH64) ||
         AST_NODE(call)->op != AST_NODE_CALL)
         return 0;
     bool single = length && name[length - 1] == 'f';

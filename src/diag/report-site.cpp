@@ -8,6 +8,9 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+namespace pp
+{
+
 /* " {vcc file.c:123 function}": where vcc reported it (VCC_TRACK_DIAG; symbolized by atos) */
 VPRIV void diag_report_site_text(vbuffer *b, const void *pc)
 {
@@ -48,3 +51,5 @@ VPRIV void diag_report_site_text(vbuffer *b, const void *pc)
         pclose(f);
     vbuffer_string_append(b, "}");
 }
+
+} // namespace pp

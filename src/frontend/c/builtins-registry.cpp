@@ -5,7 +5,7 @@
 CC_PRIVATE void cc_builtin_arity_check(cc *c, uint32_t loc, unsigned want,
                                        const cc_id_list *args)
 {
-    diag_span r = {loc, pp_token_end_find(c->p, loc)};
+    pp::diag_span r = {loc, pp::token_end_find(c->p, loc)};
     unsigned have = args->n;
 
     if (have &&
@@ -702,7 +702,7 @@ static int cc_builtin_is_known(const char *n)
 
 __attribute__((constructor)) static void cc_builtin_hook_register(void)
 {
-    pp_builtin_known = cc_builtin_is_known;
+    pp::builtin_known = cc_builtin_is_known;
 }
 
 CC_PRIVATE void cc_builtin_table_init(void)
@@ -790,10 +790,11 @@ CC_PRIVATE bool cc_builtin_stub_known(cc *c, uint32_t id)
     const char *name = cc_identifier_string(id);
     size_t length = static_cast<size_t>(cc_identifier_length(id));
     size_t skip = sizeof prefix - 1;
-    unsigned target =
-        CC_X86_64(c)                                                      ? 2u
-        : (c->o->target == PP_LINUX_AARCH64 || c->o->target == PP_DARWIN) ? 1u
-                                                                          : 0u;
+    unsigned target = CC_X86_64(c) ? 2u
+                      : (c->o->target == pp::PP_LINUX_AARCH64 ||
+                         c->o->target == pp::PP_DARWIN)
+                          ? 1u
+                          : 0u;
     if (!target || length <= skip || memcmp(name, prefix, skip))
         return false;
     name += skip;

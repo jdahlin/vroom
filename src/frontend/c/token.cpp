@@ -72,7 +72,7 @@ CC_PRIVATE void cc_keyword_table_init(void)
 }
 
 CC_PRIVATE __attribute__((noinline)) void cc_token_fetch_directive(cc *c,
-                                                                   ptok *t)
+                                                                   pp::ptok *t)
 {
     do {
         if (unlikely(driver::declaration_cache_is_stale(c)))
@@ -82,17 +82,18 @@ CC_PRIVATE __attribute__((noinline)) void cc_token_fetch_directive(cc *c,
         if (unlikely(c->lz_on))
             cc_token_fetch_lazy(c, t);
         else
-            pp_token_next(c->p, t);
-    } while (t->kind == PP_TOKEN_KIND_DIRECTIVE_LINE);
+            pp::token_next(c->p, t);
+    } while (t->kind == pp::PP_TOKEN_KIND_DIRECTIVE_LINE);
 }
 
 /* a lazy body's next token (lazy.c), LEX_TOKEN_EOF after its '}' */
-CC_PRIVATE __attribute__((noinline)) void cc_token_fetch_lazy(cc *c, ptok *t)
+CC_PRIVATE __attribute__((noinline)) void cc_token_fetch_lazy(cc *c,
+                                                              pp::ptok *t)
 {
     const cc_lazy_token *z;
 
     if (c->lz_hc && c->lzz.k <= c->lzz.close) {
-        pp_lazy_body_token_get(c->p, &c->lzz, t);
+        pp::lazy_body_token_get(c->p, &c->lzz, t);
         c->lze = t->loc; /* (the LEX_TOKEN_EOF's location) */
         return;
     }
@@ -125,19 +126,19 @@ CC_PRIVATE __attribute__((noinline)) void cc_token_fetch_lazy(cc *c, ptok *t)
     }
 }
 
-void cc_token_fetch_out_of_line(cc *c, ptok *t)
+void cc_token_fetch_out_of_line(cc *c, pp::ptok *t)
 {
     cc_token_fetch(c, t);
 }
 
-CC_PRIVATE ptok *cc_token_peek(cc *c, int k)
+CC_PRIVATE pp::ptok *cc_token_peek(cc *c, int k)
 {
     /* tk[0..ntk) may point into pp's tmp arena: keep it while looking ahead */
     if (c->ntk <= k) {
-        pp_temporary_hold(c->p, 1);
+        pp::temporary_hold(c->p, 1);
         while (c->ntk <= k)
             cc_token_fetch(c, &c->tk[c->ntk++]);
-        pp_temporary_hold(c->p, 0);
+        pp::temporary_hold(c->p, 0);
     }
     return &c->tk[k];
 }
@@ -154,7 +155,8 @@ CC_PRIVATE __attribute__((noinline)) void cc_token_next_shift(cc *c)
     c->ntk--;
 }
 
-CC_PRIVATE const char *cc_token_spelling(const ptok *t, char *buf, size_t cap)
+CC_PRIVATE const char *cc_token_spelling(const pp::ptok *t, char *buf,
+                                         size_t cap)
 {
     size_t n;
     char tmp[t->len + 1];
@@ -162,7 +164,7 @@ CC_PRIVATE const char *cc_token_spelling(const ptok *t, char *buf, size_t cap)
 
     if (t->kind == lex::LEX_TOKEN_EOF)
         return "end of file";
-    s = pp_token_spell(t, tmp, &n);
+    s = pp::token_spell(t, tmp, &n);
     if (n >= cap)
         n = cap - 1;
     memcpy(buf, s, n);
@@ -180,10 +182,10 @@ cc_token_expect_fail(cc *c, const char *what)
     size_t n = strlen(what);
 
     if (n >= 3 && n <= 5 && what[0] == '\'' && what[n - 1] == '\'' &&
-        c->prevloc && !(c->prevflags & PP_TOKEN_FLAG_FROM_MACRO)) {
-        uint32_t e = pp_token_end_find(c->p, c->prevloc);
+        c->prevloc && !(c->prevflags & pp::PP_TOKEN_FLAG_FROM_MACRO)) {
+        uint32_t e = pp::token_end_find(c->p, c->prevloc);
         char *s = static_cast<char *>(cc_heap_allocate(c, n - 1));
-        diag_fixit fx = {e, e, s, DIAG_APPLICABILITY_MAYBE};
+        pp::diag_fixit fx = {e, e, s, pp::DIAG_APPLICABILITY_MAYBE};
 
         memcpy(s, what + 1, n - 2), s[n - 2] = 0;
         report(c, "error", e, nullptr, 0, &fx, 1, "expected %s", what);
@@ -219,14 +221,14 @@ CC_PRIVATE int cc_token_semicolon_approximate(cc *c)
 {
     return (c->tk[0].flags & lex::LEX_TOKEN_FLAG_LINE_START) &&
                    c->tk[0].kind != lex::LEX_TOKEN_LEFT_BRACE
-               ? DIAG_APPLICABILITY_MACHINE
-               : DIAG_APPLICABILITY_MAYBE;
+               ? pp::DIAG_APPLICABILITY_MACHINE
+               : pp::DIAG_APPLICABILITY_MAYBE;
 }
 
 CC_PRIVATE bool cc_token_expect_semicolon(cc *c, const char *after)
 {
     uint32_t e;
-    diag_fixit fx;
+    pp::diag_fixit fx;
 
     if (likely(c->tk[0].kind == lex::LEX_TOKEN_SEMICOLON)) {
         next(c);
@@ -236,11 +238,12 @@ CC_PRIVATE bool cc_token_expect_semicolon(cc *c, const char *after)
          c->tk[0].kind == lex::LEX_TOKEN_RIGHT_SQUARE) &&
         cc_token_peek(c, 1)->kind == lex::LEX_TOKEN_SEMICOLON) {
         /* clang: "f);": the stray ')' (or ']') and the ';' are consumed */
-        diag_fixit fx2 = {c->tk[0].loc, c->tk[0].loc + 1, "",
-                          DIAG_APPLICABILITY_MAYBE}; /* (or a '(' was lost) */
+        pp::diag_fixit fx2 = {
+            c->tk[0].loc, c->tk[0].loc + 1, "",
+            pp::DIAG_APPLICABILITY_MAYBE}; /* (or a '(' was lost) */
 
         report(c, "error", c->tk[0].loc, nullptr, 0, &fx2,
-               !(c->tk[0].flags & PP_TOKEN_FLAG_FROM_MACRO),
+               !(c->tk[0].flags & pp::PP_TOKEN_FLAG_FROM_MACRO),
                "extraneous '%s' before ';'",
                c->tk[0].kind == lex::LEX_TOKEN_RIGHT_PAREN ? ")" : "]");
         next(c), next(c);
@@ -256,14 +259,14 @@ CC_PRIVATE bool cc_token_expect_semicolon(cc *c, const char *after)
         c->tk[0].kind == lex::LEX_TOKEN_COLON) {
         /* clang's common typo: ',' or ':' for ';', replaced; parsing goes on after it */
         e = c->tk[0].loc;
-        fx = VCC_LITERAL(diag_fixit, e, pp_token_end_find(c->p, e), ";",
-                         DIAG_APPLICABILITY_MACHINE);
+        fx = VCC_LITERAL(pp::diag_fixit, e, pp::token_end_find(c->p, e), ";",
+                         pp::DIAG_APPLICABILITY_MACHINE);
         report(c, "error", e, nullptr, 0, &fx, 1, "expected ';' %s", after);
         next(c);
         return false;
     }
-    e = pp_token_end_find(c->p, c->prevloc);
-    fx = VCC_LITERAL(diag_fixit, e, e, ";",
+    e = pp::token_end_find(c->p, c->prevloc);
+    fx = VCC_LITERAL(pp::diag_fixit, e, e, ";",
                      (uint8_t)(cc_token_semicolon_approximate(c)));
     report(c, "error", e, nullptr, 0, &fx, 1, "expected ';' %s", after);
     return true;
@@ -271,7 +274,7 @@ CC_PRIVATE bool cc_token_expect_semicolon(cc *c, const char *after)
 
 /* clang's isNotExpressionStart: after a ',' this ends the expression, the ',' being a
    typo for ';' (cc_token_expect_semicolon reports it) */
-CC_PRIVATE bool cc_token_is_not_expression_start(cc *c, const ptok *t)
+CC_PRIVATE bool cc_token_is_not_expression_start(cc *c, const pp::ptok *t)
 {
     int kw;
 
@@ -291,7 +294,7 @@ CC_PRIVATE bool cc_token_is_not_expression_start(cc *c, const ptok *t)
 }
 
 /* could t start a declarator after a ',' in a declaration (clang's MightBeDeclarator) */
-static bool cc_token_might_be_declarator(cc *c, const ptok *t)
+static bool cc_token_might_be_declarator(cc *c, const pp::ptok *t)
 {
     int kw;
 
@@ -312,8 +315,8 @@ static bool cc_token_might_be_declarator(cc *c, const ptok *t)
 CC_PRIVATE bool cc_declaration_comma_typo(cc *c)
 {
     uint32_t l = c->tk[0].loc;
-    const ptok *t;
-    diag_fixit fx;
+    const pp::ptok *t;
+    pp::diag_fixit fx;
 
     if (c->tk[0].kind != lex::LEX_TOKEN_COMMA)
         return false;
@@ -321,8 +324,8 @@ CC_PRIVATE bool cc_declaration_comma_typo(cc *c)
     if (!(t->flags & lex::LEX_TOKEN_FLAG_LINE_START) ||
         cc_token_might_be_declarator(c, t))
         return false;
-    fx = VCC_LITERAL(diag_fixit, l, pp_token_end_find(c->p, l), ";",
-                     DIAG_APPLICABILITY_MACHINE);
+    fx = VCC_LITERAL(pp::diag_fixit, l, pp::token_end_find(c->p, l), ";",
+                     pp::DIAG_APPLICABILITY_MACHINE);
     report(c, "error", l, nullptr, 0, &fx, 1,
            "expected ';' at end of declaration");
     next(c);

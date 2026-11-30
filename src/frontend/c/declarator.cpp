@@ -111,7 +111,7 @@ static bool cc_declarator_parameter_list_parse(cc *c,
                 /* clang: an implicit-int parameter is only an error outside system headers */
                 if (cc_token_is(c, lex::LEX_TOKEN_IDENTIFIER) &&
                     !cc_token_keyword(tok(c)) &&
-                    pp_location_is_in_system_header(c->p, tok(c)->loc)) {
+                    pp::location_is_in_system_header(c->p, tok(c)->loc)) {
                     memset(&ds, 0, sizeof(ds));
                     ds.ty = cc_type_basic(AST_TYPE_INT);
                     ds.loc = tok(c)->loc;
@@ -300,7 +300,7 @@ static void cc_declarator_array_suffix_parse(cc *c, cc_declarator_operation *op,
 
         cc_token_expect(c, lex::LEX_TOKEN_RIGHT_SQUARE, "']'");
         if (!cc_type_is_integer(c, AST_NODE(n)->ty)) {
-            diag_span r = cc_node_range(c, n);
+            pp::diag_span r = cc_node_range(c, n);
 
             report(c, "error", AST_NODE(n)->loc, &r, 1, nullptr, 0,
                    "size of array has non-integer type '%s'",
@@ -319,7 +319,7 @@ static void cc_declarator_array_suffix_parse(cc *c, cc_declarator_operation *op,
             v = bound.i;
         }
         if (v < 0) {
-            diag_span r = cc_node_range(c, n);
+            pp::diag_span r = cc_node_range(c, n);
 
             if (name)
                 report(c, "error", r.b, &r, 1, nullptr, 0,
@@ -341,7 +341,7 @@ static void cc_declarator_array_suffix_parse(cc *c, cc_declarator_operation *op,
 
 static bool cc_declarator_nested_parse(cc *c, bool abstract_ok)
 {
-    const ptok *t = cc_token_peek(c, 1);
+    const pp::ptok *t = cc_token_peek(c, 1);
     int kw = cc_token_keyword(t);
 
     if (t->kind == lex::LEX_TOKEN_STAR || t->kind == lex::LEX_TOKEN_CARET)

@@ -106,17 +106,17 @@ CC_PRIVATE void cc_lint_naming_report(cc *c)
                                         : (AST_SYMBOL_FLAG_DEFINED |
                                            AST_SYMBOL_FLAG_TENTATIVE))) != 0;
         at = y->defloc ? y->defloc : y->loc;
-        if (!defined || !pp_location_is_in_main_file(c->p, at))
+        if (!defined || !pp::location_is_in_main_file(c->p, at))
             continue;
-        pp_location_describe(c->p, at, &file, &flen, &line, &col);
+        pp::location_describe(c->p, at, &file, &flen, &line, &col);
         m = lint_module_of(file, flen);
         name = cc_identifier_string(y->name);
         nlen = static_cast<uint32_t>(cc_identifier_length(y->name));
         if (!m || lint_name_ok(m, name, nlen))
             continue;
         {
-            diag_span r = {at, pp_token_end_find(c->p, at)};
-            diag_info d = {"warning", at, &r, 1, nullptr, 0, name, nlen};
+            pp::diag_span r = {at, pp::token_end_find(c->p, at)};
+            pp::diag_info d = {"warning", at, &r, 1, nullptr, 0, name, nlen};
             char want[64] = "";
 
             for (int k = 0; k < 3 && m->prefix[k]; k++)
@@ -124,15 +124,16 @@ CC_PRIVATE void cc_lint_naming_report(cc *c)
                          "%s%s", k ? "' or '" : "",
                          m->prefix[k][1] ? m->prefix[k] : "v<facility>_");
             if (fn)
-                diag_warning_report(
+                pp::diag_warning_report(
                     c->p, "vcc-lint-naming", true, g, &d,
                     "function '%.*s' should be named '%s...' (module src/%s)",
                     static_cast<int>(nlen), name, want, m->dir);
             else
-                diag_warning_report(c->p, "vcc-lint-naming", true, g, &d,
-                                    "global variable '%.*s' should be named "
-                                    "'%s...' (module src/%s)",
-                                    static_cast<int>(nlen), name, want, m->dir);
+                pp::diag_warning_report(
+                    c->p, "vcc-lint-naming", true, g, &d,
+                    "global variable '%.*s' should be named "
+                    "'%s...' (module src/%s)",
+                    static_cast<int>(nlen), name, want, m->dir);
         }
     }
 }

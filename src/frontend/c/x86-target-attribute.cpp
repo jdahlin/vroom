@@ -17,11 +17,12 @@ CC_PRIVATE void cc_x86_target_attribute_parse(cc *c, attrs *a, uint32_t str,
          part = strtok_r(nullptr, ",", &save)) {
         if (!strncmp(part, "arch=", 5) &&
             !x86_cpu_features(part + 5, &features)) {
-            diag_info d = {.what = "warning", .loc = loc};
-            diag_warning_report(c->p, "ignored-attributes", true, nullptr, &d,
-                                "unsupported '%s' in the 'target' attribute "
-                                "string; 'target' attribute ignored",
-                                part);
+            pp::diag_info d = {.what = "warning", .loc = loc};
+            pp::diag_warning_report(
+                c->p, "ignored-attributes", true, nullptr, &d,
+                "unsupported '%s' in the 'target' attribute "
+                "string; 'target' attribute ignored",
+                part);
             valid = false;
         }
     }
@@ -52,11 +53,12 @@ CC_PRIVATE void cc_x86_target_attribute_parse(cc *c, attrs *a, uint32_t str,
         int bit = x86_feature_find(name);
         if (bit < 0 ||
             !x86_feature_has(x86_attr_valid, static_cast<unsigned>(bit))) {
-            diag_info d = {.what = "warning", .loc = loc};
-            diag_warning_report(c->p, "ignored-attributes", true, nullptr, &d,
-                                "unsupported '%s' in the 'target' attribute "
-                                "string; 'target' attribute ignored",
-                                part);
+            pp::diag_info d = {.what = "warning", .loc = loc};
+            pp::diag_warning_report(
+                c->p, "ignored-attributes", true, nullptr, &d,
+                "unsupported '%s' in the 'target' attribute "
+                "string; 'target' attribute ignored",
+                part);
             valid = false;
         } else {
             x86_feature_apply(&features, static_cast<unsigned>(bit), enable);

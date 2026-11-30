@@ -105,9 +105,9 @@ static int cc_swizzle_index(char ch, int set)
 
 static void cc_swizzle_range_error(cc *c, uint32_t loc, ast_qualified_type vt)
 {
-    diag_span r = {
+    pp::diag_span r = {
         loc,
-        pp_token_end_find(
+        pp::token_end_find(
             c->p, c->prevloc)}; /* (loc: the '.', the name just consumed) */
 
     report(c, "error", loc, &r, 1, nullptr, 0,
@@ -502,7 +502,7 @@ CC_PRIVATE uint32_t cc_conditional_build(cc *c, uint32_t cond, uint32_t a,
         if (!cc_expression_is_null_pointer_constant(
                 c,
                 pa ? rb : ra)) { /* (clang: not for a null pointer constant) */
-            diag_span r[2] = {cc_node_range(c, ra), cc_node_range(c, rb)};
+            pp::diag_span r[2] = {cc_node_range(c, ra), cc_node_range(c, rb)};
             char an[256];
 
             snprintf(an, sizeof an, "%s", tyname(c, at));
@@ -575,8 +575,8 @@ static __attribute__((noinline)) uint32_t cc_member_build_slow(cc *c,
     int d;
 
     if (!cc_type_is_record(c, bt)) {
-        diag_span r[2] = {cc_node_range(c, base),
-                          {loc, pp_token_end_find(c->p, c->prevloc)}};
+        pp::diag_span r[2] = {cc_node_range(c, base),
+                              {loc, pp::token_end_find(c->p, c->prevloc)}};
 
         report(c, "error", loc, r, 2, nullptr, 0,
                "member reference base type '%s' is not a structure or union",
@@ -589,7 +589,7 @@ static __attribute__((noinline)) uint32_t cc_member_build_slow(cc *c,
             (c->syms[AST_NODE(base)->a].flags & AST_SYMBOL_FLAG_INVALID))
             return cc_node_error_new(c, loc); /* (already reported) */
         {
-            diag_span r = cc_node_range(c, base);
+            pp::diag_span r = cc_node_range(c, base);
 
             report(c, "error", loc, &r, 1, nullptr, 0,
                    "incomplete definition of type '%s'", tyname(c, bt));
@@ -599,7 +599,7 @@ static __attribute__((noinline)) uint32_t cc_member_build_slow(cc *c,
     }
     d = cc_member_find(c, ti, name, path, 0);
     if (d < 0) {
-        diag_span r = cc_node_range(c, base);
+        pp::diag_span r = cc_node_range(c, base);
 
         report(c, "error", c->prevloc, &r, 1, nullptr, 0,
                "no member named '%.*s' in '%s'", CC_IDENTIFIER(name),
@@ -681,7 +681,7 @@ CC_PRIVATE uint32_t cc_dereference_build(cc *c, uint32_t p, uint32_t loc)
 
     p = cc_node_rvalue(c, p);
     if (!cc_type_is_pointer(c, AST_NODE(p)->ty)) {
-        diag_span r = cc_node_range(c, p);
+        pp::diag_span r = cc_node_range(c, p);
 
         report(c, "error", loc, &r, 1, nullptr, 0,
                "indirection requires pointer operand ('%s' invalid)",
@@ -717,7 +717,7 @@ CC_PRIVATE uint32_t cc_address_of_build(cc *c, uint32_t n, uint32_t loc)
     if (!(AST_NODE(n)->flags & AST_NODE_FLAG_LVALUE) &&
         AST_TYPE_KIND(c, t) != AST_TYPE_FUNCTION &&
         AST_NODE(n)->op != AST_NODE_COMPOUND_LITERAL) {
-        diag_span sp = cc_node_range(c, n);
+        pp::diag_span sp = cc_node_range(c, n);
 
         report(c, "error", loc, &sp, 1, nullptr, 0,
                "cannot take the address of an rvalue of type '%s'",
@@ -731,7 +731,7 @@ CC_PRIVATE uint32_t cc_address_of_build(cc *c, uint32_t n, uint32_t loc)
         if (AST_NODE(b)->op == AST_NODE_VARIABLE &&
             c->syms[AST_NODE(b)->a].sc == AST_STORAGE_REGISTER &&
             c->syms[AST_NODE(b)->a].kind == AST_SYMBOL_VARIABLE) {
-            diag_span sp = cc_node_range(c, n);
+            pp::diag_span sp = cc_node_range(c, n);
 
             report(c, "error", loc, &sp, 1, nullptr, 0,
                    "address of register variable requested");
@@ -780,7 +780,7 @@ static uint32_t cc_generic_selection_parse(cc *c, uint32_t loc)
     if (!chosen)
         chosen = def;
     if (!chosen) {
-        diag_span r = cc_node_range(c, ctl);
+        pp::diag_span r = cc_node_range(c, ctl);
 
         if (!AST_NODE_IS_ERROR(
                 ctl)) /* (clang: nothing more for an invalid operand; the result is invalid) */
@@ -817,7 +817,7 @@ static uint32_t cc_function_name_build(cc *c, uint32_t loc)
 }
 
 static __attribute__((noinline, cold, noreturn)) void
-cc_primary_invalid_report(cc *c, const ptok *t)
+cc_primary_invalid_report(cc *c, const pp::ptok *t)
 {
     cc_report_fatal(c, t->loc, "expected expression");
 }
@@ -952,23 +952,23 @@ static __attribute__((cold, noinline)) void
 cc_primary_implicit_call_report(cc *c, uint32_t id, uint32_t loc)
 {
     const char *h = cc_library_header(c, id);
-    diag_record *d;
+    pp::diag_record *d;
 
-    diag_report_site_pc = __builtin_return_address(0);
+    pp::diag_report_site_pc = __builtin_return_address(0);
     cc_report_error_limit(c), c->errors++, c->ndiag++;
-    d = diag_record_begin(
-        c->p, DIAG_LEVEL_ERROR, loc,
+    d = pp::diag_record_begin(
+        c->p, pp::DIAG_LEVEL_ERROR, loc,
         "call to undeclared function '%.*s'; ISO C99 and later do not support "
         "implicit function declarations",
         CC_IDENTIFIER(id));
-    diag_record_flag_set(d, "implicit-function-declaration");
+    pp::diag_record_flag_set(d, "implicit-function-declaration");
     cc_typo_c23_word_help(c, d, id);
     if (h) {
-        diag_record_help_set(c->p, d, "'%.*s' is declared in <%s>",
-                             CC_IDENTIFIER(id), h);
+        pp::diag_record_help_set(c->p, d, "'%.*s' is declared in <%s>",
+                                 CC_IDENTIFIER(id), h);
         cc_library_include_fixit(c, d, loc, h);
     }
-    diag_record_emit(c->p, d);
+    pp::diag_record_emit(c->p, d);
 }
 
 /* an identifier without a binding (already consumed): builtins, __func__, errors */
@@ -1108,11 +1108,11 @@ CC_PRIVATE uint32_t cc_parenthesized_parse(cc *c, uint32_t loc)
     if (cc_token_is(c, lex::LEX_TOKEN_LEFT_BRACE)) {
         static const char *const g[] = {"gnu-statement-expression", "gnu",
                                         "pedantic", nullptr};
-        bool mac = tok(c)->flags & PP_TOKEN_FLAG_FROM_MACRO;
+        bool mac = tok(c)->flags & pp::PP_TOKEN_FLAG_FROM_MACRO;
 
         if (unlikely(c->in_body)) {
             /* (a builtin's body is vcc's own text: no extension to report) */
-        } else if (!(c->prevflags & PP_TOKEN_FLAG_FROM_MACRO))
+        } else if (!(c->prevflags & pp::PP_TOKEN_FLAG_FROM_MACRO))
             CC_REPORT_EXTENSION(c, "gnu-statement-expression",
                                 cc_warning_group_gnu, tok(c)->loc,
                                 "use of GNU statement expression extension");
@@ -1150,7 +1150,7 @@ CC_PRIVATE uint32_t cc_parenthesized_parse(cc *c, uint32_t loc)
 }
 static uint32_t cc_primary_parse(cc *c)
 {
-    ptok *t = tok(c);
+    pp::ptok *t = tok(c);
     uint32_t loc = t->loc;
 
     switch (t->kind) {
@@ -1184,7 +1184,7 @@ static uint32_t cc_primary_parse(cc *c)
         if (unlikely(c->o->std == 23 && cc_identifier_length(id) == 2 &&
                      !memcmp(cc_identifier_string(id), "u8", 2))) {
             /* C23 u8'a': the lexer gives u8 and 'a' (C17 tokens) */
-            ptok *q = cc_token_peek(c, 1);
+            pp::ptok *q = cc_token_peek(c, 1);
 
             if (q->kind == lex::LEX_TOKEN_CHARACTER && q->loc == loc + 2) {
                 next(c);
@@ -1399,7 +1399,8 @@ cc_postfix_operators_parse(cc *c, uint32_t n)
                 at = AST_NODE(n)->ty, it = AST_NODE(ix)->ty;
             }
             if (!cc_type_is_pointer(c, at) || !cc_type_is_integer(c, it)) {
-                diag_span r4[2] = {cc_node_range(c, n), cc_node_range(c, ix)};
+                pp::diag_span r4[2] = {cc_node_range(c, n),
+                                       cc_node_range(c, ix)};
 
                 if (!cc_type_is_pointer(c, at))
                     report(c, "error", loc, r4, 2, nullptr, 0,
@@ -1412,7 +1413,7 @@ cc_postfix_operators_parse(cc *c, uint32_t n)
                 continue;
             }
             if (cc_type_is_function(c, AST_TYPE(c, at)->base)) {
-                diag_span r3 = cc_node_range(c, n);
+                pp::diag_span r3 = cc_node_range(c, n);
 
                 report(c, "error", r3.b, &r3, 1, nullptr, 0,
                        "subscript of pointer to function type '%s'",
@@ -1422,7 +1423,7 @@ cc_postfix_operators_parse(cc *c, uint32_t n)
             }
             if (!cc_type_is_void(c, AST_TYPE(c, at)->base) &&
                 !cc_type_complete(c, AST_TYPE(c, at)->base)) {
-                diag_span r2 = cc_node_range(c, n);
+                pp::diag_span r2 = cc_node_range(c, n);
 
                 report(c, "error", loc, &r2, 1, nullptr, 0,
                        "subscript of pointer to incomplete type '%s'",
@@ -1468,10 +1469,10 @@ cc_postfix_operators_parse(cc *c, uint32_t n)
                 if (cc_type_is_pointer(c, AST_NODE(n)->ty) &&
                     cc_type_is_record(c, AST_TYPE(c, AST_NODE(n)->ty)->base)) {
                     /* clang: fix-it '->', then go on as if it were there */
-                    diag_span r = cc_node_range(c, n);
-                    diag_fixit fx = {loc, loc + 1, "->",
-                                     DIAG_APPLICABILITY_MACHINE};
-                    diag_span b = c->span[n];
+                    pp::diag_span r = cc_node_range(c, n);
+                    pp::diag_fixit fx = {loc, loc + 1, "->",
+                                         pp::DIAG_APPLICABILITY_MACHINE};
+                    pp::diag_span b = c->span[n];
 
                     c->dms = ".";
                     report(c, "error", loc, &r, 1, &fx, 1,
@@ -1499,9 +1500,9 @@ cc_postfix_operators_parse(cc *c, uint32_t n)
                 next(c);
                 if (cc_type_is_record(c, AST_NODE(n)->ty)) {
                     /* clang: fix-it '.', then go on as if it were there */
-                    diag_span r[2] = {cc_node_range(c, n), {loc, loc + 2}};
-                    diag_fixit fx = {loc, loc + 2, ".",
-                                     DIAG_APPLICABILITY_MACHINE};
+                    pp::diag_span r[2] = {cc_node_range(c, n), {loc, loc + 2}};
+                    pp::diag_fixit fx = {loc, loc + 2, ".",
+                                         pp::DIAG_APPLICABILITY_MACHINE};
 
                     c->dms = "->";
                     report(c, "error", loc, r, 2, &fx, 1,
@@ -1510,7 +1511,7 @@ cc_postfix_operators_parse(cc *c, uint32_t n)
                            tyname(c, AST_NODE(n)->ty));
                     n = member(c, n, id, loc);
                 } else {
-                    diag_span b = c->span[n];
+                    pp::diag_span b = c->span[n];
 
                     n = cc_dereference_build(c, n, loc);
                     if (b.e && !c->span[n].e)

@@ -131,7 +131,7 @@ struct Job {
         stack_protector, stack_protector_guard_gs, auto_variables_zero;
     const char *
         stack_protector_guard_symbol; /* x86-64 hardening (cc_options.xcf ...) */
-    pp_opts pp_options;
+    pp::Opts pp_options;
     char *prefix_map;
     double start_time;
     int comments, no_line_markers;
@@ -186,10 +186,10 @@ VPRIV int object_write(const char *cwd, const char *out, int outfd, int errfd,
                        int macho);
 VPRIV const char *object_name(const char *main_file, char *buf, size_t cap);
 /* depfile.c */
-VPRIV int depfile_write(const pp *p, const char *cwd, const char *depfile,
-                        const char *target, int nosys, int phony,
-                        const char *first, const char *out, int outfd,
-                        int errfd);
+VPRIV int depfile_write(const pp::Context *p, const char *cwd,
+                        const char *depfile, const char *target, int nosys,
+                        int phony, const char *first, const char *out,
+                        int outfd, int errfd);
 /* exceptions on: C++ unless -fno-exceptions, C with -fexceptions (clang's defaults) */
 static inline int exceptions(const struct driver::Job *job)
 {
@@ -200,7 +200,7 @@ static inline int exceptions(const struct driver::Job *job)
 
 VPRIV void depfile_names(driver::Job *job);
 /* tokcmp.c */
-VPRIV void tokens_hash_run(driver::Job *job, pp *p,
+VPRIV void tokens_hash_run(driver::Job *job, pp::Context *p,
                            const driver::Environment *env);
 /* searchpath.c */
 VPRIV void searchpath_alloc(driver::Job *job, int argc,

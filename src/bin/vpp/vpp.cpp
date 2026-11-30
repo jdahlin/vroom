@@ -188,7 +188,7 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
     {
         char hs[512];
 
-        pp_header_cache_statistics_format(hs, sizeof(hs));
+        pp::header_cache_statistics_format(hs, sizeof(hs));
         printf("%s\n", hs);
         driver::declaration_cache_statistics_format(hs, sizeof(hs));
         printf("%s\n", hs);

@@ -23,7 +23,7 @@ CC_PRIVATE void cc_recovery_expect_match_fail(cc *c, int kind, uint32_t open)
         tok(c)->loc) { /* nested ones missing at the same token: once */
         c->miss_loc = tok(c)->loc;
         report(c, "error",
-               tok(c)->kind == lex::LEX_TOKEN_EOF ? pp_main_file_end(c->p)
+               tok(c)->kind == lex::LEX_TOKEN_EOF ? pp::main_file_end(c->p)
                                                   : tok(c)->loc,
                nullptr, 0, nullptr, 0, "expected '%s'", cl);
         cc_report_note(c, open, "to match this '%s'", op);
@@ -68,19 +68,19 @@ CC_PRIVATE void cc_report_delayed_bug(cc *c, uint32_t loc, const char *what)
 /* at the end of the TU: a delayed bug with no error reported is vcc's bug */
 CC_PRIVATE void cc_report_delayed_bug_check(cc *c)
 {
-    diag_record *d;
+    pp::diag_record *d;
 
-    if (!c->dbug || c->errors || pp_error_count(c->p))
+    if (!c->dbug || c->errors || pp::error_count(c->p))
         return;
-    d = diag_record_begin(
-        c->p, DIAG_LEVEL_ERROR, c->dbug_loc,
+    d = pp::diag_record_begin(
+        c->p, pp::DIAG_LEVEL_ERROR, c->dbug_loc,
         "internal error: %s (vcc stopped short here, expecting an error)",
         c->dbug);
     d->id = "vcc_internal_delayed_bug";
-    diag_record_help_set(c->p, d,
-                         "this is a bug in vcc, not in your code: please "
-                         "report it with this file (vcc -E output)");
-    diag_record_emit(c->p, d);
+    pp::diag_record_help_set(c->p, d,
+                             "this is a bug in vcc, not in your code: please "
+                             "report it with this file (vcc -E output)");
+    pp::diag_record_emit(c->p, d);
     c->errors++;
 }
 
@@ -188,7 +188,7 @@ static void cc_recovery_skip_for_head(cc *c)
 static bool cc_recovery_is_stray_right_brace(cc *c)
 {
     size_t n;
-    const char *s = pp_source_text(c->p, c->prevloc, c->prevloc + 1, &n);
+    const char *s = pp::source_text(c->p, c->prevloc, c->prevloc + 1, &n);
 
     return s && n == 1 && !strchr(";{}:,", *s);
 }

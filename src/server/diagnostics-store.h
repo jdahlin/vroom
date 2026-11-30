@@ -17,7 +17,7 @@ namespace vccd
 /* one compile job: its sink (dedup when the client's VCC_DIAG_DEDUP is set) */
 struct DiagnosticsRecord;
 struct DiagnosticsJob {
-    diag_sink sink;
+    pp::diag_sink sink;
     char *unit_path; /* the source file, absolute */
     char *json;      /* this TU's records, one per line, each with "tu" */
     size_t json_length, json_capacity;

@@ -33,7 +33,7 @@
 
 /* a translation unit's AST, its tables made as C's are for o's target; p
    receives codegen's diagnostics and gives -g's lines */
-cc *ast_builder_open(pp *p, const cc_options *o);
+cc *ast_builder_open(pp::Context *p, const cc_options *o);
 /* the AST to read (the first member of cc) */
 ast *ast_builder_ast(cc *c);
 /* generate code for the symbols added with ast_builder_toplevel (as

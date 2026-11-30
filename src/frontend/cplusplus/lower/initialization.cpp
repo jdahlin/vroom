@@ -451,7 +451,7 @@ uint32_t c_lowering::reference_temporary_symbol(ast_qualified_type t,
         return fail("an entity whose symbol is not mangled", at);
     static_temporaries++;
     owned_buffer written;
-    if (target_id == PP_DARWIN)
+    if (target_id == pp::PP_DARWIN)
         vbuffer_string_append(written.get(), "_");
     vbuffer_append(written.get(), zgr.data(), zgr.size());
     entity_index named = enclosing_function(static_owner);

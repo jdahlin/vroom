@@ -90,8 +90,8 @@ CC_PRIVATE const cc_body_binding *cc_builtin_body_find(const cc *c,
 
         if (strcmp(k->spelling, b->name))
             continue;
-        if (k->a64_native &&
-            (c->o->target == PP_LINUX_AARCH64 || c->o->target == PP_DARWIN))
+        if (k->a64_native && (c->o->target == pp::PP_LINUX_AARCH64 ||
+                              c->o->target == pp::PP_DARWIN))
             return nullptr;
         return k;
     }
@@ -131,7 +131,7 @@ static void cc_body_tokens_append(cc *c, const char *text, uint32_t loc,
             token.id = vintern_copy(src + token.off, token.len);
     *first = c->nlzt;
     for (const auto &token : vspan(toks, count)) {
-        ptok t;
+        pp::ptok t;
 
         memset(&t, 0, sizeof t);
         t.s = src + token.off;
@@ -148,13 +148,13 @@ static void cc_body_tokens_append(cc *c, const char *text, uint32_t loc,
 /* the body's expression, parsed in the scope the caller made */
 static uint32_t cc_body_parse(cc *c, const char *text, uint32_t loc)
 {
-    ptok saved[4];
+    pp::ptok saved[4];
     int ntk = c->ntk;
     uint32_t prevloc = c->prevloc, first, n;
     uint8_t prevflags = c->prevflags;
     bool lz_on = c->lz_on, lz_hc = c->lz_hc;
     uint32_t lzc = c->lzc, lze = c->lze;
-    pp_lazy lzz = c->lzz;
+    pp::Lazy lzz = c->lzz;
     cc_recovery_point *rec = c->rec;
 
     uint32_t fn = c->fn;

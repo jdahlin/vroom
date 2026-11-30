@@ -32,7 +32,7 @@ CC_PRIVATE void cc_replay_coverage_boundary(cc *c)
             realloc(c->drb, c->cdrb * sizeof(uint64_t)));
     }
     if (c->ntk == 1)
-        c->drb[c->ndrb++] = pp_token_count(c->p) - 1;
+        c->drb[c->ndrb++] = pp::token_count(c->p) - 1;
 }
 
 static bool cc_replay_coverage_has_boundary(const cc *c, uint64_t x)
@@ -53,7 +53,7 @@ static bool cc_replay_coverage_has_boundary(const cc *c, uint64_t x)
 CC_PRIVATE void cc_replay_coverage_finish(cc *c)
 {
     uint32_t n;
-    const pp_hitreg *h = pp_hit_regions(c->p, &n);
+    const pp::Hitreg *h = pp::hit_regions(c->p, &n);
     uint64_t ok = 0, oktok = 0, oktop = 0, htok = 0, eb = 0, sb = 0;
 
     for (auto &hitreg : vspan(h, n)) {
@@ -69,7 +69,7 @@ CC_PRIVATE void cc_replay_coverage_finish(cc *c)
         else
             sb += len;
     }
-    atomic_fetch_add(&cc_replay_coverage_tokens, pp_token_count(c->p));
+    atomic_fetch_add(&cc_replay_coverage_tokens, pp::token_count(c->p));
     atomic_fetch_add(&cc_replay_coverage_hits, n);
     atomic_fetch_add(&cc_replay_coverage_hit_tokens, htok);
     atomic_fetch_add(&cc_replay_coverage_ok, ok);
@@ -78,7 +78,7 @@ CC_PRIVATE void cc_replay_coverage_finish(cc *c)
     atomic_fetch_add(&cc_replay_coverage_end_bad, eb);
     atomic_fetch_add(&cc_replay_coverage_start_bad, sb);
     atomic_fetch_add(&cc_replay_coverage_declarations,
-                     pp_skipped_token_count(c->p));
+                     pp::skipped_token_count(c->p));
     free(c->drb);
     c->drb = nullptr;
 }

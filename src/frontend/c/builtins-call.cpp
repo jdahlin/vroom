@@ -488,7 +488,8 @@ CC_PRIVATE uint32_t cc_builtin_call_build(cc *c, const cc_builtin *b,
             cc_builtin_arity_check(c, loc, np, &args);
         if (b->id == CC_BUILTIN_ARM_FP16_ADD ||
             b->id == CC_BUILTIN_ARM_FP16_SUB) {
-            if (c->o->target != PP_LINUX_AARCH64 && c->o->target != PP_DARWIN) {
+            if (c->o->target != pp::PP_LINUX_AARCH64 &&
+                c->o->target != pp::PP_DARWIN) {
                 cc_report_error(c, loc, "builtin '%s' requires AArch64",
                                 b->name);
                 return cc_node_error_new(c, loc);

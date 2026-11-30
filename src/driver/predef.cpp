@@ -131,9 +131,9 @@ VPRIV void predef_build(driver::Job *job)
     if (job->cxx && !job->undefine_predefined) {
         /* C++: the C base plus clang++'s difference for the target and standard (gen-cxxpredef.py);
 		   the C base is clang's gnu17, so __STDC_VERSION__ is replaced, not appended */
-        int t = job->darwin       ? PP_DARWIN
-                : job->target_x64 ? PP_LINUX_X86_64
-                                  : PP_LINUX_AARCH64;
+        int t = job->darwin       ? pp::PP_DARWIN
+                : job->target_x64 ? pp::PP_LINUX_X86_64
+                                  : pp::PP_LINUX_AARCH64;
 
         driver::buffer_append_string(
             &job->predefines,
@@ -197,12 +197,12 @@ VPRIV void predef_build(driver::Job *job)
         !job->undefine_predefined)
         driver::buffer_append_string(&job->predefines,
                                      "#define __EXCEPTIONS 1\n");
-    job->pp_options.target = job->darwin            ? PP_DARWIN
-                             : job->wasm_bits == 64 ? PP_WASM64
-                             : job->wasm_bits       ? PP_WASM32
-                             : job->target_win64    ? PP_WIN64
-                             : job->target_x64      ? PP_LINUX_X86_64
-                                                    : PP_LINUX_AARCH64;
+    job->pp_options.target = job->darwin            ? pp::PP_DARWIN
+                             : job->wasm_bits == 64 ? pp::PP_WASM64
+                             : job->wasm_bits       ? pp::PP_WASM32
+                             : job->target_win64    ? pp::PP_WIN64
+                             : job->target_x64      ? pp::PP_LINUX_X86_64
+                                                    : pp::PP_LINUX_AARCH64;
     if (job->optimize == 0 && !job->undefine_predefined)
         driver::buffer_append_string(
             &job->predefines, "#undef __OPTIMIZE__\n#define __NO_INLINE__ 1\n");

@@ -44,7 +44,7 @@ struct cc_lazy_function {
         ple; /* the declarator, for cc_function_definition_parse */
     uint8_t done;
     uint8_t hc; /* the tokens are z's, in a header cache entry (ntk 0) */
-    pp_lazy z;
+    pp::Lazy z;
     uint32_t
         pack; /* #pragma pack in force at the definition (bytes, 0: none): its local records */
 };
@@ -113,7 +113,7 @@ struct cc {
         decl_depth; /* the last declarator's name, where, at which scope depth */
 
     /* tokens: tk[0] is the current one */
-    ptok tk[4];
+    pp::ptok tk[4];
     int ntk;
     /* the previous token's loc, kind, flags (PP_TOKEN_FLAG_FROM_MACRO: diagnostics), as ptok lays
 	   them out: next() copies the 8 bytes with one load and one store */
@@ -132,7 +132,7 @@ struct cc {
     uint8_t ndefer;
     struct {
         uint32_t loc;
-        diag_span r;
+        pp::diag_span r;
         uint8_t rem;
     } defer[8];
     uint32_t unk_loc; /* the last unknown token given -Winvalid-pp-token */
@@ -185,7 +185,7 @@ struct cc {
 
     uint32_t cplx
         [AST_TYPE_KIND_COUNT]; /* _Complex <kind>: its record type (0: not made yet) */
-    diag_span *
+    pp::diag_span *
         span; /* per node: first and last token (start locations), 0: unknown */
     cc_node_parentheses *
         paren; /* per node: its outermost parentheses, bytes before span.b / after span.e (0: none) */
@@ -225,7 +225,7 @@ struct cc {
         args_rp; /* cc_builtin_arguments_parse's ')' (where it was expected, if missing) */
     uint32_t fnconv; /* nconv when the function's body began */
     int fnerr; /* errors when the function's body began: none since, its unused-variable warnings */
-    diag_record **
+    pp::diag_record **
         rtq; /* clang's DiagRuntimeBehavior in a function: emitted at the body's end */
     uint32_t nrtq, rtqcap;
     bool has_depr_tag;
@@ -236,7 +236,7 @@ struct cc {
     uint32_t next_n;
     const char *
         dms; /* the next record's diagnosed token, spelled, if a macro may hold it (set just before) */
-    diag_fixit
+    pp::diag_fixit
         dfx; /* ... and a fix-it for it (s != NULL; machine-applicable), as dms */
     int8_t
         ext_off; /* 1: no extension warning is on (command line); -1: not known yet */
@@ -284,7 +284,7 @@ struct cc {
         lz_on; /* tokens come from lzt[lzc, lze) or lzz (lz_hc), then LEX_TOKEN_EOF */
     bool lz_hc;
     uint32_t lzc, lze;
-    pp_lazy lzz;
+    pp::Lazy lzz;
     uint32_t
         lz_wm; /* parsing a lazy body: file-scope syms from here on are hidden (0: none) */
 
@@ -579,7 +579,7 @@ static inline int cc_func_abi(const cc *c, ast_qualified_type t)
         return CC_FNABI_DEFAULT;
     if (f->kind == AST_TYPE_FUNCTION && f->ext)
         return f->ext;
-    return c->o->target == PP_WIN64 ? CC_FNABI_MS : CC_FNABI_SYSV;
+    return c->o->target == pp::PP_WIN64 ? CC_FNABI_MS : CC_FNABI_SYSV;
 }
 
 /* x86-64: a va_list operand of type t (the va_start/va_copy/va_end argument, or va_arg's) is the

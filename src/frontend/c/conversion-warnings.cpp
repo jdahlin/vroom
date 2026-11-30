@@ -9,7 +9,7 @@ static void cc_conversion_parameter_note(cc *c);
 CC_PRIVATE void cc_conversion_invalid_report(cc *c, uint32_t n,
                                              ast_qualified_type to)
 {
-    diag_span r = cc_node_range(c, n);
+    pp::diag_span r = cc_node_range(c, n);
     const char *f = tyname(c, AST_NODE(n)->ty), *t = tyname(c, to);
 
     if (AST_NODE(n)->flags & AST_NODE_FLAG_ERROR)
@@ -78,7 +78,7 @@ static void cc_conversion_error_report(cc *c, uint32_t n, ast_qualified_type to,
                                        const char *what, const char *flag,
                                        const char *id)
 {
-    diag_span r = cc_node_range(c, n);
+    pp::diag_span r = cc_node_range(c, n);
     const char *f = cc_type_array_name(c, cc_conversion_source_type(c, n)),
                *t = tyname(c, to);
     uint32_t loc = c->cv_what == CC_CONVERSION_CONTEXT_ARGUMENT ||
@@ -112,12 +112,12 @@ static void cc_conversion_error_report(cc *c, uint32_t n, ast_qualified_type to,
               !(AST_NODE(n)->flags & AST_NODE_FLAG_BITFIELD) &&
               !(op == AST_NODE_VARIABLE &&
                 c->syms[AST_NODE(n)->a].sc == AST_STORAGE_REGISTER);
-    diag_fixit fx[2] = {{r.b, r.b,
-                         wrap ? "*("
-                         : dr ? "*"
-                              : "&",
-                         DIAG_APPLICABILITY_MAYBE},
-                        {r.e, r.e, ")", DIAG_APPLICABILITY_MAYBE}};
+    pp::diag_fixit fx[2] = {{r.b, r.b,
+                             wrap ? "*("
+                             : dr ? "*"
+                                  : "&",
+                             pp::DIAG_APPLICABILITY_MAYBE},
+                            {r.e, r.e, ")", pp::DIAG_APPLICABILITY_MAYBE}};
     const char *h = dr   ? "; dereference with *"
                     : ad ? "; take the address with &"
                          : "";
@@ -135,9 +135,9 @@ static void cc_conversion_error_report(cc *c, uint32_t n, ast_qualified_type to,
                 c, AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(AST_NODE(m)->a)->ty),
                 AST_QUALIFIED_TYPE_UNQUALIFIED(to)))
             h = "; remove &",
-            fx[0] = VCC_LITERAL(diag_fixit, cc_node_range_bare(c, m).b,
+            fx[0] = VCC_LITERAL(pp::diag_fixit, cc_node_range_bare(c, m).b,
                                 cc_node_range_bare(c, m).b + 1, "",
-                                DIAG_APPLICABILITY_MAYBE),
+                                pp::DIAG_APPLICABILITY_MAYBE),
             nfx = 1;
     }
     snprintf(fl, sizeof fl, "%s [%s", h, flag);
@@ -168,23 +168,23 @@ static void cc_conversion_error_report(cc *c, uint32_t n, ast_qualified_type to,
         /* -Wno-error=...: clang's warning (the message without its flag, which diag_warning_report adds) */
         char *b = strrchr(msg, '[');
 
-        if (diag_warning_error_named(c->p, flag + 2,
-                                     bit == 4 ? ipt : nullptr) == 1)
+        if (pp::diag_warning_error_named(c->p, flag + 2,
+                                         bit == 4 ? ipt : nullptr) == 1)
             goto err; /* -Werror= again: clang's own error (no "-Werror,") */
         if (b && b > msg)
             b[-1] = 0;
-        diag_next_id = id;
+        pp::diag_next_id = id;
         if (cc_report_warning(c, flag + 2, true, bit == 4 ? ipt : nullptr, loc,
                               &r, 1, fx, nfx, "%s", msg) &&
             c->cv_what == CC_CONVERSION_CONTEXT_ARGUMENT)
             cc_conversion_parameter_note(c);
-        diag_next_id = nullptr;
+        pp::diag_next_id = nullptr;
         return;
     }
 err:
-    diag_next_id = id;
+    pp::diag_next_id = id;
     report(c, "error", loc, &r, 1, fx, nfx, "%s", msg);
-    diag_next_id = nullptr;
+    pp::diag_next_id = nullptr;
     c->nconv++;
     if (c->cv_what == CC_CONVERSION_CONTEXT_ARGUMENT)
         cc_conversion_parameter_note(c);
@@ -249,7 +249,7 @@ static bool cc_conversion_nested_qualifiers_differ(cc *c, ast_qualified_type a,
 static void conv_warn(cc *c, uint32_t n, ast_qualified_type to,
                       const char *flag, const char *const *g, const char *what)
 {
-    diag_span r = cc_node_range(c, n);
+    pp::diag_span r = cc_node_range(c, n);
     const char *f = cc_type_array_name(c, cc_conversion_source_type(c, n)),
                *t = tyname(c, to);
     uint32_t loc = c->cv_what == CC_CONVERSION_CONTEXT_ARGUMENT ||
@@ -472,13 +472,13 @@ static void cc_conversion_literal_check(cc *c, uint32_t n,
             snprintf(ts, sizeof ts, "%.0f", t == 0 ? 0.0 : t);
     }
     {
-        diag_span r[2] = {
+        pp::diag_span r[2] = {
             {c->cv_what == CC_CONVERSION_CONTEXT_ARGUMENT ? c->cv_callee
                                                           : c->cv_loc,
              0},
-            {AST_NODE(e)->loc, pp_token_end_find(c->p, AST_NODE(lit)->loc)}};
+            {AST_NODE(e)->loc, pp::token_end_find(c->p, AST_NODE(lit)->loc)}};
 
-        r[0].e = pp_token_end_find(c->p, r[0].b);
+        r[0].e = pp::token_end_find(c->p, r[0].b);
         if (what) {
             cc_report_warning(c, "literal-conversion", true,
                               cc_warning_group_conversion, r[1].b, r, 2,
@@ -612,7 +612,7 @@ CC_PRIVATE void cc_conversion_constant_check(cc *c, uint32_t n,
         uint32_t b = cc_node_range(c, e).b;
         int ch;
 
-        while ((ch = pp_location_char(c->p, b)) == '(' || ch == ' ' ||
+        while ((ch = pp::location_char(c->p, b)) == '(' || ch == ' ' ||
                ch == '\t')
             b++;
         if ((AST_NODE(e)->op == AST_NODE_NUMBER
@@ -620,7 +620,7 @@ CC_PRIVATE void cc_conversion_constant_check(cc *c, uint32_t n,
                  : ch == '0') ||
             ((AST_TYPE_KIND(c, to) == AST_TYPE_CHAR ||
               AST_TYPE_KIND(c, to) == AST_TYPE_SIGNED_CHAR) &&
-             pp_location_char(c->p, c->cv_loc) == '{'))
+             pp::location_char(c->p, c->cv_loc) == '{'))
             return;
         deferred = false;
     } else
@@ -635,13 +635,13 @@ CC_PRIVATE void cc_conversion_constant_check(cc *c, uint32_t n,
         uint32_t cl = c->cv_what == CC_CONVERSION_CONTEXT_ARGUMENT
                           ? c->cv_callee
                           : c->cv_loc;
-        diag_span r[2] = {{cl, pp_token_end_find(c->p, cl)},
-                          cc_node_range_bare(c, n)};
+        pp::diag_span r[2] = {{cl, pp::token_end_find(c->p, cl)},
+                              cc_node_range_bare(c, n)};
         uint32_t at = r[1].b;
         char msg[112];
 
-        while (pp_location_char(c->p, at) == '(' ||
-               pp_location_char(c->p, at) == ' ') /* clang: (v) at v */
+        while (pp::location_char(c->p, at) == '(' ||
+               pp::location_char(c->p, at) == ' ') /* clang: (v) at v */
             at++;
 
         snprintf(msg, sizeof msg,
@@ -655,27 +655,28 @@ CC_PRIVATE void cc_conversion_constant_check(cc *c, uint32_t n,
                  static_cast<long long>(
                      v)); /* (clang: "expanded from macro" at the constant) */
         if (deferred && c->fn && !c->defer_rt) {
-            diag_next_id = "warn_impcast_integer_precision_constant";
+            pp::diag_next_id = "warn_impcast_integer_precision_constant";
             cc_report_runtime_defer(
                 c, "constant-conversion", cc_warning_group_conversion, at, r, 2,
                 vs, static_cast<uint32_t>(strlen(vs)), "%s", msg);
-            diag_next_id = nullptr;
+            pp::diag_next_id = nullptr;
             return;
         }
         {
-            diag_record *d;
+            pp::diag_record *d;
 
-            diag_next_id = "warn_impcast_integer_precision_constant";
+            pp::diag_next_id = "warn_impcast_integer_precision_constant";
             d = cc_report_warning_begin(c, "constant-conversion", true,
                                         cc_warning_group_conversion, at, "%s",
                                         msg);
-            diag_next_id = nullptr;
+            pp::diag_next_id = nullptr;
 
             if (d) {
-                diag_record_label_add(c->p, d, r[0].b, r[0].e, nullptr);
-                diag_record_label_add(c->p, d, r[1].b, r[1].e, nullptr);
-                diag_record_macro_set(d, vs, static_cast<uint32_t>(strlen(vs)));
-                diag_record_emit(c->p, d);
+                pp::diag_record_label_add(c->p, d, r[0].b, r[0].e, nullptr);
+                pp::diag_record_label_add(c->p, d, r[1].b, r[1].e, nullptr);
+                pp::diag_record_macro_set(d, vs,
+                                          static_cast<uint32_t>(strlen(vs)));
+                pp::diag_record_emit(c->p, d);
             }
         }
     }
@@ -715,29 +716,29 @@ CC_PRIVATE void cc_conversion_bitfield_constant_check(cc *c, const field *f,
     if (t == x || (!sg && x < 0 && x >= -(static_cast<i128>(1) << (w - 1))))
         return;
     {
-        diag_span r[1] = {cc_node_range(c, v)};
+        pp::diag_span r[1] = {cc_node_range(c, v)};
         uint32_t at = op ? op : r[0].b;
         bool one = sg && w == 1 && x == 1;
 
-        diag_info d = {"warning",
-                       at,
-                       op ? r : nullptr,
-                       op ? 1 : 0,
-                       nullptr,
-                       0,
-                       op ? "=" : nullptr,
-                       static_cast<uint32_t>(op ? 1 : 0)};
+        pp::diag_info d = {"warning",
+                           at,
+                           op ? r : nullptr,
+                           op ? 1 : 0,
+                           nullptr,
+                           0,
+                           op ? "=" : nullptr,
+                           static_cast<uint32_t>(op ? 1 : 0)};
 
-        diag_warning_report(c->p,
-                            one ? "single-bit-bitfield-constant-conversion"
-                                : "bitfield-constant-conversion",
-                            true, one ? g : g + 1, &d,
-                            "implicit truncation from '%s' to %s changes value "
-                            "from %lld to %lld",
-                            tyname(c, AST_NODE(v)->ty),
-                            one ? "a one-bit wide bit-field" : "bit-field",
-                            static_cast<long long>(x),
-                            static_cast<long long>(t));
+        pp::diag_warning_report(
+            c->p,
+            one ? "single-bit-bitfield-constant-conversion"
+                : "bitfield-constant-conversion",
+            true, one ? g : g + 1, &d,
+            "implicit truncation from '%s' to %s changes value "
+            "from %lld to %lld",
+            tyname(c, AST_NODE(v)->ty),
+            one ? "a one-bit wide bit-field" : "bit-field",
+            static_cast<long long>(x), static_cast<long long>(t));
     }
 }
 
@@ -785,8 +786,9 @@ CC_PRIVATE const char *cc_conversion_char_signedness(cc *c,
 {
     if (AST_TYPE_KIND(c, t) != AST_TYPE_CHAR)
         return "";
-    return c->o->target == PP_DARWIN ? " (plain 'char' is signed on Apple and "
-                                       "x86, unsigned on Arm and RISC-V Linux)"
-                                     : " (plain 'char' is unsigned on Arm and "
-                                       "RISC-V Linux, signed on Apple and x86)";
+    return c->o->target == pp::PP_DARWIN
+               ? " (plain 'char' is signed on Apple and "
+                 "x86, unsigned on Arm and RISC-V Linux)"
+               : " (plain 'char' is unsigned on Arm and "
+                 "RISC-V Linux, signed on Apple and x86)";
 }

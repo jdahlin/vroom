@@ -8,6 +8,9 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+namespace pp
+{
+
 /* the display width of code point c: 2 for East Asian wide and emoji, 0 for combining marks */
 static uint32_t diag_codepoint_width(uint32_t c)
 {
@@ -55,3 +58,5 @@ VPRIV uint32_t diag_columns_width(const char *s, uint32_t b, uint32_t e,
     }
     return col;
 }
+
+} // namespace pp

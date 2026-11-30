@@ -203,7 +203,7 @@ CC_PRIVATE bool cc_builtin_fold(cc *c, const node *x, cc_value *v)
         int p = AST_TYPE_KIND(c, x->ty) == AST_TYPE_FLOAT16  ? 10
                 : AST_TYPE_KIND(c, x->ty) == AST_TYPE_FLOAT  ? 23
                 : AST_TYPE_KIND(c, x->ty) == AST_TYPE_DOUBLE ? 52
-                : c->o->target == PP_DARWIN                  ? 52
+                : c->o->target == pp::PP_DARWIN              ? 52
                 : CC_X86_64(c)                               ? 63
                                                              : 112;
         if (!vsoftfloat_nan_payload(text, p, x->aux == CC_BUILTIN_NANS, &v->q))
@@ -227,7 +227,7 @@ CC_PRIVATE bool cc_builtin_fold(cc *c, const node *x, cc_value *v)
         unsigned minimum =
             kind == AST_TYPE_FLOAT16                              ? 16383 - 14
             : kind == AST_TYPE_FLOAT || kind == AST_TYPE_BFLOAT16 ? 16383 - 126
-            : kind == AST_TYPE_DOUBLE || c->o->target == PP_DARWIN
+            : kind == AST_TYPE_DOUBLE || c->o->target == pp::PP_DARWIN
                 ? 16383 - 1022
                 : 1;
         switch (x->aux) {
@@ -275,7 +275,7 @@ CC_PRIVATE bool cc_builtin_fold(cc *c, const node *x, cc_value *v)
                     kind == AST_TYPE_BFLOAT16  ? 7
                     : kind == AST_TYPE_FLOAT16 ? 10
                     : kind == AST_TYPE_FLOAT   ? 23
-                    : kind == AST_TYPE_DOUBLE || c->o->target == PP_DARWIN
+                    : kind == AST_TYPE_DOUBLE || c->o->target == pp::PP_DARWIN
                         ? 52
                         : cc_float_precision_bits(c, AST_NODE(arg[i])->ty);
                 if (bits > p)

@@ -18,17 +18,17 @@ namespace driver
 /* the make rule, as clang's DependencyFileGenerator: lines wrapped at 75
  * columns, -MMD/-MM without system headers, -MP phony targets.
  * depfile NULL: to -o or stdout (-M/-MM). */
-VPRIV int depfile_write(const pp *p, const char *cwd, const char *depfile,
-                        const char *target, int nosys, int phony,
-                        const char *first, const char *out, int outfd,
-                        int errfd)
+VPRIV int depfile_write(const pp::Context *p, const char *cwd,
+                        const char *depfile, const char *target, int nosys,
+                        int phony, const char *first, const char *out,
+                        int outfd, int errfd)
 {
     static _Thread_local const char **names;
     static _Thread_local size_t cap;
     size_t n, col;
 
     /* grown until every file fits (a full table may have been cut short) */
-    while (!names || (n = pp_file_names(p, names, cap, nosys)) == cap) {
+    while (!names || (n = pp::file_names(p, names, cap, nosys)) == cap) {
         free(names);
         cap = cap ? 2 * cap : 4096;
         names = static_cast<const char **>(malloc(cap * sizeof(*names)));

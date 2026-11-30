@@ -244,9 +244,10 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
         if (!strncmp(a, "-fdiagnostics-format=", 21)) {
             const char *f = a + 21;
 
-            job->diagnostic_format = !strcmp(f, "json")    ? DIAG_FORMAT_JSON
-                                     : !strcmp(f, "sarif") ? DIAG_FORMAT_SARIF
-                                                           : DIAG_FORMAT_TEXT;
+            job->diagnostic_format = !strcmp(f, "json") ? pp::DIAG_FORMAT_JSON
+                                     : !strcmp(f, "sarif")
+                                         ? pp::DIAG_FORMAT_SARIF
+                                         : pp::DIAG_FORMAT_TEXT;
             continue;
         }
         if (!strncmp(a, "-fdiagnostics-add-output=sarif:file=", 36)) {
@@ -261,11 +262,11 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
                      20)) { /* vcc (default), clang, narrated */
             const char *f = a + 20;
 
-            job->diagnostic_style = !strcmp(f, "clang") ? DIAG_STYLE_CLANG
+            job->diagnostic_style = !strcmp(f, "clang") ? pp::DIAG_STYLE_CLANG
                                     : !strcmp(f, "narrated")
-                                        ? DIAG_STYLE_NARRATED
-                                        : DIAG_STYLE_VCC;
-            if (job->diagnostic_style == DIAG_STYLE_VCC && strcmp(f, "vcc"))
+                                        ? pp::DIAG_STYLE_NARRATED
+                                        : pp::DIAG_STYLE_VCC;
+            if (job->diagnostic_style == pp::DIAG_STYLE_VCC && strcmp(f, "vcc"))
                 job->bad_value_option = a;
             continue;
         }

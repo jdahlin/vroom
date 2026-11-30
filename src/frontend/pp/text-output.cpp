@@ -3,29 +3,32 @@
 #include "pp-internal.h"
 #include <ctype.h>
 
+namespace pp
+{
+
 /* ---------------- -E text ---------------- */
 
 /* the -E buffer of this thread's last pp, kept for the next one (no unmap, no page faults) */
-_Thread_local char *pp_output_spare;
-_Thread_local size_t pp_output_spare_capacity;
+_Thread_local char *output_spare;
+_Thread_local size_t output_spare_capacity;
 
-VPRIV void pp_output_reserve(pp *p, size_t n)
+VPRIV void output_reserve(pp::Context *p, size_t n)
 {
     size_t nc;
     char *np;
 
     if (likely(p->output_length + n <= p->output_capacity))
         return;
-    if (!p->output && pp_output_spare && pp_output_spare_capacity >= n) {
-        p->output = pp_output_spare,
-        p->output_capacity = pp_output_spare_capacity;
-        pp_output_spare = nullptr, pp_output_spare_capacity = 0;
+    if (!p->output && pp::output_spare && pp::output_spare_capacity >= n) {
+        p->output = pp::output_spare,
+        p->output_capacity = pp::output_spare_capacity;
+        pp::output_spare = nullptr, pp::output_spare_capacity = 0;
         return;
     }
     nc = p->output_capacity ? p->output_capacity * 2 : 1u << 24;
     while (nc < p->output_length + n)
         nc *= 2;
-    np = static_cast<char *>(pp_address_space_reserve(nc));
+    np = static_cast<char *>(pp::address_space_reserve(nc));
     if (p->output) {
         memcpy(np, p->output, p->output_length);
         munmap(p->output, p->output_capacity);
@@ -34,8 +37,8 @@ VPRIV void pp_output_reserve(pp *p, size_t n)
     p->output_capacity = nc;
 }
 /* an identifier's \\u/\\U escapes as UTF-8, in place (never longer), as clang -E */
-static __attribute__((noinline, cold)) size_t
-pp_identifier_ucn_to_utf8(char *s, size_t n)
+static __attribute__((noinline, cold)) size_t identifier_ucn_to_utf8(char *s,
+                                                                     size_t n)
 {
     size_t o = 0;
 
@@ -75,59 +78,61 @@ pp_identifier_ucn_to_utf8(char *s, size_t n)
     }
     return o;
 }
-VPRIV void pp_output_newline(pp *p)
+VPRIV void output_newline(pp::Context *p)
 {
     if (unlikely(p->recording.on) &&
         !p->recording.levels[p->recording.level_count - 1].text_started)
-        pp_header_cache_text_start(p, 1);
-    pp_output_append_character(p, '\n');
+        pp::header_cache_text_start(p, 1);
+    pp::output_append_character(p, '\n');
 }
 
 /* clang's WriteLineInfo: "# N "file" flags" on a line of its own */
 static __attribute__((cold, noinline)) void
-pp_line_marker_write(pp *p, uint32_t line, const char *extra)
+line_marker_write(pp::Context *p, uint32_t line, const char *extra)
 {
     char b[16];
     int n = snprintf(b, sizeof(b), "# %u \"", line);
 
     if (p->output_column || p->directive_on_line)
-        pp_output_newline(p);
+        pp::output_newline(p);
     for (int i = 0; i < n; i++)
-        pp_output_append_character(p, b[i]);
+        pp::output_append_character(p, b[i]);
     for (uint32_t i = 0; i < p->marker_file_name_length;
          i++) { /* llvm's write_escaped */
         unsigned char c = static_cast<unsigned char>(p->marker_file_name[i]);
 
         if (c == '\\' || c == '"')
-            pp_output_append_character(p, '\\'),
-                pp_output_append_character(p, static_cast<char>(c));
+            pp::output_append_character(p, '\\'),
+                pp::output_append_character(p, static_cast<char>(c));
         else if (c == '\t')
-            pp_output_append_character(p, '\\'),
-                pp_output_append_character(p, 't');
+            pp::output_append_character(p, '\\'),
+                pp::output_append_character(p, 't');
         else if (c == '\n')
-            pp_output_append_character(p, '\\'),
-                pp_output_append_character(p, 'n');
+            pp::output_append_character(p, '\\'),
+                pp::output_append_character(p, 'n');
         else if (c < 32 || c > 126) {
-            pp_output_append_character(p, '\\');
-            pp_output_append_character(p, static_cast<char>('0' + (c >> 6)));
-            pp_output_append_character(p,
-                                       static_cast<char>('0' + (c >> 3 & 7)));
-            pp_output_append_character(p, static_cast<char>('0' + (c & 7)));
+            pp::output_append_character(p, '\\');
+            pp::output_append_character(p, static_cast<char>('0' + (c >> 6)));
+            pp::output_append_character(p,
+                                        static_cast<char>('0' + (c >> 3 & 7)));
+            pp::output_append_character(p, static_cast<char>('0' + (c & 7)));
         } else
-            pp_output_append_character(p, static_cast<char>(c));
+            pp::output_append_character(p, static_cast<char>(c));
     }
-    pp_output_append_character(p, '"');
+    pp::output_append_character(p, '"');
     while (*extra)
-        pp_output_append_character(p, *extra++);
+        pp::output_append_character(p, *extra++);
     if (p->marker_is_system)
-        pp_output_append_character(p, ' '), pp_output_append_character(p, '3');
+        pp::output_append_character(p, ' '),
+            pp::output_append_character(p, '3');
     if (p->marker_is_system == 2)
-        pp_output_append_character(p, ' '), pp_output_append_character(p, '4');
-    pp_output_newline(p);
+        pp::output_append_character(p, ' '),
+            pp::output_append_character(p, '4');
+    pp::output_newline(p);
     p->output_column = 0, p->directive_on_line = 0;
 }
 
-static void pp_line_marker_file_set(pp *p, const char *name, uint8_t sys)
+static void line_marker_file_set(pp::Context *p, const char *name, uint8_t sys)
 {
     p->marker_file_name = name;
     p->marker_file_name_length = static_cast<uint32_t>(strlen(name));
@@ -136,7 +141,7 @@ static void pp_line_marker_file_set(pp *p, const char *name, uint8_t sys)
 
 /* the predefined macros before the command line: clang's <built-in> has a
  * line for each, and the command line's marker is 3 lines after (1 with -undef) */
-VPRIV void pp_line_marker_builtin_count(pp *p)
+VPRIV void line_marker_builtin_count(pp::Context *p)
 {
     uint32_t n = 0;
 
@@ -146,10 +151,10 @@ VPRIV void pp_line_marker_builtin_count(pp *p)
         const uintptr_t *pg = p->macro_directory[d];
 
         for (uint32_t k = 0; pg && k < PP_MACRO_PAGE_SIZE; k++) {
-            const pp_macro *m = reinterpret_cast<const pp_macro *>(
+            const pp::Macro *m = reinterpret_cast<const pp::Macro *>(
                 pg[k] & ~static_cast<uintptr_t>(1));
 
-            n += m && m->kind != PP_MACRO_BUILTIN;
+            n += m && m->kind != pp::PP_MACRO_BUILTIN;
         }
     }
     p->marker_predefine_count = n + 1;
@@ -157,17 +162,17 @@ VPRIV void pp_line_marker_builtin_count(pp *p)
 
 /* <built-in>'s command line, after the predefined macros */
 static __attribute__((cold, noinline)) void
-pp_line_marker_builtin_block_write(pp *p)
+line_marker_builtin_block_write(pp::Context *p)
 {
-    pp_line_marker_builtin_count(p);
+    pp::line_marker_builtin_count(p);
     p->marker_builtin_printed = 1;
-    pp_output_line_move(
+    pp::output_line_move(
         p, p->marker_predefine_count - 1 + (p->options->markers == 2 ? 1 : 3),
         false);
-    pp_line_marker_file_set(p, "<command line>", 0);
-    pp_line_marker_write(p, 1, " 1");
-    pp_line_marker_file_set(p, "<built-in>", 0);
-    pp_line_marker_write(p, 1, " 2");
+    pp::line_marker_file_set(p, "<command line>", 0);
+    pp::line_marker_write(p, 1, " 1");
+    pp::line_marker_file_set(p, "<built-in>", 0);
+    pp::line_marker_write(p, 1, " 2");
     p->output_line = 1;
     p->marker_builtin_line =
         1; /* <built-in>'s line where -imacros/-include start */
@@ -176,30 +181,30 @@ pp_line_marker_builtin_block_write(pp *p)
 }
 
 /* a file entered: its marker (after the #include's line was moved to) */
-VPRIV void pp_line_marker_file_enter(pp *p, const pp_file_entry *e)
+VPRIV void line_marker_file_enter(pp::Context *p, const pp::FileEntry *e)
 {
-    pp_line_marker_file_set(p, e->spelled_path, e->is_system);
+    pp::line_marker_file_set(p, e->spelled_path, e->is_system);
     p->output_line = 1;
-    pp_line_marker_write(p, 1, " 1");
+    pp::line_marker_write(p, 1, " 1");
 }
 
 /* #line N ["file"] / # N "file": clang's FileChanged(RenameFile) */
-VPRIV void pp_line_marker_file_rename(pp *p, const char *name, uint32_t nlen,
-                                      uint32_t line)
+VPRIV void line_marker_file_rename(pp::Context *p, const char *name,
+                                   uint32_t nlen, uint32_t line)
 {
     if (name)
         p->marker_file_name = name, p->marker_file_name_length = nlen;
     p->output_line = line;
-    pp_line_marker_write(p, line, "");
+    pp::line_marker_write(p, line, "");
 }
 
 /* clang's PrintPPOutputPPCallbacks::MoveToLine (-P: MinimizeWhitespace off) */
-VPRIV bool pp_output_line_move(pp *p, uint32_t line, bool req)
+VPRIV bool output_line_move(pp::Context *p, uint32_t line, bool req)
 {
     bool nl = false;
 
     if ((req && p->output_column) || p->directive_on_line) {
-        pp_output_newline(p);
+        pp::output_newline(p);
         nl = true;
         p->output_line++;
         p->output_column = 0, p->directive_on_line = 0;
@@ -209,14 +214,14 @@ VPRIV bool pp_output_line_move(pp *p, uint32_t line, bool req)
     else if (unlikely(p->markers_on)) {
         if (line - p->output_line <= 8)
             for (uint32_t i = p->output_line; i < line; i++)
-                pp_output_newline(p);
+                pp::output_newline(p);
         else
-            pp_line_marker_write(p, line, "");
+            pp::line_marker_write(p, line, "");
         nl = true;
     } else if (!nl && line - p->output_line == 1)
-        pp_output_newline(p), nl = true;
+        pp::output_newline(p), nl = true;
     else if (!nl && p->output_column)
-        pp_output_newline(p), nl = true;
+        pp::output_newline(p), nl = true;
     if (nl)
         p->output_column = 0, p->directive_on_line = 0;
     p->output_line = line;
@@ -225,46 +230,47 @@ VPRIV bool pp_output_line_move(pp *p, uint32_t line, bool req)
 
 /* FileChanged: entering a file from an #include in `from` moves to its line,
  * leaving it puts the output on the line after (clang's IncludeLoc) */
-VPRIV void pp_output_file_change(pp *p, const pp_context *from, int enter)
+VPRIV void output_file_change(pp::Context *p, const pp::pp_context *from,
+                              int enter)
 {
     uint32_t l = 1;
 
     if (!p->output_text_mode)
         return;
     if (unlikely(p->markers_on)) {
-        const pp_file_entry *e;
+        const pp::FileEntry *e;
 
         if (from && from->lex_file == &p->builtin_file) {
             if (!p->marker_builtin_printed)
-                pp_line_marker_builtin_block_write(p);
+                pp::line_marker_builtin_block_write(p);
             /* clang's <built-in> after the command line: a line per -include, 2 per -imacros */
-            l = pp_location_line(p,
-                                 from->location +
-                                     from->lexed_tokens[from->index - 1].off) -
+            l = pp::location_line(p,
+                                  from->location +
+                                      from->lexed_tokens[from->index - 1].off) -
                 p->marker_builtin_line + 1 + !enter;
             if (enter)
-                pp_output_line_move(p, l, false);
+                pp::output_line_move(p, l, false);
             if (!enter) {
-                pp_line_marker_file_set(p, "<built-in>", 0);
+                pp::line_marker_file_set(p, "<built-in>", 0);
                 p->output_line = l;
-                pp_line_marker_write(p, l, " 2");
+                pp::line_marker_write(p, l, " 2");
             }
             return; /* enter: the -include line is the current one */
         }
         if (!enter && !p->marker_builtin_printed)
-            pp_line_marker_builtin_block_write(p); /* <built-in> ends */
-        if (from && from->type == PP_CONTEXT_FILE && from->index)
-            l = pp_location_line(
+            pp::line_marker_builtin_block_write(p); /* <built-in> ends */
+        if (from && from->type == pp::PP_CONTEXT_FILE && from->index)
+            l = pp::location_line(
                 p, from->location + from->lexed_tokens[from->index - 1].off);
         if (enter) {
-            pp_output_line_move(p, l, false);
+            pp::output_line_move(p, l, false);
             return; /* the marker when the file is known (pp_line_marker_file_enter) */
         }
         e = &p->files[from->file_index];
-        pp_line_marker_file_set(p, e->spelled_path, e->is_system);
+        pp::line_marker_file_set(p, e->spelled_path, e->is_system);
         if (from->index) {
             uint32_t pl;
-            const char *pn = pp_location_presumed_name(
+            const char *pn = pp::location_presumed_name(
                 p, from->file_index,
                 from->location + from->lexed_tokens[from->index - 1].off, &pl);
 
@@ -273,31 +279,32 @@ VPRIV void pp_output_file_change(pp *p, const pp_context *from, int enter)
             l++;
         }
         p->output_line = l;
-        pp_line_marker_write(p, l, " 2");
+        pp::line_marker_write(p, l, " 2");
         return;
     }
-    if (from && from->type == PP_CONTEXT_FILE && from->index)
-        l = pp_location_line(p, from->location +
-                                    from->lexed_tokens[from->index - 1].off);
+    if (from && from->type == pp::PP_CONTEXT_FILE && from->index)
+        l = pp::location_line(p, from->location +
+                                     from->lexed_tokens[from->index - 1].off);
     else if (enter)
         return;
     if (enter) {
         if (from->lex_file != &p->builtin_file || from->index)
-            pp_output_line_move(p, l, false);
+            pp::output_line_move(p, l, false);
         p->output_line = 1;
     } else {
         p->output_line =
-            from && from->type == PP_CONTEXT_FILE && from->index ? l + 1 : 1;
+            from && from->type == pp::PP_CONTEXT_FILE && from->index ? l + 1
+                                                                     : 1;
     }
     if (p->output_column || p->directive_on_line) { /* startNewLineIfNeeded */
-        pp_output_newline(p);
+        pp::output_newline(p);
         p->output_column = 0, p->directive_on_line = 0;
     }
 }
 
 /* -C: the start of the line after s (past a directive's tokens): a block
  * comment that starts on the line continues it */
-VPRIV const char *pp_comment_line_end(const char *s)
+VPRIV const char *comment_line_end(const char *s)
 {
     for (;;) {
         if (*s == '\n')
@@ -323,8 +330,8 @@ VPRIV const char *pp_comment_line_end(const char *s)
 }
 
 /* -C: a comment token [s, e) of file context c, printed as clang does */
-static void pp_comment_print(pp *p, const pp_context *c, const char *s,
-                             const char *e)
+static void comment_print(pp::Context *p, const pp::pp_context *c,
+                          const char *s, const char *e)
 {
     const char *b = s;
     bool sol, space;
@@ -340,23 +347,23 @@ static void pp_comment_print(pp *p, const pp_context *c, const char *s,
          s - col >= c->source && s[-static_cast<ptrdiff_t>(col)] != '\n'; col++)
         ;
     if (sol || p->directive_on_line) {
-        uint32_t line = pp_location_line(
+        uint32_t line = pp::location_line(
             p, c->location + static_cast<uint32_t>(s - c->source));
 
-        if (pp_output_line_move(p, line, p->directive_on_line) ||
+        if (pp::output_line_move(p, line, p->directive_on_line) ||
             (sol && line == 1)) {
-            pp_output_reserve(p, col);
+            pp::output_reserve(p, col);
             for (; col > 1; col--)
                 p->output[p->output_length++] = ' ';
         } else if (space) {
-            pp_output_append_character(p, ' ');
+            pp::output_append_character(p, ' ');
         }
     } else if (space ||
                (p->output_column && p->previous_kind == lex::LEX_TOKEN_SLASH &&
                 p->previous_end != s)) {
-        pp_output_append_character(p, ' ');
+        pp::output_append_character(p, ' ');
     }
-    pp_output_append(p, s, static_cast<size_t>(e - s));
+    pp::output_append(p, s, static_cast<size_t>(e - s));
     for (const char *q = s; q < e; q++)
         p->output_line += *q == '\n';
     p->output_column = 1, p->line_start_name_active = 0;
@@ -364,7 +371,7 @@ static void pp_comment_print(pp *p, const pp_context *c, const char *s,
 }
 
 /* -C: print the comments of file context c from its position up to upto */
-VPRIV void pp_comments_flush(pp *p, pp_context *c, const char *upto)
+VPRIV void comments_flush(pp::Context *p, pp::pp_context *c, const char *upto)
 {
     const char *s = p->files[c->file_index].comment_position;
 
@@ -381,7 +388,7 @@ VPRIV void pp_comments_flush(pp *p, pp_context *c, const char *upto)
                 e++;
             if (e >= upto)
                 break;
-            pp_comment_print(p, c, s, e + 2);
+            pp::comment_print(p, c, s, e + 2);
             s = e + 2;
         } else if (s[0] == '/' && s[1] == '/') {
             const char *e = s;
@@ -393,7 +400,7 @@ VPRIV void pp_comments_flush(pp *p, pp_context *c, const char *upto)
                 e = upto;
             while (e > s && (e[-1] == '\r'))
                 e--;
-            pp_comment_print(p, c, s, e);
+            pp::comment_print(p, c, s, e);
             s = e;
         } else if (*s == '"' || *s == '\'') {
             char q = *s++;
@@ -409,11 +416,11 @@ VPRIV void pp_comments_flush(pp *p, pp_context *c, const char *upto)
 }
 
 /* -C: the file context's comments up to the end of token rp are dropped (macro arguments) */
-VPRIV void pp_comments_skip_to(pp *p, const ptok *rp)
+VPRIV void comments_skip_to(pp::Context *p, const pp::ptok *rp)
 {
-    pp_context *fc = &p->contexts[p->context_depth - 1];
+    pp::pp_context *fc = &p->contexts[p->context_depth - 1];
 
-    if (fc->type == PP_CONTEXT_FILE && rp->s >= fc->source &&
+    if (fc->type == pp::PP_CONTEXT_FILE && rp->s >= fc->source &&
         rp->s < fc->source + fc->lex_file->size &&
         p->files[fc->file_index].comment_position &&
         p->files[fc->file_index].comment_position < rp->s)
@@ -421,7 +428,8 @@ VPRIV void pp_comments_skip_to(pp *p, const ptok *rp)
 }
 
 /* clang's TokenConcatenation::AvoidConcat: would prev followed by t, unspaced, lex differently? */
-static bool pp_output_avoids_concatenation(const pp *p, const ptok *t, char fc)
+static bool output_avoids_concatenation(const pp::Context *p, const pp::ptok *t,
+                                        char fc)
 {
     switch (p->previous_kind) {
     case lex::LEX_TOKEN_AMPERSAND:
@@ -457,7 +465,7 @@ static bool pp_output_avoids_concatenation(const pp *p, const ptok *t, char fc)
                 t->kind == lex::LEX_TOKEN_STRING) &&
                p->previous_is_wide_prefix;
     case lex::LEX_TOKEN_NUMBER:
-        return pp_character_is_identifier(static_cast<unsigned char>(fc)) ||
+        return pp::character_is_identifier(static_cast<unsigned char>(fc)) ||
                fc == '.' || fc == '+' || fc == '-' || fc == '\\';
     case lex::LEX_TOKEN_PERIOD:
         return (fc == '.' && p->previous_after_period) ||
@@ -488,8 +496,8 @@ static bool pp_output_avoids_concatenation(const pp *p, const ptok *t, char fc)
 }
 
 /* the expansion column of t (1-based, bytes) */
-VPRIV __attribute__((noinline)) unsigned pp_token_column(const pp *p,
-                                                         uint32_t loc)
+VPRIV __attribute__((noinline)) unsigned token_column(const pp::Context *p,
+                                                      uint32_t loc)
 {
     const char *s, *b;
 
@@ -527,7 +535,7 @@ VPRIV __attribute__((noinline)) unsigned pp_token_column(const pp *p,
  * or not plain string literals (printed as it is).
  */
 static __attribute__((noinline, cold)) size_t
-pp_pragma_message_render(const char *s, size_t n, char *out, size_t cap)
+pragma_message_render(const char *s, size_t n, char *out, size_t cap)
 {
     const char *e = s + n, *kind;
     size_t o;
@@ -695,24 +703,24 @@ pp_pragma_message_render(const char *s, size_t n, char *out, size_t cap)
 }
 
 /* the token as clang -E -P prints it */
-static inline void pp_token_render(pp *p, const ptok *t)
+static inline void token_render(pp::Context *p, const pp::ptok *t)
 {
-    bool sol = t->kind == PP_TOKEN_KIND_DIRECTIVE_LINE ||
+    bool sol = t->kind == pp::PP_TOKEN_KIND_DIRECTIVE_LINE ||
                (t->flags & lex::LEX_TOKEN_FLAG_LINE_START);
     size_t l;
     const char *sp;
     char fc;
 
     if (unlikely(p->output_text_mode > 1) &&
-        t->kind != PP_TOKEN_KIND_DIRECTIVE_LINE) {
-        pp_context *fc2 = &p->contexts[p->context_depth - 1];
+        t->kind != pp::PP_TOKEN_KIND_DIRECTIVE_LINE) {
+        pp::pp_context *fc2 = &p->contexts[p->context_depth - 1];
 
-        if (fc2->type == PP_CONTEXT_FILE &&
-            !(t->flags & PP_TOKEN_FLAG_FROM_MACRO) &&
+        if (fc2->type == pp::PP_CONTEXT_FILE &&
+            !(t->flags & pp::PP_TOKEN_FLAG_FROM_MACRO) &&
             p->files[fc2->file_index].comment_position &&
             t->s >= p->files[fc2->file_index].comment_position &&
             t->s < fc2->source + fc2->lex_file->size) {
-            pp_comments_flush(p, fc2, t->s);
+            pp::comments_flush(p, fc2, t->s);
             p->files[fc2->file_index].comment_position = t->s + t->len;
         }
         p->comment_starts_line =
@@ -723,15 +731,15 @@ static inline void pp_token_render(pp *p, const ptok *t)
         if (!sol)
             PP_HEADER_CACHE_REGION_REJECT(
                 p); /* its separator depends on what was printed before */
-        pp_header_cache_text_start(p, sol);
+        pp::header_cache_text_start(p, sol);
     }
-    if (t->kind == PP_TOKEN_KIND_DIRECTIVE_LINE && t->id) {
+    if (t->kind == pp::PP_TOKEN_KIND_DIRECTIVE_LINE && t->id) {
         /* an assembler line passed through: tokens, so indented as clang does */
-        unsigned c = pp_token_column(p, t->loc);
+        unsigned c = pp::token_column(p, t->loc);
 
-        pp_output_line_move(p, pp_location_line(p, t->loc),
-                            p->directive_on_line);
-        pp_output_reserve(p, t->len + c + 2);
+        pp::output_line_move(p, pp::location_line(p, t->loc),
+                             p->directive_on_line);
+        pp::output_reserve(p, t->len + c + 2);
         if (!p->output_column)
             for (p->output[p->output_length++] = ' '; c > 2; c--)
                 p->output[p->output_length++] = ' ';
@@ -744,20 +752,20 @@ static inline void pp_token_render(pp *p, const ptok *t)
         p->previous_kind = lex::LEX_TOKEN_EOF, p->previous_end = nullptr;
         return;
     }
-    if (t->kind == PP_TOKEN_KIND_DIRECTIVE_LINE) {
-        uint32_t line = pp_location_line(p, t->loc);
+    if (t->kind == pp::PP_TOKEN_KIND_DIRECTIVE_LINE) {
+        uint32_t line = pp::location_line(p, t->loc);
 
         /* clang prints "assume_nonnull end" at the line of what it printed last */
         if (t->len == 31 &&
             !memcmp(t->s, "pragma clang assume_nonnull end", 31))
             line = p->output_line;
-        pp_output_line_move(p, line, true);
-        pp_output_reserve(p, 4 * t->len + 32);
+        pp::output_line_move(p, line, true);
+        pp::output_reserve(p, 4 * t->len + 32);
         p->output[p->output_length++] = '#';
         size_t mn = t->len > 8 && memchr(t->s, '"', t->len)
-                        ? pp_pragma_message_render(t->s, t->len,
-                                                   p->output + p->output_length,
-                                                   4 * t->len + 30)
+                        ? pp::pragma_message_render(
+                              t->s, t->len, p->output + p->output_length,
+                              4 * t->len + 30)
                         : 0;
 
         if (mn) {
@@ -774,69 +782,69 @@ static inline void pp_token_render(pp *p, const ptok *t)
     fc = t->s[0]; /* a token never starts with a splice */
     if (unlikely(p->embed_space_pending) && !p->directive_on_line) {
         /* after #embed's data clang prints the next token after one space, on the same line */
-        p->embed_space_pending = (t->flags & PP_TOKEN_FLAG_EMBED_END) != 0;
+        p->embed_space_pending = (t->flags & pp::PP_TOKEN_FLAG_EMBED_END) != 0;
         if (p->embed_tail !=
             1) /* after the bytes one space, after suffix()/if_empty() none */
-            pp_output_append_character(p, ' ');
+            pp::output_append_character(p, ' ');
         if (p->embed_tail)
             p->embed_tail--;
         goto spaced;
     }
-    p->embed_space_pending = (t->flags & PP_TOKEN_FLAG_EMBED_END) != 0;
+    p->embed_space_pending = (t->flags & pp::PP_TOKEN_FLAG_EMBED_END) != 0;
     if (sol || p->directive_on_line) {
         /* HandleWhitespaceBeforeTok: indented to its column if it starts a new line */
         uint32_t loc =
             p->line_start_name_active ? p->line_start_location
-            : p->contexts[p->context_depth - 1].type != PP_CONTEXT_FILE
+            : p->contexts[p->context_depth - 1].type != pp::PP_CONTEXT_FILE
                 ? p->expansion_location
                 : t->loc;
-        uint32_t line = pp_location_line(p, loc);
-        unsigned c = pp_token_column(p, loc);
+        uint32_t line = pp::location_line(p, loc);
+        unsigned c = pp::token_column(p, loc);
         /* clang's leading space: not the line break before a token in column 1 */
         bool space = (t->flags & lex::LEX_TOKEN_FLAG_SPACE_BEFORE) &&
                      (p->line_start_name_active || c > 1) &&
                      p->previous_end != t->s;
 
-        if (pp_output_line_move(p, line, p->directive_on_line) ||
+        if (pp::output_line_move(p, line, p->directive_on_line) ||
             (sol && line == 1)) {
             if (c == 1 && space)
                 c = 2; /* after an empty expansion in column 1 */
-            pp_output_reserve(p, c + 1);
+            pp::output_reserve(p, c + 1);
             if (c <= 1 && t->kind == lex::LEX_TOKEN_HASH)
                 p->output[p->output_length++] = ' ';
             for (; c > 1; c--)
                 p->output[p->output_length++] = ' ';
         } else if (space || (p->output_column && p->previous_end != t->s &&
                              p->previous_kind != lex::LEX_TOKEN_EOF &&
-                             pp_output_avoids_concatenation(p, t, fc))) {
-            pp_output_append_character(p, ' ');
+                             pp::output_avoids_concatenation(p, t, fc))) {
+            pp::output_append_character(p, ' ');
         }
     } else if (((t->flags & lex::LEX_TOKEN_FLAG_SPACE_BEFORE) &&
                 p->previous_end != t->s) ||
                (p->output_column && p->previous_end != t->s &&
                 p->previous_kind != lex::LEX_TOKEN_EOF &&
-                pp_output_avoids_concatenation(p, t, fc))) {
-        pp_output_append_character(p, ' ');
+                pp::output_avoids_concatenation(p, t, fc))) {
+        pp::output_append_character(p, ' ');
     }
 spaced:
-    pp_output_reserve(p, t->len);
-    sp = pp_token_spell(t, p->output + p->output_length, &l);
+    pp::output_reserve(p, t->len);
+    sp = pp::token_spell(t, p->output + p->output_length, &l);
     if (sp != p->output + p->output_length)
         memcpy(p->output + p->output_length, sp, l);
     if (t->kind == lex::LEX_TOKEN_IDENTIFIER && !p->options->asm_mode &&
         unlikely(memchr(p->output + p->output_length, '\\', l) != nullptr))
-        l = pp_identifier_ucn_to_utf8(p->output + p->output_length, l);
+        l = pp::identifier_ucn_to_utf8(p->output + p->output_length, l);
     if (unlikely(t->ctr) && p->recording.on)
         for (uint16_t r = t->ctr; r;
              r = p->recording.counter_provenance[r].next_run) {
-            const pp_header_cache_counter_provenance *c =
+            const pp::HeaderCacheCounterProvenance *c =
                 &p->recording.counter_provenance[r];
 
             if (p->recording.counter_position_count <
                 PP_HEADER_CACHE_COUNTER_PROVENANCE_MAX)
                 p->recording
                     .counter_positions[p->recording.counter_position_count++] =
-                    VCC_LITERAL(pp_header_cache_counter_position,
+                    VCC_LITERAL(pp::HeaderCacheCounterPosition,
                                 p->output_length + c->offset, c->length,
                                 c->value);
             else
@@ -853,37 +861,39 @@ spaced:
     p->output_column++;
 }
 
-int pp_text_render(pp *p, const char **out, size_t *len)
+int text_render(pp::Context *p, const char **out, size_t *len)
 {
-    ptok t;
+    pp::ptok t;
 
-    pp_header_cache_mode_set(p, 1);
+    pp::header_cache_mode_set(p, 1);
     p->output_text_mode = p->options->comments ? 2 : 1; /* 2: -C */
     p->output_line = 1;
     if (unlikely(p->options->markers)) {
         p->markers_on = 1;
-        pp_line_marker_file_set(p, p->files[0].spelled_path,
-                                p->files[0].is_system);
-        pp_line_marker_write(p, 1, "");
-        pp_line_marker_file_set(p, "<built-in>", 0);
-        pp_line_marker_write(p, 1, " 1");
+        pp::line_marker_file_set(p, p->files[0].spelled_path,
+                                 p->files[0].is_system);
+        pp::line_marker_write(p, 1, "");
+        pp::line_marker_file_set(p, "<built-in>", 0);
+        pp::line_marker_write(p, 1, " 1");
         p->marker_is_system = 1;
-        pp_line_marker_write(p, 1, "");
+        pp::line_marker_write(p, 1, "");
     }
     if (p->options->asm_mode)
         p->header_cache_on = 0; /* cached text is C-spaced */
     for (;;) {
-        pp_token_next_resetting_temporary(p, &t);
+        pp::token_next_resetting_temporary(p, &t);
         if (unlikely(p->options->dump_defines) && !p->define_events_printed)
-            pp_macro_define_events_flush(
+            pp::macro_define_events_flush(
                 p); /* the predefined macros before the first token */
         if (t.kind == lex::LEX_TOKEN_EOF)
             break;
-        pp_token_render(p, &t);
+        pp::token_render(p, &t);
     }
-    pp_output_append_character(
+    pp::output_append_character(
         p, '\n'); /* clang ends with a newline, also after an empty line */
     *out = p->output ? p->output : "";
     *len = p->output_length;
     return p->error_count;
 }
+
+} // namespace pp

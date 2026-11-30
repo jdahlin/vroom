@@ -27,16 +27,16 @@ cc_literal_integer_type(cc *c, uint64_t v, int l, bool u, bool dec)
                                    : cc_type_basic(AST_TYPE_UNSIGNED_LONG_LONG);
 }
 
-static uint32_t cc_literal_number_parse_text(cc *c, const ptok *t,
+static uint32_t cc_literal_number_parse_text(cc *c, const pp::ptok *t,
                                              const char *s, size_t n);
 
 /* a constant; the GNU suffix i (or j) makes it imaginary: 0 + v i */
 static __attribute__((noinline)) uint32_t
-cc_literal_number_parse_slow(cc *c, const ptok *t)
+cc_literal_number_parse_slow(cc *c, const pp::ptok *t)
 {
     char tmp[t->len + 1];
     size_t n;
-    const char *s = pp_token_spell(t, tmp, &n);
+    const char *s = pp::token_spell(t, tmp, &n);
 
     for (size_t k = n; k > 0 && strchr("fFlLuUiIjJ", s[k - 1]); k--) {
         if (strchr("iIjJ", s[k - 1])) {
@@ -56,14 +56,14 @@ cc_literal_number_parse_slow(cc *c, const ptok *t)
 
 /* -Wliteral-range: a constant that rounds to infinity, or to zero although a digit is not 0 */
 static __attribute__((noinline, cold)) void
-cc_literal_range_warn(cc *c, const ptok *t, const char *s, size_t k,
+cc_literal_range_warn(cc *c, const pp::ptok *t, const char *s, size_t k,
                       ast_qualified_type ty, bool big)
 {
     bool hex = k > 1 && s[0] == '0' && (s[1] | 32) == 'x';
     int kd = AST_TYPE_KIND(c, ty);
     bool q = cc_type_is_float128(c, ty);
     const char *lim;
-    diag_record *d;
+    pp::diag_record *d;
 
     if (!big) {
         size_t i = hex ? 2 : 0;
@@ -91,24 +91,24 @@ cc_literal_range_warn(cc *c, const ptok *t, const char *s, size_t k,
         lim);
     if (!d)
         return;
-    diag_record_label_add(c->p, d, t->loc, pp_token_end_find(c->p, t->loc),
-                          nullptr);
+    pp::diag_record_label_add(c->p, d, t->loc, pp::token_end_find(c->p, t->loc),
+                              nullptr);
     if (kd == AST_TYPE_LONG_DOUBLE &&
         !q) { /* a constant binary128 holds: written for Arm Linux */
         u128 v = vsoftfloat_parse(s, k);
         unsigned ex = static_cast<unsigned>(v >> 112) & 0x7fff;
 
         if (ex != 0x7fff && v << 1)
-            diag_record_help_set(c->p, d,
-                                 "'long double' is 'double' on Apple; on Arm "
-                                 "Linux it has 128 bits, %s",
-                                 big ? "up to 1.19E+4932"
-                                     : "down to 6.48E-4966");
+            pp::diag_record_help_set(
+                c->p, d,
+                "'long double' is 'double' on Apple; on Arm "
+                "Linux it has 128 bits, %s",
+                big ? "up to 1.19E+4932" : "down to 6.48E-4966");
     }
-    diag_record_emit(c->p, d);
+    pp::diag_record_emit(c->p, d);
 }
 
-static uint32_t cc_literal_number_parse_text(cc *c, const ptok *t,
+static uint32_t cc_literal_number_parse_text(cc *c, const pp::ptok *t,
                                              const char *s, size_t n)
 {
     size_t i = 0;
@@ -273,7 +273,7 @@ static uint32_t cc_literal_number_parse_text(cc *c, const ptok *t,
 }
 
 /* the common case: a clean decimal or hex integer with an optional u/l suffix */
-CC_PRIVATE uint32_t cc_literal_number_parse(cc *c, const ptok *t)
+CC_PRIVATE uint32_t cc_literal_number_parse(cc *c, const pp::ptok *t)
 {
     const unsigned char *s = reinterpret_cast<const unsigned char *>(t->s),
                         *e = s + t->len;
@@ -338,7 +338,7 @@ CC_PRIVATE uint32_t cc_literal_number_parse(cc *c, const ptok *t)
 
 /* one (possibly multi-byte UTF-8) escape or character of a literal */
 static uint32_t cc_literal_character_parse(cc *c, const char **ps,
-                                           const char *e, const ptok *t,
+                                           const char *e, const pp::ptok *t,
                                            int kind, bool *wide_ok)
 {
     const unsigned char *s = reinterpret_cast<const unsigned char *>(*ps);
@@ -425,7 +425,7 @@ static uint32_t cc_literal_character_parse(cc *c, const char **ps,
             uint32_t loc = t->loc;
 
             if (!(t->flags &
-                  (lex::LEX_TOKEN_FLAG_SPLICED | PP_TOKEN_FLAG_FROM_MACRO)))
+                  (lex::LEX_TOKEN_FLAG_SPLICED | pp::PP_TOKEN_FLAG_FROM_MACRO)))
                 loc +=
                     static_cast<uint32_t>(*ps - (e + 1 - t->len)) +
                     (t->kind == lex::LEX_TOKEN_UTF8_CHARACTER && t->s[0] == '\''
@@ -459,7 +459,7 @@ static uint32_t cc_literal_character_parse(cc *c, const char **ps,
 
             /* Spliced or expanded spelling has no direct byte offset in the source. */
             if (!(t->flags &
-                  (lex::LEX_TOKEN_FLAG_SPLICED | PP_TOKEN_FLAG_FROM_MACRO)))
+                  (lex::LEX_TOKEN_FLAG_SPLICED | pp::PP_TOKEN_FLAG_FROM_MACRO)))
                 loc += static_cast<uint32_t>(*ps - t->s);
             cc_report_warning(c, "unknown-escape-sequence", true, nullptr, loc,
                               nullptr, 0, nullptr, 0,
@@ -524,17 +524,18 @@ CC_PRIVATE uint32_t cc_literal_string_parse(cc *c)
     uint32_t loc = tok(c)->loc;
     int kind = lex::LEX_TOKEN_STRING;
     size_t count = 0, cap = 8;
-    ptok local[8], *tokens = local;
+    pp::ptok local[8], *tokens = local;
 
     /* The final prefix applies to every token, even a narrow escape before
 	 * the prefixed token. Save the complete run before decoding; pp's
 	 * temporary spellings must survive advancing beyond its token window. */
-    pp_temporary_hold(c->p, 1);
+    pp::temporary_hold(c->p, 1);
     while (cc_token_kind_is_string(tok(c)->kind)) {
-        ptok *t = tok(c);
+        pp::ptok *t = tok(c);
         if (count == cap) {
             cap *= 2;
-            ptok *more = static_cast<ptok *>(malloc(cap * sizeof(*more)));
+            pp::ptok *more =
+                static_cast<pp::ptok *>(malloc(cap * sizeof(*more)));
             if (!more)
                 cc_report_fatal(c, loc, "out of memory");
             memcpy(more, tokens, count * sizeof(*more));
@@ -555,7 +556,7 @@ CC_PRIVATE uint32_t cc_literal_string_parse(cc *c)
     }
     uint32_t r = cc_literal_string_build(c, vspan(tokens, count), loc);
 
-    pp_temporary_hold(c->p, 0);
+    pp::temporary_hold(c->p, 0);
     if (tokens != local)
         free(tokens);
     return r;
@@ -564,7 +565,7 @@ CC_PRIVATE uint32_t cc_literal_string_parse(cc *c)
 /* the string literal of these pieces, concatenated (the last prefix the kind of every piece): a
    STRING node, an lvalue of its array type; a raw piece (R"delim(...)delim") is taken as written */
 CC_PRIVATE uint32_t cc_literal_string_build(cc *c,
-                                            vspan_range<const ptok> tokens,
+                                            vspan_range<const pp::ptok> tokens,
                                             uint32_t loc)
 {
     int kind = lex::LEX_TOKEN_STRING;
@@ -576,14 +577,14 @@ CC_PRIVATE uint32_t cc_literal_string_build(cc *c,
     int esz = cc_literal_element_size(kind, c->o->short_wchar);
     char *buf = c->hp; /* decoding does not fetch tokens or allocate AST data */
     for (auto &token : tokens) {
-        const ptok *t = &token;
+        const pp::ptok *t = &token;
         char *tmp = nullptr;
         size_t sl = t->len;
         const char *s = t->s, *e;
 
         if (unlikely(t->flags & lex::LEX_TOKEN_FLAG_SPLICED))
-            s = pp_token_spell(t, tmp = static_cast<char *>(malloc(t->len + 1)),
-                               &sl);
+            s = pp::token_spell(
+                t, tmp = static_cast<char *>(malloc(t->len + 1)), &sl);
         e = s + sl - 1;
         /* each source byte gives at most 4 bytes */
         if (unlikely(buf + n + sl * 4 + 16 > c->hend)) {
@@ -729,12 +730,12 @@ CC_PRIVATE uint32_t cc_literal_string_build(cc *c,
 }
 
 /* a character literal's value and type (*ty), from its token (C's, C++'s) */
-CC_PRIVATE i128 cc_literal_character_value(cc *c, const ptok *t,
+CC_PRIVATE i128 cc_literal_character_value(cc *c, const pp::ptok *t,
                                            ast_qualified_type *out_ty)
 {
     char tmp[t->len + 1];
     size_t sl;
-    const char *s = pp_token_spell(t, tmp, &sl), *e = s + sl - 1;
+    const char *s = pp::token_spell(t, tmp, &sl), *e = s + sl - 1;
     int kind = t->kind;
     i128 v = 0;
     int nch = 0;
@@ -820,7 +821,7 @@ CC_PRIVATE i128 cc_literal_character_value(cc *c, const ptok *t,
 
 CC_PRIVATE uint32_t cc_literal_character_build(cc *c)
 {
-    ptok *t = tok(c);
+    pp::ptok *t = tok(c);
     ast_qualified_type ty;
     i128 v = cc_literal_character_value(c, t, &ty);
     uint32_t loc = t->loc; /* (t is the next token after next()) */

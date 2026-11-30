@@ -8,24 +8,28 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-static void diag_narrated_place_say(pp *p, vbuffer *b, const char *what,
-                                    uint32_t loc)
+namespace pp
+{
+
+static void diag_narrated_place_say(pp::Context *p, vbuffer *b,
+                                    const char *what, uint32_t loc)
 {
     const char *name;
     uint32_t nl, line, col;
 
-    if (diag_location_presumed(p, loc, &name, &nl, &line, &col))
+    if (pp::diag_location_presumed(p, loc, &name, &nl, &line, &col))
         vbuffer_format_append(b, "%s line %u, column %u", what, line, col);
 }
 
-VPRIV void diag_narrated_record_render(pp *p, vbuffer *b, const diag_record *d)
+VPRIV void diag_narrated_record_render(pp::Context *p, vbuffer *b,
+                                       const pp::diag_record *d)
 {
-    const pp_file_entry *e;
+    const pp::FileEntry *e;
 
-    if (diag_head_render(p, b, d, &e)) {
+    if (pp::diag_head_render(p, b, d, &e)) {
         const char *s = e->lex_file->src;
-        uint32_t ls = lstart(s, d->loc - e->location_base),
-                 le = lend(s, e->lex_file->size, ls);
+        uint32_t ls = pp::lstart(s, d->loc - e->location_base),
+                 le = pp::lend(s, e->lex_file->size, ls);
 
         vbuffer_format_append(b, "  the source line is: ");
         while (ls < le && (s[ls] == ' ' || s[ls] == '\t'))
@@ -47,7 +51,7 @@ VPRIV void diag_narrated_record_render(pp *p, vbuffer *b, const diag_record *d)
         }
     }
     for (uint32_t i = 0; i < d->nfix; i++) {
-        const diag_record_fixit *f = &d->fix[i];
+        const pp::diag_record_fixit *f = &d->fix[i];
 
         vbuffer_string_append(b, "  fix: ");
         if (f->b == f->e)
@@ -65,7 +69,9 @@ VPRIV void diag_narrated_record_render(pp *p, vbuffer *b, const diag_record *d)
 
 /* the pending record (and its notes) to the error stream */
 
-VPRIV void diag_narrated_render(pp *p, vbuffer *b, diag_record *d)
+VPRIV void diag_narrated_render(pp::Context *p, vbuffer *b, pp::diag_record *d)
 {
-    diag_narrated_record_render(p, b, d);
+    pp::diag_narrated_record_render(p, b, d);
 }
+
+} // namespace pp

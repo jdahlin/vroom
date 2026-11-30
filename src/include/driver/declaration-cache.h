@@ -27,7 +27,7 @@ struct DeclarationCacheState {
     uint64_t position; /* where the next region must start */
     uint32_t events;   /* events consumed */
     uint32_t location_base;    /* location base of the chain's first region */
-    pp_topev open_event;       /* a region started, not ended */
+    pp::Topev open_event;      /* a region started, not ended */
     bool is_open, dead, stale; /* stale: a restore is pending */
 };
 
@@ -39,7 +39,7 @@ void declaration_cache_kill(cc *c);
 void declaration_cache_statistics_format(char *buf, size_t n);
 /* frontend/c/token.cpp: the next token, pragmas applied */
 } // namespace driver
-void cc_token_fetch_out_of_line(cc *c, ptok *t);
+void cc_token_fetch_out_of_line(cc *c, pp::ptok *t);
 namespace driver
 {
 
@@ -51,7 +51,7 @@ static inline void declaration_cache_boundary(cc *c)
 
     if (likely(!d || d->dead))
         return;
-    if (pp_top_events(c->p, &n) && n == d->events && !d->stale)
+    if (pp::top_events(c->p, &n) && n == d->events && !d->stale)
         return;
     driver::declaration_cache_boundary_slow(c);
 }

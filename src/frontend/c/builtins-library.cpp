@@ -107,7 +107,7 @@ CC_PRIVATE uint32_t cc_builtin_fp_sign_build(cc *c, const char *name,
     }
     if (extended)
         return 0;
-    if (!CC_X86_64(c) && c->o->target != PP_LINUX_AARCH64)
+    if (!CC_X86_64(c) && c->o->target != pp::PP_LINUX_AARCH64)
         return 0;
     if (CC_X86_64(c)
             ? !x86_feature_has(cc_x86_features_get(c, c->fn),
@@ -168,7 +168,8 @@ CC_PRIVATE uint32_t cc_builtin_fast_math_build(cc *c, const char *name,
                                                const cc_id_list *args,
                                                uint32_t loc)
 {
-    if (!c->o->fast_math || (!CC_X86_64(c) && c->o->target != PP_LINUX_AARCH64))
+    if (!c->o->fast_math ||
+        (!CC_X86_64(c) && c->o->target != pp::PP_LINUX_AARCH64))
         return 0;
     bool power = len == 3 && !memcmp(name, "pow", 3);
     bool root = (len == 4 && !memcmp(name, "sqrt", 4)) ||

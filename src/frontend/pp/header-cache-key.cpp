@@ -2,9 +2,12 @@
 #include "pp-internal.h"
 
 #define PP_HEADER_CACHE_KEY_TABLE_BITS 16
-static _Atomic(pp_header_cache_key *)
-    pp_header_cache_key_table[1u << PP_HEADER_CACHE_KEY_TABLE_BITS];
-size_t pp_header_cache_memory_limit;
+
+namespace pp
+{
+static _Atomic(pp::HeaderCacheKey *)
+    header_cache_key_table[1u << PP_HEADER_CACHE_KEY_TABLE_BITS];
+size_t header_cache_memory_limit;
 
 /*
  * Signatures.  The base signature is every option that decides what a
@@ -16,37 +19,37 @@ size_t pp_header_cache_memory_limit;
  * same directories.  (kbuild adds -I for each source directory at the end:
  * that does not split the cache.)
  */
-static pthread_mutex_t pp_signature_mutex = PTHREAD_MUTEX_INITIALIZER;
-static char *pp_signature_strings[1 << 16];
-static size_t pp_signature_lengths[1 << 16];
-static uint32_t pp_signature_count;
+static pthread_mutex_t signature_mutex = PTHREAD_MUTEX_INITIALIZER;
+static char *signature_strings[1 << 16];
+static size_t signature_lengths[1 << 16];
+static uint32_t signature_count;
 
-static uint32_t pp_header_cache_signature_intern(char *b, size_t n)
+static uint32_t header_cache_signature_intern(char *b, size_t n)
 {
     uint32_t r = PP_HEADER_CACHE_NONE;
 
-    pthread_mutex_lock(&pp_signature_mutex);
-    for (uint32_t i = 0; i < pp_signature_count; i++)
-        if (pp_signature_lengths[i] == n &&
-            !memcmp(pp_signature_strings[i], b, n)) {
+    pthread_mutex_lock(&pp::signature_mutex);
+    for (uint32_t i = 0; i < pp::signature_count; i++)
+        if (pp::signature_lengths[i] == n &&
+            !memcmp(pp::signature_strings[i], b, n)) {
             r = i;
             break;
         }
-    if (r == PP_HEADER_CACHE_NONE && pp_signature_count < (1 << 16)) {
+    if (r == PP_HEADER_CACHE_NONE && pp::signature_count < (1 << 16)) {
         char *c = static_cast<char *>(malloc(n ? n : 1));
 
         memcpy(c, b, n);
-        pp_signature_strings[pp_signature_count] = c;
-        pp_signature_lengths[pp_signature_count] = n;
-        r = pp_signature_count++;
+        pp::signature_strings[pp::signature_count] = c;
+        pp::signature_lengths[pp::signature_count] = n;
+        r = pp::signature_count++;
     }
-    pthread_mutex_unlock(&pp_signature_mutex);
+    pthread_mutex_unlock(&pp::signature_mutex);
     return r;
 }
 
 /* base signature into *sig, prefix ids into psig[0..ndirs]; false if too long */
-VPRIV bool pp_header_cache_signatures_get(const pp_opts *o, uint32_t *sig,
-                                          uint32_t *psig)
+VPRIV bool header_cache_signatures_get(const pp::Opts *o, uint32_t *sig,
+                                       uint32_t *psig)
 {
     char *b = static_cast<char *>(malloc(1 << 17));
     size_t n = 0;
@@ -77,26 +80,25 @@ VPRIV bool pp_header_cache_signatures_get(const pp_opts *o, uint32_t *sig,
     SIGS(o->cwd);
     SIGS(o->prefix_from);
     SIGS(o->prefix_to);
-    *sig = pp_header_cache_signature_intern(b, n);
+    *sig = pp::header_cache_signature_intern(b, n);
     n = 0;
-    psig[0] = pp_header_cache_signature_intern(b, 0);
+    psig[0] = pp::header_cache_signature_intern(b, 0);
     for (int i = 0; i < o->ndirs && ok; i++) {
         /* each directory with whether it is a quote-only and a system directory */
         b[n++] = static_cast<char>('0' + (i < o->nquote) +
                                    2 * (o->nsys1 && i >= o->nsys1 - 1));
         SIGS(o->dirs[i]);
-        psig[i + 1] = pp_header_cache_signature_intern(b, n);
+        psig[i + 1] = pp::header_cache_signature_intern(b, n);
     }
 #undef SIGS
     free(b);
     return ok && *sig != PP_HEADER_CACHE_NONE;
 }
 
-VPRIV pp_header_cache_key *pp_header_cache_key_get(uint32_t sig,
-                                                   const lex::File *f,
-                                                   int32_t sdir, uint32_t nfile,
-                                                   const char *spath,
-                                                   uint8_t sys, bool make)
+VPRIV pp::HeaderCacheKey *header_cache_key_get(uint32_t sig, const lex::File *f,
+                                               int32_t sdir, uint32_t nfile,
+                                               const char *spath, uint8_t sys,
+                                               bool make)
 {
     size_t sl = strlen(spath);
     uint64_t h = (static_cast<uint64_t>(reinterpret_cast<uintptr_t>(f)) *
@@ -104,7 +106,7 @@ VPRIV pp_header_cache_key *pp_header_cache_key_get(uint32_t sig,
                  (static_cast<uint64_t>(sig) << 40 |
                   static_cast<uint64_t>(static_cast<uint32_t>(sdir)) << 16 |
                   static_cast<uint64_t>(sys) << 15 | nfile);
-    pp_header_cache_key *mine = nullptr;
+    pp::HeaderCacheKey *mine = nullptr;
 
     h = (h ^ vintern_hash(spath, sl)) * 0xff51afd7ed558ccdull;
     h ^= h >> 29;
@@ -113,18 +115,18 @@ VPRIV pp_header_cache_key *pp_header_cache_key_get(uint32_t sig,
                   k = 0;
          k < (1u << PP_HEADER_CACHE_KEY_TABLE_BITS);
          i = (i + 1) & ((1u << PP_HEADER_CACHE_KEY_TABLE_BITS) - 1), k++) {
-        pp_header_cache_key *e = atomic_load_explicit(
-            &pp_header_cache_key_table[i], memory_order_acquire);
+        pp::HeaderCacheKey *e = atomic_load_explicit(
+            &pp::header_cache_key_table[i], memory_order_acquire);
 
         if (!e) {
             if (!make)
                 return nullptr;
             if (!mine) {
-                char *sp = static_cast<char *>(pp_shared_allocate(sl + 1));
+                char *sp = static_cast<char *>(pp::shared_allocate(sl + 1));
 
                 memcpy(sp, spath, sl + 1);
-                mine = static_cast<pp_header_cache_key *>(
-                    pp_shared_allocate(sizeof(*mine)));
+                mine = static_cast<pp::HeaderCacheKey *>(
+                    pp::shared_allocate(sizeof(*mine)));
                 mine->hash = h;
                 mine->f = f;
                 mine->spath = sp;
@@ -134,7 +136,7 @@ VPRIV pp_header_cache_key *pp_header_cache_key_get(uint32_t sig,
                 mine->is_system = sys;
             }
             if (atomic_compare_exchange_strong_explicit(
-                    &pp_header_cache_key_table[i], &e, mine,
+                    &pp::header_cache_key_table[i], &e, mine,
                     memory_order_acq_rel, memory_order_acquire))
                 return mine;
         }
@@ -146,7 +148,7 @@ VPRIV pp_header_cache_key *pp_header_cache_key_get(uint32_t sig,
     return nullptr;
 }
 
-VPRIV int pp_once_file_find(const pp *p, const lex::File *f)
+VPRIV int once_file_find(const pp::Context *p, const lex::File *f)
 {
     /* the same file by any path (symlink, hard link, a/../a): clang's FileEntry */
     for (uint32_t i = 0; i < p->once_file_count; i++)
@@ -157,7 +159,7 @@ VPRIV int pp_once_file_find(const pp *p, const lex::File *f)
     return -1;
 }
 
-VPRIV void pp_once_file_add(pp *p, const lex::File *f)
+VPRIV void once_file_add(pp::Context *p, const lex::File *f)
 {
     if (p->once_file_count == p->once_file_capacity) {
         const lex::File **n = static_cast<const lex::File **>(varena_alloc(
@@ -169,3 +171,5 @@ VPRIV void pp_once_file_add(pp *p, const lex::File *f)
     }
     p->once_files[p->once_file_count++] = f;
 }
+
+} // namespace pp

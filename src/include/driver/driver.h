@@ -19,7 +19,10 @@ namespace driver
 {
 
 } // namespace driver
-struct diag_sink; /* diag/: the engine a compile reports through */
+namespace pp
+{
+struct diag_sink;
+} // namespace pp
 namespace driver
 {
 
@@ -36,7 +39,7 @@ struct Environment {
         *cwd; /* relative paths are relative to this (NULL: process cwd) */
     int outfd, errfd; /* output without -o; diagnostics */
     char **envp; /* the client's environment (vccd); NULL: this process's */
-    diag_sink
+    pp::diag_sink
         *diagnostic_sink; /* vccd: the build's diagnostics store (NULL: none) */
     int error_is_terminal; /* errfd is a capture of a terminal's diagnostics (vccd): colors as for it */
     int infd; /* the input `-` is read from (0: this process's stdin) */

@@ -37,24 +37,26 @@ static void cc_statement_assignment_condition_warn(cc *c, uint32_t e)
           (AST_NODE_FLAG_PARENTHESIZED | AST_NODE_FLAG_FROM_MACRO |
            AST_NODE_FLAG_ERROR))) {
         uint32_t op = AST_NODE(e)->loc;
-        diag_span r[2] = {cc_node_range(c, AST_NODE(e)->a),
-                          cc_node_range(c, AST_NODE(e)->b)};
-        diag_span all = {r[0].b, r[1].e};
-        diag_fixit p2[2] = {{all.b, all.b, "(", DIAG_APPLICABILITY_MAYBE},
-                            {all.e, all.e, ")", DIAG_APPLICABILITY_MAYBE}};
-        diag_fixit eq = {op, op + 1, "==", DIAG_APPLICABILITY_MAYBE};
+        pp::diag_span r[2] = {cc_node_range(c, AST_NODE(e)->a),
+                              cc_node_range(c, AST_NODE(e)->b)};
+        pp::diag_span all = {r[0].b, r[1].e};
+        pp::diag_fixit p2[2] = {
+            {all.b, all.b, "(", pp::DIAG_APPLICABILITY_MAYBE},
+            {all.e, all.e, ")", pp::DIAG_APPLICABILITY_MAYBE}};
+        pp::diag_fixit eq = {op, op + 1, "==", pp::DIAG_APPLICABILITY_MAYBE};
 
         if (cc_report_warning(c, "parentheses", true, cc_warning_group_all, op,
                               &all, 1, nullptr, 0,
                               "using the result of an assignment as a "
                               "condition without parentheses")) {
-            diag_info d1 = {"note", op, nullptr, 0, p2, 2, nullptr, 0},
-                      d2 = {"note", op, nullptr, 0, &eq, 1, nullptr, 0};
+            pp::diag_info d1 = {"note", op, nullptr, 0, p2, 2, nullptr, 0},
+                          d2 = {"note", op, nullptr, 0, &eq, 1, nullptr, 0};
 
-            diag_report_extended(c->p, &d1,
-                                 "place parentheses around the assignment to "
-                                 "silence this warning");
-            diag_report_extended(
+            pp::diag_report_extended(
+                c->p, &d1,
+                "place parentheses around the assignment to "
+                "silence this warning");
+            pp::diag_report_extended(
                 c->p, &d2,
                 "use '==' to turn this assignment into an equality comparison");
         }
@@ -165,7 +167,7 @@ static void cc_statement_switch_enum_warn(cc *c, ast_qualified_type et,
     if (nmiss > 3)
         snprintf(b + k, sizeof(b) - k, ", and %u more", nmiss - 3);
     {
-        diag_span r = cc_node_range(c, cnd);
+        pp::diag_span r = cc_node_range(c, cnd);
 
         cc_report_warning(c, "switch", true, cc_warning_group_all, r.b, nullptr,
                           0, nullptr, 0,
@@ -342,7 +344,7 @@ CC_PRIVATE bool cc_token_at_asm(cc *c)
    an expression, so a valid statement costs a lookup */
 static bool cc_statement_keyword_typo(cc *c, bool decls)
 {
-    ptok *t = tok(c);
+    pp::ptok *t = tok(c);
     uint32_t kw;
     int k;
 
@@ -374,10 +376,10 @@ static bool cc_statement_keyword_typo(cc *c, bool decls)
 static __attribute__((cold, noinline)) bool
 cc_statement_undeclared_type_declaration(cc *c, cc_id_list *items)
 {
-    const ptok *t = tok(c);
+    const pp::ptok *t = tok(c);
     int i = 1, k;
 
-    if (cc_symbol_lookup(c, t->id) || (t->flags & PP_TOKEN_FLAG_FROM_MACRO))
+    if (cc_symbol_lookup(c, t->id) || (t->flags & pp::PP_TOKEN_FLAG_FROM_MACRO))
         return false;
     if (cc_token_peek(c, 1)->kind == lex::LEX_TOKEN_STAR) {
         if (!cc_library_header(c, t->id))
@@ -427,7 +429,7 @@ static void cc_compound_statement_item_parse(cc *c, uint32_t loc,
         *sedone = items->n;
     }
     if (cc_token_is(c, lex::LEX_TOKEN_EOF)) {
-        report(c, "error", pp_main_file_end(c->p), nullptr, 0, nullptr, 0,
+        report(c, "error", pp::main_file_end(c->p), nullptr, 0, nullptr, 0,
                "expected '}'");
         cc_report_note(c, loc, "to match this '{'");
         longjmp(c->bail, 1);
@@ -636,7 +638,7 @@ static void cc_statement_case_constant(cc *c, i128 *value)
 
 static uint32_t cc_labeled_statement_head_parse(cc *c)
 {
-    ptok *t = tok(c);
+    pp::ptok *t = tok(c);
     uint32_t loc = t->loc;
     int kw = cc_token_keyword(t);
 
@@ -779,7 +781,7 @@ static uint32_t cc_labeled_statement_parse(cc *c, bool sed)
 
 CC_PRIVATE uint32_t cc_statement_parse(cc *c)
 {
-    ptok *t = tok(c);
+    pp::ptok *t = tok(c);
     uint32_t loc = t->loc;
     int kw = cc_token_keyword(t);
     bool sed =
@@ -844,7 +846,7 @@ CC_PRIVATE uint32_t cc_statement_parse(cc *c)
             if (c->o->std != 89)
                 cc_scope_close(c);
             n = cc_statement_new(c, AST_NODE_IF, loc, cnd, th, el);
-            c->span[n] = VCC_LITERAL(diag_span, loc, rp);
+            c->span[n] = VCC_LITERAL(pp::diag_span, loc, rp);
             return n;
         }
     }
@@ -971,7 +973,7 @@ CC_PRIVATE uint32_t cc_statement_parse(cc *c)
         cnd = cc_node_rvalue(c, cnd);
         cc_token_expect_close(c, lex::LEX_TOKEN_RIGHT_PAREN, open, cnd);
         if (!cc_type_is_integer(c, AST_NODE(cnd)->ty)) {
-            diag_span r = cc_node_range(c, cnd);
+            pp::diag_span r = cc_node_range(c, cnd);
 
             report(
                 c, "error", loc, &r, 1, nullptr, 0,
@@ -998,7 +1000,7 @@ CC_PRIVATE uint32_t cc_statement_parse(cc *c)
                     for (uint32_t i = c->case_base; i < c->ncase && !hit; i++)
                         hit = cv.i >= c->cases[i].lo && cv.i <= c->cases[i].hi;
                     if (!hit) {
-                        diag_span r = cc_node_range(c, cnd);
+                        pp::diag_span r = cc_node_range(c, cnd);
 
                         if (cc_type_is_signed(c, AST_NODE(cnd)->ty))
                             report(c, "warning", r.b, nullptr, 0, nullptr, 0,
@@ -1065,7 +1067,7 @@ CC_PRIVATE uint32_t cc_statement_parse(cc *c)
             else if (!cc_type_is_void(c, rt) &&
                      cc_type_is_void(c, AST_NODE(e)->ty) &&
                      !(AST_NODE(e)->flags & AST_NODE_FLAG_ERROR)) {
-                diag_span r = cc_node_range(c, e);
+                pp::diag_span r = cc_node_range(c, e);
                 char f[256];
 
                 snprintf(f, sizeof f, "%s",
@@ -1077,7 +1079,7 @@ CC_PRIVATE uint32_t cc_statement_parse(cc *c)
             } else if (cc_type_is_void(c, rt) &&
                        !cc_type_is_void(c, AST_NODE(e)->ty) && c->fn &&
                        !(AST_NODE(e)->flags & AST_NODE_FLAG_ERROR)) {
-                diag_span r = cc_node_range(c, e);
+                pp::diag_span r = cc_node_range(c, e);
 
                 cc_report_flag_error(
                     c, "return-mismatch", return_group, loc, &r, 1,

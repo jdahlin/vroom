@@ -45,19 +45,19 @@ __attribute__((format(printf, 3, 4))) VPRIV void
 codegen_diagnostic_report(codegen_context *e, uint32_t loc, const char *fmt,
                           ...)
 {
-    diag_report_site_pc = __builtin_return_address(0);
+    pp::diag_report_site_pc = __builtin_return_address(0);
     va_list ap;
 
     VLOCK(e->unit->diagnostic_mutex);
     va_start(ap, fmt);
-    diag_report_va(e->compile_context->p, loc, "note", fmt, ap);
+    pp::diag_report_va(e->compile_context->p, loc, "note", fmt, ap);
     va_end(ap);
 }
 
 __attribute__((format(printf, 3, 4))) VPRIV void
 codegen_error_report(codegen_context *e, uint32_t loc, const char *fmt, ...)
 {
-    diag_report_site_pc = __builtin_return_address(0);
+    pp::diag_report_site_pc = __builtin_return_address(0);
     va_list ap;
 
     if (e->vir_try) { /* the VIR walker: the function falls back (codegen/vir/) */
@@ -68,7 +68,7 @@ codegen_error_report(codegen_context *e, uint32_t loc, const char *fmt, ...)
     {
         VLOCK(e->unit->diagnostic_mutex);
         va_start(ap, fmt);
-        diag_report_va(e->compile_context->p, loc, "error", fmt, ap);
+        pp::diag_report_va(e->compile_context->p, loc, "error", fmt, ap);
         va_end(ap);
     }
     e->unit->errors++;
@@ -77,7 +77,7 @@ codegen_error_report(codegen_context *e, uint32_t loc, const char *fmt, ...)
 __attribute__((format(printf, 3, 4), noreturn)) VPRIV void
 codegen_fatal_report(codegen_context *e, uint32_t loc, const char *fmt, ...)
 {
-    diag_report_site_pc = __builtin_return_address(0);
+    pp::diag_report_site_pc = __builtin_return_address(0);
     va_list ap;
 
     if (e->vir_try) { /* the VIR walker: no diagnostic, the function falls back (codegen/vir/) */
@@ -88,7 +88,7 @@ codegen_fatal_report(codegen_context *e, uint32_t loc, const char *fmt, ...)
     { /* (the lock is dropped before the longjmp: cleanups do not run on it) */
         VLOCK(e->unit->diagnostic_mutex);
         va_start(ap, fmt);
-        diag_report_va(e->compile_context->p, loc, "error", fmt, ap);
+        pp::diag_report_va(e->compile_context->p, loc, "error", fmt, ap);
         va_end(ap);
     }
     e->unit->errors++;
@@ -376,7 +376,7 @@ codegen_assembler_error_report(cc *c, const char *fmt, ...)
     va_list ap;
 
     va_start(ap, fmt);
-    diag_report_va(c->p, 0, "error", fmt, ap);
+    pp::diag_report_va(c->p, 0, "error", fmt, ap);
     va_end(ap);
 }
 

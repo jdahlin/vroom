@@ -61,10 +61,10 @@ CC_PRIVATE bool cc_lazy_body_eligible(cc *c, uint32_t s, const cc_declarator *d)
     if (c->lz_on || c->ntk != 1)
         return false; /* (lookahead past the '{': never at a definition) */
     /* (#pragma pack: cc_lazy_body_parse gives the body the value in force here, cc_lazy_function.pack) */
-    return !pp_location_is_in_main_file(c->p, d->loc);
+    return !pp::location_is_in_main_file(c->p, d->loc);
 }
 
-CC_PRIVATE void cc_lazy_body_token_append(cc *c, const ptok *t)
+CC_PRIVATE void cc_lazy_body_token_append(cc *c, const pp::ptok *t)
 {
     cc_lazy_token *z = &c->lzt[c->nlzt++];
 
@@ -109,13 +109,13 @@ CC_PRIVATE void cc_lazy_body_capture(cc *c, uint32_t s, const cc_declarator *d)
 {
     uint32_t i = c->nlzf++, depth = 0;
     cc_lazy_function *L = &c->lzf[i];
-    ptok t;
+    pp::ptok t;
     bool eof = false;
 
     *L = VCC_LITERAL(cc_lazy_function, s, c->nlzt, 0, c->nsym, d->name, d->loc,
                      d->psyms, d->npsyms, d->plb, d->ple, 0, 0, {0},
                      c->npack ? c->pack[c->npack - 1] : 0);
-    if (pp_lazy_body_skip(c->p, &c->tk[0], &L->z)) {
+    if (pp::lazy_body_skip(c->p, &c->tk[0], &L->z)) {
         /* replayed from the header cache: the entry has the tokens, nothing passes through */
         L->hc = 1;
         c->syms[s].flags |= AST_SYMBOL_FLAG_DEFINED | AST_SYMBOL_FLAG_LAZY;
@@ -135,7 +135,7 @@ CC_PRIVATE void cc_lazy_body_capture(cc *c, uint32_t s, const cc_declarator *d)
     cc_lazy_body_token_append(c, &c->tk[0]); /* '{' */
     depth = 1;
     for (;;) {
-        pp_token_next(
+        pp::token_next(
             c->p,
             &t); /* raw: #pragma comes along as PP_TOKEN_KIND_DIRECTIVE_LINE, applied when parsed */
         if (t.kind == lex::LEX_TOKEN_EOF) {
@@ -170,7 +170,7 @@ CC_PRIVATE void cc_lazy_body_capture(cc *c, uint32_t s, const cc_declarator *d)
 static void cc_lazy_body_parse(cc *c, uint32_t i)
 {
     cc_lazy_function *L = &c->lzf[i];
-    ptok tk[4];
+    pp::ptok tk[4];
     int ntk = c->ntk, npack = c->npack;
     uint32_t pack0 = c->pack[0];
     uint64_t packid0 = c->packid[0];

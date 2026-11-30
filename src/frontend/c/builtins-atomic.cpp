@@ -95,8 +95,8 @@ CC_PRIVATE uint32_t cc_builtin_atomic_build(cc *c, const cc_builtin *b,
     cc_builtin_arguments_parse(c, &args);
     if (b->sig[0] == 's' && (b->id == CC_BUILTIN_ATOMIC_FETCH_NAND ||
                              b->id == CC_BUILTIN_ATOMIC_NAND_FETCH)) {
-        diag_span r = {loc,
-                       pp_token_end_find(c->p, loc)}; /* the builtin's name */
+        pp::diag_span r = {
+            loc, pp::token_end_find(c->p, loc)}; /* the builtin's name */
 
         cc_report_warning(
             c, "sync-fetch-and-nand-semantics-changed", true, nullptr,
@@ -159,7 +159,7 @@ CC_PRIVATE uint32_t cc_builtin_atomic_apply(cc *c, const cc_builtin *b,
     }
     pt = AST_NODE(args.v[0])->ty;
     if (!cc_type_is_pointer(c, pt)) {
-        diag_span r = cc_node_range(c, args.v[0]);
+        pp::diag_span r = cc_node_range(c, args.v[0]);
 
         report(c, "error", loc, &r, 1, nullptr, 0,
                "address argument to atomic builtin must be a pointer ('%s' "
@@ -414,7 +414,7 @@ CC_PRIVATE uint32_t cc_builtin_atomic_lock_free_apply(cc *c,
     args.n = 0;
     cc_id_list_append(c, &args, size);
     cc_id_list_append(c, &args, pointer);
-    if (c->o->target == PP_LINUX_AARCH64 || CC_X86_64(c))
+    if (c->o->target == pp::PP_LINUX_AARCH64 || CC_X86_64(c))
         return cc_atomic_wide_lock_free_runtime_build(c, &args, loc);
     return cc_builtin_node_new(c, CC_BUILTIN_ATOMIC_LOCK_FREE,
                                cc_type_basic(AST_TYPE_BOOL), loc, &args);

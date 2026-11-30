@@ -44,7 +44,8 @@ CC_PRIVATE void *cc_heap_allocate(cc *c, size_t n)
 
 /* ---------------- driver ---------------- */
 
-CC_PRIVATE void cc_translation_unit_init(cc *c, pp *p, const cc_options *o)
+CC_PRIVATE void cc_translation_unit_init(cc *c, pp::Context *p,
+                                         const cc_options *o)
 {
     memset(c, 0, sizeof(*c));
     c->ptr_lo = 1;
@@ -86,7 +87,7 @@ CC_PRIVATE void cc_translation_unit_init(cc *c, pp *p, const cc_options *o)
         &cc_regions[15], static_cast<size_t>(1) << 32, "cc.heap"));
     c->ptrc = static_cast<uint32_t *>(vjob_region_acquire(
         &cc_regions[16], static_cast<size_t>(1) << 30, "cc.ptrc"));
-    c->span = static_cast<diag_span *>(vjob_region_acquire(
+    c->span = static_cast<pp::diag_span *>(vjob_region_acquire(
         &cc_regions[17], static_cast<size_t>(1) << 31, "cc.span"));
     c->lzt = static_cast<cc_lazy_token *>(vjob_region_acquire(
         &cc_regions[18], static_cast<size_t>(1) << 32, "cc.lzt"));
@@ -124,12 +125,12 @@ CC_PRIVATE void cc_translation_unit_init(cc *c, pp *p, const cc_options *o)
                    .align = cc_basic_types[k].align,
                    .size = cc_basic_types[k].size};
 
-        if (k == AST_TYPE_LONG_DOUBLE && o->target == PP_DARWIN)
+        if (k == AST_TYPE_LONG_DOUBLE && o->target == pp::PP_DARWIN)
             t.size = 8, t.align = 8;
         if (k == AST_TYPE_LONG_DOUBLE && PP_IS_WASM(o->target))
             t.align = 8; /* emscripten: binary128, 8-byte aligned */
         if ((k == AST_TYPE_LONG || k == AST_TYPE_UNSIGNED_LONG) &&
-            (o->target == PP_WASM32 || o->target == PP_WIN64))
+            (o->target == pp::PP_WASM32 || o->target == pp::PP_WIN64))
             t.size = 4, t.align = 4; /* ILP32, LLP64 */
         c->ty[k] = t;
         c->ty[k].canon = static_cast<uint32_t>(k);
@@ -145,14 +146,14 @@ CC_PRIVATE void cc_translation_unit_init(cc *c, pp *p, const cc_options *o)
             c->tyhash[i] = static_cast<uint32_t>(k);
     }
     c->t_size = cc_type_basic(
-        o->target == PP_WIN64
+        o->target == pp::PP_WIN64
             ? AST_TYPE_UNSIGNED_LONG_LONG
             : AST_TYPE_UNSIGNED_LONG); /* LLP64: unsigned long long */
-    c->t_ptrdiff = cc_type_basic(o->target == PP_WIN64 ? AST_TYPE_LONG_LONG
-                                                       : AST_TYPE_LONG);
-    c->t_wchar = o->short_wchar || o->target == PP_WIN64
+    c->t_ptrdiff = cc_type_basic(o->target == pp::PP_WIN64 ? AST_TYPE_LONG_LONG
+                                                           : AST_TYPE_LONG);
+    c->t_wchar = o->short_wchar || o->target == pp::PP_WIN64
                      ? cc_type_basic(AST_TYPE_UNSIGNED_SHORT)
-                 : o->target != PP_LINUX_AARCH64
+                 : o->target != pp::PP_LINUX_AARCH64
                      ? cc_type_basic(AST_TYPE_INT)
                      : cc_type_basic(AST_TYPE_UNSIGNED_INT);
     c->t_char16 = cc_type_basic(AST_TYPE_UNSIGNED_SHORT);
@@ -175,13 +176,13 @@ CC_PRIVATE void cc_translation_unit_init(cc *c, pp *p, const cc_options *o)
         uint32_t s;
         ast_qualified_type vl;
 
-        if (o->target == PP_DARWIN || o->target == PP_WIN64) {
+        if (o->target == pp::PP_DARWIN || o->target == pp::PP_WIN64) {
             vl = cc_type_pointer(
                 c, cc_type_basic(
                        AST_TYPE_CHAR)); /* Windows x64: the Microsoft va_list */
         } else if (PP_IS_WASM(o->target)) {
             vl = cc_type_pointer(c, cc_type_basic(AST_TYPE_VOID));
-        } else if (o->target == PP_LINUX_X86_64) {
+        } else if (o->target == pp::PP_LINUX_X86_64) {
             /* System V: struct __va_list_tag { unsigned gp_offset, fp_offset; void *overflow_arg_area,
 			   *reg_save_area; } __builtin_va_list[1] */
             uint32_t ti = cc_tag_new(
@@ -230,7 +231,7 @@ CC_PRIVATE void cc_translation_unit_init(cc *c, pp *p, const cc_options *o)
             vl, 0);
         cc_symbol_bind(c, s);
         if (o->target ==
-            PP_WIN64) { /* clang: the Microsoft va_list on every x86-64 OS (Linux: ms_valist_typedef) */
+            pp::PP_WIN64) { /* clang: the Microsoft va_list on every x86-64 OS (Linux: ms_valist_typedef) */
             s = cc_symbol_new(
                 c, AST_SYMBOL_TYPEDEF,
                 vintern_copy(
@@ -250,7 +251,7 @@ CC_PRIVATE void cc_translation_unit_init(cc *c, pp *p, const cc_options *o)
         cc_symbol_bind(c, s);
         /* Clang exposes these builtin types even without +sve: libc uses them
 		   in declarations. They are distinct sizeless types, not fixed vectors. */
-        if (o->target == PP_LINUX_AARCH64 || o->target == PP_DARWIN) {
+        if (o->target == pp::PP_LINUX_AARCH64 || o->target == pp::PP_DARWIN) {
             static const char *const names[] = {
                 "__SVInt8_t",    "__SVInt16_t",   "__SVInt32_t",
                 "__SVInt64_t",   "__SVUint8_t",   "__SVUint16_t",
@@ -351,7 +352,7 @@ static void cc_tables_init(void)
 
 /* a translation unit's tables for a front end that builds the AST itself
    (frontend/c/ast-builder.cpp): no tokens, no parse */
-CC_PRIVATE cc *cc_translation_unit_open(pp *p, const cc_options *o)
+CC_PRIVATE cc *cc_translation_unit_open(pp::Context *p, const cc_options *o)
 {
     static pthread_once_t once = PTHREAD_ONCE_INIT;
     cc *c = static_cast<cc *>(malloc(sizeof(cc)));
@@ -371,7 +372,7 @@ CC_PRIVATE void cc_translation_unit_close(cc *c)
     free(c);
 }
 
-int cc_translation_unit_run(pp *p, const cc_options *o)
+int cc_translation_unit_run(pp::Context *p, const cc_options *o)
 {
     static pthread_once_t once = PTHREAD_ONCE_INIT;
     cc *c = static_cast<cc *>(malloc(sizeof(cc)));
@@ -429,7 +430,7 @@ int cc_translation_unit_run(pp *p, const cc_options *o)
     cc_report_delayed_bug_check(c);
     if (o->dump_layouts && !c->errors)
         cc_layout_check(c);
-    if (o->emit && !c->errors && !pp_error_count(p))
+    if (o->emit && !c->errors && !pp::error_count(p))
         c->errors += codegen_unit_emit(c, o);
     if (unlikely(c->field_uses))
         cc_field_uses_finish(c);

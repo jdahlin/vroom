@@ -63,7 +63,7 @@ VPRIV bool codegen_debug_location_get(codegen_context *e, uint32_t loc,
                                   line, col))
             return false;
         len = static_cast<uint32_t>(strlen(name));
-    } else if (!pp_location_describe(c->p, loc, &name, &len, line, col)) {
+    } else if (!pp::location_describe(c->p, loc, &name, &len, line, col)) {
         return false;
     }
     if (!*line)

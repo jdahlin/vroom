@@ -39,7 +39,7 @@ VPRIV void counters_print(void)
         char hs[512];
         rusage ru;
 
-        pp_header_cache_statistics_format(hs, sizeof(hs));
+        pp::header_cache_statistics_format(hs, sizeof(hs));
         fprintf(stderr, "vccd: %s\n", hs);
         driver::declaration_cache_statistics_format(hs, sizeof(hs));
         fprintf(stderr, "vccd: %s\n", hs);

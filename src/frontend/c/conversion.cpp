@@ -50,7 +50,7 @@ CC_PRIVATE uint32_t cc_cast_insert(cc *c, uint32_t n, ast_qualified_type to,
                 v.ld ? cc_node_float128_new(c, v.q, to, AST_NODE(n)->loc)
                      : cc_node_float_new(c, v.f, to, AST_NODE(n)->loc);
         } else {
-            if (CC_X86_64(c) || c->o->target == PP_LINUX_AARCH64)
+            if (CC_X86_64(c) || c->o->target == pp::PP_LINUX_AARCH64)
                 return cc_bitint_float_cast_build(c, n, to);
         }
     }
@@ -346,7 +346,7 @@ CC_PRIVATE void cc_node_require_scalar(cc *c, uint32_t n, const char *what)
 /* n is assigned (or incremented) by the operator at loc */
 CC_PRIVATE bool cc_node_require_lvalue(cc *c, uint32_t n, uint32_t loc)
 {
-    diag_span
+    pp::diag_span
         r; /* the operand's range, for the diagnostics only (pp_token_end_find is not free) */
 
     if (!(AST_NODE(n)->flags & AST_NODE_FLAG_LVALUE)) {
@@ -359,10 +359,10 @@ CC_PRIVATE bool cc_node_require_lvalue(cc *c, uint32_t n, uint32_t loc)
         r = cc_node_range(c, n);
         if (AST_NODE(n)->op == AST_NODE_VARIABLE) {
             const sym *v = &c->syms[AST_NODE(n)->a];
-            diag_span vr = {v->plb, pp_token_end_find(c->p, v->ple)};
+            pp::diag_span vr = {v->plb, pp::token_end_find(c->p, v->ple)};
 
             if (!v->ple)
-                vr = VCC_LITERAL(diag_span, v->loc, v->loc);
+                vr = VCC_LITERAL(pp::diag_span, v->loc, v->loc);
             report(c, "error", loc, &r, 1, nullptr, 0,
                    "cannot assign to variable '%.*s' with const-qualified type "
                    "'%s'",

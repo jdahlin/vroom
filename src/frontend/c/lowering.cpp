@@ -118,7 +118,7 @@ CC_PRIVATE uint32_t neg(cc *c, uint32_t n)
 CC_PRIVATE void cc_operands_invalid_report(cc *c, int op, uint32_t l,
                                            uint32_t r, uint32_t loc)
 {
-    diag_span s[2] = {cc_node_range(c, l), cc_node_range(c, r)};
+    pp::diag_span s[2] = {cc_node_range(c, l), cc_node_range(c, r)};
 
     if ((AST_NODE(l)->flags | AST_NODE(r)->flags) & AST_NODE_FLAG_ERROR)
         return;

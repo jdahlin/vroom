@@ -1527,7 +1527,7 @@ static uint32_t virbuild_float_product(codegen_context *e,
     *fl = 0;
     /* (arm64 only: the one lowering with fmadd) */
     if (e->compile_context->o->no_fp_contract ||
-        e->compile_context->o->target > PP_DARWIN ||
+        e->compile_context->o->target > pp::PP_DARWIN ||
         a->kind != CODEGEN_VALUE_REGISTER ||
         a->register_number < VIRBUILD_FLOAT_REGISTER_FIRST ||
         V->float_products[a->register_number - VIRBUILD_FLOAT_REGISTER_FIRST] !=

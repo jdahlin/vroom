@@ -204,9 +204,9 @@ VPRIV int generation_enter(uint32_t pgrp)
                     return 2;
                 }
                 lex::cache_flush();
-                pp_directory_cache_flush();
+                pp::directory_cache_flush();
                 vccd::diagnostics_build_new();
-                pp_include_cache_flush();
+                pp::include_cache_flush();
                 atomic_fetch_add(&vccd::flush_count, 1);
             } else if (
                 vccd::

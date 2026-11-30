@@ -52,9 +52,10 @@
     cc_identifier_length((uint32_t)(id)), cc_identifier_string((uint32_t)(id))
 
 /* a TU's tables */
-CC_PRIVATE void cc_translation_unit_init(cc *c, pp *p, const cc_options *o);
+CC_PRIVATE void cc_translation_unit_init(cc *c, pp::Context *p,
+                                         const cc_options *o);
 CC_PRIVATE void cc_translation_unit_free(cc *c);
-CC_PRIVATE cc *cc_translation_unit_open(pp *p, const cc_options *o);
+CC_PRIVATE cc *cc_translation_unit_open(pp::Context *p, const cc_options *o);
 CC_PRIVATE void cc_translation_unit_close(cc *c);
 
 /* ---------------- types ---------------- */
@@ -304,8 +305,8 @@ cc_report_error(cc *c, uint32_t loc, const char *fmt, ...);
 CC_PRIVATE __attribute__((format(printf, 3, 4), noreturn)) void
 cc_report_fatal(cc *c, uint32_t loc, const char *fmt, ...);
 CC_PRIVATE __attribute__((format(printf, 8, 9))) void
-report(cc *c, const char *what, uint32_t loc, const diag_span *r, int nr,
-       const diag_fixit *fx, int nfx, const char *fmt, ...);
+report(cc *c, const char *what, uint32_t loc, const pp::diag_span *r, int nr,
+       const pp::diag_fixit *fx, int nfx, const char *fmt, ...);
 CC_PRIVATE __attribute__((format(printf, 3, 4))) void
 cc_report_note(cc *c, uint32_t loc, const char *fmt, ...);
 extern const char *const cc_warning_group_all[];
@@ -343,19 +344,19 @@ extern const char *const cc_warning_group_pedantic[]; /* { "pedantic" } */
     do {                                                                       \
         if (unlikely(cc_extension_is_enabled((c), (flag), (groups)))) {        \
             (c)->dms = (ms);                                                   \
-            if (!((tf) & PP_TOKEN_FLAG_FROM_MACRO))                            \
-                (c)->dfx = VCC_LITERAL(diag_fixit, (loc),                      \
+            if (!((tf) & pp::PP_TOKEN_FLAG_FROM_MACRO))                        \
+                (c)->dfx = VCC_LITERAL(pp::diag_fixit, (loc),                  \
                                        (loc) + (uint32_t)strlen(ms), "",       \
-                                       DIAG_APPLICABILITY_MACHINE);            \
+                                       pp::DIAG_APPLICABILITY_MACHINE);        \
             cc_report_extension((c), (flag), (groups), (loc), __VA_ARGS__);    \
         }                                                                      \
     } while (0)
 CC_PRIVATE void cc_report_flag_error(cc *c, const char *flag,
                                      const char *const *groups, uint32_t loc,
-                                     const diag_span *r, int nr,
+                                     const pp::diag_span *r, int nr,
                                      const char *fmt, ...)
     __attribute__((format(printf, 7, 8)));
-CC_PRIVATE __attribute__((format(printf, 6, 7))) diag_record *
+CC_PRIVATE __attribute__((format(printf, 6, 7))) pp::diag_record *
 cc_report_warning_begin(cc *c, const char *flag, bool on,
                         const char *const *groups, uint32_t loc,
                         const char *fmt, ...);
@@ -363,18 +364,18 @@ extern const char *const cc_warning_group_conversion[];
 extern const char *const cc_warning_group_self_assign[];
 CC_PRIVATE void
 cc_report_runtime_defer(cc *c, const char *flag, const char *const *groups,
-                        uint32_t loc, const diag_span *r, int nr,
+                        uint32_t loc, const pp::diag_span *r, int nr,
                         const char *ms, uint32_t mlen, const char *fmt, ...)
     __attribute__((format(printf, 9, 10)));
 CC_PRIVATE void cc_report_runtime_flush(cc *c);
-CC_PRIVATE void cc_report_runtime(cc *c, diag_record *d);
+CC_PRIVATE void cc_report_runtime(cc *c, pp::diag_record *d);
 CC_PRIVATE void cc_unused_value_check(cc *c, uint32_t e, bool comma);
 CC_PRIVATE bool cc_unused_comparison_check(cc *c, uint32_t e);
 CC_PRIVATE void cc_unused_set_only_check(cc *c, uint32_t e);
 CC_PRIVATE __attribute__((format(printf, 10, 11))) bool
 cc_report_warning(cc *c, const char *flag, bool on, const char *const *groups,
-                  uint32_t loc, const diag_span *r, int nr,
-                  const diag_fixit *fx, int nfx, const char *fmt, ...);
+                  uint32_t loc, const pp::diag_span *r, int nr,
+                  const pp::diag_fixit *fx, int nfx, const char *fmt, ...);
 /* field-uses.c: the VCC_FIELD_USES test aid */
 enum { FU_DECL, FU_MEMBER, FU_DESIGNATOR, FU_OFFSETOF };
 CC_PRIVATE void cc_field_uses_begin(cc *c, const char *selection_path);
@@ -485,22 +486,24 @@ extern _Thread_local const uint16_t *cc_keyword_map;
 extern uint16_t cc_keyword_map_gnu[KW_END], cc_keyword_map_c23[KW_END],
     cc_keyword_map_iso[KW_END];
 CC_PRIVATE void cc_keyword_table_init(void);
-static inline int cc_token_keyword(const ptok *t);
+static inline int cc_token_keyword(const pp::ptok *t);
 CC_PRIVATE __attribute__((noinline)) void cc_token_fetch_directive(cc *c,
-                                                                   ptok *t);
-CC_PRIVATE __attribute__((noinline)) void cc_token_fetch_lazy(cc *c, ptok *t);
+                                                                   pp::ptok *t);
+CC_PRIVATE __attribute__((noinline)) void cc_token_fetch_lazy(cc *c,
+                                                              pp::ptok *t);
 static inline __attribute__((always_inline)) void cc_token_fetch(cc *c,
-                                                                 ptok *t);
-static inline ptok *tok(cc *c);
-static inline bool cc_token_is_nullability(const cc *c, const ptok *t);
-CC_PRIVATE ptok *cc_token_peek(cc *c, int k);
+                                                                 pp::ptok *t);
+static inline pp::ptok *tok(cc *c);
+static inline bool cc_token_is_nullability(const cc *c, const pp::ptok *t);
+CC_PRIVATE pp::ptok *cc_token_peek(cc *c, int k);
 CC_PRIVATE __attribute__((noinline)) void cc_token_next_shift(cc *c);
 static inline __attribute__((always_inline)) void next(cc *c);
 static inline bool cc_token_is(cc *c, int kind);
 static inline bool cc_token_is_keyword(cc *c, int kw);
 static inline __attribute__((always_inline)) bool cc_token_accept(cc *c,
                                                                   int kind);
-CC_PRIVATE const char *cc_token_spelling(const ptok *t, char *buf, size_t cap);
+CC_PRIVATE const char *cc_token_spelling(const pp::ptok *t, char *buf,
+                                         size_t cap);
 CC_PRIVATE __attribute__((noinline, cold, noreturn)) void
 cc_token_expect_fail(cc *c, const char *what);
 CC_PRIVATE __attribute__((noinline, cold, noreturn)) void
@@ -540,9 +543,9 @@ static inline
     __attribute__((always_inline)) void cc_token_expect(cc *c, int kind,
                                                         const char *what);
 CC_PRIVATE bool cc_token_expect_semicolon(cc *c, const char *after);
-CC_PRIVATE bool cc_token_is_not_expression_start(cc *c, const ptok *t);
+CC_PRIVATE bool cc_token_is_not_expression_start(cc *c, const pp::ptok *t);
 CC_PRIVATE bool cc_declaration_comma_typo(cc *c);
-CC_PRIVATE void cc_pragma_parse(cc *c, const ptok *t);
+CC_PRIVATE void cc_pragma_parse(cc *c, const pp::ptok *t);
 /* scope.c, node.c, typo-correction.c, unused-declaration.c */
 CC_PRIVATE uint32_t *cc_scope_slot(cc *c, uint32_t **dir, uint32_t id);
 static inline uint32_t cc_scope_get(uint32_t **dir, uint32_t id);
@@ -567,16 +570,16 @@ CC_PRIVATE uint32_t cc_undeclared_report(cc *c, const char *msg, uint32_t id,
                                          uint32_t loc, bool types, int kws,
                                          uint32_t *kw);
 CC_PRIVATE uint32_t cc_typo_keyword_find(cc *c, uint32_t id, int kws);
-CC_PRIVATE bool cc_token_is_typedef_name(cc *c, const ptok *t);
+CC_PRIVATE bool cc_token_is_typedef_name(cc *c, const pp::ptok *t);
 CC_PRIVATE uint32_t cc_node_new(cc *c, int op, ast_qualified_type ty,
                                 uint32_t loc);
 static inline void cc_node_span_set(cc *c, uint32_t n, uint32_t b);
-CC_PRIVATE diag_span cc_node_range(cc *c, uint32_t n);
+CC_PRIVATE pp::diag_span cc_node_range(cc *c, uint32_t n);
 /* musttail.cpp */
 CC_PRIVATE void cc_musttail_attribute_note(cc *c, const attrs *a);
 CC_PRIVATE void cc_musttail_return_check(cc *c, uint32_t e, uint32_t loc,
                                          uint32_t attribute_loc);
-CC_PRIVATE diag_span
+CC_PRIVATE pp::diag_span
 cc_node_range_bare(cc *c, uint32_t n); /* without the parentheses */
 CC_PRIVATE void cc_report_forward_note(cc *c, ast_qualified_type t);
 CC_PRIVATE uint32_t cc_node_new_operands(cc *c, int op, ast_qualified_type ty,
@@ -599,14 +602,14 @@ CC_PRIVATE uint32_t cc_node_float128_new(cc *c, u128 q, ast_qualified_type ty,
                                          uint32_t loc);
 CC_PRIVATE void cc_unused_variables_report(cc *c, uint32_t m);
 /* literal.c */
-CC_PRIVATE uint32_t cc_literal_number_parse(cc *c, const ptok *t);
+CC_PRIVATE uint32_t cc_literal_number_parse(cc *c, const pp::ptok *t);
 CC_PRIVATE bool cc_token_kind_is_string(int k);
 CC_PRIVATE uint32_t cc_literal_string_parse(cc *c);
 CC_PRIVATE uint32_t cc_literal_string_build(cc *c,
-                                            vspan_range<const ptok> tokens,
+                                            vspan_range<const pp::ptok> tokens,
                                             uint32_t loc);
 CC_PRIVATE uint32_t cc_literal_character_build(cc *c);
-CC_PRIVATE i128 cc_literal_character_value(cc *c, const ptok *t,
+CC_PRIVATE i128 cc_literal_character_value(cc *c, const pp::ptok *t,
                                            ast_qualified_type *ty);
 /* constant-eval.c, object-representation.c */
 CC_PRIVATE i128 cc_constant_truncate(cc *c, i128 v, ast_qualified_type t);
@@ -828,8 +831,8 @@ static inline void cc_attribute_list_parse(cc *c, attrs *a);
 static inline bool cc_attribute_is_empty(const attrs *a);
 /* the data model: LP64, but ILP32 for wasm32 (long and pointers 4 bytes) and
    LLP64 for Windows x64 (long 4 bytes, pointers 8: size_t is unsigned long long) */
-#define CC_ILP32(c) ((c)->o->target == PP_WASM32)
-#define CC_LLP64(c) ((c)->o->target == PP_WIN64)
+#define CC_ILP32(c) ((c)->o->target == pp::PP_WASM32)
+#define CC_LLP64(c) ((c)->o->target == pp::PP_WIN64)
 #define CC_LONG32(c) (CC_ILP32(c) || CC_LLP64(c)) /* long is 4 bytes */
 #define CC_PTRSIZE(c) (CC_ILP32(c) ? 4u : 8u)
 /* the 64-bit integer type: long, or long long where long is 32 bits */
@@ -843,7 +846,7 @@ static inline bool cc_attribute_is_empty(const attrs *a);
 /* the x86-64 CPU (x86-64 Linux or Windows x64): builtins, target attributes, x87 long double */
 #define CC_X86_64(c) PP_IS_X86_64((c)->o->target)
 /* Windows x64 (MinGW-w64): the OS and its ABI defaults (ms_abi, MS bit-fields, va_list char *) */
-#define CC_WIN64(c) ((c)->o->target == PP_WIN64)
+#define CC_WIN64(c) ((c)->o->target == pp::PP_WIN64)
 CC_PRIVATE void cc_attribute_merge(attrs *to, const attrs *from);
 /* flow.c: reach.c */
 struct cc_reach_state {
@@ -872,15 +875,15 @@ CC_PRIVATE uint32_t cc_typedef_sugar_expression(cc *c, uint32_t n);
 CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
                                 const ast_qualified_type *aty,
                                 const uint32_t *atd, uint32_t nargs);
-CC_PRIVATE void cc_typo_c23_word_help(cc *c, diag_record *d, uint32_t id);
+CC_PRIVATE void cc_typo_c23_word_help(cc *c, pp::diag_record *d, uint32_t id);
 CC_PRIVATE void cc_asm_label_parse(cc *c, attrs *a);
 CC_PRIVATE void cc_x86_target_attribute_parse(cc *c, attrs *a, uint32_t str,
                                               uint32_t loc);
 /* declspec.c */
 CC_PRIVATE void cc_declaration_specifiers_unknown_type_report(
     cc *c, cc_declaration_specifiers *ds, bool allow_sc);
-CC_PRIVATE bool cc_token_is_type_start(cc *c, const ptok *t);
-CC_PRIVATE bool cc_token_is_declaration_start(cc *c, const ptok *t);
+CC_PRIVATE bool cc_token_is_type_start(cc *c, const pp::ptok *t);
+CC_PRIVATE bool cc_token_is_declaration_start(cc *c, const pp::ptok *t);
 CC_PRIVATE uint32_t cc_tag_new(cc *c, int kind, uint32_t name, uint32_t loc);
 CC_PRIVATE void cc_static_assert_parse(cc *c);
 CC_PRIVATE bool cc_declaration_specifiers_parse(cc *c,
@@ -927,8 +930,8 @@ CC_PRIVATE uint32_t cc_implicit_function_declare(cc *c, uint32_t id,
 CC_PRIVATE uint32_t cc_library_function_declare(cc *c, uint32_t id,
                                                 uint32_t loc);
 CC_PRIVATE const char *cc_library_header(cc *c, uint32_t id);
-CC_PRIVATE void cc_library_include_fixit(cc *c, diag_record *d, uint32_t loc,
-                                         const char *hdr);
+CC_PRIVATE void cc_library_include_fixit(cc *c, pp::diag_record *d,
+                                         uint32_t loc, const char *hdr);
 CC_PRIVATE ast_qualified_type cc_library_implicit_type(cc *c, uint32_t id);
 CC_PRIVATE uint32_t cc_library_implicit_declare(cc *c, uint32_t id,
                                                 uint32_t loc,
@@ -957,7 +960,7 @@ CC_PRIVATE void cc_return_stack_address_check(cc *c, uint32_t e, bool addr);
 /* lazy.c */
 CC_PRIVATE bool cc_lazy_body_eligible(cc *c, uint32_t s,
                                       const cc_declarator *d);
-CC_PRIVATE void cc_lazy_body_token_append(cc *c, const ptok *t);
+CC_PRIVATE void cc_lazy_body_token_append(cc *c, const pp::ptok *t);
 CC_PRIVATE void cc_lazy_body_capture(cc *c, uint32_t s, const cc_declarator *d);
 CC_PRIVATE void cc_lazy_body_replayed(vspan_range<const cc_lazy_function> L);
 CC_PRIVATE void cc_lazy_body_closure(cc *c);
@@ -1017,7 +1020,7 @@ static inline u128 cc_float_pool_float128(const cc *c, uint32_t a)
     return q;
 }
 
-static inline int cc_token_keyword(const ptok *t)
+static inline int cc_token_keyword(const pp::ptok *t)
 {
     return t->kind == lex::LEX_TOKEN_IDENTIFIER && t->id < KW_END
                ? static_cast<int>(cc_keyword_map[t->id])
@@ -1025,33 +1028,34 @@ static inline int cc_token_keyword(const ptok *t)
 }
 
 /* inline at every token consumer: a call to pp_token_next and a test; the rest out of line */
-static inline __attribute__((always_inline)) void cc_token_fetch(cc *c, ptok *t)
+static inline __attribute__((always_inline)) void cc_token_fetch(cc *c,
+                                                                 pp::ptok *t)
 {
     if (unlikely(c->lz_on))
         cc_token_fetch_lazy(c, t);
     else
-        pp_token_next(c->p, t);
-    if (unlikely(t->kind == PP_TOKEN_KIND_DIRECTIVE_LINE))
+        pp::token_next(c->p, t);
+    if (unlikely(t->kind == pp::PP_TOKEN_KIND_DIRECTIVE_LINE))
         cc_token_fetch_directive(c, t);
 }
 
-static inline ptok *tok(cc *c)
+static inline pp::ptok *tok(cc *c)
 {
     return &c->tk[0];
 }
 
 /* clang's nullability qualifiers: no meaning for code generation */
-static inline bool cc_token_is_nullability(const cc *c, const ptok *t)
+static inline bool cc_token_is_nullability(const cc *c, const pp::ptok *t)
 {
     return t->kind == lex::LEX_TOKEN_IDENTIFIER &&
            (t->id == c->id_null[0] || t->id == c->id_null[1] ||
             t->id == c->id_null[2] || t->id == c->id_null[3]);
 }
 
-_Static_assert(offsetof(ptok, kind) == offsetof(ptok, loc) + 4 &&
-                   offsetof(ptok, flags) == offsetof(ptok, loc) + 5 &&
-                   offsetof(ptok, ctr) == offsetof(ptok, loc) + 6 &&
-                   offsetof(ptok, loc) % 8 == 0,
+_Static_assert(offsetof(pp::ptok, kind) == offsetof(pp::ptok, loc) + 4 &&
+                   offsetof(pp::ptok, flags) == offsetof(pp::ptok, loc) + 5 &&
+                   offsetof(pp::ptok, ctr) == offsetof(pp::ptok, loc) + 6 &&
+                   offsetof(pp::ptok, loc) % 8 == 0,
                "next(): ptok's loc..ctr");
 _Static_assert(offsetof(cc, prevflags) == offsetof(cc, prevloc) + 5,
                "next(): cc's prev*");
@@ -1155,7 +1159,7 @@ static inline void cc_node_span_set(cc *c, uint32_t n, uint32_t b)
 {
     if (!n)
         return;
-    diag_span *span = &c->span[n];
+    pp::diag_span *span = &c->span[n];
     if (!span->e) {
         span->b = b;
         span->e = c->prevloc;

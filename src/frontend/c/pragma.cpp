@@ -111,7 +111,7 @@ static void cc_pragma_pack_parse(cc *c, const char *s, const char *e)
 }
 
 /* #pragma: pack and weak change semantics; the rest is ignored here */
-CC_PRIVATE void cc_pragma_parse(cc *c, const ptok *t)
+CC_PRIVATE void cc_pragma_parse(cc *c, const pp::ptok *t)
 {
     const char *s = t->s, *e = t->s + t->len;
 

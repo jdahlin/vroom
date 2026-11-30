@@ -256,7 +256,7 @@ static int tokens_compare_buffers(const lex::File *pa, const lex::File *pb,
 }
 
 /* --vcc-tokhash: a hash of what pp_token_next hands the parser */
-VPRIV void tokens_hash_run(driver::Job *job, pp *p,
+VPRIV void tokens_hash_run(driver::Job *job, pp::Context *p,
                            const driver::Environment *env)
 {
     {
@@ -266,7 +266,7 @@ VPRIV void tokens_hash_run(driver::Job *job, pp *p,
         char tmp[1 << 16], line[64];
         const char *fn[4096];
         size_t nf;
-        ptok t;
+        pp::ptok t;
         const int count_only = getenv("VPP_TOKCOUNT") != nullptr;
 
 #define DRIVER_TOKENS_HASH_BYTES(ptr, len)                                     \
@@ -280,7 +280,7 @@ VPRIV void tokens_hash_run(driver::Job *job, pp *p,
             size_t sl;
             unsigned char kf[2];
 
-            pp_token_next(p, &t);
+            pp::token_next(p, &t);
             if (t.kind == lex::LEX_TOKEN_EOF)
                 break;
             n++;
@@ -293,21 +293,21 @@ VPRIV void tokens_hash_run(driver::Job *job, pp *p,
             DRIVER_TOKENS_HASH_BYTES(
                 &t.loc,
                 4); /* the same in every run: file bases are assigned in order */
-            sp = t.len < sizeof(tmp) ? pp_token_spell(&t, tmp, &sl)
+            sp = t.len < sizeof(tmp) ? pp::token_spell(&t, tmp, &sl)
                                      : (sl = 0, "");
             DRIVER_TOKENS_HASH_BYTES(sp, sl);
             if (t.kind == lex::LEX_TOKEN_IDENTIFIER)
                 DRIVER_TOKENS_HASH_BYTES(vintern_ents[t.id].s,
                                          vintern_ents[t.id].len);
         }
-        nf = pp_file_names(p, fn, 4096, 0);
+        nf = pp::file_names(p, fn, 4096, 0);
         for (size_t i = 0; i < nf; i++)
             DRIVER_TOKENS_HASH_BYTES(fn[i], strlen(fn[i]) + 1);
 #undef DRIVER_TOKENS_HASH_BYTES
         snprintf(line, sizeof(line), "%016llx %lu\n",
                  static_cast<unsigned long long>(h), n);
         job->status =
-            pp_error_count(p)
+            pp::error_count(p)
                 ? 1
                 : driver::output_write(env->cwd, job->output_file, env->outfd,
                                        line, strlen(line), job->errfd);

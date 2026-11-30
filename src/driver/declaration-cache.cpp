@@ -149,7 +149,7 @@ static char *snapshot_array_base(const cc *c, int k, size_t *n)
         *n = c->ntlasm * sizeof(uint32_t);
         return reinterpret_cast<char *>(c->tlasm);
     case driver::DRIVER_SNAPSHOT_ARRAY_SPANS:
-        *n = c->nnode * sizeof(diag_span);
+        *n = c->nnode * sizeof(pp::diag_span);
         return reinterpret_cast<char *>(c->span);
     case driver::DRIVER_SNAPSHOT_ARRAY_LAZY_TYPES:
         *n = c->nlzt * sizeof(cc_lazy_token);
@@ -223,8 +223,8 @@ static inline uint32_t snapshot_location_decode(const driver::SnapshotCoder *k,
         node *nd_ = (node *)(img)[driver::DRIVER_SNAPSHOT_ARRAY_NODES];        \
         tag *tg_ = (tag *)(img)[driver::DRIVER_SNAPSHOT_ARRAY_TAGS];           \
         label *lb_ = (label *)(img)[driver::DRIVER_SNAPSHOT_ARRAY_LABELS];     \
-        diag_span *sp_ =                                                       \
-            (diag_span *)(img)[driver::DRIVER_SNAPSHOT_ARRAY_SPANS];           \
+        pp::diag_span *sp_ =                                                   \
+            (pp::diag_span *)(img)[driver::DRIVER_SNAPSHOT_ARRAY_SPANS];       \
         cc_lazy_token *lt_ =                                                   \
             (cc_lazy_token *)(img)[driver::DRIVER_SNAPSHOT_ARRAY_LAZY_TYPES];  \
         cc_lazy_function *lf_ =                                                \
@@ -607,7 +607,7 @@ void declaration_cache_end(cc *c)
 {
     if (c->dc)
         atomic_fetch_add_explicit(&driver::snapshot_tokens_skipped,
-                                  pp_skipped_token_count(c->p),
+                                  pp::skipped_token_count(c->p),
                                   memory_order_relaxed);
     free(c->dc);
     c->dc = nullptr;
@@ -645,15 +645,15 @@ void declaration_cache_boundary_slow(cc *c)
 
     for (;;) {
         uint32_t n;
-        const pp_topev *ev = pp_top_events(c->p, &n);
-        uint64_t N = pp_token_count(c->p);
+        const pp::Topev *ev = pp::top_events(c->p, &n);
+        uint64_t N = pp::token_count(c->p);
 
         if (!ev || c->ntk != 1) {
             driver::snapshot_mark_dead(c);
             return;
         }
         for (; d->events < n; d->events++) {
-            const pp_topev *E = &ev[d->events];
+            const pp::Topev *E = &ev[d->events];
 
             if (!E->end) {
                 if (d->is_open || E->pos != d->position) {
@@ -682,7 +682,7 @@ void declaration_cache_boundary_slow(cc *c)
                     2 &&
                 !atomic_load_explicit(&d->node->snapshot,
                                       memory_order_acquire) &&
-                !c->errors && !c->ndiag && !pp_error_count(c->p) &&
+                !c->errors && !c->ndiag && !pp::error_count(c->p) &&
                 atomic_load_explicit(&driver::snapshot_memory_used,
                                      memory_order_relaxed) <
                     atomic_load_explicit(&driver::snapshot_memory_limit,
@@ -704,7 +704,7 @@ void declaration_cache_boundary_slow(cc *c)
                 d->node, d->open_event.e, d->open_event.ctr, false);
 
             if (x && atomic_load_explicit(&x->snapshot, memory_order_acquire) &&
-                pp_top_region_skip(c->p)) {
+                pp::top_region_skip(c->p)) {
                 d->stale = true;
                 d->target = x;
                 atomic_fetch_add_explicit(&driver::snapshot_region_count, 1,

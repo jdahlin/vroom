@@ -14,7 +14,7 @@ struct fu_sel {
 };
 
 struct fu_use {
-    ptok t;
+    pp::ptok t;
     uint32_t tag, idx;
     uint8_t role;
 };
@@ -25,8 +25,8 @@ struct cc_field_uses {
     uint32_t *fids; /* the selected field-name ids, sorted */
     uint32_t nfids;
     bool any_star;
-    ptok pend;   /* the name token of the member access being parsed */
-    ptok *names; /* declarator names seen inside struct bodies */
+    pp::ptok pend;   /* the name token of the member access being parsed */
+    pp::ptok *names; /* declarator names seen inside struct bodies */
     size_t nnames, capnames;
     fu_use *use;
     size_t nuse, capuse;
@@ -100,7 +100,7 @@ CC_PRIVATE void cc_field_uses_begin(cc *c, const char *path)
     size_t scap = 0;
 
     c->field_uses = u;
-    pp_macro_text_keep(c->p);
+    pp::macro_text_keep(c->p);
     if (!f) {
         fprintf(stderr, "vcc: error: VCC_FIELD_USES: cannot read %s: %s\n",
                 path, strerror(errno));
@@ -184,13 +184,14 @@ CC_PRIVATE void cc_field_uses_name_keep(cc *c)
 
     u->pend = *tok(c);
     if (c->in_struct) {
-        u->names = static_cast<ptok *>(
+        u->names = static_cast<pp::ptok *>(
             fu_grow(u->names, u->nnames, &u->capnames, sizeof *u->names));
         u->names[u->nnames++] = *tok(c);
     }
 }
 
-static void fu_add(cc *c, int role, uint32_t tag, uint32_t idx, const ptok *t)
+static void fu_add(cc *c, int role, uint32_t tag, uint32_t idx,
+                   const pp::ptok *t)
 {
     fu *u = c->field_uses;
 
@@ -254,7 +255,7 @@ static void fu_where(cc *c, uint32_t loc, char *b, size_t n, bool with_col)
     const char *name;
     uint32_t nl, line, col;
 
-    pp_location_describe(c->p, loc, &name, &nl, &line, &col);
+    pp::location_describe(c->p, loc, &name, &nl, &line, &col);
     if (with_col)
         snprintf(b, n, "%.*s:%u:%u", static_cast<int>(nl), name, line, col);
     else
@@ -316,11 +317,11 @@ static void fu_line(cc *c, const char *kind, const fu_use *x, const char *owner,
     const char *name;
     uint32_t off = 0, line = 1, col, b = 0, nl, el, ec;
     char ex[600];
-    int rc = pp_token_spelling_find(c->p, &x->t, &f, &off);
+    int rc = pp::token_spelling_find(c->p, &x->t, &f, &off);
 
-    pp_location_describe(c->p, x->t.loc, &name, &nl, &el, &ec);
+    pp::location_describe(c->p, x->t.loc, &name, &nl, &el, &ec);
     snprintf(ex, sizeof ex, "%.*s:%u:%u", static_cast<int>(nl), name, el, ec);
-    if (rc == PP_SPELLING_FILE || rc == PP_SPELLING_MACRO) {
+    if (rc == pp::PP_SPELLING_FILE || rc == pp::PP_SPELLING_MACRO) {
         for (uint32_t i = 0; i < off; i++)
             if (f->src[i] == '\n')
                 line++, b = i + 1;
@@ -329,7 +330,7 @@ static void fu_line(cc *c, const char *kind, const fu_use *x, const char *owner,
                   roles[x->role], owner, field, def, wheres[rc], f->path, off,
                   line, col,
                   cc_identifier_length(c->tags[x->tag].f[x->idx].name),
-                  rc == PP_SPELLING_FILE ? "-" : ex);
+                  rc == pp::PP_SPELLING_FILE ? "-" : ex);
     } else {
         fu_printf(u, "%s\t%s\t%s\t%s\t%s\t%s\t%.*s\t-1\t%u\t%u\t%d\t%s\n", kind,
                   roles[x->role], owner, field, def, wheres[rc],
@@ -351,7 +352,7 @@ CC_PRIVATE void cc_field_uses_finish(cc *c)
         u->cont_tag[i] = FU_NONE;
     snprintf(main_name, sizeof main_name, "%s",
              c->o->dbg_name ? c->o->dbg_name : "?");
-    if (c->errors || pp_error_count(c->p)) {
+    if (c->errors || pp::error_count(c->p)) {
         fu_printf(u, "tu\t%s\terrors\n", main_name);
         goto out;
     }
@@ -433,7 +434,7 @@ CC_PRIVATE void cc_field_uses_finish(cc *c)
             for (const auto &entry : vspan(u->sel, i))
                 dup |= (!entry.star && !strcmp(entry.field, name)) ||
                        (entry.neu && !strcmp(entry.neu, name));
-            if (!dup && pp_macro_id_is_defined(c->p, vintern_cstr(name)))
+            if (!dup && pp::macro_id_is_defined(c->p, vintern_cstr(name)))
                 fu_printf(u, "macro\t%s\n", name);
         }
     }

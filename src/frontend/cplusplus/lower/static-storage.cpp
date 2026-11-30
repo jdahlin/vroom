@@ -51,7 +51,7 @@ uint32_t c_lowering::local_function(const char *name, size_t length)
     uint32_t s = ast_builder_symbol(c, AST_SYMBOL_FUNCTION, name, length, f,
                                     AST_STORAGE_STATIC, 0, 0);
     owned_buffer written;
-    if (target_id == PP_DARWIN)
+    if (target_id == pp::PP_DARWIN)
         vbuffer_string_append(written.get(), "_");
     vbuffer_append(written.get(), name, length);
     ast_builder_symbol_assembler_name(c, s, written.data(), written.size());
@@ -278,7 +278,7 @@ void c_lowering::guarded_initialization(const semantic_node &n,
         return;
     }
     owned_buffer written;
-    if (target_id == PP_DARWIN)
+    if (target_id == pp::PP_DARWIN)
         vbuffer_string_append(written.get(), "_");
     vbuffer_append(written.get(), guard_name.data(), guard_name.size());
     ast_qualified_type i64 =
@@ -533,7 +533,7 @@ uint32_t c_lowering::thread_symbol(entity_index e, const char *prefix,
     uint32_t s = ast_builder_symbol(c, AST_SYMBOL_FUNCTION, name.data(),
                                     name.size(), f, storage, flags, 0);
     owned_buffer written;
-    if (target_id == PP_DARWIN)
+    if (target_id == pp::PP_DARWIN)
         vbuffer_string_append(written.get(), "_");
     vbuffer_append(written.get(), name.data(), name.size());
     ast_builder_symbol_assembler_name(c, s, written.data(), written.size());

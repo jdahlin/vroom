@@ -1,10 +1,13 @@
 /* vcc preprocessor: printing macros: -dM (all defined), -dD (as #define/#undef appear), predefined ones */
 #include "pp-internal.h"
 
+namespace pp
+{
+
 /* -dM: every defined macro as "#define NAME[(params)] body\n", sorted by
  * name as clang prints them; builtins (__FILE__, __has_*) are left out.
  * The text is malloc'ed. */
-static int pp_macro_name_compare(const void *a, const void *b)
+static int macro_name_compare(const void *a, const void *b)
 {
     const vident *x = &vintern_ents[*static_cast<const uint32_t *>(a)],
                  *y = &vintern_ents[*static_cast<const uint32_t *>(b)];
@@ -13,8 +16,8 @@ static int pp_macro_name_compare(const void *a, const void *b)
     return c ? c : (x->len > y->len) - (x->len < y->len);
 }
 
-static void pp_macro_dump_append(char **b, size_t *n, size_t *cap,
-                                 const char *s, size_t l)
+static void macro_dump_append(char **b, size_t *n, size_t *cap, const char *s,
+                              size_t l)
 {
     if (*n + l + 1 > *cap) {
         *cap = (*n + l + 1) * 2;
@@ -24,8 +27,8 @@ static void pp_macro_dump_append(char **b, size_t *n, size_t *cap,
     *n += l;
 }
 
-static void pp_macro_dump_token(char **b, size_t *n, size_t *cap,
-                                const char *src, const lex::Token *t)
+static void macro_dump_token(char **b, size_t *n, size_t *cap, const char *src,
+                             const lex::Token *t)
 {
     char tmp[256];
 
@@ -35,31 +38,31 @@ static void pp_macro_dump_token(char **b, size_t *n, size_t *cap,
             t->len <= sizeof(tmp) ? tmp : malloc(t->len + 16));
         size_t l = lex::token_spell(src, t, w);
 
-        pp_macro_dump_append(b, n, cap, w, l);
+        pp::macro_dump_append(b, n, cap, w, l);
         if (w != tmp)
             free(w);
     } else {
-        pp_macro_dump_append(b, n, cap, src + t->off, t->len);
+        pp::macro_dump_append(b, n, cap, src + t->off, t->len);
     }
 }
 
 /* one macro as "#define NAME[(params)] body\n" (-dM, -dD) */
-static void pp_macro_dump_one(char **bp, size_t *np, size_t *capp, uint32_t id,
-                              const pp_macro *m)
+static void macro_dump_one(char **bp, size_t *np, size_t *capp, uint32_t id,
+                           const pp::Macro *m)
 {
-    pp_macro_dump_append(bp, np, capp, "#define ", 8);
-    pp_macro_dump_append(bp, np, capp, vintern_ents[id].s,
-                         vintern_ents[id].len);
-    if (m->kind == PP_MACRO_FUNCTION_LIKE) {
+    pp::macro_dump_append(bp, np, capp, "#define ", 8);
+    pp::macro_dump_append(bp, np, capp, vintern_ents[id].s,
+                          vintern_ents[id].len);
+    if (m->kind == pp::PP_MACRO_FUNCTION_LIKE) {
         /* spelled from kinds and ids: a canonical copy's src is its body's text only */
         for (uint32_t j = 0; j < m->parameter_list_count; j++) {
             const lex::Token *q = &m->parameter_list[j];
 
             if (q->kind == lex::LEX_TOKEN_IDENTIFIER)
-                pp_macro_dump_append(bp, np, capp, vintern_ents[q->id].s,
-                                     vintern_ents[q->id].len);
+                pp::macro_dump_append(bp, np, capp, vintern_ents[q->id].s,
+                                      vintern_ents[q->id].len);
             else
-                pp_macro_dump_append(
+                pp::macro_dump_append(
                     bp, np, capp,
                     q->kind == lex::LEX_TOKEN_LEFT_PAREN    ? "("
                     : q->kind == lex::LEX_TOKEN_RIGHT_PAREN ? ")"
@@ -68,32 +71,33 @@ static void pp_macro_dump_one(char **bp, size_t *np, size_t *capp, uint32_t id,
                     q->kind == lex::LEX_TOKEN_ELLIPSIS ? 3 : 1);
         }
     }
-    pp_macro_dump_append(bp, np, capp, " ", 1);
+    pp::macro_dump_append(bp, np, capp, " ", 1);
     for (uint32_t j = 0; j < m->body_count; j++) {
         if (j && (m->body[j].flags & lex::LEX_TOKEN_FLAG_SPACE_BEFORE))
-            pp_macro_dump_append(bp, np, capp, " ", 1);
-        pp_macro_dump_token(bp, np, capp, m->source, &m->body[j]);
+            pp::macro_dump_append(bp, np, capp, " ", 1);
+        pp::macro_dump_token(bp, np, capp, m->source, &m->body[j]);
     }
-    pp_macro_dump_append(bp, np, capp, "\n", 1);
+    pp::macro_dump_append(bp, np, capp, "\n", 1);
 }
 
 /* -dD: the directive in the output, where it is (clang's spelling) */
-static void pp_macro_define_event_print(pp *p, uint32_t id, const pp_macro *m)
+static void macro_define_event_print(pp::Context *p, uint32_t id,
+                                     const pp::Macro *m)
 {
     char *b = nullptr;
     size_t n = 0, cap = 0;
 
     if (m) {
-        pp_macro_dump_one(&b, &n, &cap, id, m);
+        pp::macro_dump_one(&b, &n, &cap, id, m);
     } else {
-        pp_macro_dump_append(&b, &n, &cap, "#undef ", 7);
-        pp_macro_dump_append(&b, &n, &cap, vintern_ents[id].s,
-                             vintern_ents[id].len);
-        pp_macro_dump_append(&b, &n, &cap, "\n", 1);
+        pp::macro_dump_append(&b, &n, &cap, "#undef ", 7);
+        pp::macro_dump_append(&b, &n, &cap, vintern_ents[id].s,
+                              vintern_ents[id].len);
+        pp::macro_dump_append(&b, &n, &cap, "\n", 1);
     }
     if (p->output_column)
-        pp_output_append_character(p, '\n');
-    pp_output_append(p, b, n);
+        pp::output_append_character(p, '\n');
+    pp::output_append(p, b, n);
     p->output_column = 0;
     free(b);
 }
@@ -101,7 +105,7 @@ static void pp_macro_define_event_print(pp *p, uint32_t id, const pp_macro *m)
 /* the predefined macros, as clang prints them: those clang predefines in its
  * order (dd_order) with their final <built-in> value, then the rest of
  * <built-in>'s directives (the command line's -D/-U) one by one */
-VPRIV void pp_macro_define_events_flush(pp *p)
+VPRIV void macro_define_events_flush(pp::Context *p)
 {
     uint8_t *done =
         static_cast<uint8_t *>(calloc(p->define_event_count + 1, 1));
@@ -115,16 +119,16 @@ VPRIV void pp_macro_define_events_flush(pp *p)
         for (uint32_t i = 0; id && i < p->define_event_count; i++)
             if (p->define_events[i].id == id)
                 done[i] = 1, any = 1;
-        if (any && pp_macro_table_get(p, id))
-            pp_macro_define_event_print(
+        if (any && pp::macro_table_get(p, id))
+            pp::macro_define_event_print(
                 p, id,
-                reinterpret_cast<const pp_macro *>(pp_macro_table_get(p, id) &
-                                                   ~static_cast<uintptr_t>(1)));
+                reinterpret_cast<const pp::Macro *>(
+                    pp::macro_table_get(p, id) & ~static_cast<uintptr_t>(1)));
     }
     for (uint32_t i = 0; i < p->define_event_count; i++)
         if (!done[i])
-            pp_macro_define_event_print(p, p->define_events[i].id,
-                                        p->define_events[i].m);
+            pp::macro_define_event_print(p, p->define_events[i].id,
+                                         p->define_events[i].m);
     free(done);
     free(p->define_events);
     p->define_events = nullptr;
@@ -132,8 +136,8 @@ VPRIV void pp_macro_define_events_flush(pp *p)
 
 /* -dD: a #define (m) or #undef (NULL) in the text, where it is; <built-in>'s
  * are kept for pp_macro_define_events_flush */
-VPRIV void pp_macro_define_event_record(pp *p, uint32_t id, const pp_macro *m,
-                                        bool builtin)
+VPRIV void macro_define_event_record(pp::Context *p, uint32_t id,
+                                     const pp::Macro *m, bool builtin)
 {
     if (builtin && !p->define_events_printed) {
         if (p->define_event_count == p->define_event_capacity)
@@ -149,11 +153,11 @@ VPRIV void pp_macro_define_event_record(pp *p, uint32_t id, const pp_macro *m,
         return;
     }
     if (!p->define_events_printed)
-        pp_macro_define_events_flush(p);
-    pp_macro_define_event_print(p, id, m);
+        pp::macro_define_events_flush(p);
+    pp::macro_define_event_print(p, id, m);
 }
 
-int pp_macros_dump(pp *p, char **out, size_t *len)
+int macros_dump(pp::Context *p, char **out, size_t *len)
 {
     uint32_t *ids = nullptr, nid = 0, capid = 0;
     char *b = nullptr;
@@ -165,10 +169,10 @@ int pp_macros_dump(pp *p, char **out, size_t *len)
         if (!pg)
             continue;
         for (uint32_t k = 0; k < PP_MACRO_PAGE_SIZE; k++) {
-            const pp_macro *m = reinterpret_cast<const pp_macro *>(
+            const pp::Macro *m = reinterpret_cast<const pp::Macro *>(
                 pg[k] & ~static_cast<uintptr_t>(1));
 
-            if (!m || m->kind == PP_MACRO_BUILTIN)
+            if (!m || m->kind == pp::PP_MACRO_BUILTIN)
                 continue;
             if (nid == capid)
                 ids = static_cast<uint32_t *>(realloc(
@@ -176,14 +180,16 @@ int pp_macros_dump(pp *p, char **out, size_t *len)
             ids[nid++] = d << PP_MACRO_PAGE_BITS | k;
         }
     }
-    qsort(ids, nid, sizeof(*ids), pp_macro_name_compare);
+    qsort(ids, nid, sizeof(*ids), pp::macro_name_compare);
     for (uint32_t i = 0; i < nid; i++) {
-        const pp_macro *m = reinterpret_cast<const pp_macro *>(
-            pp_macro_table_get(p, ids[i]) & ~static_cast<uintptr_t>(1));
-        pp_macro_dump_one(&b, &n, &cap, ids[i], m);
+        const pp::Macro *m = reinterpret_cast<const pp::Macro *>(
+            pp::macro_table_get(p, ids[i]) & ~static_cast<uintptr_t>(1));
+        pp::macro_dump_one(&b, &n, &cap, ids[i], m);
     }
     free(ids);
     *out = static_cast<char *>(b ? b : calloc(1, 1));
     *len = n;
     return 0;
 }
+
+} // namespace pp

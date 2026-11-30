@@ -85,12 +85,12 @@ static char *load(int i, const uint8_t *d, size_t n, void *scr)
 
 int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
 {
-	pp_opts o = { 0 };
+	pp::Opts o = { 0 };
 	const char *dirs[] = { "/fuzz/sys" };
 	char *src[NFILE] = { 0 };
 	uint32_t before = vintern_count();
 	jmp_buf jb;
-	pp *p;
+	pp::Context *p;
 	void *scr;
 	char *sp;
 
@@ -121,27 +121,27 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
 	o.predef = predef;
 	o.unsigned_char = 1;
 	o.errfd = devnull;
-	o.target = PP_LINUX_AARCH64;
-	p = pp_open(&o);
+	o.target = pp::PP_LINUX_AARCH64;
+	p = pp::pp_open(&o);
 	if (!p)
 		goto out;	/* a fatal error in the main file */
 	sp = static_cast<char *>(malloc(MAXIN + 64));
-	pp_fatal_jump_set(p, &jb);
+	pp::fatal_jump_set(p, &jb);
 	if (!setjmp(jb)) {
-		ptok t;
+		pp::ptok t;
 
 		for (unsigned k = 0; k < MAXOUT; k++) {
 			const char *name;
 			uint32_t nl, line, col;
 			size_t l;
 
-			pp_token_next(p, &t);
+			pp::token_next(p, &t);
 			if (t.kind == lex::LEX_TOKEN_EOF)
 				break;
-			FUZZ_CHECK(t.kind <= PP_TOKEN_KIND_DIRECTIVE_LINE, "kind %u", t.kind);
+			FUZZ_CHECK(t.kind <= pp::PP_TOKEN_KIND_DIRECTIVE_LINE, "kind %u", t.kind);
 			FUZZ_CHECK(t.kind == lex::LEX_TOKEN_IDENTIFIER ? t.id != 0 : 1, "identifier without id");
 			if (t.len <= MAXIN) {
-				const char *s = pp_token_spell(&t, sp, &l);
+				const char *s = pp::token_spell(&t, sp, &l);
 
 				FUZZ_CHECK(l <= t.len, "spelling %zu > %u", l, t.len);
 				if (print)
@@ -150,12 +150,12 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
 					FUZZ_CHECK(vintern_ents[t.id].len == l && !memcmp(vintern_ents[t.id].s, s, l),
 						   "identifier spelling vs id %u", t.id);
 			}
-			(void)pp_location_describe(p, t.loc, &name, &nl, &line, &col);	/* line may be 0: #line 0 */
+			(void)pp::location_describe(p, t.loc, &name, &nl, &line, &col);	/* line may be 0: #line 0 */
 		}
 	}
 	if (print)
-		fprintf(stderr, "\n[%d errors]\n", pp_error_count(p));
-	pp_close(p);
+		fprintf(stderr, "\n[%d errors]\n", pp::error_count(p));
+	pp::pp_close(p);
 	free(sp);
 out:
 	for (int i = 0; i < NFILE; i++) {

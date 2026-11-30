@@ -111,7 +111,7 @@ static void cc_layout_bitfield_place(cc *c, cc_record_layout *l, field *f,
     }
     if (l->data_size > l->size)
         l->size = l->data_size;
-    if (!l->ms_struct && c->o->target != PP_LINUX_AARCH64 && !f->name)
+    if (!l->ms_struct && c->o->target != pp::PP_LINUX_AARCH64 && !f->name)
         falign = ufalign =
             8; /* Apple, wasm (no useZeroLengthBitfieldAlignment): unnamed bit-fields leave the record's alignment */
     cc_layout_update(l, falign, ufalign);
