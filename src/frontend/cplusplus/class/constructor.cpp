@@ -1721,10 +1721,23 @@ analysis_result semantic_analysis::construct(
        declares a move constructor has it deleted, and is not told apart */
     bool implicit_copy =
         !x.defaulted_move_constructor || x.defaulted_copy_constructor;
+    /* [class.copy.ctor]/11: a trivial copy constructor beside a
+       non-trivial move constructor (a user-provided X(X&&) beside
+       X(const X&) = default, or the implicit ones of a class with such a
+       member) has no entity: it copies the bytes */
+    bool trivial_copy_beside_move = !copies_bytes(c) && copy_copies_bytes(c);
     for (entity_index k = x.details().first_constructor; k && implicit_copy;
          k = entity_table[k].details().next_constructor)
-        if (copy_or_move_constructor(c, k))
+        if (copy_or_move_constructor(c, k) &&
+            !(trivial_copy_beside_move &&
+              type_table[type_table
+                             .parameters(entity_table[k].type.unqualified())[0]
+                             .unqualified()]
+                      .kind == type_kind::rvalue_reference))
             implicit_copy = false;
+    size_t implicit_copy_index = SIZE_MAX;
+    if (implicit_copy)
+        implicit_copy_index = candidates.size();
     if (implicit_copy)
         candidates.append(trivial_constructor_candidate(qualified_type::make(
             type_table.lvalue_reference_to(
@@ -1824,7 +1837,9 @@ analysis_result semantic_analysis::construct(
     if (!chosen) {
         bool nonconst_by_bytes =
             x.defaulted_nonconst_copy_constructor && best == nonconst_copy;
-        if (!copies_bytes(c) && !nonconst_by_bytes &&
+        bool trivial_copy =
+            trivial_copy_beside_move && best == implicit_copy_index;
+        if (!copies_bytes(c) && !nonconst_by_bytes && !trivial_copy &&
             !(x.defaulted_move_constructor && best == move))
             /* [class.copy.ctor]/14: the implicitly-defined copy
                constructor copies each base and member by its own */
@@ -3123,7 +3138,7 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
             construction = true;
         if (destroys(k))
             destruction = true;
-        if (!copies_bytes(k))
+        if (!copy_copies_bytes(k))
             copy = true;
     }
     /* [class.default.ctor]/2, [class.copy.ctor]/10, [class.dtor]/7: an
@@ -3171,7 +3186,7 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
         bool default_ok = (!sub.details().first_constructor ||
                            trivial_defaulted_default_constructor(k)) &&
                           !sub.implicit_default_deleted,
-             copy_ok = copies_bytes(k), copy_usable = false,
+             copy_ok = copy_copies_bytes(k), copy_usable = false,
              move_usable = false, move_seen = false;
         for (entity_index q = sub.details().first_constructor; q;
              q = entity_table[q].details().next_constructor) {
@@ -3241,8 +3256,9 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
                     copy_usable = true;
             }
         }
-        /* X(const X&) = default, trivial, is no entity */
-        if (sub.defaulted_copy_constructor)
+        /* X(const X&) = default, trivial, is no entity; nor is the
+           implicit one beside a non-trivial move ([class.copy.ctor]/11) */
+        if (sub.defaulted_copy_constructor || copy_ok)
             copy_usable = true;
         if (copy_usable)
             copy_ok = true;
@@ -3416,12 +3432,14 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
                X(const X&) = default: the defaulted copy constructor is
                the explicit declaration of the copy one, declared as the
                implicit one is */
+            /* [class.copy.ctor]/11: its triviality is its own, not the
+               move constructor's: trivial (no entity, construct copies the
+               bytes) when the class is not dynamic and each subobject's
+               copy is trivial, which copy says before this loop */
             if (p.kind == type_kind::rvalue_reference &&
                 entity_table[c].defaulted_copy_constructor &&
-                !entity_table[c].defaulted_move_constructor) {
-                copy = true;
+                !entity_table[c].defaulted_move_constructor)
                 continue;
-            }
             user_copy = true;
         }
     /* [class.copy.ctor]/11: X(X&&) = default is trivial when each
@@ -3524,6 +3542,8 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
         declare_implicit(c, special_member::constructor, true, false,
                          nonconst_copy);
     }
+    entity_table[c].implicit_move_deleted =
+        move_implicitly_declared && move_declared && move_deleted;
     /* C++03 has no move constructors ([class.copy.ctor]/3 is C++11's) */
     if (move_implicitly_declared && move_declared && !move_deleted &&
         tokens.files.behavior.has(language_feature::rvalue_references)) {

@@ -1199,6 +1199,10 @@ struct entity {
     /* a class: its implicit copy constructor is deleted, a subobject's
        being deleted or not accessible ([class.copy.ctor]/10.1) */
     bool implicit_copy_deleted : 1 = false;
+    /* a class: its implicit move constructor is defined as deleted and
+       ignored by overload resolution ([class.copy.ctor]/10,
+       [over.match.funcs]/8): an rvalue is copied */
+    bool implicit_move_deleted : 1 = false;
     /* ... and explicit: explicit X() = default ([class.conv.ctor]/2: a
        copy-initialization does not consider it) */
     bool explicit_default_constructor : 1 = false;
@@ -2631,6 +2635,7 @@ class semantic_analysis
     copy_selection select_copy_constructor(entity_index c, bool rvalue,
                                            bool source_const) const;
     bool copies_bytes(entity_index c) const;
+    bool copy_copies_bytes(entity_index c) const;
     /* [dcl.fct.def.delete]: which defaulted special member functions are
        defined as deleted (class/deleted-special-members.cpp) */
     bool default_constructed(entity_index c, entity_index k) const;
