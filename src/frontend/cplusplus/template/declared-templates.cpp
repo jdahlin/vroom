@@ -1499,6 +1499,19 @@ analysis_result semantic_analysis::template_type(SyntaxRef id,
     if (!named && qualified && !x.unknown) {
         VTRY(m, missing_member(template_name.token(), scope));
     }
+    /* [class.access]/4: a member template named by a qualified template-id
+       (A<short>::C::B<int*>) is access-checked like any member's name */
+    if (qualified && named && scope && !is_namespace(scope) &&
+        entity_table[scope].kind == entity_kind::class_type &&
+        entity_table[named].enclosing &&
+        entity_table[entity_table[named].enclosing].kind ==
+            entity_kind::class_type &&
+        !accessible(named))
+        return ill_formed_at_token(template_name.token(),
+                                   "a private or protected member's name can "
+                                   "be used only by members and friends of "
+                                   "the class in which it is declared",
+                                   "class.access");
     if (!named && !qualified && is_builtin_common_type(name))
         return builtin_common_type(id, type);
     if (!named && !qualified && is_builtin_dedup_pack(name))
