@@ -6131,7 +6131,8 @@ class semantic_analysis
     /* the glvalue m of a class derived from base converted to its base
        class subobject ([expr.ref]/6.2 through [class.derived]/1) */
     analysis_result to_base(token_index at, entity_index base,
-                            expression_meaning &m, bool check_access = true);
+                            expression_meaning &m, bool check_access = true,
+                            bool ambiguity_error = false);
     /* the base-clause of class c ([class.derived]) */
     analysis_result base_clause(entity_index c, BaseClause n,
                                 standard_keyword key);
@@ -9074,6 +9075,11 @@ class semantic_analysis
     /* a declaration of the translation unit was not parsed: the names it
        declares are unknown, so no name is known to be undeclared */
     bool declaration_not_parsed_seen = false;
+    /* implicit_member_access is converting `this` for a member: a qualified
+       name such as D1::f converts it to D1 first ([expr.prim.id.qual]/2),
+       which that path does not follow, so a base reached ambiguously from
+       the class of this is not an error there */
+    bool implicit_member_object = false;
     /* [expr.unary.op]/4: the qualified-id that is the operand of an
        explicit & (not in parentheses), whose non-static member is a
        pointer to member; 0 elsewhere */

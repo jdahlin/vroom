@@ -884,7 +884,7 @@ semantic_analysis::class_reference_binding(SyntaxRef at, expression_meaning &m,
                           "dcl.init.ref");
     if (c1 == c2)
         return analysis_result::well_formed;
-    return to_base(at.first_token(), c1, m);
+    return to_base(at.first_token(), c1, m, true, true);
 }
 
 /*
@@ -1261,7 +1261,7 @@ semantic_analysis::class_initialization(SyntaxRef at, expression_meaning &m,
             return not_supported_because(
                 at, "class.copy.ctor",
                 "a derived-to-base copy that is not a byte copy");
-        VTRY_SET(r, to_base(at.first_token(), target.entity, m));
+        VTRY_SET(r, to_base(at.first_token(), target.entity, m, true, true));
         same = true;
     }
     if (!same && direct &&

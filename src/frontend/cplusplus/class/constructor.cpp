@@ -2166,6 +2166,19 @@ analysis_result semantic_analysis::ctor_initializer(
                         entity_table[base].type.unqualified())
                         e = b;
                 }
+                /* [class.base.init]/2: "If a mem-initializer-id is
+                   ambiguous because it designates both a direct non-virtual
+                   base class and an inherited virtual base class, the
+                   mem-initializer is ill-formed." */
+                if (e && !entity_table[e].virtual_base &&
+                    virtual_base_of(c, base))
+                    return ill_formed_at_token(
+                        id,
+                        "if a mem-initializer-id is ambiguous because it "
+                        "designates both a direct non-virtual base class and "
+                        "an inherited virtual base class, the "
+                        "mem-initializer is ill-formed",
+                        "class.base.init");
                 /* [class.base.init]/2: "a direct or virtual base" */
                 if (!e && base &&
                     entity_table[base].kind == entity_kind::class_type)

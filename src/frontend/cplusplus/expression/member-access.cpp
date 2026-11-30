@@ -226,7 +226,7 @@ analysis_result semantic_analysis::member_access(token_index at, entity_index e,
            subobject (accessible() above already checked access to the member
            through object_class, including public using-declarations of private
            base members, [class.access.base]/5) */
-        VTRY(r, to_base(at, x.enclosing, m, false));
+        VTRY(r, to_base(at, x.enclosing, m, false, true));
     }
     if (x.kind == entity_kind::variable && x.nonstatic_member) {
         /* [expr.ref]/6.2: "If E2 is a non-static data member and the type
@@ -488,6 +488,7 @@ analysis_result semantic_analysis::implicit_member_access(token_index at,
             "a non-static member used without a usable this pointer");
     }
     VTRY(r, this_object(at, object));
+    scoped_value<bool> through_this(implicit_member_object, true);
     VTRY_SET(r, member_access(at, e, object));
     m = object;
     return analysis_result::well_formed;
@@ -739,7 +740,7 @@ analysis_result semantic_analysis::member_reference(SyntaxRef n,
     entity_index lookup_class = c;
     if (qual_class) {
         if (qual_class != c) {
-            VTRY(br, to_base(name, qual_class, m));
+            VTRY(br, to_base(name, qual_class, m, true, true));
         }
         lookup_class = qual_class;
     }
