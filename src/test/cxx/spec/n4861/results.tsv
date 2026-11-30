@@ -635,7 +635,7 @@ expr/expr.const.2.cpp:9	pass
 expr/expr.const.3.cpp:11	pass
 expr/expr.const.3.cpp:14	pass
 expr/expr.const.3.cpp:19	pass
-expr/expr.const.3.cpp:28	wrong
+expr/expr.const.3.cpp:28	pass
 expr/expr.const.3.cpp:33	pass
 expr/expr.const.3.cpp:36	pass
 expr/expr.const.3.cpp:9	pass

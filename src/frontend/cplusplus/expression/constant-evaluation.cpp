@@ -1830,6 +1830,22 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             append_object(state, o);
             return constness::constant;
         }
+        /* [expr.const]/5.8: the same for a scalar one not usable in
+           constant expressions (expr.const Example 3's incr(k), a
+           parameter of the enclosing function named in a constexpr
+           variable's initializer): designated, and a read or a write of it
+           ([expr.const]/5.16) is not constant */
+        if (x.a && e.kind == entity_kind::variable && e.automatic &&
+            !e.constexpr_ && scalar_variable &&
+            e.usable == constness::not_constant) {
+            constant_evaluation::object o;
+            o.entity = x.entity_a();
+            o.opaque = true;
+            o.outside = true;
+            object = static_cast<uint32_t>(state.objects.size());
+            append_object(state, o);
+            return constness::constant;
+        }
         return CONST_UNKNOWN;
     }
     /* [expr.unary.op]/1: "the result is an lvalue referring to the object
