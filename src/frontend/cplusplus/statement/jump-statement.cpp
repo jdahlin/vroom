@@ -206,6 +206,21 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
         returns = function_state.returns;
         returns_void = fundamental_of(returns) == fundamental_type::void_;
     }
+    /* [stmt.return]/2: "the destructor for the returned object is
+       potentially invoked ([class.dtor], [except.ctor])": a private or
+       protected one is named from the function, even when copy elision
+       leaves it uncalled */
+    if (is_class_type(returns)) {
+        entity_index record = type_table[returns.unqualified()].entity;
+        if (is_class_entity(record) && require_complete(returns) &&
+            entity_table[record].destructor &&
+            !accessible(entity_table[record].destructor))
+            return ill_formed(n,
+                              "the destructor for the returned object is "
+                              "potentially invoked and it is private or "
+                              "protected",
+                              "stmt.return");
+    }
     type_kind result_kind = type_table[returns.unqualified()].kind;
     entity_index movable = implicitly_movable(operand);
     bool reference_result = result_kind == type_kind::lvalue_reference ||
