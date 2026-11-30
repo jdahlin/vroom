@@ -1,3 +1,4 @@
+#include <stdlib.h>
 /*
  * compile.cpp: one C++ translation unit for the driver
  * (include/frontend/cplusplus/compile.h; doc/PLAN-cxx-sema.md S1e).
@@ -267,7 +268,9 @@ static int compile_translation_unit(const cplusplus_compile_options *o,
         /* what the prefix already wants, once rather than in every child of
            a fork: functions are emitted in another order than with -include
            (doc/PLAN-cxx-snapshot.md CS4) */
-        analysis.instantiate_so_far();
+        /* PROTOTYPE: VCC_PREFIX_EARLY=1 instantiates the project's
+           templates in the prefix too ([temp.point]/7) */
+        analysis.instantiate_so_far(getenv("VCC_PREFIX_EARLY") != nullptr);
         uint32_t answered = analysis.allocation_names_answered;
         if (o->boundary)
             o->boundary(o->boundary_context, &path);

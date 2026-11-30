@@ -2344,9 +2344,12 @@ class semantic_analysis
     void begin_translation_unit();
     void analyse_declarations(const node_index *first, size_t count);
     void end_translation_unit();
-    void instantiate_so_far()
+    /* all: the project's templates too (PROTOTYPE, VCC_PREFIX_EARLY) */
+    void instantiate_so_far(bool all = false)
     {
+        all_instantiable_early = all;
         instantiate_pending(false);
+        all_instantiable_early = false;
     }
     void tree_grew()
     {
@@ -7266,8 +7269,11 @@ class semantic_analysis
        a project's may be followed by a specialization ([temp.point]/7) */
     bool instantiable_early(SyntaxRef declaration) const
     {
+        if (all_instantiable_early) /* PROTOTYPE */
+            return true;
         return in_system_header(tree[declaration].first_token);
     }
+    bool all_instantiable_early = false;
     /* a lazily named specialization (instantiation_record::lazy) defined
        now: a use that needs the class complete (a call's result, a member
        lookup, its size); nothing for any other class */
