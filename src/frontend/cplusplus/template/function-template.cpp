@@ -100,9 +100,10 @@ analysis_result semantic_analysis::function_template_attributes(
     token_index &abi_tag)
 {
     gnu_flags = s.gnu_flags | m.gnu_flags;
-    if (s.typedef_ || s.extern_ ||
-        (gnu_flags & ~(gnu_function_symbol_flags | allowed)) || s.aligned ||
-        m.aligned || s.section || m.section || m.asm_label ||
+    /* [dcl.stc]/1: extern, a storage-class-specifier, names the linkage a
+       function template has anyway ([basic.link]/3) */
+    if (s.typedef_ || (gnu_flags & ~(gnu_function_symbol_flags | allowed)) ||
+        s.aligned || m.aligned || s.section || m.section || m.asm_label ||
         (s.abi_tag && m.abi_tag && s.abi_tag != m.abi_tag))
         return not_supported_because(
             n, subclause,
