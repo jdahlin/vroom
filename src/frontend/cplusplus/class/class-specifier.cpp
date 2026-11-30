@@ -1883,6 +1883,15 @@ bool semantic_analysis::accessible_named_in(entity_index naming,
                                             entity_index declared,
                                             uint8_t access) const
 {
+    /* [temp.spec]/6 and [impl.clang] the classes clang does not check, as
+       accessible_here */
+    if (explicit_declaration_names && !function_state.active)
+        return true;
+    const entity &k = entity_table[declared];
+    if (k.access_unchecked ||
+        (k.instantiation &&
+         entity_table[specialized_template(declared)].access_unchecked))
+        return true;
     if (accessible_at_here(naming,
                            access_as_member_of(naming, declared, access)))
         return true;

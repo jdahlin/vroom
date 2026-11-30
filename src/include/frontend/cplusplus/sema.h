@@ -6128,6 +6128,7 @@ class semantic_analysis
     uint8_t access_as_member_of(entity_index naming, entity_index declared,
                                 uint8_t access) const;
     bool accessible_at_here(entity_index naming, uint8_t access) const;
+    entity_index qualified_naming_class(SyntaxRef n);
     analysis_result base_member_type_access(token_index t, entity_index e,
                                             const lookup_result &found);
     /* [temp.spec]/6: set while the names of the declaration of an explicit
