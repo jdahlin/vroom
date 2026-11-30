@@ -1,0 +1,227 @@
+# vbuild: a Ninja replacement that knows it is compiling
+
+**Goal:** `vbuild`, a drop-in `ninja` binary that reads `build.ninja` (from
+CMake, GN, Meson or our own generator) and builds it faster than
+`ninja` + clang by knowing what its edges are: it compiles C and C++
+in-process with vcc, schedules translation units by cost and shared headers,
+starts linking while objects are still being compiled, and links with vlink
+in-process.  The first target is a cold build; incremental linking and
+in-place replacement in a running program come later, on top of the same
+design.
+
+**Why:** Ninja and make come from the model where a compiler is a process
+that starts from nothing, reads one file and exits.  The executor knows
+nothing about cost, memory, headers or linking, and the compiler knows
+nothing about the rest of the build.  A program that is both can share work
+across translation units, schedule against measured cost and memory instead
+of `-j`, and overlap phases Ninja keeps apart.  vccd showed parts of this for
+the kernel (a server, shared header work, in-process links); vbuild is a new
+design for Ninja-generated builds, not an extension of vccd.
+
+**Not in this plan (for now):** incremental linking and hot reload (later
+steps, sketched below so the cold design does not exclude them), sharing the
+store between machines and remote execution (the format keeps that possible),
+a persistent daemon (first version: everything in the `vbuild` process), and
+WebKit/Chromium themselves (the memory design is for their scale; they are
+not targets until the C++ front end compiles them).
+
+## Decisions (interview with the user, 2026-11-30)
+
+| Question | Decision |
+|---|---|
+| AGENTS.md's "Do not replace make" | Outdated in spirit for this work: **we are replacing ninja.**  The rule stays for kbuild (make drives the kernel build); AGENTS.md says so. |
+| Order of projects | Start small: **Stockfish, then Skia**; then OpenTTD (CMake), V8, and only later WebKit/Chromium. |
+| TUs vcc refuses | **Failure: the build stops.**  No clang fallback.  A project is a target once vcc compiles all of it. |
+| Baseline | **`ninja` + clang** (what users have today), same build.ninja, same flags. |
+| Stockfish, which has only a Makefile | A script **generates build.ninja** from Stockfish's sources and flags. |
+| Ninja's feature set | The user is not attached to Ninja's architecture: read its input, then decide per construct how to map it to fast compilation.  Do not copy Ninja's internals; do not build on today's vccd either (it is a proof of concept to learn from). |
+| Non-compile edges | Depends on what they run: commands that run often are **implemented inline** (as vccd did for fixdep, ar, nm, objcopy).  A **shell-parsing mode inside vbuild** for recipe command lines is acceptable; anything it cannot handle goes to `/bin/sh -c`. |
+| Interface | **Drop-in `ninja` binary**: same command line and output, so `CMAKE_MAKE_PROGRAM`, GN and Meson point at it unchanged. |
+| Program and daemon | **A new program, `vbuild`** (also run as `ninja` through argv[0]).  It links the compiler, assembler, linker and archiver as libraries.  **In-process first:** the whole build runs in the `vbuild` process; a persistent daemon comes only when cross-run caches need one. |
+| Store | **Per build directory** (`.vbuild/` beside `build.ninja`), content-addressed, mmap'd.  Deleting the build directory forgets everything. |
+| Remote store / execution | **Not now, keep open:** keys and formats are machine-independent (no absolute paths or inode numbers in a key). |
+| Debug information | **Whatever the flags say:** output as clang's for the same flags, no forced split DWARF. |
+| Scheduler | **vbuild gets its own scheduler**, replacing `vtask` inside vbuild only; vccd, `vpp --batch` and vlink keep `vtask`. |
+| Cold build | **True cold: an empty store** and an empty build directory.  Reuse across runs is measured separately in a later step. |
+| Incremental link and hot reload | **Later; focus on cold first.**  Platform to be decided then. |
+| First gate | **Cold build time** vs `ninja` + clang, and a **peak memory report** (per TU, per shared cache, whole process) on every run. |
+
+## Starting point (2026-11-30)
+
+- vcc compiles C fully and C++ partly (`src/frontend/cplusplus/`).
+  `bench/stockfish/run.py` builds Stockfish 17.1 TU by TU with `vpp -x c++
+  -c`; whether every TU compiles today is measured in B0.
+- vccd runs the kernel build behind make: in-process compiles, shared header
+  state, vlink in-process, fixdep, ar, nm and objcopy inline, vsh for kbuild's
+  recipe subset.  Its lessons carry over; its code is reused only where it
+  fits as a library.
+- vlink links ELF (arm64, x86-64), Mach-O (vld) and PE; `ld_main` already runs
+  in-process with its own `struct ld_context`.
+- `port/task.h` (`vtask`) is the shared pool and CPU budget; it has no memory
+  budget or priorities.
+
+## Design
+
+### Input: build.ninja as a graph, not as instructions
+vbuild parses the whole manifest (`include`, `subninja`, rules, variables,
+`build` edges, `default`, `pool`, `phony`) into a graph and then classifies
+every edge by its expanded command:
+
+| Kind | Recognised by | Run as |
+|---|---|---|
+| compile | a clang/gcc-like driver with `-c` (or `-S`, `-E`), one source | a vcc job in-process; its depfile is produced, not read back |
+| link | a driver or `ld`/`ld.lld` with objects and archives, `-o` | vlink in-process, started early (below) |
+| archive | `ar`/`llvm-ar` | vcc's archiver inline |
+| known tool | `nm`, `objcopy`, `strip`, `cp`, `touch`, `mkdir`, `rm`, `stamp` scripts... | inline |
+| shell | anything else | vbuild's shell mode if it parses, else `/bin/sh -c` |
+
+A command line vbuild does not understand is never guessed at: it runs as
+Ninja would run it.  For compile edges whose driver is not vcc's (a CMake
+project configured with clang), vbuild maps the clang command line to a vcc
+job; flags vcc does not support fail the build, as refusals do.
+
+Which Ninja constructs vbuild implements, and how, is settled in B1 by reading
+what the target projects' manifests actually use (Ninja's manual for the
+semantics), not by porting Ninja.  Known needs: `deps = gcc`/`depfile`,
+`restat`, `generator` and regeneration of build.ninja, pools including
+`console`, `dyndep` (CMake's C++20 modules), `phony`, and the `-t` tools
+CMake and editors call (`-t restat`, `-t compdb`, `-t clean`, `-t recompact`).
+
+### Scheduling
+- **Costs from measurement:** each edge's time and peak memory from the
+  previous run (`.vbuild/`), else an estimate (source size, include count).
+  The first cold build has no history; it still schedules by the graph.
+- **Critical path first:** edges on the longest path to a final output start
+  first; a link's inputs go before work nothing waits on.
+- **Locality:** TUs with the same prefix configuration (same flags, same
+  leading includes) run close together so a shared header state is used while
+  it is hot, then released.
+- **Admission by memory:** a job starts only if its expected peak fits the
+  budget (default: a fraction of physical memory, a flag to set it).  This
+  replaces `-j` as the real limit; `-j N` is still honoured as a cap.
+- **One budget** for compiles, links and inline tools, with priorities; the
+  scheduler is vbuild's own (not `vtask`), designed for edges with cost,
+  memory and priority.
+
+### Compile-to-link pipelining
+The link of an executable starts when its first object is ready: inputs are
+read and symbols resolved as objects arrive, and layout and writing start when
+the last one is in.  Objects stay in memory (the store) and are written to
+the build directory only where something else reads the file: an edge vbuild
+does not run inline, or the user's request (`-t` or a flag).
+
+### Shared state across TUs
+Header states (prefix snapshots), the declaration cache and C++ template
+instantiations are shared by TUs with the same configuration within one run.
+What can be shared, under which key, and what it costs in memory is measured
+first (B0) before it is built.
+
+### Store and memory
+- `.vbuild/` holds a content-addressed store: each entry keyed by a hash of
+  its inputs (contents, not mtimes; flags; vcc's version), mmap'd so the page
+  cache does the paging.
+- Hot in memory: the snapshots in use, the ASTs of TUs being compiled, the
+  symbol table of a running link.  Cold or finished: in the store.
+- Eviction by remaining reuse (the scheduler knows how many queued TUs need a
+  snapshot), not by recency.
+- Dirtiness uses content hashes; mtimes are only a fast check.
+
+### Later: incremental linking and in-place replacement
+Kept possible, not built now: stable per-function identity across builds,
+padded layout with slack per section, calls between objects through a
+patchable table, the previous link's layout kept in the store.  Hot reload
+pushes changed functions into a running process through the same table.
+
+## Steps
+
+### B0: measure before building
+On Stockfish and Skia, with clang and with vcc (`vpp`) per TU:
+- every TU's compile time and peak RSS, and the time of each link;
+- how many distinct prefix configurations there are and how large a header
+  snapshot is for each;
+- the critical path of the graph against the total work (how much a better
+  schedule can win at all);
+- `ninja` + clang cold build time and peak memory: the baseline.
+Then the same numbers for a sample of V8 TUs, to extrapolate the memory design
+to V8 and Chromium scale.
+**Validation:** a report in this file (Measurements); the scripts in
+`bench/build/`.  **Status:** not started.
+
+### B1: Stockfish's build.ninja and the manifest reader
+- `bench/stockfish/gen-ninja.py`: build.ninja from Stockfish's sources and
+  flags (compile edges, link edge), checked against `make`'s commands.
+- vbuild reads build.ninja (Stockfish's, Skia's GN output, OpenTTD's CMake
+  output), builds the graph and prints what it understood (`-t graph`-like
+  dump); a survey of which constructs the three use.
+**Validation:** the parsed graph equals `ninja -t commands` / `-t query` on
+the three manifests.  **Status:** not started.
+
+### B2: run any graph correctly
+Execute the graph with every edge as a subprocess, Ninja's semantics: dirty
+checking, depfiles, `restat`, pools, regeneration, `-k`, `-n`, `-v`, exit
+codes and output as Ninja's.
+**Validation:** Stockfish, Skia (and OpenTTD's CMake build) built by vbuild
+produce the same outputs as by `ninja`; no-op rebuild runs nothing; Ninja's
+behaviour on small manifests (a test directory of edge cases) matches.
+**Status:** not started.
+
+### B3: compiles and links in-process
+Compile edges become vcc jobs, links vlink, archives and known tools inline;
+the shell mode for recipe lines.  A refused TU stops the build.
+**Validation:** Stockfish built by vbuild: `bench` node count equals the
+clang build's; Skia's tests pass; both report the time and peak-memory
+numbers of the first gate.  **Status:** not started.
+
+### B4: the scheduler
+Cost and memory admission, critical path, locality; the memory report every
+run.
+**Validation:** cold build time vs `ninja` + clang on Stockfish and Skia
+(the headline); peak memory within the budget given.  **Status:** not
+started.
+
+### B5: shared state across TUs, and compile-to-link pipelining
+Header snapshots and instantiations shared within a run under B0's keys;
+links that start as objects arrive; objects written only when needed.
+**Validation:** outputs byte-identical to B3's; cold time and memory reported
+against B4.  **Status:** not started.
+
+### B6: OpenTTD and V8
+CMake's manifest for OpenTTD (`dyndep` if modules appear), then V8 once the
+C++ front end compiles it.  **Status:** not started.
+
+### Later steps (not planned in detail)
+Reuse across runs (the store kept between builds, measured apart from the
+cold number); a persistent daemon; incremental linking; in-place replacement;
+a shared store between machines.
+
+## Measurements
+None yet (B0).
+
+## Harness and CI
+`bench/build/`: cold build of a project by `ninja` + clang and by vbuild,
+times and peak memory, output comparison; a fast test of manifests and edge
+cases that needs only the checkout goes into `ci/premerge.sh` (B2).  The
+project builds need `work/` and stay local.
+
+## Risks
+- **The C++ front end gates everything after Stockfish:** with no fallback, a
+  project is a target only when vcc compiles every TU.
+- **Clang command lines in CMake/GN projects** carry flags vcc does not
+  support; each is a refusal until handled.
+- **Ninja's semantics are subtle** (restat, regeneration, order-only
+  dependencies, depfile timing); B2 must match them before speed work starts.
+- **Shared state must not change output:** every step that shares or reuses
+  is checked byte for byte against the step before it.
+- **Memory at Chromium scale** is an extrapolation until B0's V8 numbers exist.
+
+## Prior art
+- Ninja (the manifest format and its semantics), samurai and n2 (Ninja
+  reimplementations), siso and reclient (Chromium's Ninja-compatible remote
+  builders).
+- Bazel/Buck2 (content-addressed actions, remote execution), ccache/sccache
+  (output caching keyed by inputs).
+- zapcc (a clang compile server caching headers and instantiations), clang
+  modules and PCH.
+- mold and lld (parallel linking), MSVC `/INCREMENTAL` and Zig's incremental
+  linker, Live++ and Edit and Continue (hot reload).
+- vccd (this repository): the kernel build in one server.

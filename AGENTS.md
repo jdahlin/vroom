@@ -11,7 +11,8 @@ assembler, linker, behind `vcc`/`vas`/`vld` shims and the `vccd` server.
 - No clang dependency at run time.  Data taken from clang once (capability
   tables, predefined macros, `__has_*` answers) lives in generated files
   (`src/server/capabilities.cpp`, `src/frontend/pp/ppdata*.inc` via `gen-ppdata.sh`).
-- Do not replace make.
+- Do not replace make for the kernel build (kbuild); for Ninja-generated
+  builds `vbuild` replaces ninja (`PLAN-build.md`).
 - The machine is shared: keep benchmarks short and use `-j 6` for
   parallel diff runs.
 
@@ -29,6 +30,8 @@ relative to it); `TODO.md` stays at the top.
   scheduler, one pass per file, names): method, stages P0-P4, baseline.
 - `PLAN-tree.md`: reorganising the source tree PostgreSQL-style (`src/`,
   `src/include/`, `frontend/`, `bin/`, ...) before a C++ front end.
+- `PLAN-build.md` (steps B0-B6): `vbuild`, a drop-in `ninja` that compiles,
+  schedules and links in-process (Stockfish, Skia, then OpenTTD and V8).
 - `PLAN-release.md`: what vcc 1.0 is and its release gates G0-G9;
   work toward the release should move a gate, and update its status there.
 - `RESEARCH-preprocessor.md`: preprocessor design and prior art.
