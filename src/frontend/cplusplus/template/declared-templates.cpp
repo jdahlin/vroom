@@ -235,7 +235,7 @@ VPRIV SyntaxRef out_of_class_class_member(SyntaxRef only,
                         nested[2].is_identifier() &&
                         head[1][1].is(syntax_kind::simple_template_id);
     if (nested.size() != 2 && !member_class)
-        return 0;
+        return {};
     /* ... or a partial specialization's simple-template-id, O<T>::X<U*>
        ([temp.class.spec]/5) */
     if (partial && head[1][1].is(syntax_kind::simple_template_id)) {

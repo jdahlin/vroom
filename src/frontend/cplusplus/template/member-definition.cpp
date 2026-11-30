@@ -636,7 +636,7 @@ analysis_result semantic_analysis::member_definition_of_template(
             class_member.class_specifier().class_head()[1][0];
         if (nested_head.size() == 4) {
             uint32_t member_class = tokens.identifier(nested_head[2].token());
-            holder = 0;
+            holder = {};
             for (auto member : of.definition.class_specifier()
                                    .member_specification()
                                    .elements()) {
