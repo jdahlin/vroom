@@ -696,8 +696,16 @@ semantic_analysis::deduce_initializer_list(SyntaxElement braced, entity_index e,
     template_ref list_template = 0;
     VTRY(found, std_class_template(current_declaration, "initializer_list",
                                    list_template));
+    /* [dcl.init.list]/2: "if the header <initializer_list> is not imported
+       or included prior to a use of std::initializer_list -- even an
+       implicit use in which the type is not named ([dcl.spec.auto]) -- the
+       program is ill-formed" */
     if (!list_template)
-        return analysis_result::well_formed;
+        return ill_formed(braced,
+                          "the template std::initializer_list is not "
+                          "predefined; deducing it without <initializer_list> "
+                          "is ill-formed",
+                          "dcl.init.list");
     template_argument argument;
     argument.kind = template_argument::kind_t::type;
     argument.type = element;
