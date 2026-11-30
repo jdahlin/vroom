@@ -630,6 +630,6 @@ verdict SemaCXX/warn-loop-analysis.cpp -std=c++17: ill-formed for us, accepted b
 verdict SemaTemplate/concepts-out-of-line-def.cpp -std=c++20 -Wno-c++26-extensions: ill-formed for us, accepted by clang: line 702 (1 declarations)
 verdict SemaTemplate/concepts-out-of-line-def.cpp -std=c++2c -Wno-c++26-extensions: ill-formed for us, accepted by clang: line 702 (1 declarations)
 verdict SemaTemplate/concepts-recursive-inst.cpp -std=c++20 -isystem /usr/lib/llvm-23/lib/clang/23/include: ill-formed for us, accepted by clang: line 303 (1 declarations)
-verdict SemaTemplate/deduction.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 520 (3 declarations)
+verdict SemaTemplate/deduction.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 520 (2 declarations)
 verdict SemaTemplate/instantiate-member-template.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 255 (1 declarations)
 verdict SemaTemplate/nested-deduction-guides.cpp -std=c++17: ill-formed for us, accepted by clang: line 83 (2 declarations)

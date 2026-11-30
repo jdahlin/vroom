@@ -654,11 +654,15 @@ bool semantic_analysis::deduce_bound(entity_index parameter, uint64_t bound,
         qualified_type size_type = qualified_type::make(
             type_table.fundamental(fundamental_type::unsigned_long_int),
             cv_none);
-        if (set[t] && !(deduced[t].type == size_type))
-            return false;
-        deduced[t].type = size_type;
-        set[t] = true;
-        to = size_type;
+        /* (T already deduced from elsewhere, as int from b({1, 2, 3})
+           in clang's SemaTemplate/deduction.cpp: the bound converts to it) */
+        if (set[t]) {
+            to = deduced[t].type;
+        } else {
+            deduced[t].type = size_type;
+            set[t] = true;
+            to = size_type;
+        }
     }
     if (!is_integral(to))
         return false;
