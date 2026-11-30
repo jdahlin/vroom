@@ -1341,6 +1341,13 @@ analysis_result semantic_analysis::template_argument_for(
             deduced = decayed(deduced);
         else
             deduced = qualified_type::make(deduced.unqualified(), cv_none);
+        /* [temp.param]/6: a non-type parameter is not of type void */
+        if (type_table[deduced.unqualified()].kind == type_kind::fundamental &&
+            type_table[deduced.unqualified()].fundamental ==
+                fundamental_type::void_)
+            return ill_formed(at,
+                              "a template parameter deduced to the type void",
+                              "temp.param");
         if (!structural_parameter_type(deduced))
             return not_supported_because(
                 at, "temp.arg.nontype",
@@ -1573,10 +1580,29 @@ analysis_result semantic_analysis::address_argument(SyntaxRef at,
             m.type.unqualified() == to.unqualified())
             return analysis_result::well_formed;
     }
-    if (!e)
+    if (!e) {
+        /* [temp.arg.nontype]/2: the pointer or reference value shall not
+           be or refer to "a string literal object" or a subobject of one
+           ("Knope" + 1), nor "a temporary object" (a reference
+           parameter's prvalue argument) */
+        token_index first = operand.token();
+        if (!operand.is_token())
+            first = operand.first_token();
+        if (tokens[first].literal == literal_kind::string_literal)
+            return ill_formed(at,
+                              "a string literal object, or a subobject of "
+                              "one, as the argument of a pointer or "
+                              "reference parameter",
+                              "temp.arg.nontype");
+        if (reference && m.category == value_category::prvalue)
+            return ill_formed(at,
+                              "a temporary object as the argument of a "
+                              "reference parameter",
+                              "temp.arg.nontype");
         return not_supported_because(
             at, "temp.arg.nontype",
             "an address argument that does not name an entity");
+    }
     const entity x = entity_table[e];
     /* [temp.spec]/6 checks the base-clause of a specialization, which is
        analysed only once the specialization is instantiated: one whose
@@ -1724,8 +1750,20 @@ bool semantic_analysis::template_parameters_match(
                                                      j]];
         if (x.kind != y.kind)
             return false;
-        if (x.kind == entity_kind::none)
-            return x.type == y.type;
+        if (x.kind == entity_kind::none) {
+            /* [temp.arg.template]/3: R's parameter is at least as
+               specialized as A's: a plain auto (template<auto n>) accepts
+               any type of R's */
+            bool plain_auto = false;
+            if (type_table[y.type.unqualified()].kind ==
+                type_kind::placeholder) {
+                bool decltype_auto = false;
+                entity_index constrained = 0;
+                contains_placeholder(y.type, decltype_auto, constrained);
+                plain_auto = !decltype_auto && !constrained;
+            }
+            return x.type == y.type || plain_auto;
+        }
         if (x.kind == entity_kind::template_entity) {
             const function_template p = function_templates[x.template_record];
             const function_template q = function_templates[y.template_record];

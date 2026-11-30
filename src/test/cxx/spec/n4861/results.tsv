@@ -881,13 +881,13 @@ temp/temp.arg.explicit.4.cpp:0	refused
 temp/temp.arg.nontype.1.cpp:25	pass
 temp/temp.arg.nontype.1.cpp:26	pass
 temp/temp.arg.nontype.1.cpp:27	refused
-temp/temp.arg.nontype.1.cpp:28	refused
+temp/temp.arg.nontype.1.cpp:28	pass
 temp/temp.arg.nontype.2.cpp:12	pass
 temp/temp.arg.nontype.2.cpp:18	pass
-temp/temp.arg.nontype.2.cpp:8	refused
-temp/temp.arg.nontype.2.cpp:9	refused
+temp/temp.arg.nontype.2.cpp:8	pass
+temp/temp.arg.nontype.2.cpp:9	pass
 temp/temp.arg.nontype.3.cpp:14	refused
-temp/temp.arg.nontype.3.cpp:6	refused
+temp/temp.arg.nontype.3.cpp:6	pass
 temp/temp.arg.nontype.3.cpp:9	pass
 temp/temp.arg.template.1.cpp:0	pass
 temp/temp.arg.template.2.cpp:12	pass
@@ -896,7 +896,7 @@ temp/temp.arg.template.2.cpp:14	pass
 temp/temp.arg.template.2.cpp:15	pass
 temp/temp.arg.template.2.cpp:16	pass
 temp/temp.arg.template.2.cpp:17	pass
-temp/temp.arg.template.2.cpp:18	refused
+temp/temp.arg.template.2.cpp:18	pass
 temp/temp.arg.template.3.cpp:15	pass
 temp/temp.arg.template.3.cpp:16	pass
 temp/temp.arg.template.3.cpp:17	pass
