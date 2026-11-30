@@ -21,7 +21,7 @@ basic/basic.lookup.argdep.2.cpp:14	pass
 basic/basic.lookup.classref.1.cpp:12	pass
 basic/basic.lookup.classref.2.cpp:0	pass
 basic/basic.lookup.elab.1.cpp:10	pass
-basic/basic.lookup.elab.1.cpp:11	refused
+basic/basic.lookup.elab.1.cpp:11	pass
 basic/basic.lookup.elab.1.cpp:12	pass
 basic/basic.lookup.elab.1.cpp:17	pass
 basic/basic.lookup.elab.1.cpp:18	pass
@@ -52,7 +52,7 @@ basic/basic.scope.pdecl.4.cpp:0	pass
 basic/basic.scope.temp.1.cpp:0	refused
 basic/basic.scope.temp.2.cpp:0	pass
 basic/basic.type.qualifier.1.cpp:0	pass
-basic/class.qual.1.cpp:11	refused
+basic/class.qual.1.cpp:11	pass
 basic/class.temporary.1.cpp:0	pass
 basic/class.temporary.3.cpp:0	pass
 basic/class.temporary.4.cpp:0	pass

@@ -1301,6 +1301,13 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
         entity_index c = found.entity;
         /* one not found may be declared by a declaration analysis has no
            rules for */
+        if (!c && !found.unknown && !declaration_not_parsed_seen)
+            return ill_formed_at_token(t,
+                                       "if the name lookup does not find a "
+                                       "previously declared type-name, the "
+                                       "elaborated-type-specifier is "
+                                       "ill-formed",
+                                       "basic.lookup.elab");
         if (!c)
             return not_supported_because(
                 n, "basic.lookup.elab",
