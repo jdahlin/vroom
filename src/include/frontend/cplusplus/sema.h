@@ -95,6 +95,19 @@ struct qualified_type {
     }
 };
 
+/* whether parameters[i] is the type of an earlier parameter: a walk of a
+   function type's parameters that answers the same for the same type skips
+   it, so that a type whose parameters are one type twice, nested n deep, is
+   walked in linear time, not 2^n */
+template <class Parameters>
+bool parameter_repeats(const Parameters &parameters, uint32_t i)
+{
+    for (uint32_t j = 0; j < i; j++)
+        if (parameters[j] == parameters[i])
+            return true;
+    return false;
+}
+
 /* [basic.fundamental], and the ways of [basic.compound]/1 to construct a
    compound type */
 enum class type_kind : uint8_t {
