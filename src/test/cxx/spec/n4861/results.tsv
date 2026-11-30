@@ -499,7 +499,7 @@ dcl/dcl.spec.auto.6.cpp:13	pass
 dcl/dcl.spec.auto.6.cpp:15	pass
 dcl/dcl.spec.auto.6.cpp:16	pass
 dcl/dcl.spec.auto.6.cpp:19	pass
-dcl/dcl.spec.auto.6.cpp:26	refused
+dcl/dcl.spec.auto.6.cpp:26	pass
 dcl/dcl.spec.auto.6.cpp:30	pass
 dcl/dcl.spec.auto.6.cpp:6	pass
 dcl/dcl.spec.auto.6.cpp:7	pass
@@ -916,7 +916,7 @@ temp/temp.class.order.1.cpp:0	pass
 temp/temp.class.order.2.cpp:0	pass
 temp/temp.class.spec.1.cpp:0	pass
 temp/temp.class.spec.2.cpp:0	pass
-temp/temp.class.spec.3.cpp:0	refused
+temp/temp.class.spec.3.cpp:0	pass
 temp/temp.class.spec.4.cpp:0	pass
 temp/temp.class.spec.5.cpp:5	pass
 temp/temp.class.spec.5.cpp:9	pass
