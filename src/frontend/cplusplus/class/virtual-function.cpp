@@ -238,11 +238,61 @@ analysis_result semantic_analysis::virtual_member(entity_index c,
            function or covariant": covariant returns are not analysed */
         if (g.type != entity_table[e].type &&
             !covariant_override(g.type.unqualified(),
-                                entity_table[e].type.unqualified()))
+                                entity_table[e].type.unqualified())) {
+            const struct type &gt = type_table[g.type.unqualified()];
+            const struct type &et =
+                type_table[entity_table[e].type.unqualified()];
+            if (gt.kind == type_kind::function &&
+                et.kind == type_kind::function && gt.operand != et.operand) {
+                const struct type &br = type_table[gt.operand.unqualified()];
+                const struct type &dr = type_table[et.operand.unqualified()];
+                auto simple = [](type_kind k) {
+                    return k == type_kind::fundamental ||
+                           k == type_kind::enumeration ||
+                           k == type_kind::class_type;
+                };
+                /* "both are pointers to classes, both are lvalue
+                   references to classes, or both are rvalue references to
+                   classes": a return type that is neither, differing */
+                if (simple(br.kind) || simple(dr.kind))
+                    return ill_formed_at_token(
+                        id,
+                        "the return type of an overriding function shall be "
+                        "either identical to the return type of the "
+                        "overridden function or covariant with the classes "
+                        "of the functions",
+                        "class.virtual");
+                /* "the class type in the return type of D::f shall be
+                   complete at the point of declaration of D::f or shall be
+                   the class type D" */
+                if (br.kind == dr.kind &&
+                    (br.kind == type_kind::pointer ||
+                     br.kind == type_kind::lvalue_reference ||
+                     br.kind == type_kind::rvalue_reference)) {
+                    const struct type &dc =
+                        type_table[dr.operand.unqualified()];
+                    const struct type &bc =
+                        type_table[br.operand.unqualified()];
+                    if (dc.kind == type_kind::class_type &&
+                        bc.kind == type_kind::class_type &&
+                        dc.entity != bc.entity && dc.entity != c &&
+                        !entity_table[dc.entity].defined &&
+                        !entity_table[dc.entity].instantiation)
+                        return ill_formed_at_token(
+                            id,
+                            "if the class type in the covariant return type "
+                            "of D::f differs from that of B::f, the class "
+                            "type in the return type of D::f shall be "
+                            "complete at the point of declaration of D::f "
+                            "or shall be the class type D",
+                            "class.virtual");
+                }
+            }
             return not_supported_because(
                 declaration, "class.virtual",
                 "an override with another return type that is not an accepted "
                 "covariant return");
+        }
         /* [class.virtual]/4: "If a virtual function f in some class B is
            marked with the virt-specifier final and in a class D derived
            from B a function D::f overrides B::f, the program is

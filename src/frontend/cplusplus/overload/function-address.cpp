@@ -265,9 +265,13 @@ analysis_result semantic_analysis::select_for_target(
             if (!x.nonstatic_member)
                 continue;
         } else if (x.nonstatic_member) {
-            /* /4: a pointer to member */
-            how = set_selection::unknown;
-            return analysis_result::well_formed;
+            /* /4 (C++20 /5): "Non-member functions and static member
+               functions match targets of type 'pointer to function' or
+               'reference to function', and non-static member functions
+               match targets of type 'pointer to member function'": a
+               non-static member is no candidate for a target of
+               pointer-to-function type */
+            continue;
         }
         /* [over.over]/2: compare after the one-way [conv.fctptr]
            conversion, including when the target is a function reference. */
@@ -334,8 +338,11 @@ analysis_result semantic_analysis::select_for_target(
                 target.cv());
         }
         bool placeholder_return = false;
-        VTRY(r, deduce_from_function_type(at, t, target, arguments, failed, {},
-                                          placeholder_return));
+        {
+            scoped_value<bool> funcaddr(matching_funcaddr, true);
+            VTRY(r, deduce_from_function_type(at, t, target, arguments, failed,
+                                              {}, placeholder_return));
+        }
         if (failed)
             continue;
         if (placeholder_return) {

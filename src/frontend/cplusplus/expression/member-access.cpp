@@ -431,6 +431,15 @@ analysis_result semantic_analysis::implicit_member_access(token_index at,
     if ((!function_state.this_entity || !of_current) && unevaluated &&
         entity_table[e].kind == entity_kind::variable &&
         entity_table[e].nonstatic_member) {
+        /* (C++11's N2253 allows a non-static data member in an unevaluated
+           operand; before it clang's "invalid use of non-static data
+           member") */
+        if (tokens.files.behavior.edition < standard_edition::cplusplus_11)
+            return ill_formed_at_token(
+                at,
+                "a non-static data member can be used only as part of a "
+                "class member access or to form a pointer to member",
+                "expr.prim.id");
         /* [expr.prim.id]/3: "An id-expression that denotes a non-static
            data member ... can only be used: as part of a class member
            access in which the object expression refers to the member's
@@ -482,6 +491,24 @@ analysis_result semantic_analysis::implicit_member_access(token_index at,
                                        "the declaration of a static member "
                                        "function",
                                        "over.call.func");
+        /* [expr.prim.id]/2 (C++20): "An id-expression that denotes a
+           non-static data member or non-static member function of a class
+           can only be used: as part of a class member access ..., or to
+           form a pointer to member, or if that id-expression denotes a
+           non-static data member and it appears in an unevaluated
+           operand": a data member of an enclosing class named in a member
+           function of the nested one, evaluated, is none of them */
+        if (function_state.this_entity && !of_current && !unevaluated &&
+            entity_table[e].kind == entity_kind::variable &&
+            entity_table[e].nonstatic_member && cls &&
+            !entity_table[cls].details().lambda &&
+            lexically_enclosed_in(cls, member_of))
+            return ill_formed_at_token(
+                at,
+                "a non-static data member can be used only as part of a "
+                "class member access, to form a pointer to member, or in an "
+                "unevaluated operand",
+                "expr.prim.id");
         /* in a static member function, or a member function unevaluated */
         return not_supported_because(
             current_declaration, "expr.prim.id",
@@ -816,6 +843,17 @@ analysis_result semantic_analysis::member_reference(SyntaxRef n,
     if (qual_class)
         written_class = c;
     return member_access(name, e, m, written_class);
+}
+
+/* whether class inner is a member (at any depth) of class outer */
+bool semantic_analysis::lexically_enclosed_in(entity_index inner,
+                                              entity_index outer) const
+{
+    for (entity_index c = entity_table[inner].enclosing; c;
+         c = entity_table[c].enclosing)
+        if (c == outer)
+            return true;
+    return false;
 }
 
 } // namespace cplusplus

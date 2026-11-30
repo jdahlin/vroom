@@ -1194,6 +1194,7 @@ semantic_analysis::class_initialization(SyntaxRef at, expression_meaning &m,
         conversion_sequence found;
         bool cannot_tell = false;
         if (conversion_function_to_class(m, unqualified, found, cannot_tell)) {
+            scoped_value<bool> copying(copy_initializing_class, !direct);
             conversion_sequence s = class_sequence(m, unqualified, true);
             /* before C++17 the result initializes the object by a copy
                constructor, which may be elided but shall be viable
@@ -2324,6 +2325,59 @@ analysis_result semantic_analysis::constructor_list_initialization(
                 qualified_type::make(first.unqualified(), cv_none));
         }
     }
+    /* [over.match.list]/1.1 with [over.ics.list]/5: several
+       initializer-list constructors compete by the worst conversion of an
+       element to each X ([over.match.best]/2, [dcl.init.list]/3.7's example:
+       S{1, 2, 3} calls S(initializer_list<int>) over
+       S(initializer_list<double>)): the one whose sequence is better than
+       the others' is the one */
+    if (ilist_ctors.size() > 1) {
+        owned_array<SyntaxElement> elements;
+        owned_array<uint32_t> packs;
+        VTRY(r, list_clauses(list, elements, packs));
+        owned_array<conversion_sequence> sequences;
+        owned_array<size_t> viable;
+        for (size_t i = 0; i < ilist_ctors.size(); i++) {
+            qualified_type element;
+            if (!initializer_list_element(ilist_types[i], element))
+                return not_supported_because(list, "over.match.list",
+                                             "an initializer_list constructor "
+                                             "of an unknown element type");
+            conversion_sequence worst = list_elements_sequence(
+                elements, packs, element, true, none_value);
+            if (worst.kind == conversion_sequence::form::unknown)
+                return not_supported_because(
+                    list, "over.match.list",
+                    "several initializer_list constructors whose conversions "
+                    "are not known");
+            sequences.append(worst);
+            if (worst.kind != conversion_sequence::form::bad)
+                viable.append(i);
+        }
+        size_t pick = ilist_ctors.size();
+        for (size_t i : viable) {
+            bool best = true;
+            for (size_t j : viable)
+                if (i != j &&
+                    compare_conversions(sequences[i], sequences[j]) >= 0)
+                    best = false;
+            if (best)
+                pick = i;
+        }
+        if (viable.empty())
+            return not_supported_because(
+                list, "over.match.list",
+                "several initializer_list constructors none of which takes "
+                "the elements");
+        if (pick == ilist_ctors.size())
+            return not_supported_because(list, "over.match.list",
+                                         "several initializer_list "
+                                         "constructors, none better");
+        ilist_ctors[0] = ilist_ctors[pick];
+        ilist_types[0] = ilist_types[pick];
+        ilist_ctors.resize(1);
+        ilist_types.resize(1);
+    }
     /* (not viable when an element converts to no E: std::string{""}) */
     if (ilist_ctors.size() == 1 &&
         list_sequence_possible(list, ilist_types[0])) {
@@ -2346,9 +2400,6 @@ analysis_result semantic_analysis::constructor_list_initialization(
         }
         if (ir != analysis_result::ill_formed || !undo_substitution(mark))
             return ir;
-    } else if (ilist_ctors.size() > 1) {
-        return not_supported_because(list, "over.match.list",
-                                     "several initializer_list constructors");
     }
     owned_array<expression_meaning> arguments;
     for (size_t i = 0; i < clauses.size(); i++) {

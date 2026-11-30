@@ -214,6 +214,10 @@ semantic_analysis::function_template_definition(SyntaxRef n,
        argument */
     uint32_t defaults = 0;
     for (const parameter_meaning &p : function_parameters) {
+        /* [temp.arg.explicit]/4: a function parameter pack takes no
+           argument; it does not end the defaults before it */
+        if (type_table[p.type.unqualified()].kind == type_kind::pack_expansion)
+            continue;
         if (!p.default_argument)
             defaults = 0;
         else
@@ -409,6 +413,13 @@ semantic_analysis::function_template_definition(SyntaxRef n,
         if (first_defaults)
             function_templates[earlier].default_arguments =
                 hold_template_defaults(earlier.number());
+        /* [temp.param]/10: the default template-arguments of the
+           declarations merge */
+        if (!(defines && renamed)) {
+            VTRY(merged_defaults, redeclared_template_defaults(
+                                      n, function_templates[earlier], first,
+                                      static_cast<bool>(f.definition), false));
+        }
         if (!s.friend_) {
             function_templates[earlier].hidden_friend = false;
             function_templates[earlier].friend_declaration = false;

@@ -448,6 +448,31 @@ analysis_result semantic_analysis::class_assignment(SyntaxRef n,
     /* [class.copy.assign]/12: the implicitly-defined copy assignment
        operator "performs memberwise copy assignment of its subobjects":
        one that calls an operator function is not analysed */
+    /* [class.copy.assign]/2: a user-declared copy assignment operator
+       leaves no implicit one, and none declared was viable
+       (binary_operator_function): "overload resolution fails when there is
+       no viable function" ([over.match]/3) */
+    if (!unevaluated && !assigned_bitwise(c)) {
+        lookup_result declared =
+            lookup_qualified(c, operator_name(preprocessing_op_or_punc::EQUAL),
+                             lookup_filter::any);
+        bool user_declared = false;
+        if (!declared.unknown && !declared.ambiguous)
+            for (entity_index o = declared.entity; o;
+                 o = entity_table[o].details().next_overload)
+                if (entity_table[o].kind == entity_kind::function &&
+                    !entity_table[o].constraint_unsatisfied &&
+                    !entity_table[o].trivial_assignment &&
+                    !entity_table[o].deleted && copy_assignment_operator(o, c))
+                    user_declared = true;
+        if (user_declared && !entity_table[c].defaulted_move_assignment &&
+            !entity_table[c].defaulted_move_constructor)
+            return ill_formed(n,
+                              "overload resolution fails when there is no "
+                              "viable function, and the invocation is "
+                              "ill-formed",
+                              "over.match");
+    }
     bool copied = (right.category == value_category::lvalue ||
                    (right.type.cv() & cv_const)) &&
                   copied_bitwise(c);

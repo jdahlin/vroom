@@ -532,6 +532,12 @@ analysis_result semantic_analysis::validate_template_parameters(
                template parameter unless that template parameter can be
                deduced": a partial specialization's are all deduced
                ([temp.class.spec]/8.3 aside) */
+            if (packs && i + 1 != parameters.size() && !pack_anywhere)
+                return ill_formed(p,
+                                  "a template parameter pack of a primary "
+                                  "class, variable or alias template shall be "
+                                  "the last template-parameter",
+                                  "temp.param");
             if (!packs || (i + 1 != parameters.size() && !pack_anywhere) ||
                 x.has_default)
                 return not_supported_because(
@@ -739,6 +745,15 @@ analysis_result semantic_analysis::declare_template_parameters(
                                           "a type shall not be defined in a "
                                           "template-parameter",
                                           "dcl.type");
+            /* [temp.param]/9: "A non-type template-parameter cannot be
+               declared to have type cv void." */
+            if (type_table[type.unqualified()].kind == type_kind::fundamental &&
+                type_table[type.unqualified()].fundamental ==
+                    fundamental_type::void_)
+                return ill_formed(node,
+                                  "a non-type template-parameter cannot be "
+                                  "declared to have type cv void",
+                                  "temp.param");
             /* [temp.param]/6: before C++20 no non-type template-parameter
                has a class type */
             if (type_table[type.unqualified()].kind == type_kind::class_type &&
@@ -1329,8 +1344,19 @@ bool semantic_analysis::argument_deduces_nothing(const template_argument &a,
                 return false;
         return true;
     }
-    if (a.kind == template_argument::kind_t::type)
+    if (a.kind == template_argument::kind_t::type) {
+        /* [temp.deduct.type]/5.1: "The nested-name-specifier of a type that
+           was specified using a qualified-id" is a non-deduced context: a
+           typename X<T>::type deduces nothing */
+        const struct type &written = type_table[a.type.unqualified()];
+        if (written.kind == type_kind::dependent && written.entity &&
+            entity_table[written.entity].kind ==
+                entity_kind::dependent_member) {
+            seen = true;
+            return true;
+        }
         return !depends_on_parameter_from(a.type, 0);
+    }
     if (!a.template_entity)
         return true;
     entity_kind written = entity_table[a.template_entity].kind;
@@ -1338,8 +1364,36 @@ bool semantic_analysis::argument_deduces_nothing(const template_argument &a,
     if (written == entity_kind::dependent_written &&
         SyntaxRef(node_index(static_cast<uint32_t>(
                       entity_table[a.template_entity].value)))
-            .is(syntax_kind::type_id))
+            .is(syntax_kind::type_id)) {
+        /* [temp.deduct.type]/5.1: an expansion of typename X<T>::type, or of
+           an alias template that is one (std::type_identity_t<Args>...),
+           deduces nothing: "The nested-name-specifier of a type that was
+           specified using a qualified-id" */
+        SyntaxRef pattern(node_index(
+            static_cast<uint32_t>(entity_table[a.template_entity].value)));
+        token_index first = pattern.first_token();
+        if (SyntaxElement::from_token(first).is(standard_keyword::typename_)) {
+            seen = true;
+            return true;
+        }
+        if (tokens[first].kind == token_kind::identifier) {
+            uint32_t id = tokens.identifier(first);
+            for (size_t i = 0; i < function_templates.size(); i++) {
+                const function_template &f = function_templates.at_index(i);
+                if (!f.is_alias || f.unusable || !f.definition ||
+                    entity_table[f.name].name != id)
+                    continue;
+                for (token_index t = f.definition.first_token();
+                     t < f.definition.end_token(); t++)
+                    if (SyntaxElement::from_token(t).is(
+                            standard_keyword::typename_)) {
+                        seen = true;
+                        return true;
+                    }
+            }
+        }
         return false;
+    }
     if (written != entity_kind::dependent_value &&
         written != entity_kind::dependent_written)
         return false;
@@ -1349,10 +1403,20 @@ bool semantic_analysis::argument_deduces_nothing(const template_argument &a,
 
 bool semantic_analysis::parameters_only_in_expressions(qualified_type t) const
 {
-    while (type_table[t.unqualified()].kind == type_kind::pointer ||
-           type_table[t.unqualified()].kind == type_kind::lvalue_reference ||
-           type_table[t.unqualified()].kind == type_kind::rvalue_reference)
-        t = type_table[t.unqualified()].operand;
+    for (;;) {
+        const struct type &w = type_table[t.unqualified()];
+        /* [temp.deduct.type]/5.5: an array bound that is an expression
+           naming a template parameter is a non-deduced context (the
+           element type deduces nothing: T (*)[N] does) */
+        if (w.kind == type_kind::array && w.entity && w.bound &&
+            !depends_on_parameter_from(w.operand, 0))
+            return true;
+        if (w.kind != type_kind::pointer &&
+            w.kind != type_kind::lvalue_reference &&
+            w.kind != type_kind::rvalue_reference && w.kind != type_kind::array)
+            break;
+        t = w.operand;
+    }
     const struct type &r = type_table[t.unqualified()];
     if (r.kind != type_kind::dependent || !r.entity ||
         entity_table[r.entity].kind != entity_kind::template_specialization ||
@@ -1989,8 +2053,11 @@ semantic_analysis::merge_template_defaults(SyntaxRef n, uint32_t old_first,
             continue;
         if (template_parameter_has_default(
                 template_parameter_nodes[new_first + i]))
-            return not_supported_because(
-                n, "temp.param", "a default template argument given twice");
+            return ill_formed(
+                n,
+                "a template-parameter shall not be given default "
+                "template-arguments by two different declarations",
+                "temp.param");
         template_parameter_nodes[new_first + i] = before;
         template_parameter_default_names[new_first + i] =
             template_parameter_default_names[old_first + i];

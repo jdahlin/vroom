@@ -100,6 +100,7 @@ analysis_result semantic_analysis::jump_statement(JumpStatement n,
         g.name = tokens.identifier(n[1].token());
         g.point.scope = current_scope;
         g.point.at = n[0].token();
+        g.point.region = jump_region;
         g.node = n;
         function_state.gotos.append(g);
         built = statement_node(semantic_kind::goto_statement, at);

@@ -144,8 +144,10 @@ bool semantic_analysis::entry_label(SyntaxElement n, bool switched) const
         uint32_t i = 0;
         while (i < n.size() && !n[i].is_token())
             i++;
-        if (!switched || i == n.size() ||
-            tokens[n[i].token()].kind != token_kind::keyword)
+        /* (an identifier label: a goto into the try-block is the function
+           definition's check, [except.handle]/2) */
+        if (i < n.size() && tokens[n[i].token()].kind == token_kind::keyword &&
+            !switched)
             return true;
     }
     if (n.size() && n[0].is_token() &&
@@ -171,6 +173,9 @@ analysis_result semantic_analysis::try_block(TryBlock n, uint32_t &built)
     analysis_result result;
     {
         scoped_value<size_t> inside(try_entities, entity_table.size());
+        jump_region_parents.append(jump_region);
+        scoped_value<uint32_t> region(
+            jump_region, static_cast<uint32_t>(jump_region_parents.size()));
         result = statement(n[1], body);
     }
     owned_array<uint32_t> handlers;
@@ -191,6 +196,9 @@ analysis_result semantic_analysis::try_block(TryBlock n, uint32_t &built)
                              "something other than a handler after try"));
         uint32_t one = 0;
         /* [except.handle]/5: "A handler for a ... catch (...) ... shall be the last handler" */
+        jump_region_parents.append(jump_region);
+        scoped_value<uint32_t> region(
+            jump_region, static_cast<uint32_t>(jump_region_parents.size()));
         result = worse(result, handler(Handler(items[i]), one));
         handlers.append(one);
     }

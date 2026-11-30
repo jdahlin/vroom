@@ -269,7 +269,8 @@ semantic_analysis::class_template_definition(SyntaxRef n, SyntaxRef specifier)
  * declarations."  /14 on the merged set.
  */
 analysis_result semantic_analysis::redeclared_template_defaults(
-    SyntaxRef n, const function_template &d, uint32_t first, bool defined)
+    SyntaxRef n, const function_template &d, uint32_t first, bool defined,
+    bool trailing)
 {
     bool any = false;
     for (uint32_t i = 0; i < d.parameter_count; i++) {
@@ -278,8 +279,11 @@ analysis_result semantic_analysis::redeclared_template_defaults(
             continue;
         if (template_parameter_has_default(
                 template_parameter_nodes[d.first_parameter + i]))
-            return not_supported_because(
-                n, "temp.param", "a default template argument given twice");
+            return ill_formed(
+                n,
+                "a template-parameter shall not be given default "
+                "template-arguments by two different declarations",
+                "temp.param");
         any = true;
     }
     if (!any)
@@ -296,7 +300,8 @@ analysis_result semantic_analysis::redeclared_template_defaults(
             template_parameter_nodes[first + i];
         template_parameter_default_names[d.first_parameter + i] = first;
     }
-    for (uint32_t i = 1; i < d.parameter_count; i++)
+    /* [temp.param]/14: of a class, variable or alias template */
+    for (uint32_t i = 1; trailing && i < d.parameter_count; i++)
         if (template_parameter_has_default(
                 template_parameter_nodes[d.first_parameter + i - 1]) &&
             !template_parameter_has_default(

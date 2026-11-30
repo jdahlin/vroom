@@ -6125,6 +6125,12 @@ class semantic_analysis
        default argument, enumerator-list and initializer, an instantiation
        the declaration causes; a function body is function_state.active */
     bool explicit_declaration_names = false;
+    /* [over.match.copy]: class_sequence is asked for the copy-initialization
+       of a class by user-defined conversion (class_initialization), where a
+       conversion function and a converting constructor compete in one
+       overload resolution; elsewhere (a constructor's parameter in a
+       direct-initialization) they are not ranked */
+    bool copy_initializing_class = false;
     bool parenthesized_argument(SyntaxElement list) const;
     bool copy_argument_candidate(
         entity_index c, const owned_array<expression_meaning> &arguments) const;
@@ -6149,6 +6155,7 @@ class semantic_analysis
                                     bool &ambiguous) const;
     /* the glvalue m of a class derived from base converted to its base
        class subobject ([expr.ref]/6.2 through [class.derived]/1) */
+    bool lexically_enclosed_in(entity_index inner, entity_index outer) const;
     analysis_result to_base(token_index at, entity_index base,
                             expression_meaning &m, bool check_access = true,
                             bool ambiguity_error = false);
@@ -6521,7 +6528,15 @@ class semantic_analysis
     struct jump_point {
         entity_index scope = 0;
         token_index at = 0;
+        /* [except.handle]/2: the try-block or handler it is in (1-based
+           into semantic_analysis::jump_region_parents, 0 none) */
+        uint32_t region = 0;
     };
+    /* [except.handle]/2: each region's enclosing one, kept for the whole
+       analysis (function_context is copied at every instantiation) */
+    owned_array<uint32_t> jump_region_parents;
+    /* the innermost try-block or handler of the analysis now (0 none) */
+    uint32_t jump_region = 0;
     struct label_record {
         uint32_t name = 0;
         jump_point point;
@@ -6870,6 +6885,23 @@ class semantic_analysis
         entity_index name = 0, function = 0;
     };
     owned_array<template_name_function> template_name_functions;
+    /* [basic.scope.hiding]/2: a class or enumeration a using-declaration's
+       variable or function hides in a scope, which a lookup that ignores
+       non-type names finds (declared_in) */
+    struct using_hidden_type {
+        entity_index scope = 0, hidden = 0;
+        uint32_t name = 0;
+    };
+    owned_array<using_hidden_type> using_hidden_types;
+    entity_index using_hidden_type_of(entity_index scope, uint32_t name) const;
+    analysis_result using_function_conflict(token_index id, entity_index prior,
+                                            entity_index scope,
+                                            entity_kind kind,
+                                            qualified_type type);
+    /* [basic.lookup.argdep]/3.2: the blocks (scope) that declare a function
+       of a name (name, hidden unused) by a block-scope function declaration:
+       its lookup set holds one, so argument-dependent lookup finds nothing */
+    owned_array<using_hidden_type> block_function_scopes;
     /* an initializer of a 128-bit integer type the evaluator finds
        constant with a value 64 bits do not hold: e keeps it (wide_value) */
     bool keep_wide_value(entity_index e, uint32_t node);
@@ -7633,7 +7665,8 @@ class semantic_analysis
        d's */
     analysis_result redeclared_template_defaults(SyntaxRef n,
                                                  const function_template &d,
-                                                 uint32_t first, bool defined);
+                                                 uint32_t first, bool defined,
+                                                 bool trailing = true);
     /* [temp.param]/10, /12, /14: merge default template-arguments from
        prior declaration (old_first) into redeclaration (new_first) */
     analysis_result merge_template_defaults(SyntaxRef n, uint32_t old_first,
@@ -7814,6 +7847,9 @@ class semantic_analysis
     /* a deduction failed for the type of a non-type argument differing from
        its parameter's ([temp.deduct.type]/17): the failure is certain */
     uint32_t deduction_value_type_mismatches = 0;
+    /* deductions that failed on the template's constraints (a failure the
+       analysis may have wrong: fold expressions in them) */
+    uint32_t deduction_constraint_failures = 0;
     /* t without the cv-qualifiers cv, an array's taken from its elements
        ([basic.type.qualifier]/3) */
     qualified_type remove_cv(qualified_type t, uint32_t cv);
@@ -8862,6 +8898,10 @@ class semantic_analysis
     /* deduce_type matches a function declaration's type to a function
        template's ([temp.deduct.decl]) */
     bool matching_declaration = false;
+    /* deduce_type matches the target type of an address of an overloaded
+       function ([temp.deduct.funcaddr]): T&& takes an lvalue reference
+       as T = U&, as an explicit specialization's declaration does */
+    bool matching_funcaddr = false;
     bool member_return_type = false;
     /* [over.best.ics]: the argument a converted to the type of a parameter;
        user-defined conversions considered unless [over.best.ics]/4 says
@@ -9112,7 +9152,8 @@ class semantic_analysis
     /* [expr.unary.op]/3.1: &C::m, of the non-static member e named at t */
     analysis_result address_of_bit_field(token_index t);
     analysis_result member_pointer_constant(token_index t, entity_index e,
-                                            expression_meaning &m);
+                                            expression_meaning &m,
+                                            entity_index naming = 0);
     /* [expr.call]: the call of the function f (whose type is function_type;
        a member function's object's address object, member the function)
        with the arguments, those analysed so far in early: m */

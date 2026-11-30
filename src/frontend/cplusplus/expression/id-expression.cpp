@@ -897,10 +897,25 @@ analysis_result semantic_analysis::named_entity(token_index t, entity_index e,
             s = entity_table[s].enclosing;
         if (s && entity_table[s].kind == entity_kind::function &&
             s != function_state.function) {
-            if (!current_lambda())
+            if (!current_lambda()) {
+                /* a non-const object of a non-reference type, named in an
+                   evaluated operand, is odr-used ([basic.def.odr]/5: no
+                   constant read, no unevaluated operand) */
+                const type_kind kind = type_table[x.type.unqualified()].kind;
+                if (!unevaluated && !x.type.cv() &&
+                    kind != type_kind::lvalue_reference &&
+                    kind != type_kind::rvalue_reference &&
+                    kind != type_kind::dependent)
+                    return ill_formed_at_token(
+                        t,
+                        "if a local entity is odr-used in a declarative "
+                        "region in which it is not odr-usable, the program "
+                        "is ill-formed",
+                        "basic.def.odr");
                 return not_supported_because(
                     current_declaration, "basic.def.odr",
                     "a use of an enclosing function's local outside a lambda");
+            }
             /* [ext:clang_vla] a variable length array of the enclosing
                function (captured by reference, or its sizeof): its bound
                is kept in that function's frame */
@@ -1332,8 +1347,21 @@ analysis_result semantic_analysis::class_member_value(SyntaxRef n,
     if (contains_placeholder(x.type)) {
         VTRY(r, undeduced_use(t, e));
     }
-    if (x.nonstatic_member && n == member_pointer_operand)
-        return member_pointer_constant(t, e, m);
+    if (x.nonstatic_member && n == member_pointer_operand) {
+        entity_index naming = 0;
+        if (n.is(syntax_kind::qualified_id) && n.size() &&
+            n[0].is(syntax_kind::nested_name_specifier)) {
+            size_t uses_before = name_uses.size();
+            nominated_scope q;
+            if (nested_name_specifier(n[0], q, false) ==
+                    analysis_result::well_formed &&
+                !q.dependent && q.entity &&
+                entity_table[q.entity].kind == entity_kind::class_type)
+                naming = q.entity;
+            name_uses.resize(uses_before);
+        }
+        return member_pointer_constant(t, e, m, naming);
+    }
     if (x.nonstatic_member)
         return implicit_member_access(t, e, m);
     /* [impl.clang]: -fms-compatibility takes a dependent type name without

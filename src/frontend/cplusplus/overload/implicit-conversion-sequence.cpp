@@ -628,6 +628,27 @@ semantic_analysis::class_sequence(const expression_meaning &a,
            constructor both viable are candidates of one overload
            resolution: not ranked */
         if (best.kind != sequence::form::bad) {
+            /* [over.match.best]/2: the function's implicit object argument
+               better than the constructor's argument, or as good with the
+               constructor a template specialization and the function not
+               ("F1 is not a function template specialization and F2 is"):
+               the function is the one (no conversion function template
+               in the class: its specializations are not told apart) */
+            bool every_template = !left.empty();
+            for (size_t index : left)
+                if (!template_of[index])
+                    every_template = false;
+            owned_array<entity_index> visible, visible_templates;
+            if (copy_initializing_class &&
+                visible_conversion_functions(
+                    type_table[a.type.unqualified()].entity, visible,
+                    visible_templates) &&
+                visible_templates.empty() && !unknown) {
+                int order = compare_conversions(
+                    object_sequence(a, by_function.function), best);
+                if (order < 0 || (order == 0 && every_template))
+                    return by_function;
+            }
             sequence cannot_tell = of_form(sequence::form::unknown);
             cannot_tell.user_defined_if_viable = true;
             return cannot_tell;

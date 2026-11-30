@@ -415,8 +415,11 @@ analysis_result semantic_analysis::parameter_pack_expansion(
     token_index found = 0;
     uint32_t ellipses = 0;
     for (token_index t = from; t < end; t++)
+        /* ([expr.sizeof]/5: sizeof... (Ts) is no declarator's ellipsis) */
         if (token_is(tokens, t, preprocessing_op_or_punc::ELLIPSIS) &&
-            !in_nested(t)) {
+            !in_nested(t) &&
+            !(t > first && syntax_parser.keyword_of(tokens[t - 1]) ==
+                               standard_keyword::sizeof_)) {
             found = t;
             ellipses++;
         }

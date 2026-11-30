@@ -713,6 +713,11 @@ analysis_result semantic_analysis::best_viable_function(
                    called" */
                 a.kind = sequence::form::ellipsis;
             }
+            /* [over.ics.rank]/3.1: any conversion of a braced-init-list
+               argument is a list-initialization sequence ([over.ics.list]) */
+            if (written_arguments && k < written_arguments.value().size() &&
+                written_arguments.value()[k].is(syntax_kind::braced_init_list))
+                a.from_list = true;
             ics[base + k] = a;
         }
         for (size_t i = 0; i <= n && v != viability::not_viable; i++) {
@@ -1024,14 +1029,24 @@ analysis_result semantic_analysis::best_viable_function(
             type_table[entity_table[x.function].type.unqualified()];
         const type &ty =
             type_table[entity_table[y.function].type.unqualified()];
-        if (tx.parameter_count != ty.parameter_count)
+        /* ([temp.func.order]/3.1: a parameter the call has no argument for
+           takes no part, its default argument or pack element aside) */
+        size_t given = n - (x.member && y.member);
+        if (tx.parameter_count != ty.parameter_count &&
+            (tx.parameter_count < given || ty.parameter_count < given ||
+             tx.variadic || ty.variadic))
             return false;
+        uint32_t compared = tx.parameter_count;
+        if (ty.parameter_count < compared)
+            compared = ty.parameter_count;
+        if (compared > given)
+            compared = static_cast<uint32_t>(given);
         checked_span<const qualified_type> px =
             type_table.parameters(entity_table[x.function].type.unqualified());
         checked_span<const qualified_type> py =
             type_table.parameters(entity_table[y.function].type.unqualified());
         if (!substituting || order_unknown) {
-            for (uint32_t k = 0; k < tx.parameter_count; k++)
+            for (uint32_t k = 0; k < compared; k++)
                 if (px[k] != py[k])
                     return false;
         }

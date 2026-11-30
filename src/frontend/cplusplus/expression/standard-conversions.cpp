@@ -1045,6 +1045,19 @@ analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
                pointer, an enumeration's to an int's) [conv.ptr] has no
                conversion: libc++'s __has_destroy_v<allocator<node>, T*>
                asks it in a substitution ([temp.deduct]/8) */
+            /* [conv.ptr], [conv.fctptr]: two pointers to functions of other
+               types (not an exception specification's difference,
+               function_pointer_convertible) have no conversion */
+            /* (the address of a function written out: a pointer a call's
+               explicit template arguments or a deduced pack give a
+               parameter is not told apart from it) */
+            if (fp.kind == type_kind::function &&
+                tp.kind == type_kind::function && m.node &&
+                semantics[m.node].kind == semantic_kind::address &&
+                semantics[semantics[m.node].a].kind == semantic_kind::entity &&
+                entity_table[semantics[semantics[m.node].a].entity_a()].kind ==
+                    entity_kind::function)
+                return ill_formed(at, rule, "dcl.init");
             if (fp.kind == type_kind::function ||
                 tp.kind == type_kind::function ||
                 (fp.kind == type_kind::class_type &&

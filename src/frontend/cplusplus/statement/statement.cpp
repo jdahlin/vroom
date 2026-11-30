@@ -586,9 +586,17 @@ bool semantic_analysis::fallthrough_statement(SyntaxElement s) const
 /* a labeled-statement whose label is a case label or default label */
 bool semantic_analysis::case_or_default_label(SyntaxElement s) const
 {
-    if (!s.is(syntax_kind::labeled_statement) || !s.size() || !s[0].is_token())
+    if (!s.is(syntax_kind::labeled_statement) || !s.size())
         return false;
-    standard_keyword k = s[0].keyword();
+    /* (the label's attribute-specifier-seq, [[likely]] case 2:) */
+    uint32_t at = 0;
+    while (at < s.size() && !s[at].is_token() &&
+           s[at].is(syntax_kind::attribute_specifier_seq,
+                    syntax_kind::attribute_specifier))
+        at++;
+    if (at == s.size() || !s[at].is_token())
+        return false;
+    standard_keyword k = s[at].keyword();
     return k == standard_keyword::case_ || k == standard_keyword::default_;
 }
 
@@ -1148,6 +1156,14 @@ analysis_result semantic_analysis::switch_class_condition(SyntaxRef at,
     if (tokens.files.behavior.edition < standard_edition::cplusplus_14 &&
         functions.size() != 1)
         followed = false;
+    /* [over.match.conv]: with conversion functions to several integral or
+       enumeration types, none better, the conversion is ambiguous */
+    if (followed && types > 1)
+        return ill_formed(at,
+                          "the contextual implicit conversion of an operand "
+                          "of class type to an integral or enumeration type "
+                          "is ambiguous",
+                          "over.match.conv");
     bool converted = false;
     if (followed && types == 1) {
         VTRY(r,
@@ -1157,8 +1173,9 @@ analysis_result semantic_analysis::switch_class_condition(SyntaxRef at,
     if (!converted)
         return not_supported_because(
             at, "stmt.switch",
-            "a switch condition of class type without one integral or "
-            "enumeration conversion function that analysis follows");
+            "a class operand of a contextual integral conversion without one "
+            "integral or enumeration conversion function that analysis "
+            "follows");
     return analysis_result::well_formed;
 }
 

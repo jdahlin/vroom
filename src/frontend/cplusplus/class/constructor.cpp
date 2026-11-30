@@ -4417,6 +4417,12 @@ semantic_analysis::special_member_body(FunctionDefinition definition,
             entity_table[f].special == special_member::destructor)
             return define_defaulted_special_member(c, f, definition, true);
     }
+    if (body.deleted() && entity_table[last_declared].first_declaration !=
+                              entity_table[last_declared].last_declaration)
+        return ill_formed(definition,
+                          "a deleted definition of a function shall be the "
+                          "first declaration of the function",
+                          "dcl.fct.def.delete");
     if (!body.compound_statement())
         return not_supported_because(definition, "dcl.fct.def.general",
                                      "a constructor or destructor definition "

@@ -1521,6 +1521,11 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
             type = entity_table[c].type.unqualified();
             return analysis_result::well_formed;
         }
+        /* a class-name a member typedef of its own name redefines
+           (typedef struct A { } A;) is still the class's for struct A */
+        if (entity_table[c].kind == entity_kind::typedef_name &&
+            entity_table[c].details().hidden_type)
+            c = entity_table[c].details().hidden_type;
         if (entity_table[c].kind == entity_kind::typedef_name)
             /* [dcl.type.elab]/2: "If the identifier or simple-template-id
                resolves to a typedef-name, the elaborated-type-specifier is
@@ -3430,11 +3435,34 @@ analysis_result semantic_analysis::member_typedef(
                                    "a type shall have a name different from "
                                    "the class",
                                    "class.mem");
-    if (entity_table.find(c, name))
-        return not_supported_because(
-            declaration, "dcl.typedef",
-            "a member typedef of an already declared name");
+    entity_index hides = 0;
+    if (entity_index prior = entity_table.find(c, name)) {
+        /* [dcl.typedef]/3: a typedef can redeclare a type's name only "in a
+           given non-class scope" */
+        if (entity_table[prior].kind == entity_kind::typedef_name &&
+            entity_table[prior].enclosing == c)
+            return ill_formed_at_token(
+                id,
+                "in a class scope a typedef-name cannot be redeclared (a "
+                "typedef specifier can redeclare the name of a type only in "
+                "a given non-class scope)",
+                "dcl.typedef");
+        /* [dcl.typedef]/3's class-name case: the typedef redefines "any
+           class-name declared in that scope that is not also a
+           typedef-name to refer to the type to which it already refers"
+           (typedef struct A { } A;) */
+        if (!((entity_table[prior].kind == entity_kind::class_type ||
+               entity_table[prior].kind == entity_kind::enumeration) &&
+              entity_table[prior].enclosing == c && !type.cv() &&
+              entity_table[prior].type == type))
+            return not_supported_because(
+                declaration, "dcl.typedef",
+                "a member typedef of an already declared name");
+        hides = prior;
+    }
     entity_index e = entity_table.make(entity_kind::typedef_name, name, c);
+    if (hides)
+        entity_table[e].set(&entity_details::hidden_type, hides);
     entity_table[e].type = type;
     entity_table[e].defined = true;
     entity_table[e].access = access;
@@ -4248,6 +4276,10 @@ analysis_result semantic_analysis::alignment_specifier(AlignmentSpecifier n,
     }
     expression_meaning e;
     VTRY(r, expression(n[2], e));
+    /* [expr.const]/8: a class object is contextually implicitly converted */
+    if (type_table[e.type.unqualified()].kind == type_kind::class_type) {
+        VTRY_SET(r, switch_class_condition(n, e));
+    }
     /* [expr.const]/8: "An integral constant expression is an expression of
        integral or unscoped enumeration type, implicitly converted to a
        prvalue": a constexpr variable's value, an enumerator's promoted */

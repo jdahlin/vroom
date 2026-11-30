@@ -95,6 +95,28 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                                  cv_none),
             deduced, set, exact);
     }
+    if (pr.kind == type_kind::dependent && exact &&
+        entity_table[pr.entity].kind == entity_kind::type_transformation) {
+        /* [temp.over.link]/6: two declarations' __add_pointer(T) are
+           equivalent when their operands are, the template parameters
+           renamed: the operands compared as the dependent member's
+           qualifiers are */
+        const struct type &ar = type_table[a.unqualified()];
+        if (ar.kind == type_kind::dependent &&
+            entity_table[ar.entity].kind == entity_kind::type_transformation &&
+            entity_table[ar.entity].name == entity_table[pr.entity].name &&
+            p.cv() == a.cv() &&
+            (entity_table[ar.entity].value >> 32) ==
+                (entity_table[pr.entity].value >> 32))
+            return deduce_type(
+                qualified_type::make(type_index_in(static_cast<uint32_t>(
+                                         entity_table[pr.entity].value)),
+                                     cv_none),
+                qualified_type::make(type_index_in(static_cast<uint32_t>(
+                                         entity_table[ar.entity].value)),
+                                     cv_none),
+                deduced, set, exact);
+    }
     if (pr.kind == type_kind::dependent && !exact) {
         /* [temp.alias]/2: an alias template-id is equivalent to the
            associated type: one whose type names no template parameter
@@ -396,6 +418,17 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
         !exact &&
         (pr.kind == type_kind::ext_vector || pr.kind == type_kind::vector) &&
         !(a.cv() & ~p.cv());
+    /* [temp.deduct.decl]/1 with [temp.deduct.type]/4: an explicit
+       specialization's declared type is the template's with the arguments
+       substituted, whose reference collapsing ([dcl.ref]/6) makes T&& an
+       lvalue reference for T an lvalue reference (f(int&) for f(T&&)) */
+    if ((matching_declaration || matching_funcaddr) &&
+        pr.kind == type_kind::rvalue_reference &&
+        ar.kind == type_kind::lvalue_reference && !p.cv() && !a.cv() &&
+        type_table[pr.operand.unqualified()].kind ==
+            type_kind::template_parameter &&
+        !pr.operand.cv())
+        return deduce_type(pr.operand, a, deduced, set, exact);
     if (pr.kind != ar.kind || (p.cv() != a.cv() && !more_qualified_vector))
         return false;
     switch (pr.kind) {
@@ -1439,6 +1472,7 @@ analysis_result semantic_analysis::deduce_from_call(
             return not_supported_because(at, "temp.deduct",
                                          "deduced template arguments that do "
                                          "not satisfy the constraints");
+        deduction_constraint_failures++;
         failed.value() = true;
         return analysis_result::well_formed;
     }
