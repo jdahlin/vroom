@@ -196,6 +196,30 @@ semantic_analysis::conversion_function_member(entity_index c, SyntaxRef n,
                 n, "class.conv.fct",
                 "a conversion function declared typedef or extern");
     }
+    /* [class.conv.fct]/1 Example 1: `operator auto() -> short;` "error:
+       trailing return type": a trailing-return-type of the declarator
+       (not of a lambda in the body) */
+    {
+        owned_array<SyntaxRef> work;
+        for (uint32_t i = first; i < n.size(); i++)
+            if (!n[i].is_token())
+                work.append(n[i]);
+        while (!work.empty()) {
+            SyntaxRef k = work.back();
+            work.resize(work.size() - 1);
+            if (k.is(syntax_kind::function_body,
+                     syntax_kind::compound_statement))
+                continue;
+            if (k.is(syntax_kind::trailing_return_type))
+                return ill_formed(k,
+                                  "a conversion function shall not have a "
+                                  "trailing-return-type",
+                                  "class.conv.fct");
+            for (uint32_t i = 0; i < k.size(); i++)
+                if (!k[i].is_token())
+                    work.append(k[i]);
+        }
+    }
     qualified_type type;
     VTRY(r, conversion_type(id, type));
     s.type = type;

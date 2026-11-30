@@ -116,7 +116,7 @@ class/class.conv.ctor.2.cpp:16	pass
 class/class.conv.ctor.2.cpp:17	pass
 class/class.conv.ctor.2.cpp:18	pass
 class/class.conv.ctor.2.cpp:19	pass
-class/class.conv.fct.1.cpp:6	refused
+class/class.conv.fct.1.cpp:6	pass
 class/class.conv.fct.2.cpp:20	pass
 class/class.conv.fct.2.cpp:21	pass
 class/class.conv.fct.2.cpp:22	pass
@@ -182,7 +182,7 @@ class/class.local.1.cpp:19	refused
 class/class.local.1.cpp:20	refused
 class/class.local.1.cpp:24	refused
 class/class.mem.1.cpp:6	pass
-class/class.mem.1.cpp:7	refused
+class/class.mem.1.cpp:7	pass
 class/class.mem.2.cpp:10	pass
 class/class.mem.2.cpp:11	pass
 class/class.mem.2.cpp:12	pass
@@ -273,11 +273,11 @@ class/class.virtual.3.cpp:9	pass
 class/class.virtual.4.cpp:10	pass
 class/class.virtual.4.cpp:9	pass
 class/class.virtual.5.cpp:5	refused
-class/class.virtual.6.cpp:16	refused
+class/class.virtual.6.cpp:16	pass
 class/class.virtual.6.cpp:23	pass
-class/class.virtual.6.cpp:24	refused
+class/class.virtual.6.cpp:24	pass
 class/class.virtual.6.cpp:25	pass
-class/class.virtual.6.cpp:41	refused
+class/class.virtual.6.cpp:41	pass
 class/class.virtual.8.cpp:16	pass
 class/special.1.cpp:9	pass
 cpp/cpp.cond.1.cpp:0	pass
@@ -586,7 +586,7 @@ dcl/namespace.udecl.5.cpp:9	refused
 dcl/namespace.udecl.6.cpp:10	pass
 dcl/namespace.udecl.6.cpp:11	pass
 dcl/namespace.udecl.7.cpp:0	pass
-dcl/namespace.udecl.8.cpp:17	refused
+dcl/namespace.udecl.8.cpp:17	pass
 dcl/namespace.udecl.8.cpp:9	pass
 dcl/namespace.udecl.9.cpp:0	pass
 dcl/namespace.udir.3.cpp:10	pass

@@ -2633,12 +2633,27 @@ analysis_result semantic_analysis::member_declarator(
                 d.index(), "class.mem",
                 "a member-declarator with an unhandled initializer or suffix");
         last_declared = 0;
-        VTRY(r, member_declarator(c, declaration, d[0], s, access, definition,
-                                  true));
+        /* [class.mem]/8 Example 1: `virtual T f = 0;` with T a function
+           type: the `= 0` is a pure-specifier of the function f declares
+           (the parser sees no function declarator) */
+        if (d[1].is(syntax_kind::brace_or_equal_initializer) &&
+            d[1].size() == 2 && d[1][1].is_token()) {
+            owned_buffer spelling;
+            tokens.spelling(d[1][1].token(), spelling.get());
+            if (spelling.size() == 1 && spelling.data()[0] == '0')
+                virt_pure = true;
+        }
+        analysis_result declared = member_declarator(c, declaration, d[0], s,
+                                                     access, definition, true);
+        virt_pure = false;
+        VTRY(r, declared);
         entity_index e = last_declared;
         if (e && entity_table[e].kind == entity_kind::variable &&
             !entity_table[e].nonstatic_member)
             return static_member_initializer(d, e, d[1], s);
+        if (e && entity_table[e].kind == entity_kind::function &&
+            entity_table[e].pure)
+            return analysis_result::well_formed;
         if (!e || entity_table[e].kind != entity_kind::variable)
             /* a pure-specifier ([class.abstract]) */
             return not_supported_because(

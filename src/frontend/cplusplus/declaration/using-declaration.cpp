@@ -825,6 +825,19 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
                ones with their signature (overload_set): they follow the
                own in the chain.  A member function template, a name of
                two using-declarations, or any other kind has no rules */
+            /* [namespace.udecl]/9: "A using-declaration is a declaration and can therefore be used
+               repeatedly where (and only where) multiple declarations are
+               allowed", which a member-declaration is not: the same
+               member of a base, already introduced by a using-declaration
+               of this class, is a double member declaration */
+            if (kind != entity_kind::function && own == e &&
+                entity_table[own].enclosing != c)
+                return ill_formed_at_token(
+                    t,
+                    "a using-declaration for a member of a base class shall "
+                    "not be repeated in the class: a double member "
+                    "declaration",
+                    "namespace.udecl");
             if (kind != entity_kind::function ||
                 entity_table[e].special != special_member::none ||
                 entity_table[own].kind != entity_kind::function ||

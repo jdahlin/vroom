@@ -640,7 +640,31 @@ bool semantic_analysis::deduce_bound(entity_index parameter, uint64_t bound,
 {
     uint64_t i = entity_table[parameter].value;
     qualified_type to = entity_table[parameter].type;
-    if (i >= deduced.size() || !is_integral(to))
+    if (i >= deduced.size())
+        return false;
+    /* [temp.deduct.type]/20: "the type of the value is std::size_t" for
+       "the type of a non-type template-parameter that is a type
+       template-parameter T" (T i in T[i]): T is deduced as the array
+       bound's type, std::size_t ([dcl.array]/1) */
+    const struct type declared = type_table[to.unqualified()];
+    if (declared.kind == type_kind::template_parameter) {
+        uint32_t t = static_cast<uint32_t>(entity_table[declared.entity].value);
+        if (t >= deduced.size())
+            return false;
+        qualified_type size_type = qualified_type::make(
+            type_table.fundamental(fundamental_type::unsigned_long_int),
+            cv_none);
+        /* (T already deduced from elsewhere, as int from b({1, 2, 3})
+           in clang's SemaTemplate/deduction.cpp: the bound converts to it) */
+        if (set[t]) {
+            to = deduced[t].type;
+        } else {
+            deduced[t].type = size_type;
+            set[t] = true;
+            to = size_type;
+        }
+    }
+    if (!is_integral(to))
         return false;
     const implementation_defined_behavior &b = tokens.files.behavior;
     fundamental_type f = fundamental_of(to);

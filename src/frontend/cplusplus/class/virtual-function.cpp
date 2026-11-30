@@ -66,6 +66,16 @@ bool semantic_analysis::overrides_function(entity_index e, entity_index g) const
                            entity_table[e].type.unqualified());
 }
 
+/* [class.virtual]/8: whether a direct base step is accessible where the
+   overrider is declared: public, or its derived class declares it or is
+   a friend of the step's class */
+bool semantic_analysis::base_step_accessible(entity_index step)
+{
+    entity_index c = entity_table[step].enclosing;
+    return !entity_table[step].access || current_class() == c ||
+           in_friend_of(c);
+}
+
 /*
  * [class.virtual]/8: "If the class type in the covariant return type of
  * D::f differs from that of B::f, the class type in the return type of
@@ -122,7 +132,7 @@ bool semantic_analysis::covariant_override(type_index base_function,
         /* "unambiguous and accessible": a private or protected base is not
            analysed */
         if (entity_table[steps[i]].details().offset ||
-            entity_table[steps[i]].access)
+            !base_step_accessible(steps[i]))
             return false;
     }
     return true;
@@ -286,6 +296,35 @@ analysis_result semantic_analysis::virtual_member(entity_index c,
                             "complete at the point of declaration of D::f "
                             "or shall be the class type D",
                             "class.virtual");
+                }
+            }
+            if (gt.kind == type_kind::function &&
+                et.kind == type_kind::function) {
+                /* "an unambiguous and accessible direct or indirect base
+                   class": a private or protected base on the way to a
+                   class of the base function's return type */
+                const struct type &bp = type_table[gt.operand.unqualified()];
+                const struct type &dp = type_table[et.operand.unqualified()];
+                if (bp.kind == dp.kind && bp.kind == type_kind::pointer) {
+                    const struct type &bc =
+                        type_table[bp.operand.unqualified()];
+                    const struct type &dc =
+                        type_table[dp.operand.unqualified()];
+                    owned_array<entity_index> steps;
+                    if (bc.kind == type_kind::class_type &&
+                        dc.kind == type_kind::class_type &&
+                        bc.entity != dc.entity &&
+                        single_nonvirtual_path(dc.entity, bc.entity) &&
+                        nonvirtual_path(dc.entity, bc.entity, steps))
+                        for (size_t i = 0; i < steps.size(); i++)
+                            if (!base_step_accessible(steps[i]))
+                                return ill_formed_at_token(
+                                    id,
+                                    "the class in the return type of the "
+                                    "overridden function shall be an "
+                                    "accessible base class of the class in "
+                                    "the overrider's",
+                                    "class.virtual");
                 }
             }
             return not_supported_because(
