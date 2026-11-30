@@ -326,6 +326,7 @@ struct CastNotationCast;
 struct ConditionalOperationConditional;
 struct ConstraintConjunctionBinary;
 struct ConstraintDisjunctionBinary;
+struct DecltypeSpecifierWritten;
 struct DestructorTypeIdDestructor;
 struct ElaboratedClassSpecifierNamed;
 struct ElaboratedClassSpecifierTemplated;
@@ -353,7 +354,10 @@ struct PostfixOperationTypeidOperation;
 struct RelationalOperationBinary;
 struct RequiresClauseClause;
 struct ShiftOperationBinary;
+struct SimpleTemplateIdTemplateId;
 struct ThreeWayComparisonBinary;
+struct TypeConstraintNamed;
+struct TypenameSpecifierNamed;
 struct UnaryOperationDatasizeof;
 struct UnaryOperationGnuPrefix;
 struct UnaryOperationOfExpression;
@@ -5273,6 +5277,8 @@ struct DecltypeSpecifier : SyntaxExtra<DecltypeSpecifier> {
     static bool accepts(syntax_kind k);
     Expression expression() const;
     SyntaxElement identifier() const;
+    /* decltype ( expression ) */
+    DecltypeSpecifierWritten written() const;
 };
 
 /* the deduction-guide node */
@@ -9902,6 +9908,8 @@ struct SimpleTemplateId : SyntaxExtra<SimpleTemplateId> {
     }
     static bool accepts(syntax_kind k);
     TemplateArgumentList template_argument_list() const;
+    /* template-name < template-argument-list_opt > */
+    SimpleTemplateIdTemplateId template_id() const;
 };
 
 /* the simple-type-specifier node */
@@ -10528,6 +10536,8 @@ struct TypeConstraint : SyntaxExtra<TypeConstraint> {
     static bool accepts(syntax_kind k);
     NestedNameSpecifier nested_name_specifier() const;
     TemplateArgumentList template_argument_list() const;
+    /* nested-name-specifier_opt concept-name; nested-name-specifier_opt concept-name < template-argument-list_opt > */
+    TypeConstraintNamed named() const;
 };
 
 /* the type-id node */
@@ -10695,6 +10705,8 @@ struct TypenameSpecifier : SyntaxExtra<TypenameSpecifier> {
     NestedNameSpecifier nested_name_specifier() const;
     SimpleTemplateId simple_template_id() const;
     SyntaxElement identifier() const;
+    /* typename nested-name-specifier identifier; typename nested-name-specifier template_opt simple-template-id */
+    TypenameSpecifierNamed named() const;
 };
 
 /* unary-expression: one of await_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, conversion_function_id, delete_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, new_expression, noexcept_expression, operator_function_id, postfix_expression, primary_expression, qualified_id, requires_expression, simple_template_id, template_id, unary_expression, unqualified_id */
@@ -15505,6 +15517,33 @@ inline ConstraintDisjunctionBinary ConstraintDisjunction::binary() const
     return ConstraintDisjunctionBinary(*this);
 }
 
+/* DecltypeSpecifier::written(): decltype ( expression ) */
+struct DecltypeSpecifierWritten : SyntaxAlternative<1> {
+    DecltypeSpecifierWritten() = default;
+    explicit DecltypeSpecifierWritten(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::keyword, false, false, static_cast<uint8_t>(standard_keyword::decltype_), -1, nullptr},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::LEFT_PARENTHESIS), -1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &Expression::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::RIGHT_PARENTHESIS), -1, nullptr},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0};
+        static const uint32_t counts[] = {4};
+        static const int8_t anchors[] = {0};
+        match(n, alternatives, counts, anchors, 1);
+    }
+    SyntaxElement operand() const
+    {
+        return slots[0];
+    }
+};
+
+inline DecltypeSpecifierWritten DecltypeSpecifier::written() const
+{
+    return DecltypeSpecifierWritten(*this);
+}
+
 /* DestructorTypeId::destructor(): ~ type-name; ~ decltype-specifier */
 struct DestructorTypeIdDestructor : SyntaxAlternative<1> {
     DestructorTypeIdDestructor() = default;
@@ -16510,6 +16549,41 @@ inline ShiftOperationBinary ShiftOperation::binary() const
     return ShiftOperationBinary(*this);
 }
 
+/* SimpleTemplateId::template_id(): template-name < template-argument-list_opt > */
+struct SimpleTemplateIdTemplateId : SyntaxAlternative<3> {
+    SimpleTemplateIdTemplateId() = default;
+    explicit SimpleTemplateIdTemplateId(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, nullptr},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::LESS), 1, nullptr},
+            {syntax_pattern_item::nonterminal, true, true, 0, 2, &TemplateArgumentList::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::GREATER), -1, nullptr},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0};
+        static const uint32_t counts[] = {4};
+        static const int8_t anchors[] = {1};
+        match(n, alternatives, counts, anchors, 1);
+    }
+    SyntaxElement name() const
+    {
+        return slots[0];
+    }
+    SyntaxElement open() const
+    {
+        return slots[1];
+    }
+    SyntaxElement arguments() const
+    {
+        return slots[2];
+    }
+};
+
+inline SimpleTemplateIdTemplateId SimpleTemplateId::template_id() const
+{
+    return SimpleTemplateIdTemplateId(*this);
+}
+
 /* ThreeWayComparison::binary(): compare-expression <=> shift-expression */
 struct ThreeWayComparisonBinary : SyntaxAlternative<3> {
     ThreeWayComparisonBinary() = default;
@@ -16542,6 +16616,94 @@ struct ThreeWayComparisonBinary : SyntaxAlternative<3> {
 inline ThreeWayComparisonBinary ThreeWayComparison::binary() const
 {
     return ThreeWayComparisonBinary(*this);
+}
+
+/* TypeConstraint::named(): nested-name-specifier_opt concept-name; nested-name-specifier_opt concept-name < template-argument-list_opt > */
+struct TypeConstraintNamed : SyntaxAlternative<4> {
+    TypeConstraintNamed() = default;
+    explicit TypeConstraintNamed(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::nonterminal, true, false, 0, 0, &NestedNameSpecifier::accepts},
+            {syntax_pattern_item::nonterminal, false, true, 0, 1, nullptr},
+        };
+        static const syntax_pattern_item a1[] = {
+            {syntax_pattern_item::nonterminal, true, false, 0, 0, &NestedNameSpecifier::accepts},
+            {syntax_pattern_item::nonterminal, false, true, 0, 1, nullptr},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::LESS), 2, nullptr},
+            {syntax_pattern_item::nonterminal, true, true, 0, 3, &TemplateArgumentList::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::GREATER), -1, nullptr},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0, a1};
+        static const uint32_t counts[] = {2, 5};
+        static const int8_t anchors[] = {-1, -1};
+        match(n, alternatives, counts, anchors, 2);
+    }
+    SyntaxElement nested_name_specifier() const
+    {
+        return slots[0];
+    }
+    SyntaxElement concept_name() const
+    {
+        return slots[1];
+    }
+    SyntaxElement open() const
+    {
+        return slots[2];
+    }
+    SyntaxElement arguments() const
+    {
+        return slots[3];
+    }
+};
+
+inline TypeConstraintNamed TypeConstraint::named() const
+{
+    return TypeConstraintNamed(*this);
+}
+
+/* TypenameSpecifier::named(): typename nested-name-specifier identifier; typename nested-name-specifier template_opt simple-template-id */
+struct TypenameSpecifierNamed : SyntaxAlternative<4> {
+    TypenameSpecifierNamed() = default;
+    explicit TypenameSpecifierNamed(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::keyword, false, false, static_cast<uint8_t>(standard_keyword::typename_), -1, nullptr},
+            {syntax_pattern_item::nonterminal, false, false, 0, 0, &NestedNameSpecifier::accepts},
+            {syntax_pattern_item::nonterminal, false, true, 0, 1, nullptr},
+        };
+        static const syntax_pattern_item a1[] = {
+            {syntax_pattern_item::keyword, false, false, static_cast<uint8_t>(standard_keyword::typename_), -1, nullptr},
+            {syntax_pattern_item::nonterminal, false, false, 0, 0, &NestedNameSpecifier::accepts},
+            {syntax_pattern_item::keyword, true, false, static_cast<uint8_t>(standard_keyword::template_), 2, nullptr},
+            {syntax_pattern_item::nonterminal, false, false, 0, 3, &SimpleTemplateId::accepts},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0, a1};
+        static const uint32_t counts[] = {3, 4};
+        static const int8_t anchors[] = {0, 0};
+        match(n, alternatives, counts, anchors, 2);
+    }
+    SyntaxElement nested_name_specifier() const
+    {
+        return slots[0];
+    }
+    SyntaxElement name() const
+    {
+        return slots[1];
+    }
+    SyntaxElement template_keyword() const
+    {
+        return slots[2];
+    }
+    SyntaxElement template_id() const
+    {
+        return slots[3];
+    }
+};
+
+inline TypenameSpecifierNamed TypenameSpecifier::named() const
+{
+    return TypenameSpecifierNamed(*this);
 }
 
 /* UnaryOperation::datasizeof(): __datasizeof ( type-id ); __datasizeof unary-expression */
@@ -19507,6 +19669,8 @@ static bool syntax_alternative_matches(SyntaxRef n)
         return static_cast<bool>(ConstraintConjunctionBinary(n));
     case syntax_kind::constraint_logical_or_expression:
         return static_cast<bool>(ConstraintDisjunctionBinary(n));
+    case syntax_kind::decltype_specifier:
+        return static_cast<bool>(DecltypeSpecifierWritten(n));
     case syntax_kind::unqualified_id:
         return static_cast<bool>(DestructorTypeIdDestructor(n));
     case syntax_kind::elaborated_type_specifier:
@@ -19539,8 +19703,14 @@ static bool syntax_alternative_matches(SyntaxRef n)
         return static_cast<bool>(RequiresClauseClause(n));
     case syntax_kind::shift_expression:
         return static_cast<bool>(ShiftOperationBinary(n));
+    case syntax_kind::simple_template_id:
+        return static_cast<bool>(SimpleTemplateIdTemplateId(n));
     case syntax_kind::compare_expression:
         return static_cast<bool>(ThreeWayComparisonBinary(n));
+    case syntax_kind::type_constraint:
+        return static_cast<bool>(TypeConstraintNamed(n));
+    case syntax_kind::typename_specifier:
+        return static_cast<bool>(TypenameSpecifierNamed(n));
     case syntax_kind::unary_expression:
         return static_cast<bool>(UnaryOperationDatasizeof(n)) || static_cast<bool>(UnaryOperationGnuPrefix(n)) || static_cast<bool>(UnaryOperationOfExpression(n)) || static_cast<bool>(UnaryOperationOfType(n)) || static_cast<bool>(UnaryOperationPrefix(n)) || static_cast<bool>(UnaryOperationSizeofPack(n));
     default:

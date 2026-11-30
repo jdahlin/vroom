@@ -262,6 +262,26 @@ ALTERNATIVES = {
         'binary': (['constraint-logical-and-expression && primary-expression'],
                    {'constraint-logical-and-expression': 'left', 'primary-expression': 'right', '&&': 'op'}),
     },
+    'simple-template-id': {
+        'template_id': (['template-name < template-argument-list_opt >'],
+                        {'template-name': 'name', '<': 'open',
+                         'template-argument-list': 'arguments'}),
+    },
+    'type-constraint': {
+        'named': (['nested-name-specifier_opt concept-name',
+                   'nested-name-specifier_opt concept-name < template-argument-list_opt >'],
+                  {'concept-name': 'concept_name', '<': 'open',
+                   'template-argument-list': 'arguments'}),
+    },
+    'typename-specifier': {
+        'named': (['typename nested-name-specifier identifier',
+                   'typename nested-name-specifier template_opt simple-template-id'],
+                  {'identifier': 'name', 'template': 'template_keyword',
+                   'simple-template-id': 'template_id'}),
+    },
+    'decltype-specifier': {
+        'written': (['decltype ( expression )'], {'expression': 'operand'}),
+    },
     'primary-expression': {
         'parenthesized': (['( expression )'], {'expression': 'expression'}),
         # [ext:gnu_statement_expression]
