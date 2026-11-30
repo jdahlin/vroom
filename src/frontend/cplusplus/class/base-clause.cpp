@@ -1106,6 +1106,34 @@ analysis_result semantic_analysis::to_base(token_index at, entity_index base,
                                        "an invented public member of it is",
                                        "class.access.base");
         }
+        VTRY(r, nonvirtual_base_subobject(at, c, step, m));
+    }
+}
+
+/*
+ * [class.derived]/2: the base class subobject e of the glvalue m's class
+ * itself (one of its direct base-specifiers' or its virtual bases'), as
+ * the implicit members and a constructor's initialization of it name it:
+ * no conversion, so no [conv.ptr]/3 ambiguity (a direct non-virtual base A
+ * beside a virtual A, [class.base.init]/4's Example 2)
+ */
+analysis_result semantic_analysis::base_subobject_of(token_index at,
+                                                     entity_index e,
+                                                     expression_meaning &m)
+{
+    entity_index c = type_table[m.type.unqualified()].entity;
+    if (entity_table[e].virtual_base)
+        return to_virtual_base(
+            at, c, type_table[entity_table[e].type.unqualified()].entity, m);
+    return nonvirtual_base_subobject(at, c, e, m);
+}
+
+/* [expr.ref]/6.2: m, of class c, as its direct non-virtual base class
+   subobject step */
+analysis_result semantic_analysis::nonvirtual_base_subobject(
+    token_index at, entity_index c, entity_index step, expression_meaning &m)
+{
+    {
         expression_meaning result;
         result.type = qualified_type::make(
             entity_table[step].type.unqualified(), m.type.cv());
@@ -1158,6 +1186,7 @@ analysis_result semantic_analysis::to_base(token_index at, entity_index base,
         }
         m = result;
     }
+    return analysis_result::well_formed;
 }
 
 /*

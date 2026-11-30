@@ -6207,6 +6207,13 @@ class semantic_analysis
                             bool ambiguity_error = false);
     entity_index direct_base_by_microsoft_extension(entity_index from,
                                                     entity_index to) const;
+    /* m as its class's own base class subobject e (a direct base's or a
+       virtual base's entity), no conversion */
+    analysis_result base_subobject_of(token_index at, entity_index e,
+                                      expression_meaning &m);
+    analysis_result nonvirtual_base_subobject(token_index at, entity_index c,
+                                              entity_index step,
+                                              expression_meaning &m);
     /* the base-clause of class c ([class.derived]) */
     analysis_result base_clause(entity_index c, BaseClause n,
                                 standard_keyword key);
