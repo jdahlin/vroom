@@ -1159,8 +1159,13 @@ semantic_analysis::record_template_member(const template_member_definition &m)
     uint32_t member = static_cast<uint32_t>(template_member_definitions.size());
     template_member_definitions.append(m);
     analysis_result result = analysis_result::well_formed;
-    for (uint32_t k = 0; k < instantiations.size(); k++) {
-        const instantiation_record &y = instantiations.at_index(k);
+    /* (by the index of instantiations by template, brought up to date at
+       each step: the loop's own instantiations are visited too, as by the
+       scan of all it replaces) */
+    for (uint32_t k = instantiations_of_templates().first(m.template_entity); k;
+         k = instantiations_of_templates().after(k)) {
+        const instantiation_record &y =
+            instantiations[instantiation_ref::from_number(k)];
         if (y.template_entity != m.template_entity || y.pattern != m.pattern ||
             !y.specialization || y.defining ||
             entity_table[y.specialization].kind != entity_kind::class_type ||
@@ -1179,9 +1184,9 @@ semantic_analysis::record_template_member(const template_member_definition &m)
         if (special ||
             entity_table[y.specialization].details().explicitly_instantiated !=
                 instantiation_kind::none)
-            one = define_template_member(member, k, false);
+            one = define_template_member(member, k - 1, false);
         else
-            one = defer_or_define_member(member, k, false);
+            one = defer_or_define_member(member, k - 1, false);
         if (one != analysis_result::well_formed &&
             result == analysis_result::well_formed)
             result = one;
