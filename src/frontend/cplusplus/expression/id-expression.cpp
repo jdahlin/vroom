@@ -613,6 +613,60 @@ node_index parser::declarator_id(declarator_facts &facts)
  * may be one a declaration analysis has no rules for declares, or a
  * function argument-dependent lookup would find ([basic.lookup.argdep]).
  */
+/* whether name, looked up at t, may be declared by a declaration this
+   analysis has not bound where it is looked up: a parameter of the
+   function declarator analysed ([basic.scope.param]/1: in scope in its
+   default arguments, attributes, noexcept-specifier and
+   trailing-return-type, which are not always analysed in the parameters'
+   scope) or an init-capture of a lambda ([expr.prim.lambda.capture]/6,
+   which clang also finds in the lambda-declarator [impl.clang]).  Besides
+   the parameters analysis has, the name written earlier in the declaration
+   analysed, inside parentheses or brackets and followed by what ends a
+   declarator (, ) = [ ]), may be one whose scope the analysis of t was not
+   given (a function's attribute, a deduction guide's template-arguments).
+   Such a name is not known to be undeclared. */
+bool semantic_analysis::may_name_unbound_declaration(token_index t,
+                                                     uint32_t name) const
+{
+    for (const parameter_meaning &p : function_parameters)
+        if (p.pack_name == name || (p.id && tokens.identifier(p.id) == name))
+            return true;
+    for (const capture_record &c : lambda_captures) {
+        if (!c.init_capture)
+            continue;
+        uint32_t captured = c.pack_name;
+        if (c.variable)
+            captured = entity_table[c.variable].name;
+        if (captured == name)
+            return true;
+    }
+    if (!current_declaration)
+        return false;
+    int depth = 0;
+    for (token_index k = current_declaration.first_token(); k < t; k++) {
+        if (is_operator(tokens[k],
+                        preprocessing_op_or_punc::LEFT_PARENTHESIS) ||
+            is_operator(tokens[k], preprocessing_op_or_punc::LEFT_BRACKET))
+            depth++;
+        else if (is_operator(tokens[k],
+                             preprocessing_op_or_punc::RIGHT_PARENTHESIS) ||
+                 is_operator(tokens[k],
+                             preprocessing_op_or_punc::RIGHT_BRACKET))
+            depth--;
+        if (depth <= 0 || tokens[k].kind != token_kind::identifier ||
+            tokens.identifier(k) != name)
+            continue;
+        const auto &next = tokens[k + 1];
+        if (is_operator(next, preprocessing_op_or_punc::COMMA) ||
+            is_operator(next, preprocessing_op_or_punc::RIGHT_PARENTHESIS) ||
+            is_operator(next, preprocessing_op_or_punc::EQUAL) ||
+            is_operator(next, preprocessing_op_or_punc::LEFT_BRACKET) ||
+            is_operator(next, preprocessing_op_or_punc::RIGHT_BRACKET))
+            return true;
+    }
+    return false;
+}
+
 analysis_result semantic_analysis::id_expression(token_index t,
                                                  expression_meaning &m)
 {
@@ -687,13 +741,14 @@ analysis_result semantic_analysis::id_expression(token_index t,
         (builtin_spelled(name) ||
          clang_has_builtin(tokens.files.behavior, spelled, spelled_length));
     bool called = callee && !implementation_name;
-    /* (only a call's name: a name some declarations analysis has no rules
-       for declare without marking their scope as unknown, an enumerator of
-       an enumeration with a fixed underlying type, a member of an anonymous
-       union, a lambda's init-capture in its noexcept-specifier, the
-       enumerators of a using-enum-declaration) */
-    if (!e && !found.unknown && !found.ambiguous && called && !adl_applies &&
-        !declaration_not_parsed_seen)
+    /* (a name that is no call's in an instantiation: [temp.res]/10 makes
+       the template's definition ill-formed, which clang diagnoses there,
+       not in the declaration that instantiates it [impl.clang]; this
+       front end does not analyse the definition alone) */
+    bool non_call_in_instantiation = !callee && instantiation_depth;
+    if (!e && !found.unknown && !found.ambiguous && !implementation_name &&
+        !adl_applies && !declaration_not_parsed_seen &&
+        !non_call_in_instantiation && !may_name_unbound_declaration(t, name))
         return ill_formed_at_token(t, "use of an undeclared identifier",
                                    "basic.lookup.unqual");
     if (!e) {

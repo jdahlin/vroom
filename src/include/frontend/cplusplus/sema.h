@@ -4592,6 +4592,7 @@ class semantic_analysis
     analysis_result lambda_expression_analysed(LambdaExpression n,
                                                expression_meaning &m);
     bool names_init_capture(SyntaxElement part, const lambda_context &l) const;
+    bool may_name_unbound_declaration(token_index t, uint32_t name) const;
     analysis_result
     lambda_default_arguments(SyntaxRef n, entity_index f,
                              const owned_array<parameter_meaning> &list);

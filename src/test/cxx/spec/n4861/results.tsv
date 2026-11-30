@@ -263,7 +263,7 @@ class/class.union.2.cpp:17	pass
 class/class.union.2.cpp:19	pass
 class/class.union.2.cpp:9	pass
 class/class.union.anon.1.cpp:0	pass
-class/class.union.anon.2.cpp:6	refused
+class/class.union.anon.2.cpp:6	pass
 class/class.union.anon.2.cpp:7	pass
 class/class.union.anon.3.cpp:11	pass
 class/class.virtual.1.cpp:0	pass
@@ -331,13 +331,13 @@ dcl/dcl.enum.3.cpp:12	pass
 dcl/dcl.enum.3.cpp:14	pass
 dcl/dcl.enum.3.cpp:9	pass
 dcl/dcl.enum.4.cpp:15	pass
-dcl/dcl.enum.4.cpp:16	refused
+dcl/dcl.enum.4.cpp:16	pass
 dcl/dcl.enum.4.cpp:17	pass
 dcl/dcl.enum.4.cpp:7	pass
 dcl/dcl.enum.4.cpp:8	pass
 dcl/dcl.enum.4.cpp:9	pass
 dcl/dcl.enum.5.cpp:10	refused
-dcl/dcl.enum.5.cpp:12	refused
+dcl/dcl.enum.5.cpp:12	pass
 dcl/dcl.enum.5.cpp:13	pass
 dcl/dcl.enum.5.cpp:14	pass
 dcl/dcl.fct.2.cpp:5	pass
@@ -681,10 +681,10 @@ expr/expr.prim.lambda.capture.4.cpp:20	pass
 expr/expr.prim.lambda.capture.4.cpp:25	pass
 expr/expr.prim.lambda.capture.5.cpp:0	pass
 expr/expr.prim.lambda.capture.6.cpp:10	pass
-expr/expr.prim.lambda.capture.6.cpp:19	refused
+expr/expr.prim.lambda.capture.6.cpp:19	wrong
 expr/expr.prim.lambda.capture.6.cpp:20	pass
 expr/expr.prim.lambda.capture.6.cpp:21	pass
-expr/expr.prim.lambda.capture.6.cpp:22	refused
+expr/expr.prim.lambda.capture.6.cpp:22	pass
 expr/expr.prim.lambda.capture.6.cpp:24	pass
 expr/expr.prim.lambda.capture.6.cpp:36	pass
 expr/expr.prim.lambda.capture.6.cpp:42	pass
@@ -754,7 +754,7 @@ lib/stream.iterators.1.cpp:0	pass
 lib/string.view.comparison.1.cpp:0	pass
 lib/thread.once.callonce.1.cpp:0	pass
 lib/time.cal.operators.1.cpp:46	pass
-lib/time.cal.operators.1.cpp:47	wrong
+lib/time.cal.operators.1.cpp:47	pass
 lib/time.duration.literals.1.cpp:0	pass
 lib/time.format.1.cpp:0	pass
 lib/time.format.2.cpp:0	pass
