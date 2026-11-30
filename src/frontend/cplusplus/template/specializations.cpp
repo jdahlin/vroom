@@ -2212,7 +2212,7 @@ entity_index semantic_analysis::most_constrained_of_type(entity_index first,
                                                          qualified_type type,
                                                          uint32_t cv)
 {
-    entity_index best = 0;
+    entity_index best{};
     for (entity_index o = first;
          o && entity_table[o].kind == entity_kind::function;
          o = entity_table[o].details().next_overload) {

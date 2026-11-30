@@ -703,7 +703,7 @@ struct entity_details {
     /* a member function with a trailing requires-clause ([dcl.decl]/4):
        the clause, whose constraint orders it against another member of
        its signature ([over.match.best]/2.7); 0 if none or not known */
-    SyntaxRef trailing_constraint = 0;
+    SyntaxRef trailing_constraint{};
     /* a function with clang's enable_if (gnu_enable_if): its conditions
        (semantic_analysis::enable_if_chains, plus one), 0 if none */
     uint32_t enable_if = 0;
@@ -2931,7 +2931,7 @@ class semantic_analysis
     /* the member function an explicit specialization being defined names
        ([temp.expl.spec]/1.3: most_constrained_of_type's), which the
        out-of-class definition then defines; 0 otherwise */
-    entity_index specialized_member = 0;
+    entity_index specialized_member{};
     /* [temp.expl.spec]/16: the explicit specialization being analysed is
        the inner one of template<> template<> ... */
     bool nested_explicit_specialization = false;

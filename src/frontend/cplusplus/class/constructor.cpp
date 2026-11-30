@@ -951,7 +951,7 @@ analysis_result semantic_analysis::special_member_declarator(
        overload (as member_declarator's functions, whose clauses are not
        compared) */
     bool trailing_requires = false;
-    SyntaxRef requires_clause = 0;
+    SyntaxRef requires_clause{};
     for (auto child : declaration.elements())
         if (child.is(syntax_kind::requires_clause)) {
             trailing_requires = true;
