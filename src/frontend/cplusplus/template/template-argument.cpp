@@ -1894,6 +1894,31 @@ analysis_result semantic_analysis::template_template_argument(
         return not_supported_because(
             at, "temp.arg.template",
             "a template template argument whose parameters do not match");
+    /* [temp.arg.template]/3: "P is at least as specialized as A": a
+       constrained A needs P's constraints to subsume its own
+       ([temp.constr.order]); the templates of this analysis compare by
+       their atoms (S<Y> with template<D> Y for template<C> P) */
+    if (!given.is_parameter && template_head_constrained(given.declaration)) {
+        owned_array<uint64_t> mine, theirs;
+        template_ref wanted_ref = entity_table[parameter].template_record;
+        function_template_atoms(wanted_ref, mine);
+        function_template_atoms(a, theirs);
+        bool subsumed = true;
+        for (uint64_t atom : theirs) {
+            bool found = false;
+            for (uint64_t y : mine)
+                found = found || atom == y;
+            subsumed = subsumed && found;
+        }
+        /* (clang compares only when the parameter is constrained too) */
+        if (!mine.empty() && !subsumed)
+            return ill_formed(at,
+                              "a template template argument whose constraints "
+                              "are not subsumed by the parameter's: the "
+                              "parameter is not at least as specialized as "
+                              "it",
+                              "temp.arg.template");
+    }
     out.kind = template_argument::kind_t::template_name;
     if (given.is_parameter) {
         out.template_entity = given.entity;

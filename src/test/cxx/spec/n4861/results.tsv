@@ -903,7 +903,7 @@ temp/temp.arg.template.3.cpp:17	pass
 temp/temp.arg.template.3.cpp:18	pass
 temp/temp.arg.template.3.cpp:19	pass
 temp/temp.arg.template.4.cpp:13	pass
-temp/temp.arg.template.4.cpp:14	wrong
+temp/temp.arg.template.4.cpp:14	pass
 temp/temp.arg.template.4.cpp:15	pass
 temp/temp.arg.type.1.cpp:13	pass
 temp/temp.arg.type.1.cpp:14	pass
