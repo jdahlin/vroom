@@ -82,8 +82,8 @@ VPRIV uint32_t codegen_commit_symbol_find(codegen_commit_context *R,
     /* codegen_reference_name_append quotes non-ASCII x86 symbols for the text printer. */
     bool quoted = R->name_buffer.n >= 2 && R->name_buffer.p[0] == '"' &&
                   R->name_buffer.p[R->name_buffer.n - 1] == '"';
-    y = as_symbol_by_name(R->assembler, R->name_buffer.p + quoted,
-                          R->name_buffer.n - 2 * quoted);
+    y = as::symbol_by_name(R->assembler, R->name_buffer.p + quoted,
+                           R->name_buffer.n - 2 * quoted);
     if (slot)
         *slot = y;
     return y;
@@ -104,7 +104,7 @@ static int codegen_commit_data(codegen_commit_context *R,
     const uint8_t *d =
         reinterpret_cast<const uint8_t *>(rel + h->relocation_count);
     obj::ElfObj *o = R->object;
-    uint32_t frag = as_fragment_current(R->assembler);
+    uint32_t frag = as::fragment_current(R->assembler);
     uint64_t at = 0;
 
     if (!h->size)
@@ -131,12 +131,12 @@ static int codegen_commit_data(codegen_commit_context *R,
             uint32_t sz = rel[k].size_bytes ? rel[k].size_bytes : 8;
             uint64_t off = obj::elf_frag(o, frag)->size;
             uint8_t *p = obj::elf_grow(o, frag, sz);
-            obj::ElfVal v = as_symbol_value(
+            obj::ElfVal v = as::symbol_value(
                 R->assembler, codegen_commit_symbol_find(R, rel[k].reference),
                 rel[k].addend);
 
             if (rel[k].subtrahend) {
-                obj::ElfVal s = as_symbol_value(
+                obj::ElfVal s = as::symbol_value(
                     R->assembler,
                     codegen_commit_symbol_find(R, rel[k].subtrahend - 1), 0);
 
@@ -183,15 +183,15 @@ static int codegen_commit_symbol_header(codegen_commit_context *R,
         obj::elf_vis(o, y, h->visibility);
         obj::elf_symp(o, y)->flags &= ~obj::ESYM_TEMP;
     }
-    frag = as_fragment_current(R->assembler);
+    frag = as::fragment_current(R->assembler);
     if (CODEGEN_IS_X64(R->compile_context)) {
         /* x86 alignment participates in branch relaxation, including when
 		 * an earlier branch has split the current subsection into frags. */
         R->name_buffer.n = 0;
         vtext_format_append(&R->name_buffer, "\t.p2align %u\n",
                             h->alignment_log2);
-        if (as_snippet_assemble(R->assembler, R->name_buffer.p,
-                                R->name_buffer.n))
+        if (as::snippet_assemble(R->assembler, R->name_buffer.p,
+                                 R->name_buffer.n))
             return -1;
     } else
         obj::elf_align(o, frag, h->alignment_log2,
@@ -200,7 +200,7 @@ static int codegen_commit_symbol_header(codegen_commit_context *R,
                        0, 0);
     obj::elf_reg(o, y);
     obj::elf_type(o, y, h->is_function ? obj::STT_FUNC : obj::STT_OBJECT);
-    return as_label_define_symbol(R->assembler, y);
+    return as::label_define_symbol(R->assembler, y);
 }
 
 static int codegen_commit_function_end(codegen_commit_context *R, uint32_t s)
@@ -214,12 +214,12 @@ static int codegen_commit_function_end(codegen_commit_context *R, uint32_t s)
     R->name_buffer.n = 0;
     vtext_string_append(&R->name_buffer, ".Lfe");
     vtext_unsigned_append(&R->name_buffer, s);
-    l = as_symbol_by_name(R->assembler, R->name_buffer.p, R->name_buffer.n);
-    if (as_label_define_symbol(R->assembler, l))
+    l = as::symbol_by_name(R->assembler, R->name_buffer.p, R->name_buffer.n);
+    if (as::label_define_symbol(R->assembler, l))
         return -1;
     /* .size s, .Lfe<s>-s: the operands as the expression parser sees them, then folded */
-    a = as_symbol_value(R->assembler, l, 0);
-    b = as_symbol_value(R->assembler, y, 0);
+    a = as::symbol_value(R->assembler, l, 0);
+    b = as::symbol_value(R->assembler, y, 0);
     if (a.sub || b.sub || (!b.add && b.c))
         return codegen_commit_fail(R, "vcc: unexpected .size operands");
     {
@@ -258,7 +258,7 @@ VPRIV int codegen_commit_chunk(codegen_commit_context *R, const char *p,
 
         switch (it->kind) {
         case CODEGEN_ITEM_TEXT:
-            r = as_snippet_assemble(R->assembler, q, it->length);
+            r = as::snippet_assemble(R->assembler, q, it->length);
             break;
         case CODEGEN_ITEM_X64:
             r = x64_function_commit(R, q, it->length);
@@ -272,7 +272,7 @@ VPRIV int codegen_commit_chunk(codegen_commit_context *R, const char *p,
                 R, reinterpret_cast<const codegen_data_header *>(q));
             break;
         case CODEGEN_ITEM_LABEL:
-            r = as_label_define_symbol(
+            r = as::label_define_symbol(
                 R->assembler, codegen_commit_symbol_find(
                                   R, *reinterpret_cast<const uint32_t *>(q)));
             break;
@@ -298,13 +298,13 @@ VPRIV int codegen_commit_chunk(codegen_commit_context *R, const char *p,
         }
         case CODEGEN_ITEM_BYTES:
             if (it->length) {
-                obj::elf_data(R->object, as_fragment_current(R->assembler));
-                obj::elf_bytes(R->object, as_fragment_current(R->assembler), q,
+                obj::elf_data(R->object, as::fragment_current(R->assembler));
+                obj::elf_bytes(R->object, as::fragment_current(R->assembler), q,
                                it->length);
             }
             break;
         }
-        if (r || R->object->has_err || as_is_failed(R->assembler))
+        if (r || R->object->has_err || as::is_failed(R->assembler))
             return -1;
         p = q + ((it->length + 7) & ~7u);
     }

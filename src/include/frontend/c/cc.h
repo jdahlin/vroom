@@ -519,6 +519,10 @@ namespace obj
 {
 struct ElfObj;
 }
+namespace as
+{
+struct Context;
+}
 struct
     cc_options { /* fields before outfd: parse options, all in the decl cache key */
     int target; /* PP_LINUX_AARCH64 / PP_DARWIN / PP_WASM64 / PP_WASM32 / PP_LINUX_X86_64 / PP_WIN64 */
@@ -594,7 +598,7 @@ struct
     int nthreads; /* emitter threads (0: 1) */
     struct obj::ElfObj
         *obj; /* emit == 2: the object (reset first; the caller finishes it) */
-    struct as_context
+    struct as::Context
         *as; /* emit == 2: the assembler bound to obj (one per thread) */
     struct vbuffer
         *wasm_obj; /* emit == 2 for wasm64: the object's bytes (arch/wasm/as) */

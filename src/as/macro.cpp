@@ -11,76 +11,80 @@
 #include "as-internal.h"
 #include "common/span.h"
 
+namespace as
+{
+
 /* ---------------------------------------------------------------- macros */
 
-VPRIV as_macro *as_macro_find(as_context *a, const char *s, size_t n)
+VPRIV as::Macro *macro_find(as::Context *a, const char *s, size_t n)
 {
     uint32_t h = vhash_bytes(s, n) & a->macro_mask;
-    for (as_macro *m = a->macro_table[h]; m; m = m->next)
+    for (as::Macro *m = a->macro_table[h]; m; m = m->next)
         if (m->name.length == n && !memcmp(m->name.text, s, n))
             return m;
     return nullptr;
 }
 
 /* first word of a statement */
-VPRIV as_text as_text_first_word(const char *p, const char *e)
+VPRIV as::Text text_first_word(const char *p, const char *e)
 {
-    p = as_whitespace_skip(p, e);
+    p = as::whitespace_skip(p, e);
     const char *s = p;
-    while (p < e && as_char_is_identifier(static_cast<unsigned char>(*p)))
+    while (p < e && as::char_is_identifier(static_cast<unsigned char>(*p)))
         p++;
-    return VCC_LITERAL(as_text, s, (uint32_t)(p - s));
+    return VCC_LITERAL(as::Text, s, (uint32_t)(p - s));
 }
 
-static int as_directive_is_loop(as_text w)
+static int directive_is_loop(as::Text w)
 {
-    return as_text_equals(w, ".rept") || as_text_equals(w, ".irp") ||
-           as_text_equals(w, ".irpc") || as_text_equals(w, ".rep");
+    return as::text_equals(w, ".rept") || as::text_equals(w, ".irp") ||
+           as::text_equals(w, ".irpc") || as::text_equals(w, ".rep");
 }
 
 /* Collect a macro-like body from the current frame up to the matching
  * .endm (macro = 1) or .endr.  Returns the raw text. */
-static int as_macro_body_collect(as_context *a, int macro, as_text *body)
+static int macro_body_collect(as::Context *a, int macro, as::Text *body)
 {
-    as_frame *f = &a->frames[a->frame_count - 1];
+    as::Frame *f = &a->frames[a->frame_count - 1];
     const char *start = f->cursor;
     int depth = 0;
     while (f->cursor < f->end) {
         const char *raw, *s;
-        size_t n = as_statement_next(a, f, &raw, &s);
-        const char *t = as_whitespace_skip(s, s + n);
+        size_t n = as::statement_next(a, f, &raw, &s);
+        const char *t = as::whitespace_skip(s, s + n);
         if (t == s + n || *t != '.')
             continue;
-        as_text w = as_text_first_word(t, s + n);
+        as::Text w = as::text_first_word(t, s + n);
         if (macro) {
-            if (as_text_equals(w, ".endm") || as_text_equals(w, ".endmacro")) {
+            if (as::text_equals(w, ".endm") ||
+                as::text_equals(w, ".endmacro")) {
                 if (!depth) {
                     *body =
-                        VCC_LITERAL(as_text, start, (uint32_t)(raw - start));
+                        VCC_LITERAL(as::Text, start, (uint32_t)(raw - start));
                     return 0;
                 }
                 depth--;
-            } else if (as_text_equals(w, ".macro"))
+            } else if (as::text_equals(w, ".macro"))
                 depth++;
         } else {
-            if (as_text_equals(w, ".endr")) {
+            if (as::text_equals(w, ".endr")) {
                 if (!depth) {
                     *body =
-                        VCC_LITERAL(as_text, start, (uint32_t)(raw - start));
+                        VCC_LITERAL(as::Text, start, (uint32_t)(raw - start));
                     return 0;
                 }
                 depth--;
-            } else if (as_directive_is_loop(w))
+            } else if (as::directive_is_loop(w))
                 depth++;
         }
     }
-    return as_error_report(a, macro ? "no matching '.endmacro' in definition"
-                                    : "no matching '.endr' in definition");
+    return as::error_report(a, macro ? "no matching '.endmacro' in definition"
+                                     : "no matching '.endr' in definition");
 }
 
 /* parseMacroArgument: one argument as MC tokenises it, written as the text
  * the expansion will insert (strings unquoted unless vararg). */
-static int as_text_is_operator_start(const char *p, const char *e)
+static int text_is_operator_start(const char *p, const char *e)
 {
     char c = *p;
     switch (c) {
@@ -99,11 +103,11 @@ static int as_text_is_operator_start(const char *p, const char *e)
         return 1;
     case '.':
         return !(p + 1 < e &&
-                 as_char_is_identifier(static_cast<unsigned char>(p[1])));
+                 as::char_is_identifier(static_cast<unsigned char>(p[1])));
     }
     return 0;
 }
-static int as_operator_length(const char *p, const char *e)
+static int operator_length(const char *p, const char *e)
 {
     char c = p[0], d = p + 1 < e ? p[1] : 0;
     if ((c == '=' && d == '=') || (c == '|' && d == '|') ||
@@ -117,17 +121,17 @@ static int as_operator_length(const char *p, const char *e)
 /* as_macro_argument_parse when the argument is a contiguous piece of the text (no
  * string, no blanks around an operator, no error): *out points into the
  * text.  Returns 0 if as_macro_argument_parse must do it. */
-static int as_macro_argument_parse_plain(const char **pp, const char *e,
-                                         int vararg, as_text *out)
+static int macro_argument_parse_plain(const char **pp, const char *e,
+                                      int vararg, as::Text *out)
 {
     const char *p = *pp, *end;
     if (vararg) {
-        p = as_whitespace_skip(p, e);
+        p = as::whitespace_skip(p, e);
         const char *q = e;
         while (q > p && (q[-1] == ' ' || q[-1] == '\t'))
             q--;
         *pp = e;
-        *out = VCC_LITERAL(as_text, p, (uint32_t)(q - p));
+        *out = VCC_LITERAL(as::Text, p, (uint32_t)(q - p));
         return 1;
     }
     const char *s = p;
@@ -140,15 +144,15 @@ static int as_macro_argument_parse_plain(const char **pp, const char *e,
             }
             if (p < e && (*p == ' ' || *p == '\t')) {
                 end = p;
-                p = as_whitespace_skip(p, e);
-                if (p < e && as_text_is_operator_start(p, e))
+                p = as::whitespace_skip(p, e);
+                if (p < e && as::text_is_operator_start(p, e))
                     return 0;
                 break;
             }
-            if (p < e && as_text_is_operator_start(p, e)) {
+            if (p < e && as::text_is_operator_start(p, e)) {
                 if (*p == '=' && p + 1 < e && p[1] != '=')
                     return 0;
-                p += as_operator_length(p, e);
+                p += as::operator_length(p, e);
                 if (p < e && (*p == ' ' || *p == '\t' || *p == '\r' ||
                               *p == '\f' || *p == '\v'))
                     return 0;
@@ -167,12 +171,12 @@ static int as_macro_argument_parse_plain(const char **pp, const char *e,
         if (c == '"')
             return 0;
         if (c == ' ' || c == '\t') {
-            p = as_whitespace_skip(p, e);
+            p = as::whitespace_skip(p, e);
             continue;
         }
-        if (as_char_is_identifier(static_cast<unsigned char>(c))) {
+        if (as::char_is_identifier(static_cast<unsigned char>(c))) {
             while (p < e &&
-                   as_char_is_identifier(static_cast<unsigned char>(*p)))
+                   as::char_is_identifier(static_cast<unsigned char>(*p)))
                 p++;
             continue;
         }
@@ -183,26 +187,26 @@ static int as_macro_argument_parse_plain(const char **pp, const char *e,
     if (depth)
         return 0;
     *pp = p;
-    *out = VCC_LITERAL(as_text, s, (uint32_t)(end - s));
+    *out = VCC_LITERAL(as::Text, s, (uint32_t)(end - s));
     return 1;
 }
 
-static int as_macro_argument_parse(as_context *a, const char **pp,
-                                   const char *e, int vararg, as_text *out)
+static int macro_argument_parse(as::Context *a, const char **pp, const char *e,
+                                int vararg, as::Text *out)
 {
     const char *p = *pp;
     char *buf = static_cast<char *>(
-        as_region_alloc(&a->expansion_text, static_cast<size_t>(e - p) + 1));
+        as::region_alloc(&a->expansion_text, static_cast<size_t>(e - p) + 1));
     size_t n = 0;
     if (vararg) {
-        p = as_whitespace_skip(p, e);
+        p = as::whitespace_skip(p, e);
         const char *q = e;
         while (q > p && (q[-1] == ' ' || q[-1] == '\t'))
             q--;
         memcpy(buf, p, static_cast<size_t>(q - p));
         n = static_cast<size_t>(q - p);
         *pp = e;
-        *out = VCC_LITERAL(as_text, buf, (uint32_t)n);
+        *out = VCC_LITERAL(as::Text, buf, (uint32_t)n);
         return 0;
     }
     int depth = 0;
@@ -212,18 +216,18 @@ static int as_macro_argument_parse(as_context *a, const char **pp,
             if (p < e && *p == ',')
                 break;
             if (p < e && (*p == ' ' || *p == '\t')) {
-                p = as_whitespace_skip(p, e);
+                p = as::whitespace_skip(p, e);
                 space = 1;
             }
-            if (p < e && as_text_is_operator_start(p, e)) {
+            if (p < e && as::text_is_operator_start(p, e)) {
                 if (*p == '=' && p + 1 < e && p[1] != '=')
-                    return as_error_report(
+                    return as::error_report(
                         a, "unexpected token in macro instantiation");
-                int k = as_operator_length(p, e);
+                int k = as::operator_length(p, e);
                 memcpy(buf + n, p, static_cast<size_t>(k));
                 n += static_cast<size_t>(k);
                 p += k;
-                p = as_whitespace_skip(p, e);
+                p = as::whitespace_skip(p, e);
                 continue;
             }
             if (space)
@@ -251,41 +255,41 @@ static int as_macro_argument_parse(as_context *a, const char **pp,
         }
         if (c == ' ' || c == '\t') {
             const char *s = p;
-            p = as_whitespace_skip(p, e);
+            p = as::whitespace_skip(p, e);
             memcpy(buf + n, s, static_cast<size_t>(p - s));
             n += static_cast<size_t>(p - s);
             continue;
         }
-        if (as_char_is_identifier(static_cast<unsigned char>(c))) {
+        if (as::char_is_identifier(static_cast<unsigned char>(c))) {
             const char *s = p;
             while (p < e &&
-                   as_char_is_identifier(static_cast<unsigned char>(*p)))
+                   as::char_is_identifier(static_cast<unsigned char>(*p)))
                 p++;
             memcpy(buf + n, s, static_cast<size_t>(p - s));
             n += static_cast<size_t>(p - s);
             continue;
         }
         if (c == '=' && depth == 0)
-            return as_error_report(a,
-                                   "unexpected token in macro instantiation");
+            return as::error_report(a,
+                                    "unexpected token in macro instantiation");
         buf[n++] = c;
         p++;
     }
     if (depth)
-        return as_error_report(a, "unbalanced parentheses in argument");
+        return as::error_report(a, "unbalanced parentheses in argument");
     vregion_truncate(&a->expansion_text,
                      (size_t)((uint8_t *)buf - a->expansion_text.base) + n);
     *pp = p;
-    *out = VCC_LITERAL(as_text, buf, (uint32_t)n);
+    *out = VCC_LITERAL(as::Text, buf, (uint32_t)n);
     return 0;
 }
 
 /* expandMacro: body with \param, \@, \+, \() substitutions.  The body is
  * compiled once into pieces (r is the region for them), then each
  * expansion is copies. */
-static as_template as_template_compile(as_context *a, vregion *r, as_text body,
-                                       vspan_range<const as_macro_parameter> ps,
-                                       int at)
+static as::Template template_compile(as::Context *a, vregion *r, as::Text body,
+                                     vspan_range<const as::MacroParameter> ps,
+                                     int at)
 {
     const char *b = body.text;
     size_t n = body.length, nbs = 0;
@@ -293,9 +297,9 @@ static as_template as_template_compile(as_context *a, vregion *r, as_text body,
                                  q, '\\', static_cast<size_t>(b + n - q))));
          q++)
         nbs++;
-    as_template t = {static_cast<as_template_piece *>(as_region_alloc(
-                         r, sizeof(as_template_piece) * (nbs + 1))),
-                     0};
+    as::Template t = {static_cast<as::TemplatePiece *>(as::region_alloc(
+                          r, sizeof(as::TemplatePiece) * (nbs + 1))),
+                      0};
     size_t lit = 0, i = 0;
     while (i < n) {
         const char *q = static_cast<const char *>(memchr(b + i, '\\', n - i));
@@ -315,7 +319,7 @@ static as_template as_template_compile(as_context *a, vregion *r, as_text body,
         else {
             size_t pos = i + 1, j = pos;
             while (j < n &&
-                   as_char_is_identifier(static_cast<unsigned char>(b[j])))
+                   as::char_is_identifier(static_cast<unsigned char>(b[j])))
                 j++;
             uint32_t m;
             for (m = 0; m < ps.size(); m++)
@@ -328,13 +332,13 @@ static as_template as_template_compile(as_context *a, vregion *r, as_text body,
             } /* '\' and the name stay as they are */
             k = static_cast<int32_t>(m), skip = j - i;
         }
-        t.pieces[t.count++] = VCC_LITERAL(as_template_piece, (uint32_t)lit,
+        t.pieces[t.count++] = VCC_LITERAL(as::TemplatePiece, (uint32_t)lit,
                                           (uint32_t)(i - lit), k);
         i += skip;
         lit = i;
     }
     if (lit < n)
-        t.pieces[t.count++] = VCC_LITERAL(as_template_piece, (uint32_t)lit,
+        t.pieces[t.count++] = VCC_LITERAL(as::TemplatePiece, (uint32_t)lit,
                                           (uint32_t)(n - lit), -1);
     (void)a;
     return t;
@@ -342,27 +346,27 @@ static as_template as_template_compile(as_context *a, vregion *r, as_text body,
 
 /* .altmacro: a parameter name is replaced wherever it stands as a whole
  * identifier, with or without the backslash */
-static as_template
-as_template_compile_altmacro(vregion *r, as_text body,
-                             vspan_range<const as_macro_parameter> ps)
+static as::Template
+template_compile_altmacro(vregion *r, as::Text body,
+                          vspan_range<const as::MacroParameter> ps)
 {
     const char *b = body.text;
     size_t n = body.length;
-    as_template t = {static_cast<as_template_piece *>(as_region_alloc(
-                         r, sizeof(as_template_piece) * (n / 2 + 2))),
-                     0};
+    as::Template t = {static_cast<as::TemplatePiece *>(as::region_alloc(
+                          r, sizeof(as::TemplatePiece) * (n / 2 + 2))),
+                      0};
     size_t lit = 0, i = 0;
     while (i < n) {
         size_t st = i;
         int bs = b[i] == '\\';
         if (bs)
             i++;
-        if (i < n && as_char_is_identifier(static_cast<unsigned char>(b[i])) &&
+        if (i < n && as::char_is_identifier(static_cast<unsigned char>(b[i])) &&
             (bs || st == 0 ||
-             !as_char_is_identifier(static_cast<unsigned char>(b[st - 1])))) {
+             !as::char_is_identifier(static_cast<unsigned char>(b[st - 1])))) {
             size_t j = i;
             while (j < n &&
-                   as_char_is_identifier(static_cast<unsigned char>(b[j])))
+                   as::char_is_identifier(static_cast<unsigned char>(b[j])))
                 j++;
             uint32_t m;
             for (m = 0; m < ps.size(); m++)
@@ -371,7 +375,7 @@ as_template_compile_altmacro(vregion *r, as_text body,
                     break;
             if (m < ps.size()) {
                 t.pieces[t.count++] =
-                    VCC_LITERAL(as_template_piece, (uint32_t)lit,
+                    VCC_LITERAL(as::TemplatePiece, (uint32_t)lit,
                                 (uint32_t)(st - lit), (int32_t)m);
                 lit = j;
             }
@@ -382,28 +386,28 @@ as_template_compile_altmacro(vregion *r, as_text body,
             i++;
     }
     if (lit < n)
-        t.pieces[t.count++] = VCC_LITERAL(as_template_piece, (uint32_t)lit,
+        t.pieces[t.count++] = VCC_LITERAL(as::TemplatePiece, (uint32_t)lit,
                                           (uint32_t)(n - lit), -1);
     return t;
 }
 
 /* an .altmacro argument: %expr is its value in decimal, <text> is text with
  * !c standing for c */
-static int as_macro_argument_parse_altmacro(as_context *a, const char **pp,
-                                            const char *e, as_text *out)
+static int macro_argument_parse_altmacro(as::Context *a, const char **pp,
+                                         const char *e, as::Text *out)
 {
     const char *p = *pp;
     if (*p == '%') {
         p++;
         int64_t v;
-        if (as_expression_absolute_parse(a, &p, e, &v))
+        if (as::expression_absolute_parse(a, &p, e, &v))
             return -1;
         char buf[24];
         int k = snprintf(buf, sizeof buf, "%lld", static_cast<long long>(v));
-        *out = as_text_duplicate(a, buf, static_cast<size_t>(k));
+        *out = as::text_duplicate(a, buf, static_cast<size_t>(k));
     } else {
         char *o = static_cast<char *>(
-            as_region_alloc(&a->definitions, static_cast<size_t>(e - p) + 1));
+            as::region_alloc(&a->definitions, static_cast<size_t>(e - p) + 1));
         size_t n = 0;
         for (p++; p < e && *p != '>'; p++) {
             if (*p == '!' && p + 1 < e)
@@ -411,15 +415,15 @@ static int as_macro_argument_parse_altmacro(as_context *a, const char **pp,
             o[n++] = *p;
         }
         if (p >= e)
-            return as_error_report(a, "expected '>'");
+            return as::error_report(a, "expected '>'");
         p++;
-        *out = VCC_LITERAL(as_text, o, (uint32_t)n);
+        *out = VCC_LITERAL(as::Text, o, (uint32_t)n);
     }
     *pp = p;
     return 0;
 }
 
-static char *as_unsigned_format(char *o, uint32_t v)
+static char *unsigned_format(char *o, uint32_t v)
 {
     char tmp[10];
     int k = 0;
@@ -434,7 +438,7 @@ static char *as_unsigned_format(char *o, uint32_t v)
 /* copy n bytes to o, which may be overwritten up to 16 bytes past n (the
  * expansion stack has room); short copies are one 16-byte load when that
  * stays in the source's page */
-static inline void as_text_copy_overrun(char *o, const char *s, size_t n)
+static inline void text_copy_overrun(char *o, const char *s, size_t n)
 {
 #ifdef __aarch64__
     if (n <= 16 && ((uintptr_t)s & 4095) <= 4096 - 16) {
@@ -445,29 +449,29 @@ static inline void as_text_copy_overrun(char *o, const char *s, size_t n)
     memcpy(o, s, n);
 }
 
-static size_t as_template_expand(as_context *a, char *o, const char *b,
-                                 as_template t, const as_text *args,
-                                 uint32_t count)
+static size_t template_expand(as::Context *a, char *o, const char *b,
+                              as::Template t, const as::Text *args,
+                              uint32_t count)
 {
     char *o0 = o;
     for (const auto &piece : vspan(t.pieces, t.count)) {
-        const as_template_piece *p = &piece;
-        as_text_copy_overrun(o, b + p->offset, p->length);
+        const as::TemplatePiece *p = &piece;
+        as::text_copy_overrun(o, b + p->offset, p->length);
         o += p->length;
         if (p->argument_index >= 0) {
-            as_text_copy_overrun(o, args[p->argument_index].text,
-                                 args[p->argument_index].length);
+            as::text_copy_overrun(o, args[p->argument_index].text,
+                                  args[p->argument_index].length);
             o += args[p->argument_index].length;
         } else if (p->argument_index == -2)
-            o = as_unsigned_format(o, a->macro_instance_count);
+            o = as::unsigned_format(o, a->macro_instance_count);
         else if (p->argument_index == -3)
-            o = as_unsigned_format(o, count);
+            o = as::unsigned_format(o, count);
     }
     return static_cast<size_t>(o - o0);
 }
 
-static size_t as_template_expand_bound(as_text body,
-                                       vspan_range<const as_text> args)
+static size_t template_expand_bound(as::Text body,
+                                    vspan_range<const as::Text> args)
 {
     size_t m = 0;
     for (auto &arg : args)
@@ -476,93 +480,93 @@ static size_t as_template_expand_bound(as_text body,
     return body.length * (m + 12) + 16;
 }
 
-VPRIV int as_directive_macro(as_context *a, const char *p, const char *e)
+VPRIV int directive_macro(as::Context *a, const char *p, const char *e)
 {
-    as_text name;
+    as::Text name;
     /* names from file text (not a->statement_buffer) stay valid; others are copied */
     int keep =
-        a->frames[a->frame_count - 1].kind == AS_FRAME_FILE &&
+        a->frames[a->frame_count - 1].kind == as::AS_FRAME_FILE &&
         !(reinterpret_cast<const uint8_t *>(p) >= a->statement_buffer.base &&
           reinterpret_cast<const uint8_t *>(p) <
               a->statement_buffer.base + a->statement_buffer.cap);
-    p = as_whitespace_skip(p, e);
+    p = as::whitespace_skip(p, e);
     const char *s = p;
-    while (p < e && as_char_is_identifier(static_cast<unsigned char>(*p)))
+    while (p < e && as::char_is_identifier(static_cast<unsigned char>(*p)))
         p++;
     if (p == s)
-        return as_error_report(a, "expected identifier in '.macro' directive");
-    name = keep ? VCC_LITERAL(as_text, s, (uint32_t)(p - s))
-                : as_text_duplicate(a, s, static_cast<size_t>(p - s));
-    as_macro_parameter ps[64];
+        return as::error_report(a, "expected identifier in '.macro' directive");
+    name = keep ? VCC_LITERAL(as::Text, s, (uint32_t)(p - s))
+                : as::text_duplicate(a, s, static_cast<size_t>(p - s));
+    as::MacroParameter ps[64];
     uint32_t np = 0;
-    p = as_whitespace_skip(p, e);
+    p = as::whitespace_skip(p, e);
     if (p < e && *p == ',')
-        p = as_whitespace_skip(p + 1, e);
+        p = as::whitespace_skip(p + 1, e);
     while (p < e) {
         if (np >= 64)
-            return as_error_report(a, "too many macro parameters");
-        as_macro_parameter *q = &ps[np++];
+            return as::error_report(a, "too many macro parameters");
+        as::MacroParameter *q = &ps[np++];
         memset(q, 0, sizeof *q);
         s = p;
-        while (p < e && as_char_is_identifier(static_cast<unsigned char>(*p)))
+        while (p < e && as::char_is_identifier(static_cast<unsigned char>(*p)))
             p++;
         if (p == s)
-            return as_error_report(a,
-                                   "expected identifier in '.macro' directive");
-        q->name = keep ? VCC_LITERAL(as_text, s, (uint32_t)(p - s))
-                       : as_text_duplicate(a, s, static_cast<size_t>(p - s));
-        p = as_whitespace_skip(p, e);
+            return as::error_report(
+                a, "expected identifier in '.macro' directive");
+        q->name = keep ? VCC_LITERAL(as::Text, s, (uint32_t)(p - s))
+                       : as::text_duplicate(a, s, static_cast<size_t>(p - s));
+        p = as::whitespace_skip(p, e);
         if (p < e && *p == ':') {
-            p = as_whitespace_skip(p + 1, e);
+            p = as::whitespace_skip(p + 1, e);
             s = p;
             while (p < e &&
-                   as_char_is_identifier(static_cast<unsigned char>(*p)))
+                   as::char_is_identifier(static_cast<unsigned char>(*p)))
                 p++;
-            as_text qq = {s, static_cast<uint32_t>(p - s)};
-            if (as_text_equals(qq, "req"))
+            as::Text qq = {s, static_cast<uint32_t>(p - s)};
+            if (as::text_equals(qq, "req"))
                 q->is_required = 1;
-            else if (as_text_equals(qq, "vararg"))
+            else if (as::text_equals(qq, "vararg"))
                 q->is_variadic = 1;
             else
-                return as_error_report(a, "invalid macro parameter qualifier");
-            p = as_whitespace_skip(p, e);
+                return as::error_report(a, "invalid macro parameter qualifier");
+            p = as::whitespace_skip(p, e);
         }
         if (p < e && *p == '=') {
-            p = as_whitespace_skip(p + 1, e);
-            as_text d;
+            p = as::whitespace_skip(p + 1, e);
+            as::Text d;
             size_t mark = a->expansion_text.used;
-            if (as_macro_argument_parse(a, &p, e, 0, &d))
+            if (as::macro_argument_parse(a, &p, e, 0, &d))
                 return -1;
-            q->default_value = as_text_duplicate(a, d.text, d.length);
+            q->default_value = as::text_duplicate(a, d.text, d.length);
             vregion_truncate(&a->expansion_text, mark);
-            p = as_whitespace_skip(p, e);
+            p = as::whitespace_skip(p, e);
         }
         if (p < e && *p == ',')
-            p = as_whitespace_skip(p + 1, e);
+            p = as::whitespace_skip(p + 1, e);
     }
-    as_text body;
-    if (as_macro_body_collect(a, 1, &body))
+    as::Text body;
+    if (as::macro_body_collect(a, 1, &body))
         return -1;
-    as_macro *m =
-        static_cast<as_macro *>(as_region_alloc(&a->definitions, sizeof *m));
+    as::Macro *m =
+        static_cast<as::Macro *>(as::region_alloc(&a->definitions, sizeof *m));
     m->name = name;
-    m->params = static_cast<as_macro_parameter *>(as_region_alloc(
-        &a->definitions, sizeof(as_macro_parameter) * (np ? np : 1)));
-    memcpy(m->params, ps, sizeof(as_macro_parameter) * np);
+    m->params = static_cast<as::MacroParameter *>(as::region_alloc(
+        &a->definitions, sizeof(as::MacroParameter) * (np ? np : 1)));
+    memcpy(m->params, ps, sizeof(as::MacroParameter) * np);
     m->parameter_count = np;
     /* file text outlives the macro (as_snippet_assemble's contract); expansions do not */
-    m->body = a->frames[a->frame_count - 1].kind == AS_FRAME_FILE
+    m->body = a->frames[a->frame_count - 1].kind == as::AS_FRAME_FILE
                   ? body
-                  : as_text_duplicate(a, body.text, body.length);
+                  : as::text_duplicate(a, body.text, body.length);
     m->invocation_count = 0;
-    m->asm_template = VCC_LITERAL(as_template, 0, 0);
+    m->asm_template = VCC_LITERAL(as::Template, 0, 0);
     if (a->macro_count * 2 >= a->macro_mask) {
         uint32_t nm = a->macro_mask * 2 + 1;
-        as_macro **t = static_cast<as_macro **>(
-            as_region_alloc(&a->definitions, sizeof *t * (nm + 1)));
+        as::Macro **t = static_cast<as::Macro **>(
+            as::region_alloc(&a->definitions, sizeof *t * (nm + 1)));
         memset(t, 0, sizeof *t * (nm + 1));
         for (uint32_t i = 0; i <= a->macro_mask; i++)
-            for (as_macro *x = a->macro_table[i], *nx; x; x = nx) {
+            for (as::Macro *x = a->macro_table[i], *nx; x; x = nx) {
                 nx = x->next;
                 uint32_t h = vhash_bytes(x->name.text, x->name.length) & nm;
                 x->next = t[h];
@@ -572,51 +576,51 @@ VPRIV int as_directive_macro(as_context *a, const char *p, const char *e)
         a->macro_mask = nm;
     }
     uint32_t h = vhash_bytes(name.text, name.length) & a->macro_mask;
-    for (as_macro *x = a->macro_table[h]; x; x = x->next)
+    for (as::Macro *x = a->macro_table[h]; x; x = x->next)
         if (x->name.length == name.length &&
             !memcmp(x->name.text, name.text, name.length))
-            return as_error_report(a, "macro '%.*s' is already defined",
-                                   static_cast<int>(name.length), name.text);
+            return as::error_report(a, "macro '%.*s' is already defined",
+                                    static_cast<int>(name.length), name.text);
     m->next = a->macro_table[h];
     a->macro_table[h] = m;
     a->macro_count++;
     return 0;
 }
 
-VPRIV int as_directive_purgem(as_context *a, const char *p, const char *e)
+VPRIV int directive_purgem(as::Context *a, const char *p, const char *e)
 {
-    as_text n = as_text_first_word(p, e);
+    as::Text n = as::text_first_word(p, e);
     uint32_t h = vhash_bytes(n.text, n.length) & a->macro_mask;
-    for (as_macro **pm = &a->macro_table[h]; *pm; pm = &(*pm)->next)
+    for (as::Macro **pm = &a->macro_table[h]; *pm; pm = &(*pm)->next)
         if ((*pm)->name.length == n.length &&
             !memcmp((*pm)->name.text, n.text, n.length)) {
             *pm = (*pm)->next;
             a->macro_count--;
             return 0;
         }
-    return as_error_report(a, "macro '%.*s' is not defined",
-                           static_cast<int>(n.length), n.text);
+    return as::error_report(a, "macro '%.*s' is not defined",
+                            static_cast<int>(n.length), n.text);
 }
 
-VPRIV int as_macro_invoke(as_context *a, as_macro *m, const char *p,
-                          const char *e)
+VPRIV int macro_invoke(as::Context *a, as::Macro *m, const char *p,
+                       const char *e)
 {
     size_t mark = a->expansion_text.used;
-    as_text args[64];
+    as::Text args[64];
     uint8_t set[64] = {0};
     uint32_t np = m->parameter_count, pi = 0;
-    p = as_whitespace_skip(p, e);
+    p = as::whitespace_skip(p, e);
     int hasvararg = np && m->params[np - 1].is_variadic;
     for (uint32_t k = 0; k < np; k++)
-        args[k] = VCC_LITERAL(as_text, "", 0);
+        args[k] = VCC_LITERAL(as::Text, "", 0);
     if (p < e) {
         for (;;) {
             /* keyword argument? */
             const char *q = p;
             while (q < e &&
-                   as_char_is_identifier(static_cast<unsigned char>(*q)))
+                   as::char_is_identifier(static_cast<unsigned char>(*q)))
                 q++;
-            const char *r = as_whitespace_skip(q, e);
+            const char *r = as::whitespace_skip(q, e);
             int kw = q > p && r < e && *r == '=' && !(r + 1 < e && r[1] == '=');
             uint32_t k;
             if (kw) {
@@ -627,39 +631,39 @@ VPRIV int as_macro_invoke(as_context *a, as_macro *m, const char *p,
                                 static_cast<size_t>(q - p)))
                         break;
                 if (k == np)
-                    return as_error_report(a,
-                                           "parameter named '%.*s' does not "
-                                           "exist for macro '%.*s'",
-                                           static_cast<int>(q - p), p,
-                                           static_cast<int>(m->name.length),
-                                           m->name.text);
-                p = as_whitespace_skip(r + 1, e);
+                    return as::error_report(a,
+                                            "parameter named '%.*s' does not "
+                                            "exist for macro '%.*s'",
+                                            static_cast<int>(q - p), p,
+                                            static_cast<int>(m->name.length),
+                                            m->name.text);
+                p = as::whitespace_skip(r + 1, e);
             } else {
                 if (pi >= np) {
                     if (!np)
-                        return as_error_report(a,
-                                               "too many positional arguments");
-                    return as_error_report(a, "too many positional arguments");
+                        return as::error_report(
+                            a, "too many positional arguments");
+                    return as::error_report(a, "too many positional arguments");
                 }
                 k = pi++;
             }
             /* the arguments are used before the statement text changes */
             int va = hasvararg && k == np - 1;
             if (a->altmacro_mode && p < e && (*p == '%' || *p == '<')) {
-                if (as_macro_argument_parse_altmacro(a, &p, e, &args[k]))
+                if (as::macro_argument_parse_altmacro(a, &p, e, &args[k]))
                     return -1;
-            } else if (!as_macro_argument_parse_plain(&p, e, va, &args[k]) &&
-                       as_macro_argument_parse(a, &p, e, va, &args[k]))
+            } else if (!as::macro_argument_parse_plain(&p, e, va, &args[k]) &&
+                       as::macro_argument_parse(a, &p, e, va, &args[k]))
                 return -1;
             set[k] = 1;
-            p = as_whitespace_skip(p, e);
+            p = as::whitespace_skip(p, e);
             if (p >= e)
                 break;
             if (*p == ',') {
-                p = as_whitespace_skip(p + 1, e);
+                p = as::whitespace_skip(p + 1, e);
                 if (p >= e) {
                     if (pi < np)
-                        set[pi] = 1, args[pi] = VCC_LITERAL(as_text, "", 0);
+                        set[pi] = 1, args[pi] = VCC_LITERAL(as::Text, "", 0);
                     break;
                 }
             }
@@ -673,7 +677,7 @@ VPRIV int as_macro_invoke(as_context *a, as_macro *m, const char *p,
                 !(set[k] && args[k].length))
                 args[k] = m->params[k].default_value;
             else if (m->params[k].is_required && !set[k])
-                return as_error_report(
+                return as::error_report(
                     a,
                     "missing value for required parameter "
                     "'%.*s' in macro '%.*s'",
@@ -681,7 +685,7 @@ VPRIV int as_macro_invoke(as_context *a, as_macro *m, const char *p,
                     m->params[k].name.text, static_cast<int>(m->name.length),
                     m->name.text);
             else if (m->params[k].is_required && !args[k].length)
-                return as_error_report(
+                return as::error_report(
                     a,
                     "missing value for required parameter "
                     "'%.*s' in macro '%.*s'",
@@ -690,128 +694,130 @@ VPRIV int as_macro_invoke(as_context *a, as_macro *m, const char *p,
                     m->name.text);
         }
     }
-    as_template tt;
+    as::Template tt;
     if (a->altmacro_mode)
-        tt = as_template_compile_altmacro(&a->definitions, m->body,
-                                          vspan(m->params, np));
+        tt = as::template_compile_altmacro(&a->definitions, m->body,
+                                           vspan(m->params, np));
     else {
         if (!m->asm_template.pieces)
-            m->asm_template = as_template_compile(a, &a->definitions, m->body,
-                                                  vspan(m->params, np), 1);
+            m->asm_template = as::template_compile(a, &a->definitions, m->body,
+                                                   vspan(m->params, np), 1);
         tt = m->asm_template;
     }
     char *o = static_cast<char *>(
-        as_region_alloc(&a->expansion_text,
-                        as_template_expand_bound(m->body, vspan(args, np))));
+        as::region_alloc(&a->expansion_text,
+                         as::template_expand_bound(m->body, vspan(args, np))));
     size_t n =
-        as_template_expand(a, o, m->body.text, tt, args, m->invocation_count);
+        as::template_expand(a, o, m->body.text, tt, args, m->invocation_count);
     vregion_truncate(&a->expansion_text,
                      (size_t)((uint8_t *)o - a->expansion_text.base) + n);
     a->macro_instance_count++;
     m->invocation_count++;
-    return as_frame_push(a, o, n, AS_FRAME_MACRO, mark);
+    return as::frame_push(a, o, n, as::AS_FRAME_MACRO, mark);
 }
 
-VPRIV int as_directive_rept(as_context *a, const char *p, const char *e)
+VPRIV int directive_rept(as::Context *a, const char *p, const char *e)
 {
     int64_t cnt;
-    if (as_expression_absolute_parse(a, &p, e, &cnt))
+    if (as::expression_absolute_parse(a, &p, e, &cnt))
         return -1;
     if (cnt < 0)
-        return as_error_report(a, "Count is negative");
+        return as::error_report(a, "Count is negative");
     uint32_t at = a->frame_count ? a->frames[a->frame_count - 1].statement_line
                                  : 0; /* (the .rept line, not .endr's) */
-    as_text body;
-    if (as_macro_body_collect(a, 0, &body))
+    as::Text body;
+    if (as::macro_body_collect(a, 0, &body))
         return -1;
     size_t mark = a->expansion_text.used;
-    as_template t = as_template_compile(a, &a->expansion_text, body, {}, 0);
-    char *o = static_cast<char *>(as_region_alloc(
-        &a->expansion_text, as_template_expand_bound(body, {}) *
+    as::Template t = as::template_compile(a, &a->expansion_text, body, {}, 0);
+    char *o = static_cast<char *>(as::region_alloc(
+        &a->expansion_text, as::template_expand_bound(body, {}) *
                                 static_cast<size_t>(cnt ? cnt : 1)));
     size_t n = 0;
     for (int64_t i = 0; i < cnt; i++)
-        n += as_template_expand(a, o + n, body.text, t, nullptr, 0);
+        n += as::template_expand(a, o + n, body.text, t, nullptr, 0);
     vregion_truncate(&a->expansion_text,
                      (size_t)((uint8_t *)o - a->expansion_text.base) + n);
-    if (as_frame_push(a, o, n, AS_FRAME_LOOP, mark))
+    if (as::frame_push(a, o, n, as::AS_FRAME_LOOP, mark))
         return -1;
     a->frames[a->frame_count - 1].caller_line = at;
     return 0;
 }
 
-VPRIV int as_directive_irp(as_context *a, const char *p, const char *e,
-                           int chars)
+VPRIV int directive_irp(as::Context *a, const char *p, const char *e, int chars)
 {
-    p = as_whitespace_skip(p, e);
+    p = as::whitespace_skip(p, e);
     const char *s = p;
-    while (p < e && as_char_is_identifier(static_cast<unsigned char>(*p)))
+    while (p < e && as::char_is_identifier(static_cast<unsigned char>(*p)))
         p++;
     if (p == s)
-        return as_error_report(a, "expected identifier in '.irp' directive");
-    as_macro_parameter par;
+        return as::error_report(a, "expected identifier in '.irp' directive");
+    as::MacroParameter par;
     memset(&par, 0, sizeof par);
-    par.name = VCC_LITERAL(as_text, s, (uint32_t)(p - s));
-    p = as_whitespace_skip(p, e);
+    par.name = VCC_LITERAL(as::Text, s, (uint32_t)(p - s));
+    p = as::whitespace_skip(p, e);
     if (p >= e || *p != ',')
-        return as_error_report(a, "expected comma");
-    p = as_whitespace_skip(p + 1, e);
+        return as::error_report(a, "expected comma");
+    p = as::whitespace_skip(p + 1, e);
     size_t mark = a->expansion_text.used;
-    as_text vals[1024];
+    as::Text vals[1024];
     uint32_t nv = 0;
     for (;;) {
         if (nv >= 1024)
-            return as_error_report(a, "too many .irp values");
-        if (as_macro_argument_parse(a, &p, e, 0, &vals[nv++]))
+            return as::error_report(a, "too many .irp values");
+        if (as::macro_argument_parse(a, &p, e, 0, &vals[nv++]))
             return -1;
-        p = as_whitespace_skip(p, e);
+        p = as::whitespace_skip(p, e);
         if (p >= e)
             break;
         if (*p == ',')
-            p = as_whitespace_skip(p + 1, e);
+            p = as::whitespace_skip(p + 1, e);
     }
-    as_text body;
+    as::Text body;
     /* the param name lives in a->statement_buffer, which as_macro_body_collect overwrites */
-    par.name = as_text_duplicate(a, par.name.text, par.name.length);
+    par.name = as::text_duplicate(a, par.name.text, par.name.length);
     uint32_t at =
         a->frame_count ? a->frames[a->frame_count - 1].statement_line : 0;
-    if (as_macro_body_collect(a, 0, &body))
+    if (as::macro_body_collect(a, 0, &body))
         return -1;
     if (chars) {
-        as_text v = vals[0];
+        as::Text v = vals[0];
         nv = 0;
-        as_text cv[1024];
+        as::Text cv[1024];
         for (uint32_t i = 0; i < v.length && i < 1024; i++)
-            cv[nv++] = VCC_LITERAL(as_text, v.text + i, 1);
-        memcpy(vals, cv, sizeof(as_text) * nv);
+            cv[nv++] = VCC_LITERAL(as::Text, v.text + i, 1);
+        memcpy(vals, cv, sizeof(as::Text) * nv);
     }
     size_t tot = 0;
     for (const auto &val : vspan(vals, nv))
-        tot += as_template_expand_bound(body, vspan(&val, 1));
-    as_template t =
-        as_template_compile(a, &a->expansion_text, body, vspan(&par, 1), 1);
-    char *o = static_cast<char *>(as_region_alloc(&a->expansion_text, tot + 1));
+        tot += as::template_expand_bound(body, vspan(&val, 1));
+    as::Template t =
+        as::template_compile(a, &a->expansion_text, body, vspan(&par, 1), 1);
+    char *o =
+        static_cast<char *>(as::region_alloc(&a->expansion_text, tot + 1));
     size_t n = 0;
     for (const auto &val : vspan(vals, nv))
-        n += as_template_expand(a, o + n, body.text, t, &val, 0);
+        n += as::template_expand(a, o + n, body.text, t, &val, 0);
     vregion_truncate(&a->expansion_text,
                      (size_t)((uint8_t *)o - a->expansion_text.base) + n);
-    if (as_frame_push(a, o, n, AS_FRAME_LOOP, mark))
+    if (as::frame_push(a, o, n, as::AS_FRAME_LOOP, mark))
         return -1;
     a->frames[a->frame_count - 1].caller_line = at;
     return 0;
 }
 
-VPRIV int as_directive_exitm(as_context *a)
+VPRIV int directive_exitm(as::Context *a)
 {
     for (int i = a->frame_count - 1; i >= 0; i--) {
-        if (a->frames[i].kind == AS_FRAME_MACRO) {
+        if (a->frames[i].kind == as::AS_FRAME_MACRO) {
             a->condition_count = static_cast<int>(a->frames[i].condition_count);
             while (a->frame_count > i)
-                as_frame_pop(a);
+                as::frame_pop(a);
             return 0;
         }
     }
-    return as_error_report(
+    return as::error_report(
         a, "unexpected '.exitm' in file, no current macro definition");
 }
+
+} // namespace as

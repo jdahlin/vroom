@@ -158,7 +158,7 @@ struct Job {
 };
 
 /* output.c: the job's object state (assembler, ELF writer, serialised output) */
-extern _Thread_local as_context *assembler;
+extern _Thread_local as::Context *assembler;
 extern _Thread_local obj::ElfObj *object;
 extern _Thread_local uint8_t *object_buffer;
 extern _Thread_local vbuffer wasm_object;

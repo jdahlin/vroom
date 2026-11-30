@@ -12,20 +12,23 @@
 #include "port/reserve.h"
 #include <ctype.h>
 
+namespace as
+{
+
 /* ---------------------------------------------------------------- data */
 
 static _Thread_local uint32_t
-    as_data_relocation_type; /* x86 data with sym@MOD: the relocation type as_value_emit uses */
+    data_relocation_type; /* x86 data with sym@MOD: the relocation type as_value_emit uses */
 
-VPRIV int as_value_emit(as_context *a, int size, as_value *v)
+VPRIV int value_emit(as::Context *a, int size, as::Value *v)
 {
     obj::ElfObj *o = a->object;
     obj::elf_data(o, a->fragment_current);
     if (obj::elf_sec(o, obj::elf_frag(o, a->fragment_current)->sec)->type ==
         obj::SHT_NOBITS) { /* zeros only (MC) */
-        as_value_fold(a, v);
+        as::value_fold(a, v);
         if (v->add || v->sub || v->c)
-            return as_error_report(
+            return as::error_report(
                 a, "cannot have non-zero initializers in a NOBITS section");
         obj::elf_fill(o, a->fragment_current, static_cast<uint64_t>(size), 0);
         return 0;
@@ -33,14 +36,14 @@ VPRIV int as_value_emit(as_context *a, int size, as_value *v)
     uint64_t off = obj::elf_frag(o, a->fragment_current)->size;
     uint8_t *p =
         obj::elf_grow(o, a->fragment_current, static_cast<size_t>(size));
-    as_value_fold(a, v);
+    as::value_fold(a, v);
     if (!v->add && !v->sub) {
         int64_t x = v->c;
         if (size < 8) {
             int64_t lo = -(static_cast<int64_t>(1) << (8 * size - 1)),
                     hi = (static_cast<int64_t>(1) << (8 * size)) - 1;
             if (x < lo || x > hi)
-                return as_error_report(a, "out of range literal value");
+                return as::error_report(a, "out of range literal value");
         }
         for (int i = 0; i < size; i++)
             p[i] = static_cast<uint8_t>(static_cast<uint64_t>(x) >> 8 * i);
@@ -52,28 +55,28 @@ VPRIV int as_value_emit(as_context *a, int size, as_value *v)
                  : size == 2 ? R_AARCH64_ABS16
                              : R_VCC_ABS8;
     if (o->machine == obj::EM_X86_64)
-        t = as_data_relocation_type ? as_data_relocation_type
-            : size == 8             ? R_X86_64_64
-            : size == 4             ? R_X86_64_32
-            : size == 2             ? R_X86_64_16
-                                    : R_X86_64_8;
+        t = as::data_relocation_type ? as::data_relocation_type
+            : size == 8              ? R_X86_64_64
+            : size == 4              ? R_X86_64_32
+            : size == 2              ? R_X86_64_16
+                                     : R_X86_64_8;
     obj::elf_fixup(o, a->fragment_current, off, p, t, *v);
     return 0;
 }
 
-VPRIV int as_value_emit_relocation(as_context *a, int size, as_value *v,
-                                   uint32_t type)
+VPRIV int value_emit_relocation(as::Context *a, int size, as::Value *v,
+                                uint32_t type)
 {
-    as_data_relocation_type = type;
-    int r = as_value_emit(a, size, v);
-    as_data_relocation_type = 0;
+    as::data_relocation_type = type;
+    int r = as::value_emit(a, size, v);
+    as::data_relocation_type = 0;
     return r;
 }
 
 /* .octa: 16-byte integer literals (only literals: 128-bit expressions do not exist here) */
-VPRIV int as_directive_octa(as_context *a, const char *p, const char *e)
+VPRIV int directive_octa(as::Context *a, const char *p, const char *e)
 {
-    for (p = as_whitespace_skip(p, e); p < e;) {
+    for (p = as::whitespace_skip(p, e); p < e;) {
         unsigned __int128 x = 0;
         int neg = 0;
         if (*p == '-') {
@@ -83,42 +86,43 @@ VPRIV int as_directive_octa(as_context *a, const char *p, const char *e)
         if (p + 1 < e && p[0] == '0' && (p[1] | 32) == 'x') {
             const char *s = p += 2;
             while (p < e &&
-                   as_char_is_hex_digit(static_cast<unsigned char>(*p))) {
+                   as::char_is_hex_digit(static_cast<unsigned char>(*p))) {
                 x = x * 16 +
                     static_cast<unsigned>(
-                        as_char_is_digit(static_cast<unsigned char>(*p))
+                        as::char_is_digit(static_cast<unsigned char>(*p))
                             ? *p - '0'
-                            : as_char_to_lower(static_cast<unsigned char>(*p)) -
+                            : as::char_to_lower(
+                                  static_cast<unsigned char>(*p)) -
                                   'a' + 10);
                 p++;
             }
             if (p == s)
-                return as_error_report(a, "invalid hexadecimal number");
-        } else if (p < e && as_char_is_digit(static_cast<unsigned char>(*p))) {
-            while (p < e && as_char_is_digit(static_cast<unsigned char>(*p)))
+                return as::error_report(a, "invalid hexadecimal number");
+        } else if (p < e && as::char_is_digit(static_cast<unsigned char>(*p))) {
+            while (p < e && as::char_is_digit(static_cast<unsigned char>(*p)))
                 x = x * 10 + static_cast<unsigned>(*p++ - '0');
         } else
-            return as_error_report(a, "unexpected token in '.octa' directive");
+            return as::error_report(a, "unexpected token in '.octa' directive");
         if (neg)
             x = -x;
         obj::elf_data(a->object, a->fragment_current);
         uint8_t *q = obj::elf_grow(a->object, a->fragment_current, 16);
         for (int i = 0; i < 16; i++)
             q[i] = static_cast<uint8_t>(x >> 8 * i);
-        p = as_whitespace_skip(p, e);
+        p = as::whitespace_skip(p, e);
         if (p >= e)
             break;
         if (*p != ',')
-            return as_error_report(a, "unexpected token in directive");
-        p = as_whitespace_skip(p + 1, e);
+            return as::error_report(a, "unexpected token in directive");
+        p = as::whitespace_skip(p + 1, e);
     }
     return 0;
 }
 
 /* .reloc offset, R_AARCH64_<type>[, expr]: a relocation at a constant offset of the current section */
 /* a .reloc fixup goes among its frag's fixups in offset order (MC) */
-static void as_reloc_fixup_add(obj::ElfObj *o, uint32_t f, uint64_t off,
-                               uint8_t *at, uint32_t type, as_value v)
+static void reloc_fixup_add(obj::ElfObj *o, uint32_t f, uint64_t off,
+                            uint8_t *at, uint32_t type, as::Value v)
 {
     obj::elf_fixup(o, f, off, at, type, v);
     obj::ElfFix *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
@@ -146,7 +150,7 @@ static void as_reloc_fixup_add(obj::ElfObj *o, uint32_t f, uint64_t off,
         fx[prev].next = id;
 }
 
-VPRIV int as_directive_reloc(as_context *a, const char *p, const char *e)
+VPRIV int directive_reloc(as::Context *a, const char *p, const char *e)
 {
     static const struct {
         const char *n;
@@ -167,32 +171,32 @@ VPRIV int as_directive_reloc(as_context *a, const char *p, const char *e)
         {"BFD_RELOC_16", R_AARCH64_ABS16},
     };
     obj::ElfObj *o = a->object;
-    as_value ov;
-    if (as_expression_value_parse(a, &p, e, &ov))
+    as::Value ov;
+    if (as::expression_value_parse(a, &p, e, &ov))
         return -1;
-    as_value_fold(a, &ov);
-    p = as_whitespace_skip(p, e);
+    as::value_fold(a, &ov);
+    p = as::whitespace_skip(p, e);
     if (p >= e || *p != ',')
-        return as_error_report(a, "expected comma");
-    as_text nm = as_text_first_word(p + 1, e);
+        return as::error_report(a, "expected comma");
+    as::Text nm = as::text_first_word(p + 1, e);
     uint32_t type = static_cast<uint32_t>(-1), size = 0;
     for (auto entry : types)
         if (strlen(entry.n) == nm.length &&
             !memcmp(entry.n, nm.text, nm.length))
             type = entry.t;
     if (type == static_cast<uint32_t>(-1))
-        return as_error_report(a, "unknown relocation name");
+        return as::error_report(a, "unknown relocation name");
     size = type == R_AARCH64_NONE || type == R_AARCH64_TLSDESC_CALL ? 0
            : type == R_AARCH64_ABS64 || type == R_AARCH64_PREL64 ||
                    type == R_AARCH64_TLS_DTPREL64
                ? 8
            : type == R_AARCH64_ABS32 || type == R_AARCH64_PREL32 ? 4
                                                                  : 2;
-    p = as_whitespace_skip(nm.text + nm.length, e);
-    as_value v = {0, 0, 0};
+    p = as::whitespace_skip(nm.text + nm.length, e);
+    as::Value v = {0, 0, 0};
     if (p < e && *p == ',') {
         p++;
-        if (as_expression_value_parse(a, &p, e, &v))
+        if (as::expression_value_parse(a, &p, e, &v))
             return -1;
     }
     uint32_t sec = obj::elf_frag(o, a->fragment_current)->sec;
@@ -203,12 +207,12 @@ VPRIV int as_directive_reloc(as_context *a, const char *p, const char *e)
         /* .reloc sym+c: an offset in sym's section (MC: the section of the offset) */
         obj::ElfSym *t = ov.add && !ov.sub ? obj::elf_symp(o, ov.add) : nullptr;
         if (!t || !(t->flags & obj::ESYM_DEFINED) || (t->flags & obj::ESYM_ABS))
-            return as_error_report(a,
-                                   ".reloc offset is not absolute or a label");
+            return as::error_report(a,
+                                    ".reloc offset is not absolute or a label");
         if (!size) {
-            as_reloc_fixup_add(o, t->frag,
-                               t->value + static_cast<uint64_t>(ov.c), nullptr,
-                               type, v);
+            as::reloc_fixup_add(o, t->frag,
+                                t->value + static_cast<uint64_t>(ov.c), nullptr,
+                                type, v);
             return 0;
         }
         sec = obj::elf_frag(o, t->frag)->sec;
@@ -223,7 +227,7 @@ VPRIV int as_directive_reloc(as_context *a, const char *p, const char *e)
         if (off >= at && off + size <= at + fr->size + (size == 0)) {
             uint64_t k = off - at;
             if (!size) {
-                as_reloc_fixup_add(o, f, k, nullptr, type, v);
+                as::reloc_fixup_add(o, f, k, nullptr, type, v);
                 return 0;
             }
             for (obj::ElfChunk *ch = fr->head; ch; ch = ch->next) {
@@ -231,8 +235,8 @@ VPRIV int as_directive_reloc(as_context *a, const char *p, const char *e)
                     /* llvm-mc keeps the bytes and adds the relocation; the field is not patched */
                     uint8_t keep[8];
                     memcpy(keep, obj::elf_chunk_data(ch) + k, size);
-                    as_reloc_fixup_add(o, f, off - at,
-                                       obj::elf_chunk_data(ch) + k, type, v);
+                    as::reloc_fixup_add(o, f, off - at,
+                                        obj::elf_chunk_data(ch) + k, type, v);
                     memcpy(obj::elf_chunk_data(ch) + k, keep, size);
                     return 0;
                 }
@@ -244,82 +248,82 @@ VPRIV int as_directive_reloc(as_context *a, const char *p, const char *e)
         }
         at += fr->size;
     }
-    return as_error_report(a, ".reloc offset is not inside the section's data");
+    return as::error_report(a,
+                            ".reloc offset is not inside the section's data");
 }
 
-VPRIV int as_directive_data(as_context *a, const char *p, const char *e,
-                            int size)
+VPRIV int directive_data(as::Context *a, const char *p, const char *e, int size)
 {
     if (a->dwarf_row_is_pending)
-        as_dwarf_row_emit(a);
-    p = as_whitespace_skip(p, e);
+        as::dwarf_row_emit(a);
+    p = as::whitespace_skip(p, e);
     if (p >= e)
         return 0;
     for (;;) {
-        as_value v;
-        if (as_expression_value_parse(a, &p, e, &v))
+        as::Value v;
+        if (as::expression_value_parse(a, &p, e, &v))
             return -1;
-        p = as_whitespace_skip(p, e);
+        p = as::whitespace_skip(p, e);
         if (a->object->machine == obj::EM_X86_64 && p < e && *p == '@') {
             /* sym@DTPOFF, @TPOFF, @GOTOFF, @GOTPCREL, @PLT (debug info of TLS, tables) */
             const char *m = ++p;
             while (p < e &&
-                   as_char_is_identifier(static_cast<unsigned char>(*p)))
+                   as::char_is_identifier(static_cast<unsigned char>(*p)))
                 p++;
-            as_text w = {m, static_cast<uint32_t>(p - m)};
-            as_data_relocation_type =
-                as_text_equals(w, "DTPOFF")
+            as::Text w = {m, static_cast<uint32_t>(p - m)};
+            as::data_relocation_type =
+                as::text_equals(w, "DTPOFF")
                     ? (size == 8 ? R_X86_64_DTPOFF64 : R_X86_64_DTPOFF32)
-                : as_text_equals(w, "TPOFF")
+                : as::text_equals(w, "TPOFF")
                     ? (size == 8 ? R_X86_64_TPOFF64 : R_X86_64_TPOFF32)
-                : as_text_equals(w, "GOTOFF")   ? R_X86_64_GOTOFF64
-                : as_text_equals(w, "GOTPCREL") ? R_X86_64_GOTPCREL
-                : as_text_equals(w, "PLT")      ? R_X86_64_PLT32
-                                                : 0;
+                : as::text_equals(w, "GOTOFF")   ? R_X86_64_GOTOFF64
+                : as::text_equals(w, "GOTPCREL") ? R_X86_64_GOTPCREL
+                : as::text_equals(w, "PLT")      ? R_X86_64_PLT32
+                                                 : 0;
             if (a->object->format == obj::OBJ_COFF) {
                 /* (MC: only @IMGREL and @SECREL32 change a 4-byte field's relocation; the rest is ignored) */
-                int k = as_text_equals(w, "IMGREL")     ? 1
-                        : as_text_equals(w, "SECREL32") ? 2
-                                                        : 0;
-                as_data_relocation_type = size == 8   ? R_X86_64_64
-                                          : size == 2 ? R_X86_64_16
-                                          : size == 1 ? R_X86_64_8
-                                          : k == 1    ? R_VCC_COFF_IMGREL32
-                                          : k == 2    ? R_VCC_COFF_SECREL32
-                                                      : R_X86_64_32;
-                if (!k && !as_at_is_specifier(m, e))
-                    as_data_relocation_type = 0;
+                int k = as::text_equals(w, "IMGREL")     ? 1
+                        : as::text_equals(w, "SECREL32") ? 2
+                                                         : 0;
+                as::data_relocation_type = size == 8   ? R_X86_64_64
+                                           : size == 2 ? R_X86_64_16
+                                           : size == 1 ? R_X86_64_8
+                                           : k == 1    ? R_VCC_COFF_IMGREL32
+                                           : k == 2    ? R_VCC_COFF_SECREL32
+                                                       : R_X86_64_32;
+                if (!k && !as::at_is_specifier(m, e))
+                    as::data_relocation_type = 0;
             }
-            if (!as_data_relocation_type)
-                return as_error_report(a, "invalid variant '%.*s'",
-                                       static_cast<int>(w.length), w.text);
-            p = as_whitespace_skip(p, e);
+            if (!as::data_relocation_type)
+                return as::error_report(a, "invalid variant '%.*s'",
+                                        static_cast<int>(w.length), w.text);
+            p = as::whitespace_skip(p, e);
             if (p < e && (*p == '+' || *p == '-')) {
                 int64_t k;
-                if (as_expression_absolute_parse(a, &p, e, &k))
+                if (as::expression_absolute_parse(a, &p, e, &k))
                     return -1;
                 v.c += k;
             }
         }
-        int r = as_value_emit(a, size, &v);
-        as_data_relocation_type = 0;
+        int r = as::value_emit(a, size, &v);
+        as::data_relocation_type = 0;
         if (r)
             return -1;
-        p = as_whitespace_skip(p, e);
+        p = as::whitespace_skip(p, e);
         if (p >= e)
             return 0;
         if (*p != ',')
-            return as_error_report(a, "unexpected token in directive");
+            return as::error_report(a, "unexpected token in directive");
         p++;
     }
 }
 
-VPRIV int as_string_parse(as_context *a, const char **pp, const char *e,
-                          char *out, size_t *n)
+VPRIV int string_parse(as::Context *a, const char **pp, const char *e,
+                       char *out, size_t *n)
 {
-    const char *p = as_whitespace_skip(*pp, e);
+    const char *p = as::whitespace_skip(*pp, e);
     if (p >= e || *p != '"')
-        return as_error_report(a, "expected string");
+        return as::error_report(a, "expected string");
     p++;
     size_t k = 0;
     while (p < e && *p != '"') {
@@ -349,11 +353,11 @@ VPRIV int as_string_parse(as_context *a, const char **pp, const char *e,
             case 'x': {
                 int v = 0;
                 while (p < e &&
-                       as_char_is_hex_digit(static_cast<unsigned char>(*p))) {
+                       as::char_is_hex_digit(static_cast<unsigned char>(*p))) {
                     v = v * 16 +
-                        (as_char_is_digit(static_cast<unsigned char>(*p))
+                        (as::char_is_digit(static_cast<unsigned char>(*p))
                              ? *p - '0'
-                             : as_char_to_lower(
+                             : as::char_to_lower(
                                    static_cast<unsigned char>(*p)) -
                                    'a' + 10);
                     p++;
@@ -374,17 +378,17 @@ VPRIV int as_string_parse(as_context *a, const char **pp, const char *e,
         out[k++] = c;
     }
     if (p >= e)
-        return as_error_report(a, "unterminated string");
+        return as::error_report(a, "unterminated string");
     *pp = p + 1;
     *n = k;
     return 0;
 }
 
-VPRIV int as_directive_ascii(as_context *a, const char *p, const char *e, int z)
+VPRIV int directive_ascii(as::Context *a, const char *p, const char *e, int z)
 {
     if (a->dwarf_row_is_pending)
-        as_dwarf_row_emit(a);
-    p = as_whitespace_skip(p, e);
+        as::dwarf_row_emit(a);
+    p = as::whitespace_skip(p, e);
     if (p >= e)
         return 0;
     for (;;) {
@@ -393,8 +397,8 @@ VPRIV int as_directive_ascii(as_context *a, const char *p, const char *e, int z)
         size_t n;
         if (static_cast<size_t>(e - p) > sizeof sbuf &&
             !(buf = static_cast<char *>(malloc(static_cast<size_t>(e - p)))))
-            return as_error_report(a, "out of memory");
-        if (as_string_parse(a, &p, e, buf, &n)) {
+            return as::error_report(a, "out of memory");
+        if (as::string_parse(a, &p, e, buf, &n)) {
             if (buf != sbuf)
                 free(buf);
             return -1;
@@ -405,23 +409,23 @@ VPRIV int as_directive_ascii(as_context *a, const char *p, const char *e, int z)
             free(buf);
         if (z)
             obj::elf_fill(a->object, a->fragment_current, 1, 0);
-        p = as_whitespace_skip(p, e);
+        p = as::whitespace_skip(p, e);
         if (p >= e)
             return 0;
         if (*p == ',')
             p++;
         else if (*p != '"')
-            return as_error_report(a, "unexpected token in directive");
+            return as::error_report(a, "unexpected token in directive");
     }
 }
 
 /* .float/.single (size 4), .double (8): literals, as llvm-mc (inf, nan, signs) */
-VPRIV int as_directive_float(as_context *a, const char *p, const char *e,
-                             int size)
+VPRIV int directive_float(as::Context *a, const char *p, const char *e,
+                          int size)
 {
     if (a->dwarf_row_is_pending)
-        as_dwarf_row_emit(a);
-    p = as_whitespace_skip(p, e);
+        as::dwarf_row_emit(a);
+    p = as::whitespace_skip(p, e);
     if (p >= e)
         return 0;
     for (;;) {
@@ -445,7 +449,7 @@ VPRIV int as_directive_float(as_context *a, const char *p, const char *e,
         else {
             d = strtod(s, &end);
             if (end == s || *end)
-                return as_error_report(a, "invalid floating point literal");
+                return as::error_report(a, "invalid floating point literal");
         }
         uint64_t bits;
         if (__builtin_isnan(d)) /* llvm-mc: every mantissa bit set */
@@ -466,29 +470,29 @@ VPRIV int as_directive_float(as_context *a, const char *p, const char *e,
                 d = -d;
             memcpy(&bits, &d, 8);
         }
-        as_value v = {0, 0, static_cast<int64_t>(bits)};
-        if (as_value_emit(a, size, &v))
+        as::Value v = {0, 0, static_cast<int64_t>(bits)};
+        if (as::value_emit(a, size, &v))
             return -1;
-        p = as_whitespace_skip(q, e);
+        p = as::whitespace_skip(q, e);
         if (p >= e)
             return 0;
         if (*p != ',')
-            return as_error_report(a, "unexpected token in directive");
-        p = as_whitespace_skip(p + 1, e);
+            return as::error_report(a, "unexpected token in directive");
+        p = as::whitespace_skip(p + 1, e);
     }
 }
 
 /* .base64 "..." */
-VPRIV int as_directive_base64(as_context *a, const char *p, const char *e)
+VPRIV int directive_base64(as::Context *a, const char *p, const char *e)
 {
     char buf[4096];
     size_t n;
     if (static_cast<size_t>(e - p) > sizeof buf)
-        return as_error_report(a, "string too long");
-    if (as_string_parse(a, &p, e, buf, &n))
+        return as::error_report(a, "string too long");
+    if (as::string_parse(a, &p, e, buf, &n))
         return -1;
     if (!n || n % 4)
-        return as_error_report(a, "failed to base64 decode string data");
+        return as::error_report(a, "failed to base64 decode string data");
     uint8_t out[3072];
     size_t m = 0;
     for (size_t i = 0; i < n; i += 4) {
@@ -504,8 +508,8 @@ VPRIV int as_directive_base64(as_context *a, const char *p, const char *e)
                     : c == '=' && i + 4 == n && j >= 2 ? (pad++, 0)
                                                        : -1;
             if (v < 0 || (pad && c != '='))
-                return as_error_report(a,
-                                       "failed to base64 decode string data");
+                return as::error_report(a,
+                                        "failed to base64 decode string data");
             w = w << 6 | static_cast<uint32_t>(v);
         }
         out[m++] = static_cast<uint8_t>(w >> 16);
@@ -519,7 +523,7 @@ VPRIV int as_directive_base64(as_context *a, const char *p, const char *e)
     return 0;
 }
 
-static int as_section_is_code(as_context *a)
+static int section_is_code(as::Context *a)
 {
     return (obj::elf_sec(a->object,
                          obj::elf_frag(a->object, a->fragment_current)->sec)
@@ -530,43 +534,42 @@ static int as_section_is_code(as_context *a)
 
 /* .align/.p2align (p2 = 1) or .balign (p2 = 0); .balignw/.p2alignl..: a
  * fill of fsz bytes (little-endian pattern) */
-VPRIV int as_directive_align(as_context *a, const char *p, const char *e,
-                             int p2)
+VPRIV int directive_align(as::Context *a, const char *p, const char *e, int p2)
 {
-    return as_directive_align_width(a, p, e, p2, 1);
+    return as::directive_align_width(a, p, e, p2, 1);
 }
-VPRIV int as_directive_align_width(as_context *a, const char *p, const char *e,
-                                   int p2, int fsz)
+VPRIV int directive_align_width(as::Context *a, const char *p, const char *e,
+                                int p2, int fsz)
 {
     int64_t n, fill = 0, max = 0;
     int hasfill = 0;
-    if (as_expression_absolute_parse(a, &p, e, &n))
+    if (as::expression_absolute_parse(a, &p, e, &n))
         return -1;
-    p = as_whitespace_skip(p, e);
+    p = as::whitespace_skip(p, e);
     if (p < e && *p == ',') {
-        p = as_whitespace_skip(p + 1, e);
+        p = as::whitespace_skip(p + 1, e);
         if (p < e && *p != ',') {
-            if (as_expression_absolute_parse(a, &p, e, &fill))
+            if (as::expression_absolute_parse(a, &p, e, &fill))
                 return -1;
             hasfill = 1;
         }
-        p = as_whitespace_skip(p, e);
+        p = as::whitespace_skip(p, e);
         if (p < e && *p == ',') {
             p++;
-            if (as_expression_absolute_parse(a, &p, e, &max))
+            if (as::expression_absolute_parse(a, &p, e, &max))
                 return -1;
         }
     }
     unsigned l2;
     if (p2) {
         if (n < 0 || n >= 32)
-            return as_error_report(a, "invalid alignment value");
+            return as::error_report(a, "invalid alignment value");
         l2 = static_cast<unsigned>(n);
     } else {
         if (n <= 0)
             n = 1;
         if (n & (n - 1))
-            return as_error_report(a, "alignment must be a power of 2");
+            return as::error_report(a, "alignment must be a power of 2");
         l2 = static_cast<unsigned>(__builtin_ctzll(static_cast<uint64_t>(n)));
     }
     if (fsz == 1) {
@@ -579,9 +582,9 @@ VPRIV int as_directive_align_width(as_context *a, const char *p, const char *e,
                 a->object, obj::elf_frag(a->object, a->fragment_current)->sec);
             if (l2 > sc->align)
                 sc->align = l2;
-            int code = !hasfill && as_section_is_code(a);
-            as_variable_item *v =
-                as_variable_item_add(a, AS_VARIABLE_ITEM_ALIGN);
+            int code = !hasfill && as::section_is_code(a);
+            as::VariableItem *v =
+                as::variable_item_add(a, as::AS_VARIABLE_ITEM_ALIGN);
             v->log2_alignment = static_cast<uint8_t>(l2);
             v->code = static_cast<uint8_t>(code);
             v->fill = static_cast<uint8_t>(fill);
@@ -589,7 +592,7 @@ VPRIV int as_directive_align_width(as_context *a, const char *p, const char *e,
             return 0;
         }
         obj::elf_align(a->object, a->fragment_current, l2,
-                       !hasfill && as_section_is_code(a),
+                       !hasfill && as::section_is_code(a),
                        static_cast<uint8_t>(fill), static_cast<uint64_t>(max));
         return 0;
     }
@@ -599,7 +602,7 @@ VPRIV int as_directive_align_width(as_context *a, const char *p, const char *e,
     obj::ElfSec *sc = obj::elf_sec(a->object, f->sec);
     if (!hasfill || sc->type == obj::SHT_NOBITS) {
         obj::elf_align(a->object, a->fragment_current, l2,
-                       !hasfill && as_section_is_code(a), 0,
+                       !hasfill && as::section_is_code(a), 0,
                        static_cast<uint64_t>(max));
         return 0;
     }
@@ -619,49 +622,50 @@ VPRIV int as_directive_align_width(as_context *a, const char *p, const char *e,
 }
 
 /* .comm name, size[, align] (SHN_COMMON, or .bss when the name is local) and .lcomm */
-VPRIV int as_directive_comm(as_context *a, const char *p, const char *e,
-                            int local)
+VPRIV int directive_comm(as::Context *a, const char *p, const char *e,
+                         int local)
 {
-    as_text nm;
+    as::Text nm;
     int64_t size, al = 0;
-    if (as_name_parse(a, &p, e, &nm))
+    if (as::name_parse(a, &p, e, &nm))
         return -1;
-    p = as_whitespace_skip(p, e);
+    p = as::whitespace_skip(p, e);
     if (p >= e || *p != ',')
-        return as_error_report(a, "expected a comma");
+        return as::error_report(a, "expected a comma");
     p++;
-    if (as_expression_absolute_parse(a, &p, e, &size))
+    if (as::expression_absolute_parse(a, &p, e, &size))
         return -1;
-    p = as_whitespace_skip(p, e);
+    p = as::whitespace_skip(p, e);
     if (p < e && *p == ',') {
         p++;
-        if (as_expression_absolute_parse(a, &p, e, &al))
+        if (as::expression_absolute_parse(a, &p, e, &al))
             return -1;
     }
     if (size < 0)
-        return as_error_report(a, "invalid '.comm' or '.lcomm' directive size");
+        return as::error_report(a,
+                                "invalid '.comm' or '.lcomm' directive size");
     int coff = a->object->format == obj::OBJ_COFF;
     if (coff &&
         !local) { /* COFF: .comm's alignment is a power of two's exponent */
         if (al < 0)
-            return as_error_report(a, "invalid '.comm' or '.lcomm' directive "
-                                      "alignment, can't be less than zero");
+            return as::error_report(a, "invalid '.comm' or '.lcomm' directive "
+                                       "alignment, can't be less than zero");
         if (al > 31)
-            return as_error_report(a, "alignment too large");
+            return as::error_report(a, "alignment too large");
         al = static_cast<int64_t>(1) << al;
     }
     if (al < 0 || (al & (al - 1)))
-        return as_error_report(a, "alignment must be a power of 2");
-    uint32_t y = as_symbol_intern(a, nm.text, nm.length);
+        return as::error_report(a, "alignment must be a power of 2");
+    uint32_t y = as::symbol_intern(a, nm.text, nm.length);
     obj::ElfSym *s = obj::elf_symp(a->object, y);
     if (s->flags & obj::ESYM_DEFINED)
-        return as_error_report(a, "invalid symbol redefinition");
+        return as::error_report(a, "invalid symbol redefinition");
     obj::elf_reg(a->object, y);
     s->type = obj::STT_OBJECT;
     s->size = static_cast<uint64_t>(size);
     if (local ||
         ((s->flags & obj::ESYM_BINDSET) && s->bind == obj::STB_LOCAL)) {
-        uint32_t f = as_section_standard_find(a, ".bss");
+        uint32_t f = as::section_standard_find(a, ".bss");
         if (al > 1)
             obj::elf_align(a->object, f,
                            static_cast<unsigned>(
@@ -683,23 +687,23 @@ VPRIV int as_directive_comm(as_context *a, const char *p, const char *e,
 }
 
 /* .uleb128/.sleb128 expr, ...: constants (label differences resolved by then) */
-VPRIV int as_directive_leb128(as_context *a, const char *p, const char *e,
-                              int sgn)
+VPRIV int directive_leb128(as::Context *a, const char *p, const char *e,
+                           int sgn)
 {
     if (a->dwarf_row_is_pending)
-        as_dwarf_row_emit(a);
+        as::dwarf_row_emit(a);
     for (;;) {
         int64_t v;
-        as_value x;
-        if (as_expression_value_parse(a, &p, e, &x))
+        as::Value x;
+        if (as::expression_value_parse(a, &p, e, &x))
             return -1;
-        as_value_fold(a, &x);
+        as::value_fold(a, &x);
         if (x.add ||
             x.sub) { /* a label difference not known yet: a variable item */
             if (x.add && !x.sub)
-                return as_error_report(a, "expected absolute expression");
-            as_variable_item *vi = as_variable_item_add(
-                a, sgn ? AS_VARIABLE_ITEM_SLEB : AS_VARIABLE_ITEM_ULEB);
+                return as::error_report(a, "expected absolute expression");
+            as::VariableItem *vi = as::variable_item_add(
+                a, sgn ? as::AS_VARIABLE_ITEM_SLEB : as::AS_VARIABLE_ITEM_ULEB);
             vi->value = x;
         } else {
             v = x.c;
@@ -707,108 +711,108 @@ VPRIV int as_directive_leb128(as_context *a, const char *p, const char *e,
                 a->object,
                 a->fragment_current); /* MC: a relaxable LEB gets no mapping symbol */
             uint8_t t[16];
-            as_byte_span b = {t, 0};
+            as::ByteSpan b = {t, 0};
             if (sgn)
-                as_leb128_signed_append(&b, v);
+                as::leb128_signed_append(&b, v);
             else
-                as_leb128_unsigned_append(&b, static_cast<uint64_t>(v));
+                as::leb128_unsigned_append(&b, static_cast<uint64_t>(v));
             memcpy(obj::elf_grow(a->object, a->fragment_current, b.n), t, b.n);
         }
-        p = as_whitespace_skip(p, e);
+        p = as::whitespace_skip(p, e);
         if (p >= e)
             return 0;
         if (*p != ',')
-            return as_error_report(a, "unexpected token in directive");
+            return as::error_report(a, "unexpected token in directive");
         p++;
     }
 }
 
-VPRIV int as_directive_space(as_context *a, const char *p, const char *e)
+VPRIV int directive_space(as::Context *a, const char *p, const char *e)
 {
     int64_t n, fill = 0;
     {
         /* a count only the layout knows (the kernel's ALTERNATIVE: -((b-a)-(d-c) > 0) * ...) */
         const char *q = p;
-        as_value v;
-        if (as_expression_value_parse(a, &q, e, &v))
+        as::Value v;
+        if (as::expression_value_parse(a, &q, e, &v))
             return -1;
-        if (!as_value_is_absolute(a, &v)) {
-            if (!as_value_is_deferrable(a, &v))
-                return as_error_report(a, "expected absolute expression");
-            q = as_whitespace_skip(q, e);
+        if (!as::value_is_absolute(a, &v)) {
+            if (!as::value_is_deferrable(a, &v))
+                return as::error_report(a, "expected absolute expression");
+            q = as::whitespace_skip(q, e);
             if (q < e && *q == ',') {
                 q++;
-                if (as_expression_absolute_parse(a, &q, e, &fill))
+                if (as::expression_absolute_parse(a, &q, e, &fill))
                     return -1;
             }
             obj::elf_data(a->object, a->fragment_current);
-            as_variable_item *it =
-                as_variable_item_add(a, AS_VARIABLE_ITEM_SKIP);
+            as::VariableItem *it =
+                as::variable_item_add(a, as::AS_VARIABLE_ITEM_SKIP);
             it->value = v;
             it->fill = static_cast<uint8_t>(fill);
             return 0;
         }
     }
-    if (as_expression_absolute_parse(a, &p, e, &n))
+    if (as::expression_absolute_parse(a, &p, e, &n))
         return -1;
-    p = as_whitespace_skip(p, e);
+    p = as::whitespace_skip(p, e);
     if (p < e && *p == ',') {
         p++;
-        if (as_expression_absolute_parse(a, &p, e, &fill))
+        if (as::expression_absolute_parse(a, &p, e, &fill))
             return -1;
     }
     if (n < 0)
-        return as_error_report(a, "invalid number of bytes");
+        return as::error_report(a, "invalid number of bytes");
     obj::elf_data(a->object, a->fragment_current);
     obj::elf_fill(a->object, a->fragment_current, static_cast<uint64_t>(n),
                   static_cast<uint8_t>(fill));
     return 0;
 }
 
-VPRIV int as_directive_fill(as_context *a, const char *p, const char *e)
+VPRIV int directive_fill(as::Context *a, const char *p, const char *e)
 {
     int64_t n, size = 1, val = 0;
     {
         /* .fill end - ., 1, 0xcc: a count the layout settles (the IDT entry stubs), as .skip */
         const char *q = p;
-        as_value v;
-        if (as_expression_value_parse(a, &q, e, &v))
+        as::Value v;
+        if (as::expression_value_parse(a, &q, e, &v))
             return -1;
-        if (!as_value_is_absolute(a, &v)) {
+        if (!as::value_is_absolute(a, &v)) {
             int64_t fsz = 1, fv = 0;
-            q = as_whitespace_skip(q, e);
+            q = as::whitespace_skip(q, e);
             if (q < e && *q == ',') {
                 q++;
-                if (as_expression_absolute_parse(a, &q, e, &fsz))
+                if (as::expression_absolute_parse(a, &q, e, &fsz))
                     return -1;
-                q = as_whitespace_skip(q, e);
+                q = as::whitespace_skip(q, e);
                 if (q < e && *q == ',') {
                     q++;
-                    if (as_expression_absolute_parse(a, &q, e, &fv))
+                    if (as::expression_absolute_parse(a, &q, e, &fv))
                         return -1;
                 }
             }
-            if (fsz != 1 || !as_value_is_deferrable(a, &v))
-                return as_error_report(a, "expected absolute expression");
+            if (fsz != 1 || !as::value_is_deferrable(a, &v))
+                return as::error_report(a, "expected absolute expression");
             obj::elf_data(a->object, a->fragment_current);
-            as_variable_item *it =
-                as_variable_item_add(a, AS_VARIABLE_ITEM_SKIP);
+            as::VariableItem *it =
+                as::variable_item_add(a, as::AS_VARIABLE_ITEM_SKIP);
             it->value = v;
             it->fill = static_cast<uint8_t>(fv);
             return 0;
         }
     }
-    if (as_expression_absolute_parse(a, &p, e, &n))
+    if (as::expression_absolute_parse(a, &p, e, &n))
         return -1;
-    p = as_whitespace_skip(p, e);
+    p = as::whitespace_skip(p, e);
     if (p < e && *p == ',') {
         p++;
-        if (as_expression_absolute_parse(a, &p, e, &size))
+        if (as::expression_absolute_parse(a, &p, e, &size))
             return -1;
-        p = as_whitespace_skip(p, e);
+        p = as::whitespace_skip(p, e);
         if (p < e && *p == ',') {
             p++;
-            if (as_expression_absolute_parse(a, &p, e, &val))
+            if (as::expression_absolute_parse(a, &p, e, &val))
                 return -1;
         }
     }
@@ -824,16 +828,16 @@ VPRIV int as_directive_fill(as_context *a, const char *p, const char *e)
     return 0;
 }
 
-VPRIV int as_directive_org(as_context *a, const char *p, const char *e)
+VPRIV int directive_org(as::Context *a, const char *p, const char *e)
 {
-    as_value v;
+    as::Value v;
     int64_t fill = 0;
-    if (as_expression_value_parse(a, &p, e, &v))
+    if (as::expression_value_parse(a, &p, e, &v))
         return -1;
-    p = as_whitespace_skip(p, e);
+    p = as::whitespace_skip(p, e);
     if (p < e && *p == ',') {
         p++;
-        if (as_expression_absolute_parse(a, &p, e, &fill))
+        if (as::expression_absolute_parse(a, &p, e, &fill))
             return -1;
     }
     obj::ElfFrag *f = obj::elf_frag(a->object, a->fragment_current);
@@ -841,42 +845,43 @@ VPRIV int as_directive_org(as_context *a, const char *p, const char *e)
     if (v.add && !v.sub) {
         obj::ElfSym *y = obj::elf_symp(a->object, v.add);
         if (!(y->flags & obj::ESYM_DEFINED) || y->frag != a->fragment_current)
-            return as_error_report(a, "unsupported .org target");
+            return as::error_report(a, "unsupported .org target");
         target = static_cast<int64_t>(y->value) + v.c;
     } else if (!v.add && !v.sub) {
         if (f->sub)
-            return as_error_report(a,
-                                   "unsupported absolute .org in a subsection");
+            return as::error_report(
+                a, "unsupported absolute .org in a subsection");
         target = v.c;
     } else
-        return as_error_report(a, "expected assembly-time absolute expression");
+        return as::error_report(a,
+                                "expected assembly-time absolute expression");
     if (target < static_cast<int64_t>(f->size))
-        return as_error_report(a, "attempt to move .org backwards");
+        return as::error_report(a, "attempt to move .org backwards");
     obj::elf_fill(a->object, a->fragment_current,
                   static_cast<uint64_t>(target) - f->size,
                   static_cast<uint8_t>(fill));
     return 0;
 }
 
-VPRIV int as_directive_incbin(as_context *a, const char *p, const char *e)
+VPRIV int directive_incbin(as::Context *a, const char *p, const char *e)
 {
     char path[1024];
     size_t n;
     if (static_cast<size_t>(e - p) >= sizeof path)
-        return as_error_report(a, "path too long");
-    if (as_string_parse(a, &p, e, path, &n))
+        return as::error_report(a, "path too long");
+    if (as::string_parse(a, &p, e, path, &n))
         return -1;
     path[n] = 0;
     int64_t skip = 0, count = -1;
-    p = as_whitespace_skip(p, e);
+    p = as::whitespace_skip(p, e);
     if (p < e && *p == ',') {
         p++;
-        if (as_expression_absolute_parse(a, &p, e, &skip))
+        if (as::expression_absolute_parse(a, &p, e, &skip))
             return -1;
-        p = as_whitespace_skip(p, e);
+        p = as::whitespace_skip(p, e);
         if (p < e && *p == ',') {
             p++;
-            if (as_expression_absolute_parse(a, &p, e, &count))
+            if (as::expression_absolute_parse(a, &p, e, &count))
                 return -1;
         }
     }
@@ -888,7 +893,7 @@ VPRIV int as_directive_incbin(as_context *a, const char *p, const char *e)
     } else
         fd = open(path, O_RDONLY | O_CLOEXEC);
     if (fd < 0)
-        return as_error_report(a, "Could not find incbin file '%s'", path);
+        return as::error_report(a, "Could not find incbin file '%s'", path);
     struct stat st;
     fstat(fd, &st);
     size_t sz = static_cast<size_t>(st.st_size);
@@ -913,31 +918,33 @@ VPRIV int as_directive_incbin(as_context *a, const char *p, const char *e)
         }
         if (got < len) {
             close(fd);
-            return as_error_report(a, "Could not read incbin file '%s'", path);
+            return as::error_report(a, "Could not read incbin file '%s'", path);
         }
     }
     close(fd);
     return 0;
 }
 
-VPRIV int as_directive_inst(as_context *a, const char *p, const char *e)
+VPRIV int directive_inst(as::Context *a, const char *p, const char *e)
 {
     for (;;) {
-        as_value v;
-        if (as_expression_value_parse(a, &p, e, &v))
+        as::Value v;
+        if (as::expression_value_parse(a, &p, e, &v))
             return -1;
-        as_value_fold(a, &v);
-        if (!as_value_is_absolute(a, &v))
-            return as_error_report(a, "expected constant expression in .inst");
+        as::value_fold(a, &v);
+        if (!as::value_is_absolute(a, &v))
+            return as::error_report(a, "expected constant expression in .inst");
         if (a->dwarf_row_is_pending)
-            as_dwarf_row_emit(a);
+            as::dwarf_row_emit(a);
         obj::elf_insn(a->object, a->fragment_current,
                       static_cast<uint32_t>(v.c));
-        p = as_whitespace_skip(p, e);
+        p = as::whitespace_skip(p, e);
         if (p >= e)
             return 0;
         if (*p != ',')
-            return as_error_report(a, "unexpected token in .inst");
+            return as::error_report(a, "unexpected token in .inst");
         p++;
     }
 }
+
+} // namespace as

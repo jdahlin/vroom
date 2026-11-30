@@ -89,11 +89,11 @@ static void source_assemble(driver::Job *job, const driver::Environment *env)
         job->status = 1;
         return;
     }
-    as_include_directory_set(driver::assembler, env->cwd);
-    as_dwarf_version_set(driver::assembler, job->dwarf_version);
+    as::include_directory_set(driver::assembler, env->cwd);
+    as::dwarf_version_set(driver::assembler, job->dwarf_version);
     char cwd[4096];
 
-    as_debug_directory_set(
+    as::debug_directory_set(
         driver::assembler,
         job->debug ? driver::debug_directory(env, cwd, sizeof cwd) : nullptr);
     obj::elf_set_machine(driver::object,
@@ -104,13 +104,13 @@ static void source_assemble(driver::Job *job, const driver::Environment *env)
 
     if (job->darwin) {
         /* Apple's dialect, then the Mach-O writer */
-        char *d = macho_dialect_translate(t, tn, &tn);
+        char *d = as::macho_dialect_translate(t, tn, &tn);
 
         free(t);
         t = d;
     }
-    if (as_run(driver::assembler, driver::object, t, tn, job->main_file,
-               &msg)) {
+    if (as::run(driver::assembler, driver::object, t, tn, job->main_file,
+                &msg)) {
         dprintf(job->errfd, "vcc: error: %s\n", msg);
         job->status = 1;
     } else
@@ -527,11 +527,11 @@ static void job_preprocess(driver::Job *job, pp *p,
     } else if (job->object_mode) {
         const char *msg;
 
-        as_include_directory_set(driver::assembler, env->cwd);
-        as_dwarf_version_set(driver::assembler, job->dwarf_version);
+        as::include_directory_set(driver::assembler, env->cwd);
+        as::dwarf_version_set(driver::assembler, job->dwarf_version);
         char cwd[4096];
 
-        as_debug_directory_set(
+        as::debug_directory_set(
             driver::assembler,
             job->debug ? driver::debug_directory(env, cwd, sizeof cwd)
                        : nullptr);
@@ -547,9 +547,9 @@ static void job_preprocess(driver::Job *job, pp *p,
         size_t dn = o.length;
 
         if (job->darwin)
-            dt = macho_dialect_translate(o.data, o.length, &dn);
-        if (as_run(driver::assembler, driver::object, dt ? dt : o.data, dn,
-                   job->main_file, &msg)) {
+            dt = as::macho_dialect_translate(o.data, o.length, &dn);
+        if (as::run(driver::assembler, driver::object, dt ? dt : o.data, dn,
+                    job->main_file, &msg)) {
             dprintf(job->errfd, "vcc: error: %s\n", msg);
             job->status = 1;
         } else {

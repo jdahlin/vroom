@@ -11,16 +11,19 @@
 #include "common/literal.h"
 #include "as-internal.h"
 
+namespace as
+{
+
 /* ---------------------------------------------------------------- expressions */
 
-VPRIV int as_value_is_absolute(as_context *a, as_value *v)
+VPRIV int value_is_absolute(as::Context *a, as::Value *v)
 {
     (void)a;
     return !v->add && !v->sub;
 }
 
 /* fold add - sub when both are in the same frag (or absolute) */
-VPRIV void as_value_fold(as_context *a, as_value *v)
+VPRIV void value_fold(as::Context *a, as::Value *v)
 {
     obj::ElfObj *o = a->object;
     if (v->add) {
@@ -54,7 +57,7 @@ VPRIV void as_value_fold(as_context *a, as_value *v)
 }
 
 /* v is a temporary defined by a deferred expression (elf_expr_sym) */
-static int as_value_is_deferred_symbol(as_context *a, const as_value *v)
+static int value_is_deferred_symbol(as::Context *a, const as::Value *v)
 {
     int op;
     obj::ElfVal x, y;
@@ -63,46 +66,46 @@ static int as_value_is_deferred_symbol(as_context *a, const as_value *v)
 }
 
 /* a value the layout settles: a constant, a label difference, a deferred expression */
-VPRIV int as_value_is_deferrable(as_context *a, const as_value *v)
+VPRIV int value_is_deferrable(as::Context *a, const as::Value *v)
 {
-    return as_value_is_absolute(a, VUNCONST(as_value *, v)) ||
-           (v->add && v->sub) || as_value_is_deferred_symbol(a, v);
+    return as::value_is_absolute(a, VUNCONST(as::Value *, v)) ||
+           (v->add && v->sub) || as::value_is_deferred_symbol(a, v);
 }
 
 /* x op y as a temporary the layout defines (x and y deferrable) */
-static void as_value_defer_operation(as_context *a, int op, as_value *x,
-                                     const as_value *y)
+static void value_defer_operation(as::Context *a, int op, as::Value *x,
+                                  const as::Value *y)
 {
-    uint32_t t = as_symbol_temporary(a);
+    uint32_t t = as::symbol_temporary(a);
     obj::elf_expr_sym(a->object, t, op, *x, *y);
-    *x = VCC_LITERAL(as_value, t, 0, 0);
+    *x = VCC_LITERAL(as::Value, t, 0, 0);
 }
 
-struct as_expression_reader {
-    as_context *context;
+struct ExpressionReader {
+    as::Context *context;
     const char *cursor, *end;
 };
 
-static int as_expression_parse(as_expression_reader *l, as_value *v);
+static int expression_parse(as::ExpressionReader *l, as::Value *v);
 
-static int as_number_parse(as_expression_reader *l, as_value *v)
+static int number_parse(as::ExpressionReader *l, as::Value *v)
 {
     const char *p = l->cursor, *e = l->end;
     uint64_t x = 0;
     if (p + 1 < e && p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) {
         p += 2;
         const char *s = p;
-        while (p < e && as_char_is_hex_digit(static_cast<unsigned char>(*p))) {
+        while (p < e && as::char_is_hex_digit(static_cast<unsigned char>(*p))) {
             x = x * 16 +
                 static_cast<uint64_t>(
-                    as_char_is_digit(static_cast<unsigned char>(*p))
+                    as::char_is_digit(static_cast<unsigned char>(*p))
                         ? *p - '0'
-                        : (as_char_to_lower(static_cast<unsigned char>(*p)) -
+                        : (as::char_to_lower(static_cast<unsigned char>(*p)) -
                            'a' + 10));
             p++;
         }
         if (p == s)
-            return as_error_report(l->context, "invalid hexadecimal number");
+            return as::error_report(l->context, "invalid hexadecimal number");
     } else if (p + 2 < e && p[0] == '0' && (p[1] == 'b' || p[1] == 'B') &&
                (p[2] == '0' || p[2] == '1')) {
         p += 2;
@@ -110,30 +113,30 @@ static int as_number_parse(as_expression_reader *l, as_value *v)
             x = x * 2 + static_cast<uint64_t>(*p++ - '0');
     } else {
         const char *s = p;
-        while (p < e && as_char_is_digit(static_cast<unsigned char>(*p)))
+        while (p < e && as::char_is_digit(static_cast<unsigned char>(*p)))
             p++;
         /* local label reference */
         if (p < e && (*p == 'b' || *p == 'f') &&
             (p + 1 >= e ||
-             !as_char_is_identifier(static_cast<unsigned char>(p[1])))) {
+             !as::char_is_identifier(static_cast<unsigned char>(p[1])))) {
             uint32_t num = 0;
             for (const char *q = s; q < p; q++)
                 num = num * 10 + static_cast<uint32_t>(*q - '0');
-            as_numeric_label *nl = as_numeric_label_find(l->context, num);
+            as::NumericLabel *nl = as::numeric_label_find(l->context, num);
             uint32_t y;
             if (*p == 'b') {
                 if (!nl->current)
-                    return as_error_report(l->context,
-                                           "directional label undefined");
+                    return as::error_report(l->context,
+                                            "directional label undefined");
                 y = nl->current;
             } else {
                 if (!nl->forward)
-                    nl->forward = as_symbol_temporary(l->context);
+                    nl->forward = as::symbol_temporary(l->context);
                 y = nl->forward;
             }
             l->cursor = p + 1;
-            *v = VCC_LITERAL(as_value, y, 0, 0);
-            as_value_fold(l->context, v);
+            *v = VCC_LITERAL(as::Value, y, 0, 0);
+            as::value_fold(l->context, v);
             return 0;
         }
         if (s[0] == '0' && p - s > 1) { /* octal */
@@ -150,34 +153,34 @@ static int as_number_parse(as_expression_reader *l, as_value *v)
         while (q < e && (*q == 'u' || *q == 'U' || *q == 'l' || *q == 'L'))
             q++;
         if (q > p &&
-            (q >= e || !as_char_is_identifier(static_cast<unsigned char>(*q))))
+            (q >= e || !as::char_is_identifier(static_cast<unsigned char>(*q))))
             p = q;
     }
     l->cursor = p;
-    *v = VCC_LITERAL(as_value, 0, 0, (int64_t)x);
+    *v = VCC_LITERAL(as::Value, 0, 0, (int64_t)x);
     return 0;
 }
 
-static int as_expression_primary_parse(as_expression_reader *l, as_value *v)
+static int expression_primary_parse(as::ExpressionReader *l, as::Value *v)
 {
-    as_context *a = l->context;
-    l->cursor = as_whitespace_skip(l->cursor, l->end);
+    as::Context *a = l->context;
+    l->cursor = as::whitespace_skip(l->cursor, l->end);
     if (l->cursor >= l->end)
-        return as_error_report(a, "unexpected end of expression");
+        return as::error_report(a, "unexpected end of expression");
     char c = *l->cursor;
     if (c == '(') {
         l->cursor++;
-        if (as_expression_parse(l, v))
+        if (as::expression_parse(l, v))
             return -1;
-        l->cursor = as_whitespace_skip(l->cursor, l->end);
+        l->cursor = as::whitespace_skip(l->cursor, l->end);
         if (l->cursor >= l->end || *l->cursor != ')')
-            return as_error_report(a, "expected ')' in expression");
+            return as::error_report(a, "expected ')' in expression");
         l->cursor++;
         return 0;
     }
     if (c == '-' || c == '~' || c == '!' || c == '+') {
         l->cursor++;
-        if (as_expression_primary_parse(l, v))
+        if (as::expression_primary_parse(l, v))
             return -1;
         if (c == '+')
             return 0;
@@ -189,31 +192,31 @@ static int as_expression_primary_parse(as_expression_reader *l, as_value *v)
                 v->c = static_cast<int64_t>(0 - static_cast<uint64_t>(v->c));
                 return 0;
             }
-            if (as_value_is_deferred_symbol(a, v)) {
-                as_value z = {0, 0, 0}, y = *v;
+            if (as::value_is_deferred_symbol(a, v)) {
+                as::Value z = {0, 0, 0}, y = *v;
                 *v = z;
-                as_value_defer_operation(a, '-', v, &y);
+                as::value_defer_operation(a, '-', v, &y);
                 return 0;
             }
-            if (!as_value_is_absolute(a, v))
-                return as_error_report(a, "unsupported negation of a symbol");
+            if (!as::value_is_absolute(a, v))
+                return as::error_report(a, "unsupported negation of a symbol");
             v->c = static_cast<int64_t>(0 - static_cast<uint64_t>(v->c));
             return 0;
         }
-        if (as_value_is_deferred_symbol(a, v) ||
+        if (as::value_is_deferred_symbol(a, v) ||
             (v->add && v->sub)) { /* ~x = x ^ -1, !x = x == 0 */
-            as_value k = {0, 0, c == '~' ? -1 : 0};
-            as_value_defer_operation(a, c == '~' ? '^' : 'E', v, &k);
+            as::Value k = {0, 0, c == '~' ? -1 : 0};
+            as::value_defer_operation(a, c == '~' ? '^' : 'E', v, &k);
             if (c == '!') {
-                as_value one = {0, 0, 0};
-                as_value m = *v;
+                as::Value one = {0, 0, 0};
+                as::Value m = *v;
                 *v = one;
-                as_value_defer_operation(a, '-', v, &m);
+                as::value_defer_operation(a, '-', v, &m);
             } /* (GNU !: 1, not -1) */
             return 0;
         }
-        if (!as_value_is_absolute(a, v))
-            return as_error_report(a, "expected absolute expression");
+        if (!as::value_is_absolute(a, v))
+            return as::error_report(a, "expected absolute expression");
         v->c = c == '~' ? ~v->c : !v->c;
         return 0;
     }
@@ -221,27 +224,27 @@ static int as_expression_primary_parse(as_expression_reader *l, as_value *v)
         /* a register as a value (.if \\reg == %rsp): its name's hash, the same for the same register */
         const char *p = l->cursor + 1, *s = p;
         while (p < l->end &&
-               (as_char_is_identifier(static_cast<unsigned char>(*p)) ||
-                as_char_is_digit(static_cast<unsigned char>(*p))))
+               (as::char_is_identifier(static_cast<unsigned char>(*p)) ||
+                as::char_is_digit(static_cast<unsigned char>(*p))))
             p++;
         if (p == s)
-            return as_error_report(a, "unknown token in expression");
+            return as::error_report(a, "unknown token in expression");
         uint64_t h = 1469598103934665603ull;
         for (const char *q = s; q < p; q++)
             h = (h ^ static_cast<uint64_t>(
-                         as_char_to_lower(static_cast<unsigned char>(*q)))) *
+                         as::char_to_lower(static_cast<unsigned char>(*q)))) *
                 1099511628211ull;
         l->cursor = p;
-        *v =
-            VCC_LITERAL(as_value, 0, 0, (int64_t)(h >> 2) | ((int64_t)1 << 61));
+        *v = VCC_LITERAL(as::Value, 0, 0,
+                         (int64_t)(h >> 2) | ((int64_t)1 << 61));
         return 0;
     }
-    if (as_char_is_digit(static_cast<unsigned char>(c)))
-        return as_number_parse(l, v);
+    if (as::char_is_digit(static_cast<unsigned char>(c)))
+        return as::number_parse(l, v);
     if (c == '\'') {
         const char *p = l->cursor + 1;
         if (p >= l->end)
-            return as_error_report(a, "bad character literal");
+            return as::error_report(a, "bad character literal");
         int64_t x;
         if (*p == '\\' && p + 1 < l->end) {
             p++;
@@ -264,20 +267,20 @@ static int as_expression_primary_parse(as_expression_reader *l, as_value *v)
         if (p < l->end && *p == '\'')
             p++;
         l->cursor = p;
-        *v = VCC_LITERAL(as_value, 0, 0, x);
+        *v = VCC_LITERAL(as::Value, 0, 0, x);
         return 0;
     }
     if (c == '.' &&
         (l->cursor + 1 >= l->end ||
-         !as_char_is_identifier(static_cast<unsigned char>(l->cursor[1])))) {
+         !as::char_is_identifier(static_cast<unsigned char>(l->cursor[1])))) {
         l->cursor++;
-        *v = VCC_LITERAL(as_value, as_label_temporary_define(a), 0, 0);
+        *v = VCC_LITERAL(as::Value, as::label_temporary_define(a), 0, 0);
         return 0;
     }
-    if (as_char_is_identifier_start(static_cast<unsigned char>(c)) ||
+    if (as::char_is_identifier_start(static_cast<unsigned char>(c)) ||
         c == '"' ||
-        (__builtin_expect(c == '@', 0) && as_names_have_at(a) &&
-         !as_at_is_specifier(l->cursor + 1, l->end))) {
+        (__builtin_expect(c == '@', 0) && as::names_have_at(a) &&
+         !as::at_is_specifier(l->cursor + 1, l->end))) {
         const char *s, *p;
         if (c == '"') {
             s = l->cursor + 1;
@@ -285,50 +288,50 @@ static int as_expression_primary_parse(as_expression_reader *l, as_value *v)
             while (p < l->end && *p != '"')
                 p++;
             if (p >= l->end)
-                return as_error_report(a, "unterminated quoted symbol");
+                return as::error_report(a, "unterminated quoted symbol");
             l->cursor = p + 1;
         } else {
             s = l->cursor;
             p = s;
             while (p < l->end &&
-                   (as_char_is_identifier(static_cast<unsigned char>(*p)) ||
-                    (__builtin_expect(*p == '@', 0) && as_names_have_at(a) &&
-                     (p == s || !as_at_is_specifier(p + 1, l->end)))))
+                   (as::char_is_identifier(static_cast<unsigned char>(*p)) ||
+                    (__builtin_expect(*p == '@', 0) && as::names_have_at(a) &&
+                     (p == s || !as::at_is_specifier(p + 1, l->end)))))
                 p++;
             l->cursor = p;
         }
-        uint32_t y = as_symbol_intern(a, s, static_cast<size_t>(p - s));
-        *v = VCC_LITERAL(as_value, y, 0, 0);
+        uint32_t y = as::symbol_intern(a, s, static_cast<size_t>(p - s));
+        *v = VCC_LITERAL(as::Value, y, 0, 0);
         if (a->register_alias_count) {
-            const char *rn = as_register_alias_find(a, y);
+            const char *rn = as::register_alias_find(a, y);
             if (rn) { /* an alias of a register: as the register */
                 uint64_t h = 1469598103934665603ull;
                 for (const char *q = rn; *q; q++)
-                    h = (h ^ static_cast<uint64_t>(as_char_to_lower(
+                    h = (h ^ static_cast<uint64_t>(as::char_to_lower(
                                  static_cast<unsigned char>(*q)))) *
                         1099511628211ull;
-                *v = VCC_LITERAL(as_value, 0, 0,
+                *v = VCC_LITERAL(as::Value, 0, 0,
                                  (int64_t)(h >> 2) | ((int64_t)1 << 61));
                 return 0;
             }
         }
         if (a->variable_count) {
-            as_variable *vr = as_variable_slot_find(a, y, 0);
+            as::Variable *vr = as::variable_slot_find(a, y, 0);
             /* (COFF: a variable naming a symbol stays itself; at the end it is that symbol's alias, MC) */
             if (vr && vr->value.add != static_cast<uint32_t>(-1) &&
                 !(a->is_coff && vr->value.add && !vr->value.sub))
                 *v = vr->value;
         }
-        as_value_fold(a, v);
+        as::value_fold(a, v);
         return 0;
     }
-    return as_error_report(a, "unknown token in expression");
+    return as::error_report(a, "unknown token in expression");
 }
 
 /* GNU precedences as MC uses them */
-static int as_operator_parse(as_expression_reader *l, int *op)
+static int operator_parse(as::ExpressionReader *l, int *op)
 {
-    const char *p = as_whitespace_skip(l->cursor, l->end), *e = l->end;
+    const char *p = as::whitespace_skip(l->cursor, l->end), *e = l->end;
     if (p >= e)
         return 0;
     char c = p[0], d = p + 1 < e ? p[1] : 0;
@@ -435,14 +438,14 @@ static int as_operator_parse(as_expression_reader *l, int *op)
     return prec;
 }
 
-static int as_operator_apply(as_context *a, int op, as_value *x, as_value *y)
+static int operator_apply(as::Context *a, int op, as::Value *x, as::Value *y)
 {
     if (op == '+' || op == '-') {
-        as_value r = *y;
-        if ((as_value_is_deferred_symbol(a, x) ||
-             as_value_is_deferred_symbol(a, y)) &&
-            as_value_is_deferrable(a, x) && as_value_is_deferrable(a, y)) {
-            as_value_defer_operation(a, op, x, y);
+        as::Value r = *y;
+        if ((as::value_is_deferred_symbol(a, x) ||
+             as::value_is_deferred_symbol(a, y)) &&
+            as::value_is_deferrable(a, x) && as::value_is_deferrable(a, y)) {
+            as::value_defer_operation(a, op, x, y);
             return 0;
         }
         if (op == '-') {
@@ -452,53 +455,53 @@ static int as_operator_apply(as_context *a, int op, as_value *x, as_value *y)
         }
         if ((x->add && r.add) || (x->sub && r.sub)) {
             /* try to cancel: x.add - r.sub etc. handled by fold below */
-            as_value t = {x->add, r.sub, 0}, u = {r.add, x->sub, 0};
-            as_value_fold(a, &t);
-            as_value_fold(a, &u);
+            as::Value t = {x->add, r.sub, 0}, u = {r.add, x->sub, 0};
+            as::value_fold(a, &t);
+            as::value_fold(a, &u);
             if (t.add && t.sub && u.add && u.sub) {
-                if (as_value_is_deferrable(a, x) &&
-                    as_value_is_deferrable(a, y)) {
-                    as_value_defer_operation(a, op, x, y);
+                if (as::value_is_deferrable(a, x) &&
+                    as::value_is_deferrable(a, y)) {
+                    as::value_defer_operation(a, op, x, y);
                     return 0;
                 } /* (a-b) - (c-d) across frags */
-                return as_error_report(
+                return as::error_report(
                     a, "expression too complex for a relocation");
             }
-            as_value res = {0, 0, x->c + r.c + t.c + u.c};
+            as::Value res = {0, 0, x->c + r.c + t.c + u.c};
             if (t.add)
                 res.add = t.add;
             if (t.sub)
                 res.sub = t.sub;
             if (u.add) {
                 if (res.add)
-                    return as_error_report(a, "expression too complex");
+                    return as::error_report(a, "expression too complex");
                 res.add = u.add;
             }
             if (u.sub) {
                 if (res.sub)
-                    return as_error_report(a, "expression too complex");
+                    return as::error_report(a, "expression too complex");
                 res.sub = u.sub;
             }
             *x = res;
-            as_value_fold(a, x);
+            as::value_fold(a, x);
             return 0;
         }
         x->add = x->add ? x->add : r.add;
         x->sub = x->sub ? x->sub : r.sub;
         x->c += r.c;
-        as_value_fold(a, x);
+        as::value_fold(a, x);
         return 0;
     }
-    if (!as_value_is_absolute(a, x) || !as_value_is_absolute(a, y)) {
+    if (!as::value_is_absolute(a, x) || !as::value_is_absolute(a, y)) {
         /* (label difference) op constant, e.g. (end - start) >> 5 with end not yet placed:
 		   a temporary symbol that gets its value once the layout is known */
-        int diff_x = as_value_is_deferrable(a, x),
-            diff_y = as_value_is_deferrable(a, y);
+        int diff_x = as::value_is_deferrable(a, x),
+            diff_y = as::value_is_deferrable(a, y);
         if (!diff_x || !diff_y || !strchr("*/%LR&|^!AOEN<>lg", op))
-            return as_error_report(a, "expected absolute expression");
-        uint32_t t = as_symbol_temporary(a);
+            return as::error_report(a, "expected absolute expression");
+        uint32_t t = as::symbol_temporary(a);
         obj::elf_expr_sym(a->object, t, op, *x, *y);
-        *x = VCC_LITERAL(as_value, t, 0, 0);
+        *x = VCC_LITERAL(as::Value, t, 0, 0);
         return 0;
     }
     int64_t p = x->c, q = y->c, r;
@@ -509,12 +512,12 @@ static int as_operator_apply(as_context *a, int op, as_value *x, as_value *y)
         break;
     case '/':
         if (!q)
-            return as_error_report(a, "division by zero");
+            return as::error_report(a, "division by zero");
         r = p / q;
         break;
     case '%':
         if (!q)
-            return as_error_report(a, "division by zero");
+            return as::error_report(a, "division by zero");
         r = p % q;
         break;
     case 'L':
@@ -560,57 +563,59 @@ static int as_operator_apply(as_context *a, int op, as_value *x, as_value *y)
         r = p >= q ? -1 : 0;
         break;
     default:
-        return as_error_report(a, "bad operator");
+        return as::error_report(a, "bad operator");
     }
     x->c = r;
     return 0;
 }
 
-static int as_expression_precedence_parse(as_expression_reader *l, as_value *v,
-                                          int minp)
+static int expression_precedence_parse(as::ExpressionReader *l, as::Value *v,
+                                       int minp)
 {
-    if (as_expression_primary_parse(l, v))
+    if (as::expression_primary_parse(l, v))
         return -1;
     for (;;) {
         const char *save = l->cursor;
-        int op, p = as_operator_parse(l, &op);
+        int op, p = as::operator_parse(l, &op);
         if (!p || p < minp) {
             l->cursor = save;
             return 0;
         }
-        as_value r;
-        if (as_expression_precedence_parse(l, &r, p + 1))
+        as::Value r;
+        if (as::expression_precedence_parse(l, &r, p + 1))
             return -1;
-        if (as_operator_apply(l->context, op, v, &r))
+        if (as::operator_apply(l->context, op, v, &r))
             return -1;
     }
 }
 
-static int as_expression_parse(as_expression_reader *l, as_value *v)
+static int expression_parse(as::ExpressionReader *l, as::Value *v)
 {
-    return as_expression_precedence_parse(l, v, 1);
+    return as::expression_precedence_parse(l, v, 1);
 }
 
-VPRIV int as_expression_absolute_parse(as_context *a, const char **pp,
-                                       const char *e, int64_t *out)
+VPRIV int expression_absolute_parse(as::Context *a, const char **pp,
+                                    const char *e, int64_t *out)
 {
-    as_expression_reader l = {a, *pp, e};
-    as_value v;
-    if (as_expression_parse(&l, &v))
+    as::ExpressionReader l = {a, *pp, e};
+    as::Value v;
+    if (as::expression_parse(&l, &v))
         return -1;
     *pp = l.cursor;
-    if (!as_value_is_absolute(a, &v))
-        return as_error_report(a, "expected absolute expression");
+    if (!as::value_is_absolute(a, &v))
+        return as::error_report(a, "expected absolute expression");
     *out = v.c;
     return 0;
 }
 
-VPRIV int as_expression_value_parse(as_context *a, const char **pp,
-                                    const char *e, as_value *v)
+VPRIV int expression_value_parse(as::Context *a, const char **pp, const char *e,
+                                 as::Value *v)
 {
-    as_expression_reader l = {a, *pp, e};
-    if (as_expression_parse(&l, v))
+    as::ExpressionReader l = {a, *pp, e};
+    if (as::expression_parse(&l, v))
         return -1;
     *pp = l.cursor;
     return 0;
 }
+
+} // namespace as

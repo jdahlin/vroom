@@ -11,9 +11,12 @@
 #include "as-internal.h"
 #include "common/span.h"
 
+namespace as
+{
+
 /* ---------------------------------------------------------------- symbols */
 
-VPRIV uint32_t as_symbol_intern(as_context *a, const char *s, size_t n)
+VPRIV uint32_t symbol_intern(as::Context *a, const char *s, size_t n)
 {
     uint32_t y = obj::elf_sym(a->object, s, static_cast<uint32_t>(n));
     obj::ElfSym *p = obj::elf_symp(a->object, y);
@@ -22,27 +25,27 @@ VPRIV uint32_t as_symbol_intern(as_context *a, const char *s, size_t n)
     return y;
 }
 
-VPRIV uint32_t as_symbol_temporary(as_context *a)
+VPRIV uint32_t symbol_temporary(as::Context *a)
 {
     uint32_t y = obj::elf_sym_anon(a->object, "", 0);
     obj::elf_symp(a->object, y)->flags |= obj::ESYM_TEMP;
     return y;
 }
 
-VPRIV uint32_t as_label_temporary_define(as_context *a)
+VPRIV uint32_t label_temporary_define(as::Context *a)
 {
-    uint32_t y = as_symbol_temporary(a);
+    uint32_t y = as::symbol_temporary(a);
     obj::elf_define(a->object, y, a->fragment_current,
                     obj::elf_frag(a->object, a->fragment_current)->size);
     return y;
 }
 
-VPRIV as_numeric_label *as_numeric_label_find(as_context *a, uint32_t num)
+VPRIV as::NumericLabel *numeric_label_find(as::Context *a, uint32_t num)
 {
     if (a->numeric_label_count * 2 >= a->numeric_label_mask) {
         uint32_t nm = a->numeric_label_mask * 2 + 1;
-        as_numeric_label *t = static_cast<as_numeric_label *>(
-            as_region_alloc(&a->definitions, sizeof *t * (nm + 1)));
+        as::NumericLabel *t = static_cast<as::NumericLabel *>(
+            as::region_alloc(&a->definitions, sizeof *t * (nm + 1)));
         memset(t, 0, sizeof *t * (nm + 1));
         for (uint32_t i = 0; i <= a->numeric_label_mask; i++) {
             if (!a->numeric_labels[i].current && !a->numeric_labels[i].forward)
@@ -66,12 +69,12 @@ VPRIV as_numeric_label *as_numeric_label_find(as_context *a, uint32_t num)
     return &a->numeric_labels[j];
 }
 
-VPRIV as_variable *as_variable_slot_find(as_context *a, uint32_t y, int create)
+VPRIV as::Variable *variable_slot_find(as::Context *a, uint32_t y, int create)
 {
     if (create && a->variable_count * 2 >= a->variable_mask) {
         uint32_t nm = a->variable_mask * 2 + 1;
-        as_variable *t = static_cast<as_variable *>(
-            as_region_alloc(&a->definitions, sizeof *t * (nm + 1)));
+        as::Variable *t = static_cast<as::Variable *>(
+            as::region_alloc(&a->definitions, sizeof *t * (nm + 1)));
         memset(t, 0, sizeof *t * (nm + 1));
         for (uint32_t i = 0; i <= a->variable_mask; i++) {
             if (!a->variables[i].symbol)
@@ -99,14 +102,14 @@ VPRIV as_variable *as_variable_slot_find(as_context *a, uint32_t y, int create)
 
 /* ---------------------------------------------------------------- symbols directives */
 
-VPRIV int as_directive_symbol_attribute(as_context *a, const char *p,
-                                        const char *e, int what)
+VPRIV int directive_symbol_attribute(as::Context *a, const char *p,
+                                     const char *e, int what)
 {
     for (;;) {
-        as_text n;
-        if (as_name_parse(a, &p, e, &n))
+        as::Text n;
+        if (as::name_parse(a, &p, e, &n))
             return -1;
-        uint32_t y = as_symbol_intern(a, n.text, n.length);
+        uint32_t y = as::symbol_intern(a, n.text, n.length);
         if (what != 'e')
             obj::elf_reg(a->object, y);
         obj::ElfSym *s = obj::elf_symp(a->object, y);
@@ -136,70 +139,71 @@ VPRIV int as_directive_symbol_attribute(as_context *a, const char *p,
         }
         if (what != 'e' && what != 'l')
             s->flags &= ~obj::ESYM_TEMP; /* .globl .Lx makes it real */
-        p = as_whitespace_skip(p, e);
+        p = as::whitespace_skip(p, e);
         if (p >= e)
             return 0;
         if (*p != ',')
-            return as_error_report(a, "unexpected token in directive");
+            return as::error_report(a, "unexpected token in directive");
         p++;
     }
 }
 
-VPRIV int as_directive_type(as_context *a, const char *p, const char *e)
+VPRIV int directive_type(as::Context *a, const char *p, const char *e)
 {
-    as_text n;
-    if (as_name_parse(a, &p, e, &n))
+    as::Text n;
+    if (as::name_parse(a, &p, e, &n))
         return -1;
-    uint32_t y = as_symbol_intern(a, n.text, n.length);
-    p = as_whitespace_skip(p, e);
+    uint32_t y = as::symbol_intern(a, n.text, n.length);
+    p = as::whitespace_skip(p, e);
     if (p < e && *p == ',')
-        p = as_whitespace_skip(p + 1, e);
+        p = as::whitespace_skip(p + 1, e);
     if (p < e && (*p == '%' || *p == '@'))
         p++;
     const char *s = p;
-    while (p < e && as_char_is_identifier(static_cast<unsigned char>(*p)))
+    while (p < e && as::char_is_identifier(static_cast<unsigned char>(*p)))
         p++;
-    as_text t = {s, static_cast<uint32_t>(p - s)};
+    as::Text t = {s, static_cast<uint32_t>(p - s)};
     int ty;
-    if (as_text_equals(t, "function") || as_text_equals(t, "STT_FUNC"))
+    if (as::text_equals(t, "function") || as::text_equals(t, "STT_FUNC"))
         ty = obj::STT_FUNC;
-    else if (as_text_equals(t, "object") || as_text_equals(t, "STT_OBJECT"))
+    else if (as::text_equals(t, "object") || as::text_equals(t, "STT_OBJECT"))
         ty = obj::STT_OBJECT;
-    else if (as_text_equals(t, "notype") || as_text_equals(t, "STT_NOTYPE"))
+    else if (as::text_equals(t, "notype") || as::text_equals(t, "STT_NOTYPE"))
         ty = obj::STT_NOTYPE;
-    else if (as_text_equals(t, "tls_object") || as_text_equals(t, "STT_TLS"))
+    else if (as::text_equals(t, "tls_object") || as::text_equals(t, "STT_TLS"))
         ty = obj::STT_TLS;
-    else if (as_text_equals(t, "gnu_indirect_function") ||
-             as_text_equals(t, "STT_GNU_IFUNC"))
+    else if (as::text_equals(t, "gnu_indirect_function") ||
+             as::text_equals(t, "STT_GNU_IFUNC"))
         ty = obj::STT_GNU_IFUNC;
-    else if (as_text_equals(t, "common") || as_text_equals(t, "STT_COMMON"))
+    else if (as::text_equals(t, "common") || as::text_equals(t, "STT_COMMON"))
         ty = obj::STT_OBJECT; /* MC: STT_COMMON is written as OBJECT */
-    else if (as_text_equals(t, "gnu_unique_object")) {
+    else if (as::text_equals(t, "gnu_unique_object")) {
         ty = obj::STT_OBJECT;
         obj::elf_bind(a->object, y, 10);
     } /* STB_GNU_UNIQUE */
     else
-        return as_error_report(a, "unsupported attribute in '.type' directive");
+        return as::error_report(a,
+                                "unsupported attribute in '.type' directive");
     obj::elf_reg(a->object, y);
     obj::elf_type(a->object, y, ty);
     return 0;
 }
 
-VPRIV int as_directive_size(as_context *a, const char *p, const char *e)
+VPRIV int directive_size(as::Context *a, const char *p, const char *e)
 {
-    as_text n;
-    if (as_name_parse(a, &p, e, &n))
+    as::Text n;
+    if (as::name_parse(a, &p, e, &n))
         return -1;
-    uint32_t y = as_symbol_intern(a, n.text, n.length);
-    p = as_whitespace_skip(p, e);
+    uint32_t y = as::symbol_intern(a, n.text, n.length);
+    p = as::whitespace_skip(p, e);
     if (p >= e || *p != ',')
-        return as_error_report(a, "expected comma in '.size' directive");
+        return as::error_report(a, "expected comma in '.size' directive");
     p++;
-    as_value v;
-    if (as_expression_value_parse(a, &p, e, &v))
+    as::Value v;
+    if (as::expression_value_parse(a, &p, e, &v))
         return -1;
-    as_value_fold(a, &v);
-    if (as_value_is_absolute(a, &v)) {
+    as::value_fold(a, &v);
+    if (as::value_is_absolute(a, &v)) {
         obj::elf_symp(a->object, y)->size = static_cast<uint64_t>(v.c);
         obj::elf_symp(a->object, y)->flags &= ~obj::ESYM_SIZE_EXPR;
     } else
@@ -208,7 +212,7 @@ VPRIV int as_directive_size(as_context *a, const char *p, const char *e)
 }
 
 /* x86: the register sym was made an alias of, or NULL */
-VPRIV const char *as_register_alias_find(as_context *a, uint32_t y)
+VPRIV const char *register_alias_find(as::Context *a, uint32_t y)
 {
     for (uint32_t i = a->register_alias_count; i-- > 0;)
         if (a->register_aliases[i].sym == y)
@@ -219,39 +223,39 @@ VPRIV const char *as_register_alias_find(as_context *a, uint32_t y)
 
 /* .symver orig, name@[@[@]]ver[, remove|local|hidden]: an alias defined at
    the end (MC's ELFObjectWriter::executePostLayoutBinding) */
-VPRIV int as_directive_symver(as_context *a, const char *p, const char *e)
+VPRIV int directive_symver(as::Context *a, const char *p, const char *e)
 {
-    as_text o, v;
-    if (as_name_parse(a, &p, e, &o))
+    as::Text o, v;
+    if (as::name_parse(a, &p, e, &o))
         return -1;
-    p = as_whitespace_skip(p, e);
+    p = as::whitespace_skip(p, e);
     if (p >= e || *p != ',')
-        return as_error_report(a, "expected a comma");
-    p = as_whitespace_skip(p + 1, e);
+        return as::error_report(a, "expected a comma");
+    p = as::whitespace_skip(p + 1, e);
     const char *q = p;
     while (q < e && *q != ',' && *q != ' ' && *q != '\t')
         q++;
-    v = VCC_LITERAL(as_text, p, (uint32_t)((size_t)(q - p)));
+    v = VCC_LITERAL(as::Text, p, (uint32_t)((size_t)(q - p)));
     const char *at = static_cast<const char *>(memchr(v.text, '@', v.length));
     if (!at)
-        return as_error_report(a, "expected a '@' in the name");
+        return as::error_report(a, "expected a '@' in the name");
     int rm = 0;
-    p = as_whitespace_skip(q, e);
+    p = as::whitespace_skip(q, e);
     if (p < e && *p == ',') {
-        as_text w = as_text_trim(p + 1, e);
+        as::Text w = as::text_trim(p + 1, e);
         if (w.length == 6 && !memcmp(w.text, "remove", 6))
             rm = 1;
         else if (!(w.length == 5 && !memcmp(w.text, "local", 5)) &&
                  !(w.length == 6 && !memcmp(w.text, "hidden", 6)))
-            return as_error_report(a, "expected 'remove'");
+            return as::error_report(a, "expected 'remove'");
     }
-    uint32_t yo = as_symbol_intern(a, o.text, o.length);
+    uint32_t yo = as::symbol_intern(a, o.text, o.length);
     obj::elf_reg(a->object, yo);
-    uint32_t yv = as_symbol_intern(a, v.text, v.length);
+    uint32_t yv = as::symbol_intern(a, v.text, v.length);
     obj::elf_reg(a->object, yv);
     if (a->symver_count == a->symver_capacity) {
         uint32_t nc = a->symver_capacity ? a->symver_capacity * 2 : 16;
-        void *t = as_region_alloc(&a->definitions, sizeof *a->symvers * nc);
+        void *t = as::region_alloc(&a->definitions, sizeof *a->symvers * nc);
         if (a->symver_count)
             memcpy(t, a->symvers, sizeof *a->symvers * a->symver_count);
         a->symvers = static_cast<__typeof__(a->symvers)>(t);
@@ -264,7 +268,7 @@ VPRIV int as_directive_symver(as_context *a, const char *p, const char *e)
     return 0;
 }
 
-VPRIV void as_symver_finish(as_context *a)
+VPRIV void symver_finish(as::Context *a)
 {
     obj::ElfObj *o = a->object;
     for (const auto &symver : vspan(a->symvers, a->symver_count)) {
@@ -305,7 +309,7 @@ VPRIV void as_symver_finish(as_context *a)
             /* name@@@v: @@ when defined here, @ otherwise */
             size_t k = static_cast<size_t>(at - t->name);
             char *n =
-                static_cast<char *>(as_region_alloc(&a->definitions, t->len));
+                static_cast<char *>(as::region_alloc(&a->definitions, t->len));
             memcpy(n, t->name, k + 1);
             if (def) {
                 memcpy(n + k + 1, at + 2, t->len - k - 2);
@@ -341,3 +345,5 @@ VPRIV void as_symver_finish(as_context *a)
         }
     }
 }
+
+} // namespace as

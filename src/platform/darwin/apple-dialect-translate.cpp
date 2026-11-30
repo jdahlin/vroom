@@ -13,6 +13,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+namespace as
+{
+
 struct DBuf {
     char *p;
     size_t n, cap;
@@ -438,3 +441,5 @@ char *macho_dialect_translate(const char *t, size_t n, size_t *outn)
     memset(b.p + b.n, 0, 64);
     return b.p;
 }
+
+} // namespace as

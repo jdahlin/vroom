@@ -9,7 +9,10 @@
  * fails the assembly through as_error_report. */
 #include "x64as.h"
 
-VPRIV int x64_i_crdr(as_context *a, char *mn, XOp *o, int nops)
+namespace as
+{
+
+VPRIV int x64_i_crdr(as::Context *a, char *mn, as::XOp *o, int nops)
 {
     char stem[32];
     int sz = 0, cc;
@@ -20,49 +23,51 @@ VPRIV int x64_i_crdr(as_context *a, char *mn, XOp *o, int nops)
     if (nops == 2 &&
         (!strcmp(mn, "mov") || !strcmp(mn, "movl") || !strcmp(mn, "movw") ||
          !strcmp(mn, "movq")) &&
-        ((o[0].kind == XK_REG && o[0].cls == XR_SEG) ||
-         (o[1].kind == XK_REG && o[1].cls == XR_SEG))) {
+        ((o[0].kind == as::XK_REG && o[0].cls == as::XR_SEG) ||
+         (o[1].kind == as::XK_REG && o[1].cls == as::XR_SEG))) {
         static const uint8_t pfx[6] = {0x26, 0x2e, 0x36, 0x3e,
                                        0x64, 0x65}; /* es cs ss ds fs gs */
-        bool to = o[1].kind == XK_REG && o[1].cls == XR_SEG;
-        XOp *sr = to ? &o[1] : &o[0], *g = to ? &o[0] : &o[1];
+        bool to = o[1].kind == as::XK_REG && o[1].cls == as::XR_SEG;
+        as::XOp *sr = to ? &o[1] : &o[0], *g = to ? &o[0] : &o[1];
         int sn = -1;
 
         for (int k = 0; k < 6; k++)
             if (pfx[k] == sr->reg)
                 sn = k;
         if (sn < 0)
-            return as_error_report(a, "invalid segment register");
-        if (g->kind == XK_EXPR)
-            g->kind = XK_MEM;
+            return as::error_report(a, "invalid segment register");
+        if (g->kind == as::XK_EXPR)
+            g->kind = as::XK_MEM;
         if (to)
-            return x64_emit_form(a, F(.w = g->kind == XK_REG && g->size == 8,
-                                      .op = OPB("\x8e"), .nop = 1, .reg = sn,
-                                      .rm = g));
-        return x64_emit_form(a, F(.w = g->kind == XK_REG && g->size == 8,
-                                  .opsz16 = g->kind == XK_REG && g->size == 2,
-                                  .op = OPB("\x8c"), .nop = 1, .reg = sn,
-                                  .rm = g));
+            return as::x64_emit_form(
+                a, F(.w = g->kind == as::XK_REG && g->size == 8,
+                     .op = OPB("\x8e"), .nop = 1, .reg = sn, .rm = g));
+        return as::x64_emit_form(
+            a, F(.w = g->kind == as::XK_REG && g->size == 8,
+                 .opsz16 = g->kind == as::XK_REG && g->size == 2,
+                 .op = OPB("\x8c"), .nop = 1, .reg = sn, .rm = g));
     }
     /* ---- mov to and from control and debug registers (always 64-bit) ---- */
     if (nops == 2 && (!strcmp(mn, "mov") || !strcmp(mn, "movq")) &&
-        ((o[0].kind == XK_REG && (o[0].cls == XR_CR || o[0].cls == XR_DR)) ||
-         (o[1].kind == XK_REG && (o[1].cls == XR_CR || o[1].cls == XR_DR)))) {
-        bool to = o[1].cls == XR_CR || o[1].cls == XR_DR;
-        XOp *sr = to ? &o[1] : &o[0], *g = to ? &o[0] : &o[1];
-        uint8_t ops[2] = {0x0f,
-                          static_cast<uint8_t>(
-                              (sr->cls == XR_CR ? 0x20 : 0x21) | (to ? 2 : 0))};
+        ((o[0].kind == as::XK_REG &&
+          (o[0].cls == as::XR_CR || o[0].cls == as::XR_DR)) ||
+         (o[1].kind == as::XK_REG &&
+          (o[1].cls == as::XR_CR || o[1].cls == as::XR_DR)))) {
+        bool to = o[1].cls == as::XR_CR || o[1].cls == as::XR_DR;
+        as::XOp *sr = to ? &o[1] : &o[0], *g = to ? &o[0] : &o[1];
+        uint8_t ops[2] = {
+            0x0f, static_cast<uint8_t>((sr->cls == as::XR_CR ? 0x20 : 0x21) |
+                                       (to ? 2 : 0))};
 
-        if (g->kind != XK_REG || g->cls != XR_GPR || g->size != 8)
-            return as_error_report(a, "invalid operand for instruction");
-        return x64_emit_form(a,
-                             F(.op = ops, .nop = 2, .reg = sr->reg, .rm = g));
+        if (g->kind != as::XK_REG || g->cls != as::XR_GPR || g->size != 8)
+            return as::error_report(a, "invalid operand for instruction");
+        return as::x64_emit_form(
+            a, F(.op = ops, .nop = 2, .reg = sr->reg, .rm = g));
     }
-    return X64_NEXT;
+    return as::X64_NEXT;
 }
 
-VPRIV int x64_i_zero(as_context *a, char *mn, XOp *o, int nops)
+VPRIV int x64_i_zero(as::Context *a, char *mn, as::XOp *o, int nops)
 {
     char stem[32];
     int sz = 0, cc;
@@ -229,12 +234,12 @@ VPRIV int x64_i_zero(as_context *a, char *mn, XOp *o, int nops)
         if (!nops)
             for (auto entry : zero)
                 if (!strcmp(mn, entry.n))
-                    return x64_raw(a, entry.b, entry.k);
+                    return as::x64_raw(a, entry.b, entry.k);
     }
-    return X64_NEXT;
+    return as::X64_NEXT;
 }
 
-VPRIV int x64_i_sys(as_context *a, char *mn, XOp *o, int nops)
+VPRIV int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
 {
     char stem[32];
     int sz = 0, cc;
@@ -300,33 +305,33 @@ VPRIV int x64_i_sys(as_context *a, char *mn, XOp *o, int nops)
                 if (!strcmp(mn, entry.n)) {
                     uint8_t ops[2] = {entry.op1, entry.op2};
 
-                    if (o[0].kind == XK_EXPR)
-                        o[0].kind = XK_MEM;
-                    if (o[0].kind != XK_MEM &&
-                        !(entry.reg && o[0].kind == XK_REG &&
-                          o[0].cls == XR_GPR))
-                        return as_error_report(
+                    if (o[0].kind == as::XK_EXPR)
+                        o[0].kind = as::XK_MEM;
+                    if (o[0].kind != as::XK_MEM &&
+                        !(entry.reg && o[0].kind == as::XK_REG &&
+                          o[0].cls == as::XR_GPR))
+                        return as::error_report(
                             a, "invalid operand for instruction");
-                    return x64_emit_form(
+                    return as::x64_emit_form(
                         a, F(.w = entry.w, .opsz16 = entry.pre == 0x66,
                              .rep = entry.pre == 0xf3 ? 0xf3 : 0, .op = ops,
                              .nop = 2, .reg = entry.d, .rm = &o[0]));
                 }
         /* rdrand/rdseed/rdpid reg */
-        if (nops == 1 && o[0].kind == XK_REG && o[0].cls == XR_GPR &&
+        if (nops == 1 && o[0].kind == as::XK_REG && o[0].cls == as::XR_GPR &&
             (!strncmp(mn, "rdrand", 6) || !strncmp(mn, "rdseed", 6) ||
              !strcmp(mn, "rdpid"))) {
             uint8_t ops[2] = {0x0f, 0xc7};
             bool pid = mn[2] == 'p';
             int z = o[0].size;
 
-            return x64_emit_form(
+            return as::x64_emit_form(
                 a, F(.w = !pid && z == 8, .opsz16 = z == 2,
                      .rep = pid ? 0xf3 : 0, .op = ops, .nop = 2,
                      .reg = mn[2] == 's' || pid ? 7 : 6, .rm = &o[0]));
         }
         /* WAITPKG: umonitor r64, umwait r32, tpause r32 (0F AE /6) */
-        if (nops == 1 && o[0].kind == XK_REG && o[0].cls == XR_GPR &&
+        if (nops == 1 && o[0].kind == as::XK_REG && o[0].cls == as::XR_GPR &&
             (!strcmp(mn, "umonitor") || !strcmp(mn, "umwait") ||
              !strcmp(mn, "tpause"))) {
             uint8_t ops[2] = {0x0f, 0xae};
@@ -336,40 +341,42 @@ VPRIV int x64_i_sys(as_context *a, char *mn, XOp *o, int nops)
                 rep = 0xf2;
             if (mn[0] == 't')
                 rep = 0;
-            return x64_emit_form(a,
-                                 F(.opsz16 = mn[0] == 't', .rep = rep,
-                                   .op = ops, .nop = 2, .reg = 6, .rm = &o[0]));
+            return as::x64_emit_form(a, F(.opsz16 = mn[0] == 't', .rep = rep,
+                                          .op = ops, .nop = 2, .reg = 6,
+                                          .rm = &o[0]));
         }
         /* movnti reg, mem */
-        if (nops == 2 && !strncmp(mn, "movnti", 6) && o[0].kind == XK_REG &&
-            o[0].cls == XR_GPR) {
+        if (nops == 2 && !strncmp(mn, "movnti", 6) && o[0].kind == as::XK_REG &&
+            o[0].cls == as::XR_GPR) {
             uint8_t ops[2] = {0x0f, 0xc3};
 
-            if (o[1].kind == XK_EXPR)
-                o[1].kind = XK_MEM;
-            return x64_emit_form(a, F(.w = o[0].size == 8, .op = ops, .nop = 2,
-                                      .reg = o[0].reg, .rm = &o[1]));
+            if (o[1].kind == as::XK_EXPR)
+                o[1].kind = as::XK_MEM;
+            return as::x64_emit_form(a,
+                                     F(.w = o[0].size == 8, .op = ops, .nop = 2,
+                                       .reg = o[0].reg, .rm = &o[1]));
         }
         /* lsl/lar rm, reg */
         if (nops == 2 && (!strncmp(mn, "lsl", 3) || !strncmp(mn, "lar", 3)) &&
-            strlen(mn) <= 4 && o[1].kind == XK_REG) {
+            strlen(mn) <= 4 && o[1].kind == as::XK_REG) {
             uint8_t ops[2] = {0x0f,
                               static_cast<uint8_t>(mn[1] == 's' ? 0x03 : 0x02)};
 
-            if (o[0].kind == XK_EXPR)
-                o[0].kind = XK_MEM;
-            return x64_emit_form(a, F(.w = o[1].size == 8,
-                                      .opsz16 = o[1].size == 2, .op = ops,
-                                      .nop = 2, .reg = o[1].reg, .rm = &o[0]));
+            if (o[0].kind == as::XK_EXPR)
+                o[0].kind = as::XK_MEM;
+            return as::x64_emit_form(
+                a, F(.w = o[1].size == 8, .opsz16 = o[1].size == 2, .op = ops,
+                     .nop = 2, .reg = o[1].reg, .rm = &o[0]));
         }
         /* in/out with %dx or an imm8 port */
         if ((!strncmp(mn, "in", 2) || !strncmp(mn, "out", 3)) && nops == 2) {
             bool out = mn[0] == 'o';
-            XOp *port = out ? &o[1] : &o[0], *acc = out ? &o[0] : &o[1];
+            as::XOp *port = out ? &o[1] : &o[0], *acc = out ? &o[0] : &o[1];
             size_t l = out ? 3 : 2;
             char sf = mn[l];
 
-            if (acc->kind == XK_REG && acc->cls == XR_GPR && acc->reg == 0 &&
+            if (acc->kind == as::XK_REG && acc->cls == as::XR_GPR &&
+                acc->reg == 0 &&
                 (!sf || (sf == 'b' && acc->size == 1) ||
                  (sf == 'w' && acc->size == 2) ||
                  (sf == 'l' && acc->size == 4)) &&
@@ -379,57 +386,58 @@ VPRIV int x64_i_sys(as_context *a, char *mn, XOp *o, int nops)
 
                 if (acc->size == 2)
                     b[n++] = 0x66;
-                if (port->kind == XK_REG && port->cls == XR_GPR &&
+                if (port->kind == as::XK_REG && port->cls == as::XR_GPR &&
                     port->reg == 2 && port->size == 2) {
                     b[n++] = static_cast<uint8_t>((out ? 0xee : 0xec) |
                                                   (acc->size != 1));
-                    return x64_raw(a, b, n);
+                    return as::x64_raw(a, b, n);
                 }
-                if (port->kind == XK_IMM && port->hasv && !port->v.add &&
+                if (port->kind == as::XK_IMM && port->hasv && !port->v.add &&
                     !port->v.sub) {
                     b[n++] = static_cast<uint8_t>((out ? 0xe6 : 0xe4) |
                                                   (acc->size != 1));
                     b[n++] = static_cast<uint8_t>(port->v.c);
-                    return x64_raw(a, b, n);
+                    return as::x64_raw(a, b, n);
                 }
             }
         }
         /* CET shadow stack: wrss[dq]/wruss[dq] reg, mem; incssp/rdssp[dq] reg */
         if (nops == 2 &&
             (!strncmp(mn, "wrss", 4) || !strncmp(mn, "wruss", 5)) &&
-            o[0].kind == XK_REG && o[0].cls == XR_GPR) {
+            o[0].kind == as::XK_REG && o[0].cls == as::XR_GPR) {
             bool u = mn[2] == 'u';
             uint8_t ops[3] = {0x0f, 0x38,
                               static_cast<uint8_t>(u ? 0xf5 : 0xf6)};
 
-            if (o[1].kind == XK_EXPR)
-                o[1].kind = XK_MEM;
-            return x64_emit_form(a,
-                                 F(.w = o[0].size == 8, .opsz16 = u, .op = ops,
-                                   .nop = 3, .reg = o[0].reg, .rm = &o[1]));
+            if (o[1].kind == as::XK_EXPR)
+                o[1].kind = as::XK_MEM;
+            return as::x64_emit_form(a, F(.w = o[0].size == 8, .opsz16 = u,
+                                          .op = ops, .nop = 3, .reg = o[0].reg,
+                                          .rm = &o[1]));
         }
         if (nops == 1 &&
             (!strncmp(mn, "incssp", 6) || !strncmp(mn, "rdssp", 5)) &&
-            o[0].kind == XK_REG && o[0].cls == XR_GPR) {
+            o[0].kind == as::XK_REG && o[0].cls == as::XR_GPR) {
             bool inc = mn[0] == 'i';
             uint8_t ops[2] = {0x0f, static_cast<uint8_t>(inc ? 0xae : 0x1e)};
 
-            return x64_emit_form(a,
-                                 F(.w = o[0].size == 8, .rep = 0xf3, .op = ops,
-                                   .nop = 2, .reg = inc ? 5 : 1, .rm = &o[0]));
+            return as::x64_emit_form(a, F(.w = o[0].size == 8, .rep = 0xf3,
+                                          .op = ops, .nop = 2,
+                                          .reg = inc ? 5 : 1, .rm = &o[0]));
         }
         /* invpcid m128, r64: 66 0f 38 82 /r */
-        if (nops == 2 && !strcmp(mn, "invpcid") && o[1].kind == XK_REG &&
-            o[1].cls == XR_GPR) {
+        if (nops == 2 && !strcmp(mn, "invpcid") && o[1].kind == as::XK_REG &&
+            o[1].cls == as::XR_GPR) {
             uint8_t ops[3] = {0x0f, 0x38, 0x82};
 
-            if (o[0].kind == XK_EXPR)
-                o[0].kind = XK_MEM;
-            return x64_emit_form(a, F(.opsz16 = 1, .op = ops, .nop = 3,
-                                      .reg = o[1].reg, .rm = &o[0]));
+            if (o[0].kind == as::XK_EXPR)
+                o[0].kind = as::XK_MEM;
+            return as::x64_emit_form(a, F(.opsz16 = 1, .op = ops, .nop = 3,
+                                          .reg = o[1].reg, .rm = &o[0]));
         }
         /* ret/lret $imm16 */
-        if (nops == 1 && o[0].kind == XK_IMM && !o[0].v.add && !o[0].v.sub &&
+        if (nops == 1 && o[0].kind == as::XK_IMM && !o[0].v.add &&
+            !o[0].v.sub &&
             (!strcmp(mn, "ret") || !strcmp(mn, "retq") || !strcmp(mn, "lret") ||
              !strcmp(mn, "lretl") || !strcmp(mn, "lretq"))) {
             uint8_t b[4], n = 0;
@@ -439,17 +447,19 @@ VPRIV int x64_i_sys(as_context *a, char *mn, XOp *o, int nops)
             b[n++] = mn[0] == 'l' ? 0xca : 0xc2;
             b[n++] = static_cast<uint8_t>(o[0].v.c),
             b[n++] = static_cast<uint8_t>(o[0].v.c >> 8);
-            return x64_raw(a, b, n);
+            return as::x64_raw(a, b, n);
         }
         /* int $n */
-        if (!strcmp(mn, "int") && nops == 1 && o[0].kind == XK_IMM &&
+        if (!strcmp(mn, "int") && nops == 1 && o[0].kind == as::XK_IMM &&
             !o[0].v.add && !o[0].v.sub) {
             uint8_t b[2] = {0xcd, static_cast<uint8_t>(o[0].v.c)};
 
             if (o[0].v.c == 3) /* (MC: int $3 is int3) */
-                return x64_raw(a, OPB("\xcc"), 1);
-            return x64_raw(a, b, 2);
+                return as::x64_raw(a, OPB("\xcc"), 1);
+            return as::x64_raw(a, b, 2);
         }
     }
-    return X64_NEXT;
+    return as::X64_NEXT;
 }
+
+} // namespace as

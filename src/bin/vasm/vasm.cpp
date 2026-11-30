@@ -80,7 +80,7 @@ static const cmdlib_option vasm_options[] = {
 
 static int vasm_run_benchmark(int repetitions, int file_count, char **files)
 {
-    as_context *a = as_new();
+    as::Context *a = as::as_new();
     obj::ElfObj *o = obj::elf_new();
     /* inputs mapped once and touched, so this measures the assembler */
     const char **ps = static_cast<const char **>(
@@ -104,7 +104,7 @@ static int vasm_run_benchmark(int repetitions, int file_count, char **files)
         vperf v0 = vperformance_now();
         for (int i = 0; i < file_count; i++) {
             const char *msg;
-            if (as_run(a, o, ps[i], ns[i], files[i], &msg)) {
+            if (as::run(a, o, ps[i], ns[i], files[i], &msg)) {
                 fprintf(stderr, "%s\n", msg);
                 return 1;
             }
@@ -131,7 +131,7 @@ static int vasm_run_benchmark(int repetitions, int file_count, char **files)
             best = t;
     }
     uint64_t st, sb;
-    as_statistics_get(a, &st, &sb);
+    as::statistics_get(a, &st, &sb);
     st /= static_cast<uint64_t>(repetitions);
     sb /= static_cast<uint64_t>(repetitions);
     printf("%.3f ms/pass (best of %d): in %zu B %.1f MB/s, out %zu B %.1f "
@@ -158,11 +158,11 @@ int main(int argc, char **argv)
             return vasm_run_benchmark(repetitions, argc - 3, argv + 3);
     }
     if (mode == OPT_TRACE || mode == OPT_TRACE_ALL) {
-        as_trace_level = mode == OPT_TRACE ? 1 : 2;
+        as::trace_level = mode == OPT_TRACE ? 1 : 2;
         argv++;
         argc--;
     }
-    as_context *a = as_new();
+    as::Context *a = as::as_new();
     obj::ElfObj *o = obj::elf_new();
     int wasm = 0, macho = 0;
     for (int i = 1; i < argc; i++) {
@@ -175,13 +175,13 @@ int main(int argc, char **argv)
         } else if (option == OPT_OUTPUT)
             out = argv[++i];
         else if (option == OPT_DEBUG)
-            as_debug_directory_set(
+            as::debug_directory_set(
                 a, getcwd(debug_directory, sizeof debug_directory));
         else if (option == OPT_PRODUCER)
-            as_dwarf_producer_set(a, argv[++i]);
+            as::dwarf_producer_set(a, argv[++i]);
         else if (option == OPT_DWARF && value[0] >= '2' && value[0] <= '5' &&
                  !value[1])
-            as_dwarf_version_set(a, value[0] - '0');
+            as::dwarf_version_set(a, value[0] - '0');
         else if (option == OPT_TARGET && !strncmp(value, "wasm", 4))
             wasm = strncmp(value + 4, "32", 2) ? 64 : 32;
         else if (option == OPT_TARGET && !strncmp(value, "x86_64", 6)) {
@@ -235,8 +235,8 @@ int main(int argc, char **argv)
     if (macho) {
         /* Apple's dialect, as vpp -c for a Darwin target: back to ours, then the Mach-O writer */
         size_t dn;
-        char *d = macho_dialect_translate(p, n, &dn);
-        if (as_run(a, o, d, dn, in, &msg)) {
+        char *d = as::macho_dialect_translate(p, n, &dn);
+        if (as::run(a, o, d, dn, in, &msg)) {
             fprintf(stderr, "%s\n", msg);
             return 1;
         }
@@ -259,7 +259,7 @@ int main(int argc, char **argv)
         free(d);
         return 0;
     }
-    if (as_run(a, o, p, n, in, &msg)) {
+    if (as::run(a, o, p, n, in, &msg)) {
         fprintf(stderr, "%s\n", msg);
         return 1;
     }

@@ -10,17 +10,20 @@
 #include "common/literal.h"
 #include "as-internal.h"
 
+namespace as
+{
+
 /* ---------------------------------------------------------------- sections */
 
-static int as_text_has_prefix(as_text n, const char *pre)
+static int text_has_prefix(as::Text n, const char *pre)
 {
     size_t k = strlen(pre);
     return n.length >= k && !memcmp(n.text, pre, k) &&
            (n.length == k || n.text[k] == '.');
 }
 
-VPRIV uint32_t as_fragment_latest(
-    as_context *a,
+VPRIV uint32_t fragment_latest(
+    as::Context *a,
     uint32_t frag) /* a frag split by .prefalign goes on in its continuation */
 {
     obj::ElfFrag *first = obj::elf_frag(a->object, frag);
@@ -35,9 +38,9 @@ VPRIV uint32_t as_fragment_latest(
     return frag;
 }
 
-VPRIV void as_fragment_switch(as_context *a, uint32_t frag)
+VPRIV void fragment_switch(as::Context *a, uint32_t frag)
 {
-    frag = as_fragment_latest(a, frag);
+    frag = as::fragment_latest(a, frag);
     if (frag != a->fragment_current) {
         a->fragment_previous = a->fragment_current;
         a->dwarf_row_is_pending = 0;
@@ -45,14 +48,14 @@ VPRIV void as_fragment_switch(as_context *a, uint32_t frag)
     a->fragment_current = frag;
 }
 
-VPRIV uint32_t as_section_standard_find(as_context *a, const char *name)
+VPRIV uint32_t section_standard_find(as::Context *a, const char *name)
 {
-    as_text n = {name, static_cast<uint32_t>(strlen(name))};
+    as::Text n = {name, static_cast<uint32_t>(strlen(name))};
     if (a->object->format == obj::OBJ_COFF) {
-        uint32_t c = as_text_equals(n, ".text")
+        uint32_t c = as::text_equals(n, ".text")
                          ? obj::COFF_SCN_CODE | obj::COFF_SCN_EXECUTE |
                                obj::COFF_SCN_READ
-                     : as_text_equals(n, ".bss")
+                     : as::text_equals(n, ".bss")
                          ? obj::COFF_SCN_UNINIT_DATA | obj::COFF_SCN_READ |
                                obj::COFF_SCN_WRITE
                          : obj::COFF_SCN_INIT_DATA | obj::COFF_SCN_READ |
@@ -61,65 +64,65 @@ VPRIV uint32_t as_section_standard_find(as_context *a, const char *name)
     }
     uint32_t type = obj::SHT_PROGBITS;
     uint64_t flags = 0;
-    if (as_text_equals(n, ".text"))
+    if (as::text_equals(n, ".text"))
         flags = obj::SHF_ALLOC | obj::SHF_EXECINSTR;
-    else if (as_text_equals(n, ".data"))
+    else if (as::text_equals(n, ".data"))
         flags = obj::SHF_ALLOC | obj::SHF_WRITE;
-    else if (as_text_equals(n, ".bss")) {
+    else if (as::text_equals(n, ".bss")) {
         flags = obj::SHF_ALLOC | obj::SHF_WRITE;
         type = obj::SHT_NOBITS;
-    } else if (as_text_equals(n, ".rodata"))
+    } else if (as::text_equals(n, ".rodata"))
         flags = obj::SHF_ALLOC;
     return obj::elf_section(a->object, n.text, n.length, type, flags, 0, 0);
 }
 
-VPRIV int as_name_parse(as_context *a, const char **pp, const char *e,
-                        as_text *out)
+VPRIV int name_parse(as::Context *a, const char **pp, const char *e,
+                     as::Text *out)
 {
-    const char *p = as_whitespace_skip(*pp, e);
+    const char *p = as::whitespace_skip(*pp, e);
     if (p < e && *p == '"') {
         const char *s = ++p;
         while (p < e && *p != '"')
             p++;
         if (p >= e)
-            return as_error_report(a, "unterminated string");
-        *out = VCC_LITERAL(as_text, s, (uint32_t)(p - s));
+            return as::error_report(a, "unterminated string");
+        *out = VCC_LITERAL(as::Text, s, (uint32_t)(p - s));
         *pp = p + 1;
         return 0;
     }
     const char *s = p;
-    while (p < e && (as_char_is_identifier(static_cast<unsigned char>(*p)) ||
+    while (p < e && (as::char_is_identifier(static_cast<unsigned char>(*p)) ||
                      *p == '-' ||
-                     (__builtin_expect(*p == '@', 0) && as_names_have_at(a))))
+                     (__builtin_expect(*p == '@', 0) && as::names_have_at(a))))
         p++;
     if (p == s)
-        return as_error_report(a, "expected identifier");
-    *out = VCC_LITERAL(as_text, s, (uint32_t)(p - s));
+        return as::error_report(a, "expected identifier");
+    *out = VCC_LITERAL(as::Text, s, (uint32_t)(p - s));
     *pp = p;
     return 0;
 }
 
 /* .section name [, "flags" [, @type [, entsize]]] ; push = .pushsection */
-VPRIV int as_directive_section(as_context *a, const char *p, const char *e,
-                               int push)
+VPRIV int directive_section(as::Context *a, const char *p, const char *e,
+                            int push)
 {
-    as_text name;
-    if (as_name_parse(a, &p, e, &name))
+    as::Text name;
+    if (as::name_parse(a, &p, e, &name))
         return -1;
     uint32_t type = 0;
     uint64_t flags = 0;
     uint32_t entsize = 0, group = 0, linksec = 0, linksym = 0;
     int have_flags = 0, comdat = 0;
     int64_t sub = 0;
-    p = as_whitespace_skip(p, e);
+    p = as::whitespace_skip(p, e);
     if (p < e && *p == ',') {
-        p = as_whitespace_skip(p + 1, e);
+        p = as::whitespace_skip(p + 1, e);
         if (push && p < e && *p != '"') { /* .pushsection name, subsection */
-            if (as_expression_absolute_parse(a, &p, e, &sub))
+            if (as::expression_absolute_parse(a, &p, e, &sub))
                 return -1;
-            p = as_whitespace_skip(p, e);
+            p = as::whitespace_skip(p, e);
             if (p < e && *p == ',')
-                p = as_whitespace_skip(p + 1, e);
+                p = as::whitespace_skip(p + 1, e);
         }
         if (p < e && *p == '"') {
             have_flags = 1;
@@ -156,49 +159,49 @@ VPRIV int as_directive_section(as_context *a, const char *p, const char *e,
                     flags |= obj::SHF_GROUP;
                     break;
                 default:
-                    return as_error_report(a, "unknown flag '%c' in .section",
-                                           *p);
+                    return as::error_report(a, "unknown flag '%c' in .section",
+                                            *p);
                 }
             }
             p++;
-            p = as_whitespace_skip(p, e);
+            p = as::whitespace_skip(p, e);
             if (p < e && *p == ',') {
-                p = as_whitespace_skip(p + 1, e);
+                p = as::whitespace_skip(p + 1, e);
                 if (p < e && (*p == '@' || *p == '%')) {
                     p++;
                     const char *s = p;
-                    while (p < e && as_char_is_identifier(
+                    while (p < e && as::char_is_identifier(
                                         static_cast<unsigned char>(*p)))
                         p++;
-                    as_text t = {s, static_cast<uint32_t>(p - s)};
-                    if (as_text_equals(t, "progbits"))
+                    as::Text t = {s, static_cast<uint32_t>(p - s)};
+                    if (as::text_equals(t, "progbits"))
                         type = obj::SHT_PROGBITS;
-                    else if (as_text_equals(t, "nobits"))
+                    else if (as::text_equals(t, "nobits"))
                         type = obj::SHT_NOBITS;
-                    else if (as_text_equals(t, "note"))
+                    else if (as::text_equals(t, "note"))
                         type = obj::SHT_NOTE;
-                    else if (as_text_equals(t, "init_array"))
+                    else if (as::text_equals(t, "init_array"))
                         type = obj::SHT_INIT_ARRAY;
-                    else if (as_text_equals(t, "fini_array"))
+                    else if (as::text_equals(t, "fini_array"))
                         type = obj::SHT_FINI_ARRAY;
-                    else if (as_text_equals(t, "preinit_array"))
+                    else if (as::text_equals(t, "preinit_array"))
                         type = obj::SHT_PREINIT_ARRAY;
                     else
-                        return as_error_report(a, "unknown section type");
-                    p = as_whitespace_skip(p, e);
+                        return as::error_report(a, "unknown section type");
+                    p = as::whitespace_skip(p, e);
                     if ((flags & obj::SHF_MERGE) && p < e && *p == ',') {
                         p++;
                         int64_t es;
-                        if (as_expression_absolute_parse(a, &p, e, &es))
+                        if (as::expression_absolute_parse(a, &p, e, &es))
                             return -1;
                         entsize = static_cast<uint32_t>(es);
-                        p = as_whitespace_skip(p, e);
+                        p = as::whitespace_skip(p, e);
                     }
                     if ((flags & obj::SHF_LINK_ORDER) && p < e && *p == ',') {
                         /* ,sym: the section it follows is sym's */
                         p++;
-                        as_text ls;
-                        if (as_name_parse(a, &p, e, &ls))
+                        as::Text ls;
+                        if (as::name_parse(a, &p, e, &ls))
                             return -1;
                         uint32_t ly = obj::elf_sym_lookup(
                             a->object, ls.text,
@@ -213,19 +216,19 @@ VPRIV int as_directive_section(as_context *a, const char *p, const char *e,
                                           obj::elf_symp(a->object, ly)->frag)
                                           ->sec,
                             linksym = ly;
-                        p = as_whitespace_skip(p, e);
+                        p = as::whitespace_skip(p, e);
                     }
                     if ((flags & obj::SHF_GROUP) && p < e && *p == ',') {
                         p++;
-                        as_text g;
-                        if (as_name_parse(a, &p, e, &g))
+                        as::Text g;
+                        if (as::name_parse(a, &p, e, &g))
                             return -1;
-                        group = as_symbol_intern(a, g.text, g.length);
-                        p = as_whitespace_skip(p, e);
+                        group = as::symbol_intern(a, g.text, g.length);
+                        p = as::whitespace_skip(p, e);
                         if (p < e && *p == ',') {
-                            as_text c = as_text_trim(p + 1, e);
-                            if (!as_text_equals(c, "comdat"))
-                                return as_error_report(a, "expected 'comdat'");
+                            as::Text c = as::text_trim(p + 1, e);
+                            if (!as::text_equals(c, "comdat"))
+                                return as::error_report(a, "expected 'comdat'");
                             comdat = 1;
                         }
                     }
@@ -234,50 +237,50 @@ VPRIV int as_directive_section(as_context *a, const char *p, const char *e,
         }
     }
     if ((flags & obj::SHF_MERGE) && !entsize)
-        return as_error_report(a, "entry size not specified");
+        return as::error_report(a, "entry size not specified");
     if (!type) {
         if (name.length >= 5 && !memcmp(name.text, ".note", 5))
             type = obj::SHT_NOTE;
-        else if (as_text_has_prefix(name, ".init_array"))
+        else if (as::text_has_prefix(name, ".init_array"))
             type = obj::SHT_INIT_ARRAY;
-        else if (as_text_has_prefix(name, ".bss") ||
-                 as_text_has_prefix(name, ".tbss"))
+        else if (as::text_has_prefix(name, ".bss") ||
+                 as::text_has_prefix(name, ".tbss"))
             type = obj::SHT_NOBITS;
-        else if (as_text_has_prefix(name, ".fini_array"))
+        else if (as::text_has_prefix(name, ".fini_array"))
             type = obj::SHT_FINI_ARRAY;
-        else if (as_text_has_prefix(name, ".preinit_array"))
+        else if (as::text_has_prefix(name, ".preinit_array"))
             type = obj::SHT_PREINIT_ARRAY;
         else
             type = obj::SHT_PROGBITS;
     }
     if (!have_flags) {
-        if (as_text_has_prefix(name, ".rodata") ||
-            as_text_equals(name, ".rodata1"))
+        if (as::text_has_prefix(name, ".rodata") ||
+            as::text_equals(name, ".rodata1"))
             flags = obj::SHF_ALLOC;
-        else if (as_text_equals(name, ".fini") ||
-                 as_text_equals(name, ".init") ||
-                 as_text_has_prefix(name, ".text"))
+        else if (as::text_equals(name, ".fini") ||
+                 as::text_equals(name, ".init") ||
+                 as::text_has_prefix(name, ".text"))
             flags = obj::SHF_ALLOC | obj::SHF_EXECINSTR;
-        else if (as_text_has_prefix(name, ".data") ||
-                 as_text_equals(name, ".data1") ||
-                 as_text_has_prefix(name, ".bss") ||
-                 as_text_has_prefix(name, ".init_array") ||
-                 as_text_has_prefix(name, ".fini_array") ||
-                 as_text_has_prefix(name, ".preinit_array"))
+        else if (as::text_has_prefix(name, ".data") ||
+                 as::text_equals(name, ".data1") ||
+                 as::text_has_prefix(name, ".bss") ||
+                 as::text_has_prefix(name, ".init_array") ||
+                 as::text_has_prefix(name, ".fini_array") ||
+                 as::text_has_prefix(name, ".preinit_array"))
             flags = obj::SHF_ALLOC | obj::SHF_WRITE;
-        else if (as_text_has_prefix(name, ".tdata") ||
-                 as_text_has_prefix(name, ".tbss"))
+        else if (as::text_has_prefix(name, ".tdata") ||
+                 as::text_has_prefix(name, ".tbss"))
             flags = obj::SHF_ALLOC | obj::SHF_WRITE | obj::SHF_TLS;
     }
     if (push) {
         if (a->section_stack_count >= AS_SECTION_STACK_MAX)
-            return as_error_report(a, "section stack overflow");
+            return as::error_report(a, "section stack overflow");
         a->section_stack[a->section_stack_count].cur = a->fragment_current;
         a->section_stack[a->section_stack_count].prev = a->fragment_previous;
         a->section_stack_count++;
     }
     if ((flags & obj::SHF_GROUP) && !group)
-        return as_error_report(a, "expected group name");
+        return as::error_report(a, "expected group name");
     uint32_t s =
         linksec ? obj::elf_section_lo(a->object, name.text, name.length, type,
                                       flags, entsize, group, linksec, linksym)
@@ -295,9 +298,11 @@ VPRIV int as_directive_section(as_context *a, const char *p, const char *e,
         if (a->gen_dwarf &&
             (se->flags & (obj::SHF_ALLOC | obj::SHF_EXECINSTR)) ==
                 (obj::SHF_ALLOC | obj::SHF_EXECINSTR))
-            as_gen_dwarf_section(a, s); /* (MC: ELF's .section only) */
+            as::gen_dwarf_section(a, s); /* (MC: ELF's .section only) */
     }
-    as_fragment_switch(
+    as::fragment_switch(
         a, obj::elf_subsection(a->object, s, static_cast<int32_t>(sub)));
     return 0;
 }
+
+} // namespace as

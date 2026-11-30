@@ -441,25 +441,26 @@ static int codegen_chunks_commit(cc *c, const cc_options *o, const char *hp,
     R.serial = ser;
     R.patches = pt;
     codegen_object_target_set(c, R.object);
-    as_dwarf_version_set(R.assembler, o->dbg_version);
-    as_debug_directory_set(
+    as::dwarf_version_set(R.assembler, o->dbg_version);
+    as::debug_directory_set(
         R.assembler, nullptr); /* (the line table is the printer's .loc rows) */
-    as_begin(R.assembler, R.object, "<vcc>");
-    if (as_snippet_assemble(R.assembler, hp, hn))
+    as::as_begin(R.assembler, R.object, "<vcc>");
+    if (as::snippet_assemble(R.assembler, hp, hn))
         r = -1;
     for (uint32_t i = 0; !r && i < ch.size(); i++)
         r = codegen_commit_chunk(&R, ch[i].text, ch[i].length);
     ser = R.serial;
-    if (!r && (as_snippet_assemble(R.assembler, tp, tn) || as_end(R.assembler)))
+    if (!r &&
+        (as::snippet_assemble(R.assembler, tp, tn) || as::as_end(R.assembler)))
         r = -1;
     vjob_region_release(&rr[0], VJOB_REGION_SCRATCH);
     vjob_region_release(&rr[1], VJOB_REGION_SCRATCH);
     vjob_region_release(&rr[2], need * sizeof(uint32_t));
     vjob_region_pool_give(&codegen_commit_pool, rr);
-    if (r || R.object->has_err || as_is_failed(R.assembler)) {
+    if (r || R.object->has_err || as::is_failed(R.assembler)) {
         codegen_assembler_error_report(c, "assembler: %s",
-                                       as_is_failed(R.assembler)
-                                           ? as_message_get(R.assembler)
+                                       as::is_failed(R.assembler)
+                                           ? as::message_get(R.assembler)
                                            : R.object->err);
         return -1;
     }
@@ -937,9 +938,9 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
                 } else
 #endif
                     if (codegen_object_target_set(c, o->obj),
-                        as_dwarf_version_set(o->as, o->dbg_version),
-                        as_debug_directory_set(o->as, nullptr),
-                        as_run(o->as, o->obj, all.p, all.n, "<vcc>", &msg)) {
+                        as::dwarf_version_set(o->as, o->dbg_version),
+                        as::debug_directory_set(o->as, nullptr),
+                        as::run(o->as, o->obj, all.p, all.n, "<vcc>", &msg)) {
                     codegen_assembler_error_report(c, "assembler: %s", msg);
                     E.errors++;
                 }

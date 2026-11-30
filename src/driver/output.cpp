@@ -136,14 +136,14 @@ VPRIV unsigned long long clock_nanoseconds(void)
  * process-wide pool, so it outlives threads (vpp --batch starts some per pass)
  */
 
-_Thread_local as_context *assembler;
+_Thread_local as::Context *assembler;
 _Thread_local obj::ElfObj *object;
 _Thread_local uint8_t *object_buffer;
 #define DRIVER_OBJECT_BUFFER_CAPACITY ((size_t)1 << 32)
 
 struct ObjectState;
 static struct ObjectState {
-    as_context *assembler;
+    as::Context *assembler;
     obj::ElfObj *object;
     uint8_t *buffer;
     driver::ObjectState *next;
@@ -164,7 +164,7 @@ VPRIV void object_state_acquire(void)
     pthread_mutex_unlock(&driver::object_state_lock);
     if (!s) {
         s = static_cast<driver::ObjectState *>(calloc(1, sizeof(*s)));
-        s->assembler = as_new();
+        s->assembler = as::as_new();
         s->object = obj::elf_new();
         s->buffer = static_cast<uint8_t *>(
             vreserve(DRIVER_OBJECT_BUFFER_CAPACITY, MAP_NORESERVE,
