@@ -2,7 +2,7 @@
 // RUN: %clang_cc1 -std=c++20 -pedantic -fsyntax-only -verify=expected,pre23 %s
 // RUN: %clang_cc1 -std=c++11 -fsyntax-only -verify %s
 //
-// [lex.charset] (docs/cxx-spec/lex/lex.charset.md) universal-character-names,
+// [lex.charset] (work/spec/cxx-spec/lex/lex.charset.md) universal-character-names,
 // and C++23's named ones (P2071R2), clang's extension before C++23.
 
 // [lex.charset]/2: "\\u hex-quad" and "\\U hex-quad hex-quad"

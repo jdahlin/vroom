@@ -148,7 +148,13 @@ generic)
 	step builtin-typed-samples python3 bench/vcc-builtins.py --clang-vendored --sample-calls \
 		--clang-reader "$BUILD/clang-builtin-reader" --vpp "$BUILD/vpp"
 	step memory-cells-generated python3 src/tools/gen-memory-cells.py --check
-	# the C++ front end's citations and quoted grammar against docs/cxx-spec
+	# the C++ draft and the Itanium ABI's tables, generated into work/spec
+	# (not in the tree: no licence to redistribute them); the steps to
+	# cxx-syntax-conformance read them
+	step spec sh bench/fetch-testsuites.sh spec
+	# the parser's tests from the standard's examples: the table still applies
+	step spec-examples python3 bench/cxx-spec-examples.py --check
+	# the C++ front end's citations and quoted grammar against work/spec/cxx-spec
 	step cxx-spec-refs python3 bench/cxx-spec-refs.py
 	step cxx-mangle-unit python3 bench/cxx-mangle-unit.py --clang -j "$J"
 	# no new analysis function without a citation, no unmarked "as clang"

@@ -92,7 +92,7 @@ plan.
 > Goal: in vcc's C++ front end (`src/frontend/cplusplus/`), remove the
 > root cause KEY (subclause, site FILE:LINE, detail) that blocks N
 > declarations in clang's tests.  Examples: TEST:LINE (-std=...), ...
-> Spec: `doc/cxx-spec/.../SUBCLAUSE.md`; cite `[label]/paragraph` in
+> Spec: `work/spec/cxx-spec/.../SUBCLAUSE.md`; cite `[label]/paragraph` in
 > comments.  Read AGENTS.md (working conventions) and
 > doc/PLAN-cxx-unsupported.md first.  Rules: no conditional operator;
 > nothing half done (what you do not finish stays `unsupported` with its

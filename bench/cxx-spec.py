@@ -2,7 +2,7 @@
 """Split the C++ standard draft (github.com/cplusplus/draft, LaTeX) into one
 Markdown file per subclause, linked by stable name.
 
-    bench/cxx-spec.py [--tag n4861] [--src CHECKOUT] [--out docs/cxx-spec]
+    bench/cxx-spec.py [--tag n4861] [--src CHECKOUT] [--out WORK/spec/cxx-spec]
 
 Every subclause [label] becomes OUT/CLAUSE/label.md (library: OUT/lib/CLAUSE/label.md)
 with its own paragraphs, links to its parent, neighbours and subclauses, and a
@@ -1346,7 +1346,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--tag', default='n4861', help='tag of cplusplus/draft (n4861 = C++20)')
     ap.add_argument('--src', help='an existing checkout of cplusplus/draft at that tag')
-    ap.add_argument('--out', default=os.path.join(os.path.dirname(__file__), '..', 'docs', 'cxx-spec'))
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import hostenv
+    ap.add_argument('--out', default=os.path.join(hostenv.SPEC, 'cxx-spec'))
     ap.add_argument('-v', action='store_true', help='list unknown macros and unresolved references')
     a = ap.parse_args()
     tmp = None

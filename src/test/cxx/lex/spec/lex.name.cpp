@@ -1,7 +1,7 @@
 // RUN: %clang_cc1 -std=c++20 -fsyntax-only -verify %s
 // RUN: %clang_cc1 -std=c++11 -fsyntax-only -verify %s
 //
-// [lex.name] (docs/cxx-spec/lex/lex.name.md): identifiers with extended
+// [lex.name] (work/spec/cxx-spec/lex/lex.name.md): identifiers with extended
 // characters, written in UTF-8 and as universal-character-names.  XID_Start
 // and XID_Continue as P1949R7 (applied as a defect report) has them.
 

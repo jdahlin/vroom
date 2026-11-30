@@ -51,7 +51,7 @@ arguments), so there is no separate name-binding pass to write first.
 
 ## 2. How much of the gap the standard covers
 
-The semantic clauses are in `docs/cxx-spec` and are what sema is written
+The semantic clauses are in `work/spec/cxx-spec` and are what sema is written
 against:
 
 | Clause | Subclause files | "shall" | "ill-formed" | clang test/CXX files |
@@ -94,12 +94,12 @@ smaller reference of the same kind and gets the same treatment:
   text has no licence that allows copying it into the tree (decided
   2026-11-17): `fetch-testsuites.sh itanium-abi` fetches `abi.html` and
   `abi-eh.html` at a pinned commit, and `bench/itanium-abi.py` writes the
-  committed index `docs/itanium-abi-index.tsv` (label, file, number,
+  committed index `work/spec/itanium-abi-index.tsv` (label, file, number,
   title: 179 sections) and each section's text to `work/itanium-abi/`;
 - spec-driven like the standard (decided 2026-11-17): the code of a
   section is written against it and cites it, and its grammar is checked.
   The mangling grammar's notation (not its prose) is committed as
-  `docs/itanium-abi-grammar.tsv` (section, nonterminal, alternative: 292
+  `work/spec/itanium-abi-grammar.tsv` (section, nonterminal, alternative: 292
   alternatives in 28 sections), which `bench/itanium-abi.py` extracts
   with the index.  The mangler has one function per nonterminal, whose
   comment quotes the productions it writes after the section's citation
@@ -517,7 +517,7 @@ libstdc++ and json), since sema cannot analyse a declaration kept as tokens.
   its type and value category, with conditions bool prvalues and operands
   converted; `cxx-sema.py` runs it on every test (0 problems, C3 and C4
   unchanged).  The Itanium ABI's grammar is data
-  (`docs/itanium-abi-grammar.tsv`) and `cxx-spec-refs.py` checks quoted
+  (`work/spec/itanium-abi-grammar.tsv`) and `cxx-spec-refs.py` checks quoted
   productions.  The mangler (`abi/itanium/mangling.cpp`) has one function
   per nonterminal of the S1 subset (<mangled-name>, <encoding>, <name>,
   <local-name> with discriminators, <bare-function-type>, <type> with

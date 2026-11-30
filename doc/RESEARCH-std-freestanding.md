@@ -164,7 +164,7 @@ by clang.
 clang 23 builds the whole tree with `-std=gnu++23` (`cplusplus-check`
 passes).  That would bring `std::byteswap` (the 10 `__builtin_bswap*` uses),
 `std::to_underlying` and `std::unreachable`.  But vcc's C++ front end is
-written against C++20 (n4861, `doc/cxx-spec/`), and with `-std=gnu++23` it
+written against C++20 (n4861, `work/spec/cxx-spec/`), and with `-std=gnu++23` it
 refuses libc++'s `<limits>`, which is the basis of most headers.  Moving to
 C++23 is a separate decision: first the `[dcl.enum]` attribute fix, then
 the dialect in `VCC_CXX_DIALECT`.

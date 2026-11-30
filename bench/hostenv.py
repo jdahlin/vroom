@@ -4,6 +4,10 @@
          llvm on macOS, else the clang on PATH (the Linux container sets
          LLVM=/usr/lib/llvm-NN)
   WORK   work/ of this checkout, else the main checkout's ($VROOM_WORK)
+  SPEC   WORK/spec ($VCC_SPEC): the C++ draft as Markdown (cxx-spec/) and
+         the Itanium ABI's index and grammar (itanium-abi-*.tsv), generated
+         by `bench/fetch-testsuites.sh spec`; not in the tree, since neither
+         text has a licence that lets us redistribute it
   KTREE  the configured kernel build tree whose .cmd files the parity and
          sema harnesses read: work/build-o0 (macOS: vroom-cc/clang, Darwin
          host tools) or work/build-linux (Linux: clang, glibc host tools);
@@ -67,6 +71,7 @@ def _work_dir():
 
 
 WORK = os.environ.get('VROOM_WORK') or _work_dir()
+SPEC = os.environ.get('VCC_SPEC') or f'{WORK}/spec'
 _SFX = '-linux' if LINUX else ''
 KTREE = os.environ.get('VCC_KTREE', f'{WORK}/build-linux' if LINUX else f'{WORK}/build-o0')
 PPREF = os.environ.get('VCC_PPREF', f'{WORK}/ppref{_SFX}')

@@ -2,8 +2,8 @@
  * The grammar the extensions of extensions.inc add, in the notation of
  * [syntax]: a nonterminal, an alternative of it, terminals as they are
  * spelled, _opt for the subscript.  This is the extensions' counterpart of
- * the standard's bnf blocks (docs/cxx-spec) and of the ABI's mangling
- * grammar (docs/itanium-abi-grammar.tsv): code that parses an extension
+ * the standard's bnf blocks (work/spec/cxx-spec) and of the ABI's mangling
+ * grammar (work/spec/itanium-abi-grammar.tsv): code that parses an extension
  * cites it as [ext:NAME] and quotes its productions, and
  * bench/cxx-spec-refs.py checks each quote against these rows, as it
  * checks the standard's.

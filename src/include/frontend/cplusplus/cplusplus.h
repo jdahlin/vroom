@@ -2,10 +2,10 @@
  * cplusplus.h: the C++ front end written against the standard.
  *
  * Every type, function and variable here is named after the term the
- * standard uses for it (docs/cxx-spec, n4861), and the code is organised as
+ * standard uses for it (work/spec/cxx-spec, n4861), and the code is organised as
  * the standard is: one directory per clause, one file per subclause
  * (src/frontend/cplusplus/lexer/integer-literal.cpp is [lex.icon]).  A comment
- * that cites "[label]/N" refers to paragraph N of docs/cxx-spec/.../label.md;
+ * that cites "[label]/N" refers to paragraph N of work/spec/cxx-spec/.../label.md;
  * "[label]/N.M" is item M of the list in that paragraph.  Grammar quoted in a
  * comment is the spec's, with "_opt" for its subscript opt.
  * (A checker of every citation and quoted production is planned:

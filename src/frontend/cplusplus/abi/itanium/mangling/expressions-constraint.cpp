@@ -733,7 +733,7 @@ bool itanium_mangler::type_constraint(entity_index t, SyntaxElement q)
  *                      ::= T <parameter-2 non-negative number> _
  *
  * and, for a parameter of an enclosing level, clang's TL forms of a later
- * revision of the ABI than docs/itanium-abi-grammar.tsv has: TL, the level
+ * revision of the ABI than work/spec/itanium-abi-grammar.tsv has: TL, the level
  * L-1 as a non-negative number, then __ for the first parameter or _, the
  * parameter-2 number and _.
  *

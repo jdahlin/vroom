@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""The C++ front end's citations and grammar against docs/cxx-spec
+"""The C++ front end's citations and grammar against work/spec/cxx-spec
 (PLAN-cxx-spec.md L2, PLAN-cxx-parse.md V1).  <1 s.
 
   refs      every [label]/N (and [label]/N.M) in src/frontend/cplusplus names
-            a subclause of docs/cxx-spec and a paragraph N it has
+            a subclause of work/spec/cxx-spec and a paragraph N it has
   grammar   every production quoted in a comment,
 
                 *     nonterminal:
@@ -17,7 +17,7 @@
             say which are not written yet).  A production quoted after an
             [ext:NAME] citation in the same comment may also be one the
             extension NAME adds (ext).
-  coverage  per clause, the nonterminals of docs/cxx-spec/grammar-index.md
+  coverage  per clause, the nonterminals of work/spec/cxx-spec/grammar-index.md
             that some comment quotes, of all of the clause's
   rules     per clause, the rules a comment quotes, of all of the clause's
             (PLAN-cxx-sema.md C1): a rule is a sentence of a paragraph, out
@@ -26,13 +26,13 @@
             /N after a [label]/M of the same file) and quotes, in "...",
             a part of it
   abi       every [abi:anchor] names a section of the Itanium C++ ABI
-            (docs/itanium-abi-index.tsv, bench/itanium-abi.py), and every
+            (work/spec/itanium-abi-index.tsv, bench/itanium-abi.py), and every
             production of its mangling grammar a comment quotes after one,
 
                 *     <nonterminal> ::= alternative
                 *                   ::= alternative
 
-            is one of that section's (docs/itanium-abi-grammar.tsv; spaces
+            is one of that section's (work/spec/itanium-abi-grammar.tsv; spaces
             and a `# ...` remark do not count); coverage: per section, the
             alternatives some comment quotes, of all of the section's
 
@@ -62,11 +62,15 @@ import re
 import sys
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SPEC = os.path.join(R, 'docs', 'cxx-spec')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hostenv  # noqa: E402
+SPEC = os.path.join(hostenv.SPEC, 'cxx-spec')
+if not os.path.isfile(os.path.join(SPEC, 'README.md')):
+    sys.exit(f'{os.path.basename(__file__)}: no {SPEC}; bench/fetch-testsuites.sh spec makes it')
 FRONTEND = os.path.join(R, 'src', 'frontend', 'cplusplus')
 
-ABI_INDEX = os.path.join(R, 'docs', 'itanium-abi-index.tsv')
-ABI_GRAMMAR = os.path.join(R, 'docs', 'itanium-abi-grammar.tsv')
+ABI_INDEX = os.path.join(hostenv.SPEC, 'itanium-abi-index.tsv')
+ABI_GRAMMAR = os.path.join(hostenv.SPEC, 'itanium-abi-grammar.tsv')
 ABI_CITATION = re.compile(r'\[abi:([a-z0-9][a-z0-9._-]*)\]')
 # the clauses whose rules analysis enforces
 RULE_CLAUSES = ('basic', 'class', 'dcl', 'except', 'expr', 'module', 'over', 'stmt', 'temp')
@@ -462,7 +466,7 @@ def main():
             citations += 1
             line = text.count('\n', 0, m.start()) + 1
             if label not in subclauses:
-                print(f'{rel}:{line}: [{label}] is no subclause of docs/cxx-spec')
+                print(f'{rel}:{line}: [{label}] is no subclause of work/spec/cxx-spec')
                 errors += 1
             elif para not in paragraphs(subclauses[label]):
                 print(f'{rel}:{line}: [{label}] has no paragraph {para}')
@@ -472,7 +476,7 @@ def main():
             abi_citations += 1
             if m.group(1) not in abi:
                 line = text.count('\n', 0, m.start()) + 1
-                print(f'{rel}:{line}: [abi:{m.group(1)}] is no section of docs/itanium-abi-index.tsv')
+                print(f'{rel}:{line}: [abi:{m.group(1)}] is no section of work/spec/itanium-abi-index.tsv')
                 errors += 1
         for line, section, nonterminal, alternative in quoted_abi_productions(path):
             abi_quotes += 1
@@ -526,7 +530,7 @@ def main():
             # "..." stands for alternatives the comment leaves out
             wrong = [x for x in alternatives if x != '...' and normalize(x) not in spec_alternatives]
             if one_of and wrong:
-                # docs/cxx-spec lost some spaces between the terminals of a
+                # work/spec/cxx-spec lost some spaces between the terminals of a
                 # one-of list (`%>;:`): the same characters in the same order
                 if ''.join(alternatives) == ONE_OF_TEXT.get(name):
                     wrong = []
