@@ -1210,6 +1210,15 @@ analysis_result semantic_analysis::template_argument_for(
                 at, "temp.arg.nontype",
                 "a substituted parameter type that is not structural");
     }
+    /* [temp.param]/6, [temp.deduct]/11: before C++20 no non-type
+       template-parameter has a class type, substituted either
+       (template <class T, T v> with T a class) */
+    if (type_table[to.unqualified()].kind == type_kind::class_type &&
+        tokens.files.behavior.edition < standard_edition::cplusplus_20)
+        return ill_formed(at,
+                          "a non-type template-parameter of class type "
+                          "requires C++20",
+                          "temp.param");
     /* in a template's own declaration, a non-type template-parameter's
        name: a value dependent argument ([temp.dep.constexpr]/2), of a
        parameter of the same type */
