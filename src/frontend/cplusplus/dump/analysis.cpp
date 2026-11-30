@@ -835,12 +835,26 @@ static void dump_layout_claims(const semantic_analysis &analysis,
         if (d && !d->primary_base)
             /* [abi:class-types] I: the virtual table pointer */
             common::buffer_string_append(lines.get(), "vptr\t0\n");
+        /* the non-virtual bases by offset, declaration order among equal
+           ones (clang's dump sorts them: a primary base declared after
+           another base comes first) */
+        owned_array<entity_index> bases;
         for (uint32_t i = 0; i < x.details().base_count; i++) {
-            const entity &b =
-                analysis.entity_table
-                    [analysis.class_bases[x.details().first_base + i]];
-            if (b.virtual_base)
+            entity_index e = analysis.class_bases[x.details().first_base + i];
+            if (analysis.entity_table[e].virtual_base)
                 continue;
+            size_t at_slot = bases.size();
+            bases.append(e);
+            while (at_slot &&
+                   analysis.entity_table[bases[at_slot - 1]].details().offset >
+                       analysis.entity_table[e].details().offset) {
+                bases[at_slot] = bases[at_slot - 1];
+                at_slot--;
+            }
+            bases[at_slot] = e;
+        }
+        for (entity_index e : bases) {
+            const entity &b = analysis.entity_table[e];
             name.clear();
             if (!layout_class_name(
                     analysis, tokens,

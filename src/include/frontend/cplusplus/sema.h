@@ -95,6 +95,19 @@ struct qualified_type {
     }
 };
 
+/* whether parameters[i] is the type of an earlier parameter: a walk of a
+   function type's parameters that answers the same for the same type skips
+   it, so that a type whose parameters are one type twice, nested n deep, is
+   walked in linear time, not 2^n */
+template <class Parameters>
+bool parameter_repeats(const Parameters &parameters, uint32_t i)
+{
+    for (uint32_t j = 0; j < i; j++)
+        if (parameters[j] == parameters[i])
+            return true;
+    return false;
+}
+
 /* [basic.fundamental], and the ways of [basic.compound]/1 to construct a
    compound type */
 enum class type_kind : uint8_t {
@@ -2851,6 +2864,36 @@ class semantic_analysis
                                         uint32_t index);
     analysis_result function_template_definition(SyntaxRef n,
                                                  SyntaxRef definition);
+    /* [temp.res]/6, /8: a template's definition checked before any
+       instantiation (template/definition-check.cpp) */
+    void definition_checks(SyntaxRef n, SyntaxRef declarator, SyntaxRef body,
+                           uint32_t first_parameter, uint32_t count);
+    void type_parameter_names(SyntaxRef head,
+                              owned_array<uint32_t> &names) const;
+    bool unparsed_template_checks(SyntaxRef n);
+    void value_parameter_names(uint32_t first_parameter, uint32_t count,
+                               owned_array<uint32_t> &value_parameters) const;
+    bool spelled_once(uint32_t name);
+    void undeclared_operands(SyntaxRef body);
+    bool names_current_instantiation(token_index first, token_index end,
+                                     uint32_t name,
+                                     const owned_array<uint32_t> &parameters);
+    void class_template_definition_checks(SyntaxRef n, SyntaxRef specifier,
+                                          uint32_t name, entity_index outer,
+                                          uint32_t first, uint32_t count);
+    bool ambiguous_injected_base(entity_index outer, SyntaxRef base_clause,
+                                 SyntaxRef members, uint32_t name,
+                                 const owned_array<uint32_t> &parameters);
+    void
+    dependent_function_parameters(SyntaxRef declarator, SyntaxRef body,
+                                  const owned_array<uint32_t> &type_parameters,
+                                  owned_array<uint32_t> &names) const;
+    bool may_declare(SyntaxRef body, uint32_t name) const;
+    void dependent_template_name_without_template(
+        SyntaxRef body, const owned_array<uint32_t> &objects,
+        const owned_array<uint32_t> &type_parameters);
+    void nontype_parameter_value_uses(SyntaxRef body,
+                                      const owned_array<uint32_t> &names);
     analysis_result explicit_specialization(ExplicitSpecialization n);
     bool extraneous_template_headers(SyntaxElement n) const;
     analysis_result explicit_instantiation(ExplicitInstantiation n);
@@ -4405,6 +4448,7 @@ class semantic_analysis
                                  expression_meaning &m, bool record_use = true);
     /* [expr.prim.this] */
     analysis_result function_this(token_index t, expression_meaning &m);
+    bool this_outside_local_class() const;
     analysis_result this_pointer(token_index t, expression_meaning &m);
     /* *this, an lvalue ([expr.unary.op]/1); own: the function's own this
        (function_this), not a lambda's captured one */
@@ -4592,6 +4636,7 @@ class semantic_analysis
     analysis_result lambda_expression_analysed(LambdaExpression n,
                                                expression_meaning &m);
     bool names_init_capture(SyntaxElement part, const lambda_context &l) const;
+    bool may_name_unbound_declaration(token_index t, uint32_t name) const;
     analysis_result
     lambda_default_arguments(SyntaxRef n, entity_index f,
                              const owned_array<parameter_meaning> &list);
@@ -5534,6 +5579,8 @@ class semantic_analysis
                              entity_index &g, constant_value &adjusted) const;
     uint32_t pointer_tree(const constant_evaluation &state, qualified_type t,
                           const constant_value &v, token_index at);
+    bool immediate_function_address(const constant_evaluation &state,
+                                    const constant_value &v) const;
     constness permitted_result(const constant_evaluation &state,
                                const constant_value &v,
                                bool reference = false) const;
@@ -6177,12 +6224,43 @@ class semantic_analysis
     /* the same without c's own declarations */
     entity_index base_member_lookup(entity_index c, uint32_t name,
                                     bool &ambiguous) const;
+    bool proven_member_ambiguity(entity_index c, uint32_t name,
+                                 lookup_filter filter) const;
+    analysis_result ambiguous_member_name(token_index t);
+    /* (base_member_lookup's merge of the direct bases' lookups) */
+    entity_index base_member_merge(entity_index c, uint32_t name,
+                                   bool &ambiguous) const;
+    /* [class.member.lookup]/6.1: the one declaration of name in c's base
+       class subobjects that no other subobject declaring it hides, 0 when
+       there are more; proven when they are declarations of different
+       entities analysis knows (else they may be one) */
+    entity_index dominant_member(entity_index c, uint32_t name,
+                                 bool &proven) const;
+    struct subobject_node {
+        entity_index of;
+        uint32_t first_base, base_count; /* in the graph's edges */
+        bool virtual_base;
+    };
+    void subobject_graph(entity_index c, owned_array<subobject_node> &nodes,
+                         owned_array<uint32_t> &edges) const;
+    bool subobject_reaches(const owned_array<subobject_node> &nodes,
+                           const owned_array<uint32_t> &edges, uint32_t from,
+                           uint32_t to) const;
     /* the glvalue m of a class derived from base converted to its base
        class subobject ([expr.ref]/6.2 through [class.derived]/1) */
     bool lexically_enclosed_in(entity_index inner, entity_index outer) const;
     analysis_result to_base(token_index at, entity_index base,
                             expression_meaning &m, bool check_access = true,
                             bool ambiguity_error = false);
+    entity_index direct_base_by_microsoft_extension(entity_index from,
+                                                    entity_index to) const;
+    /* m as its class's own base class subobject e (a direct base's or a
+       virtual base's entity), no conversion */
+    analysis_result base_subobject_of(token_index at, entity_index e,
+                                      expression_meaning &m);
+    analysis_result nonvirtual_base_subobject(token_index at, entity_index c,
+                                              entity_index step,
+                                              expression_meaning &m);
     /* the base-clause of class c ([class.derived]) */
     analysis_result base_clause(entity_index c, BaseClause n,
                                 standard_keyword key);
@@ -6851,6 +6929,11 @@ class semantic_analysis
         bool alignas_declared = false;
         /* a class template whose implicit guides are made */
         bool guides_made = false;
+        /* a member class template of a class template's implicit
+           specialization, explicitly specialized for it ([temp.expl.spec]/16:
+           template<> template<class U> struct A<int>::B {...};): its
+           definition is that declaration's, not the pattern's */
+        bool explicitly_specialized_member = false;
     };
     entity_index template_lexical_outer(const function_template &ft) const;
     record_table<function_template, template_ref> function_templates;
@@ -7590,6 +7673,12 @@ class semantic_analysis
     void grow_argument_scopes();
     bool explicitly_specialized_class(entity_index c) const;
     /* [temp.expl.spec]/17: a member class of a specialization */
+    bool member_enumeration_specialization(SyntaxRef n, SyntaxRef specifier,
+                                           analysis_result &result);
+    void define_member_enumeration(entity_index e);
+    /* the member enumerations of implicit specializations that an explicit
+       specialization defined ([temp.expl.spec]/1.7) */
+    owned_array<entity_index> explicitly_specialized_enumerations;
     bool member_class_specialization(SyntaxRef n, SyntaxRef specifier,
                                      analysis_result &result);
     /* [temp.class.spec], [temp.expl.spec]: a class template's partial
@@ -7779,11 +7868,12 @@ class semantic_analysis
         entity_index c, SyntaxRef declaration, SyntaxRef inner,
         SyntaxRef definition, bool recorded, bool allow_redefine = false,
         uint32_t outer_member = 0, uint32_t outer_instantiation = 0);
-    analysis_result define_member_class_template_of(entity_index c,
-                                                    SyntaxRef declaration,
-                                                    SyntaxRef inner,
-                                                    SyntaxRef definition,
-                                                    bool recorded);
+    bool member_template_specialized(template_ref t) const;
+    void ignore_partial_specializations(template_ref t);
+    analysis_result
+    define_member_class_template_of(entity_index c, SyntaxRef declaration,
+                                    SyntaxRef inner, SyntaxRef definition,
+                                    bool recorded, bool specialization = false);
     analysis_result member_definition_of_template(SyntaxRef n,
                                                   SyntaxRef definition,
                                                   SyntaxRef inner = 0);

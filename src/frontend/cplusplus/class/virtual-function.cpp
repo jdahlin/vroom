@@ -758,46 +758,43 @@ analysis_result semantic_analysis::dynamic_class_record(entity_index c,
     /* [class.virtual]/2: "In a derived class, if a virtual member function
        of a base class subobject has more than one final overrider the
        program is ill-formed."  A virtual base is one subobject: the
-       overriders its function has along c's direct bases, less those a
-       class derived from theirs overrides again (dominance), shall be one
-       (c's own overrider decides it) */
+       base class subobjects of c that override its function, less those
+       another of them has as a base class subobject (dominance), shall be
+       one (c's own overrider decides it) */
     auto declares_overrider = [&](entity_index k, entity_index g) {
         for (const declared_virtual &v : declared_virtuals)
             if (v.c == k && (v.f == g || overrides_function(v.f, g)))
                 return v.f;
         return entity_index{};
     };
+    owned_array<subobject_node> graph;
+    owned_array<uint32_t> graph_edges;
+    if (!virtual_order.empty())
+        subobject_graph(c, graph, graph_edges);
     for (entity_index v : virtual_order)
         for (const declared_virtual &dv : declared_virtuals) {
             if (dv.c != v || declares_overrider(c, dv.f))
                 continue;
-            owned_array<entity_index> found;
-            auto collect = [&](auto &&self, entity_index k) -> void {
-                if (entity_index f = declares_overrider(k, dv.f)) {
-                    for (entity_index seen : found)
-                        if (seen == f)
-                            return;
-                    found.append(f);
-                    return;
-                }
-                if (k == v || !derives_from(k, v))
-                    return;
-                const entity &kx = entity_table[k];
-                for (uint32_t i = kx.details().first_base;
-                     i < kx.details().first_base + kx.details().base_count; i++)
-                    self(self,
-                         element_class(entity_table[class_bases[i]].type));
-            };
-            for (uint32_t i = x.details().first_base;
-                 i < x.details().first_base + x.details().base_count; i++)
-                collect(collect,
-                        element_class(entity_table[class_bases[i]].type));
+            /* the virtual base's one subobject, and the subobjects that
+               have it as a base and whose class overrides the function
+               (or is v), less those another such subobject has as a base
+               class subobject */
+            uint32_t vnode = 0;
+            for (uint32_t i = 1; i < graph.size() && !vnode; i++)
+                if (graph[i].of == v && graph[i].virtual_base)
+                    vnode = i;
+            if (!vnode)
+                continue;
+            owned_array<uint32_t> found;
+            for (uint32_t i = 1; i < graph.size(); i++)
+                if (declares_overrider(graph[i].of, dv.f) &&
+                    subobject_reaches(graph, graph_edges, i, vnode))
+                    found.append(i);
             size_t unique = 0;
-            for (entity_index f : found) {
+            for (uint32_t f : found) {
                 bool dominated = false;
-                for (entity_index o : found)
-                    if (o != f && derives_from(entity_table[o].enclosing,
-                                               entity_table[f].enclosing))
+                for (uint32_t o : found)
+                    if (o != f && subobject_reaches(graph, graph_edges, o, f))
                         dominated = true;
                 if (!dominated)
                     unique++;

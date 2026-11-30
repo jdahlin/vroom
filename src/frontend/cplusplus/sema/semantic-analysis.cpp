@@ -418,6 +418,10 @@ analysis_result semantic_analysis::declaration(SyntaxRef n)
         d.result = linkage_specification(n);
     } else if (!parsed_completely(n)) {
         d.result = analysis_result::not_parsed;
+        /* [temp.res]/6, [impl.clang]: an error clang reports in the template's
+           definition makes it ill-formed, whatever the parser kept */
+        if (unparsed_template_checks(n))
+            d.result = analysis_result::ill_formed;
         /* what it declares is not known (a name it declares is no name
            "no scope has") */
         declaration_not_parsed_seen = true;

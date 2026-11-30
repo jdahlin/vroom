@@ -1346,11 +1346,21 @@ analysis_result semantic_analysis::defer_or_define_member(uint32_t m,
     const template_member_definition o = template_member_definitions[m];
     bool now = o.inner || !instantiations.at_index(index).specialization;
     token_index class_name = 0;
-    /* [temp.mem.enum]/1: a member enumeration is defined with the class
-       (its enumerators are used in constant expressions) */
+    /* [temp.inst]/3: an unscoped member enumeration is defined with the
+       class ("the implicit instantiation of the definitions of ...
+       unscoped member enumerations"), a scoped one where its scope is
+       named (define_member_enumeration) */
+    token_index enum_name = 0;
     if (!now && o.definition.is(syntax_kind::simple_declaration) &&
-        out_of_class_member_enum(sole_decl_specifier(o.definition), none_value))
-        now = true;
+        out_of_class_member_enum(sole_decl_specifier(o.definition),
+                                 enum_name)) {
+        entity_index me =
+            entity_table.find(instantiations.at_index(index).specialization,
+                              tokens.identifier(enum_name));
+        if (!me || entity_table[me].kind != entity_kind::enumeration ||
+            !entity_table[me].scoped)
+            now = true;
+    }
     if (!now && o.definition.is(syntax_kind::simple_declaration) &&
         out_of_class_class_member(sole_decl_specifier(o.definition),
                                   class_name)) {
@@ -1392,11 +1402,46 @@ token_index
 semantic_analysis::member_definition_name(const template_member_definition &o)
 {
     token_index name = 0;
-    if (o.definition.is(syntax_kind::simple_declaration))
+    if (o.definition.is(syntax_kind::simple_declaration)) {
         out_of_class_variable_member(o.definition, name);
-    else
+        if (!name)
+            out_of_class_member_enum(sole_decl_specifier(o.definition), name);
+    } else
         out_of_class_member(o.definition, name);
     return name;
+}
+
+/* [temp.inst]/3: a scoped member enumeration of a class template's
+   specialization, e, whose definition waits: defined where its scope is
+   named (E::x) */
+void semantic_analysis::define_member_enumeration(entity_index e)
+{
+    if (!e || entity_table[e].kind != entity_kind::enumeration ||
+        entity_table[e].defined)
+        return;
+    entity_index c = entity_table[e].enclosing;
+    if (!c || entity_table[c].kind != entity_kind::class_type ||
+        !entity_table[c].instantiation)
+        return;
+    size_t count = postponed_bodies.size();
+    for (size_t i = 0; i < count; i++) {
+        const postponed_body b = postponed_bodies[i];
+        if (!b.c || b.c != c || !b.member_definition)
+            continue;
+        token_index name = 0;
+        const template_member_definition o =
+            template_member_definitions[b.member_definition - 1];
+        if (!o.definition.is(syntax_kind::simple_declaration) ||
+            !out_of_class_member_enum(sole_decl_specifier(o.definition),
+                                      name) ||
+            tokens.identifier(name) != entity_table[e].name)
+            continue;
+        postponed_bodies[i].c = 0;
+        /* the outcome is kept on the member and its refusals */
+        (void)define_template_member(b.member_definition - 1, b.instantiation,
+                                     true);
+        return;
+    }
 }
 
 /* [temp.explicit]/10: an explicit instantiation of a member names it: the

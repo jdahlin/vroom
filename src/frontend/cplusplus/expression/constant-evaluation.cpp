@@ -724,6 +724,19 @@ bool semantic_analysis::splat_call_value(SyntaxRef at, uint32_t node,
     return true;
 }
 
+/* [expr.const]/11: a pointer to an immediate function, which no constant
+   expression's result is */
+bool semantic_analysis::immediate_function_address(
+    const constant_evaluation &state, const constant_value &v) const
+{
+    if (v.kind != constant_value_kind::pointer || !v.count ||
+        (v.first & element_place) || v.first >= state.objects.size())
+        return false;
+    entity_index e = state.objects[v.first].entity;
+    return e && entity_table[e].kind == entity_kind::function &&
+           entity_table[e].immediate;
+}
+
 constness semantic_analysis::evaluate_value(uint32_t node, constant_value &v,
                                             bool manifestly_constant_evaluated)
 {
@@ -744,6 +757,12 @@ constness semantic_analysis::evaluate_value(uint32_t node, constant_value &v,
         if (whole_constant_expression && is_value(v))
             c = CONST_NOT_CONSTANT_RULE;
     }
+    /* [expr.const]/11: a constant expression's result is not the address
+       of an immediate function (expr.const Example 5's
+       constexpr auto e = g()) */
+    if (c == constness::constant && whole_constant_expression &&
+        immediate_function_address(state, v))
+        c = CONST_NOT_CONSTANT_RULE;
     if (c == constness::constant && !is_value(v))
         c = constness::unknown;
     /* a 128-bit value that expression_meaning's 64 bits do not hold */
@@ -1830,6 +1849,22 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             append_object(state, o);
             return constness::constant;
         }
+        /* [expr.const]/5.8: the same for a scalar one not usable in
+           constant expressions (expr.const Example 3's incr(k), a
+           parameter of the enclosing function named in a constexpr
+           variable's initializer): designated, and a read or a write of it
+           ([expr.const]/5.16) is not constant */
+        if (x.a && e.kind == entity_kind::variable && e.automatic &&
+            !e.constexpr_ && scalar_variable &&
+            e.usable == constness::not_constant) {
+            constant_evaluation::object o;
+            o.entity = x.entity_a();
+            o.opaque = true;
+            o.outside = true;
+            object = static_cast<uint32_t>(state.objects.size());
+            append_object(state, o);
+            return constness::constant;
+        }
         return CONST_UNKNOWN;
     }
     /* [expr.unary.op]/1: "the result is an lvalue referring to the object
@@ -2524,15 +2559,17 @@ constness semantic_analysis::evaluate_read(constant_evaluation &state,
         }
     }
     /* [class.copy.ctor]/14: the copy of an empty class reads nothing, so
-       an automatic variable that is no constant may be its source
-       (Highway's MaxLanes(d)); not a closure's */
+       a variable that is no constant may be its source (Highway's
+       MaxLanes(d); expr.const Example 2's monad, a closure without a
+       capture passed by value): an automatic one not a closure's, one of
+       static storage duration a closure's too */
     if (tk == type_kind::class_type && x.kind == semantic_kind::entity && x.a &&
         frame_object(state, x.entity_a()) == no_frame_object) {
         const entity &e = entity_table[x.entity_a()];
         entity_index c = type_table[x.type.unqualified()].entity;
-        if (e.kind == entity_kind::variable && e.automatic && !e.constexpr_ &&
+        if (e.kind == entity_kind::variable && !e.constexpr_ &&
             empty_class(c) && copy_reads_nothing(c) &&
-            !entity_table[c].details().lambda) {
+            (!e.automatic || !entity_table[c].details().lambda)) {
             v = constant_value();
             v.kind = constant_value_kind::class_object;
             return constness::constant;
@@ -4915,7 +4952,17 @@ constness semantic_analysis::evaluate_invocation(
              instantiations[e.instantiation].template_entity == declared &&
              tokens.files.behavior.edition >= standard_edition::cplusplus_17);
     }
-    bool implicit_constexpr = call_operator || (e.implicit && e.definition);
+    /* [expr.prim.lambda.closure]/7, /10: the function F whose address
+       the conversion function returns (__invoke, the closure's static
+       member function) "is a constexpr function if the function call
+       operator is": its body, the call operator's call, is evaluated and
+       is not a constant expression where the call operator's is not */
+    bool invoker =
+        e.enclosing && entity_table[e.enclosing].details().lambda &&
+        !call_operator && !e.nonstatic_member && !e.implicit &&
+        tokens.files.behavior.edition >= standard_edition::cplusplus_17;
+    bool implicit_constexpr =
+        call_operator || invoker || (e.implicit && e.definition);
     if (!e.constexpr_ && !implicit_constexpr) {
         /* (a library builtin, declared with C language linkage, may be
            one the evaluator does not know clang evaluates) */
@@ -4977,7 +5024,7 @@ constness semantic_analysis::evaluate_invocation(
             if (literal_type(parameters[i]) == constness::not_constant)
                 literal = false;
         if (!literal)
-            return CONST_NOT_CONSTANT;
+            return CONST_NOT_CONSTANT_RULE;
     }
     /* a defaulted constructor's default member initializers with a
        location builtin were folded at the wrong place */
@@ -5478,6 +5525,9 @@ constness semantic_analysis::permitted_result(const constant_evaluation &state,
     /* [expr.const]/13.? : storage a new-expression made has to be freed */
     if (state.objects[place].heap)
         return CONST_NOT_CONSTANT;
+    /* [expr.const]/11: "the address of a non-immediate function" */
+    if (immediate_function_address(state, v))
+        return CONST_NOT_CONSTANT_RULE;
     /* a local constexpr variable: its address differs per invocation */
     if (state.objects[place].entity &&
         entity_table[state.objects[place].entity].automatic)
@@ -5901,9 +5951,12 @@ constness semantic_analysis::evaluate_statement(constant_evaluation &state,
            declaration of a block variable with static or thread storage
            duration, unless that variable is usable in constant
            expressions" */
+        /* (closure.7's `static int s;` in a generic lambda's call
+           operator: no specialization of it is constexpr, its call is
+           none, [expr.prim.lambda.closure]/4, [expr.const]/5.2) */
         if (!e.automatic) {
             if (!e.constexpr_ && !(e.type.cv() & cv_const))
-                return CONST_NOT_CONSTANT;
+                return CONST_NOT_CONSTANT_RULE;
             return CONST_UNKNOWN;
         }
         /* [basic.scope.pdecl]/1: the variable is in scope in its own
