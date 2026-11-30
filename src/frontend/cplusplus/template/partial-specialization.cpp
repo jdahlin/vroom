@@ -564,8 +564,12 @@ analysis_result semantic_analysis::class_specialization_definition(
        specialization's head, instantiate_class) is not instantiated */
     /* only an instantiation whose arguments this one matches would have
        used it: [temp.class.spec]/1, [temp.class.spec.match]/2 */
-    for (const instantiation_record &r2 : instantiations)
-        if (r2.template_entity == primary.entity && r2.specialization &&
+    const record_chains &by_template = instantiations_of_templates();
+    for (uint32_t i2 = by_template.first(primary.entity); i2;
+         i2 = by_template.after(i2))
+        if (const instantiation_record &r2 =
+                instantiations[instantiation_ref::from_number(i2)];
+            r2.template_entity == primary.entity && r2.specialization &&
             entity_table[r2.specialization].kind == entity_kind::class_type &&
             (entity_table[r2.specialization].defined || r2.defining) &&
             !(r2.pattern &&
