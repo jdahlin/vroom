@@ -1,0 +1,251 @@
+# The standard's examples as a conformance suite (steps SE0-SE8)
+
+Status: a plan (2026-11-30); nothing implemented.
+
+vcc's C++ front end is measured mostly against clang's own tests
+(`bench/cxx-sema.py`), which encode clang's behaviour, bugs included.  The
+pilot audit of `[dcl.enum]` (`docs/audit/dcl.enum.md`, jdahlin/vroom#835: 47
+probes, verdicts from the standard) found two vcc bugs those tests missed and
+three places where clang 23, GCC 15 and MSVC 19.52 disagree with the
+standard.  The standard's own examples are the cheapest source of such
+probes: about a thousand of them, a third with a verdict on the line.  This
+plan turns them into a generated test suite and a harness that gives one
+number per draft: how much of that standard vcc implements.
+
+## Measurements (C++20, n4861, today's `docs/cxx-spec/`)
+
+Counted by a throwaway script (an example is `[*Example N*: ... — *end
+example*]`, its code the ```` ```cpp ```` blocks inside it; a verdict line is
+a `//` comment saying OK/well-formed, error/ill-formed or undefined
+behavior).  The script is the seed of SE1's generator.
+
+| clause | examples | with code | several blocks | `// ...` elisions | with a verdict | OK lines | error lines | UB lines | code lines |
+|---|---|---|---|---|---|---|---|---|---|
+| basic  |   74 |  68 |  7 |  0 |  30 |  55 |  43 |  7 |  879 |
+| class  |  132 | 128 | 10 |  3 |  72 | 103 |  80 | 10 | 1496 |
+| cpp    |   17 |  17 |  8 |  0 |   3 |   2 |   4 |  0 |  207 |
+| dcl    |  177 | 176 | 20 | 11 | 109 | 143 | 181 |  2 | 1801 |
+| depr   |   15 |  14 |  0 |  1 |   5 |   5 |   2 |  0 |   61 |
+| diff   |    3 |   3 |  0 |  0 |   2 |   1 |   1 |  1 |   16 |
+| except |   10 |  10 |  1 |  2 |   2 |   4 |   5 |  0 |  137 |
+| expr   |   83 |  78 |  5 |  1 |  44 |  55 |  55 |  2 |  726 |
+| intro  |    2 |   0 |  0 |  0 |   0 |   0 |   0 |  0 |    0 |
+| lex    |   11 |   5 |  1 |  0 |   3 |   1 |   3 |  0 |   22 |
+| lib    |  218 | 157 |  7 |  1 |  13 |  14 |  11 |  1 | 1186 |
+| module |   18 |  18 | 11 |  0 |  15 |  22 |  24 |  0 |  269 |
+| over   |   56 |  53 |  3 |  0 |  28 |  50 |  49 |  0 |  679 |
+| stmt   |   14 |  14 |  2 |  4 |   4 |   1 |   4 |  1 |  114 |
+| temp   |  215 | 209 | 17 |  1 | 115 | 141 | 142 |  0 | 2323 |
+| **total** | **1045** | **950** | **92** | **24** | **445** | **597** | **604** | **24** | **9916** |
+
+95 examples have no code (prose or a table); 92 have prose between code
+blocks (`[dcl.enum]` Example 3 is three blocks), which belong to one test.
+The library's 157 are mostly usage, rarely with a verdict: they test the
+library (libc++ through vcc), not the language, and are counted apart.
+
+Self-containedness, measured by compiling each example alone with
+`clang++-23 -std=c++20 -fsyntax-only` and comparing clang's error lines with
+the lines marked error/ill-formed:
+
+| kind | examples | what it means |
+|---|---|---|
+| clang's errors = the marked lines | 511 | complete as written (301 with no error line at all) |
+| fragment | 292 | an error not on a marked line says an undeclared name, a missing type or a statement at namespace scope: needs wrapping or earlier declarations |
+| clang rejects an unmarked line | 115 | a fragment the heuristic missed, a verdict in prose ("is ill-formed" below the block), an error reported on the next line, or clang wrong: triage |
+| clang accepts a marked line | 32 | clang wrong, an "error" that needs no diagnostic (IFNDR, "no diagnostic required") or a comment the regex misread: triage |
+
+Samples:
+- complete, verdicts on lines: `[dcl.enum]` Example 1
+  (`enum E : int {}; enum E : int {}; // error: redeclaration`).
+- complete, no verdict (accept and check values): `[dcl.enum]` Example 2,
+  `enum { a, b, c=0 };` with "defines a, c and d to be zero" in prose.
+- fragment, statement at namespace scope: `[dcl.enum]` Example 3,
+  `if (*cp == blue) // ...`.
+- fragment with elisions and earlier declarations: `[stmt.dcl]` Example 1,
+  `void f() { // ... goto lx; // error ... X a = 1;` (`X` from the prose).
+- undefined behavior (not diagnosable; a run-time or constant-evaluation
+  test at most): `[stmt.dcl]` `static int s = foo(2*i); // undefined
+  behavior: recursive call`.
+- library: `[alg.lex.comparison]`, `[algorithms.parallel.exec]`: need
+  `<algorithm>`, `<execution>` and a `std::` prefix.
+
+vcc today on the 301 complete examples without an error line (`vpp -x c++
+-std=c++20 -fsyntax-only`): 230 accepted, 56 refused ("not implemented
+yet"), 15 rejected wrongly (among them `[basic.lookup.argdep]`,
+`[dcl.spec.auto]`, `[expr.prim.lambda]`, `[over.match.funcs]`,
+`[temp.dep.candidate]`, `[temp.res]`).  So the first measurement already
+shows real bugs, as the pilot did.
+
+## Which standards
+
+`bench/cxx-spec.py --tag` clones any tag of github.com/cplusplus/draft and
+knows the names of n4861 (C++20), n4950 (C++23) and n4659 (C++17).  The LaTeX
+sources are on GitHub from C++14's drafts on (n4140 is C++14; C++11's n3337
+predates the repository's LaTeX layout and needs checking in SE2).  Order:
+C++20 (the front end's target), then C++23 (n4950), then C++17 (n4659) and
+C++14 (n4140); C++11 only if its tag converts.  "The whole standard" is the
+newest draft with the older ones as `-std=` variants of the same examples.
+
+Side by side: `docs/cxx-spec/` stays C++20 (it is what the front end
+cites); other drafts go to `docs/cxx-spec-n4950/` etc., so links and
+citations of C++20 do not move.  Stable names are mostly stable across
+drafts but not entirely (C++23 split and renamed some, e.g. `[basic.lookup]`
+was rewritten by P1787); the generator keys an example by
+(stable name, example number, hash of its code), and a manifest per draft
+says which examples are identical in another draft.  An example identical in
+two drafts is one test run under both `-std=`; one that changed is two
+tests.  Examples removed in a later draft keep their older verdict under the
+older `-std=` only.
+
+## Extraction (SE1)
+
+`src/tools/gen-spec-examples.py DRAFT_DIR OUT_DIR [--check]` reads the
+generated Markdown (not the LaTeX: `cxx-spec.py` already resolved it) and
+writes one file per example, never edited by hand:
+
+- `// spec-example: [dcl.enum] Example 3, n4861 dcl.enum/10` header, the
+  `-std=` it belongs to, then the code, its blocks in order with the prose
+  between them as comments.
+- Each verdict line gets an expectation as a trailing marker the harness
+  reads, from the comment: `OK`/`well-formed` -> `accept`; `error`/
+  `ill-formed` -> `reject`; `ill-formed, no diagnostic required` -> `ifndr`
+  (not scored); `undefined behavior` -> `ub` (not scored at compile time);
+  `#1`, `calls f(int)` and similar -> `note` (kept, scored only once a
+  hand-written overlay (below) gives it a check, e.g. a `static_assert`).
+  Lines without a comment are `accept` when the example has no error
+  anywhere in prose.
+- Wrapping, by rule, in order: (1) as written; (2) statements at namespace
+  scope go into `void spec_example_body() { ... }`; (3) prepend the earlier
+  examples of the same subclause; (4) the library examples get
+  `#include <bits/...>` from `[headers]` for the names they use.  The first
+  rule under which clang's errors match the marked lines is chosen, and the
+  rule is recorded in the file.  Clang only chooses the wrapping, never the
+  verdict.
+- `// ...` elisions become nothing; `...` as an expression stays a
+  fragment.
+- What none of the rules makes self-contained goes to
+  `src/test/cxx/spec/n4861/UNEXTRACTED.md` with the reason (needs a name
+  only the prose defines, needs a second TU, needs a module partition, ...),
+  not guessed.  Module examples with several TUs (`module` has 11 multi-block
+  examples) become one file per TU when the blocks name their files.
+- An overlay `src/test/cxx/spec/overlay.txt` (hand-written, small) can fix
+  a verdict the regex misreads or add a check for a value stated in prose
+  (`f` is 3 -> `static_assert(f == 3)`).  The overlay is the only
+  hand-written input; each entry cites the paragraph.
+
+## Location (SE0)
+
+Generated test input belongs under `src/test/` (AGENTS.md: test inputs),
+its generator under `src/tools/gen-*` (scripts that regenerate checked-in
+source), the harness under `bench/`.  So:
+
+- `src/tools/gen-spec-examples.py` (generator, `--check` in CI as the other
+  `gen-*`),
+- `src/test/cxx/spec/<draft>/<clause>/<stable.name>.<N>.cpp` (output, checked
+  in; `<draft>` is `n4861`, `n4950`, ...), plus `manifest.tsv` per draft
+  (example, rule, expectations, identical-in) and `UNEXTRACTED.md`,
+- `bench/cxx-spec-examples.py` (harness), its baseline
+  `src/test/cxx/spec/<draft>/results.tsv`.
+
+Not `docs/`: `docs/cxx-spec/` is generated documentation and the audit
+pages are prose about findings; tests in it would be invisible to the
+harness conventions and to `bench/quality.py`.  Not a git-ignored generated
+directory: the suite must be reviewable in diffs when a draft or the
+generator changes, and CI needs no network.  Hand audits like
+`docs/audit/dcl.enum/` stay where they are; their probes are a superset of
+the examples for their subclause and can later move next to them.
+
+## Harness and the number (SE3)
+
+Per example, vcc runs once (`vpp -x c++ -std=c++NN -fsyntax-only
+-fcxx-dump=analysis`), reusing `bench/cxx-sema.py`'s machinery: its
+per-declaration accepted/rejected/unsupported from the analysis dump is
+exactly the per-line verdict needed, and its "refused by subclause" grouping
+is the refusal count.  Its own script (the inputs, expectations and report
+differ), importing cxx-sema's dump parsing rather than copying it.
+
+Per verdict line the outcome is:
+
+| outcome | standard | vcc |
+|---|---|---|
+| pass | accept | accepts |
+| pass | reject | an error on that line (or the declaration containing it) |
+| refused | either | an error "the rules of [X] are not implemented yet" |
+| wrong | accept | an error that is not a refusal |
+| wrong | reject | accepts |
+| collateral | accept | not reached / error elsewhere made the line unscored |
+
+The number is `pass / scored lines`, by clause, by draft and overall, with
+refused and wrong reported next to it: a refused line is missing work, a
+wrong line is a bug (each gets a fix or an xfail with its TODO.md item, as
+elsewhere).  An example scores 1 only when every line passes; both counts are
+reported ("lines 71 %, examples 63 %").  `ifndr`, `ub` and unwrapped
+examples are listed, not scored.  The headline is the C++20 language
+clauses (not `lib`); `lib` and other drafts are separate rows.
+
+CI: `--check` against `results.tsv` (no pass lost, no xfail passing), in
+`ci/premerge.sh` once it runs in a few seconds (950 small files at -j 8
+should take ~3 s; cxx-sema's batch is the model).  A pass gained updates the
+baseline in the same commit (`--bless`).
+
+## Other compilers (SE6)
+
+`--compilers clang,gcc,msvc` runs clang++-23, g++-15 and cl (the `msvc`
+skill, under Wine) on the same files with `-std=` / `/std:` and records each
+one's per-line outcome in `results.tsv`.  Where all of them disagree with the
+standard, the line is reviewed: a misread verdict (fix the overlay), a known
+DR (cite it), or a compiler bug.  Bugs go to `doc/UPSTREAM-BUGS.md` only when
+worth reporting (reproduced on the compiler's trunk, not already filed).
+This is report data, not part of vcc's score.
+
+## Steps
+
+### SE0: location and format
+Deliverable: this plan merged; the file header and `manifest.tsv` columns
+fixed.  Status: proposed.
+
+### SE1: generator, pilot clauses
+`src/tools/gen-spec-examples.py` for `[dcl.enum]`, `[dcl.init]`,
+`[temp.res]`, `[over.match]`, `[basic.lookup]` (n4861).  Verified: every
+pilot example extracted or in `UNEXTRACTED.md`; the `[dcl.enum]` tests agree
+with the hand audit's verdicts; `--check` is idempotent.  Status: not
+started.
+
+### SE2: all of n4861
+All clauses; wrapping rules tuned until the "clang rejects an unmarked line"
+and "accepts a marked line" buckets are only real clang disagreements or
+overlay entries.  Verified: counts match this plan's table (±the tuned
+heuristics, explained); every unextracted example has a reason.  Status: not
+started.
+
+### SE3: harness and baseline
+`bench/cxx-spec-examples.py` with the outcome table above, report by
+clause; `results.tsv` baseline.  Verified: on the pilot, every refused/wrong
+line inspected by hand once; the 15 wrongly rejected complete examples found
+in measurement appear as wrong.  Status: not started.
+
+### SE4: CI
+`--check` in `ci/premerge.sh` (generic job) and the generator's `--check`.
+Verified: CI time under 5 s; a deliberately broken front end change fails
+it.  Status: not started.
+
+### SE5: C++23
+`bench/cxx-spec.py --tag n4950 --out docs/cxx-spec-n4950`, then the
+generator; identical examples shared via the manifest.  Verified: C++23's
+number reported beside C++20's; examples new in C++23 listed.  Status: not
+started.
+
+### SE6: other compilers
+`--compilers`; disagreements reviewed; `doc/UPSTREAM-BUGS.md` entries for
+real bugs.  Verified: the three `[dcl.enum]` disagreements of the pilot
+reproduce.  Status: not started.
+
+### SE7: C++17 and C++14
+n4659, n4140 (and n3337 if it converts).  Verified: per-draft numbers;
+examples removed or changed between drafts tested under the right `-std=`.
+Status: not started.
+
+### SE8: fix what it finds
+The wrong lines, most frequent subclause first, each fix with its line
+turned to pass; refusals feed `PLAN-cxx-sema.md`.  Status: ongoing once SE3
+lands.
