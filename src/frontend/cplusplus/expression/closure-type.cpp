@@ -376,6 +376,14 @@ analysis_result semantic_analysis::generic_closure_conversion(
             refusals_before);
     token_index tok = at.first_token();
     expression_meaning obj = m;
+    /* [over.match.funcs]/4, [over.best.ics]/6: the conversion function's
+       implicit object parameter binds to the closure object itself, not
+       to a copy of it: a glvalue the standard conversion read
+       ([conv.lval]) is the object expression */
+    if (obj.node && semantics[obj.node].kind == semantic_kind::conversion &&
+        semantics[obj.node].op ==
+            static_cast<uint8_t>(conversion_kind::lvalue_to_rvalue))
+        obj.node = semantics[obj.node].a;
     qualified_type this_ptr =
         qualified_type::make(type_table.pointer_to(qualified_type::make(
                                  entity_table[c].type.unqualified(), cv_const)),
@@ -395,7 +403,9 @@ analysis_result semantic_analysis::generic_closure_conversion(
     m = expression_meaning();
     m.type = qualified_type::make(to.unqualified(), cv_none);
     m.category = value_category::prvalue;
-    m.evaluation = constness::not_constant;
+    /* (the conversion function is constexpr, [expr.prim.lambda.closure]/11:
+       the evaluator decides) */
+    m.evaluation = constness::unknown;
     m.node =
         expression_node(semantic_kind::call, m, tok, callee_node, this_node);
     return analysis_result::well_formed;
