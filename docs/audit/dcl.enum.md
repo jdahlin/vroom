@@ -29,7 +29,18 @@ paragraph of `docs/cxx-spec/dcl/dcl.enum.md` and `enum.udecl.md`:
 | ... of those, diagnosed (not a refusal) | 15 / 24 | 24 / 24 |
 | matches the standard, diagnosed | **32 / 46** | **44 / 46** |
 
-## Per paragraph
+### After the [dcl.enum]/4 and [enum.udecl]/1 fixes
+
+`enumeration_previously_declared` (declaration/enum-specifier.cpp)
+implements [dcl.enum]/4 clause by clause, and class_template_definition
+checks [enum.udecl]/1 at the template's definition.  No probe now gets a
+wrong verdict; **39 / 46** are diagnosed for the rule they test, and 7 are
+still refusals (/5 non-constant, /5 and /7 no type holds the values, /11
+unqualified lookup twice, enum.udecl/1 incomplete, /4 conflict).  The
+`using enum` probes in class scope and with a nested-name-specifier pass
+on main since this audit started.
+
+## Per paragraph (before the fixes)
 
 | para | rule | cited | probes | vcc |
 |---|---|---:|---|---|
@@ -74,6 +85,15 @@ paragraph of `docs/cxx-spec/dcl/dcl.enum.md` and `enum.udecl.md`:
   are refusals, not "not declared in this scope".
 
 ## Clang deviations found
+
+- `enum U::E : int {}` where `U::E` comes from `using G::E;`: clang 23
+  accepts it; /4 excludes an enumeration "introduced by a
+  using-declaration" (src/test/cxx/sema/known-differences.txt).
+- clang's own SemaCXX/inline-namespace-redeclarations.cpp:32-34
+  (`enum class alias::E { test = value }`, `value` looked up from the
+  enumeration's semantic parent, an inline namespace) fails under clang 23
+  ("reference to 'value' is ambiguous"); vcc now gives the test's and the
+  standard's answer, 1.
 
 - `bad_p5_no_type`, `bad_p7_no_type`: clang accepts an enumeration whose
   values no integral type holds (warning only).  A clang-derived test
