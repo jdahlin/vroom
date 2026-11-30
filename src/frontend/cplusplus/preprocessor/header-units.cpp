@@ -44,7 +44,8 @@ constexpr size_t registry_buckets = 4096;
 struct unit_registry {
     pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
     owned_objects<header_unit> units;
-    owned_array<header_unit *> buckets[registry_buckets];
+    owned_objects<unit_tree_node> nodes;
+    owned_array<unit_tree_root> buckets[registry_buckets];
 };
 
 /* made once, never destroyed (units outlive every translation unit) */
@@ -231,6 +232,141 @@ static bool unit_token_of(preprocessor &p, source_files &files,
     if (t.kind == preprocessing_token_kind::identifier && t.identifier)
         out->token.identifier = local_identifier(p, u, t.identifier - 1) + 1;
     return true;
+}
+
+/* one test of a unit's path through its tree, and its value */
+struct unit_test {
+    unit_test_kind kind;
+    const char *name;
+    size_t length;
+    uint32_t param;
+    uint64_t value;
+};
+
+/* a unit's tests in the order its inputs were read: the search path
+   first, then each input, then the names that must not be macros */
+static void unit_tests_of(const header_unit &u, owned_array<unit_test> &out)
+{
+    out.append({unit_test_kind::search, "", 0, u.search_depth, u.search_hash});
+    for (const unit_input &input : u.inputs) {
+        const unit_identifier &n = u.identifiers[input.name];
+        unit_test t{unit_test_kind::macro, unit_string_text(u, n.spelling),
+                    n.spelling.length, 0, 0};
+        switch (input.kind) {
+        case unit_input_kind::undefined:
+            break;
+        case unit_input_kind::defined:
+            t.value = input.value | 1;
+            break;
+        case unit_input_kind::file:
+            t.kind = unit_test_kind::file;
+            t.value = input.value;
+            break;
+        case unit_input_kind::level:
+            t.kind = unit_test_kind::level;
+            t.value = input.value;
+            break;
+        }
+        out.append(t);
+    }
+    for (uint32_t local : u.not_macros) {
+        const unit_identifier &n = u.identifiers[local];
+        out.append({unit_test_kind::not_macro, unit_string_text(u, n.spelling),
+                    n.spelling.length, 0, 0});
+    }
+}
+
+/* a node's test is this one (its kind, name and parameter) */
+static bool unit_node_tests(const unit_tree_node &node, const unit_test &t)
+{
+    return node.kind == t.kind && node.param == t.param &&
+           node.name.size() == t.length &&
+           !memcmp(node.name.data(), t.name, t.length);
+}
+
+/* the value a node's test has in this translation unit, the file just
+   entered */
+static uint64_t unit_test_value(preprocessor &p, const unit_tree_node &node,
+                                const char *entered_name)
+{
+    if (node.kind == unit_test_kind::search)
+        return p.search_prefix_hash(node.param);
+    uint32_t id = p.find_identifier(node.name.data(), node.name.size());
+    int32_t m = -1;
+    if (id != UINT32_MAX)
+        m = p.identifiers[id].macro;
+    switch (node.kind) {
+    case unit_test_kind::macro:
+        if (m < 0)
+            return 0;
+        return defined_input_value(p, p.files, m) | 1;
+    case unit_test_kind::file:
+        if (m < 0)
+            return 0;
+        return fnv(entered_name, strlen(entered_name));
+    case unit_test_kind::level:
+        if (m < 0)
+            return 0;
+        return p.inclusions.size() - 1;
+    case unit_test_kind::not_macro:
+        if (m < 0)
+            return 0;
+        return 1;
+    case unit_test_kind::search:
+        break;
+    }
+    return 0;
+}
+
+/* the tree of a header file and options key (under the lock), made if
+   asked */
+static unit_tree_node *unit_tree_root_of(unit_registry &reg, uint64_t device,
+                                         uint64_t inode, uint64_t size,
+                                         uint64_t mtime, uint64_t options,
+                                         bool make)
+{
+    owned_array<unit_tree_root> &bucket = reg.buckets[bucket_of(device, inode)];
+    for (const unit_tree_root &r : bucket)
+        if (r.device == device && r.inode == inode && r.size == size &&
+            r.mtime == mtime && r.options == options)
+            return r.node;
+    if (!make)
+        return nullptr;
+    unit_tree_node *node = &reg.nodes.make();
+    bucket.append({device, inode, size, mtime, options, node});
+    return node;
+}
+
+/* a published unit put on its tree's path (under the registry's lock) */
+static void unit_tree_insert(unit_registry &reg, unit_tree_node *root,
+                             header_unit *u)
+{
+    owned_array<unit_test> tests;
+    unit_tests_of(*u, tests);
+    unit_tree_node *node = root;
+    for (const unit_test &t : tests) {
+        if (!node->has_test) {
+            node->has_test = true;
+            node->kind = t.kind;
+            node->param = t.param;
+            vbuffer_append(node->name.get(), t.name, t.length);
+        } else if (!unit_node_tests(*node, t)) {
+            /* the same values so far but another input next: the unit
+               waits here and is tested in full */
+            node->partial.append(u);
+            return;
+        }
+        unit_tree_node *next = nullptr;
+        for (const unit_tree_edge &e : node->edges)
+            if (e.value == t.value)
+                next = e.child;
+        if (!next) {
+            next = &reg.nodes.make();
+            node->edges.append({t.value, next});
+        }
+        node = next;
+    }
+    node->leaves.append(u);
 }
 
 /* ---- recording ---------------------------------------------------------- */
@@ -647,9 +783,13 @@ void preprocessor::unit_end_of_file()
     else
         unit_count_rejected[2]++;
     pthread_mutex_lock(&reg.lock);
-    if (valid)
+    if (valid) {
         u.ready = true;
-    else
+        unit_tree_insert(reg,
+                         unit_tree_root_of(reg, u.device, u.inode, u.size,
+                                           u.mtime, u.options, true),
+                         &u);
+    } else
         unit_clear(u);
     pthread_mutex_unlock(&reg.lock);
 }
@@ -751,32 +891,33 @@ void preprocessor::unit_begin(inclusion &entered)
     uint64_t size = static_cast<uint64_t>(st.st_size);
     if (size != entered.file->file.size)
         return; /* changed since it was read */
-    size_t bucket = bucket_of(entered.device, entered.inode);
     header_unit *found = nullptr;
     unit_registry &reg = registry_get();
-    /* the candidates under the lock; their inputs (they do not change once
-       ready) outside it */
-    owned_array<header_unit *> candidates;
+    const char *entered_name = entered.file->name.c_str();
     pthread_mutex_lock(&reg.lock);
-    for (header_unit *u : reg.buckets[bucket])
-        if (u->ready && u->device == entered.device &&
-            u->inode == entered.inode && u->size == size && u->mtime == mtime &&
-            u->options == options.header_unit_key)
-            candidates.append(u);
-    pthread_mutex_unlock(&reg.lock);
-    for (size_t i = candidates.size(); i-- > 0;)
-        if (search_prefix_hash(candidates[i]->search_depth) !=
-            candidates[i]->search_hash) {
-            candidates[i] = candidates[candidates.size() - 1];
-            candidates.resize(candidates.size() - 1);
-        }
-    for (header_unit *u : candidates)
-        if (unit_inputs_hold(*this, *u, entered.file->name.c_str()) &&
-            unit_texts_present(files, *u)) {
-            found = u;
+    /* down the header's decision tree: each input tested once */
+    unit_tree_node *node =
+        unit_tree_root_of(reg, entered.device, entered.inode, size, mtime,
+                          options.header_unit_key, false);
+    while (node && !found) {
+        for (header_unit *u : node->leaves)
+            if (!found && unit_texts_present(files, *u))
+                found = u;
+        for (header_unit *u : node->partial)
+            if (!found &&
+                search_prefix_hash(u->search_depth) == u->search_hash &&
+                unit_inputs_hold(*this, *u, entered_name) &&
+                unit_texts_present(files, *u))
+                found = u;
+        if (found || !node->has_test)
             break;
-        }
-    pthread_mutex_lock(&reg.lock);
+        uint64_t value = unit_test_value(*this, *node, entered_name);
+        unit_tree_node *next = nullptr;
+        for (const unit_tree_edge &e : node->edges)
+            if (e.value == value)
+                next = e.child;
+        node = next;
+    }
     header_unit *recording = nullptr;
     /* a pending flag (a macro replaced by nothing before the #include):
        a recording is not a unit if its first token takes it
@@ -793,7 +934,6 @@ void preprocessor::unit_begin(inclusion &entered)
         recording->size = size;
         recording->mtime = mtime;
         recording->options = options.header_unit_key;
-        reg.buckets[bucket].append(recording);
     }
     pthread_mutex_unlock(&reg.lock);
     if (found) {

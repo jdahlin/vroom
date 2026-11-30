@@ -186,6 +186,45 @@ struct header_unit {
     owned_array<uint8_t> not_macro_seen;
 };
 
+/* ---- the decision tree (doc/PLAN-header-units.md: precompiled headers
+   as decision trees): per header file and options, a trie over the tests
+   of the variants' inputs, in the order they were read.  A node tests one
+   input, an edge is one value of it, a leaf is a variant whose every test
+   lies on the path to it.  Variants of one header read the same inputs in
+   the same order until a value parts them, so the tests they share are
+   evaluated once. */
+enum class unit_test_kind : uint8_t {
+    search,    /* the search path's first `param` directories: their hash */
+    macro,     /* a macro's definition and place, 0 when it is none */
+    file,      /* __FILE__ here: the name's hash */
+    level,     /* __INCLUDE_LEVEL__ here */
+    not_macro, /* 1 if the name is a macro (the leaf needs 0) */
+};
+
+struct unit_tree_edge {
+    uint64_t value;
+    struct unit_tree_node *child;
+};
+
+struct unit_tree_node {
+    bool has_test = false;
+    unit_test_kind kind = unit_test_kind::macro;
+    owned_buffer name; /* the macro's or name's spelling */
+    uint32_t param = 0;
+    owned_array<unit_tree_edge> edges;
+    owned_array<header_unit *> leaves;
+    /* units whose next input is not this node's test (it never happens
+       for variants of one file read alike, but is not assumed): tested in
+       full */
+    owned_array<header_unit *> partial;
+};
+
+/* the tree of one header file under one options key */
+struct unit_tree_root {
+    uint64_t device, inode, size, mtime, options;
+    unit_tree_node *node;
+};
+
 } // namespace cplusplus
 
 #endif
