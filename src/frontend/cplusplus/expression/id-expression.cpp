@@ -1459,7 +1459,7 @@ analysis_result semantic_analysis::class_member_value(SyntaxRef n,
                                    "a qualified-id naming a type is not an "
                                    "id-expression (a dependent type name "
                                    "needs typename)",
-                                   "temp.res.general");
+                                   "temp.res");
     if (x.kind != entity_kind::function && x.kind != entity_kind::variable)
         return not_supported_because(
             n, "expr.prim.id.qual",

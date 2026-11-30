@@ -1,10 +1,10 @@
 /*
  * definition-check.cpp: a template's definition checked where it is
- * written, before any instantiation ([temp.res]/6, /8).
+ * written, before any instantiation ([temp.res]/8).
  *
- * [temp.res.general]/6: "The validity of a template may be checked prior
- * to any instantiation."  /8: "The program is ill-formed, no diagnostic
- * required, if ... a hypothetical instantiation of a template immediately
+ * [temp.res]/8: "The validity of a template may be checked prior to any
+ * instantiation. ... The program is ill-formed, no diagnostic required,
+ * if ... a hypothetical instantiation of a template immediately
  * following its definition would be ill-formed due to a construct that
  * does not depend on a template parameter".  The analysis analyses a
  * template's body per specialization (instantiate, sema/instantiation.cpp),
@@ -29,7 +29,7 @@ namespace cplusplus
  * [temp.param]/8: "An id-expression naming a non-type template-parameter
  * of class type T denotes a static storage duration object of type
  * const T ...  Otherwise, a non-type template-parameter is a prvalue"
- * (with [expr.prim.id.unqual]/3 for one of reference type, an lvalue).  A
+ * (with [temp.param]/8 for one of reference type, an lvalue).  A
  * prvalue of scalar type is not modifiable ([expr.post.incr]/1,
  * [expr.pre.incr]/1, [expr.ass]/1: "All require a modifiable lvalue as
  * their left operand"), has no address ([expr.unary.op]/3: "The operand of
@@ -435,7 +435,7 @@ bool semantic_analysis::spelled_once(uint32_t name)
 }
 
 /*
- * [temp.res.general]/10: "If a name does not depend on a
+ * [temp.res]/10: "If a name does not depend on a
  * template-parameter ..., a declaration (or set of declarations) for that
  * name shall be in scope at the point where the name appears in the
  * template definition"; /2's example: T::A* a7 is a multiplication, "no
@@ -494,7 +494,7 @@ void semantic_analysis::undeclared_operands(SyntaxRef body)
                                      "a name that does not depend on a "
                                      "template-parameter is declared before "
                                      "the template definition",
-                                     "temp.res.general");
+                                     "temp.res");
         }
     }
 }
