@@ -239,7 +239,7 @@ class/class.protected.1.cpp:19	pass
 class/class.protected.1.cpp:20	pass
 class/class.protected.1.cpp:21	pass
 class/class.protected.1.cpp:22	pass
-class/class.protected.1.cpp:23	wrong
+class/class.protected.1.cpp:23	pass
 class/class.protected.1.cpp:24	pass
 class/class.protected.1.cpp:25	wrong
 class/class.protected.1.cpp:26	pass
@@ -247,7 +247,7 @@ class/class.protected.1.cpp:30	pass
 class/class.protected.1.cpp:31	pass
 class/class.protected.1.cpp:32	pass
 class/class.protected.1.cpp:33	pass
-class/class.protected.1.cpp:34	wrong
+class/class.protected.1.cpp:34	pass
 class/class.protected.1.cpp:35	pass
 class/class.protected.1.cpp:36	pass
 class/class.protected.1.cpp:37	pass
@@ -426,7 +426,7 @@ dcl/dcl.init.list.3.cpp:12	pass
 dcl/dcl.init.list.3.cpp:13	pass
 dcl/dcl.init.list.3.cpp:4	pass
 dcl/dcl.init.list.3.cpp:5	pass
-dcl/dcl.init.list.4.cpp:0	refused
+dcl/dcl.init.list.4.cpp:0	pass
 dcl/dcl.init.list.6.cpp:10	pass
 dcl/dcl.init.list.6.cpp:11	pass
 dcl/dcl.init.list.6.cpp:12	pass
@@ -848,8 +848,8 @@ over/over.match.oper.2.cpp:0	pass
 over/over.match.oper.3.cpp:12	pass
 over/over.match.oper.3.cpp:13	pass
 over/over.over.1.cpp:19	pass
-over/over.over.1.cpp:20	refused
-over/over.over.1.cpp:21	refused
+over/over.over.1.cpp:20	pass
+over/over.over.1.cpp:21	pass
 over/over.over.1.cpp:22	pass
 over/over.over.1.cpp:23	pass
 over/over.over.1.cpp:25	pass

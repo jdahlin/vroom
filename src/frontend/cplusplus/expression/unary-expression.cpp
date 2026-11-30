@@ -1069,9 +1069,8 @@ analysis_result semantic_analysis::address_of_bit_field(token_index t)
  * designating C::m."  C is the class m is declared in, whatever class the
  * nested-name-specifier names.
  */
-analysis_result
-semantic_analysis::member_pointer_constant(token_index t, entity_index e,
-                                           expression_meaning &m)
+analysis_result semantic_analysis::member_pointer_constant(
+    token_index t, entity_index e, expression_meaning &m, entity_index naming)
 {
     const entity &x = entity_table[e];
     entity_index c = x.enclosing;
@@ -1086,7 +1085,10 @@ semantic_analysis::member_pointer_constant(token_index t, entity_index e,
         return not_supported_because(
             current_declaration, "expr.unary.op",
             "a pointer to a member of an unnamed or unsuitable class");
-    if (!accessible(e))
+    /* [class.protected]/1: "When forming a pointer to member, the
+       nested-name-specifier shall denote C or a class derived from C": the
+       class the nested-name-specifier names stands for the object's */
+    if (!accessible(e, naming))
         return ill_formed_at_token(t,
                                    "a private or protected member's name can "
                                    "be used only by members and friends of "

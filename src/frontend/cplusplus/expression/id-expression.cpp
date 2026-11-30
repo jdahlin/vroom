@@ -1347,8 +1347,21 @@ analysis_result semantic_analysis::class_member_value(SyntaxRef n,
     if (contains_placeholder(x.type)) {
         VTRY(r, undeduced_use(t, e));
     }
-    if (x.nonstatic_member && n == member_pointer_operand)
-        return member_pointer_constant(t, e, m);
+    if (x.nonstatic_member && n == member_pointer_operand) {
+        entity_index naming = 0;
+        if (n.is(syntax_kind::qualified_id) && n.size() &&
+            n[0].is(syntax_kind::nested_name_specifier)) {
+            size_t uses_before = name_uses.size();
+            nominated_scope q;
+            if (nested_name_specifier(n[0], q, false) ==
+                    analysis_result::well_formed &&
+                !q.dependent && q.entity &&
+                entity_table[q.entity].kind == entity_kind::class_type)
+                naming = q.entity;
+            name_uses.resize(uses_before);
+        }
+        return member_pointer_constant(t, e, m, naming);
+    }
     if (x.nonstatic_member)
         return implicit_member_access(t, e, m);
     /* [impl.clang]: -fms-compatibility takes a dependent type name without

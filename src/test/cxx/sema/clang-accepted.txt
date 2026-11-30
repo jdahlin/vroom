@@ -74,7 +74,6 @@ CXX/class.access/class.friend/p9-cxx0x.cpp:96 -std=gnu++17
 CXX/class.access/class.protected/p1.cpp:155 -std=gnu++17
 CXX/class.access/class.protected/p1.cpp:190 -std=gnu++17
 CXX/class.access/class.protected/p1.cpp:194 -std=gnu++17
-CXX/class.access/class.protected/p1.cpp:448 -std=gnu++17
 CXX/class.access/p4.cpp:420 -std=c++11
 CXX/class.access/p4.cpp:420 -std=c++98
 CXX/class.access/p4.cpp:420 -std=gnu++17

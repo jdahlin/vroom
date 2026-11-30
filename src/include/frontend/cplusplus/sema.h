@@ -9152,7 +9152,8 @@ class semantic_analysis
     /* [expr.unary.op]/3.1: &C::m, of the non-static member e named at t */
     analysis_result address_of_bit_field(token_index t);
     analysis_result member_pointer_constant(token_index t, entity_index e,
-                                            expression_meaning &m);
+                                            expression_meaning &m,
+                                            entity_index naming = 0);
     /* [expr.call]: the call of the function f (whose type is function_type;
        a member function's object's address object, member the function)
        with the arguments, those analysed so far in early: m */
