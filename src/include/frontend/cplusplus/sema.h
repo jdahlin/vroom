@@ -2858,6 +2858,13 @@ class semantic_analysis
     void type_parameter_names(SyntaxRef head,
                               owned_array<uint32_t> &names) const;
     bool unparsed_template_checks(SyntaxRef n);
+    void value_parameter_names(uint32_t first_parameter, uint32_t count,
+                               owned_array<uint32_t> &value_parameters) const;
+    bool spelled_once(uint32_t name);
+    void undeclared_operands(SyntaxRef body);
+    void class_template_definition_checks(SyntaxRef n, SyntaxRef specifier,
+                                          uint32_t name, entity_index outer,
+                                          uint32_t first, uint32_t count);
     void
     dependent_function_parameters(SyntaxRef declarator, SyntaxRef body,
                                   const owned_array<uint32_t> &type_parameters,

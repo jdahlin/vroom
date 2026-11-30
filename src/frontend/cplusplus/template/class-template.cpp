@@ -135,6 +135,10 @@ semantic_analysis::class_template_definition(SyntaxRef n, SyntaxRef specifier)
     entity_index scope = 0;
     VTRY_SET(r, template_parameter_scope(n, parameters, outer, name, index,
                                          scope, first));
+    /* [temp.res]/6: the members' constructs that depend on no template
+       parameter, checked here */
+    class_template_definition_checks(n, specifier, name, outer, first,
+                                     static_cast<uint32_t>(parameters.size()));
     /* the definition of a class template declared before
        (class_template_declaration): its record, defined now */
     /* [enum.udecl]/1: "The elaborated-enum-specifier shall not name a

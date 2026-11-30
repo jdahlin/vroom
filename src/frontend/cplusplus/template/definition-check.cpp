@@ -418,6 +418,149 @@ void semantic_analysis::dependent_template_name_without_template(
 }
 
 /*
+ * Whether the translation unit spells the identifier name once: no
+ * declaration anywhere can declare it ([basic.lookup]/1: a name is found
+ * only by a declaration of it).
+ */
+bool semantic_analysis::spelled_once(uint32_t name)
+{
+    uint32_t seen = 0;
+    for (size_t i = 1; i < tokens.made() && seen < 2; i++) {
+        token_index t{static_cast<uint32_t>(i)};
+        if (tokens[t].kind == token_kind::identifier &&
+            tokens.identifier(t) == name)
+            seen++;
+    }
+    return seen == 1;
+}
+
+/*
+ * [temp.res.general]/10: "If a name does not depend on a
+ * template-parameter ..., a declaration (or set of declarations) for that
+ * name shall be in scope at the point where the name appears in the
+ * template definition"; /2's example: T::A* a7 is a multiplication, "no
+ * visible declaration of a7".  [impl.clang] clang reports "use of
+ * undeclared identifier" there (with -fms-compatibility it looks into a
+ * dependent base at the instantiation instead).  The rule takes the
+ * operands of the binary operators that are an identifier no declaration
+ * of the translation unit has (spelled_once), not a call's (argument-
+ * dependent lookup, [temp.dep.candidate]), a member's or a qualified
+ * name's, and none reserved to the implementation (_x: a builtin's).
+ */
+void semantic_analysis::undeclared_operands(SyntaxRef body)
+{
+    auto is = [&](token_index t, preprocessing_op_or_punc op) {
+        return SyntaxElement::from_token(t).is(op);
+    };
+    owned_array<SyntaxRef> work;
+    work.append(body);
+    while (!work.empty()) {
+        SyntaxRef n = work.back();
+        work.resize(work.size() - 1);
+        bool binary = n.is(
+            syntax_kind::multiplicative_expression,
+            syntax_kind::additive_expression, syntax_kind::shift_expression,
+            syntax_kind::relational_expression,
+            syntax_kind::equality_expression, syntax_kind::and_expression,
+            syntax_kind::exclusive_or_expression,
+            syntax_kind::inclusive_or_expression,
+            syntax_kind::logical_and_expression,
+            syntax_kind::logical_or_expression);
+        for (uint32_t i = n.size(); i > 0; i--) {
+            SyntaxElement c = n[i - 1];
+            if (!c.is_token()) {
+                work.append(c);
+                continue;
+            }
+            token_index t = c.token();
+            if (!binary || tokens[t].kind != token_kind::identifier ||
+                t <= body.first_token() || t + 1 >= body.end_token())
+                continue;
+            if (is(t - 1, preprocessing_op_or_punc::DOT) ||
+                is(t - 1, preprocessing_op_or_punc::ARROW) ||
+                is(t - 1, preprocessing_op_or_punc::COLON_COLON) ||
+                is(t - 1, preprocessing_op_or_punc::TILDE) ||
+                is(t + 1, preprocessing_op_or_punc::COLON_COLON) ||
+                is(t + 1, preprocessing_op_or_punc::LEFT_PARENTHESIS) ||
+                is(t + 1, preprocessing_op_or_punc::LESS))
+                continue;
+            size_t length = 0;
+            const char *spelling = tokens.pp.identifier_spelling(
+                tokens.identifier(t) - 1, &length);
+            if (!length || spelling[0] == '_' ||
+                !spelled_once(tokens.identifier(t)))
+                continue;
+            (void)recovered_error_at(t,
+                                     "a name that does not depend on a "
+                                     "template-parameter is declared before "
+                                     "the template definition",
+                                     "temp.res.general");
+        }
+    }
+}
+
+/*
+ * The checks of a class template's definition (n its template-declaration,
+ * specifier its class-specifier, name its name, outer its scope, its
+ * parameters first .. + count of template_parameter_entities), over its
+ * member-specification: the member functions' bodies by the rules of a
+ * function template's, a member's type by the rules below.  A class with
+ * a base has members the rules do not know of ([temp.local]/9: a
+ * non-dependent base's members hide the template-parameters' names), so
+ * the rules that need to know every name of the class leave it out.
+ */
+void semantic_analysis::class_template_definition_checks(
+    SyntaxRef n, SyntaxRef specifier, uint32_t name, entity_index outer,
+    uint32_t first, uint32_t count)
+{
+    if (instantiation_depth || substituting ||
+        !specifier.is(syntax_kind::class_specifier) || !specifier.size() ||
+        !n.is(syntax_kind::template_declaration) || !n.size())
+        return;
+    SyntaxRef head = specifier[0];
+    SyntaxRef base_clause;
+    for (SyntaxElement c : head.elements())
+        if (c.is(syntax_kind::base_clause))
+            base_clause = c;
+    bool bases = static_cast<bool>(base_clause);
+    owned_array<uint32_t> type_parameters, value_parameters;
+    type_parameter_names(n[0], type_parameters);
+    value_parameter_names(first, count, value_parameters);
+    bool ms = tokens.files.behavior.microsoft_compatibility;
+    auto members = specifier.class_specifier().member_specification();
+    if (!members)
+        return;
+    for (SyntaxElement m : members.elements()) {
+        if (m.is(syntax_kind::function_definition)) {
+            SyntaxRef f = m;
+            SyntaxRef declarator, body;
+            for (SyntaxElement c : f.elements())
+                if (c.is(syntax_kind::function_body))
+                    body = c;
+                else if (!declarator && c.is(syntax_kind::ptr_declarator,
+                                             syntax_kind::noptr_declarator,
+                                             syntax_kind::declarator))
+                    declarator = c;
+            if (!body)
+                continue;
+            if (!bases && !value_parameters.empty())
+                nontype_parameter_value_uses(body, value_parameters);
+            if (!bases) {
+                owned_array<uint32_t> objects;
+                if (declarator)
+                    dependent_function_parameters(declarator, body,
+                                                  type_parameters, objects);
+                if (!objects.empty() || !type_parameters.empty())
+                    dependent_template_name_without_template(body, objects,
+                                                             type_parameters);
+            }
+            if (!(ms && bases))
+                undeclared_operands(body);
+        }
+    }
+}
+
+/*
  * The names of a template-head's type parameters that are no packs
  * (class T, typename U), from its syntax.
  */
@@ -482,6 +625,34 @@ bool semantic_analysis::unparsed_template_checks(SyntaxRef n)
 }
 
 /*
+ * The names of the non-type template-parameters first .. + count of
+ * template_parameter_entities whose type is scalar and names no other
+ * parameter (int i, X* p; not T t or auto a), packs left out.
+ */
+void semantic_analysis::value_parameter_names(
+    uint32_t first_parameter, uint32_t count,
+    owned_array<uint32_t> &value_parameters) const
+{
+    for (uint32_t i = 0; i < count; i++) {
+        if (template_parameter_is_pack(first_parameter + i))
+            continue;
+        entity_index p = template_parameter_entities[first_parameter + i];
+        if (!p || entity_table[p].kind != entity_kind::none)
+            continue;
+        switch (type_table[entity_table[p].type.unqualified()].kind) {
+        case type_kind::fundamental:
+        case type_kind::pointer:
+        case type_kind::enumeration:
+        case type_kind::pointer_to_member:
+            value_parameters.append(entity_table[p].name);
+            break;
+        default:
+            break;
+        }
+    }
+}
+
+/*
  * The checks of one template's definition: a function template's at
  * namespace scope (n its template-declaration, its declarator and
  * function-body), its parameters first_parameter .. + count of
@@ -501,23 +672,7 @@ void semantic_analysis::definition_checks(SyntaxRef n, SyntaxRef declarator,
     owned_array<uint32_t> type_parameters;
     if (n.is(syntax_kind::template_declaration) && n.size())
         type_parameter_names(n[0], type_parameters);
-    for (uint32_t i = 0; i < count; i++) {
-        if (template_parameter_is_pack(first_parameter + i))
-            continue;
-        entity_index p = template_parameter_entities[first_parameter + i];
-        if (!p || entity_table[p].kind != entity_kind::none)
-            continue;
-        switch (type_table[entity_table[p].type.unqualified()].kind) {
-        case type_kind::fundamental:
-        case type_kind::pointer:
-        case type_kind::enumeration:
-        case type_kind::pointer_to_member:
-            value_parameters.append(entity_table[p].name);
-            break;
-        default:
-            break;
-        }
-    }
+    value_parameter_names(first_parameter, count, value_parameters);
     if (!value_parameters.empty())
         nontype_parameter_value_uses(body, value_parameters);
     owned_array<uint32_t> objects;
@@ -525,6 +680,7 @@ void semantic_analysis::definition_checks(SyntaxRef n, SyntaxRef declarator,
     if (!objects.empty() || !type_parameters.empty())
         dependent_template_name_without_template(body, objects,
                                                  type_parameters);
+    undeclared_operands(body);
 }
 
 } // namespace cplusplus

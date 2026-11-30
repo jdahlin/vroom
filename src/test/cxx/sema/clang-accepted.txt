@@ -3433,7 +3433,6 @@ SemaCXX/pass-object-size.cpp:88 -std=c++11
 SemaCXX/placement-new-matrix.cpp:5 -std=c++11
 SemaCXX/pr25181-crash-on-invalid.cpp:4 -std=c++11
 SemaCXX/pr36536.cpp:17 -std=c++11
-SemaCXX/pr48848.cpp:2 -std=c++17 -DSHOW_MS -Wno-unused-value -fms-compatibility
 SemaCXX/pseudo-destructors.cpp:129 -std=c++11
 SemaCXX/pseudo-destructors.cpp:134 -std=c++11
 SemaCXX/pseudo-destructors.cpp:142 -std=c++11
