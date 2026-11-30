@@ -127,20 +127,22 @@ big:
 static int recipe_fixdep_run(void *ctx, const char *dep, const char *target,
                              const char *cmd, const char *cmdfile, int errfd)
 {
-    return fixdep_run((static_cast<vccd::RecipeContext *>(ctx))->request->cwd,
-                      dep, target, cmd, cmdfile, errfd);
+    return utils::fixdep_run(
+        (static_cast<vccd::RecipeContext *>(ctx))->request->cwd, dep, target,
+        cmd, cmdfile, errfd);
 }
 
 /* argv: sh -c SCRIPT or sh -ec SCRIPT (make's .SHELLFLAGS); anything else is the shell's */
 VPRIV int recipe_run(const struct vccd::Request *r)
 {
     vccd::RecipeContext ctx = {r};
-    shell_callbacks ops = {&ctx, vccd::recipe_is_tool, vccd::recipe_tool_run,
-                           vccd::recipe_fixdep_run};
+    utils::Callbacks ops = {&ctx, vccd::recipe_is_tool, vccd::recipe_tool_run,
+                            vccd::recipe_fixdep_run};
 
     if (r->argc != 3 || (strcmp(r->argv[1], "-c") && strcmp(r->argv[1], "-ec")))
         return SHELL_DECLINE;
-    return shell_run(r->cwd, r->argv[2], r->argv[1][1] == 'e', r->fds, &ops);
+    return utils::shell_run(r->cwd, r->argv[2], r->argv[1][1] == 'e', r->fds,
+                            &ops);
 }
 
 } // namespace vccd

@@ -28,23 +28,26 @@
 #include "common/buffer.h"
 #include "common/span.h"
 
+namespace utils
+{
+
 /* ---------------- output buffer ---------------- */
 
 /* ---------------- fixdep's hash sets (per job) ---------------- */
 
-struct fixdep_item {
-    fixdep_item *next;
+struct Item {
+    utils::Item *next;
     unsigned int len, hash;
 };
 
-static inline char *fixdep_item_name(fixdep_item *p)
+static inline char *item_name(utils::Item *p)
 {
     return reinterpret_cast<char *>(p + 1);
 }
 
 #define FIXDEP_HASH_SIZE 256
 
-static unsigned int fixdep_string_hash(const char *str, unsigned int sz)
+static unsigned int string_hash(const char *str, unsigned int sz)
 {
     unsigned int hash = 2166136261U;
 
@@ -54,20 +57,20 @@ static unsigned int fixdep_string_hash(const char *str, unsigned int sz)
 }
 
 /* true if name was there; otherwise added */
-static bool fixdep_table_contains(const char *name, unsigned int len,
-                                  fixdep_item *tab[])
+static bool table_contains(const char *name, unsigned int len,
+                           utils::Item *tab[])
 {
-    unsigned int hash = fixdep_string_hash(name, len);
-    fixdep_item *a;
+    unsigned int hash = utils::string_hash(name, len);
+    utils::Item *a;
 
     for (a = tab[hash % FIXDEP_HASH_SIZE]; a; a = a->next)
         if (a->hash == hash && a->len == len &&
-            !memcmp(fixdep_item_name(a), name, len))
+            !memcmp(utils::item_name(a), name, len))
             return true;
-    a = static_cast<fixdep_item *>(malloc(sizeof(*a) + len));
+    a = static_cast<utils::Item *>(malloc(sizeof(*a) + len));
     if (!a)
         abort();
-    memcpy(fixdep_item_name(a), name, len);
+    memcpy(utils::item_name(a), name, len);
     a->len = len;
     a->hash = hash;
     a->next = tab[hash % FIXDEP_HASH_SIZE];
@@ -75,10 +78,10 @@ static bool fixdep_table_contains(const char *name, unsigned int len,
     return false;
 }
 
-static void fixdep_table_free(fixdep_item *tab[])
+static void table_free(utils::Item *tab[])
 {
     for (int i = 0; i < FIXDEP_HASH_SIZE; i++)
-        for (fixdep_item *a = tab[i], *n; a; a = n) {
+        for (utils::Item *a = tab[i], *n; a; a = n) {
             n = a->next;
             free(a);
         }
@@ -86,7 +89,7 @@ static void fixdep_table_free(fixdep_item *tab[])
 
 /* ---------------- CONFIG_ names per file, cached ---------------- */
 
-static int fixdep_string_ends_with(const char *s, size_t slen, const char *sub)
+static int string_ends_with(const char *s, size_t slen, const char *sub)
 {
     size_t sublen = strlen(sub);
 
@@ -97,9 +100,9 @@ static int fixdep_string_ends_with(const char *s, size_t slen, const char *sub)
  * fixdep's parse_config_file on NUL-terminated text: the names in order of
  * first occurrence, deduplicated within the file, as "NAME\n" lines.
  */
-static char *fixdep_configs_scan(const char *text)
+static char *configs_scan(const char *text)
 {
-    fixdep_item *seen[FIXDEP_HASH_SIZE] = {nullptr};
+    utils::Item *seen[FIXDEP_HASH_SIZE] = {nullptr};
     vbuffer b = {nullptr};
     const char *p = text, *q, *r;
 
@@ -113,30 +116,30 @@ static char *fixdep_configs_scan(const char *text)
         q = p;
         while (isalnum(static_cast<unsigned char>(*q)) || *q == '_')
             q++;
-        r = fixdep_string_ends_with(p, static_cast<size_t>(q - p), "_MODULE")
+        r = utils::string_ends_with(p, static_cast<size_t>(q - p), "_MODULE")
                 ? q - 7
                 : q;
         if (r > p &&
-            !fixdep_table_contains(p, static_cast<unsigned int>(r - p), seen)) {
+            !utils::table_contains(p, static_cast<unsigned int>(r - p), seen)) {
             vbuffer_append(&b, p, static_cast<size_t>(r - p));
             vbuffer_append(&b, "\n", 1);
         }
         p = q;
     }
     vbuffer_append(&b, "", 1);
-    fixdep_table_free(seen);
+    utils::table_free(seen);
     return b.p;
 }
 
 /* f's names, computed once per file (the cache entry is immortal); a racing thread may scan too */
-static const char *fixdep_file_configs(const lex::File *f)
+static const char *file_configs(const lex::File *f)
 {
     lex::File *w = VUNCONST(lex::File *, f);
     char *names = __atomic_load_n(&w->fixdep, __ATOMIC_ACQUIRE), *exp = nullptr;
 
     if (names)
         return names;
-    names = fixdep_configs_scan(f->src);
+    names = utils::configs_scan(f->src);
     if (!__atomic_compare_exchange_n(&w->fixdep, &exp, names, false,
                                      __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
         free(names);
@@ -147,26 +150,26 @@ static const char *fixdep_file_configs(const lex::File *f)
 
 /* ---------------- fixdep's fixdep_depfile_parse ---------------- */
 
-static int fixdep_file_is_ignored(const char *s, size_t len)
+static int file_is_ignored(const char *s, size_t len)
 {
-    return fixdep_string_ends_with(s, len, "include/generated/autoconf.h");
+    return utils::string_ends_with(s, len, "include/generated/autoconf.h");
 }
 
-static int fixdep_file_is_unparsed(const char *s, size_t len)
+static int file_is_unparsed(const char *s, size_t len)
 {
-    return fixdep_string_ends_with(s, len, ".rlib") ||
-           fixdep_string_ends_with(s, len, ".rmeta") ||
-           fixdep_string_ends_with(s, len, ".so");
+    return utils::string_ends_with(s, len, ".rlib") ||
+           utils::string_ends_with(s, len, ".rmeta") ||
+           utils::string_ends_with(s, len, ".so");
 }
 
-struct fixdep_job {
+struct Job {
     const char *cwd;
     vbuffer *output;
-    fixdep_item **configs;
+    utils::Item **configs;
     char error_message[512];
 };
 
-static int fixdep_file_use(fixdep_job *j, const char *path)
+static int file_use(utils::Job *j, const char *path)
 {
     char abs[4096];
     const lex::File *f;
@@ -183,10 +186,10 @@ static int fixdep_file_use(fixdep_job *j, const char *path)
                  strerror(ENOENT));
         return -1;
     }
-    for (names = fixdep_file_configs(f); *names;) {
+    for (names = utils::file_configs(f); *names;) {
         const char *e = strchr(names, '\n');
 
-        if (!fixdep_table_contains(names, static_cast<unsigned int>(e - names),
+        if (!utils::table_contains(names, static_cast<unsigned int>(e - names),
                                    j->configs)) {
             vbuffer_string_append(j->output, "    $(wildcard include/config/");
             vbuffer_append(j->output, names, static_cast<size_t>(e - names));
@@ -197,9 +200,9 @@ static int fixdep_file_use(fixdep_job *j, const char *path)
     return 0;
 }
 
-static int fixdep_depfile_parse(fixdep_job *j, char *p, const char *target)
+static int depfile_parse(utils::Job *j, char *p, const char *target)
 {
-    fixdep_item *files[FIXDEP_HASH_SIZE] = {nullptr};
+    utils::Item *files[FIXDEP_HASH_SIZE] = {nullptr};
     bool saw_any_target = false, is_target = true, is_source = false,
          need_parse;
     char *q, saved_c;
@@ -271,8 +274,8 @@ static int fixdep_depfile_parse(fixdep_job *j, char *p, const char *target)
                 vbuffer_string_append(j->output, " := \\\n");
                 need_parse = true;
             }
-        } else if (!fixdep_file_is_ignored(p, static_cast<size_t>(q - p)) &&
-                   !fixdep_table_contains(p, static_cast<unsigned int>(q - p),
+        } else if (!utils::file_is_ignored(p, static_cast<size_t>(q - p)) &&
+                   !utils::table_contains(p, static_cast<unsigned int>(q - p),
                                           files)) {
             vbuffer_string_append(j->output, "  ");
             vbuffer_string_append(j->output, p);
@@ -280,13 +283,13 @@ static int fixdep_depfile_parse(fixdep_job *j, char *p, const char *target)
             need_parse = true;
         }
         if (need_parse &&
-            !fixdep_file_is_unparsed(p, static_cast<size_t>(q - p)))
-            rc = fixdep_file_use(j, p);
+            !utils::file_is_unparsed(p, static_cast<size_t>(q - p)))
+            rc = utils::file_use(j, p);
         is_source = false;
         *q = saved_c;
         p = q;
     }
-    fixdep_table_free(files);
+    utils::table_free(files);
     if (rc)
         return rc;
     if (!saw_any_target) {
@@ -306,8 +309,7 @@ static int fixdep_depfile_parse(fixdep_job *j, char *p, const char *target)
 
 /* ---------------- entry ---------------- */
 
-static char *fixdep_file_read(const char *cwd, const char *path, char *abs,
-                              size_t cap)
+static char *file_read(const char *cwd, const char *path, char *abs, size_t cap)
 {
     struct stat st;
     char *buf;
@@ -339,12 +341,12 @@ int fixdep_run(const char *cwd, const char *depfile, const char *target,
                const char *cmdline, const char *cmdfile, int errfd)
 {
     char dabs[4096], oabs[4096];
-    fixdep_item *configs[FIXDEP_HASH_SIZE] = {nullptr};
+    utils::Item *configs[FIXDEP_HASH_SIZE] = {nullptr};
     vbuffer o = {nullptr};
-    fixdep_job j = {.cwd = cwd, .output = &o, .configs = configs};
+    utils::Job j = {.cwd = cwd, .output = &o, .configs = configs};
 
     vintern_init(); /* the token cache interns; vsh may run fixdep before any compile */
-    char *d = fixdep_file_read(cwd, depfile, dabs, sizeof(dabs));
+    char *d = utils::file_read(cwd, depfile, dabs, sizeof(dabs));
     int fd, rc;
 
     if (!d) {
@@ -357,9 +359,9 @@ int fixdep_run(const char *cwd, const char *depfile, const char *target,
     vbuffer_string_append(&o, " := ");
     vbuffer_string_append(&o, cmdline);
     vbuffer_string_append(&o, "\n\n");
-    rc = fixdep_depfile_parse(&j, d, target);
+    rc = utils::depfile_parse(&j, d, target);
     free(d);
-    fixdep_table_free(configs);
+    utils::table_free(configs);
     if (rc) {
         dprintf(errfd, "%s", j.error_message);
         free(o.p);
@@ -381,3 +383,5 @@ int fixdep_run(const char *cwd, const char *depfile, const char *target,
     unlink(dabs); /* rm -f $(depfile) */
     return 0;
 }
+
+} // namespace utils

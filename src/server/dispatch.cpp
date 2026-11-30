@@ -73,7 +73,7 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
         /* the archiver: thin archives written here (ar.c), never llvm-ar */
         *kind = "ar";
         atomic_fetch_add(&vccd::archive_count, 1);
-        return ar_run(r->cwd, r->argc, r->argv, r->fds[1], r->fds[2]);
+        return utils::run(r->cwd, r->argc, r->argv, r->fds[1], r->fds[2]);
     }
     if (!strcmp(r->tool, "vcc-nm") || !strcmp(r->tool, "vcc-objcopy")) {
         /* ld/objcopy.cpp in this thread: the build's nm and objcopy, not llvm's */

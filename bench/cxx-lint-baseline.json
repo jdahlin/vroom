@@ -489,18 +489,12 @@
   "src/include/port/x86native-data.inc": 5,
   "src/include/port/x86native.h": 7,
   "src/include/protocol.h": 2,
-  "src/include/utils/ar.h": 1,
-  "src/include/utils/fixdep.h": 1,
-  "src/include/utils/shell.h": 1,
   "src/port/crc32c.cpp": 7,
   "src/port/darwin/pmc.cpp": 2,
   "src/port/job-regions.cpp": 3,
   "src/port/reserve.cpp": 12,
   "src/port/stack-guard.cpp": 2,
-  "src/port/task.cpp": 26,
-  "src/utils/ar.cpp": 43,
-  "src/utils/fixdep.cpp": 13,
-  "src/utils/shell.cpp": 16
+  "src/port/task.cpp": 26
  },
  "custom-module-namespace-type": {
   "src/arch/a64/as/enc.cpp": 9,
@@ -626,13 +620,9 @@
   "src/include/port/task.h": 3,
   "src/include/port/x86native.h": 1,
   "src/include/protocol.h": 1,
-  "src/include/utils/shell.h": 1,
   "src/port/job-regions.cpp": 1,
   "src/port/reserve.cpp": 2,
-  "src/port/task.cpp": 3,
-  "src/utils/ar.cpp": 9,
-  "src/utils/fixdep.cpp": 2,
-  "src/utils/shell.cpp": 6
+  "src/port/task.cpp": 3
  },
  "modernize-use-nullptr": {
   "src/frontend/cplusplus/abi/itanium/layout.cpp": 1,
@@ -974,7 +964,6 @@
   "src/include/port/task.h": 4,
   "src/include/port/x86native.h": 1,
   "src/include/protocol.h": 1,
-  "src/include/utils/shell.h": 1,
   "src/ld/elf-definitions.h": 5,
   "src/ld/ld-internal.h": 3,
   "src/ld/objcopy.cpp": 12,
@@ -991,9 +980,6 @@
   "src/port/task.cpp": 3,
   "src/server/cxx-prefix-worker.cpp": 6,
   "src/server/host-programs.cpp": 1,
-  "src/utils/ar.cpp": 9,
-  "src/utils/fixdep.cpp": 2,
-  "src/utils/shell.cpp": 4,
   "src/vir/loops.cpp": 1,
   "src/vir/register-allocation.cpp": 1
  }

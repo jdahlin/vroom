@@ -124,7 +124,7 @@ VPRIV int compile_fixdep_after(const struct vccd::Request *r, int status)
                                     "VCC_FIXDEP_D");
         return 2;
     }
-    return fixdep_run(r->cwd, d, t, c, o, r->fds[2]);
+    return utils::fixdep_run(r->cwd, d, t, c, o, r->fds[2]);
 }
 
 } // namespace vccd

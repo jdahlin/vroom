@@ -26,18 +26,22 @@
 
 #define SHELL_DECLINE (-1)
 
-struct shell_callbacks {
-	void *ctx;
-	bool (*is_tool)(void *ctx, const char *argv0);
-	/* argv and assign are NULL-terminated; fds are the tool's 0, 1, 2 */
-	int (*run_tool)(void *ctx, char **argv, char **assign, const int fds[3]);
-	/* kbuild's fixdep, writing cmdfile (and removing dep, as the recipe does next) */
-	int (*fixdep)(void *ctx, const char *dep, const char *target, const char *cmd,
-		      const char *cmdfile, int errfd);
+namespace utils
+{
+
+struct Callbacks {
+    void *ctx;
+    bool (*is_tool)(void *ctx, const char *argv0);
+    /* argv and assign are NULL-terminated; fds are the tool's 0, 1, 2 */
+    int (*run_tool)(void *ctx, char **argv, char **assign, const int fds[3]);
+    /* kbuild's fixdep, writing cmdfile (and removing dep, as the recipe does next) */
+    int (*fixdep)(void *ctx, const char *dep, const char *target,
+                  const char *cmd, const char *cmdfile, int errfd);
 };
 
 /* errexit: started as sh -ec */
-int shell_run(const char *cwd, const char *script, bool errexit, const int fds[3],
-	    const struct shell_callbacks *ops);
+int shell_run(const char *cwd, const char *script, bool errexit,
+              const int fds[3], const struct utils::Callbacks *ops);
 
+} // namespace utils
 #endif
