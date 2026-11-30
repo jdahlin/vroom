@@ -3392,12 +3392,20 @@ analysis_result semantic_analysis::designated_elements(
                         list, designations.pool[item.chain_first], target,
                         members, bound, bound_known, first, last, through));
             if (is_union && active_set && first != active)
-                /* another member than the one given: clang's "initializer
+            /* [dcl.init.aggr]/19: "When a union is initialized with an
+                   initializer list, there shall not be more than one
+                   explicitly initialized element" (clang: "initializer
                    partially overrides prior initialization of this
-                   subobject" error, not modelled */
+                   subobject") */
+            {
+                VTRY_SET(
+                    r, extension_used(diagnostic_id::sema_initializer_overrides,
+                                      list.first_token()));
+                /* (as a warning: the override is not modelled) */
                 return not_supported_because(
                     list, "dcl.init.aggr",
                     "a designator overriding another union member");
+            }
         } else {
             if (after_nested)
                 return not_supported_because(

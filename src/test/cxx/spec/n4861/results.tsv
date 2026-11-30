@@ -390,7 +390,7 @@ dcl/dcl.init.3.cpp:23	pass
 dcl/dcl.init.aggr.1.cpp:0	pass
 dcl/dcl.init.aggr.10.cpp:0	pass
 dcl/dcl.init.aggr.12.cpp:0	pass
-dcl/dcl.init.aggr.13.cpp:11	refused
+dcl/dcl.init.aggr.13.cpp:11	pass
 dcl/dcl.init.aggr.13.cpp:7	pass
 dcl/dcl.init.aggr.13.cpp:8	pass
 dcl/dcl.init.aggr.13.cpp:9	pass
