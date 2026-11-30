@@ -532,6 +532,12 @@ analysis_result semantic_analysis::validate_template_parameters(
                template parameter unless that template parameter can be
                deduced": a partial specialization's are all deduced
                ([temp.class.spec]/8.3 aside) */
+            if (packs && i + 1 != parameters.size() && !pack_anywhere)
+                return ill_formed(p,
+                                  "a template parameter pack of a primary "
+                                  "class, variable or alias template shall be "
+                                  "the last template-parameter",
+                                  "temp.param");
             if (!packs || (i + 1 != parameters.size() && !pack_anywhere) ||
                 x.has_default)
                 return not_supported_because(
@@ -739,6 +745,15 @@ analysis_result semantic_analysis::declare_template_parameters(
                                           "a type shall not be defined in a "
                                           "template-parameter",
                                           "dcl.type");
+            /* [temp.param]/9: "A non-type template-parameter cannot be
+               declared to have type cv void." */
+            if (type_table[type.unqualified()].kind == type_kind::fundamental &&
+                type_table[type.unqualified()].fundamental ==
+                    fundamental_type::void_)
+                return ill_formed(node,
+                                  "a non-type template-parameter cannot be "
+                                  "declared to have type cv void",
+                                  "temp.param");
             /* [temp.param]/6: before C++20 no non-type template-parameter
                has a class type */
             if (type_table[type.unqualified()].kind == type_kind::class_type &&
@@ -1989,8 +2004,11 @@ semantic_analysis::merge_template_defaults(SyntaxRef n, uint32_t old_first,
             continue;
         if (template_parameter_has_default(
                 template_parameter_nodes[new_first + i]))
-            return not_supported_because(
-                n, "temp.param", "a default template argument given twice");
+            return ill_formed(
+                n,
+                "a template-parameter shall not be given default "
+                "template-arguments by two different declarations",
+                "temp.param");
         template_parameter_nodes[new_first + i] = before;
         template_parameter_default_names[new_first + i] =
             template_parameter_default_names[old_first + i];

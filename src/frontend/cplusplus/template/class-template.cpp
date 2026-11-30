@@ -278,8 +278,11 @@ analysis_result semantic_analysis::redeclared_template_defaults(
             continue;
         if (template_parameter_has_default(
                 template_parameter_nodes[d.first_parameter + i]))
-            return not_supported_because(
-                n, "temp.param", "a default template argument given twice");
+            return ill_formed(
+                n,
+                "a template-parameter shall not be given default "
+                "template-arguments by two different declarations",
+                "temp.param");
         any = true;
     }
     if (!any)
