@@ -186,7 +186,19 @@ Compile edges become vcc jobs, links vlink, archives and known tools inline;
 the shell mode for recipe lines.  A refused TU stops the build.
 **Validation:** Stockfish built by vbuild: `bench` node count equals the
 clang build's; Skia's tests pass; both report the time and peak-memory
-numbers of the first gate.  **Status:** not started.
+numbers of the first gate.  **Status:** compiles in-process 2026-11-30:
+vbuild links the compiler's objects (as vpp does) and runs a compile edge
+(a clang/gcc/vcc command with `-c`, `-S` or `-E`, after CMake's `cd DIR &&`)
+as `driver_job_run` on a thread with a 16 MB stack, its diagnostics
+captured and printed with the edge as ninja prints a command's output;
+`clang++` adds `-x c++`.  A refused TU fails the edge and stops the build.
+`-d spawn` runs compiles as subprocesses again.  Stockfish: 22 of 23 TUs
+compile in-process, objects byte-identical to `vpp -c` as subprocesses;
+`nnue/network.cpp` is refused by the C++ front end (a member named in
+`decltype` inside a local class of a member function, [expr.prim.id]/3),
+the same as with vpp alone, so the build stops there.  Not yet: links and
+archives in-process (Stockfish's link is clang++ against libc++), the
+node-count check (needs the last TU), Skia.
 
 ### B4: the scheduler
 Cost and memory admission, critical path, locality; the memory report every
@@ -217,6 +229,13 @@ standard library, apart from the `vcc` target until B3 links it to the
 compiler): `manifest.cpp` the reader, `build.cpp` the log, classification
 and executor, `main.cpp` ninja's command line.  `-d report=FILE` writes
 each edge's kind, wall and CPU time and peak RSS (`wait4`).
+
+**B3 first numbers (Stockfish, `-j 6`, cold, -k 0; vcc's runs leave out
+network.cpp and the link):** in-process vcc 1.30 s wall, vbuild's peak
+1.2 GB (six compiles at once); `vpp -c` as subprocesses 1.27 s; ninja +
+clang (all 23 TUs and the link) 2.96 s.  In-process alone wins nothing yet,
+as expected: process start is not where the time goes; what it gives is
+the place where B5 shares header units between the jobs.
 
 ## Measuring what TUs share: `bench/build/tu-overlap.py`
 

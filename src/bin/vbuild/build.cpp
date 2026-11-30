@@ -12,6 +12,8 @@
 // of expected durations (the log's, else 1) from the edge to a target.
 #include "vbuild.h"
 
+#include "driver/driver.h"
+
 #include <algorithm>
 #include <cerrno>
 #include <condition_variable>
@@ -25,6 +27,7 @@
 #include <thread>
 
 #include <fcntl.h>
+#include <pthread.h>
 #include <spawn.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
@@ -287,6 +290,52 @@ EdgeKind Edge::kind() const
     return classify_words(*real[0]);
 }
 
+// The argv and directory of a compile edge run in-process: its one real
+// command, after CMake's `cd DIR &&` and `:`.  False when it is not one.
+static bool compile_argv(const Edge *e, std::vector<std::string> *argv,
+                         std::string *cwd)
+{
+    bool simple = false;
+    std::vector<std::vector<std::string>> cmds =
+        split_commands(e->command(), &simple);
+    if (!simple)
+        return false;
+    const std::vector<std::string> *real = nullptr;
+    cwd->clear();
+    for (const auto &c : cmds) {
+        if (c.empty() || (c.size() == 1 && c[0] == ":"))
+            continue;
+        if (c.size() == 2 && c[0] == "cd") {
+            if (real)
+                return false;
+            *cwd = c[1];
+            continue;
+        }
+        if (real)
+            return false;
+        real = &c;
+    }
+    if (!real || real->empty())
+        return false;
+    size_t first = 0;
+    while (first < real->size() && (tool_name((*real)[first]) == "ccache" ||
+                                    tool_name((*real)[first]) == "sccache"))
+        first++;
+    if (first >= real->size() || !is_driver(tool_name((*real)[first])))
+        return false;
+    argv->assign(real->begin() + first, real->end());
+    // clang++ compiles a .c file as C++; the driver ignores argv[0]
+    std::string t = tool_name((*argv)[0]);
+    if (t.size() > 2 && t.compare(t.size() - 2, 2, "++") == 0) {
+        bool has_x = false;
+        for (const std::string &a : *argv)
+            has_x = has_x || a == "-x" || a.rfind("-x", 0) == 0;
+        if (!has_x)
+            argv->insert(argv->begin() + 1, {"-x", "c++"});
+    }
+    return true;
+}
+
 // ---- build log -------------------------------------------------------------
 
 bool BuildLog::load(const std::string &dir, std::string *err)
@@ -435,11 +484,108 @@ struct Finished {
     int64_t cpu_ms;
 };
 
+// A compile job's thread: the compiler's recursion wants more than a
+// default thread stack (vccd's workers have 16 MB too).
+static const size_t kCompileStack = size_t(16) << 20;
+
+struct Runner;
+
+struct InProcessJob {
+    Runner *runner;
+    Edge *edge;
+    std::vector<std::string> argv;
+    std::string cwd;
+};
+
 struct Runner {
     std::mutex mu;
     std::condition_variable cv;
     std::deque<Finished> finished;
     int running = 0;
+
+    void push(Finished r)
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        finished.push_back(std::move(r));
+        cv.notify_one();
+    }
+
+    // A compile edge as a vcc job in this process (doc/PLAN-build.md B3).
+    void start_in_process(Edge *edge, std::vector<std::string> argv,
+                          std::string cwd)
+    {
+        running++;
+        auto *job =
+            new InProcessJob{this, edge, std::move(argv), std::move(cwd)};
+        pthread_attr_t at;
+        pthread_attr_init(&at);
+        pthread_attr_setstacksize(&at, kCompileStack);
+        pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
+        pthread_t t;
+        int e = pthread_create(&t, &at, in_process_main, job);
+        pthread_attr_destroy(&at);
+        if (e != 0) {
+            Finished r{
+                edge,
+                1,
+                std::string("pthread_create: ") + std::strerror(e) + "\n",
+                0,
+                0,
+                0};
+            delete job;
+            push(std::move(r));
+        }
+    }
+
+    static void *in_process_main(void *arg)
+    {
+        InProcessJob *job = static_cast<InProcessJob *>(arg);
+        Finished r = run_in_process(*job);
+        Runner *runner = job->runner;
+        delete job;
+        runner->push(std::move(r));
+        return nullptr;
+    }
+
+    static Finished run_in_process(const InProcessJob &job)
+    {
+        Finished r{job.edge, 1, std::string(), 0, -1, 0};
+        int64_t t0 = now_ms();
+        struct timespec c0, c1;
+        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &c0);
+        FILE *capture = tmpfile();
+        int fd = -1;
+        if (capture)
+            fd = fileno(capture);
+        std::vector<char *> argv;
+        for (const std::string &a : job.argv)
+            argv.push_back(const_cast<char *>(a.c_str()));
+        argv.push_back(nullptr);
+        driver_environment env{};
+        if (!job.cwd.empty())
+            env.cwd = job.cwd.c_str();
+        env.outfd = fd;
+        env.errfd = fd;
+        r.status = driver_job_run(int(job.argv.size()), argv.data(), &env);
+        if (capture) {
+            long n = ftell(capture);
+            if (n < 0)
+                n = lseek(fd, 0, SEEK_CUR);
+            if (n > 0) {
+                r.output.resize(size_t(n));
+                ssize_t got = pread(fd, r.output.data(), size_t(n), 0);
+                if (got < 0)
+                    got = 0;
+                r.output.resize(size_t(got));
+            }
+            std::fclose(capture);
+        }
+        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &c1);
+        r.duration_ms = now_ms() - t0;
+        r.cpu_ms = (int64_t(c1.tv_sec) - c0.tv_sec) * 1000 +
+                   (c1.tv_nsec - c0.tv_nsec) / 1000000;
+        return r;
+    }
 
     void start(Edge *edge, const std::string &cmd, bool console)
     {
@@ -529,6 +675,7 @@ struct Builder {
     int finished = 0; // of those: ran or found clean
     int started = 0;
     int clean = 0; // wanted edges found up to date
+    int in_process_jobs = 0;
     int failures = 0;
     bool ran_any = false;
     std::string err;
@@ -831,7 +978,16 @@ struct Builder {
                     make_parent_dirs(o->path);
                 if (e->pool)
                     e->pool->running++;
-                runner.start(e, e->command(), e->pool == &state.console);
+                std::vector<std::string> argv;
+                std::string cwd;
+                if (opts.in_process && e->pool != &state.console &&
+                    e->kind() == EdgeKind::compile &&
+                    compile_argv(e, &argv, &cwd)) {
+                    in_process_jobs++;
+                    runner.start_in_process(e, std::move(argv), std::move(cwd));
+                } else {
+                    runner.start(e, e->command(), e->pool == &state.console);
+                }
             }
             for (Edge *e : held) {
                 waiting.push_back(e);

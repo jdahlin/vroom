@@ -149,6 +149,7 @@ struct Options {
     bool dry_run = false;
     bool verbose = false;
     bool explain = false;
+    bool in_process = true; // compile edges as vcc jobs here (-d spawn: off)
     bool silent_no_work = false; // the manifest's own update
     std::string report;          // -d report: per-edge time and memory, as TSV
 };

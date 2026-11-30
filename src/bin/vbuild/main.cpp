@@ -232,6 +232,8 @@ int main(int argc, char **argv)
                 opts.explain = true;
             } else if (mode.rfind("report=", 0) == 0) {
                 opts.report = mode.substr(7);
+            } else if (mode == "spawn") {
+                opts.in_process = false;
             } else if (mode == "stats" || mode == "keepdepfile" ||
                        mode == "keeprsp") {
             } else {
