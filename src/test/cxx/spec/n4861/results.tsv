@@ -1029,7 +1029,7 @@ temp/temp.local.1.cpp:0	pass
 temp/temp.local.2.cpp:13	pass
 temp/temp.local.3.cpp:6	wrong
 temp/temp.local.3.cpp:7	pass
-temp/temp.local.4.cpp:8	wrong
+temp/temp.local.4.cpp:8	pass
 temp/temp.local.6.cpp:0	pass
 temp/temp.local.7.cpp:0	pass
 temp/temp.local.8.cpp:12	pass

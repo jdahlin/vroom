@@ -599,6 +599,50 @@ void semantic_analysis::class_template_definition_checks(
             if (!(ms && bases))
                 undeclared_operands(body);
         }
+        /* [temp.local]/5: the template's name from the enclosing scope
+           (::X at namespace scope) is the class template, not the
+           injected-class-name: a non-static data member's type needs
+           its template arguments ([dcl.type.class.deduct]/2: no
+           deduction there) */
+        if (m.is(syntax_kind::member_declaration) && !outer) {
+            SyntaxRef md = m;
+            if (md.size() >= 2 && md[0].is(syntax_kind::decl_specifier_seq)) {
+                bool other = false;
+                SyntaxRef named;
+                for (SyntaxElement s : SyntaxRef(md[0]).elements())
+                    if (s.is(syntax_kind::simple_type_specifier))
+                        named = s;
+                    else if (!is_keyword(s, standard_keyword::const_) &&
+                             !is_keyword(s, standard_keyword::volatile_) &&
+                             !is_keyword(s, standard_keyword::mutable_))
+                        other = true;
+                /* the declarators: no function's (a member function
+                   returning ::X is another error) */
+                for (uint32_t i = 1; i < md.size(); i++)
+                    if (!md[i].is_token()) {
+                        SyntaxRef d = md[i];
+                        for (token_index t = d.first_token(); t < d.end_token();
+                             t++)
+                            if (SyntaxElement::from_token(t).is(
+                                    preprocessing_op_or_punc::LEFT_PARENTHESIS))
+                                other = true;
+                    }
+                if (!other && named && named.size() == 2 &&
+                    named[0].is(syntax_kind::nested_name_specifier) &&
+                    SyntaxRef(named[0]).size() == 1 &&
+                    SyntaxRef(named[0])[0].is(
+                        preprocessing_op_or_punc::COLON_COLON) &&
+                    named[1].is_token() &&
+                    tokens[named[1].token()].kind == token_kind::identifier &&
+                    tokens.identifier(named[1].token()) == name)
+                    (void)recovered_error_at(
+                        named[1].token(),
+                        "the name of a class template from the enclosing "
+                        "scope is the template, not the injected-class-name: "
+                        "a template argument list is required",
+                        "temp.local");
+            }
+        }
     }
     /* the typename-specifiers of the members (a nested class's are its
        own) */
