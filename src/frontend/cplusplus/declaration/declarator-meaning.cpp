@@ -572,7 +572,11 @@ analysis_result semantic_analysis::array(SyntaxRef at, SyntaxElement bound,
        ([temp.deduct.type]/8's T[i]) gives a value; each instantiation
        analyses the declarator again with the parameter bound to it */
     if (entity_index named = value_parameter_named(bound)) {
-        if (!is_integral(entity_table[named].type))
+        /* (a parameter of a type template-parameter's type, T i: deduction
+           gives T std::size_t, [temp.deduct.type]/20) */
+        if (!is_integral(entity_table[named].type) &&
+            type_table[entity_table[named].type.unqualified()].kind !=
+                type_kind::template_parameter)
             return not_supported_because(
                 at, "temp.dep.constexpr",
                 "an array bound parameter that is not integral");
