@@ -950,6 +950,14 @@ analysis_result semantic_analysis::initialize_with(SyntaxRef at,
         /* (a class or a wide value too: libc++'s __cxx_atomic_base_impl of
            a struct, its member initialized from the value) */
         qualified_type value = type_table[type.unqualified()].operand;
+        /* clang: an atomic of class type is initialized only from an
+           expression of that class (no converting constructor) */
+        if (type_table[value.unqualified()].kind == type_kind::class_type &&
+            m.type.unqualified() != value.unqualified())
+            return ill_formed(at,
+                              "an atomic object of class type is initialized "
+                              "only from an expression of that class",
+                              "dcl.init");
         return initialize_with(
             at, m, qualified_type::make(value.unqualified(), type.cv()), direct,
             list, result);
