@@ -7633,7 +7633,8 @@ class semantic_analysis
        d's */
     analysis_result redeclared_template_defaults(SyntaxRef n,
                                                  const function_template &d,
-                                                 uint32_t first, bool defined);
+                                                 uint32_t first, bool defined,
+                                                 bool trailing = true);
     /* [temp.param]/10, /12, /14: merge default template-arguments from
        prior declaration (old_first) into redeclaration (new_first) */
     analysis_result merge_template_defaults(SyntaxRef n, uint32_t old_first,
@@ -7814,6 +7815,9 @@ class semantic_analysis
     /* a deduction failed for the type of a non-type argument differing from
        its parameter's ([temp.deduct.type]/17): the failure is certain */
     uint32_t deduction_value_type_mismatches = 0;
+    /* deductions that failed on the template's constraints (a failure the
+       analysis may have wrong: fold expressions in them) */
+    uint32_t deduction_constraint_failures = 0;
     /* t without the cv-qualifiers cv, an array's taken from its elements
        ([basic.type.qualifier]/3) */
     qualified_type remove_cv(qualified_type t, uint32_t cv);

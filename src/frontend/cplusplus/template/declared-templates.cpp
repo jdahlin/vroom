@@ -1364,10 +1364,20 @@ bool semantic_analysis::argument_deduces_nothing(const template_argument &a,
 
 bool semantic_analysis::parameters_only_in_expressions(qualified_type t) const
 {
-    while (type_table[t.unqualified()].kind == type_kind::pointer ||
-           type_table[t.unqualified()].kind == type_kind::lvalue_reference ||
-           type_table[t.unqualified()].kind == type_kind::rvalue_reference)
-        t = type_table[t.unqualified()].operand;
+    for (;;) {
+        const struct type &w = type_table[t.unqualified()];
+        /* [temp.deduct.type]/5.5: an array bound that is an expression
+           naming a template parameter is a non-deduced context (the
+           element type deduces nothing: T (*)[N] does) */
+        if (w.kind == type_kind::array && w.entity && w.bound &&
+            !depends_on_parameter_from(w.operand, 0))
+            return true;
+        if (w.kind != type_kind::pointer &&
+            w.kind != type_kind::lvalue_reference &&
+            w.kind != type_kind::rvalue_reference && w.kind != type_kind::array)
+            break;
+        t = w.operand;
+    }
     const struct type &r = type_table[t.unqualified()];
     if (r.kind != type_kind::dependent || !r.entity ||
         entity_table[r.entity].kind != entity_kind::template_specialization ||

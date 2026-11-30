@@ -3249,11 +3249,52 @@ analysis_result semantic_analysis::template_call(
         /* [temp.deduct]/8: in an immediate context, a deduction that fails
            is a substitution failure */
         bool failed = false;
-        optional<bool &> soft;
-        if (substituting)
-            soft = failed;
+        uint32_t constraint_failures = deduction_constraint_failures;
+        uint32_t mismatches = deduction_value_type_mismatches;
         VTRY(r, deduce_from_call(n, function_template, {meanings, early.size()},
-                                 deduced, soft));
+                                 deduced, failed));
+        if (failed && !substituting &&
+            deduction_value_type_mismatches != mismatches)
+            return ill_formed(n,
+                              "the type of a non-type template argument "
+                              "differs from its parameter's, so deduction "
+                              "fails",
+                              "temp.deduct.type");
+        if (failed && !substituting &&
+            deduction_constraint_failures != constraint_failures)
+            return not_supported_because(
+                n, "temp.deduct",
+                "deduced template arguments that do not satisfy the "
+                "constraints");
+        /* [temp.over]/1: the only candidate is no function; [over.match]/3's
+           no viable function */
+        /* ([temp.deduct.call]/4.2: a function type argument may deduce a
+           noexcept-specifier of the parameter's, which is not analysed) */
+        bool function_argument = false;
+        for (const expression_meaning &e : early) {
+            type_index t = referenced_type(e.type).unqualified();
+            while (type_table[t].kind == type_kind::pointer)
+                t = type_table[t].operand.unqualified();
+            function_argument |= type_table[t].kind == type_kind::function;
+            /* ([ext:clang_bit_int]: the bound of a parameter's _BitInt(N)
+               is not deduced) */
+            function_argument |= type_table[t].kind == type_kind::bit_int;
+        }
+        if (failed && !substituting && function_argument)
+            return not_supported_because(
+                n, "temp.deduct.call",
+                "a deduction failure of the only candidate, with a function "
+                "argument");
+        if (failed && !substituting && !associated_classes.empty())
+            return not_supported_because(
+                n, "temp.over",
+                "a deduction failure of the only candidate, with associated "
+                "classes whose templates are not all found");
+        if (failed && !substituting)
+            return ill_formed(n,
+                              "no viable function: template argument "
+                              "deduction fails for the only candidate",
+                              "temp.over");
         if (failed)
             return analysis_result::ill_formed;
         VTRY_SET(r,

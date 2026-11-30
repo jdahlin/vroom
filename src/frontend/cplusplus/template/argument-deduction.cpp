@@ -1439,6 +1439,7 @@ analysis_result semantic_analysis::deduce_from_call(
             return not_supported_because(at, "temp.deduct",
                                          "deduced template arguments that do "
                                          "not satisfy the constraints");
+        deduction_constraint_failures++;
         failed.value() = true;
         return analysis_result::well_formed;
     }
