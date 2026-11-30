@@ -163,6 +163,8 @@ size_t universal_character_name(const char *s, size_t n, size_t i, uint32_t *c)
    identifier: the table keys on its UTF-8 */
 uint32_t preprocessor::identifier(const preprocessing_token &t)
 {
+    if (t.identifier)
+        return t.identifier - 1;
     spelling_buffer.clear();
     files.spelling(t, spelling_buffer.get());
     const char *s = spelling_buffer.data();
@@ -380,6 +382,8 @@ void preprocessor::directive_define(const preprocessing_token &directive)
         e.token.at_start_of_line = false;
         if (is_identifier(t)) {
             uint32_t id = identifier(t);
+            /* (each expansion's copy keeps the number) */
+            e.token.identifier = id + 1;
             e.parameter = parameter_named(id);
             /* [cpp.replace]/6: "The identifiers __VA_ARGS__ and __VA_OPT__
                shall occur only in the replacement-list of a function-like

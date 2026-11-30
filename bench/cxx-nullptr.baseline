@@ -27,8 +27,9 @@
 5 src/frontend/cplusplus/ext/gnu/library-builtins.cpp
 1 src/frontend/cplusplus/ext/gnu/line-marker.cpp
 4 src/frontend/cplusplus/intro/diagnostics.cpp
+1 src/frontend/cplusplus/lexer/preprocessing-token.cpp
 2 src/frontend/cplusplus/lexer/source-files.cpp
-3 src/frontend/cplusplus/lexer/token.cpp
+2 src/frontend/cplusplus/lexer/token.cpp
 1 src/frontend/cplusplus/overload/function-address.cpp
 2 src/frontend/cplusplus/overload/operator-candidates.cpp
 4 src/frontend/cplusplus/parse/declared-names.cpp

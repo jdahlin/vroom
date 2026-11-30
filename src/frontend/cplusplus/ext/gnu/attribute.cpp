@@ -641,8 +641,10 @@ static const gnu_attribute_rule *gnu_attribute_rule_of(const char *name,
         name += 2;
         length -= 4;
     }
+    /* (the first character before the length: most names differ there) */
     for (const gnu_attribute_rule &r : gnu_attribute_rules)
-        if (strlen(r.name) == length && !memcmp(r.name, name, length))
+        if (length && r.name[0] == name[0] && strlen(r.name) == length &&
+            !memcmp(r.name, name, length))
             return &r;
     return nullptr;
 }
@@ -743,10 +745,13 @@ bool parser::at_availability()
 {
     if (!tokens.files.behavior.has(extension::clang_availability))
         return false;
-    owned_buffer spelling;
-    size_t n = tokens.spelling(position, spelling.get());
-    const gnu_attribute_rule *rule = gnu_attribute_rule_of(spelling.data(), n);
-    return rule && !strcmp(rule->name, "availability");
+    /* (by identifier number: availability or __availability__, the rule
+       lookup's two spellings of it) */
+    if (peek().kind != token_kind::identifier)
+        return false;
+    uint32_t id = tokens.identifier(position);
+    return id == tokens.pp.identifier("availability", 12) + 1 ||
+           id == tokens.pp.identifier("__availability__", 16) + 1;
 }
 
 /*

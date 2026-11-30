@@ -32,6 +32,10 @@ lexer::lexer(const source_file &f, const implementation_defined_behavior &b,
              diagnostic_consumer &d, lexer_options o)
     : file(f), behavior(b), diagnostics(d), options(o)
 {
+    true_keyword = keyword_of_spelling("true");
+    false_keyword = keyword_of_spelling("false");
+    nullptr_keyword = keyword_of_spelling("nullptr");
+    null_keyword = keyword_of_spelling("__null");
 }
 
 preprocessing_token lexer::next()

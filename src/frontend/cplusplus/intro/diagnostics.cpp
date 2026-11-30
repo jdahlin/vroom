@@ -249,6 +249,7 @@ bool diagnostic_consumer::map_group(const char *group,
     memcpy(m.group, group, strlen(group));
     m.severity = severity;
     mappings.append(m);
+    mappings_version++;
     return true;
 }
 
@@ -261,6 +262,8 @@ bool diagnostic_consumer::pop_mappings()
 {
     if (mapping_pushes.empty())
         return false;
+    if (mappings.size() != mapping_pushes.back())
+        mappings_version++;
     mappings.resize(mapping_pushes.back());
     mapping_pushes.resize(mapping_pushes.size() - 1);
     return true;
@@ -274,6 +277,9 @@ diagnostic_message &diagnostic_consumer::issue(diagnostic_id id,
 
 diagnostic_severity diagnostic_consumer::severity_now(diagnostic_id id) const
 {
+    size_t slot = static_cast<size_t>(id);
+    if (severity_found_at[slot] == mappings_version)
+        return severity_found[slot];
     diagnostic_severity severity = options.severity(id);
     /* the latest #pragma diagnostic that reaches the diagnostic's group */
     const diagnostic_description &d = descriptions[static_cast<int>(id)];
@@ -287,6 +293,8 @@ diagnostic_severity diagnostic_consumer::severity_now(diagnostic_id id) const
                     severity = diagnostic_severity::ignored;
                 break;
             }
+    severity_found_at[slot] = mappings_version;
+    severity_found[slot] = severity;
     return severity;
 }
 

@@ -35,11 +35,25 @@ token lexer::convert(const preprocessing_token &pp)
     owned_buffer spelling_buffer;
     switch (pp.kind) {
     case preprocessing_token_kind::identifier: {
-        spelling(pp, spelling_buffer.get());
         /* [lex.key]/1: an identifier of Table 5 is a keyword; [lex.key]/2:
-           one of Table 6 is the operator it represents ([lex.digraph]/2) */
-        int k = lookup_keyword(behavior, spelling_buffer.data(),
+           one of Table 6 is the operator it represents ([lex.digraph]/2).
+           (Once per identifier: its number keys the answer.) */
+        int k = -2;
+        if (pp.identifier) {
+            uint32_t id = pp.identifier - 1;
+            while (keyword_by_identifier.size() <= id)
+                keyword_by_identifier.append(0);
+            if (keyword_by_identifier[id])
+                k = keyword_by_identifier[id] - 2;
+        }
+        if (k == -2) {
+            spelling(pp, spelling_buffer.get());
+            k = lookup_keyword(behavior, spelling_buffer.data(),
                                spelling_buffer.size());
+            if (pp.identifier)
+                keyword_by_identifier[pp.identifier - 1] =
+                    static_cast<int16_t>(k + 2);
+        }
         preprocessing_op_or_punc op;
         if (k >= 0 && keyword_is_alternative_representation(k, &op)) {
             out.kind = token_kind::operator_or_punctuator;
@@ -50,22 +64,18 @@ token lexer::convert(const preprocessing_token &pp)
             /* [lex.bool]/1: "The Boolean literals are the keywords false and
                true."  [lex.nullptr]/1: "The pointer literal is the keyword
                nullptr." */
-            if (spelling_buffer.size() == 4 &&
-                !memcmp(spelling_buffer.data(), "true", 4))
+            if (k == true_keyword)
                 out.literal = literal_kind::boolean_literal,
                 out.type = fundamental_type::bool_, add_value(out).value = 1,
                 out.value_known = true;
-            else if (spelling_buffer.size() == 5 &&
-                     !memcmp(spelling_buffer.data(), "false", 5))
+            else if (k == false_keyword)
                 /* its value is 0, as value_of() gives without an entry */
                 out.literal = literal_kind::boolean_literal,
                 out.type = fundamental_type::bool_, out.value_known = true;
-            else if (spelling_buffer.size() == 7 &&
-                     !memcmp(spelling_buffer.data(), "nullptr", 7))
+            else if (k == nullptr_keyword)
                 out.literal = literal_kind::pointer_literal,
                 out.type = fundamental_type::std_nullptr_t;
-            else if (spelling_buffer.size() == 6 &&
-                     !memcmp(spelling_buffer.data(), "__null", 6))
+            else if (k == null_keyword)
                 /* [ext.gnu] GCC's and clang's __null: a null pointer
                    constant of the integer type as wide as a pointer, long;
                    it has the literal's value 0 */

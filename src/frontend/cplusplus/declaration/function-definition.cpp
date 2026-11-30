@@ -310,16 +310,44 @@ void semantic_analysis::record_target_features(SyntaxRef definition,
 {
     token_index first = definition.first_token();
     uint32_t pragma = tokens.target_pragma_at(first);
+    /* (an attribute is written after [[ or __attribute__: without either,
+       which is most functions, no spelling is read) */
+    bool attributes = false;
+    for (token_index i = first; i < body && !attributes; i++) {
+        const token &k = tokens[i];
+        if (k.kind == token_kind::operator_or_punctuator)
+            attributes =
+                k.op_or_punc == preprocessing_op_or_punc::LEFT_BRACKET &&
+                i + 1 < body &&
+                tokens[i + 1].kind == token_kind::operator_or_punctuator &&
+                tokens[i + 1].op_or_punc ==
+                    preprocessing_op_or_punc::LEFT_BRACKET;
+        else if (k.kind == token_kind::keyword)
+            attributes = syntax_parser.extension_keyword_of(k) ==
+                         extension_keyword::attribute;
+    }
+    if (!pragma && !attributes)
+        return;
     owned_buffer features;
     if (pragma) {
         const char *s = tokens.files.target_strings.data() + pragma - 1;
         vbuffer_append(features.get(), s, strlen(s));
     }
-    auto is = [&](token_index i, const char *word) {
-        owned_buffer spelling;
-        tokens.spelling(i, spelling.get());
-        return spelling.size() == strlen(word) &&
-               !memcmp(spelling.data(), word, spelling.size());
+    /* (a token compared without its spelling: an identifier by its
+       number, the punctuators by kind) */
+    uint32_t gnu = tokens.pp.identifier("gnu", 3) + 1;
+    uint32_t gnu_ = tokens.pp.identifier("__gnu__", 7) + 1;
+    uint32_t target = tokens.pp.identifier("target", 6) + 1;
+    uint32_t target_ = tokens.pp.identifier("__target__", 10) + 1;
+    auto word = [&](token_index i, uint32_t a, uint32_t b) {
+        if (tokens[i].kind != token_kind::identifier)
+            return false;
+        uint32_t id = tokens.identifier(i);
+        return id == a || id == b;
+    };
+    auto punctuator = [&](token_index i, preprocessing_op_or_punc op) {
+        return tokens[i].kind == token_kind::operator_or_punctuator &&
+               tokens[i].op_or_punc == op;
     };
     auto append_target = [&](token_index i) {
         owned_buffer spelling;
@@ -336,25 +364,27 @@ void semantic_analysis::record_target_features(SyntaxRef definition,
     bool in_attribute = false;
     for (token_index i = first; i < body; i++) {
         /* [[gnu::target("...")]] */
-        if (!in_attribute && i + 4 < body &&
-            (is(i, "gnu") || is(i, "__gnu__")) && is(i + 1, "::") &&
-            (is(i + 2, "target") || is(i + 2, "__target__")) &&
-            is(i + 3, "(")) {
+        if (!in_attribute && i + 4 < body && word(i, gnu, gnu_) &&
+            punctuator(i + 1, preprocessing_op_or_punc::COLON_COLON) &&
+            word(i + 2, target, target_) &&
+            punctuator(i + 3, preprocessing_op_or_punc::LEFT_PARENTHESIS)) {
             append_target(i + 4);
             continue;
         }
         if (!in_attribute) {
-            in_attribute = is(i, "__attribute__") || is(i, "__attribute");
+            in_attribute = syntax_parser.extension_keyword_of(tokens[i]) ==
+                           extension_keyword::attribute;
             continue;
         }
-        if (is(i, "(")) {
+        if (punctuator(i, preprocessing_op_or_punc::LEFT_PARENTHESIS)) {
             depth++;
-        } else if (is(i, ")")) {
+        } else if (punctuator(i, preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
             depth--;
             if (!depth)
                 in_attribute = false;
-        } else if (depth == 2 && i + 2 < body &&
-                   (is(i, "target") || is(i, "__target__")) && is(i + 1, "(")) {
+        } else if (depth == 2 && i + 2 < body && word(i, target, target_) &&
+                   punctuator(i + 1,
+                              preprocessing_op_or_punc::LEFT_PARENTHESIS)) {
             append_target(i + 2);
         }
     }

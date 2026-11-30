@@ -98,8 +98,9 @@ bool name_is(const char *name, size_t length, const char *s)
 template <size_t N>
 bool one_of(const char *name, size_t length, const char *const (&names)[N])
 {
+    /* (the first character before the length: most names differ there) */
     for (const char *s : names)
-        if (name_is(name, length, s))
+        if (length && s[0] == name[0] && name_is(name, length, s))
             return true;
     return false;
 }
@@ -1040,15 +1041,15 @@ bool semantic_analysis::has_visibility_attribute(SyntaxElement c) const
 {
     if (c.is_token())
         return false;
+    /* (by identifier number: visibility or __visibility__, attribute_name's
+       two spellings of it) */
+    uint32_t plain = tokens.pp.identifier("visibility", 10) + 1;
+    uint32_t reserved = tokens.pp.identifier("__visibility__", 14) + 1;
     for (token_index t = c.first_token(); t < c.end_token(); t++) {
         if (tokens[t].kind != token_kind::identifier)
             continue;
-        owned_buffer spelling;
-        tokens.spelling(t, spelling.get());
-        const char *name;
-        size_t length;
-        attribute_name(spelling, &name, &length);
-        if (name_is(name, length, "visibility"))
+        uint32_t id = tokens.identifier(t);
+        if (id == plain || id == reserved)
             return true;
     }
     return false;
