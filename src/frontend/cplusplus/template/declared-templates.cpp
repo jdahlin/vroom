@@ -226,8 +226,15 @@ VPRIV SyntaxRef out_of_class_class_member(SyntaxRef only,
     if (!head || head.size() < 2 || !head[1].is(syntax_kind::class_head_name) ||
         head[1].size() != 2 ||
         !head[1][0].is(syntax_kind::nested_name_specifier) ||
-        head[1][0].size() != 2 ||
         !head[1][0][0].is(syntax_kind::simple_template_id))
+        return 0;
+    /* [temp.class.spec]/6: a member class template of a member class,
+       O<T>::C::X<U*>, of its partial specializations only */
+    SyntaxElement nested = head[1][0];
+    bool member_class = partial && nested.size() == 4 &&
+                        nested[2].is_identifier() &&
+                        head[1][1].is(syntax_kind::simple_template_id);
+    if (nested.size() != 2 && !member_class)
         return 0;
     /* ... or a partial specialization's simple-template-id, O<T>::X<U*>
        ([temp.class.spec]/5) */

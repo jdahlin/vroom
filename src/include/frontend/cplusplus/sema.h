@@ -4212,6 +4212,15 @@ class semantic_analysis
                                             qualified_type type,
                                             entity_kind kind, bool placeholder,
                                             bool initialized);
+    /* [dcl.spec.auto]/13: a variable declared with a placeholder that
+       redeclares an earlier variable (or defines one by a qualified name):
+       its type deduced from INIT before the declaration is matched
+       (placeholder cleared); false leaves both unchanged */
+    analysis_result redeclared_placeholder_variable(SyntaxRef declaration,
+                                                    const declarator_meaning &m,
+                                                    SyntaxElement init,
+                                                    qualified_type &type,
+                                                    bool &placeholder);
     /* [over.load]/3: no function of the name has TYPE's parameters */
     bool other_function_of_placeholder(entity_index prior, entity_index scope,
                                        qualified_type type) const;

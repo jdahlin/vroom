@@ -629,9 +629,36 @@ analysis_result semantic_analysis::member_definition_of_template(
            requires-clause, or no such member, is not judged here) */
         uint32_t wanted = tokens.identifier(class_member_name);
         bool found = false;
-        for (auto member : of.definition.class_specifier()
-                               .member_specification()
-                               .elements()) {
+        /* [temp.class.spec]/6: of a member class C (A<T>::C::B<U*>), C's
+           member-specification */
+        SyntaxRef holder = of.definition;
+        SyntaxElement nested_head =
+            class_member.class_specifier().class_head()[1][0];
+        if (nested_head.size() == 4) {
+            uint32_t member_class = tokens.identifier(nested_head[2].token());
+            holder = 0;
+            for (auto member : of.definition.class_specifier()
+                                   .member_specification()
+                                   .elements()) {
+                if (member.is_token() ||
+                    !member.is(syntax_kind::member_declaration))
+                    continue;
+                SyntaxRef c = sole_decl_specifier(member.index());
+                if (!c || !c.is(syntax_kind::class_specifier))
+                    continue;
+                auto ch = c.class_specifier().class_head();
+                if (ch && ch.size() >= 2 && ch[1].is_identifier() &&
+                    tokens.identifier(ch[1].token()) == member_class)
+                    holder = c;
+            }
+            if (!holder)
+                return not_supported_because(
+                    n, "temp.mem",
+                    "a member class template of a member class not defined "
+                    "in its class");
+        }
+        for (auto member :
+             holder.class_specifier().member_specification().elements()) {
             if (member.is_token() ||
                 !member.is(syntax_kind::template_declaration))
                 continue;
@@ -1308,11 +1335,26 @@ analysis_result semantic_analysis::define_member_template(uint32_t member,
                                                           bool recorded)
 {
     const template_member_definition o = template_member_definitions[member];
-    if (o.definition.is(syntax_kind::simple_declaration))
-        return define_member_class_template_of(
-            instantiations.at_index(index).specialization, o.declaration,
-            o.inner, o.definition, recorded);
     entity_index c = instantiations.at_index(index).specialization;
+    if (o.definition.is(syntax_kind::simple_declaration)) {
+        /* [temp.class.spec]/6: of a member class of the specialization
+           (template<class T> template<class U> struct A<T>::C::B<U*>), the
+           member class template is C's: C, looked up in the
+           specialization */
+        SyntaxRef only = sole_decl_specifier(o.definition);
+        SyntaxElement nested = only.class_specifier().class_head()[1][0];
+        if (c && nested.size() == 4) {
+            lookup_result found = lookup_qualified(
+                c, tokens.identifier(nested[2].token()), lookup_filter::any);
+            if (found.ambiguous || !found.entity ||
+                entity_table[found.entity].kind != entity_kind::class_type)
+                return member_definition_unsupported(o.declaration, recorded,
+                                                     unsupported.size());
+            c = found.entity;
+        }
+        return define_member_class_template_of(c, o.declaration, o.inner,
+                                               o.definition, recorded);
+    }
     /* [temp.mem]/1, [basic.lookup.qual]/1: of a member class of the
        specialization (template<class T> template<class U> S<T>::C::f), the
        member template is C's: C, looked up in the specialization */
@@ -1346,6 +1388,10 @@ analysis_result semantic_analysis::define_member_class_template_of(
     owned_array<SyntaxRef> parameters;
     instantiation_context context;
     enter_instantiation(context, entity_table[c].enclosing, declaration);
+    /* [temp.class.spec]/6: the head of a definition where a class encloses
+       c (A<T>::C::B<U*>), as define_member_template_of's */
+    if (entity_table[current_scope].kind == entity_kind::class_type)
+        template_member_scope = current_scope;
     SyntaxRef only = sole_decl_specifier(definition);
     token_index name_token = 0;
     analysis_result r = analysis_result::well_formed;
