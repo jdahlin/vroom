@@ -153,7 +153,11 @@ analysis_result semantic_analysis::noexcept_specifier(NoexceptSpecifier n,
     if (n.size() != 4)
         return not_supported_because(
             n, "except.spec", "a noexcept-specifier of unexpected shape");
-    if (member && noexcept_names_later_member(n))
+    /* (a friend's declared in the class being defined too: clang
+       analyses it with the class complete [impl.clang]) */
+    bool in_class = member || (friend_declarator && defining_class &&
+                               !entity_table[defining_class].details().size);
+    if (in_class && noexcept_names_later_member(n))
         /* [class.mem]/6: a member function's noexcept-specifier is a
            complete-class context, analysed with the class complete: not
            deferred yet, so a name that a later member could declare is
