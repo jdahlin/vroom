@@ -211,7 +211,7 @@ cc::ast_qualified_type c_lowering::type(qualified_type t, token_index at)
             while (same < i && !(p[same] == p[i]))
                 same++;
             if (same < i) {
-                ast_qualified_type made_before = parameters[same];
+                cc::ast_qualified_type made_before = parameters[same];
                 parameters.append(made_before);
             } else
                 parameters.append(parameter_type(p[i], at));
