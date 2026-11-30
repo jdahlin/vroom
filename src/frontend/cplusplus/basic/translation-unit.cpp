@@ -456,6 +456,22 @@ analysis_result semantic_analysis::declare(
         if (beside_template) {
             prior = beside_template;
         } else if (found.ambiguous || found.unknown || !found.entity) {
+            /* [dcl.meaning]/1: no member of the name at all (none a friend
+               or block-scope declaration declared either, which lookup
+               does not find, [namespace.memdef]/3) is no previously
+               declared member */
+            bool unbound = false;
+            for (entity_index e : block_declared)
+                if (entity_table[e].enclosing == scope &&
+                    entity_table[e].name == name)
+                    unbound = true;
+            if (!found.ambiguous && !found.unknown && !unbound)
+                return ill_formed_at_token(
+                    id,
+                    "a qualified declarator-id shall refer to a previously "
+                    "declared member of the namespace to which the "
+                    "qualifier refers",
+                    "dcl.meaning");
             /* one not found may be a friend's, declared in a class
                ([namespace.memdef]/3) */
             return not_supported_because(

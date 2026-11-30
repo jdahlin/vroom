@@ -122,8 +122,8 @@ class/class.conv.fct.2.cpp:21	pass
 class/class.conv.fct.2.cpp:22	pass
 class/class.conv.fct.3.cpp:4	pass
 class/class.conv.fct.4.cpp:4	pass
-class/class.conv.fct.5.cpp:5	refused
-class/class.conv.fct.5.cpp:7	refused
+class/class.conv.fct.5.cpp:5	pass
+class/class.conv.fct.5.cpp:7	pass
 class/class.copy.assign.1.cpp:11	pass
 class/class.copy.assign.3.cpp:0	pass
 class/class.copy.ctor.1.cpp:0	pass
@@ -558,7 +558,7 @@ dcl/namespace.memdef.1.cpp:5	pass
 dcl/namespace.memdef.1.cpp:8	pass
 dcl/namespace.memdef.2.cpp:16	pass
 dcl/namespace.memdef.2.cpp:8	pass
-dcl/namespace.memdef.2.cpp:9	refused
+dcl/namespace.memdef.2.cpp:9	pass
 dcl/namespace.memdef.3.cpp:30	refused
 dcl/namespace.memdef.3.cpp:31	pass
 dcl/namespace.udecl.1.cpp:0	pass
