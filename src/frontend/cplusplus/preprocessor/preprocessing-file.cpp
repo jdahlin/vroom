@@ -226,8 +226,12 @@ preprocessing_token preprocessor::read_file_token(bool header_name_permitted)
         if (in.has_lookahead) {
             t = in.lookahead;
             in.has_lookahead = false;
-        } else
+        } else {
             t = files.next(*in.file, header_name_permitted);
+            /* (its number, once: preprocessing_token::identifier) */
+            if (t.kind == preprocessing_token_kind::identifier)
+                t.identifier = identifier(t) + 1;
+        }
         last_file_token = t;
         if (at_directive(t)) {
             /* [cpp.replace]/13: "If there are sequences of preprocessing

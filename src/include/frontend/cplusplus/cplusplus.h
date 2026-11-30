@@ -397,8 +397,16 @@ struct preprocessing_token {
     /* phase 4: where the macro invocation that produced the token is, the
        name of the outermost one (0: the token is not from a macro) */
     source_location expansion = 0;
-    /* [lex.ext]: where the ud-suffix starts in the physical characters (0: none) */
-    uint32_t ud_suffix_offset = 0;
+    union {
+        /* [lex.ext]: a literal's: where the ud-suffix starts in the physical
+           characters (0: none) */
+        uint32_t ud_suffix_offset = 0;
+        /* an identifier's: its number in the preprocessor's table plus one,
+           0 when not known (set when the token is read from its file, so
+           that phases 4 and 7 do not look its spelling up again; an
+           identifier has no ud-suffix, and token stays 40 bytes) */
+        uint32_t identifier;
+    };
 };
 
 struct lexer_options {
@@ -559,6 +567,13 @@ class lexer
     const source_files *files = nullptr;
     /* [lex.phases]/1.7: "Each preprocessing token is converted into a token" */
     token convert(const preprocessing_token &token);
+    /* convert's keyword answer by identifier number (preprocessing_token::
+       identifier): the keyword's index plus two, 1 for none, 0 not yet
+       asked */
+    owned_array<int16_t> keyword_by_identifier;
+    /* the keywords that are literals ([lex.bool], [lex.nullptr], GNU's
+       __null): their indexes in the keyword table */
+    int true_keyword, false_keyword, nullptr_keyword, null_keyword;
     /* [lex.phases]/1.5-1.6: adjacent string-literal preprocessing tokens
        (user-defined ones too) concatenated into one token */
     token convert_string_literals(const preprocessing_token *pieces,
