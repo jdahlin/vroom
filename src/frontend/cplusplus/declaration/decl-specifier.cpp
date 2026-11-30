@@ -819,6 +819,18 @@ node_index parser::decl_specifier_seq(decl_specifier_facts &facts,
             /* auto int x: C++03's storage-class-specifier auto
                ([diff.cpp03.dcl.dcl]/1), in a later edition [ext.clang]
                clang's extension: P9 */
+            /* [impl.clang] it is an error at namespace scope ("illegal
+               storage class on file-scoped variable") and for a member
+               ("storage class specified for a member declaration"), as
+               C++03's auto was only for an object of block scope or a
+               parameter (C++03 [dcl.stc]/2) */
+            scope_kind in = names.kind_of(names.current());
+            if (has_auto &&
+                (in == scope_kind::namespace_ || in == scope_kind::class_))
+                return violates_whatever_the_names(
+                    "the placeholder auto, not C++03's storage-class-"
+                    "specifier auto, outside a block or parameter",
+                    "dcl.spec.auto", specifier);
             if (has_auto)
                 return beyond_this_step();
             return violates("at most one defining-type-specifier, except "

@@ -482,7 +482,7 @@ dcl/dcl.spec.auto.1.cpp:10	pass
 dcl/dcl.spec.auto.1.cpp:4	pass
 dcl/dcl.spec.auto.1.cpp:5	pass
 dcl/dcl.spec.auto.1.cpp:6	pass
-dcl/dcl.spec.auto.1.cpp:7	refused
+dcl/dcl.spec.auto.1.cpp:7	pass
 dcl/dcl.spec.auto.1.cpp:8	pass
 dcl/dcl.spec.auto.1.cpp:9	pass
 dcl/dcl.spec.auto.2.cpp:4	pass
