@@ -28,21 +28,31 @@ namespace cplusplus
 /* [dcl.decl]/4: whether the member-declarator d of the declaration has a
    trailing requires-clause: a function-definition's, or the one behind a
    declarator of a member-declaration */
-static bool has_trailing_requires(SyntaxElement declaration, SyntaxElement d)
+static SyntaxRef trailing_requires_clause(SyntaxElement declaration,
+                                          SyntaxElement d)
 {
-    if (declaration.is(syntax_kind::function_definition))
-        return declaration.size() >= 3 &&
-               declaration[declaration.size() - 2].is(
-                   syntax_kind::requires_clause);
+    if (declaration.is(syntax_kind::function_definition)) {
+        if (declaration.size() >= 3 && declaration[declaration.size() - 2].is(
+                                           syntax_kind::requires_clause))
+            return declaration[declaration.size() - 2];
+        return {};
+    }
     bool after = false;
     for (SyntaxElement part : declaration.elements())
         for (SyntaxElement item :
              part.items(syntax_kind::member_declarator_list)) {
+            if (after && item.is(syntax_kind::requires_clause))
+                return item;
             if (after)
-                return item.is(syntax_kind::requires_clause);
+                return {};
             after = !item.is_token() && item.index() == d.index();
         }
-    return false;
+    return {};
+}
+
+static bool has_trailing_requires(SyntaxElement declaration, SyntaxElement d)
+{
+    return bool(trailing_requires_clause(declaration, d));
 }
 
 /* the subclause of a class declared in class c's scope: a nested class
@@ -2455,8 +2465,9 @@ analysis_result semantic_analysis::untemplated_requires_clause(SyntaxRef n,
 }
 
 /*
- * [over.match.best]/2: members of one signature whose trailing
- * constraints are both satisfied are ordered by them: not analysed
+ * [over.match.best]/2.7: members of one signature whose trailing
+ * constraints are both satisfied are ordered by them; neither more
+ * constrained than the other ([temp.constr.order]) is not analysed
  */
 analysis_result semantic_analysis::unordered_constraints(entity_index c,
                                                          SyntaxRef at,
@@ -2471,7 +2482,8 @@ analysis_result semantic_analysis::unordered_constraints(entity_index c,
             !entity_table[o].constraint_unsatisfied &&
             entity_table[o].member_cv == entity_table[f].member_cv &&
             same_parameters(type_table, entity_table[o].type.unqualified(),
-                            entity_table[f].type.unqualified())) {
+                            entity_table[f].type.unqualified()) &&
+            !member_constraint_order(o, f)) {
             /* (the first is taken, no use is called ambiguous) */
             entity_table[f].constraint_unsatisfied = true;
             return not_supported_because(
@@ -3213,8 +3225,11 @@ analysis_result semantic_analysis::member_declarator(
             deferred_noexcept = 0;
         }
         entity_table[e].placeholder_return = placeholder_return;
-        entity_table[e].trailing_requires =
-            has_trailing_requires(declaration, d);
+        SyntaxRef requires_clause = trailing_requires_clause(declaration, d);
+        entity_table[e].trailing_requires = bool(requires_clause);
+        if (requires_clause)
+            entity_table[e].set(&entity_details::trailing_constraint,
+                                requires_clause);
         entity_table[e].nonstatic_member = !is_static;
         entity_table[e].explicit_object = explicit_object;
         entity_table[e].member_cv = function_cv;
@@ -3946,6 +3961,13 @@ analysis_result semantic_analysis::member_redeclaration(
     }
     if (!o)
         o = overload_of_type(e, type, function_cv);
+    /* an explicit specialization's member, the most constrained of its
+       type (specialized_member) */
+    if (o && specialized_member &&
+        entity_table[specialized_member].enclosing == qualifier &&
+        entity_table[specialized_member].type == type &&
+        entity_table[specialized_member].member_cv == function_cv)
+        o = specialized_member;
     /* [over.load]/2, [temp.over.link]: of the members that differ in their
        trailing requires-clauses, the one with the definition's */
     if (SyntaxElement own = member_requires_clause(declaration)) {

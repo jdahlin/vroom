@@ -943,11 +943,12 @@ analysis_result semantic_analysis::best_viable_function(
         /* (2.7, n4861 /2.5) "F1 and F2 are non-template functions with the
            same parameter-type-lists ([over.match.funcs]/4), and F1 is more
            constrained than F2": a function with a trailing requires-clause
-           against one with none (subsumption of two requires-clauses is not
-           analysed) */
+           against one with none, or one whose clause subsumes the other's
+           ([temp.constr.order]) */
         if (x.function && y.function && !x.template_index &&
             !y.template_index && entity_table[x.function].trailing_requires &&
-            !entity_table[y.function].trailing_requires &&
+            (!entity_table[y.function].trailing_requires ||
+             member_constraint_order(x.function, y.function) > 0) &&
             entity_table[x.function].nonstatic_member ==
                 entity_table[y.function].nonstatic_member &&
             entity_table[x.function].member_cv ==

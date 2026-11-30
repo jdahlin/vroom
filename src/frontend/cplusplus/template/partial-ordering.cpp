@@ -868,6 +868,46 @@ int semantic_analysis::constraint_subsumption_order(template_ref f,
     return 0;
 }
 
+/*
+ * [temp.constr.order] of two non-template member functions f and g of one
+ * class by their trailing requires-clauses ([over.match.best]/2.7): 1
+ * where f's subsume g's and are not subsumed by them, -1 the reverse, 0
+ * otherwise or when either clause is not known.  The clauses are the
+ * pattern's, so a name of the enclosing template stands for the same
+ * parameter in both and needs no mapping.
+ */
+int semantic_analysis::member_constraint_order(entity_index f, entity_index g)
+{
+    SyntaxElement cf(entity_table[f].details().trailing_constraint);
+    SyntaxElement cg(entity_table[g].details().trailing_constraint);
+    if (!cf || !cg || cf.size() != 2 || cg.size() != 2 ||
+        entity_table[f].enclosing != entity_table[g].enclosing)
+        return 0;
+    owned_array<uint64_t> a, b;
+    owned_array<constraint_binding> env;
+    entity_index scope = entity_table[f].enclosing;
+    constraint_atoms(cf[1], scope, env, a, 0);
+    constraint_atoms(cg[1], scope, env, b, 0);
+    auto subsumes = [](const owned_array<uint64_t> &p,
+                       const owned_array<uint64_t> &q) {
+        for (uint64_t x : q) {
+            bool found = false;
+            for (uint64_t y : p)
+                found |= x == y;
+            if (!found)
+                return false;
+        }
+        return true;
+    };
+    bool f_sub_g = subsumes(a, b);
+    bool g_sub_f = subsumes(b, a);
+    if (f_sub_g && !g_sub_f)
+        return 1;
+    if (g_sub_f && !f_sub_g)
+        return -1;
+    return 0;
+}
+
 /* specialization_atoms' atoms of function template f, then its trailing
    requires-clause's and, an implicit guide's, its constructor's
    ([temp.constr.decl]/3, [over.match.class.deduct]/1.1) */

@@ -117,8 +117,12 @@ bool itanium_mangler::encoding(entity_index e)
         return false;
     if (!bare_function_type(x.type))
         return false;
+    /* ([impl.clang] an explicit specialization of the member,
+       template<> R C<A>::f(), declares no requires-clause: none) */
     if (x.kind == entity_kind::function && x.first_declaration && x.enclosing &&
-        analysis.entity_table[x.enclosing].instantiation) {
+        analysis.entity_table[x.enclosing].instantiation &&
+        x.details().explicitly_instantiated !=
+            instantiation_kind::specialization) {
         SyntaxRef declaration =
             analysis.entity_table.declaration(x.first_declaration).node;
         for (SyntaxElement part : declaration.elements()) {

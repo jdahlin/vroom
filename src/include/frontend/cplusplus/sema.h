@@ -700,6 +700,10 @@ enum class condition_answer : uint8_t { holds, fails, unknown };
  * make a new record, so a reference to details() is not held across one.
  */
 struct entity_details {
+    /* a member function with a trailing requires-clause ([dcl.decl]/4):
+       the clause, whose constraint orders it against another member of
+       its signature ([over.match.best]/2.7); 0 if none or not known */
+    SyntaxRef trailing_constraint = 0;
     /* a function with clang's enable_if (gnu_enable_if): its conditions
        (semantic_analysis::enable_if_chains, plus one), 0 if none */
     uint32_t enable_if = 0;
@@ -2923,6 +2927,10 @@ class semantic_analysis
     /* the declarator is an explicit specialization's or instantiation's,
        whose placeholder return type is its template's ([temp.expl.spec]) */
     bool specialization_declarator = false;
+    /* the member function an explicit specialization being defined names
+       ([temp.expl.spec]/1.3: most_constrained_of_type's), which the
+       out-of-class definition then defines; 0 otherwise */
+    entity_index specialized_member = 0;
     /* [temp.expl.spec]/16: the explicit specialization being analysed is
        the inner one of template<> template<> ... */
     bool nested_explicit_specialization = false;
@@ -8059,6 +8067,10 @@ class semantic_analysis
                               owned_array<template_argument> &values);
     bool ordering_constrained(template_ref f);
     int constraint_subsumption_order(template_ref f, template_ref g);
+    int member_constraint_order(entity_index f, entity_index g);
+    entity_index most_constrained_of_type(entity_index first,
+                                          entity_index match,
+                                          qualified_type type, uint32_t cv);
     void function_template_atoms(template_ref f, owned_array<uint64_t> &atoms);
     struct constraint_binding {
         uint32_t name = 0;

@@ -343,6 +343,7 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                         !entity_table[e].details().next_overload)
                         define_waiting_members(m.qualifier, m.id, false);
                     match = overload_of_type(e, type, cv);
+                    match = most_constrained_of_type(e, match, type, cv);
                 }
                 /* a constructor or destructor: the class's own, found by
                    its parameters ([temp.expl.spec]/1 has no return type
@@ -402,6 +403,8 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                     entity_table[match].definition = 0;
                     /* [temp.expl.spec]/12, [dcl.constexpr]/1 */
                     entity_table[match].inline_ = ms.inline_ || ms.constexpr_;
+                    scoped_value<entity_index> specialized(specialized_member,
+                                                           match);
                     return function_definition(inner);
                 }
             }
@@ -2160,6 +2163,36 @@ semantic_analysis::overload_of_type(entity_index first, qualified_type type,
             return o;
     }
     return 0;
+}
+
+/*
+ * [temp.expl.spec]/1.3, [over.match.best]/2.7: of the members from first
+ * on of type and cv whose constraints the specialization satisfies, the
+ * one an explicit specialization names is the most constrained (as
+ * clang); match (overload_of_type's) when none is satisfied
+ */
+entity_index semantic_analysis::most_constrained_of_type(entity_index first,
+                                                         entity_index match,
+                                                         qualified_type type,
+                                                         uint32_t cv)
+{
+    entity_index best = 0;
+    for (entity_index o = first;
+         o && entity_table[o].kind == entity_kind::function;
+         o = entity_table[o].details().next_overload) {
+        if (entity_table[o].member_cv != cv || entity_table[o].type != type ||
+            entity_table[o].constraint_unsatisfied)
+            continue;
+        if (!best)
+            best = o;
+        else if (entity_table[o].trailing_requires &&
+                 (!entity_table[best].trailing_requires ||
+                  member_constraint_order(o, best) > 0))
+            best = o;
+    }
+    if (!best)
+        return match;
+    return best;
 }
 
 entity_index semantic_analysis::explicit_instantiation_target(

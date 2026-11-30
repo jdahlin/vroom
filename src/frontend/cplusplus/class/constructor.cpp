@@ -926,9 +926,12 @@ analysis_result semantic_analysis::special_member_declarator(
        overload (as member_declarator's functions, whose clauses are not
        compared) */
     bool trailing_requires = false;
+    SyntaxRef requires_clause = 0;
     for (auto child : declaration.elements())
-        if (child.is(syntax_kind::requires_clause))
+        if (child.is(syntax_kind::requires_clause)) {
             trailing_requires = true;
+            requires_clause = child;
+        }
     special_member kind = special_member::constructor;
     if (m.destructor && constexpr_specified &&
         !tokens.files.behavior.has(language_feature::constexpr_destructors))
@@ -1031,6 +1034,8 @@ analysis_result semantic_analysis::special_member_declarator(
     entity &x = entity_table[e];
     x.type = type;
     x.trailing_requires = trailing_requires;
+    if (requires_clause)
+        x.set(&entity_details::trailing_constraint, requires_clause);
     x.exceptions = resolved_exceptions(m.exceptions, type, m.gnu_flags);
     x.nonstatic_member = true;
     x.special = kind;
