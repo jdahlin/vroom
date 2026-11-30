@@ -141,7 +141,7 @@ class/class.copy.elision.2.cpp:20	pass
 class/class.copy.elision.2.cpp:29	pass
 class/class.ctor.1.cpp:0	pass
 class/class.derived.1.cpp:0	pass
-class/class.dtor.1.cpp:0	refused
+class/class.dtor.1.cpp:0	pass
 class/class.eq.1.cpp:7	pass
 class/class.expl.init.1.cpp:0	pass
 class/class.expl.init.2.cpp:0	pass
@@ -218,7 +218,7 @@ class/class.name.3.cpp:0	pass
 class/class.name.4.cpp:0	pass
 class/class.name.5.cpp:0	pass
 class/class.nest.1.cpp:13	pass
-class/class.nest.1.cpp:14	refused
+class/class.nest.1.cpp:14	pass
 class/class.nest.1.cpp:15	pass
 class/class.nest.1.cpp:16	pass
 class/class.nest.1.cpp:17	pass
@@ -378,7 +378,7 @@ dcl/dcl.fct.default.7.cpp:7	pass
 dcl/dcl.fct.default.7.cpp:8	pass
 dcl/dcl.fct.default.8.cpp:7	pass
 dcl/dcl.fct.default.8.cpp:8	pass
-dcl/dcl.fct.default.9.cpp:12	refused
+dcl/dcl.fct.default.9.cpp:12	pass
 dcl/dcl.fct.default.9.cpp:8	pass
 dcl/dcl.init.1.cpp:0	pass
 dcl/dcl.init.2.cpp:0	pass
@@ -729,10 +729,10 @@ lib/concept.swappable.1.cpp:0	pass
 lib/concepts.equality.2.cpp:0	pass
 lib/counted.iterator.1.cpp:0	pass
 lib/declval.1.cpp:0	pass
-lib/format.formatter.spec.1.cpp:17	refused
-lib/format.formatter.spec.1.cpp:18	refused
+lib/format.formatter.spec.1.cpp:17	pass
+lib/format.formatter.spec.1.cpp:18	wrong
 lib/format.formatter.spec.1.cpp:19	pass
-lib/format.formatter.spec.1.cpp:20	refused
+lib/format.formatter.spec.1.cpp:20	wrong
 lib/format.string.general.1.cpp:0	pass
 lib/format.string.std.1.cpp:0	pass
 lib/format.string.std.2.cpp:0	pass
