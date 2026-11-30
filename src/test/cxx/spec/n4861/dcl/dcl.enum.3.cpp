@@ -5,7 +5,7 @@ void spec_example_body() {
 enum color { red, yellow, green=20, blue };
 color col = red;
 color* cp = &col;
-if (*cp == blue)                // ...
+if (*cp == blue);                // ...
 color c = 1;                    // error: type mismatch, no conversion from int to color
 int i = yellow;                 // OK: yellow converted to integral value 1, integral promotion
 enum class Col { red, yellow, green };

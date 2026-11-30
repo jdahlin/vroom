@@ -51,7 +51,6 @@ basic/basic.scope.pdecl.3.cpp:0	pass
 basic/basic.scope.pdecl.4.cpp:0	pass
 basic/basic.scope.temp.1.cpp:0	refused
 basic/basic.scope.temp.2.cpp:0	pass
-basic/basic.start.dynamic.1.cpp:0	pass
 basic/basic.type.qualifier.1.cpp:0	pass
 basic/class.qual.1.cpp:11	refused
 basic/class.temporary.1.cpp:0	pass
@@ -123,7 +122,7 @@ class/class.conv.fct.2.cpp:21	refused
 class/class.conv.fct.2.cpp:22	pass
 class/class.conv.fct.3.cpp:4	pass
 class/class.conv.fct.4.cpp:4	pass
-class/class.conv.fct.5.cpp:5	pass
+class/class.conv.fct.5.cpp:5	refused
 class/class.conv.fct.5.cpp:7	refused
 class/class.copy.assign.1.cpp:11	refused
 class/class.copy.assign.3.cpp:0	pass
@@ -266,7 +265,7 @@ class/class.union.2.cpp:9	pass
 class/class.union.anon.1.cpp:0	refused
 class/class.union.anon.2.cpp:6	refused
 class/class.union.anon.2.cpp:7	pass
-class/class.union.anon.3.cpp:11	wrong
+class/class.union.anon.3.cpp:11	pass
 class/class.virtual.1.cpp:0	pass
 class/class.virtual.10.cpp:0	pass
 class/class.virtual.2.cpp:7	pass
@@ -283,7 +282,6 @@ class/class.virtual.8.cpp:16	wrong
 class/special.1.cpp:9	wrong
 cpp/cpp.cond.1.cpp:0	pass
 cpp/cpp.cond.2.cpp:0	pass
-cpp/cpp.include.1.cpp:0	pass
 cpp/cpp.pragma.op.1.cpp:0	pass
 cpp/cpp.replace.1.cpp:0	pass
 cpp/cpp.replace.2.cpp:0	pass
@@ -320,17 +318,17 @@ dcl/dcl.constexpr.6.cpp:7	pass
 dcl/dcl.constexpr.6.cpp:8	refused
 dcl/dcl.constinit.1.cpp:6	refused
 dcl/dcl.constinit.1.cpp:7	refused
-dcl/dcl.decl.1.cpp:10	refused
-dcl/dcl.decl.1.cpp:12	refused
+dcl/dcl.decl.1.cpp:10	pass
+dcl/dcl.decl.1.cpp:12	pass
 dcl/dcl.decl.1.cpp:4	refused
 dcl/dcl.decl.1.cpp:6	pass
 dcl/dcl.decl.1.cpp:8	refused
-dcl/dcl.decl.1.cpp:9	refused
+dcl/dcl.decl.1.cpp:9	pass
 dcl/dcl.enum.1.cpp:6	pass
 dcl/dcl.enum.2.cpp:0	pass
 dcl/dcl.enum.3.cpp:10	pass
 dcl/dcl.enum.3.cpp:12	pass
-dcl/dcl.enum.3.cpp:14	wrong
+dcl/dcl.enum.3.cpp:14	pass
 dcl/dcl.enum.3.cpp:9	pass
 dcl/dcl.enum.4.cpp:15	pass
 dcl/dcl.enum.4.cpp:16	refused
@@ -347,7 +345,7 @@ dcl/dcl.fct.2.cpp:7	refused
 dcl/dcl.fct.2.cpp:9	pass
 dcl/dcl.fct.3.cpp:6	pass
 dcl/dcl.fct.5.cpp:5	pass
-dcl/dcl.fct.5.cpp:6	wrong
+dcl/dcl.fct.5.cpp:6	pass
 dcl/dcl.fct.5.cpp:7	pass
 dcl/dcl.fct.6.cpp:0	pass
 dcl/dcl.fct.9.cpp:0	pass
@@ -403,7 +401,7 @@ dcl/dcl.init.aggr.6.cpp:0	pass
 dcl/dcl.init.aggr.7.cpp:4	pass
 dcl/dcl.init.aggr.8.cpp:10	pass
 dcl/dcl.init.aggr.8.cpp:13	wrong
-dcl/dcl.init.aggr.8.cpp:7	wrong
+dcl/dcl.init.aggr.8.cpp:7	pass
 dcl/dcl.init.aggr.8.cpp:8	refused
 dcl/dcl.init.aggr.9.cpp:0	pass
 dcl/dcl.init.list.10.cpp:0	pass
@@ -417,7 +415,7 @@ dcl/dcl.init.list.14.cpp:13	pass
 dcl/dcl.init.list.14.cpp:15	pass
 dcl/dcl.init.list.14.cpp:16	pass
 dcl/dcl.init.list.14.cpp:17	pass
-dcl/dcl.init.list.14.cpp:18	wrong
+dcl/dcl.init.list.14.cpp:18	pass
 dcl/dcl.init.list.14.cpp:19	pass
 dcl/dcl.init.list.14.cpp:21	pass
 dcl/dcl.init.list.14.cpp:7	pass
@@ -613,6 +611,8 @@ depr/depr.volatile.type.2.cpp:8	pass
 depr/depr.volatile.type.3.cpp:6	pass
 depr/depr.volatile.type.4.cpp:0	pass
 diff/diff.cpp17.basic.1.cpp:0	pass
+diff/diff.cpp17.lex.2.cpp:5	pass
+diff/diff.cpp17.lex.2.cpp:6	pass
 except/except.ctor.1.cpp:0	pass
 except/except.pre.1.cpp:13	refused
 except/except.pre.1.cpp:14	pass
@@ -767,7 +767,6 @@ lib/util.smartptr.shared.create.4.cpp:0	pass
 lib/util.smartptr.shared.create.5.cpp:0	pass
 lib/util.smartptr.shared.create.6.cpp:0	pass
 lib/util.smartptr.shared.create.7.cpp:0	pass
-module/module.context.1.cpp:0	refused
 module/module.global.frag.1.cpp:0	pass
 module/module.interface.3.cpp:6	pass
 module/module.interface.4.cpp:7	pass
@@ -775,7 +774,6 @@ module/module.interface.4.cpp:8	refused
 module/module.interface.6.cpp:14	refused
 module/module.interface.6.cpp:6	refused
 module/module.interface.6.cpp:8	refused
-module/module.unit.1.cpp:0	refused
 over/over.ass.1.cpp:0	refused
 over/over.best.ics.1.cpp:11	pass
 over/over.best.ics.1.cpp:6	pass
@@ -861,7 +859,7 @@ stmt/stmt.ambig.2.cpp:0	pass
 stmt/stmt.dcl.2.cpp:0	pass
 stmt/stmt.for.1.cpp:0	pass
 stmt/stmt.if.1.cpp:0	pass
-stmt/stmt.iter.2.cpp:13	wrong
+stmt/stmt.iter.2.cpp:13	pass
 stmt/stmt.iter.2.cpp:15	pass
 stmt/stmt.ranged.1.cpp:0	pass
 stmt/stmt.return.2.cpp:7	wrong
@@ -972,9 +970,6 @@ temp/temp.deduct.type.8.cpp:10	pass
 temp/temp.deduct.type.9.cpp:7	pass
 temp/temp.dep.2.cpp:0	pass
 temp/temp.dep.3.cpp:0	pass
-temp/temp.dep.candidate.1.cpp:23	pass
-temp/temp.dep.candidate.2.cpp:0	wrong
-temp/temp.dep.candidate.3.cpp:53	pass
 temp/temp.dep.type.1.cpp:0	pass
 temp/temp.dep.type.2.cpp:13	pass
 temp/temp.dep.type.3.cpp:0	pass
@@ -1054,7 +1049,6 @@ temp/temp.names.3.cpp:11	pass
 temp/temp.names.3.cpp:12	wrong
 temp/temp.names.3.cpp:19	pass
 temp/temp.names.6.cpp:5	pass
-temp/temp.nondep.1.cpp:11	wrong
 temp/temp.over.1.cpp:9	refused
 temp/temp.over.2.cpp:0	pass
 temp/temp.over.3.cpp:0	pass

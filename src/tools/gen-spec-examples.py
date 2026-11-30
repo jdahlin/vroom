@@ -83,7 +83,29 @@ def examples(spec):
                 paras = PARA.findall(text, 0, m.start())
                 para = paras[-1] if paras else '0'
                 label = 'Example' + (m.group(1) or '')
-                yield clause, f[:-3], k, label, para, '\n'.join(b.rstrip('\n') for b in blocks) + '\n'
+                yield clause, f[:-3], k, label, para, elide('\n'.join(b.rstrip('\n') for b in blocks) + '\n')
+
+
+def load_overlay():
+    """src/test/cxx/spec/overlay.tsv: STABLE.K, line in the example, verdict
+    (accept, reject, ifndr, ub, or - for none), the paragraph that says so."""
+    o = {}
+    p = f'{R}/src/test/cxx/spec/overlay.tsv'
+    if os.path.exists(p):
+        for l in open(p, encoding='utf-8'):
+            if l.strip() and not l.startswith('#'):
+                ex, line, v, _why = l.rstrip('\n').split('\t')
+                o.setdefault(ex, {})[int(line)] = v
+    return o
+
+
+OVERLAY = load_overlay()
+
+
+def elide(code):
+    """`if (c)  // ...`: the body is elided; an empty statement keeps the next
+    line out of it.  Line numbers do not change."""
+    return re.sub(r'^(\s*(?:if|while|for)\s*\(.*\))(\s*//\s*\.\.\.)', r'\1;\2', code, flags=re.M)
 
 
 def code_hash(code):
@@ -135,7 +157,7 @@ def clang_errors(path, std):
     r = subprocess.run([CLANG, f'-std={std}', '-stdlib=libc++', '-fsyntax-only', '-ferror-limit=0', '-w', path],
                        capture_output=True, text=True, timeout=60)
     errs = []
-    for m in re.finditer(r'^([^:\n]+):(\d+):\d+: error: (.*)$', r.stderr, re.M):
+    for m in re.finditer(r'^([^:\n]+):(\d+):\d+: (?:fatal )?error: (.*)$', r.stderr, re.M):
         if os.path.basename(m.group(1)) == os.path.basename(path):
             errs.append((int(m.group(2)), m.group(3)))
     return errs
@@ -145,6 +167,11 @@ def extract(job):
     clause, stable, k, label, para, code, earlier, std, tmp = job
     lines = code.splitlines()
     marks = {i + 1: verdict(l) for i, l in enumerate(lines) if verdict(l)}
+    for line, v in OVERLAY.get(f'{stable}.{k}', {}).items():
+        if v == '-':
+            marks.pop(line, None)
+        else:
+            marks[line] = v
     reject = {i for i, v in marks.items() if v == 'reject'}
     first = None
     for rule, pre, suf in candidates(clause, stable, k, code, earlier):

@@ -13,7 +13,7 @@ disagreement with the standard.
 | [basic.def.odr]/13 Example 5 (`basic.def.odr.5`) | 27a8c4497a29ce07 | clang: 13: redefinition of 'X' |
 | [basic.life]/6 Example 1 (`basic.life.1`) | f57274df77d4ab56 | clang: 13: no matching 'operator new' function for non-allocating placement new expression; include <new> |
 | [basic.life]/8 Example 2 (`basic.life.2`) | 0fbfcacf8b7d91d6 | clang: 10: no matching 'operator new' function for non-allocating placement new expression; include <new> |
-| [basic.link]/10 Example 3 (`basic.link.3`) | f58cc5662acb3357 | clang accepts marked line(s) 7,11,12 |
+| [basic.link]/10 Example 3 (`basic.link.3`) | f58cc5662acb3357 | clang: 4: 'decls.h' file not found |
 | [basic.link]/19 Example 4 (`basic.link.4`) | 5d03c441c7e92899 | clang: 29: translation unit contains multiple module declarations |
 | [basic.lookup.argdep]/5 Example 3 (`basic.lookup.argdep.3`) | 41a22c5b81244955 | clang: 9: translation unit contains multiple module declarations |
 | [basic.lookup.qual]/6 Example 3 (`basic.lookup.qual.3`) | 4ebe69735849eca8 | clang: 7: unknown type name 'p' |
@@ -23,6 +23,7 @@ disagreement with the standard.
 | [basic.scope.block]/3 Example 1 (`basic.scope.block.1`) | d6f375b3a4b5b160 | clang: 1: expected unqualified-id |
 | [basic.scope.class]/5 Example 1 (`basic.scope.class.1`) | daca4395a0005fd4 | clang accepts marked line(s) 5,13,20 |
 | [basic.scope.namespace]/2 Example 2 (`basic.scope.namespace.2`) | f6c59c9400b4ac99 | clang: 3: translation unit contains multiple module declarations |
+| [basic.start.dynamic]/5 Example 1 (`basic.start.dynamic.1`) | 85dc812883de69e2 | clang: 2: 'a.h' file not found |
 | [basic.types]/2 Example 1 (`basic.types.1`) | 7c351e0d7f7e9569 | clang: 1: use of undeclared identifier 'std' |
 | [basic.types]/3 Example 2 (`basic.types.2`) | 8345b3d2ae575d66 | clang: 1: unknown type name 'T' |
 | [basic.types]/6 Example 3 (`basic.types.3`) | 9a2e9231380b2a0b | clang accepts marked line(s) 20 |
@@ -55,7 +56,8 @@ disagreement with the standard.
 | [cpp.concat]/4 Example 1 (`cpp.concat.1`) | 24101b464e37f025 | clang: 11: a type specifier is required for all declarations |
 | [cpp.concat]/5 Example 2 (`cpp.concat.2`) | c88d417de796b0ff | clang: 6: expected unqualified-id |
 | [cpp.concat]/6 Example 3 (`cpp.concat.3`) | 7771edc7657877b4 | clang: 4: redefinition of 'j' |
-| [cpp.import]/8 Example 1 (`cpp.import.1`) | 30bf400fb3c8f28f | clang accepts marked line(s) 7,13 |
+| [cpp.import]/8 Example 1 (`cpp.import.1`) | 30bf400fb3c8f28f | clang: 5: 'a.h' file not found |
+| [cpp.include]/9 Example 1 (`cpp.include.1`) | 72f979cdcfba16b2 | clang: 8: 'versN.h' file not found |
 | [cpp.pre]/1 Example 1 (`cpp.pre.1`) | cb5c657e8b4a9a7c | clang: 4: header file <string> (aka '/usr/lib/llvm-23/bin/../include/c++/v1/string') cannot be imported because it is not known to be a header unit |
 | [cpp.pre]/7 Example 2 (`cpp.pre.2`) | f99e2ca194841404 | clang: 2: expected unqualified-id |
 | [cpp.rescan]/2 Example 1 (`cpp.rescan.1`) | 794f65355f1953c8 | clang: 16: a type specifier is required for all declarations |
@@ -107,7 +109,6 @@ disagreement with the standard.
 | [depr.fs.path.factory]/4 Example 1 (`depr.fs.path.factory.1`) | 5a8b65f4b5f57b55 | clang: 1: use of undeclared identifier 'std' |
 | [depr.iterator.basic]/4 Example 1 (`depr.iterator.basic.1`) | 3e18e4400f0afc73 | clang: 2: use of undeclared identifier 'bidirectional_iterator_tag' |
 | [diff.cpp17.lex]/1 Example 1 (`diff.cpp17.lex.1`) | 673b2b12987222ad | clang: 2: module declaration must occur at the start of the translation unit |
-| [diff.cpp17.lex]/2 Example 2 (`diff.cpp17.lex.2`) | 8e623f8899ebacbe | clang accepts marked line(s) 2 |
 | [except.handle]/3 Example 1 (`except.handle.1`) | 5252405d345b0832 | clang: 8: use of undeclared identifier 'g' |
 | [except.pre]/3 Example 2 (`except.pre.2`) | c5cb141665d45181 | clang: 1: unknown type name 'lab' |
 | [except.spec]/4 Example 1 (`except.spec.1`) | 1f664bb5010e8a3d | clang: 10: exception specification of overriding function is more lax than base version |
@@ -259,10 +260,11 @@ disagreement with the standard.
 | [unique.ptr.single.ctor]/16 Example 1 (`unique.ptr.single.ctor.1`) | 18bbc4d9241e1200 | clang: 1: unknown type name 'D' |
 | [util.smartptr.enab]/2 Example 1 (`util.smartptr.enab.1`) | 335cb5be4ccbfefb | clang: 1: no template named 'enable_shared_from_this' |
 | [util.smartptr.shared]/4 Example 1 (`util.smartptr.shared.1`) | 741ae67d51ce2b5a | clang: 1: expected unqualified-id |
-| [module.global.frag]/6 Example 2 (`module.global.frag.2`) | 0ee52741e6443a39 | clang accepts marked line(s) 35 |
+| [module.context]/7 Example 1 (`module.context.1`) | 7e556e4304cc8eb1 | clang: 5: 'defn.h' file not found |
+| [module.global.frag]/6 Example 2 (`module.global.frag.2`) | 0ee52741e6443a39 | clang: 10: 'foo.h' file not found |
 | [module.import]/8 Example 1 (`module.import.1`) | 801644b67e583801 | clang: 2: translation unit contains multiple module declarations |
-| [module.import]/9 Example 2 (`module.import.2`) | e1ebcc802b83dc85 | clang accepts marked line(s) 2 |
-| [module.import]/10 Example 3 (`module.import.3`) | 7b4aa8a32341478d | clang accepts marked line(s) 6 |
+| [module.import]/9 Example 2 (`module.import.2`) | e1ebcc802b83dc85 | clang: 1: module 'M' not found |
+| [module.import]/10 Example 3 (`module.import.3`) | 7b4aa8a32341478d | clang: 2: module 'M2' not found |
 | [module.interface]/4 Example 1 (`module.interface.1`) | bf2609fc9d1254f5 | clang: 1: export declaration can only be used within a module interface |
 | [module.interface]/5 Example 2 (`module.interface.2`) | 87b64a6c9aa84c9e | clang: 3: module declaration must occur at the start of the translation unit |
 | [module.interface]/7 Example 5 (`module.interface.5`) | 4c1ed7fc13756edd | clang: 21: translation unit contains multiple module declarations |
@@ -270,6 +272,7 @@ disagreement with the standard.
 | [module.private.frag]/3 Example 1 (`module.private.frag.1`) | 741e781a83aef081 | clang: 4: inline function not defined before the private module fragment |
 | [module.reach]/4 Example 1 (`module.reach.1`) | 355eb999aa5d7ca4 | clang: 3: translation unit contains multiple module declarations |
 | [module.reach]/5 Example 2 (`module.reach.2`) | 4878ce2fdcdf6aeb | clang: 4: translation unit contains multiple module declarations |
+| [module.unit]/4 Example 1 (`module.unit.1`) | 8196372cb0f5a855 | clang: 2: module 'A:Foo' not found |
 | [module.unit]/8 Example 2 (`module.unit.2`) | 2b42aa19735be006 | clang: 3: translation unit contains multiple module declarations |
 | [over.best.ics]/10 Example 3 (`over.best.ics.2`) | 940c6a2b1e29da9e | clang: 11: unknown type name 'f' |
 | [over.ics.list]/2 Example 1 (`over.ics.list.1`) | d8eb03487738ce7b | clang accepts marked line(s) 9 |
@@ -323,6 +326,9 @@ disagreement with the standard.
 | [temp.deduct.type]/7 Example 3 (`temp.deduct.type.2`) | 5a73b5245c4ce50e | clang: 26: redefinition of 'B' as different kind of symbol |
 | [temp.deduct.type]/11 Example 7 (`temp.deduct.type.6`) | f5a1389caa74db8f | clang: 1: no template named 'X' |
 | [temp.deduct.type]/22 Example 15 (`temp.deduct.type.14`) | e81b30af3291e945 | clang: 5: unknown type name 'f' |
+| [temp.dep.candidate]/2 Example 1 (`temp.dep.candidate.1`) | 242137cda87fceef | clang: 8: 'X.h' file not found |
+| [temp.dep.candidate]/3 Example 2 (`temp.dep.candidate.2`) | a480246da9cd84bc | clang: 7: translation unit contains multiple module declarations |
+| [temp.dep.candidate]/4 Example 3 (`temp.dep.candidate.3`) | 5a133061959f9f9f | clang: 3: module declaration must occur at the start of the translation unit |
 | [temp.dep.candidate]/5 Example 4 (`temp.dep.candidate.4`) | aa05f63ac549bd47 | clang: 7: translation unit contains multiple module declarations |
 | [temp.dep]/3 Example 1 (`temp.dep.1`) | aef25155eb8ac973 | clang: 1: no template named 'B' |
 | [temp.dep.type]/8 Example 5 (`temp.dep.type.5`) | 8daf81e1a5f4c2c9 | clang: 11: member 'm' found in multiple base classes of different types |
@@ -343,6 +349,7 @@ disagreement with the standard.
 | [temp.names]/3 Example 1 (`temp.names.1`) | 54a0fc9a4bc3151c | clang: 3: expected unqualified-id |
 | [temp.names]/6 Example 4 (`temp.names.4`) | 4469e7535333a487 | clang: 1: type 'int' cannot be used prior to '::' because it has no members |
 | [temp.names]/7 Example 5 (`temp.names.5`) | 2a435a81369beefc | clang: 10: constraints not satisfied for alias template 'Ptr' [with T = int] |
+| [temp.nondep]/1 Example 1 (`temp.nondep.1`) | de3981624c332b5a | clang: 8: cannot increment value of type 'void ()' |
 | [temp.over.link]/4 Example 2 (`temp.over.link.2`) | 737c4aa7f66a4aff | clang: 1: no template named 'A' |
 | [temp.over.link]/5 Example 3 (`temp.over.link.3`) | f53171ea3a562332 | clang: 1: no template named 'A' |
 | [temp.param]/2 Example 1 (`temp.param.1`) | c3c62996ec70d625 | clang: 6: no viable conversion from 'int' to '::T' |

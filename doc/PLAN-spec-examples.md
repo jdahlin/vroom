@@ -1,8 +1,8 @@
 # The standard's examples as a conformance suite (steps SE0-SE8)
 
-Status (2026-11-30): SE1-SE4 done for n4861: 597 of 950 examples extracted,
-vcc passes 73.0 % of the language clauses' 1048 scored lines (61.4 % of 557
-examples); see "First result" below.  SE2b and SE5-SE8 not started.
+Status (2026-11-30): SE1-SE4 done for n4861: 590 of 950 examples extracted,
+vcc passes 74.0 % of the language clauses' 1042 scored lines (63.3 % of 550
+examples); the 31 wrong examples are triaged (SE8); see "First result" below.  SE2b and SE5-SE8 not started.
 
 Prior work: `bench/cxx-spec-examples.py` (doc/PLAN-cxx-parse.md V2) extracted
 the examples of P1's subclauses as parser tests, hand-annotated
@@ -213,38 +213,96 @@ CPU minutes) and is run by hand when the generator or `docs/cxx-spec/`
 changes, not in CI.  A pass gained updates the
 baseline in the same commit (`--bless`).
 
-## First result (n4861, 2026-11-30)
+## First result (n4861, 2026-11-30, after SE8's first triage)
 
-`src/tools/gen-spec-examples.py`: 950 examples with code, 597 extracted
-(plain 509, support headers ~24, body 22, earlier 8, library 39), 353 in
-`UNEXTRACTED.md`.  Their reasons: an undeclared identifier (103), no
+`src/tools/gen-spec-examples.py`: 950 examples with code, 590 extracted,
+360 in `UNEXTRACTED.md`.  Their reasons: an undeclared identifier (~100), no
 template named (38), unknown type (30), a declaration without a type (28),
-expected unqualified-id (25), several module declarations in one file (9).
-These are SE2b's work.
+expected unqualified-id (25), several module declarations in one file (9),
+a header the example names but does not show (`#include "X.h"`).  These are
+SE2b's work.
 
-`bench/cxx-spec-conformance.py` (3 s):
+`bench/cxx-spec-conformance.py` (~4 s):
 
 | clause | lines | pass | refused | wrong | examples | pass |
 |---|---|---|---|---|---|---|
-| basic  |   72 |  86.1 % | 10 |  0 |  43 |  79.1 % |
-| class  |  210 |  77.6 % | 38 |  9 | 108 |  69.4 % |
-| dcl    |  311 |  72.7 % | 71 | 14 | 135 |  54.8 % |
+| basic  |   71 |  85.9 % | 10 |  0 |  42 |  78.6 % |
+| class  |  210 |  77.6 % | 39 |  8 | 108 |  70.4 % |
+| dcl    |  311 |  74.9 % | 68 | 10 | 135 |  58.5 % |
 | except |   10 |  40.0 % |  6 |  0 |   5 |  40.0 % |
 | expr   |   99 |  72.7 % | 24 |  3 |  53 |  64.2 % |
-| module |    9 |  33.3 % |  6 |  0 |   6 |  16.7 % |
+| module |    7 |  42.9 % |  4 |  0 |   4 |  25.0 % |
 | over   |   81 |  71.6 % | 21 |  2 |  38 |  65.8 % |
-| stmt   |    9 |  77.8 % |  0 |  2 |   8 |  75.0 % |
-| temp   |  225 |  65.8 % | 65 | 12 | 141 |  50.4 % |
-| cpp, depr, diff, lex | 22 | 100 % | 0 | 0 | 20 | 100 % |
-| **language** | **1048** | **73.0 %** | **241** | **42** | **557** | **61.4 %** |
+| stmt   |    9 |  88.9 % |  0 |  1 |   8 |  87.5 % |
+| temp   |  221 |  66.1 % | 65 | 10 | 137 |  51.8 % |
+| cpp, depr, diff, lex | 23 | 100 % | 0 | 0 | 20 | 100 % |
+| **language** | **1042** | **74.0 %** | **237** | **34** | **550** | **63.3 %** |
 | lib    |   44 |  68.2 % | 13 |  1 |  40 |  70.0 % |
 
-43 examples are wrong (`-v` lists them with vcc's first error).  About half
-are an error line vcc accepts (e.g. `[class.access.spec]`,
-`[dcl.link]`, `[dcl.stc]`, `[temp.local]`, `[temp.names]`, `[temp.res]`), the
-rest a rejected valid line (`[dcl.spec.auto]` Example 5, `[over.match.funcs]`,
-`[class.union.anon]`) or a harness artefact still to sort out (a blanked
-line that leaves a dangling `}`).  SE8 triages them.
+## Triage of the wrong examples (SE8, 2026-11-30)
+
+The first run had 43 wrong examples.  12 were the harness's or the
+generator's doing and are fixed there:
+- blanking an error line broke its neighbours: a line after `for (...)` or
+  `x =` (`[stmt.iter]` 2, `[dcl.init.list]` 14), a member whose removal
+  changed the class (`[dcl.init.aggr]` 8), a multi-line declaration
+  (`[dcl.constexpr]` 1).  Now a line is blanked only after a complete
+  statement, a multi-line one with its block; an accept line is wrong only
+  when it fails both as written and with the error lines blanked;
+- an error vcc puts on the containing declaration (`[class.union.anon]` 3)
+  or at the first column of the next line (`[dcl.fct]` 5, "expected ';'")
+  now counts for the line;
+- `fatal error` was not counted, so an example that includes a header it
+  does not show (`[temp.dep.candidate]`) was extracted;
+- `if (c)  // ...` took the next line as its body (`[dcl.enum]` 3): the
+  generator puts an empty statement there;
+- `[temp.nondep]` 1's `h++` "could be diagnosed either here or at the point
+  of instantiation" in a template never instantiated: `ifndr`, through
+  `src/test/cxx/spec/overlay.tsv`.
+
+The 31 left are vcc bugs.  Clang 23 agrees with the standard on every one.
+
+vcc accepts an error line (26):
+| example | line | the rule |
+|---|---|---|
+| `[class.access.spec]` 3 | `enum E: int { e0 };` redeclared with other access | [class.access.spec]/4 |
+| `[class.access.spec]` 4 | `A* p;`: injected-class-name of a private base | [class.access.spec]/5 |
+| `[class.base.init]` 5 | `A() : v(42) { }`: reference member bound to a temporary | [class.base.init]/8 |
+| `[class.protected]` 1 | `&B::i`, `B::j = 5` from a derived class's friend | [class.protected]/1 |
+| `[class.virtual]` 8 | `struct Error : VB1, VB2`: no unique final overrider | [class.virtual]/2 |
+| `[dcl.constexpr]` 1 | `int next(constexpr int x)` | [dcl.constexpr]/1 |
+| `[dcl.init.aggr]` 8 | `int n = B{}.n;` in B's own default member initializer | [dcl.init.aggr]/8 |
+| `[dcl.init.ref]` 6 | `Banana &&b = Enigma();` through a conversion to a class | [dcl.init.ref]/5 |
+| `[dcl.link]` 4 | `extern "C" int x();` beside a global variable `x` | [dcl.link]/6 |
+| `[dcl.link]` 5 | `extern "C" static void g();` | [dcl.stc]/1 |
+| `[dcl.stc]` 2 | `g(a)`, `f()` with an incomplete class type | [expr.call]/7 |
+| `[namespace.udecl]` 13 | `d->x()`: A an ambiguous base | [namespace.udecl]/16 |
+| `[expr.const]` 3 | `constexpr int x = incr(k);` | [expr.const]/5 |
+| `[expr.new]` 6 | `new (0) S` with only a non-placement `operator delete` | [expr.new]/27 |
+| `[expr.prim.this]` 2 | `sizeof(*this)` in a nested class's member | [expr.prim.this]/2 |
+| `[over.load]` 2 | `void i() const;` beside `void i() &;` | [over.load]/2.3 |
+| `[stmt.return]` 2 | `return A();` with a private destructor | [stmt.return]/2 |
+| `[temp.arg.template]` 4 | `S<Y>`: P not at least as specialized as Y | [temp.arg.template]/3 |
+| `[temp.class.spec]` 5 | partial specialization `A<X,&array>` of dependent type | [temp.class.spec]/9 |
+| `[temp.dep.type]` 4 | `typename A<T>::other` not in the current instantiation | [temp.dep.type]/6 |
+| `[temp.local]` 3 | `typename Derived::Base`: ambiguous injected name | [temp.local]/4 |
+| `[temp.local]` 4 | `::X* p4;` without a template argument list | [temp.local]/1 |
+| `[temp.mem]` 2 | `void S<T>::g(U) { }` matching no member | [temp.mem]/1 |
+| `[temp.names]` 2 | `p->alloc<200>()` without `template` | [temp.names]/3 |
+| `[temp.names]` 3 | `a.template f(t)` without an argument list | [temp.names]/5 |
+| `[temp.res]` 1 | `T::A* a7;`: a7 undeclared | [temp.res]/8 |
+
+vcc rejects valid code (5):
+| example | what vcc says | the rule |
+|---|---|---|
+| `[class.special]` 1 | `this->A::operator=(s)`: "shall name a member" | [class.special]/7 |
+| `[dcl.spec.auto]` 5 | `int (*p)(int*) = &f;` over two deduced-return templates | [dcl.spec.auto]/13 |
+| `[over.match.funcs]` 2 | inherited constructors and #4: "no viable function" | [over.match.funcs]/8 |
+| `[temp.inst]` 11 | `S() requires C<T>` and `S() requires D<T>`: "declared twice" | [temp.inst]/17, [class.mem] |
+| `[any.nonmembers]` 2 | `any_cast`: "ambiguous" (library) | [any.nonmembers] |
+
+Each fix turns its lines to pass (`--check` then asks for `--bless` in the
+same commit).  TODO.md lists them under "C++: the standard's examples".
 
 ## Other compilers (SE6)
 
@@ -316,6 +374,8 @@ examples removed or changed between drafts tested under the right `-std=`.
 Status: not started.
 
 ### SE8: fix what it finds
+Status: first triage done (above): 12 of 43 wrong examples were the harness's,
+31 are vcc bugs, none fixed yet.
 The wrong lines, most frequent subclause first, each fix with its line
 turned to pass; refusals feed `PLAN-cxx-sema.md`.  Status: ongoing once SE3
 lands.

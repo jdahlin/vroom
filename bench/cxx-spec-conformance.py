@@ -8,8 +8,10 @@ manifest that src/tools/gen-spec-examples.py wrote).  A scored line is:
   pass     accept: no error on it; reject: a (non-refusal) error on it
   refused  vcc said "the rules of [X] are not implemented yet" on it, or, for a
            reject line, its only errors were refusals
-Each error line is compiled alone (the other error lines blanked, so line
-numbers stay), the accept lines with every error line blanked.
+Each error line is compiled alone (the other error lines blanked where that
+leaves the rest intact, so line numbers stay); an accept line is wrong only
+when vcc reports an error on it both as written and with the error lines
+blanked.
   wrong    accept: an error on it; reject: accepted
 An example without verdict lines has one implicit accept line (the whole
 example compiles), and an error on an unmarked line makes the example fail
@@ -51,8 +53,14 @@ def compile_variant(vpp, std, path, text, tmp):
         out, crashed = r.stderr, r.returncode not in (0, 1)
     except subprocess.TimeoutExpired:
         out, crashed = 'timeout', True
-    errs = [(int(m.group(1)), m.group(2)) for m in
-            re.finditer(r'^[^:\n]*' + re.escape(os.path.basename(v)) + r':(\d+):\d+: error: (.*)$', out, re.M)]
+    errs = []
+    for m in re.finditer(r'^[^:\n]*' + re.escape(os.path.basename(v)) + r':(\d+):(\d+): (?:fatal )?error: (.*)$',
+                         out, re.M):
+        line = int(m.group(1))
+        # "expected ';'" at the first column of a line is about the line before it
+        if m.group(2) == '1' and 'expected' in m.group(3):
+            line -= 1
+        errs.append((line, m.group(3)))
     if crashed and not errs:
         errs = [(0, out.strip()[-200:] or 'crashed')]
     return errs, crashed
@@ -71,34 +79,69 @@ def run(job):
     acc, rej = lines(acc), lines(rej)
     marked = set(acc) | set(rej) | set(lines(ifndr)) | set(lines(ub))
 
-    def balanced(l):
-        code = l.split('//')[0]
-        return all(code.count(a) == code.count(b) for a, b in ('()', '[]', '{}'))
+    def code(l):
+        return l.split('//')[0].strip()
+
+    def blankable():
+        """The error lines that can go without breaking their neighbours: a line
+        that follows a complete statement or declaration (not `for (...)`, not
+        `x =`), with its brackets balanced or, when it opens a {, with the lines
+        through the matching } (a multi-line declaration)."""
+        spans = {}
+        for l in rej:
+            prev = next((code(src[i]) for i in range(l - 2, -1, -1) if code(src[i])), '')
+            if prev and prev[-1] not in ';{}:' and not prev.startswith('#'):
+                continue
+            c = code(src[l - 1])
+            depth = sum(c.count(a) - c.count(b) for a, b in ('()', '[]', '{}'))
+            if depth == 0:
+                spans[l] = [l]
+                continue
+            if depth < 0 or c.count('{') <= c.count('}'):
+                continue
+            span, d, i = [l], c.count('{') - c.count('}'), l
+            while d > 0 and i < len(src):
+                i += 1
+                span.append(i)
+                d += code(src[i - 1]).count('{') - code(src[i - 1]).count('}')
+            if d == 0 and not (set(span[1:]) & (set(acc) | set(rej))):
+                spans[l] = span
+        return spans
+    spans = blankable()
 
     def without(keep):
-        # an error line that opens or closes a bracket stays: blanking it would break the rest
-        return '\n'.join('' if i + 1 in rej and i + 1 != keep and balanced(l) else l
-                         for i, l in enumerate(src))
+        gone = {i for l, s in spans.items() if l != keep for i in s}
+        return '\n'.join('' if i + 1 in gone else l for i, l in enumerate(src))
     tmp = tempfile.mkdtemp(prefix='spec-ex-')
     try:
         res, why, ex = {}, [], 'pass'
+        # the accept lines: an error on one counts only when it is there both in the
+        # example as written and with the error lines gone (each alone can mislead:
+        # vcc may stop at the first error, and a blanked line can change a class)
+        full, fcrash = compile_variant(vpp, std, path, text, tmp)
         errs, crashed = compile_variant(vpp, std, path, without(None), tmp)
-        real = {l for l, m in errs if not REFUSAL.search(m)}
+        freal = {l for l, m in full if not REFUSAL.search(m)}
+        real = {l for l, m in errs if not REFUSAL.search(m)} & (freal | {0})
         refused = {l for l, m in errs if REFUSAL.search(m)}
+        crashed = crashed or fcrash
         for l in acc:
             res[l] = 'refused' if l in refused else ('wrong' if l in real or crashed else 'pass')
         stray = (real - marked) or (crashed and {0})
         if stray:
             ex = 'wrong'
-            why.append([m for l, m in errs if l in stray][0])
+            why.append([m for l, m in errs + full if l in stray][0])
         elif refused - marked:
             ex = 'refused'
             why.append(errs[0][1])
         if not acc and not rej:
             res[0] = ex
+        base_err = {l for l, m in errs}
         for l in rej:
             e, c = compile_variant(vpp, std, path, without(l), tmp)
-            hit = [m for k, m in e if k == l and not REFUSAL.search(m)]
+            # an error on the line, in this variant or as written, or an error the
+            # line brought (vcc may put it on the declaration that contains it)
+            hit = [m for k, m in e + full if k == l and not REFUSAL.search(m)] or \
+                [m for k, m in e if k not in base_err and k not in marked - {l} and not REFUSAL.search(m)]
             if hit:
                 res[l] = 'pass'
             elif e and all(REFUSAL.search(m) for _, m in e):

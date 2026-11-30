@@ -26,7 +26,6 @@ basic/basic.scope.pdecl.3.cpp	Example 3	5	body	5	-	-	-	-
 basic/basic.scope.pdecl.4.cpp	Example 4	12	plain	4	-	-	-	-
 basic/basic.scope.temp.1.cpp	Example 1	2	plain	4	-	-	-	-
 basic/basic.scope.temp.2.cpp	Example 2	4	plain	4	-	-	-	-
-basic/basic.start.dynamic.1.cpp	Example 1	5	plain	4	-	-	-	-
 basic/basic.type.qualifier.1.cpp	Example 1	3	plain	4	-	-	-	-
 basic/class.qual.1.cpp	Example 1	2	plain	4	-	11	-	-
 basic/class.temporary.1.cpp	Example 1	2	plain	4	-	-	-	-
@@ -152,7 +151,6 @@ class/class.virtual.10.cpp	Example 10	16	plain	4	-	-	-	-
 class/special.1.cpp	Example 1	2	plain	4	9	-	-	-
 cpp/cpp.cond.1.cpp	Example 1	15	plain	4	-	-	-	-
 cpp/cpp.cond.2.cpp	Example 2	16	plain	4	-	-	-	-
-cpp/cpp.include.1.cpp	Example 1	9	plain	4	-	-	-	-
 cpp/cpp.pragma.op.1.cpp	Example 1	2	plain	4	-	-	-	-
 cpp/cpp.replace.1.cpp	Example 1	3	plain	4	-	-	-	-
 cpp/cpp.replace.2.cpp	Example 2	11	plain	4	-	-	-	-
@@ -304,6 +302,7 @@ depr/depr.volatile.type.2.cpp	Example 2	2	body	5	7,8,11	-	-	-
 depr/depr.volatile.type.3.cpp	Example 3	3	plain	4	6	-	-	-
 depr/depr.volatile.type.4.cpp	Example 4	4	plain	4	-	-	-	-
 diff/diff.cpp17.basic.1.cpp	Example 1	1	plain	4	-	-	-	8
+diff/diff.cpp17.lex.2.cpp	Example 2	2	plain	4	6	5	-	-
 except/except.ctor.1.cpp	Example 1	2	plain	4	-	-	-	-
 except/except.pre.1.cpp	Example 1	3	plain	4	8,14	5,6,9,13	-	-
 except/except.pre.3.cpp	Example 3	4	plain	4	-	-	-	-
@@ -403,12 +402,10 @@ lib/util.smartptr.shared.create.4.cpp	Example 4	20	library	44	-	-	-	-
 lib/util.smartptr.shared.create.5.cpp	Example 5	23	library	44	-	-	-	-
 lib/util.smartptr.shared.create.6.cpp	Example 6	26	library	44	-	-	-	-
 lib/util.smartptr.shared.create.7.cpp	Example 7	29	library	44	-	-	-	-
-module/module.context.1.cpp	Example 1	7	plain	4	-	-	-	-
 module/module.global.frag.1.cpp	Example 1	5	plain	4	-	-	-	-
 module/module.interface.3.cpp	Example 3	5	plain	4	6	-	-	-
 module/module.interface.4.cpp	Example 4	6	plain	4	7	8	-	-
 module/module.interface.6.cpp	Example 6	8	plain	4	-	6,8,14	-	-
-module/module.unit.1.cpp	Example 1	4	plain	4	-	-	-	-
 over/over.ass.1.cpp	Example 1	3	plain	4	-	-	-	-
 over/over.best.ics.1.cpp	Example 1	4	plain	4	-	6,11	-	-
 over/over.call.object.1.cpp	Example 1	3	plain	4	-	-	-	-
@@ -514,9 +511,6 @@ temp/temp.deduct.type.11.cpp	Example 12	19	plain	4	9,16	8	-	-
 temp/temp.deduct.type.12.cpp	Example 13	20	plain	4	13	12,14	-	-
 temp/temp.deduct.type.13.cpp	Example 14	21	plain	4	6,8	7	-	-
 temp/temp.deduct.type.15.cpp	Example 16	23	plain	4	18	-	-	-
-temp/temp.dep.candidate.1.cpp	Example 1	2	plain	4	23	-	-	-
-temp/temp.dep.candidate.2.cpp	Example 2	3	earlier	25	-	-	-	-
-temp/temp.dep.candidate.3.cpp	Example 3	4	earlier	41	53	-	-	-
 temp/temp.dep.2.cpp	Example 2	4	plain	4	-	-	-	-
 temp/temp.dep.3.cpp	Example 3	4	plain	4	-	-	-	-
 temp/temp.dep.type.1.cpp	Example 1	3	plain	4	-	-	-	-
@@ -571,7 +565,6 @@ temp/temp.mem.6.cpp	Example 6	5	plain	4	-	-	-	-
 temp/temp.names.2.cpp	Example 2	4	support	11	17,19	16,18	-	-
 temp/temp.names.3.cpp	Example 3	5	plain	4	11,19	12	-	-
 temp/temp.names.6.cpp	Example 6	8	plain	4	5	-	-	-
-temp/temp.nondep.1.cpp	Example 1	1	plain	4	-	11	-	-
 temp/temp.over.link.1.cpp	Example 1	1	plain	4	-	-	-	-
 temp/temp.over.1.cpp	Example 1	2	plain	4	-	9	-	-
 temp/temp.over.2.cpp	Example 2	3	plain	4	-	-	-	-

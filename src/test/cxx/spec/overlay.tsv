@@ -1,0 +1,2 @@
+# STABLE.K	line in the example	verdict (accept reject ifndr ub -)	why, with the paragraph
+temp.nondep.1	8	ifndr	[temp.nondep]/1: "this could be diagnosed either here or at the point of instantiation"; Z is never instantiated, and [temp.res]/8 makes a template with no valid specialization ill-formed, no diagnostic required
