@@ -513,7 +513,8 @@ class Conditional : public MatchFinder::MatchCallback
         return !ps.empty() &&
                (ps[0].get<CompoundStmt>() || ps[0].get<IfStmt>() ||
                 ps[0].get<SwitchCase>() || ps[0].get<WhileStmt>() ||
-                ps[0].get<ForStmt>() || ps[0].get<DoStmt>());
+                ps[0].get<ForStmt>() || ps[0].get<CXXForRangeStmt>() ||
+                ps[0].get<DoStmt>());
     }
 
     // a statement's place: in a block, or the body of an if, else, case or loop
@@ -542,6 +543,10 @@ class Conditional : public MatchFinder::MatchCallback
             braces = true;
             return f->getBody() == s;
         }
+        if (auto *r = ps[0].get<CXXForRangeStmt>()) {
+            braces = true;
+            return r->getBody() == s;
+        }
         if (auto *d = ps[0].get<DoStmt>()) {
             braces = true;
             return d->getBody() == s;
@@ -553,7 +558,8 @@ class Conditional : public MatchFinder::MatchCallback
     {
         // these end at their last token: a '}' or, for a declaration, the ';'
         if (isa<IfStmt>(s) || isa<CompoundStmt>(s) || isa<SwitchStmt>(s) ||
-            isa<WhileStmt>(s) || isa<ForStmt>(s) || isa<DeclStmt>(s)) {
+            isa<WhileStmt>(s) || isa<ForStmt>(s) || isa<CXXForRangeStmt>(s) ||
+            isa<DeclStmt>(s)) {
             SourceLocation end =
                 Lexer::getLocForEndOfToken(s->getEndLoc(), 0, *sm, *lo);
             // a body that is not a block ends at its own ';', after the last token
@@ -704,6 +710,12 @@ class Conditional : public MatchFinder::MatchCallback
             }
             if (p.get<WhileStmt>() || p.get<ForStmt>() || p.get<DoStmt>()) {
                 why = "a loop's condition or increment";
+                return nullptr;
+            }
+            // a range-for's body is a statement place; anything else of it
+            // (the range, the loop variable) is evaluated by the loop
+            if (auto *r = p.get<CXXForRangeStmt>(); r && r->getBody() != path) {
+                why = "a range-for's range or loop variable";
                 return nullptr;
             }
             if (auto *st = p.get<Stmt>()) {
