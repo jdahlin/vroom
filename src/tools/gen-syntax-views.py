@@ -181,6 +181,16 @@ KNOWN_CHILDREN = {
     'deduction-guide': ['parameters-and-qualifiers'],
 }
 
+# nonterminals of only punctuators, which make no node: one
+# operator-or-punctuator token stands for them in a pattern
+PUNCTUATOR_CLASSES = {'fold-operator', 'unary-operator'}
+
+# the extension keywords (ext/extension-keywords.inc): keyword tokens
+EXTENSION_KEYWORDS = set(re.findall(
+    r'^EXTENSION_KEYWORD\(\w+, "([^"]+)"',
+    open(os.path.join(R, 'src', 'frontend', 'cplusplus', 'ext',
+                      'extension-keywords.inc'), encoding='utf-8').read(), re.M))
+
 # list nonterminals whose node nests (expression , assignment-expression:
 # the comma's left operand is an expression node): no range
 NOT_LISTS = {'expression'}
@@ -196,6 +206,174 @@ NOT_LISTS = {'expression'}
 # alternative written +... is the parser's beyond the C++20 grammar (a
 # later standard's), with its reason.
 ALTERNATIVES = {
+    'logical-or-expression': {
+        'binary': (['logical-or-expression || logical-and-expression'],
+                   {'logical-or-expression': 'left', 'logical-and-expression': 'right', '||': 'op'}),
+    },
+    'logical-and-expression': {
+        'binary': (['logical-and-expression && inclusive-or-expression'],
+                   {'logical-and-expression': 'left', 'inclusive-or-expression': 'right', '&&': 'op'}),
+    },
+    'inclusive-or-expression': {
+        'binary': (['inclusive-or-expression | exclusive-or-expression'],
+                   {'inclusive-or-expression': 'left', 'exclusive-or-expression': 'right', '|': 'op'}),
+    },
+    'exclusive-or-expression': {
+        'binary': (['exclusive-or-expression ^ and-expression'],
+                   {'exclusive-or-expression': 'left', 'and-expression': 'right', '^': 'op'}),
+    },
+    'and-expression': {
+        'binary': (['and-expression & equality-expression'],
+                   {'and-expression': 'left', 'equality-expression': 'right', '&': 'op'}),
+    },
+    'equality-expression': {
+        'binary': (['equality-expression == relational-expression', 'equality-expression != relational-expression'],
+                   {'equality-expression': 'left', 'relational-expression': 'right', '==': 'op', '!=': 'op'}),
+    },
+    'relational-expression': {
+        'binary': (['relational-expression < compare-expression', 'relational-expression > compare-expression', 'relational-expression <= compare-expression', 'relational-expression >= compare-expression'],
+                   {'relational-expression': 'left', 'compare-expression': 'right', '<': 'op', '>': 'op', '<=': 'op', '>=': 'op'}),
+    },
+    'compare-expression': {
+        'binary': (['compare-expression <=> shift-expression'],
+                   {'compare-expression': 'left', 'shift-expression': 'right', '<=>': 'op'}),
+    },
+    'shift-expression': {
+        'binary': (['shift-expression << additive-expression', 'shift-expression >> additive-expression'],
+                   {'shift-expression': 'left', 'additive-expression': 'right', '<<': 'op', '>>': 'op'}),
+    },
+    'additive-expression': {
+        'binary': (['additive-expression + multiplicative-expression', 'additive-expression - multiplicative-expression'],
+                   {'additive-expression': 'left', 'multiplicative-expression': 'right', '+': 'op', '-': 'op'}),
+    },
+    'multiplicative-expression': {
+        'binary': (['multiplicative-expression * pm-expression', 'multiplicative-expression / pm-expression', 'multiplicative-expression % pm-expression'],
+                   {'multiplicative-expression': 'left', 'pm-expression': 'right', '*': 'op', '/': 'op', '%': 'op'}),
+    },
+    'pm-expression': {
+        'binary': (['pm-expression .* cast-expression', 'pm-expression ->* cast-expression'],
+                   {'pm-expression': 'left', 'cast-expression': 'right', '.*': 'op', '->*': 'op'}),
+    },
+    'constraint-logical-or-expression': {
+        'binary': (['constraint-logical-or-expression || constraint-logical-and-expression'],
+                   {'constraint-logical-or-expression': 'left', 'constraint-logical-and-expression': 'right', '||': 'op'}),
+    },
+    'constraint-logical-and-expression': {
+        'binary': (['constraint-logical-and-expression && primary-expression'],
+                   {'constraint-logical-and-expression': 'left', 'primary-expression': 'right', '&&': 'op'}),
+    },
+    'simple-template-id': {
+        'template_id': (['template-name < template-argument-list_opt >'],
+                        {'template-name': 'name', '<': 'open',
+                         'template-argument-list': 'arguments'}),
+    },
+    'type-constraint': {
+        'named': (['nested-name-specifier_opt concept-name',
+                   'nested-name-specifier_opt concept-name < template-argument-list_opt >'],
+                  {'concept-name': 'concept_name', '<': 'open',
+                   'template-argument-list': 'arguments'}),
+    },
+    'typename-specifier': {
+        'named': (['typename nested-name-specifier identifier',
+                   'typename nested-name-specifier template_opt simple-template-id'],
+                  {'identifier': 'name', 'template': 'template_keyword',
+                   'simple-template-id': 'template_id'}),
+    },
+    'decltype-specifier': {
+        'written': (['decltype ( expression )'], {'expression': 'operand'}),
+    },
+    'requires-expression': {
+        'written': (['requires requirement-parameter-list_opt requirement-body'],
+                    {'requirement-parameter-list': 'parameters',
+                     'requirement-body': 'body'}),
+    },
+    'requirement-body': {
+        'braced': (['{ requirement-seq }'], {'requirement-seq': 'requirements'}),
+    },
+    'simple-requirement': {
+        'written': (['expression ;'], {'expression': 'expression'}),
+    },
+    'compound-requirement': {
+        'written': (['{ expression } noexcept_opt return-type-requirement_opt ;'],
+                    {'expression': 'expression', 'noexcept': 'noexcept_keyword',
+                     'return-type-requirement': 'return_type'}),
+    },
+    'return-type-requirement': {
+        'written': (['-> type-constraint'], {'type-constraint': 'constraint'}),
+    },
+    'qualified-id': {
+        'written': (['nested-name-specifier template_opt unqualified-id'],
+                    {'nested-name-specifier': 'qualifier',
+                     'template': 'template_keyword', 'unqualified-id': 'name'}),
+    },
+    'braced-init-list': {
+        'braced': (['{ initializer-list ,_opt }',
+                    '{ designated-initializer-list ,_opt }',
+                    '{ gnu-initializer-list ,_opt }', '{ }'],
+                   {'initializer-list': 'elements',
+                    'designated-initializer-list': 'elements',
+                    'gnu-initializer-list': 'elements'}),
+    },
+    'expression': {
+        'comma': (['expression , assignment-expression'],
+                  {'expression': 'left', ',': 'op',
+                   'assignment-expression': 'right'}),
+    },
+    'primary-expression': {
+        'parenthesized': (['( expression )'], {'expression': 'expression'}),
+        # [ext:gnu_statement_expression]
+        'statement_expression': (['( compound-statement )'],
+                                 {'compound-statement': 'statements'}),
+    },
+    'unary-expression': {
+        'prefix': (['unary-operator cast-expression', '++ cast-expression',
+                    '-- cast-expression'],
+                   {'unary-operator': 'op', '++': 'op', '--': 'op',
+                    'cast-expression': 'operand'}),
+        'of_type': (['sizeof ( type-id )', 'alignof ( type-id )'],
+                    {'sizeof': 'keyword', 'alignof': 'keyword',
+                     'type-id': 'type'}),
+        'of_expression': (['sizeof unary-expression', 'alignof unary-expression'],
+                          {'sizeof': 'keyword', 'alignof': 'keyword',
+                           'unary-expression': 'operand'}),
+        'sizeof_pack': (['sizeof ... ( identifier )'],
+                        {'identifier': 'pack'}),
+        # [ext:gnu_complex], [ext:gnu_extension_keyword]
+        'gnu_prefix': (['__real__ cast-expression', '__imag__ cast-expression',
+                        '__extension__ cast-expression'],
+                       {'__real__': 'keyword', '__imag__': 'keyword',
+                        '__extension__': 'keyword',
+                        'cast-expression': 'operand'}),
+        # [ext:clang_datasizeof]
+        'datasizeof': (['__datasizeof ( type-id )', '__datasizeof unary-expression'],
+                       {'__datasizeof': 'keyword', 'type-id': 'operand',
+                        'unary-expression': 'operand'}),
+    },
+    'fold-expression': {
+        'unary_right_fold': (['( cast-expression fold-operator ... )'],
+                             {'cast-expression': 'pattern',
+                              'fold-operator': 'op'}),
+        'unary_left_fold': (['( ... fold-operator cast-expression )'],
+                            {'cast-expression': 'pattern',
+                             'fold-operator': 'op'}),
+        'binary_fold': (['( cast-expression fold-operator ... fold-operator cast-expression )'],
+                        {'cast-expression': ['left', 'right'],
+                         'fold-operator': ['op', 'second_op']}),
+    },
+    'conditional-expression': {
+        'conditional': (['logical-or-expression ? expression : assignment-expression',
+                         'logical-or-expression ? : assignment-expression'],
+                        {'logical-or-expression': 'condition',
+                         'expression': 'then', 'assignment-expression': 'otherwise'}),
+    },
+    'cast-expression': {
+        'cast': (['( type-id ) cast-expression'],
+                 {'type-id': 'type', 'cast-expression': 'operand'}),
+    },
+    'requires-clause': {
+        'clause': (['requires constraint-logical-or-expression'],
+                   {'constraint-logical-or-expression': 'constraint'}),
+    },
     'postfix-expression': {
         'subscript': (['postfix-expression [ expr-or-braced-init-list ]',
                        # C++23 [expr.sub]/1 (P2128): a multidimensional
@@ -797,10 +975,16 @@ def alternative_views_of(G, kind_type, nt_type):
                 if not beyond and a not in G.g[nt]:
                     sys.exit('gen-syntax-views.py: %s has no alternative %r' % (nt, a))
                 items = []
+                seen = {}
                 for sym in a.split():
                     optional = sym.endswith('_opt')
                     b = base(sym)
                     slot_name = names.get(b)
+                    # a symbol written twice in the alternative: a list of
+                    # names, one per occurrence in order
+                    if isinstance(slot_name, list):
+                        slot_name = slot_name[seen.get(b, 0)]
+                    seen[b] = seen.get(b, 0) + 1
                     if b in G.g:
                         accepts = 'nullptr'
                         known = sorted(set().union(*[G.member_kinds(x) for x in KNOWN_CHILDREN.get(nt, ())])
@@ -817,6 +1001,13 @@ def alternative_views_of(G, kind_type, nt_type):
                         what = 'nonterminal'
                         value = '0'
                         token = 'true' if G.derives_token(b) else 'false'
+                    elif b in PUNCTUATOR_CLASSES:
+                        what, value, token = 'punctuator_any', '0', 'false'
+                        accepts = 'nullptr'
+                        slot_name = slot_name or snake(b)
+                    elif b in EXTENSION_KEYWORDS:
+                        # (a keyword token whose kind the parser's table has)
+                        what, value, token = 'any_keyword', '0', 'false'
                     elif b == 'identifier':
                         what, value, token = 'identifier', '0', 'false'
                     elif b == 'string-literal':
@@ -828,7 +1019,8 @@ def alternative_views_of(G, kind_type, nt_type):
                         accepts = 'nullptr'
                     else:
                         sys.exit('gen-syntax-views.py: token %r of %r is no punctuator or keyword' % (b, a))
-                    if b == 'identifier' or b == 'string-literal':
+                    if (b in ('identifier', 'string-literal') or b in PUNCTUATOR_CLASSES
+                            or b in EXTENSION_KEYWORDS):
                         accepts = 'nullptr'
                     slot = -1
                     if slot_name:

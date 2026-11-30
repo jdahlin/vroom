@@ -7,3 +7,10 @@ CustomChecks:
       - BindName: root
         Message: "an element's index() is 0 for a token: to ask whether there is a child, test the element itself (if (x))"
         Level: Warning
+  - Name: vcc-syntax-positional-child
+    Query: |
+      match cxxOperatorCallExpr(hasOverloadedOperatorName("[]"), callee(cxxMethodDecl(ofClass(cxxRecordDecl(anyOf(hasName("SyntaxRef"), isDerivedFrom("SyntaxRef")))))), isExpansionInFileMatching("abi/itanium/mangling/")).bind("root")
+    Diagnostic:
+      - BindName: root
+        Message: "a child read by its position: read it through the node's view (syntax-views.inc, tools/gen-syntax-views.py ALTERNATIVES), which names it and checks the node's shape"
+        Level: Warning

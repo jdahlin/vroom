@@ -522,8 +522,6 @@ class itanium_mangler
                             uint64_t magnitude);
     void expr_primary_nullptr();
     bool expr_primary_end(bool negative, uint64_t magnitude);
-    static void template_argument_elements(SyntaxElement id,
-                                           owned_array<SyntaxElement> &out);
     void function_param(uint32_t position, uint32_t cv = 0, bool outer = false);
     void sizeof_pack(uint64_t position);
     bool expr_primary_of_variable(entity_index t, SyntaxElement name);
@@ -642,6 +640,264 @@ class itanium_mangler
                               size_t n) const;
     terminal std_substitution(entity_index c) const;
 };
+
+/* the written forms the mangler reads, through the views
+   (syntax-views.inc): no child is read by its position */
+
+/* e.name or e->name, without template ([expr.ref]); {} otherwise */
+inline PostfixOperationMemberAccess member_access_any(SyntaxElement e)
+{
+    if (!e.is_node())
+        return {};
+    PostfixExpression postfix = e.postfix_expression();
+    if (!postfix)
+        return {};
+    PostfixOperationMemberAccess access =
+        postfix.postfix_operation().member_access();
+    if (!access || access.template_keyword())
+        return {};
+    return access;
+}
+
+/* ... whose name is an identifier */
+inline PostfixOperationMemberAccess member_access_written(SyntaxElement e)
+{
+    PostfixOperationMemberAccess access = member_access_any(e);
+    if (!access || !access.member().is_identifier())
+        return {};
+    return access;
+}
+
+/* the template-arguments of template-id id (a simple-template-id or a
+   type-constraint's concept-name < ... >), one after another without the
+   commas: the template-argument-list's, or the one argument that stands
+   for it */
+inline void template_arguments_written(SyntaxElement id,
+                                       owned_array<SyntaxElement> &out)
+{
+    if (!id.is_node())
+        return;
+    SyntaxElement arguments;
+    if (SimpleTemplateIdTemplateId t = id.simple_template_id().template_id())
+        arguments = t.arguments();
+    else if (TypeConstraintNamed c = id.type_constraint().named())
+        arguments = c.arguments();
+    if (!arguments)
+        return;
+    if (!arguments.is(syntax_kind::template_argument_list)) {
+        out.append(arguments);
+        return;
+    }
+    for (SyntaxElement x : arguments.elements())
+        if (!x.is(preprocessing_op_or_punc::COMMA))
+            out.append(x);
+}
+
+/* a binary operator's operands and operator token, of whichever of the
+   binary expressions e is (logical-or to pm-expression, and the
+   constraint-expressions of [temp.constr.decl]); {} for anything else */
+struct binary_parts {
+    SyntaxElement left, op, right;
+    explicit operator bool() const
+    {
+        return static_cast<bool>(op);
+    }
+};
+
+template <class Binary> binary_parts binary_parts_of(Binary b)
+{
+    if (!b)
+        return {};
+    return {b.left(), b.op(), b.right()};
+}
+
+inline binary_parts binary_of(SyntaxElement e)
+{
+    if (!e.is_node())
+        return {};
+    switch (e.kind()) {
+    case syntax_kind::constraint_logical_or_expression:
+        return binary_parts_of(ConstraintDisjunction(e).binary());
+    case syntax_kind::constraint_logical_and_expression:
+        return binary_parts_of(ConstraintConjunction(e).binary());
+    case syntax_kind::logical_or_expression:
+        return binary_parts_of(LogicalOrOperation(e).binary());
+    case syntax_kind::logical_and_expression:
+        return binary_parts_of(LogicalAndOperation(e).binary());
+    case syntax_kind::inclusive_or_expression:
+        return binary_parts_of(InclusiveOrOperation(e).binary());
+    case syntax_kind::exclusive_or_expression:
+        return binary_parts_of(ExclusiveOrOperation(e).binary());
+    case syntax_kind::and_expression:
+        return binary_parts_of(AndOperation(e).binary());
+    case syntax_kind::equality_expression:
+        return binary_parts_of(EqualityOperation(e).binary());
+    case syntax_kind::relational_expression:
+        return binary_parts_of(RelationalOperation(e).binary());
+    case syntax_kind::compare_expression:
+        return binary_parts_of(ThreeWayComparison(e).binary());
+    case syntax_kind::shift_expression:
+        return binary_parts_of(ShiftOperation(e).binary());
+    case syntax_kind::additive_expression:
+        return binary_parts_of(AdditiveOperation(e).binary());
+    case syntax_kind::multiplicative_expression:
+        return binary_parts_of(MultiplicativeOperation(e).binary());
+    case syntax_kind::pm_expression:
+        return binary_parts_of(PointerToMemberOperation(e).binary());
+    default:
+        return {};
+    }
+}
+
+/* the one child of node e, {} if e is a token or has more or fewer */
+inline SyntaxElement only_child(SyntaxElement e)
+{
+    if (!e.is_node() || e.size() != 1)
+        return {};
+    for (SyntaxElement x : e.elements())
+        return x;
+    return {};
+}
+
+/* how many names nested-name-specifier e has (::X::Y:: two) */
+inline uint32_t qualifier_names(SyntaxElement e)
+{
+    NestedNameSpecifier q;
+    if (e.is_node())
+        q = e.nested_name_specifier();
+    uint32_t count = 0;
+    if (q)
+        for (NestedNameSpecifier::Part part : q.parts()) {
+            (void)part;
+            count++;
+        }
+    return count;
+}
+
+/* the name of a nested-name-specifier of one name and its ::, X:: (not
+   ::X:: nor template X::), {} otherwise */
+inline SyntaxElement sole_qualifier(SyntaxElement e)
+{
+    NestedNameSpecifier q;
+    if (e.is_node())
+        q = e.nested_name_specifier();
+    if (!q || q.global())
+        return {};
+    SyntaxElement name;
+    uint32_t count = 0;
+    for (NestedNameSpecifier::Part part : q.parts()) {
+        if (part.has_template)
+            return {};
+        name = part.name;
+        count++;
+    }
+    if (count != 1)
+        return {};
+    return name;
+}
+
+/* the names of nested-name-specifier e in order (N::M:: N and M); false
+   if it begins with :: or a name has template before it */
+inline bool qualifier_name_list(SyntaxElement e,
+                                owned_array<SyntaxElement> &out)
+{
+    NestedNameSpecifier q;
+    if (e.is_node())
+        q = e.nested_name_specifier();
+    if (!q || q.global())
+        return false;
+    for (NestedNameSpecifier::Part part : q.parts()) {
+        if (part.has_template)
+            return false;
+        out.append(part.name);
+    }
+    return true;
+}
+
+/* the pattern of a type-id that is a pack expansion, T... (its type-id's
+   two children: the pattern and the ...); {} otherwise */
+inline SyntaxElement expansion_pattern(SyntaxElement e)
+{
+    if (!e.is_node() || !e.is(syntax_kind::type_id) || e.size() != 2)
+        return {};
+    SyntaxElement pattern;
+    bool ellipsis = false;
+    for (SyntaxElement x : e.elements()) {
+        if (!pattern)
+            pattern = x;
+        else
+            ellipsis = x.is(preprocessing_op_or_punc::ELLIPSIS);
+    }
+    if (!ellipsis)
+        return {};
+    return pattern;
+}
+
+/* e as a simple-template-id, template-name < arguments >; {} if it is
+   another node or a token */
+inline SimpleTemplateIdTemplateId template_id_written(SyntaxElement e)
+{
+    if (!e.is(syntax_kind::simple_template_id))
+        return {};
+    return SimpleTemplateId(e).template_id();
+}
+
+/* a clang type trait's token and its arguments (the children between
+   the parentheses, without the commas: clang-type-trait-argument-list
+   makes no node); false if e is no clang-type-trait-expression */
+inline bool type_trait_parts(SyntaxElement e, SyntaxElement &trait,
+                             owned_array<SyntaxElement> &arguments)
+{
+    if (!e.is(syntax_kind::clang_type_trait_expression))
+        return false;
+    bool first = true;
+    for (SyntaxElement x : e.elements()) {
+        if (first) {
+            trait = x;
+            first = false;
+        } else if (!x.is(preprocessing_op_or_punc::LEFT_PARENTHESIS) &&
+                   !x.is(preprocessing_op_or_punc::RIGHT_PARENTHESIS) &&
+                   !x.is(preprocessing_op_or_punc::COMMA)) {
+            arguments.append(x);
+        }
+    }
+    return trait.is_token();
+}
+
+/* X ( arguments ) as written, X an expression or a type (a call or a
+   functional cast: postfix-expression or simple-type-specifier before the
+   parenthesis); head {} if e is neither */
+struct written_call_parts {
+    SyntaxElement head, arguments;
+};
+
+inline written_call_parts parenthesized_of(SyntaxElement e)
+{
+    if (!e.is(syntax_kind::postfix_expression))
+        return {};
+    PostfixOperation operation = e.postfix_expression().postfix_operation();
+    if (PostfixOperationCall call = operation.call())
+        return {call.callee(), call.arguments()};
+    PostfixOperationTypeConversion conversion = operation.type_conversion();
+    if (conversion && conversion.parenthesis())
+        return {conversion.type(), conversion.arguments()};
+    return {};
+}
+
+/* T { elements } as written: the braced-init-list's view, {} if e is no
+   such conversion */
+inline BracedInitListBraced braced_conversion_of(SyntaxElement e,
+                                                 SyntaxElement &type)
+{
+    if (!e.is(syntax_kind::postfix_expression))
+        return {};
+    PostfixOperationTypeConversion conversion =
+        e.postfix_expression().postfix_operation().type_conversion();
+    if (!conversion || !conversion.braced())
+        return {};
+    type = conversion.type();
+    return BracedInitList(conversion.braced()).braced();
+}
 
 } // namespace cplusplus
 

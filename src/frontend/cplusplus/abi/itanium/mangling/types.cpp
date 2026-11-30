@@ -636,14 +636,11 @@ bool itanium_mangler::type_of_written(qualified_type t,
         return typename_of_written(t, n);
     if (n.is(syntax_kind::simple_template_id))
         return make_integer_seq_of_written(t);
-    if (n.size() != 4 || !encoding_template)
+    DecltypeSpecifierWritten decltype_ = n.decltype_specifier().written();
+    if (!decltype_ || !encoding_template)
         return false;
-    SyntaxElement operand = n[2];
-    bool member_access =
-        operand.is(syntax_kind::postfix_expression) && operand.size() == 3 &&
-        (punctuator(operand[1], preprocessing_op_or_punc::DOT) ||
-         punctuator(operand[1], preprocessing_op_or_punc::ARROW));
-    if (operand.is_token() || member_access)
+    SyntaxElement operand = decltype_.operand();
+    if (operand.is_token() || member_access_any(operand))
         enc.write(terminal::Dt_decltype_entity);
     else
         enc.write(terminal::DT_decltype_expression);
@@ -675,13 +672,16 @@ bool itanium_mangler::typename_of_written(qualified_type t, SyntaxRef n)
             first = i;
             break;
         }
-    SyntaxElement id = n[n.size() - 1];
-    if (first == wc || !id[0].is_identifier())
+    TypenameSpecifierNamed named = n.typename_specifier().named();
+    SimpleTemplateIdTemplateId id;
+    if (named && named.template_id())
+        id = named.template_id().simple_template_id().template_id();
+    if (first == wc || !id || !id.name().is_identifier())
         return false;
     const auto &q = analysis.written_bindings[wf + first];
     enc.write(terminal::N_nested_name);
     if (!prefix_of_dependent_member(q.type.unqualified()) ||
-        !source_name(analysis.token_identifier(id[0].token())))
+        !source_name(analysis.token_identifier(id.name().token())))
         return false;
     enc.write(terminal::I_template_args);
     for (uint32_t i = first + 1; i < wc; i++) {

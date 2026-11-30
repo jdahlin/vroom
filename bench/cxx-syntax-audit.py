@@ -10,7 +10,12 @@ query-based custom check reports
 the real types):
 
   * an element's index() as a condition: it is 0 for a token, where the
-    question is whether there is a child (test the element: if (x)).
+    question is whether there is a child (test the element: if (x));
+  * in the mangler (abi/itanium/mangling/), a child read by its position
+    (n[0], n[i]): it reads the tree through the views of syntax-views.inc,
+    which name each part and check the node's shape (a view the mangler
+    lacks is an ALTERNATIVES entry of src/tools/gen-syntax-views.py, a
+    shortcut over views a helper in mangling-internal.h).
 
 The trap of -DVCC_CHECK_SYNTAX_VIEWS (SyntaxElement::index() of a token, a
 node converted to a view of another kind), run by cxx-run.py and

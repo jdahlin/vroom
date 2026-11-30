@@ -824,6 +824,12 @@ struct syntax_pattern_item {
         identifier,
         string_literal,
         nonterminal, /* accepts; token: what token may stand for it */
+        /* one operator-or-punctuator token: a nonterminal of only
+           punctuators, which makes no node (fold-operator, unary-operator) */
+        punctuator_any,
+        /* one keyword token: an extension keyword (ext/extension-keywords.inc),
+           whose kind the parser's table has */
+        any_keyword,
     };
     what_t what;
     bool optional;
@@ -851,6 +857,12 @@ inline bool syntax_pattern_item_matches(const syntax_pattern_item &p,
         return c.is(static_cast<standard_keyword>(p.value));
     case syntax_pattern_item::identifier:
         return c.is_identifier();
+    case syntax_pattern_item::any_keyword:
+        return c.is_token() &&
+               syntax_ambient->tokens[c.token()].kind == token_kind::keyword;
+    case syntax_pattern_item::punctuator_any:
+        return c.is_token() && syntax_ambient->tokens[c.token()].kind ==
+                                   token_kind::operator_or_punctuator;
     case syntax_pattern_item::string_literal:
         return c.is_token() &&
                syntax_ambient->tokens[c.token()].kind == token_kind::literal;
