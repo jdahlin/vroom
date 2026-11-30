@@ -403,6 +403,17 @@ analysis_result semantic_analysis::analyse_function_body_of(
     SyntaxRef definition, SyntaxElement compound, SyntaxElement ctor_init)
 {
     entity_index f = last_declared;
+    /* [class.mem]/6, [class.base.init]/2: a member's body names the class's
+       members and bases, which a class whose definition was not analysed
+       (its entity is none) does not have: the body's names would be
+       reported as ill-formed uses (a mem-initializer-id, a private member)
+       for what is only the class not analysed */
+    if (entity_table[f].nonstatic_member &&
+        entity_table[entity_table[f].enclosing].kind == entity_kind::none)
+        return not_supported_because(
+            definition, "class.mem",
+            "the body of a member of a class whose definition was not "
+            "analysed");
     qualified_type returns =
         type_table[entity_table[f].type.unqualified()].operand;
     function_state.active = true;
