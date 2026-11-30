@@ -32,21 +32,24 @@
  */
 #define VCCD_GENERATION_KEEP_MILLISECONDS 10000.0
 #define VCCD_GENERATION_GROUPS_MAX 64
-static pthread_mutex_t vccd_generation_lock = PTHREAD_MUTEX_INITIALIZER;
+
+namespace vccd
+{
+static pthread_mutex_t generation_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct {
     uint32_t pgrp;
     double ms;
-} vccd_generation_groups[VCCD_GENERATION_GROUPS_MAX];
-static int vccd_generation_group_count, vccd_generation_running_count;
-_Atomic unsigned long vccd_flush_count;
+} generation_groups[VCCD_GENERATION_GROUPS_MAX];
+static int generation_group_count, generation_running_count;
+_Atomic unsigned long flush_count;
 
-int vccd_restart_argc, vccd_listen_fd = -1;
-char **vccd_restart_argv;
-const char *vccd_socket_path;
-_Atomic int vccd_generation_restart_pending;
+int restart_argc, listen_fd = -1;
+char **restart_argv;
+const char *socket_path;
+_Atomic int generation_restart_pending;
 
 /* resident memory in MB */
-static size_t vccd_generation_resident_megabytes(void)
+static size_t generation_resident_megabytes(void)
 {
 #ifdef __APPLE__
     struct mach_task_basic_info ti;
@@ -78,42 +81,43 @@ static size_t vccd_generation_resident_megabytes(void)
  * vccd_generation_restart_is_due() decides (vccd_generation_enter, idle); the worker that saw it answers its
  * own request and calls vccd_generation_restart(), which returns only if exec fails.
  */
-static bool vccd_generation_restart_is_due(void)
+static bool generation_restart_is_due(void)
 {
     const char *e = getenv("VCC_RESTART_MB");
     size_t lim = e ? strtoul(e, nullptr, 10) : 6144;
 
-    return vccd_listen_fd >= 0 && vccd_self_executable[0] &&
-           vccd_generation_resident_megabytes() >= lim;
+    return vccd::listen_fd >= 0 && vccd::self_executable[0] &&
+           vccd::generation_resident_megabytes() >= lim;
 }
 
 /* the accept loop: during a restart it accepts nothing more (connections
    wait in the kernel's backlog for the new process) */
-static _Atomic int vccd_accept_parked;
+static _Atomic int accept_parked;
 
-VPRIV void vccd_accept_park(void)
+VPRIV void accept_park(void)
 {
-    if (!atomic_load(&vccd_generation_restart_pending))
+    if (!atomic_load(&vccd::generation_restart_pending))
         return;
-    atomic_store(&vccd_accept_parked, 1);
+    atomic_store(&vccd::accept_parked, 1);
     while (atomic_load(
-        &vccd_generation_restart_pending)) /* (until the exec, or its failure) */
+        &vccd::
+            generation_restart_pending)) /* (until the exec, or its failure) */
         usleep(1000);
-    atomic_store(&vccd_accept_parked, 0);
+    atomic_store(&vccd::accept_parked, 0);
 }
 
-VPRIV void vccd_generation_restart(void)
+VPRIV void generation_restart(void)
 {
-    while (!atomic_load(&vccd_accept_parked))
+    while (!atomic_load(&vccd::accept_parked))
         usleep(1000);
     for (
         ;
         ;) { /* the other workers answer what they took (vccd_active_count counts us too) */
-        pthread_mutex_lock(&vccd_queue_lock);
-        if (atomic_load(&vccd_active_count) == 1) {
-            while (vccd_queue_head !=
-                   vccd_queue_tail) { /* still queued: never read */
-                int c = vccd_queue_fds[vccd_queue_head++ % VCCD_QUEUE_SIZE];
+        pthread_mutex_lock(&vccd::queue_lock);
+        if (atomic_load(&vccd::active_count) == 1) {
+            while (vccd::queue_head !=
+                   vccd::queue_tail) { /* still queued: never read */
+                int c = vccd::queue_fds[vccd::queue_head++ % VCCD_QUEUE_SIZE];
                 int32_t st = (int32_t)VCCD_STATUS_RETRY;
 
                 (void)!write(c, &st, sizeof(st));
@@ -121,37 +125,37 @@ VPRIV void vccd_generation_restart(void)
             }
             break; /* (vccd_queue_lock stays held: nobody takes another) */
         }
-        pthread_mutex_unlock(&vccd_queue_lock);
+        pthread_mutex_unlock(&vccd::queue_lock);
         usleep(1000);
     }
     {
         char fd[16],
             **av = static_cast<char **>(calloc(
-                static_cast<size_t>(vccd_restart_argc) + 3, sizeof(char *)));
+                static_cast<size_t>(vccd::restart_argc) + 3, sizeof(char *)));
         int k = 0;
 
-        for (int i = 0; i < vccd_restart_argc; i++) {
-            if (!strcmp(vccd_restart_argv[i], "--listen-fd")) {
+        for (int i = 0; i < vccd::restart_argc; i++) {
+            if (!strcmp(vccd::restart_argv[i], "--listen-fd")) {
                 i++;
                 continue;
             }
-            av[k++] = vccd_restart_argv[i];
+            av[k++] = vccd::restart_argv[i];
         }
-        snprintf(fd, sizeof(fd), "%d", vccd_listen_fd);
+        snprintf(fd, sizeof(fd), "%d", vccd::listen_fd);
         av[k++] = "--listen-fd", av[k++] = fd, av[k] = nullptr;
         fprintf(stderr,
                 "vccd: restarting (%zu MB resident; identifier table %s)\n",
-                vccd_generation_resident_megabytes(),
+                vccd::generation_resident_megabytes(),
                 atomic_load(&vtables_full) ? "full" : "not full");
-        vccd_counters_print();
-        fcntl(vccd_listen_fd, F_SETFD, 0);
-        fcntl(vccd_listen_fd, F_SETFL, 0);
-        execv(vccd_self_executable, av);
+        vccd::counters_print();
+        fcntl(vccd::listen_fd, F_SETFD, 0);
+        fcntl(vccd::listen_fd, F_SETFL, 0);
+        execv(vccd::self_executable, av);
         perror("vccd: restart"); /* go on with the old process */
-        fcntl(vccd_listen_fd, F_SETFD, FD_CLOEXEC);
-        fcntl(vccd_listen_fd, F_SETFL, O_NONBLOCK);
-        atomic_store(&vccd_generation_restart_pending, 0);
-        pthread_mutex_unlock(&vccd_queue_lock);
+        fcntl(vccd::listen_fd, F_SETFD, FD_CLOEXEC);
+        fcntl(vccd::listen_fd, F_SETFL, O_NONBLOCK);
+        atomic_store(&vccd::generation_restart_pending, 0);
+        pthread_mutex_unlock(&vccd::queue_lock);
     }
 }
 
@@ -160,74 +164,78 @@ VPRIV void vccd_generation_restart(void)
    shim sends the request again: no stale socket to clean up by hand.  1: the
    restart is under way; 2: answer RETRY, then restart; 0: busy or not
    restartable, answer VCCD_STATUS_MISMATCH. */
-VPRIV int vccd_generation_mismatch_enter(void)
+VPRIV int generation_mismatch_enter(void)
 {
-    VLOCK(vccd_generation_lock);
-    if (atomic_load(&vccd_generation_restart_pending))
+    VLOCK(vccd::generation_lock);
+    if (atomic_load(&vccd::generation_restart_pending))
         return 1;
-    if (vccd_generation_running_count || vccd_listen_fd < 0 ||
-        !vccd_self_executable[0])
+    if (vccd::generation_running_count || vccd::listen_fd < 0 ||
+        !vccd::self_executable[0])
         return 0;
-    atomic_store(&vccd_generation_restart_pending, 1);
+    atomic_store(&vccd::generation_restart_pending, 1);
     return 2;
 }
 
 /* 1: answer VCCD_STATUS_RETRY (the server is restarting); 2: the same, and
    then restart (vccd_generation_restart) */
-VPRIV int vccd_generation_enter(uint32_t pgrp)
+VPRIV int generation_enter(uint32_t pgrp)
 {
-    VLOCK(vccd_generation_lock);
-    if (atomic_load(&vccd_generation_restart_pending))
+    VLOCK(vccd::generation_lock);
+    if (atomic_load(&vccd::generation_restart_pending))
         return 1;
-    if (atomic_load(&vtables_full) && !vccd_generation_running_count &&
-        vccd_listen_fd >= 0 && vccd_self_executable[0]) {
+    if (atomic_load(&vtables_full) && !vccd::generation_running_count &&
+        vccd::listen_fd >= 0 && vccd::self_executable[0]) {
         /* identifiers are never freed: a full table fails every later TU */
-        atomic_store(&vccd_generation_restart_pending, 1);
+        atomic_store(&vccd::generation_restart_pending, 1);
         return 2;
     }
     if (pgrp) {
-        double t = vccd_clock_milliseconds();
+        double t = vccd::clock_milliseconds();
         int i, k = 0;
 
-        for (i = 0; i < vccd_generation_group_count; i++)
-            if (vccd_generation_groups[i].pgrp == pgrp)
+        for (i = 0; i < vccd::generation_group_count; i++)
+            if (vccd::generation_groups[i].pgrp == pgrp)
                 break;
-        if (i == vccd_generation_group_count) { /* a new build */
-            if (vccd_generation_group_count && !vccd_generation_running_count) {
-                if (vccd_generation_restart_is_due()) {
-                    atomic_store(&vccd_generation_restart_pending, 1);
+        if (i == vccd::generation_group_count) { /* a new build */
+            if (vccd::generation_group_count &&
+                !vccd::generation_running_count) {
+                if (vccd::generation_restart_is_due()) {
+                    atomic_store(&vccd::generation_restart_pending, 1);
                     return 2;
                 }
                 lex_cache_flush();
                 pp_directory_cache_flush();
-                vccd_diagnostics_build_new();
+                vccd::diagnostics_build_new();
                 pp_include_cache_flush();
-                atomic_fetch_add(&vccd_flush_count, 1);
+                atomic_fetch_add(&vccd::flush_count, 1);
             } else if (
-                vccd_generation_group_count) { /* jobs are running: keep the caches, but check each answer once before it is reused */
+                vccd::
+                    generation_group_count) { /* jobs are running: keep the caches, but check each answer once before it is reused */
                 vcache_new_epoch();
             }
-            for (int j = 0; j < vccd_generation_group_count;
+            for (int j = 0; j < vccd::generation_group_count;
                  j++) /* forget the groups long gone */
-                if (t - vccd_generation_groups[j].ms <
+                if (t - vccd::generation_groups[j].ms <
                     VCCD_GENERATION_KEEP_MILLISECONDS)
-                    vccd_generation_groups[k++] = vccd_generation_groups[j];
-            vccd_generation_group_count =
+                    vccd::generation_groups[k++] = vccd::generation_groups[j];
+            vccd::generation_group_count =
                 k < VCCD_GENERATION_GROUPS_MAX
                     ? k
                     : VCCD_GENERATION_GROUPS_MAX -
                           1; /* (all live: the last one makes room) */
-            i = vccd_generation_group_count++;
-            vccd_generation_groups[i].pgrp = pgrp;
+            i = vccd::generation_group_count++;
+            vccd::generation_groups[i].pgrp = pgrp;
         }
-        vccd_generation_groups[i].ms = t;
+        vccd::generation_groups[i].ms = t;
     }
-    vccd_generation_running_count++;
+    vccd::generation_running_count++;
     return 0;
 }
 
-VPRIV void vccd_generation_leave(void)
+VPRIV void generation_leave(void)
 {
-    VLOCK(vccd_generation_lock);
-    vccd_generation_running_count--;
+    VLOCK(vccd::generation_lock);
+    vccd::generation_running_count--;
 } /* connections taken by a worker, not yet answered */
+
+} // namespace vccd

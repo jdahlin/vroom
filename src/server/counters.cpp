@@ -9,12 +9,14 @@
  */
 #include "vccd-internal.h"
 
-atomic_ulong vccd_probe_count, vccd_probe_compile_count, vccd_forward_count,
-    vccd_spawn_count, vccd_preprocess_count, vccd_compile_count,
-    vccd_failure_count, vccd_fallback_count, vccd_archive_count,
-    vccd_link_count, vccd_host_count, vccd_objcopy_count, vccd_recipe_count,
-    vccd_recipe_declined_count;
-VPRIV void vccd_counters_print(void)
+namespace vccd
+{
+
+atomic_ulong probe_count, probe_compile_count, forward_count, spawn_count,
+    preprocess_count, compile_count, failure_count, fallback_count,
+    archive_count, link_count, host_count, objcopy_count, recipe_count,
+    recipe_declined_count;
+VPRIV void counters_print(void)
 {
     fprintf(stderr,
             "vccd: %lu probes (%lu compiled), %lu -E, %lu compiled by vcc, %lu "
@@ -22,16 +24,17 @@ VPRIV void vccd_counters_print(void)
             "%lu forwarded in all, %lu spawned, %lu ar, %lu links, %lu "
             "nm/objcopy, %lu recipes run, %lu passed to sh; "
             "%lu builds (cache flushes)\n",
-            atomic_load(&vccd_probe_count),
-            atomic_load(&vccd_probe_compile_count),
-            atomic_load(&vccd_preprocess_count),
-            atomic_load(&vccd_compile_count), atomic_load(&vccd_failure_count),
-            atomic_load(&vccd_fallback_count), atomic_load(&vccd_host_count),
-            atomic_load(&vccd_forward_count), atomic_load(&vccd_spawn_count),
-            atomic_load(&vccd_archive_count), atomic_load(&vccd_link_count),
-            atomic_load(&vccd_objcopy_count), atomic_load(&vccd_recipe_count),
-            atomic_load(&vccd_recipe_declined_count),
-            atomic_load(&vccd_flush_count));
+            atomic_load(&vccd::probe_count),
+            atomic_load(&vccd::probe_compile_count),
+            atomic_load(&vccd::preprocess_count),
+            atomic_load(&vccd::compile_count),
+            atomic_load(&vccd::failure_count),
+            atomic_load(&vccd::fallback_count), atomic_load(&vccd::host_count),
+            atomic_load(&vccd::forward_count), atomic_load(&vccd::spawn_count),
+            atomic_load(&vccd::archive_count), atomic_load(&vccd::link_count),
+            atomic_load(&vccd::objcopy_count), atomic_load(&vccd::recipe_count),
+            atomic_load(&vccd::recipe_declined_count),
+            atomic_load(&vccd::flush_count));
     { /* the shared caches, as vpp --batch prints them */
         char hs[512];
         rusage ru;
@@ -51,3 +54,5 @@ VPRIV void vccd_counters_print(void)
 #endif
     }
 }
+
+} // namespace vccd

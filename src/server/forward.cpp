@@ -12,21 +12,24 @@
 #include "vccd-internal.h"
 #include "common/span.h"
 
-static int vccd_backend_relay(const struct vccd_request *r, const char *sock);
+namespace vccd
+{
+
+static int backend_relay(const struct vccd::Request *r, const char *sock);
 
 /* relay the request unchanged to another vroom-protocol server; the wait
    for its answer is a blocking region (the backend uses the core) */
-VPRIV int vccd_backend_forward(const struct vccd_request *r, const char *sock)
+VPRIV int backend_forward(const struct vccd::Request *r, const char *sock)
 {
     int status;
 
     vtask_blocking_begin();
-    status = vccd_backend_relay(r, sock);
+    status = vccd::backend_relay(r, sock);
     vtask_blocking_end();
     return status;
 }
 
-static int vccd_backend_relay(const struct vccd_request *r, const char *sock)
+static int backend_relay(const struct vccd::Request *r, const char *sock)
 {
     sockaddr_un sa = {.sun_family = AF_UNIX};
     char cbuf[CMSG_SPACE(3 * sizeof(int))];
@@ -41,8 +44,8 @@ static int vccd_backend_relay(const struct vccd_request *r, const char *sock)
     s = socket(AF_UNIX, SOCK_STREAM, 0);
     if (s < 0 ||
         connect(s, reinterpret_cast<sockaddr *>(&sa), sizeof(sa)) < 0) {
-        vccd_request_message_write(r, "%s: error: backend %s not reachable\n",
-                                   sock);
+        vccd::request_message_write(r, "%s: error: backend %s not reachable\n",
+                                    sock);
         if (s >= 0)
             close(s);
         return 127;
@@ -61,23 +64,23 @@ static int vccd_backend_relay(const struct vccd_request *r, const char *sock)
         n = sendmsg(s, &m, 0);
     while (n < 0 && errno == EINTR);
     if (n < 0 ||
-        !vccd_fd_write_full(s, r->raw + n,
-                            r->raw_length - static_cast<size_t>(n)) ||
-        !vccd_fd_read_full(s, reinterpret_cast<char *>(&status),
-                           sizeof(status)))
+        !vccd::fd_write_full(s, r->raw + n,
+                             r->raw_length - static_cast<size_t>(n)) ||
+        !vccd::fd_read_full(s, reinterpret_cast<char *>(&status),
+                            sizeof(status)))
         status = 127;
     close(s);
     return status;
 }
 
 /* forward r with argv[0..argc) in place of its own (the same cwd, env and fds) */
-VPRIV int vccd_backend_forward_argv(const struct vccd_request *r, int argc,
-                                    char **argv)
+VPRIV int backend_forward_argv(const struct vccd::Request *r, int argc,
+                               char **argv)
 {
     const struct vccd_request_header *h =
         reinterpret_cast<const struct vccd_request_header *>(r->raw);
     vccd_request_header *nh;
-    vccd_request r2 = *r;
+    vccd::Request r2 = *r;
     size_t len = strlen(r->cwd) + 1, envc = 0;
     char *raw, *p;
     int st;
@@ -102,7 +105,9 @@ VPRIV int vccd_backend_forward_argv(const struct vccd_request *r, int argc,
         p = stpcpy(p, *e) + 1;
     r2.raw = raw;
     r2.raw_length = sizeof(*nh) + len;
-    st = vccd_backend_forward(&r2, vccd_backend_socket);
+    st = vccd::backend_forward(&r2, vccd::backend_socket);
     free(raw);
     return st;
 }
+
+} // namespace vccd

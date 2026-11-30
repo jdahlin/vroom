@@ -30,10 +30,18 @@
 #include "vccd-internal.h"
 #include "common/span.h"
 
+namespace vccd
+{
 #ifdef __linux__
+} // namespace vccd
 #include "common/attributes.h"
+namespace vccd
+{
 
+} // namespace vccd
 extern char **environ;
+namespace vccd
+{
 
 enum { CXX_PREFIX_OK = 'o', CXX_PREFIX_FAILED = 'f', CXX_PREFIX_STALE = 's' };
 enum {
@@ -44,7 +52,7 @@ enum {
 
 /* strings, NUL after each */
 struct cxx_prefix_message {
-    char data[CXX_PREFIX_MESSAGE];
+    char data[vccd::CXX_PREFIX_MESSAGE];
     size_t length;
     bool full;
 };
@@ -195,7 +203,7 @@ static void cxx_prefix_serve(void *context, driver::Files *files)
             /* no more sends; every job queued hears `stale` */
             shutdown(s->control, SHUT_RD);
             do {
-                cxx_prefix_answer(fd[2], CXX_PREFIX_STALE);
+                cxx_prefix_answer(fd[2], vccd::CXX_PREFIX_STALE);
                 for (int entry : fd)
                     close(entry);
             } while (cxx_prefix_receive(s->control, &s->message, fd, 3));
@@ -222,13 +230,13 @@ static void cxx_prefix_serve(void *context, driver::Files *files)
             return;
         }
         if (child < 0)
-            cxx_prefix_answer(fd[2], CXX_PREFIX_FAILED);
+            cxx_prefix_answer(fd[2], vccd::CXX_PREFIX_FAILED);
         for (int entry : fd)
             close(entry);
     }
 }
 
-VPRIV int vccd_cxx_prefix_worker_main(int control)
+VPRIV int cxx_prefix_worker_main(int control)
 {
     static cxx_prefix_server s;
     static char *strings[8192];
@@ -278,7 +286,8 @@ VPRIV int vccd_cxx_prefix_worker_main(int control)
 
     if (s.reply < 0) /* the parent: the stop was not reached */
         return 1;
-    cxx_prefix_answer(s.reply, status ? CXX_PREFIX_FAILED : CXX_PREFIX_OK);
+    cxx_prefix_answer(s.reply,
+                      status ? vccd::CXX_PREFIX_FAILED : vccd::CXX_PREFIX_OK);
     _exit(0);
 }
 
@@ -294,7 +303,7 @@ struct cxx_prefix_worker {
     time_t broken; /* when its prefix was found not to work */
 };
 
-static cxx_prefix_worker cxx_prefix_workers[CXX_PREFIX_WORKERS];
+static cxx_prefix_worker cxx_prefix_workers[vccd::CXX_PREFIX_WORKERS];
 static pthread_mutex_t cxx_prefix_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 struct cxx_prefix_job {
@@ -332,7 +341,7 @@ static bool cxx_prefix_job_read(int argc, char **argv, cxx_prefix_job *j)
             return false;
         else if (!strcmp(a, "-MD") || !strcmp(a, "-MMD"))
             dependencies = true;
-        else if (vccd_option_takes_value(a)) {
+        else if (vccd::option_takes_value(a)) {
             if (i + 1 >= argc)
                 return false;
             if (!strcmp(a, "-o"))
@@ -509,7 +518,7 @@ static bool cxx_prefix_acquire(const struct cxx_prefix_message *key,
     }
     if (w) {
         start_it = w->control < 0 &&
-                   time(nullptr) - w->broken >= CXX_PREFIX_RETRY_SECONDS;
+                   time(nullptr) - w->broken >= vccd::CXX_PREFIX_RETRY_SECONDS;
     } else if (oldest) {
         if (oldest->key)
             cxx_prefix_drop(oldest);
@@ -529,7 +538,7 @@ static bool cxx_prefix_acquire(const struct cxx_prefix_message *key,
             free(w->key);
             w->key = nullptr;
             w = nullptr;
-        } else if (vccd_log_requests)
+        } else if (vccd::log_requests)
             fprintf(stderr, "vccd cxx-prefix: worker %d started\n",
                     static_cast<int>(w->process));
     }
@@ -592,7 +601,7 @@ static char cxx_prefix_run(int control_socket, const struct cxx_prefix_job *j,
     bool sent = !m->full && sendmsg(control_socket, &h, MSG_NOSIGNAL) >= 0;
 
     if (!sent && errno == EPIPE) /* it stopped reading: stale, or gone */
-        status = CXX_PREFIX_STALE;
+        status = vccd::CXX_PREFIX_STALE;
 
     close(reply[1]);
     if (sent) {
@@ -613,13 +622,13 @@ static char cxx_prefix_run(int control_socket, const struct cxx_prefix_job *j,
 static bool cxx_prefix_release(cxx_prefix_hold *hold, char status)
 {
     cxx_prefix_worker *w = hold->worker;
-    bool again = status == CXX_PREFIX_STALE;
+    bool again = status == vccd::CXX_PREFIX_STALE;
 
     pthread_mutex_lock(&cxx_prefix_mutex);
     w->busy--;
     if (w->generation != hold->generation) {
         again = again || !status; /* replaced meanwhile */
-    } else if (w->control >= 0 && status == CXX_PREFIX_STALE) {
+    } else if (w->control >= 0 && status == vccd::CXX_PREFIX_STALE) {
         cxx_prefix_drop(w);
         free(w->key);
         w->key = nullptr;
@@ -645,8 +654,8 @@ static bool cxx_prefix_release(cxx_prefix_hold *hold, char status)
     return again;
 }
 
-VPRIV int vccd_cxx_prefix_compile(int argc, char **argv,
-                                  const driver::Environment *env)
+VPRIV int cxx_prefix_compile(int argc, char **argv,
+                             const driver::Environment *env)
 {
     cxx_prefix_job j;
 
@@ -676,15 +685,15 @@ VPRIV int vccd_cxx_prefix_compile(int argc, char **argv,
                                     fileno(diagnostics));
         bool again = cxx_prefix_release(&hold, status);
 
-        if (status == CXX_PREFIX_OK) {
+        if (status == vccd::CXX_PREFIX_OK) {
             char buffer[1 << 14];
             ssize_t k;
             off_t at = 0;
 
             while ((k = pread(fileno(diagnostics), buffer, sizeof buffer, at)) >
                    0) {
-                if (!vccd_fd_write_full(env->errfd, buffer,
-                                        static_cast<size_t>(k)))
+                if (!vccd::fd_write_full(env->errfd, buffer,
+                                         static_cast<size_t>(k)))
                     break;
                 at += k;
             }
@@ -695,7 +704,7 @@ VPRIV int vccd_cxx_prefix_compile(int argc, char **argv,
         if (!again)
             break;
     }
-    if (vccd_log_requests)
+    if (vccd::log_requests)
         fprintf(stderr, "vccd cxx-prefix: %s %s\n", j.main_file,
                 result ? "compiled without a worker" : "compiled by a worker");
     free(key);
@@ -718,3 +727,5 @@ VPRIV int vccd_cxx_prefix_compile(int argc, char **argv,
 }
 
 #endif
+
+} // namespace vccd

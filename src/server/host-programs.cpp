@@ -3,8 +3,11 @@
 #include "vccd-internal.h"
 #include "common/span.h"
 
+namespace vccd
+{
+
 /* options that take the next argv entry */
-static bool vccd_host_option_takes_value(const char *a)
+static bool host_option_takes_value(const char *a)
 {
     static const char *const w[] = {
         "-o",      "-include",  "-isystem", "-iquote", "-idirafter", "-x",
@@ -17,7 +20,7 @@ static bool vccd_host_option_takes_value(const char *a)
     return false;
 }
 
-static bool vccd_host_is_source(const char *a)
+static bool host_is_source(const char *a)
 {
     size_t n = strlen(a);
     return n > 2 && a[n - 2] == '.' &&
@@ -35,8 +38,8 @@ static bool vccd_host_is_source(const char *a)
 #endif
 
 #ifdef HOST_INTERPRETER
-static int vccd_host_linux_startup(const struct vccd_request *r, char **lav,
-                                   int nl, bool pie)
+static int host_linux_startup(const struct vccd::Request *r, char **lav, int nl,
+                              bool pie)
 {
     /* glibc supplies _start and the init/fini fragments. Resolve user -L
      * directories before the distribution's multiarch or lib64 directory. */
@@ -46,7 +49,7 @@ static int vccd_host_linux_startup(const struct vccd_request *r, char **lav,
             lav[nl++] = VUNCONST(char *, a);
             if (!a[2] && i + 1 < r->argc)
                 lav[nl++] = r->argv[++i];
-        } else if (vccd_host_option_takes_value(a))
+        } else if (vccd::host_option_takes_value(a))
             i++;
     }
     lav[nl++] = VUNCONST(char *, "-L" HOST_LIBRARY_DIR);
@@ -62,7 +65,7 @@ static int vccd_host_linux_startup(const struct vccd_request *r, char **lav,
 }
 #endif
 
-static int vccd_host_link(const struct vccd_request *r, int argc, char **argv)
+static int host_link(const struct vccd::Request *r, int argc, char **argv)
 {
 #if defined(HOST_INTERPRETER) && defined(__aarch64__)
     /* vlink currently reads shared libraries only for x86-64 ELF. */
@@ -71,11 +74,11 @@ static int vccd_host_link(const struct vccd_request *r, int argc, char **argv)
     link.argv = argv;
     return vccd_program_spawn(&link, "/usr/bin/ld");
 #else
-    return vccd_linker_run_in_process(r, argc, argv);
+    return vccd::linker_run_in_process(r, argc, argv);
 #endif
 }
 
-VPRIV int vccd_host_program_compile(const struct vccd_request *r)
+VPRIV int host_program_compile(const struct vccd::Request *r)
 {
     bool compile_only = false;
     const char *out = "a.out";
@@ -94,7 +97,7 @@ VPRIV int vccd_host_program_compile(const struct vccd_request *r)
         const char *a = r->argv[i];
         if (!strncmp(a, "--target=", 9) || !strcmp(a, "-target")) {
             /* a target job vcc does not take (vccd_request_is_compile, vccd_request_is_preprocess): no fallback */
-            vccd_request_message_write(
+            vccd::request_message_write(
                 r, "%s: error: unsupported job for target '%s'\n",
                 a[1] == '-' ? a + 9 : "?");
             return 1;
@@ -111,9 +114,9 @@ VPRIV int vccd_host_program_compile(const struct vccd_request *r)
             out = r->argv[i + 1];
         else if (!strncmp(a, "-o", 2) && a[2])
             out = a + 2;
-        else if (!strcmp(a, "-") || (a[0] != '-' && vccd_host_is_source(a)))
+        else if (!strcmp(a, "-") || (a[0] != '-' && vccd::host_is_source(a)))
             nsrc++;
-        if (a[0] == '-' && vccd_host_option_takes_value(a))
+        if (a[0] == '-' && vccd::host_option_takes_value(a))
             i++;
     }
     if (compile_only) {
@@ -122,7 +125,7 @@ VPRIV int vccd_host_program_compile(const struct vccd_request *r)
                                  .errfd = r->fds[2],
                                  .envp = r->envp,
                                  .infd = r->fds[0]};
-        int status = vccd_cxx_prefix_compile(r->argc, r->argv, &e);
+        int status = vccd::cxx_prefix_compile(r->argc, r->argv, &e);
         if (status >= 0)
             return status;
         return driver::job_run(r->argc, r->argv, &e);
@@ -149,7 +152,7 @@ VPRIV int vccd_host_program_compile(const struct vccd_request *r)
     lav[1] = "-o";
     lav[2] = VUNCONST(char *, out);
 #ifdef HOST_INTERPRETER
-    nl = vccd_host_linux_startup(r, lav, nl, pie);
+    nl = vccd::host_linux_startup(r, lav, nl, pie);
 #endif
     for (int i = 1; i < r->argc; i++) {
         const char *a = r->argv[i];
@@ -183,18 +186,18 @@ VPRIV int vccd_host_program_compile(const struct vccd_request *r)
             !strncmp(a, "--sysroot", 9)
 #endif
         ) {
-            vccd_request_message_write(
+            vccd::request_message_write(
                 r, "%s: error: host link option '%s' is not supported\n", a);
             status = 1;
             goto done;
         }
         if (a[0] == '-' && a[1]) {
             cav[nc++] = VUNCONST(char *, a);
-            if (vccd_host_option_takes_value(a) && i + 1 < r->argc)
+            if (vccd::host_option_takes_value(a) && i + 1 < r->argc)
                 cav[nc++] = static_cast<char *>(r->argv[++i]);
             continue;
         }
-        if (!strcmp(a, "-") || vccd_host_is_source(a)) {
+        if (!strcmp(a, "-") || vccd::host_is_source(a)) {
             lav[nl++] = tmp[source_slot++];
             continue;
         }
@@ -203,16 +206,16 @@ VPRIV int vccd_host_program_compile(const struct vccd_request *r)
     for (int i = 1; i < r->argc && !status; i++) {
         const char *a = r->argv[i];
         if (a[0] == '-' && a[1]) {
-            if (vccd_host_option_takes_value(a))
+            if (vccd::host_option_takes_value(a))
                 i++;
             continue;
         }
-        if (strcmp(a, "-") && !vccd_host_is_source(a))
+        if (strcmp(a, "-") && !vccd::host_is_source(a))
             continue;
         strcpy(tmp[ntmp], "/tmp/vcc-host-XXXXXX");
         int fd = mkstemp(tmp[ntmp]);
         if (fd < 0) {
-            vccd_request_message_write(
+            vccd::request_message_write(
                 r, "%s: error: cannot create temporary object: %s\n",
                 strerror(errno));
             status = 1;
@@ -239,7 +242,7 @@ VPRIV int vccd_host_program_compile(const struct vccd_request *r)
 #endif
     lav[nl] = nullptr;
     if (!status)
-        status = vccd_host_link(r, nl, lav);
+        status = vccd::host_link(r, nl, lav);
 done:
     for (auto &path : vspan(tmp, ntmp))
         unlink(path);
@@ -248,3 +251,5 @@ done:
     free(tmp);
     return status;
 }
+
+} // namespace vccd

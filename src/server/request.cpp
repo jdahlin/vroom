@@ -13,7 +13,10 @@
 #include "vccd-internal.h"
 #include "common/span.h"
 
-VPRIV bool vccd_fd_read_full(int fd, char *p, size_t n)
+namespace vccd
+{
+
+VPRIV bool fd_read_full(int fd, char *p, size_t n)
 {
     while (n) {
         ssize_t r = read(fd, p, n);
@@ -28,7 +31,7 @@ VPRIV bool vccd_fd_read_full(int fd, char *p, size_t n)
     return true;
 }
 
-VPRIV bool vccd_fd_write_full(int fd, const char *p, size_t n)
+VPRIV bool fd_write_full(int fd, const char *p, size_t n)
 {
     while (n) {
         ssize_t r = write(fd, p, n);
@@ -43,7 +46,7 @@ VPRIV bool vccd_fd_write_full(int fd, const char *p, size_t n)
     return true;
 }
 
-VPRIV bool vccd_request_receive(vccd_worker *w, int conn, vccd_request *r)
+VPRIV bool request_receive(vccd::Worker *w, int conn, vccd::Request *r)
 {
     vccd_request_header *h = reinterpret_cast<vccd_request_header *>(w->raw);
     char cbuf[CMSG_SPACE(16 * sizeof(int))] = {0};
@@ -97,15 +100,15 @@ VPRIV bool vccd_request_receive(vccd_worker *w, int conn, vccd_request *r)
         1 + static_cast<uint64_t>(h->argc) + h->envc >
             VCCD_STRINGS_MAX) /* (64 bits: argc 0xffffffff wraps to a small count) */
         return false;
-    if (!vccd_fd_read_full(conn, w->raw + sizeof(*h), h->payload_len))
+    if (!vccd::fd_read_full(conn, w->raw + sizeof(*h), h->payload_len))
         return false;
     if (w->raw[sizeof(*h) + h->payload_len - 1])
         return false; /* the last string's NUL: vccd_request_split's strlen stays in the payload */
-    return vccd_request_split(w->raw, w->strings, r);
+    return vccd::request_split(w->raw, w->strings, r);
 }
 
 /* the strings of a request in raw (header + payload): cwd, argv..., envp... */
-VPRIV bool vccd_request_split(char *raw, char **strs, vccd_request *r)
+VPRIV bool request_split(char *raw, char **strs, vccd::Request *r)
 {
     vccd_request_header *h = reinterpret_cast<vccd_request_header *>(raw);
     size_t off, i, n;
@@ -134,8 +137,8 @@ VPRIV bool vccd_request_split(char *raw, char **strs, vccd_request *r)
     return true;
 }
 
-VPRIV void vccd_request_message_write(const struct vccd_request *r,
-                                      const char *fmt, const char *arg)
+VPRIV void request_message_write(const struct vccd::Request *r, const char *fmt,
+                                 const char *arg)
 {
     char line[512];
     int n = snprintf(line, sizeof(line), fmt, r->tool, arg);
@@ -146,7 +149,7 @@ VPRIV void vccd_request_message_write(const struct vccd_request *r,
                          ? static_cast<size_t>(n)
                          : static_cast<int>(sizeof(line)) - 1);
 }
-VPRIV double vccd_clock_milliseconds(void)
+VPRIV double clock_milliseconds(void)
 {
     timespec ts;
 
@@ -154,8 +157,8 @@ VPRIV double vccd_clock_milliseconds(void)
     return ts.tv_sec * 1e3 + ts.tv_nsec / 1e6;
 }
 
-VPRIV const char *vccd_request_environment_get(const struct vccd_request *r,
-                                               const char *name)
+VPRIV const char *request_environment_get(const struct vccd::Request *r,
+                                          const char *name)
 {
     size_t n = strlen(name);
 
@@ -164,11 +167,11 @@ VPRIV const char *vccd_request_environment_get(const struct vccd_request *r,
             return *e + n + 1;
     return nullptr;
 }
-VPRIV void vccd_request_log(const struct vccd_request *r, const char *kind,
-                            int status, double t0)
+VPRIV void request_log(const struct vccd::Request *r, const char *kind,
+                       int status, double t0)
 {
-    if (vccd_log_requests) {
-        double t1 = vccd_clock_milliseconds();
+    if (vccd::log_requests) {
+        double t1 = vccd::clock_milliseconds();
 
         /* @: start time (monotonic ms), for concurrency timelines; last: the input */
         fprintf(stderr, "vccd %-10s %7.2f ms rc=%d @%.2f %s %.200s\n", kind,
@@ -188,3 +191,5 @@ VPRIV void vccd_request_log(const struct vccd_request *r, const char *kind,
         }
     }
 }
+
+} // namespace vccd

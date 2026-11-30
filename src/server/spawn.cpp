@@ -11,8 +11,11 @@
 #include "common/attributes.h"
 #include "vccd-internal.h"
 
+namespace vccd
+{
+
 /* run a program with the request's cwd, env and fds */
-VPRIV int vccd_program_spawn(const struct vccd_request *r, const char *prog)
+VPRIV int program_spawn(const struct vccd::Request *r, const char *prog)
 {
     posix_spawn_file_actions_t fa;
     char *saved = r->argv[0];
@@ -54,7 +57,7 @@ VPRIV int vccd_program_spawn(const struct vccd_request *r, const char *prog)
     free(env);
     posix_spawn_file_actions_destroy(&fa);
     if (err) {
-        vccd_request_message_write(r, "%s: error: cannot run %s\n", prog);
+        vccd::request_message_write(r, "%s: error: cannot run %s\n", prog);
         return 127;
     }
     vtask_blocking_begin(); /* the child uses the core meanwhile */
@@ -65,3 +68,5 @@ VPRIV int vccd_program_spawn(const struct vccd_request *r, const char *prog)
         return 127;
     return WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);
 }
+
+} // namespace vccd

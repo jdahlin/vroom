@@ -11,15 +11,18 @@
  */
 #include "vccd-internal.h"
 
+namespace vccd
+{
+
 /* -E on a named file or stdin: vcc's preprocessor handles it */
-VPRIV bool vccd_request_is_preprocess(const struct vccd_request *r)
+VPRIV bool request_is_preprocess(const struct vccd::Request *r)
 {
     bool e = false;
     const char *last = r->argv[r->argc - 1];
 
     for (int i = 1; i < r->argc; i++)
         e |= !strcmp(r->argv[i], "-E");
-    return e && vccd_own_preprocessor &&
+    return e && vccd::own_preprocessor &&
            (!strcmp(last, "-") ||
             (last[0] != '-' && (strstr(last, ".c") || strstr(last, ".S") ||
                                 strstr(last, ".dts") || strstr(last, ".lds"))));
@@ -33,7 +36,7 @@ VPRIV bool vccd_request_is_preprocess(const struct vccd_request *r)
  * client's fd 0, or by vccd first when clang may need the same bytes.
  */
 /* options whose value is the next argument (so it is not an input) */
-VPRIV bool vccd_option_takes_value(const char *a)
+VPRIV bool option_takes_value(const char *a)
 {
     static const char *const v[] = {
         "-o",
@@ -70,7 +73,7 @@ VPRIV bool vccd_option_takes_value(const char *a)
 }
 
 /* `-v` and nothing to do (no input, no -c/-S/-E/-###): the version banner */
-VPRIV bool vccd_request_is_version_banner(const struct vccd_request *r)
+VPRIV bool request_is_version_banner(const struct vccd::Request *r)
 {
     bool v = false;
 
@@ -82,14 +85,14 @@ VPRIV bool vccd_request_is_version_banner(const struct vccd_request *r)
         else if (a[0] != '-' || !a[1] || !strcmp(a, "-c") || !strcmp(a, "-S") ||
                  !strcmp(a, "-E") || !strcmp(a, "-###"))
             return false;
-        else if (vccd_option_takes_value(a))
+        else if (vccd::option_takes_value(a))
             i++;
     }
     return v;
 }
 
 /* the one input of a compile: a .c or .S file anywhere on the line or "-", NULL if none or several */
-VPRIV const char *vccd_request_input_find(const struct vccd_request *r)
+VPRIV const char *request_input_find(const struct vccd::Request *r)
 {
     const char *in = nullptr;
 
@@ -106,7 +109,7 @@ VPRIV const char *vccd_request_input_find(const struct vccd_request *r)
             continue;
         }
         if (a[0] == '-') {
-            if (vccd_option_takes_value(a))
+            if (vccd::option_takes_value(a))
                 i++;
             continue;
         }
@@ -125,11 +128,11 @@ VPRIV const char *vccd_request_input_find(const struct vccd_request *r)
 #define VCCD_HOST_PROGRAMS_ENABLED 0
 #endif
 
-VPRIV bool vccd_request_is_compile(const struct vccd_request *r)
+VPRIV bool request_is_compile(const struct vccd::Request *r)
 {
     bool c = false, linux_target = false, target = false;
 
-    if (!vccd_own_compiler || !vccd_request_input_find(r))
+    if (!vccd::own_compiler || !vccd::request_input_find(r))
         return false;
     for (int i = 1; i < r->argc; i++) {
         const char *a = r->argv[i];
@@ -156,7 +159,7 @@ VPRIV bool vccd_request_is_compile(const struct vccd_request *r)
                  strcmp(r->argv[i + 1], "c") &&
                  strcmp(r->argv[i + 1], "assembler-with-cpp"))
             return false;
-        else if (vccd_option_takes_value(a))
+        else if (vccd::option_takes_value(a))
             i++;
     }
     return c && (linux_target || (VCCD_HOST_PROGRAMS_ENABLED && !target));
@@ -167,13 +170,13 @@ VPRIV bool vccd_request_is_compile(const struct vccd_request *r)
  * mk_elfconfig, ...): no -c, -S, -E, no target, an -o.  vcc compiles it to a
  * temporary object and the backend links that with the same options.
  */
-VPRIV bool vccd_request_is_host_link(const struct vccd_request *r)
+VPRIV bool request_is_host_link(const struct vccd::Request *r)
 {
-    const char *in = vccd_request_input_find(r);
+    const char *in = vccd::request_input_find(r);
     size_t n;
     bool out = false;
 
-    if (!VCCD_HOST_PROGRAMS_ENABLED || !vccd_own_compiler || !in ||
+    if (!VCCD_HOST_PROGRAMS_ENABLED || !vccd::own_compiler || !in ||
         !strcmp(in, "-") || (n = strlen(in)) < 3 || strcmp(in + n - 2, ".c"))
         return false;
     for (int i = 1; i < r->argc; i++) {
@@ -188,21 +191,21 @@ VPRIV bool vccd_request_is_host_link(const struct vccd_request *r)
             return false;
         if (!strcmp(a, "-o") && i + 1 < r->argc)
             out = true;
-        if (vccd_option_takes_value(a))
+        if (vccd::option_takes_value(a))
             i++;
     }
     return out;
 }
 
 /* VCC_DELEGATE: -c of a named .c file (the last argument), nothing vcc's driver would not do */
-VPRIV bool vccd_request_is_delegated_compile(const struct vccd_request *r,
-                                             const char *skip)
+VPRIV bool request_is_delegated_compile(const struct vccd::Request *r,
+                                        const char *skip)
 {
     const char *last = r->argv[r->argc - 1];
     size_t n = strlen(last);
     bool c = false;
 
-    if (!vccd_own_compiler || last[0] == '-' || n < 3 ||
+    if (!vccd::own_compiler || last[0] == '-' || n < 3 ||
         strcmp(last + n - 2, ".c") || (skip && *skip && strstr(last, skip)))
         return false;
     for (int i = 1; i < r->argc - 1; i++) {
@@ -218,3 +221,5 @@ VPRIV bool vccd_request_is_delegated_compile(const struct vccd_request *r,
     }
     return c;
 }
+
+} // namespace vccd

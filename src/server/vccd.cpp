@@ -57,13 +57,16 @@
 #include "common/cmdlib.h"
 #include "vccd-internal.h"
 
-const char *vccd_backend_socket; /* vroomd (clang), only if given */
-const char *vccd_linker_backend; /* links run this (vroom-ld), only if given */
-bool vccd_log_requests, vccd_own_preprocessor = true, vccd_own_compiler = true;
-char vccd_self_executable[4096]; /* our own binary (realpath), for a restart */
-uint64_t vccd_self_build_id;     /* vccd_build_id of our own binary */
-char vccd_tool_directory[4096];  /* where vccd and its shims live (realpath) */
-static bool vccd_peer_is_us(int c)
+namespace vccd
+{
+
+const char *backend_socket; /* vroomd (clang), only if given */
+const char *linker_backend; /* links run this (vroom-ld), only if given */
+bool log_requests, own_preprocessor = true, own_compiler = true;
+char self_executable[4096]; /* our own binary (realpath), for a restart */
+uint64_t self_build_id;     /* vccd_build_id of our own binary */
+char tool_directory[4096];  /* where vccd and its shims live (realpath) */
+static bool peer_is_us(int c)
 {
 #ifdef __APPLE__
     uid_t u;
@@ -88,24 +91,26 @@ enum {
     OPT_J,
     OPT_SHARED_POOL
 };
-static const cmdlib_option vccd_options[] = {
-    {OPT_SOCK, "--sock", "PATH", "Listen on a Unix socket.", false},
-    {OPT_LISTEN_FD, "--listen-fd", "FD", "Use an inherited listener.", false},
-    {OPT_BACKEND_SOCK, "--backend-sock", "PATH",
-     "Forward jobs to a backend socket.", false},
-    {OPT_LD, "--ld", "PROG", "Run an external linker.", false},
-    {OPT_LLD, "--lld", "PROG", "Alias for --ld.", false},
-    {OPT_J, "-j", "N", "Set the worker count.", false},
-    {OPT_SHARED_POOL, "--shared-pool", nullptr, "Share workers across jobs.",
+static const cmdlib_option options[] = {
+    {vccd::OPT_SOCK, "--sock", "PATH", "Listen on a Unix socket.", false},
+    {vccd::OPT_LISTEN_FD, "--listen-fd", "FD", "Use an inherited listener.",
      false},
+    {vccd::OPT_BACKEND_SOCK, "--backend-sock", "PATH",
+     "Forward jobs to a backend socket.", false},
+    {vccd::OPT_LD, "--ld", "PROG", "Run an external linker.", false},
+    {vccd::OPT_LLD, "--lld", "PROG", "Alias for --ld.", false},
+    {vccd::OPT_J, "-j", "N", "Set the worker count.", false},
+    {vccd::OPT_SHARED_POOL, "--shared-pool", nullptr,
+     "Share workers across jobs.", false},
     {0, nullptr, nullptr, nullptr, false}};
 
+} // namespace vccd
 int main(int argc, char **argv)
 {
     if (argc == 2 && !strcmp(argv[1], "--cxx-prefix-worker"))
-        return vccd_cxx_prefix_worker_main(3);
+        return vccd::cxx_prefix_worker_main(3);
     if (cmdlib_wants_help(argc, argv)) {
-        cmdlib_print_help("Usage: vccd [OPTIONS]", vccd_options);
+        cmdlib_print_help("Usage: vccd [OPTIONS]", vccd::options);
         return 0;
     }
 
@@ -124,20 +129,20 @@ int main(int argc, char **argv)
         getenv("VCCD_SHARED_POOL") && !strcmp(getenv("VCCD_SHARED_POOL"), "1");
 
     for (i = 1; i < argc; i++) {
-        int option = cmdlib_match(vccd_options, argc - i, argv + i, nullptr);
-        if (option == OPT_SOCK)
+        int option = cmdlib_match(vccd::options, argc - i, argv + i, nullptr);
+        if (option == vccd::OPT_SOCK)
             sock = argv[++i];
-        else if (option == OPT_LISTEN_FD)
+        else if (option == vccd::OPT_LISTEN_FD)
             listen_fd = atoi(argv[++i]);
-        else if (option == OPT_BACKEND_SOCK)
-            vccd_backend_socket = argv[++i];
-        else if (option == OPT_LD)
-            vccd_linker_backend = argv[++i];
-        else if (option == OPT_LLD)
-            vccd_linker_backend = argv[++i]; /* (old name of --ld) */
-        else if (option == OPT_J)
+        else if (option == vccd::OPT_BACKEND_SOCK)
+            vccd::backend_socket = argv[++i];
+        else if (option == vccd::OPT_LD)
+            vccd::linker_backend = argv[++i];
+        else if (option == vccd::OPT_LLD)
+            vccd::linker_backend = argv[++i]; /* (old name of --ld) */
+        else if (option == vccd::OPT_J)
             nworkers = jobs = atoi(argv[++i]);
-        else if (option == OPT_SHARED_POOL)
+        else if (option == vccd::OPT_SHARED_POOL)
             shared_pool = true;
         else {
             fprintf(stderr, "usage: vccd [--sock P] [--backend-sock P] [--ld "
@@ -148,24 +153,24 @@ int main(int argc, char **argv)
     /* the shared pool's threads (emit helpers, link phases) run compiler code
 	   as the workers do: the same stack, so input nests as deep on either */
     vtask_stack_size_set(VCCD_WORKER_STACK_SIZE);
-    vccd_log_requests = getenv("VCC_LOG");
+    vccd::log_requests = getenv("VCC_LOG");
     { /* the shims next to vccd: recipes may run them here (rsh) */
         char self[4096], *sl;
 
         if (realpath(argv[0], self) && (sl = strrchr(self, '/'))) {
-            vccd_self_build_id = vccd_build_id(self);
-            snprintf(vccd_self_executable, sizeof(vccd_self_executable), "%s",
+            vccd::self_build_id = vccd_build_id(self);
+            snprintf(vccd::self_executable, sizeof(vccd::self_executable), "%s",
                      self);
             *sl = 0;
-            snprintf(vccd_tool_directory, sizeof(vccd_tool_directory), "%s",
+            snprintf(vccd::tool_directory, sizeof(vccd::tool_directory), "%s",
                      self);
         }
     }
     /* without a backend vcc does all of it */
-    vccd_own_preprocessor = !vccd_backend_socket || !getenv("VCC_PP") ||
-                            strcmp(getenv("VCC_PP"), "0");
-    vccd_own_compiler = !vccd_backend_socket || !getenv("VCC_CC") ||
-                        strcmp(getenv("VCC_CC"), "0");
+    vccd::own_preprocessor = !vccd::backend_socket || !getenv("VCC_PP") ||
+                             strcmp(getenv("VCC_PP"), "0");
+    vccd::own_compiler = !vccd::backend_socket || !getenv("VCC_CC") ||
+                         strcmp(getenv("VCC_CC"), "0");
     signal(SIGPIPE, SIG_IGN);
 
     if (!sock) {
@@ -176,17 +181,18 @@ int main(int argc, char **argv)
         }
         sock = dsock;
     }
-    vccd_restart_argc = argc, vccd_restart_argv = argv, vccd_socket_path = sock;
+    vccd::restart_argc = argc, vccd::restart_argv = argv,
+    vccd::socket_path = sock;
     if (listen_fd >=
         0) { /* re-exec'ed after a memory restart: the same socket */
-        ls = vccd_listen_fd = listen_fd;
+        ls = vccd::listen_fd = listen_fd;
         fcntl(ls, F_SETFD, FD_CLOEXEC);
         goto listening;
     }
     unlink(sock);
     strncpy(sa.sun_path, sock, sizeof(sa.sun_path) - 1);
     ls = socket(AF_UNIX, SOCK_STREAM, 0);
-    vccd_listen_fd = ls;
+    vccd::listen_fd = ls;
     { /* the socket is 0600 whatever the umask: the peer check below is the real gate */
         mode_t um = umask(077);
         int bad =
@@ -213,7 +219,7 @@ listening:
 
     if (shared_pool) {
         vtask_budget_set(jobs > 0 ? jobs : vtask_jobs_from_environment(0));
-        if (vccd_log_requests)
+        if (vccd::log_requests)
             fprintf(stderr, "vccd: shared pool, budget %d\n", vtask_budget());
     }
     for (i = 0; i < (shared_pool ? 0 : nworkers); i++) {
@@ -222,7 +228,7 @@ listening:
 
         pthread_attr_init(&at);
         pthread_attr_setstacksize(&at, VCCD_WORKER_STACK_SIZE);
-        pthread_create(&t, &at, vccd_worker_main, nullptr);
+        pthread_create(&t, &at, vccd::worker_main, nullptr);
         pthread_attr_destroy(&at);
     }
 
@@ -284,7 +290,7 @@ listening:
             epoll_event out;
             int nev;
 
-            vccd_accept_park();
+            vccd::accept_park();
             if ((nev = epoll_wait(kq, &out, 1, 50)) == 0)
                 continue;
             if (nev < 0) {
@@ -298,22 +304,22 @@ listening:
 
                 if (read(sfd, &si, sizeof si) != sizeof si)
                     continue;
-                vccd_counters_print();
+                vccd::counters_print();
                 if (si.ssi_signo == SIGTERM)
-                    vccd_server_drain_exit(ls, sock);
+                    vccd::server_drain_exit(ls, sock);
                 continue;
             }
 #endif
         for (;;) {
             int c;
 
-            if (atomic_load(&vccd_generation_restart_pending))
+            if (atomic_load(&vccd::generation_restart_pending))
                 break; /* (parks at the loop's top) */
             c = accept(ls, nullptr, nullptr);
 
             if (c < 0)
                 break;
-            if (!vccd_peer_is_us(
+            if (!vccd::peer_is_us(
                     c)) { /* another user: refused before reading anything */
                 close(c);
                 continue;
@@ -326,8 +332,8 @@ listening:
 
                 setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
             }
-            if (vccd_queue_push(c) && shared_pool)
-                vtask_spawn(vccd_worker_pool_job, nullptr);
+            if (vccd::queue_push(c) && shared_pool)
+                vtask_spawn(vccd::worker_pool_job, nullptr);
         }
     }
 #ifndef __APPLE__
