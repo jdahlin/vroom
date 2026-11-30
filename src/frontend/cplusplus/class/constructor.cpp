@@ -2269,6 +2269,21 @@ analysis_result semantic_analysis::ctor_initializer(
             }
             expression_meaning object;
             VTRY(r, subobject(id, e, object));
+            /* [impl.clang] a union's variant members are no potentially
+               constructed subobjects ([class.base.init]/12), but clang
+               uses the destructor of the one a mem-initializer
+               initializes: a deleted one is an error ("attempt to use a
+               deleted function") */
+            if (entity_table[c].union_) {
+                entity_index k = element_class(type);
+                if (k && entity_table[k].kind == entity_kind::class_type &&
+                    destructor_deleted(k))
+                    return ill_formed_at_token(
+                        id,
+                        "the destructor of a union member a mem-initializer "
+                        "initializes is used and it is deleted",
+                        "class.base.init");
+            }
             if (record.kind == type_kind::class_type &&
                 has_constructors(record.entity)) {
                 /* [class.base.init]/7: direct-initialization: a constructor */
@@ -3418,11 +3433,19 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
        constructor defined as deleted */
     if (entity_table[c].union_) {
         for (entity_index k : classes) {
-            if (!trivial_special_members(k)) {
+            /* the copy constructor's own triviality ([class.copy.ctor]/11),
+               not the other special members': a variant member with a
+               default member initializer (V8's Float32 in
+               ConstantOp::Storage) has a non-trivial default constructor
+               and a trivial copy */
+            if (!copies_bytes(k))
                 copy_deleted = true;
+            /* (the move: analysis has no triviality of its own for it; a
+               defaulted move constructor defined as deleted is ignored by
+               overload resolution, [over.match.funcs]/8, so the copy
+               serves) */
+            if (!trivial_special_members(k))
                 move_deleted = true;
-                break;
-            }
         }
     }
     /* [class.copy.ctor]/10.4: a non-static data member of rvalue
