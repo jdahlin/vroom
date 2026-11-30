@@ -4,14 +4,14 @@
 #include "common/span.h"
 
 /* names of undefined symbols that the -O0 stub object defines */
-static void ld_stub_target_mark(struct ld_context *ctx, ld_assignment *a)
+static void ld_stub_target_mark(ld_context *ctx, ld_assignment *a)
 {
     if (a->symbol != LD_NONE)
         ctx->symbols.globals[a->symbol].hidden_by_script =
             1; /* reused as "assigned by the script" */
 }
 
-VPRIV void ld_stubs_collect(struct ld_context *ctx)
+VPRIV void ld_stubs_collect(ld_context *ctx)
 {
     ld_script_assignments_for_each(ctx, ld_stub_target_mark);
     VVEC(const char *) names = {nullptr};
@@ -43,7 +43,7 @@ VPRIV void ld_stubs_collect(struct ld_context *ctx)
             .duplicate = 0;
 }
 
-VPRIV void ld_stub_list_write(struct ld_context *ctx)
+VPRIV void ld_stub_list_write(ld_context *ctx)
 {
     char *p = static_cast<char *>(
         ld_region_alloc(strlen(ctx->options.output_path) + 16));

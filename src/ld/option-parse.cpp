@@ -7,14 +7,14 @@
 
 /* ---------------- main link ---------------- */
 
-static void ld_usage_error_report(struct ld_context *ctx, const char *a)
+static void ld_usage_error_report(ld_context *ctx, const char *a)
 {
     ld_error_report(ctx, "unknown argument: %s", a);
 }
 
 /* -lNAME: libNAME.a in the -L directories in order (only static archives: no
  * dynamic linking yet, so as lld under -Bstatic); -l:FILE takes FILE as is */
-VPRIV const char *ld_library_find(struct ld_context *ctx, const char *name)
+VPRIV const char *ld_library_find(ld_context *ctx, const char *name)
 {
     for (auto library_directory : ctx->options.library_directories) {
         const char *d = library_directory;
@@ -36,7 +36,7 @@ VPRIV const char *ld_library_find(struct ld_context *ctx, const char *name)
     return nullptr;
 }
 
-VPRIV bool ld_arguments_parse(struct ld_context *ctx, int argc, char **argv)
+VPRIV bool ld_arguments_parse(ld_context *ctx, int argc, char **argv)
 {
     bool whole = false;
     ctx->options.max_page_size =

@@ -26,7 +26,7 @@ VPRIV uint32_t ld_symbol_name_gnu_hash(const char *n)
     return h;
 }
 
-static uint32_t ld_dynamic_string_add(struct ld_context *ctx, const char *str)
+static uint32_t ld_dynamic_string_add(ld_context *ctx, const char *str)
 {
     size_t n = strlen(str);
     for (auto string_offset : ctx->dynamic.string_offsets)
@@ -40,7 +40,7 @@ static uint32_t ld_dynamic_string_add(struct ld_context *ctx, const char *str)
 }
 
 /* VERSION: local patterns first, then each node's globals override (lld scanVersionScript) */
-VPRIV void ld_symbol_versions_assign(struct ld_context *ctx)
+VPRIV void ld_symbol_versions_assign(ld_context *ctx)
 {
     for (uint32_t i = 0; i < ctx->symbols.order.n; i++) {
         ld_global_symbol *s = &ctx->symbols.globals[ctx->symbols.order.v[i]];
@@ -68,7 +68,7 @@ VPRIV void ld_symbol_versions_assign(struct ld_context *ctx)
     }
 }
 
-VPRIV bool ld_input_section_is_live(struct ld_context *ctx, uint32_t isec)
+VPRIV bool ld_input_section_is_live(ld_context *ctx, uint32_t isec)
 {
     uint32_t o =
         isec == LD_NONE ? LD_NONE : ctx->inputs.sections.v[isec].output_section;
@@ -76,7 +76,7 @@ VPRIV bool ld_input_section_is_live(struct ld_context *ctx, uint32_t isec)
 }
 
 /* _DYNAMIC: lld defines it (weak, hidden) after the script's symbols */
-VPRIV void ld_dynamic_symbol_define(struct ld_context *ctx)
+VPRIV void ld_dynamic_symbol_define(ld_context *ctx)
 {
     ctx->output.dynamic_live =
         ctx->options.shared &&
@@ -101,7 +101,7 @@ VPRIV void ld_dynamic_symbol_define(struct ld_context *ctx)
 }
 
 /* contents and sizes of the dynamic sections (addresses are filled in later) */
-VPRIV void ld_dynamic_sections_build(struct ld_context *ctx)
+VPRIV void ld_dynamic_sections_build(ld_context *ctx)
 {
     if (!ctx->output.dynamic_live)
         return;
@@ -209,7 +209,7 @@ VPRIV void ld_dynamic_sections_build(struct ld_context *ctx)
 }
 
 /* sh_link / sh_info of the dynamic sections */
-VPRIV void ld_dynamic_section_links_set(struct ld_context *ctx)
+VPRIV void ld_dynamic_section_links_set(ld_context *ctx)
 {
     if (!ctx->output.dynamic_live)
         return;
@@ -249,8 +249,7 @@ VPRIV void ld_dynamic_section_links_set(struct ld_context *ctx)
     }
 }
 
-static uint8_t *ld_input_section_image_pointer(struct ld_context *ctx,
-                                               uint32_t isec)
+static uint8_t *ld_input_section_image_pointer(ld_context *ctx, uint32_t isec)
 {
     return ctx->output.image +
            ctx->script.sections.v[ld_input_section_output_section(ctx, isec)]
@@ -258,7 +257,7 @@ static uint8_t *ld_input_section_image_pointer(struct ld_context *ctx,
            ctx->inputs.sections.v[isec].offset;
 }
 
-VPRIV void ld_dynamic_sections_write(struct ld_context *ctx)
+VPRIV void ld_dynamic_sections_write(ld_context *ctx)
 {
     if (!ctx->output.dynamic_live)
         return;

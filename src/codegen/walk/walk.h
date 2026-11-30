@@ -68,7 +68,7 @@ struct walk_array_element {
 }; /* a[K] = constant (wkst.ael) */
 
 struct walk_inline_call {
-    struct walk_inline_call *outer;
+    walk_inline_call *outer;
     uint32_t function, end_label, instance, call;
     ast_qualified_type return_type;
     int64_t
@@ -102,13 +102,13 @@ struct walk_state {
 	   statement ends (statement expressions give their value outside the
 	   inner statements), so later statements reuse it.  tu: those of the
 	   statements being walked (a stack, marked per statement); tf: free. */
-    struct walk_temporary_slot temporary_slots_in_use[WALK_TEMPORARY_SLOT_MAX],
+    walk_temporary_slot temporary_slots_in_use[WALK_TEMPORARY_SLOT_MAX],
         temporary_slots_free[WALK_TEMPORARY_SLOT_MAX];
     uint32_t temporary_slot_in_use_count, temporary_slot_free_count,
         statement_depth;
     /* the locals of the inline copies being walked: free (and unbound) when
 	   the copy ends; inlocal: inside a copy's parameters or body */
-    struct walk_local_slot_entry local_slots[WALK_TEMPORARY_SLOT_MAX];
+    walk_local_slot_entry local_slots[WALK_TEMPORARY_SLOT_MAX];
     uint32_t local_slot_count, inline_local_depth;
     uint32_t label_count; /* local labels handed out in this function (1..) */
     uint32_t generation;  /* bindings below are valid when their gen is this */
@@ -172,7 +172,7 @@ struct walk_state {
     uint32_t *constant_p_generations;
     /* inlining: the copy being generated (0: the function itself), labels per copy */
     uint32_t instance, instance_count, *label_instances, *case_instances;
-    struct walk_inline_call *
+    walk_inline_call *
         inline_call; /* the innermost inlined call, NULL in the function itself */
     int depth;
     bool

@@ -6,7 +6,7 @@
 /* ---------------- relocation scan ---------------- */
 
 /* ld_relocation_target_find()'s abs/undef/discarded without computing the address */
-VPRIV void a64_ld_relocation_target_classify(struct ld_context *ctx,
+VPRIV void a64_ld_relocation_target_classify(ld_context *ctx,
                                              const ld_object *o,
                                              uint32_t symidx,
                                              ld_relocation_target *t)
@@ -40,7 +40,7 @@ VPRIV void a64_ld_relocation_target_classify(struct ld_context *ctx,
 
 VPRIV void a64_ld_relocation_scan(void *arg, size_t i)
 {
-    struct ld_context *ctx = static_cast<struct ld_context *>(arg);
+    ld_context *ctx = static_cast<ld_context *>(arg);
     ld_input_section *is = &ctx->inputs.sections.v[i];
     if (!is->rela_count || is->kind == LD_SECTION_KIND_NONE ||
         is->object == LD_NONE)

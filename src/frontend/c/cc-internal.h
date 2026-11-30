@@ -514,7 +514,7 @@ cc_token_expect_here_fail(cc *c, const char *what);
    One _setjmp per block, none per statement.  CC_RECOVERY_ARM is true after a jump. */
 struct cc_recovery_point {
     jmp_buf jb;
-    struct cc_recovery_point *prev;
+    cc_recovery_point *prev;
     uint32_t depth, ndops, ncase, case_base, dead, fn, constexpr_init;
     int in_loop, in_switch, in_stmtexpr, unevaluated, in_struct, ibr, in_tyname;
     uint32_t *switch_cases;
@@ -978,7 +978,7 @@ CC_PRIVATE void cc_layout_check(cc *c);
 CC_PRIVATE const char *cc_type_integer_name(int k);
 struct vbuffer;
 CC_PRIVATE void cc_type_spell(cc *c, ast_qualified_type t, const char *inner,
-                              struct vbuffer *out, bool *ok);
+                              vbuffer *out, bool *ok);
 
 static inline bool cc_type_kind_is_integer(int k)
 {

@@ -25,7 +25,7 @@ static int ld_orphan_entry_compare(const void *a, const void *b)
     return 1;
 }
 
-static void ld_orphans_sort(struct ld_context *ctx)
+static void ld_orphans_sort(ld_context *ctx)
 {
     uint32_t n = ctx->layout.orphans.n;
     ld_orphan_entry *v = static_cast<ld_orphan_entry *>(
@@ -43,7 +43,7 @@ static void ld_orphans_sort(struct ld_context *ctx)
         ctx->layout.orphans.v[i] = v[i].section;
 }
 
-VPRIV void ld_input_sections_assign(struct ld_context *ctx)
+VPRIV void ld_input_sections_assign(ld_context *ctx)
 {
     ld_name_cache_init(ctx);
     for (uint32_t i = 0; i < ctx->inputs.sections.n; i++) {

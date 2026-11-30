@@ -35,7 +35,7 @@
 
 static double lextest_clock_seconds(clockid_t c)
 {
-    struct timespec ts;
+    timespec ts;
 
     clock_gettime(c, &ts);
     return ts.tv_sec + ts.tv_nsec * 1e-9;

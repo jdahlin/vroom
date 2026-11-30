@@ -6,7 +6,7 @@
 
 /* ---------------- layout ---------------- */
 
-VPRIV uint64_t ld_headers_size(struct ld_context *ctx)
+VPRIV uint64_t ld_headers_size(ld_context *ctx)
 {
     return sizeof(elf_file_header) +
            static_cast<uint64_t>(ctx->script.has_phdrs ? ctx->script.segments.n
@@ -20,7 +20,7 @@ VPRIV uint64_t ld_headers_size(struct ld_context *ctx)
 
 /* the input-section-name cache (ld_layout.name_cache): grown at half full, an
    -ffunction-sections link has about as many names as sections */
-static void ld_name_cache_grow(struct ld_context *ctx)
+static void ld_name_cache_grow(ld_context *ctx)
 {
     uint32_t ncap = (ctx->layout.name_cache_mask + 1) * 2;
     ld_name_cache_entry *nc =
@@ -39,7 +39,7 @@ static void ld_name_cache_grow(struct ld_context *ctx)
     ctx->layout.name_cache_mask = ncap - 1;
 }
 
-VPRIV uint32_t ld_input_section_description_match(struct ld_context *ctx,
+VPRIV uint32_t ld_input_section_description_match(ld_context *ctx,
                                                   const char *name)
 {
     size_t n = strlen(name);
@@ -101,8 +101,8 @@ static int ld_section_sort_entry_cmp(const void *a, const void *b)
     return (x->section > y->section) - (x->section < y->section);
 }
 
-VPRIV void ld_section_ids_sort(struct ld_context *ctx, uint32_t *ids,
-                               uint32_t n, int order)
+VPRIV void ld_section_ids_sort(ld_context *ctx, uint32_t *ids, uint32_t n,
+                               int order)
 {
     if (n < 2)
         return;
@@ -123,7 +123,7 @@ VPRIV void ld_section_ids_sort(struct ld_context *ctx, uint32_t *ids,
         ids[i] = t[i].section;
 }
 
-VPRIV void ld_section_commit(struct ld_context *ctx, ld_output_section *os,
+VPRIV void ld_section_commit(ld_context *ctx, ld_output_section *os,
                              ld_input_section *is)
 {
     if (os->type != is->type) {
@@ -161,8 +161,8 @@ enum {
     LD_ORPHAN_RANK_NOT_TLS = 1 << 8,
     LD_ORPHAN_RANK_BSS = 1 << 7
 };
-VPRIV int ld_orphan_section_rank(struct ld_context *ctx, uint64_t flags,
-                                 uint32_t type, const char *name)
+VPRIV int ld_orphan_section_rank(ld_context *ctx, uint64_t flags, uint32_t type,
+                                 const char *name)
 {
     int r;
 
@@ -190,7 +190,7 @@ VPRIV int ld_orphan_section_rank(struct ld_context *ctx, uint64_t flags,
 
 /* orphans sort by rank; .eh_frame_hdr and .eh_frame are lld synthetics, after
  * the input orphans of their rank, the header first */
-VPRIV uint64_t ld_orphan_section_key(struct ld_context *ctx,
+VPRIV uint64_t ld_orphan_section_key(ld_context *ctx,
                                      const ld_input_section *is)
 {
     unsigned r = static_cast<unsigned>(ld_orphan_section_rank(
@@ -211,7 +211,7 @@ VPRIV int ld_rank_proximity(int a, int b)
 }
 
 /* the rank of a script output section, from its first input section */
-VPRIV int ld_output_section_rank(struct ld_context *ctx, uint32_t oi)
+VPRIV int ld_output_section_rank(ld_context *ctx, uint32_t oi)
 {
     ld_output_section *os = &ctx->script.sections.v[oi];
     for (const auto &command : os->commands)
@@ -229,7 +229,7 @@ VPRIV int ld_output_section_rank(struct ld_context *ctx, uint32_t oi)
     return -1;
 }
 
-VPRIV void ld_name_cache_init(struct ld_context *ctx)
+VPRIV void ld_name_cache_init(ld_context *ctx)
 {
     if (ctx->layout.name_cache)
         return;
@@ -274,8 +274,7 @@ VPRIV const char *ld_default_output_section_name(const char *n)
     }
     return n;
 }
-VPRIV bool ld_dynamic_synthetic(struct ld_context *ctx,
-                                const ld_input_section *is)
+VPRIV bool ld_dynamic_synthetic(ld_context *ctx, const ld_input_section *is)
 {
     if (!ctx->dyn.dynexe)
         return false;

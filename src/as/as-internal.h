@@ -73,7 +73,7 @@ struct as_macro {
     uint32_t invocation_count;
     as_template
         asm_template; /* compiled at the first instantiation (template.pieces == 0 before) */
-    struct as_macro *next;
+    as_macro *next;
 };
 
 struct as_frame {
@@ -201,9 +201,9 @@ struct as_context {
     int altmacro_mode;  /* .altmacro mode */
     uint32_t end_line; /* the line after the input's last (errors at the end) */
     /* .cfi_*: instructions of all FDEs, the FDEs, the open one */
-    struct as_cfi_instruction *cfi_instructions;
+    as_cfi_instruction *cfi_instructions;
     uint32_t cfi_instruction_count, cfi_instruction_capacity;
-    struct as_frame_description *frame_descriptions;
+    as_frame_description *frame_descriptions;
     uint32_t frame_description_count, frame_description_capacity;
     int in_frame_description,
         cfi_eh_frame_selected; /* inside .cfi_startproc; .cfi_sections without .eh_frame: 1 */
@@ -218,13 +218,13 @@ struct as_context {
     const char *
         debug_directory; /* -g: the compilation directory (as_debug_directory_set; NULL without -g) */
     int dwarf_version; /* this run's: the option, else 4 for COFF and 5 otherwise; .file 0 makes it 5 */
-    struct as_dwarf_file *dwarf_files;
+    as_dwarf_file *dwarf_files;
     uint32_t dwarf_file_count,
         dwarf_file_capacity; /* file slots by number (0 = root) */
     as_text *dwarf_directories;
     uint32_t dwarf_directory_count,
         dwarf_directory_capacity; /* directories; [0] is the root file's */
-    struct as_dwarf_row *dwarf_rows, dwarf_row_pending;
+    as_dwarf_row *dwarf_rows, dwarf_row_pending;
     uint32_t dwarf_row_count, dwarf_row_capacity;
     int dwarf_row_is_pending, dwarf_table_is_due;
     /* -g on an assembler source (MC's GenDwarfForAssembly): on from as_begin while debug_directory is
@@ -236,9 +236,9 @@ struct as_context {
         gen_section_capacity; /* in order: .text first */
     uint8_t
         *gen_section_code; /* per gen_sections entry: it has an instruction */
-    struct as_gen_label *gen_labels;
+    as_gen_label *gen_labels;
     uint32_t gen_label_count, gen_label_capacity;
-    struct as_gen_name *gen_names; /* cpp files given a number */
+    as_gen_name *gen_names; /* cpp files given a number */
     uint32_t gen_name_count, gen_name_capacity;
     const char
         *cpp_file; /* the last cpp line marker's file (NULL: none seen) */
@@ -248,7 +248,7 @@ struct as_context {
         dwarf_producer; /* DW_AT_producer (as_dwarf_producer_set; NULL: "vcc") */
     /* variable-size items at the end of a split frag (.prefalign, alignment
 	   after one, .uleb128/.sleb128 of a label difference), relaxed at the end */
-    struct as_variable_item *variable_items;
+    as_variable_item *variable_items;
     uint32_t variable_item_count,
         variable_item_capacity; /* a .loc waits for its instruction; a table is due */
     uint32_t *variable_rank,
@@ -554,7 +554,7 @@ VPRIV int as_macro_invoke(as_context *a, as_macro *m, const char *p,
 VPRIV int as_directive_prefalign(as_context *a, const char *p, const char *e);
 VPRIV void as_fragment_offsets_cache(ElfObj *o);
 VPRIV void as_variable_items_finish(as_context *a);
-VPRIV struct as_variable_item *as_variable_item_add(as_context *a, int kind);
+VPRIV as_variable_item *as_variable_item_add(as_context *a, int kind);
 /* section.c */
 VPRIV int as_directive_section(as_context *a, const char *p, const char *e,
                                int push);

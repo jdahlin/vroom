@@ -54,8 +54,7 @@ driver_input_stdin_read(int fd, int errfd, const char **src, size_t *len)
 }
 
 /* 0 to go on; 1: the job ends (status and message set) */
-VPRIV int driver_input_read(struct driver_job *job,
-                            const driver_environment *env)
+VPRIV int driver_input_read(driver_job *job, const driver_environment *env)
 {
     if (!strcmp(job->main_file, "-") && job->raw_assembler == 1) {
         dprintf(job->errfd,

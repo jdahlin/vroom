@@ -7,7 +7,7 @@
 
 static void ld_got_find(void *arg, size_t i)
 {
-    struct ld_context *ctx = static_cast<struct ld_context *>(arg);
+    ld_context *ctx = static_cast<ld_context *>(arg);
     const ld_input_section *is = &ctx->inputs.sections.v[i];
     if (is->kind == LD_SECTION_KIND_NONE ||
         atomic_load_explicit(&ctx->relocations.got_seen, memory_order_relaxed))
@@ -20,7 +20,7 @@ static void ld_got_find(void *arg, size_t i)
         }
     }
 }
-VPRIV bool ld_got_is_needed(struct ld_context *ctx)
+VPRIV bool ld_got_is_needed(ld_context *ctx)
 {
     atomic_store(&ctx->relocations.got_seen, false);
     if (!ctx->options.relocatable)

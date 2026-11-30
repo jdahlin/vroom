@@ -144,8 +144,7 @@ static const char *driver_target_features_parse(
 }
 
 /* 0 to go on; 1: the job ends (status and message set) */
-VPRIV int driver_target_features_check(struct driver_job *job, int argc,
-                                       char **argv)
+VPRIV int driver_target_features_check(driver_job *job, int argc, char **argv)
 {
     if (!job->target_x64 && !job->wasm_bits) {
         /* arm64: x86 instruction-set switches (-mavx2, -mno-sse, ...) are

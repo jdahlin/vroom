@@ -51,7 +51,7 @@ static bool ld_string_table_is_valid(const ld_object *o, uint32_t k)
 
 /* every offset, index and size the later passes use, checked once (as lld's
  * ObjFile: the message names what is wrong; the object is then dropped) */
-VPRIV bool ld_object_is_valid(struct ld_context *ctx, ld_object *o,
+VPRIV bool ld_object_is_valid(ld_context *ctx, ld_object *o,
                               const elf_file_header *eh)
 {
 #define LD_OBJECT_INVALID(...)                                                 \
@@ -193,7 +193,7 @@ VPRIV bool ld_object_is_valid(struct ld_context *ctx, ld_object *o,
 
 VPRIV void ld_object_parse(void *arg, size_t i)
 {
-    struct ld_context *ctx = static_cast<struct ld_context *>(arg);
+    ld_context *ctx = static_cast<ld_context *>(arg);
     ld_object *o = ctx->inputs.objects.v[i];
     if (!o->file_bytes) {
         o->file_bytes = ld_file_map(ctx, o->path, &o->size);

@@ -50,7 +50,7 @@
 #define OBJCOPY_NONE 0xffffffffu
 
 /* the run's diagnostics: one run at a time per process (vccd_objcopy_run takes a lock) */
-static struct ld_diagnostics objcopy_diagnostics = {.program = "vobjcopy"};
+static ld_diagnostics objcopy_diagnostics = {.program = "vobjcopy"};
 
 static void objcopy_error_report(const char *fmt, ...)
     __attribute__((format(printf, 1, 2)));

@@ -7,7 +7,7 @@
 
 static void ld_merge_pieces_split(void *arg, size_t i)
 {
-    struct ld_context *ctx = static_cast<struct ld_context *>(arg);
+    ld_context *ctx = static_cast<ld_context *>(arg);
     ld_merge_input *m = &ctx->inputs.merge_inputs.v[i];
     ld_input_section *is = &ctx->inputs.sections.v[m->input_section];
     const uint8_t *d = is->data;
@@ -84,7 +84,7 @@ static void ld_merge_pieces_split(void *arg, size_t i)
 /* one shard of one merge section: dedup in insertion order */
 static void ld_merge_shard_deduplicate(void *arg, size_t job_i)
 {
-    struct ld_context *ctx = static_cast<struct ld_context *>(arg);
+    ld_context *ctx = static_cast<ld_context *>(arg);
     uint32_t mi = static_cast<uint32_t>(job_i / 32), shard = job_i % 32;
     ld_merge_section *mg = &ctx->inputs.merge_sections.v[mi];
     uint32_t total = 0;
@@ -164,7 +164,7 @@ static void ld_merge_shard_deduplicate(void *arg, size_t job_i)
 
 static void ld_merge_input_fix(void *arg, size_t i)
 {
-    struct ld_context *ctx = static_cast<struct ld_context *>(arg);
+    ld_context *ctx = static_cast<ld_context *>(arg);
     ld_merge_input *m = &ctx->inputs.merge_inputs.v[i];
     ld_merge_section *mg =
         &ctx->inputs.merge_sections
@@ -174,7 +174,7 @@ static void ld_merge_input_fix(void *arg, size_t i)
             static_cast<uint32_t>(mg->shard_offsets[m->hash[p] >> 26]);
 }
 
-VPRIV void ld_merges_finalize(struct ld_context *ctx)
+VPRIV void ld_merges_finalize(ld_context *ctx)
 {
     ld_parallel_for(ctx->inputs.merge_inputs.n, ld_merge_pieces_split, ctx);
     ld_parallel_for(static_cast<size_t>(ctx->inputs.merge_sections.n) * 32,

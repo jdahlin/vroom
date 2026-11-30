@@ -18,8 +18,8 @@
 struct driver_snapshot_node;
 
 struct driver_declaration_cache_state {
-    struct driver_snapshot_node *node; /* the chain so far */
-    struct driver_snapshot_node
+    driver_snapshot_node *node; /* the chain so far */
+    driver_snapshot_node
         *target;       /* stale: the node whose snapshot is the real state */
     uint64_t position; /* where the next region must start */
     uint32_t events;   /* events consumed */
@@ -40,7 +40,7 @@ void cc_token_fetch_out_of_line(cc *c, ptok *t);
 /* at a file-scope declaration boundary (tk[0] fetched, nothing parsed of it) */
 static inline void driver_declaration_cache_boundary(cc *c)
 {
-    struct driver_declaration_cache_state *d = c->dc;
+    driver_declaration_cache_state *d = c->dc;
     uint32_t n;
 
     if (likely(!d || d->dead))

@@ -125,13 +125,12 @@ static int as_cfi_register_parse(as_context *a, const char **pp, const char *e,
     return as_error_report(a, "invalid register name");
 }
 
-static struct as_cfi_instruction *as_cfi_instruction_push(as_context *a,
-                                                          uint8_t op)
+static as_cfi_instruction *as_cfi_instruction_push(as_context *a, uint8_t op)
 {
     if (a->cfi_instruction_count == a->cfi_instruction_capacity) {
         uint32_t nc =
             a->cfi_instruction_capacity ? a->cfi_instruction_capacity * 2 : 256;
-        struct as_cfi_instruction *t = static_cast<struct as_cfi_instruction *>(
+        as_cfi_instruction *t = static_cast<as_cfi_instruction *>(
             as_region_alloc(&a->definitions, sizeof *t * nc));
         if (a->cfi_instruction_count)
             memcpy(t, a->cfi_instructions,
@@ -139,8 +138,7 @@ static struct as_cfi_instruction *as_cfi_instruction_push(as_context *a,
         a->cfi_instructions = t;
         a->cfi_instruction_capacity = nc;
     }
-    struct as_cfi_instruction *c =
-        &a->cfi_instructions[a->cfi_instruction_count++];
+    as_cfi_instruction *c = &a->cfi_instructions[a->cfi_instruction_count++];
     memset(c, 0, sizeof *c);
     c->operation = op;
     c->label = as_label_temporary_define(a);
@@ -182,16 +180,15 @@ VPRIV int as_directive_cfi(as_context *a, as_text w, const char *p,
             uint32_t nc = a->frame_description_capacity
                               ? a->frame_description_capacity * 2
                               : 64;
-            struct as_frame_description *t =
-                static_cast<struct as_frame_description *>(
-                    as_region_alloc(&a->definitions, sizeof *t * nc));
+            as_frame_description *t = static_cast<as_frame_description *>(
+                as_region_alloc(&a->definitions, sizeof *t * nc));
             if (a->frame_description_count)
                 memcpy(t, a->frame_descriptions,
                        sizeof *t * a->frame_description_count);
             a->frame_descriptions = t;
             a->frame_description_capacity = nc;
         }
-        struct as_frame_description *f =
+        as_frame_description *f =
             &a->frame_descriptions[a->frame_description_count++];
         memset(f, 0, sizeof *f);
         as_text t = as_text_trim(p, e);
@@ -209,7 +206,7 @@ VPRIV int as_directive_cfi(as_context *a, as_text w, const char *p,
     if (!a->in_frame_description)
         return as_error_report(a, "this directive must appear between "
                                   ".cfi_startproc and .cfi_endproc directives");
-    struct as_frame_description *f =
+    as_frame_description *f =
         &a->frame_descriptions[a->frame_description_count - 1];
     if (AS_CFI_DIRECTIVE_IS("cfi_endproc")) {
         f->end = as_label_temporary_define(a);
@@ -279,8 +276,7 @@ VPRIV int as_directive_cfi(as_context *a, as_text w, const char *p,
             if (p < e && *p == ',')
                 p = as_whitespace_skip(p + 1, e);
         }
-        struct as_cfi_instruction *c =
-            as_cfi_instruction_push(a, AS_CFI_ESCAPE);
+        as_cfi_instruction *c = as_cfi_instruction_push(a, AS_CFI_ESCAPE);
         c->escape_bytes = b;
         c->offset = n;
         return 0;
@@ -330,7 +326,7 @@ VPRIV int as_directive_cfi(as_context *a, as_text w, const char *p,
     } else
         return as_error_report(a, "unknown directive '.%.*s'",
                                static_cast<int>(w.length), w.text);
-    struct as_cfi_instruction *c = as_cfi_instruction_push(a, op);
+    as_cfi_instruction *c = as_cfi_instruction_push(a, op);
     c->register_first = r1;
     c->register_second = r2;
     c->offset = off;
@@ -407,7 +403,7 @@ VPRIV void as_cfi_frame_emit(as_context *a)
     __typeof__(a->frame_descriptions[0].personality.add) personalities[8];
     uint32_t npersonalities = 0;
     for (uint32_t i = 0; i < a->frame_description_count; i++) {
-        struct as_frame_description *f = &a->frame_descriptions[i];
+        as_frame_description *f = &a->frame_descriptions[i];
         /* 0 none, else 1 + the personality's index among the distinct ones
            (at most 8: one CIE each) */
         uint64_t personality = 0;
@@ -437,7 +433,7 @@ VPRIV void as_cfi_frame_emit(as_context *a)
     }
     for (uint32_t oi = 0; oi < a->frame_description_count; oi++) {
         uint32_t i = ord[oi];
-        struct as_frame_description *f = &a->frame_descriptions[i];
+        as_frame_description *f = &a->frame_descriptions[i];
         uint32_t key = static_cast<uint32_t>(f->is_signal) << 30 |
                        static_cast<uint32_t>(f->is_simple) << 29 |
                        f->return_register << 1 | f->uses_b_key;
@@ -531,7 +527,7 @@ VPRIV void as_cfi_frame_emit(as_context *a)
         uint32_t base = f->start;
         for (uint32_t k = f->first_instruction;
              k < f->first_instruction + f->instruction_count; k++) {
-            struct as_cfi_instruction *c = &a->cfi_instructions[k];
+            as_cfi_instruction *c = &a->cfi_instructions[k];
             ElfSym *x = elf_symp(o, base), *y = elf_symp(o, c->label);
             uint64_t d;
             if (x->frag == y->frag)
@@ -659,7 +655,7 @@ VPRIV void as_cfi_frame_emit(as_context *a)
     if (coff) {
         for (auto entry : vspan(ord, a->frame_description_count)) {
             uint32_t i = entry;
-            struct as_frame_description *f = &a->frame_descriptions[i];
+            as_frame_description *f = &a->frame_descriptions[i];
             elf_fixup(o, fr, at + pcbs[i], q + pcbs[i], R_X86_64_64,
                       VCC_LITERAL(as_value, f->start, 0, 0));
             elf_fixup(o, fr, at + pcbs[i] + 8, q + pcbs[i] + 8, R_X86_64_64,
@@ -680,7 +676,7 @@ VPRIV void as_cfi_frame_emit(as_context *a)
           t;
 
         for (uint32_t i = 0; i < a->frame_description_count; i++) {
-            struct as_frame_description *f = &a->frame_descriptions[i];
+            as_frame_description *f = &a->frame_descriptions[i];
             fix[n].off = pcbs[i],
             fix[n].type = x86 ? R_X86_64_PC32 : R_AARCH64_PREL32,
             fix[n++].v = VCC_LITERAL(as_value, f->start, 0, 0);

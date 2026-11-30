@@ -4,7 +4,7 @@
 #include "ld-internal.h"
 #include "common/span.h"
 
-VPRIV int ld_link_run(struct ld_context *ctx, int argc, char **argv)
+VPRIV int ld_link_run(ld_context *ctx, int argc, char **argv)
 {
     ld_thread_count = ld_parallel_default_width();
     ld_arguments_parse(ctx, argc, argv);

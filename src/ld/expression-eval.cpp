@@ -11,7 +11,7 @@ static uint64_t ld_integer_log2_ceil(uint64_t x)
         return 0;
     return static_cast<uint64_t>(64 - __builtin_clzll(x - 1));
 }
-static uint64_t ld_alignment_check(struct ld_context *ctx, uint64_t a)
+static uint64_t ld_alignment_check(ld_context *ctx, uint64_t a)
 {
     if (a == 0)
         a = 1;
@@ -23,7 +23,7 @@ static uint64_t ld_alignment_check(struct ld_context *ctx, uint64_t a)
     return a;
 }
 
-static void ld_expression_values_move_absolute_right(struct ld_context *ctx,
+static void ld_expression_values_move_absolute_right(ld_context *ctx,
                                                      ld_expression_value *a,
                                                      ld_expression_value *b)
 {
@@ -37,7 +37,7 @@ static void ld_expression_values_move_absolute_right(struct ld_context *ctx,
         ld_error_report(ctx,
                         "at least one side of the expression must be absolute");
 }
-VPRIV ld_expression_value ld_expression_value_add(struct ld_context *ctx,
+VPRIV ld_expression_value ld_expression_value_add(ld_context *ctx,
                                                   ld_expression_value a,
                                                   ld_expression_value b)
 {
@@ -47,7 +47,7 @@ VPRIV ld_expression_value ld_expression_value_add(struct ld_context *ctx,
         ld_expression_value_section_offset(ctx, a) +
             ld_expression_value_resolve(ctx, b));
 }
-VPRIV ld_expression_value ld_expression_value_subtract(struct ld_context *ctx,
+VPRIV ld_expression_value ld_expression_value_subtract(ld_context *ctx,
                                                        ld_expression_value a,
                                                        ld_expression_value b)
 {
@@ -61,7 +61,7 @@ VPRIV ld_expression_value ld_expression_value_subtract(struct ld_context *ctx,
         ld_expression_value_section_offset(ctx, a) -
             ld_expression_value_resolve(ctx, b));
 }
-static ld_expression_value ld_expression_value_bitwise(struct ld_context *ctx,
+static ld_expression_value ld_expression_value_bitwise(ld_context *ctx,
                                                        ld_expression_value a,
                                                        ld_expression_value b,
                                                        char op)
@@ -73,7 +73,7 @@ static ld_expression_value ld_expression_value_bitwise(struct ld_context *ctx,
     return ld_expression_value_in_section_make(
         a, a.force_absolute, r - ld_expression_value_section_address(ctx, a));
 }
-static ld_expression_value ld_expression_binary_eval(struct ld_context *ctx,
+static ld_expression_value ld_expression_binary_eval(ld_context *ctx,
                                                      const char *op,
                                                      ld_expression_value l,
                                                      ld_expression_value r)
@@ -129,7 +129,7 @@ static ld_expression_value ld_expression_binary_eval(struct ld_context *ctx,
     return ld_expression_value_absolute_make(0);
 }
 
-VPRIV ld_expression_value ld_dot_expression_value(struct ld_context *ctx)
+VPRIV ld_expression_value ld_dot_expression_value(ld_context *ctx)
 {
     ld_expression_value v = {
         .kind = LD_VALUE_KIND_OUTPUT_SECTION,
@@ -140,8 +140,7 @@ VPRIV ld_expression_value ld_dot_expression_value(struct ld_context *ctx)
     return v;
 }
 
-VPRIV ld_expression_value ld_expression_eval(struct ld_context *ctx,
-                                             ld_expression *e)
+VPRIV ld_expression_value ld_expression_eval(ld_context *ctx, ld_expression *e)
 {
     ld_expression_value v;
     switch (e->operation) {

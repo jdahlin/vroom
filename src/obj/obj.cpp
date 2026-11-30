@@ -202,7 +202,7 @@ struct ElfExpr {
     uint32_t sym;
     int op;
     ElfVal x, y;
-    struct ElfExpr *next;
+    ElfExpr *next;
 };
 
 void elf_expr_sym(ElfObj *o, uint32_t s, int op, ElfVal x, ElfVal y)

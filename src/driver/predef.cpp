@@ -90,7 +90,7 @@ VPRIV const char *const *driver_predef_darwin_framework_directories(size_t *n)
 }
 
 /* the -dD order and the predefine text of the job */
-VPRIV void driver_predef_build(struct driver_job *job)
+VPRIV void driver_predef_build(driver_job *job)
 {
     job->pp_options.dd_order = job->darwin            ? predef_order_darwin
                                : job->wasm_bits == 64 ? predef_order_wasm64

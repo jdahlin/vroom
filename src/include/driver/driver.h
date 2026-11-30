@@ -27,7 +27,7 @@ struct driver_environment {
         *cwd; /* relative paths are relative to this (NULL: process cwd) */
     int outfd, errfd; /* output without -o; diagnostics */
     char **envp; /* the client's environment (vccd); NULL: this process's */
-    struct diag_sink
+    diag_sink
         *diagnostic_sink; /* vccd: the build's diagnostics store (NULL: none) */
     int error_is_terminal; /* errfd is a capture of a terminal's diagnostics (vccd): colors as for it */
     int infd; /* the input `-` is read from (0: this process's stdin) */
@@ -37,7 +37,7 @@ struct driver_environment {
     /* with -fcxx-prefix=: called at the stop after the prefix, and may give
        the job other files (vccd's prefix worker and vpp --cxx-prefix-batch
        fork there).  Only for jobs without -g. */
-    void (*cxx_boundary)(void *context, struct driver_files *files);
+    void (*cxx_boundary)(void *context, driver_files *files);
     void *cxx_boundary_context;
     /* every path the C++ preprocessor asks the filesystem about, found or
        not (as the process is to see it); or NULL */

@@ -16,11 +16,11 @@
 #include <stdbool.h>
 
 struct vresponse_memory {
-    struct vresponse_memory *next;
+    vresponse_memory *next;
 };
 
 bool vresponse_files_expand(int *pargc, char ***pargv, int dirfd,
-                            struct vresponse_memory **keep);
-void vresponse_files_free(struct vresponse_memory *keep);
+                            vresponse_memory **keep);
+void vresponse_files_free(vresponse_memory *keep);
 
 #endif

@@ -67,7 +67,7 @@ struct cc_switch_case {
    every site (frontend/c/ast-builder.h). */
 struct cc_psabi_site {
     uint32_t kind, key, loc;
-    struct cc_psabi_site *next;
+    cc_psabi_site *next;
 };
 
 struct cc {
@@ -146,7 +146,7 @@ struct cc {
     bool
         sie; /* cc_initializer_static_is_ok looks through AST_NODE_FLAG_ERROR (after such an error) */
     uint32_t tn_tdef; /* the last cc_type_name_parse's typedef (sym), 0: none */
-    struct cc_psabi_site *psabi_sites;
+    cc_psabi_site *psabi_sites;
     bool built; /* made by ast_builder_open (C++'s lowering): no source
 				   locations, no typedef names */
     /* C++'s diagnostics, for -Wpsabi (ast_builder_psabi_reporter) */
@@ -183,7 +183,7 @@ struct cc {
         [AST_TYPE_KIND_COUNT]; /* _Complex <kind>: its record type (0: not made yet) */
     diag_span *
         span; /* per node: first and last token (start locations), 0: unknown */
-    struct cc_node_parentheses *
+    cc_node_parentheses *
         paren; /* per node: its outermost parentheses, bytes before span.b / after span.e (0: none) */
 
     char *heap, *hp, *hend; /* bump allocator for everything else */
@@ -208,9 +208,9 @@ struct cc {
     uint32_t *
         switch_cases; /* AST_NODE_CASE/AST_NODE_DEFAULT nodes of the innermost switch */
     int in_loop, in_switch, in_stmtexpr;
-    int in_body;     /* parsing a builtin's C body (builtin-body.cpp) */
-    bool sw_default; /* the innermost switch has a default label */
-    struct cc_switch_case *cases; /* the open switches' case labels */
+    int in_body;           /* parsing a builtin's C body (builtin-body.cpp) */
+    bool sw_default;       /* the innermost switch has a default label */
+    cc_switch_case *cases; /* the open switches' case labels */
     uint32_t ncase, capcase, case_base;
     ast_qualified_type switch_ty;
     int unevaluated; /* sizeof / typeof / _Alignof operand */
@@ -295,7 +295,7 @@ struct cc {
 };
 _Static_assert(offsetof(struct cc, ast) == 0,
                "struct ast is struct cc's first member");
-_Static_assert(sizeof(struct ast) < 504, "struct ast stays within ldp's reach");
+_Static_assert(sizeof(ast) < 504, "struct ast stays within ldp's reach");
 
 enum {
     CC_BUILTIN_NONE,

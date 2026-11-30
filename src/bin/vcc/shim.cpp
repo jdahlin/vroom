@@ -47,7 +47,7 @@
 
 extern char **environ;
 
-static char shim_request_buffer[sizeof(struct vccd_request_header) +
+static char shim_request_buffer[sizeof(vccd_request_header) +
                                 VCCD_PROTOCOL_PAYLOAD_MAX];
 
 #ifdef VSH
@@ -195,15 +195,15 @@ int main(int argc, char **argv)
         return 0;
     }
     const char *path = getenv("VCC_SOCK");
-    struct sockaddr_un sa = {.sun_family = AF_UNIX};
-    struct vccd_request_header *h =
-        reinterpret_cast<struct vccd_request_header *>(shim_request_buffer);
+    sockaddr_un sa = {.sun_family = AF_UNIX};
+    vccd_request_header *h =
+        reinterpret_cast<vccd_request_header *>(shim_request_buffer);
     char *p = shim_request_buffer + sizeof(*h);
     int fds[3] = {0, 1, 2};
     char cbuf[CMSG_SPACE(sizeof(fds))];
-    struct iovec iov;
-    struct msghdr m = {nullptr};
-    struct cmsghdr *c;
+    iovec iov;
+    msghdr m = {nullptr};
+    cmsghdr *c;
     int32_t status = 0;
     size_t off, got;
     ssize_t n;
@@ -239,7 +239,7 @@ int main(int argc, char **argv)
     strncpy(sa.sun_path, path, sizeof(sa.sun_path) - 1);
     s = socket(AF_UNIX, SOCK_STREAM, 0);
     if (s < 0 ||
-        connect(s, reinterpret_cast<struct sockaddr *>(&sa), sizeof(sa)) < 0) {
+        connect(s, reinterpret_cast<sockaddr *>(&sa), sizeof(sa)) < 0) {
 #ifdef VSH
         shim_real_shell_exec();
 #else
@@ -345,8 +345,8 @@ int main(int argc, char **argv)
         close(s);
         for (int t = 0; t < 500; t++) {
             s = socket(AF_UNIX, SOCK_STREAM, 0);
-            if (s >= 0 && !connect(s, reinterpret_cast<struct sockaddr *>(&sa),
-                                   sizeof(sa)))
+            if (s >= 0 &&
+                !connect(s, reinterpret_cast<sockaddr *>(&sa), sizeof(sa)))
                 break;
             if (s >= 0)
                 close(s);

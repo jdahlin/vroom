@@ -185,8 +185,7 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
     uint8_t *bad;
     bool done = false;
     int64_t rel;
-    struct virbuild_promote_memset *ms =
-        nullptr; /* the memsets of slots with 0 */
+    virbuild_promote_memset *ms = nullptr; /* the memsets of slots with 0 */
     uint32_t nms = 0, cms = 0;
 
     if (!V->slot_count)

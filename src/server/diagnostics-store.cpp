@@ -36,15 +36,15 @@ struct vccd_diagnostics_record {
 #define VCCD_DIAGNOSTICS_JSON_BUDGET (64u << 20)
 
 struct vccd_diagnostics_unit {
-    struct vccd_diagnostics_unit *next;
+    vccd_diagnostics_unit *next;
     char *unit_path, *json;
     size_t json_length;
-    struct vccd_diagnostics_record *records;
+    vccd_diagnostics_record *records;
     unsigned record_count;
 };
 
 struct vccd_diagnostics_interned_string {
-    struct vccd_diagnostics_interned_string *next;
+    vccd_diagnostics_interned_string *next;
 };
 
 static inline char *
@@ -203,8 +203,8 @@ static void vccd_diagnostics_json_string_append(vccd_diagnostics_job *j,
 static void vccd_diagnostics_record_add(diag_sink *s, const diag_sink_record *r)
 {
     vccd_diagnostics_job *j = reinterpret_cast<vccd_diagnostics_job *>(s);
-    struct vccd_diagnostics_record d = {static_cast<unsigned char>(r->level),
-                                        nullptr, nullptr};
+    vccd_diagnostics_record d = {static_cast<unsigned char>(r->level), nullptr,
+                                 nullptr};
 
     {
         VLOCK(vccd_diagnostics_lock);
@@ -218,9 +218,9 @@ static void vccd_diagnostics_record_add(diag_sink *s, const diag_sink_record *r)
     }
     if (j->record_count == j->record_capacity) {
         j->record_capacity = j->record_capacity ? 2 * j->record_capacity : 8;
-        j->records = static_cast<struct vccd_diagnostics_record *>(
-            vccd_diagnostics_realloc(j->records,
-                                     j->record_capacity * sizeof(*j->records)));
+        j->records =
+            static_cast<vccd_diagnostics_record *>(vccd_diagnostics_realloc(
+                j->records, j->record_capacity * sizeof(*j->records)));
     }
     j->records[j->record_count++] = d;
     if (!r->json || s->nojson || r->jlen < 2 || r->json[0] != '{') {

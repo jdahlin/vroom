@@ -616,7 +616,7 @@ struct ld_inputs {
     ld_pending_member_vector pending; /* archive members and objects to load */
     bool quiet; /* the sequential lazy-archive pass: no messages */
     /* the lazy-archive pass (its vectors are in the arena; the table is malloc'ed) */
-    struct ld_lazy_symbol_table lazy_symbols;
+    ld_lazy_symbol_table lazy_symbols;
     ld_pending_member_vector lazy_candidates, lazy_order;
     VVEC(uint8_t) lazy_taken;
 };
@@ -666,20 +666,20 @@ struct ld_script {
 #include "dyn.h"
 
 struct ld_context {
-    struct ld_dso_state dso;
-    struct ld_options options;
-    struct ld_dynamic_executable dyn;
-    struct ld_inputs inputs;
-    struct ld_symbols symbols;
-    struct ld_script script;
-    struct ld_diagnostics diagnostics;
-    struct ld_phase_timing timing;
-    struct ld_layout layout;
-    struct ld_relocations relocations;
-    struct ld_relocatable relocatable;
-    struct ld_output output;
-    struct ld_symbol_table symbol_table;
-    struct ld_dynamic dynamic;
+    ld_dso_state dso;
+    ld_options options;
+    ld_dynamic_executable dyn;
+    ld_inputs inputs;
+    ld_symbols symbols;
+    ld_script script;
+    ld_diagnostics diagnostics;
+    ld_phase_timing timing;
+    ld_layout layout;
+    ld_relocations relocations;
+    ld_relocatable relocatable;
+    ld_output output;
+    ld_symbol_table symbol_table;
+    ld_dynamic dynamic;
 };
 
 /* ---- shared by the parts: types and constants ---- */
@@ -753,16 +753,15 @@ extern const uint8_t ld_script_character_classes[256]; /* script-lexer.c */
 /* ---- functions one part defines and another calls, by part ---- */
 
 /* link-context.c */
-VPRIV struct ld_context *ld_context_create(FILE *error_stream,
-                                           int directory_fd);
-VPRIV void ld_context_destroy(struct ld_context *ctx);
+VPRIV ld_context *ld_context_create(FILE *error_stream, int directory_fd);
+VPRIV void ld_context_destroy(ld_context *ctx);
 /* diagnostics.c */
-VPRIV void ld_error_report(struct ld_context *ctx, const char *fmt, ...);
-VPRIV void ld_warning_report(struct ld_context *ctx, const char *fmt, ...);
+VPRIV void ld_error_report(ld_context *ctx, const char *fmt, ...);
+VPRIV void ld_warning_report(ld_context *ctx, const char *fmt, ...);
 /* phase-timing.c */
 VPRIV long ld_minor_fault_count(void);
 VPRIV double ld_clock_now(void);
-VPRIV void ld_phase_time_report(struct ld_context *ctx, const char *name);
+VPRIV void ld_phase_time_report(ld_context *ctx, const char *name);
 /* region.c */
 VPRIV void ld_region_unmap(const void *p, size_t n);
 VPRIV void *ld_region_large_alloc(size_t n);
@@ -778,260 +777,246 @@ VPRIV uint8_t ld_visibility_from_rank(uint32_t r);
 VPRIV void ld_atomic_u64_min(_Atomic uint64_t *p, uint64_t v);
 VPRIV void ld_atomic_u8_min(_Atomic uint8_t *p, uint8_t v);
 #include "dyn-api.h"
-VPRIV uint32_t ld_global_name_intern(struct ld_context *ctx, const char *name);
-VPRIV uint32_t ld_global_name_find(struct ld_context *ctx, const char *name);
+VPRIV uint32_t ld_global_name_intern(ld_context *ctx, const char *name);
+VPRIV uint32_t ld_global_name_find(ld_context *ctx, const char *name);
 /* address-values.c */
-VPRIV uint64_t ld_output_section_address(struct ld_context *ctx, uint32_t o);
-VPRIV uint32_t ld_output_section_header_index(struct ld_context *ctx,
-                                              uint32_t o);
-VPRIV uint32_t ld_input_section_output_section(struct ld_context *ctx,
-                                               uint32_t s);
-VPRIV uint64_t ld_input_section_address(struct ld_context *ctx, uint32_t s,
+VPRIV uint64_t ld_output_section_address(ld_context *ctx, uint32_t o);
+VPRIV uint32_t ld_output_section_header_index(ld_context *ctx, uint32_t o);
+VPRIV uint32_t ld_input_section_output_section(ld_context *ctx, uint32_t s);
+VPRIV uint64_t ld_input_section_address(ld_context *ctx, uint32_t s,
                                         uint64_t off);
-VPRIV uint64_t ld_expression_value_section_address(struct ld_context *ctx,
+VPRIV uint64_t ld_expression_value_section_address(ld_context *ctx,
                                                    ld_expression_value v);
-VPRIV uint64_t ld_expression_value_resolve(struct ld_context *ctx,
+VPRIV uint64_t ld_expression_value_resolve(ld_context *ctx,
                                            ld_expression_value v);
-VPRIV uint64_t ld_expression_value_section_offset(struct ld_context *ctx,
+VPRIV uint64_t ld_expression_value_section_offset(ld_context *ctx,
                                                   ld_expression_value v);
 VPRIV bool ld_expression_value_is_absolute(ld_expression_value v);
 VPRIV ld_expression_value ld_expression_value_absolute_make(uint64_t x);
 VPRIV ld_expression_value ld_expression_value_in_section_make(
     ld_expression_value a, bool fabs, uint64_t off);
-VPRIV ld_expression_value
-ld_global_symbol_expression_value(struct ld_context *ctx, uint32_t g);
-VPRIV uint64_t ld_global_symbol_address(struct ld_context *ctx, uint32_t g);
-VPRIV bool ld_global_symbol_is_absolute(struct ld_context *ctx, uint32_t g);
+VPRIV ld_expression_value ld_global_symbol_expression_value(ld_context *ctx,
+                                                            uint32_t g);
+VPRIV uint64_t ld_global_symbol_address(ld_context *ctx, uint32_t g);
+VPRIV bool ld_global_symbol_is_absolute(ld_context *ctx, uint32_t g);
 /* expression-eval.c */
-VPRIV ld_expression_value ld_expression_value_add(struct ld_context *ctx,
+VPRIV ld_expression_value ld_expression_value_add(ld_context *ctx,
                                                   ld_expression_value a,
                                                   ld_expression_value b);
-VPRIV ld_expression_value ld_expression_value_subtract(struct ld_context *ctx,
+VPRIV ld_expression_value ld_expression_value_subtract(ld_context *ctx,
                                                        ld_expression_value a,
                                                        ld_expression_value b);
-VPRIV ld_expression_value ld_dot_expression_value(struct ld_context *ctx);
-VPRIV ld_expression_value ld_expression_eval(struct ld_context *ctx,
-                                             ld_expression *e);
+VPRIV ld_expression_value ld_dot_expression_value(ld_context *ctx);
+VPRIV ld_expression_value ld_expression_eval(ld_context *ctx, ld_expression *e);
 /* script-lexer.c */
-VPRIV void ld_script_whitespace_skip(struct ld_context *ctx);
-VPRIV bool ld_script_is_at_end(struct ld_context *ctx);
-VPRIV bool ld_script_character_peek(struct ld_context *ctx, char c);
-VPRIV bool ld_script_character_consume(struct ld_context *ctx, char c);
-VPRIV void ld_script_error_report(struct ld_context *ctx, const char *what);
-VPRIV void ld_script_character_expect(struct ld_context *ctx, char c);
+VPRIV void ld_script_whitespace_skip(ld_context *ctx);
+VPRIV bool ld_script_is_at_end(ld_context *ctx);
+VPRIV bool ld_script_character_peek(ld_context *ctx, char c);
+VPRIV bool ld_script_character_consume(ld_context *ctx, char c);
+VPRIV void ld_script_error_report(ld_context *ctx, const char *what);
+VPRIV void ld_script_character_expect(ld_context *ctx, char c);
 VPRIV char *ld_script_text_duplicate(const char *b, const char *e);
-VPRIV char *ld_script_name_parse(struct ld_context *ctx);
-VPRIV char *ld_script_pattern_name_parse(struct ld_context *ctx);
+VPRIV char *ld_script_name_parse(ld_context *ctx);
+VPRIV char *ld_script_pattern_name_parse(ld_context *ctx);
 /* script-expression-parser.c */
 VPRIV ld_expression *ld_script_expression_create(uint8_t op);
-VPRIV int ld_script_operator_peek(struct ld_context *ctx, char out[4]);
-VPRIV ld_expression *ld_script_expression_parse(struct ld_context *ctx);
-VPRIV ld_expression *
-ld_script_parenthesized_expression_parse(struct ld_context *ctx);
-VPRIV ld_expression *ld_script_primary_expression_parse(struct ld_context *ctx);
+VPRIV int ld_script_operator_peek(ld_context *ctx, char out[4]);
+VPRIV ld_expression *ld_script_expression_parse(ld_context *ctx);
+VPRIV ld_expression *ld_script_parenthesized_expression_parse(ld_context *ctx);
+VPRIV ld_expression *ld_script_primary_expression_parse(ld_context *ctx);
 /* script-statements.c */
-VPRIV uint32_t ld_output_section_find(struct ld_context *ctx, const char *name);
-VPRIV void ld_script_parse(struct ld_context *ctx, const char *text,
-                           size_t len);
+VPRIV uint32_t ld_output_section_find(ld_context *ctx, const char *name);
+VPRIV void ld_script_parse(ld_context *ctx, const char *text, size_t len);
 /* glob-match.c */
 VPRIV bool ld_glob_match(const char *p, const char *s);
 VPRIV bool ld_pattern_match(const ld_pattern *p, const char *name);
 /* input-mapping.c */
-VPRIV uint8_t *ld_file_map(struct ld_context *ctx, const char *path,
-                           size_t *size);
-VPRIV void ld_archive_add(struct ld_context *ctx, const char *path,
-                          const uint8_t *b, size_t n);
+VPRIV uint8_t *ld_file_map(ld_context *ctx, const char *path, size_t *size);
+VPRIV void ld_archive_add(ld_context *ctx, const char *path, const uint8_t *b,
+                          size_t n);
 /* object-validate.c */
-VPRIV bool ld_object_is_valid(struct ld_context *ctx, ld_object *o,
+VPRIV bool ld_object_is_valid(ld_context *ctx, ld_object *o,
                               const elf_file_header *eh);
 VPRIV void ld_object_parse(void *arg, size_t i);
 
 /* compact-relocations.c */
-VPRIV ld_crel_result ld_compact_relocations_expand(struct ld_context *ctx,
+VPRIV ld_crel_result ld_compact_relocations_expand(ld_context *ctx,
                                                    ld_object *o);
 VPRIV void ld_object_unmap(ld_object *o);
 /* input-sections.c */
 VPRIV void ld_input_sections_fill(void *arg, size_t i);
-VPRIV void ld_gnu_property_drop(struct ld_context *ctx);
+VPRIV void ld_gnu_property_drop(ld_context *ctx);
 /* symbol-resolution.c */
-VPRIV void ld_comdat_groups_deduplicate(struct ld_context *ctx);
+VPRIV void ld_comdat_groups_deduplicate(ld_context *ctx);
 VPRIV void ld_object_symbols_resolve(void *arg, size_t i);
 VPRIV void ld_duplicate_symbols_check(void *arg, size_t i);
 VPRIV void ld_global_symbol_finish(void *arg, size_t i);
 /* relocation-target.c */
-VPRIV void ld_relocation_target_find(struct ld_context *ctx, const ld_object *o,
+VPRIV void ld_relocation_target_find(ld_context *ctx, const ld_object *o,
                                      uint32_t symidx, int64_t addend,
                                      ld_relocation_target *t);
-VPRIV void ld_final_addresses_compute(struct ld_context *ctx);
+VPRIV void ld_final_addresses_compute(ld_context *ctx);
 /* output-state.c */
-VPRIV uint32_t ld_input_section_create(struct ld_context *ctx, const char *name,
+VPRIV uint32_t ld_input_section_create(ld_context *ctx, const char *name,
                                        uint8_t kind, uint32_t type,
                                        uint64_t flags, uint32_t align);
 /* eh-frame.c */
-VPRIV bool ld_eh_frame_is_input(struct ld_context *ctx,
-                                const ld_input_section *is);
+VPRIV bool ld_eh_frame_is_input(ld_context *ctx, const ld_input_section *is);
 VPRIV ld_eh_frame_record *
-ld_eh_frame_records_split(struct ld_context *ctx, uint32_t si, uint32_t *nrec);
-VPRIV uint32_t ld_relocation_symbol_input_section(struct ld_context *ctx,
+ld_eh_frame_records_split(ld_context *ctx, uint32_t si, uint32_t *nrec);
+VPRIV uint32_t ld_relocation_symbol_input_section(ld_context *ctx,
                                                   const ld_object *o,
                                                   uint32_t y);
-VPRIV void ld_eh_frame_merge(struct ld_context *ctx);
+VPRIV void ld_eh_frame_merge(ld_context *ctx);
 /* arch/a64/ld/thunk-model.cpp */
-VPRIV void a64_ld_thunk_relocation_record(struct ld_context *ctx, uint32_t isec,
+VPRIV void a64_ld_thunk_relocation_record(ld_context *ctx, uint32_t isec,
                                           uint32_t ri, uint32_t th);
-VPRIV uint32_t a64_ld_thunk_relocation_find(struct ld_context *ctx,
-                                            uint32_t isec, uint32_t ri);
-VPRIV uint64_t a64_ld_thunk_address(struct ld_context *ctx, uint32_t t);
-VPRIV uint64_t a64_ld_thunk_destination(struct ld_context *ctx, uint32_t t);
+VPRIV uint32_t a64_ld_thunk_relocation_find(ld_context *ctx, uint32_t isec,
+                                            uint32_t ri);
+VPRIV uint64_t a64_ld_thunk_address(ld_context *ctx, uint32_t t);
+VPRIV uint64_t a64_ld_thunk_destination(ld_context *ctx, uint32_t t);
 VPRIV bool a64_ld_branch_is_in_range(uint64_t src, uint64_t dst);
 /* section-placement.c */
-VPRIV uint64_t ld_headers_size(struct ld_context *ctx);
-VPRIV uint32_t ld_input_section_description_match(struct ld_context *ctx,
+VPRIV uint64_t ld_headers_size(ld_context *ctx);
+VPRIV uint32_t ld_input_section_description_match(ld_context *ctx,
                                                   const char *name);
-VPRIV void ld_section_ids_sort(struct ld_context *ctx, uint32_t *ids,
-                               uint32_t n, int order);
-VPRIV void ld_section_commit(struct ld_context *ctx, ld_output_section *os,
+VPRIV void ld_section_ids_sort(ld_context *ctx, uint32_t *ids, uint32_t n,
+                               int order);
+VPRIV void ld_section_commit(ld_context *ctx, ld_output_section *os,
                              ld_input_section *is);
 VPRIV const char *ld_default_output_section_name(const char *n);
-VPRIV bool ld_dynamic_synthetic(struct ld_context *ctx,
-                                const ld_input_section *is);
-VPRIV int ld_orphan_section_rank(struct ld_context *ctx, uint64_t flags,
-                                 uint32_t type, const char *name);
-VPRIV uint64_t ld_orphan_section_key(struct ld_context *ctx,
+VPRIV bool ld_dynamic_synthetic(ld_context *ctx, const ld_input_section *is);
+VPRIV int ld_orphan_section_rank(ld_context *ctx, uint64_t flags, uint32_t type,
+                                 const char *name);
+VPRIV uint64_t ld_orphan_section_key(ld_context *ctx,
                                      const ld_input_section *is);
 VPRIV int ld_rank_proximity(int a, int b);
-VPRIV int ld_output_section_rank(struct ld_context *ctx, uint32_t oi);
-VPRIV void ld_name_cache_init(struct ld_context *ctx);
+VPRIV int ld_output_section_rank(ld_context *ctx, uint32_t oi);
+VPRIV void ld_name_cache_init(ld_context *ctx);
 VPRIV const char *ld_start_stop_section_name(const char *n);
 /* section-gc.c */
-VPRIV void ld_sections_garbage_collect(struct ld_context *ctx,
-                                       const char *entry);
+VPRIV void ld_sections_garbage_collect(ld_context *ctx, const char *entry);
 /* section-assignment.c */
-VPRIV void ld_input_sections_assign(struct ld_context *ctx);
+VPRIV void ld_input_sections_assign(ld_context *ctx);
 /* string-merge.c */
-VPRIV void ld_merges_finalize(struct ld_context *ctx);
+VPRIV void ld_merges_finalize(ld_context *ctx);
 /* arch/a64/ld/relocation-scan.cpp */
-VPRIV void a64_ld_relocation_target_classify(struct ld_context *ctx,
+VPRIV void a64_ld_relocation_target_classify(ld_context *ctx,
                                              const ld_object *o,
                                              uint32_t symidx,
                                              ld_relocation_target *t);
 VPRIV void a64_ld_relocation_scan(void *arg, size_t i);
 /* arch/a64/ld/thunk-creation.cpp */
-VPRIV bool a64_ld_thunks_create(struct ld_context *ctx, int pass);
+VPRIV bool a64_ld_thunks_create(ld_context *ctx, int pass);
 /* file-layout.c */
 VPRIV bool ld_output_section_is_in_load_segment(ld_output_section *os);
 VPRIV uint32_t ld_output_section_segment_flags(ld_output_section *os);
-VPRIV void ld_segment_section_add(struct ld_context *ctx, int ph, uint32_t oi);
-VPRIV int ld_segment_create(struct ld_context *ctx, uint32_t type,
-                            uint32_t flags);
-VPRIV void ld_file_offsets_assign(struct ld_context *ctx);
+VPRIV void ld_segment_section_add(ld_context *ctx, int ph, uint32_t oi);
+VPRIV int ld_segment_create(ld_context *ctx, uint32_t type, uint32_t flags);
+VPRIV void ld_file_offsets_assign(ld_context *ctx);
 /* symbol-table-locals.c */
 VPRIV void ld_local_symbols_count(void *arg, size_t i);
-VPRIV uint16_t ld_symbol_section_index_of_input_section(struct ld_context *ctx,
+VPRIV uint16_t ld_symbol_section_index_of_input_section(ld_context *ctx,
                                                         uint32_t sec);
 VPRIV void ld_symbol_record_store(elf_symbol *d, uint8_t *strbuf,
                                   uint64_t *stroff, const char *name,
                                   uint8_t info, uint8_t other, uint16_t shndx,
                                   uint64_t val, uint64_t size);
 /* arch/a64/ld/relocation-apply.cpp */
-VPRIV int a64_ld_relocation_error_report(struct ld_context *ctx,
-                                         const ld_object *o,
+VPRIV int a64_ld_relocation_error_report(ld_context *ctx, const ld_object *o,
                                          const ld_input_section *is,
                                          const elf_rela *rl, const char *what,
                                          int64_t v);
 VPRIV bool ld_value_fits_signed(int64_t v, int bits);
-VPRIV void a64_ld_input_section_relocate(struct ld_context *ctx, uint32_t si,
+VPRIV void a64_ld_input_section_relocate(ld_context *ctx, uint32_t si,
                                          uint8_t *buf);
 /* arch/x64/ld/relocation.cpp */
 VPRIV void x64_ld_got_find(void *arg, size_t i);
 VPRIV void x64_ld_relocation_scan(void *arg, size_t i);
-VPRIV void x64_ld_input_section_relocate(struct ld_context *ctx, uint32_t si,
+VPRIV void x64_ld_input_section_relocate(ld_context *ctx, uint32_t si,
                                          uint8_t *buf);
 /* section-write.c */
 VPRIV void ld_input_section_write(void *arg, size_t j);
 /* eh-frame-header.c */
-VPRIV void ld_eh_frame_header_write(struct ld_context *ctx);
+VPRIV void ld_eh_frame_header_write(ld_context *ctx);
 /* stub-object.c */
 VPRIV int ld_string_cmp(const void *a, const void *b);
-VPRIV ld_object *ld_stub_object_create(struct ld_context *ctx,
-                                       const char **names, uint32_t n);
+VPRIV ld_object *ld_stub_object_create(ld_context *ctx, const char **names,
+                                       uint32_t n);
 /* option-parse.c */
-VPRIV const char *ld_library_find(struct ld_context *ctx, const char *name);
-VPRIV bool ld_arguments_parse(struct ld_context *ctx, int argc, char **argv);
+VPRIV const char *ld_library_find(ld_context *ctx, const char *name);
+VPRIV bool ld_arguments_parse(ld_context *ctx, int argc, char **argv);
 /* lazy-archive.c */
-VPRIV void ld_lazy_object_add(struct ld_context *ctx, ld_pending_member p);
-VPRIV void ld_lazy_archive_process(struct ld_context *ctx, uint32_t c0,
-                                   uint32_t c1);
+VPRIV void ld_lazy_object_add(ld_context *ctx, ld_pending_member p);
+VPRIV void ld_lazy_archive_process(ld_context *ctx, uint32_t c0, uint32_t c1);
 /* input-load.c */
-VPRIV void ld_lazy_dso_add(struct ld_context *ctx, uint32_t d);
-VPRIV void ld_inputs_load(struct ld_context *ctx);
-VPRIV void ld_input_sections_alloc(struct ld_context *ctx, uint32_t from);
-VPRIV void ld_global_table_init(struct ld_context *ctx);
-VPRIV void ld_global_table_free(struct ld_context *ctx);
+VPRIV void ld_lazy_dso_add(ld_context *ctx, uint32_t d);
+VPRIV void ld_inputs_load(ld_context *ctx);
+VPRIV void ld_input_sections_alloc(ld_context *ctx, uint32_t from);
+VPRIV void ld_global_table_init(ld_context *ctx);
+VPRIV void ld_global_table_free(ld_context *ctx);
 /* output-file-write.c */
-VPRIV int ld_output_file_write(struct ld_context *ctx);
+VPRIV int ld_output_file_write(ld_context *ctx);
 VPRIV void ld_build_id_chunk_hash(void *arg, size_t i);
 /* script-address-assignment.c */
-VPRIV bool ld_output_section_offsets_assign(struct ld_context *ctx, uint32_t oi,
+VPRIV bool ld_output_section_offsets_assign(ld_context *ctx, uint32_t oi,
                                             bool *symchg);
-VPRIV bool ld_addresses_assign(struct ld_context *ctx);
-VPRIV void ld_symbol_assignments_process(struct ld_context *ctx);
+VPRIV bool ld_addresses_assign(ld_context *ctx);
+VPRIV void ld_symbol_assignments_process(ld_context *ctx);
 /* output-section-adjust.c */
-VPRIV void ld_output_sections_adjust(struct ld_context *ctx);
+VPRIV void ld_output_sections_adjust(ld_context *ctx);
 /* program-headers.c */
-VPRIV void ld_program_headers_create(struct ld_context *ctx);
-VPRIV void ld_program_headers_finish(struct ld_context *ctx);
+VPRIV void ld_program_headers_create(ld_context *ctx);
+VPRIV void ld_program_headers_finish(ld_context *ctx);
 /* symbol-table-write.c */
-VPRIV bool ld_global_symbol_is_in_symbol_table(struct ld_context *ctx,
-                                               uint32_t g);
-VPRIV bool ld_global_symbol_is_local(struct ld_context *ctx, uint32_t g);
-VPRIV void ld_symbol_table_build(struct ld_context *ctx);
-VPRIV void ld_symbol_table_fill(struct ld_context *ctx);
+VPRIV bool ld_global_symbol_is_in_symbol_table(ld_context *ctx, uint32_t g);
+VPRIV bool ld_global_symbol_is_local(ld_context *ctx, uint32_t g);
+VPRIV void ld_symbol_table_build(ld_context *ctx);
+VPRIV void ld_symbol_table_fill(ld_context *ctx);
 /* output-headers.c */
-VPRIV void ld_section_name_table_build(struct ld_context *ctx);
-VPRIV void ld_headers_write(struct ld_context *ctx);
-VPRIV void ld_synthetic_sections_write(struct ld_context *ctx);
-VPRIV void ld_build_id_write(struct ld_context *ctx);
+VPRIV void ld_section_name_table_build(ld_context *ctx);
+VPRIV void ld_headers_write(ld_context *ctx);
+VPRIV void ld_synthetic_sections_write(ld_context *ctx);
+VPRIV void ld_build_id_write(ld_context *ctx);
 /* dynamic-sections.c */
-VPRIV void ld_symbol_versions_assign(struct ld_context *ctx);
-VPRIV bool ld_input_section_is_live(struct ld_context *ctx, uint32_t isec);
-VPRIV void ld_dynamic_symbol_define(struct ld_context *ctx);
-VPRIV void ld_dynamic_sections_build(struct ld_context *ctx);
-VPRIV void ld_dynamic_section_links_set(struct ld_context *ctx);
-VPRIV void ld_dynamic_sections_write(struct ld_context *ctx);
+VPRIV void ld_symbol_versions_assign(ld_context *ctx);
+VPRIV bool ld_input_section_is_live(ld_context *ctx, uint32_t isec);
+VPRIV void ld_dynamic_symbol_define(ld_context *ctx);
+VPRIV void ld_dynamic_sections_build(ld_context *ctx);
+VPRIV void ld_dynamic_section_links_set(ld_context *ctx);
+VPRIV void ld_dynamic_sections_write(ld_context *ctx);
 /* script-program-headers.c */
-VPRIV void ld_script_program_headers_create(struct ld_context *ctx);
+VPRIV void ld_script_program_headers_create(ld_context *ctx);
 /* gap-fill.c */
-VPRIV void ld_gap_fills_write(struct ld_context *ctx);
+VPRIV void ld_gap_fills_write(ld_context *ctx);
 /* got-probe.c */
-VPRIV bool ld_got_is_needed(struct ld_context *ctx);
+VPRIV bool ld_got_is_needed(ld_context *ctx);
 /* common-symbols.c */
-VPRIV void ld_common_symbols_replace(struct ld_context *ctx);
+VPRIV void ld_common_symbols_replace(ld_context *ctx);
 /* synthetic-sections.c */
-VPRIV void ld_synthetic_sections_add(struct ld_context *ctx);
+VPRIV void ld_synthetic_sections_add(ld_context *ctx);
 /* script-symbols.c */
-VPRIV void ld_script_assignments_for_each(struct ld_context *ctx,
-                                          void (*fn)(struct ld_context *,
+VPRIV void ld_script_assignments_for_each(ld_context *ctx,
+                                          void (*fn)(ld_context *,
                                                      ld_assignment *));
-VPRIV bool ld_global_symbol_is_referenced(struct ld_context *ctx, uint32_t g);
-VPRIV bool ld_global_symbol_is_defined_by_object(struct ld_context *ctx,
-                                                 uint32_t g);
-VPRIV void ld_script_symbols_declare(struct ld_context *ctx);
+VPRIV bool ld_global_symbol_is_referenced(ld_context *ctx, uint32_t g);
+VPRIV bool ld_global_symbol_is_defined_by_object(ld_context *ctx, uint32_t g);
+VPRIV void ld_script_symbols_declare(ld_context *ctx);
 /* stub-collection.c */
-VPRIV void ld_stubs_collect(struct ld_context *ctx);
-VPRIV void ld_stub_list_write(struct ld_context *ctx);
+VPRIV void ld_stubs_collect(ld_context *ctx);
+VPRIV void ld_stub_list_write(ld_context *ctx);
 /* global-order.c */
-VPRIV void ld_global_order_build(struct ld_context *ctx);
+VPRIV void ld_global_order_build(ld_context *ctx);
 /* undefined-report.c */
-VPRIV void ld_undefined_symbols_report(struct ld_context *ctx);
+VPRIV void ld_undefined_symbols_report(ld_context *ctx);
 /* symbol-demote.c */
 VPRIV void ld_symbols_demote(void *arg, size_t i);
 VPRIV void ld_global_symbol_finish_task(void *arg, size_t i);
-VPRIV void ld_start_stop_symbols_define(struct ld_context *ctx);
+VPRIV void ld_start_stop_symbols_define(ld_context *ctx);
 /* link-run.c */
-VPRIV int ld_link_run(struct ld_context *ctx, int argc, char **argv);
+VPRIV int ld_link_run(ld_context *ctx, int argc, char **argv);
 /* relocatable-link.c */
-VPRIV int ld_relocatable_link(struct ld_context *ctx);
+VPRIV int ld_relocatable_link(ld_context *ctx);
 /* macho-probe.c */
 VPRIV bool ld_first_input_is_macho(int argc, char **argv, int dirfd);
 
@@ -1081,7 +1066,7 @@ static inline uint32_t ld_visibility_load(_Atomic uint8_t *p)
     return r > 3 ? 3 : r;
 }
 
-static inline const char *ld_global_name(struct ld_context *ctx, uint32_t g)
+static inline const char *ld_global_name(ld_context *ctx, uint32_t g)
 {
     return ctx->symbols.names[g];
 }
@@ -1091,7 +1076,7 @@ static inline uint64_t ld_symbol_key(uint32_t obj, uint32_t idx)
     return static_cast<uint64_t>(obj) << 32 | idx;
 }
 
-static inline void ld_relocation_target_final_find(struct ld_context *ctx,
+static inline void ld_relocation_target_final_find(ld_context *ctx,
                                                    const ld_object *o,
                                                    uint32_t symidx,
                                                    int64_t addend,
@@ -1130,9 +1115,8 @@ static inline void ld_relocation_target_final_find(struct ld_context *ctx,
     ld_relocation_target_find(ctx, o, symidx, addend, t);
 }
 
-static inline uint64_t ld_merge_piece_length(struct ld_context *ctx,
-                                             const ld_merge_input *m,
-                                             uint32_t p)
+static inline uint64_t
+ld_merge_piece_length(ld_context *ctx, const ld_merge_input *m, uint32_t p)
 {
     uint64_t end = p + 1 < m->piece_count
                        ? m->input_offsets[p + 1]
@@ -1141,7 +1125,7 @@ static inline uint64_t ld_merge_piece_length(struct ld_context *ctx,
 }
 
 static inline __attribute__((always_inline)) bool
-ld_script_word_consume(struct ld_context *ctx, const char *w)
+ld_script_word_consume(ld_context *ctx, const char *w)
 {
     ld_script_whitespace_skip(ctx);
     size_t n = strlen(w);

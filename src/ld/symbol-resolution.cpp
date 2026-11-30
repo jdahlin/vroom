@@ -5,7 +5,7 @@
 /* A group's members in a ring, for --gc-sections (lld nextInSectionGroup).
  * Relocation sections and others that are no input section stay out of it: the
  * marking stops at one and would not reach the members behind it. */
-static void ld_group_members_link(struct ld_context *ctx, const ld_object *o,
+static void ld_group_members_link(ld_context *ctx, const ld_object *o,
                                   const uint32_t *w, uint64_t nword)
 {
     uint32_t first = LD_NONE, last = LD_NONE;
@@ -30,7 +30,7 @@ static void ld_group_members_link(struct ld_context *ctx, const ld_object *o,
  * one's members are dropped.  Their definitions still take part in resolution
  * (lld postParse); one that wins is demoted (ld_symbols_demote), and relocations
  * against it fail as lld's "refers to a symbol in a discarded section" */
-VPRIV void ld_comdat_groups_deduplicate(struct ld_context *ctx)
+VPRIV void ld_comdat_groups_deduplicate(ld_context *ctx)
 {
     struct {
         const char *name;
@@ -101,7 +101,7 @@ VPRIV void ld_comdat_groups_deduplicate(struct ld_context *ctx)
 
 VPRIV void ld_object_symbols_resolve(void *arg, size_t i)
 {
-    struct ld_context *ctx = static_cast<struct ld_context *>(arg);
+    ld_context *ctx = static_cast<ld_context *>(arg);
     ld_object *o = ctx->inputs.objects.v[i];
     if (!o->file_bytes)
         return;
@@ -140,7 +140,7 @@ VPRIV void ld_object_symbols_resolve(void *arg, size_t i)
 
 VPRIV void ld_duplicate_symbols_check(void *arg, size_t i)
 {
-    struct ld_context *ctx = static_cast<struct ld_context *>(arg);
+    ld_context *ctx = static_cast<ld_context *>(arg);
     ld_object *o = ctx->inputs.objects.v[i];
     if (!o->file_bytes)
         return;
@@ -165,7 +165,7 @@ VPRIV void ld_duplicate_symbols_check(void *arg, size_t i)
 /* fill state/value of every global from its winning definition */
 VPRIV void ld_global_symbol_finish(void *arg, size_t i)
 {
-    struct ld_context *ctx = static_cast<struct ld_context *>(arg);
+    ld_context *ctx = static_cast<ld_context *>(arg);
     uint32_t g = ctx->symbols.order.v[i];
     ld_global_symbol *s = &ctx->symbols.globals[g];
     s->visibility =

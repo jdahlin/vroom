@@ -35,7 +35,7 @@
    receives codegen's diagnostics and gives -g's lines */
 cc *ast_builder_open(pp *p, const cc_options *o);
 /* the AST to read (the first member of cc) */
-struct ast *ast_builder_ast(cc *c);
+ast *ast_builder_ast(cc *c);
 /* generate code for the symbols added with ast_builder_toplevel (as
    o->emit says); the number of errors */
 int ast_builder_emit(cc *c);

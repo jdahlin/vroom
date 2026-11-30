@@ -161,7 +161,7 @@ int64_t walk_slot_temporary_t(codegen_context *e, uint64_t size, uint32_t align)
     for (uint32_t i = W->temporary_slot_free_count; i-- > 0;)
         if (W->temporary_slots_free[i].size == size &&
             W->temporary_slots_free[i].align == align) {
-            struct walk_temporary_slot t = W->temporary_slots_free[i];
+            walk_temporary_slot t = W->temporary_slots_free[i];
 
             W->temporary_slots_free[i] =
                 W->temporary_slots_free[--W->temporary_slot_free_count];
@@ -2185,7 +2185,7 @@ codegen_value walk_call_inline_t(codegen_context *e, uint32_t n, uint32_t s)
     W->inline_local_depth--;
     /* the copy's locals and parameters are dead: their slots free, the symbols unbound */
     while (W->local_slot_count > lmark) {
-        struct walk_local_slot_entry l = W->local_slots[--W->local_slot_count];
+        walk_local_slot_entry l = W->local_slots[--W->local_slot_count];
 
         W->symbol_generations[l.symbol] = 0;
         if (W->temporary_slot_free_count < WALK_TEMPORARY_SLOT_MAX)

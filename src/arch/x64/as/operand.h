@@ -72,7 +72,7 @@ enum X64Op {
     X64O_MOVZX,
     X64O_TEST
 };
-int as_x64_op(as_context *a, enum X64Op op, int size, XOp *o);
+int as_x64_op(as_context *a, X64Op op, int size, XOp *o);
 int as_x64_mov_immediate(as_context *a, int reg, int size, int64_t value);
 /* Branch condition 0..15 is the opcode nibble, 16 is an unconditional jump,
  * and -1 is a direct call. */
@@ -80,6 +80,6 @@ int as_x64_direct_branch(as_context *a, int condition, uint32_t symbol,
                          int mod);
 /* Encode SETcc or CMOVcc with the condition nibble from the compiler record. */
 enum X64ConditionOp { X64O_SETCC, X64O_CMOV };
-int as_x64_condition(as_context *a, enum X64ConditionOp op, int condition,
-                     int size, XOp *operands);
+int as_x64_condition(as_context *a, X64ConditionOp op, int condition, int size,
+                     XOp *operands);
 #endif

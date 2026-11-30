@@ -77,7 +77,7 @@ static bool viralloc_registers_parse(const char *s, uint32_t r[4])
 
 static double viralloc_clock_seconds(void)
 {
-    struct timespec t;
+    timespec t;
 
     clock_gettime(CLOCK_MONOTONIC, &t);
     return t.tv_sec + t.tv_nsec * 1e-9;

@@ -32,7 +32,7 @@ VPRIV void a64_vir_switch_lower(a64_vir_context *L, uint32_t b,
             e->jump_table_labels, &e->jump_table_label_capacity,
             static_cast<size_t>(e->jump_table_label_count) + span + 1,
             sizeof *e->jump_table_labels));
-        e->jump_tables = static_cast<struct codegen_jump_table *>(
+        e->jump_tables = static_cast<codegen_jump_table *>(
             vvector_reserve(e->jump_tables, &e->jump_table_capacity,
                             static_cast<size_t>(e->jump_table_count) + 1,
                             sizeof *e->jump_tables));

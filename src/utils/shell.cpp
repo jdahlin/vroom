@@ -37,16 +37,16 @@ struct shell_token {
 };
 
 struct shell_token_list {
-    struct shell_token *tokens;
+    shell_token *tokens;
     int count, capacity;
 };
 
-static bool shell_token_push(struct shell_token_list *v, int kind, bool assign,
+static bool shell_token_push(shell_token_list *v, int kind, bool assign,
                              char *s)
 {
     if (v->count == v->capacity) {
         int cap = v->capacity ? 2 * v->capacity : 64;
-        struct shell_token *t = static_cast<struct shell_token *>(
+        shell_token *t = static_cast<shell_token *>(
             realloc(v->tokens, static_cast<size_t>(cap) * sizeof(*t)));
 
         if (!t)
@@ -70,7 +70,7 @@ static bool shell_char_is_unsupported(char c)
     return strchr("$`&()<{}*?[]~#!\n\r", c) != nullptr;
 }
 
-static bool shell_tokenize(const char *s, struct shell_token_list *v)
+static bool shell_tokenize(const char *s, shell_token_list *v)
 {
     vbuffer w = VBUFFER_STICKY_INIT;
 
@@ -192,15 +192,15 @@ struct shell_command {
 };
 
 struct shell_script {
-    struct shell_command *commands;
+    shell_command *commands;
     int count, capacity;
 };
 
-static struct shell_command *shell_script_command_add(struct shell_script *sc)
+static shell_command *shell_script_command_add(shell_script *sc)
 {
     if (sc->count == sc->capacity) {
         int cap = sc->capacity ? 2 * sc->capacity : 16;
-        struct shell_command *c = static_cast<struct shell_command *>(
+        shell_command *c = static_cast<shell_command *>(
             realloc(sc->commands, static_cast<size_t>(cap) * sizeof(*c)));
 
         if (!c)
@@ -213,7 +213,7 @@ static struct shell_command *shell_script_command_add(struct shell_script *sc)
 }
 
 /* NULL-terminated copy of n token words (the strings stay owned by the tokens) */
-static char **shell_words_to_argv(struct shell_token *t, int n, vbuffer *extra)
+static char **shell_words_to_argv(shell_token *t, int n, vbuffer *extra)
 {
     int nx = 0, i;
     char **v, *p;
@@ -250,7 +250,7 @@ static char **shell_words_to_argv(struct shell_token *t, int n, vbuffer *extra)
 }
 
 /* POSIX printf with %s and %% and \n \t \\: the format is reused while arguments remain */
-static bool shell_printf_format(struct shell_token *a, int n, vbuffer *out)
+static bool shell_printf_format(shell_token *a, int n, vbuffer *out)
 {
     const char *fmt = a[0].text;
     int ai = 1;
@@ -299,15 +299,14 @@ static bool shell_printf_format(struct shell_token *a, int n, vbuffer *out)
  * One simple command, tokens t[0..n): leading assignments, words, at most
  * one > FILE.  pipe_in: printf's output for the xargs side of a pipe.
  */
-static bool shell_command_parse(struct shell_token *t, int n,
-                                struct shell_script *sc,
+static bool shell_command_parse(shell_token *t, int n, shell_script *sc,
                                 const struct shell_callbacks *ops,
                                 vbuffer *pipe_in, vbuffer *pipe_out)
 {
-    struct shell_token w[n > 0 ? n : 1];
+    shell_token w[n > 0 ? n : 1];
     const char *redir = nullptr, *name;
     int nw = 0, nasg = 0, i;
-    struct shell_command *c;
+    shell_command *c;
 
     for (i = 0; i < n; i++) {
         if (t[i].kind == SHELL_TOKEN_REDIRECT) {
@@ -451,8 +450,7 @@ static bool shell_command_parse(struct shell_token *t, int n,
     return true;
 }
 
-static bool shell_script_parse(struct shell_token_list *v,
-                               struct shell_script *sc,
+static bool shell_script_parse(shell_token_list *v, shell_script *sc,
                                const struct shell_callbacks *ops)
 {
     int i = 0;
@@ -564,14 +562,13 @@ static bool shell_directories_create(int dir, const char *path)
     return true;
 }
 
-static int shell_script_run(const char *cwd, struct shell_script *sc,
-                            bool errexit, const int fds[3],
-                            const struct shell_callbacks *ops)
+static int shell_script_run(const char *cwd, shell_script *sc, bool errexit,
+                            const int fds[3], const struct shell_callbacks *ops)
 {
     int dir = -1, st = 0, i;
 
     for (i = 0; i < sc->count; i++) {
-        struct shell_command *c = &sc->commands[i];
+        shell_command *c = &sc->commands[i];
 
         if ((c->kind == SHELL_COMMAND_RM || c->kind == SHELL_COMMAND_MKDIR ||
              (c->redir && c->kind != SHELL_COMMAND_FIXDEP)) &&
@@ -653,8 +650,8 @@ static int shell_script_run(const char *cwd, struct shell_script *sc,
 int shell_run(const char *cwd, const char *script, bool errexit,
               const int fds[3], const struct shell_callbacks *ops)
 {
-    struct shell_token_list v = {nullptr};
-    struct shell_script sc = {nullptr};
+    shell_token_list v = {nullptr};
+    shell_script sc = {nullptr};
     int st = SHELL_DECLINE, i;
 
     if (shell_tokenize(script, &v) && shell_script_parse(&v, &sc, ops))

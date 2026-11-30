@@ -6,7 +6,7 @@
  * (after every file's sections), of the largest size and alignment among its
  * commons, in the first file with that size; placed in the order of the files
  * that have commons, each file's globals in order, at the first mention */
-VPRIV void ld_common_symbols_replace(struct ld_context *ctx)
+VPRIV void ld_common_symbols_replace(ld_context *ctx)
 {
     bool any = false;
 

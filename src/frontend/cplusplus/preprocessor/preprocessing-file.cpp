@@ -120,7 +120,7 @@ void preprocessor::set_translation_time()
 {
     /* [cpp.predefined]/1: "The date of translation of the source file" */
     time_t now = ::time(nullptr);
-    struct tm local;
+    tm local;
     localtime_r(&now, &local);
     static constexpr const char *months[] = {"Jan", "Feb", "Mar", "Apr",
                                              "May", "Jun", "Jul", "Aug",

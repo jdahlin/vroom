@@ -113,7 +113,7 @@ static inline bool pp_memory_is_translation_unit(const pp *p, const char *s)
 /* a token pp_token_next hands out while recording */
 VPRIV void pp_header_cache_token_record(pp *p, const ptok *t)
 {
-    struct pp_recording *r = &p->recording;
+    pp_recording *r = &p->recording;
     const pp_header_cache_level *L = &r->levels[r->level_count - 1];
     ptok *d;
 
@@ -193,7 +193,7 @@ pp_header_cache_child_exclusions_collect(pp *p, const pp_header_cache_entry *e,
                                          pp_header_cache_exclusion_run *xs,
                                          int lex_character_next)
 {
-    struct pp_recording *r = &p->recording;
+    pp_recording *r = &p->recording;
 
 #define KX(id)                                                                 \
     do {                                                                       \
@@ -248,7 +248,7 @@ static int pp_uint32_compare(const void *a, const void *b)
 /* e becomes a child entry of the innermost level (replayed or recorded in it) */
 VPRIV void pp_header_cache_child_attach(pp *p, const pp_header_cache_entry *e)
 {
-    struct pp_recording *r = &p->recording;
+    pp_recording *r = &p->recording;
     pp_header_cache_exclusion_run xs[PP_HEADER_CACHE_LEVEL_MAX + 1];
     uint32_t x0 = r->child_exclusion_count, n, w = 0;
 
@@ -278,7 +278,7 @@ _Thread_local pp_recording_spare_buffer_set pp_recording_spare_buffers;
 /* the region's file was just entered (top of the stack) */
 VPRIV void pp_header_cache_region_begin(pp *p, pp_header_cache_key *k)
 {
-    struct pp_recording *r = &p->recording;
+    pp_recording *r = &p->recording;
     pp_header_cache_level *L;
 
     if (!r->touches && pp_recording_spare_buffers.t) {

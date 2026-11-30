@@ -6,8 +6,7 @@
 
 /* ---------------- .eh_frame (lld's EhFrameSection) ---------------- */
 
-VPRIV bool ld_eh_frame_is_input(struct ld_context *ctx,
-                                const ld_input_section *is)
+VPRIV bool ld_eh_frame_is_input(ld_context *ctx, const ld_input_section *is)
 {
     return is->kind == LD_SECTION_KIND_NORMAL && is->object != LD_NONE &&
            (is->flags & SHF_ALLOC) && !strcmp(is->name, ".eh_frame") &&
@@ -15,7 +14,7 @@ VPRIV bool ld_eh_frame_is_input(struct ld_context *ctx,
 }
 
 /* the records of input section si, relocations given to the record holding them; NULL on error */
-VPRIV ld_eh_frame_record *ld_eh_frame_records_split(struct ld_context *ctx,
+VPRIV ld_eh_frame_record *ld_eh_frame_records_split(ld_context *ctx,
                                                     uint32_t si, uint32_t *nrec)
 {
     const ld_input_section *is = &ctx->inputs.sections.v[si];
@@ -82,7 +81,7 @@ VPRIV ld_eh_frame_record *ld_eh_frame_records_split(struct ld_context *ctx,
 }
 
 /* the input section relocation symbol y of object o is in, or LD_NONE */
-VPRIV uint32_t ld_relocation_symbol_input_section(struct ld_context *ctx,
+VPRIV uint32_t ld_relocation_symbol_input_section(ld_context *ctx,
                                                   const ld_object *o,
                                                   uint32_t y)
 {
@@ -97,7 +96,7 @@ VPRIV uint32_t ld_relocation_symbol_input_section(struct ld_context *ctx,
                : LD_NONE;
 }
 
-static bool ld_eh_frame_piece_is_live(struct ld_context *ctx, uint32_t s)
+static bool ld_eh_frame_piece_is_live(ld_context *ctx, uint32_t s)
 {
     return s != LD_NONE &&
            ctx->inputs.sections.v[s].kind != LD_SECTION_KIND_NONE &&
@@ -107,7 +106,7 @@ static bool ld_eh_frame_piece_is_live(struct ld_context *ctx, uint32_t s)
 }
 
 /* a CIE's identity: its bytes and its relocations (type, place, addend, target) */
-static bool ld_eh_frame_cie_is_same(struct ld_context *ctx, uint32_t sa,
+static bool ld_eh_frame_cie_is_same(ld_context *ctx, uint32_t sa,
                                     const ld_eh_frame_record *a, uint32_t sb,
                                     const ld_eh_frame_record *b)
 {
@@ -145,8 +144,7 @@ static bool ld_eh_frame_cie_is_same(struct ld_context *ctx, uint32_t sa,
 }
 
 /* a record as an input section of its own */
-static uint32_t ld_eh_frame_record_section_make(struct ld_context *ctx,
-                                                uint32_t si,
+static uint32_t ld_eh_frame_record_section_make(ld_context *ctx, uint32_t si,
                                                 const ld_eh_frame_record *e)
 {
     ld_input_section src = ctx->inputs.sections.v[si];
@@ -180,7 +178,7 @@ static uint32_t ld_eh_frame_record_section_make(struct ld_context *ctx,
  * the section its first relocation names is live (lld's isFdeLive), and a
  * CIE without FDEs is dropped (lld's EhFrameSection::addRecords/finalize).
  */
-VPRIV void ld_eh_frame_merge(struct ld_context *ctx)
+VPRIV void ld_eh_frame_merge(ld_context *ctx)
 {
     for (uint32_t d = 0; d < ctx->script.input_descriptions.n; d++) {
         ld_input_section_description *id = &ctx->script.input_descriptions.v[d];
@@ -249,7 +247,7 @@ VPRIV void ld_eh_frame_merge(struct ld_context *ctx)
                 if (c == ncie) {
                     if (ncie == capc) {
                         capc = capc ? 2 * capc : 8;
-                        cies = static_cast<struct Cie *>(
+                        cies = static_cast<Cie *>(
                             realloc(cies, capc * sizeof *cies));
                     }
                     cies[ncie++] =

@@ -64,7 +64,7 @@ static int driver_optimization_find(const char *name)
 }
 
 /* a is an option of this file: it is recorded in job (a bad value: job->bad_value_option); false: not one */
-VPRIV bool driver_optimization_option(struct driver_job *job, const char *a)
+VPRIV bool driver_optimization_option(driver_job *job, const char *a)
 {
     cc_vir_aids *v = &job->vir_aid;
     const char *name;

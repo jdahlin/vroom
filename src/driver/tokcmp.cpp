@@ -254,7 +254,7 @@ static int driver_tokens_compare_buffers(const lex_file *pa, const lex_file *pb,
 }
 
 /* --vcc-tokhash: a hash of what pp_token_next hands the parser */
-VPRIV void driver_tokens_hash_run(struct driver_job *job, pp *p,
+VPRIV void driver_tokens_hash_run(driver_job *job, pp *p,
                                   const driver_environment *env)
 {
     {

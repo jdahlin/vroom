@@ -14,7 +14,7 @@ struct a64_ld_call {
     uint32_t input_section, relocation_index, destination_section, thunk;
     uint64_t destination_offset;
 };
-static void a64_ld_thunk_calls_collect(struct ld_context *ctx,
+static void a64_ld_thunk_calls_collect(ld_context *ctx,
                                        ld_input_section_description *d)
 {
     uint32_t n = 0;
@@ -27,7 +27,7 @@ static void a64_ld_thunk_calls_collect(struct ld_context *ctx,
             n += type == R_AARCH64_CALL26 || type == R_AARCH64_JUMP26;
         }
     }
-    d->calls = static_cast<struct a64_ld_call *>(
+    d->calls = static_cast<a64_ld_call *>(
         ld_region_alloc(static_cast<size_t>(n) * sizeof(a64_ld_call) + 1));
     d->call_count = 0;
     for (auto section : d->sections) {
@@ -79,7 +79,7 @@ static void a64_ld_thunk_calls_collect(struct ld_context *ctx,
     }
 }
 
-VPRIV bool a64_ld_thunks_create(struct ld_context *ctx, int pass)
+VPRIV bool a64_ld_thunks_create(ld_context *ctx, int pass)
 {
     bool changed = false;
     ld_relocation_target t;

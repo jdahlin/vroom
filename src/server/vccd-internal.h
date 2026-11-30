@@ -180,15 +180,14 @@ VPRIV int vccd_queue_pop_try(void);
 VPRIV void vccd_worker_pool_job(void *arg);
 VPRIV int vccd_fd_read_all(int fd, char **buf, size_t *len);
 VPRIV bool vccd_fd_read_full(int fd, char *p, size_t n);
-VPRIV bool vccd_request_receive(struct vccd_worker *w, int conn,
-                                struct vccd_request *r);
+VPRIV bool vccd_request_receive(vccd_worker *w, int conn, vccd_request *r);
 VPRIV const char *vccd_request_environment_get(const struct vccd_request *r,
                                                const char *name);
 VPRIV int vccd_recipe_run(const struct vccd_request *r);
 VPRIV void vccd_request_message_write(const struct vccd_request *r,
                                       const char *fmt, const char *arg);
 VPRIV int vccd_program_spawn(const struct vccd_request *r, const char *prog);
-VPRIV bool vccd_request_split(char *raw, char **strs, struct vccd_request *r);
+VPRIV bool vccd_request_split(char *raw, char **strs, vccd_request *r);
 VPRIV void *vccd_worker_main(void *arg);
 VPRIV bool vccd_fd_write_full(int fd, const char *p, size_t n);
 

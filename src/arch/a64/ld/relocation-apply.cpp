@@ -8,8 +8,7 @@ static void a64_ld_instruction_immediate_store(uint8_t *loc, uint32_t mask,
     ld_u32_store(loc, (ld_u32_load(loc) & ~mask) | v);
 }
 
-VPRIV int a64_ld_relocation_error_report(struct ld_context *ctx,
-                                         const ld_object *o,
+VPRIV int a64_ld_relocation_error_report(ld_context *ctx, const ld_object *o,
                                          const ld_input_section *is,
                                          const elf_rela *rl, const char *what,
                                          int64_t v)
@@ -33,7 +32,7 @@ static bool ld_value_fits_signed_or_unsigned(int64_t v, int bits)
            static_cast<uint64_t>(v) < (UINT64_C(1) << bits);
 }
 
-VPRIV void a64_ld_input_section_relocate(struct ld_context *ctx, uint32_t si,
+VPRIV void a64_ld_input_section_relocate(ld_context *ctx, uint32_t si,
                                          uint8_t *buf)
 {
     ld_input_section *is = &ctx->inputs.sections.v[si];

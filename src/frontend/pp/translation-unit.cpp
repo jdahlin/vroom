@@ -159,7 +159,7 @@ pp *pp_open(const pp_opts *o)
     p->once_file_capacity = 256;
     p->pushed_macros = static_cast<__typeof__(p->pushed_macros)>(
         varena_alloc(&p->permanent_region, 4096 * sizeof(*p->pushed_macros)));
-    p->line_marks = static_cast<struct pp_line_mark *>(
+    p->line_marks = static_cast<pp_line_mark *>(
         vjob_region_acquire(&pp_translation_unit_regions[6],
                             65536 * sizeof(*p->line_marks), "pp.lm"));
     {

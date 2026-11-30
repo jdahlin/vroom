@@ -3,7 +3,7 @@
 #include "common/literal.h"
 #include "ld-internal.h"
 
-VPRIV uint32_t ld_output_section_find(struct ld_context *ctx, const char *name)
+VPRIV uint32_t ld_output_section_find(ld_context *ctx, const char *name)
 {
     if (strcmp(name, "/DISCARD/"))
         for (uint32_t i = 0; i < ctx->script.sections.n; i++)
@@ -19,7 +19,7 @@ VPRIV uint32_t ld_output_section_find(struct ld_context *ctx, const char *name)
 }
 
 /* After `name` was read: op= expr.  Returns NULL if not an assignment. */
-static ld_assignment *ld_script_assignment_rest_parse(struct ld_context *ctx,
+static ld_assignment *ld_script_assignment_rest_parse(ld_context *ctx,
                                                       const char *name)
 {
     char op[4];
@@ -35,8 +35,7 @@ static ld_assignment *ld_script_assignment_rest_parse(struct ld_context *ctx,
     return a;
 }
 
-static ld_assignment *ld_script_provide_parse(struct ld_context *ctx,
-                                              bool hidden)
+static ld_assignment *ld_script_provide_parse(ld_context *ctx, bool hidden)
 {
     ld_script_character_expect(ctx, '(');
     char *name = ld_script_name_parse(ctx);
@@ -59,7 +58,7 @@ static ld_assignment *ld_script_provide_parse(struct ld_context *ctx,
     return a;
 }
 
-static ld_assignment *ld_script_assert_parse(struct ld_context *ctx)
+static ld_assignment *ld_script_assert_parse(ld_context *ctx)
 {
     ld_assignment *a = static_cast<ld_assignment *>(ld_region_alloc(sizeof *a));
     a->symbol = LD_NONE;
@@ -75,7 +74,7 @@ static ld_assignment *ld_script_assert_parse(struct ld_context *ctx)
     return a;
 }
 
-static void ld_script_input_parse(struct ld_context *ctx, ld_output_section *os,
+static void ld_script_input_parse(ld_context *ctx, ld_output_section *os,
                                   uint32_t osi, const char *filepat, bool keep)
 {
     if (strcmp(filepat, "*"))
@@ -134,8 +133,7 @@ static void ld_script_input_parse(struct ld_context *ctx, ld_output_section *os,
     VVEC_PUSH(os->commands, c, ld_region_alloc);
 }
 
-static void ld_script_output_section_parse(struct ld_context *ctx,
-                                           const char *name)
+static void ld_script_output_section_parse(ld_context *ctx, const char *name)
 {
     uint32_t osi = ld_output_section_find(ctx, name);
     uint32_t nref0 = ctx->script.referenced_symbols.n;
@@ -290,8 +288,7 @@ static void ld_script_output_section_parse(struct ld_context *ctx,
    PROVIDE, PROVIDE_HIDDEN or HIDDEN, or `name op expression;`.  True when it
    was one (appended to the commands); else *name is the name read ("" if
    none) and *start where it began */
-static bool ld_script_assignment_statement_parse(struct ld_context *ctx,
-                                                 char **name,
+static bool ld_script_assignment_statement_parse(ld_context *ctx, char **name,
                                                  const char **start)
 {
     ld_assignment *a;
@@ -327,7 +324,7 @@ static bool ld_script_assignment_statement_parse(struct ld_context *ctx,
     return true;
 }
 
-static void ld_script_sections_parse(struct ld_context *ctx)
+static void ld_script_sections_parse(ld_context *ctx)
 {
     ld_script_character_expect(ctx, '{');
     while (!ld_script_is_at_end(ctx) && !ld_script_character_peek(ctx, '}')) {
@@ -348,7 +345,7 @@ static void ld_script_sections_parse(struct ld_context *ctx)
     ld_script_character_expect(ctx, '}');
 }
 
-static void ld_script_program_headers_parse(struct ld_context *ctx)
+static void ld_script_program_headers_parse(ld_context *ctx)
 {
     static const struct {
         const char *n;
@@ -411,7 +408,7 @@ static void ld_script_program_headers_parse(struct ld_context *ctx)
     ld_script_character_expect(ctx, '}');
 }
 
-static void ld_script_version_parse(struct ld_context *ctx)
+static void ld_script_version_parse(ld_context *ctx)
 {
     ld_script_character_expect(ctx, '{');
     while (!ld_script_is_at_end(ctx) && !ld_script_character_peek(ctx, '}')) {
@@ -467,7 +464,7 @@ static void ld_script_version_parse(struct ld_context *ctx)
     ld_script_character_expect(ctx, '}');
 }
 
-VPRIV void ld_script_parse(struct ld_context *ctx, const char *text, size_t len)
+VPRIV void ld_script_parse(ld_context *ctx, const char *text, size_t len)
 {
     ctx->script.cursor = ctx->script.file = text;
     ctx->script.end = text + len;

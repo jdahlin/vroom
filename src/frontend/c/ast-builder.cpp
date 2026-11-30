@@ -22,7 +22,7 @@ cc *ast_builder_open(pp *p, const cc_options *o)
     return c;
 }
 
-struct ast *ast_builder_ast(cc *c)
+ast *ast_builder_ast(cc *c)
 {
     return &c->ast;
 }

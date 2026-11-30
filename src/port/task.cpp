@@ -42,15 +42,15 @@ struct vtask_loop {
     void *arg;
     size_t n;
     atomic_size_t next;
-    int want;                     /* helpers still wanted (under mu) */
-    int active;                   /* helpers assigned and not done (under mu) */
-    pthread_cond_t done;          /* active reached 0 */
-    struct vtask_loop *next_open; /* in open_loops while want > 0 */
+    int want;              /* helpers still wanted (under mu) */
+    int active;            /* helpers assigned and not done (under mu) */
+    pthread_cond_t done;   /* active reached 0 */
+    vtask_loop *next_open; /* in open_loops while want > 0 */
 };
 
 struct vtask_thread {
     pthread_cond_t wake;
-    struct vtask_thread *next_idle;
+    vtask_thread *next_idle;
     int index;
     bool assigned;    /* work below is set; the thread is counted in running */
     vtask_loop *loop; /* help this loop, or */
@@ -226,7 +226,7 @@ void vtask_stack_size_set(size_t bytes)
 /* the main thread's stack: its rlimit (8 MB by default), at least 1 MB */
 static size_t main_stack_size(void)
 {
-    struct rlimit rl;
+    rlimit rl;
     size_t s = static_cast<size_t>(8) << 20;
 
     if (!getrlimit(RLIMIT_STACK, &rl) && rl.rlim_cur != RLIM_INFINITY &&
@@ -379,7 +379,7 @@ static void *thread_main(void *arg)
 
 static uint64_t clock_ns(void)
 {
-    struct timespec ts;
+    timespec ts;
 
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return static_cast<uint64_t>(ts.tv_sec) * 1000000000u +

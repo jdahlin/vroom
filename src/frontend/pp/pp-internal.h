@@ -358,7 +358,7 @@ struct pp {
     uint32_t pushed_macro_count;
     /* #pragma clang/GCC diagnostic: states are a persistent list (node: one flag's mapping and
 	   the state it was set in, 0: the command line's); the transitions are by location */
-    struct pp_diagnostic_node *diagnostic_nodes;
+    pp_diagnostic_node *diagnostic_nodes;
     struct {
         uint32_t loc, st;
     } *diagnostic_transitions;
@@ -396,7 +396,7 @@ struct pp {
     uint32_t
         diagnostic_previous_location; /* clang's LastLoc + 1 (0: none) and LastLevel: the previous record's */
     uint8_t diagnostic_previous_level;
-    struct pp_line_mark *line_marks;
+    pp_line_mark *line_marks;
     uint32_t line_mark_count;
     int warning_count;
     int in_directive; /* evaluating a directive's tokens (#if, #include, #line) */
@@ -443,7 +443,7 @@ struct pp {
     uint32_t
         options_signature; /* base signature (PP_HEADER_CACHE_NONE: no cache) */
     uint32_t *search_path_signatures; /* search path prefix ids, [0, ndirs] */
-    struct pp_recording recording;
+    pp_recording recording;
     uint64_t *recording_stamps
         [PP_MACRO_DIRECTORY_SIZE]; /* per id: serial << 32 | index in rec.touches */
     struct {
@@ -551,39 +551,36 @@ VPRIV bool pp_location_is_valid(const pp *p, uint32_t loc,
 VPRIV int diag_location_presumed(const pp *p, uint32_t loc, const char **name,
                                  uint32_t *nl, uint32_t *line, uint32_t *col);
 struct vbuffer;
-VPRIV void diag_clang_record_render(pp *p, struct vbuffer *b,
-                                    const diag_record *d);
-VPRIV bool diag_head_render(pp *p, struct vbuffer *b, const diag_record *d,
+VPRIV void diag_clang_record_render(pp *p, vbuffer *b, const diag_record *d);
+VPRIV bool diag_head_render(pp *p, vbuffer *b, const diag_record *d,
                             const pp_file_entry **ep);
-VPRIV void diag_fixits_parseable_render(pp *p, struct vbuffer *b,
+VPRIV void diag_fixits_parseable_render(pp *p, vbuffer *b,
                                         const diag_record *d);
 VPRIV uint32_t diag_columns_width(const char *s, uint32_t b, uint32_t e,
                                   uint32_t col);
-VPRIV void diag_text_char_repeat(struct vbuffer *b, char c, int n);
-VPRIV void diag_include_stack_render(pp *p, struct vbuffer *b,
-                                     const pp_file_entry *e);
+VPRIV void diag_text_char_repeat(vbuffer *b, char c, int n);
+VPRIV void diag_include_stack_render(pp *p, vbuffer *b, const pp_file_entry *e);
 /* diagtext.c: vcc's text style (records rendered when the next one starts, so that
    their notes can fold into the snippet), the narrated style, the type diff */
 VPRIV void diag_vcc_flush(pp *p);
-VPRIV void diag_narrated_render(pp *p, struct vbuffer *b, diag_record *d);
-VPRIV void diag_record_render_plain(pp *p, struct vbuffer *b, diag_record *d);
-VPRIV void diag_record_render_color(pp *p, struct vbuffer *b, diag_record *d);
-VPRIV void diag_type_diff_render(struct vbuffer *b, const diag_record *d,
+VPRIV void diag_narrated_render(pp *p, vbuffer *b, diag_record *d);
+VPRIV void diag_record_render_plain(pp *p, vbuffer *b, diag_record *d);
+VPRIV void diag_record_render_color(pp *p, vbuffer *b, diag_record *d);
+VPRIV void diag_type_diff_render(vbuffer *b, const diag_record *d,
                                  const char *plain);
 /* moved apart by the split of the diagnostics engine, still one unity TU */
 VPRIV __attribute__((noinline, cold)) void diag_sink_records_send(pp *p);
-VPRIV void diag_json_string_append(struct vbuffer *b, const char *s, size_t n);
-VPRIV void diag_json_cstring_append(struct vbuffer *b, const char *s);
-VPRIV void diag_html_page_write(pp *p, struct vbuffer *b);
-VPRIV void diag_sarif_log_write(pp *p, struct vbuffer *b);
+VPRIV void diag_json_string_append(vbuffer *b, const char *s, size_t n);
+VPRIV void diag_json_cstring_append(vbuffer *b, const char *s);
+VPRIV void diag_html_page_write(pp *p, vbuffer *b);
+VPRIV void diag_sarif_log_write(pp *p, vbuffer *b);
 VPRIV int diag_level_from_name(const char *what);
 VPRIV void diag_record_note_append(diag_record *d, diag_record *k);
 VPRIV void diag_record_note_insert(diag_record *top, diag_record *after,
                                    diag_record *n);
-VPRIV void diag_clang_render(pp *p, struct vbuffer *b, diag_record *d);
-VPRIV void diag_report_site_text(struct vbuffer *b, const void *pc);
-VPRIV void diag_narrated_record_render(pp *p, struct vbuffer *b,
-                                       const diag_record *d);
+VPRIV void diag_clang_render(pp *p, vbuffer *b, diag_record *d);
+VPRIV void diag_report_site_text(vbuffer *b, const void *pc);
+VPRIV void diag_narrated_record_render(pp *p, vbuffer *b, const diag_record *d);
 VPRIV uint32_t lstart(const char *s, uint32_t off);
 VPRIV uint32_t lend(const char *s, uint32_t size, uint32_t ls);
 VPRIV bool pp_fixit_is_in_macro(const pp *p, uint32_t b, uint32_t e);

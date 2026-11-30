@@ -27,7 +27,7 @@ VPRIV void as_fragment_offsets_cache(ElfObj *o)
 /* ---------------------------------------------------------------- .prefalign */
 
 /* close the current frag with a variable-size item; what follows goes to a new frag */
-VPRIV struct as_variable_item *as_variable_item_add(as_context *a, int kind)
+VPRIV as_variable_item *as_variable_item_add(as_context *a, int kind)
 {
     if (a->variable_item_count == a->variable_item_capacity) {
         uint32_t nc =
@@ -37,10 +37,10 @@ VPRIV struct as_variable_item *as_variable_item_add(as_context *a, int kind)
         if (a->variable_item_count)
             memcpy(t, a->variable_items,
                    sizeof *a->variable_items * a->variable_item_count);
-        a->variable_items = static_cast<struct as_variable_item *>(t);
+        a->variable_items = static_cast<as_variable_item *>(t);
         a->variable_item_capacity = nc;
     }
-    struct as_variable_item *v = &a->variable_items[a->variable_item_count++];
+    as_variable_item *v = &a->variable_items[a->variable_item_count++];
     memset(v, 0, sizeof *v);
     v->kind = static_cast<uint8_t>(kind);
     v->fragment = a->fragment_current;
@@ -49,10 +49,9 @@ VPRIV struct as_variable_item *as_variable_item_add(as_context *a, int kind)
 }
 
 /* Start the branch in its short form; relaxation chooses its final width. */
-static struct as_variable_item *as_short_branch_add(as_context *a, int cc)
+static as_variable_item *as_short_branch_add(as_context *a, int cc)
 {
-    struct as_variable_item *it =
-        as_variable_item_add(a, AS_VARIABLE_ITEM_X64_BRANCH);
+    as_variable_item *it = as_variable_item_add(a, AS_VARIABLE_ITEM_X64_BRANCH);
     it->code = static_cast<uint8_t>(cc);
     it->size = 2;
     return it;
@@ -106,8 +105,7 @@ VPRIV int as_directive_prefalign(as_context *a, const char *p, const char *e)
         } else if (as_expression_absolute_parse(a, &p, e, &fill))
             return -1;
     }
-    struct as_variable_item *v =
-        as_variable_item_add(a, AS_VARIABLE_ITEM_PREFALIGN);
+    as_variable_item *v = as_variable_item_add(a, AS_VARIABLE_ITEM_PREFALIGN);
     v->end_symbol = y;
     v->log2_alignment = static_cast<uint8_t>(p2);
     v->code = static_cast<uint8_t>(nop);
@@ -230,7 +228,7 @@ static int as_value_evaluate_in_layout(as_context *a, as_value v, int64_t *out,
     return 0;
 }
 
-static int as_variable_item_evaluate(as_context *a, struct as_variable_item *v,
+static int as_variable_item_evaluate(as_context *a, as_variable_item *v,
                                      int64_t *val)
 {
     int64_t x = v->value.c, o1 = 0, o2 = 0;
@@ -297,7 +295,7 @@ VPRIV void as_variable_items_finish(as_context *a)
             }
         }
         for (uint32_t i = 0; i < a->variable_item_count; i++) {
-            struct as_variable_item *v = &a->variable_items[i];
+            as_variable_item *v = &a->variable_items[i];
             uint64_t end = as_fragment_base(a, v->fragment) +
                            elf_frag(o, v->fragment)->size,
                      ns = 0;
@@ -409,7 +407,7 @@ VPRIV void as_variable_items_finish(as_context *a)
         }
     }
     for (uint32_t i = 0; i < a->variable_item_count; i++) {
-        struct as_variable_item *v = &a->variable_items[i];
+        as_variable_item *v = &a->variable_items[i];
         uint64_t pad = v->size;
         elf_frag(o, v->fragment)->aux = 0;
         if (!pad)

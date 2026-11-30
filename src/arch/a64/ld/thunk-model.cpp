@@ -4,7 +4,7 @@
 
 /* ---------------- thunks ---------------- */
 
-VPRIV void a64_ld_thunk_relocation_record(struct ld_context *ctx, uint32_t isec,
+VPRIV void a64_ld_thunk_relocation_record(ld_context *ctx, uint32_t isec,
                                           uint32_t ri, uint32_t th)
 {
     if (!ctx->relocations.thunk_redirect_keys ||
@@ -48,8 +48,8 @@ VPRIV void a64_ld_thunk_relocation_record(struct ld_context *ctx, uint32_t isec,
     ctx->relocations.thunk_redirect_keys[j] = k;
     ctx->relocations.thunk_redirect_values[j] = th;
 }
-VPRIV uint32_t a64_ld_thunk_relocation_find(struct ld_context *ctx,
-                                            uint32_t isec, uint32_t ri)
+VPRIV uint32_t a64_ld_thunk_relocation_find(ld_context *ctx, uint32_t isec,
+                                            uint32_t ri)
 {
     if (!ctx->relocations.thunk_redirect_keys)
         return LD_NONE;
@@ -64,12 +64,12 @@ VPRIV uint32_t a64_ld_thunk_relocation_find(struct ld_context *ctx,
     return LD_NONE;
 }
 
-VPRIV uint64_t a64_ld_thunk_address(struct ld_context *ctx, uint32_t t)
+VPRIV uint64_t a64_ld_thunk_address(ld_context *ctx, uint32_t t)
 {
     a64_ld_thunk *th = &ctx->relocations.thunks.v[t];
     return ld_input_section_address(ctx, th->thunk_section, th->offset);
 }
-VPRIV uint64_t a64_ld_thunk_destination(struct ld_context *ctx, uint32_t t)
+VPRIV uint64_t a64_ld_thunk_destination(ld_context *ctx, uint32_t t)
 {
     a64_ld_thunk *th = &ctx->relocations.thunks.v[t];
     if (th->global_symbol != LD_NONE)

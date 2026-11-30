@@ -52,7 +52,7 @@ vir_context *vir_context_get(void)
         vreserve((size_t)VIR_MAX_INS * 4, MAP_NORESERVE, "vir: tmp"));
     c->auxiliary = static_cast<uint32_t *>(
         vreserve((size_t)VIR_MAX_INS * 4, MAP_NORESERVE, "vir: aux"));
-    c->ctab = static_cast<struct vir_cent *>(vreserve(
+    c->ctab = static_cast<vir_cent *>(vreserve(
         (static_cast<size_t>(1) << VIR_CONSTANT_TABLE_BITS) * sizeof(*c->ctab),
         MAP_NORESERVE, "vir: constants"));
     for (auto &b : c->bs)

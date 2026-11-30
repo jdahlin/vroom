@@ -5,7 +5,7 @@
 
 /* ---------------- output ---------------- */
 
-VPRIV void ld_section_name_table_build(struct ld_context *ctx)
+VPRIV void ld_section_name_table_build(ld_context *ctx)
 {
     /* deduplicated, in section header order (StringTableBuilder in insertion order) */
     size_t cap = 1;
@@ -34,7 +34,7 @@ VPRIV void ld_section_name_table_build(struct ld_context *ctx)
     ctx->inputs.sections.v[ctx->output.shstrtab_section].size = n;
 }
 
-VPRIV void ld_headers_write(struct ld_context *ctx)
+VPRIV void ld_headers_write(ld_context *ctx)
 {
     elf_file_header *eh =
         reinterpret_cast<elf_file_header *>(ctx->output.image);
@@ -96,7 +96,7 @@ VPRIV void ld_headers_write(struct ld_context *ctx)
     }
 }
 
-VPRIV void ld_synthetic_sections_write(struct ld_context *ctx)
+VPRIV void ld_synthetic_sections_write(ld_context *ctx)
 {
     /* .rela.dyn, .symtab and .strtab were written in place */
     ld_input_section *is =
@@ -111,7 +111,7 @@ VPRIV void ld_synthetic_sections_write(struct ld_context *ctx)
 }
 
 /* --build-id: lld's "sha1"/"tree" ids are a BLAKE3 tree over 1 MiB chunks */
-VPRIV void ld_build_id_write(struct ld_context *ctx)
+VPRIV void ld_build_id_write(ld_context *ctx)
 {
     if (ctx->output.build_id_section == LD_NONE)
         return;

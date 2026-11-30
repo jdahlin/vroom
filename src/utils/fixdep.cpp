@@ -33,7 +33,7 @@
 /* ---------------- fixdep's hash sets (per job) ---------------- */
 
 struct fixdep_item {
-    struct fixdep_item *next;
+    fixdep_item *next;
     unsigned int len, hash;
 };
 

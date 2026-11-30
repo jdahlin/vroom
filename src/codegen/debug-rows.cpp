@@ -87,7 +87,7 @@ VPRIV void codegen_debug_row_add(codegen_context *e, uint32_t loc)
     if (e->debug_row_count == e->debug_row_capacity) {
         e->debug_row_capacity =
             e->debug_row_capacity ? 2 * e->debug_row_capacity : 256;
-        e->debug_rows = static_cast<struct codegen_debug_row *>(realloc(
+        e->debug_rows = static_cast<codegen_debug_row *>(realloc(
             e->debug_rows, e->debug_row_capacity * sizeof *e->debug_rows));
     }
     e->debug_rows[e->debug_row_count++] =

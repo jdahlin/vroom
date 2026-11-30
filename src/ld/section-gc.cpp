@@ -8,8 +8,7 @@
  * .ctors/.dtors/.init/.fini/.jcr, and under -shared the exported definitions;
  * relocations, SHF_LINK_ORDER and section groups propagate liveness; a
  * __start_X/__stop_X reference keeps nothing (lld's default -z start-stop-gc) */
-VPRIV void ld_sections_garbage_collect(struct ld_context *ctx,
-                                       const char *entry)
+VPRIV void ld_sections_garbage_collect(ld_context *ctx, const char *entry)
 {
     uint8_t *live = static_cast<uint8_t *>(calloc(ctx->inputs.sections.n, 1));
     uint32_t *work = static_cast<uint32_t *>(

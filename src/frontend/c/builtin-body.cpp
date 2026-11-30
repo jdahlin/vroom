@@ -154,7 +154,7 @@ static uint32_t cc_body_parse(cc *c, const char *text, uint32_t loc)
     bool lz_on = c->lz_on, lz_hc = c->lz_hc;
     uint32_t lzc = c->lzc, lze = c->lze;
     pp_lazy lzz = c->lzz;
-    struct cc_recovery_point *rec = c->rec;
+    cc_recovery_point *rec = c->rec;
 
     uint32_t fn = c->fn;
 

@@ -7,7 +7,7 @@
 VPRIV virbuild_context *virbuild_context_get(codegen_context *e)
 {
     if (!e->vir_builder)
-        e->vir_builder = static_cast<struct virbuild_context *>(
+        e->vir_builder = static_cast<virbuild_context *>(
             calloc(1, sizeof(virbuild_context)));
     return e->vir_builder;
 }

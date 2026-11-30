@@ -16,7 +16,7 @@ static const char *xstr_entry_name(const void *entries, uint32_t index,
 }
 
 /* a string's offset in .dynstr, each string once (as lld dedups) */
-VPRIV uint32_t xstr_add(struct ld_context *ctx, const char *str)
+VPRIV uint32_t xstr_add(ld_context *ctx, const char *str)
 {
     uint32_t n = static_cast<uint32_t>(strlen(str));
     uint32_t found =
@@ -34,15 +34,14 @@ VPRIV uint32_t xstr_add(struct ld_context *ctx, const char *str)
     return o;
 }
 
-VPRIV const elf_symbol *g_dsosym(struct ld_context *ctx,
-                                 const ld_global_symbol *s)
+VPRIV const elf_symbol *g_dsosym(ld_context *ctx, const ld_global_symbol *s)
 {
     return &ctx->dso.dsos.v[s->dso1 - 1]->dsym[s->dsym];
 }
 
 /* ---- the sections, created with the other synthetic ones (sized in dyn_after_scan) ---- */
 
-VPRIV void dyn_add_sections(struct ld_context *ctx)
+VPRIV void dyn_add_sections(ld_context *ctx)
 {
     if (!ctx->dyn.dynexe)
         return;
@@ -100,7 +99,7 @@ VPRIV void dyn_add_sections(struct ld_context *ctx)
 }
 
 /* .got.plt: dynamic executables, and _GLOBAL_OFFSET_TABLE_ in a static one */
-VPRIV void dyn_add_gotplt(struct ld_context *ctx)
+VPRIV void dyn_add_gotplt(ld_context *ctx)
 {
     uint32_t g = ctx->inputs.x86 && !ctx->options.relocatable
                      ? ld_global_name_find(ctx, "_GLOBAL_OFFSET_TABLE_")
@@ -137,7 +136,7 @@ static const char *const reserved_names[] = {
     "end",
 };
 
-VPRIV void define_reserved(struct ld_context *ctx)
+VPRIV void define_reserved(ld_context *ctx)
 {
     for (uint32_t i = 0; i < NRESERVED; i++) {
         ctx->dyn.reserved_g[i] = LD_NONE;
@@ -172,7 +171,7 @@ VPRIV void define_reserved(struct ld_context *ctx)
     }
 }
 
-VPRIV uint32_t osec_named(struct ld_context *ctx, const char *n)
+VPRIV uint32_t osec_named(ld_context *ctx, const char *n)
 {
     for (auto output_section : ctx->layout.output_sections)
         if (!strcmp(ctx->script.sections.v[output_section].name, n))
@@ -181,7 +180,7 @@ VPRIV uint32_t osec_named(struct ld_context *ctx, const char *n)
 }
 
 /* after the final layout: their values, relative to the first allocated section */
-VPRIV void patch_reserved(struct ld_context *ctx)
+VPRIV void patch_reserved(ld_context *ctx)
 {
     uint32_t first = LD_NONE;
     uint64_t etext = 0, edata = 0, end = 0, bss = 0;
@@ -261,7 +260,7 @@ VPRIV void patch_reserved(struct ld_context *ctx)
 /* ---- the scan: what a relocation against an imported symbol needs ---- */
 
 /* the target of a relocation, if it is an imported symbol */
-VPRIV ld_global_symbol *dyn_imported(struct ld_context *ctx, const ld_object *o,
+VPRIV ld_global_symbol *dyn_imported(ld_context *ctx, const ld_object *o,
                                      uint32_t symi)
 {
     if (!ctx->dyn.dynexe || symi < o->first_global_index)
@@ -272,7 +271,7 @@ VPRIV ld_global_symbol *dyn_imported(struct ld_context *ctx, const ld_object *o,
     return s->dso1 ? s : nullptr;
 }
 
-VPRIV void reloc_where(struct ld_context *ctx, const ld_object *o,
+VPRIV void reloc_where(ld_context *ctx, const ld_object *o,
                        const ld_input_section *is, const elf_rela *rl,
                        char *buf, size_t n)
 {
@@ -282,7 +281,7 @@ VPRIV void reloc_where(struct ld_context *ctx, const ld_object *o,
 }
 
 /* one relocation of the x86-64 scan; returns the dynamic relocations it needs in .rela.dyn */
-VPRIV uint32_t dyn_scan_reloc(struct ld_context *ctx, const ld_object *o,
+VPRIV uint32_t dyn_scan_reloc(ld_context *ctx, const ld_object *o,
                               const ld_input_section *is, const elf_rela *rl,
                               const ld_relocation_target *t)
 {
@@ -363,7 +362,7 @@ VPRIV uint32_t dyn_scan_reloc(struct ld_context *ctx, const ld_object *o,
 }
 
 /* in the relocation pass: R_X86_64_64's dynamic relocation (the count dyn_scan_reloc gave) */
-VPRIV void dyn_reloc64(struct ld_context *ctx, const ld_object *o,
+VPRIV void dyn_reloc64(ld_context *ctx, const ld_object *o,
                        const ld_input_section *is, const elf_rela *rl,
                        const ld_relocation_target *t, uint64_t P, elf_rela *dyn,
                        uint32_t *nd)
@@ -391,7 +390,7 @@ VPRIV void dyn_reloc64(struct ld_context *ctx, const ld_object *o,
 }
 
 /* the address a call or reference to an imported symbol resolves to (its PLT entry), or 0 */
-VPRIV uint64_t dyn_plt_va(struct ld_context *ctx, const ld_global_symbol *s)
+VPRIV uint64_t dyn_plt_va(ld_context *ctx, const ld_global_symbol *s)
 {
     return s->needplt ? ld_input_section_address(
                             ctx, ctx->dyn.plt_isec,
@@ -403,7 +402,7 @@ VPRIV uint64_t dyn_plt_va(struct ld_context *ctx, const ld_global_symbol *s)
 
 static int cmp_xdsym(const void *a, const void *b, void *arg)
 {
-    struct ld_context *ctx = static_cast<struct ld_context *>(arg);
+    ld_context *ctx = static_cast<ld_context *>(arg);
     uint32_t x = *static_cast<const uint32_t *>(a),
              y = *static_cast<const uint32_t *>(b);
     uint32_t hx = ld_symbol_name_gnu_hash(ld_global_name(ctx, x)) %
@@ -414,7 +413,7 @@ static int cmp_xdsym(const void *a, const void *b, void *arg)
     return hx != hy ? (hx < hy ? -1 : 1) : (x > y) - (x < y);
 }
 
-static void dyn_symbols_sort(struct ld_context *ctx, uint32_t first, uint32_t n)
+static void dyn_symbols_sort(ld_context *ctx, uint32_t first, uint32_t n)
 {
     /* Stable bottom-up merge sort: hash buckets then global id. */
     uint32_t *a = ctx->dyn.xdsyms.v + first;
@@ -435,7 +434,7 @@ static void dyn_symbols_sort(struct ld_context *ctx, uint32_t first, uint32_t n)
     }
 }
 
-VPRIV void drop_isec(struct ld_context *ctx, uint32_t si)
+VPRIV void drop_isec(ld_context *ctx, uint32_t si)
 {
     if (si == LD_NONE || !ld_input_section_is_live(ctx, si))
         return;
@@ -452,7 +451,7 @@ VPRIV void drop_isec(struct ld_context *ctx, uint32_t si)
 }
 
 /* the imported symbols that became local definitions (copies, canonical PLTs): before the .got is counted */
-VPRIV void dyn_localize(struct ld_context *ctx)
+VPRIV void dyn_localize(ld_context *ctx)
 {
     if (!ctx->dyn.dynexe)
         return;
@@ -585,7 +584,7 @@ VPRIV void dyn_localize(struct ld_context *ctx)
     ctx->inputs.sections.v[ctx->dyn.copy_isec].alignment = calign;
 }
 
-VPRIV void dyn_after_scan(struct ld_context *ctx)
+VPRIV void dyn_after_scan(ld_context *ctx)
 {
     if (!ctx->dyn.dynexe)
         return;
@@ -770,7 +769,7 @@ VPRIV void dyn_after_scan(struct ld_context *ctx)
 }
 
 /* sh_link / sh_info of the dynamic sections */
-VPRIV void dyn_shdrs(struct ld_context *ctx)
+VPRIV void dyn_shdrs(ld_context *ctx)
 {
     if (!ctx->dyn.dynexe)
         return;
@@ -832,7 +831,7 @@ VPRIV void dyn_shdrs(struct ld_context *ctx)
 
 /* ---- writing ---- */
 
-VPRIV void dyn_write_gotplt(struct ld_context *ctx)
+VPRIV void dyn_write_gotplt(ld_context *ctx)
 {
     if (ctx->dyn.gotplt_isec == LD_NONE ||
         !ld_input_section_is_live(ctx, ctx->dyn.gotplt_isec))
@@ -880,7 +879,7 @@ VPRIV void dyn_write_gotplt(struct ld_context *ctx)
     }
 }
 
-VPRIV void dyn_write(struct ld_context *ctx)
+VPRIV void dyn_write(ld_context *ctx)
 {
     dyn_write_gotplt(ctx);
     if (!ctx->dyn.dynexe)
@@ -1118,7 +1117,7 @@ VPRIV void dyn_write(struct ld_context *ctx)
 
 /* lld fixSectionAlignments: a section that starts a PT_LOAD is advanced to the
  * next page at the same page offset (and PT_TLS's start to its alignment) */
-VPRIV uint64_t deflayout_dot(struct ld_context *ctx, uint32_t oi, uint64_t d)
+VPRIV uint64_t deflayout_dot(ld_context *ctx, uint32_t oi, uint64_t d)
 {
     ld_output_section *os = &ctx->script.sections.v[oi];
     uint64_t pg = ctx->options.max_page_size;
@@ -1143,7 +1142,7 @@ VPRIV uint64_t deflayout_dot(struct ld_context *ctx, uint32_t oi, uint64_t d)
     return d;
 }
 
-VPRIV uint8_t *isec_out(struct ld_context *ctx, uint32_t si)
+VPRIV uint8_t *isec_out(ld_context *ctx, uint32_t si)
 {
     uint32_t oi = ld_input_section_output_section(ctx, si);
     return ctx->output.image + ctx->script.sections.v[oi].offset +

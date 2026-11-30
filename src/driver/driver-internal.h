@@ -196,39 +196,37 @@ static inline int driver_exceptions(const struct driver_job *job)
     return job->c_exceptions;
 }
 
-VPRIV void driver_depfile_names(struct driver_job *job);
+VPRIV void driver_depfile_names(driver_job *job);
 /* tokcmp.c */
-VPRIV void driver_tokens_hash_run(struct driver_job *job, pp *p,
+VPRIV void driver_tokens_hash_run(driver_job *job, pp *p,
                                   const driver_environment *env);
 /* searchpath.c */
-VPRIV void driver_searchpath_alloc(struct driver_job *job, int argc,
+VPRIV void driver_searchpath_alloc(driver_job *job, int argc,
                                    const driver_environment *env);
-VPRIV void driver_searchpath_build(struct driver_job *job,
+VPRIV void driver_searchpath_build(driver_job *job,
                                    const driver_environment *env);
 /* predef.c */
-VPRIV void driver_predef_build(struct driver_job *job);
+VPRIV void driver_predef_build(driver_job *job);
 VPRIV const char *const *driver_predef_darwin_system_directories(size_t *n);
 VPRIV const char *const *driver_predef_darwin_framework_directories(size_t *n);
 /* target-a64.c, target-x64.c */
 VPRIV int driver_target_lse_detect(const char *v, bool cpu);
-VPRIV int driver_target_features_check(struct driver_job *job, int argc,
-                                       char **argv);
+VPRIV int driver_target_features_check(driver_job *job, int argc, char **argv);
 /* input.c */
-VPRIV int driver_input_read(struct driver_job *job,
-                            const driver_environment *env);
+VPRIV int driver_input_read(driver_job *job, const driver_environment *env);
 /* explain.c */
 VPRIV int driver_explain_run(int argc, char **argv,
                              const driver_environment *env);
 /* cmdline.c: 0 to go on, 1 to end the job (status set), 2 to return 1 at once (the -ftls-model= error) */
-VPRIV int driver_cmdline_parse(struct driver_job *job, int argc, char **argv);
-VPRIV int driver_cmdline_check(struct driver_job *job);
+VPRIV int driver_cmdline_parse(driver_job *job, int argc, char **argv);
+VPRIV int driver_cmdline_check(driver_job *job);
 /* optimization.c */
 VPRIV int driver_optimization_level(const char *s);
-VPRIV bool driver_optimization_option(struct driver_job *job, const char *a);
+VPRIV bool driver_optimization_option(driver_job *job, const char *a);
 VPRIV cc_optimizations
 driver_optimization_resolve(const struct driver_job *job);
 /* warning-groups.c */
-VPRIV int driver_warning_groups_check(struct driver_job *job);
+VPRIV int driver_warning_groups_check(driver_job *job);
 /* job.c */
 VPRIV const char *driver_environment_get(const driver_environment *env,
                                          const char *name);

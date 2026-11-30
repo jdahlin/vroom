@@ -16,7 +16,7 @@ static void cc_pragma_weak_push(cc *c, uint32_t key, uint32_t alias,
 {
     if (c->npweak == c->cpweak) {
         c->cpweak = c->cpweak ? 2 * c->cpweak : 8;
-        c->pweak = static_cast<struct pweak *>(
+        c->pweak = static_cast<pweak *>(
             realloc(c->pweak, c->cpweak * sizeof(*c->pweak)));
     }
     c->pweak[c->npweak++] = VCC_LITERAL(struct pweak, key, alias, loc, s);
@@ -153,7 +153,7 @@ CC_PRIVATE void cc_pragma_weak_declared(cc *c, uint32_t s)
         !(y->flags & AST_SYMBOL_FLAG_GLOBAL) || y->sc == AST_STORAGE_STATIC)
         return;
     for (uint32_t i = 0; i < c->npweak;) {
-        struct pweak w = c->pweak[i];
+        pweak w = c->pweak[i];
 
         if (w.sym || w.key != y->name) {
             i++;

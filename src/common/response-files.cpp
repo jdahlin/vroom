@@ -20,10 +20,10 @@
  * several objects with `ld -r -o m.o @m.mod`.  The new vector and its words
  * live in one malloc'ed block list, *keep, freed by vresponse_files_free. */
 
-static void *vresponse_alloc(struct vresponse_memory **keep, size_t n)
+static void *vresponse_alloc(vresponse_memory **keep, size_t n)
 {
-    struct vresponse_memory *m =
-        static_cast<struct vresponse_memory *>(malloc(sizeof *m + n));
+    vresponse_memory *m =
+        static_cast<vresponse_memory *>(malloc(sizeof *m + n));
     if (!m)
         vout_of_memory();
     m->next = *keep;
@@ -32,7 +32,7 @@ static void *vresponse_alloc(struct vresponse_memory **keep, size_t n)
 }
 
 bool vresponse_files_expand(int *pargc, char ***pargv, int dirfd,
-                            struct vresponse_memory **keep)
+                            vresponse_memory **keep)
 {
     bool any = false;
     for (int i = 1; i < *pargc; i++)
@@ -118,10 +118,10 @@ bool vresponse_files_expand(int *pargc, char ***pargv, int dirfd,
     return true;
 }
 
-void vresponse_files_free(struct vresponse_memory *keep)
+void vresponse_files_free(vresponse_memory *keep)
 {
     while (keep) {
-        struct vresponse_memory *nx = keep->next;
+        vresponse_memory *nx = keep->next;
 
         free(keep);
         keep = nx;

@@ -514,7 +514,7 @@ struct drrel {
 };
 
 struct drent {
-    struct drent *_Atomic next;
+    drent *_Atomic next;
     _Atomic uint32_t
         hits; /* successful validations (tries go by most hits first) */
     _Atomic uint8_t
@@ -557,7 +557,7 @@ struct drent {
     tag *tags;
     node *nodes;
     diag_span *spans;
-    struct cc_node_parentheses *parens;
+    cc_node_parentheses *parens;
     uint32_t *lists;
     uint8_t *lk; /* per list element: K_* */
     i128 *ip;
@@ -567,8 +567,7 @@ struct drent {
     char *heap;
     size_t nheap;
     uint32_t *fpc, nfpc; /* field pieces in heap: (offset, count) */
-    struct drrel
-        *rel[RA_N]; /* the own records' references, per array (rel_build) */
+    drrel *rel[RA_N]; /* the own records' references, per array (rel_build) */
     uint32_t nrel[RA_N];
     uint32_t *dof
         [RA_N]; /* 4-byte own deltas, per array: offsets by op, op RO_DS + k at [dn[k], dn[k + 1]) */
@@ -661,7 +660,7 @@ static uint64_t never_key(const void *he, unsigned ctr, uint32_t pack,
     return h | 1;
 }
 
-static struct never *never_slot(uint64_t k, bool make)
+static never *never_slot(uint64_t k, bool make)
 {
     for (uint32_t i = 0, j = static_cast<uint32_t>(k >> 40) & (NEVER_N - 1);
          i < 16; i++, j = (j + 1) & (NEVER_N - 1)) {
@@ -684,7 +683,7 @@ static struct never *never_slot(uint64_t k, bool make)
 static void never_note(const void *he, unsigned ctr, uint32_t pack,
                        uint64_t sig, uint32_t n)
 {
-    struct never *v = never_slot(never_key(he, ctr, pack, sig), true);
+    never *v = never_slot(never_key(he, ctr, pack, sig), true);
 
     if (v)
         atomic_fetch_add_explicit(&v->n, n, memory_order_relaxed);
@@ -694,7 +693,7 @@ static void never_note(const void *he, unsigned ctr, uint32_t pack,
 static int never_record(const void *he, unsigned ctr, uint32_t pack,
                         uint64_t sig)
 {
-    struct never *v = never_slot(never_key(he, ctr, pack, sig), true);
+    never *v = never_slot(never_key(he, ctr, pack, sig), true);
 
     if (!v)
         return 0; /* (table full here: record) */
@@ -847,7 +846,7 @@ static void count(int k, uint64_t tok)
  * written after their enum body.
  */
 struct tcont {
-    struct tcont *next;
+    tcont *next;
     uint64_t h;
     uint32_t n;
 };
@@ -893,7 +892,7 @@ static const void *tc_intern(const char *b, uint32_t n)
     return x;
 }
 
-static void tk_set(struct drrec *r, uint32_t t, const void *k)
+static void tk_set(drrec *r, uint32_t t, const void *k)
 {
     if (t >= r->ctk) {
         uint32_t nc;
@@ -915,7 +914,7 @@ static uint32_t hmix(uint64_t k)
     return static_cast<uint32_t>(k * 0x9E3779B97F4A7C15ull >> 32);
 }
 
-static bool rs_add(struct drrec *r, uint64_t k)
+static bool rs_add(drrec *r, uint64_t k)
 {
     uint32_t m;
 
@@ -1021,14 +1020,14 @@ static void wm_clear(wmap *w)
 
 static void w_ty(cc *c, uint32_t i, bool intern);
 
-static void w_push(struct drrec *r, int kind, uint32_t pos)
+static void w_push(drrec *r, int kind, uint32_t pos)
 {
     VPUSH(r->work, (uint64_t)kind << 32 | pos);
 }
 
 static void w_sym(cc *c, uint32_t s)
 {
-    struct drrec *r = c->dr;
+    drrec *r = c->dr;
 
     if (!s || s >= r->s0 ||
         wm_get(&r->wm, static_cast<uint64_t>(W_SYM) << 32 | s, r->ws.n) !=
@@ -1040,7 +1039,7 @@ static void w_sym(cc *c, uint32_t s)
 
 static void w_tag(cc *c, uint32_t t)
 {
-    struct drrec *r = c->dr;
+    drrec *r = c->dr;
     const tag *g = &c->tags[t];
     wtag w;
 
@@ -1061,7 +1060,7 @@ static void w_tag(cc *c, uint32_t t)
 
 static void w_attr(cc *c, uint32_t a)
 {
-    struct drrec *r = c->dr;
+    drrec *r = c->dr;
 
     if (!a || a >= r->a0 ||
         wm_get(&r->wm, static_cast<uint64_t>(W_ATTR) << 32 | a, r->wa.n) !=
@@ -1073,7 +1072,7 @@ static void w_attr(cc *c, uint32_t a)
 
 static void w_str(cc *c, uint32_t s)
 {
-    struct drrec *r = c->dr;
+    drrec *r = c->dr;
     const cstr *x = &c->strs[s];
     size_t n = static_cast<size_t>(x->n) * x->esz;
 
@@ -1089,7 +1088,7 @@ static void w_str(cc *c, uint32_t s)
 
 static void w_list(cc *c, uint32_t l, uint32_t n)
 {
-    struct drrec *r = c->dr;
+    drrec *r = c->dr;
 
     if (l >= r->l0 || wm_get(&r->wm, static_cast<uint64_t>(W_LIST) << 32 | l,
                              r->wl.n) != UINT32_MAX)
@@ -1142,7 +1141,7 @@ static void w_refs(cc *c, const void *rec, vspan_range<const fd> f)
 
 static void w_ty(cc *c, uint32_t i, bool intern)
 {
-    struct drrec *r = c->dr;
+    drrec *r = c->dr;
     const ctype *t = &c->ty[i];
     uint32_t p;
     wty w;
@@ -1171,7 +1170,7 @@ static void w_ty(cc *c, uint32_t i, bool intern)
 
 static void w_drain(cc *c)
 {
-    struct drrec *r = c->dr;
+    drrec *r = c->dr;
     fd f[24];
     int n;
 
@@ -1235,7 +1234,7 @@ static void w_drain(cc *c)
     }
 }
 
-static uint32_t own_fail(cc *c, struct drrec *r, bool all);
+static uint32_t own_fail(cc *c, drrec *r, bool all);
 static void rec_doomed(cc *c, uint32_t fail);
 static bool dr_pays(uint64_t tok, uint64_t lzt, uint64_t nw, uint64_t own);
 static uint64_t w_count(const struct drrec *r);
@@ -1244,7 +1243,7 @@ static uint64_t w_count(const struct drrec *r);
 CC_PRIVATE __attribute__((noinline)) void
 cc_replay_symbol_read(cc *c, int ns, uint32_t id, uint32_t s)
 {
-    struct drrec *r = c->dr;
+    drrec *r = c->dr;
 
     if (!r->open)
         return;
@@ -1276,7 +1275,7 @@ cc_replay_symbol_read(cc *c, int ns, uint32_t id, uint32_t s)
 
 /* ---------------- recording: the type log ---------------- */
 
-static void rt_insert(struct drrec *r, cc *c, uint32_t idx)
+static void rt_insert(drrec *r, cc *c, uint32_t idx)
 {
     uint32_t m;
 
@@ -1315,7 +1314,7 @@ static void rt_insert(struct drrec *r, cc *c, uint32_t idx)
 CC_PRIVATE __attribute__((noinline)) uint32_t
 cc_replay_type_intern(cc *c, const ctype *t)
 {
-    struct drrec *r = c->dr;
+    drrec *r = c->dr;
     uint32_t i;
 
     c->tyhash = r->real, c->tyhcap = r->realcap, c->dr_on = 0;
@@ -1329,7 +1328,7 @@ cc_replay_type_intern(cc *c, const ctype *t)
     return i;
 }
 
-static void rf_insert(struct drrec *r, cc *c, uint32_t idx)
+static void rf_insert(drrec *r, cc *c, uint32_t idx)
 {
     uint32_t m;
 
@@ -1373,7 +1372,7 @@ CC_PRIVATE __attribute__((noinline)) ast_qualified_type
 cc_replay_type_function(cc *c, ast_qualified_type ret,
                         const ast_qualified_type *par, uint32_t n, int flags)
 {
-    struct drrec *r = c->dr;
+    drrec *r = c->dr;
     uint32_t nfn = c->nfn;
     ast_qualified_type q;
     drop o = {OP_FUNC, 0, r->opar.n, {0}};
@@ -1406,7 +1405,7 @@ CC_PRIVATE __attribute__((noinline)) void cc_replay_type_new_log(cc *c,
 
 CC_PRIVATE __attribute__((noinline)) void cc_replay_pragma_log(cc *c, int kind)
 {
-    struct drrec *r = c->dr;
+    drrec *r = c->dr;
 
     if (!r->open)
         return;
@@ -1417,7 +1416,7 @@ CC_PRIVATE __attribute__((noinline)) void cc_replay_pragma_log(cc *c, int kind)
 CC_PRIVATE __attribute__((noinline)) void cc_replay_tag_write_log(cc *c,
                                                                   uint32_t ti)
 {
-    struct drrec *r = c->dr;
+    drrec *r = c->dr;
 
     tk_set(r, ti, nullptr);
     if (r->open && ti < r->t0 && ti >= r->ntag_bi &&
@@ -1440,7 +1439,7 @@ static void *grow(void *p, uint32_t *cap, uint32_t need, size_t el)
 /* the TU's own tables back */
 static void rec_stop(cc *c)
 {
-    struct drrec *r = c->dr;
+    drrec *r = c->dr;
 
     if (c->tyhash == r->rt)
         c->tyhash = r->real, c->tyhcap = r->realcap;
@@ -1455,7 +1454,7 @@ static void rec_stop(cc *c)
 static void rec_open(cc *c, uint64_t b, const void *he, uint32_t base,
                      unsigned ctr, uint32_t span)
 {
-    struct drrec *r = c->dr;
+    drrec *r = c->dr;
 
     r->open = true;
     r->b = b, r->he = he, r->base = base, r->ctr = ctr, r->span = span;
@@ -1522,7 +1521,7 @@ static void rec_open(cc *c, uint64_t b, const void *he, uint32_t base,
 struct trx {
     cc *c; /* CC_COMPLEX_BINARY (check: A) */
     const drent *e;
-    struct drrec *r;
+    drrec *r;
     bool check, bad;
     int64_t ds, dt, dn, dl, di, df, dr,
         da; /* own records: CC_COMPLEX_BINARY start - A start */
@@ -2158,7 +2157,7 @@ static bool lz_eq(const cc_lazy_function *a, const cc_lazy_function *b)
 }
 
 /* what the region's own tokens did that stops an entry (all: also diagnostics and _Complex) */
-static uint32_t own_fail(cc *c, struct drrec *r, bool all)
+static uint32_t own_fail(cc *c, drrec *r, bool all)
 {
     uint32_t fail = 0;
 
@@ -2189,7 +2188,7 @@ static uint32_t own_fail(cc *c, struct drrec *r, bool all)
 /* a recording that cannot publish any more (see own_fail): stopped at once, not at the region's end */
 static void rec_doomed(cc *c, uint32_t fail)
 {
-    struct drrec *r = c->dr;
+    drrec *r = c->dr;
     uint64_t tok = pp_token_count(c->p) - 1 - r->b;
 
     rec_stop(c);
@@ -2201,7 +2200,7 @@ static void rec_doomed(cc *c, uint32_t fail)
 
 static void rec_close(cc *c, uint64_t endpos)
 {
-    struct drrec *r = c->dr;
+    drrec *r = c->dr;
     uint64_t tok = endpos - r->b;
     uint32_t fail = r->fail;
     drent *e;
@@ -2589,7 +2588,7 @@ static void rec_close(cc *c, uint64_t endpos)
         xdup(&c->nodes[e->n0], (e->n1 - e->n0) * sizeof(node)));
     e->spans = static_cast<diag_span *>(
         xdup(&c->span[e->n0], (e->n1 - e->n0) * sizeof(diag_span)));
-    e->parens = static_cast<struct cc_node_parentheses *>(
+    e->parens = static_cast<cc_node_parentheses *>(
         xdup(&c->paren[e->n0], (e->n1 - e->n0) * sizeof(*c->paren)));
     e->lists = static_cast<uint32_t *>(
         xdup(&c->lists[e->l0], (e->l1 - e->l0) * sizeof(uint32_t)));
@@ -2858,7 +2857,7 @@ nopub:
 struct un {
     cc *c;
     const drent *e;
-    struct drrec *r;
+    drrec *r;
 };
 
 static uint32_t *ensure(uint32_t **a, uint32_t *cap, uint32_t n, bool zero)
@@ -2960,7 +2959,7 @@ static bool slot_set(un *u, int k, uint32_t p, uint32_t b)
 /* a W tag that CC_COMPLEX_BINARY's tag b was already found equal to (tk): pair the references of it, its fields and enumerators */
 static bool tag_known(un *u, const wtag *w, uint32_t b, bool *ok)
 {
-    struct drrec *r = u->r;
+    drrec *r = u->r;
     const tag *bt = &u->c->tags[b];
     const drent *e = u->e;
     fd f[24];
@@ -3276,7 +3275,7 @@ static bool unify_one(un *u, int k, uint32_t p)
 
 static bool validate(cc *c, const drent *e)
 {
-    struct drrec *r = c->dr;
+    drrec *r = c->dr;
     un u = {c, e, r};
 
     if (e->nsym_bi != r->nsym_bi || e->nty_bi != r->nty_bi ||
@@ -3333,7 +3332,7 @@ static bool validate(cc *c, const drent *e)
 
 static void apply(cc *c, const drent *e, uint32_t baseB)
 {
-    struct drrec *r = c->dr;
+    drrec *r = c->dr;
     trx x = {c,
              e,
              r,
@@ -3599,7 +3598,7 @@ static bool chk_rec(cc *c, trx *x, const char *what, uint32_t i, const void *a,
 
 static void drcheck(cc *c)
 {
-    struct drrec *r = c->dr;
+    drrec *r = c->dr;
     const drent *e = r->chk;
     trx x = {c,
              e,
@@ -3821,7 +3820,7 @@ static void drcheck(cc *c)
 /* at a file-scope declaration boundary, before the declaration cache: a recording whose region ends here */
 CC_PRIVATE void cc_replay_region_close(cc *c)
 {
-    struct drrec *r = c->dr;
+    drrec *r = c->dr;
     uint64_t pos, b;
     uint32_t n;
     const pp_hitreg *h;
@@ -3860,7 +3859,7 @@ CC_PRIVATE void cc_replay_region_close(cc *c)
 /* after the declaration cache: replay a region starting at tk[0], or record it; true if replayed */
 CC_PRIVATE bool cc_replay_boundary(cc *c)
 {
-    struct drrec *r = c->dr;
+    drrec *r = c->dr;
     uint64_t pos, b;
     const void *he;
     uint32_t base, span, pack;
@@ -4050,13 +4049,13 @@ CC_PRIVATE void cc_replay_region_begin(cc *c)
     c->dr_on = 0;
     if (!dr_mode || c->o->dump_layouts)
         return;
-    c->dr = static_cast<struct drrec *>(calloc(1, sizeof(struct drrec)));
+    c->dr = static_cast<drrec *>(calloc(1, sizeof(drrec)));
     c->dr->nsym_bi = c->nsym, c->dr->nty_bi = c->nty, c->dr->ntag_bi = c->ntag;
 }
 
 CC_PRIVATE void cc_replay_region_end(cc *c)
 {
-    struct drrec *r = c->dr;
+    drrec *r = c->dr;
 
     if (!r)
         return;

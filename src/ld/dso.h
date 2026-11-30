@@ -34,11 +34,11 @@ struct ld_dso_state {
 
 using ld_input_vector = VVEC(ld_input_argument);
 struct ld_context;
-VPRIV void ld_dso_add(struct ld_context *, const char *, const uint8_t *,
-                      size_t, bool);
-VPRIV const DsoSym *ld_dso_lookup(struct ld_context *, const char *);
+VPRIV void ld_dso_add(ld_context *, const char *, const uint8_t *, size_t,
+                      bool);
+VPRIV const DsoSym *ld_dso_lookup(ld_context *, const char *);
 VPRIV const char *ld_dso_vername(const Dso *, uint32_t);
-VPRIV void ld_input_expand(struct ld_context *, ld_input_vector *,
-                           ld_input_argument, int);
-VPRIV const char *ld_library_find(struct ld_context *, const char *);
+VPRIV void ld_input_expand(ld_context *, ld_input_vector *, ld_input_argument,
+                           int);
+VPRIV const char *ld_library_find(ld_context *, const char *);
 #endif

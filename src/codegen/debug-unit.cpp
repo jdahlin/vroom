@@ -130,8 +130,7 @@ struct debug_writer {
     uint32_t *type_labels,
         *typedef_labels;        /* by qualified type, by sym; 0: none yet */
     uint32_t *reference_labels; /* by qualified type, two per: & and && */
-    struct debug_member
-        *members; /* the member functions and static members defined
+    debug_member *members; /* the member functions and static members defined
                           here, declared in their classes */
     uint32_t member_count, member_capacity;
     debug_member *statics; /* the static locals here, by their function */

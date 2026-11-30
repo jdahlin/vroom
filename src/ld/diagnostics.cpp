@@ -15,7 +15,7 @@
 static pthread_mutex_t ld_diagnostics_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static __attribute__((format(printf, 3, 0))) void
-ld_diagnostic_print(struct ld_diagnostics *d, const char *kind, const char *fmt,
+ld_diagnostic_print(ld_diagnostics *d, const char *kind, const char *fmt,
                     va_list ap)
 {
     va_list aq;
@@ -44,8 +44,8 @@ ld_diagnostic_print(struct ld_diagnostics *d, const char *kind, const char *fmt,
 }
 
 /* kind "error" counts against the limit; past it nothing is printed */
-void ld_diagnostic_report(struct ld_diagnostics *d, const char *kind,
-                          const char *fmt, va_list ap)
+void ld_diagnostic_report(ld_diagnostics *d, const char *kind, const char *fmt,
+                          va_list ap)
 {
     if (!strcmp(kind, "error")) {
         int n = atomic_fetch_add(&d->error_count, 1);
@@ -62,7 +62,7 @@ void ld_diagnostic_report(struct ld_diagnostics *d, const char *kind,
     ld_diagnostic_print(d, kind, fmt, ap);
 }
 
-void ld_diagnostic_error(struct ld_diagnostics *d, const char *fmt, ...)
+void ld_diagnostic_error(ld_diagnostics *d, const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
@@ -70,7 +70,7 @@ void ld_diagnostic_error(struct ld_diagnostics *d, const char *fmt, ...)
     va_end(ap);
 }
 
-void ld_diagnostic_warning(struct ld_diagnostics *d, const char *fmt, ...)
+void ld_diagnostic_warning(ld_diagnostics *d, const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
@@ -78,7 +78,7 @@ void ld_diagnostic_warning(struct ld_diagnostics *d, const char *fmt, ...)
     va_end(ap);
 }
 
-VPRIV void ld_error_report(struct ld_context *ctx, const char *fmt, ...)
+VPRIV void ld_error_report(ld_context *ctx, const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
@@ -86,7 +86,7 @@ VPRIV void ld_error_report(struct ld_context *ctx, const char *fmt, ...)
     va_end(ap);
 }
 
-VPRIV void ld_warning_report(struct ld_context *ctx, const char *fmt, ...)
+VPRIV void ld_warning_report(ld_context *ctx, const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);

@@ -64,7 +64,7 @@ static void cc_statement_assignment_condition_warn(cc *c, uint32_t e)
 /* Large switches are checked with a sorted interval sweep, rather than a
  * quadratic scan at every label. Keep the small-switch diagnostic order. */
 struct cc_switch_case_order {
-    struct cc_switch_case v;
+    cc_switch_case v;
     uint32_t index;
 };
 
@@ -90,7 +90,7 @@ static void cc_statement_switch_duplicates_check(cc *c)
     a = static_cast<cc_switch_case_order *>(
         cc_heap_allocate(c, n * sizeof(*a)));
     for (uint32_t i = 0; i < n; i++) {
-        struct cc_switch_case v = c->cases[c->case_base + i];
+        cc_switch_case v = c->cases[c->case_base + i];
 
         if (v.lo <= v.hi)
             a[count++] = VCC_LITERAL(cc_switch_case_order, v, i);
@@ -703,7 +703,7 @@ static uint32_t cc_labeled_statement_head_parse(cc *c)
                 }
             if (c->ncase == c->capcase) {
                 c->capcase = c->capcase ? c->capcase * 2 : 64;
-                c->cases = static_cast<struct cc_switch_case *>(
+                c->cases = static_cast<cc_switch_case *>(
                     realloc(c->cases, c->capcase * sizeof(*c->cases)));
             }
             c->cases[c->ncase++] =

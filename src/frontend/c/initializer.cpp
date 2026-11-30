@@ -29,7 +29,7 @@ struct cc_initializer_list {
     uint64_t n;     /* fields, or array length (unknown: grows) */
     uint64_t max;   /* array: highest index initialized + 1 */
     uint32_t *slot; /* struct/union: value per field */
-    struct cc_initializer_list **sub; /* struct/union: sub-list per field */
+    cc_initializer_list **sub; /* struct/union: sub-list per field */
     cc_initializer_run
         *runs; /* array: in order, later runs override earlier ones */
     uint32_t nrun, caprun;
@@ -68,7 +68,7 @@ static cc_initializer_list *cc_initializer_list_new(cc *c,
         l->n = r->nfield;
         l->slot = static_cast<uint32_t *>(
             cc_heap_allocate(c, (r->nfield + 1) * sizeof(uint32_t)));
-        l->sub = static_cast<struct cc_initializer_list **>(cc_heap_allocate(
+        l->sub = static_cast<cc_initializer_list **>(cc_heap_allocate(
             c, (r->nfield + 1) * sizeof(cc_initializer_list *)));
         memset(l->slot, 0, (r->nfield + 1) * sizeof(uint32_t));
         memset(l->sub, 0, (r->nfield + 1) * sizeof(cc_initializer_list *));
@@ -96,7 +96,7 @@ cc_initializer_list_copy(cc *c, const cc_initializer_list *from)
     } else {
         s->slot = static_cast<uint32_t *>(
             cc_heap_allocate(c, (s->n + 1) * sizeof(uint32_t)));
-        s->sub = static_cast<struct cc_initializer_list **>(
+        s->sub = static_cast<cc_initializer_list **>(
             cc_heap_allocate(c, (s->n + 1) * sizeof(cc_initializer_list *)));
         memcpy(s->slot, from->slot, (s->n + 1) * sizeof(uint32_t));
         memcpy(s->sub, from->sub, (s->n + 1) * sizeof(cc_initializer_list *));

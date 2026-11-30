@@ -83,7 +83,7 @@ VPRIV int x64_i_jump(as_context *a, char *mn, XOp *o, int nops)
 }
 
 static int x64_condition_encode(as_context *a, int cc, int size, XOp *o,
-                                enum X64ConditionOp op)
+                                X64ConditionOp op)
 {
     uint8_t opcode[2] = {
         0x0f, static_cast<uint8_t>((op == X64O_SETCC ? 0x90 : 0x40) + cc)};
@@ -343,7 +343,7 @@ VPRIV int x64_scalar_sized(as_context *a, const char *mn, XOp *o, int nops)
             return X64_NEXT;
 
     const char *suffix;
-    enum X64Op op;
+    X64Op op;
     switch (*mn) {
     case 'm':
         if (mn[1] != 'o' || mn[2] != 'v')
@@ -652,8 +652,7 @@ VPRIV int x64_i_movx(as_context *a, char *mn, XOp *o, int nops)
 /* Scalar ModRM instructions from compiler records have a known width and
  * register class. Write their numeric operands straight to the fragment.
  * Symbolic displacements and immediates still use the relocation encoder. */
-static bool x64_numeric_modrm(as_context *a, enum X64Op op, int size,
-                              const XOp *o)
+static bool x64_numeric_modrm(as_context *a, X64Op op, int size, const XOp *o)
 {
     if (o[0].kind == XK_IMM || a->x64_lock_prefix)
         return false;
@@ -734,7 +733,7 @@ static bool x64_numeric_modrm(as_context *a, enum X64Op op, int size,
 
 /* Restricted to the compiler's well-formed integer operands. Other forms
  * continue through as_x64_insn and its full mnemonic/operand dispatch. */
-int as_x64_op(as_context *a, enum X64Op op, int size, XOp *o)
+int as_x64_op(as_context *a, X64Op op, int size, XOp *o)
 {
     if (a->dwarf_row_is_pending)
         as_dwarf_row_emit(a);
@@ -796,8 +795,8 @@ int as_x64_direct_branch(as_context *a, int condition, uint32_t symbol, int mod)
     return x64_branch(a, condition, as_symbol_value(a, symbol, 0), mod);
 }
 
-int as_x64_condition(as_context *a, enum X64ConditionOp op, int condition,
-                     int size, XOp *operands)
+int as_x64_condition(as_context *a, X64ConditionOp op, int condition, int size,
+                     XOp *operands)
 {
     if (a->dwarf_row_is_pending)
         as_dwarf_row_emit(a);
@@ -817,7 +816,7 @@ enum X64BmiForm {
 
 struct X64Bmi {
     const char *name;
-    enum X64BmiForm form;
+    X64BmiForm form;
     uint8_t map, prefix, opcode, digit;
 };
 

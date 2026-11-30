@@ -6,7 +6,7 @@
 
 /* ---------------- symbol table ---------------- */
 
-static void ld_global_symbol_record_store(struct ld_context *ctx, elf_symbol *d,
+static void ld_global_symbol_record_store(ld_context *ctx, elf_symbol *d,
                                           uint64_t stroff, uint32_t g,
                                           bool local)
 {
@@ -43,7 +43,7 @@ static void ld_global_symbol_record_store(struct ld_context *ctx, elf_symbol *d,
 
 static void ld_local_symbols_write(void *arg, size_t i)
 {
-    struct ld_context *ctx = static_cast<struct ld_context *>(arg);
+    ld_context *ctx = static_cast<ld_context *>(arg);
     ld_object *o = ctx->inputs.objects.v[i];
     if (!o->file_bytes || !o->kept_local_count)
         return;
@@ -78,7 +78,7 @@ static void ld_local_symbols_write(void *arg, size_t i)
 
 static void ld_global_symbols_write(void *arg, size_t c)
 {
-    struct ld_context *ctx = static_cast<struct ld_context *>(arg);
+    ld_context *ctx = static_cast<ld_context *>(arg);
     uint32_t b = static_cast<uint32_t>(c * 4096),
              e = b + 4096 < ctx->symbol_table.global_count
                      ? b + 4096
@@ -93,15 +93,14 @@ static void ld_global_symbols_write(void *arg, size_t c)
             ctx->symbol_table.globals[i].is_local);
 }
 
-VPRIV bool ld_global_symbol_is_in_symbol_table(struct ld_context *ctx,
-                                               uint32_t g)
+VPRIV bool ld_global_symbol_is_in_symbol_table(ld_context *ctx, uint32_t g)
 {
     ld_global_symbol *s = &ctx->symbols.globals[g];
     /* isUsedInRegularObj: referenced by an object or the script */
     return s->state != LD_SYMBOL_STATE_UNDEFINED ||
            ld_key_load(&s->first_occurrence) != UINT64_MAX;
 }
-VPRIV bool ld_global_symbol_is_local(struct ld_context *ctx, uint32_t g)
+VPRIV bool ld_global_symbol_is_local(ld_context *ctx, uint32_t g)
 {
     ld_global_symbol *s = &ctx->symbols.globals[g];
     if (s->version == 0 && s->state != LD_SYMBOL_STATE_UNDEFINED &&
@@ -118,7 +117,7 @@ VPRIV bool ld_global_symbol_is_local(struct ld_context *ctx, uint32_t g)
  * table insertion order.  Strings are appended in the order symbols were
  * added: file locals, all globals, thunk symbols.
  */
-VPRIV void ld_symbol_table_build(struct ld_context *ctx)
+VPRIV void ld_symbol_table_build(ld_context *ctx)
 {
     ld_parallel_for(ctx->inputs.objects.n, ld_local_symbols_count, ctx);
     /* per-file hidden counts */
@@ -221,7 +220,7 @@ VPRIV void ld_symbol_table_build(struct ld_context *ctx)
 }
 
 /* .symtab and .strtab are written in place in the output image */
-VPRIV void ld_symbol_table_fill(struct ld_context *ctx)
+VPRIV void ld_symbol_table_fill(ld_context *ctx)
 {
     ctx->symbol_table.symtab =
         ctx->output.image +

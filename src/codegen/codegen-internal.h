@@ -475,7 +475,7 @@ struct
     codegen_value constant;
     int cleanup_base; /* cleanup stack depth at entry */
     int loop_depth;   /* loop stack depth at entry */
-    struct codegen_function_instance *outer;
+    codegen_function_instance *outer;
 };
 
 #define CODEGEN_TEMPORARY_COUNT 17
@@ -573,7 +573,7 @@ struct codegen_context {
         current_location; /* innermost statement being generated (diagnostics) */
     uint32_t reuse_from,
         reuse_to; /* temporary substitution within one pure expression */
-    struct codegen_debug_row *debug_rows; /* -g: a row at record k */
+    codegen_debug_row *debug_rows; /* -g: a row at record k */
     uint32_t debug_row_count, debug_row_capacity;
     codegen_debug_local *debug_locals; /* -g -O0: the function's so far */
     uint32_t debug_local_count, debug_local_capacity;
@@ -587,7 +587,7 @@ struct codegen_context {
     tbuf raw;  /* inline asm text */
     tbuf out;  /* this thread's output text */
     tbuf data; /* scratch: data object bytes */
-    struct codegen_data_relocation
+    codegen_data_relocation
         *relocations; /* sub: ref subtracted (0: none); sz 4 or 8 (0: 8) */
     uint32_t relocation_count;
     uint64_t relocation_end; /* end of the highest relocated word */
@@ -686,7 +686,7 @@ struct codegen_context {
     uint32_t case_count;
     uint32_t *jump_table_labels, jump_table_label_count,
         jump_table_label_capacity; /* jump tables of the function: case labels, table after table */
-    struct codegen_jump_table
+    codegen_jump_table
         *jump_tables; /* table label, first entry in jtl, entries */
     uint32_t jump_table_count, jump_table_capacity;
     uint32_t *round_log; /* this round's item logs: (RL_*, value) pairs */

@@ -157,11 +157,11 @@ CC_PRIVATE int cc_count_leading_zeros_128(u128 x, unsigned bits)
    Emit workers evaluate the same immutable cc concurrently: keep each recursion
    path thread-local, and distinguish symbols from different translation units. */
 struct cc_constant_eval_guard {
-    struct cc_constant_eval_guard *prev;
+    cc_constant_eval_guard *prev;
     uint32_t sym;
     cc *owner;
 };
-static _Thread_local struct cc_constant_eval_guard *cc_constant_eval_path;
+static _Thread_local cc_constant_eval_guard *cc_constant_eval_path;
 
 /* Aggregate copies keep a reference to the source object in the AST. Follow
    only certified constant objects, with the same cycle guard as evaluation. */
@@ -183,11 +183,10 @@ static bool cc_constexpr_unwrap(cc *c, uint32_t n, uint32_t *out, bool *ice)
         if (!(s->flags & AST_SYMBOL_FLAG_CONSTEXPR) || !s->body ||
             (s->flags & AST_SYMBOL_FLAG_INVALID))
             return false;
-        for (struct cc_constant_eval_guard *p = cc_constant_eval_path; p;
-             p = p->prev)
+        for (cc_constant_eval_guard *p = cc_constant_eval_path; p; p = p->prev)
             if (p->owner == c && p->sym == x->a)
                 return false;
-        struct cc_constant_eval_guard frame = {cc_constant_eval_path, x->a, c};
+        cc_constant_eval_guard frame = {cc_constant_eval_path, x->a, c};
 
         cc_constant_eval_path = &frame;
         bool ok = cc_constexpr_unwrap(c, s->body, out, ice);
@@ -382,11 +381,11 @@ static bool cc_constexpr_value(cc *c, uint32_t n, cc_value *v)
         root = AST_NODE(root)->a;
     uint32_t sym =
         AST_NODE(root)->op == AST_NODE_VARIABLE ? AST_NODE(root)->a : 0;
-    for (struct cc_constant_eval_guard *p = cc_constant_eval_path; sym && p;
+    for (cc_constant_eval_guard *p = cc_constant_eval_path; sym && p;
          p = p->prev)
         if (p->owner == c && p->sym == sym)
             return false;
-    struct cc_constant_eval_guard frame = {cc_constant_eval_path, sym, c};
+    cc_constant_eval_guard frame = {cc_constant_eval_path, sym, c};
 
     cc_constant_eval_path = &frame;
     bool ok = cc_constexpr_subobject(c, n, &obj, &ice, true) && obj.init != n;
@@ -445,11 +444,10 @@ CC_PRIVATE bool cc_constexpr_initializer_is_ok(cc *c, uint32_t n)
         return true;
     }
     case AST_NODE_VARIABLE: {
-        for (struct cc_constant_eval_guard *p = cc_constant_eval_path; p;
-             p = p->prev)
+        for (cc_constant_eval_guard *p = cc_constant_eval_path; p; p = p->prev)
             if (p->owner == c && p->sym == x->a)
                 return false;
-        struct cc_constant_eval_guard frame = {cc_constant_eval_path, x->a, c};
+        cc_constant_eval_guard frame = {cc_constant_eval_path, x->a, c};
 
         cc_constant_eval_path = &frame;
         bool ok = cc_constexpr_subobject(c, n, &obj, &ice, false) &&
@@ -818,12 +816,11 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
             (cc_type_is_integer(c, s->ty) ||
              (s->flags & AST_SYMBOL_FLAG_CONSTEXPR)) &&
             s->body && !(s->flags & AST_SYMBOL_FLAG_INVALID)) {
-            for (struct cc_constant_eval_guard *p = cc_constant_eval_path; p;
+            for (cc_constant_eval_guard *p = cc_constant_eval_path; p;
                  p = p->prev)
                 if (p->owner == c && p->sym == x->a)
                     return false;
-            struct cc_constant_eval_guard frame = {cc_constant_eval_path, x->a,
-                                                   c};
+            cc_constant_eval_guard frame = {cc_constant_eval_path, x->a, c};
 
             cc_constant_eval_path = &frame;
             bool ok =

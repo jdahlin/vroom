@@ -6,8 +6,7 @@
 
 /* ---------------- loading ---------------- */
 
-VPRIV uint8_t *ld_file_map(struct ld_context *ctx, const char *path,
-                           size_t *size)
+VPRIV uint8_t *ld_file_map(ld_context *ctx, const char *path, size_t *size)
 {
     VAUTOCLOSE int fd = openat(ctx->options.directory_fd, path, O_RDONLY);
     if (fd < 0) {
@@ -27,8 +26,8 @@ VPRIV uint8_t *ld_file_map(struct ld_context *ctx, const char *path,
 
 /* the members of the archive at path into the pending list: by path for a thin archive, else as
    "path(member)" with their bytes in the mapping */
-VPRIV void ld_archive_add(struct ld_context *ctx, const char *path,
-                          const uint8_t *b, size_t n)
+VPRIV void ld_archive_add(ld_context *ctx, const char *path, const uint8_t *b,
+                          size_t n)
 {
     varchive_cursor cursor;
     varchive_cursor_init(&cursor, b, n);

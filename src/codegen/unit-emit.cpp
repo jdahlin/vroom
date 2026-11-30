@@ -32,7 +32,7 @@ VPRIV void *codegen_memory_reserve(size_t n)
 
 VPRIV double codegen_clock_seconds(void)
 {
-    struct timespec ts;
+    timespec ts;
 
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return ts.tv_sec + ts.tv_nsec * 1e-9;
@@ -135,7 +135,7 @@ static void codegen_context_init(codegen_context *e, codegen_unit *E,
     vtext_region_init(&e->out, &r[2], static_cast<size_t>(1) << 32, "emit.out");
     vtext_region_init(&e->data, &r[3], static_cast<size_t>(1) << 28,
                       "emit.data");
-    e->relocations = static_cast<struct codegen_data_relocation *>(
+    e->relocations = static_cast<codegen_data_relocation *>(
         vjob_region_acquire(&r[4], static_cast<size_t>(1) << 26, "emit.rel"));
     e->bindings = static_cast<codegen_binding *>(vjob_region_acquire(
         &r[5], static_cast<size_t>(c->nsym) * sizeof(codegen_binding) + 4096,
@@ -184,15 +184,13 @@ static void codegen_context_init(codegen_context *e, codegen_unit *E,
     /* exceptions (arm64): call sites (at most one per two labels) and cleanup nodes (at most one
        per declaration of a cleanup variable: by node, as reached, so nsym) */
     e->eh_node_capacity = c->nsym + 64;
-    e->eh_sites = static_cast<struct codegen_eh_site *>(
-        vjob_region_acquire(&r[16],
-                            static_cast<size_t>(e->label_capacity / 2) *
-                                    sizeof(struct codegen_eh_site) +
-                                static_cast<size_t>(e->eh_node_capacity) *
-                                    sizeof(struct codegen_eh_node),
-                            "emit.eh"));
-    e->eh_nodes = reinterpret_cast<struct codegen_eh_node *>(
-        e->eh_sites + e->label_capacity / 2);
+    e->eh_sites = static_cast<codegen_eh_site *>(vjob_region_acquire(
+        &r[16],
+        static_cast<size_t>(e->label_capacity / 2) * sizeof(codegen_eh_site) +
+            static_cast<size_t>(e->eh_node_capacity) * sizeof(codegen_eh_node),
+        "emit.eh"));
+    e->eh_nodes = reinterpret_cast<codegen_eh_node *>(e->eh_sites +
+                                                      e->label_capacity / 2);
 }
 
 /* (after the stitch: the chunks point into e->out) */
@@ -788,8 +786,8 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
     }
     {
         tbuf tail;
-        struct iovec *iov = static_cast<struct iovec *>(malloc(
-            (static_cast<size_t>(E.chunk_count) + 2) * sizeof(struct iovec)));
+        iovec *iov = static_cast<iovec *>(
+            malloc((static_cast<size_t>(E.chunk_count) + 2) * sizeof(iovec)));
         int k = 0;
 
         vtext_region_init(&tail, &er[13], static_cast<size_t>(1) << 26,

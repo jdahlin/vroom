@@ -24,7 +24,7 @@
 #include "lowering-internal.h"
 #include "common/span.h"
 
-_Thread_local struct a64_vir_thread_state a64_vir_thread_state_instance;
+_Thread_local a64_vir_thread_state a64_vir_thread_state_instance;
 
 /* The callbacks of the shared driver (codegen/vir/lowering-driver.h) */
 

@@ -50,7 +50,7 @@ VPRIV void ld_atomic_u8_min(_Atomic uint8_t *p, uint8_t v)
  * ~1 MB instead of a sparse 100-byte-per-slot table.  Ids depend on thread
  * timing; nothing orders by them.
  */
-VPRIV uint32_t ld_global_name_intern(struct ld_context *ctx, const char *name)
+VPRIV uint32_t ld_global_name_intern(ld_context *ctx, const char *name)
 {
     size_t n = strlen(name);
     uint32_t h = ld_name_hash(name, n);
@@ -84,7 +84,7 @@ VPRIV uint32_t ld_global_name_intern(struct ld_context *ctx, const char *name)
         }
     }
 }
-VPRIV uint32_t ld_global_name_find(struct ld_context *ctx, const char *name)
+VPRIV uint32_t ld_global_name_find(ld_context *ctx, const char *name)
 {
     size_t n = strlen(name);
     uint32_t h = ld_name_hash(name, n);

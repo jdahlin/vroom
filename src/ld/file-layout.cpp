@@ -23,7 +23,7 @@ VPRIV uint32_t ld_output_section_segment_flags(ld_output_section *os)
     return f;
 }
 
-VPRIV void ld_segment_section_add(struct ld_context *ctx, int ph, uint32_t oi)
+VPRIV void ld_segment_section_add(ld_context *ctx, int ph, uint32_t oi)
 {
     ld_segment_sections *p = &ctx->layout.program_header_sections.v[ph];
     if (p->first_output_section < 0)
@@ -35,8 +35,7 @@ VPRIV void ld_segment_section_add(struct ld_context *ctx, int ph, uint32_t oi)
     if (ctx->layout.program_headers.v[ph].p_type == PT_LOAD)
         os->load_segment = ph;
 }
-VPRIV int ld_segment_create(struct ld_context *ctx, uint32_t type,
-                            uint32_t flags)
+VPRIV int ld_segment_create(ld_context *ctx, uint32_t type, uint32_t flags)
 {
     elf_program_header p = {
         .p_type = type,
@@ -50,7 +49,7 @@ VPRIV int ld_segment_create(struct ld_context *ctx, uint32_t type,
     return static_cast<int>(ctx->layout.program_headers.n - 1);
 }
 
-VPRIV void ld_file_offsets_assign(struct ld_context *ctx)
+VPRIV void ld_file_offsets_assign(ld_context *ctx)
 {
     uint64_t off = sizeof(elf_file_header) +
                    static_cast<uint64_t>(ctx->layout.program_headers.n) *

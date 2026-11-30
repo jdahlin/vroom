@@ -75,9 +75,9 @@ struct driver_snapshot {
 struct driver_snapshot_node {
     const void *element;
     unsigned counter;
-    struct driver_snapshot_node *_Atomic children;
-    struct driver_snapshot_node *sibling;
-    struct driver_snapshot_node *parent;
+    driver_snapshot_node *_Atomic children;
+    driver_snapshot_node *sibling;
+    driver_snapshot_node *parent;
     _Atomic uint32_t visits;
     driver_snapshot *_Atomic snapshot;
 };
@@ -85,7 +85,7 @@ struct driver_snapshot_node {
 static struct driver_snapshot_root {
     uint64_t signature;
     driver_snapshot_node node;
-    struct driver_snapshot_root *next;
+    driver_snapshot_root *next;
 } *_Atomic driver_snapshot_roots;
 
 static _Atomic uint64_t driver_snapshot_memory_used,
@@ -527,14 +527,14 @@ static uint64_t driver_snapshot_options_signature(const cc_options *o)
 
 static driver_snapshot_node *driver_snapshot_root_get(uint64_t sig)
 {
-    struct driver_snapshot_root *r, *h;
+    driver_snapshot_root *r, *h;
 
     for (;;) {
         h = atomic_load_explicit(&driver_snapshot_roots, memory_order_acquire);
         for (r = h; r; r = r->next)
             if (r->signature == sig)
                 return &r->node;
-        r = static_cast<struct driver_snapshot_root *>(calloc(1, sizeof(*r)));
+        r = static_cast<driver_snapshot_root *>(calloc(1, sizeof(*r)));
         r->signature = sig;
         r->next = h;
         if (atomic_compare_exchange_strong_explicit(&driver_snapshot_roots, &h,
@@ -592,8 +592,8 @@ void driver_declaration_cache_begin(cc *c)
     c->dc = nullptr;
     if (driver_snapshot_disabled)
         return;
-    c->dc = static_cast<struct driver_declaration_cache_state *>(
-        calloc(1, sizeof(struct driver_declaration_cache_state)));
+    c->dc = static_cast<driver_declaration_cache_state *>(
+        calloc(1, sizeof(driver_declaration_cache_state)));
     c->dc->node =
         driver_snapshot_root_get(driver_snapshot_options_signature(c->o));
 }
@@ -610,7 +610,7 @@ void driver_declaration_cache_end(cc *c)
 
 void driver_declaration_cache_materialize(cc *c)
 {
-    struct driver_declaration_cache_state *d = c->dc;
+    driver_declaration_cache_state *d = c->dc;
     const driver_snapshot *s =
         atomic_load_explicit(&d->target->snapshot, memory_order_acquire);
 
@@ -636,7 +636,7 @@ void driver_declaration_cache_kill(cc *c)
 
 void driver_declaration_cache_boundary_slow(cc *c)
 {
-    struct driver_declaration_cache_state *d = c->dc;
+    driver_declaration_cache_state *d = c->dc;
 
     for (;;) {
         uint32_t n;

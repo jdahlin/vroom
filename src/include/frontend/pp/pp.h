@@ -217,8 +217,8 @@ struct diag_sink {
     int dedup;
     unsigned ndup; /* left out in this TU */
     int nojson; /* set by record(): the rest of the TU's records without JSON */
-    bool (*seen)(struct diag_sink *, uint64_t key);
-    void (*record)(struct diag_sink *, const diag_sink_record *);
+    bool (*seen)(diag_sink *, uint64_t key);
+    void (*record)(diag_sink *, const diag_sink_record *);
 };
 
 struct diag_span {

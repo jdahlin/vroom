@@ -57,7 +57,7 @@ driver_searchpath_environment_split(const char *v, const char **all, int n,
 
 /* each list holds at most argc entries, all of them plus the defaults: one
    per-thread allocation, grown to the longest command line seen */
-VPRIV void driver_searchpath_alloc(struct driver_job *job, int argc,
+VPRIV void driver_searchpath_alloc(driver_job *job, int argc,
                                    const driver_environment *env)
 {
     static _Thread_local const char **dirv;
@@ -80,7 +80,7 @@ VPRIV void driver_searchpath_alloc(struct driver_job *job, int argc,
     job->search_directories = dirv + 4 * per;
 }
 
-VPRIV void driver_searchpath_build(struct driver_job *job,
+VPRIV void driver_searchpath_build(driver_job *job,
                                    const driver_environment *env)
 {
     size_t nsys, nfwdirs;

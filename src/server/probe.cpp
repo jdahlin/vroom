@@ -150,7 +150,7 @@ VPRIV int vccd_fd_read_all(int fd, char **buf, size_t *len)
 VPRIV int vccd_probe_stdin_compile(const struct vccd_request *r,
                                    const char *src, size_t n)
 {
-    struct vccd_request r2 = *r;
+    vccd_request r2 = *r;
     driver_environment e = {.cwd = r->cwd,
                             .outfd = r->fds[1],
                             .errfd = r->fds[2],

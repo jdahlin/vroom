@@ -1534,7 +1534,7 @@ static int ar_regular_archive_operate(ar_request *q, const vfile_mapping *d,
 
 /* ---------------- operations ---------------- */
 
-static void ar_response_free(struct vresponse_memory ***keep)
+static void ar_response_free(vresponse_memory ***keep)
 {
     vresponse_files_free(**keep);
 }
@@ -1558,8 +1558,8 @@ int ar_run(const char *cwd, int argc, char **argv, int outfd, int errfd)
     ar_kind kind = AR_KIND_GNU;
 
     /* ar rcs lib.a @lib.a.rsp (GN's archives): the file's words, as llvm-ar reads them */
-    struct vresponse_memory *rsp = nullptr;
-    VCLEANUP(ar_response_free) struct vresponse_memory **rsp_keep = &rsp;
+    vresponse_memory *rsp = nullptr;
+    VCLEANUP(ar_response_free) vresponse_memory **rsp_keep = &rsp;
     {
         int dfd = open(cwd ? cwd : ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
 

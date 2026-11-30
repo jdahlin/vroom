@@ -16,7 +16,7 @@
    (port/reserve.h's ranges make hundreds of them) */
 static uintptr_t vstack_main_low(void)
 {
-    struct rlimit rl;
+    rlimit rl;
     if (getrlimit(RLIMIT_STACK, &rl) || rl.rlim_cur == RLIM_INFINITY)
         return 0;
     int fd = open("/proc/self/maps", O_RDONLY | O_CLOEXEC);

@@ -16,8 +16,7 @@
  * stale).  Byte identity with lld is not a goal here; modpost's view is.
  */
 
-static uint32_t ld_relocatable_section_find(struct ld_context *ctx,
-                                            const char *name)
+static uint32_t ld_relocatable_section_find(ld_context *ctx, const char *name)
 {
     uint32_t h = ld_name_hash(name, strlen(name));
     uint32_t j = h & ctx->relocatable.section_map_mask;
@@ -35,8 +34,7 @@ static uint32_t ld_relocatable_section_find(struct ld_context *ctx,
 }
 
 /* an output section of its own (groups and their members, as lld -r) */
-static uint32_t ld_relocatable_section_create(struct ld_context *ctx,
-                                              const char *name)
+static uint32_t ld_relocatable_section_create(ld_context *ctx, const char *name)
 {
     ld_relocatable_section r = {
         .name = name, .hash = ld_name_hash(name, strlen(name)), .alignment = 1};
@@ -46,7 +44,7 @@ static uint32_t ld_relocatable_section_create(struct ld_context *ctx,
 
 static void ld_relocatable_locals_count(void *arg, size_t i)
 {
-    struct ld_context *ctx = static_cast<struct ld_context *>(arg);
+    ld_context *ctx = static_cast<ld_context *>(arg);
     ld_object *o = ctx->inputs.objects.v[i];
     uint32_t n = 0;
     uint64_t str = 0;
@@ -69,7 +67,7 @@ static void ld_relocatable_locals_count(void *arg, size_t i)
 
 static void ld_relocatable_locals_write(void *arg, size_t i)
 {
-    struct ld_context *ctx = static_cast<struct ld_context *>(arg);
+    ld_context *ctx = static_cast<ld_context *>(arg);
     ld_object *o = ctx->inputs.objects.v[i];
     if (!o->file_bytes)
         return;
@@ -117,7 +115,7 @@ static void ld_relocatable_locals_write(void *arg, size_t i)
 
 static void ld_relocatable_globals_write(void *arg, size_t c)
 {
-    struct ld_context *ctx = static_cast<struct ld_context *>(arg);
+    ld_context *ctx = static_cast<ld_context *>(arg);
     uint32_t b = static_cast<uint32_t>(c * 4096),
              e = b + 4096 < ctx->symbols.order.n ? b + 4096
                                                  : ctx->symbols.order.n;
@@ -161,7 +159,7 @@ static void ld_relocatable_globals_write(void *arg, size_t c)
 
 static void ld_relocatable_input_section_write(void *arg, size_t j)
 {
-    struct ld_context *ctx = static_cast<struct ld_context *>(arg);
+    ld_context *ctx = static_cast<ld_context *>(arg);
     uint32_t si = ctx->output.write_jobs.v[j];
     ld_input_section *is = &ctx->inputs.sections.v[si];
     ld_relocatable_section *r =
@@ -209,7 +207,7 @@ static void ld_relocatable_input_section_write(void *arg, size_t j)
     }
 }
 
-VPRIV int ld_relocatable_link(struct ld_context *ctx)
+VPRIV int ld_relocatable_link(ld_context *ctx)
 {
     /* global order and final binding */
     ld_global_order_build(ctx);

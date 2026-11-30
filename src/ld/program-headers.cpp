@@ -6,7 +6,7 @@
 /* ---------------- phdrs (lld createPhdrs) ---------------- */
 
 /* lld isRelroSection */
-VPRIV bool ld_output_section_is_relro(struct ld_context *ctx, uint32_t oi)
+VPRIV bool ld_output_section_is_relro(ld_context *ctx, uint32_t oi)
 {
     const ld_output_section *os = &ctx->script.sections.v[oi];
     const char *n = os->name;
@@ -28,7 +28,7 @@ VPRIV bool ld_output_section_is_relro(struct ld_context *ctx, uint32_t oi)
            !strcmp(n, ".init_array") || !strcmp(n, ".preinit_array");
 }
 
-VPRIV void ld_program_headers_create(struct ld_context *ctx)
+VPRIV void ld_program_headers_create(ld_context *ctx)
 {
     ctx->layout.program_headers.n = ctx->layout.program_header_sections.n = 0;
     ld_segment_create(ctx, PT_PHDR, PF_R);
@@ -163,7 +163,7 @@ VPRIV void ld_program_headers_create(struct ld_context *ctx)
 }
 
 /* allocateHeaders() + removeEmptyPTLoad() */
-VPRIV void ld_program_headers_finish(struct ld_context *ctx)
+VPRIV void ld_program_headers_finish(ld_context *ctx)
 {
     uint64_t min = UINT64_MAX;
     for (auto output_section : ctx->layout.output_sections) {

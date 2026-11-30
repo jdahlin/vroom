@@ -454,7 +454,7 @@ VPRIV int x64_function_commit(codegen_commit_context *R, const char *p,
         if (count >= 2 && dst >= 0)
             x64_encode_register(&o[1], dst, dst_size);
         if (op >= 0) {
-            if (as_x64_op(R->assembler, static_cast<enum X64Op>(op),
+            if (as_x64_op(R->assembler, static_cast<X64Op>(op),
                           sz ? sz : o[1].size, o))
                 return -1;
         } else if (x64_encode_instruction(R, mn, sz, o, count))

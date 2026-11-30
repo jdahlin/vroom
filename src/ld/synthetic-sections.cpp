@@ -2,7 +2,7 @@
 
 #include "ld-internal.h"
 
-VPRIV void ld_synthetic_sections_add(struct ld_context *ctx)
+VPRIV void ld_synthetic_sections_add(ld_context *ctx)
 {
     /* lld appends synthetic input sections after all files, in this order */
     ctx->output.comment_section =

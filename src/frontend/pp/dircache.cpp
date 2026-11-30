@@ -37,7 +37,7 @@ enum {
 };
 
 struct pp_directory_node {
-    struct pp_directory_node
+    pp_directory_node
         *next; /* the bucket's chain (see lex.c's lex_cache_entry_get) */
     uint32_t hash, path_length;
     _Atomic int state;

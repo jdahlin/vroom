@@ -44,7 +44,7 @@ struct vir_context {
     uint32_t *extra_words, *scratch, *auxiliary;
     vir_location *locations[2];
     int block_current, location_current;
-    struct vir_cent *ctab;
+    vir_cent *ctab;
     uint32_t gen, ncon; /* the current generation; constants in the table */
     bool fail;
     uint32_t cfg_mark,

@@ -210,7 +210,7 @@ struct vir_allocator {
         spill_count, successor_count;
     uint32_t current_loop, move_base;
     uint64_t used_callee[2], parallel_avoid[2];
-    struct actx *arrays;
+    actx *arrays;
     uint64_t register_mask
         [2]; /* registers regval may name: allocatable, and every fixed one seen */
     bool linear, failed;

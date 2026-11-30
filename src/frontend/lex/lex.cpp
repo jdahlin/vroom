@@ -1944,7 +1944,7 @@ enum {
 
 struct lex_cache_entry {
     lex_file f;
-    struct lex_cache_entry
+    lex_cache_entry
         *next; /* the bucket's chain, newest first; set before publication */
     uint32_t hash, len;
     _Atomic int state;
@@ -2072,7 +2072,7 @@ static bool lex_cache_entry_claim(lex_cache_entry *e, int from, int to)
 
 static uint64_t lex_now_nanoseconds(void)
 {
-    struct timespec t;
+    timespec t;
 
     clock_gettime(CLOCK_REALTIME, &t);
     return static_cast<uint64_t>(t.tv_sec) * 1000000000u +

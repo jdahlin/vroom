@@ -155,7 +155,7 @@ VPRIV int as_directive_file(as_context *a, const char *p, const char *e)
         uint32_t nc = a->dwarf_file_capacity ? a->dwarf_file_capacity : 16;
         while (nc <= n)
             nc *= 2;
-        struct as_dwarf_file *t = static_cast<struct as_dwarf_file *>(
+        as_dwarf_file *t = static_cast<as_dwarf_file *>(
             as_region_alloc(&a->definitions, sizeof *t * nc));
         memset(t, 0, sizeof *t * nc);
         if (a->dwarf_file_count)
@@ -165,7 +165,7 @@ VPRIV int as_directive_file(as_context *a, const char *p, const char *e)
     }
     if (n >= a->dwarf_file_count)
         a->dwarf_file_count = static_cast<uint32_t>(n) + 1;
-    struct as_dwarf_file *f = &a->dwarf_files[n];
+    as_dwarf_file *f = &a->dwarf_files[n];
     int split = 0;
     /* below version 5 with -g (cc1as -debug-info-kind): MC's line table knows the compilation
 	   directory, and a file in it is named without it, then split */
@@ -234,7 +234,7 @@ VPRIV int as_directive_loc(as_context *a, const char *p, const char *e)
         return -1;
     if (a->dwarf_row_is_pending)
         as_dwarf_row_emit(a);
-    struct as_dwarf_row *l = &a->dwarf_row_pending;
+    as_dwarf_row *l = &a->dwarf_row_pending;
     l->file = static_cast<uint32_t>(fi);
     l->line = static_cast<uint32_t>(ln);
     l->column = static_cast<uint32_t>(col);
@@ -284,11 +284,11 @@ VPRIV int as_directive_loc(as_context *a, const char *p, const char *e)
 }
 
 /* the pending .loc becomes a row at the current position */
-static struct as_dwarf_row *as_dwarf_row_new(as_context *a)
+static as_dwarf_row *as_dwarf_row_new(as_context *a)
 {
     if (a->dwarf_row_count == a->dwarf_row_capacity) {
         uint32_t nc = a->dwarf_row_capacity ? a->dwarf_row_capacity * 2 : 256;
-        struct as_dwarf_row *t = static_cast<struct as_dwarf_row *>(
+        as_dwarf_row *t = static_cast<as_dwarf_row *>(
             as_region_alloc(&a->definitions, sizeof *t * nc));
         if (a->dwarf_row_count)
             memcpy(t, a->dwarf_rows, sizeof *t * a->dwarf_row_count);
@@ -301,7 +301,7 @@ static struct as_dwarf_row *as_dwarf_row_new(as_context *a)
 VPRIV void as_dwarf_row_emit(as_context *a)
 {
     a->dwarf_row_is_pending = 0;
-    struct as_dwarf_row *l = as_dwarf_row_new(a);
+    as_dwarf_row *l = as_dwarf_row_new(a);
     *l = a->dwarf_row_pending;
     l->fragment = a->fragment_current;
     l->offset = elf_frag(a->object, a->fragment_current)->size;
@@ -479,7 +479,7 @@ VPRIV void as_dwarf_line_finish(as_context *a)
         }
         b.p[b.n++] = 0;
         for (uint32_t i = 1; i < a->dwarf_file_count; i++) {
-            struct as_dwarf_file *f = &a->dwarf_files[i];
+            as_dwarf_file *f = &a->dwarf_files[i];
             memcpy(b.p + b.n, f->name.text, f->name.length);
             b.n += f->name.length;
             b.p[b.n++] = 0;
@@ -513,7 +513,7 @@ VPRIV void as_dwarf_line_finish(as_context *a)
     }
     as_leb128_unsigned_append(&b, a->dwarf_file_count);
     for (auto &dwarf_file : vspan(a->dwarf_files, a->dwarf_file_count)) {
-        struct as_dwarf_file *f = &dwarf_file;
+        as_dwarf_file *f = &dwarf_file;
         sfix[2 * nsfix] = static_cast<uint32_t>(b.n);
         sfix[2 * nsfix + 1] = as_dwarf_string_add(o, ls, f->name);
         nsfix++;
@@ -544,7 +544,7 @@ program:;
         uint64_t last = 0;
         int first = 1;
         for (uint32_t i = s; i < a->dwarf_row_count; i++) {
-            struct as_dwarf_row *l = &a->dwarf_rows[i];
+            as_dwarf_row *l = &a->dwarf_rows[i];
             if (elf_frag(o, l->fragment)->sec != sc)
                 continue;
             uint64_t at = elf_frag(o, l->fragment)->base + l->offset;
@@ -625,7 +625,7 @@ program:;
                                             : R_AARCH64_ABS32,
                   VCC_LITERAL(as_value, lsym, 0, (int64_t)sfix[2 * i + 1]));
     for (uint32_t i = 0; i < nafix; i++) {
-        struct as_dwarf_row *l = &a->dwarf_rows[afix[2 * i + 1]];
+        as_dwarf_row *l = &a->dwarf_rows[afix[2 * i + 1]];
         uint32_t y = elf_sym_anon(o, ".Ltmp", 5);
         elf_symp(o, y)->flags |= ESYM_TEMP;
         elf_define(o, y, l->fragment, l->offset);
@@ -774,7 +774,7 @@ VPRIV void as_gen_dwarf_start(as_context *a, const char *text, size_t len)
         if (*name == '/')
             name++;
     }
-    a->gen_names = static_cast<struct as_gen_name *>(
+    a->gen_names = static_cast<as_gen_name *>(
         as_region_alloc(&a->definitions, sizeof *a->gen_names * 16));
     a->gen_name_capacity = 16;
     if (a->dwarf_version >= 5) {
@@ -846,7 +846,7 @@ VPRIV int as_gen_dwarf_instruction(as_context *a)
         if (i == a->gen_name_count) {
             if (a->gen_name_count == a->gen_name_capacity) {
                 uint32_t nc = 2 * a->gen_name_capacity;
-                struct as_gen_name *t = static_cast<struct as_gen_name *>(
+                as_gen_name *t = static_cast<as_gen_name *>(
                     as_region_alloc(&a->definitions, sizeof *t * nc));
                 memcpy(t, a->gen_names, sizeof *t * a->gen_name_count);
                 a->gen_names = t;
@@ -862,7 +862,7 @@ VPRIV int as_gen_dwarf_instruction(as_context *a)
     }
     if (a->dwarf_row_is_pending)
         as_dwarf_row_emit(a);
-    struct as_dwarf_row *l = &a->dwarf_row_pending;
+    as_dwarf_row *l = &a->dwarf_row_pending;
     l->file = a->gen_file;
     l->line = as_gen_dwarf_line(a);
     l->column = 0;
@@ -887,7 +887,7 @@ VPRIV void as_gen_dwarf_prefix(as_context *a, as_text w, const char *e)
     if (!k || as_whitespace_skip(w.text + w.length, e) >= e ||
         !a->dwarf_row_count)
         return;
-    struct as_dwarf_row *l = as_dwarf_row_new(a);
+    as_dwarf_row *l = as_dwarf_row_new(a);
     *l = l[-1];
     l->offset++;
 }
@@ -901,7 +901,7 @@ VPRIV void as_gen_dwarf_label(as_context *a, const char *s, size_t n)
         return;
     if (a->gen_label_count == a->gen_label_capacity) {
         uint32_t nc = a->gen_label_capacity ? 2 * a->gen_label_capacity : 64;
-        struct as_gen_label *t = static_cast<struct as_gen_label *>(
+        as_gen_label *t = static_cast<as_gen_label *>(
             as_region_alloc(&a->definitions, sizeof *t * nc));
         if (a->gen_label_count)
             memcpy(t, a->gen_labels, sizeof *t * a->gen_label_count);
@@ -1018,10 +1018,9 @@ VPRIV void as_gen_dwarf_finish(as_context *a)
     const char *producer = a->dwarf_producer ? a->dwarf_producer : "vcc",
                *cdir = a->debug_directory;
     /* the unit's name as MC rebuilds it: its first other directory, "/", file 1 (else the root) */
-    struct as_dwarf_file *root =
-        a->dwarf_file_count > 1 && a->dwarf_files[1].is_set
-            ? &a->dwarf_files[1]
-            : &a->dwarf_files[0];
+    as_dwarf_file *root = a->dwarf_file_count > 1 && a->dwarf_files[1].is_set
+                              ? &a->dwarf_files[1]
+                              : &a->dwarf_files[0];
     for (const auto &gen_label : vspan(a->gen_labels, a->gen_label_count))
         name_len += gen_label.name.length;
     size_t dl =
@@ -1031,10 +1030,9 @@ VPRIV void as_gen_dwarf_finish(as_context *a)
                  strlen(producer) + strlen(cdir) + root->name.length + dl;
     as_byte_span b = {
         static_cast<uint8_t *>(as_region_alloc(&a->definitions, cap)), 0};
-    struct as_gen_fixup *fx =
-        static_cast<struct as_gen_fixup *>(as_region_alloc(
-            &a->definitions, sizeof *fx * (8 + 2 * static_cast<size_t>(ns) +
-                                           a->gen_label_count)));
+    as_gen_fixup *fx = static_cast<as_gen_fixup *>(as_region_alloc(
+        &a->definitions,
+        sizeof *fx * (8 + 2 * static_cast<size_t>(ns) + a->gen_label_count)));
     uint32_t nfx = 0;
     /* .debug_aranges: version 2, the unit's offset, address size 8, padded to 16; (start, length) per section */
     as_gen_put(&b, 0, 4);
@@ -1162,7 +1160,7 @@ VPRIV void as_gen_dwarf_finish(as_context *a)
     as_gen_string(&b, producer, strlen(producer));
     as_gen_put(&b, 0x8001, 2); /* DW_LANG_Mips_Assembler */
     for (auto &gen_label : vspan(a->gen_labels, a->gen_label_count)) {
-        struct as_gen_label *l = &gen_label;
+        as_gen_label *l = &gen_label;
         b.p[b.n++] = 2;
         as_gen_string(&b, l->name.text, l->name.length);
         as_gen_put(&b, l->file, 4);

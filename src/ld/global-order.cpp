@@ -4,7 +4,7 @@
 #include "common/span.h"
 
 /* global order: first occurrence in file order, then script insertions */
-VPRIV void ld_global_order_build(struct ld_context *ctx)
+VPRIV void ld_global_order_build(ld_context *ctx)
 {
     ctx->symbols.order.n = 0;
     for (auto object : ctx->inputs.objects) {

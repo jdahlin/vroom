@@ -6,17 +6,17 @@
 
 VPRIV long ld_minor_fault_count(void)
 {
-    struct rusage ru;
+    rusage ru;
     getrusage(RUSAGE_SELF, &ru);
     return ru.ru_minflt;
 }
 VPRIV double ld_clock_now(void)
 {
-    struct timespec ts;
+    timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return ts.tv_sec + ts.tv_nsec * 1e-9;
 }
-VPRIV void ld_phase_time_report(struct ld_context *ctx, const char *name)
+VPRIV void ld_phase_time_report(ld_context *ctx, const char *name)
 {
     if (!ctx->timing.enabled)
         return;

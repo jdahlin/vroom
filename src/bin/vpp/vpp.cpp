@@ -68,7 +68,7 @@ static const char *vpp_batch_directory;
 
 static double vpp_clock_seconds(void)
 {
-    struct timespec ts;
+    timespec ts;
 
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return ts.tv_sec + ts.tv_nsec * 1e-9;
@@ -205,7 +205,7 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
             printf("%s\n", ds);
     }
     {
-        struct rusage ru;
+        rusage ru;
 
         getrusage(RUSAGE_SELF, &ru);
         printf("%d/%d ok; wall %.0f ms on %d threads, job sum %.0f ms; cpu "
@@ -325,9 +325,9 @@ struct vpp_fork_batch {
     int count, width;
 };
 
-static void vpp_fork_at_boundary(void *context, struct driver_files *files)
+static void vpp_fork_at_boundary(void *context, driver_files *files)
 {
-    struct vpp_fork_batch *b = static_cast<struct vpp_fork_batch *>(context);
+    vpp_fork_batch *b = static_cast<vpp_fork_batch *>(context);
     int running = 0, failed = 0, status;
 
     for (int i = 0; i < b->count || running;) {
@@ -360,7 +360,7 @@ static void vpp_fork_at_boundary(void *context, struct driver_files *files)
 
 static int vpp_fork_batch_run(int argc, char **argv)
 {
-    struct vpp_fork_batch b = {nullptr, nullptr, 0, atoi(argv[4])};
+    vpp_fork_batch b = {nullptr, nullptr, 0, atoi(argv[4])};
     FILE *f = fopen(argv[2], "r");
     char *line = nullptr;
     size_t room = 0;

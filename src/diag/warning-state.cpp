@@ -66,9 +66,8 @@ VPRIV void diag_pragma_handle(pp *p, const char *q, const char *e, uint32_t loc)
         (n > 3 && !memcmp(q, "no-", 3)))
         return;
     if (!p->diagnostic_nodes) {
-        p->diagnostic_nodes =
-            static_cast<struct pp_diagnostic_node *>(varena_alloc(
-                &p->permanent_region, 4096 * sizeof(*p->diagnostic_nodes)));
+        p->diagnostic_nodes = static_cast<pp_diagnostic_node *>(varena_alloc(
+            &p->permanent_region, 4096 * sizeof(*p->diagnostic_nodes)));
         memset(&p->diagnostic_nodes[0], 0, sizeof(*p->diagnostic_nodes));
         p->diagnostic_node_count = 1;
     }

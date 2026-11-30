@@ -8,7 +8,7 @@
 
 #define LD_REGION_BLOCK_SIZE (8u << 20)
 struct ld_region_block {
-    struct ld_region_block *next;
+    ld_region_block *next;
     size_t size;
 };
 static ld_region_block *ld_region_blocks; /* all blocks, freed after the link */

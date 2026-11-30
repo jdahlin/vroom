@@ -577,7 +577,7 @@ VPRIV int as_directive_align_width(as_context *a, const char *p, const char *e,
             if (l2 > sc->align)
                 sc->align = l2;
             int code = !hasfill && as_section_is_code(a);
-            struct as_variable_item *v =
+            as_variable_item *v =
                 as_variable_item_add(a, AS_VARIABLE_ITEM_ALIGN);
             v->log2_alignment = static_cast<uint8_t>(l2);
             v->code = static_cast<uint8_t>(code);
@@ -694,7 +694,7 @@ VPRIV int as_directive_leb128(as_context *a, const char *p, const char *e,
             x.sub) { /* a label difference not known yet: a variable item */
             if (x.add && !x.sub)
                 return as_error_report(a, "expected absolute expression");
-            struct as_variable_item *vi = as_variable_item_add(
+            as_variable_item *vi = as_variable_item_add(
                 a, sgn ? AS_VARIABLE_ITEM_SLEB : AS_VARIABLE_ITEM_ULEB);
             vi->value = x;
         } else {
@@ -738,7 +738,7 @@ VPRIV int as_directive_space(as_context *a, const char *p, const char *e)
                     return -1;
             }
             elf_data(a->object, a->fragment_current);
-            struct as_variable_item *it =
+            as_variable_item *it =
                 as_variable_item_add(a, AS_VARIABLE_ITEM_SKIP);
             it->value = v;
             it->fill = static_cast<uint8_t>(fill);
@@ -787,7 +787,7 @@ VPRIV int as_directive_fill(as_context *a, const char *p, const char *e)
             if (fsz != 1 || !as_value_is_deferrable(a, &v))
                 return as_error_report(a, "expected absolute expression");
             elf_data(a->object, a->fragment_current);
-            struct as_variable_item *it =
+            as_variable_item *it =
                 as_variable_item_add(a, AS_VARIABLE_ITEM_SKIP);
             it->value = v;
             it->fill = static_cast<uint8_t>(fv);

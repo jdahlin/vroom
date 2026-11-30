@@ -101,8 +101,8 @@ VPRIV void *coff_grow(ElfObj *o, void *old, uint32_t count, uint32_t *capacity,
 VPRIV CoffState *coff_state(ElfObj *o)
 {
     if (!o->coff) {
-        o->coff = static_cast<struct CoffState *>(
-            rpush(&o->arena, sizeof *o->coff, 8));
+        o->coff =
+            static_cast<CoffState *>(rpush(&o->arena, sizeof *o->coff, 8));
         memset(o->coff, 0, sizeof *o->coff);
         o->coff->current = -1;
     }

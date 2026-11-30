@@ -69,7 +69,7 @@ struct a64_vir_context {
         index_value; /* a ptradd the next load or store addresses through as [base, index] (0 none) */
     uint32_t chain_first,
         chain_consumer; /* the chain a64_vir_chain_fold folds: its first instruction, its consumer (xc VIR_BLOCK_NONE none) */
-    struct a64_vir_chain xx;        /* ... a64_vir_chain_info_get's answer */
+    a64_vir_chain xx;   /* ... a64_vir_chain_info_get's answer */
     int index_base, index_register; /* ... its base register, the index's */
     uint8_t index_extension,
         index_shift; /* ... the index's extension (2 uxtw, 3 lsl, 6 sxtw), scaled by the access size */
@@ -237,7 +237,7 @@ static inline bool a64_vir_value_is_folded(const a64_vir_context *L, uint32_t v)
 
 struct a64_vir_chain;
 
-extern _Thread_local struct a64_vir_thread_state a64_vir_thread_state_instance;
+extern _Thread_local a64_vir_thread_state a64_vir_thread_state_instance;
 extern const uint8_t a64_vir_integer_condition_codes[10];
 extern const int8_t a64_vir_float_condition_codes[8];
 extern const uint8_t a64_vir_condition_swapped[10];

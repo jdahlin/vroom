@@ -95,7 +95,7 @@ VPRIV uint32_t a64_eh_call_begin(codegen_context *e)
         return 0;
     if (e->eh_site_count >= e->label_capacity / 2)
         codegen_fatal_report(e, 0, "too many calls for the exception table");
-    struct codegen_eh_site *t = &e->eh_sites[e->eh_site_count++];
+    codegen_eh_site *t = &e->eh_sites[e->eh_site_count++];
 
     t->node = node;
     t->begin = a64_eh_label_place(e);
@@ -125,7 +125,7 @@ VPRIV uint32_t a64_eh_site_begin(codegen_context *e, uint32_t node)
 {
     if (e->eh_site_count >= e->label_capacity / 2)
         codegen_fatal_report(e, 0, "too many calls for the exception table");
-    struct codegen_eh_site *t = &e->eh_sites[e->eh_site_count++];
+    codegen_eh_site *t = &e->eh_sites[e->eh_site_count++];
 
     t->node = node;
     t->begin = a64_eh_label_place(e);

@@ -48,7 +48,7 @@ _Thread_local int driver_client_connection = -1;
  * request is all it sends, so anything readable now is the EOF */
 VPRIV bool driver_client_is_gone(void)
 {
-    struct pollfd pf = {driver_client_connection, POLLIN, 0};
+    pollfd pf = {driver_client_connection, POLLIN, 0};
     char c;
 
     return driver_client_connection >= 0 && poll(&pf, 1, 0) == 1 &&
@@ -122,7 +122,7 @@ _Thread_local vperf driver_phase_counters[DRIVER_PHASE_COUNT];
 
 VPRIV unsigned long long driver_clock_nanoseconds(void)
 {
-    struct timespec ts;
+    timespec ts;
 
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return static_cast<unsigned long long>(ts.tv_sec) * 1000000000ull +
@@ -143,14 +143,14 @@ static struct driver_object_state {
     as_context *assembler;
     ElfObj *object;
     uint8_t *buffer;
-    struct driver_object_state *next;
+    driver_object_state *next;
 } *driver_object_state_free_list;
-static _Thread_local struct driver_object_state *driver_object_state_current;
+static _Thread_local driver_object_state *driver_object_state_current;
 static pthread_mutex_t driver_object_state_lock = PTHREAD_MUTEX_INITIALIZER;
 
 VPRIV void driver_object_state_acquire(void)
 {
-    struct driver_object_state *s;
+    driver_object_state *s;
 
     if (driver_object_state_current)
         return;
@@ -160,7 +160,7 @@ VPRIV void driver_object_state_acquire(void)
         driver_object_state_free_list = s->next;
     pthread_mutex_unlock(&driver_object_state_lock);
     if (!s) {
-        s = static_cast<struct driver_object_state *>(calloc(1, sizeof(*s)));
+        s = static_cast<driver_object_state *>(calloc(1, sizeof(*s)));
         s->assembler = as_new();
         s->object = elf_new();
         s->buffer = static_cast<uint8_t *>(
@@ -174,7 +174,7 @@ VPRIV void driver_object_state_acquire(void)
 
 VPRIV void driver_object_state_release(void)
 {
-    struct driver_object_state *s = driver_object_state_current;
+    driver_object_state *s = driver_object_state_current;
 
     if (!s)
         return;

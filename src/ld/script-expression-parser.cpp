@@ -9,7 +9,7 @@ VPRIV ld_expression *ld_script_expression_create(uint8_t op)
     return e;
 }
 
-static void ld_script_symbol_reference_note(struct ld_context *ctx, uint32_t g)
+static void ld_script_symbol_reference_note(ld_context *ctx, uint32_t g)
 {
     if (ctx->script.current_provide)
         VVEC_PUSH(ctx->script.current_provide->references, g, ld_region_alloc);
@@ -50,7 +50,7 @@ static int ld_script_operator_precedence(const char *op)
 }
 /* peek an operator token (longest match of << >> <= >= == != && || op= and
  * the single-character operators); returns length or 0 */
-VPRIV int ld_script_operator_peek(struct ld_context *ctx, char out[4])
+VPRIV int ld_script_operator_peek(ld_context *ctx, char out[4])
 {
     ld_script_whitespace_skip(ctx);
     size_t left = static_cast<size_t>(ctx->script.end - ctx->script.cursor);
@@ -94,7 +94,7 @@ VPRIV int ld_script_operator_peek(struct ld_context *ctx, char out[4])
     return n;
 }
 
-static ld_expression *ld_script_expression_climb(struct ld_context *ctx,
+static ld_expression *ld_script_expression_climb(ld_context *ctx,
                                                  ld_expression *lhs, int minp)
 {
     char op1[4], op2[4];
@@ -138,22 +138,20 @@ static ld_expression *ld_script_expression_climb(struct ld_context *ctx,
     }
     return lhs;
 }
-VPRIV ld_expression *ld_script_expression_parse(struct ld_context *ctx)
+VPRIV ld_expression *ld_script_expression_parse(ld_context *ctx)
 {
     return ld_script_expression_climb(
         ctx, ld_script_primary_expression_parse(ctx), 0);
 }
 
-VPRIV ld_expression *
-ld_script_parenthesized_expression_parse(struct ld_context *ctx)
+VPRIV ld_expression *ld_script_parenthesized_expression_parse(ld_context *ctx)
 {
     ld_script_character_expect(ctx, '(');
     ld_expression *e = ld_script_expression_parse(ctx);
     ld_script_character_expect(ctx, ')');
     return e;
 }
-static uint32_t
-ld_script_parenthesized_output_section_parse(struct ld_context *ctx)
+static uint32_t ld_script_parenthesized_output_section_parse(ld_context *ctx)
 {
     ld_script_character_expect(ctx, '(');
     char *n = ld_script_pattern_name_parse(ctx);
@@ -161,7 +159,7 @@ ld_script_parenthesized_output_section_parse(struct ld_context *ctx)
     return ld_output_section_find(ctx, n);
 }
 
-VPRIV ld_expression *ld_script_primary_expression_parse(struct ld_context *ctx)
+VPRIV ld_expression *ld_script_primary_expression_parse(ld_context *ctx)
 {
     ld_script_whitespace_skip(ctx);
     if (ld_script_character_peek(ctx, '('))

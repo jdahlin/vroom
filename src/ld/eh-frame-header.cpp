@@ -15,7 +15,7 @@ static int ld_eh_frame_header_pair_cmp(const void *a, const void *b)
            : x[1] < y[1] ? -1
                          : x[1] > y[1]; /* lld stable_sort: output order */
 }
-VPRIV void ld_eh_frame_header_write(struct ld_context *ctx)
+VPRIV void ld_eh_frame_header_write(ld_context *ctx)
 {
     if (ctx->output.eh_frame_header_section == LD_NONE)
         return;

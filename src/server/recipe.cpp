@@ -47,19 +47,18 @@ static int vccd_recipe_tool_run(void *ctx, char **argv, char **assign,
                                 const int fds[3])
 {
     const struct vccd_request *r =
-        (static_cast<struct vccd_recipe_context *>(ctx))->request;
-    struct vccd_request_header *h;
-    struct vccd_request q;
+        (static_cast<vccd_recipe_context *>(ctx))->request;
+    vccd_request_header *h;
+    vccd_request q;
     const char *kind = "bad";
     double t0 = vccd_clock_milliseconds();
     char *p, *end;
     int st, argc = 0, envc = 0;
 
     if (!vccd_recipe_request_buffer) {
-        vccd_recipe_request_buffer = static_cast<char *>(
-            mmap(nullptr,
-                 sizeof(struct vccd_request_header) + VCCD_PROTOCOL_PAYLOAD_MAX,
-                 PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
+        vccd_recipe_request_buffer = static_cast<char *>(mmap(
+            nullptr, sizeof(vccd_request_header) + VCCD_PROTOCOL_PAYLOAD_MAX,
+            PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
         vccd_recipe_request_strings = static_cast<char **>(
             mmap(nullptr, VCCD_STRINGS_MAX * sizeof(char *),
                  PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
@@ -70,8 +69,7 @@ static int vccd_recipe_tool_run(void *ctx, char **argv, char **assign,
             return 127;
         }
     }
-    h = reinterpret_cast<struct vccd_request_header *>(
-        vccd_recipe_request_buffer);
+    h = reinterpret_cast<vccd_request_header *>(vccd_recipe_request_buffer);
     p = vccd_recipe_request_buffer + sizeof(*h);
     end = p + VCCD_PROTOCOL_PAYLOAD_MAX;
 #define PUT(s)                                                                 \
@@ -127,17 +125,16 @@ static int vccd_recipe_fixdep_run(void *ctx, const char *dep,
                                   const char *target, const char *cmd,
                                   const char *cmdfile, int errfd)
 {
-    return fixdep_run(
-        (static_cast<struct vccd_recipe_context *>(ctx))->request->cwd, dep,
-        target, cmd, cmdfile, errfd);
+    return fixdep_run((static_cast<vccd_recipe_context *>(ctx))->request->cwd,
+                      dep, target, cmd, cmdfile, errfd);
 }
 
 /* argv: sh -c SCRIPT or sh -ec SCRIPT (make's .SHELLFLAGS); anything else is the shell's */
 VPRIV int vccd_recipe_run(const struct vccd_request *r)
 {
-    struct vccd_recipe_context ctx = {r};
-    struct shell_callbacks ops = {&ctx, vccd_recipe_is_tool,
-                                  vccd_recipe_tool_run, vccd_recipe_fixdep_run};
+    vccd_recipe_context ctx = {r};
+    shell_callbacks ops = {&ctx, vccd_recipe_is_tool, vccd_recipe_tool_run,
+                           vccd_recipe_fixdep_run};
 
     if (r->argc != 3 || (strcmp(r->argv[1], "-c") && strcmp(r->argv[1], "-ec")))
         return SHELL_DECLINE;

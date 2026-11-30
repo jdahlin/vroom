@@ -31,7 +31,7 @@ static const char *driver_debug_directory(const driver_environment *env,
 
 static double driver_clock_seconds(void)
 {
-    struct timespec ts;
+    timespec ts;
 
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return ts.tv_sec + ts.tv_nsec * 1e-9;
@@ -52,7 +52,7 @@ VPRIV const char *driver_environment_get(const driver_environment *env,
 }
 
 /* a .s file (or -x assembler): straight to the assembler, as clang */
-static void driver_source_assemble(struct driver_job *job,
+static void driver_source_assemble(driver_job *job,
                                    const driver_environment *env)
 {
     /* a .s file (or -x assembler): straight to the assembler, as clang */
@@ -115,7 +115,7 @@ static void driver_source_assemble(struct driver_job *job,
 }
 
 /* the first half of pp_opts: the directories' lists, the language switches, the epoch */
-static void driver_job_pp_options_prepare(struct driver_job *job,
+static void driver_job_pp_options_prepare(driver_job *job,
                                           const driver_environment *env)
 {
     job->pp_options.c23 = job->standard == 23;
@@ -146,7 +146,7 @@ static void driver_job_pp_options_prepare(struct driver_job *job,
 }
 
 /* the second half: what follows the predefine text (markers, the main file, diagnostics, -fmacro-prefix-map) */
-static void driver_job_pp_options_finish(struct driver_job *job,
+static void driver_job_pp_options_finish(driver_job *job,
                                          const driver_environment *env,
                                          int argc, char **argv)
 {
@@ -219,18 +219,17 @@ static void driver_job_pp_options_finish(struct driver_job *job,
 
 #ifdef __cplusplus
 struct driver_cxx_boundary {
-    struct driver_job *job;
+    driver_job *job;
     const driver_environment *env;
     pp *p;
 };
 
 static void driver_cxx_boundary_reached(void *context, const char **path)
 {
-    struct driver_cxx_boundary *b =
-        static_cast<struct driver_cxx_boundary *>(context);
+    driver_cxx_boundary *b = static_cast<driver_cxx_boundary *>(context);
 
-    struct driver_files f = {b->job->main_file, b->job->output_file,
-                             b->job->depfile, b->job->depfile_target};
+    driver_files f = {b->job->main_file, b->job->output_file, b->job->depfile,
+                      b->job->depfile_target};
 
     b->env->cxx_boundary(b->env->cxx_boundary_context, &f);
     if (strcmp(f.main_file, b->job->main_file))
@@ -247,7 +246,7 @@ static void driver_cxx_boundary_reached(void *context, const char **path)
    the predefines and search path the driver resolved, the code generator's
    options C has; the C preprocessor p only reports the code generator's
    diagnostics */
-static int driver_job_compile_cplusplus(struct driver_job *job, pp *p,
+static int driver_job_compile_cplusplus(driver_job *job, pp *p,
                                         const driver_environment *env,
                                         const cc_options *co)
 {
@@ -259,7 +258,7 @@ static int driver_job_compile_cplusplus(struct driver_job *job, pp *p,
                             "compiled yet\n");
         return 1;
     }
-    struct cplusplus_compile_options o = {};
+    cplusplus_compile_options o = {};
     o.path = main;
     o.directory = env->cwd;
     o.edition = job->cxx;
@@ -277,7 +276,7 @@ static int driver_job_compile_cplusplus(struct driver_job *job, pp *p,
         o.preprocessed_input = (l > 2 && !strcmp(main + l - 2, ".i")) ||
                                (l > 3 && !strcmp(main + l - 3, ".ii"));
     }
-    struct driver_cxx_boundary boundary = {job, env, p};
+    driver_cxx_boundary boundary = {job, env, p};
     o.probe = env->cxx_probe;
     o.probe_context = env->cxx_probe_context;
     if (env->cxx_boundary && !job->debug) {
@@ -293,7 +292,7 @@ static int driver_job_compile_cplusplus(struct driver_job *job, pp *p,
 
 /* -fsyntax-only, -S, -c of C and C++: the front end and code generator,
    then the output files */
-static void driver_job_compile(struct driver_job *job, pp *p,
+static void driver_job_compile(driver_job *job, pp *p,
                                const driver_environment *env)
 {
     const char *field_uses = driver_environment_get(
@@ -480,7 +479,7 @@ static void driver_job_compile(struct driver_job *job, pp *p,
 }
 
 /* -E, -dM, -M, and -c of preprocessed assembler */
-static void driver_job_preprocess(struct driver_job *job, pp *p,
+static void driver_job_preprocess(driver_job *job, pp *p,
                                   const driver_environment *env)
 {
     driver_buffer o = {nullptr};
@@ -593,38 +592,37 @@ driver_job_run_one(int argc, char **argv, const driver_environment *env)
 {
     vjob_region *br = driver_buffer_region =
         vjob_region_pool_take(&driver_buffer_pool);
-    struct driver_job jobstore =
-                          {
-                              .errfd = env->errfd,
-                              .predefines = {.region = &br[0]},
-                              .command_line_defines = {.region = &br[1]},
-                              .include_text = {.region = &br[2]},
-                              .include_macros_text = {.region = &br[3]},
+    driver_job jobstore =
+                   {
+                       .errfd = env->errfd,
+                       .predefines = {.region = &br[0]},
+                       .command_line_defines = {.region = &br[1]},
+                       .include_text = {.region = &br[2]},
+                       .include_macros_text = {.region = &br[3]},
 #if defined(__x86_64__) && !defined(__APPLE__)
-                              .target_x64 = 1,
+                       .target_x64 = 1,
 #endif
-                              .ms_bitfields = -1,
-                              .hosted = 1,
-                              .raw_assembler = -1,
-                              .march_has_lse = -1,
-                              .mcpu_has_lse = -1,
-                              .pie = -1,
-                              .unwind_tables = -1,
-                              .cfi = -1,
-                              .x64_cpu = "x86-64",
-                              .omit_frame_pointer = -1,
-                              .unsigned_char = -1,
-                              .trigraphs = -1,
+                       .ms_bitfields = -1,
+                       .hosted = 1,
+                       .raw_assembler = -1,
+                       .march_has_lse = -1,
+                       .mcpu_has_lse = -1,
+                       .pie = -1,
+                       .unwind_tables = -1,
+                       .cfi = -1,
+                       .x64_cpu = "x86-64",
+                       .omit_frame_pointer = -1,
+                       .unsigned_char = -1,
+                       .trigraphs = -1,
     /* no --target: the host's own userland (Darwin on a Mac, glibc aarch64 or x86-64 on Linux) */
 #ifdef __APPLE__
-                              .darwin = 1,
+                       .darwin = 1,
 #endif
 #if defined(__x86_64__) && !defined(__APPLE__)
-                              .gnu89_inline =
-                                  -1, /* x86_64-linux-gnu (PLAN-x86.md) */
+                       .gnu89_inline = -1, /* x86_64-linux-gnu (PLAN-x86.md) */
 #endif
-                          },
-                      *job = &jobstore;
+                   },
+               *job = &jobstore;
     jmp_buf jb;
     pp *p;
     int r;

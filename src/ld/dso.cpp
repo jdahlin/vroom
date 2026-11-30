@@ -21,7 +21,7 @@
 #define SHT_DYNSYM_ 11u
 #define SHT_DYNAMIC_ 6u
 
-static void ld_dso_tab_put(struct ld_context *ctx, const char *name, uint32_t d,
+static void ld_dso_tab_put(ld_context *ctx, const char *name, uint32_t d,
                            uint32_t idx)
 {
     uint32_t len = static_cast<uint32_t>(strlen(name)),
@@ -58,7 +58,7 @@ static void ld_dso_tab_put(struct ld_context *ctx, const char *name, uint32_t d,
                                         .h = h, .dso = d, .idx = idx);
 }
 
-VPRIV const DsoSym *ld_dso_lookup(struct ld_context *ctx, const char *name)
+VPRIV const DsoSym *ld_dso_lookup(ld_context *ctx, const char *name)
 {
     if (!ctx->dso.symbols.v)
         return nullptr;
@@ -98,7 +98,7 @@ VPRIV const char *ld_dso_vername(const Dso *d, uint32_t k)
 }
 
 /* read an ET_DYN input; false (with an error) when it is not a usable one */
-static bool ld_dso_read(struct ld_context *ctx, Dso *d)
+static bool ld_dso_read(ld_context *ctx, Dso *d)
 {
     const uint8_t *b = d->buf;
     uint64_t n = d->size;
@@ -212,8 +212,8 @@ static bool ld_dso_read(struct ld_context *ctx, Dso *d)
 #undef DBAD
 }
 
-VPRIV void ld_dso_add(struct ld_context *ctx, const char *path,
-                      const uint8_t *buf, size_t size, bool as_needed)
+VPRIV void ld_dso_add(ld_context *ctx, const char *path, const uint8_t *buf,
+                      size_t size, bool as_needed)
 {
     Dso *d = static_cast<Dso *>(ld_region_alloc(sizeof *d));
 
@@ -257,10 +257,10 @@ static bool ld_is_input_script(const uint8_t *b, size_t n)
     return true;
 }
 
-VPRIV void ld_input_expand(struct ld_context *ctx, ld_input_vector *outv,
+VPRIV void ld_input_expand(ld_context *ctx, ld_input_vector *outv,
                            ld_input_argument in, int depth);
 
-static void ld_expand_script(struct ld_context *ctx, ld_input_vector *outv,
+static void ld_expand_script(ld_context *ctx, ld_input_vector *outv,
                              const char *path, const char *t, size_t n,
                              bool whole, bool asn, int depth)
 {
@@ -368,7 +368,7 @@ static void ld_expand_script(struct ld_context *ctx, ld_input_vector *outv,
     }
 }
 
-VPRIV void ld_input_expand(struct ld_context *ctx, ld_input_vector *outv,
+VPRIV void ld_input_expand(ld_context *ctx, ld_input_vector *outv,
                            ld_input_argument in, int depth)
 {
     size_t n;

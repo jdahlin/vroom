@@ -460,7 +460,7 @@ static void a64_switch_table(codegen_context *e, const em_switch_case *cases,
     if (e->jump_table_count == e->jump_table_capacity) {
         e->jump_table_capacity =
             e->jump_table_capacity ? e->jump_table_capacity * 2 : 4;
-        e->jump_tables = static_cast<struct codegen_jump_table *>(realloc(
+        e->jump_tables = static_cast<codegen_jump_table *>(realloc(
             e->jump_tables, static_cast<size_t>(e->jump_table_capacity) *
                                 sizeof *e->jump_tables));
     }

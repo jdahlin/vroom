@@ -94,7 +94,7 @@ CC_PRIVATE void cc_translation_unit_init(cc *c, pp *p, const cc_options *o)
         &cc_regions[19], static_cast<size_t>(1) << 28, "cc.lzf"));
     c->lzs = static_cast<char *>(vjob_region_acquire(
         &cc_regions[20], static_cast<size_t>(1) << 31, "cc.lzs"));
-    c->paren = static_cast<struct cc_node_parentheses *>(vjob_region_acquire(
+    c->paren = static_cast<cc_node_parentheses *>(vjob_region_acquire(
         &cc_regions[21], static_cast<size_t>(1) << 30, "cc.paren"));
     c->hend = c->heap + (static_cast<size_t>(1) << 32);
 #if VCC_ASAN
@@ -102,7 +102,7 @@ CC_PRIVATE void cc_translation_unit_init(cc *c, pp *p, const cc_options *o)
 #endif
     cc_heap_poison_ahead(c, c->heap);
     c->capdops = 4096;
-    c->dops = static_cast<struct cc_declarator_operation *>(
+    c->dops = static_cast<cc_declarator_operation *>(
         cc_heap_allocate(c, c->capdops * sizeof(cc_declarator_operation)));
     c->ndops = 0;
     cc_record_scratch_thread.n = 0;

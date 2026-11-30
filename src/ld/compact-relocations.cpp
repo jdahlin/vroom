@@ -67,7 +67,7 @@ static bool ld_crel_decode(const uint8_t *p, const uint8_t *end, uint64_t count,
 
 /* the object's CREL sections as RELA, in a copy of the file that has the
  * decoded entries behind it; its section headers are validated already */
-VPRIV ld_crel_result ld_compact_relocations_expand(struct ld_context *ctx,
+VPRIV ld_crel_result ld_compact_relocations_expand(ld_context *ctx,
                                                    ld_object *o)
 {
     uint64_t total = 0;

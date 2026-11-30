@@ -73,7 +73,7 @@ static uint32_t pe_chunk_order;
 /* ---------------- memory: one arena per link ---------------- */
 
 struct pe_arena_block {
-    struct pe_arena_block *next;
+    pe_arena_block *next;
     size_t used, cap;
 };
 static pe_arena_block *pe_arena;

@@ -70,7 +70,7 @@ static inline vperf vperformance_now(void)
     static __thread vperformance_linux_group g = {-2, -1};
 
     if (g.leader == -2) {
-        struct perf_event_attr a;
+        perf_event_attr a;
 
         g.leader = -1;
         pthread_once(&vperformance_linux_once, vperformance_linux_key_init);

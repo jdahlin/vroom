@@ -78,7 +78,7 @@ enum { STV_DEFAULT = 0, STV_INTERNAL = 1, STV_HIDDEN = 2, STV_PROTECTED = 3 };
 #include "arch/x64/reloc.h"
 
 struct ElfChunk {
-    struct ElfChunk *next;
+    ElfChunk *next;
     uint32_t used, cap;
 };
 

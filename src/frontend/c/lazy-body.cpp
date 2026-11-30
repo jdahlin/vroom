@@ -196,7 +196,7 @@ static void cc_lazy_body_parse(cc *c, uint32_t i)
     c->ntk = 1;
     c->syms[s].flags &= static_cast<uint32_t>(
         ~(AST_SYMBOL_FLAG_DEFINED | AST_SYMBOL_FLAG_LAZY));
-    struct cc_recovery_point *rec = c->rec;
+    cc_recovery_point *rec = c->rec;
 
     c->rec = nullptr; /* another token stream: no recovery outside the body */
     cc_function_definition_parse(c, s, &d);

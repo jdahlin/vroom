@@ -75,7 +75,7 @@ VPRIV int driver_depfile_write(const pp *p, const char *cwd,
 }
 
 /* the dependency file's target and name */
-VPRIV void driver_depfile_names(struct driver_job *job)
+VPRIV void driver_depfile_names(driver_job *job)
 {
     /* dependency rules, as clang: the target is -o (not for -M/-MM) or the
 	   source's basename with .o; -MD's file is the target's with .d */

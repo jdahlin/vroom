@@ -4,7 +4,7 @@
 
 /* ---------------- symbol table ---------------- */
 
-static bool ld_local_symbol_is_kept(struct ld_context *ctx, const ld_object *o,
+static bool ld_local_symbol_is_kept(ld_context *ctx, const ld_object *o,
                                     const elf_symbol *y)
 {
     uint8_t type = y->st_info & 15;
@@ -34,7 +34,7 @@ static bool ld_local_symbol_is_kept(struct ld_context *ctx, const ld_object *o,
 /* which locals go to .symtab, remembered (index, name length) for ld_local_symbols_write */
 VPRIV void ld_local_symbols_count(void *arg, size_t i)
 {
-    struct ld_context *ctx = static_cast<struct ld_context *>(arg);
+    ld_context *ctx = static_cast<ld_context *>(arg);
     static __thread uint32_t (*ld_local_symbols_scratch)[2];
     static __thread uint32_t ld_local_symbols_scratch_capacity;
     ld_object *o = ctx->inputs.objects.v[i];
@@ -68,7 +68,7 @@ VPRIV void ld_local_symbols_count(void *arg, size_t i)
     o->local_string_bytes = str;
 }
 
-VPRIV uint16_t ld_symbol_section_index_of_input_section(struct ld_context *ctx,
+VPRIV uint16_t ld_symbol_section_index_of_input_section(ld_context *ctx,
                                                         uint32_t sec)
 {
     uint32_t os = ld_input_section_output_section(ctx, sec);

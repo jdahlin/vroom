@@ -28,11 +28,11 @@ VPRIV int vccd_backend_forward(const struct vccd_request *r, const char *sock)
 
 static int vccd_backend_relay(const struct vccd_request *r, const char *sock)
 {
-    struct sockaddr_un sa = {.sun_family = AF_UNIX};
+    sockaddr_un sa = {.sun_family = AF_UNIX};
     char cbuf[CMSG_SPACE(3 * sizeof(int))];
-    struct iovec iov = {r->raw, r->raw_length};
-    struct msghdr m = {nullptr};
-    struct cmsghdr *c;
+    iovec iov = {r->raw, r->raw_length};
+    msghdr m = {nullptr};
+    cmsghdr *c;
     int32_t status;
     ssize_t n;
     int s;
@@ -40,7 +40,7 @@ static int vccd_backend_relay(const struct vccd_request *r, const char *sock)
     strncpy(sa.sun_path, sock, sizeof(sa.sun_path) - 1);
     s = socket(AF_UNIX, SOCK_STREAM, 0);
     if (s < 0 ||
-        connect(s, reinterpret_cast<struct sockaddr *>(&sa), sizeof(sa)) < 0) {
+        connect(s, reinterpret_cast<sockaddr *>(&sa), sizeof(sa)) < 0) {
         vccd_request_message_write(r, "%s: error: backend %s not reachable\n",
                                    sock);
         if (s >= 0)
@@ -76,8 +76,8 @@ VPRIV int vccd_backend_forward_argv(const struct vccd_request *r, int argc,
 {
     const struct vccd_request_header *h =
         reinterpret_cast<const struct vccd_request_header *>(r->raw);
-    struct vccd_request_header *nh;
-    struct vccd_request r2 = *r;
+    vccd_request_header *nh;
+    vccd_request r2 = *r;
     size_t len = strlen(r->cwd) + 1, envc = 0;
     char *raw, *p;
     int st;
@@ -89,7 +89,7 @@ VPRIV int vccd_backend_forward_argv(const struct vccd_request *r, int argc,
     if (len > VCCD_PROTOCOL_PAYLOAD_MAX ||
         !(raw = static_cast<char *>(malloc(sizeof(*nh) + len))))
         return 127;
-    nh = reinterpret_cast<struct vccd_request_header *>(raw);
+    nh = reinterpret_cast<vccd_request_header *>(raw);
     *nh = *h;
     nh->argc = static_cast<uint32_t>(argc);
     nh->envc = static_cast<uint32_t>(envc);

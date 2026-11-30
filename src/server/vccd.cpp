@@ -71,7 +71,7 @@ static bool vccd_peer_is_us(int c)
 
     return !getpeereid(c, &u, &g) && u == geteuid();
 #else
-    struct ucred cr;
+    ucred cr;
     socklen_t l = sizeof(cr);
 
     return !getsockopt(c, SOL_SOCKET, SO_PEERCRED, &cr, &l) &&
@@ -111,7 +111,7 @@ int main(int argc, char **argv)
 
     const char *sock = nullptr;
     char ddir[1024], dsock[1100];
-    struct sockaddr_un sa = {.sun_family = AF_UNIX};
+    sockaddr_un sa = {.sun_family = AF_UNIX};
 #ifdef __APPLE__
     struct kevent ev;
 #endif
@@ -189,8 +189,8 @@ int main(int argc, char **argv)
     vccd_listen_fd = ls;
     { /* the socket is 0600 whatever the umask: the peer check below is the real gate */
         mode_t um = umask(077);
-        int bad = ls < 0 || bind(ls, reinterpret_cast<struct sockaddr *>(&sa),
-                                 sizeof(sa));
+        int bad =
+            ls < 0 || bind(ls, reinterpret_cast<sockaddr *>(&sa), sizeof(sa));
 
         umask(um);
         if (bad || listen(ls, 1024)) {
@@ -265,7 +265,7 @@ listening:
     /* Linux: epoll on the listening socket and a signalfd for USR1/TERM */
     {
         sigset_t ss;
-        struct epoll_event e = {.events = EPOLLIN};
+        epoll_event e = {.events = EPOLLIN};
         int sfd;
 
         sigemptyset(&ss);
@@ -281,7 +281,7 @@ listening:
         e.data.fd = sfd;
         epoll_ctl(kq, EPOLL_CTL_ADD, sfd, &e);
         for (;;) {
-            struct epoll_event out;
+            epoll_event out;
             int nev;
 
             vccd_accept_park();
@@ -294,7 +294,7 @@ listening:
                 return 1;
             }
             if (out.data.fd == sfd) {
-                struct signalfd_siginfo si;
+                signalfd_siginfo si;
 
                 if (read(sfd, &si, sizeof si) != sizeof si)
                     continue;
@@ -322,7 +322,7 @@ listening:
             fcntl(c, F_SETFD, FD_CLOEXEC);
             { /* the shim sends its request right after connecting: a client that
 				   stays silent frees its worker instead of holding it */
-                struct timeval tv = {2, 0};
+                timeval tv = {2, 0};
 
                 setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
             }

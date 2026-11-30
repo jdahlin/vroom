@@ -13,7 +13,7 @@
 #include "common/span.h"
 
 /* 0 to go on; 1: the job ends (status and message set) */
-VPRIV int driver_warning_groups_check(struct driver_job *job)
+VPRIV int driver_warning_groups_check(driver_job *job)
 {
     if (job->warning_argument_count) {
         /* clang: a -W option naming no warning group is -Wunknown-warning-option, which kbuild's

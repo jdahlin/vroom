@@ -436,7 +436,7 @@ static void pp_line_directive_run(pp *p, pp_context *c, uint32_t b, uint32_t e,
 {
     int d = p->context_depth;
     const lex_token *last = &c->lexed_tokens[e - 1];
-    struct pp_line_mark *m;
+    pp_line_mark *m;
     ptok n, f;
     pp_if_value v;
 

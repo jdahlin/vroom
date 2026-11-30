@@ -5,8 +5,8 @@
 
 /* lld's getAlternativeSpelling: a defined global (or a local of the referencing object) one edit
    away, tried in lld's order: substitute, transpose, insert, delete (characters '0'..'z') */
-static const char *ld_spelling_suggestion_try(struct ld_context *ctx,
-                                              const char *cand, ld_object *ref,
+static const char *ld_spelling_suggestion_try(ld_context *ctx, const char *cand,
+                                              ld_object *ref,
                                               const char **where)
 {
     uint32_t g = ld_global_name_find(ctx, cand);
@@ -22,7 +22,7 @@ static const char *ld_spelling_suggestion_try(struct ld_context *ctx,
     return nullptr;
 }
 
-static const char *ld_spelling_suggestion_find(struct ld_context *ctx,
+static const char *ld_spelling_suggestion_find(ld_context *ctx,
                                                const char *name, ld_object *ref,
                                                const char **where)
 {
@@ -113,7 +113,7 @@ static void ld_reference_location_describe(vbuffer *b, ld_object *o,
 }
 
 /* "undefined symbol: X" and every reference to it (lld: the first 3, then "referenced N more times") */
-static void ld_undefined_references_report(struct ld_context *ctx, uint32_t gid,
+static void ld_undefined_references_report(ld_context *ctx, uint32_t gid,
                                            ld_object *first, bool spell)
 {
     vbuffer b = {nullptr};
@@ -169,7 +169,7 @@ static void ld_undefined_references_report(struct ld_context *ctx, uint32_t gid,
     free(b.p);
 }
 
-VPRIV void ld_undefined_symbols_report(struct ld_context *ctx)
+VPRIV void ld_undefined_symbols_report(ld_context *ctx)
 {
     uint32_t n = 0;
     for (uint32_t i = 0; i < ctx->symbols.order.n; i++) {

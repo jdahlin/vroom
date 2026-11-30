@@ -230,13 +230,13 @@ VPRIV bool em_switch_values_plan(cc *c, uint32_t n, em_switch_values_recipe *r)
 }
 
 struct em_switch_values_data {
-    struct em_switch_values_data *next;
+    em_switch_values_data *next;
     uint32_t node;
     uint16_t slots;
     uint8_t bytes;
 };
 
-static inline unsigned char *switch_value_bytes(struct em_switch_values_data *p)
+static inline unsigned char *switch_value_bytes(em_switch_values_data *p)
 {
     return reinterpret_cast<unsigned char *>(p + 1);
 }
@@ -245,8 +245,8 @@ VPRIV bool em_switch_values_queue(codegen_context *e, uint32_t n,
                                   const em_switch_values_recipe *r)
 {
     size_t len = static_cast<size_t>(r->slots) * r->element_bytes;
-    struct em_switch_values_data *t =
-        static_cast<struct em_switch_values_data *>(malloc(sizeof *t + len));
+    em_switch_values_data *t =
+        static_cast<em_switch_values_data *>(malloc(sizeof *t + len));
     if (!t)
         return false;
     t->node = n;
@@ -257,7 +257,7 @@ VPRIV bool em_switch_values_queue(codegen_context *e, uint32_t n,
         for (unsigned b = 0; b < r->element_bytes; b++)
             switch_value_bytes(t)[i * r->element_bytes + b] =
                 static_cast<unsigned char>(r->values[i] >> (8 * b));
-    struct em_switch_values_data **tail = &e->switch_values;
+    em_switch_values_data **tail = &e->switch_values;
     while (*tail)
         tail = &(*tail)->next;
     *tail = t;
@@ -267,7 +267,7 @@ VPRIV bool em_switch_values_queue(codegen_context *e, uint32_t n,
 VPRIV void em_switch_values_reset(codegen_context *e)
 {
     while (e->switch_values) {
-        struct em_switch_values_data *t = e->switch_values;
+        em_switch_values_data *t = e->switch_values;
         e->switch_values = t->next;
         free(t);
     }
@@ -277,7 +277,7 @@ VPRIV void em_switch_values_reset(codegen_context *e)
  * Retries discard the per-function queue before regeneration. */
 VPRIV void em_switch_values_emit(codegen_context *e)
 {
-    for (struct em_switch_values_data *t = e->switch_values; t; t = t->next) {
+    for (em_switch_values_data *t = e->switch_values; t; t = t->next) {
         uint32_t ref = CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_TABLE, t->node);
         unsigned p2 = t->bytes == 8   ? 3
                       : t->bytes == 4 ? 2

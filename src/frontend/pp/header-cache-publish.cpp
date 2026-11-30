@@ -69,7 +69,7 @@ static void pp_header_cache_tokens_collect(pp *p,
                                            const pp_header_cache_level *L,
                                            size_t end, pp_header_cache_entry *e)
 {
-    struct pp_recording *r = &p->recording;
+    pp_recording *r = &p->recording;
     uint32_t ns = r->segment_count - L->segments_at_start,
              nc = r->counter_position_count - L->counter_positions_at_start;
     size_t own = end - L->text_at_start, w = 0, at = L->text_at_start,
@@ -255,7 +255,7 @@ static void pp_header_cache_bytes_account(const pp_header_cache_entry *e,
 static pp_header_cache_entry *
 pp_header_cache_entry_publish(pp *p, const pp_header_cache_level *L, size_t end)
 {
-    struct pp_recording *r = &p->recording;
+    pp_recording *r = &p->recording;
     pp_header_cache_entry *e = static_cast<pp_header_cache_entry *>(
         pp_header_cache_allocate(p, sizeof(*e)));
     uint32_t nrg = 0, nru = 0, nrv = 0, ndl = 0, *ru;
@@ -483,7 +483,7 @@ pp_header_cache_entry_publish(pp *p, const pp_header_cache_level *L, size_t end)
 /* the innermost region's file context is being popped */
 VPRIV void pp_header_cache_region_end(pp *p)
 {
-    struct pp_recording *r = &p->recording;
+    pp_recording *r = &p->recording;
     pp_header_cache_level *L = &r->levels[r->level_count - 1], *P;
     pp_header_cache_key *k = L->key;
     pp_header_cache_entry *e = nullptr;

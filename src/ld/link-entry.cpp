@@ -8,7 +8,7 @@ static pthread_mutex_t ld_link_lock = PTHREAD_MUTEX_INITIALIZER;
 
 int ld_main(int argc, char **argv, int dirfd, FILE *err)
 {
-    struct vresponse_memory *rsp = nullptr;
+    vresponse_memory *rsp = nullptr;
     vresponse_files_expand(&argc, &argv, dirfd, &rsp);
     int rc;
     if (ld_first_input_is_macho(argc, argv, dirfd)) {
@@ -20,7 +20,7 @@ int ld_main(int argc, char **argv, int dirfd, FILE *err)
 
         vtask_mutex_lock(
             &ld_link_lock); /* (a second link waits off the CPU budget) */
-        struct ld_context *ctx = ld_context_create(error_stream, dirfd);
+        ld_context *ctx = ld_context_create(error_stream, dirfd);
         if (ctx) {
             rc = ld_link_run(ctx, argc, argv);
             ld_context_destroy(ctx);

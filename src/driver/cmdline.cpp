@@ -70,7 +70,7 @@ static bool driver_cxx_argument(const char *a)
 
 /* 0 to go on; 1: the job ends (status and message set); 2: return 1 at once, as the loop did on
    an invalid -ftls-model= (without the job's cleanup) */
-VPRIV __attribute__((noinline)) int driver_cmdline_parse(struct driver_job *job,
+VPRIV __attribute__((noinline)) int driver_cmdline_parse(driver_job *job,
                                                          int argc, char **argv)
 {
     for (int i = 1; i < argc; i++) {
@@ -942,7 +942,7 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(struct driver_job *job,
 }
 
 /* an option with a value clang would reject; no input file.  0 to go on; 1: the job ends */
-VPRIV int driver_cmdline_check(struct driver_job *job)
+VPRIV int driver_cmdline_check(driver_job *job)
 {
     if (job->bad_value_option) {
         const char *eq = strchr(job->bad_value_option, '=');

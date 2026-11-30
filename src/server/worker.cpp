@@ -17,15 +17,14 @@
 #include "vccd-internal.h"
 
 /* the request buffers of this thread: mmap'ed once, kept for its life */
-static struct vccd_worker *vccd_worker_buffers_get(void)
+static vccd_worker *vccd_worker_buffers_get(void)
 {
-    static _Thread_local struct vccd_worker w;
+    static _Thread_local vccd_worker w;
 
     if (!w.raw) {
-        w.raw = static_cast<char *>(
-            mmap(nullptr,
-                 sizeof(struct vccd_request_header) + VCCD_PROTOCOL_PAYLOAD_MAX,
-                 PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
+        w.raw = static_cast<char *>(mmap(
+            nullptr, sizeof(vccd_request_header) + VCCD_PROTOCOL_PAYLOAD_MAX,
+            PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
         w.strings = static_cast<char **>(
             mmap(nullptr, VCCD_STRINGS_MAX * sizeof(char *),
                  PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
@@ -39,9 +38,9 @@ static struct vccd_worker *vccd_worker_buffers_get(void)
 
 /* one connection, taken from the queue (counted in vccd_active_count): receive the
    request, run it, answer, close */
-static void vccd_worker_connection_serve(struct vccd_worker *w, int conn)
+static void vccd_worker_connection_serve(vccd_worker *w, int conn)
 {
-    struct vccd_request r;
+    vccd_request r;
     int32_t status = 127;
     const char *kind = "bad";
     double t0 = vccd_clock_milliseconds();
@@ -52,8 +51,8 @@ static void vccd_worker_connection_serve(struct vccd_worker *w, int conn)
     got = vccd_request_receive(w, conn, &r);
     vtask_blocking_end();
     if (got) {
-        struct vccd_request_header *h =
-            reinterpret_cast<struct vccd_request_header *>(w->raw);
+        vccd_request_header *h =
+            reinterpret_cast<vccd_request_header *>(w->raw);
 
         bool mismatch = h->build_id && vccd_self_build_id &&
                         h->build_id != vccd_self_build_id;
@@ -107,7 +106,7 @@ static void vccd_worker_connection_serve(struct vccd_worker *w, int conn)
 
 VPRIV void *vccd_worker_main(void *arg)
 {
-    struct vccd_worker *w = vccd_worker_buffers_get();
+    vccd_worker *w = vccd_worker_buffers_get();
 
     (void)arg;
     for (;;)

@@ -7,7 +7,7 @@
 /* ================= script symbols and address assignment ================= */
 
 /* op= of a symbol assignment (lld readSymbolAssignment) */
-static ld_expression_value ld_assignment_operator_apply(struct ld_context *ctx,
+static ld_expression_value ld_assignment_operator_apply(ld_context *ctx,
                                                         char op,
                                                         ld_expression_value lhs,
                                                         ld_expression_value v)
@@ -45,7 +45,7 @@ static ld_expression_value ld_assignment_operator_apply(struct ld_context *ctx,
 }
 
 /* assignSymbol(); returns true if the symbol's (section, value) changed */
-static bool ld_script_symbol_assign(struct ld_context *ctx, ld_assignment *a,
+static bool ld_script_symbol_assign(ld_context *ctx, ld_assignment *a,
                                     bool insec)
 {
     if (a->is_assert) {
@@ -95,7 +95,7 @@ static bool ld_script_symbol_assign(struct ld_context *ctx, ld_assignment *a,
 }
 
 /* assignOffsets(); returns true if the section address changed */
-VPRIV bool ld_output_section_offsets_assign(struct ld_context *ctx, uint32_t oi,
+VPRIV bool ld_output_section_offsets_assign(ld_context *ctx, uint32_t oi,
                                             bool *symchg)
 {
     ld_output_section *os = &ctx->script.sections.v[oi];
@@ -143,7 +143,7 @@ VPRIV bool ld_output_section_offsets_assign(struct ld_context *ctx, uint32_t oi,
     return changed;
 }
 
-VPRIV bool ld_addresses_assign(struct ld_context *ctx)
+VPRIV bool ld_addresses_assign(ld_context *ctx)
 {
     bool changed = false, symchg = false;
     ctx->layout.dot =
@@ -168,7 +168,7 @@ VPRIV bool ld_addresses_assign(struct ld_context *ctx)
 
 /* processSymbolAssignments(): first definition of script symbols, dot = 0
    in the aether.  A section-relative value starts at the section's start. */
-static void ld_script_symbol_add(struct ld_context *ctx, ld_assignment *a)
+static void ld_script_symbol_add(ld_context *ctx, ld_assignment *a)
 {
     if (a->symbol == LD_NONE || !a->defined)
         return;
@@ -198,7 +198,7 @@ static void ld_script_symbol_add(struct ld_context *ctx, ld_assignment *a)
                         .value = 0, .alignment = 1);
 }
 
-VPRIV void ld_symbol_assignments_process(struct ld_context *ctx)
+VPRIV void ld_symbol_assignments_process(ld_context *ctx)
 {
     ctx->layout.dot = 0;
     ctx->layout.current_output_section = LD_OUTPUT_SECTION_AETHER;

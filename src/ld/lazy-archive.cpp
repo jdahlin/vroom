@@ -12,8 +12,7 @@
  * undefined non-weak reference already seen.  Only links with a non-whole
  * archive run this sequential pass. */
 
-static ld_lazy_symbol *ld_lazy_symbol_find(struct ld_context *ctx,
-                                           const char *name)
+static ld_lazy_symbol *ld_lazy_symbol_find(ld_context *ctx, const char *name)
 {
     uint32_t len = static_cast<uint32_t>(strlen(name)),
              h = ld_name_hash(name, len);
@@ -56,7 +55,7 @@ static ld_lazy_symbol *ld_lazy_symbol_find(struct ld_context *ctx,
 
 /* the global symbols of a pending object (mapped and aligned here; NULL: not
  * a valid object, left to ld_object_parse to report) */
-static const elf_symbol *ld_lazy_object_globals(struct ld_context *ctx,
+static const elf_symbol *ld_lazy_object_globals(ld_context *ctx,
                                                 ld_pending_member *p,
                                                 uint32_t *n, const char **str)
 {
@@ -102,9 +101,9 @@ static const elf_symbol *ld_lazy_object_globals(struct ld_context *ctx,
     return nullptr;
 }
 
-static void ld_lazy_member_extract(struct ld_context *ctx, uint32_t c);
+static void ld_lazy_member_extract(ld_context *ctx, uint32_t c);
 
-VPRIV void ld_lazy_object_add(struct ld_context *ctx, ld_pending_member p)
+VPRIV void ld_lazy_object_add(ld_context *ctx, ld_pending_member p)
 {
     uint32_t n = 0;
     const char *str;
@@ -131,7 +130,7 @@ VPRIV void ld_lazy_object_add(struct ld_context *ctx, ld_pending_member p)
     }
 }
 
-static void ld_lazy_member_extract(struct ld_context *ctx, uint32_t c)
+static void ld_lazy_member_extract(ld_context *ctx, uint32_t c)
 {
     if (ctx->inputs.lazy_taken.v[c])
         return;
@@ -139,8 +138,7 @@ static void ld_lazy_member_extract(struct ld_context *ctx, uint32_t c)
     ld_lazy_object_add(ctx, ctx->inputs.lazy_candidates.v[c]);
 }
 
-VPRIV void ld_lazy_archive_process(struct ld_context *ctx, uint32_t c0,
-                                   uint32_t c1)
+VPRIV void ld_lazy_archive_process(ld_context *ctx, uint32_t c0, uint32_t c1)
 {
     for (uint32_t c = c0; c < c1; c++) {
         uint32_t n = 0;
@@ -164,7 +162,7 @@ VPRIV void ld_lazy_archive_process(struct ld_context *ctx, uint32_t c0,
     }
 }
 
-VPRIV void ld_lazy_dso_add(struct ld_context *ctx, uint32_t d)
+VPRIV void ld_lazy_dso_add(ld_context *ctx, uint32_t d)
 {
     const Dso *so = ctx->dso.dsos.v[d];
     for (uint32_t k = 1; k < so->ndsym; k++)

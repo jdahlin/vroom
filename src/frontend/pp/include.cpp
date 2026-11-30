@@ -280,7 +280,7 @@ static void pp_include_lookup_record(pp *p, const pp_context *from,
                                      bool next, const lex_file *f, int32_t sdir,
                                      const char *path)
 {
-    struct pp_recording *r = &p->recording;
+    pp_recording *r = &p->recording;
     pp_header_cache_lookup *l;
 
     if (r->lookup_count >= PP_HEADER_CACHE_LOOKUP_MAX || nlen >= 4096) {

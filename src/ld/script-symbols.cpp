@@ -4,8 +4,8 @@
 #include "ld-internal.h"
 #include "common/span.h"
 
-VPRIV void ld_script_assignments_for_each(struct ld_context *ctx,
-                                          void (*fn)(struct ld_context *,
+VPRIV void ld_script_assignments_for_each(ld_context *ctx,
+                                          void (*fn)(ld_context *,
                                                      ld_assignment *))
 {
     for (uint32_t c = 0; c < ctx->script.commands.n; c++) {
@@ -21,17 +21,16 @@ VPRIV void ld_script_assignments_for_each(struct ld_context *ctx,
     }
 }
 
-VPRIV bool ld_global_symbol_is_referenced(struct ld_context *ctx, uint32_t g)
+VPRIV bool ld_global_symbol_is_referenced(ld_context *ctx, uint32_t g)
 {
     return ld_key_load(&ctx->symbols.globals[g].first_occurrence) != UINT64_MAX;
 }
-VPRIV bool ld_global_symbol_is_defined_by_object(struct ld_context *ctx,
-                                                 uint32_t g)
+VPRIV bool ld_global_symbol_is_defined_by_object(ld_context *ctx, uint32_t g)
 {
     return ld_key_load(&ctx->symbols.globals[g].definition) != UINT64_MAX;
 }
 
-static void ld_script_symbol_insert(struct ld_context *ctx, uint32_t g)
+static void ld_script_symbol_insert(ld_context *ctx, uint32_t g)
 {
     if (!ld_global_symbol_is_referenced(ctx, g))
         VVEC_PUSH(ctx->symbols.script_inserted, g, ld_region_alloc);
@@ -39,8 +38,7 @@ static void ld_script_symbol_insert(struct ld_context *ctx, uint32_t g)
                       ctx->symbols.script_order++);
 }
 
-static void ld_script_symbol_define_decide(struct ld_context *ctx,
-                                           ld_assignment *a)
+static void ld_script_symbol_define_decide(ld_context *ctx, ld_assignment *a)
 {
     if (a->symbol == LD_NONE)
         return;
@@ -48,7 +46,7 @@ static void ld_script_symbol_define_decide(struct ld_context *ctx,
         !a->provide || (ld_global_symbol_is_referenced(ctx, a->symbol) &&
                         !ld_global_symbol_is_defined_by_object(ctx, a->symbol));
 }
-static void ld_script_symbol_declare(struct ld_context *ctx, ld_assignment *a)
+static void ld_script_symbol_declare(ld_context *ctx, ld_assignment *a)
 {
     if (a->symbol == LD_NONE || !a->defined)
         return;
@@ -61,7 +59,7 @@ static void ld_script_symbol_declare(struct ld_context *ctx, ld_assignment *a)
 }
 
 /* addScriptReferencedSymbolsToSymTable() + declareSymbols() */
-VPRIV void ld_script_symbols_declare(struct ld_context *ctx)
+VPRIV void ld_script_symbols_declare(ld_context *ctx)
 {
     ctx->symbols.script_order = static_cast<uint64_t>(ctx->inputs.objects.n + 1)
                                 << 32;

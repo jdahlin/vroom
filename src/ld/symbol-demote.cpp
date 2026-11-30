@@ -5,7 +5,7 @@
 
 VPRIV void ld_symbols_demote(void *arg, size_t i)
 {
-    struct ld_context *ctx = static_cast<struct ld_context *>(arg);
+    ld_context *ctx = static_cast<ld_context *>(arg);
     ld_global_symbol *s = &ctx->symbols.globals[ctx->symbols.order.v[i]];
     if (s->state == LD_SYMBOL_STATE_OBJECT && s->input_section != LD_NONE) {
         uint32_t os = ld_input_section_output_section(ctx, s->input_section);
@@ -23,7 +23,7 @@ VPRIV void ld_global_symbol_finish_task(void *arg, size_t i)
 
 /* lld addStartStopSymbols: a referenced, undefined __start_X/__stop_X is the
  * start/end of output section X (X a C identifier), protected, global */
-VPRIV void ld_start_stop_symbols_define(struct ld_context *ctx)
+VPRIV void ld_start_stop_symbols_define(ld_context *ctx)
 {
     for (uint32_t i = 0; i < ctx->symbols.order.n; i++) {
         ld_global_symbol *s = &ctx->symbols.globals[ctx->symbols.order.v[i]];

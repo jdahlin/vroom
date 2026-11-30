@@ -5,13 +5,12 @@
 
 /* ---------------- address-assignment state ---------------- */
 
-VPRIV uint64_t ld_output_section_address(struct ld_context *ctx, uint32_t o)
+VPRIV uint64_t ld_output_section_address(ld_context *ctx, uint32_t o)
 {
     return o == LD_OUTPUT_SECTION_AETHER ? 0
                                          : ctx->script.sections.v[o].address;
 }
-VPRIV uint32_t ld_output_section_header_index(struct ld_context *ctx,
-                                              uint32_t o)
+VPRIV uint32_t ld_output_section_header_index(ld_context *ctx, uint32_t o)
 {
     return o == LD_OUTPUT_SECTION_AETHER
                ? 1
@@ -34,8 +33,8 @@ static uint32_t ld_merge_piece_find(const ld_merge_input *m, uint64_t off)
 }
 
 /* offset of input offset `off` of section s within its output section */
-static uint64_t ld_input_section_output_offset(struct ld_context *ctx,
-                                               uint32_t s, uint64_t off)
+static uint64_t ld_input_section_output_offset(ld_context *ctx, uint32_t s,
+                                               uint64_t off)
 {
     ld_input_section *is = &ctx->inputs.sections.v[s];
     if (is->kind == LD_SECTION_KIND_MERGE_INPUT) {
@@ -46,8 +45,7 @@ static uint64_t ld_input_section_output_offset(struct ld_context *ctx,
     }
     return is->offset + off;
 }
-VPRIV uint32_t ld_input_section_output_section(struct ld_context *ctx,
-                                               uint32_t s)
+VPRIV uint32_t ld_input_section_output_section(ld_context *ctx, uint32_t s)
 {
     ld_input_section *is = &ctx->inputs.sections.v[s];
     if (is->kind == LD_SECTION_KIND_MERGE_INPUT &&
@@ -59,7 +57,7 @@ VPRIV uint32_t ld_input_section_output_section(struct ld_context *ctx,
             .output_section;
     return is->output_section;
 }
-VPRIV uint64_t ld_input_section_address(struct ld_context *ctx, uint32_t s,
+VPRIV uint64_t ld_input_section_address(ld_context *ctx, uint32_t s,
                                         uint64_t off)
 {
     uint32_t o = ld_input_section_output_section(ctx, s);
@@ -69,7 +67,7 @@ VPRIV uint64_t ld_input_section_address(struct ld_context *ctx, uint32_t s,
            ld_input_section_output_offset(ctx, s, off);
 }
 
-VPRIV uint64_t ld_expression_value_section_address(struct ld_context *ctx,
+VPRIV uint64_t ld_expression_value_section_address(ld_context *ctx,
                                                    ld_expression_value v)
 {
     switch (v.kind) {
@@ -81,7 +79,7 @@ VPRIV uint64_t ld_expression_value_section_address(struct ld_context *ctx,
         return 0;
     }
 }
-VPRIV uint64_t ld_expression_value_resolve(struct ld_context *ctx,
+VPRIV uint64_t ld_expression_value_resolve(ld_context *ctx,
                                            ld_expression_value v)
 {
     uint64_t x;
@@ -97,7 +95,7 @@ VPRIV uint64_t ld_expression_value_resolve(struct ld_context *ctx,
     }
     return ld_value_align_up(x, v.alignment);
 }
-VPRIV uint64_t ld_expression_value_section_offset(struct ld_context *ctx,
+VPRIV uint64_t ld_expression_value_section_offset(ld_context *ctx,
                                                   ld_expression_value v)
 {
     return ld_expression_value_resolve(ctx, v) -
@@ -121,8 +119,8 @@ VPRIV ld_expression_value ld_expression_value_in_section_make(
 }
 
 /* value of a global symbol as an expression value (getSymbolValue) */
-VPRIV ld_expression_value
-ld_global_symbol_expression_value(struct ld_context *ctx, uint32_t g)
+VPRIV ld_expression_value ld_global_symbol_expression_value(ld_context *ctx,
+                                                            uint32_t g)
 {
     ld_global_symbol *s = &ctx->symbols.globals[g];
     ld_expression_value v = {.type = s->type, .alignment = 1};
@@ -148,7 +146,7 @@ ld_global_symbol_expression_value(struct ld_context *ctx, uint32_t g)
     return ld_expression_value_absolute_make(0);
 }
 
-VPRIV uint64_t ld_global_symbol_address(struct ld_context *ctx, uint32_t g)
+VPRIV uint64_t ld_global_symbol_address(ld_context *ctx, uint32_t g)
 {
     ld_global_symbol *s = &ctx->symbols.globals[g];
     if (s->thunk != LD_NONE && 0)
@@ -167,7 +165,7 @@ VPRIV uint64_t ld_global_symbol_address(struct ld_context *ctx, uint32_t g)
                    : ld_input_section_address(ctx, s->input_section, s->value);
     return 0;
 }
-VPRIV bool ld_global_symbol_is_absolute(struct ld_context *ctx, uint32_t g)
+VPRIV bool ld_global_symbol_is_absolute(ld_context *ctx, uint32_t g)
 {
     ld_global_symbol *s = &ctx->symbols.globals[g];
     if (s->state == LD_SYMBOL_STATE_SCRIPT)

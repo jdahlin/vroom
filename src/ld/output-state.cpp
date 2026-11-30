@@ -4,7 +4,7 @@
 
 /* ---------------- output state ---------------- */
 
-VPRIV uint32_t ld_input_section_create(struct ld_context *ctx, const char *name,
+VPRIV uint32_t ld_input_section_create(ld_context *ctx, const char *name,
                                        uint8_t kind, uint32_t type,
                                        uint64_t flags, uint32_t align)
 {

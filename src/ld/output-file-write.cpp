@@ -2,7 +2,7 @@
 
 #include "ld-internal.h"
 
-VPRIV int ld_output_file_write(struct ld_context *ctx)
+VPRIV int ld_output_file_write(ld_context *ctx)
 {
     /* replace, don't truncate in place: the old file may be mmap'ed by a reader */
     unlinkat(ctx->options.directory_fd, ctx->options.output_path, 0);

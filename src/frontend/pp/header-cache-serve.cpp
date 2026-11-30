@@ -154,7 +154,7 @@ static void pp_header_cache_delta_apply(pp *p, const pp_header_cache_entry *e)
 static void pp_header_cache_entry_apply(pp *p, const pp_header_cache_entry *e)
 {
     unsigned c0 = p->counter_value;
-    struct pp_recording *r = &p->recording;
+    pp_recording *r = &p->recording;
     pp_header_cache_level *L =
         r->level_count ? &r->levels[r->level_count - 1] : nullptr;
 

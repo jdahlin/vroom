@@ -552,8 +552,8 @@ static void cc_declaration_semicolon_expect(cc *c, bool file)
 
 CC_PRIVATE void cc_psabi_site_note(cc *c, int kind, uint32_t key, uint32_t loc)
 {
-    struct cc_psabi_site *r =
-        static_cast<struct cc_psabi_site *>(cc_heap_allocate(c, sizeof *r));
+    cc_psabi_site *r =
+        static_cast<cc_psabi_site *>(cc_heap_allocate(c, sizeof *r));
 
     r->kind = static_cast<uint32_t>(kind), r->key = key, r->loc = loc;
     r->next = c->psabi_sites;

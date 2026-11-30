@@ -34,7 +34,7 @@ VPRIV void vccd_counters_print(void)
             atomic_load(&vccd_flush_count));
     { /* the shared caches, as vpp --batch prints them */
         char hs[512];
-        struct rusage ru;
+        rusage ru;
 
         pp_header_cache_statistics_format(hs, sizeof(hs));
         fprintf(stderr, "vccd: %s\n", hs);

@@ -27,7 +27,7 @@ const uint8_t ld_script_character_classes[256] = {
     ['$'] = LD_CHARACTER_IDENTIFIER,
 };
 
-VPRIV void ld_script_whitespace_skip(struct ld_context *ctx)
+VPRIV void ld_script_whitespace_skip(ld_context *ctx)
 {
     for (;;) {
         while (ctx->script.cursor < ctx->script.end &&
@@ -43,17 +43,17 @@ VPRIV void ld_script_whitespace_skip(struct ld_context *ctx)
         break;
     }
 }
-VPRIV bool ld_script_is_at_end(struct ld_context *ctx)
+VPRIV bool ld_script_is_at_end(ld_context *ctx)
 {
     ld_script_whitespace_skip(ctx);
     return ctx->script.cursor >= ctx->script.end;
 }
-VPRIV bool ld_script_character_peek(struct ld_context *ctx, char c)
+VPRIV bool ld_script_character_peek(ld_context *ctx, char c)
 {
     ld_script_whitespace_skip(ctx);
     return ctx->script.cursor < ctx->script.end && *ctx->script.cursor == c;
 }
-VPRIV bool ld_script_character_consume(struct ld_context *ctx, char c)
+VPRIV bool ld_script_character_consume(ld_context *ctx, char c)
 {
     if (ld_script_character_peek(ctx, c)) {
         ctx->script.cursor++;
@@ -61,7 +61,7 @@ VPRIV bool ld_script_character_consume(struct ld_context *ctx, char c)
     }
     return false;
 }
-VPRIV void ld_script_error_report(struct ld_context *ctx, const char *what)
+VPRIV void ld_script_error_report(ld_context *ctx, const char *what)
 {
     int line = 1;
     for (const char *p = ctx->script.file; p < ctx->script.cursor; p++)
@@ -69,7 +69,7 @@ VPRIV void ld_script_error_report(struct ld_context *ctx, const char *what)
     ld_error_report(ctx, "linker script line %d: %s near '%.20s'", line, what,
                     ctx->script.cursor);
 }
-VPRIV void ld_script_character_expect(struct ld_context *ctx, char c)
+VPRIV void ld_script_character_expect(ld_context *ctx, char c)
 {
     if (!ld_script_character_consume(ctx, c)) {
         char m[32];
@@ -87,7 +87,7 @@ VPRIV char *ld_script_text_duplicate(const char *b, const char *e)
     return p;
 }
 /* statement-level name: up to whitespace or one of (){}:;,= */
-VPRIV char *ld_script_name_parse(struct ld_context *ctx)
+VPRIV char *ld_script_name_parse(ld_context *ctx)
 {
     ld_script_whitespace_skip(ctx);
     const char *b = ctx->script.cursor;
@@ -111,7 +111,7 @@ VPRIV char *ld_script_name_parse(struct ld_context *ctx)
     return ld_script_text_duplicate(b, ctx->script.cursor);
 }
 /* name inside a pattern list or ADDR(): up to whitespace or parens */
-VPRIV char *ld_script_pattern_name_parse(struct ld_context *ctx)
+VPRIV char *ld_script_pattern_name_parse(ld_context *ctx)
 {
     ld_script_whitespace_skip(ctx);
     const char *b = ctx->script.cursor;

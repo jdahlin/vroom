@@ -38,12 +38,12 @@ struct ld_diagnostics {
     bool last_was_multiline;
 };
 __attribute__((format(printf, 3, 0))) void
-ld_diagnostic_report(struct ld_diagnostics *diagnostics, const char *kind,
+ld_diagnostic_report(ld_diagnostics *diagnostics, const char *kind,
                      const char *fmt, va_list ap);
-void ld_diagnostic_error(struct ld_diagnostics *diagnostics, const char *fmt,
-                         ...) __attribute__((format(printf, 2, 3)));
-void ld_diagnostic_warning(struct ld_diagnostics *diagnostics, const char *fmt,
-                           ...) __attribute__((format(printf, 2, 3)));
+void ld_diagnostic_error(ld_diagnostics *diagnostics, const char *fmt, ...)
+    __attribute__((format(printf, 2, 3)));
+void ld_diagnostic_warning(ld_diagnostics *diagnostics, const char *fmt, ...)
+    __attribute__((format(printf, 2, 3)));
 
 int ld_main(int argc, char **argv, int dirfd, FILE *err);
 
