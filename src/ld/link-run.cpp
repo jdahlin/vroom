@@ -15,11 +15,11 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
         return 1;
     /* the standalone tool: the process is this link, so --threads is the budget
 	   (inside vccd the server's budget stays, and nthreads only caps the width) */
-    if (ld::standalone && ld::thread_count > vtask_budget())
-        vtask_budget_set(ld::thread_count);
+    if (ld::standalone && ld::thread_count > port::task_budget())
+        port::task_budget_set(ld::thread_count);
     double t0 = ld::clock_now();
     ctx->timing.start_time = t0;
-    ctx->timing.start_counters = vperformance_now();
+    ctx->timing.start_counters = port::performance_now();
     ctx->timing.start_faults =
         ctx->timing.enabled ? ld::minor_fault_count() : 0;
     ctx->relocations.pic = ctx->options.shared || ctx->options.pie;

@@ -442,7 +442,7 @@ semantic_analysis::quiet_definition_failed(SyntaxRef at, uint32_t index,
  */
 bool semantic_analysis::instantiations_too_deep() const
 {
-    return instantiation_depth >= 1024 || vstack_guard_low();
+    return instantiation_depth >= 1024 || port::stack_guard_low();
 }
 
 analysis_result semantic_analysis::instantiate_definition(SyntaxRef at,

@@ -908,7 +908,7 @@ VPRIV int directive_incbin(as::Context *a, const char *p, const char *e)
         size_t got = 0;
         /* a section's bytes may be mapped only where touched: pread would
            fail with EFAULT on a new page (port/reserve.h) */
-        vaddress_touch(dst, len);
+        port::vaddress_touch(dst, len);
         while (got < len) {
             ssize_t k =
                 pread(fd, dst + got, len - got, skip + static_cast<off_t>(got));

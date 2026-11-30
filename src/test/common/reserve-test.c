@@ -55,7 +55,7 @@ static void low_limit(void)
 
 	if (setrlimit(RLIMIT_AS, &rl))
 		_exit(3);
-	unsigned char *p = (unsigned char *)vaddress_reserve(64 * GIB);
+	unsigned char *p = (unsigned char *)port::vaddress_reserve(64 * GIB);
 	if (!p)
 		_exit(4);
 	memset(p, 7, 32 * MIB); /* front to back, as an arena */
@@ -74,7 +74,7 @@ int main(void)
 	CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 0);
 
 	/* a big range reads zero, keeps what is written anywhere in it */
-	unsigned char *p = (unsigned char *)vaddress_reserve(4 * GIB);
+	unsigned char *p = (unsigned char *)port::vaddress_reserve(4 * GIB);
 	CHECK(p != NULL);
 	p[0] = 1;
 	p[2 * GIB + 7] = 2;
@@ -87,23 +87,23 @@ int main(void)
 	CHECK(p[64] == 0x5a && p[64 + 96 * MIB - 1] == 0x5a && p[64 + 96 * MIB] == 0);
 
 	/* given back: reads zero again, the start of the range too */
-	vaddress_drop(p, 128 * MIB);
+	port::vaddress_drop(p, 128 * MIB);
 	CHECK(p[64] == 0 && p[64 * MIB] == 0);
 	p[100] = 9;
 	CHECK(p[100] == 9);
 
-	/* read(2) into a page not touched fails, after vaddress_touch it works */
+	/* read(2) into a page not touched fails, after port::vaddress_touch it works */
 	int fd[2];
 	CHECK(pipe(fd) == 0);
-	unsigned char *q = (unsigned char *)vaddress_reserve(GIB);
+	unsigned char *q = (unsigned char *)port::vaddress_reserve(GIB);
 	CHECK(write(fd[1], "hello", 5) == 5);
-	vaddress_touch(q + 512 * MIB, 5);
+	port::vaddress_touch(q + 512 * MIB, 5);
 	CHECK(read(fd[0], q + 512 * MIB, 5) == 5 && !memcmp(q + 512 * MIB, "hello", 5));
 	close(fd[0]);
 	close(fd[1]);
 
 	/* threads touching the same range at once lose no write */
-	shared_range = (unsigned char *)vaddress_reserve((size_t)THREADS * STRIPES_EACH * STRIPE);
+	shared_range = (unsigned char *)port::vaddress_reserve((size_t)THREADS * STRIPES_EACH * STRIPE);
 	pthread_t th[THREADS];
 	for (uintptr_t t = 0; t < THREADS; t++)
 		pthread_create(&th[t], NULL, stripe_writer, (void *)t);
@@ -120,7 +120,7 @@ int main(void)
 	   ranges does not fit the zone of a 47-bit host without that */
 	unsigned char *first = NULL;
 	for (int i = 0; i < 65536; i++) {
-		unsigned char *r = (unsigned char *)vaddress_reserve(GIB);
+		unsigned char *r = (unsigned char *)port::vaddress_reserve(GIB);
 		if (!r) {
 			CHECK(r != NULL);
 			break;

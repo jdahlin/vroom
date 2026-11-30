@@ -5037,7 +5037,7 @@ static codegen_value walk_value_emit_inner_t(codegen_context *e, uint32_t n)
     cc *c = e->compile_context;
     const node *x = N(n);
 
-    if (unlikely(vstack_guard_low()))
+    if (unlikely(port::stack_guard_low()))
         codegen_fatal_report(e, x->loc, "expression nested too deeply");
     switch (x->op) {
     case AST_NODE_BITINT_NUMBER:

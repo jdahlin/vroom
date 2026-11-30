@@ -76,8 +76,8 @@ static void *directory_cache_allocate(size_t n)
     size_t off;
 
     if (!b0) {
-        char *b =
-                 static_cast<char *>(vaddress_reserve(PP_DIRECTORY_CACHE_SIZE)),
+        char *b = static_cast<char *>(
+                 port::vaddress_reserve(PP_DIRECTORY_CACHE_SIZE)),
              *z = nullptr;
 
         if (!b)

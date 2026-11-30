@@ -394,7 +394,7 @@ CC_PRIVATE void cc_declarator_parse(cc *c, cc_declarator *d, bool abstract_ok,
     bool inner = false;
     cc_declarator id;
 
-    if (vstack_guard_low()) /* int (((((... nests declarators */
+    if (port::stack_guard_low()) /* int (((((... nests declarators */
         cc_report_fatal(c, tok(c)->loc, "declarator nested too deeply");
 
     memset(d, 0, sizeof(*d));

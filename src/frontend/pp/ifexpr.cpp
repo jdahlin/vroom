@@ -194,7 +194,7 @@ static pp::IfValue if_primary_parse_inner(pp::IfEvaluation *e, bool live)
     pp::IfValue r = {0, false};
     pp::Context *p = e->p;
 
-    if (vstack_guard_low())
+    if (port::stack_guard_low())
         PP_FATAL(p, e->lookahead.loc, "#if expression nested too deeply");
     switch (e->lookahead.kind) {
     case lex::LEX_TOKEN_NUMBER:

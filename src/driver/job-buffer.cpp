@@ -13,8 +13,8 @@
 
 namespace driver
 {
-vjob_region_pool buffer_pool = VJOB_REGION_POOL_INIT(4);
-_Thread_local vjob_region *buffer_region; /* this job's (driver_job_run) */
+port::JobRegionPool buffer_pool = VJOB_REGION_POOL_INIT(4);
+_Thread_local port::JobRegion *buffer_region; /* this job's (driver_job_run) */
 
 VPRIV void buffer_append(driver::Buffer *b, const char *s, size_t n)
 {
@@ -25,7 +25,7 @@ VPRIV void buffer_append(driver::Buffer *b, const char *s, size_t n)
         while (nc < b->length + n + 256)
             nc *= 2;
         if (!b->capacity && b->region && nc == DRIVER_BUFFER_REGION_SIZE) {
-            b->data = static_cast<char *>(vjob_region_acquire(
+            b->data = static_cast<char *>(port::job_region_acquire(
                 b->region, DRIVER_BUFFER_REGION_SIZE, "ppdriver.buf"));
             b->capacity = DRIVER_BUFFER_REGION_SIZE;
             goto put;
@@ -37,7 +37,7 @@ VPRIV void buffer_append(driver::Buffer *b, const char *s, size_t n)
         if (b->data) {
             memcpy(np, b->data, b->length);
             if (b->region)
-                vjob_region_release(b->region, b->length);
+                port::job_region_release(b->region, b->length);
             else
                 munmap(b->data, b->capacity);
         }
@@ -74,7 +74,7 @@ VPRIV void buffer_append_define(driver::Buffer *b, const char *d)
 VPRIV void buffer_free(driver::Buffer *b)
 {
     if (b->data && b->region)
-        vjob_region_release(b->region, b->length + 256);
+        port::job_region_release(b->region, b->length + 256);
     else if (b->data)
         munmap(b->data, b->capacity);
     b->data = nullptr;

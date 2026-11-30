@@ -29,7 +29,7 @@ static const char *target_features_parse(int argc, char **argv,
         if (!strncmp(argv[i], "-march=", 7))
             *cpu = argv[i] + 7;
     if (!strcmp(*cpu, "native")) {
-        if (!x86_native_features(features, disabled, cpu))
+        if (!port::x86_native_features(features, disabled, cpu))
             return "native";
         *on = *features;
         *off = *disabled;

@@ -269,7 +269,7 @@ static uint64_t field_number_parse(const unsigned char *s, size_t n, int base)
  * shown is the path the user gave, for messages.
  */
 static bool thin_archive_read(utils::Request *q, const char *abs,
-                              const char *shown, const vfile_mapping *d,
+                              const char *shown, const port::FileMapping *d,
                               utils::MemberList *l)
 {
     VAUTOFREE char *adir = utils::path_directory(abs);
@@ -339,12 +339,12 @@ static bool member_file_add(utils::Request *q, const char *path,
 {
     VAUTOFREE char *abs = utils::path_normalize(q->cwd, path);
     struct stat st;
-    VAUTOUNMAP vfile_mapping d = {nullptr};
+    VAUTOUNMAP port::FileMapping d = {nullptr};
     bool ok;
 
     if (!abs)
         return false;
-    if (!vfile_map(abs, &d, &st)) {
+    if (!port::file_map(abs, &d, &st)) {
         utils::error_report(q, "ar: error: %s: %s\n", path, strerror(errno));
         return false;
     }
@@ -454,7 +454,7 @@ static void symbol_add(utils::SymbolTable *t, uint32_t member,
  * local, section or file symbols.  Other files have no symbols, and an
  * archive without any object file gets no symbol table (any_object).
  */
-static bool elf_symbols_read(const vfile_mapping *d, utils::SymbolTable *t,
+static bool elf_symbols_read(const port::FileMapping *d, utils::SymbolTable *t,
                              uint32_t member)
 {
     const unsigned char *p = d->p;
@@ -755,7 +755,7 @@ static utils::ReadResult coff_import_symbols_read(const unsigned char *p,
 /* ---------------- writing ---------------- */
 
 /* a member's bytes: the old archive's, or the file mapped */
-static bool member_map(const utils::Member *m, vfile_mapping *d)
+static bool member_map(const utils::Member *m, port::FileMapping *d)
 {
     struct stat st;
 
@@ -764,13 +764,13 @@ static bool member_map(const utils::Member *m, vfile_mapping *d)
         d->n = m->size;
         return true;
     }
-    return vfile_map(m->absolute_name, d, &st);
+    return port::file_map(m->absolute_name, d, &st);
 }
 
-static void member_unmap(const utils::Member *m, vfile_mapping *d)
+static void member_unmap(const utils::Member *m, port::FileMapping *d)
 {
     if (!m->data)
-        vfile_unmap(d);
+        port::file_unmap(d);
 }
 
 /*
@@ -781,7 +781,7 @@ static bool symbols_collect(utils::Request *q, const utils::MemberList *l,
                             utils::SymbolTable *t)
 {
     for (size_t i = 0; i < l->count; i++) {
-        vfile_mapping d;
+        port::FileMapping d;
         utils::ReadResult r = utils::AR_READ_OK;
         const char *why = "malformed ELF symbol table";
 
@@ -986,7 +986,7 @@ static bool bsd_symbol_table_build(utils::Request *q, common::Buffer *out,
     VAUTOFREE uint64_t *mpos =
         static_cast<uint64_t *>(calloc(l->count + 1, sizeof *mpos));
     uint64_t pos, symsize = 0, total;
-    vfile_mapping d;
+    port::FileMapping d;
 
     if (!mpos)
         return false;
@@ -1349,7 +1349,7 @@ static bool archive_write(utils::Request *q, const char *archive_abs,
             utils::member_header_append(q, &out, nm, &l->members[i],
                                         l->members[i].size);
             if (!thin) {
-                vfile_mapping d;
+                port::FileMapping d;
 
                 if (!utils::member_map(&l->members[i], &d)) {
                     utils::error_report(q, "ar: error: %s: %s\n",
@@ -1430,7 +1430,7 @@ struct OldFormat {
 
 /* the members of the regular archive d, in order: names as stored, data in d,
    date, uid, gid and mode from their headers */
-static bool regular_archive_read(utils::Request *q, const vfile_mapping *d,
+static bool regular_archive_read(utils::Request *q, const port::FileMapping *d,
                                  const char *shown, utils::MemberList *l,
                                  utils::OldFormat *format)
 {
@@ -1493,7 +1493,8 @@ bad:
 
 /* t lists the names, p writes the data, x extracts into cwd (mode 644, as llvm-ar's D);
    named members only when given, each one that is not found an error */
-static int regular_archive_operate(utils::Request *q, const vfile_mapping *d,
+static int regular_archive_operate(utils::Request *q,
+                                   const port::FileMapping *d,
                                    const char *shown, char op, char **files,
                                    int nfiles)
 {
@@ -1572,7 +1573,7 @@ int run(const char *cwd, int argc, char **argv, int outfd, int errfd)
     int nfiles = 0, i, rc = 1;
     MLIST utils::MemberList old = {nullptr}, res = {nullptr}, moved = {nullptr};
     struct stat st;
-    VAUTOUNMAP vfile_mapping d = {nullptr};
+    VAUTOUNMAP port::FileMapping d = {nullptr};
     bool have_old = false, regular_old = false;
     utils::OldFormat format = {0};
     utils::Kind kind = utils::AR_KIND_GNU;
@@ -1675,7 +1676,7 @@ int run(const char *cwd, int argc, char **argv, int outfd, int errfd)
         !(q.directory = utils::path_directory(archive_abs)))
         return rc;
 
-    if (vfile_map(archive_abs, &d, &st)) {
+    if (port::file_map(archive_abs, &d, &st)) {
         have_old = true;
         if (common::archive_format_detect(d.p, d.n) ==
             common::VARCHIVE_FORMAT_REGULAR) {
@@ -1845,7 +1846,7 @@ int run(const char *cwd, int argc, char **argv, int outfd, int errfd)
     if (!thin && !regular_old && res.count) {
         /* a new regular archive: llvm-ar's format from its first member (GNU for ELF,
 		   COFF for COFF, BSD for Mach-O; for anything else the host's: BSD on macOS) */
-        vfile_mapping fm;
+        port::FileMapping fm;
 
         if (!utils::member_map(&res.members[0], &fm)) {
             utils::error_report(&q, "ar: error: %s: %s\n", res.members[0].name,
@@ -1861,7 +1862,7 @@ int run(const char *cwd, int argc, char **argv, int outfd, int errfd)
                : format.coff ? utils::AR_KIND_COFF
                              : utils::AR_KIND_GNU;
         if (kind == utils::AR_KIND_GNU && !format.symbol_table && res.count) {
-            vfile_mapping fm;
+            port::FileMapping fm;
 
             if (!utils::member_map(&res.members[0], &fm)) {
                 utils::error_report(&q, "ar: error: %s: %s\n",

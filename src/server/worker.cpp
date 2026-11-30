@@ -50,9 +50,9 @@ static void worker_connection_serve(vccd::Worker *w, int conn)
     bool got;
     int i;
 
-    vtask_blocking_begin(); /* a client that has not sent yet: up to 2 s */
+    port::task_blocking_begin(); /* a client that has not sent yet: up to 2 s */
     got = vccd::request_receive(w, conn, &r);
-    vtask_blocking_end();
+    port::task_blocking_end();
     if (got) {
         vccd_request_header *h =
             reinterpret_cast<vccd_request_header *>(w->raw);
@@ -69,10 +69,11 @@ static void worker_connection_serve(vccd::Worker *w, int conn)
                 r.argc == 2 && !strncmp(r.argv[1], "--vccd-diagnostics", 18);
             int g;
 
-            vtask_blocking_begin(); /* (waits while another build drains) */
+            port::
+                task_blocking_begin(); /* (waits while another build drains) */
             g = mismatch ? g0
                          : vccd::generation_enter(q ? 0 : h->process_group);
-            vtask_blocking_end();
+            port::task_blocking_end();
             if (g) {
                 status = (int32_t)VCCD_STATUS_RETRY, kind = "retry";
                 if (g ==
@@ -96,14 +97,14 @@ static void worker_connection_serve(vccd::Worker *w, int conn)
             }
         }
     }
-    vtask_blocking_begin();
+    port::task_blocking_begin();
     (void)vccd::fd_write_full(conn, reinterpret_cast<char *>(&status),
                               sizeof(status));
     close(conn);
     for (i = 0; i < 3; i++)
         if (r.fds[i] >= 0)
             close(r.fds[i]);
-    vtask_blocking_end();
+    port::task_blocking_end();
     vccd::request_log(&r, kind, status, t0);
     atomic_fetch_sub(&vccd::active_count, 1);
 }

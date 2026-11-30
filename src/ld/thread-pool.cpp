@@ -14,13 +14,14 @@ bool standalone;
    all tiny (a link of four small objects) stays on the caller */
 VPRIV void parallel_for(size_t n, ld::ParallelFunction fn, void *arg)
 {
-    vtask_parallel_for(n, ld::thread_count, fn, arg, VTASK_SMALL_ITEMS);
+    port::task_parallel_for(n, ld::thread_count, fn, arg,
+                            port::VTASK_SMALL_ITEMS);
 }
 
 /* the width of a link without --threads */
 VPRIV int parallel_default_width(void)
 {
-    int n = vtask_cpus_probe().performance;
+    int n = port::task_cpus_probe().performance;
 
     return n > 64 ? 64 : n;
 }

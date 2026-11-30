@@ -27,29 +27,32 @@
 #include <pthread.h>
 #include <stddef.h>
 
-struct vtask_cpus {
+namespace port
+{
+
+struct TaskCpus {
     int performance; /* P cores: macOS hw.perflevel0; elsewhere = granted */
     int efficiency;  /* E cores: macOS hw.perflevel1; elsewhere 0 */
     int granted; /* cores the process may use: affinity, cgroup quota, online */
 };
 
 /* the machine, probed once (all fields >= 0, granted >= 1) */
-vtask_cpus vtask_cpus_probe(void);
+port::TaskCpus task_cpus_probe(void);
 
 /* threads that may run CPU work at once (>= 1) */
-int vtask_budget(void);
+int task_budget(void);
 /* any time; n <= 0: the default (granted cores).  Lowering it lets running
    work finish; no new work starts until the count is below the new budget. */
-void vtask_budget_set(int n);
+void task_budget_set(int n);
 /* VCC_JOBS from the environment if it is a positive number, else fallback */
-int vtask_jobs_from_environment(int fallback);
+int task_jobs_from_environment(int fallback);
 /* the stack of every pool thread; before the first one starts (later calls
    are ignored).  0 (the default): as large as the main thread's (its rlimit),
    so that input nests as deep on a pool thread as in a one-thread tool. */
-void vtask_stack_size_set(size_t bytes);
+void task_stack_size_set(size_t bytes);
 
-using vtask_item_fn = void(void *arg, size_t index);
-using vtask_fn = void(void *arg);
+using TaskItemFn = void(void *arg, size_t index);
+using TaskFn = void(void *arg);
 
 enum {
     /* most items are tiny: the caller runs items alone for 30 us, then wakes
@@ -63,38 +66,38 @@ enum {
    Items are handed out in increasing order by one atomic index.  The caller
    takes every item no helper took, so the loop finishes without any pool
    thread, and an item may itself run a vtask_parallel_for. */
-void vtask_parallel_for(size_t n, int width, vtask_item_fn *fn, void *arg,
-                        unsigned flags);
+void task_parallel_for(size_t n, int width, port::TaskItemFn *fn, void *arg,
+                       unsigned flags);
 
 /* a job: queued (FIFO) and run on a pool thread when the budget allows */
-void vtask_spawn(vtask_fn *fn, void *arg);
+void task_spawn(port::TaskFn *fn, void *arg);
 /* until no spawned job is queued or running */
-void vtask_wait_idle(void);
+void task_wait_idle(void);
 
 /* around a call that waits without using the CPU (a socket, a child, a
    lock held by a long job): the thread's budget slot goes to queued work
    meanwhile.  Coming back may put the count over the budget for a moment;
    no new work starts until it is below again.  No effect on a thread the
    budget does not count.  Pairs nest. */
-void vtask_blocking_begin(void);
-void vtask_blocking_end(void);
+void task_blocking_begin(void);
+void task_blocking_end(void);
 
 /* pthread_mutex_lock of a lock that may be held for long (one link at a
    time): a wait for it is a blocking region */
-static inline void vtask_mutex_lock(pthread_mutex_t *m)
+static inline void task_mutex_lock(pthread_mutex_t *m)
 {
     if (pthread_mutex_trylock(m)) {
-        vtask_blocking_begin();
+        port::task_blocking_begin();
         pthread_mutex_lock(m);
-        vtask_blocking_end();
+        port::task_blocking_end();
     }
 }
 
 /* 0..n-1 on a pool thread (stable for the thread's life), -1 elsewhere */
-int vtask_worker_index(void);
+int task_worker_index(void);
 
 /* counters for tests and measurements */
-struct vtask_stats {
+struct TaskStats {
     int threads;         /* pool threads created */
     int running;         /* threads counted against the budget now */
     int blocked;         /* counted threads inside a blocking region */
@@ -102,6 +105,7 @@ struct vtask_stats {
     unsigned long wakes; /* idle threads woken */
     unsigned long jobs;  /* jobs spawned */
 };
-vtask_stats vtask_stats_get(void);
+port::TaskStats task_stats_get(void);
 
+} // namespace port
 #endif

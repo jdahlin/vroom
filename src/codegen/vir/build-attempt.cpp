@@ -199,7 +199,7 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
     bool
         timed; /* -fvir-passes=time: the build and the lowering are rows of its statistic */
     uint32_t npass;
-    vperf t0 = {0, 0};
+    port::Perf t0 = {0, 0};
 
     if (!m || WASM(e->compile_context))
         return false;
@@ -209,11 +209,11 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
         e->unit->vir_attempted++;
     timed = e->unit->vir_statistics && e->unit->vir_pass_switch.time;
     virbuild_pass_list(&npass);
-    vperf c0 = e->unit->vir_statistics ? vperformance_now()
-                                       : VCC_LITERAL(vperf, 0, 0),
-          c1;
+    port::Perf c0 = e->unit->vir_statistics ? port::performance_now()
+                                            : VCC_LITERAL(port::Perf, 0, 0),
+               c1;
     if (timed)
-        t0 = vperformance_now();
+        t0 = port::performance_now();
     {
         int novtag =
             e->volatile_untag_depth; /* (a bail out of a volatile access leaves it raised) */
@@ -223,13 +223,14 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
         e->volatile_untag_depth = novtag;
     }
     if (timed)
-        virbuild_pass_note(e->unit, VIRBUILD_PASS_ROW_BUILD(npass),
-                           vperformance_subtract(vperformance_now(), t0).ins);
+        virbuild_pass_note(
+            e->unit, VIRBUILD_PASS_ROW_BUILD(npass),
+            port::performance_subtract(port::performance_now(), t0).ins);
     e->vir_try = false;
     if (m & (VIRBUILD_MODE_REPORT | VIRBUILD_MODE_DUMP))
         virbuild_function_name_get(e, s, nm, sizeof nm);
-    c1 =
-        e->unit->vir_statistics ? vperformance_now() : VCC_LITERAL(vperf, 0, 0);
+    c1 = e->unit->vir_statistics ? port::performance_now()
+                                 : VCC_LITERAL(port::Perf, 0, 0);
     if (e->vir_failure_reason) {
         if (e->unit->vir_statistics)
             e->unit->vir_cost_build_failed += c1.ins - c0.ins;
@@ -282,7 +283,7 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
 
             V->failure_detail[0] = 0;
             if (timed)
-                t0 = vperformance_now();
+                t0 = port::performance_now();
             if (CODEGEN_IS_X64(e->compile_context))
                 ok = x64_vir_function_lower(e, s, &why);
             else
@@ -290,9 +291,10 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
             if (timed)
                 virbuild_pass_note(
                     e->unit, VIRBUILD_PASS_ROW_LOWER(npass),
-                    vperformance_subtract(vperformance_now(), t0).ins);
+                    port::performance_subtract(port::performance_now(), t0)
+                        .ins);
             if (e->unit->vir_statistics) {
-                vperf c2 = vperformance_now();
+                port::Perf c2 = port::performance_now();
 
                 if (ok)
                     e->unit->vir_cost_build_ok += c1.ins - c0.ins,

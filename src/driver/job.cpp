@@ -440,7 +440,7 @@ static void job_compile(driver::Job *job, pp::Context *p,
     }
     {
         unsigned long long t1 = driver::clock_nanoseconds();
-        vperf v1 = vperformance_now();
+        port::Perf v1 = port::performance_now();
 
         if (job->cxx)
             job->status = driver::job_compile_cplusplus(job, p, env, &co);
@@ -597,8 +597,8 @@ int job_run(int argc, char **argv, const driver::Environment *env)
 static __attribute__((noinline)) int job_run_one(int argc, char **argv,
                                                  const driver::Environment *env)
 {
-    vjob_region *br = driver::buffer_region =
-        vjob_region_pool_take(&driver::buffer_pool);
+    port::JobRegion *br = driver::buffer_region =
+        port::job_region_pool_take(&driver::buffer_pool);
     driver::Job jobstore =
                     {
                         .errfd = env->errfd,
@@ -745,7 +745,7 @@ out:
     driver::buffer_free(&job->command_line_defines);
     driver::buffer_free(&job->include_text);
     driver::buffer_free(&job->include_macros_text);
-    vjob_region_pool_give(&driver::buffer_pool, br);
+    port::job_region_pool_give(&driver::buffer_pool, br);
     driver::buffer_region = nullptr;
     driver::object_state_release();
     return job->status;

@@ -9,8 +9,13 @@
 
 #include "port/crc32c.h"
 
+namespace port
+{
 #if defined(__x86_64__)
+} // namespace port
 #include "port/x86native.h"
+namespace port
+{
 
 static uint32_t crc_byte_soft(uint32_t h, uint8_t b)
 {
@@ -55,9 +60,9 @@ static uint32_t crc_pair_hw(uint32_t h, uint64_t a, uint64_t b)
 }
 
 /* Safe even if another constructor hashes before our dispatch runs. */
-uint32_t (*vcrc32cb)(uint32_t, uint8_t) = crc_byte_soft;
-uint32_t (*vcrc32cd)(uint32_t, uint64_t) = crc_word_soft;
-uint32_t (*vcrc32c_pair)(uint32_t, uint64_t, uint64_t) = crc_pair_soft;
+uint32_t (*crc32cb)(uint32_t, uint8_t) = crc_byte_soft;
+uint32_t (*crc32cd)(uint32_t, uint64_t) = crc_word_soft;
+uint32_t (*crc32c_pair)(uint32_t, uint64_t, uint64_t) = crc_pair_soft;
 
 __attribute__((constructor)) static void init_host_crc(void)
 {
@@ -65,11 +70,13 @@ __attribute__((constructor)) static void init_host_crc(void)
     unsigned eax, ebx, ecx, edx;
     if (cap && !strcmp(cap, "software"))
         return;
-    x86_native_host_cpuid(nullptr, 1, 0, &eax, &ebx, &ecx, &edx);
+    port::x86_native_host_cpuid(nullptr, 1, 0, &eax, &ebx, &ecx, &edx);
     if (!(ecx & (1u << 20)))
         return;
-    vcrc32cb = crc_byte_hw;
-    vcrc32cd = crc_word_hw;
-    vcrc32c_pair = crc_pair_hw;
+    port::crc32cb = crc_byte_hw;
+    port::crc32cd = crc_word_hw;
+    port::crc32c_pair = crc_pair_hw;
 }
 #endif
+
+} // namespace port

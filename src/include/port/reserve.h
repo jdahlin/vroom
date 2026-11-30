@@ -37,6 +37,9 @@
 
 #include <stddef.h>
 
+namespace port
+{
+
 /* n bytes of zeroed, writable address space that never moves, NULL when
    the host gives none (errno set) */
 void *vaddress_reserve(size_t n);
@@ -47,4 +50,5 @@ void vaddress_touch(const void *p, size_t n);
 /* pages [p, p + n) of a reservation are given back and read as zero again */
 void vaddress_drop(void *p, size_t n);
 
+} // namespace port
 #endif

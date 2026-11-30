@@ -37,46 +37,49 @@
 
 #define VTASK_MAX_THREADS 512
 
-struct vtask_loop {
-    vtask_item_fn *fn;
+namespace port
+{
+
+struct TaskLoop {
+    port::TaskItemFn *fn;
     void *arg;
     size_t n;
     atomic_size_t next;
-    int want;              /* helpers still wanted (under mu) */
-    int active;            /* helpers assigned and not done (under mu) */
-    pthread_cond_t done;   /* active reached 0 */
-    vtask_loop *next_open; /* in open_loops while want > 0 */
+    int want;                  /* helpers still wanted (under mu) */
+    int active;                /* helpers assigned and not done (under mu) */
+    pthread_cond_t done;       /* active reached 0 */
+    port::TaskLoop *next_open; /* in open_loops while want > 0 */
 };
 
-struct vtask_thread {
+struct TaskThread {
     pthread_cond_t wake;
-    vtask_thread *next_idle;
+    port::TaskThread *next_idle;
     int index;
-    bool assigned;    /* work below is set; the thread is counted in running */
-    vtask_loop *loop; /* help this loop, or */
-    vtask_fn *job_fn; /* run this job */
+    bool assigned; /* work below is set; the thread is counted in running */
+    port::TaskLoop *loop; /* help this loop, or */
+    port::TaskFn *job_fn; /* run this job */
     void *job_arg;
 };
 
-struct vtask_job {
-    vtask_fn *fn;
+struct TaskJob {
+    port::TaskFn *fn;
     void *arg;
 };
 
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t idle_jobs =
     PTHREAD_COND_INITIALIZER; /* no job queued or running */
-static vtask_loop *open_loops;
-static vtask_thread *idle_top;
-static vtask_thread *threads[VTASK_MAX_THREADS];
+static port::TaskLoop *open_loops;
+static port::TaskThread *idle_top;
+static port::TaskThread *threads[VTASK_MAX_THREADS];
 static int nthreads, budget, running, blocked, nidle, jobs_running;
 static unsigned long nwakes, njobs;
-static vtask_job *jobq;
+static port::TaskJob *jobq;
 static size_t jobq_head, jobq_tail, jobq_cap; /* ring, cap a power of two */
 static size_t stack_size;
 static bool stack_fixed;
 
-static _Thread_local vtask_thread *self;
+static _Thread_local port::TaskThread *self;
 static _Thread_local int counted; /* this thread is in running */
 static _Thread_local int blocking_depth;
 static _Thread_local bool
@@ -124,9 +127,9 @@ static int cgroup_quota(void)
 }
 #endif
 
-static vtask_cpus cpus_probe(void)
+static port::TaskCpus cpus_probe(void)
 {
-    vtask_cpus c = {0, 0, 0};
+    port::TaskCpus c = {0, 0, 0};
 #ifdef __APPLE__
     int v;
     size_t len = sizeof v;
@@ -161,7 +164,7 @@ static vtask_cpus cpus_probe(void)
     return c;
 }
 
-static vtask_cpus cpus;
+static port::TaskCpus cpus;
 static pthread_once_t cpus_once = PTHREAD_ONCE_INIT;
 
 static void cpus_init(void)
@@ -169,7 +172,7 @@ static void cpus_init(void)
     cpus = cpus_probe();
 }
 
-vtask_cpus vtask_cpus_probe(void)
+port::TaskCpus task_cpus_probe(void)
 {
     pthread_once(&cpus_once, cpus_init);
     return cpus;
@@ -181,11 +184,11 @@ vtask_cpus vtask_cpus_probe(void)
 static int budget_locked(void)
 {
     if (budget <= 0)
-        budget = vtask_cpus_probe().granted;
+        budget = port::task_cpus_probe().granted;
     return budget;
 }
 
-int vtask_budget(void)
+int task_budget(void)
 {
     pthread_mutex_lock(&mu);
     int b = budget_locked();
@@ -195,15 +198,15 @@ int vtask_budget(void)
 
 static void dispatch_locked(void);
 
-void vtask_budget_set(int n)
+void task_budget_set(int n)
 {
     pthread_mutex_lock(&mu);
-    budget = n > 0 ? n : vtask_cpus_probe().granted;
+    budget = n > 0 ? n : port::task_cpus_probe().granted;
     dispatch_locked();
     pthread_mutex_unlock(&mu);
 }
 
-int vtask_jobs_from_environment(int fallback)
+int task_jobs_from_environment(int fallback)
 {
     const char *s = getenv("VCC_JOBS");
     char *end;
@@ -215,7 +218,7 @@ int vtask_jobs_from_environment(int fallback)
     return *end || n <= 0 || n > 4096 ? fallback : static_cast<int>(n);
 }
 
-void vtask_stack_size_set(size_t bytes)
+void task_stack_size_set(size_t bytes)
 {
     pthread_mutex_lock(&mu);
     if (!stack_fixed)
@@ -244,14 +247,14 @@ static void *thread_main(void *arg);
 
 /* a new pool thread, asleep with nothing assigned; NULL at the cap or if
    the system refuses (under mu) */
-static vtask_thread *thread_create_locked(void)
+static port::TaskThread *thread_create_locked(void)
 {
-    vtask_thread *t;
+    port::TaskThread *t;
     pthread_attr_t at;
     pthread_t th;
 
     if (nthreads >= VTASK_MAX_THREADS ||
-        !(t = static_cast<vtask_thread *>(calloc(1, sizeof(*t)))))
+        !(t = static_cast<port::TaskThread *>(calloc(1, sizeof(*t)))))
         return nullptr;
     if (!stack_fixed) {
         stack_fixed = true;
@@ -282,9 +285,9 @@ static bool demand_locked(void)
 
 /* give t the most urgent work: the newest open loop, else the oldest job;
    t is then counted in running (under mu, demand_locked() true) */
-static void assign_locked(vtask_thread *t)
+static void assign_locked(port::TaskThread *t)
 {
-    vtask_loop *l = open_loops;
+    port::TaskLoop *l = open_loops;
 
     if (l) {
         t->loop = l;
@@ -292,7 +295,7 @@ static void assign_locked(vtask_thread *t)
         if (--l->want == 0)
             open_loops = l->next_open;
     } else {
-        vtask_job *j = &jobq[jobq_head++ & (jobq_cap - 1)];
+        port::TaskJob *j = &jobq[jobq_head++ & (jobq_cap - 1)];
 
         t->job_fn = j->fn;
         t->job_arg = j->arg;
@@ -306,7 +309,7 @@ static void assign_locked(vtask_thread *t)
 static void dispatch_locked(void)
 {
     while (demand_locked() && running < budget_locked()) {
-        vtask_thread *t = idle_top;
+        port::TaskThread *t = idle_top;
 
         if (t) {
             idle_top = t->next_idle;
@@ -321,7 +324,7 @@ static void dispatch_locked(void)
     }
 }
 
-static void loop_run(vtask_loop *l)
+static void loop_run(port::TaskLoop *l)
 {
     size_t i;
 
@@ -332,13 +335,13 @@ static void loop_run(vtask_loop *l)
 
 static void *thread_main(void *arg)
 {
-    vtask_thread *t = static_cast<vtask_thread *>(arg);
+    port::TaskThread *t = static_cast<port::TaskThread *>(arg);
 
     self = t;
     pthread_mutex_lock(&mu);
     for (;;) {
-        vtask_loop *l;
-        vtask_fn *fn;
+        port::TaskLoop *l;
+        port::TaskFn *fn;
         void *fa;
 
         while (!t->assigned)
@@ -390,10 +393,10 @@ static uint64_t clock_ns(void)
 #define VTASK_PROBE_NS 30000u
 #define VTASK_HELPER_NS 60000u
 
-void vtask_parallel_for(size_t n, int width, vtask_item_fn *fn, void *arg,
-                        unsigned flags)
+void task_parallel_for(size_t n, int width, port::TaskItemFn *fn, void *arg,
+                       unsigned flags)
 {
-    vtask_loop l;
+    port::TaskLoop l;
     size_t i = 0;
     int helpers;
     bool outside;
@@ -401,13 +404,13 @@ void vtask_parallel_for(size_t n, int width, vtask_item_fn *fn, void *arg,
     if (n == 0)
         return;
     if (width <= 0)
-        width = vtask_budget();
+        width = port::task_budget();
     if (width <= 1 || n == 1) {
         for (; i < n; i++)
             fn(arg, i);
         return;
     }
-    if (flags & VTASK_SMALL_ITEMS) {
+    if (flags & port::VTASK_SMALL_ITEMS) {
         uint64_t t0 = clock_ns(), el, left, w;
 
         do {
@@ -453,7 +456,7 @@ void vtask_parallel_for(size_t n, int width, vtask_item_fn *fn, void *arg,
 
     pthread_mutex_lock(&mu);
     if (l.want > 0) { /* helpers that never came: not waited for */
-        vtask_loop **p = &open_loops;
+        port::TaskLoop **p = &open_loops;
 
         while (*p != &l)
             p = &(*p)->next_open;
@@ -473,12 +476,13 @@ void vtask_parallel_for(size_t n, int width, vtask_item_fn *fn, void *arg,
 
 /* ---------------- jobs ---------------- */
 
-void vtask_spawn(vtask_fn *fn, void *arg)
+void task_spawn(port::TaskFn *fn, void *arg)
 {
     pthread_mutex_lock(&mu);
     if (jobq_tail - jobq_head == jobq_cap) {
         size_t cap = jobq_cap ? 2 * jobq_cap : 256;
-        vtask_job *q = static_cast<vtask_job *>(malloc(cap * sizeof(*q)));
+        port::TaskJob *q =
+            static_cast<port::TaskJob *>(malloc(cap * sizeof(*q)));
 
         if (!q) {
             fputs("vtask: out of memory\n", stderr);
@@ -492,13 +496,13 @@ void vtask_spawn(vtask_fn *fn, void *arg)
         jobq = q;
         jobq_cap = cap;
     }
-    jobq[jobq_tail++ & (jobq_cap - 1)] = VCC_LITERAL(vtask_job, fn, arg);
+    jobq[jobq_tail++ & (jobq_cap - 1)] = VCC_LITERAL(port::TaskJob, fn, arg);
     njobs++;
     dispatch_locked();
     pthread_mutex_unlock(&mu);
 }
 
-void vtask_wait_idle(void)
+void task_wait_idle(void)
 {
     pthread_mutex_lock(&mu);
     while (jobq_head != jobq_tail || jobs_running)
@@ -508,7 +512,7 @@ void vtask_wait_idle(void)
 
 /* ---------------- blocking ---------------- */
 
-void vtask_blocking_begin(void)
+void task_blocking_begin(void)
 {
     if (blocking_depth++ || !counted)
         return;
@@ -520,7 +524,7 @@ void vtask_blocking_begin(void)
     pthread_mutex_unlock(&mu);
 }
 
-void vtask_blocking_end(void)
+void task_blocking_end(void)
 {
     if (--blocking_depth || !blocking_released)
         return;
@@ -533,14 +537,14 @@ void vtask_blocking_end(void)
 
 /* ---------------- the calling thread, counters ---------------- */
 
-int vtask_worker_index(void)
+int task_worker_index(void)
 {
     return self ? self->index : -1;
 }
 
-vtask_stats vtask_stats_get(void)
+port::TaskStats task_stats_get(void)
 {
-    vtask_stats s;
+    port::TaskStats s;
 
     pthread_mutex_lock(&mu);
     s.threads = nthreads;
@@ -552,3 +556,5 @@ vtask_stats vtask_stats_get(void)
     pthread_mutex_unlock(&mu);
     return s;
 }
+
+} // namespace port

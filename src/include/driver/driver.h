@@ -92,10 +92,10 @@ enum {
     DRIVER_PHASE_OBJECT,
     DRIVER_PHASE_COUNT
 };
-extern _Thread_local vperf phase_counters[driver::DRIVER_PHASE_COUNT];
-static inline void phase_add(int ph, vperf t0)
+extern _Thread_local port::Perf phase_counters[driver::DRIVER_PHASE_COUNT];
+static inline void phase_add(int ph, port::Perf t0)
 {
-    vperf d = vperformance_subtract(vperformance_now(), t0);
+    port::Perf d = port::performance_subtract(port::performance_now(), t0);
 
     driver::phase_counters[ph].ins += d.ins;
     driver::phase_counters[ph].cyc += d.cyc;

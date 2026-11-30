@@ -296,7 +296,7 @@ static int pe_link_locked(int argc, char **argv, int dirfd, FILE *err)
 int pe_link(int argc, char **argv, int dirfd, FILE *err)
 {
     static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-    vtask_mutex_lock(&lock);
+    port::task_mutex_lock(&lock);
     int rc = pe_link_locked(argc, argv, dirfd, err);
     pe_state_reset();
     pthread_mutex_unlock(&lock);

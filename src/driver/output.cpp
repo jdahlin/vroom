@@ -28,7 +28,7 @@ VPRIV const char *path_resolve(const char *cwd, const char *path, char *buf,
 
 VPRIV int output_write_all(int fd, const char *p, size_t n)
 {
-    vaddress_touch(p, n);
+    port::vaddress_touch(p, n);
     while (n) {
         ssize_t w = write(fd, p, n);
 
@@ -120,7 +120,7 @@ VPRIV int output_write(const char *cwd, const char *out, int outfd,
 /* phase times over all -c jobs (ns): front end + codegen, assembler, finish + write */
 _Atomic unsigned long long compile_nanoseconds, emit_nanoseconds,
     object_nanoseconds, object_bytes, tokens_taken, tokens_skipped;
-_Thread_local vperf phase_counters[driver::DRIVER_PHASE_COUNT];
+_Thread_local port::Perf phase_counters[driver::DRIVER_PHASE_COUNT];
 
 VPRIV unsigned long long clock_nanoseconds(void)
 {
@@ -167,8 +167,8 @@ VPRIV void object_state_acquire(void)
         s->assembler = as::as_new();
         s->object = obj::elf_new();
         s->buffer = static_cast<uint8_t *>(
-            vreserve(DRIVER_OBJECT_BUFFER_CAPACITY, MAP_NORESERVE,
-                     "cannot map the object buffer"));
+            port::vreserve(DRIVER_OBJECT_BUFFER_CAPACITY, MAP_NORESERVE,
+                           "cannot map the object buffer"));
     }
     driver::object_state_current = s;
     driver::assembler = s->assembler, driver::object = s->object,
@@ -200,7 +200,7 @@ VPRIV int object_write(const char *cwd, const char *out, int outfd, int errfd,
                        int macho)
 {
     unsigned long long t0 = driver::clock_nanoseconds();
-    vperf v0 = vperformance_now();
+    port::Perf v0 = port::performance_now();
     size_t n = macho ? obj::macho_finish(driver::object)
                      : obj::elf_finish(driver::object);
     int r;

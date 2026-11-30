@@ -153,7 +153,7 @@ int main(int argc, char **argv)
     }
     /* the shared pool's threads (emit helpers, link phases) run compiler code
 	   as the workers do: the same stack, so input nests as deep on either */
-    vtask_stack_size_set(VCCD_WORKER_STACK_SIZE);
+    port::task_stack_size_set(VCCD_WORKER_STACK_SIZE);
     vccd::log_requests = getenv("VCC_LOG");
     { /* the shims next to vccd: recipes may run them here (rsh) */
         char self[4096], *sl;
@@ -219,9 +219,11 @@ listening:
 #endif
 
     if (shared_pool) {
-        vtask_budget_set(jobs > 0 ? jobs : vtask_jobs_from_environment(0));
+        port::task_budget_set(jobs > 0 ? jobs
+                                       : port::task_jobs_from_environment(0));
         if (vccd::log_requests)
-            fprintf(stderr, "vccd: shared pool, budget %d\n", vtask_budget());
+            fprintf(stderr, "vccd: shared pool, budget %d\n",
+                    port::task_budget());
     }
     for (i = 0; i < (shared_pool ? 0 : nworkers); i++) {
         pthread_t t;
@@ -334,7 +336,7 @@ listening:
                 setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
             }
             if (vccd::queue_push(c) && shared_pool)
-                vtask_spawn(vccd::worker_pool_job, nullptr);
+                port::task_spawn(vccd::worker_pool_job, nullptr);
         }
     }
 #ifndef __APPLE__

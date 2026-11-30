@@ -169,7 +169,7 @@ static bool cc_constexpr_unwrap(cc *c, uint32_t n, uint32_t *out, bool *ice)
 {
     const node *x = AST_NODE(n);
 
-    if (vstack_guard_low())
+    if (port::stack_guard_low())
         return false;
     if (x->op == AST_NODE_CAST && x->aux == AST_CAST_NOP)
         return cc_constexpr_unwrap(c, x->a, out, ice);
@@ -349,8 +349,8 @@ bool cc_initializer_subobject_find(cc *c, uint32_t n, uint32_t *init)
     bool ice = true, indexed = false;
     uint32_t root = n;
 
-    if (vstack_guard_low() || (AST_NODE(n)->op != AST_NODE_MEMBER &&
-                               AST_NODE(n)->op != AST_NODE_INDEX))
+    if (port::stack_guard_low() || (AST_NODE(n)->op != AST_NODE_MEMBER &&
+                                    AST_NODE(n)->op != AST_NODE_INDEX))
         return false;
     while (AST_NODE(root)->op == AST_NODE_MEMBER ||
            AST_NODE(root)->op == AST_NODE_INDEX ||
@@ -783,7 +783,7 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
 #if __has_feature(address_sanitizer)
     /* the parser's stack check bounds the nesting (cc_cast_expression_parse); ASan's frames make
 	   this recursion's larger than the parser's (vcc-stress ternary-100k) */
-    if (vstack_guard_low())
+    if (port::stack_guard_low())
         return false;
 #endif
 #endif

@@ -439,10 +439,11 @@ struct NameCacheEntry {
 
 /* the VLD_TIME=1 phase timer (the diagnostics, struct ld_diagnostics, are in ld/ld.h) */
 struct PhaseTiming {
-    bool enabled;         /* VLD_TIME is set */
-    double start_time;    /* seconds, CLOCK_MONOTONIC, at the last phase */
-    vperf start_counters; /* the main thread's counters at the last phase */
-    long start_faults;    /* the process's minor faults at the last phase */
+    bool enabled;      /* VLD_TIME is set */
+    double start_time; /* seconds, CLOCK_MONOTONIC, at the last phase */
+    port::Perf
+        start_counters; /* the main thread's counters at the last phase */
+    long start_faults;  /* the process's minor faults at the last phase */
 };
 
 /* output section addresses, file offsets and program headers */

@@ -37,7 +37,7 @@ namespace obj
 
 static inline void *reserve(size_t n)
 {
-    return vreserve(n, MAP_NORESERVE, "vcc: elf: mmap");
+    return port::vreserve(n, MAP_NORESERVE, "vcc: elf: mmap");
 }
 static inline void *rpush(common::Region *r, size_t n, size_t al)
 {

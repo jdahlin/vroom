@@ -49,7 +49,7 @@ __attribute__((noinline)) CC_PRIVATE void cc_record_body_parse(cc *c,
     /* A member's declaration specifiers can recursively define another record
 	 * before reaching the declarator's own stack guard. Do not recover within
 	 * an enclosing record while the C stack is still exhausted. */
-    if (vstack_guard_low()) {
+    if (port::stack_guard_low()) {
         cc_report_error(c, tok(c)->loc, "record nested too deeply");
         longjmp(c->bail, 1);
     }

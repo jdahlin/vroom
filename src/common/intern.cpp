@@ -63,7 +63,7 @@ static _Atomic uint32_t nent = 1; /* id 0 = none */
    written front to back */
 static void *reserve(size_t n)
 {
-    return vreserve(n, MAP_NORESERVE, "vcc: mmap");
+    return port::vreserve(n, MAP_NORESERVE, "vcc: mmap");
 }
 
 /* little-endian load of the first n (< 8) bytes of the word at s */

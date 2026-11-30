@@ -336,7 +336,7 @@ macro_argument_preexpand_run(pp::Context *p, pp::MacroArguments *a, uint32_t k,
     size_t base = p->scratch_token_count;
     pp::ptok t;
 
-    if (vstack_guard_low())
+    if (port::stack_guard_low())
         PP_FATAL(p, at->loc, "macro arguments nested too deeply");
     pp::context_tokens_push(p, at, n, 0, 0, 1);
     p->owed_spacing = 0;

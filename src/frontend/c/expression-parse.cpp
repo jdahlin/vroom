@@ -632,7 +632,8 @@ CC_PRIVATE uint32_t cc_cast_expression_parse(cc *c)
 {
     uint32_t b = tok(c)->loc, n;
 
-    if (vstack_guard_low()) /* every nested expression comes through here */
+    if (port::
+            stack_guard_low()) /* every nested expression comes through here */
         cc_report_fatal(c, b, "expression nested too deeply");
 
     if (cc_token_is(c, lex::LEX_TOKEN_LEFT_PAREN)) {

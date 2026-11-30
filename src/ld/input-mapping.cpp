@@ -16,9 +16,9 @@ VPRIV uint8_t *file_map(ld::Context *ctx, const char *path, size_t *size)
         ld::error_report(ctx, "cannot open %s: %s", path, strerror(errno));
         return nullptr;
     }
-    vfile_mapping m;
+    port::FileMapping m;
     struct stat st;
-    if (!vfile_map_fd(fd, &m, &st)) {
+    if (!port::file_map_fd(fd, &m, &st)) {
         ld::error_report(ctx, "cannot mmap %s", path);
         return nullptr;
     }

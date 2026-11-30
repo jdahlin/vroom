@@ -249,10 +249,10 @@ static void virbuild_pass_read_cost_measure(void)
     uint64_t best = UINT64_MAX;
 
     for (int r = 0; r < 8; r++) {
-        vperf a = vperformance_now(), b = vperformance_now();
+        port::Perf a = port::performance_now(), b = port::performance_now();
 
-        if (vperformance_subtract(b, a).ins < best)
-            best = vperformance_subtract(b, a).ins;
+        if (port::performance_subtract(b, a).ins < best)
+            best = port::performance_subtract(b, a).ins;
     }
     virbuild_pass_read_cost = best;
 }
@@ -495,16 +495,16 @@ VPRIV bool virbuild_pass_step_instrumented(codegen_context *e, uint32_t i,
     const virbuild_pass_switch *w = &e->unit->vir_pass_switch;
     bool count = w->time && e->unit->vir_statistics, check = w->verify >> i & 1,
          changed;
-    vperf t0 = {0, 0}, t1 = {0, 0};
+    port::Perf t0 = {0, 0}, t1 = {0, 0};
 
     if (count)
-        t0 = vperformance_now();
+        t0 = port::performance_now();
     changed = virbuild_pass_step(e, p);
     if (count) {
         uint64_t ins;
 
-        t1 = vperformance_now();
-        ins = vperformance_subtract(t1, t0).ins;
+        t1 = port::performance_now();
+        ins = port::performance_subtract(t1, t0).ins;
         virbuild_pass_count_add(
             e->unit, i, true,
             changed && !(p->flags & VIRBUILD_PASS_FLAG_CHANGE_UNKNOWN),
@@ -539,7 +539,7 @@ VPRIV bool virbuild_pass_step_instrumented(codegen_context *e, uint32_t i,
     }
     if (count) /* (the counting and the check are not the build's) */
         virbuild_pass_overhead +=
-            vperformance_subtract(vperformance_now(), t1).ins +
+            port::performance_subtract(port::performance_now(), t1).ins +
             virbuild_pass_read_cost;
     return changed;
 }

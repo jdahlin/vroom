@@ -594,7 +594,8 @@ static codegen_value gen_binary(codegen_context *e, uint32_t n)
         return arith(e, op, ty, a, codegen_value_register(rb));
     }
     if (unlikely(
-            vstack_guard_low())) /* nested operators recurse here: an error before the stack runs out */
+            port::
+                stack_guard_low())) /* nested operators recurse here: an error before the stack runs out */
         codegen_fatal_report(e, x->loc, "expression nested too deeply");
     a = gen(e, x->a);
     if (unlikely(e->spill) &&

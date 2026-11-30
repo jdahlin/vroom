@@ -59,7 +59,7 @@ struct vpp_job {
     int argc;
     int status;
     double milliseconds;
-    vperf total_counters, phase_counters[driver::DRIVER_PHASE_COUNT];
+    port::Perf total_counters, phase_counters[driver::DRIVER_PHASE_COUNT];
 };
 
 static vpp_job *vpp_jobs;
@@ -85,20 +85,20 @@ static void vpp_job_run(void *arg, size_t k)
                              .outfd = vpp_null_fd,
                              .errfd =
                                  getenv("VPP_BATCH_ERR") ? 2 : vpp_null_fd};
-    vperf v0, ph0[driver::DRIVER_PHASE_COUNT];
+    port::Perf v0, ph0[driver::DRIVER_PHASE_COUNT];
     double t0;
 
     (void)arg;
     memcpy(ph0, driver::phase_counters,
            sizeof(ph0)); /* (per thread: the job's own work is the delta) */
     t0 = vpp_clock_seconds();
-    v0 = vperformance_now();
+    v0 = port::performance_now();
     j->status = driver::job_run(j->argc, j->argv, &e);
-    j->total_counters = vperformance_subtract(vperformance_now(), v0);
+    j->total_counters = port::performance_subtract(port::performance_now(), v0);
     j->milliseconds = (vpp_clock_seconds() - t0) * 1e3;
     for (int i = 0; i < driver::DRIVER_PHASE_COUNT; i++)
         j->phase_counters[i] =
-            vperformance_subtract(driver::phase_counters[i], ph0[i]);
+            port::performance_subtract(driver::phase_counters[i], ph0[i]);
 }
 
 /* every job once, nthr at a time: the TUs on the shared pool (port/task.cpp),
@@ -107,8 +107,8 @@ static void vpp_job_run(void *arg, size_t k)
    budget, so they only run when TUs leave threads idle */
 static void vpp_pass_run(int nthr)
 {
-    vtask_parallel_for(static_cast<size_t>(vpp_job_count), nthr, vpp_job_run,
-                       nullptr, 0);
+    port::task_parallel_for(static_cast<size_t>(vpp_job_count), nthr,
+                            vpp_job_run, nullptr, 0);
 }
 
 static int vpp_batch_run(const char *file, int nthr, const char *statsf)
@@ -117,7 +117,7 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
     struct stat st;
     char *s, *e;
     double t0, wall, sum = 0;
-    vperf tot = {0, 0}, ph[driver::DRIVER_PHASE_COUNT] = {{0, 0}};
+    port::Perf tot = {0, 0}, ph[driver::DRIVER_PHASE_COUNT] = {{0, 0}};
     int bad = 0;
 
     if (fd < 0 || fstat(fd, &st)) {
@@ -164,7 +164,7 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
         nthr = 64;
     if (nthr < 1)
         nthr = 1;
-    vtask_budget_set(nthr);
+    port::task_budget_set(nthr);
     vpp_null_fd = open("/dev/null", O_WRONLY);
     for (int w = 0; w < vpp_warmup; w++)
         vpp_pass_run(nthr);
@@ -438,7 +438,7 @@ int main(int argc, char **argv)
             static_cast<size_t>(st.st_size), argv[3]);
     }
     if (argc >= 3 && command == OPT_BATCH) {
-        int nthr = vtask_jobs_from_environment(6);
+        int nthr = port::task_jobs_from_environment(6);
         const char *statsf = nullptr;
 
         for (int i = 3; i < argc; i++) {

@@ -30,7 +30,7 @@ namespace cplusplus
    ulimit -v (OpenTTD's network_command.cpp outgrows 1 GiB in one table) */
 inline constexpr size_t STABLE_ARRAY_BYTES = size_t{1} << 32;
 
-inline vjob_region_pool stable_array_regions = VJOB_REGION_POOL_INIT(1);
+inline port::JobRegionPool stable_array_regions = VJOB_REGION_POOL_INIT(1);
 
 /* Index: the type operator[] takes */
 template <typename T, typename Index = size_t> class stable_array
@@ -40,10 +40,10 @@ template <typename T, typename Index = size_t> class stable_array
                   "stable_array<T>: T is not trivially copyable");
 
   public:
-    stable_array() : set(vjob_region_pool_take(&stable_array_regions))
+    stable_array() : set(port::job_region_pool_take(&stable_array_regions))
     {
         void *base =
-            vjob_region_acquire(set, STABLE_ARRAY_BYTES, "stable array");
+            port::job_region_acquire(set, STABLE_ARRAY_BYTES, "stable array");
         common::region_init(&region, base, STABLE_ARRAY_BYTES);
         elements = static_cast<T *>(base);
     }
@@ -55,8 +55,8 @@ template <typename T, typename Index = size_t> class stable_array
         size_t dirty = region.used;
         if (dirty <= job_region_keep)
             dirty = job_region_scratch;
-        vjob_region_release(set, dirty);
-        vjob_region_pool_give(&stable_array_regions, set);
+        port::job_region_release(set, dirty);
+        port::job_region_pool_give(&stable_array_regions, set);
     }
     stable_array(const stable_array &) = delete;
     stable_array &operator=(const stable_array &) = delete;
@@ -121,7 +121,7 @@ template <typename T, typename Index = size_t> class stable_array
     }
 
   private:
-    vjob_region *set;
+    port::JobRegion *set;
     common::Region region{};
     T *elements = nullptr;
     size_t count = 0;

@@ -97,11 +97,11 @@ static int vasm_run_benchmark(int repetitions, int file_count, char **files)
             sink += static_cast<unsigned char>(ps[i][j]);
     }
     double best = 1e9;
-    vperf vbest = {~0ull, ~0ull};
+    port::Perf vbest = {~0ull, ~0ull};
     uint64_t h = 1469598103934665603ull;
     for (int r = 0; r < repetitions; r++) {
         double t0 = vasm_clock_seconds();
-        vperf v0 = vperformance_now();
+        port::Perf v0 = port::performance_now();
         for (int i = 0; i < file_count; i++) {
             const char *msg;
             if (as::run(a, o, ps[i], ns[i], files[i], &msg)) {
@@ -121,7 +121,7 @@ static int vasm_run_benchmark(int repetitions, int file_count, char **files)
                     h = (h ^ buf[b]) * 1099511628211ull;
             }
         }
-        v0 = vperformance_subtract(vperformance_now(), v0);
+        v0 = port::performance_subtract(port::performance_now(), v0);
         if (r) { /* the first pass also hashes the objects */
             vbest.ins = v0.ins < vbest.ins ? v0.ins : vbest.ins;
             vbest.cyc = v0.cyc < vbest.cyc ? v0.cyc : vbest.cyc;

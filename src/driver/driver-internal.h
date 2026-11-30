@@ -48,13 +48,13 @@ namespace driver
 struct Buffer {
     char *data;
     size_t length, capacity;
-    vjob_region *
+    port::JobRegion *
         region; /* the first 16 MB come from this per-thread region (driver_buffer_free puts it back) */
 };
 
 /* job-buffer.c */
-extern vjob_region_pool buffer_pool;
-extern _Thread_local vjob_region
+extern port::JobRegionPool buffer_pool;
+extern _Thread_local port::JobRegion
     *buffer_region; /* this job's (driver_job_run) */
 
 /* One job's parsed command line and the state its pieces share: what driver_job_run_one held as

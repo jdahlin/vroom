@@ -120,7 +120,7 @@ static bool cc_bit_cast_initializer_find(cc *c, uint32_t n, uint32_t *out,
         *out = 0;
         return true;
     }
-    if (depth > 512 || vstack_guard_low())
+    if (depth > 512 || port::stack_guard_low())
         return false;
     const node *x = AST_NODE(n);
     if (x->op == AST_NODE_VARIABLE)
@@ -200,7 +200,7 @@ static bool cc_bit_cast_grammar_check(cc *c, uint32_t n, unsigned depth,
 {
     if (!n)
         return true;
-    if (depth > 512 || vstack_guard_low())
+    if (depth > 512 || port::stack_guard_low())
         return false;
     const node *x = AST_NODE(n);
     if (x->op == AST_NODE_ZERO || x->op == AST_NODE_NUMBER ||
@@ -452,7 +452,7 @@ static bool cc_bit_cast_read(cc_bit_cast_state *state, cc *c, uint32_t n,
                              u128 *v, u128 *known, unsigned depth)
 {
     *v = *known = 0;
-    if (depth > 512 || vstack_guard_low() || count > 128 ||
+    if (depth > 512 || port::stack_guard_low() || count > 128 ||
         off > cc_type_size(c, t) * 8 || count > cc_type_size(c, t) * 8 - off)
         return false;
     const node *x = n ? AST_NODE(n) : nullptr;
@@ -947,7 +947,7 @@ static bool cc_bit_cast_value_convert(cc *c, cc_value *v,
 static bool cc_bit_cast_lane_read(cc_bit_cast_state *state, cc *c, uint32_t n,
                                   uint64_t lane, cc_value *v, unsigned depth)
 {
-    if (depth > 512 || vstack_guard_low())
+    if (depth > 512 || port::stack_guard_low())
         return false;
     const node *x = AST_NODE(n);
     ast_qualified_type t = x->ty;

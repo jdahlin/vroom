@@ -21,7 +21,7 @@ int ld_main(int argc, char **argv, int dirfd, FILE *err)
     } else {
         FILE *error_stream = err ? err : stderr;
 
-        vtask_mutex_lock(
+        port::task_mutex_lock(
             &ld::link_lock); /* (a second link waits off the CPU budget) */
         ld::Context *ctx = ld::context_create(error_stream, dirfd);
         if (ctx) {

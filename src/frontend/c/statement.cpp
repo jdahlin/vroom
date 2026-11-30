@@ -788,7 +788,8 @@ CC_PRIVATE uint32_t cc_statement_parse(cc *c)
         c->se_direct; /* a statement of a statement expression's body: checked there (not the last) */
 
     c->se_direct = 0;
-    if (vstack_guard_low()) /* { { { ... and if/while bodies nest statements (cc_scope_open's limit may come later) */
+    if (port::
+            stack_guard_low()) /* { { { ... and if/while bodies nest statements (cc_scope_open's limit may come later) */
         cc_report_fatal(c, loc, "statements nested too deeply");
     if (cc_token_at_label(c))
         return cc_labeled_statement_parse(c, sed);

@@ -172,7 +172,7 @@ VPRIV uint32_t virbuild_variable_read(codegen_context *e, uint32_t var,
                                            virbuild_parameter_type(e, var, ty));
     /* one level per block between a read and the definition it reaches (through virbuild_parameter_operands_fill
 	 * at a join): a function of tens of thousands of blocks in a row goes the ordinary way */
-    if (vstack_guard_low())
+    if (port::stack_guard_low())
         virbuild_fail(e, VIRBUILD_FAILURE(variable_read_distance));
     if (!V->blocks[b].predecessor_count) {
         v = virbuild_undefined_value(e, virbuild_parameter_type(e, var, ty));

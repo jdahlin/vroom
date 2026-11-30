@@ -535,7 +535,7 @@ static const char *x86_native_hygon(unsigned Family, unsigned Model, x86_feature
 
   return CPU;
 }
-static x86_features x86_native_name_features(const x86_native_io *io, unsigned ECX, unsigned EDX, unsigned MaxLeaf) {
+static x86_features x86_native_name_features(const port::x86_native_io *io, unsigned ECX, unsigned EDX, unsigned MaxLeaf) {
   x86_features features = {{0}};
   unsigned EAX = 0, EBX = 0;
 
@@ -576,7 +576,7 @@ static x86_features x86_native_name_features(const x86_native_io *io, unsigned E
   // indicates that the AVX registers will be saved and restored on context
   // switch, then we have full AVX support.
   const unsigned AVXBits = (1 << 27) | (1 << 28);
-  bool HasAVX = ((ECX & AVXBits) == AVXBits) && !x86_native_xcr0(io, &EAX, &EDX) &&
+  bool HasAVX = ((ECX & AVXBits) == AVXBits) && !port::x86_native_xcr0(io, &EAX, &EDX) &&
                 ((EAX & 0x6) == 0x6);
 #if defined(__APPLE__)
   // Darwin lazily saves the AVX512 context on first use: trust that the OS will
@@ -592,7 +592,7 @@ static x86_features x86_native_name_features(const x86_native_io *io, unsigned E
     features.bits[X86_FEATURE_AVX / 64] |= UINT64_C(1) << (X86_FEATURE_AVX % 64);
 
   bool HasLeaf7 =
-      MaxLeaf >= 0x7 && !x86_native_cpuid(io, 0x7, 0x0, &EAX, &EBX, &ECX, &EDX);
+      MaxLeaf >= 0x7 && !port::x86_native_cpuid(io, 0x7, 0x0, &EAX, &EBX, &ECX, &EDX);
 
   if (HasLeaf7 && ((EBX >> 3) & 1))
     features.bits[X86_FEATURE_BMI / 64] |= UINT64_C(1) << (X86_FEATURE_BMI % 64);
@@ -646,15 +646,15 @@ static x86_features x86_native_name_features(const x86_native_io *io, unsigned E
   // return all 0s for invalid subleaves so check the limit.
   bool HasLeaf7Subleaf1 =
       HasLeaf7 && EAX >= 1 &&
-      !x86_native_cpuid(io, 0x7, 0x1, &EAX, &EBX, &ECX, &EDX);
+      !port::x86_native_cpuid(io, 0x7, 0x1, &EAX, &EBX, &ECX, &EDX);
   if (HasLeaf7Subleaf1 && ((EAX >> 5) & 1) && HasAVX512Save)
     features.bits[X86_FEATURE_AVX512BF16 / 64] |= UINT64_C(1) << (X86_FEATURE_AVX512BF16 % 64);
 
   unsigned MaxExtLevel;
-  x86_native_cpuid0(io, 0x80000000, &MaxExtLevel, &EBX, &ECX, &EDX);
+  port::x86_native_cpuid0(io, 0x80000000, &MaxExtLevel, &EBX, &ECX, &EDX);
 
   bool HasExtLeaf1 = MaxExtLevel >= 0x80000001 &&
-                     !x86_native_cpuid0(io, 0x80000001, &EAX, &EBX, &ECX, &EDX);
+                     !port::x86_native_cpuid0(io, 0x80000001, &EAX, &EBX, &ECX, &EDX);
   if (HasExtLeaf1 && ((ECX >> 6) & 1))
     features.bits[X86_FEATURE_SSE4A / 64] |= UINT64_C(1) << (X86_FEATURE_SSE4A % 64);
   if (HasExtLeaf1 && ((ECX >> 11) & 1))
@@ -666,14 +666,14 @@ static x86_features x86_native_name_features(const x86_native_io *io, unsigned E
     features.bits[X86_FEATURE_64BIT / 64] |= UINT64_C(1) << (X86_FEATURE_64BIT % 64);
   return features;
 }
-static bool x86_native_values(const x86_native_io *io, bool values[X86_FEATURE_COUNT]) {
+static bool x86_native_values(const port::x86_native_io *io, bool values[X86_FEATURE_COUNT]) {
   unsigned EAX = 0, EBX = 0, ECX = 0, EDX = 0;
   unsigned MaxLevel;
 
-  if (x86_native_cpuid0(io, 0, &MaxLevel, &EBX, &ECX, &EDX) || MaxLevel < 1)
+  if (port::x86_native_cpuid0(io, 0, &MaxLevel, &EBX, &ECX, &EDX) || MaxLevel < 1)
     return false;
 
-  x86_native_cpuid0(io, 1, &EAX, &EBX, &ECX, &EDX);
+  port::x86_native_cpuid0(io, 1, &EAX, &EBX, &ECX, &EDX);
 
   values[X86_FEATURE_CX8]    = (EDX >>  8) & 1;
   values[X86_FEATURE_CMOV]   = (EDX >> 15) & 1;
@@ -697,7 +697,7 @@ static bool x86_native_values(const x86_native_io *io, bool values[X86_FEATURE_C
   // If CPUID indicates support for XSAVE, XRESTORE and AVX, and XGETBV
   // indicates that the AVX registers will be saved and restored on context
   // switch, then we have full AVX support.
-  bool HasXSave = ((ECX >> 27) & 1) && !x86_native_xcr0(io, &EAX, &EDX);
+  bool HasXSave = ((ECX >> 27) & 1) && !port::x86_native_xcr0(io, &EAX, &EDX);
   bool HasAVXSave = HasXSave && ((ECX >> 28) & 1) && ((EAX & 0x6) == 0x6);
 #if defined(__APPLE__)
   // Darwin lazily saves the AVX512 context on first use: trust that the OS will
@@ -721,10 +721,10 @@ static bool x86_native_values(const x86_native_io *io, bool values[X86_FEATURE_C
   values[X86_FEATURE_F16C]  = ((ECX >> 29) & 1) && HasAVXSave;
 
   unsigned MaxExtLevel;
-  x86_native_cpuid0(io, 0x80000000, &MaxExtLevel, &EBX, &ECX, &EDX);
+  port::x86_native_cpuid0(io, 0x80000000, &MaxExtLevel, &EBX, &ECX, &EDX);
 
   bool HasExtLeaf1 = MaxExtLevel >= 0x80000001 &&
-                     !x86_native_cpuid0(io, 0x80000001, &EAX, &EBX, &ECX, &EDX);
+                     !port::x86_native_cpuid0(io, 0x80000001, &EAX, &EBX, &ECX, &EDX);
   values[X86_FEATURE_SAHF]   = HasExtLeaf1 && ((ECX >>  0) & 1);
   values[X86_FEATURE_LZCNT]  = HasExtLeaf1 && ((ECX >>  5) & 1);
   values[X86_FEATURE_SSE4A]  = HasExtLeaf1 && ((ECX >>  6) & 1);
@@ -740,19 +740,19 @@ static bool x86_native_values(const x86_native_io *io, bool values[X86_FEATURE_C
   // Miscellaneous memory related features, detected by
   // using the 0x80000008 leaf of the CPUID instruction
   bool HasExtLeaf8 = MaxExtLevel >= 0x80000008 &&
-                     !x86_native_cpuid0(io, 0x80000008, &EAX, &EBX, &ECX, &EDX);
+                     !port::x86_native_cpuid0(io, 0x80000008, &EAX, &EBX, &ECX, &EDX);
   values[X86_FEATURE_CLZERO]   = HasExtLeaf8 && ((EBX >> 0) & 1);
   values[X86_FEATURE_RDPRU]    = HasExtLeaf8 && ((EBX >> 4) & 1);
   values[X86_FEATURE_WBNOINVD] = HasExtLeaf8 && ((EBX >> 9) & 1);
 
   bool HasExtLeaf21 = MaxExtLevel >= 0x80000021 &&
-                      !x86_native_cpuid0(io, 0x80000021, &EAX, &EBX, &ECX, &EDX);
+                      !port::x86_native_cpuid0(io, 0x80000021, &EAX, &EBX, &ECX, &EDX);
   // AMD cpuid bit for prefetchi is different from Intel
   values[X86_FEATURE_PREFETCHI] = HasExtLeaf21 && ((EAX >> 20) & 1);
   values[X86_FEATURE_AVX512BMM] = HasExtLeaf21 && ((EAX >> 23) & 1) && HasAVX512Save;
 
   bool HasLeaf7 =
-      MaxLevel >= 7 && !x86_native_cpuid(io, 0x7, 0x0, &EAX, &EBX, &ECX, &EDX);
+      MaxLevel >= 7 && !port::x86_native_cpuid(io, 0x7, 0x0, &EAX, &EBX, &ECX, &EDX);
 
   values[X86_FEATURE_FSGSBASE]   = HasLeaf7 && ((EBX >>  0) & 1);
   values[X86_FEATURE_SGX]        = HasLeaf7 && ((EBX >>  2) & 1);
@@ -817,7 +817,7 @@ static bool x86_native_values(const x86_native_io *io, bool values[X86_FEATURE_C
   // return all 0s for invalid subleaves so check the limit.
   bool HasLeaf7Subleaf1 =
       HasLeaf7 && EAX >= 1 &&
-      !x86_native_cpuid(io, 0x7, 0x1, &EAX, &EBX, &ECX, &EDX);
+      !port::x86_native_cpuid(io, 0x7, 0x1, &EAX, &EBX, &ECX, &EDX);
   values[X86_FEATURE_SHA512]     = HasLeaf7Subleaf1 && ((EAX >> 0) & 1);
   values[X86_FEATURE_SM3]        = HasLeaf7Subleaf1 && ((EAX >> 1) & 1);
   values[X86_FEATURE_SM4]        = HasLeaf7Subleaf1 && ((EAX >> 2) & 1);
@@ -850,7 +850,7 @@ static bool x86_native_values(const x86_native_io *io, bool values[X86_FEATURE_C
   values[X86_FEATURE_JMPABS] = HasAPXF;
 
   bool HasLeafD = MaxLevel >= 0xd &&
-                  !x86_native_cpuid(io, 0xd, 0x1, &EAX, &EBX, &ECX, &EDX);
+                  !port::x86_native_cpuid(io, 0xd, 0x1, &EAX, &EBX, &ECX, &EDX);
 
   // Only enable XSAVE if OS has enabled support for saving YMM state.
   values[X86_FEATURE_XSAVEOPT] = HasLeafD && ((EAX >> 0) & 1) && HasAVXSave;
@@ -858,22 +858,22 @@ static bool x86_native_values(const x86_native_io *io, bool values[X86_FEATURE_C
   values[X86_FEATURE_XSAVES]   = HasLeafD && ((EAX >> 3) & 1) && HasAVXSave;
 
   bool HasLeaf14 = MaxLevel >= 0x14 &&
-                  !x86_native_cpuid(io, 0x14, 0x0, &EAX, &EBX, &ECX, &EDX);
+                  !port::x86_native_cpuid(io, 0x14, 0x0, &EAX, &EBX, &ECX, &EDX);
 
   values[X86_FEATURE_PTWRITE] = HasLeaf14 && ((EBX >> 4) & 1);
 
   bool HasLeaf19 =
-      MaxLevel >= 0x19 && !x86_native_cpuid0(io, 0x19, &EAX, &EBX, &ECX, &EDX);
+      MaxLevel >= 0x19 && !port::x86_native_cpuid0(io, 0x19, &EAX, &EBX, &ECX, &EDX);
   values[X86_FEATURE_WIDEKL] = HasLeaf7 && HasLeaf19 && ((EBX >> 2) & 1);
 
   bool HasLeaf1E = MaxLevel >= 0x1e &&
-                   !x86_native_cpuid(io, 0x1e, 0x1, &EAX, &EBX, &ECX, &EDX);
+                   !port::x86_native_cpuid(io, 0x1e, 0x1, &EAX, &EBX, &ECX, &EDX);
   values[X86_FEATURE_AMX_FP8] = HasLeaf1E && ((EAX >> 4) & 1) && HasAMXSave;
   values[X86_FEATURE_AMX_AVX512] = HasLeaf1E && ((EAX >> 7) & 1) && HasAMXSave;
   values[X86_FEATURE_AMX_MOVRS] = HasLeaf1E && ((EAX >> 8) & 1) && HasAMXSave;
 
   bool HasLeaf24 = MaxLevel >= 0x24 &&
-                   !x86_native_cpuid(io, 0x24, 0x0, &EAX, &EBX, &ECX, &EDX);
+                   !port::x86_native_cpuid(io, 0x24, 0x0, &EAX, &EBX, &ECX, &EDX);
 
   int AVX10Ver = HasLeaf24 ? (EBX & 0xff) : 0;
   values[X86_FEATURE_AVX10_1] = HasAVX10 && AVX10Ver >= 1;

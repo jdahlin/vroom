@@ -237,7 +237,7 @@ static bool embed_path_is_main(const pp::Context *p, const char *path)
 /* the file's bytes as they are on disk: the lexer's copy (pp_embed_file_find) has a BOM
    blanked and, in C23, the separators of numbers removed */
 static bool embed_file_map(const pp::Context *p, const char *path,
-                           vfile_mapping *m)
+                           port::FileMapping *m)
 {
     char abs[8192];
     struct stat st;
@@ -252,7 +252,7 @@ static bool embed_file_map(const pp::Context *p, const char *path,
         memcpy(abs + cl + 1, path, l + 1);
         path = abs;
     }
-    return vfile_map(path, m, &st);
+    return port::file_map(path, m, &st);
 }
 
 /* the bytes #embed takes from a file of sz bytes: [*b, *b + *n) */
@@ -280,7 +280,7 @@ VPRIV void embed_run(pp::Context *p, pp::pp_context *c, uint32_t b, uint32_t e,
     uint32_t floc;
     pp::EmbedParameters m = {0};
     uint64_t ob, on;
-    vfile_mapping raw_;
+    port::FileMapping raw_;
 
     pthread_once(&pp::embed_digits_once, pp::embed_digits_init);
     if (!p->options->c23) {
@@ -341,7 +341,7 @@ VPRIV void embed_run(pp::Context *p, pp::pp_context *c, uint32_t b, uint32_t e,
         pp::ptok *o, *w;
 
         if (!nt) {
-            vfile_unmap(&raw_);
+            port::file_unmap(&raw_);
             return;
         }
         o = w = static_cast<pp::ptok *>(
@@ -372,7 +372,7 @@ VPRIV void embed_run(pp::Context *p, pp::pp_context *c, uint32_t b, uint32_t e,
                 w += m.if_empty_count;
         }
         w[-1].flags |= pp::PP_TOKEN_FLAG_EMBED_END;
-        vfile_unmap(&raw_);
+        port::file_unmap(&raw_);
         p->embed_tail =
             !on ? 1
             : m.suffix_count
@@ -413,12 +413,12 @@ VPRIV int embed_has_query(pp::Context *p, const pp::pp_context *fc,
         return 0;
     if (p->options->deps && !pp::embed_path_is_main(p, path))
         pp::dependency_add(p, path, false);
-    vfile_mapping raw_;
+    port::FileMapping raw_;
 
     if (!pp::embed_file_map(p, path, &raw_))
         return 0;
     pp::embed_range_compute(raw_.n, &m, &ob, &on);
-    vfile_unmap(&raw_);
+    port::file_unmap(&raw_);
     return on ? 1 : 2;
 }
 

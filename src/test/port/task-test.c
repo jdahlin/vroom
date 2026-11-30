@@ -57,7 +57,7 @@ static void count_item(void *arg, size_t i)
 	while ((m = atomic_load(&c->max_concurrent)) < now && !atomic_compare_exchange_weak(&c->max_concurrent, &m, now))
 		;
 	atomic_fetch_add(&c->seen[i], 1);
-	atomic_fetch_add(&c->threads_seen[vtask_worker_index() + 1], 1);
+	atomic_fetch_add(&c->threads_seen[port::task_worker_index() + 1], 1);
 	spin(c->spin);
 	atomic_fetch_sub(&c->concurrent, 1);
 }
@@ -94,10 +94,10 @@ static void test_once(void)
 
 	for (size_t k = 0; k < sizeof sizes / sizeof *sizes; k++)
 		for (int width = -1; width <= 9; width += 2)
-			for (unsigned flags = 0; flags <= VTASK_SMALL_ITEMS; flags++) {
+			for (unsigned flags = 0; flags <= port::VTASK_SMALL_ITEMS; flags++) {
 				counts *c = counts_new(sizes[k], 50);
 
-				vtask_parallel_for(c->n, width, count_item, c, flags);
+				port::task_parallel_for(c->n, width, count_item, c, flags);
 				counts_check_once(c);
 				if (width >= 1)
 					CHECK(atomic_load(&c->max_concurrent) <= width);
@@ -111,36 +111,36 @@ static void test_limits(void)
 {
 	counts *c;
 
-	vtask_budget_set(3);
+	port::task_budget_set(3);
 	c = counts_new(2000, 20000);
-	vtask_parallel_for(c->n, 8, count_item, c, 0);
+	port::task_parallel_for(c->n, 8, count_item, c, 0);
 	counts_check_once(c);
 	CHECK(atomic_load(&c->max_concurrent) <= 3);
 	counts_free(c);
 
-	vtask_budget_set(1);
+	port::task_budget_set(1);
 	c = counts_new(500, 2000);
-	vtask_parallel_for(c->n, 8, count_item, c, 0);
+	port::task_parallel_for(c->n, 8, count_item, c, 0);
 	counts_check_once(c);
 	CHECK(atomic_load(&c->max_concurrent) == 1);
 	CHECK(atomic_load(&c->threads_seen[0]) == 500);	/* all on the caller */
 	counts_free(c);
 
-	vtask_budget_set(4);
+	port::task_budget_set(4);
 	c = counts_new(500, 2000);
-	vtask_parallel_for(c->n, 1, count_item, c, 0);
+	port::task_parallel_for(c->n, 1, count_item, c, 0);
 	CHECK(atomic_load(&c->max_concurrent) == 1);
 	counts_free(c);
 
 	/* scale up: more helpers once the budget allows */
-	vtask_budget_set(6);
+	port::task_budget_set(6);
 	c = counts_new(3000, 20000);
-	vtask_parallel_for(c->n, 0, count_item, c, 0);
+	port::task_parallel_for(c->n, 0, count_item, c, 0);
 	counts_check_once(c);
 	CHECK(atomic_load(&c->max_concurrent) <= 6);
 	CHECK(atomic_load(&c->max_concurrent) >= 2);
 	counts_free(c);
-	CHECK(vtask_stats_get().running == 0);
+	CHECK(port::task_stats_get().running == 0);
 }
 
 /* ---- small items: tiny loops wake nobody ---- */
@@ -166,17 +166,17 @@ static void test_small_items(void)
 	int fast = 0;
 	counts *c;
 
-	vtask_budget_set(4);
+	port::task_budget_set(4);
 	for (int r = 0; r < 200; r++) {
-		unsigned long w0 = vtask_stats_get().wakes, dw;
+		unsigned long w0 = port::task_stats_get().wakes, dw;
 		uint64_t t0, el;
 
 		c = counts_new(64, 0);
 		t0 = now_ns();
-		vtask_parallel_for(c->n, 4, count_item, c, VTASK_SMALL_ITEMS);
+		port::task_parallel_for(c->n, 4, count_item, c, port::VTASK_SMALL_ITEMS);
 		el = now_ns() - t0;
 		counts_check_once(c);
-		dw = vtask_stats_get().wakes - w0;
+		dw = port::task_stats_get().wakes - w0;
 		CHECK(dw <= 3);
 		if (el < 30000) {
 			fast++;
@@ -216,7 +216,7 @@ static void outer_item(void *arg, size_t i)
 	nested *n = (nested *)arg;
 	inner_arg a = { n, i };
 
-	vtask_parallel_for(64, n->width, inner_item, &a, 0);
+	port::task_parallel_for(64, n->width, inner_item, &a, 0);
 }
 
 static void test_nested(void)
@@ -224,9 +224,9 @@ static void test_nested(void)
 	for (int b = 1; b <= 8; b *= 2) {
 		nested *n = (nested *)calloc(1, sizeof(*n));
 
-		vtask_budget_set(b);
+		port::task_budget_set(b);
 		n->width = 4;
-		vtask_parallel_for(64, 0, outer_item, n, 0);
+		port::task_parallel_for(64, 0, outer_item, n, 0);
 		for (int i = 0; i < 64; i++)
 			for (int j = 0; j < 64; j++)
 				if (atomic_load(&n->seen[i][j]) != 1) {
@@ -236,7 +236,7 @@ static void test_nested(void)
 					i = j = 64;
 				}
 		free(n);
-		CHECK(vtask_stats_get().running == 0);
+		CHECK(port::task_stats_get().running == 0);
 	}
 }
 
@@ -248,7 +248,7 @@ static void *outside_main(void *arg)
 	for (int r = 0; r < 30; r++) {
 		counts *c = counts_new(997, 300);
 
-		vtask_parallel_for(c->n, 4, count_item, c, r & 1 ? VTASK_SMALL_ITEMS : 0);
+		port::task_parallel_for(c->n, 4, count_item, c, r & 1 ? port::VTASK_SMALL_ITEMS : 0);
 		counts_check_once(c);
 		counts_free(c);
 	}
@@ -259,12 +259,12 @@ static void test_outside_threads(void)
 {
 	pthread_t th[12];
 
-	vtask_budget_set(4);
+	port::task_budget_set(4);
 	for (int i = 0; i < 12; i++)
 		pthread_create(&th[i], NULL, outside_main, NULL);
 	for (int i = 0; i < 12; i++)
 		pthread_join(th[i], NULL);
-	CHECK(vtask_stats_get().running == 0);
+	CHECK(port::task_stats_get().running == 0);
 }
 
 /* ---- jobs: FIFO start, budget, wait_idle, nested loops in jobs ---- */
@@ -281,7 +281,7 @@ static void job_fn(void *arg)
 	if (k % 5 == 0) {
 		counts *c = counts_new(300, 1000);
 
-		vtask_parallel_for(c->n, 0, count_item, c, 0);
+		port::task_parallel_for(c->n, 0, count_item, c, 0);
 		counts_check_once(c);
 		counts_free(c);
 	} else {
@@ -292,28 +292,28 @@ static void job_fn(void *arg)
 
 static void test_jobs(void)
 {
-	vtask_budget_set(3);
+	port::task_budget_set(3);
 	for (int k = 0; k < 400; k++)
-		vtask_spawn(job_fn, (void *)(intptr_t)k);
-	vtask_wait_idle();
+		port::task_spawn(job_fn, (void *)(intptr_t)k);
+	port::task_wait_idle();
 	CHECK(atomic_load(&job_next) == 400);
 	CHECK(atomic_load(&job_max) <= 3);
-	CHECK(vtask_stats_get().running == 0);
+	CHECK(port::task_stats_get().running == 0);
 
 	/*
 	 * FIFO: with one job running at a time the recorded order is the queue's
 	 * (with more, a thread preempted between taking a job and recording it
 	 * can record arbitrarily late).
 	 */
-	vtask_budget_set(1);
+	port::task_budget_set(1);
 	atomic_store(&job_next, 0);
 	for (int k = 1; k < 200; k += 5)	/* no nested loops: k % 5 != 0 */
-		vtask_spawn(job_fn, (void *)(intptr_t)k);
-	vtask_wait_idle();
+		port::task_spawn(job_fn, (void *)(intptr_t)k);
+	port::task_wait_idle();
 	CHECK(atomic_load(&job_next) == 40);
 	for (int i = 0; i < 40; i++)
 		CHECK(atomic_load(&job_order[i]) == 1 + 5 * i);
-	CHECK(vtask_stats_get().running == 0);
+	CHECK(port::task_stats_get().running == 0);
 }
 
 /* ---- blocking: a blocked job gives its slot to the next ---- */
@@ -326,12 +326,12 @@ static _Atomic int second_ran;
 static void blocked_job(void *arg)
 {
 	(void)arg;
-	vtask_blocking_begin();
+	port::task_blocking_begin();
 	pthread_mutex_lock(&gate_mu);
 	while (!gate_open)
 		pthread_cond_wait(&gate_cv, &gate_mu);
 	pthread_mutex_unlock(&gate_mu);
-	vtask_blocking_end();
+	port::task_blocking_end();
 }
 
 static void second_job(void *arg)
@@ -347,35 +347,35 @@ static void second_job(void *arg)
 
 static void test_blocking(void)
 {
-	vtask_budget_set(1);
-	vtask_spawn(blocked_job, NULL);
-	vtask_spawn(second_job, NULL);	/* with budget 1: only runs because the first blocks */
-	vtask_wait_idle();
+	port::task_budget_set(1);
+	port::task_spawn(blocked_job, NULL);
+	port::task_spawn(second_job, NULL);	/* with budget 1: only runs because the first blocks */
+	port::task_wait_idle();
 	CHECK(atomic_load(&second_ran));
-	CHECK(vtask_stats_get().running == 0);
-	CHECK(vtask_stats_get().blocked == 0);
+	CHECK(port::task_stats_get().running == 0);
+	CHECK(port::task_stats_get().blocked == 0);
 	/* nested regions and regions on threads the budget does not count */
-	vtask_blocking_begin();
-	vtask_blocking_begin();
-	vtask_blocking_end();
-	vtask_blocking_end();
-	CHECK(vtask_stats_get().running == 0);
+	port::task_blocking_begin();
+	port::task_blocking_begin();
+	port::task_blocking_end();
+	port::task_blocking_end();
+	CHECK(port::task_stats_get().running == 0);
 }
 
 int main(void)
 {
-	vtask_cpus c = vtask_cpus_probe();
+	port::TaskCpus c = port::task_cpus_probe();
 
 	CHECK(c.granted >= 1);
 	CHECK(c.performance >= 1 && c.performance <= c.granted);
 	CHECK(c.efficiency >= 0 && c.performance + c.efficiency <= c.granted + c.efficiency);
-	CHECK(vtask_worker_index() == -1);
+	CHECK(port::task_worker_index() == -1);
 	setenv("VCC_JOBS", "5", 1);
-	CHECK(vtask_jobs_from_environment(2) == 5);
+	CHECK(port::task_jobs_from_environment(2) == 5);
 	setenv("VCC_JOBS", "x", 1);
-	CHECK(vtask_jobs_from_environment(2) == 2);
+	CHECK(port::task_jobs_from_environment(2) == 2);
 	unsetenv("VCC_JOBS");
-	CHECK(vtask_jobs_from_environment(7) == 7);
+	CHECK(port::task_jobs_from_environment(7) == 7);
 
 	test_once();
 	test_limits();
@@ -384,13 +384,13 @@ int main(void)
 	test_outside_threads();
 	test_jobs();
 	test_blocking();
-	vtask_budget_set(0);
-	CHECK(vtask_budget() == c.granted);
+	port::task_budget_set(0);
+	CHECK(port::task_budget() == c.granted);
 	if (failures) {
 		fprintf(stderr, "task-test: %d failures\n", failures);
 		return 1;
 	}
 	printf("task-test: ok (%d cores: %d P, %d E; %d pool threads)\n", c.granted, c.performance, c.efficiency,
-	       vtask_stats_get().threads);
+	       port::task_stats_get().threads);
 	return 0;
 }

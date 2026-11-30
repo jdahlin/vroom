@@ -60,10 +60,10 @@ VPRIV int program_spawn(const struct vccd::Request *r, const char *prog)
         vccd::request_message_write(r, "%s: error: cannot run %s\n", prog);
         return 127;
     }
-    vtask_blocking_begin(); /* the child uses the core meanwhile */
+    port::task_blocking_begin(); /* the child uses the core meanwhile */
     while ((err = waitpid(pid, &st, 0) < 0) && errno == EINTR)
         ;
-    vtask_blocking_end();
+    port::task_blocking_end();
     if (err)
         return 127;
     return WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);

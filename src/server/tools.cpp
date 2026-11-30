@@ -111,7 +111,7 @@ VPRIV int objcopy_run(const struct vccd::Request *r, bool nm)
         if (ofd >= 0 && !out)
             close(ofd);
     } else {
-        vtask_mutex_lock(&lock);
+        port::task_mutex_lock(&lock);
         status = nm ? ld::nm_main(r->argc, r->argv, dfd, out, err)
                     : ld::objcopy_main(r->argc, r->argv, dfd, err);
         pthread_mutex_unlock(&lock);

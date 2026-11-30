@@ -470,7 +470,7 @@ static void simd_init_x86(void)
     const char *cpu;
     if (cap && !strcmp(cap, "scalar"))
         return;
-    if (!x86_native_features(&features, &disabled, &cpu) ||
+    if (!port::x86_native_features(&features, &disabled, &cpu) ||
         !x86_feature_has(features, X86_FEATURE_AVX2))
         return;
     lex::lex_bytes_classify = lex_bytes_classify_avx2;
@@ -1779,7 +1779,7 @@ static void *region_allocate(size_t n)
     if (static_cast<size_t>(lex::region_end - lex::region_cursor) < n) {
         size_t sz = n > (64u << 20) ? n : (64u << 20);
 
-        p = static_cast<char *>(vaddress_reserve(sz));
+        p = static_cast<char *>(port::vaddress_reserve(sz));
         if (!p)
             common::job_fail_errno("cannot reserve the lexer's memory");
         lex::region_cursor = p;
@@ -1812,7 +1812,7 @@ static char *file_read(int fd, size_t size, size_t *got)
         size + 128)); /* not always fresh: lex_region_trim gives tails back */
     size_t n = 0;
 
-    vaddress_touch(b, size);
+    port::vaddress_touch(b, size);
     while (n < size) {
         ssize_t r = read(fd, b + n, size - n);
 

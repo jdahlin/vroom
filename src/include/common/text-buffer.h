@@ -26,16 +26,16 @@ struct tbuf {
 
 static inline void vtext_init(common::tbuf *b, size_t cap)
 {
-    b->p = static_cast<char *>(vreserve(cap, MAP_NORESERVE, "vcc: mmap"));
+    b->p = static_cast<char *>(port::vreserve(cap, MAP_NORESERVE, "vcc: mmap"));
     b->n = 0;
     b->cap = cap;
 }
 
 /* a buffer in a reused region (port/job-regions.h) */
-static inline void vtext_region_init(common::tbuf *b, vjob_region *r,
+static inline void vtext_region_init(common::tbuf *b, port::JobRegion *r,
                                      size_t cap, const char *name)
 {
-    b->p = static_cast<char *>(vjob_region_acquire(r, cap, name));
+    b->p = static_cast<char *>(port::job_region_acquire(r, cap, name));
     b->n = 0;
     b->cap = cap;
 }

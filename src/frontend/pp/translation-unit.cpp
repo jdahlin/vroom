@@ -10,7 +10,7 @@ namespace pp
    refuses the 16 GB shared region on a machine with less RAM + swap */
 VPRIV void *address_space_reserve(size_t n)
 {
-    void *p = vaddress_reserve(n);
+    void *p = port::vaddress_reserve(n);
 
     if (!p)
         common::job_fail_errno("cannot reserve the preprocessor's memory");
@@ -78,8 +78,8 @@ static void builtin_macros_init(void)
 }
 
 /* a TU's tables, reused from one TU to the next (pp_open takes a set, pp_close gives it back) */
-static vjob_region_pool translation_unit_pool = VJOB_REGION_POOL_INIT(8);
-static _Thread_local vjob_region *translation_unit_regions;
+static port::JobRegionPool translation_unit_pool = VJOB_REGION_POOL_INIT(8);
+static _Thread_local port::JobRegion *translation_unit_regions;
 
 /* the main file from stdin (pp_opts.main_src): lexed here as <built-in> is, its bytes immortal like a cached file's */
 static __attribute__((noinline, cold)) const lex::File *
@@ -92,8 +92,8 @@ stdin_file_lex(pp::Context *p, const pp::Opts *o)
     lex::Token *mt = static_cast<lex::Token *>(common::arena_alloc(
         &p->permanent_region, (ml + 2) * sizeof(lex::Token)));
     void *lex_scratch =
-        vjob_region_acquire(&pp::translation_unit_regions[7],
-                            lex::scratch_size(ml) + 4096, "pp.lexscratch");
+        port::job_region_acquire(&pp::translation_unit_regions[7],
+                                 lex::scratch_size(ml) + 4096, "pp.lexscratch");
 
     memcpy(ms, o->main_src, ml);
     memset(ms + ml, 0, 129);
@@ -103,15 +103,16 @@ stdin_file_lex(pp::Context *p, const pp::Opts *o)
     f->size = static_cast<uint32_t>(ml);
     f->ntok = lex::tokenize(ms, ml, mt, lex_scratch);
     f->tok = mt;
-    vjob_region_release(&pp::translation_unit_regions[7], VJOB_REGION_SCRATCH);
+    port::job_region_release(&pp::translation_unit_regions[7],
+                             VJOB_REGION_SCRATCH);
     return f;
 }
 
 pp::Context *pp_open(const pp::Opts *o)
 {
-    pp::Context *p = static_cast<pp::Context *>(vjob_region_acquire(
+    pp::Context *p = static_cast<pp::Context *>(port::job_region_acquire(
         &(pp::translation_unit_regions =
-              vjob_region_pool_take(&pp::translation_unit_pool))[0],
+              port::job_region_pool_take(&pp::translation_unit_pool))[0],
         sizeof(pp::Context), "pp"));
     const lex::File *mf;
     size_t n = strlen(o->predef);
@@ -135,29 +136,31 @@ pp::Context *pp_open(const pp::Opts *o)
     p->diagnostic_color =
         o->diag_color > 0 ||
         (o->diag_color == 0 && isatty(o->errfd ? o->errfd : 2));
-    p->contexts = static_cast<pp::pp_context *>(
-        vjob_region_acquire(&pp::translation_unit_regions[1],
-                            PP_CONTEXT_MAX * sizeof(pp::pp_context), "pp.cx"));
-    common::region_init(&p->permanent_region,
-                        vjob_region_acquire(&pp::translation_unit_regions[2],
-                                            1ull << 30, "pp.perm"),
-                        1ull << 30);
-    common::region_init(&p->temporary_region,
-                        vjob_region_acquire(&pp::translation_unit_regions[3],
-                                            1ull << 32, "pp.tmp"),
-                        1ull << 32);
+    p->contexts = static_cast<pp::pp_context *>(port::job_region_acquire(
+        &pp::translation_unit_regions[1],
+        PP_CONTEXT_MAX * sizeof(pp::pp_context), "pp.cx"));
+    common::region_init(
+        &p->permanent_region,
+        port::job_region_acquire(&pp::translation_unit_regions[2], 1ull << 30,
+                                 "pp.perm"),
+        1ull << 30);
+    common::region_init(
+        &p->temporary_region,
+        port::job_region_acquire(&pp::translation_unit_regions[3], 1ull << 32,
+                                 "pp.tmp"),
+        1ull << 32);
     p->search_path_signatures = static_cast<uint32_t *>(common::arena_alloc(
         &p->permanent_region,
         (static_cast<size_t>(o->ndirs) + 1) * sizeof(uint32_t)));
     if (!pp::header_cache_signatures_get(o, &p->options_signature,
                                          p->search_path_signatures))
         p->options_signature = PP_HEADER_CACHE_NONE;
-    p->scratch_tokens = static_cast<pp::ptok *>(
-        vjob_region_acquire(&pp::translation_unit_regions[4],
-                            PP_SCRATCH_TOKENS_MAX * sizeof(pp::ptok), "pp.sv"));
+    p->scratch_tokens = static_cast<pp::ptok *>(port::job_region_acquire(
+        &pp::translation_unit_regions[4],
+        PP_SCRATCH_TOKENS_MAX * sizeof(pp::ptok), "pp.sv"));
     p->files = static_cast<pp::FileEntry *>(
-        vjob_region_acquire(&pp::translation_unit_regions[5],
-                            (1u << 20) * sizeof(pp::FileEntry), "pp.fe"));
+        port::job_region_acquire(&pp::translation_unit_regions[5],
+                                 (1u << 20) * sizeof(pp::FileEntry), "pp.fe"));
     p->once_files = static_cast<const lex::File **>(common::arena_alloc(
         &p->permanent_region, 256 * sizeof(*p->once_files)));
     p->once_file_capacity = 256;
@@ -165,8 +168,8 @@ pp::Context *pp_open(const pp::Opts *o)
         static_cast<__typeof__(p->pushed_macros)>(common::arena_alloc(
             &p->permanent_region, 4096 * sizeof(*p->pushed_macros)));
     p->line_marks = static_cast<pp::LineMark *>(
-        vjob_region_acquire(&pp::translation_unit_regions[6],
-                            65536 * sizeof(*p->line_marks), "pp.lm"));
+        port::job_region_acquire(&pp::translation_unit_regions[6],
+                                 65536 * sizeof(*p->line_marks), "pp.lm"));
     {
         static pthread_once_t once = PTHREAD_ONCE_INIT;
 
@@ -248,14 +251,15 @@ pp::Context *pp_open(const pp::Opts *o)
     tok = static_cast<lex::Token *>(common::arena_alloc(
         &p->permanent_region, (n + 2) * sizeof(lex::Token)));
     lex_scratch =
-        vjob_region_acquire(&pp::translation_unit_regions[7],
-                            lex::scratch_size(n) + 4096, "pp.lexscratch");
+        port::job_region_acquire(&pp::translation_unit_regions[7],
+                                 lex::scratch_size(n) + 4096, "pp.lexscratch");
     p->builtin_file.path = "<built-in>";
     p->builtin_file.src = src;
     p->builtin_file.size = static_cast<uint32_t>(n);
     p->builtin_file.ntok = lex::tokenize(src, n, tok, lex_scratch);
     p->builtin_file.tok = tok;
-    vjob_region_release(&pp::translation_unit_regions[7], VJOB_REGION_SCRATCH);
+    port::job_region_release(&pp::translation_unit_regions[7],
+                             VJOB_REGION_SCRATCH);
     if (o->no_digraphs)
         p->builtin_file = *lex::file_without_digraphs(&p->builtin_file);
     pp::file_enter(p, &p->builtin_file, "<built-in>", -1);
@@ -315,19 +319,22 @@ void pp_close(pp::Context *p)
     pp::diag_vcc_flush(
         p); /* a record still waiting for its notes (no summary ran) */
     /* back to the thread: the stacks and tmp (reused all along the TU) as they are */
-    vjob_region_release(&pp::translation_unit_regions[1], VJOB_REGION_SCRATCH);
+    port::job_region_release(&pp::translation_unit_regions[1],
+                             VJOB_REGION_SCRATCH);
     vregion_unpoison(&p->permanent_region); /* (ASan: what it poisoned) */
     vregion_unpoison(&p->temporary_region);
-    vjob_region_release(&pp::translation_unit_regions[2],
-                        p->permanent_region.used + 64);
-    vjob_region_release(&pp::translation_unit_regions[3], VJOB_REGION_SCRATCH);
-    vjob_region_release(&pp::translation_unit_regions[4], VJOB_REGION_SCRATCH);
-    vjob_region_release(&pp::translation_unit_regions[5],
-                        (static_cast<size_t>(p->file_count) + 1) *
-                            sizeof(pp::FileEntry));
-    vjob_region_release(&pp::translation_unit_regions[6],
-                        (static_cast<size_t>(p->line_mark_count) + 1) *
-                            sizeof(*p->line_marks));
+    port::job_region_release(&pp::translation_unit_regions[2],
+                             p->permanent_region.used + 64);
+    port::job_region_release(&pp::translation_unit_regions[3],
+                             VJOB_REGION_SCRATCH);
+    port::job_region_release(&pp::translation_unit_regions[4],
+                             VJOB_REGION_SCRATCH);
+    port::job_region_release(&pp::translation_unit_regions[5],
+                             (static_cast<size_t>(p->file_count) + 1) *
+                                 sizeof(pp::FileEntry));
+    port::job_region_release(&pp::translation_unit_regions[6],
+                             (static_cast<size_t>(p->line_mark_count) + 1) *
+                                 sizeof(*p->line_marks));
     if (p->output) {
         if (pp::output_spare_capacity < p->output_capacity) {
             if (pp::output_spare)
@@ -378,9 +385,10 @@ void pp_close(pp::Context *p)
         munmap(p->recording.lookups,
                PP_HEADER_CACHE_LOOKUP_MAX * sizeof(pp::HeaderCacheLookup));
     }
-    vjob_region_release(&pp::translation_unit_regions[0], sizeof(pp::Context));
-    vjob_region_pool_give(&pp::translation_unit_pool,
-                          pp::translation_unit_regions);
+    port::job_region_release(&pp::translation_unit_regions[0],
+                             sizeof(pp::Context));
+    port::job_region_pool_give(&pp::translation_unit_pool,
+                               pp::translation_unit_regions);
     pp::translation_unit_regions = nullptr;
 }
 

@@ -3,18 +3,36 @@
  */
 #include <pthread.h>
 #include "port/stack-guard.h"
+
+namespace port
+{
 #ifndef __APPLE__
+} // namespace port
 #include <fcntl.h>
+namespace port
+{
+} // namespace port
 #include <stdlib.h>
+namespace port
+{
+} // namespace port
 #include <string.h>
+namespace port
+{
+} // namespace port
 #include <sys/resource.h>
+namespace port
+{
+} // namespace port
 #include <unistd.h>
+namespace port
+{
 
 /* the main thread's lowest stack address, 0 if unknown: the end of the
    [stack] line of /proc/self/maps less RLIMIT_STACK, as glibc's
    pthread_getattr_np computes it, without its sscanf of every line before
    (port/reserve.h's ranges make hundreds of them) */
-static uintptr_t vstack_main_low(void)
+static uintptr_t stack_main_low(void)
 {
     rlimit rl;
     if (getrlimit(RLIMIT_STACK, &rl) || rl.rlim_cur == RLIM_INFINITY)
@@ -58,9 +76,9 @@ static uintptr_t vstack_main_low(void)
 }
 #endif
 
-_Thread_local uintptr_t vstack_guard_limit;
+_Thread_local uintptr_t stack_guard_limit;
 
-void vstack_guard_init(void)
+void stack_guard_init(void)
 {
     pthread_t t = pthread_self();
     uintptr_t lo;
@@ -72,19 +90,21 @@ void vstack_guard_init(void)
     size_t sz;
 
     if (getpid() == gettid()) {
-        lo = vstack_main_low();
+        lo = port::stack_main_low();
         if (lo) {
-            vstack_guard_limit = lo + VSTACK_GUARD_RESERVE;
+            port::stack_guard_limit = lo + VSTACK_GUARD_RESERVE;
             return;
         }
     }
     if (pthread_getattr_np(t, &a)) {
-        vstack_guard_limit = 1; /* unknown: never low */
+        port::stack_guard_limit = 1; /* unknown: never low */
         return;
     }
     pthread_attr_getstack(&a, &addr, &sz);
     pthread_attr_destroy(&a);
     lo = reinterpret_cast<uintptr_t>(addr);
 #endif
-    vstack_guard_limit = lo + VSTACK_GUARD_RESERVE;
+    port::stack_guard_limit = lo + VSTACK_GUARD_RESERVE;
 }
+
+} // namespace port

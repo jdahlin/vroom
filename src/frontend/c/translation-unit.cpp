@@ -4,8 +4,8 @@
 #include "cc-internal.h"
 
 /* the per-TU tables, mapped once and reused (cc_translation_unit_init takes a set, cc_translation_unit_free gives it back) */
-static vjob_region_pool cc_region_pool = VJOB_REGION_POOL_INIT(22);
-static _Thread_local vjob_region *cc_regions;
+static port::JobRegionPool cc_region_pool = VJOB_REGION_POOL_INIT(22);
+static _Thread_local port::JobRegion *cc_regions;
 
 /* ASan: keep at least half a window past end poisoned (common/region.h does the same) */
 static void cc_heap_poison_ahead(cc *c, char *end)
@@ -52,50 +52,50 @@ CC_PRIVATE void cc_translation_unit_init(cc *c, pp::Context *p,
     c->p = p;
     c->ext_off = -1; /* (cc_extension_is_enabled: computed at its first use) */
     c->o = o;
-    cc_regions = vjob_region_pool_take(&cc_region_pool);
-    c->ty = static_cast<ctype *>(vjob_region_acquire(
+    cc_regions = port::job_region_pool_take(&cc_region_pool);
+    c->ty = static_cast<ctype *>(port::job_region_acquire(
         &cc_regions[0], static_cast<size_t>(1) << 30, "cc.ty"));
-    c->params = static_cast<ast_qualified_type *>(vjob_region_acquire(
+    c->params = static_cast<ast_qualified_type *>(port::job_region_acquire(
         &cc_regions[1], static_cast<size_t>(1) << 28, "cc.params"));
-    c->tags = static_cast<tag *>(vjob_region_acquire(
+    c->tags = static_cast<tag *>(port::job_region_acquire(
         &cc_regions[2], static_cast<size_t>(1) << 28, "cc.tags"));
-    c->syms = static_cast<sym *>(vjob_region_acquire(
+    c->syms = static_cast<sym *>(port::job_region_acquire(
         &cc_regions[3], static_cast<size_t>(1) << 30, "cc.syms"));
-    c->nodes = static_cast<node *>(vjob_region_acquire(
+    c->nodes = static_cast<node *>(port::job_region_acquire(
         &cc_regions[4], static_cast<size_t>(1) << 32, "cc.nodes"));
-    c->lists = static_cast<uint32_t *>(vjob_region_acquire(
+    c->lists = static_cast<uint32_t *>(port::job_region_acquire(
         &cc_regions[5], static_cast<size_t>(1) << 30, "cc.lists"));
-    c->ipool = static_cast<i128 *>(vjob_region_acquire(
+    c->ipool = static_cast<i128 *>(port::job_region_acquire(
         &cc_regions[6], static_cast<size_t>(1) << 30, "cc.ipool"));
-    c->fpool = static_cast<double *>(vjob_region_acquire(
+    c->fpool = static_cast<double *>(port::job_region_acquire(
         &cc_regions[7], static_cast<size_t>(1) << 26, "cc.fpool"));
-    c->strs = static_cast<cstr *>(vjob_region_acquire(
+    c->strs = static_cast<cstr *>(port::job_region_acquire(
         &cc_regions[8], static_cast<size_t>(1) << 28, "cc.strs"));
-    c->labels = static_cast<label *>(vjob_region_acquire(
+    c->labels = static_cast<label *>(port::job_region_acquire(
         &cc_regions[9], static_cast<size_t>(1) << 26, "cc.labels"));
-    c->attr = static_cast<attrs *>(vjob_region_acquire(
+    c->attr = static_cast<attrs *>(port::job_region_acquire(
         &cc_regions[10], static_cast<size_t>(1) << 28, "cc.attr"));
-    c->asms = static_cast<ast_asm_statement *>(vjob_region_acquire(
+    c->asms = static_cast<ast_asm_statement *>(port::job_region_acquire(
         &cc_regions[11], static_cast<size_t>(1) << 28, "cc.asms"));
-    c->sstack = static_cast<uint32_t *>(vjob_region_acquire(
+    c->sstack = static_cast<uint32_t *>(port::job_region_acquire(
         &cc_regions[12], static_cast<size_t>(1) << 28, "cc.sstack"));
-    c->toplevel = static_cast<uint32_t *>(vjob_region_acquire(
+    c->toplevel = static_cast<uint32_t *>(port::job_region_acquire(
         &cc_regions[13], static_cast<size_t>(1) << 26, "cc.toplevel"));
-    c->tlasm = static_cast<uint32_t *>(vjob_region_acquire(
+    c->tlasm = static_cast<uint32_t *>(port::job_region_acquire(
         &cc_regions[14], static_cast<size_t>(1) << 24, "cc.tlasm"));
-    c->heap = c->hp = static_cast<char *>(vjob_region_acquire(
+    c->heap = c->hp = static_cast<char *>(port::job_region_acquire(
         &cc_regions[15], static_cast<size_t>(1) << 32, "cc.heap"));
-    c->ptrc = static_cast<uint32_t *>(vjob_region_acquire(
+    c->ptrc = static_cast<uint32_t *>(port::job_region_acquire(
         &cc_regions[16], static_cast<size_t>(1) << 30, "cc.ptrc"));
-    c->span = static_cast<pp::diag_span *>(vjob_region_acquire(
+    c->span = static_cast<pp::diag_span *>(port::job_region_acquire(
         &cc_regions[17], static_cast<size_t>(1) << 31, "cc.span"));
-    c->lzt = static_cast<cc_lazy_token *>(vjob_region_acquire(
+    c->lzt = static_cast<cc_lazy_token *>(port::job_region_acquire(
         &cc_regions[18], static_cast<size_t>(1) << 32, "cc.lzt"));
-    c->lzf = static_cast<cc_lazy_function *>(vjob_region_acquire(
+    c->lzf = static_cast<cc_lazy_function *>(port::job_region_acquire(
         &cc_regions[19], static_cast<size_t>(1) << 28, "cc.lzf"));
-    c->lzs = static_cast<char *>(vjob_region_acquire(
+    c->lzs = static_cast<char *>(port::job_region_acquire(
         &cc_regions[20], static_cast<size_t>(1) << 31, "cc.lzs"));
-    c->paren = static_cast<cc_node_parentheses *>(vjob_region_acquire(
+    c->paren = static_cast<cc_node_parentheses *>(port::job_region_acquire(
         &cc_regions[21], static_cast<size_t>(1) << 30, "cc.paren"));
     c->hend = c->heap + (static_cast<size_t>(1) << 32);
 #if VCC_ASAN
@@ -287,62 +287,64 @@ CC_PRIVATE void cc_translation_unit_init(cc *c, pp::Context *p,
 CC_PRIVATE void cc_translation_unit_free(cc *c)
 {
 #define CC_TRANSLATION_UNIT_USED_BYTES(n, a) (((size_t)(n) + 2) * sizeof(*(a)))
-    vjob_region_release(&cc_regions[0],
-                        CC_TRANSLATION_UNIT_USED_BYTES(c->nty, c->ty));
-    vjob_region_release(&cc_regions[1],
-                        CC_TRANSLATION_UNIT_USED_BYTES(c->nparams, c->params));
-    vjob_region_release(&cc_regions[2],
-                        CC_TRANSLATION_UNIT_USED_BYTES(c->ntag, c->tags));
-    vjob_region_release(&cc_regions[3],
-                        CC_TRANSLATION_UNIT_USED_BYTES(c->nsym, c->syms));
-    vjob_region_release(&cc_regions[4],
-                        CC_TRANSLATION_UNIT_USED_BYTES(c->nnode, c->nodes));
+    port::job_region_release(&cc_regions[0],
+                             CC_TRANSLATION_UNIT_USED_BYTES(c->nty, c->ty));
+    port::job_region_release(
+        &cc_regions[1], CC_TRANSLATION_UNIT_USED_BYTES(c->nparams, c->params));
+    port::job_region_release(&cc_regions[2],
+                             CC_TRANSLATION_UNIT_USED_BYTES(c->ntag, c->tags));
+    port::job_region_release(&cc_regions[3],
+                             CC_TRANSLATION_UNIT_USED_BYTES(c->nsym, c->syms));
+    port::job_region_release(
+        &cc_regions[4], CC_TRANSLATION_UNIT_USED_BYTES(c->nnode, c->nodes));
     /* cc_id_list_freeze copies 16-byte blocks: up to 3 words past nlist */
-    vjob_region_release(&cc_regions[5],
-                        CC_TRANSLATION_UNIT_USED_BYTES(c->nlist + 1, c->lists));
-    vjob_region_release(&cc_regions[6],
-                        CC_TRANSLATION_UNIT_USED_BYTES(c->nipool, c->ipool));
-    vjob_region_release(&cc_regions[7],
-                        CC_TRANSLATION_UNIT_USED_BYTES(c->nfpool, c->fpool));
-    vjob_region_release(&cc_regions[8],
-                        CC_TRANSLATION_UNIT_USED_BYTES(c->nstr, c->strs));
-    vjob_region_release(&cc_regions[9],
-                        CC_TRANSLATION_UNIT_USED_BYTES(c->nlabel, c->labels));
-    vjob_region_release(&cc_regions[10],
-                        CC_TRANSLATION_UNIT_USED_BYTES(c->nattr, c->attr));
-    vjob_region_release(&cc_regions[11],
-                        CC_TRANSLATION_UNIT_USED_BYTES(c->nasm, c->asms));
-    vjob_region_release(&cc_regions[12],
-                        VJOB_REGION_SCRATCH); /* a stack: written before read */
-    vjob_region_release(&cc_regions[13], CC_TRANSLATION_UNIT_USED_BYTES(
-                                             c->ntoplevel, c->toplevel));
-    vjob_region_release(&cc_regions[14],
-                        CC_TRANSLATION_UNIT_USED_BYTES(c->ntlasm, c->tlasm));
+    port::job_region_release(
+        &cc_regions[5], CC_TRANSLATION_UNIT_USED_BYTES(c->nlist + 1, c->lists));
+    port::job_region_release(
+        &cc_regions[6], CC_TRANSLATION_UNIT_USED_BYTES(c->nipool, c->ipool));
+    port::job_region_release(
+        &cc_regions[7], CC_TRANSLATION_UNIT_USED_BYTES(c->nfpool, c->fpool));
+    port::job_region_release(&cc_regions[8],
+                             CC_TRANSLATION_UNIT_USED_BYTES(c->nstr, c->strs));
+    port::job_region_release(
+        &cc_regions[9], CC_TRANSLATION_UNIT_USED_BYTES(c->nlabel, c->labels));
+    port::job_region_release(&cc_regions[10],
+                             CC_TRANSLATION_UNIT_USED_BYTES(c->nattr, c->attr));
+    port::job_region_release(&cc_regions[11],
+                             CC_TRANSLATION_UNIT_USED_BYTES(c->nasm, c->asms));
+    port::job_region_release(
+        &cc_regions[12],
+        VJOB_REGION_SCRATCH); /* a stack: written before read */
+    port::job_region_release(&cc_regions[13], CC_TRANSLATION_UNIT_USED_BYTES(
+                                                  c->ntoplevel, c->toplevel));
+    port::job_region_release(
+        &cc_regions[14], CC_TRANSLATION_UNIT_USED_BYTES(c->ntlasm, c->tlasm));
 #if VCC_ASAN
     VASAN_UNPOISON(c->heap, (size_t)(c->heap_poisoned - c->heap));
 #endif
-    vjob_region_release(&cc_regions[15],
-                        static_cast<size_t>(c->hp - c->heap) + 64);
-    vjob_region_release(&cc_regions[16],
-                        (static_cast<size_t>(c->nty) + 2) * 8 *
-                            sizeof(*c->ptrc)); /* indexed by qty */
-    vjob_region_release(&cc_regions[17],
-                        CC_TRANSLATION_UNIT_USED_BYTES(
-                            c->nnode, c->span)); /* indexed by node */
-    vjob_region_release(&cc_regions[18],
-                        CC_TRANSLATION_UNIT_USED_BYTES(c->nlzt, c->lzt));
-    vjob_region_release(&cc_regions[19],
-                        CC_TRANSLATION_UNIT_USED_BYTES(c->nlzf, c->lzf));
-    vjob_region_release(&cc_regions[20], static_cast<size_t>(c->nlzs) + 64);
-    vjob_region_release(&cc_regions[21],
-                        CC_TRANSLATION_UNIT_USED_BYTES(
-                            c->nnode, c->paren)); /* indexed by node */
+    port::job_region_release(&cc_regions[15],
+                             static_cast<size_t>(c->hp - c->heap) + 64);
+    port::job_region_release(&cc_regions[16],
+                             (static_cast<size_t>(c->nty) + 2) * 8 *
+                                 sizeof(*c->ptrc)); /* indexed by qty */
+    port::job_region_release(&cc_regions[17],
+                             CC_TRANSLATION_UNIT_USED_BYTES(
+                                 c->nnode, c->span)); /* indexed by node */
+    port::job_region_release(&cc_regions[18],
+                             CC_TRANSLATION_UNIT_USED_BYTES(c->nlzt, c->lzt));
+    port::job_region_release(&cc_regions[19],
+                             CC_TRANSLATION_UNIT_USED_BYTES(c->nlzf, c->lzf));
+    port::job_region_release(&cc_regions[20],
+                             static_cast<size_t>(c->nlzs) + 64);
+    port::job_region_release(&cc_regions[21],
+                             CC_TRANSLATION_UNIT_USED_BYTES(
+                                 c->nnode, c->paren)); /* indexed by node */
     free(c->cases);
     free(c->pweak);
     free(c->utd);
     free(c->rtq);
 #undef CC_TRANSLATION_UNIT_USED_BYTES
-    vjob_region_pool_give(&cc_region_pool, cc_regions);
+    port::job_region_pool_give(&cc_region_pool, cc_regions);
     cc_regions = nullptr;
 }
 

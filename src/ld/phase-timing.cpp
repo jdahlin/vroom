@@ -24,8 +24,8 @@ VPRIV void phase_time_report(ld::Context *ctx, const char *name)
     if (!ctx->timing.enabled)
         return;
     double t = ld::clock_now();
-    vperf p = vperformance_now(),
-          d = vperformance_subtract(p, ctx->timing.start_counters);
+    port::Perf p = port::performance_now(),
+               d = port::performance_subtract(p, ctx->timing.start_counters);
     long f = ld::minor_fault_count();
     fprintf(ctx->diagnostics.error_stream,
             "  %-28s %7.2f ms %8.1f M ins (main thread) %6ld faults\n", name,

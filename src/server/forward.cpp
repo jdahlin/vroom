@@ -23,9 +23,9 @@ VPRIV int backend_forward(const struct vccd::Request *r, const char *sock)
 {
     int status;
 
-    vtask_blocking_begin();
+    port::task_blocking_begin();
     status = vccd::backend_relay(r, sock);
-    vtask_blocking_end();
+    port::task_blocking_end();
     return status;
 }
 

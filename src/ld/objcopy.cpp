@@ -202,15 +202,15 @@ static int objcopy_elf_open(objcopy_elf *e, int dirfd, const char *path)
         objcopy_error_report("'%s': %s", path, strerror(errno));
         return -1;
     }
-    vfile_mapping m;
+    port::FileMapping m;
     struct stat st;
-    bool mapped = vfile_map_fd(fd, &m, &st);
+    bool mapped = port::file_map_fd(fd, &m, &st);
     e->size = m.n;
     e->file_bytes = m.p;
     if (!mapped || e->size < sizeof(ld::elf_file_header) ||
         memcmp(e->file_bytes, "\177ELF\2\1", 6)) {
         objcopy_error_report("'%s': not an ELF64 little-endian file", path);
-        vfile_unmap(&m);
+        port::file_unmap(&m);
         e->file_bytes = nullptr;
         return -1;
     }
@@ -218,7 +218,7 @@ static int objcopy_elf_open(objcopy_elf *e, int dirfd, const char *path)
         reinterpret_cast<const ld::elf_file_header *>(e->file_bytes);
     if (!objcopy_elf_is_valid(e)) {
         objcopy_error_report("'%s': invalid ELF file", path);
-        vfile_unmap(&m);
+        port::file_unmap(&m);
         e->file_bytes = nullptr;
         return -1;
     }
@@ -1847,8 +1847,8 @@ static void nm_inputs_collect(int dirfd, const char *path, nm_input **v, int *n)
             VCC_LITERAL(nm_input, .label = strdup(path), .path = strdup(path)));
         return;
     }
-    VAUTOUNMAP vfile_mapping m;
-    if (!vfile_map_fd(fd, &m, &st)) {
+    VAUTOUNMAP port::FileMapping m;
+    if (!port::file_map_fd(fd, &m, &st)) {
         objcopy_error_report("'%s': %s", path, strerror(errno));
         return;
     }
@@ -2010,11 +2010,11 @@ int nm_main(int argc, char **argv, int dirfd, FILE *out, FILE *err)
         /* COFF: its own symbol reader, the same sort and output */
         const uint8_t *cp = input.member_bytes;
         size_t cn = input.size;
-        VAUTOUNMAP vfile_mapping cm = {nullptr};
+        VAUTOUNMAP port::FileMapping cm = {nullptr};
         if (!cp) {
             VAUTOCLOSE int cfd = openat(dirfd, input.path, O_RDONLY);
             struct stat cst;
-            if (cfd >= 0 && vfile_map_fd(cfd, &cm, &cst))
+            if (cfd >= 0 && port::file_map_fd(cfd, &cm, &cst))
                 cp = cm.p, cn = cm.n;
         }
         bool import = cp && cn >= COFF_IMPORT_HEADER_SIZE && pe_rd16(cp) == 0 &&

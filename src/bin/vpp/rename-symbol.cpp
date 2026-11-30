@@ -383,7 +383,7 @@ void job_run(void *, size_t k)
 
 void pass_run(int width)
 {
-    vtask_parallel_for(state.jobs.count, width, job_run, nullptr, 0);
+    port::task_parallel_for(state.jobs.count, width, job_run, nullptr, 0);
     for (size_t k = 0; k < state.jobs.count; k++) {
         const job &j = state.jobs[k];
         if (j.skipped || (state.second_pass && !j.again) || !j.status)
@@ -1153,7 +1153,7 @@ int rename_symbol_main(int argc, char **argv)
 {
     options o = options_read(argc, argv);
     if (o.width > 0)
-        vtask_budget_set(o.width);
+        port::task_budget_set(o.width);
     char cwd[PATH_MAX];
     if (!getcwd(cwd, sizeof cwd))
         refuse("no current directory");

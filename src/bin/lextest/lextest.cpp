@@ -224,20 +224,20 @@ static int lextest_core(const char *list, int repetitions)
         getenv("NOINTERN") ? atoi(getenv("NOINTERN")) : 0;
     int pmc = getenv("PMC") && !pmc_init(getenv("PMC"));
     uint64_t c0[PMC_N], c1[PMC_N], cb[PMC_N] = {0};
-    vperf vbest = {~0ull, ~0ull}, v0;
+    port::Perf vbest = {~0ull, ~0ull}, v0;
     uint64_t h = 1469598103934665603ull;
 
     for (int r = 0; r < repetitions; r++) {
         toks = 0;
         if (pmc)
             pmc_read(c0);
-        v0 = vperformance_now();
+        v0 = port::performance_now();
         t0 = lextest_clock_seconds(CLOCK_THREAD_CPUTIME_ID);
         for (size_t i = 0; i < lextest_path_count; i++)
             if (src[i])
                 toks += lex::tokenize(src[i], sz[i], out, scratch);
         t0 = lextest_clock_seconds(CLOCK_THREAD_CPUTIME_ID) - t0;
-        v0 = vperformance_subtract(vperformance_now(), v0);
+        v0 = port::performance_subtract(port::performance_now(), v0);
         vbest.ins = v0.ins < vbest.ins ? v0.ins : vbest.ins;
         vbest.cyc = v0.cyc < vbest.cyc ? v0.cyc : vbest.cyc;
         if (pmc)
