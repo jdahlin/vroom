@@ -946,9 +946,14 @@ analysis_result semantic_analysis::initialize_with(SyntaxRef at,
     /* [ext:clang_atomic] an atomic object is initialized as an object of
        its value type (C23 6.7.11/11: "the initial value of the object
        ... is that of the expression (after conversion)"; not atomically) */
-    if (type_index value = atomic_value_type(type))
-        return initialize_with(at, m, qualified_type::make(value, type.cv()),
-                               direct, list, result);
+    if (type_table[type.unqualified()].kind == type_kind::atomic) {
+        /* (a class or a wide value too: libc++'s __cxx_atomic_base_impl of
+           a struct, its member initialized from the value) */
+        qualified_type value = type_table[type.unqualified()].operand;
+        return initialize_with(
+            at, m, qualified_type::make(value.unqualified(), type.cv()), direct,
+            list, result);
+    }
     switch (type_table[type.unqualified()].kind) {
     case type_kind::lvalue_reference:
     case type_kind::rvalue_reference: {
