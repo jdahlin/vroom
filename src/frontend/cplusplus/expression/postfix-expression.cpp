@@ -3397,6 +3397,19 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
         (substituting || function_state.active)) {
         VTRY(referred, deleted_use(n.first_token(), called));
     }
+    /* [expr.call]/7: "When a function is called, the type of any parameter
+       shall not be a class type that is either incomplete or abstract." */
+    for (size_t i = 0; i < count; i++) {
+        /* (an unevaluated operand calls nothing) */
+        qualified_type p =
+            type_table.parameters(function_type.unqualified())[i];
+        if (!unevaluated && is_class_type(p) && !require_complete(p))
+            return ill_formed(n,
+                              "when a function is called, the type of any "
+                              "parameter shall not be a class type that is "
+                              "incomplete",
+                              "expr.call");
+    }
     for (size_t i = 0; i < arguments.size(); i++) {
         SyntaxElement a = arguments[i];
         initialized_value value;
@@ -3470,6 +3483,16 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
        a prvalue otherwise." */
     m = expression_meaning();
     qualified_type result_type = function.operand;
+    /* [expr.call]/7 with [basic.def.odr]/12: a call whose result is a
+       prvalue of class type needs the class complete (a prvalue of
+       incomplete type is ill-formed, [basic.lval]/9); an unevaluated
+       operand calls nothing (decltype's is excepted, [dcl.type.decltype]/2) */
+    if (!unevaluated && is_class_type(result_type) &&
+        !require_complete(result_type))
+        return ill_formed(n,
+                          "a function call of class type requires the class "
+                          "to be complete",
+                          "expr.call");
     /* [ext:gnu_library_builtins] the call's type is by its arguments */
     if (called && entity_table[called].details().gnu_builtin_row &&
         gnu_builtin_untyped(entity_table[called].details().gnu_builtin_row))

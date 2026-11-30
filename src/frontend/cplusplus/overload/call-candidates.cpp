@@ -250,6 +250,23 @@ semantic_analysis::resolve_call(SyntaxRef n,
     entity_index object_class = 0;
     if (object)
         object_class = type_table[implied.type.unqualified()].entity;
+    /* [namespace.udecl]/16, [class.member.lookup]: the function chosen may
+       be a base class's, found through a using-declaration of the object's
+       class; the implicit object argument converts to that base class, which
+       is ill-formed when it is an ambiguous base. */
+    if (object && x.nonstatic_member && x.enclosing &&
+        entity_table[x.enclosing].kind == entity_kind::class_type &&
+        object_class && object_class != x.enclosing &&
+        entity_table[object_class].kind == entity_kind::class_type) {
+        bool ambiguous = false;
+        if (entity_table[object_class].details().size &&
+            base_step(object_class, x.enclosing, ambiguous) && ambiguous)
+            return ill_formed(n,
+                              "the implicit object argument converts to the "
+                              "function's class, an ambiguous base class of "
+                              "the object's class",
+                              "class.member.lookup");
+    }
     /* [class.protected]/1: the object expression's class, as written (the
        implied object argument may be its base subobject) */
     if (object &&
