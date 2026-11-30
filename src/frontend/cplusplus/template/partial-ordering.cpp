@@ -252,19 +252,34 @@ bool semantic_analysis::at_least_as_specialized(template_ref f, template_ref g,
                                                 size_t arguments, bool &unknown,
                                                 ordering_deduction &found,
                                                 bool f_reversed,
-                                                bool g_reversed)
+                                                bool g_reversed, bool f_object,
+                                                bool g_object)
 {
     ordering_scope deducing(ordering, found);
     const function_template ff = function_templates[f];
     const function_template gg = function_templates[g];
     qualified_type ftype = entity_table[ff.entity].type;
     qualified_type gtype = entity_table[gg.entity].type;
-    const struct type fr = type_table[ftype.unqualified()];
-    const struct type gr = type_table[gtype.unqualified()];
+    struct type fr = type_table[ftype.unqualified()];
+    struct type gr = type_table[gtype.unqualified()];
     checked_span<const qualified_type> fp =
         type_table.parameters(ftype.unqualified());
     checked_span<const qualified_type> gp =
         type_table.parameters(gtype.unqualified());
+    /* [temp.func.order]/3: "If only one of the templates was originally a
+       non-static member M of class X, a new first parameter is inserted in
+       its function parameter list" */
+    owned_array<qualified_type> fwith, gwith;
+    if (f_object) {
+        with_object_parameter(f, fp, gp, fwith);
+        fp = checked_span<const qualified_type>(fwith.data(), fwith.size());
+        fr.parameter_count++;
+    }
+    if (g_object) {
+        with_object_parameter(g, gp, fp, gwith);
+        gp = checked_span<const qualified_type>(gwith.data(), gwith.size());
+        gr.parameter_count++;
+    }
     /* [temp.func.order]/3 (CWG2445): a synthesized candidate of reversed
        order takes its template's two parameters in the other order */
     if ((f_reversed && (fr.parameter_count != 2 || arguments != 2)) ||
@@ -569,10 +584,39 @@ bool semantic_analysis::template_specialization_parameter(template_ref t,
            static_cast<bool>(e.instantiation);
 }
 
+/*
+ * [temp.func.order]/3: the parameter inserted first for a member template
+ * M of class X ordered against a non-member: "Given cv as the
+ * cv-qualifiers of M (if any), the new parameter is of type "rvalue
+ * reference to cv X" if the optional ref-qualifier of M is && or if M has
+ * no ref-qualifier and the first parameter of the other template has
+ * rvalue reference type.  Otherwise, the new parameter is of type "lvalue
+ * reference to cv X"."  out is t's parameters (own) after it.
+ */
+void semantic_analysis::with_object_parameter(
+    template_ref t, checked_span<const qualified_type> own,
+    checked_span<const qualified_type> other, owned_array<qualified_type> &out)
+{
+    const entity &m = entity_table[function_templates[t].entity];
+    qualified_type x = qualified_type::make(
+        entity_table[m.enclosing].type.unqualified(), object_cv(m.member_cv));
+    bool rvalue = (m.member_cv & cv_ref_rvalue) != 0;
+    if (!(m.member_cv & (cv_ref_lvalue | cv_ref_rvalue)) && other.size() &&
+        type_table[other[0].unqualified()].kind == type_kind::rvalue_reference)
+        rvalue = true;
+    type_index object = type_table.lvalue_reference_to(x);
+    if (rvalue)
+        object = type_table.rvalue_reference_to(x);
+    out.append(qualified_type::make(object, cv_none));
+    for (size_t i = 0; i < own.size(); i++)
+        out.append(own[i]);
+}
+
 int semantic_analysis::function_template_order(template_ref f, template_ref g,
                                                size_t arguments, bool &unknown,
                                                bool f_reversed, bool g_reversed,
-                                               ordering_context context)
+                                               ordering_context context,
+                                               bool f_object, bool g_object)
 {
     bool whole_type = context == ordering_context::function_type;
     unknown = false;
@@ -678,10 +722,12 @@ int semantic_analysis::function_template_order(template_ref f, template_ref g,
         fg = function_type_at_least_as_specialized(f, g, from_f);
         gf = function_type_at_least_as_specialized(g, f, from_g);
     } else {
-        fg = at_least_as_specialized(f, g, arguments, unknown, from_f,
-                                     f_reversed, g_reversed);
-        gf = at_least_as_specialized(g, f, arguments, unknown, from_g,
-                                     g_reversed, f_reversed);
+        fg =
+            at_least_as_specialized(f, g, arguments, unknown, from_f,
+                                    f_reversed, g_reversed, f_object, g_object);
+        gf =
+            at_least_as_specialized(g, f, arguments, unknown, from_g,
+                                    g_reversed, f_reversed, g_object, f_object);
     }
     /* [ext:clang_trailing_pack_ordering] both deductions succeed, one of
        them only by ignoring a pack expansion */
@@ -721,6 +767,8 @@ int semantic_analysis::function_template_order(template_ref f, template_ref g,
     };
     uint32_t fcount = 0, gcount = 0;
     bool fpack = trailing_pack(f, fcount), gpack = trailing_pack(g, gcount);
+    fcount += static_cast<uint32_t>(f_object);
+    gcount += static_cast<uint32_t>(g_object);
     if (gpack && !fpack && fcount <= gcount)
         return 1;
     if (fpack && !gpack && gcount <= fcount)

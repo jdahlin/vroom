@@ -8004,7 +8004,12 @@ class semantic_analysis
     function_template_order(template_ref f, template_ref g, size_t arguments,
                             bool &unknown, bool f_reversed = false,
                             bool g_reversed = false,
-                            ordering_context context = ordering_context::call);
+                            ordering_context context = ordering_context::call,
+                            bool f_object = false, bool g_object = false);
+    void with_object_parameter(template_ref t,
+                               checked_span<const qualified_type> own,
+                               checked_span<const qualified_type> other,
+                               owned_array<qualified_type> &out);
     bool function_type_at_least_as_specialized(template_ref f, template_ref g,
                                                ordering_deduction &found);
     bool sole_function_template(template_ref ft) const;
@@ -8072,7 +8077,8 @@ class semantic_analysis
                                  size_t arguments, bool &unknown,
                                  ordering_deduction &found,
                                  bool f_reversed = false,
-                                 bool g_reversed = false);
+                                 bool g_reversed = false, bool f_object = false,
+                                 bool g_object = false);
     /* [temp.class.order]: whether partial specialization s (index plus
        one) is at least as specialized as t */
     bool class_at_least_as_specialized(uint32_t s, uint32_t t, bool &unknown,
