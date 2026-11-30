@@ -977,7 +977,7 @@ temp/temp.dep.type.4.cpp:7	pass
 temp/temp.dep.type.4.cpp:8	wrong
 temp/temp.expl.spec.1.cpp:0	pass
 temp/temp.expl.spec.10.cpp:0	pass
-temp/temp.expl.spec.11.cpp:17	refused
+temp/temp.expl.spec.11.cpp:17	pass
 temp/temp.expl.spec.3.cpp:38	refused
 temp/temp.expl.spec.3.cpp:43	refused
 temp/temp.expl.spec.4.cpp:12	pass

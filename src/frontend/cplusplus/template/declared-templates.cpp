@@ -190,6 +190,21 @@ analysis_result semantic_analysis::template_declaration(TemplateDeclaration t)
         [&](AliasDeclaration a) { return alias_template_definition(t, a); },
         [&](SimpleDeclaration s) { return template_simple_declaration(t, s); },
         [&](DeductionGuide g) { return deduction_guide(t, g); },
+        /* [temp.expl.spec]/18: "the declaration shall not explicitly
+           specialize a class member template if its enclosing class
+           templates are not explicitly specialized as well": template<>
+           after a template-head that declares parameters specializes a
+           member of a template that remains unspecialized */
+        [&](ExplicitSpecialization e) {
+            SyntaxRef at = e;
+            if (e.size() == 4 && !e[3].is_token())
+                at = e[3];
+            return ill_formed(at,
+                              "explicit specialization of a member of a "
+                              "template whose enclosing template is not "
+                              "explicitly specialized",
+                              "temp.expl.spec");
+        },
         /* (or no declaration: a token) */
         [&](Declaration) {
             return not_supported_because(
