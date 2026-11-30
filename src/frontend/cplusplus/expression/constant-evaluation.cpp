@@ -2559,16 +2559,16 @@ constness semantic_analysis::evaluate_read(constant_evaluation &state,
         }
     }
     /* [class.copy.ctor]/14: the copy of an empty class reads nothing, so
-       a variable that is no constant may be its source (Highway's
-       MaxLanes(d); expr.const Example 2's monad, a closure without a
-       capture passed by value): an automatic one not a closure's, one of
-       static storage duration a closure's too */
+       a variable may be its source whether or not it is a constant
+       (Highway's MaxLanes(d), V8's constexpr nullrep_t nullrep;;
+       expr.const Example 2's monad): an automatic one not a closure's, one
+       of static storage duration a closure's too ([impl.clang] as clang) */
     if (tk == type_kind::class_type && x.kind == semantic_kind::entity && x.a &&
         frame_object(state, x.entity_a()) == no_frame_object) {
         const entity &e = entity_table[x.entity_a()];
         entity_index c = type_table[x.type.unqualified()].entity;
-        if (e.kind == entity_kind::variable && !e.constexpr_ &&
-            empty_class(c) && copy_reads_nothing(c) &&
+        if (e.kind == entity_kind::variable && empty_class(c) &&
+            copy_reads_nothing(c) &&
             (!e.automatic || !entity_table[c].details().lambda)) {
             v = constant_value();
             v.kind = constant_value_kind::class_object;
