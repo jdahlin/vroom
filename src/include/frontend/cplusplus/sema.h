@@ -5329,6 +5329,9 @@ class semantic_analysis
     };
     owned_array<constrained_default> constrained_defaults;
     bool templated_class(entity_index c) const;
+    bool namespace_scope_class(entity_index c) const;
+    analysis_result untemplated_requires_clause(SyntaxRef n, entity_index c,
+                                                const char *what);
     bool shadow_assignment(entity_index c, entity_index f);
     bool implicit_assignment_signature(entity_index f, bool move) const;
     bool noexcept_needs_complete_class(SyntaxRef n);

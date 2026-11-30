@@ -2295,8 +2295,8 @@ analysis_result semantic_analysis::member_declaration_with_specifiers(
         bool satisfied = true;
         if (constrained) {
             if (!templated_class(c))
-                return not_supported_because(
-                    node, "temp.constr",
+                return untemplated_requires_clause(
+                    node, c,
                     "a requires-clause on a special member outside a "
                     "template specialization");
             VTRY(r, constraint_satisfied(node[body_at][1], current_scope,
@@ -2426,6 +2426,35 @@ bool semantic_analysis::templated_class(entity_index c) const
 }
 
 /*
+ * Whether c and every class enclosing it are members of namespaces: none
+ * is local to a function (which may be a template's specialization).
+ */
+bool semantic_analysis::namespace_scope_class(entity_index c) const
+{
+    for (; c && entity_table[c].kind == entity_kind::class_type;
+         c = entity_table[c].enclosing)
+        ;
+    return !c || entity_table[c].kind == entity_kind::namespace_entity;
+}
+
+/*
+ * [dcl.decl]/4: a requires-clause after the declarator of the member n of
+ * class c, which is not templated: ill-formed when c is no member of a
+ * template and not local to a function; inside a function not analysed.
+ */
+analysis_result semantic_analysis::untemplated_requires_clause(SyntaxRef n,
+                                                               entity_index c,
+                                                               const char *what)
+{
+    if (namespace_scope_class(c))
+        return ill_formed(n,
+                          "a trailing requires-clause on a non-templated "
+                          "function",
+                          "dcl.decl");
+    return not_supported_because(n, "temp.constr", what);
+}
+
+/*
  * [over.match.best]/2: members of one signature whose trailing
  * constraints are both satisfied are ordered by them: not analysed
  */
@@ -2467,8 +2496,8 @@ semantic_analysis::member_declarator_constraint(entity_index c, SyntaxRef n,
                                                 bool &satisfied)
 {
     if (!templated_class(c))
-        return not_supported_because(
-            n, "temp.constr",
+        return untemplated_requires_clause(
+            n, c,
             "a requires-clause on a member function outside a "
             "template specialization");
     /* a constrained operator=: whether it is the class's copy or
@@ -2524,8 +2553,8 @@ analysis_result semantic_analysis::member_declarators(
         bool satisfied = true;
         if (constrained) {
             if (!templated_class(c))
-                return not_supported_because(
-                    n, "temp.constr",
+                return untemplated_requires_clause(
+                    n, c,
                     "a requires-clause on a member function outside a "
                     "template specialization");
             VTRY(cr, constraint_satisfied(n[body_at][1], current_scope,
