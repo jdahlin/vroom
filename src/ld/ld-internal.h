@@ -232,7 +232,7 @@ struct ld_pending_member {
     const uint8_t *file_bytes;
     size_t size;
 };
-typedef VVEC(ld_pending_member) ld_pending_member_vector;
+using ld_pending_member_vector = VVEC(ld_pending_member);
 
 /* the lazy-archive pass (lazy-archive.c) */
 enum {
@@ -713,7 +713,7 @@ enum {
     LD_SECTION_ORDER_ADDRESS
 };
 
-typedef void (*ld_parallel_function)(void *arg, size_t i);
+using ld_parallel_function = void (*)(void *arg, size_t i);
 
 /* character classes of the script lexer (NUL behaves as strchr() made it) */
 enum {

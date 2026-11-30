@@ -75,7 +75,7 @@ enum {
     AST_QUALIFIER_MASK = 7
 };
 
-typedef uint32_t ast_qualified_type; /* (type index << 3) | Q_* */
+using ast_qualified_type = uint32_t; /* (type index << 3) | Q_* */
 #define AST_QUALIFIED_TYPE(i, q)                                               \
     (((ast_qualified_type)(i) << 3) | (ast_qualified_type)(q))
 #define AST_QUALIFIED_TYPE_INDEX(t) ((t) >> 3)

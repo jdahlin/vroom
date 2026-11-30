@@ -16,8 +16,8 @@
 #include "frontend/c/cc.h"
 #include "common/span.h"
 
-typedef __int128 i128;
-typedef unsigned __int128 u128;
+using i128 = __int128;
+using u128 = unsigned __int128;
 
 struct cstr {      /* a string literal */
     const char *s; /* bytes, element size each, zero terminated */
@@ -56,7 +56,7 @@ enum {
     AST_PRESERVE_MOST,
     AST_PRESERVE_ALL,
 };
-typedef uint8_t ast_preserve; /* an AST_PRESERVE_* (C has no enum base) */
+using ast_preserve = uint8_t; /* an AST_PRESERVE_* (C has no enum base) */
 
 struct attrs { /* the attributes of one declaration */
     x86_features x86_features;

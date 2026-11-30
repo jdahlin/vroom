@@ -24,7 +24,7 @@
  * so it stays an over-approximation.
  */
 
-typedef uint64_t record_register_mask;
+using record_register_mask = uint64_t;
 #define RB(r) ((record_register_mask)1 << (r))
 #define GPRS (RB(31) - 1)                            /* x0-x30 */
 #define TEMPS ((RB(16) - RB(9)) | (RB(29) - RB(19))) /* x9-x15, x19-x28 */

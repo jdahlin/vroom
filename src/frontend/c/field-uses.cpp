@@ -47,7 +47,7 @@ struct cc_field_uses {
     }
 };
 
-typedef struct cc_field_uses fu;
+using fu = struct cc_field_uses;
 
 #define FU_NONE UINT32_MAX
 

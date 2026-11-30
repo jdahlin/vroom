@@ -54,7 +54,7 @@ extern _Thread_local int driver_client_connection;
 int driver_job_run(int argc, char **argv, const driver_environment *env);
 /* x86_64-w64-mingw32 without -c/-S/-E: compile the sources (driver_job_run) and link them with the
  * MinGW-w64 CRT and libvccrt.a (driver/link-mingw.cpp); LINK runs the linker on the vlink argv it is given */
-typedef int driver_linker_function(int argc, char **argv, void *ctx);
+using driver_linker_function = int(int argc, char **argv, void *ctx);
 bool driver_mingw_link_wanted(int argc, char **argv);
 int driver_mingw_link_run(int argc, char **argv, const driver_environment *env,
                           driver_linker_function *link, void *ctx);

@@ -131,7 +131,7 @@ VPRIV int vccd_host_program_compile(const struct vccd_request *r)
     /* compile + link: the compile options, then per source "-c SRC -o TMP" */
     char **cav = (char **)(malloc(((size_t)r->argc + 8) * sizeof(char *)));
     char **lav = (char **)(malloc(((size_t)r->argc + 20) * sizeof(char *)));
-    typedef char temp_path[sizeof("/tmp/vcc-host-XXXXXX")];
+    using temp_path = char[sizeof("/tmp/vcc-host-XXXXXX")];
     temp_path *tmp = (temp_path *)calloc((size_t)nsrc, sizeof(*tmp));
     int status = 0, nc = 1, nl = 3, ntmp = 0, source_slot = 0;
 

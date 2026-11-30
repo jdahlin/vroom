@@ -48,8 +48,8 @@ int vtask_jobs_from_environment(int fallback);
    so that input nests as deep on a pool thread as in a one-thread tool. */
 void vtask_stack_size_set(size_t bytes);
 
-typedef void vtask_item_fn(void *arg, size_t index);
-typedef void vtask_fn(void *arg);
+using vtask_item_fn = void(void *arg, size_t index);
+using vtask_fn = void(void *arg);
 
 enum {
     /* most items are tiny: the caller runs items alone for 30 us, then wakes

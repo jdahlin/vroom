@@ -30,7 +30,7 @@ struct record {
 _Static_assert(sizeof(record) == 16, "rec is 16 bytes");
 
 /* register sets for the passes: one bit per register number below 64 */
-typedef uint64_t record_register_mask;
+using record_register_mask = uint64_t;
 
 /* Linear reachability: an unclassified opcode is a barrier, never removable.
  * ENTRY includes labels and opaque records that may contain incoming edges.

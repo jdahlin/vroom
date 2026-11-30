@@ -17,8 +17,8 @@
 #include "common/fail.h"
 #include "common/span.h"
 
-typedef __int128 f128_i;
-typedef unsigned __int128 f128_u;
+using f128_i = __int128;
+using f128_u = unsigned __int128;
 #define u128 f128_u
 #define i128 f128_i
 

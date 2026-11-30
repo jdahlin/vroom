@@ -125,7 +125,7 @@ static inline VUSE VRETNONNULL VNONNULL(1) void *vregion_push(vregion *r,
 }
 
 /* a vregion used in 8-byte granules, as the preprocessor does (reset by vregion_truncate) */
-typedef vregion varena;
+using varena = vregion;
 
 static inline VUSE VRETNONNULL VNONNULL(1) void *varena_alloc(varena *a,
                                                               size_t n)

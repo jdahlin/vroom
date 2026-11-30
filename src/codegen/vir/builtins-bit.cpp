@@ -76,8 +76,8 @@ static uint32_t virbuild_bswap(codegen_context *e, uint32_t ty, uint32_t x)
 VPRIV codegen_value virbuild_bitop(codegen_context *e, int bi, int size,
                                    codegen_value a)
 {
-    typedef uint32_t (*lower_bit_builtin)(codegen_context *, uint32_t,
-                                          uint32_t);
+    using lower_bit_builtin =
+        uint32_t (*)(codegen_context *, uint32_t, uint32_t);
     static const struct {
         int id;
         lower_bit_builtin lower;

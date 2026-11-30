@@ -5,6 +5,7 @@
 # what it fixed stays fixed and what it left is counted.
 Checks: >
   -*,
+  modernize-use-using,
   modernize-use-nullptr,
 CheckOptions:
   readability-identifier-naming.ClassCase: CamelCase

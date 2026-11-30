@@ -157,5 +157,9 @@
   "src/include/frontend/cplusplus/parse.h": 25,
   "src/include/frontend/cplusplus/sema.h": 298,
   "src/include/frontend/cplusplus/syntax.h": 4
+ },
+ "modernize-use-using": {
+  "src/arch/a64/as/parse.cpp": 1,
+  "src/frontend/c/replay.cpp": 2
  }
 }

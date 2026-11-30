@@ -40,8 +40,8 @@ struct vstring_index {
     uint32_t count;
 };
 
-typedef const char *(*vstring_index_name_fn)(const void *entries,
-                                             uint32_t index, uint32_t *length);
+using vstring_index_name_fn = const char *(*)(const void *entries,
+                                              uint32_t index, uint32_t *length);
 
 static inline uint32_t vstring_index_find(const vstring_index *t,
                                           const void *entries,

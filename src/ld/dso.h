@@ -32,7 +32,7 @@ struct ld_dso_state {
     } symbols;
 };
 
-typedef VVEC(ld_input_argument) ld_input_vector;
+using ld_input_vector = VVEC(ld_input_argument);
 struct ld_context;
 VPRIV void ld_dso_add(struct ld_context *, const char *, const uint8_t *,
                       size_t, bool);

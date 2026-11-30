@@ -59,8 +59,9 @@ int cplusplus_compile(const struct cplusplus_compile_options *o, pp *p,
    every translation unit of its second pass.  Set while no translation unit
    runs; the hook is called from any thread, and the text must stay as it is
    until the hook is unset */
-typedef const char *(*cplusplus_source_overlay)(void *context, const char *path,
-                                                size_t *length);
+using cplusplus_source_overlay = const char *(*)(void *context,
+                                                 const char *path,
+                                                 size_t *length);
 void cplusplus_source_overlay_set(cplusplus_source_overlay hook, void *context);
 
 #ifdef __cplusplus

@@ -104,7 +104,7 @@ struct as_register_alias {
 }; /* next: older entry in the bucket, index + 1 */
 #define AS_ALIAS_BUCKETS 64
 
-typedef ElfVal as_value;
+using as_value = ElfVal;
 
 struct as_variable {
     uint32_t symbol;
