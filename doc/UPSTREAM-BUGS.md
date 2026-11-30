@@ -1,8 +1,12 @@
-# Clang bugs found
+# Upstream compiler bugs found
 
-Crashes of the reference compiler met while testing vcc against it.  None
-is reported upstream yet.  Add one here with the smallest input that shows
-it, the version, and how it affects a harness.
+Crashes (and other bugs worth reporting) of clang and GCC met while testing
+vcc against them, kept here until there is time to report them.  None is
+reported upstream yet; when one is, add its link (llvm/llvm-project issue,
+gcc.gnu.org bugzilla) to its entry.  Add one with the smallest input that
+shows it, the exact version and command, and how it affects a harness.
+
+# Clang
 
 ## 1. SemaCXX/using-decl-templates.cpp: segmentation fault
 
@@ -38,3 +42,27 @@ the program, which the crash hid.  vcc now refuses this self-growing shape
 `bench/cxx-sema.py` also notes that clang 23's `-Wthread-safety` crashes on
 SemaCXX/warn-thread-safety-analysis.cpp; the harness retries without the
 `-W` options.  Not re-checked here.
+
+# GCC
+
+## G1. Enumeration defined through a namespace alias: segmentation fault
+
+Found 2026-11-30, g++-15 (Ubuntu 15.2.0-16ubuntu1) 15.2.0, x86-64:
+
+```c++
+namespace q { enum class E; }
+namespace a = q;
+enum class a::E {};
+```
+
+`g++-15 -std=c++20 -fsyntax-only` reports "internal compiler error:
+Segmentation fault" at the enum-specifier.  An unscoped enumeration with a
+fixed underlying type (`enum E : int;` ... `enum a::E : int {};`) crashes
+the same way; `enum class q::E {};` (no alias) and a class
+(`struct a::X {};`) do not.  The program is well-formed ([dcl.enum]/4:
+the alias refers to q, where E was declared); clang accepts it.
+
+Met in clang's SemaCXX/inline-namespace-redeclarations.cpp:32, while
+checking vcc's [dcl.enum]/4 against a second compiler
+(docs/audit/dcl.enum.md).  No harness runs GCC on it.
+
