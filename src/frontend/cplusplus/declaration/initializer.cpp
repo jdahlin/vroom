@@ -722,6 +722,17 @@ analysis_result semantic_analysis::reference_binding(SyntaxRef at,
                               "initializer expression shall not be an lvalue",
                               "dcl.init.ref");
     }
+    /* (no implicit conversion yields an array: an array of known bound
+       from another array of known bound that is not reference-compatible,
+       [conv], [over.best.ics]; clang "could not bind") */
+    const struct type &target_array = type_table[t1.unqualified()];
+    const struct type &source_array = type_table[m.type.unqualified()];
+    if (target_array.kind == type_kind::array && target_array.bound_known &&
+        source_array.kind == type_kind::array && source_array.bound_known)
+        return ill_formed(at,
+                          "the initializer expression cannot be implicitly "
+                          "converted to a prvalue of the referenced array type",
+                          "dcl.init.ref");
     VTRY(result, operand_value(at, m));
     return implicit_conversion(at, m, t1, false);
 }
@@ -1786,11 +1797,34 @@ analysis_result semantic_analysis::reference_list_initialization(
     qualified_type type, bool direct, initialized_value &result)
 {
     qualified_type referenced = type_table[type.unqualified()].operand;
-    const struct type x = type_table[referenced.unqualified()];
-    if (x.kind == type_kind::array && !x.bound_known)
-        return not_supported_because(
-            list, "dcl.init.list",
-            "a reference to an array of unknown bound from a list");
+    struct type x = type_table[referenced.unqualified()];
+    if (x.kind == type_kind::array && !x.bound_known) {
+        /* (3.10): "unless T is "reference to array of unknown bound of
+           U", in which case the type of the temporary is the type of x in
+           the declaration U x[] H": of scalar elements, one per clause
+           (brace elision for class or array elements is not counted) */
+        if (clauses.empty() ||
+            tokens.files.behavior.edition < standard_edition::cplusplus_20)
+            return not_supported_because(
+                list, "dcl.init.list",
+                "a reference to an array of unknown bound from an empty list "
+                "or before C++20");
+        if (!scalar_type(x.operand.unqualified()))
+            return not_supported_because(
+                list, "dcl.init.list",
+                "a reference to an array of unknown bound of non-scalar "
+                "elements from a list");
+        for (SyntaxElement c : clauses)
+            if (c.is(syntax_kind::braced_init_list) ||
+                c.is(syntax_kind::designated_initializer_clause))
+                return not_supported_because(
+                    list, "dcl.init.list",
+                    "a reference to an array of unknown bound from a list "
+                    "with braced or designated elements");
+        referenced = qualified_type::make(
+            type_table.array_of(x.operand, clauses.size()), referenced.cv());
+        x = type_table[referenced.unqualified()];
+    }
     qualified_type prvalue_type =
         qualified_type::make(referenced.unqualified(), cv_none);
     expression_meaning m;
@@ -2935,11 +2969,23 @@ analysis_result semantic_analysis::member_default_in_aggregate(
     /* (an initializer whose value needs its own: clang's "default member
        initializer needed within definition of enclosing class" when the
        class is not complete yet) */
-    for (SyntaxRef d : member_defaults_analysed)
-        if (d == default_initializer)
-            return not_supported_because(
-                list, "dcl.init.aggr",
-                "a default member initializer that needs itself");
+    for (SyntaxRef d : member_defaults_analysed) {
+        if (d != default_initializer)
+            continue;
+        /* [dcl.init.aggr]/12: "If a member has a default member initializer
+           and a potentially-evaluated subexpression thereof is an aggregate
+           initialization that would use that default member initializer,
+           the program is ill-formed." */
+        if (!unevaluated)
+            return ill_formed(list,
+                              "an aggregate initialization in a member's "
+                              "default member initializer shall not use that "
+                              "default member initializer",
+                              "dcl.init.aggr");
+        return not_supported_because(
+            list, "dcl.init.aggr",
+            "a default member initializer that needs itself");
+    }
     /* (in a function body: the lowering has no rule for the
        default_member_initializer node, whose `this` is the aggregate) */
     /* (in a default argument ([dcl.fct.default]/1): the lowering of the

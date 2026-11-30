@@ -67,6 +67,27 @@ int semantic_analysis::compare_conversions(const conversion_sequence &a,
     if (a.from_list && b.from_list &&
         a.to_initializer_list != b.to_initializer_list)
         return prefer(a.to_initializer_list, b.to_initializer_list);
+    /* /3.1.2: "L1 and L2 convert to arrays of the same element type, and
+       either the number of elements n1 initialized by L1 is less than the
+       number of elements n2 initialized by L2, or n1 = n2 and L2 converts
+       to an array of unknown bound and L1 does not, even if one of the
+       other rules in this paragraph would otherwise apply" */
+    if (a.to_array && b.to_array && a.list_array.unqualified() &&
+        b.list_array.unqualified()) {
+        const struct type &x = type_table[a.list_array.unqualified()];
+        const struct type &y = type_table[b.list_array.unqualified()];
+        if (x.operand == y.operand) {
+            uint64_t n1 = a.list_elements, n2 = b.list_elements;
+            if (x.bound_known)
+                n1 = x.bound;
+            if (y.bound_known)
+                n2 = y.bound;
+            if (n1 != n2)
+                return prefer(n1 < n2, n2 < n1);
+            if (x.bound_known != y.bound_known)
+                return prefer(x.bound_known, y.bound_known);
+        }
+    }
     int fa = form_order(a.kind), fb = form_order(b.kind);
     if (fa != fb)
         return prefer(fa < fb, fb < fa);

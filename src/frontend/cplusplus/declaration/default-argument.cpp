@@ -338,11 +338,17 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
     }
     /* /4: "In a given function declaration, each parameter subsequent to a
        parameter with a default argument shall have a default argument
-       supplied in this or a previous declaration" */
+       supplied in this or a previous declaration, unless the parameter was
+       expanded from a parameter pack": such a default argument is followed
+       by parameters a call must give, and no call uses it */
     uint32_t trailing = 0;
     for (size_t i = 0; i < count; i++) {
         if (nodes[i]) {
             trailing++;
+            continue;
+        }
+        if (trailing && function_parameters[i].pack_name) {
+            trailing = 0;
             continue;
         }
         if (trailing)

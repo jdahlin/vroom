@@ -12,6 +12,23 @@
 namespace cplusplus
 {
 
+/* [class.conv.fct]/6: whether the conversion-type-id of the
+   conversion-function-id id has a placeholder type (auto, decltype(auto))
+   among its type-specifiers */
+static bool conversion_has_placeholder(SyntaxRef id)
+{
+    if (id.size() != 2 || id[1].is_token())
+        return false;
+    SyntaxRef seq = id[1];
+    if (seq.is(syntax_kind::conversion_type_id))
+        seq = seq[0].index();
+    for (auto child : seq.elements())
+        if (child.is(standard_keyword::auto_) ||
+            child.is(syntax_kind::placeholder_type_specifier))
+            return true;
+    return false;
+}
+
 /*
  * A function template's decl-specifier-seq, after the lead GNU attributes
  * of definition (its specializations'), and declarator, in the
@@ -66,8 +83,40 @@ analysis_result semantic_analysis::function_template_declarator(
                            "no return type can be specified for a "
                            "conversion function",
                            "class.conv.fct");
+        else if (conversion && conversion_has_placeholder(conversion))
+            r = ill_formed(conversion,
+                           "a conversion function template shall not have a "
+                           "deduced return type",
+                           "class.conv.fct");
         else if (conversion)
             r = qualified_conversion_type(definition, conversion, type);
+    }
+    if (r == analysis_result::well_formed) {
+        /* [temp.decls]/1: "A template-id ... shall not be specified in the
+           declaration of a primary template declaration" (a function
+           template has no partial specialization) */
+        SyntaxElement id = definition[lead + specifiers];
+        bool function_declarator = false;
+        while (id.is_node()) {
+            if (id.is(syntax_kind::ptr_declarator) && id.size()) {
+                id = id[id.size() - 1];
+            } else if (id.is(syntax_kind::declarator,
+                             syntax_kind::noptr_declarator) &&
+                       id.size()) {
+                function_declarator =
+                    id.size() >= 2 && id[1].parameters_and_qualifiers();
+                id = id[0];
+            } else {
+                break;
+            }
+        }
+        /* (a static data member's variable template may be partially
+           specialized, [temp.class.spec]) */
+        if (function_declarator && id.is(syntax_kind::simple_template_id))
+            r = ill_formed(id,
+                           "a template-id shall not be the name of a primary "
+                           "function template's declaration",
+                           "temp.decls");
     }
     if (r == analysis_result::well_formed) {
         if (member_of)

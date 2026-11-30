@@ -568,6 +568,8 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
         r = generic_lambda(n, template_list, declarator, l, has_capture, m);
     else
         r = lambda_call_type(n, declarator, l, type, parameters);
+    if (r == analysis_result::well_formed && generic && l.capture_ill_formed)
+        r = analysis_result::ill_formed;
     if (r != analysis_result::well_formed || generic) {
         lambda_captures.resize(l.first_capture);
         if (r != analysis_result::well_formed) {

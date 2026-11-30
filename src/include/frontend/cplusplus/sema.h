@@ -700,6 +700,10 @@ enum class condition_answer : uint8_t { holds, fails, unknown };
  * make a new record, so a reference to details() is not held across one.
  */
 struct entity_details {
+    /* a member function with a trailing requires-clause ([dcl.decl]/4):
+       the clause, whose constraint orders it against another member of
+       its signature ([over.match.best]/2.7); 0 if none or not known */
+    SyntaxRef trailing_constraint{};
     /* a function with clang's enable_if (gnu_enable_if): its conditions
        (semantic_analysis::enable_if_chains, plus one), 0 if none */
     uint32_t enable_if = 0;
@@ -1195,6 +1199,10 @@ struct entity {
     /* a class: its implicit copy constructor is deleted, a subobject's
        being deleted or not accessible ([class.copy.ctor]/10.1) */
     bool implicit_copy_deleted : 1 = false;
+    /* a class: its implicit move constructor is defined as deleted and
+       ignored by overload resolution ([class.copy.ctor]/10,
+       [over.match.funcs]/8): an rvalue is copied */
+    bool implicit_move_deleted : 1 = false;
     /* ... and explicit: explicit X() = default ([class.conv.ctor]/2: a
        copy-initialization does not consider it) */
     bool explicit_default_constructor : 1 = false;
@@ -2627,6 +2635,7 @@ class semantic_analysis
     copy_selection select_copy_constructor(entity_index c, bool rvalue,
                                            bool source_const) const;
     bool copies_bytes(entity_index c) const;
+    bool copy_copies_bytes(entity_index c) const;
     /* [dcl.fct.def.delete]: which defaulted special member functions are
        defined as deleted (class/deleted-special-members.cpp) */
     bool default_constructed(entity_index c, entity_index k) const;
@@ -2644,6 +2653,7 @@ class semantic_analysis
     entity_index class_or_reference_to(qualified_type t) const;
     bool declares_assignment_of_itself(entity_index head) const;
     bool copy_or_move_constructor(entity_index c, entity_index k) const;
+    uint32_t trailing_default_arguments(entity_index k) const;
     bool constructor_takes_class(entity_index c, entity_index from) const;
     /* [class.copy.elision]/3: c has constructor templates and a deleted
        copy constructor */
@@ -2927,6 +2937,10 @@ class semantic_analysis
     /* the declarator is an explicit specialization's or instantiation's,
        whose placeholder return type is its template's ([temp.expl.spec]) */
     bool specialization_declarator = false;
+    /* the member function an explicit specialization being defined names
+       ([temp.expl.spec]/1.3: most_constrained_of_type's), which the
+       out-of-class definition then defines; 0 otherwise */
+    entity_index specialized_member{};
     /* [temp.expl.spec]/16: the explicit specialization being analysed is
        the inner one of template<> template<> ... */
     bool nested_explicit_specialization = false;
@@ -3242,6 +3256,10 @@ class semantic_analysis
            unqualified lookup found ([temp.res]/10; only for a caller that
            collects the names) */
         bool past_horizon = false;
+        /* (with unknown) only a variable or type declared after the
+           template being instantiated, in the namespace where it is found
+           and none around it, has the name: [temp.res]/10 */
+        bool declared_late = false;
         /* [class.access.base]/5: the class whose scope's lookup found
            it (its naming class), 0 for a namespace or block scope; last,
            in the padding after the flags, so that the struct stays 32
@@ -4481,6 +4499,9 @@ class semantic_analysis
     struct capture_record {
         entity_index variable = 0, member = 0;
         bool by_reference = false, star_this = false, init_capture = false;
+        /* the entity is not odr-usable where the closure object is made
+           (reported, variable_capture): not named there again */
+        bool not_odr_usable = false;
         token_index at = 0;
         uint32_t initialization = 0;
         /* an init-capture pack's name (its variables, or none, follow) */
@@ -4503,6 +4524,9 @@ class semantic_analysis
         /* the closure's members are made: a capture the body would add
            is not supported (a generic lambda's specialization) */
         bool sealed = false;
+        /* a capture was ill-formed (reported): the body is analysed for
+           its own errors, as clang does, and the lambda fails after it */
+        bool capture_ill_formed = false;
         qualified_type enclosing_this;
         SyntaxRef at = 0;
         uint32_t first_capture = 0;
@@ -7698,6 +7722,7 @@ class semantic_analysis
     bool member_enumeration_specialization(SyntaxRef n, SyntaxRef specifier,
                                            analysis_result &result);
     void define_member_enumeration(entity_index e);
+    void complete_static_member_array(entity_index e);
     /* the member enumerations of implicit specializations that an explicit
        specialization defined ([temp.expl.spec]/1.7) */
     owned_array<entity_index> explicitly_specialized_enumerations;
@@ -8063,6 +8088,11 @@ class semantic_analysis
                               owned_array<template_argument> &values);
     bool ordering_constrained(template_ref f);
     int constraint_subsumption_order(template_ref f, template_ref g);
+    int member_constraint_order(entity_index f, entity_index g);
+    bool declared_unknown_bound(entity_index v, token_index name) const;
+    entity_index most_constrained_of_type(entity_index first,
+                                          entity_index match,
+                                          qualified_type type, uint32_t cv);
     void function_template_atoms(template_ref f, owned_array<uint64_t> &atoms);
     struct constraint_binding {
         uint32_t name = 0;
@@ -8840,8 +8870,8 @@ class semantic_analysis
            it converts to std::initializer_list<X> */
         bool from_list = false;
         bool to_initializer_list = false;
-        /* [over.ics.list]/6: a list to an array, whose bound /3.1 (C++20,
-           CWG1307) ranks: not compared here */
+        /* [over.ics.list]/6: a list to an array, whose bound /3.1.2 (C++20,
+           CWG1307) ranks: the array type and the list's element count */
         bool to_array = false;
         /* [diff.lex]/3: a string literal to char* (clang's extension since
            C++11): a function that needs one is worse than any viable
@@ -8878,6 +8908,8 @@ class semantic_analysis
         /* a user-defined conversion sequence: the converting constructor
            ([over.ics.user]/1) */
         entity_index function = 0;
+        qualified_type list_array;
+        uint32_t list_elements = 0;
     };
     /* [over.match.funcs]: a candidate function, or (function 0) the
        implicitly-declared copy constructor of the class constructed,
@@ -9528,6 +9560,9 @@ class semantic_analysis
     analysis_result literal_operator_declaration(SyntaxRef n, entity_index f);
     /* [lex.ext]: the user-defined-literal t as its literal operator's call */
     analysis_result user_defined_literal(token_index t, expression_meaning &m);
+    analysis_result floating_literal_call(token_index t, const char *s,
+                                          size_t length, entity_index chosen,
+                                          expression_meaning &m);
     /* [over.match.oper]: the operator op applied to the analysed operands
        (their syntax, for the call), at the token at: handled when an
        operator function is chosen (m its call), not when the operator is

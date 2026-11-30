@@ -751,6 +751,16 @@ analysis_result semantic_analysis::id_expression(token_index t,
        not in the declaration that instantiates it [impl.clang]; this
        front end does not analyse the definition alone) */
     bool non_call_in_instantiation = !callee && instantiation_depth;
+    /* [temp.res]/10: "If a name does not depend on a template-parameter
+       ..., a declaration (or set of declarations) for that name shall be
+       in scope at the point where the name appears in the template
+       definition": only a variable declared after the template has it */
+    if (!e && found.unknown && found.declared_late && !callee)
+        return ill_formed_at_token(t,
+                                   "a name that does not depend on a "
+                                   "template-parameter shall be declared "
+                                   "before the template definition",
+                                   "temp.res");
     if (!e && !found.unknown && !found.ambiguous && !implementation_name &&
         !adl_applies && !declaration_not_parsed_seen &&
         !non_call_in_instantiation && !may_name_unbound_declaration(t, name))
@@ -872,6 +882,7 @@ analysis_result semantic_analysis::named_entity(token_index t, entity_index e,
     }
     if (entity_table[e].kind == entity_kind::structured_binding)
         return structured_binding_use(t, e, m);
+    complete_static_member_array(e);
     const entity &x = entity_table[e];
     if (x.kind != entity_kind::variable && x.kind != entity_kind::function)
         return not_supported_because(
@@ -1438,6 +1449,7 @@ analysis_result semantic_analysis::class_member_value(SyntaxRef n,
                                                       entity_index e,
                                                       expression_meaning &m)
 {
+    complete_static_member_array(e);
     const entity &x = entity_table[e];
     if (x.kind == entity_kind::function && !x.details().next_overload) {
         VTRY(r, deleted_use(t, e));

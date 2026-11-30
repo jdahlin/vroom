@@ -453,7 +453,8 @@ bool semantic_analysis::spelled_once(uint32_t name)
  * visible declaration of a7".  [impl.clang] clang reports "use of
  * undeclared identifier" there (with -fms-compatibility it looks into a
  * dependent base at the instantiation instead).  The rule takes the
- * operands of the binary operators that are an identifier no declaration
+ * operands of the binary and assignment operators ([expr.ass]/1) that are
+ * an identifier no declaration
  * of the translation unit has (spelled_once), not a call's (argument-
  * dependent lookup, [temp.dep.candidate]), a member's or a qualified
  * name's, and none reserved to the implementation (_x: a builtin's).
@@ -476,7 +477,8 @@ void semantic_analysis::undeclared_operands(SyntaxRef body)
             syntax_kind::exclusive_or_expression,
             syntax_kind::inclusive_or_expression,
             syntax_kind::logical_and_expression,
-            syntax_kind::logical_or_expression);
+            syntax_kind::logical_or_expression,
+            syntax_kind::assignment_expression);
         for (uint32_t i = n.size(); i > 0; i--) {
             SyntaxElement c = n[i - 1];
             if (!c.is_token()) {

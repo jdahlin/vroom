@@ -400,6 +400,14 @@ semantic_analysis::conversion_sequence semantic_analysis::list_array_sequence(
     conversion_sequence bad;
     if (t.bound_known && clauses.size() > t.bound)
         return bad;
+    /* [dcl.init.list]/3.10 (C++20, P0388): a reference to an array of
+       unknown bound binds a temporary U x[] H, which an empty list cannot
+       declare ([dcl.array]/1); before C++20 there is no such temporary
+       ([impl.clang] "cannot convert initializer") */
+    if (!t.bound_known &&
+        (clauses.empty() ||
+         tokens.files.behavior.edition < standard_edition::cplusplus_20))
+        return bad;
     /* ([dcl.init.aggr]/9: a class element is not followed for {} past the
        list's elements, when N exceeds their number) */
     if (type_table[t.operand.unqualified()].kind == type_kind::class_type &&
@@ -412,6 +420,8 @@ semantic_analysis::conversion_sequence semantic_analysis::list_array_sequence(
         return worst;
     worst.from_list = true;
     worst.to_array = true;
+    worst.list_array = array;
+    worst.list_elements = static_cast<uint32_t>(clauses.size());
     return worst;
 }
 
@@ -943,11 +953,12 @@ analysis_result semantic_analysis::best_viable_function(
         /* (2.7, n4861 /2.5) "F1 and F2 are non-template functions with the
            same parameter-type-lists ([over.match.funcs]/4), and F1 is more
            constrained than F2": a function with a trailing requires-clause
-           against one with none (subsumption of two requires-clauses is not
-           analysed) */
+           against one with none, or one whose clause subsumes the other's
+           ([temp.constr.order]) */
         if (x.function && y.function && !x.template_index &&
             !y.template_index && entity_table[x.function].trailing_requires &&
-            !entity_table[y.function].trailing_requires &&
+            (!entity_table[y.function].trailing_requires ||
+             member_constraint_order(x.function, y.function) > 0) &&
             entity_table[x.function].nonstatic_member ==
                 entity_table[y.function].nonstatic_member &&
             entity_table[x.function].member_cv ==
@@ -1147,16 +1158,6 @@ analysis_result semantic_analysis::best_viable_function(
                     conversion_sequence::form::user_defined &&
                 ics[w * width + k].function != ics[i * width + k].function)
                 user_defined2 = true;
-        bool to_arrays = false;
-        for (size_t k = 0; k < width; k++)
-            if (ics[w * width + k].to_array && ics[i * width + k].to_array)
-                to_arrays = true;
-        if (!better(w, i) && to_arrays)
-            /* /3.1: lists to arrays of different bounds (CWG1307), not
-               ranked here */
-            return not_supported_because(
-                at, "over.ics.rank",
-                "an ambiguity between list conversions to arrays");
         if (!better(w, i) && user_defined2)
             /* /3.3: two user-defined conversion sequences of different
                functions are indistinguishable; clang's ambiguity is not

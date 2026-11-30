@@ -122,8 +122,8 @@ class/class.conv.fct.2.cpp:21	pass
 class/class.conv.fct.2.cpp:22	pass
 class/class.conv.fct.3.cpp:4	pass
 class/class.conv.fct.4.cpp:4	pass
-class/class.conv.fct.5.cpp:5	refused
-class/class.conv.fct.5.cpp:7	refused
+class/class.conv.fct.5.cpp:5	pass
+class/class.conv.fct.5.cpp:7	pass
 class/class.copy.assign.1.cpp:11	pass
 class/class.copy.assign.3.cpp:0	pass
 class/class.copy.ctor.1.cpp:0	pass
@@ -372,7 +372,7 @@ dcl/dcl.fct.default.3.cpp:0	pass
 dcl/dcl.fct.default.4.cpp:9	pass
 dcl/dcl.fct.default.5.cpp:6	pass
 dcl/dcl.fct.default.5.cpp:7	pass
-dcl/dcl.fct.default.6.cpp:5	refused
+dcl/dcl.fct.default.6.cpp:5	pass
 dcl/dcl.fct.default.7.cpp:5	pass
 dcl/dcl.fct.default.7.cpp:7	pass
 dcl/dcl.fct.default.7.cpp:8	pass
@@ -400,7 +400,7 @@ dcl/dcl.init.aggr.5.cpp:5	pass
 dcl/dcl.init.aggr.6.cpp:0	pass
 dcl/dcl.init.aggr.7.cpp:4	pass
 dcl/dcl.init.aggr.8.cpp:10	pass
-dcl/dcl.init.aggr.8.cpp:13	wrong
+dcl/dcl.init.aggr.8.cpp:13	pass
 dcl/dcl.init.aggr.8.cpp:7	pass
 dcl/dcl.init.aggr.8.cpp:8	refused
 dcl/dcl.init.aggr.9.cpp:0	pass
@@ -486,7 +486,7 @@ dcl/dcl.spec.auto.1.cpp:7	pass
 dcl/dcl.spec.auto.1.cpp:8	pass
 dcl/dcl.spec.auto.1.cpp:9	pass
 dcl/dcl.spec.auto.2.cpp:4	pass
-dcl/dcl.spec.auto.2.cpp:5	refused
+dcl/dcl.spec.auto.2.cpp:5	pass
 dcl/dcl.spec.auto.3.cpp:4	pass
 dcl/dcl.spec.auto.3.cpp:5	pass
 dcl/dcl.spec.auto.4.cpp:11	pass
@@ -558,7 +558,7 @@ dcl/namespace.memdef.1.cpp:5	pass
 dcl/namespace.memdef.1.cpp:8	pass
 dcl/namespace.memdef.2.cpp:16	pass
 dcl/namespace.memdef.2.cpp:8	pass
-dcl/namespace.memdef.2.cpp:9	refused
+dcl/namespace.memdef.2.cpp:9	pass
 dcl/namespace.memdef.3.cpp:30	refused
 dcl/namespace.memdef.3.cpp:31	pass
 dcl/namespace.udecl.1.cpp:0	pass
@@ -622,13 +622,13 @@ except/except.pre.1.cpp:8	pass
 except/except.pre.1.cpp:9	pass
 except/except.pre.3.cpp:0	refused
 except/except.spec.2.cpp:0	pass
-except/except.spec.3.cpp:0	wrong
+except/except.spec.3.cpp:0	pass
 expr/basic.lval.1.cpp:0	pass
 expr/conv.fctptr.1.cpp:5	pass
 expr/conv.fctptr.1.cpp:8	pass
 expr/conv.lval.1.cpp:12	pass
 expr/conv.rval.1.cpp:5	pass
-expr/expr.call.1.cpp:5	refused
+expr/expr.call.1.cpp:5	pass
 expr/expr.call.3.cpp:0	pass
 expr/expr.cast.1.cpp:9	pass
 expr/expr.const.2.cpp:9	pass
@@ -648,7 +648,7 @@ expr/expr.dynamic.cast.1.cpp:0	pass
 expr/expr.dynamic.cast.2.cpp:15	pass
 expr/expr.dynamic.cast.2.cpp:24	pass
 expr/expr.eq.1.cpp:0	pass
-expr/expr.eq.2.cpp:0	refused
+expr/expr.eq.2.cpp:0	pass
 expr/expr.new.2.cpp:4	pass
 expr/expr.new.3.cpp:5	pass
 expr/expr.new.3.cpp:6	pass
@@ -681,7 +681,7 @@ expr/expr.prim.lambda.capture.4.cpp:20	pass
 expr/expr.prim.lambda.capture.4.cpp:25	pass
 expr/expr.prim.lambda.capture.5.cpp:0	pass
 expr/expr.prim.lambda.capture.6.cpp:10	pass
-expr/expr.prim.lambda.capture.6.cpp:19	wrong
+expr/expr.prim.lambda.capture.6.cpp:19	pass
 expr/expr.prim.lambda.capture.6.cpp:20	pass
 expr/expr.prim.lambda.capture.6.cpp:21	pass
 expr/expr.prim.lambda.capture.6.cpp:22	pass
@@ -755,7 +755,7 @@ lib/string.view.comparison.1.cpp:0	pass
 lib/thread.once.callonce.1.cpp:0	pass
 lib/time.cal.operators.1.cpp:46	pass
 lib/time.cal.operators.1.cpp:47	pass
-lib/time.duration.literals.1.cpp:0	refused
+lib/time.duration.literals.1.cpp:0	pass
 lib/time.format.1.cpp:0	refused
 lib/time.format.2.cpp:0	pass
 lib/tuple.creation.2.cpp:0	pass
@@ -792,7 +792,7 @@ over/over.ics.list.5.cpp:12	pass
 over/over.ics.list.6.cpp:6	pass
 over/over.ics.list.6.cpp:7	pass
 over/over.ics.list.7.cpp:6	pass
-over/over.ics.rank.2.cpp:0	refused
+over/over.ics.rank.2.cpp:0	pass
 over/over.ics.rank.4.cpp:0	pass
 over/over.ics.rank.5.cpp:0	pass
 over/over.ics.rank.7.cpp:0	pass
@@ -932,7 +932,7 @@ temp/temp.constr.decl.1.cpp:0	pass
 temp/temp.constr.decl.2.cpp:11	pass
 temp/temp.constr.normal.1.cpp:0	pass
 temp/temp.decls.1.cpp:4	pass
-temp/temp.decls.1.cpp:5	refused
+temp/temp.decls.1.cpp:5	pass
 temp/temp.deduct.2.cpp:0	pass
 temp/temp.deduct.3.cpp:10	pass
 temp/temp.deduct.6.cpp:0	pass
@@ -995,7 +995,7 @@ temp/temp.expl.spec.7.cpp:0	pass
 temp/temp.expl.spec.8.cpp:7	pass
 temp/temp.expl.spec.8.cpp:8	pass
 temp/temp.expl.spec.9.cpp:0	pass
-temp/temp.explicit.3.cpp:11	refused
+temp/temp.explicit.3.cpp:11	pass
 temp/temp.explicit.3.cpp:13	pass
 temp/temp.explicit.3.cpp:14	pass
 temp/temp.explicit.3.cpp:8	pass
@@ -1019,7 +1019,7 @@ temp/temp.inject.1.cpp:13	pass
 temp/temp.inst.1.cpp:0	pass
 temp/temp.inst.10.cpp:5	pass
 temp/temp.inst.11.cpp:12	pass
-temp/temp.inst.11.cpp:13	wrong
+temp/temp.inst.11.cpp:13	pass
 temp/temp.inst.12.cpp:0	pass
 temp/temp.inst.2.cpp:5	pass
 temp/temp.inst.5.cpp:0	pass
@@ -1076,11 +1076,11 @@ temp/temp.res.1.cpp:19	pass
 temp/temp.res.1.cpp:21	refused
 temp/temp.res.5.cpp:6	pass
 temp/temp.res.7.cpp:0	refused
-temp/temp.res.8.cpp:10	refused
+temp/temp.res.8.cpp:10	pass
 temp/temp.spec.1.cpp:0	pass
 temp/temp.spec.2.cpp:0	pass
 temp/temp.static.1.cpp:0	pass
-temp/temp.static.2.cpp:8	refused
+temp/temp.static.2.cpp:8	pass
 temp/temp.variadic.1.cpp:9	pass
 temp/temp.variadic.4.cpp:0	pass
 temp/temp.variadic.6.cpp:9	pass
