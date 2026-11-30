@@ -498,7 +498,13 @@ semantic_analysis::lookup_unqualified(uint32_t name, lookup_filter filter) const
             }
             if (unknown)
                 mark_unknown(r, "temp.dep");
-            if (ambiguous)
+            /* (not when a dependent base, which this lookup does not
+               examine, is among those that have the name: [temp.dep]/3) */
+            if (ambiguous && !unknown &&
+                proven_member_ambiguity(s, name, filter)) {
+                r.ambiguous = true;
+                r.naming_class = s;
+            } else if (ambiguous)
                 mark_unknown(r, "class.member.lookup");
             else if (e) {
                 /* the class or base the member is declared in; an
@@ -679,6 +685,34 @@ semantic_analysis::lookup_in_namespace(entity_index n, uint32_t name,
 }
 
 /*
+ * [class.member.lookup]/7: "If it is an invalid set, the program is
+ * ill-formed": the lookup of name in class c, ambiguous by
+ * base_member_lookup, is when the declarations are different entities
+ * analysis knows, and the lookup takes every declaration (/4: another
+ * construct's lookup ignores some kinds)
+ */
+bool semantic_analysis::proven_member_ambiguity(entity_index c, uint32_t name,
+                                                lookup_filter filter) const
+{
+    if (filter != lookup_filter::any)
+        return false;
+    bool proven = false;
+    if (dominant_member(c, name, proven))
+        return false;
+    return proven;
+}
+
+analysis_result semantic_analysis::ambiguous_member_name(token_index t)
+{
+    return ill_formed_at_token(t,
+                               "a name whose member name lookup finds "
+                               "different declarations in base class "
+                               "subobjects that do not hide each other is "
+                               "ambiguous, and the program is ill-formed",
+                               "class.member.lookup");
+}
+
+/*
  * [basic.lookup.qual]/1: "The name of a class or namespace member or
  * enumerator can be referred to after the :: scope resolution operator
  * applied to a nested-name-specifier that denotes its class, namespace, or
@@ -698,6 +732,11 @@ semantic_analysis::lookup_qualified(entity_index scope, uint32_t name,
     if (entity_table[scope].kind == entity_kind::class_type) {
         bool ambiguous = false;
         entity_index e = class_member_lookup(scope, name, ambiguous);
+        if (ambiguous && proven_member_ambiguity(scope, name, filter)) {
+            r.ambiguous = true;
+            r.naming_class = scope;
+            return r;
+        }
         if (ambiguous) {
             mark_unknown(r, "class.member.lookup");
             return r;
@@ -1218,6 +1257,8 @@ analysis_result semantic_analysis::nested_name_specifier(NestedNameSpecifier n,
             r = lookup_qualified(scope.entity, name, lookup_filter::scopes);
         else
             r = lookup_unqualified(name, lookup_filter::scopes);
+        if (r.ambiguous && r.naming_class)
+            return ambiguous_member_name(t);
         if (r.ambiguous)
             return ill_formed_at_token(t,
                                        "a name found in two different "

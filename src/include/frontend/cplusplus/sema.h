@@ -6177,6 +6177,18 @@ class semantic_analysis
     /* the same without c's own declarations */
     entity_index base_member_lookup(entity_index c, uint32_t name,
                                     bool &ambiguous) const;
+    bool proven_member_ambiguity(entity_index c, uint32_t name,
+                                 lookup_filter filter) const;
+    analysis_result ambiguous_member_name(token_index t);
+    /* (base_member_lookup's merge of the direct bases' lookups) */
+    entity_index base_member_merge(entity_index c, uint32_t name,
+                                   bool &ambiguous) const;
+    /* [class.member.lookup]/6.1: the one declaration of name in c's base
+       class subobjects that no other subobject declaring it hides, 0 when
+       there are more; proven when they are declarations of different
+       entities analysis knows (else they may be one) */
+    entity_index dominant_member(entity_index c, uint32_t name,
+                                 bool &proven) const;
     /* the glvalue m of a class derived from base converted to its base
        class subobject ([expr.ref]/6.2 through [class.derived]/1) */
     bool lexically_enclosed_in(entity_index inner, entity_index outer) const;

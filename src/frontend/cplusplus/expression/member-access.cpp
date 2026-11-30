@@ -778,6 +778,10 @@ analysis_result semantic_analysis::member_reference(SyntaxRef n,
     bool ambiguous = false;
     entity_index e =
         class_member_lookup(lookup_class, tokens.identifier(name), ambiguous);
+    if (ambiguous &&
+        proven_member_ambiguity(lookup_class, tokens.identifier(name),
+                                lookup_filter::any))
+        return ambiguous_member_name(name);
     if (ambiguous)
         return not_supported_because(n, "class.member.lookup",
                                      "an ambiguous member name");

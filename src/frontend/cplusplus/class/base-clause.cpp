@@ -814,6 +814,158 @@ entity_index semantic_analysis::base_member_lookup(entity_index c,
                                                    uint32_t name,
                                                    bool &ambiguous) const
 {
+    bool merged_ambiguous = false;
+    entity_index found = base_member_merge(c, name, merged_ambiguous);
+    /* the merge compares the bases' results only: a declaration found
+       through one base may hide what another base's lookup found
+       ambiguous ([class.member.lookup]/6.1, Example 1's S(x,F)) */
+    if (merged_ambiguous) {
+        bool proven = false;
+        if (entity_index one = dominant_member(c, name, proven))
+            return one;
+        ambiguous = true;
+    }
+    return found;
+}
+
+/*
+ * [class.member.lookup]/5-/6: the lookup set of name in c as the
+ * declarations of the base class subobjects whose class declares the name
+ * and that no other such subobject has as a base class subobject (/6.1: "if
+ * each of the subobject members of S(N,Bi) is a base class subobject of at
+ * least one of the subobject members of S(N,C) ... S(N,C) is unchanged").
+ * Each non-virtual base is a subobject of its own, each virtual base one
+ * subobject of c ([class.mi]/4, /6).  The merge in base order of /6 keeps
+ * exactly the subobjects no other one dominates.
+ */
+entity_index semantic_analysis::dominant_member(entity_index c, uint32_t name,
+                                                bool &proven) const
+{
+    struct subobject {
+        entity_index of;
+        uint32_t first_base, base_count; /* in edges */
+        entity_index declares;
+    };
+    owned_array<subobject> nodes;
+    owned_array<uint32_t> edges;
+    /* the virtual base subobjects made so far: classes, their nodes */
+    owned_array<entity_index> virtual_classes;
+    owned_array<uint32_t> virtual_nodes;
+    auto declaration_in = [&](entity_index of) -> entity_index {
+        if (of == c)
+            return 0;
+        if (entity_index e = entity_table.find(of, name)) {
+            if (!names_template_argument(of, name, e))
+                return e;
+            return 0;
+        }
+        return 0;
+    };
+    /* make c's subobject graph, each node with its direct bases' nodes */
+    owned_array<uint32_t> work;
+    nodes.append(subobject{c, 0, 0, 0});
+    work.append(0);
+    while (!work.empty()) {
+        uint32_t i = work.back();
+        work.resize(work.size() - 1);
+        entity_index of = nodes[i].of;
+        require_complete(of);
+        const entity &x = entity_table[of];
+        if (entity_index e = declaration_in(of))
+            nodes[i].declares = e;
+        nodes[i].first_base = static_cast<uint32_t>(edges.size());
+        nodes[i].base_count = 0;
+        /* (a class declaring the name hides its bases' declarations, but
+           its virtual bases are other classes' too: the graph is whole) */
+        uint32_t count = x.details().base_count;
+        uint32_t first = static_cast<uint32_t>(edges.size());
+        edges.extend(count);
+        nodes[i].base_count = count;
+        for (uint32_t k = 0; k < count; k++) {
+            entity_index b = class_bases[x.details().first_base + k];
+            entity_index base_of =
+                type_table[entity_table[b].type.unqualified()].entity;
+            uint32_t node = UINT32_MAX;
+            if (entity_table[b].virtual_base)
+                for (size_t v = 0; v < virtual_classes.size(); v++)
+                    if (virtual_classes[v] == base_of)
+                        node = virtual_nodes[v];
+            if (node == UINT32_MAX) {
+                node = static_cast<uint32_t>(nodes.size());
+                nodes.append(subobject{base_of, 0, 0, 0});
+                work.append(node);
+                if (entity_table[b].virtual_base) {
+                    virtual_classes.append(base_of);
+                    virtual_nodes.append(node);
+                }
+                /* (a base's injected-class-name is a member of it,
+                   [class.pre]/2, as base_member_merge has it) */
+                const entity &bx = entity_table[base_of];
+                if (bx.name == name && bx.kind == entity_kind::class_type &&
+                    !bx.instantiation && !entity_table.find(base_of, name))
+                    nodes[node].declares = base_of;
+            }
+            edges[first + k] = node;
+        }
+    }
+    /* whether node to is a base class subobject of node from (or it) */
+    owned_array<uint8_t> seen;
+    auto reaches = [&](uint32_t from, uint32_t to) {
+        seen.resize(nodes.size());
+        for (size_t k = 0; k < seen.size(); k++)
+            seen[k] = 0;
+        work.clear();
+        work.append(from);
+        while (!work.empty()) {
+            uint32_t i = work.back();
+            work.resize(work.size() - 1);
+            if (i == to)
+                return true;
+            if (seen[i])
+                continue;
+            seen[i] = 1;
+            for (uint32_t k = 0; k < nodes[i].base_count; k++)
+                work.append(edges[nodes[i].first_base + k]);
+        }
+        return false;
+    };
+    entity_index found = 0;
+    bool several = false, unsure = false;
+    for (uint32_t i = 1; i < nodes.size(); i++) {
+        if (!nodes[i].declares)
+            continue;
+        bool hidden = false;
+        for (uint32_t j = 1; j < nodes.size() && !hidden; j++)
+            if (j != i && nodes[j].declares && reaches(j, i))
+                hidden = true;
+        if (hidden)
+            continue;
+        entity_index e = nodes[i].declares;
+        const entity &d = entity_table[e];
+        /* /3: type declarations are replaced by the types they designate
+           (two typedef-names may designate one) */
+        /* ... and using-declarations by the members they designate: a
+           set analysis does not compare (a class's binding to another
+           class's member) */
+        bool designated = e != nodes[i].of && d.enclosing != nodes[i].of;
+        if (designated || d.kind == entity_kind::none ||
+            d.kind == entity_kind::typedef_name ||
+            (d.kind == entity_kind::class_type && d.instantiation))
+            unsure = true;
+        if (found && found != e)
+            several = true;
+        if (!found)
+            found = e;
+    }
+    proven = several && !unsure;
+    if (several)
+        return 0;
+    return found;
+}
+
+entity_index semantic_analysis::base_member_merge(entity_index c, uint32_t name,
+                                                  bool &ambiguous) const
+{
     require_complete(c);
     const entity &x = entity_table[c];
     entity_index found = 0;

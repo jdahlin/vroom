@@ -192,7 +192,7 @@ class/class.mem.2.cpp:9	pass
 class/class.mem.3.cpp:0	pass
 class/class.mem.4.cpp:0	pass
 class/class.mem.5.cpp:9	pass
-class/class.member.lookup.1.cpp:12	refused
+class/class.member.lookup.1.cpp:12	pass
 class/class.member.lookup.2.cpp:0	pass
 class/class.member.lookup.3.cpp:17	pass
 class/class.member.lookup.3.cpp:18	pass
@@ -200,8 +200,8 @@ class/class.member.lookup.3.cpp:19	pass
 class/class.member.lookup.3.cpp:20	pass
 class/class.member.lookup.4.cpp:14	pass
 class/class.member.lookup.4.cpp:15	pass
-class/class.member.lookup.4.cpp:16	refused
-class/class.member.lookup.4.cpp:17	refused
+class/class.member.lookup.4.cpp:16	pass
+class/class.member.lookup.4.cpp:17	pass
 class/class.member.lookup.5.cpp:13	pass
 class/class.member.lookup.5.cpp:14	pass
 class/class.mfct.1.cpp:0	pass
