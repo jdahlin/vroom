@@ -132,6 +132,16 @@ writes one file per example, never edited by hand:
   a verdict the regex misreads or add a check for a value stated in prose
   (`f` is 3 -> `static_assert(f == 3)`).  The overlay is the only
   hand-written input; each entry cites the paragraph.
+- Completions (SE2b): a fragment whose intent is in the prose (a type `X`
+  described only in words, a `// ...` that matters, a value stated but not
+  checked) gets a hand-written prefix and/or suffix in
+  `src/test/cxx/spec/completions/<stable.name>.<N>.cpp`, never in the
+  generated file.  Each completion cites the paragraph it takes the missing
+  piece from, is keyed by the hash of the example's code (a changed example
+  in a later draft is flagged for review, not reused), and only adds
+  declarations or checks: the example's own lines and verdicts are untouched,
+  so the score stays the standard's.  The report counts completed examples
+  apart, so the hand-written share is visible.
 
 ## Location (SE0)
 
@@ -217,6 +227,13 @@ and "accepts a marked line" buckets are only real clang disagreements or
 overlay entries.  Verified: counts match this plan's table (±the tuned
 heuristics, explained); every unextracted example has a reason.  Status: not
 started.
+
+### SE2b: completions for fragments
+A completion (see Extraction) for each fragment the wrapping rules leave
+unextracted, `dcl`, `class` and `temp` first.  Verified: each completion
+cites its paragraph; with the completion, clang's errors fall on the marked
+lines or the difference is explained; the report shows "N completed, M
+unextracted with reason".  Status: not started.
 
 ### SE3: harness and baseline
 `bench/cxx-spec-examples.py` with the outcome table above, report by
