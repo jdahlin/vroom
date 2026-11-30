@@ -1513,6 +1513,19 @@ analysis_result semantic_analysis::template_argument_for(
     type_kind to_kind = tr.kind;
     expression_meaning m;
     analysis_result r = expression(written, m);
+    /* [temp.arg.nontype]/2, [expr.const]/10: a converted constant
+       expression, whose conversion sequence may be user-defined: a
+       conversion function to the parameter's type (V8's
+       MaybeRepVector<MaybeRegisterRepresentation::Word32()> of an Enum
+       parameter, through constexpr operator Enum()) */
+    if (r == analysis_result::well_formed &&
+        type_table[m.type.unqualified()].kind == type_kind::class_type &&
+        (to_kind == type_kind::enumeration || is_integral(to))) {
+        bool converted = false;
+        VTRY_SET(r, conversion_function_call(
+                        at, m, qualified_type::make(to.unqualified(), cv_none),
+                        false, converted));
+    }
     if (r == analysis_result::well_formed)
         VTRY_SET(r, operand_value(at, m));
     if (to_kind == type_kind::enumeration) {
