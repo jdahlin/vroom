@@ -316,6 +316,37 @@ void preprocessor::unit_note_read(const preprocessing_token &t)
     f.boundary = 0;
 }
 
+void preprocessor::unit_note_search(uint32_t depth)
+{
+    unit_frame &f = unit_frames.back();
+    if (f.depth != inclusions.size() - 1)
+        return;
+    if (depth > f.unit->search_depth)
+        f.unit->search_depth = depth;
+}
+
+uint64_t preprocessor::search_prefix_hash(uint32_t n)
+{
+    if (search_prefix_hashes.empty()) {
+        /* in find_header's order: by rank, then as given */
+        uint64_t h = 1469598103934665603ull;
+        search_prefix_hashes.append(h);
+        const auto &dirs = options.include_directories;
+        for (unsigned rank = 0; rank < 4; rank++)
+            for (size_t i = 0; i < dirs.size(); i++) {
+                /* (include-directive.cpp's search_rank) */
+                if (static_cast<unsigned>(dirs[i].search) != rank)
+                    continue;
+                h = fnv(dirs[i].path, strlen(dirs[i].path), h);
+                h = fnv(&dirs[i].search, sizeof dirs[i].search, h);
+                search_prefix_hashes.append(h);
+            }
+    }
+    if (n >= search_prefix_hashes.size())
+        n = static_cast<uint32_t>(search_prefix_hashes.size() - 1);
+    return search_prefix_hashes[n];
+}
+
 void preprocessor::unit_record_pending()
 {
     unit_frame &f = unit_frames.back();
@@ -596,6 +627,7 @@ void preprocessor::unit_end_of_file()
             }
             u.inputs.append(input);
         }
+        u.search_hash = search_prefix_hash(u.search_depth);
         u.guarded = in.guard_state == 3;
         if (u.guarded)
             u.guard_name = local_identifier(*this, u, in.guard_name);
@@ -623,6 +655,32 @@ void preprocessor::unit_end_of_file()
 }
 
 /* ---- replay ------------------------------------------------------------- */
+
+/* the unit's files that are text, not files (the predefines, the command
+   line's -D): present here with the same text, else the unit cannot be
+   replayed (they are not in the key) */
+static bool unit_texts_present(source_files &files, const header_unit &u)
+{
+    for (const unit_file &f : u.files) {
+        if (f.own || f.identified || f.scratch)
+            continue;
+        const char *name = u.strings.data() + f.name.offset;
+        bool present = false;
+        for (size_t i = 0; i < files.size() && !present; i++) {
+            source_files::entry &e = files[i];
+            if (e.identified || e.scratch || e.file.size != f.size ||
+                strlen(e.name.c_str()) != f.name.length ||
+                memcmp(e.name.c_str(), name, f.name.length))
+                continue;
+            if (!e.text_hash)
+                e.text_hash = fnv(e.file.physical_characters, e.file.size) | 1;
+            present = e.text_hash == f.hash;
+        }
+        if (!present)
+            return false;
+    }
+    return true;
+}
 
 /* whether a published unit's inputs hold here, the file just entered */
 static bool unit_inputs_hold(preprocessor &p, const header_unit &u,
@@ -706,8 +764,15 @@ void preprocessor::unit_begin(inclusion &entered)
             u->options == options.header_unit_key)
             candidates.append(u);
     pthread_mutex_unlock(&reg.lock);
+    for (size_t i = candidates.size(); i-- > 0;)
+        if (search_prefix_hash(candidates[i]->search_depth) !=
+            candidates[i]->search_hash) {
+            candidates[i] = candidates[candidates.size() - 1];
+            candidates.resize(candidates.size() - 1);
+        }
     for (header_unit *u : candidates)
-        if (unit_inputs_hold(*this, *u, entered.file->name.c_str())) {
+        if (unit_inputs_hold(*this, *u, entered.file->name.c_str()) &&
+            unit_texts_present(files, *u)) {
             found = u;
             break;
         }

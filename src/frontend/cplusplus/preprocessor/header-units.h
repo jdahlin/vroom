@@ -148,6 +148,11 @@ struct unit_identifier {
 struct header_unit {
     /* the key */
     uint64_t device = 0, inode = 0, size = 0, mtime = 0, options = 0;
+    /* the leading search directories the unit's lookups depended on, and
+       their hash (frontend/pp's header cache does the same: a -I added at
+       the end does not split the cache) */
+    uint32_t search_depth = 0;
+    uint64_t search_hash = 0;
     bool ready = false;
 
     owned_buffer strings;

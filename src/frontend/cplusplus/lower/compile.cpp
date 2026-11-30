@@ -519,13 +519,9 @@ static int compile(const cplusplus_compile_options *o, pp *p,
         };
         for (auto argument : vspan(o->arguments, o->argument_count))
             mix(argument, strlen(argument));
-        mix(options.built_in.data(), options.built_in.size());
-        mix(options.command_line.data(), options.command_line.size());
-        for (const preprocessor_options::include_directory &d :
-             options.include_directories) {
-            mix(d.path, strlen(d.path));
-            mix(&d.search, sizeof d.search);
-        }
+        /* not the macros (-D, -U, the predefines: a header's are its
+           inputs) nor the search path (an input as far as the header's
+           lookups went), as frontend/pp's header cache keys */
         mix(&co->target, sizeof co->target);
         int fixed[3] = {o->edition, o->gnu, o->preprocessed_input};
         mix(fixed, sizeof fixed);

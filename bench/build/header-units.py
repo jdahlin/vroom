@@ -48,6 +48,8 @@ def main():
     ap.add_argument('--match')
     ap.add_argument('--sample', type=int, default=0)
     ap.add_argument('-v', action='store_true')
+    ap.add_argument('--out-dir', default=os.path.join(os.path.dirname(os.path.dirname(B)), 'build', 'header-units'),
+                    help='where the outputs go (V8 token dumps are ~300 MB each: not tmpfs)')
     a = ap.parse_args()
     entries = [e for e in ov.load_compdb(a.db)
                if os.path.splitext(e['file'])[1] in ov.SOURCE_EXT]
@@ -63,7 +65,9 @@ def main():
     if len({j[0] for j in jobs}) > 1:
         sys.exit('jobs in several directories: not supported yet')
     extra = ['-fsyntax-only', '-fcxx-dump=' + a.dump]
-    with tempfile.TemporaryDirectory() as plain, tempfile.TemporaryDirectory() as units:
+    os.makedirs(a.out_dir, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=a.out_dir) as plain, \
+            tempfile.TemporaryDirectory(dir=a.out_dir) as units:
         t_plain, p0 = batch(ov.VPP, jobs, extra, plain, a.j, 1)
         t_units, p1 = batch(ov.VPP, jobs, extra + ['-fcxx-header-units'], units, a.j, a.rounds)
         n = len(jobs)
@@ -76,6 +80,9 @@ def main():
                     y = f.read()
                 if x != y:
                     differ.append((r, jobs[k][2], len(x), len(y)))
+        if p0.returncode or p1.returncode:
+            print(f'  vpp --batch exited {p0.returncode} / {p1.returncode}: '
+                  f'{(p0.stderr + p1.stderr)[-300:]}')
         print(f'{n} TUs, dump={a.dump}: without units {t_plain:.2f} s; with units, '
               f'{a.rounds} rounds, {t_units:.2f} s ({t_units / a.rounds:.2f} s a round)')
         print(f'  outputs that differ: {len(differ)} of {n * a.rounds}')

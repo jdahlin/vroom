@@ -191,8 +191,13 @@ What a unit holds and how each piece is replayed:
   `#embed`, `__COUNTER__`, `__BASE_FILE__`, `__TIMESTAMP__`, a macro
   invocation that reads past the file's end, `#pragma GCC poison` in the TU.
 - **Key:** device, inode, size, mtime, and a hash of the job's front-end
-  arguments, predefines, `-D`/`-U`/`-include` text, search path, target,
-  edition and directory.
+  arguments, target, edition and directory.  Not the macros (`-D`, `-U`,
+  the predefines: a header's are its inputs; a unit whose tokens point into
+  `<built-in>` or `<command line>` replays only where that text is the
+  same) nor the whole search path: like the C preprocessor's header cache
+  (`src/frontend/pp/header-cache-key.cpp`), a unit records how many leading
+  search directories its lookups depended on (all of them for a failed
+  one) and matches TUs whose search path starts with the same ones.
 
 Verified (2026-11-30), `bench/build/header-units.py` (each TU's
 `-fcxx-dump=tokens`: kinds, spellings, locations, spelling locations,
@@ -200,8 +205,11 @@ flags; all TUs in one `vpp --batch` process with and without the option,
 several rounds):
 - Stockfish, 23 TUs, 2 rounds, `-j 6`: 0 of 46 dumps differ; 1268 units,
   36330 replays, 22.7 M tokens replayed.
-- V8, 12 TUs sampled from `src/` with `tokens`, 60 with `preprocessed`: 0
-  differ; 64 M tokens replayed in the 60.
+- V8, 24 TUs sampled from `src/` with `tokens`, 120 with `preprocessed`:
+  0 differ; 151 M tokens replayed in the 120.  (V8's token dumps are about
+  300 MB each: the harness writes to `build/header-units/`, not tmpfs.)
+- Under TSan (`build/linux/src-tsan/vpp`, 6 threads, Stockfish twice): no
+  report, 0 of 46 differ.
 - With the option off (the default): `bench/cxx-run.py` 7780/7780,
   `bench/cxx-sema.py --check` unchanged, `bench/vcc-ctests.py` 2224/2224,
   `bench/vcc-diag.py` 240/240, `make cplusplus-check`.
@@ -212,7 +220,7 @@ process, `-fcxx-dump=definitions`):
 | | without | with units | |
 |---|---|---|---|
 | Stockfish, 23 TUs | 18.90G | 6.35G | 3.0x less |
-| V8, 30 TUs sampled across its targets | 60.65G | 38.58G | 1.6x less |
+| V8, 60 TUs sampled across its targets | 131.00G | 66.32G | 2.0x less |
 
 V8's sample mixes many targets (other options: other keys); a whole build
 shares more.  What a replay still costs: the file is opened and its lines
@@ -228,7 +236,7 @@ runs its job on a thread with a 64 MB stack (vbuild's compile threads have
 Not yet: on by default (an off switch stays: own optimization), the units
 shared in vbuild's in-process compiles (HU7; `vpp --batch` already shares
 them), reuse of the file text itself (`index_lines`), TSan run of the
-harness, the `__has_*` answers as inputs instead of the options.
+the `__has_*` answers as inputs instead of the options.
 
 ### HU2. Build-wide identifiers and types.  Status: not started.
 Identifier numbers and hash-consed types shared by all TUs of a build

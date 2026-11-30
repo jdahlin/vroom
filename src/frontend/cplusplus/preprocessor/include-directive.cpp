@@ -51,9 +51,31 @@ void preprocessor::note_dependency(const char *path, bool system)
  * search is not supported, or if the search fails, the directive is
  * reprocessed as if it read # include < h-char-sequence > new-line".
  */
+/* a header unit's search path input: how many leading directories of the
+   search a lookup depended on (all of them when it failed), as the C
+   preprocessor's header cache does (frontend/pp/header-cache-key.cpp) */
 bool preprocessor::find_header(const char *name, size_t length, bool angled,
                                int32_t after_directory, owned_buffer &path,
                                int32_t *directory, bool *system)
+{
+    bool found = find_header_search(name, length, angled, after_directory, path,
+                                    directory, system);
+    if (!unit_frames.empty()) {
+        uint32_t depth =
+            static_cast<uint32_t>(options.include_directories.size());
+        if (found && *directory >= 0)
+            depth = static_cast<uint32_t>(*directory) + 1;
+        else if (found)
+            depth = 0;
+        unit_note_search(depth);
+    }
+    return found;
+}
+
+bool preprocessor::find_header_search(const char *name, size_t length,
+                                      bool angled, int32_t after_directory,
+                                      owned_buffer &path, int32_t *directory,
+                                      bool *system)
 {
     struct stat st;
     *directory = -1;

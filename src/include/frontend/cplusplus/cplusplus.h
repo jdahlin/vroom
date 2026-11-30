@@ -1052,6 +1052,11 @@ class preprocessor
             unit_record_pending();
     }
     void unit_record_pending();
+    void unit_note_search(uint32_t depth);
+    /* the search path's prefix hashes: [n] hashes the first n directories
+       in search order (header units' key) */
+    owned_array<uint64_t> search_prefix_hashes;
+    uint64_t search_prefix_hash(uint32_t n);
     void unit_record_define(int32_t index);
     void unit_record_undef(uint32_t id);
     void unit_record_include(const char *header, size_t length, bool angled,
@@ -1212,6 +1217,9 @@ class preprocessor
     bool find_header(const char *name, size_t length, bool angled,
                      int32_t after_directory, owned_buffer &path,
                      int32_t *directory, bool *system);
+    bool find_header_search(const char *name, size_t length, bool angled,
+                            int32_t after_directory, owned_buffer &path,
+                            int32_t *directory, bool *system);
     int32_t include_next_start(const preprocessing_token &name);
     void include_once();
 
