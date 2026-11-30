@@ -458,6 +458,22 @@ analysis_result semantic_analysis::enum_specifier(SyntaxRef n, type_index &type)
         if (!x.defined)
             x.set(&entity_details::underlying, fundamental_type::none);
     }
+    /* [basic.scope.enum]/1: an unscoped enumeration's enumerators are
+       declared in the scope it is in; a definition analysis gave up in
+       declared only some, or none: the scope's names are not all known */
+    if (r == analysis_result::unsupported &&
+        !n.is(syntax_kind::opaque_enum_declaration)) {
+        bool scoped = false;
+        if (n.size() && n[0].is(syntax_kind::enum_head))
+            for (SyntaxElement c : n[0].elements())
+                if (c.is(syntax_kind::enum_key))
+                    scoped = true;
+        entity_index scope = current_scope;
+        if (defining_class)
+            scope = defining_class;
+        if (!scoped)
+            note_unknown_scope(scope);
+    }
     return r;
 }
 
