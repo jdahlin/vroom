@@ -598,10 +598,17 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
        declarator may be `this T x` */
     bool explicit_object = false;
     for (size_t k = 0; k < declarations2.size(); k++) {
+        /* [dcl.fct]/3 (C++23): parameter-declaration: attribute-specifier-seq
+           opt this opt decl-specifier-seq ...: the keyword leads the
+           declaration (a `this` of a default argument is the
+           initializer's, [dcl.fct.default]/8) */
         bool has_this = false;
-        for (auto child : declarations2[k].elements())
-            if (child.is(standard_keyword::this_))
-                has_this = true;
+        for (auto child : declarations2[k].elements()) {
+            if (child.is(syntax_kind::attribute_specifier_seq))
+                continue;
+            has_this = child.is(standard_keyword::this_);
+            break;
+        }
         if (!has_this)
             continue;
         if (k || !may_qualify || variadic ||

@@ -372,7 +372,7 @@ dcl/dcl.fct.default.3.cpp:0	pass
 dcl/dcl.fct.default.4.cpp:9	pass
 dcl/dcl.fct.default.5.cpp:6	pass
 dcl/dcl.fct.default.5.cpp:7	pass
-dcl/dcl.fct.default.6.cpp:5	refused
+dcl/dcl.fct.default.6.cpp:5	pass
 dcl/dcl.fct.default.7.cpp:5	pass
 dcl/dcl.fct.default.7.cpp:7	pass
 dcl/dcl.fct.default.7.cpp:8	pass
@@ -486,7 +486,7 @@ dcl/dcl.spec.auto.1.cpp:7	pass
 dcl/dcl.spec.auto.1.cpp:8	pass
 dcl/dcl.spec.auto.1.cpp:9	pass
 dcl/dcl.spec.auto.2.cpp:4	pass
-dcl/dcl.spec.auto.2.cpp:5	refused
+dcl/dcl.spec.auto.2.cpp:5	pass
 dcl/dcl.spec.auto.3.cpp:4	pass
 dcl/dcl.spec.auto.3.cpp:5	pass
 dcl/dcl.spec.auto.4.cpp:11	pass
