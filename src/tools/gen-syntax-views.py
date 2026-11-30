@@ -306,6 +306,19 @@ ALTERNATIVES = {
                     {'nested-name-specifier': 'qualifier',
                      'template': 'template_keyword', 'unqualified-id': 'name'}),
     },
+    'braced-init-list': {
+        'braced': (['{ initializer-list ,_opt }',
+                    '{ designated-initializer-list ,_opt }',
+                    '{ gnu-initializer-list ,_opt }', '{ }'],
+                   {'initializer-list': 'elements',
+                    'designated-initializer-list': 'elements',
+                    'gnu-initializer-list': 'elements'}),
+    },
+    'expression': {
+        'comma': (['expression , assignment-expression'],
+                  {'expression': 'left', ',': 'op',
+                   'assignment-expression': 'right'}),
+    },
     'primary-expression': {
         'parenthesized': (['( expression )'], {'expression': 'expression'}),
         # [ext:gnu_statement_expression]

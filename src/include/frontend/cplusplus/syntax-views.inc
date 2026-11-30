@@ -322,7 +322,9 @@ struct VirtSpecifierSeq;
 struct YieldExpression;
 struct AdditiveOperationBinary;
 struct AndOperationBinary;
+struct BracedInitListBraced;
 struct CastNotationCast;
+struct CommaExpressionComma;
 struct CompoundRequirementWritten;
 struct ConditionalOperationConditional;
 struct ConstraintConjunctionBinary;
@@ -3943,6 +3945,8 @@ struct BracedInitList : SyntaxExtra<BracedInitList> {
     static bool accepts(syntax_kind k);
     DesignatedInitializerList designated_initializer_list() const;
     SyntaxElement identifier() const;
+    /* { initializer-list ,_opt }; { designated-initializer-list ,_opt }; { gnu-initializer-list ,_opt }; { } */
+    BracedInitListBraced braced() const;
 };
 
 /* capture: one of init_capture, simple_capture */
@@ -4466,6 +4470,8 @@ struct CommaExpression : SyntaxExtra<CommaExpression> {
         narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
     }
     static bool accepts(syntax_kind k);
+    /* expression , assignment-expression */
+    CommaExpressionComma comma() const;
 };
 
 /* compare-expression: one of additive_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conversion_function_id, delete_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, requires_expression, shift_expression, simple_template_id, template_id, unary_expression, unqualified_id */
@@ -15394,6 +15400,49 @@ inline AndOperationBinary AndOperation::binary() const
     return AndOperationBinary(*this);
 }
 
+/* BracedInitList::braced(): { initializer-list ,_opt }; { designated-initializer-list ,_opt }; { gnu-initializer-list ,_opt }; { } */
+struct BracedInitListBraced : SyntaxAlternative<1> {
+    BracedInitListBraced() = default;
+    explicit BracedInitListBraced(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::LEFT_BRACE), -1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &InitializerList::accepts},
+            {syntax_pattern_item::punctuator, true, false, static_cast<uint8_t>(preprocessing_op_or_punc::COMMA), -1, nullptr},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::RIGHT_BRACE), -1, nullptr},
+        };
+        static const syntax_pattern_item a1[] = {
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::LEFT_BRACE), -1, nullptr},
+            {syntax_pattern_item::nonterminal, false, false, 0, 0, &DesignatedInitializerList::accepts},
+            {syntax_pattern_item::punctuator, true, false, static_cast<uint8_t>(preprocessing_op_or_punc::COMMA), -1, nullptr},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::RIGHT_BRACE), -1, nullptr},
+        };
+        static const syntax_pattern_item a2[] = {
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::LEFT_BRACE), -1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &GnuInitializerList::accepts},
+            {syntax_pattern_item::punctuator, true, false, static_cast<uint8_t>(preprocessing_op_or_punc::COMMA), -1, nullptr},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::RIGHT_BRACE), -1, nullptr},
+        };
+        static const syntax_pattern_item a3[] = {
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::LEFT_BRACE), -1, nullptr},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::RIGHT_BRACE), -1, nullptr},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0, a1, a2, a3};
+        static const uint32_t counts[] = {4, 4, 4, 2};
+        static const int8_t anchors[] = {0, 0, 0, 0};
+        match(n, alternatives, counts, anchors, 4);
+    }
+    SyntaxElement elements() const
+    {
+        return slots[0];
+    }
+};
+
+inline BracedInitListBraced BracedInitList::braced() const
+{
+    return BracedInitListBraced(*this);
+}
+
 /* CastNotation::cast(): ( type-id ) cast-expression */
 struct CastNotationCast : SyntaxAlternative<2> {
     CastNotationCast() = default;
@@ -15423,6 +15472,40 @@ struct CastNotationCast : SyntaxAlternative<2> {
 inline CastNotationCast CastNotation::cast() const
 {
     return CastNotationCast(*this);
+}
+
+/* CommaExpression::comma(): expression , assignment-expression */
+struct CommaExpressionComma : SyntaxAlternative<3> {
+    CommaExpressionComma() = default;
+    explicit CommaExpressionComma(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &Expression::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::COMMA), 1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 2, &AssignmentExpression::accepts},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0};
+        static const uint32_t counts[] = {3};
+        static const int8_t anchors[] = {1};
+        match(n, alternatives, counts, anchors, 1);
+    }
+    SyntaxElement left() const
+    {
+        return slots[0];
+    }
+    SyntaxElement op() const
+    {
+        return slots[1];
+    }
+    SyntaxElement right() const
+    {
+        return slots[2];
+    }
+};
+
+inline CommaExpressionComma CommaExpression::comma() const
+{
+    return CommaExpressionComma(*this);
 }
 
 /* CompoundRequirement::written(): { expression } noexcept_opt return-type-requirement_opt ; */
@@ -19856,8 +19939,12 @@ static bool syntax_alternative_matches(SyntaxRef n)
         return static_cast<bool>(AdditiveOperationBinary(n));
     case syntax_kind::and_expression:
         return static_cast<bool>(AndOperationBinary(n));
+    case syntax_kind::braced_init_list:
+        return static_cast<bool>(BracedInitListBraced(n));
     case syntax_kind::cast_expression:
         return static_cast<bool>(CastNotationCast(n));
+    case syntax_kind::expression:
+        return static_cast<bool>(CommaExpressionComma(n));
     case syntax_kind::compound_requirement:
         return static_cast<bool>(CompoundRequirementWritten(n));
     case syntax_kind::conditional_expression:

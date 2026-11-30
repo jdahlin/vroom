@@ -833,6 +833,72 @@ inline SyntaxElement expansion_pattern(SyntaxElement e)
     return pattern;
 }
 
+/* e as a simple-template-id, template-name < arguments >; {} if it is
+   another node or a token */
+inline SimpleTemplateIdTemplateId template_id_written(SyntaxElement e)
+{
+    if (!e.is(syntax_kind::simple_template_id))
+        return {};
+    return SimpleTemplateId(e).template_id();
+}
+
+/* a clang type trait's token and its arguments (the children between
+   the parentheses, without the commas: clang-type-trait-argument-list
+   makes no node); false if e is no clang-type-trait-expression */
+inline bool type_trait_parts(SyntaxElement e, SyntaxElement &trait,
+                             owned_array<SyntaxElement> &arguments)
+{
+    if (!e.is(syntax_kind::clang_type_trait_expression))
+        return false;
+    bool first = true;
+    for (SyntaxElement x : e.elements()) {
+        if (first) {
+            trait = x;
+            first = false;
+        } else if (!x.is(preprocessing_op_or_punc::LEFT_PARENTHESIS) &&
+                   !x.is(preprocessing_op_or_punc::RIGHT_PARENTHESIS) &&
+                   !x.is(preprocessing_op_or_punc::COMMA)) {
+            arguments.append(x);
+        }
+    }
+    return trait.is_token();
+}
+
+/* X ( arguments ) as written, X an expression or a type (a call or a
+   functional cast: postfix-expression or simple-type-specifier before the
+   parenthesis); head {} if e is neither */
+struct written_call_parts {
+    SyntaxElement head, arguments;
+};
+
+inline written_call_parts parenthesized_of(SyntaxElement e)
+{
+    if (!e.is(syntax_kind::postfix_expression))
+        return {};
+    PostfixOperation operation = e.postfix_expression().postfix_operation();
+    if (PostfixOperationCall call = operation.call())
+        return {call.callee(), call.arguments()};
+    PostfixOperationTypeConversion conversion = operation.type_conversion();
+    if (conversion && conversion.parenthesis())
+        return {conversion.type(), conversion.arguments()};
+    return {};
+}
+
+/* T { elements } as written: the braced-init-list's view, {} if e is no
+   such conversion */
+inline BracedInitListBraced braced_conversion_of(SyntaxElement e,
+                                                 SyntaxElement &type)
+{
+    if (!e.is(syntax_kind::postfix_expression))
+        return {};
+    PostfixOperationTypeConversion conversion =
+        e.postfix_expression().postfix_operation().type_conversion();
+    if (!conversion || !conversion.braced())
+        return {};
+    type = conversion.type();
+    return BracedInitList(conversion.braced()).braced();
+}
+
 } // namespace cplusplus
 
 /*

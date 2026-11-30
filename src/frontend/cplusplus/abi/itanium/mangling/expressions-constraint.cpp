@@ -243,18 +243,7 @@ bool itanium_mangler::expression_of_constraint(entity_index t, SyntaxElement c)
            its arguments between the parentheses, separated by commas */
         SyntaxElement trait;
         owned_array<SyntaxElement> arguments;
-        bool first = true;
-        for (SyntaxElement x : c.elements()) {
-            if (first) {
-                trait = x;
-                first = false;
-            } else if (!x.is(preprocessing_op_or_punc::LEFT_PARENTHESIS) &&
-                       !x.is(preprocessing_op_or_punc::RIGHT_PARENTHESIS) &&
-                       !x.is(preprocessing_op_or_punc::COMMA)) {
-                arguments.append(x);
-            }
-        }
-        if (c.size() < 4 || !trait.is_token())
+        if (!type_trait_parts(c, trait, arguments) || arguments.empty())
             return false;
         owned_buffer spelling;
         analysis.token_spelling(trait.token(), spelling.get());
