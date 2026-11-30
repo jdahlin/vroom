@@ -560,7 +560,7 @@ dcl/namespace.memdef.2.cpp:16	pass
 dcl/namespace.memdef.2.cpp:8	pass
 dcl/namespace.memdef.2.cpp:9	refused
 dcl/namespace.memdef.3.cpp:30	refused
-dcl/namespace.memdef.3.cpp:31	refused
+dcl/namespace.memdef.3.cpp:31	pass
 dcl/namespace.udecl.1.cpp:0	pass
 dcl/namespace.udecl.10.cpp:14	pass
 dcl/namespace.udecl.10.cpp:19	pass

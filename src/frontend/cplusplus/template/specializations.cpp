@@ -1534,6 +1534,12 @@ analysis_result semantic_analysis::named_specialization(
     while (template_home != owner_scope && template_home &&
            entity_table[template_home].inline_)
         template_home = entity_table[template_home].enclosing;
+    /* [namespace.memdef]/3, [temp.friend]/1: an unqualified friend
+       template-id names the template unqualified lookup finds, of any
+       enclosing scope (friend void f2<>(int); in a namespace's class names
+       ::f2) */
+    if (friend_of && m.template_id && !m.qualifier && !m.qualified_namespace)
+        owner_scope = template_home;
     if (template_home != owner_scope || f.primary)
         return not_supported_because(
             n, rule, "the template is a member of another scope or primary");
