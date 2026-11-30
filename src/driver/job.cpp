@@ -96,8 +96,10 @@ static void source_assemble(driver::Job *job, const driver::Environment *env)
     as_debug_directory_set(
         driver::assembler,
         job->debug ? driver::debug_directory(env, cwd, sizeof cwd) : nullptr);
-    elf_set_machine(driver::object, job->target_x64 ? EM_X86_64 : EM_AARCH64);
-    obj_set_format(driver::object, job->target_win64 ? OBJ_COFF : OBJ_ELF);
+    obj::elf_set_machine(driver::object,
+                         job->target_x64 ? obj::EM_X86_64 : obj::EM_AARCH64);
+    obj::set_format(driver::object,
+                    job->target_win64 ? obj::OBJ_COFF : obj::OBJ_ELF);
     size_t tn = static_cast<size_t>(got);
 
     if (job->darwin) {
@@ -533,12 +535,14 @@ static void job_preprocess(driver::Job *job, pp *p,
             driver::assembler,
             job->debug ? driver::debug_directory(env, cwd, sizeof cwd)
                        : nullptr);
-        elf_set_machine(
+        obj::elf_set_machine(
             driver::object,
             job->target_x64
-                ? EM_X86_64
-                : EM_AARCH64); /* (a .S file: preprocessed, then assembled) */
-        obj_set_format(driver::object, job->target_win64 ? OBJ_COFF : OBJ_ELF);
+                ? obj::EM_X86_64
+                : obj::
+                      EM_AARCH64); /* (a .S file: preprocessed, then assembled) */
+        obj::set_format(driver::object,
+                        job->target_win64 ? obj::OBJ_COFF : obj::OBJ_ELF);
         char *dt = nullptr;
         size_t dn = o.length;
 

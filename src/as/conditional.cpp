@@ -162,8 +162,8 @@ VPRIV int as_directive_conditional(as_context *a, as_text w, const char *p,
             *rc = -1;
             return 1;
         }
-        uint32_t y = elf_sym_lookup(a->object, n.text, n.length);
-        int def = y && (elf_symp(a->object, y)->flags & ESYM_DEFINED);
+        uint32_t y = obj::elf_sym_lookup(a->object, n.text, n.length);
+        int def = y && (obj::elf_symp(a->object, y)->flags & obj::ESYM_DEFINED);
         met = as_text_equals(k, "def") ? def : !def;
     } else if (as_text_equals(k, "b") || as_text_equals(k, "nb")) {
         as_text t = as_text_trim(p, e);

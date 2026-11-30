@@ -22,28 +22,29 @@ VPRIV int as_value_is_absolute(as_context *a, as_value *v)
 /* fold add - sub when both are in the same frag (or absolute) */
 VPRIV void as_value_fold(as_context *a, as_value *v)
 {
-    ElfObj *o = a->object;
+    obj::ElfObj *o = a->object;
     if (v->add) {
-        ElfSym *y = elf_symp(o, v->add);
-        if (y->flags & ESYM_ABS) {
+        obj::ElfSym *y = obj::elf_symp(o, v->add);
+        if (y->flags & obj::ESYM_ABS) {
             v->c += static_cast<int64_t>(y->value);
             v->add = 0;
         }
     }
     if (v->sub) {
-        ElfSym *y = elf_symp(o, v->sub);
-        if (y->flags & ESYM_ABS) {
+        obj::ElfSym *y = obj::elf_symp(o, v->sub);
+        if (y->flags & obj::ESYM_ABS) {
             v->c -= static_cast<int64_t>(y->value);
             v->sub = 0;
         }
     }
     if (v->add && v->sub) {
-        ElfSym *x = elf_symp(o, v->add), *y = elf_symp(o, v->sub);
+        obj::ElfSym *x = obj::elf_symp(o, v->add),
+                    *y = obj::elf_symp(o, v->sub);
         if (v->add == v->sub) {
             v->add = v->sub = 0;
             return;
         }
-        if ((x->flags & ESYM_DEFINED) && (y->flags & ESYM_DEFINED) &&
+        if ((x->flags & obj::ESYM_DEFINED) && (y->flags & obj::ESYM_DEFINED) &&
             x->frag == y->frag) {
             v->c +=
                 static_cast<int64_t>(x->value) - static_cast<int64_t>(y->value);
@@ -56,9 +57,9 @@ VPRIV void as_value_fold(as_context *a, as_value *v)
 static int as_value_is_deferred_symbol(as_context *a, const as_value *v)
 {
     int op;
-    ElfVal x, y;
+    obj::ElfVal x, y;
     return v->add && !v->sub && !v->c &&
-           elf_expr_get(a->object, v->add, &op, &x, &y);
+           obj::elf_expr_get(a->object, v->add, &op, &x, &y);
 }
 
 /* a value the layout settles: a constant, a label difference, a deferred expression */
@@ -73,7 +74,7 @@ static void as_value_defer_operation(as_context *a, int op, as_value *x,
                                      const as_value *y)
 {
     uint32_t t = as_symbol_temporary(a);
-    elf_expr_sym(a->object, t, op, *x, *y);
+    obj::elf_expr_sym(a->object, t, op, *x, *y);
     *x = VCC_LITERAL(as_value, t, 0, 0);
 }
 
@@ -216,7 +217,7 @@ static int as_expression_primary_parse(as_expression_reader *l, as_value *v)
         v->c = c == '~' ? ~v->c : !v->c;
         return 0;
     }
-    if (c == '%' && a->object->machine == EM_X86_64) {
+    if (c == '%' && a->object->machine == obj::EM_X86_64) {
         /* a register as a value (.if \\reg == %rsp): its name's hash, the same for the same register */
         const char *p = l->cursor + 1, *s = p;
         while (p < l->end &&
@@ -496,7 +497,7 @@ static int as_operator_apply(as_context *a, int op, as_value *x, as_value *y)
         if (!diff_x || !diff_y || !strchr("*/%LR&|^!AOEN<>lg", op))
             return as_error_report(a, "expected absolute expression");
         uint32_t t = as_symbol_temporary(a);
-        elf_expr_sym(a->object, t, op, *x, *y);
+        obj::elf_expr_sym(a->object, t, op, *x, *y);
         *x = VCC_LITERAL(as_value, t, 0, 0);
         return 0;
     }

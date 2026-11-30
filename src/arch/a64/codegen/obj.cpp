@@ -564,32 +564,33 @@ VPRIV uint32_t a64_record_word_count(const a64_record *i)
 }
 
 /* the fixups after an instruction's first: off is where the instruction starts */
-static void a64_commit_fixups_add(ElfObj *o, uint32_t frag, uint64_t off,
+static void a64_commit_fixups_add(obj::ElfObj *o, uint32_t frag, uint64_t off,
                                   uint8_t *p, const a64_record *i, uint32_t y,
                                   as_context *as)
 {
     if (i->opcode == A64_OP_LDGOT)
-        elf_fixup(o, frag, off + 4, p + 4, R_AARCH64_LD64_GOT_LO12_NC,
-                  as_symbol_value(as, y, 0));
+        obj::elf_fixup(o, frag, off + 4, p + 4, R_AARCH64_LD64_GOT_LO12_NC,
+                       as_symbol_value(as, y, 0));
     else if (i->opcode != A64_OP_TLV)
         return;
     else if (i->condition == 0)
-        elf_fixup(o, frag, off + 4, p + 4, R_VCC_TLVP_PAGEOFF12,
-                  as_symbol_value(as, y, 0));
+        obj::elf_fixup(o, frag, off + 4, p + 4, R_VCC_TLVP_PAGEOFF12,
+                       as_symbol_value(as, y, 0));
     else if (i->condition == A64_TLS_LOCAL_EXEC)
-        elf_fixup(o, frag, off + 8, p + 8, R_AARCH64_TLSLE_ADD_TPREL_LO12_NC,
-                  as_symbol_value(as, y, 0));
+        obj::elf_fixup(o, frag, off + 8, p + 8,
+                       R_AARCH64_TLSLE_ADD_TPREL_LO12_NC,
+                       as_symbol_value(as, y, 0));
     else if (i->condition == A64_TLS_INITIAL_EXEC)
-        elf_fixup(o, frag, off + 8, p + 8,
-                  R_AARCH64_TLSIE_LD64_GOTTPREL_LO12_NC,
-                  as_symbol_value(as, y, 0));
+        obj::elf_fixup(o, frag, off + 8, p + 8,
+                       R_AARCH64_TLSIE_LD64_GOTTPREL_LO12_NC,
+                       as_symbol_value(as, y, 0));
     else {
-        elf_fixup(o, frag, off + 4, p + 4, R_AARCH64_TLSDESC_LD64_LO12,
-                  as_symbol_value(as, y, 0));
-        elf_fixup(o, frag, off + 8, p + 8, R_AARCH64_TLSDESC_ADD_LO12,
-                  as_symbol_value(as, y, 0));
-        elf_fixup(o, frag, off + 12, p + 12, R_AARCH64_TLSDESC_CALL,
-                  as_symbol_value(as, y, 0));
+        obj::elf_fixup(o, frag, off + 4, p + 4, R_AARCH64_TLSDESC_LD64_LO12,
+                       as_symbol_value(as, y, 0));
+        obj::elf_fixup(o, frag, off + 8, p + 8, R_AARCH64_TLSDESC_ADD_LO12,
+                       as_symbol_value(as, y, 0));
+        obj::elf_fixup(o, frag, off + 12, p + 12, R_AARCH64_TLSDESC_CALL,
+                       as_symbol_value(as, y, 0));
     }
 }
 
@@ -599,13 +600,13 @@ static void a64_commit_words_add(codegen_commit_context *R, uint32_t frag,
                                  const codegen_commit_fixup *f, uint32_t fid,
                                  const a64_record *i)
 {
-    ElfObj *o = R->object;
+    obj::ElfObj *o = R->object;
     uint64_t off;
     uint8_t *p;
 
-    elf_code(o, frag);
-    off = elf_frag(o, frag)->size;
-    p = elf_grow(o, frag, static_cast<size_t>(n) * 4);
+    obj::elf_code(o, frag);
+    off = obj::elf_frag(o, frag)->size;
+    p = obj::elf_grow(o, frag, static_cast<size_t>(n) * 4);
     for (unsigned k = 0; k < n; k++)
         memcpy(p + 4 * k, &w[k], 4);
     if (f->type) {
@@ -613,8 +614,8 @@ static void a64_commit_words_add(codegen_commit_context *R, uint32_t frag,
                          ? a64_commit_label(R, fid, f->reference)
                          : codegen_commit_symbol_find(R, f->reference);
 
-        elf_fixup(o, frag, off + 4u * f->word_index, p + 4 * f->word_index,
-                  f->type, as_symbol_value(R->assembler, y, f->offset));
+        obj::elf_fixup(o, frag, off + 4u * f->word_index, p + 4 * f->word_index,
+                       f->type, as_symbol_value(R->assembler, y, f->offset));
         a64_commit_fixups_add(o, frag, off, p, i, y, R->assembler);
     }
 }
@@ -678,16 +679,16 @@ static bool a64_commit_branch(codegen_commit_context *R, uint32_t fid,
         uint32_t y = a64_commit_label(R, fid, i->label);
 
         if (!(L->flags & A64_COMMIT_LABEL_SYMBOL_DEFINED)) {
-            if (elf_symp(R->object, y)->flags & ESYM_DEFINED)
+            if (obj::elf_symp(R->object, y)->flags & obj::ESYM_DEFINED)
                 return codegen_commit_fail(R, "invalid symbol redefinition") ==
                        0;
-            elf_define(R->object, y, L->fragment, L->offset);
+            obj::elf_define(R->object, y, L->fragment, L->offset);
             L->flags |= A64_COMMIT_LABEL_SYMBOL_DEFINED;
         }
         a64_encode_record(i, w, &f, nullptr, 0);
         memcpy(p, w, 4);
-        elf_fixup(R->object, frag, off, p, f.type,
-                  as_symbol_value(R->assembler, y, 0));
+        obj::elf_fixup(R->object, frag, off, p, f.type,
+                       as_symbol_value(R->assembler, y, 0));
     }
     return true;
 }
@@ -802,7 +803,7 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
         uint32_t at = 0, frag = as_fragment_current(R->assembler),
                  *loff = R->label_word_offsets, *wb = R->word_buffer, npt = 0;
         codegen_commit_patch *pt = R->patches;
-        ElfObj *o = R->object;
+        obj::ElfObj *o = R->object;
         uint64_t base;
         uint8_t *p;
 
@@ -840,9 +841,9 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
                 A64_BRANCH_IMMEDIATE19_MAX)) /* a label can be out of a conditional branch's reach */
             at += a64_commit_relax(vspan(in, h->record_count), wb, at, loff, pt,
                                    npt);
-        elf_code(o, frag);
-        base = elf_frag(o, frag)->size;
-        p = elf_grow(o, frag, static_cast<size_t>(at) * 4);
+        obj::elf_code(o, frag);
+        base = obj::elf_frag(o, frag)->size;
+        p = obj::elf_grow(o, frag, static_cast<size_t>(at) * 4);
         for (const auto &patch : vspan(pt, npt)) {
             const a64_record *i = &in[patch.record_index];
             uint32_t a = patch.word_position;
@@ -886,9 +887,9 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
             if (g->label_flag)
                 continue;
             y = codegen_commit_symbol_find(R, g->reference);
-            elf_fixup(o, frag, base + 4u * (a + g->word_index),
-                      p + 4 * (a + g->word_index), g->type,
-                      as_symbol_value(R->assembler, y, g->offset));
+            obj::elf_fixup(o, frag, base + 4u * (a + g->word_index),
+                           p + 4 * (a + g->word_index), g->type,
+                           as_symbol_value(R->assembler, y, g->offset));
             a64_commit_fixups_add(o, frag, base + 4u * a, p + 4 * a,
                                   &in[patch.record_index], y, R->assembler);
         }
@@ -900,7 +901,7 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
 	 * branch end up in the same frag, else through the label's symbol.
 	 */
     {
-        ElfObj *o = R->object;
+        obj::ElfObj *o = R->object;
         uint32_t npend = 0;
 
         R->serial++;
@@ -946,7 +947,7 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
                 }
                 L->flags |= A64_COMMIT_LABEL_PLACED;
                 L->fragment = frag;
-                L->offset = static_cast<uint32_t>(elf_frag(o, frag)->size);
+                L->offset = static_cast<uint32_t>(obj::elf_frag(o, frag)->size);
                 for (uint32_t j = L->pending; j; j = R->pending[j - 1].next) {
                     const codegen_commit_pending_branch *pd =
                         &R->pending[j - 1];
@@ -968,9 +969,9 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
                     uint32_t frag = as_fragment_current(R->assembler), off;
                     uint8_t *p;
 
-                    elf_code(o, frag);
-                    off = static_cast<uint32_t>(elf_frag(o, frag)->size);
-                    p = elf_grow(o, frag, 4);
+                    obj::elf_code(o, frag);
+                    off = static_cast<uint32_t>(obj::elf_frag(o, frag)->size);
+                    p = obj::elf_grow(o, frag, 4);
                     if (L->flags & A64_COMMIT_LABEL_PLACED) {
                         if (!a64_commit_branch(R, h->function_id, i, L, frag,
                                                off, p))
@@ -1012,11 +1013,11 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
             if (!(a64_commit_label_state(R, i->label)->flags &
                   A64_COMMIT_LABEL_PLACED)) {
                 a64_encode_record(i, w, &f, nullptr, 0);
-                elf_fixup(o, pd->fragment, pd->offset, pd->bytes, f.type,
-                          as_symbol_value(
-                              R->assembler,
-                              a64_commit_label(R, h->function_id, i->label),
-                              0));
+                obj::elf_fixup(
+                    o, pd->fragment, pd->offset, pd->bytes, f.type,
+                    as_symbol_value(
+                        R->assembler,
+                        a64_commit_label(R, h->function_id, i->label), 0));
             }
         }
     }

@@ -256,7 +256,7 @@ static int x64_expr(as_context *a, const char **pp, const char *e, as_value *v,
                 !memcmp(m, entry.n, static_cast<size_t>(me - m)))
                 *mod = entry.m;
         if (*mod == XM_NONE || ((*mod == XM_IMGREL || *mod == XM_SECREL) &&
-                                a->object->format != OBJ_COFF))
+                                a->object->format != obj::OBJ_COFF))
             return as_error_report(a, "invalid variant '%.*s'",
                                    static_cast<int>(me - m), m);
         if (as_expression_value_parse(a, &x, at, v))
@@ -645,12 +645,12 @@ VPRIV int x64_emit(as_context *a, XForm *f)
     /* Most instructions fit in the current chunk. Encode there and commit
 	 * only the bytes used. At a chunk boundary grow by the exact length. */
     uint32_t fr = a->fragment_current;
-    elf_code(a->object, fr);
-    ElfFrag *frag = elf_frag(a->object, fr);
-    ElfChunk *chunk = frag->tail;
+    obj::elf_code(a->object, fr);
+    obj::ElfFrag *frag = obj::elf_frag(a->object, fr);
+    obj::ElfChunk *chunk = frag->tail;
     uint64_t off = frag->size;
     bool direct = chunk && chunk->cap - chunk->used >= sizeof bytes + 4 + 8;
-    uint8_t *p = direct ? elf_chunk_data(chunk) + chunk->used : bytes;
+    uint8_t *p = direct ? obj::elf_chunk_data(chunk) + chunk->used : bytes;
     uint8_t *out = p;
     if (seg)
         *out++ = static_cast<uint8_t>(seg);
@@ -722,7 +722,7 @@ VPRIV int x64_emit(as_context *a, XForm *f)
         chunk->used += static_cast<uint32_t>(length);
         frag->size += length;
     } else {
-        p = elf_grow(a->object, fr, length);
+        p = obj::elf_grow(a->object, fr, length);
         memcpy(p, bytes, head);
     }
     if (dispsz) {
@@ -733,8 +733,8 @@ VPRIV int x64_emit(as_context *a, XForm *f)
             if (ripfix)
                 dv.c = static_cast<int64_t>(static_cast<uint64_t>(dv.c) -
                                             static_cast<uint64_t>(4 + f->isz));
-            elf_fixup_value(a->object, fr, off + head, p + head,
-                            static_cast<uint32_t>(type), &dv);
+            obj::elf_fixup_value(a->object, fr, off + head, p + head,
+                                 static_cast<uint32_t>(type), &dv);
         }
     }
     if (f->isz) {
@@ -743,8 +743,8 @@ VPRIV int x64_emit(as_context *a, XForm *f)
                         f->isz);
         if (f->immsym) {
             int type = x64_rtype(f->immmod, 0, f->isz, f->immsgn, f->w, 0);
-            elf_fixup_value(a->object, fr, off + at, p + at,
-                            static_cast<uint32_t>(type), &f->immv);
+            obj::elf_fixup_value(a->object, fr, off + at, p + at,
+                                 static_cast<uint32_t>(type), &f->immv);
         }
     }
     return 0;
@@ -755,8 +755,8 @@ VPRIV int x64_raw(as_context *a, const uint8_t *b, int n)
 {
     uint32_t fr = a->fragment_current;
 
-    elf_code(a->object, fr);
-    memcpy(elf_grow(a->object, fr, static_cast<size_t>(n)), b,
+    obj::elf_code(a->object, fr);
+    memcpy(obj::elf_grow(a->object, fr, static_cast<size_t>(n)), b,
            static_cast<size_t>(n));
     return 0;
 }
@@ -894,22 +894,22 @@ VPRIV int x64_alu(as_context *a, int n, int sz, XOp *o, int nops)
 }
 
 /* a jump or call to a target expression: jumps relax (as.c), calls are rel32 */
-VPRIV int x64_branch(as_context *a, int cc, ElfVal target, int mod)
+VPRIV int x64_branch(as_context *a, int cc, obj::ElfVal target, int mod)
 {
     if (cc < 0) {
         uint32_t fr = a->fragment_current;
         uint64_t off;
         uint8_t *p;
 
-        elf_code(a->object, fr);
-        off = elf_frag(a->object, fr)->size;
-        p = elf_grow(a->object, fr, 5);
+        obj::elf_code(a->object, fr);
+        off = obj::elf_frag(a->object, fr)->size;
+        p = obj::elf_grow(a->object, fr, 5);
         p[0] = 0xe8;
         vbytes_store_u32(p + 1, 0);
         target.c -= 4;
-        elf_fixup(a->object, fr, off + 1, p + 1, R_X86_64_PLT32, target);
+        obj::elf_fixup(a->object, fr, off + 1, p + 1, R_X86_64_PLT32, target);
         if (mod == XM_PLT)
-            (reinterpret_cast<ElfFix *>(
+            (reinterpret_cast<obj::ElfFix *>(
                 a->object->fixes.base))[a->object->nfix - 1]
                 .pad = 1; /* sym@PLT: never resolved in place (MC) */
         return 0;
@@ -1021,8 +1021,8 @@ VPRIV int x64_as_instruction_assemble(as_context *a, const char *p,
                        as_char_is_identifier(static_cast<unsigned char>(*t)))
                     t++;
                 rn = as_register_alias_find(
-                    a,
-                    elf_sym_lookup(a->object, q, static_cast<uint32_t>(t - q)));
+                    a, obj::elf_sym_lookup(a->object, q,
+                                           static_cast<uint32_t>(t - q)));
                 if (rn && n + 10 < sizeof rb) {
                     rb[n++] = '%';
                     for (; *rn; rn++)

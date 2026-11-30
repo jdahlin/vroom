@@ -515,6 +515,10 @@ struct cc_vir_aids {
         functions; /* -fvir-functions=FILE: only the functions named in FILE, one per line, are lowered */
 };
 
+namespace obj
+{
+struct ElfObj;
+}
 struct
     cc_options { /* fields before outfd: parse options, all in the decl cache key */
     int target; /* PP_LINUX_AARCH64 / PP_DARWIN / PP_WASM64 / PP_WASM32 / PP_LINUX_X86_64 / PP_WIN64 */
@@ -588,7 +592,7 @@ struct
     int xcf, pfe_n, pfe_m, sprot, sp_gs, autozero;
     const char *sp_sym;
     int nthreads; /* emitter threads (0: 1) */
-    struct ElfObj
+    struct obj::ElfObj
         *obj; /* emit == 2: the object (reset first; the caller finishes it) */
     struct as_context
         *as; /* emit == 2: the assembler bound to obj (one per thread) */

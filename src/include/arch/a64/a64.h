@@ -181,14 +181,14 @@ struct A64Op {
     uint8_t pq;       /* REG P: /z = 1, /m = 2 (SVE predication) */
     int64_t imm;      /* IMM value, MEM offset, SHIFT amount */
     double fimm;      /* FIMM */
-    ElfVal v;         /* symbolic part (v.c holds the constant part) */
+    obj::ElfVal v;    /* symbolic part (v.c holds the constant part) */
     const char *name; /* NAME / COND spelling */
     uint32_t nlen;
 };
 
 struct A64Fix {
     uint32_t type;
-    ElfVal v;
+    obj::ElfVal v;
 }; /* type 0 = no fixup */
 
 /* Assemble one instruction.  Returns 0 and sets *out (and *fix) or returns

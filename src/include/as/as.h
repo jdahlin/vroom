@@ -17,13 +17,13 @@ void as_free(as_context *a);
 /* Assemble preprocessed text (no NUL needed) into o, which is reset first.
  * name is used for messages; dir resolves relative .incbin paths (NULL =
  * cwd).  Returns 0 on success; on error *msg points at a message. */
-int as_run(as_context *a, ElfObj *o, const char *text, size_t len,
+int as_run(as_context *a, obj::ElfObj *o, const char *text, size_t len,
            const char *name, const char **msg);
 
 /* A persistent assembler for a TU whose text arrives in pieces (the code
  * generator: directives and inline asm, with machine code emitted straight
  * into the same ElfObj in between).  See as.c. */
-void as_begin(as_context *a, ElfObj *o, const char *name);
+void as_begin(as_context *a, obj::ElfObj *o, const char *name);
 int as_snippet_assemble(as_context *a, const char *text,
                         size_t len); /* 0, or -1 (as_message_get) */
 int as_end(as_context *a);
@@ -34,7 +34,7 @@ uint32_t as_fragment_current(
 uint32_t
 as_symbol_by_name(as_context *a, const char *name,
                   size_t len); /* find or create, as an operand would */
-ElfVal
+obj::ElfVal
 as_symbol_value(as_context *a, uint32_t sym,
                 int64_t c); /* sym + c, .set variables substituted, folded */
 int as_label_define_symbol(

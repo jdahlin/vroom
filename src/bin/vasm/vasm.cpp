@@ -81,7 +81,7 @@ static const cmdlib_option vasm_options[] = {
 static int vasm_run_benchmark(int repetitions, int file_count, char **files)
 {
     as_context *a = as_new();
-    ElfObj *o = elf_new();
+    obj::ElfObj *o = obj::elf_new();
     /* inputs mapped once and touched, so this measures the assembler */
     const char **ps = static_cast<const char **>(
         calloc(static_cast<size_t>(file_count), sizeof *ps));
@@ -108,12 +108,12 @@ static int vasm_run_benchmark(int repetitions, int file_count, char **files)
                 fprintf(stderr, "%s\n", msg);
                 return 1;
             }
-            size_t k = elf_finish(o);
+            size_t k = obj::elf_finish(o);
             if (k > cap) {
                 cap = k * 2;
                 buf = static_cast<uint8_t *>(realloc(buf, cap));
             }
-            elf_emit(o, buf);
+            obj::elf_emit(o, buf);
             if (!r) {
                 tin += ns[i];
                 tout += k;
@@ -163,7 +163,7 @@ int main(int argc, char **argv)
         argc--;
     }
     as_context *a = as_new();
-    ElfObj *o = elf_new();
+    obj::ElfObj *o = obj::elf_new();
     int wasm = 0, macho = 0;
     for (int i = 1; i < argc; i++) {
         int option = cmdlib_match(vasm_options, argc - i, argv + i, &value);
@@ -185,11 +185,11 @@ int main(int argc, char **argv)
         else if (option == OPT_TARGET && !strncmp(value, "wasm", 4))
             wasm = strncmp(value + 4, "32", 2) ? 64 : 32;
         else if (option == OPT_TARGET && !strncmp(value, "x86_64", 6)) {
-            elf_set_machine(o, EM_X86_64);
+            obj::elf_set_machine(o, obj::EM_X86_64);
             if (strstr(argv[i], "mingw") ||
                 strstr(argv[i],
                        "windows")) /* x86_64-w64-mingw32: a COFF object */
-                obj_set_format(o, OBJ_COFF);
+                obj::set_format(o, obj::OBJ_COFF);
         } else if (option == OPT_TARGET &&
                    (strstr(argv[i], "darwin") || strstr(argv[i], "apple") ||
                     strstr(argv[i], "macos")))
@@ -240,7 +240,7 @@ int main(int argc, char **argv)
             fprintf(stderr, "%s\n", msg);
             return 1;
         }
-        size_t on = macho_finish(o);
+        size_t on = obj::macho_finish(o);
         if (!on || o->has_err) {
             fprintf(stderr, "%s: %s\n", in,
                     o->err[0] ? o->err : "cannot lay out the object");
@@ -250,7 +250,7 @@ int main(int argc, char **argv)
         FILE *f = fopen(out, "wb");
         if (!ob)
             return 1;
-        macho_emit(o, ob);
+        obj::macho_emit(o, ob);
         if (!f || fwrite(ob, 1, on, f) != on || fclose(f)) {
             perror(out);
             return 1;
@@ -263,7 +263,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "%s\n", msg);
         return 1;
     }
-    if (elf_write_file(o, out)) {
+    if (obj::elf_write_file(o, out)) {
         fprintf(stderr, "%s: %s\n", in, o->err);
         return 1;
     }

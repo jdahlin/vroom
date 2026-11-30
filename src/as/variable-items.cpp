@@ -12,12 +12,12 @@
 
 /* After relaxation, debug encoders only read the layout until they append
  * their completed table. Cache the offsets once for that immutable interval. */
-VPRIV void as_fragment_offsets_cache(ElfObj *o)
+VPRIV void as_fragment_offsets_cache(obj::ElfObj *o)
 {
     for (uint32_t s = 1; s < o->nsec; s++) {
         uint64_t off = 0;
-        for (uint32_t f = s; f; f = elf_frag(o, f)->next) {
-            ElfFrag *p = elf_frag(o, f);
+        for (uint32_t f = s; f; f = obj::elf_frag(o, f)->next) {
+            obj::ElfFrag *p = obj::elf_frag(o, f);
             p->base = off;
             off += p->size;
         }
@@ -44,7 +44,7 @@ VPRIV as_variable_item *as_variable_item_add(as_context *a, int kind)
     memset(v, 0, sizeof *v);
     v->kind = static_cast<uint8_t>(kind);
     v->fragment = a->fragment_current;
-    a->fragment_current = elf_split(a->object, a->fragment_current);
+    a->fragment_current = obj::elf_split(a->object, a->fragment_current);
     return v;
 }
 
@@ -61,8 +61,8 @@ static as_variable_item *as_short_branch_add(as_context *a, int cc)
 VPRIV int as_variable_item_label_branch_add(as_context *a, int cc,
                                             uint32_t symbol)
 {
-    elf_code(a->object, a->fragment_current);
-    elf_reg(a->object, symbol);
+    obj::elf_code(a->object, a->fragment_current);
+    obj::elf_reg(a->object, symbol);
     as_short_branch_add(a, cc)->value.add = symbol;
     return 0;
 }
@@ -71,10 +71,11 @@ VPRIV int as_variable_item_branch_add(as_context *a, int cc, as_value v,
                                       int mod)
 {
     (void)mod;
-    elf_code(a->object, a->fragment_current);
+    obj::elf_code(a->object, a->fragment_current);
     as_value_fold(a, &v);
-    elf_reg(a->object, v.add); /* register in fixup order, as LLVM MC does */
-    elf_reg(a->object, v.sub);
+    obj::elf_reg(a->object,
+                 v.add); /* register in fixup order, as LLVM MC does */
+    obj::elf_reg(a->object, v.sub);
     as_short_branch_add(a, cc)->value = v;
     return 0;
 }
@@ -119,13 +120,13 @@ static _Thread_local const uint64_t *
 
 /* Section ids grow upwards, continuation/subsection ids downwards. Keep the
  * index dense without allocating a table for the unused reservation. */
-static uint32_t as_variable_item_index(ElfObj *o, uint32_t f)
+static uint32_t as_variable_item_index(obj::ElfObj *o, uint32_t f)
 {
-    return f < o->nsec
-               ? f
-               : o->nsec +
-                     static_cast<uint32_t>(o->frags.cap / sizeof(ElfFrag)) - 1 -
-                     f;
+    return f < o->nsec ? f
+                       : o->nsec +
+                             static_cast<uint32_t>(o->frags.cap /
+                                                   sizeof(obj::ElfFrag)) -
+                             1 - f;
 }
 
 static uint64_t as_variable_offset_sum(as_context *a, uint32_t i)
@@ -145,24 +146,25 @@ static void as_variable_offset_add(as_context *a, uint32_t i, uint64_t delta)
 
 static uint64_t as_fragment_base(as_context *a, uint32_t frag)
 {
-    ElfObj *o = a->object;
+    obj::ElfObj *o = a->object;
     if (a->variable_rank) {
         uint32_t rank = a->variable_rank[as_variable_item_index(o, frag)];
         if (as_variable_sizes_previous)
             return a->variable_offsets_previous[rank];
-        uint32_t first =
-            a->variable_rank[as_variable_item_index(o, elf_frag(o, frag)->sec)];
+        uint32_t first = a->variable_rank[as_variable_item_index(
+            o, obj::elf_frag(o, frag)->sec)];
         return as_variable_offset_sum(a, rank - 1) -
                as_variable_offset_sum(a, first - 1);
     }
     uint64_t off = 0;
-    for (uint32_t f = elf_frag(o, frag)->sec; f && f != frag;
-         f = elf_frag(o, f)->next) {
-        off += elf_frag(o, f)->size;
-        if (elf_frag(o, f)->cont && elf_frag(o, f)->aux)
-            off += as_variable_sizes_previous
-                       ? as_variable_sizes_previous[elf_frag(o, f)->aux - 1]
-                       : a->variable_items[elf_frag(o, f)->aux - 1].size;
+    for (uint32_t f = obj::elf_frag(o, frag)->sec; f && f != frag;
+         f = obj::elf_frag(o, f)->next) {
+        off += obj::elf_frag(o, f)->size;
+        if (obj::elf_frag(o, f)->cont && obj::elf_frag(o, f)->aux)
+            off +=
+                as_variable_sizes_previous
+                    ? as_variable_sizes_previous[obj::elf_frag(o, f)->aux - 1]
+                    : a->variable_items[obj::elf_frag(o, f)->aux - 1].size;
     }
     return off;
 }
@@ -170,10 +172,10 @@ static uint64_t as_fragment_base(as_context *a, uint32_t frag)
 static int as_symbol_section_offset(as_context *a, uint32_t y, uint32_t *sec,
                                     int64_t *off)
 {
-    ElfSym *s = elf_symp(a->object, y);
-    if (!(s->flags & ESYM_DEFINED) || (s->flags & ESYM_ABS))
+    obj::ElfSym *s = obj::elf_symp(a->object, y);
+    if (!(s->flags & obj::ESYM_DEFINED) || (s->flags & obj::ESYM_ABS))
         return -1;
-    *sec = elf_frag(a->object, s->frag)->sec;
+    *sec = obj::elf_frag(a->object, s->frag)->sec;
     *off = static_cast<int64_t>(as_fragment_base(a, s->frag) + s->value);
     return 0;
 }
@@ -206,16 +208,16 @@ static int as_value_evaluate_in_layout(as_context *a, as_value v, int64_t *out,
     for (int i = 0; i < 2; i++) {
         if (!y[i])
             continue;
-        ElfSym *s = elf_symp(a->object, y[i]);
+        obj::ElfSym *s = obj::elf_symp(a->object, y[i]);
         int op;
-        ElfVal ex, ey;
-        if (s->flags & ESYM_ABS)
+        obj::ElfVal ex, ey;
+        if (s->flags & obj::ESYM_ABS)
             k[i] = static_cast<int64_t>(s->value);
-        else if (elf_expr_get(a->object, y[i], &op, &ex, &ey)) {
+        else if (obj::elf_expr_get(a->object, y[i], &op, &ex, &ey)) {
             int64_t p, q;
             if (as_value_evaluate_in_layout(a, ex, &p, depth + 1) ||
                 as_value_evaluate_in_layout(a, ey, &q, depth + 1) ||
-                !elf_expr_op(op, p, q, &k[i]))
+                !obj::elf_expr_op(op, p, q, &k[i]))
                 return -1;
         } else if (!as_symbol_section_offset(a, y[i], &sc[i], &k[i]))
             rel[i] = 1;
@@ -250,12 +252,12 @@ static int as_variable_item_evaluate(as_context *a, as_variable_item *v,
 /* MC's relaxation: recompute every size until none changes, then emit */
 VPRIV void as_variable_items_finish(as_context *a)
 {
-    ElfObj *o = a->object;
+    obj::ElfObj *o = a->object;
     for (uint32_t i = 0; i < a->variable_item_count; i++)
-        elf_frag(o, a->variable_items[i].fragment)->aux = i + 1;
-    uint32_t count = o->nsec +
-                     static_cast<uint32_t>(o->frags.cap / sizeof(ElfFrag)) - 1 -
-                     o->nfrag;
+        obj::elf_frag(o, a->variable_items[i].fragment)->aux = i + 1;
+    uint32_t count =
+        o->nsec + static_cast<uint32_t>(o->frags.cap / sizeof(obj::ElfFrag)) -
+        1 - o->nfrag;
     a->variable_rank = static_cast<uint32_t *>(
         as_region_alloc(&a->definitions, sizeof(uint32_t) * count));
     a->variable_size_tree = static_cast<uint64_t *>(
@@ -266,8 +268,8 @@ VPRIV void as_variable_items_finish(as_context *a)
     a->variable_rank_count = count - 1;
     uint32_t rank = 0;
     for (uint32_t s = 1; s < o->nsec; s++)
-        for (uint32_t f = s; f; f = elf_frag(o, f)->next) {
-            ElfFrag *p = elf_frag(o, f);
+        for (uint32_t f = s; f; f = obj::elf_frag(o, f)->next) {
+            obj::ElfFrag *p = obj::elf_frag(o, f);
             a->variable_rank[as_variable_item_index(o, f)] = ++rank;
             as_variable_offset_add(a, rank,
                                    p->size +
@@ -287,8 +289,8 @@ VPRIV void as_variable_items_finish(as_context *a)
 		 * live layout, including size changes earlier in this pass. */
         for (uint32_t s = 1; s < o->nsec; s++) {
             uint64_t off = 0;
-            for (uint32_t f = s; f; f = elf_frag(o, f)->next) {
-                ElfFrag *p = elf_frag(o, f);
+            for (uint32_t f = s; f; f = obj::elf_frag(o, f)->next) {
+                obj::ElfFrag *p = obj::elf_frag(o, f);
                 a->variable_offsets_previous
                     [a->variable_rank[as_variable_item_index(o, f)]] = off;
                 off += p->size + (p->cont && p->aux ? prev[p->aux - 1] : 0);
@@ -297,16 +299,16 @@ VPRIV void as_variable_items_finish(as_context *a)
         for (uint32_t i = 0; i < a->variable_item_count; i++) {
             as_variable_item *v = &a->variable_items[i];
             uint64_t end = as_fragment_base(a, v->fragment) +
-                           elf_frag(o, v->fragment)->size,
+                           obj::elf_frag(o, v->fragment)->size,
                      ns = 0;
             if (v->kind == AS_VARIABLE_ITEM_PREFALIGN ||
                 v->kind == AS_VARIABLE_ITEM_ALIGN) {
                 uint64_t al = static_cast<uint64_t>(1) << v->log2_alignment;
                 if (v->kind == AS_VARIABLE_ITEM_PREFALIGN) {
-                    uint32_t nf = elf_frag(o, v->fragment)->cont, sc;
+                    uint32_t nf = obj::elf_frag(o, v->fragment)->cont, sc;
                     int64_t eo;
                     if (as_symbol_section_offset(a, v->end_symbol, &sc, &eo) ||
-                        sc != elf_frag(o, v->fragment)->sec) {
+                        sc != obj::elf_frag(o, v->fragment)->sec) {
                         as_error_report(a, ".prefalign: the end symbol must "
                                            "follow in the same section");
                         return;
@@ -318,7 +320,8 @@ VPRIV void as_variable_items_finish(as_context *a)
                            al < (static_cast<uint64_t>(1) << v->log2_alignment))
                         al <<= 1;
                     if (o->machine ==
-                        EM_X86_64) { /* x86: never lowered (a size and an alignment inside can oscillate) */
+                        obj::
+                            EM_X86_64) { /* x86: never lowered (a size and an alignment inside can oscillate) */
                         if (al < static_cast<uint64_t>(v->value.c))
                             al = static_cast<uint64_t>(v->value.c);
                         v->value.c = static_cast<int64_t>(al);
@@ -328,7 +331,8 @@ VPRIV void as_variable_items_finish(as_context *a)
                 if (v->max && ns > v->max)
                     ns = 0;
                 if (v->kind == AS_VARIABLE_ITEM_PREFALIGN) {
-                    ElfSec *s = elf_sec(o, elf_frag(o, v->fragment)->sec);
+                    obj::ElfSec *s =
+                        obj::elf_sec(o, obj::elf_frag(o, v->fragment)->sec);
                     unsigned lg = static_cast<unsigned>(__builtin_ctzll(al));
                     if (lg > s->align)
                         s->align = lg;
@@ -353,7 +357,7 @@ VPRIV void as_variable_items_finish(as_context *a)
                 as_value_fold(a, &t);
                 ns = v->size;
                 if (ns == 2 && it >= 0) {
-                    ElfSym *y = t.add ? elf_symp(o, t.add) : nullptr;
+                    obj::ElfSym *y = t.add ? obj::elf_symp(o, t.add) : nullptr;
                     int r;
 
                     uint64_t pend;
@@ -361,17 +365,17 @@ VPRIV void as_variable_items_finish(as_context *a)
                     /* MC's relaxOnce walks the section with live offsets: a backward jump sees the
 					   live layout; a forward one the previous pass's for both ends (its Stretch keeps
 					   "old target - old source") */
-                    if (y && (y->flags & ESYM_DEFINED) &&
-                        !(y->flags & ESYM_ABS) &&
+                    if (y && (y->flags & obj::ESYM_DEFINED) &&
+                        !(y->flags & obj::ESYM_ABS) &&
                         a->variable_rank[as_variable_item_index(o, y->frag)] >
                             a->variable_rank[as_variable_item_index(
                                 o, v->fragment)])
                         as_variable_sizes_previous = prev;
                     pend = as_fragment_base(a, v->fragment) +
-                           elf_frag(o, v->fragment)->size;
-                    r = !y || t.sub || !obj_pcrel_resolves_locally(o, y) ||
+                           obj::elf_frag(o, v->fragment)->size;
+                    r = !y || t.sub || !obj::pcrel_resolves_locally(o, y) ||
                         as_symbol_section_offset(a, t.add, &sc, &to) ||
-                        sc != elf_frag(o, v->fragment)->sec;
+                        sc != obj::elf_frag(o, v->fragment)->sec;
                     as_variable_sizes_previous = nullptr;
                     if (r || !as_value_fits_int8(
                                  to + t.c - static_cast<int64_t>(pend + 2)))
@@ -389,7 +393,7 @@ VPRIV void as_variable_items_finish(as_context *a)
                     ns = v->size; /* never shrink: converges */
             }
             if (ns != v->size) {
-                if (elf_frag(o, v->fragment)->cont)
+                if (obj::elf_frag(o, v->fragment)->cont)
                     as_variable_offset_add(
                         a,
                         a->variable_rank[as_variable_item_index(o,
@@ -409,11 +413,11 @@ VPRIV void as_variable_items_finish(as_context *a)
     for (uint32_t i = 0; i < a->variable_item_count; i++) {
         as_variable_item *v = &a->variable_items[i];
         uint64_t pad = v->size;
-        elf_frag(o, v->fragment)->aux = 0;
+        obj::elf_frag(o, v->fragment)->aux = 0;
         if (!pad)
             continue;
-        uint64_t qoff = elf_frag(o, v->fragment)->size;
-        uint8_t *q = elf_grow(o, v->fragment, pad);
+        uint64_t qoff = obj::elf_frag(o, v->fragment)->size;
+        uint8_t *q = obj::elf_grow(o, v->fragment, pad);
         if (v->kind == AS_VARIABLE_ITEM_X64_BRANCH) {
             as_value t = v->value;
 
@@ -439,8 +443,8 @@ VPRIV void as_variable_items_finish(as_context *a)
             }
             memset(q + pad - 4, 0, 4);
             t.c -= 4;
-            elf_fixup(o, v->fragment, qoff + pad - 4, q + pad - 4,
-                      R_X86_64_PLT32, t); /* (MC: every branch) */
+            obj::elf_fixup(o, v->fragment, qoff + pad - 4, q + pad - 4,
+                           R_X86_64_PLT32, t); /* (MC: every branch) */
             continue;
         }
         if (v->kind == AS_VARIABLE_ITEM_ULEB ||
@@ -468,8 +472,8 @@ VPRIV void as_variable_items_finish(as_context *a)
             memset(q, v->fill, pad);
             continue;
         }
-        if (o->machine == EM_X86_64) {
-            elf_x86_nops(q, pad);
+        if (o->machine == obj::EM_X86_64) {
+            obj::elf_x86_nops(q, pad);
             continue;
         }
         uint64_t z = pad & 3;

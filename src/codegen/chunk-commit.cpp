@@ -15,7 +15,7 @@
 
 VPRIV int codegen_commit_fail(codegen_commit_context *R, const char *msg)
 {
-    elf_error(R->object, "%s", msg);
+    obj::elf_error(R->object, "%s", msg);
     return -1;
 }
 
@@ -89,10 +89,11 @@ VPRIV uint32_t codegen_commit_symbol_find(codegen_commit_context *R,
     return y;
 }
 
-static void codegen_commit_zero_append(ElfObj *o, uint32_t frag, uint64_t n)
+static void codegen_commit_zero_append(obj::ElfObj *o, uint32_t frag,
+                                       uint64_t n)
 {
     if (n)
-        elf_fill(o, frag, n, 0);
+        obj::elf_fill(o, frag, n, 0);
 }
 
 static int codegen_commit_data(codegen_commit_context *R,
@@ -102,15 +103,15 @@ static int codegen_commit_data(codegen_commit_context *R,
         reinterpret_cast<const codegen_item_relocation *>(h + 1);
     const uint8_t *d =
         reinterpret_cast<const uint8_t *>(rel + h->relocation_count);
-    ElfObj *o = R->object;
+    obj::ElfObj *o = R->object;
     uint32_t frag = as_fragment_current(R->assembler);
     uint64_t at = 0;
 
     if (!h->size)
         return 0;
-    elf_data(o, frag);
+    obj::elf_data(o, frag);
     if (h->zero) {
-        elf_fill(o, frag, h->size, 0);
+        obj::elf_fill(o, frag, h->size, 0);
         return 0;
     }
     for (uint32_t k = 0; k <= h->relocation_count; k++) {
@@ -122,20 +123,20 @@ static int codegen_commit_data(codegen_commit_context *R,
                 at < h->count ? (end < h->count ? end : h->count) - at : 0;
 
             if (have)
-                elf_bytes(o, frag, d + at, have);
+                obj::elf_bytes(o, frag, d + at, have);
             codegen_commit_zero_append(o, frag, end - at - have);
             at = end;
         }
         if (k < h->relocation_count) {
             uint32_t sz = rel[k].size_bytes ? rel[k].size_bytes : 8;
-            uint64_t off = elf_frag(o, frag)->size;
-            uint8_t *p = elf_grow(o, frag, sz);
-            ElfVal v = as_symbol_value(
+            uint64_t off = obj::elf_frag(o, frag)->size;
+            uint8_t *p = obj::elf_grow(o, frag, sz);
+            obj::ElfVal v = as_symbol_value(
                 R->assembler, codegen_commit_symbol_find(R, rel[k].reference),
                 rel[k].addend);
 
             if (rel[k].subtrahend) {
-                ElfVal s = as_symbol_value(
+                obj::ElfVal s = as_symbol_value(
                     R->assembler,
                     codegen_commit_symbol_find(R, rel[k].subtrahend - 1), 0);
 
@@ -147,14 +148,15 @@ static int codegen_commit_data(codegen_commit_context *R,
                                                 8 * b);
             } else {
                 memset(p, 0, sz);
-                elf_fixup(o, frag, off, p,
-                          CODEGEN_IS_X64(R->compile_context)
-                              ? (sz == 1   ? R_X86_64_8
-                                 : sz == 2 ? R_X86_64_16
-                                 : sz == 4 ? R_X86_64_32
-                                           : R_X86_64_64)
-                              : (sz == 4 ? R_AARCH64_ABS32 : R_AARCH64_ABS64),
-                          v);
+                obj::elf_fixup(
+                    o, frag, off, p,
+                    CODEGEN_IS_X64(R->compile_context)
+                        ? (sz == 1   ? R_X86_64_8
+                           : sz == 2 ? R_X86_64_16
+                           : sz == 4 ? R_X86_64_32
+                                     : R_X86_64_64)
+                        : (sz == 4 ? R_AARCH64_ABS32 : R_AARCH64_ABS64),
+                    v);
             }
             at += sz;
         }
@@ -165,21 +167,21 @@ static int codegen_commit_data(codegen_commit_context *R,
 static int codegen_commit_symbol_header(codegen_commit_context *R,
                                         const codegen_symbol_header *h)
 {
-    ElfObj *o = R->object;
+    obj::ElfObj *o = R->object;
     uint32_t y = codegen_commit_symbol_find(
                  R,
                  CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL, h->symbol)),
              frag;
 
     if (h->bind) {
-        elf_reg(o, y);
-        elf_bind(o, y, h->bind);
-        elf_symp(o, y)->flags &= ~ESYM_TEMP;
+        obj::elf_reg(o, y);
+        obj::elf_bind(o, y, h->bind);
+        obj::elf_symp(o, y)->flags &= ~obj::ESYM_TEMP;
     }
     if (h->visibility) {
-        elf_reg(o, y);
-        elf_vis(o, y, h->visibility);
-        elf_symp(o, y)->flags &= ~ESYM_TEMP;
+        obj::elf_reg(o, y);
+        obj::elf_vis(o, y, h->visibility);
+        obj::elf_symp(o, y)->flags &= ~obj::ESYM_TEMP;
     }
     frag = as_fragment_current(R->assembler);
     if (CODEGEN_IS_X64(R->compile_context)) {
@@ -192,22 +194,22 @@ static int codegen_commit_symbol_header(codegen_commit_context *R,
                                 R->name_buffer.n))
             return -1;
     } else
-        elf_align(o, frag, h->alignment_log2,
-                  (elf_sec(o, elf_frag(o, frag)->sec)->flags & SHF_EXECINSTR) !=
-                      0,
-                  0, 0);
-    elf_reg(o, y);
-    elf_type(o, y, h->is_function ? STT_FUNC : STT_OBJECT);
+        obj::elf_align(o, frag, h->alignment_log2,
+                       (obj::elf_sec(o, obj::elf_frag(o, frag)->sec)->flags &
+                        obj::SHF_EXECINSTR) != 0,
+                       0, 0);
+    obj::elf_reg(o, y);
+    obj::elf_type(o, y, h->is_function ? obj::STT_FUNC : obj::STT_OBJECT);
     return as_label_define_symbol(R->assembler, y);
 }
 
 static int codegen_commit_function_end(codegen_commit_context *R, uint32_t s)
 {
-    ElfObj *o = R->object;
+    obj::ElfObj *o = R->object;
     uint32_t y = codegen_commit_symbol_find(
                  R, CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL, s)),
              l;
-    ElfVal a, b;
+    obj::ElfVal a, b;
 
     R->name_buffer.n = 0;
     vtext_string_append(&R->name_buffer, ".Lfe");
@@ -221,23 +223,23 @@ static int codegen_commit_function_end(codegen_commit_context *R, uint32_t s)
     if (a.sub || b.sub || (!b.add && b.c))
         return codegen_commit_fail(R, "vcc: unexpected .size operands");
     {
-        ElfVal v = {a.add, b.add, a.c - b.c};
-        ElfSym *x = v.add ? elf_symp(o, v.add) : nullptr,
-               *z = v.sub ? elf_symp(o, v.sub) : nullptr;
+        obj::ElfVal v = {a.add, b.add, a.c - b.c};
+        obj::ElfSym *x = v.add ? obj::elf_symp(o, v.add) : nullptr,
+                    *z = v.sub ? obj::elf_symp(o, v.sub) : nullptr;
 
         if (v.add && v.add == v.sub) {
             v.add = v.sub = 0;
-        } else if (x && z && (x->flags & ESYM_DEFINED) &&
-                   (z->flags & ESYM_DEFINED) && x->frag == z->frag) {
+        } else if (x && z && (x->flags & obj::ESYM_DEFINED) &&
+                   (z->flags & obj::ESYM_DEFINED) && x->frag == z->frag) {
             v.c +=
                 static_cast<int64_t>(x->value) - static_cast<int64_t>(z->value);
             v.add = v.sub = 0;
         }
         if (!v.add && !v.sub) {
-            elf_symp(o, y)->size = static_cast<uint64_t>(v.c);
-            elf_symp(o, y)->flags &= ~ESYM_SIZE_EXPR;
+            obj::elf_symp(o, y)->size = static_cast<uint64_t>(v.c);
+            obj::elf_symp(o, y)->flags &= ~obj::ESYM_SIZE_EXPR;
         } else {
-            elf_size_expr(o, y, v);
+            obj::elf_size_expr(o, y, v);
         }
     }
     return 0;
@@ -285,20 +287,20 @@ VPRIV int codegen_commit_chunk(codegen_commit_context *R, const char *p,
         case CODEGEN_ITEM_OBJECT_SIZE: {
             const codegen_object_size *z =
                 reinterpret_cast<const codegen_object_size *>(q);
-            ElfSym *y = elf_symp(
+            obj::ElfSym *y = obj::elf_symp(
                 R->object, codegen_commit_symbol_find(
                                R, CODEGEN_REFERENCE_MAKE(
                                       CODEGEN_REFERENCE_SYMBOL, z->symbol)));
 
             y->size = z->size;
-            y->flags &= ~ESYM_SIZE_EXPR;
+            y->flags &= ~obj::ESYM_SIZE_EXPR;
             break;
         }
         case CODEGEN_ITEM_BYTES:
             if (it->length) {
-                elf_data(R->object, as_fragment_current(R->assembler));
-                elf_bytes(R->object, as_fragment_current(R->assembler), q,
-                          it->length);
+                obj::elf_data(R->object, as_fragment_current(R->assembler));
+                obj::elf_bytes(R->object, as_fragment_current(R->assembler), q,
+                               it->length);
             }
             break;
         }

@@ -104,11 +104,11 @@ struct as_register_alias {
 }; /* next: older entry in the bucket, index + 1 */
 #define AS_ALIAS_BUCKETS 64
 
-using as_value = ElfVal;
+using as_value = obj::ElfVal;
 
 struct as_variable {
     uint32_t symbol;
-    ElfVal value;
+    obj::ElfVal value;
 }; /* .set with a non-absolute value */
 
 struct as_variable_item {
@@ -162,7 +162,7 @@ struct as_context {
     int x64_vex_derived;
     /* x86: after .intel_syntax noprefix */
     bool x64_intel_syntax;
-    ElfObj *object;
+    obj::ElfObj *object;
     const char
         *incbin_directory; /* relative .incbin paths (NULL: process cwd) */
     as_frame frames[AS_FRAMES_MAX];
@@ -552,7 +552,7 @@ VPRIV int as_macro_invoke(as_context *a, as_macro *m, const char *p,
                           const char *e);
 /* variable-items.c */
 VPRIV int as_directive_prefalign(as_context *a, const char *p, const char *e);
-VPRIV void as_fragment_offsets_cache(ElfObj *o);
+VPRIV void as_fragment_offsets_cache(obj::ElfObj *o);
 VPRIV void as_variable_items_finish(as_context *a);
 VPRIV as_variable_item *as_variable_item_add(as_context *a, int kind);
 /* section.c */

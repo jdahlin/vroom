@@ -781,11 +781,11 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
             const char *value = a + 13;
 
             if (!strcmp(value, "default"))
-                job->default_visibility = STV_DEFAULT;
+                job->default_visibility = obj::STV_DEFAULT;
             else if (!strcmp(value, "hidden") || !strcmp(value, "internal"))
-                job->default_visibility = STV_HIDDEN;
+                job->default_visibility = obj::STV_HIDDEN;
             else if (!strcmp(value, "protected"))
-                job->default_visibility = STV_PROTECTED;
+                job->default_visibility = obj::STV_PROTECTED;
             else {
                 fprintf(stderr, "vcc: error: invalid value '%s' in '%s'\n",
                         value, a);

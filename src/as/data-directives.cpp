@@ -19,19 +19,20 @@ static _Thread_local uint32_t
 
 VPRIV int as_value_emit(as_context *a, int size, as_value *v)
 {
-    ElfObj *o = a->object;
-    elf_data(o, a->fragment_current);
-    if (elf_sec(o, elf_frag(o, a->fragment_current)->sec)->type ==
-        SHT_NOBITS) { /* zeros only (MC) */
+    obj::ElfObj *o = a->object;
+    obj::elf_data(o, a->fragment_current);
+    if (obj::elf_sec(o, obj::elf_frag(o, a->fragment_current)->sec)->type ==
+        obj::SHT_NOBITS) { /* zeros only (MC) */
         as_value_fold(a, v);
         if (v->add || v->sub || v->c)
             return as_error_report(
                 a, "cannot have non-zero initializers in a NOBITS section");
-        elf_fill(o, a->fragment_current, static_cast<uint64_t>(size), 0);
+        obj::elf_fill(o, a->fragment_current, static_cast<uint64_t>(size), 0);
         return 0;
     }
-    uint64_t off = elf_frag(o, a->fragment_current)->size;
-    uint8_t *p = elf_grow(o, a->fragment_current, static_cast<size_t>(size));
+    uint64_t off = obj::elf_frag(o, a->fragment_current)->size;
+    uint8_t *p =
+        obj::elf_grow(o, a->fragment_current, static_cast<size_t>(size));
     as_value_fold(a, v);
     if (!v->add && !v->sub) {
         int64_t x = v->c;
@@ -50,13 +51,13 @@ VPRIV int as_value_emit(as_context *a, int size, as_value *v)
                  : size == 4 ? R_AARCH64_ABS32
                  : size == 2 ? R_AARCH64_ABS16
                              : R_VCC_ABS8;
-    if (o->machine == EM_X86_64)
+    if (o->machine == obj::EM_X86_64)
         t = as_data_relocation_type ? as_data_relocation_type
             : size == 8             ? R_X86_64_64
             : size == 4             ? R_X86_64_32
             : size == 2             ? R_X86_64_16
                                     : R_X86_64_8;
-    elf_fixup(o, a->fragment_current, off, p, t, *v);
+    obj::elf_fixup(o, a->fragment_current, off, p, t, *v);
     return 0;
 }
 
@@ -100,8 +101,8 @@ VPRIV int as_directive_octa(as_context *a, const char *p, const char *e)
             return as_error_report(a, "unexpected token in '.octa' directive");
         if (neg)
             x = -x;
-        elf_data(a->object, a->fragment_current);
-        uint8_t *q = elf_grow(a->object, a->fragment_current, 16);
+        obj::elf_data(a->object, a->fragment_current);
+        uint8_t *q = obj::elf_grow(a->object, a->fragment_current, 16);
         for (int i = 0; i < 16; i++)
             q[i] = static_cast<uint8_t>(x >> 8 * i);
         p = as_whitespace_skip(p, e);
@@ -116,12 +117,12 @@ VPRIV int as_directive_octa(as_context *a, const char *p, const char *e)
 
 /* .reloc offset, R_AARCH64_<type>[, expr]: a relocation at a constant offset of the current section */
 /* a .reloc fixup goes among its frag's fixups in offset order (MC) */
-static void as_reloc_fixup_add(ElfObj *o, uint32_t f, uint64_t off, uint8_t *at,
-                               uint32_t type, as_value v)
+static void as_reloc_fixup_add(obj::ElfObj *o, uint32_t f, uint64_t off,
+                               uint8_t *at, uint32_t type, as_value v)
 {
-    elf_fixup(o, f, off, at, type, v);
-    ElfFix *fx = reinterpret_cast<ElfFix *>(o->fixes.base);
-    ElfFrag *fr = elf_frag(o, f);
+    obj::elf_fixup(o, f, off, at, type, v);
+    obj::ElfFix *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
+    obj::ElfFrag *fr = obj::elf_frag(o, f);
     uint32_t id = o->nfix - 1;
     if (fr->fix_head == id)
         return;
@@ -165,7 +166,7 @@ VPRIV int as_directive_reloc(as_context *a, const char *p, const char *e)
         {"BFD_RELOC_32", R_AARCH64_ABS32},
         {"BFD_RELOC_16", R_AARCH64_ABS16},
     };
-    ElfObj *o = a->object;
+    obj::ElfObj *o = a->object;
     as_value ov;
     if (as_expression_value_parse(a, &p, e, &ov))
         return -1;
@@ -194,14 +195,14 @@ VPRIV int as_directive_reloc(as_context *a, const char *p, const char *e)
         if (as_expression_value_parse(a, &p, e, &v))
             return -1;
     }
-    uint32_t sec = elf_frag(o, a->fragment_current)->sec;
+    uint32_t sec = obj::elf_frag(o, a->fragment_current)->sec;
     uint64_t off;
     if (!ov.add && !ov.sub)
         off = static_cast<uint64_t>(ov.c);
     else {
         /* .reloc sym+c: an offset in sym's section (MC: the section of the offset) */
-        ElfSym *t = ov.add && !ov.sub ? elf_symp(o, ov.add) : nullptr;
-        if (!t || !(t->flags & ESYM_DEFINED) || (t->flags & ESYM_ABS))
+        obj::ElfSym *t = ov.add && !ov.sub ? obj::elf_symp(o, ov.add) : nullptr;
+        if (!t || !(t->flags & obj::ESYM_DEFINED) || (t->flags & obj::ESYM_ABS))
             return as_error_report(a,
                                    ".reloc offset is not absolute or a label");
         if (!size) {
@@ -210,29 +211,29 @@ VPRIV int as_directive_reloc(as_context *a, const char *p, const char *e)
                                type, v);
             return 0;
         }
-        sec = elf_frag(o, t->frag)->sec;
+        sec = obj::elf_frag(o, t->frag)->sec;
         off = t->value + static_cast<uint64_t>(ov.c);
-        for (uint32_t f = sec; f != t->frag; f = elf_frag(o, f)->next)
-            off += elf_frag(o, f)->size;
+        for (uint32_t f = sec; f != t->frag; f = obj::elf_frag(o, f)->next)
+            off += obj::elf_frag(o, f)->size;
     }
     /* the frag and bytes at section offset off */
     uint64_t at = 0;
-    for (uint32_t f = sec; f; f = elf_frag(o, f)->next) {
-        ElfFrag *fr = elf_frag(o, f);
+    for (uint32_t f = sec; f; f = obj::elf_frag(o, f)->next) {
+        obj::ElfFrag *fr = obj::elf_frag(o, f);
         if (off >= at && off + size <= at + fr->size + (size == 0)) {
             uint64_t k = off - at;
             if (!size) {
                 as_reloc_fixup_add(o, f, k, nullptr, type, v);
                 return 0;
             }
-            for (ElfChunk *ch = fr->head; ch; ch = ch->next) {
+            for (obj::ElfChunk *ch = fr->head; ch; ch = ch->next) {
                 if (k + size <= ch->used) {
                     /* llvm-mc keeps the bytes and adds the relocation; the field is not patched */
                     uint8_t keep[8];
-                    memcpy(keep, elf_chunk_data(ch) + k, size);
-                    as_reloc_fixup_add(o, f, off - at, elf_chunk_data(ch) + k,
-                                       type, v);
-                    memcpy(elf_chunk_data(ch) + k, keep, size);
+                    memcpy(keep, obj::elf_chunk_data(ch) + k, size);
+                    as_reloc_fixup_add(o, f, off - at,
+                                       obj::elf_chunk_data(ch) + k, type, v);
+                    memcpy(obj::elf_chunk_data(ch) + k, keep, size);
                     return 0;
                 }
                 if (k < ch->used)
@@ -259,7 +260,7 @@ VPRIV int as_directive_data(as_context *a, const char *p, const char *e,
         if (as_expression_value_parse(a, &p, e, &v))
             return -1;
         p = as_whitespace_skip(p, e);
-        if (a->object->machine == EM_X86_64 && p < e && *p == '@') {
+        if (a->object->machine == obj::EM_X86_64 && p < e && *p == '@') {
             /* sym@DTPOFF, @TPOFF, @GOTOFF, @GOTPCREL, @PLT (debug info of TLS, tables) */
             const char *m = ++p;
             while (p < e &&
@@ -275,7 +276,7 @@ VPRIV int as_directive_data(as_context *a, const char *p, const char *e,
                 : as_text_equals(w, "GOTPCREL") ? R_X86_64_GOTPCREL
                 : as_text_equals(w, "PLT")      ? R_X86_64_PLT32
                                                 : 0;
-            if (a->object->format == OBJ_COFF) {
+            if (a->object->format == obj::OBJ_COFF) {
                 /* (MC: only @IMGREL and @SECREL32 change a 4-byte field's relocation; the rest is ignored) */
                 int k = as_text_equals(w, "IMGREL")     ? 1
                         : as_text_equals(w, "SECREL32") ? 2
@@ -398,12 +399,12 @@ VPRIV int as_directive_ascii(as_context *a, const char *p, const char *e, int z)
                 free(buf);
             return -1;
         }
-        elf_data(a->object, a->fragment_current);
-        elf_bytes(a->object, a->fragment_current, buf, n);
+        obj::elf_data(a->object, a->fragment_current);
+        obj::elf_bytes(a->object, a->fragment_current, buf, n);
         if (buf != sbuf)
             free(buf);
         if (z)
-            elf_fill(a->object, a->fragment_current, 1, 0);
+            obj::elf_fill(a->object, a->fragment_current, 1, 0);
         p = as_whitespace_skip(p, e);
         if (p >= e)
             return 0;
@@ -513,17 +514,18 @@ VPRIV int as_directive_base64(as_context *a, const char *p, const char *e)
         if (pad < 1)
             out[m++] = static_cast<uint8_t>(w);
     }
-    elf_data(a->object, a->fragment_current);
-    elf_bytes(a->object, a->fragment_current, out, m);
+    obj::elf_data(a->object, a->fragment_current);
+    obj::elf_bytes(a->object, a->fragment_current, out, m);
     return 0;
 }
 
 static int as_section_is_code(as_context *a)
 {
-    return (elf_sec(a->object, elf_frag(a->object, a->fragment_current)->sec)
+    return (obj::elf_sec(a->object,
+                         obj::elf_frag(a->object, a->fragment_current)->sec)
                 ->flags &
-            (a->object->format == OBJ_COFF ? COFF_SCN_CODE : SHF_EXECINSTR)) !=
-           0;
+            (a->object->format == obj::OBJ_COFF ? obj::COFF_SCN_CODE
+                                                : obj::SHF_EXECINSTR)) != 0;
 }
 
 /* .align/.p2align (p2 = 1) or .balign (p2 = 0); .balignw/.p2alignl..: a
@@ -568,12 +570,13 @@ VPRIV int as_directive_align_width(as_context *a, const char *p, const char *e,
         l2 = static_cast<unsigned>(__builtin_ctzll(static_cast<uint64_t>(n)));
     }
     if (fsz == 1) {
-        if (elf_frag(a->object, a->fragment_current)->split &&
-            elf_sec(a->object, elf_frag(a->object, a->fragment_current)->sec)
-                    ->type != SHT_NOBITS) {
+        if (obj::elf_frag(a->object, a->fragment_current)->split &&
+            obj::elf_sec(a->object,
+                         obj::elf_frag(a->object, a->fragment_current)->sec)
+                    ->type != obj::SHT_NOBITS) {
             /* its frag's start is not known yet (after .prefalign/.uleb128): a variable item */
-            ElfSec *sc = elf_sec(a->object,
-                                 elf_frag(a->object, a->fragment_current)->sec);
+            obj::ElfSec *sc = obj::elf_sec(
+                a->object, obj::elf_frag(a->object, a->fragment_current)->sec);
             if (l2 > sc->align)
                 sc->align = l2;
             int code = !hasfill && as_section_is_code(a);
@@ -585,19 +588,19 @@ VPRIV int as_directive_align_width(as_context *a, const char *p, const char *e,
             v->max = static_cast<uint64_t>(max);
             return 0;
         }
-        elf_align(a->object, a->fragment_current, l2,
-                  !hasfill && as_section_is_code(a), static_cast<uint8_t>(fill),
-                  static_cast<uint64_t>(max));
+        obj::elf_align(a->object, a->fragment_current, l2,
+                       !hasfill && as_section_is_code(a),
+                       static_cast<uint8_t>(fill), static_cast<uint64_t>(max));
         return 0;
     }
-    ElfFrag *f = elf_frag(a->object, a->fragment_current);
+    obj::ElfFrag *f = obj::elf_frag(a->object, a->fragment_current);
     uint64_t al = static_cast<uint64_t>(1) << l2,
              pad = (al - (f->size & (al - 1))) & (al - 1);
-    ElfSec *sc = elf_sec(a->object, f->sec);
-    if (!hasfill || sc->type == SHT_NOBITS) {
-        elf_align(a->object, a->fragment_current, l2,
-                  !hasfill && as_section_is_code(a), 0,
-                  static_cast<uint64_t>(max));
+    obj::ElfSec *sc = obj::elf_sec(a->object, f->sec);
+    if (!hasfill || sc->type == obj::SHT_NOBITS) {
+        obj::elf_align(a->object, a->fragment_current, l2,
+                       !hasfill && as_section_is_code(a), 0,
+                       static_cast<uint64_t>(max));
         return 0;
     }
     /* the pattern repeated over the whole pad (GNU as; llvm-mc lays out the
@@ -607,7 +610,7 @@ VPRIV int as_directive_align_width(as_context *a, const char *p, const char *e,
     if (f->sub)
         f->has_align |= 1u << l2;
     if (pad && (!max || pad <= static_cast<uint64_t>(max))) {
-        uint8_t *q = elf_grow(a->object, a->fragment_current, pad);
+        uint8_t *q = obj::elf_grow(a->object, a->fragment_current, pad);
         for (uint64_t i = 0; i < pad; i++)
             q[i] = static_cast<uint8_t>(static_cast<uint64_t>(fill) >>
                                         8 * (i % static_cast<uint64_t>(fsz)));
@@ -637,7 +640,7 @@ VPRIV int as_directive_comm(as_context *a, const char *p, const char *e,
     }
     if (size < 0)
         return as_error_report(a, "invalid '.comm' or '.lcomm' directive size");
-    int coff = a->object->format == OBJ_COFF;
+    int coff = a->object->format == obj::OBJ_COFF;
     if (coff &&
         !local) { /* COFF: .comm's alignment is a power of two's exponent */
         if (al < 0)
@@ -650,28 +653,29 @@ VPRIV int as_directive_comm(as_context *a, const char *p, const char *e,
     if (al < 0 || (al & (al - 1)))
         return as_error_report(a, "alignment must be a power of 2");
     uint32_t y = as_symbol_intern(a, nm.text, nm.length);
-    ElfSym *s = elf_symp(a->object, y);
-    if (s->flags & ESYM_DEFINED)
+    obj::ElfSym *s = obj::elf_symp(a->object, y);
+    if (s->flags & obj::ESYM_DEFINED)
         return as_error_report(a, "invalid symbol redefinition");
-    elf_reg(a->object, y);
-    s->type = STT_OBJECT;
+    obj::elf_reg(a->object, y);
+    s->type = obj::STT_OBJECT;
     s->size = static_cast<uint64_t>(size);
-    if (local || ((s->flags & ESYM_BINDSET) && s->bind == STB_LOCAL)) {
+    if (local ||
+        ((s->flags & obj::ESYM_BINDSET) && s->bind == obj::STB_LOCAL)) {
         uint32_t f = as_section_standard_find(a, ".bss");
         if (al > 1)
-            elf_align(a->object, f,
-                      static_cast<unsigned>(
-                          __builtin_ctzll(static_cast<uint64_t>(al))),
-                      0, 0, 0);
-        elf_define(a->object, y, f, elf_frag(a->object, f)->size);
-        elf_data(a->object, f);
-        elf_fill(a->object, f, static_cast<uint64_t>(size), 0);
+            obj::elf_align(a->object, f,
+                           static_cast<unsigned>(
+                               __builtin_ctzll(static_cast<uint64_t>(al))),
+                           0, 0, 0);
+        obj::elf_define(a->object, y, f, obj::elf_frag(a->object, f)->size);
+        obj::elf_data(a->object, f);
+        obj::elf_fill(a->object, f, static_cast<uint64_t>(size), 0);
         return 0;
     }
     s->common = 1;
     s->value = static_cast<uint64_t>(al ? al : 1);
     if (coff && al > 1)
-        coff_align_common(
+        obj::coff_align_common(
             a->object, y,
             static_cast<unsigned>(__builtin_ctzll(
                 static_cast<uint64_t>(al)))); /* -aligncomm (MinGW) */
@@ -699,7 +703,7 @@ VPRIV int as_directive_leb128(as_context *a, const char *p, const char *e,
             vi->value = x;
         } else {
             v = x.c;
-            elf_data(
+            obj::elf_data(
                 a->object,
                 a->fragment_current); /* MC: a relaxable LEB gets no mapping symbol */
             uint8_t t[16];
@@ -708,7 +712,7 @@ VPRIV int as_directive_leb128(as_context *a, const char *p, const char *e,
                 as_leb128_signed_append(&b, v);
             else
                 as_leb128_unsigned_append(&b, static_cast<uint64_t>(v));
-            memcpy(elf_grow(a->object, a->fragment_current, b.n), t, b.n);
+            memcpy(obj::elf_grow(a->object, a->fragment_current, b.n), t, b.n);
         }
         p = as_whitespace_skip(p, e);
         if (p >= e)
@@ -737,7 +741,7 @@ VPRIV int as_directive_space(as_context *a, const char *p, const char *e)
                 if (as_expression_absolute_parse(a, &q, e, &fill))
                     return -1;
             }
-            elf_data(a->object, a->fragment_current);
+            obj::elf_data(a->object, a->fragment_current);
             as_variable_item *it =
                 as_variable_item_add(a, AS_VARIABLE_ITEM_SKIP);
             it->value = v;
@@ -755,9 +759,9 @@ VPRIV int as_directive_space(as_context *a, const char *p, const char *e)
     }
     if (n < 0)
         return as_error_report(a, "invalid number of bytes");
-    elf_data(a->object, a->fragment_current);
-    elf_fill(a->object, a->fragment_current, static_cast<uint64_t>(n),
-             static_cast<uint8_t>(fill));
+    obj::elf_data(a->object, a->fragment_current);
+    obj::elf_fill(a->object, a->fragment_current, static_cast<uint64_t>(n),
+                  static_cast<uint8_t>(fill));
     return 0;
 }
 
@@ -786,7 +790,7 @@ VPRIV int as_directive_fill(as_context *a, const char *p, const char *e)
             }
             if (fsz != 1 || !as_value_is_deferrable(a, &v))
                 return as_error_report(a, "expected absolute expression");
-            elf_data(a->object, a->fragment_current);
+            obj::elf_data(a->object, a->fragment_current);
             as_variable_item *it =
                 as_variable_item_add(a, AS_VARIABLE_ITEM_SKIP);
             it->value = v;
@@ -812,8 +816,8 @@ VPRIV int as_directive_fill(as_context *a, const char *p, const char *e)
         size = 8;
     /* MC: .fill makes no mapping symbol (.space does) */
     for (int64_t i = 0; i < n; i++) {
-        uint8_t *q =
-            elf_grow(a->object, a->fragment_current, static_cast<size_t>(size));
+        uint8_t *q = obj::elf_grow(a->object, a->fragment_current,
+                                   static_cast<size_t>(size));
         for (int k = 0; k < size; k++)
             q[k] = static_cast<uint8_t>(static_cast<uint64_t>(val) >> 8 * k);
     }
@@ -832,11 +836,11 @@ VPRIV int as_directive_org(as_context *a, const char *p, const char *e)
         if (as_expression_absolute_parse(a, &p, e, &fill))
             return -1;
     }
-    ElfFrag *f = elf_frag(a->object, a->fragment_current);
+    obj::ElfFrag *f = obj::elf_frag(a->object, a->fragment_current);
     int64_t target;
     if (v.add && !v.sub) {
-        ElfSym *y = elf_symp(a->object, v.add);
-        if (!(y->flags & ESYM_DEFINED) || y->frag != a->fragment_current)
+        obj::ElfSym *y = obj::elf_symp(a->object, v.add);
+        if (!(y->flags & obj::ESYM_DEFINED) || y->frag != a->fragment_current)
             return as_error_report(a, "unsupported .org target");
         target = static_cast<int64_t>(y->value) + v.c;
     } else if (!v.add && !v.sub) {
@@ -848,9 +852,9 @@ VPRIV int as_directive_org(as_context *a, const char *p, const char *e)
         return as_error_report(a, "expected assembly-time absolute expression");
     if (target < static_cast<int64_t>(f->size))
         return as_error_report(a, "attempt to move .org backwards");
-    elf_fill(a->object, a->fragment_current,
-             static_cast<uint64_t>(target) - f->size,
-             static_cast<uint8_t>(fill));
+    obj::elf_fill(a->object, a->fragment_current,
+                  static_cast<uint64_t>(target) - f->size,
+                  static_cast<uint8_t>(fill));
     return 0;
 }
 
@@ -893,9 +897,9 @@ VPRIV int as_directive_incbin(as_context *a, const char *p, const char *e)
     size_t len = sz - static_cast<size_t>(skip);
     if (count >= 0 && static_cast<size_t>(count) < len)
         len = static_cast<size_t>(count);
-    elf_data(a->object, a->fragment_current);
+    obj::elf_data(a->object, a->fragment_current);
     if (len) {
-        uint8_t *dst = elf_grow(a->object, a->fragment_current, len);
+        uint8_t *dst = obj::elf_grow(a->object, a->fragment_current, len);
         size_t got = 0;
         /* a section's bytes may be mapped only where touched: pread would
            fail with EFAULT on a new page (port/reserve.h) */
@@ -927,7 +931,8 @@ VPRIV int as_directive_inst(as_context *a, const char *p, const char *e)
             return as_error_report(a, "expected constant expression in .inst");
         if (a->dwarf_row_is_pending)
             as_dwarf_row_emit(a);
-        elf_insn(a->object, a->fragment_current, static_cast<uint32_t>(v.c));
+        obj::elf_insn(a->object, a->fragment_current,
+                      static_cast<uint32_t>(v.c));
         p = as_whitespace_skip(p, e);
         if (p >= e)
             return 0;

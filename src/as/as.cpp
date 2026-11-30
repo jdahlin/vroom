@@ -169,14 +169,14 @@ static __attribute__((noinline)) size_t as_statement_next_copy(as_context *a,
         }
         if (c == '#' &&
             a->object->machine ==
-                EM_X86_64) { /* x86: a comment to the end of the line */
+                obj::EM_X86_64) { /* x86: a comment to the end of the line */
             while (p < e && *p != '\n')
                 p++;
             continue;
         }
         if (!as_statement_stop_table[static_cast<uint8_t>(
                 c)]) { /* plain run: copy it whole */
-            const char *q = a->object->machine == EM_X86_64
+            const char *q = a->object->machine == obj::EM_X86_64
                                 ? as_statement_stop_find_x64(p + 1, e)
                                 : as_statement_stop_find(p + 1, e);
             size_t k = static_cast<size_t>(q - p);
@@ -252,7 +252,7 @@ VPRIV __attribute__((always_inline)) size_t as_statement_next(as_context *a,
     f->statement_line = f->line;
     const char *q = p;
     int bol = f->at_line_start;
-    if (a->object->machine == EM_X86_64)
+    if (a->object->machine == obj::EM_X86_64)
         goto slow; /* ('#' comments: the copying scanner) */
     if (bol) {
         while (q < e && (*q == ' ' || *q == '\t' || *q == '\r'))
@@ -292,18 +292,18 @@ static int as_label_define(as_context *a, const char *s, size_t n)
         uint32_t y = nl->forward ? nl->forward : as_symbol_temporary(a);
         nl->forward = 0;
         nl->current = y;
-        elf_define(a->object, y, a->fragment_current,
-                   elf_frag(a->object, a->fragment_current)->size);
+        obj::elf_define(a->object, y, a->fragment_current,
+                        obj::elf_frag(a->object, a->fragment_current)->size);
         if (__builtin_expect(a->gen_dwarf, 0))
             as_gen_dwarf_label(a, s, n); /* (no DW_TAG_label: a temporary) */
         return 0;
     }
     uint32_t y = as_symbol_intern(a, s, n);
-    ElfSym *ys = elf_symp(a->object, y);
-    if (ys->flags & ESYM_DEFINED)
+    obj::ElfSym *ys = obj::elf_symp(a->object, y);
+    if (ys->flags & obj::ESYM_DEFINED)
         return as_error_report(a, "invalid symbol redefinition");
-    elf_define(a->object, y, a->fragment_current,
-               elf_frag(a->object, a->fragment_current)->size);
+    obj::elf_define(a->object, y, a->fragment_current,
+                    obj::elf_frag(a->object, a->fragment_current)->size);
     if (__builtin_expect(a->gen_dwarf, 0))
         as_gen_dwarf_label(a, s, n);
     return 0;
@@ -317,7 +317,7 @@ static int as_symbol_assign(as_context *a, as_text n, const char *p,
         return as_directive_org(a, p, e);
     uint32_t y = as_symbol_intern(a, n.text, n.length);
     as_value v;
-    if (a->object->machine == EM_X86_64) {
+    if (a->object->machine == obj::EM_X86_64) {
         /* name = %reg: the register by another name (crypto code), not a symbol */
         const char *q = as_whitespace_skip(p, e), *r;
         const char *t = e;
@@ -333,8 +333,8 @@ static int as_symbol_assign(as_context *a, as_text n, const char *p,
                 ;
             if (r == t)
                 ar = as_register_alias_find(
-                    a,
-                    elf_sym_lookup(a->object, q, static_cast<uint32_t>(t - q)));
+                    a, obj::elf_sym_lookup(a->object, q,
+                                           static_cast<uint32_t>(t - q)));
         }
         if (ar || (q < t && *q == '%')) {
             if (!ar)
@@ -378,13 +378,13 @@ static int as_symbol_assign(as_context *a, as_text n, const char *p,
     }
     if (as_expression_value_parse(a, &p, e, &v))
         return -1;
-    elf_reg(a->object, y);
-    elf_reg(a->object, v.add);
-    elf_reg(a->object, v.sub);
+    obj::elf_reg(a->object, y);
+    obj::elf_reg(a->object, v.add);
+    obj::elf_reg(a->object, v.sub);
     as_value_fold(a, &v);
-    ElfSym *s = elf_symp(a->object, y);
-    if ((s->flags & ESYM_DEFINED) && !(s->flags & ESYM_ABS) &&
-        !(s->flags & ESYM_NOSYMTAB))
+    obj::ElfSym *s = obj::elf_symp(a->object, y);
+    if ((s->flags & obj::ESYM_DEFINED) && !(s->flags & obj::ESYM_ABS) &&
+        !(s->flags & obj::ESYM_NOSYMTAB))
         return as_error_report(a, "redefinition of '%.*s'",
                                static_cast<int>(n.length), n.text);
     as_variable *vr =
@@ -392,22 +392,22 @@ static int as_symbol_assign(as_context *a, as_text n, const char *p,
     if (vr)
         vr->value.add = static_cast<uint32_t>(-1); /* dead */
     if (!v.add && !v.sub) {
-        s->flags &= ~ESYM_DEFINED;
-        elf_define_abs(a->object, y, static_cast<uint64_t>(v.c));
+        s->flags &= ~obj::ESYM_DEFINED;
+        obj::elf_define_abs(a->object, y, static_cast<uint64_t>(v.c));
         return 0;
     }
     if (v.add && !v.sub) {
-        ElfSym *t = elf_symp(a->object, v.add);
-        if ((t->flags & ESYM_DEFINED) && !(t->flags & ESYM_SECTION)) {
-            s->flags &= ~(ESYM_DEFINED | ESYM_ABS);
-            elf_define(a->object, y, t->frag,
-                       t->value + static_cast<uint64_t>(v.c));
+        obj::ElfSym *t = obj::elf_symp(a->object, v.add);
+        if ((t->flags & obj::ESYM_DEFINED) && !(t->flags & obj::ESYM_SECTION)) {
+            s->flags &= ~(obj::ESYM_DEFINED | obj::ESYM_ABS);
+            obj::elf_define(a->object, y, t->frag,
+                            t->value + static_cast<uint64_t>(v.c));
             s->alias = t->alias ? t->alias : v.add;
             return 0;
         }
     }
     /* a variable: references see the expression, aliases resolve at the end */
-    s->flags &= ~(ESYM_DEFINED | ESYM_ABS);
+    s->flags &= ~(obj::ESYM_DEFINED | obj::ESYM_ABS);
     vr = as_variable_slot_find(a, y, 1);
     vr->value = v;
     return 0;
@@ -425,7 +425,7 @@ as_directive_dispatch(as_context *a, as_text w, const char *p, const char *e)
         if (as_directive_coff(a, w, p, e, &rc))
             return rc;
     }
-    if (a->object->machine == EM_X86_64) {
+    if (a->object->machine == obj::EM_X86_64) {
         if (AS_DIRECTIVE_IS("code64"))
             return 0;
         if (AS_DIRECTIVE_IS("att_syntax")) {
@@ -473,7 +473,7 @@ as_directive_dispatch(as_context *a, as_text w, const char *p, const char *e)
             return 0;
         }
         if (AS_DIRECTIVE_IS("p2align") ||
-            (AS_DIRECTIVE_IS("align") && a->object->machine != EM_X86_64))
+            (AS_DIRECTIVE_IS("align") && a->object->machine != obj::EM_X86_64))
             return as_directive_align(a, p, e, 1);
         if (AS_DIRECTIVE_IS("align"))
             return as_directive_align(a, p, e,
@@ -555,8 +555,8 @@ as_directive_dispatch(as_context *a, as_text w, const char *p, const char *e)
             as_text nm;
             if (as_name_parse(a, &p, e, &nm))
                 return -1;
-            uint32_t y = elf_sym_lookup(a->object, nm.text, nm.length);
-            if (y && (elf_symp(a->object, y)->flags & ESYM_DEFINED))
+            uint32_t y = obj::elf_sym_lookup(a->object, nm.text, nm.length);
+            if (y && (obj::elf_symp(a->object, y)->flags & obj::ESYM_DEFINED))
                 return as_error_report(a, "redefinition of '%.*s'",
                                        static_cast<int>(nm.length), nm.text);
             p = as_whitespace_skip(p, e);
@@ -579,14 +579,14 @@ as_directive_dispatch(as_context *a, as_text w, const char *p, const char *e)
                 const char *q = ++p;
                 while (q < e && *q != '"')
                     q++;
-                uint32_t y = elf_sym_anon(
+                uint32_t y = obj::elf_sym_anon(
                     a->object,
                     as_text_duplicate(a, p, static_cast<size_t>(q - p)).text,
                     static_cast<uint32_t>(q - p));
-                ElfSym *f = elf_symp(a->object, y);
-                f->type = STT_FILE;
-                elf_define_abs(a->object, y, 0);
-                elf_reg(a->object, y);
+                obj::ElfSym *f = obj::elf_symp(a->object, y);
+                f->type = obj::STT_FILE;
+                obj::elf_define_abs(a->object, y, 0);
+                obj::elf_reg(a->object, y);
             }
             return 0;
         }
@@ -623,13 +623,14 @@ as_directive_dispatch(as_context *a, as_text w, const char *p, const char *e)
             if (as_string_parse(a, &p, e, buf, &k))
                 return -1;
             /* MC's emitIdent: into .comment at once, a NUL before the first */
-            uint32_t s = elf_section(a->object, ".comment", 8, SHT_PROGBITS,
-                                     SHF_MERGE | SHF_STRINGS, 1, 0);
-            elf_data(a->object, s);
+            uint32_t s =
+                obj::elf_section(a->object, ".comment", 8, obj::SHT_PROGBITS,
+                                 obj::SHF_MERGE | obj::SHF_STRINGS, 1, 0);
+            obj::elf_data(a->object, s);
             if (!a->ident_count++)
-                elf_fill(a->object, s, 1, 0);
-            elf_bytes(a->object, s, buf, k);
-            elf_fill(a->object, s, 1, 0);
+                obj::elf_fill(a->object, s, 1, 0);
+            obj::elf_bytes(a->object, s, buf, k);
+            obj::elf_fill(a->object, s, 1, 0);
             return 0;
         }
         break;
@@ -751,9 +752,10 @@ as_directive_dispatch(as_context *a, as_text w, const char *p, const char *e)
                 as_expression_absolute_parse(a, &p, e, &sub))
                 return -1;
             as_fragment_switch(
-                a, elf_subsection(a->object,
-                                  elf_frag(a->object, a->fragment_current)->sec,
-                                  static_cast<int32_t>(sub)));
+                a, obj::elf_subsection(
+                       a->object,
+                       obj::elf_frag(a->object, a->fragment_current)->sec,
+                       static_cast<int32_t>(sub)));
             return 0;
         }
         break;
@@ -763,11 +765,11 @@ as_directive_dispatch(as_context *a, as_text w, const char *p, const char *e)
             as_value v;
             if (as_expression_value_parse(a, &p, e, &v))
                 return -1;
-            elf_fixup(a->object, a->fragment_current,
-                      elf_frag(a->object, a->fragment_current)->size, nullptr,
-                      R_AARCH64_TLSDESC_CALL, v);
+            obj::elf_fixup(a->object, a->fragment_current,
+                           obj::elf_frag(a->object, a->fragment_current)->size,
+                           nullptr, R_AARCH64_TLSDESC_CALL, v);
             if (v.add)
-                elf_symp(a->object, v.add)->type = STT_TLS;
+                obj::elf_symp(a->object, v.add)->type = obj::STT_TLS;
             return 0;
         }
         if (AS_DIRECTIVE_IS("text")) {
@@ -798,8 +800,8 @@ as_directive_dispatch(as_context *a, as_text w, const char *p, const char *e)
             if (as_name_parse(a, &p, e, &nm))
                 return -1;
             uint32_t y = as_symbol_intern(a, nm.text, nm.length);
-            elf_symp(a->object, y)->vis |= 0x80;
-            elf_reg(a->object, y);
+            obj::elf_symp(a->object, y)->vis |= 0x80;
+            obj::elf_reg(a->object, y);
             return 0;
         }
         break;
@@ -833,7 +835,7 @@ as_directive_dispatch(as_context *a, as_text w, const char *p, const char *e)
         }
         if (AS_DIRECTIVE_IS("word"))
             return as_directive_data(a, p, e,
-                                     a->object->machine == EM_X86_64
+                                     a->object->machine == obj::EM_X86_64
                                          ? 2
                                          : 4); /* (x86: 2 bytes, as GNU as) */
         if (AS_DIRECTIVE_IS("weak"))
@@ -991,7 +993,7 @@ static int as_statement_assemble(as_context *a, const char *p, const char *e)
         __builtin_expect(a->gen_dwarf, 0) && as_gen_dwarf_instruction(a);
     if (a->dwarf_row_is_pending)
         as_dwarf_row_emit(a);
-    if (a->object->machine == EM_X86_64) {
+    if (a->object->machine == obj::EM_X86_64) {
         int r = x64_as_instruction_assemble(a, w.text, e, w.length);
         if (generated && !r)
             as_gen_dwarf_prefix(a, w, e);
@@ -1060,7 +1062,7 @@ void as_dwarf_producer_set(as_context *a, const char *producer)
  * and resolves variables.  The text of every snippet must stay valid until
  * as_end() (macro bodies point into it).  as_run() is the three in one.
  */
-void as_begin(as_context *a, ElfObj *o, const char *name)
+void as_begin(as_context *a, obj::ElfObj *o, const char *name)
 {
     a->object = o;
     a->frame_count = 0;
@@ -1093,10 +1095,10 @@ void as_begin(as_context *a, ElfObj *o, const char *name)
     a->variable_item_count = a->variable_item_capacity = 0;
     a->dwarf_row_is_pending = a->dwarf_table_is_due = 0;
     a->variable_rank = nullptr;
-    a->is_coff = o->format == OBJ_COFF;
-    a->dwarf_version = a->dwarf_version_option ? a->dwarf_version_option
-                       : o->format == OBJ_COFF ? 4
-                                               : 5;
+    a->is_coff = o->format == obj::OBJ_COFF;
+    a->dwarf_version = a->dwarf_version_option      ? a->dwarf_version_option
+                       : o->format == obj::OBJ_COFF ? 4
+                                                    : 5;
     a->gen_dwarf = a->debug_directory ? 2 : 0;
     a->gen_file = 0;
     a->cpp_file = nullptr;
@@ -1125,13 +1127,14 @@ void as_begin(as_context *a, ElfObj *o, const char *name)
                                              (a->numeric_label_mask + 1)));
     memset(a->numeric_labels, 0,
            sizeof(as_numeric_label) * (a->numeric_label_mask + 1));
-    elf_reset(o);
+    obj::elf_reset(o);
     uint32_t text_sec = as_section_standard_find(a, ".text");
-    elf_sec(o, text_sec)->align = 2;
+    obj::elf_sec(o, text_sec)->align = 2;
     if (o->format ==
-        OBJ_COFF) { /* MC's initSections: .text, .data, .bss, all 4-aligned */
-        elf_sec(o, as_section_standard_find(a, ".data"))->align = 2;
-        elf_sec(o, as_section_standard_find(a, ".bss"))->align = 2;
+        obj::
+            OBJ_COFF) { /* MC's initSections: .text, .data, .bss, all 4-aligned */
+        obj::elf_sec(o, as_section_standard_find(a, ".data"))->align = 2;
+        obj::elf_sec(o, as_section_standard_find(a, ".bss"))->align = 2;
     }
     a->coff_symbol_definition = 0;
     a->fragment_current = a->fragment_previous = text_sec;
@@ -1139,7 +1142,7 @@ void as_begin(as_context *a, ElfObj *o, const char *name)
 
 int as_snippet_assemble(as_context *a, const char *text, size_t len)
 {
-    ElfObj *o = a->object;
+    obj::ElfObj *o = a->object;
     if (a->failed)
         return -1;
     if (a->gen_dwarf == 2)
@@ -1194,7 +1197,7 @@ int as_snippet_assemble(as_context *a, const char *text, size_t len)
 
 int as_end(as_context *a)
 {
-    ElfObj *o = a->object;
+    obj::ElfObj *o = a->object;
     if (a->condition_count &&
         (!a->failed ||
          a->error_count)) { /* (after statement errors too, as llvm-mc) */
@@ -1207,8 +1210,8 @@ int as_end(as_context *a)
         /* undefined numeric forward references */
         for (uint32_t i = 0; i <= a->numeric_label_mask; i++)
             if (a->numeric_labels[i].forward &&
-                !(elf_symp(o, a->numeric_labels[i].forward)->flags &
-                  ESYM_DEFINED)) {
+                !(obj::elf_symp(o, a->numeric_labels[i].forward)->flags &
+                  obj::ESYM_DEFINED)) {
                 as_error_report(a, "directional label undefined");
                 break;
             }
@@ -1218,19 +1221,20 @@ int as_end(as_context *a)
             as_variable *vr = &a->variables[i];
             if (!vr->symbol || vr->value.add == static_cast<uint32_t>(-1))
                 continue;
-            ElfSym *s = elf_symp(o, vr->symbol);
-            if (s->flags & ESYM_TEMP)
+            obj::ElfSym *s = obj::elf_symp(o, vr->symbol);
+            if (s->flags & obj::ESYM_TEMP)
                 continue;
             as_value v = vr->value;
             as_value_fold(a, &v);
-            if (v.add && !v.sub && (elf_symp(o, v.add)->flags & ESYM_DEFINED)) {
-                ElfSym *t = elf_symp(o, v.add);
-                elf_define(o, vr->symbol, t->frag,
-                           t->value + static_cast<uint64_t>(v.c));
+            if (v.add && !v.sub &&
+                (obj::elf_symp(o, v.add)->flags & obj::ESYM_DEFINED)) {
+                obj::ElfSym *t = obj::elf_symp(o, v.add);
+                obj::elf_define(o, vr->symbol, t->frag,
+                                t->value + static_cast<uint64_t>(v.c));
                 s->alias = t->alias ? t->alias : v.add;
             } else if (!v.add && !v.sub)
-                elf_define_abs(o, vr->symbol, static_cast<uint64_t>(v.c));
-            else if (o->format == OBJ_COFF && v.add && !v.sub && !v.c)
+                obj::elf_define_abs(o, vr->symbol, static_cast<uint64_t>(v.c));
+            else if (o->format == obj::OBJ_COFF && v.add && !v.sub && !v.c)
                 s->alias = v.add; /* (COFF: x = undefined, MC's variable) */
             else {
                 as_error_report(a, "unsupported variable '%s'", s->name);
@@ -1276,7 +1280,7 @@ uint32_t as_symbol_by_name(as_context *a, const char *name, size_t len)
 }
 
 /* sym + c as an operand expression: .set variables substituted, folded */
-ElfVal as_symbol_value(as_context *a, uint32_t y, int64_t c)
+obj::ElfVal as_symbol_value(as_context *a, uint32_t y, int64_t c)
 {
     if (a->variable_count) {
         as_variable *vr = as_variable_slot_find(a, y, 0);
@@ -1287,24 +1291,24 @@ ElfVal as_symbol_value(as_context *a, uint32_t y, int64_t c)
             return v;
         }
     }
-    if (y && (elf_symp(a->object, y)->flags & ESYM_ABS))
-        return VCC_LITERAL(ElfVal, 0, 0,
-                           (int64_t)elf_symp(a->object, y)->value + c);
-    return VCC_LITERAL(ElfVal, y, 0, c);
+    if (y && (obj::elf_symp(a->object, y)->flags & obj::ESYM_ABS))
+        return VCC_LITERAL(obj::ElfVal, 0, 0,
+                           (int64_t)obj::elf_symp(a->object, y)->value + c);
+    return VCC_LITERAL(obj::ElfVal, y, 0, c);
 }
 
 /* "y:" at the current position */
 int as_label_define_symbol(as_context *a, uint32_t y)
 {
-    ElfSym *ys = elf_symp(a->object, y);
-    if (ys->flags & ESYM_DEFINED)
+    obj::ElfSym *ys = obj::elf_symp(a->object, y);
+    if (ys->flags & obj::ESYM_DEFINED)
         return as_error_report(a, "invalid symbol redefinition");
-    elf_define(a->object, y, a->fragment_current,
-               elf_frag(a->object, a->fragment_current)->size);
+    obj::elf_define(a->object, y, a->fragment_current,
+                    obj::elf_frag(a->object, a->fragment_current)->size);
     return 0;
 }
 
-int as_run(as_context *a, ElfObj *o, const char *text, size_t len,
+int as_run(as_context *a, obj::ElfObj *o, const char *text, size_t len,
            const char *name, const char **msg)
 {
     as_begin(a, o, name);

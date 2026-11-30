@@ -24,17 +24,17 @@ VPRIV int codegen_symbol_visibility(cc *c, uint32_t s)
         const char *v = c->strs[a->visibility - 1].s;
 
         if (!strcmp(v, "hidden"))
-            return STV_HIDDEN;
+            return obj::STV_HIDDEN;
         if (!strcmp(v, "protected"))
-            return STV_PROTECTED;
-        return STV_DEFAULT;
+            return obj::STV_PROTECTED;
+        return obj::STV_DEFAULT;
     }
     if (!c->o->default_visibility || CODEGEN_IS_DARWIN(c) ||
         CODEGEN_IS_WIN64(c) || WASM(c))
-        return STV_DEFAULT;
+        return obj::STV_DEFAULT;
     if (!(y->flags & (AST_SYMBOL_FLAG_DEFINED | AST_SYMBOL_FLAG_TENTATIVE)) ||
         (y->kind == AST_SYMBOL_FUNCTION && !y->body))
-        return STV_DEFAULT;
+        return obj::STV_DEFAULT;
     return c->o->default_visibility;
 }
 
@@ -68,7 +68,7 @@ VPRIV bool codegen_symbol_needs_got(cc *c, uint32_t ref)
                 codegen_symbol_canonical(c, CODEGEN_REFERENCE_INDEX(ref));
             const attrs *a = codegen_symbol_attributes(c, s);
 
-            if (codegen_symbol_visibility(c, s) != STV_DEFAULT)
+            if (codegen_symbol_visibility(c, s) != obj::STV_DEFAULT)
                 return false;
             if (c->o->pic == 2)
                 return true;

@@ -874,7 +874,7 @@ struct codegen_object_size {
 struct codegen_commit_context {
     cc *compile_context;
     as_context *assembler;
-    ElfObj *object;
+    obj::ElfObj *object;
     uint32_t *symbol_cache, *string_cache,
         *label_cache; /* ref -> ElfSym (0: not yet) */
     uint32_t

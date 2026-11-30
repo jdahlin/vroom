@@ -381,10 +381,11 @@ codegen_assembler_error_report(cc *c, const char *fmt, ...)
 }
 
 /* the object's machine and format: x86-64 COFF for Windows (PLAN-win64.md WIN5), else ELF */
-static void codegen_object_target_set(cc *c, ElfObj *obj)
+static void codegen_object_target_set(cc *c, obj::ElfObj *obj)
 {
-    elf_set_machine(obj, CODEGEN_IS_X64(c) ? EM_X86_64 : EM_AARCH64);
-    obj_set_format(obj, CODEGEN_IS_WIN64(c) ? OBJ_COFF : OBJ_ELF);
+    obj::elf_set_machine(obj,
+                         CODEGEN_IS_X64(c) ? obj::EM_X86_64 : obj::EM_AARCH64);
+    obj::set_format(obj, CODEGEN_IS_WIN64(c) ? obj::OBJ_COFF : obj::OBJ_ELF);
 }
 
 /* the object backend: header text, chunks (items), tail text */
@@ -815,9 +816,9 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
                         codegen_symbol_name_append(c, &tail, entry);
                         vtext_char_append(&tail, '\n');
                     }
-                    if (visibility != STV_DEFAULT && !CODEGEN_IS_WIN64(c) &&
-                        !WASM(c)) {
-                        if (visibility == STV_HIDDEN)
+                    if (visibility != obj::STV_DEFAULT &&
+                        !CODEGEN_IS_WIN64(c) && !WASM(c)) {
+                        if (visibility == obj::STV_HIDDEN)
                             vtext_string_append(&tail, "\t.hidden\t");
                         else
                             vtext_string_append(&tail, "\t.protected\t");

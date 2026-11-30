@@ -194,8 +194,8 @@ VPRIV void codegen_symbol_header_append(codegen_context *e, tbuf *b, uint32_t s,
                               (uint8_t)__builtin_ctz(align ? align : 1),
                           .is_function = fn);
         if (global) {
-            sh->bind =
-                (y->flags & AST_SYMBOL_FLAG_WEAK) ? STB_WEAK : STB_GLOBAL;
+            sh->bind = (y->flags & AST_SYMBOL_FLAG_WEAK) ? obj::STB_WEAK
+                                                         : obj::STB_GLOBAL;
             sh->visibility =
                 static_cast<uint8_t>(codegen_symbol_visibility(c, s));
         }
@@ -209,9 +209,9 @@ VPRIV void codegen_symbol_header_append(codegen_context *e, tbuf *b, uint32_t s,
         vtext_char_append(b, '\n');
         int visibility = codegen_symbol_visibility(c, s);
 
-        if (visibility != STV_DEFAULT &&
+        if (visibility != obj::STV_DEFAULT &&
             !CODEGEN_IS_WIN64(c)) { /* (COFF has no symbol visibility) */
-            if (visibility == STV_HIDDEN)
+            if (visibility == obj::STV_HIDDEN)
                 vtext_string_append(b, "\t.hidden\t");
             else
                 vtext_string_append(b, "\t.protected\t");

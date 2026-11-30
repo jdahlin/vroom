@@ -137,14 +137,14 @@ VPRIV unsigned long long clock_nanoseconds(void)
  */
 
 _Thread_local as_context *assembler;
-_Thread_local ElfObj *object;
+_Thread_local obj::ElfObj *object;
 _Thread_local uint8_t *object_buffer;
 #define DRIVER_OBJECT_BUFFER_CAPACITY ((size_t)1 << 32)
 
 struct ObjectState;
 static struct ObjectState {
     as_context *assembler;
-    ElfObj *object;
+    obj::ElfObj *object;
     uint8_t *buffer;
     driver::ObjectState *next;
 } *object_state_free_list;
@@ -165,7 +165,7 @@ VPRIV void object_state_acquire(void)
     if (!s) {
         s = static_cast<driver::ObjectState *>(calloc(1, sizeof(*s)));
         s->assembler = as_new();
-        s->object = elf_new();
+        s->object = obj::elf_new();
         s->buffer = static_cast<uint8_t *>(
             vreserve(DRIVER_OBJECT_BUFFER_CAPACITY, MAP_NORESERVE,
                      "cannot map the object buffer"));
@@ -201,8 +201,8 @@ VPRIV int object_write(const char *cwd, const char *out, int outfd, int errfd,
 {
     unsigned long long t0 = driver::clock_nanoseconds();
     vperf v0 = vperformance_now();
-    size_t n =
-        macho ? macho_finish(driver::object) : elf_finish(driver::object);
+    size_t n = macho ? obj::macho_finish(driver::object)
+                     : obj::elf_finish(driver::object);
     int r;
 
     if (!n || driver::object->has_err) {
@@ -216,9 +216,9 @@ VPRIV int object_write(const char *cwd, const char *out, int outfd, int errfd,
         return 1;
     }
     if (macho)
-        macho_emit(driver::object, driver::object_buffer);
+        obj::macho_emit(driver::object, driver::object_buffer);
     else
-        elf_emit(driver::object, driver::object_buffer);
+        obj::elf_emit(driver::object, driver::object_buffer);
     r = driver::output_write(
         cwd, out, outfd, reinterpret_cast<const char *>(driver::object_buffer),
         n, errfd);

@@ -549,7 +549,7 @@ typedef struct PoolS {
 
 static uint32_t pool_entry(as_context *a, as_value v, uint32_t size)
 {
-    uint32_t sec = elf_frag(a->object, a->fragment_current)->sec;
+    uint32_t sec = obj::elf_frag(a->object, a->fragment_current)->sec;
     int plain = (v.add && !v.sub && !v.c) || (!v.add && !v.sub);
     if (plain)
         for (auto &literal_pool :
@@ -593,9 +593,9 @@ VPRIV int a64_as_pools_flush(as_context *a)
             Pool *q = &a->literal_pools[j];
             if (q->sec != sec)
                 continue;
-            elf_align(a->object, sec, q->size == 8 ? 3 : 2, 0, 0, 0);
-            elf_define(a->object, q->label, sec,
-                       elf_frag(a->object, sec)->size);
+            obj::elf_align(a->object, sec, q->size == 8 ? 3 : 2, 0, 0, 0);
+            obj::elf_define(a->object, q->label, sec,
+                            obj::elf_frag(a->object, sec)->size);
             as_value v = q->v;
             if (as_value_emit(a, static_cast<int>(q->size), &v))
                 return -1;
@@ -608,17 +608,17 @@ VPRIV int a64_as_pools_flush(as_context *a)
 /* .ltorg: the current section's literal pool, here */
 VPRIV int a64_as_pools_ltorg(as_context *a)
 {
-    uint32_t sec = elf_frag(a->object, a->fragment_current)->sec, k = 0;
+    uint32_t sec = obj::elf_frag(a->object, a->fragment_current)->sec, k = 0;
     for (uint32_t j = 0; j < a->literal_pool_count; j++) {
         Pool *q = &a->literal_pools[j];
         if (q->sec != sec) {
             a->literal_pools[k++] = *q;
             continue;
         }
-        elf_align(a->object, a->fragment_current, q->size == 8 ? 3 : 2, 0, 0,
-                  0);
-        elf_define(a->object, q->label, a->fragment_current,
-                   elf_frag(a->object, a->fragment_current)->size);
+        obj::elf_align(a->object, a->fragment_current, q->size == 8 ? 3 : 2, 0,
+                       0, 0);
+        obj::elf_define(a->object, q->label, a->fragment_current,
+                        obj::elf_frag(a->object, a->fragment_current)->size);
         as_value v = q->v;
         if (as_value_emit(a, static_cast<int>(q->size), &v))
             return -1;
@@ -895,16 +895,16 @@ enc:;
         w = 0, fx.type = 0;
     }
 put:;
-    ElfObj *o = a->object;
-    elf_code(o, a->fragment_current);
-    uint64_t off = elf_frag(o, a->fragment_current)->size;
-    uint8_t *q = elf_grow(o, a->fragment_current, 4);
+    obj::ElfObj *o = a->object;
+    obj::elf_code(o, a->fragment_current);
+    uint64_t off = obj::elf_frag(o, a->fragment_current)->size;
+    uint8_t *q = obj::elf_grow(o, a->fragment_current, 4);
     q[0] = static_cast<uint8_t>(w);
     q[1] = static_cast<uint8_t>(w >> 8);
     q[2] = static_cast<uint8_t>(w >> 16);
     q[3] = static_cast<uint8_t>(w >> 24);
     if (fx.type)
-        elf_fixup(o, a->fragment_current, off, q, fx.type, fx.v);
+        obj::elf_fixup(o, a->fragment_current, off, q, fx.type, fx.v);
     if (as_trace_level)
         printf("%08x %d\t%.*s\n", w, fx.type != 0, static_cast<int>(e - p0),
                p0);

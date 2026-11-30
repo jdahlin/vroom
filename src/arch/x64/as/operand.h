@@ -49,7 +49,7 @@ struct XOp {
     uint8_t mask, zero; /* EVEX destination writemask and zeroing */
     int8_t base, index; /* memory: -1 none; base 16: rip */
     uint8_t scale, seg, mod, addr32; /* seg: 0 none, 0x64 fs, 0x65 gs */
-    ElfVal v;                        /* immediate / displacement / target */
+    obj::ElfVal v;                   /* immediate / displacement / target */
     int hasv;
 };
 

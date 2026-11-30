@@ -29,16 +29,16 @@ static int x64_short_branch(as_context *a, const char *mn, as_value target)
         uint32_t fragment = a->fragment_current;
         size_t length = 2 + static_cast<size_t>(branch.address32);
 
-        elf_code(a->object, fragment);
-        uint64_t offset = elf_frag(a->object, fragment)->size;
-        uint8_t *p = elf_grow(a->object, fragment, length);
+        obj::elf_code(a->object, fragment);
+        uint64_t offset = obj::elf_frag(a->object, fragment)->size;
+        uint8_t *p = obj::elf_grow(a->object, fragment, length);
 
         p[0] = 0x67;
         p[branch.address32] = branch.opcode;
         p[length - 1] = 0;
         target.c -= 1;
-        elf_fixup(a->object, fragment, offset + length - 1, p + length - 1,
-                  R_X86_64_PC8, target);
+        obj::elf_fixup(a->object, fragment, offset + length - 1, p + length - 1,
+                       R_X86_64_PC8, target);
         return 0;
     }
     return X64_NEXT;
@@ -703,8 +703,8 @@ static bool x64_numeric_modrm(as_context *a, X64Op op, int size, const XOp *o)
     bool emit_rex = rex != 0x40 || byte_rex;
     size_t length = (width == 2) + emit_rex + escape + 2 + sib + disp_size;
     uint32_t frag = a->fragment_current;
-    elf_code(a->object, frag);
-    uint8_t *p = elf_grow(a->object, frag, length);
+    obj::elf_code(a->object, frag);
+    uint8_t *p = obj::elf_grow(a->object, frag, length);
     if (width == 2)
         *p++ = 0x66;
     if (emit_rex)
@@ -766,9 +766,9 @@ int as_x64_mov_immediate(as_context *a, int reg, int size, int64_t value)
     uint8_t rex = static_cast<uint8_t>(0x40 | ((sign_extend || imm64) ? 8 : 0) |
                                        (reg >> 3));
     uint32_t frag = a->fragment_current;
-    elf_code(a->object, frag);
+    obj::elf_code(a->object, frag);
     size_t length = (rex != 0x40) + 1 + sign_extend + (imm64 ? 8 : 4);
-    uint8_t *p = elf_grow(a->object, frag, length);
+    uint8_t *p = obj::elf_grow(a->object, frag, length);
     if (rex != 0x40)
         *p++ = rex;
     if (sign_extend) {
@@ -790,7 +790,7 @@ int as_x64_direct_branch(as_context *a, int condition, uint32_t symbol, int mod)
         as_dwarf_row_emit(a);
     a->x64_operand_size = 0;
     if (condition >= 0 && !a->variable_count &&
-        !(elf_symp(a->object, symbol)->flags & ESYM_ABS))
+        !(obj::elf_symp(a->object, symbol)->flags & obj::ESYM_ABS))
         return as_variable_item_label_branch_add(a, condition, symbol);
     return x64_branch(a, condition, as_symbol_value(a, symbol, 0), mod);
 }

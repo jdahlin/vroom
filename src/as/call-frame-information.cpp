@@ -58,7 +58,7 @@ static int as_cfi_register_parse(as_context *a, const char **pp, const char *e,
                                  uint32_t *r)
 {
     const char *p = as_whitespace_skip(*pp, e), *s = p;
-    if (a->object->machine == EM_X86_64 && p < e && *p == '%') {
+    if (a->object->machine == obj::EM_X86_64 && p < e && *p == '%') {
         int k;
         s = ++p;
         while (p < e &&
@@ -78,7 +78,7 @@ static int as_cfi_register_parse(as_context *a, const char **pp, const char *e,
         return as_error_report(a, "expected register");
     *pp = p;
     /* x86-64: a register's name may come without its % */
-    if (a->object->machine == EM_X86_64 &&
+    if (a->object->machine == obj::EM_X86_64 &&
         !as_char_is_digit(static_cast<unsigned char>(s[0]))) {
         int k = as_cfi_register_x64_parse(s, n);
 
@@ -199,7 +199,7 @@ VPRIV int as_directive_cfi(as_context *a, as_text w, const char *p,
         }
         f->start = as_label_temporary_define(a);
         f->first_instruction = a->cfi_instruction_count;
-        f->return_register = a->object->machine == EM_X86_64 ? 16 : 30;
+        f->return_register = a->object->machine == obj::EM_X86_64 ? 16 : 30;
         a->in_frame_description = 1;
         return 0;
     }
@@ -338,27 +338,29 @@ VPRIV int as_directive_cfi(as_context *a, as_text w, const char *p,
  * it is new; entries padded to 4 with DW_CFA_nop */
 VPRIV void as_cfi_frame_emit(as_context *a)
 {
-    ElfObj *o = a->object;
+    obj::ElfObj *o = a->object;
     if (a->in_frame_description) {
         as_error_report(a, "unfinished frame");
         return;
     }
     if (!a->frame_description_count || a->cfi_eh_frame_selected)
         return;
-    int x86 = o->machine == EM_X86_64, coff = o->format == OBJ_COFF;
+    int x86 = o->machine == obj::EM_X86_64, coff = o->format == obj::OBJ_COFF;
     /* COFF (MC for x86_64-w64-mingw32): a data alignment factor of -4 and absolute 8-byte FDE addresses */
     int daf = x86 && !coff ? -8 : -4;
     uint32_t sec =
-        coff ? coff_section(o, ".eh_frame", 9,
-                            COFF_SCN_INIT_DATA | COFF_SCN_READ, 0, 0)
-             : elf_section(
-                   o, ".eh_frame", 9,
-                   x86 ? 0x70000001u /* SHT_X86_64_UNWIND */ : SHT_PROGBITS,
-                   SHF_ALLOC, 0, 0);
+        coff
+            ? obj::coff_section(o, ".eh_frame", 9,
+                                obj::COFF_SCN_INIT_DATA | obj::COFF_SCN_READ, 0,
+                                0)
+            : obj::elf_section(
+                  o, ".eh_frame", 9,
+                  x86 ? 0x70000001u /* SHT_X86_64_UNWIND */ : obj::SHT_PROGBITS,
+                  obj::SHF_ALLOC, 0, 0);
     uint32_t fr = sec;
-    if (elf_sec(o, sec)->align < 3)
-        elf_sec(o, sec)->align = 3;
-    elf_data(o, fr);
+    if (obj::elf_sec(o, sec)->align < 3)
+        obj::elf_sec(o, sec)->align = 3;
+    obj::elf_data(o, fr);
     as_fragment_offsets_cache(o);
     struct {
         uint32_t key, off, personality;
@@ -528,15 +530,16 @@ VPRIV void as_cfi_frame_emit(as_context *a)
         for (uint32_t k = f->first_instruction;
              k < f->first_instruction + f->instruction_count; k++) {
             as_cfi_instruction *c = &a->cfi_instructions[k];
-            ElfSym *x = elf_symp(o, base), *y = elf_symp(o, c->label);
+            obj::ElfSym *x = obj::elf_symp(o, base),
+                        *y = obj::elf_symp(o, c->label);
             uint64_t d;
             if (x->frag == y->frag)
                 d = y->value - x->value;
-            else if (elf_frag(o, x->frag)->sec ==
-                     elf_frag(o, y->frag)
+            else if (obj::elf_frag(o, x->frag)->sec ==
+                     obj::elf_frag(o, y->frag)
                          ->sec) /* split by .prefalign/alignment */
-                d = elf_frag(o, y->frag)->base + y->value -
-                    elf_frag(o, x->frag)->base - x->value;
+                d = obj::elf_frag(o, y->frag)->base + y->value -
+                    obj::elf_frag(o, x->frag)->base - x->value;
             else {
                 as_error_report(a, "CFI across sections is not supported");
                 return;
@@ -649,17 +652,18 @@ VPRIV void as_cfi_frame_emit(as_context *a)
         memcpy(b.p + st, &len, 4);
         pcbs[i] = pcb;
     }
-    uint64_t at = elf_frag(o, fr)->size;
-    uint8_t *q = elf_grow(o, fr, b.n);
+    uint64_t at = obj::elf_frag(o, fr)->size;
+    uint8_t *q = obj::elf_grow(o, fr, b.n);
     memcpy(q, b.p, b.n);
     if (coff) {
         for (auto entry : vspan(ord, a->frame_description_count)) {
             uint32_t i = entry;
             as_frame_description *f = &a->frame_descriptions[i];
-            elf_fixup(o, fr, at + pcbs[i], q + pcbs[i], R_X86_64_64,
-                      VCC_LITERAL(as_value, f->start, 0, 0));
-            elf_fixup(o, fr, at + pcbs[i] + 8, q + pcbs[i] + 8, R_X86_64_64,
-                      VCC_LITERAL(as_value, f->end, f->start, 0));
+            obj::elf_fixup(o, fr, at + pcbs[i], q + pcbs[i], R_X86_64_64,
+                           VCC_LITERAL(as_value, f->start, 0, 0));
+            obj::elf_fixup(o, fr, at + pcbs[i] + 8, q + pcbs[i] + 8,
+                           R_X86_64_64,
+                           VCC_LITERAL(as_value, f->end, f->start, 0));
         }
         return;
     }
@@ -698,7 +702,7 @@ VPRIV void as_cfi_frame_emit(as_context *a)
             fix[k] = t;
         }
         for (const auto &entry : vspan(fix, n))
-            elf_fixup(o, fr, at + entry.off, q + entry.off, entry.type,
-                      entry.v);
+            obj::elf_fixup(o, fr, at + entry.off, q + entry.off, entry.type,
+                           entry.v);
     }
 }

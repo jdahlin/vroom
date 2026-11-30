@@ -127,23 +127,23 @@ static int as_coff_section_flags(as_context *a, const char *s, const char *e,
         f = INIT;
     uint32_t c = 0;
     if (f & CODE)
-        c |= COFF_SCN_CODE | COFF_SCN_EXECUTE;
+        c |= obj::COFF_SCN_CODE | obj::COFF_SCN_EXECUTE;
     if (f & INIT)
-        c |= COFF_SCN_INIT_DATA;
+        c |= obj::COFF_SCN_INIT_DATA;
     if ((f & ALLOC) && !(f & LOAD))
-        c |= COFF_SCN_UNINIT_DATA;
+        c |= obj::COFF_SCN_UNINIT_DATA;
     if (f & NOLOAD)
-        c |= COFF_SCN_LNK_REMOVE;
+        c |= obj::COFF_SCN_LNK_REMOVE;
     if (f & DISCARD)
-        c |= COFF_SCN_DISCARDABLE;
+        c |= obj::COFF_SCN_DISCARDABLE;
     if (!(f & NOREAD))
-        c |= COFF_SCN_READ;
+        c |= obj::COFF_SCN_READ;
     if (!(f & NOWRITE))
-        c |= COFF_SCN_WRITE;
+        c |= obj::COFF_SCN_WRITE;
     if (f & SHARED)
-        c |= COFF_SCN_SHARED;
+        c |= obj::COFF_SCN_SHARED;
     if (f & INFO)
-        c |= COFF_SCN_LNK_INFO;
+        c |= obj::COFF_SCN_LNK_INFO;
     *out = c;
     return 0;
 }
@@ -171,7 +171,8 @@ static int as_coff_section(as_context *a, const char *p, const char *e,
         return as_error_report(a, "expected identifier in directive");
     if (as_name_parse(a, &p, e, &name))
         return -1;
-    uint32_t chars = COFF_SCN_INIT_DATA | COFF_SCN_READ | COFF_SCN_WRITE,
+    uint32_t chars = obj::COFF_SCN_INIT_DATA | obj::COFF_SCN_READ |
+                     obj::COFF_SCN_WRITE,
              comdat = 0;
     int selection = 0;
     int64_t unique_id = -1;
@@ -188,7 +189,7 @@ static int as_coff_section(as_context *a, const char *p, const char *e,
         if (as_coff_section_flags(a, s, p, &chars))
             return -1;
         if (name.length >= 6 && !memcmp(name.text, ".debug", 6))
-            chars |= COFF_SCN_DISCARDABLE; /* (MC: implicitly) */
+            chars |= obj::COFF_SCN_DISCARDABLE; /* (MC: implicitly) */
         p = as_whitespace_skip(p + 1, e);
     }
     if (p < e && *p == ',') {
@@ -204,7 +205,7 @@ static int as_coff_section(as_context *a, const char *p, const char *e,
         if (!selection)
             return as_error_report(a, "unrecognized COMDAT type '%.*s'",
                                    static_cast<int>(t.length), t.text);
-        chars |= COFF_SCN_LNK_COMDAT;
+        chars |= obj::COFF_SCN_LNK_COMDAT;
         p = as_whitespace_skip(p + t.length, e);
         if (p >= e || *p != ',')
             return as_error_report(a, "expected comma in directive");
@@ -239,20 +240,20 @@ static int as_coff_section(as_context *a, const char *p, const char *e,
         a->section_stack_count++;
     }
     uint32_t s = unique_id >= 0
-                     ? coff_section_unique(a->object, name.text, name.length,
-                                           chars, comdat, selection,
-                                           static_cast<uint32_t>(unique_id))
-                     : coff_section(a->object, name.text, name.length, chars,
-                                    comdat, selection);
+                     ? obj::coff_section_unique(
+                           a->object, name.text, name.length, chars, comdat,
+                           selection, static_cast<uint32_t>(unique_id))
+                     : obj::coff_section(a->object, name.text, name.length,
+                                         chars, comdat, selection);
     if (comdat)
-        elf_reg(a->object, comdat);
+        obj::elf_reg(a->object, comdat);
     as_fragment_switch(a, s);
     return 0;
 }
 
 static int as_coff_linkonce(as_context *a, const char *p, const char *e)
 {
-    int selection = COFF_SELECT_ANY;
+    int selection = obj::COFF_SELECT_ANY;
     p = as_whitespace_skip(p, e);
     if (p < e && as_char_is_identifier_start(static_cast<unsigned char>(*p))) {
         as_text t = as_coff_word(p, e);
@@ -262,17 +263,17 @@ static int as_coff_linkonce(as_context *a, const char *p, const char *e)
                                    static_cast<int>(t.length), t.text);
         p += t.length;
     }
-    ElfSec *se =
-        elf_sec(a->object, elf_frag(a->object, a->fragment_current)->sec);
-    if (selection == COFF_SELECT_ASSOCIATIVE)
+    obj::ElfSec *se = obj::elf_sec(
+        a->object, obj::elf_frag(a->object, a->fragment_current)->sec);
+    if (selection == obj::COFF_SELECT_ASSOCIATIVE)
         return as_error_report(
             a, "cannot make section associative with .linkonce");
-    if (se->flags & COFF_SCN_LNK_COMDAT)
+    if (se->flags & obj::COFF_SCN_LNK_COMDAT)
         return as_error_report(a, "section '%s' is already linkonce", se->name);
     if (as_coff_end_check(a, p, e))
         return -1;
     se->comdat = static_cast<uint8_t>(selection);
-    se->flags |= COFF_SCN_LNK_COMDAT;
+    se->flags |= obj::COFF_SCN_LNK_COMDAT;
     return 0;
 }
 
@@ -281,7 +282,7 @@ static int as_coff_linkonce(as_context *a, const char *p, const char *e)
 static int as_coff_symbol_definition(as_context *a, char what, const char *p,
                                      const char *e)
 {
-    ElfObj *o = a->object;
+    obj::ElfObj *o = a->object;
     if (what == 'd') {
         as_text n;
         if (as_coff_identifier(a, &p, e, &n))
@@ -314,8 +315,8 @@ static int as_coff_symbol_definition(as_context *a, char what, const char *p,
         if (v & ~static_cast<int64_t>(0xff))
             return as_error_report(a, "storage class value '%lld' out of range",
                                    static_cast<long long>(v));
-        elf_reg(o, y);
-        elf_symp(o, y)->coff_class = static_cast<uint8_t>(v);
+        obj::elf_reg(o, y);
+        obj::elf_symp(o, y)->coff_class = static_cast<uint8_t>(v);
         return 0;
     }
     if (!y)
@@ -324,8 +325,8 @@ static int as_coff_symbol_definition(as_context *a, char what, const char *p,
     if (v & ~static_cast<int64_t>(0xffff))
         return as_error_report(a, "type value '%lld' out of range",
                                static_cast<long long>(v));
-    elf_reg(o, y);
-    elf_symp(o, y)->coff_type = static_cast<uint16_t>(v);
+    obj::elf_reg(o, y);
+    obj::elf_symp(o, y)->coff_type = static_cast<uint16_t>(v);
     return 0;
 }
 
@@ -351,7 +352,7 @@ static int as_coff_symbol_reference(as_context *a, const char *p, const char *e,
     if (as_coff_end_check(a, p, e))
         return -1;
     as_value v = {as_symbol_intern(a, n.text, n.length), 0, off};
-    elf_reg(a->object, v.add);
+    obj::elf_reg(a->object, v.add);
     return as_value_emit_relocation(a, size, &v, type);
 }
 
@@ -373,7 +374,7 @@ static int as_coff_rva(as_context *a, const char *p, const char *e)
                        "-2147483648 or greater than 2147483647");
         }
         as_value v = {as_symbol_intern(a, n.text, n.length), 0, off};
-        elf_reg(a->object, v.add);
+        obj::elf_reg(a->object, v.add);
         if (as_value_emit_relocation(a, 4, &v, R_VCC_COFF_IMGREL32))
             return -1;
         p = as_whitespace_skip(p, e);
@@ -394,9 +395,9 @@ static int as_coff_weak(as_context *a, const char *p, const char *e,
         if (as_name_parse(a, &p, e, &n))
             return -1;
         uint32_t y = as_symbol_intern(a, n.text, n.length);
-        elf_reg(a->object, y);
-        elf_bind(a->object, y, STB_WEAK);
-        elf_symp(a->object, y)->coff_weak =
+        obj::elf_reg(a->object, y);
+        obj::elf_bind(a->object, y, obj::STB_WEAK);
+        obj::elf_symp(a->object, y)->coff_weak =
             static_cast<uint8_t>(characteristics);
         p = as_whitespace_skip(p, e);
         if (p >= e)
@@ -472,7 +473,7 @@ static int as_coff_seh_result(as_context *a, const char *message)
 /* d: the directive after ".seh_" */
 static int as_coff_seh(as_context *a, as_text d, const char *p, const char *e)
 {
-    ElfObj *o = a->object;
+    obj::ElfObj *o = a->object;
     const char *bad;
 #define SEH_IS(x) (d.length == sizeof(x) - 1 && !memcmp(d.text, x, d.length))
     if (SEH_IS("proc")) {
@@ -482,11 +483,11 @@ static int as_coff_seh(as_context *a, as_text d, const char *p, const char *e)
         if (as_coff_end_check(a, p, e))
             return -1;
         uint32_t y = as_symbol_intern(a, n.text, n.length);
-        if (coff_seh_open(o))
+        if (obj::coff_seh_open(o))
             return as_error_report(
                 a, "Starting a function before ending the previous one!");
         return as_coff_seh_result(
-            a, coff_seh_proc(o, y, as_label_temporary_define(a)));
+            a, obj::coff_seh_proc(o, y, as_label_temporary_define(a)));
     }
     if (SEH_IS("handler")) {
         as_text n;
@@ -516,8 +517,8 @@ static int as_coff_seh(as_context *a, as_text d, const char *p, const char *e)
         if (as_coff_end_check(a, p, e))
             return -1;
         return as_coff_seh_result(
-            a, coff_seh_handler(o, as_symbol_intern(a, n.text, n.length),
-                                unwind, except));
+            a, obj::coff_seh_handler(o, as_symbol_intern(a, n.text, n.length),
+                                     unwind, except));
     }
     if ((SEH_IS("endproc") || SEH_IS("endprologue") || SEH_IS("handlerdata") ||
          SEH_IS("startepilogue") || SEH_IS("endepilogue") ||
@@ -525,29 +526,29 @@ static int as_coff_seh(as_context *a, as_text d, const char *p, const char *e)
          SEH_IS("splitchained")) &&
         as_coff_end_check(a, p, e))
         return -1;
-    if ((bad = coff_seh_check(o)))
+    if ((bad = obj::coff_seh_check(o)))
         return as_error_report(a, "%s", bad);
     if (SEH_IS("endproc")) {
         uint32_t s;
-        if ((bad = coff_seh_end(o, as_label_temporary_define(a), &s)))
+        if ((bad = obj::coff_seh_end(o, as_label_temporary_define(a), &s)))
             return as_error_report(a, "%s", bad);
         as_fragment_switch(a, s);
         return 0;
     }
     if (SEH_IS("handlerdata")) {
         uint32_t s;
-        if ((bad = coff_seh_handler_data(o, &s)))
+        if ((bad = obj::coff_seh_handler_data(o, &s)))
             return as_error_report(a, "%s", bad);
         as_fragment_switch(a, s);
         return 0;
     }
     if (SEH_IS("endprologue"))
         return as_coff_seh_result(
-            a, coff_seh_end_prologue(o, as_label_temporary_define(a)));
+            a, obj::coff_seh_end_prologue(o, as_label_temporary_define(a)));
     if (SEH_IS("startepilogue") || SEH_IS("endepilogue"))
         return as_coff_seh_result(
-            a, coff_seh_epilogue(o, SEH_IS("startepilogue"),
-                                 as_label_temporary_define(a)));
+            a, obj::coff_seh_epilogue(o, SEH_IS("startepilogue"),
+                                      as_label_temporary_define(a)));
     if (SEH_IS("endfunclet") || SEH_IS("unwindv2start"))
         return 0; /* (nothing in version 1 for x86-64) */
     if (SEH_IS("unwindversion")) {
@@ -572,8 +573,9 @@ static int as_coff_seh(as_context *a, as_text d, const char *p, const char *e)
             as_coff_end_check(a, p, e))
             return -1;
         return as_coff_seh_result(
-            a, coff_seh_alloc(o, as_label_temporary_define(a),
-                              static_cast<uint64_t>(static_cast<uint32_t>(v))));
+            a, obj::coff_seh_alloc(
+                   o, as_label_temporary_define(a),
+                   static_cast<uint64_t>(static_cast<uint32_t>(v))));
     }
     if (SEH_IS("pushframe")) {
         int code = 0;
@@ -588,7 +590,7 @@ static int as_coff_seh(as_context *a, as_text d, const char *p, const char *e)
         if (as_coff_end_check(a, p, e))
             return -1;
         return as_coff_seh_result(
-            a, coff_seh_push_frame(o, as_label_temporary_define(a), code));
+            a, obj::coff_seh_push_frame(o, as_label_temporary_define(a), code));
     }
     int xmm = SEH_IS("savexmm");
     if (SEH_IS("pushreg") || SEH_IS("setframe") || SEH_IS("savereg") || xmm) {
@@ -615,19 +617,19 @@ static int as_coff_seh(as_context *a, as_text d, const char *p, const char *e)
                 static_cast<int>(d.length), d.text);
         uint32_t label = as_label_temporary_define(a);
         if (SEH_IS("pushreg"))
-            return as_coff_seh_result(a, coff_seh_push_reg(o, label, reg));
+            return as_coff_seh_result(a, obj::coff_seh_push_reg(o, label, reg));
         if (SEH_IS("setframe"))
             return as_coff_seh_result(
-                a, coff_seh_set_frame(
+                a, obj::coff_seh_set_frame(
                        o, label, reg,
                        static_cast<uint64_t>(static_cast<uint32_t>(off))));
         if (SEH_IS("savereg"))
             return as_coff_seh_result(
-                a, coff_seh_save_reg(
+                a, obj::coff_seh_save_reg(
                        o, label, reg,
                        static_cast<uint64_t>(static_cast<uint32_t>(off))));
         return as_coff_seh_result(
-            a, coff_seh_save_xmm(
+            a, obj::coff_seh_save_xmm(
                    o, label, reg,
                    static_cast<uint64_t>(static_cast<uint32_t>(off))));
     }
@@ -715,7 +717,7 @@ VPRIV int as_directive_coff(as_context *a, as_text w, const char *p,
                 *rc = -1;
                 return 1;
             }
-            coff_file_name(a->object, buf, static_cast<uint32_t>(k));
+            obj::coff_file_name(a->object, buf, static_cast<uint32_t>(k));
             *rc = 0;
             return 1;
         }
