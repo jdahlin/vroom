@@ -3170,6 +3170,9 @@ class semantic_analysis
         /* the scope the name was found bound in: a using-declaration's,
            not the scope of the entity it names */
         entity_index found_in = 0;
+        /* [class.access.base]/5: the class whose scope's lookup found
+           it (its naming class), 0 for a namespace or block scope */
+        entity_index naming_class = 0;
         /* a declaration analysis did not follow has the name (hold_names),
            or the declarations found are functions of more than one
            namespace (an overload set): nothing is concluded */
@@ -6127,6 +6130,16 @@ class semantic_analysis
        here */
     bool accessible(entity_index member, entity_index object_class = 0) const;
     bool accessible_here(entity_index member, entity_index object_class) const;
+    /* [class.access.base]/5: a member of class declared with access
+       access (0 public, 1 protected, 2 private) named in class naming */
+    bool accessible_named_in(entity_index naming, entity_index declared,
+                             uint8_t access) const;
+    uint8_t access_as_member_of(entity_index naming, entity_index declared,
+                                uint8_t access) const;
+    bool accessible_at_here(entity_index naming, uint8_t access) const;
+    entity_index qualified_naming_class(SyntaxRef n);
+    analysis_result base_member_type_access(token_index t, entity_index e,
+                                            const lookup_result &found);
     /* [temp.spec]/6: set while the names of the declaration of an explicit
        instantiation or explicit specialization are analysed (accessible()
        ignores access then); the parts the paragraph checks clear it:

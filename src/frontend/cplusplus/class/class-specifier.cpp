@@ -1868,6 +1868,116 @@ bool semantic_analysis::accessible_here(entity_index member,
 }
 
 /*
+ * [class.access.base]/5: "A member m is accessible at the point R when
+ * named in class N if (5.1) m as a member of N is public, or (5.2) m as a
+ * member of N is private, and R occurs in a member or friend of class N,
+ * or (5.3) m as a member of N is protected, and R occurs in a member or
+ * friend of class N, or in a member of a class P derived from N, where m
+ * as a member of P is public, private, or protected, or (5.4) there exists
+ * a base class B of N that is accessible at R, and m is accessible at R
+ * when named in class B."  m is a member of class declared with access
+ * access; [class.access.base]/4: B is accessible at R when an invented
+ * public member of B, as a member of N, would be.
+ */
+bool semantic_analysis::accessible_named_in(entity_index naming,
+                                            entity_index declared,
+                                            uint8_t access) const
+{
+    /* [temp.spec]/6 and [impl.clang] the classes clang does not check, as
+       accessible_here */
+    if (explicit_declaration_names && !function_state.active)
+        return true;
+    const entity &k = entity_table[declared];
+    if (k.access_unchecked ||
+        (k.instantiation &&
+         entity_table[specialized_template(declared)].access_unchecked))
+        return true;
+    if (accessible_at_here(naming,
+                           access_as_member_of(naming, declared, access)))
+        return true;
+    if (naming == declared)
+        return false;
+    const entity &n = entity_table[naming];
+    for (uint32_t i = 0; i < n.details().base_count; i++) {
+        const entity &b = entity_table[class_bases[n.details().first_base + i]];
+        entity_index of = type_table[b.type.unqualified()].entity;
+        bool ambiguous = false;
+        if (of != declared && !base_step(of, declared, ambiguous))
+            continue;
+        if (accessible_at_here(naming, b.access) &&
+            accessible_named_in(of, declared, access))
+            return true;
+    }
+    return false;
+}
+
+/* [class.access.base]/1: the access of a member of class declared (access
+   access there) as a member of its derived class naming, by the most
+   accessible path ([class.paths]/1); 3 when it is inaccessible as one
+   ("private members of the base class remain inaccessible") */
+uint8_t semantic_analysis::access_as_member_of(entity_index naming,
+                                               entity_index declared,
+                                               uint8_t access) const
+{
+    if (naming == declared)
+        return access;
+    uint8_t best = 3;
+    const entity &n = entity_table[naming];
+    for (uint32_t i = 0; i < n.details().base_count; i++) {
+        const entity &b = entity_table[class_bases[n.details().first_base + i]];
+        entity_index of = type_table[b.type.unqualified()].entity;
+        bool ambiguous = false;
+        if (of != declared && !base_step(of, declared, ambiguous))
+            continue;
+        uint8_t inner = access_as_member_of(of, declared, access);
+        /* "If a class is declared to be a base class for another class
+           using the public access specifier, the public members of the
+           base class are accessible as public members of the derived class
+           and protected members of the base class are accessible as
+           protected members of the derived class"; protected: "as
+           protected members"; private: "as private members" */
+        uint8_t through = 3;
+        if (inner < 2)
+            through = inner;
+        if (inner < 2 && b.access > inner)
+            through = b.access;
+        if (through < best)
+            best = through;
+    }
+    return best;
+}
+
+/* [class.access.base]/5.1-5.3: whether a member with access access as a
+   member of class naming (3: inaccessible) can be named here */
+bool semantic_analysis::accessible_at_here(entity_index naming,
+                                           uint8_t access) const
+{
+    if (access == 0)
+        return true;
+    if (access > 2)
+        return false;
+    if (in_friend_of(naming))
+        return true;
+    entity_index starts[4] = {0, defining_class, 0, access_class};
+    if (function_state.active)
+        starts[0] = function_state.function;
+    if (!is_namespace(current_scope))
+        starts[2] = current_scope;
+    for (entity_index start : starts)
+        for (entity_index here = start; !is_namespace(here);
+             here = entity_table[here].enclosing) {
+            if (entity_table[here].kind != entity_kind::class_type)
+                continue;
+            if (here == naming)
+                return true;
+            bool ambiguous = false;
+            if (access == 1 && base_step(here, naming, ambiguous))
+                return true;
+        }
+    return false;
+}
+
+/*
  * [temp.inst]/3: "the implicit instantiation of a class template
  * specialization causes the implicit instantiation of the declarations, but
  * not of the definitions ... of ... member classes", so a member class that

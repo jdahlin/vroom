@@ -511,6 +511,8 @@ semantic_analysis::lookup_unqualified(uint32_t name, lookup_filter filter) const
                     in = e;
                 if (entity_table.find(in, name) == e)
                     e = declared_in(in, name, filter);
+                if (e && !r.entity)
+                    r.naming_class = s;
                 if (e)
                     found_also(r, e, in);
             }

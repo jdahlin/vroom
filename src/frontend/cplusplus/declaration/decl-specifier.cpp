@@ -1614,6 +1614,12 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                     "ill-formed",
                     "namespace.udir");
             entity_index e = found.entity;
+            /* [class.access.base]/5: a member of a base class found in
+               the scope of class N (an injected-class-name, [class.pre]/2,
+               a public member of its class) is named in N */
+            if (e && found.naming_class) {
+                VTRY(r, base_member_type_access(t, e, found));
+            }
             if (e && (entity_table[e].kind == entity_kind::class_type ||
                       entity_table[e].kind == entity_kind::enumeration ||
                       entity_table[e].kind == entity_kind::typedef_name))
@@ -2316,6 +2322,36 @@ analysis_result semantic_analysis::named_member_type(
     if (entity_table[e].kind == entity_kind::typedef_name)
         cv = entity_table[e].type.cv();
     return analysis_result::well_formed;
+}
+
+/*
+ * [class.access.base]/5: the type e that unqualified lookup found in the
+ * scope of class N (found.naming_class), as a member of one of N's bases:
+ * a member type of that base, or the base's injected-class-name
+ * ([class.pre]/2), a public member of the base itself, is named in N.
+ */
+analysis_result
+semantic_analysis::base_member_type_access(token_index t, entity_index e,
+                                           const lookup_result &found)
+{
+    entity_index naming = found.naming_class;
+    entity_index declared = found.found_in;
+    uint8_t access = entity_table[e].access;
+    bool ambiguous = false;
+    if (entity_table[e].kind == entity_kind::class_type &&
+        (e == naming || base_step(naming, e, ambiguous))) {
+        declared = e;
+        access = 0;
+    }
+    if (declared == naming ||
+        entity_table[declared].kind != entity_kind::class_type ||
+        accessible_named_in(naming, declared, access))
+        return analysis_result::well_formed;
+    return ill_formed_at_token(t,
+                               "a member of a base class named in a derived "
+                               "class is accessible only where it is "
+                               "accessible as a member of that class",
+                               "class.access.base");
 }
 
 /*

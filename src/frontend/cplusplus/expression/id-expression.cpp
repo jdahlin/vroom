@@ -1349,6 +1349,24 @@ entity_index semantic_analysis::using_naming_class(token_index t) const
     return 0;
 }
 
+/* [class.access.base]/5: the naming class of the qualified-id n, the class
+   its nested-name-specifier nominates (0: none, or a dependent one) */
+entity_index semantic_analysis::qualified_naming_class(SyntaxRef n)
+{
+    entity_index naming = 0;
+    if (!n.is(syntax_kind::qualified_id) || !n.size() ||
+        !n[0].is(syntax_kind::nested_name_specifier))
+        return naming;
+    size_t uses_before = name_uses.size();
+    nominated_scope q;
+    if (nested_name_specifier(n[0], q, false) == analysis_result::well_formed &&
+        !q.dependent && q.entity &&
+        entity_table[q.entity].kind == entity_kind::class_type)
+        naming = q.entity;
+    name_uses.resize(uses_before);
+    return naming;
+}
+
 /* the member e of a class a qualified-id names (at its token t): a pointer
    to member's operand, (*this)'s member, or the static member itself */
 analysis_result semantic_analysis::class_member_value(SyntaxRef n,
@@ -1363,21 +1381,8 @@ analysis_result semantic_analysis::class_member_value(SyntaxRef n,
     if (contains_placeholder(x.type)) {
         VTRY(r, undeduced_use(t, e));
     }
-    if (x.nonstatic_member && n == member_pointer_operand) {
-        entity_index naming = 0;
-        if (n.is(syntax_kind::qualified_id) && n.size() &&
-            n[0].is(syntax_kind::nested_name_specifier)) {
-            size_t uses_before = name_uses.size();
-            nominated_scope q;
-            if (nested_name_specifier(n[0], q, false) ==
-                    analysis_result::well_formed &&
-                !q.dependent && q.entity &&
-                entity_table[q.entity].kind == entity_kind::class_type)
-                naming = q.entity;
-            name_uses.resize(uses_before);
-        }
-        return member_pointer_constant(t, e, m, naming);
-    }
+    if (x.nonstatic_member && n == member_pointer_operand)
+        return member_pointer_constant(t, e, m, qualified_naming_class(n));
     if (x.nonstatic_member)
         return implicit_member_access(t, e, m);
     /* [impl.clang]: -fms-compatibility takes a dependent type name without
@@ -1402,6 +1407,22 @@ analysis_result semantic_analysis::class_member_value(SyntaxRef n,
                                    "be used only by members and friends of "
                                    "the class in which it is declared",
                                    "class.access");
+    /* [class.access.base]/5.3: a protected member named in class N is
+       accessible "in a member or friend of class N, or in a member of a
+       class P derived from N": not in a friend of P, unless P is the class
+       the nested-name-specifier names (/5.4) */
+    entity_index naming = 0;
+    if (x.access == 1 && !using_naming_class(t) && !overload_set_called(t, e) &&
+        x.enclosing &&
+        entity_table[x.enclosing].kind == entity_kind::class_type)
+        naming = qualified_naming_class(n);
+    if (naming && !accessible_named_in(naming, x.enclosing, x.access))
+        return ill_formed_at_token(t,
+                                   "a protected member named in a class is "
+                                   "accessible only in a member or friend of "
+                                   "that class or in a member of a class "
+                                   "derived from it",
+                                   "class.access.base");
     /* [basic.def.odr]/5: a reference usable in constant expressions is not
        odr-used: the name designates the entity it is bound to */
     if (x.details().constant_referent && !forced_odr_use)
