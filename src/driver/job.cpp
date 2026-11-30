@@ -22,14 +22,17 @@
 #include "frontend/cplusplus/compile.h"
 #include "frontend/pp/dircache.h"
 
+namespace driver
+{
+
 /* -g's compilation directory: the client's (vccd) or the process' (into buf) */
-static const char *driver_debug_directory(const driver_environment *env,
-                                          char *buf, size_t size)
+static const char *debug_directory(const driver::Environment *env, char *buf,
+                                   size_t size)
 {
     return env->cwd ? env->cwd : getcwd(buf, size);
 }
 
-static double driver_clock_seconds(void)
+static double clock_seconds(void)
 {
     timespec ts;
 
@@ -38,8 +41,8 @@ static double driver_clock_seconds(void)
 }
 
 /* a variable of the job's environment: the client's under vccd */
-VPRIV const char *driver_environment_get(const driver_environment *env,
-                                         const char *name)
+VPRIV const char *environment_get(const driver::Environment *env,
+                                  const char *name)
 {
     size_t l = strlen(name);
 
@@ -52,18 +55,17 @@ VPRIV const char *driver_environment_get(const driver_environment *env,
 }
 
 /* a .s file (or -x assembler): straight to the assembler, as clang */
-static void driver_source_assemble(driver_job *job,
-                                   const driver_environment *env)
+static void source_assemble(driver::Job *job, const driver::Environment *env)
 {
     /* a .s file (or -x assembler): straight to the assembler, as clang */
     char path[4096];
     const char *msg;
 
-    driver_object_state_acquire();
+    driver::object_state_acquire();
     if (!job->output_file)
         job->output_file =
-            driver_object_name(job->main_file, job->object_name_buffer,
-                               sizeof(job->object_name_buffer));
+            driver::object_name(job->main_file, job->object_name_buffer,
+                                sizeof(job->object_name_buffer));
     snprintf(path, sizeof(path), "%s%s%s",
              job->main_file[0] == '/' || !env->cwd ? "" : env->cwd,
              job->main_file[0] == '/' || !env->cwd ? "" : "/", job->main_file);
@@ -87,15 +89,15 @@ static void driver_source_assemble(driver_job *job,
         job->status = 1;
         return;
     }
-    as_include_directory_set(driver_assembler, env->cwd);
-    as_dwarf_version_set(driver_assembler, job->dwarf_version);
+    as_include_directory_set(driver::assembler, env->cwd);
+    as_dwarf_version_set(driver::assembler, job->dwarf_version);
     char cwd[4096];
 
     as_debug_directory_set(
-        driver_assembler,
-        job->debug ? driver_debug_directory(env, cwd, sizeof cwd) : nullptr);
-    elf_set_machine(driver_object, job->target_x64 ? EM_X86_64 : EM_AARCH64);
-    obj_set_format(driver_object, job->target_win64 ? OBJ_COFF : OBJ_ELF);
+        driver::assembler,
+        job->debug ? driver::debug_directory(env, cwd, sizeof cwd) : nullptr);
+    elf_set_machine(driver::object, job->target_x64 ? EM_X86_64 : EM_AARCH64);
+    obj_set_format(driver::object, job->target_win64 ? OBJ_COFF : OBJ_ELF);
     size_t tn = static_cast<size_t>(got);
 
     if (job->darwin) {
@@ -105,18 +107,19 @@ static void driver_source_assemble(driver_job *job,
         free(t);
         t = d;
     }
-    if (as_run(driver_assembler, driver_object, t, tn, job->main_file, &msg)) {
+    if (as_run(driver::assembler, driver::object, t, tn, job->main_file,
+               &msg)) {
         dprintf(job->errfd, "vcc: error: %s\n", msg);
         job->status = 1;
     } else
-        job->status = driver_object_write(env->cwd, job->output_file,
-                                          env->outfd, job->errfd, job->darwin);
+        job->status = driver::object_write(env->cwd, job->output_file,
+                                           env->outfd, job->errfd, job->darwin);
     return;
 }
 
 /* the first half of pp_opts: the directories' lists, the language switches, the epoch */
-static void driver_job_pp_options_prepare(driver_job *job,
-                                          const driver_environment *env)
+static void job_pp_options_prepare(driver::Job *job,
+                                   const driver::Environment *env)
 {
     job->pp_options.c23 = job->standard == 23;
     job->pp_options.c89 = job->standard == 89 && job->strict_standard;
@@ -135,7 +138,7 @@ static void driver_job_pp_options_prepare(driver_job *job,
             : job->strict_standard &&
                   job->standard != 23; /* clang: strict modes before C23 */
     {
-        const char *ep = driver_environment_get(env, "SOURCE_DATE_EPOCH");
+        const char *ep = driver::environment_get(env, "SOURCE_DATE_EPOCH");
         char *end;
 
         if (ep && *ep) {
@@ -146,9 +149,9 @@ static void driver_job_pp_options_prepare(driver_job *job,
 }
 
 /* the second half: what follows the predefine text (markers, the main file, diagnostics, -fmacro-prefix-map) */
-static void driver_job_pp_options_finish(driver_job *job,
-                                         const driver_environment *env,
-                                         int argc, char **argv)
+static void job_pp_options_finish(driver::Job *job,
+                                  const driver::Environment *env, int argc,
+                                  char **argv)
 {
     job->pp_options.markers = job->no_line_markers || job->compare_file ||
                                       !job->pp_options.fatal_continue ||
@@ -159,19 +162,19 @@ static void driver_job_pp_options_finish(driver_job *job,
     job->pp_options.predef_cmdl = static_cast<unsigned>(job->predefines.length);
     if (job->target_win64 &&
         job->unicode) /* clang's driver: -municode is -DUNICODE, before the user's -D */
-        driver_buffer_append_string(&job->predefines, "#define UNICODE 1\n");
+        driver::buffer_append_string(&job->predefines, "#define UNICODE 1\n");
     if (job->command_line_defines.length)
-        driver_buffer_append(&job->predefines, job->command_line_defines.data,
-                             job->command_line_defines.length);
+        driver::buffer_append(&job->predefines, job->command_line_defines.data,
+                              job->command_line_defines.length);
     job->pp_options.predef_incl = static_cast<unsigned>(job->predefines.length);
     if (job->include_macros_text.length)
-        driver_buffer_append(&job->predefines, job->include_macros_text.data,
-                             job->include_macros_text.length);
+        driver::buffer_append(&job->predefines, job->include_macros_text.data,
+                              job->include_macros_text.length);
     if (job->include_text.length)
-        driver_buffer_append(&job->predefines, job->include_text.data,
-                             job->include_text.length);
+        driver::buffer_append(&job->predefines, job->include_text.data,
+                              job->include_text.length);
     job->pp_options.imacros = job->include_macros_text.length != 0;
-    driver_buffer_append(&job->predefines, "", 1);
+    driver::buffer_append(&job->predefines, "", 1);
     job->pp_options.predef = job->predefines.data;
     job->pp_options.main = job->stdin_src ? "<stdin>" : job->main_file;
     job->pp_options.main_src = job->stdin_src,
@@ -218,18 +221,18 @@ static void driver_job_pp_options_finish(driver_job *job,
 }
 
 #ifdef __cplusplus
-struct driver_cxx_boundary {
-    driver_job *job;
-    const driver_environment *env;
+struct CxxBoundary {
+    driver::Job *job;
+    const driver::Environment *env;
     pp *p;
 };
 
-static void driver_cxx_boundary_reached(void *context, const char **path)
+static void cxx_boundary_reached(void *context, const char **path)
 {
-    driver_cxx_boundary *b = static_cast<driver_cxx_boundary *>(context);
+    driver::CxxBoundary *b = static_cast<driver::CxxBoundary *>(context);
 
-    driver_files f = {b->job->main_file, b->job->output_file, b->job->depfile,
-                      b->job->depfile_target};
+    driver::Files f = {b->job->main_file, b->job->output_file, b->job->depfile,
+                       b->job->depfile_target};
 
     b->env->cxx_boundary(b->env->cxx_boundary_context, &f);
     if (strcmp(f.main_file, b->job->main_file))
@@ -246,9 +249,9 @@ static void driver_cxx_boundary_reached(void *context, const char **path)
    the predefines and search path the driver resolved, the code generator's
    options C has; the C preprocessor p only reports the code generator's
    diagnostics */
-static int driver_job_compile_cplusplus(driver_job *job, pp *p,
-                                        const driver_environment *env,
-                                        const cc_options *co)
+static int job_compile_cplusplus(driver::Job *job, pp *p,
+                                 const driver::Environment *env,
+                                 const cc_options *co)
 {
 #ifdef __cplusplus
     const char *main = job->main_file;
@@ -276,11 +279,11 @@ static int driver_job_compile_cplusplus(driver_job *job, pp *p,
         o.preprocessed_input = (l > 2 && !strcmp(main + l - 2, ".i")) ||
                                (l > 3 && !strcmp(main + l - 3, ".ii"));
     }
-    driver_cxx_boundary boundary = {job, env, p};
+    driver::CxxBoundary boundary = {job, env, p};
     o.probe = env->cxx_probe;
     o.probe_context = env->cxx_probe_context;
     if (env->cxx_boundary && !job->debug) {
-        o.boundary = driver_cxx_boundary_reached;
+        o.boundary = driver::cxx_boundary_reached;
         o.boundary_context = &boundary;
     }
     return cplusplus_compile(&o, p, co) || pp_error_count(p) ? 1 : 0;
@@ -292,10 +295,9 @@ static int driver_job_compile_cplusplus(driver_job *job, pp *p,
 
 /* -fsyntax-only, -S, -c of C and C++: the front end and code generator,
    then the output files */
-static void driver_job_compile(driver_job *job, pp *p,
-                               const driver_environment *env)
+static void job_compile(driver::Job *job, pp *p, const driver::Environment *env)
 {
-    const char *field_uses = driver_environment_get(
+    const char *field_uses = driver::environment_get(
         env, "VCC_FIELD_USES"); /* test aid: frontend/c/field-uses.cpp */
 
     if (__builtin_expect(field_uses != nullptr, 0)) {
@@ -362,7 +364,7 @@ static void driver_job_compile(driver_job *job, pp *p,
         .outfd = env->outfd,
         .lint = job->lint,
         .opt = job->optimization_level,
-        .optimize = driver_optimization_resolve(job),
+        .optimize = driver::optimization_resolve(job),
         /* (Windows: no GOT; PE images are relocated) */ .vir_aid =
             job->vir_aid,
         .wrapv = job->wrapv,
@@ -370,7 +372,7 @@ static void driver_job_compile(driver_job *job, pp *p,
         .debug = job->debug,
         .dbg_version = job->dwarf_version,
         .cfi = job->cfi > 0,
-        .eh = driver_exceptions(job) && !job->darwin && !job->target_win64 &&
+        .eh = driver::exceptions(job) && !job->darwin && !job->target_win64 &&
               !job->wasm_bits && job->cfi > 0,
         .rtti = !job->no_rtti,
         .no_seh = job->no_seh,
@@ -409,9 +411,9 @@ static void driver_job_compile(driver_job *job, pp *p,
     if (job->debug)
         co.dbg_dir = env->cwd ? env->cwd : getcwd(dbgdir, sizeof dbgdir);
     co.nthreads = getenv("VCC_THREADS") ? atoi(getenv("VCC_THREADS")) : 1;
-    co.obj = driver_object;
-    co.as = driver_assembler;
-    co.wasm_obj = &driver_wasm_object;
+    co.obj = driver::object;
+    co.as = driver::assembler;
+    co.wasm_obj = &driver::wasm_object;
     if ((job->layout_checks || job->emit_assembly == 1) && job->output_file &&
         strcmp(job->output_file, "-")) {
         char path[4096];
@@ -421,10 +423,10 @@ static void driver_job_compile(driver_job *job, pp *p,
         else
             snprintf(path, sizeof(path), "%s", job->output_file);
         snprintf(outpath, sizeof(outpath), "%s", path);
-        outrename = driver_output_temporary_name(outtmp, sizeof(outtmp), path);
+        outrename = driver::output_temporary_name(outtmp, sizeof(outtmp), path);
         fd = open(outtmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
         if (fd >= 0 && outrename)
-            driver_output_mode_set(fd);
+            driver::output_mode_set(fd);
         if (fd < 0) {
             dprintf(job->errfd, "vcc: error: cannot open %s\n",
                     job->output_file);
@@ -434,21 +436,21 @@ static void driver_job_compile(driver_job *job, pp *p,
         co.outfd = fd;
     }
     {
-        unsigned long long t1 = driver_clock_nanoseconds();
+        unsigned long long t1 = driver::clock_nanoseconds();
         vperf v1 = vperformance_now();
 
         if (job->cxx)
-            job->status = driver_job_compile_cplusplus(job, p, env, &co);
+            job->status = driver::job_compile_cplusplus(job, p, env, &co);
         else
             job->status =
                 cc_translation_unit_run(p, &co) || pp_error_count(p) ? 1 : 0;
-        driver_compile_nanoseconds += driver_clock_nanoseconds() - t1;
-        driver_phase_add(DRIVER_PHASE_COMPILE, v1);
-        driver_tokens_taken += pp_token_count(p);
-        driver_tokens_skipped += pp_skipped_token_count(p);
+        driver::compile_nanoseconds += driver::clock_nanoseconds() - t1;
+        driver::phase_add(driver::DRIVER_PHASE_COMPILE, v1);
+        driver::tokens_taken += pp_token_count(p);
+        driver::tokens_skipped += pp_skipped_token_count(p);
     }
     if (fd >= 0) {
-        if (!job->status && driver_client_is_gone())
+        if (!job->status && driver::client_is_gone())
             job->status = 1; /* (the temporary is removed below) */
         if (close(fd) ||
             (!job->status && outrename && rename(outtmp, outpath))) {
@@ -461,28 +463,28 @@ static void driver_job_compile(driver_job *job, pp *p,
     }
     if (!job->status && job->emit_assembly == 2 &&
         PP_IS_WASM(job->pp_options.target))
-        job->status = driver_output_write(env->cwd, job->output_file,
-                                          env->outfd, driver_wasm_object.p,
-                                          driver_wasm_object.n, job->errfd);
+        job->status = driver::output_write(env->cwd, job->output_file,
+                                           env->outfd, driver::wasm_object.p,
+                                           driver::wasm_object.n, job->errfd);
     else if (!job->status && job->emit_assembly == 2)
-        job->status = driver_object_write(env->cwd, job->output_file,
-                                          env->outfd, job->errfd, job->darwin);
+        job->status = driver::object_write(env->cwd, job->output_file,
+                                           env->outfd, job->errfd, job->darwin);
     if (!job->status && job->emit_assembly && job->depfile) /* -S and -c */
-        job->status = driver_depfile_write(
+        job->status = driver::depfile_write(
             p, env->cwd, job->depfile, job->depfile_target,
             job->depfile_omit_system, job->dependency_phony,
             job->depfile_first_input, nullptr, -1, job->errfd);
     if (getenv("VPP_TIME"))
         dprintf(job->errfd, "vcc: %.1f ms\n",
-                (driver_clock_seconds() - job->start_time) * 1e3);
+                (driver::clock_seconds() - job->start_time) * 1e3);
     return;
 }
 
 /* -E, -dM, -M, and -c of preprocessed assembler */
-static void driver_job_preprocess(driver_job *job, pp *p,
-                                  const driver_environment *env)
+static void job_preprocess(driver::Job *job, pp *p,
+                           const driver::Environment *env)
 {
-    driver_buffer o = {nullptr};
+    driver::Buffer o = {nullptr};
 
     {
         const char *s;
@@ -503,7 +505,7 @@ static void driver_job_preprocess(driver_job *job, pp *p,
         dprintf(job->errfd,
                 "vpp: %.1f ms, %zu bytes out; include candidates %lu, %lu "
                 "ruled out by the directory cache (%lu dirs probed)\n",
-                (driver_clock_seconds() - job->start_time) * 1e3, o.length,
+                (driver::clock_seconds() - job->start_time) * 1e3, o.length,
                 atomic_load(&pp_include_lookup_count),
                 atomic_load(&pp_include_guard_skip_count),
                 atomic_load(&pp_directory_probe_count));
@@ -514,62 +516,62 @@ static void driver_job_preprocess(driver_job *job, pp *p,
             !job->dependency_print_mode &&
             (!job->output_file ||
              !strcmp(job->output_file, "-"))) /* -M: nothing */
-            driver_output_write(env->cwd, job->output_file, env->outfd, o.data,
-                                o.length, job->errfd);
+            driver::output_write(env->cwd, job->output_file, env->outfd, o.data,
+                                 o.length, job->errfd);
         job->status = 1;
     } else if (job->compare_file) {
         job->status =
-            driver_tokens_compare(o.data, o.length, job->compare_file);
+            driver::tokens_compare(o.data, o.length, job->compare_file);
     } else if (job->object_mode) {
         const char *msg;
 
-        as_include_directory_set(driver_assembler, env->cwd);
-        as_dwarf_version_set(driver_assembler, job->dwarf_version);
+        as_include_directory_set(driver::assembler, env->cwd);
+        as_dwarf_version_set(driver::assembler, job->dwarf_version);
         char cwd[4096];
 
         as_debug_directory_set(
-            driver_assembler, job->debug
-                                  ? driver_debug_directory(env, cwd, sizeof cwd)
-                                  : nullptr);
+            driver::assembler,
+            job->debug ? driver::debug_directory(env, cwd, sizeof cwd)
+                       : nullptr);
         elf_set_machine(
-            driver_object,
+            driver::object,
             job->target_x64
                 ? EM_X86_64
                 : EM_AARCH64); /* (a .S file: preprocessed, then assembled) */
-        obj_set_format(driver_object, job->target_win64 ? OBJ_COFF : OBJ_ELF);
+        obj_set_format(driver::object, job->target_win64 ? OBJ_COFF : OBJ_ELF);
         char *dt = nullptr;
         size_t dn = o.length;
 
         if (job->darwin)
             dt = macho_dialect_translate(o.data, o.length, &dn);
-        if (as_run(driver_assembler, driver_object, dt ? dt : o.data, dn,
+        if (as_run(driver::assembler, driver::object, dt ? dt : o.data, dn,
                    job->main_file, &msg)) {
             dprintf(job->errfd, "vcc: error: %s\n", msg);
             job->status = 1;
         } else {
             job->status =
-                driver_object_write(env->cwd, job->output_file, env->outfd,
-                                    job->errfd, job->darwin);
+                driver::object_write(env->cwd, job->output_file, env->outfd,
+                                     job->errfd, job->darwin);
         }
         free(dt);
         if (!job->status && job->depfile)
-            job->status = driver_depfile_write(
+            job->status = driver::depfile_write(
                 p, env->cwd, job->depfile, job->depfile_target,
                 job->depfile_omit_system, job->dependency_phony,
                 job->depfile_first_input, nullptr, -1, job->errfd);
     } else {
         if (job->dependency_print_mode)
-            job->status = driver_depfile_write(
+            job->status = driver::depfile_write(
                 p, env->cwd, job->depfile, job->depfile_target,
                 job->depfile_omit_system, job->dependency_phony,
                 job->depfile_first_input, job->output_file, env->outfd,
                 job->errfd);
         else
             job->status =
-                driver_output_write(env->cwd, job->output_file, env->outfd,
-                                    o.data, o.length, job->errfd);
+                driver::output_write(env->cwd, job->output_file, env->outfd,
+                                     o.data, o.length, job->errfd);
         if (!job->status && job->depfile && !job->dependency_print_mode)
-            job->status = driver_depfile_write(
+            job->status = driver::depfile_write(
                 p, env->cwd, job->depfile, job->depfile_target,
                 job->depfile_omit_system, job->dependency_phony,
                 job->depfile_first_input, nullptr, -1, job->errfd);
@@ -577,78 +579,78 @@ static void driver_job_preprocess(driver_job *job, pp *p,
 }
 
 static __attribute__((noinline)) int
-driver_job_run_one(int argc, char **argv, const driver_environment *env);
+job_run_one(int argc, char **argv, const driver::Environment *env);
 
 /* (--explain apart: a call at the top of driver_job_run_one costs its token loop registers) */
-int driver_job_run(int argc, char **argv, const driver_environment *env)
+int job_run(int argc, char **argv, const driver::Environment *env)
 {
-    int x = driver_explain_run(argc, argv, env);
+    int x = driver::explain_run(argc, argv, env);
 
-    return x >= 0 ? x : driver_job_run_one(argc, argv, env);
+    return x >= 0 ? x : driver::job_run_one(argc, argv, env);
 }
 
-static __attribute__((noinline)) int
-driver_job_run_one(int argc, char **argv, const driver_environment *env)
+static __attribute__((noinline)) int job_run_one(int argc, char **argv,
+                                                 const driver::Environment *env)
 {
-    vjob_region *br = driver_buffer_region =
-        vjob_region_pool_take(&driver_buffer_pool);
-    driver_job jobstore =
-                   {
-                       .errfd = env->errfd,
-                       .predefines = {.region = &br[0]},
-                       .command_line_defines = {.region = &br[1]},
-                       .include_text = {.region = &br[2]},
-                       .include_macros_text = {.region = &br[3]},
+    vjob_region *br = driver::buffer_region =
+        vjob_region_pool_take(&driver::buffer_pool);
+    driver::Job jobstore =
+                    {
+                        .errfd = env->errfd,
+                        .predefines = {.region = &br[0]},
+                        .command_line_defines = {.region = &br[1]},
+                        .include_text = {.region = &br[2]},
+                        .include_macros_text = {.region = &br[3]},
 #if defined(__x86_64__) && !defined(__APPLE__)
-                       .target_x64 = 1,
+                        .target_x64 = 1,
 #endif
-                       .ms_bitfields = -1,
-                       .hosted = 1,
-                       .raw_assembler = -1,
-                       .march_has_lse = -1,
-                       .mcpu_has_lse = -1,
-                       .pie = -1,
-                       .unwind_tables = -1,
-                       .cfi = -1,
-                       .x64_cpu = "x86-64",
-                       .omit_frame_pointer = -1,
-                       .unsigned_char = -1,
-                       .trigraphs = -1,
+                        .ms_bitfields = -1,
+                        .hosted = 1,
+                        .raw_assembler = -1,
+                        .march_has_lse = -1,
+                        .mcpu_has_lse = -1,
+                        .pie = -1,
+                        .unwind_tables = -1,
+                        .cfi = -1,
+                        .x64_cpu = "x86-64",
+                        .omit_frame_pointer = -1,
+                        .unsigned_char = -1,
+                        .trigraphs = -1,
     /* no --target: the host's own userland (Darwin on a Mac, glibc aarch64 or x86-64 on Linux) */
 #ifdef __APPLE__
-                       .darwin = 1,
+                        .darwin = 1,
 #endif
 #if defined(__x86_64__) && !defined(__APPLE__)
-                       .gnu89_inline = -1, /* x86_64-linux-gnu (PLAN-x86.md) */
+                        .gnu89_inline = -1, /* x86_64-linux-gnu (PLAN-x86.md) */
 #endif
-                   },
-               *job = &jobstore;
+                    },
+                *job = &jobstore;
     jmp_buf jb;
     pp *p;
     int r;
 
-    driver_searchpath_alloc(job, argc, env);
-    r = driver_cmdline_parse(job, argc, argv);
+    driver::searchpath_alloc(job, argc, env);
+    r = driver::cmdline_parse(job, argc, argv);
     if (r == 2)
         return 1;
     if (r)
         goto out;
-    if (driver_target_features_check(job, argc, argv))
+    if (driver::target_features_check(job, argc, argv))
         goto out;
     vjob_fail_fd =
         job->errfd; /* (vccd: the client's stderr, not the server's) */
-    if (driver_cmdline_check(job))
+    if (driver::cmdline_check(job))
         goto out;
-    if (driver_warning_groups_check(job))
+    if (driver::warning_groups_check(job))
         goto out;
-    if (driver_input_read(job, env))
+    if (driver::input_read(job, env))
         goto out;
     if (job->emit_assembly == 1 && !job->object_mode && !job->output_file &&
         !job->layout_checks) {
         /* clang: -S writes the source's basename with .s */
         job->output_file =
-            driver_object_name(job->main_file, job->object_name_buffer,
-                               sizeof(job->object_name_buffer));
+            driver::object_name(job->main_file, job->object_name_buffer,
+                                sizeof(job->object_name_buffer));
         job->object_name_buffer[strlen(job->object_name_buffer) - 1] = 's';
     }
     if (job->raw_assembler == 1 && !job->object_mode) {
@@ -658,21 +660,21 @@ driver_job_run_one(int argc, char **argv, const driver_environment *env)
         goto out;
     }
     if (job->raw_assembler == 1) {
-        driver_source_assemble(job, env);
+        driver::source_assemble(job, env);
         goto out;
     }
     if (job->object_mode) {
-        driver_object_state_acquire();
+        driver::object_state_acquire();
         if (!job->output_file)
             job->output_file =
-                driver_object_name(job->main_file, job->object_name_buffer,
-                                   sizeof(job->object_name_buffer));
+                driver::object_name(job->main_file, job->object_name_buffer,
+                                    sizeof(job->object_name_buffer));
         if (!job->asm_mode) {
             job->syntax_only = 1;
             job->emit_assembly = 2;
         }
     }
-    driver_depfile_names(job);
+    driver::depfile_names(job);
     /* Linux defaults as clang's: PIE, asynchronous unwind tables (CFI); Windows has neither (its
 	   unwind tables are SEH's, PLAN-win64.md WIN3) */
     {
@@ -686,15 +688,15 @@ driver_job_run_one(int argc, char **argv, const driver_environment *env)
         if (job->cfi < 0)
             job->cfi = hl && !job->freestanding;
         /* exceptions need unwind tables, whatever -f[no-]asynchronous-unwind-tables said (clang) */
-        if (hl && driver_exceptions(job))
+        if (hl && driver::exceptions(job))
             job->cfi = 1;
     }
-    driver_searchpath_build(job, env);
-    driver_job_pp_options_prepare(job, env);
-    driver_predef_build(job);
-    driver_job_pp_options_finish(job, env, argc, argv);
+    driver::searchpath_build(job, env);
+    driver::job_pp_options_prepare(job, env);
+    driver::predef_build(job);
+    driver::job_pp_options_finish(job, env, argc, argv);
 
-    job->start_time = driver_clock_seconds();
+    job->start_time = driver::clock_seconds();
     { /* pp_open lexes the main file: a full identifier table there ends the job too
 		   (the pp it was opening is lost: a leak, as rare as the table filling) */
         static _Thread_local jmp_buf jo;
@@ -720,26 +722,28 @@ driver_job_run_one(int argc, char **argv, const driver_environment *env)
     }
     vjob_jb = &jb; /* as/elf overflow ends this TU too */
     if (job->token_hash) {
-        driver_tokens_hash_run(job, p, env);
+        driver::tokens_hash_run(job, p, env);
         goto done;
     }
     if (job->syntax_only) {
-        driver_job_compile(job, p, env);
+        driver::job_compile(job, p, env);
         goto done;
     }
-    driver_job_preprocess(job, p, env);
+    driver::job_preprocess(job, p, env);
 done:
     vjob_jb = nullptr;
     diag_summary_print(p);
     pp_close(p); /* frees the text in o */
 out:
     vjob_fail_fd = 2;
-    driver_buffer_free(&job->predefines);
-    driver_buffer_free(&job->command_line_defines);
-    driver_buffer_free(&job->include_text);
-    driver_buffer_free(&job->include_macros_text);
-    vjob_region_pool_give(&driver_buffer_pool, br);
-    driver_buffer_region = nullptr;
-    driver_object_state_release();
+    driver::buffer_free(&job->predefines);
+    driver::buffer_free(&job->command_line_defines);
+    driver::buffer_free(&job->include_text);
+    driver::buffer_free(&job->include_macros_text);
+    vjob_region_pool_give(&driver::buffer_pool, br);
+    driver::buffer_region = nullptr;
+    driver::object_state_release();
     return job->status;
 }
+
+} // namespace driver

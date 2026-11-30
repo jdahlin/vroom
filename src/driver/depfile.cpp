@@ -11,14 +11,17 @@
  */
 #include "driver-internal.h"
 
+namespace driver
+{
+
 /* make-style dependency file, as clang -MD writes it */
 /* the make rule, as clang's DependencyFileGenerator: lines wrapped at 75
  * columns, -MMD/-MM without system headers, -MP phony targets.
  * depfile NULL: to -o or stdout (-M/-MM). */
-VPRIV int driver_depfile_write(const pp *p, const char *cwd,
-                               const char *depfile, const char *target,
-                               int nosys, int phony, const char *first,
-                               const char *out, int outfd, int errfd)
+VPRIV int depfile_write(const pp *p, const char *cwd, const char *depfile,
+                        const char *target, int nosys, int phony,
+                        const char *first, const char *out, int outfd,
+                        int errfd)
 {
     static _Thread_local const char **names;
     static _Thread_local size_t cap;
@@ -30,11 +33,11 @@ VPRIV int driver_depfile_write(const pp *p, const char *cwd,
         cap = cap ? 2 * cap : 4096;
         names = static_cast<const char **>(malloc(cap * sizeof(*names)));
     }
-    driver_buffer d = {.region = &driver_buffer_region[3]};
+    driver::Buffer d = {.region = &driver::buffer_region[3]};
     int r;
 
-    driver_buffer_append_string(&d, target);
-    driver_buffer_append_string(&d, ":");
+    driver::buffer_append_string(&d, target);
+    driver::buffer_append_string(&d, ":");
     col = strlen(target) + 1;
     for (size_t i = first ? static_cast<size_t>(-1) : 0; i + 1 < n + 1;
          i++) { /* first: Darwin's SDKSettings.json */
@@ -47,14 +50,14 @@ VPRIV int driver_depfile_write(const pp *p, const char *cwd,
             f += 2;
         l = strlen(f);
         if (col + l + 3 > 75) { /* room for a trailing " \\" */
-            driver_buffer_append_string(&d, " \\\n ");
+            driver::buffer_append_string(&d, " \\\n ");
             col = 2;
         }
-        driver_buffer_append_string(&d, " ");
-        driver_buffer_append_string(&d, f);
+        driver::buffer_append_string(&d, " ");
+        driver::buffer_append_string(&d, f);
         col += l + 1;
     }
-    driver_buffer_append_string(&d, "\n");
+    driver::buffer_append_string(&d, "\n");
     if (phony)
         for (size_t i = first ? static_cast<size_t>(-1) : 1; i + 1 < n + 1;
              i += i == static_cast<size_t>(-1)
@@ -64,18 +67,18 @@ VPRIV int driver_depfile_write(const pp *p, const char *cwd,
 
             while (f[0] == '.' && f[1] == '/')
                 f += 2;
-            driver_buffer_append_string(&d, f);
-            driver_buffer_append_string(&d, ":\n");
+            driver::buffer_append_string(&d, f);
+            driver::buffer_append_string(&d, ":\n");
         }
     r = depfile
-            ? driver_output_file_write(cwd, depfile, d.data, d.length, errfd)
-            : driver_output_write(cwd, out, outfd, d.data, d.length, errfd);
-    driver_buffer_free(&d);
+            ? driver::output_file_write(cwd, depfile, d.data, d.length, errfd)
+            : driver::output_write(cwd, out, outfd, d.data, d.length, errfd);
+    driver::buffer_free(&d);
     return r;
 }
 
 /* the dependency file's target and name */
-VPRIV void driver_depfile_names(driver_job *job)
+VPRIV void depfile_names(driver::Job *job)
 {
     /* dependency rules, as clang: the target is -o (not for -M/-MM) or the
 	   source's basename with .o; -MD's file is the target's with .d */
@@ -90,14 +93,14 @@ VPRIV void driver_depfile_names(driver_job *job)
             job->output_file && strcmp(job->output_file, "-") &&
                     !job->dependency_print_mode
                 ? job->output_file
-                : driver_object_name(job->main_file,
-                                     job->dependency_target_buffer,
-                                     sizeof(job->dependency_target_buffer));
+                : driver::object_name(job->main_file,
+                                      job->dependency_target_buffer,
+                                      sizeof(job->dependency_target_buffer));
     if (job->dependency_file_mode && !job->dependency_print_mode &&
         !job->depfile) {
         const char *st = job->output_file && strcmp(job->output_file, "-")
                              ? job->output_file
-                             : driver_object_name(
+                             : driver::object_name(
                                    job->main_file,
                                    job->dependency_target_buffer + 2048, 2048);
         const char *sl = strrchr(st, '/'), *dot = strrchr(st, '.');
@@ -112,3 +115,5 @@ VPRIV void driver_depfile_names(driver_job *job)
         job->depfile = job->depfile_name_buffer;
     }
 }
+
+} // namespace driver

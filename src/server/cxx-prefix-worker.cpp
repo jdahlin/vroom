@@ -177,7 +177,7 @@ static void cxx_prefix_answer(int fd, char status)
 }
 
 /* at the stop: a child per job; returns in the child only */
-static void cxx_prefix_serve(void *context, driver_files *files)
+static void cxx_prefix_serve(void *context, driver::Files *files)
 {
     cxx_prefix_server *s = static_cast<cxx_prefix_server *>(context);
     /* (the child's own probes come after these) */
@@ -216,7 +216,7 @@ static void cxx_prefix_serve(void *context, driver_files *files)
             files->depfile = cxx_prefix_get(&s->message, &at);
             files->depfile_target = cxx_prefix_get(&s->message, &at);
             mask = cxx_prefix_get(&s->message, &at);
-            driver_client_umask = atoi(mask);
+            driver::client_umask = atoi(mask);
             if (!*files->depfile)
                 files->depfile = nullptr;
             return;
@@ -262,7 +262,7 @@ VPRIV int vccd_cxx_prefix_worker_main(int control)
         argc++;
     }
     strings[n] = nullptr;
-    driver_environment e = {};
+    driver::Environment e = {};
 
     e.cwd = cwd;
     e.outfd = 1;
@@ -274,7 +274,7 @@ VPRIV int vccd_cxx_prefix_worker_main(int control)
     e.cxx_probe_context = &s;
     if (chdir(cwd))
         return 1;
-    int status = driver_job_run(argc, argv, &e);
+    int status = driver::job_run(argc, argv, &e);
 
     if (s.reply < 0) /* the parent: the stop was not reached */
         return 1;
@@ -393,7 +393,7 @@ static bool cxx_prefix_environment_counts(const char *e)
 /* the key: the directory, the environment, the arguments with the job's files
    left out; and the worker's first message, the same with them in */
 static void cxx_prefix_describe(int argc, char **argv,
-                                const driver_environment *env,
+                                const driver::Environment *env,
                                 const struct cxx_prefix_job *j,
                                 cxx_prefix_message *key,
                                 cxx_prefix_message *start)
@@ -559,7 +559,7 @@ static char cxx_prefix_run(int control_socket, const struct cxx_prefix_job *j,
         free(m);
         return 0;
     }
-    int umask_ = driver_client_umask;
+    int umask_ = driver::client_umask;
 
     if (umask_ < 0) {
         mode_t process = umask(0);
@@ -646,7 +646,7 @@ static bool cxx_prefix_release(cxx_prefix_hold *hold, char status)
 }
 
 VPRIV int vccd_cxx_prefix_compile(int argc, char **argv,
-                                  const driver_environment *env)
+                                  const driver::Environment *env)
 {
     cxx_prefix_job j;
 

@@ -232,7 +232,7 @@ CC_PRIVATE void cc_recovery_restore(cc *c, cc_recovery_point *r, int mode)
         }
     }
     c->decl_name = 0;
-    driver_declaration_cache_kill(
+    driver::declaration_cache_kill(
         c); /* no declaration snapshots after an error */
     if (tok(c)->loc ==
         r->again) { /* no progress since the last one: past this token */

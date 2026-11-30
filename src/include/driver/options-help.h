@@ -7,6 +7,9 @@
 
 #include <stdio.h>
 
+namespace driver
+{
+
 static inline void compiler_options_print(void)
 {
     puts(
@@ -119,4 +122,5 @@ static inline void compiler_options_print(void)
         "  -s");
 }
 
+} // namespace driver
 #endif

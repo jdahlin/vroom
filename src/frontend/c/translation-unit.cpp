@@ -394,7 +394,7 @@ int cc_translation_unit_run(pp *p, const cc_options *o)
     if (unlikely(o->field_uses))
         cc_field_uses_begin(c, o->field_uses);
     if (!setjmp(c->bail)) {
-        driver_declaration_cache_begin(c);
+        driver::declaration_cache_begin(c);
         cc_token_fetch(c, &c->tk[0]);
         c->ntk = 1;
         cc_translation_unit_parse(c);
@@ -437,7 +437,7 @@ int cc_translation_unit_run(pp *p, const cc_options *o)
     if (c->drb)
         cc_replay_coverage_finish(c);
     cc_replay_region_end(c);
-    driver_declaration_cache_end(c);
+    driver::declaration_cache_end(c);
     cc_translation_unit_free(c);
     free(c->tyb);
     free(c);
@@ -458,7 +458,7 @@ CC_PRIVATE void cc_translation_unit_parse(cc *c)
         if (unlikely(c->dr_on))
             cc_replay_region_close(
                 c); /* (a recording open; before a snapshot can be taken) */
-        driver_declaration_cache_boundary(c);
+        driver::declaration_cache_boundary(c);
         if (unlikely(c->drb))
             cc_replay_coverage_boundary(c);
         if (unlikely(c->dr) && cc_replay_boundary(c))

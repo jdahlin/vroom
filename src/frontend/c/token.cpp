@@ -75,8 +75,8 @@ CC_PRIVATE __attribute__((noinline)) void cc_token_fetch_directive(cc *c,
                                                                    ptok *t)
 {
     do {
-        if (unlikely(driver_declaration_cache_is_stale(c)))
-            driver_declaration_cache_materialize(
+        if (unlikely(driver::declaration_cache_is_stale(c)))
+            driver::declaration_cache_materialize(
                 c); /* (the pragma acts on the real state) */
         cc_pragma_parse(c, t);
         if (unlikely(c->lz_on))

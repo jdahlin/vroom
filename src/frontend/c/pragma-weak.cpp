@@ -127,7 +127,7 @@ CC_PRIVATE void cc_pragma_weak_parse(cc *c, const char *s, const char *e,
         return;
     }
 #undef CC_PRAGMA_WEAK_LOCATION
-    driver_declaration_cache_kill(
+    driver::declaration_cache_kill(
         c); /* (the pending list is not in the declaration cache's snapshots) */
     k = cc_symbol_file_scope_find(c, target ? target : name);
     if (k && cc_pragma_weak_is_function_or_variable(&c->syms[k])) {

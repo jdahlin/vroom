@@ -136,7 +136,7 @@ VPRIV bool vccd_request_is_version_banner(const struct vccd_request *r);
    that has the prefix analysed; -1: not such a job, or the worker could not
    (the caller compiles it itself) */
 VPRIV int vccd_cxx_prefix_compile(int argc, char **argv,
-                                  const driver_environment *env);
+                                  const driver::Environment *env);
 VPRIV bool vccd_option_takes_value(const char *a);
 /* `vccd --cxx-prefix-worker`: the process itself; fd: its control socket */
 VPRIV int vccd_cxx_prefix_worker_main(int fd);

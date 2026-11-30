@@ -367,12 +367,12 @@ void job_run(void *, size_t k)
     FILE *out = tmpfile(), *err = tmpfile();
     if (!out || !err)
         refuse("no temporary file: %s", strerror(errno));
-    driver_environment e = {};
+    driver::Environment e = {};
     e.cwd = j.c->directory;
     e.outfd = fileno(out);
     e.errfd = fileno(err);
-    j.status = driver_job_run(static_cast<int>(j.argv.count),
-                              const_cast<char **>(j.argv.items), &e);
+    j.status = driver::job_run(static_cast<int>(j.argv.count),
+                               const_cast<char **>(j.argv.items), &e);
     free(j.output);
     free(j.errors);
     j.output = temporary_read(out, &j.output_length);

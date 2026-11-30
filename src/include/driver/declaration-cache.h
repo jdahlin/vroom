@@ -15,11 +15,14 @@
  */
 #include "frontend/c/ccint.h"
 
-struct driver_snapshot_node;
+namespace driver
+{
 
-struct driver_declaration_cache_state {
-    driver_snapshot_node *node; /* the chain so far */
-    driver_snapshot_node
+struct SnapshotNode;
+
+struct DeclarationCacheState {
+    driver::SnapshotNode *node; /* the chain so far */
+    driver::SnapshotNode
         *target;       /* stale: the node whose snapshot is the real state */
     uint64_t position; /* where the next region must start */
     uint32_t events;   /* events consumed */
@@ -28,30 +31,35 @@ struct driver_declaration_cache_state {
     bool is_open, dead, stale; /* stale: a restore is pending */
 };
 
-void driver_declaration_cache_begin(cc *c);
-void driver_declaration_cache_end(cc *c);
-void driver_declaration_cache_boundary_slow(cc *c);
-void driver_declaration_cache_materialize(cc *c);
-void driver_declaration_cache_kill(cc *c);
-void driver_declaration_cache_statistics_format(char *buf, size_t n);
+void declaration_cache_begin(cc *c);
+void declaration_cache_end(cc *c);
+void declaration_cache_boundary_slow(cc *c);
+void declaration_cache_materialize(cc *c);
+void declaration_cache_kill(cc *c);
+void declaration_cache_statistics_format(char *buf, size_t n);
 /* frontend/c/token.cpp: the next token, pragmas applied */
+} // namespace driver
 void cc_token_fetch_out_of_line(cc *c, ptok *t);
+namespace driver
+{
 
 /* at a file-scope declaration boundary (tk[0] fetched, nothing parsed of it) */
-static inline void driver_declaration_cache_boundary(cc *c)
+static inline void declaration_cache_boundary(cc *c)
 {
-    driver_declaration_cache_state *d = c->dc;
+    driver::DeclarationCacheState *d = c->dc;
     uint32_t n;
 
     if (likely(!d || d->dead))
         return;
     if (pp_top_events(c->p, &n) && n == d->events && !d->stale)
         return;
-    driver_declaration_cache_boundary_slow(c);
+    driver::declaration_cache_boundary_slow(c);
 }
 
-static inline bool driver_declaration_cache_is_stale(const cc *c)
+static inline bool declaration_cache_is_stale(const cc *c)
 {
     return c->dc && c->dc->stale;
 }
+
+} // namespace driver
 #endif

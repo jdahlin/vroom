@@ -14,8 +14,11 @@
 #include "common/cmdlib.h"
 #include "driver-internal.h"
 
+namespace driver
+{
+
 /* an input file by its suffix, as clang's driver: .c .h .i (C), .S .s (assembly), .dts, C++'s */
-static bool driver_input_is_source(const char *a)
+static bool input_is_source(const char *a)
 {
     static const char *const sfx[] = {".c",   ".h",   ".i",  ".S",   ".s",
                                       ".dts", ".cpp", ".cc", ".cxx", ".c++",
@@ -43,7 +46,7 @@ static bool is_linux_gnu_triple(const char *target)
 
 /* an option the C++ front end reads itself (frontend/cplusplus/lower/compile.cpp:
    compile_arguments); the driver may handle it too */
-static bool driver_cxx_argument(const char *a)
+static bool cxx_argument(const char *a)
 {
     static const char *const exact[] = {"-w",
                                         "-pedantic",
@@ -70,8 +73,8 @@ static bool driver_cxx_argument(const char *a)
 
 /* 0 to go on; 1: the job ends (status and message set); 2: return 1 at once, as the loop did on
    an invalid -ftls-model= (without the job's cleanup) */
-VPRIV __attribute__((noinline)) int driver_cmdline_parse(driver_job *job,
-                                                         int argc, char **argv)
+VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
+                                                  char **argv)
 {
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -81,7 +84,7 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(driver_job *job,
                                        : NULL)
         const char *v;
 
-        if (driver_cxx_argument(a)) {
+        if (driver::cxx_argument(a)) {
             if (!job->cxx_arguments)
                 job->cxx_arguments = static_cast<const char **>(
                     calloc(static_cast<size_t>(argc) + 1,
@@ -615,16 +618,16 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(driver_job *job,
         }
         if ((v = DRIVER_OPTION_VALUE("-imacros"))) {
             /* clang's: the file's macros, its tokens dropped up to the ## (before every -include) */
-            driver_buffer_append_string(&job->include_macros_text,
-                                        "#__include_macros \"");
-            driver_buffer_append_string(&job->include_macros_text, v);
-            driver_buffer_append_string(&job->include_macros_text, "\"\n##\n");
+            driver::buffer_append_string(&job->include_macros_text,
+                                         "#__include_macros \"");
+            driver::buffer_append_string(&job->include_macros_text, v);
+            driver::buffer_append_string(&job->include_macros_text, "\"\n##\n");
             continue;
         }
         if ((v = DRIVER_OPTION_VALUE("-include"))) {
-            driver_buffer_append_string(&job->include_text, "#include \"");
-            driver_buffer_append_string(&job->include_text, v);
-            driver_buffer_append_string(&job->include_text, "\"\n");
+            driver::buffer_append_string(&job->include_text, "#include \"");
+            driver::buffer_append_string(&job->include_text, v);
+            driver::buffer_append_string(&job->include_text, "\"\n");
             continue;
         }
         if ((v = DRIVER_OPTION_VALUE("-I"))) {
@@ -635,13 +638,13 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(driver_job *job,
             if (!strncmp(v, "__KERNEL__", 10) && (!v[10] || v[10] == '='))
                 job->vcc_kernel =
                     1; /* the kernel: its error() calls rely on clang -O2 folding */
-            driver_buffer_append_define(&job->command_line_defines, v);
+            driver::buffer_append_define(&job->command_line_defines, v);
             continue;
         }
         if ((v = DRIVER_OPTION_VALUE("-U"))) {
-            driver_buffer_append_string(&job->command_line_defines, "#undef ");
-            driver_buffer_append_string(&job->command_line_defines, v);
-            driver_buffer_append_string(&job->command_line_defines, "\n");
+            driver::buffer_append_string(&job->command_line_defines, "#undef ");
+            driver::buffer_append_string(&job->command_line_defines, v);
+            driver::buffer_append_string(&job->command_line_defines, "\n");
             continue;
         }
         if (!strncmp(a, "-fmacro-prefix-map=", 19)) {
@@ -735,10 +738,10 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(driver_job *job,
         }
         /* optimize: __OPTIMIZE__ (predef.c); optimization_level: the code generator's level, 0-3 (optimization.c) */
         else if (!strncmp(a, "-O", 2)) {
-            job->optimization_level = driver_optimization_level(a + 2);
+            job->optimization_level = driver::optimization_level(a + 2);
             job->optimize = job->optimization_level ? 2 : 0;
             job->optimize_size = !strcmp(a, "-Os") || !strcmp(a, "-Oz");
-        } else if (driver_optimization_option(job, a))
+        } else if (driver::optimization_option(job, a))
             ;
         else if (!strcmp(a, "-fpie"))
             job->pie = 1, job->pic = 0;
@@ -850,11 +853,11 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(driver_job *job,
         else if (!strcmp(a, "-mmmx"))
             job->no_mmx = 0;
         else if (!strncmp(a, "-march=", 7) &&
-                 driver_target_lse_detect(a + 7, false) >= 0)
-            job->march_has_lse = driver_target_lse_detect(a + 7, false);
+                 driver::target_lse_detect(a + 7, false) >= 0)
+            job->march_has_lse = driver::target_lse_detect(a + 7, false);
         else if (!strncmp(a, "-mcpu=", 6) &&
-                 driver_target_lse_detect(a + 6, true) >= 0)
-            job->mcpu_has_lse = driver_target_lse_detect(a + 6, true);
+                 driver::target_lse_detect(a + 6, true) >= 0)
+            job->mcpu_has_lse = driver::target_lse_detect(a + 6, true);
         else if (!strcmp(a, "-mcmodel=tiny"))
             job->code_model_tiny = 1;
         else if (!strcmp(a, "-fcf-protection=branch") ||
@@ -898,7 +901,7 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(driver_job *job,
             job->main_file =
                 a; /* stdin, as clang: "<stdin>" in diagnostics and line markers */
         else if (a[0] != '-' && a[0] &&
-                 (job->language_given || driver_input_is_source(a))) {
+                 (job->language_given || driver::input_is_source(a))) {
             size_t l = strlen(a);
 
             job->main_file = a;
@@ -942,7 +945,7 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(driver_job *job,
 }
 
 /* an option with a value clang would reject; no input file.  0 to go on; 1: the job ends */
-VPRIV int driver_cmdline_check(driver_job *job)
+VPRIV int cmdline_check(driver::Job *job)
 {
     if (job->bad_value_option) {
         const char *eq = strchr(job->bad_value_option, '=');
@@ -974,3 +977,5 @@ VPRIV int driver_cmdline_check(driver_job *job)
     }
     return 0;
 }
+
+} // namespace driver

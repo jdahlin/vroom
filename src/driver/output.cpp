@@ -13,9 +13,12 @@
 #include "driver-internal.h"
 #include "port/reserve.h"
 
+namespace driver
+{
+
 /* path relative to cwd (if set) */
-VPRIV const char *driver_path_resolve(const char *cwd, const char *path,
-                                      char *buf, size_t cap)
+VPRIV const char *path_resolve(const char *cwd, const char *path, char *buf,
+                               size_t cap)
 {
     if (!cwd || path[0] == '/')
         return path;
@@ -23,7 +26,7 @@ VPRIV const char *driver_path_resolve(const char *cwd, const char *path,
     return buf;
 }
 
-VPRIV int driver_output_write_all(int fd, const char *p, size_t n)
+VPRIV int output_write_all(int fd, const char *p, size_t n)
 {
     vaddress_touch(p, n);
     while (n) {
@@ -41,28 +44,28 @@ VPRIV int driver_output_write_all(int fd, const char *p, size_t n)
 
 /* outputs go to a temporary next to the target, renamed over it when complete:
    an interrupted or failed job leaves the old file or none, never a torn one */
-_Thread_local int driver_client_umask = -1;
-_Thread_local int driver_client_connection = -1;
+_Thread_local int client_umask = -1;
+_Thread_local int client_connection = -1;
 
 /* the client closed its end (it was killed, or make was interrupted): the
  * request is all it sends, so anything readable now is the EOF */
-VPRIV bool driver_client_is_gone(void)
+VPRIV bool client_is_gone(void)
 {
-    pollfd pf = {driver_client_connection, POLLIN, 0};
+    pollfd pf = {driver::client_connection, POLLIN, 0};
     char c;
 
-    return driver_client_connection >= 0 && poll(&pf, 1, 0) == 1 &&
-           recv(driver_client_connection, &c, 1, MSG_PEEK | MSG_DONTWAIT) == 0;
+    return driver::client_connection >= 0 && poll(&pf, 1, 0) == 1 &&
+           recv(driver::client_connection, &c, 1, MSG_PEEK | MSG_DONTWAIT) == 0;
 }
 
 /* a new output's mode: the client's umask under vccd */
-VPRIV void driver_output_mode_set(int fd)
+VPRIV void output_mode_set(int fd)
 {
-    if (driver_client_umask >= 0)
-        fchmod(fd, 0666 & ~static_cast<mode_t>(driver_client_umask));
+    if (driver::client_umask >= 0)
+        fchmod(fd, 0666 & ~static_cast<mode_t>(driver::client_umask));
 }
 
-VPRIV bool driver_output_temporary_name(char *t, size_t cap, const char *f)
+VPRIV bool output_temporary_name(char *t, size_t cap, const char *f)
 {
     static _Atomic unsigned seq;
     struct stat st;
@@ -77,24 +80,24 @@ VPRIV bool driver_output_temporary_name(char *t, size_t cap, const char *f)
     return true;
 }
 
-VPRIV int driver_output_file_write(const char *cwd, const char *path,
-                                   const char *s, size_t n, int errfd)
+VPRIV int output_file_write(const char *cwd, const char *path, const char *s,
+                            size_t n, int errfd)
 {
     char b[8192], t[8300];
-    const char *f = driver_path_resolve(cwd, path, b, sizeof(b));
+    const char *f = driver::path_resolve(cwd, path, b, sizeof(b));
     int fd;
 
-    bool tmp = driver_output_temporary_name(t, sizeof(t), f);
+    bool tmp = driver::output_temporary_name(t, sizeof(t), f);
 
-    if (driver_client_is_gone()) {
+    if (driver::client_is_gone()) {
         dprintf(errfd, "vcc: %s not written: the client has gone\n", path);
         return 1;
     }
 
     fd = open(t, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
     if (fd >= 0 && tmp)
-        driver_output_mode_set(fd);
-    if (fd < 0 || driver_output_write_all(fd, s, n) || close(fd) ||
+        driver::output_mode_set(fd);
+    if (fd < 0 || driver::output_write_all(fd, s, n) || close(fd) ||
         (tmp && rename(t, f))) {
         int e = errno;
 
@@ -106,21 +109,20 @@ VPRIV int driver_output_file_write(const char *cwd, const char *path,
     return 0;
 }
 
-VPRIV int driver_output_write(const char *cwd, const char *out, int outfd,
-                              const char *s, size_t n, int errfd)
+VPRIV int output_write(const char *cwd, const char *out, int outfd,
+                       const char *s, size_t n, int errfd)
 {
     if (out && strcmp(out, "-"))
-        return driver_output_file_write(cwd, out, s, n, errfd);
-    return driver_output_write_all(outfd, s, n) ? 1 : 0;
+        return driver::output_file_write(cwd, out, s, n, errfd);
+    return driver::output_write_all(outfd, s, n) ? 1 : 0;
 }
 
 /* phase times over all -c jobs (ns): front end + codegen, assembler, finish + write */
-_Atomic unsigned long long driver_compile_nanoseconds, driver_emit_nanoseconds,
-    driver_object_nanoseconds, driver_object_bytes, driver_tokens_taken,
-    driver_tokens_skipped;
-_Thread_local vperf driver_phase_counters[DRIVER_PHASE_COUNT];
+_Atomic unsigned long long compile_nanoseconds, emit_nanoseconds,
+    object_nanoseconds, object_bytes, tokens_taken, tokens_skipped;
+_Thread_local vperf phase_counters[driver::DRIVER_PHASE_COUNT];
 
-VPRIV unsigned long long driver_clock_nanoseconds(void)
+VPRIV unsigned long long clock_nanoseconds(void)
 {
     timespec ts;
 
@@ -134,77 +136,79 @@ VPRIV unsigned long long driver_clock_nanoseconds(void)
  * process-wide pool, so it outlives threads (vpp --batch starts some per pass)
  */
 
-_Thread_local as_context *driver_assembler;
-_Thread_local ElfObj *driver_object;
-_Thread_local uint8_t *driver_object_buffer;
+_Thread_local as_context *assembler;
+_Thread_local ElfObj *object;
+_Thread_local uint8_t *object_buffer;
 #define DRIVER_OBJECT_BUFFER_CAPACITY ((size_t)1 << 32)
 
-static struct driver_object_state {
+struct ObjectState;
+static struct ObjectState {
     as_context *assembler;
     ElfObj *object;
     uint8_t *buffer;
-    driver_object_state *next;
-} *driver_object_state_free_list;
-static _Thread_local driver_object_state *driver_object_state_current;
-static pthread_mutex_t driver_object_state_lock = PTHREAD_MUTEX_INITIALIZER;
+    driver::ObjectState *next;
+} *object_state_free_list;
+static _Thread_local driver::ObjectState *object_state_current;
+static pthread_mutex_t object_state_lock = PTHREAD_MUTEX_INITIALIZER;
 
-VPRIV void driver_object_state_acquire(void)
+VPRIV void object_state_acquire(void)
 {
-    driver_object_state *s;
+    driver::ObjectState *s;
 
-    if (driver_object_state_current)
+    if (driver::object_state_current)
         return;
-    pthread_mutex_lock(&driver_object_state_lock);
-    s = driver_object_state_free_list;
+    pthread_mutex_lock(&driver::object_state_lock);
+    s = driver::object_state_free_list;
     if (s)
-        driver_object_state_free_list = s->next;
-    pthread_mutex_unlock(&driver_object_state_lock);
+        driver::object_state_free_list = s->next;
+    pthread_mutex_unlock(&driver::object_state_lock);
     if (!s) {
-        s = static_cast<driver_object_state *>(calloc(1, sizeof(*s)));
+        s = static_cast<driver::ObjectState *>(calloc(1, sizeof(*s)));
         s->assembler = as_new();
         s->object = elf_new();
         s->buffer = static_cast<uint8_t *>(
             vreserve(DRIVER_OBJECT_BUFFER_CAPACITY, MAP_NORESERVE,
                      "cannot map the object buffer"));
     }
-    driver_object_state_current = s;
-    driver_assembler = s->assembler, driver_object = s->object,
-    driver_object_buffer = s->buffer;
+    driver::object_state_current = s;
+    driver::assembler = s->assembler, driver::object = s->object,
+    driver::object_buffer = s->buffer;
 }
 
-VPRIV void driver_object_state_release(void)
+VPRIV void object_state_release(void)
 {
-    driver_object_state *s = driver_object_state_current;
+    driver::ObjectState *s = driver::object_state_current;
 
     if (!s)
         return;
-    driver_object_state_current = nullptr;
-    driver_assembler = nullptr, driver_object = nullptr,
-    driver_object_buffer = nullptr;
-    pthread_mutex_lock(&driver_object_state_lock);
-    s->next = driver_object_state_free_list;
-    driver_object_state_free_list = s;
-    pthread_mutex_unlock(&driver_object_state_lock);
+    driver::object_state_current = nullptr;
+    driver::assembler = nullptr, driver::object = nullptr,
+    driver::object_buffer = nullptr;
+    pthread_mutex_lock(&driver::object_state_lock);
+    s->next = driver::object_state_free_list;
+    driver::object_state_free_list = s;
+    pthread_mutex_unlock(&driver::object_state_lock);
 }
 
 /* -c for wasm64: the object's bytes (arch/wasm/as, platform/wasm) */
 
-_Thread_local vbuffer driver_wasm_object;
+_Thread_local vbuffer wasm_object;
 
 /* lay out driver_object and write it to out */
 
-VPRIV int driver_object_write(const char *cwd, const char *out, int outfd,
-                              int errfd, int macho)
+VPRIV int object_write(const char *cwd, const char *out, int outfd, int errfd,
+                       int macho)
 {
-    unsigned long long t0 = driver_clock_nanoseconds();
+    unsigned long long t0 = driver::clock_nanoseconds();
     vperf v0 = vperformance_now();
-    size_t n = macho ? macho_finish(driver_object) : elf_finish(driver_object);
+    size_t n =
+        macho ? macho_finish(driver::object) : elf_finish(driver::object);
     int r;
 
-    if (!n || driver_object->has_err) {
+    if (!n || driver::object->has_err) {
         dprintf(errfd, "vcc: error: %s\n",
-                driver_object->err[0] ? driver_object->err
-                                      : "cannot lay out the object");
+                driver::object->err[0] ? driver::object->err
+                                       : "cannot lay out the object");
         return 1;
     }
     if (n > DRIVER_OBJECT_BUFFER_CAPACITY) {
@@ -212,21 +216,20 @@ VPRIV int driver_object_write(const char *cwd, const char *out, int outfd,
         return 1;
     }
     if (macho)
-        macho_emit(driver_object, driver_object_buffer);
+        macho_emit(driver::object, driver::object_buffer);
     else
-        elf_emit(driver_object, driver_object_buffer);
-    r = driver_output_write(
-        cwd, out, outfd, reinterpret_cast<const char *>(driver_object_buffer),
+        elf_emit(driver::object, driver::object_buffer);
+    r = driver::output_write(
+        cwd, out, outfd, reinterpret_cast<const char *>(driver::object_buffer),
         n, errfd);
-    driver_object_nanoseconds += driver_clock_nanoseconds() - t0;
-    driver_phase_add(DRIVER_PHASE_OBJECT, v0);
-    driver_object_bytes += n;
+    driver::object_nanoseconds += driver::clock_nanoseconds() - t0;
+    driver::phase_add(driver::DRIVER_PHASE_OBJECT, v0);
+    driver::object_bytes += n;
     return r;
 }
 
 /* the default object name: the source's basename with .o */
-VPRIV const char *driver_object_name(const char *main_file, char *buf,
-                                     size_t cap)
+VPRIV const char *object_name(const char *main_file, char *buf, size_t cap)
 {
     const char *b =
         strrchr(main_file, '/') ? strrchr(main_file, '/') + 1 : main_file;
@@ -236,3 +239,5 @@ VPRIV const char *driver_object_name(const char *main_file, char *buf,
              static_cast<int>(dot ? dot - b : static_cast<long>(strlen(b))), b);
     return buf;
 }
+
+} // namespace driver

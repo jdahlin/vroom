@@ -1105,8 +1105,8 @@ int codegen_unit_emit(cc *c, const cc_options *o)
     codegen_keep_free(&K[1]);
     vjob_region_release(mfr, c->nsym + 64);
     vjob_region_pool_give(&mfpool, mfr);
-    driver_emit_nanoseconds +=
+    driver::emit_nanoseconds +=
         static_cast<unsigned long long>((codegen_clock_seconds() - t0) * 1e9);
-    driver_phase_add(DRIVER_PHASE_EMIT, v0);
+    driver::phase_add(driver::DRIVER_PHASE_EMIT, v0);
     return err;
 }

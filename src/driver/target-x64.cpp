@@ -14,10 +14,15 @@
 #include "driver-internal.h"
 #include "port/x86native.h"
 
+namespace driver
+{
+
 /* Resolve CPU first, then feature options in command-line order, as clang. */
-static const char *driver_target_features_parse(
-    int argc, char **argv, x86_features *features, x86_features *disabled,
-    x86_features *raw, x86_features *on, x86_features *off, const char **cpu)
+static const char *target_features_parse(int argc, char **argv,
+                                         x86_features *features,
+                                         x86_features *disabled,
+                                         x86_features *raw, x86_features *on,
+                                         x86_features *off, const char **cpu)
 {
     *cpu = "x86-64";
     for (int i = 1; i < argc; i++)
@@ -144,7 +149,7 @@ static const char *driver_target_features_parse(
 }
 
 /* 0 to go on; 1: the job ends (status and message set) */
-VPRIV int driver_target_features_check(driver_job *job, int argc, char **argv)
+VPRIV int target_features_check(driver::Job *job, int argc, char **argv)
 {
     if (!job->target_x64 && !job->wasm_bits) {
         /* arm64: x86 instruction-set switches (-mavx2, -mno-sse, ...) are
@@ -176,7 +181,7 @@ VPRIV int driver_target_features_check(driver_job *job, int argc, char **argv)
         }
     }
     if (job->target_x64) {
-        const char *unsupported = driver_target_features_parse(
+        const char *unsupported = driver::target_features_parse(
             argc, argv, &job->x64_features, &job->x64_features_disabled,
             &job->x64_features_raw, &job->x64_features_forced_on,
             &job->x64_features_forced_off, &job->x64_cpu);
@@ -201,3 +206,5 @@ VPRIV int driver_target_features_check(driver_job *job, int argc, char **argv)
     }
     return 0;
 }
+
+} // namespace driver

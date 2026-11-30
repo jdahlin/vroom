@@ -151,11 +151,11 @@ VPRIV int vccd_probe_stdin_compile(const struct vccd_request *r,
                                    const char *src, size_t n)
 {
     vccd_request r2 = *r;
-    driver_environment e = {.cwd = r->cwd,
-                            .outfd = r->fds[1],
-                            .errfd = r->fds[2],
-                            .envp = r->envp,
-                            .infd = -1};
+    driver::Environment e = {.cwd = r->cwd,
+                             .outfd = r->fds[1],
+                             .errfd = r->fds[2],
+                             .envp = r->envp,
+                             .infd = -1};
     int fd, status;
 
     if (n > 8192) {
@@ -191,7 +191,7 @@ VPRIV int vccd_probe_stdin_compile(const struct vccd_request *r,
         status = vccd_backend_forward(&r2, vccd_backend_socket);
     } else {
         e.infd = fd;
-        status = driver_job_run(r->argc, r->argv, &e);
+        status = driver::job_run(r->argc, r->argv, &e);
     }
     close(fd);
     return status;

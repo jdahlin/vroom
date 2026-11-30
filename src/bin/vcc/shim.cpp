@@ -189,7 +189,7 @@ int main(int argc, char **argv)
                  "  -c INPUT.c         Compile to an object.\n"
                  "  --version  -dumpmachine  -print-file-name=NAME\n"
                  "  --vccd-diagnostics[=summary|json]");
-            compiler_options_print();
+            driver::compiler_options_print();
         }
 #endif
         return 0;

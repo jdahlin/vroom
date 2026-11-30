@@ -85,9 +85,9 @@ static void vccd_worker_connection_serve(vccd_worker *w, int conn)
                                 O_RDWR); /* (exec failed: the close below) */
                 }
             } else {
-                driver_client_connection = conn;
+                driver::client_connection = conn;
                 status = vccd_request_handle(&r, &kind);
-                driver_client_connection = -1;
+                driver::client_connection = -1;
                 vccd_generation_leave();
             }
         }

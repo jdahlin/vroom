@@ -26,15 +26,15 @@ VPRIV int vccd_compile_in_process(const struct vccd_request *r, const char *src,
 {
     const char *dd = vccd_request_environment_get(r, "VCC_DIAG_DEDUP");
     vccd_diagnostics_job j;
-    driver_environment e = {.cwd = r->cwd,
-                            .outfd = r->fds[1],
-                            .errfd = -1,
-                            .envp = r->envp,
-                            .diagnostic_sink = &j.sink,
-                            .error_is_terminal = isatty(r->fds[2]),
-                            .infd = r->fds[0],
-                            .input_text = src,
-                            .input_length = len};
+    driver::Environment e = {.cwd = r->cwd,
+                             .outfd = r->fds[1],
+                             .errfd = -1,
+                             .envp = r->envp,
+                             .diagnostic_sink = &j.sink,
+                             .error_is_terminal = isatty(r->fds[2]),
+                             .infd = r->fds[0],
+                             .input_text = src,
+                             .input_length = len};
     int st, to;
     off_t n;
 
@@ -52,7 +52,7 @@ VPRIV int vccd_compile_in_process(const struct vccd_request *r, const char *src,
                                dd && *dd && strcmp(dd, "0"));
     st = vccd_cxx_prefix_compile(r->argc, r->argv, &e);
     if (st < 0)
-        st = driver_job_run(r->argc, r->argv, &e);
+        st = driver::job_run(r->argc, r->argv, &e);
     vccd_diagnostics_job_end(&j, st == 0 || final);
     if (vccd_compile_capture_fd >= 0 &&
         (n = lseek(vccd_compile_capture_fd, 0, SEEK_CUR)) > 0) {

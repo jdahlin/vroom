@@ -29,11 +29,11 @@ VPRIV int vccd_request_handle(const struct vccd_request *r, const char **kind)
 {
     int status;
 
-    driver_client_umask =
+    driver::client_umask =
         -1; /* the shim sends VCC_UMASK; outputs then get 0666 & ~umask */
     for (char **e = r->envp; *e; e++)
         if (!strncmp(*e, "VCC_UMASK=", 10))
-            driver_client_umask =
+            driver::client_umask =
                 static_cast<int>(strtoul(*e + 10, nullptr, 8) & 0777);
     status = vccd_request_dispatch(r, kind);
 
@@ -167,15 +167,15 @@ static int vccd_request_dispatch(const struct vccd_request *r,
             !strncmp(r->argv[i], "--explain=", 10) ||
             !strcmp(r->argv[i], "--fix")) {
             /* vcc's own: the client's output and diagnostics, no clang to fall back to */
-            driver_environment e = {.cwd = r->cwd,
-                                    .outfd = r->fds[1],
-                                    .errfd = r->fds[2],
-                                    .envp = r->envp,
-                                    .infd = r->fds[0]};
+            driver::Environment e = {.cwd = r->cwd,
+                                     .outfd = r->fds[1],
+                                     .errfd = r->fds[2],
+                                     .envp = r->envp,
+                                     .infd = r->fds[0]};
 
             *kind = r->argv[i][2] == 'e' ? "cc-explain" : "cc-fix";
             atomic_fetch_add(&vccd_compile_count, 1);
-            return driver_job_run(r->argc, r->argv, &e);
+            return driver::job_run(r->argc, r->argv, &e);
         }
     if (r->argc == 2 && !strncmp(r->argv[1], "--vccd-diagnostics", 18) &&
         (!r->argv[1][18] || r->argv[1][18] == '=')) {
@@ -196,16 +196,16 @@ static int vccd_request_dispatch(const struct vccd_request *r,
     bool banner = vccd_request_is_version_banner(
         r); /* `cc [--target=T] -v` alone: the banner configure scripts read */
     if (banner || vccd_request_is_preprocess(r)) {
-        driver_environment e = {.cwd = r->cwd,
-                                .outfd = r->fds[1],
-                                .errfd = r->fds[2],
-                                .envp = r->envp,
-                                .infd = r->fds[0]};
+        driver::Environment e = {.cwd = r->cwd,
+                                 .outfd = r->fds[1],
+                                 .errfd = r->fds[2],
+                                 .envp = r->envp,
+                                 .infd = r->fds[0]};
 
         *kind = banner ? "cc-version" : "cc-E";
         atomic_fetch_add(banner ? &vccd_probe_count : &vccd_preprocess_count,
                          1);
-        return driver_job_run(r->argc, r->argv, &e);
+        return driver::job_run(r->argc, r->argv, &e);
     }
     if (vccd_backend_socket && vccd_request_is_host_link(r)) {
         /* vcc compiles, the backend links the object with the command's options */
@@ -217,11 +217,11 @@ static int vccd_request_dispatch(const struct vccd_request *r,
             **lv;
         bool deps = false, mt = false;
         int n = 0, ln = 0, fd, st;
-        driver_environment e = {.cwd = r->cwd,
-                                .outfd = r->fds[1],
-                                .errfd = vccd_log_requests ? 2 : -1,
-                                .envp = r->envp,
-                                .infd = r->fds[0]};
+        driver::Environment e = {.cwd = r->cwd,
+                                 .outfd = r->fds[1],
+                                 .errfd = vccd_log_requests ? 2 : -1,
+                                 .envp = r->envp,
+                                 .infd = r->fds[0]};
 
         snprintf(tmp, sizeof(tmp), "%s/vccd-%s-XXXXXX.o",
                  td && *td ? td : "/tmp", "host");
@@ -254,7 +254,7 @@ static int vccd_request_dispatch(const struct vccd_request *r,
         if (deps && !mt)
             av[n++] = "-MT", av[n++] = VUNCONST(char *, out);
         av[n] = nullptr;
-        if (lv && driver_job_run(n, av, &e) == 0) {
+        if (lv && driver::job_run(n, av, &e) == 0) {
             /* the link: the object for the source, no dependency options */
             for (int i = 0; i < r->argc; i++) {
                 const char *a = r->argv[i];
@@ -291,14 +291,14 @@ static int vccd_request_dispatch(const struct vccd_request *r,
         return vccd_backend_forward(r, vccd_backend_socket);
     }
 plain:
-    if (driver_mingw_link_wanted(r->argc, r->argv)) {
+    if (driver::mingw_link_wanted(r->argc, r->argv)) {
         /* Windows x64: vcc compiles, vlink (ld_main, this process) links with libvccrt.a */
-        driver_environment e = {.cwd = r->cwd,
-                                .outfd = r->fds[1],
-                                .errfd = r->fds[2],
-                                .envp = r->envp,
-                                .infd = r->fds[0]};
-        int status = driver_mingw_link_run(
+        driver::Environment e = {.cwd = r->cwd,
+                                 .outfd = r->fds[1],
+                                 .errfd = r->fds[2],
+                                 .envp = r->envp,
+                                 .infd = r->fds[0]};
+        int status = driver::mingw_link_run(
             r->argc, r->argv, &e, vccd_mingw_link,
             const_cast<void *>(static_cast<const void *>(r)));
 

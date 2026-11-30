@@ -26,8 +26,11 @@
      (unsigned long long)(st)->st_mtim.tv_nsec)
 #endif
 
+namespace driver
+{
+
 /* the tokens of a file (whole, zero padded), lexed */
-static lex_file driver_tokens_lex_string(const char *s, size_t n)
+static lex_file tokens_lex_string(const char *s, size_t n)
 {
     lex_file f = {nullptr};
     char *src =
@@ -49,7 +52,7 @@ static lex_file driver_tokens_lex_string(const char *s, size_t n)
     return f;
 }
 
-static void driver_tokens_lex_free(lex_file *f)
+static void tokens_lex_free(lex_file *f)
 {
     munmap(const_cast<void *>(static_cast<const void *>(f->src)),
            f->size + 4096);
@@ -57,8 +60,8 @@ static void driver_tokens_lex_free(lex_file *f)
            (f->size + 2) * sizeof(lex_token));
 }
 
-static size_t driver_tokens_spelling_get(const lex_file *f, const lex_token *t,
-                                         char *b)
+static size_t tokens_spelling_get(const lex_file *f, const lex_token *t,
+                                  char *b)
 {
     if (t->flags & LEX_TOKEN_FLAG_SPLICED)
         return lex_token_spell(f->src, t, b);
@@ -66,7 +69,7 @@ static size_t driver_tokens_spelling_get(const lex_file *f, const lex_token *t,
     return t->len;
 }
 
-static unsigned driver_tokens_line_number(const lex_file *f, uint32_t off)
+static unsigned tokens_line_number(const lex_file *f, uint32_t off)
 {
     unsigned l = 1;
 
@@ -75,16 +78,16 @@ static unsigned driver_tokens_line_number(const lex_file *f, uint32_t off)
     return l;
 }
 
-static void driver_tokens_context_print(const char *what, const lex_file *f,
-                                        uint32_t i)
+static void tokens_context_print(const char *what, const lex_file *f,
+                                 uint32_t i)
 {
     uint32_t a = i > 12 ? i - 12 : 0, e = i + 12 < f->ntok ? i + 12 : f->ntok;
     char b[1 << 16];
 
     fprintf(stderr, "%s (line %u):", what,
-            i < f->ntok ? driver_tokens_line_number(f, f->tok[i].off) : 0);
+            i < f->ntok ? driver::tokens_line_number(f, f->tok[i].off) : 0);
     for (uint32_t k = a; k < e; k++) {
-        size_t n = driver_tokens_spelling_get(f, &f->tok[k], b);
+        size_t n = driver::tokens_spelling_get(f, &f->tok[k], b);
 
         fprintf(stderr, k == i ? " >>>%.*s<<<" : " %.*s",
                 static_cast<int>(n > 200 ? 200 : n), b);
@@ -92,12 +95,12 @@ static void driver_tokens_context_print(const char *what, const lex_file *f,
     fputc('\n', stderr);
 }
 
-static int driver_tokens_compare_buffers(const lex_file *pa, const lex_file *pb,
-                                         char *ba, char *bb);
+static int tokens_compare_buffers(const lex_file *pa, const lex_file *pb,
+                                  char *ba, char *bb);
 
 /* XXH3 of a token stream: per token the kind, the clean spelling's length and
  * the spelling (what driver_tokens_compare_buffers compares) */
-static uint64_t driver_tokens_hash(const lex_file *f)
+static uint64_t tokens_hash(const lex_file *f)
 {
     size_t cap = static_cast<size_t>(f->size) +
                  static_cast<size_t>(f->ntok) * 5 + 64,
@@ -114,8 +117,8 @@ static uint64_t driver_tokens_hash(const lex_file *f)
             cap) /* a clean spelling is never longer than the raw one */
             break;
         b[n] = static_cast<unsigned char>(t->kind);
-        l = driver_tokens_spelling_get(f, t,
-                                       reinterpret_cast<char *>(b) + n + 5);
+        l = driver::tokens_spelling_get(f, t,
+                                        reinterpret_cast<char *>(b) + n + 5);
         uint32_t length = static_cast<uint32_t>(l);
         memcpy(b + n + 1, &length, sizeof length);
         n += 5 + l;
@@ -127,8 +130,8 @@ static uint64_t driver_tokens_hash(const lex_file *f)
 
 /* REF.i.th: "size mtime_ns ntok hash" of REF.i's token stream, so a run that
  * matches lexes only our side; written on the first compare of a REF.i */
-static int driver_tokens_hash_cache_read(const char *refpath,
-                                         const struct stat *st, uint64_t *h)
+static int tokens_hash_cache_read(const char *refpath, const struct stat *st,
+                                  uint64_t *h)
 {
     char path[4096], b[128];
     unsigned long long sz, mt, nt, hv;
@@ -151,9 +154,8 @@ static int driver_tokens_hash_cache_read(const char *refpath,
     return 1;
 }
 
-static void driver_tokens_hash_cache_write(const char *refpath,
-                                           const struct stat *st, uint32_t ntok,
-                                           uint64_t h)
+static void tokens_hash_cache_write(const char *refpath, const struct stat *st,
+                                    uint32_t ntok, uint64_t h)
 {
     char path[4096], tmp[4200], b[128];
     int fd, n;
@@ -173,7 +175,7 @@ static void driver_tokens_hash_cache_write(const char *refpath,
         unlink(tmp);
 }
 
-int driver_tokens_compare(const char *ours, size_t on, const char *refpath)
+int tokens_compare(const char *ours, size_t on, const char *refpath)
 {
     vintern_init();
     VAUTOCLOSE int fd = open(refpath, O_RDONLY);
@@ -193,14 +195,14 @@ int driver_tokens_compare(const char *ours, size_t on, const char *refpath)
     }
     lex_identifiers_not_interned =
         1; /* the copies are freed: nothing may point into them */
-    A = driver_tokens_lex_string(ours, on);
+    A = driver::tokens_lex_string(ours, on);
     /* VPP_CMP_NOCACHE=1: always lex and compare the reference */
     cached = !getenv("VPP_CMP_NOCACHE") &&
-             driver_tokens_hash_cache_read(refpath, &st, &rh);
-    if (cached && driver_tokens_hash(&A) == rh) {
+             driver::tokens_hash_cache_read(refpath, &st, &rh);
+    if (cached && driver::tokens_hash(&A) == rh) {
         lex_identifiers_not_interned = 0;
         printf("same: %u tokens\n", A.ntok);
-        driver_tokens_lex_free(&A);
+        driver::tokens_lex_free(&A);
         return 0;
     }
     {
@@ -209,21 +211,21 @@ int driver_tokens_compare(const char *ours, size_t on, const char *refpath)
                                            PROT_READ, MAP_PRIVATE, fd, 0));
 
         VCLOSE(fd);
-        B = driver_tokens_lex_string(m, static_cast<size_t>(st.st_size));
+        B = driver::tokens_lex_string(m, static_cast<size_t>(st.st_size));
         lex_identifiers_not_interned = 0;
         munmap(m, static_cast<size_t>(st.st_size) + 1);
     }
     if (!cached)
-        driver_tokens_hash_cache_write(refpath, &st, B.ntok,
-                                       driver_tokens_hash(&B));
-    r = driver_tokens_compare_buffers(&A, &B, ba, bb);
-    driver_tokens_lex_free(&A);
-    driver_tokens_lex_free(&B);
+        driver::tokens_hash_cache_write(refpath, &st, B.ntok,
+                                        driver::tokens_hash(&B));
+    r = driver::tokens_compare_buffers(&A, &B, ba, bb);
+    driver::tokens_lex_free(&A);
+    driver::tokens_lex_free(&B);
     return r;
 }
 
-static int driver_tokens_compare_buffers(const lex_file *pa, const lex_file *pb,
-                                         char *ba, char *bb)
+static int tokens_compare_buffers(const lex_file *pa, const lex_file *pb,
+                                  char *ba, char *bb)
 {
     const lex_file A = *pa, B = *pb;
 
@@ -238,24 +240,24 @@ static int driver_tokens_compare_buffers(const lex_file *pa, const lex_file *pb,
             }
             printf("length differs: ours %u, clang %u tokens\n", A.ntok,
                    B.ntok);
-            driver_tokens_context_print("ours ", &A, i);
-            driver_tokens_context_print("clang", &B, i);
+            driver::tokens_context_print("ours ", &A, i);
+            driver::tokens_context_print("clang", &B, i);
             return 1;
         }
-        nx = driver_tokens_spelling_get(&A, x, ba);
-        ny = driver_tokens_spelling_get(&B, y, bb);
+        nx = driver::tokens_spelling_get(&A, x, ba);
+        ny = driver::tokens_spelling_get(&B, y, bb);
         if (x->kind != y->kind || nx != ny || memcmp(ba, bb, nx)) {
             printf("token %u differs\n", i);
-            driver_tokens_context_print("ours ", &A, i);
-            driver_tokens_context_print("clang", &B, i);
+            driver::tokens_context_print("ours ", &A, i);
+            driver::tokens_context_print("clang", &B, i);
             return 1;
         }
     }
 }
 
 /* --vcc-tokhash: a hash of what pp_token_next hands the parser */
-VPRIV void driver_tokens_hash_run(driver_job *job, pp *p,
-                                  const driver_environment *env)
+VPRIV void tokens_hash_run(driver::Job *job, pp *p,
+                           const driver::Environment *env)
 {
     {
         /* a hash of what pp_token_next hands the parser: kind, SOL/SPACE, spelling, id, file:line:col, sys */
@@ -306,8 +308,10 @@ VPRIV void driver_tokens_hash_run(driver_job *job, pp *p,
         job->status =
             pp_error_count(p)
                 ? 1
-                : driver_output_write(env->cwd, job->output_file, env->outfd,
-                                      line, strlen(line), job->errfd);
+                : driver::output_write(env->cwd, job->output_file, env->outfd,
+                                       line, strlen(line), job->errfd);
         return;
     }
 }
+
+} // namespace driver

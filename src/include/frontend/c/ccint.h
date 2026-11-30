@@ -70,6 +70,10 @@ struct cc_psabi_site {
     cc_psabi_site *next;
 };
 
+namespace driver
+{
+struct DeclarationCacheState;
+}
 struct cc {
     /* the AST code generation reads (frontend/ast.h), first: its per-node tables stay in reach of
 	   a scaled load and of ldp (doc/quality/MEASURE-ast-split.md); c->syms and c->ast.syms are
@@ -266,7 +270,7 @@ struct cc {
         id_null[4]; /* _Nonnull _Nullable _Null_unspecified _Nullable_result */
     uint32_t func_name_sym;
     uint32_t ndiag; /* diagnostics reported */
-    struct driver_declaration_cache_state
+    struct driver::DeclarationCacheState
         *dc; /* declaration cache (declaration-cache.c), NULL: off */
 
     /* lazy bodies */

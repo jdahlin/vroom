@@ -15,14 +15,23 @@
 #ifndef VCC_PPDRIVER_H
 #define VCC_PPDRIVER_H
 
-struct diag_sink; /* diag/: the engine a compile reports through */
+namespace driver
+{
 
+} // namespace driver
+struct diag_sink; /* diag/: the engine a compile reports through */
+namespace driver
+{
+
+} // namespace driver
 #include <stdbool.h>
+namespace driver
+{
 /* the files of a -c job; depfile NULL: no -MD */
-struct driver_files {
+struct Files {
     const char *main_file, *output_file, *depfile, *depfile_target;
 };
-struct driver_environment {
+struct Environment {
     const char
         *cwd; /* relative paths are relative to this (NULL: process cwd) */
     int outfd, errfd; /* output without -o; diagnostics */
@@ -37,7 +46,7 @@ struct driver_environment {
     /* with -fcxx-prefix=: called at the stop after the prefix, and may give
        the job other files (vccd's prefix worker and vpp --cxx-prefix-batch
        fork there).  Only for jobs without -g. */
-    void (*cxx_boundary)(void *context, driver_files *files);
+    void (*cxx_boundary)(void *context, driver::Files *files);
     void *cxx_boundary_context;
     /* every path the C++ preprocessor asks the filesystem about, found or
        not (as the process is to see it); or NULL */
@@ -46,43 +55,48 @@ struct driver_environment {
 };
 
 /* the client's umask for files a job creates (-1: the process's own) */
-extern _Thread_local int driver_client_umask;
+extern _Thread_local int client_umask;
 /* vccd: the client's connection; a job whose client has gone writes no output */
-extern _Thread_local int driver_client_connection;
+extern _Thread_local int client_connection;
 
 /* one -E job; argv[0] is ignored.  Returns the exit status. */
-int driver_job_run(int argc, char **argv, const driver_environment *env);
+int job_run(int argc, char **argv, const driver::Environment *env);
 /* x86_64-w64-mingw32 without -c/-S/-E: compile the sources (driver_job_run) and link them with the
  * MinGW-w64 CRT and libvccrt.a (driver/link-mingw.cpp); LINK runs the linker on the vlink argv it is given */
-using driver_linker_function = int(int argc, char **argv, void *ctx);
-bool driver_mingw_link_wanted(int argc, char **argv);
-int driver_mingw_link_run(int argc, char **argv, const driver_environment *env,
-                          driver_linker_function *link, void *ctx);
+using LinkerFunction = int(int argc, char **argv, void *ctx);
+bool mingw_link_wanted(int argc, char **argv);
+int mingw_link_run(int argc, char **argv, const driver::Environment *env,
+                   driver::LinkerFunction *link, void *ctx);
 /* token-by-token comparison of ours[0..on) with the file refpath (0: same) */
-int driver_tokens_compare(const char *ours, size_t on, const char *refpath);
+int tokens_compare(const char *ours, size_t on, const char *refpath);
 /* -c phase totals (ns): cc_run (pp + parse + codegen; driver_emit_nanoseconds: codegen
  * + assembler alone), finishing and writing objects; object bytes */
-extern _Atomic unsigned long long driver_compile_nanoseconds,
-    driver_emit_nanoseconds, driver_object_nanoseconds, driver_object_bytes;
+extern _Atomic unsigned long long compile_nanoseconds, emit_nanoseconds,
+    object_nanoseconds, object_bytes;
 /* -c totals: tokens the parser took from pp_token_next, tokens skipped (decl cache) */
-extern _Atomic unsigned long long driver_tokens_taken, driver_tokens_skipped;
+extern _Atomic unsigned long long tokens_taken, tokens_skipped;
 
 /* per-thread instruction/cycle totals by phase (vperf.h), summed over the
  * jobs this thread ran: cc_run (pp + parse + sema + codegen), codegen_unit_emit alone
  * (codegen + assembler, calling thread only), object layout + write */
+} // namespace driver
 #include "port/performance-counters.h"
+namespace driver
+{
 enum {
     DRIVER_PHASE_COMPILE,
     DRIVER_PHASE_EMIT,
     DRIVER_PHASE_OBJECT,
     DRIVER_PHASE_COUNT
 };
-extern _Thread_local vperf driver_phase_counters[DRIVER_PHASE_COUNT];
-static inline void driver_phase_add(int ph, vperf t0)
+extern _Thread_local vperf phase_counters[driver::DRIVER_PHASE_COUNT];
+static inline void phase_add(int ph, vperf t0)
 {
     vperf d = vperformance_subtract(vperformance_now(), t0);
 
-    driver_phase_counters[ph].ins += d.ins;
-    driver_phase_counters[ph].cyc += d.cyc;
+    driver::phase_counters[ph].ins += d.ins;
+    driver::phase_counters[ph].cyc += d.cyc;
 }
+
+} // namespace driver
 #endif

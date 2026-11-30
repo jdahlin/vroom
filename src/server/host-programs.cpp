@@ -117,15 +117,15 @@ VPRIV int vccd_host_program_compile(const struct vccd_request *r)
             i++;
     }
     if (compile_only) {
-        driver_environment e = {.cwd = r->cwd,
-                                .outfd = r->fds[1],
-                                .errfd = r->fds[2],
-                                .envp = r->envp,
-                                .infd = r->fds[0]};
+        driver::Environment e = {.cwd = r->cwd,
+                                 .outfd = r->fds[1],
+                                 .errfd = r->fds[2],
+                                 .envp = r->envp,
+                                 .infd = r->fds[0]};
         int status = vccd_cxx_prefix_compile(r->argc, r->argv, &e);
         if (status >= 0)
             return status;
-        return driver_job_run(r->argc, r->argv, &e);
+        return driver::job_run(r->argc, r->argv, &e);
     }
 
     /* compile + link: the compile options, then per source "-c SRC -o TMP" */
@@ -226,12 +226,12 @@ VPRIV int vccd_host_program_compile(const struct vccd_request *r)
         cav[k++] = tmp[ntmp];
         cav[k] = nullptr;
         ntmp++;
-        driver_environment e = {.cwd = r->cwd,
-                                .outfd = r->fds[1],
-                                .errfd = r->fds[2],
-                                .envp = r->envp,
-                                .infd = r->fds[0]};
-        status = driver_job_run(k, cav, &e);
+        driver::Environment e = {.cwd = r->cwd,
+                                 .outfd = r->fds[1],
+                                 .errfd = r->fds[2],
+                                 .envp = r->envp,
+                                 .infd = r->fds[0]};
+        status = driver::job_run(k, cav, &e);
     }
 #ifdef HOST_INTERPRETER
     lav[nl++] = VUNCONST(char *, "-lc");

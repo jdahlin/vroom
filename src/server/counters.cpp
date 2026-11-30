@@ -38,7 +38,7 @@ VPRIV void vccd_counters_print(void)
 
         pp_header_cache_statistics_format(hs, sizeof(hs));
         fprintf(stderr, "vccd: %s\n", hs);
-        driver_declaration_cache_statistics_format(hs, sizeof(hs));
+        driver::declaration_cache_statistics_format(hs, sizeof(hs));
         fprintf(stderr, "vccd: %s\n", hs);
         getrusage(RUSAGE_SELF, &ru);
         fprintf(stderr, "vccd: cpu user %.2f s sys %.2f s, max rss %.0f MB\n",

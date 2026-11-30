@@ -15,10 +15,13 @@
 #include "driver-internal.h"
 #include "common/span.h"
 
+namespace driver
+{
+
 /* CPATH-style lists (kept out of driver_job_run: its size decides how clang
    compiles the argument loop; vbench pp +3.7 % instructions inline) */
 static __attribute__((noinline)) size_t
-driver_searchpath_environment_count(const char *v)
+searchpath_environment_count(const char *v)
 {
     size_t k = v && *v ? 1 : 0;
 
@@ -30,8 +33,8 @@ driver_searchpath_environment_count(const char *v)
 /* the elements of v appended to all[n..] (not repeating one from nquote on); an
    empty element is the current directory.  slot: which per-thread copy holds them */
 static __attribute__((noinline)) int
-driver_searchpath_environment_split(const char *v, const char **all, int n,
-                                    int nquote, int slot)
+searchpath_environment_split(const char *v, const char **all, int n, int nquote,
+                             int slot)
 {
     static _Thread_local char *copy[2];
     char *s, *t;
@@ -57,16 +60,16 @@ driver_searchpath_environment_split(const char *v, const char **all, int n,
 
 /* each list holds at most argc entries, all of them plus the defaults: one
    per-thread allocation, grown to the longest command line seen */
-VPRIV void driver_searchpath_alloc(driver_job *job, int argc,
-                                   const driver_environment *env)
+VPRIV void searchpath_alloc(driver::Job *job, int argc,
+                            const driver::Environment *env)
 {
     static _Thread_local const char **dirv;
     static _Thread_local size_t dircap;
-    job->cpath_value = driver_environment_get(env, "CPATH"),
-    job->c_include_path_value = driver_environment_get(env, "C_INCLUDE_PATH");
+    job->cpath_value = driver::environment_get(env, "CPATH"),
+    job->c_include_path_value = driver::environment_get(env, "C_INCLUDE_PATH");
     size_t nenvd =
-        driver_searchpath_environment_count(job->cpath_value) +
-        driver_searchpath_environment_count(job->c_include_path_value);
+        driver::searchpath_environment_count(job->cpath_value) +
+        driver::searchpath_environment_count(job->c_include_path_value);
     size_t per = static_cast<size_t>(argc) + 64 + nenvd;
 
     if (5 * per > dircap) {
@@ -80,14 +83,13 @@ VPRIV void driver_searchpath_alloc(driver_job *job, int argc,
     job->search_directories = dirv + 4 * per;
 }
 
-VPRIV void driver_searchpath_build(driver_job *job,
-                                   const driver_environment *env)
+VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
 {
     size_t nsys, nfwdirs;
     const char *const *darwin_system_dirs =
-        driver_predef_darwin_system_directories(&nsys);
+        driver::predef_darwin_system_directories(&nsys);
     const char *const *darwin_framework_dirs =
-        driver_predef_darwin_framework_directories(&nfwdirs);
+        driver::predef_darwin_framework_directories(&nfwdirs);
 
     /* search path: -iquote, -I, -isystem, -idirafter; exact duplicates dropped */
     for (auto quote_directory : vspan(job->quote_directories, job->quote_count))
@@ -103,7 +105,7 @@ VPRIV void driver_searchpath_build(driver_job *job,
     } while (0)
     for (int k = 0; k < job->include_count; k++)
         ADD(job->include_directories[k]);
-    job->search_count = driver_searchpath_environment_split(
+    job->search_count = driver::searchpath_environment_split(
         job->cpath_value, job->search_directories, job->search_count,
         job->pp_options.nquote, 0); /* CPATH: after -I, as clang */
     job->pp_options.nsys1 = job->search_count + 1;
@@ -117,7 +119,7 @@ VPRIV void driver_searchpath_build(driver_job *job,
             ADD(VCC_INCDIR);
         ADD(job->system_directories[k]);
     }
-    job->search_count = driver_searchpath_environment_split(
+    job->search_count = driver::searchpath_environment_split(
         job->c_include_path_value, job->search_directories, job->search_count,
         job->pp_options.nquote, 1); /* C_INCLUDE_PATH: after -isystem */
     /* Darwin: vcc's own <stdatomic.h>, <arm_neon.h>, <arm_acle.h> ahead of the SDK's */
@@ -242,3 +244,5 @@ VPRIV void driver_searchpath_build(driver_job *job,
     job->pp_options.nedirs = job->embed_count;
 #undef ADD
 }
+
+} // namespace driver
