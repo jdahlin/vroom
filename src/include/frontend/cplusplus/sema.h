@@ -6787,6 +6787,25 @@ class semantic_analysis
     mutable record_chains templates_by_held, templates_by_identifier,
         instantiations_by_template;
     mutable record_chains templates_by_entity, friends_by_function;
+    /* instantiations by specialization: the records by the one they were
+       made with, and a log of the specializations given to a record later
+       (set_instantiation_specialization), by entity */
+    struct late_specialization {
+        entity_index specialization;
+        uint32_t index;
+    };
+    owned_array<late_specialization> late_specializations;
+    mutable record_chains instantiations_by_specialization,
+        late_specializations_by_entity;
+    void set_instantiation_specialization(uint32_t index, entity_index e)
+    {
+        instantiations.at_index(index).specialization = e;
+        late_specializations.append({e, index});
+    }
+    /* the indexes of the instantiation records whose specialization is f,
+       in order, each once */
+    void instantiations_specializing(entity_index f,
+                                     owned_array<uint32_t> &out) const;
     const record_chains &held_templates() const
     {
         templates_by_held.update(

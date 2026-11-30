@@ -11,6 +11,7 @@
  * vccd's instantiation cache, a later step, checks that record before it
  * reuses a result.  No template is instantiated yet.
  */
+#include <algorithm>
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "../template/declared-templates.h"
@@ -912,7 +913,7 @@ semantic_analysis::instantiate_class(SyntaxRef at, template_ref class_template,
         entity_table[c].type = qualified_type::make(
             type_table.of_entity(type_kind::class_type, c), cv_none);
         entity_table[c].instantiation = instantiation_ref::at(index);
-        instantiations.at_index(index).specialization = c;
+        set_instantiation_specialization(index, c);
         instantiations.at_index(index).named_before_definition = !defined_by;
         /* (declared while the specializations of a class are declared:
            the use that needs it complete defines it) */
@@ -2026,7 +2027,7 @@ analysis_result semantic_analysis::declare_variable_specialization(
         entity_table[e].inline_ = false;
     entity_table[e].instantiation = instantiation_ref::at(index);
     entity_table.add_declaration(e, declaration);
-    instantiations.at_index(index).specialization = e;
+    set_instantiation_specialization(index, e);
     declared_name d;
     d.declaration = declaration;
     d.outermost = current_declaration;
@@ -2271,6 +2272,31 @@ void semantic_analysis::leave_instantiation(instantiation_context &c)
         static_cast<owned_array<parameter_meaning> &&>(c.parameters);
     expressions.resize(c.expressions_before);
     drop_instantiation_uses(c.uses_before);
+}
+
+void semantic_analysis::instantiations_specializing(
+    entity_index f, owned_array<uint32_t> &out) const
+{
+    out.clear();
+    instantiations_by_specialization.update(
+        instantiations,
+        [](const instantiation_record &x) { return x.specialization; });
+    late_specializations_by_entity.update(
+        late_specializations,
+        [](const late_specialization &l) { return l.specialization; });
+    for (uint32_t i = instantiations_by_specialization.first(f); i;
+         i = instantiations_by_specialization.after(i))
+        out.append(i - 1);
+    for (uint32_t i = late_specializations_by_entity.first(f); i;
+         i = late_specializations_by_entity.after(i))
+        out.append(late_specializations[i - 1].index);
+    std::sort(out.begin(), out.begin() + out.size());
+    size_t kept = 0;
+    for (size_t i = 0; i < out.size(); i++)
+        if ((!kept || out[kept - 1] != out[i]) &&
+            instantiations.at_index(out[i]).specialization == f)
+            out[kept++] = out[i];
+    out.resize(kept);
 }
 
 } // namespace cplusplus

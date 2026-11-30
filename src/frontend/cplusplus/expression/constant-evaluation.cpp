@@ -4588,9 +4588,13 @@ void semantic_analysis::analyse_postponed_body(entity_index f)
     /* a function template's specialization whose definition was not
        needed where it was named (an unevaluated operand, instantiate): a
        constant evaluation needs it ([temp.inst]/5, [expr.const]/11) */
-    for (size_t i = 0; i < instantiations.size(); i++) {
+    /* (by the index of instantiations by specialization: a scan of all
+       of them for every body was 3% of a V8 TU's analysis) */
+    owned_array<uint32_t> specializing;
+    instantiations_specializing(f, specializing);
+    for (uint32_t i : specializing) {
         const instantiation_record &x = instantiations.at_index(i);
-        if (x.specialization != f || x.defined || x.defining)
+        if (x.defined || x.defining)
             continue;
         const function_template &ft =
             function_templates[entity_table[x.template_entity].template_record];
