@@ -272,7 +272,7 @@ class/class.virtual.2.cpp:7	pass
 class/class.virtual.3.cpp:9	pass
 class/class.virtual.4.cpp:10	pass
 class/class.virtual.4.cpp:9	pass
-class/class.virtual.5.cpp:5	refused
+class/class.virtual.5.cpp:5	pass
 class/class.virtual.6.cpp:16	pass
 class/class.virtual.6.cpp:23	pass
 class/class.virtual.6.cpp:24	pass
@@ -774,7 +774,7 @@ module/module.interface.4.cpp:8	refused
 module/module.interface.6.cpp:14	refused
 module/module.interface.6.cpp:6	refused
 module/module.interface.6.cpp:8	refused
-over/over.ass.1.cpp:0	refused
+over/over.ass.1.cpp:0	pass
 over/over.best.ics.1.cpp:11	pass
 over/over.best.ics.1.cpp:6	pass
 over/over.call.object.1.cpp:0	refused

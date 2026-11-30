@@ -900,6 +900,12 @@ semantic_analysis::implicit_assignment(entity_index c, SyntaxRef n,
             entity_table[k].assigned_by_implicit = false;
             if (r != analysis_result::well_formed)
                 return r;
+            /* the subobject's own operator=, as a qualified call: a
+               virtual one is not dispatched to the complete object's
+               overrider ([class.virtual]/16; [impl.clang], as clang and
+               GCC define it) */
+            if (semantics[result.node].kind == semantic_kind::call)
+                semantics[result.node].c = 0;
             statements.append(statement_node(
                 semantic_kind::expression_statement, at, result.node));
             continue;

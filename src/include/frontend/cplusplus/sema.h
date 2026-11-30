@@ -4897,6 +4897,8 @@ class semantic_analysis
     analysis_result clang_layout_compatible_trait(SyntaxRef n,
                                                   expression_meaning &m);
     void base_classes_of(entity_index c, owned_array<entity_index> &out) const;
+    bool virtual_assignment_may_be_overridden_implicitly(entity_index c,
+                                                         entity_index e) const;
     void layout_member_types(entity_index c, owned_array<type_index> &out);
     bool first_data_class(entity_index c, entity_index &owner) const;
     bool derives_from(entity_index d, entity_index b) const;
@@ -5329,6 +5331,9 @@ class semantic_analysis
     };
     owned_array<constrained_default> constrained_defaults;
     bool templated_class(entity_index c) const;
+    bool namespace_scope_class(entity_index c) const;
+    analysis_result untemplated_requires_clause(SyntaxRef n, entity_index c,
+                                                const char *what);
     bool shadow_assignment(entity_index c, entity_index f);
     bool implicit_assignment_signature(entity_index f, bool move) const;
     bool noexcept_needs_complete_class(SyntaxRef n);
