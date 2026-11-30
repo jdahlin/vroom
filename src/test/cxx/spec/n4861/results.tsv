@@ -681,7 +681,7 @@ expr/expr.prim.lambda.capture.4.cpp:20	pass
 expr/expr.prim.lambda.capture.4.cpp:25	pass
 expr/expr.prim.lambda.capture.5.cpp:0	pass
 expr/expr.prim.lambda.capture.6.cpp:10	pass
-expr/expr.prim.lambda.capture.6.cpp:19	wrong
+expr/expr.prim.lambda.capture.6.cpp:19	pass
 expr/expr.prim.lambda.capture.6.cpp:20	pass
 expr/expr.prim.lambda.capture.6.cpp:21	pass
 expr/expr.prim.lambda.capture.6.cpp:22	pass

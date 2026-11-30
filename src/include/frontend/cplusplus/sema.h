@@ -4477,6 +4477,9 @@ class semantic_analysis
     struct capture_record {
         entity_index variable = 0, member = 0;
         bool by_reference = false, star_this = false, init_capture = false;
+        /* the entity is not odr-usable where the closure object is made
+           (reported, variable_capture): not named there again */
+        bool not_odr_usable = false;
         token_index at = 0;
         uint32_t initialization = 0;
         /* an init-capture pack's name (its variables, or none, follow) */
@@ -4499,6 +4502,9 @@ class semantic_analysis
         /* the closure's members are made: a capture the body would add
            is not supported (a generic lambda's specialization) */
         bool sealed = false;
+        /* a capture was ill-formed (reported): the body is analysed for
+           its own errors, as clang does, and the lambda fails after it */
+        bool capture_ill_formed = false;
         qualified_type enclosing_this;
         SyntaxRef at = 0;
         uint32_t first_capture = 0;
