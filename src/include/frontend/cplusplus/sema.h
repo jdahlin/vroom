@@ -3218,6 +3218,8 @@ class semantic_analysis
         uint32_t class_parameters = 0, parameter_count = 0;
     };
     owned_array<renamed_member_definition> renamed_member_definitions;
+    /* ... by member_of */
+    mutable record_chains renamed_by_class;
     entity_index renamed_parameter(entity_index s, uint32_t name,
                                    lookup_filter filter) const;
     /* when set, lookup_unqualified appends the declarations it finds in

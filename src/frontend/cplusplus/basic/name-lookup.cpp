@@ -311,7 +311,12 @@ struct visible_namespace {
 entity_index semantic_analysis::renamed_parameter(entity_index s, uint32_t name,
                                                   lookup_filter filter) const
 {
-    for (const renamed_member_definition &d : renamed_member_definitions) {
+    renamed_by_class.update(
+        renamed_member_definitions,
+        [](const renamed_member_definition &d) { return d.member_of; });
+    for (uint32_t r = renamed_by_class.first(s); r;
+         r = renamed_by_class.after(r)) {
+        const renamed_member_definition &d = renamed_member_definitions[r - 1];
         /* (the current declaration is the definition, its
            template-declaration or a part of it) */
         if (d.member_of != s ||
