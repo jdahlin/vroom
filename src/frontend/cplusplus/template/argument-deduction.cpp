@@ -396,6 +396,17 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
         !exact &&
         (pr.kind == type_kind::ext_vector || pr.kind == type_kind::vector) &&
         !(a.cv() & ~p.cv());
+    /* [temp.deduct.decl]/1 with [temp.deduct.type]/4: an explicit
+       specialization's declared type is the template's with the arguments
+       substituted, whose reference collapsing ([dcl.ref]/6) makes T&& an
+       lvalue reference for T an lvalue reference (f(int&) for f(T&&)) */
+    if ((matching_declaration || matching_funcaddr) &&
+        pr.kind == type_kind::rvalue_reference &&
+        ar.kind == type_kind::lvalue_reference && !p.cv() && !a.cv() &&
+        type_table[pr.operand.unqualified()].kind ==
+            type_kind::template_parameter &&
+        !pr.operand.cv())
+        return deduce_type(pr.operand, a, deduced, set, exact);
     if (pr.kind != ar.kind || (p.cv() != a.cv() && !more_qualified_vector))
         return false;
     switch (pr.kind) {

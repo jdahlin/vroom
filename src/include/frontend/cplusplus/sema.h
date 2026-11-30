@@ -8866,6 +8866,10 @@ class semantic_analysis
     /* deduce_type matches a function declaration's type to a function
        template's ([temp.deduct.decl]) */
     bool matching_declaration = false;
+    /* deduce_type matches the target type of an address of an overloaded
+       function ([temp.deduct.funcaddr]): T&& takes an lvalue reference
+       as T = U&, as an explicit specialization's declaration does */
+    bool matching_funcaddr = false;
     bool member_return_type = false;
     /* [over.best.ics]: the argument a converted to the type of a parameter;
        user-defined conversions considered unless [over.best.ics]/4 says

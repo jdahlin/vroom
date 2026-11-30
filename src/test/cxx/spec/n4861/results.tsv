@@ -963,7 +963,7 @@ temp/temp.deduct.type.13.cpp:7	pass
 temp/temp.deduct.type.13.cpp:8	pass
 temp/temp.deduct.type.15.cpp:18	pass
 temp/temp.deduct.type.3.cpp:0	refused
-temp/temp.deduct.type.4.cpp:0	refused
+temp/temp.deduct.type.4.cpp:0	pass
 temp/temp.deduct.type.5.cpp:0	pass
 temp/temp.deduct.type.7.cpp:12	pass
 temp/temp.deduct.type.8.cpp:10	pass

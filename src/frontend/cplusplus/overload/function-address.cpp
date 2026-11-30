@@ -334,8 +334,11 @@ analysis_result semantic_analysis::select_for_target(
                 target.cv());
         }
         bool placeholder_return = false;
-        VTRY(r, deduce_from_function_type(at, t, target, arguments, failed, {},
-                                          placeholder_return));
+        {
+            scoped_value<bool> funcaddr(matching_funcaddr, true);
+            VTRY(r, deduce_from_function_type(at, t, target, arguments, failed,
+                                              {}, placeholder_return));
+        }
         if (failed)
             continue;
         if (placeholder_return) {
