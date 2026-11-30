@@ -1224,7 +1224,21 @@ semantic_analysis::using_enum_declaration(UsingEnumDeclaration n,
         const entity &x = entity_table[en];
         if (x.kind != entity_kind::enumerator || x.enclosing != enumeration)
             continue;
-        if (entity_table.find(scope, x.name))
+        entity_index prior = entity_table.find(scope, x.name);
+        /* [enum.udecl]/1: "as if by a using-declaration for each
+           enumerator": [namespace.udecl]/14 an enumerator of another
+           enumeration conflicts */
+        if (prior && prior == en)
+            continue;
+        if (prior && entity_table[prior].kind == entity_kind::enumerator &&
+            entity_table[prior].enclosing != enumeration)
+            return ill_formed(
+                n,
+                "a using-enum-declaration introduces the enumerator names as "
+                "if by a using-declaration for each, which conflicts with an "
+                "enumerator of another enumeration in the scope",
+                "enum.udecl");
+        if (prior)
             return not_supported_because(
                 n, "enum.udecl",
                 "a using enum whose enumerator name is already in the scope");

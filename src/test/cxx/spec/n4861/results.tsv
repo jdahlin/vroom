@@ -354,7 +354,7 @@ dcl/dcl.fct.def.delete.1.cpp:5	pass
 dcl/dcl.fct.def.delete.2.cpp:15	pass
 dcl/dcl.fct.def.delete.2.cpp:16	pass
 dcl/dcl.fct.def.delete.3.cpp:13	pass
-dcl/dcl.fct.def.delete.4.cpp:7	refused
+dcl/dcl.fct.def.delete.4.cpp:7	pass
 dcl/dcl.fct.def.general.1.cpp:0	pass
 dcl/dcl.fct.default.1.cpp:0	pass
 dcl/dcl.fct.default.10.cpp:13	pass
@@ -519,8 +519,8 @@ dcl/dcl.type.auto.deduct.1.cpp:12	pass
 dcl/dcl.type.auto.deduct.1.cpp:13	pass
 dcl/dcl.type.auto.deduct.3.cpp:22	pass
 dcl/dcl.type.auto.deduct.3.cpp:24	pass
-dcl/dcl.type.class.deduct.1.cpp:7	refused
-dcl/dcl.type.class.deduct.1.cpp:8	refused
+dcl/dcl.type.class.deduct.1.cpp:7	pass
+dcl/dcl.type.class.deduct.1.cpp:8	pass
 dcl/dcl.type.cv.1.cpp:10	pass
 dcl/dcl.type.cv.1.cpp:11	pass
 dcl/dcl.type.cv.1.cpp:30	pass
@@ -535,9 +535,9 @@ dcl/dcl.type.elab.1.cpp:7	pass
 dcl/dcl.typedef.1.cpp:0	pass
 dcl/dcl.typedef.2.cpp:7	refused
 dcl/dcl.typedef.3.cpp:0	pass
-dcl/dcl.typedef.4.cpp:5	refused
+dcl/dcl.typedef.4.cpp:5	pass
 dcl/dcl.typedef.4.cpp:6	pass
-dcl/dcl.typedef.4.cpp:7	refused
+dcl/dcl.typedef.4.cpp:7	pass
 dcl/dcl.typedef.5.cpp:7	pass
 dcl/dcl.typedef.5.cpp:9	pass
 dcl/dcl.typedef.6.cpp:5	pass
@@ -549,7 +549,7 @@ dcl/enum.udecl.1.cpp:10	pass
 dcl/enum.udecl.1.cpp:11	pass
 dcl/enum.udecl.1.cpp:6	pass
 dcl/enum.udecl.2.cpp:7	pass
-dcl/enum.udecl.2.cpp:8	refused
+dcl/enum.udecl.2.cpp:8	pass
 dcl/namespace.alias.1.cpp:6	pass
 dcl/namespace.def.1.cpp:0	pass
 dcl/namespace.def.2.cpp:0	pass

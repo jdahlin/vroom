@@ -444,6 +444,27 @@ analysis_result semantic_analysis::deduced_initializer(SyntaxElement init,
     if (init.is_token())
         return not_supported_because(current_declaration, "dcl.init",
                                      "an initializer that is a single token");
+    /* [dcl.type.class.deduct]/1: "the declared type of the variable shall
+       be cv T, where T is the placeholder": a pointer, reference or array
+       of it has declarator operators */
+    if (type_table[type.unqualified()].kind != type_kind::placeholder) {
+        qualified_type inner = type;
+        for (;;) {
+            const struct type &r = type_table[inner.unqualified()];
+            if (r.kind != type_kind::pointer &&
+                r.kind != type_kind::lvalue_reference &&
+                r.kind != type_kind::rvalue_reference &&
+                r.kind != type_kind::array)
+                break;
+            inner = r.operand;
+        }
+        if (placeholder_class_template(inner))
+            return ill_formed(init,
+                              "the declared type of the variable shall be cv "
+                              "T, where T is the placeholder for a deduced "
+                              "class type (no declarator operators allowed)",
+                              "dcl.type.class.deduct");
+    }
     /* [temp.spec]/6: an initializer is checked */
     flag_set checked(explicit_declaration_names, false);
     SyntaxElement clause;
