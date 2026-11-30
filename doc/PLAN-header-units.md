@@ -238,6 +238,59 @@ shared in vbuild's in-process compiles (HU7; `vpp --batch` already shares
 them), reuse of the file text itself (`index_lines`), TSan run of the
 the `__has_*` answers as inputs instead of the options.
 
+### Measurements for HU2-HU4 (2026-11-30)
+
+The user asked for measurements before any redesign of the analysis, and a
+design that changes sema as little as possible and serves both standalone
+`vpp` and vbuild's in-process compiles (units shared by threads).
+
+**Where a TU's work goes** (Stockfish, the 22 TUs that compile, instructions,
+one `vpp --batch` process; each phase measured by stopping after it):
+
+| phase | full TUs | the TUs' `#include` lines only | the main files' own |
+|---|---|---|---|
+| preprocessing | 18.07G | 18.13G | ~0 |
+| + parsing | 36.97G | 37.04G | ~0 |
+| + analysis (incl. end-of-TU instantiation) | 60.64G | 57.59G | 3.0G |
+| + lowering, code (-O2) | 68.19G | 60.29G | 7.9G |
+
+**84% of all work is headers**: 18G preprocessing, 19G parsing, 21G
+analysis.  The main files' own analysis, with the instantiations their code
+asks for, is 3.0G; their lowering and code 4.9G.  A profile with frame
+pointers (`make ... OUT=../build/linux/src-prof VCC_OPT="-O3 -march=native
+-fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -g" VCC_LTO=`) of the
+same build: analysis 46.5% inclusive, of it function bodies 25% and
+`instantiate_pending` 17.9%; parsing 37.5%, of it the token stream's
+`make_more` 22.9% and the preprocessor 16.2%.
+
+**Prefix sharing, relaxed**: the shared prefix of the preprocessed text with
+line markers and include guards' empty `#define`s left out (what a snapshot
+of the whole analysis could share if it patched those) is 9.3%, against
+0.4% exact: each TU's own header includes other system headers first, and
+the streams part after one to two thousand tokens.  Whole-state snapshots
+(PLAN-cxx-snapshot's prefix, a trie of prefixes, a relaxed one) cannot get
+at the 73% the headers share; only sharing per header can.
+
+**What that means for the design** (to decide with the user):
+- Preprocessing (HU1) is done: 3x on Stockfish.  Parsing is the next
+  largest and the easiest: a header's syntax tree depends on its tokens and
+  on which names are types and templates at that point (the parser's
+  `declared_names`), not on analysis.  A parsed unit keyed like HU1's plus
+  the names its parse looked up (as HU1 keys macros) can be replayed into
+  the tree as HU1 replays tokens.  That is the same record/replay shape, in
+  one module (`parse/`), without touching sema.
+- Analysis per header needs records whose indices mean the same in every
+  TU that composes the unit: either a global index space per build (layers,
+  HU3: one central change in the table index types and `owned_array`, but
+  in-place writes to a shared entity need an overlay, and lookups in a
+  namespace reopened by many units need the scopes of all of them), or
+  replaying the analysis' effects with indices translated (a journal per
+  container, which needs a schema of which fields are indices of which
+  table).
+- Both standalone and vbuild: a unit cache is process-wide (HU1's); a
+  standalone `vpp` of one TU records and gains nothing, and loses nothing
+  measurable (recording is off unless `-fcxx-header-units`).
+
 ### HU2. Build-wide identifiers and types.  Status: not started.
 Identifier numbers and hash-consed types shared by all TUs of a build
 (concurrent insert, immutable records), so tokens and types of one unit mean
