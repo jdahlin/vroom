@@ -2947,6 +2947,20 @@ analysis_result semantic_analysis::member_declarator(
                     declaration, "over.load",
                     "an explicit object member function beside an implicit "
                     "object one of its name");
+            /* [over.load]/2.3: "Member function declarations with the same
+               name, the same parameter-type-list, and the same trailing
+               requires-clause cannot be overloaded if any, but not all,
+               have a ref-qualifier" */
+            uint32_t refs = cv_ref_lvalue | cv_ref_rvalue;
+            if (x.nonstatic_member && !is_static &&
+                !(x.member_cv & refs) != !(function_cv & refs))
+                return ill_formed_at_token(m.id,
+                                           "member function declarations "
+                                           "with the same name and the same "
+                                           "parameter-type-list cannot be "
+                                           "overloaded if any, but not all, "
+                                           "have a ref-qualifier",
+                                           "over.load");
             if (x.member_cv == function_cv &&
                 x.nonstatic_member == !is_static && x.type == type)
                 /* [class.mem]/5 */

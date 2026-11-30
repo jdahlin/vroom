@@ -70,8 +70,11 @@ analysis_result semantic_analysis::linkage_specification(LinkageSpecification n)
         current_declaration = d;
         bool parsed = parsed_completely(d);
         analysis_result r = analysis_result::not_parsed;
-        if (parsed)
+        if (parsed) {
+            linkage_direct_specifiers = !braces;
             r = declaration_by_kind(d);
+            linkage_direct_specifiers = false;
+        }
         /* only the names of the declarations that were not analysed are
            held: a namespace-definition beside them is still known, and so
            is what it declares (declaration() holds the whole

@@ -511,6 +511,22 @@ analysis_result semantic_analysis::declare(
            language linkage with the same name (ignoring the namespace names
            that qualify it) that appear in different namespace scopes refer
            to the same variable." */
+        /* [dcl.link]/7: "An entity with C language linkage shall not be
+           declared with the same name as a variable in global scope, unless
+           both declarations denote the same entity" (a global variable of
+           C language linkage is the variable this one redeclares) */
+        if (c_language && scope && is_namespace(scope) &&
+            (kind == entity_kind::function || kind == entity_kind::variable))
+            if (entity_index g = entity_table.find(0, name))
+                if (entity_table[g].kind == entity_kind::variable &&
+                    !(kind == entity_kind::variable &&
+                      entity_table[g].c_language_linkage))
+                    return ill_formed_at_token(
+                        id,
+                        "an entity with C language linkage shall not be "
+                        "declared with the same name as a variable in "
+                        "global scope",
+                        "dcl.link");
         if (!prior && c_language && is_namespace(scope) &&
             (kind == entity_kind::function || kind == entity_kind::variable))
             if (entity_index e = entity_table.find_c_linkage(name, kind)) {

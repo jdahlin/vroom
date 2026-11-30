@@ -557,6 +557,68 @@ analysis_result semantic_analysis::member_definition_of_template(
                 "template's",
                 "temp.mem");
     }
+    if (!variable && !class_member && inner &&
+        of.definition.is(syntax_kind::class_specifier)) {
+        /* [temp.mem]/1: "shall be specified with a template-head equivalent
+           to that of the class template followed by a template-head
+           equivalent to that of the member template"; [temp.over.link]/6:
+           equivalent heads have corresponding parameters with equivalent
+           type-constraints and requires-clauses both there or both not.  The
+           members of the class that write the function's name, templates
+           with as many parameters: when a constraint is on one head and not
+           on the other of each (whether two written constraints are the same
+           is not judged here), nothing matches the definition */
+        token_index fname = 0;
+        out_of_class_member(definition, fname);
+        uint32_t fwanted = 0;
+        if (fname && tokens[fname].kind == token_kind::identifier)
+            fwanted = tokens.identifier(fname);
+        bool candidate = false, compatible = false;
+        for (auto member : of.definition.class_specifier()
+                               .member_specification()
+                               .elements()) {
+            if (!fwanted || member.is_token())
+                continue;
+            bool writes = false;
+            for (token_index t = member.first_token(); t < member.end_token();
+                 t++)
+                if (tokens[t].kind == token_kind::identifier &&
+                    tokens.identifier(t) == fwanted)
+                    writes = true;
+            if (!writes)
+                continue;
+            owned_array<SyntaxRef> pm, pi;
+            if (!member.is(syntax_kind::template_declaration) ||
+                member.size() < 2 ||
+                !member[0].is(syntax_kind::template_head) || !inner.size() ||
+                !inner[0].is(syntax_kind::template_head) ||
+                !template_head_list(member[0], pm) ||
+                !template_head_list(inner[0], pi) || pm.size() != pi.size()) {
+                compatible = true;
+                continue;
+            }
+            candidate = true;
+            bool differs =
+                !head_constraint(member) != !head_constraint(inner) ||
+                !trailing_constraint(member) != !trailing_constraint(inner);
+            for (size_t i = 0; i < pm.size(); i++) {
+                template_parameter_parts u, v;
+                if (template_parameter_form(pm[i], u) &&
+                    template_parameter_form(pi[i], v) &&
+                    !u.constraint != !v.constraint)
+                    differs = true;
+            }
+            if (!differs)
+                compatible = true;
+        }
+        if (candidate && !compatible)
+            return ill_formed_at_token(
+                fname,
+                "out-of-line definition of a member template does not match "
+                "any declaration in the class: the template-head is not "
+                "equivalent to the declared one",
+                "temp.mem");
+    }
     if (class_member && inner &&
         of.definition.is(syntax_kind::class_specifier)) {
         /* [temp.mem]/1: the class template's member template the

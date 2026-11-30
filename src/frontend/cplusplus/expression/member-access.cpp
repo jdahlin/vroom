@@ -71,6 +71,33 @@ analysis_result semantic_analysis::function_this(token_index t,
                                    "initializer",
                                    "expr.prim.this");
     }
+    /* [expr.prim.this]/3: "It shall not appear ... elsewhere": a member
+       declaration of a local class in a member function is not inside that
+       function's this (its own member functions have theirs) */
+    if (defining_class && !entity_table[defining_class].details().lambda) {
+        const struct type &pointee =
+            type_table[type_table[entity_table[e].type.unqualified()]
+                           .operand.unqualified()];
+        /* the class defined now is local to a function of this's class:
+           its enclosing scopes reach a function before that class */
+        bool local_to_member = false;
+        for (entity_index s = entity_table[defining_class].enclosing; s;
+             s = entity_table[s].enclosing) {
+            if (entity_table[s].kind == entity_kind::function) {
+                local_to_member = entity_table[s].enclosing == pointee.entity;
+                break;
+            }
+            if (s == pointee.entity)
+                break;
+        }
+        if (pointee.kind == type_kind::class_type &&
+            pointee.entity != defining_class && local_to_member)
+            return ill_formed_at_token(t,
+                                       "the expression this shall appear only "
+                                       "in a member function or a default "
+                                       "member initializer of its class",
+                                       "expr.prim.this");
+    }
     if (entity_table[e].argument_bound)
         argument_named = true;
     m = expression_meaning();
@@ -770,6 +797,15 @@ analysis_result semantic_analysis::member_reference(SyntaxRef n,
         return not_supported_because(
             n, "temp.names",
             "a template-id naming a member that is not a member template");
+    if (!e && tokens.identifier(name) ==
+                  operator_name(preprocessing_op_or_punc::EQUAL))
+        /* [class.copy.assign]/2: every class has a copy assignment
+           operator; the implicitly-declared ones are declared here only
+           when not trivial ([class.special] Example 1's
+           this->A::operator=(s)) */
+        return not_supported_because(
+            n, "class.copy.assign",
+            "naming an assignment operator that has not been declared");
     if (!e)
         return ill_formed_at_token(name,
                                    "the id-expression shall name a member "

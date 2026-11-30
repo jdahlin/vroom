@@ -408,6 +408,15 @@ node_index parser::id_expression(bool member)
         add_token();
         if (kind == name_kind::not_declared && !template_keyword)
             unknown_name = true;
+        /* [temp.names]/5: "A name prefixed by the keyword template shall be
+           a template-id or the name shall refer to a class template or an
+           alias template": after . or -> it names a member, never a class
+           template in an expression */
+        if (template_keyword && member && !qualifier &&
+            !at(preprocessing_op_or_punc::LESS))
+            return expected("a template-argument-list after a member name "
+                            "prefixed by template",
+                            "temp.names");
         if (at(preprocessing_op_or_punc::LESS)) {
             if (template_keyword ||
                 (known && !member && is_template_kind(kind))) {

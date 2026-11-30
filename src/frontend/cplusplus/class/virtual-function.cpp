@@ -666,6 +666,60 @@ analysis_result semantic_analysis::dynamic_class_record(entity_index c,
             secondary(virtual_base_of(c, v), v, vd, 0);
     }
     d.group_count = static_cast<uint32_t>(vtable_groups.size()) - d.first_group;
+    /* [class.virtual]/2: "In a derived class, if a virtual member function
+       of a base class subobject has more than one final overrider the
+       program is ill-formed."  A virtual base is one subobject: the
+       overriders its function has along c's direct bases, less those a
+       class derived from theirs overrides again (dominance), shall be one
+       (c's own overrider decides it) */
+    auto declares_overrider = [&](entity_index k, entity_index g) {
+        for (const declared_virtual &v : declared_virtuals)
+            if (v.c == k && (v.f == g || overrides_function(v.f, g)))
+                return v.f;
+        return entity_index{};
+    };
+    for (entity_index v : virtual_order)
+        for (const declared_virtual &dv : declared_virtuals) {
+            if (dv.c != v || declares_overrider(c, dv.f))
+                continue;
+            owned_array<entity_index> found;
+            auto collect = [&](auto &&self, entity_index k) -> void {
+                if (entity_index f = declares_overrider(k, dv.f)) {
+                    for (entity_index seen : found)
+                        if (seen == f)
+                            return;
+                    found.append(f);
+                    return;
+                }
+                if (k == v || !derives_from(k, v))
+                    return;
+                const entity &kx = entity_table[k];
+                for (uint32_t i = kx.details().first_base;
+                     i < kx.details().first_base + kx.details().base_count; i++)
+                    self(self,
+                         element_class(entity_table[class_bases[i]].type));
+            };
+            for (uint32_t i = x.details().first_base;
+                 i < x.details().first_base + x.details().base_count; i++)
+                collect(collect,
+                        element_class(entity_table[class_bases[i]].type));
+            size_t unique = 0;
+            for (entity_index f : found) {
+                bool dominated = false;
+                for (entity_index o : found)
+                    if (o != f && derives_from(entity_table[o].enclosing,
+                                               entity_table[f].enclosing))
+                        dominated = true;
+                if (!dominated)
+                    unique++;
+            }
+            if (unique > 1)
+                return ill_formed(n,
+                                  "if a virtual member function of a base "
+                                  "class subobject has more than one final "
+                                  "overrider the program is ill-formed",
+                                  "class.virtual");
+        }
     if (across_virtual)
         return not_supported_because(
             n, "class.mi",

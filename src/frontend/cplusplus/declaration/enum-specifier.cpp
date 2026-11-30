@@ -743,7 +743,17 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
     entity &x = entity_table[e];
     x.scoped = scoped;
     x.fixed_underlying = is_fixed;
-    /* [class.access.spec]: a redeclaration keeps the member's access */
+    /* [class.access.spec]/4: "When a member is redeclared within its class
+       definition, the access specified at its redeclaration shall be the
+       same as at its initial declaration." (a redeclaration elsewhere keeps
+       the member's access) */
+    if (redeclared && defining_class && scope == defining_class &&
+        x.access != declaration_access)
+        return ill_formed_at_token(name_at,
+                                   "the access of a member's redeclaration "
+                                   "within its class shall be the same as at "
+                                   "its initial declaration",
+                                   "class.access.spec");
     if (!redeclared)
         x.access = declaration_access;
     if (is_namespace(scope)) {

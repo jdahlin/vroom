@@ -763,6 +763,25 @@ analysis_result semantic_analysis::converted_temporary_binding(
            explicit ones too in a direct-initialization) */
         bool converted = false;
         VTRY(c, conversion_function_call(at, m, made_type, direct, converted));
+        if (converted && rvalue_reference) {
+            /* /5.3.2: the conversion must yield an rvalue "cv3 T3" with "cv1
+               T1" reference-compatible with it; an lvalue result, or one
+               with more cv-qualification than cv1, binds no rvalue
+               reference (/5.4.4: "cv1 shall be the same cv-qualification
+               as, or greater cv-qualification than, cv2"); [impl.clang] no
+               viable conversion */
+            if (m.category == value_category::lvalue)
+                return ill_formed(at,
+                                  "if the reference is an rvalue reference, "
+                                  "the initializer expression shall not be an "
+                                  "lvalue",
+                                  "dcl.init.ref");
+            if (m.type.cv() & ~t1.cv())
+                return ill_formed(at,
+                                  "cv1 shall be the same cv-qualification "
+                                  "as, or greater cv-qualification than, cv2",
+                                  "dcl.init.ref");
+        }
         if (converted && (m.type.cv() & ~t1.cv()))
             return not_supported_because(
                 at, "dcl.init.ref",
