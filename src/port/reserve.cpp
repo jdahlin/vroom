@@ -276,15 +276,23 @@ static void vaddress_init(void)
 }
 
 /* a range that was given back (its first page unmapped) and is at least
-   size long, or NULL */
+   size long, or NULL.  Nothing says when one is given back, so the ranges
+   are asked in turn, a few a call: a full table with every range in use
+   (many threads' reservations) costs a call a constant, not a system call
+   per range under the lock */
 static vaddress_range *vaddress_take_back(size_t size)
 {
+    static uint32_t cursor;
     unsigned char resident;
+    unsigned asked = 0;
 
-    for (uint32_t i = 0; i < vaddress_range_count; i++) {
-        vaddress_range *r = &vaddress_ranges[i];
+    for (uint32_t i = 0; i < vaddress_range_count && asked < 16; i++) {
+        if (cursor >= vaddress_range_count)
+            cursor = 0;
+        vaddress_range *r = &vaddress_ranges[cursor++];
         if (r->size < size)
             continue;
+        asked++;
         if (mincore(reinterpret_cast<void *>(r->base), vaddress_page,
                     &resident) == 0 ||
             errno != ENOMEM)
