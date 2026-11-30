@@ -1179,6 +1179,8 @@ bool semantic_analysis::class_at_least_as_specialized(uint32_t s, uint32_t t,
             unknown = true;
             return false;
         }
+        if (!placeholder_type_deduces(x.type, y.type))
+            return false;
         if (set[x.value]) {
             if (!(d[x.value] == y))
                 return false;

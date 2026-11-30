@@ -7927,6 +7927,7 @@ class semantic_analysis
                           qualified_type a, size_t count, uint32_t wanted);
     bool pack_base_aggregate(const function_template &record,
                              ClassSpecifier specifier) const;
+    bool placeholder_type_deduces(qualified_type x, qualified_type y) const;
     bool deduce_argument(const template_argument &x, const template_argument &y,
                          owned_array<template_argument> &d,
                          owned_array<bool> &set);
