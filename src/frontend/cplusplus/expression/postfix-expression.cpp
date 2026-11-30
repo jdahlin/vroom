@@ -3280,16 +3280,26 @@ analysis_result semantic_analysis::template_call(
                is not deduced) */
             function_argument |= type_table[t].kind == type_kind::bit_int;
         }
+        /* (explicit arguments extending a pack, and template template
+           parameters matching variadic templates, [temp.arg.explicit]/9
+           and [temp.arg.template]/4, deduce more than the analysis does) */
+        const struct function_template &single =
+            function_templates[function_template];
+        for (uint32_t i = 0; i < single.parameter_count; i++) {
+            template_parameter_parts form;
+            if (template_parameter_form(
+                    template_parameter_nodes[single.first_parameter + i],
+                    form) &&
+                form.template_template)
+                function_argument = true;
+        }
+        if (!deduced.empty())
+            function_argument = true;
         if (failed && !substituting && function_argument)
             return not_supported_because(
                 n, "temp.deduct.call",
                 "a deduction failure of the only candidate, with a function "
                 "argument");
-        if (failed && !substituting && !associated_classes.empty())
-            return not_supported_because(
-                n, "temp.over",
-                "a deduction failure of the only candidate, with associated "
-                "classes whose templates are not all found");
         if (failed && !substituting)
             return ill_formed(n,
                               "no viable function: template argument "
