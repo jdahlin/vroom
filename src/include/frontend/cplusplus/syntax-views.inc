@@ -320,11 +320,29 @@ struct UsingDirective;
 struct UsingEnumDeclaration;
 struct VirtSpecifierSeq;
 struct YieldExpression;
+struct AdditiveOperationBinary;
+struct AndOperationBinary;
+struct CastNotationCast;
+struct ConditionalOperationConditional;
+struct ConstraintConjunctionBinary;
+struct ConstraintDisjunctionBinary;
 struct DestructorTypeIdDestructor;
 struct ElaboratedClassSpecifierNamed;
 struct ElaboratedClassSpecifierTemplated;
+struct EqualityOperationBinary;
+struct ExclusiveOrOperationBinary;
+struct FoldExpressionBinaryFold;
+struct FoldExpressionUnaryLeftFold;
+struct FoldExpressionUnaryRightFold;
+struct InclusiveOrOperationBinary;
+struct LogicalAndOperationBinary;
+struct LogicalOrOperationBinary;
 struct MemInitializerBraced;
 struct MemInitializerParenthesized;
+struct MultiplicativeOperationBinary;
+struct ParenthesizedOrThisParenthesized;
+struct ParenthesizedOrThisStatementExpression;
+struct PointerToMemberOperationBinary;
 struct PostfixOperationCall;
 struct PostfixOperationIncrement;
 struct PostfixOperationMemberAccess;
@@ -332,6 +350,16 @@ struct PostfixOperationNamedCast;
 struct PostfixOperationSubscript;
 struct PostfixOperationTypeConversion;
 struct PostfixOperationTypeidOperation;
+struct RelationalOperationBinary;
+struct RequiresClauseClause;
+struct ShiftOperationBinary;
+struct ThreeWayComparisonBinary;
+struct UnaryOperationDatasizeof;
+struct UnaryOperationGnuPrefix;
+struct UnaryOperationOfExpression;
+struct UnaryOperationOfType;
+struct UnaryOperationPrefix;
+struct UnaryOperationSizeofPack;
 /* a member of a sum, or a sum within it, converts to the sum */
 template <> inline constexpr bool syntax_converts<NoptrAbstractDeclarator, AbstractDeclarator> = true;
 template <> inline constexpr bool syntax_converts<PointerAbstractDeclarator, AbstractDeclarator> = true;
@@ -3125,6 +3153,8 @@ struct AdditiveOperation : SyntaxExtra<AdditiveOperation> {
         narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
     }
     static bool accepts(syntax_kind k);
+    /* additive-expression + multiplicative-expression; additive-expression - multiplicative-expression */
+    AdditiveOperationBinary binary() const;
 };
 
 /* the alias-declaration node */
@@ -3222,6 +3252,8 @@ struct AndOperation : SyntaxExtra<AndOperation> {
         narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
     }
     static bool accepts(syntax_kind k);
+    /* and-expression & equality-expression */
+    AndOperationBinary binary() const;
 };
 
 /* the base-specifier node */
@@ -4038,6 +4070,8 @@ struct CastNotation : SyntaxExtra<CastNotation> {
     CastExpression cast_expression() const;
     TypeId type_id() const;
     SyntaxElement identifier() const;
+    /* ( type-id ) cast-expression */
+    CastNotationCast cast() const;
 };
 
 /* the clang-atomic-type-specifier node */
@@ -4625,6 +4659,8 @@ struct ConditionalOperation : SyntaxExtra<ConditionalOperation> {
         narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
     }
     static bool accepts(syntax_kind k);
+    /* logical-or-expression ? expression : assignment-expression; logical-or-expression ? : assignment-expression */
+    ConditionalOperationConditional conditional() const;
 };
 
 /* constant-expression: one of additive_expression, and_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conditional_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, unary_expression, unqualified_id */
@@ -4676,6 +4712,8 @@ struct ConstraintConjunction : SyntaxExtra<ConstraintConjunction> {
         narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
     }
     static bool accepts(syntax_kind k);
+    /* constraint-logical-and-expression && primary-expression */
+    ConstraintConjunctionBinary binary() const;
 };
 
 /* the constraint-logical-or-expression node */
@@ -4696,6 +4734,8 @@ struct ConstraintDisjunction : SyntaxExtra<ConstraintDisjunction> {
         narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
     }
     static bool accepts(syntax_kind k);
+    /* constraint-logical-or-expression || constraint-logical-and-expression */
+    ConstraintDisjunctionBinary binary() const;
 };
 
 /* constraint-expression: one of additive_expression, and_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, unary_expression, unqualified_id */
@@ -5951,6 +5991,8 @@ struct EqualityOperation : SyntaxExtra<EqualityOperation> {
         narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
     }
     static bool accepts(syntax_kind k);
+    /* equality-expression == relational-expression; equality-expression != relational-expression */
+    EqualityOperationBinary binary() const;
 };
 
 /* the (erroneous) node */
@@ -6047,6 +6089,8 @@ struct ExclusiveOrOperation : SyntaxExtra<ExclusiveOrOperation> {
         narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
     }
     static bool accepts(syntax_kind k);
+    /* exclusive-or-expression ^ and-expression */
+    ExclusiveOrOperationBinary binary() const;
 };
 
 /* the explicit-instantiation node */
@@ -6266,6 +6310,12 @@ struct FoldExpression : SyntaxExtra<FoldExpression> {
         narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
     }
     static bool accepts(syntax_kind k);
+    /* ( cast-expression fold-operator ... fold-operator cast-expression ) */
+    FoldExpressionBinaryFold binary_fold() const;
+    /* ( ... fold-operator cast-expression ) */
+    FoldExpressionUnaryLeftFold unary_left_fold() const;
+    /* ( cast-expression fold-operator ... ) */
+    FoldExpressionUnaryRightFold unary_right_fold() const;
 };
 
 /* the for-range-declaration node */
@@ -7150,6 +7200,8 @@ struct InclusiveOrOperation : SyntaxExtra<InclusiveOrOperation> {
         narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
     }
     static bool accepts(syntax_kind k);
+    /* inclusive-or-expression | exclusive-or-expression */
+    InclusiveOrOperationBinary binary() const;
 };
 
 /* the init-capture node */
@@ -7696,6 +7748,8 @@ struct LogicalAndOperation : SyntaxExtra<LogicalAndOperation> {
         narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
     }
     static bool accepts(syntax_kind k);
+    /* logical-and-expression && inclusive-or-expression */
+    LogicalAndOperationBinary binary() const;
 };
 
 /* logical-or-expression: one of additive_expression, and_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, unary_expression, unqualified_id */
@@ -7747,6 +7801,8 @@ struct LogicalOrOperation : SyntaxExtra<LogicalOrOperation> {
         narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
     }
     static bool accepts(syntax_kind k);
+    /* logical-or-expression || logical-and-expression */
+    LogicalOrOperationBinary binary() const;
 };
 
 /* the mem-initializer node */
@@ -8204,6 +8260,8 @@ struct MultiplicativeOperation : SyntaxExtra<MultiplicativeOperation> {
         narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
     }
     static bool accepts(syntax_kind k);
+    /* multiplicative-expression * pm-expression; multiplicative-expression / pm-expression; multiplicative-expression % pm-expression */
+    MultiplicativeOperationBinary binary() const;
 };
 
 /* the named-namespace-definition node */
@@ -8957,6 +9015,10 @@ struct ParenthesizedOrThis : SyntaxExtra<ParenthesizedOrThis> {
     CompoundStatement compound_statement() const;
     Expression expression() const;
     SyntaxElement identifier() const;
+    /* ( expression ) */
+    ParenthesizedOrThisParenthesized parenthesized() const;
+    /* ( compound-statement ) */
+    ParenthesizedOrThisStatementExpression statement_expression() const;
 };
 
 /* the placeholder-type-specifier node */
@@ -9113,6 +9175,8 @@ struct PointerToMemberOperation : SyntaxExtra<PointerToMemberOperation> {
         narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
     }
     static bool accepts(syntax_kind k);
+    /* pm-expression .* cast-expression; pm-expression ->* cast-expression */
+    PointerToMemberOperationBinary binary() const;
 };
 
 /* postfix-expression: one of clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, conversion_function_id, fold_expression, gnu_compound_literal, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, operator_function_id, postfix_expression, primary_expression, qualified_id, requires_expression, simple_template_id, template_id, unqualified_id */
@@ -9478,6 +9542,8 @@ struct RelationalOperation : SyntaxExtra<RelationalOperation> {
         narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
     }
     static bool accepts(syntax_kind k);
+    /* relational-expression < compare-expression; relational-expression > compare-expression; relational-expression <= compare-expression; relational-expression >= compare-expression */
+    RelationalOperationBinary binary() const;
 };
 
 /* requirement: one of compound_requirement, nested_requirement, simple_requirement, type_requirement */
@@ -9625,6 +9691,8 @@ struct RequiresClause : SyntaxExtra<RequiresClause> {
     static bool accepts(syntax_kind k);
     ConstraintLogicalOrExpression constraint_logical_or_expression() const;
     SyntaxElement identifier() const;
+    /* requires constraint-logical-or-expression */
+    RequiresClauseClause clause() const;
 };
 
 /* the requires-expression node */
@@ -9742,6 +9810,8 @@ struct ShiftOperation : SyntaxExtra<ShiftOperation> {
         narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
     }
     static bool accepts(syntax_kind k);
+    /* shift-expression << additive-expression; shift-expression >> additive-expression */
+    ShiftOperationBinary binary() const;
 };
 
 /* the simple-capture node */
@@ -10297,6 +10367,8 @@ struct ThreeWayComparison : SyntaxExtra<ThreeWayComparison> {
         narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
     }
     static bool accepts(syntax_kind k);
+    /* compare-expression <=> shift-expression */
+    ThreeWayComparisonBinary binary() const;
 };
 
 /* the throw-expression node */
@@ -10676,6 +10748,18 @@ struct UnaryOperation : SyntaxExtra<UnaryOperation> {
     static bool accepts(syntax_kind k);
     TypeId type_id() const;
     SyntaxElement identifier() const;
+    /* __datasizeof ( type-id ); __datasizeof unary-expression */
+    UnaryOperationDatasizeof datasizeof() const;
+    /* __real__ cast-expression; __imag__ cast-expression; __extension__ cast-expression */
+    UnaryOperationGnuPrefix gnu_prefix() const;
+    /* sizeof unary-expression; alignof unary-expression */
+    UnaryOperationOfExpression of_expression() const;
+    /* sizeof ( type-id ); alignof ( type-id ) */
+    UnaryOperationOfType of_type() const;
+    /* unary-operator cast-expression;  cast-expression; -- cast-expression */
+    UnaryOperationPrefix prefix() const;
+    /* sizeof ... ( identifier ) */
+    UnaryOperationSizeofPack sizeof_pack() const;
 };
 
 /* the unnamed-namespace-definition node */
@@ -15207,6 +15291,220 @@ inline SyntaxElement YieldExpression::identifier() const
 }
 
 
+/* AdditiveOperation::binary(): additive-expression + multiplicative-expression; additive-expression - multiplicative-expression */
+struct AdditiveOperationBinary : SyntaxAlternative<3> {
+    AdditiveOperationBinary() = default;
+    explicit AdditiveOperationBinary(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &AdditiveExpression::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::PLUS), 1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 2, &MultiplicativeExpression::accepts},
+        };
+        static const syntax_pattern_item a1[] = {
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &AdditiveExpression::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::MINUS), 1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 2, &MultiplicativeExpression::accepts},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0, a1};
+        static const uint32_t counts[] = {3, 3};
+        static const int8_t anchors[] = {1, 1};
+        match(n, alternatives, counts, anchors, 2);
+    }
+    SyntaxElement left() const
+    {
+        return slots[0];
+    }
+    SyntaxElement op() const
+    {
+        return slots[1];
+    }
+    SyntaxElement right() const
+    {
+        return slots[2];
+    }
+};
+
+inline AdditiveOperationBinary AdditiveOperation::binary() const
+{
+    return AdditiveOperationBinary(*this);
+}
+
+/* AndOperation::binary(): and-expression & equality-expression */
+struct AndOperationBinary : SyntaxAlternative<3> {
+    AndOperationBinary() = default;
+    explicit AndOperationBinary(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &AndExpression::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::AMPERSAND), 1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 2, &EqualityExpression::accepts},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0};
+        static const uint32_t counts[] = {3};
+        static const int8_t anchors[] = {1};
+        match(n, alternatives, counts, anchors, 1);
+    }
+    SyntaxElement left() const
+    {
+        return slots[0];
+    }
+    SyntaxElement op() const
+    {
+        return slots[1];
+    }
+    SyntaxElement right() const
+    {
+        return slots[2];
+    }
+};
+
+inline AndOperationBinary AndOperation::binary() const
+{
+    return AndOperationBinary(*this);
+}
+
+/* CastNotation::cast(): ( type-id ) cast-expression */
+struct CastNotationCast : SyntaxAlternative<2> {
+    CastNotationCast() = default;
+    explicit CastNotationCast(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::LEFT_PARENTHESIS), -1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &TypeId::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::RIGHT_PARENTHESIS), -1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 1, &CastExpression::accepts},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0};
+        static const uint32_t counts[] = {4};
+        static const int8_t anchors[] = {0};
+        match(n, alternatives, counts, anchors, 1);
+    }
+    SyntaxElement type() const
+    {
+        return slots[0];
+    }
+    SyntaxElement operand() const
+    {
+        return slots[1];
+    }
+};
+
+inline CastNotationCast CastNotation::cast() const
+{
+    return CastNotationCast(*this);
+}
+
+/* ConditionalOperation::conditional(): logical-or-expression ? expression : assignment-expression; logical-or-expression ? : assignment-expression */
+struct ConditionalOperationConditional : SyntaxAlternative<3> {
+    ConditionalOperationConditional() = default;
+    explicit ConditionalOperationConditional(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &LogicalOrExpression::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::QUESTION), -1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 1, &Expression::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::COLON), -1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 2, &AssignmentExpression::accepts},
+        };
+        static const syntax_pattern_item a1[] = {
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &LogicalOrExpression::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::QUESTION), -1, nullptr},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::COLON), -1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 2, &AssignmentExpression::accepts},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0, a1};
+        static const uint32_t counts[] = {5, 4};
+        static const int8_t anchors[] = {1, 1};
+        match(n, alternatives, counts, anchors, 2);
+    }
+    SyntaxElement condition() const
+    {
+        return slots[0];
+    }
+    SyntaxElement then() const
+    {
+        return slots[1];
+    }
+    SyntaxElement otherwise() const
+    {
+        return slots[2];
+    }
+};
+
+inline ConditionalOperationConditional ConditionalOperation::conditional() const
+{
+    return ConditionalOperationConditional(*this);
+}
+
+/* ConstraintConjunction::binary(): constraint-logical-and-expression && primary-expression */
+struct ConstraintConjunctionBinary : SyntaxAlternative<3> {
+    ConstraintConjunctionBinary() = default;
+    explicit ConstraintConjunctionBinary(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &ConstraintLogicalAndExpression::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::AMPERSAND_AMPERSAND), 1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 2, &PrimaryExpression::accepts},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0};
+        static const uint32_t counts[] = {3};
+        static const int8_t anchors[] = {1};
+        match(n, alternatives, counts, anchors, 1);
+    }
+    SyntaxElement left() const
+    {
+        return slots[0];
+    }
+    SyntaxElement op() const
+    {
+        return slots[1];
+    }
+    SyntaxElement right() const
+    {
+        return slots[2];
+    }
+};
+
+inline ConstraintConjunctionBinary ConstraintConjunction::binary() const
+{
+    return ConstraintConjunctionBinary(*this);
+}
+
+/* ConstraintDisjunction::binary(): constraint-logical-or-expression || constraint-logical-and-expression */
+struct ConstraintDisjunctionBinary : SyntaxAlternative<3> {
+    ConstraintDisjunctionBinary() = default;
+    explicit ConstraintDisjunctionBinary(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &ConstraintLogicalOrExpression::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::BAR_BAR), 1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 2, &ConstraintLogicalAndExpression::accepts},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0};
+        static const uint32_t counts[] = {3};
+        static const int8_t anchors[] = {1};
+        match(n, alternatives, counts, anchors, 1);
+    }
+    SyntaxElement left() const
+    {
+        return slots[0];
+    }
+    SyntaxElement op() const
+    {
+        return slots[1];
+    }
+    SyntaxElement right() const
+    {
+        return slots[2];
+    }
+};
+
+inline ConstraintDisjunctionBinary ConstraintDisjunction::binary() const
+{
+    return ConstraintDisjunctionBinary(*this);
+}
+
 /* DestructorTypeId::destructor(): ~ type-name; ~ decltype-specifier */
 struct DestructorTypeIdDestructor : SyntaxAlternative<1> {
     DestructorTypeIdDestructor() = default;
@@ -15318,6 +15616,287 @@ inline ElaboratedClassSpecifierTemplated ElaboratedClassSpecifier::templated() c
     return ElaboratedClassSpecifierTemplated(*this);
 }
 
+/* EqualityOperation::binary(): equality-expression == relational-expression; equality-expression != relational-expression */
+struct EqualityOperationBinary : SyntaxAlternative<3> {
+    EqualityOperationBinary() = default;
+    explicit EqualityOperationBinary(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &EqualityExpression::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::EQUAL_EQUAL), 1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 2, &RelationalExpression::accepts},
+        };
+        static const syntax_pattern_item a1[] = {
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &EqualityExpression::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::EXCLAMATION_EQUAL), 1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 2, &RelationalExpression::accepts},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0, a1};
+        static const uint32_t counts[] = {3, 3};
+        static const int8_t anchors[] = {1, 1};
+        match(n, alternatives, counts, anchors, 2);
+    }
+    SyntaxElement left() const
+    {
+        return slots[0];
+    }
+    SyntaxElement op() const
+    {
+        return slots[1];
+    }
+    SyntaxElement right() const
+    {
+        return slots[2];
+    }
+};
+
+inline EqualityOperationBinary EqualityOperation::binary() const
+{
+    return EqualityOperationBinary(*this);
+}
+
+/* ExclusiveOrOperation::binary(): exclusive-or-expression ^ and-expression */
+struct ExclusiveOrOperationBinary : SyntaxAlternative<3> {
+    ExclusiveOrOperationBinary() = default;
+    explicit ExclusiveOrOperationBinary(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &ExclusiveOrExpression::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::CARET), 1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 2, &AndExpression::accepts},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0};
+        static const uint32_t counts[] = {3};
+        static const int8_t anchors[] = {1};
+        match(n, alternatives, counts, anchors, 1);
+    }
+    SyntaxElement left() const
+    {
+        return slots[0];
+    }
+    SyntaxElement op() const
+    {
+        return slots[1];
+    }
+    SyntaxElement right() const
+    {
+        return slots[2];
+    }
+};
+
+inline ExclusiveOrOperationBinary ExclusiveOrOperation::binary() const
+{
+    return ExclusiveOrOperationBinary(*this);
+}
+
+/* FoldExpression::binary_fold(): ( cast-expression fold-operator ... fold-operator cast-expression ) */
+struct FoldExpressionBinaryFold : SyntaxAlternative<4> {
+    FoldExpressionBinaryFold() = default;
+    explicit FoldExpressionBinaryFold(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::LEFT_PARENTHESIS), -1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &CastExpression::accepts},
+            {syntax_pattern_item::punctuator_any, false, false, 0, 1, nullptr},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::ELLIPSIS), -1, nullptr},
+            {syntax_pattern_item::punctuator_any, false, false, 0, 2, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 3, &CastExpression::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::RIGHT_PARENTHESIS), -1, nullptr},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0};
+        static const uint32_t counts[] = {7};
+        static const int8_t anchors[] = {0};
+        match(n, alternatives, counts, anchors, 1);
+    }
+    SyntaxElement left() const
+    {
+        return slots[0];
+    }
+    SyntaxElement op() const
+    {
+        return slots[1];
+    }
+    SyntaxElement second_op() const
+    {
+        return slots[2];
+    }
+    SyntaxElement right() const
+    {
+        return slots[3];
+    }
+};
+
+inline FoldExpressionBinaryFold FoldExpression::binary_fold() const
+{
+    return FoldExpressionBinaryFold(*this);
+}
+
+/* FoldExpression::unary_left_fold(): ( ... fold-operator cast-expression ) */
+struct FoldExpressionUnaryLeftFold : SyntaxAlternative<2> {
+    FoldExpressionUnaryLeftFold() = default;
+    explicit FoldExpressionUnaryLeftFold(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::LEFT_PARENTHESIS), -1, nullptr},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::ELLIPSIS), -1, nullptr},
+            {syntax_pattern_item::punctuator_any, false, false, 0, 0, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 1, &CastExpression::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::RIGHT_PARENTHESIS), -1, nullptr},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0};
+        static const uint32_t counts[] = {5};
+        static const int8_t anchors[] = {0};
+        match(n, alternatives, counts, anchors, 1);
+    }
+    SyntaxElement op() const
+    {
+        return slots[0];
+    }
+    SyntaxElement pattern() const
+    {
+        return slots[1];
+    }
+};
+
+inline FoldExpressionUnaryLeftFold FoldExpression::unary_left_fold() const
+{
+    return FoldExpressionUnaryLeftFold(*this);
+}
+
+/* FoldExpression::unary_right_fold(): ( cast-expression fold-operator ... ) */
+struct FoldExpressionUnaryRightFold : SyntaxAlternative<2> {
+    FoldExpressionUnaryRightFold() = default;
+    explicit FoldExpressionUnaryRightFold(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::LEFT_PARENTHESIS), -1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &CastExpression::accepts},
+            {syntax_pattern_item::punctuator_any, false, false, 0, 1, nullptr},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::ELLIPSIS), -1, nullptr},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::RIGHT_PARENTHESIS), -1, nullptr},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0};
+        static const uint32_t counts[] = {5};
+        static const int8_t anchors[] = {0};
+        match(n, alternatives, counts, anchors, 1);
+    }
+    SyntaxElement pattern() const
+    {
+        return slots[0];
+    }
+    SyntaxElement op() const
+    {
+        return slots[1];
+    }
+};
+
+inline FoldExpressionUnaryRightFold FoldExpression::unary_right_fold() const
+{
+    return FoldExpressionUnaryRightFold(*this);
+}
+
+/* InclusiveOrOperation::binary(): inclusive-or-expression | exclusive-or-expression */
+struct InclusiveOrOperationBinary : SyntaxAlternative<3> {
+    InclusiveOrOperationBinary() = default;
+    explicit InclusiveOrOperationBinary(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &InclusiveOrExpression::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::BAR), 1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 2, &ExclusiveOrExpression::accepts},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0};
+        static const uint32_t counts[] = {3};
+        static const int8_t anchors[] = {1};
+        match(n, alternatives, counts, anchors, 1);
+    }
+    SyntaxElement left() const
+    {
+        return slots[0];
+    }
+    SyntaxElement op() const
+    {
+        return slots[1];
+    }
+    SyntaxElement right() const
+    {
+        return slots[2];
+    }
+};
+
+inline InclusiveOrOperationBinary InclusiveOrOperation::binary() const
+{
+    return InclusiveOrOperationBinary(*this);
+}
+
+/* LogicalAndOperation::binary(): logical-and-expression && inclusive-or-expression */
+struct LogicalAndOperationBinary : SyntaxAlternative<3> {
+    LogicalAndOperationBinary() = default;
+    explicit LogicalAndOperationBinary(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &LogicalAndExpression::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::AMPERSAND_AMPERSAND), 1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 2, &InclusiveOrExpression::accepts},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0};
+        static const uint32_t counts[] = {3};
+        static const int8_t anchors[] = {1};
+        match(n, alternatives, counts, anchors, 1);
+    }
+    SyntaxElement left() const
+    {
+        return slots[0];
+    }
+    SyntaxElement op() const
+    {
+        return slots[1];
+    }
+    SyntaxElement right() const
+    {
+        return slots[2];
+    }
+};
+
+inline LogicalAndOperationBinary LogicalAndOperation::binary() const
+{
+    return LogicalAndOperationBinary(*this);
+}
+
+/* LogicalOrOperation::binary(): logical-or-expression || logical-and-expression */
+struct LogicalOrOperationBinary : SyntaxAlternative<3> {
+    LogicalOrOperationBinary() = default;
+    explicit LogicalOrOperationBinary(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &LogicalOrExpression::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::BAR_BAR), 1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 2, &LogicalAndExpression::accepts},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0};
+        static const uint32_t counts[] = {3};
+        static const int8_t anchors[] = {1};
+        match(n, alternatives, counts, anchors, 1);
+    }
+    SyntaxElement left() const
+    {
+        return slots[0];
+    }
+    SyntaxElement op() const
+    {
+        return slots[1];
+    }
+    SyntaxElement right() const
+    {
+        return slots[2];
+    }
+};
+
+inline LogicalOrOperationBinary LogicalOrOperation::binary() const
+{
+    return LogicalOrOperationBinary(*this);
+}
+
 /* MemInitializer::braced(): mem-initializer-id braced-init-list */
 struct MemInitializerBraced : SyntaxAlternative<2> {
     MemInitializerBraced() = default;
@@ -15376,6 +15955,141 @@ struct MemInitializerParenthesized : SyntaxAlternative<2> {
 inline MemInitializerParenthesized MemInitializer::parenthesized() const
 {
     return MemInitializerParenthesized(*this);
+}
+
+/* MultiplicativeOperation::binary(): multiplicative-expression * pm-expression; multiplicative-expression / pm-expression; multiplicative-expression % pm-expression */
+struct MultiplicativeOperationBinary : SyntaxAlternative<3> {
+    MultiplicativeOperationBinary() = default;
+    explicit MultiplicativeOperationBinary(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &MultiplicativeExpression::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::STAR), 1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 2, &PmExpression::accepts},
+        };
+        static const syntax_pattern_item a1[] = {
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &MultiplicativeExpression::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::SLASH), 1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 2, &PmExpression::accepts},
+        };
+        static const syntax_pattern_item a2[] = {
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &MultiplicativeExpression::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::PERCENT), 1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 2, &PmExpression::accepts},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0, a1, a2};
+        static const uint32_t counts[] = {3, 3, 3};
+        static const int8_t anchors[] = {1, 1, 1};
+        match(n, alternatives, counts, anchors, 3);
+    }
+    SyntaxElement left() const
+    {
+        return slots[0];
+    }
+    SyntaxElement op() const
+    {
+        return slots[1];
+    }
+    SyntaxElement right() const
+    {
+        return slots[2];
+    }
+};
+
+inline MultiplicativeOperationBinary MultiplicativeOperation::binary() const
+{
+    return MultiplicativeOperationBinary(*this);
+}
+
+/* ParenthesizedOrThis::parenthesized(): ( expression ) */
+struct ParenthesizedOrThisParenthesized : SyntaxAlternative<1> {
+    ParenthesizedOrThisParenthesized() = default;
+    explicit ParenthesizedOrThisParenthesized(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::LEFT_PARENTHESIS), -1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &Expression::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::RIGHT_PARENTHESIS), -1, nullptr},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0};
+        static const uint32_t counts[] = {3};
+        static const int8_t anchors[] = {0};
+        match(n, alternatives, counts, anchors, 1);
+    }
+    SyntaxElement expression() const
+    {
+        return slots[0];
+    }
+};
+
+inline ParenthesizedOrThisParenthesized ParenthesizedOrThis::parenthesized() const
+{
+    return ParenthesizedOrThisParenthesized(*this);
+}
+
+/* ParenthesizedOrThis::statement_expression(): ( compound-statement ) */
+struct ParenthesizedOrThisStatementExpression : SyntaxAlternative<1> {
+    ParenthesizedOrThisStatementExpression() = default;
+    explicit ParenthesizedOrThisStatementExpression(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::LEFT_PARENTHESIS), -1, nullptr},
+            {syntax_pattern_item::nonterminal, false, false, 0, 0, &CompoundStatement::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::RIGHT_PARENTHESIS), -1, nullptr},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0};
+        static const uint32_t counts[] = {3};
+        static const int8_t anchors[] = {0};
+        match(n, alternatives, counts, anchors, 1);
+    }
+    SyntaxElement statements() const
+    {
+        return slots[0];
+    }
+};
+
+inline ParenthesizedOrThisStatementExpression ParenthesizedOrThis::statement_expression() const
+{
+    return ParenthesizedOrThisStatementExpression(*this);
+}
+
+/* PointerToMemberOperation::binary(): pm-expression .* cast-expression; pm-expression ->* cast-expression */
+struct PointerToMemberOperationBinary : SyntaxAlternative<3> {
+    PointerToMemberOperationBinary() = default;
+    explicit PointerToMemberOperationBinary(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &PmExpression::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::DOT_STAR), 1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 2, &CastExpression::accepts},
+        };
+        static const syntax_pattern_item a1[] = {
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &PmExpression::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::ARROW_STAR), 1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 2, &CastExpression::accepts},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0, a1};
+        static const uint32_t counts[] = {3, 3};
+        static const int8_t anchors[] = {1, 1};
+        match(n, alternatives, counts, anchors, 2);
+    }
+    SyntaxElement left() const
+    {
+        return slots[0];
+    }
+    SyntaxElement op() const
+    {
+        return slots[1];
+    }
+    SyntaxElement right() const
+    {
+        return slots[2];
+    }
+};
+
+inline PointerToMemberOperationBinary PointerToMemberOperation::binary() const
+{
+    return PointerToMemberOperationBinary(*this);
 }
 
 /* PostfixOperation::call(): postfix-expression ( expression-list_opt ) */
@@ -15681,6 +16395,359 @@ struct PostfixOperationTypeidOperation : SyntaxAlternative<1> {
 inline PostfixOperationTypeidOperation PostfixOperation::typeid_operation() const
 {
     return PostfixOperationTypeidOperation(*this);
+}
+
+/* RelationalOperation::binary(): relational-expression < compare-expression; relational-expression > compare-expression; relational-expression <= compare-expression; relational-expression >= compare-expression */
+struct RelationalOperationBinary : SyntaxAlternative<3> {
+    RelationalOperationBinary() = default;
+    explicit RelationalOperationBinary(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &RelationalExpression::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::LESS), 1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 2, &CompareExpression::accepts},
+        };
+        static const syntax_pattern_item a1[] = {
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &RelationalExpression::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::GREATER), 1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 2, &CompareExpression::accepts},
+        };
+        static const syntax_pattern_item a2[] = {
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &RelationalExpression::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::LESS_EQUAL), 1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 2, &CompareExpression::accepts},
+        };
+        static const syntax_pattern_item a3[] = {
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &RelationalExpression::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::GREATER_EQUAL), 1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 2, &CompareExpression::accepts},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0, a1, a2, a3};
+        static const uint32_t counts[] = {3, 3, 3, 3};
+        static const int8_t anchors[] = {1, 1, 1, 1};
+        match(n, alternatives, counts, anchors, 4);
+    }
+    SyntaxElement left() const
+    {
+        return slots[0];
+    }
+    SyntaxElement op() const
+    {
+        return slots[1];
+    }
+    SyntaxElement right() const
+    {
+        return slots[2];
+    }
+};
+
+inline RelationalOperationBinary RelationalOperation::binary() const
+{
+    return RelationalOperationBinary(*this);
+}
+
+/* RequiresClause::clause(): requires constraint-logical-or-expression */
+struct RequiresClauseClause : SyntaxAlternative<1> {
+    RequiresClauseClause() = default;
+    explicit RequiresClauseClause(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::keyword, false, false, static_cast<uint8_t>(standard_keyword::requires_), -1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &ConstraintLogicalOrExpression::accepts},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0};
+        static const uint32_t counts[] = {2};
+        static const int8_t anchors[] = {0};
+        match(n, alternatives, counts, anchors, 1);
+    }
+    SyntaxElement constraint() const
+    {
+        return slots[0];
+    }
+};
+
+inline RequiresClauseClause RequiresClause::clause() const
+{
+    return RequiresClauseClause(*this);
+}
+
+/* ShiftOperation::binary(): shift-expression << additive-expression; shift-expression >> additive-expression */
+struct ShiftOperationBinary : SyntaxAlternative<3> {
+    ShiftOperationBinary() = default;
+    explicit ShiftOperationBinary(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &ShiftExpression::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::LESS_LESS), 1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 2, &AdditiveExpression::accepts},
+        };
+        static const syntax_pattern_item a1[] = {
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &ShiftExpression::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::GREATER_GREATER), 1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 2, &AdditiveExpression::accepts},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0, a1};
+        static const uint32_t counts[] = {3, 3};
+        static const int8_t anchors[] = {1, 1};
+        match(n, alternatives, counts, anchors, 2);
+    }
+    SyntaxElement left() const
+    {
+        return slots[0];
+    }
+    SyntaxElement op() const
+    {
+        return slots[1];
+    }
+    SyntaxElement right() const
+    {
+        return slots[2];
+    }
+};
+
+inline ShiftOperationBinary ShiftOperation::binary() const
+{
+    return ShiftOperationBinary(*this);
+}
+
+/* ThreeWayComparison::binary(): compare-expression <=> shift-expression */
+struct ThreeWayComparisonBinary : SyntaxAlternative<3> {
+    ThreeWayComparisonBinary() = default;
+    explicit ThreeWayComparisonBinary(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &CompareExpression::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::SPACESHIP), 1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 2, &ShiftExpression::accepts},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0};
+        static const uint32_t counts[] = {3};
+        static const int8_t anchors[] = {1};
+        match(n, alternatives, counts, anchors, 1);
+    }
+    SyntaxElement left() const
+    {
+        return slots[0];
+    }
+    SyntaxElement op() const
+    {
+        return slots[1];
+    }
+    SyntaxElement right() const
+    {
+        return slots[2];
+    }
+};
+
+inline ThreeWayComparisonBinary ThreeWayComparison::binary() const
+{
+    return ThreeWayComparisonBinary(*this);
+}
+
+/* UnaryOperation::datasizeof(): __datasizeof ( type-id ); __datasizeof unary-expression */
+struct UnaryOperationDatasizeof : SyntaxAlternative<2> {
+    UnaryOperationDatasizeof() = default;
+    explicit UnaryOperationDatasizeof(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::any_keyword, false, false, 0, 0, nullptr},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::LEFT_PARENTHESIS), -1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 1, &TypeId::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::RIGHT_PARENTHESIS), -1, nullptr},
+        };
+        static const syntax_pattern_item a1[] = {
+            {syntax_pattern_item::any_keyword, false, false, 0, 0, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 1, &UnaryExpression::accepts},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0, a1};
+        static const uint32_t counts[] = {4, 2};
+        static const int8_t anchors[] = {0, 0};
+        match(n, alternatives, counts, anchors, 2);
+    }
+    SyntaxElement keyword() const
+    {
+        return slots[0];
+    }
+    SyntaxElement operand() const
+    {
+        return slots[1];
+    }
+};
+
+inline UnaryOperationDatasizeof UnaryOperation::datasizeof() const
+{
+    return UnaryOperationDatasizeof(*this);
+}
+
+/* UnaryOperation::gnu_prefix(): __real__ cast-expression; __imag__ cast-expression; __extension__ cast-expression */
+struct UnaryOperationGnuPrefix : SyntaxAlternative<2> {
+    UnaryOperationGnuPrefix() = default;
+    explicit UnaryOperationGnuPrefix(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::any_keyword, false, false, 0, 0, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 1, &CastExpression::accepts},
+        };
+        static const syntax_pattern_item a1[] = {
+            {syntax_pattern_item::any_keyword, false, false, 0, 0, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 1, &CastExpression::accepts},
+        };
+        static const syntax_pattern_item a2[] = {
+            {syntax_pattern_item::any_keyword, false, false, 0, 0, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 1, &CastExpression::accepts},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0, a1, a2};
+        static const uint32_t counts[] = {2, 2, 2};
+        static const int8_t anchors[] = {0, 0, 0};
+        match(n, alternatives, counts, anchors, 3);
+    }
+    SyntaxElement keyword() const
+    {
+        return slots[0];
+    }
+    SyntaxElement operand() const
+    {
+        return slots[1];
+    }
+};
+
+inline UnaryOperationGnuPrefix UnaryOperation::gnu_prefix() const
+{
+    return UnaryOperationGnuPrefix(*this);
+}
+
+/* UnaryOperation::of_expression(): sizeof unary-expression; alignof unary-expression */
+struct UnaryOperationOfExpression : SyntaxAlternative<2> {
+    UnaryOperationOfExpression() = default;
+    explicit UnaryOperationOfExpression(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::keyword, false, false, static_cast<uint8_t>(standard_keyword::sizeof_), 0, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 1, &UnaryExpression::accepts},
+        };
+        static const syntax_pattern_item a1[] = {
+            {syntax_pattern_item::keyword, false, false, static_cast<uint8_t>(standard_keyword::alignof_), 0, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 1, &UnaryExpression::accepts},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0, a1};
+        static const uint32_t counts[] = {2, 2};
+        static const int8_t anchors[] = {0, 0};
+        match(n, alternatives, counts, anchors, 2);
+    }
+    SyntaxElement keyword() const
+    {
+        return slots[0];
+    }
+    SyntaxElement operand() const
+    {
+        return slots[1];
+    }
+};
+
+inline UnaryOperationOfExpression UnaryOperation::of_expression() const
+{
+    return UnaryOperationOfExpression(*this);
+}
+
+/* UnaryOperation::of_type(): sizeof ( type-id ); alignof ( type-id ) */
+struct UnaryOperationOfType : SyntaxAlternative<2> {
+    UnaryOperationOfType() = default;
+    explicit UnaryOperationOfType(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::keyword, false, false, static_cast<uint8_t>(standard_keyword::sizeof_), 0, nullptr},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::LEFT_PARENTHESIS), -1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 1, &TypeId::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::RIGHT_PARENTHESIS), -1, nullptr},
+        };
+        static const syntax_pattern_item a1[] = {
+            {syntax_pattern_item::keyword, false, false, static_cast<uint8_t>(standard_keyword::alignof_), 0, nullptr},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::LEFT_PARENTHESIS), -1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 1, &TypeId::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::RIGHT_PARENTHESIS), -1, nullptr},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0, a1};
+        static const uint32_t counts[] = {4, 4};
+        static const int8_t anchors[] = {0, 0};
+        match(n, alternatives, counts, anchors, 2);
+    }
+    SyntaxElement keyword() const
+    {
+        return slots[0];
+    }
+    SyntaxElement type() const
+    {
+        return slots[1];
+    }
+};
+
+inline UnaryOperationOfType UnaryOperation::of_type() const
+{
+    return UnaryOperationOfType(*this);
+}
+
+/* UnaryOperation::prefix(): unary-operator cast-expression;  cast-expression; -- cast-expression */
+struct UnaryOperationPrefix : SyntaxAlternative<2> {
+    UnaryOperationPrefix() = default;
+    explicit UnaryOperationPrefix(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::punctuator_any, false, false, 0, 0, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 1, &CastExpression::accepts},
+        };
+        static const syntax_pattern_item a1[] = {
+            {syntax_pattern_item::nonterminal, false, true, 0, 1, &CastExpression::accepts},
+        };
+        static const syntax_pattern_item a2[] = {
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::MINUS_MINUS), 0, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 1, &CastExpression::accepts},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0, a1, a2};
+        static const uint32_t counts[] = {2, 1, 2};
+        static const int8_t anchors[] = {0, -1, 0};
+        match(n, alternatives, counts, anchors, 3);
+    }
+    SyntaxElement op() const
+    {
+        return slots[0];
+    }
+    SyntaxElement operand() const
+    {
+        return slots[1];
+    }
+};
+
+inline UnaryOperationPrefix UnaryOperation::prefix() const
+{
+    return UnaryOperationPrefix(*this);
+}
+
+/* UnaryOperation::sizeof_pack(): sizeof ... ( identifier ) */
+struct UnaryOperationSizeofPack : SyntaxAlternative<1> {
+    UnaryOperationSizeofPack() = default;
+    explicit UnaryOperationSizeofPack(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::keyword, false, false, static_cast<uint8_t>(standard_keyword::sizeof_), -1, nullptr},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::ELLIPSIS), -1, nullptr},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::LEFT_PARENTHESIS), -1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, nullptr},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::RIGHT_PARENTHESIS), -1, nullptr},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0};
+        static const uint32_t counts[] = {5};
+        static const int8_t anchors[] = {0};
+        match(n, alternatives, counts, anchors, 1);
+    }
+    SyntaxElement pack() const
+    {
+        return slots[0];
+    }
+};
+
+inline UnaryOperationSizeofPack UnaryOperation::sizeof_pack() const
+{
+    return UnaryOperationSizeofPack(*this);
 }
 /* the view of s's kind if that kind is a member of S, else s itself */
 template <class S, class F> decltype(auto) syntax_visit(const S &s, F &f)
@@ -18428,14 +19495,54 @@ static const uint64_t syntax_list_kinds[4] = {0x10000400002u, 0x1000004008040004
 static bool syntax_alternative_matches(SyntaxRef n)
 {
     switch (n.kind()) {
+    case syntax_kind::additive_expression:
+        return static_cast<bool>(AdditiveOperationBinary(n));
+    case syntax_kind::and_expression:
+        return static_cast<bool>(AndOperationBinary(n));
+    case syntax_kind::cast_expression:
+        return static_cast<bool>(CastNotationCast(n));
+    case syntax_kind::conditional_expression:
+        return static_cast<bool>(ConditionalOperationConditional(n));
+    case syntax_kind::constraint_logical_and_expression:
+        return static_cast<bool>(ConstraintConjunctionBinary(n));
+    case syntax_kind::constraint_logical_or_expression:
+        return static_cast<bool>(ConstraintDisjunctionBinary(n));
     case syntax_kind::unqualified_id:
         return static_cast<bool>(DestructorTypeIdDestructor(n));
     case syntax_kind::elaborated_type_specifier:
         return static_cast<bool>(ElaboratedClassSpecifierNamed(n)) || static_cast<bool>(ElaboratedClassSpecifierTemplated(n));
+    case syntax_kind::equality_expression:
+        return static_cast<bool>(EqualityOperationBinary(n));
+    case syntax_kind::exclusive_or_expression:
+        return static_cast<bool>(ExclusiveOrOperationBinary(n));
+    case syntax_kind::fold_expression:
+        return static_cast<bool>(FoldExpressionBinaryFold(n)) || static_cast<bool>(FoldExpressionUnaryLeftFold(n)) || static_cast<bool>(FoldExpressionUnaryRightFold(n));
+    case syntax_kind::inclusive_or_expression:
+        return static_cast<bool>(InclusiveOrOperationBinary(n));
+    case syntax_kind::logical_and_expression:
+        return static_cast<bool>(LogicalAndOperationBinary(n));
+    case syntax_kind::logical_or_expression:
+        return static_cast<bool>(LogicalOrOperationBinary(n));
     case syntax_kind::mem_initializer:
         return static_cast<bool>(MemInitializerBraced(n)) || static_cast<bool>(MemInitializerParenthesized(n));
+    case syntax_kind::multiplicative_expression:
+        return static_cast<bool>(MultiplicativeOperationBinary(n));
+    case syntax_kind::primary_expression:
+        return static_cast<bool>(ParenthesizedOrThisParenthesized(n)) || static_cast<bool>(ParenthesizedOrThisStatementExpression(n));
+    case syntax_kind::pm_expression:
+        return static_cast<bool>(PointerToMemberOperationBinary(n));
     case syntax_kind::postfix_expression:
         return static_cast<bool>(PostfixOperationCall(n)) || static_cast<bool>(PostfixOperationIncrement(n)) || static_cast<bool>(PostfixOperationMemberAccess(n)) || static_cast<bool>(PostfixOperationNamedCast(n)) || static_cast<bool>(PostfixOperationSubscript(n)) || static_cast<bool>(PostfixOperationTypeConversion(n)) || static_cast<bool>(PostfixOperationTypeidOperation(n));
+    case syntax_kind::relational_expression:
+        return static_cast<bool>(RelationalOperationBinary(n));
+    case syntax_kind::requires_clause:
+        return static_cast<bool>(RequiresClauseClause(n));
+    case syntax_kind::shift_expression:
+        return static_cast<bool>(ShiftOperationBinary(n));
+    case syntax_kind::compare_expression:
+        return static_cast<bool>(ThreeWayComparisonBinary(n));
+    case syntax_kind::unary_expression:
+        return static_cast<bool>(UnaryOperationDatasizeof(n)) || static_cast<bool>(UnaryOperationGnuPrefix(n)) || static_cast<bool>(UnaryOperationOfExpression(n)) || static_cast<bool>(UnaryOperationOfType(n)) || static_cast<bool>(UnaryOperationPrefix(n)) || static_cast<bool>(UnaryOperationSizeofPack(n));
     default:
         return true;
     }
