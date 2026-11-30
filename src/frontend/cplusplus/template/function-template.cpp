@@ -205,6 +205,11 @@ semantic_analysis::function_template_definition(SyntaxRef n,
     if (c_language)
         return not_supported_because(
             n, "temp.fct", "a function template with C language linkage");
+    /* [temp.res]/6: the definition's constructs that depend on no
+       template parameter, checked here */
+    if (defines && !defining_class && is_namespace(outer))
+        definition_checks(n, tail[1], tail[2 + trailing], first,
+                          static_cast<uint32_t>(parameters.size()));
     uint64_t gnu_flags = 0;
     token_index abi_tag = 0;
     VTRY_SET(r, function_template_attributes(n, s, m,

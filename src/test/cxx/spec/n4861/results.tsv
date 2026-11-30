@@ -974,7 +974,7 @@ temp/temp.dep.type.1.cpp:0	pass
 temp/temp.dep.type.2.cpp:13	pass
 temp/temp.dep.type.3.cpp:0	pass
 temp/temp.dep.type.4.cpp:7	pass
-temp/temp.dep.type.4.cpp:8	wrong
+temp/temp.dep.type.4.cpp:8	pass
 temp/temp.expl.spec.1.cpp:0	pass
 temp/temp.expl.spec.10.cpp:0	pass
 temp/temp.expl.spec.11.cpp:17	pass
@@ -1027,9 +1027,9 @@ temp/temp.inst.7.cpp:0	pass
 temp/temp.inst.8.cpp:0	pass
 temp/temp.local.1.cpp:0	pass
 temp/temp.local.2.cpp:13	pass
-temp/temp.local.3.cpp:6	wrong
+temp/temp.local.3.cpp:6	pass
 temp/temp.local.3.cpp:7	pass
-temp/temp.local.4.cpp:8	wrong
+temp/temp.local.4.cpp:8	pass
 temp/temp.local.6.cpp:0	pass
 temp/temp.local.7.cpp:0	pass
 temp/temp.local.8.cpp:12	pass
@@ -1041,9 +1041,9 @@ temp/temp.mem.4.cpp:5	pass
 temp/temp.mem.4.cpp:6	pass
 temp/temp.mem.5.cpp:0	pass
 temp/temp.mem.6.cpp:0	pass
-temp/temp.names.2.cpp:16	wrong
+temp/temp.names.2.cpp:16	pass
 temp/temp.names.2.cpp:17	pass
-temp/temp.names.2.cpp:18	refused
+temp/temp.names.2.cpp:18	pass
 temp/temp.names.2.cpp:19	pass
 temp/temp.names.3.cpp:11	pass
 temp/temp.names.3.cpp:12	pass
@@ -1058,12 +1058,12 @@ temp/temp.param.10.cpp:12	pass
 temp/temp.param.10.cpp:9	refused
 temp/temp.param.11.cpp:15	pass
 temp/temp.param.2.cpp:0	pass
-temp/temp.param.3.cpp:10	wrong
+temp/temp.param.3.cpp:10	pass
 temp/temp.param.3.cpp:11	pass
-temp/temp.param.3.cpp:12	wrong
+temp/temp.param.3.cpp:12	pass
 temp/temp.param.3.cpp:13	pass
 temp/temp.param.3.cpp:14	pass
-temp/temp.param.3.cpp:7	wrong
+temp/temp.param.3.cpp:7	pass
 temp/temp.param.3.cpp:9	pass
 temp/temp.param.4.cpp:4	pass
 temp/temp.param.4.cpp:5	pass
@@ -1072,7 +1072,7 @@ temp/temp.param.5.cpp:11	pass
 temp/temp.param.5.cpp:7	pass
 temp/temp.param.5.cpp:8	pass
 temp/temp.param.8.cpp:5	pass
-temp/temp.res.1.cpp:19	wrong
+temp/temp.res.1.cpp:19	pass
 temp/temp.res.1.cpp:21	refused
 temp/temp.res.5.cpp:6	pass
 temp/temp.res.7.cpp:0	refused

@@ -2851,6 +2851,36 @@ class semantic_analysis
                                         uint32_t index);
     analysis_result function_template_definition(SyntaxRef n,
                                                  SyntaxRef definition);
+    /* [temp.res]/6, /8: a template's definition checked before any
+       instantiation (template/definition-check.cpp) */
+    void definition_checks(SyntaxRef n, SyntaxRef declarator, SyntaxRef body,
+                           uint32_t first_parameter, uint32_t count);
+    void type_parameter_names(SyntaxRef head,
+                              owned_array<uint32_t> &names) const;
+    bool unparsed_template_checks(SyntaxRef n);
+    void value_parameter_names(uint32_t first_parameter, uint32_t count,
+                               owned_array<uint32_t> &value_parameters) const;
+    bool spelled_once(uint32_t name);
+    void undeclared_operands(SyntaxRef body);
+    bool names_current_instantiation(token_index first, token_index end,
+                                     uint32_t name,
+                                     const owned_array<uint32_t> &parameters);
+    void class_template_definition_checks(SyntaxRef n, SyntaxRef specifier,
+                                          uint32_t name, entity_index outer,
+                                          uint32_t first, uint32_t count);
+    bool ambiguous_injected_base(entity_index outer, SyntaxRef base_clause,
+                                 SyntaxRef members, uint32_t name,
+                                 const owned_array<uint32_t> &parameters);
+    void
+    dependent_function_parameters(SyntaxRef declarator, SyntaxRef body,
+                                  const owned_array<uint32_t> &type_parameters,
+                                  owned_array<uint32_t> &names) const;
+    bool may_declare(SyntaxRef body, uint32_t name) const;
+    void dependent_template_name_without_template(
+        SyntaxRef body, const owned_array<uint32_t> &objects,
+        const owned_array<uint32_t> &type_parameters);
+    void nontype_parameter_value_uses(SyntaxRef body,
+                                      const owned_array<uint32_t> &names);
     analysis_result explicit_specialization(ExplicitSpecialization n);
     bool extraneous_template_headers(SyntaxElement n) const;
     analysis_result explicit_instantiation(ExplicitInstantiation n);
