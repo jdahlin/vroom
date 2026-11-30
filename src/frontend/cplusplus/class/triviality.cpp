@@ -287,9 +287,10 @@ bool semantic_analysis::trivial_copy_selected(entity_index c, bool rvalue,
         sub_const = false;
         sub_rvalue = true;
     }
-    if (!have_best && rvalue && !declares_copy_constructor(c) &&
-        !x.defaulted_copy_constructor && !x.details().user_copy_assignments &&
-        !x.defaulted_copy_assignment && !user_move_assignment &&
+    if (!have_best && rvalue && !x.implicit_move_deleted &&
+        !declares_copy_constructor(c) && !x.defaulted_copy_constructor &&
+        !x.details().user_copy_assignments && !x.defaulted_copy_assignment &&
+        !user_move_assignment &&
         !(x.details().destructor &&
           !entity_table[x.details().destructor].implicit)) {
         sub_const = false;
@@ -340,6 +341,41 @@ bool semantic_analysis::trivial_copy_selected(entity_index c, bool rvalue,
 bool semantic_analysis::copies_bytes(entity_index c) const
 {
     return trivial_copy_constructor(c) && !copy_constructor_deleted_by_move(c);
+}
+
+/*
+ * [class.copy.ctor]/11 for the copy constructor alone: a copy/move
+ * constructor's triviality is its own, so X(const X&) = default beside a
+ * user-provided X(X&&) is trivial when the class is not dynamic and each
+ * subobject's copy constructor is trivial, though the class does not copy
+ * its bytes when moved (copies_bytes).  Whether copying an object of class c
+ * from an lvalue copies its bytes.
+ */
+bool semantic_analysis::copy_copies_bytes(entity_index c) const
+{
+    const entity &x = entity_table[c];
+    if (x.details().dynamic || copy_constructor_deleted_by_move(c))
+        return false;
+    for (entity_index k = x.details().first_constructor; k;
+         k = entity_table[k].details().next_constructor) {
+        if (entity_table[k].implicit || !copy_or_move_constructor(c, k))
+            continue;
+        /* a user-provided X(X&&): the copy constructor is the defaulted
+           one, or deleted (/6) */
+        bool move =
+            type_table[type_table
+                           .parameters(entity_table[k].type.unqualified())[0]
+                           .unqualified()]
+                .kind == type_kind::rvalue_reference;
+        if (!move || !x.defaulted_copy_constructor)
+            return false;
+    }
+    owned_array<entity_index> classes;
+    subobject_classes(c, classes);
+    for (entity_index k : classes)
+        if (!copy_copies_bytes(k))
+            return false;
+    return true;
 }
 
 /*
