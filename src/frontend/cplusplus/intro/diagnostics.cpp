@@ -112,6 +112,7 @@ const char *diagnostic_group(diagnostic_id id)
 
 bool diagnostic_options::parse(const char *argument)
 {
+    memset(group_outcome, 0, sizeof group_outcome);
     if (!strcmp(argument, "-pedantic") || !strcmp(argument, "-Wpedantic"))
         pedantic = true;
     else if (!strcmp(argument, "-pedantic-errors"))
@@ -161,23 +162,35 @@ diagnostic_severity diagnostic_options::severity(diagnostic_id id) const
         return s;
     bool explicit_setting = false;
     int error = 0;
-    if (*d.group)
-        for (unsigned i = 0; i < group_setting_count; i++)
-            if (group_reaches(group_settings[i].group,
-                              strlen(group_settings[i].group), d.group, 0)) {
-                if (group_settings[i].error) {
-                    /* -Werror=x also enables x; -Wno-error=x only demotes */
-                    error = group_settings[i].error;
-                    if (error > 0 && s == diagnostic_severity::ignored)
+    uint8_t &outcome = group_outcome[static_cast<int>(id)];
+    if (outcome) {
+        s = static_cast<diagnostic_severity>((outcome >> 1) & 7);
+        explicit_setting = (outcome >> 4) & 1;
+        error = ((outcome >> 5) & 3) - 1;
+    } else {
+        if (*d.group)
+            for (unsigned i = 0; i < group_setting_count; i++)
+                if (group_reaches(group_settings[i].group,
+                                  strlen(group_settings[i].group), d.group,
+                                  0)) {
+                    if (group_settings[i].error) {
+                        /* -Werror=x also enables x; -Wno-error=x only demotes */
+                        error = group_settings[i].error;
+                        if (error > 0 && s == diagnostic_severity::ignored)
+                            s = diagnostic_severity::warning;
+                        continue;
+                    }
+                    explicit_setting = true;
+                    if (!group_settings[i].enabled)
+                        s = diagnostic_severity::ignored;
+                    else if (s == diagnostic_severity::ignored)
                         s = diagnostic_severity::warning;
-                    continue;
                 }
-                explicit_setting = true;
-                if (!group_settings[i].enabled)
-                    s = diagnostic_severity::ignored;
-                else if (s == diagnostic_severity::ignored)
-                    s = diagnostic_severity::warning;
-            }
+        outcome =
+            static_cast<uint8_t>(1 | static_cast<unsigned>(s) << 1 |
+                                 static_cast<unsigned>(explicit_setting) << 4 |
+                                 static_cast<unsigned>(error + 1) << 5);
+    }
     /* -Wno-error=x: a warning that is an error by default is a warning */
     if (error < 0 && s == diagnostic_severity::error &&
         d.mapping == default_mapping::ERROR)
