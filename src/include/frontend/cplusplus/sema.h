@@ -6189,6 +6189,16 @@ class semantic_analysis
        entities analysis knows (else they may be one) */
     entity_index dominant_member(entity_index c, uint32_t name,
                                  bool &proven) const;
+    struct subobject_node {
+        entity_index of;
+        uint32_t first_base, base_count; /* in the graph's edges */
+        bool virtual_base;
+    };
+    void subobject_graph(entity_index c, owned_array<subobject_node> &nodes,
+                         owned_array<uint32_t> &edges) const;
+    bool subobject_reaches(const owned_array<subobject_node> &nodes,
+                           const owned_array<uint32_t> &edges, uint32_t from,
+                           uint32_t to) const;
     /* the glvalue m of a class derived from base converted to its base
        class subobject ([expr.ref]/6.2 through [class.derived]/1) */
     bool lexically_enclosed_in(entity_index inner, entity_index outer) const;

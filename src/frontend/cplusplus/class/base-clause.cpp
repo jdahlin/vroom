@@ -838,32 +838,21 @@ entity_index semantic_analysis::base_member_lookup(entity_index c,
  * subobject of c ([class.mi]/4, /6).  The merge in base order of /6 keeps
  * exactly the subobjects no other one dominates.
  */
-entity_index semantic_analysis::dominant_member(entity_index c, uint32_t name,
-                                                bool &proven) const
+/*
+ * [class.mi]/4, /6: the base class subobjects of c as a graph, node 0 c
+ * itself, each node with its direct bases' nodes (edges[first_base ..
+ * first_base + base_count)): a node per non-virtual base, one per virtual
+ * base class however many classes have it
+ */
+void semantic_analysis::subobject_graph(entity_index c,
+                                        owned_array<subobject_node> &nodes,
+                                        owned_array<uint32_t> &edges) const
 {
-    struct subobject {
-        entity_index of;
-        uint32_t first_base, base_count; /* in edges */
-        entity_index declares;
-    };
-    owned_array<subobject> nodes;
-    owned_array<uint32_t> edges;
-    /* the virtual base subobjects made so far: classes, their nodes */
     owned_array<entity_index> virtual_classes;
-    owned_array<uint32_t> virtual_nodes;
-    auto declaration_in = [&](entity_index of) -> entity_index {
-        if (of == c)
-            return 0;
-        if (entity_index e = entity_table.find(of, name)) {
-            if (!names_template_argument(of, name, e))
-                return e;
-            return 0;
-        }
-        return 0;
-    };
-    /* make c's subobject graph, each node with its direct bases' nodes */
-    owned_array<uint32_t> work;
-    nodes.append(subobject{c, 0, 0, 0});
+    owned_array<uint32_t> virtual_nodes, work;
+    nodes.clear();
+    edges.clear();
+    nodes.append(subobject_node{c, 0, 0, false});
     work.append(0);
     while (!work.empty()) {
         uint32_t i = work.back();
@@ -871,15 +860,10 @@ entity_index semantic_analysis::dominant_member(entity_index c, uint32_t name,
         entity_index of = nodes[i].of;
         require_complete(of);
         const entity &x = entity_table[of];
-        if (entity_index e = declaration_in(of))
-            nodes[i].declares = e;
-        nodes[i].first_base = static_cast<uint32_t>(edges.size());
-        nodes[i].base_count = 0;
-        /* (a class declaring the name hides its bases' declarations, but
-           its virtual bases are other classes' too: the graph is whole) */
         uint32_t count = x.details().base_count;
         uint32_t first = static_cast<uint32_t>(edges.size());
         edges.extend(count);
+        nodes[i].first_base = first;
         nodes[i].base_count = count;
         for (uint32_t k = 0; k < count; k++) {
             entity_index b = class_bases[x.details().first_base + k];
@@ -892,55 +876,83 @@ entity_index semantic_analysis::dominant_member(entity_index c, uint32_t name,
                         node = virtual_nodes[v];
             if (node == UINT32_MAX) {
                 node = static_cast<uint32_t>(nodes.size());
-                nodes.append(subobject{base_of, 0, 0, 0});
+                nodes.append(subobject_node{base_of, 0, 0,
+                                            entity_table[b].virtual_base});
                 work.append(node);
                 if (entity_table[b].virtual_base) {
                     virtual_classes.append(base_of);
                     virtual_nodes.append(node);
                 }
-                /* (a base's injected-class-name is a member of it,
-                   [class.pre]/2, as base_member_merge has it) */
-                const entity &bx = entity_table[base_of];
-                if (bx.name == name && bx.kind == entity_kind::class_type &&
-                    !bx.instantiation && !entity_table.find(base_of, name))
-                    nodes[node].declares = base_of;
             }
             edges[first + k] = node;
         }
     }
-    /* whether node to is a base class subobject of node from (or it) */
+}
+
+/* whether node to is a base class subobject of node from (or it) */
+bool semantic_analysis::subobject_reaches(
+    const owned_array<subobject_node> &nodes,
+    const owned_array<uint32_t> &edges, uint32_t from, uint32_t to) const
+{
     owned_array<uint8_t> seen;
-    auto reaches = [&](uint32_t from, uint32_t to) {
-        seen.resize(nodes.size());
-        for (size_t k = 0; k < seen.size(); k++)
-            seen[k] = 0;
-        work.clear();
-        work.append(from);
-        while (!work.empty()) {
-            uint32_t i = work.back();
-            work.resize(work.size() - 1);
-            if (i == to)
-                return true;
-            if (seen[i])
-                continue;
-            seen[i] = 1;
-            for (uint32_t k = 0; k < nodes[i].base_count; k++)
-                work.append(edges[nodes[i].first_base + k]);
+    owned_array<uint32_t> work;
+    seen.resize(nodes.size());
+    for (size_t k = 0; k < seen.size(); k++)
+        seen[k] = 0;
+    work.append(from);
+    while (!work.empty()) {
+        uint32_t i = work.back();
+        work.resize(work.size() - 1);
+        if (i == to)
+            return true;
+        if (seen[i])
+            continue;
+        seen[i] = 1;
+        for (uint32_t k = 0; k < nodes[i].base_count; k++)
+            work.append(edges[nodes[i].first_base + k]);
+    }
+    return false;
+}
+
+entity_index semantic_analysis::dominant_member(entity_index c, uint32_t name,
+                                                bool &proven) const
+{
+    owned_array<subobject_node> nodes;
+    owned_array<uint32_t> edges;
+    subobject_graph(c, nodes, edges);
+    /* the declaration of name each subobject's class has (c's own left
+       out: base_member_lookup's is of the bases) */
+    owned_array<entity_index> declares;
+    declares.resize(nodes.size());
+    for (size_t i = 0; i < nodes.size(); i++) {
+        entity_index of = nodes[i].of;
+        declares[i] = 0;
+        if (!i)
+            continue;
+        if (entity_index e = entity_table.find(of, name)) {
+            if (!names_template_argument(of, name, e))
+                declares[i] = e;
+            continue;
         }
-        return false;
-    };
+        /* (a base's injected-class-name is a member of it, [class.pre]/2,
+           as base_member_merge has it) */
+        const entity &bx = entity_table[of];
+        if (bx.name == name && bx.kind == entity_kind::class_type &&
+            !bx.instantiation)
+            declares[i] = of;
+    }
     entity_index found = 0;
     bool several = false, unsure = false;
     for (uint32_t i = 1; i < nodes.size(); i++) {
-        if (!nodes[i].declares)
+        if (!declares[i])
             continue;
         bool hidden = false;
         for (uint32_t j = 1; j < nodes.size() && !hidden; j++)
-            if (j != i && nodes[j].declares && reaches(j, i))
+            if (j != i && declares[j] && subobject_reaches(nodes, edges, j, i))
                 hidden = true;
         if (hidden)
             continue;
-        entity_index e = nodes[i].declares;
+        entity_index e = declares[i];
         const entity &d = entity_table[e];
         /* /3: type declarations are replaced by the types they designate
            (two typedef-names may designate one) */
