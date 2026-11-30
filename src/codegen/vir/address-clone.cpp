@@ -61,24 +61,24 @@ VPRIV bool virbuild_addresses_clone(codegen_context *e)
             int64_t k;
 
             next = V->insns[q].next;
-            if ((op != VIR_OP_LOAD && op != VIR_OP_STORE) ||
+            if ((op != vir::VIR_OP_LOAD && op != vir::VIR_OP_STORE) ||
                 virbuild_value_resolve(V, q) != q ||
                 virbuild_promote_store_is_dead(V, q))
                 continue;
             p = virbuild_value_resolve(V, V->insns[q].insn.a);
             if (p >= ncnt - 1 || cnt[p] < 2 ||
-                V->insns[p].insn.op != VIR_OP_PTRADD ||
+                V->insns[p].insn.op != vir::VIR_OP_PTRADD ||
                 V->insns[p].block == VIRBUILD_BLOCK_NONE)
                 continue;
             base = virbuild_value_resolve(V, V->insns[p].insn.a);
             off = virbuild_value_resolve(V, V->insns[p].insn.b);
-            if (V->insns[base].insn.op == VIR_OP_SLOTADDR ||
+            if (V->insns[base].insn.op == vir::VIR_OP_SLOTADDR ||
                 !virbuild_value_integer_constant(V, off, &k) ||
                 k != static_cast<int32_t>(k))
                 continue;
-            clone = virbuild_preir_insn_add(e, VIR_OP_PTRADD, VIR_TYPE_PTR,
-                                            V->insns[p].insn.flags, base, off,
-                                            0, b);
+            clone = virbuild_preir_insn_add(
+                e, vir::VIR_OP_PTRADD, vir::VIR_TYPE_PTR,
+                V->insns[p].insn.flags, base, off, 0, b);
             V->insns[clone].next = q;
             if (prev)
                 V->insns[prev].next = clone;
@@ -97,7 +97,7 @@ VPRIV bool virbuild_addresses_clone(codegen_context *e)
         for (q = V->blocks[b].first_insn; q; q = next) {
             next = V->insns[q].next;
             if (q < ncnt - 1 && cnt[q] >= 2 && left[q] == 0 &&
-                V->insns[q].insn.op == VIR_OP_PTRADD) {
+                V->insns[q].insn.op == vir::VIR_OP_PTRADD) {
                 if (prev)
                     V->insns[prev].next = next;
                 else

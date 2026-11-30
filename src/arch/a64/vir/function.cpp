@@ -31,7 +31,7 @@ _Thread_local a64_vir_thread_state a64_vir_thread_state_instance;
 static void vl_target_block_begin(void *ctx, uint32_t b)
 {
     a64_vir_context *L = static_cast<a64_vir_context *>(ctx);
-    const vir_alloc_out *o = L->allocation;
+    const vir::AllocOut *o = L->allocation;
 
     L->flag_condition = -1, L->zero_test_register = -1, L->test_bit = -1;
     L->chain_high = 0;
@@ -55,7 +55,7 @@ static void vl_target_block_enter(void *ctx, uint32_t b)
         a64_record_emit(L->context, A64_OP_NOP)->condition = A64_NOP_PROLOGUE;
     L->is_before_save_point =
         L->save_point != VIR_BLOCK_NONE &&
-        !vir_block_dominates(L->function, L->save_point, b);
+        !vir::block_dominates(L->function, L->save_point, b);
     L->at = b;
     L->fallok = true;
 }
@@ -84,7 +84,7 @@ static void vl_target_result_spill(void *ctx, uint8_t res, uint32_t slot)
                            R_X16);
 }
 
-static void vl_target_edit(void *ctx, const vir_edit *x)
+static void vl_target_edit(void *ctx, const vir::Edit *x)
 {
     vl_edit(static_cast<a64_vir_context *>(ctx), x);
 }
@@ -189,7 +189,7 @@ static const virbuild_lowering_target vl_lowering_target = {
 static void vl_target_order_adjust(void *ctx)
 {
     a64_vir_context *L = static_cast<a64_vir_context *>(ctx);
-    const vir_function *f = L->function;
+    const vir::Function *f = L->function;
     uint32_t n = f->block_count;
 
     if (L->save_point != VIR_BLOCK_NONE) {
@@ -198,7 +198,7 @@ static void vl_target_order_adjust(void *ctx)
         uint32_t np = 0, nq = 0, *q = a64_vir_thread_state_instance.path;
 
         for (auto entry : vspan(L->order, n))
-            if (vir_block_dominates(f, L->save_point, entry))
+            if (vir::block_dominates(f, L->save_point, entry))
                 q[nq++] = entry;
             else
                 L->order[np++] = entry;
@@ -209,22 +209,23 @@ static void vl_target_order_adjust(void *ctx)
                 VIR_BLOCK_NONE; /* (never the case in dominator order; the order stays) */
         /* from behind the save point back in front of it only to a block that is a return */
         for (uint32_t p = np; p < n && L->save_point != VIR_BLOCK_NONE; p++) {
-            vir_insn t = f->insns[f->blocks[L->order[p]].first +
-                                  f->blocks[L->order[p]].insn_count - 1];
-            vir_operand_iterator it;
+            vir::Insn t = f->insns[f->blocks[L->order[p]].first +
+                                   f->blocks[L->order[p]].insn_count - 1];
+            vir::OperandIterator it;
             uint32_t *x;
 
-            vir_operand_iterator_init(&it, VUNCONST(vir_function *, f), &t,
-                                      true);
+            vir::operand_iterator_init(&it, VUNCONST(vir::Function *, f), &t,
+                                       true);
             while (L->save_point != VIR_BLOCK_NONE &&
-                   (x = vir_operand_iterator_next(&it))) {
-                const vir_block *k = &f->blocks[a64_vir_block_chase(L, *x)];
+                   (x = vir::operand_iterator_next(&it))) {
+                const vir::Block *k = &f->blocks[a64_vir_block_chase(L, *x)];
 
-                if (!vir_block_dominates(f, L->save_point,
-                                         a64_vir_block_chase(L, *x)) &&
-                    ((k->flags & VIR_BLOCK_FLAG_ADDR) ||
+                if (!vir::block_dominates(f, L->save_point,
+                                          a64_vir_block_chase(L, *x)) &&
+                    ((k->flags & vir::VIR_BLOCK_FLAG_ADDR) ||
                      k->insn_count - k->parameter_count != 1 ||
-                     f->insns[k->first + k->insn_count - 1].op != VIR_OP_RET))
+                     f->insns[k->first + k->insn_count - 1].op !=
+                         vir::VIR_OP_RET))
                     L->save_point = VIR_BLOCK_NONE;
             }
         }
@@ -240,7 +241,7 @@ VPRIV void a64_vir_function_body_lower(a64_vir_context *L)
 
 /* does a vector live across a call?  (A call keeps only the low half of v8-v15: such a function
  * is not offered them.)  Liveness of the vector values alone, a bit each */
-static bool a64_vir_vectors_cross_call(vir_function *f)
+static bool a64_vir_vectors_cross_call(vir::Function *f)
 {
     uint32_t nv = 0, W, *ix;
     uint64_t *in, *out, *live;
@@ -249,10 +250,10 @@ static bool a64_vir_vectors_cross_call(vir_function *f)
     for (uint32_t b = 0; b < f->block_count; b++)
         for (uint32_t i = f->blocks[b].first;
              i < f->blocks[b].first + f->blocks[b].insn_count; i++) {
-            nv += vir_type_is_vector(f->insns[i].type);
-            calls |= vir_op_is_call(f->insns[i].op) ||
-                     ((f->insns[i].op == VIR_OP_MEMCPY ||
-                       f->insns[i].op == VIR_OP_MEMSET) &&
+            nv += vir::type_is_vector(f->insns[i].type);
+            calls |= vir::op_is_call(f->insns[i].op) ||
+                     ((f->insns[i].op == vir::VIR_OP_MEMCPY ||
+                       f->insns[i].op == vir::VIR_OP_MEMSET) &&
                       a64_vir_insn_is_big_memory(f, &f->insns[i]));
         }
     if (!nv || !calls)
@@ -270,20 +271,20 @@ static bool a64_vir_vectors_cross_call(vir_function *f)
     live = out + static_cast<size_t>(f->block_count) * W;
     nv = 0;
     for (uint32_t i = 0; i < f->insn_count; i++)
-        ix[i] = vir_type_is_vector(f->insns[i].type) ? nv++ : UINT32_MAX;
+        ix[i] = vir::type_is_vector(f->insns[i].type) ? nv++ : UINT32_MAX;
     for (int pass = 0, ch = 1; ch || pass < 2;
          pass +=
          !ch) { /* to a fixed point, then once more to look at the calls */
         ch = 0;
         for (uint32_t b = f->block_count; b-- > 0;) {
-            const vir_block *k = &f->blocks[b];
-            vir_insn t = f->insns[k->first + k->insn_count - 1];
-            vir_operand_iterator it;
+            const vir::Block *k = &f->blocks[b];
+            vir::Insn t = f->insns[k->first + k->insn_count - 1];
+            vir::OperandIterator it;
             uint32_t *p;
 
             memset(live, 0, W * sizeof *live);
-            vir_operand_iterator_init(&it, f, &t, true);
-            while ((p = vir_operand_iterator_next(&it)))
+            vir::operand_iterator_init(&it, f, &t, true);
+            while ((p = vir::operand_iterator_next(&it)))
                 if (*p < f->block_count)
                     for (uint32_t w = 0; w < W; w++)
                         live[w] |= in[static_cast<size_t>(*p) * W + w];
@@ -291,16 +292,17 @@ static bool a64_vir_vectors_cross_call(vir_function *f)
                 if (out[static_cast<size_t>(b) * W + w] != live[w])
                     out[static_cast<size_t>(b) * W + w] = live[w], ch = 1;
             for (uint32_t i = k->first + k->insn_count; i-- > k->first;) {
-                vir_insn x = f->insns[i];
+                vir::Insn x = f->insns[i];
 
                 if (ix[i] != UINT32_MAX)
                     live[ix[i] / 64] &= ~(1ull << (ix[i] & 63));
-                if (pass && (vir_op_is_call(x.op) || x.op == VIR_OP_MEMCPY ||
-                             x.op == VIR_OP_MEMSET))
+                if (pass &&
+                    (vir::op_is_call(x.op) || x.op == vir::VIR_OP_MEMCPY ||
+                     x.op == vir::VIR_OP_MEMSET))
                     for (auto entry : vspan(live, W))
                         hit |= entry != 0;
-                vir_operand_iterator_init(&it, f, &x, false);
-                while ((p = vir_operand_iterator_next(&it)))
+                vir::operand_iterator_init(&it, f, &x, false);
+                while ((p = vir::operand_iterator_next(&it)))
                     if (*p < f->insn_count && ix[*p] != UINT32_MAX)
                         live[ix[*p] / 64] |= 1ull << (ix[*p] & 63);
             }
@@ -320,8 +322,8 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
                                   const char **why)
 {
     virbuild_context *V = e->vir_builder;
-    vir_function *f = &V->f;
-    vir_target_registers regs;
+    vir::Function *f = &V->f;
+    vir::TargetRegisters regs;
     a64_vir_context L = {nullptr};
     cc *c = e->compile_context;
     const ctype *ft = T(c, c->syms[s].ty);
@@ -333,7 +335,7 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
                                e->unit->options->opt >= 2 &&
                                    !e->unit->options->cfi &&
                                    !a64_vir_vectors_cross_call(f));
-    if (!vir_loops_build(f, &V->loops)) {
+    if (!vir::loops_build(f, &V->loops)) {
         *why = VIRBUILD_FAILURE(loop_analysis);
         return false;
     }
@@ -342,20 +344,20 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
     for (uint32_t b = 0; b < f->block_count; b++)
         for (uint32_t i = f->blocks[b].first;
              i < f->blocks[b].first + f->blocks[b].insn_count; i++) {
-            vir_operand_iterator it;
+            vir::OperandIterator it;
             uint32_t *p;
 
-            vir_operand_iterator_init(&it, f, &f->insns[i], false);
-            while ((p = vir_operand_iterator_next(&it)))
-                while (f->insns[*p].op == VIR_OP_I2P ||
-                       f->insns[*p].op == VIR_OP_P2I)
+            vir::operand_iterator_init(&it, f, &f->insns[i], false);
+            while ((p = vir::operand_iterator_next(&it)))
+                while (f->insns[*p].op == vir::VIR_OP_I2P ||
+                       f->insns[*p].op == vir::VIR_OP_P2I)
                     *p = f->insns[*p].a;
         }
     /* shrink-wrapping (SPEC-vir.md 15.12): the allocator is told which calls will be sibling
 	 * calls, which need no frame.  Not with unwind tables (the rows would have to follow the
 	 * prologue into the body).  -fno-shrink-wrap: off */
     {
-        vir_alloc_options ao = {0};
+        vir::AllocOptions ao = {0};
 
         L.context = e, L.function = f;
         a64_vir_thread_state_instance.low32 = static_cast<uint8_t *>(
@@ -384,9 +386,10 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
             for (uint32_t b = 0; b < f->block_count; b++)
                 for (uint32_t i = f->blocks[b].first;
                      i < f->blocks[b].first + f->blocks[b].insn_count; i++)
-                    if (f->insns[i].op == VIR_OP_CALL) {
+                    if (f->insns[i].op == vir::VIR_OP_CALL) {
                         a64_vir_thread_state_instance.needs_fallthrough[i] =
-                            (f->insns[i].flags & VIR_INSN_FLAG_CALL_MUSTTAIL) ||
+                            (f->insns[i].flags &
+                             vir::VIR_INSN_FLAG_CALL_MUSTTAIL) ||
                             (L.tail &&
                              a64_vir_call_is_sibling_candidate(&L, b, i));
                     }
@@ -395,12 +398,12 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
         }
         /* (an invoke's projections are in its normal block, not after it, as the allocator wants them) */
         for (uint32_t i = f->constant_count; i < f->insn_count; i++)
-            if (f->insns[i].op == VIR_OP_INVOKE &&
-                f->insns[i].type == VIR_TYPE_MULTI) {
+            if (f->insns[i].op == vir::VIR_OP_INVOKE &&
+                f->insns[i].type == vir::VIR_TYPE_MULTI) {
                 *why = VIRBUILD_FAILURE(exceptions_lowering);
                 return false;
             }
-        if (!vir_alloc(f, &V->loops, &regs, &ao, &V->allocation)) {
+        if (!vir::alloc(f, &V->loops, &regs, &ao, &V->allocation)) {
             *why = VIRBUILD_FAILURE(allocation_failed);
             snprintf(V->failure_detail, sizeof V->failure_detail, "%s",
                      V->allocation.error_message);
@@ -410,7 +413,7 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
     }
     if (e->unit->options->vir_aid.check) {
         vbuffer msg = {nullptr};
-        uint32_t n = vir_alloc_check(f, &regs, &V->allocation, &msg);
+        uint32_t n = vir::alloc_check(f, &regs, &V->allocation, &msg);
 
         if (n) {
             fprintf(stderr, "vir: allocation check: %u failures\n%.*s", n,
@@ -498,8 +501,8 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
                  static_cast<uint8_t *>(
                      memset(a64_vir_thread_state_instance.low32, 0,
                             f->insn_count))); /* (scratch until filled) */
-    vir_uses_count(f, L.uses);
-    vir_demand_low32_compute(f, L.ret32, L.low32);
+    vir::uses_count(f, L.uses);
+    vir::demand_low32_compute(f, L.ret32, L.low32);
 
     /* Keep result tables queued by the VIR walker: end_function emits them. */
     /* the emitter's per-function state, as emit_function1 sets it */
@@ -522,9 +525,9 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
     memset(&e->eh_lsda, 0, sizeof e->eh_lsda);
     e->eh_in_pads = false;
     e->eh_cleanup_limit = INT32_MAX;
-    e->eh_function = (f->flags & VIR_FUNCTION_FLAG_EH) &&
+    e->eh_function = (f->flags & vir::VIR_FUNCTION_FLAG_EH) &&
                      e->unit->options->cfi && !CODEGEN_IS_DARWIN(c);
-    if ((f->flags & VIR_FUNCTION_FLAG_EH) && !e->eh_function)
+    if ((f->flags & vir::VIR_FUNCTION_FLAG_EH) && !e->eh_function)
         a64_vir_fail(&L, VIRBUILD_FAILURE(exceptions_lowering));
     e->case_count = 0;
     e->jump_table_count = e->jump_table_label_count = 0;
@@ -565,7 +568,7 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
     for (uint32_t b = 0; b < f->block_count; b++) {
         L.labels[b] = a64_label_new(e);
         /* a landing pad: entered by the unwinder, kept by the record passes */
-        if (f->blocks[b].flags & VIR_BLOCK_FLAG_LPAD)
+        if (f->blocks[b].flags & vir::VIR_BLOCK_FLAG_LPAD)
             e->label_reference_counts[L.labels[b]] |= CODEGEN_LABEL_EXTERNAL;
     }
     L.return_label = a64_label_new(e);

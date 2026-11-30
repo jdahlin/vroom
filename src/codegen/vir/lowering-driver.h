@@ -28,7 +28,7 @@ struct virbuild_lowering_target {
     /* a result (or, on arm64, a block parameter) that lives in spill slot `slot` when defined: store res to it */
     void (*result_spill)(void *ctx, uint8_t res, uint32_t slot);
     /* one allocator edit; the driver walks o->edit[] by position */
-    void (*edit)(void *ctx, const vir_edit *x);
+    void (*edit)(void *ctx, const vir::Edit *x);
     /* the parallel moves of edge g */
     void (*edge_moves)(void *ctx, uint32_t g);
     /* define a label */
@@ -58,9 +58,9 @@ struct virbuild_lowering_target {
 struct virbuild_lowering {
     const virbuild_lowering_target *target;
     void *ctx;
-    vir_function *f;
-    const vir_alloc_out *o;
-    const vir_loops *lp;
+    vir::Function *f;
+    const vir::AllocOut *o;
+    const vir::Loops *lp;
     /* arrays of f->block_count entries the layout fills: order, position, rotation, chase; path is scratch of f->block_count, block_label is the target's */
     uint32_t *order, *position, *rotation, *chase, *path;
     const uint32_t *block_label;
@@ -88,14 +88,14 @@ VPRIV void virbuild_lower_edge_block(const virbuild_lowering *d, uint32_t label,
                                      uint32_t g);
 /* callee (a symbol's address) returns twice: setjmp and the like */
 VPRIV bool virbuild_call_returns_twice(codegen_context *e,
-                                       const vir_insn *callee);
+                                       const vir::Insn *callee);
 /* why no call of f may be a sibling call (NULL: those in tail position can); d: one byte per
    instruction, 1 where the instruction is already known to be an address in the frame */
 VPRIV const char *virbuild_tail_call_reason(codegen_context *e,
-                                            const vir_function *f, uint8_t *d);
+                                            const vir::Function *f, uint8_t *d);
 /* the call at i, in block b, is followed only by the return of its result (ret32: of a 32-bit
    integer result's low half); tail: virbuild_tail_call_reason found nothing */
-VPRIV bool virbuild_call_is_sibling(codegen_context *e, const vir_function *f,
+VPRIV bool virbuild_call_is_sibling(codegen_context *e, const vir::Function *f,
                                     bool ret32, bool tail, uint32_t b,
                                     uint32_t i);
 

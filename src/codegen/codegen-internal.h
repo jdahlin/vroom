@@ -1254,9 +1254,12 @@ VPRIV void codegen_eh_chain_node(
 VPRIV uint32_t
 codegen_eh_action(codegen_context *e, codegen_eh_lsda *l,
                   const codegen_eh_chain *k); /* a call site's action field */
-struct vir_function;
+namespace vir
+{
+struct Function;
+}
 VPRIV uint32_t codegen_eh_vir_action(
-    codegen_context *e, codegen_eh_lsda *l, const struct vir_function *f,
+    codegen_context *e, codegen_eh_lsda *l, const struct vir::Function *f,
     uint32_t landingpad_block); /* the action of a VIR landing pad's clauses */
 VPRIV void codegen_eh_table_begin(tbuf *b, const codegen_eh_lsda *l,
                                   uint32_t id); /* up to the call sites */

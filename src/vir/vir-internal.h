@@ -30,21 +30,24 @@
 #endif
 #endif
 
+namespace vir
+{
+
 /* The thread's reservations (22.2), made once; the generation stamps the
  * constant table (22.3) so that nothing is cleared per function. */
-struct vir_cent {
+struct Cent {
     uint32_t gen, val;
 };
 
-struct vir_context {
-    vir_insn *insns[2]; /* source and destination of a copying sweep */
+struct Context {
+    vir::Insn *insns[2]; /* source and destination of a copying sweep */
     int current;
-    vir_block *blocks[2];
-    vir_slot *slots;
+    vir::Block *blocks[2];
+    vir::Slot *slots;
     uint32_t *extra_words, *scratch, *auxiliary;
-    vir_location *locations[2];
+    vir::Location *locations[2];
     int block_current, location_current;
-    vir_cent *ctab;
+    vir::Cent *ctab;
     uint32_t gen, ncon; /* the current generation; constants in the table */
     bool fail;
     uint32_t cfg_mark,
@@ -54,23 +57,24 @@ struct vir_context {
 };
 #define VIR_CONSTANT_TABLE_BITS 24
 
-VPRIV uint32_t vir_block_terminator(
-    const vir_function *f,
+VPRIV uint32_t block_terminator(
+    const vir::Function *f,
     uint32_t
         b); /* index of block b's terminator (its last real instruction), or 0 */
-VPRIV bool vir_successors_build(
-    vir_function *f, uint32_t *off,
+VPRIV bool successors_build(
+    vir::Function *f, uint32_t *off,
     uint32_t *succ); /* successor lists; false if a target is out of range */
-VPRIV void vir_constant_table_reset(vir_context *c);
-VPRIV void vir_constant_table_rebuild(vir_function *f);
-VPRIV uint32_t vir_constant_find(vir_context *x, const vir_function *f,
-                                 uint32_t op, uint32_t ty, uint32_t a,
-                                 uint32_t b, uint32_t c, uint32_t *slot);
-VPRIV const char *vir_unit_string_copy(vir_unit *u, const char *s,
-                                       size_t n); /* a copy owned by the unit */
-VPRIV void *vir_unit_alloc(vir_unit *u, size_t n);
+VPRIV void constant_table_reset(vir::Context *c);
+VPRIV void constant_table_rebuild(vir::Function *f);
+VPRIV uint32_t constant_find(vir::Context *x, const vir::Function *f,
+                             uint32_t op, uint32_t ty, uint32_t a, uint32_t b,
+                             uint32_t c, uint32_t *slot);
+VPRIV const char *unit_string_copy(vir::Unit *u, const char *s,
+                                   size_t n); /* a copy owned by the unit */
+VPRIV void *unit_alloc(vir::Unit *u, size_t n);
 
 /* a printf into a vbuffer, and a one-line error for the verifier and the parser */
 #define VIR_FORMAT_PRINTF __attribute__((format(printf, 2, 3)))
 
+} // namespace vir
 #endif

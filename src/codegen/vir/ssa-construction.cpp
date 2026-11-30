@@ -102,8 +102,8 @@ static uint32_t virbuild_parameter_type(codegen_context *e, uint32_t var,
     if (var >= VIRBUILD_LOCAL_VARIABLE_FIRST)
         return e->vir_builder
             ->variable_types[var - VIRBUILD_LOCAL_VARIABLE_FIRST];
-    if (ty == VIR_TYPE_I32)
-        return VIR_TYPE_I64;
+    if (ty == vir::VIR_TYPE_I32)
+        return vir::VIR_TYPE_I64;
     return ty;
 }
 
@@ -111,7 +111,7 @@ VPRIV uint32_t virbuild_parameter_new(codegen_context *e, uint32_t b,
                                       uint32_t var, uint32_t ty)
 {
     virbuild_context *V = e->vir_builder;
-    uint32_t i = virbuild_preir_insn_add(e, VIR_OP_BPARAM, ty, 0, var,
+    uint32_t i = virbuild_preir_insn_add(e, vir::VIR_OP_BPARAM, ty, 0, var,
                                          VIRBUILD_BLOCK_NONE, 0, b);
     virbuild_preir_block *k = &V->blocks[b];
 
@@ -146,8 +146,8 @@ VPRIV void virbuild_parameter_operands_fill(codegen_context *e, uint32_t p,
 
 VPRIV uint32_t virbuild_undefined_value(codegen_context *e, uint32_t ty)
 {
-    if (ty == VIR_TYPE_F32 || ty == VIR_TYPE_F64)
-        return virbuild_constant_make(e, VIR_OP_FCONST, ty, 0, 0, 0);
+    if (ty == vir::VIR_TYPE_F32 || ty == vir::VIR_TYPE_F64)
+        return virbuild_constant_make(e, vir::VIR_OP_FCONST, ty, 0, 0, 0);
     return virbuild_constant_integer(e, ty, 0);
 }
 

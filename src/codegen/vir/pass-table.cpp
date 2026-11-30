@@ -94,7 +94,7 @@ static bool virbuild_pass_canon(codegen_context *e)
 {
     virbuild_context *V = e->vir_builder;
 
-    if (!vir_canon(&V->f))
+    if (!vir::canon(&V->f))
         virbuild_fail(e, V->failure_reason ? V->failure_reason
                                            : VIRBUILD_FAILURE(build_failed));
     return true;
@@ -362,14 +362,14 @@ static void vir_count_changes(codegen_unit *E, uint32_t row, uint64_t changes);
 static bool virbuild_pass_vir_run(codegen_context *e, const virbuild_pass *p)
 {
     const virbuild_pass_switch *w = &e->unit->vir_pass_switch;
-    vir_pass_context ctx = {.budget = VIR_PASS_BUDGET,
+    vir::PassContext ctx = {.budget = vir::VIR_PASS_BUDGET,
                             .checked = w->verify != 0,
                             .check_analyses = w->analyses};
     char err[160];
     bool changed =
-        vir_pass_run(&e->vir_builder->f, p->vir, &ctx, err, sizeof err);
+        vir::pass_run(&e->vir_builder->f, p->vir, &ctx, err, sizeof err);
 
-    if (vir_is_failed())
+    if (vir::is_failed())
         virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
     if (err[0]) {
         char nm[130];
@@ -519,7 +519,7 @@ VPRIV bool virbuild_pass_step_instrumented(codegen_context *e, uint32_t i,
 
         if (p->flags & VIRBUILD_PASS_FLAG_ON_VIR) {
             vbuffer b = {nullptr};
-            uint32_t nerr = vir_verify(&e->vir_builder->f, nullptr, &b, 1);
+            uint32_t nerr = vir::verify(&e->vir_builder->f, nullptr, &b, 1);
             size_t k = 0;
 
             while (k < b.n && b.p[k] != '\n')

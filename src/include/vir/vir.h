@@ -35,6 +35,9 @@
 #include "common/buffer.h"
 #include "common/span.h"
 
+namespace vir
+{
+
 /* ---- 4: types ---- */
 enum {
     VIR_TYPE_VOID,
@@ -53,35 +56,39 @@ enum {
     VIR_TYPE_I64X8, /* 512 bits, x86-64 with AVX-512BW: as I64X4 */
     VIR_TYPE_COUNT
 };
-static inline bool vir_type_is_vector(uint32_t ty)
+static inline bool type_is_vector(uint32_t ty)
 {
-    return ty >= VIR_TYPE_F32X4 && ty <= VIR_TYPE_I64X8;
+    return ty >= vir::VIR_TYPE_F32X4 && ty <= vir::VIR_TYPE_I64X8;
 }
 /* a vector's lane type; a scalar's own */
-static inline uint32_t vir_type_element(uint32_t ty)
+static inline uint32_t type_element(uint32_t ty)
 {
-    if (ty == VIR_TYPE_I16X8)
-        return VIR_TYPE_I32; /* (no 16-bit scalar) */
-    if (ty == VIR_TYPE_I64X4 || ty == VIR_TYPE_I64X8)
-        return VIR_TYPE_I64;
-    return ty == VIR_TYPE_F32X4   ? VIR_TYPE_F32
-           : ty == VIR_TYPE_I32X4 ? VIR_TYPE_I32
-           : ty == VIR_TYPE_F64X2 ? VIR_TYPE_F64
-           : ty == VIR_TYPE_I64X2 ? VIR_TYPE_I64
-                                  : ty;
+    if (ty == vir::VIR_TYPE_I16X8)
+        return vir::VIR_TYPE_I32; /* (no 16-bit scalar) */
+    if (ty == vir::VIR_TYPE_I64X4 || ty == vir::VIR_TYPE_I64X8)
+        return vir::VIR_TYPE_I64;
+    return ty == vir::VIR_TYPE_F32X4   ? vir::VIR_TYPE_F32
+           : ty == vir::VIR_TYPE_I32X4 ? vir::VIR_TYPE_I32
+           : ty == vir::VIR_TYPE_F64X2 ? vir::VIR_TYPE_F64
+           : ty == vir::VIR_TYPE_I64X2 ? vir::VIR_TYPE_I64
+                                       : ty;
 }
 /* the integer vector with a vector's lane width (its mask), the float one; VIR_TYPE_VOID for a scalar */
-static inline uint32_t vir_type_vector_integer(uint32_t ty)
+static inline uint32_t type_vector_integer(uint32_t ty)
 {
-    return ty == VIR_TYPE_F32X4 || ty == VIR_TYPE_I32X4   ? VIR_TYPE_I32X4
-           : ty == VIR_TYPE_F64X2 || ty == VIR_TYPE_I64X2 ? VIR_TYPE_I64X2
-                                                          : VIR_TYPE_VOID;
+    return ty == vir::VIR_TYPE_F32X4 || ty == vir::VIR_TYPE_I32X4
+               ? vir::VIR_TYPE_I32X4
+           : ty == vir::VIR_TYPE_F64X2 || ty == vir::VIR_TYPE_I64X2
+               ? vir::VIR_TYPE_I64X2
+               : vir::VIR_TYPE_VOID;
 }
-static inline uint32_t vir_type_vector_float(uint32_t ty)
+static inline uint32_t type_vector_float(uint32_t ty)
 {
-    return ty == VIR_TYPE_F32X4 || ty == VIR_TYPE_I32X4   ? VIR_TYPE_F32X4
-           : ty == VIR_TYPE_F64X2 || ty == VIR_TYPE_I64X2 ? VIR_TYPE_F64X2
-                                                          : VIR_TYPE_VOID;
+    return ty == vir::VIR_TYPE_F32X4 || ty == vir::VIR_TYPE_I32X4
+               ? vir::VIR_TYPE_F32X4
+           : ty == vir::VIR_TYPE_F64X2 || ty == vir::VIR_TYPE_I64X2
+               ? vir::VIR_TYPE_F64X2
+               : vir::VIR_TYPE_VOID;
 }
 
 /* ---- 7.3, 8.1: opcodes ---- */
@@ -257,16 +264,17 @@ enum {
 enum { VIR_VALID_CFG = 1, VIR_VALID_DOM = 2 };
 
 /* ---- 3: the records ---- */
-struct vir_insn {
+struct Insn {
     uint8_t op;     /* VO_* */
     uint8_t type;   /* VT_* of the result */
     uint16_t flags; /* per-op flags (7.2) */
     uint32_t a, b,
         c; /* per op: a value, an immediate, a table index or an extra offset */
 };
-_Static_assert(sizeof(vir_insn) == 16, "vir_ins is 16 bytes (SPEC-vir.md 3.1)");
+_Static_assert(sizeof(vir::Insn) == 16,
+               "vir_ins is 16 bytes (SPEC-vir.md 3.1)");
 
-struct vir_block {
+struct Block {
     uint32_t first, insn_count; /* instructions [first, first+n) */
     uint16_t
         parameter_count; /* the first nparam instructions are VIR_OP_BPARAM */
@@ -281,24 +289,24 @@ struct vir_block {
     uint32_t preorder,
         preorder_last; /* dominator-tree preorder number and the largest one in the subtree (22.5) */
 };
-_Static_assert(sizeof(vir_block) == 36, "vir_blk is 36 bytes");
+_Static_assert(sizeof(vir::Block) == 36, "vir_blk is 36 bytes");
 
-struct vir_slot {
+struct Slot {
     uint64_t size;
     uint32_t align; /* power of two */
     uint32_t
         flags; /* VIR_SLOT_FLAG_PARAM incoming memory argument, VIR_SLOT_FLAG_EXPOSED (computed, 6.4) */
     int64_t hint; /* frame offset the builder proposes; INT64_MIN: none */
 };
-_Static_assert(sizeof(vir_slot) == 24, "vir_slot is 24 bytes");
+_Static_assert(sizeof(vir::Slot) == 24, "vir_slot is 24 bytes");
 
 /* 22.7: a run of instructions with one source location (loc: the compiler's id) */
-struct vir_location {
+struct Location {
     uint32_t first; /* first instruction index of the run */
     uint32_t source_location;
 };
 
-struct vir_function {
+struct Function {
     uint32_t version; /* 1 */
     uint32_t
         target; /* VIR_TARGET_X86_64_LINUX, VIR_TARGET_A64_LINUX, VIR_TARGET_A64_DARWIN */
@@ -307,16 +315,16 @@ struct vir_function {
     uint32_t flags;     /* VF_* */
     uint32_t
         personality; /* with VIR_FUNCTION_FLAG_EH: the personality routine's symbol */
-    vir_insn *insns;
+    vir::Insn *insns;
     uint32_t insn_count,
         constant_count; /* nconst: end of the constant region */
-    vir_block *blocks;
+    vir::Block *blocks;
     uint32_t block_count;
-    vir_slot *slot;
+    vir::Slot *slot;
     uint32_t slot_count;
     uint32_t *extra;
     uint32_t extra_count;
-    vir_location *locations;
+    vir::Location *locations;
     uint32_t location_count;
     uint32_t *
         scratch; /* per value: scratch for the running pass, undefined between passes */
@@ -332,27 +340,26 @@ struct vir_function {
 
 /* ---- a switch's cases (SPEC 6: extra[c] = n, then per case lo, hi, block; an i64 selector's
    bounds are two words each, low first) ---- */
-static inline uint32_t vir_switch_stride(uint32_t selector_type)
+static inline uint32_t switch_stride(uint32_t selector_type)
 {
-    return selector_type == VIR_TYPE_I64 ? 5 : 3;
+    return selector_type == vir::VIR_TYPE_I64 ? 5 : 3;
 }
 
-struct vir_switch_case {
+struct SwitchCase {
     uint64_t lo, hi; /* inclusive */
     uint32_t block;
 };
 
-static inline uint32_t vir_switch_count(const vir_function *f,
-                                        const vir_insn *in)
+static inline uint32_t switch_count(const vir::Function *f, const vir::Insn *in)
 {
     return f->extra[in->c];
 }
 
-static inline vir_switch_case
-vir_switch_case_get(const vir_function *f, const vir_insn *in, uint32_t k)
+static inline vir::SwitchCase switch_case_get(const vir::Function *f,
+                                              const vir::Insn *in, uint32_t k)
 {
-    vir_switch_case r;
-    bool wide = f->insns[in->a].type == VIR_TYPE_I64;
+    vir::SwitchCase r;
+    bool wide = f->insns[in->a].type == vir::VIR_TYPE_I64;
     const uint32_t *w =
         &f->extra[in->c + 1 + static_cast<size_t>(k) * (wide ? 5 : 3)];
 
@@ -365,18 +372,17 @@ vir_switch_case_get(const vir_function *f, const vir_insn *in, uint32_t k)
 /* The lowerings' rule for a jump table: six cases or more, a span under 4096 that the cases
    fill to at least a quarter (a range counts at most 64).  *low and *span: the table's first
    value and its last minus its first. */
-static inline bool vir_switch_is_dense(const vir_function *f,
-                                       const vir_insn *in, uint64_t *low,
-                                       uint64_t *span)
+static inline bool switch_is_dense(const vir::Function *f, const vir::Insn *in,
+                                   uint64_t *low, uint64_t *span)
 {
-    uint32_t n = vir_switch_count(f, in);
+    uint32_t n = vir::switch_count(f, in);
     uint64_t lo = 0, sp = 0, count = 0;
 
     if (n) {
-        lo = vir_switch_case_get(f, in, 0).lo;
-        sp = vir_switch_case_get(f, in, n - 1).hi - lo;
+        lo = vir::switch_case_get(f, in, 0).lo;
+        sp = vir::switch_case_get(f, in, n - 1).hi - lo;
         for (uint32_t k = 0; k < n; k++) {
-            vir_switch_case c = vir_switch_case_get(f, in, k);
+            vir::SwitchCase c = vir::switch_case_get(f, in, k);
 
             /* (hi - lo + 1 wraps to 0 for a range of all 2^64 values) */
             count += c.hi - c.lo >= 64 ? 64 : c.hi - c.lo + 1;
@@ -433,28 +439,28 @@ enum {
 
 /* ---- the opcode table: what the printer, the parser and the verifier read ---- */
 enum { /* result type sets */
-       VIR_TYPE_MASK_V = 1 << VIR_TYPE_VOID,
-       VIR_TYPE_MASK_I32 = 1 << VIR_TYPE_I32,
-       VIR_TYPE_MASK_I64 = 1 << VIR_TYPE_I64,
-       VIR_TYPE_MASK_F32 = 1 << VIR_TYPE_F32,
-       VIR_TYPE_MASK_F64 = 1 << VIR_TYPE_F64,
-       VIR_TYPE_MASK_PTR = 1 << VIR_TYPE_PTR,
-       VIR_TYPE_MASK_MULTI = 1 << VIR_TYPE_MULTI,
-       VIR_TYPE_MASK_I = VIR_TYPE_MASK_I32 | VIR_TYPE_MASK_I64,
-       VIR_TYPE_MASK_F = VIR_TYPE_MASK_F32 | VIR_TYPE_MASK_F64,
-       VIR_TYPE_MASK_ANY = VIR_TYPE_MASK_I | VIR_TYPE_MASK_F |
-           VIR_TYPE_MASK_PTR,
-       VIR_TYPE_MASK_F32X4 = 1 << VIR_TYPE_F32X4,
-       VIR_TYPE_MASK_I32X4 = 1 << VIR_TYPE_I32X4,
-       VIR_TYPE_MASK_F64X2 = 1 << VIR_TYPE_F64X2,
-       VIR_TYPE_MASK_I64X2 = 1 << VIR_TYPE_I64X2,
-       VIR_TYPE_MASK_I16X8 = 1 << VIR_TYPE_I16X8,
-       VIR_TYPE_MASK_I64X4 = 1 << VIR_TYPE_I64X4,
-       VIR_TYPE_MASK_I64X8 = 1 << VIR_TYPE_I64X8,
-       VIR_TYPE_MASK_WIDE = VIR_TYPE_MASK_I64X4 | VIR_TYPE_MASK_I64X8,
-       VIR_TYPE_MASK_VI = VIR_TYPE_MASK_I32X4 | VIR_TYPE_MASK_I64X2,
-       VIR_TYPE_MASK_VF = VIR_TYPE_MASK_F32X4 | VIR_TYPE_MASK_F64X2,
-       VIR_TYPE_MASK_VEC = VIR_TYPE_MASK_VI | VIR_TYPE_MASK_VF
+       VIR_TYPE_MASK_V = 1 << vir::VIR_TYPE_VOID,
+       VIR_TYPE_MASK_I32 = 1 << vir::VIR_TYPE_I32,
+       VIR_TYPE_MASK_I64 = 1 << vir::VIR_TYPE_I64,
+       VIR_TYPE_MASK_F32 = 1 << vir::VIR_TYPE_F32,
+       VIR_TYPE_MASK_F64 = 1 << vir::VIR_TYPE_F64,
+       VIR_TYPE_MASK_PTR = 1 << vir::VIR_TYPE_PTR,
+       VIR_TYPE_MASK_MULTI = 1 << vir::VIR_TYPE_MULTI,
+       VIR_TYPE_MASK_I = vir::VIR_TYPE_MASK_I32 | vir::VIR_TYPE_MASK_I64,
+       VIR_TYPE_MASK_F = vir::VIR_TYPE_MASK_F32 | vir::VIR_TYPE_MASK_F64,
+       VIR_TYPE_MASK_ANY = vir::VIR_TYPE_MASK_I | vir::VIR_TYPE_MASK_F |
+           vir::VIR_TYPE_MASK_PTR,
+       VIR_TYPE_MASK_F32X4 = 1 << vir::VIR_TYPE_F32X4,
+       VIR_TYPE_MASK_I32X4 = 1 << vir::VIR_TYPE_I32X4,
+       VIR_TYPE_MASK_F64X2 = 1 << vir::VIR_TYPE_F64X2,
+       VIR_TYPE_MASK_I64X2 = 1 << vir::VIR_TYPE_I64X2,
+       VIR_TYPE_MASK_I16X8 = 1 << vir::VIR_TYPE_I16X8,
+       VIR_TYPE_MASK_I64X4 = 1 << vir::VIR_TYPE_I64X4,
+       VIR_TYPE_MASK_I64X8 = 1 << vir::VIR_TYPE_I64X8,
+       VIR_TYPE_MASK_WIDE = vir::VIR_TYPE_MASK_I64X4 | vir::VIR_TYPE_MASK_I64X8,
+       VIR_TYPE_MASK_VI = vir::VIR_TYPE_MASK_I32X4 | vir::VIR_TYPE_MASK_I64X2,
+       VIR_TYPE_MASK_VF = vir::VIR_TYPE_MASK_F32X4 | vir::VIR_TYPE_MASK_F64X2,
+       VIR_TYPE_MASK_VEC = vir::VIR_TYPE_MASK_VI | vir::VIR_TYPE_MASK_VF
 };
 enum {                        /* operand kinds (a, b, c) */
        VIR_OPERAND_KIND_NONE, /* must be 0 */
@@ -521,7 +527,7 @@ enum { /* text forms, 11.4 */
        VIR_FORM_LANDINGPAD, /* `landingpad [cleanup] [catch @T | catch 0]...` */
        VIR_FORM_SYMBOL      /* `ehtypeid @T` */
 };
-struct vir_opcode_info {
+struct OpcodeInfo {
     const char *name; /* NULL: not an opcode */
     uint8_t op, form;
     uint16_t type_mask;       /* allowed result types (TM_*) */
@@ -529,95 +535,91 @@ struct vir_opcode_info {
     uint16_t flags_mask;      /* allowed flag bits (7.2); more bits must be 0 */
     uint16_t effects;         /* EF_* */
 };
-extern const vir_opcode_info vir_opcode_table[256];
-const vir_opcode_info *vir_opcode_find(const char *s,
-                                       size_t n); /* by name, or NULL */
+extern const vir::OpcodeInfo opcode_table[256];
+const vir::OpcodeInfo *opcode_find(const char *s,
+                                   size_t n); /* by name, or NULL */
 
-extern const char *const vir_type_names[VIR_TYPE_COUNT];
-extern const char *const vir_integer_condition_names[10],
-    *const vir_float_condition_names[8];
-bool vir_opcode_is_constant(uint32_t op);
-bool vir_opcode_is_terminator(uint32_t op);
+extern const char *const type_names[vir::VIR_TYPE_COUNT];
+extern const char *const integer_condition_names[10],
+    *const float_condition_names[8];
+bool opcode_is_constant(uint32_t op);
+bool opcode_is_terminator(uint32_t op);
 /* call and invoke (8.8): an invoke is a call that ends its block */
-static inline bool vir_op_is_call(uint32_t op)
+static inline bool op_is_call(uint32_t op)
 {
-    return op == VIR_OP_CALL || op == VIR_OP_INVOKE;
+    return op == vir::VIR_OP_CALL || op == vir::VIR_OP_INVOKE;
 }
 /* the type the operand position fixes, or VIR_TYPE_VOID when the text needs a `:type` suffix (11.5) */
-uint32_t vir_operand_type_fixed(uint32_t op, uint32_t ty, uint32_t k);
-uint32_t vir_type_size(uint32_t ty); /* bytes of a scalar type, 0 otherwise */
+uint32_t operand_type_fixed(uint32_t op, uint32_t ty, uint32_t k);
+uint32_t type_size(uint32_t ty); /* bytes of a scalar type, 0 otherwise */
 
 /* ---- the thread's memory (22.2, 22.3) ---- */
-struct vir_context;
-vir_context *vir_context_get(void);
-bool vir_is_failed(
+struct Context;
+vir::Context *context_get(void);
+bool is_failed(
     void); /* a limit (section 18) was exceeded; cleared by vir_function_begin */
 
 /* ---- construction ---- */
-void vir_function_begin(vir_function *f, uint32_t target, uint32_t sym,
-                        uint32_t fl);
-uint32_t vir_constant_add(vir_function *f, uint32_t op, uint32_t ty, uint32_t a,
-                          uint32_t b,
-                          uint32_t c); /* hash-consed; 0 on failure */
-uint32_t vir_constant_raw_add(vir_function *f, uint32_t op, uint32_t ty,
-                              uint32_t a, uint32_t b,
-                              uint32_t c); /* not unified (tests) */
-uint32_t vir_block_add(vir_function *f, uint16_t fl);
-uint32_t vir_insn_add(vir_function *f, uint32_t op, uint32_t ty, uint32_t fl,
-                      uint32_t a, uint32_t b, uint32_t c);
-uint32_t vir_slot_add(vir_function *f, uint64_t size, uint32_t align,
-                      uint32_t fl, int64_t hint);
-uint32_t
-vir_extra_add(vir_function *f, const uint32_t *w,
-              uint32_t n); /* offset of a copy of w[0..n); 0 on failure */
-void vir_location_add(
-    vir_function *f, uint32_t loc); /* a run starting at the next instruction */
+void function_begin(vir::Function *f, uint32_t target, uint32_t sym,
+                    uint32_t fl);
+uint32_t constant_add(vir::Function *f, uint32_t op, uint32_t ty, uint32_t a,
+                      uint32_t b, uint32_t c); /* hash-consed; 0 on failure */
+uint32_t constant_raw_add(vir::Function *f, uint32_t op, uint32_t ty,
+                          uint32_t a, uint32_t b,
+                          uint32_t c); /* not unified (tests) */
+uint32_t block_add(vir::Function *f, uint16_t fl);
+uint32_t insn_add(vir::Function *f, uint32_t op, uint32_t ty, uint32_t fl,
+                  uint32_t a, uint32_t b, uint32_t c);
+uint32_t slot_add(vir::Function *f, uint64_t size, uint32_t align, uint32_t fl,
+                  int64_t hint);
+uint32_t extra_add(vir::Function *f, const uint32_t *w,
+                   uint32_t n); /* offset of a copy of w[0..n); 0 on failure */
+void location_add(vir::Function *f,
+                  uint32_t loc); /* a run starting at the next instruction */
 
 /* ---- analyses and the canonical form ---- */
-bool vir_cfg_build(
-    vir_function *
+bool cfg_build(
+    vir::Function *
         f); /* blocks[].predecessor_first/predecessor_count (computed once until invalidated); false if a terminator's target is out of range */
-bool vir_dominators_build(
-    vir_function *
+bool dominators_build(
+    vir::Function *
         f); /* blocks[].immediate_dominator/preorder/preorder_last (Cooper-Harvey-Kennedy), computed once until invalidated; needs vir_cfg_build */
-static inline void vir_analyses_invalidate(
-    vir_function
+static inline void analyses_invalidate(
+    vir::Function
         *f) /* blocks, edges or terminators changed: every analysis is stale */
 {
     f->valid = 0;
 }
-static inline bool
-vir_block_dominates(const vir_function *f, uint32_t a,
-                    uint32_t b) /* a dominates b (reflexive) */
+static inline bool block_dominates(const vir::Function *f, uint32_t a,
+                                   uint32_t b) /* a dominates b (reflexive) */
 {
     return f->blocks[a].preorder <= f->blocks[b].preorder &&
            f->blocks[b].preorder <= f->blocks[a].preorder_last;
 }
 /* low32 has nins bytes: nonzero if every use needs only the low 32 bits.
  * ret32: the target ABI ignores the integer return value's high half. */
-void vir_demand_low32_compute(vir_function *f, bool ret32, uint8_t *low32);
-uint32_t vir_value_possible_bits(
-    const vir_function *f, uint32_t v,
+void demand_low32_compute(vir::Function *f, bool ret32, uint8_t *low32);
+uint32_t value_possible_bits(
+    const vir::Function *f, uint32_t v,
     unsigned depth); /* possible one bits; UINT32_MAX when unknown */
 /* Read exactly 2/4/8 big-endian bytes; private consecutive expression in [first, limit). */
-unsigned vir_big_endian_read_match(const vir_function *f, const uint8_t *uses,
-                                   uint32_t first, uint32_t limit,
-                                   uint32_t *last);
+unsigned big_endian_read_match(const vir::Function *f, const uint8_t *uses,
+                               uint32_t first, uint32_t limit, uint32_t *last);
 /* v is shl.nsw.i32 followed by its signed widening; widening may precede scaling. */
-bool vir_sign_extend_shift_match(const vir_function *f, uint32_t v,
-                                 unsigned *count);
-void vir_uses_count(
-    const vir_function *f,
+bool sign_extend_shift_match(const vir::Function *f, uint32_t v,
+                             unsigned *count);
+void uses_count(
+    const vir::Function *f,
     uint8_t
         *cnt); /* use count per value, saturating at 255; cnt has nins bytes */
-bool vir_canon(
-    vir_function *
+bool canon(
+    vir::Function *
         f); /* 2.4; false (function unchanged) when it exceeds a limit or its graph is malformed */
 
 /* iterating the value operands and the block references of an instruction */
-struct vir_operand_iterator {
-    vir_function *function;
-    vir_insn *insn;
+struct OperandIterator {
+    vir::Function *function;
+    vir::Insn *insn;
     uint32_t field_mask,
         field_index; /* fields a, b, c still to yield (bit mask), the next one */
     uint32_t base, count, stride,
@@ -628,10 +630,10 @@ struct vir_operand_iterator {
  * may be rewritten while it runs.  Values mode: every operand that is a
  * value (including the lists of call, br, ret, asm); blocks mode: every
  * block id (successors of a terminator, in operand order; labeladdr's) */
-void vir_operand_iterator_init(vir_operand_iterator *it, vir_function *f,
-                               vir_insn *in, bool blocks);
-uint32_t *vir_operand_iterator_next(
-    vir_operand_iterator *
+void operand_iterator_init(vir::OperandIterator *it, vir::Function *f,
+                           vir::Insn *in, bool blocks);
+uint32_t *operand_iterator_next(
+    vir::OperandIterator *
         it); /* the next word (a value index or a block id) to read or rewrite; NULL at the end */
 
 /* ---- units: the text form's world (2.5) ---- */
@@ -642,41 +644,40 @@ enum {
     VIR_UNIT_ITEM_FUNC,
     VIR_UNIT_ITEM_UNDECL
 };
-struct
-    vir_item { /* a data item: `i32 5`, `zero 8`, `bytes "..."`, `ptr @x+4` */
+struct Item { /* a data item: `i32 5`, `zero 8`, `bytes "..."`, `ptr @x+4` */
     uint8_t type;    /* VT_*, or 0xff zero, 0xfe bytes */
     uint32_t symbol; /* ptr item: the symbol + 1, or 0 */
     uint64_t value;  /* the value, the addend, the zero count, the byte count */
     const char *bytes;
 };
-struct vir_unit_symbol {
+struct UnitSymbol {
     const char *name;
     uint8_t kind;
     uint32_t align, item_count,
         item_first;        /* data: align, items [item0, item0+nitem) */
     uint32_t line, column; /* first mention (for errors) */
 };
-struct vir_unit_signature {
+struct UnitSignature {
     uint32_t offset, count;
 }; /* words [off, off+n) of unit->sigw */
-struct vir_unit_asm {
+struct UnitAsm {
     const char *asm_template;
     uint32_t output_count, input_count, clobber_count, labels;
     const char **outputs, **inputs, **clobbers;
 };
-struct vir_unit {
+struct Unit {
     uint32_t version, target;
-    vir_unit_symbol *symbols;
+    vir::UnitSymbol *symbols;
     uint32_t symbol_count, symbol_capacity;
-    vir_unit_signature *signatures;
+    vir::UnitSignature *signatures;
     uint32_t signature_count, signature_capacity;
     uint32_t *signature_words;
     uint32_t signature_word_count, signature_word_capacity;
-    vir_unit_asm *asms;
+    vir::UnitAsm *asms;
     uint32_t asm_count, asm_capacity;
-    vir_item *item;
+    vir::Item *item;
     uint32_t item_count, item_capacity;
-    vir_function *functions;
+    vir::Function *functions;
     uint32_t function_count,
         function_capacity; /* saved copies; vir_function_load puts one into the thread's context */
     uint32_t *function_symbols; /* per function: its unit symbol */
@@ -690,49 +691,48 @@ struct vir_unit {
         return vspan(symbols, symbol_count);
     }
 };
-void vir_unit_init(vir_unit *u);
-void vir_unit_free(vir_unit *u);
-void vir_function_save(vir_unit *u, const vir_function *f,
-                       uint32_t sym); /* appends a malloc'ed copy */
-void vir_function_load(
-    vir_function *f, const vir_unit *u,
+void unit_init(vir::Unit *u);
+void unit_free(vir::Unit *u);
+void function_save(vir::Unit *u, const vir::Function *f,
+                   uint32_t sym); /* appends a malloc'ed copy */
+void function_load(
+    vir::Function *f, const vir::Unit *u,
     uint32_t
         i); /* into the thread's context (invalidates the current function) */
-void vir_function_store(vir_unit *u, uint32_t i,
-                        const vir_function *f); /* replace copy i */
+void function_store(vir::Unit *u, uint32_t i,
+                    const vir::Function *f); /* replace copy i */
 uint32_t
-vir_unit_symbol_intern(vir_unit *u, const char *name,
-                       size_t n); /* find or add (kind VIR_UNIT_ITEM_UNDECL) */
-uint32_t
-vir_unit_signature_words_intern(vir_unit *u, const uint32_t *w,
-                                uint32_t n); /* find or add; the index */
+unit_symbol_intern(vir::Unit *u, const char *name,
+                   size_t n); /* find or add (kind VIR_UNIT_ITEM_UNDECL) */
+uint32_t unit_signature_words_intern(vir::Unit *u, const uint32_t *w,
+                                     uint32_t n); /* find or add; the index */
 
 /* ---- text form (11) ---- */
-struct vir_parse_error {
+struct ParseError {
     uint32_t line, col;
     char message[200];
 };
-bool vir_parse(vir_unit *u, const char *src, size_t n,
-               vir_parse_error *err); /* false: err says where */
-void vir_print_function(vbuffer *b, const vir_unit *u, const vir_function *f);
-void vir_print_unit(
+bool parse(vir::Unit *u, const char *src, size_t n,
+           vir::ParseError *err); /* false: err says where */
+void print_function(vbuffer *b, const vir::Unit *u, const vir::Function *f);
+void print_unit(
     vbuffer *b,
-    const vir_unit
+    const vir::Unit
         *u); /* the functions through vir_function_load, one at a time */
-const char *vir_target_name(uint32_t t);
-void vir_print_signature(
+const char *target_name(uint32_t t);
+void print_signature(
     vbuffer *b,
     const uint32_t *w); /* `(int, f64, ...) -> int` for the signature words w */
-void vir_print_group(vbuffer *b, uint32_t w0, uint32_t w1);
+void print_group(vbuffer *b, uint32_t w0, uint32_t w1);
 
 /* ---- verifier (12) ---- */
 /* checks every rule of section 12; each failure is appended to out as
  * `@func bN.I: RULE: message` (the first max); returns the number of failures */
-uint32_t vir_verify(vir_function *f, const vir_unit *u, vbuffer *out,
-                    uint32_t max);
+uint32_t verify(vir::Function *f, const vir::Unit *u, vbuffer *out,
+                uint32_t max);
 const char *
-vir_function_name(const vir_unit *u,
-                  const vir_function *f); /* the name of f's symbol, or "?" */
+function_name(const vir::Unit *u,
+              const vir::Function *f); /* the name of f's symbol, or "?" */
 
 /* The compare `a CODE b` (icmp's code, operands a and b) asks for the carry of p = add x, y or
  * the borrow of p = sub x, y: true exactly when it carried or borrowed (VIR_CARRY_SET), or exactly
@@ -741,42 +741,43 @@ vir_function_name(const vir_unit *u,
  * the lowerings that read such a compare from the flags of p. */
 enum { VIR_CARRY_NONE, VIR_CARRY_SET, VIR_CARRY_CLEAR };
 
-static inline int vir_carry_compare_kind(uint32_t op, uint32_t p, uint32_t x,
-                                         uint32_t y, int code, uint32_t a,
-                                         uint32_t b)
+static inline int carry_compare_kind(uint32_t op, uint32_t p, uint32_t x,
+                                     uint32_t y, int code, uint32_t a,
+                                     uint32_t b)
 {
     bool straight, mirrored;
 
-    if (op == VIR_OP_ADD) {
+    if (op == vir::VIR_OP_ADD) {
         straight = a == p && (b == x || b == y); /* p ? operand */
         mirrored = b == p && (a == x || a == y); /* operand ? p */
-    } else if (op == VIR_OP_SUB) {
+    } else if (op == vir::VIR_OP_SUB) {
         straight = a == x && b == y;
         mirrored = a == y && b == x;
     } else {
-        return VIR_CARRY_NONE;
+        return vir::VIR_CARRY_NONE;
     }
     switch (code) {
     case 6: /* a <u b */
         if (straight)
-            return VIR_CARRY_SET;
+            return vir::VIR_CARRY_SET;
         break;
     case 9: /* a >=u b */
         if (straight)
-            return VIR_CARRY_CLEAR;
+            return vir::VIR_CARRY_CLEAR;
         break;
     case 8: /* a >u b */
         if (mirrored)
-            return VIR_CARRY_SET;
+            return vir::VIR_CARRY_SET;
         break;
     case 7: /* a <=u b */
         if (mirrored)
-            return VIR_CARRY_CLEAR;
+            return vir::VIR_CARRY_CLEAR;
         break;
     default:
         break;
     }
-    return VIR_CARRY_NONE;
+    return vir::VIR_CARRY_NONE;
 }
 
+} // namespace vir
 #endif

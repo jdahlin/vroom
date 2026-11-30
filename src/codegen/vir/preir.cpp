@@ -69,7 +69,7 @@ VPRIV uint32_t virbuild_block_insn_append(codegen_context *e, uint32_t b,
 
 /* a new instruction of block b after *prev (0: first), or at b's end (prev NULL) */
 VPRIV uint32_t virbuild_preir_insn_insert(codegen_context *e, uint32_t b,
-                                          uint32_t *prev, vir_insn in)
+                                          uint32_t *prev, vir::Insn in)
 {
     virbuild_context *V = e->vir_builder;
 
@@ -110,11 +110,11 @@ VPRIV uint32_t virbuild_constant_make(codegen_context *e, uint32_t op,
 VPRIV uint32_t virbuild_constant_integer(codegen_context *e, uint32_t ty,
                                          int64_t v)
 {
-    if (ty == VIR_TYPE_I32)
-        return virbuild_constant_make(e, VIR_OP_ICONST, VIR_TYPE_I32, 0,
-                                      static_cast<uint32_t>(v), 0);
+    if (ty == vir::VIR_TYPE_I32)
+        return virbuild_constant_make(e, vir::VIR_OP_ICONST, vir::VIR_TYPE_I32,
+                                      0, static_cast<uint32_t>(v), 0);
     return virbuild_constant_make(
-        e, VIR_OP_ICONST, ty, 0, static_cast<uint32_t>(v),
+        e, vir::VIR_OP_ICONST, ty, 0, static_cast<uint32_t>(v),
         static_cast<uint32_t>(static_cast<uint64_t>(v) >> 32));
 }
 
@@ -174,12 +174,12 @@ VPRIV void virbuild_block_terminate(codegen_context *e, uint32_t op, uint32_t a,
     virbuild_context *V = e->vir_builder;
 
     V->blocks[V->current_block].terminator = virbuild_preir_insn_add(
-        e, op, VIR_TYPE_VOID, fl, a, b, c, V->current_block);
+        e, op, vir::VIR_TYPE_VOID, fl, a, b, c, V->current_block);
     V->current_block = virbuild_block_new(e);
     V->store_count = 0;
 }
 
 VPRIV void virbuild_branch_emit(codegen_context *e, uint32_t blk)
 {
-    virbuild_block_terminate(e, VIR_OP_BR, blk, 0, 0, 0);
+    virbuild_block_terminate(e, vir::VIR_OP_BR, blk, 0, 0, 0);
 }

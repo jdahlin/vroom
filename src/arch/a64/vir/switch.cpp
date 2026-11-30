@@ -4,17 +4,18 @@
 #include "lowering-internal.h"
 
 VPRIV void a64_vir_switch_lower(a64_vir_context *L, uint32_t b,
-                                const vir_insn *in)
+                                const vir::Insn *in)
 {
     codegen_context *e = L->context;
-    const vir_function *f = L->function;
+    const vir::Function *f = L->function;
     int x = a64_vir_value_is_64_bit(f, in->a),
         r = a64_vir_operand_general_register(L, 0, R_X16);
-    uint32_t n = vir_switch_count(f, in);
+    uint32_t n = vir::switch_count(f, in);
     uint32_t dl = a64_vir_successor_label(L, b, 0, in->b);
     uint64_t span, lo;
 
-    if (vir_switch_is_dense(f, in, &lo, &span) && !e->unit->cleanups_disabled) {
+    if (vir::switch_is_dense(f, in, &lo, &span) &&
+        !e->unit->cleanups_disabled) {
         uint32_t tab = a64_label_new(e), off = e->jump_table_label_count;
         int ix = r;
 
@@ -39,14 +40,14 @@ VPRIV void a64_vir_switch_lower(a64_vir_context *L, uint32_t b,
         uint32_t k = 0, l = 0;
 
         for (uint64_t v = lo; v <= lo + span; v++) {
-            while (k < n && vir_switch_case_get(f, in, k).hi < v)
+            while (k < n && vir::switch_case_get(f, in, k).hi < v)
                 k++, l = 0;
             uint32_t t;
 
-            if (k < n && vir_switch_case_get(f, in, k).lo <= v) {
+            if (k < n && vir::switch_case_get(f, in, k).lo <= v) {
                 if (!l)
                     l = a64_vir_successor_label(
-                        L, b, 1 + k, vir_switch_case_get(f, in, k).block);
+                        L, b, 1 + k, vir::switch_case_get(f, in, k).block);
                 t = l;
             } else {
                 t = dl;
@@ -67,7 +68,7 @@ VPRIV void a64_vir_switch_lower(a64_vir_context *L, uint32_t b,
         return;
     }
     for (uint32_t k = 0; k < n; k++) {
-        vir_switch_case c = vir_switch_case_get(f, in, k);
+        vir::SwitchCase c = vir::switch_case_get(f, in, k);
         uint64_t a = c.lo, h = c.hi;
         uint32_t t = a64_vir_successor_label(L, b, 1 + k, c.block);
 

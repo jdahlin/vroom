@@ -34,10 +34,11 @@ static uint32_t virbuild_constant_canonical(virbuild_context *V,
                                             virbuild_simplify_state *S,
                                             uint32_t v)
 {
-    const vir_insn *in = &V->insns[v].insn;
+    const vir::Insn *in = &V->insns[v].insn;
     uint64_t h;
 
-    if (V->insns[v].block != VIRBUILD_BLOCK_NONE || in->op == VIR_OP_BPARAM)
+    if (V->insns[v].block != VIRBUILD_BLOCK_NONE ||
+        in->op == vir::VIR_OP_BPARAM)
         return v;
     h = (static_cast<uint64_t>(in->op) << 8 | in->type) * 0x9e3779b97f4a7c15ull;
     h = (h ^ in->a ^ static_cast<uint64_t>(in->b) << 32) *
@@ -92,21 +93,22 @@ VPRIV void virbuild_block_values_number(codegen_context *e,
             continue;
         }
         op = V->insns[q].insn.op;
-        eff = vir_opcode_table[op].effects;
+        eff = vir::opcode_table[op].effects;
         if (virbuild_promote_store_is_dead(V, q))
             continue;
-        if (eff & (VIR_EFFECT_W | VIR_EFFECT_C | VIR_EFFECT_A) ||
-            op == VIR_OP_BARRIER || op == VIR_OP_VA_ARG ||
-            op == VIR_OP_VA_START)
+        if (eff & (vir::VIR_EFFECT_W | vir::VIR_EFFECT_C | vir::VIR_EFFECT_A) ||
+            op == vir::VIR_OP_BARRIER || op == vir::VIR_OP_VA_ARG ||
+            op == vir::VIR_OP_VA_START)
             S->memory_generation = ++S->block_generations;
-        if (op == VIR_OP_STORE) {
-            vir_insn in = V->insns[q].insn;
+        if (op == vir::VIR_OP_STORE) {
+            vir::Insn in = V->insns[q].insn;
             uint32_t vt = V->insns[in.b].insn.type;
 
-            if (!(in.flags & VIR_INSN_FLAG_VOL) && vir_type_size(vt) &&
-                1u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags) == vir_type_size(vt)) {
+            if (!(in.flags & vir::VIR_INSN_FLAG_VOL) && vir::type_size(vt) &&
+                1u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags) ==
+                    vir::type_size(vt)) {
                 key =
-                    VCC_LITERAL(virbuild_value_entry, VIR_OP_LOAD, vt,
+                    VCC_LITERAL(virbuild_value_entry, vir::VIR_OP_LOAD, vt,
                                 (uint32_t)(VIR_INSN_FLAG_WIDTH_LOG2(in.flags)),
                                 in.a, 0, 0, S->memory_generation, 0);
                 t = virbuild_value_table_lookup(S, &key);
@@ -116,11 +118,11 @@ VPRIV void virbuild_block_values_number(codegen_context *e,
                 *t = key;
                 t->value = in.b;
             }
-            if (!(in.flags & VIR_INSN_FLAG_VOL) &&
-                (vt == VIR_TYPE_I32 ||
-                 vt == VIR_TYPE_I64)) { /* (any load of its width) */
+            if (!(in.flags & vir::VIR_INSN_FLAG_VOL) &&
+                (vt == vir::VIR_TYPE_I32 ||
+                 vt == vir::VIR_TYPE_I64)) { /* (any load of its width) */
                 key =
-                    VCC_LITERAL(virbuild_value_entry, VIR_OP_STORE, 0,
+                    VCC_LITERAL(virbuild_value_entry, vir::VIR_OP_STORE, 0,
                                 (uint32_t)(VIR_INSN_FLAG_WIDTH_LOG2(in.flags)),
                                 in.a, 0, 0, S->memory_generation, 0);
                 t = virbuild_value_table_lookup(S, &key);
@@ -132,19 +134,21 @@ VPRIV void virbuild_block_values_number(codegen_context *e,
             }
             continue;
         }
-        if (op == VIR_OP_LOAD) {
-            vir_insn in = V->insns[q].insn;
+        if (op == vir::VIR_OP_LOAD) {
+            vir::Insn in = V->insns[q].insn;
 
-            if (in.flags & VIR_INSN_FLAG_VOL)
+            if (in.flags & vir::VIR_INSN_FLAG_VOL)
                 continue;
-            key = VCC_LITERAL(virbuild_value_entry, VIR_OP_LOAD, in.type,
-                              (uint32_t)(in.flags & (3 | VIR_INSN_FLAG_MS)),
-                              in.a, 0, 0, S->memory_generation, 0);
-            if ((in.type == VIR_TYPE_I32 || in.type == VIR_TYPE_I64) &&
+            key =
+                VCC_LITERAL(virbuild_value_entry, vir::VIR_OP_LOAD, in.type,
+                            (uint32_t)(in.flags & (3 | vir::VIR_INSN_FLAG_MS)),
+                            in.a, 0, 0, S->memory_generation, 0);
+            if ((in.type == vir::VIR_TYPE_I32 ||
+                 in.type == vir::VIR_TYPE_I64) &&
                 !virbuild_value_table_lookup(S, &key)->value) {
                 /* the value a store of this width left: truncated or extended to the load's */
                 virbuild_value_entry sk = {
-                    VIR_OP_STORE,
+                    vir::VIR_OP_STORE,
                     0,
                     static_cast<uint32_t>(VIR_INSN_FLAG_WIDTH_LOG2(in.flags)),
                     in.a,
@@ -158,15 +162,17 @@ VPRIV void virbuild_block_values_number(codegen_context *e,
                 if (v) {
                     v = virbuild_value_resolve(V, v);
                     vt = V->insns[v].insn.type;
-                    if (in.type == VIR_TYPE_I32 && vt == VIR_TYPE_I64 && w == 2)
-                        V->insns[q].insn = VCC_LITERAL(
-                            vir_insn, VIR_OP_TRUNC, VIR_TYPE_I32, 0, v, 0, 0);
+                    if (in.type == vir::VIR_TYPE_I32 &&
+                        vt == vir::VIR_TYPE_I64 && w == 2)
+                        V->insns[q].insn =
+                            VCC_LITERAL(vir::Insn, vir::VIR_OP_TRUNC,
+                                        vir::VIR_TYPE_I32, 0, v, 0, 0);
                     else if (w < 3 &&
-                             vir_type_size(vt) <= vir_type_size(in.type))
+                             vir::type_size(vt) <= vir::type_size(in.type))
                         V->insns[q].insn = VCC_LITERAL(
-                            vir_insn, VIR_OP_EXT, (uint8_t)in.type,
-                            (uint16_t)(w | (in.flags & VIR_INSN_FLAG_MS)), v, 0,
-                            0);
+                            vir::Insn, vir::VIR_OP_EXT, (uint8_t)in.type,
+                            (uint16_t)(w | (in.flags & vir::VIR_INSN_FLAG_MS)),
+                            v, 0, 0);
                     else
                         v = 0;
                     if (v) {
@@ -176,28 +182,28 @@ VPRIV void virbuild_block_values_number(codegen_context *e,
                     }
                 }
             }
-        } else if ((eff & static_cast<uint32_t>(~VIR_EFFECT_UF)) ==
-                       VIR_EFFECT_P &&
-                   op != VIR_OP_BPARAM && op != VIR_OP_PARAM &&
-                   op != VIR_OP_PROJ) {
-            vir_insn in = V->insns[q].insn;
+        } else if ((eff & static_cast<uint32_t>(~vir::VIR_EFFECT_UF)) ==
+                       vir::VIR_EFFECT_P &&
+                   op != vir::VIR_OP_BPARAM && op != vir::VIR_OP_PARAM &&
+                   op != vir::VIR_OP_PROJ) {
+            vir::Insn in = V->insns[q].insn;
 
             /* Reuse index arithmetic from a dominating block on x86. Keeping
 			 * the same address also lets ordinary load numbering see it. */
             uint32_t generation = S->block;
             if (CODEGEN_IS_X64(e->compile_context) &&
-                (in.type == VIR_TYPE_I32 || in.type == VIR_TYPE_I64 ||
-                 in.type == VIR_TYPE_PTR)) {
+                (in.type == vir::VIR_TYPE_I32 || in.type == vir::VIR_TYPE_I64 ||
+                 in.type == vir::VIR_TYPE_PTR)) {
                 switch (op) {
-                case VIR_OP_EXT:
-                case VIR_OP_TRUNC:
-                case VIR_OP_SHL:
-                case VIR_OP_LSHR:
-                case VIR_OP_MUL:
-                case VIR_OP_ADD:
-                case VIR_OP_PTRADD:
-                case VIR_OP_P2I:
-                case VIR_OP_I2P:
+                case vir::VIR_OP_EXT:
+                case vir::VIR_OP_TRUNC:
+                case vir::VIR_OP_SHL:
+                case vir::VIR_OP_LSHR:
+                case vir::VIR_OP_MUL:
+                case vir::VIR_OP_ADD:
+                case vir::VIR_OP_PTRADD:
+                case vir::VIR_OP_P2I:
+                case vir::VIR_OP_I2P:
                     generation = 0;
                 }
             }
@@ -210,7 +216,7 @@ VPRIV void virbuild_block_values_number(codegen_context *e,
         } else
             continue;
         t = virbuild_value_table_lookup(S, &key);
-        if (op == VIR_OP_LOAD && !t->value && q < S->constant_start &&
+        if (op == vir::VIR_OP_LOAD && !t->value && q < S->constant_start &&
             S->positions[q]) {
             virbuild_address A;
             bool ok;
@@ -237,22 +243,23 @@ VPRIV void virbuild_block_values_number(codegen_context *e,
                     continue;
             }
         }
-        if (t->value && op == VIR_OP_LOAD &&
+        if (t->value && op == vir::VIR_OP_LOAD &&
             V->insns[virbuild_value_resolve(V, t->value)].insn.type !=
                 V->insns[q].insn.type) {
             /* the same bytes, loaded as the other integer type (a truncation retyped it) */
-            vir_insn in = V->insns[q].insn;
+            vir::Insn in = V->insns[q].insn;
             uint32_t v = virbuild_value_resolve(V, t->value),
                      vt = V->insns[v].insn.type;
 
-            if (in.type == VIR_TYPE_I32 && vt == VIR_TYPE_I64)
-                V->insns[q].insn = VCC_LITERAL(vir_insn, VIR_OP_TRUNC,
-                                               VIR_TYPE_I32, 0, v, 0, 0);
-            else if (in.type == VIR_TYPE_I64 && vt == VIR_TYPE_I32 &&
+            if (in.type == vir::VIR_TYPE_I32 && vt == vir::VIR_TYPE_I64)
+                V->insns[q].insn = VCC_LITERAL(vir::Insn, vir::VIR_OP_TRUNC,
+                                               vir::VIR_TYPE_I32, 0, v, 0, 0);
+            else if (in.type == vir::VIR_TYPE_I64 && vt == vir::VIR_TYPE_I32 &&
                      VIR_INSN_FLAG_WIDTH_LOG2(in.flags) < 3)
                 V->insns[q].insn = VCC_LITERAL(
-                    vir_insn, VIR_OP_EXT, VIR_TYPE_I64,
-                    (uint16_t)(in.flags & (3 | VIR_INSN_FLAG_MS)), v, 0, 0);
+                    vir::Insn, vir::VIR_OP_EXT, vir::VIR_TYPE_I64,
+                    (uint16_t)(in.flags & (3 | vir::VIR_INSN_FLAG_MS)), v, 0,
+                    0);
             else
                 v = 0;
             if (v) {

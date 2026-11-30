@@ -247,7 +247,7 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
         uint32_t nerr = 0;
 
         if (m & VIRBUILD_MODE_VERIFY) {
-            nerr = vir_verify(&V->f, nullptr, &b, 10);
+            nerr = vir::verify(&V->f, nullptr, &b, 10);
             if (nerr)
                 fprintf(stderr, "vir: %s: %u verifier failures:\n%.*s",
                         nm[0] ? nm : "?", nerr, static_cast<int>(b.n),
@@ -255,7 +255,7 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
             b.n = 0;
         }
         if (m & VIRBUILD_MODE_DUMP) {
-            vir_print_function(&b, nullptr, &V->f);
+            vir::print_function(&b, nullptr, &V->f);
             fprintf(stderr, "; %s\n%.*s", nm[0] ? nm : "?",
                     static_cast<int>(b.n), b.p ? static_cast<char *>(b.p) : "");
         }

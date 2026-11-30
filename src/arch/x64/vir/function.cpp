@@ -22,7 +22,7 @@ static void vx_target_block_begin(void *ctx, uint32_t b)
         L->big_endian_value = L->test_value = L->compare_memory_value =
             L->vector_load = 0;
     L->carry_value = 0;
-    if (L->function->blocks[b].flags & VIR_BLOCK_FLAG_LPAD)
+    if (L->function->blocks[b].flags & vir::VIR_BLOCK_FLAG_LPAD)
         x64_vir_landing_pad_enter(L, b);
 }
 
@@ -39,7 +39,7 @@ static void vx_target_instruction(void *ctx, uint32_t b, uint32_t i,
                                   uint8_t res)
 {
     x64_vir_context *L = static_cast<x64_vir_context *>(ctx);
-    vx_mark(L, true, 9, b, i, i, res, VIR_REGISTER_NONE, VIR_BLOCK_NONE);
+    vx_mark(L, true, 9, b, i, i, res, vir::VIR_REGISTER_NONE, VIR_BLOCK_NONE);
     x64_vir_insn_lower(L, b, i, opr, nopr, res);
     vx_mark(L, false, 9, 0, 0, 0, 0, 0, 0);
     L->map_block = b;
@@ -50,13 +50,13 @@ static void vx_target_result_spill(void *ctx, uint8_t res, uint32_t slot)
 {
     x64_vir_context *L = static_cast<x64_vir_context *>(ctx);
     vx_mark(L, true, 8, L->map_block, L->map_value, L->map_value,
-            VIR_REGISTER_NONE, res, VIR_BLOCK_NONE);
+            vir::VIR_REGISTER_NONE, res, VIR_BLOCK_NONE);
     x64_vir_slot_access(L, false, res, slot);
     vx_probe(L, 8);
     vx_mark(L, false, 8, 0, 0, 0, 0, 0, 0);
 }
 
-static void vx_target_edit(void *ctx, const vir_edit *x)
+static void vx_target_edit(void *ctx, const vir::Edit *x)
 {
     vx_edit(static_cast<x64_vir_context *>(ctx), x);
 }
@@ -81,11 +81,11 @@ static void vx_target_loop_align(void *ctx)
 static void vx_target_after_blocks(void *ctx)
 {
     x64_vir_context *L = static_cast<x64_vir_context *>(ctx);
-    const vir_alloc_out *o = L->allocation;
+    const vir::AllocOut *o = L->allocation;
 
     for (uint32_t g = 0; g < o->edge_count; g++)
         if (L->edge_labels[g]) {
-            const vir_alloc_edge *edge = &o->edge[g];
+            const vir::AllocEdge *edge = &o->edge[g];
 
             virbuild_lower_edge_block(&L->drv, L->edge_labels[g], g);
             L->may_fall_through = false;
@@ -121,29 +121,29 @@ static void vx_entry(void *ctx, uint32_t b, uint32_t pred, uint32_t v,
 /* Whether every instruction that reads or writes a 512-bit value is one whose
  * x86-64 emission names zmm16-zmm31: loads, stores, splats, vpdpbusd and the
  * x86 operations on zmm (to a zmm, or a compare to a general register). */
-static bool x64_vir_high_vectors_fit(vir_function *f)
+static bool x64_vir_high_vectors_fit(vir::Function *f)
 {
     for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
-        vir_insn in = f->insns[v];
-        bool result = vir_type_size(in.type) == 64, operand = false;
-        vir_operand_iterator it;
+        vir::Insn in = f->insns[v];
+        bool result = vir::type_size(in.type) == 64, operand = false;
+        vir::OperandIterator it;
         uint32_t *p;
 
-        if (in.op == VIR_OP_BR || in.op == VIR_OP_BPARAM)
+        if (in.op == vir::VIR_OP_BR || in.op == vir::VIR_OP_BPARAM)
             continue; /* the allocator's copies, at the value's width */
-        vir_operand_iterator_init(&it, f, &in, false);
-        while ((p = vir_operand_iterator_next(&it)))
-            operand |= vir_type_size(f->insns[*p].type) == 64;
+        vir::operand_iterator_init(&it, f, &in, false);
+        while ((p = vir::operand_iterator_next(&it)))
+            operand |= vir::type_size(f->insns[*p].type) == 64;
         if (!result && !operand)
             continue;
         switch (in.op) {
-        case VIR_OP_LOAD:
-        case VIR_OP_STORE:
-        case VIR_OP_X86_DOT:
-        case VIR_OP_VSPLAT:
+        case vir::VIR_OP_LOAD:
+        case vir::VIR_OP_STORE:
+        case vir::VIR_OP_X86_DOT:
+        case vir::VIR_OP_VSPLAT:
             break;
-        case VIR_OP_X86:
-            if (!result && vir_type_is_vector(in.type))
+        case vir::VIR_OP_X86:
+            if (!result && vir::type_is_vector(in.type))
                 return false; /* a narrower vector from a zmm one */
             break;
         default:
@@ -154,62 +154,63 @@ static bool x64_vir_high_vectors_fit(vir_function *f)
 }
 
 /* register byte r holds v: false when r is zmm16-zmm31 and v is not 512 bits */
-static bool x64_vir_high_vector_fits(const vir_function *f, uint32_t r,
+static bool x64_vir_high_vector_fits(const vir::Function *f, uint32_t r,
                                      uint32_t v)
 {
     if (r >= 128 || !VIR_REGISTER_CLASS(r) || VIR_REGISTER_NUMBER(r) < 16)
         return true;
-    return vir_type_size(f->insns[v].type) == 64;
+    return vir::type_size(f->insns[v].type) == 64;
 }
 
 /* The guard behind the allocator's rule (vir_target_registers.wide): every
  * place the allocation names a register.  A site the allocator misses then
  * costs the function VIR, not its correctness. */
-static bool x64_vir_high_vectors_check(vir_function *f, const vir_alloc_out *o)
+static bool x64_vir_high_vectors_check(vir::Function *f, const vir::AllocOut *o)
 {
     bool ok = true;
 
     for (uint32_t b = 0; b < f->block_count; b++) {
-        const vir_block *k = &f->blocks[b];
+        const vir::Block *k = &f->blocks[b];
         uint32_t at = o->block_offsets[b];
 
         for (uint32_t i = k->first; i < k->first + k->insn_count; i++) {
-            vir_insn in = f->insns[i];
+            vir::Insn in = f->insns[i];
 
             if (i < k->first + k->parameter_count) {
                 ok &=
                     x64_vir_high_vector_fits(f, o->operand_registers[at++], i);
                 continue;
             }
-            vir_operand_iterator it;
+            vir::OperandIterator it;
             uint32_t *p;
 
-            vir_operand_iterator_init(&it, f, &in, false);
-            while ((p = vir_operand_iterator_next(&it)))
-                if (f->insns[*p].type != VIR_TYPE_MULTI)
+            vir::operand_iterator_init(&it, f, &in, false);
+            while ((p = vir::operand_iterator_next(&it)))
+                if (f->insns[*p].type != vir::VIR_TYPE_MULTI)
                     ok &= x64_vir_high_vector_fits(
                         f, o->operand_registers[at++], *p);
-            if (in.type != VIR_TYPE_VOID && in.type != VIR_TYPE_MULTI)
+            if (in.type != vir::VIR_TYPE_VOID && in.type != vir::VIR_TYPE_MULTI)
                 ok &=
                     x64_vir_high_vector_fits(f, o->operand_registers[at++], i);
         }
     }
     for (const auto &edit : vspan(o->edit, o->edit_count)) {
-        const vir_edit *x = &edit;
+        const vir::Edit *x = &edit;
 
-        if (x->kind == VIR_EDIT_SWAP)
+        if (x->kind == vir::VIR_EDIT_SWAP)
             continue;
-        if (x->kind == VIR_EDIT_STORE || x->kind == VIR_EDIT_MOVE)
+        if (x->kind == vir::VIR_EDIT_STORE || x->kind == vir::VIR_EDIT_MOVE)
             ok &= x64_vir_high_vector_fits(f, x->src, x->value);
-        if (x->kind != VIR_EDIT_STORE)
+        if (x->kind != vir::VIR_EDIT_STORE)
             ok &= x64_vir_high_vector_fits(f, x->dst, x->value);
     }
     for (const auto &move : vspan(o->move, o->move_count)) {
-        const vir_edge_move *m = &move;
+        const vir::EdgeMove *m = &move;
 
         if (!(m->dst & VIR_LOCATION_SLOT))
             ok &= x64_vir_high_vector_fits(f, m->dst, m->value);
-        if (m->kind != VIR_EDIT_REMATERIALIZE && !(m->src & VIR_LOCATION_SLOT))
+        if (m->kind != vir::VIR_EDIT_REMATERIALIZE &&
+            !(m->src & VIR_LOCATION_SLOT))
             ok &= x64_vir_high_vector_fits(f, m->src, m->value);
     }
     return ok;
@@ -219,7 +220,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
                                   const char **why)
 {
     virbuild_context *V = e->vir_builder;
-    vir_function *f = &V->f;
+    vir::Function *f = &V->f;
     /* Windows (PLAN-win64.md): the Microsoft convention, rsi, rdi and xmm6-xmm15 callee-saved
 	   too, and always a frame pointer (print.c's Windows frame; the unwinder reads rbp) */
     bool ms = CODEGEN_IS_WIN64(e->compile_context);
@@ -228,7 +229,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
        try), which the pad's frame-relative code and epilogue (add rsp) would not undo */
     bool spframe = e->unit->options->omit_frame_pointer &&
                    !e->unit->cleanups_disabled && !ms &&
-                   !(f->flags & VIR_FUNCTION_FLAG_EH);
+                   !(f->flags & vir::VIR_FUNCTION_FLAG_EH);
     bool r10 = true;
     uint64_t cs =
         (1u << RBX) | (1u << R12) | (1u << R13) | (1u << R14) | (1u << R15);
@@ -249,15 +250,15 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         .context = e, .function = f, .allocation = &V->allocation, .ms = ms};
     L.bmi2 = x86_feature_has(cc_x86_features_get(e->compile_context, sym),
                              X86_FEATURE_BMI2);
-    vir_target_registers regs = {
+    vir::TargetRegisters regs = {
         .alloc = {(X64_TEMPORARIES & ~(1u << R10)) | cs, (1u << 14) - 1},
         .callee = {cs, ms ? ((1u << 14) - 1) & ~((1u << 6) - 1) : 0},
         .fixed = x64_vir_fixed_registers_get,
         .context = &L};
     L.vector_size = 16;
     for (const auto &insn : vspan(f->insns, f->insn_count))
-        if (static_cast<int>(vir_type_size(insn.type)) > L.vector_size)
-            L.vector_size = static_cast<int>(vir_type_size(insn.type));
+        if (static_cast<int>(vir::type_size(insn.type)) > L.vector_size)
+            L.vector_size = static_cast<int>(vir::type_size(insn.type));
     /* zmm16-zmm31, for 512-bit values only; none is kept across a call */
     if (L.vector_size == 64 &&
         x86_feature_has(cc_x86_features_get(e->compile_context, sym),
@@ -275,16 +276,16 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         return false;
     }
     for (uint32_t i = 1; i < f->constant_count; i++)
-        if (f->insns[i].op != VIR_OP_ICONST &&
-            f->insns[i].op != VIR_OP_FCONST &&
-            f->insns[i].op != VIR_OP_SLOTADDR &&
-            f->insns[i].op != VIR_OP_SYMADDR) {
+        if (f->insns[i].op != vir::VIR_OP_ICONST &&
+            f->insns[i].op != vir::VIR_OP_FCONST &&
+            f->insns[i].op != vir::VIR_OP_SLOTADDR &&
+            f->insns[i].op != vir::VIR_OP_SYMADDR) {
             *why = VIRBUILD_FAILURE(x64_constant_kind);
             return false;
         }
     for (uint32_t i = 1; i < f->constant_count; i++)
-        if ((f->insns[i].op == VIR_OP_SYMADDR ||
-             f->insns[i].op == VIR_OP_SLOTADDR) &&
+        if ((f->insns[i].op == vir::VIR_OP_SYMADDR ||
+             f->insns[i].op == vir::VIR_OP_SLOTADDR) &&
             (x64_vir_constant_bits(&f->insns[i]) < INT32_MIN / 2 ||
              x64_vir_constant_bits(&f->insns[i]) > INT32_MAX / 2)) {
             *why = VIRBUILD_FAILURE(x64_constant_range);
@@ -292,20 +293,20 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         }
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         /* (an invoke's projections are in its normal block, not after it: 15.x wants them there) */
-        if (f->insns[i].op == VIR_OP_INVOKE &&
-            f->insns[i].type == VIR_TYPE_MULTI) {
+        if (f->insns[i].op == vir::VIR_OP_INVOKE &&
+            f->insns[i].type == vir::VIR_TYPE_MULTI) {
             *why = VIRBUILD_FAILURE(exceptions_lowering);
             return false;
         }
-        if (vir_op_is_call(f->insns[i].op) &&
+        if (vir::op_is_call(f->insns[i].op) &&
             f->extra[f->insns[i].c] >= VIR_REGISTER_CONSTRAINT_MAX) {
             *why = VIRBUILD_FAILURE(x64_too_many_call_arguments);
             return false;
-        } else if (f->insns[i].op == VIR_OP_CALL &&
+        } else if (f->insns[i].op == vir::VIR_OP_CALL &&
                    virbuild_call_returns_twice(e, &f->insns[f->insns[i].a])) {
             L.has_returns_twice = true;
         }
-        if (f->insns[i].op == VIR_OP_POPCNT &&
+        if (f->insns[i].op == vir::VIR_OP_POPCNT &&
             !x86_feature_has(cc_x86_features_get(e->compile_context, sym),
                              X86_FEATURE_POPCNT)) {
             snprintf(V->failure_detail, sizeof V->failure_detail,
@@ -314,8 +315,8 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
             return false;
         } else if (!x64_vir_value_is_supported(f, i)) {
             snprintf(V->failure_detail, sizeof V->failure_detail, "%s.%s",
-                     vir_opcode_table[f->insns[i].op].name,
-                     vir_type_names[f->insns[i].type]);
+                     vir::opcode_table[f->insns[i].op].name,
+                     vir::type_names[f->insns[i].type]);
             *why = VIRBUILD_FAILURE(x64_unsupported_instruction);
             return false;
         }
@@ -336,11 +337,11 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     }
     L.uses = V->lowering_uses = static_cast<uint8_t *>(vvector_reserve(
         V->lowering_uses, &V->lowering_uses_capacity, f->insn_count + 1, 1));
-    vir_uses_count(f, L.uses);
+    vir::uses_count(f, L.uses);
     L.scratch_register10 = r10;
     if (r10)
         regs.alloc[0] |= 1u << R10;
-    if (!vir_loops_build(f, &V->loops)) {
+    if (!vir::loops_build(f, &V->loops)) {
         *why = VIRBUILD_FAILURE(x64_loop_analysis);
         return false;
     }
@@ -353,19 +354,19 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     L.map = selected && aid->map;
     L.probe = selected ? static_cast<unsigned>(aid->probe) : 0;
     vbuffer entries = {nullptr};
-    vir_alloc_options options = {.private_spills = L.has_returns_twice,
+    vir::AllocOptions options = {.private_spills = L.has_returns_twice,
                                  .entry = L.map ? vx_entry : nullptr,
                                  .entry_context = &entries};
-    const vir_alloc_options *dopt =
+    const vir::AllocOptions *dopt =
         L.map || L.has_returns_twice ? &options : nullptr;
-    bool allocated = vir_alloc(f, &V->loops, &regs, dopt, &V->allocation),
+    bool allocated = vir::alloc(f, &V->loops, &regs, dopt, &V->allocation),
          scratch = false;
     if (allocated && r10)
         for (const auto &move :
              vspan(V->allocation.move, V->allocation.move_count)) {
-            const vir_edge_move *m = &move;
-            if (m->src == VIR_REGISTER_SCRATCH0 ||
-                m->dst == VIR_REGISTER_SCRATCH0) {
+            const vir::EdgeMove *m = &move;
+            if (m->src == vir::VIR_REGISTER_SCRATCH0 ||
+                m->dst == vir::VIR_REGISTER_SCRATCH0) {
                 scratch = true;
                 break;
             }
@@ -376,10 +377,10 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         r10 = L.scratch_register10 = false;
         regs.alloc[0] &= ~(UINT64_C(1) << R10);
         entries.n = 0;
-        allocated = vir_alloc(f, &V->loops, &regs, dopt, &V->allocation);
+        allocated = vir::alloc(f, &V->loops, &regs, dopt, &V->allocation);
     }
     if (L.map && allocated) {
-        const vir_alloc_statistics *s = &V->allocation.statistics;
+        const vir::AllocStatistics *s = &V->allocation.statistics;
         fprintf(stderr,
                 "vl-function %.*s reloads=%u remats=%u moves=%u stores=%u "
                 "swaps=%u ereloads=%u eremats=%u emoves=%u estores=%u edges=%u "
@@ -399,7 +400,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     free(entries.p);
     if (L.map && allocated) {
         vbuffer pb = {nullptr};
-        vir_alloc_print(&pb, nullptr, f, &V->loops, &V->allocation);
+        vir::alloc_print(&pb, nullptr, f, &V->loops, &V->allocation);
         fprintf(stderr, "%.*s", static_cast<int>(pb.n),
                 pb.p ? static_cast<char *>(pb.p) : "");
         free(pb.p);
@@ -413,7 +414,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     }
     if (e->unit->options->vir_aid.check) {
         vbuffer msg = {nullptr};
-        uint32_t n = vir_alloc_check(f, &regs, &V->allocation, &msg);
+        uint32_t n = vir::alloc_check(f, &regs, &V->allocation, &msg);
         if (n)
             fprintf(stderr, "vir x86-64: allocation check: %.*s",
                     static_cast<int>(msg.n),
@@ -473,7 +474,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         W->eh_vir = 1;
         memset(&W->eh_lsda, 0, sizeof W->eh_lsda);
         W->eh_in_pads = 0;
-        W->eh_fn = (f->flags & VIR_FUNCTION_FLAG_EH) != 0;
+        W->eh_fn = (f->flags & vir::VIR_FUNCTION_FLAG_EH) != 0;
         if (W->eh_fn && f->block_count + 1 >= WALK_CLEANUP_MAX) {
             *why = VIRBUILD_FAILURE(exceptions_lowering);
             e->vir_try = false;
@@ -486,7 +487,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
             memset(W->eh_pad, 0, (f->block_count + 1) * sizeof *W->eh_pad);
         }
     }
-    if (VIR_GROUP_KIND(f->extra[f->signature + 1]) == VIR_GROUP_SRET) {
+    if (VIR_GROUP_KIND(f->extra[f->signature + 1]) == vir::VIR_GROUP_SRET) {
         L.result_pointer_slot = walk_slot_temporary(e, 8, 8);
         codegen_lvalue at = {.kind = CODEGEN_LVALUE_FRAME,
                              .offset = L.result_pointer_slot};
@@ -523,7 +524,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
             codegen_fatal_report(e, e->current_location, "out of memory");
         /* a parameter in memory is an address in the incoming arguments */
         for (uint32_t i = f->constant_count; i < f->insn_count; i++)
-            if (f->insns[i].op == VIR_OP_PARAM &&
+            if (f->insns[i].op == vir::VIR_OP_PARAM &&
                 x64_vir_stack_object_size(f, f->signature,
                                           x64_vir_param_word(f, &f->insns[i])))
                 frame_address[i] = 1;

@@ -3,13 +3,13 @@
 #include "common/literal.h"
 #include "lowering-internal.h"
 
-VPRIV bool x64_vir_value_immediate(const vir_function *f, uint32_t v,
+VPRIV bool x64_vir_value_immediate(const vir::Function *f, uint32_t v,
                                    int64_t *value)
 {
-    const vir_insn *i = &f->insns[v];
-    if (i->op != VIR_OP_ICONST)
+    const vir::Insn *i = &f->insns[v];
+    if (i->op != vir::VIR_OP_ICONST)
         return false;
-    int64_t k = i->type == VIR_TYPE_I32
+    int64_t k = i->type == vir::VIR_TYPE_I32
                     ? static_cast<int64_t>(static_cast<int32_t>(i->b))
                     : x64_vir_constant_bits(i);
     if (k != static_cast<int32_t>(k))
@@ -18,121 +18,123 @@ VPRIV bool x64_vir_value_immediate(const vir_function *f, uint32_t v,
     return true;
 }
 
-VPRIV bool x64_vir_memory_block_is_small(const vir_function *f,
-                                         const vir_insn *i)
+VPRIV bool x64_vir_memory_block_is_small(const vir::Function *f,
+                                         const vir::Insn *i)
 {
-    const vir_insn *count = &f->insns[i->c];
-    if (count->op != VIR_OP_ICONST || (i->flags & VIR_INSN_FLAG_VOL))
+    const vir::Insn *count = &f->insns[i->c];
+    if (count->op != vir::VIR_OP_ICONST || (i->flags & vir::VIR_INSN_FLAG_VOL))
         return false;
     uint64_t n = static_cast<uint64_t>(x64_vir_constant_bits(count));
-    if (i->op == VIR_OP_MEMCPY)
+    if (i->op == vir::VIR_OP_MEMCPY)
         return n <= 128;
-    const vir_insn *byte = &f->insns[i->b];
-    return n <= 256 && byte->op == VIR_OP_ICONST && !(byte->b & 255);
+    const vir::Insn *byte = &f->insns[i->b];
+    return n <= 256 && byte->op == vir::VIR_OP_ICONST && !(byte->b & 255);
 }
 
-VPRIV bool x64_vir_value_is_supported(const vir_function *f, uint32_t v)
+VPRIV bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
 {
-    const vir_insn *i = &f->insns[v];
-    bool vec = vir_type_is_vector(i->type);
+    const vir::Insn *i = &f->insns[v];
+    bool vec = vir::type_is_vector(i->type);
     switch (i->op) {
-    case VIR_OP_BSWAP:
-    case VIR_OP_CRC32C64:
-    case VIR_OP_X86:
+    case vir::VIR_OP_BSWAP:
+    case vir::VIR_OP_CRC32C64:
+    case vir::VIR_OP_X86:
         return true;
-    case VIR_OP_ACAS:
-    case VIR_OP_AXADD:
-    case VIR_OP_AXCHG: /* (narrower: the instruction at its width, then an extension) */
+    case vir::VIR_OP_ACAS:
+    case vir::VIR_OP_AXADD:
+    case vir::
+        VIR_OP_AXCHG: /* (narrower: the instruction at its width, then an extension) */
         return (1 << VIR_INSN_FLAG_WIDTH_LOG2(i->flags)) <=
                x64_vir_type_size(i->type);
-    case VIR_OP_POPCNT:
+    case vir::VIR_OP_POPCNT:
         return true; /* (the target's POPCNT: x64_vir_function_lower checks it) */
-    case VIR_OP_CTZ:
-    case VIR_OP_CLZ:
-        return (i->flags & VIR_INSN_FLAG_NZ) != 0;
-    case VIR_OP_PROJ:
-    case VIR_OP_NOP:
-    case VIR_OP_BPARAM:
-    case VIR_OP_PARAM:
-    case VIR_OP_LOAD:
-    case VIR_OP_STORE:
-    case VIR_OP_BR:
-    case VIR_OP_BRIF:
-    case VIR_OP_RET:
-    case VIR_OP_TRAP:
-    case VIR_OP_BARRIER:
-    case VIR_OP_PREFETCH:
-    case VIR_OP_CALL:
-    case VIR_OP_INVOKE:
-    case VIR_OP_LANDINGPAD:
-    case VIR_OP_EHTYPEID:
-    case VIR_OP_RESUME:
-    case VIR_OP_MEMCPY:
-    case VIR_OP_MEMSET:
-    case VIR_OP_IBR:
-    case VIR_OP_SWITCH:
-    case VIR_OP_ALOAD:
-    case VIR_OP_ASTORE:
-    case VIR_OP_AFENCE:
-    case VIR_OP_PTRADD:
-    case VIR_OP_PSUB:
-    case VIR_OP_P2I:
-    case VIR_OP_I2P:
-    case VIR_OP_EXT:
-    case VIR_OP_TRUNC:
-    case VIR_OP_ICMP:
-    case VIR_OP_FCMP:
-    case VIR_OP_SELECT:
-    case VIR_OP_SHL:
-    case VIR_OP_LSHR:
-    case VIR_OP_ASHR:
-    case VIR_OP_BITCAST:
-    case VIR_OP_S2F:
-    case VIR_OP_F2S:
-    case VIR_OP_VFCMP:
-    case VIR_OP_VBITSEL:
-    case VIR_OP_X86_DOT:
-    case VIR_OP_VS2F:
-    case VIR_OP_FNEG:
-    case VIR_OP_FABS:
-    case VIR_OP_FSQRT:
-    case VIR_OP_NEG:
-    case VIR_OP_NOT:
+    case vir::VIR_OP_CTZ:
+    case vir::VIR_OP_CLZ:
+        return (i->flags & vir::VIR_INSN_FLAG_NZ) != 0;
+    case vir::VIR_OP_PROJ:
+    case vir::VIR_OP_NOP:
+    case vir::VIR_OP_BPARAM:
+    case vir::VIR_OP_PARAM:
+    case vir::VIR_OP_LOAD:
+    case vir::VIR_OP_STORE:
+    case vir::VIR_OP_BR:
+    case vir::VIR_OP_BRIF:
+    case vir::VIR_OP_RET:
+    case vir::VIR_OP_TRAP:
+    case vir::VIR_OP_BARRIER:
+    case vir::VIR_OP_PREFETCH:
+    case vir::VIR_OP_CALL:
+    case vir::VIR_OP_INVOKE:
+    case vir::VIR_OP_LANDINGPAD:
+    case vir::VIR_OP_EHTYPEID:
+    case vir::VIR_OP_RESUME:
+    case vir::VIR_OP_MEMCPY:
+    case vir::VIR_OP_MEMSET:
+    case vir::VIR_OP_IBR:
+    case vir::VIR_OP_SWITCH:
+    case vir::VIR_OP_ALOAD:
+    case vir::VIR_OP_ASTORE:
+    case vir::VIR_OP_AFENCE:
+    case vir::VIR_OP_PTRADD:
+    case vir::VIR_OP_PSUB:
+    case vir::VIR_OP_P2I:
+    case vir::VIR_OP_I2P:
+    case vir::VIR_OP_EXT:
+    case vir::VIR_OP_TRUNC:
+    case vir::VIR_OP_ICMP:
+    case vir::VIR_OP_FCMP:
+    case vir::VIR_OP_SELECT:
+    case vir::VIR_OP_SHL:
+    case vir::VIR_OP_LSHR:
+    case vir::VIR_OP_ASHR:
+    case vir::VIR_OP_BITCAST:
+    case vir::VIR_OP_S2F:
+    case vir::VIR_OP_F2S:
+    case vir::VIR_OP_VFCMP:
+    case vir::VIR_OP_VBITSEL:
+    case vir::VIR_OP_X86_DOT:
+    case vir::VIR_OP_VS2F:
+    case vir::VIR_OP_FNEG:
+    case vir::VIR_OP_FABS:
+    case vir::VIR_OP_FSQRT:
+    case vir::VIR_OP_NEG:
+    case vir::VIR_OP_NOT:
         return true;
-    case VIR_OP_SDIV:
-    case VIR_OP_UDIV:
-    case VIR_OP_SREM:
-    case VIR_OP_UREM:
-    case VIR_OP_SMULHI:
-    case VIR_OP_UMULHI:
+    case vir::VIR_OP_SDIV:
+    case vir::VIR_OP_UDIV:
+    case vir::VIR_OP_SREM:
+    case vir::VIR_OP_UREM:
+    case vir::VIR_OP_SMULHI:
+    case vir::VIR_OP_UMULHI:
         return true;
-    case VIR_OP_U2F:
-        return f->insns[i->a].type == VIR_TYPE_I32 || i->type == VIR_TYPE_F64;
-    case VIR_OP_F2U:
-        return i->type == VIR_TYPE_I32;
-    case VIR_OP_VICMP:
-        return i->type == VIR_TYPE_I32X4 && (i->flags & 15) < 6;
-    case VIR_OP_MUL:
-        return !vec || i->type == VIR_TYPE_I32X4;
-    case VIR_OP_FEXT:
-    case VIR_OP_FTRUNC:
+    case vir::VIR_OP_U2F:
+        return f->insns[i->a].type == vir::VIR_TYPE_I32 ||
+               i->type == vir::VIR_TYPE_F64;
+    case vir::VIR_OP_F2U:
+        return i->type == vir::VIR_TYPE_I32;
+    case vir::VIR_OP_VICMP:
+        return i->type == vir::VIR_TYPE_I32X4 && (i->flags & 15) < 6;
+    case vir::VIR_OP_MUL:
+        return !vec || i->type == vir::VIR_TYPE_I32X4;
+    case vir::VIR_OP_FEXT:
+    case vir::VIR_OP_FTRUNC:
         return true;
-    case VIR_OP_ADD:
-    case VIR_OP_SUB:
-    case VIR_OP_AND:
-    case VIR_OP_OR:
-    case VIR_OP_XOR:
-    case VIR_OP_FADD:
-    case VIR_OP_FSUB:
-    case VIR_OP_FMUL:
-    case VIR_OP_FDIV:
+    case vir::VIR_OP_ADD:
+    case vir::VIR_OP_SUB:
+    case vir::VIR_OP_AND:
+    case vir::VIR_OP_OR:
+    case vir::VIR_OP_XOR:
+    case vir::VIR_OP_FADD:
+    case vir::VIR_OP_FSUB:
+    case vir::VIR_OP_FMUL:
+    case vir::VIR_OP_FDIV:
         return true;
-    case VIR_OP_VINSERT:
-    case VIR_OP_VEXTRACT:
-    case VIR_OP_VSPLAT:
-    case VIR_OP_VSERIES:
-    case VIR_OP_VREV:
-    case VIR_OP_VREDUCE:
+    case vir::VIR_OP_VINSERT:
+    case vir::VIR_OP_VEXTRACT:
+    case vir::VIR_OP_VSPLAT:
+    case vir::VIR_OP_VSERIES:
+    case vir::VIR_OP_VREV:
+    case vir::VIR_OP_VREDUCE:
         return true;
     default:
         return false;
@@ -157,10 +159,10 @@ VPRIV bool x64_vir_fold_edits_check(x64_vir_context *L, uint32_t b,
             hi = m;
     }
     for (uint32_t k = lo; k < end && L->allocation->edit[k].pos == pos; k++) {
-        const vir_edit *edit = &L->allocation->edit[k];
+        const vir::Edit *edit = &L->allocation->edit[k];
         if (keep == X64_REGISTER_NONE ||
-            (edit->kind != VIR_EDIT_REMATERIALIZE &&
-             edit->kind != VIR_EDIT_RELOAD) ||
+            (edit->kind != vir::VIR_EDIT_REMATERIALIZE &&
+             edit->kind != vir::VIR_EDIT_RELOAD) ||
             x64_vir_register_number(edit->dst) == keep)
             return false;
     }
@@ -186,11 +188,11 @@ static bool x64_vir_edits_spare(x64_vir_context *L, uint32_t b, uint32_t pos,
             hi = m;
     }
     for (uint32_t k = lo; k < end && L->allocation->edit[k].pos == pos; k++) {
-        const vir_edit *edit = &L->allocation->edit[k];
+        const vir::Edit *edit = &L->allocation->edit[k];
         int dst = x64_vir_register_number(edit->dst);
 
-        if ((edit->kind != VIR_EDIT_REMATERIALIZE &&
-             edit->kind != VIR_EDIT_RELOAD) ||
+        if ((edit->kind != vir::VIR_EDIT_REMATERIALIZE &&
+             edit->kind != vir::VIR_EDIT_RELOAD) ||
             dst == base || dst == index)
             return false;
     }
@@ -219,8 +221,8 @@ VPRIV bool x64_vir_memory_address_fold(x64_vir_context *L, uint32_t b,
                        L->function->blocks[b].insn_count &&
            L->uses[v] == 1 && L->allocation->slot[v] == VIR_BLOCK_NONE &&
            L->function->insns[v + 1].a == v &&
-           (L->function->insns[v + 1].op == VIR_OP_LOAD ||
-            L->function->insns[v + 1].op == VIR_OP_STORE) &&
+           (L->function->insns[v + 1].op == vir::VIR_OP_LOAD ||
+            L->function->insns[v + 1].op == vir::VIR_OP_STORE) &&
            x64_vir_edits_spare(L, b, v + 1, base, index);
 }
 
@@ -231,21 +233,22 @@ VPRIV bool x64_vir_memory_address_fold(x64_vir_context *L, uint32_t b,
 VPRIV bool x64_vir_vector_load_fold(x64_vir_context *L, uint32_t b, uint32_t v,
                                     int base, int index)
 {
-    const vir_function *f = L->function;
-    const vir_insn *load = &f->insns[v];
+    const vir::Function *f = L->function;
+    const vir::Insn *load = &f->insns[v];
 
-    if (vir_type_size(load->type) <= 16 || (load->flags & VIR_INSN_FLAG_VOL) ||
+    if (vir::type_size(load->type) <= 16 ||
+        (load->flags & vir::VIR_INSN_FLAG_VOL) ||
         v + 1 >= f->blocks[b].first + f->blocks[b].insn_count ||
         L->uses[v] != 1 || L->allocation->slot[v] != VIR_BLOCK_NONE ||
         !x64_vir_edits_spare(L, b, v + 1, base, index))
         return false;
-    const vir_insn *next = &f->insns[v + 1];
+    const vir::Insn *next = &f->insns[v + 1];
 
     /* (a 256-bit vpdpbusd is the zmm instruction, which would read 64) */
-    if (next->op == VIR_OP_X86_DOT)
-        return vir_type_size(load->type) == 64 && next->c == v &&
+    if (next->op == vir::VIR_OP_X86_DOT)
+        return vir::type_size(load->type) == 64 && next->c == v &&
                next->a != v && next->b != v;
-    if (next->op != VIR_OP_X86 || next->type != load->type ||
+    if (next->op != vir::VIR_OP_X86 || next->type != load->type ||
         (next->c &
          (X64_X86_SHIFT | X64_X86_UNARY | X64_X86_IMMEDIATE | X64_X86_TABLE)))
         return false;
@@ -267,19 +270,20 @@ VPRIV bool x64_vir_memory_next_fold(x64_vir_context *L, uint32_t b, uint32_t v)
                        L->function->blocks[b].insn_count &&
            L->uses[v] == 1 && L->allocation->slot[v] == VIR_BLOCK_NONE &&
            L->function->insns[v + 1].a == v &&
-           (L->function->insns[v + 1].op == VIR_OP_LOAD ||
-            L->function->insns[v + 1].op == VIR_OP_STORE) &&
+           (L->function->insns[v + 1].op == vir::VIR_OP_LOAD ||
+            L->function->insns[v + 1].op == vir::VIR_OP_STORE) &&
            x64_vir_fold_edits_check(L, b, v + 1, X64_REGISTER_NONE);
 }
 
 /* Integer-address form of the same single memory consumer. */
 VPRIV bool x64_vir_memory_cast_fold(x64_vir_context *L, uint32_t b, uint32_t v)
 {
-    const vir_function *f = L->function;
-    return f->insns[v].op == VIR_OP_ADD && f->insns[v].type == VIR_TYPE_I64 &&
-           L->uses[v] == 1 && L->allocation->slot[v] == VIR_BLOCK_NONE &&
+    const vir::Function *f = L->function;
+    return f->insns[v].op == vir::VIR_OP_ADD &&
+           f->insns[v].type == vir::VIR_TYPE_I64 && L->uses[v] == 1 &&
+           L->allocation->slot[v] == VIR_BLOCK_NONE &&
            v + 2 < f->blocks[b].first + f->blocks[b].insn_count &&
-           f->insns[v + 1].op == VIR_OP_I2P && f->insns[v + 1].a == v &&
+           f->insns[v + 1].op == vir::VIR_OP_I2P && f->insns[v + 1].a == v &&
            x64_vir_memory_next_fold(L, b, v + 1) &&
            x64_vir_fold_edits_check(L, b, v + 1, X64_REGISTER_NONE);
 }
@@ -289,7 +293,7 @@ VPRIV bool x64_vir_memory_cast_fold(x64_vir_context *L, uint32_t b, uint32_t v)
 VPRIV unsigned x64_vir_word_read_match(x64_vir_context *L, uint32_t b,
                                        uint32_t v, uint32_t *end)
 {
-    unsigned width = vir_big_endian_read_match(
+    unsigned width = vir::big_endian_read_match(
         L->function, L->uses, v,
         L->function->blocks[b].first + L->function->blocks[b].insn_count, end);
     if (!width)
@@ -305,21 +309,21 @@ VPRIV unsigned x64_vir_word_read_match(x64_vir_context *L, uint32_t b,
 VPRIV unsigned x64_vir_big_endian_address_match(x64_vir_context *L, uint32_t b,
                                                 uint32_t v, uint32_t *end)
 {
-    const vir_function *f = L->function;
-    const vir_insn *i = &f->insns[v];
+    const vir::Function *f = L->function;
+    const vir::Insn *i = &f->insns[v];
     uint32_t ptr = v, load = v + 1;
     if (L->allocation->slot[v] != VIR_BLOCK_NONE)
         return 0;
-    if (i->op == VIR_OP_ADD && i->type == VIR_TYPE_I64) {
+    if (i->op == vir::VIR_OP_ADD && i->type == vir::VIR_TYPE_I64) {
         if (L->uses[v] != 1 ||
             v + 2 >= f->blocks[b].first + f->blocks[b].insn_count ||
-            f->insns[v + 1].op != VIR_OP_I2P || f->insns[v + 1].a != v ||
+            f->insns[v + 1].op != vir::VIR_OP_I2P || f->insns[v + 1].a != v ||
             L->allocation->slot[v + 1] != VIR_BLOCK_NONE ||
             !x64_vir_fold_edits_check(L, b, v + 1, X64_REGISTER_NONE))
             return 0;
         ptr = v + 1;
         load = v + 2;
-    } else if (i->op != VIR_OP_PTRADD)
+    } else if (i->op != vir::VIR_OP_PTRADD)
         return 0;
     if (load >= f->blocks[b].first + f->blocks[b].insn_count ||
         f->insns[load].a != ptr ||
@@ -333,7 +337,7 @@ VPRIV bool x64_vir_address_memory_fold(x64_vir_context *L, uint32_t b,
                                        uint32_t v)
 {
     uint32_t end;
-    return (L->function->insns[v].op == VIR_OP_PTRADD &&
+    return (L->function->insns[v].op == vir::VIR_OP_PTRADD &&
             x64_vir_memory_next_fold(L, b, v)) ||
            x64_vir_memory_cast_fold(L, b, v) ||
            x64_vir_big_endian_address_match(L, b, v, &end);
@@ -342,59 +346,59 @@ VPRIV bool x64_vir_address_memory_fold(x64_vir_context *L, uint32_t b,
 /* v is a non-negative value of at most `width` bytes: a zero-extended load of no more bytes, or
  * an `and` with a mask that small.  The low `width` bytes of its register are then the value
  * whatever the upper bits of that register are. */
-VPRIV bool x64_vir_value_fits_unsigned(const vir_function *f, uint32_t v,
+VPRIV bool x64_vir_value_fits_unsigned(const vir::Function *f, uint32_t v,
                                        unsigned width)
 {
-    const vir_insn *i = &f->insns[v];
+    const vir::Insn *i = &f->insns[v];
     int64_t mask;
 
-    if (i->op == VIR_OP_LOAD)
-        return !(i->flags & (VIR_INSN_FLAG_MS | VIR_INSN_FLAG_VOL)) &&
+    if (i->op == vir::VIR_OP_LOAD)
+        return !(i->flags & (vir::VIR_INSN_FLAG_MS | vir::VIR_INSN_FLAG_VOL)) &&
                (1u << VIR_INSN_FLAG_WIDTH_LOG2(i->flags)) <= width &&
-               (i->type == VIR_TYPE_I32 || i->type == VIR_TYPE_I64);
-    if (i->op == VIR_OP_AND && (x64_vir_value_immediate(f, i->b, &mask) ||
-                                x64_vir_value_immediate(f, i->a, &mask)))
+               (i->type == vir::VIR_TYPE_I32 || i->type == vir::VIR_TYPE_I64);
+    if (i->op == vir::VIR_OP_AND && (x64_vir_value_immediate(f, i->b, &mask) ||
+                                     x64_vir_value_immediate(f, i->a, &mask)))
         return mask >= 0 && mask < (INT64_C(1) << (width * 8));
     return false;
 }
 
 /* An IR i32 does not itself guarantee zero upper bits: parameters, calls,
  * signed narrow loads and identity truncations can retain arbitrary bits. */
-VPRIV bool x64_vir_value_upper_half_is_clear(const vir_function *f, uint32_t v)
+VPRIV bool x64_vir_value_upper_half_is_clear(const vir::Function *f, uint32_t v)
 {
-    const vir_insn *i = &f->insns[v];
-    if (i->type != VIR_TYPE_I32)
+    const vir::Insn *i = &f->insns[v];
+    if (i->type != vir::VIR_TYPE_I32)
         return false;
     switch (i->op) {
-    case VIR_OP_ICONST:
+    case vir::VIR_OP_ICONST:
         return !(i->b >> 31);
-    case VIR_OP_TRUNC:
+    case vir::VIR_OP_TRUNC:
         return f->insns[i->a].op ==
-               VIR_OP_CRC32C64; /* CRC32Q clears the upper half. */
-    case VIR_OP_LOAD:
-    case VIR_OP_EXT:
-        return !(i->flags & VIR_INSN_FLAG_MS);
-    case VIR_OP_ADD:
-    case VIR_OP_SUB:
-    case VIR_OP_MUL:
-    case VIR_OP_AND:
-    case VIR_OP_OR:
-    case VIR_OP_XOR:
-    case VIR_OP_NEG:
-    case VIR_OP_NOT:
-    case VIR_OP_ICMP:
-    case VIR_OP_FCMP:
-    case VIR_OP_F2S:
-    case VIR_OP_F2U:
-    case VIR_OP_SDIV:
-    case VIR_OP_UDIV:
-    case VIR_OP_SREM:
-    case VIR_OP_UREM:
-    case VIR_OP_SMULHI:
-    case VIR_OP_UMULHI:
+               vir::VIR_OP_CRC32C64; /* CRC32Q clears the upper half. */
+    case vir::VIR_OP_LOAD:
+    case vir::VIR_OP_EXT:
+        return !(i->flags & vir::VIR_INSN_FLAG_MS);
+    case vir::VIR_OP_ADD:
+    case vir::VIR_OP_SUB:
+    case vir::VIR_OP_MUL:
+    case vir::VIR_OP_AND:
+    case vir::VIR_OP_OR:
+    case vir::VIR_OP_XOR:
+    case vir::VIR_OP_NEG:
+    case vir::VIR_OP_NOT:
+    case vir::VIR_OP_ICMP:
+    case vir::VIR_OP_FCMP:
+    case vir::VIR_OP_F2S:
+    case vir::VIR_OP_F2U:
+    case vir::VIR_OP_SDIV:
+    case vir::VIR_OP_UDIV:
+    case vir::VIR_OP_SREM:
+    case vir::VIR_OP_UREM:
+    case vir::VIR_OP_SMULHI:
+    case vir::VIR_OP_UMULHI:
         return true;
-    case VIR_OP_BITCAST:
-        return vir_register_class(f->insns[i->a].type);
+    case vir::VIR_OP_BITCAST:
+        return vir::register_class(f->insns[i->a].type);
     default:
         return false;
     }
@@ -404,16 +408,16 @@ VPRIV bool x64_vir_value_upper_half_is_clear(const vir_function *f, uint32_t v)
  * by a signed index. A 4-byte spill reload destroys a negative sign extension. */
 VPRIV bool x64_vir_value_is_sign_extended(x64_vir_context *L, uint32_t v)
 {
-    const vir_insn *source = &L->function->insns[v];
-    if (source->type != VIR_TYPE_I32)
+    const vir::Insn *source = &L->function->insns[v];
+    if (source->type != vir::VIR_TYPE_I32)
         return false;
-    if ((source->op == VIR_OP_LOAD || source->op == VIR_OP_EXT) &&
-        (source->flags & VIR_INSN_FLAG_MS) &&
+    if ((source->op == vir::VIR_OP_LOAD || source->op == vir::VIR_OP_EXT) &&
+        (source->flags & vir::VIR_INSN_FLAG_MS) &&
         VIR_INSN_FLAG_WIDTH_LOG2(source->flags) <= 2 &&
         L->allocation->slot[v] == VIR_BLOCK_NONE)
         return true;
     return x64_vir_value_upper_half_is_clear(L->function, v) &&
-           !(vir_value_possible_bits(L->function, v, 8) >> 31);
+           !(vir::value_possible_bits(L->function, v, 8) >> 31);
 }
 
 /* Fold a frame operand into the memory record. Keeping it as a frame
@@ -421,7 +425,7 @@ VPRIV bool x64_vir_value_is_sign_extended(x64_vir_context *L, uint32_t v)
 VPRIV codegen_lvalue x64_vir_memory_operand(x64_vir_context *L, uint32_t value,
                                             int reg)
 {
-    const vir_insn *addr = &L->function->insns[value];
+    const vir::Insn *addr = &L->function->insns[value];
     if (x64_vir_is_frame_operand(L->function, value))
         return VCC_LITERAL(codegen_lvalue, .kind = CODEGEN_LVALUE_FRAME,
                            .offset =
@@ -432,13 +436,13 @@ VPRIV codegen_lvalue x64_vir_memory_operand(x64_vir_context *L, uint32_t value,
 
 /* Small constant blocks do not need REP's fixed registers or their clobbers.
  * SSE2 handles complete 16-byte pieces; scalar tails never overread. */
-VPRIV void x64_vir_memory_block_lower(x64_vir_context *L, const vir_insn *i,
+VPRIV void x64_vir_memory_block_lower(x64_vir_context *L, const vir::Insn *i,
                                       int dst, int src)
 {
     codegen_context *e = L->context;
     uint64_t n =
         static_cast<uint64_t>(x64_vir_constant_bits(&L->function->insns[i->c]));
-    bool copy = i->op == VIR_OP_MEMCPY;
+    bool copy = i->op == vir::VIR_OP_MEMCPY;
     if (!copy) {
         if (n >= 16)
             x64_record_emit_three_registers(e, X64_OP_FXOR, 16, XMM0 + 14,

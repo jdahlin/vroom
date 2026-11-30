@@ -176,7 +176,7 @@ static bool virbuild_entry_is_definition(const virbuild_context *V,
         return false;
     if (!V->blocks[*block].is_reachable)
         return false;
-    return !(x->insn.op == VIR_OP_BPARAM && x->block == *block &&
+    return !(x->insn.op == vir::VIR_OP_BPARAM && x->block == *block &&
              x->insn.a == *var);
 }
 

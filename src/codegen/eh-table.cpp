@@ -144,19 +144,19 @@ VPRIV void codegen_eh_table_end(tbuf *b, cc *c, const codegen_eh_lsda *l,
 /* VIR: the call site action of landing pad block b, from its landingpad's clauses (extra: flags with the
    cleanup bit, the count, per clause its symbol reference + 1, 0: catch (...)) */
 VPRIV uint32_t codegen_eh_vir_action(codegen_context *e, codegen_eh_lsda *l,
-                                     const vir_function *f, uint32_t b)
+                                     const vir::Function *f, uint32_t b)
 {
-    const vir_block *k = &f->blocks[b];
+    const vir::Block *k = &f->blocks[b];
     codegen_eh_chain chain;
 
     memset(&chain, 0, sizeof chain);
     for (uint32_t i = k->first; i < k->first + k->insn_count; i++) {
-        const vir_insn *x = &f->insns[i];
+        const vir::Insn *x = &f->insns[i];
         uint32_t n;
 
-        if (vir_opcode_is_constant(x->op))
+        if (vir::opcode_is_constant(x->op))
             continue;
-        if (x->op != VIR_OP_LANDINGPAD)
+        if (x->op != vir::VIR_OP_LANDINGPAD)
             break;
         n = f->extra[x->a + 1];
         chain.cleanup = f->extra[x->a] & 1;

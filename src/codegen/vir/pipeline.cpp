@@ -36,7 +36,8 @@ VPRIV void virbuild_slot_uses_compute(codegen_context *e)
         V->slots[s].used = 0, V->slots[s].final_slot = VIRBUILD_BLOCK_NONE;
     for (auto entry : V->block_order_range())
         for (uint32_t q = V->blocks[entry].first_insn; q; q = V->insns[q].next)
-            if (V->insns[q].insn.op == VIR_OP_LOAD && V->insns[q].slot_plus_one)
+            if (V->insns[q].insn.op == vir::VIR_OP_LOAD &&
+                V->insns[q].slot_plus_one)
                 V->slots[V->insns[q].slot_plus_one - 1].used = 1;
 }
 
@@ -45,22 +46,22 @@ VPRIV bool virbuild_function_to_vir(codegen_context *e)
 {
     virbuild_context *V = e->vir_builder;
     cc *c = e->compile_context;
-    vir_function *f = &V->f;
+    vir::Function *f = &V->f;
     uint32_t lastloc = UINT32_MAX;
 
-    vir_function_begin(
+    vir::function_begin(
         f,
-        CODEGEN_IS_X64(c)      ? VIR_TARGET_X86_64_LINUX
-        : CODEGEN_IS_DARWIN(c) ? VIR_TARGET_A64_DARWIN
-                               : VIR_TARGET_A64_LINUX,
+        CODEGEN_IS_X64(c)      ? vir::VIR_TARGET_X86_64_LINUX
+        : CODEGEN_IS_DARWIN(c) ? vir::VIR_TARGET_A64_DARWIN
+                               : vir::VIR_TARGET_A64_LINUX,
         CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL,
                                e->walk_state->function_symbol),
         (T(c, c->syms[e->walk_state->function_symbol].ty)->flags &
          AST_TYPE_FLAG_VARIADIC)
-            ? VIR_FUNCTION_FLAG_VARIADIC
+            ? vir::VIR_FUNCTION_FLAG_VARIADIC
             : 0);
     if (V->eh_used) { /* exceptions: the personality routine (frontend/c ast_builder_exceptions_ready) */
-        f->flags |= VIR_FUNCTION_FLAG_EH;
+        f->flags |= vir::VIR_FUNCTION_FLAG_EH;
         f->personality = CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL,
                                                 c->eh_personality_sym);
     }
@@ -70,13 +71,13 @@ VPRIV bool virbuild_function_to_vir(codegen_context *e)
            static_cast<size_t>(V->insn_count) * sizeof *V->value_map);
     for (uint32_t i = 0; i < V->block_order_count; i++)
         V->blocks[V->block_order[i]].final_block = i;
-    f->signature = vir_extra_add(
+    f->signature = vir::extra_add(
         f, &V->extra[V->function_signature],
         3 + 2 * VIR_SIGNATURE_GROUP_COUNT(V->extra[V->function_signature]));
     for (uint32_t i = 0; i < V->block_order_count; i++) {
         uint32_t b = V->block_order[i];
 
-        if (vir_block_add(f, 0) == VIR_BLOCK_NONE)
+        if (vir::block_add(f, 0) == VIR_BLOCK_NONE)
             return false;
         if (V->blocks[b].is_landing_pad) {
             /* (a pad takes no parameters: 8.8; values reach it through slots) */
@@ -84,12 +85,12 @@ VPRIV bool virbuild_function_to_vir(codegen_context *e)
                 V->failure_reason = VIRBUILD_FAILURE(exceptions);
                 return false;
             }
-            f->blocks[f->block_count - 1].flags |= VIR_BLOCK_FLAG_LPAD;
+            f->blocks[f->block_count - 1].flags |= vir::VIR_BLOCK_FLAG_LPAD;
         }
         for (uint32_t p = V->blocks[b].first_parameter; p; p = V->insns[p].next)
-            if (V->forward[p] == p &&
-                !(V->value_map[p] = vir_insn_add(
-                      f, VIR_OP_BPARAM, V->insns[p].insn.type, 0, 0, 0, 0)))
+            if (V->forward[p] == p && !(V->value_map[p] = vir::insn_add(
+                                            f, vir::VIR_OP_BPARAM,
+                                            V->insns[p].insn.type, 0, 0, 0, 0)))
                 return false;
         for (uint32_t q = V->blocks[b].first_insn; q; q = V->insns[q].next) {
             virbuild_preir_insn *x = &V->insns[q];
@@ -97,16 +98,16 @@ VPRIV bool virbuild_function_to_vir(codegen_context *e)
             if (virbuild_value_resolve(V, q) != q)
                 continue;
             if (virbuild_promote_store_is_dead(V, q) ||
-                (x->insn.op == VIR_OP_MEMSET &&
+                (x->insn.op == vir::VIR_OP_MEMSET &&
                  (x->insn.flags & VIRBUILD_MEMSET_LIFETIME_FLAG)) ||
-                (x->insn.op == VIR_OP_STORE && x->slot_plus_one &&
-                 !(x->insn.flags & VIR_INSN_FLAG_VOL) &&
+                (x->insn.op == vir::VIR_OP_STORE && x->slot_plus_one &&
+                 !(x->insn.flags & vir::VIR_INSN_FLAG_VOL) &&
                  !V->slots[x->slot_plus_one - 1].exposed &&
                  !V->slots[x->slot_plus_one - 1].is_pinned &&
                  !V->slots[x->slot_plus_one - 1].used))
                 continue; /* (a dead store) */
             if (x->location != lastloc) {
-                vir_location_add(f, x->location);
+                vir::location_add(f, x->location);
                 lastloc = x->location;
             }
             if (!virbuild_to_vir_insn_emit(e, q, b))
@@ -126,9 +127,9 @@ VPRIV bool virbuild_function_to_vir(codegen_context *e)
             V->insns[V->blocks[V->indirect_dispatch].terminator].insn.c;
         for (uint32_t k = 0; k < V->indirect_count; k++)
             f->blocks[V->blocks[V->extra[list + 1 + k]].final_block].flags |=
-                VIR_BLOCK_FLAG_ADDR;
+                vir::VIR_BLOCK_FLAG_ADDR;
     }
-    if (vir_is_failed())
+    if (vir::is_failed())
         return false;
     return true;
 }

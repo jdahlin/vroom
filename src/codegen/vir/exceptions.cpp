@@ -100,14 +100,16 @@ static uint32_t virbuild_eh_landingpad(codegen_context *e,
                                    1
                              : 0;
     uint32_t list = virbuild_extra_append(e, clauses, 2 + k->count);
-    uint32_t lp = virbuild_insn_append(e, VIR_OP_LANDINGPAD, VIR_TYPE_MULTI, 0,
-                                       list, 0, 0);
+    uint32_t lp = virbuild_insn_append(e, vir::VIR_OP_LANDINGPAD,
+                                       vir::VIR_TYPE_MULTI, 0, list, 0, 0);
 
     if (selector)
         virbuild_variable_write(
             e, VIRBUILD_SELECTOR_VARIABLE, e->vir_builder->current_block,
-            virbuild_insn_append(e, VIR_OP_PROJ, VIR_TYPE_I32, 0, lp, 1, 0));
-    return virbuild_insn_append(e, VIR_OP_PROJ, VIR_TYPE_PTR, 0, lp, 0, 0);
+            virbuild_insn_append(e, vir::VIR_OP_PROJ, vir::VIR_TYPE_I32, 0, lp,
+                                 1, 0));
+    return virbuild_insn_append(e, vir::VIR_OP_PROJ, vir::VIR_TYPE_PTR, 0, lp,
+                                0, 0);
 }
 
 /* the clauses of the pad of walker node m: every catch type of the scopes around it (to the first catch (...)), a
@@ -228,7 +230,7 @@ VPRIV void virbuild_eh_pads(codegen_context *e)
             virbuild_register_write(
                 e, r,
                 virbuild_variable_read(e, VIRBUILD_EXCEPTION_VARIABLE, run[m],
-                                       VIR_TYPE_PTR));
+                                       vir::VIR_TYPE_PTR));
             virbuild_store(e, r, &var, 8);
             virbuild_tfree(e, r);
             for (uint32_t i = 0; i < count && !all; i++) {
@@ -241,7 +243,7 @@ VPRIV void virbuild_eh_pads(codegen_context *e)
                     break;
                 }
                 uint32_t id = virbuild_insn_append(
-                    e, VIR_OP_EHTYPEID, VIR_TYPE_I32, 0,
+                    e, vir::VIR_OP_EHTYPEID, vir::VIR_TYPE_I32, 0,
                     CODEGEN_REFERENCE_MAKE(
                         CODEGEN_REFERENCE_SYMBOL,
                         codegen_symbol_canonical(c, h[2 * i])),
@@ -249,10 +251,10 @@ VPRIV void virbuild_eh_pads(codegen_context *e)
                 uint32_t sel = virbuild_value_convert(
                     e,
                     virbuild_variable_read(e, VIRBUILD_SELECTOR_VARIABLE,
-                                           V->current_block, VIR_TYPE_I32),
-                    VIR_TYPE_I32);
+                                           V->current_block, vir::VIR_TYPE_I32),
+                    vir::VIR_TYPE_I32);
                 uint32_t cond =
-                    virbuild_insn_append(e, VIR_OP_ICMP, VIR_TYPE_I32,
+                    virbuild_insn_append(e, vir::VIR_OP_ICMP, vir::VIR_TYPE_I32,
                                          virbuild_integer_condition_code(
                                              LEX_TOKEN_EQUAL_EQUAL, false),
                                          sel, id, 0);
@@ -275,10 +277,10 @@ VPRIV void virbuild_eh_pads(codegen_context *e)
     V->current_block = resume;
     V->store_count = 0;
     e->is_reachable = true;
-    virbuild_block_terminate(e, VIR_OP_RESUME,
+    virbuild_block_terminate(e, vir::VIR_OP_RESUME,
                              virbuild_variable_read(e,
                                                     VIRBUILD_EXCEPTION_VARIABLE,
-                                                    resume, VIR_TYPE_PTR),
+                                                    resume, vir::VIR_TYPE_PTR),
                              0, 0, 0);
     /* the terminate pad, of a cleanup's call that throws ([except.terminate]) */
     if (V->eh_terminate_block) {
@@ -295,7 +297,7 @@ VPRIV void virbuild_eh_pads(codegen_context *e)
         if (c->eh_begin_catch_sym)
             virbuild_eh_runtime_call(e, c->eh_begin_catch_sym, x);
         virbuild_eh_runtime_call(e, c->eh_terminate_sym, 0);
-        virbuild_block_terminate(e, VIR_OP_TRAP, 0, 0, 0, 0);
+        virbuild_block_terminate(e, vir::VIR_OP_TRAP, 0, 0, 0, 0);
     }
     e->is_reachable = false;
     W->eh_in_pads = 0;

@@ -73,7 +73,8 @@ static void virbuild_preir_check_operand(virbuild_preir_checker *k, uint32_t q,
 
     if (o == 0 || o >= V->insn_count) {
         virbuild_preir_check_fail(k, "v%u (%s) has the operand v%u, %s", q,
-                                  vir_opcode_table[V->insns[q].insn.op].name, o,
+                                  vir::opcode_table[V->insns[q].insn.op].name,
+                                  o,
                                   o ? "past the last value" : "which is none");
         return;
     }
@@ -81,7 +82,7 @@ static void virbuild_preir_check_operand(virbuild_preir_checker *k, uint32_t q,
     if (!r) {
         virbuild_preir_check_fail(
             k, "v%u (%s): its operand v%u forwards in a cycle or out of range",
-            q, vir_opcode_table[V->insns[q].insn.op].name, o);
+            q, vir::opcode_table[V->insns[q].insn.op].name, o);
         return;
     }
     if (V->insns[r].block != VIRBUILD_BLOCK_NONE && !k->is_live[r])
@@ -89,8 +90,8 @@ static void virbuild_preir_check_operand(virbuild_preir_checker *k, uint32_t q,
             k,
             "v%u (%s) reads v%u (forwarded from v%u, %s in b%u), which is not "
             "live",
-            q, vir_opcode_table[V->insns[q].insn.op].name, r, o,
-            vir_opcode_table[V->insns[r].insn.op].name, V->insns[r].block);
+            q, vir::opcode_table[V->insns[q].insn.op].name, r, o,
+            vir::opcode_table[V->insns[r].insn.op].name, V->insns[r].block);
 }
 
 /* the operands of live instruction q (VIRBUILD_FOR_EACH_OPERAND's: a parameter's need the predecessors) */
@@ -98,7 +99,7 @@ static void virbuild_preir_check_operands(virbuild_preir_checker *k, uint32_t q)
 {
     virbuild_context *V = k->context;
 
-    if (V->insns[q].insn.op == VIR_OP_BPARAM &&
+    if (V->insns[q].insn.op == vir::VIR_OP_BPARAM &&
         V->insns[q].insn.b != VIRBUILD_BLOCK_NONE &&
         static_cast<uint64_t>(V->insns[q].insn.b) +
                 V->blocks[V->insns[q].block].predecessor_count >
@@ -139,17 +140,17 @@ static void virbuild_preir_check_lists(virbuild_preir_checker *k, uint32_t b,
                     k,
                     "b%u: its %s list holds v%u (%s), which says it is in %s%u",
                     b, list ? "parameter" : "instruction", q,
-                    vir_opcode_table[V->insns[q].insn.op].name,
+                    vir::opcode_table[V->insns[q].insn.op].name,
                     V->insns[q].block == VIRBUILD_BLOCK_NONE
                         ? "no block, a constant,"
                         : "b",
                     V->insns[q].block == VIRBUILD_BLOCK_NONE
                         ? 0
                         : V->insns[q].block);
-            else if ((V->insns[q].insn.op == VIR_OP_BPARAM) != (list == 1))
+            else if ((V->insns[q].insn.op == vir::VIR_OP_BPARAM) != (list == 1))
                 virbuild_preir_check_fail(
                     k, "b%u: v%u (%s) is in its %s list", b, q,
-                    vir_opcode_table[V->insns[q].insn.op].name,
+                    vir::opcode_table[V->insns[q].insn.op].name,
                     list ? "parameter" : "instruction");
         }
     if (B->terminator && !k->bad) {
@@ -158,10 +159,10 @@ static void virbuild_preir_check_lists(virbuild_preir_checker *k, uint32_t b,
                 k, "b%u: its terminator v%u is past the last value", b,
                 B->terminator);
         else if (V->insns[B->terminator].block != b ||
-                 !vir_opcode_is_terminator(V->insns[B->terminator].insn.op))
+                 !vir::opcode_is_terminator(V->insns[B->terminator].insn.op))
             virbuild_preir_check_fail(
                 k, "b%u: its terminator v%u is %s in b%u", b, B->terminator,
-                vir_opcode_table[V->insns[B->terminator].insn.op].name,
+                vir::opcode_table[V->insns[B->terminator].insn.op].name,
                 V->insns[B->terminator].block);
     }
 }
@@ -366,11 +367,11 @@ VPRIV const char *virbuild_preir_check(codegen_context *e, uint32_t valid,
         goto out;
     }
     for (uint32_t i = 1; i < V->insn_count && !k.bad; i++)
-        if (vir_opcode_is_constant(V->insns[i].insn.op) &&
+        if (vir::opcode_is_constant(V->insns[i].insn.op) &&
             V->insns[i].block != VIRBUILD_BLOCK_NONE)
             virbuild_preir_check_fail(
                 &k, "constant v%u (%s) says it is in b%u", i,
-                vir_opcode_table[V->insns[i].insn.op].name, V->insns[i].block);
+                vir::opcode_table[V->insns[i].insn.op].name, V->insns[i].block);
     if (valid & VIRBUILD_FACT_ORDER) {
         virbuild_preir_check_order(&k);
         for (uint32_t i = 0; i < V->block_order_count && !k.bad; i++)

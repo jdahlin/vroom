@@ -38,7 +38,7 @@ struct virbuild_simplify_state {
 				 * blocks costs a register more often than it saves an instruction */
     uint32_t *immediate_dominators, *dominator_first_child,
         *dominator_next_sibling; /* the dominator tree */
-    uint32_t undefined_values[VIR_TYPE_COUNT];
+    uint32_t undefined_values[vir::VIR_TYPE_COUNT];
     /* loads across blocks (virbuild_far_load_find): positions in reverse postorder, what may write, the loops */
     uint32_t *positions; /* per value below n0: its position (0: none) */
     uint32_t *writers,

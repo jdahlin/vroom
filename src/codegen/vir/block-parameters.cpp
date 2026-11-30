@@ -67,7 +67,7 @@ VPRIV bool virbuild_parameters_trivial_remove(codegen_context *e)
                 uint32_t o =
                     virbuild_value_resolve(V, V->extra[V->insns[p].insn.b + j]);
 
-                if (o == p || V->insns[o].insn.op != VIR_OP_BPARAM)
+                if (o == p || V->insns[o].insn.op != vir::VIR_OP_BPARAM)
                     continue;
                 user[++ne] = p; /* edges count from 1: 0 ends a list */
                 if (tail[o])
@@ -94,7 +94,7 @@ VPRIV bool virbuild_parameters_trivial_remove(codegen_context *e)
 		 * other than same move to same's list (removed readers would make it grow along
 		 * a nest of loops, each level rescanning the levels inside it) */
         bool keep =
-            same && same < np && V->insns[same].insn.op == VIR_OP_BPARAM;
+            same && same < np && V->insns[same].insn.op == vir::VIR_OP_BPARAM;
         uint32_t kh = 0, kt = 0;
 
         for (uint32_t d = head[p], dn; d; d = dn) {
@@ -136,7 +136,7 @@ static void virbuild_parameter_live_mark(virbuild_context *V, uint32_t *stk,
                                          uint32_t *n, uint32_t v)
 {
     v = virbuild_value_resolve(V, v);
-    if (V->insns[v].insn.op == VIR_OP_BPARAM &&
+    if (V->insns[v].insn.op == vir::VIR_OP_BPARAM &&
         V->insns[v].block != VIRBUILD_BLOCK_NONE && !V->value_map[v]) {
         V->value_map[v] = 1;
         stk[(*n)++] = v;
@@ -159,19 +159,19 @@ VPRIV void virbuild_parameters_dead_remove(codegen_context *e)
 
         for (uint32_t q = V->blocks[b].first_insn;; q = V->insns[q].next) {
             uint32_t x = q ? q : V->blocks[b].terminator;
-            const vir_insn *in;
-            const vir_opcode_info *oi;
+            const vir::Insn *in;
+            const vir::OpcodeInfo *oi;
 
             if (!x)
                 break;
             in = &V->insns[x].insn;
-            oi = &vir_opcode_table[in->op];
-            if (virbuild_value_resolve(V, x) == x && in->op != VIR_OP_BR) {
+            oi = &vir::opcode_table[in->op];
+            if (virbuild_value_resolve(V, x) == x && in->op != vir::VIR_OP_BR) {
                 for (int k = 0; k < 3; k++)
                     if (virbuild_operand_kind_is_value(oi->operand_kinds[k]) &&
-                        !(in->op == VIR_OP_BRIF && k > 0))
+                        !(in->op == vir::VIR_OP_BRIF && k > 0))
                         virbuild_parameter_live_mark(V, stk, &n, (&in->a)[k]);
-                if (vir_op_is_call(in->op) || in->op == VIR_OP_RET)
+                if (vir::op_is_call(in->op) || in->op == vir::VIR_OP_RET)
                     for (uint32_t k = 0; k < V->extra[in->c]; k++)
                         virbuild_parameter_live_mark(V, stk, &n,
                                                      V->extra[in->c + 1 + k]);

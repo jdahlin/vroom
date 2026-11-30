@@ -4,12 +4,12 @@
 
 /* callee k (a symbol's address) returns twice: setjmp headers do not universally attach returns_twice to their declaration */
 VPRIV bool virbuild_call_returns_twice(codegen_context *e,
-                                       const vir_insn *callee)
+                                       const vir::Insn *callee)
 {
     cc *c = e->compile_context;
     uint32_t s;
 
-    if (callee->op != VIR_OP_SYMADDR ||
+    if (callee->op != vir::VIR_OP_SYMADDR ||
         CODEGEN_REFERENCE_KIND(callee->a) != CODEGEN_REFERENCE_SYMBOL)
         return false;
     s = codegen_symbol_canonical(c, CODEGEN_REFERENCE_INDEX(callee->a));
@@ -25,7 +25,7 @@ VPRIV bool virbuild_call_returns_twice(codegen_context *e,
 static void virbuild_edits(const virbuild_lowering *d, uint32_t *ei,
                            uint32_t end, uint32_t pos)
 {
-    const vir_alloc_out *o = d->o;
+    const vir::AllocOut *o = d->o;
 
     for (; *ei < end && o->edit[*ei].pos == pos; ++*ei)
         d->target->edit(d->ctx, &o->edit[*ei]);
@@ -42,9 +42,9 @@ VPRIV void virbuild_lower_block(const virbuild_lowering *d, uint32_t b)
 {
     const virbuild_lowering_target *t = d->target;
     void *ctx = d->ctx;
-    vir_function *f = d->f;
-    const vir_alloc_out *o = d->o;
-    const vir_block *k = &f->blocks[b];
+    vir::Function *f = d->f;
+    const vir::AllocOut *o = d->o;
+    const vir::Block *k = &f->blocks[b];
     uint32_t pos = o->block_offsets[b],
              ei = o->block_offsets[f->block_count + 1 + b],
              eend = o->block_offsets[f->block_count + 2 + b];
@@ -74,15 +74,16 @@ VPRIV void virbuild_lower_block(const virbuild_lowering *d, uint32_t b)
             uint32_t v = k->first + q;
 
             if (o->slot[v] != VIR_BLOCK_NONE && o->spill_defined[v] &&
-                r != VIR_REGISTER_NONE)
+                r != vir::VIR_REGISTER_NONE)
                 t->result_spill(ctx, r, o->slot[v]);
         }
     for (uint32_t i = first; i < last; i++) {
-        vir_insn x = f->insns[i];
-        vir_operand_iterator it;
+        vir::Insn x = f->insns[i];
+        vir::OperandIterator it;
         uint32_t *p, n = 0;
-        uint8_t res = VIR_REGISTER_NONE;
-        bool result = x.type != VIR_TYPE_VOID && x.type != VIR_TYPE_MULTI;
+        uint8_t res = vir::VIR_REGISTER_NONE;
+        bool result =
+            x.type != vir::VIR_TYPE_VOID && x.type != vir::VIR_TYPE_MULTI;
 
         if (d->skip_at && i == *d->skip_at)
             break;
@@ -97,10 +98,10 @@ VPRIV void virbuild_lower_block(const virbuild_lowering *d, uint32_t b)
                 d->row(d->row_e, f->locations[run].source_location);
         }
         virbuild_edits(d, &ei, eend, i);
-        vir_operand_iterator_init(&it, f, &x, false);
+        vir::operand_iterator_init(&it, f, &x, false);
         if (t->skip_multi_operands) {
-            while ((p = vir_operand_iterator_next(&it))) {
-                if (f->insns[*p].type == VIR_TYPE_MULTI)
+            while ((p = vir::operand_iterator_next(&it))) {
+                if (f->insns[*p].type == vir::VIR_TYPE_MULTI)
                     continue;
                 if (n == d->max_operands)
                     t->fail(ctx, VIRBUILD_FAILURE(too_many_operands));
@@ -111,16 +112,16 @@ VPRIV void virbuild_lower_block(const virbuild_lowering *d, uint32_t b)
                 res = o->operand_registers[pos++];
             t->instruction(ctx, b, i, d->operand_reg, n, res);
         } else {
-            while ((p = vir_operand_iterator_next(&it)))
-                n += f->insns[*p].type != VIR_TYPE_MULTI;
+            while ((p = vir::operand_iterator_next(&it)))
+                n += f->insns[*p].type != vir::VIR_TYPE_MULTI;
             if (result)
                 res = o->operand_registers[pos + n];
             t->instruction(ctx, b, i, &o->operand_registers[pos], n, res);
             pos += n + result;
         }
         /* (an invoke ends its block: its lowering stores the result, before the jump) */
-        if (res != VIR_REGISTER_NONE && o->slot[i] != VIR_BLOCK_NONE &&
-            o->spill_defined[i] && x.op != VIR_OP_INVOKE)
+        if (res != vir::VIR_REGISTER_NONE && o->slot[i] != VIR_BLOCK_NONE &&
+            o->spill_defined[i] && x.op != vir::VIR_OP_INVOKE)
             t->result_spill(ctx, res, o->slot[i]);
     }
     if (t->edits_at_block_end)
@@ -133,8 +134,8 @@ VPRIV void virbuild_lower_block(const virbuild_lowering *d, uint32_t b)
  * of a loop as laid out (after rotation, not the loop's header) */
 static bool virbuild_block_tops_loop(const virbuild_lowering *d, uint32_t b)
 {
-    const vir_function *f = d->f;
-    const vir_block *k = &f->blocks[b];
+    const vir::Function *f = d->f;
+    const vir::Block *k = &f->blocks[b];
 
     if (d->lp->inner[b] == VIR_BLOCK_NONE)
         return false;
@@ -147,11 +148,11 @@ static bool virbuild_block_tops_loop(const virbuild_lowering *d, uint32_t b)
 VPRIV void virbuild_lower_body(const virbuild_lowering *d)
 {
     const virbuild_lowering_target *t = d->target;
-    vir_function *f = d->f;
+    vir::Function *f = d->f;
 
-    vir_layout_chases_compute(f, d->o, d->chase, d->path);
-    vir_layout_order(f, d->lp, d->chase, d->rotate && d->optimize, d->order,
-                     d->position, d->rotation);
+    vir::layout_chases_compute(f, d->o, d->chase, d->path);
+    vir::layout_order(f, d->lp, d->chase, d->rotate && d->optimize, d->order,
+                      d->position, d->rotation);
     if (t->order_adjust)
         t->order_adjust(d->ctx);
     if (t->body_begin)
@@ -178,7 +179,7 @@ VPRIV void virbuild_lower_body(const virbuild_lowering *d)
  * arrive with the instructions already marked that are addresses in the frame.
  */
 VPRIV const char *virbuild_tail_call_reason(codegen_context *e,
-                                            const vir_function *f, uint8_t *d)
+                                            const vir::Function *f, uint8_t *d)
 {
     bool ch = true;
 
@@ -187,30 +188,30 @@ VPRIV const char *virbuild_tail_call_reason(codegen_context *e,
         for (const auto &block : f->blocks_range())
             for (uint32_t i = block.first; i < block.first + block.insn_count;
                  i++) {
-                vir_insn x = f->insns[i];
-                vir_operand_iterator it;
+                vir::Insn x = f->insns[i];
+                vir::OperandIterator it;
                 uint32_t *p;
 
-                if (x.op == VIR_OP_ASM || x.op == VIR_OP_ASMGOTO ||
-                    x.op == VIR_OP_FRAMEADDR || x.op == VIR_OP_RETADDR ||
-                    x.op == VIR_OP_VA_START)
+                if (x.op == vir::VIR_OP_ASM || x.op == vir::VIR_OP_ASMGOTO ||
+                    x.op == vir::VIR_OP_FRAMEADDR ||
+                    x.op == vir::VIR_OP_RETADDR || x.op == vir::VIR_OP_VA_START)
                     return "asm or the frame's address";
-                if (vir_op_is_call(x.op) &&
+                if (vir::op_is_call(x.op) &&
                     virbuild_call_returns_twice(e, &f->insns[x.a]))
                     return "a call that returns twice";
-                vir_operand_iterator_init(&it, VUNCONST(vir_function *, f), &x,
-                                          false);
-                while ((p = vir_operand_iterator_next(&it))) {
-                    if (f->insns[*p].op != VIR_OP_SLOTADDR && !d[*p])
+                vir::operand_iterator_init(&it, VUNCONST(vir::Function *, f),
+                                           &x, false);
+                while ((p = vir::operand_iterator_next(&it))) {
+                    if (f->insns[*p].op != vir::VIR_OP_SLOTADDR && !d[*p])
                         continue;
-                    if (x.op == VIR_OP_PTRADD && it.pos == 0) {
+                    if (x.op == vir::VIR_OP_PTRADD && it.pos == 0) {
                         ch |= !d[i];
                         d[i] = 1;
-                    } else if (!(((x.op == VIR_OP_LOAD ||
-                                   x.op == VIR_OP_STORE ||
-                                   x.op == VIR_OP_MEMSET) &&
+                    } else if (!(((x.op == vir::VIR_OP_LOAD ||
+                                   x.op == vir::VIR_OP_STORE ||
+                                   x.op == vir::VIR_OP_MEMSET) &&
                                   it.pos == 0) ||
-                                 (x.op == VIR_OP_MEMCPY && it.pos <= 1))) {
+                                 (x.op == vir::VIR_OP_MEMCPY && it.pos <= 1))) {
                         return "a slot's address escapes";
                     }
                 }
@@ -222,18 +223,19 @@ VPRIV const char *virbuild_tail_call_reason(codegen_context *e,
 /* from j in block k: past the instructions that only pass *res on (i2p, p2i; under ret32
  * trunc to i32 and ext.4: the low half is the result, the upper half unspecified), *res
  * following them; the first other instruction */
-static uint32_t virbuild_pass_through_skip(const vir_function *f, bool ret32,
-                                           const vir_block *k, uint32_t j,
+static uint32_t virbuild_pass_through_skip(const vir::Function *f, bool ret32,
+                                           const vir::Block *k, uint32_t j,
                                            uint32_t *res)
 {
 
     for (; j < k->first + k->insn_count && f->insns[j].a == *res; j++) {
-        const vir_insn *x = &f->insns[j];
+        const vir::Insn *x = &f->insns[j];
 
-        if (!(x->op == VIR_OP_I2P || x->op == VIR_OP_P2I ||
-              (ret32 && ((x->op == VIR_OP_TRUNC && x->type == VIR_TYPE_I32) ||
-                         (x->op == VIR_OP_EXT &&
-                          VIR_INSN_FLAG_WIDTH_LOG2(x->flags) == 2)))))
+        if (!(x->op == vir::VIR_OP_I2P || x->op == vir::VIR_OP_P2I ||
+              (ret32 &&
+               ((x->op == vir::VIR_OP_TRUNC && x->type == vir::VIR_TYPE_I32) ||
+                (x->op == vir::VIR_OP_EXT &&
+                 VIR_INSN_FLAG_WIDTH_LOG2(x->flags) == 2)))))
             break;
         *res = j;
     }
@@ -242,16 +244,17 @@ static uint32_t virbuild_pass_through_skip(const vir_function *f, bool ret32,
 
 /* v without the instructions that only pass a value on (virbuild_pass_through_skip's): a reader may name the
  * value under them, since the lowering reads through i2p and p2i */
-static uint32_t virbuild_pass_through_value(const vir_function *f, bool ret32,
+static uint32_t virbuild_pass_through_value(const vir::Function *f, bool ret32,
                                             uint32_t v)
 {
     for (;;) {
-        const vir_insn *x = &f->insns[v];
+        const vir::Insn *x = &f->insns[v];
 
-        if (!(x->op == VIR_OP_I2P || x->op == VIR_OP_P2I ||
-              (ret32 && ((x->op == VIR_OP_TRUNC && x->type == VIR_TYPE_I32) ||
-                         (x->op == VIR_OP_EXT &&
-                          VIR_INSN_FLAG_WIDTH_LOG2(x->flags) == 2)))))
+        if (!(x->op == vir::VIR_OP_I2P || x->op == vir::VIR_OP_P2I ||
+              (ret32 &&
+               ((x->op == vir::VIR_OP_TRUNC && x->type == vir::VIR_TYPE_I32) ||
+                (x->op == vir::VIR_OP_EXT &&
+                 VIR_INSN_FLAG_WIDTH_LOG2(x->flags) == 2)))))
             return v;
         v = x->a;
     }
@@ -260,26 +263,26 @@ static uint32_t virbuild_pass_through_value(const vir_function *f, bool ret32,
 /* a call of several results (a record in two registers) at i, in b, is a sibling call: the
  * results taken out in order, and returned in that order and no other (so each is already in
  * the register this function returns it in), also through brs to blocks that only pass them on */
-static bool virbuild_call_results_returned(const vir_function *f, uint32_t b,
+static bool virbuild_call_results_returned(const vir::Function *f, uint32_t b,
                                            uint32_t i)
 {
-    const vir_block *k = &f->blocks[b];
+    const vir::Block *k = &f->blocks[b];
     uint32_t value[8], count = 0, j;
 
     for (j = i + 1; j < k->first + k->insn_count && count < 8 &&
-                    f->insns[j].op == VIR_OP_PROJ && f->insns[j].a == i &&
+                    f->insns[j].op == vir::VIR_OP_PROJ && f->insns[j].a == i &&
                     f->insns[j].b == count;
          j++)
         value[count++] = j;
     if (!count)
         return false;
     for (int hop = 0; hop <= 4; hop++) {
-        const vir_insn *t;
+        const vir::Insn *t;
 
         if (j >= k->first + k->insn_count)
             return false;
         t = &f->insns[j];
-        if (t->op == VIR_OP_RET) {
+        if (t->op == vir::VIR_OP_RET) {
             if (f->extra[t->c] != count)
                 return false;
             for (uint32_t n = 0; n < count; n++)
@@ -287,9 +290,9 @@ static bool virbuild_call_results_returned(const vir_function *f, uint32_t b,
                     return false;
             return true;
         }
-        if (t->op != VIR_OP_BR)
+        if (t->op != vir::VIR_OP_BR)
             return false;
-        const vir_block *next = &f->blocks[t->a];
+        const vir::Block *next = &f->blocks[t->a];
 
         for (auto &entry : vspan(value, count)) {
             uint32_t q = 0;
@@ -308,24 +311,24 @@ static bool virbuild_call_results_returned(const vir_function *f, uint32_t b,
 
 /* the call at i, in b, is a sibling call: what the ret after it returns is its result (or
  * nothing), also through brs to blocks of only what passes the result on */
-VPRIV bool virbuild_call_is_sibling(codegen_context *e, const vir_function *f,
+VPRIV bool virbuild_call_is_sibling(codegen_context *e, const vir::Function *f,
                                     bool ret32, bool tail, uint32_t b,
                                     uint32_t i)
 {
-    const vir_block *k = &f->blocks[b];
-    const vir_insn *r, *t = &f->insns[f->insns[i].a];
+    const vir::Block *k = &f->blocks[b];
+    const vir::Insn *r, *t = &f->insns[f->insns[i].a];
     uint32_t res = i, j;
 
     if (f->insns[i].op ==
-        VIR_OP_INVOKE) /* (its frame must stay for the landing pad) */
+        vir::VIR_OP_INVOKE) /* (its frame must stay for the landing pad) */
         return false;
-    if (!tail || (t->op == VIR_OP_SYMADDR &&
+    if (!tail || (t->op == vir::VIR_OP_SYMADDR &&
                   CODEGEN_REFERENCE_KIND(t->a) == CODEGEN_REFERENCE_SYMBOL &&
                   !em_tail_target_ok(e, codegen_symbol_canonical(
                                             e->compile_context,
                                             CODEGEN_REFERENCE_INDEX(t->a)))))
         return false;
-    if (f->insns[i].type == VIR_TYPE_MULTI)
+    if (f->insns[i].type == vir::VIR_TYPE_MULTI)
         return virbuild_call_results_returned(f, b, i);
     j = virbuild_pass_through_skip(f, ret32, k, i + 1, &res);
     for (int hop = 0;; hop++) {
@@ -334,7 +337,7 @@ VPRIV bool virbuild_call_is_sibling(codegen_context *e, const vir_function *f,
         if (j >= k->first + k->insn_count)
             return false;
         r = &f->insns[j];
-        if (r->op != VIR_OP_BR || hop == 4)
+        if (r->op != vir::VIR_OP_BR || hop == 4)
             break;
         k = &f->blocks[r->a];
         for (q = 0; q < k->parameter_count &&
@@ -347,7 +350,7 @@ VPRIV bool virbuild_call_is_sibling(codegen_context *e, const vir_function *f,
         j = virbuild_pass_through_skip(f, ret32, k,
                                        k->first + k->parameter_count, &res);
     }
-    if (r->op != VIR_OP_RET)
+    if (r->op != vir::VIR_OP_RET)
         return false;
     return !f->extra[r->c] ||
            (f->extra[r->c] == 1 &&

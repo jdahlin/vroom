@@ -22,21 +22,21 @@ VPRIV void x64_vir_constant_compare_emit(x64_vir_context *L, int reg, int size,
 }
 
 VPRIV void x64_vir_switch_lower(x64_vir_context *L, uint32_t block,
-                                const vir_insn *in, int selector)
+                                const vir::Insn *in, int selector)
 {
     codegen_context *e = L->context;
-    vir_function *f = L->function;
-    bool wide = f->insns[in->a].type == VIR_TYPE_I64;
-    uint32_t size = wide ? 8 : 4, n = vir_switch_count(f, in);
+    vir::Function *f = L->function;
+    bool wide = f->insns[in->a].type == vir::VIR_TYPE_I64;
+    uint32_t size = wide ? 8 : 4, n = vir::switch_count(f, in);
     uint32_t *labels = static_cast<uint32_t *>(
         malloc((static_cast<size_t>(n) + 1) * sizeof *labels));
     if (!labels)
         abort();
     for (uint32_t k = 0; k <= n; k++)
         labels[k] = x64_vir_edge_target(
-            L, block, k, k ? vir_switch_case_get(f, in, k - 1).block : in->b);
+            L, block, k, k ? vir::switch_case_get(f, in, k - 1).block : in->b);
     uint64_t lo, span;
-    if (vir_switch_is_dense(f, in, &lo, &span)) {
+    if (vir::switch_is_dense(f, in, &lo, &span)) {
         uint32_t table = walk_label_new(e);
         if (selector != R10 || (size == 4 && !x64_last_u32(e, R10)))
             x64_record_emit_three_registers(e, X64_OP_MOV,
@@ -69,17 +69,17 @@ VPRIV void x64_vir_switch_lower(x64_vir_context *L, uint32_t block,
         uint32_t k = 0;
         for (uint64_t offset = 0; offset <= span; offset++) {
             uint64_t v = lo + offset;
-            while (k < n && vir_switch_case_get(f, in, k).hi < v)
+            while (k < n && vir::switch_case_get(f, in, k).hi < v)
                 k++;
             r = x64_record_emit(e, X64_OP_JTE);
-            r->label = k < n && vir_switch_case_get(f, in, k).lo <= v
+            r->label = k < n && vir::switch_case_get(f, in, k).lo <= v
                            ? labels[k + 1]
                            : labels[0];
             r->reference = table;
         }
     } else {
         for (uint32_t k = 0; k < n; k++) {
-            vir_switch_case c = vir_switch_case_get(f, in, k);
+            vir::SwitchCase c = vir::switch_case_get(f, in, k);
             uint64_t a = c.lo, h = c.hi;
             int reg = selector;
             if (a != h) {

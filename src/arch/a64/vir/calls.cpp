@@ -4,10 +4,10 @@
 #include "lowering-internal.h"
 
 VPRIV void a64_vir_call_lower(a64_vir_context *L, uint32_t b, uint32_t i,
-                              const vir_insn *in)
+                              const vir::Insn *in)
 {
     codegen_context *e = L->context;
-    const vir_function *f = L->function;
+    const vir::Function *f = L->function;
     uint32_t ng = VIR_SIGNATURE_GROUP_COUNT(f->extra[in->b]);
     a64_vir_argument *a;
     int32_t stk;
@@ -23,7 +23,7 @@ VPRIV void a64_vir_call_lower(a64_vir_context *L, uint32_t b, uint32_t i,
     for (uint32_t k = 0; k < ng; k++) {
         uint8_t r = L->operand_registers[1 + k];
 
-        if (a[k].reg != VIR_REGISTER_NONE) {
+        if (a[k].reg != vir::VIR_REGISTER_NONE) {
             if (r != a[k].reg)
                 a64_vir_fail(L, VIRBUILD_FAILURE(argument_not_in_register));
             if (!a64_vir_register_is_float(r) &&
@@ -36,14 +36,14 @@ VPRIV void a64_vir_call_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         {
             int sz = a64_size_log2(a[k].size), rs;
 
-            if (r != VIR_REGISTER_NONE && a64_vir_register_is_float(r) &&
+            if (r != vir::VIR_REGISTER_NONE && a64_vir_register_is_float(r) &&
                 sz >= 2) {
                 a64_record_emit_memory(e, A64_OP_STF, sz, 0,
                                        a64_vir_vector_register(r), SP,
                                        a[k].stack_offset);
                 continue;
             }
-            if (r != VIR_REGISTER_NONE && a64_vir_register_is_float(r)) {
+            if (r != vir::VIR_REGISTER_NONE && a64_vir_register_is_float(r)) {
                 a64_record_emit_word(
                     e, a64_word_fmov_from_vector(a[k].size == 8, R_X16,
                                                  a64_vir_vector_register(r)));
@@ -55,8 +55,8 @@ VPRIV void a64_vir_call_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                                    a[k].stack_offset);
         }
     }
-    bool musttail =
-        in->op == VIR_OP_CALL && (in->flags & VIR_INSN_FLAG_CALL_MUSTTAIL);
+    bool musttail = in->op == vir::VIR_OP_CALL &&
+                    (in->flags & vir::VIR_INSN_FLAG_CALL_MUSTTAIL);
 
     if (musttail && stk) /* the direct emitter says why */
         a64_vir_fail(L, VIRBUILD_FAILURE(musttail));
@@ -67,18 +67,19 @@ VPRIV void a64_vir_call_lower(a64_vir_context *L, uint32_t b, uint32_t i,
 
         if (L->allocation->callee[1] &&
             L->operand_registers[0] !=
-                VIR_REGISTER_NONE) /* (the callee's address may be in x16: through x17) */
+                vir::
+                    VIR_REGISTER_NONE) /* (the callee's address may be in x16: through x17) */
             L->frame_is_at_risk = true;
         a64_vir_callee_saved_float_save(
             L, true,
-            L->operand_registers[0] != VIR_REGISTER_NONE ? R_X17 : R_X16);
+            L->operand_registers[0] != vir::VIR_REGISTER_NONE ? R_X17 : R_X16);
         t = a64_record_emit(e, A64_OP_TAIL);
         t->shift = L->is_before_save_point;
 
-        if (L->operand_registers[0] == VIR_REGISTER_NONE) {
-            const vir_insn *k = &f->insns[in->a];
+        if (L->operand_registers[0] == vir::VIR_REGISTER_NONE) {
+            const vir::Insn *k = &f->insns[in->a];
 
-            if (k->op != VIR_OP_SYMADDR || k->b || k->c)
+            if (k->op != vir::VIR_OP_SYMADDR || k->b || k->c)
                 a64_vir_fail(
                     L, VIRBUILD_FAILURE(indirect_callee_without_register));
             t->condition = 2;
@@ -96,10 +97,10 @@ VPRIV void a64_vir_call_lower(a64_vir_context *L, uint32_t b, uint32_t i,
     if (stk > e->outgoing_argument_bytes_max)
         e->outgoing_argument_bytes_max = stk;
     e->has_calls = true;
-    if (L->operand_registers[0] == VIR_REGISTER_NONE) {
-        const vir_insn *k = &f->insns[in->a];
+    if (L->operand_registers[0] == vir::VIR_REGISTER_NONE) {
+        const vir::Insn *k = &f->insns[in->a];
 
-        if (k->op != VIR_OP_SYMADDR || k->b || k->c)
+        if (k->op != vir::VIR_OP_SYMADDR || k->b || k->c)
             a64_vir_fail(L, VIRBUILD_FAILURE(indirect_callee_without_register));
         codegen_reference_note(e, k->a);
         a64_record *c = a64_record_emit(e, A64_OP_BL);
@@ -115,11 +116,11 @@ VPRIV void a64_vir_call_lower(a64_vir_context *L, uint32_t b, uint32_t i,
     }
 }
 
-VPRIV void a64_vir_parameter_lower(a64_vir_context *L, const vir_insn *in,
+VPRIV void a64_vir_parameter_lower(a64_vir_context *L, const vir::Insn *in,
                                    uint8_t res)
 {
     codegen_context *e = L->context;
-    const vir_function *f = L->function;
+    const vir::Function *f = L->function;
     uint32_t ng = VIR_SIGNATURE_GROUP_COUNT(f->extra[f->signature]);
     a64_vir_argument *a;
     int32_t stk;
@@ -130,17 +131,17 @@ VPRIV void a64_vir_parameter_lower(a64_vir_context *L, const vir_insn *in,
         __builtin_alloca(sizeof(a64_vir_argument) * ng));
     a64_vir_arguments_assign(CODEGEN_IS_DARWIN(e->compile_context),
                              &f->extra[f->signature], vspan(a, ng), &stk);
-    if (a[in->a].reg != VIR_REGISTER_NONE) {
-        if (res != VIR_REGISTER_NONE && res != a[in->a].reg)
+    if (a[in->a].reg != vir::VIR_REGISTER_NONE) {
+        if (res != vir::VIR_REGISTER_NONE && res != a[in->a].reg)
             a64_vir_fail(L, VIRBUILD_FAILURE(parameter_not_in_register));
         return;
     }
-    if (res == VIR_REGISTER_NONE)
+    if (res == vir::VIR_REGISTER_NONE)
         return;
     if (a64_vir_register_is_float(res)) {
-        a64_record_emit_memory(e, A64_OP_LDF, in->type == VIR_TYPE_F64 ? 3 : 2,
-                               0, a64_vir_vector_register(res), R_FP,
-                               16 + a[in->a].stack_offset);
+        a64_record_emit_memory(
+            e, A64_OP_LDF, in->type == vir::VIR_TYPE_F64 ? 3 : 2, 0,
+            a64_vir_vector_register(res), R_FP, 16 + a[in->a].stack_offset);
     } else {
         a64_record_emit_memory(e, A64_OP_LD, a64_size_log2(a[in->a].size), 0,
                                a64_vir_general_register(res), R_FP,

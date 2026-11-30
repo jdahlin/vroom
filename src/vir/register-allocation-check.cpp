@@ -26,10 +26,13 @@
 #include "vir/register-allocation.h"
 #include "common/span.h"
 
-struct vir_alloc_checker {
-    vir_function *function;
-    const vir_target_registers *registers;
-    const vir_alloc_out *out;
+namespace vir
+{
+
+struct AllocChecker {
+    vir::Function *function;
+    const vir::TargetRegisters *registers;
+    const vir::AllocOut *out;
     vbuffer *message;
     uint32_t location_count, error_count, *names;
     uint64_t written_count[2];
@@ -38,18 +41,18 @@ struct vir_alloc_checker {
 
 #define VIR_ALLOC_CHECK_SLOT_LOCATION(s) (256u + (s))
 
-static void vir_alloc_check_value_name(const vir_alloc_checker *c, char *o,
-                                       uint32_t v)
+static void alloc_check_value_name(const vir::AllocChecker *c, char *o,
+                                   uint32_t v)
 {
-    const vir_insn *in = &c->function->insns[v];
+    const vir::Insn *in = &c->function->insns[v];
 
     if (v < c->function->constant_count) {
-        if (in->op == VIR_OP_ICONST || in->op == VIR_OP_FCONST)
-            snprintf(o, 40, "%s 0x%llx", vir_opcode_table[in->op].name,
+        if (in->op == vir::VIR_OP_ICONST || in->op == vir::VIR_OP_FCONST)
+            snprintf(o, 40, "%s 0x%llx", vir::opcode_table[in->op].name,
                      static_cast<unsigned long long>(
                          static_cast<uint64_t>(in->c) << 32 | in->b));
         else
-            snprintf(o, 40, "%s(%u)", vir_opcode_table[in->op].name, in->a);
+            snprintf(o, 40, "%s(%u)", vir::opcode_table[in->op].name, in->a);
     } else if (c->names[v] != VIR_BLOCK_NONE) {
         snprintf(o, 40, "v%u", c->names[v]);
     } else {
@@ -57,17 +60,17 @@ static void vir_alloc_check_value_name(const vir_alloc_checker *c, char *o,
     }
 }
 
-static void vir_alloc_check_location_name(char *o, uint32_t l)
+static void alloc_check_location_name(char *o, uint32_t l)
 {
     if (l >= 256)
         snprintf(o, 16, "ss%u", l - 256);
     else
-        vir_alloc_register_name(o, l);
+        vir::alloc_register_name(o, l);
 }
 
 __attribute__((format(printf, 4, 5))) static void
-vir_alloc_check_failure_add(vir_alloc_checker *c, uint32_t b, uint32_t i,
-                            const char *fmt, ...)
+alloc_check_failure_add(vir::AllocChecker *c, uint32_t b, uint32_t i,
+                        const char *fmt, ...)
 {
     char t[300];
     va_list ap;
@@ -86,18 +89,17 @@ vir_alloc_check_failure_add(vir_alloc_checker *c, uint32_t b, uint32_t i,
         vbuffer_format_append(c->message, "alloc-check: b%u: %s\n", b, t);
 }
 
-static bool vir_alloc_check_register_is_valid(const vir_alloc_checker *c,
-                                              uint32_t r, bool scratch)
+static bool alloc_check_register_is_valid(const vir::AllocChecker *c,
+                                          uint32_t r, bool scratch)
 {
-    if (r == VIR_REGISTER_SCRATCH0 || r == VIR_REGISTER_SCRATCH1)
+    if (r == vir::VIR_REGISTER_SCRATCH0 || r == vir::VIR_REGISTER_SCRATCH1)
         return scratch;
     return r < 128 && (c->registers->alloc[VIR_REGISTER_CLASS(r)] >>
                            VIR_REGISTER_NUMBER(r) &
                        1);
 }
 
-static void vir_alloc_check_register_written_mark(vir_alloc_checker *c,
-                                                  uint32_t r)
+static void alloc_check_register_written_mark(vir::AllocChecker *c, uint32_t r)
 {
     if (r < 128)
         c->written_count[VIR_REGISTER_CLASS(r)] |= 1ull
@@ -105,10 +107,10 @@ static void vir_alloc_check_register_written_mark(vir_alloc_checker *c,
 }
 
 /* the location an operand of the edge or block-top logic means for value v in register byte r */
-static uint32_t vir_alloc_check_parameter_location(const vir_alloc_checker *c,
-                                                   uint32_t q, uint8_t r)
+static uint32_t alloc_check_parameter_location(const vir::AllocChecker *c,
+                                               uint32_t q, uint8_t r)
 {
-    if (r != VIR_REGISTER_NONE)
+    if (r != vir::VIR_REGISTER_NONE)
         return r;
     return c->out->slot[q] == VIR_BLOCK_NONE
                ? VIR_BLOCK_NONE
@@ -116,24 +118,24 @@ static uint32_t vir_alloc_check_parameter_location(const vir_alloc_checker *c,
 }
 
 /* register r given value v: a `wide` register holds values of 64 bytes only */
-static void vir_alloc_check_register_width(vir_alloc_checker *c, uint32_t b,
-                                           uint32_t i, uint32_t r, uint32_t v)
+static void alloc_check_register_width(vir::AllocChecker *c, uint32_t b,
+                                       uint32_t i, uint32_t r, uint32_t v)
 {
     char t[40], name[16];
 
     if (r >= 128 || !v ||
         !(c->registers->wide[VIR_REGISTER_CLASS(r)] >> VIR_REGISTER_NUMBER(r) &
           1) ||
-        vir_type_size(c->function->insns[v].type) == 64)
+        vir::type_size(c->function->insns[v].type) == 64)
         return;
-    vir_alloc_register_name(name, r);
-    vir_alloc_check_value_name(c, t, v);
-    vir_alloc_check_failure_add(
+    vir::alloc_register_name(name, r);
+    vir::alloc_check_value_name(c, t, v);
+    vir::alloc_check_failure_add(
         c, b, i, "%s takes %s, which is not a value of 64 bytes", name, t);
 }
 
-static bool vir_alloc_check_move_apply(vir_alloc_checker *c, uint32_t *st,
-                                       const vir_edge_move *m, uint32_t b)
+static bool alloc_check_move_apply(vir::AllocChecker *c, uint32_t *st,
+                                   const vir::EdgeMove *m, uint32_t b)
 {
     uint32_t d = m->dst, s = m->src;
     char t[40];
@@ -145,52 +147,51 @@ static bool vir_alloc_check_move_apply(vir_alloc_checker *c, uint32_t *st,
             ? VIR_ALLOC_CHECK_SLOT_LOCATION(s & ~VIR_LOCATION_SLOT)
             : s;
     if (d >= c->location_count ||
-        (m->kind != VIR_EDIT_REMATERIALIZE && s >= c->location_count) ||
-        (d < 256 && !vir_alloc_check_register_is_valid(c, d, true))) {
-        vir_alloc_check_failure_add(c, b, 0, "edge move with a bad location");
+        (m->kind != vir::VIR_EDIT_REMATERIALIZE && s >= c->location_count) ||
+        (d < 256 && !vir::alloc_check_register_is_valid(c, d, true))) {
+        vir::alloc_check_failure_add(c, b, 0, "edge move with a bad location");
         return false;
     }
-    vir_alloc_check_register_written_mark(c, d);
+    vir::alloc_check_register_written_mark(c, d);
     switch (m->kind) {
-    case VIR_EDIT_MOVE:
+    case vir::VIR_EDIT_MOVE:
         st[d] = st[s];
-        vir_alloc_check_register_width(c, b, 0, d, st[d]);
+        vir::alloc_check_register_width(c, b, 0, d, st[d]);
         break;
-    case VIR_EDIT_REMATERIALIZE:
+    case vir::VIR_EDIT_REMATERIALIZE:
         if (m->value >= c->function->constant_count || !m->value) {
-            vir_alloc_check_value_name(c, t, m->value);
-            vir_alloc_check_failure_add(
+            vir::alloc_check_value_name(c, t, m->value);
+            vir::alloc_check_failure_add(
                 c, b, 0, "edge rematerializes %s, not a constant", t);
         }
         st[d] = m->value;
-        vir_alloc_check_register_width(c, b, 0, d, st[d]);
+        vir::alloc_check_register_width(c, b, 0, d, st[d]);
         break;
-    case VIR_EDIT_EXCHANGE: {
+    case vir::VIR_EDIT_EXCHANGE: {
         uint32_t x = st[d];
 
-        vir_alloc_check_register_written_mark(c, s);
+        vir::alloc_check_register_written_mark(c, s);
         st[d] = st[s];
         st[s] = x;
-        vir_alloc_check_register_width(c, b, 0, d, st[d]);
-        vir_alloc_check_register_width(c, b, 0, s, st[s]);
+        vir::alloc_check_register_width(c, b, 0, d, st[d]);
+        vir::alloc_check_register_width(c, b, 0, s, st[s]);
         break;
     }
     default:
-        vir_alloc_check_failure_add(c, b, 0, "edge move of kind %u", m->kind);
+        vir::alloc_check_failure_add(c, b, 0, "edge move of kind %u", m->kind);
         return false;
     }
     return true;
 }
 
 /* one block from its entry state (in st, changed); calls meet for each edge */
-static void vir_alloc_check_block(vir_alloc_checker *c, uint32_t b,
-                                  uint32_t *st, uint32_t *tmp, uint32_t **ent,
-                                  bool *seen, uint32_t *wl, uint32_t *nwl,
-                                  bool *inwl)
+static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
+                              uint32_t *tmp, uint32_t **ent, bool *seen,
+                              uint32_t *wl, uint32_t *nwl, bool *inwl)
 {
-    vir_function *f = c->function;
-    const vir_alloc_out *o = c->out;
-    const vir_block *k = &f->blocks[b];
+    vir::Function *f = c->function;
+    const vir::AllocOut *o = c->out;
+    const vir::Block *k = &f->blocks[b];
     uint32_t pos = o->block_offsets[b],
              e = o->block_offsets[f->block_count + 1 + b],
              eend = o->block_offsets[f->block_count + 2 + b];
@@ -201,33 +202,33 @@ static void vir_alloc_check_block(vir_alloc_checker *c, uint32_t b,
         uint32_t q = k->first + j;
         uint8_t r = o->operand_registers[pos++];
 
-        vir_alloc_check_register_width(c, b, 0, r, q);
-        if (r != VIR_REGISTER_NONE && o->slot[q] != VIR_BLOCK_NONE &&
+        vir::alloc_check_register_width(c, b, 0, r, q);
+        if (r != vir::VIR_REGISTER_NONE && o->slot[q] != VIR_BLOCK_NONE &&
             o->spill_defined[q])
             st[VIR_ALLOC_CHECK_SLOT_LOCATION(o->slot[q])] =
                 st[r] == q ? q : 0; /* the store at the top */
     }
     for (uint32_t i = k->first + k->parameter_count;
          i < k->first + k->insn_count; i++) {
-        vir_insn in = f->insns[i];
-        vir_register_constraint fx;
-        vir_operand_iterator it;
+        vir::Insn in = f->insns[i];
+        vir::RegisterConstraint fx;
+        vir::OperandIterator it;
         uint32_t *p, n = 0;
         bool swapped = false;
         uint8_t rr[512];
 
         for (; e < eend && o->edit[e].pos == i; e++) {
-            const vir_edit *d = &o->edit[e];
+            const vir::Edit *d = &o->edit[e];
 
-            if (d->kind == VIR_EDIT_STORE) {
+            if (d->kind == vir::VIR_EDIT_STORE) {
                 if (d->value >= f->insn_count ||
                     o->slot[d->value] == VIR_BLOCK_NONE) {
-                    vir_alloc_check_value_name(c, t1, d->value);
-                    vir_alloc_check_failure_add(
+                    vir::alloc_check_value_name(c, t1, d->value);
+                    vir::alloc_check_failure_add(
                         c, b, i, "store of %s, which has no slot", t1);
-                } else if (!vir_alloc_check_register_is_valid(c, d->src,
-                                                              false)) {
-                    vir_alloc_check_failure_add(
+                } else if (!vir::alloc_check_register_is_valid(c, d->src,
+                                                               false)) {
+                    vir::alloc_check_failure_add(
                         c, b, i, "store from register byte %u", d->src);
                 } else {
                     /* on a path where v is not defined (15.5: liveness over loop ranges
@@ -238,110 +239,110 @@ static void vir_alloc_check_block(vir_alloc_checker *c, uint32_t b,
                 }
                 continue;
             }
-            if (d->kind != VIR_EDIT_SWAP &&
-                !vir_alloc_check_register_is_valid(c, d->dst, false)) {
-                vir_alloc_check_failure_add(
+            if (d->kind != vir::VIR_EDIT_SWAP &&
+                !vir::alloc_check_register_is_valid(c, d->dst, false)) {
+                vir::alloc_check_failure_add(
                     c, b, i, "edit writes register byte %u", d->dst);
                 continue;
             }
             switch (d->kind) {
-            case VIR_EDIT_RELOAD:
+            case vir::VIR_EDIT_RELOAD:
                 if (d->value >= f->insn_count ||
                     o->slot[d->value] == VIR_BLOCK_NONE) {
-                    vir_alloc_check_value_name(c, t1, d->value);
-                    vir_alloc_check_failure_add(
+                    vir::alloc_check_value_name(c, t1, d->value);
+                    vir::alloc_check_failure_add(
                         c, b, i, "reload of %s, which has no slot", t1);
                     st[d->dst] = 0;
                 } else {
                     st[d->dst] =
                         st[VIR_ALLOC_CHECK_SLOT_LOCATION(o->slot[d->value])];
                 }
-                vir_alloc_check_register_written_mark(c, d->dst);
-                vir_alloc_check_register_width(c, b, i, d->dst, st[d->dst]);
+                vir::alloc_check_register_written_mark(c, d->dst);
+                vir::alloc_check_register_width(c, b, i, d->dst, st[d->dst]);
                 break;
-            case VIR_EDIT_REMATERIALIZE:
+            case vir::VIR_EDIT_REMATERIALIZE:
                 if (!d->value || d->value >= f->constant_count)
-                    vir_alloc_check_failure_add(
+                    vir::alloc_check_failure_add(
                         c, b, i, "rematerializes a non-constant");
                 st[d->dst] = d->value;
-                vir_alloc_check_register_written_mark(c, d->dst);
-                vir_alloc_check_register_width(c, b, i, d->dst, st[d->dst]);
+                vir::alloc_check_register_written_mark(c, d->dst);
+                vir::alloc_check_register_width(c, b, i, d->dst, st[d->dst]);
                 break;
-            case VIR_EDIT_MOVE:
-                if (!vir_alloc_check_register_is_valid(c, d->src, false))
-                    vir_alloc_check_failure_add(
+            case vir::VIR_EDIT_MOVE:
+                if (!vir::alloc_check_register_is_valid(c, d->src, false))
+                    vir::alloc_check_failure_add(
                         c, b, i, "move from register byte %u", d->src);
                 else
                     st[d->dst] = st[d->src];
-                vir_alloc_check_register_written_mark(c, d->dst);
-                vir_alloc_check_register_width(c, b, i, d->dst, st[d->dst]);
+                vir::alloc_check_register_written_mark(c, d->dst);
+                vir::alloc_check_register_width(c, b, i, d->dst, st[d->dst]);
                 break;
-            case VIR_EDIT_SWAP:
+            case vir::VIR_EDIT_SWAP:
                 swapped = true;
                 break;
             default:
-                vir_alloc_check_failure_add(c, b, i, "edit of kind %u",
-                                            d->kind);
+                vir::alloc_check_failure_add(c, b, i, "edit of kind %u",
+                                             d->kind);
             }
         }
-        vir_fix_clear(&fx);
+        vir::fix_clear(&fx);
         if (!c->registers->operand_fixes || c->registers->operand_fixes[in.op])
             c->registers->fixed(f, i, &fx, c->registers->context);
-        vir_operand_iterator_init(&it, f, &in, false);
-        while ((p = vir_operand_iterator_next(&it)) && n < 512) {
-            if (f->insns[*p].type == VIR_TYPE_MULTI)
+        vir::operand_iterator_init(&it, f, &in, false);
+        while ((p = vir::operand_iterator_next(&it)) && n < 512) {
+            if (f->insns[*p].type == vir::VIR_TYPE_MULTI)
                 continue; /* a call's results are read by its projs, from registers */
             ops[n] = *p;
             rr[n] = o->operand_registers[pos++];
             n++;
         }
-        if (in.op != VIR_OP_BR)
+        if (in.op != vir::VIR_OP_BR)
             for (uint32_t j = 0; j < n; j++) {
                 uint32_t v = ops[j], r = rr[j];
-                bool fixd =
-                    j < fx.operand_count && fx.operands[j] != VIR_REGISTER_NONE;
+                bool fixd = j < fx.operand_count &&
+                            fx.operands[j] != vir::VIR_REGISTER_NONE;
                 bool mem = (j < 32 && (fx.mem >> j & 1)) ||
                            (j >= fx.operand_count &&
-                            (fx.flags & VIR_CONSTRAINT_FLAG_REST_MEMORY));
+                            (fx.flags & vir::VIR_CONSTRAINT_FLAG_REST_MEMORY));
 
-                vir_alloc_check_value_name(c, t1, v);
-                if (r == VIR_REGISTER_NONE) {
+                vir::alloc_check_value_name(c, t1, v);
+                if (r == vir::VIR_REGISTER_NONE) {
                     if (!mem)
-                        vir_alloc_check_failure_add(
+                        vir::alloc_check_failure_add(
                             c, b, i, "operand %u (%s) has no register", j, t1);
                     else if (v >= f->constant_count &&
                              (o->slot[v] == VIR_BLOCK_NONE ||
                               st[VIR_ALLOC_CHECK_SLOT_LOCATION(o->slot[v])] !=
                                   v))
-                        vir_alloc_check_failure_add(
+                        vir::alloc_check_failure_add(
                             c, b, i, "memory operand %u: %s is not in its slot",
                             j, t1);
                     continue;
                 }
-                if (!vir_alloc_check_register_is_valid(c, r, false)) {
-                    vir_alloc_check_failure_add(
+                if (!vir::alloc_check_register_is_valid(c, r, false)) {
+                    vir::alloc_check_failure_add(
                         c, b, i, "operand %u in register byte %u", j, r);
                     continue;
                 }
                 if (st[r] != v) {
-                    vir_alloc_register_name(t3, r);
+                    vir::alloc_register_name(t3, r);
                     if (st[r])
-                        vir_alloc_check_value_name(c, t2, st[r]);
+                        vir::alloc_check_value_name(c, t2, st[r]);
                     else
                         strcpy(t2, "nothing");
-                    vir_alloc_check_failure_add(
+                    vir::alloc_check_failure_add(
                         c, b, i, "operand %u: %s holds %s, not %s", j, t3, t2,
                         t1);
                 }
                 if (fixd && r != fx.operands[j]) {
-                    vir_alloc_register_name(t3, fx.operands[j]);
-                    vir_alloc_check_failure_add(
+                    vir::alloc_register_name(t3, fx.operands[j]);
+                    vir::alloc_check_failure_add(
                         c, b, i, "operand %u must be in %s", j, t3);
                 }
                 if (!fixd && (fx.edge_clobbered[VIR_REGISTER_CLASS(r)] >>
                                   VIR_REGISTER_NUMBER(r) &
                               1))
-                    vir_alloc_check_failure_add(
+                    vir::alloc_check_failure_add(
                         c, b, i, "operand %u is in an early-clobbered register",
                         j);
             }
@@ -353,86 +354,88 @@ static void vir_alloc_check_block(vir_alloc_checker *c, uint32_t b,
 
                 m &= m - 1;
                 st[r] = 0;
-                vir_alloc_check_register_written_mark(c, r);
+                vir::alloc_check_register_written_mark(c, r);
             }
         }
-        if (in.type != VIR_TYPE_VOID && in.type != VIR_TYPE_MULTI) {
+        if (in.type != vir::VIR_TYPE_VOID && in.type != vir::VIR_TYPE_MULTI) {
             uint8_t r = o->operand_registers[pos++];
 
-            if (fx.result != VIR_REGISTER_NONE && r != VIR_REGISTER_NONE &&
-                r != fx.result) {
-                vir_alloc_register_name(t3, fx.result);
-                vir_alloc_check_failure_add(c, b, i, "result must be in %s",
-                                            t3);
+            if (fx.result != vir::VIR_REGISTER_NONE &&
+                r != vir::VIR_REGISTER_NONE && r != fx.result) {
+                vir::alloc_register_name(t3, fx.result);
+                vir::alloc_check_failure_add(c, b, i, "result must be in %s",
+                                             t3);
             }
-            if (r != VIR_REGISTER_NONE) {
-                if (!vir_alloc_check_register_is_valid(c, r, false) ||
-                    VIR_REGISTER_CLASS(r) != vir_register_class(in.type)) {
-                    vir_alloc_check_failure_add(
+            if (r != vir::VIR_REGISTER_NONE) {
+                if (!vir::alloc_check_register_is_valid(c, r, false) ||
+                    VIR_REGISTER_CLASS(r) != vir::register_class(in.type)) {
+                    vir::alloc_check_failure_add(
                         c, b, i, "result in register byte %u", r);
                 } else {
-                    if ((fx.flags & VIR_CONSTRAINT_FLAG_TIED) && n >= 1) {
+                    if ((fx.flags & vir::VIR_CONSTRAINT_FLAG_TIED) && n >= 1) {
                         uint32_t first = swapped && n >= 2 ? 1 : 0;
 
                         if (r != rr[first])
                             for (uint32_t j = 0; j < n; j++)
                                 if (j != first && rr[j] == r)
-                                    vir_alloc_check_failure_add(
+                                    vir::alloc_check_failure_add(
                                         c, b, i,
                                         "two-address result in operand %u's "
                                         "register",
                                         j);
                     }
                     st[r] = i;
-                    vir_alloc_check_register_written_mark(c, r);
-                    vir_alloc_check_register_width(c, b, i, r, i);
+                    vir::alloc_check_register_written_mark(c, r);
+                    vir::alloc_check_register_width(c, b, i, r, i);
                 }
             }
             if (o->slot[i] != VIR_BLOCK_NONE && o->spill_defined[i]) {
-                if (r == VIR_REGISTER_NONE)
-                    vir_alloc_check_failure_add(
+                if (r == vir::VIR_REGISTER_NONE)
+                    vir::alloc_check_failure_add(
                         c, b, i,
                         "a value with a slot is defined without a register");
                 st[VIR_ALLOC_CHECK_SLOT_LOCATION(o->slot[i])] =
-                    r == VIR_REGISTER_NONE ? 0 : i;
+                    r == vir::VIR_REGISTER_NONE ? 0 : i;
             }
         }
         if (swapped &&
-            !((fx.flags & VIR_CONSTRAINT_FLAG_COMMUTATIVE) && n >= 2))
-            vir_alloc_check_failure_add(
+            !((fx.flags & vir::VIR_CONSTRAINT_FLAG_COMMUTATIVE) && n >= 2))
+            vir::alloc_check_failure_add(
                 c, b, i, "operands swapped on a non-commutative instruction");
         if (i + 1 == k->first + k->insn_count) { /* the terminator: the edges */
-            vir_operand_iterator bi;
+            vir::OperandIterator bi;
             uint32_t kk = 0;
 
-            vir_operand_iterator_init(&bi, f, &in, true);
-            while ((p = vir_operand_iterator_next(&bi))) {
+            vir::operand_iterator_init(&bi, f, &in, true);
+            while ((p = vir::operand_iterator_next(&bi))) {
                 uint32_t to = *p, ei = o->edge_indices[o->slot_offsets[b] + kk];
-                const vir_block *tk = &f->blocks[to];
+                const vir::Block *tk = &f->blocks[to];
 
                 memcpy(tmp, st, static_cast<size_t>(c->location_count) * 4);
                 if (ei != VIR_BLOCK_NONE)
                     for (uint32_t m = 0; m < o->edge[ei].count; m++)
-                        vir_alloc_check_move_apply(
+                        vir::alloc_check_move_apply(
                             c, tmp, &o->move[o->edge[ei].first + m], b);
                 for (uint32_t j = 0; j < tk->parameter_count; j++) {
                     uint32_t
                         q = tk->first + j,
-                        l = vir_alloc_check_parameter_location(
+                        l = vir::alloc_check_parameter_location(
                             c, q,
                             o->operand_registers[o->block_offsets[to] + j]);
-                    uint32_t a = in.op == VIR_OP_BR ? f->extra[in.c + j] : 0;
+                    uint32_t a =
+                        in.op == vir::VIR_OP_BR ? f->extra[in.c + j] : 0;
 
                     if (l == VIR_BLOCK_NONE)
                         continue; /* unused parameter: nowhere */
                     if (tmp[l] != a) {
-                        vir_alloc_check_value_name(c, t1, q);
-                        vir_alloc_check_value_name(c, t2, a);
-                        vir_alloc_check_location_name(t3, l);
-                        vir_alloc_check_failure_add(c, b, 0,
-                                                    "edge to b%u: %s (%s) does "
-                                                    "not hold the argument %s",
-                                                    to, t1, t3, t2);
+                        vir::alloc_check_value_name(c, t1, q);
+                        vir::alloc_check_value_name(c, t2, a);
+                        vir::alloc_check_location_name(t3, l);
+                        vir::alloc_check_failure_add(
+                            c, b, 0,
+                            "edge to b%u: %s (%s) does "
+                            "not hold the argument %s",
+                            to, t1, t3, t2);
                     }
                     tmp[l] = q;
                 }
@@ -469,10 +472,10 @@ static void vir_alloc_check_block(vir_alloc_checker *c, uint32_t b,
     }
 }
 
-uint32_t vir_alloc_check(vir_function *f, const vir_target_registers *rg,
-                         const vir_alloc_out *o, vbuffer *msg)
+uint32_t alloc_check(vir::Function *f, const vir::TargetRegisters *rg,
+                     const vir::AllocOut *o, vbuffer *msg)
 {
-    vir_alloc_checker c = {f, rg,      o,      msg,  256 + o->spill_count,
+    vir::AllocChecker c = {f, rg,      o,      msg,  256 + o->spill_count,
                            0, nullptr, {0, 0}, false};
     uint32_t nb = f->block_count, *wl, nwl = 0, *st, *tmp, **ent, n = 0;
     bool *seen, *inwl;
@@ -493,7 +496,7 @@ uint32_t vir_alloc_check(vir_function *f, const vir_target_registers *rg,
     for (uint32_t b = 0; b < nb; b++) {
         for (uint32_t i = f->blocks[b].first;
              i < f->blocks[b].first + f->blocks[b].insn_count; i++)
-            if (f->insns[i].type != VIR_TYPE_VOID)
+            if (f->insns[i].type != vir::VIR_TYPE_VOID)
                 c.names[i] = n++;
         ent[b] = static_cast<uint32_t *>(calloc(c.location_count, 4));
         if (!ent[b])
@@ -506,23 +509,23 @@ uint32_t vir_alloc_check(vir_function *f, const vir_target_registers *rg,
 
         inwl[b] = false;
         memcpy(st, ent[b], static_cast<size_t>(c.location_count) * 4);
-        vir_alloc_check_block(&c, b, st, tmp, ent, seen, wl, &nwl, inwl);
+        vir::alloc_check_block(&c, b, st, tmp, ent, seen, wl, &nwl, inwl);
     }
     c.in_worklist = true;
     c.written_count[0] = c.written_count[1] = 0;
     for (uint32_t b = 0; b < nb; b++) {
         if (!seen[b]) {
-            vir_alloc_check_failure_add(&c, b, 0, "not reached");
+            vir::alloc_check_failure_add(&c, b, 0, "not reached");
             continue;
         }
         memcpy(st, ent[b], static_cast<size_t>(c.location_count) * 4);
-        vir_alloc_check_block(&c, b, st, tmp, ent, seen, wl, &nwl, inwl);
+        vir::alloc_check_block(&c, b, st, tmp, ent, seen, wl, &nwl, inwl);
     }
     for (int cl = 0; cl < 2; cl++) {
         uint64_t m = c.written_count[cl] & rg->callee[cl] & ~o->callee[cl];
 
         if (m)
-            vir_alloc_check_failure_add(
+            vir::alloc_check_failure_add(
                 &c, 0, 0, "callee-saved %s%d written but not in the used set",
                 cl ? "f" : "r", __builtin_ctzll(m));
     }
@@ -540,3 +543,5 @@ uint32_t vir_alloc_check(vir_function *f, const vir_target_registers *rg,
     free(c.names);
     return c.error_count;
 }
+
+} // namespace vir

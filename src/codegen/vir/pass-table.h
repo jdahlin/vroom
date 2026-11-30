@@ -56,7 +56,7 @@ struct virbuild_pass {
     uint8_t
         keeps; /* PIR_*: the facts still valid after it; the others are cleared */
     uint8_t flags; /* PASS_* */
-    const vir_pass_info *
+    const vir::PassInfo *
         vir; /* a VIR pass's row (needs VIRBUILD_PASS_FLAG_ON_VIR): its registry entry (vir/pass.h), run by
 				   virbuild_pass_vir_run; run is NULL then, and the names agree */
 };

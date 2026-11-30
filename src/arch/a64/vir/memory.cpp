@@ -9,17 +9,17 @@ VPRIV codegen_lvalue a64_vir_address_get(a64_vir_context *L, uint32_t w, int t)
     codegen_lvalue l = {0};
     uint32_t v = L->operand_values[0];
 
-    if (L->operand_registers[0] == VIR_REGISTER_NONE &&
+    if (L->operand_registers[0] == vir::VIR_REGISTER_NONE &&
         a64_vir_value_is_constant(L->function, v) &&
-        L->function->insns[v].op == VIR_OP_SLOTADDR) {
+        L->function->insns[v].op == vir::VIR_OP_SLOTADDR) {
         l.kind = CODEGEN_LVALUE_FRAME;
         l.offset = L->slot_offsets[L->function->insns[v].a] +
                    a64_vir_constant_bits(&L->function->insns[v]);
         return l;
     }
-    if (L->operand_registers[0] == VIR_REGISTER_NONE &&
+    if (L->operand_registers[0] == vir::VIR_REGISTER_NONE &&
         a64_vir_value_is_constant(L->function, v) &&
-        L->function->insns[v].op == VIR_OP_SYMADDR) {
+        L->function->insns[v].op == vir::VIR_OP_SYMADDR) {
         l.kind = CODEGEN_LVALUE_SYMBOL;
         l.reference = L->function->insns[v].a;
         l.offset = a64_vir_constant_bits(&L->function->insns[v]);
@@ -69,20 +69,22 @@ static bool a64_vir_float_memory_access(a64_vir_context *L, bool load, bool d,
 }
 
 VPRIV void a64_vir_load_lower(a64_vir_context *L, uint32_t i,
-                              const vir_insn *in, uint8_t res)
+                              const vir::Insn *in, uint8_t res)
 {
     codegen_context *e = L->context;
     int w = VIR_INSN_FLAG_WIDTH_LOG2(in->flags),
-        fl = in->type == VIR_TYPE_F32 || in->type == VIR_TYPE_F64;
-    int ext = fl || w == 3 || !(in->flags & VIR_INSN_FLAG_MS) ? 0
-              : in->type == VIR_TYPE_I32 || L->low32[i]       ? (w == 2 ? 0 : 2)
-                                                              : 1;
-    int rd =
-        fl || res == VIR_REGISTER_NONE ? R_X16 : a64_vir_general_register(res);
+        fl = in->type == vir::VIR_TYPE_F32 || in->type == vir::VIR_TYPE_F64;
+    int ext = fl || w == 3 || !(in->flags & vir::VIR_INSN_FLAG_MS) ? 0
+              : in->type == vir::VIR_TYPE_I32 || L->low32[i] ? (w == 2 ? 0 : 2)
+                                                             : 1;
+    int rd = fl || res == vir::VIR_REGISTER_NONE
+                 ? R_X16
+                 : a64_vir_general_register(res);
     codegen_lvalue l;
 
     if (L->index_value && L->index_value == L->operand_values[0] && fl &&
-        res != VIR_REGISTER_NONE && !(in->flags & VIR_INSN_FLAG_VOL)) {
+        res != vir::VIR_REGISTER_NONE &&
+        !(in->flags & vir::VIR_INSN_FLAG_VOL)) {
         a64_record_emit_word(
             e, 0xbc600800u | static_cast<unsigned>(w == 3) << 30 |
                    static_cast<unsigned>(L->index_register) << 16 |
@@ -104,21 +106,22 @@ VPRIV void a64_vir_load_lower(a64_vir_context *L, uint32_t i,
         x->rm = static_cast<uint8_t>(L->index_register),
         x->ra = L->index_extension, x->shift = L->index_shift;
         L->index_value = 0;
-        if (fl && res != VIR_REGISTER_NONE)
+        if (fl && res != vir::VIR_REGISTER_NONE)
             a64_record_emit_word(e, a64_word_fmov_to_vector(
-                                        in->type == VIR_TYPE_F64,
+                                        in->type == vir::VIR_TYPE_F64,
                                         a64_vir_vector_register(res), R_X16));
         return;
     }
     l = a64_vir_address_get(L, in->flags, R_X16);
-    if (fl && res != VIR_REGISTER_NONE && !(in->flags & VIR_INSN_FLAG_VOL) &&
+    if (fl && res != vir::VIR_REGISTER_NONE &&
+        !(in->flags & vir::VIR_INSN_FLAG_VOL) &&
         l.kind == CODEGEN_LVALUE_REGISTER &&
         a64_vir_float_memory_access(L, true, w == 3,
                                     a64_vir_vector_register(res),
                                     l.register_number, l.offset))
         return; /* (straight into the v register) */
     e->volatile_untag_depth +=
-        (in->flags & VIR_INSN_FLAG_VOL) !=
+        (in->flags & vir::VIR_INSN_FLAG_VOL) !=
         0; /* (a volatile slot is no slot to the record clean-up) */
     if (l.kind == CODEGEN_LVALUE_SYMBOL && ext != 2) {
         a64_lvalue_load(e, rd, &l, 1 << w, ext);
@@ -129,11 +132,11 @@ VPRIV void a64_vir_load_lower(a64_vir_context *L, uint32_t i,
         fl) { /* straight into the FP register (a result nobody reads: v31, never allocated) */
         a64_record_emit_memory(
             e, A64_OP_LDF, w, 0,
-            res == VIR_REGISTER_NONE ? 31 : a64_vir_vector_register(res),
+            res == vir::VIR_REGISTER_NONE ? 31 : a64_vir_vector_register(res),
             l.kind == CODEGEN_LVALUE_FRAME ? A64_REGISTER_FRAME
                                            : l.register_number,
             l.offset);
-        e->volatile_untag_depth -= (in->flags & VIR_INSN_FLAG_VOL) != 0;
+        e->volatile_untag_depth -= (in->flags & vir::VIR_INSN_FLAG_VOL) != 0;
         return;
     } else {
         a64_record_emit_memory(e, A64_OP_LD, w, ext, rd,
@@ -141,20 +144,20 @@ VPRIV void a64_vir_load_lower(a64_vir_context *L, uint32_t i,
                                    ? A64_REGISTER_FRAME
                                    : l.register_number,
                                l.offset);
-        if ((in->flags & VIR_INSN_FLAG_VOL) && l.kind != CODEGEN_LVALUE_FRAME &&
-            e->is_reachable &&
+        if ((in->flags & vir::VIR_INSN_FLAG_VOL) &&
+            l.kind != CODEGEN_LVALUE_FRAME && e->is_reachable &&
             e->records[e->record_count - 1].opcode == A64_OP_LD)
             e->records[e->record_count - 1].ra =
                 A64_LOAD_VOLATILE; /* (not merged with its neighbours: opt.c's fold) */
     }
-    e->volatile_untag_depth -= (in->flags & VIR_INSN_FLAG_VOL) != 0;
-    if (fl && res != VIR_REGISTER_NONE)
+    e->volatile_untag_depth -= (in->flags & vir::VIR_INSN_FLAG_VOL) != 0;
+    if (fl && res != vir::VIR_REGISTER_NONE)
         a64_record_emit_word(
-            e, a64_word_fmov_to_vector(in->type == VIR_TYPE_F64,
+            e, a64_word_fmov_to_vector(in->type == vir::VIR_TYPE_F64,
                                        a64_vir_vector_register(res), R_X16));
 }
 
-VPRIV void a64_vir_store_lower(a64_vir_context *L, const vir_insn *in)
+VPRIV void a64_vir_store_lower(a64_vir_context *L, const vir::Insn *in)
 {
     codegen_context *e = L->context;
     int w = VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
@@ -169,9 +172,10 @@ VPRIV void a64_vir_store_lower(a64_vir_context *L, const vir_insn *in)
                   l.register_number == R_X16); /* the address needs x16 */
     int rs;
 
-    if (L->operand_registers[1] != VIR_REGISTER_NONE &&
+    if (L->operand_registers[1] != vir::VIR_REGISTER_NONE &&
         a64_vir_register_is_float(L->operand_registers[1]) &&
-        !(in->flags & VIR_INSN_FLAG_VOL)) { /* straight from the v register */
+        !(in->flags &
+          vir::VIR_INSN_FLAG_VOL)) { /* straight from the v register */
         if (xa) {
             a64_record_emit_word(
                 e, 0xbc200800u | static_cast<unsigned>(w == 3) << 30 |
@@ -192,24 +196,24 @@ VPRIV void a64_vir_store_lower(a64_vir_context *L, const vir_insn *in)
             return;
     }
     if (!xa && l.kind != CODEGEN_LVALUE_SYMBOL &&
-        L->operand_registers[1] != VIR_REGISTER_NONE &&
+        L->operand_registers[1] != vir::VIR_REGISTER_NONE &&
         a64_vir_register_is_float(
             L->operand_registers
                 [1])) { /* ... a frame slot, a volatile one, a far offset: the record */
-        e->volatile_untag_depth += (in->flags & VIR_INSN_FLAG_VOL) != 0;
+        e->volatile_untag_depth += (in->flags & vir::VIR_INSN_FLAG_VOL) != 0;
         a64_record_emit_memory(e, A64_OP_STF, w, 0,
                                a64_vir_vector_register(L->operand_registers[1]),
                                l.kind == CODEGEN_LVALUE_FRAME
                                    ? A64_REGISTER_FRAME
                                    : l.register_number,
                                l.offset);
-        e->volatile_untag_depth -= (in->flags & VIR_INSN_FLAG_VOL) != 0;
+        e->volatile_untag_depth -= (in->flags & vir::VIR_INSN_FLAG_VOL) != 0;
         return;
     }
-    if (L->operand_registers[1] == VIR_REGISTER_NONE &&
+    if (L->operand_registers[1] == vir::VIR_REGISTER_NONE &&
         a64_vir_value_is_zero(L->function, v))
         rs = ZR;
-    else if (L->operand_registers[1] != VIR_REGISTER_NONE &&
+    else if (L->operand_registers[1] != vir::VIR_REGISTER_NONE &&
              a64_vir_register_is_float(L->operand_registers[1])) {
         rs = base_t ? R_X17 : R_X16;
         a64_record_emit_word(
@@ -230,13 +234,13 @@ VPRIV void a64_vir_store_lower(a64_vir_context *L, const vir_insn *in)
     } else if (l.kind == CODEGEN_LVALUE_SYMBOL) {
         a64_lvalue_store(e, rs, &l, 0, 1 << w);
     } else {
-        e->volatile_untag_depth += (in->flags & VIR_INSN_FLAG_VOL) != 0;
+        e->volatile_untag_depth += (in->flags & vir::VIR_INSN_FLAG_VOL) != 0;
         a64_record_emit_memory(e, A64_OP_ST, w, 0, rs,
                                l.kind == CODEGEN_LVALUE_FRAME
                                    ? A64_REGISTER_FRAME
                                    : l.register_number,
                                l.offset);
-        e->volatile_untag_depth -= (in->flags & VIR_INSN_FLAG_VOL) != 0;
+        e->volatile_untag_depth -= (in->flags & vir::VIR_INSN_FLAG_VOL) != 0;
     }
 }
 
@@ -247,9 +251,9 @@ static int a64_vir_memory_block_address_get(a64_vir_context *L, uint32_t k,
     uint32_t v = L->operand_values[k];
 
     *off = 0;
-    if (L->operand_registers[k] == VIR_REGISTER_NONE &&
+    if (L->operand_registers[k] == vir::VIR_REGISTER_NONE &&
         a64_vir_value_is_constant(L->function, v) &&
-        L->function->insns[v].op == VIR_OP_SLOTADDR) {
+        L->function->insns[v].op == vir::VIR_OP_SLOTADDR) {
         *off = L->slot_offsets[L->function->insns[v].a] +
                a64_vir_constant_bits(&L->function->insns[v]);
         return A64_REGISTER_FRAME;
@@ -257,7 +261,7 @@ static int a64_vir_memory_block_address_get(a64_vir_context *L, uint32_t k,
     return a64_vir_operand_general_register(L, k, t);
 }
 
-VPRIV void a64_vir_memory_block_lower(a64_vir_context *L, const vir_insn *in)
+VPRIV void a64_vir_memory_block_lower(a64_vir_context *L, const vir::Insn *in)
 {
     codegen_context *e = L->context;
     uint64_t n = static_cast<uint64_t>(
@@ -266,16 +270,17 @@ VPRIV void a64_vir_memory_block_lower(a64_vir_context *L, const vir_insn *in)
     if (a64_vir_insn_is_big_memory(L->function, in)) {
         e->has_calls = true;
         a64_record_emit(e, A64_OP_BL)->reference = CODEGEN_FIXED_REFERENCE(
-            in->op == VIR_OP_MEMCPY ? CODEGEN_LIBRARY_MEMCPY
-                                    : CODEGEN_LIBRARY_MEMSET);
+            in->op == vir::VIR_OP_MEMCPY ? CODEGEN_LIBRARY_MEMCPY
+                                         : CODEGEN_LIBRARY_MEMSET);
         return;
     }
-    if (in->op == VIR_OP_MEMSET && !a64_vir_value_is_zero(L->function, in->b))
+    if (in->op == vir::VIR_OP_MEMSET &&
+        !a64_vir_value_is_zero(L->function, in->b))
         a64_vir_fail(L, VIRBUILD_FAILURE(memset_nonzero_byte));
     {
         int64_t doff, soff = 0;
         int d = a64_vir_memory_block_address_get(L, 0, R_X17, &doff),
-            s = in->op == VIR_OP_MEMCPY
+            s = in->op == vir::VIR_OP_MEMCPY
                     ? a64_vir_memory_block_address_get(L, 1, R_X16, &soff)
                     : ZR;
 
@@ -284,7 +289,7 @@ VPRIV void a64_vir_memory_block_lower(a64_vir_context *L, const vir_insn *in)
         for (uint64_t o = 0; o < n;) {
             uint64_t k = n - o >= 8 ? 8 : n - o >= 4 ? 4 : n - o >= 2 ? 2 : 1;
 
-            if (in->op == VIR_OP_MEMCPY) {
+            if (in->op == vir::VIR_OP_MEMCPY) {
                 a64_record_emit_memory(e, A64_OP_LD, a64_size_log2(k), 0, R_X16,
                                        s, soff + static_cast<int64_t>(o));
                 a64_record_emit_memory(e, A64_OP_ST, a64_size_log2(k), 0, R_X16,

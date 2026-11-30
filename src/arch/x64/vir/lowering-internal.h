@@ -14,8 +14,8 @@
 
 struct x64_vir_context {
     codegen_context *context;
-    vir_function *function;
-    vir_alloc_out *allocation;
+    vir::Function *function;
+    vir::AllocOut *allocation;
     int64_t *slot, *spill;
     int general_temporary;
     int64_t result_pointer_slot;
@@ -26,7 +26,7 @@ struct x64_vir_context {
     uint32_t carry_value, carry_record;
     bool carry_is_set; /* ... true when it carried (else when it did not) */
     uint8_t *uses;
-    const vir_loops *loops;
+    const vir::Loops *loops;
     uint32_t *order, *position, *rotations, *chase, block_current;
     bool map;
     unsigned probe, site;
@@ -83,29 +83,29 @@ x64_vir_fail(x64_vir_context *L, const char *why)
 #include "common/vector.h"
 VPRIV int x64_vir_register_number(uint8_t r);
 VPRIV int x64_vir_type_size(uint32_t t);
-VPRIV int64_t x64_vir_constant_bits(const vir_insn *i);
-VPRIV uint32_t x64_vir_param_word(const vir_function *f, const vir_insn *i);
-VPRIV uint32_t x64_vir_stack_object_size(const vir_function *f, uint32_t sig,
+VPRIV int64_t x64_vir_constant_bits(const vir::Insn *i);
+VPRIV uint32_t x64_vir_param_word(const vir::Function *f, const vir::Insn *i);
+VPRIV uint32_t x64_vir_stack_object_size(const vir::Function *f, uint32_t sig,
                                          uint32_t word);
-VPRIV uint8_t x64_vir_argument_register(const vir_function *f, uint32_t sig,
+VPRIV uint8_t x64_vir_argument_register(const vir::Function *f, uint32_t sig,
                                         uint32_t g, int *stack, bool ms);
-VPRIV bool x64_vir_value_immediate(const vir_function *f, uint32_t v,
+VPRIV bool x64_vir_value_immediate(const vir::Function *f, uint32_t v,
                                    int64_t *value);
 /* VIR bounds the whole frame below 1 GiB. Offsets inside the slot fit
  * disp32 after layout; arbitrary pointer arithmetic can exceed that. */
-static inline bool x64_vir_is_frame_operand(const vir_function *f,
+static inline bool x64_vir_is_frame_operand(const vir::Function *f,
                                             uint32_t value)
 {
-    const vir_insn *addr = &f->insns[value];
-    return addr->op == VIR_OP_SLOTADDR && !addr->c &&
+    const vir::Insn *addr = &f->insns[value];
+    return addr->op == vir::VIR_OP_SLOTADDR && !addr->c &&
            addr->b < f->slot[addr->a].size;
 }
 VPRIV codegen_lvalue x64_vir_memory_operand(x64_vir_context *L, uint32_t value,
                                             int reg);
-VPRIV bool x64_vir_memory_block_is_small(const vir_function *f,
-                                         const vir_insn *i);
-VPRIV void x64_vir_fixed_registers_get(const vir_function *f, uint32_t v,
-                                       vir_register_constraint *x, void *ctx);
+VPRIV bool x64_vir_memory_block_is_small(const vir::Function *f,
+                                         const vir::Insn *i);
+VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
+                                       vir::RegisterConstraint *x, void *ctx);
 VPRIV void x64_vir_text_append(x64_vir_context *L, const char *s);
 VPRIV void vx_mark(x64_vir_context *L, bool begin, unsigned bit, uint32_t b,
                    uint32_t pos, uint32_t v, uint32_t dst, uint32_t src,
@@ -123,24 +123,24 @@ VPRIV void x64_vir_constant_materialize(x64_vir_context *L, uint8_t dst,
                                         uint32_t v);
 VPRIV void x64_vir_slot_access(x64_vir_context *L, bool load, uint8_t reg,
                                uint32_t s);
-VPRIV void vx_edit(x64_vir_context *L, const vir_edit *x);
+VPRIV void vx_edit(x64_vir_context *L, const vir::Edit *x);
 VPRIV void x64_vir_edge_emit(x64_vir_context *L, uint32_t b, uint32_t k);
 VPRIV void vx_edge_moves(x64_vir_context *L, uint32_t g);
 VPRIV uint32_t x64_vir_edge_target(x64_vir_context *L, uint32_t b, uint32_t k,
                                    uint32_t target);
 VPRIV uint32_t x64_vir_block_next(const x64_vir_context *L);
 VPRIV void x64_vir_goto_emit(x64_vir_context *L, uint32_t b, uint32_t target);
-VPRIV bool x64_vir_value_is_supported(const vir_function *f, uint32_t v);
+VPRIV bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v);
 VPRIV void x64_vir_constant_compare_emit(x64_vir_context *L, int reg, int size,
                                          uint64_t value);
 VPRIV void x64_vir_switch_lower(x64_vir_context *L, uint32_t block,
-                                const vir_insn *in, int selector);
+                                const vir::Insn *in, int selector);
 VPRIV bool x64_vir_fold_edits_check(x64_vir_context *L, uint32_t b,
                                     uint32_t pos, int keep);
 VPRIV bool x64_vir_vector_load_fold(x64_vir_context *L, uint32_t b, uint32_t v,
                                     int base, int index);
 VPRIV bool x64_vir_memory_next_fold(x64_vir_context *L, uint32_t b, uint32_t v);
-VPRIV bool x64_vir_value_fits_unsigned(const vir_function *f, uint32_t v,
+VPRIV bool x64_vir_value_fits_unsigned(const vir::Function *f, uint32_t v,
                                        unsigned width);
 VPRIV bool x64_vir_memory_address_fold(x64_vir_context *L, uint32_t b,
                                        uint32_t v, int base, int index);
@@ -151,9 +151,10 @@ VPRIV unsigned x64_vir_big_endian_address_match(x64_vir_context *L, uint32_t b,
                                                 uint32_t v, uint32_t *end);
 VPRIV bool x64_vir_address_memory_fold(x64_vir_context *L, uint32_t b,
                                        uint32_t v);
-VPRIV bool x64_vir_value_upper_half_is_clear(const vir_function *f, uint32_t v);
+VPRIV bool x64_vir_value_upper_half_is_clear(const vir::Function *f,
+                                             uint32_t v);
 VPRIV bool x64_vir_value_is_sign_extended(x64_vir_context *L, uint32_t v);
-VPRIV void x64_vir_memory_block_lower(x64_vir_context *L, const vir_insn *i,
+VPRIV void x64_vir_memory_block_lower(x64_vir_context *L, const vir::Insn *i,
                                       int dst, int src);
 VPRIV uint8_t x64_vir_condition_lower(x64_vir_context *L, uint32_t b,
                                       uint32_t v, uint32_t value, int reg);
