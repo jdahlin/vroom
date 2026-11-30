@@ -5002,7 +5002,7 @@ constness semantic_analysis::evaluate_invocation(
             if (literal_type(parameters[i]) == constness::not_constant)
                 literal = false;
         if (!literal)
-            return CONST_NOT_CONSTANT;
+            return CONST_NOT_CONSTANT_RULE;
     }
     /* a defaulted constructor's default member initializers with a
        location builtin were folded at the wrong place */

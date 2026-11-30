@@ -699,7 +699,7 @@ expr/expr.prim.lambda.capture.7.cpp:9	pass
 expr/expr.prim.lambda.capture.8.cpp:8	pass
 expr/expr.prim.lambda.capture.8.cpp:9	pass
 expr/expr.prim.lambda.capture.9.cpp:0	pass
-expr/expr.prim.lambda.closure.2.cpp:11	refused
+expr/expr.prim.lambda.closure.2.cpp:11	pass
 expr/expr.prim.lambda.closure.2.cpp:5	pass
 expr/expr.prim.lambda.closure.7.cpp:11	pass
 expr/expr.prim.lambda.closure.7.cpp:7	pass
