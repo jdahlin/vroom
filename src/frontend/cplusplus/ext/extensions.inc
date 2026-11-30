@@ -213,3 +213,6 @@ EXTENSION(microsoft_operator_name_macros, microsoft,
           "MSVC: and, or, ... can be macro names")
 EXTENSION(microsoft_invalid_paste, microsoft,
           "MSVC: a ## that forms no token keeps both, with a warning")
+EXTENSION(microsoft_inaccessible_direct_base, microsoft,
+          "MSVC (-fms-compatibility): a conversion to a direct base that is also an inherited "
+          "one, ambiguous, reaches the direct base, with a warning")

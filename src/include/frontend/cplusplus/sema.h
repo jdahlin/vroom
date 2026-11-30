@@ -6205,6 +6205,8 @@ class semantic_analysis
     analysis_result to_base(token_index at, entity_index base,
                             expression_meaning &m, bool check_access = true,
                             bool ambiguity_error = false);
+    entity_index direct_base_by_microsoft_extension(entity_index from,
+                                                    entity_index to) const;
     /* the base-clause of class c ([class.derived]) */
     analysis_result base_clause(entity_index c, BaseClause n,
                                 standard_keyword key);

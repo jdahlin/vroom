@@ -1182,6 +1182,15 @@ analysis_result semantic_analysis::pointer_to_base(token_index at,
             current_declaration, "class.derived",
             "a pointer conversion to a class for which no base step is found");
     if (ambiguous)
+        if (entity_index step = direct_base_by_microsoft_extension(from, to)) {
+            /* the direct base subobject itself, one step */
+            m.type = type;
+            converted(m, conversion_kind::derived_to_base);
+            if (m.node)
+                semantics[m.node].set_entity_b(step);
+            return analysis_result::well_formed;
+        }
+    if (ambiguous)
         return ill_formed_at_token(
             at,
             "if B is an inaccessible or ambiguous base class of D, a "
@@ -1231,6 +1240,32 @@ analysis_result semantic_analysis::pointer_to_base(token_index at,
        class subobject of the derived class object.  The null pointer value
        is converted to the null pointer value of the destination type" */
     return pointer_along_path(at, from, to, type, false, true, m);
+}
+
+/* [ext:microsoft_inaccessible_direct_base] clang's -fms-compatibility
+   converts to a direct base that is ambiguous ("accessing inaccessible
+   direct base ... is a Microsoft extension", a warning): the direct base
+   subobject (a virtual base's entity of class from for a virtual one), 0
+   when there is none or no such extension */
+entity_index
+semantic_analysis::direct_base_by_microsoft_extension(entity_index from,
+                                                      entity_index to) const
+{
+    if (!tokens.files.behavior.microsoft_compatibility)
+        return 0;
+    const entity &x = entity_table[from];
+    for (uint32_t i = 0; i < x.details().base_count; i++) {
+        entity_index b = class_bases[x.details().first_base + i];
+        if (type_table[entity_table[b].type.unqualified()].entity != to)
+            continue;
+        /* (only the ambiguity is overlooked: a public base) */
+        if (entity_table[b].access)
+            return 0;
+        if (entity_table[b].virtual_base)
+            return virtual_base_of(from, to);
+        return b;
+    }
+    return 0;
 }
 
 /* [conv.ptr]/3: "If B is an inaccessible or ambiguous base class of D, a
