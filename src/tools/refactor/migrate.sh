@@ -26,7 +26,7 @@ step() {
 	echo "=== step $n: $1 $2"
 	case $1 in
 	patch) git am -q --3way "$here/patches/$2" ;;
-	tidy | rewrite) bench/refactor.py "$1" "$2" src "$H" $opts ${NOSYM:+--no-symbols} --title "$3" --reason "$4" ${5:+--enforce "$5"} ;;
+	tidy | rewrite) bench/refactor.py "$1" "$2" src "$H" $opts ${NOSYM:+--no-symbols} ${EXCLUDE:+--exclude "$EXCLUDE"} --title "$3" --reason "$4" ${5:+--enforce "$5"} ;;
 	script) bench/refactor.py script "$2" -j "${JOBS:-8}" --modes "${MODES:-c0,c2,x2}" --commit --title "$3" --reason "$4" ${5:+--enforce "$5"} ;;
 	namespace)
 		# the declarations of the tree as it is now, the module's map, then
@@ -69,6 +69,10 @@ step patch 04-environ-file-scope.patch
 step patch 05-tests-as-cxx.patch
 step patch 06-driver-forward-diag-sink.patch
 
+# not the C++ front end: written in C++ from the start, its absence is
+# optional<T> and checked_span (bench/cxx-nullptr.py), and a 0 there that
+# clang-tidy reads as a null pointer is an index type's (table_index)
+EXCLUDE='^(include/)?frontend/cplusplus/'
 step tidy modernize-use-nullptr \
 	"Use nullptr instead of NULL and 0 for null pointers" \
 	"NULL is an integer constant in C++: it converts to int and takes part in
@@ -77,6 +81,7 @@ meant.  nullptr has its own type and converts only to pointers
 (PLAN-cxx-style 2.3, Core Guidelines ES.47).  A token-for-token rewrite:
 the generated code cannot change, which vcc-same.py confirms." \
 	"modernize-use-nullptr"
+EXCLUDE=
 
 step rewrite redundant-typedef \
 	"Drop the C typedef from struct, union and enum definitions" \
