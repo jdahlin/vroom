@@ -259,7 +259,7 @@ static void lex_bytes_classify(const uint8_t *s, size_t from, size_t to,
 			 * and rematerialized ~60 instructions per block.
 			 */
             const uint8_t *tp = lex_structure_table, *gp = lex_group_table,
-                          *cp = lex_class_table;
+                          *cp = lex::class_table;
             uint8x16_t hv[4];
 
             __asm__("" : "+r"(tp), "+r"(gp), "+r"(cp));

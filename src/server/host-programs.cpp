@@ -69,10 +69,10 @@ static int host_link(const struct vccd::Request *r, int argc, char **argv)
 {
 #if defined(HOST_INTERPRETER) && defined(__aarch64__)
     /* vlink currently reads shared libraries only for x86-64 ELF. */
-    struct vccd_request link = *r;
+    struct vccd::Request link = *r;
     link.argc = argc;
     link.argv = argv;
-    return vccd_program_spawn(&link, "/usr/bin/ld");
+    return vccd::program_spawn(&link, "/usr/bin/ld");
 #else
     return vccd::linker_run_in_process(r, argc, argv);
 #endif
