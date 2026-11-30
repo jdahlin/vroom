@@ -116,7 +116,7 @@ class/class.conv.ctor.2.cpp:16	pass
 class/class.conv.ctor.2.cpp:17	pass
 class/class.conv.ctor.2.cpp:18	pass
 class/class.conv.ctor.2.cpp:19	pass
-class/class.conv.fct.1.cpp:6	refused
+class/class.conv.fct.1.cpp:6	pass
 class/class.conv.fct.2.cpp:20	pass
 class/class.conv.fct.2.cpp:21	pass
 class/class.conv.fct.2.cpp:22	pass
