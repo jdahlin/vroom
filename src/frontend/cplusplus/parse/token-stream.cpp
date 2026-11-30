@@ -17,6 +17,7 @@
  * preprocessor before a later token is read.
  */
 #include "parsed-units.h"
+#include "../preprocessor/header-units.h"
 #include "../cplusplus-internal.h"
 
 namespace cplusplus
@@ -26,13 +27,57 @@ token_stream::token_stream(preprocessor &pp) : pp(pp), files(pp.files)
 {
 }
 
+/* a header unit token's cached conversion appended; false if it has none
+   (header-units.h: converted) */
+bool token_stream::unit_converted(const header_unit *unit, uint32_t index,
+                                  const preprocessing_token &first)
+{
+    if (!unit->ready || index >= unit->converted_ok.size() ||
+        !unit->converted_ok[index])
+        return false;
+    token t = unit->converted[index];
+    t.preprocessing = first;
+    if (t.value_index)
+        t.value_index =
+            files.keep_value(unit->converted_values[t.value_index - 1]);
+    tokens.append(t);
+    return true;
+}
+
+/* a token of a unit being recorded, kept with it (only the translation
+   unit recording it can reach a unit that is not ready) */
+void token_stream::unit_keep_converted(header_unit *unit, uint32_t index,
+                                       const token &made)
+{
+    if (unit->ready)
+        return;
+    if (unit->converted_ok.size() <= index) {
+        size_t old = unit->converted_ok.size();
+        unit->converted_ok.resize(index + 1);
+        memset(unit->converted_ok.data() + old, 0, index + 1 - old);
+        unit->converted.resize(index + 1);
+    }
+    token t = made;
+    if (t.value_index) {
+        unit->converted_values.append(files.phase7().value_of(made));
+        t.value_index = static_cast<uint32_t>(unit->converted_values.size());
+    }
+    unit->converted[index] = t;
+    unit->converted_ok[index] = 1;
+}
+
 preprocessing_token token_stream::read()
 {
     if (has_lookahead) {
         has_lookahead = false;
+        read_unit = lookahead_unit;
+        read_unit_index = lookahead_unit_index;
         return lookahead;
     }
-    return pp.next();
+    preprocessing_token t = pp.next();
+    read_unit = pp.token_unit;
+    read_unit_index = pp.token_unit_index;
+    return t;
 }
 
 uint8_t token_stream::layout_pragma_at(token_index i)
@@ -88,6 +133,10 @@ void token_stream::make_more(token_index i)
 {
     while (!complete && tokens.size() <= i.index()) {
         preprocessing_token first = read();
+        struct header_unit *unit = read_unit;
+        uint32_t unit_index = read_unit_index;
+        token_units.append(unit);
+        token_unit_positions.append(unit_index);
         if (files.layout_pragma != layout_pragma_before) {
             /* a layout pragma ran before this token */
             layout_pragma_before = files.layout_pragma;
@@ -111,6 +160,8 @@ void token_stream::make_more(token_index i)
                 preprocessing_token next = read();
                 if (!is_string_literal(next)) {
                     lookahead = next;
+                    lookahead_unit = read_unit;
+                    lookahead_unit_index = read_unit_index;
                     has_lookahead = true;
                     break;
                 }
@@ -120,23 +171,33 @@ void token_stream::make_more(token_index i)
                 preprocessing_tokens.data() + begin,
                 preprocessing_tokens.size() - begin));
         } else {
-            size_t issued = files.diagnostics.messages.size();
-            tokens.append(files.convert(first));
+            /* a header unit's token converted once, in this or another
+               translation unit, or converted now (and kept if the unit is
+               being recorded and nothing was diagnosed) */
+            if (!unit || !unit_converted(unit, unit_index, first)) {
+                size_t issued = files.diagnostics.messages.size();
+                size_t attempts = files.diagnostics.attempts;
+                tokens.append(files.convert(first));
+                if (unit && files.diagnostics.attempts == attempts)
+                    unit_keep_converted(unit, unit_index, tokens.back());
+                /* [lex.ppnumber]/2: a pp-number that is no literal is a
+                   valid preprocessing token that converts to no token: an
+                   error only where the grammar wants a literal (the parser
+                   stops there), not where it takes a pp-number, as clang's
+                   availability takes a version 10.12.1 */
+                if (tokens.back().kind == token_kind::invalid &&
+                    first.kind == preprocessing_token_kind::pp_number)
+                    files.diagnostics.discard_since(issued);
+            }
             token &made = tokens.back();
-            /* [lex.ppnumber]/2: a pp-number that is no literal is a valid
-               preprocessing token that converts to no token: an error
-               only where the grammar wants a literal (the parser stops
-               there), not where it takes a pp-number, as clang's
-               availability takes a version 10.12.1 */
-            if (made.kind == token_kind::invalid &&
-                first.kind == preprocessing_token_kind::pp_number)
-                files.diagnostics.discard_since(issued);
             if (made.kind == token_kind::keyword && made.keyword >= 0 &&
                 static_cast<size_t>(made.keyword) <
                     revertible_keywords.size() &&
                 revertible_keywords[static_cast<size_t>(made.keyword)]) {
                 /* [ext:clang_type_trait_names] */
                 lookahead = read();
+                lookahead_unit = read_unit;
+                lookahead_unit_index = read_unit_index;
                 has_lookahead = true;
                 if (!(lookahead.kind ==
                           preprocessing_token_kind::preprocessing_op_or_punc &&

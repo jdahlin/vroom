@@ -456,6 +456,7 @@ void preprocessor::execute_directive(const preprocessing_token &hash)
 preprocessing_token preprocessor::next()
 {
     preprocessing_token t;
+    token_unit = nullptr;
     for (;;) {
         /* a header unit replayed (header-units.cpp): its tokens are phase
            4's already */

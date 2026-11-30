@@ -114,12 +114,11 @@ struct names_log {
 };
 
 struct parsed_chunk {
-    /* where the declaration's first and last tokens are in the unit's own
-       file, and how many tokens it has */
+    /* the positions of the declaration's first and last tokens among its
+       header unit's tokens (exact: the declarations one macro expansion
+       makes share a source location, SK_MAKE_BITFIELD_OPS's operators),
+       and how many tokens it has */
     uint32_t start_offset = 0, last_offset = 0, token_count = 0;
-    /* the tokens themselves (kind, flags, spelling): declarations a macro
-       made share one place (SK_MAKE_BITFIELD_OPS's operators) */
-    uint64_t token_hash = 0;
     owned_array<syntax_node> nodes;
     owned_array<syntax_child> children;
     owned_array<syntax_child> pending;
@@ -135,6 +134,9 @@ struct parsed_chunk {
 /* the chunks of a unit, kept with it in the process-wide registry
    (preprocessor/header-units.cpp): made, added once complete, and the
    ones that start at an offset of the unit's file */
+/* a header unit token's cached conversion (preprocessor/header-units.cpp):
+   appended to the stream if there is one; kept while the unit is
+   recorded */
 parsed_chunk &unit_chunk_make();
 /* counters for cplusplus_header_unit_stats: 0 recorded, 1 replayed, 2 a
    replay's names answered otherwise, 3 not a chunk */

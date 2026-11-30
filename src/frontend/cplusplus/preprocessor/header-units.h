@@ -188,6 +188,13 @@ struct header_unit {
     /* its parsed chunks (parse/parsed-units.h), added by any translation
        unit that parsed one of its top-level declarations; behind the
        registry's lock */
+    /* phase 7's tokens of the unit's tokens, converted once: by unit token
+       index, converted_ok[k] when tokens[k] has one (a string literal,
+       concatenated with the next, and a conversion that diagnosed have
+       none); a literal's value in converted_values (value_index - 1) */
+    owned_array<token> converted;
+    owned_array<uint8_t> converted_ok;
+    owned_array<literal_value> converted_values;
     /* by start offset, 64 lists (parse/parsed-units.h: next), read without
        a lock as the tree is */
     struct parsed_chunk *chunk_lists[64] = {};

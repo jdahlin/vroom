@@ -409,6 +409,20 @@ units 14.9 / 13.6 s wall, 68 / 70 s user; with 11.8 / 11.2 s, 61 / 60 s:
 now 20% faster in wall time (it was 25% slower).  0 of 551 Skia syntax
 trees differ; Stockfish twice under TSan with 6 threads: no report.
 
+**Conversion cached, chunks keyed by unit position (2026-11-30):** a
+profile of Skia with units showed phase 7 again in every TU (`make_more`,
+`lexer::convert`, float literals' `vsoftfloat_parse`: about 17%), malloc
+and free 13% (the replay's arrays per declaration), the chunks' spelling
+hash 3%.  Now the preprocessor says which unit and position each token came
+from (`token_unit`); the token stream takes the unit's cached conversion
+(`header_unit::converted`, kept while the unit is recorded, a literal's
+value copied into the TU's lexer) and records each token's unit position; a
+chunk is keyed by its first and last token's positions in the unit (exact,
+no hash); the replay's arrays are the parser's, reused.  Canary
+(`bench/skia/canary.sh`: Skia `src/core`, 232 TUs, syntax and analysis 0 of
+232 differ): preprocessing+parsing 351.1G -> 220.2G with the conversions,
+-> 199.7G with the keys and arrays (1.76x).
+
 **The goal set (2026-11-30): Skia 10x, ideally 20-25x, by each header
 parsed (and analysed) once for the whole build and shared by every TU,
 in-process.**  What stands between today and that:

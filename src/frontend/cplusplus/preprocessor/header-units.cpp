@@ -132,6 +132,9 @@ void unit_clear(header_unit &u)
     u.local_identifier.resize(0);
     u.local_file.resize(0);
     u.not_macro_seen.resize(0);
+    u.converted.resize(0);
+    u.converted_ok.resize(0);
+    u.converted_values.resize(0);
 }
 
 /* the unit's number of a translation unit's identifier, made at the
@@ -622,6 +625,8 @@ void preprocessor::unit_record_token(const preprocessing_token &t)
         return;
     }
     f.unit->tokens.append(ut);
+    token_unit = f.unit;
+    token_unit_index = static_cast<uint32_t>(f.unit->tokens.size() - 1);
 }
 
 void preprocessor::unit_record_define(int32_t index)
@@ -1374,6 +1379,8 @@ bool preprocessor::unit_replay_step(preprocessing_token &t)
                               ut.token.expansion;
             if (t.kind == preprocessing_token_kind::identifier && t.identifier)
                 t.identifier = ids[t.identifier - 1] + 1;
+            token_unit = &u;
+            token_unit_index = in.replay_token - 1;
             return true;
         }
         /* the end: the file's guard, and what the file's last macro left

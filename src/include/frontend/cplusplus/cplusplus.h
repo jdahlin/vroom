@@ -646,6 +646,13 @@ class lexer
             return no_literal_value;
         return values[t.value_index - 1];
     }
+    /* a value converted in another translation unit (a header unit's cached
+       conversion): its index plus one, as a token's value_index */
+    uint32_t keep_value(const literal_value &v)
+    {
+        values.append(v);
+        return static_cast<uint32_t>(values.size());
+    }
     struct pp_number_analysis;
     bool analyze_pp_number(const char *spelling, size_t length,
                            source_location at, pp_number_analysis &a);
@@ -790,6 +797,10 @@ class source_files
     token convert(const preprocessing_token &token);
     token convert_string_literals(const preprocessing_token *pieces,
                                   size_t count);
+    uint32_t keep_value(const literal_value &v)
+    {
+        return conversion.lex.keep_value(v);
+    }
     const lexer &phase7() const
     {
         return conversion.lex;
@@ -1020,6 +1031,11 @@ class preprocessor
     /* a macro is being replaced: its arguments may be read past a file's
        end */
     unsigned replacing = 0;
+    /* the header unit and its token index the token next() returned last
+       came from (replayed or recorded), or none: the token stream takes a
+       cached conversion by it, and parsed chunks are keyed by it */
+    struct header_unit *token_unit = nullptr;
+    uint32_t token_unit_index = 0;
     /* #pragma GCC poison was used: no unit is replayed */
     bool any_poisoned = false;
     owned_array<uint64_t> macro_hashes;

@@ -116,6 +116,31 @@ class token_stream
        followed by another */
     preprocessing_token lookahead;
     bool has_lookahead = false;
+    /* the header unit and position of each token's (first) preprocessing
+       token, and of the lookahead's (doc/PLAN-header-units.md) */
+    owned_array<struct header_unit *> token_units;
+    owned_array<uint32_t> token_unit_positions;
+    struct header_unit *lookahead_unit = nullptr, *read_unit = nullptr;
+    uint32_t lookahead_unit_index = 0, read_unit_index = 0;
+
+    bool unit_converted(const struct header_unit *unit, uint32_t index,
+                        const preprocessing_token &first);
+    void unit_keep_converted(struct header_unit *unit, uint32_t index,
+                             const token &made);
+
+  public:
+    struct header_unit *unit_of(token_index i) const
+    {
+        if (i.index() < token_units.size())
+            return token_units[i.index()];
+        return nullptr;
+    }
+    uint32_t unit_position_of(token_index i) const
+    {
+        return token_unit_positions[i.index()];
+    }
+
+  private:
     bool complete = false;
     preprocessing_token read();
     /* the tokens up to i exist: almost always, so tested here */
@@ -951,6 +976,10 @@ class parser
     static syntax_child relocated_child(syntax_child child, uint32_t node_shift,
                                         uint32_t token_shift);
     uint32_t chunk_count_recorded = 0, chunk_count_replayed = 0;
+    /* reused by every replay (no allocation per declaration) */
+    owned_array<struct parsed_chunk *> chunk_candidates;
+    owned_array<scope_index> chunk_values;
+    owned_array<uint32_t> chunk_ids;
     /* VCC_CHUNK_CHECK (a developer's check): the chunk a replay would have
        used, compared with the declaration parsed instead */
     struct parsed_chunk *chunk_expected = nullptr;

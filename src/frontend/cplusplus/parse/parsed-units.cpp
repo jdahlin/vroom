@@ -488,8 +488,8 @@ struct names_replay {
     declared_names &names;
     preprocessor &pp;
     const parsed_chunk &chunk;
-    owned_array<scope_index> values;
-    owned_array<uint32_t> ids; /* the chunk's names: identifier plus one */
+    owned_array<scope_index> &values;
+    owned_array<uint32_t> &ids; /* the chunk's names: identifier plus one */
     size_t journal_at_start;
 
     scope_index scope(uint32_t ref) const
@@ -690,35 +690,6 @@ struct names_replay {
 
 /* ---- the parser's side ------------------------------------------------ */
 
-/* the parser sees a token's kind, its spelling and its line flags */
-static uint64_t chunk_tokens_hash(token_stream &tokens, token_index first,
-                                  uint32_t count)
-{
-    uint64_t h = 1469598103934665603ull;
-    owned_buffer s;
-    for (uint32_t i = 0; i < count; i++) {
-        token_index t = token_index(first.index() + i);
-        const token &k = tokens[t];
-        unsigned char head[3] = {
-            static_cast<unsigned char>(k.kind),
-            static_cast<unsigned char>(k.preprocessing.at_start_of_line),
-            static_cast<unsigned char>(k.preprocessing.after_white_space)};
-        s.clear();
-        tokens.spelling(t, s.get());
-        for (unsigned char c : head) {
-            h ^= c;
-            h *= 1099511628211ull;
-        }
-        for (size_t j = 0; j < s.size(); j++) {
-            h ^= static_cast<unsigned char>(s.data()[j]);
-            h *= 1099511628211ull;
-        }
-        h ^= 0xff;
-        h *= 1099511628211ull;
-    }
-    return h;
-}
-
 /* the parser at rest at the top level: nothing a declaration started is
    open (doc/PLAN-cxx-snapshot.md CS2's boundary) */
 bool parser::chunk_at_rest() const
@@ -739,24 +710,26 @@ bool parser::chunk_replay()
     (void)tokens[p];
     if (p.index() >= tokens.made())
         return false;
-    source_location loc = tokens.location(p);
-    const source_files::entry *e = tokens.files.find(loc);
-    if (!e || !e->unit || !e->unit_replayed)
+    /* the chunks of the header unit the next token came from that start at
+       its place in the unit (a unit's tokens are the same in every
+       translation unit that replays it) */
+    header_unit *unit = tokens.unit_of(p);
+    if (!unit)
         return false;
-    owned_array<parsed_chunk *> candidates;
-    unit_chunks_at(e->unit, loc - e->base, candidates);
-    for (parsed_chunk *c : candidates) {
+    uint32_t start = tokens.unit_position_of(p);
+    chunk_candidates.resize(0);
+    unit_chunks_at(unit, start, chunk_candidates);
+    for (parsed_chunk *c : chunk_candidates) {
         token_index last =
             static_cast<token_index>(p.index() + c->token_count - 1);
         (void)tokens[last];
-        if (last.index() >= tokens.made())
-            continue;
-        source_location l = tokens.location(last);
-        if (tokens.files.find(l) != e || l - e->base != c->last_offset ||
-            chunk_tokens_hash(tokens, p, c->token_count) != c->token_hash)
+        if (last.index() >= tokens.made() || tokens.unit_of(last) != unit ||
+            tokens.unit_position_of(last) != c->last_offset)
             continue;
         declared_names::mark m = names.journal_mark();
-        names_replay r{names, tokens.pp, *c, {}, {}, m.journal};
+        chunk_values.resize(0);
+        names_replay r{names,        tokens.pp, *c,
+                       chunk_values, chunk_ids, m.journal};
         r.ids.resize(c->spellings.size());
         memset(r.ids.data(), 0, r.ids.size() * sizeof(uint32_t));
         unsigned contexts = names.complete_contexts;
@@ -851,21 +824,20 @@ void parser::chunk_declaration()
         why = "scope";
     if (why)
         return;
-    /* every token in one header unit's own file */
-    source_location first = tokens.location(p0);
-    const source_files::entry *e = tokens.files.find(first);
-    if (!e || !e->unit)
+    /* every token from one header unit's own tokens: the chunk's place is
+       their positions in the unit (start_offset, last_offset) */
+    header_unit *unit = tokens.unit_of(p0);
+    if (!unit)
         return;
     for (token_index i = p0; i < p1; i++)
-        if (tokens.files.find(tokens.location(i)) != e)
+        if (tokens.unit_of(i) != unit)
             return;
     /* the nodes and children it made, relative to where it started */
     parsed_chunk &c = unit_chunk_make();
-    c.start_offset = first - e->base;
+    c.start_offset = tokens.unit_position_of(p0);
     c.last_offset =
-        tokens.location(static_cast<token_index>(p1.index() - 1)) - e->base;
+        tokens.unit_position_of(static_cast<token_index>(p1.index() - 1));
     c.token_count = p1.index() - p0.index();
-    c.token_hash = chunk_tokens_hash(tokens, p0, c.token_count);
     const syntax_node *nodes = tree.node_data();
     const syntax_child *children = tree.child_data();
     bool ok = true;
@@ -904,7 +876,7 @@ void parser::chunk_declaration()
     if (log.spellings.size())
         memcpy(c.spellings.data(), log.spellings.data(),
                log.spellings.size() * sizeof(chunk_string));
-    unit_chunk_add(e->unit, &c);
+    unit_chunk_add(unit, &c);
     chunk_count_recorded++;
     unit_chunk_count(0, c.token_count);
 }
