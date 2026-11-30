@@ -3711,13 +3711,15 @@ class semantic_analysis
     analysis_result typename_type(SyntaxRef n, type_index &type, uint32_t &cv);
     analysis_result missing_member(token_index t, entity_index scope);
     /* a dependent type of kind, one per name and value in list */
-    type_index dependent_type(owned_array<entity_index> &list, entity_kind kind,
+    type_index dependent_type(owned_array<entity_index> &list,
+                              record_chains &by_operand, entity_kind kind,
                               uint32_t name, uint64_t value);
     /* the type typename Q::name for a dependent Q, one per Q and name */
     type_index dependent_member_type(type_index qualifier, uint32_t name);
     bool names_dependent_entity(token_index first, token_index end) const;
     bool pack_depends(entity_index pack) const;
     owned_array<entity_index> dependent_members;
+    record_chains dependent_members_by_operand;
     owned_array<entity_index> dependent_written_types;
     record_chains written_types_by_key;
     /* the names of a dependent_written type's tokens that an alias
@@ -4165,6 +4167,7 @@ class semantic_analysis
     analysis_result clang_type_transformation(ClangTypeTransformation n,
                                               qualified_type &type);
     owned_array<entity_index> type_transformations;
+    record_chains type_transformations_by_operand;
     /* the type decltype(E) denotes for E analysed as m, E unparenthesized
        id-expression or class member access when named; false when the
        entity it names is not known */
