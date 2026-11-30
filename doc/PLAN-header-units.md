@@ -845,6 +845,24 @@ size" was a measurement of clang's objects written over vcc's.
   and definitions in every child; bodies the file emits; mangling of
   local classes; system time 6.3 s (fork of 310 MB, page faults).
 
+**Prefix functions lowered only when used** (`VCC_LOWER_LAZY=3`).  A child
+with an empty main file lowered every inline function of the prefix and
+the back end dropped them all (213 M instructions a child, ~49 G of the
+82.9 G): lowering's waiting list skipped functions marked needed, which
+the prefix's early instantiation had marked.  A droppable function whose
+definition is in the prefix now waits for a use.
+
+| | instructions | wall -j6 | wall -j16 |
+|---|---|---|---|
+| batch | 505 G | 7.40 s | 5.33 s |
+| forked, `VCC_LOWER_LAZY=3` | 50.9 G | 2.43 s | 2.16 s |
+
+228 of 232 objects define the batch's symbols; 5 unreferenced local
+functions missing, 4 extra, 10 sizes differ.  Over all 232: the same
+4 783 global definitions and the same 237 unresolved references.  Not
+linked or run.  Against clang's 15.5 s at 6 jobs: 6.4x (with vcc's code
+3.5x clang's size).
+
 ## 6. Risks
 
 - **HU3 touches every part of the analysis**, which others change daily (the

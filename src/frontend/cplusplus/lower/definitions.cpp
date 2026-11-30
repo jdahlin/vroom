@@ -221,8 +221,16 @@ bool c_lowering::function_definition_or_drop(entity_index e)
        since calls it */
     /* (a call of a trivial assignment operator copies the bytes where it
        is: only its address needs the function) */
-    if (!used && !lowering_waiting && x.inline_ &&
-        (!x.member_definition_needed || x.trivial_assignment ||
+    /* PROTOTYPE, VCC_LOWER_LAZY=3: a prefix's droppable function waits for
+       a use too: "needed" is the prefix's need, not this translation
+       unit's */
+    const char *lazy = getenv("VCC_LOWER_LAZY");
+    bool of_prefix = lazy && lazy[0] == '3' &&
+                     e.index() < analysis.prefix_entities &&
+                     /* (defined in the prefix, not only declared there) */
+                     node(x.definition).at.index() < analysis.prefix_tokens;
+    if (!used && !lowering_waiting && (x.inline_ || of_prefix) &&
+        (of_prefix || !x.member_definition_needed || x.trivial_assignment ||
          trivial_default_constructor_entity(e))) {
         while (is_waiting.size() <= e.index())
             is_waiting.append(0);
@@ -506,7 +514,7 @@ bool c_lowering::translation_unit()
            translation unit */
         if (d.entity.index() < analysis.prefix_entities &&
             getenv("VCC_LOWER_LAZY") &&
-            (!x.defined || getenv("VCC_LOWER_LAZY")[0] == '2'))
+            (!x.defined || getenv("VCC_LOWER_LAZY")[0] >= '2'))
             continue;
         if (x.enclosing &&
             analysis.entity_table[x.enclosing].kind == entity_kind::none)
