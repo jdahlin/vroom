@@ -152,6 +152,8 @@ generic)
 	# (not in the tree: no licence to redistribute them); the steps to
 	# cxx-syntax-conformance read them
 	step spec sh bench/fetch-testsuites.sh spec
+	# the parser's tests from the standard's examples: the table still applies
+	step spec-examples python3 bench/cxx-spec-examples.py --check
 	# the C++ front end's citations and quoted grammar against work/spec/cxx-spec
 	step cxx-spec-refs python3 bench/cxx-spec-refs.py
 	step cxx-mangle-unit python3 bench/cxx-mangle-unit.py --clang -j "$J"

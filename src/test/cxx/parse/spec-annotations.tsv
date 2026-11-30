@@ -1,0 +1,940 @@
+# The standard's examples as parser tests: our edits of each, applied by
+# bench/cxx-spec-examples.py to the text work/spec/cxx-spec gives.
+# FILE	LINE	OP	TEXT (OP: needs, status, append, insert, blank)
+basic.def/1.cpp	2	needs	P5
+basic.def/1.2.cpp	2	needs	P5 (names declared in another part or outside the example stay unparsed)
+basic.def/2.cpp	2	needs	P7 (std::string is not declared)
+basic.def/2.2.cpp	2	needs	P7 (std::string is not declared)
+basic.namespace/1.cpp	2	needs	P8
+class.abstract/1.cpp	2	needs	P5
+class.abstract/2.cpp	2	needs	P5
+class.abstract/2.cpp	3	status	annotated
+class.abstract/2.cpp	6	append	 // syntax-error
+class.abstract/3.cpp	2	needs	P5
+class.abstract/3.2.cpp	2	needs	P5
+class.access/1.cpp	2	needs	P5
+class.access/2.cpp	2	needs	P7
+class.access/3.cpp	2	needs	P7
+class.access/3.cpp	3	status	annotated
+class.access/3.cpp	14	append	 // semantic
+class.access.base/1.cpp	2	needs	P5
+class.access.base/2.cpp	2	needs	P5
+class.access.nest/1.cpp	2	needs	P5
+class.access.nest/1.cpp	3	status	annotated
+class.access.nest/1.cpp	18	append	 // semantic
+class.access.spec/1.cpp	2	needs	P5
+class.access.spec/2.cpp	2	needs	P5
+class.access.spec/3.cpp	2	needs	P5
+class.access.spec/3.cpp	3	status	annotated
+class.access.spec/3.cpp	9	append	 // semantic
+class.access.spec/3.cpp	10	append	 // semantic
+class.access.spec/4.cpp	2	needs	P5
+class.access.spec/4.cpp	3	status	annotated
+class.access.spec/4.cpp	8	append	 // semantic
+class.access.virt/1.cpp	2	needs	P5
+class.access.virt/1.cpp	3	status	annotated
+class.access.virt/1.cpp	21	append	 // semantic
+class.base.init/1.cpp	2	needs	P5
+class.base.init/2.cpp	2	needs	P5
+class.base.init/2.cpp	3	status	annotated
+class.base.init/2.cpp	8	append	 // semantic
+class.base.init/3.cpp	2	needs	P5
+class.base.init/3.cpp	3	status	annotated
+class.base.init/3.cpp	8	append	 // semantic
+class.base.init/3.cpp	9	append	 // semantic
+class.base.init/4.cpp	2	needs	P5
+class.base.init/5.cpp	2	needs	P5
+class.base.init/5.cpp	3	status	annotated
+class.base.init/5.cpp	6	append	 // semantic
+class.base.init/6.cpp	2	needs	P5
+class.base.init/6.cpp	3	status	annotated
+class.base.init/6.cpp	16	append	 // semantic
+class.base.init/7.cpp	2	needs	P5
+class.base.init/8.cpp	2	needs	P5
+class.base.init/8.cpp	3	status	annotated
+class.base.init/8.cpp	10	append	 // semantic
+class.base.init/9.cpp	2	needs	P5
+class.base.init/10.cpp	2	needs	P5
+class.base.init/11.cpp	2	needs	P5
+class.base.init/12.cpp	2	needs	P7
+class.bit/1.cpp	2	needs	P5
+class.cdtor/1.cpp	2	needs	P5
+class.cdtor/1.2.cpp	2	needs	P5
+class.cdtor/2.cpp	2	needs	P5
+class.cdtor/3.cpp	2	needs	P5
+class.cdtor/4.cpp	2	needs	P5
+class.cdtor/5.cpp	2	needs	P5
+class.compare.default/1.cpp	2	needs	P7
+class.compare.secondary/1.cpp	2	needs	P5
+class.conv/1.cpp	2	needs	P5
+class.conv/1.cpp	3	status	annotated
+class.conv/1.cpp	14	append	 // semantic
+class.conv/2.cpp	2	needs	P5
+class.conv/2.cpp	3	status	annotated
+class.conv/2.cpp	14	append	 // semantic
+class.conv.ctor/1.cpp	2	needs	P5
+class.conv.ctor/2.cpp	2	needs	P5
+class.conv.ctor/2.cpp	3	status	annotated
+class.conv.ctor/2.cpp	13	append	 // semantic
+class.conv.ctor/2.cpp	14	append	 // semantic
+class.conv.ctor/2.cpp	20	append	 // semantic
+class.conv.fct/1.cpp	2	needs	P5
+class.conv.fct/1.cpp	3	status	annotated
+class.conv.fct/1.cpp	7	append	 // semantic
+class.conv.fct/2.cpp	2	needs	P5 (names declared in another part or outside the example stay unparsed)
+class.conv.fct/2.cpp	3	status	annotated
+class.conv.fct/2.cpp	12	append	 // semantic
+class.conv.fct/3.cpp	2	needs	P5
+class.conv.fct/3.cpp	3	status	annotated
+class.conv.fct/3.cpp	5	append	 // syntax-error
+class.conv.fct/4.cpp	2	needs	P5
+class.conv.fct/4.cpp	3	status	annotated
+class.conv.fct/4.cpp	5	append	 // syntax-error
+class.conv.fct/5.cpp	2	needs	P7
+class.conv.fct/5.cpp	3	status	annotated
+class.conv.fct/5.cpp	8	append	 // semantic
+class.copy.assign/1.cpp	2	needs	P5
+class.copy.assign/1.cpp	3	status	annotated
+class.copy.assign/1.cpp	12	append	 // semantic
+class.copy.assign/2.cpp	2	needs	P5
+class.copy.assign/2.2.cpp	2	needs	P5
+class.copy.assign/3.cpp	2	needs	P5
+class.copy.ctor/1.cpp	2	needs	P5
+class.copy.ctor/2.cpp	2	needs	P5
+class.copy.ctor/3.cpp	2	needs	P5
+class.copy.ctor/4.cpp	2	needs	P5
+class.copy.ctor/4.cpp	3	status	annotated
+class.copy.ctor/4.cpp	10	append	 // semantic
+class.copy.ctor/5.cpp	2	needs	P7
+class.copy.elision/1.cpp	2	needs	P5
+class.copy.elision/1.cpp	3	status	annotated
+class.copy.elision/1.cpp	30	append	 // semantic
+class.copy.elision/2.cpp	2	needs	P5
+class.copy.elision/3.cpp	2	needs	P7
+class.copy.elision/3.cpp	3	status	annotated
+class.copy.elision/3.cpp	20	append	 // semantic
+class.ctor/1.cpp	2	needs	P5
+class.ctor/2.cpp	2	needs	P5 (names declared in another part or outside the example stay unparsed)
+class.derived/1.cpp	2	needs	P5
+class.derived/1.2.cpp	2	needs	P5
+class.derived/1.3.cpp	2	needs	P5
+class.dtor/1.cpp	2	needs	P5
+class.eq/1.cpp	2	needs	P5
+class.expl.init/1.cpp	2	needs	P5
+class.expl.init/2.cpp	2	needs	P5 (names declared in another part or outside the example stay unparsed)
+class.expl.init/2.2.cpp	2	needs	P5 (names declared in another part or outside the example stay unparsed)
+class.free/1.cpp	2	needs	P7 (std::size_t is not declared)
+class.free/1.cpp	3	status	annotated
+class.free/1.cpp	16	append	 // semantic
+class.free/2.cpp	2	needs	P7 (std::size_t is not declared)
+class.friend/1.cpp	2	needs	P5
+class.friend/2.cpp	2	needs	P5
+class.friend/3.cpp	2	needs	P5
+class.friend/3.cpp	3	status	annotated
+class.friend/3.cpp	15	append	 // semantic
+class.friend/4.cpp	2	needs	P5
+class.friend/4.cpp	3	status	annotated
+class.friend/4.cpp	6	append	 // syntax-error
+class.friend/5.cpp	2	needs	P7
+class.friend/5.cpp	3	status	annotated
+class.friend/5.cpp	14	append	 // semantic
+class.friend/6.cpp	2	needs	P5 (names declared in another part or outside the example stay unparsed)
+class.friend/7.cpp	2	needs	P5
+class.friend/8.cpp	2	needs	P5
+class.friend/8.cpp	3	status	annotated
+class.friend/8.cpp	16	append	 // semantic
+class.friend/8.cpp	22	append	 // semantic
+class.friend/9.cpp	2	needs	P5
+class.friend/9.cpp	3	status	annotated
+class.friend/9.cpp	14	append	 // semantic
+class.friend/9.cpp	16	append	 // semantic
+class.friend/9.cpp	19	append	 // semantic
+class.inhctor.init/1.cpp	2	needs	P7
+class.inhctor.init/1.cpp	3	status	annotated
+class.inhctor.init/1.cpp	25	append	 // semantic
+class.inhctor.init/1.cpp	33	append	 // semantic
+class.inhctor.init/2.cpp	2	needs	P5
+class.inhctor.init/2.cpp	3	status	annotated
+class.inhctor.init/2.cpp	24	append	 // semantic
+class.local/1.cpp	2	needs	P5 (the names out of scope stay unparsed)
+class.local/1.cpp	3	status	annotated
+class.local/1.cpp	15	append	 // semantic
+class.local/1.cpp	20	append	 // semantic
+class.local/1.cpp	21	append	 // semantic
+class.local/1.cpp	25	append	 // semantic
+class.mem/1.cpp	2	needs	P5
+class.mem/2.cpp	2	needs	P5
+class.mem/2.cpp	3	status	annotated
+class.mem/2.cpp	11	append	 // semantic
+class.mem/3.cpp	2	needs	P5
+class.mem/3.2.cpp	2	needs	P5 (names declared in another part or outside the example stay unparsed)
+class.mem/4.cpp	2	needs	P5
+class.mem/5.cpp	2	needs	P5
+class.member.lookup/1.cpp	2	needs	P5
+class.member.lookup/2.cpp	2	needs	P5
+class.member.lookup/2.2.cpp	2	needs	P5
+class.member.lookup/2.3.cpp	2	needs	P5
+class.member.lookup/3.cpp	2	needs	P5
+class.member.lookup/3.cpp	3	status	annotated
+class.member.lookup/3.cpp	21	append	 // semantic
+class.member.lookup/4.cpp	2	needs	P5
+class.member.lookup/4.2.cpp	2	needs	P5 (names declared in another part or outside the example stay unparsed)
+class.member.lookup/4.2.cpp	3	status	annotated
+class.member.lookup/4.2.cpp	8	append	 // semantic
+class.member.lookup/4.2.cpp	9	append	 // semantic
+class.member.lookup/5.cpp	2	needs	P5
+class.member.lookup/5.cpp	3	status	annotated
+class.member.lookup/5.cpp	14	append	 // semantic
+class.member.lookup/6.cpp	2	needs	P5
+class.mfct/1.cpp	2	needs	P5
+class.mfct.non-static/1.cpp	2	needs	P5
+class.mfct.non-static/2.cpp	2	needs	P5
+class.mi/1.cpp	2	needs	P5
+class.mi/2.cpp	2	needs	P5
+class.mi/2.cpp	3	status	annotated
+class.mi/2.cpp	6	append	 // semantic
+class.mi/2.2.cpp	2	needs	P5
+class.name/1.cpp	2	needs	P5
+class.name/1.2.cpp	2	needs	P5
+class.name/1.2.cpp	3	status	annotated
+class.name/1.2.cpp	4	blank	void example() {
+class.name/1.2.cpp	5	append	 // semantic
+class.name/1.2.cpp	6	append	 // semantic
+class.name/1.2.cpp	7	insert	}
+class.name/1.3.cpp	2	needs	P5 (names declared in another part or outside the example stay unparsed)
+class.name/1.4.cpp	2	needs	P5
+class.name/1.4.cpp	3	status	annotated
+class.name/1.4.cpp	6	append	 // semantic
+class.name/2.cpp	2	needs	P5
+class.name/3.cpp	2	needs	P5
+class.name/4.cpp	2	needs	P5
+class.name/5.cpp	2	needs	P5
+class.nest/1.cpp	2	needs	P5 (the names out of scope stay unparsed)
+class.nest/1.cpp	3	status	annotated
+class.nest/1.cpp	15	append	 // semantic
+class.nest/1.cpp	26	append	 // semantic
+class.nest/2.cpp	2	needs	P5
+class.nest/3.cpp	2	needs	P5
+class.nested.type/1.cpp	2	needs	P5 (the names out of scope stay unparsed)
+class.nested.type/1.cpp	3	status	annotated
+class.nested.type/1.cpp	11	append	 // semantic
+class.nested.type/1.cpp	12	append	 // semantic
+class.paths/1.cpp	2	needs	P5
+class.pre/1.cpp	2	needs	P5
+class.prop/1.cpp	2	needs	P5
+class.prop/2.cpp	2	needs	P5
+class.protected/1.cpp	2	needs	P5
+class.protected/1.cpp	3	status	annotated
+class.protected/1.cpp	20	append	 // semantic
+class.protected/1.cpp	21	append	 // semantic
+class.protected/1.cpp	24	append	 // semantic
+class.protected/1.cpp	26	append	 // semantic
+class.protected/1.cpp	31	append	 // semantic
+class.protected/1.cpp	32	append	 // semantic
+class.protected/1.cpp	35	append	 // semantic
+class.protected/1.cpp	42	append	 // semantic
+class.protected/1.cpp	43	append	 // semantic
+class.protected/1.cpp	44	append	 // semantic
+class.qual/1.cpp	2	needs	P5
+class.qual/1.cpp	3	status	annotated
+class.qual/1.cpp	12	append	 // semantic
+class.static/1.cpp	2	needs	P5
+class.static/2.cpp	2	needs	P5
+class.static.data/1.cpp	2	needs	P5
+class.temporary/1.cpp	2	needs	P5
+class.temporary/2.cpp	2	needs	P7
+class.temporary/3.cpp	2	needs	P5
+class.temporary/4.cpp	2	needs	P5
+class.temporary/6.cpp	2	needs	P5
+class.this/1.cpp	2	needs	P5
+class.this/1.cpp	3	status	annotated
+class.this/1.cpp	9	append	 // semantic
+class.this/2.cpp	2	needs	P5 (names declared in another part or outside the example stay unparsed)
+class.this/2.cpp	3	status	annotated
+class.this/2.cpp	9	append	 // semantic
+class.union/1.cpp	2	needs	P7 (std::string is not declared)
+class.union/2.cpp	2	needs	P5
+class.union/3.cpp	2	needs	P5
+class.union.anon/1.cpp	2	needs	P5
+class.union.anon/2.cpp	2	needs	P5
+class.union.anon/2.cpp	3	status	annotated
+class.union.anon/2.cpp	7	append	 // semantic
+class.union.anon/3.cpp	2	needs	P5
+class.union.anon/3.cpp	3	status	annotated
+class.union.anon/3.cpp	12	append	 // semantic
+class.virtual/1.cpp	2	needs	P5
+class.virtual/2.cpp	2	needs	P5
+class.virtual/3.cpp	2	needs	P5
+class.virtual/3.cpp	3	status	annotated
+class.virtual/3.cpp	10	append	 // semantic
+class.virtual/4.cpp	2	needs	P5
+class.virtual/4.cpp	3	status	annotated
+class.virtual/4.cpp	10	append	 // semantic
+class.virtual/5.cpp	2	needs	P7
+class.virtual/5.cpp	3	status	annotated
+class.virtual/5.cpp	6	append	 // semantic
+class.virtual/6.cpp	2	needs	P5
+class.virtual/6.cpp	3	status	annotated
+class.virtual/6.cpp	17	append	 // semantic
+class.virtual/6.cpp	24	append	 // semantic
+class.virtual/6.cpp	26	append	 // semantic
+class.virtual/6.cpp	42	append	 // semantic
+class.virtual/7.cpp	2	needs	P5
+class.virtual/7.cpp	3	status	annotated
+class.virtual/7.cpp	22	append	 // semantic
+class.virtual/7.cpp	27	append	 // semantic
+class.virtual/8.cpp	2	needs	P5
+class.virtual/8.cpp	3	status	annotated
+class.virtual/8.cpp	17	append	 // semantic
+class.virtual/9.cpp	2	needs	P5
+class.virtual/10.cpp	2	needs	P5
+dcl.align/1.cpp	2	needs	P5
+dcl.align/1.cpp	3	status	annotated
+dcl.align/1.cpp	8	append	 // semantic
+dcl.align/2.cpp	2	needs	P5
+dcl.align/2.cpp	3	status	annotated
+dcl.align/2.cpp	9	append	 // semantic
+dcl.align/3.cpp	2	needs	P3
+dcl.align/3.cpp	3	status	annotated
+dcl.align/4.cpp	2	needs	P3
+dcl.align/4.cpp	3	status	annotated
+dcl.align/4.cpp	5	append	 // semantic
+dcl.align/4.cpp	9	append	 // semantic
+dcl.ambig.res/1.cpp	2	needs	P5
+dcl.ambig.res/2.cpp	2	needs	P7
+dcl.ambig.res/2.cpp	3	status	annotated
+dcl.ambig.res/2.cpp	8	append	 // semantic
+dcl.ambig.res/2.cpp	9	append	 // semantic
+dcl.ambig.res/2.cpp	13	append	 // semantic
+dcl.ambig.res/2.cpp	15	append	 // semantic
+dcl.ambig.res/2.cpp	17	append	 // semantic
+dcl.ambig.res/2.cpp	19	append	 // semantic
+dcl.ambig.res/3.cpp	2	needs	P5
+dcl.ambig.res/3.cpp	3	status	annotated
+dcl.ambig.res/3.cpp	12	append	 // semantic
+dcl.ambig.res/3.2.cpp	2	needs	P5
+dcl.array/1.cpp	2	needs	P5
+dcl.array/2.cpp	2	needs	P5
+dcl.array/3.cpp	2	needs	P5
+dcl.array/3.cpp	3	status	annotated
+dcl.array/3.cpp	15	append	 // semantic
+dcl.array/4.cpp	2	needs	P5
+dcl.attr.depend/1.cpp	2	needs	P7
+dcl.attr.depend/1.cpp	3	status	annotated
+dcl.attr.fallthrough/1.cpp	2	needs	P4
+dcl.attr.fallthrough/1.cpp	3	status	annotated
+dcl.attr.fallthrough/1.cpp	14	append	 // semantic
+dcl.attr.fallthrough/1.cpp	18	append	 // semantic
+dcl.attr.fallthrough/1.cpp	22	append	 // semantic
+dcl.attr.fallthrough/1.cpp	28	append	 // semantic
+dcl.attr.grammar/1.cpp	2	needs	P4
+dcl.attr.grammar/1.cpp	3	status	annotated
+dcl.attr.grammar/1.cpp	9	append	 // syntax-error
+dcl.attr.grammar/2.cpp	2	needs	P4
+dcl.attr.grammar/2.cpp	3	status	annotated
+dcl.attr.grammar/2.cpp	8	append	 // syntax-error
+dcl.attr.grammar/2.cpp	10	append	 // syntax-error
+dcl.attr.likelihood/1.cpp	2	needs	P4
+dcl.attr.likelihood/1.cpp	3	status	annotated
+dcl.attr.nodiscard/1.cpp	2	needs	P5
+dcl.attr.nodiscard/1.cpp	3	status	annotated
+dcl.attr.noreturn/1.cpp	2	needs	P4
+dcl.attr.noreturn/1.cpp	3	status	annotated
+dcl.attr.nouniqueaddr/1.cpp	2	needs	P7
+dcl.attr.nouniqueaddr/1.cpp	3	status	annotated
+dcl.attr.unused/1.cpp	2	needs	P4
+dcl.attr.unused/1.cpp	3	status	annotated
+dcl.constexpr/1.cpp	2	needs	P5
+dcl.constexpr/1.cpp	3	status	annotated
+dcl.constexpr/1.cpp	7	append	 // semantic
+dcl.constexpr/1.cpp	15	append	 // semantic
+dcl.constexpr/1.cpp	22	append	 // semantic
+dcl.constexpr/1.cpp	25	append	 // semantic
+dcl.constexpr/2.cpp	2	needs	P5
+dcl.constexpr/2.cpp	3	status	annotated
+dcl.constexpr/2.cpp	15	append	 // semantic
+dcl.constexpr/2.cpp	20	append	 // semantic
+dcl.constexpr/3.cpp	2	needs	P5
+dcl.constexpr/4.cpp	2	needs	P5
+dcl.constexpr/4.cpp	3	status	annotated
+dcl.constexpr/4.cpp	7	append	 // semantic
+dcl.constexpr/4.cpp	17	append	 // semantic
+dcl.constexpr/5.cpp	2	needs	P5
+dcl.constexpr/5.cpp	3	status	annotated
+dcl.constexpr/5.cpp	8	append	 // semantic
+dcl.constexpr/6.cpp	2	needs	P5
+dcl.constexpr/6.cpp	3	status	annotated
+dcl.constexpr/6.cpp	9	append	 // semantic
+dcl.constinit/1.cpp	2	needs	P5
+dcl.constinit/1.cpp	3	status	annotated
+dcl.constinit/1.cpp	8	append	 // semantic
+dcl.decl/1.cpp	2	needs	P7
+dcl.decl/1.cpp	3	status	annotated
+dcl.decl/1.cpp	5	append	 // semantic
+dcl.decl/1.cpp	9	append	 // syntax-error
+dcl.decl/1.cpp	10	append	 // syntax-error
+dcl.decl/1.cpp	11	append	 // syntax-error
+dcl.decl/1.cpp	13	append	 // syntax-error
+dcl.enum/1.cpp	2	needs	P5
+dcl.enum/1.cpp	3	status	annotated
+dcl.enum/1.cpp	7	append	 // semantic
+dcl.enum/2.cpp	2	needs	P3
+dcl.enum/2.cpp	3	status	annotated
+dcl.enum/3.cpp	2	needs	P3
+dcl.enum/3.cpp	3	status	annotated
+dcl.enum/3.2.cpp	2	needs	P3
+dcl.enum/3.2.cpp	3	status	annotated
+dcl.enum/3.2.cpp	5	append	 // semantic
+dcl.enum/3.3.cpp	2	needs	P4
+dcl.enum/3.3.cpp	3	status	annotated
+dcl.enum/3.3.cpp	6	append	 // semantic
+dcl.enum/3.3.cpp	8	append	 // syntax-error
+dcl.enum/4.cpp	2	needs	P4
+dcl.enum/4.cpp	3	status	annotated
+dcl.enum/4.cpp	17	append	 // semantic
+dcl.enum/5.cpp	2	needs	P5
+dcl.enum/5.cpp	3	status	annotated
+dcl.enum/5.cpp	11	append	 // semantic
+dcl.enum/5.cpp	13	append	 // semantic
+dcl.fct/1.cpp	2	needs	P5
+dcl.fct/1.2.cpp	2	needs	P5 (names declared in another part or outside the example stay unparsed)
+dcl.fct/2.cpp	2	needs	P5
+dcl.fct/2.cpp	3	status	annotated
+dcl.fct/2.cpp	6	append	 // semantic
+dcl.fct/3.cpp	2	needs	P5
+dcl.fct/4.cpp	2	needs	P5 (names declared in another part or outside the example stay unparsed)
+dcl.fct/5.cpp	2	needs	P5
+dcl.fct/5.cpp	3	status	annotated
+dcl.fct/5.cpp	7	append	 // syntax-error
+dcl.fct/6.cpp	2	needs	P5
+dcl.fct/7.cpp	2	needs	P7
+dcl.fct/7.2.cpp	2	needs	P7
+dcl.fct/7.3.cpp	2	needs	P7
+dcl.fct/8.cpp	2	needs	P7
+dcl.fct/8.2.cpp	2	needs	P7
+dcl.fct/9.cpp	2	needs	P7
+dcl.fct.def.coroutine/1.cpp	2	needs	P7
+dcl.fct.def.coroutine/1.cpp	3	status	annotated
+dcl.fct.def.coroutine/1.cpp	18	append	 // semantic
+dcl.fct.def.coroutine/2.cpp	2	needs	P7 (std::coroutine_handle is not declared)
+dcl.fct.def.default/1.cpp	2	needs	P5
+dcl.fct.def.default/1.cpp	3	status	annotated
+dcl.fct.def.default/1.cpp	6	append	 // semantic
+dcl.fct.def.default/1.cpp	7	append	 // semantic
+dcl.fct.def.default/1.cpp	8	append	 // semantic
+dcl.fct.def.default/2.cpp	2	needs	P5
+dcl.fct.def.delete/1.cpp	2	needs	P7
+dcl.fct.def.delete/2.cpp	2	needs	P7 (std::size_t is not declared)
+dcl.fct.def.delete/2.cpp	3	status	annotated
+dcl.fct.def.delete/2.cpp	9	append	 // semantic
+dcl.fct.def.delete/2.cpp	10	append	 // semantic
+dcl.fct.def.delete/3.cpp	2	needs	P5
+dcl.fct.def.delete/3.cpp	3	status	annotated
+dcl.fct.def.delete/3.cpp	14	append	 // semantic
+dcl.fct.def.delete/4.cpp	2	needs	P5
+dcl.fct.def.delete/4.cpp	3	status	annotated
+dcl.fct.def.delete/4.cpp	8	append	 // semantic
+dcl.fct.def.general/1.cpp	2	needs	P4
+dcl.fct.def.general/2.cpp	2	needs	P5 (__func__ in a ctor-initializer: S is not declared here)
+dcl.fct.def.general/2.cpp	3	status	annotated
+dcl.fct.def.general/2.cpp	9	append	 // semantic
+dcl.fct.default/1.cpp	2	needs	P3
+dcl.fct.default/1.2.cpp	2	needs	P4
+dcl.fct.default/2.cpp	2	needs	P7
+dcl.fct.default/2.cpp	3	status	annotated
+dcl.fct.default/2.cpp	11	append	 // semantic
+dcl.fct.default/2.cpp	15	append	 // semantic
+dcl.fct.default/2.cpp	18	append	 // semantic
+dcl.fct.default/3.cpp	2	needs	P4
+dcl.fct.default/4.cpp	2	needs	P5
+dcl.fct.default/4.cpp	3	status	annotated
+dcl.fct.default/4.cpp	10	append	 // semantic
+dcl.fct.default/5.cpp	2	needs	P4
+dcl.fct.default/5.cpp	3	status	annotated
+dcl.fct.default/5.cpp	7	append	 // semantic
+dcl.fct.default/6.cpp	2	needs	P5
+dcl.fct.default/6.cpp	3	status	annotated
+dcl.fct.default/6.cpp	6	append	 // semantic
+dcl.fct.default/7.cpp	2	needs	P3
+dcl.fct.default/7.cpp	3	status	annotated
+dcl.fct.default/7.cpp	6	append	 // semantic
+dcl.fct.default/7.cpp	8	append	 // semantic
+dcl.fct.default/8.cpp	2	needs	P5
+dcl.fct.default/8.cpp	3	status	annotated
+dcl.fct.default/8.cpp	8	append	 // semantic
+dcl.fct.default/9.cpp	2	needs	P4
+dcl.fct.default/9.cpp	3	status	annotated
+dcl.fct.default/9.cpp	13	append	 // semantic
+dcl.fct.default/10.cpp	2	needs	P5
+dcl.fct.default/10.cpp	3	status	annotated
+dcl.fct.default/10.cpp	15	append	 // semantic
+dcl.init/1.cpp	2	needs	P3
+dcl.init/2.cpp	2	needs	P5
+dcl.init.aggr/3.cpp	2	needs	P5
+dcl.init.aggr/3.2.cpp	2	needs	P5
+dcl.init.aggr/3.3.cpp	2	needs	P5 (names declared in another part or outside the example stay unparsed)
+dcl.init.aggr/4.cpp	2	needs	P3
+dcl.init.aggr/5.cpp	2	needs	P5
+dcl.init.aggr/5.cpp	3	status	annotated
+dcl.init.aggr/5.cpp	6	append	 // syntax-error
+dcl.init.aggr/6.cpp	2	needs	P5
+dcl.init.aggr/7.cpp	2	needs	P3
+dcl.init.aggr/7.cpp	3	status	annotated
+dcl.init.aggr/7.cpp	5	append	 // semantic
+dcl.init.aggr/8.cpp	2	needs	P5
+dcl.init.aggr/8.cpp	3	status	annotated
+dcl.init.aggr/8.cpp	9	append	 // semantic
+dcl.init.aggr/8.cpp	14	append	 // semantic
+dcl.init.aggr/9.cpp	2	needs	P5
+dcl.init.aggr/10.cpp	2	needs	P3
+dcl.init.aggr/10.2.cpp	2	needs	P3
+dcl.init.aggr/11.cpp	2	needs	P3
+dcl.init.aggr/11.2.cpp	2	needs	P3
+dcl.init.aggr/12.cpp	2	needs	P5
+dcl.init.aggr/13.cpp	2	needs	P5
+dcl.init.aggr/13.cpp	3	status	annotated
+dcl.init.aggr/13.cpp	8	append	 // semantic
+dcl.init.aggr/13.cpp	9	append	 // semantic
+dcl.init.aggr/13.cpp	10	append	 // semantic
+dcl.init.aggr/13.cpp	12	append	 // semantic
+dcl.init.list/1.cpp	2	needs	P7
+dcl.init.list/1.cpp	4	blank	void example() {
+dcl.init.list/1.cpp	13	insert	}
+dcl.init.list/12.cpp	2	needs	P7
+dcl.init.list/12.2.cpp	2	needs	P4
+dcl.init.list/13.cpp	2	needs	P7
+dcl.init.list/13.cpp	3	status	annotated
+dcl.init.list/13.cpp	15	append	 // semantic
+dcl.init.list/14.cpp	2	needs	P3
+dcl.init.list/14.cpp	3	status	annotated
+dcl.init.list/14.cpp	9	append	 // semantic
+dcl.init.list/14.cpp	10	append	 // semantic
+dcl.init.list/14.cpp	13	append	 // semantic
+dcl.init.list/14.cpp	14	append	 // semantic
+dcl.init.list/14.cpp	16	append	 // semantic
+dcl.init.list/14.cpp	17	append	 // semantic
+dcl.init.list/14.cpp	18	append	 // semantic
+dcl.init.list/14.cpp	20	append	 // semantic
+dcl.init.ref/1.cpp	2	needs	P4
+dcl.init.ref/2.cpp	2	needs	P3
+dcl.init.ref/2.cpp	3	status	annotated
+dcl.init.ref/2.cpp	5	append	 // semantic
+dcl.init.string/1.cpp	2	needs	P3
+dcl.init.string/2.cpp	2	needs	P3
+dcl.init.string/2.cpp	3	status	annotated
+dcl.init.string/2.cpp	5	append	 // semantic
+dcl.link/1.cpp	2	needs	P5 (names declared in another part or outside the example stay unparsed)
+dcl.link/2.cpp	2	needs	P5
+dcl.link/3.cpp	2	needs	P5
+dcl.link/4.cpp	2	needs	P5
+dcl.link/4.cpp	3	status	annotated
+dcl.link/4.cpp	10	append	 // semantic
+dcl.link/4.cpp	15	append	 // semantic
+dcl.link/5.cpp	2	needs	P5
+dcl.link/5.cpp	3	status	annotated
+dcl.link/5.cpp	6	append	 // semantic
+dcl.link/5.cpp	11	append	 // semantic
+dcl.meaning/1.cpp	2	needs	P5
+dcl.mptr/1.cpp	2	needs	P5
+dcl.mptr/1.2.cpp	2	needs	P4 (X, declared in part 1, stays unparsed here)
+dcl.mptr/1.2.cpp	4	blank	void example() {
+dcl.mptr/1.2.cpp	9	insert	}
+dcl.name/1.cpp	2	needs	P5
+dcl.name/1.cpp	3	status	not a translation unit (type-ids, one per line): a syntax error is expected at its end
+dcl.pre/1.cpp	2	needs	P5
+dcl.pre/2.cpp	2	needs	P5
+dcl.pre/2.cpp	3	status	annotated
+dcl.pre/2.cpp	5	append	 // semantic
+dcl.pre/2.cpp	6	append	 // semantic
+dcl.pre/3.cpp	2	needs	P5
+dcl.ptr/1.cpp	2	needs	P5
+dcl.ptr/1.2.cpp	2	needs	P4
+dcl.ptr/1.2.cpp	4	blank	void example() {
+dcl.ptr/1.2.cpp	11	insert	}
+dcl.ptr/1.3.cpp	2	needs	P4
+dcl.ptr/1.3.cpp	3	status	annotated
+dcl.ptr/1.3.cpp	4	blank	void example() {
+dcl.ptr/1.3.cpp	5	append	 // semantic
+dcl.ptr/1.3.cpp	6	append	 // semantic
+dcl.ptr/1.3.cpp	7	append	 // semantic
+dcl.ptr/1.3.cpp	8	append	 // semantic
+dcl.ptr/1.3.cpp	9	append	 // semantic
+dcl.ptr/1.3.cpp	10	append	 // semantic
+dcl.ptr/1.3.cpp	11	append	 // semantic
+dcl.ptr/1.3.cpp	12	insert	}
+dcl.ptr/1.4.cpp	2	needs	P4
+dcl.ptr/1.4.cpp	3	status	annotated
+dcl.ptr/1.4.cpp	4	blank	void example() {
+dcl.ptr/1.4.cpp	7	insert	}
+dcl.ref/1.cpp	2	needs	P5
+dcl.ref/1.cpp	3	status	annotated
+dcl.ref/1.cpp	6	append	 // semantic
+dcl.ref/2.cpp	2	needs	P4
+dcl.ref/2.cpp	7	insert	void example() {
+dcl.ref/2.cpp	9	insert	}
+dcl.ref/2.2.cpp	2	needs	P4
+dcl.ref/2.2.cpp	9	insert	void example() {
+dcl.ref/2.2.cpp	10	insert	}
+dcl.ref/2.3.cpp	2	needs	P5
+dcl.ref/3.cpp	2	needs	P5
+dcl.spec/1.cpp	2	needs	P5
+dcl.spec/1.cpp	3	status	annotated
+dcl.spec/1.cpp	6	append	 // semantic
+dcl.spec/1.2.cpp	2	needs	P5 (names declared in another part or outside the example stay unparsed)
+dcl.spec/2.cpp	2	needs	P5
+dcl.stc/1.cpp	2	needs	P5
+dcl.stc/1.cpp	3	status	annotated
+dcl.stc/1.cpp	10	append	 // semantic
+dcl.stc/1.cpp	26	append	 // semantic
+dcl.stc/1.cpp	32	append	 // semantic
+dcl.stc/1.cpp	35	append	 // semantic
+dcl.stc/2.cpp	2	needs	P5
+dcl.stc/2.cpp	3	status	annotated
+dcl.stc/2.cpp	11	append	 // semantic
+dcl.stc/2.cpp	12	append	 // semantic
+dcl.stc/3.cpp	2	needs	P5
+dcl.stc/3.cpp	3	status	annotated
+dcl.stc/3.cpp	7	append	 // semantic
+dcl.struct.bind/1.cpp	2	needs	P5
+dcl.struct.bind/2.cpp	2	needs	P5
+dcl.type.cv/1.cpp	2	needs	P4
+dcl.type.cv/1.cpp	3	status	annotated
+dcl.type.cv/1.cpp	4	blank	void example() {
+dcl.type.cv/1.cpp	6	append	 // semantic
+dcl.type.cv/1.cpp	11	append	 // semantic
+dcl.type.cv/1.cpp	20	insert	}
+dcl.type.cv/1.2.cpp	2	needs	P5
+dcl.type.cv/1.2.cpp	3	status	annotated
+dcl.type.cv/1.2.cpp	4	blank	void example() {
+dcl.type.cv/1.2.cpp	16	append	 // semantic
+dcl.type.cv/1.2.cpp	20	insert	}
+dcl.type.decltype/1.cpp	2	needs	P5
+dcl.type.decltype/2.cpp	2	needs	P7
+dcl.type.decltype/2.cpp	3	status	annotated
+dcl.type.decltype/2.cpp	25	append	 // semantic
+dcl.type.elab/1.cpp	2	needs	P5
+dcl.type.elab/1.cpp	3	status	annotated
+dcl.typedef/1.cpp	2	needs	P5
+dcl.typedef/1.2.cpp	2	needs	P5 (names declared in another part or outside the example stay unparsed)
+dcl.typedef/2.cpp	2	needs	P7
+dcl.typedef/2.cpp	3	status	annotated
+dcl.typedef/2.cpp	8	append	 // syntax-error
+dcl.typedef/3.cpp	2	needs	P5
+dcl.typedef/4.cpp	2	needs	P5
+dcl.typedef/4.cpp	3	status	annotated
+dcl.typedef/4.cpp	8	append	 // semantic
+dcl.typedef/5.cpp	2	needs	P5
+dcl.typedef/6.cpp	2	needs	P5
+dcl.typedef/6.cpp	3	status	annotated
+dcl.typedef/6.cpp	6	append	 // semantic
+dcl.typedef/7.cpp	2	needs	P5
+dcl.typedef/7.cpp	3	status	annotated
+dcl.typedef/7.cpp	6	append	 // semantic
+dcl.typedef/8.cpp	2	needs	P5
+dcl.typedef/8.cpp	3	status	annotated
+dcl.typedef/8.cpp	13	append	 // semantic
+dcl.typedef/9.cpp	2	needs	P6
+dcl.typedef/10.cpp	2	needs	P5
+dcl.typedef/10.cpp	3	status	annotated
+dcl.typedef/10.cpp	7	append	 // semantic
+enum.udecl/1.cpp	2	needs	P5
+enum.udecl/1.cpp	3	status	annotated
+enum.udecl/2.cpp	2	needs	P4
+enum.udecl/2.cpp	3	status	annotated
+enum.udecl/2.cpp	9	append	 // semantic
+except.ctor/1.cpp	2	needs	P6
+except.handle/1.cpp	2	needs	P6
+except.pre/1.cpp	2	needs	P6
+except.pre/1.cpp	3	status	annotated
+except.pre/1.cpp	6	append	 // semantic
+except.pre/1.cpp	7	append	 // semantic
+except.pre/1.cpp	10	append	 // semantic
+except.pre/1.cpp	14	append	 // semantic
+except.pre/2.cpp	2	needs	P6
+except.pre/3.cpp	2	needs	P6
+except.spec/1.cpp	2	needs	P6
+except.spec/1.cpp	3	status	annotated
+except.spec/1.cpp	12	append	 // semantic
+except.spec/2.cpp	2	needs	P6
+except.spec/3.cpp	2	needs	P6
+except.throw/1.cpp	2	needs	P6
+except.throw/1.2.cpp	2	needs	P6
+except.throw/1.3.cpp	2	needs	P6
+except.throw/1.4.cpp	2	needs	P6
+except.throw/2.cpp	2	needs	P6
+expr.ass/1.cpp	2	needs	P7
+expr.ass/1.cpp	3	status	annotated
+expr.ass/1.cpp	4	blank	void example() {
+expr.ass/1.cpp	10	append	 // syntax-error
+expr.ass/1.cpp	11	insert	}
+expr.await/1.cpp	2	needs	P7
+expr.await/1.cpp	3	status	annotated
+expr.await/1.cpp	37	append	 // semantic
+expr.await/1.cpp	38	append	 // semantic
+expr.call/1.cpp	2	needs	P7
+expr.call/1.cpp	3	status	annotated
+expr.call/1.cpp	6	append	 // semantic
+expr.call/3.cpp	2	needs	P4
+expr.call/4.cpp	2	needs	P5
+expr.cast/1.cpp	2	needs	P5
+expr.cast/1.cpp	3	status	annotated
+expr.cast/1.cpp	10	append	 // semantic
+expr.comma/2.cpp	2	needs	P4
+expr.comma/2.cpp	4	blank	void example() {
+expr.comma/2.cpp	6	insert	}
+expr.const/3.cpp	2	needs	P5
+expr.const/3.cpp	3	status	annotated
+expr.const/3.cpp	12	append	 // semantic
+expr.const/3.cpp	15	append	 // semantic
+expr.const/3.cpp	29	append	 // semantic
+expr.const/4.cpp	2	needs	P5
+expr.const/4.cpp	3	status	annotated
+expr.const/4.cpp	13	append	 // semantic
+expr.const/4.cpp	14	append	 // semantic
+expr.const/5.cpp	2	needs	P4
+expr.const/5.cpp	3	status	annotated
+expr.const/5.cpp	9	append	 // semantic
+expr.const/6.cpp	2	needs	P4
+expr.const.cast/1.cpp	2	needs	P3
+expr.const.cast/1.cpp	3	status	annotated
+expr.const.cast/1.cpp	10	append	 // semantic
+expr.dynamic.cast/1.cpp	2	needs	P5
+expr.dynamic.cast/2.cpp	2	needs	P5
+expr.dynamic.cast/2.cpp	3	status	annotated
+expr.dynamic.cast/2.cpp	16	append	 // semantic
+expr.dynamic.cast/2.cpp	25	append	 // semantic
+expr.mptr.oper/1.cpp	2	needs	P4
+expr.mptr.oper/1.cpp	4	blank	void example() {
+expr.mptr.oper/1.cpp	6	insert	}
+expr.new/1.cpp	2	needs	P7
+expr.new/2.cpp	2	needs	P4
+expr.new/2.cpp	3	status	annotated
+expr.new/2.cpp	4	blank	void example() {
+expr.new/2.cpp	5	append	 // syntax-error
+expr.new/2.cpp	6	insert	}
+expr.new/3.cpp	2	needs	P6 (*[10] begins a lambda-expression until then)
+expr.new/3.cpp	3	status	annotated
+expr.new/3.cpp	4	blank	void example() {
+expr.new/3.cpp	5	append	 // syntax-error
+expr.new/3.cpp	6	insert	}
+expr.new/3.2.cpp	2	needs	P6 (*[10] begins a lambda-expression until then)
+expr.new/3.2.cpp	3	status	annotated
+expr.new/3.2.cpp	4	blank	void example() {
+expr.new/3.2.cpp	5	append	 // syntax-error
+expr.new/3.2.cpp	6	insert	}
+expr.new/3.3.cpp	2	needs	P4
+expr.new/3.3.cpp	4	blank	void example() {
+expr.new/3.3.cpp	6	insert	}
+expr.new/5.cpp	2	needs	P6
+expr.new/7.cpp	2	needs	P7 (std::size_t is not declared)
+expr.new/7.cpp	3	status	annotated
+expr.new/7.cpp	13	append	 // semantic
+expr.prim.id/2.cpp	2	needs	P7
+expr.prim.id/2.cpp	3	status	annotated
+expr.prim.id/2.cpp	10	append	 // semantic
+expr.prim.id/2.cpp	11	append	 // semantic
+expr.prim.id/2.cpp	12	append	 // semantic
+expr.prim.id.dtor/1.cpp	2	needs	P5
+expr.prim.id.dtor/1.cpp	3	status	annotated
+expr.prim.id.dtor/1.cpp	13	append	 // syntax-error
+expr.prim.id.unqual/1.cpp	2	needs	P6
+expr.prim.lambda/1.cpp	2	needs	P6
+expr.prim.lambda/2.cpp	2	needs	P6
+expr.prim.lambda/2.cpp	3	status	annotated
+expr.prim.lambda/2.cpp	6	append	 // semantic
+expr.prim.lambda/3.cpp	2	needs	P7 (the generic lambdas have template-parameter-lists)
+expr.prim.lambda.capture/1.cpp	2	needs	P6
+expr.prim.lambda.capture/1.cpp	3	status	annotated
+expr.prim.lambda.capture/1.cpp	9	append	 // semantic
+expr.prim.lambda.capture/1.cpp	12	append	 // semantic
+expr.prim.lambda.capture/1.cpp	13	append	 // semantic
+expr.prim.lambda.capture/2.cpp	2	needs	P6
+expr.prim.lambda.capture/2.cpp	3	status	annotated
+expr.prim.lambda.capture/2.cpp	7	append	 // semantic
+expr.prim.lambda.capture/3.cpp	2	needs	P6
+expr.prim.lambda.capture/3.cpp	3	status	annotated
+expr.prim.lambda.capture/3.cpp	11	append	 // semantic
+expr.prim.lambda.capture/4.cpp	2	needs	P6
+expr.prim.lambda.capture/5.cpp	2	needs	P7
+expr.prim.lambda.capture/6.cpp	2	needs	P6
+expr.prim.lambda.capture/6.cpp	3	status	annotated
+expr.prim.lambda.capture/6.cpp	20	append	 // semantic
+expr.prim.lambda.capture/6.cpp	21	append	 // semantic
+expr.prim.lambda.capture/6.cpp	23	append	 // semantic
+expr.prim.lambda.capture/6.cpp	43	append	 // semantic
+expr.prim.lambda.capture/7.cpp	2	needs	P6
+expr.prim.lambda.capture/7.cpp	3	status	annotated
+expr.prim.lambda.capture/7.cpp	7	append	 // semantic
+expr.prim.lambda.capture/7.cpp	8	append	 // semantic
+expr.prim.lambda.capture/7.cpp	9	append	 // semantic
+expr.prim.lambda.capture/7.cpp	13	append	 // semantic
+expr.prim.lambda.capture/8.cpp	2	needs	P6
+expr.prim.lambda.capture/9.cpp	2	needs	P6
+expr.prim.lambda.capture/10.cpp	2	needs	P6
+expr.prim.lambda.capture/11.cpp	2	needs	P6 (std::cout is not declared: those statements stay unparsed)
+expr.prim.lambda.capture/11.cpp	4	blank	void example() {
+expr.prim.lambda.capture/11.cpp	5	insert	
+expr.prim.lambda.capture/11.cpp	17	insert	}
+expr.prim.lambda.capture/12.cpp	2	needs	P7
+expr.prim.lambda.closure/1.cpp	2	needs	P6
+expr.prim.lambda.closure/2.cpp	2	needs	P6
+expr.prim.lambda.closure/2.cpp	3	status	annotated
+expr.prim.lambda.closure/2.cpp	12	append	 // semantic
+expr.prim.lambda.closure/3.cpp	2	needs	P6 (assert is not declared: that line stays unparsed)
+expr.prim.lambda.closure/3.cpp	3	status	annotated
+expr.prim.lambda.closure/3.cpp	25	append	 // semantic
+expr.prim.lambda.closure/4.cpp	2	needs	P7
+expr.prim.lambda.closure/5.cpp	2	needs	P6
+expr.prim.lambda.closure/5.cpp	3	status	annotated
+expr.prim.lambda.closure/5.cpp	16	append	 // semantic
+expr.prim.lambda.closure/5.cpp	17	append	 // semantic
+expr.prim.lambda.closure/6.cpp	2	needs	P6
+expr.prim.lambda.closure/7.cpp	2	needs	P6
+expr.prim.lambda.closure/7.cpp	3	status	annotated
+expr.prim.lambda.closure/7.cpp	12	append	 // semantic
+expr.prim.lambda.closure/8.cpp	2	needs	P6
+expr.prim.this/1.cpp	2	needs	P7
+expr.prim.this/2.cpp	2	needs	P5
+expr.prim.this/2.cpp	3	status	annotated
+expr.prim.this/2.cpp	6	append	 // semantic
+expr.prim.this/2.cpp	13	append	 // semantic
+expr.sizeof/1.cpp	2	needs	P7
+expr.static.cast/1.cpp	2	needs	P5
+expr.static.cast/2.cpp	2	needs	P5
+expr.static.cast/2.cpp	3	status	annotated
+expr.static.cast/2.cpp	8	append	 // semantic
+expr.static.cast/2.cpp	9	append	 // semantic
+expr.static.cast/3.cpp	2	needs	P4
+expr.throw/1.cpp	2	needs	P6
+expr.type/1.cpp	2	needs	P3
+expr.typeid/1.cpp	2	needs	P7
+expr.unary.op/1.cpp	2	needs	P7
+expr.yield/1.cpp	2	needs	P7
+expr.yield/1.cpp	3	status	annotated
+expr.yield/1.cpp	27	append	 // semantic
+expr.yield/1.cpp	28	append	 // semantic
+namespace.alias/1.cpp	2	needs	P5
+namespace.def/1.cpp	2	needs	P5
+namespace.def/2.cpp	2	needs	P5
+namespace.def/3.cpp	2	needs	P5
+namespace.def/3.2.cpp	2	needs	P5
+namespace.memdef/1.cpp	2	needs	P5
+namespace.memdef/1.cpp	3	status	annotated
+namespace.memdef/1.cpp	12	append	 // semantic
+namespace.memdef/2.cpp	2	needs	P5
+namespace.memdef/2.cpp	3	status	annotated
+namespace.memdef/2.cpp	10	append	 // semantic
+namespace.memdef/2.cpp	17	append	 // semantic
+namespace.memdef/3.cpp	2	needs	P7
+namespace.memdef/3.cpp	3	status	annotated
+namespace.memdef/3.cpp	31	append	 // semantic
+namespace.memdef/3.cpp	32	append	 // semantic
+namespace.udecl/1.cpp	2	needs	P5
+namespace.udecl/1.cpp	3	status	annotated
+namespace.udecl/2.cpp	2	needs	P5
+namespace.udecl/2.cpp	3	status	annotated
+namespace.udecl/3.cpp	2	needs	P7
+namespace.udecl/3.cpp	3	status	annotated
+namespace.udecl/4.cpp	2	needs	P5
+namespace.udecl/4.cpp	3	status	annotated
+namespace.udecl/4.cpp	13	append	 // semantic
+namespace.udecl/5.cpp	2	needs	P7
+namespace.udecl/5.cpp	3	status	annotated
+namespace.udecl/5.cpp	10	append	 // semantic
+namespace.udecl/5.cpp	11	append	 // semantic
+namespace.udecl/6.cpp	2	needs	P5
+namespace.udecl/6.cpp	3	status	annotated
+namespace.udecl/6.cpp	11	append	 // semantic
+namespace.udecl/6.cpp	12	append	 // semantic
+namespace.udecl/7.cpp	2	needs	P4
+namespace.udecl/7.cpp	3	status	annotated
+namespace.udecl/8.cpp	2	needs	P5
+namespace.udecl/8.cpp	3	status	annotated
+namespace.udecl/8.cpp	18	append	 // semantic
+namespace.udecl/9.cpp	2	needs	P4
+namespace.udecl/9.cpp	3	status	annotated
+namespace.udecl/10.cpp	2	needs	P5
+namespace.udecl/10.cpp	3	status	annotated
+namespace.udecl/10.cpp	20	append	 // semantic
+namespace.udecl/11.cpp	2	needs	P4
+namespace.udecl/11.cpp	3	status	annotated
+namespace.udecl/11.cpp	19	append	 // semantic
+namespace.udecl/11.cpp	20	append	 // semantic
+namespace.udecl/12.cpp	2	needs	P5
+namespace.udecl/12.cpp	3	status	annotated
+namespace.udecl/12.cpp	43	append	 // semantic
+namespace.udecl/13.cpp	2	needs	P5
+namespace.udecl/13.cpp	3	status	annotated
+namespace.udecl/13.cpp	17	append	 // semantic
+namespace.udecl/14.cpp	2	needs	P5
+namespace.udecl/14.cpp	3	status	annotated
+namespace.udecl/14.cpp	15	append	 // semantic
+namespace.udir/1.cpp	2	needs	P5
+namespace.udir/1.cpp	3	status	annotated
+namespace.udir/1.cpp	28	append	 // semantic
+namespace.udir/2.cpp	2	needs	P5
+namespace.udir/2.cpp	3	status	annotated
+namespace.udir/2.cpp	16	append	 // semantic
+namespace.udir/2.2.cpp	2	needs	P5
+namespace.udir/3.cpp	2	needs	P5
+namespace.udir/3.cpp	3	status	annotated
+namespace.udir/3.cpp	25	append	 // semantic
+namespace.udir/3.cpp	30	append	 // semantic
+namespace.unnamed/1.cpp	2	needs	P5
+namespace.unnamed/1.cpp	3	status	annotated
+namespace.unnamed/1.cpp	18	append	 // semantic
+over.ass/1.cpp	2	needs	P5
+over.call.object/1.cpp	2	needs	P5
+over.inc/1.cpp	2	needs	P5
+over.literal/1.cpp	2	needs	P7
+over.literal/1.cpp	3	status	annotated
+over.literal/1.cpp	9	append	 // syntax-error
+over.literal/1.cpp	12	append	 // syntax-error
+over.literal/1.cpp	13	append	 // syntax-error
+over.literal/1.cpp	14	append	 // semantic
+over.literal/1.cpp	15	append	 // semantic
+over.literal/1.cpp	16	append	 // semantic
+over.oper/1.cpp	2	needs	P5 (names declared in another part or outside the example stay unparsed)
+over.sub/1.cpp	2	needs	P5
+over.sub/1.cpp	3	status	annotated
+over.sub/1.cpp	11	append	 // syntax-error
+special/1.cpp	2	needs	P5
+stmt.ambig/1.cpp	2	needs	P4 (T is not declared: the ambiguous statements stay unparsed)
+stmt.ambig/1.cpp	4	blank	void example() {
+stmt.ambig/1.cpp	13	insert	}
+stmt.ambig/2.cpp	2	needs	P5
+stmt.ambig/3.cpp	2	needs	P5
+stmt.dcl/1.cpp	2	needs	P4 (X is not declared: its declaration stays unparsed)
+stmt.dcl/1.cpp	3	status	annotated
+stmt.dcl/1.cpp	7	append	 // semantic
+stmt.dcl/2.cpp	2	needs	P4
+stmt.for/1.cpp	2	needs	P4
+stmt.for/1.cpp	4	blank	void example() {
+stmt.for/1.cpp	12	insert	}
+stmt.if/1.cpp	2	needs	P7
+stmt.iter/1.cpp	2	needs	P4
+stmt.iter/1.cpp	4	blank	void example() {
+stmt.iter/1.cpp	7	insert	}
+stmt.iter/1.2.cpp	2	needs	P4
+stmt.iter/1.2.cpp	4	blank	void example() {
+stmt.iter/1.2.cpp	8	insert	}
+stmt.iter/2.cpp	2	needs	P4
+stmt.iter/2.cpp	3	status	annotated
+stmt.iter/2.cpp	7	append	 // semantic
+stmt.iter/2.cpp	9	append	 // semantic
+stmt.ranged/1.cpp	2	needs	P4
+stmt.ranged/1.cpp	4	blank	void example() {
+stmt.ranged/1.cpp	8	insert	}
+stmt.return/1.cpp	2	needs	P7
+stmt.return/2.cpp	2	needs	P5
+stmt.return/2.cpp	3	status	annotated
+stmt.return/2.cpp	8	append	 // semantic
+stmt.select/1.cpp	2	needs	P4
+stmt.select/1.cpp	4	blank	void example() {
+stmt.select/1.cpp	7	insert	}
+stmt.select/1.2.cpp	2	needs	P4
+stmt.select/1.2.cpp	4	blank	void example() {
+stmt.select/1.2.cpp	8	insert	}
+stmt.while/1.cpp	2	needs	P5
+stmt.while/1.cpp	11	insert	void example() {
+stmt.while/1.cpp	16	insert	}

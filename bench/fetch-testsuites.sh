@@ -16,7 +16,8 @@
 # work/spec/ (bench/hostenv.py SPEC) because neither text has a licence that
 # lets us redistribute it: cxx-spec/, the C++20 draft (cplusplus/draft at tag
 # $CXX_DRAFT_TAG) as Markdown by bench/cxx-spec.py, and itanium-abi-*.tsv
-# from the itanium-abi suite by bench/itanium-abi.py.  Nothing is done when
+# from the itanium-abi suite by bench/itanium-abi.py, and parse-examples/,
+# the standard's examples as parser tests (bench/cxx-spec-examples.py).  Nothing is done when
 # work/spec/STAMP says it was made from the same pins.
 #
 # llvm-mingw is not a suite but the MinGW-w64 sysroot of doc/PLAN-win64.md
@@ -132,10 +133,13 @@ if [ -n "$spec" ]; then
   stamp="$CXX_DRAFT_TAG $(git -C "$DST/itanium-abi" rev-parse HEAD) $(git hash-object bench/cxx-spec.py bench/itanium-abi.py | tr '\n' ' ')"
   if [ -f "$out/STAMP" ] && [ "$(cat "$out/STAMP")" = "$stamp" ]; then
     echo "spec: $out (current)"
-    exit 0
+  else
+    rm -rf "$out" && mkdir -p "$out"
+    VCC_SPEC=$out python3 bench/cxx-spec.py --tag "$CXX_DRAFT_TAG" --out "$out/cxx-spec"
+    VCC_SPEC=$out python3 bench/itanium-abi.py
+    echo "$stamp" > "$out/STAMP"
   fi
-  rm -rf "$out" && mkdir -p "$out"
-  VCC_SPEC=$out python3 bench/cxx-spec.py --tag "$CXX_DRAFT_TAG" --out "$out/cxx-spec"
-  VCC_SPEC=$out python3 bench/itanium-abi.py
-  echo "$stamp" > "$out/STAMP"
+  # the parser's tests from the standard's examples (cheap: always rewritten,
+  # as src/test/cxx/parse/spec-annotations.tsv changes)
+  VCC_SPEC=$out python3 bench/cxx-spec-examples.py
 fi

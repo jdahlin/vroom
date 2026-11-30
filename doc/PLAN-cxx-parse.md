@@ -66,7 +66,7 @@ src/frontend/cplusplus/
   expression/primary-expression.cpp, postfix-expression.cpp, ...
   statement/, class/, overload/, exception/, template/, module/
 src/bin/cxxparse/cxxparse.cpp
-src/test/cxx/parse/spec/, gram/   (the old front end's ok-*/bad-*.cpp
+work/spec/parse-examples, src/test/cxx/parse/gram/   (the old front end's ok-*/bad-*.cpp
                         cases stay beside them: its harness reads parse/*.cpp)
 ```
 
@@ -233,7 +233,7 @@ passes later).
 - Totals to reach: dcl 97, expr 59, class 25, temp 22, stmt 14, module 8,
   except 6, over 3, basic 1 (235 nonterminals).
 
-### V2. The standard's examples (`src/test/cxx/parse/spec/LABEL.cpp`)
+### V2. The standard's examples (`work/spec/parse-examples/LABEL/N.cpp`, edits in `src/test/cxx/parse/spec-annotations.tsv`)
 
 - `bench/cxx-spec-examples.py` extracts every code block of a subclause
   from `work/spec/cxx-spec` once; the files are committed and then annotated by

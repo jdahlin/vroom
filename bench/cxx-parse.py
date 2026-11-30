@@ -5,7 +5,8 @@ against clang, on clang's parser tests (doc/PLAN-cxx-parse.md, V4-V6).
 
 Tests: clang/test/Parser/*.cpp and clang/test/CXX/**/*.cpp of the
 llvm-project checkout bench/fetch-testsuites.sh llvm makes (work/testsuites),
-and src/test/cxx/parse/{spec,gram}/*.cpp.  For each %clang_cc1 RUN line (the
+work/spec/parse-examples (the standard's examples, bench/cxx-spec-examples.py)
+and src/test/cxx/parse/gram/*.cpp.  For each %clang_cc1 RUN line (the
 option sets bench/cxx-pp.py reads), per run:
 
   tokens   -fcxx-dump=parser-tokens is -fcxx-dump=tokens byte for byte: the
@@ -80,6 +81,10 @@ spec.loader.exec_module(cxxpp)
 
 R = cxxpp.R
 OURS = os.path.join(R, 'src', 'test', 'cxx', 'parse')
+# the standard's examples (bench/cxx-spec-examples.py; not in the tree)
+sys.path.insert(0, HERE)
+import hostenv  # noqa: E402
+EXAMPLES = os.path.join(hostenv.SPEC, 'parse-examples')
 TRIPLE = cxxpp.TRIPLE
 TIMEOUT = 20
 
@@ -141,7 +146,9 @@ def tests():
     found = sorted(glob.glob(os.path.join(llvm, 'Parser', '*.cpp')) +
                    [f for f in glob.glob(os.path.join(llvm, 'CXX', '**', '*.cpp'), recursive=True)
                     if os.sep + 'cpp' + os.sep not in f and os.sep + 'lex' + os.sep not in f])
-    found += sorted(glob.glob(os.path.join(OURS, 'spec', '**', '*.cpp'), recursive=True) +
+    if not os.path.isdir(EXAMPLES):
+        sys.exit(f'cxx-parse: no {EXAMPLES}; bench/fetch-testsuites.sh spec makes it')
+    found += sorted(glob.glob(os.path.join(EXAMPLES, '**', '*.cpp'), recursive=True) +
                     glob.glob(os.path.join(OURS, 'gram', '**', '*.cpp'), recursive=True))
     return found
 
@@ -749,7 +756,7 @@ def main():
         if sets is None:
             unrunnable += 1
             continue
-        if not sets and (OURS in t):
+        if not sets and (OURS in t or EXAMPLES in t):
             sets = [['-std=c++20']]
         # a test that includes a header of clang's resource directory
         # (<stddef.h>, ...) finds it as clang -cc1 does; vpp gets -nostdinc
