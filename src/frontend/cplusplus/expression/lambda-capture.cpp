@@ -731,7 +731,7 @@ analysis_result semantic_analysis::resolve_pending_uses(lambda_context &l)
     /* by index: a capture appends to pending_uses */
     for (size_t i = 0; i < pending_uses.size(); i++) {
         pending_use u = pending_uses[i];
-        if (u.lambda_depth != depth) {
+        if (u.lambda_depth != depth || u.not_odr_usable_in) {
             pending_uses[keep++] = u;
             continue;
         }
@@ -759,6 +759,41 @@ analysis_result semantic_analysis::resolve_pending_uses(lambda_context &l)
             result = r;
         else
             semantics[u.node] = semantics[access.node];
+    }
+    pending_uses.resize(keep);
+    return result;
+}
+
+/*
+ * The names, in the body just analysed of function f (a member function of
+ * a local class), of variables usable in constant expressions of an
+ * enclosing function: one whose value is read is no odr-use
+ * ([basic.def.odr]/4) and names the variable; any other use is an odr-use
+ * where the variable is not odr-usable, [basic.def.odr]/9: "If a local
+ * entity is odr-used in a declarative region in which it is not
+ * odr-usable, the program is ill-formed."
+ */
+analysis_result semantic_analysis::resolve_not_odr_usable_uses(entity_index f)
+{
+    size_t keep = 0;
+    analysis_result result = analysis_result::well_formed;
+    for (size_t i = 0; i < pending_uses.size(); i++) {
+        pending_use u = pending_uses[i];
+        if (u.not_odr_usable_in != f) {
+            pending_uses[keep++] = u;
+            continue;
+        }
+        if (u.read) {
+            /* lowering folds the read (c_lowering::folded_read) */
+            semantics[u.node].evaluation = constness::constant;
+            continue;
+        }
+        if (result == analysis_result::well_formed)
+            result = ill_formed_at_token(
+                u.at,
+                "if a local entity is odr-used in a declarative region in "
+                "which it is not odr-usable, the program is ill-formed",
+                "basic.def.odr");
     }
     pending_uses.resize(keep);
     return result;

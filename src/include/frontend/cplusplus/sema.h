@@ -4548,8 +4548,13 @@ class semantic_analysis
            through after the body */
         entity_index this_entity = 0;
         bool read = false;
+        /* [basic.def.odr]/9: named in function `function` (a local
+           class's member), where the variable is not odr-usable: an
+           odr-use is ill-formed (resolve_not_odr_usable_uses) */
+        entity_index not_odr_usable_in = 0;
     };
     owned_array<pending_use> pending_uses;
+    analysis_result resolve_not_odr_usable_uses(entity_index function);
     /* the name being analysed is the capture's own initialization
        ([expr.prim.lambda.capture]/15): an odr-use */
     bool forced_odr_use = false;

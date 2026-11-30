@@ -853,6 +853,7 @@ analysis_result semantic_analysis::named_entity(token_index t, entity_index e,
             current_declaration, "dcl.init",
             "a use of an array variable of unknown bound");
     bool deferred_use = false;
+    entity_index not_odr_usable_in = 0;
     qualified_type captured_view;
     m.category = value_category::lvalue;
     m.type = x.type;
@@ -912,42 +913,56 @@ analysis_result semantic_analysis::named_entity(token_index t, entity_index e,
                         "region in which it is not odr-usable, the program "
                         "is ill-formed",
                         "basic.def.odr");
-                return not_supported_because(
-                    current_declaration, "basic.def.odr",
-                    "a use of an enclosing function's local outside a lambda");
-            }
-            /* [ext:clang_vla] a variable length array of the enclosing
-               function (captured by reference, or its sizeof): its bound
-               is kept in that function's frame */
-            if (has_variable_bound(x.type))
-                return not_supported_because(current_declaration,
-                                             "expr.prim.lambda.capture",
-                                             "an enclosing local array of "
-                                             "variable bound used in a lambda");
-            /* [basic.def.odr]/5: a reference usable in constant
-               expressions is not odr-used: the name designates the
-               variable it is bound to (unless the lambda captures it by
-               name) */
-            if (x.details().constant_referent && !forced_odr_use &&
-                !captured_by_name(e))
-                return named_entity(t, x.details().constant_referent, m,
-                                    record_use);
-            bool plain = false;
-            VTRY(r, captured_entity(t, e, m, deferred_use, plain));
-            if (!plain)
-                return analysis_result::well_formed;
-            if (unevaluated && !deferred_use) {
-                /* [expr.prim.lambda.capture]/12: in an unevaluated operand
-                   the name has the type of the member that would capture
-                   it (decltype((x)) is const float& in a lambda that is
-                   not mutable) */
-                qualified_type seen = enclosing_capture_type(
-                    e, lambdas.size(), lambda_captures.size());
-                const struct type declared = type_table[seen.unqualified()];
-                if (declared.kind == type_kind::lvalue_reference ||
-                    declared.kind == type_kind::rvalue_reference)
-                    seen = declared.operand;
-                captured_view = seen;
+                /* [basic.def.odr]/4: a variable usable in constant
+                   expressions of a fundamental or enumeration type whose
+                   value is read is not odr-used: decided when the body
+                   is analysed (resolve_not_odr_usable_uses) */
+                const bool known_constant = x.usable == constness::constant &&
+                                            (kind == type_kind::fundamental ||
+                                             kind == type_kind::enumeration);
+                if (!unevaluated && !forced_odr_use && known_constant) {
+                    deferred_use = true;
+                    not_odr_usable_in = function_state.function;
+                } else {
+                    return not_supported_because(
+                        current_declaration, "basic.def.odr",
+                        "a use of an enclosing function's local outside a "
+                        "lambda");
+                }
+            } else {
+                /* [ext:clang_vla] a variable length array of the enclosing
+                   function (captured by reference, or its sizeof): its bound
+                   is kept in that function's frame */
+                if (has_variable_bound(x.type))
+                    return not_supported_because(
+                        current_declaration, "expr.prim.lambda.capture",
+                        "an enclosing local array of "
+                        "variable bound used in a lambda");
+                /* [basic.def.odr]/5: a reference usable in constant
+                   expressions is not odr-used: the name designates the
+                   variable it is bound to (unless the lambda captures it by
+                   name) */
+                if (x.details().constant_referent && !forced_odr_use &&
+                    !captured_by_name(e))
+                    return named_entity(t, x.details().constant_referent, m,
+                                        record_use);
+                bool plain = false;
+                VTRY(r, captured_entity(t, e, m, deferred_use, plain));
+                if (!plain)
+                    return analysis_result::well_formed;
+                if (unevaluated && !deferred_use) {
+                    /* [expr.prim.lambda.capture]/12: in an unevaluated operand
+                       the name has the type of the member that would capture
+                       it (decltype((x)) is const float& in a lambda that is
+                       not mutable) */
+                    qualified_type seen = enclosing_capture_type(
+                        e, lambdas.size(), lambda_captures.size());
+                    const struct type declared = type_table[seen.unqualified()];
+                    if (declared.kind == type_kind::lvalue_reference ||
+                        declared.kind == type_kind::rvalue_reference)
+                        seen = declared.operand;
+                    captured_view = seen;
+                }
             }
         }
         /* [expr.prim.lambda.capture]/6: an init-capture's name designates
@@ -991,6 +1006,7 @@ analysis_result semantic_analysis::named_entity(token_index t, entity_index e,
         u.at = t;
         u.lambda_depth = lambdas.size();
         u.this_entity = function_state.this_entity;
+        u.not_odr_usable_in = not_odr_usable_in;
         pending_uses.append(u);
     }
     return analysis_result::well_formed;
