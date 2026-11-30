@@ -2345,6 +2345,13 @@ class semantic_analysis
     void analyse_declarations(const node_index *first, size_t count);
     void end_translation_unit();
     /* all: the project's templates too (PROTOTYPE, VCC_PREFIX_EARLY) */
+    /* PROTOTYPE (doc/PLAN-header-units.md): the entities before this are
+       a shared prefix's (0: no prefix) */
+    uint32_t prefix_entities = 0;
+    void note_prefix_end()
+    {
+        prefix_entities = static_cast<uint32_t>(entity_table.size());
+    }
     void instantiate_so_far(bool all = false)
     {
         all_instantiable_early = all;

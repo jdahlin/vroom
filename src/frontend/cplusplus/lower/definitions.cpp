@@ -1,3 +1,4 @@
+#include <stdlib.h>
 /* definitions.cpp: definitions: functions, variables, the translation unit (lower-internal.h) */
 #include "lower-internal.h"
 
@@ -499,6 +500,13 @@ bool c_lowering::translation_unit()
         if (x.kind != entity_kind::function && x.kind != entity_kind::variable)
             continue;
         if (x.automatic || enclosing_function(d.entity))
+            continue;
+        /* PROTOTYPE, VCC_LOWER_LAZY: a prefix's declaration with no
+           definition gets its symbol where it is used, not in every
+           translation unit */
+        if (d.entity.index() < analysis.prefix_entities &&
+            getenv("VCC_LOWER_LAZY") &&
+            (!x.defined || getenv("VCC_LOWER_LAZY")[0] == '2'))
             continue;
         if (x.enclosing &&
             analysis.entity_table[x.enclosing].kind == entity_kind::none)
