@@ -622,13 +622,13 @@ except/except.pre.1.cpp:8	pass
 except/except.pre.1.cpp:9	pass
 except/except.pre.3.cpp:0	refused
 except/except.spec.2.cpp:0	pass
-except/except.spec.3.cpp:0	wrong
+except/except.spec.3.cpp:0	pass
 expr/basic.lval.1.cpp:0	pass
 expr/conv.fctptr.1.cpp:5	pass
 expr/conv.fctptr.1.cpp:8	pass
 expr/conv.lval.1.cpp:12	pass
 expr/conv.rval.1.cpp:5	pass
-expr/expr.call.1.cpp:5	refused
+expr/expr.call.1.cpp:5	pass
 expr/expr.call.3.cpp:0	pass
 expr/expr.cast.1.cpp:9	pass
 expr/expr.const.2.cpp:9	pass
@@ -648,7 +648,7 @@ expr/expr.dynamic.cast.1.cpp:0	pass
 expr/expr.dynamic.cast.2.cpp:15	pass
 expr/expr.dynamic.cast.2.cpp:24	pass
 expr/expr.eq.1.cpp:0	pass
-expr/expr.eq.2.cpp:0	refused
+expr/expr.eq.2.cpp:0	pass
 expr/expr.new.2.cpp:4	pass
 expr/expr.new.3.cpp:5	pass
 expr/expr.new.3.cpp:6	pass
@@ -681,7 +681,7 @@ expr/expr.prim.lambda.capture.4.cpp:20	pass
 expr/expr.prim.lambda.capture.4.cpp:25	pass
 expr/expr.prim.lambda.capture.5.cpp:0	pass
 expr/expr.prim.lambda.capture.6.cpp:10	pass
-expr/expr.prim.lambda.capture.6.cpp:19	wrong
+expr/expr.prim.lambda.capture.6.cpp:19	pass
 expr/expr.prim.lambda.capture.6.cpp:20	pass
 expr/expr.prim.lambda.capture.6.cpp:21	pass
 expr/expr.prim.lambda.capture.6.cpp:22	pass
@@ -755,7 +755,7 @@ lib/string.view.comparison.1.cpp:0	pass
 lib/thread.once.callonce.1.cpp:0	pass
 lib/time.cal.operators.1.cpp:46	pass
 lib/time.cal.operators.1.cpp:47	pass
-lib/time.duration.literals.1.cpp:0	refused
+lib/time.duration.literals.1.cpp:0	pass
 lib/time.format.1.cpp:0	refused
 lib/time.format.2.cpp:0	pass
 lib/tuple.creation.2.cpp:0	pass

@@ -270,7 +270,6 @@ symbols SemaCXX/attr-exclude_from_explicit_instantiation.explicit_instantiation.
 tree CXX/drs/cwg26xx.cpp -std=c++20 -pedantic-errors: cwg26xx.cpp:311:38: expression_statement: no expression
 tree CXX/drs/cwg26xx.cpp -std=c++23 -pedantic-errors: cwg26xx.cpp:311:38: expression_statement: no expression
 tree CXX/drs/cwg26xx.cpp -std=c++2c -pedantic-errors: cwg26xx.cpp:311:38: expression_statement: no expression
-tree CXX/expr/expr.prim/expr.prim.lambda/p12.cpp -std=c++11 -Wunused -Wno-unused-but-set-variable -Wno-unused-lambda-capture: p12.cpp:46:5: initializer_list: no element
 tree CXX/expr/p10-0x.cpp -std=c++11: p10-0x.cpp:34:3: expression_statement: the expression is a statement_expression
 tree CXX/special/class.copy/p11.0x.move.cpp -std=c++11: p11.0x.move.cpp:151:1: assignment: the right operand is a bind_reference
 tree CXX/special/class.copy/p11.0x.move.cpp -std=c++11: p11.0x.move.cpp:151:1: assignment: the right operand is not a prvalue

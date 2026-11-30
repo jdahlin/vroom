@@ -392,11 +392,13 @@ analysis_result semantic_analysis::composite_pointer_type(SyntaxRef at,
         type_kind u = type_table[x.operand.unqualified()].kind;
         if (a.type.unqualified() == b.type.unqualified())
             composite = a.type;
+        /* (a function type U too [impl.clang]: the example's pb == pl,
+           [expr.eq]/4 Example 2; a function type has no cv) */
         else if (x.operand.unqualified() != y.operand.unqualified() ||
-                 u == type_kind::function || u == type_kind::array)
+                 u == type_kind::array)
             return not_supported_because(
                 at, "expr.type",
-                "member pointers to different, function or array member types");
+                "member pointers to different or array member types");
         else if (base_subobjects(x.entity, y.entity) || x.entity == y.entity)
             composite = a.type;
         else if (base_subobjects(y.entity, x.entity))

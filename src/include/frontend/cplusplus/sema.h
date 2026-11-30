@@ -2648,6 +2648,7 @@ class semantic_analysis
     entity_index class_or_reference_to(qualified_type t) const;
     bool declares_assignment_of_itself(entity_index head) const;
     bool copy_or_move_constructor(entity_index c, entity_index k) const;
+    uint32_t trailing_default_arguments(entity_index k) const;
     bool constructor_takes_class(entity_index c, entity_index from) const;
     /* [class.copy.elision]/3: c has constructor templates and a deleted
        copy constructor */
@@ -4489,6 +4490,9 @@ class semantic_analysis
     struct capture_record {
         entity_index variable = 0, member = 0;
         bool by_reference = false, star_this = false, init_capture = false;
+        /* the entity is not odr-usable where the closure object is made
+           (reported, variable_capture): not named there again */
+        bool not_odr_usable = false;
         token_index at = 0;
         uint32_t initialization = 0;
         /* an init-capture pack's name (its variables, or none, follow) */
@@ -4511,6 +4515,9 @@ class semantic_analysis
         /* the closure's members are made: a capture the body would add
            is not supported (a generic lambda's specialization) */
         bool sealed = false;
+        /* a capture was ill-formed (reported): the body is analysed for
+           its own errors, as clang does, and the lambda fails after it */
+        bool capture_ill_formed = false;
         qualified_type enclosing_this;
         SyntaxRef at = 0;
         uint32_t first_capture = 0;
@@ -9543,6 +9550,9 @@ class semantic_analysis
     analysis_result literal_operator_declaration(SyntaxRef n, entity_index f);
     /* [lex.ext]: the user-defined-literal t as its literal operator's call */
     analysis_result user_defined_literal(token_index t, expression_meaning &m);
+    analysis_result floating_literal_call(token_index t, const char *s,
+                                          size_t length, entity_index chosen,
+                                          expression_meaning &m);
     /* [over.match.oper]: the operator op applied to the analysed operands
        (their syntax, for the call), at the token at: handled when an
        operator function is chosen (m its call), not when the operator is

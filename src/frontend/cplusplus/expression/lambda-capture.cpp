@@ -364,6 +364,25 @@ analysis_result semantic_analysis::variable_capture(SyntaxRef n,
         return not_supported_because(
             n, "basic.def.odr",
             "a capture of a local that is not reachable from this lambda");
+    /* [basic.def.odr]/9: the capture odr-uses e in the enclosing lambda's
+       body ([expr.prim.lambda.capture]/8); e of a function outside it is
+       odr-usable there only if that lambda captures it or has a
+       capture-default.  Checked here, before this lambda's body: clang
+       reports it on the capture whatever the body holds. */
+    lambda_context *outer = current_lambda();
+    if (outer && owner != function_state.function &&
+        outer->default_capture == capture_default::none &&
+        !captured_by_name(e)) {
+        analysis_result reported =
+            ill_formed_at_token(name,
+                                "a local entity odr-used in a declarative "
+                                "region in which it is not odr-usable (a "
+                                "lambda that does not capture it) makes "
+                                "the program ill-formed",
+                                "basic.def.odr");
+        l.capture_ill_formed = reported != analysis_result::well_formed;
+        record.not_odr_usable = l.capture_ill_formed;
+    }
     record.variable = e;
     record.at = name;
     qualified_type type;
@@ -1100,7 +1119,10 @@ semantic_analysis::closure_object(lambda_context &l,
         }
         expression_meaning e;
         analysis_result r = analysis_result::well_formed;
-        if (c.variable) {
+        if (c.not_odr_usable) {
+            /* reported by variable_capture: no member initialized */
+            r = analysis_result::ill_formed;
+        } else if (c.variable) {
             /* the capture odr-uses the entity (/15) */
             forced_odr_use = true;
             r = named_entity(c.at, c.variable, e, false);
@@ -1126,6 +1148,8 @@ semantic_analysis::closure_object(lambda_context &l,
     m.evaluation = constness::not_constant;
     m.node = expression_node(semantic_kind::initializer_list, m, at);
     semantics.set_list(m.node, {elements.data(), elements.size()});
+    if (l.capture_ill_formed)
+        return analysis_result::ill_formed;
     return analysis_result::well_formed;
 }
 

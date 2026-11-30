@@ -1606,7 +1606,6 @@ CXX/expr/expr.prim/expr.prim.lambda/p11-1y.cpp:35 -std=c++1y
 CXX/expr/expr.prim/expr.prim.lambda/p11-1y.cpp:40 -std=c++1y
 CXX/expr/expr.prim/expr.prim.lambda/p11-1y.cpp:81 -std=c++1y
 CXX/expr/expr.prim/expr.prim.lambda/p11.cpp:3 -std=c++11
-CXX/expr/expr.prim/expr.prim.lambda/p12.cpp:36 -std=c++11 -Wunused -Wno-unused-but-set-variable -Wno-unused-lambda-capture
 CXX/expr/expr.prim/expr.prim.lambda/p2-template-parameter.cpp:5 -std=c++17
 CXX/expr/expr.prim/expr.prim.lambda/p2.cpp:23 -std=c++11 -Wno-unused-value
 CXX/expr/expr.prim/expr.prim.lambda/p23.cpp:13 -std=c++11 -Wno-c++1y-extensions -Wno-c++2a-extensions

@@ -660,6 +660,31 @@ semantic_analysis::default_member_initializer(token_index at, entity_index e,
     return analysis_result::well_formed;
 }
 
+/*
+ * The number of trailing parameters of function k with a default argument.
+ * A member function's are analysed when its class is complete
+ * (member_default_arguments), after its implicit special members are
+ * declared: until then the parameters that have one, as written.
+ */
+uint32_t semantic_analysis::trailing_default_arguments(entity_index k) const
+{
+    uint32_t known = entity_table[k].details().default_arguments;
+    for (const pending_default_arguments &p : pending_defaults) {
+        if (p.function != k)
+            continue;
+        uint32_t trailing = 0;
+        for (uint32_t i = 0; i < p.count; i++) {
+            if (member_default_parameters[p.first + i].default_argument)
+                trailing++;
+            else
+                trailing = 0;
+        }
+        if (trailing > known)
+            known = trailing;
+    }
+    return known;
+}
+
 /* whether constructor k of class c is a copy constructor X(cv X&)
    ([class.copy.ctor]/1) or a move constructor X(cv X&&) (/2), "and either
    there are no other parameters or else all other parameters have default
@@ -670,7 +695,7 @@ bool semantic_analysis::copy_or_move_constructor(entity_index c,
     const struct type &f = type_table[entity_table[k].type.unqualified()];
     if (!f.parameter_count ||
         (f.parameter_count > 1 &&
-         entity_table[k].details().default_arguments < f.parameter_count - 1))
+         trailing_default_arguments(k) < f.parameter_count - 1))
         return false;
     const struct type &p =
         type_table[type_table.parameters(entity_table[k].type.unqualified())[0]

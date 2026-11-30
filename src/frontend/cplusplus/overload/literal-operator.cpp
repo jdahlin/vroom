@@ -11,6 +11,7 @@
  */
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "common/softfloat.h"
 #include "common/span.h"
 
 namespace cplusplus
@@ -268,6 +269,16 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
             base = 8;
             i = 1;
         }
+        bool floating = false;
+        for (size_t j = 0; j < length; j++) {
+            char c = s[j];
+            if (c == '.' || (base != 16 && (c == 'e' || c == 'E')) ||
+                (base == 16 && (c == 'p' || c == 'P')))
+                floating = true;
+        }
+        if (floating && with_parameter(fundamental_type::long_double))
+            return floating_literal_call(
+                t, s, length, with_parameter(fundamental_type::long_double), m);
         unsigned __int128 value = 0;
         for (; i < length; i++) {
             char c = s[i];
@@ -372,6 +383,49 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
                                      none_value, arguments, index));
         chosen = set[index];
     }
+    /* the call's node is the literal's own: its first token */
+    analysis_result r =
+        call_function(current_declaration, t, chosen, arguments, m);
+    if (r == analysis_result::well_formed)
+        used(t, chosen);
+    return r;
+}
+
+/*
+ * [lex.ext]/4: "If L is a user-defined-floating-point-literal, let f be the
+ * literal without its ud-suffix.  If S contains a literal operator with
+ * parameter type long double, the literal L is treated as a call of the
+ * form operator "" X(fL)".  The argument is a constant when a double holds
+ * fL exactly (as the analysis keeps a long double literal).
+ */
+analysis_result semantic_analysis::floating_literal_call(token_index t,
+                                                         const char *s,
+                                                         size_t length,
+                                                         entity_index chosen,
+                                                         expression_meaning &m)
+{
+    owned_buffer digits;
+    for (auto entry : common::vspan(s, length))
+        if (entry != '\'')
+            common::buffer_append(digits.get(), &entry, 1);
+    unsigned __int128 wide = common::softfloat_parse_with_precision(
+        digits.data(), digits.size(),
+        tokens.files.behavior.long_double_fraction_bits);
+    double d = common::softfloat_to_double(wide);
+    if (common::softfloat_of_double(d) != wide)
+        return not_supported_because(current_declaration, "lex.ext",
+                                     "a user-defined floating literal whose "
+                                     "value a double does not hold");
+    expression_meaning argument;
+    argument.type = qualified_type::make(
+        type_table.fundamental(fundamental_type::long_double), cv_none);
+    argument.category = value_category::prvalue;
+    argument.evaluation = constness::constant;
+    argument.beyond_integral_constant = true;
+    memcpy(&argument.value, &d, sizeof d);
+    argument.node = expression_node(semantic_kind::constant, argument, t);
+    owned_array<expression_meaning> arguments;
+    arguments.append(argument);
     /* the call's node is the literal's own: its first token */
     analysis_result r =
         call_function(current_declaration, t, chosen, arguments, m);
