@@ -1149,6 +1149,18 @@ analysis_result semantic_analysis::deduce_from_call(
     if (specified > pack &&
         (fixed == parameter_count || later_pack || pack_covered))
         given = pack;
+    /* [temp.arg.explicit]/9: "Template argument deduction can extend the
+       sequence of template arguments corresponding to a template parameter
+       pack, even when the sequence contains explicitly specified template
+       arguments": the explicit elements first, the function parameter
+       pack's further arguments deduce the rest (f<int*, float*>(0, 0, 0)) */
+    uint32_t explicit_prefix = 0;
+    if (given > pack && given == specified && specified > pack &&
+        fixed != parameter_count && !later_pack && !pack_covered &&
+        pack + 1 == ft.parameter_count) {
+        explicit_prefix = specified - pack;
+        given = pack;
+    }
     if (given > ft.parameter_count || given > pack)
         return not_supported_because(
             at, "temp.arg.explicit",
@@ -1162,13 +1174,15 @@ analysis_result semantic_analysis::deduce_from_call(
         values.append(v);
         set.append(i < given);
     }
-    if (given < specified) {
+    if (given < specified && !explicit_prefix) {
         values[pack] = make_pack({&deduced[pack], specified - pack});
         set[pack] = true;
     }
     /* A specified pack occupies one template parameter, regardless of
        the number of explicit arguments it takes. */
     uint32_t first_deducible = given + (given < specified);
+    if (explicit_prefix)
+        first_deducible = pack;
     /* [temp.deduct.call]/1: the function parameter pack's elements deduce
        the template pack its pattern names: when explicit arguments filled
        the first pack ([temp.arg.explicit]/9, template<auto... A, class...
@@ -1195,9 +1209,15 @@ analysis_result semantic_analysis::deduce_from_call(
             }
     }
     owned_array<template_argument> elements;
+    for (uint32_t j = 0; j < explicit_prefix; j++)
+        elements.append(deduced[pack + j]);
     if (f.variadic && count > fixed)
         count = fixed;
     for (uint32_t i = 0; i < count; i++) {
+        /* (the arguments of the explicit elements convert, they deduce
+           nothing) */
+        if (i >= fixed && i - fixed < explicit_prefix)
+            continue;
         /* (the arguments past the parameters are the trailing pack's) */
         qualified_type p;
         if (i < fixed)
