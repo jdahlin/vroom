@@ -112,7 +112,7 @@ declared_names::by_name::slot &declared_names::by_name::of(uint32_t name)
     return slots[i];
 }
 
-scope_index declared_names::enter_namespace(uint32_t name, bool inline_)
+scope_index declared_names::enter_namespace_impl(uint32_t name, bool inline_)
 {
     /* [namespace.def]/2: "If the identifier, when looked up, refers to a
        namespace-name ... that was introduced in the namespace in which the
@@ -167,7 +167,7 @@ scope_index declared_names::enter_namespace(uint32_t name, bool inline_)
     return made;
 }
 
-scope_index declared_names::enter(scope_kind kind)
+scope_index declared_names::enter_impl(scope_kind kind)
 {
     scope &s = scopes.make();
     s.kind = kind;
@@ -176,24 +176,25 @@ scope_index declared_names::enter(scope_kind kind)
     return current_scope;
 }
 
-void declared_names::reenter(scope_index region)
+void declared_names::reenter_impl(scope_index region)
 {
     current_scope = region;
 }
 
-void declared_names::leave()
+void declared_names::leave_impl()
 {
     current_scope = scopes[current_scope].enclosing;
 }
 
-void declared_names::declare(uint32_t name, name_kind kind, scope_index region,
-                             bool dependent)
+void declared_names::declare_impl(uint32_t name, name_kind kind,
+                                  scope_index region, bool dependent)
 {
     declare_in(declaring_scope(), name, kind, region, dependent);
 }
 
-void declared_names::declare_in(scope_index in, uint32_t name, name_kind kind,
-                                scope_index region, bool dependent)
+void declared_names::declare_in_impl(scope_index in, uint32_t name,
+                                     name_kind kind, scope_index region,
+                                     bool dependent)
 {
     /* [temp.names]/2: a name is a template-name when "name lookup finds
        ... an overload set that contains a function template": a function
@@ -220,7 +221,7 @@ void declared_names::declare_in(scope_index in, uint32_t name, name_kind kind,
     }
 }
 
-void declared_names::assume_member_template(uint32_t name, bool variable)
+void declared_names::assume_member_template_impl(uint32_t name, bool variable)
 {
     size_t old = member_template_names.size();
     if (name >= old) {
@@ -233,25 +234,28 @@ void declared_names::assume_member_template(uint32_t name, bool variable)
         member_template_names[name] |= 2u;
 }
 
-bool declared_names::declared_as_member_template(uint32_t name) const
+bool declared_names::declared_as_member_template_impl(uint32_t name) const
 {
     return name < member_template_names.size() &&
            (member_template_names[name] & 1u) != 0;
 }
 
-bool declared_names::declared_as_member_variable_template(uint32_t name) const
+bool declared_names::declared_as_member_variable_template_impl(
+    uint32_t name) const
 {
     return name < member_template_names.size() &&
            (member_template_names[name] & 2u) != 0;
 }
 
-bool declared_names::declared_only_as_member_type_template(uint32_t name) const
+bool declared_names::declared_only_as_member_type_template_impl(
+    uint32_t name) const
 {
     return name < member_template_names.size() &&
            (member_template_names[name] & (4u | 8u)) == 4u;
 }
 
-void declared_names::declare_template_parameter(uint32_t name, name_kind kind)
+void declared_names::declare_template_parameter_impl(uint32_t name,
+                                                     name_kind kind)
 {
     /* [temp.param]/3: "A type-parameter whose identifier does not follow an
        ellipsis defines its identifier to be a typedef-name (if declared
@@ -264,7 +268,7 @@ void declared_names::declare_template_parameter(uint32_t name, name_kind kind)
     journal.append(current_scope.index());
 }
 
-scope_index declared_names::declaring_scope() const
+scope_index declared_names::declaring_scope_impl() const
 {
     scope_index s = current_scope;
     while (scopes[s].kind == scope_kind::template_parameter)
@@ -272,7 +276,7 @@ scope_index declared_names::declaring_scope() const
     return s;
 }
 
-bool declared_names::within_template() const
+bool declared_names::within_template_impl() const
 {
     for (scope_index s = current_scope; s != global_namespace;
          s = scopes[s].enclosing) {
@@ -282,7 +286,7 @@ bool declared_names::within_template() const
     return false;
 }
 
-bool declared_names::within_class_template_member() const
+bool declared_names::within_class_template_member_impl() const
 {
     bool in_class = false;
     for (scope_index s = current_scope; s != global_namespace;
@@ -295,7 +299,7 @@ bool declared_names::within_class_template_member() const
     return false;
 }
 
-bool declared_names::encloses_current(scope_index region) const
+bool declared_names::encloses_current_impl(scope_index region) const
 {
     for (scope_index s = current_scope;; s = scopes[s].enclosing) {
         if (s == region)
@@ -305,7 +309,7 @@ bool declared_names::encloses_current(scope_index region) const
     }
 }
 
-scope_index declared_names::nearest_namespace_or_block() const
+scope_index declared_names::nearest_namespace_or_block_impl() const
 {
     scope_index s = current_scope;
     while (scopes[s].kind != scope_kind::namespace_ &&
@@ -314,8 +318,8 @@ scope_index declared_names::nearest_namespace_or_block() const
     return s;
 }
 
-void declared_names::add_base(scope_index derived, scope_index base,
-                              bool concrete)
+void declared_names::add_base_impl(scope_index derived, scope_index base,
+                                   bool concrete)
 {
     /* a class is not its own base ([class.derived]/2: "shall not be an
        incompletely defined class"): no cycle */
@@ -325,7 +329,7 @@ void declared_names::add_base(scope_index derived, scope_index base,
     journal.append(derived.index() | 0x80000000u);
 }
 
-scope_index declared_names::snapshot(scope_index region)
+scope_index declared_names::snapshot_impl(scope_index region)
 {
     /* not journaled: the copy is reachable only through set_complete, from
        the region whose member-specification is parsed again */
@@ -350,8 +354,8 @@ scope_index declared_names::snapshot(scope_index region)
     return result;
 }
 
-void declared_names::define_class(scope_index in, uint32_t name,
-                                  scope_index region)
+void declared_names::define_class_impl(scope_index in, uint32_t name,
+                                       scope_index region)
 {
     const scope &s = scopes[in];
     for (size_t i = s.declarations.size(); i-- > 0;) {
@@ -368,26 +372,26 @@ void declared_names::define_class(scope_index in, uint32_t name,
     }
 }
 
-void declared_names::set_complete(scope_index region, scope_index complete)
+void declared_names::set_complete_impl(scope_index region, scope_index complete)
 {
     scopes[region].complete = complete;
 }
 
-void declared_names::declare_namespace_alias(uint32_t name,
-                                             scope_index nominated)
+void declared_names::declare_namespace_alias_impl(uint32_t name,
+                                                  scope_index nominated)
 {
     scopes[current_scope].declarations.append(
         {name, name_kind::namespace_name, nominated});
     journal.append(current_scope.index());
 }
 
-void declared_names::use_namespace(scope_index nominated)
+void declared_names::use_namespace_impl(scope_index nominated)
 {
     scopes[current_scope].searched_with.append({nominated, false});
     journal.append(current_scope.index() | 0x80000000u);
 }
 
-void declared_names::rollback(mark m)
+void declared_names::rollback_impl(mark m)
 {
     while (journal.size() > m.journal) {
         uint32_t entry = journal.back();
@@ -408,9 +412,9 @@ void declared_names::rollback(mark m)
     current_scope = m.current;
 }
 
-name_kind declared_names::lookup_unqualified(uint32_t name,
-                                             optional<scope_index &> scope,
-                                             optional<bool &> dependent)
+name_kind declared_names::lookup_unqualified_impl(uint32_t name,
+                                                  optional<scope_index &> scope,
+                                                  optional<bool &> dependent)
 {
     /* [basic.lookup.unqual]/1: "In all the cases listed in
        [basic.lookup.unqual], the scopes are searched for a declaration in
@@ -457,7 +461,7 @@ name_kind declared_names::lookup_unqualified(uint32_t name,
     return found;
 }
 
-name_kind declared_names::lookup_elaborated(uint32_t name)
+name_kind declared_names::lookup_elaborated_impl(uint32_t name)
 {
     ignoring_non_types = true;
     name_kind found = lookup_unqualified(name);
@@ -465,7 +469,7 @@ name_kind declared_names::lookup_elaborated(uint32_t name)
     return found;
 }
 
-name_kind declared_names::lookup_unqualified_nested(
+name_kind declared_names::lookup_unqualified_nested_impl(
     uint32_t name, optional<scope_index &> scope, optional<bool &> dependent)
 {
     ignoring_non_scopes = true;
@@ -474,9 +478,10 @@ name_kind declared_names::lookup_unqualified_nested(
     return found;
 }
 
-name_kind declared_names::lookup_qualified_nested(scope_index in, uint32_t name,
-                                                  optional<scope_index &> scope,
-                                                  optional<bool &> dependent)
+name_kind
+declared_names::lookup_qualified_nested_impl(scope_index in, uint32_t name,
+                                             optional<scope_index &> scope,
+                                             optional<bool &> dependent)
 {
     ignoring_non_scopes = true;
     name_kind found = lookup_qualified(in, name, scope, dependent);
@@ -484,9 +489,9 @@ name_kind declared_names::lookup_qualified_nested(scope_index in, uint32_t name,
     return found;
 }
 
-name_kind declared_names::lookup_qualified(scope_index in, uint32_t name,
-                                           optional<scope_index &> scope,
-                                           optional<bool &> dependent)
+name_kind declared_names::lookup_qualified_impl(scope_index in, uint32_t name,
+                                                optional<scope_index &> scope,
+                                                optional<bool &> dependent)
 {
     /* [basic.lookup.qual]/1: "The name of a class or namespace member or
        enumerator can be referred to after the :: scope resolution operator

@@ -184,6 +184,11 @@ struct header_unit {
     owned_array<uint32_t> local_identifier;
     owned_array<uint16_t> local_file;
     owned_array<uint8_t> not_macro_seen;
+
+    /* its parsed chunks (parse/parsed-units.h), added by any translation
+       unit that parsed one of its top-level declarations; behind the
+       registry's lock */
+    owned_array<struct parsed_chunk *> chunks;
 };
 
 /* ---- the decision tree (doc/PLAN-header-units.md: precompiled headers

@@ -24,6 +24,10 @@
 namespace cplusplus
 {
 
+struct names_log;
+struct header_unit;
+struct parsed_chunk;
+
 /* ---- the tokens of phase 7 --------------------------------------------- */
 
 /* a token of the translation unit: its place in the token_stream */
@@ -64,6 +68,10 @@ class token_stream
     /* the token is the first of a name that is no identifier (operator +,
        [over.oper]/1): identifier() is id for it from now on */
     void name_token(token_index i, uint32_t id);
+
+    /* the parsed chunk being recorded (parse/parsed-units.cpp): the tokens
+       named and whether a new identifier was made */
+    struct names_log *chunk_log = nullptr;
 
     preprocessor &pp;
     source_files &files;
@@ -266,6 +274,17 @@ class syntax_tree
     {
         return nodes.size();
     }
+    /* the number of children in all child lists */
+    size_t child_size() const
+    {
+        return child_lists.size();
+    }
+    /* a parsed chunk's nodes and children (doc/PLAN-header-units.md):
+       node indices in them relative to the first, token indices relative
+       to its first token, child list positions relative to its first */
+    void append_relocated(const syntax_node *nodes, size_t node_count,
+                          const syntax_child *children, size_t child_count,
+                          uint32_t node_shift, uint32_t token_shift);
     /* how many nodes of a kind the tree has */
     size_t count(syntax_kind kind) const
     {
@@ -370,10 +389,20 @@ template <> struct index_none<scope_tag> {
  * Every lookup is recorded with its answer, so that a cached parse of the
  * same tokens can later be checked against the names it depended on.
  */
+struct names_log;
+
 class declared_names
 {
   public:
     static constexpr scope_index global_namespace{};
+
+    /* the calls made while a header's top-level declaration is parsed,
+       recorded to be replayed (doc/PLAN-header-units.md, parsed leaves) */
+    struct names_log *log = nullptr;
+    unsigned log_depth = 0;
+    /* template_parameters_in_effect, through the log */
+    void push_template_parameters(scope_index region);
+    void pop_template_parameters();
 
     declared_names();
     declared_names(const declared_names &) = delete;
@@ -393,6 +422,14 @@ class declared_names
     void reenter(scope_index region);
     void leave();
     scope_index current() const
+    {
+        if (__builtin_expect(log != nullptr, 0))
+            note_current();
+        return current_scope;
+    }
+    void note_current() const;
+    /* the current region, not noted (the parser's own checks) */
+    scope_index current_scope_raw() const
     {
         return current_scope;
     }
@@ -419,11 +456,7 @@ class declared_names
     scope_index declaring_scope() const;
     /* whether the declaring scope itself (not an enclosing one) has a
        declaration of the name */
-    bool declares_here(uint32_t name) const
-    {
-        bool concrete = false;
-        return find(declaring_scope(), name, 0, concrete);
-    }
+    bool declares_here(uint32_t name) const;
     /* [basic.lookup.classref]/1, [temp.names]/4: whether some class
        declares a member template of the name (a function template, a
        class or alias template, a variable template) as the parser has
@@ -464,22 +497,19 @@ class declared_names
     bool within_class_template_member() const;
     scope_kind kind_of(scope_index region) const
     {
+        if (__builtin_expect(log != nullptr, 0))
+            note_kind_of(region);
         return scopes[region].kind;
     }
+    void note_kind_of(scope_index region) const;
     /* [class.derived]/2, [class.member.lookup]: the members of a base class
        are found by lookup in the derived class's region, after its own */
     void add_base(scope_index derived, scope_index base, bool concrete = false);
     /* a class template that derives from a dependent base the parser does
        not know (its parameter, template <class B> struct M : B): a
        specialization's members may be its arguments' */
-    void set_dependent_base(scope_index region)
-    {
-        scopes[region].dependent_base = true;
-    }
-    bool has_dependent_base(scope_index region) const
-    {
-        return scopes[region].dependent_base;
-    }
+    void set_dependent_base(scope_index region);
+    bool has_dependent_base(scope_index region) const;
     /* [class.mem]/6: "A complete-class context of a class is a function
        body, default argument, noexcept-specifier, or default member
        initializer within the member-specification of the class", where
@@ -543,9 +573,63 @@ class declared_names
     };
     mark journal_mark() const
     {
+        if (__builtin_expect(log != nullptr, 0))
+            note_journal_mark();
         return {journal.size(), current_scope};
     }
+    void note_journal_mark() const;
+    /* (parsed-units.cpp reads the journal's size and the scopes' count) */
+    size_t journal_size() const
+    {
+        return journal.size();
+    }
+    size_t scope_count() const
+    {
+        return scopes.size();
+    }
     void rollback(mark m);
+
+  private:
+    /* the methods above as they are; the public ones note their calls in
+       log while a parsed chunk is recorded (parse/parsed-units.cpp) */
+    scope_index enter_namespace_impl(uint32_t name, bool inline_);
+    scope_index enter_impl(scope_kind kind);
+    void reenter_impl(scope_index region);
+    void leave_impl();
+    void declare_impl(uint32_t name, name_kind kind, scope_index region,
+                      bool dependent);
+    void declare_in_impl(scope_index in, uint32_t name, name_kind kind,
+                         scope_index region, bool dependent);
+    void assume_member_template_impl(uint32_t name, bool variable);
+    bool declared_as_member_template_impl(uint32_t name) const;
+    bool declared_as_member_variable_template_impl(uint32_t name) const;
+    bool declared_only_as_member_type_template_impl(uint32_t name) const;
+    void declare_template_parameter_impl(uint32_t name, name_kind kind);
+    scope_index declaring_scope_impl() const;
+    bool within_template_impl() const;
+    bool within_class_template_member_impl() const;
+    bool encloses_current_impl(scope_index region) const;
+    scope_index nearest_namespace_or_block_impl() const;
+    void add_base_impl(scope_index derived, scope_index base, bool concrete);
+    scope_index snapshot_impl(scope_index region);
+    void define_class_impl(scope_index in, uint32_t name, scope_index region);
+    void set_complete_impl(scope_index region, scope_index complete);
+    void declare_namespace_alias_impl(uint32_t name, scope_index nominated);
+    void use_namespace_impl(scope_index nominated);
+    void rollback_impl(mark m);
+    name_kind lookup_unqualified_impl(uint32_t name,
+                                      optional<scope_index &> scope,
+                                      optional<bool &> dependent);
+    name_kind lookup_elaborated_impl(uint32_t name);
+    name_kind lookup_unqualified_nested_impl(uint32_t name,
+                                             optional<scope_index &> scope,
+                                             optional<bool &> dependent);
+    name_kind lookup_qualified_nested_impl(scope_index in, uint32_t name,
+                                           optional<scope_index &> scope,
+                                           optional<bool &> dependent);
+    name_kind lookup_qualified_impl(scope_index in, uint32_t name,
+                                    optional<scope_index &> scope,
+                                    optional<bool &> dependent);
 
   private:
     struct declaration {
@@ -857,6 +941,16 @@ class parser
 
     /* ---- parse/parser.cpp: the tokens, building nodes, tentative parsing */
     token_index position = 0;
+
+    /* parsed chunks of header units (parse/parsed-units.cpp) */
+    bool chunk_at_rest() const;
+    bool chunk_replay();
+    void chunk_declaration();
+    bool chunk_child(syntax_child child, size_t n0, token_index p0,
+                     token_index p1, owned_array<syntax_child> *out);
+    static syntax_child relocated_child(syntax_child child, uint32_t node_shift,
+                                        uint32_t token_shift);
+    uint32_t chunk_count_recorded = 0, chunk_count_replayed = 0;
     const token &peek(unsigned ahead = 0)
     {
         if (split_active && !ahead)

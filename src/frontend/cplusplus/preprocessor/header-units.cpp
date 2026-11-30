@@ -11,6 +11,7 @@
 #include "header-units.h"
 
 #include "frontend/cplusplus/compile.h"
+#include "../parse/parsed-units.h"
 
 #include <pthread.h>
 #include <stdio.h>
@@ -21,6 +22,7 @@ namespace cplusplus
 
 /* counters for bench/build/header-units.py (cplusplus_header_unit_stats) */
 static _Atomic unsigned long long unit_count_skipped[6];
+static _Atomic unsigned long long chunk_counts[4], chunk_tokens[4];
 static _Atomic unsigned long long unit_count_recorded, unit_count_published,
     unit_count_replayed, unit_count_tokens_replayed, unit_count_rejected[8];
 
@@ -45,6 +47,7 @@ struct unit_registry {
     pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
     owned_objects<header_unit> units;
     owned_objects<unit_tree_node> nodes;
+    owned_objects<parsed_chunk> chunks;
     owned_array<unit_tree_root> buckets[registry_buckets];
 };
 
@@ -369,6 +372,42 @@ static void unit_tree_insert(unit_registry &reg, unit_tree_node *root,
     node->leaves.append(u);
 }
 
+/* ---- parsed chunks (parse/parsed-units.h) ---------------------------- */
+
+void unit_chunk_count(unsigned what, uint64_t tokens)
+{
+    chunk_counts[what & 3]++;
+    chunk_tokens[what & 3] += tokens;
+}
+
+parsed_chunk &unit_chunk_make()
+{
+    unit_registry &reg = registry_get();
+    pthread_mutex_lock(&reg.lock);
+    parsed_chunk &c = reg.chunks.make();
+    pthread_mutex_unlock(&reg.lock);
+    return c;
+}
+
+void unit_chunk_add(header_unit *unit, parsed_chunk *chunk)
+{
+    unit_registry &reg = registry_get();
+    pthread_mutex_lock(&reg.lock);
+    unit->chunks.append(chunk);
+    pthread_mutex_unlock(&reg.lock);
+}
+
+void unit_chunks_at(header_unit *unit, uint32_t offset,
+                    owned_array<parsed_chunk *> &out)
+{
+    unit_registry &reg = registry_get();
+    pthread_mutex_lock(&reg.lock);
+    for (parsed_chunk *c : unit->chunks)
+        if (c->start_offset == offset)
+            out.append(c);
+    pthread_mutex_unlock(&reg.lock);
+}
+
 /* ---- recording ---------------------------------------------------------- */
 
 void preprocessor::unit_invalidate()
@@ -405,6 +444,12 @@ extern "C" void cplusplus_header_unit_stats(char *out, size_t size)
         unit_count_rejected[1], unit_count_rejected[2], unit_count_rejected[3],
         unit_count_rejected[4], unit_count_skipped[0], unit_count_skipped[1],
         unit_count_skipped[2], unit_count_skipped[3], unit_count_skipped[4]);
+    size_t n = strlen(out);
+    snprintf(out + n, size - n,
+             "; parsed chunks: %llu recorded (%llu tokens), %llu replayed "
+             "(%llu tokens), %llu names answered otherwise",
+             chunk_counts[0], chunk_tokens[0], chunk_counts[1], chunk_tokens[1],
+             chunk_counts[2]);
 }
 
 namespace cplusplus
@@ -939,6 +984,8 @@ void preprocessor::unit_begin(inclusion &entered)
     if (found) {
         unit_count_replayed++;
         unit_count_tokens_replayed += found->tokens.size();
+        entered.file->unit = found;
+        entered.file->unit_replayed = true;
         entered.replay = found;
         entered.replay_token = 0;
         entered.replay_event = 0;
@@ -958,6 +1005,7 @@ void preprocessor::unit_begin(inclusion &entered)
         return;
     }
     unit_count_recorded++;
+    entered.file->unit = recording;
     unit_frames.append({static_cast<uint32_t>(inclusions.size() - 1), recording,
                         unit_diagnostics_now(), true, 0, pushed_macros.size(),
                         1});

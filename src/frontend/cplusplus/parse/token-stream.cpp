@@ -16,6 +16,7 @@
  * are made when first asked for, so what the parser does can still reach the
  * preprocessor before a later token is read.
  */
+#include "parsed-units.h"
 #include "../cplusplus-internal.h"
 
 namespace cplusplus
@@ -227,13 +228,23 @@ uint32_t token_stream::identifier(token_index i)
         return identifiers[i];
     if (t.kind != token_kind::identifier || i.index() >= tokens.size())
         return 0;
-    if (!identifiers[i])
+    if (!identifiers[i]) {
+        size_t known = pp.identifiers.size();
         identifiers[i] = pp.identifier(t.preprocessing) + 1;
+        /* a parsed chunk does not make identifiers: a replay would make
+           them at another point (doc/PLAN-header-units.md) */
+        if (chunk_log && pp.identifiers.size() != known)
+            chunk_log->valid = false;
+    }
     return identifiers[i];
 }
 
 void token_stream::name_token(token_index i, uint32_t id)
 {
+    if (chunk_log) {
+        chunk_log->named_tokens.append(i.index());
+        chunk_log->named_tokens.append(id);
+    }
     if (i.index() < identifiers.size())
         identifiers[i] = id;
 }

@@ -20,7 +20,14 @@ node_index parser::declaration_seq(bool until_closing_brace)
     while (!at_end()) {
         if (until_closing_brace && at(preprocessing_op_or_punc::RIGHT_BRACE))
             break;
-        declaration();
+        if (until_closing_brace) {
+            declaration();
+            continue;
+        }
+        /* the translation unit's top level: a header's declaration may be
+           replayed or recorded (parse/parsed-units.cpp) */
+        if (!chunk_replay())
+            chunk_declaration();
     }
     if (position == first)
         return 0;

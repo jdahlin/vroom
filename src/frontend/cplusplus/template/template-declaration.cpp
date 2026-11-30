@@ -61,12 +61,11 @@ struct template_parameters_in_effect {
     template_parameters_in_effect(declared_names &names, scope_index region)
         : names(names)
     {
-        names.template_parameters_in_effect.append(region);
+        names.push_template_parameters(region);
     }
     ~template_parameters_in_effect()
     {
-        names.template_parameters_in_effect.resize(
-            names.template_parameters_in_effect.size() - 1);
+        names.pop_template_parameters();
     }
     template_parameters_in_effect(const template_parameters_in_effect &) =
         delete;

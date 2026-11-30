@@ -715,6 +715,10 @@ class source_files
         uint64_t device = 0, inode = 0;
         /* a hash of the text, 0 until asked (header units) */
         uint64_t text_hash = 0;
+        /* the header unit this inclusion records or replays (its parsed
+           chunks: parse/parsed-units.h) */
+        struct header_unit *unit = nullptr;
+        bool unit_replayed = false;
     };
 
     source_files(const implementation_defined_behavior &behavior,

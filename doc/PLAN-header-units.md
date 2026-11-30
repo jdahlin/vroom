@@ -337,32 +337,44 @@ a node's test waits there and is tested in full (not seen so far).  0 of 46
 Stockfish and 0 of 24 V8 token dumps differ; instructions as with the list
 (the input checks were not the cost).
 
-### Step 2, parsed leaves.  Status: studied (2026-11-30), not built.
-What the parser holds (`include/frontend/cplusplus/parse.h`) and what a
-leaf must replay:
-- **Tokens (phase 7):** `token_stream` makes them from the preprocessor's
-  on demand (`make_more`, 22.9% of a build inclusive): the `tokens` array,
-  kept string pieces, identifier numbers, the layout and target pragma
-  change lists.  A leaf holds the header's own phase-7 tokens as HU1 holds
-  its phase-4 ones, relocated by the token index where they start.
-- **The tree:** `syntax_tree` is two arrays, nodes (kind, child range,
-  token range) and children (a node or a token index, one bit apart), plus
-  `split_tokens` and `template_names_as_types` (token indices).  A
-  top-level declaration whose tokens all lie in the header's own text
-  between two nested `#include`s is a subtree that relocates by two offsets
-  (node index, token index); one that spans a nested `#include` stays
-  parsed in the TU.
-- **The names (the inputs):** `declared_names` was written for this: "every
-  lookup is recorded with its answer, so that a cached parse of the same
-  tokens can later be checked against the names it depended on"
-  (`recorded_lookup`: name, region, qualified, kind found).  The lookups a
-  header's declarations made outside the header are a leaf's inputs on the
-  tree: the same kinds found, the same parse.
-- **The effects:** the declarations it made (`journal`: what a tentative
-  parse undoes is what a leaf replays), the namespaces entered, the member
-  template names (`declared_as_member_template`'s bits).
-- **Parser state between top-level declarations** is at rest (PLAN-cxx-
-  snapshot's CS2 asserts it at its stop): a leaf starts and ends there.
+### Step 2, parsed leaves.  Status: first version built (2026-11-30).
+Measured first: 83% of top-level parsing (17.7G of 21.4G, Stockfish) is in
+declarations whose tokens all lie in one header and parse without a
+diagnostic.
+
+Built (`src/frontend/cplusplus/parse/parsed-units.{h,cpp}`): a top-level
+declaration of a header unit's own text, parsed with the parser at rest at
+the global scope, becomes a chunk of that unit (`header_unit::chunks`,
+behind the registry's lock): its nodes and child lists relative to its
+first node and token, what it added to `pending`, `split_tokens`,
+`template_names_as_types`, the tokens it named, and a **call log** of
+declared_names: every public method notes its call while a chunk is
+recorded (the `_impl` methods are the old bodies; only the outermost call
+is noted, they call each other), with scopes as the value number of the
+call that gave them, names by spelling, answers, and
+`complete_contexts` (a counter the parser sets itself, which lookups read:
+without it the replayed lookups of class members ran outside the
+complete-class context).  Replay, where the next top-level token starts a
+chunk of the unit being replayed: the tokens are made as without it, the
+log's calls made again and each answer compared; on a difference the
+declarations are rolled back and the declaration parsed.
+
+Verified: Stockfish's `-fcxx-dump=syntax` and `-fcxx-dump=analysis` of all
+TUs byte-identical with and without, 2 rounds (0 of 46 each); V8, 16 TUs,
+syntax 0 of 16; `cxx-run` 7792/7792, `cxx-sema --check` unchanged.
+Stockfish: 24482 chunks replayed (6.2 M tokens), 311 whose names answered
+otherwise.  Preprocessing and parsing 39.10G -> 25.37G instructions, of it
+about 1.2G from parsing (the rest is HU1): most of the big declarations are
+not chunks yet.  Why (Stockfish, tokens of declarations not recorded): a
+scope from outside the chunk 3.9 M, `specialization_regions` changed 3.4 M,
+kept as tokens 0.7 M, spanning files 0.5 M, `friend_names` 0.1 M.
+
+Next: scopes from outside a chunk as relocations by name (the path of
+namespace and class names from the global namespace, resolved in the
+replaying TU); `specialization_regions` written and read through the log
+(the parser keeps a primary template's scope and its specializations'
+template-id tokens across declarations: their reads are inputs); kept-as-
+tokens declarations' `unparsed_reasons` relocated.
 
 Verify: every TU's `-fcxx-dump=syntax` and `analysis` byte-identical with
 and without, in one batch, Stockfish and V8 (bench/build/header-units.py

@@ -107,6 +107,30 @@ node_index syntax_tree::make(syntax_kind kind,
     return static_cast<node_index>(static_cast<uint32_t>(nodes.size() - 1));
 }
 
+void syntax_tree::append_relocated(const syntax_node *from, size_t node_count,
+                                   const syntax_child *children,
+                                   size_t child_count, uint32_t node_shift,
+                                   uint32_t token_shift)
+{
+    uint32_t child_shift = static_cast<uint32_t>(child_lists.size());
+    for (size_t i = 0; i < child_count; i++) {
+        syntax_child c = children[i];
+        if (c.is_token())
+            c = syntax_child::token(token_index(c.index() + token_shift));
+        else
+            c = syntax_child::node(node_index(c.index() + node_shift));
+        child_lists.append(c);
+    }
+    for (size_t i = 0; i < node_count; i++) {
+        syntax_node n = from[i];
+        n.first_child += child_shift;
+        n.first_token = token_index(n.first_token.index() + token_shift);
+        n.end_token = token_index(n.end_token.index() + token_shift);
+        nodes.append(n);
+        kind_counts[static_cast<size_t>(n.kind)]++;
+    }
+}
+
 bool syntax_tree::is_split(token_index t) const
 {
     for (token_index s : split_tokens)
