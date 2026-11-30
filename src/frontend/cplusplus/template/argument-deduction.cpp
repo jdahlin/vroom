@@ -1413,10 +1413,37 @@ analysis_result semantic_analysis::deduce_from_call(
 analysis_result semantic_analysis::deduce_from_function_type(
     SyntaxRef at, template_ref function_template, qualified_type target,
     owned_array<template_argument> &deduced, bool &failed,
-    optional<const owned_array<template_argument> &> explicit_arguments)
+    optional<const owned_array<template_argument> &> explicit_arguments,
+    bool *placeholder_return)
 {
     failed = false;
     const struct function_template &ft = function_templates[function_template];
+    /* [temp.deduct.funcaddr]/2 (via [temp.deduct.type]/5.1): a placeholder
+       return type is a non-deduced context; the caller, given
+       placeholder_return, finds the return type by instantiating the
+       specialization, so the target's return type is not compared here */
+    if (placeholder_return) {
+        *placeholder_return = false;
+        const struct type pf =
+            type_table[entity_table[ft.entity].type.unqualified()];
+        if (pf.kind == type_kind::function &&
+            contains_placeholder(pf.operand) &&
+            type_table[target.unqualified()].kind == type_kind::function) {
+            const struct type tf = type_table[target.unqualified()];
+            owned_array<qualified_type> parameters;
+            for (uint32_t i = 0; i < tf.parameter_count; i++)
+                parameters.append(
+                    type_table.parameters(target.unqualified())[i]);
+            target = qualified_type::make(
+                type_table.function(pf.operand,
+                                    {parameters.data(), parameters.size()},
+                                    tf.variadic,
+                                    tf.non_throwing, tf.function_cv,
+                                    tf.function_ref),
+                target.cv());
+            *placeholder_return = true;
+        }
+    }
     owned_array<template_argument> values;
     owned_array<bool> set;
     for (uint32_t i = 0; i < ft.parameter_count; i++) {
@@ -1485,6 +1512,20 @@ analysis_result semantic_analysis::deduce_from_function_type(
             return not_supported_because(
                 at, "temp.deduct.funcaddr",
                 "a pack not deduced from a function type");
+    /* [temp.deduct.type]/2: a parameter neither deduced nor defaulted
+       fails the deduction (reached with the return type not compared) */
+    if (placeholder_return && *placeholder_return)
+        for (uint32_t i = 0; i < ft.parameter_count; i++) {
+            template_parameter_parts form;
+            if (!set[i] &&
+                !template_parameter_is_pack(ft.first_parameter + i) &&
+                template_parameter_form(
+                    template_parameter_nodes[ft.first_parameter + i], form) &&
+                !form.has_default) {
+                failed = true;
+                return analysis_result::well_formed;
+            }
+        }
     VTRY(r, default_template_arguments(at, function_template, values, set));
     bool satisfied = true;
     VTRY_SET(r, template_constraints_satisfied(function_template, values,

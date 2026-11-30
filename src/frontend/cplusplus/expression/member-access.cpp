@@ -74,7 +74,7 @@ analysis_result semantic_analysis::function_this(token_index t,
     /* [expr.prim.this]/3: "It shall not appear ... elsewhere": a member
        declaration of a local class in a member function is not inside that
        function's this (its own member functions have theirs) */
-    if (defining_class && !entity_table[defining_class].lambda) {
+    if (defining_class && !entity_table[defining_class].details().lambda) {
         const struct type &pointee =
             type_table[type_table[entity_table[e].type.unqualified()]
                            .operand.unqualified()];

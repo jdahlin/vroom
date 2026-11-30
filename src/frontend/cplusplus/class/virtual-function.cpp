@@ -676,7 +676,7 @@ analysis_result semantic_analysis::dynamic_class_record(entity_index c,
         for (const declared_virtual &v : declared_virtuals)
             if (v.c == k && (v.f == g || overrides_function(v.f, g)))
                 return v.f;
-        return entity_index(0);
+        return entity_index{};
     };
     for (entity_index v : virtual_order)
         for (const declared_virtual &dv : declared_virtuals) {
@@ -694,12 +694,12 @@ analysis_result semantic_analysis::dynamic_class_record(entity_index c,
                 if (k == v || !derives_from(k, v))
                     return;
                 const entity &kx = entity_table[k];
-                for (uint32_t i = kx.first_base;
-                     i < kx.first_base + kx.base_count; i++)
+                for (uint32_t i = kx.details().first_base;
+                     i < kx.details().first_base + kx.details().base_count; i++)
                     self(self,
                          element_class(entity_table[class_bases[i]].type));
             };
-            for (uint32_t i = x.first_base; i < x.first_base + x.base_count;
+            for (uint32_t i = x.details().first_base; i < x.details().first_base + x.details().base_count;
                  i++)
                 collect(collect,
                         element_class(entity_table[class_bases[i]].type));

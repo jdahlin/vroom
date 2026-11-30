@@ -492,7 +492,7 @@ dcl/dcl.spec.auto.3.cpp:5	pass
 dcl/dcl.spec.auto.4.cpp:11	pass
 dcl/dcl.spec.auto.4.cpp:4	pass
 dcl/dcl.spec.auto.4.cpp:6	pass
-dcl/dcl.spec.auto.5.cpp:0	wrong
+dcl/dcl.spec.auto.5.cpp:0	pass
 dcl/dcl.spec.auto.6.cpp:11	pass
 dcl/dcl.spec.auto.6.cpp:12	refused
 dcl/dcl.spec.auto.6.cpp:13	pass

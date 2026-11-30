@@ -213,8 +213,8 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
     if (is_class_type(returns)) {
         entity_index record = type_table[returns.unqualified()].entity;
         if (is_class_entity(record) && require_complete(returns) &&
-            entity_table[record].destructor &&
-            !accessible(entity_table[record].destructor))
+            entity_table[record].details().destructor &&
+            !accessible(entity_table[record].details().destructor))
             return ill_formed(n,
                               "the destructor for the returned object is "
                               "potentially invoked and it is private or "

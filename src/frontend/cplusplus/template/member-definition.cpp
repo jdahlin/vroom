@@ -569,7 +569,7 @@ analysis_result semantic_analysis::member_definition_of_template(
            on the other of each (whether two written constraints are the same
            is not judged here), nothing matches the definition */
         token_index fname = 0;
-        out_of_class_member(definition, &fname);
+        out_of_class_member(definition, fname);
         uint32_t fwanted = 0;
         if (fname && tokens[fname].kind == token_kind::identifier)
             fwanted = tokens.identifier(fname);

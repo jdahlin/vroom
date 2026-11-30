@@ -9160,7 +9160,8 @@ class semantic_analysis
         SyntaxRef at, template_ref function_template, qualified_type target,
         owned_array<template_argument> &deduced, bool &failed,
         optional<const owned_array<template_argument> &> explicit_arguments =
-            {});
+            {},
+        bool *placeholder_return = nullptr);
     analysis_result
     arguments_without_deduction(SyntaxRef at, template_ref function_template,
                                 owned_array<template_argument> &arguments,

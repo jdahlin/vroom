@@ -333,9 +333,35 @@ analysis_result semantic_analysis::select_for_target(
                                     wanted.function_ref),
                 target.cv());
         }
-        VTRY(r, deduce_from_function_type(at, t, target, arguments, failed));
+        bool placeholder_return = false;
+        VTRY(r, deduce_from_function_type(at, t, target, arguments, failed,
+                                          {}, &placeholder_return));
         if (failed)
             continue;
+        if (placeholder_return) {
+            /* [temp.deduct.funcaddr]/2: the return type is found by
+               instantiating; a specialization of another type, or one that
+               cannot be instantiated here, is not the target's */
+            /* ([dcl.spec.auto]/12: a template not yet defined has no
+               return type to find: not a match, as for clang) */
+            if (!function_templates[t].definition)
+                continue;
+            entity_index specialization = 0;
+            size_t unsupported_before = unsupported.size();
+            analysis_result inst = analysis_result::well_formed;
+            {
+                diagnostics_suppressed_if hush(diagnostics, true);
+                inst = instantiate(
+                    at, function_templates[t].entity, arguments.data(),
+                    static_cast<uint32_t>(arguments.size()), specialization);
+            }
+            unsupported.resize(unsupported_before);
+            if (inst != analysis_result::well_formed || !specialization)
+                continue;
+            if (entity_table[specialization].type.unqualified() !=
+                ft.unqualified())
+                continue;
+        }
         if (template_index) {
             how = set_selection::unknown;
             why = "temp.func.order";
