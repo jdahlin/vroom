@@ -502,6 +502,118 @@ def show_pair(a, b):
             print(f'  {s.name}: ends')
 
 
+def own_text_hash(s, start, end, cwd):
+    """The hash of an instance's own text: its lines less its nested
+    headers' (each is a unit of its own) and less plain line syncs."""
+    nested = [(a, b) for a, b, f, h, t, d in s.instances if start < a and b <= end]
+    out = []
+    i = start + 1
+    k = 0
+    nested.sort()
+    while i < end:
+        while k < len(nested) and nested[k][1] <= i:
+            k += 1
+        if k < len(nested) and nested[k][0] <= i < nested[k][1]:
+            i = nested[k][1] + 1
+            continue
+        line = s.lines[i]
+        if line.strip() and not line.startswith('# '):
+            out.append(line)
+        i += 1
+    return hash(tuple(out)), sum(len(TOKEN.findall(l)) for l in out)
+
+
+def inputs_job(job):
+    name, cc, args, cwd, source = job
+    p = subprocess.run([VPP] + args + ['-fsyntax-only', '-fcxx-dump=header-inputs',
+                                       source], cwd=cwd, capture_output=True,
+                       text=True, errors='replace')
+    if p.returncode != 0:
+        return name, None
+    rows = []
+    for line in p.stdout.split('\n'):
+        if '\t' not in line:
+            continue
+        f, rest = line.split('\t', 1)
+        rows.append((os.path.normpath(os.path.join(cwd, f)), ' '.join(sorted(rest.split()))))
+    return name, rows
+
+
+def header_inputs(streams, info, entries, base, jobs_n):
+    """HU0: vpp's per-header macro inputs across the build: how many
+    variants each header has, and whether equal inputs always gave equal
+    own text (the key's soundness), against clang's expansions."""
+    jobs = []
+    for e in entries:
+        name = os.path.relpath(os.path.join(e['directory'], e['file']), base)
+        cc, args, cwd = info[name]
+        jobs.append((name, cc, args, cwd, e['file']))
+    by_name = {s.name: s for s in streams}
+    keys = collections.defaultdict(dict)   # file -> key -> own hash
+    seen = collections.Counter()           # (file, key) instances
+    tokens_total = 0
+    tokens_reused = 0
+    unsound = []
+    skipped = []
+    unshareable = 0
+    with concurrent.futures.ThreadPoolExecutor(jobs_n) as ex:
+        for name, rows in ex.map(inputs_job, jobs):
+            s = by_name.get(name)
+            if rows is None or s is None:
+                skipped.append((name, 'vpp failed'))
+                continue
+            cwd = info[name][2]
+            post = sorted((i for i in s.instances
+                           if not s.lines[i[0]].split('"')[1].startswith('<')),
+                          key=lambda i: (i[1], -i[0]))
+            if len(post) != len(rows):
+                skipped.append((name, f'{len(rows)} headers in vpp, {len(post)} in clang'))
+                continue
+            for (start, end, f, h, t, d), (vf, key) in zip(post, rows):
+                cf = os.path.normpath(os.path.join(cwd, f))
+                if os.path.realpath(cf) != os.path.realpath(vf):
+                    skipped.append((name, f'order differs at {vf}'))
+                    break
+                oh, ot = own_text_hash(s, start, end, cwd)
+                tokens_total += ot
+                # the key is (header, inputs); the job's options too when
+                # the header asked a builtin that answers per option set
+                # (=?); one that read __COUNTER__ or __BASE_FILE__ (=!) is
+                # never shared
+                if '=!' in key:
+                    tokens_total += 0
+                    unshareable += 1
+                    continue
+                ok = key
+                if '=?' in key:
+                    ok = s.lines[0] + '\0' + key
+                k = (os.path.realpath(vf), ok)
+                if seen[k]:
+                    tokens_reused += ot
+                    if keys[k[0]][k[1]] != oh:
+                        unsound.append((name, vf))
+                else:
+                    keys[k[0]][k[1]] = oh
+                seen[k] += 1
+    variants = collections.Counter(min(len(v), 4) for v in keys.values())
+    print(f'\nheader inputs (vpp -fcxx-dump=header-inputs), {len(keys)} header files, '
+          f'{sum(seen.values())} instances:')
+    for n in sorted(variants):
+        label = f'{n}'
+        if n == 4:
+            label = '4+'
+        print(f'  {variants[n]:6} headers with {label} input variant(s)')
+    print(f'  own-text tokens of all instances: {tokens_total}; in an instance whose '
+          f'(header, inputs) came before: {tokens_reused} '
+          f'({100 * tokens_reused / max(tokens_total, 1):.1f}%)')
+    print(f'  instances that read __COUNTER__, __BASE_FILE__ or __TIMESTAMP__ (never shared): {unshareable}')
+    print(f'  equal inputs but other own text (the key would be wrong): {len(unsound)}')
+    for name, vf in unsound[:10]:
+        print(f'    {name}: {vf}')
+    for name, why in skipped[:10]:
+        print(f'  not compared: {name}: {why}')
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('db')
@@ -513,6 +625,9 @@ def main():
     ap.add_argument('--json')
     ap.add_argument('--sample', type=int, default=0,
                     help='every k-th TU only, to reach N TUs (big builds)')
+    ap.add_argument('--inputs', action='store_true',
+                    help='HU0: per header, vpp\'s macro inputs across the build, '
+                         'and whether equal inputs gave equal text')
     ap.add_argument('--units', action='store_true',
                     help='which shared header instances behave as header units: '
                          'the part of "possible" that is certain')
@@ -582,6 +697,9 @@ def main():
           f'({tot["tokens"] / max(tot["tokens"] - tot["prefix"], 1):.2f}x less); '
           f'with header instances too: {tot["tokens"] - tot["prefix"] - tot["instance"]} '
           f'({tot["tokens"] / max(tot["tokens"] - tot["prefix"] - tot["instance"], 1):.2f}x)')
+
+    if a.inputs:
+        header_inputs(streams, info, entries, base, a.j)
 
     if a.units:
         certain, reasons, nunits = header_units(streams, info, a.j)

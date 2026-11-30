@@ -90,6 +90,8 @@ bool preprocessor::read_expanded(preprocessing_token &t)
             return false;
         if (is_identifier(t) && !t.not_replaceable) {
             int32_t m = identifiers[identifier(t)].macro;
+            if (m >= 0)
+                note_macro_read(identifier(t), m);
             if (m >= 0 && replace_macro(t, m))
                 continue;
         }

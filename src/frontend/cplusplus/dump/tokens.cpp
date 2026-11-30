@@ -166,11 +166,18 @@ void dump_preprocessing(const dump_request &r, source_files &files,
                         vbuffer *out)
 {
     owned_array<preprocessing_token> tokens;
+    owned_buffer inputs;
+    if (r.has(dump_output::header_inputs))
+        pp.header_inputs = inputs.get();
     for (;;) {
         preprocessing_token t = pp.next();
         tokens.append(t);
         if (t.kind == preprocessing_token_kind::end_of_file)
             break;
+    }
+    if (r.has(dump_output::header_inputs)) {
+        vbuffer_append(out, inputs.data(), inputs.size());
+        pp.header_inputs = nullptr;
     }
     if (r.has(dump_output::definitions))
         pp.write_definitions(out);

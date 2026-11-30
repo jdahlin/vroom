@@ -949,6 +949,30 @@ class preprocessor
 
     /* clang's -dM: the macro definitions in effect, one #define line each */
     void write_definitions(vbuffer *out);
+    /* one #define line of the -dM form, without the newline */
+    void write_definition(int32_t index, vbuffer *out);
+
+    /* doc/PLAN-header-units.md HU0: per header file entered, the macros
+       its own text (not its nested headers': units of their own) read that were defined before it
+       was entered, and the names it tested with #ifdef, #ifndef or
+       defined while they were not defined: what its expansion depends on.
+       With header_inputs set, each header's inputs are written there when
+       the file ends: its name, a tab, then name=HASH (the definition's
+       -dM line, FNV-1a) or name=- (not defined) per input, by first read */
+    vbuffer *header_inputs = nullptr;
+    struct header_input {
+        uint32_t identifier;
+        int32_t macro;
+    };
+    owned_array<header_input> header_input_reads;
+    /* inline: one test of a null pointer when nobody asked */
+    void note_macro_read(uint32_t identifier, int32_t macro)
+    {
+        if (header_inputs)
+            record_macro_read(identifier, macro);
+    }
+    void record_macro_read(uint32_t identifier, int32_t macro);
+    void header_inputs_end_of_file();
 
     source_files &files;
     const preprocessor_options &options;
@@ -989,6 +1013,11 @@ class preprocessor
         uint8_t guard_state = 0;
         uint32_t guard_name = 0, guard_conditional = 0;
         uint64_t device = 0, inode = 0;
+        /* header inputs (doc/PLAN-header-units.md HU0): the macro table's
+           size when the file was entered, and where its reads start in
+           header_input_reads */
+        uint32_t macros_at_entry = 0;
+        uint32_t inputs_begin = 0;
     };
     owned_array<inclusion> inclusions;
     source_files::entry *main_file = nullptr;

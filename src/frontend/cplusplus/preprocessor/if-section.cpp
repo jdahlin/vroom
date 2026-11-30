@@ -255,6 +255,7 @@ static bool evaluate_defined(preprocessor &p,
         return false;
     }
     int32_t m = p.identifiers[p.identifier(r.token)].macro;
+    p.note_macro_read(p.identifier(r.token), m);
     v.bits = m >= 0;
     v.is_unsigned = false;
     if (m >= 0)
@@ -823,6 +824,7 @@ bool preprocessor::evaluate_defined_condition(const preprocessing_token &name,
     }
     uint32_t operand = identifier(t);
     int32_t m = identifiers[operand].macro;
+    note_macro_read(operand, m);
     if (m >= 0)
         macros[static_cast<size_t>(m)].used = true;
     defined_condition_operand = operand; /* OPTIMIZATION: the guard */

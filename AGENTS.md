@@ -474,7 +474,7 @@ src/tools/gen-x86stencils.py        # the x86 builtins as clang's machine code (
 bench/vcc-f80.sh [N]                # x87 long double folding (include/common/softfloat.h) vs this x86-64 host's FPU (~3 s)
 make -C src vbuild                  # vbuild, the drop-in ninja (doc/PLAN-build.md); -d report=F: per-edge time and memory, -t classify
 bench/stockfish/gen-ninja.py DIR [--cxx clang|vpp]   # a build.ninja for Stockfish (ninja + clang is the baseline)
-bench/build/tu-overlap.py BUILD_DIR [--pp vpp] [--pair A B] [--sample N] [--units]   # what TUs preprocess/parse in common: certain (prefix), possible (header instance), wrong (same file, other text); --units: which instances behave as header units (certain)
+bench/build/tu-overlap.py BUILD_DIR [--pp vpp] [--pair A B] [--sample N] [--units] [--inputs]   # what TUs preprocess/parse in common: certain (prefix), possible (header instance), wrong (same file, other text); --units: which instances behave as header units (certain); --inputs: vpp's per-header macro inputs (-fcxx-dump=header-inputs) as a cache key, checked against clang's text
 bench/vccd-test.py                  # vccd as a service: socket, bad requests, cache invalidation, a file rewritten within a build, the win64 shim (~11 s)
 vcc --vccd-diagnostics[=json]       # vccd's diagnostics store: summary by flag/file, or every TU's records (JSON lines)
 VCC_DIAG_DEDUP=1 make ...           # under vccd: a header warning another TU of the build printed is left out

@@ -285,6 +285,8 @@ void preprocessor::directive_include(const preprocessing_token &name,
         entered.guard_state = 1;
     entered.device = static_cast<uint64_t>(st.st_dev);
     entered.inode = static_cast<uint64_t>(st.st_ino);
+    entered.macros_at_entry = static_cast<uint32_t>(macros.size());
+    entered.inputs_begin = static_cast<uint32_t>(header_input_reads.size());
 }
 
 /*

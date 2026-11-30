@@ -1,6 +1,6 @@
 # PLAN-header-units: each header analysed once per build, shared by every TU
 
-Status: a plan (2026-11-30), steps HU0-HU7; nothing built.  Part of
+Status: HU0 done for questions 1-2, HU1 designed (2026-11-30); steps HU0-HU7.  Part of
 `PLAN-build.md` step B5 (vbuild's shared state), chosen by the user over the
 prefix fork of `PLAN-cxx-snapshot.md` (CS2-CS6).  Update a step's status in
 section 5.
@@ -107,25 +107,88 @@ is the refactor at the centre of the plan (HU3).
 
 ## 5. Steps
 
-### HU0. Measurements.  Status: partly (tu-overlap --units, 2026-11-30).
-A driver option that reports per header instance its macro inputs and
-values (`-fcxx-dump=header-inputs`), and a harness mode in tu-overlap.py
-that groups them across a build: questions 1 and 3's token side.  Question 2
-from `perf` with the front end's phase counters (`VPP_TIME`, vperf).
-Verify: the inputs reported reproduce tu-overlap's header-unit verdicts
-(equal inputs ⇔ equal expansion less guards) on Stockfish and the V8 sample.
+### HU0. Measurements.  Status: done for questions 1 and 2 (2026-11-30).
+`vpp -fsyntax-only -fcxx-dump=header-inputs FILE`: per header file entered,
+when it ends, the macros its own text read that were defined before it was
+entered (`name=HASH`, FNV-1a of the definition's `-dM` line) and the names it
+tested with `#ifdef`/`#ifndef`/`defined` while undefined (`name=-`).  A
+nested header's reads are not the enclosing header's: it is a unit of its
+own.  Dynamic macros are valued, not hashed: `__FILE__` is the header's
+name as found (it differs with the including directory: boringssl's
+`bio/../mem_internal.h` and `buf/../mem_internal.h`), `__INCLUDE_LEVEL__`
+the depth; `__COUNTER__`, `__BASE_FILE__`, `__TIMESTAMP__` mark the header
+never shareable (`!`); the `__has_*` builtins (`?`) answer per option set,
+so such a header's key includes the job's options.  The hook is one null
+test per macro read when the dump is off.
 
-### HU1. Preprocessed header units.  Status: not started.
-The first layer, useful alone: a header's tokens (after macro replacement,
-with the macros it defines) cached per key, build-wide, read-only, shared by
-threads; a TU whose `#include` matches takes the cached tokens and macro
-definitions instead of preprocessing the file.  No change to parser or
-analysis: they see the same token stream.  Needs build-wide identifiers.
+`bench/build/tu-overlap.py --inputs` groups them over a build and checks the
+key against clang's expansions: equal (header, inputs) must give equal own
+text (the header's lines less its nested headers').
+
+| | header files | instances | 1 variant | 2 | 3 | 4+ | own text reusable by key | wrong keys |
+|---|---|---|---|---|---|---|---|---|
+| Stockfish, 23 TUs | 843 | 22664 | 784 | 49 | 3 | 7 | 92.3% | 0 |
+| V8, 60 TUs | 2549 | 112832 | 1395 | 149 | 31 | 974 | 83.6% | 0 |
+
+V8's many variants are headers that ask `__has_attribute`-style builtins,
+keyed by the whole option set (V8's targets differ in options that do not
+change those answers); recording each builtin's argument and answer as the
+input instead would bring V8 near the 93.9% that keys without options give
+(that run had 8 wrong keys: 3 from options, 5 from `__FILE__`, both fixed as
+above).  No instance in either build read `__COUNTER__`, `__BASE_FILE__` or
+`__TIMESTAMP__`.
+
+Question 2, first numbers (instructions, `perf stat`, Stockfish, -O2):
+preprocessing alone (`-fcxx-dump=preprocessed`) 1.07G of a TU's 2.79G
+(uci.cpp; search.cpp 1.10 of 2.85, tt.cpp 1.06 of 2.76): about 38%, so
+HU1's ceiling is about a third of the front end.  (`-c` measured the same
+instructions as `-fsyntax-only` here: to be explained before the next
+measurement.)
+
+### HU1. Preprocessed header units.  Status: designed (2026-11-30), not built.
+The first layer, useful alone: a header's preprocessing done once per
+(header, inputs) per build and replayed in every TU that includes it with
+the same inputs; parser and analysis see the same token stream as today.
+
+What the C++ preprocessor holds per TU that a cached unit must replay or
+translate (read in `src/frontend/cplusplus/preprocessor/` and
+`include/frontend/cplusplus/cplusplus.h`):
+- **Tokens:** phase-4 tokens with 32-bit locations in the TU's one space and
+  identifier numbers of the TU's table.  A unit stores its tokens with
+  locations relative to its own files and identifiers in a unit-local
+  numbering with the spellings; composing assigns the unit's files a base in
+  the TU's space (the text, line starts and lexer tables are shared
+  read-only, `source_files` gets an entry that refers to them) and maps the
+  unit's identifiers to the TU's (one intern per distinct identifier of the
+  unit, not per token).  HU2 (build-wide identifiers) removes the map.
+- **Macros:** the unit's `#define`/`#undef` in order, replayed into the TU's
+  table at the include (definitions copied: small), so that later text sees
+  them and `-dM` is unchanged.
+- **Nested headers:** the unit records its nested `#include`s by position;
+  composing enters each through the normal path (a guard or `#pragma once`
+  may skip it, or its own unit is composed), so the per-file model holds.
+- **Guards, `#pragma once`, entered files, dependencies:** the unit records
+  its guard name and once-ness; composing updates `guarded_files`,
+  `once_files`, `entered_files` and calls `note_dependency` as entering the
+  file would.
+- **Not eligible in HU1 (the header is preprocessed as today):** inputs with
+  `!`; pragmas other than `once` and `GCC system_header` (pack, diagnostic,
+  push_macro: they act on per-TU state by position); `#error`, `#warning` or
+  any diagnostic in the header; `_Pragma` from a macro; `#include` of a
+  computed name; `__has_include` (search-path dependent: allowed later with
+  the path's validation); `#line`; `#embed`.
+- **Where the cache lives:** process-wide, read-only once published, so vpp
+  `--batch`, vccd and vbuild's in-process jobs share it; keyed by (file
+  identity as PLAN-cxx-snapshot CS5 validates it, options when the inputs
+  have `?`, inputs).  Memory budget: the tokens of a unit are 16 bytes each
+  (Stockfish: about 0.55M distinct own-text tokens in all, under 10 MB).
+
 Verify: every object of the C++ suites (`bench/cxx-run.py -O 0123`,
 `bench/cxx-sema.py --check`), Stockfish and json byte-identical with and
-without the cache; `-MD` output unchanged (a unit's nested files are still
-dependencies); under TSan with vbuild's in-process jobs.  Measure: the
-preprocessing share it removes (question 2).
+without the cache (vbuild in-process and `vpp --batch`); `-MD`, `-dM`, `-E`
+unchanged; a header edited during a build is not served stale; under TSan
+with vbuild's threads.  Measure: instructions per TU against question 2's
+1.07G of preprocessing.
 
 ### HU2. Build-wide identifiers and types.  Status: not started.
 Identifier numbers and hash-consed types shared by all TUs of a build

@@ -313,6 +313,15 @@ void preprocessor::write_definitions(vbuffer *out)
         if (identifiers[m.name].macro != index ||
             m.dynamic != dynamic_macro::none)
             continue;
+        write_definition(index, out);
+        vbuffer_append(out, "\n", 1);
+    }
+}
+
+void preprocessor::write_definition(int32_t index, vbuffer *out)
+{
+    {
+        const macro_definition &m = macros[static_cast<size_t>(index)];
         size_t n;
         const char *name = identifier_spelling(m.name, &n);
         vbuffer_format_append(out, "#define %.*s", static_cast<int>(n), name);
@@ -341,8 +350,89 @@ void preprocessor::write_definitions(vbuffer *out)
                 vbuffer_append(out, " ", 1);
             files.spelling(t, out);
         }
-        vbuffer_append(out, "\n", 1);
     }
+}
+
+/* doc/PLAN-header-units.md HU0 */
+void preprocessor::record_macro_read(uint32_t identifier, int32_t macro)
+{
+    if (inclusions.size() < 2)
+        return;
+    const inclusion &in = inclusions.back();
+    if (macro >= 0 && static_cast<uint32_t>(macro) >= in.macros_at_entry)
+        return; /* defined inside this header: not an input */
+    header_input_reads.append({identifier, macro});
+}
+
+void preprocessor::header_inputs_end_of_file()
+{
+    if (!header_inputs || inclusions.size() < 2)
+        return;
+    const inclusion &in = inclusions.back();
+    size_t end = header_input_reads.size();
+    if (in.file && in.file->name.c_str()[0] != '<') {
+        vbuffer_format_append(header_inputs, "%s\t", in.file->name.c_str());
+        owned_buffer definition;
+        for (size_t i = in.inputs_begin; i < end; i++) {
+            const header_input &r = header_input_reads[i];
+            bool first_read = true;
+            for (size_t j = in.inputs_begin; j < i && first_read; j++)
+                if (header_input_reads[j].identifier == r.identifier)
+                    first_read = false;
+            if (!first_read)
+                continue;
+            size_t n;
+            const char *name = identifier_spelling(r.identifier, &n);
+            vbuffer_format_append(header_inputs, " %.*s=", static_cast<int>(n),
+                                  name);
+            if (r.macro < 0) {
+                vbuffer_append(header_inputs, "-", 1);
+                continue;
+            }
+            /* a dynamic macro's value is not its definition: __FILE__ is
+               the header's name as found (it differs with the including
+               directory), __INCLUDE_LEVEL__ the depth; __COUNTER__,
+               __BASE_FILE__ and __TIMESTAMP__ differ per TU (!: never
+               shareable); the __has_* builtins answer per option set (?) */
+            dynamic_macro kind = macros[static_cast<size_t>(r.macro)].dynamic;
+            if (kind == dynamic_macro::file ||
+                kind == dynamic_macro::file_name) {
+                vbuffer_format_append(header_inputs, "file:%s",
+                                      in.file->name.c_str());
+                continue;
+            }
+            if (kind == dynamic_macro::include_level) {
+                vbuffer_format_append(header_inputs, "level:%zu",
+                                      inclusions.size() - 1);
+                continue;
+            }
+            if (kind == dynamic_macro::counter ||
+                kind == dynamic_macro::base_file ||
+                kind == dynamic_macro::timestamp) {
+                vbuffer_append(header_inputs, "!", 1);
+                continue;
+            }
+            if (kind != dynamic_macro::none && kind != dynamic_macro::line &&
+                kind != dynamic_macro::date && kind != dynamic_macro::time) {
+                vbuffer_append(header_inputs, "?", 1);
+                continue;
+            }
+            definition.clear();
+            write_definition(r.macro, definition.get());
+            uint64_t h = 1469598103934665603ull;
+            for (size_t k = 0; k < definition.size(); k++) {
+                h ^= static_cast<unsigned char>(definition.data()[k]);
+                h *= 1099511628211ull;
+            }
+            vbuffer_format_append(header_inputs, "%016llx",
+                                  static_cast<unsigned long long>(h));
+        }
+        vbuffer_append(header_inputs, "\n", 1);
+    }
+    /* a nested header is a unit of its own (doc/PLAN-header-units.md
+       section 2): its inputs are not the enclosing header's */
+    size_t keep = in.inputs_begin;
+    header_input_reads.resize(keep);
 }
 
 } // namespace cplusplus

@@ -31,6 +31,10 @@ namespace cplusplus
       "-cc1 -dump-raw-tokens")                                                 \
     X(definitions, "definitions", preprocessing,                               \
       "the macros defined at the end, as clang -E -dM")                        \
+    X(header_inputs, "header-inputs", preprocessing,                           \
+      "per header file entered, when it ends: its name, a tab, and "           \
+      "name=HASH or name=- per macro its expansion read that was defined "     \
+      "before it (doc/PLAN-header-units.md HU0)")                              \
     X(preprocessed, "preprocessed", preprocessing,                             \
       "phase 4's tokens, a line where a line started (clang "                  \
       "-E -P without its spacing)")                                            \

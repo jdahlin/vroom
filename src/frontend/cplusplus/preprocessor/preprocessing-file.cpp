@@ -291,6 +291,7 @@ void preprocessor::leave_file()
         conditionals.resize(conditionals.size() - 1);
     }
     guard_end_of_file(); /* OPTIMIZATION: the multiple-include guard */
+    header_inputs_end_of_file();
     inclusions.resize(inclusions.size() - 1);
 }
 
@@ -470,6 +471,8 @@ preprocessing_token preprocessor::next()
                 diagnostics.issue(diagnostic_id::err_pp_used_poisoned_id,
                                   t.location);
             int32_t m = identifiers[id].macro;
+            if (m >= 0)
+                note_macro_read(id, m);
             if (m >= 0 && replace_macro(t, m))
                 continue;
         }
