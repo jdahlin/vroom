@@ -797,6 +797,15 @@ analysis_result semantic_analysis::member_reference(SyntaxRef n,
         return not_supported_because(
             n, "temp.names",
             "a template-id naming a member that is not a member template");
+    if (!e && tokens.identifier(name) ==
+                  operator_name(preprocessing_op_or_punc::EQUAL))
+        /* [class.copy.assign]/2: every class has a copy assignment
+           operator; the implicitly-declared ones are declared here only
+           when not trivial ([class.special] Example 1's
+           this->A::operator=(s)) */
+        return not_supported_because(
+            n, "class.copy.assign",
+            "naming an assignment operator that has not been declared");
     if (!e)
         return ill_formed_at_token(name,
                                    "the id-expression shall name a member "
