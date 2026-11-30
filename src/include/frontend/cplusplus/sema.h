@@ -7510,6 +7510,7 @@ class semantic_analysis
                                                qualified_type &type);
     /* [temp.param]/6: a non-type template-parameter's type with rules
        here; one whose arguments are addresses */
+    bool class_parameter_before_cxx20(qualified_type t) const;
     bool structural_parameter_type(qualified_type t) const;
     /* template-parameter-object.cpp: a class type's, its members' */
     bool structural_class(entity_index c) const;
