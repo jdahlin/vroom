@@ -400,7 +400,7 @@ dcl/dcl.init.aggr.5.cpp:5	pass
 dcl/dcl.init.aggr.6.cpp:0	pass
 dcl/dcl.init.aggr.7.cpp:4	pass
 dcl/dcl.init.aggr.8.cpp:10	pass
-dcl/dcl.init.aggr.8.cpp:13	wrong
+dcl/dcl.init.aggr.8.cpp:13	pass
 dcl/dcl.init.aggr.8.cpp:7	pass
 dcl/dcl.init.aggr.8.cpp:8	refused
 dcl/dcl.init.aggr.9.cpp:0	pass
