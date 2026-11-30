@@ -20,7 +20,7 @@ probes: about a thousand of them, a third with a verdict on the line.  This
 plan turns them into a generated test suite and a harness that gives one
 number per draft: how much of that standard vcc implements.
 
-## Measurements (C++20, n4861, today's `docs/cxx-spec/`)
+## Measurements (C++20, n4861, `work/spec/cxx-spec/`)
 
 Counted by a throwaway script (an example is `[*Example N*: ... — *end
 example*]`, its code the ```` ```cpp ```` blocks inside it; a verdict line is
@@ -94,8 +94,8 @@ C++20 (the front end's target), then C++23 (n4950), then C++17 (n4659) and
 C++14 (n4140); C++11 only if its tag converts.  "The whole standard" is the
 newest draft with the older ones as `-std=` variants of the same examples.
 
-Side by side: `docs/cxx-spec/` stays C++20 (it is what the front end
-cites); other drafts go to `docs/cxx-spec-n4950/` etc., so links and
+Side by side: `work/spec/cxx-spec/` stays C++20 (it is what the front end
+cites); other drafts go to `work/spec/cxx-spec-n4950/` etc., so links and
 citations of C++20 do not move.  Stable names are mostly stable across
 drafts but not entirely (C++23 split and renamed some, e.g. `[basic.lookup]`
 was rewritten by P1787); the generator keys an example by
@@ -153,25 +153,26 @@ writes one file per example, never edited by hand:
 
 ## Location (SE0)
 
-Generated test input belongs under `src/test/` (AGENTS.md: test inputs),
-its generator under `src/tools/gen-*` (scripts that regenerate checked-in
-source), the harness under `bench/`.  So:
+The standard's text may not be redistributed (main moved `docs/cxx-spec/`
+to `work/spec/cxx-spec`, made by `bench/fetch-testsuites.sh spec`, for that
+reason), and the examples are its text.  So the tests are rendered outside
+the tree and only what is ours is checked in:
 
-- `src/tools/gen-spec-examples.py` (generator, `--check` in CI as the other
-  `gen-*`),
-- `src/test/cxx/spec/<draft>/<clause>/<stable.name>.<N>.cpp` (output, checked
-  in; `<draft>` is `n4861`, `n4950`, ...), plus `manifest.tsv` per draft
-  (example, rule, expectations, identical-in) and `UNEXTRACTED.md`,
+- `src/tools/gen-spec-examples.py`: picks each example's wrapping with clang
+  and writes `src/test/cxx/spec/<draft>/manifest.tsv` (test, rule, line of
+  the example, expected verdict per line) and `UNEXTRACTED.md` (reason per
+  example, no standard text); `--render` writes the tests from the manifest
+  without clang into `work/spec/conformance-examples/<draft>/<clause>/
+  <stable.name>.<N>.cpp` (`fetch-testsuites.sh spec` and CI do);
+  `--check` (needs clang, ~45 s) says whether the manifest is current;
+- `src/test/cxx/spec/overlay.tsv` and, later, `completions/`: hand-written
+  corrections and completions (SE2b), our text only;
 - `bench/cxx-spec-conformance.py` (harness), its baseline
   `src/test/cxx/spec/<draft>/results.tsv`.
 
-Not `docs/`: `docs/cxx-spec/` is generated documentation and the audit
-pages are prose about findings; tests in it would be invisible to the
-harness conventions and to `bench/quality.py`.  Not a git-ignored generated
-directory: the suite must be reviewable in diffs when a draft or the
-generator changes, and CI needs no network.  Hand audits like
-`docs/audit/dcl.enum/` stay where they are; their probes are a superset of
-the examples for their subclause and can later move next to them.
+The manifest keeps the suite reviewable in diffs (a rule or verdict that
+changes shows there) without the text.  Hand audits like
+`docs/audit/dcl.enum/` stay where they are.
 
 ## Harness and the number (SE3)
 
@@ -209,7 +210,7 @@ clauses (not `lib`); `lib` and other drafts are separate rows.
 CI: `--check` against `results.tsv` (no pass lost, no failing line passing),
 in `ci/premerge.sh` (generic job, ~3 s at -j 8; `ci/setup-debian.sh` installs
 libc++).  The generator's `--check` needs clang on every example (~45 s, 5
-CPU minutes) and is run by hand when the generator or `docs/cxx-spec/`
+CPU minutes) and is run by hand when the generator or `work/spec/cxx-spec/`
 changes, not in CI.  A pass gained updates the
 baseline in the same commit (`--bless`).
 
@@ -318,7 +319,8 @@ This is report data, not part of vcc's score.
 
 ### SE0: location and format
 Deliverable: this plan merged; the file header and `manifest.tsv` columns
-fixed.  Status: done (this file; `src/test/cxx/spec/n4861/`).
+fixed.  Status: done (this file; `src/test/cxx/spec/n4861/` holds the
+manifest, the tests are rendered into `work/spec/`).
 
 ### SE1: generator, pilot clauses
 `src/tools/gen-spec-examples.py` for `[dcl.enum]`, `[dcl.init]`,
@@ -358,7 +360,7 @@ it.  Status: done in `ci/premerge.sh` (generic job, ~3 s); a baseline
 line flipped by hand fails it.  The generator's `--check` stays manual (~45 s).
 
 ### SE5: C++23
-`bench/cxx-spec.py --tag n4950 --out docs/cxx-spec-n4950`, then the
+`bench/cxx-spec.py --tag n4950 --out work/spec/cxx-spec-n4950`, then the
 generator; identical examples shared via the manifest.  Verified: C++23's
 number reported beside C++20's; examples new in C++23 listed.  Status: not
 started.

@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""vcc on the C++ standard's examples (src/test/cxx/spec/DRAFT, doc/PLAN-spec-examples.md).
+"""vcc on the C++ standard's examples (doc/PLAN-spec-examples.md): the tests in
+work/spec/conformance-examples/DRAFT (rendered by src/tools/gen-spec-examples.py
+--render), their expectations and baseline in src/test/cxx/spec/DRAFT.
 
   bench/cxx-spec-conformance.py [--draft n4861] [-j 8] [-v] [--check | --bless] [PAT]
 
@@ -26,6 +28,8 @@ failing passes (rerun with --bless, in the same commit as the fix).
 import argparse, collections, concurrent.futures, fnmatch, os, re, shutil, subprocess, sys, tempfile
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(R, 'bench'))
+from hostenv import SPEC  # noqa: E402  (work/spec, or $VCC_SPEC)
 LIBCXX = os.environ.get('LIBCXX_INC', '/usr/lib/llvm-23/include/c++/v1')
 # A refusal: vcc says it lacks the rule, not that the program breaks it.
 REFUSAL = re.compile(r'are not implemented yet|does not handle .* yet')
@@ -174,6 +178,9 @@ def main():
     a = ap.parse_args()
     vpp = vpp_path(a.bin_dir)
     base = f'{R}/src/test/cxx/spec/{a.draft}'
+    tests = f'{SPEC}/conformance-examples/{a.draft}'
+    if not os.path.isdir(tests):
+        sys.exit(f'no {tests}: bench/fetch-testsuites.sh spec (or src/tools/gen-spec-examples.py --render)')
     entries = [l.rstrip('\n').split('\t') for l in open(f'{base}/manifest.tsv') if not l.startswith('#')]
     entries = [e for e in entries if fnmatch.fnmatch(e[0], a.pat) or fnmatch.fnmatch(os.path.basename(e[0]), a.pat)]
     unextracted = collections.Counter()
@@ -182,7 +189,7 @@ def main():
         if m:
             unextracted['?'] += 1
     with concurrent.futures.ThreadPoolExecutor(a.j) as ex:
-        results = sorted(ex.map(run, [(vpp, base, e) for e in entries]))
+        results = sorted(ex.map(run, [(vpp, tests, e) for e in entries]))
 
     by = collections.defaultdict(collections.Counter)
     for rel, res, exv, why in results:
