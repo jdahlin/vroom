@@ -646,7 +646,13 @@ analysis_result semantic_analysis::class_specialization_definition(
     record.pattern_count = static_cast<uint32_t>(arguments.size());
     /* a second explicit specialization of the same arguments: a
        redefinition ([basic.def.odr]/1) */
-    for (function_template &o : function_templates) {
+    templates_by_primary.update(
+        function_templates,
+        [](const function_template &t) { return t.primary; });
+    for (uint32_t on = templates_by_primary.first(ct); on;
+         on = templates_by_primary.after(on)) {
+        function_template &o =
+            function_templates[template_ref::from_number(on)];
         if (o.primary != ct || o.parameter_count || !parameters.empty())
             continue;
         bool same = true;
