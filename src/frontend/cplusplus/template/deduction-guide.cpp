@@ -273,12 +273,17 @@ analysis_result semantic_analysis::implicit_guide_member(template_ref ct,
         decl.is(syntax_kind::member_declaration) && head_constraint(mem))
         return analysis_result::unsupported;
     uint32_t at = leading_gnu_attributes(decl.index());
-    bool is_explicit = false;
+    bool is_explicit = false, is_conditional = false;
     if (at < decl.size() && decl[at].is(syntax_kind::decl_specifier_seq)) {
         for (token_index t = decl[at].first_token(); t < decl[at].end_token();
              t++)
-            if (SyntaxElement::from_token(t).is(standard_keyword::explicit_))
+            if (SyntaxElement::from_token(t).is(standard_keyword::explicit_)) {
                 is_explicit = true;
+                if (t + 1 < decl[at].end_token() &&
+                    SyntaxElement::from_token(t + 1).is(
+                        preprocessing_op_or_punc::LEFT_PARENTHESIS))
+                    is_conditional = true;
+            }
         at++;
     }
     if (at >= decl.size())
@@ -369,6 +374,7 @@ analysis_result semantic_analysis::implicit_guide_member(template_ref ct,
     record.guide_of = ct;
     record.implicit_guide = true;
     record.explicit_guide = is_explicit;
+    record.explicit_conditional = is_conditional;
     record.guide_constructor = mem.index();
     record.guide_of_template =
         mem.is(syntax_kind::template_declaration) || abbreviated;

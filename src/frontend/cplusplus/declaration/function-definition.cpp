@@ -419,6 +419,11 @@ analysis_result semantic_analysis::analyse_function_body(
     defer_needs_of_instantiated_body(f);
     analysis_result result =
         analyse_function_body_of(definition, compound, ctor_init);
+    if (f) {
+        analysis_result uses = resolve_not_odr_usable_uses(f);
+        if (result == analysis_result::well_formed)
+            result = uses;
+    }
     if (result == analysis_result::unsupported && unsupported.size() > before &&
         f && !entity_table[f].details().held_because)
         entity_table[f].set(&entity_details::held_because,

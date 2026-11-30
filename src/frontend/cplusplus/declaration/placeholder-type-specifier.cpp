@@ -273,14 +273,53 @@ analysis_result semantic_analysis::placeholder_declaration(
     entity_index prior = entity_table.find(scope, tokens.identifier(m.id));
     if (!placeholder) {
         for (entity_index f = prior; f;
-             f = entity_table[f].details().next_overload)
-            if (entity_table[f].kind == entity_kind::function &&
-                entity_table[f].placeholder_return)
-                return not_supported_because(
-                    declaration, "dcl.spec.auto",
-                    "a redeclaration without the placeholder of a deduced "
-                    "return type");
+             f = entity_table[f].details().next_overload) {
+            if (entity_table[f].kind != entity_kind::function ||
+                !entity_table[f].placeholder_return)
+                continue;
+            /* /13: "Redeclarations ... of a function ... with a declared
+               return type that uses a placeholder type shall also use that
+               placeholder, not a deduced type": a function of the same
+               parameters ([over.load]/3: the same function) */
+            if (kind == entity_kind::function &&
+                same_parameters(type_table, entity_table[f].type.unqualified(),
+                                type.unqualified()))
+                return ill_formed_at_token(
+                    m.id,
+                    "redeclarations of a function with a declared return "
+                    "type that uses a placeholder type shall also use that "
+                    "placeholder",
+                    "dcl.spec.auto");
+            return not_supported_because(
+                declaration, "dcl.spec.auto",
+                "a redeclaration without the placeholder of a deduced "
+                "return type");
+        }
         return analysis_result::well_formed;
+    }
+    /* /13: a redeclaration of a function whose declared return type uses
+       a placeholder "shall also use that placeholder" */
+    if (prior && kind == entity_kind::function &&
+        entity_table[prior].kind == entity_kind::function) {
+        for (entity_index f = prior; f;
+             f = entity_table[f].details().next_overload) {
+            const entity &x = entity_table[f];
+            if (x.kind != entity_kind::function || !x.placeholder_return ||
+                !same_parameters(type_table, x.type.unqualified(),
+                                 type.unqualified()))
+                continue;
+            qualified_type declared = x.details().declared_returns;
+            if (!declared.unqualified())
+                declared = type_table[x.type.unqualified()].operand;
+            if (!(declared == type_table[type.unqualified()].operand))
+                return ill_formed_at_token(
+                    m.id,
+                    "redeclarations of a function with a declared return "
+                    "type that uses a placeholder type shall also use that "
+                    "placeholder",
+                    "dcl.spec.auto");
+            return analysis_result::well_formed;
+        }
     }
     if (prior && (kind != entity_kind::function ||
                   !other_function_of_placeholder(prior, scope, type)))
@@ -741,6 +780,8 @@ analysis_result semantic_analysis::deduce_return(
     function_state.deduced = true;
     function_state.returns = deduced;
     entity_index f = function_state.function;
+    if (!entity_table[f].details().declared_returns.unqualified())
+        entity_table[f].set(&entity_details::declared_returns, declared);
     entity_table[f].type = function_returning(entity_table[f].type, deduced);
     for (declared_name &d : this->declared_names)
         if (d.entity == f)

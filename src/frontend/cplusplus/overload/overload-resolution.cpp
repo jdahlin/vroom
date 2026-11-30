@@ -1106,7 +1106,22 @@ analysis_result semantic_analysis::best_viable_function(
             return not_supported_because(
                 at, "over.match.oper",
                 "an ambiguity involving a rewritten operator candidate");
-        if (!better(w, i) && !member_against_free &&
+        /* [over.match.best]/2: each better on some argument and worse on
+           another is neither better than the other, whatever partial
+           ordering says (2.5 only orders functions /2.1 leaves equal) */
+        bool crosswise = false;
+        {
+            bool some_better = false, some_worse = false;
+            for (size_t k = 0; k < width; k++) {
+                int c = compare_conversions(at_best(w, k), at_best(i, k));
+                if (c < 0)
+                    some_better = true;
+                if (c > 0)
+                    some_worse = true;
+            }
+            crosswise = some_better && some_worse;
+        }
+        if (!better(w, i) && !member_against_free && !crosswise &&
             (candidates[w].template_index || candidates[i].template_index) &&
             !unconstrained_tie(w, i))
             /* two specializations neither more specialized (or partial

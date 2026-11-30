@@ -214,8 +214,9 @@ node_index parser::requires_expression()
         if (at(preprocessing_op_or_punc::RIGHT_PARENTHESIS) &&
             is_operator(tokens[position - 1],
                         preprocessing_op_or_punc::ELLIPSIS))
-            return violates("no ellipsis in a requirement-parameter-list",
-                            "expr.prim.req", position - 1);
+            return violates_whatever_the_names(
+                "no ellipsis in a requirement-parameter-list", "expr.prim.req",
+                position - 1);
         if (!accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS))
             return expected("')' to close the requirement-parameter-list",
                             "expr.prim.req");

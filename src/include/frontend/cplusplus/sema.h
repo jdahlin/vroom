@@ -737,6 +737,10 @@ struct entity_details {
        in constant expressions; that variable, which a name of the
        reference designates where it is not odr-used ([basic.def.odr]/5) */
     entity_index constant_referent = 0;
+    /* [dcl.spec.auto]/13: a function whose return type was deduced: its
+       declared return type, with the placeholder, which a redeclaration
+       shall use (the entity's type has the deduced one) */
+    qualified_type declared_returns;
     /* a dependent_value that is an expression naming a non-type template
        parameter with no other structure (S<I + 1>): its structure
        (semantic_analysis::expression_structure, hash-consed: one entity
@@ -3188,6 +3192,11 @@ class semantic_analysis
            unqualified lookup found ([temp.res]/10; only for a caller that
            collects the names) */
         bool past_horizon = false;
+        /* [class.access.base]/5: the class whose scope's lookup found
+           it (its naming class), 0 for a namespace or block scope; last,
+           in the padding after the flags, so that the struct stays 32
+           bytes (it is on the stack in each nested instantiation) */
+        entity_index naming_class = 0;
     };
     /* the subclause an unsupported use of the name found as r (not
        known, kind none) waits for: [temp.names] for a template's name,
@@ -4548,8 +4557,13 @@ class semantic_analysis
            through after the body */
         entity_index this_entity = 0;
         bool read = false;
+        /* [basic.def.odr]/9: named in function `function` (a local
+           class's member), where the variable is not odr-usable: an
+           odr-use is ill-formed (resolve_not_odr_usable_uses) */
+        entity_index not_odr_usable_in = 0;
     };
     owned_array<pending_use> pending_uses;
+    analysis_result resolve_not_odr_usable_uses(entity_index function);
     /* the name being analysed is the capture's own initialization
        ([expr.prim.lambda.capture]/15): an odr-use */
     bool forced_odr_use = false;
@@ -6118,6 +6132,16 @@ class semantic_analysis
        here */
     bool accessible(entity_index member, entity_index object_class = 0) const;
     bool accessible_here(entity_index member, entity_index object_class) const;
+    /* [class.access.base]/5: a member of class declared with access
+       access (0 public, 1 protected, 2 private) named in class naming */
+    bool accessible_named_in(entity_index naming, entity_index declared,
+                             uint8_t access) const;
+    uint8_t access_as_member_of(entity_index naming, entity_index declared,
+                                uint8_t access) const;
+    bool accessible_at_here(entity_index naming, uint8_t access) const;
+    entity_index qualified_naming_class(SyntaxRef n);
+    analysis_result base_member_type_access(token_index t, entity_index e,
+                                            const lookup_result &found);
     /* [temp.spec]/6: set while the names of the declaration of an explicit
        instantiation or explicit specialization are analysed (accessible()
        ignores access then); the parts the paragraph checks clear it:
@@ -6812,8 +6836,11 @@ class semantic_analysis
         /* an implicit deduction guide ([over.match.class.deduct]/1.1) made
            from a constructor of the class template: its declarator is the
            constructor's parameters-and-qualifiers; explicit_guide: the
-           constructor is explicit (or conditionally so) */
+           constructor is explicit (or conditionally so);
+           explicit_conditional: its explicit-specifier has a
+           constant-expression ([dcl.fct.spec]/3), not evaluated here */
         bool implicit_guide = false, explicit_guide = false;
+        bool explicit_conditional = false;
         /* ... of a constructor template */
         bool guide_of_template = false;
         /* the constructor's member-declaration (or template-declaration),

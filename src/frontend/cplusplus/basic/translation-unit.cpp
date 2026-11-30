@@ -1117,6 +1117,15 @@ analysis_result semantic_analysis::declare(
                taking the other's: [impl.clang]).  The type compares them
                where it holds one (above) */
             VTRY(r, compatible_exceptions(id, prior, exceptions));
+            /* [dcl.spec.auto]/13: a redeclaration of a function whose
+               return type was deduced uses the declared placeholder
+               (placeholder_declaration checked it): it declares the
+               function of the deduced type */
+            if (!(e.type == type) &&
+                e.details().declared_returns.unqualified() &&
+                function_returning(e.type, e.details().declared_returns) ==
+                    type)
+                type = e.type;
             /* [over.load]/2: "Function declarations that differ only in the
                return type, the exception specification, or both cannot be
                overloaded." */
