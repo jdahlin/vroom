@@ -118,7 +118,7 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                     entity_table[ns.entity].instantiation &&
                     !explicitly_specialized_class(ns.entity))
                     return define_member_class_template_of(ns.entity, n, inner,
-                                                           def, false);
+                                                           def, false, true);
             }
             if (only && only.is(syntax_kind::class_specifier))
                 return not_supported_because(

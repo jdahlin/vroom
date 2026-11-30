@@ -924,7 +924,7 @@ temp/temp.class.spec.match.2.cpp:0	pass
 temp/temp.class.spec.match.3.cpp:10	pass
 temp/temp.class.spec.match.3.cpp:5	pass
 temp/temp.class.spec.match.3.cpp:7	pass
-temp/temp.class.spec.mfunc.2.cpp:0	refused
+temp/temp.class.spec.mfunc.2.cpp:0	pass
 temp/temp.concept.1.cpp:0	pass
 temp/temp.constr.atomic.1.cpp:13	refused
 temp/temp.constr.atomic.1.cpp:23	pass

@@ -6851,6 +6851,11 @@ class semantic_analysis
         bool alignas_declared = false;
         /* a class template whose implicit guides are made */
         bool guides_made = false;
+        /* a member class template of a class template's implicit
+           specialization, explicitly specialized for it ([temp.expl.spec]/16:
+           template<> template<class U> struct A<int>::B {...};): its
+           definition is that declaration's, not the pattern's */
+        bool explicitly_specialized_member = false;
     };
     entity_index template_lexical_outer(const function_template &ft) const;
     record_table<function_template, template_ref> function_templates;
@@ -7770,11 +7775,12 @@ class semantic_analysis
         entity_index c, SyntaxRef declaration, SyntaxRef inner,
         SyntaxRef definition, bool recorded, bool allow_redefine = false,
         uint32_t outer_member = 0, uint32_t outer_instantiation = 0);
-    analysis_result define_member_class_template_of(entity_index c,
-                                                    SyntaxRef declaration,
-                                                    SyntaxRef inner,
-                                                    SyntaxRef definition,
-                                                    bool recorded);
+    bool member_template_specialized(template_ref t) const;
+    void ignore_partial_specializations(template_ref t);
+    analysis_result
+    define_member_class_template_of(entity_index c, SyntaxRef declaration,
+                                    SyntaxRef inner, SyntaxRef definition,
+                                    bool recorded, bool specialization = false);
     analysis_result member_definition_of_template(SyntaxRef n,
                                                   SyntaxRef definition,
                                                   SyntaxRef inner = 0);

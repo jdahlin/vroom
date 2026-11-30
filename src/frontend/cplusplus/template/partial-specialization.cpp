@@ -999,7 +999,8 @@ analysis_result semantic_analysis::matching_specialization(
                   n = templates_by_primary.after(n)) {
         uint32_t k = n - 1;
         const function_template s = function_templates.at_index(k);
-        if (s.pattern_count != count)
+        /* (unusable: [temp.class.spec.mfunc]/2, ignored) */
+        if (s.pattern_count != count || s.unusable)
             continue;
         owned_array<template_argument> d;
         owned_array<bool> set;
