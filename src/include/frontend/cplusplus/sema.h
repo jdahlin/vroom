@@ -3170,9 +3170,6 @@ class semantic_analysis
         /* the scope the name was found bound in: a using-declaration's,
            not the scope of the entity it names */
         entity_index found_in = 0;
-        /* [class.access.base]/5: the class whose scope's lookup found
-           it (its naming class), 0 for a namespace or block scope */
-        entity_index naming_class = 0;
         /* a declaration analysis did not follow has the name (hold_names),
            or the declarations found are functions of more than one
            namespace (an overload set): nothing is concluded */
@@ -3195,6 +3192,11 @@ class semantic_analysis
            unqualified lookup found ([temp.res]/10; only for a caller that
            collects the names) */
         bool past_horizon = false;
+        /* [class.access.base]/5: the class whose scope's lookup found
+           it (its naming class), 0 for a namespace or block scope; last,
+           in the padding after the flags, so that the struct stays 32
+           bytes (it is on the stack in each nested instantiation) */
+        entity_index naming_class = 0;
     };
     /* the subclause an unsupported use of the name found as r (not
        known, kind none) waits for: [temp.names] for a template's name,
