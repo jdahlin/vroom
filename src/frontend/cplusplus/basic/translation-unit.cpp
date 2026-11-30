@@ -1331,7 +1331,7 @@ analysis_result semantic_analysis::mismatched_exceptions(token_index id)
  * block scope has the same name and parameter-type-list as a function
  * introduced by a using-declaration, and the declarations do not declare the
  * same function, the program is ill-formed."  (Not in a template's
- * instantiation: clang does not diagnose those either.)
+ * instantiation: [impl.clang] clang does not diagnose those either.)
  */
 __attribute__((noinline)) analysis_result
 semantic_analysis::using_function_conflict(token_index id, entity_index prior,
