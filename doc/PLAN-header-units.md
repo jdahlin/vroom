@@ -399,11 +399,20 @@ keeps a hash of each output, `VPP_BATCH_HASH`):
   the registry's one mutex (every `#include` and every top-level
   declaration takes it).
 
+**Lock-free reads (2026-11-30):** the tree's roots, edges and leaves and
+each unit's chunks (64 lists by start offset) are singly linked lists that
+grow only at their heads, published by a release store, read with acquire
+loads and no lock; writers (publishing a unit or a chunk, allocating a
+recording) keep the mutex.  The statistics are per thread.  Skia `src/core`,
+232 TUs through analysis, `-j 6`, back to back on a loaded machine: without
+units 14.9 / 13.6 s wall, 68 / 70 s user; with 11.8 / 11.2 s, 61 / 60 s:
+now 20% faster in wall time (it was 25% slower).  0 of 551 Skia syntax
+trees differ; Stockfish twice under TSan with 6 threads: no report.
+
 **The goal set (2026-11-30): Skia 10x, ideally 20-25x, by each header
 parsed (and analysed) once for the whole build and shared by every TU,
 in-process.**  What stands between today and that:
-1. The registry's lock: read-mostly, published once; lookups without a lock
-   (atomic publication, per-file lists), so wall time follows CPU.
+1. The registry's lock: done (above).
 2. Copies per TU: a replay still remakes the tokens (from the
    preprocessor's replay), re-runs the names log and copies the nodes:
    work proportional to the header's size in every TU.  Once per build

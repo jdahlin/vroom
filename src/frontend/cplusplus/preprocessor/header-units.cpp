@@ -21,10 +21,35 @@ namespace cplusplus
 {
 
 /* counters for bench/build/header-units.py (cplusplus_header_unit_stats) */
-static _Atomic unsigned long long unit_count_skipped[6];
-static _Atomic unsigned long long chunk_counts[4], chunk_tokens[4];
-static _Atomic unsigned long long unit_count_recorded, unit_count_published,
-    unit_count_replayed, unit_count_tokens_replayed, unit_count_rejected[8];
+/* per thread (a counter shared by all threads would move its cache line
+   between cores at every #include): summed when asked */
+struct unit_counters {
+    unsigned long long skipped[6], chunk_counts[4], chunk_tokens[4];
+    unsigned long long recorded, published, replayed, tokens_replayed,
+        rejected[8];
+    unit_counters *next;
+};
+static unit_counters *unit_counter_list;
+static pthread_mutex_t unit_counter_lock = PTHREAD_MUTEX_INITIALIZER;
+static thread_local unit_counters *unit_counters_here;
+
+static unit_counters &counters()
+{
+    if (!unit_counters_here) {
+        static unit_counters storage[1024];
+        static size_t used;
+        pthread_mutex_lock(&unit_counter_lock);
+        unit_counters *c = &storage[used % 1024];
+        if (used < 1024) {
+            used++;
+            c->next = unit_counter_list;
+            unit_counter_list = c;
+        }
+        pthread_mutex_unlock(&unit_counter_lock);
+        unit_counters_here = c;
+    }
+    return *unit_counters_here;
+}
 
 namespace
 {
@@ -47,8 +72,12 @@ struct unit_registry {
     pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
     owned_objects<header_unit> units;
     owned_objects<unit_tree_node> nodes;
+    owned_objects<unit_tree_edge> edges;
+    owned_objects<unit_leaf> leaves;
+    owned_objects<unit_tree_root> roots;
     owned_objects<parsed_chunk> chunks;
-    owned_array<unit_tree_root> buckets[registry_buckets];
+    /* list heads, read without the lock (header-units.h) */
+    unit_tree_root *buckets[registry_buckets] = {};
 };
 
 /* made once, never destroyed (units outlive every translation unit) */
@@ -323,21 +352,42 @@ static uint64_t unit_test_value(preprocessor &p, const unit_tree_node &node,
 
 /* the tree of a header file and options key (under the lock), made if
    asked */
+/* acquire and release on the lists' heads (header-units.h) */
+template <typename T> static T *list_head(T *const *head)
+{
+    return __atomic_load_n(head, __ATOMIC_ACQUIRE);
+}
+
+template <typename T> static void list_publish(T **head, T *entry)
+{
+    __atomic_store_n(head, entry, __ATOMIC_RELEASE);
+}
+
+/* the tree of a header file and options key, or none; made if asked (then
+   under the lock) */
 static unit_tree_node *unit_tree_root_of(unit_registry &reg, uint64_t device,
                                          uint64_t inode, uint64_t size,
                                          uint64_t mtime, uint64_t options,
                                          bool make)
 {
-    owned_array<unit_tree_root> &bucket = reg.buckets[bucket_of(device, inode)];
-    for (const unit_tree_root &r : bucket)
-        if (r.device == device && r.inode == inode && r.size == size &&
-            r.mtime == mtime && r.options == options)
-            return r.node;
+    unit_tree_root **bucket = &reg.buckets[bucket_of(device, inode)];
+    for (unit_tree_root *r = list_head(bucket); r; r = r->next)
+        if (r->device == device && r->inode == inode && r->size == size &&
+            r->mtime == mtime && r->options == options)
+            return r->node;
     if (!make)
         return nullptr;
-    unit_tree_node *node = &reg.nodes.make();
-    bucket.append({device, inode, size, mtime, options, node});
-    return node;
+    unit_tree_root &r = reg.roots.make();
+    r = {device, inode, size, mtime, options, &reg.nodes.make(), *bucket};
+    list_publish(bucket, &r);
+    return r.node;
+}
+
+static void leaf_add(unit_registry &reg, unit_leaf **head, header_unit *u)
+{
+    unit_leaf &l = reg.leaves.make();
+    l = {u, *head};
+    list_publish(head, &l);
 }
 
 /* a published unit put on its tree's path (under the registry's lock) */
@@ -348,36 +398,38 @@ static void unit_tree_insert(unit_registry &reg, unit_tree_node *root,
     unit_tests_of(*u, tests);
     unit_tree_node *node = root;
     for (const unit_test &t : tests) {
-        if (!node->has_test) {
-            node->has_test = true;
+        if (!__atomic_load_n(&node->has_test, __ATOMIC_ACQUIRE)) {
             node->kind = t.kind;
             node->param = t.param;
             vbuffer_append(node->name.get(), t.name, t.length);
+            __atomic_store_n(&node->has_test, 1, __ATOMIC_RELEASE);
         } else if (!unit_node_tests(*node, t)) {
             /* the same values so far but another input next: the unit
                waits here and is tested in full */
-            node->partial.append(u);
+            leaf_add(reg, &node->partial, u);
             return;
         }
         unit_tree_node *next = nullptr;
-        for (const unit_tree_edge &e : node->edges)
-            if (e.value == t.value)
-                next = e.child;
+        for (unit_tree_edge *e = list_head(&node->edges); e; e = e->next)
+            if (e->value == t.value)
+                next = e->child;
         if (!next) {
             next = &reg.nodes.make();
-            node->edges.append({t.value, next});
+            unit_tree_edge &e = reg.edges.make();
+            e = {t.value, next, node->edges};
+            list_publish(&node->edges, &e);
         }
         node = next;
     }
-    node->leaves.append(u);
+    leaf_add(reg, &node->leaves, u);
 }
 
 /* ---- parsed chunks (parse/parsed-units.h) ---------------------------- */
 
 void unit_chunk_count(unsigned what, uint64_t tokens)
 {
-    chunk_counts[what & 3]++;
-    chunk_tokens[what & 3] += tokens;
+    counters().chunk_counts[what & 3]++;
+    counters().chunk_tokens[what & 3] += tokens;
 }
 
 parsed_chunk &unit_chunk_make()
@@ -393,19 +445,20 @@ void unit_chunk_add(header_unit *unit, parsed_chunk *chunk)
 {
     unit_registry &reg = registry_get();
     pthread_mutex_lock(&reg.lock);
-    unit->chunks.append(chunk);
+    parsed_chunk **head = &unit->chunk_lists[chunk->start_offset % 64];
+    chunk->next = *head;
+    list_publish(head, chunk);
     pthread_mutex_unlock(&reg.lock);
 }
 
+/* (without the lock: the lists only grow at their heads) */
 void unit_chunks_at(header_unit *unit, uint32_t offset,
                     owned_array<parsed_chunk *> &out)
 {
-    unit_registry &reg = registry_get();
-    pthread_mutex_lock(&reg.lock);
-    for (parsed_chunk *c : unit->chunks)
+    for (parsed_chunk *c = list_head(&unit->chunk_lists[offset % 64]); c;
+         c = c->next)
         if (c->start_offset == offset)
             out.append(c);
-    pthread_mutex_unlock(&reg.lock);
 }
 
 /* ---- recording ---------------------------------------------------------- */
@@ -431,6 +484,23 @@ void preprocessor::unit_invalidate_because(unsigned why)
 extern "C" void cplusplus_header_unit_stats(char *out, size_t size)
 {
     using namespace cplusplus;
+    unit_counters t{};
+    pthread_mutex_lock(&unit_counter_lock);
+    for (unit_counters *c = unit_counter_list; c; c = c->next) {
+        for (int i = 0; i < 6; i++)
+            t.skipped[i] += c->skipped[i];
+        for (int i = 0; i < 4; i++) {
+            t.chunk_counts[i] += c->chunk_counts[i];
+            t.chunk_tokens[i] += c->chunk_tokens[i];
+        }
+        for (int i = 0; i < 8; i++)
+            t.rejected[i] += c->rejected[i];
+        t.recorded += c->recorded;
+        t.published += c->published;
+        t.replayed += c->replayed;
+        t.tokens_replayed += c->tokens_replayed;
+    }
+    pthread_mutex_unlock(&unit_counter_lock);
     snprintf(
         out, size,
         "header units: %llu recorded, %llu published, %llu replayed "
@@ -438,18 +508,14 @@ extern "C" void cplusplus_header_unit_stats(char *out, size_t size)
         "%llu macro read past the end, %llu directive or pragma, "
         "%llu dynamic macro; not tried: %llu mode, %llu #pragma diagnostic "
         "in effect, %llu after an empty macro, %llu macro contexts open, "
-        "%llu while a macro is replaced",
-        unit_count_recorded, unit_count_published, unit_count_replayed,
-        unit_count_tokens_replayed, unit_count_rejected[0],
-        unit_count_rejected[1], unit_count_rejected[2], unit_count_rejected[3],
-        unit_count_rejected[4], unit_count_skipped[0], unit_count_skipped[1],
-        unit_count_skipped[2], unit_count_skipped[3], unit_count_skipped[4]);
-    size_t n = strlen(out);
-    snprintf(out + n, size - n,
-             "; parsed chunks: %llu recorded (%llu tokens), %llu replayed "
-             "(%llu tokens), %llu names answered otherwise",
-             chunk_counts[0], chunk_tokens[0], chunk_counts[1], chunk_tokens[1],
-             chunk_counts[2]);
+        "%llu while a macro is replaced; parsed chunks: %llu recorded "
+        "(%llu tokens), %llu replayed (%llu tokens), %llu names answered "
+        "otherwise",
+        t.recorded, t.published, t.replayed, t.tokens_replayed, t.rejected[0],
+        t.rejected[1], t.rejected[2], t.rejected[3], t.rejected[4],
+        t.skipped[0], t.skipped[1], t.skipped[2], t.skipped[3], t.skipped[4],
+        t.chunk_counts[0], t.chunk_tokens[0], t.chunk_counts[1],
+        t.chunk_tokens[1], t.chunk_counts[2]);
 }
 
 namespace cplusplus
@@ -820,13 +886,13 @@ void preprocessor::unit_end_of_file()
     }
     unit_registry &reg = registry_get();
     if (valid)
-        unit_count_published++;
+        counters().published++;
     else if (!f.valid)
-        unit_count_rejected[f.why & 7]++;
+        counters().rejected[f.why & 7]++;
     else if (unit_diagnostics_now() != f.diagnostics_at_entry)
-        unit_count_rejected[1]++;
+        counters().rejected[1]++;
     else
-        unit_count_rejected[2]++;
+        counters().rejected[2]++;
     pthread_mutex_lock(&reg.lock);
     if (valid) {
         u.ready = true;
@@ -912,20 +978,20 @@ static bool unit_inputs_hold(preprocessor &p, const header_unit &u,
 void preprocessor::unit_begin(inclusion &entered)
 {
     if (header_inputs || options.stop_before_main || any_poisoned) {
-        unit_count_skipped[0]++;
+        counters().skipped[0]++;
         return;
     }
     if (diagnostics.has_mappings()) {
         /* (a #pragma diagnostic in effect: an ignored diagnostic may not be) */
-        unit_count_skipped[1]++;
+        counters().skipped[1]++;
         return;
     }
     if (!contexts.empty()) {
-        unit_count_skipped[3]++;
+        counters().skipped[3]++;
         return;
     }
     if (replacing || collecting_arguments) {
-        unit_count_skipped[4]++;
+        counters().skipped[4]++;
         return;
     }
     struct stat st;
@@ -939,28 +1005,30 @@ void preprocessor::unit_begin(inclusion &entered)
     header_unit *found = nullptr;
     unit_registry &reg = registry_get();
     const char *entered_name = entered.file->name.c_str();
-    pthread_mutex_lock(&reg.lock);
-    /* down the header's decision tree: each input tested once */
+    /* down the header's decision tree, without the lock: each input tested
+       once */
     unit_tree_node *node =
         unit_tree_root_of(reg, entered.device, entered.inode, size, mtime,
                           options.header_unit_key, false);
     while (node && !found) {
-        for (header_unit *u : node->leaves)
-            if (!found && unit_texts_present(files, *u))
-                found = u;
-        for (header_unit *u : node->partial)
-            if (!found &&
-                search_prefix_hash(u->search_depth) == u->search_hash &&
+        for (unit_leaf *l = list_head(&node->leaves); l && !found; l = l->next)
+            if (unit_texts_present(files, *l->unit))
+                found = l->unit;
+        for (unit_leaf *l = list_head(&node->partial); l && !found;
+             l = l->next) {
+            header_unit *u = l->unit;
+            if (search_prefix_hash(u->search_depth) == u->search_hash &&
                 unit_inputs_hold(*this, *u, entered_name) &&
                 unit_texts_present(files, *u))
                 found = u;
-        if (found || !node->has_test)
+        }
+        if (found || !__atomic_load_n(&node->has_test, __ATOMIC_ACQUIRE))
             break;
         uint64_t value = unit_test_value(*this, *node, entered_name);
         unit_tree_node *next = nullptr;
-        for (const unit_tree_edge &e : node->edges)
-            if (e.value == value)
-                next = e.child;
+        for (unit_tree_edge *e = list_head(&node->edges); e; e = e->next)
+            if (e->value == value)
+                next = e->child;
         node = next;
     }
     header_unit *recording = nullptr;
@@ -968,22 +1036,22 @@ void preprocessor::unit_begin(inclusion &entered)
        a recording is not a unit if its first token takes it
        (unit_note_read); a replay needs a unit whose first token drops it */
     if (found && pending_flags && !found->entry_neutral) {
-        pthread_mutex_unlock(&reg.lock);
-        unit_count_skipped[2]++;
+        counters().skipped[2]++;
         return;
     }
     if (!found) {
+        pthread_mutex_lock(&reg.lock);
         recording = &reg.units.make();
+        pthread_mutex_unlock(&reg.lock);
         recording->device = entered.device;
         recording->inode = entered.inode;
         recording->size = size;
         recording->mtime = mtime;
         recording->options = options.header_unit_key;
     }
-    pthread_mutex_unlock(&reg.lock);
     if (found) {
-        unit_count_replayed++;
-        unit_count_tokens_replayed += found->tokens.size();
+        counters().replayed++;
+        counters().tokens_replayed += found->tokens.size();
         entered.file->unit = found;
         entered.file->unit_replayed = true;
         entered.replay = found;
@@ -1004,7 +1072,7 @@ void preprocessor::unit_begin(inclusion &entered)
             bases[i] = UINT32_MAX;
         return;
     }
-    unit_count_recorded++;
+    counters().recorded++;
     entered.file->unit = recording;
     unit_frames.append({static_cast<uint32_t>(inclusions.size() - 1), recording,
                         unit_diagnostics_now(), true, 0, pushed_macros.size(),

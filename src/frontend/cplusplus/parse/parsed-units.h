@@ -129,6 +129,7 @@ struct parsed_chunk {
     owned_buffer strings;
     owned_array<chunk_string> spellings;
     owned_array<uint32_t> named_tokens; /* pairs: token, name */
+    parsed_chunk *next = nullptr;       /* the unit's list (header-units.h) */
 };
 
 /* the chunks of a unit, kept with it in the process-wide registry

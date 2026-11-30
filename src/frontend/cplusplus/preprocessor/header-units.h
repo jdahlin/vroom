@@ -188,7 +188,9 @@ struct header_unit {
     /* its parsed chunks (parse/parsed-units.h), added by any translation
        unit that parsed one of its top-level declarations; behind the
        registry's lock */
-    owned_array<struct parsed_chunk *> chunks;
+    /* by start offset, 64 lists (parse/parsed-units.h: next), read without
+       a lock as the tree is */
+    struct parsed_chunk *chunk_lists[64] = {};
 };
 
 /* ---- the decision tree (doc/PLAN-header-units.md: precompiled headers
@@ -206,28 +208,40 @@ enum class unit_test_kind : uint8_t {
     not_macro, /* 1 if the name is a macro (the leaf needs 0) */
 };
 
+/* The tree is read without a lock by every translation unit's #include
+   and written under the registry's lock: every list in it is a singly
+   linked list that only grows at its head, an entry complete before it is
+   published (a release store of the head, acquire loads by readers), and
+   a node's test is set before its has_test flag. */
 struct unit_tree_edge {
     uint64_t value;
     struct unit_tree_node *child;
+    unit_tree_edge *next;
+};
+
+struct unit_leaf {
+    header_unit *unit;
+    unit_leaf *next;
 };
 
 struct unit_tree_node {
-    bool has_test = false;
+    uint8_t has_test = 0; /* atomic: the test below is set */
     unit_test_kind kind = unit_test_kind::macro;
     owned_buffer name; /* the macro's or name's spelling */
     uint32_t param = 0;
-    owned_array<unit_tree_edge> edges;
-    owned_array<header_unit *> leaves;
+    unit_tree_edge *edges = nullptr;
+    unit_leaf *leaves = nullptr;
     /* units whose next input is not this node's test (it never happens
        for variants of one file read alike, but is not assumed): tested in
        full */
-    owned_array<header_unit *> partial;
+    unit_leaf *partial = nullptr;
 };
 
 /* the tree of one header file under one options key */
 struct unit_tree_root {
     uint64_t device, inode, size, mtime, options;
     unit_tree_node *node;
+    unit_tree_root *next;
 };
 
 } // namespace cplusplus
