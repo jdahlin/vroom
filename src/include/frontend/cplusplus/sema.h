@@ -5534,6 +5534,8 @@ class semantic_analysis
                              entity_index &g, constant_value &adjusted) const;
     uint32_t pointer_tree(const constant_evaluation &state, qualified_type t,
                           const constant_value &v, token_index at);
+    bool immediate_function_address(const constant_evaluation &state,
+                                    const constant_value &v) const;
     constness permitted_result(const constant_evaluation &state,
                                const constant_value &v,
                                bool reference = false) const;
