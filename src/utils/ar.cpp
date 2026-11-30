@@ -120,14 +120,17 @@ ar_error_report(ar_request *q, const char *fmt, ...)
     q->failed = true;
     if (q->errfd >= 0 && n > 0)
         (void)!write(q->errfd, line,
-                     n < (int)sizeof(line) ? (size_t)n : (int)sizeof(line) - 1);
+                     n < static_cast<int>(sizeof(line))
+                         ? static_cast<size_t>(n)
+                         : static_cast<int>(sizeof(line)) - 1);
 }
 
 static bool ar_member_list_push(ar_member_list *l, ar_member m)
 {
     if (l->count == l->capacity) {
         size_t cap = l->capacity ? l->capacity * 2 : 256;
-        ar_member *p = (ar_member *)(realloc(l->members, cap * sizeof(*p)));
+        ar_member *p =
+            static_cast<ar_member *>(realloc(l->members, cap * sizeof(*p)));
 
         if (!p)
             return false;
@@ -164,8 +167,8 @@ static void ar_buffer_finish(vbuffer *b)
 static char *ar_path_normalize(const char *base, const char *path)
 {
     size_t bl = path[0] == '/' ? 0 : strlen(base), pl = strlen(path), n = 0;
-    char *in = (char *)malloc(bl + pl + 2), *out = (char *)malloc(bl + pl + 2),
-         *s;
+    char *in = static_cast<char *>(malloc(bl + pl + 2)),
+         *out = static_cast<char *>(malloc(bl + pl + 2)), *s;
 
     if (!in || !out) {
         free(in);
@@ -183,7 +186,7 @@ static char *ar_path_normalize(const char *base, const char *path)
             s++;
         for (e = s; *e && *e != '/'; e++)
             ;
-        l = (size_t)(e - s);
+        l = static_cast<size_t>(e - s);
         if (l == 2 && s[0] == '.' && s[1] == '.') {
             while (n > 0 && out[n - 1] != '/')
                 n--;
@@ -208,7 +211,7 @@ static char *ar_path_directory(const char *abs)
 {
     const char *s = strrchr(abs, '/');
 
-    return strndup(abs, s == abs ? 1 : (size_t)(s - abs));
+    return strndup(abs, s == abs ? 1 : static_cast<size_t>(s - abs));
 }
 
 /* abs relative to dir (both absolute, normalized) */
@@ -236,7 +239,7 @@ static char *ar_path_relative(const char *dir, const char *abs)
         if (dir[i] == '/')
             up++;
     rest = abs + last + (abs[last] == '/');
-    if (!(r = (char *)(malloc(up * 3 + strlen(rest) + 1))))
+    if (!(r = static_cast<char *>(malloc(up * 3 + strlen(rest) + 1))))
         return nullptr;
     for (p = r; up--; p += 3)
         memcpy(p, "../", 3);
@@ -298,14 +301,18 @@ static bool ar_thin_archive_read(ar_request *q, const char *abs,
             m.name = m.absolute_name
                          ? ar_path_relative(q->directory, m.absolute_name)
                          : nullptr;
-            m.mode = (uint32_t)(ar_field_number_parse(
-                (const unsigned char *)member.header + 40, 8, 8));
-            m.mtime = (int64_t)ar_field_number_parse(
-                (const unsigned char *)member.header + 16, 12, 10);
+            m.mode = static_cast<uint32_t>(ar_field_number_parse(
+                reinterpret_cast<const unsigned char *>(member.header) + 40, 8,
+                8));
+            m.mtime = static_cast<int64_t>(ar_field_number_parse(
+                reinterpret_cast<const unsigned char *>(member.header) + 16, 12,
+                10));
             m.uid = ar_field_number_parse(
-                (const unsigned char *)member.header + 28, 6, 10);
+                reinterpret_cast<const unsigned char *>(member.header) + 28, 6,
+                10);
             m.gid = ar_field_number_parse(
-                (const unsigned char *)member.header + 34, 6, 10);
+                reinterpret_cast<const unsigned char *>(member.header) + 34, 6,
+                10);
             m.size = member.stored_size;
             if (!m.name || !ar_member_list_push(l, m)) {
                 free(m.name);
@@ -348,12 +355,12 @@ static bool ar_member_file_add(ar_request *q, const char *path,
     } else {
         ar_member m = {ar_path_relative(q->directory, abs),
                        abs,
-                       (uint32_t)(st.st_mode & 07777),
-                       (uint64_t)st.st_size,
+                       static_cast<uint32_t>(st.st_mode & 07777),
+                       static_cast<uint64_t>(st.st_size),
                        nullptr,
                        (int64_t)st.st_mtime,
-                       (uint64_t)st.st_uid,
-                       (uint64_t)st.st_gid};
+                       static_cast<uint64_t>(st.st_uid),
+                       static_cast<uint64_t>(st.st_gid)};
 
         ok = m.name && ar_member_list_push(l, m);
         if (ok)
@@ -368,15 +375,17 @@ static bool ar_member_file_add(ar_request *q, const char *path,
 
 static uint16_t ar_load_u16_le(const unsigned char *p)
 {
-    return (uint16_t)(p[0] | p[1] << 8);
+    return static_cast<uint16_t>(p[0] | p[1] << 8);
 }
 static uint32_t ar_load_u32_le(const unsigned char *p)
 {
-    return ar_load_u16_le(p) | (uint32_t)ar_load_u16_le(p + 2) << 16;
+    return ar_load_u16_le(p) | static_cast<uint32_t>(ar_load_u16_le(p + 2))
+                                   << 16;
 }
 static uint64_t ar_load_u64_le(const unsigned char *p)
 {
-    return ar_load_u32_le(p) | (uint64_t)ar_load_u32_le(p + 4) << 32;
+    return ar_load_u32_le(p) | static_cast<uint64_t>(ar_load_u32_le(p + 4))
+                                   << 32;
 }
 
 /*
@@ -414,7 +423,8 @@ static void ar_symbol_add(ar_symbol_table *t, uint32_t member,
 
     if (t->count == t->capacity) {
         size_t cap = t->capacity ? t->capacity * 2 : 1024;
-        ar_symbol *p = (ar_symbol *)(realloc(t->symbols, cap * sizeof(*p)));
+        ar_symbol *p =
+            static_cast<ar_symbol *>(realloc(t->symbols, cap * sizeof(*p)));
 
         if (!p) {
             t->failed = true;
@@ -472,7 +482,7 @@ static bool ar_elf_symbols_read(const vfile_mapping *d, ar_symbol_table *t,
         ent = ar_load_u64_le(sh + 0x38);
         if (ent < 24 || off > d->n || size > d->n - off || link >= shnum)
             return false;
-        sh = p + shoff + (uint64_t)link * shentsize;
+        sh = p + shoff + static_cast<uint64_t>(link) * shentsize;
         soff = ar_load_u64_le(sh + 0x18);
         ssize = ar_load_u64_le(sh + 0x20);
         if (soff > d->n || ssize > d->n - soff)
@@ -490,7 +500,7 @@ static bool ar_elf_symbols_read(const vfile_mapping *d, ar_symbol_table *t,
                 continue;
             if (nm >= ssize)
                 return false;
-            len = strnlen((const char *)str + nm, ssize - nm);
+            len = strnlen(reinterpret_cast<const char *>(str) + nm, ssize - nm);
             if (nm + len >= ssize)
                 return false;
             ar_symbol_add(t, member, "", str + nm, len);
@@ -637,7 +647,7 @@ static ar_read_result ar_coff_symbols_read(const unsigned char *p, size_t n,
         sections = ar_load_u16_le(p + 2);
         table = ar_load_u32_le(p + 8);
         symbols = ar_load_u32_le(p + 12);
-        section_table = 20 + (uint64_t)ar_load_u16_le(p + 16);
+        section_table = 20 + static_cast<uint64_t>(ar_load_u16_le(p + 16));
         entry = 18;
         if (sections == 0xffff) {
             t->any_object = true;
@@ -655,7 +665,8 @@ static ar_read_result ar_coff_symbols_read(const unsigned char *p, size_t n,
         return AR_READ_OK;
     /* llvm: the string table where the symbols end, in 32 bits; the symbols run
 	   from the table to it (one at most when it is before the table) */
-    strtab = (uint32_t)(table + (uint32_t)(symbols * entry));
+    strtab =
+        static_cast<uint32_t>(table + static_cast<uint32_t>(symbols * entry));
     if (strtab + 4 > n)
         return AR_READ_OK;
     strtab_size = ar_load_u32_le(p + strtab);
@@ -668,11 +679,11 @@ static ar_read_result ar_coff_symbols_read(const unsigned char *p, size_t n,
     for (i = table; i != strtab && i + entry <= n;) {
         const unsigned char *s = p + i;
         unsigned storage = s[entry - 2], aux = s[entry - 1];
-        uint64_t next = i + entry * (1 + (uint64_t)aux);
+        uint64_t next = i + entry * (1 + static_cast<uint64_t>(aux));
 
         i = next < strtab ? next : strtab;
-        int64_t section = big ? (int32_t)ar_load_u32_le(s + 12)
-                              : (int16_t)ar_load_u16_le(s + 12);
+        int64_t section = big ? static_cast<int32_t>(ar_load_u32_le(s + 12))
+                              : static_cast<int16_t>(ar_load_u16_le(s + 12));
         uint32_t value = ar_load_u32_le(s + 8);
         bool keep = false;
 
@@ -681,8 +692,8 @@ static ar_read_result ar_coff_symbols_read(const unsigned char *p, size_t n,
         else if (storage == 105) { /* IMAGE_SYM_CLASS_WEAK_EXTERNAL */
             keep = true;
             if (aux) {
-                uint64_t a =
-                    (uint64_t)(s - p) + entry; /* TagIndex, Characteristics */
+                uint64_t a = static_cast<uint64_t>(s - p) +
+                             entry; /* TagIndex, Characteristics */
 
                 keep = a + 8 <= n && ar_load_u32_le(p + a + 4) ==
                                          3; /* IMAGE_WEAK_EXTERN_SEARCH_ALIAS */
@@ -695,11 +706,13 @@ static ar_read_result ar_coff_symbols_read(const unsigned char *p, size_t n,
 
             if (strtab_size <= 4 || offset >= strtab_size)
                 return AR_READ_MALFORMED;
-            ar_symbol_add(t, member, "", p + strtab + offset,
-                          strnlen((const char *)p + strtab + offset,
-                                  strtab_size - offset));
+            ar_symbol_add(
+                t, member, "", p + strtab + offset,
+                strnlen(reinterpret_cast<const char *>(p) + strtab + offset,
+                        strtab_size - offset));
         } else {
-            ar_symbol_add(t, member, "", s, s[7] ? 8 : strlen((const char *)s));
+            ar_symbol_add(t, member, "", s,
+                          s[7] ? 8 : strlen(reinterpret_cast<const char *>(s)));
         }
     }
     return AR_READ_OK;
@@ -715,8 +728,10 @@ static ar_read_result ar_coff_import_symbols_read(const unsigned char *p,
                                                   size_t n, ar_symbol_table *t,
                                                   uint32_t member)
 {
-    const unsigned char *name = n > 20 ? p + 20 : (const unsigned char *)"";
-    size_t length = n > 20 ? strnlen((const char *)name, n - 20) : 0;
+    const unsigned char *name =
+        n > 20 ? p + 20 : reinterpret_cast<const unsigned char *>("");
+    size_t length =
+        n > 20 ? strnlen(reinterpret_cast<const char *>(name), n - 20) : 0;
 
     t->any_object = true;
     ar_coff_machine_note(t, n >= 8 ? ar_load_u16_le(p + 6) : 0);
@@ -768,15 +783,16 @@ static bool ar_symbols_collect(ar_request *q, const ar_member_list *l,
         }
         switch (ar_file_type_identify(d.p, d.n)) {
         case AR_FILE_ELF:
-            if (!ar_elf_symbols_read(&d, t, (uint32_t)i))
+            if (!ar_elf_symbols_read(&d, t, static_cast<uint32_t>(i)))
                 r = AR_READ_MALFORMED;
             break;
         case AR_FILE_COFF:
-            r = ar_coff_symbols_read(d.p, d.n, t, (uint32_t)i);
+            r = ar_coff_symbols_read(d.p, d.n, t, static_cast<uint32_t>(i));
             why = "malformed COFF object";
             break;
         case AR_FILE_COFF_IMPORT:
-            r = ar_coff_import_symbols_read(d.p, d.n, t, (uint32_t)i);
+            r = ar_coff_import_symbols_read(d.p, d.n, t,
+                                            static_cast<uint32_t>(i));
             break;
         default:
             break;
@@ -842,28 +858,29 @@ static long ar_symbols_first_occurrences(const ar_symbol_table *t, bool *keep)
 
     while (cap < 2 * t->count)
         cap *= 2;
-    if (!(slot = (uint32_t *)(malloc(cap * sizeof(*slot)))))
+    if (!(slot = static_cast<uint32_t *>(malloc(cap * sizeof(*slot)))))
         return -1;
     memset(slot, 0xff, cap * sizeof(*slot));
     for (size_t i = 0; i < t->count; i++) {
         const unsigned char *s =
-            (const unsigned char *)t->names.p + t->symbols[i].offset;
+            reinterpret_cast<const unsigned char *>(t->names.p) +
+            t->symbols[i].offset;
         uint64_t h = 1469598103934665603ull;
         size_t k;
 
         for (uint32_t j = 0; j < t->symbols[i].length; j++)
             h = (h ^ s[j]) * 1099511628211ull;
         for (k = h & (cap - 1); slot[k] != UINT32_MAX; k = (k + 1) & (cap - 1))
-            if (!ar_symbol_compare(t, slot[k], (uint32_t)i))
+            if (!ar_symbol_compare(t, slot[k], static_cast<uint32_t>(i)))
                 break;
         keep[i] = slot[k] == UINT32_MAX;
         if (keep[i]) {
-            slot[k] = (uint32_t)i;
+            slot[k] = static_cast<uint32_t>(i);
             kept++;
         }
     }
     free(slot);
-    return (long)kept;
+    return static_cast<long>(kept);
 }
 
 /*
@@ -878,7 +895,7 @@ static void ar_header_append(vbuffer *b, const char *name, const char *date,
     char h[61];
 
     snprintf(h, sizeof(h), "%-16s%-12s%-6s%-6s%-8s%-10llu`\n", name, date, uid,
-             gid, mode, (unsigned long long)size);
+             gid, mode, static_cast<unsigned long long>(size));
     vbuffer_append(b, h, 60);
 }
 
@@ -892,10 +909,12 @@ static void ar_member_header_append(const ar_request *q, vbuffer *b,
         ar_header_append(b, name, "0", "0", "0", "644", size);
         return;
     }
-    snprintf(date, sizeof(date), "%lld", (long long)m->mtime);
-    snprintf(uid, sizeof(uid), "%llu", (unsigned long long)(m->uid % 1000000));
-    snprintf(gid, sizeof(gid), "%llu", (unsigned long long)(m->gid % 1000000));
-    snprintf(mode, sizeof(mode), "%o", (unsigned)(m->mode & 07777));
+    snprintf(date, sizeof(date), "%lld", static_cast<long long>(m->mtime));
+    snprintf(uid, sizeof(uid), "%llu",
+             static_cast<unsigned long long>(m->uid % 1000000));
+    snprintf(gid, sizeof(gid), "%llu",
+             static_cast<unsigned long long>(m->gid % 1000000));
+    snprintf(mode, sizeof(mode), "%o", static_cast<unsigned>(m->mode & 07777));
     ar_header_append(b, name, date, uid, gid, mode, size);
 }
 
@@ -905,14 +924,16 @@ static void ar_symbol_table_header_append(const ar_request *q, vbuffer *b,
     char date[24] = "0";
 
     if (q->real_times)
-        snprintf(date, sizeof(date), "%lld", (long long)q->now);
+        snprintf(date, sizeof(date), "%lld", static_cast<long long>(q->now));
     ar_header_append(b, name, date, "0", "0", "0", size);
 }
 
 static void ar_buffer_append_u32_be(vbuffer *b, uint32_t v)
 {
-    unsigned char c[4] = {(unsigned char)(v >> 24), (unsigned char)(v >> 16),
-                          (unsigned char)(v >> 8), (unsigned char)(v)};
+    unsigned char c[4] = {static_cast<unsigned char>(v >> 24),
+                          static_cast<unsigned char>(v >> 16),
+                          static_cast<unsigned char>(v >> 8),
+                          static_cast<unsigned char>(v)};
 
     vbuffer_append(b, c, 4);
 }
@@ -926,8 +947,10 @@ static const char *ar_path_base(const char *p)
 
 static void ar_buffer_append_u32_le(vbuffer *b, uint32_t v)
 {
-    unsigned char c[4] = {(unsigned char)(v), (unsigned char)(v >> 8),
-                          (unsigned char)(v >> 16), (unsigned char)(v >> 24)};
+    unsigned char c[4] = {static_cast<unsigned char>(v),
+                          static_cast<unsigned char>(v >> 8),
+                          static_cast<unsigned char>(v >> 16),
+                          static_cast<unsigned char>(v >> 24)};
 
     vbuffer_append(b, c, 4);
 }
@@ -948,7 +971,8 @@ static bool ar_bsd_symbol_table_build(ar_request *q, vbuffer *out,
 {
     VCLEANUP(ar_symbol_table_finish)
     ar_symbol_table syms = {.names = VBUFFER_STICKY_INIT};
-    VAUTOFREE uint64_t *mpos = (uint64_t *)calloc(l->count + 1, sizeof *mpos);
+    VAUTOFREE uint64_t *mpos =
+        static_cast<uint64_t *>(calloc(l->count + 1, sizeof *mpos));
     uint64_t pos, symsize = 0, total;
     vfile_mapping d;
 
@@ -959,7 +983,8 @@ static bool ar_bsd_symbol_table_build(ar_request *q, vbuffer *out,
     total = syms.count;
     /* "__.SYMDEF_64" (8-byte fields) once a member starts at or past the threshold, as the GNU table */
     const char *thr_s = getenv("SYM64_THRESHOLD");
-    uint64_t thr = thr_s ? strtoull(thr_s, nullptr, 0) : (uint64_t)1 << 32,
+    uint64_t thr = thr_s ? strtoull(thr_s, nullptr, 0)
+                         : static_cast<uint64_t>(1) << 32,
              w = 4;
 
     for (int pass = 0; pass < 2; pass++) {
@@ -1091,7 +1116,7 @@ static bool ar_long_names_build(const ar_member_list *l, bool thin, bool coff,
     names->n = 0;
     while (slots < 2 * l->count)
         slots *= 2;
-    if (!(slot = (size_t *)(malloc(slots * sizeof(*slot)))))
+    if (!(slot = static_cast<size_t *>(malloc(slots * sizeof(*slot)))))
         return false;
     memset(slot, 0xff, slots * sizeof(*slot));
     for (size_t i = 0; i < l->count; i++) {
@@ -1104,7 +1129,9 @@ static bool ar_long_names_build(const ar_member_list *l, bool thin, bool coff,
             uint64_t h = 1469598103934665603ull;
             size_t k;
 
-            for (const unsigned char *c = (const unsigned char *)nm; *c; c++)
+            for (const unsigned char *c =
+                     reinterpret_cast<const unsigned char *>(nm);
+                 *c; c++)
                 h = (h ^ *c) * 1099511628211ull;
             for (k = h & (slots - 1); slot[k] != SIZE_MAX;
                  k = (k + 1) & (slots - 1))
@@ -1150,8 +1177,8 @@ static bool ar_archive_write(ar_request *q, const char *archive_abs,
             return false;
         goto write;
     }
-    if (!(name_offset =
-              (uint64_t *)(calloc(l->count + 1, sizeof(*name_offset))))) {
+    if (!(name_offset = static_cast<uint64_t *>(
+              calloc(l->count + 1, sizeof(*name_offset))))) {
         ar_error_report(q, "ar: error: %s%s\n", "out of memory", "");
         return false;
     }
@@ -1172,18 +1199,19 @@ static bool ar_archive_write(ar_request *q, const char *archive_abs,
     } else {
         long kept;
 
-        if (!(keep = (bool *)(calloc(total + 1, sizeof(*keep)))) ||
-            !(sorted = (uint32_t *)(calloc(2 * total + 1, sizeof(*sorted)))) ||
+        if (!(keep = static_cast<bool *>(calloc(total + 1, sizeof(*keep)))) ||
+            !(sorted = static_cast<uint32_t *>(
+                  calloc(2 * total + 1, sizeof(*sorted)))) ||
             (kept = ar_symbols_first_occurrences(&syms, keep)) < 0) {
             ar_error_report(q, "ar: error: %s%s\n", "out of memory", "");
             return false;
         }
         for (i = 0; i < total; i++)
             if (keep[i]) {
-                sorted[unique++] = (uint32_t)i;
+                sorted[unique++] = static_cast<uint32_t>(i);
                 unique_bytes += syms.symbols[i].length + 1;
             }
-        if (unique != (uint64_t)kept)
+        if (unique != static_cast<uint64_t>(kept))
             return false;
         ar_symbols_sort(&syms, sorted, sorted + unique, unique);
     }
@@ -1191,7 +1219,7 @@ static bool ar_archive_write(ar_request *q, const char *archive_abs,
     vbuffer_append(&out, thin ? "!<thin>\n" : "!<arch>\n", 8);
     if (l->count || symtab) {
         VAUTOFREE uint64_t *mpos =
-            (uint64_t *)calloc(l->count + 1, sizeof *mpos);
+            static_cast<uint64_t *>(calloc(l->count + 1, sizeof *mpos));
 
         if (!mpos)
             return false;
@@ -1199,7 +1227,8 @@ static bool ar_archive_write(ar_request *q, const char *archive_abs,
 		   threshold, 4 GB (SYM64_THRESHOLD in the server's environment, as llvm-ar's, for tests);
 		   a COFF archive then becomes GNU's (one table, every symbol, GNU's long names) */
         const char *thr_s = getenv("SYM64_THRESHOLD");
-        uint64_t thr = thr_s ? strtoull(thr_s, nullptr, 0) : (uint64_t)1 << 32;
+        uint64_t thr = thr_s ? strtoull(thr_s, nullptr, 0)
+                             : static_cast<uint64_t>(1) << 32;
         bool sym64 = false;
 
         for (int pass = 0; pass < 2; pass++) {
@@ -1213,8 +1242,8 @@ static bool ar_archive_write(ar_request *q, const char *archive_abs,
             if (symtab && kind == AR_KIND_COFF) {
                 symsize = 4 + 4 * unique + unique_bytes;
                 symsize += symsize & 1;
-                symsize2 =
-                    4 + 4 * (uint64_t)l->count + 4 + 2 * unique + unique_bytes;
+                symsize2 = 4 + 4 * static_cast<uint64_t>(l->count) + 4 +
+                           2 * unique + unique_bytes;
                 symsize2 += symsize2 & 1;
             } else if (symtab) {
                 /* llvm-ar: no names at all get three NULs (older Solaris tools want a table) */
@@ -1243,15 +1272,17 @@ static bool ar_archive_write(ar_request *q, const char *archive_abs,
                                           symsize);
             if (sym64)
                 ar_buffer_append_u32_be(&out, 0);
-            ar_buffer_append_u32_be(&out, (uint32_t)(coff ? unique : total));
+            ar_buffer_append_u32_be(
+                &out, static_cast<uint32_t>(coff ? unique : total));
             for (size_t k = 0; k < syms.count; k++) {
                 if (coff && !keep[k])
                     continue;
                 if (sym64)
                     ar_buffer_append_u32_be(
-                        &out, (uint32_t)(mpos[syms.symbols[k].member] >> 32));
-                ar_buffer_append_u32_be(&out,
-                                        (uint32_t)mpos[syms.symbols[k].member]);
+                        &out, static_cast<uint32_t>(
+                                  mpos[syms.symbols[k].member] >> 32));
+                ar_buffer_append_u32_be(
+                    &out, static_cast<uint32_t>(mpos[syms.symbols[k].member]));
             }
             for (size_t k = 0; k < syms.count; k++)
                 if (!coff || keep[k])
@@ -1262,14 +1293,15 @@ static bool ar_archive_write(ar_request *q, const char *archive_abs,
             if (coff) {
                 start = out.n;
                 ar_symbol_table_header_append(q, &out, "/", symsize2);
-                ar_buffer_append_u32_le(&out, (uint32_t)l->count);
+                ar_buffer_append_u32_le(&out, static_cast<uint32_t>(l->count));
                 for (i = 0; i < l->count; i++)
-                    ar_buffer_append_u32_le(&out, (uint32_t)mpos[i]);
-                ar_buffer_append_u32_le(&out, (uint32_t)unique);
+                    ar_buffer_append_u32_le(&out,
+                                            static_cast<uint32_t>(mpos[i]));
+                ar_buffer_append_u32_le(&out, static_cast<uint32_t>(unique));
                 for (auto entry : vspan(sorted, unique)) {
                     uint32_t m = syms.symbols[entry].member + 1;
-                    unsigned char c[2] = {(unsigned char)m,
-                                          (unsigned char)(m >> 8)};
+                    unsigned char c[2] = {static_cast<unsigned char>(m),
+                                          static_cast<unsigned char>(m >> 8)};
 
                     vbuffer_append(&out, c, 2);
                 }
@@ -1292,7 +1324,7 @@ static bool ar_archive_write(ar_request *q, const char *archive_abs,
 
             if (thin || strlen(bn) >= 16) {
                 snprintf(nm, sizeof(nm), "/%llu",
-                         (unsigned long long)name_offset[i]);
+                         static_cast<unsigned long long>(name_offset[i]));
             } else {
                 snprintf(nm, sizeof(nm), "%s/", bn);
             }
@@ -1321,7 +1353,7 @@ write:
         return false;
     }
 
-    if (!(tmp = (char *)(malloc(strlen(archive_abs) + 20))))
+    if (!(tmp = static_cast<char *>(malloc(strlen(archive_abs) + 20))))
         return false;
     sprintf(tmp, "%s.tmp-ar-XXXXXX", archive_abs);
     if ((fd = mkstemp(tmp)) < 0) {
@@ -1341,7 +1373,7 @@ write:
                 continue;
             ok = w > 0;
             p += w > 0 ? w : 0;
-            n -= w > 0 ? (size_t)w : 0;
+            n -= w > 0 ? static_cast<size_t>(w) : 0;
         }
     }
     if (close(fd))
@@ -1365,8 +1397,8 @@ static bool ar_fd_write_all(int fd, const void *p, size_t n)
             continue;
         if (w <= 0)
             return false;
-        p = (const char *)p + w;
-        n -= (size_t)w;
+        p = static_cast<const char *>(p) + w;
+        n -= static_cast<size_t>(w);
     }
     return true;
 }
@@ -1392,7 +1424,8 @@ static bool ar_regular_archive_read(ar_request *q, const vfile_mapping *d,
     varchive_cursor_init(&cursor, d->p, d->n);
     for (; varchive_member_next(&cursor, &member);
          varchive_cursor_advance(&cursor, &member), index++) {
-        const unsigned char *h = (const unsigned char *)member.header;
+        const unsigned char *h =
+            reinterpret_cast<const unsigned char *>(member.header);
         bool linker_member = member.kind == VARCHIVE_MEMBER_SYMBOL_TABLE &&
                              h[0] == '/' && h[1] == ' ';
         char name[4096];
@@ -1411,16 +1444,17 @@ static bool ar_regular_archive_read(ar_request *q, const vfile_mapping *d,
             continue;
         if (!member.name)
             goto bad;
-        snprintf(name, sizeof name, "%.*s", (int)member.name_length,
-                 member.name);
-        ar_member m = {strdup(name),
-                       nullptr,
-                       (uint32_t)ar_field_number_parse(h + 40, 8, 8),
-                       member.size,
-                       member.data,
-                       (int64_t)ar_field_number_parse(h + 16, 12, 10),
-                       ar_field_number_parse(h + 28, 6, 10),
-                       ar_field_number_parse(h + 34, 6, 10)};
+        snprintf(name, sizeof name, "%.*s",
+                 static_cast<int>(member.name_length), member.name);
+        ar_member m = {
+            strdup(name),
+            nullptr,
+            static_cast<uint32_t>(ar_field_number_parse(h + 40, 8, 8)),
+            member.size,
+            member.data,
+            static_cast<int64_t>(ar_field_number_parse(h + 16, 12, 10)),
+            ar_field_number_parse(h + 28, 6, 10),
+            ar_field_number_parse(h + 34, 6, 10)};
 
         if (!m.name || !ar_member_list_push(l, m)) {
             free(m.name);
@@ -1444,7 +1478,8 @@ static int ar_regular_archive_operate(ar_request *q, const vfile_mapping *d,
                                       int nfiles)
 {
     MLIST ar_member_list l = {nullptr};
-    VAUTOFREE bool *found = (bool *)(calloc((size_t)nfiles + 1, 1));
+    VAUTOFREE bool *found =
+        static_cast<bool *>(calloc(static_cast<size_t>(nfiles) + 1, 1));
     SBUF vbuffer out = VBUFFER_STICKY_INIT;
     int rc = 0;
 
@@ -1533,7 +1568,8 @@ int ar_run(const char *cwd, int argc, char **argv, int outfd, int errfd)
             close(dfd);
         }
     }
-    if (!(files = (char **)(calloc((size_t)argc, sizeof(*files)))))
+    if (!(files = static_cast<char **>(
+              calloc(static_cast<size_t>(argc), sizeof(*files)))))
         return 1;
     for (i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -1606,7 +1642,7 @@ int ar_run(const char *cwd, int argc, char **argv, int outfd, int errfd)
         }
     }
     if (q.real_times)
-        q.now = (int64_t)time(nullptr);
+        q.now = static_cast<int64_t>(time(nullptr));
     if (!op && sflag)
         op =
             'r'; /* "ar s A": only the symbol table rewritten (r with no files) */
@@ -1643,7 +1679,7 @@ int ar_run(const char *cwd, int argc, char **argv, int outfd, int errfd)
     if (op == 't') {
         /* the archive argument's directory, then the stored name */
         const char *s = strrchr(archive, '/');
-        size_t dl = s ? (size_t)(s - archive) : 0;
+        size_t dl = s ? static_cast<size_t>(s - archive) : 0;
         SBUF vbuffer b = VBUFFER_STICKY_INIT;
 
         for (const auto &member : old.members_range()) {
@@ -1665,7 +1701,7 @@ int ar_run(const char *cwd, int argc, char **argv, int outfd, int errfd)
                 rc = 1;
                 break;
             }
-            off += (size_t)w;
+            off += static_cast<size_t>(w);
         }
         if (b.failed)
             rc = 1;
@@ -1696,8 +1732,8 @@ int ar_run(const char *cwd, int argc, char **argv, int outfd, int errfd)
 
     {
         /* llvm-ar's computeNewArchiveMembers for r and m */
-        VAUTOFREE bool *used =
-            (bool *)(calloc((size_t)(nfiles + 1), sizeof(bool)));
+        VAUTOFREE bool *used = static_cast<bool *>(
+            calloc(static_cast<size_t>(nfiles + 1), sizeof(bool)));
         long insert = -1;
 
         if (!used)
@@ -1707,7 +1743,7 @@ int ar_run(const char *cwd, int argc, char **argv, int outfd, int errfd)
             int match = -1;
 
             if (relpos && !strcmp(m->name, relpos))
-                insert = (long)res.count + (after ? 1 : 0);
+                insert = static_cast<long>(res.count) + (after ? 1 : 0);
             for (i = 0; i < nfiles && match < 0; i++) {
                 char *fa;
 
@@ -1764,11 +1800,11 @@ int ar_run(const char *cwd, int argc, char **argv, int outfd, int errfd)
                     return rc;
                 }
             if (insert < 0)
-                insert = (long)res.count;
+                insert = static_cast<long>(res.count);
             for (size_t j = 0; j < moved.count; j++)
                 ar_member_list_push(&res, VCC_LITERAL(ar_member, 0));
             memmove(res.members + insert + moved.count, res.members + insert,
-                    (res.count - moved.count - (size_t)insert) *
+                    (res.count - moved.count - static_cast<size_t>(insert)) *
                         sizeof(ar_member));
             memcpy(res.members + insert, moved.members,
                    moved.count * sizeof(ar_member));

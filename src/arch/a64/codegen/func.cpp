@@ -41,10 +41,10 @@ static inline uint32_t a64_preserved_pair_word(bool load, int p, int32_t csave)
 
     if (load)
         word = 0xad400000u;
-    uint32_t scaled = (uint32_t)((32 * p - csave) / 16) & 0x7f;
+    uint32_t scaled = static_cast<uint32_t>((32 * p - csave) / 16) & 0x7f;
 
-    return word | scaled << 15 | (uint32_t)(9 + 2 * p) << 10 |
-           (uint32_t)R_FP << 5 | (uint32_t)(8 + 2 * p);
+    return word | scaled << 15 | static_cast<uint32_t>(9 + 2 * p) << 10 |
+           static_cast<uint32_t>(R_FP) << 5 | static_cast<uint32_t>(8 + 2 * p);
 }
 
 /* a64_function_finish for the object backend: the same function as items */
@@ -65,19 +65,20 @@ static void a64_function_items_finish(codegen_context *e, uint32_t s,
     uint32_t n = 0, sym_labels = 0;
     uint32_t tail = a64_tail_ref(e);
 
-    b->n = (b->n + 7) & ~(size_t)7;
+    b->n = (b->n + 7) & ~static_cast<size_t>(7);
     start = b->n;
     codegen_symbol_header_append(e, b, s, true, "\t.text\n", align);
     for (uint32_t k = 0; k < e->record_count && !sym_labels; k++)
         sym_labels = e->records[k].opcode == A64_OP_RAW;
     h = codegen_item_open(e, CODEGEN_ITEM_CODE);
-    ch = (codegen_code_header *)codegen_item_room_need(e, sizeof *ch);
-    in = (a64_record *)(codegen_item_room_need(
-        e, ((size_t)e->record_count + 2 * (size_t)ncs + 8 +
-            2 * A64_PRESERVED_VECTOR_PAIRS) *
+    ch = static_cast<codegen_code_header *>(
+        codegen_item_room_need(e, sizeof *ch));
+    in = static_cast<a64_record *>(codegen_item_room_need(
+        e, (static_cast<size_t>(e->record_count) +
+            2 * static_cast<size_t>(ncs) + 8 + 2 * A64_PRESERVED_VECTOR_PAIRS) *
                sizeof(a64_record)));
 #define PUT(...) (in[n++] = VCC_LITERAL(a64_record, __VA_ARGS__))
-    memcpy(in, e->records, (size_t)pre * sizeof(a64_record));
+    memcpy(in, e->records, static_cast<size_t>(pre) * sizeof(a64_record));
     n = pre;
     if (ctor & 8)
         ;
@@ -113,7 +114,7 @@ static void a64_function_items_finish(codegen_context *e, uint32_t s,
         PUT(.opcode = A64_OP_MOV, .size = 1, .rd = A64_REGISTER_FRAME_BASE,
             .rn = SP);
     memcpy(in + n, e->records + rest,
-           (size_t)(e->record_count - rest) * sizeof(a64_record));
+           static_cast<size_t>(e->record_count - rest) * sizeof(a64_record));
     n += e->record_count - rest;
     for (int p = 0;
          a64_frame_shape.vector_save_bytes && p < A64_PRESERVED_VECTOR_PAIRS;
@@ -145,9 +146,10 @@ static void a64_function_items_finish(codegen_context *e, uint32_t s,
         PUT(.opcode = A64_OP_RET);
 #undef PUT
     /* give back the unused room, then the inline asm text */
-    b->n -= ((size_t)e->record_count + 2 * (size_t)ncs + 8 +
-             2 * A64_PRESERVED_VECTOR_PAIRS - n) *
-            sizeof(a64_record);
+    b->n -=
+        (static_cast<size_t>(e->record_count) + 2 * static_cast<size_t>(ncs) +
+         8 + 2 * A64_PRESERVED_VECTOR_PAIRS - n) *
+        sizeof(a64_record);
     *ch =
         VCC_LITERAL(codegen_code_header, .function_id = s, .record_count = n,
                     .raw_count = sym_labels ? (uint32_t)e->raw.n : 0,
@@ -156,7 +158,7 @@ static void a64_function_items_finish(codegen_context *e, uint32_t s,
         memcpy(codegen_item_room_need(e, e->raw.n), e->raw.p, e->raw.n);
     codegen_item_close(e, h);
     h = codegen_item_open(e, CODEGEN_ITEM_FUNCTION_END);
-    *(uint32_t *)codegen_item_room_need(e, sizeof(uint32_t)) = s;
+    *static_cast<uint32_t *>(codegen_item_room_need(e, sizeof(uint32_t))) = s;
     codegen_item_close(e, h);
     if (ctor & 1) {
         h = codegen_item_open(e, CODEGEN_ITEM_TEXT);
@@ -171,7 +173,7 @@ static void a64_function_items_finish(codegen_context *e, uint32_t s,
     e->unit->record_total += e->record_count;
     e->unit->function_total++;
     em_switch_values_emit(e);
-    codegen_chunk_add(e, (uint64_t)s << 1, start);
+    codegen_chunk_add(e, static_cast<uint64_t>(s) << 1, start);
 }
 
 struct a64_fallthrough_debug {
@@ -181,7 +183,7 @@ struct a64_fallthrough_debug {
 
 static void a64_fallthrough_remap(void *ctx, uint32_t old, uint32_t next)
 {
-    a64_fallthrough_debug *d = (a64_fallthrough_debug *)ctx;
+    a64_fallthrough_debug *d = static_cast<a64_fallthrough_debug *>(ctx);
 
     codegen_debug_rows_remap(d->context, &d->cursor, old, next);
 }
@@ -241,7 +243,7 @@ static void a64_jump_tables_expand(codegen_context *e, uint32_t fid)
                     a64_jump_table_find(e, e->records[j].label)->entry_count;
         e->debug_rows[r].record_index += extra;
     }
-    uint32_t d = (uint32_t)total;
+    uint32_t d = static_cast<uint32_t>(total);
     for (uint32_t k = e->record_count; k-- > 0;) {
         a64_record x = e->records[k];
 
@@ -277,7 +279,7 @@ static void a64_jump_tables_expand(codegen_context *e, uint32_t fid)
                 o[6 + n] = VCC_LITERAL(a64_record, .opcode = A64_OP_RAW,
                                        .offset = (int32_t)e->raw.n,
                                        .reference = (uint32_t)len);
-                vtext_append(&e->raw, b, (size_t)len);
+                vtext_append(&e->raw, b, static_cast<size_t>(len));
             } else {
                 o[6 + n] = VCC_LITERAL(a64_record, .opcode = A64_OP_JTE,
                                        .offset = (int32_t)target,
@@ -285,7 +287,7 @@ static void a64_jump_tables_expand(codegen_context *e, uint32_t fid)
             }
         }
     }
-    e->record_count = (uint32_t)total;
+    e->record_count = static_cast<uint32_t>(total);
 }
 
 /*
@@ -302,7 +304,8 @@ static void a64_test_branch_relax(codegen_context *e)
         m += entry.opcode == A64_OP_TBZ || entry.opcode == A64_OP_TBNZ;
     if (!m)
         return;
-    at = (uint32_t *)(malloc(((size_t)n + 1 + e->label_count) * sizeof *at));
+    at = static_cast<uint32_t *>(
+        malloc((static_cast<size_t>(n) + 1 + e->label_count) * sizeof *at));
     if (!at)
         abort();
     uint32_t *lat = at + n + 1;
@@ -316,7 +319,7 @@ static void a64_test_branch_relax(codegen_context *e)
             total = 1u << 30;
     }
     at[n] = total;
-    if ((uint64_t)n + 2ull * m > e->record_capacity) {
+    if (static_cast<uint64_t>(n) + 2ull * m > e->record_capacity) {
         fputs("vcc: function too large\n", stderr);
         abort();
     }
@@ -330,7 +333,7 @@ static void a64_test_branch_relax(codegen_context *e)
             e->records[--w] = t;
             continue;
         }
-        d = (int64_t)lat[t.label] - at[k];
+        d = static_cast<int64_t>(lat[t.label]) - at[k];
         if (total < (1u << 17) && d > -NEAR && d < NEAR) {
             e->records[--w] = t;
             continue;
@@ -354,7 +357,7 @@ static void a64_test_branch_relax(codegen_context *e)
     }
     free(at);
     memmove(e->records, e->records + w,
-            (size_t)(n + 2 * m - w) * sizeof(a64_record));
+            static_cast<size_t>(n + 2 * m - w) * sizeof(a64_record));
     e->record_count = n + 2 * m - w;
 }
 
@@ -366,7 +369,7 @@ enum { A64_NOP_CFI_REMEMBER = 0xc1, A64_NOP_CFI_EPILOGUE, A64_NOP_CFI_RESTORE };
 static void a64_tail_expand(codegen_context *e, const int *cs, int ncs,
                             int32_t csave, bool leaf, bool cfi)
 {
-    uint32_t m = 0, add = (uint32_t)(ncs + 1) / 2 + 7;
+    uint32_t m = 0, add = static_cast<uint32_t>(ncs + 1) / 2 + 7;
     /* a return (cond 4) gets its own epilogue up to this many instructions, ret included */
     bool dup =
         (ncs + 1) / 2 +
@@ -382,7 +385,9 @@ static void a64_tail_expand(codegen_context *e, const int *cs, int ncs,
     if (!m)
         return;
     cfi &= !leaf; /* (no frame: the CFA stays sp) */
-    if ((uint64_t)e->record_count + (uint64_t)m * add > e->record_capacity) {
+    if (static_cast<uint64_t>(e->record_count) +
+            static_cast<uint64_t>(m) * add >
+        e->record_capacity) {
         fputs("vcc: function too large\n", stderr);
         abort();
     }
@@ -473,7 +478,8 @@ static void a64_tail_expand(codegen_context *e, const int *cs, int ncs,
         memcpy(&e->records[w], seq, q * sizeof(a64_record));
     }
     /* (w > 0: the room not used, at the front) */
-    memmove(e->records, e->records + w, (size_t)(n - w) * sizeof(a64_record));
+    memmove(e->records, e->records + w,
+            static_cast<size_t>(n - w) * sizeof(a64_record));
     e->record_count = n - w;
 }
 
@@ -520,7 +526,7 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
         u = a64_registers_used(e, &fl);
         A64_RECORD_PASS_END(e, A64_RECORD_PASS_REGISTERS_USED);
         if (!(fl & OPF_ALL)) {
-            e->callee_saved_used &= ((uint32_t)u & csm) | ~csm;
+            e->callee_saved_used &= (static_cast<uint32_t>(u) & csm) | ~csm;
             if (!(fl & OPF_FRAME) && !e->dynamic_frame &&
                 e->frame_alignment <= 16)
                 e->frame_maximum = 0;
@@ -574,15 +580,18 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
     if (preserve == AST_PRESERVE_ALL)
         a64_frame_shape.vector_save_bytes = 32 * A64_PRESERVED_VECTOR_PAIRS;
     csave = ((ncs * 8 + 15) & ~15) + a64_frame_shape.vector_save_bytes;
-    if ((uint64_t)e->frame_maximum > (uint64_t)INT64_MAX - e->frame_alignment ||
-        (uint64_t)e->outgoing_argument_bytes_max >
+    if (static_cast<uint64_t>(e->frame_maximum) >
+            (uint64_t)INT64_MAX - e->frame_alignment ||
+        static_cast<uint64_t>(e->outgoing_argument_bytes_max) >
             (uint64_t)INT64_MAX - e->frame_alignment)
         codegen_fatal_report(e, 0, "stack frame too large");
-    locals = (int64_t)(((uint64_t)e->frame_maximum + e->frame_alignment - 1) &
-                       ~(uint64_t)(e->frame_alignment - 1));
-    outs = (int64_t)(((uint64_t)e->outgoing_argument_bytes_max +
-                      e->frame_alignment - 1) &
-                     ~(uint64_t)(e->frame_alignment - 1));
+    locals = static_cast<int64_t>(
+        (static_cast<uint64_t>(e->frame_maximum) + e->frame_alignment - 1) &
+        ~static_cast<uint64_t>(e->frame_alignment - 1));
+    outs = static_cast<int64_t>(
+        (static_cast<uint64_t>(e->outgoing_argument_bytes_max) +
+         e->frame_alignment - 1) &
+        ~static_cast<uint64_t>(e->frame_alignment - 1));
     if (locals > INT64_MAX - outs - csave - 16)
         codegen_fatal_report(e, 0, "stack frame too large");
     total = 16 + csave + locals + outs;
@@ -729,8 +738,9 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
 
                 a64_record_print(c, b, &i, s, e->raw.p);
                 if (cfi)
-                    vtext_format_append(b, "\t.cfi_def_cfa_offset %d\n",
-                                        (int)a64_frame_shape.frame_size);
+                    vtext_format_append(
+                        b, "\t.cfi_def_cfa_offset %d\n",
+                        static_cast<int>(a64_frame_shape.frame_size));
             } else if (
                 vtext_string_append(
                     b,
@@ -749,7 +759,8 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
                                  .size = 1,
                                  .rd = SP,
                                  .rn = R_X16,
-                                 .immediate = -(int64_t)e->frame_alignment};
+                                 .immediate =
+                                     -static_cast<int64_t>(e->frame_alignment)};
 
                 a64_record_print(c, b, &i, s, e->raw.p);
                 a64_record_print(c, b, &a2, s, e->raw.p);
@@ -766,22 +777,23 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
                 vtext_format_append(
                     b, "\tstp\tx%d, x%d, [%s, #%d]\n", cs[j], cs[j + 1],
                     a64_frame_shape.is_stack_pointer_leaf ? "sp" : "x29",
-                    (int)a64_frame_save_offset(csave, j));
+                    static_cast<int>(a64_frame_save_offset(csave, j)));
             if (ncs & 1)
                 vtext_format_append(
                     b, "\tstr\tx%d, [%s, #%d]\n", cs[ncs - 1],
                     a64_frame_shape.is_stack_pointer_leaf ? "sp" : "x29",
-                    (int)a64_frame_save_offset(csave, ncs - 1));
+                    static_cast<int>(a64_frame_save_offset(csave, ncs - 1)));
             for (int p = 0; a64_frame_shape.vector_save_bytes &&
                             p < A64_PRESERVED_VECTOR_PAIRS;
                  p++) {
                 vtext_format_append(b, "\tstp\tq%d, q%d, [x29, #%d]\n",
-                                    8 + 2 * p, 9 + 2 * p, 32 * p - (int)csave);
+                                    8 + 2 * p, 9 + 2 * p,
+                                    32 * p - static_cast<int>(csave));
                 if (cfi)
                     vtext_format_append(
                         b, "\t.cfi_offset q%d, %d\n\t.cfi_offset q%d, %d\n",
-                        8 + 2 * p, 32 * p - (int)csave - 16, 9 + 2 * p,
-                        32 * p - (int)csave);
+                        8 + 2 * p, 32 * p - static_cast<int>(csave) - 16,
+                        9 + 2 * p, 32 * p - static_cast<int>(csave));
             }
             if (cfi)
                 for (int j = 0; j < ncs; j++)
@@ -853,17 +865,17 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
          a64_frame_shape.vector_save_bytes && p < A64_PRESERVED_VECTOR_PAIRS;
          p++)
         vtext_format_append(b, "\tldp\tq%d, q%d, [x29, #%d]\n", 8 + 2 * p,
-                            9 + 2 * p, 32 * p - (int)csave);
+                            9 + 2 * p, 32 * p - static_cast<int>(csave));
     for (int k = 0; k + 1 < ncs; k += 2)
         vtext_format_append(b, "\tldp\tx%d, x%d, [%s, #%d]\n", cs[k], cs[k + 1],
                             a64_frame_shape.is_stack_pointer_leaf ? "sp"
                                                                   : "x29",
-                            (int)a64_frame_save_offset(csave, k));
+                            static_cast<int>(a64_frame_save_offset(csave, k)));
     if (ncs & 1)
-        vtext_format_append(b, "\tldr\tx%d, [%s, #%d]\n", cs[ncs - 1],
-                            a64_frame_shape.is_stack_pointer_leaf ? "sp"
-                                                                  : "x29",
-                            (int)a64_frame_save_offset(csave, ncs - 1));
+        vtext_format_append(
+            b, "\tldr\tx%d, [%s, #%d]\n", cs[ncs - 1],
+            a64_frame_shape.is_stack_pointer_leaf ? "sp" : "x29",
+            static_cast<int>(a64_frame_save_offset(csave, ncs - 1)));
     uint32_t tail = a64_tail_ref(e);
 
     if (leaf)
@@ -920,7 +932,7 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
     e->unit->record_total += e->record_count;
     e->unit->function_total++;
     em_switch_values_emit(e);
-    codegen_chunk_add(e, (uint64_t)s << 1, start);
+    codegen_chunk_add(e, static_cast<uint64_t>(s) << 1, start);
 }
 
 /*
@@ -937,18 +949,19 @@ static void a64_local_registers_choose(codegen_context *e, uint32_t s, int max)
     e->local_register_candidate_count = 0;
     if (!max || e->is_variadic || e->unit->options->opt < 1)
         return;
-    k = em_select_locals(e, s, vspan(cand, (unsigned)max), em_local_gpr_type);
+    k = em_select_locals(e, s, vspan(cand, static_cast<unsigned>(max)),
+                         em_local_gpr_type);
     for (unsigned i = 0; i < k; i++) {
-        int r = (int)(28 - i);
+        int r = static_cast<int>(28 - i);
 
         e->local_register_symbols[i] = cand[i];
-        e->local_register_numbers[i] = (uint8_t)r;
+        e->local_register_numbers[i] = static_cast<uint8_t>(r);
         e->temporaries_in_use |=
             1u << (16 - i); /* tempregs[16 - i] == x(28 - i) */
         e->temporaries_reserved |= 1u << (16 - i);
         e->callee_saved_used |= 1u << r;
     }
-    e->local_register_candidate_count = (int)k;
+    e->local_register_candidate_count = static_cast<int>(k);
 }
 
 /* true: out of temporaries with register variables, generate it again without */
@@ -1029,9 +1042,10 @@ static bool emit_function1(codegen_context *e, uint32_t s, int nlreg)
             e, kfl ? codegen_type_primitive(AST_TYPE_DOUBLE) : pt, &ngrn, &nsaa,
             &ab);
         if (kfl && ab.kind == A64_ABI_ARGUMENT_VECTOR_REGISTER) {
-            a64_record_emit_word(e, 0x1e624000u |
-                                        (unsigned)ab.register_number << 5 |
-                                        ab.register_number); /* fcvt s, d */
+            a64_record_emit_word(
+                e, 0x1e624000u |
+                       static_cast<unsigned>(ab.register_number) << 5 |
+                       ab.register_number); /* fcvt s, d */
             ab.size = 4;
         }
         bd->instance = F.instance;
@@ -1045,7 +1059,7 @@ static bool emit_function1(codegen_context *e, uint32_t s, int nlreg)
             bd->known_value_index = 0;
             bd->value = codegen_value_register(r);
             if (ab.kind == A64_ABI_ARGUMENT_REGISTER)
-                extend(e, r, ab.register_number, (int)sz,
+                extend(e, r, ab.register_number, static_cast<int>(sz),
                        codegen_type_is_signed(
                            c, pt)); /* AAPCS64: high bits unspecified */
             else
@@ -1068,12 +1082,13 @@ static bool emit_function1(codegen_context *e, uint32_t s, int nlreg)
                 if (!(k % 8))
                     a64_record_emit_move_immediate(e, 1, acc, 0);
                 if (k < ab.register_count)
-                    a64_record_emit_move(e, 0, r,
-                                         (int)(ab.register_number + k));
+                    a64_record_emit_move(
+                        e, 0, r, static_cast<int>(ab.register_number + k));
                 else
-                    a64_record_emit_memory(e, A64_OP_LD, 0, 0, r, R_FP,
-                                           (unsigned)(16 + ab.stack_offset) +
-                                               (k - ab.register_count) * 8);
+                    a64_record_emit_memory(
+                        e, A64_OP_LD, 0, 0, r, R_FP,
+                        static_cast<unsigned>(16 + ab.stack_offset) +
+                            (k - ab.register_count) * 8);
                 a64_record_emit_bitfield(e, A64_OP_UBFM, 1, r, r, 0, 0);
                 a64_record_emit_three_registers_shifted(e, A64_OP_ORR, 1, acc,
                                                         acc, r, 0, k % 8);
@@ -1088,7 +1103,7 @@ static bool emit_function1(codegen_context *e, uint32_t s, int nlreg)
         case A64_ABI_ARGUMENT_REGISTER:
             bd->kind = CODEGEN_BINDING_SLOT;
             bd->slot = a64_frame_slot_allocate(
-                e, (sz + 7) & ~(uint64_t)7,
+                e, (sz + 7) & ~static_cast<uint64_t>(7),
                 codegen_type_alignment(c, pt) > 8 ? 16 : 8);
             for (int k = 0; k < ab.register_count; k++)
                 a64_record_emit_memory(e, A64_OP_ST,
@@ -1102,7 +1117,7 @@ static bool emit_function1(codegen_context *e, uint32_t s, int nlreg)
         case A64_ABI_ARGUMENT_STACK:
             bd->kind = CODEGEN_BINDING_SLOT;
             bd->slot = a64_frame_slot_allocate(
-                e, (sz + 7) & ~(uint64_t)7,
+                e, (sz + 7) & ~static_cast<uint64_t>(7),
                 codegen_type_alignment(c, pt) > 8 ? 16 : 8);
             if (CODEGEN_IS_DARWIN(c) && sz < 8 &&
                 !codegen_type_is_aggregate(c, pt)) { /* Apple: packed */
@@ -1113,7 +1128,8 @@ static bool emit_function1(codegen_context *e, uint32_t s, int nlreg)
                 break;
             }
             for (int k = 0; k < ab.register_count; k++) {
-                int lg = ab.float_member_size && ab.size - (uint32_t)(8 * k) < 8
+                int lg = ab.float_member_size &&
+                                 ab.size - static_cast<uint32_t>(8 * k) < 8
                              ? 2
                              : 3; /* an Apple float HFA's last part */
 
@@ -1141,13 +1157,13 @@ static bool emit_function1(codegen_context *e, uint32_t s, int nlreg)
             bd->kind = CODEGEN_BINDING_SLOT;
             bd->slot = sz == 16 ? a64_frame_slot_allocate(e, 16, 16)
                                 : a64_frame_slot_allocate(e, 8, 8);
-            vr_store(e, (int)ab.size, ab.register_number, A64_REGISTER_FRAME,
-                     bd->slot);
+            vr_store(e, static_cast<int>(ab.size), ab.register_number,
+                     A64_REGISTER_FRAME, bd->slot);
             break;
         case A64_ABI_ARGUMENT_HFA:
             bd->kind = CODEGEN_BINDING_SLOT;
             bd->slot = a64_frame_slot_allocate(
-                e, (sz + 7) & ~(uint64_t)7,
+                e, (sz + 7) & ~static_cast<uint64_t>(7),
                 codegen_type_alignment(c, pt) > 8 ? 16 : 8);
             for (int k = 0; k < ab.register_count; k++)
                 vr_store(e, ab.float_member_size, ab.register_number + k,
@@ -1199,7 +1215,7 @@ static bool emit_function1(codegen_context *e, uint32_t s, int nlreg)
 
         a64_function_finish(e, s);
         e->unit->print_nanoseconds +=
-            (uint64_t)((codegen_clock_seconds() - t) * 1e9);
+            static_cast<uint64_t>((codegen_clock_seconds() - t) * 1e9);
     } else {
         a64_function_finish(e, s);
     }

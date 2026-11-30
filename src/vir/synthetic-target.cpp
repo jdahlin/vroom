@@ -100,7 +100,8 @@ static uint8_t vir_synth_return_register(const vir_function *f, uint32_t sig,
 static void vir_synth_fixed_registers_get(const vir_function *f, uint32_t v,
                                           vir_register_constraint *x, void *ctx)
 {
-    const vir_synthetic_target *t = (const vir_synthetic_target *)ctx;
+    const vir_synthetic_target *t =
+        static_cast<const vir_synthetic_target *>(ctx);
     const vir_insn *in = &f->insns[v];
     uint8_t reg[VIR_REGISTER_CONSTRAINT_MAX];
 
@@ -130,9 +131,9 @@ static void vir_synth_fixed_registers_get(const vir_function *f, uint32_t v,
         uint32_t n = vir_synth_arguments_assign(
             t, f, in->b, reg, VIR_REGISTER_CONSTRAINT_MAX - 1, nullptr);
 
-        x->operand_count = (uint8_t)(n + 1 < VIR_REGISTER_CONSTRAINT_MAX
-                                         ? n + 1
-                                         : VIR_REGISTER_CONSTRAINT_MAX);
+        x->operand_count = static_cast<uint8_t>(
+            n + 1 < VIR_REGISTER_CONSTRAINT_MAX ? n + 1
+                                                : VIR_REGISTER_CONSTRAINT_MAX);
         for (uint32_t i = 1; i < x->operand_count; i++) {
             x->operands[i] = reg[i - 1];
             if (reg[i - 1] == VIR_REGISTER_NONE)
@@ -154,9 +155,8 @@ static void vir_synth_fixed_registers_get(const vir_function *f, uint32_t v,
     case VIR_OP_RET: {
         uint32_t n = f->extra[in->c];
 
-        x->operand_count = (uint8_t)(n < VIR_REGISTER_CONSTRAINT_MAX
-                                         ? n
-                                         : VIR_REGISTER_CONSTRAINT_MAX);
+        x->operand_count = static_cast<uint8_t>(
+            n < VIR_REGISTER_CONSTRAINT_MAX ? n : VIR_REGISTER_CONSTRAINT_MAX);
         for (uint32_t i = 0; i < x->operand_count; i++)
             x->operands[i] = vir_synth_return_register(f, f->signature, i);
         return;

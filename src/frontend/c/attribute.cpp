@@ -163,9 +163,11 @@ CC_PRIVATE void cc_attribute_table_init(void)
 
             if (!cc_attribute_directory[id >> CC_DIRECTORY_BITS])
                 cc_attribute_directory[id >> CC_DIRECTORY_BITS] =
-                    (uint32_t *)(calloc(CC_DIRECTORY_PAGE, sizeof(uint32_t)));
+                    static_cast<uint32_t *>(
+                        calloc(CC_DIRECTORY_PAGE, sizeof(uint32_t)));
             cc_attribute_directory[id >> CC_DIRECTORY_BITS]
-                                  [id & (CC_DIRECTORY_PAGE - 1)] = (uint32_t)i;
+                                  [id & (CC_DIRECTORY_PAGE - 1)] =
+                                      static_cast<uint32_t>(i);
         }
     }
     __atomic_store_n(&done, true, __ATOMIC_RELEASE);
@@ -175,7 +177,7 @@ static int cc_attribute_lookup(uint32_t id)
 {
     uint32_t *pg = cc_attribute_directory[id >> CC_DIRECTORY_BITS];
 
-    return pg ? (int)pg[id & (CC_DIRECTORY_PAGE - 1)] : 0;
+    return pg ? static_cast<int>(pg[id & (CC_DIRECTORY_PAGE - 1)]) : 0;
 }
 
 CC_PRIVATE uint32_t cc_token_skip_balanced(cc *c)
@@ -242,7 +244,7 @@ CC_PRIVATE int cc_attribute_mode_kind(cc *c, uint32_t id, bool sgn)
         s += 2, l -= 4;
     if (l <= 0 || l >= 15)
         return 0;
-    memcpy(b, s, (size_t)l);
+    memcpy(b, s, static_cast<size_t>(l));
     (void)c;
     if (!strcmp(b, "SF"))
         return AST_TYPE_FLOAT;
@@ -316,20 +318,20 @@ static bool cc_attribute_is_known(cc *c, int scope, const char *s, size_t n)
     cc_attribute_name_normalize(&s, &n);
     if (scope >= 0) {
         int l = snprintf(k, sizeof(k), "%s%.*s", cc_attribute_scopes[scope],
-                         (int)n, s);
+                         static_cast<int>(n), s);
 
-        if (l < 0 || (size_t)l >= sizeof(k))
+        if (l < 0 || static_cast<size_t>(l) >= sizeof(k))
             return false;
         if (CC_WIN64(c))
             return cc_attribute_x86_is_known(
                 c_attrs_win64, sizeof(c_attrs_win64) / sizeof(*c_attrs_win64),
-                k, (size_t)l);
+                k, static_cast<size_t>(l));
         if (CC_X86_64(c))
             return cc_attribute_x86_is_known(
                 cc_attribute_c_x86_names,
                 sizeof(cc_attribute_c_x86_names) /
                     sizeof(*cc_attribute_c_x86_names),
-                k, (size_t)l);
+                k, static_cast<size_t>(l));
         while (lo < hi) {
             size_t mid = (lo + hi) / 2;
             int r = strcmp(cc_attribute_c_names[mid].name, k);
@@ -378,11 +380,11 @@ static unsigned cc_attribute_edit_distance(const char *a, size_t na,
     if (nb >= 128)
         return ~0u;
     for (size_t j = 0; j <= nb; j++)
-        row[j] = (unsigned)j;
+        row[j] = static_cast<unsigned>(j);
     for (size_t i = 1; i <= na; i++) {
         unsigned prev = row[0];
 
-        row[0] = (unsigned)i;
+        row[0] = static_cast<unsigned>(i);
         for (size_t j = 1; j <= nb; j++) {
             unsigned old = row[j], v = prev + (a[i - 1] != b[j - 1]);
 
@@ -409,7 +411,7 @@ static const char *cc_attribute_name_correction(cc *c, int scope, const char *s,
     const char *bn = nullptr;
 
     cc_attribute_name_normalize(&s, &n);
-    max = (unsigned)(n + 2) / 3, best = max + 1;
+    max = static_cast<unsigned>(n + 2) / 3, best = max + 1;
     for (auto cc_attribute_spelling : cc_attribute_spellings) {
         size_t cn = strlen(cc_attribute_spelling),
                ld = cn > n ? cn - n : n - cn;
@@ -514,7 +516,8 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                             c, "unknown-attributes", true, nullptr, sloc, &r, 1,
                             nullptr, 0,
                             "unknown attribute '%.*s::%.*s' ignored",
-                            (int)sn->len, sn->s, (int)nm->len, nm->s);
+                            static_cast<int>(sn->len), sn->s,
+                            static_cast<int>(nm->len), nm->s);
                     }
                     continue;
                 }
@@ -542,8 +545,8 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                     if (v <= 0 || (v & (v - 1)))
                         cc_report_error(
                             c, loc, "requested alignment is not a power of 2");
-                    else if ((uint32_t)v > a->aligned)
-                        a->aligned = (uint32_t)v;
+                    else if (static_cast<uint32_t>(v) > a->aligned)
+                        a->aligned = static_cast<uint32_t>(v);
                 } else if (16 > a->aligned) {
                     a->aligned = 16;
                 }
@@ -608,8 +611,8 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                             next(c);
                     }
                 } else if (si) {
-                    uint8_t model =
-                        (uint8_t)cc_tls_model_parse(c->strs[si - 1].s);
+                    uint8_t model = static_cast<uint8_t>(
+                        cc_tls_model_parse(c->strs[si - 1].s));
 
                     if (!model)
                         cc_report_error(c, argloc,
@@ -713,7 +716,7 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                 if (v <= 0 || (v & (v - 1)) || v > 1024)
                     cc_report_error(c, loc, "invalid vector size");
                 else
-                    a->vecsize = (uint32_t)v;
+                    a->vecsize = static_cast<uint32_t>(v);
                 continue;
             }
             case CC_ATTRIBUTE_DEPRECATED: /* deprecated or deprecated("msg"[, "replacement"]) */
@@ -760,7 +763,7 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                 cc_token_expect(c, LEX_TOKEN_LEFT_PAREN, "'('");
                 cc_constant_expression_parse(c, &v, nullptr);
                 cc_token_expect(c, LEX_TOKEN_RIGHT_PAREN, "')'");
-                a->fmtarg = v >= 1 && v <= 255 ? (uint8_t)v : 0;
+                a->fmtarg = v >= 1 && v <= 255 ? static_cast<uint8_t>(v) : 0;
                 continue;
             }
             case CC_ATTRIBUTE_FORMAT: { /* format(archetype, fmt, first): printf checked by -Wformat */
@@ -769,7 +772,8 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
 
                 cc_token_expect(c, LEX_TOKEN_LEFT_PAREN, "'('");
                 if (cc_token_is(c, LEX_TOKEN_IDENTIFIER)) {
-                    size_t l = (size_t)(cc_identifier_length(tok(c)->id));
+                    size_t l =
+                        static_cast<size_t>(cc_identifier_length(tok(c)->id));
                     const char *n = cc_identifier_string(tok(c)->id);
 
                     if ((l == 6 && !memcmp(n, "printf", 6)) ||
@@ -786,7 +790,8 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                 }
                 cc_token_expect(c, LEX_TOKEN_RIGHT_PAREN, "')'");
                 a->fmt = arch && fi >= 1 && fi <= 255 && fa >= 0 && fa <= 255
-                             ? arch << 16 | (uint32_t)fi << 8 | (uint32_t)fa
+                             ? arch << 16 | static_cast<uint32_t>(fi) << 8 |
+                                   static_cast<uint32_t>(fa)
                              : 0;
                 continue;
             }
@@ -802,7 +807,7 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                 if (v <= 0 || v > 4096)
                     cc_report_error(c, loc, "invalid vector size");
                 else
-                    a->extvec = (uint32_t)v;
+                    a->extvec = static_cast<uint32_t>(v);
                 continue;
             }
             case CC_ATTRIBUTE_MS_STRUCT:
@@ -851,7 +856,7 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                                       loc, &r, 1, nullptr, 0,
                                       "'%.*s' calling convention is not "
                                       "supported for this target",
-                                      (int)nm->len, nm->s);
+                                      static_cast<int>(nm->len), nm->s);
                 }
                 break;
             case CC_ATTRIBUTE_CDECL:
@@ -943,7 +948,7 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                                             ? "constructor"
                                             : "destructor");
                     else
-                        a->prio = (uint16_t)v;
+                        a->prio = static_cast<uint16_t>(v);
                 }
                 continue;
             case CC_ATTRIBUTE_COLD:
@@ -998,12 +1003,12 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                                           nullptr, sloc, &r, 1, &fx, 1,
                                           "unknown attribute '%s%.*s' ignored; "
                                           "did you mean '%s'?",
-                                          sp, (int)nn, ns, fb);
+                                          sp, static_cast<int>(nn), ns, fb);
                     } else {
                         cc_report_warning(c, "unknown-attributes", true,
                                           nullptr, sloc, &r, 1, nullptr, 0,
                                           "unknown attribute '%s%.*s' ignored",
-                                          sp, (int)nn, ns);
+                                          sp, static_cast<int>(nn), ns);
                     }
                 }
             }
@@ -1083,8 +1088,8 @@ CC_PRIVATE void cc_attribute_merge(attrs *to, const attrs *from)
     to->flags |= from->flags;
     /* the 0/1 flags packed .. noinstr: or them bytewise */
     {
-        char *t = (char *)&to->packed;
-        const char *f = (const char *)&from->packed;
+        char *t = reinterpret_cast<char *>(&to->packed);
+        const char *f = reinterpret_cast<const char *>(&from->packed);
         uint64_t a, b;
 
         memcpy(&a, t, 8), memcpy(&b, f, 8), a |= b, memcpy(t, &a, 8);

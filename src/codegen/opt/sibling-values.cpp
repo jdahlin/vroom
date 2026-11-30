@@ -60,8 +60,8 @@ static uint32_t em_sibling_value(cc *c, em_sibling_state *s, uint32_t n)
     key.type = AST_QUALIFIED_TYPE_UNQUALIFIED(x->ty);
     if (x->op == AST_NODE_NUMBER) {
         key.operation = 1;
-        key.immediate =
-            (uint64_t)codegen_integer_truncate(c, c->ipool[x->a], x->ty);
+        key.immediate = static_cast<uint64_t>(
+            codegen_integer_truncate(c, c->ipool[x->a], x->ty));
     } else if (x->op == AST_NODE_CAST &&
                (x->aux == AST_CAST_INTEGER || x->aux == AST_CAST_NOP ||
                 x->aux == AST_CAST_BOOL)) {

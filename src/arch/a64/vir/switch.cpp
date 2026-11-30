@@ -22,18 +22,20 @@ VPRIV void a64_vir_switch_lower(a64_vir_context *L, uint32_t b,
 		 * which a64_jump_tables_expand' adr writes first, nor zr */
         if (lo)
             a64_record_emit_immediate(e, A64_OP_SUBI, x, ix = R_X17, r,
-                                      (int64_t)lo);
+                                      static_cast<int64_t>(lo));
         else if (r == R_X16 || r >= 31)
             a64_record_emit_three_registers(e, A64_OP_MOV, x, ix = R_X17, r, 0);
-        a64_record_emit_immediate(e, A64_OP_SUBSI, x, ZR, ix, (int64_t)span);
+        a64_record_emit_immediate(e, A64_OP_SUBSI, x, ZR, ix,
+                                  static_cast<int64_t>(span));
         a64_branch_condition_emit(e, A64_CONDITION_HI, dl);
-        e->jump_table_labels = (uint32_t *)vvector_reserve(
+        e->jump_table_labels = static_cast<uint32_t *>(vvector_reserve(
             e->jump_table_labels, &e->jump_table_label_capacity,
-            (size_t)e->jump_table_label_count + span + 1,
-            sizeof *e->jump_table_labels);
-        e->jump_tables = (struct codegen_jump_table *)vvector_reserve(
-            e->jump_tables, &e->jump_table_capacity,
-            (size_t)e->jump_table_count + 1, sizeof *e->jump_tables);
+            static_cast<size_t>(e->jump_table_label_count) + span + 1,
+            sizeof *e->jump_table_labels));
+        e->jump_tables = static_cast<struct codegen_jump_table *>(
+            vvector_reserve(e->jump_tables, &e->jump_table_capacity,
+                            static_cast<size_t>(e->jump_table_count) + 1,
+                            sizeof *e->jump_tables));
         uint32_t k = 0, l = 0;
 
         for (uint64_t v = lo; v <= lo + span; v++) {
@@ -58,7 +60,7 @@ VPRIV void a64_vir_switch_lower(a64_vir_context *L, uint32_t b,
         e->jump_tables[e->jump_table_count++] = VCC_LITERAL(
             struct codegen_jump_table, tab, off, (uint32_t)span + 1);
         a64_record *i = a64_record_emit(e, A64_OP_JT);
-        i->rd = (uint8_t)ix;
+        i->rd = static_cast<uint8_t>(ix);
         i->condition = ix != R_X17 && !x ? 2 : 0;
         i->label = tab;
         e->is_reachable = false;
@@ -70,15 +72,18 @@ VPRIV void a64_vir_switch_lower(a64_vir_context *L, uint32_t b,
         uint32_t t = a64_vir_successor_label(L, b, 1 + k, c.block);
 
         if (a == h) {
-            a64_record_emit_immediate(e, A64_OP_SUBSI, x, ZR, r,
-                                      x ? (int64_t)a : (int64_t)(int32_t)a);
+            a64_record_emit_immediate(
+                e, A64_OP_SUBSI, x, ZR, r,
+                x ? static_cast<int64_t>(a)
+                  : static_cast<int64_t>(static_cast<int32_t>(a)));
             a64_branch_condition_emit(e, A64_CONDITION_EQ, t);
         } else {
             if (r == R_X17)
                 a64_vir_fail(L, VIRBUILD_FAILURE(switch_lowering));
-            a64_record_emit_immediate(e, A64_OP_SUBI, x, R_X17, r, (int64_t)a);
+            a64_record_emit_immediate(e, A64_OP_SUBI, x, R_X17, r,
+                                      static_cast<int64_t>(a));
             a64_record_emit_immediate(e, A64_OP_SUBSI, x, ZR, R_X17,
-                                      (int64_t)(h - a));
+                                      static_cast<int64_t>(h - a));
             a64_branch_condition_emit(e, A64_CONDITION_LS, t);
         }
     }

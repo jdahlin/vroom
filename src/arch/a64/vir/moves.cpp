@@ -19,10 +19,11 @@ static void a64_vir_constant_materialize(a64_vir_context *L, uint32_t v, int rd)
 
     switch (k->op) {
     case VIR_OP_ICONST:
-        a64_record_emit_move_immediate(e, 1, rd,
-                                       k->type == VIR_TYPE_I32
-                                           ? (int64_t)(uint32_t)k->b
-                                           : a64_vir_constant_bits(k));
+        a64_record_emit_move_immediate(
+            e, 1, rd,
+            k->type == VIR_TYPE_I32
+                ? static_cast<int64_t>(static_cast<uint32_t>(k->b))
+                : a64_vir_constant_bits(k));
         return;
     case VIR_OP_FCONST:
         a64_record_emit_move_immediate(e, 1, rd, a64_vir_constant_bits(k));
@@ -98,10 +99,11 @@ static void a64_vir_register_move(a64_vir_context *L, uint8_t dst, uint8_t src)
     if (a64_vir_register_is_float(dst))
         a64_record_emit_word(
             L->context,
-            0x4ea01c00u | (unsigned)a64_vir_vector_register(src) << 16 |
-                (unsigned)a64_vir_vector_register(src) << 5 |
-                (unsigned)a64_vir_vector_register(
-                    dst)); /* mov v.16b, v.16b (a vector's upper half too) */
+            0x4ea01c00u |
+                static_cast<unsigned>(a64_vir_vector_register(src)) << 16 |
+                static_cast<unsigned>(a64_vir_vector_register(src)) << 5 |
+                static_cast<unsigned>(a64_vir_vector_register(
+                    dst))); /* mov v.16b, v.16b (a vector's upper half too) */
     else
         a64_record_emit_move(L->context, 1, a64_vir_general_register(dst),
                              a64_vir_general_register(src));
@@ -114,7 +116,8 @@ static void a64_vir_vector_slot_access(a64_vir_context *L, bool load, int v,
     a64_record_emit_immediate(L->context, A64_OP_ADDI, 1, t, A64_REGISTER_FRAME,
                               L->spill_offsets[s]);
     a64_record_emit_word(L->context, (load ? 0x3dc00000u : 0x3d800000u) |
-                                         (unsigned)t << 5 | (unsigned)v);
+                                         static_cast<unsigned>(t) << 5 |
+                                         static_cast<unsigned>(v));
 }
 
 /* register dst <- spill slot s, through general register t for a float */
@@ -181,7 +184,7 @@ VPRIV void vl_edit(a64_vir_context *L, const vir_edit *x)
     const vir_alloc_out *o = L->allocation;
 
     L->edit_next =
-        (uint32_t)(x - o->edit) +
+        static_cast<uint32_t>(x - o->edit) +
         1; /* (the next edit: what the instruction's folds look past) */
     switch (x->kind) {
     case VIR_EDIT_RELOAD:
@@ -193,7 +196,7 @@ VPRIV void vl_edit(a64_vir_context *L, const vir_edit *x)
         A64_VIR_PROBE(1);
         break;
     case VIR_EDIT_MOVE:
-        a64_vir_register_move(L, x->dst, (uint8_t)x->src);
+        a64_vir_register_move(L, x->dst, static_cast<uint8_t>(x->src));
         A64_VIR_PROBE(2);
         break;
     case VIR_EDIT_STORE:
@@ -238,7 +241,8 @@ VPRIV void a64_vir_edge_moves_emit(a64_vir_context *L, uint32_t g)
                     L->context, A64_OP_ST, a64_vir_slot_size_log2(L, dn), 0, t,
                     A64_REGISTER_FRAME, L->spill_offsets[dn]);
             } else {
-                a64_vir_register_rematerialize(L, (uint8_t)dn, mv->value, t);
+                a64_vir_register_rematerialize(L, static_cast<uint8_t>(dn),
+                                               mv->value, t);
             }
             A64_VIR_PROBE(4);
             break;
@@ -267,24 +271,27 @@ VPRIV void a64_vir_edge_moves_emit(a64_vir_context *L, uint32_t g)
                     L->context, A64_OP_ST, a64_vir_slot_size_log2(L, dn), 0, t,
                     A64_REGISTER_FRAME, L->spill_offsets[dn]);
             } else if (ds) {
-                a64_vir_register_spill(L, (uint8_t)sn, dn, t);
+                a64_vir_register_spill(L, static_cast<uint8_t>(sn), dn, t);
                 A64_VIR_PROBE(5);
             } else if (ss) {
-                a64_vir_register_reload(L, (uint8_t)dn, sn, t);
+                a64_vir_register_reload(L, static_cast<uint8_t>(dn), sn, t);
                 A64_VIR_PROBE(6);
             } else {
-                a64_vir_register_move(L, (uint8_t)dn, (uint8_t)sn);
+                a64_vir_register_move(L, static_cast<uint8_t>(dn),
+                                      static_cast<uint8_t>(sn));
                 A64_VIR_PROBE(7);
             }
             break;
         case VIR_EDIT_EXCHANGE:
             if (ds || ss ||
-                a64_vir_register_is_float((uint8_t)dn) !=
-                    a64_vir_register_is_float((uint8_t)sn))
+                a64_vir_register_is_float(static_cast<uint8_t>(dn)) !=
+                    a64_vir_register_is_float(static_cast<uint8_t>(sn)))
                 a64_vir_fail(L, VIRBUILD_FAILURE(exchange_with_slot));
-            if (a64_vir_register_is_float((uint8_t)dn)) {
-                unsigned a = (unsigned)a64_vir_vector_register((uint8_t)dn),
-                         b = (unsigned)a64_vir_vector_register((uint8_t)sn);
+            if (a64_vir_register_is_float(static_cast<uint8_t>(dn))) {
+                unsigned a = static_cast<unsigned>(
+                             a64_vir_vector_register(static_cast<uint8_t>(dn))),
+                         b = static_cast<unsigned>(
+                             a64_vir_vector_register(static_cast<uint8_t>(sn)));
 
                 a64_record_emit_word(L->context,
                                      0x6e201c00u | b << 16 | a << 5 |
@@ -294,8 +301,8 @@ VPRIV void a64_vir_edge_moves_emit(a64_vir_context *L, uint32_t g)
                 a64_record_emit_word(L->context,
                                      0x6e201c00u | b << 16 | a << 5 | a);
             } else {
-                int a = a64_vir_general_register((uint8_t)dn),
-                    b = a64_vir_general_register((uint8_t)sn);
+                int a = a64_vir_general_register(static_cast<uint8_t>(dn)),
+                    b = a64_vir_general_register(static_cast<uint8_t>(sn));
 
                 a64_record_emit_three_registers(L->context, A64_OP_EOR, 1, a, a,
                                                 b);

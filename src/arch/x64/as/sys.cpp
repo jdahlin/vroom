@@ -50,8 +50,9 @@ VPRIV int x64_i_crdr(as_context *a, char *mn, XOp *o, int nops)
          (o[1].kind == XK_REG && (o[1].cls == XR_CR || o[1].cls == XR_DR)))) {
         bool to = o[1].cls == XR_CR || o[1].cls == XR_DR;
         XOp *sr = to ? &o[1] : &o[0], *g = to ? &o[0] : &o[1];
-        uint8_t ops[2] = {
-            0x0f, (uint8_t)((sr->cls == XR_CR ? 0x20 : 0x21) | (to ? 2 : 0))};
+        uint8_t ops[2] = {0x0f,
+                          static_cast<uint8_t>(
+                              (sr->cls == XR_CR ? 0x20 : 0x21) | (to ? 2 : 0))};
 
         if (g->kind != XK_REG || g->cls != XR_GPR || g->size != 8)
             return as_error_report(a, "invalid operand for instruction");
@@ -352,7 +353,8 @@ VPRIV int x64_i_sys(as_context *a, char *mn, XOp *o, int nops)
         /* lsl/lar rm, reg */
         if (nops == 2 && (!strncmp(mn, "lsl", 3) || !strncmp(mn, "lar", 3)) &&
             strlen(mn) <= 4 && o[1].kind == XK_REG) {
-            uint8_t ops[2] = {0x0f, (uint8_t)(mn[1] == 's' ? 0x03 : 0x02)};
+            uint8_t ops[2] = {0x0f,
+                              static_cast<uint8_t>(mn[1] == 's' ? 0x03 : 0x02)};
 
             if (o[0].kind == XK_EXPR)
                 o[0].kind = XK_MEM;
@@ -379,13 +381,15 @@ VPRIV int x64_i_sys(as_context *a, char *mn, XOp *o, int nops)
                     b[n++] = 0x66;
                 if (port->kind == XK_REG && port->cls == XR_GPR &&
                     port->reg == 2 && port->size == 2) {
-                    b[n++] = (uint8_t)((out ? 0xee : 0xec) | (acc->size != 1));
+                    b[n++] = static_cast<uint8_t>((out ? 0xee : 0xec) |
+                                                  (acc->size != 1));
                     return x64_raw(a, b, n);
                 }
                 if (port->kind == XK_IMM && port->hasv && !port->v.add &&
                     !port->v.sub) {
-                    b[n++] = (uint8_t)((out ? 0xe6 : 0xe4) | (acc->size != 1));
-                    b[n++] = (uint8_t)port->v.c;
+                    b[n++] = static_cast<uint8_t>((out ? 0xe6 : 0xe4) |
+                                                  (acc->size != 1));
+                    b[n++] = static_cast<uint8_t>(port->v.c);
                     return x64_raw(a, b, n);
                 }
             }
@@ -395,7 +399,8 @@ VPRIV int x64_i_sys(as_context *a, char *mn, XOp *o, int nops)
             (!strncmp(mn, "wrss", 4) || !strncmp(mn, "wruss", 5)) &&
             o[0].kind == XK_REG && o[0].cls == XR_GPR) {
             bool u = mn[2] == 'u';
-            uint8_t ops[3] = {0x0f, 0x38, (uint8_t)(u ? 0xf5 : 0xf6)};
+            uint8_t ops[3] = {0x0f, 0x38,
+                              static_cast<uint8_t>(u ? 0xf5 : 0xf6)};
 
             if (o[1].kind == XK_EXPR)
                 o[1].kind = XK_MEM;
@@ -407,7 +412,7 @@ VPRIV int x64_i_sys(as_context *a, char *mn, XOp *o, int nops)
             (!strncmp(mn, "incssp", 6) || !strncmp(mn, "rdssp", 5)) &&
             o[0].kind == XK_REG && o[0].cls == XR_GPR) {
             bool inc = mn[0] == 'i';
-            uint8_t ops[2] = {0x0f, (uint8_t)(inc ? 0xae : 0x1e)};
+            uint8_t ops[2] = {0x0f, static_cast<uint8_t>(inc ? 0xae : 0x1e)};
 
             return x64_emit_form(a,
                                  F(.w = o[0].size == 8, .rep = 0xf3, .op = ops,
@@ -432,13 +437,14 @@ VPRIV int x64_i_sys(as_context *a, char *mn, XOp *o, int nops)
             if (!strcmp(mn, "lretq"))
                 b[n++] = 0x48;
             b[n++] = mn[0] == 'l' ? 0xca : 0xc2;
-            b[n++] = (uint8_t)o[0].v.c, b[n++] = (uint8_t)(o[0].v.c >> 8);
+            b[n++] = static_cast<uint8_t>(o[0].v.c),
+            b[n++] = static_cast<uint8_t>(o[0].v.c >> 8);
             return x64_raw(a, b, n);
         }
         /* int $n */
         if (!strcmp(mn, "int") && nops == 1 && o[0].kind == XK_IMM &&
             !o[0].v.add && !o[0].v.sub) {
-            uint8_t b[2] = {0xcd, (uint8_t)o[0].v.c};
+            uint8_t b[2] = {0xcd, static_cast<uint8_t>(o[0].v.c)};
 
             if (o[0].v.c == 3) /* (MC: int $3 is int3) */
                 return x64_raw(a, OPB("\xcc"), 1);

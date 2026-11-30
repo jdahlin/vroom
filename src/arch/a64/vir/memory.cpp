@@ -28,12 +28,13 @@ VPRIV codegen_lvalue a64_vir_address_get(a64_vir_context *L, uint32_t w, int t)
     }
     l.kind = CODEGEN_LVALUE_REGISTER;
     if (L->pointer_value && L->pointer_value == v) {
-        l.register_number = (uint8_t)L->pointer_base;
+        l.register_number = static_cast<uint8_t>(L->pointer_base);
         l.offset = L->pointer_offset;
         L->pointer_value = 0;
         return l;
     }
-    l.register_number = (uint8_t)a64_vir_operand_general_register(L, 0, t);
+    l.register_number =
+        static_cast<uint8_t>(a64_vir_operand_general_register(L, 0, t));
     return l;
 }
 
@@ -50,14 +51,18 @@ static bool a64_vir_float_memory_access(a64_vir_context *L, bool load, bool d,
         base = 31;
     if (off >= 0 && off % sz == 0 && off / sz < 4096)
         a64_record_emit_word(L->context, (load ? 0xbd400000u : 0xbd000000u) |
-                                             (unsigned)d << 30 |
-                                             (unsigned)(off / sz) << 10 |
-                                             (unsigned)base << 5 | (unsigned)v);
+                                             static_cast<unsigned>(d) << 30 |
+                                             static_cast<unsigned>(off / sz)
+                                                 << 10 |
+                                             static_cast<unsigned>(base) << 5 |
+                                             static_cast<unsigned>(v));
     else if (off >= -256 && off <= 255)
-        a64_record_emit_word(L->context, (load ? 0xbc400000u : 0xbc000000u) |
-                                             (unsigned)d << 30 |
-                                             ((unsigned)off & 0x1ffu) << 12 |
-                                             (unsigned)base << 5 | (unsigned)v);
+        a64_record_emit_word(L->context,
+                             (load ? 0xbc400000u : 0xbc000000u) |
+                                 static_cast<unsigned>(d) << 30 |
+                                 (static_cast<unsigned>(off) & 0x1ffu) << 12 |
+                                 static_cast<unsigned>(base) << 5 |
+                                 static_cast<unsigned>(v));
     else
         return false;
     return true;
@@ -78,23 +83,26 @@ VPRIV void a64_vir_load_lower(a64_vir_context *L, uint32_t i,
 
     if (L->index_value && L->index_value == L->operand_values[0] && fl &&
         res != VIR_REGISTER_NONE && !(in->flags & VIR_INSN_FLAG_VOL)) {
-        a64_record_emit_word(e, 0xbc600800u | (unsigned)(w == 3) << 30 |
-                                    (unsigned)L->index_register << 16 |
-                                    (unsigned)L->index_extension << 13 |
-                                    (unsigned)(L->index_shift != 0) << 12 |
-                                    (unsigned)L->index_base << 5 |
-                                    (unsigned)a64_vir_vector_register(
-                                        res)); /* ldr s/d, [x, index] */
+        a64_record_emit_word(
+            e, 0xbc600800u | static_cast<unsigned>(w == 3) << 30 |
+                   static_cast<unsigned>(L->index_register) << 16 |
+                   static_cast<unsigned>(L->index_extension) << 13 |
+                   static_cast<unsigned>(L->index_shift != 0) << 12 |
+                   static_cast<unsigned>(L->index_base) << 5 |
+                   static_cast<unsigned>(
+                       a64_vir_vector_register(res))); /* ldr s/d, [x, index] */
         L->index_value = 0;
         return;
     }
     if (L->index_value && L->index_value == L->operand_values[0]) {
         a64_record *x = a64_record_emit(e, A64_OP_LDX);
 
-        x->size = (uint8_t)w, x->condition = (uint8_t)ext, x->rd = (uint8_t)rd,
-        x->rn = (uint8_t)L->index_base;
-        x->rm = (uint8_t)L->index_register, x->ra = L->index_extension,
-        x->shift = L->index_shift;
+        x->size = static_cast<uint8_t>(w),
+        x->condition = static_cast<uint8_t>(ext),
+        x->rd = static_cast<uint8_t>(rd),
+        x->rn = static_cast<uint8_t>(L->index_base);
+        x->rm = static_cast<uint8_t>(L->index_register),
+        x->ra = L->index_extension, x->shift = L->index_shift;
         L->index_value = 0;
         if (fl && res != VIR_REGISTER_NONE)
             a64_record_emit_word(e, a64_word_fmov_to_vector(
@@ -165,13 +173,14 @@ VPRIV void a64_vir_store_lower(a64_vir_context *L, const vir_insn *in)
         a64_vir_register_is_float(L->operand_registers[1]) &&
         !(in->flags & VIR_INSN_FLAG_VOL)) { /* straight from the v register */
         if (xa) {
-            a64_record_emit_word(e, 0xbc200800u | (unsigned)(w == 3) << 30 |
-                                        (unsigned)L->index_register << 16 |
-                                        (unsigned)L->index_extension << 13 |
-                                        (unsigned)(L->index_shift != 0) << 12 |
-                                        (unsigned)L->index_base << 5 |
-                                        (unsigned)a64_vir_vector_register(
-                                            L->operand_registers[1]));
+            a64_record_emit_word(
+                e, 0xbc200800u | static_cast<unsigned>(w == 3) << 30 |
+                       static_cast<unsigned>(L->index_register) << 16 |
+                       static_cast<unsigned>(L->index_extension) << 13 |
+                       static_cast<unsigned>(L->index_shift != 0) << 12 |
+                       static_cast<unsigned>(L->index_base) << 5 |
+                       static_cast<unsigned>(
+                           a64_vir_vector_register(L->operand_registers[1])));
             L->index_value = 0;
             return;
         }
@@ -213,8 +222,9 @@ VPRIV void a64_vir_store_lower(a64_vir_context *L, const vir_insn *in)
     if (xa) {
         a64_record *x = a64_record_emit(e, A64_OP_STX);
 
-        x->size = (uint8_t)w, x->rd = (uint8_t)rs,
-        x->rn = (uint8_t)L->index_base, x->rm = (uint8_t)L->index_register;
+        x->size = static_cast<uint8_t>(w), x->rd = static_cast<uint8_t>(rs),
+        x->rn = static_cast<uint8_t>(L->index_base),
+        x->rm = static_cast<uint8_t>(L->index_register);
         x->ra = L->index_extension, x->shift = L->index_shift;
         L->index_value = 0;
     } else if (l.kind == CODEGEN_LVALUE_SYMBOL) {
@@ -250,7 +260,8 @@ static int a64_vir_memory_block_address_get(a64_vir_context *L, uint32_t k,
 VPRIV void a64_vir_memory_block_lower(a64_vir_context *L, const vir_insn *in)
 {
     codegen_context *e = L->context;
-    uint64_t n = (uint64_t)a64_vir_constant_bits(&L->function->insns[in->c]);
+    uint64_t n = static_cast<uint64_t>(
+        a64_vir_constant_bits(&L->function->insns[in->c]));
 
     if (a64_vir_insn_is_big_memory(L->function, in)) {
         e->has_calls = true;
@@ -275,12 +286,12 @@ VPRIV void a64_vir_memory_block_lower(a64_vir_context *L, const vir_insn *in)
 
             if (in->op == VIR_OP_MEMCPY) {
                 a64_record_emit_memory(e, A64_OP_LD, a64_size_log2(k), 0, R_X16,
-                                       s, soff + (int64_t)o);
+                                       s, soff + static_cast<int64_t>(o));
                 a64_record_emit_memory(e, A64_OP_ST, a64_size_log2(k), 0, R_X16,
-                                       d, doff + (int64_t)o);
+                                       d, doff + static_cast<int64_t>(o));
             } else {
                 a64_record_emit_memory(e, A64_OP_ST, a64_size_log2(k), 0, ZR, d,
-                                       doff + (int64_t)o);
+                                       doff + static_cast<int64_t>(o));
             }
             o += k;
         }

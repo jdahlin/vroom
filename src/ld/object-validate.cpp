@@ -66,8 +66,8 @@ VPRIV bool ld_object_is_valid(struct ld_context *ctx, ld_object *o,
         eh->e_shoff % 8 || eh->e_shoff > n ||
         n - eh->e_shoff < sizeof(elf_section_header))
         LD_OBJECT_INVALID("%s: invalid section header table offset", o->path);
-    o->section_headers =
-        (const elf_section_header *)(o->file_bytes + eh->e_shoff);
+    o->section_headers = reinterpret_cast<const elf_section_header *>(
+        o->file_bytes + eh->e_shoff);
     /* more than 0xff00 sections: the count in sh[0].sh_size, the index in sh_link */
     uint64_t nsh = eh->e_shnum ? eh->e_shnum : o->section_headers[0].sh_size;
     uint32_t shstrndx = eh->e_shstrndx == SHN_XINDEX
@@ -77,7 +77,7 @@ VPRIV bool ld_object_is_valid(struct ld_context *ctx, ld_object *o,
     if (nsh == 0 || nsh > (n - eh->e_shoff) / sizeof(elf_section_header))
         LD_OBJECT_INVALID(
             "%s: section header table goes past the end of the file", o->path);
-    o->section_header_count = (uint32_t)nsh;
+    o->section_header_count = static_cast<uint32_t>(nsh);
     for (uint32_t s = 0; s < o->section_header_count;
          s++) { /* (0 too: shstrndx and sh_link may name it) */
         const elf_section_header *h = &o->section_headers[s];
@@ -100,8 +100,8 @@ VPRIV bool ld_object_is_valid(struct ld_context *ctx, ld_object *o,
     if (shstrndx >= o->section_header_count ||
         !ld_string_table_is_valid(o, shstrndx))
         LD_OBJECT_INVALID("%s: invalid section name string table", o->path);
-    o->section_name_table =
-        (const char *)o->file_bytes + o->section_headers[shstrndx].sh_offset;
+    o->section_name_table = reinterpret_cast<const char *>(o->file_bytes) +
+                            o->section_headers[shstrndx].sh_offset;
     uint64_t shstrsz = o->section_headers[shstrndx].sh_size;
     const elf_section_header *symtab = nullptr;
 
@@ -129,8 +129,8 @@ VPRIV bool ld_object_is_valid(struct ld_context *ctx, ld_object *o,
             (nsym && symtab->sh_info == 0))
             LD_OBJECT_INVALID("%s: invalid sh_info in symbol table", o->path);
         strsz = o->section_headers[symtab->sh_link].sh_size;
-        const elf_symbol *y =
-            (const elf_symbol *)(o->file_bytes + symtab->sh_offset);
+        const elf_symbol *y = reinterpret_cast<const elf_symbol *>(
+            o->file_bytes + symtab->sh_offset);
 
         for (auto &symbol : vspan(y, nsym)) {
             if (symbol.st_name >= strsz)
@@ -153,8 +153,8 @@ VPRIV bool ld_object_is_valid(struct ld_context *ctx, ld_object *o,
                 &o->section_headers[h->sh_link] != symtab || h->sh_info >= nsym)
                 LD_OBJECT_INVALID("%s: invalid SHT_GROUP section %u", o->path,
                                   s);
-            const uint32_t *w =
-                (const uint32_t *)(o->file_bytes + h->sh_offset);
+            const uint32_t *w = reinterpret_cast<const uint32_t *>(
+                o->file_bytes + h->sh_offset);
 
             for (uint64_t k = 1; k < h->sh_size / 4; k++)
                 if (w[k] == 0 || w[k] >= o->section_header_count)
@@ -169,15 +169,16 @@ VPRIV bool ld_object_is_valid(struct ld_context *ctx, ld_object *o,
             h->sh_info >= o->section_header_count)
             LD_OBJECT_INVALID("%s: invalid relocation section %u", o->path, s);
         const elf_section_header *t = &o->section_headers[h->sh_info];
-        const elf_rela *r = (const elf_rela *)(o->file_bytes + h->sh_offset);
+        const elf_rela *r =
+            reinterpret_cast<const elf_rela *>(o->file_bytes + h->sh_offset);
 
         for (uint64_t k = 0; k < h->sh_size / sizeof(elf_rela); k++) {
             if ((r[k].r_info >> 32) >= nsym && (r[k].r_info >> 32))
                 LD_OBJECT_INVALID(
                     "%s: invalid symbol index in relocation section %u",
                     o->path, s);
-            uint32_t w =
-                ld_relocation_width((uint32_t)r[k].r_info, eh->e_machine);
+            uint32_t w = ld_relocation_width(static_cast<uint32_t>(r[k].r_info),
+                                             eh->e_machine);
 
             if (t->sh_type != SHT_NOBITS &&
                 (r[k].r_offset > t->sh_size || t->sh_size - r[k].r_offset < w))
@@ -192,7 +193,7 @@ VPRIV bool ld_object_is_valid(struct ld_context *ctx, ld_object *o,
 
 VPRIV void ld_object_parse(void *arg, size_t i)
 {
-    struct ld_context *ctx = (struct ld_context *)arg;
+    struct ld_context *ctx = static_cast<struct ld_context *>(arg);
     ld_object *o = ctx->inputs.objects.v[i];
     if (!o->file_bytes) {
         o->file_bytes = ld_file_map(ctx, o->path, &o->size);
@@ -200,14 +201,15 @@ VPRIV void ld_object_parse(void *arg, size_t i)
         if (!o->file_bytes)
             return;
     }
-    if (((uintptr_t)o->file_bytes & 7) && !o->mapped) {
+    if ((reinterpret_cast<uintptr_t>(o->file_bytes) & 7) && !o->mapped) {
         /* a member of a regular archive (at 4 mod 8, after its header): the headers need 8-byte alignment */
-        uint8_t *c = (uint8_t *)ld_region_alloc(o->size);
+        uint8_t *c = static_cast<uint8_t *>(ld_region_alloc(o->size));
 
         memcpy(c, o->file_bytes, o->size);
         o->file_bytes = c;
     }
-    const elf_file_header *eh = (const elf_file_header *)o->file_bytes;
+    const elf_file_header *eh =
+        reinterpret_cast<const elf_file_header *>(o->file_bytes);
     if (o->size < sizeof(elf_file_header) ||
         memcmp(eh->e_ident, "\177ELF", 4) || eh->e_ident[4] != 2 ||
         eh->e_ident[5] != 1) {
@@ -248,7 +250,7 @@ VPRIV void ld_object_parse(void *arg, size_t i)
         return;
     case LD_CREL_EXPANDED:
         /* again, for the decoded entries */
-        eh = (const elf_file_header *)o->file_bytes;
+        eh = reinterpret_cast<const elf_file_header *>(o->file_bytes);
         if (!ld_object_is_valid(ctx, o, eh)) {
             o->file_bytes = nullptr;
             return;
@@ -258,17 +260,17 @@ VPRIV void ld_object_parse(void *arg, size_t i)
     for (auto &section_header :
          vspan(o->section_headers, o->section_header_count)) {
         if (section_header.sh_type == SHT_SYMTAB) {
-            o->symbols =
-                (const elf_symbol *)(o->file_bytes + section_header.sh_offset);
-            o->symbol_count =
-                (uint32_t)(section_header.sh_size / sizeof(elf_symbol));
+            o->symbols = reinterpret_cast<const elf_symbol *>(
+                o->file_bytes + section_header.sh_offset);
+            o->symbol_count = static_cast<uint32_t>(section_header.sh_size /
+                                                    sizeof(elf_symbol));
             o->first_global_index = section_header.sh_info;
             o->string_table =
-                (const char *)o->file_bytes +
+                reinterpret_cast<const char *>(o->file_bytes) +
                 o->section_headers[section_header.sh_link].sh_offset;
         }
     }
     if (o->symbol_count > o->first_global_index)
-        o->global_slots = (uint32_t *)(ld_region_alloc(
+        o->global_slots = static_cast<uint32_t *>(ld_region_alloc(
             (o->symbol_count - o->first_global_index) * sizeof(uint32_t)));
 }

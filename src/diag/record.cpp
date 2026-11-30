@@ -77,7 +77,7 @@ VPRIV int diag_level_from_name(const char *what)
 
 static char *dstr(pp *p, const char *s, size_t n)
 {
-    char *r = (char *)varena_alloc(&p->permanent_region, n + 1);
+    char *r = static_cast<char *>(varena_alloc(&p->permanent_region, n + 1));
 
     memcpy(r, s, n);
     r[n] = 0;
@@ -103,7 +103,8 @@ static void diag_message_vector_suffix_append(char *m, size_t cap)
             continue;
         }
         /* x: "\x01(...)'" -> "' (...)" : the same length */
-        memmove(x + 2, x + 1, (size_t)(q - x)); /* "(...)" one to the right */
+        memmove(x + 2, x + 1,
+                static_cast<size_t>(q - x)); /* "(...)" one to the right */
         x[0] = '\'', x[1] = ' ';
         (void)cap;
     }
@@ -112,8 +113,8 @@ static void diag_message_vector_suffix_append(char *m, size_t cap)
 diag_record *diag_record_begin_va(pp *p, int level, uint32_t loc,
                                   const char *fmt, va_list ap)
 {
-    diag_record *d =
-        (diag_record *)(varena_alloc(&p->permanent_region, sizeof(*d)));
+    diag_record *d = static_cast<diag_record *>(
+        varena_alloc(&p->permanent_region, sizeof(*d)));
     char msg[2048];
     int n = vsnprintf(msg, sizeof(msg), fmt, ap);
 
@@ -123,17 +124,18 @@ diag_record *diag_record_begin_va(pp *p, int level, uint32_t loc,
         diag_message_vector_suffix_append(msg,
                                           sizeof(msg)); /* (the same length) */
     memset(d, 0, sizeof(*d));
-    d->level = (uint8_t)level;
+    d->level = static_cast<uint8_t>(level);
     d->loc = loc;
     d->fmt = fmt;
     d->id = diag_next_id ? diag_next_id : diag_format_id_lookup(fmt);
     diag_next_id = nullptr;
     d->track = diag_report_site_pc;
     diag_report_site_pc = nullptr;
-    d->msg = dstr(p, msg,
-                  n < 0                     ? 0
-                  : (size_t)n < sizeof(msg) ? (size_t)n
-                                            : sizeof(msg) - 1);
+    d->msg =
+        dstr(p, msg,
+             n < 0                                  ? 0
+             : static_cast<size_t>(n) < sizeof(msg) ? static_cast<size_t>(n)
+                                                    : sizeof(msg) - 1);
     return d;
 }
 
@@ -155,8 +157,8 @@ void diag_record_label_add(pp *p, diag_record *d, uint32_t b, uint32_t e,
 {
     if (d->nspan == d->cspan) {
         uint32_t c = d->cspan ? d->cspan * 2 : 4;
-        diag_record_span *n = (diag_record_span *)(varena_alloc(
-            &p->permanent_region, c * sizeof(*n)));
+        diag_record_span *n = static_cast<diag_record_span *>(
+            varena_alloc(&p->permanent_region, c * sizeof(*n)));
 
         if (d->nspan)
             memcpy(n, d->span, d->nspan * sizeof(*n));
@@ -189,7 +191,9 @@ void diag_record_help_set(pp *p, diag_record *d, const char *fmt, ...)
     va_end(ap);
     if (n >= 0)
         d->help =
-            dstr(p, buf, (size_t)n < sizeof(buf) ? (size_t)n : sizeof(buf) - 1);
+            dstr(p, buf,
+                 static_cast<size_t>(n) < sizeof(buf) ? static_cast<size_t>(n)
+                                                      : sizeof(buf) - 1);
 }
 
 /* [b, e) lies in a macro's name in the source: the text to change is in the macro's body,
@@ -205,8 +209,8 @@ void diag_record_fixit_add(pp *p, diag_record *d, uint32_t b, uint32_t e,
     app &= ~DIAG_APPLICABILITY_NAME;
     if (d->nfix == d->cfix) {
         uint32_t c = d->cfix ? d->cfix * 2 : 4;
-        diag_record_fixit *n = (diag_record_fixit *)(varena_alloc(
-            &p->permanent_region, c * sizeof(*n)));
+        diag_record_fixit *n = static_cast<diag_record_fixit *>(
+            varena_alloc(&p->permanent_region, c * sizeof(*n)));
 
         if (d->nfix)
             memcpy(n, d->fix, d->nfix * sizeof(*n));

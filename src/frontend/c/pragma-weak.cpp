@@ -16,8 +16,8 @@ static void cc_pragma_weak_push(cc *c, uint32_t key, uint32_t alias,
 {
     if (c->npweak == c->cpweak) {
         c->cpweak = c->cpweak ? 2 * c->cpweak : 8;
-        c->pweak =
-            (struct pweak *)(realloc(c->pweak, c->cpweak * sizeof(*c->pweak)));
+        c->pweak = static_cast<struct pweak *>(
+            realloc(c->pweak, c->cpweak * sizeof(*c->pweak)));
     }
     c->pweak[c->npweak++] = VCC_LITERAL(struct pweak, key, alias, loc, s);
 }
@@ -27,9 +27,10 @@ static uint32_t cc_pragma_weak_identifier_string(cc *c, uint32_t id)
     int l;
     const char *s = cc_identifier_name(id, &l);
     /* vintern_hash reads 16 bytes past the name (cc_symbol_global_find) */
-    char *k = (char *)(cc_heap_allocate(c, (size_t)l + 16));
+    char *k =
+        static_cast<char *>(cc_heap_allocate(c, static_cast<size_t>(l) + 16));
 
-    memcpy(k, s, (size_t)l);
+    memcpy(k, s, static_cast<size_t>(l));
     memset(k + l, 0, 16);
     c->strs[c->nstr++] =
         VCC_LITERAL(cstr, k, (uint32_t)l + 1, 1, LEX_TOKEN_STRING);
@@ -81,9 +82,10 @@ static uint32_t cc_pragma_weak_identifier_parse(const char **s, const char *e)
             q++;
     if (q == b || q - b > 256)
         return 0;
-    memcpy(buf, b, (size_t)(q - b));
+    memcpy(buf, b, static_cast<size_t>(q - b));
     *s = q;
-    return vintern(buf, (size_t)(q - b), vintern_hash(buf, (size_t)(q - b)));
+    return vintern(buf, static_cast<size_t>(q - b),
+                   vintern_hash(buf, static_cast<size_t>(q - b)));
 }
 
 static bool cc_pragma_weak_is_function_or_variable(const sym *y)

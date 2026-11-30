@@ -190,7 +190,9 @@ static uint32_t cc_format_check_location_end(cc_format_check_state *x,
                 if (p >= end)
                     return 0;
                 if (*p == 'x') {
-                    for (p++; p < end && isxdigit((unsigned char)*p); p++)
+                    for (p++;
+                         p < end && isxdigit(static_cast<unsigned char>(*p));
+                         p++)
                         ;
                 } else if (*p >= '0' && *p <= '7') {
                     for (int d = 0; d < 3 && p < end && *p >= '0' && *p <= '7';
@@ -202,14 +204,14 @@ static uint32_t cc_format_check_location_end(cc_format_check_state *x,
                     p++;
                 }
             } else {
-                if ((unsigned char)*p >= 0x80)
+                if (static_cast<unsigned char>(*p) >= 0x80)
                     return 0;
                 p++;
             }
             if (k == i) {
                 if (endp)
-                    *endp = b + (uint32_t)(p - src);
-                return b + (uint32_t)(q - src);
+                    *endp = b + static_cast<uint32_t>(p - src);
+                return b + static_cast<uint32_t>(q - src);
             }
             k++;
         }
@@ -328,26 +330,30 @@ static void cc_format_check_fix_text(cc_format_check_state *x,
         else if (nc == 'u')
             hash = plus = false;
     }
-    n = (size_t)snprintf(out, cap, "%%");
+    n = static_cast<size_t>(snprintf(out, cap, "%%"));
     if (f->pos >= 0)
-        n += (size_t)snprintf(out + n, cap - n, "%d$", f->pos + 1);
-    n += (size_t)snprintf(out + n, cap - n, "%s%s%s%s%s", minus ? "-" : "",
-                          plus ? "+" : "", space ? " " : "", hash ? "#" : "",
-                          zero ? "0" : "");
+        n += static_cast<size_t>(snprintf(out + n, cap - n, "%d$", f->pos + 1));
+    n += static_cast<size_t>(snprintf(
+        out + n, cap - n, "%s%s%s%s%s", minus ? "-" : "", plus ? "+" : "",
+        space ? " " : "", hash ? "#" : "", zero ? "0" : ""));
     if (f->wstar >= 0 && f->wpos >= 0)
-        n += (size_t)snprintf(out + n, cap - n, "*%d$", f->wpos + 1);
+        n += static_cast<size_t>(
+            snprintf(out + n, cap - n, "*%d$", f->wpos + 1));
     else if (f->wstar >= 0)
-        n += (size_t)snprintf(out + n, cap - n, "*");
+        n += static_cast<size_t>(snprintf(out + n, cap - n, "*"));
     else if (f->we > f->wb)
-        n += (size_t)snprintf(out + n, cap - n, "%u",
-                              (unsigned)strtoul(x->s + f->wb, nullptr, 10));
+        n += static_cast<size_t>(snprintf(
+            out + n, cap - n, "%u",
+            static_cast<unsigned>(strtoul(x->s + f->wb, nullptr, 10))));
     if (prec && f->pstar >= 0 && f->ppos >= 0)
-        n += (size_t)snprintf(out + n, cap - n, ".*%d$", f->ppos + 1);
+        n += static_cast<size_t>(
+            snprintf(out + n, cap - n, ".*%d$", f->ppos + 1));
     else if (prec && f->pstar >= 0)
-        n += (size_t)snprintf(out + n, cap - n, ".*");
+        n += static_cast<size_t>(snprintf(out + n, cap - n, ".*"));
     else if (prec && f->pe > f->pb + 1)
-        n += (size_t)snprintf(out + n, cap - n, ".%u",
-                              (unsigned)strtoul(x->s + f->pb + 1, nullptr, 10));
+        n += static_cast<size_t>(snprintf(
+            out + n, cap - n, ".%u",
+            static_cast<unsigned>(strtoul(x->s + f->pb + 1, nullptr, 10))));
     if (n < cap)
         snprintf(out + n, cap - n, "%s", lc);
 }
@@ -451,7 +457,7 @@ CC_PRIVATE uint32_t cc_format_check_attribute(cc *c, uint32_t fs)
         y->sc == AST_STORAGE_STATIC || !y->name)
         return 0;
     nm = cc_identifier_string(y->name),
-    len = (uint32_t)cc_identifier_length(y->name);
+    len = static_cast<uint32_t>(cc_identifier_length(y->name));
     if (cc_library_builtin_is_disabled(c->o, nm, len))
         return 0;
     if (len < 6 || len > 9 || !strchr("psafv", nm[0]))
@@ -488,7 +494,7 @@ CC_PRIVATE uint32_t cc_format_check_attribute(cc *c, uint32_t fs)
                     AST_TYPE_STRUCT)
                 return 0;
         }
-        return 1u << 16 | (uint32_t)entry.fi << 8 | entry.first;
+        return 1u << 16 | static_cast<uint32_t>(entry.fi) << 8 | entry.first;
     }
     return 0;
 }
@@ -636,11 +642,11 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
             uint32_t q = p, v = 0;
 
             while (q < n && x.s[q] >= '0' && x.s[q] <= '9' && v < 100000)
-                v = v * 10 + (uint32_t)(x.s[q++] - '0');
+                v = v * 10 + static_cast<uint32_t>(x.s[q++] - '0');
             if (q > p && q < n && x.s[q] == '$') {
                 if (v == 0)
                     return;
-                f.pos = (int32_t)v - 1;
+                f.pos = static_cast<int32_t>(v) - 1;
                 p = q + 1;
             }
         }
@@ -664,15 +670,15 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
         }
         f.wb = f.we = p;
         if (p < n && x.s[p] == '*') {
-            f.wstar = (int)p++;
+            f.wstar = static_cast<int>(p++);
             if (p < n && x.s[p] >= '0' && x.s[p] <= '9') { /* *n$ */
                 uint32_t v = 0;
 
                 while (p < n && x.s[p] >= '0' && x.s[p] <= '9' && v < 100000)
-                    v = v * 10 + (uint32_t)(x.s[p++] - '0');
+                    v = v * 10 + static_cast<uint32_t>(x.s[p++] - '0');
                 if (p >= n || x.s[p] != '$' || !v)
                     return;
-                p++, f.wpos = (int32_t)v - 1;
+                p++, f.wpos = static_cast<int32_t>(v) - 1;
             }
         } else {
             while (p < n && x.s[p] >= '0' && x.s[p] <= '9')
@@ -683,16 +689,16 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
         if (p < n && x.s[p] == '.') {
             p++;
             if (p < n && x.s[p] == '*') {
-                f.pstar = (int)p++;
+                f.pstar = static_cast<int>(p++);
                 if (p < n && x.s[p] >= '0' && x.s[p] <= '9') {
                     uint32_t v = 0;
 
                     while (p < n && x.s[p] >= '0' && x.s[p] <= '9' &&
                            v < 100000)
-                        v = v * 10 + (uint32_t)(x.s[p++] - '0');
+                        v = v * 10 + static_cast<uint32_t>(x.s[p++] - '0');
                     if (p >= n || x.s[p] != '$' || !v)
                         return;
-                    p++, f.ppos = (int32_t)v - 1;
+                    p++, f.ppos = static_cast<int32_t>(v) - 1;
                 }
             } else {
                 while (p < n && x.s[p] >= '0' && x.s[p] <= '9')
@@ -727,7 +733,7 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
         f.conv = p;
         f.end = p + 1;
         i = f.end;
-        cv = (unsigned char)x.s[p];
+        cv = static_cast<unsigned char>(x.s[p]);
         /* what this checker does not model leaves the rest of the call alone */
         if (cv == 0)
             return;
@@ -736,8 +742,9 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
             return;
         if (cv == '%' || cv == 'm')
             continue; /* (consume no argument) */
-        if (!strchr("diouxXbBcspfFeEgGaAnCSDOU", (int)cv) ||
-            (c->o->target != PP_DARWIN && strchr("DOU", (int)cv))) {
+        if (!strchr("diouxXbBcspfFeEgGaAnCSDOU", static_cast<int>(cv)) ||
+            (c->o->target != PP_DARWIN &&
+             strchr("DOU", static_cast<int>(cv)))) {
             /* an invalid conversion: covers its argument (none left: stop) */
             uint32_t l = cc_format_check_location(&x, f.conv);
             uint32_t ai;
@@ -749,8 +756,8 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
             if (cv < 0x20)
                 snprintf(sp, sizeof(sp), "\\x%02x", cv);
             else
-                sp[0] = (char)cv, sp[1] = 0;
-            ai = f.pos >= 0 ? (uint32_t)f.pos
+                sp[0] = static_cast<char>(cv), sp[1] = 0;
+            ai = f.pos >= 0 ? static_cast<uint32_t>(f.pos)
                             : 0; /* (clang: a fresh specifier's index, 0) */
             if (l)
                 cc_format_check_report(&x, "format-invalid-specifier", l, &sr,
@@ -790,10 +797,11 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
                 return;
             if (!first)
                 continue;
-            ai = positional ? (uint32_t)sp : (uint32_t)argi++;
+            ai = positional ? static_cast<uint32_t>(sp)
+                            : static_cast<uint32_t>(argi++);
             l = cc_format_check_location(
-                &x, sp >= 0 ? (uint32_t)star - (k ? 1 : 0)
-                            : (uint32_t)star +
+                &x, sp >= 0 ? static_cast<uint32_t>(star) - (k ? 1 : 0)
+                            : static_cast<uint32_t>(star) +
                                   (k ? 0 : 1)); /* (clang: *n$ at '*' or '.') */
             if (ai >= ndata) {
                 if (l)
@@ -834,7 +842,7 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
         /* the conversion */
         {
             uint32_t ll = f.le - f.lb;
-            char conv = (char)cv;
+            char conv = static_cast<char>(cv);
 
             memcpy(lc, x.s + f.lb, ll);
             lc[ll] = conv, lc[ll + 1] = 0;
@@ -868,7 +876,8 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
                 }
                 if (prec && !strchr("diouxXbBaAeEfFgGsDOU", conv)) {
                     uint32_t l = cc_format_check_location(
-                        &x, f.pstar >= 0 ? (uint32_t)f.pstar : f.pb);
+                        &x,
+                        f.pstar >= 0 ? static_cast<uint32_t>(f.pstar) : f.pb);
 
                     if (l)
                         cc_format_check_report(
@@ -936,7 +945,8 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
         if (!first)
             continue;
         {
-            uint32_t ai = positional ? (uint32_t)f.pos : (uint32_t)argi++;
+            uint32_t ai = positional ? static_cast<uint32_t>(f.pos)
+                                     : static_cast<uint32_t>(argi++);
             uint32_t an, code;
             ast_qualified_type t;
             int cl;
@@ -964,7 +974,8 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
                 cc_format_check_report(&x, "format", r[1].b, r, 1, nullptr, 0,
                                        "using '%.*s' format specifier, but "
                                        "argument has boolean value",
-                                       (int)(f.end - f.start), x.s + f.start);
+                                       static_cast<int>(f.end - f.start),
+                                       x.s + f.start);
                 continue;
             }
             {
@@ -983,8 +994,8 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
                     char nc = fl[strlen(fl) - 1], lm = 0;
 
                     for (uint32_t q = td; q && !lm; q = c->syms[q].tdef) {
-                        size_t l =
-                            (size_t)cc_identifier_length(c->syms[q].name);
+                        size_t l = static_cast<size_t>(
+                            cc_identifier_length(c->syms[q].name));
                         const char *nm = cc_identifier_string(c->syms[q].name);
 
                         if ((l == 6 && !memcmp(nm, "size_t", 6)) ||

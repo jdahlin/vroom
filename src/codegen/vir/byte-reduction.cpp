@@ -34,7 +34,7 @@ VPRIV bool virbuild_byte_or_reduce(virbuild_vectorize_state *S)
     }
     if ((cc != 2 && cc != 3 && cc != 6 && cc != 7) || limit < 0 || limit > 256)
         return false;
-    unsigned count = (unsigned)limit + (cc == 3 || cc == 7);
+    unsigned count = static_cast<unsigned>(limit) + (cc == 3 || cc == 7);
     if (count < 16 || count > 256)
         return false;
 

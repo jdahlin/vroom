@@ -94,7 +94,7 @@ static const char *const vccd_capabilities_warning_groups[] = {
 
 static int vccd_capabilities_string_compare(const void *k, const void *e)
 {
-	return strcmp((const char *)k, *(const char *const *)e);
+	return strcmp(static_cast<const char *>(k), *static_cast<const char *const *>(e));
 }
 
 /*
@@ -137,7 +137,7 @@ int vccd_capabilities_cc_option_arity(const char *a, const char *next, const cha
 
 		while (*s) {
 			const char *e = strchr(s, ',');
-			size_t n = e ? (size_t)(e - s) : strlen(s);
+			size_t n = e ? static_cast<size_t>(e - s) : strlen(s);
 
 			if (!vccd_capabilities_as_option_is_ok(s, n))
 				return 0;

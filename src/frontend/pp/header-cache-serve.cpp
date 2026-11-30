@@ -12,7 +12,7 @@ static void pp_header_cache_serve_push(pp *p, const pp_header_cache_entry *e,
     c->stored_tokens = e->own_tokens;
     c->tokens = e->escape_tokens;
     c->source = pp_shared_base();
-    c->count = (uint32_t)e->own_length;
+    c->count = static_cast<uint32_t>(e->own_length);
     c->location = base;
     c->entry = e;
     c->next_segment = c->next_counter_run = 0;
@@ -42,7 +42,8 @@ static __attribute__((noinline)) void
 pp_header_cache_counter_spell(pp *p, const pp_header_cache_entry *e,
                               uint32_t *ci, uint32_t k, unsigned cbase, ptok *t)
 {
-    char *b = (char *)varena_alloc(&p->permanent_region, t->len + 24 * 4 + 32),
+    char *b = static_cast<char *>(
+             varena_alloc(&p->permanent_region, t->len + 24 * 4 + 32)),
          *w = b;
     uint32_t at = 0;
 
@@ -59,7 +60,7 @@ pp_header_cache_counter_spell(pp *p, const pp_header_cache_entry *e,
     w += t->len - at;
     memset(w, 0, 16);
     t->s = b;
-    t->len = (uint32_t)(w - b);
+    t->len = static_cast<uint32_t>(w - b);
     if (t->kind == LEX_TOKEN_IDENTIFIER)
         t->id = vintern_copy(b, t->len);
 }
@@ -127,7 +128,8 @@ int pp_lazy_body_skip(pp *p, const ptok *lb, pp_lazy *z)
 
 void pp_lazy_body_token_get(pp *p, pp_lazy *z, ptok *t)
 {
-    const pp_header_cache_entry *e = (const pp_header_cache_entry *)z->e;
+    const pp_header_cache_entry *e =
+        static_cast<const pp_header_cache_entry *>(z->e);
     uint32_t k = z->k++;
 
     pp_header_cache_token_load(t, &e->own_tokens[k], e->escape_tokens,
@@ -146,7 +148,7 @@ static void pp_header_cache_delta_apply(pp *p, const pp_header_cache_entry *e)
     for (uint32_t i = 0; i < e->child_count; i++)
         pp_header_cache_delta_apply(p, e->children[i].e);
     PP_HEADER_CACHE_VECTOR_FOR(e->writes, pp_header_cache_read, x)
-    pp_macro_table_set(p, x->id, (const pp_macro *)x->value);
+    pp_macro_table_set(p, x->id, reinterpret_cast<const pp_macro *>(x->value));
 }
 
 static void pp_header_cache_entry_apply(pp *p, const pp_header_cache_entry *e)
@@ -189,8 +191,8 @@ static void pp_header_cache_entry_apply(pp *p, const pp_header_cache_entry *e)
 
         if (L)
             pp_header_cache_text_start(p, e->first_at_line_start);
-        pp_output_reserve(p,
-                          e->total_length + 16 * (size_t)e->counter_run_count);
+        pp_output_reserve(p, e->total_length + 16 * static_cast<size_t>(
+                                                        e->counter_run_count));
         st = p->output_length;
         pp_header_cache_text_serve(p, e, c0);
         p->output_column = e->end_column;
@@ -223,7 +225,7 @@ static void pp_header_cache_entry_apply(pp *p, const pp_header_cache_entry *e)
         for (uint32_t i = 0; i < e->once_mark_count; i++) {
             if (e->once_marks[i].was_present &&
                 pp_once_file_find(p, e->once_marks[i].f) >=
-                    (int)L->once_files_at_start)
+                    static_cast<int>(L->once_files_at_start))
                 continue; /* marked by this level itself */
             if (r->once_mark_count < PP_HEADER_CACHE_ONCE_MARK_MAX)
                 r->once_marks[r->once_mark_count++] = e->once_marks[i];
@@ -282,11 +284,12 @@ static void pp_header_cache_miss_explain(const pp *p,
         const vident *d = &vintern_ents[x->id];
 
         n = snprintf(b, sizeof(b), "hc-miss %s: guard %.*s %s\n", k->spath,
-                     (int)d->len, d->s, x->value ? "def/undef" : "undef/def");
+                     static_cast<int>(d->len), d->s,
+                     x->value ? "def/undef" : "undef/def");
     }
     for (uint32_t i = 0; i < e->once_mark_count && !n; i++)
         if ((pp_once_file_find(p, e->once_marks[i].f) >= 0) !=
-            (bool)e->once_marks[i].was_present)
+            static_cast<bool>(e->once_marks[i].was_present))
             n = snprintf(b, sizeof(b), "hc-miss %s: once %s\n", k->spath,
                          e->once_marks[i].f->path);
     PP_HEADER_CACHE_VECTOR_FOR(e->undefined_reads, uint32_t, x)
@@ -294,18 +297,18 @@ static void pp_header_cache_miss_explain(const pp *p,
         const vident *d = &vintern_ents[*x];
 
         n = snprintf(b, sizeof(b), "hc-miss %s: %.*s undef/def\n", k->spath,
-                     (int)d->len, d->s);
+                     static_cast<int>(d->len), d->s);
     }
     PP_HEADER_CACHE_VECTOR_FOR(e->value_reads, pp_header_cache_read, x)
     {
-        uintptr_t c = pp_macro_table_get(p, x->id) & ~(uintptr_t)1,
+        uintptr_t c = pp_macro_table_get(p, x->id) & ~static_cast<uintptr_t>(1),
                   v = x->value;
 
         if (!n && (v == PP_HEADER_CACHE_DEFINED ? !c : c != v)) {
             const vident *d = &vintern_ents[x->id];
 
             n = snprintf(b, sizeof(b), "hc-miss %s: %.*s %s/%s\n", k->spath,
-                         (int)d->len, d->s,
+                         static_cast<int>(d->len), d->s,
                          v == PP_HEADER_CACHE_DEFINED ? "def" : "val",
                          c ? "def" : "undef");
         }
@@ -313,7 +316,7 @@ static void pp_header_cache_miss_explain(const pp *p,
     if (!n)
         n = snprintf(b, sizeof(b),
                      "hc-miss %s: counter name or a child entry\n", k->spath);
-    (void)!write(2, b, (size_t)n);
+    (void)!write(2, b, static_cast<size_t>(n));
 }
 
 /* replay a matching entry for this #include; true if done */
@@ -344,16 +347,17 @@ VPRIV void pp_header_cache_text_serve(pp *p, const pp_header_cache_entry *e,
     uint32_t pos = 0, ci = 0;
 
     for (uint32_t si = 0; si <= e->segment_count; si++) {
-        uint32_t to = si < e->segment_count ? e->segments[si].at
-                                            : (uint32_t)e->own_length;
+        uint32_t to = si < e->segment_count
+                          ? e->segments[si].at
+                          : static_cast<uint32_t>(e->own_length);
 
         while (ci < e->counter_run_count && e->counter_runs[ci].off < to) {
             const pp_header_cache_counter_run *c = &e->counter_runs[ci++];
 
             pp_output_append(p, e->own_text + pos, c->off - pos);
             pp_output_reserve(p, 24);
-            p->output_length += (size_t)pp_unsigned_format(
-                p->output + p->output_length, base + c->relative);
+            p->output_length += static_cast<size_t>(pp_unsigned_format(
+                p->output + p->output_length, base + c->relative));
             pos = c->off + c->len;
         }
         pp_output_append(p, e->own_text + pos, to - pos);

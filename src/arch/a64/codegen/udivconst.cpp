@@ -10,9 +10,9 @@ VPRIV bool a64_udivconst_ok(codegen_context *e, codegen_value a,
                             const em_udivconst_recipe *r)
 {
     unsigned available = CODEGEN_TEMPORARY_COUNT -
-                         (unsigned)__builtin_popcount(
+                         static_cast<unsigned>(__builtin_popcount(
                              (e->temporaries_in_use | e->temporaries_reserved) &
-                             ((1u << CODEGEN_TEMPORARY_COUNT) - 1));
+                             ((1u << CODEGEN_TEMPORARY_COUNT) - 1)));
     unsigned needed =
         (a.kind != CODEGEN_VALUE_REGISTER) + 1 + (r->add || r->remainder);
     return available >= needed;
@@ -30,11 +30,12 @@ VPRIV codegen_value a64_udivconst(codegen_context *e, codegen_value a,
     if (!x)
         extend(e, n, n, 4, false);
     if (r->compare) {
-        a64_record_emit_move_immediate(e, x, m, (int64_t)r->divisor);
+        a64_record_emit_move_immediate(e, x, m,
+                                       static_cast<int64_t>(r->divisor));
         a64_record_emit_three_registers(e, A64_OP_SUBS, x, ZR, n, m);
         a64_record_emit_condition_set(e, q, A64_CONDITION_HS);
     } else {
-        a64_record_emit_move_immediate(e, x, m, (int64_t)r->magic);
+        a64_record_emit_move_immediate(e, x, m, static_cast<int64_t>(r->magic));
         if (x)
             a64_record_emit_three_registers(e, A64_OP_UMULH, 1, q, n, m);
         else
@@ -57,7 +58,8 @@ VPRIV codegen_value a64_udivconst(codegen_context *e, codegen_value a,
     }
     if (r->remainder) {
         if (!r->compare)
-            a64_record_emit_move_immediate(e, x, m, (int64_t)r->divisor);
+            a64_record_emit_move_immediate(e, x, m,
+                                           static_cast<int64_t>(r->divisor));
         a64_record_emit_four_registers(e, A64_OP_MSUB, x, n, q, m, n);
     }
     if (q != n)

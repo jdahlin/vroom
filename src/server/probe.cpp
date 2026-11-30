@@ -106,8 +106,8 @@ static ssize_t vccd_probe_stdin_read(const struct vccd_request *r, char *buf,
         if (k < 0)
             return -1;
         if (k == 0)
-            return (ssize_t)n;
-        n += (size_t)k;
+            return static_cast<ssize_t>(n);
+        n += static_cast<size_t>(k);
         if (n == size)
             return -1;
     }
@@ -125,7 +125,8 @@ VPRIV int vccd_fd_read_all(int fd, char **buf, size_t *len)
         ssize_t k;
 
         if (cap - n < 65536) {
-            char *nb = (char *)realloc(b, cap = cap ? cap * 2 : 1 << 16);
+            char *nb =
+                static_cast<char *>(realloc(b, cap = cap ? cap * 2 : 1 << 16));
 
             if (!nb)
                 break;
@@ -138,7 +139,7 @@ VPRIV int vccd_fd_read_all(int fd, char **buf, size_t *len)
             *buf = b, *len = n;
             return k < 0;
         }
-        n += (size_t)k;
+        n += static_cast<size_t>(k);
     }
     *buf = b, *len = n;
     return 1;
@@ -249,11 +250,13 @@ VPRIV int vccd_probe_cc_answer(const struct vccd_request *r, int kind)
             return 1;
         }
         ok = kind == VCCD_PROBE_AS
-                 ? vccd_capabilities_as_source_probe(src, (size_t)len)
-                 : vccd_capabilities_c_source_probe(src, (size_t)len);
+                 ? vccd_capabilities_as_source_probe(src,
+                                                     static_cast<size_t>(len))
+                 : vccd_capabilities_c_source_probe(src,
+                                                    static_cast<size_t>(len));
         if (ok < 0) {
             atomic_fetch_add(&vccd_probe_compile_count, 1);
-            return vccd_probe_stdin_compile(r, src, (size_t)len);
+            return vccd_probe_stdin_compile(r, src, static_cast<size_t>(len));
         }
         if (!ok) {
             vccd_request_message_write(r, "%s: error: %s\n",

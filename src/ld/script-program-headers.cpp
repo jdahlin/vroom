@@ -11,8 +11,8 @@ VPRIV void ld_script_program_headers_create(struct ld_context *ctx)
         ld_script_segment *h = &ctx->script.segments.v[i];
         int k = ld_segment_create(
             ctx, h->type,
-            h->flags ? (uint32_t)ld_expression_value_resolve(
-                           ctx, ld_expression_eval(ctx, h->flags))
+            h->flags ? static_cast<uint32_t>(ld_expression_value_resolve(
+                           ctx, ld_expression_eval(ctx, h->flags)))
                      : 0);
         ctx->layout.program_header_sections.v[k].includes_headers =
             (h->file_header || h->program_headers) && h->type == PT_LOAD;
@@ -45,7 +45,7 @@ VPRIV void ld_script_program_headers_create(struct ld_context *ctx)
                     ctx, "section header '%s' is not listed in PHDRS", entry);
                 continue;
             }
-            ld_segment_section_add(ctx, (int)p, oi);
+            ld_segment_section_add(ctx, static_cast<int>(p), oi);
             if (!ctx->script.segments.v[p].flags)
                 ctx->layout.program_headers.v[p].p_flags |=
                     ld_output_section_segment_flags(os);

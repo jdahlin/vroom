@@ -67,7 +67,8 @@ walker_divide_unsigned_constant(codegen_context *e, ast_qualified_type ty,
                 Target::op_mov(e, correction, saved);
             }
             codegen_value n = {.kind = CODEGEN_VALUE_REGISTER,
-                               .register_number = (uint8_t)correction};
+                               .register_number =
+                                   static_cast<uint8_t>(correction)};
             int qr = q.register_number;
             n = Target::op_bin(e, LEX_TOKEN_MINUS, size, false, n, q);
             Target::op_tkeep(e, qr);

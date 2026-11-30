@@ -50,7 +50,8 @@ CC_PRIVATE void cc_x86_target_attribute_parse(cc *c, attrs *a, uint32_t str,
         if (!strcmp(name, "sse4"))
             name = enable ? "sse4.2" : "sse4.1";
         int bit = x86_feature_find(name);
-        if (bit < 0 || !x86_feature_has(x86_attr_valid, (unsigned)bit)) {
+        if (bit < 0 ||
+            !x86_feature_has(x86_attr_valid, static_cast<unsigned>(bit))) {
             diag_info d = {.what = "warning", .loc = loc};
             diag_warning_report(c->p, "ignored-attributes", true, nullptr, &d,
                                 "unsupported '%s' in the 'target' attribute "
@@ -58,7 +59,7 @@ CC_PRIVATE void cc_x86_target_attribute_parse(cc *c, attrs *a, uint32_t str,
                                 part);
             valid = false;
         } else {
-            x86_feature_apply(&features, (unsigned)bit, enable);
+            x86_feature_apply(&features, static_cast<unsigned>(bit), enable);
             if (!enable)
                 disabled.bits[bit / 64] |= UINT64_C(1) << (bit % 64);
             else

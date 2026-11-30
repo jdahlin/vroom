@@ -39,7 +39,8 @@ static int vccd_backend_relay(const struct vccd_request *r, const char *sock)
 
     strncpy(sa.sun_path, sock, sizeof(sa.sun_path) - 1);
     s = socket(AF_UNIX, SOCK_STREAM, 0);
-    if (s < 0 || connect(s, (struct sockaddr *)&sa, sizeof(sa)) < 0) {
+    if (s < 0 ||
+        connect(s, reinterpret_cast<struct sockaddr *>(&sa), sizeof(sa)) < 0) {
         vccd_request_message_write(r, "%s: error: backend %s not reachable\n",
                                    sock);
         if (s >= 0)
@@ -60,8 +61,10 @@ static int vccd_backend_relay(const struct vccd_request *r, const char *sock)
         n = sendmsg(s, &m, 0);
     while (n < 0 && errno == EINTR);
     if (n < 0 ||
-        !vccd_fd_write_full(s, r->raw + n, r->raw_length - (size_t)n) ||
-        !vccd_fd_read_full(s, (char *)&status, sizeof(status)))
+        !vccd_fd_write_full(s, r->raw + n,
+                            r->raw_length - static_cast<size_t>(n)) ||
+        !vccd_fd_read_full(s, reinterpret_cast<char *>(&status),
+                           sizeof(status)))
         status = 127;
     close(s);
     return status;
@@ -72,7 +75,7 @@ VPRIV int vccd_backend_forward_argv(const struct vccd_request *r, int argc,
                                     char **argv)
 {
     const struct vccd_request_header *h =
-        (const struct vccd_request_header *)r->raw;
+        reinterpret_cast<const struct vccd_request_header *>(r->raw);
     struct vccd_request_header *nh;
     struct vccd_request r2 = *r;
     size_t len = strlen(r->cwd) + 1, envc = 0;
@@ -84,13 +87,13 @@ VPRIV int vccd_backend_forward_argv(const struct vccd_request *r, int argc,
     for (char **e = r->envp; *e; e++, envc++)
         len += strlen(*e) + 1;
     if (len > VCCD_PROTOCOL_PAYLOAD_MAX ||
-        !(raw = (char *)(malloc(sizeof(*nh) + len))))
+        !(raw = static_cast<char *>(malloc(sizeof(*nh) + len))))
         return 127;
-    nh = (struct vccd_request_header *)raw;
+    nh = reinterpret_cast<struct vccd_request_header *>(raw);
     *nh = *h;
-    nh->argc = (uint32_t)argc;
-    nh->envc = (uint32_t)envc;
-    nh->payload_len = (uint32_t)len;
+    nh->argc = static_cast<uint32_t>(argc);
+    nh->envc = static_cast<uint32_t>(envc);
+    nh->payload_len = static_cast<uint32_t>(len);
     p = raw + sizeof(*nh);
     p = stpcpy(p, r->cwd) + 1;
     for (auto entry : vspan(argv, argc))

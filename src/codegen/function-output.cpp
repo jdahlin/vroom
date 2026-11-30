@@ -107,10 +107,10 @@ static void sym_section_comdat(cc *c, tbuf *b, uint32_t s, const char *defsec)
         type_length = strcspn(type, "\n");
     }
     vtext_string_append(b, "\t.section\t");
-    vtext_format_append(b, "%.*s.", (int)base_length, base);
+    vtext_format_append(b, "%.*s.", static_cast<int>(base_length), base);
     codegen_symbol_name_append(c, b, s);
-    vtext_format_append(b, ",\"%.*sG\",%.*s,", (int)flags_length, flags,
-                        (int)type_length, type);
+    vtext_format_append(b, ",\"%.*sG\",%.*s,", static_cast<int>(flags_length),
+                        flags, static_cast<int>(type_length), type);
     codegen_symbol_name_append(c, b, s);
     vtext_string_append(b, ",comdat\n");
 }
@@ -161,7 +161,7 @@ VPRIV void codegen_symbol_header_append(codegen_context *e, tbuf *b, uint32_t s,
         if (!base && !strncmp(defsec, "\t.section\t.", 10)) {
             /* "\t.section\t.rodata,..." -> ".rodata." and ",..." */
             const char *cm = strchr(defsec + 10, ',');
-            size_t n = cm ? (size_t)(cm - (defsec + 10)) : 0;
+            size_t n = cm ? static_cast<size_t>(cm - (defsec + 10)) : 0;
 
             if (cm && n + 2 <= sizeof nb) {
                 memcpy(nb, defsec + 10, n);
@@ -187,7 +187,8 @@ VPRIV void codegen_symbol_header_append(codegen_context *e, tbuf *b, uint32_t s,
 
         codegen_item_close(e, h);
         h = codegen_item_open(e, CODEGEN_ITEM_SYMBOL_HEADER);
-        sh = (codegen_symbol_header *)codegen_item_room_need(e, sizeof *sh);
+        sh = static_cast<codegen_symbol_header *>(
+            codegen_item_room_need(e, sizeof *sh));
         *sh = VCC_LITERAL(codegen_symbol_header, .symbol = s,
                           .alignment_log2 =
                               (uint8_t)__builtin_ctz(align ? align : 1),
@@ -195,7 +196,8 @@ VPRIV void codegen_symbol_header_append(codegen_context *e, tbuf *b, uint32_t s,
         if (global) {
             sh->bind =
                 (y->flags & AST_SYMBOL_FLAG_WEAK) ? STB_WEAK : STB_GLOBAL;
-            sh->visibility = (uint8_t)codegen_symbol_visibility(c, s);
+            sh->visibility =
+                static_cast<uint8_t>(codegen_symbol_visibility(c, s));
         }
         codegen_item_close(e, h);
         return;
@@ -218,7 +220,8 @@ VPRIV void codegen_symbol_header_append(codegen_context *e, tbuf *b, uint32_t s,
         }
     }
     vtext_string_append(b, "\t.p2align\t");
-    vtext_unsigned_append(b, (uint64_t)__builtin_ctz(align ? align : 1));
+    vtext_unsigned_append(
+        b, static_cast<uint64_t>(__builtin_ctz(align ? align : 1)));
     if (CODEGEN_IS_WIN64(c)) {
         vtext_char_append(b, '\n'); /* (COFF: the .def record, no .type) */
     } else {

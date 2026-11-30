@@ -34,7 +34,7 @@ VPRIV int driver_output_write_all(int fd, const char *p, size_t n)
         if (w <= 0)
             return -1;
         p += w;
-        n -= (size_t)w;
+        n -= static_cast<size_t>(w);
     }
     return 0;
 }
@@ -59,7 +59,7 @@ VPRIV bool driver_client_is_gone(void)
 VPRIV void driver_output_mode_set(int fd)
 {
     if (driver_client_umask >= 0)
-        fchmod(fd, 0666 & ~(mode_t)driver_client_umask);
+        fchmod(fd, 0666 & ~static_cast<mode_t>(driver_client_umask));
 }
 
 VPRIV bool driver_output_temporary_name(char *t, size_t cap, const char *f)
@@ -72,7 +72,7 @@ VPRIV bool driver_output_temporary_name(char *t, size_t cap, const char *f)
         snprintf(t, cap, "%s", f);
         return false;
     }
-    snprintf(t, cap, "%s.vcc%d.%u.tmp", f, (int)getpid(),
+    snprintf(t, cap, "%s.vcc%d.%u.tmp", f, static_cast<int>(getpid()),
              atomic_fetch_add(&seq, 1));
     return true;
 }
@@ -125,8 +125,8 @@ VPRIV unsigned long long driver_clock_nanoseconds(void)
     struct timespec ts;
 
     clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (unsigned long long)ts.tv_sec * 1000000000ull +
-           (unsigned long long)ts.tv_nsec;
+    return static_cast<unsigned long long>(ts.tv_sec) * 1000000000ull +
+           static_cast<unsigned long long>(ts.tv_nsec);
 }
 
 /*
@@ -160,12 +160,12 @@ VPRIV void driver_object_state_acquire(void)
         driver_object_state_free_list = s->next;
     pthread_mutex_unlock(&driver_object_state_lock);
     if (!s) {
-        s = (struct driver_object_state *)(calloc(1, sizeof(*s)));
+        s = static_cast<struct driver_object_state *>(calloc(1, sizeof(*s)));
         s->assembler = as_new();
         s->object = elf_new();
-        s->buffer =
-            (uint8_t *)vreserve(DRIVER_OBJECT_BUFFER_CAPACITY, MAP_NORESERVE,
-                                "cannot map the object buffer");
+        s->buffer = static_cast<uint8_t *>(
+            vreserve(DRIVER_OBJECT_BUFFER_CAPACITY, MAP_NORESERVE,
+                     "cannot map the object buffer"));
     }
     driver_object_state_current = s;
     driver_assembler = s->assembler, driver_object = s->object,
@@ -215,8 +215,9 @@ VPRIV int driver_object_write(const char *cwd, const char *out, int outfd,
         macho_emit(driver_object, driver_object_buffer);
     else
         elf_emit(driver_object, driver_object_buffer);
-    r = driver_output_write(cwd, out, outfd, (const char *)driver_object_buffer,
-                            n, errfd);
+    r = driver_output_write(
+        cwd, out, outfd, reinterpret_cast<const char *>(driver_object_buffer),
+        n, errfd);
     driver_object_nanoseconds += driver_clock_nanoseconds() - t0;
     driver_phase_add(DRIVER_PHASE_OBJECT, v0);
     driver_object_bytes += n;
@@ -231,6 +232,7 @@ VPRIV const char *driver_object_name(const char *main_file, char *buf,
         strrchr(main_file, '/') ? strrchr(main_file, '/') + 1 : main_file;
     const char *dot = strrchr(b, '.');
 
-    snprintf(buf, cap, "%.*s.o", (int)(dot ? dot - b : (long)strlen(b)), b);
+    snprintf(buf, cap, "%.*s.o",
+             static_cast<int>(dot ? dot - b : static_cast<long>(strlen(b))), b);
     return buf;
 }

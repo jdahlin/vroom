@@ -144,9 +144,10 @@ static bool virbuild_unroll_trips(virbuild_context *V, virbuild_unroll_loop *L,
 
             if (holds != continues_when_true)
                 return true;
-            v = (int64_t)((uint64_t)v + (uint64_t)L->step);
+            v = static_cast<int64_t>(static_cast<uint64_t>(v) +
+                                     static_cast<uint64_t>(L->step));
             if (type == VIR_TYPE_I32)
-                v = (int32_t)v;
+                v = static_cast<int32_t>(v);
         }
         return false;
     }
@@ -170,9 +171,11 @@ static bool virbuild_unroll_find(virbuild_context *V, virbuild_unroll_loop *L,
             L->parameter[L->parameter_count++] = p;
         }
     for (int side = 0; side < 2; side++) {
-        uint32_t body = *virbuild_block_successor_pointer(V, h, (uint32_t)side);
+        uint32_t body = *virbuild_block_successor_pointer(
+            V, h, static_cast<uint32_t>(side));
 
-        L->exit = *virbuild_block_successor_pointer(V, h, (uint32_t)(1 - side));
+        L->exit = *virbuild_block_successor_pointer(
+            V, h, static_cast<uint32_t>(1 - side));
         if (L->exit == h || !virbuild_unroll_chain(V, L, body))
             continue;
         uint32_t latch = L->block[L->block_count - 1];
@@ -282,7 +285,8 @@ static void virbuild_unroll_apply(codegen_context *e, virbuild_unroll_loop *L)
                 V->extra[V->insns[L->parameter[i]].insn.b + L->latch_index]);
         for (uint32_t i = 0; i < L->parameter_count; i++)
             value[i] = next[i];
-        counter = (int64_t)((uint64_t)counter + (uint64_t)L->step);
+        counter = static_cast<int64_t>(static_cast<uint64_t>(counter) +
+                                       static_cast<uint64_t>(L->step));
     }
     /* the exit now follows the entry block */
     virbuild_preir_block *exit = &V->blocks[L->exit];

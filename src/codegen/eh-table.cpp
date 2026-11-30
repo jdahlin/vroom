@@ -78,13 +78,14 @@ VPRIV uint32_t codegen_eh_action(codegen_context *e, codegen_eh_lsda *l,
     codegen_eh_chain *o = &l->chains[l->chain_count++];
 
     *o = *k;
-    o->offset = (uint16_t)l->action_size;
+    o->offset = static_cast<uint16_t>(l->action_size);
     for (uint32_t i = 0; i < records; i++) {
         uint32_t f = 0;
 
         if (i < k->count)
             f = codegen_eh_type_index(e, l, k->types[i]);
-        l->actions[l->action_size++] = (uint8_t)f; /* sleb128, below 64 */
+        l->actions[l->action_size++] =
+            static_cast<uint8_t>(f); /* sleb128, below 64 */
         l->actions[l->action_size++] =
             i + 1 < records ? 1 : 0; /* the next record follows, or none */
     }

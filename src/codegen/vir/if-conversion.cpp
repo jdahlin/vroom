@@ -299,7 +299,8 @@ VPRIV bool virbuild_if_convert(codegen_context *e)
                     continue;
                 }
                 s = virbuild_block_insn_append(
-                    e, b, VIR_OP_ICMP, VIR_TYPE_I32, (uint32_t)(yes != 0), cond,
+                    e, b, VIR_OP_ICMP, VIR_TYPE_I32,
+                    static_cast<uint32_t>(yes != 0), cond,
                     virbuild_constant_integer(e, VIR_TYPE_I32, 0), 0);
             } else {
                 s = virbuild_block_insn_append(e, b, VIR_OP_SELECT, type, 0,

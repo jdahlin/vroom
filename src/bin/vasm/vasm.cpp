@@ -31,10 +31,9 @@ static const char *vasm_file_map(const char *path, size_t *n)
     }
     struct stat st;
     fstat(fd, &st);
-    *n = (size_t)st.st_size;
-    const char *p =
-        (const char *)(*n ? mmap(nullptr, *n, PROT_READ, MAP_PRIVATE, fd, 0)
-                          : "");
+    *n = static_cast<size_t>(st.st_size);
+    const char *p = static_cast<const char *>(
+        *n ? mmap(nullptr, *n, PROT_READ, MAP_PRIVATE, fd, 0) : "");
     close(fd);
     return p;
 }
@@ -84,16 +83,18 @@ static int vasm_run_benchmark(int repetitions, int file_count, char **files)
     as_context *a = as_new();
     ElfObj *o = elf_new();
     /* inputs mapped once and touched, so this measures the assembler */
-    const char **ps = (const char **)(calloc((size_t)file_count, sizeof *ps));
-    size_t *ns = (size_t *)(calloc((size_t)file_count, sizeof *ns)), tin = 0,
-           tout = 0;
+    const char **ps = static_cast<const char **>(
+        calloc(static_cast<size_t>(file_count), sizeof *ps));
+    size_t *ns = static_cast<size_t *>(
+               calloc(static_cast<size_t>(file_count), sizeof *ns)),
+           tin = 0, tout = 0;
     static uint8_t *buf;
     static size_t cap;
     volatile unsigned sink = 0;
     for (int i = 0; i < file_count; i++) {
         ps[i] = vasm_file_map(files[i], &ns[i]);
         for (size_t j = 0; j < ns[i]; j += 4096)
-            sink += (unsigned char)ps[i][j];
+            sink += static_cast<unsigned char>(ps[i][j]);
     }
     double best = 1e9;
     vperf vbest = {~0ull, ~0ull};
@@ -110,7 +111,7 @@ static int vasm_run_benchmark(int repetitions, int file_count, char **files)
             size_t k = elf_finish(o);
             if (k > cap) {
                 cap = k * 2;
-                buf = (uint8_t *)realloc(buf, cap);
+                buf = static_cast<uint8_t *>(realloc(buf, cap));
             }
             elf_emit(o, buf);
             if (!r) {
@@ -131,17 +132,18 @@ static int vasm_run_benchmark(int repetitions, int file_count, char **files)
     }
     uint64_t st, sb;
     as_statistics_get(a, &st, &sb);
-    st /= (uint64_t)repetitions;
-    sb /= (uint64_t)repetitions;
+    st /= static_cast<uint64_t>(repetitions);
+    sb /= static_cast<uint64_t>(repetitions);
     printf("%.3f ms/pass (best of %d): in %zu B %.1f MB/s, out %zu B %.1f "
            "MB/s, %llu statements %.1f M/s, %.1f MB/s expanded\n",
            best * 1e3, repetitions, tin, tin / best / 1e6, tout,
-           tout / best / 1e6, (unsigned long long)st, st / best / 1e6,
-           sb / best / 1e6);
+           tout / best / 1e6, static_cast<unsigned long long>(st),
+           st / best / 1e6, sb / best / 1e6);
     printf("perf: %llu instructions, %llu cycles (min of %d passes after "
            "the first)\nhash: %016llx\n",
-           (unsigned long long)vbest.ins, (unsigned long long)vbest.cyc,
-           repetitions - 1, (unsigned long long)h);
+           static_cast<unsigned long long>(vbest.ins),
+           static_cast<unsigned long long>(vbest.cyc), repetitions - 1,
+           static_cast<unsigned long long>(h));
     return 0;
 }
 
@@ -244,7 +246,7 @@ int main(int argc, char **argv)
                     o->err[0] ? o->err : "cannot lay out the object");
             return 1;
         }
-        uint8_t *ob = (uint8_t *)malloc(on);
+        uint8_t *ob = static_cast<uint8_t *>(malloc(on));
         FILE *f = fopen(out, "wb");
         if (!ob)
             return 1;

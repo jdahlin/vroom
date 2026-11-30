@@ -59,7 +59,7 @@ static inline int insec(ElfSym *y)
 static inline void put(uint8_t *p, uint64_t v, int n)
 {
     for (int i = 0; i < n; i++)
-        p[i] = (uint8_t)(v >> 8 * i);
+        p[i] = static_cast<uint8_t>(v >> 8 * i);
 }
 
 /* the object file writer's relocation output (platform/linux/elf.cpp) */

@@ -16,7 +16,7 @@ static uint64_t cc_builtin_object_size_initializer_extent(cc *c,
     const node *x = AST_NODE(init);
     if (cc_type_is_array(c, ty) && x->op == AST_NODE_STRING) {
         const cstr *s = &c->strs[x->a];
-        uint64_t n = (uint64_t)s->n * s->esz;
+        uint64_t n = static_cast<uint64_t>(s->n) * s->esz;
         return (AST_TYPE(c, ty)->flags & AST_TYPE_FLAG_INCOMPLETE) && n > size
                    ? n
                    : size;
@@ -29,7 +29,7 @@ static uint64_t cc_builtin_object_size_initializer_extent(cc *c,
             return size;
         uint64_t es = cc_type_size(c, AST_TYPE(c, ty)->base);
         for (uint32_t i = 0; i < x->c; i++) {
-            uint64_t end = ((uint64_t)v[3 * i + 1] + 1) * es;
+            uint64_t end = (static_cast<uint64_t>(v[3 * i + 1]) + 1) * es;
             if (end > size)
                 size = end;
         }
@@ -174,7 +174,7 @@ CC_PRIVATE bool cc_builtin_object_size_pointer_bound(cc *c, uint32_t n,
             s->sc == AST_STORAGE_STATIC || s->asmname ||
             cc_library_builtin_is_disabled(
                 c->o, cc_identifier_string(s->name),
-                (size_t)cc_identifier_length(s->name)))
+                static_cast<size_t>(cc_identifier_length(s->name))))
             return false;
         const char *name = cc_identifier_string(s->name);
         uint32_t ai = 0;
@@ -208,12 +208,12 @@ CC_PRIVATE bool cc_builtin_object_size_pointer_bound(cc *c, uint32_t n,
         if (!cc_constant_eval(c, c->lists[x->b + ai], &index) ||
             index.kind != CC_VALUE_INTEGER || index.i < 0)
             return false;
-        u128 size = (u128)index.i;
+        u128 size = static_cast<u128>(index.i);
         if (multiply) {
             if (!cc_constant_eval(c, c->lists[x->b + 1], &index) ||
                 index.kind != CC_VALUE_INTEGER || index.i < 0)
                 return false;
-            size *= (u128)index.i;
+            size *= static_cast<u128>(index.i);
         }
         if (size > (cc_type_size(c, c->t_size) == 4 ? UINT32_MAX : UINT64_MAX))
             return false;

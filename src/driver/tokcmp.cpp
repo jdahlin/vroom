@@ -30,18 +30,19 @@
 static lex_file driver_tokens_lex_string(const char *s, size_t n)
 {
     lex_file f = {nullptr};
-    char *src = (char *)mmap(nullptr, n + 4096, PROT_READ | PROT_WRITE,
-                             MAP_PRIVATE | MAP_ANON, -1, 0);
-    lex_token *tok = (lex_token *)(mmap(nullptr, (n + 2) * sizeof(lex_token),
-                                        PROT_READ | PROT_WRITE,
-                                        MAP_PRIVATE | MAP_ANON, -1, 0));
+    char *src =
+        static_cast<char *>(mmap(nullptr, n + 4096, PROT_READ | PROT_WRITE,
+                                 MAP_PRIVATE | MAP_ANON, -1, 0));
+    lex_token *tok = static_cast<lex_token *>(
+        mmap(nullptr, (n + 2) * sizeof(lex_token), PROT_READ | PROT_WRITE,
+             MAP_PRIVATE | MAP_ANON, -1, 0));
     size_t sn = lex_scratch_size(n) + 4096;
     void *scr = mmap(nullptr, sn, PROT_READ | PROT_WRITE,
                      MAP_PRIVATE | MAP_ANON, -1, 0);
 
     memcpy(src, s, n);
     f.src = src;
-    f.size = (uint32_t)n;
+    f.size = static_cast<uint32_t>(n);
     f.ntok = lex_tokenize(src, n, tok, scr);
     f.tok = tok;
     munmap(scr, sn);
@@ -50,8 +51,10 @@ static lex_file driver_tokens_lex_string(const char *s, size_t n)
 
 static void driver_tokens_lex_free(lex_file *f)
 {
-    munmap((void *)f->src, f->size + 4096);
-    munmap((void *)f->tok, (f->size + 2) * sizeof(lex_token));
+    munmap(const_cast<void *>(static_cast<const void *>(f->src)),
+           f->size + 4096);
+    munmap(const_cast<void *>(static_cast<const void *>(f->tok)),
+           (f->size + 2) * sizeof(lex_token));
 }
 
 static size_t driver_tokens_spelling_get(const lex_file *f, const lex_token *t,
@@ -84,7 +87,7 @@ static void driver_tokens_context_print(const char *what, const lex_file *f,
         size_t n = driver_tokens_spelling_get(f, &f->tok[k], b);
 
         fprintf(stderr, k == i ? " >>>%.*s<<<" : " %.*s",
-                (int)(n > 200 ? 200 : n), b);
+                static_cast<int>(n > 200 ? 200 : n), b);
     }
     fputc('\n', stderr);
 }
@@ -96,9 +99,11 @@ static int driver_tokens_compare_buffers(const lex_file *pa, const lex_file *pb,
  * the spelling (what driver_tokens_compare_buffers compares) */
 static uint64_t driver_tokens_hash(const lex_file *f)
 {
-    size_t cap = (size_t)f->size + (size_t)f->ntok * 5 + 64, n = 0;
-    unsigned char *b = (unsigned char *)mmap(
-        nullptr, cap, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    size_t cap = static_cast<size_t>(f->size) +
+                 static_cast<size_t>(f->ntok) * 5 + 64,
+           n = 0;
+    unsigned char *b = static_cast<unsigned char *>(mmap(
+        nullptr, cap, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
     uint64_t h;
 
     for (auto &token : vspan(f->tok, f->ntok)) {
@@ -108,9 +113,10 @@ static uint64_t driver_tokens_hash(const lex_file *f)
         if (n + 5 + t->len + 64 >
             cap) /* a clean spelling is never longer than the raw one */
             break;
-        b[n] = (unsigned char)t->kind;
-        l = driver_tokens_spelling_get(f, t, (char *)b + n + 5);
-        uint32_t length = (uint32_t)l;
+        b[n] = static_cast<unsigned char>(t->kind);
+        l = driver_tokens_spelling_get(f, t,
+                                       reinterpret_cast<char *>(b) + n + 5);
+        uint32_t length = static_cast<uint32_t>(l);
         memcpy(b + n + 1, &length, sizeof length);
         n += 5 + l;
     }
@@ -138,7 +144,8 @@ static int driver_tokens_hash_cache_read(const char *refpath,
         return 0;
     b[r] = 0;
     if (sscanf(b, "%llu %llu %llu %llx", &sz, &mt, &nt, &hv) != 4 ||
-        sz != (unsigned long long)st->st_size || mt != ST_MTIME_NS(st))
+        sz != static_cast<unsigned long long>(st->st_size) ||
+        mt != ST_MTIME_NS(st))
         return 0;
     *h = hv;
     return 1;
@@ -152,14 +159,15 @@ static void driver_tokens_hash_cache_write(const char *refpath,
     int fd, n;
 
     snprintf(path, sizeof(path), "%s.th", refpath);
-    snprintf(tmp, sizeof(tmp), "%s.%d.%p", path, (int)getpid(), (void *)&fd);
+    snprintf(tmp, sizeof(tmp), "%s.%d.%p", path, static_cast<int>(getpid()),
+             static_cast<void *>(&fd));
     n = snprintf(b, sizeof(b), "%llu %llu %u %016llx\n",
-                 (unsigned long long)st->st_size, ST_MTIME_NS(st), ntok,
-                 (unsigned long long)h);
+                 static_cast<unsigned long long>(st->st_size), ST_MTIME_NS(st),
+                 ntok, static_cast<unsigned long long>(h));
     fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
     if (fd < 0)
         return;
-    if (write(fd, b, (size_t)n) == n && !close(fd))
+    if (write(fd, b, static_cast<size_t>(n)) == n && !close(fd))
         rename(tmp, path);
     else
         unlink(tmp);
@@ -180,8 +188,8 @@ int driver_tokens_compare(const char *ours, size_t on, const char *refpath)
         return 2;
     }
     if (!ba) {
-        ba = (char *)malloc(1 << 20);
-        bb = (char *)malloc(1 << 20);
+        ba = static_cast<char *>(malloc(1 << 20));
+        bb = static_cast<char *>(malloc(1 << 20));
     }
     lex_identifiers_not_interned =
         1; /* the copies are freed: nothing may point into them */
@@ -196,13 +204,14 @@ int driver_tokens_compare(const char *ours, size_t on, const char *refpath)
         return 0;
     }
     {
-        char *m = (char *)(mmap(nullptr, (size_t)st.st_size + 1, PROT_READ,
-                                MAP_PRIVATE, fd, 0));
+        char *m = static_cast<char *>(mmap(nullptr,
+                                           static_cast<size_t>(st.st_size) + 1,
+                                           PROT_READ, MAP_PRIVATE, fd, 0));
 
         VCLOSE(fd);
-        B = driver_tokens_lex_string(m, (size_t)st.st_size);
+        B = driver_tokens_lex_string(m, static_cast<size_t>(st.st_size));
         lex_identifiers_not_interned = 0;
-        munmap(m, (size_t)st.st_size + 1);
+        munmap(m, static_cast<size_t>(st.st_size) + 1);
     }
     if (!cached)
         driver_tokens_hash_cache_write(refpath, &st, B.ntok,
@@ -292,7 +301,8 @@ VPRIV void driver_tokens_hash_run(struct driver_job *job, pp *p,
         for (size_t i = 0; i < nf; i++)
             DRIVER_TOKENS_HASH_BYTES(fn[i], strlen(fn[i]) + 1);
 #undef DRIVER_TOKENS_HASH_BYTES
-        snprintf(line, sizeof(line), "%016llx %lu\n", (unsigned long long)h, n);
+        snprintf(line, sizeof(line), "%016llx %lu\n",
+                 static_cast<unsigned long long>(h), n);
         job->status =
             pp_error_count(p)
                 ? 1

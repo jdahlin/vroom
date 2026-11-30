@@ -9,9 +9,10 @@
 VPRIV uint64_t ld_headers_size(struct ld_context *ctx)
 {
     return sizeof(elf_file_header) +
-           (uint64_t)(ctx->script.has_phdrs ? ctx->script.segments.n
-                      : ctx->dyn.deflayout  ? ctx->dyn.def_nph
-                                            : ctx->layout.program_headers.n) *
+           static_cast<uint64_t>(ctx->script.has_phdrs ? ctx->script.segments.n
+                                 : ctx->dyn.deflayout
+                                     ? ctx->dyn.def_nph
+                                     : ctx->layout.program_headers.n) *
                sizeof(elf_program_header);
 }
 
@@ -23,7 +24,7 @@ static void ld_name_cache_grow(struct ld_context *ctx)
 {
     uint32_t ncap = (ctx->layout.name_cache_mask + 1) * 2;
     ld_name_cache_entry *nc =
-        (ld_name_cache_entry *)ld_region_alloc(ncap * sizeof *nc);
+        static_cast<ld_name_cache_entry *>(ld_region_alloc(ncap * sizeof *nc));
 
     memset(nc, 0, ncap * sizeof *nc);
     for (uint32_t i = 0; i <= ctx->layout.name_cache_mask; i++)
@@ -86,8 +87,10 @@ struct ld_section_sort_entry {
 
 static int ld_section_sort_entry_cmp(const void *a, const void *b)
 {
-    const ld_section_sort_entry *x = (const ld_section_sort_entry *)a,
-                                *y = (const ld_section_sort_entry *)b;
+    const ld_section_sort_entry *x = static_cast<const ld_section_sort_entry *>(
+                                    a),
+                                *y = static_cast<const ld_section_sort_entry *>(
+                                    b);
     if (x->name || y->name) {
         int c = strcmp(x->name, y->name);
         if (c)
@@ -103,8 +106,8 @@ VPRIV void ld_section_ids_sort(struct ld_context *ctx, uint32_t *ids,
 {
     if (n < 2)
         return;
-    ld_section_sort_entry *t =
-        (ld_section_sort_entry *)(ld_region_alloc((uint64_t)n * sizeof *t));
+    ld_section_sort_entry *t = static_cast<ld_section_sort_entry *>(
+        ld_region_alloc(static_cast<uint64_t>(n) * sizeof *t));
     for (uint32_t i = 0; i < n; i++) {
         const ld_input_section *is = &ctx->inputs.sections.v[ids[i]];
         t[i] = VCC_LITERAL(ld_section_sort_entry, .section = ids[i]);
@@ -141,7 +144,7 @@ VPRIV void ld_section_commit(struct ld_context *ctx, ld_output_section *os,
         os->flags |= is->flags;
     }
     if (os->not_allocated)
-        os->flags &= ~(uint64_t)SHF_ALLOC;
+        os->flags &= ~static_cast<uint64_t>(SHF_ALLOC);
     if (is->alignment > os->address_alignment)
         os->address_alignment = is->alignment;
 }
@@ -190,21 +193,21 @@ VPRIV int ld_orphan_section_rank(struct ld_context *ctx, uint64_t flags,
 VPRIV uint64_t ld_orphan_section_key(struct ld_context *ctx,
                                      const ld_input_section *is)
 {
-    unsigned r = (unsigned)ld_orphan_section_rank(
+    unsigned r = static_cast<unsigned>(ld_orphan_section_rank(
         ctx, is->flags, is->type,
         ctx->dyn.deflayout ? ld_default_output_section_name(is->name)
-                           : is->name);
+                           : is->name));
     unsigned syn = ld_dynamic_synthetic(ctx, is)        ? 0
                    : !strcmp(is->name, ".eh_frame_hdr") ? 2
                    : !strcmp(is->name, ".eh_frame")     ? 3
                                                         : 1;
 
-    return (uint64_t)r << 2 | syn;
+    return static_cast<uint64_t>(r) << 2 | syn;
 }
 
 VPRIV int ld_rank_proximity(int a, int b)
 {
-    return a == b ? 32 : __builtin_clz((unsigned)(a ^ b));
+    return a == b ? 32 : __builtin_clz(static_cast<unsigned>(a ^ b));
 }
 
 /* the rank of a script output section, from its first input section */
@@ -233,8 +236,8 @@ VPRIV void ld_name_cache_init(struct ld_context *ctx)
     uint32_t ncap = 1024;
     while (ncap < ctx->inputs.sections.n / 4)
         ncap *= 2;
-    ctx->layout.name_cache = (ld_name_cache_entry *)ld_region_alloc(
-        ncap * sizeof *ctx->layout.name_cache);
+    ctx->layout.name_cache = static_cast<ld_name_cache_entry *>(
+        ld_region_alloc(ncap * sizeof *ctx->layout.name_cache));
     memset(ctx->layout.name_cache, 0, ncap * sizeof *ctx->layout.name_cache);
     ctx->layout.name_cache_mask = ncap - 1;
     ctx->layout.name_cache_count = 0;
@@ -247,10 +250,10 @@ VPRIV const char *ld_start_stop_section_name(const char *n)
                     : !strncmp(n, "__stop_", 7) ? n + 7
                                                 : nullptr;
 
-    if (!s || !*s || isdigit((unsigned char)*s))
+    if (!s || !*s || isdigit(static_cast<unsigned char>(*s)))
         return nullptr;
     for (const char *p = s; *p; p++)
-        if (!isalnum((unsigned char)*p) && *p != '_')
+        if (!isalnum(static_cast<unsigned char>(*p)) && *p != '_')
             return nullptr;
     return s;
 }

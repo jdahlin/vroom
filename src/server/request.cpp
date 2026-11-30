@@ -23,7 +23,7 @@ VPRIV bool vccd_fd_read_full(int fd, char *p, size_t n)
         if (r <= 0)
             return false;
         p += r;
-        n -= (size_t)r;
+        n -= static_cast<size_t>(r);
     }
     return true;
 }
@@ -38,7 +38,7 @@ VPRIV bool vccd_fd_write_full(int fd, const char *p, size_t n)
         if (r <= 0)
             return false;
         p += r;
-        n -= (size_t)r;
+        n -= static_cast<size_t>(r);
     }
     return true;
 }
@@ -46,7 +46,8 @@ VPRIV bool vccd_fd_write_full(int fd, const char *p, size_t n)
 VPRIV bool vccd_request_receive(struct vccd_worker *w, int conn,
                                 struct vccd_request *r)
 {
-    struct vccd_request_header *h = (struct vccd_request_header *)w->raw;
+    struct vccd_request_header *h =
+        reinterpret_cast<struct vccd_request_header *>(w->raw);
     char cbuf[CMSG_SPACE(16 * sizeof(int))] = {0};
     struct iovec iov = {h, sizeof(*h)};
     int nfd = 0, bad = 0;
@@ -86,7 +87,7 @@ VPRIV bool vccd_request_receive(struct vccd_worker *w, int conn,
         }
     }
     if (bad || nfd != 3 || (m.msg_flags & MSG_CTRUNC) ||
-        got != (ssize_t)sizeof(*h)) {
+        got != static_cast<ssize_t>(sizeof(*h))) {
         for (int &fd : r->fds)
             if (fd >= 0)
                 close(fd), fd = -1;
@@ -95,7 +96,7 @@ VPRIV bool vccd_request_receive(struct vccd_worker *w, int conn,
     if (h->magic != VCCD_PROTOCOL_MAGIC ||
         h->payload_len > VCCD_PROTOCOL_PAYLOAD_MAX || h->payload_len == 0 ||
         h->padding ||
-        1 + (uint64_t)h->argc + h->envc >
+        1 + static_cast<uint64_t>(h->argc) + h->envc >
             VCCD_STRINGS_MAX) /* (64 bits: argc 0xffffffff wraps to a small count) */
         return false;
     if (!vccd_fd_read_full(conn, w->raw + sizeof(*h), h->payload_len))
@@ -108,7 +109,8 @@ VPRIV bool vccd_request_receive(struct vccd_worker *w, int conn,
 /* the strings of a request in raw (header + payload): cwd, argv..., envp... */
 VPRIV bool vccd_request_split(char *raw, char **strs, struct vccd_request *r)
 {
-    struct vccd_request_header *h = (struct vccd_request_header *)raw;
+    struct vccd_request_header *h =
+        reinterpret_cast<struct vccd_request_header *>(raw);
     size_t off, i, n;
 
     r->raw = raw;
@@ -123,7 +125,7 @@ VPRIV bool vccd_request_split(char *raw, char **strs, struct vccd_request *r)
         return false;
     r->cwd = strs[0];
     r->argv = strs + 1;
-    r->argc = (int)h->argc;
+    r->argc = static_cast<int>(h->argc);
     /* argv and envp each need a NULL terminator: shift envp up by one */
     for (i = n; i > 1 + h->argc; i--)
         strs[i] = strs[i - 1];
@@ -143,7 +145,9 @@ VPRIV void vccd_request_message_write(const struct vccd_request *r,
 
     if (n > 0)
         (void)!write(r->fds[2], line,
-                     n < (int)sizeof(line) ? (size_t)n : (int)sizeof(line) - 1);
+                     n < static_cast<int>(sizeof(line))
+                         ? static_cast<size_t>(n)
+                         : static_cast<int>(sizeof(line)) - 1);
 }
 VPRIV double vccd_clock_milliseconds(void)
 {

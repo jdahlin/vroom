@@ -102,66 +102,66 @@ static char *driver_snapshot_array_base(const cc *c, int k, size_t *n)
     switch (k) {
     case DRIVER_SNAPSHOT_ARRAY_TYPES:
         *n = c->nty * sizeof(ctype);
-        return (char *)c->ty;
+        return reinterpret_cast<char *>(c->ty);
     case DRIVER_SNAPSHOT_ARRAY_PARAMETERS:
         *n = c->nparams * sizeof(ast_qualified_type);
-        return (char *)c->params;
+        return reinterpret_cast<char *>(c->params);
     case DRIVER_SNAPSHOT_ARRAY_TAGS:
         *n = c->ntag * sizeof(tag);
-        return (char *)c->tags;
+        return reinterpret_cast<char *>(c->tags);
     case DRIVER_SNAPSHOT_ARRAY_SYMBOLS:
         *n = c->nsym * sizeof(sym);
-        return (char *)c->syms;
+        return reinterpret_cast<char *>(c->syms);
     case DRIVER_SNAPSHOT_ARRAY_NODES:
         *n = c->nnode * sizeof(node);
-        return (char *)c->nodes;
+        return reinterpret_cast<char *>(c->nodes);
     case DRIVER_SNAPSHOT_ARRAY_LISTS:
         *n = c->nlist * sizeof(uint32_t);
-        return (char *)c->lists;
+        return reinterpret_cast<char *>(c->lists);
     case DRIVER_SNAPSHOT_ARRAY_INTEGER_POOL:
         *n = c->nipool * sizeof(i128);
-        return (char *)c->ipool;
+        return reinterpret_cast<char *>(c->ipool);
     case DRIVER_SNAPSHOT_ARRAY_FLOAT_POOL:
         *n = c->nfpool * sizeof(double);
-        return (char *)c->fpool;
+        return reinterpret_cast<char *>(c->fpool);
     case DRIVER_SNAPSHOT_ARRAY_STRINGS:
         *n = c->nstr * sizeof(cstr);
-        return (char *)c->strs;
+        return reinterpret_cast<char *>(c->strs);
     case DRIVER_SNAPSHOT_ARRAY_LABELS:
         *n = c->nlabel * sizeof(label);
-        return (char *)c->labels;
+        return reinterpret_cast<char *>(c->labels);
     case DRIVER_SNAPSHOT_ARRAY_ATTRIBUTES:
         *n = c->nattr * sizeof(attrs);
-        return (char *)c->attr;
+        return reinterpret_cast<char *>(c->attr);
     case DRIVER_SNAPSHOT_ARRAY_ASM_STATEMENTS:
         *n = c->nasm * sizeof(ast_asm_statement);
-        return (char *)c->asms;
+        return reinterpret_cast<char *>(c->asms);
     case DRIVER_SNAPSHOT_ARRAY_SCOPE_STACK:
         *n = c->nsstack * sizeof(uint32_t);
-        return (char *)c->sstack;
+        return reinterpret_cast<char *>(c->sstack);
     case DRIVER_SNAPSHOT_ARRAY_TOP_LEVEL:
         *n = c->ntoplevel * sizeof(uint32_t);
-        return (char *)c->toplevel;
+        return reinterpret_cast<char *>(c->toplevel);
     case DRIVER_SNAPSHOT_ARRAY_TOP_LEVEL_ASM:
         *n = c->ntlasm * sizeof(uint32_t);
-        return (char *)c->tlasm;
+        return reinterpret_cast<char *>(c->tlasm);
     case DRIVER_SNAPSHOT_ARRAY_SPANS:
         *n = c->nnode * sizeof(diag_span);
-        return (char *)c->span;
+        return reinterpret_cast<char *>(c->span);
     case DRIVER_SNAPSHOT_ARRAY_LAZY_TYPES:
         *n = c->nlzt * sizeof(cc_lazy_token);
-        return (char *)c->lzt;
+        return reinterpret_cast<char *>(c->lzt);
     case DRIVER_SNAPSHOT_ARRAY_LAZY_FUNCTIONS:
         *n = c->nlzf * sizeof(cc_lazy_function);
-        return (char *)c->lzf;
+        return reinterpret_cast<char *>(c->lzf);
     case DRIVER_SNAPSHOT_ARRAY_LAZY_SYMBOLS:
         *n = c->nlzs;
         return c->lzs;
     case DRIVER_SNAPSHOT_ARRAY_PARENTHESES:
         *n = c->nnode * sizeof(*c->paren);
-        return (char *)c->paren;
+        return reinterpret_cast<char *>(c->paren);
     default:
-        *n = (size_t)(c->hp - c->heap);
+        *n = static_cast<size_t>(c->hp - c->heap);
         return c->heap;
     }
 }
@@ -181,18 +181,19 @@ static void *driver_snapshot_pointer_encode(driver_snapshot_coder *k,
 {
     if (!p)
         return nullptr;
-    if ((const char *)p < k->heap ||
-        (const char *)p >= k->heap + k->heap_size) {
+    if (static_cast<const char *>(p) < k->heap ||
+        static_cast<const char *>(p) >= k->heap + k->heap_size) {
         k->failed = true;
         return nullptr;
     }
-    return (void *)((uintptr_t)((const char *)p - k->heap) + 1);
+    return reinterpret_cast<void *>(
+        static_cast<uintptr_t>(static_cast<const char *>(p) - k->heap) + 1);
 }
 
 static void *driver_snapshot_pointer_decode(const driver_snapshot_coder *k,
                                             const void *p)
 {
-    return p ? k->target_heap + ((uintptr_t)p - 1) : nullptr;
+    return p ? k->target_heap + (reinterpret_cast<uintptr_t>(p) - 1) : nullptr;
 }
 
 static inline uint32_t driver_snapshot_location_encode(driver_snapshot_coder *k,
@@ -262,10 +263,10 @@ static void driver_snapshot_pointers_translate(driver_snapshot_coder *k,
                                                char **img, const cc *c,
                                                bool enc)
 {
-    tag *tg = (tag *)img[DRIVER_SNAPSHOT_ARRAY_TAGS];
-    cstr *st = (cstr *)img[DRIVER_SNAPSHOT_ARRAY_STRINGS];
-    ast_asm_statement *as =
-        (ast_asm_statement *)img[DRIVER_SNAPSHOT_ARRAY_ASM_STATEMENTS];
+    tag *tg = reinterpret_cast<tag *>(img[DRIVER_SNAPSHOT_ARRAY_TAGS]);
+    cstr *st = reinterpret_cast<cstr *>(img[DRIVER_SNAPSHOT_ARRAY_STRINGS]);
+    ast_asm_statement *as = reinterpret_cast<ast_asm_statement *>(
+        img[DRIVER_SNAPSHOT_ARRAY_ASM_STATEMENTS]);
 
 #define P(x)                                                                   \
     ((x) = (__typeof__(x))(enc ? driver_snapshot_pointer_encode(k, (x))        \
@@ -346,24 +347,25 @@ driver_snapshot_take(const cc *c, const driver_snapshot_node *n, uint32_t base)
     size_t sz[DRIVER_SNAPSHOT_ARRAY_COUNT], tot = 0,
                                             off[DRIVER_SNAPSHOT_ARRAY_COUNT];
     char *img[DRIVER_SNAPSHOT_ARRAY_COUNT];
-    driver_snapshot_coder k = {c->heap, (size_t)(c->hp - c->heap), nullptr,
-                               base, false};
+    driver_snapshot_coder k = {c->heap, static_cast<size_t>(c->hp - c->heap),
+                               nullptr, base, false};
     driver_snapshot *s;
 
     for (int a = 0; a < DRIVER_SNAPSHOT_ARRAY_COUNT; a++) {
         driver_snapshot_array_base(c, a, &sz[a]);
         off[a] = tot;
-        tot += (sz[a] + 15) & ~(size_t)15;
+        tot += (sz[a] + 15) & ~static_cast<size_t>(15);
     }
     if (tot > driver_snapshot_image_capacity) {
         if (driver_snapshot_image_buffer)
             munmap(driver_snapshot_image_buffer,
                    driver_snapshot_image_capacity);
         driver_snapshot_image_capacity =
-            (tot + ((size_t)1 << 24)) & ~(((size_t)1 << 24) - 1);
-        driver_snapshot_image_buffer =
-            (char *)mmap(nullptr, driver_snapshot_image_capacity,
-                         PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+            (tot + (static_cast<size_t>(1) << 24)) &
+            ~((static_cast<size_t>(1) << 24) - 1);
+        driver_snapshot_image_buffer = static_cast<char *>(
+            mmap(nullptr, driver_snapshot_image_capacity,
+                 PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
         if (driver_snapshot_image_buffer == MAP_FAILED) {
             driver_snapshot_image_buffer = nullptr,
             driver_snapshot_image_capacity = 0;
@@ -382,7 +384,7 @@ driver_snapshot_take(const cc *c, const driver_snapshot_node *n, uint32_t base)
 #undef ENC
     if (k.failed)
         return nullptr;
-    s = (driver_snapshot *)(driver_snapshot_allocate(sizeof(*s)));
+    s = static_cast<driver_snapshot *>(driver_snapshot_allocate(sizeof(*s)));
     s->state = *c;
     driver_snapshot_state_translate(&k, &s->state, true);
     s->state.prevloc = driver_snapshot_location_encode(&k, c->prevloc);
@@ -398,8 +400,8 @@ driver_snapshot_take(const cc *c, const driver_snapshot_node *n, uint32_t base)
                         DRIVER_SNAPSHOT_PAGE_SIZE;
 
             s->arrays[a].bytes = sz[a];
-            s->arrays[a].pages = (const char **)(driver_snapshot_allocate(
-                (np ? np : 1) * sizeof(char *)));
+            s->arrays[a].pages = static_cast<const char **>(
+                driver_snapshot_allocate((np ? np : 1) * sizeof(char *)));
             own += np * sizeof(char *);
             for (size_t i = 0; i < np; i++) {
                 size_t len = sz[a] - i * DRIVER_SNAPSHOT_PAGE_SIZE <
@@ -416,8 +418,8 @@ driver_snapshot_take(const cc *c, const driver_snapshot_node *n, uint32_t base)
                     s->arrays[a].pages[i] = par->arrays[a].pages[i];
                     continue;
                 }
-                pg =
-                    (char *)driver_snapshot_allocate(DRIVER_SNAPSHOT_PAGE_SIZE);
+                pg = static_cast<char *>(
+                    driver_snapshot_allocate(DRIVER_SNAPSHOT_PAGE_SIZE));
                 memcpy(pg, src, len);
                 s->arrays[a].pages[i] = pg;
                 own += DRIVER_SNAPSHOT_PAGE_SIZE;
@@ -515,12 +517,12 @@ static void driver_snapshot_restore(cc *c, const driver_snapshot *s,
    of them key the trie, plus emit (code generation keeps more per decl) */
 static uint64_t driver_snapshot_options_signature(const cc_options *o)
 {
-    const unsigned char *p = (const unsigned char *)o;
+    const unsigned char *p = reinterpret_cast<const unsigned char *>(o);
     uint64_t h = 1469598103934665603ull;
 
     for (size_t i = 0; i < offsetof(cc_options, outfd); i++)
         h = (h ^ p[i]) * 1099511628211ull;
-    return (h ^ (uint64_t)o->emit) * 1099511628211ull;
+    return (h ^ static_cast<uint64_t>(o->emit)) * 1099511628211ull;
 }
 
 static driver_snapshot_node *driver_snapshot_root_get(uint64_t sig)
@@ -532,7 +534,7 @@ static driver_snapshot_node *driver_snapshot_root_get(uint64_t sig)
         for (r = h; r; r = r->next)
             if (r->signature == sig)
                 return &r->node;
-        r = (struct driver_snapshot_root *)(calloc(1, sizeof(*r)));
+        r = static_cast<struct driver_snapshot_root *>(calloc(1, sizeof(*r)));
         r->signature = sig;
         r->next = h;
         if (atomic_compare_exchange_strong_explicit(&driver_snapshot_roots, &h,
@@ -556,7 +558,7 @@ static driver_snapshot_node *driver_snapshot_node_child(driver_snapshot_node *n,
                 return x;
         if (!make)
             return nullptr;
-        x = (driver_snapshot_node *)(calloc(1, sizeof(*x)));
+        x = static_cast<driver_snapshot_node *>(calloc(1, sizeof(*x)));
         x->element = e;
         x->counter = ctr;
         x->parent = n;
@@ -590,8 +592,8 @@ void driver_declaration_cache_begin(cc *c)
     c->dc = nullptr;
     if (driver_snapshot_disabled)
         return;
-    c->dc = (struct driver_declaration_cache_state *)(calloc(
-        1, sizeof(struct driver_declaration_cache_state)));
+    c->dc = static_cast<struct driver_declaration_cache_state *>(
+        calloc(1, sizeof(struct driver_declaration_cache_state)));
     c->dc->node =
         driver_snapshot_root_get(driver_snapshot_options_signature(c->o));
 }

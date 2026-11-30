@@ -52,7 +52,7 @@ static inline void vregion_asan_extend(vregion *r, size_t end)
 /* an empty region over [base, base + cap) */
 static inline void vregion_init(vregion *r, void *base, size_t cap)
 {
-    r->base = (uint8_t *)base;
+    r->base = static_cast<uint8_t *>(base);
     r->used = 0;
     r->cap = cap;
 #if VCC_ASAN
@@ -130,7 +130,8 @@ using varena = vregion;
 static inline VUSE VRETNONNULL VNONNULL(1) void *varena_alloc(varena *a,
                                                               size_t n)
 {
-    return vregion_push(a, (n + 7) & ~(size_t)7, 1, "preprocessor arena full");
+    return vregion_push(a, (n + 7) & ~static_cast<size_t>(7), 1,
+                        "preprocessor arena full");
 }
 
 #endif

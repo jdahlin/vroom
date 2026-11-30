@@ -66,7 +66,7 @@ static void virbuild_dominator_blocks_reserve(codegen_context *e,
     D->block_capacity = 0;
     for (auto array : arrays) {
         free(*array);
-        *array = (uint32_t *)calloc(n, sizeof **array);
+        *array = static_cast<uint32_t *>(calloc(n, sizeof **array));
         if (!*array)
             virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
     }
@@ -111,7 +111,7 @@ static bool virbuild_dominance_frontiers(codegen_context *e,
                                          virbuild_dominator_ssa *D)
 {
     virbuild_context *V = e->vir_builder;
-    uint64_t entries = 0, most = 16 * (uint64_t)V->block_count;
+    uint64_t entries = 0, most = 16 * static_cast<uint64_t>(V->block_count);
 
     for (uint32_t b = 0; b < V->block_count; b++)
         D->frontier_count[b] = 0;
@@ -170,8 +170,8 @@ static bool virbuild_entry_is_definition(const virbuild_context *V,
     uint64_t key = entry->key - 1;
     const virbuild_preir_insn *x = &V->insns[entry->value];
 
-    *block = (uint32_t)(key >> 32);
-    *var = (uint32_t)key;
+    *block = static_cast<uint32_t>(key >> 32);
+    *var = static_cast<uint32_t>(key);
     if (*var & 0xc0000000u)
         return false;
     if (!V->blocks[*block].is_reachable)
@@ -199,7 +199,7 @@ static void virbuild_dominator_definitions(codegen_context *e,
                 count = var + 1;
         }
     VIRBUILD_ARRAY_GROW(D->variables, 0, D->variable_capacity, count + 1);
-    memset(D->variables, 0, (size_t)count * sizeof *D->variables);
+    memset(D->variables, 0, static_cast<size_t>(count) * sizeof *D->variables);
     D->variable_count = count;
     for (uint32_t i = 0; i < pairs->count; i += 2)
         D->variables[pairs->at[i + 1]].definition_count++;
@@ -220,7 +220,8 @@ static void virbuild_dominator_definitions(codegen_context *e,
 
 static int virbuild_word_compare(const void *a, const void *b)
 {
-    uint32_t x = *(const uint32_t *)a, y = *(const uint32_t *)b;
+    uint32_t x = *static_cast<const uint32_t *>(a),
+             y = *static_cast<const uint32_t *>(b);
 
     return (x > y) - (x < y);
 }
@@ -338,8 +339,8 @@ VPRIV void virbuild_dominator_ssa_begin(codegen_context *e)
     if (V->block_order_count < least)
         return;
     if (!V->dominator_ssa) {
-        V->dominator_ssa =
-            (virbuild_dominator_ssa *)calloc(1, sizeof *V->dominator_ssa);
+        V->dominator_ssa = static_cast<virbuild_dominator_ssa *>(
+            calloc(1, sizeof *V->dominator_ssa));
         if (!V->dominator_ssa)
             virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
     }

@@ -52,6 +52,7 @@ VPRIV int codegen_array_element_slot(codegen_context *e, uint32_t n,
     e->array_elements[e->array_element_count].known_value_index =
         e->known_value_count;
     e->array_element_count++;
-    e->known_values_valid &= (uint16_t)~(1u << e->known_value_count);
+    e->known_values_valid &=
+        static_cast<uint16_t>(~(1u << e->known_value_count));
     return e->known_value_count++;
 }

@@ -21,7 +21,7 @@ CC_PRIVATE ast_qualified_type cc_type_complex(cc *c, ast_qualified_type et)
         tag *r = &c->tags[ti];
 
         r->nfield = 2;
-        r->f = (field *)(cc_heap_allocate(c, 2 * sizeof(field)));
+        r->f = static_cast<field *>(cc_heap_allocate(c, 2 * sizeof(field)));
         memset(r->f, 0, 2 * sizeof(field));
         r->f[0].ty = r->f[1].ty = cc_type_basic(k);
         r->f[1].off = 8 * cc_type_size(c, cc_type_basic(k));
@@ -53,7 +53,7 @@ CC_PRIVATE uint32_t cc_complex_part(cc *c, uint32_t n, int k)
                     AST_NODE(n)->loc);
     AST_NODE(m)->a = n;
     AST_NODE(m)->b = AST_TYPE(c, t)->aux;
-    AST_NODE(m)->c = (uint32_t)k;
+    AST_NODE(m)->c = static_cast<uint32_t>(k);
     AST_NODE(m)->flags = AST_NODE(n)->flags & AST_NODE_FLAG_LVALUE;
     return m;
 }
@@ -145,9 +145,10 @@ static u128 cc_complex_float_round(cc *c, ast_qualified_type t, u128 q)
         return vsoftfloat_to_precision(q, cc_float_precision_bits(c, t));
     if (AST_TYPE_KIND(c, t) == AST_TYPE_FLOAT16)
         return vsoftfloat_of_double(h_to_d(vsoftfloat_to_half(q)));
-    return vsoftfloat_of_double(AST_TYPE_KIND(c, t) == AST_TYPE_FLOAT
-                                    ? (double)vsoftfloat_to_float(q)
-                                    : vsoftfloat_to_double(q));
+    return vsoftfloat_of_double(
+        AST_TYPE_KIND(c, t) == AST_TYPE_FLOAT
+            ? static_cast<double>(vsoftfloat_to_float(q))
+            : vsoftfloat_to_double(q));
 }
 
 /* the complex constant re + im*i, rounded to element type et */
@@ -192,7 +193,8 @@ static uint32_t cc_complex_multiply_constant(cc *c, ast_qualified_type ct,
                                              ast_qualified_type et, u128 *q,
                                              uint32_t loc)
 {
-    const u128 inf = (u128)0x7fff << 112, one = (u128)16383 << 112;
+    const u128 inf = static_cast<u128>(0x7fff) << 112,
+               one = static_cast<u128>(16383) << 112;
     auto round = [c, et](u128 x) { return cc_complex_float_round(c, et, x); };
     auto times = [&round](u128 a, u128 b) {
         return round(vsoftfloat_multiply(a, b));
@@ -291,7 +293,8 @@ static uint32_t cc_complex_divide_constant(cc *c, ast_qualified_type ct,
         -be));
     /* Annex G recovery, matching the helpers for zero and infinite operands. */
     if (vsoftfloat_is_nan(re) && vsoftfloat_is_nan(im)) {
-        u128 inf = (u128)0x7fff << 112, one = (u128)16383 << 112;
+        u128 inf = static_cast<u128>(0x7fff) << 112,
+             one = static_cast<u128>(16383) << 112;
         if (!vsoftfloat_is_nonzero(den) &&
             (!vsoftfloat_is_nan(q[0]) || !vsoftfloat_is_nan(q[1]))) {
             inf |= q[2] & Q_SIGN;
@@ -646,7 +649,7 @@ static uint32_t cc_complex_atomic_increment(cc *c, uint32_t n, int op,
                                       cc_id_list_freeze(c, &body), body.n);
     uint32_t out = cc_node_new(c, AST_NODE_STATEMENT_EXPRESSION, t, loc);
     AST_NODE(out)->a = block;
-    AST_NODE(out)->aux = (uint16_t)op;
+    AST_NODE(out)->aux = static_cast<uint16_t>(op);
     return out;
 }
 
@@ -722,7 +725,7 @@ CC_PRIVATE uint32_t cc_complex_increment(cc *c, uint32_t n, int op,
             c, save,
             cc_lowering_sequence(c, compute,
                                  cc_lowering_sequence(c, put, result))));
-    AST_NODE(out)->aux = (uint16_t)
-        op; /* retain the source operation for unused-value diagnostics */
+    AST_NODE(out)->aux = static_cast<uint16_t>(
+        op); /* retain the source operation for unused-value diagnostics */
     return out;
 }

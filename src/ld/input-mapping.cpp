@@ -62,8 +62,8 @@ VPRIV void ld_archive_add(struct ld_context *ctx, const char *path,
         const char *name =
             ld_script_text_duplicate(m.name, m.name + m.name_length);
         if (cursor.thin) {
-            char *full =
-                (char *)(ld_region_alloc(strlen(dir) + strlen(name) + 1));
+            char *full = static_cast<char *>(
+                ld_region_alloc(strlen(dir) + strlen(name) + 1));
             strcpy(full, name[0] == '/' ? "" : dir);
             strcat(full, name);
             VVEC_PUSH(ctx->inputs.pending,
@@ -76,8 +76,8 @@ VPRIV void ld_archive_add(struct ld_context *ctx, const char *path,
                     path, name);
                 return;
             }
-            char *full =
-                (char *)(ld_region_alloc(strlen(path) + strlen(name) + 3));
+            char *full = static_cast<char *>(
+                ld_region_alloc(strlen(path) + strlen(name) + 3));
             sprintf(full, "%s(%s)", path, name);
             VVEC_PUSH(ctx->inputs.pending,
                       (VCC_LITERAL(ld_pending_member, .path = full,

@@ -353,10 +353,11 @@ vir_switch_case_get(const vir_function *f, const vir_insn *in, uint32_t k)
 {
     vir_switch_case r;
     bool wide = f->insns[in->a].type == VIR_TYPE_I64;
-    const uint32_t *w = &f->extra[in->c + 1 + (size_t)k * (wide ? 5 : 3)];
+    const uint32_t *w =
+        &f->extra[in->c + 1 + static_cast<size_t>(k) * (wide ? 5 : 3)];
 
-    r.lo = wide ? (uint64_t)w[1] << 32 | w[0] : w[0];
-    r.hi = wide ? (uint64_t)w[3] << 32 | w[2] : w[1];
+    r.lo = wide ? static_cast<uint64_t>(w[1]) << 32 | w[0] : w[0];
+    r.hi = wide ? static_cast<uint64_t>(w[3]) << 32 | w[2] : w[1];
     r.block = w[wide ? 4 : 2];
     return r;
 }

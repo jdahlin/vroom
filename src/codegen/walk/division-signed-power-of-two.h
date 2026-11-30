@@ -43,8 +43,9 @@ walker_divide_signed_power_of_two(codegen_context *e, ast_qualified_type t,
 
         Target::op_mov(e, saved, bias.register_number);
         a = Target::op_bin(e, LEX_TOKEN_PLUS, size, false, a, bias);
-        a = Target::op_bin(e, LEX_TOKEN_AMPERSAND, size, false, a,
-                           codegen_value_constant(((i128)1 << r->shift) - 1));
+        a = Target::op_bin(
+            e, LEX_TOKEN_AMPERSAND, size, false, a,
+            codegen_value_constant((static_cast<i128>(1) << r->shift) - 1));
         return Target::op_bin(e, LEX_TOKEN_MINUS, size, false, a,
                               VCC_LITERAL(codegen_value,
                                           .kind = CODEGEN_VALUE_REGISTER,

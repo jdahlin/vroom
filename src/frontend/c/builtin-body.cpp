@@ -100,7 +100,7 @@ CC_PRIVATE const cc_body_binding *cc_builtin_body_find(const cc *c,
 
 CC_PRIVATE unsigned cc_builtin_body_arity(const cc_body_binding *k)
 {
-    return (unsigned)strlen(k->params);
+    return static_cast<unsigned>(strlen(k->params));
 }
 
 enum { BODY_TEXT_MAX = 400, BODY_PARAMS_MAX = 6 };
@@ -139,7 +139,7 @@ static void cc_body_tokens_append(cc *c, const char *text, uint32_t loc,
         t.id = token.id;
         t.loc = loc;
         t.kind = token.kind;
-        t.flags = token.flags & (uint8_t)~LEX_TOKEN_FLAG_SPLICED;
+        t.flags = token.flags & static_cast<uint8_t>(~LEX_TOKEN_FLAG_SPLICED);
         cc_lazy_body_token_append(c, &t);
     }
 }
@@ -336,7 +336,7 @@ CC_PRIVATE uint32_t cc_builtin_body_apply(cc *c, const cc_body_binding *k,
     cc_scope_close_prototype(c);
     if (!AST_NODE_IS_ERROR(e))
         e = cc_conversion_apply(c, cc_node_rvalue(c, e), result);
-    for (int i = (int)n - 1; i >= 0; i--)
+    for (int i = static_cast<int>(n) - 1; i >= 0; i--)
         e = cc_lowering_sequence(c, pre[i], e);
     return e;
 }

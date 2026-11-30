@@ -24,14 +24,16 @@
 static void ld_dso_tab_put(struct ld_context *ctx, const char *name, uint32_t d,
                            uint32_t idx)
 {
-    uint32_t len = (uint32_t)strlen(name), h = ld_name_hash(name, len);
+    uint32_t len = static_cast<uint32_t>(strlen(name)),
+             h = ld_name_hash(name, len);
 
     if (!ctx->dso.symbols.v ||
         (ctx->dso.symbols.n + 1) * 2 > ctx->dso.symbols.mask) {
         uint32_t m =
             ctx->dso.symbols.v ? (ctx->dso.symbols.mask + 1) * 2 : 4096;
-        DsoSym *nv = (DsoSym *)(ld_region_alloc((size_t)m * sizeof(DsoSym)));
-        memset(nv, 0, (size_t)m * sizeof(DsoSym));
+        DsoSym *nv = static_cast<DsoSym *>(
+            ld_region_alloc(static_cast<size_t>(m) * sizeof(DsoSym)));
+        memset(nv, 0, static_cast<size_t>(m) * sizeof(DsoSym));
 
         for (uint32_t k = 0; ctx->dso.symbols.v && k <= ctx->dso.symbols.mask;
              k++)
@@ -60,8 +62,8 @@ VPRIV const DsoSym *ld_dso_lookup(struct ld_context *ctx, const char *name)
 {
     if (!ctx->dso.symbols.v)
         return nullptr;
-    uint32_t len = (uint32_t)strlen(name), h = ld_name_hash(name, len),
-             j = h & ctx->dso.symbols.mask;
+    uint32_t len = static_cast<uint32_t>(strlen(name)),
+             h = ld_name_hash(name, len), j = h & ctx->dso.symbols.mask;
 
     for (; ctx->dso.symbols.v[j].name; j = (j + 1) & ctx->dso.symbols.mask)
         if (ctx->dso.symbols.v[j].h == h && ctx->dso.symbols.v[j].len == len &&
@@ -100,7 +102,7 @@ static bool ld_dso_read(struct ld_context *ctx, Dso *d)
 {
     const uint8_t *b = d->buf;
     uint64_t n = d->size;
-    const elf_file_header *eh = (const elf_file_header *)b;
+    const elf_file_header *eh = reinterpret_cast<const elf_file_header *>(b);
 #define DBAD(...)                                                              \
     do {                                                                       \
         ld_error_report(ctx, __VA_ARGS__);                                     \
@@ -111,11 +113,12 @@ static bool ld_dso_read(struct ld_context *ctx, Dso *d)
         DBAD("%s: shared objects are supported for x86-64 only", d->path);
     if (eh->e_shoff == 0 || eh->e_shentsize != sizeof(elf_section_header) ||
         eh->e_shoff % 8 ||
-        !vchecked_range(eh->e_shoff,
-                        (uint64_t)eh->e_shnum * sizeof(elf_section_header), n))
+        !vchecked_range(
+            eh->e_shoff,
+            static_cast<uint64_t>(eh->e_shnum) * sizeof(elf_section_header), n))
         DBAD("%s: invalid section header table", d->path);
     const elf_section_header *sh =
-        (const elf_section_header *)(b + eh->e_shoff);
+        reinterpret_cast<const elf_section_header *>(b + eh->e_shoff);
     uint32_t nsh = eh->e_shnum;
     const elf_section_header *ds = nullptr, *vs = nullptr, *vd = nullptr,
                              *dy = nullptr;
@@ -138,9 +141,9 @@ static bool ld_dso_read(struct ld_context *ctx, Dso *d)
     if (ds->sh_offset % 8 || ds->sh_size % sizeof(elf_symbol) ||
         ds->sh_link >= nsh || sh[ds->sh_link].sh_type != SHT_STRTAB)
         DBAD("%s: invalid .dynsym", d->path);
-    d->dsym = (const elf_symbol *)(b + ds->sh_offset);
-    d->ndsym = (uint32_t)(ds->sh_size / sizeof(elf_symbol));
-    d->dstr = (const char *)b + sh[ds->sh_link].sh_offset;
+    d->dsym = reinterpret_cast<const elf_symbol *>(b + ds->sh_offset);
+    d->ndsym = static_cast<uint32_t>(ds->sh_size / sizeof(elf_symbol));
+    d->dstr = reinterpret_cast<const char *>(b) + sh[ds->sh_link].sh_offset;
     d->dstrsz = sh[ds->sh_link].sh_size;
     if (!d->dstrsz || d->dstr[d->dstrsz - 1])
         DBAD("%s: invalid .dynstr", d->path);
@@ -148,9 +151,10 @@ static bool ld_dso_read(struct ld_context *ctx, Dso *d)
         if (d->dsym[k].st_name >= d->dstrsz)
             DBAD("%s: invalid symbol name offset", d->path);
     if (vs) {
-        if (vs->sh_offset % 2 || vs->sh_size != (uint64_t)d->ndsym * 2)
+        if (vs->sh_offset % 2 ||
+            vs->sh_size != static_cast<uint64_t>(d->ndsym) * 2)
             DBAD("%s: invalid .gnu.version", d->path);
-        d->versym = (const uint16_t *)(b + vs->sh_offset);
+        d->versym = reinterpret_cast<const uint16_t *>(b + vs->sh_offset);
     }
     if (vd) {
         /* Verdef: version, flags, ndx, cnt (2 each), hash, aux, next (4 each); Verdaux: name, next */
@@ -186,8 +190,8 @@ static bool ld_dso_read(struct ld_context *ctx, Dso *d)
             }
             if (pass == 0) {
                 d->nver = maxndx + 1;
-                d->vername =
-                    (const char **)(ld_region_alloc(d->nver * sizeof(char *)));
+                d->vername = static_cast<const char **>(
+                    ld_region_alloc(d->nver * sizeof(char *)));
                 memset(d->vername, 0, d->nver * sizeof(char *));
             }
         }
@@ -211,15 +215,15 @@ static bool ld_dso_read(struct ld_context *ctx, Dso *d)
 VPRIV void ld_dso_add(struct ld_context *ctx, const char *path,
                       const uint8_t *buf, size_t size, bool as_needed)
 {
-    Dso *d = (Dso *)ld_region_alloc(sizeof *d);
+    Dso *d = static_cast<Dso *>(ld_region_alloc(sizeof *d));
 
     memset(d, 0, sizeof *d);
     d->path = path;
     d->buf = buf;
     d->size = size;
     d->as_needed = as_needed;
-    if (((uintptr_t)buf & 7)) {
-        uint8_t *c = (uint8_t *)ld_region_alloc(size);
+    if ((reinterpret_cast<uintptr_t>(buf) & 7)) {
+        uint8_t *c = static_cast<uint8_t *>(ld_region_alloc(size));
 
         memcpy(c, buf, size);
         d->buf = c;
@@ -264,7 +268,7 @@ static void ld_expand_script(struct ld_context *ctx, ld_input_vector *outv,
     int as_needed_depth = -1, paren = 0;
 
     while (p < e) {
-        if (isspace((unsigned char)*p) || *p == ',') {
+        if (isspace(static_cast<unsigned char>(*p)) || *p == ',') {
             p++;
             continue;
         }
@@ -290,8 +294,8 @@ static void ld_expand_script(struct ld_context *ctx, ld_input_vector *outv,
         }
         const char *w = p;
 
-        while (p < e && !isspace((unsigned char)*p) && *p != '(' && *p != ')' &&
-               *p != ',')
+        while (p < e && !isspace(static_cast<unsigned char>(*p)) && *p != '(' &&
+               *p != ')' && *p != ',')
             p++;
         char *word = ld_script_text_duplicate(w, p);
 
@@ -330,17 +334,17 @@ static void ld_expand_script(struct ld_context *ctx, ld_input_vector *outv,
             faccessat(ctx->options.directory_fd, word, R_OK, 0)) {
             /* a relative name: the script's directory, then the library path (as lld) */
             const char *sl = strrchr(path, '/');
-            char *c =
-                (char *)(ld_region_alloc(strlen(path) + strlen(word) + 2));
+            char *c = static_cast<char *>(
+                ld_region_alloc(strlen(path) + strlen(word) + 2));
 
-            sprintf(c, "%.*s/%s", sl ? (int)(sl - path) : 1, sl ? path : ".",
-                    word);
+            sprintf(c, "%.*s/%s", sl ? static_cast<int>(sl - path) : 1,
+                    sl ? path : ".", word);
             file = c;
             for (uint32_t k = 0;
                  faccessat(ctx->options.directory_fd, file, R_OK, 0) &&
                  k < ctx->options.library_directories.n;
                  k++) {
-                c = (char *)(ld_region_alloc(
+                c = static_cast<char *>(ld_region_alloc(
                     strlen(ctx->options.library_directories.v[k]) +
                     strlen(word) + 2));
                 sprintf(c, "%s/%s", ctx->options.library_directories.v[k],
@@ -378,8 +382,8 @@ VPRIV void ld_input_expand(struct ld_context *ctx, ld_input_vector *outv,
         return;
     }
     if (ld_is_input_script(b, n)) {
-        ld_expand_script(ctx, outv, in.path, (const char *)b, n, in.whole,
-                         in.as_needed, depth);
+        ld_expand_script(ctx, outv, in.path, reinterpret_cast<const char *>(b),
+                         n, in.whole, in.as_needed, depth);
         ld_region_unmap(b, n); /* (its words were copied) */
         return;
     }

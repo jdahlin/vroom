@@ -106,12 +106,13 @@ static void cxx_prefix_stat(struct cxx_prefix_file *f)
 
 static void cxx_prefix_probe(void *context, const char *path)
 {
-    struct cxx_prefix_server *s = (struct cxx_prefix_server *)context;
+    struct cxx_prefix_server *s =
+        static_cast<struct cxx_prefix_server *>(context);
 
     if (s->count == s->capacity) {
         s->capacity = s->capacity ? 2 * s->capacity : 1024;
-        s->files = (struct cxx_prefix_file *)(realloc(
-            s->files, s->capacity * sizeof *s->files));
+        s->files = static_cast<struct cxx_prefix_file *>(
+            realloc(s->files, s->capacity * sizeof *s->files));
         if (!s->files)
             _exit(2);
     }
@@ -159,14 +160,14 @@ static bool cxx_prefix_receive(int fd, struct cxx_prefix_message *m,
     while (n < 0 && errno == EINTR);
     if (n <= 0)
         return false;
-    m->length = (size_t)n;
+    m->length = static_cast<size_t>(n);
     if (!want)
         return true;
     struct cmsghdr *c = CMSG_FIRSTHDR(&h);
 
     if (!c || c->cmsg_len != CMSG_LEN((size_t)want * sizeof(int)))
         return false;
-    memcpy(descriptors, CMSG_DATA(c), (size_t)want * sizeof(int));
+    memcpy(descriptors, CMSG_DATA(c), static_cast<size_t>(want) * sizeof(int));
     return true;
 }
 
@@ -179,7 +180,8 @@ static void cxx_prefix_answer(int fd, char status)
 /* at the stop: a child per job; returns in the child only */
 static void cxx_prefix_serve(void *context, struct driver_files *files)
 {
-    struct cxx_prefix_server *s = (struct cxx_prefix_server *)context;
+    struct cxx_prefix_server *s =
+        static_cast<struct cxx_prefix_server *>(context);
     /* (the child's own probes come after these) */
     size_t prefix_files = s->count;
     char ready = 'r';
@@ -365,10 +367,10 @@ static bool cxx_prefix_job_read(int argc, char **argv, struct cxx_prefix_job *j)
     if (!j->dependency_file) {
         const char *slash = strrchr(j->output_file, '/');
         const char *dot = strrchr(j->output_file, '.');
-        int stem = (int)strlen(j->output_file);
+        int stem = static_cast<int>(strlen(j->output_file));
 
         if (dot && (!slash || dot > slash))
-            stem = (int)(dot - j->output_file);
+            stem = static_cast<int>(dot - j->output_file);
         snprintf(j->dependency_name, sizeof j->dependency_name, "%.*s.d", stem,
                  j->output_file);
         j->dependency_file = j->dependency_name;
@@ -514,7 +516,7 @@ static bool cxx_prefix_acquire(const struct cxx_prefix_message *key,
         if (oldest->key)
             cxx_prefix_drop(oldest);
         free(oldest->key);
-        oldest->key = (char *)(malloc(key->length));
+        oldest->key = static_cast<char *>(malloc(key->length));
         if (oldest->key) {
             memcpy(oldest->key, key->data, key->length);
             oldest->key_length = key->length;
@@ -531,7 +533,7 @@ static bool cxx_prefix_acquire(const struct cxx_prefix_message *key,
             w = nullptr;
         } else if (vccd_log_requests)
             fprintf(stderr, "vccd cxx-prefix: worker %d started\n",
-                    (int)w->process);
+                    static_cast<int>(w->process));
     }
     hold->control = -1;
     if (w && w->control >= 0)
@@ -551,7 +553,7 @@ static char cxx_prefix_run(int control_socket, const struct cxx_prefix_job *j,
                            int outfd, int errfd)
 {
     struct cxx_prefix_message *m =
-        (struct cxx_prefix_message *)(calloc(1, sizeof *m));
+        static_cast<struct cxx_prefix_message *>(calloc(1, sizeof *m));
     int reply[2];
     char status = 0, mask[16];
 
@@ -565,7 +567,7 @@ static char cxx_prefix_run(int control_socket, const struct cxx_prefix_job *j,
         mode_t process = umask(0);
 
         umask(process);
-        umask_ = (int)process;
+        umask_ = static_cast<int>(process);
     }
     snprintf(mask, sizeof mask, "%d", umask_);
     cxx_prefix_put(m, j->main_file);
@@ -653,7 +655,7 @@ VPRIV int vccd_cxx_prefix_compile(int argc, char **argv,
     if (env->errfd < 0 || !cxx_prefix_job_read(argc, argv, &j))
         return -1;
     struct cxx_prefix_message *key =
-        (struct cxx_prefix_message *)(calloc(2, sizeof *key));
+        static_cast<struct cxx_prefix_message *>(calloc(2, sizeof *key));
 
     if (!key)
         return -1;
@@ -683,7 +685,8 @@ VPRIV int vccd_cxx_prefix_compile(int argc, char **argv,
 
             while ((k = pread(fileno(diagnostics), buffer, sizeof buffer, at)) >
                    0) {
-                if (!vccd_fd_write_full(env->errfd, buffer, (size_t)k))
+                if (!vccd_fd_write_full(env->errfd, buffer,
+                                        static_cast<size_t>(k)))
                     break;
                 at += k;
             }

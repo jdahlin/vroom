@@ -27,11 +27,11 @@ VPRIV pp_if_value pp_number_parse(pp *p, const ptok *t)
         if (c == '\'')
             continue;
         if (c >= '0' && c <= '9')
-            d = (unsigned)(c - '0');
+            d = static_cast<unsigned>(c - '0');
         else if (base == 16 && c >= 'a' && c <= 'f')
-            d = (unsigned)(c - 'a' + 10);
+            d = static_cast<unsigned>(c - 'a' + 10);
         else if (base == 16 && c >= 'A' && c <= 'F')
-            d = (unsigned)(c - 'A' + 10);
+            d = static_cast<unsigned>(c - 'A' + 10);
         else
             break;
         if (d >= base)
@@ -118,20 +118,21 @@ static pp_if_value pp_character_constant_parse(pp *p, const ptok *t)
                 c = 0;
                 for (s++; s < e && strchr("0123456789abcdefABCDEF", *s); s++)
                     c = c * 16 +
-                        (unsigned)(*s <= '9' ? *s - '0' : (*s | 32) - 'a' + 10);
+                        static_cast<unsigned>(*s <= '9' ? *s - '0'
+                                                        : (*s | 32) - 'a' + 10);
                 break;
             default:
                 if (*s >= '0' && *s <= '7') {
                     c = 0;
                     for (int k = 0; k < 3 && s < e && *s >= '0' && *s <= '7';
                          k++, s++)
-                        c = c * 8 + (unsigned)(*s - '0');
+                        c = c * 8 + static_cast<unsigned>(*s - '0');
                 } else {
-                    c = (unsigned char)*s++;
+                    c = static_cast<unsigned char>(*s++);
                 }
             }
         } else {
-            c = (unsigned char)*s++;
+            c = static_cast<unsigned char>(*s++);
         }
         v = narrow ? (v << 8) | (c & 0xff) : c;
     }
@@ -148,9 +149,10 @@ static pp_if_value pp_character_constant_parse(pp *p, const ptok *t)
     }
     if (narrow && cnt == 1 && t->kind == LEX_TOKEN_CHARACTER &&
         !p->options->unsigned_char)
-        v = (uint64_t)(int64_t)(int8_t)v;
+        v = static_cast<uint64_t>(static_cast<int64_t>(static_cast<int8_t>(v)));
     else if (narrow && cnt > 1)
-        v = (uint64_t)(int64_t)(int32_t)v;
+        v = static_cast<uint64_t>(
+            static_cast<int64_t>(static_cast<int32_t>(v)));
     r.v = v;
     r.u = false;
     return r;
@@ -378,12 +380,14 @@ static pp_if_value pp_if_binary_parse(pp_if_evaluation *e, int minp, bool live)
             }
             if (u)
                 l.v = op == LEX_TOKEN_SLASH ? l.v / r.v : l.v % r.v;
-            else if ((int64_t)r.v == -1)
+            else if (static_cast<int64_t>(r.v) == -1)
                 l.v = op == LEX_TOKEN_SLASH ? -l.v : 0;
             else
                 l.v = op == LEX_TOKEN_SLASH
-                          ? (uint64_t)((int64_t)l.v / (int64_t)r.v)
-                          : (uint64_t)((int64_t)l.v % (int64_t)r.v);
+                          ? static_cast<uint64_t>(static_cast<int64_t>(l.v) /
+                                                  static_cast<int64_t>(r.v))
+                          : static_cast<uint64_t>(static_cast<int64_t>(l.v) %
+                                                  static_cast<int64_t>(r.v));
             break;
         case LEX_TOKEN_PLUS:
             l.v = l.v + r.v;
@@ -397,25 +401,31 @@ static pp_if_value pp_if_binary_parse(pp_if_evaluation *e, int minp, bool live)
             break;
         case LEX_TOKEN_GREATER_GREATER:
             if (r.v >= 64)
-                l.v = l.u || (int64_t)l.v >= 0 ? 0 : ~0ull;
+                l.v = l.u || static_cast<int64_t>(l.v) >= 0 ? 0 : ~0ull;
             else
-                l.v = l.u ? l.v >> r.v : (uint64_t)((int64_t)l.v >> r.v);
+                l.v = l.u ? l.v >> r.v
+                          : static_cast<uint64_t>(static_cast<int64_t>(l.v) >>
+                                                  r.v);
             u = l.u;
             break;
         case LEX_TOKEN_LESS:
-            l.v = u ? l.v < r.v : (int64_t)l.v < (int64_t)r.v;
+            l.v = u ? l.v < r.v
+                    : static_cast<int64_t>(l.v) < static_cast<int64_t>(r.v);
             u = false;
             break;
         case LEX_TOKEN_GREATER:
-            l.v = u ? l.v > r.v : (int64_t)l.v > (int64_t)r.v;
+            l.v = u ? l.v > r.v
+                    : static_cast<int64_t>(l.v) > static_cast<int64_t>(r.v);
             u = false;
             break;
         case LEX_TOKEN_LESS_EQUAL:
-            l.v = u ? l.v <= r.v : (int64_t)l.v <= (int64_t)r.v;
+            l.v = u ? l.v <= r.v
+                    : static_cast<int64_t>(l.v) <= static_cast<int64_t>(r.v);
             u = false;
             break;
         case LEX_TOKEN_GREATER_EQUAL:
-            l.v = u ? l.v >= r.v : (int64_t)l.v >= (int64_t)r.v;
+            l.v = u ? l.v >= r.v
+                    : static_cast<int64_t>(l.v) >= static_cast<int64_t>(r.v);
             u = false;
             break;
         case LEX_TOKEN_EQUAL_EQUAL:
@@ -503,7 +513,7 @@ VPRIV bool pp_if_evaluate(pp *p, const pp_context *fc, uint32_t b, uint32_t e)
         if (E.lookahead.flags &
             PP_TOKEN_FLAG_FROM_MACRO) /* (the note at the macro's body token) */
             d2.ms = pp_token_spell(&E.lookahead, tmp, &ml),
-            d2.mlen = (uint32_t)ml;
+            d2.mlen = static_cast<uint32_t>(ml);
 
         diag_report_extended(p, &d2,
                              "token is not a valid binary operator in a "
@@ -530,6 +540,6 @@ VPRIV bool pp_if_tokens_evaluate(pp *p, const ptok *t, uint32_t n, uint64_t *v)
     if (E.lookahead.kind != LEX_TOKEN_EOF)
         E.failed = true;
     pp_context_pop_to(p, d);
-    *v = (uint64_t)r.v;
+    *v = static_cast<uint64_t>(r.v);
     return !E.failed;
 }

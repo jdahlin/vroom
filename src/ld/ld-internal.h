@@ -1066,7 +1066,7 @@ static inline uint64_t ld_value_align_skew(uint64_t v, uint64_t a,
 
 static inline uint32_t ld_name_hash(const char *s, size_t n)
 {
-    return (uint32_t)vdigest_xxh3(s, n);
+    return static_cast<uint32_t>(vdigest_xxh3(s, n));
 }
 
 static inline uint64_t ld_key_load(_Atomic uint64_t *p)
@@ -1076,7 +1076,8 @@ static inline uint64_t ld_key_load(_Atomic uint64_t *p)
 
 static inline uint32_t ld_visibility_load(_Atomic uint8_t *p)
 {
-    uint32_t r = (uint8_t)~atomic_load_explicit(p, memory_order_relaxed);
+    uint32_t r =
+        static_cast<uint8_t>(~atomic_load_explicit(p, memory_order_relaxed));
     return r > 3 ? 3 : r;
 }
 
@@ -1087,7 +1088,7 @@ static inline const char *ld_global_name(struct ld_context *ctx, uint32_t g)
 
 static inline uint64_t ld_symbol_key(uint32_t obj, uint32_t idx)
 {
-    return (uint64_t)obj << 32 | idx;
+    return static_cast<uint64_t>(obj) << 32 | idx;
 }
 
 static inline void ld_relocation_target_final_find(struct ld_context *ctx,
@@ -1105,7 +1106,7 @@ static inline void ld_relocation_target_final_find(struct ld_context *ctx,
             t->is_global = true;
             t->is_absolute = s->is_absolute;
             t->symbol_address = s->final_address;
-            t->address = s->final_address + (uint64_t)addend;
+            t->address = s->final_address + static_cast<uint64_t>(addend);
             return;
         }
     } else {
@@ -1121,7 +1122,7 @@ static inline void ld_relocation_target_final_find(struct ld_context *ctx,
                 t->is_absolute = false;
                 t->symbol_address =
                     b + ((y->st_info & 15) == STT_SECTION ? 0 : y->st_value);
-                t->address = t->symbol_address + (uint64_t)addend;
+                t->address = t->symbol_address + static_cast<uint64_t>(addend);
                 return;
             }
         }
@@ -1144,10 +1145,11 @@ ld_script_word_consume(struct ld_context *ctx, const char *w)
 {
     ld_script_whitespace_skip(ctx);
     size_t n = strlen(w);
-    if ((size_t)(ctx->script.end - ctx->script.cursor) >= n &&
+    if (static_cast<size_t>(ctx->script.end - ctx->script.cursor) >= n &&
         !memcmp(ctx->script.cursor, w, n) &&
         (ctx->script.cursor + n == ctx->script.end ||
-         !(ld_script_character_classes[(unsigned char)ctx->script.cursor[n]] &
+         !(ld_script_character_classes[static_cast<unsigned char>(
+               ctx->script.cursor[n])] &
            LD_CHARACTER_WORD))) {
         ctx->script.cursor += n;
         return true;

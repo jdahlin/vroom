@@ -65,10 +65,10 @@ static const pp_macro *pp_expansion_find(pp *p, uint32_t loc, uint32_t *b,
         t = &e->lex_file->tok[i - 1];
     }
     if (t->kind != LEX_TOKEN_IDENTIFIER ||
-        !(m = pp_macro_table_get(p, t->id) & ~(uintptr_t)1))
+        !(m = pp_macro_table_get(p, t->id) & ~static_cast<uintptr_t>(1)))
         return nullptr;
     *b = e->location_base + t->off;
-    return (const pp_macro *)m;
+    return reinterpret_cast<const pp_macro *>(m);
 }
 
 /* loc is in the expansion of an object-like macro (-Wexpansion-to-defined) */
@@ -145,7 +145,8 @@ static void pp_expansion_note_scan(pp *p, diag_record *top, diag_record *after,
     if (loc) {
         diag_record *n = diag_record_begin(
             p, DIAG_LEVEL_NOTE, loc, "expanded from macro '%.*s'",
-            (int)vintern_ents[m->name].len, vintern_ents[m->name].s);
+            static_cast<int>(vintern_ents[m->name].len),
+            vintern_ents[m->name].s);
 
         if (len > 1 &&
             rng) /* (clang: the diagnostic's own ranges mapped into the macro; none, none) */
@@ -175,8 +176,8 @@ struct pp_macro_define_record {
 static int pp_macro_definition_compare(const void *a, const void *b)
 {
     const struct pp_macro_define_record
-        *x = (const struct pp_macro_define_record *)a,
-        *y = (const struct pp_macro_define_record *)b;
+        *x = static_cast<const struct pp_macro_define_record *>(a),
+        *y = static_cast<const struct pp_macro_define_record *>(b);
 
     return x->name != y->name ? (x->name < y->name ? -1 : 1)
            : x->loc < y->loc  ? -1
@@ -208,8 +209,8 @@ static void pp_macro_definition_index_update(pp *p)
                                  ? p->macro_definition_site_capacity * 2
                                  : 1024;
                 struct pp_macro_define_record *n =
-                    (struct pp_macro_define_record *)(varena_alloc(
-                        &p->permanent_region, c * sizeof(*n)));
+                    static_cast<struct pp_macro_define_record *>(
+                        varena_alloc(&p->permanent_region, c * sizeof(*n)));
 
                 if (p->macro_definition_site_count)
                     memcpy(n, p->macro_definition_sites,
@@ -308,9 +309,9 @@ static int pp_expansion_chain_build(pp *p, const pp_macro *m, const char *ms,
 
         if (t->kind != LEX_TOKEN_IDENTIFIER ||
             (m->parameter_indices && m->parameter_indices[i]) ||
-            !(v = pp_macro_table_get(p, t->id) & ~(uintptr_t)1))
+            !(v = pp_macro_table_get(p, t->id) & ~static_cast<uintptr_t>(1)))
             continue;
-        x = (const pp_macro *)v;
+        x = reinterpret_cast<const pp_macro *>(v);
         if (x == m || x->kind == PP_MACRO_BUILTIN ||
             (x->kind == PP_MACRO_FUNCTION_LIKE &&
              (i + 1 >= m->body_count ||
@@ -539,8 +540,9 @@ static bool pp_expansion_help_build(pp *p, diag_record *k,
     if (out.n >= XS || !out.n)
         return false;
     diag_record_help_set(p, k, "the expansion of '%.*s' here: `%.*s`",
-                         (int)vintern_ents[fr[n - 1].m->name].len,
-                         vintern_ents[fr[n - 1].m->name].s, (int)out.n, out.s);
+                         static_cast<int>(vintern_ents[fr[n - 1].m->name].len),
+                         vintern_ents[fr[n - 1].m->name].s,
+                         static_cast<int>(out.n), out.s);
     return true;
 }
 
@@ -576,7 +578,7 @@ static void pp_expansion_note_add(pp *p, diag_record *top, diag_record *after,
         }
         k = diag_record_begin(p, DIAG_LEVEL_NOTE, fr[i].loc,
                               "expanded from macro '%.*s'",
-                              (int)vintern_ents[fr[i].m->name].len,
+                              static_cast<int>(vintern_ents[fr[i].m->name].len),
                               vintern_ents[fr[i].m->name].s);
         if (rng) /* (clang: the diagnostic's own ranges mapped into the macro) */
             diag_record_label_add(p, k, fr[i].loc, fr[i].loc + fr[i].len,
@@ -602,20 +604,21 @@ VPRIV bool pp_fixit_is_in_macro(const pp *p, uint32_t b, uint32_t e)
         e - f->location_base > f->lex_file->size)
         return false;
     s = f->lex_file->src, n = f->lex_file->size, at = b - f->location_base;
-    for (i = at; i > 0 && (isalnum((unsigned char)s[i - 1]) ||
+    for (i = at; i > 0 && (isalnum(static_cast<unsigned char>(s[i - 1])) ||
                            s[i - 1] == '_' || s[i - 1] == '$');
          i--)
         ;
-    for (j = at;
-         j < n && (isalnum((unsigned char)s[j]) || s[j] == '_' || s[j] == '$');
+    for (j = at; j < n && (isalnum(static_cast<unsigned char>(s[j])) ||
+                           s[j] == '_' || s[j] == '$');
          j++)
         ;
-    if (j <= i || isdigit((unsigned char)s[i]) || e - f->location_base > j)
+    if (j <= i || isdigit(static_cast<unsigned char>(s[i])) ||
+        e - f->location_base > j)
         return false;
     {
         uint32_t id = vintern_find(s + i, j - i, vintern_hash(s + i, j - i));
 
-        return id && (pp_macro_table_get(p, id) & ~(uintptr_t)1);
+        return id && (pp_macro_table_get(p, id) & ~static_cast<uintptr_t>(1));
     }
 }
 
@@ -629,7 +632,7 @@ int pp_macro_name_is_defined(const pp *p, const char *name)
     size_t n = strlen(name);
     uint32_t id = vintern_find(name, n, vintern_hash(name, n));
 
-    return id && (pp_macro_table_get(p, id) & ~(uintptr_t)1);
+    return id && (pp_macro_table_get(p, id) & ~static_cast<uintptr_t>(1));
 }
 
 VPRIV void pp_expansion_notes_adjust(pp *p, diag_record *top, diag_record *d)
@@ -656,7 +659,7 @@ VPRIV void pp_expansion_notes_adjust(pp *p, diag_record *top, diag_record *d)
             d->span[i].b = b, d->span[i].e = ee;
         any = true;
     }
-    if (!any && (isalnum((unsigned char)d->ms[0]) ||
+    if (!any && (isalnum(static_cast<unsigned char>(d->ms[0])) ||
                  d->ms[0] == '_')) /* (clang: a name has a range, '{' not) */
         diag_record_label_add(p, d, b, ee, nullptr);
     pp_expansion_note_add(p, top, d, xm, b, d->ms, d->mlen, os, nos, had);

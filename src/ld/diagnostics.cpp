@@ -24,8 +24,9 @@ ld_diagnostic_print(struct ld_diagnostics *d, const char *kind, const char *fmt,
 
     va_copy(aq, ap);
     n = vsnprintf(small, sizeof small, fmt, ap);
-    if (n >= (int)sizeof small && (m = (char *)(malloc((size_t)n + 1))))
-        vsnprintf(m, (size_t)n + 1, fmt, aq);
+    if (n >= static_cast<int>(sizeof small) &&
+        (m = static_cast<char *>(malloc(static_cast<size_t>(n) + 1))))
+        vsnprintf(m, static_cast<size_t>(n) + 1, fmt, aq);
     va_end(aq);
     if (!m)
         m = small;

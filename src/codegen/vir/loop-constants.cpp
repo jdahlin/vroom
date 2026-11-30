@@ -81,10 +81,13 @@ VPRIV void virbuild_loop_constants_pin(virbuild_vectorize_state *S,
                     continue;
                 if (c.op ==
                     VIR_OP_ICONST) { /* (a compare's bound: add and sub take 12 bits, or 12 shifted by 12) */
-                    uint64_t u = c.type == VIR_TYPE_I32
-                                     ? (uint64_t)(int64_t)(int32_t)c.b
-                                     : (uint64_t)c.b | (uint64_t)c.c << 32;
-                    uint64_t a = (int64_t)u < 0 ? 0 - u : u;
+                    uint64_t u =
+                        c.type == VIR_TYPE_I32
+                            ? static_cast<uint64_t>(static_cast<int64_t>(
+                                  static_cast<int32_t>(c.b)))
+                            : static_cast<uint64_t>(c.b) |
+                                  static_cast<uint64_t>(c.c) << 32;
+                    uint64_t a = static_cast<int64_t>(u) < 0 ? 0 - u : u;
 
                     if (in.op != VIR_OP_ICMP || c.type == VIR_TYPE_PTR ||
                         !(a & ~0xfffull) || !(a & ~0xfff000ull))
@@ -111,15 +114,17 @@ VPRIV void virbuild_loop_constants_pin(virbuild_vectorize_state *S,
                     else if (c.type == VIR_TYPE_F32)
                         x = virbuild_block_insn_append(
                             e, pre, VIR_OP_BITCAST, VIR_TYPE_F32, 0,
-                            virbuild_constant_integer(e, VIR_TYPE_I32,
-                                                      (int32_t)c.b),
+                            virbuild_constant_integer(
+                                e, VIR_TYPE_I32, static_cast<int32_t>(c.b)),
                             0, 0);
                     else
                         x = virbuild_block_insn_append(
                             e, pre, VIR_OP_BITCAST, VIR_TYPE_F64, 0,
                             virbuild_constant_integer(
                                 e, VIR_TYPE_I64,
-                                (int64_t)((uint64_t)c.b | (uint64_t)c.c << 32)),
+                                static_cast<int64_t>(
+                                    static_cast<uint64_t>(c.b) |
+                                    static_cast<uint64_t>(c.c) << 32)),
                             0, 0);
                     from[n] = v, to[n++] = x;
                 }

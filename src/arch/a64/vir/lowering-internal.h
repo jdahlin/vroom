@@ -117,28 +117,31 @@ static inline bool a64_vir_value_is_constant(const vir_function *f, uint32_t v)
 
 static inline int64_t a64_vir_constant_bits(const vir_insn *k)
 {
-    return (int64_t)((uint64_t)k->c << 32 | k->b);
+    return static_cast<int64_t>(static_cast<uint64_t>(k->c) << 32 | k->b);
 }
 
 /* an integer constant's value as the operation's width sees it */
 static inline int64_t a64_vir_constant_integer(const vir_insn *k)
 {
-    return k->type == VIR_TYPE_I32 ? (int64_t)(int32_t)k->b
-                                   : a64_vir_constant_bits(k);
+    return k->type == VIR_TYPE_I32
+               ? static_cast<int64_t>(static_cast<int32_t>(k->b))
+               : a64_vir_constant_bits(k);
 }
 
 /* ... as the bits of a logical immediate (i32: the low 32) */
 static inline uint64_t a64_vir_constant_logical_immediate(const vir_insn *k)
 {
-    return k->type == VIR_TYPE_I32 ? (uint64_t)k->b
-                                   : (uint64_t)a64_vir_constant_bits(k);
+    return k->type == VIR_TYPE_I32
+               ? static_cast<uint64_t>(k->b)
+               : static_cast<uint64_t>(a64_vir_constant_bits(k));
 }
 
 static inline int a64_vir_constant_log2(
     const vir_insn *k) /* log2 of a positive power of two, else -1 */
 {
-    uint64_t v = k->type == VIR_TYPE_I32 ? (uint64_t)k->b
-                                         : (uint64_t)a64_vir_constant_bits(k);
+    uint64_t v = k->type == VIR_TYPE_I32
+                     ? static_cast<uint64_t>(k->b)
+                     : static_cast<uint64_t>(a64_vir_constant_bits(k));
 
     return v && !(v & (v - 1)) ? __builtin_ctzll(v) : -1;
 }
@@ -150,8 +153,8 @@ static inline bool a64_vir_constant_is_multiplier(const vir_insn *k)
     int w = k->type == VIR_TYPE_I32 ? 32 : 64;
     uint64_t m = w == 64 ? ~0ull : 0xffffffffull,
              c = (k->type == VIR_TYPE_I32
-                      ? (uint64_t)k->b
-                      : (uint64_t)a64_vir_constant_bits(k)) &
+                      ? static_cast<uint64_t>(k->b)
+                      : static_cast<uint64_t>(a64_vir_constant_bits(k))) &
                  m;
     int sh;
 

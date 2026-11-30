@@ -145,8 +145,9 @@ VPRIV int x64_i_avx(as_context *a, char *mn, XOp *o, int nops)
             {
                 XOp *rm = &o[vx[i].imm],
                     *src1 = vx[i].form == 0 ? &o[vx[i].imm + 1] : nullptr;
-                uint8_t ops[3] = {0x0f, (uint8_t)(vx[i].map == 2 ? 0x38 : 0x3a),
-                                  vx[i].op};
+                uint8_t ops[3] = {
+                    0x0f, static_cast<uint8_t>(vx[i].map == 2 ? 0x38 : 0x3a),
+                    vx[i].op};
                 uint8_t ops1[2] = {0x0f, vx[i].op};
                 int64_t c = 0;
                 XForm f = F(.w = vx[i].w == 1, .opsz16 = vx[i].pp == 1,
@@ -205,9 +206,10 @@ VPRIV int x64_i_avx(as_context *a, char *mn, XOp *o, int nops)
             int pp = dq ? (al ? 1 : 2) : mn[6] == 'd' ? 1 : 0;
             bool store = o[1].kind != XK_REG;
             XOp *r = store ? &o[0] : &o[1], *m = store ? &o[1] : &o[0];
-            uint8_t ops[2] = {0x0f, (uint8_t)(dq   ? (store ? 0x7f : 0x6f)
-                                              : al ? (store ? 0x29 : 0x28)
-                                                   : (store ? 0x11 : 0x10))};
+            uint8_t ops[2] = {
+                0x0f, static_cast<uint8_t>(dq   ? (store ? 0x7f : 0x6f)
+                                           : al ? (store ? 0x29 : 0x28)
+                                                : (store ? 0x11 : 0x10))};
 
             if (r->kind != XK_REG || r->cls != XR_XMM)
                 return as_error_report(a, "invalid operand for instruction");
@@ -215,7 +217,7 @@ VPRIV int x64_i_avx(as_context *a, char *mn, XOp *o, int nops)
                 m->kind = XK_MEM;
             /* MC: a register move whose source needs VEX.B takes the store form (2-byte VEX) */
             if (!store && m->kind == XK_REG && (m->reg & 8) && !(r->reg & 8)) {
-                ops[1] = (uint8_t)(dq ? 0x7f : al ? 0x29 : 0x11);
+                ops[1] = static_cast<uint8_t>(dq ? 0x7f : al ? 0x29 : 0x11);
                 return x64_emit_form(a, F(.opsz16 = pp == 1,
                                           .rep = pp == 2 ? 0xf3 : 0, .op = ops,
                                           .nop = 2, .reg = m->reg, .rm = r,
@@ -230,7 +232,7 @@ VPRIV int x64_i_avx(as_context *a, char *mn, XOp *o, int nops)
             bool q = mn[4] == 'q';
             bool tox = o[1].kind == XK_REG && o[1].cls == XR_XMM;
             XOp *x = tox ? &o[1] : &o[0], *g = tox ? &o[0] : &o[1];
-            uint8_t ops[2] = {0x0f, (uint8_t)(tox ? 0x6e : 0x7e)};
+            uint8_t ops[2] = {0x0f, static_cast<uint8_t>(tox ? 0x6e : 0x7e)};
 
             if (g->kind == XK_EXPR)
                 g->kind = XK_MEM;
@@ -258,7 +260,7 @@ VPRIV int x64_i_avx(as_context *a, char *mn, XOp *o, int nops)
         if (nops == 3 && o[0].kind == XK_IMM &&
             (!strcmp(mn, "vextracti128") || !strcmp(mn, "vextractf128"))) {
             uint8_t ops[3] = {0x0f, 0x3a,
-                              (uint8_t)(mn[8] == 'i' ? 0x39 : 0x19)};
+                              static_cast<uint8_t>(mn[8] == 'i' ? 0x39 : 0x19)};
             int64_t c = 0;
             XForm f = F(.opsz16 = 1, .op = ops, .nop = 3, .reg = o[1].reg,
                         .rm = &o[2], .isz = 1, .vex = 1, .vl = 1);
@@ -275,9 +277,10 @@ VPRIV int x64_i_avx(as_context *a, char *mn, XOp *o, int nops)
             !mn[7] && mn[6] != 'w') {
             bool ins = mn[2] == 'i';
             char k = mn[6];
-            uint8_t ops[3] = {0x0f, 0x3a,
-                              (uint8_t)(ins ? (k == 'b' ? 0x20 : 0x22)
-                                            : (k == 'b' ? 0x14 : 0x16))};
+            uint8_t ops[3] = {
+                0x0f, 0x3a,
+                static_cast<uint8_t>(ins ? (k == 'b' ? 0x20 : 0x22)
+                                         : (k == 'b' ? 0x14 : 0x16))};
             int64_t c = 0;
             XForm f = F(.w = k == 'q', .opsz16 = 1, .op = ops, .nop = 3,
                         .isz = 1, .vex = 1);
@@ -303,7 +306,7 @@ VPRIV int x64_i_avx(as_context *a, char *mn, XOp *o, int nops)
 
             if (o[1].kind == XK_EXPR)
                 o[1].kind = XK_MEM;
-            f.imm = (int64_t)(o[0].reg << 4);
+            f.imm = static_cast<int64_t>(o[0].reg << 4);
             return x64_emit(a, &f);
         }
     }

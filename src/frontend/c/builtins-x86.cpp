@@ -142,7 +142,7 @@ CC_PRIVATE uint32_t cc_x86_generic_build(cc *c, const char *name,
     ast_qualified_type element = t;
     unsigned width = 0;
     if (cc_type_is_vector(c, t)) {
-        width = (unsigned)cc_type_size(c, t);
+        width = static_cast<unsigned>(cc_type_size(c, t));
         element = AST_TYPE(c, t)->base;
     }
     char kind = 'f';
@@ -150,7 +150,7 @@ CC_PRIVATE uint32_t cc_x86_generic_build(cc *c, const char *name,
         kind = 'i';
     char shaped[80];
     snprintf(shaped, sizeof shaped, "%s/%u%c%u/%u", name, width, kind,
-             (unsigned)cc_type_size(c, element), n);
+             static_cast<unsigned>(cc_type_size(c, element)), n);
 
     const cc_builtin *found = cc_builtin_stencil_named(shaped);
     if (!found) {
@@ -229,11 +229,12 @@ CC_PRIVATE uint32_t cc_builtin_x86_simd_build(cc *c, const cc_builtin *b,
         cc_id_list_append(c, &lanes, args->v[0]);
         cc_id_list_append(c, &lanes, args->v[1]);
         for (unsigned i = 0; i < 4; i++)
-            cc_id_list_append(
-                c, &lanes,
-                cc_node_integer_new(
-                    c, ((unsigned)imm >> (2 * i) & 3) + (i >= 2 ? 4 : 0),
-                    cc_type_basic(AST_TYPE_INT), loc));
+            cc_id_list_append(c, &lanes,
+                              cc_node_integer_new(
+                                  c,
+                                  (static_cast<unsigned>(imm) >> (2 * i) & 3) +
+                                      (i >= 2 ? 4 : 0),
+                                  cc_type_basic(AST_TYPE_INT), loc));
         return cc_builtin_node_new(c, CC_BUILTIN_SHUFFLEVECTOR, rt, loc,
                                    &lanes);
     }

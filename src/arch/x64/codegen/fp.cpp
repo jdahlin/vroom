@@ -39,7 +39,7 @@ VPRIV void x64_x87(codegen_context *e, int xf, const codegen_lvalue *l, int sz)
         int address = x64_treg(e);
         x64_record_emit_memory(e, X64_OP_LEA, 8, address, l, false);
         codegen_lvalue at = {.kind = CODEGEN_LVALUE_REGISTER,
-                             .register_number = (uint8_t)address};
+                             .register_number = static_cast<uint8_t>(address)};
         x64_x87(e, xf, &at, sz);
         e->x64_context->temporaries_in_use = live;
         return;
@@ -48,11 +48,11 @@ VPRIV void x64_x87(codegen_context *e, int xf, const codegen_lvalue *l, int sz)
     int base = l ? x64_memory_base_register(e, l, &ref) : 0;
     record *i = x64_record_emit(e, X64_OP_X87);
 
-    i->condition = (uint8_t)xf;
-    i->size = (uint8_t)sz;
+    i->condition = static_cast<uint8_t>(xf);
+    i->size = static_cast<uint8_t>(sz);
     if (l) {
-        i->offset = (int32_t)l->offset;
-        i->registers[1] = (uint8_t)base;
+        i->offset = static_cast<int32_t>(l->offset);
+        i->registers[1] = static_cast<uint8_t>(base);
         i->reference = ref;
     }
 }
@@ -89,7 +89,7 @@ static void x64_jcc(codegen_context *e, int cc, uint32_t l)
 {
     record *i = x64_record_emit(e, X64_OP_JCC);
 
-    i->condition = (uint8_t)cc;
+    i->condition = static_cast<uint8_t>(cc);
     i->label = l;
 }
 
@@ -130,7 +130,7 @@ VPRIV codegen_value x64_fconst(codegen_context *e, uint64_t bits, int size)
     x64_nofp(e);
     int r = x64_ftreg(e);
 
-    x64_record_emit_move_immediate(e, R11, (int64_t)bits);
+    x64_record_emit_move_immediate(e, R11, static_cast<int64_t>(bits));
     x64_record_emit_three_registers(e, X64_OP_MOV, size <= 4 ? 4 : 8, r, R11,
                                     X64_REGISTER_NONE);
     return x64_vr(r);
@@ -233,7 +233,7 @@ VPRIV codegen_value x64_fneg(codegen_context *e, ast_qualified_type t,
         e, R11,
         (KIND(c, t) == AST_TYPE_FLOAT16 || KIND(c, t) == AST_TYPE_BFLOAT16)
             ? 0x8000
-        : x64_fsz(c, t) == 4 ? (int64_t)0x80000000
+        : x64_fsz(c, t) == 4 ? static_cast<int64_t>(0x80000000)
                              : INT64_MIN);
     x64_record_emit_three_registers(e, X64_OP_MOV, x64_fsz(c, t), XMM15, R11,
                                     X64_REGISTER_NONE);
@@ -297,7 +297,7 @@ VPRIV codegen_value x64_fcmp(codegen_context *e, int op, ast_qualified_type t,
     else
         x64_record_emit_three_registers(e, X64_OP_SETCC, 4, rd,
                                         X64_REGISTER_NONE, X64_REGISTER_NONE)
-            ->condition = (uint8_t)cc;
+            ->condition = static_cast<uint8_t>(cc);
     return x64_vr(rd);
 }
 
@@ -510,7 +510,7 @@ static codegen_value x64_qcmp(codegen_context *e, int op, codegen_value a,
                                     r.register_number, X64_REGISTER_NONE);
     x64_record_emit_three_registers(e, X64_OP_SETCC, 4, r.register_number,
                                     X64_REGISTER_NONE, X64_REGISTER_NONE)
-        ->condition = (uint8_t)cc;
+        ->condition = static_cast<uint8_t>(cc);
     return r;
 }
 
@@ -612,7 +612,7 @@ static codegen_value x64_i2f(codegen_context *e, int r, int size, bool sgn,
             x64_ext(e, r, 4, false); /* (zero-extended: converted as 64 bits) */
         x64_record_emit_three_registers(e, X64_OP_CVTI2F, fs, x, r,
                                         X64_REGISTER_NONE)
-            ->shift = (uint8_t)(sgn && size <= 4 ? 4 : 8);
+            ->shift = static_cast<uint8_t>(sgn && size <= 4 ? 4 : 8);
     } else {
         /* unsigned 64 bits: halved (keeping the low bit) and doubled when the top bit is set */
         uint32_t lbig = walk_label_new(e), ldone = walk_label_new(e);
@@ -652,7 +652,7 @@ static codegen_value x64_f2i(codegen_context *e, int x, int fs, int ts,
     if (sgn || ts < 8) {
         x64_record_emit_three_registers(
             e, X64_OP_CVTF2I, ts > 4 || !sgn ? 8 : 4, r, x, X64_REGISTER_NONE)
-            ->shift = (uint8_t)fs;
+            ->shift = static_cast<uint8_t>(fs);
     } else {
         /* unsigned 64 bits: values from 2^63 up are converted less 2^63, the top bit set after */
         uint32_t lbig = walk_label_new(e), ldone = walk_label_new(e);
@@ -666,13 +666,13 @@ static codegen_value x64_f2i(codegen_context *e, int x, int fs, int ts,
         x64_jcc(e, X64_CONDITION_AE, lbig);
         x64_record_emit_three_registers(e, X64_OP_CVTF2I, 8, r, x,
                                         X64_REGISTER_NONE)
-            ->shift = (uint8_t)fs;
+            ->shift = static_cast<uint8_t>(fs);
         x64_jump(e, ldone);
         x64_label(e, lbig);
         x64_record_emit_three_registers(e, X64_OP_FSUB, fs, x, x, XMM15);
         x64_record_emit_three_registers(e, X64_OP_CVTF2I, 8, r, x,
                                         X64_REGISTER_NONE)
-            ->shift = (uint8_t)fs;
+            ->shift = static_cast<uint8_t>(fs);
         x64_record_emit_move_immediate(e, R11, INT64_MIN);
         x64_record_emit_three_registers(e, X64_OP_XOR, 8, r, r, R11);
         x64_label(e, ldone);
@@ -824,9 +824,11 @@ VPRIV codegen_value x64_cvt(codegen_context *e, codegen_value v,
 
         if (v.kind == CODEGEN_VALUE_CONSTANT && !tl) {
             /* folded as C converts (round to nearest) */
-            double d =
-                sg ? (double)v.integer : (double)(u128)(uint64_t)v.integer;
-            float f = sg ? (float)v.integer : (float)(uint64_t)v.integer;
+            double d = sg ? static_cast<double>(v.integer)
+                          : static_cast<double>(static_cast<u128>(
+                                static_cast<uint64_t>(v.integer)));
+            float f = sg ? static_cast<float>(v.integer)
+                         : static_cast<float>(static_cast<uint64_t>(v.integer));
             uint64_t bits = 0;
 
             if (ts == 4)

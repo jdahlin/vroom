@@ -195,7 +195,7 @@ CC_PRIVATE uint32_t cc_declaration_bind(cc *c,
         /* ms_abi / sysv_abi: on the function type (through pointers), the target's own as 0 */
         int conv = at.fnabi == (CC_WIN64(c) ? CC_FNABI_MS : CC_FNABI_SYSV)
                        ? CC_FNABI_DEFAULT
-                       : (int)at.fnabi;
+                       : static_cast<int>(at.fnabi);
         ast_qualified_type ft = ty_fnabi(c, t, conv);
 
         if (ft)
@@ -216,7 +216,8 @@ CC_PRIVATE uint32_t cc_declaration_bind(cc *c,
         /* clang: n elements, the size rounded up to a power of 2 (float3: 16) */
         uint64_t sz = AST_TYPE_KIND(c, t) == AST_TYPE_BOOL
                           ? (at.extvec + 7) / 8
-                          : (uint64_t)at.extvec * cc_type_size(c, t),
+                          : static_cast<uint64_t>(at.extvec) *
+                                cc_type_size(c, t),
                  p = 1;
 
         while (p < sz)
@@ -224,11 +225,11 @@ CC_PRIVATE uint32_t cc_declaration_bind(cc *c,
         {
             ctype v = *AST_TYPE(c, cc_type_vector(c, t, (uint32_t)p));
 
-            v.ext = (uint16_t)at.extvec;
+            v.ext = static_cast<uint16_t>(at.extvec);
             if (AST_TYPE_KIND(c, t) == AST_TYPE_BOOL) {
                 v.n = at.extvec;
                 if (CC_X86_64(c))
-                    v.align = (uint32_t)p;
+                    v.align = static_cast<uint32_t>(p);
             }
             t = AST_QUALIFIED_TYPE(
                 cc_type_intern(c, &v),
@@ -323,7 +324,7 @@ CC_PRIVATE uint32_t cc_declaration_bind(cc *c,
 
             s = cc_symbol_new(c, kind, d->name, t, d->loc);
             y = &c->syms[s];
-            y->sc = (uint8_t)ds->sc;
+            y->sc = static_cast<uint8_t>(ds->sc);
             y->depth = c->syms[head].depth;
             y->flags |= AST_SYMBOL_FLAG_GLOBAL;
             if (ds->inline_)
@@ -432,8 +433,8 @@ CC_PRIVATE uint32_t cc_declaration_bind(cc *c,
         sym *y = &c->syms[s];
 
         y->tdef = cc_typedef_sugar_declared(c, ds->tdef, ds->ty, t);
-        y->sc = (uint8_t)(ds->sc == AST_STORAGE_TYPEDEF ? AST_STORAGE_NONE
-                                                        : ds->sc);
+        y->sc = static_cast<uint8_t>(
+            ds->sc == AST_STORAGE_TYPEDEF ? AST_STORAGE_NONE : ds->sc);
         if (file || ds->sc == AST_STORAGE_EXTERN || kind == AST_SYMBOL_FUNCTION)
             y->flags |= AST_SYMBOL_FLAG_GLOBAL;
         if (ds->inline_)
@@ -552,9 +553,9 @@ static void cc_declaration_semicolon_expect(cc *c, bool file)
 CC_PRIVATE void cc_psabi_site_note(cc *c, int kind, uint32_t key, uint32_t loc)
 {
     struct cc_psabi_site *r =
-        (struct cc_psabi_site *)cc_heap_allocate(c, sizeof *r);
+        static_cast<struct cc_psabi_site *>(cc_heap_allocate(c, sizeof *r));
 
-    r->kind = (uint32_t)kind, r->key = key, r->loc = loc;
+    r->kind = static_cast<uint32_t>(kind), r->key = key, r->loc = loc;
     r->next = c->psabi_sites;
     c->psabi_sites = r;
 }
@@ -603,13 +604,14 @@ CC_PRIVATE void cc_declaration_parse(cc *c, cc_id_list *out, bool file)
             if (!c->o->implicit_int) {
                 uint32_t i = 0;
 
-                while (cc_token_peek(c, (int)i)->kind ==
+                while (cc_token_peek(c, static_cast<int>(i))->kind ==
                        LEX_TOKEN_STAR) /* clang: at the name in "*p = 1;" */
                     i++;
                 cc_report_error(
                     c,
-                    cc_token_peek(c, (int)i)->kind == LEX_TOKEN_IDENTIFIER
-                        ? cc_token_peek(c, (int)i)->loc
+                    cc_token_peek(c, static_cast<int>(i))->kind ==
+                            LEX_TOKEN_IDENTIFIER
+                        ? cc_token_peek(c, static_cast<int>(i))->loc
                         : ds.loc,
                     "type specifier missing, defaults to 'int'; ISO C99 and "
                     "later do not support implicit int [-Wimplicit-int]");
@@ -949,7 +951,8 @@ CC_PRIVATE void cc_declaration_parse(cc *c, cc_id_list *out, bool file)
                 bool ok = true;
 
                 if (st && !ds.constexpr_ && v &&
-                    (uint32_t)c->errors - c->nconv == (uint32_t)nerr - nconv0) {
+                    static_cast<uint32_t>(c->errors) - c->nconv ==
+                        static_cast<uint32_t>(nerr) - nconv0) {
                     c->sie = c->errors != nerr;
                     ok = cc_initializer_static_is_ok(c, y->ty, v, &bad);
                     c->sie = false;

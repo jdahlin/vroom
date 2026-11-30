@@ -33,8 +33,9 @@ static void cc_layout_bitfield_place(cc *c, cc_record_layout *l, field *f,
     bool packed = l->packed || fpacked;
     uint64_t fsize = f->width;
     uint64_t unit = cc_type_size(c, f->ty) * 8;
-    uint64_t falign = (uint64_t)cc_type_alignment(c, f->ty) * 8;
-    uint64_t off, ufalign, explicit_align = (uint64_t)fattr_align * 8;
+    uint64_t falign = static_cast<uint64_t>(cc_type_alignment(c, f->ty)) * 8;
+    uint64_t off, ufalign,
+        explicit_align = static_cast<uint64_t>(fattr_align) * 8;
     uint64_t ufoff;
     uint64_t mfa = l->max_field_align;
 
@@ -88,7 +89,7 @@ static void cc_layout_bitfield_place(cc *c, cc_record_layout *l, field *f,
             ufoff = cc_layout_align_to(ufoff, explicit_align);
     }
     f->off = off;
-    f->align = (uint32_t)((falign + 7) / 8);
+    f->align = static_cast<uint32_t>((falign + 7) / 8);
     if (l->is_union) {
         uint64_t rs =
             l->ms_struct ? (fsize ? unit : 8) : cc_layout_align_to(fsize, 8);
@@ -129,7 +130,7 @@ static void cc_layout_field_place(cc *c, cc_record_layout *l, field *f,
     off = l->is_union ? 0 : l->data_size;
     l->unfilled = 0;
     l->last_unit = 0;
-    falign = (uint64_t)cc_type_alignment(c, f->ty) * 8;
+    falign = static_cast<uint64_t>(cc_type_alignment(c, f->ty)) * 8;
     if (l->ms_struct) {
         /* ms_struct (MinGW's default): a builtin scalar type, arrays and typedefs resolved, is
 		   aligned to its size when that is a power of 2, whatever a typedef says (clang: not an
@@ -156,7 +157,7 @@ static void cc_layout_field_place(cc *c, cc_record_layout *l, field *f,
     packed = l->packed || fpacked;
     ualign = falign;
     if (fattr_align) {
-        uint64_t m = (uint64_t)fattr_align * 8;
+        uint64_t m = static_cast<uint64_t>(fattr_align) * 8;
 
         palign = palign > m ? palign : m;
         ualign = ualign > m ? ualign : m;
@@ -168,7 +169,7 @@ static void cc_layout_field_place(cc *c, cc_record_layout *l, field *f,
     falign = packed ? palign : ualign;
     off = cc_layout_align_to(off, falign);
     f->off = off;
-    f->align = (uint32_t)((falign + 7) / 8);
+    f->align = static_cast<uint32_t>((falign + 7) / 8);
     if (l->is_union) {
         if (fsize > l->data_size)
             l->data_size = fsize;
@@ -197,18 +198,18 @@ CC_PRIVATE void cc_layout_record(cc *c, tag *r, const uint32_t *fa,
                           .unpacked_align = 8};
 
     if (c->npack && c->pack[c->npack - 1])
-        l.max_field_align = (uint64_t)c->pack[c->npack - 1] * 8;
+        l.max_field_align = static_cast<uint64_t>(c->pack[c->npack - 1]) * 8;
     for (uint32_t i = 0; i < r->nfield; i++)
         cc_layout_field_place(c, &l, &r->f[i], fa ? fa[i] : 0, fp ? fp[i] : 0);
-    r->ualign = (uint32_t)(l.align / 8);
+    r->ualign = static_cast<uint32_t>(l.align / 8);
     if (r->maxalign)
-        cc_layout_update(&l, (uint64_t)r->maxalign * 8,
-                         (uint64_t)r->maxalign * 8);
+        cc_layout_update(&l, static_cast<uint64_t>(r->maxalign) * 8,
+                         static_cast<uint64_t>(r->maxalign) * 8);
     if (l.padded_field_size > l.size)
         l.size = l.padded_field_size;
     l.size = cc_layout_align_to(l.size, l.align);
     r->size = l.size / 8;
-    r->align = (uint32_t)(l.align / 8);
+    r->align = static_cast<uint32_t>(l.align / 8);
     c->ty[r->ty].size = r->size;
     c->ty[r->ty].align = r->align;
 }

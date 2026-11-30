@@ -24,13 +24,14 @@ VPRIV void ld_gap_fills_write(struct ld_context *ctx)
         if (!os->live || (!os->fill && !trap) || os->type == SHT_NOBITS)
             continue;
         uint32_t v = trap ? 0xccccccccu
-                          : (uint32_t)ld_expression_value_resolve(
-                                ctx, ld_expression_eval(ctx, os->fill));
+                          : static_cast<uint32_t>(ld_expression_value_resolve(
+                                ctx, ld_expression_eval(ctx, os->fill)));
         if (!v)
             continue;
-        uint8_t f[4] = {(uint8_t)(v >> 24), (uint8_t)(v >> 16),
-                        (uint8_t)(v >> 8),
-                        (uint8_t)(v)}; /* big-endian (lld readFill) */
+        uint8_t f[4] = {
+            static_cast<uint8_t>(v >> 24), static_cast<uint8_t>(v >> 16),
+            static_cast<uint8_t>(v >> 8),
+            static_cast<uint8_t>(v)}; /* big-endian (lld readFill) */
         uint8_t *b = ctx->output.image + os->offset;
         uint64_t at = 0;
         for (const auto &command : os->commands) {

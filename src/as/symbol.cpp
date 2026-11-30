@@ -15,7 +15,7 @@
 
 VPRIV uint32_t as_symbol_intern(as_context *a, const char *s, size_t n)
 {
-    uint32_t y = elf_sym(a->object, s, (uint32_t)n);
+    uint32_t y = elf_sym(a->object, s, static_cast<uint32_t>(n));
     ElfSym *p = elf_symp(a->object, y);
     if (!p->flags && n >= 2 && s[0] == '.' && s[1] == 'L')
         p->flags |= ESYM_TEMP;
@@ -41,8 +41,8 @@ VPRIV as_numeric_label *as_numeric_label_find(as_context *a, uint32_t num)
 {
     if (a->numeric_label_count * 2 >= a->numeric_label_mask) {
         uint32_t nm = a->numeric_label_mask * 2 + 1;
-        as_numeric_label *t = (as_numeric_label *)(as_region_alloc(
-            &a->definitions, sizeof *t * (nm + 1)));
+        as_numeric_label *t = static_cast<as_numeric_label *>(
+            as_region_alloc(&a->definitions, sizeof *t * (nm + 1)));
         memset(t, 0, sizeof *t * (nm + 1));
         for (uint32_t i = 0; i <= a->numeric_label_mask; i++) {
             if (!a->numeric_labels[i].current && !a->numeric_labels[i].forward)
@@ -70,8 +70,8 @@ VPRIV as_variable *as_variable_slot_find(as_context *a, uint32_t y, int create)
 {
     if (create && a->variable_count * 2 >= a->variable_mask) {
         uint32_t nm = a->variable_mask * 2 + 1;
-        as_variable *t = (as_variable *)(as_region_alloc(&a->definitions,
-                                                         sizeof *t * (nm + 1)));
+        as_variable *t = static_cast<as_variable *>(
+            as_region_alloc(&a->definitions, sizeof *t * (nm + 1)));
         memset(t, 0, sizeof *t * (nm + 1));
         for (uint32_t i = 0; i <= a->variable_mask; i++) {
             if (!a->variables[i].symbol)
@@ -157,9 +157,9 @@ VPRIV int as_directive_type(as_context *a, const char *p, const char *e)
     if (p < e && (*p == '%' || *p == '@'))
         p++;
     const char *s = p;
-    while (p < e && as_char_is_identifier((unsigned char)*p))
+    while (p < e && as_char_is_identifier(static_cast<unsigned char>(*p)))
         p++;
-    as_text t = {s, (uint32_t)(p - s)};
+    as_text t = {s, static_cast<uint32_t>(p - s)};
     int ty;
     if (as_text_equals(t, "function") || as_text_equals(t, "STT_FUNC"))
         ty = STT_FUNC;
@@ -200,7 +200,7 @@ VPRIV int as_directive_size(as_context *a, const char *p, const char *e)
         return -1;
     as_value_fold(a, &v);
     if (as_value_is_absolute(a, &v)) {
-        elf_symp(a->object, y)->size = (uint64_t)v.c;
+        elf_symp(a->object, y)->size = static_cast<uint64_t>(v.c);
         elf_symp(a->object, y)->flags &= ~ESYM_SIZE_EXPR;
     } else
         elf_size_expr(a->object, y, v);
@@ -232,7 +232,7 @@ VPRIV int as_directive_symver(as_context *a, const char *p, const char *e)
     while (q < e && *q != ',' && *q != ' ' && *q != '\t')
         q++;
     v = VCC_LITERAL(as_text, p, (uint32_t)((size_t)(q - p)));
-    const char *at = (const char *)memchr(v.text, '@', v.length);
+    const char *at = static_cast<const char *>(memchr(v.text, '@', v.length));
     if (!at)
         return as_error_report(a, "expected a '@' in the name");
     int rm = 0;
@@ -254,12 +254,12 @@ VPRIV int as_directive_symver(as_context *a, const char *p, const char *e)
         void *t = as_region_alloc(&a->definitions, sizeof *a->symvers * nc);
         if (a->symver_count)
             memcpy(t, a->symvers, sizeof *a->symvers * a->symver_count);
-        a->symvers = (__typeof__(a->symvers))t;
+        a->symvers = static_cast<__typeof__(a->symvers)>(t);
         a->symver_capacity = nc;
     }
     a->symvers[a->symver_count].orig = yo;
     a->symvers[a->symver_count].ver = yv;
-    a->symvers[a->symver_count].rm = (uint32_t)rm;
+    a->symvers[a->symver_count].rm = static_cast<uint32_t>(rm);
     a->symver_count++;
     return 0;
 }
@@ -274,14 +274,14 @@ VPRIV void as_symver_finish(as_context *a)
             if (t->flags & ESYM_DEFINED) {
                 elf_define(o, yo, t->frag, t->value);
                 s->flags |= (t->flags & ESYM_ABS) | ESYM_NOSYMTAB;
-                s->flags &= (uint8_t)~ESYM_USED;
+                s->flags &= static_cast<uint8_t>(~ESYM_USED);
                 s->alias = t->alias ? t->alias : yv;
                 continue;
             }
             /* only referenced through the alias: weak */
             if (!t->reg && !(t->flags & ESYM_BINDSET))
                 t->bind = STB_WEAK;
-            ElfFix *fx = (ElfFix *)o->fixes.base;
+            ElfFix *fx = reinterpret_cast<ElfFix *>(o->fixes.base);
             for (uint32_t k = 0; k < o->nfix; k++) {
                 if (fx[k].v.add == yo) {
                     fx[k].v.add = yv;
@@ -292,16 +292,20 @@ VPRIV void as_symver_finish(as_context *a)
                     elf_reg(o, yv);
                 }
             }
-            s->flags = (uint8_t)((s->flags & ~ESYM_USED) | ESYM_NOSYMTAB);
+            s->flags =
+                static_cast<uint8_t>((s->flags & ~ESYM_USED) | ESYM_NOSYMTAB);
             continue;
         }
-        int def = (s->flags & ESYM_DEFINED) != 0, rm = (int)symver.rm;
-        const char *at = (const char *)memchr(t->name, '@', t->len);
-        if (at && t->len - (size_t)(at - t->name) >= 3 &&
+        int def = (s->flags & ESYM_DEFINED) != 0,
+            rm = static_cast<int>(symver.rm);
+        const char *at =
+            static_cast<const char *>(memchr(t->name, '@', t->len));
+        if (at && t->len - static_cast<size_t>(at - t->name) >= 3 &&
             !memcmp(at, "@@@", 3)) {
             /* name@@@v: @@ when defined here, @ otherwise */
-            size_t k = (size_t)(at - t->name);
-            char *n = (char *)as_region_alloc(&a->definitions, t->len);
+            size_t k = static_cast<size_t>(at - t->name);
+            char *n =
+                static_cast<char *>(as_region_alloc(&a->definitions, t->len));
             memcpy(n, t->name, k + 1);
             if (def) {
                 memcpy(n + k + 1, at + 2, t->len - k - 2);
@@ -323,7 +327,7 @@ VPRIV void as_symver_finish(as_context *a)
         }
         if (!def || rm) {
             /* references go to the versioned name; the original disappears */
-            ElfFix *fx = (ElfFix *)o->fixes.base;
+            ElfFix *fx = reinterpret_cast<ElfFix *>(o->fixes.base);
             for (auto &elffix : vspan(fx, o->nfix)) {
                 if (elffix.v.add == yo)
                     elffix.v.add = yv;
@@ -332,7 +336,8 @@ VPRIV void as_symver_finish(as_context *a)
             }
             if (s->flags & ESYM_USED)
                 t->flags |= ESYM_USED;
-            s->flags = (uint8_t)((s->flags & ~ESYM_USED) | ESYM_NOSYMTAB);
+            s->flags =
+                static_cast<uint8_t>((s->flags & ~ESYM_USED) | ESYM_NOSYMTAB);
         }
     }
 }

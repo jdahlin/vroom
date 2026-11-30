@@ -77,8 +77,9 @@ static void driver_source_assemble(struct driver_job *job,
         return;
     }
     /* padded: the lexer reads 16 bytes past the end */
-    VAUTOFREE char *t = (char *)(calloc(1, (size_t)st.st_size + 64));
-    ssize_t got = t ? read(fd, t, (size_t)st.st_size) : -1;
+    VAUTOFREE char *t =
+        static_cast<char *>(calloc(1, static_cast<size_t>(st.st_size) + 64));
+    ssize_t got = t ? read(fd, t, static_cast<size_t>(st.st_size)) : -1;
 
     VCLOSE(fd);
     if (got != st.st_size) {
@@ -95,7 +96,7 @@ static void driver_source_assemble(struct driver_job *job,
         job->debug ? driver_debug_directory(env, cwd, sizeof cwd) : nullptr);
     elf_set_machine(driver_object, job->target_x64 ? EM_X86_64 : EM_AARCH64);
     obj_set_format(driver_object, job->target_win64 ? OBJ_COFF : OBJ_ELF);
-    size_t tn = (size_t)got;
+    size_t tn = static_cast<size_t>(got);
 
     if (job->darwin) {
         /* Apple's dialect, then the Mach-O writer */
@@ -155,14 +156,14 @@ static void driver_job_pp_options_finish(struct driver_job *job,
                                   ? 0
                               : job->undefine_predefined ? 2
                                                          : 1;
-    job->pp_options.predef_cmdl = (unsigned)job->predefines.length;
+    job->pp_options.predef_cmdl = static_cast<unsigned>(job->predefines.length);
     if (job->target_win64 &&
         job->unicode) /* clang's driver: -municode is -DUNICODE, before the user's -D */
         driver_buffer_append_string(&job->predefines, "#define UNICODE 1\n");
     if (job->command_line_defines.length)
         driver_buffer_append(&job->predefines, job->command_line_defines.data,
                              job->command_line_defines.length);
-    job->pp_options.predef_incl = (unsigned)job->predefines.length;
+    job->pp_options.predef_incl = static_cast<unsigned>(job->predefines.length);
     if (job->include_macros_text.length)
         driver_buffer_append(&job->predefines, job->include_macros_text.data,
                              job->include_macros_text.length);
@@ -225,7 +226,8 @@ struct driver_cxx_boundary {
 
 static void driver_cxx_boundary_reached(void *context, const char **path)
 {
-    struct driver_cxx_boundary *b = (struct driver_cxx_boundary *)context;
+    struct driver_cxx_boundary *b =
+        static_cast<struct driver_cxx_boundary *>(context);
 
     struct driver_files f = {b->job->main_file, b->job->output_file,
                              b->job->depfile, b->job->depfile_target};

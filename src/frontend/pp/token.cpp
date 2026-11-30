@@ -71,12 +71,12 @@ VPRIV char *pp_token_spell_to(char *dst, const ptok *t)
 VPRIV ptok *pp_scratch_tokens_take(pp *p, size_t base, uint32_t *n)
 {
     size_t k = p->scratch_token_count - base;
-    ptok *r = (ptok *)(varena_alloc(&p->temporary_region,
-                                    (k ? k : 1) * sizeof(ptok)));
+    ptok *r = static_cast<ptok *>(
+        varena_alloc(&p->temporary_region, (k ? k : 1) * sizeof(ptok)));
 
     memcpy(r, p->scratch_tokens + base, k * sizeof(ptok));
     p->scratch_token_count = base;
-    *n = (uint32_t)k;
+    *n = static_cast<uint32_t>(k);
     return r;
 }
 
@@ -91,7 +91,7 @@ VPRIV void pp_context_tokens_push(pp *p, const ptok *t, uint32_t n,
     c->macro_to_enable = mid;
     c->first_flags = first;
     c->trailing_space = 0;
-    c->barrier = (uint8_t)barrier;
+    c->barrier = static_cast<uint8_t>(barrier);
 }
 
 /* tokens [b, e) of the current directive line as a barrier context */
@@ -131,8 +131,8 @@ VPRIV void pp_top_event_record(pp *p, const void *e, uint32_t base,
     if (p->top_events_full)
         return;
     if (!p->top_events)
-        p->top_events = (pp_topev *)(varena_alloc(&p->permanent_region,
-                                                  1024 * sizeof(pp_topev)));
+        p->top_events = static_cast<pp_topev *>(
+            varena_alloc(&p->permanent_region, 1024 * sizeof(pp_topev)));
     if (p->top_event_count == 1024) {
         p->top_events_full = 1;
         return;
@@ -290,7 +290,7 @@ VPRIV __attribute__((noinline)) void pp_token_expanded_next_slow(pp *p, ptok *t,
             t->flags |= PP_TOKEN_FLAG_NO_EXPAND;
             return;
         }
-        m = (const pp_macro *)e;
+        m = reinterpret_cast<const pp_macro *>(e);
         if (m->kind == PP_MACRO_FUNCTION_LIKE && !pp_next_is_left_paren(p))
             return;
         switch (pp_macro_expand(p, m, t)) {
@@ -327,12 +327,13 @@ VPRIV __attribute__((noinline, cold)) void pp_dollar_split(pp *p, ptok *t)
     if (!id || !pp_macro_table_get(p, id))
         return;
     {
-        ptok *n = (ptok *)(varena_alloc(&p->temporary_region, sizeof(*n)));
+        ptok *n =
+            static_cast<ptok *>(varena_alloc(&p->temporary_region, sizeof(*n)));
 
         *n = *t;
         n->s = t->s + 1, n->len = t->len - 1, n->id = id, n->loc = t->loc + 1;
-        n->flags &=
-            (uint8_t)~(LEX_TOKEN_FLAG_LINE_START | LEX_TOKEN_FLAG_SPACE_BEFORE);
+        n->flags &= static_cast<uint8_t>(
+            ~(LEX_TOKEN_FLAG_LINE_START | LEX_TOKEN_FLAG_SPACE_BEFORE));
         pp_context_tokens_push(p, n, 1, 0, 0, 0);
         t->len = 1, t->id = 0, t->kind = LEX_TOKEN_UNKNOWN;
     }

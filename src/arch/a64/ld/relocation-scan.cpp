@@ -40,12 +40,13 @@ VPRIV void a64_ld_relocation_target_classify(struct ld_context *ctx,
 
 VPRIV void a64_ld_relocation_scan(void *arg, size_t i)
 {
-    struct ld_context *ctx = (struct ld_context *)arg;
+    struct ld_context *ctx = static_cast<struct ld_context *>(arg);
     ld_input_section *is = &ctx->inputs.sections.v[i];
     if (!is->rela_count || is->kind == LD_SECTION_KIND_NONE ||
         is->object == LD_NONE)
         return;
-    uint32_t os = ld_input_section_output_section(ctx, (uint32_t)i);
+    uint32_t os =
+        ld_input_section_output_section(ctx, static_cast<uint32_t>(i));
     if (os == LD_OUTPUT_SECTION_DISCARD || os == LD_NONE)
         return;
     ld_object *o = ctx->inputs.objects.v[is->object];
@@ -53,7 +54,8 @@ VPRIV void a64_ld_relocation_scan(void *arg, size_t i)
     ld_relocation_target t;
     for (auto &rela : is->rela_range()) {
         const elf_rela *rl = &rela;
-        uint32_t type = (uint32_t)rl->r_info, symi = rl->r_info >> 32;
+        uint32_t type = static_cast<uint32_t>(rl->r_info),
+                 symi = rl->r_info >> 32;
         if (symi >= o->symbol_count) {
             ld_error_report(ctx, "%s: bad symbol index in relocation", o->path);
             continue;
@@ -79,7 +81,8 @@ VPRIV void a64_ld_relocation_scan(void *arg, size_t i)
         else if (t.discarded && (is->flags & SHF_ALLOC))
             ld_error_report(
                 ctx, "%s:(%s+0x%llx): relocation refers to a discarded section",
-                o->path, is->name, (unsigned long long)rl->r_offset);
+                o->path, is->name,
+                static_cast<unsigned long long>(rl->r_offset));
         switch (type) {
         case R_AARCH64_ABS64:
             if (ctx->relocations.pic && (is->flags & SHF_ALLOC) &&
@@ -95,7 +98,7 @@ VPRIV void a64_ld_relocation_scan(void *arg, size_t i)
                                 "cannot be used against "
                                 "a non-absolute symbol; recompile with -fPIC",
                                 o->path, is->name,
-                                (unsigned long long)rl->r_offset);
+                                static_cast<unsigned long long>(rl->r_offset));
             break;
         case R_AARCH64_NONE:
         case R_AARCH64_PREL64:
@@ -141,18 +144,19 @@ VPRIV void a64_ld_relocation_scan(void *arg, size_t i)
                                 "%s:(%s+0x%llx): TLS relocation %u in a shared "
                                 "object is not supported",
                                 o->path, is->name,
-                                (unsigned long long)rl->r_offset, type);
+                                static_cast<unsigned long long>(rl->r_offset),
+                                type);
             else if (t.is_undefined)
                 ld_error_report(ctx,
                                 "%s:(%s+0x%llx): TLS relocation against an "
                                 "undefined symbol",
                                 o->path, is->name,
-                                (unsigned long long)rl->r_offset);
+                                static_cast<unsigned long long>(rl->r_offset));
             break;
         default:
             ld_error_report(
                 ctx, "%s:(%s+0x%llx): unsupported relocation type %u", o->path,
-                is->name, (unsigned long long)rl->r_offset, type);
+                is->name, static_cast<unsigned long long>(rl->r_offset), type);
         }
     }
     is->dynamic_relocation_count = n;

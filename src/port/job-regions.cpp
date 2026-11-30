@@ -44,17 +44,19 @@ int vjob_region_debug_init(void)
 
 void vjob_region_debug_release(vjob_region *r, size_t used)
 {
-    size_t pg = (size_t)getpagesize(),
-           lim = r->cap < ((size_t)8 << 30) ? r->cap : ((size_t)8 << 30);
+    size_t pg = static_cast<size_t>(getpagesize()),
+           lim = r->cap < (static_cast<size_t>(8) << 30)
+                     ? r->cap
+                     : (static_cast<size_t>(8) << 30);
     size_t np = lim / pg, res = 0, bad = 0;
-    char *vec = (char *)malloc(np);
+    char *vec = static_cast<char *>(malloc(np));
     int i;
 
     /* the residency vector is char * on Darwin, unsigned char * on Linux */
 #ifdef __APPLE__
     mincore(r->p, lim, vec);
 #else
-    mincore(r->p, lim, (unsigned char *)(void *)vec);
+    mincore(r->p, lim, static_cast<unsigned char *>(static_cast<void *>(vec)));
 #endif
     for (size_t k = 0; k < np; k++) {
         char *pp = r->p + k * pg;

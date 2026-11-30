@@ -11,9 +11,9 @@ static void cc_record_scratch_grow(cc_record_scratch *x, uint32_t need)
 
     while (cap < need)
         cap *= 2;
-    x->fs = (field *)(realloc(x->fs, cap * sizeof(field)));
-    x->fa = (uint32_t *)(realloc(x->fa, cap * sizeof(uint32_t)));
-    x->fp = (uint8_t *)realloc(x->fp, cap);
+    x->fs = static_cast<field *>(realloc(x->fs, cap * sizeof(field)));
+    x->fa = static_cast<uint32_t *>(realloc(x->fa, cap * sizeof(uint32_t)));
+    x->fp = static_cast<uint8_t *>(realloc(x->fp, cap));
     if (!x->fs || !x->fa || !x->fp) {
         fputs("vcc: out of memory\n", stderr);
         abort();
@@ -27,7 +27,8 @@ static __attribute__((noinline, cold)) void
 cc_record_member_semicolon_expect(cc *c)
 {
     uint32_t e = pp_token_end_find(c->p, c->prevloc);
-    diag_fixit fx = {e, e, ";", (uint8_t)(cc_token_semicolon_approximate(c))};
+    diag_fixit fx = {e, e, ";",
+                     static_cast<uint8_t>(cc_token_semicolon_approximate(c))};
     bool end = cc_token_is(c, LEX_TOKEN_RIGHT_BRACE);
 
     report(c, end ? "warning" : "error", e, nullptr, 0, &fx, 1,
@@ -164,28 +165,29 @@ __attribute__((noinline)) CC_PRIVATE void cc_record_body_parse(cc *c,
                 else if (w < 0)
                     cc_report_error(
                         c, d.loc, "bit-field '%.*s' has negative width (%lld)",
-                        CC_IDENTIFIER(d.name), (long long)w),
+                        CC_IDENTIFIER(d.name), static_cast<long long>(w)),
                         w = 0;
-                else if ((uint64_t)w > bits) {
+                else if (static_cast<uint64_t>(w) > bits) {
                     if (bits == 1)
                         cc_report_error(c, d.loc,
                                         "width of bit-field '%.*s' (%lld bits) "
                                         "exceeds the width of its type (1 bit)",
-                                        CC_IDENTIFIER(d.name), (long long)w);
+                                        CC_IDENTIFIER(d.name),
+                                        static_cast<long long>(w));
                     else
                         cc_report_error(
                             c, d.loc,
                             "width of bit-field '%.*s' (%lld bits) exceeds the "
                             "width of its type (%llu bits)",
-                            CC_IDENTIFIER(d.name), (long long)w,
-                            (unsigned long long)bits);
+                            CC_IDENTIFIER(d.name), static_cast<long long>(w),
+                            static_cast<unsigned long long>(bits));
                     w = 0;
                 } else if (w == 0 && d.name)
                     report(c, "error", d.loc, &wr, 1, nullptr, 0,
                            "named bit-field '%.*s' has zero width",
                            CC_IDENTIFIER(d.name));
                 f.bitfield = 1;
-                f.width = (uint16_t)w;
+                f.width = static_cast<uint16_t>(w);
             }
             cc_attribute_list_parse(c, &d.at);
             cc_attribute_merge(&d.at, &ds.at);
@@ -249,7 +251,7 @@ __attribute__((noinline)) CC_PRIVATE void cc_record_body_parse(cc *c,
     c->in_struct--;
     cc_attribute_list_parse(c, &post);
     r = &c->tags[ti];
-    r->f = (field *)(cc_heap_allocate(c, (nf + 1) * sizeof(field)));
+    r->f = static_cast<field *>(cc_heap_allocate(c, (nf + 1) * sizeof(field)));
     memcpy(r->f, &x->fs[base], nf * sizeof(field));
     fs = r->f;
     r->nfield = nf;
@@ -280,7 +282,7 @@ __attribute__((noinline)) CC_PRIVATE void cc_record_body_parse(cc *c,
         }
     cc_layout_record(c, r, &x->fa[base], &x->fp[base]);
     r->flags = (r->flags | AST_RECORD_FLAG_COMPLETE) &
-               ~(uint32_t)AST_RECORD_FLAG_BEING_DEFINED;
+               ~static_cast<uint32_t>(AST_RECORD_FLAG_BEING_DEFINED);
     x->n = base;
 }
 
@@ -392,15 +394,18 @@ CC_PRIVATE void cc_enum_body_parse(cc *c, uint32_t ti, attrs *after,
         else
             v++;
         if (fixed) {
-            unsigned bits = AST_TYPE_KIND(c, fixed) == AST_TYPE_BOOL
-                                ? 1
-                                : (unsigned)cc_type_size(c, fixed) * 8;
+            unsigned bits =
+                AST_TYPE_KIND(c, fixed) == AST_TYPE_BOOL
+                    ? 1
+                    : static_cast<unsigned>(cc_type_size(c, fixed)) * 8;
             bool sign = cc_type_is_signed(c, fixed);
-            i128 lo = sign && bits < 128 ? -((i128)1 << (bits - 1)) : 0;
-            u128 hi =
-                bits == 128 ? ~(u128)0 >> sign : ((u128)1 << (bits - sign)) - 1;
+            i128 lo =
+                sign && bits < 128 ? -(static_cast<i128>(1) << (bits - 1)) : 0;
+            u128 hi = bits == 128 ? ~static_cast<u128>(0) >> sign
+                                  : (static_cast<u128>(1) << (bits - sign)) - 1;
 
-            if (bits < 128 && (v < lo || (v >= 0 && (u128)v > hi))) {
+            if (bits < 128 &&
+                (v < lo || (v >= 0 && static_cast<u128>(v) > hi))) {
                 if (explicit_value)
                     cc_report_error(c, loc2,
                                     "enumerator value is not representable in "
@@ -461,7 +466,7 @@ CC_PRIVATE void cc_enum_body_parse(cc *c, uint32_t ti, attrs *after,
             loc2);
         if (unlikely(ea.depr))
             cc_attribute_apply_symbol(c, &c->syms[s], &ea);
-        c->syms[s].val = (int64_t)v;
+        c->syms[s].val = static_cast<int64_t>(v);
         cc_symbol_bind(c, s);
         cc_scope_prototype_bindings_save(c, s);
         cc_id_list_append(c, &cs, s);
@@ -502,9 +507,10 @@ CC_PRIVATE void cc_enum_body_parse(cc *c, uint32_t ti, attrs *after,
         et->base = best;
         et->size = cc_type_size(c, best);
         et->align = cc_type_alignment(c, best);
-        c->tags[ti].flags = (c->tags[ti].flags | AST_RECORD_FLAG_COMPLETE |
-                             AST_RECORD_FLAG_ENUM_DEFINED) &
-                            ~(uint32_t)AST_RECORD_FLAG_BEING_DEFINED;
+        c->tags[ti].flags =
+            (c->tags[ti].flags | AST_RECORD_FLAG_COMPLETE |
+             AST_RECORD_FLAG_ENUM_DEFINED) &
+            ~static_cast<uint32_t>(AST_RECORD_FLAG_BEING_DEFINED);
         c->tags[ti].size = et->size;
         c->tags[ti].align = et->align;
         /* clang: if every value fits int the enumerators are int, else all of

@@ -11,15 +11,16 @@ static bool x64_intel_word_is(const char *s, size_t n, const char *word)
     if (strlen(word) != n)
         return false;
     for (size_t i = 0; i < n; i++)
-        if ((char)as_char_to_lower((unsigned char)s[i]) != word[i])
+        if (static_cast<char>(
+                as_char_to_lower(static_cast<unsigned char>(s[i]))) != word[i])
             return false;
     return true;
 }
 
 static const char *x64_intel_word_end(const char *p, const char *e)
 {
-    while (p < e && (as_char_is_identifier((unsigned char)*p) ||
-                     as_char_is_digit((unsigned char)*p)))
+    while (p < e && (as_char_is_identifier(static_cast<unsigned char>(*p)) ||
+                     as_char_is_digit(static_cast<unsigned char>(*p))))
         p++;
     return p;
 }
@@ -37,12 +38,12 @@ static int x64_intel_size_parse(const char **pp, const char *e)
     const char *p = *pp, *q = x64_intel_word_end(p, e);
 
     for (const auto &size : sizes) {
-        if (!x64_intel_word_is(p, (size_t)(q - p), size.word))
+        if (!x64_intel_word_is(p, static_cast<size_t>(q - p), size.word))
             continue;
         const char *r = as_whitespace_skip(q, e);
         const char *t = x64_intel_word_end(r, e);
 
-        if (!x64_intel_word_is(r, (size_t)(t - r), "ptr"))
+        if (!x64_intel_word_is(r, static_cast<size_t>(t - r), "ptr"))
             return 0;
         *pp = as_whitespace_skip(t, e);
         return size.bytes;
@@ -54,7 +55,8 @@ static int x64_intel_size_parse(const char **pp, const char *e)
 static bool x64_intel_register_term(const char *p, const char *e, XOp *reg,
                                     int *scale)
 {
-    const char *star = (const char *)memchr(p, '*', (size_t)(e - p));
+    const char *star =
+        static_cast<const char *>(memchr(p, '*', static_cast<size_t>(e - p)));
     const char *left = p, *left_end = e, *right = nullptr;
 
     if (star) {
@@ -65,9 +67,10 @@ static bool x64_intel_register_term(const char *p, const char *e, XOp *reg,
         left_end--;
     *scale = 0;
     *reg = XOp{};
-    if (!x64_regname(left, (size_t)(left_end - left), reg)) {
+    if (!x64_regname(left, static_cast<size_t>(left_end - left), reg)) {
         if (right) {
-            if (e - right != 1 || !as_char_is_digit((unsigned char)*right))
+            if (e - right != 1 ||
+                !as_char_is_digit(static_cast<unsigned char>(*right)))
                 return false;
             *scale = *right - '0';
         }
@@ -75,9 +78,9 @@ static bool x64_intel_register_term(const char *p, const char *e, XOp *reg,
     }
     /* scale*register */
     if (!right || left_end - left != 1 ||
-        !as_char_is_digit((unsigned char)*left))
+        !as_char_is_digit(static_cast<unsigned char>(*left)))
         return false;
-    if (x64_regname(right, (size_t)(e - right), reg))
+    if (x64_regname(right, static_cast<size_t>(e - right), reg))
         return false;
     *scale = *left - '0';
     return true;
@@ -95,7 +98,7 @@ static int x64_intel_register_add(as_context *a, XOp *o, const XOp *reg,
         return as_error_report(a, "invalid register in address");
     o->addr32 = reg->size == 4;
     if (!scale && o->base < 0) {
-        o->base = (int8_t)reg->reg;
+        o->base = static_cast<int8_t>(reg->reg);
         return 0;
     }
     if (!scale)
@@ -103,8 +106,8 @@ static int x64_intel_register_add(as_context *a, XOp *o, const XOp *reg,
     if (o->index >= 0 || o->base == 16 || reg->reg == 4 ||
         (scale != 1 && scale != 2 && scale != 4 && scale != 8))
         return as_error_report(a, "invalid index register");
-    o->index = (int8_t)reg->reg;
-    o->scale = (uint8_t)scale;
+    o->index = static_cast<int8_t>(reg->reg);
+    o->scale = static_cast<uint8_t>(scale);
     return 0;
 }
 
@@ -150,7 +153,7 @@ static int x64_intel_address(as_context *a, const char *p, const char *e,
             if (x64_intel_register_add(a, o, &reg, scale))
                 return -1;
         } else {
-            size_t n = (size_t)(end - p);
+            size_t n = static_cast<size_t>(end - p);
 
             if (length + n + 1 > sizeof expression)
                 return as_error_report(a, "address expression too long");
@@ -209,7 +212,7 @@ VPRIV int x64_intel_operand(as_context *a, const char **pp, const char *e,
     XOp reg = {};
 
     if (!size && !o->seg && p < end &&
-        !x64_regname(p, (size_t)(end - p), &reg)) {
+        !x64_regname(p, static_cast<size_t>(end - p), &reg)) {
         *o = reg;
         o->kind = XK_REG;
         o->base = o->index = -1;

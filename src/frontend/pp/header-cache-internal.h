@@ -114,7 +114,7 @@ static inline void pp_header_cache_token_load(ptok *t,
             t->s = vintern_ents[h->spelling].s;
         } else {
             t->id = 0;
-            t->s = sbase + ((size_t)(h->spelling - 1) << 4);
+            t->s = sbase + (static_cast<size_t>(h->spelling - 1) << 4);
         }
     }
     t->loc = h->loc ? base + h->loc - 1 : 0;
@@ -142,7 +142,7 @@ struct pp_header_cache_chunk {
 
 static inline const char *pp_header_chunk_data(const pp_header_cache_chunk *p)
 {
-    return (const char *)(p + 1);
+    return reinterpret_cast<const char *>(p + 1);
 }
 
 struct pp_header_cache_vector {

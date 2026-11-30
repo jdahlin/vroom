@@ -42,11 +42,13 @@ F128_UNUSED static bool vsoftfloat_nan_payload(const char *text, int p,
             valid = false;
     }
     for (; *text; text++) {
-        unsigned digit =
-            *text >= '0' && *text <= '9'   ? (unsigned)(*text - '0')
-            : *text >= 'a' && *text <= 'f' ? (unsigned)(*text - 'a' + 10)
-            : *text >= 'A' && *text <= 'F' ? (unsigned)(*text - 'A' + 10)
-                                           : base;
+        unsigned digit = *text >= '0' && *text <= '9'
+                             ? static_cast<unsigned>(*text - '0')
+                         : *text >= 'a' && *text <= 'f'
+                             ? static_cast<unsigned>(*text - 'a' + 10)
+                         : *text >= 'A' && *text <= 'F'
+                             ? static_cast<unsigned>(*text - 'A' + 10)
+                             : base;
         if (digit >= base || payload > (UINT64_MAX - digit) / base) {
             valid = false;
             break;
@@ -55,23 +57,23 @@ F128_UNUSED static bool vsoftfloat_nan_payload(const char *text, int p,
     }
     if (!valid)
         return false;
-    payload &= (((u128)1 << (p - 1)) - 1);
+    payload &= ((static_cast<u128>(1) << (p - 1)) - 1);
     if (signaling) {
         if (!payload)
-            payload = (u128)1 << (p - 2);
+            payload = static_cast<u128>(1) << (p - 2);
     } else
-        payload |= (u128)1 << (p - 1);
-    *bits = (u128)0x7fff << 112 | payload << (112 - p);
+        payload |= static_cast<u128>(1) << (p - 1);
+    *bits = static_cast<u128>(0x7fff) << 112 | payload << (112 - p);
     return true;
 }
 
 F128_UNUSED static bool vsoftfloat_is_nan(u128 u)
 {
-    return (u << 1) > ((u128)0x7fff << 113);
+    return (u << 1) > (static_cast<u128>(0x7fff) << 113);
 }
 F128_UNUSED static bool vsoftfloat_is_infinity(u128 u)
 {
-    return (u << 1) == ((u128)0x7fff << 113);
+    return (u << 1) == (static_cast<u128>(0x7fff) << 113);
 }
 F128_UNUSED static bool vsoftfloat_is_nonzero(u128 u)
 {
@@ -79,15 +81,16 @@ F128_UNUSED static bool vsoftfloat_is_nonzero(u128 u)
 } /* NaN counts as true, as in C */
 F128_UNUSED static u128 vsoftfloat_quiet_nan(void)
 {
-    return (u128)0x7fff8 << 108;
+    return static_cast<u128>(0x7fff8) << 108;
 }
 
 /* Exact NaN storage, without a floating conversion that would quiet it.
  * The payload is left-aligned in binary128, including the quiet bit. */
 F128_UNUSED static uint64_t vsoftfloat_nan_storage(u128 q, int p, int eb)
 {
-    return (uint64_t)(q >> 127) << (p + eb) | ((UINT64_C(1) << eb) - 1) << p |
-           (uint64_t)((q & Q_M112) >> (112 - p));
+    return static_cast<uint64_t>(q >> 127) << (p + eb) |
+           ((UINT64_C(1) << eb) - 1) << p |
+           static_cast<uint64_t>((q & Q_M112) >> (112 - p));
 }
 
 /* sign, biased exponent and significand m, any width, whose value is
@@ -99,7 +102,7 @@ F128_UNUSED static u128 vsoftfloat_round_to_integral(int s, int e, u128 m,
     unsigned g;
 
     if (!m)
-        return (u128)s << (p + eb);
+        return static_cast<u128>(s) << (p + eb);
     while (m >> (p + 4)) {
         m = (m >> 1) | (m & 1);
         e++;
@@ -109,14 +112,16 @@ F128_UNUSED static u128 vsoftfloat_round_to_integral(int s, int e, u128 m,
         e--;
     }
     if (e >= emax)
-        return (u128)s << (p + eb) | (u128)emax << p;
+        return static_cast<u128>(s) << (p + eb) | static_cast<u128>(emax) << p;
     if (e <= 0) {
         int sh = 1 - e;
 
-        m = sh > p + 4 ? 1 : (m >> sh) | ((m & (((u128)1 << sh) - 1)) != 0);
+        m = sh > p + 4
+                ? 1
+                : (m >> sh) | ((m & ((static_cast<u128>(1) << sh) - 1)) != 0);
         e = 0;
     }
-    g = (unsigned)(m & 7);
+    g = static_cast<unsigned>(m & 7);
     m >>= 3;
     if (g > 4 || (g == 4 && (m & 1)))
         m++;
@@ -129,8 +134,8 @@ F128_UNUSED static u128 vsoftfloat_round_to_integral(int s, int e, u128 m,
     if (e >= emax)
         m = 0, e = emax;
     else if (e)
-        m &= ((u128)1 << p) - 1;
-    return (u128)s << (p + eb) | (u128)e << p | m;
+        m &= (static_cast<u128>(1) << p) - 1;
+    return static_cast<u128>(s) << (p + eb) | static_cast<u128>(e) << p | m;
 }
 
 #define VSOFTFLOAT_X87_80                                                      \
@@ -147,17 +152,17 @@ F128_UNUSED static u128 vsoftfloat_round_with_precision(int s, int e, u128 m,
         return vsoftfloat_round_to_integral(s, e, m, 112, 0x7fff);
     r = vsoftfloat_round_to_integral(s, e - (112 - p), m, p, 0x7fff);
     return (r >> (p + 15)) << 127 | ((r >> p) & 0x7fff) << 112 |
-           (r & (((u128)1 << p) - 1)) << (112 - p);
+           (r & ((static_cast<u128>(1) << p) - 1)) << (112 - p);
 }
 
 /* exponent (subnormals: 1) and significand with the implicit bit at 112 */
 F128_UNUSED static void vsoftfloat_unpack(u128 u, int *s, int *e, u128 *m)
 {
-    *s = (int)(u >> 127);
-    *e = (int)(u >> 112) & 0x7fff;
+    *s = static_cast<int>(u >> 127);
+    *e = static_cast<int>(u >> 112) & 0x7fff;
     *m = u & Q_M112;
     if (*e)
-        *m |= (u128)1 << 112;
+        *m |= static_cast<u128>(1) << 112;
     else
         *e = 1;
 }
@@ -186,7 +191,7 @@ F128_UNUSED static u128 vsoftfloat_add_with_precision(u128 a, u128 b, int p)
     vsoftfloat_unpack(a, &sa, &ea, &ma);
     vsoftfloat_unpack(b, &sb, &eb, &mb);
     if (!ma && !mb)
-        return (u128)(sa & sb) << 127;
+        return static_cast<u128>(sa & sb) << 127;
     ma <<= 3, mb <<= 3;
     if (ea < eb || (ea == eb && ma < mb)) {
         u128 t = ma;
@@ -199,7 +204,7 @@ F128_UNUSED static u128 vsoftfloat_add_with_precision(u128 a, u128 b, int p)
     if (d > 120)
         mb = mb != 0;
     else if (d)
-        mb = (mb >> d) | ((mb & (((u128)1 << d) - 1)) != 0);
+        mb = (mb >> d) | ((mb & ((static_cast<u128>(1) << d) - 1)) != 0);
     m = sa == sb ? ma + mb : ma - mb;
     if (!m)
         return 0;
@@ -224,7 +229,7 @@ F128_UNUSED static u128 vsoftfloat_multiply_with_precision(u128 a, u128 b,
                                                            int p)
 {
     u128 ma, mb, p00, p01, p10, p11, mid, lo, hi;
-    int sa, ea, sb, eb, s = (int)((a ^ b) >> 127);
+    int sa, ea, sb, eb, s = static_cast<int>((a ^ b) >> 127);
     uint64_t a0, a1, b0, b1;
 
     if (vsoftfloat_is_nan(a) || vsoftfloat_is_nan(b))
@@ -233,21 +238,23 @@ F128_UNUSED static u128 vsoftfloat_multiply_with_precision(u128 a, u128 b,
     vsoftfloat_unpack(b, &sb, &eb, &mb);
     if (vsoftfloat_is_infinity(a) || vsoftfloat_is_infinity(b))
         return (!ma || !mb) ? vsoftfloat_quiet_nan()
-                            : (u128)s << 127 | (u128)0x7fff << 112;
+                            : static_cast<u128>(s) << 127 |
+                                  static_cast<u128>(0x7fff) << 112;
     if (!ma || !mb)
-        return (u128)s << 127;
+        return static_cast<u128>(s) << 127;
     vsoftfloat_normalize(&ea, &ma);
     vsoftfloat_normalize(&eb, &mb);
-    a0 = (uint64_t)ma, a1 = (uint64_t)(ma >> 64);
-    b0 = (uint64_t)mb, b1 = (uint64_t)(mb >> 64);
-    p00 = (u128)a0 * b0, p01 = (u128)a0 * b1, p10 = (u128)a1 * b0,
-    p11 = (u128)a1 * b1;
+    a0 = static_cast<uint64_t>(ma), a1 = static_cast<uint64_t>(ma >> 64);
+    b0 = static_cast<uint64_t>(mb), b1 = static_cast<uint64_t>(mb >> 64);
+    p00 = static_cast<u128>(a0) * b0, p01 = static_cast<u128>(a0) * b1,
+    p10 = static_cast<u128>(a1) * b0, p11 = static_cast<u128>(a1) * b1;
     mid = p01 + p10;
-    hi = p11 + (mid >> 64) + ((u128)(mid < p01) << 64);
+    hi = p11 + (mid >> 64) + (static_cast<u128>(mid < p01) << 64);
     lo = p00 + (mid << 64);
     hi += lo < p00;
     /* the product's leading bit is at 224 or 225: keep 116 bits and a sticky one */
-    lo = (hi << 19) | (lo >> 109) | ((lo & (((u128)1 << 109) - 1)) != 0);
+    lo = (hi << 19) | (lo >> 109) |
+         ((lo & ((static_cast<u128>(1) << 109) - 1)) != 0);
     return vsoftfloat_round_with_precision(s, ea + eb - 16383, lo, p);
 }
 
@@ -259,7 +266,7 @@ F128_UNUSED static u128 vsoftfloat_multiply(u128 a, u128 b)
 F128_UNUSED static u128 vsoftfloat_divide_with_precision(u128 a, u128 b, int p)
 {
     u128 ma, mb, q = 0;
-    int sa, ea, sb, eb, s = (int)((a ^ b) >> 127), e;
+    int sa, ea, sb, eb, s = static_cast<int>((a ^ b) >> 127), e;
 
     if (vsoftfloat_is_nan(a) || vsoftfloat_is_nan(b))
         return vsoftfloat_quiet_nan();
@@ -267,14 +274,16 @@ F128_UNUSED static u128 vsoftfloat_divide_with_precision(u128 a, u128 b, int p)
     vsoftfloat_unpack(b, &sb, &eb, &mb);
     if (vsoftfloat_is_infinity(a))
         return vsoftfloat_is_infinity(b) ? vsoftfloat_quiet_nan()
-                                         : (u128)s << 127 | (u128)0x7fff << 112;
+                                         : static_cast<u128>(s) << 127 |
+                                               static_cast<u128>(0x7fff) << 112;
     if (vsoftfloat_is_infinity(b))
-        return (u128)s << 127;
+        return static_cast<u128>(s) << 127;
     if (!mb)
         return !ma ? vsoftfloat_quiet_nan()
-                   : (u128)s << 127 | (u128)0x7fff << 112;
+                   : static_cast<u128>(s) << 127 | static_cast<u128>(0x7fff)
+                                                       << 112;
     if (!ma)
-        return (u128)s << 127;
+        return static_cast<u128>(s) << 127;
     vsoftfloat_normalize(&ea, &ma);
     vsoftfloat_normalize(&eb, &mb);
     e = ea - eb + 16383;
@@ -309,7 +318,7 @@ F128_UNUSED static int vsoftfloat_compare(u128 a, u128 b)
         return a >> 127 ? -1 : 1;
     if (a == b)
         return 0;
-    return ((a < b) ^ (int)(a >> 127)) ? -1 : 1;
+    return ((a < b) ^ static_cast<int>(a >> 127)) ? -1 : 1;
 }
 
 /* exact */
@@ -320,13 +329,14 @@ F128_UNUSED static u128 vsoftfloat_of_double(double d)
     u128 m;
 
     memcpy(&u, &d, 8);
-    s = (int)(u >> 63), e = (int)(u >> 52) & 0x7ff, m = u & ((1ull << 52) - 1);
+    s = static_cast<int>(u >> 63), e = static_cast<int>(u >> 52) & 0x7ff,
+    m = u & ((1ull << 52) - 1);
     if (e == 0x7ff)
-        return (u128)s << 127 | (u128)0x7fff << 112 | m << 60 |
-               (m ? (u128)1 << 111 : 0);
+        return static_cast<u128>(s) << 127 | static_cast<u128>(0x7fff) << 112 |
+               m << 60 | (m ? static_cast<u128>(1) << 111 : 0);
     if (!e) {
         if (!m)
-            return (u128)s << 127;
+            return static_cast<u128>(s) << 127;
         e = 1;
         while (!(m >> 52)) {
             m <<= 1;
@@ -334,7 +344,8 @@ F128_UNUSED static u128 vsoftfloat_of_double(double d)
         }
         m &= (1ull << 52) - 1;
     }
-    return (u128)s << 127 | (u128)(e - 1023 + 16383) << 112 | m << 60;
+    return static_cast<u128>(s) << 127 |
+           static_cast<u128>(e - 1023 + 16383) << 112 | m << 60;
 }
 
 /* rounded to binary64 (p 52) or binary32 (p 23): the bits */
@@ -346,45 +357,48 @@ F128_UNUSED static uint64_t vsoftfloat_truncate(u128 a, int p, int emax,
 
     vsoftfloat_unpack(a, &s, &e, &m);
     if (vsoftfloat_is_nan(a))
-        return (uint64_t)((u128)s << (p + eb) | (u128)emax << p |
-                          (u128)1 << (p - 1));
+        return static_cast<uint64_t>(static_cast<u128>(s) << (p + eb) |
+                                     static_cast<u128>(emax) << p |
+                                     static_cast<u128>(1) << (p - 1));
     if (vsoftfloat_is_infinity(a))
-        return (uint64_t)((u128)s << (p + eb) | (u128)emax << p);
+        return static_cast<uint64_t>(static_cast<u128>(s) << (p + eb) |
+                                     static_cast<u128>(emax) << p);
     if (!m)
-        return (uint64_t)((u128)s << (p + eb));
+        return static_cast<uint64_t>(static_cast<u128>(s) << (p + eb));
     vsoftfloat_normalize(&e, &m);
-    m = (m >> (109 - p)) | ((m & (((u128)1 << (109 - p)) - 1)) != 0);
-    return (uint64_t)vsoftfloat_round_to_integral(s, e - 16383 + bias, m, p,
-                                                  emax);
+    m = (m >> (109 - p)) |
+        ((m & ((static_cast<u128>(1) << (109 - p)) - 1)) != 0);
+    return static_cast<uint64_t>(
+        vsoftfloat_round_to_integral(s, e - 16383 + bias, m, p, emax));
 }
 
 /* bfloat16 storage: float's exponent, seven fraction bits. */
 F128_UNUSED static uint16_t vsoftfloat_to_bfloat16(u128 a)
 {
-    return (uint16_t)vsoftfloat_truncate(a, 7, 0xff, 127);
+    return static_cast<uint16_t>(vsoftfloat_truncate(a, 7, 0xff, 127));
 }
 F128_UNUSED static double bf_to_d(uint16_t h)
 {
-    uint32_t u = (uint32_t)h << 16;
+    uint32_t u = static_cast<uint32_t>(h) << 16;
     float f;
     memcpy(&f, &u, 4);
-    return (double)f;
+    return static_cast<double>(f);
 }
 
 /* IEEE binary16 storage, independent of host half support. */
 F128_UNUSED static uint16_t vsoftfloat_to_half(u128 a)
 {
-    return (uint16_t)vsoftfloat_truncate(a, 10, 0x1f, 15);
+    return static_cast<uint16_t>(vsoftfloat_truncate(a, 10, 0x1f, 15));
 }
 
 F128_UNUSED static double h_to_d(uint16_t h)
 {
-    uint64_t sign = (uint64_t)(h >> 15) << 63, m = h & 1023, bits;
+    uint64_t sign = static_cast<uint64_t>(h >> 15) << 63, m = h & 1023, bits;
     int ex = (h >> 10) & 31;
     double d;
 
     if (ex == 31)
-        bits = sign | (uint64_t)0x7ff << 52 | m << 42;
+        bits = sign | static_cast<uint64_t>(0x7ff) << 52 | m << 42;
     else if (!ex && !m)
         bits = sign;
     else {
@@ -394,7 +408,7 @@ F128_UNUSED static double h_to_d(uint16_t h)
                 m <<= 1, ex--;
             m &= 1023;
         }
-        bits = sign | (uint64_t)(ex - 15 + 1023) << 52 | m << 42;
+        bits = sign | static_cast<uint64_t>(ex - 15 + 1023) << 52 | m << 42;
     }
     memcpy(&d, &bits, 8);
     return d;
@@ -411,7 +425,7 @@ F128_UNUSED static double vsoftfloat_to_double(u128 a)
 
 F128_UNUSED static float vsoftfloat_to_float(u128 a)
 {
-    uint32_t u = (uint32_t)vsoftfloat_truncate(a, 23, 0xff, 127);
+    uint32_t u = static_cast<uint32_t>(vsoftfloat_truncate(a, 23, 0xff, 127));
     float f;
 
     memcpy(&f, &u, 4);
@@ -424,8 +438,9 @@ F128_UNUSED static u128 vsoftfloat_of_integer_with_precision(i128 v, bool sgn,
 {
     bool neg = sgn && v < 0;
 
-    return vsoftfloat_round_with_precision(neg, 16383 + 115,
-                                           neg ? -(u128)v : (u128)v, p);
+    return vsoftfloat_round_with_precision(
+        neg, 16383 + 115, neg ? -static_cast<u128>(v) : static_cast<u128>(v),
+        p);
 }
 
 F128_UNUSED static u128 vsoftfloat_of_integer(i128 v, bool sgn)
@@ -443,7 +458,7 @@ F128_UNUSED static u128 vsoftfloat_to_precision(u128 a, int p)
     if (p == 112 || vsoftfloat_is_infinity(a) || !vsoftfloat_is_nonzero(a))
         return a;
     if (vsoftfloat_is_nan(a))
-        return a & ~(((u128)1 << (112 - p)) - 1);
+        return a & ~((static_cast<u128>(1) << (112 - p)) - 1);
     vsoftfloat_unpack(a, &s, &e, &m);
     return vsoftfloat_round_with_precision(s, e, m << 3, p);
 }
@@ -452,15 +467,15 @@ F128_UNUSED static u128 vsoftfloat_to_precision(u128 a, int p)
    64-bit significand with its explicit integer bit, then sign and exponent) */
 F128_UNUSED static void vsoftfloat_to_x87(u128 a, uint8_t out[10])
 {
-    unsigned e = (unsigned)(a >> 112) & 0x7fff;
-    uint64_t m = (uint64_t)(a >> 49) & ((1ull << 63) - 1);
-    unsigned se = (unsigned)(a >> 127) << 15 | e;
+    unsigned e = static_cast<unsigned>(a >> 112) & 0x7fff;
+    uint64_t m = static_cast<uint64_t>(a >> 49) & ((1ull << 63) - 1);
+    unsigned se = static_cast<unsigned>(a >> 127) << 15 | e;
 
     if (e)
         m |= 1ull << 63; /* normal, infinity and NaN: the integer bit set */
     for (int i = 0; i < 8; i++)
-        out[i] = (uint8_t)(m >> (8 * i));
-    out[8] = (uint8_t)se, out[9] = (uint8_t)(se >> 8);
+        out[i] = static_cast<uint8_t>(m >> (8 * i));
+    out[8] = static_cast<uint8_t>(se), out[9] = static_cast<uint8_t>(se >> 8);
 }
 
 /* truncated toward zero to a bits-wide integer, saturating out of range
@@ -469,7 +484,8 @@ F128_UNUSED static i128 vsoftfloat_to_integer_saturating(u128 a, int bits,
                                                          bool sgn)
 {
     int s, e;
-    u128 m, max = bits == 128 ? ~(u128)0 : ((u128)1 << bits) - 1;
+    u128 m, max = bits == 128 ? ~static_cast<u128>(0)
+                              : (static_cast<u128>(1) << bits) - 1;
 
     vsoftfloat_unpack(a, &s, &e, &m);
     if (vsoftfloat_is_nan(a) || e < 16383)
@@ -480,13 +496,13 @@ F128_UNUSED static i128 vsoftfloat_to_integer_saturating(u128 a, int bits,
     if (s && !sgn)
         return 0;
     if (e >= bits)
-        return s ? -(i128)max - 1 : (i128)max;
+        return s ? -static_cast<i128>(max) - 1 : static_cast<i128>(max);
     m = e >= 112 ? m << (e - 112) : m >> (112 - e);
     if (!s && m > max)
-        return (i128)max;
+        return static_cast<i128>(max);
     if (s && m > max + 1)
-        return -(i128)max - 1;
-    return s ? -(i128)m : (i128)m;
+        return -static_cast<i128>(max) - 1;
+    return s ? -static_cast<i128>(m) : static_cast<i128>(m);
 }
 
 /* truncated toward zero, wrapping as the host's conversions do */
@@ -499,8 +515,10 @@ F128_UNUSED static i128 vsoftfloat_to_integer_wrapping(u128 a)
     if (vsoftfloat_is_nan(a) || e < 16383)
         return 0;
     e -= 16383;
-    m = e >= 128 ? ~(u128)0 : e >= 112 ? m << (e - 112) : m >> (112 - e);
-    return s ? -(i128)m : (i128)m;
+    m = e >= 128   ? ~static_cast<u128>(0)
+        : e >= 112 ? m << (e - 112)
+                   : m >> (112 - e);
+    return s ? -static_cast<i128>(m) : static_cast<i128>(m);
 }
 
 /* ---- parsing: decimal (exact, with a bignum) and hexadecimal ---- */
@@ -516,13 +534,13 @@ F128_UNUSED static void vsoftfloat_big_multiply_small(qbig *b, uint32_t mul,
     uint64_t carry = add;
 
     for (auto &entry : vspan(b->w, b->n)) {
-        uint64_t t = (uint64_t)entry * mul + carry;
+        uint64_t t = static_cast<uint64_t>(entry) * mul + carry;
 
-        entry = (uint32_t)t;
+        entry = static_cast<uint32_t>(t);
         carry = t >> 32;
     }
     if (carry)
-        b->w[b->n++] = (uint32_t)carry;
+        b->w[b->n++] = static_cast<uint32_t>(carry);
 }
 
 F128_UNUSED static int vsoftfloat_big_bit_count(const qbig *b)
@@ -584,10 +602,10 @@ F128_UNUSED static bool vsoftfloat_big_subtract_shifted(qbig *r, const qbig *d,
         uint32_t lo =
             i - wsh - 1 >= 0 && i - wsh - 1 < d->n ? d->w[i - wsh - 1] : 0;
         uint32_t dv = i < n ? (bsh ? hi << bsh | lo >> (32 - bsh) : hi) : 0;
-        int64_t t = (int64_t)r->w[i] - dv - borrow;
+        int64_t t = static_cast<int64_t>(r->w[i]) - dv - borrow;
 
         borrow = t < 0;
-        r->w[i] = (uint32_t)t;
+        r->w[i] = static_cast<uint32_t>(t);
     }
     while (r->n && !r->w[r->n - 1])
         r->n--;
@@ -637,7 +655,7 @@ F128_UNUSED static u128 vsoftfloat_parse_with_precision(const char *s, size_t n,
             else
                 break;
             if (!(m >> 120)) {
-                m = m << 4 | (unsigned)d;
+                m = m << 4 | static_cast<unsigned>(d);
                 if (frac)
                     be -= 4;
             } else {
@@ -656,7 +674,7 @@ F128_UNUSED static u128 vsoftfloat_parse_with_precision(const char *s, size_t n,
         }
         be += eneg ? -ex : ex;
         if (!m)
-            return (u128)s0 << 127;
+            return static_cast<u128>(s0) << 127;
         if (be > 40000)
             be = 40000;
         if (be < -40000)
@@ -665,8 +683,8 @@ F128_UNUSED static u128 vsoftfloat_parse_with_precision(const char *s, size_t n,
             m = m >> 1 | 1;
             be++;
         }
-        return vsoftfloat_round_with_precision(s0, (int)(16383 + 115 + be), m,
-                                               p);
+        return vsoftfloat_round_with_precision(
+            s0, static_cast<int>(16383 + 115 + be), m, p);
     }
     {
         /* digits D and exponent E: value D * 10^E */
@@ -692,8 +710,8 @@ F128_UNUSED static u128 vsoftfloat_parse_with_precision(const char *s, size_t n,
                     ex = ex * 10 + (s[i] - '0');
         }
         /* limbs: the digits, 10^|E| and the shift below, with room */
-        b.cap = (int)(nd / 9 + 2 + (5000 + 40000 / 9) / 9 * 2 + 600);
-        b.w = (uint32_t *)(calloc((size_t)b.cap, 4));
+        b.cap = static_cast<int>(nd / 9 + 2 + (5000 + 40000 / 9) / 9 * 2 + 600);
+        b.w = static_cast<uint32_t *>(calloc(static_cast<size_t>(b.cap), 4));
         if (!b.w)
             vout_of_memory();
         b.n = 0;
@@ -704,29 +722,32 @@ F128_UNUSED static u128 vsoftfloat_parse_with_precision(const char *s, size_t n,
             }
             if (frac)
                 e10--;
-            vsoftfloat_big_multiply_small(&b, 10, (uint32_t)(s[j] - '0'));
+            vsoftfloat_big_multiply_small(&b, 10,
+                                          static_cast<uint32_t>(s[j] - '0'));
         }
         e10 += eneg ? -ex : ex;
         if (!vsoftfloat_big_bit_count(&b)) {
             free(b.w);
-            return (u128)s0 << 127;
+            return static_cast<u128>(s0) << 127;
         }
         /* out of range either way: the value has fewer than nd + E digits before the point */
-        if ((long)nd + e10 > 4934 + 1) {
+        if (static_cast<long>(nd) + e10 > 4934 + 1) {
             free(b.w);
-            return (u128)s0 << 127 | (u128)0x7fff << 112;
+            return static_cast<u128>(s0) << 127 | static_cast<u128>(0x7fff)
+                                                      << 112;
         }
-        if ((long)nd + e10 < -4967 - 1) {
+        if (static_cast<long>(nd) + e10 < -4967 - 1) {
             free(b.w);
-            return (u128)s0 << 127;
+            return static_cast<u128>(s0) << 127;
         }
         if (e10 >= 0) {
             int bits;
 
-            b.w = (uint32_t *)(realloc(b.w, (size_t)(b.cap + e10 / 9 + 4) * 4));
+            b.w = static_cast<uint32_t *>(
+                realloc(b.w, static_cast<size_t>(b.cap + e10 / 9 + 4) * 4));
             if (!b.w)
                 vout_of_memory();
-            b.cap += (int)(e10 / 9 + 4);
+            b.cap += static_cast<int>(e10 / 9 + 4);
             for (long j = 0; j < e10; j++)
                 vsoftfloat_big_multiply_small(&b, 10, 0);
             bits = vsoftfloat_big_bit_count(&b);
@@ -738,8 +759,8 @@ F128_UNUSED static u128 vsoftfloat_parse_with_precision(const char *s, size_t n,
             return vsoftfloat_round_with_precision(s0, 16383 + 115 + k, m, p);
         }
         /* D / 10^-E: shift D so that the quotient has 120 bits */
-        d.cap = (int)(-e10 / 9 + 8);
-        d.w = (uint32_t *)(calloc((size_t)d.cap, 4));
+        d.cap = static_cast<int>(-e10 / 9 + 8);
+        d.w = static_cast<uint32_t *>(calloc(static_cast<size_t>(d.cap), 4));
         if (!d.w)
             vout_of_memory();
         d.w[0] = 1, d.n = 1;
@@ -747,15 +768,16 @@ F128_UNUSED static u128 vsoftfloat_parse_with_precision(const char *s, size_t n,
             vsoftfloat_big_multiply_small(&d, 10, 0);
         k = vsoftfloat_big_bit_count(&d) - vsoftfloat_big_bit_count(&b) + 120;
         if (k < 0) { /* D is the longer one: shift 10^-E up instead */
-            d.w = (uint32_t *)(realloc(d.w, (size_t)(d.n + -k / 32 + 4) * 4));
+            d.w = static_cast<uint32_t *>(
+                realloc(d.w, static_cast<size_t>(d.n + -k / 32 + 4) * 4));
             if (!d.w)
                 vout_of_memory();
             d.cap = d.n + -k / 32 + 4;
             vsoftfloat_big_shift_left(&d, -k);
         } else {
             if (b.cap < b.n + k / 32 + 2) {
-                b.w =
-                    (uint32_t *)(realloc(b.w, (size_t)(b.n + k / 32 + 4) * 4));
+                b.w = static_cast<uint32_t *>(
+                    realloc(b.w, static_cast<size_t>(b.n + k / 32 + 4) * 4));
                 if (!b.w)
                     vout_of_memory();
                 b.cap = b.n + k / 32 + 4;
@@ -767,7 +789,7 @@ F128_UNUSED static u128 vsoftfloat_parse_with_precision(const char *s, size_t n,
                  vsoftfloat_big_bit_count(&b) - vsoftfloat_big_bit_count(&d);
              j >= 0; j--)
             if (vsoftfloat_big_subtract_shifted(&b, &d, j))
-                m |= (u128)1 << j;
+                m |= static_cast<u128>(1) << j;
         res = vsoftfloat_round_with_precision(
             s0, 16383 + 115 - k, m | (vsoftfloat_big_bit_count(&b) != 0), p);
         free(b.w);

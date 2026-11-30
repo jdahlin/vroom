@@ -135,7 +135,8 @@ static const char *vir_verify_signature_check(const vir_function *f,
     if (off == 0 || off >= f->extra_count)
         return "the signature offset is out of range";
     ng = VIR_SIGNATURE_GROUP_COUNT(f->extra[off]);
-    if ((uint64_t)off + 3 + 2 * (uint64_t)ng > f->extra_count)
+    if (static_cast<uint64_t>(off) + 3 + 2 * static_cast<uint64_t>(ng) >
+        f->extra_count)
         return "the signature is cut off";
     for (uint32_t g = 0; g <= ng; g++) {
         uint32_t w0 = f->extra[off + 1 + 2 * g], w1 = f->extra[off + 2 + 2 * g],
@@ -171,11 +172,10 @@ static uint32_t vir_verify_group_types(uint32_t w0, uint8_t *ty,
     switch (VIR_GROUP_KIND(w0)) {
     case VIR_GROUP_REG:
         for (uint32_t i = 0; i < VIR_GROUP_PIECE_COUNT(w0); i++)
-            ty[n++] =
-                (uint8_t)(VIR_GROUP_CLASS(w0, i) == VIR_CLASS_F32 ? VIR_TYPE_F32
-                          : VIR_GROUP_CLASS(w0, i) == VIR_CLASS_F64
-                              ? VIR_TYPE_F64
-                              : 0xfe);
+            ty[n++] = static_cast<uint8_t>(
+                VIR_GROUP_CLASS(w0, i) == VIR_CLASS_F32   ? VIR_TYPE_F32
+                : VIR_GROUP_CLASS(w0, i) == VIR_CLASS_F64 ? VIR_TYPE_F64
+                                                          : 0xfe);
         break;
     case VIR_GROUP_MEM:
         ty[n++] = VIR_TYPE_PTR;
@@ -285,8 +285,9 @@ static bool vir_verify_exposure_build(vir_function *f, uint8_t *mark,
             continue;
         vir_operand_iterator_init(&it, f, &x, false);
         while ((p = vir_operand_iterator_next(&it))) {
-            uint32_t pos =
-                x.op == VIR_OP_BR ? (uint32_t)(p - &f->extra[x.c]) : it.pos;
+            uint32_t pos = x.op == VIR_OP_BR
+                               ? static_cast<uint32_t>(p - &f->extra[x.c])
+                               : it.pos;
             if (*p < f->insn_count &&
                 vir_verify_exposure_use(f, &x, i, pos, &out) ==
                     VIR_VERIFY_EXPOSURE_FLOW &&
@@ -294,20 +295,22 @@ static bool vir_verify_exposure_build(vir_function *f, uint8_t *mark,
                 return false;
         }
     }
-    if (__builtin_mul_overflow((size_t)f->insn_count, sizeof(*g->head),
-                               &heads) ||
+    if (__builtin_mul_overflow(static_cast<size_t>(f->insn_count),
+                               sizeof(*g->head), &heads) ||
         __builtin_mul_overflow(nedges, sizeof(*g->edge), &edges) ||
         __builtin_add_overflow(heads, heads, &total) ||
         __builtin_add_overflow(total, edges, &total) ||
-        __builtin_add_overflow(total, (size_t)f->slot_count, &total))
+        __builtin_add_overflow(total, static_cast<size_t>(f->slot_count),
+                               &total))
         return false;
     g->memory_values = malloc(total);
     if (!g->memory_values)
         return false;
-    g->head = (uint32_t *)g->memory_values;
+    g->head = static_cast<uint32_t *>(g->memory_values);
     g->queue = g->head + f->insn_count;
-    g->edge = (vir_verify_exposure_edge *)(g->queue + f->insn_count);
-    g->slots = (uint8_t *)(g->edge + nedges);
+    g->edge =
+        reinterpret_cast<vir_verify_exposure_edge *>(g->queue + f->insn_count);
+    g->slots = reinterpret_cast<uint8_t *>(g->edge + nedges);
     memset(g->head, 0xff, heads);
     memset(g->slots, 0, f->slot_count);
     memset(mark, 0, f->insn_count);
@@ -320,9 +323,10 @@ static bool vir_verify_exposure_build(vir_function *f, uint8_t *mark,
             continue;
         vir_operand_iterator_init(&it, f, &x, false);
         while ((p = vir_operand_iterator_next(&it))) {
-            uint32_t v = *p, pos = x.op == VIR_OP_BR
-                                       ? (uint32_t)(p - &f->extra[x.c])
-                                       : it.pos;
+            uint32_t v = *p,
+                     pos = x.op == VIR_OP_BR
+                               ? static_cast<uint32_t>(p - &f->extra[x.c])
+                               : it.pos;
             int kind;
 
             if (v >= f->insn_count)
@@ -366,14 +370,14 @@ static bool vir_verify_lists_in_range_check(vir_verify_state *v, uint32_t b,
     case VIR_OP_RET:
         vir_alloc_check_failure_add =
             in->c == 0 || in->c >= ne ||
-            (uint64_t)in->c + 1 + f->extra[in->c] > ne;
+            static_cast<uint64_t>(in->c) + 1 + f->extra[in->c] > ne;
         break;
     case VIR_OP_BR: {
         uint32_t np =
             in->a < f->block_count ? f->blocks[in->a].parameter_count : 0;
 
         vir_alloc_check_failure_add =
-            np && (in->c == 0 || (uint64_t)in->c + np > ne);
+            np && (in->c == 0 || static_cast<uint64_t>(in->c) + np > ne);
         break;
     }
     case VIR_OP_SWITCH: {
@@ -382,38 +386,41 @@ static bool vir_verify_lists_in_range_check(vir_verify_state *v, uint32_t b,
 
         vir_alloc_check_failure_add =
             in->c == 0 || in->c >= ne ||
-            (uint64_t)in->c + 1 + (uint64_t)f->extra[in->c] * st > ne;
+            static_cast<uint64_t>(in->c) + 1 +
+                    static_cast<uint64_t>(f->extra[in->c]) * st >
+                ne;
         break;
     }
     case VIR_OP_IBR:
         vir_alloc_check_failure_add =
             in->c == 0 || in->c >= ne ||
-            (uint64_t)in->c + 1 + f->extra[in->c] > ne;
+            static_cast<uint64_t>(in->c) + 1 + f->extra[in->c] > ne;
         break;
     case VIR_OP_INVOKE: /* the values, then the normal and the unwind block */
         vir_alloc_check_failure_add =
             in->c == 0 || in->c >= ne ||
-            (uint64_t)in->c + 3 + f->extra[in->c] > ne;
+            static_cast<uint64_t>(in->c) + 3 + f->extra[in->c] > ne;
         break;
     case VIR_OP_LANDINGPAD: /* flags, the clause count, the clauses */
         vir_alloc_check_failure_add =
-            in->a == 0 || (uint64_t)in->a + 2 > ne ||
-            (uint64_t)in->a + 2 + f->extra[in->a + 1] > ne;
+            in->a == 0 || static_cast<uint64_t>(in->a) + 2 > ne ||
+            static_cast<uint64_t>(in->a) + 2 + f->extra[in->a + 1] > ne;
         break;
     case VIR_OP_ASM:
     case VIR_OP_ASMGOTO:
         vir_alloc_check_failure_add =
-            in->b == 0 || (uint64_t)in->b + 2 > ne ||
-            (uint64_t)in->b + 2 + f->extra[in->b] +
-                    2 * (uint64_t)f->extra[in->b + 1] >
+            in->b == 0 || static_cast<uint64_t>(in->b) + 2 > ne ||
+            static_cast<uint64_t>(in->b) + 2 + f->extra[in->b] +
+                    2 * static_cast<uint64_t>(f->extra[in->b + 1]) >
                 ne;
         if (!vir_alloc_check_failure_add && op == VIR_OP_ASMGOTO)
             vir_alloc_check_failure_add =
                 in->c == 0 || in->c >= ne ||
-                (uint64_t)in->c + 2 + f->extra[in->c] > ne;
+                static_cast<uint64_t>(in->c) + 2 + f->extra[in->c] > ne;
         break;
     case VIR_OP_VA_ARG:
-        vir_alloc_check_failure_add = in->b == 0 || (uint64_t)in->b + 2 > ne;
+        vir_alloc_check_failure_add =
+            in->b == 0 || static_cast<uint64_t>(in->b) + 2 > ne;
         break;
     }
     if (vir_alloc_check_failure_add) {
@@ -458,7 +465,7 @@ static void vir_verify_insn_check(vir_verify_state *v, uint32_t b, uint32_t i,
         if (kd == VIR_OPERAND_KIND_NONE) {
             if (val) {
                 vir_verify_fail(v, "T2", b, i, "%s: operand %c must be 0",
-                                oi->name, (int)('a' + k));
+                                oi->name, static_cast<int>('a' + k));
                 return;
             }
             continue;
@@ -469,13 +476,13 @@ static void vir_verify_insn_check(vir_verify_state *v, uint32_t b, uint32_t i,
             (!vir_verify_type_is_value(f->insns[val].type) &&
              f->insns[val].type != VIR_TYPE_MULTI)) {
             vir_verify_fail(v, "T2", b, i, "%s: operand %c is not a value",
-                            oi->name, (int)('a' + k));
+                            oi->name, static_cast<int>('a' + k));
             return;
         }
         opty[k] = f->insns[val].type;
         if (!vir_verify_operand_type_is_ok(kd, opty[k], in->type)) {
             vir_verify_fail(v, "T2", b, i, "%s: operand %c has type %s",
-                            oi->name, (int)('a' + k),
+                            oi->name, static_cast<int>('a' + k),
                             vir_verify_type_name(opty[k]));
             return;
         }
@@ -517,19 +524,20 @@ static void vir_verify_insn_check(vir_verify_state *v, uint32_t b, uint32_t i,
     /* T3: flags */
     if (in->flags & ~oi->flags_mask) {
         vir_verify_fail(v, "T3", b, i, "%s: flag bits 0x%x are not allowed",
-                        oi->name, (unsigned)(in->flags & ~oi->flags_mask));
+                        oi->name,
+                        static_cast<unsigned>(in->flags & ~oi->flags_mask));
         return;
     }
     if (op == VIR_OP_VICMP && (in->flags & 15) > 9) {
         vir_verify_fail(v, "T3", b, i,
                         "vicmp: condition code %u is not allowed",
-                        (unsigned)(in->flags & 15));
+                        static_cast<unsigned>(in->flags & 15));
         return;
     }
     if (op == VIR_OP_VFCMP && (in->flags & 15) > 7) {
         vir_verify_fail(v, "T3", b, i,
                         "vfcmp: condition code %u is not allowed",
-                        (unsigned)(in->flags & 15));
+                        static_cast<unsigned>(in->flags & 15));
         return;
     }
     if (op == VIR_OP_ICMP &&
@@ -538,13 +546,13 @@ static void vir_verify_insn_check(vir_verify_state *v, uint32_t b, uint32_t i,
           (in->flags & 15) <= 5))) {
         vir_verify_fail(v, "T3", b, i,
                         "icmp: condition code %u is not allowed%s",
-                        (unsigned)(in->flags & 15),
+                        static_cast<unsigned>(in->flags & 15),
                         opty[0] == VIR_TYPE_PTR ? " on ptr" : "");
         return;
     }
     if (op == VIR_OP_FCMP && (in->flags & 15) > 7) {
         vir_verify_fail(v, "T3", b, i, "fcmp: condition code %u is not allowed",
-                        (unsigned)(in->flags & 15));
+                        static_cast<unsigned>(in->flags & 15));
         return;
     }
     /* T4: widths */
@@ -865,7 +873,7 @@ static uint32_t vir_verify_invoke_target(const vir_function *f,
                                          const vir_insn *in, uint32_t k)
 {
     if (in->c >= f->extra_count ||
-        (uint64_t)in->c + 3 + f->extra[in->c] > f->extra_count)
+        static_cast<uint64_t>(in->c) + 3 + f->extra[in->c] > f->extra_count)
         return VIR_BLOCK_NONE;
     return f->extra[in->c + 1 + f->extra[in->c] + k];
 }
@@ -950,11 +958,11 @@ static void vir_verify_exceptions_check(vir_verify_state *v)
                     const vir_insn *l = &f->insns[j];
 
                     if (l->op != VIR_OP_LANDINGPAD ||
-                        (uint64_t)l->a + 2 > f->extra_count)
+                        static_cast<uint64_t>(l->a) + 2 > f->extra_count)
                         continue;
                     for (uint32_t c = 0;
                          c < f->extra[l->a + 1] &&
-                         (uint64_t)l->a + 2 + c < f->extra_count;
+                         static_cast<uint64_t>(l->a) + 2 + c < f->extra_count;
                          c++)
                         if (f->extra[l->a + 2 + c] == x->a + 1)
                             found = true;
@@ -1169,7 +1177,7 @@ static void vir_verify_misc_check(vir_verify_state *v)
 {
     vir_function *f = v->function;
     vir_context *c = vir_context_get();
-    uint8_t *mark = (uint8_t *)c->auxiliary;
+    uint8_t *mark = reinterpret_cast<uint8_t *>(c->auxiliary);
 
     /* F1 */
     if (f->flags & VIR_FUNCTION_FLAG_NOFP)
@@ -1208,7 +1216,7 @@ static void vir_verify_misc_check(vir_verify_state *v)
 static void vir_verify_slots_check(vir_verify_state *v)
 {
     vir_function *f = v->function;
-    uint8_t *mark = (uint8_t *)vir_context_get()->auxiliary;
+    uint8_t *mark = reinterpret_cast<uint8_t *>(vir_context_get()->auxiliary);
     vir_verify_exposure_graph graph = {nullptr};
     bool have_slotaddr = false;
 
@@ -1233,10 +1241,10 @@ static void vir_verify_slots_check(vir_verify_state *v)
                             s, sl->align);
             continue;
         }
-        if (sl->size >= ((uint64_t)1 << 40)) {
+        if (sl->size >= (static_cast<uint64_t>(1) << 40)) {
             vir_verify_fail(v, "M1", VIR_BLOCK_NONE, VIR_BLOCK_NONE,
                             "slot $%u: the size %llu is too large", s,
-                            (unsigned long long)sl->size);
+                            static_cast<unsigned long long>(sl->size));
             continue;
         }
         if (f->flags & VIR_FUNCTION_FLAG_EXPOSURE) {
@@ -1405,7 +1413,7 @@ uint32_t vir_verify(vir_function *f, const vir_unit *u, vbuffer *out,
         const vir_block *k = &f->blocks[b];
 
         if (k->first != expect ||
-            (uint64_t)k->first + k->insn_count > f->insn_count) {
+            static_cast<uint64_t>(k->first) + k->insn_count > f->insn_count) {
             vir_verify_fail(
                 &v, "S3", b, VIR_BLOCK_NONE,
                 "the block starts at %u, not at %u (or runs past the function)",

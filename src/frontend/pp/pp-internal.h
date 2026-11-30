@@ -751,7 +751,7 @@ static inline int pp_unsigned_format(char *b, unsigned long long v)
     int n = 0;
 
     do
-        t[n++] = (char)('0' + v % 10);
+        t[n++] = static_cast<char>('0' + v % 10);
     while (v /= 10);
     for (int i = 0; i < n; i++)
         b[i] = t[n - 1 - i];
@@ -772,7 +772,7 @@ static inline uintptr_t *pp_macro_table_slot(pp *p, uint32_t id)
     uintptr_t **pg = &p->macro_directory[id >> PP_MACRO_PAGE_BITS];
 
     if (unlikely(!*pg)) {
-        *pg = (uintptr_t *)(varena_alloc(
+        *pg = static_cast<uintptr_t *>(varena_alloc(
             &p->permanent_region, PP_MACRO_PAGE_SIZE * sizeof(uintptr_t)));
         memset(*pg, 0, PP_MACRO_PAGE_SIZE * sizeof(uintptr_t));
     }
@@ -781,7 +781,7 @@ static inline uintptr_t *pp_macro_table_slot(pp *p, uint32_t id)
 
 static inline void pp_macro_table_set(pp *p, uint32_t id, const pp_macro *m)
 {
-    *pp_macro_table_slot(p, id) = (uintptr_t)m;
+    *pp_macro_table_slot(p, id) = reinterpret_cast<uintptr_t>(m);
 }
 
 /* id is a macro being expanded: its page exists (it was read, defined) */
@@ -793,7 +793,8 @@ static inline void pp_macro_table_disable(pp *p, uint32_t id)
 static inline void pp_macro_table_enable(pp *p, uint32_t id)
 {
     p->macro_directory[id >> PP_MACRO_PAGE_BITS]
-                      [id & (PP_MACRO_PAGE_SIZE - 1)] &= ~(uintptr_t)1;
+                      [id & (PP_MACRO_PAGE_SIZE - 1)] &=
+        ~static_cast<uintptr_t>(1);
 }
 
 /* the innermost level's touch entry for id (new if *isnew) */
@@ -803,9 +804,9 @@ pp_header_cache_touch(pp *p, uint32_t id, bool *isnew)
     uint64_t *s = pp_header_cache_stamp_slot(p, id);
     uint32_t ser = p->recording.levels[p->recording.level_count - 1].serial;
 
-    if ((uint32_t)(*s >> 32) == ser) {
+    if (static_cast<uint32_t>(*s >> 32) == ser) {
         *isnew = false;
-        return &p->recording.touches[(uint32_t)*s];
+        return &p->recording.touches[static_cast<uint32_t>(*s)];
     }
     if (unlikely(p->recording.touch_count == PP_HEADER_CACHE_TOUCH_MAX)) {
         PP_HEADER_CACHE_REGION_REJECT(p);
@@ -815,7 +816,7 @@ pp_header_cache_touch(pp *p, uint32_t id, bool *isnew)
     *isnew = true;
     p->recording.touches[p->recording.touch_count] =
         VCC_LITERAL(pp_header_cache_touch_record, id, 0, 0, *s);
-    *s = (uint64_t)ser << 32 | p->recording.touch_count;
+    *s = static_cast<uint64_t>(ser) << 32 | p->recording.touch_count;
     return &p->recording.touches[p->recording.touch_count++];
 }
 
@@ -915,11 +916,11 @@ static inline void pp_token_fill_from_lexer(ptok *t, const lex_token *v,
 
     memcpy(&li, &v->len, 8);
     memcpy(&kf, &v->kind, 4);
-    kf &= 0xffu |
-          (uint32_t)(LEX_TOKEN_FLAG_LINE_START | LEX_TOKEN_FLAG_SPACE_BEFORE |
-                     LEX_TOKEN_FLAG_SPLICED | LEX_TOKEN_FLAG_RAW_STRING)
-              << 8; /* ctr = 0 */
-    lk = loc | (uint64_t)kf << 32;
+    kf &= 0xffu | static_cast<uint32_t>(
+                      LEX_TOKEN_FLAG_LINE_START | LEX_TOKEN_FLAG_SPACE_BEFORE |
+                      LEX_TOKEN_FLAG_SPLICED | LEX_TOKEN_FLAG_RAW_STRING)
+                      << 8; /* ctr = 0 */
+    lk = loc | static_cast<uint64_t>(kf) << 32;
     t->s = src + v->off;
     memcpy(&t->len, &li, 8);
     memcpy(&t->loc, &lk, 8);

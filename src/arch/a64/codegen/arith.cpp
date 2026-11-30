@@ -34,25 +34,25 @@ VPRIV codegen_value fold_int_bin(codegen_context *e, int op,
     cc *c = e->compile_context;
     bool sg = codegen_type_is_signed(c, ot);
     i128 v = 0;
-    u128 ul = (u128)codegen_integer_truncate(c, l, ot),
-         ur = (u128)codegen_integer_truncate(c, r, ot);
+    u128 ul = static_cast<u128>(codegen_integer_truncate(c, l, ot)),
+         ur = static_cast<u128>(codegen_integer_truncate(c, r, ot));
 
     if (!sg && codegen_type_size(c, ot) < 16) {
-        ul = (u128)codegen_integer_truncate(c, l, ot) &
-             (((u128)1 << (codegen_type_size(c, ot) * 8)) - 1);
-        ur = (u128)codegen_integer_truncate(c, r, ot) &
-             (((u128)1 << (codegen_type_size(c, ot) * 8)) - 1);
+        ul = static_cast<u128>(codegen_integer_truncate(c, l, ot)) &
+             ((static_cast<u128>(1) << (codegen_type_size(c, ot) * 8)) - 1);
+        ur = static_cast<u128>(codegen_integer_truncate(c, r, ot)) &
+             ((static_cast<u128>(1) << (codegen_type_size(c, ot) * 8)) - 1);
     }
     *ok = true;
     switch (op) {
     case LEX_TOKEN_PLUS:
-        v = (i128)((u128)l + (u128)r);
+        v = static_cast<i128>(static_cast<u128>(l) + static_cast<u128>(r));
         break;
     case LEX_TOKEN_MINUS:
-        v = (i128)((u128)l - (u128)r);
+        v = static_cast<i128>(static_cast<u128>(l) - static_cast<u128>(r));
         break;
     case LEX_TOKEN_STAR:
-        v = (i128)((u128)l * (u128)r);
+        v = static_cast<i128>(static_cast<u128>(l) * static_cast<u128>(r));
         break;
     case LEX_TOKEN_SLASH:
     case LEX_TOKEN_PERCENT:
@@ -63,23 +63,23 @@ VPRIV codegen_value fold_int_bin(codegen_context *e, int op,
         if (sg)
             v = op == LEX_TOKEN_SLASH ? l / r : l % r;
         else
-            v = (i128)(op == LEX_TOKEN_SLASH ? ul / ur : ul % ur);
+            v = static_cast<i128>(op == LEX_TOKEN_SLASH ? ul / ur : ul % ur);
         break;
     case LEX_TOKEN_LESS_LESS:
-        if (r < 0 || (uint64_t)r >= codegen_type_size(c, rt) * 8) {
+        if (r < 0 || static_cast<uint64_t>(r) >= codegen_type_size(c, rt) * 8) {
             *ok = false;
             return codegen_value_none();
         }
-        v = (i128)((u128)l << r);
+        v = static_cast<i128>(static_cast<u128>(l) << r);
         break;
     case LEX_TOKEN_GREATER_GREATER:
-        if (r < 0 || (uint64_t)r >= codegen_type_size(c, rt) * 8) {
+        if (r < 0 || static_cast<uint64_t>(r) >= codegen_type_size(c, rt) * 8) {
             *ok = false;
             return codegen_value_none();
         }
         v = codegen_type_is_signed(c, rt)
                 ? codegen_integer_truncate(c, l, rt) >> r
-                : (i128)(ul >> r);
+                : static_cast<i128>(ul >> r);
         break;
     case LEX_TOKEN_AMPERSAND:
         v = l & r;
@@ -151,10 +151,10 @@ VPRIV int emit_cmp(codegen_context *e, int op, int x, bool sg, codegen_value *a,
         b->integer <= 4095) {
         if (b->integer < 0)
             a64_record_emit_immediate(e, A64_OP_ADDSI, x, ZR, ra,
-                                      (int64_t)-b->integer);
+                                      static_cast<int64_t>(-b->integer));
         else
             a64_record_emit_immediate(e, A64_OP_SUBSI, x, ZR, ra,
-                                      (int64_t)b->integer);
+                                      static_cast<int64_t>(b->integer));
     } else {
         int rb = toreg(e, b);
 
@@ -348,8 +348,8 @@ VPRIV codegen_value cast(codegen_context *e, codegen_value v,
         if (v.kind == CODEGEN_VALUE_CONSTANT) {
             if (kind == AST_CAST_INTEGER_TO_POINTER)
                 return codegen_value_constant(
-                    (i128)(uint64_t)codegen_integer_truncate(c, v.integer,
-                                                             from));
+                    static_cast<i128>(static_cast<uint64_t>(
+                        codegen_integer_truncate(c, v.integer, from))));
             return codegen_value_constant(codegen_integer_truncate(
                 c, v.integer,
                 kind == AST_CAST_POINTER_TO_INTEGER && ts == 16
@@ -369,7 +369,7 @@ VPRIV codegen_value cast(codegen_context *e, codegen_value v,
             int r = toreg(e, &v);
 
             if (fs < 8)
-                extend(e, r, r, (int)fs, sg);
+                extend(e, r, r, static_cast<int>(fs), sg);
             toreg2(e, &v, sg);
             return v;
         }
@@ -384,7 +384,7 @@ VPRIV codegen_value cast(codegen_context *e, codegen_value v,
                            0) { /* a cset's 0/1 is already extended */
             int r = toreg(e, &v);
 
-            extend(e, r, r, (int)fs,
+            extend(e, r, r, static_cast<int>(fs),
                    kind != AST_CAST_POINTER_TO_INTEGER &&
                        codegen_type_is_signed(c, from));
         }
@@ -480,17 +480,17 @@ VPRIV codegen_value arith(codegen_context *e, int op, ast_qualified_type ty,
     }
     ra = toreg(e, &a);
     if (b.kind == CODEGEN_VALUE_CONSTANT) {
-        int64_t k = (int64_t)b.integer;
-        uint64_t m = x ? (uint64_t)k : (uint32_t)k;
+        int64_t k = static_cast<int64_t>(b.integer);
+        uint64_t m = x ? static_cast<uint64_t>(k) : static_cast<uint32_t>(k);
 
         switch (op) {
         case LEX_TOKEN_PLUS:
             a64_record_emit_immediate(e, A64_OP_ADDI, x, ra, ra,
-                                      x ? k : (int32_t)k);
+                                      x ? k : static_cast<int32_t>(k));
             return a;
         case LEX_TOKEN_MINUS:
             a64_record_emit_immediate(e, A64_OP_SUBI, x, ra, ra,
-                                      x ? k : (int32_t)k);
+                                      x ? k : static_cast<int32_t>(k));
             return a;
         case LEX_TOKEN_STAR:
             if (a64_mulconst(e, ty, ra, b.integer))
@@ -510,7 +510,7 @@ VPRIV codegen_value arith(codegen_context *e, int op, ast_qualified_type ty,
                                               ? A64_OP_ANDI
                                           : op == LEX_TOKEN_PIPE ? A64_OP_ORRI
                                                                  : A64_OP_EORI,
-                                          x, ra, ra, (int64_t)m);
+                                          x, ra, ra, static_cast<int64_t>(m));
                 return a;
             }
             if (op == LEX_TOKEN_AMPERSAND && m == 0) {
@@ -521,10 +521,11 @@ VPRIV codegen_value arith(codegen_context *e, int op, ast_qualified_type ty,
                 return a;
             break;
         case LEX_TOKEN_LESS_LESS:
-            shift_imm(e, LEX_TOKEN_LESS_LESS, x, ra, ra, (int)k);
+            shift_imm(e, LEX_TOKEN_LESS_LESS, x, ra, ra, static_cast<int>(k));
             return a;
         case LEX_TOKEN_GREATER_GREATER:
-            shift_imm(e, sg ? A64_OP_ASRV : A64_OP_LSRV, x, ra, ra, (int)k);
+            shift_imm(e, sg ? A64_OP_ASRV : A64_OP_LSRV, x, ra, ra,
+                      static_cast<int>(k));
             return a;
         }
     }
@@ -580,7 +581,7 @@ VPRIV codegen_value arith2(codegen_context *e, int op, ast_qualified_type ty,
 
     if (op == LEX_TOKEN_LESS_LESS || op == LEX_TOKEN_GREATER_GREATER) {
         if (b.kind == CODEGEN_VALUE_CONSTANT) {
-            int k = (int)(b.integer & 127);
+            int k = static_cast<int>(b.integer & 127);
 
             toreg2(e, &a, sg);
             if (k == 0)
@@ -748,7 +749,7 @@ static void a64_bignorm(codegen_context *e, ast_qualified_type t, int r)
                                  codegen_type_is_signed(e->compile_context, t)
                                      ? A64_OP_SBFM
                                      : A64_OP_UBFM,
-                                 1, r, r, 0, (int)(bits - 1));
+                                 1, r, r, 0, static_cast<int>(bits - 1));
 }
 
 static codegen_value a64_bigslot(codegen_context *e, int64_t sl)
@@ -760,16 +761,19 @@ static codegen_value a64_bigslot(codegen_context *e, int64_t sl)
 VPRIV codegen_value a64_bigconst(codegen_context *e, ast_qualified_type t,
                                  const uint32_t *words, i128 small)
 {
-    unsigned count = (unsigned)(codegen_type_size(e->compile_context, t) / 8);
+    unsigned count =
+        static_cast<unsigned>(codegen_type_size(e->compile_context, t) / 8);
     int64_t sl = a64_frame_slot_allocate(e, count * 8, 8);
     int r = treg(e);
     for (unsigned i = 0; i < count; i++) {
         uint64_t bits =
-            words   ? (uint64_t)words[2 * i] | (uint64_t)words[2 * i + 1] << 32
-            : i < 2 ? (uint64_t)((u128)small >> (64 * i))
+            words ? static_cast<uint64_t>(words[2 * i]) |
+                        static_cast<uint64_t>(words[2 * i + 1]) << 32
+            : i < 2
+                ? static_cast<uint64_t>(static_cast<u128>(small) >> (64 * i))
             : small < 0 ? UINT64_MAX
                         : 0;
-        a64_record_emit_move_immediate(e, 1, r, (int64_t)bits);
+        a64_record_emit_move_immediate(e, 1, r, static_cast<int64_t>(bits));
         if (i + 1 == count)
             a64_bignorm(e, t, r);
         a64_record_emit_memory(e, A64_OP_ST, 3, 0, r, A64_REGISTER_FRAME,
@@ -782,7 +786,8 @@ VPRIV codegen_value a64_bigconst(codegen_context *e, ast_qualified_type t,
 VPRIV codegen_value a64_bigcopy(codegen_context *e, codegen_value v,
                                 ast_qualified_type t)
 {
-    unsigned count = (unsigned)(codegen_type_size(e->compile_context, t) / 8);
+    unsigned count =
+        static_cast<unsigned>(codegen_type_size(e->compile_context, t) / 8);
     int64_t sl = a64_frame_slot_allocate(e, count * 8, 8);
     int p = toreg(e, &v), r = treg(e);
     for (unsigned i = 0; i < count; i++) {
@@ -819,7 +824,7 @@ VPRIV codegen_value a64_bigcvt(codegen_context *e, codegen_value v,
         }
         val_free(e, &v);
         if (codegen_type_size(c, to) < 8)
-            extend(e, lo, lo, (int)codegen_type_size(c, to),
+            extend(e, lo, lo, static_cast<int>(codegen_type_size(c, to)),
                    codegen_type_is_signed(c, to));
         return codegen_value_register(lo);
     }
@@ -827,10 +832,11 @@ VPRIV codegen_value a64_bigcvt(codegen_context *e, codegen_value v,
         (codegen_type_is_signed(c, from) || v.integer >= 0))
         return a64_bigconst(e, to, nullptr,
                             codegen_integer_truncate(c, v.integer, from));
-    unsigned count = (unsigned)(codegen_type_size(c, to) / 8);
-    unsigned source = src ? (unsigned)(codegen_type_size(c, from) / 8)
-                      : codegen_type_is_wide(c, from) ? 2
-                                                      : 1;
+    unsigned count = static_cast<unsigned>(codegen_type_size(c, to) / 8);
+    unsigned source =
+        src ? static_cast<unsigned>(codegen_type_size(c, from) / 8)
+        : codegen_type_is_wide(c, from) ? 2
+                                        : 1;
     int64_t sl = a64_frame_slot_allocate(e, count * 8, 8);
     int value = treg(e), fill = treg(e);
     if (src) {
@@ -845,7 +851,7 @@ VPRIV codegen_value a64_bigcvt(codegen_context *e, codegen_value v,
         a64_record_emit_move(e, 1, fill,
                              source == 2 ? v.register_high : v.register_number);
         if (codegen_type_size(c, from) < 8)
-            extend(e, fill, fill, (int)codegen_type_size(c, from),
+            extend(e, fill, fill, static_cast<int>(codegen_type_size(c, from)),
                    codegen_type_is_signed(c, from));
     }
     if (codegen_type_is_signed(c, from))
@@ -862,7 +868,8 @@ VPRIV codegen_value a64_bigcvt(codegen_context *e, codegen_value v,
             a64_record_emit_move(e, 1, value,
                                  i ? v.register_high : v.register_number);
             if (!i && codegen_type_size(c, from) < 8)
-                extend(e, value, value, (int)codegen_type_size(c, from),
+                extend(e, value, value,
+                       static_cast<int>(codegen_type_size(c, from)),
                        codegen_type_is_signed(c, from));
         }
         if (i + 1 == count)
@@ -882,7 +889,8 @@ VPRIV codegen_value a64_bigbool(codegen_context *e, codegen_value v,
     int p = toreg(e, &v), r = treg(e), limb = treg(e);
     a64_record_emit_move_immediate(e, 1, r, 0);
     for (uint64_t i = 0; i < codegen_type_size(e->compile_context, t); i += 8) {
-        a64_record_emit_memory(e, A64_OP_LD, 3, 0, limb, p, (int64_t)i);
+        a64_record_emit_memory(e, A64_OP_LD, 3, 0, limb, p,
+                               static_cast<int64_t>(i));
         a64_record_emit_three_registers(e, A64_OP_ORR, 1, r, r, limb);
     }
     a64_record_emit_three_registers(e, A64_OP_SUBS, 1, ZR, r, ZR);
@@ -901,7 +909,8 @@ VPRIV codegen_value a64_bigcmp(codegen_context *e, int op, ast_qualified_type t,
         b = a64_bigconst(e, t, nullptr, b.integer);
     int pa = toreg(e, &a), pb = toreg(e, &b), left = treg(e), right = treg(e),
         result = treg(e);
-    unsigned count = (unsigned)(codegen_type_size(e->compile_context, t) / 8);
+    unsigned count =
+        static_cast<unsigned>(codegen_type_size(e->compile_context, t) / 8);
     uint32_t done = a64_label_new(e);
     for (unsigned i = count; i-- > 0;) {
         a64_record_emit_memory(e, A64_OP_LD, 3, 0, left, pa, 8 * i);
@@ -948,7 +957,8 @@ static codegen_value a64_bigshift(codegen_context *e, int op,
                                   ast_qualified_type t, codegen_value a,
                                   codegen_value b)
 {
-    unsigned n = (unsigned)codegen_type_size(e->compile_context, t) / 8;
+    unsigned n =
+        static_cast<unsigned>(codegen_type_size(e->compile_context, t)) / 8;
     bool right = op == LEX_TOKEN_GREATER_GREATER,
          sign = right && codegen_type_is_signed(e->compile_context, t);
     int64_t sl = a64_frame_slot_allocate(e, n * 8, 8);
@@ -1018,7 +1028,8 @@ static codegen_value a64_bigdiv(codegen_context *e, int op,
                                 ast_qualified_type t, codegen_value a,
                                 codegen_value b)
 {
-    unsigned n = (unsigned)codegen_type_size(e->compile_context, t) / 8;
+    unsigned n =
+        static_cast<unsigned>(codegen_type_size(e->compile_context, t)) / 8;
     a = a64_bigcopy(e, a, t);
     b = a64_bigcopy(e, b, t);
     int q = toreg(e, &a), d = toreg(e, &b);
@@ -1104,7 +1115,8 @@ VPRIV codegen_value a64_bigbin(codegen_context *e, int op, ast_qualified_type t,
         b = a64_bigconst(e, t, nullptr, b.integer);
     if (op == LEX_TOKEN_SLASH || op == LEX_TOKEN_PERCENT)
         return a64_bigdiv(e, op, t, a, b);
-    unsigned count = (unsigned)(codegen_type_size(e->compile_context, t) / 8);
+    unsigned count =
+        static_cast<unsigned>(codegen_type_size(e->compile_context, t) / 8);
     int64_t sl = a64_frame_slot_allocate(e, count * 8, 8);
     int pa = toreg(e, &a), pb = toreg(e, &b), left = treg(e), right = treg(e);
     if (op == LEX_TOKEN_STAR) {

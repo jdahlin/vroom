@@ -46,7 +46,8 @@ static void vir_alloc_check_value_name(const vir_alloc_checker *c, char *o,
     if (v < c->function->constant_count) {
         if (in->op == VIR_OP_ICONST || in->op == VIR_OP_FCONST)
             snprintf(o, 40, "%s 0x%llx", vir_opcode_table[in->op].name,
-                     (unsigned long long)((uint64_t)in->c << 32 | in->b));
+                     static_cast<unsigned long long>(
+                         static_cast<uint64_t>(in->c) << 32 | in->b));
         else
             snprintf(o, 40, "%s(%u)", vir_opcode_table[in->op].name, in->a);
     } else if (c->names[v] != VIR_BLOCK_NONE) {
@@ -409,7 +410,7 @@ static void vir_alloc_check_block(vir_alloc_checker *c, uint32_t b,
                 uint32_t to = *p, ei = o->edge_indices[o->slot_offsets[b] + kk];
                 const vir_block *tk = &f->blocks[to];
 
-                memcpy(tmp, st, (size_t)c->location_count * 4);
+                memcpy(tmp, st, static_cast<size_t>(c->location_count) * 4);
                 if (ei != VIR_BLOCK_NONE)
                     for (uint32_t m = 0; m < o->edge[ei].count; m++)
                         vir_alloc_check_move_apply(
@@ -441,7 +442,8 @@ static void vir_alloc_check_block(vir_alloc_checker *c, uint32_t b,
                     bool ch = false;
 
                     if (!seen[to]) {
-                        memcpy(en, tmp, (size_t)c->location_count * 4);
+                        memcpy(en, tmp,
+                               static_cast<size_t>(c->location_count) * 4);
                         seen[to] = ch = true;
                     } else {
 #if defined(__x86_64__) && defined(__has_attribute)
@@ -477,13 +479,13 @@ uint32_t vir_alloc_check(vir_function *f, const vir_target_registers *rg,
 
     if (!nb)
         return 0;
-    c.names = (uint32_t *)calloc(f->insn_count, 4);
-    ent = (uint32_t **)(calloc(nb, sizeof(*ent)));
-    seen = (bool *)calloc(nb, 1);
-    inwl = (bool *)calloc(nb, 1);
-    wl = (uint32_t *)calloc(nb, 4);
-    st = (uint32_t *)calloc(c.location_count, 4);
-    tmp = (uint32_t *)calloc(c.location_count, 4);
+    c.names = static_cast<uint32_t *>(calloc(f->insn_count, 4));
+    ent = static_cast<uint32_t **>(calloc(nb, sizeof(*ent)));
+    seen = static_cast<bool *>(calloc(nb, 1));
+    inwl = static_cast<bool *>(calloc(nb, 1));
+    wl = static_cast<uint32_t *>(calloc(nb, 4));
+    st = static_cast<uint32_t *>(calloc(c.location_count, 4));
+    tmp = static_cast<uint32_t *>(calloc(c.location_count, 4));
     if (!c.names || !ent || !seen || !inwl || !wl || !st || !tmp)
         abort();
     for (uint32_t i = 0; i < f->insn_count; i++)
@@ -493,7 +495,7 @@ uint32_t vir_alloc_check(vir_function *f, const vir_target_registers *rg,
              i < f->blocks[b].first + f->blocks[b].insn_count; i++)
             if (f->insns[i].type != VIR_TYPE_VOID)
                 c.names[i] = n++;
-        ent[b] = (uint32_t *)calloc(c.location_count, 4);
+        ent[b] = static_cast<uint32_t *>(calloc(c.location_count, 4));
         if (!ent[b])
             abort();
     }
@@ -503,7 +505,7 @@ uint32_t vir_alloc_check(vir_function *f, const vir_target_registers *rg,
         uint32_t b = wl[--nwl];
 
         inwl[b] = false;
-        memcpy(st, ent[b], (size_t)c.location_count * 4);
+        memcpy(st, ent[b], static_cast<size_t>(c.location_count) * 4);
         vir_alloc_check_block(&c, b, st, tmp, ent, seen, wl, &nwl, inwl);
     }
     c.in_worklist = true;
@@ -513,7 +515,7 @@ uint32_t vir_alloc_check(vir_function *f, const vir_target_registers *rg,
             vir_alloc_check_failure_add(&c, b, 0, "not reached");
             continue;
         }
-        memcpy(st, ent[b], (size_t)c.location_count * 4);
+        memcpy(st, ent[b], static_cast<size_t>(c.location_count) * 4);
         vir_alloc_check_block(&c, b, st, tmp, ent, seen, wl, &nwl, inwl);
     }
     for (int cl = 0; cl < 2; cl++) {

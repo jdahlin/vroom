@@ -210,15 +210,18 @@ int driver_mingw_link_run(int argc, char **argv, const driver_environment *env,
         return 1;
     }
 
-    size_t cap = (size_t)argc * 2 + 96;
-    char **cav = (char **)(malloc(((size_t)argc + 8) * sizeof(char *))),
-         **lav = (char **)(malloc(cap * sizeof(char *)));
-    char (*tmp)[PATH_MAX + 32] =
-        (decltype(tmp))(nsrc ? malloc((size_t)nsrc * sizeof(*tmp)) : nullptr);
-    char (*own)[PATH_MAX + 64] = (decltype(own))(malloc(
-        ((size_t)argc + 16) * sizeof(*own))); /* paths and -lX made here */
-    char **wl = (char **)(malloc(((size_t)argc + 1) *
-                                 sizeof(char *))); /* the -Wl, copies */
+    size_t cap = static_cast<size_t>(argc) * 2 + 96;
+    char **cav = static_cast<char **>(
+             malloc((static_cast<size_t>(argc) + 8) * sizeof(char *))),
+         **lav = static_cast<char **>(malloc(cap * sizeof(char *)));
+    char (*tmp)[PATH_MAX + 32] = static_cast<decltype(tmp)>(
+        nsrc ? malloc(static_cast<size_t>(nsrc) * sizeof(*tmp)) : nullptr);
+    char (*own)[PATH_MAX + 64] = static_cast<decltype(own)>(
+        malloc((static_cast<size_t>(argc) + 16) *
+               sizeof(*own))); /* paths and -lX made here */
+    char **wl =
+        static_cast<char **>(malloc((static_cast<size_t>(argc) + 1) *
+                                    sizeof(char *))); /* the -Wl, copies */
     int nc = 1, nl = 0, ntmp = 0, nown = 0, nwl = 0, status = 0;
 
     if (!cav || !lav || (nsrc && !tmp) || !own || !wl) {
@@ -329,7 +332,7 @@ int driver_mingw_link_run(int argc, char **argv, const driver_environment *env,
                 q = strchr(p, ',');
                 if (q)
                     *q++ = 0;
-                if (nl + 8 < (int)cap)
+                if (nl + 8 < static_cast<int>(cap))
                     lav[nl++] = p;
             }
             continue;

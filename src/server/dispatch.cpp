@@ -21,8 +21,8 @@ static int vccd_request_dispatch(const struct vccd_request *r,
 /* driver_mingw_link_run's linker: ld_main with the request's cwd and stderr */
 static int vccd_mingw_link(int argc, char **argv, void *ctx)
 {
-    return vccd_linker_run_in_process((const struct vccd_request *)ctx, argc,
-                                      argv);
+    return vccd_linker_run_in_process(
+        static_cast<const struct vccd_request *>(ctx), argc, argv);
 }
 
 VPRIV int vccd_request_handle(const struct vccd_request *r, const char **kind)
@@ -33,7 +33,8 @@ VPRIV int vccd_request_handle(const struct vccd_request *r, const char **kind)
         -1; /* the shim sends VCC_UMASK; outputs then get 0666 & ~umask */
     for (char **e = r->envp; *e; e++)
         if (!strncmp(*e, "VCC_UMASK=", 10))
-            driver_client_umask = (int)(strtoul(*e + 10, nullptr, 8) & 0777);
+            driver_client_umask =
+                static_cast<int>(strtoul(*e + 10, nullptr, 8) & 0777);
     status = vccd_request_dispatch(r, kind);
 
     if (!strcmp(*kind, "cc-own") || !strcmp(*kind, "cc") ||
@@ -134,12 +135,13 @@ static int vccd_request_dispatch(const struct vccd_request *r,
         *kind = "cc-print";
         atomic_fetch_add(&vccd_probe_count, 1);
         if (d2 && !strchr(d2 + 1, '-') && !strncmp(d1 + 1, "linux", 5))
-            n = snprintf(line, sizeof line, "%.*s-unknown%s\n", (int)(d1 - t),
-                         t, d1);
+            n = snprintf(line, sizeof line, "%.*s-unknown%s\n",
+                         static_cast<int>(d1 - t), t, d1);
         else
             n = snprintf(line, sizeof line, "%s\n", t);
-        return n >= 0 && n < (int)sizeof line &&
-                       vccd_fd_write_full(r->fds[1], line, (size_t)n)
+        return n >= 0 && n < static_cast<int>(sizeof line) &&
+                       vccd_fd_write_full(r->fds[1], line,
+                                          static_cast<size_t>(n))
                    ? 0
                    : 1;
     }
@@ -154,8 +156,9 @@ static int vccd_request_dispatch(const struct vccd_request *r,
                      strcmp(name, "include")
                          ? name
                          : vccd_capabilities_resource_include);
-        return n >= 0 && n < (int)sizeof(line) &&
-                       vccd_fd_write_full(r->fds[1], line, (size_t)n)
+        return n >= 0 && n < static_cast<int>(sizeof(line)) &&
+                       vccd_fd_write_full(r->fds[1], line,
+                                          static_cast<size_t>(n))
                    ? 0
                    : 1;
     }
@@ -209,7 +212,8 @@ static int vccd_request_dispatch(const struct vccd_request *r,
         const char *in = vccd_request_input_find(r), *out = nullptr,
                    *td = getenv("TMPDIR");
         char tmp[4096],
-            **av = (char **)(malloc((size_t)(r->argc + 4) * sizeof(char *))),
+            **av = static_cast<char **>(
+                malloc(static_cast<size_t>(r->argc + 4) * sizeof(char *))),
             **lv;
         bool deps = false, mt = false;
         int n = 0, ln = 0, fd, st;
@@ -226,7 +230,8 @@ static int vccd_request_dispatch(const struct vccd_request *r,
             goto plain;
         }
         close(fd);
-        lv = (char **)(malloc((size_t)(r->argc + 1) * sizeof(char *)));
+        lv = static_cast<char **>(
+            malloc(static_cast<size_t>(r->argc + 1) * sizeof(char *)));
         for (int i = 0; i < r->argc; i++) {
             const char *a = r->argv[i];
 
@@ -293,8 +298,9 @@ plain:
                                 .errfd = r->fds[2],
                                 .envp = r->envp,
                                 .infd = r->fds[0]};
-        int status = driver_mingw_link_run(r->argc, r->argv, &e,
-                                           vccd_mingw_link, (void *)r);
+        int status = driver_mingw_link_run(
+            r->argc, r->argv, &e, vccd_mingw_link,
+            const_cast<void *>(static_cast<const void *>(r)));
 
         *kind = "cc-link";
         atomic_fetch_add(status ? &vccd_failure_count : &vccd_link_count, 1);

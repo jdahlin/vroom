@@ -299,10 +299,10 @@ VPRIV void virbuild_critical_edges_split(codegen_context *e)
     {
         /* each block's edge blocks as a list in their order: one pass, not one per block */
         uint32_t nb = V->block_count, ne = V->block_order_count - n0;
-        uint32_t *o = (uint32_t *)(virbuild_pass_scratch_get(
-                     e,
-                     ((uint64_t)V->block_order_count + 2 * (uint64_t)nb + ne) *
-                         sizeof *o)),
+        uint32_t *o = static_cast<uint32_t *>(virbuild_pass_scratch_get(
+                     e, (static_cast<uint64_t>(V->block_order_count) +
+                         2 * static_cast<uint64_t>(nb) + ne) *
+                            sizeof *o)),
                  *head = o + V->block_order_count, *tail = head + nb,
                  *next = tail + nb, m = 0;
 
@@ -326,7 +326,7 @@ VPRIV void virbuild_critical_edges_split(codegen_context *e)
             for (uint32_t j = head[b]; j != VIRBUILD_BLOCK_NONE; j = next[j])
                 o[m++] = V->block_order[n0 + j];
         }
-        memcpy(V->block_order, o, (size_t)m * sizeof *o);
+        memcpy(V->block_order, o, static_cast<size_t>(m) * sizeof *o);
     }
 }
 

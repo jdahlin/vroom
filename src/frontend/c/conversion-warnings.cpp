@@ -459,7 +459,7 @@ static void cc_conversion_literal_check(cc *c, uint32_t n,
             return;
         snprintf(ts, sizeof ts, "%s", v != 0 ? "true" : "false");
     } else {
-        int w = (int)cc_type_integer_bits(c, to);
+        int w = static_cast<int>(cc_type_integer_bits(c, to));
         bool sg = cc_type_is_signed(c, to);
         double lo = sg ? -ldexp(1, w - 1) : 0,
                hi = sg ? ldexp(1, w - 1) : ldexp(1, w);
@@ -517,8 +517,8 @@ static bool cc_conversion_object_size_is_unknown(cc *c, uint32_t n, int depth)
             return false;
         return x->c != 2 || !cc_eval(c, c->lists[x->b + 1], &mode) ||
                mode.kind != CC_VALUE_INTEGER ||
-               !cc_builtin_object_size(c, c->lists[x->b], (unsigned)mode.i,
-                                       &sz);
+               !cc_builtin_object_size(c, c->lists[x->b],
+                                       static_cast<unsigned>(mode.i), &sz);
     case AST_NODE_CAST:
     case AST_NODE_UNARY:
         return cc_conversion_object_size_is_unknown(c, x->a, depth + 1);
@@ -581,8 +581,8 @@ CC_PRIVATE void cc_conversion_constant_check(cc *c, uint32_t n,
         AST_TYPE_KIND(c, from) == AST_TYPE_BOOL || c->unevaluated ||
         !cc_eval(c, n, &cv) || cv.kind != CC_VALUE_INTEGER)
         return;
-    tw = (int)cc_type_integer_bits(c, to),
-    sw = (int)cc_type_integer_bits(c, from);
+    tw = static_cast<int>(cc_type_integer_bits(c, to)),
+    sw = static_cast<int>(cc_type_integer_bits(c, from));
     if (tw >= sw || tw > 64)
         return;
     /* clang: __builtin_object_size of an unknown object is no constant here (its
@@ -594,7 +594,8 @@ CC_PRIVATE void cc_conversion_constant_check(cc *c, uint32_t n,
     tnn = !cc_type_is_signed(c, to);
     v = cv.i;
     if (!cc_type_is_signed(c, from) && sw <= 64)
-        v = (i128)((uint64_t)v & (sw == 64 ? ~0ull : (1ull << sw) - 1));
+        v = static_cast<i128>(static_cast<uint64_t>(v) &
+                              (sw == 64 ? ~0ull : (1ull << sw) - 1));
     lw = cc_conversion_integer_range(v, &lnn);
     if (lw > tw &&
         c->dead) /* clang's DiagRuntimeBehavior: not in unreachable code */
@@ -624,9 +625,10 @@ CC_PRIVATE void cc_conversion_constant_check(cc *c, uint32_t n,
         deferred = false;
     } else
         return;
-    t = (i128)((uint64_t)v & (tw == 64 ? ~0ull : (1ull << tw) - 1));
+    t = static_cast<i128>(static_cast<uint64_t>(v) &
+                          (tw == 64 ? ~0ull : (1ull << tw) - 1));
     if (!tnn && (t >> (tw - 1)) & 1)
-        t -= (i128)1 << tw;
+        t -= static_cast<i128>(1) << tw;
     if (t == v)
         return;
     {
@@ -645,17 +647,18 @@ CC_PRIVATE void cc_conversion_constant_check(cc *c, uint32_t n,
         snprintf(msg, sizeof msg,
                  "implicit conversion from '%s' to '%s' changes value from "
                  "%lld to %lld",
-                 tyname(c, from), tyname(c, to), (long long)v, (long long)t);
+                 tyname(c, from), tyname(c, to), static_cast<long long>(v),
+                 static_cast<long long>(t));
         char vs[48];
 
-        snprintf(
-            vs, sizeof vs, "%lld",
-            (long long)v); /* (clang: "expanded from macro" at the constant) */
+        snprintf(vs, sizeof vs, "%lld",
+                 static_cast<long long>(
+                     v)); /* (clang: "expanded from macro" at the constant) */
         if (deferred && c->fn && !c->defer_rt) {
             diag_next_id = "warn_impcast_integer_precision_constant";
-            cc_report_runtime_defer(c, "constant-conversion",
-                                    cc_warning_group_conversion, at, r, 2, vs,
-                                    (uint32_t)strlen(vs), "%s", msg);
+            cc_report_runtime_defer(
+                c, "constant-conversion", cc_warning_group_conversion, at, r, 2,
+                vs, static_cast<uint32_t>(strlen(vs)), "%s", msg);
             diag_next_id = nullptr;
             return;
         }
@@ -671,7 +674,7 @@ CC_PRIVATE void cc_conversion_constant_check(cc *c, uint32_t n,
             if (d) {
                 diag_record_label_add(c->p, d, r[0].b, r[0].e, nullptr);
                 diag_record_label_add(c->p, d, r[1].b, r[1].e, nullptr);
-                diag_record_macro_set(d, vs, (uint32_t)strlen(vs));
+                diag_record_macro_set(d, vs, static_cast<uint32_t>(strlen(vs)));
                 diag_record_emit(c->p, d);
             }
         }
@@ -700,23 +703,30 @@ CC_PRIVATE void cc_conversion_bitfield_constant_check(cc *c, const field *f,
     x = cv.i;
     if (!cc_type_is_signed(c, AST_NODE(v)->ty) &&
         cc_type_size(c, AST_NODE(v)->ty) <= 8)
-        x = (i128)((uint64_t)x &
-                   (cc_type_size(c, AST_NODE(v)->ty) == 8
-                        ? ~0ull
-                        : (1ull << cc_type_size(c, AST_NODE(v)->ty) * 8) - 1));
-    t = (i128)((uint64_t)x & (w == 64 ? ~0ull : (1ull << w) - 1));
+        x = static_cast<i128>(
+            static_cast<uint64_t>(x) &
+            (cc_type_size(c, AST_NODE(v)->ty) == 8
+                 ? ~0ull
+                 : (1ull << cc_type_size(c, AST_NODE(v)->ty) * 8) - 1));
+    t = static_cast<i128>(static_cast<uint64_t>(x) &
+                          (w == 64 ? ~0ull : (1ull << w) - 1));
     if (sg && (t >> (w - 1)) & 1)
-        t -= (i128)1 << w;
-    if (t == x || (!sg && x < 0 && x >= -((i128)1 << (w - 1))))
+        t -= static_cast<i128>(1) << w;
+    if (t == x || (!sg && x < 0 && x >= -(static_cast<i128>(1) << (w - 1))))
         return;
     {
         diag_span r[1] = {cc_node_range(c, v)};
         uint32_t at = op ? op : r[0].b;
         bool one = sg && w == 1 && x == 1;
 
-        diag_info d = {
-            "warning", at, op ? r : nullptr,   op ? 1 : 0,
-            nullptr,   0,  op ? "=" : nullptr, (uint32_t)(op ? 1 : 0)};
+        diag_info d = {"warning",
+                       at,
+                       op ? r : nullptr,
+                       op ? 1 : 0,
+                       nullptr,
+                       0,
+                       op ? "=" : nullptr,
+                       static_cast<uint32_t>(op ? 1 : 0)};
 
         diag_warning_report(c->p,
                             one ? "single-bit-bitfield-constant-conversion"
@@ -726,7 +736,8 @@ CC_PRIVATE void cc_conversion_bitfield_constant_check(cc *c, const field *f,
                             "from %lld to %lld",
                             tyname(c, AST_NODE(v)->ty),
                             one ? "a one-bit wide bit-field" : "bit-field",
-                            (long long)x, (long long)t);
+                            static_cast<long long>(x),
+                            static_cast<long long>(t));
     }
 }
 
@@ -738,8 +749,8 @@ CC_PRIVATE const char *cc_type_array_name(cc *c, ast_qualified_type t)
 
     if (!sp)
         return s;
-    o = (char *)(cc_heap_allocate(c, strlen(s) + 1));
-    memcpy(o, s, (size_t)(sp - s));
+    o = static_cast<char *>(cc_heap_allocate(c, strlen(s) + 1));
+    memcpy(o, s, static_cast<size_t>(sp - s));
     strcpy(o + (sp - s), sp + 1);
     return o;
 }
@@ -755,16 +766,17 @@ CC_PRIVATE void cc_format_i128(char *b, size_t n, i128 v)
 {
     char t[48];
     int k = 0;
-    u128 u = v < 0 ? (u128)0 - (u128)v : (u128)v;
+    u128 u = v < 0 ? static_cast<u128>(0) - static_cast<u128>(v)
+                   : static_cast<u128>(v);
 
     do
-        t[k++] = (char)('0' + (int)(u % 10)), u /= 10;
+        t[k++] = static_cast<char>('0' + static_cast<int>(u % 10)), u /= 10;
     while (u);
     if (v < 0)
         t[k++] = '-';
-    for (int i = 0; i < k && (size_t)i + 1 < n; i++)
+    for (int i = 0; i < k && static_cast<size_t>(i) + 1 < n; i++)
         b[i] = t[k - 1 - i];
-    b[(size_t)k < n ? (size_t)k : n - 1] = 0;
+    b[static_cast<size_t>(k) < n ? static_cast<size_t>(k) : n - 1] = 0;
 }
 
 /* plain 'char' in a range help: its sign is the target's, so the warning may be one target's only */

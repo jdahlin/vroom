@@ -45,7 +45,7 @@ static inline bool
 pp_header_cache_search_directories_differ(const pp *p,
                                           const pp_header_cache_entry *e)
 {
-    return (int)e->search_directory_count > p->options->ndirs ||
+    return static_cast<int>(e->search_directory_count) > p->options->ndirs ||
            p->search_path_signatures[e->search_directory_count] !=
                e->search_path_signature;
 }
@@ -68,7 +68,7 @@ pp_header_cache_own_reads_valid(pp *p, const pp_header_cache_entry *e,
         return false;
     PP_HEADER_CACHE_VECTOR_FOR(e->value_reads, pp_header_cache_read, r)
     {
-        uintptr_t c = pp_macro_table_get(p, r->id) & ~(uintptr_t)1,
+        uintptr_t c = pp_macro_table_get(p, r->id) & ~static_cast<uintptr_t>(1),
                   v = r->value;
 
         if ((v == PP_HEADER_CACHE_DEFINED ? !c : c != v) &&
@@ -96,9 +96,10 @@ static bool pp_header_cache_children_valid(pp *p,
         bool ok;
 
         if (!lex_character_next && !k->exclusion_count) {
-            uint32_t h =
-                (uint32_t)((((uintptr_t)k->e >> 4) * 0x9E3779B97F4A7C15ull) >>
-                           52);
+            uint32_t h = static_cast<uint32_t>(
+                ((reinterpret_cast<uintptr_t>(k->e) >> 4) *
+                 0x9E3779B97F4A7C15ull) >>
+                52);
 
             if (p->child_verdicts[h].e == k->e &&
                 p->child_verdicts[h].gen == p->child_verdict_generation) {
@@ -143,14 +144,14 @@ VPRIV bool pp_header_cache_entry_is_valid(pp *p, const pp_header_cache_entry *e)
         return false;
     for (uint32_t i = 0; i < e->once_mark_count; i++)
         if ((pp_once_file_find(p, e->once_marks[i].f) >= 0) !=
-            (bool)e->once_marks[i].was_present)
+            static_cast<bool>(e->once_marks[i].was_present))
             return false;
     PP_HEADER_CACHE_VECTOR_FOR(e->undefined_reads, uint32_t, r)
     if (pp_macro_table_get(p, *r))
         return false;
     PP_HEADER_CACHE_VECTOR_FOR(e->value_reads, pp_header_cache_read, r)
     {
-        uintptr_t c = pp_macro_table_get(p, r->id) & ~(uintptr_t)1,
+        uintptr_t c = pp_macro_table_get(p, r->id) & ~static_cast<uintptr_t>(1),
                   v = r->value;
 
         if (v == PP_HEADER_CACHE_DEFINED ? !c : c != v)
@@ -165,7 +166,8 @@ VPRIV bool pp_header_cache_entry_is_valid(pp *p, const pp_header_cache_entry *e)
         const pp_header_cache_counter_name_read *r = &e->counter_name_reads[i];
         char b[4096 + 40];
         int dl = pp_unsigned_format(b + r->off, p->counter_value + r->relative);
-        size_t n = r->off + (size_t)dl + (r->len - r->off - r->digit_length);
+        size_t n = r->off + static_cast<size_t>(dl) +
+                   (r->len - r->off - r->digit_length);
         uint32_t id;
 
         memcpy(b, r->s, r->off);

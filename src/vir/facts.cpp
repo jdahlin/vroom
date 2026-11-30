@@ -129,7 +129,7 @@ static uint32_t vir_big_endian_address_match(const vir_function *f, uint32_t v,
         const vir_insn *i = &f->insns[v], *k = &f->insns[i->b];
         if (k->op != VIR_OP_ICONST)
             break;
-        *off += (uint64_t)k->c << 32 | k->b;
+        *off += static_cast<uint64_t>(k->c) << 32 | k->b;
         v = i->a;
     }
     return v;

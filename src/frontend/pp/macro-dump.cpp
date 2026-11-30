@@ -6,8 +6,8 @@
  * The text is malloc'ed. */
 static int pp_macro_name_compare(const void *a, const void *b)
 {
-    const vident *x = &vintern_ents[*(const uint32_t *)a],
-                 *y = &vintern_ents[*(const uint32_t *)b];
+    const vident *x = &vintern_ents[*static_cast<const uint32_t *>(a)],
+                 *y = &vintern_ents[*static_cast<const uint32_t *>(b)];
     int c = memcmp(x->s, y->s, x->len < y->len ? x->len : y->len);
 
     return c ? c : (x->len > y->len) - (x->len < y->len);
@@ -18,7 +18,7 @@ static void pp_macro_dump_append(char **b, size_t *n, size_t *cap,
 {
     if (*n + l + 1 > *cap) {
         *cap = (*n + l + 1) * 2;
-        *b = (char *)realloc(*b, *cap);
+        *b = static_cast<char *>(realloc(*b, *cap));
     }
     memcpy(*b + *n, s, l);
     *n += l;
@@ -31,7 +31,8 @@ static void pp_macro_dump_token(char **b, size_t *n, size_t *cap,
 
     if (t->flags & LEX_TOKEN_FLAG_SPLICED) {
         /* without the line splices, as clang (a long string literal: a heap copy) */
-        char *w = (char *)(t->len <= sizeof(tmp) ? tmp : malloc(t->len + 16));
+        char *w = static_cast<char *>(
+            t->len <= sizeof(tmp) ? tmp : malloc(t->len + 16));
         size_t l = lex_token_spell(src, t, w);
 
         pp_macro_dump_append(b, n, cap, w, l);
@@ -101,7 +102,8 @@ static void pp_macro_define_event_print(pp *p, uint32_t id, const pp_macro *m)
  * <built-in>'s directives (the command line's -D/-U) one by one */
 VPRIV void pp_macro_define_events_flush(pp *p)
 {
-    uint8_t *done = (uint8_t *)calloc(p->define_event_count + 1, 1);
+    uint8_t *done =
+        static_cast<uint8_t *>(calloc(p->define_event_count + 1, 1));
 
     p->define_events_printed = 1;
     for (int k = 0; k < p->options->ndd_order; k++) {
@@ -115,7 +117,8 @@ VPRIV void pp_macro_define_events_flush(pp *p)
         if (any && pp_macro_table_get(p, id))
             pp_macro_define_event_print(
                 p, id,
-                (const pp_macro *)(pp_macro_table_get(p, id) & ~(uintptr_t)1));
+                reinterpret_cast<const pp_macro *>(pp_macro_table_get(p, id) &
+                                                   ~static_cast<uintptr_t>(1)));
     }
     for (uint32_t i = 0; i < p->define_event_count; i++)
         if (!done[i])
@@ -133,12 +136,13 @@ VPRIV void pp_macro_define_event_record(pp *p, uint32_t id, const pp_macro *m,
 {
     if (builtin && !p->define_events_printed) {
         if (p->define_event_count == p->define_event_capacity)
-            p->define_events = (__typeof__(p->define_events))realloc(
-                p->define_events,
-                (p->define_event_capacity = p->define_event_capacity
-                                                ? 2 * p->define_event_capacity
-                                                : 1024) *
-                    sizeof(*p->define_events));
+            p->define_events =
+                static_cast<__typeof__(p->define_events)>(realloc(
+                    p->define_events,
+                    (p->define_event_capacity =
+                         p->define_event_capacity ? 2 * p->define_event_capacity
+                                                  : 1024) *
+                        sizeof(*p->define_events)));
         p->define_events[p->define_event_count].id = id;
         p->define_events[p->define_event_count++].m = m;
         return;
@@ -160,24 +164,25 @@ int pp_macros_dump(pp *p, char **out, size_t *len)
         if (!pg)
             continue;
         for (uint32_t k = 0; k < PP_MACRO_PAGE_SIZE; k++) {
-            const pp_macro *m = (const pp_macro *)(pg[k] & ~(uintptr_t)1);
+            const pp_macro *m = reinterpret_cast<const pp_macro *>(
+                pg[k] & ~static_cast<uintptr_t>(1));
 
             if (!m || m->kind == PP_MACRO_BUILTIN)
                 continue;
             if (nid == capid)
-                ids = (uint32_t *)(realloc(
+                ids = static_cast<uint32_t *>(realloc(
                     ids, (capid = capid ? capid * 2 : 1024) * sizeof(*ids)));
             ids[nid++] = d << PP_MACRO_PAGE_BITS | k;
         }
     }
     qsort(ids, nid, sizeof(*ids), pp_macro_name_compare);
     for (uint32_t i = 0; i < nid; i++) {
-        const pp_macro *m =
-            (const pp_macro *)(pp_macro_table_get(p, ids[i]) & ~(uintptr_t)1);
+        const pp_macro *m = reinterpret_cast<const pp_macro *>(
+            pp_macro_table_get(p, ids[i]) & ~static_cast<uintptr_t>(1));
         pp_macro_dump_one(&b, &n, &cap, ids[i], m);
     }
     free(ids);
-    *out = (char *)(b ? b : calloc(1, 1));
+    *out = static_cast<char *>(b ? b : calloc(1, 1));
     *len = n;
     return 0;
 }

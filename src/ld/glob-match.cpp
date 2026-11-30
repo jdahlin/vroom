@@ -24,8 +24,10 @@ VPRIV bool ld_glob_match(const char *p, const char *s)
             const char *start = q;
             while (*q && (*q != ']' || q == start)) {
                 if (q[1] == '-' && q[2] && q[2] != ']') {
-                    if ((unsigned char)*s >= (unsigned char)q[0] &&
-                        (unsigned char)*s <= (unsigned char)q[2])
+                    if (static_cast<unsigned char>(*s) >=
+                            static_cast<unsigned char>(q[0]) &&
+                        static_cast<unsigned char>(*s) <=
+                            static_cast<unsigned char>(q[2]))
                         ok = true;
                     q += 3;
                 } else {

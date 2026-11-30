@@ -141,7 +141,8 @@ CC_PRIVATE uint32_t cc_builtin_atomic_apply(cc *c, const cc_builtin *b,
         id = CC_BUILTIN_ATOMIC_STORE_N;
     }
     if (b->sig[0] == 's' &&
-        (int)args.n == want - 1) /* __sync_*: sequentially consistent */
+        static_cast<int>(args.n) ==
+            want - 1) /* __sync_*: sequentially consistent */
         cc_id_list_append(
             c, &args,
             cc_node_integer_new(c, 5, cc_type_basic(AST_TYPE_INT), loc));
@@ -152,8 +153,8 @@ CC_PRIVATE uint32_t cc_builtin_atomic_apply(cc *c, const cc_builtin *b,
         args.v[4] = args.v[3];
         args.v[3] = cc_node_integer_new(c, 0, cc_type_basic(AST_TYPE_INT), loc);
     }
-    if ((int)args.n != want) {
-        cc_builtin_arity_check(c, loc, (unsigned)want, &args);
+    if (static_cast<int>(args.n) != want) {
+        cc_builtin_arity_check(c, loc, static_cast<unsigned>(want), &args);
         return cc_node_integer_new(c, 0, cc_type_basic(AST_TYPE_INT), loc);
     }
     pt = AST_NODE(args.v[0])->ty;
@@ -367,14 +368,16 @@ CC_PRIVATE uint32_t cc_builtin_atomic_lock_free_apply(cc *c,
         (pv.kind == CC_VALUE_INTEGER || pv.kind == CC_VALUE_ADDRESS)) {
         if (pv.kind == CC_VALUE_INTEGER ||
             (!pv.sym && !pv.str && !pv.label && !pv.sublabel)) {
-            alignment =
-                pv.i ? (uint64_t)pv.i & (0 - (uint64_t)pv.i) : UINT64_MAX;
+            alignment = pv.i ? static_cast<uint64_t>(pv.i) &
+                                   (0 - static_cast<uint64_t>(pv.i))
+                             : UINT64_MAX;
         } else if (pv.sym) {
             alignment = cc_type_alignment(c, c->syms[pv.sym].ty);
             if (c->syms[pv.sym].align > alignment)
                 alignment = c->syms[pv.sym].align;
             if (pv.i) {
-                uint64_t offset_align = (uint64_t)pv.i & (0 - (uint64_t)pv.i);
+                uint64_t offset_align = static_cast<uint64_t>(pv.i) &
+                                        (0 - static_cast<uint64_t>(pv.i));
                 if (offset_align < alignment)
                     alignment = offset_align;
             }
@@ -396,7 +399,7 @@ CC_PRIVATE uint32_t cc_builtin_atomic_lock_free_apply(cc *c,
                                AST_QUALIFIER_VOLATILE));
     bool native = constant &&
                   (cv.i == 1 || cv.i == 2 || cv.i == 4 || cv.i == 8) &&
-                  alignment >= (uint64_t)cv.i;
+                  alignment >= static_cast<uint64_t>(cv.i);
     if (always) {
         if (!constant)
             cc_report_error(

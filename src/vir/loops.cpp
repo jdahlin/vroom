@@ -27,19 +27,20 @@ static void vir_loops_thread_init(void)
 {
     if (vir_loops_thread_arrays.l)
         return;
-    vir_loops_thread_arrays.l = (vir_loop *)(vreserve(
+    vir_loops_thread_arrays.l = static_cast<vir_loop *>(vreserve(
         (size_t)VIR_MAX_BLK * sizeof(vir_loop), MAP_NORESERVE, "vir: loops"));
-    vir_loops_thread_arrays.inner = (uint32_t *)(vreserve(
-        (size_t)VIR_MAX_BLK * 4, MAP_NORESERVE, "vir: loops"));
-    vir_loops_thread_arrays.stk = (uint32_t *)(vreserve(
-        (size_t)VIR_MAX_BLK * 4, MAP_NORESERVE, "vir: loops"));
-    vir_loops_thread_arrays.rng = (uint32_t (*)[2])(
+    vir_loops_thread_arrays.inner = static_cast<uint32_t *>(
+        vreserve((size_t)VIR_MAX_BLK * 4, MAP_NORESERVE, "vir: loops"));
+    vir_loops_thread_arrays.stk = static_cast<uint32_t *>(
+        vreserve((size_t)VIR_MAX_BLK * 4, MAP_NORESERVE, "vir: loops"));
+    vir_loops_thread_arrays.rng = static_cast<uint32_t (*)[2]>(
         vreserve((size_t)VIR_MAX_BLK * 8, MAP_NORESERVE, "vir: loops"));
 }
 
 static int by_head(const void *a, const void *b)
 {
-    const vir_loop *x = (const vir_loop *)a, *y = (const vir_loop *)b;
+    const vir_loop *x = static_cast<const vir_loop *>(a),
+                   *y = static_cast<const vir_loop *>(b);
 
     return x->head < y->head ? -1 : x->head > y->head;
 }

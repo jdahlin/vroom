@@ -17,8 +17,9 @@ CC_PRIVATE void cc_expression_runtime_warn(cc *c, int op, uint32_t l,
         return;
     if (op == LEX_TOKEN_SLASH || op == LEX_TOKEN_PERCENT
             ? cv.i != 0
-            : cv.i >= 0 &&
-                  cv.i < (i128)cc_type_size(c, cc_node_promoted_type(c, l)) * 8)
+            : cv.i >= 0 && cv.i < static_cast<i128>(cc_type_size(
+                                      c, cc_node_promoted_type(c, l))) *
+                                      8)
         return; /* no warning: no range (pp_token_end_find) either */
     rr = cc_node_range(c, r);
     if (op == LEX_TOKEN_SLASH || op == LEX_TOKEN_PERCENT) {
@@ -63,7 +64,8 @@ CC_PRIVATE void cc_expression_runtime_warn(cc *c, int op, uint32_t l,
                 c->p, d,
                 "'%s' is %llu bits wide: a shift by %lld or more is "
                 "undefined%s",
-                tyname(c, pt), (unsigned long long)w, (long long)w,
+                tyname(c, pt), static_cast<unsigned long long>(w),
+                static_cast<long long>(w),
                 w < 64 && cv.i < 64 && op == LEX_TOKEN_LESS_LESS
                     ? "; shift a 64-bit value (1ULL << n)"
                     : "");
@@ -131,12 +133,12 @@ CC_PRIVATE bool cc_expression_is_same_reference(cc *c, uint32_t a, uint32_t b,
 
         return AST_NODE(a)->a == AST_NODE(b)->a &&
                c->syms[AST_NODE(a)->a].kind == AST_SYMBOL_VARIABLE && nm &&
-               pp_location_spells(c->p, AST_NODE(a)->loc,
-                                  cc_identifier_string(nm),
-                                  (uint32_t)cc_identifier_length(nm)) &&
-               pp_location_spells(c->p, AST_NODE(b)->loc,
-                                  cc_identifier_string(nm),
-                                  (uint32_t)cc_identifier_length(nm));
+               pp_location_spells(
+                   c->p, AST_NODE(a)->loc, cc_identifier_string(nm),
+                   static_cast<uint32_t>(cc_identifier_length(nm))) &&
+               pp_location_spells(
+                   c->p, AST_NODE(b)->loc, cc_identifier_string(nm),
+                   static_cast<uint32_t>(cc_identifier_length(nm)));
     }
     case AST_NODE_MEMBER: {
         uint32_t x = AST_NODE(a)->a, y = AST_NODE(b)->a;
@@ -341,9 +343,10 @@ cc_expression_range_compare_warn(cc *c, uint32_t n, int nk, uint32_t loc)
     else if (w >= 64 || w >= cc_type_size(c, AST_NODE(k)->ty) * 8)
         return; /* as wide as the comparison: every converted constant fits */
     else if (cc_type_is_signed(c, ot))
-        lo = -((i128)1 << (w - 1)), hi = ((i128)1 << (w - 1)) - 1;
+        lo = -(static_cast<i128>(1) << (w - 1)),
+        hi = (static_cast<i128>(1) << (w - 1)) - 1;
     else
-        lo = 0, hi = ((i128)1 << w) - 1;
+        lo = 0, hi = (static_cast<i128>(1) << w) - 1;
     if (v.i >= lo && v.i <= hi)
         return;
     above = v.i > hi;
@@ -434,7 +437,8 @@ CC_PRIVATE void cc_expression_overflow_warn(cc *c, int op, uint32_t n,
         return;
     }
     if (c->dead || c->unevaluated || !cc_type_is_integer(c, t) ||
-        !cc_type_is_signed(c, t) || (bits = (int)cc_type_size(c, t) * 8) > 64 ||
+        !cc_type_is_signed(c, t) ||
+        (bits = static_cast<int>(cc_type_size(c, t)) * 8) > 64 ||
         !cc_eval(c, sub0, &a) || a.kind != CC_VALUE_INTEGER ||
         (sub1 && (!cc_eval(c, sub1, &b) || b.kind != CC_VALUE_INTEGER)))
         return;
@@ -446,19 +450,22 @@ CC_PRIVATE void cc_expression_overflow_warn(cc *c, int op, uint32_t n,
         v = a.i - b.i;
     else
         v = a.i * b.i;
-    if (v >= -((i128)1 << (bits - 1)) && v < ((i128)1 << (bits - 1)))
+    if (v >= -(static_cast<i128>(1) << (bits - 1)) &&
+        v < (static_cast<i128>(1) << (bits - 1)))
         return;
     AST_NODE(n)->flags |= AST_NODE_FLAG_OVERFLOW_REPORTED;
     {
         char d[48], o[64];
-        int64_t w =
-            bits == 64 ? (int64_t)(uint64_t)v : (int64_t)(int32_t)(uint32_t)v;
-        uint64_t m = w < 0 ? -(uint64_t)w : (uint64_t)w;
+        int64_t w = bits == 64 ? static_cast<int64_t>(static_cast<uint64_t>(v))
+                               : static_cast<int64_t>(static_cast<int32_t>(
+                                     static_cast<uint32_t>(v)));
+        uint64_t m =
+            w < 0 ? -static_cast<uint64_t>(w) : static_cast<uint64_t>(w);
         int nd = 0, k = 0;
         diag_span r = cc_node_range(c, n);
 
         do
-            d[nd++] = (char)('0' + m % 10), m /= 10;
+            d[nd++] = static_cast<char>('0' + m % 10), m /= 10;
         while (m);
         if (w < 0)
             o[k++] = '-';
@@ -491,12 +498,12 @@ CC_PRIVATE void cc_expression_self_assign_warn(cc *c, uint32_t l, uint32_t r,
     {
         uint32_t nm = c->syms[AST_NODE(l)->a].name;
 
-        if (!pp_location_spells(c->p, AST_NODE(l)->loc,
-                                cc_identifier_string(nm),
-                                (uint32_t)cc_identifier_length(nm)) ||
-            !pp_location_spells(c->p, AST_NODE(r)->loc,
-                                cc_identifier_string(nm),
-                                (uint32_t)cc_identifier_length(nm)))
+        if (!pp_location_spells(
+                c->p, AST_NODE(l)->loc, cc_identifier_string(nm),
+                static_cast<uint32_t>(cc_identifier_length(nm))) ||
+            !pp_location_spells(
+                c->p, AST_NODE(r)->loc, cc_identifier_string(nm),
+                static_cast<uint32_t>(cc_identifier_length(nm))))
             return; /* (clang: not from a macro) */
     }
     {

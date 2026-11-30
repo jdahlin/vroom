@@ -17,7 +17,7 @@ static inline int x86_feature_find(const char *name)
 {
     for (unsigned i = 0; i < X86_FEATURE_COUNT; i++)
         if (!strcmp(name, x86_feature_names[i]))
-            return (int)i;
+            return static_cast<int>(i);
     return -1;
 }
 static inline bool x86_cpu_features(const char *name, x86_features *out)

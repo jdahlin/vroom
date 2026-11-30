@@ -18,7 +18,7 @@ VPRIV void ld_relocation_target_find(struct ld_context *ctx, const ld_object *o,
             t->is_undefined = true;
             t->is_absolute = true;
             t->symbol_address = 0;
-            t->address = (uint64_t)addend;
+            t->address = static_cast<uint64_t>(addend);
             return;
         }
         t->is_absolute = ld_global_symbol_is_absolute(ctx, g);
@@ -27,15 +27,16 @@ VPRIV void ld_relocation_target_find(struct ld_context *ctx, const ld_object *o,
             ld_input_section *is = &ctx->inputs.sections.v[s->input_section];
             if (is->kind == LD_SECTION_KIND_MERGE_INPUT) {
                 t->address = ld_input_section_address(
-                    ctx, s->input_section, s->value + (uint64_t)addend);
+                    ctx, s->input_section,
+                    s->value + static_cast<uint64_t>(addend));
                 /* non-section symbol: piece of value, then + addend */
                 t->address =
                     ld_input_section_address(ctx, s->input_section, s->value) +
-                    (uint64_t)addend;
+                    static_cast<uint64_t>(addend);
                 return;
             }
         }
-        t->address = t->symbol_address + (uint64_t)addend;
+        t->address = t->symbol_address + static_cast<uint64_t>(addend);
         return;
     }
     const elf_symbol *y = &o->symbols[symidx];
@@ -44,14 +45,14 @@ VPRIV void ld_relocation_target_find(struct ld_context *ctx, const ld_object *o,
     if (y->st_shndx == SHN_ABS) {
         t->is_absolute = true;
         t->symbol_address = y->st_value;
-        t->address = t->symbol_address + (uint64_t)addend;
+        t->address = t->symbol_address + static_cast<uint64_t>(addend);
         return;
     }
     if (y->st_shndx == SHN_UNDEF || y->st_shndx >= 0xff00) {
         t->is_undefined = true;
         t->is_absolute = true;
         t->symbol_address = 0;
-        t->address = (uint64_t)addend;
+        t->address = static_cast<uint64_t>(addend);
         return;
     }
     uint32_t sec = o->first_input_section + y->st_shndx;
@@ -62,18 +63,19 @@ VPRIV void ld_relocation_target_find(struct ld_context *ctx, const ld_object *o,
         os == LD_NONE) {
         t->discarded = true;
         t->symbol_address = 0;
-        t->address = (uint64_t)addend;
+        t->address = static_cast<uint64_t>(addend);
         return;
     }
     if ((y->st_info & 15) == STT_SECTION) {
         t->symbol_address = ld_input_section_address(ctx, sec, 0);
-        t->address = ld_input_section_address(ctx, sec, (uint64_t)addend);
+        t->address =
+            ld_input_section_address(ctx, sec, static_cast<uint64_t>(addend));
         if (is->kind != LD_SECTION_KIND_MERGE_INPUT)
-            t->address = t->symbol_address + (uint64_t)addend;
+            t->address = t->symbol_address + static_cast<uint64_t>(addend);
         return;
     }
     t->symbol_address = ld_input_section_address(ctx, sec, y->st_value);
-    t->address = t->symbol_address + (uint64_t)addend;
+    t->address = t->symbol_address + static_cast<uint64_t>(addend);
 }
 
 /*
@@ -84,9 +86,10 @@ VPRIV void ld_relocation_target_find(struct ld_context *ctx, const ld_object *o,
 
 static void ld_input_section_final_address_set(void *arg, size_t i)
 {
-    struct ld_context *ctx = (struct ld_context *)arg;
+    struct ld_context *ctx = static_cast<struct ld_context *>(arg);
     ld_input_section *is = &ctx->inputs.sections.v[i];
-    uint32_t os = ld_input_section_output_section(ctx, (uint32_t)i);
+    uint32_t os =
+        ld_input_section_output_section(ctx, static_cast<uint32_t>(i));
     ctx->relocations.final_section_addresses[i] =
         is->kind == LD_SECTION_KIND_NONE ||
                 is->kind == LD_SECTION_KIND_MERGE_INPUT || os == LD_NONE ||
@@ -96,18 +99,21 @@ static void ld_input_section_final_address_set(void *arg, size_t i)
 }
 static void ld_global_symbol_final_address_set(void *arg, size_t g)
 {
-    struct ld_context *ctx = (struct ld_context *)arg;
+    struct ld_context *ctx = static_cast<struct ld_context *>(arg);
     ld_global_symbol *s = &ctx->symbols.globals[g];
     s->is_undefined = s->state == LD_SYMBOL_STATE_UNDEFINED || s->demoted;
     if (!s->is_undefined) {
-        s->is_absolute = ld_global_symbol_is_absolute(ctx, (uint32_t)g);
-        s->final_address = ld_global_symbol_address(ctx, (uint32_t)g);
+        s->is_absolute =
+            ld_global_symbol_is_absolute(ctx, static_cast<uint32_t>(g));
+        s->final_address =
+            ld_global_symbol_address(ctx, static_cast<uint32_t>(g));
     }
 }
 VPRIV void ld_final_addresses_compute(struct ld_context *ctx)
 {
-    ctx->relocations.final_section_addresses = (uint64_t *)(ld_region_alloc(
-        (size_t)ctx->inputs.sections.n * sizeof(uint64_t)));
+    ctx->relocations.final_section_addresses =
+        static_cast<uint64_t *>(ld_region_alloc(
+            static_cast<size_t>(ctx->inputs.sections.n) * sizeof(uint64_t)));
     ld_parallel_for(ctx->inputs.sections.n, ld_input_section_final_address_set,
                     ctx);
     ld_parallel_for(atomic_load(&ctx->symbols.count),

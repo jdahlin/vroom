@@ -5,7 +5,7 @@
 
 VPRIV void ld_input_section_write(void *arg, size_t j)
 {
-    struct ld_context *ctx = (struct ld_context *)arg;
+    struct ld_context *ctx = static_cast<struct ld_context *>(arg);
     uint32_t si = ctx->output.write_jobs.v[j];
     ld_input_section *is = &ctx->inputs.sections.v[si];
     uint32_t oi = ld_input_section_output_section(ctx, si);
@@ -17,10 +17,10 @@ VPRIV void ld_input_section_write(void *arg, size_t j)
     case LD_SECTION_KIND_NORMAL:
         memcpy(dst, is->data, is->size);
         if (is->eh_frame_cie_piece) /* an FDE's CIE pointer: from the field to its CIE */
-            ld_u32_store(dst + 4,
-                         (uint32_t)(ld_input_section_address(ctx, si, 4) -
-                                    ld_input_section_address(
-                                        ctx, is->eh_frame_cie_piece - 1, 0)));
+            ld_u32_store(dst + 4, static_cast<uint32_t>(
+                                      ld_input_section_address(ctx, si, 4) -
+                                      ld_input_section_address(
+                                          ctx, is->eh_frame_cie_piece - 1, 0)));
         if (is->rela_count &&
             (is->flags & SHF_ALLOC || !ctx->options.relocatable)) {
             if (ctx->inputs.x86)
@@ -36,7 +36,7 @@ VPRIV void ld_input_section_write(void *arg, size_t j)
             for (auto entry : unique_piece) {
                 uint64_t u = entry;
                 ld_merge_input *m = &ctx->inputs.merge_inputs.v[u >> 32];
-                uint32_t p = (uint32_t)u;
+                uint32_t p = static_cast<uint32_t>(u);
                 memcpy(dst + m->output_offsets[p],
                        ctx->inputs.sections.v[m->input_section].data +
                            m->input_offsets[p],
@@ -53,17 +53,19 @@ VPRIV void ld_input_section_write(void *arg, size_t j)
             uint64_t s = a64_ld_thunk_destination(ctx, t),
                      p = a64_ld_thunk_address(ctx, t);
             if (!ctx->relocations.thunks.v[t].is_long) {
-                ld_u32_store(b, 0x14000000 |
-                                    (uint32_t)(((s - p) & 0x0ffffffc) >> 2));
+                ld_u32_store(b, 0x14000000 | static_cast<uint32_t>(
+                                                 ((s - p) & 0x0ffffffc) >> 2));
                 continue;
             }
-            int64_t pg = (int64_t)((s & ~0xfffULL) - (p & ~0xfffULL));
-            uint64_t imm = (uint64_t)pg >> 12;
+            int64_t pg =
+                static_cast<int64_t>((s & ~0xfffULL) - (p & ~0xfffULL));
+            uint64_t imm = static_cast<uint64_t>(pg) >> 12;
             uint32_t adrp =
-                0x90000010 |
-                (uint32_t)((imm & 3) << 29 | ((imm >> 2) & 0x7ffff) << 5);
+                0x90000010 | static_cast<uint32_t>((imm & 3) << 29 |
+                                                   ((imm >> 2) & 0x7ffff) << 5);
             ld_u32_store(b, adrp);
-            ld_u32_store(b + 4, 0x91000210 | (uint32_t)(s & 0xfff) << 10);
+            ld_u32_store(b + 4, 0x91000210 | static_cast<uint32_t>(s & 0xfff)
+                                                 << 10);
             ld_u32_store(b + 8, 0xd61f0200);
         }
         break;
@@ -85,14 +87,16 @@ VPRIV void ld_input_section_write(void *arg, size_t j)
                 !ld_global_symbol_is_absolute(ctx, g)) {
                 dyn[nd].r_offset = ld_input_section_address(ctx, si, 8 * k);
                 dyn[nd].r_info = ctx->inputs.x86 ? 8 : R_AARCH64_RELATIVE;
-                dyn[nd].r_addend = (int64_t)v;
+                dyn[nd].r_addend = static_cast<int64_t>(v);
                 nd++;
             } else if (ctx->dyn.dynexe && ctx->symbols.globals[g].dso1 &&
                        ctx->symbols.globals[g].state ==
                            LD_SYMBOL_STATE_UNDEFINED) {
                 dyn[nd].r_offset = ld_input_section_address(ctx, si, 8 * k);
                 dyn[nd].r_info =
-                    (uint64_t)ctx->symbols.globals[g].dynamic_index << 32 | 6;
+                    static_cast<uint64_t>(ctx->symbols.globals[g].dynamic_index)
+                        << 32 |
+                    6;
                 dyn[nd++].r_addend = 0;
             }
         }
@@ -106,13 +110,14 @@ VPRIV void ld_input_section_write(void *arg, size_t j)
                              : ld_input_section_address(
                                    ctx, o->first_input_section + y->st_shndx,
                                    y->st_value);
-            uint64_t at = 8 * ((uint64_t)ctx->output.got_symbols.n + k);
+            uint64_t at =
+                8 * (static_cast<uint64_t>(ctx->output.got_symbols.n) + k);
 
             ld_u64_store(dst + at, v);
             if (ctx->relocations.pic && !abs) {
                 dyn[nd].r_offset = ld_input_section_address(ctx, si, at);
                 dyn[nd].r_info = ctx->inputs.x86 ? 8 : R_AARCH64_RELATIVE;
-                dyn[nd].r_addend = (int64_t)v;
+                dyn[nd].r_addend = static_cast<int64_t>(v);
                 nd++;
             }
         }
@@ -120,7 +125,7 @@ VPRIV void ld_input_section_write(void *arg, size_t j)
     }
     case LD_SECTION_KIND_BUILD_ID:
         ld_u32_store(dst, 4);
-        ld_u32_store(dst + 4, (uint32_t)is->size - 16);
+        ld_u32_store(dst + 4, static_cast<uint32_t>(is->size) - 16);
         ld_u32_store(dst + 8, 3);
         memcpy(dst + 12, "GNU", 4);
         break;

@@ -12,7 +12,7 @@ cc_conversion_float_to_integer_fold(cc *c, uint32_t n, ast_qualified_type to)
     if (!cc_type_is_bitint(c, to) && cc_constant_eval(c, n, &v) &&
         v.kind == CC_VALUE_FLOAT && v.f > -9.3e18 && v.f < 1.8e19) {
         u128 q = v.ld ? v.q : vsoftfloat_of_double(v.f);
-        int bits = (int)cc_type_integer_bits(c, to);
+        int bits = static_cast<int>(cc_type_integer_bits(c, to));
         bool sg = cc_type_is_signed(c, to);
         i128 i = vsoftfloat_to_integer_saturating(q, 128, true);
 
@@ -36,7 +36,7 @@ CC_PRIVATE uint32_t cc_cast_insert(cc *c, uint32_t n, ast_qualified_type to,
     r = cc_node_new(c, AST_NODE_CAST, to, AST_NODE(n)->loc);
 
     AST_NODE(r)->a = n;
-    AST_NODE(r)->aux = (uint16_t)kind;
+    AST_NODE(r)->aux = static_cast<uint16_t>(kind);
     r = cc_bitint_node_fold(c, r);
     if (AST_NODE(r)->op == AST_NODE_CAST &&
         ((kind == AST_CAST_INTEGER_TO_FLOAT &&
@@ -253,7 +253,7 @@ CC_PRIVATE uint32_t cc_conversion_apply_as(cc *c, uint32_t n,
     uint8_t sw = c->cv_what;
     uint32_t sl = c->cv_loc;
 
-    c->cv_what = (uint8_t)what, c->cv_loc = loc;
+    c->cv_what = static_cast<uint8_t>(what), c->cv_loc = loc;
     if (unlikely(c->constexpr_init &&
                  what == CC_CONVERSION_CONTEXT_INITIALIZER) &&
         !AST_NODE_IS_ERROR(n))

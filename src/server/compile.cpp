@@ -60,12 +60,14 @@ VPRIV int vccd_compile_in_process(const struct vccd_request *r, const char *src,
 
         to = st == 0 || final ? r->fds[2] : vccd_log_requests ? 2 : -1;
         for (off_t o = 0; to >= 0 && o < n;) {
-            ssize_t k = pread(
-                vccd_compile_capture_fd, buf,
-                (size_t)(n - o < (off_t)sizeof buf ? n - o : (off_t)sizeof buf),
-                o);
+            ssize_t k =
+                pread(vccd_compile_capture_fd, buf,
+                      static_cast<size_t>(n - o < static_cast<off_t>(sizeof buf)
+                                              ? n - o
+                                              : static_cast<off_t>(sizeof buf)),
+                      o);
 
-            if (k <= 0 || !vccd_fd_write_full(to, buf, (size_t)k))
+            if (k <= 0 || !vccd_fd_write_full(to, buf, static_cast<size_t>(k)))
                 break;
             o += k;
         }

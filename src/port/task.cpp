@@ -120,7 +120,7 @@ static int cgroup_quota(void)
     }
     if (q <= 0 || p <= 0)
         return 0;
-    return (int)((q + p - 1) / p);
+    return static_cast<int>((q + p - 1) / p);
 }
 #endif
 
@@ -151,7 +151,7 @@ static vtask_cpus cpus_probe(void)
     }
 #endif
     if (c.granted <= 0)
-        c.granted = (int)sysconf(_SC_NPROCESSORS_ONLN);
+        c.granted = static_cast<int>(sysconf(_SC_NPROCESSORS_ONLN));
     if (c.granted <= 0)
         c.granted = 4;
     if (c.efficiency >= c.granted)
@@ -212,7 +212,7 @@ int vtask_jobs_from_environment(int fallback)
     if (!s || !*s)
         return fallback;
     n = strtol(s, &end, 10);
-    return *end || n <= 0 || n > 4096 ? fallback : (int)n;
+    return *end || n <= 0 || n > 4096 ? fallback : static_cast<int>(n);
 }
 
 void vtask_stack_size_set(size_t bytes)
@@ -227,13 +227,15 @@ void vtask_stack_size_set(size_t bytes)
 static size_t main_stack_size(void)
 {
     struct rlimit rl;
-    size_t s = (size_t)8 << 20;
+    size_t s = static_cast<size_t>(8) << 20;
 
     if (!getrlimit(RLIMIT_STACK, &rl) && rl.rlim_cur != RLIM_INFINITY &&
         rl.rlim_cur > 0)
-        s = rl.rlim_cur > ((rlim_t)1 << 30) ? (size_t)1 << 30
-                                            : (size_t)rl.rlim_cur;
-    return s < ((size_t)1 << 20) ? (size_t)1 << 20 : s;
+        s = rl.rlim_cur > (static_cast<rlim_t>(1) << 30)
+                ? static_cast<size_t>(1) << 30
+                : static_cast<size_t>(rl.rlim_cur);
+    return s < (static_cast<size_t>(1) << 20) ? static_cast<size_t>(1) << 20
+                                              : s;
 }
 
 /* ---------------- threads ---------------- */
@@ -249,7 +251,7 @@ static vtask_thread *thread_create_locked(void)
     pthread_t th;
 
     if (nthreads >= VTASK_MAX_THREADS ||
-        !(t = (vtask_thread *)(calloc(1, sizeof(*t)))))
+        !(t = static_cast<vtask_thread *>(calloc(1, sizeof(*t)))))
         return nullptr;
     if (!stack_fixed) {
         stack_fixed = true;
@@ -330,7 +332,7 @@ static void loop_run(vtask_loop *l)
 
 static void *thread_main(void *arg)
 {
-    vtask_thread *t = (vtask_thread *)arg;
+    vtask_thread *t = static_cast<vtask_thread *>(arg);
 
     self = t;
     pthread_mutex_lock(&mu);
@@ -380,7 +382,8 @@ static uint64_t clock_ns(void)
     struct timespec ts;
 
     clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (uint64_t)ts.tv_sec * 1000000000u + (uint64_t)ts.tv_nsec;
+    return static_cast<uint64_t>(ts.tv_sec) * 1000000000u +
+           static_cast<uint64_t>(ts.tv_nsec);
 }
 
 /* VTASK_SMALL_ITEMS: waking a thread costs about as much as 50 us of work */
@@ -414,14 +417,15 @@ void vtask_parallel_for(size_t n, int width, vtask_item_fn *fn, void *arg,
         if (i == n)
             return;
         /* the cost of the items left, by the cost of those run */
-        left = (uint64_t)(n - i) * (el / i + 1);
+        left = static_cast<uint64_t>(n - i) * (el / i + 1);
         w = left / VTASK_HELPER_NS;
-        helpers = w > (uint64_t)(width - 1) ? width - 1 : (int)w;
+        helpers = w > static_cast<uint64_t>(width - 1) ? width - 1
+                                                       : static_cast<int>(w);
     } else {
         helpers = width - 1;
     }
-    if ((size_t)helpers > n - i - 1)
-        helpers = (int)(n - i - 1);
+    if (static_cast<size_t>(helpers) > n - i - 1)
+        helpers = static_cast<int>(n - i - 1);
     if (helpers <= 0) {
         for (; i < n; i++)
             fn(arg, i);
@@ -474,7 +478,7 @@ void vtask_spawn(vtask_fn *fn, void *arg)
     pthread_mutex_lock(&mu);
     if (jobq_tail - jobq_head == jobq_cap) {
         size_t cap = jobq_cap ? 2 * jobq_cap : 256;
-        vtask_job *q = (vtask_job *)(malloc(cap * sizeof(*q)));
+        vtask_job *q = static_cast<vtask_job *>(malloc(cap * sizeof(*q)));
 
         if (!q) {
             fputs("vtask: out of memory\n", stderr);

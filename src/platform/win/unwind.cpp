@@ -49,8 +49,8 @@ const char *coff_seh_proc(ElfObj *o, uint32_t function_sym, uint32_t label)
     CoffState *c = coff_state(o);
     if (c->current >= 0)
         return "Starting a function before ending the previous one!";
-    c->frames = (CoffSehFrame *)coff_grow(
-        o, c->frames, c->frame_count, &c->frame_capacity, sizeof *c->frames);
+    c->frames = static_cast<CoffSehFrame *>(coff_grow(
+        o, c->frames, c->frame_count, &c->frame_capacity, sizeof *c->frames));
     CoffSehFrame *f = &c->frames[c->frame_count];
     memset(f, 0, sizeof *f);
     f->function = function_sym;
@@ -58,7 +58,7 @@ const char *coff_seh_proc(ElfObj *o, uint32_t function_sym, uint32_t label)
     f->section = coff_seh_section_of(o, label);
     f->first = c->code_count;
     f->frame_code = -1;
-    c->current = (int32_t)c->frame_count++;
+    c->current = static_cast<int32_t>(c->frame_count++);
     return nullptr;
 }
 
@@ -66,8 +66,8 @@ static void coff_seh_code(ElfObj *o, CoffSehFrame *f, int op, uint32_t label,
                           unsigned reg, uint64_t offset)
 {
     CoffState *c = o->coff;
-    c->codes = (CoffSehCode *)coff_grow(o, c->codes, c->code_count,
-                                        &c->code_capacity, sizeof *c->codes);
+    c->codes = static_cast<CoffSehCode *>(coff_grow(
+        o, c->codes, c->code_count, &c->code_capacity, sizeof *c->codes));
     c->codes[c->code_count++] =
         VCC_LITERAL(CoffSehCode, (uint8_t)op, (uint8_t)reg, label, offset);
     f->count++;
@@ -108,7 +108,7 @@ const char *coff_seh_set_frame(ElfObj *o, uint32_t label, unsigned reg,
         return "offset is not a multiple of 16";
     if (offset > 240)
         return "frame offset must be less than or equal to 240";
-    f->frame_code = (int32_t)f->count;
+    f->frame_code = static_cast<int32_t>(f->count);
     coff_seh_code(o, f, SEH_SET_FPREG, label, reg, offset);
     return nullptr;
 }
@@ -174,7 +174,7 @@ const char *coff_seh_epilogue(ElfObj *o, int start, uint32_t label)
             snprintf(o->coff->message, sizeof o->coff->message,
                      "starting epilogue (.seh_startepilogue) before prologue "
                      "has ended (.seh_endprologue) in %.*s",
-                     (int)(fn->len > 200 ? 200 : fn->len), fn->name);
+                     static_cast<int>(fn->len > 200 ? 200 : fn->len), fn->name);
             return o->coff->message;
         }
         f->in_epilogue = 1;
@@ -183,7 +183,7 @@ const char *coff_seh_epilogue(ElfObj *o, int start, uint32_t label)
     if (!f->in_epilogue) {
         snprintf(o->coff->message, sizeof o->coff->message,
                  "Stray .seh_endepilogue in %.*s",
-                 (int)(fn->len > 200 ? 200 : fn->len), fn->name);
+                 static_cast<int>(fn->len > 200 ? 200 : fn->len), fn->name);
         return o->coff->message;
     }
     f->in_epilogue = 0;
@@ -199,8 +199,8 @@ const char *coff_seh_handler(ElfObj *o, uint32_t handler_sym, int unwind,
     if (!unwind && !except)
         return "Don't know what kind of handler this is!";
     f->handler = handler_sym;
-    f->handles_unwind |= (uint8_t)!!unwind;
-    f->handles_except |= (uint8_t)!!except;
+    f->handles_unwind |= static_cast<uint8_t>(!!unwind);
+    f->handles_except |= static_cast<uint8_t>(!!except);
     return nullptr;
 }
 
@@ -213,10 +213,13 @@ static uint32_t coff_seh_table_section(ElfObj *o, uint32_t text, int pdata)
     if (text == elf_find_section(o, ".text", 5, 0))
         return coff_section(o, base, 6, flags, 0, 0);
     if (t->flags & COFF_SCN_LNK_COMDAT) {
-        const char *dollar = (const char *)memchr(t->name, '$', t->len);
+        const char *dollar =
+            static_cast<const char *>(memchr(t->name, '$', t->len));
         uint32_t k =
-            dollar ? (uint32_t)(t->len - (uint32_t)(dollar + 1 - t->name)) : 0;
-        char *n = (char *)rpush(&o->arena, 8 + k, 1);
+            dollar ? static_cast<uint32_t>(
+                         t->len - static_cast<uint32_t>(dollar + 1 - t->name))
+                   : 0;
+        char *n = static_cast<char *>(rpush(&o->arena, 8 + k, 1));
         memcpy(n, base, 6);
         n[6] = '$';
         if (k)
@@ -230,13 +233,13 @@ static uint32_t coff_seh_table_section(ElfObj *o, uint32_t text, int pdata)
 
 static void coff_seh_byte(ElfObj *o, uint32_t frag, unsigned v)
 {
-    *elf_grow(o, frag, 1) = (uint8_t)v;
+    *elf_grow(o, frag, 1) = static_cast<uint8_t>(v);
 }
 static void coff_seh_u16(ElfObj *o, uint32_t frag, unsigned v)
 {
     uint8_t *p = elf_grow(o, frag, 2);
-    p[0] = (uint8_t)v;
-    p[1] = (uint8_t)(v >> 8);
+    p[0] = static_cast<uint8_t>(v);
+    p[1] = static_cast<uint8_t>(v >> 8);
 }
 
 /* label - begin in one byte, resolved at layout */
@@ -309,22 +312,24 @@ static void coff_seh_info(ElfObj *o, CoffSehFrame *f)
         switch (k->op) {
         case SEH_PUSH_NONVOL:
             coff_seh_offset(o, frag, k->label, f->begin);
-            coff_seh_byte(o, frag, b | (unsigned)((k->reg & 15) << 4));
+            coff_seh_byte(o, frag,
+                          b | static_cast<unsigned>((k->reg & 15) << 4));
             break;
         case SEH_ALLOC_LARGE:
             coff_seh_offset(o, frag, k->label, f->begin);
             if (off > 512 * 1024 - 8) {
                 coff_seh_byte(o, frag, b | 0x10);
-                coff_seh_u16(o, frag, (unsigned)(off & 0xfff8));
-                coff_seh_u16(o, frag, (unsigned)(off >> 16));
+                coff_seh_u16(o, frag, static_cast<unsigned>(off & 0xfff8));
+                coff_seh_u16(o, frag, static_cast<unsigned>(off >> 16));
             } else {
                 coff_seh_byte(o, frag, b);
-                coff_seh_u16(o, frag, (unsigned)(off >> 3));
+                coff_seh_u16(o, frag, static_cast<unsigned>(off >> 3));
             }
             break;
         case SEH_ALLOC_SMALL:
             coff_seh_offset(o, frag, k->label, f->begin);
-            coff_seh_byte(o, frag, b | (unsigned)(((off - 8) >> 3) & 15) << 4);
+            coff_seh_byte(
+                o, frag, b | static_cast<unsigned>(((off - 8) >> 3) & 15) << 4);
             break;
         case SEH_SET_FPREG:
             coff_seh_offset(o, frag, k->label, f->begin);
@@ -333,19 +338,22 @@ static void coff_seh_info(ElfObj *o, CoffSehFrame *f)
         case SEH_SAVE_NONVOL:
         case SEH_SAVE_XMM128:
             coff_seh_offset(o, frag, k->label, f->begin);
-            coff_seh_byte(o, frag, b | (unsigned)((k->reg & 15) << 4));
+            coff_seh_byte(o, frag,
+                          b | static_cast<unsigned>((k->reg & 15) << 4));
             coff_seh_u16(o, frag,
-                         (unsigned)((off >> 3) >> (k->op == SEH_SAVE_XMM128)));
+                         static_cast<unsigned>((off >> 3) >>
+                                               (k->op == SEH_SAVE_XMM128)));
             break;
         case SEH_SAVE_NONVOL_FAR:
         case SEH_SAVE_XMM128_FAR:
             coff_seh_offset(o, frag, k->label, f->begin);
-            coff_seh_byte(o, frag, b | (unsigned)((k->reg & 15) << 4));
+            coff_seh_byte(o, frag,
+                          b | static_cast<unsigned>((k->reg & 15) << 4));
             coff_seh_u16(
                 o, frag,
-                (unsigned)(off &
-                           (k->op == SEH_SAVE_XMM128_FAR ? 0xfff0 : 0xfff8)));
-            coff_seh_u16(o, frag, (unsigned)(off >> 16));
+                static_cast<unsigned>(
+                    off & (k->op == SEH_SAVE_XMM128_FAR ? 0xfff0 : 0xfff8)));
+            coff_seh_u16(o, frag, static_cast<unsigned>(off >> 16));
             break;
         case SEH_PUSH_MACHFRAME:
             coff_seh_offset(o, frag, k->label, f->begin);

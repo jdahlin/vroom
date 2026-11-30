@@ -75,17 +75,18 @@ static __attribute__((format(printf, 2, 3))) void fu_printf(fu *u,
         va_start(ap, f);
         n = vsnprintf(u->out + u->nout, u->capout - u->nout, f, ap);
         va_end(ap);
-        if (n >= 0 && u->nout + (size_t)n < u->capout) {
-            u->nout += (size_t)n;
+        if (n >= 0 && u->nout + static_cast<size_t>(n) < u->capout) {
+            u->nout += static_cast<size_t>(n);
             return;
         }
-        u->out = (char *)fu_grow(u->out, u->capout, &u->capout, 1);
+        u->out = static_cast<char *>(fu_grow(u->out, u->capout, &u->capout, 1));
     }
 }
 
 static int fu_cmp_u32(const void *a, const void *b)
 {
-    uint32_t x = *(const uint32_t *)a, y = *(const uint32_t *)b;
+    uint32_t x = *static_cast<const uint32_t *>(a),
+             y = *static_cast<const uint32_t *>(b);
 
     return x < y ? -1 : x > y;
 }
@@ -95,7 +96,7 @@ CC_PRIVATE void cc_field_uses_begin(cc *c, const char *path)
     FILE *f = fopen(path, "r");
     char *line = nullptr;
     size_t cap = 0;
-    fu *u = (fu *)calloc(1, sizeof *u);
+    fu *u = static_cast<fu *>(calloc(1, sizeof *u));
     size_t scap = 0;
 
     c->field_uses = u;
@@ -139,9 +140,10 @@ CC_PRIVATE void cc_field_uses_begin(cc *c, const char *path)
             c->errors++;
             continue;
         }
-        u->sel = (fu_sel *)fu_grow(u->sel, u->nsel, &scap, sizeof *u->sel);
+        u->sel = static_cast<fu_sel *>(
+            fu_grow(u->sel, u->nsel, &scap, sizeof *u->sel));
         x = &u->sel[u->nsel++];
-        x->owner = strndup(spec, (size_t)(dot - spec));
+        x->owner = strndup(spec, static_cast<size_t>(dot - spec));
         x->field = strdup(dot + 1);
         x->neu = neu ? strdup(neu) : nullptr;
         x->star = !strcmp(x->field, "*");
@@ -152,7 +154,7 @@ CC_PRIVATE void cc_field_uses_begin(cc *c, const char *path)
     }
     free(line);
     fclose(f);
-    u->fids = (uint32_t *)(malloc((u->nsel + 1) * sizeof(uint32_t)));
+    u->fids = static_cast<uint32_t *>(malloc((u->nsel + 1) * sizeof(uint32_t)));
     for (const auto &sel : u->sel_range())
         if (!sel.star)
             u->fids[u->nfids++] = sel.fid;
@@ -170,8 +172,8 @@ CC_PRIVATE void cc_field_uses_def(cc *c, uint32_t ti)
 {
     fu *u = c->field_uses;
 
-    u->defs = (__typeof__(u->defs))fu_grow(u->defs, u->ndefs, &u->capdefs,
-                                           sizeof *u->defs);
+    u->defs = static_cast<__typeof__(u->defs)>(
+        fu_grow(u->defs, u->ndefs, &u->capdefs, sizeof *u->defs));
     u->defs[u->ndefs].tag = ti;
     u->defs[u->ndefs++].loc = tok(c)->loc;
 }
@@ -182,8 +184,8 @@ CC_PRIVATE void cc_field_uses_name_keep(cc *c)
 
     u->pend = *tok(c);
     if (c->in_struct) {
-        u->names = (ptok *)fu_grow(u->names, u->nnames, &u->capnames,
-                                   sizeof *u->names);
+        u->names = static_cast<ptok *>(
+            fu_grow(u->names, u->nnames, &u->capnames, sizeof *u->names));
         u->names[u->nnames++] = *tok(c);
     }
 }
@@ -192,7 +194,8 @@ static void fu_add(cc *c, int role, uint32_t tag, uint32_t idx, const ptok *t)
 {
     fu *u = c->field_uses;
 
-    u->use = (fu_use *)fu_grow(u->use, u->nuse, &u->capuse, sizeof *u->use);
+    u->use = static_cast<fu_use *>(
+        fu_grow(u->use, u->nuse, &u->capuse, sizeof *u->use));
     u->use[u->nuse++] = VCC_LITERAL(fu_use, .t = *t, .tag = tag, .idx = idx,
                                     .role = (uint8_t)role);
 }
@@ -205,7 +208,7 @@ CC_PRIVATE void cc_field_uses_decl(cc *c, uint32_t tag, uint32_t idx,
 
     if (!fu_wanted(u, name))
         return;
-    for (uint32_t i = (uint32_t)u->nnames; i-- > 0;)
+    for (uint32_t i = static_cast<uint32_t>(u->nnames); i-- > 0;)
         if (u->names[i].loc == loc && u->names[i].id == name) {
             fu_add(c, FU_DECL, tag, idx, &u->names[i]);
             return;
@@ -253,9 +256,9 @@ static void fu_where(cc *c, uint32_t loc, char *b, size_t n, bool with_col)
 
     pp_location_describe(c->p, loc, &name, &nl, &line, &col);
     if (with_col)
-        snprintf(b, n, "%.*s:%u:%u", (int)nl, name, line, col);
+        snprintf(b, n, "%.*s:%u:%u", static_cast<int>(nl), name, line, col);
     else
-        snprintf(b, n, "%.*s:%u", (int)nl, name, line);
+        snprintf(b, n, "%.*s:%u", static_cast<int>(nl), name, line);
 }
 
 static void fu_owner(cc *c, uint32_t ti, char *b, size_t n, int depth)
@@ -316,7 +319,7 @@ static void fu_line(cc *c, const char *kind, const fu_use *x, const char *owner,
     int rc = pp_token_spelling_find(c->p, &x->t, &f, &off);
 
     pp_location_describe(c->p, x->t.loc, &name, &nl, &el, &ec);
-    snprintf(ex, sizeof ex, "%.*s:%u:%u", (int)nl, name, el, ec);
+    snprintf(ex, sizeof ex, "%.*s:%u:%u", static_cast<int>(nl), name, el, ec);
     if (rc == PP_SPELLING_FILE || rc == PP_SPELLING_MACRO) {
         for (uint32_t i = 0; i < off; i++)
             if (f->src[i] == '\n')
@@ -329,9 +332,9 @@ static void fu_line(cc *c, const char *kind, const fu_use *x, const char *owner,
                   rc == PP_SPELLING_FILE ? "-" : ex);
     } else {
         fu_printf(u, "%s\t%s\t%s\t%s\t%s\t%s\t%.*s\t-1\t%u\t%u\t%d\t%s\n", kind,
-                  roles[x->role], owner, field, def, wheres[rc], (int)nl, name,
-                  el, ec, cc_identifier_length(c->tags[x->tag].f[x->idx].name),
-                  ex);
+                  roles[x->role], owner, field, def, wheres[rc],
+                  static_cast<int>(nl), name, el, ec,
+                  cc_identifier_length(c->tags[x->tag].f[x->idx].name), ex);
     }
 }
 
@@ -341,9 +344,9 @@ CC_PRIVATE void cc_field_uses_finish(cc *c)
     uint32_t n = c->ntag;
     char main_name[600];
 
-    u->defloc = (uint32_t *)(calloc(n + 1, sizeof(uint32_t)));
-    u->cont_tag = (uint32_t *)(malloc((n + 1) * sizeof(uint32_t)));
-    u->cont_fld = (uint32_t *)(calloc(n + 1, sizeof(uint32_t)));
+    u->defloc = static_cast<uint32_t *>(calloc(n + 1, sizeof(uint32_t)));
+    u->cont_tag = static_cast<uint32_t *>(malloc((n + 1) * sizeof(uint32_t)));
+    u->cont_fld = static_cast<uint32_t *>(calloc(n + 1, sizeof(uint32_t)));
     for (uint32_t i = 0; i <= n; i++)
         u->cont_tag[i] = FU_NONE;
     snprintf(main_name, sizeof main_name, "%s",
@@ -409,7 +412,7 @@ CC_PRIVATE void cc_field_uses_finish(cc *c)
         for (const auto &entry : u->sel_range())
             sel |= !strcmp(entry.owner, owner);
         if (sel) {
-            char def[600], *nm = (char *)calloc(1, 1 << 16);
+            char def[600], *nm = static_cast<char *>(calloc(1, 1 << 16));
 
             fu_where(c, u->defloc[ti] ? u->defloc[ti] : c->tags[ti].loc, def,
                      sizeof def, false);
@@ -444,7 +447,7 @@ out:
 
             if (w <= 0)
                 break;
-            done += (size_t)w;
+            done += static_cast<size_t>(w);
         }
     }
     for (const auto &entry : u->sel_range())

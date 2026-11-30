@@ -70,8 +70,10 @@ struct cc_switch_case_order {
 
 static int cc_statement_case_compare(const void *ap, const void *bp)
 {
-    const cc_switch_case_order *a = (const cc_switch_case_order *)ap,
-                               *b = (const cc_switch_case_order *)bp;
+    const cc_switch_case_order *a = static_cast<const cc_switch_case_order *>(
+                                   ap),
+                               *b = static_cast<const cc_switch_case_order *>(
+                                   bp);
 
     if (a->v.lo != b->v.lo)
         return a->v.lo < b->v.lo ? -1 : 1;
@@ -85,7 +87,8 @@ static void cc_statement_switch_duplicates_check(cc *c)
 
     if (n <= 64)
         return;
-    a = (cc_switch_case_order *)(cc_heap_allocate(c, n * sizeof(*a)));
+    a = static_cast<cc_switch_case_order *>(
+        cc_heap_allocate(c, n * sizeof(*a)));
     for (uint32_t i = 0; i < n; i++) {
         struct cc_switch_case v = c->cases[c->case_base + i];
 
@@ -106,7 +109,8 @@ static void cc_statement_switch_duplicates_check(cc *c)
             if (later->index >= 64) {
                 char b[48];
 
-                snprintf(b, sizeof b, "%lld", (long long)cur->v.lo);
+                snprintf(b, sizeof b, "%lld",
+                         static_cast<long long>(cur->v.lo));
                 report(c, "error", later->v.loc, nullptr, 0, nullptr, 0,
                        later->v.lo == later->v.hi && prior->v.lo == prior->v.hi
                            ? "duplicate case value '%s'"
@@ -152,8 +156,9 @@ static void cc_statement_switch_enum_warn(cc *c, ast_qualified_type et,
                           : (i == 2 && nmiss == 3) ? ", and "
                                                    : ", ";
 
-        k += (size_t)snprintf(b + k, sizeof(b) - k, "%s'%.*s'", sep,
-                              CC_IDENTIFIER(c->syms[miss[i]].name));
+        k +=
+            static_cast<size_t>(snprintf(b + k, sizeof(b) - k, "%s'%.*s'", sep,
+                                         CC_IDENTIFIER(c->syms[miss[i]].name)));
         if (k >= sizeof(b))
             return;
     }
@@ -303,8 +308,8 @@ CC_PRIVATE uint32_t cc_asm_statement_parse(cc *c, bool toplevel)
     a = &c->asms[ai];
     a->nout = outs.n / 3;
     a->nin = ins.n / 3;
-    a->ops = (ast_asm_operand *)(cc_heap_allocate(
-        c, (a->nout + a->nin + 1) * sizeof(ast_asm_operand)));
+    a->ops = static_cast<ast_asm_operand *>(
+        cc_heap_allocate(c, (a->nout + a->nin + 1) * sizeof(ast_asm_operand)));
     for (uint32_t i = 0; i < a->nout; i++)
         a->ops[i] = VCC_LITERAL(ast_asm_operand, outs.v[3 * i],
                                 outs.v[3 * i + 1], outs.v[3 * i + 2]);
@@ -312,12 +317,12 @@ CC_PRIVATE uint32_t cc_asm_statement_parse(cc *c, bool toplevel)
         a->ops[a->nout + i] = VCC_LITERAL(ast_asm_operand, ins.v[3 * i],
                                           ins.v[3 * i + 1], ins.v[3 * i + 2]);
     a->nclob = clob.n;
-    a->clob =
-        (uint32_t *)(cc_heap_allocate(c, (clob.n + 1) * sizeof(uint32_t)));
+    a->clob = static_cast<uint32_t *>(
+        cc_heap_allocate(c, (clob.n + 1) * sizeof(uint32_t)));
     memcpy(a->clob, clob.v, clob.n * sizeof(uint32_t));
     a->nlabel = labs.n;
-    a->labels =
-        (uint32_t *)(cc_heap_allocate(c, (labs.n + 1) * sizeof(uint32_t)));
+    a->labels = static_cast<uint32_t *>(
+        cc_heap_allocate(c, (labs.n + 1) * sizeof(uint32_t)));
     memcpy(a->labels, labs.v, labs.n * sizeof(uint32_t));
     cc_token_expect_semicolon(c, "after asm statement");
     n = cc_statement_new(c, AST_NODE_ASM, loc, ai, 0, 0);
@@ -686,7 +691,7 @@ static uint32_t cc_labeled_statement_head_parse(cc *c)
                     char b[48];
                     i128 d = lo > c->cases[i].lo ? lo : c->cases[i].lo;
 
-                    snprintf(b, sizeof(b), "%lld", (long long)d);
+                    snprintf(b, sizeof(b), "%lld", static_cast<long long>(d));
                     report(c, "error", vloc, nullptr, 0, nullptr, 0,
                            lo == hi && c->cases[i].lo == c->cases[i].hi
                                ? "duplicate case value '%s'"
@@ -698,8 +703,8 @@ static uint32_t cc_labeled_statement_head_parse(cc *c)
                 }
             if (c->ncase == c->capcase) {
                 c->capcase = c->capcase ? c->capcase * 2 : 64;
-                c->cases = (struct cc_switch_case *)(realloc(
-                    c->cases, c->capcase * sizeof(*c->cases)));
+                c->cases = static_cast<struct cc_switch_case *>(
+                    realloc(c->cases, c->capcase * sizeof(*c->cases)));
             }
             c->cases[c->ncase++] =
                 VCC_LITERAL(struct cc_switch_case, lo, hi, vloc);
@@ -996,12 +1001,12 @@ CC_PRIVATE uint32_t cc_statement_parse(cc *c)
                             report(c, "warning", r.b, nullptr, 0, nullptr, 0,
                                    "no case matching constant switch "
                                    "condition '%lld'",
-                                   (long long)cv.i);
+                                   static_cast<long long>(cv.i));
                         else
                             report(c, "warning", r.b, nullptr, 0, nullptr, 0,
                                    "no case matching constant switch "
                                    "condition '%llu'",
-                                   (unsigned long long)cv.i);
+                                   static_cast<unsigned long long>(cv.i));
                     }
                 }
             }

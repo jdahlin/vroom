@@ -27,7 +27,7 @@ static const char *ld_spelling_suggestion_find(struct ld_context *ctx,
                                                const char **where)
 {
     size_t n = strlen(name);
-    char *b = (char *)malloc(n + 2);
+    char *b = static_cast<char *>(malloc(n + 2));
     const char *r = nullptr;
 
     if (!b)
@@ -94,7 +94,8 @@ static void ld_reference_location_describe(vbuffer *b, ld_object *o,
             fn = o->string_table + y->st_name;
     }
     if (lp && path[strlen(path) - 1] == ')') /* "A(M)" */
-        snprintf(obj, sizeof obj, "%.*s", (int)(strlen(lp + 1) - 1), lp + 1);
+        snprintf(obj, sizeof obj, "%.*s", static_cast<int>(strlen(lp + 1) - 1),
+                 lp + 1);
     else
         snprintf(obj, sizeof obj, "%s", path);
     if (src)
@@ -105,9 +106,10 @@ static void ld_reference_location_describe(vbuffer *b, ld_object *o,
         vbuffer_format_append(b, "%s:(%s+0x%llx)", obj,
                               o->section_name_table +
                                   o->section_headers[sec].sh_name,
-                              (unsigned long long)off);
+                              static_cast<unsigned long long>(off));
     if (lp && path[strlen(path) - 1] == ')')
-        vbuffer_format_append(b, " in archive %.*s", (int)(lp - path), path);
+        vbuffer_format_append(b, " in archive %.*s",
+                              static_cast<int>(lp - path), path);
 }
 
 /* "undefined symbol: X" and every reference to it (lld: the first 3, then "referenced N more times") */
@@ -129,10 +131,10 @@ static void ld_undefined_references_report(struct ld_context *ctx, uint32_t gid,
                 h->sh_info >= o->section_header_count ||
                 !(o->section_headers[h->sh_info].sh_flags & SHF_ALLOC))
                 continue;
-            const elf_rela *r =
-                (const elf_rela *)(o->file_bytes + h->sh_offset);
+            const elf_rela *r = reinterpret_cast<const elf_rela *>(
+                o->file_bytes + h->sh_offset);
             for (uint64_t j = 0; j < h->sh_size / sizeof(elf_rela); j++) {
-                uint32_t si = (uint32_t)(r[j].r_info >> 32);
+                uint32_t si = static_cast<uint32_t>(r[j].r_info >> 32);
 
                 if (si < o->first_global_index || si >= o->symbol_count ||
                     o->global_slots[si - o->first_global_index] != gid)
@@ -163,7 +165,7 @@ static void ld_undefined_references_report(struct ld_context *ctx, uint32_t gid,
                 &b, "\n>>> did you mean: %s\n>>> defined in: %s", alt, where);
     }
     vbuffer_append(&b, "", 1);
-    ld_error_report(ctx, "%s", (const char *)b.p);
+    ld_error_report(ctx, "%s", static_cast<const char *>(b.p));
     free(b.p);
 }
 

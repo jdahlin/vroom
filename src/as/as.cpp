@@ -10,7 +10,7 @@
 
 VPRIV as_text as_text_duplicate(as_context *a, const char *s, size_t n)
 {
-    char *p = (char *)as_region_alloc(&a->definitions, n + 1);
+    char *p = static_cast<char *>(as_region_alloc(&a->definitions, n + 1));
     memcpy(p, s, n);
     p[n] = 0;
     return VCC_LITERAL(as_text, p, (uint32_t)n);
@@ -40,8 +40,8 @@ VPRIV int as_error_report(as_context *a, const char *fmt, ...)
                           : as_line_current(a));
     va_list ap;
     va_start(ap, fmt);
-    if ((size_t)k < sz)
-        vsnprintf(m + k, sz - (size_t)k, fmt, ap);
+    if (static_cast<size_t>(k) < sz)
+        vsnprintf(m + k, sz - static_cast<size_t>(k), fmt, ap);
     va_end(ap);
     return -1;
 }
@@ -56,9 +56,9 @@ VPRIV int as_frame_push(as_context *a, const char *p, size_t n, int kind,
     as_frame *f = &a->frames[a->frame_count++];
     f->cursor = p;
     f->end = p + n;
-    f->kind = (uint8_t)kind;
+    f->kind = static_cast<uint8_t>(kind);
     f->at_line_start = 1;
-    f->condition_count = (uint32_t)a->condition_count;
+    f->condition_count = static_cast<uint32_t>(a->condition_count);
     f->region_mark = mark;
     f->line = f->statement_line = 1;
     f->caller_line =
@@ -96,7 +96,7 @@ static inline const char *as_statement_stop_find(const char *p, const char *e)
         p += 16;
     }
 #endif
-    while (p < e && !as_statement_stop_table[(uint8_t)*p])
+    while (p < e && !as_statement_stop_table[static_cast<uint8_t>(*p)])
         p++;
     return p;
 }
@@ -105,7 +105,8 @@ static inline const char *as_statement_stop_find(const char *p, const char *e)
 static inline const char *as_statement_stop_find_x64(const char *p,
                                                      const char *e)
 {
-    while (p < e && !as_statement_stop_table[(uint8_t)*p] && *p != '#')
+    while (p < e && !as_statement_stop_table[static_cast<uint8_t>(*p)] &&
+           *p != '#')
         p++;
     return p;
 }
@@ -115,7 +116,7 @@ static __attribute__((noinline)) size_t as_statement_next_copy(as_context *a,
                                                                as_frame *f)
 {
     const char *p = f->cursor, *e = f->end;
-    char *o = (char *)a->statement_buffer.base;
+    char *o = reinterpret_cast<char *>(a->statement_buffer.base);
     size_t n = 0, cap = a->statement_buffer.cap - 1;
     for (;;) {
         if (p >= e)
@@ -140,10 +141,11 @@ static __attribute__((noinline)) size_t as_statement_next_copy(as_context *a,
                 while (q < e && (*q == ' ' || *q == '\t'))
                     q++;
                 if (f->kind == AS_FRAME_FILE && q < e &&
-                    as_char_is_digit((unsigned char)*q)) {
+                    as_char_is_digit(static_cast<unsigned char>(*q))) {
                     uint32_t ln = 0;
-                    while (q < e && as_char_is_digit((unsigned char)*q))
-                        ln = ln * 10 + (uint32_t)(*q++ - '0');
+                    while (q < e &&
+                           as_char_is_digit(static_cast<unsigned char>(*q)))
+                        ln = ln * 10 + static_cast<uint32_t>(*q++ - '0');
                     while (q < e && (*q == ' ' || *q == '\t'))
                         q++;
                     if (q < e && *q == '"') {
@@ -151,10 +153,12 @@ static __attribute__((noinline)) size_t as_statement_next_copy(as_context *a,
                         while (q < e && *q != '"' && *q != '\n')
                             q++;
                         a->file_name = a->cpp_file =
-                            as_text_duplicate(a, r, (size_t)(q - r)).text;
+                            as_text_duplicate(a, r, static_cast<size_t>(q - r))
+                                .text;
                     }
                     if (ln)
-                        a->cpp_line_delta += (int64_t)f->line - (ln - 1),
+                        a->cpp_line_delta +=
+                            static_cast<int64_t>(f->line) - (ln - 1),
                             f->line =
                                 ln - 1; /* the marker's newline makes it ln */
                 }
@@ -170,12 +174,12 @@ static __attribute__((noinline)) size_t as_statement_next_copy(as_context *a,
                 p++;
             continue;
         }
-        if (!as_statement_stop_table[(
-                uint8_t)c]) { /* plain run: copy it whole */
+        if (!as_statement_stop_table[static_cast<uint8_t>(
+                c)]) { /* plain run: copy it whole */
             const char *q = a->object->machine == EM_X86_64
                                 ? as_statement_stop_find_x64(p + 1, e)
                                 : as_statement_stop_find(p + 1, e);
-            size_t k = (size_t)(q - p);
+            size_t k = static_cast<size_t>(q - p);
             if (k > cap - n)
                 k = cap - n;
             memcpy(o + n, p, k);
@@ -268,11 +272,11 @@ VPRIV __attribute__((always_inline)) size_t as_statement_next(as_context *a,
         f->cursor = q + 1;
     } else
         f->cursor = q;
-    f->at_line_start = (uint8_t)bol;
+    f->at_line_start = static_cast<uint8_t>(bol);
     *s = p;
-    return (size_t)(q - p);
+    return static_cast<size_t>(q - p);
 slow:
-    *s = (const char *)a->statement_buffer.base;
+    *s = reinterpret_cast<const char *>(a->statement_buffer.base);
     return as_statement_next_copy(a, f);
 }
 
@@ -280,10 +284,10 @@ slow:
 
 static int as_label_define(as_context *a, const char *s, size_t n)
 {
-    if (as_char_is_digit((unsigned char)s[0])) {
+    if (as_char_is_digit(static_cast<unsigned char>(s[0]))) {
         uint32_t num = 0;
         for (auto entry : vspan(s, n))
-            num = num * 10 + (uint32_t)(entry - '0');
+            num = num * 10 + static_cast<uint32_t>(entry - '0');
         as_numeric_label *nl = as_numeric_label_find(a, num);
         uint32_t y = nl->forward ? nl->forward : as_symbol_temporary(a);
         nl->forward = 0;
@@ -320,19 +324,24 @@ static int as_symbol_assign(as_context *a, as_text n, const char *p,
         while (t > q && (t[-1] == ' ' || t[-1] == '\t'))
             t--;
         const char *ar = nullptr;
-        if (q < t && as_char_is_identifier_start((unsigned char)*q) &&
+        if (q < t &&
+            as_char_is_identifier_start(static_cast<unsigned char>(*q)) &&
             a->register_alias_count) { /* X_ = X0: an alias of an alias */
-            for (r = q; r < t && as_char_is_identifier((unsigned char)*r); r++)
+            for (r = q;
+                 r < t && as_char_is_identifier(static_cast<unsigned char>(*r));
+                 r++)
                 ;
             if (r == t)
                 ar = as_register_alias_find(
-                    a, elf_sym_lookup(a->object, q, (uint32_t)(t - q)));
+                    a,
+                    elf_sym_lookup(a->object, q, static_cast<uint32_t>(t - q)));
         }
         if (ar || (q < t && *q == '%')) {
             if (!ar)
                 for (r = q + 1;
-                     r < t && (as_char_is_identifier((unsigned char)*r) ||
-                               as_char_is_digit((unsigned char)*r));
+                     r < t &&
+                     (as_char_is_identifier(static_cast<unsigned char>(*r)) ||
+                      as_char_is_digit(static_cast<unsigned char>(*r)));
                      r++)
                     ;
             else
@@ -348,13 +357,14 @@ static int as_symbol_assign(as_context *a, as_text n, const char *p,
                         memcpy(nb, a->register_aliases,
                                sizeof *a->register_aliases *
                                    a->register_alias_count);
-                    a->register_aliases = (__typeof__(a->register_aliases))nb,
+                    a->register_aliases =
+                        static_cast<__typeof__(a->register_aliases)>(nb),
                     a->register_alias_capacity = nc;
                 }
                 a->register_aliases[a->register_alias_count].sym = y;
                 memset(a->register_aliases[a->register_alias_count].reg, 0, 8);
                 memcpy(a->register_aliases[a->register_alias_count].reg, q + 1,
-                       (size_t)(r - q - 1));
+                       static_cast<size_t>(r - q - 1));
                 a->register_alias_count++;
                 return 0;
             }
@@ -375,22 +385,23 @@ static int as_symbol_assign(as_context *a, as_text n, const char *p,
     ElfSym *s = elf_symp(a->object, y);
     if ((s->flags & ESYM_DEFINED) && !(s->flags & ESYM_ABS) &&
         !(s->flags & ESYM_NOSYMTAB))
-        return as_error_report(a, "redefinition of '%.*s'", (int)n.length,
-                               n.text);
+        return as_error_report(a, "redefinition of '%.*s'",
+                               static_cast<int>(n.length), n.text);
     as_variable *vr =
         a->variable_count ? as_variable_slot_find(a, y, 0) : nullptr;
     if (vr)
-        vr->value.add = (uint32_t)-1; /* dead */
+        vr->value.add = static_cast<uint32_t>(-1); /* dead */
     if (!v.add && !v.sub) {
         s->flags &= ~ESYM_DEFINED;
-        elf_define_abs(a->object, y, (uint64_t)v.c);
+        elf_define_abs(a->object, y, static_cast<uint64_t>(v.c));
         return 0;
     }
     if (v.add && !v.sub) {
         ElfSym *t = elf_symp(a->object, v.add);
         if ((t->flags & ESYM_DEFINED) && !(t->flags & ESYM_SECTION)) {
             s->flags &= ~(ESYM_DEFINED | ESYM_ABS);
-            elf_define(a->object, y, t->frag, t->value + (uint64_t)v.c);
+            elf_define(a->object, y, t->frag,
+                       t->value + static_cast<uint64_t>(v.c));
             s->alias = t->alias ? t->alias : v.add;
             return 0;
         }
@@ -449,8 +460,8 @@ as_directive_dispatch(as_context *a, as_text w, const char *p, const char *e)
                 uint32_t nc = a->addrsig_symbol_capacity
                                   ? a->addrsig_symbol_capacity * 2
                                   : 64;
-                uint32_t *t = (uint32_t *)as_region_alloc(&a->definitions,
-                                                          sizeof *t * nc);
+                uint32_t *t = static_cast<uint32_t *>(
+                    as_region_alloc(&a->definitions, sizeof *t * nc));
                 if (a->addrsig_symbol_count)
                     memcpy(t, a->addrsig_symbols,
                            sizeof *t * a->addrsig_symbol_count);
@@ -526,7 +537,8 @@ as_directive_dispatch(as_context *a, as_text w, const char *p, const char *e)
         }
         if (AS_DIRECTIVE_IS("error")) {
             as_text t = as_text_trim(p, e);
-            return as_error_report(a, "%.*s", (int)t.length, t.text);
+            return as_error_report(a, "%.*s", static_cast<int>(t.length),
+                                   t.text);
         }
         if (AS_DIRECTIVE_IS("exitm"))
             return as_directive_exitm(a);
@@ -535,7 +547,7 @@ as_directive_dispatch(as_context *a, as_text w, const char *p, const char *e)
         if (AS_DIRECTIVE_IS("endm") || AS_DIRECTIVE_IS("endmacro"))
             return as_error_report(
                 a, "unexpected '%.*s' in file, no current macro definition",
-                (int)w.length, w.text);
+                static_cast<int>(w.length), w.text);
         if (AS_DIRECTIVE_IS("endr"))
             return as_error_report(
                 a, "unexpected '.endr' directive, no current .rept");
@@ -546,7 +558,7 @@ as_directive_dispatch(as_context *a, as_text w, const char *p, const char *e)
             uint32_t y = elf_sym_lookup(a->object, nm.text, nm.length);
             if (y && (elf_symp(a->object, y)->flags & ESYM_DEFINED))
                 return as_error_report(a, "redefinition of '%.*s'",
-                                       (int)nm.length, nm.text);
+                                       static_cast<int>(nm.length), nm.text);
             p = as_whitespace_skip(p, e);
             if (p < e && *p == ',')
                 p++;
@@ -561,15 +573,16 @@ as_directive_dispatch(as_context *a, as_text w, const char *p, const char *e)
         if (AS_DIRECTIVE_IS(
                 "file")) { /* .file "name": an STT_FILE symbol; .file N ...: DWARF */
             p = as_whitespace_skip(p, e);
-            if (p < e && as_char_is_digit((unsigned char)*p))
+            if (p < e && as_char_is_digit(static_cast<unsigned char>(*p)))
                 return as_directive_file(a, p, e);
             if (p < e && *p == '"') {
                 const char *q = ++p;
                 while (q < e && *q != '"')
                     q++;
                 uint32_t y = elf_sym_anon(
-                    a->object, as_text_duplicate(a, p, (size_t)(q - p)).text,
-                    (uint32_t)(q - p));
+                    a->object,
+                    as_text_duplicate(a, p, static_cast<size_t>(q - p)).text,
+                    static_cast<uint32_t>(q - p));
                 ElfSym *f = elf_symp(a->object, y);
                 f->type = STT_FILE;
                 elf_define_abs(a->object, y, 0);
@@ -605,7 +618,7 @@ as_directive_dispatch(as_context *a, as_text w, const char *p, const char *e)
         if (AS_DIRECTIVE_IS("ident")) {
             char buf[4096];
             size_t k;
-            if ((size_t)(e - p) > sizeof buf)
+            if (static_cast<size_t>(e - p) > sizeof buf)
                 return as_error_report(a, "string too long");
             if (as_string_parse(a, &p, e, buf, &k))
                 return -1;
@@ -691,11 +704,11 @@ as_directive_dispatch(as_context *a, as_text w, const char *p, const char *e)
         if (AS_DIRECTIVE_IS("print")) {
             char buf[4096];
             size_t k;
-            if ((size_t)(e - p) > sizeof buf)
+            if (static_cast<size_t>(e - p) > sizeof buf)
                 return as_error_report(a, "string too long");
             if (as_string_parse(a, &p, e, buf, &k))
                 return -1;
-            printf("%.*s\n", (int)k, buf); /* llvm-mc: to stdout */
+            printf("%.*s\n", static_cast<int>(k), buf); /* llvm-mc: to stdout */
             return 0;
         }
         break;
@@ -740,7 +753,7 @@ as_directive_dispatch(as_context *a, as_text w, const char *p, const char *e)
             as_fragment_switch(
                 a, elf_subsection(a->object,
                                   elf_frag(a->object, a->fragment_current)->sec,
-                                  (int32_t)sub));
+                                  static_cast<int32_t>(sub)));
             return 0;
         }
         break;
@@ -809,7 +822,7 @@ as_directive_dispatch(as_context *a, as_text w, const char *p, const char *e)
                     as_region_alloc(&a->definitions, sizeof *a->symvers * nc);
                 if (a->symver_count)
                     memcpy(t, a->symvers, sizeof *a->symvers * a->symver_count);
-                a->symvers = (__typeof__(a->symvers))t;
+                a->symvers = static_cast<__typeof__(a->symvers)>(t);
                 a->symver_capacity = nc;
             }
             a->symvers[a->symver_count].orig = ya;
@@ -830,10 +843,12 @@ as_directive_dispatch(as_context *a, as_text w, const char *p, const char *e)
             char buf[4096];
             size_t k = 0;
             const char *q = t.text;
-            if (t.length && *q == '"' && (size_t)(e - q) <= sizeof buf &&
+            if (t.length && *q == '"' &&
+                static_cast<size_t>(e - q) <= sizeof buf &&
                 !as_string_parse(a, &q, e, buf, &k))
                 fprintf(stderr, "%s: warning: %.*s\n",
-                        a->file_name ? a->file_name : "<stdin>", (int)k, buf);
+                        a->file_name ? a->file_name : "<stdin>",
+                        static_cast<int>(k), buf);
             else
                 fprintf(
                     stderr,
@@ -863,8 +878,8 @@ as_directive_dispatch(as_context *a, as_text w, const char *p, const char *e)
             return as_directive_data(a, p, e, 8);
         break;
     }
-    return as_error_report(a, "unknown directive '%.*s'", (int)w.length,
-                           w.text);
+    return as_error_report(a, "unknown directive '%.*s'",
+                           static_cast<int>(w.length), w.text);
 set:;
     as_text nm;
     if (as_name_parse(a, &p, e, &nm))
@@ -885,7 +900,8 @@ static int as_statement_assemble(as_context *a, const char *p, const char *e)
     if (__builtin_expect(a->is_coff, 0)) /* @feat.00 = 0 */
         while (w.text + w.length < e &&
                (w.text[w.length] == '@' ||
-                as_char_is_identifier((unsigned char)w.text[w.length])))
+                as_char_is_identifier(
+                    static_cast<unsigned char>(w.text[w.length]))))
             w.length++;
     int rc, lab = 0;
     if (w.text[0] == '.' &&
@@ -920,9 +936,10 @@ static int as_statement_assemble(as_context *a, const char *p, const char *e)
         if (q < e && *q == ':') {
             int numeric = 1;
             for (auto entry : vspan(w.text, w.length))
-                if (!as_char_is_digit((unsigned char)entry))
+                if (!as_char_is_digit(static_cast<unsigned char>(entry)))
                     numeric = 0;
-            if (!numeric && as_char_is_digit((unsigned char)w.text[0]))
+            if (!numeric &&
+                as_char_is_digit(static_cast<unsigned char>(w.text[0])))
                 break;
             if (as_label_define(a, w.text, w.length))
                 return -1;
@@ -943,12 +960,13 @@ static int as_statement_assemble(as_context *a, const char *p, const char *e)
     if (q < e && *q == '=' && !(q + 1 < e && q[1] == '='))
         return as_symbol_assign(a, w, q + 1, e);
     if (q + 4 <= e && !memcmp(q, ".req", 4) &&
-        (q + 4 == e || !as_char_is_identifier((unsigned char)q[4]))) {
+        (q + 4 == e ||
+         !as_char_is_identifier(static_cast<unsigned char>(q[4])))) {
         as_text reg = as_text_trim(q + 4, e);
         if (a->alias_count == a->alias_capacity) {
             uint32_t nc = a->alias_capacity ? a->alias_capacity * 2 : 64;
-            as_register_alias *t = (as_register_alias *)as_region_alloc(
-                &a->definitions, sizeof *t * nc);
+            as_register_alias *t = static_cast<as_register_alias *>(
+                as_region_alloc(&a->definitions, sizeof *t * nc));
             if (a->alias_count)
                 memcpy(t, a->aliases, sizeof *t * a->alias_count);
             a->aliases = t;
@@ -986,15 +1004,18 @@ static int as_statement_assemble(as_context *a, const char *p, const char *e)
 
 as_context *as_new(void)
 {
-    as_context *a = (as_context *)as_region_reserve(sizeof *a);
-    a->expansion_text.base = (uint8_t *)(as_region_reserve((size_t)1 << 32));
-    a->expansion_text.cap = (size_t)1 << 32;
-    a->definitions.base = (uint8_t *)(as_region_reserve((size_t)1 << 30));
-    a->definitions.cap = (size_t)1 << 30;
+    as_context *a = static_cast<as_context *>(as_region_reserve(sizeof *a));
+    a->expansion_text.base =
+        static_cast<uint8_t *>(as_region_reserve(static_cast<size_t>(1) << 32));
+    a->expansion_text.cap = static_cast<size_t>(1) << 32;
+    a->definitions.base =
+        static_cast<uint8_t *>(as_region_reserve(static_cast<size_t>(1) << 30));
+    a->definitions.cap = static_cast<size_t>(1) << 30;
     vregion_asan_start(&a->expansion_text); /* (used: 0, a fresh mapping) */
     vregion_asan_start(&a->definitions);
-    a->statement_buffer.base = (uint8_t *)(as_region_reserve((size_t)1 << 24));
-    a->statement_buffer.cap = (size_t)1 << 24;
+    a->statement_buffer.base =
+        static_cast<uint8_t *>(as_region_reserve(static_cast<size_t>(1) << 24));
+    a->statement_buffer.cap = static_cast<size_t>(1) << 24;
     return a;
 }
 
@@ -1086,7 +1107,7 @@ void as_begin(as_context *a, ElfObj *o, const char *name)
     a->dwarf_row_pending.flags = 1;
     a->macro_mask = 255;
     a->macro_count = 0;
-    a->macro_table = (as_macro **)(as_region_alloc(
+    a->macro_table = static_cast<as_macro **>(as_region_alloc(
         &a->definitions, sizeof(as_macro *) * (a->macro_mask + 1)));
     memset(a->macro_table, 0, sizeof(as_macro *) * (a->macro_mask + 1));
     a->literal_pool_count = 0;
@@ -1094,14 +1115,14 @@ void as_begin(as_context *a, ElfObj *o, const char *name)
     a->literal_pools = nullptr;
     a->variable_mask = 63;
     a->variable_count = 0;
-    a->variables = (as_variable *)(as_region_alloc(
+    a->variables = static_cast<as_variable *>(as_region_alloc(
         &a->definitions, sizeof(as_variable) * (a->variable_mask + 1)));
     memset(a->variables, 0, sizeof(as_variable) * (a->variable_mask + 1));
     a->numeric_label_mask = 255;
     a->numeric_label_count = 0;
-    a->numeric_labels = (as_numeric_label *)(as_region_alloc(
-        &a->definitions,
-        sizeof(as_numeric_label) * (a->numeric_label_mask + 1)));
+    a->numeric_labels = static_cast<as_numeric_label *>(
+        as_region_alloc(&a->definitions, sizeof(as_numeric_label) *
+                                             (a->numeric_label_mask + 1)));
     memset(a->numeric_labels, 0,
            sizeof(as_numeric_label) * (a->numeric_label_mask + 1));
     elf_reset(o);
@@ -1136,21 +1157,22 @@ int as_snippet_assemble(as_context *a, const char *text, size_t len)
         a->statement_bytes += n + 1;
         if (as_statement_assemble(a, s, s + n)) {
             size_t k = strlen(a->messages);
-            k += (size_t)snprintf(a->messages + k, sizeof a->messages - k,
-                                  "\n  in: %.*s", (int)(n > 200 ? 200 : n), s);
+            k += static_cast<size_t>(snprintf(
+                a->messages + k, sizeof a->messages - k, "\n  in: %.*s",
+                static_cast<int>(n > 200 ? 200 : n), s));
             /* the instantiations it is in, innermost first (llvm-mc's notes) */
             for (int i = a->frame_count - 1;
                  i > 0 && a->frames[i].kind != AS_FRAME_FILE &&
                  k < sizeof a->messages;
                  i--)
-                k += (size_t)snprintf(
+                k += static_cast<size_t>(snprintf(
                     a->messages + k, sizeof a->messages - k,
                     "\n%s:%u: note: while in macro instantiation",
                     a->frames[i - 1].kind == AS_FRAME_FILE ? a->file_name
                                                            : "<instantiation>",
-                    a->frames[i].caller_line);
+                    a->frames[i].caller_line));
             /* as llvm-mc: report it and go on with the next statement (at most 20) */
-            a->message_length = (uint32_t)strlen(a->messages);
+            a->message_length = static_cast<uint32_t>(strlen(a->messages));
             if (++a->error_count >= 20 ||
                 a->message_length + 600 > sizeof a->messages)
                 break;
@@ -1194,7 +1216,7 @@ int as_end(as_context *a)
     if (!a->failed && a->variable_count) {
         for (uint32_t i = 0; i <= a->variable_mask; i++) {
             as_variable *vr = &a->variables[i];
-            if (!vr->symbol || vr->value.add == (uint32_t)-1)
+            if (!vr->symbol || vr->value.add == static_cast<uint32_t>(-1))
                 continue;
             ElfSym *s = elf_symp(o, vr->symbol);
             if (s->flags & ESYM_TEMP)
@@ -1203,10 +1225,11 @@ int as_end(as_context *a)
             as_value_fold(a, &v);
             if (v.add && !v.sub && (elf_symp(o, v.add)->flags & ESYM_DEFINED)) {
                 ElfSym *t = elf_symp(o, v.add);
-                elf_define(o, vr->symbol, t->frag, t->value + (uint64_t)v.c);
+                elf_define(o, vr->symbol, t->frag,
+                           t->value + static_cast<uint64_t>(v.c));
                 s->alias = t->alias ? t->alias : v.add;
             } else if (!v.add && !v.sub)
-                elf_define_abs(o, vr->symbol, (uint64_t)v.c);
+                elf_define_abs(o, vr->symbol, static_cast<uint64_t>(v.c));
             else if (o->format == OBJ_COFF && v.add && !v.sub && !v.c)
                 s->alias = v.add; /* (COFF: x = undefined, MC's variable) */
             else {
@@ -1257,7 +1280,7 @@ ElfVal as_symbol_value(as_context *a, uint32_t y, int64_t c)
 {
     if (a->variable_count) {
         as_variable *vr = as_variable_slot_find(a, y, 0);
-        if (vr && vr->value.add != (uint32_t)-1) {
+        if (vr && vr->value.add != static_cast<uint32_t>(-1)) {
             as_value v = vr->value;
             as_value_fold(a, &v);
             v.c += c;

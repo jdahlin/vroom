@@ -279,7 +279,7 @@ static inline void *as_region_reserve(size_t n)
 }
 static inline void *as_region_alloc(vregion *r, size_t n)
 {
-    size_t u = (r->used + 7) & ~(size_t)7;
+    size_t u = (r->used + 7) & ~static_cast<size_t>(7);
     if (u + n > r->cap || u + n < u)
         vjob_fail("assembly too large (expansion or statement buffer full)");
     r->used = u + n;
@@ -326,29 +326,29 @@ static const uint8_t as_char_class[256] = {
 };
 static inline int as_char_is_digit(int c)
 {
-    return (unsigned)c - '0' < 10;
+    return static_cast<unsigned>(c) - '0' < 10;
 }
 static inline int as_char_is_hex_digit(int c)
 {
-    return as_char_class[(uint8_t)c] & AS_CHAR_HEX;
+    return as_char_class[static_cast<uint8_t>(c)] & AS_CHAR_HEX;
 }
 static inline int as_char_to_lower(int c)
 {
-    return (unsigned)c - 'A' < 26 ? c | 0x20 : c;
+    return static_cast<unsigned>(c) - 'A' < 26 ? c | 0x20 : c;
 }
 static inline int as_char_is_identifier(int c)
 {
-    return as_char_class[(uint8_t)c] & AS_CHAR_IDENTIFIER;
+    return as_char_class[static_cast<uint8_t>(c)] & AS_CHAR_IDENTIFIER;
 }
 
 static inline int as_char_is_identifier_start(int c)
 {
-    return (as_char_class[(uint8_t)c] & (AS_CHAR_IDENTIFIER | AS_CHAR_DIGIT)) ==
-           AS_CHAR_IDENTIFIER;
+    return (as_char_class[static_cast<uint8_t>(c)] &
+            (AS_CHAR_IDENTIFIER | AS_CHAR_DIGIT)) == AS_CHAR_IDENTIFIER;
 } /* letter _ . $ */
 static inline const char *as_whitespace_skip(const char *p, const char *e)
 {
-    while (p < e && (as_char_class[(uint8_t)*p] & AS_CHAR_BLANK))
+    while (p < e && (as_char_class[static_cast<uint8_t>(*p)] & AS_CHAR_BLANK))
         p++;
     return p;
 }
@@ -360,13 +360,13 @@ static inline int as_text_equals(as_text a, const char *s)
 static inline int as_text_equals_ignore_case(const char *p, size_t n,
                                              const char *s)
 {
-    if (!n || as_char_to_lower((unsigned char)p[0]) != s[0])
+    if (!n || as_char_to_lower(static_cast<unsigned char>(p[0])) != s[0])
         return 0;
     size_t m = strlen(s);
     if (m != n)
         return 0;
     for (size_t i = 0; i < n; i++)
-        if (as_char_to_lower((unsigned char)p[i]) != s[i])
+        if (as_char_to_lower(static_cast<unsigned char>(p[i])) != s[i])
             return 0;
     return 1;
 }
@@ -377,10 +377,13 @@ static inline uint32_t as_alias_hash(const char *s, size_t n)
 {
     if (!n)
         return 0;
-    uint32_t h =
-        (uint32_t)n * 0x9e3779b1u ^
-        (uint32_t)as_char_to_lower((unsigned char)s[0]) * 0x85ebca6bu ^
-        (uint32_t)as_char_to_lower((unsigned char)s[n - 1]) * 0xc2b2ae35u;
+    uint32_t h = static_cast<uint32_t>(n) * 0x9e3779b1u ^
+                 static_cast<uint32_t>(
+                     as_char_to_lower(static_cast<unsigned char>(s[0]))) *
+                     0x85ebca6bu ^
+                 static_cast<uint32_t>(
+                     as_char_to_lower(static_cast<unsigned char>(s[n - 1]))) *
+                     0xc2b2ae35u;
     return (h ^ h >> 15) & (AS_ALIAS_BUCKETS - 1);
 }
 
@@ -415,10 +418,10 @@ static inline int as_at_is_specifier(const char *p, const char *e)
         "gotntpoff", "indntpoff", "gotoff",           "got",      "gotpc",
         "pltoff",    "size",      "imgrel",           "secrel32", "abs8"};
     const char *s = p;
-    while (p < e && as_char_is_identifier((unsigned char)*p) && *p != '.' &&
-           *p != '$')
+    while (p < e && as_char_is_identifier(static_cast<unsigned char>(*p)) &&
+           *p != '.' && *p != '$')
         p++;
-    size_t n = (size_t)(p - s);
+    size_t n = static_cast<size_t>(p - s);
     if (p < e && (*p == '@' || *p == '.' || *p == '$'))
         return 0;
     for (size_t i = 0; i < sizeof names / sizeof *names; i++)
@@ -473,7 +476,7 @@ static inline void as_leb128_unsigned_append(as_byte_span *b, uint64_t v)
     do {
         uint8_t c = v & 0x7f;
         v >>= 7;
-        b->p[b->n++] = (uint8_t)(c | (v ? 0x80 : 0));
+        b->p[b->n++] = static_cast<uint8_t>(c | (v ? 0x80 : 0));
     } while (v);
 }
 static inline void as_leb128_signed_append(as_byte_span *b, int64_t v)
@@ -485,7 +488,7 @@ static inline void as_leb128_signed_append(as_byte_span *b, int64_t v)
             b->p[b->n++] = c;
             return;
         }
-        b->p[b->n++] = (uint8_t)(c | 0x80);
+        b->p[b->n++] = static_cast<uint8_t>(c | 0x80);
     }
 }
 

@@ -73,7 +73,7 @@ CC_PRIVATE uint32_t cc_builtin_math_call_build(cc *c, const cc_builtin *b,
             cc_report_error(
                 c, loc,
                 "argument value %lld is outside the valid range [0, 1023]",
-                (long long)mask);
+                static_cast<long long>(mask));
             return cc_node_error_new(c, loc);
         }
         uint32_t a = cc_lowering_once(c, cc_node_rvalue(c, args.v[0]), &pre);
@@ -87,12 +87,12 @@ CC_PRIVATE uint32_t cc_builtin_math_call_build(cc *c, const cc_builtin *b,
         const int bits[5][2] = {{0, 1}, {2, 9}, {3, 8}, {4, 7}, {5, 6}};
         uint32_t member[5];
         for (int i = 0; i < 5; i++) {
-            uint32_t neg =
-                cc_node_integer_new(c, !!(mask & ((i128)1 << bits[i][0])),
-                                    cc_type_basic(AST_TYPE_INT), loc);
-            uint32_t pos =
-                cc_node_integer_new(c, !!(mask & ((i128)1 << bits[i][1])),
-                                    cc_type_basic(AST_TYPE_INT), loc);
+            uint32_t neg = cc_node_integer_new(
+                c, !!(mask & (static_cast<i128>(1) << bits[i][0])),
+                cc_type_basic(AST_TYPE_INT), loc);
+            uint32_t pos = cc_node_integer_new(
+                c, !!(mask & (static_cast<i128>(1) << bits[i][1])),
+                cc_type_basic(AST_TYPE_INT), loc);
             uint32_t cond = i ? sign
                               : cc_builtin_node_new(c, CC_BUILTIN_ISSIGNALING,
                                                     cc_type_basic(AST_TYPE_INT),
@@ -174,7 +174,7 @@ CC_PRIVATE uint32_t cc_builtin_math_inline_build(cc *c, const char *name,
         AST_NODE(call)->op != AST_NODE_CALL)
         return 0;
     bool single = length && name[length - 1] == 'f';
-    size_t stem = length - (size_t)single;
+    size_t stem = length - static_cast<size_t>(single);
     bool root = stem == 4 && !memcmp(name, "sqrt", 4);
     bool low = stem == 4 && !memcmp(name, "fmin", 4);
     bool high = stem == 4 && !memcmp(name, "fmax", 4);

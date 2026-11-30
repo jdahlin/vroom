@@ -103,12 +103,13 @@ static uintptr_t vaddress_round_up(uintptr_t x, uintptr_t to)
 static int vaddress_map_fixed(uintptr_t p, size_t n)
 {
     void *got = mmap(
-        (void *)p, n, PROT_READ | PROT_WRITE,
+        reinterpret_cast<void *>(p), n, PROT_READ | PROT_WRITE,
         MAP_PRIVATE | MAP_ANON | MAP_NORESERVE | MAP_FIXED_NOREPLACE, -1, 0);
 
     if (got == MAP_FAILED)
         return errno;
-    if ((uintptr_t)got != p) { /* a kernel before 4.17 took it as a hint */
+    if (reinterpret_cast<uintptr_t>(got) !=
+        p) { /* a kernel before 4.17 took it as a hint */
         munmap(got, n);
         return EEXIST;
     }
@@ -156,18 +157,18 @@ static void vaddress_grow(vaddress_range *r, uintptr_t a)
         density >>= 1;
         scattered++;
     }
-    size_t chunk = (size_t)VADDRESS_SCATTERED << scattered;
+    size_t chunk = static_cast<size_t>(VADDRESS_SCATTERED) << scattered;
     if (chunk < vaddress_page) /* (16 or 64 KiB pages on some arm64) */
         chunk = vaddress_page;
-    uintptr_t start = a & ~(uintptr_t)(chunk - 1);
+    uintptr_t start = a & ~static_cast<uintptr_t>(chunk - 1);
     uint32_t k = __atomic_load_n(&r->faults, __ATOMIC_RELAXED);
     if (k > VADDRESS_CHUNK_DOUBLINGS)
         k = VADDRESS_CHUNK_DOUBLINGS;
-    size_t next = (size_t)1 << (VADDRESS_FIRST_CHUNK_SHIFT + k);
+    size_t next = static_cast<size_t>(1) << (VADDRESS_FIRST_CHUNK_SHIFT + k);
     /* within 64 KiB of it: an array written in order touches the page at
        the frontier, a hash table's slot lands there rarely */
     if (a >= frontier &&
-        a - frontier < ((size_t)1 << VADDRESS_FIRST_CHUNK_SHIFT)) {
+        a - frontier < (static_cast<size_t>(1) << VADDRESS_FIRST_CHUNK_SHIFT)) {
         chunk = next;
         start = frontier;
         __atomic_fetch_add(&r->faults, 1, __ATOMIC_RELAXED);
@@ -192,7 +193,7 @@ static void vaddress_grow(vaddress_range *r, uintptr_t a)
             /* part of it is mapped, or the limit is near: the half the
                touch is in */
             chunk /= 2;
-            start = start + ((a - start) & ~(uintptr_t)(chunk - 1));
+            start = start + ((a - start) & ~static_cast<uintptr_t>(chunk - 1));
             continue;
         }
         if (e == EEXIST) /* another thread mapped this page first */
@@ -239,19 +240,22 @@ static void vaddress_init(void)
        fails on a range with holes (port/job-regions.cpp) */
     if (getenv("VCC_VMREG_CHECK") || getenv("VCC_VMREG_STATS"))
         return;
-    vaddress_page = (size_t)sysconf(_SC_PAGESIZE);
+    vaddress_page = static_cast<size_t>(sysconf(_SC_PAGESIZE));
 
     /* the top of user address space: the stack is just below it */
     int local = 0;
-    uintptr_t s = (uintptr_t)&local;
-    uintptr_t top = (uintptr_t)1
-                    << (64 - __builtin_clzll((unsigned long long)s));
+    uintptr_t s = reinterpret_cast<uintptr_t>(&local);
+    uintptr_t top =
+        static_cast<uintptr_t>(1)
+        << (64 - __builtin_clzll(static_cast<unsigned long long>(s)));
     vaddress_zone_low = top / 32;
     vaddress_zone_high = top / 32 * 12;
-    uintptr_t program = (uintptr_t)&vaddress_init;
+    uintptr_t program = reinterpret_cast<uintptr_t>(&vaddress_init);
     if (program >= vaddress_zone_low && program < vaddress_zone_high)
-        vaddress_zone_high = program & ~(uintptr_t)(VADDRESS_GUARD - 1);
-    if (vaddress_zone_high <= vaddress_zone_low + ((uintptr_t)1 << 32))
+        vaddress_zone_high =
+            program & ~static_cast<uintptr_t>(VADDRESS_GUARD - 1);
+    if (vaddress_zone_high <=
+        vaddress_zone_low + (static_cast<uintptr_t>(1) << 32))
         return; /* (a host whose program sits low: keep the old way) */
     vaddress_zone_next = vaddress_zone_low;
 
@@ -277,11 +281,12 @@ static vaddress_range *vaddress_take_back(size_t size)
         vaddress_range *r = &vaddress_ranges[i];
         if (r->size < size)
             continue;
-        if (mincore((void *)r->base, vaddress_page, &resident) == 0 ||
+        if (mincore(reinterpret_cast<void *>(r->base), vaddress_page,
+                    &resident) == 0 ||
             errno != ENOMEM)
             continue; /* still mapped: in use */
         /* the rest of it too: a caller may have unmapped only the start */
-        if (munmap((void *)r->base, r->size))
+        if (munmap(reinterpret_cast<void *>(r->base), r->size))
             continue;
         return r;
     }
@@ -308,7 +313,7 @@ static void *vaddress_claim(size_t n)
         r->frontier = base + vaddress_page;
         __atomic_store_n(&vaddress_range_count, vaddress_range_count + 1,
                          __ATOMIC_RELEASE);
-        return (void *)base;
+        return reinterpret_cast<void *>(base);
     }
     vaddress_range *r = vaddress_take_back(size);
     if (!r || vaddress_map_fixed(r->base, vaddress_page))
@@ -318,7 +323,7 @@ static void *vaddress_claim(size_t n)
     r->frontier = r->base + vaddress_page;
     __atomic_store_n(&r->limit, vaddress_round_up(n, vaddress_page),
                      __ATOMIC_RELEASE);
-    return (void *)r->base;
+    return reinterpret_cast<void *>(r->base);
 }
 
 void *vaddress_reserve(size_t n)
@@ -336,20 +341,21 @@ void *vaddress_reserve(size_t n)
 
 void vaddress_touch(const void *p, size_t n)
 {
-    uintptr_t a = (uintptr_t)p;
+    uintptr_t a = reinterpret_cast<uintptr_t>(p);
 
     if (!vaddress_lazy || !n || a < vaddress_zone_low ||
         a >= vaddress_zone_high)
         return;
     /* a read of each page: an untouched one faults, and is mapped */
     uintptr_t end = a + n;
-    for (a &= ~(uintptr_t)(vaddress_page - 1); a < end; a += vaddress_page)
-        (void)*(const volatile char *)a;
+    for (a &= ~static_cast<uintptr_t>(vaddress_page - 1); a < end;
+         a += vaddress_page)
+        (void)*reinterpret_cast<const volatile char *>(a);
 }
 
 void vaddress_drop(void *p, size_t n)
 {
-    uintptr_t a = (uintptr_t)p;
+    uintptr_t a = reinterpret_cast<uintptr_t>(p);
 
     if (!vaddress_lazy || !vaddress_range_of(a)) {
         if (mmap(p, n, PROT_READ | PROT_WRITE,
@@ -364,7 +370,8 @@ void vaddress_drop(void *p, size_t n)
         a += vaddress_page;
         n -= vaddress_page;
     }
-    munmap((void *)a, n); /* touched again, it is mapped zero again */
+    munmap(reinterpret_cast<void *>(a),
+           n); /* touched again, it is mapped zero again */
     /* from here a job fills it front to back again */
     if (a < __atomic_load_n(&r->frontier, __ATOMIC_RELAXED)) {
         __atomic_store_n(&r->frontier, a, __ATOMIC_RELAXED);

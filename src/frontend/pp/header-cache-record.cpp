@@ -10,7 +10,7 @@ static inline void pp_header_cache_touch_write_child(pp *p, uint32_t id)
 
     if (t)
         t->flags = (t->flags | PP_HEADER_CACHE_TOUCH_WRITE) &
-                   ~(uint32_t)PP_HEADER_CACHE_TOUCH_OWN;
+                   ~static_cast<uint32_t>(PP_HEADER_CACHE_TOUCH_OWN);
 }
 
 VPRIV uint64_t *pp_header_cache_stamp_slot(pp *p, uint32_t id)
@@ -18,8 +18,8 @@ VPRIV uint64_t *pp_header_cache_stamp_slot(pp *p, uint32_t id)
     uint64_t **pg = &p->recording_stamps[id >> PP_MACRO_PAGE_BITS];
 
     if (unlikely(!*pg)) {
-        *pg = (uint64_t *)(varena_alloc(&p->permanent_region,
-                                        PP_MACRO_PAGE_SIZE * sizeof(uint64_t)));
+        *pg = static_cast<uint64_t *>(varena_alloc(
+            &p->permanent_region, PP_MACRO_PAGE_SIZE * sizeof(uint64_t)));
         memset(*pg, 0, PP_MACRO_PAGE_SIZE * sizeof(uint64_t));
     }
     return &(*pg)[id & (PP_MACRO_PAGE_SIZE - 1)];
@@ -29,7 +29,7 @@ VPRIV uint64_t *pp_header_cache_stamp_slot(pp *p, uint32_t id)
 VPRIV __attribute__((noinline)) void
 pp_header_cache_read_record(pp *p, uint32_t id, uintptr_t e, int def)
 {
-    e &= ~(uintptr_t)1;
+    e &= ~static_cast<uintptr_t>(1);
     pp_header_cache_touch_read(p, id,
                                def ? (e ? PP_HEADER_CACHE_DEFINED : 0) : e,
                                def == 2 ? PP_HEADER_CACHE_TOUCH_GUARD : 0);
@@ -49,7 +49,7 @@ VPRIV uint16_t pp_header_cache_counter_provenance_new(pp *p, uint32_t val,
     p->recording.counter_provenance[++p->recording.counter_provenance_count] =
         VCC_LITERAL(pp_header_cache_counter_provenance, val, off, (uint16_t)len,
                     next);
-    return (uint16_t)p->recording.counter_provenance_count;
+    return static_cast<uint16_t>(p->recording.counter_provenance_count);
 }
 
 /* chain a shifted by d, followed by chain tail (shared) */
@@ -85,7 +85,7 @@ pp_header_cache_counter_read_record(pp *p, const ptok *t, uintptr_t e)
             p); /* such a name defined as a macro, or two runs: give up */
         return;
     }
-    d = (char *)varena_alloc(&p->permanent_region, t->len + 1);
+    d = static_cast<char *>(varena_alloc(&p->permanent_region, t->len + 1));
     memcpy(d, t->s, t->len); /* pasted: the spelling is clean */
     p->recording.counter_reads[p->recording.counter_read_count++] =
         VCC_LITERAL(pp_header_cache_counter_read, d, t->len, c->offset,
@@ -102,7 +102,7 @@ VPRIV void pp_macro_define_record(pp *p, uint32_t id, const pp_macro *m)
 
 static inline bool pp_memory_is_translation_unit(const pp *p, const char *s)
 {
-    const uint8_t *u = (const uint8_t *)s;
+    const uint8_t *u = reinterpret_cast<const uint8_t *>(s);
 
     return (u >= p->temporary_region.base &&
             u < p->temporary_region.base + p->temporary_region.cap) ||
@@ -181,9 +181,9 @@ static inline bool pp_header_cache_level_wrote(pp *p, uint32_t id)
 {
     const uint64_t *st = pp_header_cache_stamp_slot(p, id);
 
-    return (uint32_t)(*st >> 32) ==
+    return static_cast<uint32_t>(*st >> 32) ==
                p->recording.levels[p->recording.level_count - 1].serial &&
-           (p->recording.touches[(uint32_t)*st].flags &
+           (p->recording.touches[static_cast<uint32_t>(*st)].flags &
             PP_HEADER_CACHE_TOUCH_WRITE);
 }
 
@@ -239,7 +239,8 @@ static void pp_header_cache_child_writes_mark(pp *p,
 
 static int pp_uint32_compare(const void *a, const void *b)
 {
-    uint32_t x = *(const uint32_t *)a, y = *(const uint32_t *)b;
+    uint32_t x = *static_cast<const uint32_t *>(a),
+             y = *static_cast<const uint32_t *>(b);
 
     return x < y ? -1 : x > y;
 }
@@ -294,34 +295,34 @@ VPRIV void pp_header_cache_region_begin(pp *p, pp_header_cache_key *k)
         pp_recording_spare_buffers.t = nullptr;
     }
     if (!r->touches) {
-        r->touches = (pp_header_cache_touch_record *)(pp_address_space_reserve(
-            PP_HEADER_CACHE_TOUCH_MAX * sizeof(pp_header_cache_touch_record)));
-        r->once_marks = (pp_header_cache_once_mark *)(pp_address_space_reserve(
-            PP_HEADER_CACHE_ONCE_MARK_MAX * sizeof(pp_header_cache_once_mark)));
-        r->counter_positions =
-            (pp_header_cache_counter_position *)(pp_address_space_reserve(
-                PP_HEADER_CACHE_COUNTER_PROVENANCE_MAX *
-                sizeof(pp_header_cache_counter_position)));
-        r->counter_reads =
-            (pp_header_cache_counter_read *)(pp_address_space_reserve(
-                PP_HEADER_CACHE_COUNTER_READ_MAX *
-                sizeof(pp_header_cache_counter_read)));
-        r->segments =
-            (pp_header_cache_recorded_segment *)(pp_address_space_reserve(
-                PP_HEADER_CACHE_SEGMENT_MAX *
-                sizeof(pp_header_cache_recorded_segment)));
+        r->touches = static_cast<pp_header_cache_touch_record *>(
+            pp_address_space_reserve(PP_HEADER_CACHE_TOUCH_MAX *
+                                     sizeof(pp_header_cache_touch_record)));
+        r->once_marks = static_cast<pp_header_cache_once_mark *>(
+            pp_address_space_reserve(PP_HEADER_CACHE_ONCE_MARK_MAX *
+                                     sizeof(pp_header_cache_once_mark)));
+        r->counter_positions = static_cast<pp_header_cache_counter_position *>(
+            pp_address_space_reserve(PP_HEADER_CACHE_COUNTER_PROVENANCE_MAX *
+                                     sizeof(pp_header_cache_counter_position)));
+        r->counter_reads = static_cast<pp_header_cache_counter_read *>(
+            pp_address_space_reserve(PP_HEADER_CACHE_COUNTER_READ_MAX *
+                                     sizeof(pp_header_cache_counter_read)));
+        r->segments = static_cast<pp_header_cache_recorded_segment *>(
+            pp_address_space_reserve(PP_HEADER_CACHE_SEGMENT_MAX *
+                                     sizeof(pp_header_cache_recorded_segment)));
         r->counter_provenance =
-            (pp_header_cache_counter_provenance *)(pp_address_space_reserve(
-                (PP_HEADER_CACHE_COUNTER_PROVENANCE_MAX + 1) *
-                sizeof(pp_header_cache_counter_provenance)));
-        r->children =
-            (pp_header_cache_recorded_child *)(pp_address_space_reserve(
-                PP_HEADER_CACHE_CHILD_MAX *
-                sizeof(pp_header_cache_recorded_child)));
-        r->child_exclusions = (uint32_t *)(pp_address_space_reserve(
+            static_cast<pp_header_cache_counter_provenance *>(
+                pp_address_space_reserve(
+                    (PP_HEADER_CACHE_COUNTER_PROVENANCE_MAX + 1) *
+                    sizeof(pp_header_cache_counter_provenance)));
+        r->children = static_cast<pp_header_cache_recorded_child *>(
+            pp_address_space_reserve(PP_HEADER_CACHE_CHILD_MAX *
+                                     sizeof(pp_header_cache_recorded_child)));
+        r->child_exclusions = static_cast<uint32_t *>(pp_address_space_reserve(
             PP_HEADER_CACHE_CHILD_EXCLUSION_MAX * sizeof(uint32_t)));
-        r->lookups = (pp_header_cache_lookup *)(pp_address_space_reserve(
-            PP_HEADER_CACHE_LOOKUP_MAX * sizeof(pp_header_cache_lookup)));
+        r->lookups =
+            static_cast<pp_header_cache_lookup *>(pp_address_space_reserve(
+                PP_HEADER_CACHE_LOOKUP_MAX * sizeof(pp_header_cache_lookup)));
     }
     if (p->output_mode == 2 && !r->tokens) {
         if (pp_recording_spare_tokens) {
@@ -329,10 +330,10 @@ VPRIV void pp_header_cache_region_begin(pp *p, pp_header_cache_key *k)
             r->spellings = pp_recording_spare_spellings;
             pp_recording_spare_tokens = nullptr;
         } else {
-            r->tokens = (ptok *)(pp_address_space_reserve(
+            r->tokens = static_cast<ptok *>(pp_address_space_reserve(
                 PP_HEADER_CACHE_TOKEN_MAX * sizeof(ptok)));
-            r->spellings = (char *)pp_address_space_reserve(
-                PP_HEADER_CACHE_SPELLING_BYTES_MAX);
+            r->spellings = static_cast<char *>(
+                pp_address_space_reserve(PP_HEADER_CACHE_SPELLING_BYTES_MAX));
         }
     }
     if (!r->level_count) {
@@ -371,8 +372,8 @@ VPRIV void pp_header_cache_region_begin(pp *p, pp_header_cache_key *k)
     L->text_at_start = r->token_count;
     L->uses_level = 0;
     L->ndirs = 0;
-    L->nfile =
-        (uint32_t)(p->file_context_count - 1); /* before the region's file */
+    L->nfile = static_cast<uint32_t>(p->file_context_count -
+                                     1); /* before the region's file */
     atomic_fetch_add_explicit(&pp_header_cache_statistics.miss, 1,
                               memory_order_relaxed);
 }

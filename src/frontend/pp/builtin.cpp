@@ -21,12 +21,12 @@ VPRIV const pp_context *pp_file_context_current(const pp *p)
 
 static void pp_token_number_make(pp *p, ptok *t, unsigned long long v)
 {
-    char *b = (char *)varena_alloc(&p->temporary_region, 40);
+    char *b = static_cast<char *>(varena_alloc(&p->temporary_region, 40));
     int n = pp_unsigned_format(b, v);
 
     memset(b + n, 0, 16);
     t->s = b;
-    t->len = (uint32_t)n;
+    t->len = static_cast<uint32_t>(n);
     t->kind = LEX_TOKEN_NUMBER;
     t->id = 0;
     t->ctr = 0;
@@ -36,7 +36,9 @@ static void pp_token_number_make(pp *p, ptok *t, unsigned long long v)
 
 static void pp_token_string_make(pp *p, ptok *t, const char *s, size_t n)
 {
-    char *b = (char *)varena_alloc(&p->temporary_region, 2 * n + 24), *w = b;
+    char *b = static_cast<char *>(
+             varena_alloc(&p->temporary_region, 2 * n + 24)),
+         *w = b;
 
     *w++ = '"';
     for (size_t i = 0; i < n; i++) {
@@ -47,7 +49,7 @@ static void pp_token_string_make(pp *p, ptok *t, const char *s, size_t n)
     *w++ = '"';
     memset(w, 0, 16);
     t->s = b;
-    t->len = (uint32_t)(w - b);
+    t->len = static_cast<uint32_t>(w - b);
     t->kind = LEX_TOKEN_STRING;
     t->id = 0;
     t->ctr = 0;
@@ -58,7 +60,8 @@ static void pp_token_string_make(pp *p, ptok *t, const char *s, size_t n)
 /* put t back: it is read again next */
 static void pp_token_unread(pp *p, const ptok *t)
 {
-    ptok *c = (ptok *)(varena_alloc(&p->temporary_region, sizeof(*c)));
+    ptok *c =
+        static_cast<ptok *>(varena_alloc(&p->temporary_region, sizeof(*c)));
 
     *c = *t;
     pp_context_tokens_push(p, c, 1, 0, 0, 0);
@@ -117,11 +120,12 @@ VPRIV bool pp_header_name_read(pp *p, char *buf, size_t cap, size_t *len,
             prev_end = t->s + t->len;
             if (n + t->len >= cap)
                 return false;
-            n = (size_t)(pp_token_spell_to(buf + n, t) - buf);
+            n = static_cast<size_t>(pp_token_spell_to(buf + n, t) - buf);
         }
         /* written in one piece in a file: take the text as is */
-        if (contiguous && t->s > lt.s && (size_t)(t->s - lt.s - 1) < cap) {
-            n = (size_t)(t->s - lt.s - 1);
+        if (contiguous && t->s > lt.s &&
+            static_cast<size_t>(t->s - lt.s - 1) < cap) {
+            n = static_cast<size_t>(t->s - lt.s - 1);
             memcpy(buf, lt.s + 1, n);
         }
     }
@@ -152,7 +156,7 @@ static bool pp_feature_argument_read(pp *p, char *buf, size_t cap, uint32_t loc)
             break;
         if (n + t.len + 1 >= cap)
             return false;
-        n = (size_t)(pp_token_spell_to(buf + n, &t) - buf);
+        n = static_cast<size_t>(pp_token_spell_to(buf + n, &t) - buf);
     }
     buf[n] = 0;
     return true;
@@ -249,7 +253,7 @@ static int pp_feature_query_answer(pp *p, int b, const char *name, uint32_t loc)
             if (!c)
                 c = strcmp(has_tab_cxx[mid].name, name);
             if (!c)
-                return (int)has_tab_cxx[mid].v[t][s];
+                return static_cast<int>(has_tab_cxx[mid].v[t][s]);
             if (c < 0)
                 cl = mid + 1;
             else
@@ -365,7 +369,8 @@ VPRIV int pp_builtin_macro_expand(pp *p, const pp_macro *m, ptok *t)
 
         while (s > e->name && s[-1] != '/')
             s--;
-        pp_token_string_make(p, t, s, e->name_length - (size_t)(s - e->name));
+        pp_token_string_make(p, t, s,
+                             e->name_length - static_cast<size_t>(s - e->name));
         break;
     }
     case PP_BUILTIN_BASE_FILE:
@@ -398,16 +403,18 @@ VPRIV int pp_builtin_macro_expand(pp *p, const pp_macro *m, ptok *t)
     case PP_BUILTIN_INCLUDE_LEVEL:
         for (int i = 0; i < p->recording.level_count; i++)
             p->recording.levels[i].uses_level = 1;
-        pp_token_number_make(p, t,
-                             p->file_context_count > 1
-                                 ? (unsigned)p->file_context_count - 1
-                                 : 0);
+        pp_token_number_make(
+            p, t,
+            p->file_context_count > 1
+                ? static_cast<unsigned>(p->file_context_count) - 1
+                : 0);
         break;
     case PP_BUILTIN_DATE:
     case PP_BUILTIN_TIME:
     case PP_BUILTIN_TIMESTAMP: {
-        time_t now =
-            p->options->has_epoch ? (time_t)p->options->epoch : time(nullptr);
+        time_t now = p->options->has_epoch
+                         ? static_cast<time_t>(p->options->epoch)
+                         : time(nullptr);
 
         PP_HEADER_CACHE_REGION_REJECT(p);
         struct tm tm;
@@ -464,7 +471,7 @@ VPRIV int pp_builtin_macro_expand(pp *p, const pp_macro *m, ptok *t)
                 sp++;
                 l--;
             }
-            d = (char *)varena_alloc(&p->temporary_region, l + 16);
+            d = static_cast<char *>(varena_alloc(&p->temporary_region, l + 16));
             memcpy(d, "pragma ", 7);
             dn = 7;
             for (size_t i = 1; i + 1 < l; i++) {
@@ -521,7 +528,8 @@ VPRIV int pp_builtin_macro_expand(pp *p, const pp_macro *m, ptok *t)
             return 1;
         }
         pp_token_number_make(
-            p, t, (unsigned long long)pp_embed_has_query(p, fc, t->loc));
+            p, t,
+            static_cast<unsigned long long>(pp_embed_has_query(p, fc, t->loc)));
         break;
     case PP_BUILTIN_IS_IDENTIFIER:
         if (!pp_feature_argument_read(p, buf, sizeof(buf), t->loc))
@@ -533,9 +541,10 @@ VPRIV int pp_builtin_macro_expand(pp *p, const pp_macro *m, ptok *t)
             PP_ERROR(p, t->loc, "malformed feature test");
             return 1;
         }
-        pp_token_number_make(p, t,
-                             (unsigned long long)pp_feature_query_answer(
-                                 p, m->builtin, buf, t->loc));
+        pp_token_number_make(
+            p, t,
+            static_cast<unsigned long long>(
+                pp_feature_query_answer(p, m->builtin, buf, t->loc)));
         break;
     }
     t->flags = (t->flags &

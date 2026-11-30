@@ -171,9 +171,9 @@ VPRIV void ld_program_headers_finish(struct ld_context *ctx)
         if ((os->flags & SHF_ALLOC) && os->address < min)
             min = os->address;
     }
-    uint64_t hsize =
-        sizeof(elf_file_header) +
-        (uint64_t)ctx->layout.program_headers.n * sizeof(elf_program_header);
+    uint64_t hsize = sizeof(elf_file_header) +
+                     static_cast<uint64_t>(ctx->layout.program_headers.n) *
+                         sizeof(elf_program_header);
     uint64_t base = min & ~(ctx->options.max_page_size - 1);
     ctx->layout.headers_loaded = !ctx->options.nmagic && hsize <= min - base;
     if (ctx->dyn.deflayout) {
@@ -183,8 +183,8 @@ VPRIV void ld_program_headers_finish(struct ld_context *ctx)
         ld_error_report(ctx,
                         "ELF headers in the first PT_LOAD are not supported "
                         "(no SECTIONS gap below the first section)");
-    int *map =
-        (int *)(ld_region_alloc(ctx->layout.program_headers.n * sizeof(int)));
+    int *map = static_cast<int *>(
+        ld_region_alloc(ctx->layout.program_headers.n * sizeof(int)));
     uint32_t w = 0;
     for (uint32_t i = 0; i < ctx->layout.program_headers.n; i++) {
         elf_program_header *p = &ctx->layout.program_headers.v[i];
@@ -204,7 +204,7 @@ VPRIV void ld_program_headers_finish(struct ld_context *ctx)
                 keep = l->address + l->size - f->address != 0;
             }
         }
-        map[i] = keep ? (int)w : -1;
+        map[i] = keep ? static_cast<int>(w) : -1;
         if (keep) {
             ctx->layout.program_headers.v[w] = *p;
             ctx->layout.program_header_sections.v[w] = *s;

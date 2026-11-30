@@ -50,15 +50,17 @@ VPRIV bool x64_tail_return(codegen_context *e, uint32_t expr)
                 .kind = CODEGEN_LVALUE_FRAME, .align = 8, .offset = slots[i]};
 
             x64_load(e,
-                     ms ? x64w_argreg((int)i) : x64_argument_register((int)i),
+                     ms ? x64w_argreg(static_cast<int>(i))
+                        : x64_argument_register(static_cast<int>(i)),
                      &from, walk_type_size(c, ty), walk_type_is_signed(c, ty));
         } else {
             x64_record_emit_three_registers(
                 e, X64_OP_MOVI, walk_type_size(c, ty),
-                ms ? x64w_argreg((int)i) : x64_argument_register((int)i),
+                ms ? x64w_argreg(static_cast<int>(i))
+                   : x64_argument_register(static_cast<int>(i)),
                 X64_REGISTER_NONE, X64_REGISTER_NONE)
-                ->immediate =
-                (int64_t)codegen_integer_truncate(c, values[i].integer, ty);
+                ->immediate = static_cast<int64_t>(
+                codegen_integer_truncate(c, values[i].integer, ty));
         }
     }
     codegen_reference_note(

@@ -80,8 +80,9 @@ VPRIV void ld_script_character_expect(struct ld_context *ctx, char c)
 }
 VPRIV char *ld_script_text_duplicate(const char *b, const char *e)
 {
-    char *p = (char *)ld_region_alloc((size_t)(e - b + 1));
-    memcpy(p, b, (size_t)(e - b));
+    char *p =
+        static_cast<char *>(ld_region_alloc(static_cast<size_t>(e - b + 1)));
+    memcpy(p, b, static_cast<size_t>(e - b));
     p[e - b] = 0;
     return p;
 }
@@ -91,9 +92,9 @@ VPRIV char *ld_script_name_parse(struct ld_context *ctx)
     ld_script_whitespace_skip(ctx);
     const char *b = ctx->script.cursor;
     if (ctx->script.cursor < ctx->script.end && *ctx->script.cursor == '"') {
-        const char *e = (const char *)memchr(
+        const char *e = static_cast<const char *>(memchr(
             ctx->script.cursor + 1, '"',
-            (size_t)(ctx->script.end - ctx->script.cursor - 1));
+            static_cast<size_t>(ctx->script.end - ctx->script.cursor - 1)));
         if (!e) {
             ld_script_error_report(ctx, "unterminated string");
             ctx->script.cursor = ctx->script.end;
@@ -103,7 +104,8 @@ VPRIV char *ld_script_name_parse(struct ld_context *ctx)
         return ld_script_text_duplicate(b + 1, e);
     }
     while (ctx->script.cursor < ctx->script.end &&
-           !(ld_script_character_classes[(unsigned char)*ctx->script.cursor] &
+           !(ld_script_character_classes[static_cast<unsigned char>(
+                 *ctx->script.cursor)] &
              LD_CHARACTER_NAME_END))
         ctx->script.cursor++;
     return ld_script_text_duplicate(b, ctx->script.cursor);
@@ -114,7 +116,8 @@ VPRIV char *ld_script_pattern_name_parse(struct ld_context *ctx)
     ld_script_whitespace_skip(ctx);
     const char *b = ctx->script.cursor;
     while (ctx->script.cursor < ctx->script.end &&
-           !(ld_script_character_classes[(unsigned char)*ctx->script.cursor] &
+           !(ld_script_character_classes[static_cast<unsigned char>(
+                 *ctx->script.cursor)] &
              LD_CHARACTER_PATTERN_END))
         ctx->script.cursor++;
     return ld_script_text_duplicate(b, ctx->script.cursor);

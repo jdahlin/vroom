@@ -47,7 +47,7 @@ VPRIV void as_fragment_switch(as_context *a, uint32_t frag)
 
 VPRIV uint32_t as_section_standard_find(as_context *a, const char *name)
 {
-    as_text n = {name, (uint32_t)strlen(name)};
+    as_text n = {name, static_cast<uint32_t>(strlen(name))};
     if (a->object->format == OBJ_COFF) {
         uint32_t c = as_text_equals(n, ".text")
                          ? COFF_SCN_CODE | COFF_SCN_EXECUTE | COFF_SCN_READ
@@ -85,7 +85,8 @@ VPRIV int as_name_parse(as_context *a, const char **pp, const char *e,
         return 0;
     }
     const char *s = p;
-    while (p < e && (as_char_is_identifier((unsigned char)*p) || *p == '-' ||
+    while (p < e && (as_char_is_identifier(static_cast<unsigned char>(*p)) ||
+                     *p == '-' ||
                      (__builtin_expect(*p == '@', 0) && as_names_have_at(a))))
         p++;
     if (p == s)
@@ -163,9 +164,10 @@ VPRIV int as_directive_section(as_context *a, const char *p, const char *e,
                 if (p < e && (*p == '@' || *p == '%')) {
                     p++;
                     const char *s = p;
-                    while (p < e && as_char_is_identifier((unsigned char)*p))
+                    while (p < e && as_char_is_identifier(
+                                        static_cast<unsigned char>(*p)))
                         p++;
-                    as_text t = {s, (uint32_t)(p - s)};
+                    as_text t = {s, static_cast<uint32_t>(p - s)};
                     if (as_text_equals(t, "progbits"))
                         type = SHT_PROGBITS;
                     else if (as_text_equals(t, "nobits"))
@@ -186,7 +188,7 @@ VPRIV int as_directive_section(as_context *a, const char *p, const char *e,
                         int64_t es;
                         if (as_expression_absolute_parse(a, &p, e, &es))
                             return -1;
-                        entsize = (uint32_t)es;
+                        entsize = static_cast<uint32_t>(es);
                         p = as_whitespace_skip(p, e);
                     }
                     if ((flags & SHF_LINK_ORDER) && p < e && *p == ',') {
@@ -195,8 +197,9 @@ VPRIV int as_directive_section(as_context *a, const char *p, const char *e,
                         as_text ls;
                         if (as_name_parse(a, &p, e, &ls))
                             return -1;
-                        uint32_t ly = elf_sym_lookup(a->object, ls.text,
-                                                     (uint32_t)ls.length);
+                        uint32_t ly =
+                            elf_sym_lookup(a->object, ls.text,
+                                           static_cast<uint32_t>(ls.length));
                         if (ly &&
                             (elf_symp(a->object, ly)->flags & ESYM_DEFINED) &&
                             !(elf_symp(a->object, ly)->flags & ESYM_ABS))
@@ -276,7 +279,7 @@ VPRIV int as_directive_section(as_context *a, const char *p, const char *e,
                                    flags, entsize, group);
     if (group) {
         elf_reg(a->object, group);
-        elf_sec(a->object, s)->comdat = (uint8_t)comdat;
+        elf_sec(a->object, s)->comdat = static_cast<uint8_t>(comdat);
     }
     { /* MC: a code section is at least 4-aligned once switched to */
         ElfSec *se = elf_sec(a->object, s);
@@ -287,6 +290,7 @@ VPRIV int as_directive_section(as_context *a, const char *p, const char *e,
                                 (SHF_ALLOC | SHF_EXECINSTR))
             as_gen_dwarf_section(a, s); /* (MC: ELF's .section only) */
     }
-    as_fragment_switch(a, elf_subsection(a->object, s, (int32_t)sub));
+    as_fragment_switch(a,
+                       elf_subsection(a->object, s, static_cast<int32_t>(sub)));
     return 0;
 }

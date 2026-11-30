@@ -14,9 +14,9 @@ static bool x86_header_builtin(cc *c, uint32_t name)
     if (!CC_X86_64(c))
         return false;
     for (auto entry : names)
-        if ((size_t)cc_identifier_length(name) == strlen(entry) &&
+        if (static_cast<size_t>(cc_identifier_length(name)) == strlen(entry) &&
             !memcmp(cc_identifier_string(name), entry,
-                    (size_t)cc_identifier_length(name)))
+                    static_cast<size_t>(cc_identifier_length(name))))
             return true;
     return false;
 }
@@ -41,17 +41,18 @@ static void cc_layout_check_fields(cc *c, vbuffer *o, const char *rname,
                                        base + f->off / 8, prefix);
             continue;
         }
-        vbuffer_format_append(o,
-                              "_Static_assert(__builtin_offsetof(%s, %s%.*s) "
-                              "== %llu, \"vcc\");\n",
-                              rname, prefix, CC_IDENTIFIER(f->name),
-                              (unsigned long long)(base + f->off / 8));
+        vbuffer_format_append(
+            o,
+            "_Static_assert(__builtin_offsetof(%s, %s%.*s) "
+            "== %llu, \"vcc\");\n",
+            rname, prefix, CC_IDENTIFIER(f->name),
+            static_cast<unsigned long long>(base + f->off / 8));
     }
 }
 
 CC_PRIVATE void cc_layout_check(cc *c)
 {
-    char *storage = (char *)malloc(1 << 20);
+    char *storage = static_cast<char *>(malloc(1 << 20));
     vbuffer o;
     char rn[512];
 
@@ -68,7 +69,7 @@ CC_PRIVATE void cc_layout_check(cc *c)
         if (r->name) {
             uint32_t s = cc_tag_lookup(c, r->name);
 
-            if (!s || (uint32_t)c->syms[s].val != i)
+            if (!s || static_cast<uint32_t>(c->syms[s].val) != i)
                 continue;
             snprintf(rn, sizeof(rn), "%s %.*s",
                      k == AST_TYPE_STRUCT  ? "struct"
@@ -88,7 +89,8 @@ CC_PRIVATE void cc_layout_check(cc *c)
         vbuffer_format_append(&o,
                               "_Static_assert(sizeof(%s) == %llu && "
                               "_Alignof(%s) == %u, \"vcc\");\n",
-                              rn, (unsigned long long)r->size, rn, r->align);
+                              rn, static_cast<unsigned long long>(r->size), rn,
+                              r->align);
         if (k == AST_TYPE_ENUM) {
             const char *bn =
                 cc_type_integer_name(AST_TYPE_KIND(c, c->ty[r->ty].base));
@@ -114,14 +116,14 @@ CC_PRIVATE void cc_layout_check(cc *c)
                     "_Static_assert(sizeof(%.*s) == %llu && _Alignof(%.*s) == "
                     "%u, \"vcc\");\n",
                     CC_IDENTIFIER(s->name),
-                    (unsigned long long)cc_type_size(c, s->ty),
+                    static_cast<unsigned long long>(cc_type_size(c, s->ty)),
                     CC_IDENTIFIER(s->name), cc_type_alignment(c, s->ty));
         } else if (s->kind == AST_SYMBOL_VARIABLE &&
                    cc_type_complete(c, s->ty)) {
             vbuffer_format_append(
                 &o, "_Static_assert(sizeof(%.*s) == %llu, \"vcc\");\n",
                 CC_IDENTIFIER(s->name),
-                (unsigned long long)cc_type_size(c, s->ty));
+                static_cast<unsigned long long>(cc_type_size(c, s->ty)));
         }
         if ((s->kind == AST_SYMBOL_VARIABLE ||
              s->kind == AST_SYMBOL_FUNCTION) &&
@@ -159,8 +161,8 @@ CC_PRIVATE void cc_layout_check(cc *c)
             &o,
             "_Static_assert((%.*s) == %lldLL && "
             "__builtin_types_compatible_p(__typeof__(%.*s), %s), \"vcc\");\n",
-            CC_IDENTIFIER(s->name), (long long)s->val, CC_IDENTIFIER(s->name),
-            tn);
+            CC_IDENTIFIER(s->name), static_cast<long long>(s->val),
+            CC_IDENTIFIER(s->name), tn);
     }
     vbuffer_flush(&o);
     free(o.p);

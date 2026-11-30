@@ -22,18 +22,20 @@
 static void codegen_data_store(codegen_context *e, uint64_t off, uint64_t v,
                                int n)
 {
-    if (off + (uint64_t)n > e->data.n) {
-        if (off + (uint64_t)n > e->data.cap)
+    if (off + static_cast<uint64_t>(n) > e->data.n) {
+        if (off + static_cast<uint64_t>(n) > e->data.cap)
             codegen_fatal_report(e, 0, "static object too large");
-        memset(e->data.p + e->data.n, 0, off + (uint64_t)n - e->data.n);
-        e->data.n = off + (uint64_t)n;
+        memset(e->data.p + e->data.n, 0,
+               off + static_cast<uint64_t>(n) - e->data.n);
+        e->data.n = off + static_cast<uint64_t>(n);
     }
     for (int i = 0; i < n; i++)
-        e->data.p[off + (uint64_t)i] = (char)(v >> (8 * i));
+        e->data.p[off + static_cast<uint64_t>(i)] =
+            static_cast<char>(v >> (8 * i));
     if (unlikely(n && off < e->relocation_end))
         for (uint32_t j = 0; j < e->relocation_count;
              j++) /* overwritten: the relocation goes */
-            if (e->relocations[j].offset < off + (uint64_t)n &&
+            if (e->relocations[j].offset < off + static_cast<uint64_t>(n) &&
                 off < e->relocations[j].offset +
                           (e->relocations[j].size_bytes
                                ? e->relocations[j].size_bytes
@@ -46,7 +48,7 @@ static void codegen_data_bits_or(codegen_context *e, uint64_t off, uint8_t bits)
     codegen_data_store(e, off, 0, 0);
     if (off >= e->data.n)
         codegen_data_store(e, off, 0, 1);
-    e->data.p[off] |= (char)bits;
+    e->data.p[off] |= static_cast<char>(bits);
 }
 
 /* an n-byte address (8; 4 for wasm32) */
@@ -58,8 +60,8 @@ static void codegen_data_relocation_add(codegen_context *e, uint64_t off,
         VCC_LITERAL(struct codegen_data_relocation, off, ref,
                     e->relocation_count, add, 0, n == 8 ? 0 : (uint32_t)n);
     e->relocation_count++;
-    if (off + (uint64_t)n > e->relocation_end)
-        e->relocation_end = off + (uint64_t)n;
+    if (off + static_cast<uint64_t>(n) > e->relocation_end)
+        e->relocation_end = off + static_cast<uint64_t>(n);
     codegen_reference_note(e, ref);
 }
 
@@ -76,7 +78,8 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
     if (x->op == AST_NODE_CAST && x->aux == AST_CAST_BIT_CAST) {
         for (uint64_t pos = 0, size = codegen_type_size(c, ty); pos < size;) {
             unsigned char bytes[16], known[16];
-            unsigned len = size - pos > 16 ? 16 : (unsigned)(size - pos);
+            unsigned len =
+                size - pos > 16 ? 16 : static_cast<unsigned>(size - pos);
             if (!cc_bit_cast_object_read(c, init, pos, len, bytes, known))
                 codegen_fatal_report(
                     e, x->loc,
@@ -97,7 +100,8 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
                 "initializer element is not a compile-time constant");
         for (uint64_t k = 0; k < T(c, ty)->n; k++)
             if (cv.i)
-                codegen_data_bits_or(e, off + k / 8, (uint8_t)(1u << (k % 8)));
+                codegen_data_bits_or(e, off + k / 8,
+                                     static_cast<uint8_t>(1u << (k % 8)));
         return;
     }
     if (x->op == AST_NODE_INITIALIZER) {
@@ -120,8 +124,9 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
                         uint64_t at = off + k / 8;
                         unsigned m = 1u << (k % 8);
                         codegen_data_bits_or(e, at, 0);
-                        e->data.p[at] = (char)(((unsigned)e->data.p[at] & ~m) |
-                                               (cv.i ? m : 0));
+                        e->data.p[at] = static_cast<char>(
+                            (static_cast<unsigned>(e->data.p[at]) & ~m) |
+                            (cv.i ? m : 0));
                     }
                 }
                 return;
@@ -161,23 +166,22 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
                                              "compile-time constant");
                     /* The per-bit loop truncates to the field width. Keep the
 					   full constant so shifts through bit 127 remain defined. */
-                    bits = (u128)cv.i;
+                    bits = static_cast<u128>(cv.i);
                     for (uint64_t k = 0; k < w; k++) {
                         uint64_t at = off + (bo + k) / 8;
-                        uint8_t m = (uint8_t)(1u << ((bo + k) % 8));
+                        uint8_t m = static_cast<uint8_t>(1u << ((bo + k) % 8));
 
                         codegen_data_bits_or(e, at, 0);
-                        e->data.p[at] =
-                            (char)((e->data.p[at] & ~m) |
-                                   ((cv.kind == CC_VALUE_BITINT
-                                         ? (k / 32 < cv.nbig &&
-                                            ((c->lists[cv.big + k / 32] >>
-                                              (k % 32)) &
-                                             1))
-                                     : k < 128 ? ((bits >> k) & 1)
-                                               : cv.i < 0)
-                                        ? m
-                                        : 0));
+                        e->data.p[at] = static_cast<char>(
+                            (e->data.p[at] & ~m) |
+                            ((cv.kind == CC_VALUE_BITINT
+                                  ? (k / 32 < cv.nbig &&
+                                     ((c->lists[cv.big + k / 32] >> (k % 32)) &
+                                      1))
+                              : k < 128 ? ((bits >> k) & 1)
+                                        : cv.i < 0)
+                                 ? m
+                                 : 0));
                     }
                     continue;
                 }
@@ -201,14 +205,15 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
     }
     if (x->op == AST_NODE_STRING && codegen_type_is_array(c, ty)) {
         const cstr *s = &c->strs[x->a];
-        uint64_t n = (uint64_t)s->n * s->esz, cap = codegen_type_size(c, ty);
+        uint64_t n = static_cast<uint64_t>(s->n) * s->esz,
+                 cap = codegen_type_size(c, ty);
 
         if (T(c, ty)->flags & AST_TYPE_FLAG_INCOMPLETE)
             cap = n;
         if (n > cap)
             n = cap;
         for (uint64_t i = 0; i < n; i++)
-            codegen_data_store(e, off + i, (uint8_t)s->s[i], 1);
+            codegen_data_store(e, off + i, static_cast<uint8_t>(s->s[i]), 1);
         return;
     }
     if (x->op == AST_NODE_COMPOUND_LITERAL) {
@@ -245,7 +250,7 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
         codegen_fatal_report(
             e, x->loc, "initializer element is not a compile-time constant");
     {
-        int n = (int)codegen_type_size(c, ty);
+        int n = static_cast<int>(codegen_type_size(c, ty));
 
         switch (cv.kind) {
         case CC_VALUE_BITINT:
@@ -255,19 +260,23 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
         case CC_VALUE_INTEGER:
             if (codegen_type_is_bitint_big(c, ty)) {
                 for (int i = 0; i < n; i += 8)
-                    codegen_data_store(e, off + (uint64_t)i,
-                                       i < 16
-                                           ? (uint64_t)((u128)cv.i >> (8 * i))
-                                       : cv.i < 0 ? UINT64_MAX
-                                                  : 0,
-                                       8);
+                    codegen_data_store(
+                        e, off + static_cast<uint64_t>(i),
+                        i < 16     ? static_cast<uint64_t>(
+                                         static_cast<u128>(cv.i) >> (8 * i))
+                        : cv.i < 0 ? UINT64_MAX
+                                   : 0,
+                        8);
                 return;
             }
             if (n == 16) {
-                codegen_data_store(e, off, (uint64_t)(u128)cv.i, 8);
-                codegen_data_store(e, off + 8, (uint64_t)((u128)cv.i >> 64), 8);
+                codegen_data_store(
+                    e, off, static_cast<uint64_t>(static_cast<u128>(cv.i)), 8);
+                codegen_data_store(
+                    e, off + 8,
+                    static_cast<uint64_t>(static_cast<u128>(cv.i) >> 64), 8);
             } else {
-                codegen_data_store(e, off, (uint64_t)cv.i, n);
+                codegen_data_store(e, off, static_cast<uint64_t>(cv.i), n);
             }
             return;
         case CC_VALUE_FLOAT:
@@ -296,7 +305,7 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
                                cv.ld ? cv.q : vsoftfloat_of_double(cv.f))),
                     2);
             } else if (n == 4) {
-                float f = (float)cv.f;
+                float f = static_cast<float>(cv.f);
                 uint32_t u;
 
                 memcpy(&u, &f, 4);
@@ -307,22 +316,25 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
                 if (n == 16 && CODEGEN_IS_X64(c) &&
                     KIND(c, ty) ==
                         AST_TYPE_LONG_DOUBLE) { /* x87: 10 bytes, 6 of padding */
-                    u128 q = cv.ld ? cv.q : (u128)ld_of_d(cv.f);
+                    u128 q = cv.ld ? cv.q : static_cast<u128>(ld_of_d(cv.f));
                     uint8_t xb[10];
                     uint64_t lo;
 
                     vsoftfloat_to_x87(q, xb);
                     memcpy(&lo, xb, 8);
                     codegen_data_store(e, off, lo, 8);
-                    codegen_data_store(
-                        e, off + 8, (uint64_t)xb[8] | (uint64_t)xb[9] << 8, 8);
+                    codegen_data_store(e, off + 8,
+                                       static_cast<uint64_t>(xb[8]) |
+                                           static_cast<uint64_t>(xb[9]) << 8,
+                                       8);
                     return;
                 }
                 if (n == 16) {
-                    u128 q = cv.ld ? cv.q : (u128)ld_of_d(cv.f);
+                    u128 q = cv.ld ? cv.q : static_cast<u128>(ld_of_d(cv.f));
 
-                    codegen_data_store(e, off, (uint64_t)q, 8);
-                    codegen_data_store(e, off + 8, (uint64_t)(q >> 64), 8);
+                    codegen_data_store(e, off, static_cast<uint64_t>(q), 8);
+                    codegen_data_store(e, off + 8,
+                                       static_cast<uint64_t>(q >> 64), 8);
                     return;
                 }
                 memcpy(&u, &cv.f, 8);
@@ -334,9 +346,9 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
                 /* wasm: a label's address is its number (PLAN-wasm.md W4) */
                 codegen_data_store(
                     e, off,
-                    (uint64_t)cv.label -
-                        (cv.sublabel ? (uint64_t)cv.sublabel : 0) +
-                        (uint64_t)cv.i,
+                    static_cast<uint64_t>(cv.label) -
+                        (cv.sublabel ? static_cast<uint64_t>(cv.sublabel) : 0) +
+                        static_cast<uint64_t>(cv.i),
                     n);
                 return;
             }
@@ -353,8 +365,8 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
                                     1,
                                 (uint32_t)n);
                 e->relocation_count++;
-                if (off + (uint64_t)n > e->relocation_end)
-                    e->relocation_end = off + (uint64_t)n;
+                if (off + static_cast<uint64_t>(n) > e->relocation_end)
+                    e->relocation_end = off + static_cast<uint64_t>(n);
                 codegen_reference_note(
                     e, CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_LABEL,
                                               cv.label - 1));
@@ -371,19 +383,19 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
                     e, off,
                     CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_LABEL,
                                            cv.label - 1),
-                    (int64_t)cv.i, n);
+                    static_cast<int64_t>(cv.i), n);
             else if (cv.str)
                 codegen_data_relocation_add(
                     e, off,
                     CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_STRING,
                                            cv.str - 1),
-                    (int64_t)cv.i, n);
+                    static_cast<int64_t>(cv.i), n);
             else {
                 codegen_data_relocation_add(
                     e, off,
                     CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL,
                                            codegen_symbol_canonical(c, cv.sym)),
-                    (int64_t)cv.i, n);
+                    static_cast<int64_t>(cv.i), n);
                 if (WASM(c))
                     wasm_data_ref(e, CODEGEN_REFERENCE_MAKE(
                                          CODEGEN_REFERENCE_SYMBOL,
@@ -401,8 +413,8 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
 static int codegen_data_relocation_compare(const void *a, const void *b)
 {
     const struct codegen_data_relocation
-        *x = (const struct codegen_data_relocation *)a,
-        *y = (const struct codegen_data_relocation *)b;
+        *x = static_cast<const struct codegen_data_relocation *>(a),
+        *y = static_cast<const struct codegen_data_relocation *>(b);
 
     if (x->offset != y->offset)
         return x->offset < y->offset ? -1 : 1;
@@ -431,8 +443,8 @@ static void codegen_data_item_append(codegen_context *e, uint64_t size,
                                      bool zero)
 {
     size_t h = codegen_item_open(e, CODEGEN_ITEM_DATA);
-    codegen_data_header *dh =
-        (codegen_data_header *)codegen_item_room_need(e, sizeof *dh);
+    codegen_data_header *dh = static_cast<codegen_data_header *>(
+        codegen_item_room_need(e, sizeof *dh));
     uint32_t nrel = 0;
 
     if (zero) {
@@ -458,7 +470,7 @@ static void codegen_data_directives_append(codegen_context *e, tbuf *b,
 {
     uint64_t o = 0;
     uint32_t ri = 0;
-    const unsigned char *d = (const unsigned char *)e->data.p;
+    const unsigned char *d = reinterpret_cast<const unsigned char *>(e->data.p);
 
     codegen_data_relocations_sort(e);
     while (o < size) {
@@ -599,7 +611,8 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
             vtext_char_append(b, '\n');
         }
         vtext_string_append(b, "\t.p2align\t");
-        vtext_unsigned_append(b, (uint64_t)__builtin_ctz(align ? align : 1));
+        vtext_unsigned_append(
+            b, static_cast<uint64_t>(__builtin_ctz(align ? align : 1)));
         vtext_string_append(b, "\n\t.type\t");
         codegen_symbol_name_append(c, b, s);
         vtext_string_append(b, ",@object\n");
@@ -618,7 +631,7 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
         vtext_unsigned_append(b, size ? size : 1);
         vtext_char_append(b, '\n');
         e->unit->object_total++;
-        codegen_chunk_add(e, ((uint64_t)s << 1) | 1, start);
+        codegen_chunk_add(e, (static_cast<uint64_t>(s) << 1) | 1, start);
         return;
     }
     if (CODEGEN_IS_WIN64(c)) {
@@ -628,7 +641,7 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
         size_t h;
 
         if (codegen_context_is_direct(e)) {
-            b->n = (b->n + 7) & ~(size_t)7;
+            b->n = (b->n + 7) & ~static_cast<size_t>(7);
             start = b->n;
         }
         codegen_symbol_header_append(e, b, s, false,
@@ -650,7 +663,7 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
         }
         codegen_item_close(e, h);
         e->unit->object_total++;
-        codegen_chunk_add(e, ((uint64_t)s << 1) | 1, start);
+        codegen_chunk_add(e, (static_cast<uint64_t>(s) << 1) | 1, start);
         return;
     }
     if (!a->section && (y->flags & AST_SYMBOL_FLAG_THREAD) &&
@@ -663,19 +676,19 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
         if (codegen_context_is_direct(e)) {
             size_t h;
 
-            b->n = (b->n + 7) & ~(size_t)7;
+            b->n = (b->n + 7) & ~static_cast<size_t>(7);
             start = b->n;
             codegen_symbol_header_append(e, b, s, false, sec, align);
             codegen_data_item_append(
                 e, zero && !e->relocation_count ? (size ? size : 1) : size,
                 zero && !e->relocation_count);
             h = codegen_item_open(e, CODEGEN_ITEM_OBJECT_SIZE);
-            *(codegen_object_size *)codegen_item_room_need(
-                e, sizeof(codegen_object_size)) =
+            *static_cast<codegen_object_size *>(
+                codegen_item_room_need(e, sizeof(codegen_object_size))) =
                 VCC_LITERAL(codegen_object_size, .symbol = s, .size = size);
             codegen_item_close(e, h);
             e->unit->object_total++;
-            codegen_chunk_add(e, ((uint64_t)s << 1) | 1, start);
+            codegen_chunk_add(e, (static_cast<uint64_t>(s) << 1) | 1, start);
             return;
         }
         codegen_symbol_header_append(e, b, s, false, sec, align);
@@ -692,7 +705,7 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
         vtext_unsigned_append(b, size);
         vtext_char_append(b, '\n');
         e->unit->object_total++;
-        codegen_chunk_add(e, ((uint64_t)s << 1) | 1, start);
+        codegen_chunk_add(e, (static_cast<uint64_t>(s) << 1) | 1, start);
         return;
     }
     if (!a->section && (y->flags & AST_SYMBOL_FLAG_THREAD) &&
@@ -708,7 +721,8 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
         vtext_string_append(b, zero ? "\t.section\t.tbss,\"aw\",@nobits\n"
                                     : "\t.section\t.tdata,\"aw\",@progbits\n");
         vtext_string_append(b, "\t.p2align\t");
-        vtext_unsigned_append(b, (uint64_t)__builtin_ctz(align ? align : 1));
+        vtext_unsigned_append(
+            b, static_cast<uint64_t>(__builtin_ctz(align ? align : 1)));
         vtext_char_append(b, '\n');
         codegen_symbol_name_append(c, b, s);
         vtext_string_append(b, "$tlv$init:\n");
@@ -734,7 +748,7 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
         codegen_symbol_name_append(c, b, s);
         vtext_string_append(b, "$tlv$init\n");
         e->unit->object_total++;
-        codegen_chunk_add(e, ((uint64_t)s << 1) | 1, start);
+        codegen_chunk_add(e, (static_cast<uint64_t>(s) << 1) | 1, start);
         return;
     }
     if (codegen_context_is_direct(e) && (y->flags & AST_SYMBOL_FLAG_THREAD)) {
@@ -746,13 +760,14 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
         size_t h;
         bool global = y->sc != AST_STORAGE_STATIC && y->depth == 0 && y->name;
 
-        b->n = (b->n + 7) & ~(size_t)7;
+        b->n = (b->n + 7) & ~static_cast<size_t>(7);
         start = b->n;
         h = codegen_item_open(e, CODEGEN_ITEM_TEXT);
         vtext_string_append(b, zero ? "\t.section\t.tbss,\"aw\",@nobits\n"
                                     : "\t.section\t.tdata,\"aw\",@progbits\n");
         vtext_string_append(b, "\t.p2align\t");
-        vtext_unsigned_append(b, (uint64_t)__builtin_ctz(align ? align : 1));
+        vtext_unsigned_append(
+            b, static_cast<uint64_t>(__builtin_ctz(align ? align : 1)));
         vtext_char_append(b, '\n');
         codegen_symbol_name_append(c, b, s);
         vtext_string_append(b, "$tlv$init:\n");
@@ -777,7 +792,7 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
         vtext_string_append(b, "$tlv$init\n");
         codegen_item_close(e, h);
         e->unit->object_total++;
-        codegen_chunk_add(e, ((uint64_t)s << 1) | 1, start);
+        codegen_chunk_add(e, (static_cast<uint64_t>(s) << 1) | 1, start);
         return;
     }
     /* Relocated ELF constants must be writable until the dynamic loader has
@@ -790,7 +805,7 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
     if (codegen_context_is_direct(e)) {
         size_t h;
 
-        b->n = (b->n + 7) & ~(size_t)7;
+        b->n = (b->n + 7) & ~static_cast<size_t>(7);
         start = b->n;
         codegen_symbol_header_append(e, b, s, false,
                                      codegen_type_is_all_const(c, y->ty)
@@ -802,12 +817,12 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
             e, zero && !e->relocation_count ? (size ? size : 1) : size,
             zero && !e->relocation_count);
         h = codegen_item_open(e, CODEGEN_ITEM_OBJECT_SIZE);
-        *(codegen_object_size *)codegen_item_room_need(
-            e, sizeof(codegen_object_size)) =
+        *static_cast<codegen_object_size *>(
+            codegen_item_room_need(e, sizeof(codegen_object_size))) =
             VCC_LITERAL(codegen_object_size, .symbol = s, .size = size);
         codegen_item_close(e, h);
         e->unit->object_total++;
-        codegen_chunk_add(e, ((uint64_t)s << 1) | 1, start);
+        codegen_chunk_add(e, (static_cast<uint64_t>(s) << 1) | 1, start);
         return;
     }
     codegen_symbol_header_append(e, b, s, false,
@@ -835,7 +850,7 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
     vtext_unsigned_append(b, size);
     vtext_char_append(b, '\n');
     e->unit->object_total++;
-    codegen_chunk_add(e, ((uint64_t)s << 1) | 1, start);
+    codegen_chunk_add(e, (static_cast<uint64_t>(s) << 1) | 1, start);
 }
 
 VPRIV void codegen_string_literal_emit(codegen_context *e, uint32_t i)
@@ -845,7 +860,7 @@ VPRIV void codegen_string_literal_emit(codegen_context *e, uint32_t i)
     tbuf *b = &e->out;
     size_t start = b->n;
     bool nul = false;
-    uint64_t n = (uint64_t)s->n * s->esz;
+    uint64_t n = static_cast<uint64_t>(s->n) * s->esz;
 
     /* SHF_STRINGS splits at zero code units, including wide ones.
 	   Only the final terminator may be merged independently. */
@@ -866,7 +881,7 @@ VPRIV void codegen_string_literal_emit(codegen_context *e, uint32_t i)
         uint64_t m = asciz ? (n ? n - 1 : 0) : n;
         char *q;
 
-        b->n = (b->n + 7) & ~(size_t)7;
+        b->n = (b->n + 7) & ~static_cast<size_t>(7);
         start = b->n;
         h = codegen_item_open(e, CODEGEN_ITEM_TEXT);
         if (nul)
@@ -882,18 +897,18 @@ VPRIV void codegen_string_literal_emit(codegen_context *e, uint32_t i)
         memcpy(codegen_item_room_need(e, 4), &ref, 4);
         codegen_item_close(e, h);
         h = codegen_item_open(e, CODEGEN_ITEM_BYTES);
-        q = (char *)codegen_item_room_need(e, m + asciz);
+        q = static_cast<char *>(codegen_item_room_need(e, m + asciz));
         memcpy(q, s->s, m);
         if (asciz)
             q[m] = 0;
         codegen_item_close(e, h);
-        codegen_chunk_add(e, ((uint64_t)1 << 62) | i, start);
+        codegen_chunk_add(e, (static_cast<uint64_t>(1) << 62) | i, start);
         return;
     }
     size_t th = SIZE_MAX;
 
     if (codegen_context_is_direct(e)) { /* (COFF -c: the text as an item) */
-        b->n = (b->n + 7) & ~(size_t)7;
+        b->n = (b->n + 7) & ~static_cast<size_t>(7);
         start = b->n;
         th = codegen_item_open(e, CODEGEN_ITEM_TEXT);
     }
@@ -915,18 +930,18 @@ VPRIV void codegen_string_literal_emit(codegen_context *e, uint32_t i)
     if (s->esz == 1 && !nul) {
         vtext_string_append(b, "\t.asciz\t\"");
         for (uint64_t k = 0; k + 1 < n; k++) {
-            unsigned char ch = (unsigned char)s->s[k];
+            unsigned char ch = static_cast<unsigned char>(s->s[k]);
 
             if (ch == '"' || ch == '\\') {
                 vtext_char_append(b, '\\');
-                vtext_char_append(b, (char)ch);
+                vtext_char_append(b, static_cast<char>(ch));
             } else if (ch >= 32 && ch < 127) {
-                vtext_char_append(b, (char)ch);
+                vtext_char_append(b, static_cast<char>(ch));
             } else {
                 vtext_char_append(b, '\\');
-                vtext_char_append(b, (char)('0' + (ch >> 6)));
-                vtext_char_append(b, (char)('0' + ((ch >> 3) & 7)));
-                vtext_char_append(b, (char)('0' + (ch & 7)));
+                vtext_char_append(b, static_cast<char>('0' + (ch >> 6)));
+                vtext_char_append(b, static_cast<char>('0' + ((ch >> 3) & 7)));
+                vtext_char_append(b, static_cast<char>('0' + (ch & 7)));
             }
         }
         vtext_string_append(b, "\"\n");
@@ -946,8 +961,8 @@ VPRIV void codegen_string_literal_emit(codegen_context *e, uint32_t i)
     }
     if (WASM(c))
         vtext_format_append(b, "\t.size\t.L.str.%u, %llu\n", i,
-                            (unsigned long long)n);
+                            static_cast<unsigned long long>(n));
     if (th != SIZE_MAX)
         codegen_item_close(e, th);
-    codegen_chunk_add(e, ((uint64_t)1 << 62) | i, start);
+    codegen_chunk_add(e, (static_cast<uint64_t>(1) << 62) | i, start);
 }

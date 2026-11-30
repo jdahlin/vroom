@@ -23,7 +23,7 @@ static void cc_mangle_source_name(cc_mangler *m, uint32_t id)
     int l;
     const char *s = cc_identifier_name(id, &l);
 
-    m->out.source_name(s, (size_t)l);
+    m->out.source_name(s, static_cast<size_t>(l));
 }
 
 /* <substitution> for a type seen before; false if t is new */
@@ -189,7 +189,7 @@ static uint32_t cc_mangle_overload(cc *c, uint32_t s)
         m.out.write(terminal::z_ellipsis);
     if (b.failed)
         return 0;
-    keep = (char *)cc_heap_allocate(c, b.n + 1);
+    keep = static_cast<char *>(cc_heap_allocate(c, b.n + 1));
     memcpy(keep, b.p, b.n);
     keep[b.n] = 0;
     si = c->nstr++;

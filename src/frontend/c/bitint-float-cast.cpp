@@ -14,8 +14,8 @@ static uint32_t cc_bitint_cast_int_node(cc_bitint_cast_builder *b, i128 v)
 }
 static uint32_t cc_bitint_cast_u128_node(cc_bitint_cast_builder *b, u128 v)
 {
-    return cc_node_integer_new(b->c, (i128)v, cc_type_basic(AST_TYPE_UINT128),
-                               b->loc);
+    return cc_node_integer_new(b->c, static_cast<i128>(v),
+                               cc_type_basic(AST_TYPE_UINT128), b->loc);
 }
 static uint32_t cc_bitint_cast_rvalue(cc_bitint_cast_builder *b, uint32_t v)
 {
@@ -255,12 +255,14 @@ CC_PRIVATE uint32_t cc_bitint_float_cast_build(cc *c, uint32_t input,
             &b, sig,
             cc_bitint_cast_conditional(
                 &b, overflow,
-                cc_bitint_cast_u128_node(&b, x87 ? (u128)1 << 63 : 0), sig));
-        uint32_t fraction =
-            x87 ? sig
-                : cc_bitint_cast_binary(
-                      &b, LEX_TOKEN_AMPERSAND, sig,
-                      cc_bitint_cast_u128_node(&b, ((u128)1 << p) - 1));
+                cc_bitint_cast_u128_node(&b,
+                                         x87 ? static_cast<u128>(1) << 63 : 0),
+                sig));
+        uint32_t fraction = x87 ? sig
+                                : cc_bitint_cast_binary(
+                                      &b, LEX_TOKEN_AMPERSAND, sig,
+                                      cc_bitint_cast_u128_node(
+                                          &b, (static_cast<u128>(1) << p) - 1));
         uint32_t raw = cc_bitint_cast_binary(
             &b, LEX_TOKEN_PIPE, fraction,
             cc_bitint_cast_binary(&b, LEX_TOKEN_LESS_LESS,
@@ -305,7 +307,7 @@ CC_PRIVATE uint32_t cc_bitint_float_cast_build(cc *c, uint32_t input,
                 cc_bitint_cast_binary(
                     &b, LEX_TOKEN_GREATER_GREATER, raw,
                     cc_bitint_cast_int_node(&b, x87 ? 64 : p)),
-                cc_bitint_cast_u128_node(&b, (u128)(2 * bias + 1))),
+                cc_bitint_cast_u128_node(&b, static_cast<u128>(2 * bias + 1))),
             cc_type_basic(AST_TYPE_INT)));
     uint32_t exp = cc_bitint_cast_local_new(
         &b, cc_type_basic(AST_TYPE_INT),
@@ -315,12 +317,14 @@ CC_PRIVATE uint32_t cc_bitint_float_cast_build(cc *c, uint32_t input,
         &b, cc_type_basic(AST_TYPE_UINT128),
         cc_bitint_cast_binary(
             &b, LEX_TOKEN_AMPERSAND, raw,
-            cc_bitint_cast_u128_node(&b, ((u128)1 << (x87 ? 64 : p)) - 1)));
+            cc_bitint_cast_u128_node(
+                &b, (static_cast<u128>(1) << (x87 ? 64 : p)) - 1)));
     if (!x87)
         cc_bitint_cast_assignment_append(
             &b, sig,
-            cc_bitint_cast_binary(&b, LEX_TOKEN_PIPE, sig,
-                                  cc_bitint_cast_u128_node(&b, (u128)1 << p)));
+            cc_bitint_cast_binary(
+                &b, LEX_TOKEN_PIPE, sig,
+                cc_bitint_cast_u128_node(&b, static_cast<u128>(1) << p)));
     uint32_t value =
         cc_bitint_cast_local_new(&b, ut, cc_node_integer_new(c, 0, ut, b.loc));
     /* A conditional keeps every generated shift bounded. Invalid conversions

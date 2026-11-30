@@ -45,25 +45,26 @@ VPRIV void *ld_region_alloc(size_t n)
 {
     size_t asked = n;
 
-    n = (n + 15) & ~(size_t)15;
+    n = (n + 15) & ~static_cast<size_t>(15);
     if (ld_region_thread_generation !=
         atomic_load_explicit(&ld_region_generation, memory_order_relaxed)) {
         ld_region_current = ld_region_end = nullptr;
         ld_region_thread_generation = ld_region_generation;
     }
-    if ((size_t)(ld_region_end - ld_region_current) < n) {
+    if (static_cast<size_t>(ld_region_end - ld_region_current) < n) {
         size_t bs = n + sizeof(ld_region_block) + 16 > LD_REGION_BLOCK_SIZE
                         ? n + sizeof(ld_region_block) + 16
                         : LD_REGION_BLOCK_SIZE;
-        ld_region_block *b = (ld_region_block *)ld_region_large_alloc(bs);
+        ld_region_block *b =
+            static_cast<ld_region_block *>(ld_region_large_alloc(bs));
         b->size = bs;
         {
             VLOCK(ld_region_blocks_lock);
             b->next = ld_region_blocks;
             ld_region_blocks = b;
         }
-        ld_region_current = (uint8_t *)b + 32;
-        ld_region_end = (uint8_t *)b + bs;
+        ld_region_current = reinterpret_cast<uint8_t *>(b) + 32;
+        ld_region_end = reinterpret_cast<uint8_t *>(b) + bs;
         /* ASan: what the block has not handed out yet is poisoned */
         VASAN_POISON(ld_region_current, bs - 32);
     }
@@ -86,7 +87,7 @@ VPRIV void ld_regions_free(void)
 VPRIV char *ld_region_string_duplicate(const char *s)
 {
     size_t n = strlen(s);
-    char *p = (char *)ld_region_alloc(n + 1);
+    char *p = static_cast<char *>(ld_region_alloc(n + 1));
     memcpy(p, s, n + 1);
     return p;
 }

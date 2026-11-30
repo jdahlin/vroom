@@ -14,8 +14,8 @@ VPRIV void a64_vir_call_lower(a64_vir_context *L, uint32_t b, uint32_t i,
 
     if (ng + 1 > L->operand_count)
         a64_vir_fail(L, VIRBUILD_FAILURE(call_operands));
-    a = (a64_vir_argument *)(__builtin_alloca(sizeof(a64_vir_argument) *
-                                              (ng + 1)));
+    a = static_cast<a64_vir_argument *>(
+        __builtin_alloca(sizeof(a64_vir_argument) * (ng + 1)));
     uint8_t gm = 0; /* the x registers the arguments are in */
 
     a64_vir_arguments_assign(CODEGEN_IS_DARWIN(e->compile_context),
@@ -28,7 +28,7 @@ VPRIV void a64_vir_call_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                 a64_vir_fail(L, VIRBUILD_FAILURE(argument_not_in_register));
             if (!a64_vir_register_is_float(r) &&
                 a64_vir_general_register(r) < 8)
-                gm |= (uint8_t)(1u << a64_vir_general_register(r));
+                gm |= static_cast<uint8_t>(1u << a64_vir_general_register(r));
             else if (!a64_vir_register_is_float(r))
                 gm = 0xff; /* (not an argument register: assume all) */
             continue;
@@ -86,7 +86,8 @@ VPRIV void a64_vir_call_lower(a64_vir_context *L, uint32_t b, uint32_t i,
             codegen_reference_note(e, t->reference);
         } else {
             t->condition = 3;
-            t->rn = (uint8_t)a64_vir_general_register(L->operand_registers[0]);
+            t->rn = static_cast<uint8_t>(
+                a64_vir_general_register(L->operand_registers[0]));
         }
         e->is_reachable = false;
         L->skip = i + 1;
@@ -108,7 +109,8 @@ VPRIV void a64_vir_call_lower(a64_vir_context *L, uint32_t b, uint32_t i,
     } else {
         a64_record *c = a64_record_emit(e, A64_OP_BLR);
 
-        c->rn = (uint8_t)a64_vir_general_register(L->operand_registers[0]);
+        c->rn = static_cast<uint8_t>(
+            a64_vir_general_register(L->operand_registers[0]));
         c->condition = A64_CALL_ARGUMENT_REGISTERS, c->shift = gm;
     }
 }
@@ -124,7 +126,8 @@ VPRIV void a64_vir_parameter_lower(a64_vir_context *L, const vir_insn *in,
 
     if (ng > A64_VIR_OPERAND_MAX || in->a >= ng)
         a64_vir_fail(L, VIRBUILD_FAILURE(lowering_parameter));
-    a = (a64_vir_argument *)(__builtin_alloca(sizeof(a64_vir_argument) * ng));
+    a = static_cast<a64_vir_argument *>(
+        __builtin_alloca(sizeof(a64_vir_argument) * ng));
     a64_vir_arguments_assign(CODEGEN_IS_DARWIN(e->compile_context),
                              &f->extra[f->signature], vspan(a, ng), &stk);
     if (a[in->a].reg != VIR_REGISTER_NONE) {

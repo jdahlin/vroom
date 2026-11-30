@@ -23,15 +23,15 @@ VPRIV void diag_report_site_text(vbuffer *b, const void *pc)
         return;
     }
     snprintf(cmd, sizeof(cmd), "atos -o '%s' -l %p %p 2>/dev/null",
-             di.dli_fname, di.dli_fbase, (const char *)pc - 1);
+             di.dli_fname, di.dli_fbase, static_cast<const char *>(pc) - 1);
     /* "function (in vpp) (expr.c:123)" with debug info, else "function (in vpp) + 6304" */
     if ((f = popen(cmd, "r")) && fgets(out, sizeof(out), f) &&
         (l = strstr(out, " (in "))) {
-        vbuffer_append(b, out, (size_t)(l - out));
+        vbuffer_append(b, out, static_cast<size_t>(l - out));
         if ((l = strrchr(out, '(')) && (r = strchr(l, ')')) &&
-            memchr(l, ':', (size_t)(r - l))) {
+            memchr(l, ':', static_cast<size_t>(r - l))) {
             vbuffer_string_append(b, " ");
-            vbuffer_append(b, l + 1, (size_t)(r - l - 1));
+            vbuffer_append(b, l + 1, static_cast<size_t>(r - l - 1));
         } else if ((l = strstr(out, ") + "))) {
             vbuffer_string_append(b, "+");
             vbuffer_append(b, l + 4, strcspn(l + 4, "\n"));
@@ -39,9 +39,10 @@ VPRIV void diag_report_site_text(vbuffer *b, const void *pc)
     } else {
         const char *base = strrchr(di.dli_fname, '/');
 
-        vbuffer_format_append(
-            b, "%s+%#lx", base ? base + 1 : di.dli_fname,
-            (unsigned long)((const char *)pc - (const char *)di.dli_fbase));
+        vbuffer_format_append(b, "%s+%#lx", base ? base + 1 : di.dli_fname,
+                              static_cast<unsigned long>(
+                                  static_cast<const char *>(pc) -
+                                  static_cast<const char *>(di.dli_fbase)));
     }
     if (f)
         pclose(f);

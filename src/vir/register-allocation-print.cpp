@@ -42,16 +42,18 @@ static void vir_alloc_print_value_name(const vir_alloc_printer *d, char *o,
     }
     switch (in->op) {
     case VIR_OP_ICONST: {
-        uint64_t x = (uint64_t)in->c << 32 | in->b;
+        uint64_t x = static_cast<uint64_t>(in->c) << 32 | in->b;
 
         snprintf(o, n, "%lld",
-                 in->type == VIR_TYPE_I32 ? (long long)(int32_t)x
-                                          : (long long)x);
+                 in->type == VIR_TYPE_I32
+                     ? static_cast<long long>(static_cast<int32_t>(x))
+                     : static_cast<long long>(x));
         break;
     }
     case VIR_OP_FCONST:
         snprintf(o, n, "bits:0x%llx",
-                 (unsigned long long)((uint64_t)in->c << 32 | in->b));
+                 static_cast<unsigned long long>(
+                     static_cast<uint64_t>(in->c) << 32 | in->b));
         break;
     case VIR_OP_SYMADDR:
         snprintf(o, n, "@%s",
@@ -98,7 +100,8 @@ void vir_alloc_print(vbuffer *b, const vir_unit *u, vir_function *f,
     uint32_t blk = VIR_BLOCK_NONE, ins = 0, pos = 0, e = 0, nv = 0;
     char s1[48], s2[48], s3[48];
 
-    d.names = (uint32_t *)(malloc((size_t)f->insn_count * 4 + 4));
+    d.names = static_cast<uint32_t *>(
+        malloc(static_cast<size_t>(f->insn_count) * 4 + 4));
     if (!d.names)
         abort();
     for (const auto &block : f->blocks_range())
@@ -194,7 +197,7 @@ void vir_alloc_print(vbuffer *b, const vir_unit *u, vir_function *f,
                 }
                 if (ed.n) {
                     size_t ln = mark - back;
-                    char *line = (char *)malloc(ln + 1);
+                    char *line = static_cast<char *>(malloc(ln + 1));
 
                     memcpy(line, b->p + back, ln);
                     b->n = back;

@@ -103,11 +103,11 @@ ast_builder_type_ext_vector(cc *c, ast_qualified_type element, uint64_t count)
     while (size < bytes)
         size <<= 1;
     ctype v = *AST_TYPE(c, cc_type_vector(c, element, (uint32_t)size));
-    v.ext = (uint16_t)count;
+    v.ext = static_cast<uint16_t>(count);
     if (bits) {
-        v.n = (uint32_t)count;
+        v.n = static_cast<uint32_t>(count);
         if (CC_X86_64(c))
-            v.align = (uint32_t)size;
+            v.align = static_cast<uint32_t>(size);
     }
     return AST_QUALIFIED_TYPE(cc_type_intern(c, &v), 0);
 }
@@ -115,8 +115,8 @@ ast_builder_type_ext_vector(cc *c, ast_qualified_type element, uint64_t count)
 ast_qualified_type ast_builder_type_vector(cc *c, ast_qualified_type element,
                                            uint64_t count)
 {
-    return cc_type_vector(c, element,
-                          (uint32_t)(count * cc_type_size(c, element)));
+    return cc_type_vector(
+        c, element, static_cast<uint32_t>(count * cc_type_size(c, element)));
 }
 
 ast_qualified_type ast_builder_type_array(cc *c, ast_qualified_type element,
@@ -190,14 +190,15 @@ void ast_builder_type_record_complete(
     tag *r = &c->tags[AST_TYPE(c, record)->aux];
 
     r->nfield = count;
-    r->f = (field *)(cc_heap_allocate(c, (count ? count : 1) * sizeof(field)));
+    r->f = static_cast<field *>(
+        cc_heap_allocate(c, (count ? count : 1) * sizeof(field)));
     memset(r->f, 0, (count ? count : 1) * sizeof(field));
     for (uint32_t i = 0; i < count; i++) {
         r->f[i].ty = fields[i];
         r->f[i].name = ast_builder_identifier(c, names[i], lengths[i]);
         if (widths && widths[i] >= 0) {
             r->f[i].bitfield = 1;
-            r->f[i].width = (uint16_t)widths[i];
+            r->f[i].width = static_cast<uint16_t>(widths[i]);
         }
     }
     r->flags |= AST_RECORD_FLAG_COMPLETE;
@@ -250,7 +251,7 @@ static uint32_t ast_builder_identifier(cc *c, const char *name, size_t length)
 
     if (!length)
         return 0;
-    padded = (char *)cc_heap_allocate(c, length + 17);
+    padded = static_cast<char *>(cc_heap_allocate(c, length + 17));
     memcpy(padded, name, length);
     memset(padded + length, 0, 17);
     return vintern_copy(padded, length);
@@ -263,7 +264,7 @@ uint32_t ast_builder_symbol(cc *c, int kind, const char *name, size_t length,
     uint32_t s =
         cc_symbol_new(c, kind, ast_builder_identifier(c, name, length), t, 0);
 
-    c->syms[s].sc = (uint8_t)storage;
+    c->syms[s].sc = static_cast<uint8_t>(storage);
     c->syms[s].flags = flags;
     c->syms[s].depth = depth;
     return s;
@@ -291,7 +292,7 @@ void ast_builder_symbol_destructor(cc *c, uint32_t s)
 
 void ast_builder_symbol_priority(cc *c, uint32_t s, uint32_t priority)
 {
-    ast_builder_attributes(c, s)->prio = (uint16_t)priority;
+    ast_builder_attributes(c, s)->prio = static_cast<uint16_t>(priority);
 }
 
 void ast_builder_symbol_cleanup(cc *c, uint32_t s, uint32_t function)
@@ -314,7 +315,7 @@ void ast_builder_symbol_keep(cc *c, uint32_t s)
 static uint32_t ast_builder_attribute_string(cc *c, const char *name,
                                              size_t length)
 {
-    char *keep = (char *)cc_heap_allocate(c, length + 1);
+    char *keep = static_cast<char *>(cc_heap_allocate(c, length + 1));
     uint32_t i = c->nstr++;
 
     memcpy(keep, name, length);
@@ -342,14 +343,15 @@ void ast_builder_symbol_debug_name(cc *c, uint32_t s, const char *name,
 void ast_builder_symbol_debug_kind(cc *c, uint32_t s, int kind)
 {
     if (c->describe_location) /* (-g) */
-        ast_builder_attributes(c, s)->debug_kind = (uint8_t)kind;
+        ast_builder_attributes(c, s)->debug_kind = static_cast<uint8_t>(kind);
 }
 
 void ast_builder_type_record_debug_kind(cc *c, ast_qualified_type record,
                                         uint32_t field, int kind,
                                         ast_qualified_type base)
 {
-    c->tags[AST_TYPE(c, record)->aux].f[field].debug_kind = (uint8_t)kind;
+    c->tags[AST_TYPE(c, record)->aux].f[field].debug_kind =
+        static_cast<uint8_t>(kind);
     c->tags[AST_TYPE(c, record)->aux].f[field].debug_base = base;
 }
 
@@ -630,8 +632,8 @@ static pthread_once_t ast_builder_builtin_names_once = PTHREAD_ONCE_INIT;
 static const char *ast_builder_builtin_name(const void *entries, uint32_t index,
                                             uint32_t *length)
 {
-    const char *name = ((const cc_builtin *)entries)[index].name;
-    *length = (uint32_t)strlen(name);
+    const char *name = (static_cast<const cc_builtin *>(entries))[index].name;
+    *length = static_cast<uint32_t>(strlen(name));
     return name;
 }
 
@@ -642,7 +644,7 @@ static void ast_builder_builtin_names_init(void)
         if (table[i].id != CC_BUILTIN_LIBRARY &&
             vstring_index_find(&ast_builder_builtin_names, table,
                                ast_builder_builtin_name, table[i].name,
-                               (uint32_t)strlen(table[i].name)) ==
+                               static_cast<uint32_t>(strlen(table[i].name))) ==
                 VSTRING_INDEX_NONE)
             vstring_index_add(&ast_builder_builtin_names, table,
                               ast_builder_builtin_name, i);
@@ -658,7 +660,8 @@ static const cc_builtin *ast_builder_builtin(const char *name, size_t length)
     pthread_once(&ast_builder_builtin_names_once,
                  ast_builder_builtin_names_init);
     i = vstring_index_find(&ast_builder_builtin_names, table,
-                           ast_builder_builtin_name, name, (uint32_t)length);
+                           ast_builder_builtin_name, name,
+                           static_cast<uint32_t>(length));
     if (i == VSTRING_INDEX_NONE)
         return nullptr;
     return &table[i];
@@ -953,8 +956,9 @@ uint32_t ast_builder_integer(cc *c, ast_qualified_type t, int64_t value)
     int k = AST_TYPE_KIND(c, t);
     if (k == AST_TYPE_UNSIGNED_LONG || k == AST_TYPE_UNSIGNED_LONG_LONG ||
         k == AST_TYPE_UINT128)
-        return cc_node_integer_new(c, (i128)(uint64_t)value, t, 0);
-    return cc_node_integer_new(c, (i128)value, t, 0);
+        return cc_node_integer_new(
+            c, static_cast<i128>(static_cast<uint64_t>(value)), t, 0);
+    return cc_node_integer_new(c, static_cast<i128>(value), t, 0);
 }
 
 uint32_t ast_builder_floating(cc *c, ast_qualified_type t, double value)
@@ -976,8 +980,8 @@ uint32_t ast_builder_string(cc *c, ast_qualified_type element,
                             const void *bytes, uint32_t count, uint8_t size,
                             uint8_t kind)
 {
-    size_t n = (size_t)count * size;
-    char *keep = (char *)cc_heap_allocate(c, n);
+    size_t n = static_cast<size_t>(count) * size;
+    char *keep = static_cast<char *>(cc_heap_allocate(c, n));
     uint32_t i = c->nstr++, r;
 
     memcpy(keep, bytes, n);
@@ -1025,7 +1029,7 @@ uint32_t ast_builder_goto_indirect(cc *c, uint32_t address)
    strings are) */
 static uint32_t ast_builder_asm_string(cc *c, ast_builder_asm_text text)
 {
-    char *keep = (char *)cc_heap_allocate(c, text.length + 1);
+    char *keep = static_cast<char *>(cc_heap_allocate(c, text.length + 1));
     uint32_t i = c->nstr++;
 
     memcpy(keep, text.text, text.length);
@@ -1052,8 +1056,8 @@ uint32_t ast_builder_asm(cc *c, ast_builder_asm_text tmpl, bool is_volatile,
     a->extended = extended;
     a->nout = outputs;
     a->nin = count - outputs;
-    a->ops = (ast_asm_operand *)cc_heap_allocate(
-        c, (count + 1) * sizeof(ast_asm_operand));
+    a->ops = static_cast<ast_asm_operand *>(
+        cc_heap_allocate(c, (count + 1) * sizeof(ast_asm_operand)));
     for (uint32_t i = 0; i < count; i++) {
         uint32_t name = 0;
 
@@ -1066,11 +1070,11 @@ uint32_t ast_builder_asm(cc *c, ast_builder_asm_text tmpl, bool is_volatile,
                         operands[i].expr);
     }
     a->nclob = clobber_count;
-    a->clob =
-        (uint32_t *)cc_heap_allocate(c, (clobber_count + 1) * sizeof(uint32_t));
+    a->clob = static_cast<uint32_t *>(
+        cc_heap_allocate(c, (clobber_count + 1) * sizeof(uint32_t)));
     for (uint32_t i = 0; i < clobber_count; i++)
         a->clob[i] = ast_builder_asm_string(c, clobbers[i]);
-    a->labels = (uint32_t *)cc_heap_allocate(c, sizeof(uint32_t));
+    a->labels = static_cast<uint32_t *>(cc_heap_allocate(c, sizeof(uint32_t)));
     return cc_statement_new(c, AST_NODE_ASM, 0, ai, 0, 0);
 }
 
@@ -1079,8 +1083,8 @@ uint32_t ast_builder_case_range(cc *c, int64_t lo, int64_t hi, uint32_t s)
     uint32_t n =
         cc_statement_new(c, AST_NODE_CASE, 0, c->nipool, c->nipool + 1, s);
 
-    c->ipool[c->nipool] = (i128)lo;
-    c->ipool[c->nipool + 1] = (i128)hi;
+    c->ipool[c->nipool] = static_cast<i128>(lo);
+    c->ipool[c->nipool + 1] = static_cast<i128>(hi);
     c->nipool += 2;
     return n;
 }

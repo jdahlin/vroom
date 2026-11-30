@@ -27,7 +27,7 @@ static uint32_t crc_byte_soft(uint32_t h, uint8_t b)
 static uint32_t crc_word_soft(uint32_t h, uint64_t w)
 {
     for (int i = 0; i < 8; i++, w >>= 8)
-        h = crc_byte_soft(h, (uint8_t)w);
+        h = crc_byte_soft(h, static_cast<uint8_t>(w));
     return h;
 }
 
@@ -46,7 +46,7 @@ static uint32_t crc_word_hw(uint32_t h, uint64_t w)
 {
     uint64_t crc = h;
     __asm__("crc32q %1, %0" : "+r"(crc) : "r"(w));
-    return (uint32_t)crc;
+    return static_cast<uint32_t>(crc);
 }
 
 static uint32_t crc_pair_hw(uint32_t h, uint64_t a, uint64_t b)

@@ -3,12 +3,12 @@
 
 CC_PRIVATE const char *cc_identifier_name(uint32_t id, int *len)
 {
-    *len = (int)vintern_ents[id].len;
+    *len = static_cast<int>(vintern_ents[id].len);
     return vintern_ents[id].s;
 }
 CC_PRIVATE int cc_identifier_length(uint32_t id)
 {
-    return (int)vintern_ents[id].len;
+    return static_cast<int>(vintern_ents[id].len);
 }
 CC_PRIVATE const char *cc_identifier_string(uint32_t id)
 {

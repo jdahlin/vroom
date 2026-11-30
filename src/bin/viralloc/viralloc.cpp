@@ -43,15 +43,16 @@ static char *viralloc_file_read(const char *path, size_t *n)
     fseek(fp, 0, SEEK_END);
     sz = ftell(fp);
     fseek(fp, 0, SEEK_SET);
-    b = (char *)(malloc((size_t)sz + 1));
-    if (!b || (sz > 0 && fread(b, 1, (size_t)sz, fp) != (size_t)sz)) {
+    b = static_cast<char *>(malloc(static_cast<size_t>(sz) + 1));
+    if (!b || (sz > 0 && fread(b, 1, static_cast<size_t>(sz), fp) !=
+                             static_cast<size_t>(sz))) {
         fclose(fp);
         free(b);
         return nullptr;
     }
     fclose(fp);
     b[sz] = 0;
-    *n = (size_t)sz;
+    *n = static_cast<size_t>(sz);
     return b;
 }
 
@@ -120,7 +121,7 @@ static uint32_t viralloc_function_allocate(vir_function *f, const vir_unit *u,
                 vbuffer_format_append(
                     out, "; check @%s regs %u,%u,%u,%u%s pool %llu:\n",
                     vir_function_name(u, f), r[0], r[1], r[2], r[3],
-                    x86 ? " x86" : "", (unsigned long long)pool);
+                    x86 ? " x86" : "", static_cast<unsigned long long>(pool));
             }
             vbuffer_append(out, m.p, m.n);
         }
@@ -185,9 +186,9 @@ int main(int argc, char **argv)
         } else if (option == OPT_POOL) {
             pool = strtoull(argv[++i], nullptr, 0);
         } else if (option == OPT_MUTATE) {
-            mut = (uint32_t)atoi(argv[++i]);
+            mut = static_cast<uint32_t>(atoi(argv[++i]));
         } else if (option == OPT_TIME) {
-            rep = (uint32_t)atoi(argv[++i]);
+            rep = static_cast<uint32_t>(atoi(argv[++i]));
         } else if (argv[i][0] == '-' || path) {
             goto usage;
         } else {

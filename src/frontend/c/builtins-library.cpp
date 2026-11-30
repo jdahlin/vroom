@@ -98,9 +98,9 @@ CC_PRIVATE uint32_t cc_builtin_fp_sign_build(cc *c, const char *name,
         (!copy || (!cc_builtin_has_effects(c, args->v[1], true) &&
                    cc_eval(c, args->v[1], &b) && b.kind == CC_VALUE_FLOAT))) {
         u128 q = a.ld ? a.q : vsoftfloat_of_double(a.f);
-        u128 sign =
-            copy ? (b.ld ? b.q : vsoftfloat_of_double(b.f)) & ((u128)1 << 127)
-                 : 0;
+        u128 sign = copy ? (b.ld ? b.q : vsoftfloat_of_double(b.f)) &
+                               (static_cast<u128>(1) << 127)
+                         : 0;
         /* Keep the original constant node: converting through host double
 		   would quiet or canonicalize a signaling NaN payload. */
         return ((q ^ sign) >> 127) ? neg(c, args->v[0]) : args->v[0];
@@ -119,7 +119,7 @@ CC_PRIVATE uint32_t cc_builtin_fp_sign_build(cc *c, const char *name,
     }
     ast_qualified_type bits = cc_type_basic(
         single ? AST_TYPE_UNSIGNED_INT : AST_TYPE_UNSIGNED_LONG_LONG);
-    i128 sign = (i128)1 << (single ? 31 : 63);
+    i128 sign = static_cast<i128>(1) << (single ? 31 : 63);
     uint32_t tmp[2], raw[2], pre[2];
     for (uint32_t i = 0; i < args->n; i++) {
         uint32_t s = cc_symbol_new(c, AST_SYMBOL_VARIABLE, 0, t, loc);
@@ -194,7 +194,8 @@ CC_PRIVATE uint32_t cc_builtin_fast_math_build(cc *c, const char *name,
             exponent.kind != CC_VALUE_FLOAT || exponent.ld)
             return 0;
         e = exponent.f;
-        if (e != 0.25 && e != 0.5 && !(e >= -64 && e <= 64 && e == (int)e))
+        if (e != 0.25 && e != 0.5 &&
+            !(e >= -64 && e <= 64 && e == static_cast<int>(e)))
             return 0;
     }
     if (CC_X86_64(c)
@@ -213,7 +214,7 @@ CC_PRIVATE uint32_t cc_builtin_fast_math_build(cc *c, const char *name,
             c, e == 0.25 ? CC_BUILTIN_FAST_ROOT4 : CC_BUILTIN_FAST_SQRT, t, loc,
             &one);
     }
-    unsigned n = e < 0 ? (unsigned)-e : (unsigned)e;
+    unsigned n = e < 0 ? static_cast<unsigned>(-e) : static_cast<unsigned>(e);
     uint32_t pre[8], np = 0, value = args->v[0],
                      result = cc_node_float_new(c, 1.0, t, loc);
     for (;;) {

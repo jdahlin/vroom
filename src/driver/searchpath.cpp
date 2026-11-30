@@ -67,12 +67,12 @@ VPRIV void driver_searchpath_alloc(struct driver_job *job, int argc,
     size_t nenvd =
         driver_searchpath_environment_count(job->cpath_value) +
         driver_searchpath_environment_count(job->c_include_path_value);
-    size_t per = (size_t)argc + 64 + nenvd;
+    size_t per = static_cast<size_t>(argc) + 64 + nenvd;
 
     if (5 * per > dircap) {
         free(dirv);
         dircap = 5 * per;
-        dirv = (const char **)(malloc(dircap * sizeof(*dirv)));
+        dirv = static_cast<const char **>(malloc(dircap * sizeof(*dirv)));
     }
     job->quote_directories = dirv, job->include_directories = dirv + per,
     job->system_directories = dirv + 2 * per,
@@ -134,7 +134,7 @@ VPRIV void driver_searchpath_build(struct driver_job *job,
 
             if (u && !u[16] &&
                 snprintf(cxxdir, sizeof cxxdir, "%s/c++/v1", d) <
-                    (int)sizeof cxxdir) {
+                    static_cast<int>(sizeof cxxdir)) {
                 ADD(cxxdir);
                 break;
             }
@@ -164,7 +164,8 @@ VPRIV void driver_searchpath_build(struct driver_job *job,
 
             if (u &&
                 snprintf(sdk, sizeof(sdk), "%.*s/SDKSettings.json",
-                         (int)(u + 4 - d), d) < (int)sizeof(sdk) &&
+                         static_cast<int>(u + 4 - d),
+                         d) < static_cast<int>(sizeof(sdk)) &&
                 !access(sdk, F_OK))
                 job->depfile_first_input = sdk;
         }
@@ -215,7 +216,8 @@ VPRIV void driver_searchpath_build(struct driver_job *job,
 
             if (e &&
                 snprintf(cxxdir, sizeof cxxdir, "%.*s/bin/../include/c++/v1",
-                         (int)(e - r), r) < (int)sizeof cxxdir)
+                         static_cast<int>(e - r),
+                         r) < static_cast<int>(sizeof cxxdir))
                 ADD(cxxdir);
         }
         ADD(VCC_RESDIR);
@@ -232,7 +234,7 @@ VPRIV void driver_searchpath_build(struct driver_job *job,
         ADD(job->after_directories[k]);
     if (job->darwin && !job->no_standard_includes) {
         job->pp_options.fwdirs = darwin_framework_dirs;
-        job->pp_options.nfwdirs = (int)(nfwdirs);
+        job->pp_options.nfwdirs = static_cast<int>(nfwdirs);
     }
     job->pp_options.dirs = job->search_directories;
     job->pp_options.ndirs = job->search_count;

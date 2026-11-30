@@ -93,7 +93,7 @@ static uint32_t cc_tag_lookup_or_new(cc *c, int kind, uint32_t name,
 
     if (s) {
         sym *y = &c->syms[s];
-        uint32_t ti = (uint32_t)y->val;
+        uint32_t ti = static_cast<uint32_t>(y->val);
         int k = c->ty[c->tags[ti].ty].kind;
 
         if ((define || bare_decl) && y->depth != c->depth)
@@ -466,7 +466,7 @@ cc_declaration_specifiers_tag_semicolon_recover(cc *c, int kind)
         return;
     if (c->ntk < 1)
         c->ntk = 1;
-    memmove(t + 1, t, (size_t)c->ntk * sizeof(*t));
+    memmove(t + 1, t, static_cast<size_t>(c->ntk) * sizeof(*t));
     c->ntk++;
     t[0] = VCC_LITERAL(ptok, .s = ";", .len = 1, .loc = e,
                        .kind = LEX_TOKEN_SEMICOLON);
@@ -555,14 +555,16 @@ cc_declaration_specifiers_implicit_int_error(cc *c)
 {
     uint32_t i = 0, at = tok(c)->loc;
 
-    while (i < 16 && (cc_token_peek(c, (int)i)->kind == LEX_TOKEN_STAR ||
-                      cc_token_peek(c, (int)i)->kind == LEX_TOKEN_LEFT_PAREN ||
-                      cc_token_kind_is_qualifier(
-                          cc_token_keyword(cc_token_peek(c, (int)i)))))
+    while (
+        i < 16 &&
+        (cc_token_peek(c, static_cast<int>(i))->kind == LEX_TOKEN_STAR ||
+         cc_token_peek(c, static_cast<int>(i))->kind == LEX_TOKEN_LEFT_PAREN ||
+         cc_token_kind_is_qualifier(
+             cc_token_keyword(cc_token_peek(c, static_cast<int>(i))))))
         i++;
-    if (cc_token_peek(c, (int)i)->kind == LEX_TOKEN_IDENTIFIER &&
-        !cc_token_keyword(cc_token_peek(c, (int)i)))
-        at = cc_token_peek(c, (int)i)->loc;
+    if (cc_token_peek(c, static_cast<int>(i))->kind == LEX_TOKEN_IDENTIFIER &&
+        !cc_token_keyword(cc_token_peek(c, static_cast<int>(i))))
+        at = cc_token_peek(c, static_cast<int>(i))->loc;
     if (c->o->std == 23)
         cc_report_error(c, at,
                         "a type specifier is required for all declarations");
@@ -653,7 +655,7 @@ again:
                 break;
             }
             ds->sc = sc;
-            ds->sckw = (uint16_t)kw;
+            ds->sckw = static_cast<uint16_t>(kw);
             break;
         }
         case KW_inline:
@@ -749,7 +751,7 @@ again:
                     report(c, "error", aloc, &r, vn ? 1 : 0, nullptr, 0,
                            "requested alignment is not a power of 2");
                 }
-                a = v < 0 || (v & (v - 1)) ? 0 : (uint32_t)v;
+                a = v < 0 || (v & (v - 1)) ? 0 : static_cast<uint32_t>(v);
             }
             cc_token_expect_match(c, LEX_TOKEN_RIGHT_PAREN, open);
             if (a > ds->align)
@@ -780,7 +782,7 @@ again:
                                 "_BitInt width must be between 1 and 8388608");
                 width = 2;
             }
-            bitwidth = (unsigned)width;
+            bitwidth = static_cast<unsigned>(width);
             continue;
         }
         case KW_void:

@@ -94,7 +94,8 @@ VPRIV void virbuild_statistics_print(codegen_unit *E)
             "vcc vir: attempted=%llu lowered=%llu built=%llu fallback=%llu\n",
             (unsigned long long)E->vir_attempted,
             (unsigned long long)E->vir_lowered,
-            (unsigned long long)E->vir_built, (unsigned long long)fell);
+            (unsigned long long)E->vir_built,
+            static_cast<unsigned long long>(fell));
     fprintf(stderr,
             "vcc vir-cost: build_ok=%llu lower_ok=%llu build_failed=%llu "
             "lower_failed=%llu\n",
@@ -111,8 +112,8 @@ VPRIV void virbuild_statistics_print(codegen_unit *E)
         fprintf(stderr,
                 "vcc vir-failure: reason=%s count=%u example=%.*s detail=%s\n",
                 virbuild_failure_table[k].name,
-                (unsigned)E->vir_failures[k].count, (int)id->len, id->s,
-                E->vir_failures[k].detail);
+                (unsigned)E->vir_failures[k].count, static_cast<int>(id->len),
+                id->s, E->vir_failures[k].detail);
     }
     virbuild_pass_stats_print(E);
 }
@@ -143,7 +144,7 @@ static void virbuild_function_name_get(codegen_context *e, uint32_t s, char *o,
 {
     const vident *id = &vintern_ents[e->compile_context->syms[s].name];
 
-    snprintf(o, n, "%.*s", (int)id->len, id->s);
+    snprintf(o, n, "%.*s", static_cast<int>(id->len), id->s);
 }
 
 /* -fvir-functions=FILE, read once per TU (tu.c): the names between newlines; a file that cannot be
@@ -156,13 +157,14 @@ VPRIV void virbuild_function_list_read(codegen_unit *E, const char *path)
 
     if (!fp)
         vjob_fail_errno(path);
-    list = (char *)malloc(cap + 2);
+    list = static_cast<char *>(malloc(cap + 2));
     if (!list)
         vout_of_memory();
     list[n++] = '\n';
     while ((k = fread(list + n, 1, cap - n, fp)) > 0) {
         n += k;
-        if (n == cap && !(list = (char *)(realloc(list, (cap *= 2) + 2))))
+        if (n == cap &&
+            !(list = static_cast<char *>(realloc(list, (cap *= 2) + 2))))
             vout_of_memory();
     }
     fclose(fp);
@@ -235,9 +237,8 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
         if (m & VIRBUILD_MODE_REPORT)
             fprintf(stderr, "vir: %s: no: %s (%llu instructions)\n", nm,
                     e->vir_failure_reason,
-                    (unsigned long long)(e->unit->vir_statistics
-                                             ? c1.ins - c0.ins
-                                             : 0));
+                    static_cast<unsigned long long>(
+                        e->unit->vir_statistics ? c1.ins - c0.ins : 0));
         return false;
     }
     {
@@ -249,14 +250,14 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
             nerr = vir_verify(&V->f, nullptr, &b, 10);
             if (nerr)
                 fprintf(stderr, "vir: %s: %u verifier failures:\n%.*s",
-                        nm[0] ? nm : "?", nerr, (int)b.n,
-                        b.p ? (char *)b.p : "");
+                        nm[0] ? nm : "?", nerr, static_cast<int>(b.n),
+                        b.p ? static_cast<char *>(b.p) : "");
             b.n = 0;
         }
         if (m & VIRBUILD_MODE_DUMP) {
             vir_print_function(&b, nullptr, &V->f);
-            fprintf(stderr, "; %s\n%.*s", nm[0] ? nm : "?", (int)b.n,
-                    b.p ? (char *)b.p : "");
+            fprintf(stderr, "; %s\n%.*s", nm[0] ? nm : "?",
+                    static_cast<int>(b.n), b.p ? static_cast<char *>(b.p) : "");
         }
         if (m & VIRBUILD_MODE_REPORT)
             fprintf(stderr, "vir: %s: built, %u instructions, %u blocks%s\n",

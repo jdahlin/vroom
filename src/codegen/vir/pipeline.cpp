@@ -66,7 +66,8 @@ VPRIV bool virbuild_function_to_vir(codegen_context *e)
     }
     VIRBUILD_ARRAY_GROW(V->value_map, 0, V->value_map_capacity,
                         V->insn_count + 1);
-    memset(V->value_map, 0, (size_t)V->insn_count * sizeof *V->value_map);
+    memset(V->value_map, 0,
+           static_cast<size_t>(V->insn_count) * sizeof *V->value_map);
     for (uint32_t i = 0; i < V->block_order_count; i++)
         V->blocks[V->block_order[i]].final_block = i;
     f->signature = vir_extra_add(

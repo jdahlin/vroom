@@ -78,7 +78,7 @@ CC_PRIVATE void cc_type_spell(cc *c, ast_qualified_type t, const char *inner,
     case AST_TYPE_SVE_BUILTIN:
         cc_type_qualifiers_spell(&b, AST_QUALIFIED_TYPE_QUALIFIERS(t));
         vbuffer_append(&b, cc_identifier_string(x->aux),
-                       (size_t)cc_identifier_length(x->aux));
+                       static_cast<size_t>(cc_identifier_length(x->aux)));
         if (inner[0]) {
             vbuffer_string_append(&b, " ");
             vbuffer_string_append(&b, inner);
@@ -120,8 +120,9 @@ CC_PRIVATE void cc_type_spell(cc *c, ast_qualified_type t, const char *inner,
         if (x->flags & (AST_TYPE_FLAG_INCOMPLETE | AST_TYPE_FLAG_VLA))
             vbuffer_string_append(&in, "[]");
         else {
-            snprintf(n, sizeof(n), "[%llu]",
-                     (unsigned long long)cc_type_array_length(c, t));
+            snprintf(
+                n, sizeof(n), "[%llu]",
+                static_cast<unsigned long long>(cc_type_array_length(c, t)));
             vbuffer_string_append(&in, n);
         }
         cc_type_spell(
@@ -177,8 +178,9 @@ CC_PRIVATE void cc_type_spell(cc *c, ast_qualified_type t, const char *inner,
                 td = i;
         cc_type_qualifiers_spell(&b, AST_QUALIFIED_TYPE_QUALIFIERS(t));
         if (td) {
-            vbuffer_append(&b, cc_identifier_string(c->syms[td].name),
-                           (size_t)cc_identifier_length(c->syms[td].name));
+            vbuffer_append(
+                &b, cc_identifier_string(c->syms[td].name),
+                static_cast<size_t>(cc_identifier_length(c->syms[td].name)));
             if (inner[0]) {
                 vbuffer_string_append(&b, " ");
                 vbuffer_string_append(&b, inner);
@@ -193,8 +195,8 @@ CC_PRIVATE void cc_type_spell(cc *c, ast_qualified_type t, const char *inner,
             return;
         }
         snprintf(n, sizeof(n), "__attribute__((__vector_size__(%llu * sizeof(",
-                 (unsigned long long)(cc_type_size(c, t) /
-                                      cc_type_size(c, x->base)));
+                 static_cast<unsigned long long>(cc_type_size(c, t) /
+                                                 cc_type_size(c, x->base)));
         vbuffer_string_append(&b, n);
         vbuffer_append(&b, el.p, el.n);
         vbuffer_string_append(&b, ")))) ");
@@ -247,7 +249,7 @@ CC_PRIVATE void cc_type_spell(cc *c, ast_qualified_type t, const char *inner,
         } else if (r->name) {
             uint32_t s = cc_tag_lookup(c, r->name);
 
-            if (!s || (uint32_t)c->syms[s].val != x->aux)
+            if (!s || static_cast<uint32_t>(c->syms[s].val) != x->aux)
                 *ok = false;
             snprintf(nb, sizeof(nb), "%s %.*s",
                      x->kind == AST_TYPE_STRUCT  ? "struct"
@@ -305,8 +307,8 @@ static vbuffer *cc_type_name_buffer(cc *c)
 {
     struct cc_type_name *s;
 
-    if (unlikely(!c->tyb) &&
-        !(c->tyb = (struct cc_type_name *)(malloc(8 * sizeof(*c->tyb)))))
+    if (unlikely(!c->tyb) && !(c->tyb = static_cast<struct cc_type_name *>(
+                                   malloc(8 * sizeof(*c->tyb)))))
         abort();
     s = &c->tyb[c->tyk++ & 7];
     vbuffer_fixed(&s->buffer, s->bytes, sizeof(s->bytes));

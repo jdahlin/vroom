@@ -18,9 +18,9 @@ static bool ld_crel_header_read(const uint8_t **p, const uint8_t *end,
     if (!vleb128_unsigned_load(p, end, &header) || !(header & 4))
         return false;
     *count = header / 8;
-    *shift = (unsigned)(header % 4);
+    *shift = static_cast<unsigned>(header % 4);
     /* every entry takes at least one byte */
-    return *count <= (uint64_t)(end - *p);
+    return *count <= static_cast<uint64_t>(end - *p);
 }
 
 /* `count` entries at p into out; false: the section ends inside one */
@@ -35,7 +35,7 @@ static bool ld_crel_decode(const uint8_t *p, const uint8_t *end, uint64_t count,
             return false;
         /* three flag bits, then the offset delta's low bits */
         uint8_t first = *p++;
-        offset += (uint64_t)(first >> 3);
+        offset += static_cast<uint64_t>(first >> 3);
         if (first >= 0x80) {
             uint64_t high = 0;
             if (!vleb128_unsigned_load(&p, end, &high))
@@ -46,21 +46,21 @@ static bool ld_crel_decode(const uint8_t *p, const uint8_t *end, uint64_t count,
         if (first & 1) {
             if (!vleb128_signed_load(&p, end, &delta))
                 return false;
-            symbol += (uint32_t)delta;
+            symbol += static_cast<uint32_t>(delta);
         }
         if (first & 2) {
             if (!vleb128_signed_load(&p, end, &delta))
                 return false;
-            type += (uint32_t)delta;
+            type += static_cast<uint32_t>(delta);
         }
         if (first & 4) {
             if (!vleb128_signed_load(&p, end, &delta))
                 return false;
-            addend += (uint64_t)delta;
+            addend += static_cast<uint64_t>(delta);
         }
         rela.r_offset = offset << shift;
-        rela.r_info = (uint64_t)symbol << 32 | type;
-        rela.r_addend = (int64_t)addend;
+        rela.r_info = static_cast<uint64_t>(symbol) << 32 | type;
+        rela.r_addend = static_cast<int64_t>(addend);
     }
     return true;
 }
@@ -91,15 +91,15 @@ VPRIV ld_crel_result ld_compact_relocations_expand(struct ld_context *ctx,
     if (!any)
         return LD_CREL_NONE;
 
-    size_t start = (o->size + 7) & ~(size_t)7;
-    size_t size = start + (size_t)total * sizeof(elf_rela);
-    uint8_t *copy = (uint8_t *)ld_region_alloc(size);
+    size_t start = (o->size + 7) & ~static_cast<size_t>(7);
+    size_t size = start + static_cast<size_t>(total) * sizeof(elf_rela);
+    uint8_t *copy = static_cast<uint8_t *>(ld_region_alloc(size));
 
     memcpy(copy, o->file_bytes, o->size);
     elf_section_header *headers =
-        (elf_section_header *)(void *)(copy +
-                                       ((const uint8_t *)o->section_headers -
-                                        o->file_bytes));
+        static_cast<elf_section_header *>(static_cast<void *>(
+            copy + (reinterpret_cast<const uint8_t *>(o->section_headers) -
+                    o->file_bytes)));
     size_t at = start;
     for (uint32_t s = 0; s < o->section_header_count; s++) {
         elf_section_header *h = &headers[s];
@@ -110,8 +110,9 @@ VPRIV ld_crel_result ld_compact_relocations_expand(struct ld_context *ctx,
         uint64_t count = 0;
         unsigned shift = 0;
         ld_crel_header_read(&p, end, &count, &shift);
-        if (!ld_crel_decode(p, end, count, shift,
-                            (elf_rela *)(void *)(copy + at))) {
+        if (!ld_crel_decode(
+                p, end, count, shift,
+                static_cast<elf_rela *>(static_cast<void *>(copy + at)))) {
             ld_error_report(ctx, "%s: truncated CREL section %u", o->path, s);
             return LD_CREL_INVALID;
         }
@@ -119,7 +120,7 @@ VPRIV ld_crel_result ld_compact_relocations_expand(struct ld_context *ctx,
         h->sh_offset = at;
         h->sh_size = count * sizeof(elf_rela);
         h->sh_entsize = sizeof(elf_rela);
-        at += (size_t)count * sizeof(elf_rela);
+        at += static_cast<size_t>(count) * sizeof(elf_rela);
     }
     if (o->mapped) {
         o->mapping = o->file_bytes;

@@ -83,11 +83,11 @@ VPRIV bool a64_vir_chain_info_get(const a64_vir_context *L, uint32_t b,
         const vir_insn *q = &f->insns[j], *e = &f->insns[q->a];
         int64_t K = a64_vir_constant_integer(&f->insns[q->b]);
 
-        kk = q->op == VIR_OP_SHL ? (int)K
+        kk = q->op == VIR_OP_SHL ? static_cast<int>(K)
                                  : a64_vir_constant_log2(&f->insns[q->b]);
         if (q->op == VIR_OP_SHL && (K < 0 || K > 63))
             kk = -1;
-        if (mem ? kk == (int)w && w : kk > 0) {
+        if (mem ? kk == static_cast<int>(w) && w : kk > 0) {
             x->first = j, x->xv = q->a, sh = true;
             j = q->a;
         } else if (!mem && q->op == VIR_OP_MUL && in->op != VIR_OP_SUB &&
@@ -127,7 +127,7 @@ VPRIV bool a64_vir_chain_info_get(const a64_vir_context *L, uint32_t b,
         x->first = j, x->xv = f->insns[j].a,
         x->opt = f->insns[j].flags & VIR_INSN_FLAG_MS ? 6 : 2;
     }
-    x->sh = mem ? sh : (uint8_t)(sh ? kk : 0);
+    x->sh = mem ? sh : static_cast<uint8_t>(sh ? kk : 0);
     if (!mem)
         x->kind = x->opt != 3 ? A64_VIR_CHAIN_EXT : sh ? A64_VIR_CHAIN_LSL : 0;
     return x->kind != 0;
@@ -156,9 +156,10 @@ static void a64_vir_chain_consumer_act(a64_vir_context *L, uint32_t c,
                    ? A64_OP_SUB
                    : A64_OP_ADD); /* (extended register: cond 8 + option) */
 
-        n->size = 1, n->rd = (uint8_t)rd, n->rn = (uint8_t)a,
-        n->rm = (uint8_t)L->index_register,
-        n->condition = (uint8_t)(8 + x->opt), n->shift = x->sh;
+        n->size = 1, n->rd = static_cast<uint8_t>(rd),
+        n->rn = static_cast<uint8_t>(a),
+        n->rm = static_cast<uint8_t>(L->index_register),
+        n->condition = static_cast<uint8_t>(8 + x->opt), n->shift = x->sh;
         return;
     }
     case A64_VIR_CHAIN_LSL:

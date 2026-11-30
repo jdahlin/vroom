@@ -7,8 +7,8 @@
 VPRIV virbuild_context *virbuild_context_get(codegen_context *e)
 {
     if (!e->vir_builder)
-        e->vir_builder =
-            (struct virbuild_context *)(calloc(1, sizeof(virbuild_context)));
+        e->vir_builder = static_cast<struct virbuild_context *>(
+            calloc(1, sizeof(virbuild_context)));
     return e->vir_builder;
 }
 
@@ -23,9 +23,9 @@ VPRIV __attribute__((noreturn, cold)) void virbuild_fail(codegen_context *e,
 /* Each request invalidates earlier views into this worker's scratch storage. */
 VPRIV void *virbuild_pass_scratch_get(codegen_context *e, uint64_t bytes)
 {
-    void *buf = bytes <= SIZE_MAX
-                    ? vscratch_get(&e->vir_builder->pass_scratch, (size_t)bytes)
-                    : nullptr;
+    void *buf = bytes <= SIZE_MAX ? vscratch_get(&e->vir_builder->pass_scratch,
+                                                 static_cast<size_t>(bytes))
+                                  : nullptr;
     if (!buf)
         virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
     return buf;
@@ -112,9 +112,10 @@ VPRIV uint32_t virbuild_constant_integer(codegen_context *e, uint32_t ty,
 {
     if (ty == VIR_TYPE_I32)
         return virbuild_constant_make(e, VIR_OP_ICONST, VIR_TYPE_I32, 0,
-                                      (uint32_t)v, 0);
-    return virbuild_constant_make(e, VIR_OP_ICONST, ty, 0, (uint32_t)v,
-                                  (uint32_t)((uint64_t)v >> 32));
+                                      static_cast<uint32_t>(v), 0);
+    return virbuild_constant_make(
+        e, VIR_OP_ICONST, ty, 0, static_cast<uint32_t>(v),
+        static_cast<uint32_t>(static_cast<uint64_t>(v) >> 32));
 }
 
 VPRIV uint32_t virbuild_extra_append(codegen_context *e, const uint32_t *w,
@@ -151,7 +152,8 @@ VPRIV uint32_t virbuild_label_block(codegen_context *e, uint32_t l)
 
         while (nc <= l)
             nc *= 2;
-        V->labels = (uint32_t *)realloc(V->labels, nc * sizeof *V->labels);
+        V->labels =
+            static_cast<uint32_t *>(realloc(V->labels, nc * sizeof *V->labels));
         if (!V->labels)
             virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
         memset(V->labels + V->label_capacity, 0xff,

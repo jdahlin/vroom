@@ -24,7 +24,7 @@ static bool vccd_recipe_is_tool(void *ctx, const char *argv0)
          strcmp(b + 1, "var") && strcmp(b + 1, "vcc-nm") &&
          strcmp(b + 1, "vcc-objcopy")))
         return false;
-    n = (size_t)(b - argv0);
+    n = static_cast<size_t>(b - argv0);
     if (n == strlen(vccd_tool_directory) &&
         !memcmp(argv0, vccd_tool_directory, n))
         return true;
@@ -46,7 +46,8 @@ static _Thread_local char **vccd_recipe_request_strings;
 static int vccd_recipe_tool_run(void *ctx, char **argv, char **assign,
                                 const int fds[3])
 {
-    const struct vccd_request *r = ((struct vccd_recipe_context *)ctx)->request;
+    const struct vccd_request *r =
+        (static_cast<struct vccd_recipe_context *>(ctx))->request;
     struct vccd_request_header *h;
     struct vccd_request q;
     const char *kind = "bad";
@@ -55,13 +56,13 @@ static int vccd_recipe_tool_run(void *ctx, char **argv, char **assign,
     int st, argc = 0, envc = 0;
 
     if (!vccd_recipe_request_buffer) {
-        vccd_recipe_request_buffer = (char *)(mmap(
-            nullptr,
-            sizeof(struct vccd_request_header) + VCCD_PROTOCOL_PAYLOAD_MAX,
-            PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
-        vccd_recipe_request_strings = (char **)(mmap(
-            nullptr, VCCD_STRINGS_MAX * sizeof(char *), PROT_READ | PROT_WRITE,
-            MAP_PRIVATE | MAP_ANON, -1, 0));
+        vccd_recipe_request_buffer = static_cast<char *>(
+            mmap(nullptr,
+                 sizeof(struct vccd_request_header) + VCCD_PROTOCOL_PAYLOAD_MAX,
+                 PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
+        vccd_recipe_request_strings = static_cast<char **>(
+            mmap(nullptr, VCCD_STRINGS_MAX * sizeof(char *),
+                 PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
         if (vccd_recipe_request_buffer == MAP_FAILED ||
             vccd_recipe_request_strings == MAP_FAILED) {
             vccd_recipe_request_buffer = nullptr;
@@ -69,7 +70,8 @@ static int vccd_recipe_tool_run(void *ctx, char **argv, char **assign,
             return 127;
         }
     }
-    h = (struct vccd_request_header *)vccd_recipe_request_buffer;
+    h = reinterpret_cast<struct vccd_request_header *>(
+        vccd_recipe_request_buffer);
     p = vccd_recipe_request_buffer + sizeof(*h);
     end = p + VCCD_PROTOCOL_PAYLOAD_MAX;
 #define PUT(s)                                                                 \
@@ -90,7 +92,7 @@ static int vccd_recipe_tool_run(void *ctx, char **argv, char **assign,
         bool dup = false;
 
         for (char **a = assign; *a && !dup; a++) {
-            size_t n = (size_t)(strchr(*a, '=') - *a + 1);
+            size_t n = static_cast<size_t>(strchr(*a, '=') - *a + 1);
 
             dup = !strncmp(*e, *a, n);
         }
@@ -101,9 +103,10 @@ static int vccd_recipe_tool_run(void *ctx, char **argv, char **assign,
     }
 #undef PUT
     h->magic = VCCD_PROTOCOL_MAGIC;
-    h->argc = (uint32_t)argc;
-    h->envc = (uint32_t)envc;
-    h->payload_len = (uint32_t)(p - (vccd_recipe_request_buffer + sizeof(*h)));
+    h->argc = static_cast<uint32_t>(argc);
+    h->envc = static_cast<uint32_t>(envc);
+    h->payload_len =
+        static_cast<uint32_t>(p - (vccd_recipe_request_buffer + sizeof(*h)));
     if (!vccd_request_split(vccd_recipe_request_buffer,
                             vccd_recipe_request_strings, &q)) {
         vccd_request_message_write(r, "%s: error: %s\n",
@@ -124,8 +127,9 @@ static int vccd_recipe_fixdep_run(void *ctx, const char *dep,
                                   const char *target, const char *cmd,
                                   const char *cmdfile, int errfd)
 {
-    return fixdep_run(((struct vccd_recipe_context *)ctx)->request->cwd, dep,
-                      target, cmd, cmdfile, errfd);
+    return fixdep_run(
+        (static_cast<struct vccd_recipe_context *>(ctx))->request->cwd, dep,
+        target, cmd, cmdfile, errfd);
 }
 
 /* argv: sh -c SCRIPT or sh -ec SCRIPT (make's .SHELLFLAGS); anything else is the shell's */

@@ -28,7 +28,7 @@ static ld_assignment *ld_script_assignment_rest_parse(struct ld_context *ctx,
         !strcmp(op, ">=") || !strcmp(op, "!="))
         return nullptr;
     ctx->script.cursor += n;
-    ld_assignment *a = (ld_assignment *)ld_region_alloc(sizeof *a);
+    ld_assignment *a = static_cast<ld_assignment *>(ld_region_alloc(sizeof *a));
     a->operator_character = op[0] == '=' ? '=' : op[0];
     a->symbol = strcmp(name, ".") ? ld_global_name_intern(ctx, name) : LD_NONE;
     a->expression = ld_script_expression_parse(ctx);
@@ -61,7 +61,7 @@ static ld_assignment *ld_script_provide_parse(struct ld_context *ctx,
 
 static ld_assignment *ld_script_assert_parse(struct ld_context *ctx)
 {
-    ld_assignment *a = (ld_assignment *)ld_region_alloc(sizeof *a);
+    ld_assignment *a = static_cast<ld_assignment *>(ld_region_alloc(sizeof *a));
     a->symbol = LD_NONE;
     a->operator_character = '=';
     a->is_assert = true;
@@ -379,7 +379,7 @@ static void ld_script_program_headers_parse(struct ld_context *ctx)
             if (!strcmp(t, pt[i].n))
                 h.type = pt[i].t, ok = true;
         if (!ok && *t >= '0' && *t <= '9')
-            h.type = (uint32_t)strtoul(t, nullptr, 0), ok = true;
+            h.type = static_cast<uint32_t>(strtoul(t, nullptr, 0)), ok = true;
         if (!ok) {
             ld_script_error_report(ctx, "unknown program header type");
             ctx->script.cursor = ctx->script.end;

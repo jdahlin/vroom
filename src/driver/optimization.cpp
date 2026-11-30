@@ -107,7 +107,7 @@ VPRIV bool driver_optimization_option(struct driver_job *job, const char *a)
 
         if (end == name + 10 || *end || mask < 0 || mask > 0xffff)
             job->bad_value_option = a;
-        v->probe = (int)mask;
+        v->probe = static_cast<int>(mask);
     } else if (!strcmp(name, "vir-map"))
         v->map = !no;
     else if (!no && !strncmp(name, "vir-map-function=", 17))

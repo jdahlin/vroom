@@ -36,7 +36,7 @@ static void pe_resolve_reset(void)
     free(pe_gc_roots);
     pe_gc_roots = nullptr;
     pe_gc_root_count = pe_gc_root_capacity = 0;
-    free((void *)pe_directive_exports);
+    free(static_cast<void *>(pe_directive_exports));
     pe_directive_exports = nullptr;
     pe_directive_export_count = 0;
     free(pe_local_import_chunks);
@@ -83,7 +83,7 @@ static uint32_t pe_directive_tokens(const char *s, size_t n, char ***out)
             i++;
         if (i >= n)
             break;
-        char *tok = (char *)pe_alloc(n - i + 1);
+        char *tok = static_cast<char *>(pe_alloc(n - i + 1));
         size_t k = 0;
         bool quoted = false;
         while (i < n) {
@@ -151,7 +151,7 @@ static void pe_aligncomm_parse(const char *v)
         pe_error("/aligncomm: invalid argument: %s", v);
         return;
     }
-    char *name = pe_strndup(v, (size_t)(comma - v));
+    char *name = pe_strndup(v, static_cast<size_t>(comma - v));
     uint64_t a;
     if (!pe_parse_u64(comma + 1, &a) || a > 31) {
         pe_error("/aligncomm: invalid argument: %s", v);
@@ -159,13 +159,13 @@ static void pe_aligncomm_parse(const char *v)
     }
     for (uint32_t i = 0; i < cfg.nalign_comm; i++)
         if (!strcmp(cfg.align_comm[i].name, name)) {
-            if (cfg.align_comm[i].align < (uint32_t)a)
-                cfg.align_comm[i].align = (uint32_t)a;
+            if (cfg.align_comm[i].align < static_cast<uint32_t>(a))
+                cfg.align_comm[i].align = static_cast<uint32_t>(a);
             return;
         }
     VVECTOR_NEED(cfg.align_comm, cfg.nalign_comm, cfg.align_comm_capacity, 1);
     cfg.align_comm[cfg.nalign_comm].name = name;
-    cfg.align_comm[cfg.nalign_comm].align = (uint32_t)a;
+    cfg.align_comm[cfg.nalign_comm].align = static_cast<uint32_t>(a);
     cfg.nalign_comm++;
 }
 
@@ -190,8 +190,8 @@ static void pe_directives_parse(pe_file *f)
 {
     if (!f->directives_len)
         return;
-    pe_log("Directives: %s: %.*s", pe_file_name(f), (int)f->directives_len,
-           f->directives);
+    pe_log("Directives: %s: %.*s", pe_file_name(f),
+           static_cast<int>(f->directives_len), f->directives);
     char **tok;
     uint32_t n = pe_directive_tokens(f->directives, f->directives_len, &tok);
     for (uint32_t i = 0; i < n; i++) {
@@ -223,7 +223,8 @@ static void pe_directives_parse(pe_file *f)
             if (!eq || eq == v || !eq[1])
                 pe_error("/alternatename: invalid argument: %s", v);
             else
-                pe_alternate_name_add(pe_strndup(v, (size_t)(eq - v)), eq + 1);
+                pe_alternate_name_add(
+                    pe_strndup(v, static_cast<size_t>(eq - v)), eq + 1);
         } else if ((v = pe_directive_opt(t, "defaultlib"))) {
             /* lld findLib: the name as given, with .lib appended without an extension */
             const char *name = v;
@@ -275,7 +276,7 @@ static bool pe_is_short_import(const uint8_t *d, size_t n)
 static void pe_buffer_add(const char *path, const char *parent,
                           const uint8_t *d, size_t n)
 {
-    pe_file *f = (pe_file *)pe_alloc(sizeof *f);
+    pe_file *f = static_cast<pe_file *>(pe_alloc(sizeof *f));
     f->path = path;
     f->parent = parent;
     f->data = d;
@@ -351,7 +352,7 @@ static void pe_task_run(pe_task *t)
         if (t->whole) {
             /* every member, in order */
             uint32_t off = 8;
-            while ((uint64_t)off + 60 <= n) {
+            while (static_cast<uint64_t>(off) + 60 <= n) {
                 const uint8_t *body;
                 size_t sz;
                 const char *name;
@@ -362,7 +363,7 @@ static void pe_task_run(pe_task *t)
                                (h[1] == ' ' || (h[1] == '/' && h[2] == ' '));
                 if (!special && pe_archive_seen_insert(a, off))
                     pe_buffer_add(name, t->path, body, sz);
-                off += 60 + (uint32_t)sz;
+                off += 60 + static_cast<uint32_t>(sz);
                 off += off & 1;
             }
             return;
@@ -474,7 +475,8 @@ static void pe_undefined_locations(pe_file *f, uint32_t symindex, char **out,
         if (c->kind != PE_CHUNK_SECTION)
             continue;
         for (uint32_t r = 0; r < c->nrelocs; r++) {
-            const uint8_t *rel = c->relocs + (size_t)r * COFF_RELOCATION_SIZE;
+            const uint8_t *rel =
+                c->relocs + static_cast<size_t>(r) * COFF_RELOCATION_SIZE;
             if (pe_rd32(rel + 4) != symindex)
                 continue;
             (*total)++;
@@ -492,11 +494,11 @@ static void pe_undefined_locations(pe_file *f, uint32_t symindex, char **out,
             }
             const char *loc =
                 best ? pe_format("\n>>> referenced by %s:(%.*s)",
-                                 pe_file_name(f), (int)best->name_len,
-                                 best->name)
+                                 pe_file_name(f),
+                                 static_cast<int>(best->name_len), best->name)
                      : pe_format("\n>>> referenced by %s", pe_file_name(f));
             size_t ln = strlen(loc);
-            char *nb = (char *)pe_alloc(*len + ln + 1);
+            char *nb = static_cast<char *>(pe_alloc(*len + ln + 1));
             memcpy(nb, *out, *len);
             memcpy(nb + *len, loc, ln + 1);
             *out = nb;
@@ -668,8 +670,8 @@ static void pe_mark_live(void)
             break;
         pe_chunk *c = work[--n];
         for (uint32_t r = 0; r < c->nrelocs; r++) {
-            uint32_t ix =
-                pe_rd32(c->relocs + (size_t)r * COFF_RELOCATION_SIZE + 4);
+            uint32_t ix = pe_rd32(
+                c->relocs + static_cast<size_t>(r) * COFF_RELOCATION_SIZE + 4);
             pe_symbol *b = ix < c->file->nsyms ? c->file->syms[ix] : nullptr;
             if (!b)
                 continue;

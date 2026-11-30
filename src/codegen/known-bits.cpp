@@ -17,12 +17,13 @@ VPRIV bool codegen_constraint_immediate_fits(int ch, i128 v)
     case 'J':
         return v >= -4095 && v <= 0;
     case 'K':
-        return a64_logical_immediate_is_encodable((uint64_t)v, 0) &&
-               v == (i128)(uint32_t)v;
+        return a64_logical_immediate_is_encodable(static_cast<uint64_t>(v),
+                                                  0) &&
+               v == static_cast<i128>(static_cast<uint32_t>(v));
     case 'L':
-        return a64_logical_immediate_is_encodable((uint64_t)v, 1);
+        return a64_logical_immediate_is_encodable(static_cast<uint64_t>(v), 1);
     case 'M':
-        return v == (i128)(uint32_t)v;
+        return v == static_cast<i128>(static_cast<uint32_t>(v));
     case 'N':
         return true;
     case 'i':
@@ -40,7 +41,7 @@ VPRIV void codegen_expression_known_bits(codegen_context *e, uint32_t n,
     cc *c = e->compile_context;
     const node *x = N(n);
     int w = codegen_type_is_integer(c, x->ty)
-                ? (int)codegen_type_size(c, x->ty) * 8
+                ? static_cast<int>(codegen_type_size(c, x->ty)) * 8
                 : 0;
     uint64_t wm = w >= 64 ? ~0ull : w ? (1ull << w) - 1 : 0;
     uint64_t ka, va, kb, vb;
@@ -51,7 +52,7 @@ VPRIV void codegen_expression_known_bits(codegen_context *e, uint32_t n,
     switch (x->op) {
     case AST_NODE_NUMBER:
         *k = ~0ull;
-        *v = (uint64_t)c->ipool[x->a];
+        *v = static_cast<uint64_t>(c->ipool[x->a]);
         break;
     case AST_NODE_COMMA:
         codegen_expression_known_bits(e, x->b, k, v);
@@ -59,7 +60,7 @@ VPRIV void codegen_expression_known_bits(codegen_context *e, uint32_t n,
     case AST_NODE_CAST: {
         const node *a = N(x->a);
         int aw = codegen_type_is_integer(c, a->ty)
-                     ? (int)codegen_type_size(c, a->ty) * 8
+                     ? static_cast<int>(codegen_type_size(c, a->ty)) * 8
                      : 0;
 
         if (x->aux != AST_CAST_NOP && x->aux != AST_CAST_INTEGER &&
@@ -115,7 +116,7 @@ VPRIV void codegen_expression_known_bits(codegen_context *e, uint32_t n,
             break;
         case LEX_TOKEN_LESS_LESS:
         case LEX_TOKEN_GREATER_GREATER: {
-            int bw = (int)codegen_type_size(c, N(x->b)->ty) * 8;
+            int bw = static_cast<int>(codegen_type_size(c, N(x->b)->ty)) * 8;
             uint64_t s = vb;
 
             if (~kb & (bw >= 64 ? ~0ull : (1ull << bw) - 1))
@@ -123,7 +124,7 @@ VPRIV void codegen_expression_known_bits(codegen_context *e, uint32_t n,
             if (bw < 64 && codegen_type_is_signed(c, N(x->b)->ty) &&
                 (s >> (bw - 1) & 1))
                 return; /* negative */
-            if (s >= (uint64_t)w)
+            if (s >= static_cast<uint64_t>(w))
                 return;
             if (x->aux == LEX_TOKEN_LESS_LESS) {
                 *k = ka << s | ((1ull << s) - 1);
@@ -140,8 +141,8 @@ VPRIV void codegen_expression_known_bits(codegen_context *e, uint32_t n,
                 if (codegen_type_is_signed(
                         c,
                         x->ty)) { /* arithmetic: the top bit's knowledge moves down */
-                    *k = (uint64_t)((int64_t)ka >> s);
-                    *v = (uint64_t)((int64_t)va >> s);
+                    *k = static_cast<uint64_t>(static_cast<int64_t>(ka) >> s);
+                    *v = static_cast<uint64_t>(static_cast<int64_t>(va) >> s);
                 } else {
                     *k = ka >> s | (s ? ~(~0ull >> s) : 0);
                     *v = va >> s;
@@ -170,7 +171,7 @@ VPRIV void codegen_expression_known_bits(codegen_context *e, uint32_t n,
         {
             const node *cn = N(x->a);
             int cw = codegen_type_is_integer(c, cn->ty)
-                         ? (int)codegen_type_size(c, cn->ty) * 8
+                         ? static_cast<int>(codegen_type_size(c, cn->ty)) * 8
                          : 0;
             uint64_t cm = cw >= 64 ? ~0ull : cw ? (1ull << cw) - 1 : 0;
 

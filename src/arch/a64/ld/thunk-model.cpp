@@ -13,18 +13,20 @@ VPRIV void a64_ld_thunk_relocation_record(struct ld_context *ctx, uint32_t isec,
         uint32_t nm = ctx->relocations.thunk_redirect_keys
                           ? ctx->relocations.thunk_redirect_mask * 2 + 1
                           : 1023;
-        uint64_t *nk = (uint64_t *)(ld_region_alloc((uint64_t)(nm + 1) * 8));
-        uint32_t *nv = (uint32_t *)(ld_region_alloc((uint64_t)(nm + 1) * 4));
-        memset(nk, 0xff, (uint64_t)(nm + 1) * 8);
+        uint64_t *nk = static_cast<uint64_t *>(
+            ld_region_alloc(static_cast<uint64_t>(nm + 1) * 8));
+        uint32_t *nv = static_cast<uint32_t *>(
+            ld_region_alloc(static_cast<uint64_t>(nm + 1) * 4));
+        memset(nk, 0xff, static_cast<uint64_t>(nm + 1) * 8);
         for (uint32_t i = 0; ctx->relocations.thunk_redirect_keys &&
                              i <= ctx->relocations.thunk_redirect_mask;
              i++)
             if (ctx->relocations.thunk_redirect_keys[i] != UINT64_MAX) {
-                uint32_t j =
-                    (uint32_t)(ctx->relocations.thunk_redirect_keys[i] *
-                                   0x9E3779B97F4A7C15ULL >>
-                               32) &
-                    nm;
+                uint32_t j = static_cast<uint32_t>(
+                                 ctx->relocations.thunk_redirect_keys[i] *
+                                     0x9E3779B97F4A7C15ULL >>
+                                 32) &
+                             nm;
                 while (nk[j] != UINT64_MAX)
                     j = (j + 1) & nm;
                 nk[j] = ctx->relocations.thunk_redirect_keys[i];
@@ -35,8 +37,8 @@ VPRIV void a64_ld_thunk_relocation_record(struct ld_context *ctx, uint32_t isec,
         ctx->relocations.thunk_redirect_mask = nm;
     }
     ctx->inputs.sections.v[isec].thunked = true;
-    uint64_t k = (uint64_t)isec << 32 | ri;
-    uint32_t j = (uint32_t)(k * 0x9E3779B97F4A7C15ULL >> 32) &
+    uint64_t k = static_cast<uint64_t>(isec) << 32 | ri;
+    uint32_t j = static_cast<uint32_t>(k * 0x9E3779B97F4A7C15ULL >> 32) &
                  ctx->relocations.thunk_redirect_mask;
     while (ctx->relocations.thunk_redirect_keys[j] != UINT64_MAX &&
            ctx->relocations.thunk_redirect_keys[j] != k)
@@ -51,8 +53,8 @@ VPRIV uint32_t a64_ld_thunk_relocation_find(struct ld_context *ctx,
 {
     if (!ctx->relocations.thunk_redirect_keys)
         return LD_NONE;
-    uint64_t k = (uint64_t)isec << 32 | ri;
-    uint32_t j = (uint32_t)(k * 0x9E3779B97F4A7C15ULL >> 32) &
+    uint64_t k = static_cast<uint64_t>(isec) << 32 | ri;
+    uint32_t j = static_cast<uint32_t>(k * 0x9E3779B97F4A7C15ULL >> 32) &
                  ctx->relocations.thunk_redirect_mask;
     while (ctx->relocations.thunk_redirect_keys[j] != UINT64_MAX) {
         if (ctx->relocations.thunk_redirect_keys[j] == k)
@@ -72,9 +74,9 @@ VPRIV uint64_t a64_ld_thunk_destination(struct ld_context *ctx, uint32_t t)
     a64_ld_thunk *th = &ctx->relocations.thunks.v[t];
     if (th->global_symbol != LD_NONE)
         return ld_global_symbol_address(ctx, th->global_symbol) +
-               (uint64_t)th->addend;
+               static_cast<uint64_t>(th->addend);
     return ld_input_section_address(ctx, th->input_section, th->value) +
-           (uint64_t)th->addend;
+           static_cast<uint64_t>(th->addend);
 }
 
 VPRIV bool a64_ld_branch_is_in_range(uint64_t src, uint64_t dst)

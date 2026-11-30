@@ -133,14 +133,17 @@ CC_PRIVATE bool cc_builtin_fold(cc *c, const node *x, cc_value *v)
         if (!cc_constant_eval(c, arg[1], &a) || a.kind != CC_VALUE_INTEGER)
             return false;
         if (cc_builtin_object_size_pointer_bound(c, arg[0], &b, 0,
-                                                 (unsigned)a.i)) {
+                                                 static_cast<unsigned>(a.i))) {
             const i128 end =
                 (a.i & 1) && (b.whole < 0 || b.sub < b.whole) ? b.sub : b.whole;
-            v->i = end < 0 ? (a.i & 2 ? 0 : (i128)(uint64_t)-1)
-                   : b.offset < 0 || b.offset > end ? 0
-                                                    : end - b.offset;
+            v->i =
+                end < 0
+                    ? (a.i & 2 ? 0
+                               : static_cast<i128>(static_cast<uint64_t>(-1)))
+                : b.offset < 0 || b.offset > end ? 0
+                                                 : end - b.offset;
         } else
-            v->i = a.i & 2 ? 0 : (i128)(uint64_t)-1;
+            v->i = a.i & 2 ? 0 : static_cast<i128>(static_cast<uint64_t>(-1));
         v->ice = false;
         return true;
     }
@@ -175,7 +178,7 @@ CC_PRIVATE bool cc_builtin_fold(cc *c, const node *x, cc_value *v)
             s = AST_NODE(s)->a;
         if (AST_NODE(s)->op != AST_NODE_STRING)
             return false;
-        v->i = (i128)strlen(c->strs[AST_NODE(s)->a].s);
+        v->i = static_cast<i128>(strlen(c->strs[AST_NODE(s)->a].s));
         v->ice =
             true; /* clang: an integer constant expression (the kernel's __is_constexpr
 				   picks __builtin_strlen over __fortify_strlen in static initializers);
@@ -219,7 +222,7 @@ CC_PRIVATE bool cc_builtin_fold(cc *c, const node *x, cc_value *v)
             !cc_constant_eval(c, arg[0], &a) || a.kind != CC_VALUE_FLOAT)
             return false;
         u128 q = a.ld ? a.q : vsoftfloat_of_double(a.f);
-        unsigned exponent = (unsigned)(q >> 112) & 0x7fff;
+        unsigned exponent = static_cast<unsigned>(q >> 112) & 0x7fff;
         int kind = AST_TYPE_KIND(c, AST_NODE(arg[0])->ty);
         unsigned minimum =
             kind == AST_TYPE_FLOAT16                              ? 16383 - 14
@@ -315,7 +318,9 @@ CC_PRIVATE bool cc_builtin_fold(cc *c, const node *x, cc_value *v)
     case CC_BUILTIN_ISSIGNALING:
         if (!cc_constant_eval(c, arg[0], &a) || a.kind != CC_VALUE_FLOAT)
             return false;
-        v->i = a.ld ? vsoftfloat_is_nan(a.q) && !(a.q & ((u128)1 << 111)) : 0;
+        v->i = a.ld ? vsoftfloat_is_nan(a.q) &&
+                          !(a.q & (static_cast<u128>(1) << 111))
+                    : 0;
         v->ice = false;
         return true;
     case CC_BUILTIN_CLZ:
@@ -359,8 +364,9 @@ CC_PRIVATE bool cc_builtin_fold(cc *c, const node *x, cc_value *v)
         if (!cc_constant_eval(c, arg[0], &a) || a.kind != CC_VALUE_INTEGER)
             return false;
         at = AST_NODE(arg[0])->ty;
-        bits = (unsigned)cc_type_size(c, at) * 8;
-        u = (u128)cc_constant_truncate(c, a.i, cc_type_unsigned(c, at));
+        bits = static_cast<unsigned>(cc_type_size(c, at)) * 8;
+        u = static_cast<u128>(
+            cc_constant_truncate(c, a.i, cc_type_unsigned(c, at)));
         v->ice = a.ice;
         if (operation == vfold_rotate_left || operation == vfold_rotate_right) {
             cc_value count;
@@ -368,13 +374,13 @@ CC_PRIVATE bool cc_builtin_fold(cc *c, const node *x, cc_value *v)
             if (x->c != 2 || !cc_constant_eval(c, arg[1], &count) ||
                 count.kind != CC_VALUE_INTEGER)
                 return false;
-            r = vfold_rotate(u, bits, (u128)count.i,
+            r = vfold_rotate(u, bits, static_cast<u128>(count.i),
                              operation == vfold_rotate_right);
             v->ice = v->ice && count.ice;
         } else if (!vfold_integer(operation, u, bits, &r)) {
             return false; /* clz and ctz of 0 are undefined */
         }
-        v->i = cc_constant_truncate(c, (i128)r, x->ty);
+        v->i = cc_constant_truncate(c, static_cast<i128>(r), x->ty);
         return true;
     }
     default:

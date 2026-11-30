@@ -23,12 +23,12 @@ static void a64_ld_thunk_calls_collect(struct ld_context *ctx,
         if (is->object == LD_NONE)
             continue;
         for (auto &rela : is->rela_range()) {
-            uint32_t type = (uint32_t)rela.r_info;
+            uint32_t type = static_cast<uint32_t>(rela.r_info);
             n += type == R_AARCH64_CALL26 || type == R_AARCH64_JUMP26;
         }
     }
-    d->calls = (struct a64_ld_call *)(ld_region_alloc(
-        (size_t)n * sizeof(a64_ld_call) + 1));
+    d->calls = static_cast<struct a64_ld_call *>(
+        ld_region_alloc(static_cast<size_t>(n) * sizeof(a64_ld_call) + 1));
     d->call_count = 0;
     for (auto section : d->sections) {
         uint32_t si = section;
@@ -38,7 +38,7 @@ static void a64_ld_thunk_calls_collect(struct ld_context *ctx,
         ld_object *o = ctx->inputs.objects.v[is->object];
         for (uint32_t r = 0; r < is->rela_count; r++) {
             const elf_rela *rl = &is->rela[r];
-            uint32_t type = (uint32_t)rl->r_info;
+            uint32_t type = static_cast<uint32_t>(rl->r_info);
             if (type != R_AARCH64_CALL26 && type != R_AARCH64_JUMP26)
                 continue;
             a64_ld_call *c = &d->calls[d->call_count++];
@@ -74,7 +74,7 @@ static void a64_ld_thunk_calls_collect(struct ld_context *ctx,
                 ds->output_section == LD_OUTPUT_SECTION_DISCARD)
                 continue;
             c->destination_section = sec;
-            c->destination_offset = val + (uint64_t)rl->r_addend;
+            c->destination_offset = val + static_cast<uint64_t>(rl->r_addend);
         }
     }
 }
@@ -199,7 +199,8 @@ VPRIV bool a64_ld_thunks_create(struct ld_context *ctx, int pass)
                             dg != LD_NONE
                                 ? ld_global_name(ctx, dg)
                                 : o->string_table + o->symbols[symi].st_name;
-                        char *nm = (char *)(ld_region_alloc(strlen(dn) + 20));
+                        char *nm = static_cast<char *>(
+                            ld_region_alloc(strlen(dn) + 20));
                         sprintf(nm, "__AArch64ADRPThunk_%s", dn);
                         tn.name = nm;
                         a64_ld_thunk_section *tsx =
@@ -226,13 +227,13 @@ VPRIV bool a64_ld_thunks_create(struct ld_context *ctx, int pass)
                 uint64_t off = 0;
                 for (auto entry : tsx->list) {
                     a64_ld_thunk *tx = &ctx->relocations.thunks.v[entry];
-                    tx->offset = (uint32_t)off;
+                    tx->offset = static_cast<uint32_t>(off);
                     /* getMayUseShortThunk(): b if the destination is within
 					   +-128 MiB, decided against the current layout */
                     if (!tx->is_long) {
-                        int64_t dd =
-                            (int64_t)(a64_ld_thunk_destination(ctx, entry) -
-                                      a64_ld_thunk_address(ctx, entry));
+                        int64_t dd = static_cast<int64_t>(
+                            a64_ld_thunk_destination(ctx, entry) -
+                            a64_ld_thunk_address(ctx, entry));
                         tx->is_long = !ld_value_fits_signed(dd, 28);
                     }
                     tx->size = tx->is_long ? 12 : 4;

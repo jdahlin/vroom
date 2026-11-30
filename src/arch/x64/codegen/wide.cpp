@@ -30,7 +30,7 @@ static int x64_wnew(codegen_context *e, int64_t *slot)
                         .offset = walk_slot_temporary(e, 16, 16)};
 
     if (slot)
-        *slot = (int64_t)l.offset;
+        *slot = static_cast<int64_t>(l.offset);
     return x64_laddr(e, &l);
 }
 
@@ -40,9 +40,12 @@ VPRIV codegen_value x64_wconst(codegen_context *e, i128 v)
     int rd = x64_wnew(e, nullptr);
     codegen_lvalue lo = x64_wat(rd, 0), hi = x64_wat(rd, 8);
 
-    x64_record_emit_move_immediate(e, R11, (int64_t)(uint64_t)v);
+    x64_record_emit_move_immediate(
+        e, R11, static_cast<int64_t>(static_cast<uint64_t>(v)));
     x64_record_emit_memory(e, X64_OP_ST, 8, R11, &lo, false);
-    x64_record_emit_move_immediate(e, R11, (int64_t)(uint64_t)((u128)v >> 64));
+    x64_record_emit_move_immediate(e, R11,
+                                   static_cast<int64_t>(static_cast<uint64_t>(
+                                       static_cast<u128>(v) >> 64)));
     x64_record_emit_memory(e, X64_OP_ST, 8, R11, &hi, false);
     return x64_wv(rd);
 }
@@ -187,7 +190,7 @@ static int64_t x64_wword(codegen_context *e, int r, int off)
 
     x64_record_emit_memory(e, X64_OP_LD, 8, R11, &s, false);
     x64_record_emit_memory(e, X64_OP_ST, 8, R11, &d, false);
-    return (int64_t)d.offset;
+    return static_cast<int64_t>(d.offset);
 }
 
 /* a frame word into a new temporary */
@@ -219,8 +222,8 @@ VPRIV codegen_value x64_wbin(codegen_context *e, int op, bool sgn,
         int r;
 
         ra = x64_waddr(e, &a);
-        w0 = (int32_t)x64_wword(e, ra, 0);
-        w1 = (int32_t)x64_wword(e, ra, 8);
+        w0 = static_cast<int32_t>(x64_wword(e, ra, 0));
+        w1 = static_cast<int32_t>(x64_wword(e, ra, 8));
         x64_tfree(e, ra);
         v = x64_bin(e, LEX_TOKEN_AMPERSAND, 8, false, b,
                     codegen_value_constant(127));
@@ -473,7 +476,7 @@ VPRIV codegen_value x64_wcmp(codegen_context *e, int op, bool sgn,
     x64_tfree(e, rb);
     x64_record_emit_three_registers(e, X64_OP_SETCC, 4, t, X64_REGISTER_NONE,
                                     X64_REGISTER_NONE)
-        ->condition = (uint8_t)cc;
+        ->condition = static_cast<uint8_t>(cc);
     return x64_wv(t);
 }
 
@@ -531,7 +534,8 @@ VPRIV codegen_value x64_wcvt(codegen_context *e, codegen_value v,
     if (tw && v.kind == CODEGEN_VALUE_CONSTANT)
         return x64_wconst(e, walk_type_is_signed(c, from)
                                  ? v.integer
-                                 : (i128)(u128)(uint64_t)v.integer);
+                                 : static_cast<i128>(static_cast<u128>(
+                                       static_cast<uint64_t>(v.integer))));
     if (tw && codegen_type_is_float(c, from)) {
         int fs = walk_type_size(c, from), rd;
         int64_t w[1];
@@ -541,7 +545,7 @@ VPRIV codegen_value x64_wcvt(codegen_context *e, codegen_value v,
 
         x64_record_emit_memory(e, X64_OP_ST, 8, v.register_number, &d, false);
         x64_tfree(e, v.register_number);
-        w[0] = (int64_t)d.offset;
+        w[0] = static_cast<int64_t>(d.offset);
         rd = x64_wnew(e, &slot);
         x64_lcall(
             e,
@@ -599,7 +603,7 @@ VPRIV codegen_value x64_wcvt(codegen_context *e, codegen_value v,
                                  : CODEGEN_LIBRARY_FLOATTIDF)
                       : (ts == 4 ? CODEGEN_LIBRARY_FLOATUNTISF
                                  : CODEGEN_LIBRARY_FLOATUNTIDF),
-                  w, 2, -1, (int64_t)d.offset, 1, true);
+                  w, 2, -1, static_cast<int64_t>(d.offset), 1, true);
         x = x64_ftreg(e);
         x64_record_emit_memory(e, X64_OP_LD, ts, x, &d, false);
         return x64_wv(x);
@@ -634,7 +638,8 @@ static void x64_bignorm(codegen_context *e, int rd, ast_qualified_type t)
     cc *c = e->compile_context;
     unsigned bits = T(c, t)->n, rem = bits & 63;
     if (rem) {
-        codegen_lvalue top = x64_wat(rd, (int)codegen_type_size(c, t) - 8);
+        codegen_lvalue top =
+            x64_wat(rd, static_cast<int>(codegen_type_size(c, t)) - 8);
         x64_record_emit_memory(e, X64_OP_LD, 8, R11, &top, false);
         x64_record_emit_three_registers(e, X64_OP_SHLI, 8, R11, R11,
                                         X64_REGISTER_NONE)
@@ -651,15 +656,18 @@ VPRIV codegen_value x64_bigconst(codegen_context *e, ast_qualified_type t,
                                  const uint32_t *words, i128 small)
 {
     int rd = x64_bignew(e, t);
-    unsigned n = (unsigned)codegen_type_size(e->compile_context, t) / 8;
+    unsigned n =
+        static_cast<unsigned>(codegen_type_size(e->compile_context, t)) / 8;
     for (unsigned i = 0; i < n; i++) {
-        codegen_lvalue l = x64_wat(rd, (int)i * 8);
-        uint64_t w = words ? (uint64_t)words[2 * i] | (uint64_t)words[2 * i + 1]
-                                                          << 32
-                     : i < 2     ? (uint64_t)((u128)small >> (i * 64))
-                     : small < 0 ? UINT64_MAX
-                                 : 0;
-        x64_record_emit_move_immediate(e, R11, (int64_t)w);
+        codegen_lvalue l = x64_wat(rd, static_cast<int>(i) * 8);
+        uint64_t w =
+            words ? static_cast<uint64_t>(words[2 * i]) |
+                        static_cast<uint64_t>(words[2 * i + 1]) << 32
+            : i < 2
+                ? static_cast<uint64_t>(static_cast<u128>(small) >> (i * 64))
+            : small < 0 ? UINT64_MAX
+                        : 0;
+        x64_record_emit_move_immediate(e, R11, static_cast<int64_t>(w));
         x64_record_emit_memory(e, X64_OP_ST, 8, R11, &l, false);
     }
     x64_bignorm(e, rd, t);
@@ -686,7 +694,7 @@ static codegen_value x64_bigword(codegen_context *e, int ra, unsigned n, int i,
     int ri = x64_toreg(e, &index), r = x64_treg(e), cmp = x64_treg(e);
     uint32_t done = walk_label_new(e);
     if (right && sgn) {
-        codegen_lvalue top = x64_wat(ra, (int)(n - 1) * 8);
+        codegen_lvalue top = x64_wat(ra, static_cast<int>(n - 1) * 8);
         x64_record_emit_memory(e, X64_OP_LD, 8, r, &top, false);
         x64_record_emit_three_registers(e, X64_OP_SARI, 8, r, r,
                                         X64_REGISTER_NONE)
@@ -712,7 +720,8 @@ static codegen_value x64_bigshift(codegen_context *e, int op,
                                   codegen_value b)
 {
     bool right = op == LEX_TOKEN_GREATER_GREATER;
-    unsigned n = (unsigned)codegen_type_size(e->compile_context, t) / 8;
+    unsigned n =
+        static_cast<unsigned>(codegen_type_size(e->compile_context, t)) / 8;
     int ra = x64_toreg(e, &a), rd = x64_bignew(e, t);
     int64_t whole = walk_slot_temporary(e, 8, 8),
             bits = walk_slot_temporary(e, 8, 8);
@@ -731,16 +740,16 @@ static codegen_value x64_bigshift(codegen_context *e, int op,
     x64_record_emit_memory(e, X64_OP_ST, 8, b.register_number, &bl, false);
     x64_tfree(e, b.register_number);
     for (unsigned i = 0; i < n; i++) {
-        codegen_lvalue out = x64_wat(rd, (int)i * 8);
+        codegen_lvalue out = x64_wat(rd, static_cast<int>(i) * 8);
         uint32_t done = walk_label_new(e);
         codegen_value v = x64_bigword(
-            e, ra, n, (int)i, right,
+            e, ra, n, static_cast<int>(i), right,
             right && walk_type_is_signed(e->compile_context, t), whole);
         v = x64_bin(e, op, 8, false, v, x64_bigslot(e, bits));
         x64_record_emit_memory(e, X64_OP_ST, 8, v.register_number, &out, false);
         x64_tfree(e, v.register_number);
         x64_brz(e, x64_bigslot(e, bits), 8, false, done);
-        v = x64_bigword(e, ra, n, (int)i + (right ? 1 : -1), right,
+        v = x64_bigword(e, ra, n, static_cast<int>(i) + (right ? 1 : -1), right,
                         right && walk_type_is_signed(e->compile_context, t),
                         whole);
         codegen_value count =
@@ -768,7 +777,7 @@ static void x64_bigneg_if(codegen_context *e, int ptr, unsigned n,
     x64_brz(e, sign, 8, false, done);
     int r = x64_treg(e);
     for (unsigned i = 0; i < n; i++) {
-        codegen_lvalue l = x64_wat(ptr, (int)i * 8);
+        codegen_lvalue l = x64_wat(ptr, static_cast<int>(i) * 8);
         x64_record_emit_memory(e, X64_OP_LD, 8, R11, &l, false);
         x64_record_emit_move_immediate(e, r, 0);
         x64_record_emit_three_registers(e, i ? X64_OP_SBB : X64_OP_SUB, 8, r, r,
@@ -786,7 +795,8 @@ static codegen_value x64_bigdiv(codegen_context *e, int op,
                                 ast_qualified_type t, codegen_value a,
                                 codegen_value b)
 {
-    unsigned n = (unsigned)codegen_type_size(e->compile_context, t) / 8;
+    unsigned n =
+        static_cast<unsigned>(codegen_type_size(e->compile_context, t)) / 8;
     int qa = x64_toreg(e, &a), db = x64_toreg(e, &b);
     int q = x64_bignew(e, t), d = x64_bignew(e, t);
     x64_copy(e, q, qa, 8 * n);
@@ -806,8 +816,8 @@ static codegen_value x64_bigdiv(codegen_context *e, int op,
                              .offset = sa},
                        lb = la;
         lb.offset = sb;
-        codegen_lvalue at = x64_wat(q, (int)(n - 1) * 8),
-                       bt = x64_wat(d, (int)(n - 1) * 8);
+        codegen_lvalue at = x64_wat(q, static_cast<int>(n - 1) * 8),
+                       bt = x64_wat(d, static_cast<int>(n - 1) * 8);
         x64_record_emit_memory(e, X64_OP_LD, 8, R11, &at, false);
         x64_record_emit_three_registers(e, X64_OP_SARI, 8, R11, R11,
                                         X64_REGISTER_NONE)
@@ -826,21 +836,21 @@ static codegen_value x64_bigdiv(codegen_context *e, int op,
     x64_record_emit_move_immediate(e, count, n * 64);
     x64_label(e, loop);
     for (unsigned i = 0; i < n; i++) {
-        codegen_lvalue l = x64_wat(q, (int)i * 8);
+        codegen_lvalue l = x64_wat(q, static_cast<int>(i) * 8);
         x64_record_emit_memory(e, X64_OP_LD, 8, r, &l, false);
         x64_record_emit_three_registers(e, i ? X64_OP_ADC : X64_OP_ADD, 8, r, r,
                                         r);
         x64_record_emit_memory(e, X64_OP_ST, 8, r, &l, false);
     }
     for (unsigned i = 0; i <= n; i++) {
-        codegen_lvalue l = x64_wat(rem, (int)i * 8);
+        codegen_lvalue l = x64_wat(rem, static_cast<int>(i) * 8);
         x64_record_emit_memory(e, X64_OP_LD, 8, r, &l, false);
         x64_record_emit_three_registers(e, X64_OP_ADC, 8, r, r, r);
         x64_record_emit_memory(e, X64_OP_ST, 8, r, &l, false);
     }
     for (unsigned i = 0; i <= n; i++) {
-        codegen_lvalue al = x64_wat(rem, (int)i * 8),
-                       bl = x64_wat(d, (int)i * 8);
+        codegen_lvalue al = x64_wat(rem, static_cast<int>(i) * 8),
+                       bl = x64_wat(d, static_cast<int>(i) * 8);
         x64_record_emit_memory(e, X64_OP_LD, 8, r, &al, false);
         if (i < n)
             x64_record_emit_memory(e, X64_OP_LD, 8, R11, &bl, false);
@@ -853,8 +863,8 @@ static codegen_value x64_bigdiv(codegen_context *e, int op,
     branch->condition = X64_CONDITION_B;
     branch->label = less;
     for (unsigned i = 0; i <= n; i++) {
-        codegen_lvalue al = x64_wat(rem, (int)i * 8),
-                       bl = x64_wat(d, (int)i * 8);
+        codegen_lvalue al = x64_wat(rem, static_cast<int>(i) * 8),
+                       bl = x64_wat(d, static_cast<int>(i) * 8);
         x64_record_emit_memory(e, X64_OP_LD, 8, r, &al, false);
         if (i < n)
             x64_record_emit_memory(e, X64_OP_LD, 8, R11, &bl, false);
@@ -905,7 +915,7 @@ VPRIV codegen_value x64_bigbin(codegen_context *e, int op, ast_qualified_type t,
     if (op == LEX_TOKEN_LESS_LESS || op == LEX_TOKEN_GREATER_GREATER)
         return x64_bigshift(e, op, t, a, b);
     cc *c = e->compile_context;
-    unsigned n = (unsigned)codegen_type_size(c, t) / 8;
+    unsigned n = static_cast<unsigned>(codegen_type_size(c, t)) / 8;
     int ra = x64_toreg(e, &a), rb = x64_toreg(e, &b);
     int rd = x64_bignew(e, t), r = x64_treg(e);
     if (op == LEX_TOKEN_STAR) {
@@ -914,9 +924,9 @@ VPRIV codegen_value x64_bigbin(codegen_context *e, int op, ast_qualified_type t,
         for (unsigned i = 0; i < 2 * n; i++) {
             x64_record_emit_move_immediate(e, carry, 0);
             for (unsigned j = 0; j < 2 * n - i; j++) {
-                codegen_lvalue al = x64_wat(ra, (int)i * 4),
-                               bl = x64_wat(rb, (int)j * 4);
-                codegen_lvalue dl = x64_wat(rd, (int)(i + j) * 4);
+                codegen_lvalue al = x64_wat(ra, static_cast<int>(i) * 4),
+                               bl = x64_wat(rb, static_cast<int>(j) * 4);
+                codegen_lvalue dl = x64_wat(rd, static_cast<int>(i + j) * 4);
                 x64_record_emit_memory(e, X64_OP_LD, 4, r, &al, false);
                 x64_record_emit_memory(e, X64_OP_LD, 4, R11, &bl, false);
                 x64_record_emit_three_registers(e, X64_OP_IMUL, 8, r, r, R11);
@@ -944,9 +954,9 @@ VPRIV codegen_value x64_bigbin(codegen_context *e, int op, ast_qualified_type t,
             codegen_fatal_report(e, 0,
                                  "wide _BitInt operation not implemented");
         for (unsigned i = 0; i < n; i++) {
-            codegen_lvalue al = x64_wat(ra, (int)i * 8),
-                           bl = x64_wat(rb, (int)i * 8),
-                           dl = x64_wat(rd, (int)i * 8);
+            codegen_lvalue al = x64_wat(ra, static_cast<int>(i) * 8),
+                           bl = x64_wat(rb, static_cast<int>(i) * 8),
+                           dl = x64_wat(rd, static_cast<int>(i) * 8);
             x64_record_emit_memory(e, X64_OP_LD, 8, r, &al, false);
             x64_record_emit_memory(e, X64_OP_LD, 8, R11, &bl, false);
             x64_record_emit_three_registers(e, i ? next : first, 8, r, r, R11);
@@ -967,7 +977,8 @@ VPRIV codegen_value x64_bigcmp(codegen_context *e, int op, ast_qualified_type t,
         a = x64_bigconst(e, t, nullptr, a.integer);
     if (b.kind == CODEGEN_VALUE_CONSTANT)
         b = x64_bigconst(e, t, nullptr, b.integer);
-    unsigned n = (unsigned)codegen_type_size(e->compile_context, t) / 8;
+    unsigned n =
+        static_cast<unsigned>(codegen_type_size(e->compile_context, t)) / 8;
     int ra = x64_toreg(e, &a), rb = x64_toreg(e, &b), r = x64_treg(e), cc;
     bool eq = op == LEX_TOKEN_EQUAL_EQUAL || op == LEX_TOKEN_EXCLAMATION_EQUAL;
     bool swap = op == LEX_TOKEN_GREATER || op == LEX_TOKEN_LESS_EQUAL;
@@ -975,8 +986,8 @@ VPRIV codegen_value x64_bigcmp(codegen_context *e, int op, ast_qualified_type t,
     if (eq)
         x64_record_emit_move_immediate(e, r, 0);
     for (unsigned i = 0; i < n; i++) {
-        codegen_lvalue al = x64_wat(swap ? rb : ra, (int)i * 8),
-                       bl = x64_wat(swap ? ra : rb, (int)i * 8);
+        codegen_lvalue al = x64_wat(swap ? rb : ra, static_cast<int>(i) * 8),
+                       bl = x64_wat(swap ? ra : rb, static_cast<int>(i) * 8);
         x64_record_emit_memory(e, X64_OP_LD, 8, eq ? u : r, &al, false);
         x64_record_emit_memory(e, X64_OP_LD, 8, R11, &bl, false);
         x64_record_emit_three_registers(e,
@@ -1000,7 +1011,7 @@ VPRIV codegen_value x64_bigcmp(codegen_context *e, int op, ast_qualified_type t,
     x64_tfree(e, rb);
     x64_record_emit_three_registers(e, X64_OP_SETCC, 4, r, X64_REGISTER_NONE,
                                     X64_REGISTER_NONE)
-        ->condition = (uint8_t)cc;
+        ->condition = static_cast<uint8_t>(cc);
     return x64_wv(r);
 }
 
@@ -1021,13 +1032,15 @@ VPRIV codegen_value x64_bigcvt(codegen_context *e, codegen_value v,
         if (!fb && !((KIND(c, from) == AST_TYPE_INT128) ||
                      (KIND(c, from) == AST_TYPE_UINT128)))
             v = x64_wcvt(e, v, from, codegen_type_primitive(AST_TYPE_INT128));
-        unsigned src = fb ? (unsigned)codegen_type_size(c, from) / 8 : 2,
-                 dst = (unsigned)codegen_type_size(c, to) / 8;
+        unsigned src =
+                     fb ? static_cast<unsigned>(codegen_type_size(c, from)) / 8
+                        : 2,
+                 dst = static_cast<unsigned>(codegen_type_size(c, to)) / 8;
         int rs = x64_waddr(e, &v), rd = x64_bignew(e, to);
         for (unsigned i = 0; i < dst; i++) {
-            codegen_lvalue d = x64_wat(rd, (int)i * 8);
+            codegen_lvalue d = x64_wat(rd, static_cast<int>(i) * 8);
             if (i < src) {
-                codegen_lvalue s = x64_wat(rs, (int)i * 8);
+                codegen_lvalue s = x64_wat(rs, static_cast<int>(i) * 8);
                 x64_record_emit_memory(e, X64_OP_LD, 8, R11, &s, false);
             } else if (i == src) {
                 if (walk_type_is_signed(c, from))
@@ -1048,7 +1061,7 @@ VPRIV codegen_value x64_bigcvt(codegen_context *e, codegen_value v,
         rd = x64_treg(e);
         x64_record_emit_move_immediate(e, rd, 0);
         for (unsigned i = 0; i < codegen_type_size(c, from) / 8; i++) {
-            codegen_lvalue l = x64_wat(rs, (int)i * 8);
+            codegen_lvalue l = x64_wat(rs, static_cast<int>(i) * 8);
             x64_record_emit_memory(e, X64_OP_LD, 8, R11, &l, false);
             x64_record_emit_three_registers(e, X64_OP_OR, 8, rd, rd, R11);
         }
@@ -1061,7 +1074,8 @@ VPRIV codegen_value x64_bigcvt(codegen_context *e, codegen_value v,
     } else {
         codegen_lvalue l = x64_wat(rs, 0);
         rd = x64_treg(e);
-        x64_record_emit_memory(e, X64_OP_LD, (int)codegen_type_size(c, to), rd,
+        x64_record_emit_memory(e, X64_OP_LD,
+                               static_cast<int>(codegen_type_size(c, to)), rd,
                                &l, walk_type_is_signed(c, to));
     }
     x64_tfree(e, rs);

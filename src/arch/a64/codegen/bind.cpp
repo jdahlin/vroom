@@ -35,7 +35,7 @@ VPRIV int64_t bind_slot(codegen_context *e, uint32_t s)
         int rr = regvar_reg(c, s);
 
         if (rr >= 0)
-            b->register_number = (uint8_t)rr;
+            b->register_number = static_cast<uint8_t>(rr);
     }
     b->slot = a64_frame_slot_allocate(
         e, codegen_type_size(c, t) ? codegen_type_size(c, t) : 1, al);
@@ -121,7 +121,7 @@ VPRIV codegen_lvalue local_lval(codegen_context *e, uint32_t s)
         a64_record_emit_memory(e, A64_OP_LD, 3, 0, r, A64_REGISTER_FRAME,
                                b->slot);
         l.kind = CODEGEN_LVALUE_REGISTER;
-        l.register_number = (uint8_t)r;
+        l.register_number = static_cast<uint8_t>(r);
         return l;
     }
     l.kind = CODEGEN_LVALUE_FRAME;

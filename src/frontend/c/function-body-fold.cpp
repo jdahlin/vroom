@@ -35,8 +35,8 @@ CC_PRIVATE void cc_function_object_size_locals(cc *c, uint32_t sym0,
             x->op == AST_NODE_POST_DECREMENT) {
             const node *a = AST_NODE(x->a);
             if (a->op == AST_NODE_VARIABLE)
-                c->syms[a->a].flags &=
-                    (uint32_t)(~AST_SYMBOL_FLAG_OBJECT_SIZE_INITIALIZER);
+                c->syms[a->a].flags &= static_cast<uint32_t>(
+                    ~AST_SYMBOL_FLAG_OBJECT_SIZE_INITIALIZER);
         }
     }
 }
@@ -117,20 +117,20 @@ static bool cc_function_local_is_constant(cc *c, uint32_t n,
         v->ice = false;
         if (logarithm) {
             /* Exact normal powers of two: no rounding, errno, or host libm. */
-            unsigned exponent = (unsigned)(bits.u >> 52);
+            unsigned exponent = static_cast<unsigned>(bits.u >> 52);
             if ((bits.u & ((UINT64_C(1) << 52) - 1)) || exponent == 0 ||
                 exponent >= 2047)
                 return false;
-            v->f = (double)((int)exponent - 1023);
+            v->f = static_cast<double>(static_cast<int>(exponent) - 1023);
             return true;
         }
         if (a.f != 2.0 ||
             !cc_function_local_is_constant(c, c->lists[x.b + 1], stable, nsym,
                                            depth + 1, budget, &b) ||
             b.kind != CC_VALUE_FLOAT || !(b.f >= -1022 && b.f <= 1023) ||
-            b.f != (int)b.f)
+            b.f != static_cast<int>(b.f))
             return false;
-        bits.u = (uint64_t)((int)b.f + 1023) << 52;
+        bits.u = static_cast<uint64_t>(static_cast<int>(b.f) + 1023) << 52;
         v->f = bits.f;
         return true;
     }
@@ -158,7 +158,7 @@ CC_PRIVATE void cc_function_body_fold(cc *c, uint32_t sym0, uint32_t node0)
     }
     if (!query)
         return;
-    uint8_t *stable = (uint8_t *)calloc(nsym, 1);
+    uint8_t *stable = static_cast<uint8_t *>(calloc(nsym, 1));
     if (!stable)
         return;
     for (uint32_t i = sym0; i < nsym; i++) {

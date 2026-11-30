@@ -7,8 +7,9 @@
 VPRIV void x64_vir_constant_compare_emit(x64_vir_context *L, int reg, int size,
                                          uint64_t value)
 {
-    int64_t k = size == 4 ? (int64_t)(int32_t)value : (int64_t)value;
-    if (k == (int32_t)k)
+    int64_t k = size == 4 ? static_cast<int64_t>(static_cast<int32_t>(value))
+                          : static_cast<int64_t>(value);
+    if (k == static_cast<int32_t>(k))
         x64_record_emit_three_registers(L->context, X64_OP_CMPI, size,
                                         X64_REGISTER_NONE, reg,
                                         X64_REGISTER_NONE)
@@ -27,7 +28,8 @@ VPRIV void x64_vir_switch_lower(x64_vir_context *L, uint32_t block,
     vir_function *f = L->function;
     bool wide = f->insns[in->a].type == VIR_TYPE_I64;
     uint32_t size = wide ? 8 : 4, n = vir_switch_count(f, in);
-    uint32_t *labels = (uint32_t *)(malloc(((size_t)n + 1) * sizeof *labels));
+    uint32_t *labels = static_cast<uint32_t *>(
+        malloc((static_cast<size_t>(n) + 1) * sizeof *labels));
     if (!labels)
         abort();
     for (uint32_t k = 0; k <= n; k++)
@@ -37,15 +39,18 @@ VPRIV void x64_vir_switch_lower(x64_vir_context *L, uint32_t block,
     if (vir_switch_is_dense(f, in, &lo, &span)) {
         uint32_t table = walk_label_new(e);
         if (selector != R10 || (size == 4 && !x64_last_u32(e, R10)))
-            x64_record_emit_three_registers(e, X64_OP_MOV, (int)size, R10,
+            x64_record_emit_three_registers(e, X64_OP_MOV,
+                                            static_cast<int>(size), R10,
                                             selector, X64_REGISTER_NONE);
         if (lo) {
             x64_record_emit_move_immediate(
-                e, R11, size == 4 ? (int64_t)(int32_t)lo : (int64_t)lo);
-            x64_record_emit_three_registers(e, X64_OP_SUB, (int)size, R10, R10,
-                                            R11);
+                e, R11,
+                size == 4 ? static_cast<int64_t>(static_cast<int32_t>(lo))
+                          : static_cast<int64_t>(lo));
+            x64_record_emit_three_registers(
+                e, X64_OP_SUB, static_cast<int>(size), R10, R10, R11);
         }
-        x64_vir_constant_compare_emit(L, R10, (int)size, span);
+        x64_vir_constant_compare_emit(L, R10, static_cast<int>(size), span);
         record *r = x64_record_emit(e, X64_OP_JCC);
         r->condition = X64_CONDITION_A;
         r->label = labels[0];
@@ -79,12 +84,14 @@ VPRIV void x64_vir_switch_lower(x64_vir_context *L, uint32_t block,
             int reg = selector;
             if (a != h) {
                 x64_record_emit_move_immediate(
-                    e, R11, size == 4 ? (int64_t)(int32_t)a : (int64_t)a);
-                x64_record_emit_three_registers(e, X64_OP_SUB, (int)size, R10,
-                                                selector, R11);
+                    e, R11,
+                    size == 4 ? static_cast<int64_t>(static_cast<int32_t>(a))
+                              : static_cast<int64_t>(a));
+                x64_record_emit_three_registers(
+                    e, X64_OP_SUB, static_cast<int>(size), R10, selector, R11);
                 reg = R10;
             }
-            x64_vir_constant_compare_emit(L, reg, (int)size,
+            x64_vir_constant_compare_emit(L, reg, static_cast<int>(size),
                                           a == h ? a : h - a);
             record *r = x64_record_emit(e, X64_OP_JCC);
             r->condition = a == h ? X64_CONDITION_E : X64_CONDITION_BE;

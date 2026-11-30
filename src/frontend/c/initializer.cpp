@@ -49,8 +49,8 @@ struct cc_initializer_list {
 static cc_initializer_list *cc_initializer_list_new(cc *c,
                                                     ast_qualified_type ty)
 {
-    cc_initializer_list *l = (cc_initializer_list *)(cc_heap_allocate(
-        c, sizeof(cc_initializer_list)));
+    cc_initializer_list *l = static_cast<cc_initializer_list *>(
+        cc_heap_allocate(c, sizeof(cc_initializer_list)));
 
     memset(l, 0, sizeof(*l));
     l->ty = ty;
@@ -66,9 +66,9 @@ static cc_initializer_list *cc_initializer_list_new(cc *c,
 
         l->isunion = (r->flags & AST_RECORD_FLAG_UNION) != 0;
         l->n = r->nfield;
-        l->slot = (uint32_t *)(cc_heap_allocate(c, (r->nfield + 1) *
-                                                       sizeof(uint32_t)));
-        l->sub = (struct cc_initializer_list **)(cc_heap_allocate(
+        l->slot = static_cast<uint32_t *>(
+            cc_heap_allocate(c, (r->nfield + 1) * sizeof(uint32_t)));
+        l->sub = static_cast<struct cc_initializer_list **>(cc_heap_allocate(
             c, (r->nfield + 1) * sizeof(cc_initializer_list *)));
         memset(l->slot, 0, (r->nfield + 1) * sizeof(uint32_t));
         memset(l->sub, 0, (r->nfield + 1) * sizeof(cc_initializer_list *));
@@ -82,22 +82,22 @@ static cc_initializer_list *
 cc_initializer_list_copy(cc *c, const cc_initializer_list *from)
 {
     cc_initializer_list *s =
-        (cc_initializer_list *)(cc_heap_allocate(c, sizeof(*s)));
+        static_cast<cc_initializer_list *>(cc_heap_allocate(c, sizeof(*s)));
     *s = *from;
     s->shared = false;
     if (s->array) {
-        s->runs = (cc_initializer_run *)(cc_heap_allocate(
-            c, s->caprun * sizeof(cc_initializer_run)));
+        s->runs = static_cast<cc_initializer_run *>(
+            cc_heap_allocate(c, s->caprun * sizeof(cc_initializer_run)));
         if (s->nrun)
             memcpy(s->runs, from->runs, s->nrun * sizeof(cc_initializer_run));
         for (const auto &run : s->runs_range())
             if (run.sub)
                 run.sub->shared = true;
     } else {
-        s->slot =
-            (uint32_t *)(cc_heap_allocate(c, (s->n + 1) * sizeof(uint32_t)));
-        s->sub = (struct cc_initializer_list **)(cc_heap_allocate(
-            c, (s->n + 1) * sizeof(cc_initializer_list *)));
+        s->slot = static_cast<uint32_t *>(
+            cc_heap_allocate(c, (s->n + 1) * sizeof(uint32_t)));
+        s->sub = static_cast<struct cc_initializer_list **>(
+            cc_heap_allocate(c, (s->n + 1) * sizeof(cc_initializer_list *)));
         memcpy(s->slot, from->slot, (s->n + 1) * sizeof(uint32_t));
         memcpy(s->sub, from->sub, (s->n + 1) * sizeof(cc_initializer_list *));
         for (auto entry : vspan(s->sub, s->n))
@@ -122,8 +122,8 @@ static void cc_initializer_list_run_set(cc *c, cc_initializer_list *l,
 {
     if (l->nrun == l->caprun) {
         uint32_t ncap = l->caprun ? l->caprun * 2 : 8;
-        cc_initializer_run *nr = (cc_initializer_run *)(cc_heap_allocate(
-            c, ncap * sizeof(cc_initializer_run)));
+        cc_initializer_run *nr = static_cast<cc_initializer_run *>(
+            cc_heap_allocate(c, ncap * sizeof(cc_initializer_run)));
 
         if (l->nrun)
             memcpy(nr, l->runs, l->nrun * sizeof(cc_initializer_run));
@@ -160,7 +160,7 @@ static void cc_initializer_list_set(cc *c, cc_initializer_list *l, uint64_t i,
         l->ubase = 0;
         for (uint64_t k = 0; k < l->n; k++)
             l->slot[k] = 0, l->sub[k] = nullptr;
-        l->ufield = (uint32_t)i;
+        l->ufield = static_cast<uint32_t>(i);
         l->uset = true;
     }
     l->slot[i] = node;
@@ -203,11 +203,11 @@ static void cc_initializer_list_expand(cc *c, cc_initializer_list *s,
         for (uint32_t k = 0; k < str->n && (s->unknown || k < s->n); k++) {
             i128 x = 0;
 
-            memcpy(&x, str->s + (size_t)k * str->esz, str->esz);
+            memcpy(&x, str->s + static_cast<size_t>(k) * str->esz, str->esz);
             if (cc_type_is_signed(c, et))
-                x = str->esz == 1   ? (int8_t)x
-                    : str->esz == 2 ? (int16_t)x
-                                    : (int32_t)x;
+                x = str->esz == 1   ? static_cast<int8_t>(x)
+                    : str->esz == 2 ? static_cast<int16_t>(x)
+                                    : static_cast<int32_t>(x);
             cc_initializer_list_run_set(
                 c, s, k, k, cc_node_integer_new(c, x, et, loc), nullptr);
         }
@@ -231,7 +231,8 @@ static void cc_initializer_list_expand(cc *c, cc_initializer_list *s,
         for (uint64_t k = 0; k < s->n; k++) {
             uint32_t e = cc_node_new_operands(
                 c, AST_NODE_INDEX, et, loc, cc_node_rvalue(c, v),
-                cc_node_integer_new(c, (i128)k, c->t_ptrdiff, loc));
+                cc_node_integer_new(c, static_cast<i128>(k), c->t_ptrdiff,
+                                    loc));
 
             AST_NODE(e)->flags = AST_NODE_FLAG_LVALUE;
             cc_initializer_list_put(c, s, k, e);
@@ -254,9 +255,9 @@ static void cc_initializer_list_expand(cc *c, cc_initializer_list *s,
                 loc);
             AST_NODE(m)->a = v, AST_NODE(m)->b = AST_TYPE(c, bt)->aux,
             AST_NODE(m)->c = k;
-            AST_NODE(m)->flags =
-                (uint8_t)((AST_NODE(v)->flags & AST_NODE_FLAG_LVALUE) |
-                          (f->bitfield ? AST_NODE_FLAG_BITFIELD : 0));
+            AST_NODE(m)->flags = static_cast<uint8_t>(
+                (AST_NODE(v)->flags & AST_NODE_FLAG_LVALUE) |
+                (f->bitfield ? AST_NODE_FLAG_BITFIELD : 0));
             cc_initializer_list_put(c, s, k, m);
             if (s->isunion)
                 break; /* (its first member; cc_initializer_list_child reads another through v) */
@@ -308,9 +309,9 @@ cc_initializer_list_child(cc *c, cc_initializer_list *l, uint64_t i)
                                           AST_QUALIFIED_TYPE_QUALIFIERS(bt)),
                           AST_NODE(v)->loc);
         AST_NODE(old)->a = v, AST_NODE(old)->b = AST_TYPE(c, bt)->aux,
-        AST_NODE(old)->c = (uint32_t)i;
+        AST_NODE(old)->c = static_cast<uint32_t>(i);
         AST_NODE(old)->flags =
-            (uint8_t)(AST_NODE(v)->flags & AST_NODE_FLAG_LVALUE);
+            static_cast<uint8_t>(AST_NODE(v)->flags & AST_NODE_FLAG_LVALUE);
     }
     {
         cc_initializer_list *s = cc_initializer_list_new(c, et);
@@ -395,7 +396,8 @@ static void cc_initializer_string_fit_check(cc *c, ast_qualified_type arr,
             i128 value = 0;
 
             for (unsigned k = 0; k < str->esz; k++)
-                value |= (i128)(unsigned char)str->s[i * str->esz + k]
+                value |= static_cast<i128>(static_cast<unsigned char>(
+                             str->s[i * str->esz + k]))
                          << (8 * k);
             value = cc_constant_truncate(c, value, from);
             if (cc_constant_truncate(c, value, to) != value) {
@@ -640,19 +642,21 @@ static uint64_t cc_initializer_list_designation_path(cc *c,
                 tyname(c, l->ty));
             return 0;
         }
-        if (a < 0 || b < a || (!l->unknown && (uint64_t)b >= l->n)) {
+        if (a < 0 || b < a ||
+            (!l->unknown && static_cast<uint64_t>(b) >= l->n)) {
             if (a < 0)
                 cc_report_error(c, tok(c)->loc,
                                 "array designator value '%lld' is negative",
-                                (long long)a);
+                                static_cast<long long>(a));
             else
                 cc_report_error(
                     c, tok(c)->loc,
                     "array designator index (%lld) exceeds array bounds (%llu)",
-                    (long long)(b < a ? a : b), (unsigned long long)l->n);
-            return (uint64_t)(b < 0 ? 0 : b) + 1;
+                    static_cast<long long>(b < a ? a : b),
+                    static_cast<unsigned long long>(l->n));
+            return static_cast<uint64_t>(b < 0 ? 0 : b) + 1;
         }
-        lo = (uint64_t)a, hi = (uint64_t)b;
+        lo = static_cast<uint64_t>(a), hi = static_cast<uint64_t>(b);
     }
     /* Remember the final selected element at every level. Undesignated
 	 * elements resume there after the entire range has been installed. */
@@ -660,7 +664,7 @@ static uint64_t cc_initializer_list_designation_path(cc *c,
         for (auto entry : vspan(path, depth))
             cc_id_list_append(c, cursor, entry);
     } else {
-        cc_id_list_append(c, cursor, (uint32_t)hi);
+        cc_id_list_append(c, cursor, static_cast<uint32_t>(hi));
     }
     /* path through anonymous members acts as nested designators */
     if (depth > 1) {
@@ -760,19 +764,17 @@ static uint64_t cc_initializer_list_designation(cc *c, cc_initializer_list *l,
     uint64_t pos = cc_initializer_list_designation_path(c, l, st, &cursor);
     if (cursor.n > 1) {
         cc_initializer_list *small[16],
-            **parents =
-                (cc_initializer_list **)(cursor.n <= 16
-                                             ? small
-                                             : cc_heap_allocate(
-                                                   c, cursor.n *
-                                                          sizeof(*parents)));
+            **parents = static_cast<cc_initializer_list **>(
+                cursor.n <= 16
+                    ? small
+                    : cc_heap_allocate(c, cursor.n * sizeof(*parents)));
         parents[0] = l;
         for (uint32_t i = 1; i < cursor.n; i++)
             parents[i] =
                 cc_initializer_list_child(c, parents[i - 1], cursor.v[i - 1]);
         for (uint32_t i = cursor.n; --i > 0;)
-            cc_initializer_list_continue(c, parents[i],
-                                         (uint64_t)cursor.v[i] + 1, st);
+            cc_initializer_list_continue(
+                c, parents[i], static_cast<uint64_t>(cursor.v[i]) + 1, st);
     }
     return pos;
 }

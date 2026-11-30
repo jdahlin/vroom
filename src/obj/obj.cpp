@@ -25,22 +25,22 @@ void elf_error(ElfObj *o, const char *fmt, ...)
 
 ElfObj *elf_new(void)
 {
-    ElfObj *o = (ElfObj *)reserve(sizeof *o);
-    o->arena.base = (uint8_t *)reserve(ARENA_CAP);
+    ElfObj *o = static_cast<ElfObj *>(reserve(sizeof *o));
+    o->arena.base = static_cast<uint8_t *>(reserve(ARENA_CAP));
     o->arena.cap = ARENA_CAP;
     vregion_asan_start(&o->arena); /* (used: 0, a fresh mapping) */
-    o->secs.base = (uint8_t *)reserve(SEC_CAP);
+    o->secs.base = static_cast<uint8_t *>(reserve(SEC_CAP));
     o->secs.cap = SEC_CAP;
     vregion_asan_start(&o->secs); /* (used: 0, a fresh mapping) */
-    o->frags.base = (uint8_t *)(reserve(FRAG_CAP * sizeof(ElfFrag)));
+    o->frags.base = static_cast<uint8_t *>(reserve(FRAG_CAP * sizeof(ElfFrag)));
     o->frags.cap = FRAG_CAP * sizeof(ElfFrag);
-    o->syms.base = (uint8_t *)reserve(SYMS_CAP);
+    o->syms.base = static_cast<uint8_t *>(reserve(SYMS_CAP));
     o->syms.cap = SYMS_CAP;
     vregion_asan_start(&o->syms); /* (used: 0, a fresh mapping) */
-    o->fixes.base = (uint8_t *)reserve(FIX_CAP);
+    o->fixes.base = static_cast<uint8_t *>(reserve(FIX_CAP));
     o->fixes.cap = FIX_CAP;
     vregion_asan_start(&o->fixes); /* (used: 0, a fresh mapping) */
-    o->regs.base = (uint8_t *)reserve(SYMS_CAP);
+    o->regs.base = static_cast<uint8_t *>(reserve(SYMS_CAP));
     o->regs.cap = SYMS_CAP;
     vregion_asan_start(&o->regs); /* (used: 0, a fresh mapping) */
     o->machine = EM_AARCH64;
@@ -86,7 +86,7 @@ void elf_reset(ElfObj *o)
     memset(o->fixes.base, 0, sizeof(ElfFix));
     o->hmask = 1023;
     o->hcount = 0;
-    o->htab = (uint32_t *)(rpush(&o->arena, (o->hmask + 1) * 4, 64));
+    o->htab = static_cast<uint32_t *>(rpush(&o->arena, (o->hmask + 1) * 4, 64));
     memset(o->htab, 0, (o->hmask + 1) * 4);
     o->has_err = 0;
     o->err[0] = 0;
@@ -98,7 +98,7 @@ void elf_reset(ElfObj *o)
 
 static const char *copyname(ElfObj *o, const char *s, uint32_t n)
 {
-    char *p = (char *)rpush(&o->arena, n + 1, 1);
+    char *p = static_cast<char *>(rpush(&o->arena, n + 1, 1));
     memcpy(p, s, n);
     p[n] = 0;
     return p;
@@ -108,7 +108,7 @@ static const char *copyname(ElfObj *o, const char *s, uint32_t n)
 
 static uint32_t newsym(ElfObj *o, const char *name, uint32_t len, uint32_t h)
 {
-    ElfSym *y = (ElfSym *)rpush(&o->syms, sizeof *y, 8);
+    ElfSym *y = static_cast<ElfSym *>(rpush(&o->syms, sizeof *y, 8));
     memset(y, 0, sizeof *y);
     y->name = copyname(o, name, len);
     y->len = len;
@@ -119,7 +119,7 @@ static uint32_t newsym(ElfObj *o, const char *name, uint32_t len, uint32_t h)
 static void hgrow(ElfObj *o)
 {
     uint32_t nm = o->hmask * 2 + 1;
-    uint32_t *t = (uint32_t *)(rpush(&o->arena, (nm + 1) * 4, 64));
+    uint32_t *t = static_cast<uint32_t *>(rpush(&o->arena, (nm + 1) * 4, 64));
     memset(t, 0, (nm + 1) * 4);
     for (uint32_t i = 0; i <= o->hmask; i++) {
         uint32_t s = o->htab[i];
@@ -173,7 +173,7 @@ uint32_t elf_sym_anon(ElfObj *o, const char *name, uint32_t len)
 void elf_reg_slow(ElfObj *o, uint32_t s)
 {
     elf_symp(o, s)->reg = 1;
-    *(uint32_t *)rpush(&o->regs, 4, 4) = s;
+    *static_cast<uint32_t *>(rpush(&o->regs, 4, 4)) = s;
     o->nreg++;
 }
 
@@ -207,7 +207,7 @@ struct ElfExpr {
 
 void elf_expr_sym(ElfObj *o, uint32_t s, int op, ElfVal x, ElfVal y)
 {
-    ElfExpr *e = (ElfExpr *)rpush(&o->arena, sizeof *e, 8);
+    ElfExpr *e = static_cast<ElfExpr *>(rpush(&o->arena, sizeof *e, 8));
 
     *e = VCC_LITERAL(ElfExpr, s, op, x, y, 0);
     if (!o->expr_tail)
@@ -232,13 +232,16 @@ int elf_expr_op(int op, int64_t p, int64_t q, int64_t *r)
 {
     switch (op) {
     case '+':
-        *r = (int64_t)((uint64_t)p + (uint64_t)q);
+        *r = static_cast<int64_t>(static_cast<uint64_t>(p) +
+                                  static_cast<uint64_t>(q));
         break;
     case '-':
-        *r = (int64_t)((uint64_t)p - (uint64_t)q);
+        *r = static_cast<int64_t>(static_cast<uint64_t>(p) -
+                                  static_cast<uint64_t>(q));
         break;
     case '*':
-        *r = (int64_t)((uint64_t)p * (uint64_t)q);
+        *r = static_cast<int64_t>(static_cast<uint64_t>(p) *
+                                  static_cast<uint64_t>(q));
         break;
     case '/':
         if (!q)
@@ -251,10 +254,10 @@ int elf_expr_op(int op, int64_t p, int64_t q, int64_t *r)
         *r = p % q;
         break;
     case 'L':
-        *r = (int64_t)((uint64_t)p << (q & 63));
+        *r = static_cast<int64_t>(static_cast<uint64_t>(p) << (q & 63));
         break;
     case 'R':
-        *r = (int64_t)((uint64_t)p >> (q & 63));
+        *r = static_cast<int64_t>(static_cast<uint64_t>(p) >> (q & 63));
         break;
     case '&':
         *r = p & q;
@@ -379,7 +382,7 @@ uint32_t elf_section_create(ElfObj *o, const char *name, uint32_t len,
                             uint32_t group)
 {
     uint32_t i = o->nsec++;
-    ElfSec *s = (ElfSec *)rpush(&o->secs, sizeof *s, 8);
+    ElfSec *s = static_cast<ElfSec *>(rpush(&o->secs, sizeof *s, 8));
     (void)s;
     s = elf_sec(o, i);
     memset(s, 0, sizeof *s);
@@ -402,8 +405,8 @@ uint32_t elf_section_create(ElfObj *o, const char *name, uint32_t len,
     else if (elf_symp(o, y)->flags & ESYM_DEFINED)
         y = elf_sym_anon(o, s->name, len);
     ElfSym *ys = elf_symp(o, y);
-    ys->flags =
-        (uint8_t)(ESYM_DEFINED | ESYM_SECTION | (ys->flags & ESYM_USED));
+    ys->flags = static_cast<uint8_t>(ESYM_DEFINED | ESYM_SECTION |
+                                     (ys->flags & ESYM_USED));
     ys->type = STT_SECTION;
     ys->frag = i;
     ys->value = 0;
@@ -458,17 +461,21 @@ uint8_t *elf_grow_slow(ElfObj *o, uint32_t frag, size_t n)
         elf_error(o, "cannot emit data into NOBITS section '%s'",
                   elf_sec(o, f->sec)->name);
         static uint8_t sink[1 << 16];
-        return n <= sizeof sink ? sink : (uint8_t *)rpush(&o->arena, n, 8);
+        return n <= sizeof sink
+                   ? sink
+                   : static_cast<uint8_t *>(rpush(&o->arena, n, 8));
     }
-    size_t cap = f->tail ? (size_t)f->tail->cap * 2 : 4096 - sizeof(ElfChunk);
+    size_t cap = f->tail ? static_cast<size_t>(f->tail->cap) * 2
+                         : 4096 - sizeof(ElfChunk);
     if (cap > (1u << 20))
         cap = 1u << 20;
     if (cap < n)
         cap = n;
-    ElfChunk *c = (ElfChunk *)rpush(&o->arena, sizeof *c + cap, 16);
+    ElfChunk *c =
+        static_cast<ElfChunk *>(rpush(&o->arena, sizeof *c + cap, 16));
     c->next = nullptr;
-    c->used = (uint32_t)n;
-    c->cap = (uint32_t)cap;
+    c->used = static_cast<uint32_t>(n);
+    c->cap = static_cast<uint32_t>(cap);
     if (f->tail)
         f->tail->next = c;
     else
@@ -483,7 +490,7 @@ void elf_bytes(ElfObj *o, uint32_t frag, const void *p, size_t n)
     while (n) {
         size_t k = n > (1u << 20) ? (1u << 20) : n;
         memcpy(elf_grow(o, frag, k), p, k);
-        p = (const uint8_t *)p + k;
+        p = static_cast<const uint8_t *>(p) + k;
         n -= k;
     }
 }
@@ -518,7 +525,8 @@ void elf_align(ElfObj *o, uint32_t frag, unsigned p2, int code, uint8_t fill,
         s->align = p2;
     if (f->sub || f->split)
         f->has_align |= 1u << p2; /* checked against the base at layout */
-    uint64_t a = (uint64_t)1 << p2, pad = (a - (f->size & (a - 1))) & (a - 1);
+    uint64_t a = static_cast<uint64_t>(1) << p2,
+             pad = (a - (f->size & (a - 1))) & (a - 1);
     if (!pad || (max && pad > max))
         return;
     if (s->type == SHT_NOBITS) {
@@ -598,7 +606,7 @@ void elf_data_slow(ElfObj *o, uint32_t frag)
 void elf_fixup_value(ElfObj *o, uint32_t frag, uint64_t off, uint8_t *p,
                      uint32_t type, const ElfVal *v)
 {
-    ElfFix *x = (ElfFix *)rpush(&o->fixes, sizeof *x, 8);
+    ElfFix *x = static_cast<ElfFix *>(rpush(&o->fixes, sizeof *x, 8));
     uint32_t id = o->nfix++;
     x->frag = frag;
     x->next = 0;
@@ -609,7 +617,7 @@ void elf_fixup_value(ElfObj *o, uint32_t frag, uint64_t off, uint8_t *p,
     x->v = *v;
     ElfFrag *f = elf_frag(o, frag);
     if (f->fix_tail)
-        ((ElfFix *)o->fixes.base)[f->fix_tail].next = id;
+        (reinterpret_cast<ElfFix *>(o->fixes.base))[f->fix_tail].next = id;
     else
         f->fix_head = id;
     f->fix_tail = id;
@@ -653,7 +661,7 @@ void elf_layout(ElfObj *o)
             if (fr->has_align) {
                 for (unsigned p2 = 0; p2 < 32; p2++)
                     if ((fr->has_align >> p2 & 1) &&
-                        (off & (((uint64_t)1 << p2) - 1)))
+                        (off & ((static_cast<uint64_t>(1) << p2) - 1)))
                         elf_error(o, "unsupported: alignment inside a "
                                      "subsection that starts unaligned");
             }
@@ -671,9 +679,9 @@ void elf_layout(ElfObj *o)
         if (y->size_add) {
             ElfSym *a = elf_symp(o, y->size_add);
             if (a->flags & ESYM_ABS)
-                v += (int64_t)a->value;
+                v += static_cast<int64_t>(a->value);
             else if (insec(a))
-                v += (int64_t)symoff(o, a);
+                v += static_cast<int64_t>(symoff(o, a));
             else {
                 elf_error(o, ".size expression for '%s' is not absolute",
                           y->name);
@@ -683,9 +691,9 @@ void elf_layout(ElfObj *o)
         if (y->size_sub) {
             ElfSym *b = elf_symp(o, y->size_sub);
             if (b->flags & ESYM_ABS)
-                v -= (int64_t)b->value;
+                v -= static_cast<int64_t>(b->value);
             else if (insec(b))
-                v -= (int64_t)symoff(o, b);
+                v -= static_cast<int64_t>(symoff(o, b));
             else {
                 elf_error(o, ".size expression for '%s' is not absolute",
                           y->name);
@@ -696,7 +704,7 @@ void elf_layout(ElfObj *o)
                 elf_error(o, ".size expression for '%s' is not absolute",
                           y->name);
         }
-        y->size = (uint64_t)v;
+        y->size = static_cast<uint64_t>(v);
     }
     /* symbols defined as expressions over label differences: in creation order (later ones may use earlier ones) */
     for (ElfExpr *e = o->expr; e; e = e->next) {
@@ -709,18 +717,18 @@ void elf_layout(ElfObj *o)
             v[k] = xv[k]->c;
             if (a) {
                 if (a->flags & ESYM_ABS)
-                    v[k] += (int64_t)a->value;
+                    v[k] += static_cast<int64_t>(a->value);
                 else if (insec(a) && b && insec(b) &&
                          symsec(o, a) == symsec(o, b))
-                    v[k] += (int64_t)symoff(o, a);
+                    v[k] += static_cast<int64_t>(symoff(o, a));
                 else
                     ok = 0;
             }
             if (b && ok) {
                 if (b->flags & ESYM_ABS)
-                    v[k] -= (int64_t)b->value;
+                    v[k] -= static_cast<int64_t>(b->value);
                 else if (insec(b) && a)
-                    v[k] -= (int64_t)symoff(o, b);
+                    v[k] -= static_cast<int64_t>(symoff(o, b));
                 else
                     ok = 0;
             }
@@ -736,6 +744,6 @@ void elf_layout(ElfObj *o)
                              : "bad operator in deferred expression");
             continue;
         }
-        elf_define_abs(o, e->sym, (uint64_t)r);
+        elf_define_abs(o, e->sym, static_cast<uint64_t>(r));
     }
 }

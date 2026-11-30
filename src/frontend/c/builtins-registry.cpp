@@ -468,7 +468,8 @@ int64_t cc_builtin_checked_simplify(int64_t bi, int na, bool osz_const,
 
     if (p < 0 || na < 3 || !osz_const)
         return -1;
-    if (osz == ~(uint64_t)0 || (na >= 4 && len_const && len <= osz))
+    if (osz == ~static_cast<uint64_t>(0) ||
+        (na >= 4 && len_const && len <= osz))
         return p;
     return -1;
 }
@@ -668,7 +669,7 @@ static const cc_builtin *cc_builtin_stencil_first(void)
 
 CC_PRIVATE uint32_t cc_builtin_stencil_row(const cc_builtin *b)
 {
-    return (uint32_t)(b - cc_builtin_stencil_first());
+    return static_cast<uint32_t>(b - cc_builtin_stencil_first());
 }
 
 CC_PRIVATE const cc_builtin *cc_builtin_stencil_named(const char *name)
@@ -723,15 +724,15 @@ CC_PRIVATE void cc_builtin_table_init(void)
             continue;
         }
         size_t l = strlen(cc_builtin_table[i].name);
-        char *s = (char *)malloc(l + 17);
+        char *s = static_cast<char *>(malloc(l + 17));
         uint32_t id;
 
         memcpy(s, cc_builtin_table[i].name, l);
         memset(s + l, 0, 17);
         id = vintern_copy(s, l);
         if (!cc_builtin_directory[id >> CC_DIRECTORY_BITS]) {
-            uint32_t *pg =
-                (uint32_t *)(calloc(CC_DIRECTORY_PAGE, sizeof(uint32_t)));
+            uint32_t *pg = static_cast<uint32_t *>(
+                calloc(CC_DIRECTORY_PAGE, sizeof(uint32_t)));
 
             cc_builtin_directory[id >> CC_DIRECTORY_BITS] = pg;
         }
@@ -747,7 +748,7 @@ static const cc_builtin *cc_builtin_stencil_search(uint32_t id)
 {
     /* (not terminated) */
     const char *name = cc_identifier_string(id);
-    size_t length = (size_t)cc_identifier_length(id);
+    size_t length = static_cast<size_t>(cc_identifier_length(id));
 
     if (length <= 15 || memcmp(name, "__builtin_ia32_", 15))
         return nullptr;
@@ -787,7 +788,7 @@ CC_PRIVATE bool cc_builtin_stub_known(cc *c, uint32_t id)
 {
     static const char prefix[] = "__builtin_";
     const char *name = cc_identifier_string(id);
-    size_t length = (size_t)cc_identifier_length(id);
+    size_t length = static_cast<size_t>(cc_identifier_length(id));
     size_t skip = sizeof prefix - 1;
     unsigned target =
         CC_X86_64(c)                                                      ? 2u

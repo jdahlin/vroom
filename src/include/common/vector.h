@@ -63,7 +63,7 @@ static inline void *vvector_reserve(void *p, uint32_t *cap, size_t need,
     c = vvector_capacity(*cap, need, size);
     if (!c || c > UINT32_MAX || !(p = realloc(p, c * size)))
         vout_of_memory();
-    *cap = (uint32_t)c;
+    *cap = static_cast<uint32_t>(c);
     return p;
 }
 

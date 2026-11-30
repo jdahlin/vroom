@@ -14,7 +14,7 @@ VPRIV void gen_cond(codegen_context *e, uint32_t n, bool jump_if, uint32_t l)
         k = codegen_condition_fold(e, n);
 
     if (k >= 0) {
-        if (k == (int)jump_if)
+        if (k == static_cast<int>(jump_if))
             a64_jump_emit(e, l);
         return;
     }

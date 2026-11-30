@@ -44,7 +44,7 @@ static uint32_t codegen_psabi_location(cc *c, int kind, uint32_t key,
                                        uint32_t fallback)
 {
     for (const struct cc_psabi_site *r = c->psabi_sites; r; r = r->next)
-        if (r->kind == (uint32_t)kind && r->key == key)
+        if (r->kind == static_cast<uint32_t>(kind) && r->key == key)
             return r->loc;
     if (c->built)
         return 0;
@@ -63,7 +63,8 @@ static void codegen_psabi_report_built(codegen_psabi *P, uint32_t loc,
     snprintf(text, sizeof text,
              "AVX vector %s of type '%s' (vector of %u '%s' values) without "
              "'%s' enabled changes the ABI",
-             what, cc_type_diagnostic_name(c, t), (unsigned)vector->n,
+             what, cc_type_diagnostic_name(c, t),
+             static_cast<unsigned>(vector->n),
              cc_type_diagnostic_name(c, vector->base), feature);
     if (c->psabi_report(c->psabi_context, loc, text))
         P->errors++;
@@ -105,7 +106,7 @@ static void codegen_psabi_definition(codegen_psabi *P, uint32_t s)
     ast_qualified_type result = T(c, y->ty)->base;
     int feature = codegen_psabi_feature(c, result);
 
-    if (feature && !x86_feature_has(have, (unsigned)feature))
+    if (feature && !x86_feature_has(have, static_cast<unsigned>(feature)))
         codegen_psabi_report(
             P, codegen_psabi_location(c, AST_BUILDER_PSABI_RESULT, s, y->loc),
             "return", result, feature);
@@ -116,7 +117,7 @@ static void codegen_psabi_definition(codegen_psabi *P, uint32_t s)
         const sym *parameter = &c->syms[p];
 
         feature = codegen_psabi_feature(c, parameter->ty);
-        if (feature && !x86_feature_has(have, (unsigned)feature)) {
+        if (feature && !x86_feature_has(have, static_cast<unsigned>(feature))) {
             codegen_psabi_report(
                 P,
                 codegen_psabi_location(c, AST_BUILDER_PSABI_PARAMETER, p,
@@ -164,8 +165,9 @@ static void codegen_psabi_call(codegen_psabi *P, uint32_t n)
         int feature = codegen_psabi_feature(c, t);
 
         /* one side having the feature is an error, the lowering's */
-        if (feature && !x86_feature_has(caller_has, (unsigned)feature) &&
-            !x86_feature_has(callee_has, (unsigned)feature)) {
+        if (feature &&
+            !x86_feature_has(caller_has, static_cast<unsigned>(feature)) &&
+            !x86_feature_has(callee_has, static_cast<unsigned>(feature))) {
             codegen_psabi_report(P, loc, what, t, feature);
             return;
         }
@@ -301,8 +303,8 @@ VPRIV int codegen_psabi_warn(cc *c)
         return 0;
     codegen_psabi P = {c, nullptr, nullptr, 0, 0, 0};
 
-    P.queued = (uint8_t *)calloc(c->nsym, 1);
-    P.queue = (uint32_t *)malloc(c->nsym * sizeof *P.queue);
+    P.queued = static_cast<uint8_t *>(calloc(c->nsym, 1));
+    P.queue = static_cast<uint32_t *>(malloc(c->nsym * sizeof *P.queue));
     if (!P.queued || !P.queue)
         vout_of_memory();
     /* what is emitted whether used or not, in order; then what that refers to */

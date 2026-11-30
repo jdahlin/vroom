@@ -11,7 +11,7 @@ CC_PRIVATE uint32_t cc_node_new(cc *c, int op, ast_qualified_type ty,
     node *n = &c->nodes[i];
 
     memset(n, 0, sizeof(*n));
-    n->op = (uint8_t)op;
+    n->op = static_cast<uint8_t>(op);
     n->ty = ty;
     n->loc = loc;
     return i;
@@ -68,8 +68,8 @@ CC_PRIVATE void cc_id_list_init(cc_id_list *v)
 CC_PRIVATE void cc_id_list_append(cc *c, cc_id_list *v, uint32_t x)
 {
     if (unlikely(v->n == v->cap)) {
-        uint32_t *nv =
-            (uint32_t *)(cc_heap_allocate(c, v->cap * 2 * sizeof(uint32_t)));
+        uint32_t *nv = static_cast<uint32_t *>(
+            cc_heap_allocate(c, v->cap * 2 * sizeof(uint32_t)));
 
         memcpy(nv, v->v, v->n * sizeof(uint32_t));
         v->v = nv;
@@ -142,6 +142,6 @@ CC_PRIVATE uint32_t cc_node_binary_new(cc *c, int op, ast_qualified_type ty,
 {
     uint32_t r = cc_node_new_operands(c, AST_NODE_BINARY, ty, loc, a, b);
 
-    AST_NODE(r)->aux = (uint16_t)op;
+    AST_NODE(r)->aux = static_cast<uint16_t>(op);
     return r;
 }

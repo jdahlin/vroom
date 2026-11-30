@@ -54,16 +54,16 @@ VPRIV void x64_patch(ElfObj *o, ElfFix *x, int64_t v)
     if (x->type == R_VCC_ABS8)
         n = 1;
     if (n < 8) {
-        int64_t lo = -((int64_t)1 << (8 * n - 1)),
-                hi = ((int64_t)1 << (8 * n)) - 1;
+        int64_t lo = -(static_cast<int64_t>(1) << (8 * n - 1)),
+                hi = (static_cast<int64_t>(1) << (8 * n)) - 1;
 
         if (x->type == R_X86_64_32S || x64_pcrel(x->type))
-            hi = ((int64_t)1 << (8 * n - 1)) - 1;
+            hi = (static_cast<int64_t>(1) << (8 * n - 1)) - 1;
         if (v < lo || v > hi)
             elf_error(o, "value of %lld is too large for field of %d byte%s",
-                      (long long)v, n, n > 1 ? "s" : "");
+                      static_cast<long long>(v), n, n > 1 ? "s" : "");
     }
-    put(x->p, (uint64_t)v, n);
+    put(x->p, static_cast<uint64_t>(v), n);
 }
 
 /* GOT and TLS relocations name their symbol (MC); TLS ones make it STT_TLS */
@@ -92,11 +92,11 @@ VPRIV void x64_resolve(ElfObj *o, Out *w, ElfFix *x)
     if (type == R_VCC_ABS8)
         type = x->type = R_X86_64_8;
     if (a && (a->flags & ESYM_ABS)) {
-        c += (int64_t)a->value;
+        c += static_cast<int64_t>(a->value);
         a = nullptr;
     }
     if (b && (b->flags & ESYM_ABS)) {
-        c -= (int64_t)b->value;
+        c -= static_cast<int64_t>(b->value);
         b = nullptr;
     }
     if (b) {
@@ -108,14 +108,16 @@ VPRIV void x64_resolve(ElfObj *o, Out *w, ElfFix *x)
             return;
         }
         if (a && insec(a) && symsec(o, a) == symsec(o, b)) {
-            x64_patch(o, x, (int64_t)symoff(o, a) - (int64_t)symoff(o, b) + c);
+            x64_patch(o, x,
+                      static_cast<int64_t>(symoff(o, a)) -
+                          static_cast<int64_t>(symoff(o, b)) + c);
             return;
         }
         if (symsec(o, b) != S) {
             elf_error(o, "cannot represent a difference across sections");
             return;
         }
-        c += (int64_t)P - (int64_t)symoff(o, b);
+        c += static_cast<int64_t>(P) - static_cast<int64_t>(symoff(o, b));
         switch (type) {
         case R_X86_64_64:
             type = R_X86_64_PC64;
@@ -143,7 +145,7 @@ VPRIV void x64_resolve(ElfObj *o, Out *w, ElfFix *x)
         return;
     }
     if (!a) {
-        x64_patch(o, x, x64_pcrel(type) ? c - (int64_t)P : c);
+        x64_patch(o, x, x64_pcrel(type) ? c - static_cast<int64_t>(P) : c);
         return;
     }
     if (x64_pcrel(type) && !x->pad && type != R_X86_64_GOTPCREL &&
@@ -151,7 +153,9 @@ VPRIV void x64_resolve(ElfObj *o, Out *w, ElfFix *x)
         type != R_X86_64_GOTTPOFF && type != R_X86_64_TLSGD &&
         type != R_X86_64_TLSLD && insec(a) && symsec(o, a) == S &&
         a->bind == STB_LOCAL && a->type != STT_GNU_IFUNC) {
-        x64_patch(o, x, (int64_t)symoff(o, a) + c - (int64_t)P);
+        x64_patch(o, x,
+                  static_cast<int64_t>(symoff(o, a)) + c -
+                      static_cast<int64_t>(P));
         return;
     }
     elf_reloc(o, w, x, P, type, a, x->v.add, c);

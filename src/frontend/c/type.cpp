@@ -112,13 +112,13 @@ CC_PRIVATE bool cc_type_is_signed(cc *c, ast_qualified_type t)
 
 CC_PRIVATE uint32_t cc_type_hash(const ctype *t)
 {
-    uint64_t h = (uint64_t)t->kind * 0x9E3779B97F4A7C15ull;
+    uint64_t h = static_cast<uint64_t>(t->kind) * 0x9E3779B97F4A7C15ull;
 
     h ^= t->base + 0x632BE59BD9B4E019ull + (h << 6) + (h >> 2);
     h ^= t->n + 0x8CB92BA72F3D8DD7ull + (h << 6) + (h >> 2);
-    h ^= t->aux + (uint64_t)t->flags * 31 + t->align * 131 +
-         (uint64_t)t->ext * 7919 + (h << 6) + (h >> 2);
-    return (uint32_t)(h ^ (h >> 32));
+    h ^= t->aux + static_cast<uint64_t>(t->flags) * 31 + t->align * 131 +
+         static_cast<uint64_t>(t->ext) * 7919 + (h << 6) + (h >> 2);
+    return static_cast<uint32_t>(h ^ (h >> 32));
 }
 
 static bool cc_type_equal(const ctype *a, const ctype *b)
@@ -150,8 +150,8 @@ CC_PRIVATE uint32_t cc_type_intern(cc *c, const ctype *t)
             c->tyhash[i] = idx;
             if (c->nty * 2 > c->tyhcap) { /* grow */
                 uint32_t ncap = c->tyhcap * 2,
-                         *nh = (uint32_t *)(cc_heap_allocate(
-                             c, ncap * sizeof(uint32_t)));
+                         *nh = static_cast<uint32_t *>(
+                             cc_heap_allocate(c, ncap * sizeof(uint32_t)));
 
                 memset(nh, 0, ncap * sizeof(uint32_t));
                 for (auto entry : vspan(c->tyhash, c->tyhcap)) {
@@ -180,7 +180,7 @@ CC_PRIVATE uint32_t cc_type_new(cc *c, int kind)
     uint32_t idx = c->nty++;
 
     memset(&c->ty[idx], 0, sizeof(ctype));
-    c->ty[idx].kind = (uint8_t)kind;
+    c->ty[idx].kind = static_cast<uint8_t>(kind);
     c->ty[idx].canon = idx;
     if (unlikely(c->dr_on))
         cc_replay_type_new_log(c,
@@ -193,10 +193,10 @@ CC_PRIVATE uint32_t cc_type_new(cc *c, int kind)
 CC_PRIVATE ast_qualified_type cc_type_bitint(cc *c, unsigned bits, bool unsign)
 {
     if (bits > 128) {
-        ctype t = {.kind = (uint8_t)(unsign ? AST_TYPE_UNSIGNED_BITINT
-                                            : AST_TYPE_BITINT),
+        ctype t = {.kind = static_cast<uint8_t>(
+                       unsign ? AST_TYPE_UNSIGNED_BITINT : AST_TYPE_BITINT),
                    .align = 8,
-                   .size = 8 * (((uint64_t)bits + 63) / 64),
+                   .size = 8 * ((static_cast<uint64_t>(bits) + 63) / 64),
                    .n = bits};
         return AST_QUALIFIED_TYPE(cc_type_intern(c, &t), 0);
     }
@@ -210,7 +210,7 @@ CC_PRIVATE ast_qualified_type cc_type_bitint(cc *c, unsigned bits, bool unsign)
                : size == 4 ? AST_TYPE_INT
                : size == 8 ? AST_TYPE_LONG_LONG
                            : AST_TYPE_INT128;
-    ctype t = {.kind = (uint8_t)(kind + unsign),
+    ctype t = {.kind = static_cast<uint8_t>(kind + unsign),
                .align = size > 8 && (CC_X86_64(c) || PP_IS_WASM(c->o->target))
                             ? 8
                             : size,
@@ -227,7 +227,7 @@ CC_PRIVATE unsigned cc_type_integer_bits(cc *c, ast_qualified_type t)
     if (cc_type_kind_is_integer(AST_TYPE_KIND(c, t)) &&
         !(AST_TYPE(c, t)->flags & AST_TYPE_FLAG_ATOMIC) && AST_TYPE(c, t)->n)
         return AST_TYPE(c, t)->n;
-    return (unsigned)cc_type_size(c, t) * 8;
+    return static_cast<unsigned>(cc_type_size(c, t)) * 8;
 }
 
 CC_PRIVATE ast_qualified_type cc_type_pointer(cc *c, ast_qualified_type base)
@@ -262,13 +262,13 @@ CC_PRIVATE ast_qualified_type cc_type_array(cc *c, ast_qualified_type elem,
 {
     const ctype *e = AST_TYPE(c, elem);
     ctype t = {.kind = AST_TYPE_ARRAY,
-               .flags = (uint8_t)flags,
+               .flags = static_cast<uint8_t>(flags),
                .align = e->align,
                .base = elem};
 
     if (!(flags & (AST_TYPE_FLAG_INCOMPLETE | AST_TYPE_FLAG_VLA))) {
-        t.n = (uint32_t)n;
-        t.aux = (uint32_t)(n >> 32);
+        t.n = static_cast<uint32_t>(n);
+        t.aux = static_cast<uint32_t>(n >> 32);
         t.size = e->size * n;
     }
     return AST_QUALIFIED_TYPE(cc_type_intern(c, &t), 0);
@@ -278,7 +278,7 @@ CC_PRIVATE uint64_t cc_type_array_length(cc *c, ast_qualified_type t)
 {
     const ctype *a = AST_TYPE(c, t);
 
-    return a->n | (uint64_t)a->aux << 32;
+    return a->n | static_cast<uint64_t>(a->aux) << 32;
 }
 
 CC_PRIVATE ast_qualified_type cc_type_vla(cc *c, ast_qualified_type elem,
@@ -297,7 +297,8 @@ CC_PRIVATE uint32_t cc_type_function_hash(ast_qualified_type ret,
                                           const ast_qualified_type *par,
                                           uint32_t n, int flags)
 {
-    uint32_t h = (ret * 0x9E3779B1u) ^ (n * 0x85EBCA77u) ^ (uint32_t)flags;
+    uint32_t h =
+        (ret * 0x9E3779B1u) ^ (n * 0x85EBCA77u) ^ static_cast<uint32_t>(flags);
 
     for (auto type : vspan(par, n))
         h = (h ^ type) * 0x01000193u;
@@ -353,8 +354,9 @@ CC_PRIVATE ast_qualified_type cc_type_function(cc *c, ast_qualified_type ret,
             idx = cc_type_new(c, AST_TYPE_FUNCTION);
             ctype *t = &c->ty[idx];
 
-            t->flags = (uint8_t)flags, t->ext = (uint16_t)(flags >> 8),
-            t->base = ret, t->n = n, t->size = 1, t->align = 4;
+            t->flags = static_cast<uint8_t>(flags),
+            t->ext = static_cast<uint16_t>(flags >> 8), t->base = ret, t->n = n,
+            t->size = 1, t->align = 4;
             t->aux = c->nparams;
             if (n) /* par is NULL for an implicit or unprototyped function: memcpy(_, NULL, 0) is UB */
                 memcpy(&c->params[c->nparams], par,
@@ -363,8 +365,8 @@ CC_PRIVATE ast_qualified_type cc_type_function(cc *c, ast_qualified_type ret,
             c->fnhash[i] = idx;
             if (++c->nfn * 2 > c->fnhcap) {
                 uint32_t ncap = c->fnhcap * 2,
-                         *nh = (uint32_t *)(cc_heap_allocate(
-                             c, ncap * sizeof(uint32_t)));
+                         *nh = static_cast<uint32_t *>(
+                             cc_heap_allocate(c, ncap * sizeof(uint32_t)));
 
                 memset(nh, 0, ncap * sizeof(uint32_t));
                 for (auto entry : vspan(c->fnhash, c->fnhcap)) {
@@ -439,7 +441,7 @@ CC_PRIVATE ast_qualified_type cc_type_vector(cc *c, ast_qualified_type elem,
                .size = size,
                .base = AST_QUALIFIED_TYPE_UNQUALIFIED(elem)};
 
-    t.n = e->size ? (uint32_t)(size / e->size) : 0;
+    t.n = e->size ? static_cast<uint32_t>(size / e->size) : 0;
     return AST_QUALIFIED_TYPE(cc_type_intern(c, &t), 0);
 }
 
@@ -503,8 +505,8 @@ CC_PRIVATE ast_qualified_type cc_type_atomic(cc *c, ast_qualified_type t,
                         "_Atomic vector types are not supported by vcc");
         return t;
     }
-    v.flags =
-        (uint8_t)((v.flags & ~AST_TYPE_FLAG_ALIGNED) | AST_TYPE_FLAG_ATOMIC);
+    v.flags = static_cast<uint8_t>((v.flags & ~AST_TYPE_FLAG_ALIGNED) |
+                                   AST_TYPE_FLAG_ATOMIC);
     v.n = AST_QUALIFIED_TYPE_INDEX(t);
     if (v.size && v.size <= 16) {
         uint64_t s = 1;
@@ -512,7 +514,7 @@ CC_PRIVATE ast_qualified_type cc_type_atomic(cc *c, ast_qualified_type t,
         while (s < v.size)
             s <<= 1;
         v.size = s;
-        v.align = (uint32_t)s;
+        v.align = static_cast<uint32_t>(s);
     }
     return AST_QUALIFIED_TYPE(cc_type_intern(c, &v),
                               AST_QUALIFIED_TYPE_QUALIFIERS(t));
@@ -616,14 +618,16 @@ CC_PRIVATE ast_qualified_type cc_type_vector_mask(cc *c, ast_qualified_type v)
 {
     if (cc_type_is_bool_vector(c, v))
         return AST_QUALIFIED_TYPE_UNQUALIFIED(v);
-    uint32_t es = (uint32_t)AST_TYPE(c, AST_TYPE(c, v)->base)->size;
+    uint32_t es =
+        static_cast<uint32_t>(AST_TYPE(c, AST_TYPE(c, v)->base)->size);
     int k = es == 1   ? AST_TYPE_SIGNED_CHAR
             : es == 2 ? AST_TYPE_SHORT
             : es == 4 ? AST_TYPE_INT
             : es == 8 ? CC_I64(c, false)
                       : AST_TYPE_INT128;
 
-    return cc_type_vector(c, cc_type_basic(k), (uint32_t)AST_TYPE(c, v)->size);
+    return cc_type_vector(c, cc_type_basic(k),
+                          static_cast<uint32_t>(AST_TYPE(c, v)->size));
 }
 
 /* integer promotion (bit-fields are handled by the caller) */
@@ -658,9 +662,9 @@ cc_type_arithmetic_conversion(cc *c, ast_qualified_type a, ast_qualified_type b)
         int ra = cc_type_rank(c, a), rb = cc_type_rank(c, b);
 
         if (AST_TYPE(c, a)->n || AST_TYPE(c, b)->n) {
-            ra = (int)cc_type_integer_bits(c, a) * 16 +
+            ra = static_cast<int>(cc_type_integer_bits(c, a)) * 16 +
                  (AST_TYPE(c, a)->n ? 0 : ra);
-            rb = (int)cc_type_integer_bits(c, b) * 16 +
+            rb = static_cast<int>(cc_type_integer_bits(c, b)) * 16 +
                  (AST_TYPE(c, b)->n ? 0 : rb);
         }
 
@@ -754,13 +758,13 @@ CC_PRIVATE bool cc_type_is_compatible(cc *c, ast_qualified_type a,
                 if (!x->n || !cc_constant_eval(c, x->n, &xv) ||
                     xv.kind != CC_VALUE_INTEGER || !xv.ice)
                     return true;
-                xn = (uint64_t)xv.i;
+                xn = static_cast<uint64_t>(xv.i);
             }
             if (y->flags & AST_TYPE_FLAG_VLA) {
                 if (!y->n || !cc_constant_eval(c, y->n, &yv) ||
                     yv.kind != CC_VALUE_INTEGER || !yv.ice)
                     return true;
-                yn = (uint64_t)yv.i;
+                yn = static_cast<uint64_t>(yv.i);
             }
             return xn == yn;
         }

@@ -37,7 +37,7 @@ VPRIV void ld_atomic_u64_min(_Atomic uint64_t *p, uint64_t v)
 }
 VPRIV void ld_atomic_u8_min(_Atomic uint8_t *p, uint8_t v)
 {
-    v = (uint8_t)~v;
+    v = static_cast<uint8_t>(~v);
     uint8_t cur = atomic_load_explicit(p, memory_order_relaxed);
     while (v > cur && !atomic_compare_exchange_weak(p, &cur, v))
         ;
@@ -65,14 +65,14 @@ VPRIV uint32_t ld_global_name_intern(struct ld_context *ctx, const char *name)
                                                        memory_order_relaxed);
                 ctx->symbols.names[d] = name;
                 atomic_store_explicit(&ctx->symbols.slot_words[i],
-                                      (uint64_t)h << 32 | (d + 1),
+                                      static_cast<uint64_t>(h) << 32 | (d + 1),
                                       memory_order_release);
                 return d;
             }
         }
         uint64_t w = atomic_load_explicit(&ctx->symbols.slot_words[i],
                                           memory_order_acquire);
-        if (w && (uint32_t)(w >> 32) != h)
+        if (w && static_cast<uint32_t>(w >> 32) != h)
             continue;
         if (cur == name || !strcmp(cur, name)) {
             while (!w) {
@@ -80,7 +80,7 @@ VPRIV uint32_t ld_global_name_intern(struct ld_context *ctx, const char *name)
                 w = atomic_load_explicit(&ctx->symbols.slot_words[i],
                                          memory_order_acquire);
             }
-            return (uint32_t)w - 1;
+            return static_cast<uint32_t>(w) - 1;
         }
     }
 }
@@ -94,7 +94,7 @@ VPRIV uint32_t ld_global_name_find(struct ld_context *ctx, const char *name)
         if (!cur)
             return LD_NONE;
         uint64_t w = atomic_load(&ctx->symbols.slot_words[i]);
-        if ((uint32_t)(w >> 32) == h && !strcmp(cur, name))
-            return (uint32_t)w - 1;
+        if (static_cast<uint32_t>(w >> 32) == h && !strcmp(cur, name))
+            return static_cast<uint32_t>(w) - 1;
     }
 }

@@ -45,7 +45,8 @@ VPRIV int diag_location_presumed(const pp *p, uint32_t loc, const char **name,
     if (r && e && e->spelled_path &&
         loc - e->location_base <= e->lex_file->size &&
         *name == e->name) /* (not a #line name) */
-        *name = e->spelled_path, *nl = (uint32_t)strlen(e->spelled_path);
+        *name = e->spelled_path,
+        *nl = static_cast<uint32_t>(strlen(e->spelled_path));
     return r;
 }
 
@@ -67,7 +68,7 @@ VPRIV void diag_include_stack_render(pp *p, vbuffer *b, const pp_file_entry *e)
         if (diag_location_presumed(p, chain[i]->included_from, &name, &nl,
                                    &line, &col))
             vbuffer_format_append(b, "In file included from %.*s:%u:\n",
-                                  (int)nl, name, line);
+                                  static_cast<int>(nl), name, line);
     }
 }
 
@@ -96,20 +97,20 @@ static void diag_snippet_line_render(pp *p, vbuffer *b, const pp_file_entry *e,
 {
     const char *s = e->lex_file->src;
     char num[16];
-    uint32_t nd = (uint32_t)snprintf(num, sizeof(num), "%u", line);
+    uint32_t nd = static_cast<uint32_t>(snprintf(num, sizeof(num), "%u", line));
 
-    diag_text_char_repeat(b, ' ', (int)(width - nd + 1));
+    diag_text_char_repeat(b, ' ', static_cast<int>(width - nd + 1));
     vbuffer_string_append(b, num);
     vbuffer_string_append(b, " | ");
     for (uint32_t i = ls, col = 0; i < le; i++) {
         if (s[i] == '\t') {
             uint32_t to = (col / 8 + 1) * 8;
 
-            diag_text_char_repeat(b, ' ', (int)(to - col));
+            diag_text_char_repeat(b, ' ', static_cast<int>(to - col));
             col = to;
         } else {
             vbuffer_append(b, s + i, 1);
-            if (((unsigned char)s[i] & 0xc0) != 0x80)
+            if ((static_cast<unsigned char>(s[i]) & 0xc0) != 0x80)
                 col++;
         }
     }
@@ -117,7 +118,7 @@ static void diag_snippet_line_render(pp *p, vbuffer *b, const pp_file_entry *e,
     {
         uint32_t lw = diag_columns_width(s, ls, le, 0) + 1,
                  ccol = caret ? diag_columns_width(s, ls, off, 0) : UINT32_MAX;
-        char *m = (char *)calloc(lw + 1, 1);
+        char *m = static_cast<char *>(calloc(lw + 1, 1));
 
         memset(m, ' ', lw);
         for (uint32_t i = 0; i < d->nspan; i++) {
@@ -186,13 +187,14 @@ static void diag_snippet_line_render(pp *p, vbuffer *b, const pp_file_entry *e,
                     continue;
                 c0 = diag_columns_width(s, ls, fb - e->location_base, 0);
                 if (c0 > cl->n)
-                    diag_text_char_repeat(cl, ' ', (int)(c0 - cl->n));
+                    diag_text_char_repeat(cl, ' ',
+                                          static_cast<int>(c0 - cl->n));
             }
         }
         free(m);
     }
     if (cl->n) {
-        diag_text_char_repeat(b, ' ', (int)width + 2);
+        diag_text_char_repeat(b, ' ', static_cast<int>(width) + 2);
         vbuffer_string_append(b, "| ");
         if (p->diagnostic_color)
             vbuffer_string_append(b, DIAG_COLOR_CARET);
@@ -222,7 +224,7 @@ static void diag_snippet_render(pp *p, vbuffer *b, const pp_file_entry *e,
     if (le > ls && s[le - 1] == '\r')
         le--;
     line = pp_location_line(p, d->loc);
-    nd = (uint32_t)snprintf(num, sizeof(num), "%u", line + 16);
+    nd = static_cast<uint32_t>(snprintf(num, sizeof(num), "%u", line + 16));
     width = nd > 4 ? nd : 4;
     l0 = l1 = line;
     for (uint32_t i = 0; i < d->nspan; i++) {
@@ -275,15 +277,15 @@ static void diag_snippet_render(pp *p, vbuffer *b, const pp_file_entry *e,
                     !*d->fix[i].s) /* a removal: no text line */
                     continue;
                 c0 = diag_columns_width(s, ls, fb - e->location_base, 0);
-                have = (uint32_t)fl.n;
+                have = static_cast<uint32_t>(fl.n);
                 if (c0 < have)
                     c0 = have;
-                diag_text_char_repeat(&fl, ' ', (int)(c0 - have));
+                diag_text_char_repeat(&fl, ' ', static_cast<int>(c0 - have));
                 vbuffer_string_append(&fl, d->fix[i].s);
                 anyfix = true;
             }
             if (anyfix) {
-                diag_text_char_repeat(b, ' ', (int)width + 2);
+                diag_text_char_repeat(b, ' ', static_cast<int>(width) + 2);
                 vbuffer_string_append(b, "| ");
                 if (p->diagnostic_color)
                     vbuffer_string_append(b, DIAG_COLOR_FIXIT);
@@ -311,14 +313,16 @@ VPRIV bool diag_head_render(pp *p, vbuffer *b, const diag_record *d,
         pp_location_is_valid(p, d->loc, &e); /* UINT32_MAX: no location */
     bool note = d->level == DIAG_LEVEL_NOTE;
 
-    if (has && !note && (uint32_t)(e - p->files) + 1 != p->diagnostic_last_file)
+    if (has && !note &&
+        static_cast<uint32_t>(e - p->files) + 1 != p->diagnostic_last_file)
         diag_include_stack_render(p, b, e);
     if (has && !note)
-        p->diagnostic_last_file = (uint32_t)(e - p->files) + 1;
+        p->diagnostic_last_file = static_cast<uint32_t>(e - p->files) + 1;
     if (p->diagnostic_color)
         vbuffer_string_append(b, DIAG_COLOR_BOLD);
     if (has && diag_location_presumed(p, d->loc, &name, &nl, &line, &col))
-        vbuffer_format_append(b, "%.*s:%u:%u: ", (int)nl, name, line, col);
+        vbuffer_format_append(b, "%.*s:%u:%u: ", static_cast<int>(nl), name,
+                              line, col);
     else if (d->loc == UINT32_MAX)
         ; /* "fatal error: too many errors emitted" has no location */
     else if (!has)
@@ -372,7 +376,7 @@ VPRIV bool diag_head_render(pp *p, vbuffer *b, const diag_record *d,
 static void esc(vbuffer *b, const char *s, size_t n)
 {
     for (size_t i = 0; i < n; i++) {
-        unsigned char ch = (unsigned char)s[i];
+        unsigned char ch = static_cast<unsigned char>(s[i]);
 
         if (ch == '\\' || ch == '"')
             vbuffer_format_append(b, "\\%c", ch);

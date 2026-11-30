@@ -5,7 +5,7 @@
 
 VPRIV void ld_symbols_demote(void *arg, size_t i)
 {
-    struct ld_context *ctx = (struct ld_context *)arg;
+    struct ld_context *ctx = static_cast<struct ld_context *>(arg);
     ld_global_symbol *s = &ctx->symbols.globals[ctx->symbols.order.v[i]];
     if (s->state == LD_SYMBOL_STATE_OBJECT && s->input_section != LD_NONE) {
         uint32_t os = ld_input_section_output_section(ctx, s->input_section);

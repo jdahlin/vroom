@@ -28,7 +28,8 @@ static void park(codegen_context *e, a64_call_argument *a)
     if (a->slot != 1)
         return; /* parked while the arguments were evaluated */
     if (codegen_type_is_aggregate(c, a->type)) {
-        uint64_t sz = (codegen_type_size(c, a->type) + 7) & ~(uint64_t)7;
+        uint64_t sz =
+            (codegen_type_size(c, a->type) + 7) & ~static_cast<uint64_t>(7);
         int64_t sl = a64_frame_slot_allocate(
             e, sz ? sz : 8,
             codegen_type_is_bitint_big(c, a->type)
@@ -96,10 +97,12 @@ static void arg_word(codegen_context *e, const a64_call_argument *a, int k,
             e, 1, rd, k ? a->value.register_high : a->value.register_number);
     } else if (a->value.kind == CODEGEN_VALUE_CONSTANT) {
         a64_record_emit_move_immediate(
-            e, 1, rd, (int64_t)(uint64_t)((u128)a->value.integer >> (64 * k)));
+            e, 1, rd,
+            static_cast<int64_t>(static_cast<uint64_t>(
+                static_cast<u128>(a->value.integer) >> (64 * k))));
     } else if (a->value.kind == CODEGEN_VALUE_ADDRESS) {
         a64_reference_address_emit(e, rd, a->value.reference,
-                                   (int64_t)a->value.integer);
+                                   static_cast<int64_t>(a->value.integer));
     } else {
         a64_record_emit_move_immediate(e, 1, rd, 0);
     }
@@ -247,7 +250,7 @@ VPRIV codegen_value do_call(codegen_context *e, uint32_t ref,
                 codegen_error_report(
                     e, e->current_location,
                     "call to '%.*s' declared with 'error' attribute: %s",
-                    (int)nm->len, nm->s,
+                    static_cast<int>(nm->len), nm->s,
                     at->errmsg ? c->strs[at->errmsg - 1].s : "");
         } else if (!e->dry_run_depth) {
             need_fold(e);
@@ -256,9 +259,9 @@ VPRIV codegen_value do_call(codegen_context *e, uint32_t ref,
                 codegen_diagnostic_report(
                     e, e->current_location,
                     "error() call '%.*s' not folded: dropped",
-                    (int)
+                    static_cast<int>(
                         vintern_ents[c->syms[CODEGEN_REFERENCE_INDEX(ref)].name]
-                            .len,
+                            .len),
                     vintern_ents[c->syms[CODEGEN_REFERENCE_INDEX(ref)].name].s);
         }
         return codegen_type_is_void(c, rty) ? codegen_value_none()
@@ -274,7 +277,7 @@ VPRIV codegen_value do_call(codegen_context *e, uint32_t ref,
         case A64_ABI_ARGUMENT_BOOL_LANES:
             for (unsigned k = 0; k < T(c, a->type)->n; k++) {
                 int rd = k < a->argument.register_count
-                             ? (int)(a->argument.register_number + k)
+                             ? static_cast<int>(a->argument.register_number + k)
                              : R_X16;
                 a64_record_emit_memory(e, A64_OP_LD, 0, 0, rd,
                                        A64_REGISTER_FRAME, a->slot + k / 8);
@@ -283,7 +286,7 @@ VPRIV codegen_value do_call(codegen_context *e, uint32_t ref,
                 if (k >= a->argument.register_count)
                     a64_record_emit_memory(
                         e, A64_OP_ST, 3, 0, rd, SP,
-                        (unsigned)a->argument.stack_offset +
+                        static_cast<unsigned>(a->argument.stack_offset) +
                             (k - a->argument.register_count) * 8);
             }
             break;
@@ -295,7 +298,7 @@ VPRIV codegen_value do_call(codegen_context *e, uint32_t ref,
                     a->type)) /* Apple: the caller extends char/short/_Bool to 32 bits */
                 extend(e, a->argument.register_number,
                        a->argument.register_number,
-                       (int)codegen_type_size(c, a->type),
+                       static_cast<int>(codegen_type_size(c, a->type)),
                        codegen_type_is_signed(c, a->type));
             break;
         case A64_ABI_ARGUMENT_STACK:
@@ -314,10 +317,11 @@ VPRIV codegen_value do_call(codegen_context *e, uint32_t ref,
             }
             for (int k = 0; k < a->argument.register_count; k++) {
                 /* an Apple HFA of floats on the stack: a 4-byte last part */
-                int lg = a->argument.float_member_size &&
-                                 a->argument.size - (uint32_t)(8 * k) < 8
-                             ? 2
-                             : 3;
+                int lg =
+                    a->argument.float_member_size &&
+                            a->argument.size - static_cast<uint32_t>(8 * k) < 8
+                        ? 2
+                        : 3;
 
                 arg_word(e, a, k, R_X16);
                 a64_record_emit_memory(e, A64_OP_ST, lg, 0, R_X16, SP,
@@ -445,8 +449,8 @@ VPRIV codegen_value do_call(codegen_context *e, uint32_t ref,
         res = codegen_value_register(r);
     } else if (codegen_type_is_long_double(c, rty)) {
         res.kind = CODEGEN_VALUE_REGISTER_PAIR;
-        res.register_number = (uint8_t)treg(e);
-        res.register_high = (uint8_t)treg(e);
+        res.register_number = static_cast<uint8_t>(treg(e));
+        res.register_high = static_cast<uint8_t>(treg(e));
         a64_record_emit_word(
             e, a64_word_fmov_from_vector(1, res.register_number, 0));
         a64_record_emit_word(
@@ -454,8 +458,8 @@ VPRIV codegen_value do_call(codegen_context *e, uint32_t ref,
     } else if (codegen_type_size(c, rty) == 16 &&
                !codegen_type_is_float(c, rty)) {
         res.kind = CODEGEN_VALUE_REGISTER_PAIR;
-        res.register_number = (uint8_t)treg(e);
-        res.register_high = (uint8_t)treg(e);
+        res.register_number = static_cast<uint8_t>(treg(e));
+        res.register_high = static_cast<uint8_t>(treg(e));
         a64_record_emit_move(e, 1, res.register_number, 0);
         a64_record_emit_move(e, 1, res.register_high, 1);
     } else if (codegen_type_is_float(c, rty)) {
@@ -517,12 +521,12 @@ VPRIV void kv_track(codegen_context *e, uint32_t s, const codegen_value *v)
         e->known_value_count == CODEGEN_KNOWN_VALUE_MAX)
         return;
     k = e->known_value_count++;
-    b->known_value_index = (uint8_t)(k + 1);
-    e->known_values_valid &= (uint16_t)~(1u << k);
+    b->known_value_index = static_cast<uint8_t>(k + 1);
+    e->known_values_valid &= static_cast<uint16_t>(~(1u << k));
     if (v && v->kind == CODEGEN_VALUE_CONSTANT) {
-        e->known_values[k] =
-            (int64_t)codegen_integer_truncate(c, v->integer, y->ty);
-        e->known_values_valid |= (uint16_t)(1u << k);
+        e->known_values[k] = static_cast<int64_t>(
+            codegen_integer_truncate(c, v->integer, y->ty));
+        e->known_values_valid |= static_cast<uint16_t>(1u << k);
     }
 }
 
@@ -651,16 +655,16 @@ VPRIV codegen_value inline_call(codegen_context *e, uint32_t s,
     if (e->unit->options->opt >= 1 && reg_scalar(e, rty) &&
         CODEGEN_TEMPORARY_COUNT - __builtin_popcount(e->temporaries_in_use) >
             INLINE_FREE)
-        F.return_register =
-            (uint8_t)(treg(e) + 1); /* returns put the value there: no slot */
+        F.return_register = static_cast<uint8_t>(
+            treg(e) + 1); /* returns put the value there: no slot */
     else if (!codegen_type_is_void(c, rty))
         F.return_slot = a64_frame_slot_allocate(
             e, codegen_type_size(c, rty) ? codegen_type_size(c, rty) : 8,
             codegen_type_alignment(c, rty) > 16
                 ? 16
                 : codegen_type_alignment(c, rty));
-    for (int i = 0; i < (int)body->aux; i++) {
-        uint32_t p = c->lists[body->a + (uint32_t)i];
+    for (int i = 0; i < static_cast<int>(body->aux); i++) {
+        uint32_t p = c->lists[body->a + static_cast<uint32_t>(i)];
         const sym *ps = &c->syms[p];
         codegen_binding *b = codegen_symbol_binding_get(e, p);
         /* Reload only this parameter: restoring all parked values together
@@ -696,8 +700,8 @@ VPRIV codegen_value inline_call(codegen_context *e, uint32_t s,
             uint64_t sz = codegen_type_size(c, ps->ty);
 
             if (sz < 8)
-                extend(e, v.register_number, v.register_number, (int)sz,
-                       codegen_type_is_signed(c, ps->ty));
+                extend(e, v.register_number, v.register_number,
+                       static_cast<int>(sz), codegen_type_is_signed(c, ps->ty));
             b->instance = F.instance;
             b->kind = CODEGEN_BINDING_REGISTER;
             b->known_value_index = 0;
@@ -739,9 +743,9 @@ VPRIV codegen_value inline_call(codegen_context *e, uint32_t s,
         a64_record_emit_move(e, 1, SP, r);
         tfree(e, r);
     }
-    for (int i = 0; i < (int)body->aux; i++) {
-        codegen_binding *b =
-            codegen_symbol_binding_get(e, c->lists[body->a + (uint32_t)i]);
+    for (int i = 0; i < static_cast<int>(body->aux); i++) {
+        codegen_binding *b = codegen_symbol_binding_get(
+            e, c->lists[body->a + static_cast<uint32_t>(i)]);
 
         if (b->kind == CODEGEN_BINDING_REGISTER && b->instance == F.instance) {
             tfree(e, b->value.register_number);
@@ -802,8 +806,9 @@ static void pair(codegen_context *e, int op, int r1, int r2, int base,
     if (!e->is_reachable)
         return;
     i = a64_record_emit(e, op);
-    i->size = 1, i->rd = (uint8_t)r1, i->ra = (uint8_t)r2,
-    i->rn = (uint8_t)base, i->immediate = off;
+    i->size = 1, i->rd = static_cast<uint8_t>(r1),
+    i->ra = static_cast<uint8_t>(r2), i->rn = static_cast<uint8_t>(base),
+    i->immediate = off;
 }
 
 /* memcpy of 16 to 128 bytes: ldp/stp pairs, the rest as copy_mem */
@@ -812,8 +817,8 @@ static void copy_pairs(codegen_context *e, int d, int sr, uint64_t n)
     uint64_t o = 0;
 
     for (; n - o >= 16; o += 16) {
-        pair(e, A64_OP_LDP, R_X16, R_X17, sr, (int64_t)o);
-        pair(e, A64_OP_STP, R_X16, R_X17, d, (int64_t)o);
+        pair(e, A64_OP_LDP, R_X16, R_X17, sr, static_cast<int64_t>(o));
+        pair(e, A64_OP_STP, R_X16, R_X17, d, static_cast<int64_t>(o));
     }
     if (o < n) {
         int t = R_X16;
@@ -821,9 +826,9 @@ static void copy_pairs(codegen_context *e, int d, int sr, uint64_t n)
         for (uint64_t k; o < n; o += k) {
             k = n - o >= 8 ? 8 : n - o >= 4 ? 4 : n - o >= 2 ? 2 : 1;
             a64_record_emit_memory(e, A64_OP_LD, a64_size_log2(k), 0, t, sr,
-                                   (int64_t)o);
+                                   static_cast<int64_t>(o));
             a64_record_emit_memory(e, A64_OP_ST, a64_size_log2(k), 0, t, d,
-                                   (int64_t)o);
+                                   static_cast<int64_t>(o));
         }
     }
 }
@@ -837,7 +842,7 @@ static bool mem_inline(codegen_context *e, int kind, a64_call_argument *args,
     if (kind < CC_LIBRARY_KIND_MEMCPY || kind > CC_LIBRARY_KIND_MEMSET ||
         args[2].value.kind != CODEGEN_VALUE_CONSTANT)
         return false;
-    n = (uint64_t)args[2].value.integer;
+    n = static_cast<uint64_t>(args[2].value.integer);
     if (n > 128 || (kind == 2 && n & (n - 1)) || (kind == 2 && n > 8) ||
         (kind == 3 && args[1].value.kind != CODEGEN_VALUE_CONSTANT))
         return false; /* memmove: one load before one store (overlap) */
@@ -858,17 +863,17 @@ static bool mem_inline(codegen_context *e, int kind, a64_call_argument *args,
     } else if (!(args[1].value.integer & 0xff)) {
         zero_mem(e, d, n);
     } else {
-        uint64_t pat = (uint64_t)(args[1].value.integer & 0xff) *
+        uint64_t pat = static_cast<uint64_t>(args[1].value.integer & 0xff) *
                        0x0101010101010101ull,
                  o = 0;
         int t = R_X16; /* as copy_mem: not x17 */
 
-        a64_record_emit_move_immediate(e, 1, t, (int64_t)pat);
+        a64_record_emit_move_immediate(e, 1, t, static_cast<int64_t>(pat));
         while (o < n) {
             uint64_t k = n - o >= 8 ? 8 : n - o >= 4 ? 4 : n - o >= 2 ? 2 : 1;
 
             a64_record_emit_memory(e, A64_OP_ST, a64_size_log2(k), 0, t, d,
-                                   (int64_t)o);
+                                   static_cast<int64_t>(o));
             o += k;
         }
     }
@@ -882,8 +887,9 @@ static int64_t chk_plain(const a64_call_argument *args, int na, int64_t bi)
                         *l = &args[na >= 2 ? na - 2 : 0].value;
 
     return cc_builtin_checked_simplify(
-        bi, na, o->kind == CODEGEN_VALUE_CONSTANT, (uint64_t)o->integer,
-        l->kind == CODEGEN_VALUE_CONSTANT, (uint64_t)l->integer);
+        bi, na, o->kind == CODEGEN_VALUE_CONSTANT,
+        static_cast<uint64_t>(o->integer), l->kind == CODEGEN_VALUE_CONSTANT,
+        static_cast<uint64_t>(l->integer));
 }
 
 /* Keep the argument scratch buffer out of gen_inner's recursive frame.
@@ -895,7 +901,7 @@ __attribute__((noinline)) VPRIV codegen_value gen_call(codegen_context *e,
     const node *x = N(n);
     uint32_t ref = 0, s = codegen_call_direct_callee(c, x->a, &ref);
     a64_call_argument argbuf[MAXARGS], *args = argbuf;
-    int na = (int)x->c;
+    int na = static_cast<int>(x->c);
     codegen_value fnv = codegen_value_none(), r;
     bool noret = false, inl;
     /* (this call's, not one of its arguments': handed to do_call) */
@@ -918,8 +924,8 @@ __attribute__((noinline)) VPRIV codegen_value gen_call(codegen_context *e,
                 codegen_musttail_refuse(e,
                                         "an object to destroy after the call");
     }
-    if (na > MAXARGS &&
-        !(args = (a64_call_argument *)(malloc((size_t)na * sizeof(*args)))))
+    if (na > MAXARGS && !(args = static_cast<a64_call_argument *>(
+                              malloc(static_cast<size_t>(na) * sizeof(*args)))))
         codegen_fatal_report(e, x->loc, "out of memory");
     if (s) {
         const sym *y = &c->syms[s];
@@ -939,16 +945,18 @@ __attribute__((noinline)) VPRIV codegen_value gen_call(codegen_context *e,
     if (inl)
         codegen_function_prepass_request(e, s);
     for (int i = 0; i < na; i++) {
-        uint32_t an = c->lists[x->b + (uint32_t)i];
+        uint32_t an = c->lists[x->b + static_cast<uint32_t>(i)];
 
         /* an argument the inlined body never reads: only its side effects count */
-        if (inl && i < (int)N(c->syms[s].body)->aux &&
+        if (inl && i < static_cast<int>(N(c->syms[s].body)->aux) &&
             !(e->unit->symbol_flags[c->lists[N(c->syms[s].body)->a +
-                                             (uint32_t)i]] &
+                                             static_cast<uint32_t>(i)]] &
               CODEGEN_SYMBOL_USED) &&
             !codegen_expression_has_side_effects(c, an) &&
             !codegen_type_is_aggregate(
-                c, c->syms[c->lists[N(c->syms[s].body)->a + (uint32_t)i]].ty)) {
+                c, c->syms[c->lists[N(c->syms[s].body)->a +
+                                    static_cast<uint32_t>(i)]]
+                       .ty)) {
             args[i].value = codegen_value_constant(0);
             args[i].type = N(an)->ty;
             args[i].slot = 1;
@@ -989,7 +997,8 @@ __attribute__((noinline)) VPRIV codegen_value gen_call(codegen_context *e,
         unpark(e, &args[0]);
         r = args[0].value;
         if (r.kind == CODEGEN_VALUE_CONSTANT)
-            r.integer = (i128)((u128)r.integer & ~((u128)1 << 127));
+            r.integer = static_cast<i128>(static_cast<u128>(r.integer) &
+                                          ~(static_cast<u128>(1) << 127));
         else {
             toreg2(e, &r, false);
             a64_record_emit_immediate(e, A64_OP_ANDI, 1, r.register_high,
@@ -1006,7 +1015,7 @@ __attribute__((noinline)) VPRIV codegen_value gen_call(codegen_context *e,
         /* inlined */
     } else if (s && !musttail && codegen_memory_function_kind(e, s, na) &&
                args[2].value.kind == CODEGEN_VALUE_CONSTANT &&
-               (uint64_t)args[2].value.integer <= 64 &&
+               static_cast<uint64_t>(args[2].value.integer) <= 64 &&
                mem_inline(e, codegen_memory_function_kind(e, s, na), args,
                           &r)) {
         /* inlined */
@@ -1018,7 +1027,7 @@ __attribute__((noinline)) VPRIV codegen_value gen_call(codegen_context *e,
             ft = T(c, ft)->base;
         if (codegen_type_is_function(c, ft) &&
             (T(c, ft)->flags & AST_TYPE_FLAG_VARIADIC))
-            nfix = (int)T(c, ft)->n;
+            nfix = static_cast<int>(T(c, ft)->n);
         e->call_destination = into;
         if (musttail)
             e->current_location = x->loc;

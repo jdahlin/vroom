@@ -154,7 +154,7 @@ VPRIV codegen_value a64w_call(codegen_context *e, uint32_t ref,
     int result = treg(e);
     a64_record_emit_move(e, 1, result, 0);
     if (codegen_type_size(c, rt) < 8)
-        extend(e, result, result, (int)codegen_type_size(c, rt),
+        extend(e, result, result, static_cast<int>(codegen_type_size(c, rt)),
                codegen_type_is_signed(c, rt));
     return codegen_value_register(result);
 }
@@ -169,7 +169,7 @@ VPRIV void a64w_ret(codegen_context *e, codegen_value *v, ast_qualified_type t,
             a64w_bail(e, "return: not an integer scalar");
         int r = toreg(e, v);
         if (codegen_type_size(c, t) < 8)
-            extend(e, r, r, (int)codegen_type_size(c, t),
+            extend(e, r, r, static_cast<int>(codegen_type_size(c, t)),
                    codegen_type_is_signed(c, t));
         a64_record_emit_move(e, 1, 0, r);
         tfree(e, r);
@@ -420,7 +420,7 @@ VPRIV void a64w_barrier(codegen_context *e)
 {
     a64_record *i = a64_record_emit(e, A64_OP_RAW);
 
-    i->offset = (int32_t)e->raw.n;
+    i->offset = static_cast<int32_t>(e->raw.n);
     i->reference = 0;
     i->condition = 1;
 }
@@ -696,7 +696,8 @@ VPRIV bool a64_walker_function_try(codegen_context *e, uint32_t s)
         if (!result)
             result = "out of registers";
         fprintf(stderr, "a64-walker: %.*s: %s\n",
-                (int)vintern_ents[e->compile_context->syms[s].name].len,
+                static_cast<int>(
+                    vintern_ents[e->compile_context->syms[s].name].len),
                 vintern_ents[e->compile_context->syms[s].name].s, result);
     }
     return a64w_finished;

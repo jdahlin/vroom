@@ -130,7 +130,7 @@ static void vir_layout_order_range(vir_layout_state *L, uint32_t lo,
             L->order[(*n)++] = b;
         } else {
             memmove(&L->order[at + 1], &L->order[at],
-                    (size_t)(*n - at) * sizeof *L->order);
+                    static_cast<size_t>(*n - at) * sizeof *L->order);
             L->order[at] = b;
             L->rotation[b] = VIR_BLOCK_NONE;
             ++*n;

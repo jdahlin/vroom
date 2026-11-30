@@ -27,8 +27,8 @@ VPRIV void ld_segment_section_add(struct ld_context *ctx, int ph, uint32_t oi)
 {
     ld_segment_sections *p = &ctx->layout.program_header_sections.v[ph];
     if (p->first_output_section < 0)
-        p->first_output_section = (int)oi;
-    p->last_output_section = (int)oi;
+        p->first_output_section = static_cast<int>(oi);
+    p->last_output_section = static_cast<int>(oi);
     ld_output_section *os = &ctx->script.sections.v[oi];
     if (os->address_alignment > ctx->layout.program_headers.v[ph].p_align)
         ctx->layout.program_headers.v[ph].p_align = os->address_alignment;
@@ -47,14 +47,14 @@ VPRIV int ld_segment_create(struct ld_context *ctx, uint32_t type,
               (VCC_LITERAL(ld_segment_sections, .first_output_section = -1,
                            .last_output_section = -1)),
               ld_region_alloc);
-    return (int)(ctx->layout.program_headers.n - 1);
+    return static_cast<int>(ctx->layout.program_headers.n - 1);
 }
 
 VPRIV void ld_file_offsets_assign(struct ld_context *ctx)
 {
-    uint64_t off =
-        sizeof(elf_file_header) +
-        (uint64_t)ctx->layout.program_headers.n * sizeof(elf_program_header);
+    uint64_t off = sizeof(elf_file_header) +
+                   static_cast<uint64_t>(ctx->layout.program_headers.n) *
+                       sizeof(elf_program_header);
     for (auto output_section : ctx->layout.output_sections) {
         ld_output_section *os = &ctx->script.sections.v[output_section];
         if (!(os->flags & SHF_ALLOC))
@@ -69,7 +69,8 @@ VPRIV void ld_file_offsets_assign(struct ld_context *ctx)
                     .file_header_address; /* the ELF header is the segment's first "section" */
         else if (os->load_segment >= 0 &&
                  ctx->layout.program_header_sections.v[os->load_segment]
-                         .first_output_section == (int)output_section)
+                         .first_output_section ==
+                     static_cast<int>(output_section))
             off = ld_value_align_skew(
                 off, ctx->layout.program_headers.v[os->load_segment].p_align,
                 os->address);
@@ -96,21 +97,23 @@ VPRIV void ld_file_offsets_assign(struct ld_context *ctx)
         off = os->offset + os->size;
     }
     ctx->layout.section_header_offset = ld_value_align_up(off, 8);
-    ctx->layout.file_size = ctx->layout.section_header_offset +
-                            (uint64_t)(ctx->layout.output_sections.n + 1) *
-                                sizeof(elf_section_header);
+    ctx->layout.file_size =
+        ctx->layout.section_header_offset +
+        static_cast<uint64_t>(ctx->layout.output_sections.n + 1) *
+            sizeof(elf_section_header);
     for (uint32_t i = 0; i < ctx->layout.program_headers.n; i++) {
         elf_program_header *p = &ctx->layout.program_headers.v[i];
         ld_segment_sections *s = &ctx->layout.program_header_sections.v[i];
-        uint64_t hs =
-            sizeof(elf_file_header) + (uint64_t)ctx->layout.program_headers.n *
-                                          sizeof(elf_program_header);
+        uint64_t hs = sizeof(elf_file_header) +
+                      static_cast<uint64_t>(ctx->layout.program_headers.n) *
+                          sizeof(elf_program_header);
         if (p->p_type == PT_PHDR && ctx->layout.headers_loaded) {
             p->p_offset = sizeof(elf_file_header);
             p->p_vaddr = p->p_paddr =
                 ctx->layout.file_header_address + sizeof(elf_file_header);
-            p->p_filesz = p->p_memsz = (uint64_t)ctx->layout.program_headers.n *
-                                       sizeof(elf_program_header);
+            p->p_filesz = p->p_memsz =
+                static_cast<uint64_t>(ctx->layout.program_headers.n) *
+                sizeof(elf_program_header);
             p->p_align = 8;
             continue;
         }

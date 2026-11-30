@@ -15,7 +15,8 @@
 static ld_lazy_symbol *ld_lazy_symbol_find(struct ld_context *ctx,
                                            const char *name)
 {
-    uint32_t len = (uint32_t)strlen(name), h = ld_name_hash(name, len);
+    uint32_t len = static_cast<uint32_t>(strlen(name)),
+             h = ld_name_hash(name, len);
 
     if (!ctx->inputs.lazy_symbols.v ||
         (ctx->inputs.lazy_symbols.n + 1) * 2 > ctx->inputs.lazy_symbols.mask) {
@@ -23,7 +24,7 @@ static ld_lazy_symbol *ld_lazy_symbol_find(struct ld_context *ctx,
                          ? (ctx->inputs.lazy_symbols.mask + 1) * 2
                          : 4096;
         ld_lazy_symbol *nv =
-            (ld_lazy_symbol *)(calloc(m, sizeof(ld_lazy_symbol)));
+            static_cast<ld_lazy_symbol *>(calloc(m, sizeof(ld_lazy_symbol)));
 
         for (uint32_t k = 0;
              ctx->inputs.lazy_symbols.v && k <= ctx->inputs.lazy_symbols.mask;
@@ -64,13 +65,14 @@ static const elf_symbol *ld_lazy_object_globals(struct ld_context *ctx,
         if (!p->file_bytes)
             return nullptr;
     }
-    if ((uintptr_t)p->file_bytes & 7) {
-        uint8_t *c = (uint8_t *)ld_region_alloc(p->size);
+    if (reinterpret_cast<uintptr_t>(p->file_bytes) & 7) {
+        uint8_t *c = static_cast<uint8_t *>(ld_region_alloc(p->size));
 
         memcpy(c, p->file_bytes, p->size);
         p->file_bytes = c;
     }
-    const elf_file_header *eh = (const elf_file_header *)p->file_bytes;
+    const elf_file_header *eh =
+        reinterpret_cast<const elf_file_header *>(p->file_bytes);
 
     if (p->size < sizeof(elf_file_header) ||
         memcmp(eh->e_ident, "\177ELF\2\1", 6))
@@ -86,12 +88,13 @@ static const elf_symbol *ld_lazy_object_globals(struct ld_context *ctx,
     for (auto &section_header :
          vspan(o.section_headers, o.section_header_count))
         if (section_header.sh_type == SHT_SYMTAB) {
-            const elf_symbol *y =
-                (const elf_symbol *)(o.file_bytes + section_header.sh_offset);
+            const elf_symbol *y = reinterpret_cast<const elf_symbol *>(
+                o.file_bytes + section_header.sh_offset);
 
-            *n = (uint32_t)(section_header.sh_size / sizeof(elf_symbol) -
-                            section_header.sh_info);
-            *str = (const char *)o.file_bytes +
+            *n = static_cast<uint32_t>(section_header.sh_size /
+                                           sizeof(elf_symbol) -
+                                       section_header.sh_info);
+            *str = reinterpret_cast<const char *>(o.file_bytes) +
                    o.section_headers[section_header.sh_link].sh_offset;
             return y + section_header.sh_info;
         }

@@ -8,8 +8,8 @@ CC_PRIVATE uint32_t *cc_scope_slot(cc *c, uint32_t **dir, uint32_t id)
     uint32_t **pg = &dir[id >> CC_DIRECTORY_BITS];
 
     if (unlikely(!*pg)) {
-        *pg = (uint32_t *)(cc_heap_allocate(c, CC_DIRECTORY_PAGE *
-                                                   sizeof(uint32_t)));
+        *pg = static_cast<uint32_t *>(
+            cc_heap_allocate(c, CC_DIRECTORY_PAGE * sizeof(uint32_t)));
         memset(*pg, 0, CC_DIRECTORY_PAGE * sizeof(uint32_t));
     }
     return &(*pg)[id & (CC_DIRECTORY_PAGE - 1)];
@@ -29,7 +29,7 @@ static inline __attribute__((always_inline)) void cc_scope_pop(cc *c, bool chk)
 
     /* (clang: none after an uncompilable error in the function, DefaultError warnings aside) */
     if (chk && c->depth > 0 && c->nsstack > m &&
-        (uint32_t)(c->errors - c->fnerr) <= c->nconv - c->fnconv)
+        static_cast<uint32_t>(c->errors - c->fnerr) <= c->nconv - c->fnconv)
         cc_unused_variables_report(c, m);
 
     while (c->nsstack > m) {
@@ -63,11 +63,11 @@ CC_PRIVATE void cc_scope_prototype_bindings_save(cc *c, uint32_t s)
         return;
     if (c->nptag == c->cptag) {
         uint32_t cap = c->cptag ? c->cptag * 2 : 16;
-        uint32_t *p =
-            (uint32_t *)(cc_heap_allocate(c, (size_t)cap * sizeof(*p)));
+        uint32_t *p = static_cast<uint32_t *>(
+            cc_heap_allocate(c, static_cast<size_t>(cap) * sizeof(*p)));
 
         if (c->nptag)
-            memcpy(p, c->ptag, (size_t)c->nptag * sizeof(*p));
+            memcpy(p, c->ptag, static_cast<size_t>(c->nptag) * sizeof(*p));
         c->ptag = p;
         c->cptag = cap;
     }
@@ -81,7 +81,7 @@ CC_PRIVATE uint32_t cc_symbol_new(cc *c, int kind, uint32_t name,
     sym *s = &c->syms[i];
 
     memset(s, 0, sizeof(*s));
-    s->kind = (uint8_t)kind;
+    s->kind = static_cast<uint8_t>(kind);
     s->name = name;
     s->ty = ty;
     s->loc = loc;

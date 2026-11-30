@@ -56,10 +56,11 @@ CC_PRIVATE uint32_t cc_builtin_bit_count_bitint(cc *c, int id, uint32_t x,
                 w &= UINT32_MAX >> (32 - (bits & 31));
             nonzero |= w != 0;
             if (id == CC_BUILTIN_POPCOUNTG)
-                count += (unsigned)__builtin_popcount(w);
+                count += static_cast<unsigned>(__builtin_popcount(w));
             else if (w) {
-                count += (unsigned)(id == CC_BUILTIN_CLZG ? __builtin_clz(w)
-                                                          : __builtin_ctz(w));
+                count += static_cast<unsigned>(id == CC_BUILTIN_CLZG
+                                                   ? __builtin_clz(w)
+                                                   : __builtin_ctz(w));
                 break;
             } else
                 count += 32;
@@ -108,7 +109,7 @@ CC_PRIVATE uint32_t cc_builtin_bit_count_bitint(cc *c, int id, uint32_t x,
             cc_node_integer_new(c, limbs - 1, cc_type_basic(AST_TYPE_INT), loc),
             loc);
         uint32_t mask = cc_node_integer_new(
-            c, (i128)(UINT64_MAX >> (64 - (bits & 63))),
+            c, static_cast<i128>(UINT64_MAX >> (64 - (bits & 63))),
             cc_type_basic(AST_TYPE_UNSIGNED_LONG_LONG), loc);
         word = cc_conditional_build(
             c, top, cc_binary_build(c, LEX_TOKEN_AMPERSAND, word, mask, loc),

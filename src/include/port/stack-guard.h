@@ -13,10 +13,10 @@ void vstack_guard_init(void);
 
 static inline int vstack_guard_low(void)
 {
-	char here;
+    char here;
 
-	if (__builtin_expect(!vstack_guard_limit, 0))
-		vstack_guard_init();
-	return (uintptr_t)&here < vstack_guard_limit;
+    if (__builtin_expect(!vstack_guard_limit, 0))
+        vstack_guard_init();
+    return reinterpret_cast<uintptr_t>(&here) < vstack_guard_limit;
 }
 #endif

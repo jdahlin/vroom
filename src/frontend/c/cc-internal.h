@@ -1020,7 +1020,7 @@ static inline u128 cc_float_pool_float128(const cc *c, uint32_t a)
 static inline int cc_token_keyword(const ptok *t)
 {
     return t->kind == LEX_TOKEN_IDENTIFIER && t->id < KW_END
-               ? (int)cc_keyword_map[t->id]
+               ? static_cast<int>(cc_keyword_map[t->id])
                : 0;
 }
 
@@ -1284,7 +1284,7 @@ static inline uint32_t cc_typedef_sugar_declared(cc *c, uint32_t td,
 
 static inline bool cc_attribute_is_empty(const attrs *a)
 {
-    const unsigned char *p = (const unsigned char *)a;
+    const unsigned char *p = reinterpret_cast<const unsigned char *>(a);
     unsigned o = a->prio | a->tlsmodel | a->fmtarg;
 
     for (size_t i = 0; i <= offsetof(attrs, unavail); i++)

@@ -25,7 +25,7 @@ static void kv_join(codegen_context *e, uint32_t l)
         int k = __builtin_ctz(m);
 
         if (!(st->valid >> k & 1) || st->values[k] != e->known_values[k])
-            e->known_values_valid &= (uint16_t)~(1u << k);
+            e->known_values_valid &= static_cast<uint16_t>(~(1u << k));
     }
 }
 

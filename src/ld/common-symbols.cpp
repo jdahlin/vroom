@@ -58,7 +58,8 @@ VPRIV void ld_common_symbols_replace(struct ld_context *ctx)
                 continue;
             uint32_t is = ld_input_section_create(
                 ctx, "COMMON", LD_SECTION_KIND_NORMAL, SHT_NOBITS,
-                SHF_ALLOC | SHF_WRITE, s->value ? (uint32_t)s->value : 1);
+                SHF_ALLOC | SHF_WRITE,
+                s->value ? static_cast<uint32_t>(s->value) : 1);
 
             ctx->inputs.sections.v[is].size = s->size;
             ctx->inputs.sections.v[is].object = s->object;

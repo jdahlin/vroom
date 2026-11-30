@@ -188,7 +188,7 @@ VPRIV int x64_i_sse4(as_context *a, char *mn, XOp *o, int nops)
                     !(o[1].kind == XK_REG && o[1].cls == XR_XMM))
                     break;
                 int64_t imm = 0;
-                uint8_t ops[] = {0x0f, 0x3a, (uint8_t)(0x60 + k)};
+                uint8_t ops[] = {0x0f, 0x3a, static_cast<uint8_t>(0x60 + k)};
                 XForm f = F(.opsz16 = 1, .op = ops, .nop = 3, .reg = o[2].reg,
                             .rm = &o[1], .isz = 1);
                 x64_imm(a, &o[0], &f, &imm);
@@ -309,7 +309,8 @@ VPRIV int x64_i_sse4(as_context *a, char *mn, XOp *o, int nops)
             int z = mn[5]                 ? sfxsize(mn[5])
                     : o[0].kind == XK_REG ? o[0].size
                                           : 0;
-            uint8_t ops[3] = {0x0f, 0x38, (uint8_t)(z == 1 ? 0xf0 : 0xf1)};
+            uint8_t ops[3] = {0x0f, 0x38,
+                              static_cast<uint8_t>(z == 1 ? 0xf0 : 0xf1)};
 
             if (!z || (mn[5] && mn[6]))
                 return as_error_report(a, "invalid operand for instruction");
@@ -329,9 +330,10 @@ VPRIV int x64_i_sse4(as_context *a, char *mn, XOp *o, int nops)
              (!strcmp(mn, "pextrw") && o[2].kind != XK_REG))) {
             bool ins = mn[1] == 'i';
             XOp *x = ins ? &o[2] : &o[1], *g = ins ? &o[1] : &o[2];
-            uint8_t ops[3] = {0x0f, 0x3a,
-                              (uint8_t)(ins ? (mn[5] == 'b' ? 0x20 : 0x22)
-                                            : (mn[5] == 'b' ? 0x14 : 0x16))};
+            uint8_t ops[3] = {
+                0x0f, 0x3a,
+                static_cast<uint8_t>(ins ? (mn[5] == 'b' ? 0x20 : 0x22)
+                                         : (mn[5] == 'b' ? 0x14 : 0x16))};
             if (mn[5] == 'w')
                 ops[2] = 0x15;
             int64_t c = 0;
@@ -371,8 +373,8 @@ VPRIV int x64_i_sse4(as_context *a, char *mn, XOp *o, int nops)
         }
         if (nops == 1 && (!strcmp(mn, "fnsave") || !strcmp(mn, "frstor") ||
                           !strcmp(mn, "fnstenv") || !strcmp(mn, "fldenv"))) {
-            uint8_t ops[1] = {
-                (uint8_t)(mn[2] == 's' || mn[1] == 'r' ? 0xdd : 0xd9)};
+            uint8_t ops[1] = {static_cast<uint8_t>(
+                mn[2] == 's' || mn[1] == 'r' ? 0xdd : 0xd9)};
 
             if (o[0].kind == XK_EXPR)
                 o[0].kind = XK_MEM;

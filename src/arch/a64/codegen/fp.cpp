@@ -18,13 +18,13 @@ VPRIV int fpk(codegen_context *e, ast_qualified_type t)
 static double f_val(int d, i128 bits)
 {
     if (d) {
-        uint64_t u = (uint64_t)bits;
+        uint64_t u = static_cast<uint64_t>(bits);
         double x;
 
         memcpy(&x, &u, 8);
         return x;
     } else {
-        uint32_t u = (uint32_t)bits;
+        uint32_t u = static_cast<uint32_t>(bits);
         float x;
 
         memcpy(&x, &u, 4);
@@ -38,13 +38,13 @@ VPRIV codegen_value f_const(int d, double x)
         uint64_t u;
 
         memcpy(&u, &x, 8);
-        return codegen_value_constant((i128)u);
+        return codegen_value_constant(static_cast<i128>(u));
     } else {
-        float f = (float)x;
+        float f = static_cast<float>(x);
         uint32_t u;
 
         memcpy(&u, &f, 4);
-        return codegen_value_constant((i128)u);
+        return codegen_value_constant(static_cast<i128>(u));
     }
 }
 
@@ -87,19 +87,20 @@ VPRIV void vr_load(codegen_context *e, int sz, int vr, int base, int64_t off)
 /* host side: binary128 bits of a double (exact), and back (nearest) */
 VPRIV i128 ld_of_d(double x)
 {
-    return (i128)vsoftfloat_of_double(x);
+    return static_cast<i128>(vsoftfloat_of_double(x));
 }
 static double ld_to_d(i128 b)
 {
-    u128 u = (u128)b, m = u & (((u128)1 << 112) - 1);
-    int ex = (int)(u >> 112) & 0x7fff;
+    u128 u = static_cast<u128>(b), m = u & ((static_cast<u128>(1) << 112) - 1);
+    int ex = static_cast<int>(u >> 112) & 0x7fff;
     double x;
 
     if (ex == 0x7fff)
         x = m ? __builtin_nan("") : __builtin_inf();
     else
-        x = __builtin_ldexp((double)(m | (ex ? (u128)1 << 112 : 0)),
-                            (ex ? ex : 1) - 16383 - 112);
+        x = __builtin_ldexp(
+            static_cast<double>(m | (ex ? static_cast<u128>(1) << 112 : 0)),
+            (ex ? ex : 1) - 16383 - 112);
     return u >> 127 ? -x : x;
 }
 
@@ -123,9 +124,10 @@ VPRIV codegen_value f_const_cv(codegen_context *e, ast_qualified_type t,
                                const cc_value *cv)
 {
     if (codegen_type_is_long_double(e->compile_context, t))
-        return codegen_value_constant(cv->ld ? (i128)cv->q : ld_of_d(cv->f));
+        return codegen_value_constant(cv->ld ? static_cast<i128>(cv->q)
+                                             : ld_of_d(cv->f));
     if (cv->ld && vsoftfloat_is_nan(cv->q)) {
-        int sz = (int)codegen_type_size(e->compile_context, t);
+        int sz = static_cast<int>(codegen_type_size(e->compile_context, t));
         return codegen_value_constant(vsoftfloat_nan_storage(
             cv->q,
             KIND(e->compile_context, t) == AST_TYPE_BFLOAT16 ? 7
@@ -219,13 +221,21 @@ VPRIV codegen_value f_arith(codegen_context *e, int op, ast_qualified_type ty,
 
         switch (op) {
         case LEX_TOKEN_PLUS:
-            return f_const(d, d ? x + y : (double)((float)x + (float)y));
+            return f_const(d, d ? x + y
+                                : static_cast<double>(static_cast<float>(x) +
+                                                      static_cast<float>(y)));
         case LEX_TOKEN_MINUS:
-            return f_const(d, d ? x - y : (double)((float)x - (float)y));
+            return f_const(d, d ? x - y
+                                : static_cast<double>(static_cast<float>(x) -
+                                                      static_cast<float>(y)));
         case LEX_TOKEN_STAR:
-            return f_const(d, d ? x * y : (double)((float)x * (float)y));
+            return f_const(d, d ? x * y
+                                : static_cast<double>(static_cast<float>(x) *
+                                                      static_cast<float>(y)));
         case LEX_TOKEN_SLASH:
-            return f_const(d, d ? x / y : (double)((float)x / (float)y));
+            return f_const(d, d ? x / y
+                                : static_cast<double>(static_cast<float>(x) /
+                                                      static_cast<float>(y)));
         }
     }
     switch (op) {
@@ -249,7 +259,8 @@ VPRIV codegen_value f_arith(codegen_context *e, int op, ast_qualified_type ty,
     f_load(e, d, FV1, &b);
     val_free(e, &b);
     ra = a.register_number;
-    a64_record_emit_word(e, w | (unsigned)d << 22 | FV1 << 16 | FV0 << 5 | FV0);
+    a64_record_emit_word(e, w | static_cast<unsigned>(d) << 22 | FV1 << 16 |
+                                FV0 << 5 | FV0);
     a64_record_emit_word(e, a64_word_fmov_from_vector(d, ra, FV0));
     return a;
 }
@@ -261,10 +272,11 @@ VPRIV int f_cmp(codegen_context *e, int op, int d, codegen_value *a,
     f_load(e, d, FV0, a);
     if (b) {
         f_load(e, d, FV1, b);
-        a64_record_emit_word(e, 0x1e202000u | (unsigned)d << 22 | FV1 << 16 |
-                                    FV0 << 5);
+        a64_record_emit_word(e, 0x1e202000u | static_cast<unsigned>(d) << 22 |
+                                    FV1 << 16 | FV0 << 5);
     } else {
-        a64_record_emit_word(e, 0x1e202008u | (unsigned)d << 22 | FV0 << 5);
+        a64_record_emit_word(e, 0x1e202008u | static_cast<unsigned>(d) << 22 |
+                                    FV0 << 5);
     }
     switch (op) {
     case LEX_TOKEN_EQUAL_EQUAL:
@@ -337,7 +349,8 @@ VPRIV codegen_value f_tobool(codegen_context *e, codegen_value v,
 
     if (codegen_type_is_long_double(e->compile_context, t)) {
         if (v.kind == CODEGEN_VALUE_CONSTANT)
-            return codegen_value_constant(((u128)v.integer << 1) != 0);
+            return codegen_value_constant((static_cast<u128>(v.integer) << 1) !=
+                                          0);
         return ld_compare(e, LEX_TOKEN_EXCLAMATION_EQUAL, t, v,
                           codegen_value_constant(0));
     }
@@ -367,12 +380,12 @@ VPRIV codegen_value f_neg(codegen_context *e, codegen_value v,
 
     if (codegen_type_is_long_double(e->compile_context, t)) {
         if (v.kind == CODEGEN_VALUE_CONSTANT)
-            return codegen_value_constant(
-                (i128)((u128)v.integer ^ (u128)1 << 127));
+            return codegen_value_constant(static_cast<i128>(
+                static_cast<u128>(v.integer) ^ static_cast<u128>(1) << 127));
         toreg2(e, &v, false);
         a64_record_emit_immediate(e, A64_OP_EORI, 1, v.register_high,
                                   v.register_high,
-                                  (int64_t)0x8000000000000000ULL);
+                                  static_cast<int64_t>(0x8000000000000000ULL));
         return v;
     }
     d = fpk(e, t);
@@ -380,7 +393,8 @@ VPRIV codegen_value f_neg(codegen_context *e, codegen_value v,
     if (v.kind == CODEGEN_VALUE_CONSTANT)
         return f_const(d, -f_val(d, v.integer));
     f_load(e, d, FV0, &v);
-    a64_record_emit_word(e, 0x1e214000u | (unsigned)d << 22 | FV0 << 5 | FV0);
+    a64_record_emit_word(e, 0x1e214000u | static_cast<unsigned>(d) << 22 |
+                                FV0 << 5 | FV0);
     a64_record_emit_word(e,
                          a64_word_fmov_from_vector(d, v.register_number, FV0));
     return v;
@@ -423,7 +437,8 @@ VPRIV codegen_value ld_cast(codegen_context *e, codegen_value v,
         if (v.kind == CODEGEN_VALUE_CONSTANT) {
             i128 x = codegen_integer_truncate(c, v.integer, from);
 
-            return codegen_value_constant((i128)vsoftfloat_of_integer(x, sg));
+            return codegen_value_constant(
+                static_cast<i128>(vsoftfloat_of_integer(x, sg)));
         }
         if (fs == 16) {
             fn = sg ? CODEGEN_LIBRARY_FLOATTITF : CODEGEN_LIBRARY_FLOATUNTITF,
@@ -436,7 +451,8 @@ VPRIV codegen_value ld_cast(codegen_context *e, codegen_value v,
         } else {
             toreg(e, &v);
             if (fs < 4)
-                extend(e, v.register_number, v.register_number, (int)fs, sg);
+                extend(e, v.register_number, v.register_number,
+                       static_cast<int>(fs), sg);
             fn = sg ? CODEGEN_LIBRARY_FLOATSITF : CODEGEN_LIBRARY_FLOATUNSITF,
             at = sg ? codegen_type_primitive(AST_TYPE_INT)
                     : codegen_type_primitive(AST_TYPE_UNSIGNED_INT);
@@ -454,8 +470,11 @@ VPRIV codegen_value ld_cast(codegen_context *e, codegen_value v,
         if (v.kind == CODEGEN_VALUE_CONSTANT) {
             double x = ld_to_d(v.integer);
 
-            return codegen_value_constant(
-                codegen_integer_truncate(c, sg ? (i128)x : (i128)(u128)x, to));
+            return codegen_value_constant(codegen_integer_truncate(
+                c,
+                sg ? static_cast<i128>(x)
+                   : static_cast<i128>(static_cast<u128>(x)),
+                to));
         }
         if (ts == 16)
             return ld_call(
@@ -471,7 +490,8 @@ VPRIV codegen_value ld_cast(codegen_context *e, codegen_value v,
         r = ld_call(e, fn, &v, &from, 1, rt);
         if (ts < 4) {
             toreg(e, &r);
-            extend(e, r.register_number, r.register_number, (int)ts, sg);
+            extend(e, r.register_number, r.register_number,
+                   static_cast<int>(ts), sg);
         }
         return r;
     }
@@ -528,7 +548,8 @@ VPRIV codegen_value f_cast(codegen_context *e, codegen_value v,
                 e, f_cast(e, v, from, codegen_type_primitive(AST_TYPE_DOUBLE)),
                 codegen_type_primitive(AST_TYPE_DOUBLE), to);
         if (v.kind == CODEGEN_VALUE_CONSTANT)
-            return fh ? f_const_t(e, to, h_to_d((uint16_t)v.integer))
+            return fh ? f_const_t(e, to,
+                                  h_to_d(static_cast<uint16_t>(v.integer)))
                       : codegen_value_constant(
                             vsoftfloat_to_half(vsoftfloat_of_double(
                                 f_val(fpk(e, from), v.integer))));
@@ -579,9 +600,13 @@ VPRIV codegen_value f_cast(codegen_context *e, codegen_value v,
 
             if (v.kind == CODEGEN_VALUE_CONSTANT)
                 return f_const(
-                    td, td ? (sg ? (double)v.integer : (double)(u128)v.integer)
-                           : (sg ? (double)(float)v.integer
-                                 : (double)(float)(u128)v.integer));
+                    td, td ? (sg ? static_cast<double>(v.integer)
+                                 : static_cast<double>(
+                                       static_cast<u128>(v.integer)))
+                           : (sg ? static_cast<double>(
+                                       static_cast<float>(v.integer))
+                                 : static_cast<double>(static_cast<float>(
+                                       static_cast<u128>(v.integer)))));
             r = call_named(e,
                            CODEGEN_FIXED_REFERENCE(
                                sg ? (td ? CODEGEN_LIBRARY_FLOATTIDF
@@ -596,18 +621,23 @@ VPRIV codegen_value f_cast(codegen_context *e, codegen_value v,
 
             /* Round directly to float: going through double loses the
 			 * sticky bit for integers just above a float midpoint. */
-            return f_const(td,
-                           td ? (sg ? (double)(int64_t)x : (double)(uint64_t)x)
-                              : (sg ? (double)(float)(int64_t)x
-                                    : (double)(float)(uint64_t)x));
+            return f_const(
+                td, td ? (sg ? static_cast<double>(static_cast<int64_t>(x))
+                             : static_cast<double>(static_cast<uint64_t>(x)))
+                       : (sg ? static_cast<double>(
+                                   static_cast<float>(static_cast<int64_t>(x)))
+                             : static_cast<double>(static_cast<float>(
+                                   static_cast<uint64_t>(x)))));
         }
         toreg(e, &v);
         if (fs < 4)
-            extend(e, v.register_number, v.register_number, (int)fs, sg);
+            extend(e, v.register_number, v.register_number,
+                   static_cast<int>(fs), sg);
         /* scvtf/ucvtf v16, x/w */
-        a64_record_emit_word(e, (fs == 8 ? 0x9e220000u : 0x1e220000u) |
-                                    (sg ? 0 : 0x10000u) | (unsigned)td << 22 |
-                                    (unsigned)v.register_number << 5 | FV0);
+        a64_record_emit_word(
+            e, (fs == 8 ? 0x9e220000u : 0x1e220000u) | (sg ? 0 : 0x10000u) |
+                   static_cast<unsigned>(td) << 22 |
+                   static_cast<unsigned>(v.register_number) << 5 | FV0);
         a64_record_emit_word(
             e, a64_word_fmov_from_vector(td, v.register_number, FV0));
         return v;
@@ -624,7 +654,9 @@ VPRIV codegen_value f_cast(codegen_context *e, codegen_value v,
             if (v.kind == CODEGEN_VALUE_CONSTANT) {
                 double x = f_val(fd, v.integer);
 
-                return codegen_value_constant(sg ? (i128)x : (i128)(u128)x);
+                return codegen_value_constant(
+                    sg ? static_cast<i128>(x)
+                       : static_cast<i128>(static_cast<u128>(x)));
             }
             return call_named(
                 e,
@@ -638,14 +670,19 @@ VPRIV codegen_value f_cast(codegen_context *e, codegen_value v,
             double x = f_val(fd, v.integer);
 
             return codegen_value_constant(codegen_integer_truncate(
-                c, sg ? (i128)(int64_t)x : (i128)(uint64_t)x, to));
+                c,
+                sg ? static_cast<i128>(static_cast<int64_t>(x))
+                   : static_cast<i128>(static_cast<uint64_t>(x)),
+                to));
         }
         f_load(e, fd, FV0, &v);
         a64_record_emit_word(e, (ts == 8 ? 0x9e380000u : 0x1e380000u) |
-                                    (sg ? 0 : 0x10000u) | (unsigned)fd << 22 |
-                                    FV0 << 5 | (unsigned)v.register_number);
+                                    (sg ? 0 : 0x10000u) |
+                                    static_cast<unsigned>(fd) << 22 | FV0 << 5 |
+                                    static_cast<unsigned>(v.register_number));
         if (ts < 4)
-            extend(e, v.register_number, v.register_number, (int)ts, sg);
+            extend(e, v.register_number, v.register_number,
+                   static_cast<int>(ts), sg);
         return v;
     }
 }

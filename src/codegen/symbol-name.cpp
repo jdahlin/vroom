@@ -21,20 +21,22 @@ VPRIV i128 codegen_integer_truncate(cc *c, i128 v, ast_qualified_type t)
     if (k == AST_TYPE_BOOL)
         return v != 0;
     if (k == AST_TYPE_POINTER)
-        return (i128)(uint64_t)v;
+        return static_cast<i128>(static_cast<uint64_t>(v));
     bits = codegen_type_is_integer(c, t) && T(c, t)->n &&
                    !(T(c, t)->flags & AST_TYPE_FLAG_ATOMIC)
                ? T(c, t)->n
-               : (unsigned)codegen_type_size(c, t) * 8;
+               : static_cast<unsigned>(codegen_type_size(c, t)) * 8;
     if (bits >= 128)
-        return codegen_type_is_signed(c, t) ? v : (i128)(u128)v;
+        return codegen_type_is_signed(c, t)
+                   ? v
+                   : static_cast<i128>(static_cast<u128>(v));
     {
-        u128 m = ((u128)1 << bits) - 1;
-        u128 x = (u128)v & m;
+        u128 m = (static_cast<u128>(1) << bits) - 1;
+        u128 x = static_cast<u128>(v) & m;
 
         if (codegen_type_is_signed(c, t) && (x >> (bits - 1)) & 1)
-            return (i128)(x | ~m);
-        return (i128)x;
+            return static_cast<i128>(x | ~m);
+        return static_cast<i128>(x);
     }
 }
 
@@ -138,7 +140,7 @@ VPRIV bool codegen_symbol_name_is_quoted(cc *c, uint32_t s)
     if (!y->name || codegen_symbol_attributes(c, s)->asmname)
         return false;
     for (uint32_t i = 0; i < vintern_ents[y->name].len; i++)
-        if ((unsigned char)vintern_ents[y->name].s[i] >= 0x80)
+        if (static_cast<unsigned char>(vintern_ents[y->name].s[i]) >= 0x80)
             return true;
     return false;
 }

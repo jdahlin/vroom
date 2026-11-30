@@ -115,10 +115,12 @@ VPRIV void move_to(codegen_context *e, int r, int r2, codegen_value *v,
     }
     switch (v->kind) {
     case CODEGEN_VALUE_CONSTANT:
-        a64_record_emit_move_immediate(e, 1, r, (int64_t)v->integer);
+        a64_record_emit_move_immediate(e, 1, r,
+                                       static_cast<int64_t>(v->integer));
         break;
     case CODEGEN_VALUE_ADDRESS:
-        a64_reference_address_emit(e, r, v->reference, (int64_t)v->integer);
+        a64_reference_address_emit(e, r, v->reference,
+                                   static_cast<int64_t>(v->integer));
         break;
     default:
         toreg(e, v);
@@ -177,7 +179,7 @@ static codegen_value gen_cond_spill(codegen_context *e, uint32_t n)
                            A64_REGISTER_FRAME, sl);
     if (wide) {
         v.kind = CODEGEN_VALUE_REGISTER_PAIR;
-        v.register_high = (uint8_t)treg(e);
+        v.register_high = static_cast<uint8_t>(treg(e));
         a64_record_emit_memory(e, A64_OP_LD, 3, 0, v.register_high,
                                A64_REGISTER_FRAME, sl + 8);
     }
@@ -221,7 +223,7 @@ static codegen_value gen_cond_expr(codegen_context *e, uint32_t n)
             a64_record_emit_move(e, 1, test.register_number, r);
             if (wide) {
                 test.kind = CODEGEN_VALUE_REGISTER_PAIR;
-                test.register_high = (uint8_t)treg(e);
+                test.register_high = static_cast<uint8_t>(treg(e));
                 a64_record_emit_move(e, 1, test.register_high, r2);
             }
             test_zero(e, &test, t, lend, true);
@@ -328,7 +330,7 @@ static codegen_value gen_vbin(codegen_context *e, int op, int ra, int rb,
     cc *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);
     ast_qualified_type et = T(c, t)->base;
-    unsigned es = (unsigned)codegen_type_size(c, et);
+    unsigned es = static_cast<unsigned>(codegen_type_size(c, et));
     bool q = size == 16;
     const char *mn, *arr;
     char ab[8];
@@ -366,7 +368,7 @@ static codegen_value gen_vbin(codegen_context *e, int op, int ra, int rb,
         op == LEX_TOKEN_CARET) {
         arr = q ? "16b" : "8b";
     } else {
-        snprintf(ab, sizeof ab, "%u%c", (unsigned)(size / es),
+        snprintf(ab, sizeof ab, "%u%c", static_cast<unsigned>(size / es),
                  es == 1   ? 'b'
                  : es == 2 ? 'h'
                  : es == 4 ? 's'
@@ -393,8 +395,8 @@ static codegen_value gen_vbin(codegen_context *e, int op, int ra, int rb,
     a64_register_name_append(rb_, rd, 1);
     vtext_char_append(rb_, ']');
     i = a64_record_emit(e, A64_OP_RAW);
-    i->offset = (int32_t)st;
-    i->reference = (uint32_t)(rb_->n - st);
+    i->offset = static_cast<int32_t>(st);
+    i->reference = static_cast<uint32_t>(rb_->n - st);
     return codegen_value_register(rd);
 }
 
@@ -407,10 +409,11 @@ static codegen_value vlane(codegen_context *e, ast_qualified_type t, int r,
     if (codegen_type_is_vector(c, t)) {
         ast_qualified_type et = T(c, t)->base;
         codegen_lvalue l = {.kind = CODEGEN_LVALUE_REGISTER,
-                            .register_number = (uint8_t)r,
+                            .register_number = static_cast<uint8_t>(r),
                             .align = codegen_type_alignment(c, et),
                             .offset =
-                                (int64_t)i * (int64_t)codegen_type_size(c, et)};
+                                static_cast<int64_t>(i) *
+                                static_cast<int64_t>(codegen_type_size(c, et))};
 
         if (codegen_type_is_bool_vector(c, t))
             l.offset = i / 8, l.is_bitfield = 1, l.width = 1,
@@ -423,7 +426,7 @@ static codegen_value vlane(codegen_context *e, ast_qualified_type t, int r,
         /* a narrowing conversion to a char or short may have left the
            upper bits: extended as a lane's load is */
         if (!codegen_type_is_float(c, t) && codegen_type_size(c, t) < 4)
-            extend(e, d, r, (int)codegen_type_size(c, t),
+            extend(e, d, r, static_cast<int>(codegen_type_size(c, t)),
                    codegen_type_is_signed(c, t));
         else
             a64_record_emit_move(e, 1, d, r);
@@ -500,7 +503,7 @@ static codegen_value gen_vlanes(codegen_context *e, int op,
                     e, A64_OP_SUB, 1, r.register_number, ZR, r.register_number);
                 a64_record_emit_move(e, 1, h, r.register_number);
                 r.kind = CODEGEN_VALUE_REGISTER_PAIR;
-                r.register_high = (uint8_t)h;
+                r.register_high = static_cast<uint8_t>(h);
             } else {
                 r = arith(e, LEX_TOKEN_MINUS, rte, codegen_value_constant(0),
                           r);
@@ -513,11 +516,12 @@ static codegen_value gen_vlanes(codegen_context *e, int op,
                                             : arith(e, op, et, x, y);
         }
         {
-            codegen_lvalue l = {.kind = CODEGEN_LVALUE_REGISTER,
-                                .register_number = (uint8_t)rd,
-                                .align = codegen_type_alignment(c, rte),
-                                .offset = (int64_t)i *
-                                          (int64_t)codegen_type_size(c, rte)};
+            codegen_lvalue l = {
+                .kind = CODEGEN_LVALUE_REGISTER,
+                .register_number = static_cast<uint8_t>(rd),
+                .align = codegen_type_alignment(c, rte),
+                .offset = static_cast<int64_t>(i) *
+                          static_cast<int64_t>(codegen_type_size(c, rte))};
 
             if (codegen_type_is_bool_vector(c, rt))
                 l.offset = i / 8, l.is_bitfield = 1, l.width = 1,
@@ -608,11 +612,11 @@ static codegen_value gen_binary(codegen_context *e, uint32_t n)
                                    A64_REGISTER_FRAME, sl + 8);
         val_free(e, &a);
         b = gen(e, x->b);
-        a.register_number = (uint8_t)treg(e);
+        a.register_number = static_cast<uint8_t>(treg(e));
         a64_record_emit_memory(e, A64_OP_LD, 3, 0, a.register_number,
                                A64_REGISTER_FRAME, sl);
         if (two) {
-            a.register_high = (uint8_t)treg(e);
+            a.register_high = static_cast<uint8_t>(treg(e));
             a64_record_emit_memory(e, A64_OP_LD, 3, 0, a.register_high,
                                    A64_REGISTER_FRAME, sl + 8);
         }
@@ -646,7 +650,7 @@ static codegen_value gen_binary(codegen_context *e, uint32_t n)
         codegen_type_is_pointer(c, lt))
         return codegen_type_is_pointer_to_vla(c, lt)
                    ? ptr_add_vla(e, a, b, lt, op == LEX_TOKEN_MINUS)
-                   : ptr_add(e, a, b, (int64_t)elem_size(c, lt),
+                   : ptr_add(e, a, b, static_cast<int64_t>(elem_size(c, lt)),
                              op == LEX_TOKEN_MINUS);
     if (op == LEX_TOKEN_MINUS && codegen_type_is_pointer(c, lt) &&
         codegen_type_is_pointer(c, rt) &&
@@ -663,7 +667,7 @@ static codegen_value gen_binary(codegen_context *e, uint32_t n)
     }
     if (op == LEX_TOKEN_MINUS && codegen_type_is_pointer(c, lt) &&
         codegen_type_is_pointer(c, rt)) {
-        int64_t es = (int64_t)elem_size(c, lt);
+        int64_t es = static_cast<int64_t>(elem_size(c, lt));
 
         if ((a.kind == CODEGEN_VALUE_ADDRESS &&
              b.kind == CODEGEN_VALUE_ADDRESS && a.reference == b.reference) ||
@@ -678,7 +682,7 @@ static codegen_value gen_binary(codegen_context *e, uint32_t n)
             tfree(e, rb);
             if (es > 1 && !(es & (es - 1))) {
                 shift_imm(e, A64_OP_ASRV, 1, ra, ra,
-                          __builtin_ctzll((uint64_t)es));
+                          __builtin_ctzll(static_cast<uint64_t>(es)));
             } else if (es > 1) {
                 a64_record_emit_move_immediate(e, 1, R_X16, es);
                 a64_record_emit_three_registers(e, A64_OP_SDIV, 1, ra, ra,
@@ -800,7 +804,10 @@ static codegen_value gen_unary(codegen_context *e, uint32_t n)
             return f_neg(e, v, x->ty);
         if (v.kind == CODEGEN_VALUE_CONSTANT)
             return codegen_value_constant(codegen_integer_truncate(
-                c, (i128)((u128)0 - (u128)v.integer), x->ty));
+                c,
+                static_cast<i128>(static_cast<u128>(0) -
+                                  static_cast<u128>(v.integer)),
+                x->ty));
         if (codegen_type_is_wide(c, x->ty)) {
             toreg2(e, &v, codegen_type_is_signed(c, x->ty));
             a64_record_emit_three_registers(
@@ -879,12 +886,12 @@ static codegen_value bitint_value(codegen_context *e, codegen_value v,
             if (bits < 128)
                 a64_record_emit_bitfield(e, sgn ? A64_OP_SBFM : A64_OP_UBFM, 1,
                                          v.register_high, v.register_high, 0,
-                                         (int)(bits - 65));
+                                         static_cast<int>(bits - 65));
         } else if (bits < 64) {
             int r = toreg(e, &v);
 
             a64_record_emit_bitfield(e, sgn ? A64_OP_SBFM : A64_OP_UBFM, 1, r,
-                                     r, 0, (int)(bits - 1));
+                                     r, 0, static_cast<int>(bits - 1));
         }
     }
     return v;
@@ -917,7 +924,7 @@ static codegen_value assign_op(codegen_context *e, const node *x,
     if (codegen_type_is_pointer(c, lt)) {
         old = codegen_type_is_pointer_to_vla(c, lt)
                   ? ptr_add_vla(e, old, v, lt, op == LEX_TOKEN_MINUS)
-                  : ptr_add(e, old, v, (int64_t)elem_size(c, lt),
+                  : ptr_add(e, old, v, static_cast<int64_t>(elem_size(c, lt)),
                             op == LEX_TOKEN_MINUS);
     } else if (codegen_type_is_float(c, pt) || codegen_type_is_float(c, lt)) {
         old = cast(e, old, lt, pt, AST_CAST_INTEGER);
@@ -1003,8 +1010,9 @@ static codegen_value atomic_rmw(codegen_context *e, uint32_t n, bool inc,
         fpk(e, t);
     ra = atomic_addr(e, &l, &own);
     ob = treg(e);
-    a64_record_emit_word(e, (unsigned)sz << 30 | 0x08dffc00u |
-                                (unsigned)ra << 5 | (unsigned)ob); /* ldar */
+    a64_record_emit_word(e, static_cast<unsigned>(sz) << 30 | 0x08dffc00u |
+                                static_cast<unsigned>(ra) << 5 |
+                                static_cast<unsigned>(ob)); /* ldar */
     top = a64_label_new(e);
     deflabel_loop(e, top, true);
     {
@@ -1034,7 +1042,7 @@ static codegen_value atomic_rmw(codegen_context *e, uint32_t n, bool inc,
                                                               : toreg(e, &nv);
     cmp = treg(e);
     a64_record_emit_move(e, 1, cmp, ob);
-    at_cas(e, (unsigned)sz, cmp, nb, ra); /* casal */
+    at_cas(e, static_cast<unsigned>(sz), cmp, nb, ra); /* casal */
     a64_record_emit_three_registers(e, A64_OP_SUBS, sz == 3, ZR, cmp,
                                     ob); /* both zero-extended */
     a64_record_emit_move(e, 1, ob, cmp);
@@ -1067,7 +1075,7 @@ static codegen_value load_for_update(codegen_context *e, codegen_lvalue *l,
         v.register_number == l->register_number) {
         int r = treg(e);
         a64_record_emit_move(e, 1, r, v.register_number);
-        v.register_number = (uint8_t)r;
+        v.register_number = static_cast<uint8_t>(r);
     }
     return v;
 }
@@ -1115,11 +1123,11 @@ static codegen_value gen_assign(codegen_context *e, uint32_t n)
             l = gen_lval(e, x->a);
             store(e, &l, lt, &v);
             lfree(e, &l);
-            e->known_values_valid &= (uint16_t)~(1u << ak);
+            e->known_values_valid &= static_cast<uint16_t>(~(1u << ak));
             if (cv.kind == CODEGEN_VALUE_CONSTANT) {
-                e->known_values[ak] =
-                    (int64_t)codegen_integer_truncate(c, cv.integer, lt);
-                e->known_values_valid |= (uint16_t)(1u << ak);
+                e->known_values[ak] = static_cast<int64_t>(
+                    codegen_integer_truncate(c, cv.integer, lt));
+                e->known_values_valid |= static_cast<uint16_t>(1u << ak);
             }
             return v;
         }
@@ -1140,11 +1148,11 @@ static codegen_value gen_assign(codegen_context *e, uint32_t n)
                 l = gen_lval(e, x->a);
                 store(e, &l, lt, &v);
                 lfree(e, &l);
-                e->known_values_valid &= (uint16_t)~(1u << k);
+                e->known_values_valid &= static_cast<uint16_t>(~(1u << k));
                 if (cv.kind == CODEGEN_VALUE_CONSTANT) {
-                    e->known_values[k] =
-                        (int64_t)codegen_integer_truncate(c, cv.integer, lt);
-                    e->known_values_valid |= (uint16_t)(1u << k);
+                    e->known_values[k] = static_cast<int64_t>(
+                        codegen_integer_truncate(c, cv.integer, lt));
+                    e->known_values_valid |= static_cast<uint16_t>(1u << k);
                 }
                 return v;
             }
@@ -1186,7 +1194,9 @@ static codegen_value incdec_op(codegen_context *e, ast_qualified_type t,
 {
     cc *c = e->compile_context;
     codegen_value nv;
-    int64_t d = codegen_type_is_pointer(c, t) ? (int64_t)elem_size(c, t) : 1;
+    int64_t d = codegen_type_is_pointer(c, t)
+                    ? static_cast<int64_t>(elem_size(c, t))
+                    : 1;
 
     if (codegen_type_is_bitint_big(c, t)) {
         if (post) {
@@ -1218,8 +1228,8 @@ static codegen_value incdec_op(codegen_context *e, ast_qualified_type t,
         toreg2(e, &cp, false);
         if (post) {
             nv.kind = CODEGEN_VALUE_REGISTER_PAIR;
-            nv.register_number = (uint8_t)treg(e);
-            nv.register_high = (uint8_t)treg(e);
+            nv.register_number = static_cast<uint8_t>(treg(e));
+            nv.register_high = static_cast<uint8_t>(treg(e));
             a64_record_emit_move(e, 1, nv.register_number, cp.register_number);
             a64_record_emit_move(e, 1, nv.register_high, cp.register_high);
             nv = f_arith(e, inc ? LEX_TOKEN_PLUS : LEX_TOKEN_MINUS, t, nv, one);
@@ -1246,8 +1256,8 @@ static codegen_value incdec_op(codegen_context *e, ast_qualified_type t,
         toreg2(e, &cp, codegen_type_is_signed(c, t));
         if (post) {
             nv.kind = CODEGEN_VALUE_REGISTER_PAIR;
-            nv.register_number = (uint8_t)treg(e);
-            nv.register_high = (uint8_t)treg(e);
+            nv.register_number = static_cast<uint8_t>(treg(e));
+            nv.register_high = static_cast<uint8_t>(treg(e));
             a64_record_emit_move(e, 1, nv.register_number, cp.register_number);
             a64_record_emit_move(e, 1, nv.register_high, cp.register_high);
             nv = arith2(e, inc ? LEX_TOKEN_PLUS : LEX_TOKEN_MINUS, t, nv, one);
@@ -1373,7 +1383,7 @@ static codegen_value gen_inner(codegen_context *e, uint32_t n)
 
             memcpy(&q, &c->fpool[x->a + 1],
                    16); /* its binary128 bits, after its double */
-            return codegen_value_constant((i128)q);
+            return codegen_value_constant(static_cast<i128>(q));
         }
         return f_const_t(e, x->ty, c->fpool[x->a]);
     case AST_NODE_STRING:
@@ -1426,7 +1436,7 @@ static codegen_value gen_inner(codegen_context *e, uint32_t n)
         if (e->is_reachable) {
             a64_record *i = a64_record_emit(e, A64_OP_ADR);
 
-            i->rd = (uint8_t)r;
+            i->rd = static_cast<uint8_t>(r);
             i->label = m->id;
         }
         e->label_reference_counts[m->id]++;
@@ -1476,10 +1486,10 @@ static codegen_value gen_inner(codegen_context *e, uint32_t n)
                                 bit < src.width ? bit : src.width - 1;
                             part.offset += (src.bit_offset + start) / 8;
                             part.bit_offset = (src.bit_offset + start) % 8;
-                            part.width = (uint16_t)(bit >= src.width ? 1
-                                                    : src.width - bit < 8
-                                                        ? src.width - bit
-                                                        : 8);
+                            part.width = static_cast<uint16_t>(
+                                bit >= src.width      ? 1
+                                : src.width - bit < 8 ? src.width - bit
+                                                      : 8);
                             part.is_signed =
                                 src.is_signed && bit + 8 >= src.width;
                             v = load(
@@ -1516,7 +1526,7 @@ static codegen_value gen_inner(codegen_context *e, uint32_t n)
                                 .align =
                                     codegen_type_alignment(c, N(x->a)->ty)};
 
-            l.register_number = (uint8_t)toreg(e, &v);
+            l.register_number = static_cast<uint8_t>(toreg(e, &v));
             v = load(e, &l, x->ty);
             lfree(e, &l);
             return v;
@@ -1533,11 +1543,12 @@ static codegen_value gen_inner(codegen_context *e, uint32_t n)
             for (uint64_t i = 0; i < nl; i++) {
                 codegen_lvalue l = {.kind = CODEGEN_LVALUE_FRAME,
                                     .align = codegen_type_alignment(c, et),
-                                    .offset = sl + (int64_t)(i * es)};
+                                    .offset =
+                                        sl + static_cast<int64_t>(i * es)};
 
                 if (codegen_type_is_bool_vector(c, x->ty))
-                    l.offset = sl + (int64_t)(i / 8), l.is_bitfield = 1,
-                    l.width = 1, l.bit_offset = i % 8;
+                    l.offset = sl + static_cast<int64_t>(i / 8),
+                    l.is_bitfield = 1, l.width = 1, l.bit_offset = i % 8;
                 store(e, &l, et, &v);
             }
             val_free(e, &v);
@@ -1561,7 +1572,7 @@ static codegen_value gen_inner(codegen_context *e, uint32_t n)
                     a64_record_emit_memory(
                         e, A64_OP_ST,
                         codegen_type_size(c, x->ty) - o >= 8 ? 3 : 0, 0, ZR,
-                        A64_REGISTER_FRAME, sl + (int64_t)o);
+                        A64_REGISTER_FRAME, sl + static_cast<int64_t>(o));
             store(e, &l, N(x->a)->ty, &v);
             val_free(e, &v);
             r = treg(e);
@@ -1666,7 +1677,7 @@ static codegen_value gen_inner(codegen_context *e, uint32_t n)
         store(e, &d, et, &v);
         val_free(e, &v);
         v = gen(e, x->b);
-        d.offset += (int32_t)es;
+        d.offset += static_cast<int32_t>(es);
         store(e, &d, et, &v);
         val_free(e, &v);
         r = treg(e);

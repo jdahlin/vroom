@@ -55,7 +55,8 @@ static bool virbuild_promote_load_conversion(uint32_t st, uint32_t ty,
 
 static int64_t virbuild_promote_relative_offset(const virbuild_preir_insn *a)
 {
-    return (int64_t)((uint64_t)a->insn.b | (uint64_t)a->insn.c << 32);
+    return static_cast<int64_t>(static_cast<uint64_t>(a->insn.b) |
+                                static_cast<uint64_t>(a->insn.c) << 32);
 }
 
 static void virbuild_promote_escape_mark(virbuild_context *V, uint8_t *bad,
@@ -157,7 +158,7 @@ virbuild_promote_memset_covers(const struct virbuild_promote_memset *m,
                                const virbuild_promote_field *f)
 {
     return f->slot == m->slot && m->relative_offset <= f->relative_offset &&
-           f->relative_offset + (int64_t)f->size <=
+           f->relative_offset + static_cast<int64_t>(f->size) <=
                m->relative_offset + m->length;
 }
 
@@ -190,11 +191,12 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
 
     if (!V->slot_count)
         return false;
-    sf = (uint32_t *)(virbuild_pass_scratch_get(
-        e, ((uint64_t)V->slot_count + np0) * sizeof *sf + V->slot_count));
+    sf = static_cast<uint32_t *>(virbuild_pass_scratch_get(
+        e, (static_cast<uint64_t>(V->slot_count) + np0) * sizeof *sf +
+               V->slot_count));
     fof = sf + V->slot_count;
-    bad = (uint8_t *)(fof + np0);
-    memset(sf, 0, (size_t)V->slot_count * sizeof *sf);
+    bad = reinterpret_cast<uint8_t *>(fof + np0);
+    memset(sf, 0, static_cast<size_t>(V->slot_count) * sizeof *sf);
     for (uint32_t s = 0; s < V->slot_count; s++)
         /* (promoted by an earlier run: its stores are dead, its loads gone) */
         bad[s] = V->slots[s].is_promoted || V->slots[s].is_pinned;
@@ -281,8 +283,8 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
 
             if (f->relative_offset == rel && f->size == size)
                 break;
-            if (f->relative_offset < rel + (int64_t)size &&
-                rel < f->relative_offset + (int64_t)f->size)
+            if (f->relative_offset < rel + static_cast<int64_t>(size) &&
+                rel < f->relative_offset + static_cast<int64_t>(f->size))
                 bad[s] = 1; /* overlapping fields */
         }
         if (bad[s])
@@ -325,9 +327,9 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
                     hi = entry.relative_offset + entry.length;
 
             if (f->slot == entry.slot && f->relative_offset < hi &&
-                lo < f->relative_offset + (int64_t)f->size &&
+                lo < f->relative_offset + static_cast<int64_t>(f->size) &&
                 !(lo <= f->relative_offset &&
-                  f->relative_offset + (int64_t)f->size <= hi))
+                  f->relative_offset + static_cast<int64_t>(f->size) <= hi))
                 bad[f->slot] = 1;
         }
     /* every load must take the field's stored type with one conversion at most */
@@ -401,9 +403,10 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
     var0 = V->location_count + V->promoted_count;
     VIRBUILD_ARRAY_GROW(V->variable_types, var0, V->variable_type_capacity, nf);
     for (uint32_t k = 0; k < nf; k++)
-        V->variable_types[var0 + k] = (uint8_t)fd[k].type;
+        V->variable_types[var0 + k] = static_cast<uint8_t>(fd[k].type);
     V->promoted_count += nf;
-    cur = (uint32_t *)(malloc((size_t)nf * 2 * sizeof *cur));
+    cur = static_cast<uint32_t *>(
+        malloc(static_cast<size_t>(nf) * 2 * sizeof *cur));
     if (!cur)
         virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
     cst = cur + nf;
@@ -484,7 +487,7 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
             if (op == VIRBUILD_PROMOTE_NO_CONVERSION) {
                 V->forward[q] = v;
             } else {
-                x->insn.op = (uint8_t)op;
+                x->insn.op = static_cast<uint8_t>(op);
                 x->insn.flags = op == VIR_OP_EXT
                                     ? (x->insn.flags & (3 | VIR_INSN_FLAG_MS))
                                     : 0;

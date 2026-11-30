@@ -7,17 +7,18 @@
 static const char *xstr_entry_name(const void *entries, uint32_t index,
                                    uint32_t *length)
 {
-    const struct ld_context *ctx = (const struct ld_context *)entries;
+    const struct ld_context *ctx =
+        static_cast<const struct ld_context *>(entries);
     const char *s = ctx->dyn.xstr.v + ctx->dyn.xstr_offsets.v[index];
 
-    *length = (uint32_t)strlen(s);
+    *length = static_cast<uint32_t>(strlen(s));
     return s;
 }
 
 /* a string's offset in .dynstr, each string once (as lld dedups) */
 VPRIV uint32_t xstr_add(struct ld_context *ctx, const char *str)
 {
-    uint32_t n = (uint32_t)strlen(str);
+    uint32_t n = static_cast<uint32_t>(strlen(str));
     uint32_t found =
         vstring_index_find(&ctx->dyn.xstr_index, ctx, xstr_entry_name, str, n);
 
@@ -47,7 +48,7 @@ VPRIV void dyn_add_sections(struct ld_context *ctx)
         return;
     if (ctx->options.dynlinker && !ctx->options.no_dynlinker) {
         size_t n = strlen(ctx->options.dynlinker) + 1;
-        uint8_t *d = (uint8_t *)ld_region_alloc(n);
+        uint8_t *d = static_cast<uint8_t *>(ld_region_alloc(n));
 
         memcpy(d, ctx->options.dynlinker, n);
         ctx->dyn.interp_isec =
@@ -231,10 +232,10 @@ VPRIV void patch_reserved(struct ld_context *ctx)
             char sn[32];
             const char *u =
                 strchr(n + 2, '_'); /* "__init_array_start": ".init_array" */
-            size_t l = (size_t)(strrchr(n, '_') - (n + 2));
+            size_t l = static_cast<size_t>(strrchr(n, '_') - (n + 2));
 
             (void)u;
-            snprintf(sn, sizeof sn, ".%.*s", (int)l, n + 2);
+            snprintf(sn, sizeof sn, ".%.*s", static_cast<int>(l), n + 2);
             uint32_t o = osec_named(ctx, sn);
 
             if (o != LD_NONE)
@@ -277,7 +278,7 @@ VPRIV void reloc_where(struct ld_context *ctx, const ld_object *o,
 {
     (void)ctx;
     snprintf(buf, n, "%s:(%s+0x%llx)", o->path, is->name,
-             (unsigned long long)rl->r_offset);
+             static_cast<unsigned long long>(rl->r_offset));
 }
 
 /* one relocation of the x86-64 scan; returns the dynamic relocations it needs in .rela.dyn */
@@ -285,7 +286,7 @@ VPRIV uint32_t dyn_scan_reloc(struct ld_context *ctx, const ld_object *o,
                               const ld_input_section *is, const elf_rela *rl,
                               const ld_relocation_target *t)
 {
-    uint32_t type = (uint32_t)rl->r_info, symi = rl->r_info >> 32;
+    uint32_t type = static_cast<uint32_t>(rl->r_info), symi = rl->r_info >> 32;
     ld_global_symbol *s = dyn_imported(ctx, o, symi);
     bool wr = is->flags & SHF_WRITE;
     char where[512];
@@ -374,7 +375,8 @@ VPRIV void dyn_reloc64(struct ld_context *ctx, const ld_object *o,
         return;
     if (s) {
         dyn[*nd].r_offset = P;
-        dyn[*nd].r_info = (uint64_t)s->dynamic_index << 32 | R_X86_64_64;
+        dyn[*nd].r_info =
+            static_cast<uint64_t>(s->dynamic_index) << 32 | R_X86_64_64;
         dyn[*nd].r_addend = rl->r_addend;
         (*nd)++;
         return;
@@ -384,15 +386,16 @@ VPRIV void dyn_reloc64(struct ld_context *ctx, const ld_object *o,
         return;
     dyn[*nd].r_offset = P;
     dyn[*nd].r_info = R_X86_64_RELATIVE;
-    dyn[*nd].r_addend = (int64_t)t->address;
+    dyn[*nd].r_addend = static_cast<int64_t>(t->address);
     (*nd)++;
 }
 
 /* the address a call or reference to an imported symbol resolves to (its PLT entry), or 0 */
 VPRIV uint64_t dyn_plt_va(struct ld_context *ctx, const ld_global_symbol *s)
 {
-    return s->needplt ? ld_input_section_address(ctx, ctx->dyn.plt_isec,
-                                                 16 * ((uint64_t)s->pltidx + 1))
+    return s->needplt ? ld_input_section_address(
+                            ctx, ctx->dyn.plt_isec,
+                            16 * (static_cast<uint64_t>(s->pltidx) + 1))
                       : 0;
 }
 
@@ -400,8 +403,9 @@ VPRIV uint64_t dyn_plt_va(struct ld_context *ctx, const ld_global_symbol *s)
 
 static int cmp_xdsym(const void *a, const void *b, void *arg)
 {
-    struct ld_context *ctx = (struct ld_context *)arg;
-    uint32_t x = *(const uint32_t *)a, y = *(const uint32_t *)b;
+    struct ld_context *ctx = static_cast<struct ld_context *>(arg);
+    uint32_t x = *static_cast<const uint32_t *>(a),
+             y = *static_cast<const uint32_t *>(b);
     uint32_t hx = ld_symbol_name_gnu_hash(ld_global_name(ctx, x)) %
                   ctx->dyn.xgh_nb,
              hy = ld_symbol_name_gnu_hash(ld_global_name(ctx, y)) %
@@ -414,7 +418,8 @@ static void dyn_symbols_sort(struct ld_context *ctx, uint32_t first, uint32_t n)
 {
     /* Stable bottom-up merge sort: hash buckets then global id. */
     uint32_t *a = ctx->dyn.xdsyms.v + first;
-    uint32_t *tmp = (uint32_t *)(ld_region_alloc((size_t)n * sizeof *tmp));
+    uint32_t *tmp = static_cast<uint32_t *>(
+        ld_region_alloc(static_cast<size_t>(n) * sizeof *tmp));
     for (uint64_t width = 1; width < n; width *= 2) {
         for (uint64_t lo = 0; lo < n; lo += width * 2) {
             uint64_t mid = lo + width < n ? lo + width : n;
@@ -426,7 +431,7 @@ static void dyn_symbols_sort(struct ld_context *ctx, uint32_t first, uint32_t n)
                         ? a[i++]
                         : a[j++];
         }
-        memcpy(a, tmp, (size_t)n * sizeof *a);
+        memcpy(a, tmp, static_cast<size_t>(n) * sizeof *a);
     }
 }
 
@@ -587,7 +592,7 @@ VPRIV void dyn_after_scan(struct ld_context *ctx)
     uint32_t ng = atomic_load(&ctx->symbols.count);
 
     /* exported definitions: -E, or named by a shared object's undefined symbol */
-    ctx->dyn.xexport = (uint8_t *)ld_region_alloc(ng + 1);
+    ctx->dyn.xexport = static_cast<uint8_t *>(ld_region_alloc(ng + 1));
     memset(ctx->dyn.xexport, 0, ng + 1);
     for (uint32_t d = 0; d < ctx->dso.dsos.n; d++) {
         const Dso *so = ctx->dso.dsos.v[d];
@@ -633,7 +638,7 @@ VPRIV void dyn_after_scan(struct ld_context *ctx)
 
     ctx->dyn.xgh_nb = nh / 4 > 1 ? nh / 4 : 1;
     ctx->dyn.xgh_mw = 1;
-    while (ctx->dyn.xgh_mw <= (uint64_t)nh * 12 / 64)
+    while (ctx->dyn.xgh_mw <= static_cast<uint64_t>(nh) * 12 / 64)
         ctx->dyn.xgh_mw <<= 1;
     if (nh)
         dyn_symbols_sort(ctx, nund, nh);
@@ -642,9 +647,12 @@ VPRIV void dyn_after_scan(struct ld_context *ctx)
     ctx->dyn.xstr_offsets.n = 0;
     vstring_index_free(&ctx->dyn.xstr_index);
     VVEC_PUSH(ctx->dyn.xstr, 0, ld_region_alloc);
-    ctx->dyn.xname = (uint32_t *)(ld_region_alloc((n + 1) * sizeof(uint32_t)));
-    ctx->dyn.xhash = (uint32_t *)(ld_region_alloc((n + 1) * sizeof(uint32_t)));
-    ctx->dyn.xver = (uint16_t *)(ld_region_alloc((n + 1) * sizeof(uint16_t)));
+    ctx->dyn.xname =
+        static_cast<uint32_t *>(ld_region_alloc((n + 1) * sizeof(uint32_t)));
+    ctx->dyn.xhash =
+        static_cast<uint32_t *>(ld_region_alloc((n + 1) * sizeof(uint32_t)));
+    ctx->dyn.xver =
+        static_cast<uint16_t *>(ld_region_alloc((n + 1) * sizeof(uint16_t)));
     /* DT_NEEDED: every shared object, an --as-ctx->dyn.needed one only when used */
     ctx->dyn.needed.n = 0;
     for (uint32_t d = 0; d < ctx->dso.dsos.n; d++)
@@ -722,25 +730,27 @@ VPRIV void dyn_after_scan(struct ld_context *ctx)
         6 /* (pre)init/fini arrays */ + 2 /* FLAGS, FLAGS_1 */ + 1 /* NULL */;
 
     ctx->inputs.sections.v[ctx->output.dynsym_section].size =
-        (uint64_t)(n + 1) * sizeof(elf_symbol);
+        static_cast<uint64_t>(n + 1) * sizeof(elf_symbol);
     ctx->inputs.sections.v[ctx->output.versym_section].size =
-        (uint64_t)(n + 1) * 2;
+        static_cast<uint64_t>(n + 1) * 2;
     ctx->inputs.sections.v[ctx->dyn.verneed_isec].size =
-        (uint64_t)ctx->dyn.nverneed * 16 + (uint64_t)ctx->dyn.needvers.n * 16;
+        static_cast<uint64_t>(ctx->dyn.nverneed) * 16 +
+        static_cast<uint64_t>(ctx->dyn.needvers.n) * 16;
     ctx->inputs.sections.v[ctx->output.hash_section].size =
-        (uint64_t)(2 + 2 * (n + 1)) * 4;
+        static_cast<uint64_t>(2 + 2 * (n + 1)) * 4;
     ctx->inputs.sections.v[ctx->output.gnu_hash_section].size =
-        16 + (uint64_t)ctx->dyn.xgh_mw * 8 + (uint64_t)ctx->dyn.xgh_nb * 4 +
-        (uint64_t)nh * 4;
+        16 + static_cast<uint64_t>(ctx->dyn.xgh_mw) * 8 +
+        static_cast<uint64_t>(ctx->dyn.xgh_nb) * 4 +
+        static_cast<uint64_t>(nh) * 4;
     ctx->inputs.sections.v[ctx->output.dynstr_section].size = ctx->dyn.xstr.n;
     ctx->inputs.sections.v[ctx->dyn.relaplt_isec].size =
-        (uint64_t)ctx->dyn.plts.n * sizeof(elf_rela);
+        static_cast<uint64_t>(ctx->dyn.plts.n) * sizeof(elf_rela);
     ctx->inputs.sections.v[ctx->dyn.plt_isec].size =
-        ctx->dyn.plts.n ? 16 * ((uint64_t)ctx->dyn.plts.n + 1) : 0;
+        ctx->dyn.plts.n ? 16 * (static_cast<uint64_t>(ctx->dyn.plts.n) + 1) : 0;
     ctx->inputs.sections.v[ctx->dyn.gotplt_isec].size =
-        8 * (3 + (uint64_t)ctx->dyn.plts.n);
+        8 * (3 + static_cast<uint64_t>(ctx->dyn.plts.n));
     ctx->inputs.sections.v[ctx->output.dynamic_section].size =
-        (uint64_t)ctx->dyn.nxdyn * 16;
+        static_cast<uint64_t>(ctx->dyn.nxdyn) * 16;
     /* copy relocations go in .rela.dyn with the copy section's address */
     uint32_t nc = 0;
 
@@ -837,31 +847,33 @@ VPRIV void dyn_write_gotplt(struct ld_context *ctx)
     uint64_t gva = ld_input_section_address(ctx, ctx->dyn.gotplt_isec, 0),
              pva = ld_input_section_address(ctx, ctx->dyn.plt_isec, 0);
     uint8_t *p = isec_out(ctx, ctx->dyn.plt_isec);
-    elf_rela *jr = (elf_rela *)(void *)isec_out(ctx, ctx->dyn.relaplt_isec);
+    elf_rela *jr = static_cast<elf_rela *>(
+        static_cast<void *>(isec_out(ctx, ctx->dyn.relaplt_isec)));
 
     /* PLT0: pushq GOTPLT+8(%rip); jmp *GOTPLT+16(%rip); nopl 0(%rax) */
     p[0] = 0xff, p[1] = 0x35;
-    ld_u32_store(p + 2, (uint32_t)(gva + 8 - (pva + 6)));
+    ld_u32_store(p + 2, static_cast<uint32_t>(gva + 8 - (pva + 6)));
     p[6] = 0xff, p[7] = 0x25;
-    ld_u32_store(p + 8, (uint32_t)(gva + 16 - (pva + 12)));
+    ld_u32_store(p + 8, static_cast<uint32_t>(gva + 16 - (pva + 12)));
     memcpy(p + 12, "\x0f\x1f\x40\x00", 4);
     for (uint32_t i = 0; i < ctx->dyn.plts.n; i++) {
         uint8_t *e = p + 16 * (i + 1);
-        uint64_t eva = pva + 16 * ((uint64_t)i + 1),
-                 slot = gva + 8 * (3 + (uint64_t)i);
+        uint64_t eva = pva + 16 * (static_cast<uint64_t>(i) + 1),
+                 slot = gva + 8 * (3 + static_cast<uint64_t>(i));
 
         e[0] = 0xff, e[1] = 0x25; /* jmp *slot(%rip) */
-        ld_u32_store(e + 2, (uint32_t)(slot - (eva + 6)));
+        ld_u32_store(e + 2, static_cast<uint32_t>(slot - (eva + 6)));
         e[6] = 0x68; /* pushq $i */
         ld_u32_store(e + 7, i);
         e[11] = 0xe9; /* jmp PLT0 */
-        ld_u32_store(e + 12, (uint32_t)(pva - (eva + 16)));
+        ld_u32_store(e + 12, static_cast<uint32_t>(pva - (eva + 16)));
         ld_u64_store(
             gp + 8 * (3 + i),
             eva + 6); /* lazy: back to the push (ld.so adds the load bias) */
         jr[i].r_offset = slot;
         jr[i].r_info =
-            (uint64_t)ctx->symbols.globals[ctx->dyn.plts.v[i]].dynamic_index
+            static_cast<uint64_t>(
+                ctx->symbols.globals[ctx->dyn.plts.v[i]].dynamic_index)
                 << 32 |
             R_X86_64_JUMP_SLOT;
         jr[i].r_addend = 0;
@@ -874,8 +886,8 @@ VPRIV void dyn_write(struct ld_context *ctx)
     if (!ctx->dyn.dynexe)
         return;
     uint32_t n = ctx->dyn.xdsyms.n;
-    elf_symbol *ds =
-        (elf_symbol *)(void *)isec_out(ctx, ctx->output.dynsym_section);
+    elf_symbol *ds = static_cast<elf_symbol *>(
+        static_cast<void *>(isec_out(ctx, ctx->output.dynsym_section)));
 
     if (ctx->dyn.interp_isec != LD_NONE &&
         ld_input_section_is_live(ctx, ctx->dyn.interp_isec))
@@ -891,12 +903,12 @@ VPRIV void dyn_write(struct ld_context *ctx)
         d->st_other =
             s->state == LD_SYMBOL_STATE_UNDEFINED ? STV_DEFAULT : s->visibility;
         if (s->state == LD_SYMBOL_STATE_UNDEFINED) {
-            d->st_info = (uint8_t)(s->binding << 4 | s->type);
+            d->st_info = static_cast<uint8_t>(s->binding << 4 | s->type);
             continue;
         }
-        d->st_info =
-            (uint8_t)(s->binding << 4 |
-                      (s->type == 10 /* STT_GNU_IFUNC */ ? STT_FUNC : s->type));
+        d->st_info = static_cast<uint8_t>(
+            s->binding << 4 |
+            (s->type == 10 /* STT_GNU_IFUNC */ ? STT_FUNC : s->type));
         d->st_value = ld_global_symbol_address(ctx, g);
         if (s->dso1 && s->canon)
             d->st_shndx =
@@ -928,7 +940,7 @@ VPRIV void dyn_write(struct ld_context *ctx)
                    ctx->dyn.needvers.v[k + c].dso == d)
                 c++;
             uint8_t *e = vn + at;
-            uint16_t ver = 1, cnt = (uint16_t)c;
+            uint16_t ver = 1, cnt = static_cast<uint16_t>(c);
             bool last = k + c == ctx->dyn.needvers.n;
 
             memcpy(e, &ver, 2);
@@ -953,7 +965,9 @@ VPRIV void dyn_write(struct ld_context *ctx)
     /* .hash */
     {
         uint8_t *h = isec_out(ctx, ctx->output.hash_section);
-        uint32_t nb = n + 1, *bk = (uint32_t *)(void *)(h + 8), *ch = bk + nb;
+        uint32_t nb = n + 1,
+                 *bk = static_cast<uint32_t *>(static_cast<void *>(h + 8)),
+                 *ch = bk + nb;
 
         ld_u32_store(h, nb);
         ld_u32_store(h + 4, nb);
@@ -969,8 +983,9 @@ VPRIV void dyn_write(struct ld_context *ctx)
     /* .gnu.hash */
     {
         uint8_t *gh = isec_out(ctx, ctx->output.gnu_hash_section);
-        uint64_t *bloom = (uint64_t *)(void *)(gh + 16);
-        uint32_t *gb = (uint32_t *)(void *)(gh + 16 + ctx->dyn.xgh_mw * 8),
+        uint64_t *bloom = static_cast<uint64_t *>(static_cast<void *>(gh + 16));
+        uint32_t *gb = static_cast<uint32_t *>(
+                     static_cast<void *>(gh + 16 + ctx->dyn.xgh_mw * 8)),
                  *gv = gb + ctx->dyn.xgh_nb, old = LD_NONE;
 
         ld_u32_store(gh, ctx->dyn.xgh_nb);
@@ -983,7 +998,8 @@ VPRIV void dyn_write(struct ld_context *ctx)
                 i + 1 == n || ctx->dyn.xhash[i + 1] % ctx->dyn.xgh_nb != b;
 
             bloom[(hv / 64) & (ctx->dyn.xgh_mw - 1)] |=
-                (uint64_t)1 << (hv % 64) | (uint64_t)1 << ((hv >> 26) % 64);
+                static_cast<uint64_t>(1) << (hv % 64) |
+                static_cast<uint64_t>(1) << ((hv >> 26) % 64);
             *gv++ = last ? hv | 1 : hv & ~1u;
             if (b != old) {
                 gb[b] = i + 1;
@@ -1006,7 +1022,8 @@ VPRIV void dyn_write(struct ld_context *ctx)
             if (s->needcopy != 1 || s->state != LD_SYMBOL_STATE_SCRIPT)
                 continue;
             r[k].r_offset = ld_global_symbol_address(ctx, ctx->dyn.xdsyms.v[i]);
-            r[k].r_info = (uint64_t)s->dynamic_index << 32 | R_X86_64_COPY;
+            r[k].r_info =
+                static_cast<uint64_t>(s->dynamic_index) << 32 | R_X86_64_COPY;
             r[k].r_addend = 0;
             k++;
         }

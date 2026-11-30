@@ -83,8 +83,9 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(struct driver_job *job,
 
         if (driver_cxx_argument(a)) {
             if (!job->cxx_arguments)
-                job->cxx_arguments = (const char **)(calloc(
-                    (size_t)argc + 1, sizeof(*job->cxx_arguments)));
+                job->cxx_arguments = static_cast<const char **>(
+                    calloc(static_cast<size_t>(argc) + 1,
+                           sizeof(*job->cxx_arguments)));
             job->cxx_arguments[job->cxx_argument_count++] = a;
             /* -fcxx-*: the C++ front end's alone */
             if (!strncmp(a, "-fcxx-", 6))
@@ -499,8 +500,9 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(struct driver_job *job,
             /* warning options, in order, for diag_warning_state (some are also handled below);
 			   -pedantic is -Wpedantic, -pedantic-errors also -Werror=pedantic (two entries) */
             if (!job->warning_arguments)
-                job->warning_arguments = (const char **)(calloc(
-                    (size_t)argc * 2 + 1, sizeof(*job->warning_arguments)));
+                job->warning_arguments = static_cast<const char **>(
+                    calloc(static_cast<size_t>(argc) * 2 + 1,
+                           sizeof(*job->warning_arguments)));
             if (!strcmp(a, "-pedantic") || !strcmp(a, "--pedantic"))
                 job->warning_arguments[job->warning_argument_count++] =
                     "-Wpedantic";
@@ -946,7 +948,7 @@ VPRIV int driver_cmdline_check(struct driver_job *job)
         const char *eq = strchr(job->bad_value_option, '=');
 
         dprintf(job->errfd, "vcc: error: invalid value '%s' in '%.*s'\n",
-                eq + 1, (int)(eq + 1 - job->bad_value_option),
+                eq + 1, static_cast<int>(eq + 1 - job->bad_value_option),
                 job->bad_value_option);
         job->status = 1;
         return 1;

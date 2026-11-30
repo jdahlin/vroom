@@ -12,7 +12,7 @@ VPRIV bool x64_last_u32(const codegen_context *e, int r)
     if (i->registers[0] != r)
         return false;
     if (i->opcode == X64_OP_MOVI)
-        return (uint64_t)i->immediate <= UINT32_MAX;
+        return static_cast<uint64_t>(i->immediate) <= UINT32_MAX;
     if (i->opcode == X64_OP_LD || i->opcode == X64_OP_LDX ||
         i->opcode == X64_OP_EXT)
         return !i->condition && (i->size == 1 || i->size == 2 || i->size == 4);

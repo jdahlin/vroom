@@ -26,14 +26,14 @@ VPRIV void as_value_fold(as_context *a, as_value *v)
     if (v->add) {
         ElfSym *y = elf_symp(o, v->add);
         if (y->flags & ESYM_ABS) {
-            v->c += (int64_t)y->value;
+            v->c += static_cast<int64_t>(y->value);
             v->add = 0;
         }
     }
     if (v->sub) {
         ElfSym *y = elf_symp(o, v->sub);
         if (y->flags & ESYM_ABS) {
-            v->c -= (int64_t)y->value;
+            v->c -= static_cast<int64_t>(y->value);
             v->sub = 0;
         }
     }
@@ -45,7 +45,8 @@ VPRIV void as_value_fold(as_context *a, as_value *v)
         }
         if ((x->flags & ESYM_DEFINED) && (y->flags & ESYM_DEFINED) &&
             x->frag == y->frag) {
-            v->c += (int64_t)x->value - (int64_t)y->value;
+            v->c +=
+                static_cast<int64_t>(x->value) - static_cast<int64_t>(y->value);
             v->add = v->sub = 0;
         }
     }
@@ -90,11 +91,13 @@ static int as_number_parse(as_expression_reader *l, as_value *v)
     if (p + 1 < e && p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) {
         p += 2;
         const char *s = p;
-        while (p < e && as_char_is_hex_digit((unsigned char)*p)) {
-            x = x * 16 + (uint64_t)(as_char_is_digit((unsigned char)*p)
-                                        ? *p - '0'
-                                        : (as_char_to_lower((unsigned char)*p) -
-                                           'a' + 10));
+        while (p < e && as_char_is_hex_digit(static_cast<unsigned char>(*p))) {
+            x = x * 16 +
+                static_cast<uint64_t>(
+                    as_char_is_digit(static_cast<unsigned char>(*p))
+                        ? *p - '0'
+                        : (as_char_to_lower(static_cast<unsigned char>(*p)) -
+                           'a' + 10));
             p++;
         }
         if (p == s)
@@ -103,17 +106,18 @@ static int as_number_parse(as_expression_reader *l, as_value *v)
                (p[2] == '0' || p[2] == '1')) {
         p += 2;
         while (p < e && (*p == '0' || *p == '1'))
-            x = x * 2 + (uint64_t)(*p++ - '0');
+            x = x * 2 + static_cast<uint64_t>(*p++ - '0');
     } else {
         const char *s = p;
-        while (p < e && as_char_is_digit((unsigned char)*p))
+        while (p < e && as_char_is_digit(static_cast<unsigned char>(*p)))
             p++;
         /* local label reference */
         if (p < e && (*p == 'b' || *p == 'f') &&
-            (p + 1 >= e || !as_char_is_identifier((unsigned char)p[1]))) {
+            (p + 1 >= e ||
+             !as_char_is_identifier(static_cast<unsigned char>(p[1])))) {
             uint32_t num = 0;
             for (const char *q = s; q < p; q++)
-                num = num * 10 + (uint32_t)(*q - '0');
+                num = num * 10 + static_cast<uint32_t>(*q - '0');
             as_numeric_label *nl = as_numeric_label_find(l->context, num);
             uint32_t y;
             if (*p == 'b') {
@@ -133,10 +137,10 @@ static int as_number_parse(as_expression_reader *l, as_value *v)
         }
         if (s[0] == '0' && p - s > 1) { /* octal */
             for (const char *q = s + 1; q < p; q++)
-                x = x * 8 + (uint64_t)(*q - '0');
+                x = x * 8 + static_cast<uint64_t>(*q - '0');
         } else {
             for (const char *q = s; q < p; q++)
-                x = x * 10 + (uint64_t)(*q - '0');
+                x = x * 10 + static_cast<uint64_t>(*q - '0');
         }
     }
     /* U, L, UL, ULL ... after a number: accepted and ignored, as MC (C headers' constants in .S) */
@@ -144,7 +148,8 @@ static int as_number_parse(as_expression_reader *l, as_value *v)
         const char *q = p;
         while (q < e && (*q == 'u' || *q == 'U' || *q == 'l' || *q == 'L'))
             q++;
-        if (q > p && (q >= e || !as_char_is_identifier((unsigned char)*q)))
+        if (q > p &&
+            (q >= e || !as_char_is_identifier(static_cast<unsigned char>(*q))))
             p = q;
     }
     l->cursor = p;
@@ -180,7 +185,7 @@ static int as_expression_primary_parse(as_expression_reader *l, as_value *v)
                 uint32_t t = v->add;
                 v->add = v->sub;
                 v->sub = t;
-                v->c = (int64_t)(0 - (uint64_t)v->c);
+                v->c = static_cast<int64_t>(0 - static_cast<uint64_t>(v->c));
                 return 0;
             }
             if (as_value_is_deferred_symbol(a, v)) {
@@ -191,7 +196,7 @@ static int as_expression_primary_parse(as_expression_reader *l, as_value *v)
             }
             if (!as_value_is_absolute(a, v))
                 return as_error_report(a, "unsupported negation of a symbol");
-            v->c = (int64_t)(0 - (uint64_t)v->c);
+            v->c = static_cast<int64_t>(0 - static_cast<uint64_t>(v->c));
             return 0;
         }
         if (as_value_is_deferred_symbol(a, v) ||
@@ -214,21 +219,23 @@ static int as_expression_primary_parse(as_expression_reader *l, as_value *v)
     if (c == '%' && a->object->machine == EM_X86_64) {
         /* a register as a value (.if \\reg == %rsp): its name's hash, the same for the same register */
         const char *p = l->cursor + 1, *s = p;
-        while (p < l->end && (as_char_is_identifier((unsigned char)*p) ||
-                              as_char_is_digit((unsigned char)*p)))
+        while (p < l->end &&
+               (as_char_is_identifier(static_cast<unsigned char>(*p)) ||
+                as_char_is_digit(static_cast<unsigned char>(*p))))
             p++;
         if (p == s)
             return as_error_report(a, "unknown token in expression");
         uint64_t h = 1469598103934665603ull;
         for (const char *q = s; q < p; q++)
-            h = (h ^ (uint64_t)as_char_to_lower((unsigned char)*q)) *
+            h = (h ^ static_cast<uint64_t>(
+                         as_char_to_lower(static_cast<unsigned char>(*q)))) *
                 1099511628211ull;
         l->cursor = p;
         *v =
             VCC_LITERAL(as_value, 0, 0, (int64_t)(h >> 2) | ((int64_t)1 << 61));
         return 0;
     }
-    if (as_char_is_digit((unsigned char)c))
+    if (as_char_is_digit(static_cast<unsigned char>(c)))
         return as_number_parse(l, v);
     if (c == '\'') {
         const char *p = l->cursor + 1;
@@ -248,10 +255,10 @@ static int as_expression_primary_parse(as_expression_reader *l, as_value *v)
                 x = 0;
                 break;
             default:
-                x = (unsigned char)*p;
+                x = static_cast<unsigned char>(*p);
             }
         } else
-            x = (unsigned char)*p;
+            x = static_cast<unsigned char>(*p);
         p++;
         if (p < l->end && *p == '\'')
             p++;
@@ -259,13 +266,15 @@ static int as_expression_primary_parse(as_expression_reader *l, as_value *v)
         *v = VCC_LITERAL(as_value, 0, 0, x);
         return 0;
     }
-    if (c == '.' && (l->cursor + 1 >= l->end ||
-                     !as_char_is_identifier((unsigned char)l->cursor[1]))) {
+    if (c == '.' &&
+        (l->cursor + 1 >= l->end ||
+         !as_char_is_identifier(static_cast<unsigned char>(l->cursor[1])))) {
         l->cursor++;
         *v = VCC_LITERAL(as_value, as_label_temporary_define(a), 0, 0);
         return 0;
     }
-    if (as_char_is_identifier_start((unsigned char)c) || c == '"' ||
+    if (as_char_is_identifier_start(static_cast<unsigned char>(c)) ||
+        c == '"' ||
         (__builtin_expect(c == '@', 0) && as_names_have_at(a) &&
          !as_at_is_specifier(l->cursor + 1, l->end))) {
         const char *s, *p;
@@ -281,20 +290,21 @@ static int as_expression_primary_parse(as_expression_reader *l, as_value *v)
             s = l->cursor;
             p = s;
             while (p < l->end &&
-                   (as_char_is_identifier((unsigned char)*p) ||
+                   (as_char_is_identifier(static_cast<unsigned char>(*p)) ||
                     (__builtin_expect(*p == '@', 0) && as_names_have_at(a) &&
                      (p == s || !as_at_is_specifier(p + 1, l->end)))))
                 p++;
             l->cursor = p;
         }
-        uint32_t y = as_symbol_intern(a, s, (size_t)(p - s));
+        uint32_t y = as_symbol_intern(a, s, static_cast<size_t>(p - s));
         *v = VCC_LITERAL(as_value, y, 0, 0);
         if (a->register_alias_count) {
             const char *rn = as_register_alias_find(a, y);
             if (rn) { /* an alias of a register: as the register */
                 uint64_t h = 1469598103934665603ull;
                 for (const char *q = rn; *q; q++)
-                    h = (h ^ (uint64_t)as_char_to_lower((unsigned char)*q)) *
+                    h = (h ^ static_cast<uint64_t>(as_char_to_lower(
+                                 static_cast<unsigned char>(*q)))) *
                         1099511628211ull;
                 *v = VCC_LITERAL(as_value, 0, 0,
                                  (int64_t)(h >> 2) | ((int64_t)1 << 61));
@@ -304,7 +314,7 @@ static int as_expression_primary_parse(as_expression_reader *l, as_value *v)
         if (a->variable_count) {
             as_variable *vr = as_variable_slot_find(a, y, 0);
             /* (COFF: a variable naming a symbol stays itself; at the end it is that symbol's alias, MC) */
-            if (vr && vr->value.add != (uint32_t)-1 &&
+            if (vr && vr->value.add != static_cast<uint32_t>(-1) &&
                 !(a->is_coff && vr->value.add && !vr->value.sub))
                 *v = vr->value;
         }
@@ -493,7 +503,8 @@ static int as_operator_apply(as_context *a, int op, as_value *x, as_value *y)
     int64_t p = x->c, q = y->c, r;
     switch (op) {
     case '*':
-        r = (int64_t)((uint64_t)p * (uint64_t)q);
+        r = static_cast<int64_t>(static_cast<uint64_t>(p) *
+                                 static_cast<uint64_t>(q));
         break;
     case '/':
         if (!q)
@@ -506,10 +517,10 @@ static int as_operator_apply(as_context *a, int op, as_value *x, as_value *y)
         r = p % q;
         break;
     case 'L':
-        r = (int64_t)((uint64_t)p << (q & 63));
+        r = static_cast<int64_t>(static_cast<uint64_t>(p) << (q & 63));
         break;
     case 'R':
-        r = (int64_t)((uint64_t)p >> (q & 63));
+        r = static_cast<int64_t>(static_cast<uint64_t>(p) >> (q & 63));
         break;
     case '&':
         r = p & q;

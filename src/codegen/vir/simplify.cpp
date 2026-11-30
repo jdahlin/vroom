@@ -131,9 +131,11 @@ static void virbuild_literal_memcmp_fold(codegen_context *e,
             continue;
         uint64_t bits = 0;
         for (int i = 0; i < size; i++)
-            bits |= (uint64_t)(unsigned char)str->s[i] << (8 * i);
+            bits |= static_cast<uint64_t>(static_cast<unsigned char>(str->s[i]))
+                    << (8 * i);
         uint32_t type = size == 8 ? VIR_TYPE_I64 : VIR_TYPE_I32;
-        uint32_t value = virbuild_constant_integer(e, type, (int64_t)bits);
+        uint32_t value =
+            virbuild_constant_integer(e, type, static_cast<int64_t>(bits));
         V->insns[id].insn = VCC_LITERAL(vir_insn, VIR_OP_LOAD, (uint8_t)(type),
                                         (uint16_t)(size == 8   ? 3
                                                    : size == 4 ? 2
@@ -205,15 +207,17 @@ static bool virbuild_literal_string(codegen_context *e, uint32_t v,
         CODEGEN_REFERENCE_KIND(at->a) != CODEGEN_REFERENCE_STRING)
         return false;
     const cstr *str = &e->compile_context->strs[CODEGEN_REFERENCE_INDEX(at->a)];
-    uint64_t offset = (uint64_t)at->b | (uint64_t)at->c << 32;
+    uint64_t offset =
+        static_cast<uint64_t>(at->b) | static_cast<uint64_t>(at->c) << 32;
 
     if (str->esz != 1 || offset >= str->n)
         return false;
-    const char *end = (const char *)memchr(str->s + offset, 0, str->n - offset);
+    const char *end =
+        static_cast<const char *>(memchr(str->s + offset, 0, str->n - offset));
 
     if (!end)
         return false;
-    *length = (uint64_t)(end - (str->s + offset));
+    *length = static_cast<uint64_t>(end - (str->s + offset));
     return true;
 }
 
@@ -240,15 +244,15 @@ static void virbuild_literal_string_call_fold(codegen_context *e,
     if (arguments == 1 && !strcmp(name, "strlen") &&
         call.type == VIR_TYPE_I64 &&
         virbuild_literal_string(e, source, &length)) {
-        V->forward[q] =
-            virbuild_constant_integer(e, VIR_TYPE_I64, (int64_t)length);
+        V->forward[q] = virbuild_constant_integer(e, VIR_TYPE_I64,
+                                                  static_cast<int64_t>(length));
         V->insns[q].insn =
             VCC_LITERAL(vir_insn, VIR_OP_NOP, VIR_TYPE_VOID, 0, 0, 0, 0);
     } else if (arguments == 2 && !strcmp(name, "strcpy") && !S->use_counts[q] &&
                virbuild_literal_string(e, source, &length) && length < 128) {
         uint32_t destination = virbuild_value_resolve(V, V->extra[call.c + 1]);
-        uint32_t bytes =
-            virbuild_constant_integer(e, VIR_TYPE_I64, (int64_t)length + 1);
+        uint32_t bytes = virbuild_constant_integer(
+            e, VIR_TYPE_I64, static_cast<int64_t>(length) + 1);
 
         V->insns[q].insn = VCC_LITERAL(vir_insn, VIR_OP_MEMCPY, VIR_TYPE_VOID,
                                        0, destination, source, bytes);
@@ -262,9 +266,9 @@ static size_t virbuild_simplify_layout(codegen_context *e,
                                        size_t kc, size_t hc)
 {
     virbuild_context *V = e->vir_builder;
-    size_t nv = (size_t)V->insn_count + 1,
-           block_count = (size_t)V->block_count + 1,
-           nr = (size_t)V->block_order_count + 1;
+    size_t nv = static_cast<size_t>(V->insn_count) + 1,
+           block_count = static_cast<size_t>(V->block_count) + 1,
+           nr = static_cast<size_t>(V->block_order_count) + 1;
     size_t used = 0;
 
 #define VIRBUILD_TABLE(field, count)                                           \
@@ -315,17 +319,17 @@ VPRIV void virbuild_function_simplify(codegen_context *e)
     S.constant_start = V->insn_count;
     for (uint32_t i = 0; i < V->insn_count; i++)
         nonconst += V->insns[i].block != VIRBUILD_BLOCK_NONE;
-    while (kc < 2 * ((uint64_t)V->insn_count + 64))
+    while (kc < 2 * (static_cast<uint64_t>(V->insn_count) + 64))
         kc *= 2;
     while (hc < 2 * nonconst + 2)
         hc *= 2;
     if (kc > UINT32_MAX || hc > UINT32_MAX)
         virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
-    S.constant_table_mask = (uint32_t)(kc - 1);
-    S.value_table_mask = (uint32_t)(hc - 1);
+    S.constant_table_mask = static_cast<uint32_t>(kc - 1);
+    S.value_table_mask = static_cast<uint32_t>(hc - 1);
     size_t need = virbuild_simplify_layout(e, &S, nullptr, kc, hc);
     void *buf = virbuild_pass_scratch_get(e, need);
-    virbuild_simplify_layout(e, &S, (char *)buf, kc, hc);
+    virbuild_simplify_layout(e, &S, static_cast<char *>(buf), kc, hc);
     stk = S.stack;
     uint32_t *pointer_copies = S.use_counts + S.constant_start + 1;
     /* uses */
@@ -433,8 +437,8 @@ VPRIV void virbuild_function_simplify(codegen_context *e)
             continue;
         if (op == VIR_OP_LOAD
                 ? (V->insns[q].insn.flags & VIR_INSN_FLAG_VOL) != 0
-                : ((eff & (uint32_t)(~(VIR_EFFECT_UF | VIR_EFFECT_F))) !=
-                       VIR_EFFECT_P ||
+                : ((eff & static_cast<uint32_t>(~(
+                              VIR_EFFECT_UF | VIR_EFFECT_F))) != VIR_EFFECT_P ||
                    op == VIR_OP_BPARAM ||
                    op ==
                        VIR_OP_PARAM)) /* (FP status flags are not kept: no FENV_ACCESS) */

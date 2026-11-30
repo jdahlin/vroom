@@ -97,7 +97,8 @@ static bool pe_should_export(pe_symbol *s)
             return false;
         const char *lib = pe_basename(s->file->parent);
         const char *dot = strrchr(lib, '.');
-        char *base = pe_strndup(lib, dot ? (size_t)(dot - lib) : strlen(lib));
+        char *base =
+            pe_strndup(lib, dot ? static_cast<size_t>(dot - lib) : strlen(lib));
         /* --whole-archive libraries are not excluded */
         for (uint32_t i = 0; i < pe_input_count; i++)
             if (pe_inputs[i].whole_archive &&
@@ -141,7 +142,8 @@ static void pe_auto_export(void)
 
 static int pe_export_cmp(const void *a, const void *b)
 {
-    const pe_export *x = (const pe_export *)a, *y = (const pe_export *)b;
+    const pe_export *x = static_cast<const pe_export *>(a),
+                    *y = static_cast<const pe_export *>(b);
     int c = strcmp(x->name, y->name);
     return c;
 }
@@ -182,7 +184,7 @@ static void pe_exports_fixup(void)
             max = cfg.exports[i].ordinal;
     for (uint32_t i = 0; i < cfg.nexports; i++)
         if (!cfg.exports[i].ordinal)
-            cfg.exports[i].ordinal = (uint16_t)++max;
+            cfg.exports[i].ordinal = static_cast<uint16_t>(++max);
     if (max > 0xffff)
         pe_error("too many exported symbols (got %u, max 65535)", max);
     /* the symbols: exports of data are not functions; resolve to definitions */
@@ -252,7 +254,7 @@ static void pe_mini_object(pe_bytes *out, pe_mini_section *secs, uint32_t nsec,
     uint32_t symoff = off;
     size_t start = out->n;
     pe_bytes_u16(out, IMAGE_FILE_MACHINE_AMD64);
-    pe_bytes_u16(out, (uint16_t)nsec);
+    pe_bytes_u16(out, static_cast<uint16_t>(nsec));
     pe_bytes_u32(out, 0);
     pe_bytes_u32(out, symoff);
     pe_bytes_u32(out, nsym);
@@ -269,7 +271,7 @@ static void pe_mini_object(pe_bytes *out, pe_mini_section *secs, uint32_t nsec,
         pe_bytes_u32(out, secs[i].size ? data_off[i] : 0);
         pe_bytes_u32(out, secs[i].nrel ? rel_off[i] : 0);
         pe_bytes_u32(out, 0);
-        pe_bytes_u16(out, (uint16_t)secs[i].nrel);
+        pe_bytes_u16(out, static_cast<uint16_t>(secs[i].nrel));
         pe_bytes_u16(out, 0);
         pe_bytes_u32(out, secs[i].chars);
     }
@@ -289,16 +291,16 @@ static void pe_mini_object(pe_bytes *out, pe_mini_section *secs, uint32_t nsec,
             pe_bytes_put(out, nm, 8);
         } else {
             pe_bytes_u32(out, 0);
-            pe_bytes_u32(out, (uint32_t)strtab.n);
+            pe_bytes_u32(out, static_cast<uint32_t>(strtab.n));
             pe_bytes_put(&strtab, syms[i].name, n + 1);
         }
         pe_bytes_u32(out, syms[i].value);
-        pe_bytes_u16(out, (uint16_t)syms[i].sec);
+        pe_bytes_u16(out, static_cast<uint16_t>(syms[i].sec));
         pe_bytes_u16(out, 0);
         uint8_t sc[2] = {syms[i].sclass, 0};
         pe_bytes_put(out, sc, 2);
     }
-    pe_wr32(strtab.p, (uint32_t)strtab.n);
+    pe_wr32(strtab.p, static_cast<uint32_t>(strtab.n));
     pe_bytes_put(out, strtab.p, strtab.n);
     free(strtab.p);
     (void)start;
@@ -324,8 +326,9 @@ static void pe_ar_header(pe_bytes *b, const char *name, size_t size)
 
 static void pe_be32_put(pe_bytes *b, uint32_t v)
 {
-    uint8_t x[4] = {(uint8_t)(v >> 24), (uint8_t)(v >> 16), (uint8_t)(v >> 8),
-                    (uint8_t)v};
+    uint8_t x[4] = {static_cast<uint8_t>(v >> 24),
+                    static_cast<uint8_t>(v >> 16), static_cast<uint8_t>(v >> 8),
+                    static_cast<uint8_t>(v)};
     pe_bytes_put(b, x, 4);
 }
 
@@ -335,7 +338,8 @@ struct pe_ar_sym {
 };
 static int pe_ar_sym_cmp(const void *a, const void *b)
 {
-    return strcmp(((const pe_ar_sym *)a)->name, ((const pe_ar_sym *)b)->name);
+    return strcmp((static_cast<const pe_ar_sym *>(a))->name,
+                  (static_cast<const pe_ar_sym *>(b))->name);
 }
 
 /* the import library for the DLL being linked: descriptor objects + one short record per export */
@@ -343,9 +347,10 @@ static bool pe_implib_write(const char *path)
 {
     const char *dll = pe_basename(cfg.output);
     const char *dot = strrchr(dll, '.');
-    char *base = pe_strndup(dll, dot ? (size_t)(dot - dll) : strlen(dll));
+    char *base =
+        pe_strndup(dll, dot ? static_cast<size_t>(dot - dll) : strlen(dll));
     for (char *c = base; *c; c++)
-        if (!isalnum((unsigned char)*c) && *c != '_')
+        if (!isalnum(static_cast<unsigned char>(*c)) && *c != '_')
             *c = '_';
     pe_ar_member *m = nullptr;
     uint32_t nm = 0, capm = 0;
@@ -355,7 +360,7 @@ static bool pe_implib_write(const char *path)
         memset(&mem, 0, sizeof mem);
         mem.name = dll;
         size_t dn = strlen(dll) + 1;
-        uint8_t *name = (uint8_t *)(pe_alloc(dn + (dn & 1)));
+        uint8_t *name = static_cast<uint8_t *>(pe_alloc(dn + (dn & 1)));
         memcpy(name, dll, dn);
         static const uint8_t dir[20] = {0};
         pe_mini_section secs[2] = {
@@ -372,7 +377,7 @@ static bool pe_implib_write(const char *path)
              IMAGE_SCN_ALIGN_2BYTES | IMAGE_SCN_CNT_INITIALIZED_DATA |
                  IMAGE_SCN_MEM_READ | IMAGE_SCN_MEM_WRITE,
              name,
-             (uint32_t)(dn + (dn & 1)),
+             static_cast<uint32_t>(dn + (dn & 1)),
              {{0}},
              0},
         };
@@ -388,7 +393,7 @@ static bool pe_implib_write(const char *path)
              IMAGE_SYM_CLASS_EXTERNAL},
         };
         pe_mini_object(&mem.body, secs, 2, syms, 7);
-        mem.syms = (const char **)(pe_alloc(sizeof(char *)));
+        mem.syms = static_cast<const char **>(pe_alloc(sizeof(char *)));
         mem.syms[0] = syms[0].name;
         mem.nsyms = 1;
         PE_PUSH(m, nm, capm, mem);
@@ -409,7 +414,7 @@ static bool pe_implib_write(const char *path)
         pe_mini_symbol syms[1] = {
             {"__NULL_IMPORT_DESCRIPTOR", 0, 1, IMAGE_SYM_CLASS_EXTERNAL}};
         pe_mini_object(&mem.body, secs, 1, syms, 1);
-        mem.syms = (const char **)(pe_alloc(sizeof(char *)));
+        mem.syms = static_cast<const char **>(pe_alloc(sizeof(char *)));
         mem.syms[0] = "__NULL_IMPORT_DESCRIPTOR";
         mem.nsyms = 1;
         PE_PUSH(m, nm, capm, mem);
@@ -438,7 +443,7 @@ static bool pe_implib_write(const char *path)
         pe_mini_symbol syms[1] = {{pe_format("\x7f%s_NULL_THUNK_DATA", base), 0,
                                    1, IMAGE_SYM_CLASS_EXTERNAL}};
         pe_mini_object(&mem.body, secs, 2, syms, 1);
-        mem.syms = (const char **)(pe_alloc(sizeof(char *)));
+        mem.syms = static_cast<const char **>(pe_alloc(sizeof(char *)));
         mem.syms[0] = syms[0].name;
         mem.nsyms = 1;
         PE_PUSH(m, nm, capm, mem);
@@ -456,16 +461,16 @@ static bool pe_implib_write(const char *path)
         pe_bytes_u16(&mem.body, 0);
         pe_bytes_u16(&mem.body, IMAGE_FILE_MACHINE_AMD64);
         pe_bytes_u32(&mem.body, 0);
-        pe_bytes_u32(&mem.body, (uint32_t)(ln + 1 + dn + 1));
+        pe_bytes_u32(&mem.body, static_cast<uint32_t>(ln + 1 + dn + 1));
         pe_bytes_u16(&mem.body, e->given_ordinal);
         uint16_t type = e->data       ? IMPORT_DATA
                         : e->constant ? IMPORT_CONST
                                       : IMPORT_CODE;
         uint16_t name_type = e->no_name ? IMPORT_ORDINAL : IMPORT_NAME;
-        pe_bytes_u16(&mem.body, (uint16_t)(type | name_type << 2));
+        pe_bytes_u16(&mem.body, static_cast<uint16_t>(type | name_type << 2));
         pe_bytes_put(&mem.body, e->name, ln + 1);
         pe_bytes_put(&mem.body, dll, dn + 1);
-        mem.syms = (const char **)(pe_alloc(2 * sizeof(char *)));
+        mem.syms = static_cast<const char **>(pe_alloc(2 * sizeof(char *)));
         mem.syms[0] = pe_format("__imp_%s", e->name);
         mem.nsyms = 1;
         if (type == IMPORT_CODE)
@@ -476,7 +481,8 @@ static bool pe_implib_write(const char *path)
     uint32_t nsym = 0;
     for (uint32_t i = 0; i < nm; i++)
         nsym += m[i].nsyms;
-    pe_ar_sym *as = (pe_ar_sym *)calloc(nsym ? nsym : 1, sizeof *as);
+    pe_ar_sym *as =
+        static_cast<pe_ar_sym *>(calloc(nsym ? nsym : 1, sizeof *as));
     if (!as)
         pe_oom();
     uint32_t k = 0;
@@ -488,22 +494,25 @@ static bool pe_implib_write(const char *path)
             names_size += strlen(m[i].syms[j]) + 1;
         }
     pe_bytes longnames = {nullptr};
-    const char **hdrname = (const char **)pe_alloc(nm * sizeof *hdrname);
+    const char **hdrname =
+        static_cast<const char **>(pe_alloc(nm * sizeof *hdrname));
     if (strlen(dll) + 1 > 15) {
         pe_bytes_put(&longnames, dll, strlen(dll));
         pe_bytes_put(&longnames, "/\n", 2);
     }
     for (uint32_t i = 0; i < nm; i++)
         hdrname[i] = strlen(dll) + 1 > 15 ? "/0" : pe_format("%s/", dll);
-    size_t first_size = 4 + 4 * (size_t)nsym + names_size;
-    size_t second_size = 4 + 4 * (size_t)nm + 4 + 2 * (size_t)nsym + names_size;
+    size_t first_size = 4 + 4 * static_cast<size_t>(nsym) + names_size;
+    size_t second_size = 4 + 4 * static_cast<size_t>(nm) + 4 +
+                         2 * static_cast<size_t>(nsym) + names_size;
     size_t off = 8 + 60 + first_size + (first_size & 1) + 60 + second_size +
                  (second_size & 1);
     if (longnames.n)
         off += 60 + longnames.n + (longnames.n & 1);
-    uint32_t *member_off = (uint32_t *)pe_alloc(nm * sizeof *member_off);
+    uint32_t *member_off =
+        static_cast<uint32_t *>(pe_alloc(nm * sizeof *member_off));
     for (uint32_t i = 0; i < nm; i++) {
-        member_off[i] = (uint32_t)off;
+        member_off[i] = static_cast<uint32_t>(off);
         off += 60 + m[i].body.n + (m[i].body.n & 1);
     }
     pe_bytes out = {nullptr};
@@ -523,7 +532,7 @@ static bool pe_implib_write(const char *path)
         pe_bytes_u32(&out, member_off[i]);
     pe_bytes_u32(&out, nsym);
     for (uint32_t i = 0; i < nsym; i++)
-        pe_bytes_u16(&out, (uint16_t)(as[i].member + 1));
+        pe_bytes_u16(&out, static_cast<uint16_t>(as[i].member + 1));
     for (uint32_t i = 0; i < nsym; i++)
         pe_bytes_put(&out, as[i].name, strlen(as[i].name) + 1);
     if (second_size & 1)
@@ -547,7 +556,7 @@ static bool pe_implib_write(const char *path)
     bool ok = true;
     int fd =
         openat(pe_dirfd, path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
-    if (fd < 0 || write(fd, out.p, out.n) != (ssize_t)out.n) {
+    if (fd < 0 || write(fd, out.p, out.n) != static_cast<ssize_t>(out.n)) {
         pe_error("cannot write %s: %s", path, strerror(errno));
         ok = false;
     }

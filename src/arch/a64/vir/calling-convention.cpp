@@ -30,12 +30,13 @@ VPRIV uint32_t a64_vir_arguments_assign(bool darwin, const uint32_t *w,
             uint32_t al =
                 darwin && !(VIR_GROUP_FLAGS(w0) & VIR_GROUP_UNNAMED) ? size : 8;
 
-            s = (int32_t)(((uint32_t)s + al - 1) & ~(al - 1));
+            s = static_cast<int32_t>((static_cast<uint32_t>(s) + al - 1) &
+                                     ~(al - 1));
             a.stack_offset = s;
-            a.size = (uint8_t)(al == 8 ? 8 : size);
-            s += (int32_t)a.size;
+            a.size = static_cast<uint8_t>(al == 8 ? 8 : size);
+            s += static_cast<int32_t>(a.size);
         } else {
-            a.size = (uint8_t)size;
+            a.size = static_cast<uint8_t>(size);
         }
         if (g < out.size())
             out[g] = a;
@@ -64,9 +65,10 @@ static uint8_t a64_vir_return_register(uint32_t ty)
 
 VPRIV bool a64_vir_insn_is_big_memory(const vir_function *f, const vir_insn *in)
 {
-    uint64_t n = a64_vir_value_is_constant(f, in->c)
-                     ? (uint64_t)a64_vir_constant_bits(&f->insns[in->c])
-                     : ~0ull;
+    uint64_t n =
+        a64_vir_value_is_constant(f, in->c)
+            ? static_cast<uint64_t>(a64_vir_constant_bits(&f->insns[in->c]))
+            : ~0ull;
 
     return in->op == VIR_OP_MEMCPY ? n > 128 : n > 256;
 }
@@ -82,11 +84,10 @@ static void a64_vir_fixed_registers_get(const vir_function *f, uint32_t v,
     switch (in->op) {
     case VIR_OP_PARAM: {
         uint32_t ng = VIR_SIGNATURE_GROUP_COUNT(f->extra[f->signature]);
-        a64_vir_argument *a =
-            (a64_vir_argument *)(ng <= A64_VIR_OPERAND_MAX
-                                     ? __builtin_alloca(
-                                           sizeof(a64_vir_argument) * ng)
-                                     : nullptr);
+        a64_vir_argument *a = static_cast<a64_vir_argument *>(
+            ng <= A64_VIR_OPERAND_MAX
+                ? __builtin_alloca(sizeof(a64_vir_argument) * ng)
+                : nullptr);
 
         if (!a || in->a >= ng)
             return;
@@ -109,9 +110,9 @@ static void a64_vir_fixed_registers_get(const vir_function *f, uint32_t v,
             darwin, &f->extra[in->b],
             vspan(arg, VIR_REGISTER_CONSTRAINT_MAX - 1), &stk);
 
-        x->operand_count = (uint8_t)(n + 1 < VIR_REGISTER_CONSTRAINT_MAX
-                                         ? n + 1
-                                         : VIR_REGISTER_CONSTRAINT_MAX);
+        x->operand_count = static_cast<uint8_t>(
+            n + 1 < VIR_REGISTER_CONSTRAINT_MAX ? n + 1
+                                                : VIR_REGISTER_CONSTRAINT_MAX);
         for (uint32_t i = 1; i < x->operand_count; i++) {
             x->operands[i] = arg[i - 1].reg;
             if (arg[i - 1].reg == VIR_REGISTER_NONE)
@@ -247,6 +248,6 @@ VPRIV void a64_vir_registers_describe(vir_target_registers *r, bool darwin,
     r->callee[0] = A64_VIR_ALLOCATABLE_INTEGER & ~A64_VIR_CALLER_SAVED_INTEGER;
     r->callee[1] = fcs ? A64_VIR_CALLEE_SAVED_FLOAT_LOW : 0;
     r->fixed = a64_vir_fixed_registers_get;
-    r->context = darwin ? (void *)1 : nullptr;
+    r->context = darwin ? reinterpret_cast<void *>(1) : nullptr;
     r->operand_fixes = a64_vir_operand_fixes;
 }

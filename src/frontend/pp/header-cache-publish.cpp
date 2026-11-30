@@ -17,8 +17,8 @@ static const char *pp_header_cache_string_share(pp *p, const char *s, size_t n)
 
     if (s >= sb && s < sb + (1ull << 34) && !s[n])
         return s; /* already shared (a replayed entry's): immortal */
-    return (const char *)pp_header_cache_blob_get(
-        p, s, n); /* NUL-terminated, shared */
+    return static_cast<const char *>(
+        pp_header_cache_blob_get(p, s, n)); /* NUL-terminated, shared */
 }
 
 /* pp_header_cache_blob_get of a token's spelling, through a small cache of recent ones */
@@ -38,27 +38,28 @@ static const char *pp_header_cache_spelling_blob(pp *p, const char *s,
         memcpy(&x, s, 4); /* (readable past the end) */
         if (d) {
             memcpy(&y, d, 4);
-            if (((const pp_header_cache_chunk
-                      *)(const void *)(d - sizeof(pp_header_cache_chunk)))
+            if ((static_cast<const pp_header_cache_chunk *>(
+                     static_cast<const void *>(d -
+                                               sizeof(pp_header_cache_chunk))))
                         ->n == len &&
                 !((x ^ y) & mk))
                 return d;
         }
-        return p->punctuator_blobs[kind] =
-                   (const char *)pp_header_cache_blob_get(p, s, len);
+        return p->punctuator_blobs[kind] = static_cast<const char *>(
+                   pp_header_cache_blob_get(p, s, len));
     }
     memcpy(&w, s, 8); /* (spellings are readable 16 bytes past their end) */
     if (len < 8)
         w &= ~(~0ull << (8 * len));
-    h = (uint32_t)(((w ^ len) * 0x9E3779B97F4A7C15ull) >> 52);
-    d = (const char *)(p->blob_cache[h]);
+    h = static_cast<uint32_t>(((w ^ len) * 0x9E3779B97F4A7C15ull) >> 52);
+    d = static_cast<const char *>(p->blob_cache[h]);
     if (d &&
-        ((const pp_header_cache_chunk
-              *)(const void *)(d - sizeof(pp_header_cache_chunk)))
+        (static_cast<const pp_header_cache_chunk *>(
+             static_cast<const void *>(d - sizeof(pp_header_cache_chunk))))
                 ->n == len &&
         !memcmp(d, s, len))
         return d;
-    d = (const char *)pp_header_cache_blob_get(p, s, len);
+    d = static_cast<const char *>(pp_header_cache_blob_get(p, s, len));
     p->blob_cache[h] = d;
     return d;
 }
@@ -74,10 +75,10 @@ static void pp_header_cache_tokens_collect(pp *p,
     size_t own = end - L->text_at_start, w = 0, at = L->text_at_start,
            skipped = 0;
     pp_header_cache_segment *sg =
-        (pp_header_cache_segment *)(pp_header_cache_allocate(
+        static_cast<pp_header_cache_segment *>(pp_header_cache_allocate(
             p, (ns ? ns : 1) * sizeof(pp_header_cache_segment)));
     pp_header_cache_counter_run *ct =
-        (pp_header_cache_counter_run *)(pp_header_cache_allocate(
+        static_cast<pp_header_cache_counter_run *>(pp_header_cache_allocate(
             p, (nc ? nc : 1) * sizeof(pp_header_cache_counter_run)));
     uint32_t ci = L->counter_positions_at_start;
     pp_header_cache_token *tk;
@@ -87,7 +88,7 @@ static void pp_header_cache_tokens_collect(pp *p,
 
     for (uint32_t i = L->segments_at_start; i < r->segment_count; i++)
         own -= r->segments[i].end - r->segments[i].start;
-    tk = (pp_header_cache_token *)(varena_alloc(
+    tk = static_cast<pp_header_cache_token *>(varena_alloc(
         &p->temporary_region, (own ? own : 1) * sizeof(pp_header_cache_token)));
     for (uint32_t i = L->segments_at_start; i <= r->segment_count; i++) {
         size_t to = i < r->segment_count ? r->segments[i].start : end;
@@ -122,20 +123,22 @@ static void pp_header_cache_tokens_collect(pp *p,
 
                 if (!sb)
                     sb = pp_shared_base();
-                h->spelling = (uint32_t)((size_t)(d - sb) >> 4) + 1;
+                h->spelling =
+                    static_cast<uint32_t>(static_cast<size_t>(d - sb) >> 4) + 1;
                 continue;
             }
             /* escape: the full token, its spelling stored */
             if (lex_character_next == xcap) {
-                ptok *n2 = (ptok *)(varena_alloc(&p->temporary_region,
-                                                 (xcap = xcap ? 2 * xcap : 16) *
-                                                     sizeof(ptok)));
+                ptok *n2 = static_cast<ptok *>(
+                    varena_alloc(&p->temporary_region,
+                                 (xcap = xcap ? 2 * xcap : 16) * sizeof(ptok)));
 
                 if (lex_character_next)
                     memcpy(n2, xt, lex_character_next * sizeof(ptok));
                 xt = n2;
             }
-            t.s = (const char *)pp_header_cache_blob_get(p, t.s, t.len);
+            t.s = static_cast<const char *>(
+                pp_header_cache_blob_get(p, t.s, t.len));
             xt[lex_character_next] = t;
             *h = VCC_LITERAL(pp_header_cache_token, lex_character_next++, t.loc,
                              t.kind, PP_HEADER_CACHE_TOKEN_ESCAPE, 0);
@@ -157,31 +160,32 @@ static void pp_header_cache_tokens_collect(pp *p,
 
         for (size_t k = 0; k < w; k++)
             nb += tk[k].kind == LEX_TOKEN_LEFT_BRACE;
-        br = (uint32_t *)(pp_header_cache_allocate(p, (nb ? nb : 1) * 2 *
-                                                          sizeof(uint32_t)));
+        br = static_cast<uint32_t *>(
+            pp_header_cache_allocate(p, (nb ? nb : 1) * 2 * sizeof(uint32_t)));
         nb = 0;
         for (size_t k = 0; k < w; k++) {
             if (tk[k].kind == LEX_TOKEN_LEFT_BRACE) {
                 if (!depth++)
-                    open = (uint32_t)k;
+                    open = static_cast<uint32_t>(k);
             } else if (tk[k].kind == LEX_TOKEN_RIGHT_BRACE && depth &&
                        !--depth) {
                 while (si < ns && sg[si].at <= open)
                     si++;
                 if (si >= ns || sg[si].at > k)
-                    br[2 * nb] = open, br[2 * nb + 1] = (uint32_t)k, nb++;
+                    br[2 * nb] = open,
+                           br[2 * nb + 1] = static_cast<uint32_t>(k), nb++;
             }
         }
         e->brace_pairs = br;
         e->brace_pair_count = nb;
     }
-    e->own_tokens = (const pp_header_cache_token *)(pp_header_cache_blob_get(
-        p, tk, own * sizeof(pp_header_cache_token))); /* (16-aligned) */
-    e->escape_tokens =
-        (const ptok *)(lex_character_next
-                           ? pp_header_cache_copy(
-                                 p, xt, lex_character_next * sizeof(ptok))
-                           : nullptr);
+    e->own_tokens =
+        static_cast<const pp_header_cache_token *>(pp_header_cache_blob_get(
+            p, tk, own * sizeof(pp_header_cache_token))); /* (16-aligned) */
+    e->escape_tokens = static_cast<const ptok *>(
+        lex_character_next
+            ? pp_header_cache_copy(p, xt, lex_character_next * sizeof(ptok))
+            : nullptr);
     e->own_length = own;
     e->total_length = end - L->text_at_start;
     e->segments = sg;
@@ -243,7 +247,7 @@ static void pp_header_cache_bytes_account(const pp_header_cache_entry *e,
         int n = snprintf(b, sizeof(b), "hc-pub %s %zu %zu %zu %zu %zu %zu\n",
                          k->spath, rd, dl, on, fe, tx, sg);
 
-        (void)!write(2, b, (size_t)n);
+        (void)!write(2, b, static_cast<size_t>(n));
     }
 }
 
@@ -252,8 +256,8 @@ static pp_header_cache_entry *
 pp_header_cache_entry_publish(pp *p, const pp_header_cache_level *L, size_t end)
 {
     struct pp_recording *r = &p->recording;
-    pp_header_cache_entry *e =
-        (pp_header_cache_entry *)(pp_header_cache_allocate(p, sizeof(*e)));
+    pp_header_cache_entry *e = static_cast<pp_header_cache_entry *>(
+        pp_header_cache_allocate(p, sizeof(*e)));
     uint32_t nrg = 0, nru = 0, nrv = 0, ndl = 0, *ru;
     pp_header_cache_read *rg, *rv, *dl;
     pp_header_cache_file *fe;
@@ -274,14 +278,14 @@ pp_header_cache_entry_publish(pp *p, const pp_header_cache_level *L, size_t end)
         ndl += (t->flags & PP_HEADER_CACHE_TOUCH_OWN) != 0;
     }
     /* scratch in tmp: the stored form is the shared chunks */
-    rg = (pp_header_cache_read *)(varena_alloc(&p->temporary_region,
-                                               (nrg ? nrg : 1) * sizeof(*rg)));
-    ru = (uint32_t *)(varena_alloc(&p->temporary_region,
-                                   (nru ? nru : 1) * sizeof(*ru)));
-    rv = (pp_header_cache_read *)(varena_alloc(&p->temporary_region,
-                                               (nrv ? nrv : 1) * sizeof(*rv)));
-    dl = (pp_header_cache_read *)(varena_alloc(&p->temporary_region,
-                                               (ndl ? ndl : 1) * sizeof(*dl)));
+    rg = static_cast<pp_header_cache_read *>(
+        varena_alloc(&p->temporary_region, (nrg ? nrg : 1) * sizeof(*rg)));
+    ru = static_cast<uint32_t *>(
+        varena_alloc(&p->temporary_region, (nru ? nru : 1) * sizeof(*ru)));
+    rv = static_cast<pp_header_cache_read *>(
+        varena_alloc(&p->temporary_region, (nrv ? nrv : 1) * sizeof(*rv)));
+    dl = static_cast<pp_header_cache_read *>(
+        varena_alloc(&p->temporary_region, (ndl ? ndl : 1) * sizeof(*dl)));
     nrg = nru = nrv = ndl = 0;
     for (uint32_t i = L->touches_at_start; i < r->touch_count; i++) {
         const pp_header_cache_touch_record *t = &r->touches[i];
@@ -317,7 +321,7 @@ pp_header_cache_entry_publish(pp *p, const pp_header_cache_level *L, size_t end)
     {
         uint32_t nk = r->child_count - L->children_at_start;
         pp_header_cache_child *kd =
-            (pp_header_cache_child *)(pp_header_cache_allocate(
+            static_cast<pp_header_cache_child *>(pp_header_cache_allocate(
                 p, (nk ? nk : 1) * sizeof(pp_header_cache_child)));
 
         for (uint32_t i = 0; i < nk; i++) {
@@ -340,7 +344,7 @@ pp_header_cache_entry_publish(pp *p, const pp_header_cache_level *L, size_t end)
     e->lookup_count = r->lookup_count - L->lookups_at_start;
     if (e->lookup_count) {
         pp_header_cache_lookup *lk =
-            (pp_header_cache_lookup *)(pp_header_cache_allocate(
+            static_cast<pp_header_cache_lookup *>(pp_header_cache_allocate(
                 p, e->lookup_count * sizeof(pp_header_cache_lookup)));
 
         for (uint32_t i = 0; i < e->lookup_count; i++) {
@@ -359,18 +363,18 @@ pp_header_cache_entry_publish(pp *p, const pp_header_cache_level *L, size_t end)
         }
         e->lookups = lk;
     }
-    e->once_marks = (const pp_header_cache_once_mark *)(pp_header_cache_copy(
-        p, r->once_marks + L->once_marks_at_start,
-        (r->once_mark_count - L->once_marks_at_start) *
-            sizeof(pp_header_cache_once_mark)));
+    e->once_marks = static_cast<const pp_header_cache_once_mark *>(
+        pp_header_cache_copy(p, r->once_marks + L->once_marks_at_start,
+                             (r->once_mark_count - L->once_marks_at_start) *
+                                 sizeof(pp_header_cache_once_mark)));
     e->once_mark_count = r->once_mark_count - L->once_marks_at_start;
-    e->once_additions = (const lex_file *const *)(pp_header_cache_copy(
-        p, p->once_files + L->once_files_at_start,
-        (p->once_file_count - L->once_files_at_start) *
-            sizeof(*p->once_files)));
+    e->once_additions = static_cast<const lex_file *const *>(
+        pp_header_cache_copy(p, p->once_files + L->once_files_at_start,
+                             (p->once_file_count - L->once_files_at_start) *
+                                 sizeof(*p->once_files)));
     e->once_addition_count = p->once_file_count - L->once_files_at_start;
     e->file_count = p->file_count - L->files_at_start;
-    fe = (pp_header_cache_file *)(pp_header_cache_allocate(
+    fe = static_cast<pp_header_cache_file *>(pp_header_cache_allocate(
         p, (e->file_count ? e->file_count : 1) * sizeof(pp_header_cache_file)));
     for (uint32_t i = 0; i < e->file_count; i++) {
         const pp_file_entry *f = &p->files[L->files_at_start + i];
@@ -387,16 +391,17 @@ pp_header_cache_entry_publish(pp *p, const pp_header_cache_level *L, size_t end)
     e->token_span = p->next_location_base - L->location_base_at_start;
     e->counter_delta = p->counter_value - L->counter_at_start;
     e->owed_spacing_at_end = p->owed_spacing;
-    e->include_level = L->uses_level ? (int32_t)L->nfile : -1;
+    e->include_level = L->uses_level ? static_cast<int32_t>(L->nfile) : -1;
     e->search_directory_count = L->ndirs;
     e->search_path_signature = p->search_path_signatures[L->ndirs];
     {
         pp_header_cache_counter_name_read *cr =
-            (pp_header_cache_counter_name_read *)(pp_header_cache_allocate(
-                p, (r->counter_read_count - L->counter_reads_at_start
-                        ? r->counter_read_count - L->counter_reads_at_start
-                        : 1) *
-                       sizeof(pp_header_cache_counter_name_read)));
+            static_cast<pp_header_cache_counter_name_read *>(
+                pp_header_cache_allocate(
+                    p, (r->counter_read_count - L->counter_reads_at_start
+                            ? r->counter_read_count - L->counter_reads_at_start
+                            : 1) *
+                           sizeof(pp_header_cache_counter_name_read)));
 
         for (uint32_t i = L->counter_reads_at_start; i < r->counter_read_count;
              i++) {
@@ -421,17 +426,17 @@ pp_header_cache_entry_publish(pp *p, const pp_header_cache_level *L, size_t end)
         size_t own = end - L->text_at_start;
         char *t;
         pp_header_cache_segment *sg =
-            (pp_header_cache_segment *)(pp_header_cache_allocate(
+            static_cast<pp_header_cache_segment *>(pp_header_cache_allocate(
                 p, (ns ? ns : 1) * sizeof(pp_header_cache_segment)));
         pp_header_cache_counter_run *ct =
-            (pp_header_cache_counter_run *)(pp_header_cache_allocate(
+            static_cast<pp_header_cache_counter_run *>(pp_header_cache_allocate(
                 p, (nc ? nc : 1) * sizeof(pp_header_cache_counter_run)));
         size_t w = 0, at = L->text_at_start, skipped = 0;
         uint32_t ci = L->counter_positions_at_start;
 
         for (uint32_t i = L->segments_at_start; i < r->segment_count; i++)
             own -= r->segments[i].end - r->segments[i].start;
-        t = (char *)varena_alloc(&p->temporary_region, own + 1);
+        t = static_cast<char *>(varena_alloc(&p->temporary_region, own + 1));
         for (uint32_t i = L->segments_at_start; i <= r->segment_count; i++) {
             size_t to = i < r->segment_count ? r->segments[i].start : end;
 
@@ -455,8 +460,8 @@ pp_header_cache_entry_publish(pp *p, const pp_header_cache_level *L, size_t end)
                 at = r->segments[i].end;
             }
         }
-        e->own_text = (const char *)pp_header_cache_blob_get(
-            p, t, own); /* variants often print the same */
+        e->own_text = static_cast<const char *>(pp_header_cache_blob_get(
+            p, t, own)); /* variants often print the same */
         e->own_length = own;
         e->total_length = end - L->text_at_start;
         e->segments = sg;
@@ -505,7 +510,7 @@ VPRIV void pp_header_cache_region_end(pp *p)
                              p->warning_count - L->warnings_at_start,
                              p->line_mark_count - L->line_marks_at_start);
 
-            (void)!write(2, b, (size_t)n);
+            (void)!write(2, b, static_cast<size_t>(n));
         }
     } else {
         sz = (r->touch_count - L->touches_at_start) * 16 +
@@ -576,7 +581,7 @@ VPRIV void pp_header_cache_region_end(pp *p)
         for (uint32_t i = L->once_marks_at_start; i < r->once_mark_count; i++)
             if (!r->once_marks[i].was_present ||
                 pp_once_file_find(p, r->once_marks[i].f) <
-                    (int)P->once_files_at_start)
+                    static_cast<int>(P->once_files_at_start))
                 r->once_marks[w++] = r->once_marks[i];
         r->once_mark_count = w;
     }

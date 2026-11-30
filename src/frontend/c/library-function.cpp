@@ -190,7 +190,7 @@ void cc_builtin_disable(uint64_t *bits, const char *name)
     const struct cc_library_builtin_entry *b =
         cc_library_disabled_find(name, strlen(name));
     if (b) {
-        size_t i = (size_t)(b - cc_library_builtins);
+        size_t i = static_cast<size_t>(b - cc_library_builtins);
         bits[i / 64] |= UINT64_C(1) << (i % 64);
     }
 }
@@ -207,7 +207,7 @@ CC_PRIVATE bool cc_library_builtin_is_disabled(const cc_options *o,
         cc_library_disabled_find(name, len);
     if (!b)
         return false;
-    size_t i = (size_t)(b - cc_library_builtins);
+    size_t i = static_cast<size_t>(b - cc_library_builtins);
     return (o->disabled_builtins[i / 64] >> (i % 64)) & 1;
 }
 
@@ -244,8 +244,9 @@ CC_PRIVATE const char *cc_library_builtin_symbol(const char *n, size_t length)
 
 CC_PRIVATE uint32_t cc_library_builtin_declare(cc *c, uint32_t id, uint32_t loc)
 {
-    const struct cc_library_builtin_entry *b = cc_library_builtin_find(
-        cc_identifier_string(id), (size_t)cc_identifier_length(id));
+    const struct cc_library_builtin_entry *b =
+        cc_library_builtin_find(cc_identifier_string(id),
+                                static_cast<size_t>(cc_identifier_length(id)));
 
     if (!b)
         return 0;
@@ -271,7 +272,7 @@ CC_PRIVATE uint32_t cc_library_builtin_declare(cc *c, uint32_t id, uint32_t loc)
                       : cc_type_size(c, ret) == 8 ? "__powidf2"
                                                   : "__powitf2";
             size_t ll = strlen(lib), pre = c->o->target == PP_DARWIN ? 1 : 0;
-            char *keep = (char *)cc_heap_allocate(c, ll + pre + 1);
+            char *keep = static_cast<char *>(cc_heap_allocate(c, ll + pre + 1));
             attrs a;
 
             keep[0] = '_';
@@ -297,11 +298,13 @@ CC_PRIVATE ast_qualified_type cc_library_implicit_type(cc *c, uint32_t id)
     int fl = 0, enc;
 
     if (c->o->no_builtin ||
-        cc_library_builtin_is_disabled(c->o, cc_identifier_string(id),
-                                       (size_t)cc_identifier_length(id)) ||
-        (size_t)cc_identifier_length(id) >= sizeof nm)
+        cc_library_builtin_is_disabled(
+            c->o, cc_identifier_string(id),
+            static_cast<size_t>(cc_identifier_length(id))) ||
+        static_cast<size_t>(cc_identifier_length(id)) >= sizeof nm)
         return 0;
-    memcpy(nm, cc_identifier_string(id), (size_t)cc_identifier_length(id));
+    memcpy(nm, cc_identifier_string(id),
+           static_cast<size_t>(cc_identifier_length(id)));
     nm[cc_identifier_length(id)] = 0;
     if (!(p = cc_builtin_library_signature(nm, &enc)))
         return 0;
@@ -390,9 +393,9 @@ cc_library_function_find(cc *c, uint32_t id)
 {
     const struct cc_library_function_entry *f;
 
-    if (c->o->no_builtin ||
-        cc_library_builtin_is_disabled(c->o, cc_identifier_string(id),
-                                       (size_t)cc_identifier_length(id)))
+    if (c->o->no_builtin || cc_library_builtin_is_disabled(
+                                c->o, cc_identifier_string(id),
+                                static_cast<size_t>(cc_identifier_length(id))))
         return nullptr; /* disabled builtins have no implicit library declaration */
     CC_LIBRARY_BSEARCH(cc_library_functions, cc_identifier_string(id),
                        (size_t)cc_identifier_length(id), f);

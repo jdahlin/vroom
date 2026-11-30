@@ -39,18 +39,18 @@ VPRIV void virbuild_address_decompose(virbuild_context *V, uint32_t a,
             !virbuild_value_integer_constant(
                 V, virbuild_value_resolve(V, in->b), &k))
             break;
-        off += (uint64_t)k;
+        off += static_cast<uint64_t>(k);
         a = virbuild_value_resolve(V, in->a);
     }
     A->slot = V->insns[a].insn.op == VIR_OP_SLOTADDR &&
               V->insns[a].block == VIRBUILD_BLOCK_NONE;
     if (A->slot) {
-        off += (uint64_t)V->insns[a].insn.b | (uint64_t)V->insns[a].insn.c
-                                                  << 32;
+        off += static_cast<uint64_t>(V->insns[a].insn.b) |
+               static_cast<uint64_t>(V->insns[a].insn.c) << 32;
         a = V->insns[a].insn.a;
     }
     A->base = a;
-    A->off = (int64_t)off;
+    A->off = static_cast<int64_t>(off);
 }
 
 /* nothing at positions (lo, hi] may write the w bytes at A */
@@ -78,7 +78,7 @@ static bool virbuild_bytes_are_unwritten(virbuild_context *V,
         if (n == VIRBUILD_FAR_LOAD_WRITERS_MAX || in->op != VIR_OP_STORE)
             return false;
         virbuild_address_decompose(V, in->a, &B);
-        sw = (int64_t)virbuild_access_bytes(V, in);
+        sw = static_cast<int64_t>(virbuild_access_bytes(V, in));
         if (B.base != A->base || B.slot != A->slot ||
             B.off <= -VIRBUILD_FAR_LOAD_OFFSET_MAX ||
             B.off >= VIRBUILD_FAR_LOAD_OFFSET_MAX ||
@@ -160,11 +160,11 @@ virbuild_far_load_find(virbuild_context *V, virbuild_simplify_state *S,
     virbuild_value_entry key = {
         VIR_OP_LOAD | 0x100,
         in->type,
-        (uint32_t)((in->flags & (3 | VIR_INSN_FLAG_MS)) |
-                   (A->slot ? 0x100 : 0)),
+        static_cast<uint32_t>((in->flags & (3 | VIR_INSN_FLAG_MS)) |
+                              (A->slot ? 0x100 : 0)),
         A->base,
-        (uint32_t)(uint64_t)A->off,
-        (uint32_t)((uint64_t)A->off >> 32),
+        static_cast<uint32_t>(static_cast<uint64_t>(A->off)),
+        static_cast<uint32_t>(static_cast<uint64_t>(A->off) >> 32),
         0,
         0};
     virbuild_value_entry *t = virbuild_value_table_lookup(S, &key);
@@ -188,7 +188,8 @@ virbuild_far_load_find(virbuild_context *V, virbuild_simplify_state *S,
         if (S->block_end_positions[V->block_order[S->loop_end[l]]] > hi)
             hi = S->block_end_positions[V->block_order[S->loop_end[l]]];
     }
-    *ok = virbuild_bytes_are_unwritten(V, S, S->positions[l1], hi, A,
-                                       (int64_t)virbuild_access_bytes(V, in));
+    *ok = virbuild_bytes_are_unwritten(
+        V, S, S->positions[l1], hi, A,
+        static_cast<int64_t>(virbuild_access_bytes(V, in)));
     return t;
 }

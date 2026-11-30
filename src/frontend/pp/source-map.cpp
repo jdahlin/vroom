@@ -36,7 +36,7 @@ VPRIV uint32_t pp_location_line(const pp *p, uint32_t loc)
         return 0;
     l = pp_file_line_of_offset(e->lex_file, e->skeleton,
                                loc - e->location_base);
-    fe = (uint32_t)(e - p->files);
+    fe = static_cast<uint32_t>(e - p->files);
     for (uint32_t i = p->line_mark_count; i-- > 0;)
         if (p->line_marks[i].file == fe &&
             p->line_marks[i].offset <= loc - e->location_base)
@@ -91,8 +91,8 @@ int pp_location_describe(const pp *p, uint32_t loc, const char **name,
         ;
     *line = pp_location_line(p, loc);
     *col = off - b + 1;
-    *name =
-        pp_location_presumed_name(p, (uint32_t)(e - p->files), loc, namelen);
+    *name = pp_location_presumed_name(p, static_cast<uint32_t>(e - p->files),
+                                      loc, namelen);
     return 1;
 }
 

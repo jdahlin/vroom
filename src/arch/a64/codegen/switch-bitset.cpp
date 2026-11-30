@@ -21,12 +21,13 @@ VPRIV bool a64_switch_bitset(codegen_context *e, uint32_t body, uint32_t base,
 	 */
     if (recipe.lo)
         a64_record_emit_immediate(e, A64_OP_SUBI, cx, index, r,
-                                  (int64_t)recipe.lo);
+                                  static_cast<int64_t>(recipe.lo));
     else
         a64_record_emit_move(e, cx, index, r);
     a64_record_emit_immediate(e, A64_OP_SUBSI, cx, ZR, index, recipe.span);
     a64_branch_condition_emit(e, A64_CONDITION_HI, dflt);
-    a64_record_emit_move_immediate(e, mx, mask, (int64_t)recipe.mask);
+    a64_record_emit_move_immediate(e, mx, mask,
+                                   static_cast<int64_t>(recipe.mask));
     a64_record_emit_three_registers(e, A64_OP_LSRV, mx, mask, mask, index);
     a64_record_emit_immediate(e, A64_OP_ANDI, mx, mask, mask, 1);
     a64_branch_compare_zero_emit(e, true, mx, mask,

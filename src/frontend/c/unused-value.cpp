@@ -264,7 +264,8 @@ CC_PRIVATE void cc_unused_value_check(cc *c, uint32_t e, bool comma)
         return; /* clang: a statement expression from a macro */
     if (AST_NODE(w.e)->op == AST_NODE_VARIABLE)
         ms = cc_identifier_string(c->syms[AST_NODE(w.e)->a].name),
-        ml = (uint32_t)cc_identifier_length(c->syms[AST_NODE(w.e)->a].name);
+        ml = static_cast<uint32_t>(
+            cc_identifier_length(c->syms[AST_NODE(w.e)->a].name));
     cc_report_runtime_defer(
         c, "unused-value", g, w.loc, w.r, w.nr, ms, ml, "%s",
         comma ? "left operand of comma operator has no effect"

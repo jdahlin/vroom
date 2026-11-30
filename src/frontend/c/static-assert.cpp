@@ -19,7 +19,7 @@ cc_static_assert_layout_note(cc *c, ast_qualified_type t)
         return;
     d = diag_record_begin(c->p, DIAG_LEVEL_NOTE, g->loc,
                           "'%s' is %llu bytes (alignment %u)", tyname(c, t),
-                          (unsigned long long)g->size, g->align);
+                          static_cast<unsigned long long>(g->size), g->align);
     d->id = "vcc_record_layout";
     for (uint32_t i = 0; i < g->nfield; i++) {
         const field *f = &g->f[i];
@@ -38,7 +38,7 @@ cc_static_assert_layout_note(cc *c, ast_qualified_type t)
 
             npad++;
             snprintf(b, sizeof b, "%llu bytes of padding after this",
-                     (unsigned long long)(f->off / 8 - end));
+                     static_cast<unsigned long long>(f->off / 8 - end));
             diag_record_label_add(c->p, d, pf->loc,
                                   pp_token_end_find(c->p, pf->loc), b);
         }
@@ -53,7 +53,7 @@ cc_static_assert_layout_note(cc *c, ast_qualified_type t)
     if (!(g->flags & AST_RECORD_FLAG_UNION) && g->size > end) {
         npad++;
         snprintf(b, sizeof b, "%llu bytes of padding at the end",
-                 (unsigned long long)(g->size - end));
+                 static_cast<unsigned long long>(g->size - end));
         diag_record_label_add(c->p, d, g->f[g->nfield - 1].loc,
                               pp_token_end_find(c->p, g->f[g->nfield - 1].loc),
                               b);
@@ -75,7 +75,7 @@ cc_static_assert_layout_note(cc *c, ast_qualified_type t)
             diag_record_help_set(c->p, d,
                                  "ordering its members by decreasing alignment "
                                  "makes it %llu bytes",
-                                 (unsigned long long)sorted);
+                                 static_cast<unsigned long long>(sorted));
     }
     diag_record_emit(c->p, d);
 }
@@ -98,7 +98,8 @@ static __attribute__((cold)) void cc_static_assert_sizeof_layouts(cc *c,
         ast_qualified_type ty = 0;
 
         if (memcmp(q, "sizeof", 6) ||
-            (q > t && (isalnum((unsigned char)q[-1]) || q[-1] == '_')))
+            (q > t &&
+             (isalnum(static_cast<unsigned char>(q[-1])) || q[-1] == '_')))
             continue;
         q += 6;
         while (q < e && (*q == ' ' || *q == '\t' || *q == '('))
@@ -108,10 +109,13 @@ static __attribute__((cold)) void cc_static_assert_sizeof_layouts(cc *c,
             tagged = true, q += 6;
         while (q < e && (*q == ' ' || *q == '\t'))
             q++;
-        for (n = q; q < e && (isalnum((unsigned char)*q) || *q == '_'); q++)
+        for (n = q;
+             q < e && (isalnum(static_cast<unsigned char>(*q)) || *q == '_');
+             q++)
             ;
-        if (q == n || !(id = vintern_find(n, (size_t)(q - n),
-                                          vintern_hash(n, (size_t)(q - n)))))
+        if (q == n ||
+            !(id = vintern_find(n, static_cast<size_t>(q - n),
+                                vintern_hash(n, static_cast<size_t>(q - n)))))
             continue;
         if (tagged && (s = cc_tag_lookup(c, id)))
             ty = AST_QUALIFIED_TYPE(c->tags[c->syms[s].val].ty, 0);
@@ -178,8 +182,8 @@ cc_static_assert_failure_report(cc *c, uint32_t e, const char *msg)
         cc_report_error_limit(c), c->errors++, c->ndiag++;
         d = diag_record_begin(
             c->p, DIAG_LEVEL_ERROR, r.b,
-            "static assertion failed due to requirement '%.*s'%s%s", (int)len,
-            t, msg[0] ? ": " : "", msg);
+            "static assertion failed due to requirement '%.*s'%s%s",
+            static_cast<int>(len), t, msg[0] ? ": " : "", msg);
         diag_record_label_add(c->p, d, r.b, r.e, nullptr);
         /* a size that is the target's: say what it is on the other one */
         if (memmem(t, len, "long double", 11))
@@ -207,8 +211,9 @@ cc_static_assert_failure_report(cc *c, uint32_t e, const char *msg)
 
             if (op)
                 report(c, "note", AST_NODE(e)->loc, rr, 2, nullptr, 0,
-                       "expression evaluates to '%lld %.*s %lld'", (long long)a,
-                       (int)ol, op, (long long)b);
+                       "expression evaluates to '%lld %.*s %lld'",
+                       static_cast<long long>(a), static_cast<int>(ol), op,
+                       static_cast<long long>(b));
         }
     }
     cc_static_assert_sizeof_layouts(c, r);
@@ -243,7 +248,7 @@ CC_PRIVATE void cc_static_assert_parse(cc *c)
             if (l >= 2 && b[l - 1] == '"') {
                 const char *q = strchr(b, '"') + 1;
 
-                l = (size_t)(b + l - 1 - q);
+                l = static_cast<size_t>(b + l - 1 - q);
                 if (k + l < sizeof(msg))
                     memcpy(msg + k, q, l), k += l;
             }

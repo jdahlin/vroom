@@ -106,7 +106,8 @@ static void vpp_job_run(void *arg, size_t k)
    budget, so they only run when TUs leave threads idle */
 static void vpp_pass_run(int nthr)
 {
-    vtask_parallel_for((size_t)vpp_job_count, nthr, vpp_job_run, nullptr, 0);
+    vtask_parallel_for(static_cast<size_t>(vpp_job_count), nthr, vpp_job_run,
+                       nullptr, 0);
 }
 
 static int vpp_batch_run(const char *file, int nthr, const char *statsf)
@@ -122,14 +123,15 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
         perror(file);
         return 2;
     }
-    s = (char *)(malloc((size_t)st.st_size + 1));
-    if (read(fd, s, (size_t)st.st_size) != st.st_size)
+    s = static_cast<char *>(malloc(static_cast<size_t>(st.st_size) + 1));
+    if (read(fd, s, static_cast<size_t>(st.st_size)) != st.st_size)
         return 2;
     s[st.st_size] = 0;
     close(fd);
     for (char *c = s; *c; c++)
         vpp_job_count += *c == '\n';
-    vpp_jobs = (vpp_job *)(calloc((size_t)vpp_job_count, sizeof(*vpp_jobs)));
+    vpp_jobs = static_cast<vpp_job *>(
+        calloc(static_cast<size_t>(vpp_job_count), sizeof(*vpp_jobs)));
     vpp_job_count = 0;
     for (char *l = s; *l; l = e + 1) {
         int n = 1;
@@ -143,7 +145,8 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
         for (c = l; *c; c++)
             n += *c == 0x1f;
         j = &vpp_jobs[vpp_job_count++];
-        j->argv = (char **)(calloc((size_t)n + 5, sizeof(char *)));
+        j->argv = static_cast<char **>(
+            calloc(static_cast<size_t>(n) + 5, sizeof(char *)));
         ref = strsep(&l, "\x1f");
         j->argv[j->argc++] = "vpp";
         if (vpp_compare_mode) {
@@ -212,11 +215,12 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
                ru.ru_stime.tv_sec + ru.ru_stime.tv_usec * 1e-6);
         printf("perf: %llu instructions, %llu cycles (jobs); cc_run %llu, emit "
                "%llu, obj %llu instructions; emit %llu cycles\n",
-               (unsigned long long)tot.ins, (unsigned long long)tot.cyc,
-               (unsigned long long)ph[DRIVER_PHASE_COMPILE].ins,
-               (unsigned long long)ph[DRIVER_PHASE_EMIT].ins,
-               (unsigned long long)ph[DRIVER_PHASE_OBJECT].ins,
-               (unsigned long long)ph[DRIVER_PHASE_EMIT].cyc);
+               static_cast<unsigned long long>(tot.ins),
+               static_cast<unsigned long long>(tot.cyc),
+               static_cast<unsigned long long>(ph[DRIVER_PHASE_COMPILE].ins),
+               static_cast<unsigned long long>(ph[DRIVER_PHASE_EMIT].ins),
+               static_cast<unsigned long long>(ph[DRIVER_PHASE_OBJECT].ins),
+               static_cast<unsigned long long>(ph[DRIVER_PHASE_EMIT].cyc));
         if (driver_object_bytes)
             printf("-c: cc_run %.0f ms (codegen+as %.0f ms), finish+write %.0f "
                    "ms, %.1f MB objects\n",
@@ -227,7 +231,7 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
             printf("-c: %.1f M tokens to the parser, %.1f M skipped by the "
                    "decl cache; %.0f instructions per token\n",
                    driver_tokens_taken / 1e6, driver_tokens_skipped / 1e6,
-                   (double)ph[DRIVER_PHASE_COMPILE].ins /
+                   static_cast<double>(ph[DRIVER_PHASE_COMPILE].ins) /
                        (double)driver_tokens_taken);
     }
     if (statsf) {
@@ -247,14 +251,17 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
                     mf = j->argv[k];
                     break;
                 }
-            fprintf(
-                f, "%d\t%.3f\t%llu\t%llu\t%llu\t%llu\t%llu\t%s\n", j->status,
-                j->milliseconds, (unsigned long long)j->total_counters.ins,
-                (unsigned long long)j->total_counters.cyc,
-                (unsigned long long)j->phase_counters[DRIVER_PHASE_COMPILE].ins,
-                (unsigned long long)j->phase_counters[DRIVER_PHASE_EMIT].ins,
-                (unsigned long long)j->phase_counters[DRIVER_PHASE_OBJECT].ins,
-                mf);
+            fprintf(f, "%d\t%.3f\t%llu\t%llu\t%llu\t%llu\t%llu\t%s\n",
+                    j->status, j->milliseconds,
+                    static_cast<unsigned long long>(j->total_counters.ins),
+                    static_cast<unsigned long long>(j->total_counters.cyc),
+                    static_cast<unsigned long long>(
+                        j->phase_counters[DRIVER_PHASE_COMPILE].ins),
+                    static_cast<unsigned long long>(
+                        j->phase_counters[DRIVER_PHASE_EMIT].ins),
+                    static_cast<unsigned long long>(
+                        j->phase_counters[DRIVER_PHASE_OBJECT].ins),
+                    mf);
         }
         fclose(f);
     }
@@ -320,7 +327,7 @@ struct vpp_fork_batch {
 
 static void vpp_fork_at_boundary(void *context, struct driver_files *files)
 {
-    struct vpp_fork_batch *b = (struct vpp_fork_batch *)context;
+    struct vpp_fork_batch *b = static_cast<struct vpp_fork_batch *>(context);
     int running = 0, failed = 0, status;
 
     for (int i = 0; i < b->count || running;) {
@@ -373,10 +380,10 @@ static int vpp_fork_batch_run(int argc, char **argv)
         if (!tab)
             continue;
         *tab = 0;
-        b.mains =
-            (char **)(realloc(b.mains, (size_t)(b.count + 1) * sizeof(char *)));
-        b.outputs = (char **)(realloc(b.outputs,
-                                      (size_t)(b.count + 1) * sizeof(char *)));
+        b.mains = static_cast<char **>(realloc(
+            b.mains, static_cast<size_t>(b.count + 1) * sizeof(char *)));
+        b.outputs = static_cast<char **>(realloc(
+            b.outputs, static_cast<size_t>(b.count + 1) * sizeof(char *)));
         b.mains[b.count] = strdup(line);
         b.outputs[b.count] = strdup(tab + 1);
         b.count++;
@@ -419,9 +426,10 @@ int main(int argc, char **argv)
         if (fd < 0 || fstat(fd, &st))
             return 2;
         return driver_tokens_compare(
-            (const char *)(mmap(nullptr, (size_t)st.st_size + 1, PROT_READ,
-                                MAP_PRIVATE, fd, 0)),
-            (size_t)st.st_size, argv[3]);
+            static_cast<const char *>(mmap(nullptr,
+                                           static_cast<size_t>(st.st_size) + 1,
+                                           PROT_READ, MAP_PRIVATE, fd, 0)),
+            static_cast<size_t>(st.st_size), argv[3]);
     }
     if (argc >= 3 && command == OPT_BATCH) {
         int nthr = vtask_jobs_from_environment(6);

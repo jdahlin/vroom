@@ -109,7 +109,7 @@ static bool x64w_split(const walk_argument *a)
 /* the positions an argument takes */
 static int x64w_npos(const walk_argument *a)
 {
-    return x64w_split(a) ? (int)(a->size / 16) : 1;
+    return x64w_split(a) ? static_cast<int>(a->size / 16) : 1;
 }
 
 /* passed as a pointer to the caller's copy (the one object) */
@@ -160,12 +160,12 @@ static uint32_t x64w_save(codegen_context *e)
 static int64_t x64w_outgoing(codegen_context *e, int n)
 {
     x64_lowering_context *X = e->x64_context;
-    int64_t total = 8 * (int64_t)(n > 4 ? n : 4);
+    int64_t total = 8 * static_cast<int64_t>(n > 4 ? n : 4);
 
     if ((X->outstanding_pushes * 8 + total) % 16)
         total += 8;
     x64_record_emit(e, X64_OP_ADJSP)->immediate = -total;
-    X->outstanding_pushes += (int)(total / 8);
+    X->outstanding_pushes += static_cast<int>(total / 8);
     return total;
 }
 
@@ -239,13 +239,13 @@ VPRIV codegen_value x64w_call(codegen_context *e, uint32_t ref,
     i->shift =
         1; /* a Microsoft callee: rsi, rdi and xmm6-xmm15 survive it (print.c) */
     x64_record_emit(e, X64_OP_ADJSP)->immediate = total;
-    X->outstanding_pushes -= (int)(total / 8);
+    X->outstanding_pushes -= static_cast<int>(total / 8);
     if (r && r->is_x87) {
         codegen_lvalue d = x64w_fr(r->slot);
 
         x64_x87st(e, &d);
     } else if (r && r->is_sse_up && !r->is_in_memory && r->size < 16) {
-        x64w_xmm_part(e, X64_OP_ST, r->slot, (int)r->size);
+        x64w_xmm_part(e, X64_OP_ST, r->slot, static_cast<int>(r->size));
     } else if (r && !r->is_in_memory && r->eightbyte_count) {
         codegen_lvalue d = x64w_fr(r->slot);
 
@@ -292,7 +292,7 @@ VPRIV void x64w_params(codegen_context *e, walk_argument *a, int n,
         X->result_pointer_slot = r->slot;
     }
     for (int k = 0, p = first; k < n; p += x64w_npos(&a[k]), k++) {
-        uint32_t sym = c->lists[body->a + (uint32_t)k];
+        uint32_t sym = c->lists[body->a + static_cast<uint32_t>(k)];
         ast_qualified_type ty = c->syms[sym].ty;
         codegen_lvalue home;
         bool local = x64_local(e, sym, &home);
@@ -324,7 +324,8 @@ VPRIV void x64w_params(codegen_context *e, walk_argument *a, int n,
 
             if (local && from < XMM0) {
                 codegen_lvalue v = {.kind = CODEGEN_LVALUE_LOCAL_REGISTER,
-                                    .register_number = (uint8_t)from};
+                                    .register_number =
+                                        static_cast<uint8_t>(from)};
 
                 x64_load(e, home.register_number, &v, walk_type_size(c, ty),
                          walk_type_is_signed(c, ty));
@@ -383,7 +384,7 @@ VPRIV void x64w_va_start(codegen_context *e, int rap)
     codegen_lvalue first = x64w_fr(
                        16 + 8 * e->x64_context->general_register_arguments),
                    ap = {.kind = CODEGEN_LVALUE_REGISTER,
-                         .register_number = (uint8_t)rap};
+                         .register_number = static_cast<uint8_t>(rap)};
     int r = x64_laddr(e, &first);
 
     x64_store(e, r, &ap, 8);
@@ -395,10 +396,10 @@ VPRIV int x64w_va_arg(codegen_context *e, int rap, ast_qualified_type t)
 {
     walk_argument a;
     codegen_lvalue ap = {.kind = CODEGEN_LVALUE_REGISTER,
-                         .register_number = (uint8_t)rap};
+                         .register_number = static_cast<uint8_t>(rap)};
     int ra = x64_treg(e);
     codegen_lvalue nx = {.kind = CODEGEN_LVALUE_REGISTER,
-                         .register_number = (uint8_t)ra,
+                         .register_number = static_cast<uint8_t>(ra),
                          .offset = 8};
 
     x64w_classify(e, t, &a, true);
@@ -407,7 +408,7 @@ VPRIV int x64w_va_arg(codegen_context *e, int rap, ast_qualified_type t)
     x64_record_emit_memory(e, X64_OP_ST, 8, R11, &ap, false);
     if (x64w_byref(&a)) {
         codegen_lvalue p = {.kind = CODEGEN_LVALUE_REGISTER,
-                            .register_number = (uint8_t)ra};
+                            .register_number = static_cast<uint8_t>(ra)};
 
         x64_record_emit_memory(e, X64_OP_LD, 8, ra, &p, false);
     }

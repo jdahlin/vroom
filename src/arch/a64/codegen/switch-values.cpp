@@ -16,7 +16,8 @@ VPRIV bool a64_switch_values(codegen_context *e, uint32_t n)
     codegen_value v = gen(e, N(n)->a);
     int r = toreg(e, &v), cx = p.selector_bits == 64;
     if (p.lo)
-        a64_record_emit_immediate(e, A64_OP_SUBI, cx, r, r, (int64_t)p.lo);
+        a64_record_emit_immediate(e, A64_OP_SUBI, cx, r, r,
+                                  static_cast<int64_t>(p.lo));
     uint32_t fallback = a64_label_new(e), done = a64_label_new(e);
     codegen_value a = codegen_value_register(r),
                   b = codegen_value_constant(p.slots - 1);
@@ -30,15 +31,16 @@ VPRIV bool a64_switch_values(codegen_context *e, uint32_t n)
                      : p.element_bytes == 2 ? 1
                                             : 0;
     if (shift)
-        a64_record_emit_bitfield(e, A64_OP_UBFM, 1, r, r, (int)(64 - shift),
-                                 (int)(63 - shift));
+        a64_record_emit_bitfield(e, A64_OP_UBFM, 1, r, r,
+                                 static_cast<int>(64 - shift),
+                                 static_cast<int>(63 - shift));
     int base = treg(e);
     a64_reference_address_emit(
         e, base, CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_TABLE, n), 0);
     a64_record_emit_three_registers(e, A64_OP_ADD, 1, r, r, base);
     tfree(e, base);
     codegen_lvalue at = {.kind = CODEGEN_LVALUE_REGISTER,
-                         .register_number = (uint8_t)r,
+                         .register_number = static_cast<uint8_t>(r),
                          .align = p.element_bytes};
     codegen_value result = load(e, &at, p.ty);
     /* load owns its result; keep a single result register across both edges. */
@@ -49,7 +51,7 @@ VPRIV bool a64_switch_values(codegen_context *e, uint32_t n)
     }
     a64_jump_emit(e, done);
     deflabel(e, fallback);
-    a64_record_emit_move_immediate(e, 1, r, (int64_t)p.fallback);
+    a64_record_emit_move_immediate(e, 1, r, static_cast<int64_t>(p.fallback));
     deflabel(e, done);
     v = codegen_value_register(r);
     e->known_values_valid = 0;

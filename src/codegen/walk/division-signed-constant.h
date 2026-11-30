@@ -49,7 +49,7 @@ walker_divide_signed_constant(codegen_context *e, ast_qualified_type ty,
     }
     if (r->add) {
         codegen_value n = {.kind = CODEGEN_VALUE_REGISTER,
-                           .register_number = (uint8_t)saved};
+                           .register_number = static_cast<uint8_t>(saved)};
 
         q = Target::op_bin(e, LEX_TOKEN_PLUS, size, false, q, n);
         if (r->remainder)
@@ -61,7 +61,7 @@ walker_divide_signed_constant(codegen_context *e, ast_qualified_type ty,
     {
         int sign = Target::op_treg(e);
         codegen_value s = {.kind = CODEGEN_VALUE_REGISTER,
-                           .register_number = (uint8_t)sign};
+                           .register_number = static_cast<uint8_t>(sign)};
 
         Target::op_mov(e, sign, q.register_number);
         s = Target::op_bin(e, LEX_TOKEN_GREATER_GREATER, size, false, s,

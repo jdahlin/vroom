@@ -26,7 +26,7 @@ VPRIV void ld_inputs_load(struct ld_context *ctx)
         size_t n = ctx->options.inputs.v[i].size;
         const uint8_t *b = ctx->options.inputs.v[i].buf;
         if (n >= sizeof(elf_file_header) && !memcmp(b, "\177ELF\2\1", 6) &&
-            ((const elf_file_header *)b)->e_type == 3 &&
+            (reinterpret_cast<const elf_file_header *>(b))->e_type == 3 &&
             !ctx->options.relocatable) {
             uint32_t before = ctx->dso.dsos.n;
             ld_dso_add(ctx, p, b, n, ctx->options.inputs.v[i].as_needed);
@@ -75,16 +75,17 @@ VPRIV void ld_inputs_load(struct ld_context *ctx)
                 ld_lazy_object_add(ctx, ctx->inputs.pending.v[i]);
             else if (ctx->inputs.pending.v[i].size == SIZE_MAX)
                 ld_lazy_dso_add(
-                    ctx,
-                    (uint32_t)(uintptr_t)ctx->inputs.pending.v[i].file_bytes);
+                    ctx, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(
+                             ctx->inputs.pending.v[i].file_bytes)));
             else
                 ld_lazy_archive_process(
-                    ctx, (uint32_t)ctx->inputs.pending.v[i].size,
-                    (uint32_t)(uintptr_t)ctx->inputs.pending.v[i].file_bytes);
+                    ctx, static_cast<uint32_t>(ctx->inputs.pending.v[i].size),
+                    static_cast<uint32_t>(reinterpret_cast<uintptr_t>(
+                        ctx->inputs.pending.v[i].file_bytes)));
         ctx->inputs.pending = ctx->inputs.lazy_order;
     }
     for (const auto &entry : ctx->inputs.pending) {
-        ld_object *o = (ld_object *)ld_region_alloc(sizeof *o);
+        ld_object *o = static_cast<ld_object *>(ld_region_alloc(sizeof *o));
         o->path = entry.path;
         o->file_bytes = entry.file_bytes;
         o->size = entry.size;
@@ -108,8 +109,8 @@ VPRIV void ld_input_sections_alloc(struct ld_context *ctx, uint32_t from)
             ctx->inputs.sections.cap ? ctx->inputs.sections.cap : 1024;
         while (nc < total + 1024)
             nc *= 2;
-        ld_input_section *nv = (ld_input_section *)(ld_region_alloc(
-            (size_t)nc * sizeof(ld_input_section)));
+        ld_input_section *nv = static_cast<ld_input_section *>(ld_region_alloc(
+            static_cast<size_t>(nc) * sizeof(ld_input_section)));
         if (ctx->inputs.sections.n)
             memcpy(nv, ctx->inputs.sections.v,
                    ctx->inputs.sections.n * sizeof(ld_input_section));
@@ -117,7 +118,8 @@ VPRIV void ld_input_sections_alloc(struct ld_context *ctx, uint32_t from)
         ctx->inputs.sections.cap = nc;
     }
     memset(&ctx->inputs.sections.v[ctx->inputs.sections.n], 0,
-           (size_t)(total - ctx->inputs.sections.n) * sizeof(ld_input_section));
+           static_cast<size_t>(total - ctx->inputs.sections.n) *
+               sizeof(ld_input_section));
     ctx->inputs.sections.n = total;
 }
 
@@ -131,28 +133,33 @@ VPRIV void ld_global_table_init(struct ld_context *ctx)
     while (cap < total * 2 + 4096)
         cap *= 2;
     ctx->symbols.slot_mask = cap - 1;
-    ctx->symbols.slot_names = (_Atomic(const char *) *)(ld_region_large_alloc(
-        (size_t)cap * sizeof(*ctx->symbols.slot_names)));
-    ctx->symbols.slot_words = (_Atomic(uint64_t) *)(ld_region_large_alloc(
-        (size_t)cap * sizeof(*ctx->symbols.slot_words)));
-    ctx->symbols.names = (const char **)(ld_region_large_alloc(
-        (size_t)cap * sizeof(*ctx->symbols.names)));
-    ctx->symbols.globals = (ld_global_symbol *)(ld_region_large_alloc(
-        (size_t)cap * sizeof(ld_global_symbol)));
+    ctx->symbols.slot_names =
+        static_cast<_Atomic(const char *) *>(ld_region_large_alloc(
+            static_cast<size_t>(cap) * sizeof(*ctx->symbols.slot_names)));
+    ctx->symbols.slot_words =
+        static_cast<_Atomic(uint64_t) *>(ld_region_large_alloc(
+            static_cast<size_t>(cap) * sizeof(*ctx->symbols.slot_words)));
+    ctx->symbols.names = static_cast<const char **>(ld_region_large_alloc(
+        static_cast<size_t>(cap) * sizeof(*ctx->symbols.names)));
+    ctx->symbols.globals =
+        static_cast<ld_global_symbol *>(ld_region_large_alloc(
+            static_cast<size_t>(cap) * sizeof(ld_global_symbol)));
     atomic_store(&ctx->symbols.count, 0);
 }
 
 VPRIV void ld_global_table_free(struct ld_context *ctx)
 {
-    ld_region_unmap((void *)ctx->symbols.slot_names,
-                    (size_t)(ctx->symbols.slot_mask + 1) *
+    ld_region_unmap(static_cast<void *>(ctx->symbols.slot_names),
+                    static_cast<size_t>(ctx->symbols.slot_mask + 1) *
                         sizeof(*ctx->symbols.slot_names));
-    ld_region_unmap((void *)ctx->symbols.slot_words,
-                    (size_t)(ctx->symbols.slot_mask + 1) *
+    ld_region_unmap(static_cast<void *>(ctx->symbols.slot_words),
+                    static_cast<size_t>(ctx->symbols.slot_mask + 1) *
                         sizeof(*ctx->symbols.slot_words));
-    ld_region_unmap(ctx->symbols.names, (size_t)(ctx->symbols.slot_mask + 1) *
-                                            sizeof(*ctx->symbols.names));
-    ld_region_unmap(ctx->symbols.globals, (size_t)(ctx->symbols.slot_mask + 1) *
-                                              sizeof(ld_global_symbol));
+    ld_region_unmap(ctx->symbols.names,
+                    static_cast<size_t>(ctx->symbols.slot_mask + 1) *
+                        sizeof(*ctx->symbols.names));
+    ld_region_unmap(ctx->symbols.globals,
+                    static_cast<size_t>(ctx->symbols.slot_mask + 1) *
+                        sizeof(ld_global_symbol));
     ctx->symbols.slot_names = nullptr;
 }

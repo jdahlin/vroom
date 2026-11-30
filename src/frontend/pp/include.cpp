@@ -35,12 +35,12 @@ struct pp_include_answer {
 static inline const char *
 pp_include_answer_key(const struct pp_include_answer *p)
 {
-    return (const char *)(p + 1);
+    return reinterpret_cast<const char *>(p + 1);
 }
 
 VPRIV char *pp_string_copy(pp *p, const char *s, size_t n)
 {
-    char *d = (char *)varena_alloc(&p->permanent_region, n + 1);
+    char *d = static_cast<char *>(varena_alloc(&p->permanent_region, n + 1));
 
     memcpy(d, s, n);
     d[n] = 0;
@@ -141,7 +141,7 @@ static const lex_file *pp_include_find_inner(pp *p, const pp_context *from,
                              ? from->spelled_path
                              : "./";
         const char *sl = strrchr(fp, '/');
-        size_t dl = sl ? (size_t)(sl - fp) + 1 : 0;
+        size_t dl = sl ? static_cast<size_t>(sl - fp) + 1 : 0;
 
         if (!sl && fp[0])
             fp = "./",
@@ -174,23 +174,25 @@ static const lex_file *pp_include_find_inner(pp *p, const pp_context *from,
         if ((f = pp_path_try(p->options, buf, l))) {
             *sdir = k;
             *path = pp_string_copy(p, buf, l);
-            *used = (uint32_t)k + 1;
+            *used = static_cast<uint32_t>(k) + 1;
             return f;
         }
     }
-    *used = (uint32_t)p->options->ndirs; /* not in any of them */
+    *used = static_cast<uint32_t>(p->options->ndirs); /* not in any of them */
     /* frameworks: <Fw/h.h> -> DIR/Fw.framework/Headers/h.h */
     if (angled && !next) {
-        const char *sl = (const char *)memchr(name, '/', nlen);
+        const char *sl = static_cast<const char *>(memchr(name, '/', nlen));
 
         for (int k = 0; sl && k < p->options->nfwdirs; k++) {
-            int l = snprintf(buf, sizeof(buf), "%s/%.*s.framework/Headers/%.*s",
-                             p->options->fwdirs[k], (int)(sl - name), name,
-                             (int)(nlen - (size_t)(sl - name) - 1), sl + 1);
+            int l = snprintf(
+                buf, sizeof(buf), "%s/%.*s.framework/Headers/%.*s",
+                p->options->fwdirs[k], static_cast<int>(sl - name), name,
+                static_cast<int>(nlen - static_cast<size_t>(sl - name) - 1),
+                sl + 1);
 
-            if (l > 0 && (size_t)l < sizeof(buf) &&
-                (f = pp_path_try(p->options, buf, (size_t)l))) {
-                *path = pp_string_copy(p, buf, (size_t)l);
+            if (l > 0 && static_cast<size_t>(l) < sizeof(buf) &&
+                (f = pp_path_try(p->options, buf, static_cast<size_t>(l)))) {
+                *path = pp_string_copy(p, buf, static_cast<size_t>(l));
                 *sdir = -2;
                 return f;
             }
@@ -227,7 +229,7 @@ static inline bool pp_include_answer_matches(const pp_include_answer *e,
 static inline bool pp_include_answer_is_valid(const pp *p,
                                               const pp_include_answer *e)
 {
-    return e->used <= (uint32_t)p->options->ndirs &&
+    return e->used <= static_cast<uint32_t>(p->options->ndirs) &&
            p->search_path_signatures[e->used] == e->used_signature &&
            e->epoch == vcache_epoch();
 }
@@ -376,18 +378,19 @@ pp_include_find_at(pp *p, const pp_context *from, const char *name, size_t nlen,
     kb[dl] = 0;
     memcpy(kb + dl + 1, name, nlen);
     kl = dl + 1 + nlen;
-    kp = (kl + 8) & ~(size_t)7;
+    kp = (kl + 8) & ~static_cast<size_t>(7);
     memset(kb + kl, 0, 8);
     fsig = p->search_path_signatures[p->options->ndirs];
-    h = ((uint64_t)sig << 32 ^ ((uint64_t)(uint32_t)mode << 17) ^ kl) +
-        (uint64_t)fsig * 0xD6E8FEB86659FD93ull;
+    h = (static_cast<uint64_t>(sig) << 32 ^
+         (static_cast<uint64_t>(static_cast<uint32_t>(mode)) << 17) ^ kl) +
+        static_cast<uint64_t>(fsig) * 0xD6E8FEB86659FD93ull;
     for (size_t j = 0; j < kp; j += 8) {
         memcpy(&w, kb + j, 8);
         h = (h ^ w) * 0x9E3779B97F4A7C15ull;
         h ^= h >> 29;
     }
     ep = vcache_epoch();
-    for (i = (uint32_t)(h >> (64 - PP_INCLUDE_ANSWER_TABLE_BITS));;
+    for (i = static_cast<uint32_t>(h >> (64 - PP_INCLUDE_ANSWER_TABLE_BITS));;
          i = (i + 1) & ((1u << PP_INCLUDE_ANSWER_TABLE_BITS) - 1)) {
         e = atomic_load_explicit(&pp_include_answer_table[i],
                                  memory_order_acquire);
@@ -409,19 +412,19 @@ pp_include_find_at(pp *p, const pp_context *from, const char *name, size_t nlen,
         goto done;
     {
         size_t pl = f ? strlen(*path) : 0;
-        pp_include_answer *m =
-            (pp_include_answer *)(pp_shared_allocate(sizeof(*m) + kp + pl + 1));
+        pp_include_answer *m = static_cast<pp_include_answer *>(
+            pp_shared_allocate(sizeof(*m) + kp + pl + 1));
 
         m->hash = h, m->signature = sig, m->search_path_signature = fsig,
-        m->key_length = (uint32_t)kl, m->mode = mode;
+        m->key_length = static_cast<uint32_t>(kl), m->mode = mode;
         m->used = used, m->used_signature = p->search_path_signatures[used],
         m->search_directory = *sdir, m->f = f;
         m->epoch = ep;
-        memcpy(((char *)(m + 1)), kb, kp);
+        memcpy((reinterpret_cast<char *>(m + 1)), kb, kp);
         m->path = nullptr;
         if (f) {
-            memcpy(((char *)(m + 1)) + kp, *path, pl + 1);
-            m->path = ((char *)(m + 1)) + kp;
+            memcpy((reinterpret_cast<char *>(m + 1)) + kp, *path, pl + 1);
+            m->path = (reinterpret_cast<char *>(m + 1)) + kp;
         }
         if (stale &&
             atomic_compare_exchange_strong_explicit(
@@ -466,7 +469,8 @@ static void pp_file_entry_add(pp *p, pp_context *c, const lex_file *f,
     if (from && !strncmp(name, from, strlen(from))) {
         const char *to = p->options->prefix_to ? p->options->prefix_to : "";
         size_t fl = strlen(from), tl = strlen(to);
-        char *d = (char *)varena_alloc(&p->permanent_region, tl + nl - fl + 1);
+        char *d = static_cast<char *>(
+            varena_alloc(&p->permanent_region, tl + nl - fl + 1));
 
         memcpy(d, to, tl);
         memcpy(d + tl, name + fl, nl - fl + 1);
@@ -478,7 +482,7 @@ static void pp_file_entry_add(pp *p, pp_context *c, const lex_file *f,
     e->lex_file = f;
     e->skeleton = c->skeleton;
     e->name = name;
-    e->name_length = (uint32_t)nl;
+    e->name_length = static_cast<uint32_t>(nl);
     c->file_index = p->file_count++;
     c->location = e->location_base;
     p->next_location_base += f->size + 1;
@@ -519,7 +523,7 @@ static void pp_include_show(pp *p, const char *path)
              p->contexts[i].lex_file != &p->builtin_file;
     }
     dprintf(p->options->errfd ? p->options->errfd : 2, "%.*s %s\n",
-            (int)(d > 1 ? d - 1 : 1),
+            static_cast<int>(d > 1 ? d - 1 : 1),
             "................................................................",
             path);
 }
@@ -567,7 +571,7 @@ void pp_dependency_note(pp *p, const char *path, int system)
 {
     if (p->options->deps)
         pp_dependency_add(p, pp_string_copy(p, path, strlen(path)),
-                          (uint8_t)(system != 0));
+                          static_cast<uint8_t>(system != 0));
 }
 
 /*
@@ -688,8 +692,9 @@ VPRIV void pp_file_enter(pp *p, const lex_file *f, const char *path,
     oi = pp_once_file_find(p, f);
     if (unlikely(p->recording.on) &&
         p->recording.once_mark_count < PP_HEADER_CACHE_ONCE_MARK_MAX &&
-        (oi < 0 || oi < (int)p->recording.levels[p->recording.level_count - 1]
-                            .once_files_at_start))
+        (oi < 0 ||
+         oi < static_cast<int>(p->recording.levels[p->recording.level_count - 1]
+                                   .once_files_at_start)))
         p->recording.once_marks[p->recording.once_mark_count++] =
             VCC_LITERAL(pp_header_cache_once_mark, f, oi >= 0);
     if (oi >= 0) {
@@ -746,7 +751,8 @@ VPRIV void pp_file_enter(pp *p, const lex_file *f, const char *path,
     {
         const char *sl = strrchr(path, '/');
 
-        c->spelled_directory_length = sl ? (uint32_t)(sl - path) + 1 : 0;
+        c->spelled_directory_length =
+            sl ? static_cast<uint32_t>(sl - path) + 1 : 0;
     }
     p->file_context_count++;
     if (unlikely(p->options->show_includes) && from && f != &p->builtin_file &&
@@ -870,10 +876,11 @@ VPRIV void pp_include_run(pp *p, pp_context *c, uint32_t b, uint32_t e,
     f = pp_include_find(p, c, buf, n, angled, kind == PP_DIRECTIVE_INCLUDE_NEXT,
                         &sd, &path, &ie);
     if (!f) {
-        diag_span r = {floc, floc + (uint32_t)n + 2};
+        diag_span r = {floc, floc + static_cast<uint32_t>(n) + 2};
         diag_info di = {"fatal error", floc, &r, 1, nullptr, 0, nullptr, 0};
 
-        diag_report_extended(p, &di, "'%.*s' file not found", (int)n, buf);
+        diag_report_extended(p, &di, "'%.*s' file not found",
+                             static_cast<int>(n), buf);
         if (p->fatal_jump && !p->options->fatal_continue)
             longjmp(*p->fatal_jump, 1);
         return;

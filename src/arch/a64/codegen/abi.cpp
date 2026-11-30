@@ -29,7 +29,7 @@ static int a64_abi_hfa_scan(cc *c, ast_qualified_type t, int *base, uint64_t *n)
     const ctype *y = T(c, t);
 
     if (y->kind == AST_TYPE_VECTOR) {
-        int b = (int)y->size | A64_ABI_HFA_VECTOR;
+        int b = static_cast<int>(y->size) | A64_ABI_HFA_VECTOR;
 
         if ((y->size != 8 && y->size != 16) || (*base && *base != b))
             return 0;
@@ -40,7 +40,7 @@ static int a64_abi_hfa_scan(cc *c, ast_qualified_type t, int *base, uint64_t *n)
     if (y->kind == AST_TYPE_BFLOAT16 || y->kind == AST_TYPE_FLOAT16 ||
         y->kind == AST_TYPE_FLOAT || y->kind == AST_TYPE_DOUBLE ||
         y->kind == AST_TYPE_LONG_DOUBLE) { /* Apple: long double is 8 bytes */
-        int b = (int)y->size;
+        int b = static_cast<int>(y->size);
 
         if (*base && *base != b)
             return 0;
@@ -80,7 +80,8 @@ static int a64_abi_hfa_scan(cc *c, ast_qualified_type t, int *base, uint64_t *n)
         }
         *n = tot;
         return tot > 0 && *base &&
-               tot * (uint64_t)(*base & ~A64_ABI_HFA_VECTOR) == g->size;
+               tot * static_cast<uint64_t>(*base & ~A64_ABI_HFA_VECTOR) ==
+                   g->size;
     }
     return 0;
 }
@@ -96,7 +97,7 @@ VPRIV int a64_abi_hfa_classify(cc *c, ast_qualified_type t, int *n)
     if (!codegen_type_is_record_like(c, t) ||
         !a64_abi_hfa_scan(c, t, &base, &m) || m > 4)
         return 0;
-    *n = (int)m;
+    *n = static_cast<int>(m);
     return base & ~A64_ABI_HFA_VECTOR;
 }
 
@@ -117,7 +118,8 @@ VPRIV void a64_abi_small_vector_return(codegen_context *e, ast_qualified_type t,
                                        int rs)
 {
     cc *c = e->compile_context;
-    uint32_t n = T(c, t)->n, size = (uint32_t)codegen_type_size(c, t),
+    uint32_t n = T(c, t)->n,
+             size = static_cast<uint32_t>(codegen_type_size(c, t)),
              es = n ? size / n : size, w = n > 1 ? 8 / n : 0;
     int acc = treg(e), x = treg(e);
 
@@ -130,9 +132,9 @@ VPRIV void a64_abi_small_vector_return(codegen_context *e, ast_qualified_type t,
         a64_record_emit_move_immediate(e, 1, acc, 0);
         for (uint32_t k = 0; k < n; k++) {
             a64_record_emit_memory(e, A64_OP_LD, a64_size_log2(es), 0, x, rs,
-                                   (int32_t)(k * es));
-            a64_record_emit_three_registers_shifted(e, A64_OP_ORR, 1, acc, acc,
-                                                    x, 0, (int)(8 * w * k));
+                                   static_cast<int32_t>(k * es));
+            a64_record_emit_three_registers_shifted(
+                e, A64_OP_ORR, 1, acc, acc, x, 0, static_cast<int>(8 * w * k));
         }
         a64_record_emit_word(
             e, a64_word_fmov_to_vector(1, 0, acc)); /* fmov d0, x */
@@ -146,7 +148,8 @@ VPRIV void a64_abi_small_vector_result_store(codegen_context *e,
                                              ast_qualified_type t, int64_t sl)
 {
     cc *c = e->compile_context;
-    uint32_t n = T(c, t)->n, size = (uint32_t)codegen_type_size(c, t),
+    uint32_t n = T(c, t)->n,
+             size = static_cast<uint32_t>(codegen_type_size(c, t)),
              es = n ? size / n : size, w = n > 1 ? 8 / n : 0;
     int acc = treg(e), x = treg(e);
 
@@ -160,10 +163,11 @@ VPRIV void a64_abi_small_vector_result_store(codegen_context *e,
             e, a64_word_fmov_from_vector(1, acc, 0)); /* fmov x, d0 */
         for (uint32_t k = 0; k < n; k++) {
             a64_record_emit_bitfield(e, A64_OP_UBFM, 1, x, acc,
-                                     (int)(8 * w * k),
-                                     (int)(8 * w * k + 8 * es - 1));
+                                     static_cast<int>(8 * w * k),
+                                     static_cast<int>(8 * w * k + 8 * es - 1));
             a64_record_emit_memory(e, A64_OP_ST, a64_size_log2(es), 0, x,
-                                   A64_REGISTER_FRAME, sl + (int32_t)(k * es));
+                                   A64_REGISTER_FRAME,
+                                   sl + static_cast<int32_t>(k * es));
         }
     }
     tfree(e, x);
@@ -188,7 +192,7 @@ VPRIV void a64_abi_bool_vector_return(codegen_context *e, ast_qualified_type t,
             a64_record_emit_memory(e, A64_OP_ST, a64_size_log2(stride), 0, r,
                                    A64_REGISTER_FRAME, sl + i * stride);
         else
-            a64_record_emit_move(e, 0, (int)i, r);
+            a64_record_emit_move(e, 0, static_cast<int>(i), r);
     }
     if (simd)
         vr_load(e, n == 16 ? 16 : 8, 0, A64_REGISTER_FRAME, sl);
@@ -211,10 +215,10 @@ VPRIV void a64_abi_bool_vector_result_store(codegen_context *e,
             a64_record_emit_memory(e, A64_OP_LD, a64_size_log2(stride), 0, r,
                                    A64_REGISTER_FRAME, tmp + i * stride);
         else
-            a64_record_emit_move(e, 0, r, (int)i);
+            a64_record_emit_move(e, 0, r, static_cast<int>(i));
         a64_record_emit_bitfield(e, A64_OP_UBFM, 1, r, r, 0, 0);
         a64_record_emit_three_registers_shifted(e, A64_OP_ORR, 1, acc, acc, r,
-                                                0, (int)i);
+                                                0, static_cast<int>(i));
     }
     a64_record_emit_memory(e, A64_OP_ST, n > 8 ? 1 : 0, 0, acc,
                            A64_REGISTER_FRAME, sl);
@@ -245,17 +249,18 @@ VPRIV void a64_abi_variadic_argument_classify(codegen_context *e,
     uint32_t al = codegen_type_alignment(c, t) > 8 ? 16 : 8;
 
     memset(a, 0, sizeof(*a));
-    a->size = (uint32_t)size;
+    a->size = static_cast<uint32_t>(size);
     if (codegen_type_is_record(c, t) && size > 16) {
         a->kind = A64_ABI_ARGUMENT_REFERENCE_STACK;
         a->stack_offset = *nsaa;
         *nsaa += 8;
         return;
     }
-    *nsaa = (int)(((uint32_t)*nsaa + al - 1) & ~(al - 1));
+    *nsaa =
+        static_cast<int>((static_cast<uint32_t>(*nsaa) + al - 1) & ~(al - 1));
     a->kind = A64_ABI_ARGUMENT_STACK;
     a->stack_offset = *nsaa;
-    a->register_count = (uint8_t)(size > 8 ? 2 : 1);
+    a->register_count = static_cast<uint8_t>(size > 8 ? 2 : 1);
     *nsaa += a->register_count * 8;
 }
 
@@ -282,13 +287,14 @@ VPRIV void a64_abi_argument_classify(codegen_context *e, ast_qualified_type t,
     uint32_t al = a64_abi_type_alignment(c, t);
 
     memset(a, 0, sizeof(*a));
-    a->size = (uint32_t)size;
+    a->size = static_cast<uint32_t>(size);
     if (codegen_type_is_float(c, t)) {
         if (!codegen_type_is_long_double(c, t))
             (void)fpk(e, t);
         if (e->next_vector_register < 8) {
             a->kind = A64_ABI_ARGUMENT_VECTOR_REGISTER;
-            a->register_number = (uint8_t)e->next_vector_register++;
+            a->register_number =
+                static_cast<uint8_t>(e->next_vector_register++);
             a->register_count = 1;
             return;
         }
@@ -299,21 +305,23 @@ VPRIV void a64_abi_argument_classify(codegen_context *e, ast_qualified_type t,
     if (codegen_type_is_bool_vector(c, t) &&
         (T(c, t)->n == 64 || T(c, t)->n == 128)) {
         a->kind = A64_ABI_ARGUMENT_BOOL_LANES;
-        a->register_number = (uint8_t)*ngrn;
-        a->register_count = (uint8_t)(8 - *ngrn);
+        a->register_number = static_cast<uint8_t>(*ngrn);
+        a->register_count = static_cast<uint8_t>(8 - *ngrn);
         a->stack_offset = *nsaa;
-        *nsaa += (int)(T(c, t)->n - a->register_count) * 8;
+        *nsaa += static_cast<int>(T(c, t)->n - a->register_count) * 8;
         *ngrn = 8;
         return;
     }
     if (codegen_type_is_bool_vector(c, t) && size >= 8 && size <= 16) {
         if (e->next_vector_register < 8) {
             a->kind = A64_ABI_ARGUMENT_HFA,
-            a->register_number = (uint8_t)e->next_vector_register++,
-            a->register_count = 1, a->float_member_size = (uint8_t)size;
+            a->register_number =
+                static_cast<uint8_t>(e->next_vector_register++),
+            a->register_count = 1,
+            a->float_member_size = static_cast<uint8_t>(size);
             return;
         }
-        n = (int)(size / 8);
+        n = static_cast<int>(size / 8);
         goto stack;
     }
     if (codegen_type_is_record_like(c, t)) {
@@ -322,26 +330,28 @@ VPRIV void a64_abi_argument_classify(codegen_context *e, ast_qualified_type t,
         if (hb) {
             if (e->next_vector_register + hn <= 8) {
                 a->kind = A64_ABI_ARGUMENT_HFA;
-                a->register_number = (uint8_t)e->next_vector_register;
-                a->register_count = (uint8_t)hn;
-                a->float_member_size = (uint8_t)hb;
+                a->register_number =
+                    static_cast<uint8_t>(e->next_vector_register);
+                a->register_count = static_cast<uint8_t>(hn);
+                a->float_member_size = static_cast<uint8_t>(hb);
                 e->next_vector_register += hn;
                 return;
             }
             e->next_vector_register = 8;
             if (CODEGEN_IS_DARWIN(c)) {
                 /* Apple: on the stack at its element's alignment and size, as clang */
-                *nsaa = (int)(((uint32_t)*nsaa + (uint32_t)hb - 1) &
-                              ~((uint32_t)hb - 1));
+                *nsaa = static_cast<int>((static_cast<uint32_t>(*nsaa) +
+                                          static_cast<uint32_t>(hb) - 1) &
+                                         ~(static_cast<uint32_t>(hb) - 1));
                 a->kind = A64_ABI_ARGUMENT_STACK;
                 a->stack_offset = *nsaa;
-                a->register_count = (uint8_t)((size + 7) / 8);
+                a->register_count = static_cast<uint8_t>((size + 7) / 8);
                 a->float_member_size =
-                    (uint8_t)hb; /* the last part may be 4 bytes */
-                *nsaa += (int)size;
+                    static_cast<uint8_t>(hb); /* the last part may be 4 bytes */
+                *nsaa += static_cast<int>(size);
                 return;
             }
-            n = (int)((size + 7) / 8);
+            n = static_cast<int>((size + 7) / 8);
             goto stack;
         }
         if (size == 0) {
@@ -351,7 +361,7 @@ VPRIV void a64_abi_argument_classify(codegen_context *e, ast_qualified_type t,
         if (size > 16) {
             if (*ngrn < 8) {
                 a->kind = A64_ABI_ARGUMENT_REFERENCE_REGISTER;
-                a->register_number = (uint8_t)(*ngrn)++;
+                a->register_number = static_cast<uint8_t>((*ngrn)++);
                 a->register_count = 1;
             } else {
                 a->kind = A64_ABI_ARGUMENT_REFERENCE_STACK;
@@ -360,7 +370,7 @@ VPRIV void a64_abi_argument_classify(codegen_context *e, ast_qualified_type t,
             }
             return;
         }
-        n = (int)((size + 7) / 8);
+        n = static_cast<int>((size + 7) / 8);
     } else {
         n = size == 16 ? 2 : 1;
     }
@@ -368,8 +378,8 @@ VPRIV void a64_abi_argument_classify(codegen_context *e, ast_qualified_type t,
         (*ngrn)++; /* AAPCS64: an even pair; Apple does not round */
     if (*ngrn + n <= 8) {
         a->kind = A64_ABI_ARGUMENT_REGISTER;
-        a->register_number = (uint8_t)*ngrn;
-        a->register_count = (uint8_t)n;
+        a->register_number = static_cast<uint8_t>(*ngrn);
+        a->register_count = static_cast<uint8_t>(n);
         *ngrn += n;
         return;
     }
@@ -377,22 +387,24 @@ VPRIV void a64_abi_argument_classify(codegen_context *e, ast_qualified_type t,
 stack:
     if (CODEGEN_IS_DARWIN(c) && !codegen_type_is_record(c, t)) {
         /* Apple: scalars on the stack take their natural size and alignment */
-        *nsaa = (int)(((uint32_t)*nsaa + al - 1) & ~(al - 1));
+        *nsaa = static_cast<int>((static_cast<uint32_t>(*nsaa) + al - 1) &
+                                 ~(al - 1));
         a->kind = A64_ABI_ARGUMENT_STACK;
         a->stack_offset = *nsaa;
-        a->register_count = (uint8_t)n;
-        a->size = (uint32_t)size;
-        *nsaa += (int)size;
+        a->register_count = static_cast<uint8_t>(n);
+        a->size = static_cast<uint32_t>(size);
+        *nsaa += static_cast<int>(size);
         return;
     }
     if (al < 8)
         al = 8;
     if (al > 16)
         al = 16;
-    *nsaa = (int)(((uint32_t)*nsaa + al - 1) & ~(al - 1));
+    *nsaa =
+        static_cast<int>((static_cast<uint32_t>(*nsaa) + al - 1) & ~(al - 1));
     a->kind = A64_ABI_ARGUMENT_STACK;
     a->stack_offset = *nsaa;
-    a->register_count = (uint8_t)n;
+    a->register_count = static_cast<uint8_t>(n);
     *nsaa += n * 8;
 }
 

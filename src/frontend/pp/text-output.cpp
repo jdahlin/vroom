@@ -25,7 +25,7 @@ VPRIV void pp_output_reserve(pp *p, size_t n)
     nc = p->output_capacity ? p->output_capacity * 2 : 1u << 24;
     while (nc < p->output_length + n)
         nc *= 2;
-    np = (char *)pp_address_space_reserve(nc);
+    np = static_cast<char *>(pp_address_space_reserve(nc));
     if (p->output) {
         memcpy(np, p->output, p->output_length);
         munmap(p->output, p->output_capacity);
@@ -53,23 +53,24 @@ pp_identifier_ucn_to_utf8(char *s, size_t n)
         for (unsigned k = 0; k < d; k++) {
             char h = s[i + 2 + k];
 
-            c = c << 4 | (uint32_t)(h <= '9' ? h - '0' : (h | 32) - 'a' + 10);
+            c = c << 4 |
+                static_cast<uint32_t>(h <= '9' ? h - '0' : (h | 32) - 'a' + 10);
         }
         i += 2 + d;
         if (c < 0x80) {
-            s[o++] = (char)c;
+            s[o++] = static_cast<char>(c);
         } else if (c < 0x800) {
-            s[o++] = (char)(0xc0 | c >> 6);
-            s[o++] = (char)(0x80 | (c & 63));
+            s[o++] = static_cast<char>(0xc0 | c >> 6);
+            s[o++] = static_cast<char>(0x80 | (c & 63));
         } else if (c < 0x10000) {
-            s[o++] = (char)(0xe0 | c >> 12);
-            s[o++] = (char)(0x80 | (c >> 6 & 63));
-            s[o++] = (char)(0x80 | (c & 63));
+            s[o++] = static_cast<char>(0xe0 | c >> 12);
+            s[o++] = static_cast<char>(0x80 | (c >> 6 & 63));
+            s[o++] = static_cast<char>(0x80 | (c & 63));
         } else {
-            s[o++] = (char)(0xf0 | c >> 18);
-            s[o++] = (char)(0x80 | (c >> 12 & 63));
-            s[o++] = (char)(0x80 | (c >> 6 & 63));
-            s[o++] = (char)(0x80 | (c & 63));
+            s[o++] = static_cast<char>(0xf0 | c >> 18);
+            s[o++] = static_cast<char>(0x80 | (c >> 12 & 63));
+            s[o++] = static_cast<char>(0x80 | (c >> 6 & 63));
+            s[o++] = static_cast<char>(0x80 | (c & 63));
         }
     }
     return o;
@@ -95,11 +96,11 @@ pp_line_marker_write(pp *p, uint32_t line, const char *extra)
         pp_output_append_character(p, b[i]);
     for (uint32_t i = 0; i < p->marker_file_name_length;
          i++) { /* llvm's write_escaped */
-        unsigned char c = (unsigned char)p->marker_file_name[i];
+        unsigned char c = static_cast<unsigned char>(p->marker_file_name[i]);
 
         if (c == '\\' || c == '"')
             pp_output_append_character(p, '\\'),
-                pp_output_append_character(p, (char)c);
+                pp_output_append_character(p, static_cast<char>(c));
         else if (c == '\t')
             pp_output_append_character(p, '\\'),
                 pp_output_append_character(p, 't');
@@ -108,11 +109,12 @@ pp_line_marker_write(pp *p, uint32_t line, const char *extra)
                 pp_output_append_character(p, 'n');
         else if (c < 32 || c > 126) {
             pp_output_append_character(p, '\\');
-            pp_output_append_character(p, (char)('0' + (c >> 6)));
-            pp_output_append_character(p, (char)('0' + (c >> 3 & 7)));
-            pp_output_append_character(p, (char)('0' + (c & 7)));
+            pp_output_append_character(p, static_cast<char>('0' + (c >> 6)));
+            pp_output_append_character(p,
+                                       static_cast<char>('0' + (c >> 3 & 7)));
+            pp_output_append_character(p, static_cast<char>('0' + (c & 7)));
         } else
-            pp_output_append_character(p, (char)c);
+            pp_output_append_character(p, static_cast<char>(c));
     }
     pp_output_append_character(p, '"');
     while (*extra)
@@ -128,7 +130,7 @@ pp_line_marker_write(pp *p, uint32_t line, const char *extra)
 static void pp_line_marker_file_set(pp *p, const char *name, uint8_t sys)
 {
     p->marker_file_name = name;
-    p->marker_file_name_length = (uint32_t)strlen(name);
+    p->marker_file_name_length = static_cast<uint32_t>(strlen(name));
     p->marker_is_system = sys;
 }
 
@@ -144,7 +146,8 @@ VPRIV void pp_line_marker_builtin_count(pp *p)
         const uintptr_t *pg = p->macro_directory[d];
 
         for (uint32_t k = 0; pg && k < PP_MACRO_PAGE_SIZE; k++) {
-            const pp_macro *m = (const pp_macro *)(pg[k] & ~(uintptr_t)1);
+            const pp_macro *m = reinterpret_cast<const pp_macro *>(
+                pg[k] & ~static_cast<uintptr_t>(1));
 
             n += m && m->kind != PP_MACRO_BUILTIN;
         }
@@ -333,11 +336,12 @@ static void pp_comment_print(pp *p, const pp_context *c, const char *s,
     sol = b == c->source || b[-1] == '\n' || p->comment_starts_line;
     p->comment_starts_line = 0;
     space = b != s;
-    for (col = 1; s - col >= c->source && s[-(ptrdiff_t)col] != '\n'; col++)
+    for (col = 1;
+         s - col >= c->source && s[-static_cast<ptrdiff_t>(col)] != '\n'; col++)
         ;
     if (sol || p->directive_on_line) {
-        uint32_t line =
-            pp_location_line(p, c->location + (uint32_t)(s - c->source));
+        uint32_t line = pp_location_line(
+            p, c->location + static_cast<uint32_t>(s - c->source));
 
         if (pp_output_line_move(p, line, p->directive_on_line) ||
             (sol && line == 1)) {
@@ -352,7 +356,7 @@ static void pp_comment_print(pp *p, const pp_context *c, const char *s,
                 p->previous_end != s)) {
         pp_output_append_character(p, ' ');
     }
-    pp_output_append(p, s, (size_t)(e - s));
+    pp_output_append(p, s, static_cast<size_t>(e - s));
     for (const char *q = s; q < e; q++)
         p->output_line += *q == '\n';
     p->output_column = 1, p->line_start_name_active = 0;
@@ -452,8 +456,8 @@ static bool pp_output_avoids_concatenation(const pp *p, const ptok *t, char fc)
                 t->kind == LEX_TOKEN_STRING) &&
                p->previous_is_wide_prefix;
     case LEX_TOKEN_NUMBER:
-        return pp_character_is_identifier((unsigned char)fc) || fc == '.' ||
-               fc == '+' || fc == '-' || fc == '\\';
+        return pp_character_is_identifier(static_cast<unsigned char>(fc)) ||
+               fc == '.' || fc == '+' || fc == '-' || fc == '\\';
     case LEX_TOKEN_PERIOD:
         return (fc == '.' && p->previous_after_period) ||
                (fc >= '0' && fc <= '9');
@@ -567,10 +571,10 @@ pp_pragma_message_render(const char *s, size_t n, char *out, size_t cap)
             break;
         any = true;
         for (s++; s < e && *s != '"'; s++) {
-            unsigned ch = (unsigned char)*s;
+            unsigned ch = static_cast<unsigned char>(*s);
 
             if (ch == '\\' && s + 1 < e) {
-                ch = (unsigned char)*++s;
+                ch = static_cast<unsigned char>(*++s);
                 switch (ch) {
                 case 'n':
                     ch = '\n';
@@ -599,11 +603,13 @@ pp_pragma_message_render(const char *s, size_t n, char *out, size_t cap)
                 case 'x': {
                     unsigned v = 0;
 
-                    while (s + 1 < e && isxdigit((unsigned char)s[1]))
-                        s++,
-                            v = v * 16 + (unsigned)(isdigit((unsigned char)*s)
-                                                        ? *s - '0'
-                                                        : (*s | 32) - 'a' + 10);
+                    while (s + 1 < e &&
+                           isxdigit(static_cast<unsigned char>(s[1])))
+                        s++, v = v * 16 +
+                                 static_cast<unsigned>(
+                                     isdigit(static_cast<unsigned char>(*s))
+                                         ? *s - '0'
+                                         : (*s | 32) - 'a' + 10);
                     ch = v & 255;
                     break;
                 }
@@ -614,7 +620,7 @@ pp_pragma_message_render(const char *s, size_t n, char *out, size_t cap)
                         for (int k = 0;
                              k < 2 && s + 1 < e && s[1] >= '0' && s[1] <= '7';
                              k++)
-                            v = v * 8 + (unsigned)(*++s - '0');
+                            v = v * 8 + static_cast<unsigned>(*++s - '0');
                         ch = v & 255;
                     } else if (ch == 'u' || ch == 'U') {
                         /* a universal character name: its UTF-8 bytes */
@@ -623,28 +629,35 @@ pp_pragma_message_render(const char *s, size_t n, char *out, size_t cap)
                         int nu;
 
                         for (unsigned k = 0; k < nd; k++, s++) {
-                            if (s + 1 >= e || !isxdigit((unsigned char)s[1]))
+                            if (s + 1 >= e ||
+                                !isxdigit(static_cast<unsigned char>(s[1])))
                                 return 0;
                             v = v * 16 +
-                                (unsigned)(isdigit((unsigned char)s[1])
-                                               ? s[1] - '0'
-                                               : (s[1] | 32) - 'a' + 10);
+                                static_cast<unsigned>(
+                                    isdigit(static_cast<unsigned char>(s[1]))
+                                        ? s[1] - '0'
+                                        : (s[1] | 32) - 'a' + 10);
                         }
                         nu = v < 0x80 ? 1 : v < 0x800 ? 2 : v < 0x10000 ? 3 : 4;
-                        if (v > 0x10ffff || o + (size_t)(4 * nu) + 4 > cap)
+                        if (v > 0x10ffff ||
+                            o + static_cast<size_t>(4 * nu) + 4 > cap)
                             return 0;
                         if (nu == 1)
-                            u8[0] = (unsigned char)v;
+                            u8[0] = static_cast<unsigned char>(v);
                         else {
                             for (int k = nu - 1; k > 0; k--, v >>= 6)
-                                u8[k] = (unsigned char)(0x80 | (v & 63));
-                            u8[0] = (unsigned char)((0xf00u >> nu) | v);
+                                u8[k] =
+                                    static_cast<unsigned char>(0x80 | (v & 63));
+                            u8[0] =
+                                static_cast<unsigned char>((0xf00u >> nu) | v);
                         }
                         for (int k = 0; k < nu - 1; k++) {
                             out[o++] = '\\';
-                            out[o++] = (char)('0' + (u8[k] >> 6 & 7));
-                            out[o++] = (char)('0' + (u8[k] >> 3 & 7));
-                            out[o++] = (char)('0' + (u8[k] & 7));
+                            out[o++] =
+                                static_cast<char>('0' + (u8[k] >> 6 & 7));
+                            out[o++] =
+                                static_cast<char>('0' + (u8[k] >> 3 & 7));
+                            out[o++] = static_cast<char>('0' + (u8[k] & 7));
                         }
                         ch = u8[nu - 1];
                     }
@@ -654,12 +667,12 @@ pp_pragma_message_render(const char *s, size_t n, char *out, size_t cap)
             if (o + 6 > cap)
                 return 0;
             if (ch >= 32 && ch < 127 && ch != '\\' && ch != '"') {
-                out[o++] = (char)ch;
+                out[o++] = static_cast<char>(ch);
             } else {
                 out[o++] = '\\';
-                out[o++] = (char)('0' + (ch >> 6 & 7));
-                out[o++] = (char)('0' + (ch >> 3 & 7));
-                out[o++] = (char)('0' + (ch & 7));
+                out[o++] = static_cast<char>('0' + (ch >> 6 & 7));
+                out[o++] = static_cast<char>('0' + (ch >> 3 & 7));
+                out[o++] = static_cast<char>('0' + (ch & 7));
             }
         }
         if (s >= e)

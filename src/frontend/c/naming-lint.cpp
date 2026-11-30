@@ -58,7 +58,7 @@ static const lint_module *lint_module_of(const char *path, uint32_t len)
     for (const auto &lint_module : lint_modules) {
         size_t n = strlen(lint_module.dir);
 
-        if ((size_t)(path + len - rest) > n &&
+        if (static_cast<size_t>(path + len - rest) > n &&
             !memcmp(rest, lint_module.dir, n))
             return &lint_module;
     }
@@ -74,9 +74,8 @@ static bool lint_name_ok(const lint_module *m, const char *name, uint32_t len)
         size_t n = strlen(m->prefix[k]);
 
         if (n == 1) { /* v + facility + _ */
-            const char *u =
-                (const char *)(len > 2 ? memchr(name + 1, '_', len - 1)
-                                       : nullptr);
+            const char *u = static_cast<const char *>(
+                len > 2 ? memchr(name + 1, '_', len - 1) : nullptr);
 
             if (name[0] == 'v' && u && u > name + 1)
                 return true;
@@ -112,7 +111,7 @@ CC_PRIVATE void cc_lint_naming_report(cc *c)
         pp_location_describe(c->p, at, &file, &flen, &line, &col);
         m = lint_module_of(file, flen);
         name = cc_identifier_string(y->name);
-        nlen = (uint32_t)cc_identifier_length(y->name);
+        nlen = static_cast<uint32_t>(cc_identifier_length(y->name));
         if (!m || lint_name_ok(m, name, nlen))
             continue;
         {
@@ -128,12 +127,12 @@ CC_PRIVATE void cc_lint_naming_report(cc *c)
                 diag_warning_report(
                     c->p, "vcc-lint-naming", true, g, &d,
                     "function '%.*s' should be named '%s...' (module src/%s)",
-                    (int)nlen, name, want, m->dir);
+                    static_cast<int>(nlen), name, want, m->dir);
             else
                 diag_warning_report(c->p, "vcc-lint-naming", true, g, &d,
                                     "global variable '%.*s' should be named "
                                     "'%s...' (module src/%s)",
-                                    (int)nlen, name, want, m->dir);
+                                    static_cast<int>(nlen), name, want, m->dir);
         }
     }
 }

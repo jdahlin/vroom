@@ -9,7 +9,7 @@
 
 static uint64_t virbuild_variable_key(uint32_t b, uint32_t var)
 {
-    return (uint64_t)b << 32 | var;
+    return static_cast<uint64_t>(b) << 32 | var;
 }
 
 /* every entry of the table empty */
@@ -34,8 +34,9 @@ VPRIV uint32_t *virbuild_variable_slot(codegen_context *e, uint32_t b,
 		 * function probes is as large as it needs, not as the largest one seen needed */
         uint32_t oc = V->variable_entry_capacity,
                  nc = oc ? oc * 2 : VIRBUILD_VARIABLE_TABLE_INITIAL, n = 0;
-        virbuild_variable_entry *live = (virbuild_variable_entry *)(malloc(
-            ((size_t)V->variable_entry_count + 1) * sizeof *live));
+        virbuild_variable_entry *live = static_cast<virbuild_variable_entry *>(
+            malloc((static_cast<size_t>(V->variable_entry_count) + 1) *
+                   sizeof *live));
 
         if (!live)
             virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
@@ -44,8 +45,8 @@ VPRIV uint32_t *virbuild_variable_slot(codegen_context *e, uint32_t b,
                 live[n++] = variable_entry;
         if (nc > V->variable_entry_allocated) {
             free(V->variable_entries);
-            V->variable_entries = (virbuild_variable_entry *)calloc(
-                nc, sizeof *V->variable_entries);
+            V->variable_entries = static_cast<virbuild_variable_entry *>(
+                calloc(nc, sizeof *V->variable_entries));
             if (!V->variable_entries) {
                 V->variable_entry_capacity = V->variable_entry_allocated = 0;
                 free(live);
@@ -59,7 +60,8 @@ VPRIV uint32_t *virbuild_variable_slot(codegen_context *e, uint32_t b,
         V->variable_entry_capacity = nc;
         for (const auto &entry : vspan(live, n)) {
             uint32_t j =
-                (uint32_t)(entry.key * 0x9e3779b97f4a7c15ull >> 40) & (nc - 1);
+                static_cast<uint32_t>(entry.key * 0x9e3779b97f4a7c15ull >> 40) &
+                (nc - 1);
 
             while (V->variable_entries[j].generation == V->variable_generation)
                 j = (j + 1) & (nc - 1);
@@ -70,7 +72,7 @@ VPRIV uint32_t *virbuild_variable_slot(codegen_context *e, uint32_t b,
     }
     if (!V->variable_entry_capacity)
         return nullptr;
-    for (uint32_t j = (uint32_t)(key * 0x9e3779b97f4a7c15ull >> 40) &
+    for (uint32_t j = static_cast<uint32_t>(key * 0x9e3779b97f4a7c15ull >> 40) &
                       (V->variable_entry_capacity - 1);
          ; j = (j + 1) & (V->variable_entry_capacity - 1)) {
         if (V->variable_entries[j].generation != V->variable_generation) {

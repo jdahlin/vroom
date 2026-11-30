@@ -139,7 +139,7 @@ CC_PRIVATE void cc_function_definition_parse(cc *c, uint32_t s,
         cc_function_object_size_locals(c, object_sym0, object_node0);
     /* for the emitter: the parameter syms, on the body block */
     AST_NODE(body)->a = d->psyms;
-    AST_NODE(body)->aux = (uint16_t)d->npsyms;
+    AST_NODE(body)->aux = static_cast<uint16_t>(d->npsyms);
     c->fn = saved_fn;
     c->fnerr = saved_fnerr, c->fnconv = saved_fnconv;
 }

@@ -34,7 +34,7 @@ static void diag_fixit_edit_add(const pp *p, diag_fixit_edit_list *x,
             k->e - f->location_base > f->lex_file->size || !f->lex_file->path)
             continue;
         if (x->n == x->cap)
-            x->v = (diag_fixit_edit *)(realloc(
+            x->v = static_cast<diag_fixit_edit *>(realloc(
                 x->v, (x->cap = x->cap ? x->cap * 2 : 64) * sizeof(*x->v)));
         x->v[x->n] =
             VCC_LITERAL(diag_fixit_edit, f->lex_file, k->b - f->location_base,
@@ -45,8 +45,8 @@ static void diag_fixit_edit_add(const pp *p, diag_fixit_edit_list *x,
 
 static int diag_fixit_edit_compare(const void *a, const void *b)
 {
-    const diag_fixit_edit *x = (const diag_fixit_edit *)a,
-                          *y = (const diag_fixit_edit *)b;
+    const diag_fixit_edit *x = static_cast<const diag_fixit_edit *>(a),
+                          *y = static_cast<const diag_fixit_edit *>(b);
 
     if (x->f != y->f)
         return x->f < y->f ? -1 : 1;
@@ -188,7 +188,7 @@ static void diag_fixit_patch_format(vbuffer *b, const lex_file *f,
             fix_apply(&mid, s, mb, me, v + i, j - i);
             no += diag_fixit_patch_lines_append(&h, '-', s + mb, me - mb);
             nn += diag_fixit_patch_lines_append(&h, '+', mid.p ? mid.p : "",
-                                                (uint32_t)mid.n);
+                                                static_cast<uint32_t>(mid.n));
             free(mid.p);
             prev = l2, i = j;
             if (i >= n || line_of(s, v[i].b) > prev + 7)
@@ -202,10 +202,11 @@ static void diag_fixit_patch_format(vbuffer *b, const lex_file *f,
             no += k = diag_fixit_patch_lines_append(&h, ' ', s + mb, me - mb),
                   nn += k;
         }
-        vbuffer_format_append(b, "@@ -%u,%u +%u,%u @@\n", c1, no,
-                              (uint32_t)((int32_t)c1 + delta), nn);
+        vbuffer_format_append(
+            b, "@@ -%u,%u +%u,%u @@\n", c1, no,
+            static_cast<uint32_t>(static_cast<int32_t>(c1) + delta), nn);
         vbuffer_append(b, h.p, h.n);
-        delta += (int32_t)nn - (int32_t)no;
+        delta += static_cast<int32_t>(nn) - static_cast<int32_t>(no);
         free(h.p);
     }
 }
@@ -223,7 +224,7 @@ static void diag_fixit_file_write(pp *p, int fd, const lex_file *f,
     if (fp[0] != '/' && p->options->cwd)
         snprintf(path, sizeof(path), "%s/%s", p->options->cwd, fp), fp = path;
     fix_apply(&o, f->src, 0, f->size, v, n);
-    snprintf(tmp, sizeof(tmp), "%s.vcc-fix.%d", fp, (int)getpid());
+    snprintf(tmp, sizeof(tmp), "%s.vcc-fix.%d", fp, static_cast<int>(getpid()));
     if ((out = open(tmp, O_WRONLY | O_CREAT | O_EXCL, 0644)) < 0) {
         dprintf(fd, "vcc: error: cannot write '%s': %s\n", tmp,
                 strerror(errno));
@@ -232,8 +233,8 @@ static void diag_fixit_file_write(pp *p, int fd, const lex_file *f,
     }
     if (!stat(fp, &st))
         (void)fchmod(out, st.st_mode & 07777);
-    if (write(out, o.p ? o.p : "", o.n) != (ssize_t)o.n || close(out) ||
-        rename(tmp, fp)) {
+    if (write(out, o.p ? o.p : "", o.n) != static_cast<ssize_t>(o.n) ||
+        close(out) || rename(tmp, fp)) {
         dprintf(fd, "vcc: error: cannot write '%s': %s\n", fp, strerror(errno));
         unlink(tmp);
     } else {

@@ -38,7 +38,8 @@ VPRIV void diag_type_diff_render(vbuffer *b, const diag_record *d,
     }
     {
         const char *a = q[0] + 1, *ae = q[1], *c = q[2] + 1, *ce = q[3];
-        size_t pre = 0, suf = 0, na = (size_t)(ae - a), nc = (size_t)(ce - c);
+        size_t pre = 0, suf = 0, na = static_cast<size_t>(ae - a),
+               nc = static_cast<size_t>(ce - c);
 
         if (na == nc && !memcmp(a, c, na)) {
             vbuffer_string_append(b, m);
@@ -46,20 +47,21 @@ VPRIV void diag_type_diff_render(vbuffer *b, const diag_record *d,
         }
         while (pre < na && pre < nc && a[pre] == c[pre])
             pre++;
-        while (pre && (isalnum((unsigned char)a[pre - 1]) ||
+        while (pre && (isalnum(static_cast<unsigned char>(a[pre - 1])) ||
                        a[pre - 1] == '_')) /* whole words */
             pre--;
         while (suf < na - pre && suf < nc - pre &&
                a[na - 1 - suf] == c[nc - 1 - suf])
             suf++;
-        while (suf &&
-               (isalnum((unsigned char)a[na - suf]) || a[na - suf] == '_'))
+        while (suf && (isalnum(static_cast<unsigned char>(a[na - suf])) ||
+                       a[na - suf] == '_'))
             suf--;
-        vbuffer_append(b, m, (size_t)(a - m) + pre);
+        vbuffer_append(b, m, static_cast<size_t>(a - m) + pre);
         vbuffer_string_append(b, DIAG_COLOR_TYPE_OLD);
         vbuffer_append(b, a + pre, na - pre - suf);
         vbuffer_string_append(b, plain);
-        vbuffer_append(b, a + na - suf, (size_t)(c - (a + na - suf)) + pre);
+        vbuffer_append(b, a + na - suf,
+                       static_cast<size_t>(c - (a + na - suf)) + pre);
         vbuffer_string_append(b, DIAG_COLOR_TYPE_NEW);
         vbuffer_append(b, c + pre, nc - pre - suf);
         vbuffer_string_append(b, plain);

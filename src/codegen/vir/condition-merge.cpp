@@ -57,12 +57,13 @@ static bool virbuild_condition_is_chainable(virbuild_context *V, uint32_t v,
 VPRIV bool virbuild_conditions_merge(codegen_context *e)
 {
     virbuild_context *V = e->vir_builder;
-    uint64_t ncnt = (uint64_t)V->insn_count + V->block_order_count + 1;
-    uint32_t *cnt =
-        (uint32_t *)virbuild_pass_scratch_get(e, ncnt * sizeof *cnt);
+    uint64_t ncnt =
+        static_cast<uint64_t>(V->insn_count) + V->block_order_count + 1;
+    uint32_t *cnt = static_cast<uint32_t *>(
+        virbuild_pass_scratch_get(e, ncnt * sizeof *cnt));
     bool any = false, again = true;
 
-    memset(cnt, 0, (size_t)ncnt * sizeof *cnt);
+    memset(cnt, 0, static_cast<size_t>(ncnt) * sizeof *cnt);
     for (uint32_t i = 0; i < V->block_order_count; i++) {
         uint32_t b = V->block_order[i];
 
@@ -220,9 +221,9 @@ VPRIV bool virbuild_conditions_merge(codegen_context *e)
                 V->insns[V->blocks[b].last_insn].next = c2;
                 V->blocks[b].last_insn = c2;
                 if (flip)
-                    V->insns[c2].insn.flags =
-                        (uint16_t)((V->insns[c2].insn.flags & ~15u) |
-                                   inv[V->insns[c2].insn.flags & 15]);
+                    V->insns[c2].insn.flags = static_cast<uint16_t>(
+                        (V->insns[c2].insn.flags & ~15u) |
+                        inv[V->insns[c2].insn.flags & 15]);
                 n = virbuild_block_insn_append(e, b,
                                                onfalse ? VIR_OP_OR : VIR_OP_AND,
                                                VIR_TYPE_I32, 0, c1, c2, 0);

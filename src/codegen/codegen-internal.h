@@ -1220,7 +1220,7 @@ static inline int codegen_temporary_index(int r)
         -1, -1, 7,  8,  9,  10, 11, 12, 13, 14, 15, 16, -1, -1, -1, -1, -1,
     };
 
-    return (unsigned)r < 34 ? tidx_of[r] : -1;
+    return static_cast<unsigned>(r) < 34 ? tidx_of[r] : -1;
 }
 VPRIV __attribute__((format(printf, 3, 4))) void
 codegen_diagnostic_report(codegen_context *e, uint32_t loc, const char *fmt,
@@ -1878,7 +1878,7 @@ static inline codegen_value codegen_value_constant(i128 i)
 static inline codegen_value codegen_value_register(int r)
 {
     codegen_value v = {.kind = CODEGEN_VALUE_REGISTER,
-                       .register_number = (uint8_t)r};
+                       .register_number = static_cast<uint8_t>(r)};
     return v;
 }
 static inline codegen_value codegen_value_address(uint32_t ref, i128 off)

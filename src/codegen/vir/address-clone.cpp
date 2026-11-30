@@ -23,16 +23,17 @@
 VPRIV bool virbuild_addresses_clone(codegen_context *e)
 {
     virbuild_context *V = e->vir_builder;
-    uint64_t ncnt = (uint64_t)V->insn_count + 1;
+    uint64_t ncnt = static_cast<uint64_t>(V->insn_count) + 1;
     uint32_t *cnt, *left;
     bool any = false;
 
     if (!CODEGEN_IS_X64(e->compile_context) ||
         !e->unit->options->optimize.address_clone)
         return false;
-    cnt = (uint32_t *)virbuild_pass_scratch_get(e, 2 * ncnt * sizeof *cnt);
+    cnt = static_cast<uint32_t *>(
+        virbuild_pass_scratch_get(e, 2 * ncnt * sizeof *cnt));
     left = cnt + ncnt;
-    memset(cnt, 0, (size_t)(2 * ncnt) * sizeof *cnt);
+    memset(cnt, 0, static_cast<size_t>(2 * ncnt) * sizeof *cnt);
     for (uint32_t i = 0; i < V->block_order_count; i++) {
         uint32_t b = V->block_order[i];
 
@@ -50,7 +51,7 @@ VPRIV bool virbuild_addresses_clone(codegen_context *e)
                                       cnt[virbuild_value_resolve(V, *o)]++);
     }
     memcpy(left, cnt,
-           (size_t)ncnt *
+           static_cast<size_t>(ncnt) *
                sizeof *cnt); /* the uses a pointer addition has left */
     for (uint32_t i = 0; i < V->block_order_count; i++) {
         uint32_t b = V->block_order[i], prev = 0, q, next;
@@ -72,7 +73,8 @@ VPRIV bool virbuild_addresses_clone(codegen_context *e)
             base = virbuild_value_resolve(V, V->insns[p].insn.a);
             off = virbuild_value_resolve(V, V->insns[p].insn.b);
             if (V->insns[base].insn.op == VIR_OP_SLOTADDR ||
-                !virbuild_value_integer_constant(V, off, &k) || k != (int32_t)k)
+                !virbuild_value_integer_constant(V, off, &k) ||
+                k != static_cast<int32_t>(k))
                 continue;
             clone = virbuild_preir_insn_add(e, VIR_OP_PTRADD, VIR_TYPE_PTR,
                                             V->insns[p].insn.flags, base, off,

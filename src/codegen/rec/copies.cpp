@@ -7,13 +7,14 @@
 VPRIV bool record_copy_forward(const record_copy_scan *s, uint32_t k,
                                uint32_t end, uint8_t t, uint8_t v)
 {
-    unsigned char *records = (unsigned char *)s->records;
-    uint64_t tb = (uint64_t)1 << t, vb = (uint64_t)1 << v;
+    unsigned char *records = static_cast<unsigned char *>(s->records);
+    uint64_t tb = static_cast<uint64_t>(1) << t, vb = static_cast<uint64_t>(1)
+                                                      << v;
     uint32_t j, nrw = 0;
     static _Thread_local uint32_t rw[256];
 
     for (j = k + 1; j <= end; j++) {
-        const unsigned char *i = records + (size_t)j * s->stride;
+        const unsigned char *i = records + static_cast<size_t>(j) * s->stride;
         uint16_t flags;
         uint64_t r, w;
 
@@ -24,8 +25,8 @@ VPRIV bool record_copy_forward(const record_copy_scan *s, uint32_t k,
                 return false;
         } else {
             memcpy(&flags,
-                   (const unsigned char *)s->flags +
-                       (size_t)j * s->flags_stride,
+                   static_cast<const unsigned char *>(s->flags) +
+                       static_cast<size_t>(j) * s->flags_stride,
                    sizeof(flags));
             if (flags & s->opaque_mask)
                 return false;
@@ -55,6 +56,6 @@ VPRIV bool record_copy_forward(const record_copy_scan *s, uint32_t k,
     if (s->live)
         for (uint32_t q = k; nrw && q < rw[nrw - 1]; q++)
             s->live[q] |= vb;
-    records[(size_t)k * s->stride + s->op_offset] = s->deleted_op;
+    records[static_cast<size_t>(k) * s->stride + s->op_offset] = s->deleted_op;
     return true;
 }

@@ -58,19 +58,21 @@ static const char *vir_analyses_check(vir_function *f, uint8_t keeps)
 
     if (!vir_alloc_checker || !nb)
         return nullptr;
-    snap = (vir_block *)(malloc((size_t)nb * sizeof *snap));
+    snap = static_cast<vir_block *>(
+        malloc(static_cast<size_t>(nb) * sizeof *snap));
     if (!snap)
         return nullptr;
-    memcpy(snap, f->blocks, (size_t)nb * sizeof *snap);
+    memcpy(snap, f->blocks, static_cast<size_t>(nb) * sizeof *snap);
     if ((vir_alloc_checker & VIR_VALID_CFG) && end >= mark &&
         end <= f->extra_count) {
         nl = end - mark;
-        lists = (uint32_t *)(malloc((size_t)(nl ? nl : 1) * 4));
+        lists = static_cast<uint32_t *>(
+            malloc(static_cast<size_t>(nl ? nl : 1) * 4));
         if (!lists) {
             free(snap);
             return nullptr;
         }
-        memcpy(lists, f->extra + mark, (size_t)nl * 4);
+        memcpy(lists, f->extra + mark, static_cast<size_t>(nl) * 4);
     }
     f->valid = 0;
     if (!vir_cfg_build(f)) {
@@ -101,9 +103,9 @@ static const char *vir_analyses_check(vir_function *f, uint8_t keeps)
                     vir_alloc_check_failure_add = "dom";
         }
     }
-    memcpy(f->blocks, snap, (size_t)nb * sizeof *snap);
+    memcpy(f->blocks, snap, static_cast<size_t>(nb) * sizeof *snap);
     if (lists)
-        memcpy(f->extra + mark, lists, (size_t)nl * 4);
+        memcpy(f->extra + mark, lists, static_cast<size_t>(nl) * 4);
     f->extra_count = nextra;
     x->cfg_mark = mark;
     x->cfg_end = end;

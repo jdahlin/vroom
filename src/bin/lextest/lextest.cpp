@@ -45,7 +45,7 @@ static double lextest_clock_seconds(clockid_t c)
 static void lextest_stringify(const char *s, size_t n)
 {
     for (auto entry : vspan(s, n)) {
-        unsigned char c = (unsigned char)entry;
+        unsigned char c = static_cast<unsigned char>(entry);
 
         if (c == '\\' || c == '"')
             putchar('\\'), putchar(c);
@@ -73,7 +73,7 @@ static int lextest_dump(const char *arg)
         fprintf(stderr, "lextest: cannot read %s\n", path);
         return 1;
     }
-    buf = (char *)malloc(f->size + 1);
+    buf = static_cast<char *>(malloc(f->size + 1));
     for (auto &token : vspan(f->tok, f->ntok)) {
         const lex_token *t = &token;
         size_t l;
@@ -124,14 +124,14 @@ static void lextest_list_read(const char *list)
         line[n] = 0;
         if (lextest_path_count == cap) {
             cap = cap ? cap * 2 : 4096;
-            lextest_paths =
-                (char **)(realloc(lextest_paths, cap * sizeof(*lextest_paths)));
-            lextest_path_lengths = (size_t *)(realloc(
+            lextest_paths = static_cast<char **>(
+                realloc(lextest_paths, cap * sizeof(*lextest_paths)));
+            lextest_path_lengths = static_cast<size_t *>(realloc(
                 lextest_path_lengths, cap * sizeof(*lextest_path_lengths)));
         }
         lextest_path_lengths[lextest_path_count] = n;
-        lextest_paths[lextest_path_count] = (char *)calloc(
-            1, n + 8); /* lex_file_get hashes by words: path[n + 7] */
+        lextest_paths[lextest_path_count] = static_cast<char *>(
+            calloc(1, n + 8)); /* lex_file_get hashes by words: path[n + 7] */
         memcpy(lextest_paths[lextest_path_count++], line, n);
     }
     fclose(fp);
@@ -140,7 +140,7 @@ static void lextest_list_read(const char *list)
 static void *lextest_worker(void *arg)
 {
     pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
-    int id = (int)(intptr_t)arg;
+    int id = static_cast<int>(reinterpret_cast<intptr_t>(arg));
     double c0 = lextest_clock_seconds(CLOCK_THREAD_CPUTIME_ID);
     uint64_t b = 0, t = 0;
     size_t i;
@@ -178,7 +178,8 @@ static int lextest_bench(int nthr, const char *list)
         for (size_t i = 0; i < lextest_path_count; i++)
             lex_file_prefetch(lextest_paths[i], lextest_path_lengths[i]);
     for (int i = 0; i < nthr; i++)
-        pthread_create(&th[i], nullptr, lextest_worker, (void *)(intptr_t)i);
+        pthread_create(&th[i], nullptr, lextest_worker,
+                       reinterpret_cast<void *>(static_cast<intptr_t>(i)));
     for (auto entry : vspan(th, nthr))
         pthread_join(entry, nullptr);
     wall = lextest_clock_seconds(CLOCK_MONOTONIC) - t0;
@@ -204,8 +205,8 @@ static int lextest_core(const char *list, int repetitions)
     double t0, best = 1e9;
 
     lextest_list_read(list);
-    src = (const char **)(calloc(lextest_path_count, sizeof(*src)));
-    sz = (size_t *)(calloc(lextest_path_count, sizeof(*sz)));
+    src = static_cast<const char **>(calloc(lextest_path_count, sizeof(*src)));
+    sz = static_cast<size_t *>(calloc(lextest_path_count, sizeof(*sz)));
     for (size_t i = 0; i < lextest_path_count; i++) {
         const lex_file *f = lex_file_get(
             lextest_paths[i], lextest_path_lengths[i]); /* maps + warms */
@@ -218,7 +219,7 @@ static int lextest_core(const char *list, int repetitions)
         bytes += sz[i];
     }
     scratch = malloc(lex_scratch_size(max));
-    out = (lex_token *)(malloc((max + 2) * sizeof(lex_token)));
+    out = static_cast<lex_token *>(malloc((max + 2) * sizeof(lex_token)));
     lex_identifiers_not_interned =
         getenv("NOINTERN") ? atoi(getenv("NOINTERN")) : 0;
     int pmc = getenv("PMC") && !pmc_init(getenv("PMC"));
@@ -251,7 +252,8 @@ static int lextest_core(const char *list, int repetitions)
     for (size_t i = 0; i < lextest_path_count; i++)
         if (src[i]) {
             size_t n = lex_tokenize(src[i], sz[i], out, scratch);
-            const unsigned char *q = (const unsigned char *)out;
+            const unsigned char *q =
+                reinterpret_cast<const unsigned char *>(out);
 
             for (size_t k = 0; k < n * sizeof(lex_token); k++)
                 h = (h ^ q[k]) * 1099511628211ull;
@@ -262,13 +264,15 @@ static int lextest_core(const char *list, int repetitions)
            best * 1e9 / toks);
     printf("perf: %llu instructions, %llu cycles (min of %d passes)\nhash: "
            "%016llx\n",
-           (unsigned long long)vbest.ins, (unsigned long long)vbest.cyc,
-           repetitions, (unsigned long long)h);
+           static_cast<unsigned long long>(vbest.ins),
+           static_cast<unsigned long long>(vbest.cyc), repetitions,
+           static_cast<unsigned long long>(h));
     if (pmc)
         for (int j = 0; j < pmc_n; j++)
             printf("  %-28s %14llu  %8.3f /token  %8.4f /byte\n", pmc_names[j],
-                   (unsigned long long)cb[j], (double)cb[j] / toks,
-                   (double)cb[j] / bytes);
+                   static_cast<unsigned long long>(cb[j]),
+                   static_cast<double>(cb[j]) / toks,
+                   static_cast<double>(cb[j]) / bytes);
     return 0;
 }
 
@@ -289,7 +293,7 @@ static int lextest_identifier_check(const char *list)
         if (!f)
             continue;
         if (cap < f->size + 1)
-            buf = (char *)realloc(buf, cap = f->size + 1);
+            buf = static_cast<char *>(realloc(buf, cap = f->size + 1));
         for (uint32_t j = 0; j < f->ntok; j++) {
             const lex_token *t = &f->tok[j];
             size_t l;
@@ -303,7 +307,8 @@ static int lextest_identifier_check(const char *list)
                 memcmp(vintern_ents[t->id].s, buf, l)) {
                 if (bad++ < 10)
                     fprintf(stderr, "%s: token %u '%.*s' has id %u\n",
-                            lextest_paths[i], j, (int)l, buf, t->id);
+                            lextest_paths[i], j, static_cast<int>(l), buf,
+                            t->id);
             }
         }
     }
@@ -352,7 +357,7 @@ int main(int argc, char **argv)
             if (option == OPT_J)
                 nthr = atoi(argv[++a]);
             else if (option == OPT_R)
-                lextest_repetitions = (size_t)atoi(argv[++a]);
+                lextest_repetitions = static_cast<size_t>(atoi(argv[++a]));
             else if (option == OPT_P)
                 lextest_prefetch = 1;
             else

@@ -8,7 +8,8 @@
 
 VPRIV int ld_string_cmp(const void *a, const void *b)
 {
-    return strcmp(*(char *const *)a, *(char *const *)b);
+    return strcmp(*static_cast<char *const *>(a),
+                  *static_cast<char *const *>(b));
 }
 
 /*
@@ -25,15 +26,15 @@ VPRIV ld_object *ld_stub_object_create(struct ld_context *ctx,
     size_t strsz = 1 + 3;
     for (auto name : vspan(names, n))
         strsz += strlen(name) + 1;
-    size_t datasz = 64 * (size_t)n;
-    uint8_t *b = (uint8_t *)(ld_region_alloc(
+    size_t datasz = 64 * static_cast<size_t>(n);
+    uint8_t *b = static_cast<uint8_t *>(ld_region_alloc(
         sizeof(elf_file_header) + 5 * sizeof(elf_section_header) +
         (n + 2) * sizeof(elf_symbol) + strsz + 64 + datasz));
-    elf_file_header *eh = (elf_file_header *)b;
+    elf_file_header *eh = reinterpret_cast<elf_file_header *>(b);
     elf_section_header *sh =
-        (elf_section_header *)(b + sizeof(elf_file_header));
-    elf_symbol *sy = (elf_symbol *)(sh + 5);
-    char *str = (char *)(sy + n + 2);
+        reinterpret_cast<elf_section_header *>(b + sizeof(elf_file_header));
+    elf_symbol *sy = reinterpret_cast<elf_symbol *>(sh + 5);
+    char *str = reinterpret_cast<char *>(sy + n + 2);
     char *shstr = str + strsz;
     memcpy(eh->e_ident, "\177ELF\2\1\1", 7);
     eh->e_type = 1;
@@ -74,10 +75,11 @@ VPRIV ld_object *ld_stub_object_create(struct ld_context *ctx,
                                 .st_shndx = 3, .st_value = 64 * (uint64_t)i);
         so += l + 1;
     }
-    ld_object *o = (ld_object *)ld_region_alloc(sizeof *o);
+    ld_object *o = static_cast<ld_object *>(ld_region_alloc(sizeof *o));
     o->path = "<vroom-stubs>";
     o->file_bytes = b;
-    o->size = (size_t)((uint8_t *)shstr + 32 + datasz - b);
+    o->size = static_cast<size_t>(reinterpret_cast<uint8_t *>(shstr) + 32 +
+                                  datasz - b);
     o->section_headers = sh;
     o->section_header_count = 5;
     o->section_name_table = shstr;
@@ -85,6 +87,7 @@ VPRIV ld_object *ld_stub_object_create(struct ld_context *ctx,
     o->symbol_count = n + 2;
     o->first_global_index = 2;
     o->string_table = str;
-    o->global_slots = (uint32_t *)(ld_region_alloc(n * sizeof(uint32_t)));
+    o->global_slots =
+        static_cast<uint32_t *>(ld_region_alloc(n * sizeof(uint32_t)));
     return o;
 }

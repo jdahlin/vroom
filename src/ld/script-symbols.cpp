@@ -63,10 +63,12 @@ static void ld_script_symbol_declare(struct ld_context *ctx, ld_assignment *a)
 /* addScriptReferencedSymbolsToSymTable() + declareSymbols() */
 VPRIV void ld_script_symbols_declare(struct ld_context *ctx)
 {
-    ctx->symbols.script_order = (uint64_t)(ctx->inputs.objects.n + 1) << 32;
+    ctx->symbols.script_order = static_cast<uint64_t>(ctx->inputs.objects.n + 1)
+                                << 32;
     for (uint32_t i = 0; i < ctx->script.referenced_symbols.n; i++)
         ld_script_symbol_insert(ctx, ctx->script.referenced_symbols.v[i]);
-    uint8_t *added = (uint8_t *)ld_region_alloc(ctx->script.provides.n + 1);
+    uint8_t *added =
+        static_cast<uint8_t *>(ld_region_alloc(ctx->script.provides.n + 1));
     VVEC(uint32_t) stack = {nullptr};
     for (uint32_t i = 0; i < ctx->script.provides.n; i++) {
         uint32_t g = ctx->script.provides.v[i].symbol;

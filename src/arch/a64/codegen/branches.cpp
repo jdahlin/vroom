@@ -56,7 +56,7 @@ VPRIV void a64_label_edge_add(codegen_context *e, uint32_t l)
 
         if (!(e->known_values_valid >> k & 1) ||
             st->values[k] != e->known_values[k])
-            st->valid &= (uint16_t)~(1u << k);
+            st->valid &= static_cast<uint16_t>(~(1u << k));
     }
 }
 
@@ -88,7 +88,7 @@ VPRIV void a64_branch_condition_emit(codegen_context *e, int cond, uint32_t l)
         return;
     a64_label_edge_add(e, l);
     i = a64_record_emit(e, A64_OP_BC);
-    i->condition = (uint8_t)cond;
+    i->condition = static_cast<uint8_t>(cond);
     i->label = l;
     e->label_reference_counts[l]++;
 }
@@ -102,7 +102,7 @@ VPRIV void a64_branch_compare_zero_emit(codegen_context *e, bool nz, int x,
         return;
     a64_label_edge_add(e, l);
     i = a64_record_emit(e, nz ? A64_OP_CBNZ : A64_OP_CBZ);
-    i->size = (uint8_t)x, i->rd = (uint8_t)r;
+    i->size = static_cast<uint8_t>(x), i->rd = static_cast<uint8_t>(r);
     i->label = l;
     e->label_reference_counts[l]++;
 }
@@ -117,7 +117,8 @@ VPRIV void a64_branch_test_bit_emit(codegen_context *e, bool nz, int r, int bit,
         return;
     a64_label_edge_add(e, l);
     i = a64_record_emit(e, nz ? A64_OP_TBNZ : A64_OP_TBZ);
-    i->size = bit >= 32, i->rd = (uint8_t)r, i->shift = (uint8_t)bit;
+    i->size = bit >= 32, i->rd = static_cast<uint8_t>(r),
+    i->shift = static_cast<uint8_t>(bit);
     i->label = l;
     e->label_reference_counts[l]++;
 }

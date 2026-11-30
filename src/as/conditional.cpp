@@ -24,8 +24,8 @@ static int as_condition_push(as_context *a, int met)
     int parent = as_condition_is_ignored(a);
     as_condition *c = &a->conditions[a->condition_count++];
     c->kind = 1;
-    c->is_met = (uint8_t)(!parent && met);
-    c->is_ignored = (uint8_t)(parent || !met);
+    c->is_met = static_cast<uint8_t>(!parent && met);
+    c->is_ignored = static_cast<uint8_t>(parent || !met);
     return 0;
 }
 
@@ -47,7 +47,7 @@ static as_text as_condition_string_parse(const char **pp, const char *e)
         const char *s = ++p;
         while (p < e && *p != '"')
             p++;
-        as_text r = {s, (uint32_t)(p - s)};
+        as_text r = {s, static_cast<uint32_t>(p - s)};
         if (p < e)
             p++;
         *pp = p;
@@ -89,7 +89,7 @@ VPRIV int as_directive_conditional(as_context *a, as_text w, const char *p,
         int parent = a->condition_count > 1 &&
                      a->conditions[a->condition_count - 2].is_ignored;
         c->kind = 3;
-        c->is_ignored = (uint8_t)(parent || c->is_met);
+        c->is_ignored = static_cast<uint8_t>(parent || c->is_met);
         return 1;
     }
     if (as_text_equals(w, ".elseif")) {

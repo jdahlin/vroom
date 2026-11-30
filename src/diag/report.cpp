@@ -177,15 +177,18 @@ void diag_summary_print(pp *p)
         n = snprintf(b, sizeof(b), "%d warning%s generated.\n",
                      p->warning_count, p->warning_count > 1 ? "s" : "");
     if (unlikely(p->options->dsink && p->options->dsink->ndup) &&
-        n < (int)sizeof(b))
-        n += snprintf(b + n, sizeof(b) - (size_t)n,
+        n < static_cast<int>(sizeof(b)))
+        n += snprintf(b + n, sizeof(b) - static_cast<size_t>(n),
                       "%u header warning%s left out: printed by another TU of "
                       "this build.\n",
                       p->options->dsink->ndup,
                       p->options->dsink->ndup > 1 ? "s" : "");
     if (n)
-        (void)!write(fd, b,
-                     (size_t)(n < (int)sizeof(b) ? n : (int)sizeof(b) - 1));
+        (void)!write(
+            fd, b,
+            static_cast<size_t>(n < static_cast<int>(sizeof(b))
+                                    ? n
+                                    : static_cast<int>(sizeof(b)) - 1));
 }
 
 /* the macro id is defined now */

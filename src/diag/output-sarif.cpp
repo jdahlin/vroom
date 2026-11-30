@@ -13,7 +13,7 @@ static void diag_sarif_uri_path_append(vbuffer *b, const char *s, size_t n)
     static const char hex[] = "0123456789ABCDEF";
 
     for (size_t i = 0; i < n; i++) {
-        unsigned char c = (unsigned char)s[i];
+        unsigned char c = static_cast<unsigned char>(s[i]);
 
         if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
             (c >= '0' && c <= '9') || strchr("-._~/", c))
@@ -57,7 +57,7 @@ static bool diag_sarif_position_find(pp *p, uint32_t loc, const char **name,
     ls = off - (col - 1);
     *ucol = 1;
     for (uint32_t i = ls; i < off; i++)
-        if (((unsigned char)e->lex_file->src[i] & 0xc0) != 0x80)
+        if ((static_cast<unsigned char>(e->lex_file->src[i]) & 0xc0) != 0x80)
             (*ucol)++;
     return true;
 }

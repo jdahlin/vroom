@@ -26,8 +26,8 @@ pp_directive_extra_token_warn(pp *p, const pp_context *c, uint32_t name,
     const lex_token *n = &c->lexed_tokens[name];
 
     diag_warning_report(p, "extra-tokens", true, nullptr, &di,
-                        "extra tokens at end of #%.*s directive", (int)n->len,
-                        c->source + n->off);
+                        "extra tokens at end of #%.*s directive",
+                        static_cast<int>(n->len), c->source + n->off);
 }
 
 static void pp_directive_extra_token_at_warn(pp *p, const pp_context *c,
@@ -181,9 +181,9 @@ VPRIV const char *pp_define_parse(const lex_token *vt, uint32_t b, uint32_t e,
     if (m->kind == PP_MACRO_FUNCTION_LIKE) {
         m->parameter_list = vt + b + 1;
         m->parameter_list_count =
-            (uint16_t)(i - b - 1 < 0xffff ? i - b - 1 : 0);
+            static_cast<uint16_t>(i - b - 1 < 0xffff ? i - b - 1 : 0);
     }
-    m->parameter_count = (uint16_t)np;
+    m->parameter_count = static_cast<uint16_t>(np);
     if (va)
         m->flags |= PP_MACRO_FLAG_VARIADIC;
     for (uint32_t j = i; j < e; j++) {
@@ -201,14 +201,14 @@ VPRIV const char *pp_define_parse(const lex_token *vt, uint32_t b, uint32_t e,
          m->body[m->body_count - 1].kind == LEX_TOKEN_HASH_HASH))
         return "'##' cannot appear at either end of a macro expansion";
     if (np) {
-        pidx = (uint8_t *)mem(mc, m->body_count + 1);
+        pidx = static_cast<uint8_t *>(mem(mc, m->body_count + 1));
         for (uint32_t j = 0; j < m->body_count; j++) {
             pidx[j] = 0;
             if (m->body[j].kind != LEX_TOKEN_IDENTIFIER)
                 continue;
             for (uint32_t k = 0; k < np; k++)
                 if (params[k] == m->body[j].id) {
-                    pidx[j] = (uint8_t)(k + 1);
+                    pidx[j] = static_cast<uint8_t>(k + 1);
                     break;
                 }
         }
@@ -230,7 +230,7 @@ VPRIV const char *pp_define_parse(const lex_token *vt, uint32_t b, uint32_t e,
 
 VPRIV void *pp_memory_permanent_allocate(void *a, size_t n)
 {
-    return varena_alloc((varena *)a, n);
+    return varena_alloc(static_cast<varena *>(a), n);
 }
 VPRIV void *pp_memory_shared_allocate(void *a, size_t n)
 {
@@ -248,15 +248,15 @@ static uint32_t pp_pragma_macro_name_read(const char *s, size_t n)
     if (s == e)
         return 0;
     s++;
-    q = (const char *)(memchr(s, '"', (size_t)(e - s)));
+    q = static_cast<const char *>(memchr(s, '"', static_cast<size_t>(e - s)));
     if (!q || q == s)
         return 0;
     {
         char b[q - s + 17];
 
-        memcpy(b, s, (size_t)(q - s));
+        memcpy(b, s, static_cast<size_t>(q - s));
         memset(b + (q - s), 0, 17);
-        return vintern_copy(b, (size_t)(q - s));
+        return vintern_copy(b, static_cast<size_t>(q - s));
     }
 }
 
@@ -267,8 +267,9 @@ static bool pp_pragma_word_match(const char **s, const char *e, const char *w)
 
     while (q < e && (*q == ' ' || *q == '\t'))
         q++;
-    if ((size_t)(e - q) < n || memcmp(q, w, n) ||
-        (q + n < e && pp_character_is_identifier((unsigned char)q[n])))
+    if (static_cast<size_t>(e - q) < n || memcmp(q, w, n) ||
+        (q + n < e &&
+         pp_character_is_identifier(static_cast<unsigned char>(q[n]))))
         return false;
     *s = q + n;
     return true;
@@ -306,9 +307,9 @@ pp_pragma_message_run(pp *p, bool err, const char *q, const char *e,
     }
     diag_next_id = err ? "err_pragma_message" : "warn_pragma_message";
     if (err)
-        diag_report_extended(p, &d, "%.*s", (int)(m - b), b);
+        diag_report_extended(p, &d, "%.*s", static_cast<int>(m - b), b);
     else if (!diag_warning_report(p, "#pragma-messages", true, nullptr, &d,
-                                  "%.*s", (int)(m - b), b))
+                                  "%.*s", static_cast<int>(m - b), b))
         diag_next_id = nullptr; /* (off: no record took it) */
     return;
 bad:
@@ -335,24 +336,25 @@ VPRIV int pp_pragma_run(pp *p, const char *s, size_t n, uint32_t loc, ptok *out,
         return 0;
     }
     if (pp_pragma_word_match(&q, e, "push_macro")) {
-        uint32_t id = pp_pragma_macro_name_read(q, (size_t)(e - q));
+        uint32_t id = pp_pragma_macro_name_read(q, static_cast<size_t>(e - q));
 
         PP_HEADER_CACHE_REGION_REJECT(p);
         if (id && p->pushed_macro_count < 4096) {
             p->pushed_macros[p->pushed_macro_count].id = id;
             p->pushed_macros[p->pushed_macro_count++].m =
-                pp_macro_read(p, id) & ~(uintptr_t)1;
+                pp_macro_read(p, id) & ~static_cast<uintptr_t>(1);
         }
         return 0;
     }
     if (pp_pragma_word_match(&q, e, "pop_macro")) {
-        uint32_t id = pp_pragma_macro_name_read(q, (size_t)(e - q));
+        uint32_t id = pp_pragma_macro_name_read(q, static_cast<size_t>(e - q));
 
         PP_HEADER_CACHE_REGION_REJECT(p);
         for (uint32_t i = p->pushed_macro_count; i-- > 0;)
             if (p->pushed_macros[i].id == id) {
-                pp_macro_define_record(p, id,
-                                       (const pp_macro *)p->pushed_macros[i].m);
+                pp_macro_define_record(
+                    p, id,
+                    reinterpret_cast<const pp_macro *>(p->pushed_macros[i].m));
                 memmove(&p->pushed_macros[i], &p->pushed_macros[i + 1],
                         (p->pushed_macro_count - i - 1) *
                             sizeof(p->pushed_macros[0]));
@@ -415,13 +417,14 @@ VPRIV int pp_pragma_run(pp *p, const char *s, size_t n, uint32_t loc, ptok *out,
                 w++;
             if ((err = pp_pragma_word_match(&r, e, "error")) ||
                 pp_pragma_word_match(&r, e, "warning"))
-                pp_pragma_message_run(p, err, r, e, sloc + (uint32_t)(w - s));
+                pp_pragma_message_run(p, err, r, e,
+                                      sloc + static_cast<uint32_t>(w - s));
         }
     }
     memset(out, 0, sizeof(*out));
     out->kind = PP_TOKEN_KIND_DIRECTIVE_LINE;
     out->s = s;
-    out->len = (uint32_t)n;
+    out->len = static_cast<uint32_t>(n);
     out->loc = loc;
     out->flags = LEX_TOKEN_FLAG_LINE_START;
     return 1;
@@ -463,21 +466,21 @@ static void pp_line_directive_run(pp *p, pp_context *c, uint32_t b, uint32_t e,
     m->offset = last->off + last->len;
     m->physical_line =
         pp_file_line_of_offset(c->lex_file, c->skeleton, m->offset) + 1;
-    m->line = (uint32_t)v.v;
+    m->line = static_cast<uint32_t>(v.v);
     m->name = nullptr;
     if (f.kind == LEX_TOKEN_STRING) {
         char tmp[f.len + 1], *w;
         size_t l;
         const char *s = pp_token_spell(&f, tmp, &l);
 
-        w = (char *)varena_alloc(&p->permanent_region, l + 1);
+        w = static_cast<char *>(varena_alloc(&p->permanent_region, l + 1));
         m->name = w;
         for (size_t i = 1; i + 1 < l; i++) {
             if (s[i] == '\\' && i + 2 < l)
                 i++;
             *w++ = s[i];
         }
-        m->name_length = (uint32_t)(w - m->name);
+        m->name_length = static_cast<uint32_t>(w - m->name);
         if (expand_line) {
             ptok x;
 
@@ -579,7 +582,7 @@ VPRIV int pp_directive_run(pp *p, pp_context *c, ptok *out)
                 (c->lex_file != &p->builtin_file ||
                  c->lexed_tokens[b + 1].off >= p->options->predef_cmdl ||
                  (pp_macro_table_get(p, c->lexed_tokens[b + 1].id) &
-                  ~(uintptr_t)1));
+                  ~static_cast<uintptr_t>(1)));
 
             pp_macro_define_record(p, c->lexed_tokens[b + 1].id, nullptr);
             if (shown)
@@ -601,13 +604,13 @@ VPRIV int pp_directive_run(pp *p, pp_context *c, ptok *out)
                 p, loc + (c->lexed_tokens[b].off - c->lexed_tokens[b - 1].off),
                 "embedding a #include directive within macro arguments is not "
                 "supported");
-            diag_report_extended(p, &n,
-                                 "expansion of macro '%.*s' requested here",
-                                 (int)vintern_ents[p->collecting_name].len,
-                                 vintern_ents[p->collecting_name].s);
+            diag_report_extended(
+                p, &n, "expansion of macro '%.*s' requested here",
+                static_cast<int>(vintern_ents[p->collecting_name].len),
+                vintern_ents[p->collecting_name].s);
             return 0;
         }
-        pp_include_run(p, c, b + 1, e, (int)d->kind, loc);
+        pp_include_run(p, c, b + 1, e, static_cast<int>(d->kind), loc);
         return 0;
     case PP_DIRECTIVE_EMBED:
         if (p->options->asm_mode)
@@ -662,10 +665,10 @@ VPRIV int pp_directive_run(pp *p, pp_context *c, ptok *out)
 
             if (lv < 0)
                 return 0;
-            r = diag_record_begin(p, lv, nloc, "%.*s",
-                                  e - b > 1 ? (int)(l->off + l->len - f->off)
-                                            : 0,
-                                  e - b > 1 ? c->source + f->off : "");
+            r = diag_record_begin(
+                p, lv, nloc, "%.*s",
+                e - b > 1 ? static_cast<int>(l->off + l->len - f->off) : 0,
+                e - b > 1 ? c->source + f->off : "");
             r->id = d->kind == PP_DIRECTIVE_ERROR ? "err_pp_hash_error"
                                                   : "pp_hash_warning";
             if (d->kind == PP_DIRECTIVE_WARNING)
@@ -703,8 +706,10 @@ pass:
         if (unlikely(p->output_text_mode)) {
             /* clang -E re-lexes the line as tokens: one space where there was
 		 * any, and one before the end of the line if a blank or comment is */
-            size_t n = 0, cap = (size_t)(l->off + l->len - f->off) + 2;
-            char *s = (char *)varena_alloc(&p->temporary_region, cap + 16);
+            size_t n = 0,
+                   cap = static_cast<size_t>(l->off + l->len - f->off) + 2;
+            char *s = static_cast<char *>(
+                varena_alloc(&p->temporary_region, cap + 16));
             const char *q = c->source + l->off + l->len;
 
             for (uint32_t i = b; i < e; i++) {
@@ -719,7 +724,7 @@ pass:
                 (*q == '/' && (q[1] == '*' || q[1] == '/')))
                 s[n++] = ' ';
             out->s = s;
-            out->len = (uint32_t)n;
+            out->len = static_cast<uint32_t>(n);
             out->id =
                 1; /* tokens, not a directive: indented like a line of them */
         }

@@ -12,17 +12,19 @@ CC_PRIVATE i128 cc_constant_truncate(cc *c, i128 v, ast_qualified_type t)
     if (k == AST_TYPE_BOOL)
         return v != 0;
     if (k == AST_TYPE_POINTER)
-        return (i128)(uint64_t)v;
+        return static_cast<i128>(static_cast<uint64_t>(v));
     bits = cc_type_integer_bits(c, t);
     if (bits >= 128)
-        return cc_type_is_signed(c, t) ? v : (i128)(u128)v;
+        return cc_type_is_signed(c, t)
+                   ? v
+                   : static_cast<i128>(static_cast<u128>(v));
     {
-        u128 m = ((u128)1 << bits) - 1;
-        u128 x = (u128)v & m;
+        u128 m = (static_cast<u128>(1) << bits) - 1;
+        u128 x = static_cast<u128>(v) & m;
 
         if (cc_type_is_signed(c, t) && (x >> (bits - 1)) & 1)
-            return (i128)(x | ~m);
-        return (i128)x;
+            return static_cast<i128>(x | ~m);
+        return static_cast<i128>(x);
     }
 }
 
@@ -80,7 +82,7 @@ static bool cc_constant_eval_address(cc *c, uint32_t n, cc_value *v)
 
         if (f->bitfield || !cc_constant_eval_address(c, x->a, v))
             return false;
-        v->i += (i128)(f->off / 8);
+        v->i += static_cast<i128>(f->off / 8);
         v->ice = false;
         return true;
     }
@@ -92,7 +94,8 @@ static bool cc_constant_eval_address(cc *c, uint32_t n, cc_value *v)
             return false;
         if (v->kind != CC_VALUE_ADDRESS && v->kind != CC_VALUE_INTEGER)
             return false;
-        v->i += b.i * (i128)cc_pointer_element_size(c, AST_NODE(x->a)->ty);
+        v->i += b.i * static_cast<i128>(
+                          cc_pointer_element_size(c, AST_NODE(x->a)->ty));
         v->ice = false;
         return true;
     }
@@ -145,7 +148,7 @@ CC_PRIVATE int cc_count_leading_zeros_128(u128 x, unsigned bits)
 {
     int n = 0;
 
-    for (int b = (int)bits - 1; b >= 0 && !((x >> b) & 1); b--)
+    for (int b = static_cast<int>(bits) - 1; b >= 0 && !((x >> b) & 1); b--)
         n++;
     return n;
 }
@@ -301,7 +304,9 @@ static bool cc_constexpr_subobject(cc *c, uint32_t n, cc_constexpr_object *out,
         if (!cc_constexpr_subobject(c, x->a, &obj, ice, static_fold) ||
             !cc_constexpr_object_unwrap(c, &obj, ice) ||
             !cc_constant_eval(c, x->b, &v) || v.kind != CC_VALUE_INTEGER ||
-            v.i < 0 || (u128)v.i >= (u128)cc_type_array_length(c, obj.ty))
+            v.i < 0 ||
+            static_cast<u128>(v.i) >=
+                static_cast<u128>(cc_type_array_length(c, obj.ty)))
             return false;
         uint32_t init = obj.init;
         if (!init || AST_NODE(init)->op == AST_NODE_ZERO)
@@ -310,10 +315,11 @@ static bool cc_constexpr_subobject(cc *c, uint32_t n, cc_constexpr_object *out,
             const cstr *str = &c->strs[AST_NODE(init)->a];
             i128 value = 0;
 
-            if ((u128)v.i >= str->n)
+            if (static_cast<u128>(v.i) >= str->n)
                 return false;
             for (unsigned k = 0; k < str->esz; k++)
-                value |= (i128)(unsigned char)str->s[(size_t)v.i * str->esz + k]
+                value |= static_cast<i128>(static_cast<unsigned char>(
+                             str->s[static_cast<size_t>(v.i) * str->esz + k]))
                          << (8 * k);
             out->integer = cc_constant_truncate(c, value, x->ty);
             return true;
@@ -324,7 +330,8 @@ static bool cc_constexpr_subobject(cc *c, uint32_t n, cc_constexpr_object *out,
         const uint32_t *a = &c->lists[AST_NODE(init)->b];
 
         for (uint32_t i = 0; i < AST_NODE(init)->c; i++)
-            if ((u128)v.i >= a[3 * i] && (u128)v.i <= a[3 * i + 1]) {
+            if (static_cast<u128>(v.i) >= a[3 * i] &&
+                static_cast<u128>(v.i) <= a[3 * i + 1]) {
                 out->init = a[3 * i + 2];
                 return true;
             }
@@ -585,26 +592,28 @@ CC_PRIVATE void cc_constexpr_conversion_check(cc *c, uint32_t n,
 
         exact = (vsoftfloat_is_nan(aq) && vsoftfloat_is_nan(bq)) ||
                 vsoftfloat_compare(aq, bq) == 0;
-        if (vsoftfloat_is_nan(aq) && !(aq & ((u128)1 << 111)) &&
+        if (vsoftfloat_is_nan(aq) && !(aq & (static_cast<u128>(1) << 111)) &&
             AST_TYPE_KIND(c, from) != AST_TYPE_KIND(c, to))
             exact = false;
         if (a.kind == CC_VALUE_INTEGER) {
             u128 magnitude = cc_type_is_signed(c, from) && a.i < 0
-                                 ? (u128)0 - (u128)a.i
-                                 : (u128)a.i;
+                                 ? static_cast<u128>(0) - static_cast<u128>(a.i)
+                                 : static_cast<u128>(a.i);
             unsigned bits =
-                128u - (unsigned)cc_count_leading_zeros_128(magnitude, 128);
+                128u - static_cast<unsigned>(
+                           cc_count_leading_zeros_128(magnitude, 128));
             unsigned precision =
                 AST_TYPE_KIND(c, to) == AST_TYPE_FLOAT16    ? 11
                 : AST_TYPE_KIND(c, to) == AST_TYPE_BFLOAT16 ? 8
                 : AST_TYPE_KIND(c, to) == AST_TYPE_FLOAT    ? 24
                 : AST_TYPE_KIND(c, to) == AST_TYPE_DOUBLE
                     ? 53
-                    : (unsigned)cc_float_precision_bits(c, to) + 1;
+                    : static_cast<unsigned>(cc_float_precision_bits(c, to)) + 1;
 
             /* Converting back can saturate at an integer endpoint and conceal rounding. */
             if (bits > precision &&
-                (magnitude & (((u128)1 << (bits - precision)) - 1)))
+                (magnitude &
+                 ((static_cast<u128>(1) << (bits - precision)) - 1)))
                 exact = false;
         }
     }
@@ -635,7 +644,7 @@ static bool cc_string_literal_bytes(cc *c, uint32_t n, const unsigned char **s,
         n = AST_NODE(n)->a;
     if (AST_NODE(n)->op != AST_NODE_STRING || c->strs[AST_NODE(n)->a].esz != 1)
         return false;
-    *s = (const unsigned char *)c->strs[AST_NODE(n)->a].s;
+    *s = reinterpret_cast<const unsigned char *>(c->strs[AST_NODE(n)->a].s);
     *count = c->strs[AST_NODE(n)->a].n;
     return true;
 }
@@ -667,18 +676,19 @@ static bool cc_library_call_fold(cc *c, const node *x, cc_value *v)
         return false;
     if (c->syms[AST_NODE(f)->a].kind == AST_SYMBOL_BUILTIN) {
         nm = cc_builtin_table_get()[c->syms[AST_NODE(f)->a].val].name;
-        l = (int)strlen(nm);
+        l = static_cast<int>(strlen(nm));
     } else {
         nm = cc_identifier_name(c->syms[AST_NODE(f)->a].name, &l);
     }
     if (l < 2 || l > 40)
         return false;
     if (l > 10 && !memcmp(nm, "__builtin_", 10)) {
-        row = vfold_find(nm, (size_t)l); /* the builtin's own symbol */
+        row = vfold_find(nm,
+                         static_cast<size_t>(l)); /* the builtin's own symbol */
     } else {
         memcpy(spelling, "__builtin_", 10);
-        memcpy(spelling + 10, nm, (size_t)l);
-        row = vfold_find(spelling, (size_t)l + 10);
+        memcpy(spelling + 10, nm, static_cast<size_t>(l));
+        row = vfold_find(spelling, static_cast<size_t>(l) + 10);
     }
     if (!vfold_in_language(row, 0))
         return false;
@@ -696,7 +706,7 @@ static bool cc_library_call_fold(cc *c, const node *x, cc_value *v)
             return false;
         v->kind = CC_VALUE_INTEGER;
         v->ice = false;
-        v->i = (i128)strlen(c->strs[AST_NODE(s)->a].s);
+        v->i = static_cast<i128>(strlen(c->strs[AST_NODE(s)->a].s));
         return true;
     }
     case vfold_strcmp:
@@ -704,7 +714,7 @@ static bool cc_library_call_fold(cc *c, const node *x, cc_value *v)
     case vfold_memcmp: {
         const unsigned char *p, *q;
         uint32_t np, nq;
-        u128 limit = ~(u128)0;
+        u128 limit = ~static_cast<u128>(0);
         bool ice = true;
 
         if (x->c != 2 + (row->op != vfold_strcmp) ||
@@ -714,7 +724,7 @@ static bool cc_library_call_fold(cc *c, const node *x, cc_value *v)
         if (row->op != vfold_strcmp) {
             if (!cc_constant_eval(c, arg[2], &a) || a.kind != CC_VALUE_INTEGER)
                 return false;
-            limit = (u128)a.i;
+            limit = static_cast<u128>(a.i);
             ice = a.ice;
         }
         v->kind = CC_VALUE_INTEGER;
@@ -739,13 +749,15 @@ static bool cc_library_call_fold(cc *c, const node *x, cc_value *v)
 
         if (x->c != 1 || !cc_constant_eval(c, arg[0], &a) ||
             a.kind != CC_VALUE_INTEGER ||
-            !vfold_integer(vfold_absolute, (u128)a.i,
-                           (unsigned)cc_type_size(c, AST_NODE(arg[0])->ty) * 8,
-                           &magnitude))
+            !vfold_integer(
+                vfold_absolute, static_cast<u128>(a.i),
+                static_cast<unsigned>(cc_type_size(c, AST_NODE(arg[0])->ty)) *
+                    8,
+                &magnitude))
             return false;
         v->kind = CC_VALUE_INTEGER;
         v->ice = a.ice;
-        v->i = cc_constant_truncate(c, (i128)magnitude, x->ty);
+        v->i = cc_constant_truncate(c, static_cast<i128>(magnitude), x->ty);
         return true;
     }
     default:
@@ -889,8 +901,9 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
                            cc_float_precision_bits(c, to)));
                 return true;
             }
-            v->f = cc_type_is_signed(c, AST_NODE(x->a)->ty) ? (double)a.i
-                                                            : (double)(u128)a.i;
+            v->f = cc_type_is_signed(c, AST_NODE(x->a)->ty)
+                       ? static_cast<double>(a.i)
+                       : static_cast<double>(static_cast<u128>(a.i));
             if (AST_TYPE_KIND(c, to) == AST_TYPE_BFLOAT16)
                 v->f = bf_to_d(vsoftfloat_to_bfloat16(vsoftfloat_of_integer(
                     a.i, cc_type_is_signed(c, AST_NODE(x->a)->ty))));
@@ -899,19 +912,21 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
                     a.i, cc_type_is_signed(c, AST_NODE(x->a)->ty))));
             else if (AST_TYPE_KIND(c, to) == AST_TYPE_FLOAT)
                 v->f = cc_type_is_signed(c, AST_NODE(x->a)->ty)
-                           ? (double)(float)a.i
-                           : (double)(float)(u128)a.i; /* one rounding */
+                           ? static_cast<double>(static_cast<float>(a.i))
+                           : static_cast<double>(static_cast<float>(
+                                 static_cast<u128>(a.i))); /* one rounding */
             return true;
         case AST_CAST_FLOAT_TO_INTEGER:
             if (a.kind != CC_VALUE_FLOAT)
                 return false;
             v->kind = CC_VALUE_INTEGER;
-            v->i = cc_constant_truncate(c,
-                                        vsoftfloat_to_integer_saturating(
-                                            cc_constant_float128_get(&a, true),
-                                            (int)cc_type_integer_bits(c, to),
-                                            cc_type_is_signed(c, to)),
-                                        to);
+            v->i = cc_constant_truncate(
+                c,
+                vsoftfloat_to_integer_saturating(
+                    cc_constant_float128_get(&a, true),
+                    static_cast<int>(cc_type_integer_bits(c, to)),
+                    cc_type_is_signed(c, to)),
+                to);
             v->ld = false;
             v->ice = cc_constant_is_float_literal(c, x->a);
             return true;
@@ -919,7 +934,7 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
             if (a.kind != CC_VALUE_FLOAT)
                 return false;
             if (a.ld && vsoftfloat_is_nan(a.q))
-                a.q |= (u128)1 << 111;
+                a.q |= static_cast<u128>(1) << 111;
             v->ice = false;
             if (cc_type_is_float128(c, to))
                 cc_constant_float128_set(
@@ -938,7 +953,7 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
                 v->f = vsoftfloat_to_float(a.q),
                 v->ld = false; /* one rounding */
             else if (AST_TYPE_KIND(c, to) == AST_TYPE_FLOAT)
-                v->f = (float)a.f;
+                v->f = static_cast<float>(a.f);
             else
                 v->ld = false; /* f already holds the nearest double */
             return true;
@@ -951,7 +966,7 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
             return true;
         case AST_CAST_INTEGER_TO_POINTER:
             if (a.kind == CC_VALUE_INTEGER)
-                v->i = (i128)(uint64_t)a.i;
+                v->i = static_cast<i128>(static_cast<uint64_t>(a.i));
             /* (void *)ICE stays an ICE for null pointer constant purposes */
             return true;
         case AST_CAST_POINTER_TO_POINTER:
@@ -982,7 +997,11 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
         }
         switch (x->aux) {
         case LEX_TOKEN_MINUS:
-            v->i = cc_constant_truncate(c, (i128)((u128)0 - (u128)a.i), x->ty);
+            v->i =
+                cc_constant_truncate(c,
+                                     static_cast<i128>(static_cast<u128>(0) -
+                                                       static_cast<u128>(a.i)),
+                                     x->ty);
             break;
         case LEX_TOKEN_TILDE:
             v->i = cc_constant_truncate(c, ~a.i, x->ty);
@@ -1027,7 +1046,8 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
                     return false;
                 *v = *pv;
                 v->ice = false;
-                v->i += (op == LEX_TOKEN_MINUS ? -iv->i : iv->i) * (i128)es;
+                v->i += (op == LEX_TOKEN_MINUS ? -iv->i : iv->i) *
+                        static_cast<i128>(es);
                 return true;
             }
             if (op == LEX_TOKEN_MINUS && cc_type_is_pointer(c, lt) &&
@@ -1046,7 +1066,8 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
                 if (a.kind != b.kind || a.sym != b.sym || a.str != b.str ||
                     a.label != b.label)
                     return false;
-                v->i = (a.i - b.i) / (i128)cc_pointer_element_size(c, lt);
+                v->i = (a.i - b.i) /
+                       static_cast<i128>(cc_pointer_element_size(c, lt));
                 return true;
             }
             /* an address cast to a 64-bit integer, plus or minus an integer: a relocation */
@@ -1094,16 +1115,16 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
                 v->i = a.i != b.i;
                 return true;
             case LEX_TOKEN_LESS:
-                v->i = (u128)a.i < (u128)b.i;
+                v->i = static_cast<u128>(a.i) < static_cast<u128>(b.i);
                 return true;
             case LEX_TOKEN_LESS_EQUAL:
-                v->i = (u128)a.i <= (u128)b.i;
+                v->i = static_cast<u128>(a.i) <= static_cast<u128>(b.i);
                 return true;
             case LEX_TOKEN_GREATER:
-                v->i = (u128)a.i > (u128)b.i;
+                v->i = static_cast<u128>(a.i) > static_cast<u128>(b.i);
                 return true;
             case LEX_TOKEN_GREATER_EQUAL:
-                v->i = (u128)a.i >= (u128)b.i;
+                v->i = static_cast<u128>(a.i) >= static_cast<u128>(b.i);
                 return true;
             case LEX_TOKEN_AMPERSAND:
             case LEX_TOKEN_PIPE:
@@ -1180,8 +1201,10 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
             return true;
         }
         if (a.kind == CC_VALUE_FLOAT || b.kind == CC_VALUE_FLOAT) {
-            double l = a.kind == CC_VALUE_FLOAT ? a.f : (double)a.i,
-                   r = b.kind == CC_VALUE_FLOAT ? b.f : (double)b.i;
+            double l = a.kind == CC_VALUE_FLOAT ? a.f
+                                                : static_cast<double>(a.i),
+                   r = b.kind == CC_VALUE_FLOAT ? b.f
+                                                : static_cast<double>(b.i);
 
             v->ice = false;
             switch (op) {
@@ -1227,7 +1250,7 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
                 v->f = h_to_d(vsoftfloat_to_half(vsoftfloat_of_double(v->f)));
             if (v->kind == CC_VALUE_FLOAT &&
                 AST_TYPE_KIND(c, x->ty) == AST_TYPE_FLOAT)
-                v->f = (float)v->f;
+                v->f = static_cast<float>(v->f);
             return true;
         }
         {
@@ -1241,13 +1264,17 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
             ok = true;
             switch (op) {
             case LEX_TOKEN_PLUS:
-                v->i = (i128)((u128)l + (u128)r);
+                v->i = static_cast<i128>(static_cast<u128>(l) +
+                                         static_cast<u128>(r));
                 break;
             case LEX_TOKEN_MINUS:
-                v->i = (i128)((u128)l - (u128)r);
+                v->i = static_cast<i128>(static_cast<u128>(l) -
+                                         static_cast<u128>(r));
                 break;
             case LEX_TOKEN_STAR:
-                v->i = sg ? l * r : (i128)((u128)l * (u128)r);
+                v->i = sg ? l * r
+                          : static_cast<i128>(static_cast<u128>(l) *
+                                              static_cast<u128>(r));
                 break;
             case LEX_TOKEN_SLASH:
             case LEX_TOKEN_PERCENT:
@@ -1256,15 +1283,16 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
                 if (sg)
                     v->i = op == LEX_TOKEN_SLASH ? l / r : l % r;
                 else
-                    v->i = (i128)(op == LEX_TOKEN_SLASH
-                                      ? (u128)cc_constant_truncate(
-                                            c, l, cc_type_unsigned(c, ot)) /
-                                            (u128)cc_constant_truncate(
-                                                c, r, cc_type_unsigned(c, ot))
-                                      : (u128)cc_constant_truncate(
-                                            c, l, cc_type_unsigned(c, ot)) %
-                                            (u128)cc_constant_truncate(
-                                                c, r, cc_type_unsigned(c, ot)));
+                    v->i = static_cast<i128>(
+                        op == LEX_TOKEN_SLASH
+                            ? static_cast<u128>(cc_constant_truncate(
+                                  c, l, cc_type_unsigned(c, ot))) /
+                                  static_cast<u128>(cc_constant_truncate(
+                                      c, r, cc_type_unsigned(c, ot)))
+                            : static_cast<u128>(cc_constant_truncate(
+                                  c, l, cc_type_unsigned(c, ot))) %
+                                  static_cast<u128>(cc_constant_truncate(
+                                      c, r, cc_type_unsigned(c, ot))));
                 break;
             case LEX_TOKEN_LESS_LESS:
             case LEX_TOKEN_GREATER_GREATER: {
@@ -1277,16 +1305,17 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
                     left = !left;
                     r = -r;
                 }
-                if ((u128)r >= w)
-                    r = (i128)(w - 1);
+                if (static_cast<u128>(r) >= w)
+                    r = static_cast<i128>(w - 1);
                 if (left)
-                    v->i = (i128)((u128)l << r);
+                    v->i = static_cast<i128>(static_cast<u128>(l) << r);
                 else
                     v->i = cc_type_is_signed(c, x->ty)
                                ? l >> r
-                               : (i128)((u128)cc_constant_truncate(
-                                            c, l, cc_type_unsigned(c, x->ty)) >>
-                                        r);
+                               : static_cast<i128>(
+                                     static_cast<u128>(cc_constant_truncate(
+                                         c, l, cc_type_unsigned(c, x->ty))) >>
+                                     r);
                 break;
             }
             case LEX_TOKEN_AMPERSAND:
@@ -1300,31 +1329,31 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
                 break;
             case LEX_TOKEN_LESS:
                 v->i = sg ? l < r
-                          : (u128)cc_constant_truncate(
-                                c, l, cc_type_unsigned(c, ot)) <
-                                (u128)cc_constant_truncate(
-                                    c, r, cc_type_unsigned(c, ot));
+                          : static_cast<u128>(cc_constant_truncate(
+                                c, l, cc_type_unsigned(c, ot))) <
+                                static_cast<u128>(cc_constant_truncate(
+                                    c, r, cc_type_unsigned(c, ot)));
                 break;
             case LEX_TOKEN_LESS_EQUAL:
                 v->i = sg ? l <= r
-                          : (u128)cc_constant_truncate(
-                                c, l, cc_type_unsigned(c, ot)) <=
-                                (u128)cc_constant_truncate(
-                                    c, r, cc_type_unsigned(c, ot));
+                          : static_cast<u128>(cc_constant_truncate(
+                                c, l, cc_type_unsigned(c, ot))) <=
+                                static_cast<u128>(cc_constant_truncate(
+                                    c, r, cc_type_unsigned(c, ot)));
                 break;
             case LEX_TOKEN_GREATER:
                 v->i = sg ? l > r
-                          : (u128)cc_constant_truncate(
-                                c, l, cc_type_unsigned(c, ot)) >
-                                (u128)cc_constant_truncate(
-                                    c, r, cc_type_unsigned(c, ot));
+                          : static_cast<u128>(cc_constant_truncate(
+                                c, l, cc_type_unsigned(c, ot))) >
+                                static_cast<u128>(cc_constant_truncate(
+                                    c, r, cc_type_unsigned(c, ot)));
                 break;
             case LEX_TOKEN_GREATER_EQUAL:
                 v->i = sg ? l >= r
-                          : (u128)cc_constant_truncate(
-                                c, l, cc_type_unsigned(c, ot)) >=
-                                (u128)cc_constant_truncate(
-                                    c, r, cc_type_unsigned(c, ot));
+                          : static_cast<u128>(cc_constant_truncate(
+                                c, l, cc_type_unsigned(c, ot))) >=
+                                static_cast<u128>(cc_constant_truncate(
+                                    c, r, cc_type_unsigned(c, ot)));
                 break;
             case LEX_TOKEN_EQUAL_EQUAL:
                 v->i = cc_constant_truncate(c, l, ot) ==
@@ -1430,14 +1459,18 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
             a.sublabel)
             return false;
         st = &c->strs[a.str - 1];
-        if (sz != st->esz || a.i < 0 || a.i % (i128)sz ||
-            a.i / (i128)sz >= st->n)
+        if (sz != st->esz || a.i < 0 || a.i % static_cast<i128>(sz) ||
+            a.i / static_cast<i128>(sz) >= st->n)
             return false;
         e = 0;
         for (size_t k = 0; k < sz; k++) /* little endian */
-            e |= (int64_t)(uint8_t)st->s[(size_t)a.i + k] << (8 * k);
+            e |= static_cast<int64_t>(
+                     static_cast<uint8_t>(st->s[static_cast<size_t>(a.i) + k]))
+                 << (8 * k);
         if (cc_type_is_signed(c, x->ty) && sz < 8)
-            e = (int64_t)((uint64_t)e << (64 - 8 * sz)) >> (64 - 8 * sz);
+            e = static_cast<int64_t>(static_cast<uint64_t>(e)
+                                     << (64 - 8 * sz)) >>
+                (64 - 8 * sz);
         v->kind = CC_VALUE_INTEGER;
         v->i = e;
         v->ice = false;

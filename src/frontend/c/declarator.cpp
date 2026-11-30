@@ -158,7 +158,7 @@ static bool cc_declarator_parameter_list_parse(cc *c,
                         c, t,
                         fa == (CC_WIN64(c) ? CC_FNABI_MS : CC_FNABI_SYSV)
                             ? CC_FNABI_DEFAULT
-                            : (int)fa);
+                            : static_cast<int>(fa));
 
                     if (ft)
                         t = ft;
@@ -241,7 +241,7 @@ static bool cc_declarator_parameter_list_parse(cc *c,
 
     cc_token_expect_match(c, LEX_TOKEN_RIGHT_PAREN, open);
     op->kind = 2;
-    op->fl = (uint16_t)fl;
+    op->fl = static_cast<uint16_t>(fl);
     op->a = cc_id_list_freeze(c, &ptys);
     op->b = ptys.n;
     op->np = psyms.n;
@@ -277,7 +277,7 @@ static void cc_declarator_array_suffix_parse(cc *c, cc_declarator_operation *op,
             break;
         }
     }
-    op->q = (uint8_t)q;
+    op->q = static_cast<uint8_t>(q);
     op->np =
         tok(c)
             ->loc; /* where the size is written (an array of VLAs: its size node) */
@@ -333,8 +333,8 @@ static void cc_declarator_array_suffix_parse(cc *c, cc_declarator_operation *op,
             CC_REPORT_EXTENSION(c, "zero-length-array", cc_warning_group_gnu,
                                 cc_node_range(c, n).b,
                                 "zero size arrays are an extension");
-        op->a = (uint32_t)(uint64_t)v;
-        op->b = (uint32_t)((uint64_t)v >> 32);
+        op->a = static_cast<uint32_t>(static_cast<uint64_t>(v));
+        op->b = static_cast<uint32_t>(static_cast<uint64_t>(v) >> 32);
     }
 }
 
@@ -375,7 +375,8 @@ cc_declarator_operations_grow(cc *c, cc_declarator_operation *old,
         cc_report_fatal(c, tok(c)->loc, "declarator too complex");
     while (nc < need)
         nc *= 2;
-    p = (cc_declarator_operation *)(cc_heap_allocate(c, nc * sizeof(*p)));
+    p = static_cast<cc_declarator_operation *>(
+        cc_heap_allocate(c, nc * sizeof(*p)));
     memcpy(p, old, used * sizeof(*p));
     *cap = nc;
     return p;
@@ -430,9 +431,9 @@ CC_PRIVATE void cc_declarator_parse(cc *c, cc_declarator *d, bool abstract_ok,
                     break;
                 next(c);
             }
-            if ((uint32_t)np == pcap)
-                ptrs = cc_declarator_operations_grow(c, ptrs, (uint32_t)np,
-                                                     &pcap, pcap + 1);
+            if (static_cast<uint32_t>(np) == pcap)
+                ptrs = cc_declarator_operations_grow(
+                    c, ptrs, static_cast<uint32_t>(np), &pcap, pcap + 1);
             ptrs[np++] =
                 VCC_LITERAL(cc_declarator_operation, .kind = 0, .q = (uint8_t)q,
                             .fl = (uint16_t)(blk ? AST_TYPE_FLAG_BLOCK : 0));
@@ -502,18 +503,18 @@ CC_PRIVATE void cc_declarator_parse(cc *c, cc_declarator *d, bool abstract_ok,
     cc_attribute_list_parse(c, &d->at);
     for (;;) {
         if (cc_token_accept(c, LEX_TOKEN_LEFT_SQUARE)) {
-            if ((uint32_t)ns == scap)
-                sufs = cc_declarator_operations_grow(c, sufs, (uint32_t)ns,
-                                                     &scap, scap + 1);
+            if (static_cast<uint32_t>(ns) == scap)
+                sufs = cc_declarator_operations_grow(
+                    c, sufs, static_cast<uint32_t>(ns), &scap, scap + 1);
             cc_declarator_array_suffix_parse(c, &sufs[ns++], d->name);
         } else if (cc_token_is(c, LEX_TOKEN_LEFT_PAREN)) {
             uint32_t plb;
 
             next(c);
             plb = tok(c)->loc;
-            if ((uint32_t)ns == scap)
-                sufs = cc_declarator_operations_grow(c, sufs, (uint32_t)ns,
-                                                     &scap, scap + 1);
+            if (static_cast<uint32_t>(ns) == scap)
+                sufs = cc_declarator_operations_grow(
+                    c, sufs, static_cast<uint32_t>(ns), &scap, scap + 1);
             if (unlikely(
                     !cc_declarator_parameter_list_parse(c, &sufs[ns], nullptr)))
                 d->invalid = true;
@@ -535,7 +536,8 @@ CC_PRIVATE void cc_declarator_parse(cc *c, cc_declarator *d, bool abstract_ok,
     /* assemble: pointers, suffixes reversed, inner ops */
     {
         uint32_t at = c->ndops;
-        uint32_t n = (uint32_t)np + (uint32_t)ns + inops;
+        uint32_t n =
+            static_cast<uint32_t>(np) + static_cast<uint32_t>(ns) + inops;
 
         if (at + n > c->capdops)
             c->dops = cc_declarator_operations_grow(c, c->dops, c->ndops,
@@ -543,17 +545,20 @@ CC_PRIVATE void cc_declarator_parse(cc *c, cc_declarator *d, bool abstract_ok,
         /* the inner ops sit at [ifirst, ifirst + inops) which is below at */
         if (inner) {
             at = ifirst;
-            memmove(&c->dops[at + (uint32_t)np + (uint32_t)ns],
+            memmove(&c->dops[at + static_cast<uint32_t>(np) +
+                             static_cast<uint32_t>(ns)],
                     &c->dops[ifirst], inops * sizeof(cc_declarator_operation));
             for (int i = 0; i < np; i++)
-                c->dops[at + (uint32_t)i] = ptrs[i];
+                c->dops[at + static_cast<uint32_t>(i)] = ptrs[i];
             for (int i = 0; i < ns; i++)
-                c->dops[at + (uint32_t)np + (uint32_t)i] = sufs[ns - 1 - i];
+                c->dops[at + static_cast<uint32_t>(np) +
+                        static_cast<uint32_t>(i)] = sufs[ns - 1 - i];
         } else {
             for (int i = 0; i < np; i++)
-                c->dops[at + (uint32_t)i] = ptrs[i];
+                c->dops[at + static_cast<uint32_t>(i)] = ptrs[i];
             for (int i = 0; i < ns; i++)
-                c->dops[at + (uint32_t)np + (uint32_t)i] = sufs[ns - 1 - i];
+                c->dops[at + static_cast<uint32_t>(np) +
+                        static_cast<uint32_t>(i)] = sufs[ns - 1 - i];
         }
         *first = at;
         *nops = n;
@@ -608,10 +613,14 @@ CC_PRIVATE ast_qualified_type cc_declarator_apply(cc *c, ast_qualified_type t,
                 t = cc_type_vla(
                     c, t,
                     cc_node_integer_new(
-                        c, (i128)((uint64_t)o->a | (uint64_t)o->b << 32),
+                        c,
+                        static_cast<i128>(static_cast<uint64_t>(o->a) |
+                                          static_cast<uint64_t>(o->b) << 32),
                         c->t_size, o->np));
             else
-                t = cc_type_array(c, t, (uint64_t)o->a | (uint64_t)o->b << 32,
+                t = cc_type_array(c, t,
+                                  static_cast<uint64_t>(o->a) |
+                                      static_cast<uint64_t>(o->b) << 32,
                                   o->fl);
             break;
         case 2:

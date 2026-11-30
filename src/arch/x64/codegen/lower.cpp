@@ -16,11 +16,11 @@ VPRIV x64_lowering_context *x64_context_get(codegen_context *e)
     x64_lowering_context *X = e->x64_context;
 
     if (!X) {
-        X = (x64_lowering_context *)calloc(1, sizeof *X);
-        X->records = (record *)(codegen_memory_reserve(X64_RECORD_BUFFER *
-                                                       sizeof(record)));
-        X->two_address_records = (record *)(codegen_memory_reserve(
-            X64_RECORD_BUFFER * sizeof(record)));
+        X = static_cast<x64_lowering_context *>(calloc(1, sizeof *X));
+        X->records = static_cast<record *>(
+            codegen_memory_reserve(X64_RECORD_BUFFER * sizeof(record)));
+        X->two_address_records = static_cast<record *>(
+            codegen_memory_reserve(X64_RECORD_BUFFER * sizeof(record)));
         X->record_capacity = X64_RECORD_MAX;
         e->x64_context = X;
     }
@@ -50,7 +50,7 @@ VPRIV record *x64_record_emit(codegen_context *e, int op)
         static _Thread_local record sink;
 
         memset(&sink, 0, sizeof sink);
-        sink.opcode = (uint8_t)op;
+        sink.opcode = static_cast<uint8_t>(op);
         sink.registers[0] = sink.registers[1] = sink.registers[2] =
             sink.registers[3] = X64_REGISTER_NONE;
         return &sink;
@@ -59,7 +59,7 @@ VPRIV record *x64_record_emit(codegen_context *e, int op)
         codegen_fatal_report(e, e->current_location, "function too large");
     r = &X->records[X->record_count++];
     memset(r, 0, sizeof *r);
-    r->opcode = (uint8_t)op;
+    r->opcode = static_cast<uint8_t>(op);
     r->registers[0] = r->registers[1] = r->registers[2] = r->registers[3] =
         X64_REGISTER_NONE;
     return r;
@@ -70,8 +70,10 @@ VPRIV record *x64_record_emit_three_registers(codegen_context *e, int op,
 {
     record *i = x64_record_emit(e, op);
 
-    i->size = (uint8_t)sz, i->registers[0] = (uint8_t)r0,
-    i->registers[1] = (uint8_t)r1, i->registers[2] = (uint8_t)r2;
+    i->size = static_cast<uint8_t>(sz),
+    i->registers[0] = static_cast<uint8_t>(r0),
+    i->registers[1] = static_cast<uint8_t>(r1),
+    i->registers[2] = static_cast<uint8_t>(r2);
     return i;
 }
 
@@ -131,7 +133,7 @@ VPRIV void x64_record_emit_memory(codegen_context *e, int op, int sz, int r,
         x64_record_emit_three_registers(e, X64_OP_ADD, 8, address, address,
                                         offset);
         codegen_lvalue at = {.kind = CODEGEN_LVALUE_REGISTER,
-                             .register_number = (uint8_t)address};
+                             .register_number = static_cast<uint8_t>(address)};
         x64_record_emit_memory(e, op, sz, r, &at, sgn);
         e->x64_context->temporaries_in_use = live;
         return;
@@ -147,15 +149,15 @@ VPRIV void x64_record_emit_memory(codegen_context *e, int op, int sz, int r,
             "internal error: a store through the GOT from r11");
     i = x64_record_emit(e, op);
 
-    i->size = (uint8_t)sz;
+    i->size = static_cast<uint8_t>(sz);
     i->condition = sgn;
-    i->offset = (int32_t)l->offset;
-    i->registers[1] = (uint8_t)base;
+    i->offset = static_cast<int32_t>(l->offset);
+    i->registers[1] = static_cast<uint8_t>(base);
     i->reference = ref;
     if (op == X64_OP_ST)
-        i->registers[2] = (uint8_t)r;
+        i->registers[2] = static_cast<uint8_t>(r);
     else
-        i->registers[0] = (uint8_t)r;
+        i->registers[0] = static_cast<uint8_t>(r);
 }
 
 /* ---------------- registers ---------------- */
@@ -252,11 +254,11 @@ VPRIV int x64_toreg(codegen_context *e, codegen_value *v)
         record *i = x64_record_emit_three_registers(
             e, X64_OP_MOVI, 8, r, X64_REGISTER_NONE, X64_REGISTER_NONE);
 
-        i->immediate = (int64_t)v->integer;
+        i->immediate = static_cast<int64_t>(v->integer);
     } else {
         codegen_lvalue l = {.kind = CODEGEN_LVALUE_SYMBOL,
                             .reference = v->reference,
-                            .offset = (int64_t)v->integer};
+                            .offset = static_cast<int64_t>(v->integer)};
 
         x64_record_emit_memory(e, X64_OP_LEA, 8, r, &l, false);
     }
@@ -368,15 +370,15 @@ VPRIV void x64_copy(codegen_context *e, int rdst, int rsrc, uint64_t n)
         for (uint64_t o = 0; o < n;) {
             int k = n - o >= 8 ? 8 : n - o >= 4 ? 4 : n - o >= 2 ? 2 : 1;
             codegen_lvalue s = {.kind = CODEGEN_LVALUE_REGISTER,
-                                .register_number = (uint8_t)rsrc,
-                                .offset = (int64_t)o},
+                                .register_number = static_cast<uint8_t>(rsrc),
+                                .offset = static_cast<int64_t>(o)},
                            d = {.kind = CODEGEN_LVALUE_REGISTER,
-                                .register_number = (uint8_t)rdst,
-                                .offset = (int64_t)o};
+                                .register_number = static_cast<uint8_t>(rdst),
+                                .offset = static_cast<int64_t>(o)};
 
             x64_record_emit_memory(e, X64_OP_LD, k, R11, &s, false);
             x64_record_emit_memory(e, X64_OP_ST, k, R11, &d, false);
-            o += (uint64_t)k;
+            o += static_cast<uint64_t>(k);
         }
         return;
     }
@@ -391,7 +393,7 @@ VPRIV void x64_copy(codegen_context *e, int rdst, int rsrc, uint64_t n)
         x64_record_emit_three_registers(e, X64_OP_POP, 8, RSI,
                                         X64_REGISTER_NONE, X64_REGISTER_NONE);
         x64_mov(e, RDI, R11);
-        x64_record_emit_move_immediate(e, RCX, (int64_t)n);
+        x64_record_emit_move_immediate(e, RCX, static_cast<int64_t>(n));
         x64_record_emit(e, X64_OP_REP)->condition = 0;
         x64_restore(e, sv);
     }
@@ -406,11 +408,11 @@ VPRIV void x64_zero(codegen_context *e, int rdst, uint64_t n)
         for (uint64_t o = 0; o < n;) {
             int k = n - o >= 8 ? 8 : n - o >= 4 ? 4 : n - o >= 2 ? 2 : 1;
             codegen_lvalue d = {.kind = CODEGEN_LVALUE_REGISTER,
-                                .register_number = (uint8_t)rdst,
-                                .offset = (int64_t)o};
+                                .register_number = static_cast<uint8_t>(rdst),
+                                .offset = static_cast<int64_t>(o)};
 
             x64_record_emit_memory(e, X64_OP_ST, k, R11, &d, false);
-            o += (uint64_t)k;
+            o += static_cast<uint64_t>(k);
         }
         return;
     }
@@ -422,7 +424,7 @@ VPRIV void x64_zero(codegen_context *e, int rdst, uint64_t n)
         x64_record_emit_three_registers(e, X64_OP_MOVI, 4, RAX,
                                         X64_REGISTER_NONE, X64_REGISTER_NONE)
             ->immediate = 0;
-        x64_record_emit_move_immediate(e, RCX, (int64_t)n);
+        x64_record_emit_move_immediate(e, RCX, static_cast<int64_t>(n));
         x64_record_emit(e, X64_OP_REP)->condition = 1;
         x64_restore(e, sv);
     }
@@ -578,7 +580,7 @@ VPRIV codegen_value x64_bin(codegen_context *e, int op, int size, bool sgn,
                 : sgn                     ? X64_OP_SARI
                                           : X64_OP_SHRI,
                 size, ra, ra, X64_REGISTER_NONE);
-            i->immediate = (int64_t)(b.integer & (size * 8 - 1));
+            i->immediate = static_cast<int64_t>(b.integer & (size * 8 - 1));
             return a;
         }
         return x64_shift(e,
@@ -604,7 +606,7 @@ VPRIV codegen_value x64_bin(codegen_context *e, int op, int size, bool sgn,
         record *i = x64_record_emit_three_registers(e, xopi, size, ra, ra,
                                                     X64_REGISTER_NONE);
 
-        i->immediate = (int64_t)b.integer;
+        i->immediate = static_cast<int64_t>(b.integer);
         return a;
     }
     rb = x64_toreg(e, &b);
@@ -674,7 +676,7 @@ static int x64_flags(codegen_context *e, int op, int size, bool sgn,
         record *i = x64_record_emit_three_registers(
             e, X64_OP_CMPI, size, X64_REGISTER_NONE, *ra, X64_REGISTER_NONE);
 
-        i->immediate = (int64_t)b->integer;
+        i->immediate = static_cast<int64_t>(b->integer);
     } else {
         int rb = x64_toreg(e, b);
 
@@ -693,7 +695,7 @@ VPRIV codegen_value x64_cmp(codegen_context *e, int op, int size, bool sgn,
     record *i = x64_record_emit_three_registers(
         e, X64_OP_SETCC, 4, ra, X64_REGISTER_NONE, X64_REGISTER_NONE);
 
-    i->condition = (uint8_t)cc;
+    i->condition = static_cast<uint8_t>(cc);
     return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                        .register_number = (uint8_t)ra);
 }
@@ -704,7 +706,7 @@ VPRIV void x64_cmpbr(codegen_context *e, int op, int size, bool sgn,
     int ra, cc = x64_flags(e, op, size, sgn, &a, &b, &ra);
     record *i = x64_record_emit(e, X64_OP_JCC);
 
-    i->condition = (uint8_t)cc;
+    i->condition = static_cast<uint8_t>(cc);
     i->label = lbl;
     x64_tfree(e, ra);
 }
@@ -738,8 +740,8 @@ VPRIV void x64_dbgrow(codegen_context *e, uint32_t loc)
     if (e->debug_row_count == e->debug_row_capacity) {
         e->debug_row_capacity =
             e->debug_row_capacity ? 2 * e->debug_row_capacity : 256;
-        e->debug_rows = (struct codegen_debug_row *)realloc(
-            e->debug_rows, e->debug_row_capacity * sizeof *e->debug_rows);
+        e->debug_rows = static_cast<struct codegen_debug_row *>(realloc(
+            e->debug_rows, e->debug_row_capacity * sizeof *e->debug_rows));
     }
     e->debug_rows[e->debug_row_count++] =
         VCC_LITERAL(struct codegen_debug_row, nin, file, line, col);
@@ -799,7 +801,7 @@ struct x64_compact_debug {
 
 static void x64_compact_remap(void *ctx, uint32_t old, uint32_t next)
 {
-    x64_compact_debug *d = (x64_compact_debug *)ctx;
+    x64_compact_debug *d = static_cast<x64_compact_debug *>(ctx);
 
     codegen_debug_rows_remap(d->context, &d->cursor, old, next);
 }
@@ -874,7 +876,7 @@ VPRIV void x64_finish(codegen_context *e, uint32_t s)
     x64_two_address_convert(e);
     if (e->unit->options->opt >= 1 && !e->unit->cleanups_disabled)
         x64_zero_idioms(e);
-    b->n = (b->n + 7) & ~(size_t)7;
+    b->n = (b->n + 7) & ~static_cast<size_t>(7);
     start = b->n;
     codegen_symbol_header_append(e, b, s, true, "\t.text\n", 16);
     x64_function_print(e, b, s);
@@ -905,7 +907,7 @@ VPRIV void x64_finish(codegen_context *e, uint32_t s)
     codegen_item_close(e, text);
     e->unit->function_total++;
     em_switch_values_emit(e);
-    codegen_chunk_add(e, (uint64_t)s << 1, start);
+    codegen_chunk_add(e, static_cast<uint64_t>(s) << 1, start);
 }
 
 /* ---------------- builtins ---------------- */
@@ -921,10 +923,11 @@ VPRIV int x64_tlsaddr(codegen_context *e, uint32_t ref, int model)
             e->compile_context)) { /* (Windows: one model, _tls_index and the TEB's array) */
         r = x64_treg(e);
         i = x64_record_emit(e, X64_OP_TLS);
-        i->registers[0] = (uint8_t)r;
+        i->registers[0] = static_cast<uint8_t>(r);
         i->reference = ref;
-        i->condition =
-            CODEGEN_IS_WIN64(e->compile_context) ? 0 : (uint8_t)model;
+        i->condition = CODEGEN_IS_WIN64(e->compile_context)
+                           ? 0
+                           : static_cast<uint8_t>(model);
         return r;
     }
     /* general dynamic: a call; the live temporaries saved around it, rsp 16-aligned */
@@ -957,9 +960,9 @@ static record *x64_atrec(codegen_context *e, int op, int size, int r, int rp)
 {
     record *i = x64_record_emit(e, op);
 
-    i->size = (uint8_t)size;
-    i->registers[0] = (uint8_t)r;
-    i->registers[1] = (uint8_t)rp;
+    i->size = static_cast<uint8_t>(size);
+    i->registers[0] = static_cast<uint8_t>(r);
+    i->registers[1] = static_cast<uint8_t>(rp);
     return i;
 }
 
@@ -975,7 +978,7 @@ VPRIV int x64_atomic(codegen_context *e, int op, int size, int rp, int rv,
         return -1;
     case WALK_ATOMIC_LOAD: {
         codegen_lvalue l = {.kind = CODEGEN_LVALUE_REGISTER,
-                            .register_number = (uint8_t)rp};
+                            .register_number = static_cast<uint8_t>(rp)};
 
         r = x64_treg(e);
         x64_record_emit_memory(
@@ -1011,7 +1014,7 @@ VPRIV int x64_atomic(codegen_context *e, int op, int size, int rp, int rv,
         }
         x64_mov(e, RAX, rexp);
         i = x64_atrec(e, X64_OP_CMPXCHG, size, X64_REGISTER_NONE, rp);
-        i->registers[2] = (uint8_t)rv;
+        i->registers[2] = static_cast<uint8_t>(rv);
         if (save) {
             x64_mov(e, R11, RAX);
             x64_record_emit_three_registers(
@@ -1043,7 +1046,7 @@ VPRIV codegen_value x64_frame(codegen_context *e, bool ret, uint32_t level)
 {
     int r = x64_treg(e);
     codegen_lvalue l = {.kind = CODEGEN_LVALUE_REGISTER,
-                        .register_number = (uint8_t)r};
+                        .register_number = static_cast<uint8_t>(r)};
 
     x64_mov(e, r, RBP);
     if (level <= 4) {
@@ -1290,12 +1293,12 @@ VPRIV codegen_value x64_pcmpstr(codegen_context *e, uint32_t n)
                              blend ? "sse4.1" : "sse4.2");
     if (!blend)
         cc_eval(c, arg[x->c - 1], &cv);
-    unsigned mode = blend ? 1 : (unsigned)cv.i, kind = mode & 7;
+    unsigned mode = blend ? 1 : static_cast<unsigned>(cv.i), kind = mode & 7;
     bool explicit_length = (mode & 8) != 0;
     unsigned count = blend ? 3 : explicit_length ? 4 : 2;
     if (!blend)
         cc_eval(c, arg[count], &cv);
-    unsigned control = blend ? 0 : (unsigned)cv.i;
+    unsigned control = blend ? 0 : static_cast<unsigned>(cv.i);
     int64_t slot[4], saved[32] = {0};
     uint32_t live = e->x64_context->temporaries_in_use;
     uint32_t fixed = (1u << XMM0) | (1u << (XMM0 + 1)) |
@@ -1321,13 +1324,14 @@ VPRIV codegen_value x64_pcmpstr(codegen_context *e, uint32_t n)
             int size = r >= XMM0 ? 16 : 8;
             codegen_lvalue l = {.kind = CODEGEN_LVALUE_FRAME,
                                 .offset = saved[r] = walk_slot_temporary(
-                                    e, (uint64_t)size, (uint32_t)size)};
+                                    e, static_cast<uint64_t>(size),
+                                    static_cast<uint32_t>(size))};
             x64_store(e, r, &l, size);
         }
     e->x64_context->temporaries_in_use |= fixed;
     for (unsigned i = 0; i < count; i++) {
         bool vector = !explicit_length || !(i & 1);
-        int r = blend    ? XMM0 + (i == 2 ? 0 : (int)i + 1)
+        int r = blend    ? XMM0 + (i == 2 ? 0 : static_cast<int>(i) + 1)
                 : vector ? (i == 0 ? XMM0 : (XMM0 + 1))
                 : i == 1 ? RAX
                          : RDX;

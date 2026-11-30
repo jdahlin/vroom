@@ -30,7 +30,7 @@ static uintptr_t vstack_main_low(void)
         ssize_t r = read(fd, b + have, sizeof b - 1 - have);
         if (r <= 0)
             break;
-        have += (size_t)r;
+        have += static_cast<size_t>(r);
         b[have] = 0;
         char *at = strstr(b, "[stack]");
         if (at) {
@@ -39,7 +39,7 @@ static uintptr_t vstack_main_low(void)
                 line--;
             char *dash = strchr(line, '-');
             if (dash)
-                end = (uintptr_t)strtoull(dash + 1, nullptr, 16);
+                end = static_cast<uintptr_t>(strtoull(dash + 1, nullptr, 16));
             break;
         }
         char *last = strrchr(b, '\n');
@@ -47,7 +47,7 @@ static uintptr_t vstack_main_low(void)
             have = 0;
             continue;
         }
-        size_t keep = have - (size_t)(last + 1 - b);
+        size_t keep = have - static_cast<size_t>(last + 1 - b);
         memmove(b, last + 1, keep);
         have = keep;
     }
@@ -84,7 +84,7 @@ void vstack_guard_init(void)
     }
     pthread_attr_getstack(&a, &addr, &sz);
     pthread_attr_destroy(&a);
-    lo = (uintptr_t)addr;
+    lo = reinterpret_cast<uintptr_t>(addr);
 #endif
     vstack_guard_limit = lo + VSTACK_GUARD_RESERVE;
 }

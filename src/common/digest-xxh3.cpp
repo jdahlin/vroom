@@ -57,8 +57,8 @@ static const uint8_t kSecret[192] = {
 
 static inline uint64_t fold64(uint64_t a, uint64_t b)
 {
-    __uint128_t p = (__uint128_t)a * b;
-    return (uint64_t)p ^ (uint64_t)(p >> 64);
+    __uint128_t p = static_cast<__uint128_t>(a) * b;
+    return static_cast<uint64_t>(p) ^ static_cast<uint64_t>(p >> 64);
 }
 static inline uint64_t xavalanche(uint64_t h)
 {
@@ -91,13 +91,13 @@ static inline void acc512(uint64_t *acc, const uint8_t *in, const uint8_t *s)
     for (int i = 0; i < 8; i++) {
         uint64_t v = rd64(in + 8 * i), k = v ^ rd64(s + 8 * i);
         acc[i ^ 1] += v;
-        acc[i] += (uint64_t)(uint32_t)k * (k >> 32);
+        acc[i] += static_cast<uint64_t>(static_cast<uint32_t>(k)) * (k >> 32);
     }
 }
 
 uint64_t vdigest_xxh3(const void *data, size_t len)
 {
-    const uint8_t *in = (const uint8_t *)data, *s = kSecret;
+    const uint8_t *in = static_cast<const uint8_t *>(data), *s = kSecret;
     if (len <= 16) {
         if (len > 8) {
             uint64_t lo = rd64(in) ^ (rd64(s + 24) ^ rd64(s + 32));
@@ -106,14 +106,16 @@ uint64_t vdigest_xxh3(const void *data, size_t len)
                               fold64(lo, hi));
         }
         if (len >= 4) {
-            uint64_t v = rd32(in + len - 4) + ((uint64_t)rd32(in) << 32);
+            uint64_t v =
+                rd32(in + len - 4) + (static_cast<uint64_t>(rd32(in)) << 32);
             return rrmxmx(v ^ (rd64(s + 8) ^ rd64(s + 16)), len);
         }
         if (len) {
-            uint32_t c = ((uint32_t)in[0] << 16) |
-                         ((uint32_t)in[len >> 1] << 24) | in[len - 1] |
-                         ((uint32_t)len << 8);
-            return x64avalanche(c ^ (uint64_t)(rd32(s) ^ rd32(s + 4)));
+            uint32_t c = (static_cast<uint32_t>(in[0]) << 16) |
+                         (static_cast<uint32_t>(in[len >> 1]) << 24) |
+                         in[len - 1] | (static_cast<uint32_t>(len) << 8);
+            return x64avalanche(c ^
+                                static_cast<uint64_t>(rd32(s) ^ rd32(s + 4)));
         }
         return x64avalanche(rd64(s + 56) ^ rd64(s + 64));
     }

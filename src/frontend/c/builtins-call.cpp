@@ -88,7 +88,7 @@ CC_PRIVATE uint32_t cc_builtin_node_new(cc *c, int id, ast_qualified_type ty,
     }
     uint32_t n = cc_node_new(c, AST_NODE_BUILTIN, ty, loc);
 
-    AST_NODE(n)->aux = (uint16_t)id;
+    AST_NODE(n)->aux = static_cast<uint16_t>(id);
     if (c->fn &&
         (id == CC_BUILTIN_OBJECT_SIZE || id == CC_BUILTIN_DYNAMIC_OBJECT_SIZE))
         c->syms[c->fn].flags |= AST_SYMBOL_FLAG_OBJECT_SIZE_QUERY;
@@ -136,7 +136,7 @@ CC_PRIVATE uint32_t cc_builtin_offsetof_build(cc *c, uint32_t loc)
             for (auto entry : vspan(path, d)) {
                 const field *f = &c->tags[ti].f[entry];
 
-                off += (i128)(f->off / 8);
+                off += static_cast<i128>(f->off / 8);
                 t = f->ty;
                 if (cc_type_is_record(c, t))
                     ti = AST_TYPE(c, t)->aux;
@@ -155,10 +155,10 @@ CC_PRIVATE uint32_t cc_builtin_offsetof_build(cc *c, uint32_t loc)
             }
             t = AST_TYPE(c, t)->base;
             if (cc_constant_integer(c, ix, &k)) {
-                off += k * (i128)cc_type_size(c, t);
+                off += k * static_cast<i128>(cc_type_size(c, t));
             } else {
-                uint32_t sz = cc_node_integer_new(c, (i128)cc_type_size(c, t),
-                                                  c->t_size, loc);
+                uint32_t sz = cc_node_integer_new(
+                    c, static_cast<i128>(cc_type_size(c, t)), c->t_size, loc);
                 uint32_t term = cc_node_binary_new(
                     c, LEX_TOKEN_STAR, c->t_size,
                     cc_conversion_apply(c, cc_node_rvalue(c, ix), c->t_size),
@@ -273,7 +273,8 @@ CC_PRIVATE uint32_t cc_builtin_call_build(cc *c, const cc_builtin *b,
             cc_builtin_arity_check(c, loc, 1, &operands);
             return cc_node_error_new(c, loc);
         }
-        return cc_vector_reduce(c, (int)(b->id - CC_BUILTIN_REDUCE_ADD),
+        return cc_vector_reduce(c,
+                                static_cast<int>(b->id - CC_BUILTIN_REDUCE_ADD),
                                 cc_conversion_decay(c, operands.v[0]), loc);
     }
     case CC_BUILTIN_ELEMENTWISE_ABS:

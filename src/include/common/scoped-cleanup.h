@@ -41,7 +41,7 @@
 
 static inline void vdefer_free(void *pp)
 {
-    void **p = (void **)pp;
+    void **p = static_cast<void **>(pp);
 
     free(*p);
     *p = nullptr;

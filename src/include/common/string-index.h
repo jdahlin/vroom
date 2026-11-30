@@ -79,13 +79,13 @@ static inline void vstring_index_add(vstring_index *t, const void *entries,
     uint32_t len;
     const char *s;
 
-    if ((uint64_t)(t->count + 1) * 2 > t->nslot) {
+    if (static_cast<uint64_t>(t->count + 1) * 2 > t->nslot) {
         uint32_t nn = t->nslot ? t->nslot * 2 : 16;
         uint32_t *ns;
 
         if (!nn)
             vout_of_memory();
-        ns = (uint32_t *)calloc(nn, sizeof *ns);
+        ns = static_cast<uint32_t *>(calloc(nn, sizeof *ns));
         if (!ns)
             vout_of_memory();
         for (uint32_t i = 0; i < t->nslot; i++) {

@@ -84,7 +84,7 @@ struct ElfChunk {
 
 static inline uint8_t *elf_chunk_data(ElfChunk *p)
 {
-    return (uint8_t *)(p + 1);
+    return reinterpret_cast<uint8_t *>(p + 1);
 }
 
 struct ElfFrag {
@@ -202,7 +202,7 @@ void elf_reset(ElfObj *o);
 enum { EM_X86_64 = 62, EM_AARCH64 = 183 };
 static inline void elf_set_machine(ElfObj *o, int m)
 {
-    o->machine = (uint16_t)m;
+    o->machine = static_cast<uint16_t>(m);
 } /* kept across elf_reset */
 /* The file format the object is written in.  OBJ_COFF (x86-64 only, the Windows x64 target): elf_finish,
  * elf_emit and elf_write_file write a COFF object (platform/win/coff.cpp) and the model's sections and
@@ -210,7 +210,7 @@ static inline void elf_set_machine(ElfObj *o, int m)
 enum { OBJ_ELF = 0, OBJ_COFF = 1 };
 static inline void obj_set_format(ElfObj *o, int f)
 {
-    o->format = (uint8_t)f;
+    o->format = static_cast<uint8_t>(f);
 } /* kept across elf_reset */
 #include "common/fail.h" /* vjob_fail: input-driven overflow (an arena or region full) ends the job */
 void elf_free(ElfObj *o);
@@ -237,15 +237,15 @@ uint32_t elf_subsection(ElfObj *o, uint32_t sec, int32_t sub); /* frag id */
 uint32_t elf_split(ElfObj *o, uint32_t frag);
 static inline ElfSec *elf_sec(ElfObj *o, uint32_t s)
 {
-    return (ElfSec *)o->secs.base + s;
+    return reinterpret_cast<ElfSec *>(o->secs.base) + s;
 }
 static inline ElfFrag *elf_frag(ElfObj *o, uint32_t f)
 {
-    return (ElfFrag *)o->frags.base + f;
+    return reinterpret_cast<ElfFrag *>(o->frags.base) + f;
 }
 static inline ElfSym *elf_symp(ElfObj *o, uint32_t s)
 {
-    return (ElfSym *)o->syms.base + s;
+    return reinterpret_cast<ElfSym *>(o->syms.base) + s;
 }
 
 /* the object writers (ELF, Mach-O, COFF): section s's laid-out bytes (its frags at their bases) to d */
@@ -280,7 +280,7 @@ static inline uint8_t *elf_grow(ElfObj *o, uint32_t frag, size_t n)
     ElfChunk *c = f->tail;
     if (c && c->cap - c->used >= n) {
         uint8_t *p = elf_chunk_data(c) + c->used;
-        c->used += (uint32_t)n;
+        c->used += static_cast<uint32_t>(n);
         f->size += n;
         return p;
     }
@@ -303,10 +303,10 @@ static inline void elf_insn(ElfObj *o, uint32_t frag, uint32_t w)
 {
     elf_code(o, frag);
     uint8_t *p = elf_grow(o, frag, 4);
-    p[0] = (uint8_t)w;
-    p[1] = (uint8_t)(w >> 8);
-    p[2] = (uint8_t)(w >> 16);
-    p[3] = (uint8_t)(w >> 24);
+    p[0] = static_cast<uint8_t>(w);
+    p[1] = static_cast<uint8_t>(w >> 8);
+    p[2] = static_cast<uint8_t>(w >> 16);
+    p[3] = static_cast<uint8_t>(w >> 24);
 }
 void elf_bytes(ElfObj *o, uint32_t frag, const void *p, size_t n);
 void elf_fill(ElfObj *o, uint32_t frag, uint64_t n,
@@ -327,17 +327,17 @@ void elf_define_abs(ElfObj *o, uint32_t sym, uint64_t value);
 static inline void elf_bind(ElfObj *o, uint32_t s, int bind)
 {
     ElfSym *y = elf_symp(o, s);
-    y->bind = (uint8_t)bind;
+    y->bind = static_cast<uint8_t>(bind);
     y->flags |= ESYM_BINDSET;
 }
 static inline void elf_type(ElfObj *o, uint32_t s, int type)
 {
-    elf_symp(o, s)->type = (uint8_t)type;
+    elf_symp(o, s)->type = static_cast<uint8_t>(type);
 }
 static inline void elf_vis(ElfObj *o, uint32_t s, int vis)
 {
     ElfSym *y = elf_symp(o, s);
-    y->vis = (uint8_t)((y->vis & 0x80) | vis);
+    y->vis = static_cast<uint8_t>((y->vis & 0x80) | vis);
 } /* 0x80: STO_AARCH64_VARIANT_PCS */
 void elf_size_expr(ElfObj *o, uint32_t sym, ElfVal v); /* .size sym, expr */
 /* sym = x op y (op: as.c's operator codes), x and y absolute once the layout is known */

@@ -78,7 +78,8 @@ bool varchive_member_next(varchive_cursor *cursor, varchive_member *member)
         cursor->size - cursor->offset < VARCHIVE_HEADER_SIZE)
         return false;
 
-    const char *h = (const char *)cursor->bytes + cursor->offset;
+    const char *h =
+        reinterpret_cast<const char *>(cursor->bytes) + cursor->offset;
     size_t after = cursor->size - cursor->offset -
                    VARCHIVE_HEADER_SIZE; /* bytes after the header */
 
@@ -101,11 +102,12 @@ bool varchive_member_next(varchive_cursor *cursor, varchive_member *member)
     member->data_fits = member->has_data && member->stored_size <= after;
     member->size = member->stored_size;
     if (member->data_fits)
-        member->data = (const uint8_t *)h + VARCHIVE_HEADER_SIZE;
+        member->data =
+            reinterpret_cast<const uint8_t *>(h) + VARCHIVE_HEADER_SIZE;
 
     if (member->kind == VARCHIVE_MEMBER_LONG_NAMES) {
         if (member->data_fits) {
-            cursor->long_names = (const char *)member->data;
+            cursor->long_names = reinterpret_cast<const char *>(member->data);
             cursor->long_names_size = member->size;
         }
     } else if (member->kind == VARCHIVE_MEMBER_FILE) {
@@ -134,7 +136,7 @@ bool varchive_member_next(varchive_cursor *cursor, varchive_member *member)
             }
             if (!member->data_fits)
                 break;
-            member->name = (const char *)member->data;
+            member->name = reinterpret_cast<const char *>(member->data);
             member->name_length = strnlen(member->name, length);
             member->data += length;
             member->size -= length;
@@ -151,10 +153,12 @@ bool varchive_member_next(varchive_cursor *cursor, varchive_member *member)
 void varchive_cursor_advance(varchive_cursor *cursor,
                              const varchive_member *member)
 {
-    uint64_t next = (uint64_t)member->header_offset + VARCHIVE_HEADER_SIZE;
+    uint64_t next =
+        static_cast<uint64_t>(member->header_offset) + VARCHIVE_HEADER_SIZE;
 
     if (member->has_data)
         next +=
             member->stored_size + (cursor->bsd ? 0 : member->stored_size & 1);
-    cursor->offset = next > cursor->size ? cursor->size + 1 : (size_t)next;
+    cursor->offset =
+        next > cursor->size ? cursor->size + 1 : static_cast<size_t>(next);
 }

@@ -23,7 +23,8 @@ driver_input_stdin_read(int fd, int errfd, const char **src, size_t *len)
         ssize_t k;
 
         if (icap - n < 65536) {
-            char *nb = (char *)realloc(ib, icap = icap ? icap * 2 : 1 << 20);
+            char *nb = static_cast<char *>(
+                realloc(ib, icap = icap ? icap * 2 : 1 << 20));
 
             if (!nb) {
                 dprintf(errfd, "vcc: error: out of memory reading stdin\n");
@@ -41,7 +42,7 @@ driver_input_stdin_read(int fd, int errfd, const char **src, size_t *len)
         }
         if (k == 0)
             break;
-        n += (size_t)k;
+        n += static_cast<size_t>(k);
         if (n >= (1u << 31)) {
             dprintf(errfd,
                     "vcc: error: <stdin>: file too large (2 GB or more)\n");

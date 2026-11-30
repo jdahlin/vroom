@@ -19,7 +19,7 @@ VPRIV const char *ld_library_find(struct ld_context *ctx, const char *name)
     for (auto library_directory : ctx->options.library_directories) {
         const char *d = library_directory;
         size_t n = strlen(d) + strlen(name) + 8;
-        char *p = (char *)ld_region_alloc(n);
+        char *p = static_cast<char *>(ld_region_alloc(n));
 
         if (name[0] == ':')
             snprintf(p, n, "%s/%s", d, name + 1);
@@ -297,7 +297,8 @@ VPRIV bool ld_arguments_parse(struct ld_context *ctx, int argc, char **argv)
             (v = LD_ARGUMENT_VALUE("--rpath"))) {
             if (ctx->options.rpath) {
                 size_t had = strlen(ctx->options.rpath), more = strlen(v);
-                char *joined = (char *)ld_region_alloc(had + more + 2);
+                char *joined =
+                    static_cast<char *>(ld_region_alloc(had + more + 2));
                 memcpy(joined, ctx->options.rpath, had);
                 joined[had] = ':';
                 memcpy(joined + had + 1, v, more + 1);

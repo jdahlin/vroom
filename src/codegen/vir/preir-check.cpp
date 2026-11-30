@@ -100,7 +100,7 @@ static void virbuild_preir_check_operands(virbuild_preir_checker *k, uint32_t q)
 
     if (V->insns[q].insn.op == VIR_OP_BPARAM &&
         V->insns[q].insn.b != VIRBUILD_BLOCK_NONE &&
-        (uint64_t)V->insns[q].insn.b +
+        static_cast<uint64_t>(V->insns[q].insn.b) +
                 V->blocks[V->insns[q].block].predecessor_count >
             V->extra_count) {
         virbuild_preir_check_fail(k,
@@ -185,9 +185,10 @@ static bool virbuild_preir_check_successors_are_ok(virbuild_preir_checker *k,
 static void virbuild_preir_check_order(virbuild_preir_checker *k)
 {
     virbuild_context *V = k->context;
-    uint8_t *reach = (uint8_t *)(calloc((size_t)V->block_count + 1, 1));
-    uint32_t *stk = (uint32_t *)(malloc(((size_t)V->block_count + 1) *
-                                        sizeof *stk)),
+    uint8_t *reach = static_cast<uint8_t *>(
+        calloc(static_cast<size_t>(V->block_count) + 1, 1));
+    uint32_t *stk = static_cast<uint32_t *>(malloc(
+                 (static_cast<size_t>(V->block_count) + 1) * sizeof *stk)),
              sp = 0;
 
     if (!reach || !stk) {
@@ -239,7 +240,7 @@ static void virbuild_preir_check_predecessors(virbuild_preir_checker *k)
         uint32_t b = V->block_order[i];
         const virbuild_preir_block *B = &V->blocks[b];
 
-        if ((uint64_t)B->predecessor_first + B->predecessor_count >
+        if (static_cast<uint64_t>(B->predecessor_first) + B->predecessor_count >
             V->predecessor_capacity) {
             virbuild_preir_check_fail(
                 k, "b%u: its predecessor list lies outside V->pr", b);
@@ -354,9 +355,12 @@ VPRIV const char *virbuild_preir_check(codegen_context *e, uint32_t valid,
         snprintf(buf, n, "no values (value 0, none, is missing)");
         return buf;
     }
-    k.is_live = (uint8_t *)(calloc((size_t)V->insn_count + 1, 1));
-    k.in_order = (uint8_t *)(calloc((size_t)V->block_count + 1, 1));
-    seen = (uint8_t *)(calloc((size_t)V->insn_count + 1, 1));
+    k.is_live = static_cast<uint8_t *>(
+        calloc(static_cast<size_t>(V->insn_count) + 1, 1));
+    k.in_order = static_cast<uint8_t *>(
+        calloc(static_cast<size_t>(V->block_count) + 1, 1));
+    seen = static_cast<uint8_t *>(
+        calloc(static_cast<size_t>(V->insn_count) + 1, 1));
     if (!k.is_live || !k.in_order || !seen) {
         virbuild_preir_check_fail(&k, "out of memory in the check");
         goto out;

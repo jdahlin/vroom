@@ -9,7 +9,8 @@
  * relocated FDEs */
 static int ld_eh_frame_header_pair_cmp(const void *a, const void *b)
 {
-    const uint64_t *x = (const uint64_t *)a, *y = (const uint64_t *)b;
+    const uint64_t *x = static_cast<const uint64_t *>(a),
+                   *y = static_cast<const uint64_t *>(b);
     return x[0] != y[0]  ? (x[0] < y[0] ? -1 : 1)
            : x[1] < y[1] ? -1
                          : x[1] > y[1]; /* lld stable_sort: output order */
@@ -28,7 +29,7 @@ VPRIV void ld_eh_frame_header_write(struct ld_context *ctx)
     uint8_t *h =
         ctx->output.image + ctx->script.sections.v[ho].offset +
         ctx->inputs.sections.v[ctx->output.eh_frame_header_section].offset;
-    uint64_t (*t)[2] = (uint64_t (*)[2])(
+    uint64_t (*t)[2] = static_cast<uint64_t (*)[2]>(
         ld_region_alloc((ctx->layout.eh_frame_fdes.n + 1) * sizeof *t));
     uint32_t n = 0;
     uint64_t ehva = 0;
@@ -43,9 +44,10 @@ VPRIV void ld_eh_frame_header_write(struct ld_context *ctx)
 
         if (!k)
             ehva = ctx->script.sections.v[fo].address;
-        t[n][0] = fva + 8 +
-                  (uint64_t)(int64_t)(int32_t)ld_u32_load(
-                      b + 8); /* pc_begin: pcrel sdata4 (vcc, clang) */
+        t[n][0] =
+            fva + 8 +
+            static_cast<uint64_t>(static_cast<int64_t>(static_cast<int32_t>(
+                ld_u32_load(b + 8)))); /* pc_begin: pcrel sdata4 (vcc, clang) */
         t[n][1] = fva;
         n++;
     }
@@ -72,10 +74,10 @@ VPRIV void ld_eh_frame_header_write(struct ld_context *ctx)
     h[1] = 0x1b; /* DW_EH_PE_pcrel | sdata4 */
     h[2] = 0x03; /* udata4 */
     h[3] = 0x3b; /* DW_EH_PE_datarel | sdata4 */
-    ld_u32_store(h + 4, (uint32_t)(ehva - (hva + 4)));
+    ld_u32_store(h + 4, static_cast<uint32_t>(ehva - (hva + 4)));
     ld_u32_store(h + 8, m);
     for (uint32_t k = 0; k < m; k++) {
-        ld_u32_store(h + 12 + 8 * k, (uint32_t)(t[k][0] - hva));
-        ld_u32_store(h + 16 + 8 * k, (uint32_t)(t[k][1] - hva));
+        ld_u32_store(h + 12 + 8 * k, static_cast<uint32_t>(t[k][0] - hva));
+        ld_u32_store(h + 16 + 8 * k, static_cast<uint32_t>(t[k][1] - hva));
     }
 }

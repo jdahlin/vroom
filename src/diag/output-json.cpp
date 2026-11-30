@@ -38,10 +38,10 @@ VPRIV void diag_json_string_append(vbuffer *b, const char *s, size_t n)
 
     vbuffer_string_append(b, "\"");
     for (size_t i = 0; i < n; i++) {
-        unsigned char c = (unsigned char)s[i];
+        unsigned char c = static_cast<unsigned char>(s[i]);
 
         if (c == '"' || c == '\\') {
-            char e[2] = {'\\', (char)c};
+            char e[2] = {'\\', static_cast<char>(c)};
 
             vbuffer_append(b, e, 2);
         } else if (c == '\n')

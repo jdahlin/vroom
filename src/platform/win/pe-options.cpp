@@ -83,7 +83,7 @@ static void pe_parse_reserve_commit(const char *opt, const char *s,
                                     uint64_t *reserve, uint64_t *commit)
 {
     const char *comma = strchr(s, ',');
-    char *a = pe_strndup(s, comma ? (size_t)(comma - s) : strlen(s));
+    char *a = pe_strndup(s, comma ? static_cast<size_t>(comma - s) : strlen(s));
     if (!pe_parse_u64(a, reserve))
         pe_error("%s: invalid number: %s", opt, a);
     if (comma && !pe_parse_u64(comma + 1, commit))
@@ -95,17 +95,17 @@ static void pe_parse_version(const char *opt, const char *s, uint16_t *major,
                              uint16_t *minor)
 {
     const char *dot = strchr(s, '.');
-    char *a = pe_strndup(s, dot ? (size_t)(dot - s) : strlen(s));
+    char *a = pe_strndup(s, dot ? static_cast<size_t>(dot - s) : strlen(s));
     uint64_t v;
     if (!pe_parse_u64(a, &v) || v > 0xffff)
         pe_error("%s: invalid number: %s", opt, a);
     else
-        *major = (uint16_t)v;
+        *major = static_cast<uint16_t>(v);
     if (dot) {
         if (!pe_parse_u64(dot + 1, &v) || v > 0xffff)
             pe_error("%s: invalid number: %s", opt, dot + 1);
         else
-            *minor = (uint16_t)v;
+            *minor = static_cast<uint16_t>(v);
     } else
         *minor = 0;
 }
@@ -184,8 +184,8 @@ static void pe_export_parse(const char *spec, bool from_directive)
     pe_export e = {nullptr};
     e.from_directive = from_directive;
     const char *comma = strchr(spec, ',');
-    char *name =
-        pe_strndup(spec, comma ? (size_t)(comma - spec) : strlen(spec));
+    char *name = pe_strndup(spec, comma ? static_cast<size_t>(comma - spec)
+                                        : strlen(spec));
     char *eq = strchr(name, '=');
     if (eq) {
         *eq = 0;
@@ -195,10 +195,11 @@ static void pe_export_parse(const char *spec, bool from_directive)
         e.name = e.symbol_name = name;
     while (comma) {
         const char *next = strchr(comma + 1, ',');
-        char *tok = pe_strndup(comma + 1, next ? (size_t)(next - comma - 1)
-                                               : strlen(comma + 1));
+        char *tok =
+            pe_strndup(comma + 1, next ? static_cast<size_t>(next - comma - 1)
+                                       : strlen(comma + 1));
         for (char *c = tok; *c; c++)
-            *c = (char)tolower((unsigned char)*c);
+            *c = static_cast<char>(tolower(static_cast<unsigned char>(*c)));
         if (!strcmp(tok, "data"))
             e.data = true;
         else if (!strcmp(tok, "constant"))
@@ -210,7 +211,7 @@ static void pe_export_parse(const char *spec, bool from_directive)
         else if (tok[0] == '@') {
             uint64_t v;
             if (pe_parse_u64(tok + 1, &v) && v && v < 0x10000)
-                e.ordinal = (uint16_t)v;
+                e.ordinal = static_cast<uint16_t>(v);
             else
                 pe_error("invalid /export: %s", spec);
         } else
@@ -231,8 +232,9 @@ static void pe_def_file_read(const char *path)
             close(fd);
         return;
     }
-    char *text = (char *)(pe_alloc((size_t)st.st_size + 1));
-    ssize_t got = read(fd, text, (size_t)st.st_size);
+    char *text =
+        static_cast<char *>(pe_alloc(static_cast<size_t>(st.st_size) + 1));
+    ssize_t got = read(fd, text, static_cast<size_t>(st.st_size));
     close(fd);
     if (got < 0)
         got = 0;
@@ -267,7 +269,7 @@ static void pe_def_file_read(const char *path)
                 while (*p && *p != ' ' && *p != '\t' && *p != '\r' && *p != '=')
                     p++;
             char c = *p;
-            tok[nt++] = pe_strndup(b, (size_t)(p - b));
+            tok[nt++] = pe_strndup(b, static_cast<size_t>(p - b));
             if (c == '"')
                 p++;
         }
@@ -301,7 +303,7 @@ static void pe_def_file_read(const char *path)
             if (tok[k][0] == '@') {
                 uint64_t v;
                 if (pe_parse_u64(tok[k] + 1, &v) && v && v < 0x10000)
-                    e.ordinal = (uint16_t)v;
+                    e.ordinal = static_cast<uint16_t>(v);
                 else
                     pe_error("%s: invalid ordinal: %s", path, tok[k]);
             } else if (!strcasecmp(tok[k], "NONAME"))
@@ -379,7 +381,7 @@ static const char *const pe_ignored_values[] = {
 static bool pe_subsystem_parse(const char *s)
 {
     const char *colon = strchr(s, ':');
-    char *n = pe_strndup(s, colon ? (size_t)(colon - s) : strlen(s));
+    char *n = pe_strndup(s, colon ? static_cast<size_t>(colon - s) : strlen(s));
     static const struct {
         const char *name;
         uint16_t v;
@@ -397,7 +399,7 @@ static bool pe_subsystem_parse(const char *s)
         {"xbox", IMAGE_SUBSYSTEM_XBOX},
     };
     for (char *c = n; *c; c++)
-        *c = (char)tolower((unsigned char)*c);
+        *c = static_cast<char>(tolower(static_cast<unsigned char>(*c)));
     for (size_t i = 0; i < sizeof tab / sizeof tab[0]; i++)
         if (!strcmp(n, tab[i].name)) {
             cfg.subsystem = tab[i].v;
@@ -593,7 +595,7 @@ static bool pe_options_parse(int argc, char **argv)
             if (!pe_parse_u64(v, &x) || !x || (x & (x - 1)))
                 pe_error("--file-alignment: invalid number: %s", v);
             else
-                cfg.file_align = (uint32_t)x;
+                cfg.file_align = static_cast<uint32_t>(x);
             continue;
         }
         if ((v = pe_value(argc, argv, &i, "section-alignment"))) {
@@ -601,7 +603,7 @@ static bool pe_options_parse(int argc, char **argv)
             if (!pe_parse_u64(v, &x) || !x || (x & (x - 1)))
                 pe_error("--section-alignment: invalid number: %s", v);
             else
-                cfg.section_align = (uint32_t)x;
+                cfg.section_align = static_cast<uint32_t>(x);
             continue;
         }
         uint16_t *vmaj = nullptr, *vmin = nullptr;
@@ -631,9 +633,9 @@ static bool pe_options_parse(int argc, char **argv)
             else if (vmaj == &cfg.major_image || vmin == &cfg.minor_image)
                 ; /* lld 23 accepts the image version and writes 0.0: so does vlink */
             else if (is_major)
-                *vmaj = (uint16_t)x;
+                *vmaj = static_cast<uint16_t>(x);
             else
-                *vmin = (uint16_t)x;
+                *vmin = static_cast<uint16_t>(x);
             continue;
         }
         if ((v = pe_value(argc, argv, &i, "out-implib"))) {

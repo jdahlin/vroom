@@ -18,7 +18,8 @@ VPRIV void *pp_shared_allocate(size_t n)
     size_t off;
 
     if (unlikely(!b0)) {
-        char *b = (char *)pp_address_space_reserve(PP_SHARED_REGION_SIZE),
+        char *b = static_cast<char *>(
+                 pp_address_space_reserve(PP_SHARED_REGION_SIZE)),
              *z = nullptr;
 
         if (__atomic_compare_exchange_n(&pp_shared_region_base, &z, b, 0,
@@ -111,7 +112,9 @@ static inline bool pp_token_starts_directive(const lex_token *t)
     _Static_assert(offsetof(lex_token, flags) == offsetof(lex_token, kind) + 1,
                    "token header layout");
     uint16_t tag;
-    memcpy(&tag, (const unsigned char *)t + offsetof(lex_token, kind),
+    memcpy(&tag,
+           reinterpret_cast<const unsigned char *>(t) +
+               offsetof(lex_token, kind),
            sizeof tag);
 #if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
     tag = __builtin_bswap16(tag);
@@ -124,7 +127,8 @@ static pp_skeleton *pp_skeleton_build(const lex_file *f)
 {
     const lex_token *t = f->tok;
     uint32_t n = f->ntok, count = 0, sp = 0, *stk;
-    pp_skeleton *fi = (pp_skeleton *)(pp_shared_allocate(sizeof(*fi)));
+    pp_skeleton *fi =
+        static_cast<pp_skeleton *>(pp_shared_allocate(sizeof(*fi)));
     pp_directive_span *d;
 
     /* Keep just the directive positions. The second pass only needs
@@ -134,9 +138,10 @@ static pp_skeleton *pp_skeleton_build(const lex_file *f)
     for (uint32_t i = 0; i < n; i++)
         if (pp_token_starts_directive(&t[i]))
             VVECTOR_APPEND(positions, count, capacity, i);
-    d = (pp_directive_span *)(pp_shared_allocate(((size_t)count + 1) *
-                                                 sizeof(*d)));
-    stk = (uint32_t *)(malloc(((size_t)count + 1) * sizeof(*stk)));
+    d = static_cast<pp_directive_span *>(
+        pp_shared_allocate((static_cast<size_t>(count) + 1) * sizeof(*d)));
+    stk = static_cast<uint32_t *>(
+        malloc((static_cast<size_t>(count) + 1) * sizeof(*stk)));
     for (uint32_t nd = 0; nd < count; nd++) {
         uint32_t i = positions[nd], e, k;
 
@@ -178,11 +183,12 @@ static pp_skeleton *pp_skeleton_build(const lex_file *f)
     free(stk);
     free(positions);
     fi->directives = d;
-    fi->macros = (_Atomic(const pp_macro *) *)(pp_shared_allocate(
-        ((size_t)count + 1) * sizeof(*fi->macros))); /* fresh: zero */
+    fi->macros = static_cast<_Atomic(const pp_macro *) *>(
+        pp_shared_allocate((static_cast<size_t>(count) + 1) *
+                           sizeof(*fi->macros))); /* fresh: zero */
     fi->include_answers =
-        (_Atomic(const pp_include_answer *) *)(pp_shared_allocate(
-            ((size_t)count + 1) * sizeof(*fi->include_answers)));
+        static_cast<_Atomic(const pp_include_answer *) *>(pp_shared_allocate(
+            (static_cast<size_t>(count) + 1) * sizeof(*fi->include_answers)));
     fi->directive_count = count;
     /*
 	 * Include guard: the file is one #ifndef X / #if !defined(X) group
@@ -222,13 +228,14 @@ VPRIV const pp_skeleton *pp_skeleton_get(const lex_file *f, bool *fresh)
 
     *fresh = false;
     if (likely(fi != nullptr))
-        return (const pp_skeleton *)fi;
+        return static_cast<const pp_skeleton *>(fi);
     fi = pp_skeleton_build(f);
     if (!__atomic_compare_exchange_n(&w->pp, &z, fi, 0, __ATOMIC_ACQ_REL,
                                      __ATOMIC_ACQUIRE))
-        return (const pp_skeleton *)z; /* lost the race; ours is wasted */
+        return static_cast<const pp_skeleton *>(
+            z); /* lost the race; ours is wasted */
     *fresh = true;
-    return (const pp_skeleton *)fi;
+    return static_cast<const pp_skeleton *>(fi);
 }
 
 /* 1-based line of byte offset off */
@@ -244,13 +251,18 @@ VPRIV uint32_t pp_file_line_of_offset(const lex_file *f, const pp_skeleton *cfi,
 
         const char *end = f->src + f->size;
         for (const char *p = f->src;
-             (p = (const char *)memchr(p, '\n', (size_t)(end - p))); p++)
+             (p = static_cast<const char *>(
+                  memchr(p, '\n', static_cast<size_t>(end - p))));
+             p++)
             c++;
-        l = (uint32_t *)(pp_shared_allocate(((size_t)c + 1) * sizeof(*l)));
+        l = static_cast<uint32_t *>(
+            pp_shared_allocate((static_cast<size_t>(c) + 1) * sizeof(*l)));
         c = 0;
         for (const char *p = f->src;
-             (p = (const char *)memchr(p, '\n', (size_t)(end - p))); p++)
-            l[c++] = (uint32_t)(p - f->src);
+             (p = static_cast<const char *>(
+                  memchr(p, '\n', static_cast<size_t>(end - p))));
+             p++)
+            l[c++] = static_cast<uint32_t>(p - f->src);
         __atomic_store_n(&fi->line_count, c,
                          __ATOMIC_RELAXED); /* a loser writes it too */
         if (!__atomic_compare_exchange_n(&fi->line_offsets, &z, l, 0,

@@ -140,7 +140,7 @@ static void codegen_prepass_local_note(codegen_prepass_state *P, uint32_t s)
     uint32_t w = 1u << (3 * (P->loopd < 4 ? P->loopd : 4)),
              u = P->E->local_use_weights[s] + w;
 
-    P->E->local_use_weights[s] = (uint16_t)(u > 65535 ? 65535 : u);
+    P->E->local_use_weights[s] = static_cast<uint16_t>(u > 65535 ? 65535 : u);
     P->E->local_owner[s] = P->fn;
     if (s < P->llo)
         P->llo = s;
@@ -165,7 +165,7 @@ VPRIV bool codegen_expression_is_constant_index(cc *c, uint32_t n)
          b = N(b)->a)
         ;
     return N(b)->op == AST_NODE_NUMBER && c->ipool[N(b)->a] >= 0 &&
-           c->ipool[N(b)->a] < (i128)1 << 32;
+           c->ipool[N(b)->a] < static_cast<i128>(1) << 32;
 }
 
 /* the index of a[CONST] (codegen_expression_is_constant_index) */
@@ -175,7 +175,7 @@ VPRIV uint32_t codegen_expression_constant_index(cc *c, uint32_t n)
 
     for (b = N(n)->b; N(b)->op == AST_NODE_CAST; b = N(b)->a)
         ;
-    return (uint32_t)c->ipool[N(b)->a];
+    return static_cast<uint32_t>(c->ipool[N(b)->a]);
 }
 
 /* va_list is a pointer (Apple), not an array of one record (AAPCS64): it can be a register variable */
@@ -251,13 +251,14 @@ static void codegen_prepass_float_write_note(codegen_prepass_state *P,
         rhs = N(rhs)->a;
     if (cc_eval(c, rhs, &cv) &&
         (cv.kind == CC_VALUE_FLOAT || cv.kind == CC_VALUE_INTEGER)) {
-        double v = cv.kind == CC_VALUE_FLOAT ? cv.f : (double)cv.i;
+        double v = cv.kind == CC_VALUE_FLOAT ? cv.f : static_cast<double>(cv.i);
 
         if (cv.kind == CC_VALUE_FLOAT &&
             cv.ld) /* f may be 0 or inf where q is not */
             k = cv.q == 0
                     ? CODEGEN_FLOAT_FACT_NONNEGATIVE | CODEGEN_FLOAT_FACT_ZERO
-                : !(cv.q >> 127) && (cv.q << 1) <= ((u128)0x7fff << 113)
+                : !(cv.q >> 127) &&
+                        (cv.q << 1) <= (static_cast<u128>(0x7fff) << 113)
                     ? CODEGEN_FLOAT_FACT_NONNEGATIVE
                     : 0;
         else
@@ -288,14 +289,14 @@ static void codegen_prepass_float_write_note(codegen_prepass_state *P,
             ft->n == 1 && KIND(c, c->params[ft->aux]) == want)
             k = CODEGEN_FLOAT_FACT_NONNEGATIVE;
     }
-    *f = (uint8_t)(*f & CODEGEN_FLOAT_FACT_SEEN
-                       ? (*f & ~(CODEGEN_FLOAT_FACT_NONNEGATIVE |
-                                 CODEGEN_FLOAT_FACT_ZERO)) |
-                             (*f & k &
-                              (CODEGEN_FLOAT_FACT_NONNEGATIVE |
-                               CODEGEN_FLOAT_FACT_ZERO)) |
-                             (k & CODEGEN_FLOAT_FACT_BAD)
-                       : *f | CODEGEN_FLOAT_FACT_SEEN | k);
+    *f = static_cast<uint8_t>(
+        *f & CODEGEN_FLOAT_FACT_SEEN
+            ? (*f &
+               ~(CODEGEN_FLOAT_FACT_NONNEGATIVE | CODEGEN_FLOAT_FACT_ZERO)) |
+                  (*f & k &
+                   (CODEGEN_FLOAT_FACT_NONNEGATIVE | CODEGEN_FLOAT_FACT_ZERO)) |
+                  (k & CODEGEN_FLOAT_FACT_BAD)
+            : *f | CODEGEN_FLOAT_FACT_SEEN | k);
 }
 
 static void codegen_prepass_assignment_note(codegen_prepass_state *P,
@@ -330,9 +331,9 @@ static void codegen_prepass_assignment_note(codegen_prepass_state *P,
  */
 VPRIV uint8_t *codegen_function_once_flags(cc *c)
 {
-    uint8_t *r = (uint8_t *)(calloc(
-        (size_t)c->nsym + 64,
-        1)); /* refs in bits 0-1, calls in 2-3 (saturating) */
+    uint8_t *r = static_cast<uint8_t *>(
+        calloc(static_cast<size_t>(c->nsym) + 64,
+               1)); /* refs in bits 0-1, calls in 2-3 (saturating) */
 
     if (!r)
         return nullptr;
@@ -434,19 +435,19 @@ static bool codegen_inline_search_walks(cc *c, uint32_t s)
 
 VPRIV void codegen_inline_sizes_init(codegen_unit *E, cc *c, void *edge_space)
 {
-    size_t n = (size_t)c->nsym + 64;
+    size_t n = static_cast<size_t>(c->nsym) + 64;
 
-    E->inline_parameter_reads = (uint8_t *)calloc(n, 1);
-    E->call_edge_offsets = (uint32_t *)calloc(n, 4);
-    E->call_edge_counts = (uint32_t *)calloc(n, 4);
-    E->recursion_groups = (uint32_t *)calloc(n, 4);
-    E->inline_sizes = (uint16_t *)calloc(n, 2);
-    E->inline_sized = (_Atomic(uint8_t) *)calloc(n, 1);
+    E->inline_parameter_reads = static_cast<uint8_t *>(calloc(n, 1));
+    E->call_edge_offsets = static_cast<uint32_t *>(calloc(n, 4));
+    E->call_edge_counts = static_cast<uint32_t *>(calloc(n, 4));
+    E->recursion_groups = static_cast<uint32_t *>(calloc(n, 4));
+    E->inline_sizes = static_cast<uint16_t *>(calloc(n, 2));
+    E->inline_sized = static_cast<_Atomic(uint8_t) *>(calloc(n, 1));
     if (!E->inline_parameter_reads || !E->call_edge_offsets ||
         !E->call_edge_counts || !E->recursion_groups || !E->inline_sizes ||
         !E->inline_sized)
         vout_of_memory();
-    E->call_edges = (codegen_call_edge *)edge_space;
+    E->call_edges = static_cast<codegen_call_edge *>(edge_space);
     E->call_edge_count = 0;
     pthread_mutex_init(&E->call_edge_mutex, nullptr);
     pthread_mutex_init(&E->inline_size_mutex, nullptr);
@@ -458,7 +459,7 @@ VPRIV void codegen_inline_sizes_free(codegen_unit *E)
         return;
     free(E->inline_parameter_reads), free(E->call_edge_offsets),
         free(E->call_edge_counts), free(E->recursion_groups);
-    free(E->inline_sizes), free((void *)E->inline_sized);
+    free(E->inline_sizes), free(static_cast<void *>(E->inline_sized));
     free(E->inline_search.index), free(E->inline_search.low),
         free(E->inline_search.stack), free(E->inline_search.calls);
     free(E->inline_search.next), free(E->inline_search.on_stack);
@@ -491,13 +492,14 @@ static void codegen_inline_search(codegen_unit *E, cc *c, uint32_t r)
     uint32_t sp = 0, csp = 0, lim = WALK_INLINE_VIR_MAX;
 
     if (!G->index) {
-        size_t n = (size_t)c->nsym + 64;
+        size_t n = static_cast<size_t>(c->nsym) + 64;
 
-        G->index = (uint32_t *)calloc(n, 4), G->low = (uint32_t *)calloc(n, 4),
-        G->stack = (uint32_t *)malloc(n * 4);
-        G->calls = (uint32_t *)malloc(n * 4),
-        G->next = (uint32_t *)malloc(n * 4),
-        G->on_stack = (uint8_t *)calloc(n, 1);
+        G->index = static_cast<uint32_t *>(calloc(n, 4)),
+        G->low = static_cast<uint32_t *>(calloc(n, 4)),
+        G->stack = static_cast<uint32_t *>(malloc(n * 4));
+        G->calls = static_cast<uint32_t *>(malloc(n * 4)),
+        G->next = static_cast<uint32_t *>(malloc(n * 4)),
+        G->on_stack = static_cast<uint8_t *>(calloc(n, 1));
         if (!G->index || !G->low || !G->stack || !G->calls || !G->next ||
             !G->on_stack)
             vout_of_memory();
@@ -564,7 +566,7 @@ static void codegen_inline_search(codegen_unit *E, cc *c, uint32_t r)
                             ? 65535u
                             : z + E->inline_sizes[t];
             }
-            E->inline_sizes[s] = z > 65535 ? 65535 : (uint16_t)z;
+            E->inline_sizes[s] = z > 65535 ? 65535 : static_cast<uint16_t>(z);
         }
         for (uint32_t k = sp; k < top; k++)
             atomic_store_explicit(&E->inline_sized[G->stack[k]], 1,
@@ -634,7 +636,7 @@ VPRIV void codegen_function_walk_ensure(codegen_unit *E, cc *c, uint32_t s)
         E->function_local_span[2 * s] = P.llo,
                                    E->function_local_span[2 * s + 1] = P.lhi;
         E->function_node_counts[s] =
-            P.nodes > 65535 ? 65535 : (uint16_t)P.nodes;
+            P.nodes > 65535 ? 65535 : static_cast<uint16_t>(P.nodes);
         if (P.call_count) { /* (a search reads them once walked[s] is 2) */
             uint32_t k;
 
@@ -644,12 +646,12 @@ VPRIV void codegen_function_walk_ensure(codegen_unit *E, cc *c, uint32_t s)
                 E->call_edge_count += P.call_count;
             }
             memcpy(E->call_edges + k, codegen_prepass_calls,
-                   (size_t)P.call_count * sizeof *E->call_edges);
+                   static_cast<size_t>(P.call_count) * sizeof *E->call_edges);
             E->call_edge_offsets[s] = k, E->call_edge_counts[s] = P.call_count;
         }
         if (E->stats)
             E->walk_nanoseconds +=
-                (uint64_t)((codegen_clock_seconds() - t) * 1e9),
+                static_cast<uint64_t>((codegen_clock_seconds() - t) * 1e9),
                 E->walk_total++;
         atomic_store_explicit(&E->walked[s], 2, memory_order_release);
         return;
@@ -896,13 +898,14 @@ static int codegen_prepass_node_walk(codegen_prepass_state *P, uint32_t n)
             P->E->once[P->fn] |= 2;
         if (callee && P->record_calls) {
             if (P->call_count == codegen_prepass_call_capacity) {
-                codegen_call_edge *g = (codegen_call_edge *)(realloc(
-                    codegen_prepass_calls,
-                    (size_t)(codegen_prepass_call_capacity =
-                                 codegen_prepass_call_capacity
-                                     ? 2 * codegen_prepass_call_capacity
-                                     : 1024) *
-                        sizeof *g));
+                codegen_call_edge *g = static_cast<codegen_call_edge *>(
+                    realloc(codegen_prepass_calls,
+                            static_cast<size_t>(
+                                codegen_prepass_call_capacity =
+                                    codegen_prepass_call_capacity
+                                        ? 2 * codegen_prepass_call_capacity
+                                        : 1024) *
+                                sizeof *g));
 
                 if (!g)
                     vout_of_memory();
@@ -1077,7 +1080,7 @@ static int codegen_prepass_node_walk(codegen_prepass_state *P, uint32_t n)
         lab = 1;
         break;
     case AST_NODE_LABEL:
-        P->E->label_cleanup_depth[x->a] = (uint16_t)P->cdepth;
+        P->E->label_cleanup_depth[x->a] = static_cast<uint16_t>(P->cdepth);
         P->E->label_flags[x->a] |= CODEGEN_LABEL_DEFINED;
         if (c->labels[x->a].addr_taken)
             P->E->label_flags[x->a] |=
@@ -1125,7 +1128,8 @@ static int codegen_prepass_node_walk(codegen_prepass_state *P, uint32_t n)
 
 VPRIV int codegen_u32_compare(const void *a, const void *b)
 {
-    uint32_t x = *(const uint32_t *)a, y = *(const uint32_t *)b;
+    uint32_t x = *static_cast<const uint32_t *>(a),
+             y = *static_cast<const uint32_t *>(b);
 
     return x < y ? -1 : x > y;
 }
@@ -1161,7 +1165,8 @@ VPRIV bool codegen_inline_object_size(codegen_context *e, uint32_t fn,
             continue;
         uint32_t arg = c->lists[x->b + i];
         return !codegen_expression_has_side_effects(c, arg) &&
-               cc_builtin_object_size(c, arg, (unsigned)cv.i, size);
+               cc_builtin_object_size(c, arg, static_cast<unsigned>(cv.i),
+                                      size);
     }
     return false;
 }

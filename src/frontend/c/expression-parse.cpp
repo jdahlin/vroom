@@ -40,7 +40,8 @@ static uint32_t cc_sizeof_type_build(cc *c, ast_qualified_type t, uint32_t loc,
             cc_report_note(c, c->tags[AST_TYPE(c, t)->aux].loc,
                            "forward declaration of '%s'", tyname(c, t));
     }
-    return cc_node_integer_new(c, (i128)cc_type_size(c, t), c->t_size, loc);
+    return cc_node_integer_new(c, static_cast<i128>(cc_type_size(c, t)),
+                               c->t_size, loc);
 }
 
 static uint32_t cc_alignof_expression_build(cc *c, uint32_t e)
@@ -199,7 +200,7 @@ static __attribute__((noinline)) uint32_t cc_unary_operator_parse(cc *c)
         {
             uint32_t r = cc_node_new(c, AST_NODE_UNARY, AST_NODE(n)->ty, loc);
 
-            AST_NODE(r)->aux = (uint16_t)op;
+            AST_NODE(r)->aux = static_cast<uint16_t>(op);
             AST_NODE(r)->a = n;
             if (op == LEX_TOKEN_MINUS) {
                 cc_node_span_set(c, r, loc);
@@ -918,8 +919,8 @@ static __attribute__((noinline)) uint32_t cc_assignment_rest_parse(cc *c,
         c->uv_asg = 0;
         r = cc_assignment_parse(c);
         if (unlikely(pend)) {
-            c->syms[pend].flags &=
-                (uint32_t)(~AST_SYMBOL_FLAG_UNINITIALIZED_PENDING); /* (after the right side: "z = z + 1" reads z first) */
+            c->syms[pend].flags &= static_cast<uint32_t>(
+                ~AST_SYMBOL_FLAG_UNINITIALIZED_PENDING); /* (after the right side: "z = z + 1" reads z first) */
             c->uv_asg = 0;
         }
     }

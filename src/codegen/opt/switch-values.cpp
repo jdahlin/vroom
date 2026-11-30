@@ -68,7 +68,7 @@ static bool sv_constant(svproof *p, uint32_t n, uint64_t *v)
     cc_value cv;
     if (!cc_eval(c, n, &cv) || cv.kind != CC_VALUE_INTEGER)
         return false;
-    *v = (uint64_t)codegen_integer_truncate(c, cv.i, x->ty);
+    *v = static_cast<uint64_t>(codegen_integer_truncate(c, cv.i, x->ty));
     return true;
 }
 
@@ -154,7 +154,7 @@ VPRIV bool em_switch_values_plan(cc *c, uint32_t n, em_switch_values_recipe *r)
         return false;
     const node *sw = N(n), *body = N(sw->b);
     ast_qualified_type ct = N(sw->a)->ty;
-    unsigned bits = (unsigned)codegen_type_size(c, ct) * 8;
+    unsigned bits = static_cast<unsigned>(codegen_type_size(c, ct)) * 8;
     if (body->op != AST_NODE_BLOCK || body->c < 7 || body->c > 128 ||
         !sv_integer(c, ct) || (bits != 32 && bits != 64))
         return false;
@@ -190,13 +190,15 @@ VPRIV bool em_switch_values_plan(cc *c, uint32_t n, em_switch_values_recipe *r)
     if (!em_switch_prepare(p.cases, p.n, bits, codegen_type_is_signed(c, ct)))
         return false;
     i128 lo = p.cases[0].lo, hi = p.cases[p.n - 1].hi;
-    u128 span = (u128)hi - (u128)lo;
+    u128 span = static_cast<u128>(hi) - static_cast<u128>(lo);
     if (span >= 256)
         return false;
-    unsigned slots = (unsigned)span + 1, covered = 0, distinct = 1;
+    unsigned slots = static_cast<unsigned>(span) + 1, covered = 0, distinct = 1;
     uint64_t seen[65] = {p.fallback};
     for (const auto &entry : vspan(p.cases, p.n)) {
-        covered += (unsigned)((u128)entry.hi - (u128)entry.lo) + 1;
+        covered += static_cast<unsigned>(static_cast<u128>(entry.hi) -
+                                         static_cast<u128>(entry.lo)) +
+                   1;
         uint64_t v = p.value[entry.target];
         unsigned j = 0;
         while (j < distinct && seen[j] != v)
@@ -217,8 +219,10 @@ VPRIV bool em_switch_values_plan(cc *c, uint32_t n, em_switch_values_recipe *r)
     for (auto &value : vspan(r->values, slots))
         value = p.fallback;
     for (const auto &entry : vspan(p.cases, p.n)) {
-        unsigned a = (unsigned)((u128)entry.lo - (u128)lo);
-        unsigned b = (unsigned)((u128)entry.hi - (u128)lo);
+        unsigned a = static_cast<unsigned>(static_cast<u128>(entry.lo) -
+                                           static_cast<u128>(lo));
+        unsigned b = static_cast<unsigned>(static_cast<u128>(entry.hi) -
+                                           static_cast<u128>(lo));
         for (; a <= b; a++)
             r->values[a] = p.value[entry.target];
     }
@@ -234,15 +238,15 @@ struct em_switch_values_data {
 
 static inline unsigned char *switch_value_bytes(struct em_switch_values_data *p)
 {
-    return (unsigned char *)(p + 1);
+    return reinterpret_cast<unsigned char *>(p + 1);
 }
 
 VPRIV bool em_switch_values_queue(codegen_context *e, uint32_t n,
                                   const em_switch_values_recipe *r)
 {
-    size_t len = (size_t)r->slots * r->element_bytes;
+    size_t len = static_cast<size_t>(r->slots) * r->element_bytes;
     struct em_switch_values_data *t =
-        (struct em_switch_values_data *)malloc(sizeof *t + len);
+        static_cast<struct em_switch_values_data *>(malloc(sizeof *t + len));
     if (!t)
         return false;
     t->node = n;
@@ -252,7 +256,7 @@ VPRIV bool em_switch_values_queue(codegen_context *e, uint32_t n,
     for (unsigned i = 0; i < r->slots; i++)
         for (unsigned b = 0; b < r->element_bytes; b++)
             switch_value_bytes(t)[i * r->element_bytes + b] =
-                (unsigned char)(r->values[i] >> (8 * b));
+                static_cast<unsigned char>(r->values[i] >> (8 * b));
     struct em_switch_values_data **tail = &e->switch_values;
     while (*tail)
         tail = &(*tail)->next;
@@ -279,7 +283,7 @@ VPRIV void em_switch_values_emit(codegen_context *e)
                       : t->bytes == 4 ? 2
                       : t->bytes == 2 ? 1
                                       : 0;
-        size_t len = (size_t)t->slots * t->bytes,
+        size_t len = static_cast<size_t>(t->slots) * t->bytes,
                h = codegen_item_open(e, CODEGEN_ITEM_TEXT);
         if (WASM(e->compile_context)) {
             vtext_string_append(&e->out, "\t.section\t.rodata.");
@@ -311,7 +315,7 @@ VPRIV void em_switch_values_emit(codegen_context *e)
                 vtext_string_append(&e->out, "\t.size\t");
                 codegen_reference_name_append(e->compile_context, &e->out, ref);
                 vtext_format_append(&e->out, ", %llu\n",
-                                    (unsigned long long)len);
+                                    static_cast<unsigned long long>(len));
             }
         }
     }

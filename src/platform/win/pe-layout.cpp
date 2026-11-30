@@ -91,7 +91,7 @@ static pe_partial *pe_partial_get(const char *name, uint32_t chars)
         else
             lo = mid + 1;
     }
-    pe_partial *p = (pe_partial *)pe_alloc(sizeof *p);
+    pe_partial *p = static_cast<pe_partial *>(pe_alloc(sizeof *p));
     p->name = name;
     p->chars = chars;
     PE_PUSH(pe_partials, pe_partial_count, pe_partial_capacity, p);
@@ -125,7 +125,7 @@ static pe_output *pe_output_get(const char *name, uint32_t chars)
     for (uint32_t i = 0; i < pe_output_count; i++)
         if (!strcmp(pe_outputs[i]->name, name) && pe_outputs[i]->chars == chars)
             return pe_outputs[i];
-    pe_output *o = (pe_output *)pe_alloc(sizeof *o);
+    pe_output *o = static_cast<pe_output *>(pe_alloc(sizeof *o));
     o->name = name;
     o->chars = chars;
     PE_PUSH(pe_outputs, pe_output_count, pe_output_capacity, o);
@@ -144,10 +144,10 @@ static pe_output *pe_output_find(const char *name)
 static const char *pe_output_section_name(const char *name)
 {
     size_t n = strcspn(name, "$");
-    const char *dot =
-        (const char *)(n > 1 ? memchr(name + 1, '.', n - 1) : nullptr);
+    const char *dot = static_cast<const char *>(
+        n > 1 ? memchr(name + 1, '.', n - 1) : nullptr);
     if (dot)
-        n = (size_t)(dot - name);
+        n = static_cast<size_t>(dot - name);
     return name[n] ? pe_strndup(name, n) : name;
 }
 
@@ -175,7 +175,8 @@ static pe_chunk *pe_synth(uint8_t kind, uint32_t size, uint32_t align)
 
 static int pe_import_name_cmp(const void *a, const void *b)
 {
-    const pe_file *x = *(pe_file *const *)a, *y = *(pe_file *const *)b;
+    const pe_file *x = *static_cast<pe_file *const *>(a),
+                  *y = *static_cast<pe_file *const *>(b);
     const char *nx = x->imp_sym->name + 6, *ny = y->imp_sym->name + 6;
     int c = strcmp(nx, ny);
     if (c)
@@ -200,7 +201,7 @@ static bool pe_idata_create(void)
             PE_PUSH(dlls, ndll, capdll, f->dll_name);
     }
     pe_file **group =
-        (pe_file **)(malloc((pe_import_count + 1) * sizeof *group));
+        static_cast<pe_file **>(malloc((pe_import_count + 1) * sizeof *group));
     if (!group)
         pe_oom();
     for (uint32_t d = 0; d < ndll; d++) {
@@ -223,8 +224,9 @@ static bool pe_idata_create(void)
                 lk->value = ad->value = f->hint;
             } else {
                 size_t ln = strlen(f->external_name);
-                pe_chunk *h = pe_synth(PE_CHUNK_HINT_NAME,
-                                       (uint32_t)pe_align_up(ln + 3, 2), 2);
+                pe_chunk *h =
+                    pe_synth(PE_CHUNK_HINT_NAME,
+                             static_cast<uint32_t>(pe_align_up(ln + 3, 2)), 2);
                 h->str = f->external_name;
                 h->value = f->hint;
                 lk = pe_synth(PE_CHUNK_LOOKUP, 8, 8);
@@ -245,8 +247,9 @@ static bool pe_idata_create(void)
             group[i]->location = pe_idata_addresses[base + i];
             group[i]->imp_sym->chunk = group[i]->location;
         }
-        pe_chunk *name = pe_synth(PE_CHUNK_STRING,
-                                  (uint32_t)strlen(group[0]->dll_name) + 1, 1);
+        pe_chunk *name =
+            pe_synth(PE_CHUNK_STRING,
+                     static_cast<uint32_t>(strlen(group[0]->dll_name)) + 1, 1);
         name->str = group[0]->dll_name;
         PE_PUSH(pe_idata_names, pe_nnames, pe_cnames, name);
         pe_chunk *dir =
@@ -435,7 +438,8 @@ static void pe_create_sections(void)
             pe_output_add(o, p->chunks[k]);
     }
     /* discardable sections last, .debug_* after the others, .rsrc before them */
-    pe_output **sorted = (pe_output **)malloc(pe_output_count * sizeof *sorted);
+    pe_output **sorted =
+        static_cast<pe_output **>(malloc(pe_output_count * sizeof *sorted));
     if (!sorted)
         pe_oom();
     uint32_t n = 0;
@@ -480,7 +484,7 @@ static void pe_runtime_pseudo_relocs(void)
                 continue;
             for (uint32_t r = 0; r < c->nrelocs; r++) {
                 const uint8_t *rel =
-                    c->relocs + (size_t)r * COFF_RELOCATION_SIZE;
+                    c->relocs + static_cast<size_t>(r) * COFF_RELOCATION_SIZE;
                 uint32_t ix = pe_rd32(rel + 4);
                 pe_symbol *t = ix < f->nsyms ? f->syms[ix] : nullptr;
                 if (!t || !t->runtime_pseudo_reloc || !pe_sym_is_defined(t) ||
@@ -507,7 +511,8 @@ static void pe_runtime_pseudo_relocs(void)
                             "is too narrow (only %d bits wide); this can fail "
                             "at runtime depending on memory layout",
                             pe_file_name(f), t->name, bits);
-                pe_pseudo_reloc pr = {t, c, pe_rd32(rel), (uint32_t)bits};
+                pe_pseudo_reloc pr = {t, c, pe_rd32(rel),
+                                      static_cast<uint32_t>(bits)};
                 PE_PUSH(rels, n, cap, pr);
             }
         }
@@ -531,7 +536,8 @@ static void pe_runtime_pseudo_relocs(void)
         pe_synth(PE_CHUNK_PSEUDO_RELOC_TABLE, n ? 12 + 12 * n : 0, 4);
     if (n) {
         /* (into the arena: the table lives as long as the link) */
-        pe_pseudo_reloc *keep = (pe_pseudo_reloc *)pe_alloc(n * sizeof *keep);
+        pe_pseudo_reloc *keep =
+            static_cast<pe_pseudo_reloc *>(pe_alloc(n * sizeof *keep));
         memcpy(keep, rels, n * sizeof *keep);
         free(rels);
         rels = keep;
@@ -637,8 +643,9 @@ static void pe_export_table(void)
         if (!cfg.exports[i].no_name)
             nnames++;
     }
-    pe_chunk *dll = pe_synth(PE_CHUNK_STRING,
-                             (uint32_t)strlen(pe_basename(cfg.output)) + 1, 1);
+    pe_chunk *dll =
+        pe_synth(PE_CHUNK_STRING,
+                 static_cast<uint32_t>(strlen(pe_basename(cfg.output))) + 1, 1);
     dll->str = pe_basename(cfg.output);
     pe_export_base = base;
     pe_chunk *addr =
@@ -647,12 +654,14 @@ static void pe_export_table(void)
     pe_chunk *ords = pe_synth(PE_CHUNK_EXPORT_ORDINALS, nnames * 2, 1);
     pe_chunk *dir =
         pe_synth(PE_CHUNK_EXPORT_DIRECTORY, PE_EXPORT_DIRECTORY_SIZE, 4);
-    pe_chunk **strs = (pe_chunk **)(pe_alloc((nnames + 1) * sizeof *strs));
+    pe_chunk **strs =
+        static_cast<pe_chunk **>(pe_alloc((nnames + 1) * sizeof *strs));
     uint32_t k = 0;
     for (uint32_t i = 0; i < cfg.nexports; i++)
         if (!cfg.exports[i].no_name) {
             pe_chunk *s = pe_synth(
-                PE_CHUNK_STRING, (uint32_t)strlen(cfg.exports[i].name) + 1, 1);
+                PE_CHUNK_STRING,
+                static_cast<uint32_t>(strlen(cfg.exports[i].name)) + 1, 1);
             s->str = cfg.exports[i].name;
             strs[k++] = s;
         }
@@ -675,9 +684,10 @@ static void pe_export_table(void)
     /* forwarders: the address entry is the RVA of "DLL.NAME" */
     for (uint32_t i = 0; i < cfg.nexports; i++)
         if (cfg.exports[i].forward_to) {
-            pe_chunk *f =
-                pe_synth(PE_CHUNK_STRING,
-                         (uint32_t)strlen(cfg.exports[i].forward_to) + 1, 1);
+            pe_chunk *f = pe_synth(
+                PE_CHUNK_STRING,
+                static_cast<uint32_t>(strlen(cfg.exports[i].forward_to)) + 1,
+                1);
             f->str = cfg.exports[i].forward_to;
             cfg.exports[i].forward_chunk = f;
             pe_output_add(pe_edata, f);
@@ -733,7 +743,8 @@ struct pe_baserel {
 
 static int pe_baserel_cmp(const void *a, const void *b)
 {
-    const pe_baserel *x = (const pe_baserel *)a, *y = (const pe_baserel *)b;
+    const pe_baserel *x = static_cast<const pe_baserel *>(a),
+                     *y = static_cast<const pe_baserel *>(b);
     return x->rva < y->rva ? -1 : x->rva > y->rva;
 }
 
@@ -747,15 +758,16 @@ static void pe_baserel_blocks(pe_baserel *v, uint32_t n)
         uint32_t page = v[i].rva & ~0xfffu, j = i;
         while (j < n && (v[j].rva & ~0xfffu) == page)
             j++;
-        uint32_t size = (uint32_t)pe_align_up((j - i) * 2 + 8, 4);
+        uint32_t size = static_cast<uint32_t>(pe_align_up((j - i) * 2 + 8, 4));
         pe_chunk *c = pe_synth(PE_CHUNK_BASEREL_BLOCK, size, 4);
-        c->bytes = (uint8_t *)pe_alloc(size);
+        c->bytes = static_cast<uint8_t *>(pe_alloc(size));
         pe_wr32(c->bytes, page);
         pe_wr32(c->bytes + 4, size);
         for (uint32_t k = i; k < j; k++)
             pe_wr16(
                 c->bytes + 8 + (k - i) * 2,
-                (uint16_t)((uint32_t)(v[k].type << 12) | (v[k].rva - page)));
+                static_cast<uint16_t>(static_cast<uint32_t>(v[k].type << 12) |
+                                      (v[k].rva - page)));
         pe_output_add(pe_reloc, c);
         i = j;
     }
@@ -783,7 +795,7 @@ static void pe_add_baserels(void)
                 continue;
             for (uint32_t r = 0; r < c->nrelocs; r++) {
                 const uint8_t *rel =
-                    c->relocs + (size_t)r * COFF_RELOCATION_SIZE;
+                    c->relocs + static_cast<size_t>(r) * COFF_RELOCATION_SIZE;
                 if (pe_rd16(rel + 8) != IMAGE_REL_AMD64_ADDR64)
                     continue;
                 uint32_t ix = pe_rd32(rel + 4);
@@ -803,11 +815,11 @@ static void pe_add_baserels(void)
 
 static void pe_assign_addresses(void)
 {
-    pe_size_of_headers = (uint32_t)pe_align_up(
-        PE_DOS_HEADER_SIZE + 56 + 4 + COFF_FILE_HEADER_SIZE +
-            PE32PLUS_OPTIONAL_HEADER_SIZE +
-            COFF_SECTION_HEADER_SIZE * pe_output_count,
-        cfg.file_align);
+    pe_size_of_headers = static_cast<uint32_t>(
+        pe_align_up(PE_DOS_HEADER_SIZE + 56 + 4 + COFF_FILE_HEADER_SIZE +
+                        PE32PLUS_OPTIONAL_HEADER_SIZE +
+                        COFF_SECTION_HEADER_SIZE * pe_output_count,
+                    cfg.file_align));
     pe_file_size = pe_size_of_headers;
     uint64_t rva = pe_align_up(pe_size_of_headers, cfg.section_align);
     for (uint32_t oi = 0; oi < pe_output_count; oi++) {
@@ -815,11 +827,11 @@ static void pe_assign_addresses(void)
         if (o == pe_reloc)
             pe_add_baserels();
         uint64_t raw = 0, vsize = 0;
-        o->rva = (uint32_t)rva;
+        o->rva = static_cast<uint32_t>(rva);
         for (uint32_t ci = 0; ci < o->nchunks; ci++) {
             pe_chunk *c = o->chunks[ci];
             vsize = pe_align_up(vsize, c->align);
-            c->rva = (uint32_t)(rva + vsize);
+            c->rva = static_cast<uint32_t>(rva + vsize);
             c->os = o;
             vsize += c->size;
             if (c->has_data)
@@ -827,14 +839,15 @@ static void pe_assign_addresses(void)
         }
         if (vsize > UINT32_MAX)
             pe_error("section larger than 4 GiB: %s", o->name);
-        o->virtual_size = (uint32_t)vsize;
-        o->raw_size = (uint32_t)raw;
+        o->virtual_size = static_cast<uint32_t>(vsize);
+        o->raw_size = static_cast<uint32_t>(raw);
         if (raw)
-            o->file_offset = (uint32_t)pe_file_size;
+            o->file_offset = static_cast<uint32_t>(pe_file_size);
         rva += pe_align_up(vsize, cfg.section_align);
         pe_file_size += pe_align_up(raw, cfg.file_align);
     }
-    pe_size_of_image = (uint32_t)pe_align_up(rva, cfg.section_align);
+    pe_size_of_image =
+        static_cast<uint32_t>(pe_align_up(rva, cfg.section_align));
     if (rva > UINT32_MAX)
         pe_error("image larger than 4 GiB");
 }

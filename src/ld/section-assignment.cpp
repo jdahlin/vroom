@@ -12,8 +12,8 @@ struct ld_orphan_entry {
 
 static int ld_orphan_entry_compare(const void *a, const void *b)
 {
-    const ld_orphan_entry *x = (const ld_orphan_entry *)a;
-    const ld_orphan_entry *y = (const ld_orphan_entry *)b;
+    const ld_orphan_entry *x = static_cast<const ld_orphan_entry *>(a);
+    const ld_orphan_entry *y = static_cast<const ld_orphan_entry *>(b);
 
     if (x->key != y->key) {
         if (x->key < y->key)
@@ -28,8 +28,8 @@ static int ld_orphan_entry_compare(const void *a, const void *b)
 static void ld_orphans_sort(struct ld_context *ctx)
 {
     uint32_t n = ctx->layout.orphans.n;
-    ld_orphan_entry *v =
-        (ld_orphan_entry *)ld_region_alloc(n * sizeof *v + sizeof *v);
+    ld_orphan_entry *v = static_cast<ld_orphan_entry *>(
+        ld_region_alloc(n * sizeof *v + sizeof *v));
 
     for (uint32_t i = 0; i < n; i++) {
         uint32_t section = ctx->layout.orphans.v[i];
@@ -273,7 +273,7 @@ VPRIV void ld_input_sections_assign(struct ld_context *ctx)
     if (ctx->output.eh_frame_header_section !=
         LD_NONE) /* lld EhFrameHeader::getSize: 12 + 8 per FDE */
         ctx->inputs.sections.v[ctx->output.eh_frame_header_section].size =
-            12 + 8 * (uint64_t)ctx->layout.eh_frame_fdes.n;
+            12 + 8 * static_cast<uint64_t>(ctx->layout.eh_frame_fdes.n);
     /* output section ownership */
     for (const auto &input_description : ctx->script.input_descriptions)
         for (uint32_t s = 0; s < input_description.sections.n; s++)

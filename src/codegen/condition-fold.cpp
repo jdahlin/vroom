@@ -106,9 +106,10 @@ static bool codegen_type_range(cc *c, ast_qualified_type t, i128 *lo, i128 *hi)
         return false;
     sz = codegen_type_size(c, t) * 8;
     if (codegen_type_is_signed(c, t))
-        *lo = -((i128)1 << (sz - 1)), *hi = ((i128)1 << (sz - 1)) - 1;
+        *lo = -(static_cast<i128>(1) << (sz - 1)),
+        *hi = (static_cast<i128>(1) << (sz - 1)) - 1;
     else
-        *lo = 0, *hi = ((i128)1 << sz) - 1;
+        *lo = 0, *hi = (static_cast<i128>(1) << sz) - 1;
     return true;
 }
 

@@ -128,7 +128,7 @@ static void *zalloc(ElfObj *o, size_t n)
 {
     /* the object's arena: freed with the object */
     vregion *r = &o->arena;
-    size_t at = (r->used + 15) & ~(size_t)15;
+    size_t at = (r->used + 15) & ~static_cast<size_t>(15);
     if (at + n > r->cap) {
         elf_error(o, "out of memory");
         return nullptr;
@@ -193,14 +193,15 @@ static int user_sec(ElfObj *o, Mo *m, const ElfSec *se)
     if (!memchr(p, ',', se->len))
         return 0;
     while (nf < 4) {
-        const char *q = (const char *)(memchr(p, ',', (size_t)(e - p)));
+        const char *q = static_cast<const char *>(
+            memchr(p, ',', static_cast<size_t>(e - p)));
         const char *z = q ? q : e;
         while (p < z && *p == ' ')
             p++;
         const char *t = z;
         while (t > p && t[-1] == ' ')
             t--;
-        f[nf] = p, fl[nf++] = (size_t)(t - p);
+        f[nf] = p, fl[nf++] = static_cast<size_t>(t - p);
         if (!q)
             break;
         p = q + 1;
@@ -209,7 +210,7 @@ static int user_sec(ElfObj *o, Mo *m, const ElfSec *se)
         elf_error(o,
                   "Mach-O: section '%.*s' is not 'segment,section' with names "
                   "of at most 16 characters",
-                  (int)se->len, se->name);
+                  static_cast<int>(se->len), se->name);
         return -1;
     }
     uint32_t flags = 0;
@@ -219,8 +220,8 @@ static int user_sec(ElfObj *o, Mo *m, const ElfSec *se)
                (strlen(types[k].n) != fl[2] || memcmp(types[k].n, f[2], fl[2])))
             k++;
         if (k == sizeof types / sizeof *types) {
-            elf_error(o, "Mach-O: unknown section type '%.*s'", (int)fl[2],
-                      f[2]);
+            elf_error(o, "Mach-O: unknown section type '%.*s'",
+                      static_cast<int>(fl[2]), f[2]);
             return -1;
         }
         flags = types[k].v;
@@ -228,17 +229,18 @@ static int user_sec(ElfObj *o, Mo *m, const ElfSec *se)
     for (const char *a = nf > 3 ? f[3] : nullptr,
                     *ae = a ? f[3] + fl[3] : nullptr;
          a && a < ae;) {
-        const char *z = (const char *)(memchr(a, '+', (size_t)(ae - a)));
+        const char *z = static_cast<const char *>(
+            memchr(a, '+', static_cast<size_t>(ae - a)));
         if (!z)
             z = ae;
         size_t k = 0;
         while (k < sizeof attrs / sizeof *attrs &&
-               (strlen(attrs[k].n) != (size_t)(z - a) ||
-                memcmp(attrs[k].n, a, (size_t)(z - a))))
+               (strlen(attrs[k].n) != static_cast<size_t>(z - a) ||
+                memcmp(attrs[k].n, a, static_cast<size_t>(z - a))))
             k++;
         if (k == sizeof attrs / sizeof *attrs) {
             elf_error(o, "Mach-O: unknown section attribute '%.*s'",
-                      (int)(z - a), a);
+                      static_cast<int>(z - a), a);
             return -1;
         }
         flags |= attrs[k].v;
@@ -288,7 +290,7 @@ static int sec_map(ElfObj *o, Mo *m, uint32_t s)
         return M_DATA;
     if (pfx(se, ".rodata")) {
         /* pointers need rebasing: __DATA,__const */
-        ElfFix *fx = (ElfFix *)o->fixes.base;
+        ElfFix *fx = reinterpret_cast<ElfFix *>(o->fixes.base);
         for (uint32_t f = s; f; f = elf_frag(o, f)->next)
             for (uint32_t i = elf_frag(o, f)->fix_head; i; i = fx[i].next)
                 if (is_reloc_word(fx[i].type) && fx[i].v.add &&
@@ -335,7 +337,8 @@ static void symrel(ElfObj *o, Mo *m, int ms, uint32_t addr, uint32_t sid,
 {
     ElfSym *y = elf_symp(o, sid);
     if ((y->flags & ESYM_TEMP) && !defined(y)) {
-        elf_error(o, "undefined temporary symbol '%.*s'", (int)y->len, y->name);
+        elf_error(o, "undefined temporary symbol '%.*s'",
+                  static_cast<int>(y->len), y->name);
         return;
     }
     if (add) {
@@ -343,7 +346,8 @@ static void symrel(ElfObj *o, Mo *m, int ms, uint32_t addr, uint32_t sid,
             elf_error(o, "relocation addend out of range");
             return;
         }
-        addrel(o, m, ms, addr, (uint32_t)add, 0, 2, 0, ARM64_RELOC_ADDEND);
+        addrel(o, m, ms, addr, static_cast<uint32_t>(add), 0, 2, 0,
+               ARM64_RELOC_ADDEND);
     }
     m->needsym[sid] = 1;
     addrel(o, m, ms, addr, sid, pcrel, len, 1,
@@ -353,7 +357,7 @@ static void symrel(ElfObj *o, Mo *m, int ms, uint32_t addr, uint32_t sid,
 static void put(uint8_t *p, uint64_t v, int n)
 {
     for (int i = 0; i < n; i++)
-        p[i] = (uint8_t)(v >> 8 * i);
+        p[i] = static_cast<uint8_t>(v >> 8 * i);
 }
 
 static void resolve(ElfObj *o, Mo *m, ElfFix *x)
@@ -363,7 +367,7 @@ static void resolve(ElfObj *o, Mo *m, ElfFix *x)
     if (ms < 0)
         return; /* dropped section */
     uint64_t P = m->vaddr[f->sec] + f->base + x->off;
-    uint32_t raddr = (uint32_t)(P - m->maddr[ms]);
+    uint32_t raddr = static_cast<uint32_t>(P - m->maddr[ms]);
     uint32_t aid = x->v.add, bid = x->v.sub;
     ElfSym *a = aid ? elf_symp(o, aid) : nullptr,
            *b = bid ? elf_symp(o, bid) : nullptr;
@@ -371,12 +375,12 @@ static void resolve(ElfObj *o, Mo *m, ElfFix *x)
     uint32_t t = x->type;
 
     if (a && (a->flags & ESYM_ABS)) {
-        c += (int64_t)a->value;
+        c += static_cast<int64_t>(a->value);
         a = nullptr;
         aid = 0;
     }
     if (b && (b->flags & ESYM_ABS)) {
-        c -= (int64_t)b->value;
+        c -= static_cast<int64_t>(b->value);
         b = nullptr;
         bid = 0;
     }
@@ -390,8 +394,8 @@ static void resolve(ElfObj *o, Mo *m, ElfFix *x)
         }
         if (a && defined(a) && sym_msec(o, m, a) == sym_msec(o, m, b)) {
             elf_patch(o, x,
-                      (int64_t)sym_addr(o, m, a) - (int64_t)sym_addr(o, m, b) +
-                          c);
+                      static_cast<int64_t>(sym_addr(o, m, a)) -
+                          static_cast<int64_t>(sym_addr(o, m, b)) + c);
             return;
         }
         if (!a || !is_reloc_word(t)) {
@@ -403,7 +407,7 @@ static void resolve(ElfObj *o, Mo *m, ElfFix *x)
         m->needsym[bid] = m->needsym[aid] = 1;
         addrel(o, m, ms, raddr, bid, 0, len, 1, ARM64_RELOC_SUBTRACTOR);
         addrel(o, m, ms, raddr, aid, 0, len, 1, ARM64_RELOC_UNSIGNED);
-        put(x->p, (uint64_t)c, len == 3 ? 8 : 4);
+        put(x->p, static_cast<uint64_t>(c), len == 3 ? 8 : 4);
         return;
     }
     if (!a) {
@@ -429,12 +433,12 @@ static void resolve(ElfObj *o, Mo *m, ElfFix *x)
         return;
     }
     int same = defined(a) && sym_msec(o, m, a) == ms;
-    int64_t S = defined(a) ? (int64_t)sym_addr(o, m, a) : 0;
+    int64_t S = defined(a) ? static_cast<int64_t>(sym_addr(o, m, a)) : 0;
     switch (t) {
     case R_AARCH64_JUMP26:
     case R_AARCH64_CALL26:
         if (same) {
-            elf_patch(o, x, S + c - (int64_t)P);
+            elf_patch(o, x, S + c - static_cast<int64_t>(P));
             return;
         }
         symrel(o, m, ms, raddr, aid, 1, 2, ARM64_RELOC_BRANCH26, c);
@@ -447,7 +451,7 @@ static void resolve(ElfObj *o, Mo *m, ElfFix *x)
     case R_AARCH64_PREL32:
     case R_AARCH64_PREL16:
         if (same) {
-            elf_patch(o, x, S + c - (int64_t)P);
+            elf_patch(o, x, S + c - static_cast<int64_t>(P));
             return;
         }
         elf_error(o,
@@ -485,7 +489,7 @@ static void resolve(ElfObj *o, Mo *m, ElfFix *x)
         m->needsym[aid] = 1;
         addrel(o, m, ms, raddr, aid, 0, t == R_AARCH64_ABS64 ? 3 : 2, 1,
                ARM64_RELOC_UNSIGNED);
-        put(x->p, (uint64_t)c, t == R_AARCH64_ABS64 ? 8 : 4);
+        put(x->p, static_cast<uint64_t>(c), t == R_AARCH64_ABS64 ? 8 : 4);
         return;
     }
     elf_error(o, "Mach-O: unsupported relocation type %u", t);
@@ -495,11 +499,11 @@ static _Thread_local ElfObj
     *sort_o; /* qsort has no context: per thread (vccd, vpp --batch) */
 static int name_cmp(const void *pa, const void *pb)
 {
-    const ElfSym *a = elf_symp(sort_o, *(const uint32_t *)pa),
-                 *b = elf_symp(sort_o, *(const uint32_t *)pb);
+    const ElfSym *a = elf_symp(sort_o, *static_cast<const uint32_t *>(pa)),
+                 *b = elf_symp(sort_o, *static_cast<const uint32_t *>(pb));
     uint32_t n = a->len < b->len ? a->len : b->len;
     int r = memcmp(a->name, b->name, n);
-    return r ? r : (int)a->len - (int)b->len;
+    return r ? r : static_cast<int>(a->len) - static_cast<int>(b->len);
 }
 
 static uint64_t al(uint64_t v, uint64_t a)
@@ -510,25 +514,27 @@ static uint64_t al(uint64_t v, uint64_t a)
 size_t macho_finish(ElfObj *o)
 {
     uint32_t ns = o->nsec;
-    Mo *m = (Mo *)zalloc(o, sizeof *m);
+    Mo *m = static_cast<Mo *>(zalloc(o, sizeof *m));
     if (!m)
         return 0;
     o->fin = m;
     elf_layout(o);
     if (o->has_err)
         return 0;
-    m->map = (int8_t *)zalloc(o, ns + 1);
-    m->vaddr = (uint64_t *)(zalloc(o, sizeof(uint64_t) * (ns + 1)));
-    m->needsym = (uint8_t *)zalloc(o, o->nsym + 1);
-    m->nlidx = (uint32_t *)(zalloc(o, sizeof(uint32_t) * (o->nsym + 1)));
-    m->strx = (uint32_t *)(zalloc(o, sizeof(uint32_t) * (o->nsym + 1)));
+    m->map = static_cast<int8_t *>(zalloc(o, ns + 1));
+    m->vaddr = static_cast<uint64_t *>(zalloc(o, sizeof(uint64_t) * (ns + 1)));
+    m->needsym = static_cast<uint8_t *>(zalloc(o, o->nsym + 1));
+    m->nlidx =
+        static_cast<uint32_t *>(zalloc(o, sizeof(uint32_t) * (o->nsym + 1)));
+    m->strx =
+        static_cast<uint32_t *>(zalloc(o, sizeof(uint32_t) * (o->nsym + 1)));
     if (o->has_err)
         return 0;
     /* sections */
     uint64_t moffs[M_N] = {0};
     for (uint32_t s = 1; s < ns; s++) {
         int k = sec_map(o, m, s);
-        m->map[s] = (int8_t)k;
+        m->map[s] = static_cast<int8_t>(k);
     }
     if (o->has_err)
         return 0;
@@ -544,15 +550,15 @@ size_t macho_finish(ElfObj *o)
         m->ord[no++] = M_TEXT, m->ord[no++] = M_CONST;
         for (int k = M_USER; k < nu; k++)
             if (!is_zerofill(m->flags[k]) && !strcmp(m->seg[k], "__TEXT"))
-                m->ord[no++] = (int8_t)k;
+                m->ord[no++] = static_cast<int8_t>(k);
         for (int k = M_DCONST; k <= M_INIT; k++)
-            m->ord[no++] = (int8_t)k;
+            m->ord[no++] = static_cast<int8_t>(k);
         for (int k = M_USER; k < nu; k++)
             if (!is_zerofill(m->flags[k]) && strcmp(m->seg[k], "__TEXT"))
-                m->ord[no++] = (int8_t)k;
+                m->ord[no++] = static_cast<int8_t>(k);
         for (int k = M_USER; k < nu; k++)
             if (is_zerofill(m->flags[k]))
-                m->ord[no++] = (int8_t)k;
+                m->ord[no++] = static_cast<int8_t>(k);
         m->ord[no++] = M_BSS, m->ord[no++] = M_TBSS;
         for (int k = no; k < M_N; k++)
             m->ord[k] = -1;
@@ -564,7 +570,7 @@ size_t macho_finish(ElfObj *o)
             if (m->map[s] != k)
                 continue;
             ElfSec *se = elf_sec(o, s);
-            off = al(off, (uint64_t)1 << se->align);
+            off = al(off, static_cast<uint64_t>(1) << se->align);
             m->vaddr[s] = off; /* relative for now */
             off += se->size;
             if (se->align > a)
@@ -582,7 +588,7 @@ size_t macho_finish(ElfObj *o)
             int k = m->ord[i];
             if (!moffs[k])
                 continue;
-            addr = al(addr, (uint64_t)1 << m->malign[k]);
+            addr = al(addr, static_cast<uint64_t>(1) << m->malign[k]);
             m->maddr[k] = addr;
             m->midx[k] = ++idx;
             addr += m->msize[k];
@@ -595,7 +601,7 @@ size_t macho_finish(ElfObj *o)
     /* relocation buffers: at most two entries per fixup */
     {
         uint32_t cnt[M_N] = {0};
-        ElfFix *fx = (ElfFix *)o->fixes.base;
+        ElfFix *fx = reinterpret_cast<ElfFix *>(o->fixes.base);
         for (uint32_t i = 1; i < o->nfix; i++) {
             int k = m->map[elf_frag(o, fx[i].frag)->sec];
             if (k >= 0)
@@ -603,19 +609,21 @@ size_t macho_finish(ElfObj *o)
         }
         for (int k = 0; k < M_N; k++)
             if (cnt[k])
-                m->rel[k] = (MRel *)(zalloc(o, sizeof(MRel) * cnt[k]));
+                m->rel[k] =
+                    static_cast<MRel *>(zalloc(o, sizeof(MRel) * cnt[k]));
         if (o->has_err)
             return 0;
     }
     {
-        ElfFix *fx = (ElfFix *)o->fixes.base;
+        ElfFix *fx = reinterpret_cast<ElfFix *>(o->fixes.base);
         ELF_EACH_FIXUP_IN_LAYOUT(o, fx, i)
         resolve(o, m, &fx[i]);
     }
     if (o->has_err)
         return 0;
     /* symbols: locals, external definitions, undefined */
-    m->nl = (uint32_t *)(zalloc(o, sizeof(uint32_t) * (o->nsym + 1)));
+    m->nl =
+        static_cast<uint32_t *>(zalloc(o, sizeof(uint32_t) * (o->nsym + 1)));
     if (!m->nl)
         return 0;
     uint32_t n = 0;
@@ -635,7 +643,7 @@ size_t macho_finish(ElfObj *o)
                     continue;
                 if (!def) {
                     elf_error(o, "undefined temporary symbol '%.*s'",
-                              (int)y->len, y->name);
+                              static_cast<int>(y->len), y->name);
                     return 0;
                 }
             }
@@ -664,7 +672,7 @@ size_t macho_finish(ElfObj *o)
             ElfSym *y = elf_symp(o, i);
             elf_error(o,
                       "Mach-O: relocation against '%.*s', which has no symbol",
-                      (int)y->len, y->name);
+                      static_cast<int>(y->len), y->name);
             return 0;
         }
     /* strings: temporaries ".Lx" are written "lx" */
@@ -672,7 +680,7 @@ size_t macho_finish(ElfObj *o)
         uint32_t size = 1;
         for (auto entry : vspan(m->nl, n))
             size += elf_symp(o, entry)->len + 1;
-        m->str = (char *)zalloc(o, size + 8);
+        m->str = static_cast<char *>(zalloc(o, size + 8));
         if (!m->str)
             return 0;
         uint32_t at = 1;
@@ -692,8 +700,8 @@ size_t macho_finish(ElfObj *o)
         m->strsize = (at + 7) & ~7u;
     }
     /* file layout */
-    m->cmdsize = (72 + 80 * (uint64_t)m->nmsec) + 24 /* build version */ +
-                 24 /* symtab */ + 80 /* dysymtab */;
+    m->cmdsize = (72 + 80 * static_cast<uint64_t>(m->nmsec)) +
+                 24 /* build version */ + 24 /* symtab */ + 80 /* dysymtab */;
     uint64_t off = 32 + m->cmdsize;
     m->dataoff = off;
     for (int i = 0; i < M_N && m->ord[i] >= 0; i++) {
@@ -704,7 +712,7 @@ size_t macho_finish(ElfObj *o)
             m->moff[k] = 0;
             continue;
         }
-        off = al(off, (uint64_t)1 << m->malign[k]);
+        off = al(off, static_cast<uint64_t>(1) << m->malign[k]);
         m->moff[k] = off;
         off += m->msize[k];
     }
@@ -712,12 +720,12 @@ size_t macho_finish(ElfObj *o)
     for (int k = 0; k < M_N; k++) {
         if (!m->nrel[k])
             continue;
-        m->reloff[k] = (uint32_t)off;
-        off += 8 * (uint64_t)m->nrel[k];
+        m->reloff[k] = static_cast<uint32_t>(off);
+        off += 8 * static_cast<uint64_t>(m->nrel[k]);
     }
     off = al(off, 8);
     m->symoff = off;
-    off += 16 * (uint64_t)n;
+    off += 16 * static_cast<uint64_t>(n);
     m->stroff = off;
     off += m->strsize;
     m->size = off;
@@ -740,7 +748,7 @@ static void pname(uint8_t *p, const char *s)
 
 void macho_emit(ElfObj *o, uint8_t *b)
 {
-    Mo *m = (Mo *)o->fin;
+    Mo *m = static_cast<Mo *>(o->fin);
     uint32_t ns = o->nsec;
     uint64_t vmsize = 0, fileend = m->dataoff;
 
@@ -852,12 +860,12 @@ void macho_emit(ElfObj *o, uint8_t *b)
             desc |= def ? N_WEAK_DEF : N_WEAK_REF;
         p32(y, m->strx[m->nl[k]]);
         y[4] = type;
-        y[5] = def ? (uint8_t)m->midx[sym_msec(o, m, s)] : 0;
+        y[5] = def ? static_cast<uint8_t>(m->midx[sym_msec(o, m, s)]) : 0;
         /* .comm: undefined external, n_value the size, n_desc's high byte log2 of the alignment */
         if (!def && s->common == 1 && s->value)
-            desc |= (uint16_t)(__builtin_ctzll(s->value) << 8);
-        y[6] = (uint8_t)desc;
-        y[7] = (uint8_t)(desc >> 8);
+            desc |= static_cast<uint16_t>(__builtin_ctzll(s->value) << 8);
+        y[6] = static_cast<uint8_t>(desc);
+        y[7] = static_cast<uint8_t>(desc >> 8);
         p64(y + 8, def ? sym_addr(o, m, s) : s->common == 1 ? s->size : 0);
     }
     memcpy(b + m->stroff, m->str, m->strsize);

@@ -365,9 +365,9 @@ static void webs(vir_allocator *a)
     vir_function *f = a->function;
     uint32_t gen = 0;
 
-    memset(ax.wpar, 0xff, (size_t)f->insn_count * 4);
+    memset(ax.wpar, 0xff, static_cast<size_t>(f->insn_count) * 4);
     memset(ax.wout, 0, f->insn_count);
-    memset(ax.wlive, 0, (size_t)f->block_count * 4);
+    memset(ax.wlive, 0, static_cast<size_t>(f->block_count) * 4);
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir_insn *t = &f->insns[vir_alloc_block_last(f, b)];
 
@@ -453,7 +453,7 @@ static void vir_alloc_webs_loops_trim(vir_allocator *a)
         uint32_t r = vir_alloc_web_is_valid(a, v);
 
         if (r != VIR_ALLOC_NO_WEB && !(ax.vfl[v] & VIR_ALLOC_FLAG_DEAD))
-            ax.vfl[v] |= (uint8_t)ax.wlive[r];
+            ax.vfl[v] |= static_cast<uint8_t>(ax.wlive[r]);
     }
 }
 
@@ -593,14 +593,14 @@ static bool vir_alloc_liveness_sweep(vir_allocator *a)
     uint32_t nb = f->block_count, wn = 0, cnt[2] = {0, 0}, lastcall = 0;
     bool callloop = false;
 
-    memset(ax.nu, 0, (size_t)f->insn_count * 4);
-    memset(ax.lend, 0, (size_t)f->insn_count * 4);
-    memset(ax.rhead, 0xff, (size_t)f->insn_count * 4);
+    memset(ax.nu, 0, static_cast<size_t>(f->insn_count) * 4);
+    memset(ax.lend, 0, static_cast<size_t>(f->insn_count) * 4);
+    memset(ax.rhead, 0xff, static_cast<size_t>(f->insn_count) * 4);
     ax.nrng = 0;
-    memset(ax.endp, 0, (size_t)f->insn_count * 4);
-    memset(ax.hint, 0, (size_t)f->insn_count * 4);
+    memset(ax.endp, 0, static_cast<size_t>(f->insn_count) * 4);
+    memset(ax.hint, 0, static_cast<size_t>(f->insn_count) * 4);
     memset(ax.vfl, 0, f->insn_count);
-    memset(ax.maxp, 0, (size_t)lp->count * 8);
+    memset(ax.maxp, 0, static_cast<size_t>(lp->count) * 8);
     memset(ax.lcall, 0, lp->count);
     a->stack_count = a->operand_stack_count = 0;
     a->pool_count = 0;
@@ -706,9 +706,9 @@ static bool vir_alloc_liveness_sweep(vir_allocator *a)
                 return false;
             /* sweep 6 takes them from here, in the opposite order of instructions */
             memcpy(&ax.ostk[a->operand_stack_count], a->operands,
-                   (size_t)n * 4);
+                   static_cast<size_t>(n) * 4);
             a->operand_stack_count += n;
-            ax.nop[i] = (uint16_t)n;
+            ax.nop[i] = static_cast<uint16_t>(n);
             for (uint32_t j = n; j-- > 0;) {
                 uint32_t v = a->operands[j];
 
@@ -774,11 +774,11 @@ static bool vir_alloc_liveness_sweep(vir_allocator *a)
                 ax.vfl[ax.wd[j]] |= VIR_ALLOC_FLAG_NEEDS_SLOT;
         }
         if (!a->linear) {
-            if (a->pool_count + (uint64_t)wn > a->pool_maximum)
+            if (a->pool_count + static_cast<uint64_t>(wn) > a->pool_maximum)
                 return false; /* the caller restarts in linear mode */
             ax.lin_off[b] = a->pool_count;
             ax.lin_n[b] = wn;
-            memcpy(&ax.pool[a->pool_count], ax.wd, (size_t)wn * 4);
+            memcpy(&ax.pool[a->pool_count], ax.wd, static_cast<size_t>(wn) * 4);
             a->pool_count += wn;
         }
         if (ax.tend
@@ -829,8 +829,10 @@ static bool vir_alloc_liveness_sweep(vir_allocator *a)
 
         if (p != VIR_BLOCK_NONE) {
             for (int c = 0; c < 2; c++)
-                if (ax.maxp[2 * l + (uint32_t)c] > ax.maxp[2 * p + (uint32_t)c])
-                    ax.maxp[2 * p + (uint32_t)c] = ax.maxp[2 * l + (uint32_t)c];
+                if (ax.maxp[2 * l + static_cast<uint32_t>(c)] >
+                    ax.maxp[2 * p + static_cast<uint32_t>(c)])
+                    ax.maxp[2 * p + static_cast<uint32_t>(c)] =
+                        ax.maxp[2 * l + static_cast<uint32_t>(c)];
             ax.lcall[p] |= ax.lcall[l];
         }
     }
@@ -851,11 +853,12 @@ static inline void vir_alloc_register_set(vir_allocator *a, uint32_t v,
     uint32_t w = vir_alloc_web_is_valid(a, v);
 
     ax.regval[r] = v;
-    ax.reg[v] = (uint8_t)r;
+    ax.reg[v] = static_cast<uint8_t>(r);
     ax.fr[VIR_REGISTER_CLASS(r)] &= ~(1ull << VIR_REGISTER_NUMBER(r));
     if (w != VIR_ALLOC_NO_WEB && ax.wreg[w] == VIR_REGISTER_NONE &&
         a->function->insns[v].op == VIR_OP_BPARAM)
-        ax.wreg[w] = (uint8_t)r; /* the web's register: its first parameter's */
+        ax.wreg[w] = static_cast<uint8_t>(
+            r); /* the web's register: its first parameter's */
     if (a->registers->callee[VIR_REGISTER_CLASS(r)] >> VIR_REGISTER_NUMBER(r) &
         1)
         a->used_callee[VIR_REGISTER_CLASS(r)] |= 1ull << VIR_REGISTER_NUMBER(r);
@@ -865,7 +868,7 @@ static inline void vir_alloc_register_set(vir_allocator *a, uint32_t v,
 static uint32_t vir_alloc_stamp_next(vir_allocator *a)
 {
     if (!++ax.sgen) {
-        memset(ax.estamp, 0, (size_t)a->function->insn_count * 4);
+        memset(ax.estamp, 0, static_cast<size_t>(a->function->insn_count) * 4);
         ax.sgen = 1;
     }
     return ax.sgen;
@@ -883,9 +886,9 @@ static void vir_alloc_edit_add(vir_allocator *a, uint32_t pos, uint32_t kind,
     vir_edit *e = &ax.edit[a->edit_count++];
 
     e->pos = pos;
-    e->kind = (uint8_t)kind;
-    e->dst = (uint8_t)dst;
-    e->src = (uint8_t)src;
+    e->kind = static_cast<uint8_t>(kind);
+    e->dst = static_cast<uint8_t>(dst);
+    e->src = static_cast<uint8_t>(src);
     e->pad = 0;
     e->value = v;
     if (kind != VIR_EDIT_SWAP && kind != VIR_EDIT_STORE && dst < 128 &&
@@ -934,7 +937,7 @@ static void vir_alloc_spill_slot_assign(vir_allocator *a, uint32_t v)
                                                 : 1;
     if (a->options && a->options->private_spills) {
         s = a->spill_count++;
-        ax.ssz[s] = (uint8_t)(4u << c);
+        ax.ssz[s] = static_cast<uint8_t>(4u << c);
         ax.slot[v] = s;
         a->out->statistics.spills++;
         return;
@@ -946,7 +949,7 @@ static void vir_alloc_spill_slot_assign(vir_allocator *a, uint32_t v)
             VIR_ALLOC_NO_WEB) { /* one slot for the web, its own (outside the ring) */
             if (ax.wslot[w] == VIR_BLOCK_NONE) {
                 ax.wslot[w] = a->spill_count++;
-                ax.ssz[ax.wslot[w]] = (uint8_t)(4u << c);
+                ax.ssz[ax.wslot[w]] = static_cast<uint8_t>(4u << c);
             }
             ax.slot[v] = ax.wslot[w];
             a->out->statistics.spills++;
@@ -963,7 +966,7 @@ static void vir_alloc_spill_slot_assign(vir_allocator *a, uint32_t v)
     }
     if (s == VIR_BLOCK_NONE) {
         s = a->spill_count++;
-        ax.ssz[s] = (uint8_t)(4u << c);
+        ax.ssz[s] = static_cast<uint8_t>(4u << c);
         ax.send[s] = 0;
         if (ax.nring[c] < 8) {
             ax.ring[c][ax.nring[c]++] = s;
@@ -1074,7 +1077,7 @@ static int vir_alloc_register_choose(vir_allocator *a, uint32_t v, uint32_t c,
         if (r < 128 && VIR_REGISTER_CLASS(r) == c &&
             (m >> VIR_REGISTER_NUMBER(r) & 1) &&
             !vir_alloc_hint_prefers_callee_saved(a, v, c, m, r))
-            return (int)r;
+            return static_cast<int>(r);
     }
     {
         uint32_t w = vir_alloc_web_is_valid(a, v), r;
@@ -1082,7 +1085,7 @@ static int vir_alloc_register_choose(vir_allocator *a, uint32_t v, uint32_t c,
         if (w != VIR_ALLOC_NO_WEB && (r = ax.wreg[w]) != VIR_REGISTER_NONE &&
             VIR_REGISTER_CLASS(r) == c && (m >> VIR_REGISTER_NUMBER(r) & 1) &&
             !vir_alloc_hint_prefers_callee_saved(a, v, c, m, r))
-            return (int)r;
+            return static_cast<int>(r);
     }
     /* used next by an instruction with fixed operands (a call's arguments): not in the register
 	 * another of its operands goes to, when there is a choice */
@@ -1131,7 +1134,7 @@ static int vir_alloc_register_victim_find(vir_allocator *a, uint32_t n,
                  ? 1
                  : 0); /* at equal distance a constant first */
         if (best < 0 || d > bd) {
-            best = (int)r;
+            best = static_cast<int>(r);
             bd = d;
         }
     }
@@ -1149,7 +1152,7 @@ static int vir_alloc_register_get(vir_allocator *a, uint32_t v, uint32_t c,
     r = vir_alloc_register_victim_find(a, v, c, avoid, p);
     if (r < 0)
         return -1;
-    evict(a, (uint32_t)r, p);
+    evict(a, static_cast<uint32_t>(r), p);
     return r;
 }
 
@@ -1189,9 +1192,10 @@ static void vir_alloc_register_displace(vir_allocator *a, uint32_t r,
     int r2 = vir_alloc_register_choose(a, w, c, avoid[c]);
 
     if (r2 >= 0) {
-        vir_alloc_edit_add(a, p, VIR_EDIT_MOVE, (uint32_t)r2, r, w);
+        vir_alloc_edit_add(a, p, VIR_EDIT_MOVE, static_cast<uint32_t>(r2), r,
+                           w);
         vir_alloc_register_clear(a, r);
-        vir_alloc_register_set(a, w, (uint32_t)r2);
+        vir_alloc_register_set(a, w, static_cast<uint32_t>(r2));
     } else {
         evict(a, r, p);
     }
@@ -1243,7 +1247,7 @@ static void vir_alloc_move_add(vir_allocator *a, uint32_t kind, uint32_t dst,
     m->dst = dst;
     m->src = src;
     m->value = v;
-    m->kind = (uint8_t)kind;
+    m->kind = static_cast<uint8_t>(kind);
     m->pad[0] = m->pad[1] = m->pad[2] = 0;
     if (kind == VIR_EDIT_EXCHANGE)
         s->exchanges++;
@@ -1273,8 +1277,8 @@ static void vir_alloc_moves_sequence(vir_allocator *a, uint32_t n,
     uint32_t g = ++ax.lgen, done = 0;
 
     if (!g) {
-        memset(ax.lcs, 0, (256 + (size_t)a->spill_count) * 4);
-        memset(ax.lds, 0, (256 + (size_t)a->spill_count) * 4);
+        memset(ax.lcs, 0, (256 + static_cast<size_t>(a->spill_count)) * 4);
+        memset(ax.lds, 0, (256 + static_cast<size_t>(a->spill_count)) * 4);
         g = ax.lgen = 1;
     }
     for (uint32_t i = 0; i < n; i++) {
@@ -1418,8 +1422,9 @@ static bool vir_alloc_landing_pad_reads(vir_allocator *a, uint32_t v,
     uint8_t *seen;
     bool hit = false;
 
-    stack = (uint32_t *)malloc((size_t)nb * sizeof *stack);
-    seen = (uint8_t *)calloc(nb, 1);
+    stack = static_cast<uint32_t *>(
+        malloc(static_cast<size_t>(nb) * sizeof *stack));
+    seen = static_cast<uint8_t *>(calloc(nb, 1));
     if (!stack || !seen) {
         free(stack), free(seen);
         return true; /* (as if it did: the function falls back) */
@@ -1589,7 +1594,7 @@ static void vir_alloc_state_save(vir_allocator *a, uint32_t *off, uint32_t *cnt,
             if (v && ax.reg[v] == r) {
                 ax.pv[a->pair_count] = v;
                 ax.ps[a->pair_count] = vir_alloc_value_is_stored(a, v);
-                ax.pr[a->pair_count++] = (uint8_t)r;
+                ax.pr[a->pair_count++] = static_cast<uint8_t>(r);
             }
         }
     }
@@ -1602,7 +1607,7 @@ static void vir_alloc_state_save(vir_allocator *a, uint32_t *off, uint32_t *cnt,
 static bool vir_alloc_value_is_read_next(vir_allocator *a, uint32_t b,
                                          uint32_t q)
 {
-    vir_function *f = (vir_function *)a->function;
+    vir_function *f = static_cast<vir_function *>(a->function);
 
     if (ax.soff[b + 1] - ax.soff[b] > 2)
         return false;
@@ -1734,14 +1739,14 @@ static void vir_alloc_loop_values_preload(vir_allocator *a, uint32_t b,
         c = vir_alloc_value_class(f, v);
         set = a->registers->alloc[c] &
               (ax.lcall[l] ? a->registers->callee[c] : ~0ull);
-        nr = (uint32_t)__builtin_popcountll(set);
-        used = (uint32_t)__builtin_popcountll(set & ~ax.fr[c]);
+        nr = static_cast<uint32_t>(__builtin_popcountll(set));
+        used = static_cast<uint32_t>(__builtin_popcountll(set & ~ax.fr[c]));
         extra = ax.maxp[2 * l + c] > live[c] ? ax.maxp[2 * l + c] - live[c] : 0;
         if (used + extra + 1 >= nr ||
             (r = vir_alloc_register_choose(a, v, c, ~set)) <
                 0) /* (one is left for a temporary) */
             continue;
-        vir_alloc_register_set(a, v, (uint32_t)r);
+        vir_alloc_register_set(a, v, static_cast<uint32_t>(r));
         /* in its slot on the way from `best`; another earlier predecessor may hold it unstored */
         for (uint32_t j = 0; j < k->predecessor_count && st; j++) {
             uint32_t p = f->extra[k->predecessor_first + j];
@@ -1862,12 +1867,13 @@ static void vir_alloc_block_enter(vir_allocator *a, uint32_t b)
     /* the loop-header rule: drop values live through the loop without a use in it */
     if (loop_header)
         for (int c = 0; c < 2; c++) {
-            uint32_t nr =
-                         (uint32_t)__builtin_popcountll(a->registers->alloc[c]),
+            uint32_t nr = static_cast<uint32_t>(
+                         __builtin_popcountll(a->registers->alloc[c])),
                      le = ax.lendpos[l];
-            uint32_t excess = ax.maxp[2 * l + (uint32_t)c] > nr
-                                  ? ax.maxp[2 * l + (uint32_t)c] - nr
-                                  : 0;
+            uint32_t excess =
+                ax.maxp[2 * l + static_cast<uint32_t>(c)] > nr
+                    ? ax.maxp[2 * l + static_cast<uint32_t>(c)] - nr
+                    : 0;
             uint64_t m = a->registers->alloc[c] & ~ax.fr[c];
 
             while (m && excess) {
@@ -1901,19 +1907,20 @@ static void vir_alloc_block_enter(vir_allocator *a, uint32_t b)
             if (vr >= 0 &&
                 (ax.fr[c] >> VIR_REGISTER_NUMBER((uint32_t)vr) & 1) &&
                 !vir_alloc_hint_prefers_callee_saved(
-                    a, q, c, ax.fr[c] & a->registers->alloc[c], (uint32_t)vr))
-                h = (uint32_t)vr;
+                    a, q, c, ax.fr[c] & a->registers->alloc[c],
+                    static_cast<uint32_t>(vr)))
+                h = static_cast<uint32_t>(vr);
             if (h < 128 && VIR_REGISTER_CLASS(h) == c &&
                 (ax.fr[c] >> VIR_REGISTER_NUMBER(h) & 1) &&
                 vir_alloc_register_may_hold(a, h, q) &&
                 !vir_alloc_hint_prefers_callee_saved(
                     a, q, c, ax.fr[c] & a->registers->alloc[c], h))
-                r = (int)h;
+                r = static_cast<int>(h);
             else
                 r = vir_alloc_register_choose(a, q, c, 0);
-            decision = r < 0         ? "pressure-slot"
-                       : r == (int)h ? "hint-register"
-                                     : "chosen-register";
+            decision = r < 0                      ? "pressure-slot"
+                       : r == static_cast<int>(h) ? "hint-register"
+                                                  : "chosen-register";
             /* a web's parameter that lives across a call and is not used soon (not in b nor
 			 * at the top of each successor, or after a call, or only passed on by b's br)
 			 * enters in the web's slot: the edges then move nothing for an argument already
@@ -1950,7 +1957,7 @@ static void vir_alloc_block_enter(vir_allocator *a, uint32_t b)
                 } else if ((ax.vfl[q] & VIR_ALLOC_FLAG_CROSSES_CALL) &&
                            (late || (u == e && t->op == VIR_OP_BR)) &&
                            !vir_alloc_late_parameter_keeps_callee_saved(
-                               a, c, (uint32_t)r)) {
+                               a, c, static_cast<uint32_t>(r))) {
                     r = -1;
                     decision = "late-call-web-slot";
                 }
@@ -1958,8 +1965,8 @@ static void vir_alloc_block_enter(vir_allocator *a, uint32_t b)
         }
         ax.sdef[q] = 0;
         if (r >= 0) {
-            vir_alloc_register_set(a, q, (uint32_t)r);
-            ax.treg[q] = (uint8_t)r;
+            vir_alloc_register_set(a, q, static_cast<uint32_t>(r));
+            ax.treg[q] = static_cast<uint8_t>(r);
         } else if (!(ax.vfl[q] & VIR_ALLOC_FLAG_DEAD)) {
             vir_alloc_spill_slot_assign(a, q); /* the edges write the slot */
             vir_alloc_value_stored_mark(a, q);
@@ -1970,10 +1977,11 @@ static void vir_alloc_block_enter(vir_allocator *a, uint32_t b)
             vir_alloc_value_stored_mark(a, q);
         }
         ax.opr[a->operand_register_count++] =
-            r >= 0 ? (uint8_t)r : VIR_REGISTER_NONE;
+            r >= 0 ? static_cast<uint8_t>(r) : VIR_REGISTER_NONE;
         if (a->options && a->options->entry)
             a->options->entry(a->options->entry_context, b, best, q,
-                              r >= 0 ? (uint8_t)r : VIR_REGISTER_NONE,
+                              r >= 0 ? static_cast<uint8_t>(r)
+                                     : VIR_REGISTER_NONE,
                               ax.sst[q] == ax.bgen, decision);
     }
     if (loop_header && best != VIR_BLOCK_NONE && !a->linear)
@@ -2162,7 +2170,7 @@ static bool vir_alloc_insn_assign(vir_allocator *a, uint32_t b, uint32_t i,
             }
         }
         lock[VIR_REGISTER_CLASS(R)] |= 1ull << VIR_REGISTER_NUMBER(R);
-        byte[j] = (uint8_t)R;
+        byte[j] = static_cast<uint8_t>(R);
     }
     /* 2: the other operands */
     for (uint32_t j = 0; j < n; j++) {
@@ -2182,13 +2190,14 @@ static bool vir_alloc_insn_assign(vir_allocator *a, uint32_t b, uint32_t i,
                 if (r2 < 0)
                     return vir_alloc_failure_set(
                         a, "no register for an operand at instruction %u", i);
-                vir_alloc_edit_add(a, i, VIR_EDIT_MOVE, (uint32_t)r2, r, v);
+                vir_alloc_edit_add(a, i, VIR_EDIT_MOVE,
+                                   static_cast<uint32_t>(r2), r, v);
                 vir_alloc_register_clear(a, r);
-                vir_alloc_register_set(a, v, (uint32_t)r2);
-                r = (uint32_t)r2;
+                vir_alloc_register_set(a, v, static_cast<uint32_t>(r2));
+                r = static_cast<uint32_t>(r2);
             }
             lock[c] |= 1ull << VIR_REGISTER_NUMBER(r);
-            byte[j] = (uint8_t)r;
+            byte[j] = static_cast<uint8_t>(r);
             continue;
         }
         if (mem &&
@@ -2200,11 +2209,11 @@ static bool vir_alloc_insn_assign(vir_allocator *a, uint32_t b, uint32_t i,
             if (r < 0)
                 return vir_alloc_failure_set(
                     a, "no register for an operand at instruction %u", i);
-            if (!vir_alloc_value_fetch(a, v, (uint32_t)r, i))
+            if (!vir_alloc_value_fetch(a, v, static_cast<uint32_t>(r), i))
                 return false;
-            vir_alloc_register_set(a, v, (uint32_t)r);
+            vir_alloc_register_set(a, v, static_cast<uint32_t>(r));
             lock[c] |= 1ull << VIR_REGISTER_NUMBER(r);
-            byte[j] = (uint8_t)r;
+            byte[j] = static_cast<uint8_t>(r);
         }
     }
     for (auto entry : vspan(byte, n))
@@ -2284,7 +2293,7 @@ static bool vir_alloc_insn_assign(vir_allocator *a, uint32_t b, uint32_t i,
                       (h & 0xff) != byte[0];
 
             if (hx)
-                r = (int)(h & 0xff);
+                r = static_cast<int>(h & 0xff);
             else if (!xc && byte[0] != VIR_REGISTER_NONE &&
                      ax.dmark[ops[0]] == i && !ax.regval[byte[0]] &&
                      vir_alloc_register_may_hold(a, byte[0], i))
@@ -2322,15 +2331,15 @@ static bool vir_alloc_insn_assign(vir_allocator *a, uint32_t b, uint32_t i,
         if (r >= 0) {
             uint32_t h = ax.hint[i];
 
-            vir_alloc_register_set(a, i, (uint32_t)r);
+            vir_alloc_register_set(a, i, static_cast<uint32_t>(r));
             if (h && !(h & VIR_ALLOC_HINT_REGISTER) && h < f->insn_count &&
                 f->insns[h].op == VIR_OP_BPARAM &&
                 ax.treg[h] == VIR_REGISTER_NONE)
-                ax.treg[h] = (uint8_t)
-                    r; /* the first argument sets the parameter's tentative register */
+                ax.treg[h] = static_cast<uint8_t>(
+                    r); /* the first argument sets the parameter's tentative register */
         }
         ax.opr[a->operand_register_count++] =
-            r >= 0 ? (uint8_t)r : VIR_REGISTER_NONE;
+            r >= 0 ? static_cast<uint8_t>(r) : VIR_REGISTER_NONE;
         ax.sdef[i] = 0;
         if (ax.vfl[i] & VIR_ALLOC_FLAG_NEEDS_SLOT) {
             vir_alloc_spill_slot_assign(a, i);
@@ -2338,7 +2347,7 @@ static bool vir_alloc_insn_assign(vir_allocator *a, uint32_t b, uint32_t i,
             vir_alloc_value_stored_mark(a, i);
         }
         if ((ax.vfl[i] & VIR_ALLOC_FLAG_DEAD) && r >= 0)
-            vir_alloc_register_clear(a, (uint32_t)r);
+            vir_alloc_register_clear(a, static_cast<uint32_t>(r));
         /* a fixed result (a parameter, a call's) that lives across a later call leaves its
 		 * caller-saved register now, for a callee-saved one: the register is free for the
 		 * arguments computed before that call, instead of moved away at it */
@@ -2356,8 +2365,9 @@ static bool vir_alloc_insn_assign(vir_allocator *a, uint32_t b, uint32_t i,
                 uint32_t r2 =
                     VIR_REGISTER_MAKE(c, vir_alloc_mask_lowest_bit(u ? u : m));
 
-                vir_alloc_edit_add(a, i + 1, VIR_EDIT_MOVE, r2, (uint32_t)r, i);
-                vir_alloc_register_clear(a, (uint32_t)r);
+                vir_alloc_edit_add(a, i + 1, VIR_EDIT_MOVE, r2,
+                                   static_cast<uint32_t>(r), i);
+                vir_alloc_register_clear(a, static_cast<uint32_t>(r));
                 vir_alloc_register_set(a, i, r2);
             }
         }
@@ -2648,10 +2658,10 @@ bool vir_alloc(vir_function *f, const vir_loops *lp,
         ax.reg[i] = VIR_REGISTER_NONE;
     for (uint32_t r = 0; r < 256; r++)
         ax.cfirst[r] = VIR_BLOCK_NONE;
-    memset(ax.slot, 0xff, (size_t)f->insn_count * 4);
+    memset(ax.slot, 0xff, static_cast<size_t>(f->insn_count) * 4);
     memset(ax.sdef, 0, f->insn_count);
     memset(ax.treg, VIR_REGISTER_NONE, f->insn_count);
-    if (ax.mgen + (uint64_t)nb + 1 >= UINT32_MAX) {
+    if (ax.mgen + static_cast<uint64_t>(nb) + 1 >= UINT32_MAX) {
         memset(ax.mark, 0,
                (size_t)VIR_MAX_INS * 4); /* rare: the stamps wrapped */
         ax.mgen = 0;
@@ -2738,7 +2748,7 @@ bool vir_alloc(vir_function *f, const vir_loops *lp,
     out->save_point = a->save_point;
     out->statistics.slots = a->spill_count;
     out->statistics.callee =
-        (uint32_t)(__builtin_popcountll(a->used_callee[0]) +
-                   __builtin_popcountll(a->used_callee[1]));
+        static_cast<uint32_t>(__builtin_popcountll(a->used_callee[0]) +
+                              __builtin_popcountll(a->used_callee[1]));
     return !a->failed; /* (conform: a move a landing pad's unwind edge cannot carry) */
 }

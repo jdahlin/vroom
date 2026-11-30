@@ -108,7 +108,7 @@ static inline VUSE VNONNULL(1) void *vjob_region_acquire(vjob_region *r,
             r->cap = r->cap * 2 > n        ? r->cap * 2
                      : n > VJOB_REGION_MIN ? n
                                            : VJOB_REGION_MIN;
-        r->p = (char *)vjob_region_map(r->cap);
+        r->p = static_cast<char *>(vjob_region_map(r->cap));
     }
     r->name = name;
     r->busy = 1;
@@ -149,22 +149,23 @@ static inline vjob_region *vjob_region_pool_take(vjob_region_pool *pl)
     void **s;
 
     pthread_mutex_lock(&pl->mu);
-    s = (void **)pl->free;
+    s = static_cast<void **>(pl->free);
     if (s)
         pl->free = *s;
     pthread_mutex_unlock(&pl->mu);
     if (!s) {
-        s = (void **)(calloc(1, sizeof(void *) +
-                                    (size_t)pl->n * sizeof(vjob_region)));
+        s = static_cast<void **>(
+            calloc(1, sizeof(void *) +
+                          static_cast<size_t>(pl->n) * sizeof(vjob_region)));
         if (!s)
             vout_of_memory();
     }
-    return (vjob_region *)(s + 1);
+    return reinterpret_cast<vjob_region *>(s + 1);
 }
 
 static inline void vjob_region_pool_give(vjob_region_pool *pl, vjob_region *r)
 {
-    void **s = (void **)r - 1;
+    void **s = reinterpret_cast<void **>(r) - 1;
 
     pthread_mutex_lock(&pl->mu);
     *s = pl->free;

@@ -175,7 +175,8 @@ static void cc_uninitialized_pending_add(cc_uninitialized_walk *w, uint32_t n,
         int v = __builtin_ctzll(m);
 
         w->spend |= 1ull << v, w->sif[v] = n, w->sfalse[v] = f,
-                               w->sdep[v] = w->dep, w->skind[v] = (uint8_t)kind;
+                               w->sdep[v] = w->dep,
+                               w->skind[v] = static_cast<uint8_t>(kind);
     }
 }
 
@@ -197,7 +198,7 @@ static void cc_uninitialized_switch_arm(cc_uninitialized_walk *w,
             for (uint32_t j = 0; j < w->nswc[v]; j++)
                 dup |= w->swc[v][j] == w->swlab[i];
             if (!dup)
-                w->swa[v][w->nswc[v]] = (uint8_t)w->swarm,
+                w->swa[v][w->nswc[v]] = static_cast<uint8_t>(w->swarm),
                 w->swc[v][w->nswc[v]++] = w->swlab[i];
         }
     }
@@ -272,9 +273,9 @@ static int cc_uninitialized_variable_add(cc_uninitialized_walk *w, uint32_t s)
         return k;
     while (w->hs[h])
         h = (h + 1) & 127;
-    w->hs[h] = s + 1, w->hi[h] = (uint8_t)(w->nv + 1);
+    w->hs[h] = s + 1, w->hi[h] = static_cast<uint8_t>(w->nv + 1);
     w->var[w->nv] = s;
-    return (int)w->nv++;
+    return static_cast<int>(w->nv++);
 }
 
 static void cc_uninitialized_read(cc_uninitialized_walk *w, uint32_t n,
@@ -298,7 +299,7 @@ static void cc_uninitialized_read(cc_uninitialized_walk *w, uint32_t n,
         return;
     if (!(st->i & b) && (!(w->done & b) || w->kind[k] == 2)) {
         if (!(w->done & b))
-            w->order[w->nord++] = (uint32_t)k;
+            w->order[w->nord++] = static_cast<uint32_t>(k);
         w->done |= b, w->kind[k] = 1;
         w->uloc[k] = AST_NODE(n)->loc, w->ur[k] = cc_node_range_bare(w->c, n),
         w->ublk[k] = w->blk;
@@ -307,7 +308,7 @@ static void cc_uninitialized_read(cc_uninitialized_walk *w, uint32_t n,
         w->done |= b, w->kind[k] = 2;
         w->uloc[k] = AST_NODE(n)->loc, w->ur[k] = cc_node_range_bare(w->c, n),
         w->ublk[k] = w->blk;
-        w->order[w->nord++] = (uint32_t)k;
+        w->order[w->nord++] = static_cast<uint32_t>(k);
     }
 }
 
@@ -745,8 +746,8 @@ static void cc_uninitialized_statement(cc_uninitialized_walk *w, uint32_t n,
                         w->dcn[v] = 0;
                     w->dcm |= 1ull << v,
                         w->dcif[v] = n,
-                        w->dcf[v] =
-                            (uint8_t)(!tb.live | (a->u >> v & 1 ? 0 : 2));
+                        w->dcf[v] = static_cast<uint8_t>(
+                            !tb.live | (a->u >> v & 1 ? 0 : 2));
                     if (w->dcn[v] < 8)
                         w->dcl[v][w->dcn[v]] = n,
                         w->dclf[v][w->dcn[v]] = w->dcf[v];
@@ -1173,16 +1174,12 @@ CC_PRIVATE void cc_uninitialized_check(cc *c, uint32_t body,
     /* (only the head is cleared: the report arrays are written before they are read) */
     memset(w, 0, offsetof(cc_uninitialized_walk, uloc));
     w->c = c, w->fl.c = c;
-    w->lab =
-        (cc_uninitialized_state *)(nl <= 16
-                                       ? small
-                                       : calloc(nl,
-                                                sizeof(cc_uninitialized_state) +
-                                                    1)),
+    w->lab = static_cast<cc_uninitialized_state *>(
+        nl <= 16 ? small : calloc(nl, sizeof(cc_uninitialized_state) + 1)),
     w->first = first_label, w->nlab = nl;
     if (!w->lab)
         return;
-    w->seen = nl <= 16 ? seen : (uint8_t *)(w->lab + nl);
+    w->seen = nl <= 16 ? seen : reinterpret_cast<uint8_t *>(w->lab + nl);
     memset(small, 0, sizeof small);
     for (auto entry : vspan(c->uv, c->nuv))
         cc_uninitialized_variable_add(w, entry);

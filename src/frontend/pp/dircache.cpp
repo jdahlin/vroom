@@ -47,7 +47,7 @@ struct pp_directory_node {
 
 static inline char *pp_directory_path(pp_directory_node *p)
 {
-    return (char *)(p + 1);
+    return reinterpret_cast<char *>(p + 1);
 }
 
 #define PP_DIRECTORY_CACHE_TABLE_BITS 14
@@ -73,7 +73,8 @@ static void *pp_directory_cache_allocate(size_t n)
     size_t off;
 
     if (!b0) {
-        char *b = (char *)vaddress_reserve(PP_DIRECTORY_CACHE_SIZE),
+        char *b =
+                 static_cast<char *>(vaddress_reserve(PP_DIRECTORY_CACHE_SIZE)),
              *z = nullptr;
 
         if (!b)
@@ -106,10 +107,10 @@ static pp_directory_node *pp_directory_cache_node_get(const char *path,
                 !memcmp(pp_directory_path(e), path, plen))
                 return e;
         if (!mine) {
-            mine = (pp_directory_node *)(pp_directory_cache_allocate(
-                sizeof(*mine) + plen + 17));
+            mine = static_cast<pp_directory_node *>(
+                pp_directory_cache_allocate(sizeof(*mine) + plen + 17));
             mine->hash = h;
-            mine->path_length = (uint32_t)plen;
+            mine->path_length = static_cast<uint32_t>(plen);
             memcpy(pp_directory_path(mine), path, plen);
             memset(pp_directory_path(mine) + plen, 0, 17);
         }

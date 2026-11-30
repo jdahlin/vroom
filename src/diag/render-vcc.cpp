@@ -96,7 +96,8 @@ static void diag_snippet_line_add(uint32_t *ln, int *n, uint32_t ls)
 
 static int diag_snippet_line_compare(const void *a, const void *b)
 {
-    uint32_t x = *(const uint32_t *)a, y = *(const uint32_t *)b;
+    uint32_t x = *static_cast<const uint32_t *>(a),
+             y = *static_cast<const uint32_t *>(b);
 
     return x < y ? -1 : x > y;
 }
@@ -152,9 +153,9 @@ static bool foldable(const pp_file_entry *e, const diag_record *k, uint32_t pls)
 static void diag_gutter_render(pp *p, vbuffer *b, uint32_t width,
                                const char *num)
 {
-    uint32_t nd = (uint32_t)strlen(num);
+    uint32_t nd = static_cast<uint32_t>(strlen(num));
 
-    diag_text_char_repeat(b, ' ', (int)(width - nd + 1));
+    diag_text_char_repeat(b, ' ', static_cast<int>(width - nd + 1));
     vbuffer_string_append(b, num);
     vbuffer_string_append(b,
                           p->options->diag_unicode ? " \xe2\x94\x82 " : " | ");
@@ -162,7 +163,7 @@ static void diag_gutter_render(pp *p, vbuffer *b, uint32_t width,
 
 static void bar(pp *p, vbuffer *b, uint32_t width)
 {
-    diag_text_char_repeat(b, ' ', (int)width + 2);
+    diag_text_char_repeat(b, ' ', static_cast<int>(width) + 2);
     vbuffer_string_append(b, p->options->diag_unicode ? "\xe2\x94\x82 " : "| ");
 }
 
@@ -190,7 +191,7 @@ static void diag_vcc_snippet_line_render(pp *p, vbuffer *b,
         if (s[i] == '\t') {
             uint32_t to = (col / 8 + 1) * 8;
 
-            diag_text_char_repeat(b, ' ', (int)(to - col));
+            diag_text_char_repeat(b, ' ', static_cast<int>(to - col));
             col = to;
         } else {
             uint32_t c1 = diag_columns_width(s, i, i + 1, col);
@@ -201,9 +202,9 @@ static void diag_vcc_snippet_line_render(pp *p, vbuffer *b,
     }
     vbuffer_string_append(b, "\n");
     /* the marks: each column to the mark that wins it */
-    row = (char *)calloc(lw + 2, 1);
+    row = static_cast<char *>(calloc(lw + 2, 1));
     {
-        uint8_t *pri = (uint8_t *)calloc(lw + 2, 1);
+        uint8_t *pri = static_cast<uint8_t *>(calloc(lw + 2, 1));
 
         memset(row, ' ', lw + 1);
         for (int i = 0; i < nm; i++) {
@@ -286,7 +287,7 @@ static void diag_vcc_snippet_line_render(pp *p, vbuffer *b,
                     (j > k &&
                      c == anc[k])) /* two labels at one column: one '|' */
                     continue;
-                diag_text_char_repeat(&r, ' ', (int)(c - col));
+                diag_text_char_repeat(&r, ' ', static_cast<int>(c - col));
                 if (pass == 1 && j == k) {
                     vbuffer_string_append(&r, m[lab[j]].label);
                     break;
@@ -314,10 +315,10 @@ static void diag_vcc_snippet_line_render(pp *p, vbuffer *b,
             fb - e->location_base > le || !*d->fix[i].s)
             continue;
         c0 = diag_columns_width(s, ls, fb - e->location_base, 0);
-        have = (uint32_t)fl.n;
+        have = static_cast<uint32_t>(fl.n);
         if (c0 < have)
             c0 = have;
-        diag_text_char_repeat(&fl, ' ', (int)(c0 - have));
+        diag_text_char_repeat(&fl, ' ', static_cast<int>(c0 - have));
         vbuffer_string_append(&fl, d->fix[i].s);
     }
     if (anyfix) {
@@ -392,14 +393,14 @@ static void diag_vcc_snippet_render(pp *p, vbuffer *b, const pp_file_entry *e,
                 diag_snippet_line_add(ln, &n, x);
         diag_snippet_line_add(ln, &n, m[i].le);
     }
-    qsort(ln, (size_t)n, sizeof(ln[0]), diag_snippet_line_compare);
+    qsort(ln, static_cast<size_t>(n), sizeof(ln[0]), diag_snippet_line_compare);
     for (int i = 0; i < n; i++) {
         uint32_t l = pp_location_line(p, e->location_base + ln[i]);
 
         if (l > maxl)
             maxl = l;
     }
-    width = (uint32_t)snprintf(num, sizeof(num), "%u", maxl + 16);
+    width = static_cast<uint32_t>(snprintf(num, sizeof(num), "%u", maxl + 16));
     if (width < 4)
         width = 4;
     for (int i = 0; i < n; i++) {
@@ -411,7 +412,7 @@ static void diag_vcc_snippet_render(pp *p, vbuffer *b, const pp_file_entry *e,
                     p, b, e, d, m, nm, diag_line_next_find(s, size, ln[i - 1]),
                     width);
             } else if (gap > 2) {
-                diag_text_char_repeat(b, ' ', (int)width - 2);
+                diag_text_char_repeat(b, ' ', static_cast<int>(width) - 2);
                 vbuffer_string_append(b, "...\n");
             }
         }
@@ -421,12 +422,12 @@ static void diag_vcc_snippet_render(pp *p, vbuffer *b, const pp_file_entry *e,
         z = strchr(a, '\n');
         if (!z)
             z = a + strlen(a);
-        diag_text_char_repeat(b, ' ', (int)width + 2);
-        vbuffer_append(b, a, (size_t)(z - a));
+        diag_text_char_repeat(b, ' ', static_cast<int>(width) + 2);
+        vbuffer_append(b, a, static_cast<size_t>(z - a));
         vbuffer_string_append(b, "\n");
     }
     if (d->help) {
-        diag_text_char_repeat(b, ' ', (int)width + 2);
+        diag_text_char_repeat(b, ' ', static_cast<int>(width) + 2);
         vbuffer_string_append(b, "= help: ");
         vbuffer_string_append(b, d->help);
         vbuffer_string_append(b, "\n");
@@ -439,7 +440,8 @@ static void diag_vcc_snippet_render(pp *p, vbuffer *b, const pp_file_entry *e,
         bool shown = false;
 
         if (f->b != f->e || f->b < e->location_base ||
-            f->b - e->location_base > size || !(fl = (uint32_t)strlen(f->s)) ||
+            f->b - e->location_base > size ||
+            !(fl = static_cast<uint32_t>(strlen(f->s))) ||
             f->s[fl - 1] != '\n' || memchr(f->s, '\n', fl - 1) ||
             lstart(s, f->b - e->location_base) != f->b - e->location_base)
             continue;
@@ -449,7 +451,8 @@ static void diag_vcc_snippet_render(pp *p, vbuffer *b, const pp_file_entry *e,
         if (shown)
             continue;
         snprintf(num, sizeof(num), "%u", pp_location_line(p, f->b));
-        diag_text_char_repeat(b, ' ', (int)width - (int)strlen(num));
+        diag_text_char_repeat(
+            b, ' ', static_cast<int>(width) - static_cast<int>(strlen(num)));
         vbuffer_string_append(b, num);
         vbuffer_string_append(b, " + ");
         if (p->diagnostic_color)

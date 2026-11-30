@@ -41,15 +41,16 @@ static char *virtest_file_read(const char *path, size_t *n)
     fseek(fp, 0, SEEK_END);
     sz = ftell(fp);
     fseek(fp, 0, SEEK_SET);
-    b = (char *)(malloc((size_t)sz + 1));
-    if (!b || (sz > 0 && fread(b, 1, (size_t)sz, fp) != (size_t)sz)) {
+    b = static_cast<char *>(malloc(static_cast<size_t>(sz) + 1));
+    if (!b || (sz > 0 && fread(b, 1, static_cast<size_t>(sz), fp) !=
+                             static_cast<size_t>(sz))) {
         fclose(fp);
         free(b);
         return nullptr;
     }
     fclose(fp);
     b[sz] = 0;
-    *n = (size_t)sz;
+    *n = static_cast<size_t>(sz);
     return b;
 }
 
@@ -166,7 +167,7 @@ static int virtest_selftest(void)
     vir_print_function(&out, &u, &f);
     VIRTEST_CHECK(out.n == sizeof(want) - 1 && !memcmp(out.p, want, out.n));
     if (out.n != sizeof(want) - 1 || memcmp(out.p, want, out.n))
-        printf("selftest: printed\n%.*s", (int)out.n, out.p);
+        printf("selftest: printed\n%.*s", static_cast<int>(out.n), out.p);
     VIRTEST_CHECK(f.insns[1].b == 9 && f.insns[2].b == 5 && f.insns[3].b == 7);
     VIRTEST_CHECK(
         vir_block_dominates(&f, 0, 1) && vir_block_dominates(&f, 0, 2) &&
@@ -480,7 +481,7 @@ static bool add_steps(step *steps, uint32_t *ns, const char *s, size_t n,
             if (!p) {
                 vbuffer_format_append(err,
                                       "%s: unknown pass `%.*s` (passes: canon",
-                                      path, (int)(e - i), s + i);
+                                      path, static_cast<int>(e - i), s + i);
                 for (auto &info : vspan(all, np))
                     vbuffer_format_append(err, " %s", info.name);
                 vbuffer_string_append(err, ")\n");
@@ -499,19 +500,21 @@ static void report_after(vbuffer *dst, const char *pass, const vbuffer *rep)
     for (size_t i = 0; i < rep->n;) {
         size_t e = i, c;
 
-        while (e < rep->n && ((const char *)rep->p)[e] != '\n')
+        while (e < rep->n && (static_cast<const char *>(rep->p))[e] != '\n')
             e++;
         /* the location ends at the first ": " */
-        for (c = i; c + 1 < e && !(((const char *)rep->p)[c] == ':' &&
-                                   ((const char *)rep->p)[c + 1] == ' ');
+        for (c = i;
+             c + 1 < e && !((static_cast<const char *>(rep->p))[c] == ':' &&
+                            (static_cast<const char *>(rep->p))[c + 1] == ' ');
              c++)
             ;
         if (c + 1 < e) {
             vbuffer_append(dst, rep->p, c + 2 - i);
             vbuffer_format_append(dst, "after %s: ", pass);
-            vbuffer_append(dst, (const char *)rep->p + c + 2, e - c - 2);
+            vbuffer_append(dst, static_cast<const char *>(rep->p) + c + 2,
+                           e - c - 2);
         } else {
-            vbuffer_append(dst, (const char *)rep->p + i, e - i);
+            vbuffer_append(dst, static_cast<const char *>(rep->p) + i, e - i);
         }
         vbuffer_string_append(dst, "\n");
         i = e + 1;
@@ -617,10 +620,11 @@ int main(int argc, char **argv)
                 true; /* append the dominator tree of each function as comments */
         } else if (!strncmp(l, "; EQUIV:", 8) ||
                    !strncmp(l, "; EXPECT-UB:", 12)) {
-            vbuffer_format_append(&ver,
-                                  "%s: %.*s needs the interpreter (virrun), "
-                                  "which is not implemented yet\n",
-                                  path, (int)(e - i > 12 ? 8 : e - i), l + 2);
+            vbuffer_format_append(
+                &ver,
+                "%s: %.*s needs the interpreter (virrun), "
+                "which is not implemented yet\n",
+                path, static_cast<int>(e - i > 12 ? 8 : e - i), l + 2);
             goto done;
         }
         i = e + 1;
@@ -681,7 +685,7 @@ int main(int argc, char **argv)
                         changed ? "; pass %s @%s: changed, %llu instructions\n"
                                 : "; pass %s @%s: unchanged\n",
                         p->name, vir_function_name(&u, &f),
-                        (unsigned long long)ctx.changes);
+                        static_cast<unsigned long long>(ctx.changes));
                 if (msg[0]) {
                     vbuffer_format_append(&ver, "@%s: after %s: %s\n",
                                           vir_function_name(&u, &f), p->name,

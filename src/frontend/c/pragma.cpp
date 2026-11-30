@@ -74,7 +74,8 @@ static void cc_pragma_pack_parse(cc *c, const char *s, const char *e)
         } else if ((push || pop) && !id && v < 0) {
             id = 1469598103934665603ull;
             for (int k = 0; k < len[i]; k++)
-                id = (id ^ (unsigned char)it[i][k]) * 1099511628211ull;
+                id = (id ^ static_cast<unsigned char>(it[i][k])) *
+                     1099511628211ull;
             id |= 1;
         } else
             return;
@@ -82,7 +83,7 @@ static void cc_pragma_pack_parse(cc *c, const char *s, const char *e)
     if (!push && !pop) {
         if (ni > 1)
             return;
-        cc_pragma_pack_set(c, v < 0 ? 0 : (uint32_t)v);
+        cc_pragma_pack_set(c, v < 0 ? 0 : static_cast<uint32_t>(v));
         return;
     }
     if (push) {
@@ -106,7 +107,7 @@ static void cc_pragma_pack_parse(cc *c, const char *s, const char *e)
         c->packid[c->npack - 1] = 0;
     }
     if (v >= 0)
-        cc_pragma_pack_set(c, (uint32_t)v);
+        cc_pragma_pack_set(c, static_cast<uint32_t>(v));
 }
 
 /* #pragma: pack and weak change semantics; the rest is ignored here */
@@ -114,7 +115,7 @@ CC_PRIVATE void cc_pragma_parse(cc *c, const ptok *t)
 {
     const char *s = t->s, *e = t->s + t->len;
 
-    if ((size_t)(e - s) < 11 || memcmp(s, "pragma", 6))
+    if (static_cast<size_t>(e - s) < 11 || memcmp(s, "pragma", 6))
         return;
     s += 6;
     while (s < e && (*s == ' ' || *s == '\t'))
@@ -136,9 +137,11 @@ CC_PRIVATE void cc_pragma_parse(cc *c, const ptok *t)
             if (c->nvis)
                 c->nvis--;
         } else if (e - q >= 4 && !memcmp(q, "push", 4)) {
-            const char *a = (const char *)(memchr(q, '(', (size_t)(e - q))),
-                       *b = (const char *)(a ? memchr(a, ')', (size_t)(e - a))
-                                             : nullptr);
+            const char *a = static_cast<const char *>(
+                           (memchr(q, '(', static_cast<size_t>(e - q)))),
+                       *b = static_cast<const char *>(
+                           (a ? memchr(a, ')', static_cast<size_t>(e - a))
+                              : nullptr));
 
             if (a && b && c->nvis < 16) {
                 size_t n;
@@ -148,8 +151,8 @@ CC_PRIVATE void cc_pragma_parse(cc *c, const ptok *t)
                     ;
                 while (b > a && (b[-1] == ' ' || b[-1] == '\t'))
                     b--;
-                n = (size_t)(b - a);
-                keep = (char *)cc_heap_allocate(c, n + 1);
+                n = static_cast<size_t>(b - a);
+                keep = static_cast<char *>(cc_heap_allocate(c, n + 1));
                 memcpy(keep, a, n);
                 keep[n] = 0;
                 c->strs[c->nstr] = VCC_LITERAL(cstr, keep, (uint32_t)(n + 1), 1,
@@ -170,7 +173,7 @@ CC_PRIVATE void cc_pragma_parse(cc *c, const ptok *t)
         c->ms_struct = e - s >= 2 && !memcmp(s, "on", 2);
         return;
     }
-    if ((size_t)(e - s) < 4 || memcmp(s, "pack", 4))
+    if (static_cast<size_t>(e - s) < 4 || memcmp(s, "pack", 4))
         return;
     if (unlikely(c->dr_on))
         cc_replay_pragma_log(c, 2);

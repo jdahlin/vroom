@@ -28,7 +28,7 @@ VPRIV int driver_depfile_write(const pp *p, const char *cwd,
     while (!names || (n = pp_file_names(p, names, cap, nosys)) == cap) {
         free(names);
         cap = cap ? 2 * cap : 4096;
-        names = (const char **)(malloc(cap * sizeof(*names)));
+        names = static_cast<const char **>(malloc(cap * sizeof(*names)));
     }
     driver_buffer d = {.region = &driver_buffer_region[3]};
     int r;
@@ -36,9 +36,9 @@ VPRIV int driver_depfile_write(const pp *p, const char *cwd,
     driver_buffer_append_string(&d, target);
     driver_buffer_append_string(&d, ":");
     col = strlen(target) + 1;
-    for (size_t i = first ? (size_t)-1 : 0; i + 1 < n + 1;
+    for (size_t i = first ? static_cast<size_t>(-1) : 0; i + 1 < n + 1;
          i++) { /* first: Darwin's SDKSettings.json */
-        const char *f = i == (size_t)-1 ? first : names[i];
+        const char *f = i == static_cast<size_t>(-1) ? first : names[i];
         size_t l;
 
         if (i == 0 && !strcmp(f, "<stdin>"))
@@ -56,9 +56,11 @@ VPRIV int driver_depfile_write(const pp *p, const char *cwd,
     }
     driver_buffer_append_string(&d, "\n");
     if (phony)
-        for (size_t i = first ? (size_t)-1 : 1; i + 1 < n + 1;
-             i += i == (size_t)-1 ? 2 : 1) { /* not names[0], the main file */
-            const char *f = i == (size_t)-1 ? first : names[i];
+        for (size_t i = first ? static_cast<size_t>(-1) : 1; i + 1 < n + 1;
+             i += i == static_cast<size_t>(-1)
+                      ? 2
+                      : 1) { /* not names[0], the main file */
+            const char *f = i == static_cast<size_t>(-1) ? first : names[i];
 
             while (f[0] == '.' && f[1] == '/')
                 f += 2;
@@ -102,8 +104,11 @@ VPRIV void driver_depfile_names(struct driver_job *job)
 
         if (dot && sl && dot < sl)
             dot = nullptr;
-        snprintf(job->depfile_name_buffer, sizeof(job->depfile_name_buffer),
-                 "%.*s.d", (int)(dot ? dot - st : (long)strlen(st)), st);
+        snprintf(
+            job->depfile_name_buffer, sizeof(job->depfile_name_buffer),
+            "%.*s.d",
+            static_cast<int>(dot ? dot - st : static_cast<long>(strlen(st))),
+            st);
         job->depfile = job->depfile_name_buffer;
     }
 }

@@ -101,7 +101,8 @@ VPRIV void *coff_grow(ElfObj *o, void *old, uint32_t count, uint32_t *capacity,
 VPRIV CoffState *coff_state(ElfObj *o)
 {
     if (!o->coff) {
-        o->coff = (struct CoffState *)rpush(&o->arena, sizeof *o->coff, 8);
+        o->coff = static_cast<struct CoffState *>(
+            rpush(&o->arena, sizeof *o->coff, 8));
         memset(o->coff, 0, sizeof *o->coff);
         o->coff->current = -1;
     }
@@ -135,7 +136,7 @@ uint32_t coff_section(ElfObj *o, const char *name, uint32_t len,
                     characteristics & COFF_SCN_UNINIT_DATA ? SHT_NOBITS
                                                            : SHT_PROGBITS,
                     characteristics, 0, comdat_sym);
-    elf_sec(o, s)->comdat = (uint8_t)selection;
+    elf_sec(o, s)->comdat = static_cast<uint8_t>(selection);
     return s;
 }
 
@@ -153,7 +154,7 @@ uint32_t coff_section_unique(ElfObj *o, const char *name, uint32_t len,
         o, name, len,
         characteristics & COFF_SCN_UNINIT_DATA ? SHT_NOBITS : SHT_PROGBITS,
         characteristics, 0, comdat_sym);
-    elf_sec(o, s)->comdat = (uint8_t)selection;
+    elf_sec(o, s)->comdat = static_cast<uint8_t>(selection);
     elf_sec(o, s)->unique = unique_id + 1;
     return s;
 }
@@ -168,11 +169,11 @@ void coff_section_late(ElfObj *o, uint32_t sec)
 void coff_file_name(ElfObj *o, const char *name, uint32_t len)
 {
     CoffState *c = coff_state(o);
-    char *p = (char *)rpush(&o->arena, len + 1, 1);
+    char *p = static_cast<char *>(rpush(&o->arena, len + 1, 1));
     memcpy(p, name, len);
     p[len] = 0;
-    c->files = (__typeof__(c->files))coff_grow(
-        o, c->files, c->file_count, &c->file_capacity, sizeof *c->files);
+    c->files = static_cast<__typeof__(c->files)>(coff_grow(
+        o, c->files, c->file_count, &c->file_capacity, sizeof *c->files));
     c->files[c->file_count].name = p;
     c->files[c->file_count].length = len;
     c->file_count++;
@@ -189,7 +190,7 @@ void coff_align_common(ElfObj *o, uint32_t sym, unsigned log2_align)
     elf_data(o, frag);
     elf_bytes(o, frag, " -aligncomm:\"", 13);
     elf_bytes(o, frag, y->name, y->len);
-    elf_bytes(o, frag, tail, (size_t)k);
+    elf_bytes(o, frag, tail, static_cast<size_t>(k));
 }
 
 /* ---- fixups ---- */
@@ -222,7 +223,7 @@ static void coff_relocation(ElfObj *o, CoffOut *w, ElfFix *x, uint64_t P,
             elf_error(o, "undefined temporary symbol '%s'", a->name);
             return;
         }
-        c += (int64_t)symoff(o, a);
+        c += static_cast<int64_t>(symoff(o, a));
         target = COFF_RELOC_SECTION | symsec(o, a);
     }
     if (type == IMAGE_REL_AMD64_REL32)
@@ -250,11 +251,11 @@ static void coff_resolve(ElfObj *o, CoffOut *w, ElfFix *x)
         a = elf_symp(o, aid);
     } /* x = undefined: x is that */
     if (a && (a->flags & ESYM_ABS)) {
-        c += (int64_t)a->value;
+        c += static_cast<int64_t>(a->value);
         a = nullptr;
     }
     if (b && (b->flags & ESYM_ABS)) {
-        c -= (int64_t)b->value;
+        c -= static_cast<int64_t>(b->value);
         b = nullptr;
     }
     if (t == R_VCC_COFF_SYMIDX) {
@@ -262,7 +263,8 @@ static void coff_resolve(ElfObj *o, CoffOut *w, ElfFix *x)
             elf_error(o, "expected a symbol in '.symidx'");
             return;
         }
-        w->symidx[w->symidx_count++] = (uint32_t)(x - (ElfFix *)o->fixes.base);
+        w->symidx[w->symidx_count++] = static_cast<uint32_t>(
+            x - reinterpret_cast<ElfFix *>(o->fixes.base));
         return;
     }
     if (b) {
@@ -279,7 +281,9 @@ static void coff_resolve(ElfObj *o, CoffOut *w, ElfFix *x)
         }
         if (insec(a) && symsec(o, a) == symsec(o, b) &&
             obj_pcrel_resolves_locally(o, a)) {
-            x64_patch(o, x, (int64_t)symoff(o, a) - (int64_t)symoff(o, b) + c);
+            x64_patch(o, x,
+                      static_cast<int64_t>(symoff(o, a)) -
+                          static_cast<int64_t>(symoff(o, b)) + c);
             return;
         }
         /* a - b as REL32 (MC: also for an 8-byte field); b is taken to be in the fixup's section */
@@ -289,17 +293,20 @@ static void coff_resolve(ElfObj *o, CoffOut *w, ElfFix *x)
             return;
         }
         coff_relocation(o, w, x, P, IMAGE_REL_AMD64_REL32, a, aid,
-                        (int64_t)P - (int64_t)symoff(o, b) + c);
+                        static_cast<int64_t>(P) -
+                            static_cast<int64_t>(symoff(o, b)) + c);
         return;
     }
     int pcrel = x64_pcrel(t);
     if (!a) {
-        x64_patch(o, x, pcrel ? c - (int64_t)P : c);
+        x64_patch(o, x, pcrel ? c - static_cast<int64_t>(P) : c);
         return;
     }
     if (pcrel && !x->pad && insec(a) && symsec(o, a) == S &&
         obj_pcrel_resolves_locally(o, a)) {
-        x64_patch(o, x, (int64_t)symoff(o, a) + c - (int64_t)P);
+        x64_patch(o, x,
+                  static_cast<int64_t>(symoff(o, a)) + c -
+                      static_cast<int64_t>(P));
         return;
     }
     uint16_t type;
@@ -350,11 +357,11 @@ static void coff_resolve(ElfObj *o, CoffOut *w, ElfFix *x)
 
 static uint32_t coff_entry_add(ElfObj *o, CoffOut *w, int kind, uint32_t ref)
 {
-    w->entries = (CoffEntry *)coff_grow(o, w->entries, w->entry_count,
-                                        &w->entry_capacity, sizeof *w->entries);
+    w->entries = static_cast<CoffEntry *>(coff_grow(
+        o, w->entries, w->entry_count, &w->entry_capacity, sizeof *w->entries));
     CoffEntry *e = &w->entries[w->entry_count];
     memset(e, 0, sizeof *e);
-    e->kind = (uint8_t)kind;
+    e->kind = static_cast<uint8_t>(kind);
     e->ref = ref;
     return w->entry_count++;
 }
@@ -378,7 +385,7 @@ static int coff_is_external(const ElfSym *y)
 static void coff_strings(ElfObj *o, CoffOut *w, vstring_ref *v, uint32_t n)
 {
     uint32_t size = vstring_table_layout(v, n, 4);
-    uint8_t *t = (uint8_t *)rpush(&o->arena, size, 8);
+    uint8_t *t = static_cast<uint8_t *>(rpush(&o->arena, size, 8));
 
     put(t, size, 4);
     vstring_table_fill(t, v, n, 0);
@@ -390,7 +397,8 @@ static void coff_symbols(ElfObj *o, CoffOut *w)
 {
     uint32_t ns = o->nsec;
     CoffState *cs = o->coff;
-    w->entry_of = (uint32_t *)(rpush(&o->arena, sizeof(uint32_t) * o->nsym, 8));
+    w->entry_of = static_cast<uint32_t *>(
+        rpush(&o->arena, sizeof(uint32_t) * o->nsym, 8));
     memset(w->entry_of, 0, sizeof(uint32_t) * o->nsym);
     /* sections, each with its COMDAT symbol */
     for (uint32_t i = 1; i < ns; i++) {
@@ -408,7 +416,8 @@ static void coff_symbols(ElfObj *o, CoffOut *w)
         }
     }
     /* the registered symbols, in order */
-    uint32_t *regs = (uint32_t *)o->regs.base, weak_defaults = 0;
+    uint32_t *regs = reinterpret_cast<uint32_t *>(o->regs.base),
+             weak_defaults = 0;
     for (uint32_t r = 0; r < o->nreg; r++) {
         uint32_t id = regs[r];
         ElfSym *y = elf_symp(o, id);
@@ -437,7 +446,7 @@ static void coff_symbols(ElfObj *o, CoffOut *w)
             ElfSec *se = elf_sec(o, e->ref);
             e->name = se->name;
             e->length = se->len;
-            e->section_number = (int32_t)w->section_number[e->ref];
+            e->section_number = static_cast<int32_t>(w->section_number[e->ref]);
             e->storage_class = COFF_CLASS_STATIC;
             e->aux_count = 1;
             continue;
@@ -445,18 +454,19 @@ static void coff_symbols(ElfObj *o, CoffOut *w)
         ElfSym *y = elf_symp(o, e->ref);
         int defined = insec(y), absolute = (y->flags & ESYM_ABS) != 0;
         uint32_t value = y->common == 1 && coff_is_external(y)
-                             ? (uint32_t)y->size
-                         : defined  ? (uint32_t)symoff(o, y)
-                         : absolute ? (uint32_t)y->value
+                             ? static_cast<uint32_t>(y->size)
+                         : defined  ? static_cast<uint32_t>(symoff(o, y))
+                         : absolute ? static_cast<uint32_t>(y->value)
                                     : 0;
-        int32_t number = defined    ? (int32_t)w->section_number[symsec(o, y)]
-                         : absolute ? -1
-                                    : 0;
+        int32_t number =
+            defined    ? static_cast<int32_t>(w->section_number[symsec(o, y)])
+            : absolute ? -1
+                       : 0;
         uint8_t cls = y->coff_class         ? y->coff_class
                       : coff_is_external(y) ? COFF_CLASS_EXTERNAL
                                             : COFF_CLASS_STATIC;
         if (e->kind == COFF_ENTRY_WEAK_DEFAULT) {
-            char *n = (char *)rpush(&o->arena, y->len + 16, 1);
+            char *n = static_cast<char *>(rpush(&o->arena, y->len + 16, 1));
             memcpy(n, ".weak.", 6);
             memcpy(n + 6, y->name, y->len);
             memcpy(n + 6 + y->len, ".default", 9);
@@ -476,7 +486,8 @@ static void coff_symbols(ElfObj *o, CoffOut *w)
             continue;
         }
         if (!e->has_definition) { /* a COMDAT symbol never registered: its name and section (MC) */
-            e->section_number = (int32_t)w->section_number[e->comdat_of];
+            e->section_number =
+                static_cast<int32_t>(w->section_number[e->comdat_of]);
             continue;
         }
         e->value = value;
@@ -505,8 +516,8 @@ static void coff_symbols(ElfObj *o, CoffOut *w)
                 CoffEntry *e = &entry;
                 if (e->kind != COFF_ENTRY_WEAK_DEFAULT)
                     continue;
-                char *n =
-                    (char *)rpush(&o->arena, e->length + unique->length + 2, 1);
+                char *n = static_cast<char *>(
+                    rpush(&o->arena, e->length + unique->length + 2, 1));
                 memcpy(n, e->name, e->length);
                 n[e->length] = '.';
                 memcpy(n + e->length + 1, unique->name, unique->length);
@@ -521,7 +532,7 @@ static void coff_symbols(ElfObj *o, CoffOut *w)
         e->length = 5;
         e->section_number = -2;
         e->storage_class = IMAGE_SYM_CLASS_FILE;
-        e->aux_count = (uint8_t)((cs->files[i].length + 17) / 18);
+        e->aux_count = static_cast<uint8_t>((cs->files[i].length + 17) / 18);
     }
     uint32_t index = 0;
     for (auto &entry : w->entries_range()) {
@@ -530,8 +541,8 @@ static void coff_symbols(ElfObj *o, CoffOut *w)
     }
     w->symbol_count = index;
     /* the string table: long section names, then long symbol names */
-    vstring_ref *sv = (vstring_ref *)(rpush(
-        &o->arena, sizeof(vstring_ref) * (ns + w->entry_count + 1), 8));
+    vstring_ref *sv = static_cast<vstring_ref *>(
+        rpush(&o->arena, sizeof(vstring_ref) * (ns + w->entry_count + 1), 8));
     uint32_t n = 0;
     for (uint32_t i = 1; i < ns; i++) {
         uint32_t s = w->creation[i];
@@ -567,12 +578,12 @@ static uint32_t coff_symbol_index(ElfObj *o, CoffOut *w, uint32_t target)
 
 static void coff_uleb(uint8_t *p, uint32_t *n, uint32_t v)
 {
-    *n += (uint32_t)vleb128_unsigned_store(p + *n, v);
+    *n += static_cast<uint32_t>(vleb128_unsigned_store(p + *n, v));
 }
 
 size_t coff_finish(ElfObj *o)
 {
-    CoffOut *w = (CoffOut *)rpush(&o->arena, sizeof *w, 8);
+    CoffOut *w = static_cast<CoffOut *>(rpush(&o->arena, sizeof *w, 8));
     memset(w, 0, sizeof *w);
     o->fin = w;
     if (o->machine != EM_X86_64) {
@@ -587,7 +598,8 @@ size_t coff_finish(ElfObj *o)
         w->addrsig =
             coff_section(o, ".llvm_addrsig", 13, COFF_SCN_LNK_REMOVE, 0, 0);
     uint32_t ns = o->nsec;
-    w->creation = (uint32_t *)(rpush(&o->arena, sizeof(uint32_t) * ns, 8));
+    w->creation =
+        static_cast<uint32_t *>(rpush(&o->arena, sizeof(uint32_t) * ns, 8));
     uint32_t late = o->coff ? o->coff->late_count : 0, k = 1;
     for (uint32_t s = 1; s < ns; s++) {
         int is_late = 0;
@@ -608,7 +620,7 @@ size_t coff_finish(ElfObj *o)
     elf_layout(o);
     /* section numbers: associative COMDAT sections after the others (MC, for link.exe) */
     w->section_number =
-        (uint32_t *)(rpush(&o->arena, sizeof(uint32_t) * ns * 4, 8));
+        static_cast<uint32_t *>(rpush(&o->arena, sizeof(uint32_t) * ns * 4, 8));
     w->section_order = w->section_number + ns;
     w->section_entry = w->section_number + 2 * ns;
     w->section_string = w->section_number + 3 * ns;
@@ -638,7 +650,7 @@ size_t coff_finish(ElfObj *o)
         }
         se->nfix_reloc = 0;
     }
-    w->is_comdat_key = (uint8_t *)rpush(&o->arena, o->nsym + 1, 8);
+    w->is_comdat_key = static_cast<uint8_t *>(rpush(&o->arena, o->nsym + 1, 8));
     memset(w->is_comdat_key, 0, o->nsym + 1);
     for (uint32_t s = 1; s < ns;
          s++) /* (MC: a relocation names a temporary COMDAT symbol itself) */
@@ -646,17 +658,17 @@ size_t coff_finish(ElfObj *o)
             elf_sec(o, s)->comdat != COFF_SELECT_ASSOCIATIVE)
             w->is_comdat_key[elf_sec(o, s)->group] = 1;
     /* fixups, in layout order */
-    w->relocations = (CoffRelocation *)(rpush(
-        &o->arena, sizeof(CoffRelocation) * (o->nfix + 1), 8));
-    w->symidx =
-        (uint32_t *)(rpush(&o->arena, sizeof(uint32_t) * (o->nfix + 1), 8));
-    ElfFix *fx = (ElfFix *)o->fixes.base;
+    w->relocations = static_cast<CoffRelocation *>(
+        rpush(&o->arena, sizeof(CoffRelocation) * (o->nfix + 1), 8));
+    w->symidx = static_cast<uint32_t *>(
+        rpush(&o->arena, sizeof(uint32_t) * (o->nfix + 1), 8));
+    ElfFix *fx = reinterpret_cast<ElfFix *>(o->fixes.base);
     ELF_EACH_FIXUP_IN_LAYOUT(o, fx, i)
     coff_resolve(o, w, &fx[i]);
     if (o->has_err)
         return 0;
-    w->relocation_first =
-        (uint32_t *)(rpush(&o->arena, sizeof(uint32_t) * (ns + 1), 8));
+    w->relocation_first = static_cast<uint32_t *>(
+        rpush(&o->arena, sizeof(uint32_t) * (ns + 1), 8));
     for (uint32_t s = 1, k2 = 0; s <= ns; s++) {
         w->relocation_first[s] = k2;
         if (s < ns)
@@ -675,8 +687,8 @@ size_t coff_finish(ElfObj *o)
         put(x->p, index, 4);
     }
     if (w->addrsig) { /* the symbols' indices (a temporary: its section's), registered ones only */
-        uint8_t *b =
-            (uint8_t *)(rpush(&o->arena, 5 * (size_t)o->naddrsig + 1, 1));
+        uint8_t *b = static_cast<uint8_t *>(
+            rpush(&o->arena, 5 * static_cast<size_t>(o->naddrsig) + 1, 1));
         uint32_t n = 0;
         for (uint32_t i = 0; i < o->naddrsig; i++) {
             ElfSym *y = elf_symp(o, o->addrsig[i]);
@@ -699,9 +711,9 @@ size_t coff_finish(ElfObj *o)
         return 0;
     /* file offsets: each section's data, then its relocations */
     w->raw_offset =
-        (uint64_t *)(rpush(&o->arena, sizeof(uint64_t) * ns * 2, 8));
+        static_cast<uint64_t *>(rpush(&o->arena, sizeof(uint64_t) * ns * 2, 8));
     w->relocation_offset = w->raw_offset + ns;
-    uint64_t off = 20 + 40 * (uint64_t)(ns - 1);
+    uint64_t off = 20 + 40 * static_cast<uint64_t>(ns - 1);
     for (uint32_t i = 1; i < ns; i++) {
         uint32_t s = w->creation[i];
         ElfSec *se = elf_sec(o, s);
@@ -713,11 +725,12 @@ size_t coff_finish(ElfObj *o)
         }
         if (se->nfix_reloc) {
             w->relocation_offset[s] = off;
-            off += 10 * ((uint64_t)se->nfix_reloc + (se->nfix_reloc >= 0xffff));
+            off += 10 * (static_cast<uint64_t>(se->nfix_reloc) +
+                         (se->nfix_reloc >= 0xffff));
         }
     }
     w->symbol_offset = off;
-    off += 18 * (uint64_t)w->symbol_count;
+    off += 18 * static_cast<uint64_t>(w->symbol_count);
     w->string_offset = off;
     off += w->string_size;
     if (off > 0xffffffffu) {
@@ -740,19 +753,19 @@ static void coff_section_name(uint8_t *p, const ElfSec *se,
     if (string_offset <= 9999999) {
         char t[9];
         int k = snprintf(t, sizeof t, "/%u", string_offset);
-        memcpy(p, t, (size_t)k);
+        memcpy(p, t, static_cast<size_t>(k));
         return;
     }
     static const char b64[] =
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     p[0] = p[1] = '/';
     for (int i = 0; i < 6; i++)
-        p[7 - i] = (uint8_t)b64[(string_offset >> (6 * i)) & 63];
+        p[7 - i] = static_cast<uint8_t>(b64[(string_offset >> (6 * i)) & 63]);
 }
 
 void coff_emit(ElfObj *o, uint8_t *b)
 {
-    CoffOut *w = (CoffOut *)o->fin;
+    CoffOut *w = static_cast<CoffOut *>(o->fin);
     CoffState *cs = o->coff;
     uint32_t ns = o->nsec, crc_table[256];
     memset(b, 0, w->size);
@@ -766,7 +779,8 @@ void coff_emit(ElfObj *o, uint8_t *b)
     put(b + 2, ns - 1, 2);
     put(b + 8, w->symbol_offset, 4);
     put(b + 12, w->symbol_count, 4);
-    uint32_t *crc = (uint32_t *)(rpush(&o->arena, sizeof(uint32_t) * ns, 8));
+    uint32_t *crc =
+        static_cast<uint32_t *>(rpush(&o->arena, sizeof(uint32_t) * ns, 8));
     for (uint32_t s = 1; s < ns; s++) {
         ElfSec *se = elf_sec(o, s);
         uint32_t n = se->nfix_reloc, c = 0;
@@ -781,7 +795,7 @@ void coff_emit(ElfObj *o, uint8_t *b)
         }
         uint8_t *r = b + w->relocation_offset[s];
         if (n >= 0xffff) {
-            put(r, (uint64_t)n + 1, 4);
+            put(r, static_cast<uint64_t>(n) + 1, 4);
             r += 10;
         }
         for (uint32_t i = w->relocation_first[s];
@@ -794,14 +808,15 @@ void coff_emit(ElfObj *o, uint8_t *b)
     for (uint32_t k = 1; k < ns; k++) { /* headers, in section-number order */
         uint32_t s = w->section_order[k], n = elf_sec(o, s)->nfix_reloc;
         ElfSec *se = elf_sec(o, s);
-        uint8_t *h = b + 20 + 40 * (uint64_t)(k - 1);
+        uint8_t *h = b + 20 + 40 * static_cast<uint64_t>(k - 1);
         coff_section_name(h, se, w->section_string[s]);
         put(h + 16, se->size, 4);
         put(h + 20, w->raw_offset[s], 4);
         put(h + 24, w->relocation_offset[s], 4);
         put(h + 32, n >= 0xffff ? 0xffff : n, 2);
         put(h + 36,
-            (uint32_t)se->flags | (uint32_t)(se->align + 1) << 20 |
+            static_cast<uint32_t>(se->flags) |
+                static_cast<uint32_t>(se->align + 1) << 20 |
                 (n >= 0xffff ? IMAGE_SCN_LNK_NRELOC_OVFL : 0),
             4);
     }
@@ -813,7 +828,7 @@ void coff_emit(ElfObj *o, uint8_t *b)
         else
             put(y + 4, e->string_offset, 4);
         put(y + 8, e->value, 4);
-        put(y + 12, (uint16_t)e->section_number, 2);
+        put(y + 12, static_cast<uint16_t>(e->section_number), 2);
         put(y + 14, e->type, 2);
         y[16] = e->storage_class;
         y[17] = e->aux_count;
@@ -837,7 +852,7 @@ void coff_emit(ElfObj *o, uint8_t *b)
         } else if (e->kind == COFF_ENTRY_FILE) {
             memcpy(y, cs->files[e->ref].name, cs->files[e->ref].length);
         }
-        y += 18 * (uint64_t)e->aux_count;
+        y += 18 * static_cast<uint64_t>(e->aux_count);
     }
     memcpy(b + w->string_offset, w->strings, w->string_size);
 }

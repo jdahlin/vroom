@@ -48,8 +48,8 @@ static void b3compress(const uint32_t cv[8], const uint8_t block[64],
         v[i] = cv[i];
     for (int i = 0; i < 4; i++)
         v[8 + i] = B3IV[i];
-    v[12] = (uint32_t)ctr;
-    v[13] = (uint32_t)(ctr >> 32);
+    v[12] = static_cast<uint32_t>(ctr);
+    v[13] = static_cast<uint32_t>(ctr >> 32);
     v[14] = blen;
     v[15] = flags;
     static const uint8_t perm[16] = {2, 6,  3,  10, 7, 0,  4,  13,
@@ -91,7 +91,7 @@ static void b3chunk(const uint8_t *in, size_t len, uint64_t ctr, int root,
             (b == 0 ? CHUNK_START : 0) | (b == nblk - 1 ? CHUNK_END : 0);
         if (b == nblk - 1 && root)
             fl |= ROOT;
-        b3compress(cv, blk, ctr, (uint32_t)bl, fl, out);
+        b3compress(cv, blk, ctr, static_cast<uint32_t>(bl), fl, out);
         memcpy(cv, out, sizeof cv);
     }
 }
@@ -268,7 +268,7 @@ void vdigest_blake3(const void *data, size_t len, uint8_t *out, size_t outlen)
 #else
 void vdigest_blake3(const void *data, size_t len, uint8_t *out, size_t outlen)
 {
-    const uint8_t *in = (const uint8_t *)data;
+    const uint8_t *in = static_cast<const uint8_t *>(data);
     uint32_t stack[54][8], o[16];
     int sp = 0;
     size_t nch = len ? (len + 1023) / 1024 : 1;

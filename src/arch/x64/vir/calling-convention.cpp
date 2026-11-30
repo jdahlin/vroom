@@ -32,10 +32,10 @@ VPRIV uint8_t x64_vir_argument_register(const vir_function *f, uint32_t sig,
     if (ms) {
         bool fp =
             VIR_GROUP_CLASS(f->extra[sig + 3 + 2 * g], 0) != VIR_CLASS_INT;
-        *stack = 16 + 8 * (int)g;
+        *stack = 16 + 8 * static_cast<int>(g);
         return g >= 4 ? VIR_REGISTER_NONE
                : fp   ? VIR_REGISTER_MAKE(1, g)
-                      : (uint8_t)x64w_argreg((int)g);
+                      : static_cast<uint8_t>(x64w_argreg(static_cast<int>(g)));
     }
     for (uint32_t k = 0; k < VIR_SIGNATURE_GROUP_COUNT(f->extra[sig]); k++) {
         uint32_t w0 = f->extra[sig + 3 + 2 * k], w1 = f->extra[sig + 4 + 2 * k];
@@ -48,15 +48,16 @@ VPRIV uint8_t x64_vir_argument_register(const vir_function *f, uint32_t sig,
             int align = 1 << VIR_GROUP_ALIGN_LOG2(w1);
             off = (off + align - 1) & -align;
             if (g < words) {
-                *stack = (int)(off + 8 * (int)g);
+                *stack = static_cast<int>(off + 8 * static_cast<int>(g));
                 return VIR_REGISTER_NONE;
             }
             off += (VIR_GROUP_SIZE(w1) + 7) & ~7u;
         } else {
             for (uint32_t j = 0; j < pieces; j++) {
-                uint8_t reg = (uint8_t)(VIR_GROUP_CLASS(w0, j) == VIR_CLASS_INT
-                                            ? x64_argument_register((int)(ni++))
-                                            : VIR_REGISTER_MAKE(1, nf++));
+                uint8_t reg = static_cast<uint8_t>(
+                    VIR_GROUP_CLASS(w0, j) == VIR_CLASS_INT
+                        ? x64_argument_register(static_cast<int>(ni++))
+                        : VIR_REGISTER_MAKE(1, nf++));
                 if (j == g)
                     return reg;
             }
@@ -95,7 +96,7 @@ VPRIV void x64_vir_fixed_registers_get(const vir_function *f, uint32_t v,
                                        vir_register_constraint *x, void *ctx)
 {
     const vir_insn *i = &f->insns[v];
-    const x64_vir_context *target = (const x64_vir_context *)ctx;
+    const x64_vir_context *target = static_cast<const x64_vir_context *>(ctx);
     bool r10 = target && target->scratch_register10, ms = target && target->ms;
     if (i->op == VIR_OP_PARAM) {
         int stack;
@@ -144,9 +145,9 @@ VPRIV void x64_vir_fixed_registers_get(const vir_function *f, uint32_t v,
         x->clobbered[1] = ((1u << 14) - 1) | X64_VIR_HIGH_VECTORS;
     } else if (vir_op_is_call(i->op)) {
         uint32_t n = f->extra[i->c];
-        x->operand_count =
-            (uint8_t)(n +
-                      1); /* below VIR_REGISTER_CONSTRAINT_MAX: x64_too_many_call_arguments */
+        x->operand_count = static_cast<uint8_t>(
+            n +
+            1); /* below VIR_REGISTER_CONSTRAINT_MAX: x64_too_many_call_arguments */
         for (uint32_t k = 0; k < n; k++) {
             int stack;
             x->operands[k + 1] =
@@ -185,7 +186,7 @@ VPRIV void x64_vir_fixed_registers_get(const vir_function *f, uint32_t v,
         x->result =
             x64_vir_return_register(f->extra[f->insns[i->a].b + 1], i->b);
     } else if (i->op == VIR_OP_RET && f->extra[i->c]) {
-        x->operand_count = (uint8_t)f->extra[i->c];
+        x->operand_count = static_cast<uint8_t>(f->extra[i->c]);
         for (uint32_t j = 0; j < x->operand_count; j++)
             x->operands[j] =
                 x64_vir_return_register(f->extra[f->signature + 1], j);

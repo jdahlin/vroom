@@ -7,7 +7,7 @@
 
 static void ld_merge_pieces_split(void *arg, size_t i)
 {
-    struct ld_context *ctx = (struct ld_context *)arg;
+    struct ld_context *ctx = static_cast<struct ld_context *>(arg);
     ld_merge_input *m = &ctx->inputs.merge_inputs.v[i];
     ld_input_section *is = &ctx->inputs.sections.v[m->input_section];
     const uint8_t *d = is->data;
@@ -18,13 +18,14 @@ static void ld_merge_pieces_split(void *arg, size_t i)
         for (uint64_t p = 0; p < n;) {
             uint64_t q = p;
             if (es == 1) {
-                const uint8_t *z = (const uint8_t *)memchr(d + p, 0, n - p);
+                const uint8_t *z =
+                    static_cast<const uint8_t *>(memchr(d + p, 0, n - p));
                 if (!z) {
                     ld_error_report(ctx, "%s: string is not null terminated",
                                     is->name);
                     return;
                 }
-                q = (uint64_t)(z - d + 1);
+                q = static_cast<uint64_t>(z - d + 1);
             } else {
                 while (q + es <= n) {
                     bool zero = true;
@@ -38,14 +39,14 @@ static void ld_merge_pieces_split(void *arg, size_t i)
             cnt++;
             p = q;
         }
-        m->input_offsets = (uint32_t *)ld_region_alloc(cnt * 4);
-        m->hash = (uint32_t *)ld_region_alloc(cnt * 4);
-        m->output_offsets = (uint32_t *)ld_region_alloc(cnt * 4);
+        m->input_offsets = static_cast<uint32_t *>(ld_region_alloc(cnt * 4));
+        m->hash = static_cast<uint32_t *>(ld_region_alloc(cnt * 4));
+        m->output_offsets = static_cast<uint32_t *>(ld_region_alloc(cnt * 4));
         uint32_t k = 0;
         for (uint64_t p = 0; p < n;) {
             uint64_t q, len;
             if (es == 1) {
-                len = strlen((const char *)d + p);
+                len = strlen(reinterpret_cast<const char *>(d) + p);
                 q = p + len + 1;
             } else {
                 q = p;
@@ -60,19 +61,21 @@ static void ld_merge_pieces_split(void *arg, size_t i)
                 len = q - p;
                 q += es;
             }
-            m->input_offsets[k] = (uint32_t)p;
-            m->hash[k] = (uint32_t)vdigest_xxh3(d + p, len) >> 1;
+            m->input_offsets[k] = static_cast<uint32_t>(p);
+            m->hash[k] = static_cast<uint32_t>(vdigest_xxh3(d + p, len)) >> 1;
             k++;
             p = q;
         }
     } else {
-        cnt = (uint32_t)(n / es);
-        m->input_offsets = (uint32_t *)ld_region_alloc(cnt * 4);
-        m->hash = (uint32_t *)ld_region_alloc(cnt * 4);
-        m->output_offsets = (uint32_t *)ld_region_alloc(cnt * 4);
+        cnt = static_cast<uint32_t>(n / es);
+        m->input_offsets = static_cast<uint32_t *>(ld_region_alloc(cnt * 4));
+        m->hash = static_cast<uint32_t *>(ld_region_alloc(cnt * 4));
+        m->output_offsets = static_cast<uint32_t *>(ld_region_alloc(cnt * 4));
         for (uint32_t k = 0; k < cnt; k++) {
-            m->input_offsets[k] = (uint32_t)(k * es);
-            m->hash[k] = (uint32_t)vdigest_xxh3(d + (uint64_t)k * es, es) >> 1;
+            m->input_offsets[k] = static_cast<uint32_t>(k * es);
+            m->hash[k] = static_cast<uint32_t>(vdigest_xxh3(
+                             d + static_cast<uint64_t>(k) * es, es)) >>
+                         1;
         }
     }
     m->piece_count = cnt;
@@ -81,8 +84,8 @@ static void ld_merge_pieces_split(void *arg, size_t i)
 /* one shard of one merge section: dedup in insertion order */
 static void ld_merge_shard_deduplicate(void *arg, size_t job_i)
 {
-    struct ld_context *ctx = (struct ld_context *)arg;
-    uint32_t mi = (uint32_t)(job_i / 32), shard = job_i % 32;
+    struct ld_context *ctx = static_cast<struct ld_context *>(arg);
+    uint32_t mi = static_cast<uint32_t>(job_i / 32), shard = job_i % 32;
     ld_merge_section *mg = &ctx->inputs.merge_sections.v[mi];
     uint32_t total = 0;
     for (auto member : mg->members)
@@ -91,9 +94,11 @@ static void ld_merge_shard_deduplicate(void *arg, size_t job_i)
     while (cap < total / 16 + 16)
         cap *= 2;
     /* table of (mergein, piece) packed in u64; key compare by content */
-    uint64_t *tab = (uint64_t *)(ld_region_alloc((uint64_t)cap * 8));
-    memset(tab, 0xff, (uint64_t)cap * 8);
-    uint32_t *thash = (uint32_t *)(ld_region_alloc((uint64_t)cap * 4));
+    uint64_t *tab = static_cast<uint64_t *>(
+        ld_region_alloc(static_cast<uint64_t>(cap) * 8));
+    memset(tab, 0xff, static_cast<uint64_t>(cap) * 8);
+    uint32_t *thash = static_cast<uint32_t *>(
+        ld_region_alloc(static_cast<uint64_t>(cap) * 4));
     uint32_t used = 0;
     uint64_t size = 0;
     for (auto member : mg->members) {
@@ -108,9 +113,11 @@ static void ld_merge_shard_deduplicate(void *arg, size_t job_i)
             if ((used + 1) * 2 > cap) {
                 /* grow */
                 uint32_t nc = cap * 2;
-                uint64_t *nt = (uint64_t *)(ld_region_alloc((uint64_t)nc * 8));
-                uint32_t *nh = (uint32_t *)(ld_region_alloc((uint64_t)nc * 4));
-                memset(nt, 0xff, (uint64_t)nc * 8);
+                uint64_t *nt = static_cast<uint64_t *>(
+                    ld_region_alloc(static_cast<uint64_t>(nc) * 8));
+                uint32_t *nh = static_cast<uint32_t *>(
+                    ld_region_alloc(static_cast<uint64_t>(nc) * 4));
+                memset(nt, 0xff, static_cast<uint64_t>(nc) * 8);
                 for (uint32_t j = 0; j < cap; j++)
                     if (tab[j] != UINT64_MAX) {
                         uint32_t x = (thash[j] * 0x9E3779B1u) & (nc - 1);
@@ -127,9 +134,9 @@ static void ld_merge_shard_deduplicate(void *arg, size_t job_i)
             for (;;) {
                 if (tab[x] == UINT64_MAX) {
                     size = ld_value_align_up(size, mg->alignment);
-                    m->output_offsets[p] = (uint32_t)size;
+                    m->output_offsets[p] = static_cast<uint32_t>(size);
                     size += len;
-                    tab[x] = (uint64_t)mid << 32 | p;
+                    tab[x] = static_cast<uint64_t>(mid) << 32 | p;
                     thash[x] = h;
                     used++;
                     VVEC_PUSH(mg->unique_pieces[shard], tab[x],
@@ -139,7 +146,7 @@ static void ld_merge_shard_deduplicate(void *arg, size_t job_i)
                 if (thash[x] == h) {
                     ld_merge_input *m2 =
                         &ctx->inputs.merge_inputs.v[tab[x] >> 32];
-                    uint32_t p2 = (uint32_t)tab[x];
+                    uint32_t p2 = static_cast<uint32_t>(tab[x]);
                     if (ld_merge_piece_length(ctx, m2, p2) == len &&
                         !memcmp(ctx->inputs.sections.v[m2->input_section].data +
                                     m2->input_offsets[p2],
@@ -157,19 +164,20 @@ static void ld_merge_shard_deduplicate(void *arg, size_t job_i)
 
 static void ld_merge_input_fix(void *arg, size_t i)
 {
-    struct ld_context *ctx = (struct ld_context *)arg;
+    struct ld_context *ctx = static_cast<struct ld_context *>(arg);
     ld_merge_input *m = &ctx->inputs.merge_inputs.v[i];
     ld_merge_section *mg =
         &ctx->inputs.merge_sections
              .v[ctx->inputs.sections.v[m->synthetic_section].auxiliary_index];
     for (uint32_t p = 0; p < m->piece_count; p++)
-        m->output_offsets[p] += (uint32_t)mg->shard_offsets[m->hash[p] >> 26];
+        m->output_offsets[p] +=
+            static_cast<uint32_t>(mg->shard_offsets[m->hash[p] >> 26]);
 }
 
 VPRIV void ld_merges_finalize(struct ld_context *ctx)
 {
     ld_parallel_for(ctx->inputs.merge_inputs.n, ld_merge_pieces_split, ctx);
-    ld_parallel_for((size_t)ctx->inputs.merge_sections.n * 32,
+    ld_parallel_for(static_cast<size_t>(ctx->inputs.merge_sections.n) * 32,
                     ld_merge_shard_deduplicate, ctx);
     for (auto &merge_section : ctx->inputs.merge_sections) {
         ld_merge_section *mg = &merge_section;

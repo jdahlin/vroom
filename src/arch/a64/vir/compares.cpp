@@ -51,9 +51,10 @@ VPRIV void a64_vir_float_compare_lower(a64_vir_context *L, const vir_insn *in)
     int d = L->function->insns[in->a].type == VIR_TYPE_F64;
 
     a64_record_emit_word(
-        L->context, 0x1e202000u | (unsigned)d << 22 |
-                        (unsigned)a64_vir_operand_float_register(L, 1) << 16 |
-                        (unsigned)a64_vir_operand_float_register(L, 0) << 5);
+        L->context,
+        0x1e202000u | static_cast<unsigned>(d) << 22 |
+            static_cast<unsigned>(a64_vir_operand_float_register(L, 1)) << 16 |
+            static_cast<unsigned>(a64_vir_operand_float_register(L, 0)) << 5);
 }
 
 /*
@@ -131,13 +132,17 @@ VPRIV void a64_vir_compare_chained_lower(a64_vir_context *L, const vir_insn *in,
         imm = false;
     }
     condition = a64_vir_integer_condition_codes[code];
-    w = (imm && k < 0 ? 0x3a400000u : 0x7a400000u) | (unsigned)x << 31 |
-        (unsigned)(isor ? L->chain_condition ^ 1 : L->chain_condition) << 12 |
-        (unsigned)(rn & 31) << 5 | sat[isor ? condition : condition ^ 1];
+    w = (imm && k < 0 ? 0x3a400000u : 0x7a400000u) |
+        static_cast<unsigned>(x) << 31 |
+        static_cast<unsigned>(isor ? L->chain_condition ^ 1
+                                   : L->chain_condition)
+            << 12 |
+        static_cast<unsigned>(rn & 31) << 5 |
+        sat[isor ? condition : condition ^ 1];
     if (imm)
-        w |= 0x800u | (unsigned)(k < 0 ? -k : k) << 16;
+        w |= 0x800u | static_cast<unsigned>(k < 0 ? -k : k) << 16;
     else
-        w |= (unsigned)(rm & 31) << 16;
+        w |= static_cast<unsigned>(rm & 31) << 16;
     a64_record_emit_word(e, w);
     L->chain_condition = condition;
 }
@@ -233,7 +238,8 @@ VPRIV bool a64_vir_test_branch_fold(a64_vir_context *L, uint32_t b, uint32_t i)
         in->op ==
             VIR_OP_ASHR) { /* (a constant in a register too: the immediate) */
         if (!a64_vir_value_is_integer_constant(f, in->b) ||
-            (k = (int)a64_vir_constant_integer(&f->insns[in->b])) <= 0 ||
+            (k = static_cast<int>(
+                 a64_vir_constant_integer(&f->insns[in->b]))) <= 0 ||
             k >= (x ? 64 : 32))
             return false;
         if (!a64_vir_value_is_used_by_next(L, b, ++j))
@@ -274,6 +280,6 @@ VPRIV bool a64_vir_test_branch_fold(a64_vir_context *L, uint32_t b, uint32_t i)
     }
     a64_record_emit_immediate(L->context, A64_OP_ANDSI, x, ZR,
                               a64_vir_general_register(L->operand_registers[0]),
-                              (int64_t)m);
+                              static_cast<int64_t>(m));
     return true;
 }

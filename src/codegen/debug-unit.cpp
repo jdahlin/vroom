@@ -142,7 +142,7 @@ static bool debug_chunk_is_function(const cc *c, const codegen_chunk *chunk)
 {
     uint64_t key = chunk->key;
 
-    return !(key & 1) && key < ((uint64_t)1 << 62) &&
+    return !(key & 1) && key < (static_cast<uint64_t>(1) << 62) &&
            c->syms[key >> 1].kind == AST_SYMBOL_FUNCTION;
 }
 
@@ -161,7 +161,7 @@ static debug_die debug_die_new(int tag, bool children)
 {
     debug_die d = {};
 
-    d.tag = (uint16_t)tag;
+    d.tag = static_cast<uint16_t>(tag);
     d.children = children;
     return d;
 }
@@ -170,8 +170,8 @@ static debug_attribute *debug_die_add(debug_die *d, int attribute, int form)
 {
     debug_attribute *a = &d->attributes[d->count++];
 
-    a->attribute = (uint16_t)attribute;
-    a->form = (uint8_t)form;
+    a->attribute = static_cast<uint16_t>(attribute);
+    a->form = static_cast<uint8_t>(form);
     return a;
 }
 
@@ -238,22 +238,24 @@ static void debug_die_write(debug_writer *w, const debug_die *d)
             break;
         case DEBUG_FORM_FLAG:
             vtext_format_append(b, "\t.byte\t%llu\n",
-                                (unsigned long long)a->number);
+                                static_cast<unsigned long long>(a->number));
             break;
         case DEBUG_FORM_UDATA:
             vtext_format_append(b, "\t.uleb128\t%llu\n",
-                                (unsigned long long)a->number);
+                                static_cast<unsigned long long>(a->number));
             break;
         case DEBUG_FORM_SDATA:
-            vtext_format_append(b, "\t.sleb128\t%lld\n", (long long)a->number);
+            vtext_format_append(b, "\t.sleb128\t%lld\n",
+                                static_cast<long long>(a->number));
             break;
         case DEBUG_FORM_REFERENCE:
             vtext_format_append(b, "\t.%s\t.Ldbg_t%llu-.Ldbg_cu\n", w->word,
-                                (unsigned long long)a->number);
+                                static_cast<unsigned long long>(a->number));
             break;
         case DEBUG_FORM_ADDRESS: /* a function's start */
             vtext_format_append(b, "\t.%s\t", w->quad);
-            codegen_symbol_name_append(w->c, b, (uint32_t)a->number);
+            codegen_symbol_name_append(w->c, b,
+                                       static_cast<uint32_t>(a->number));
             vtext_char_append(b, '\n');
             break;
         case DEBUG_FORM_LENGTH: /* its length, or its end below DWARF 4 */
@@ -262,28 +264,31 @@ static void debug_die_write(debug_writer *w, const debug_die *d)
                 vtext_format_append(b, "\t.%s\t", w->word);
             else
                 vtext_format_append(b, "\t.%s\t", w->quad);
-            debug_function_end_append(w->c, b, (uint32_t)a->number);
+            debug_function_end_append(w->c, b,
+                                      static_cast<uint32_t>(a->number));
             if (a->form == DEBUG_FORM_LENGTH) {
                 vtext_char_append(b, '-');
-                codegen_symbol_name_append(w->c, b, (uint32_t)a->number);
+                codegen_symbol_name_append(w->c, b,
+                                           static_cast<uint32_t>(a->number));
             }
             vtext_char_append(b, '\n');
             break;
         case DEBUG_FORM_FRAME_REGISTER: /* DW_OP_reg0 + n */
             vtext_format_append(b, "\t.byte\t1, %u\n",
-                                0x50 + (unsigned)a->number);
+                                0x50 + static_cast<unsigned>(a->number));
             break;
         case DEBUG_FORM_THREAD:
             vtext_string_append(b, "\t.byte\t10, 14\n");
             vtext_format_append(b, "\t.%s\t", w->quad);
-            codegen_symbol_name_append(w->c, b, (uint32_t)a->number);
+            codegen_symbol_name_append(w->c, b,
+                                       static_cast<uint32_t>(a->number));
             if (!CODEGEN_IS_WIN64(w->c))
                 vtext_string_append(b, "@DTPOFF");
             vtext_string_append(b, "\n\t.byte\t224\n");
             break;
         case DEBUG_FORM_ROW: {
-            uint32_t function = (uint32_t)(a->number >> 32);
-            uint32_t row = (uint32_t)a->number;
+            uint32_t function = static_cast<uint32_t>(a->number >> 32);
+            uint32_t row = static_cast<uint32_t>(a->number);
 
             vtext_format_append(b, "\t.%s\t", w->quad);
             if (row == UINT32_MAX)
@@ -294,19 +299,20 @@ static void debug_die_write(debug_writer *w, const debug_die *d)
             break;
         }
         case DEBUG_FORM_REGISTER_OFFSET: {
-            int64_t offset = (int64_t)a->number >> 8;
+            int64_t offset = static_cast<int64_t>(a->number) >> 8;
             unsigned bytes = 1;
 
             for (int64_t v = offset; v < -64 || v > 63; v >>= 7)
                 bytes++;
             vtext_format_append(b, "\t.byte\t%u, %u\n\t.sleb128\t%lld\n",
-                                bytes + 1, 0x70 + (unsigned)(a->number & 0xff),
-                                (long long)offset);
+                                bytes + 1,
+                                0x70 + static_cast<unsigned>(a->number & 0xff),
+                                static_cast<long long>(offset));
             break;
         }
         case DEBUG_FORM_FRAME_INDIRECT:
         case DEBUG_FORM_FRAME_OFFSET: { /* DW_OP_fbreg */
-            int64_t offset = (int64_t)a->number;
+            int64_t offset = static_cast<int64_t>(a->number);
             unsigned bytes = 1;
 
             for (int64_t v = offset; v < -64 || v > 63; v >>= 7)
@@ -314,14 +320,15 @@ static void debug_die_write(debug_writer *w, const debug_die *d)
             bool indirect = a->form == DEBUG_FORM_FRAME_INDIRECT;
 
             vtext_format_append(b, "\t.byte\t%u, 145\n\t.sleb128\t%lld\n",
-                                bytes + 1 + indirect, (long long)offset);
+                                bytes + 1 + indirect,
+                                static_cast<long long>(offset));
             if (indirect)
                 vtext_string_append(b, "\t.byte\t6\n");
             break;
         }
         case DEBUG_FORM_MEMBER:
             vtext_format_append(b, "\t.%s\t.Ldbg_m%llu-.Ldbg_cu\n", w->word,
-                                (unsigned long long)a->number);
+                                static_cast<unsigned long long>(a->number));
             break;
         case DEBUG_FORM_VIRTUAL_BASE: {
             /* DW_OP_dup, deref (the virtual table), constu N, minus, deref
@@ -333,12 +340,14 @@ static void debug_die_write(debug_writer *w, const debug_die *d)
             vtext_format_append(b,
                                 "\t.byte\t%u, 18, 6, 16\n\t.uleb128\t%llu\n"
                                 "\t.byte\t28, 6, 34\n",
-                                bytes + 6, (unsigned long long)a->number);
+                                bytes + 6,
+                                static_cast<unsigned long long>(a->number));
             break;
         }
         case DEBUG_FORM_SYMBOL: /* DW_OP_addr */
             vtext_format_append(b, "\t.byte\t9, 3\n\t.%s\t", w->quad);
-            codegen_symbol_name_append(w->c, b, (uint32_t)a->number);
+            codegen_symbol_name_append(w->c, b,
+                                       static_cast<uint32_t>(a->number));
             vtext_char_append(b, '\n');
             break;
         default:
@@ -367,7 +376,7 @@ static uint32_t debug_scope_open(debug_writer *w, uint32_t scope)
         size_t length = strlen(p);
 
         if (end)
-            length = (size_t)(end - p);
+            length = static_cast<size_t>(end - p);
         debug_die d = debug_die_new(DEBUG_TAG_NAMESPACE, true);
 
         if (!(length == 1 && *p == '?'))
@@ -415,8 +424,8 @@ static uint32_t debug_type_queue(debug_writer *w, uint32_t *slot, debug_type t)
         return *slot;
     if (w->type_count == w->type_capacity) {
         w->type_capacity = 2 * w->type_capacity + 64;
-        w->types = (debug_type *)realloc(w->types,
-                                         w->type_capacity * sizeof *w->types);
+        w->types = static_cast<debug_type *>(
+            realloc(w->types, w->type_capacity * sizeof *w->types));
         if (!w->types)
             vout_of_memory();
     }
@@ -453,8 +462,9 @@ static void debug_die_declared(debug_writer *w, debug_die *d,
         T(w->c, t)->kind == AST_TYPE_POINTER)
         label = debug_type_queue(
             w,
-            &w->reference_labels[2 * (size_t)t +
-                                 (size_t)(kind - AST_DEBUG_REFERENCE)],
+            &w->reference_labels[2 * static_cast<size_t>(t) +
+                                 static_cast<size_t>(kind -
+                                                     AST_DEBUG_REFERENCE)],
             VCC_LITERAL(debug_type, t, 0, (uint8_t)kind));
     else
         label = debug_type_label(w, t, tdef);
@@ -519,7 +529,7 @@ static void debug_base_write(debug_writer *w, ast_qualified_type t)
     debug_die_text(&d, DEBUG_AT_NAME, base[y->kind].name,
                    strlen(base[y->kind].name));
     debug_die_number(&d, DEBUG_AT_ENCODING, DEBUG_FORM_UDATA,
-                     (uint64_t)encoding);
+                     static_cast<uint64_t>(encoding));
     debug_die_number(&d, DEBUG_AT_BYTE_SIZE, DEBUG_FORM_UDATA, y->size);
     debug_die_write(w, &d);
 }
@@ -537,7 +547,7 @@ static void debug_complex_write(debug_writer *w, ast_qualified_type t)
         encoding = 0x80;
     debug_die_text(&d, DEBUG_AT_NAME, "complex", 7);
     debug_die_number(&d, DEBUG_AT_ENCODING, DEBUG_FORM_UDATA,
-                     (uint64_t)encoding);
+                     static_cast<uint64_t>(encoding));
     debug_die_number(&d, DEBUG_AT_BYTE_SIZE, DEBUG_FORM_UDATA, r->size);
     debug_die_write(w, &d);
 }
@@ -606,8 +616,8 @@ static void debug_member_note(debug_writer *w, uint32_t s,
 {
     if (w->member_count == w->member_capacity) {
         w->member_capacity = 2 * w->member_capacity + 32;
-        w->members = (debug_member *)realloc(
-            w->members, w->member_capacity * sizeof *w->members);
+        w->members = static_cast<debug_member *>(
+            realloc(w->members, w->member_capacity * sizeof *w->members));
         if (!w->members)
             vout_of_memory();
     }
@@ -724,7 +734,8 @@ static void debug_enum_write(debug_writer *w, ast_qualified_type t)
         if (negative)
             form = DEBUG_FORM_SDATA;
         debug_die_identifier(&v, s->name);
-        debug_die_number(&v, DEBUG_AT_CONST_VALUE, form, (uint64_t)s->val);
+        debug_die_number(&v, DEBUG_AT_CONST_VALUE, form,
+                         static_cast<uint64_t>(s->val));
         debug_die_write(w, &v);
     }
     debug_children_end(w);
@@ -808,12 +819,13 @@ static void debug_type_write(debug_writer *w, ast_qualified_type t,
         debug_wrapper_write(w, DEBUG_TAG_TYPEDEF, c->syms[tdef].ty,
                             c->syms[tdef].name, 0);
     } else if (q & AST_QUALIFIER_CONST) {
-        debug_wrapper_write(w, DEBUG_TAG_CONST_TYPE,
-                            t & ~(ast_qualified_type)AST_QUALIFIER_CONST, 0, 0);
+        debug_wrapper_write(
+            w, DEBUG_TAG_CONST_TYPE,
+            t & ~static_cast<ast_qualified_type>(AST_QUALIFIER_CONST), 0, 0);
     } else if (q & AST_QUALIFIER_VOLATILE) {
-        debug_wrapper_write(w, DEBUG_TAG_VOLATILE_TYPE,
-                            t & ~(ast_qualified_type)AST_QUALIFIER_VOLATILE, 0,
-                            0);
+        debug_wrapper_write(
+            w, DEBUG_TAG_VOLATILE_TYPE,
+            t & ~static_cast<ast_qualified_type>(AST_QUALIFIER_VOLATILE), 0, 0);
     } else if (q & AST_QUALIFIER_RESTRICT) {
         debug_wrapper_write(w, DEBUG_TAG_RESTRICT_TYPE,
                             AST_QUALIFIED_TYPE_UNQUALIFIED(t), 0, 0);
@@ -960,7 +972,7 @@ static void debug_object_write(debug_writer *w, int tag, uint32_t s,
                        debug_typedef_of(w->c, y->tdef, y->ty), a->debug_kind);
     if (l) {
         int form = DEBUG_FORM_FRAME_OFFSET;
-        uint64_t value = (uint64_t)l->offset;
+        uint64_t value = static_cast<uint64_t>(l->offset);
 
         if (l->is_indirect)
             form = DEBUG_FORM_FRAME_INDIRECT;
@@ -1002,8 +1014,8 @@ static bool debug_is_structor(cc *c, uint32_t s)
 /* by class, then by symbol: the order does not depend on the sort */
 static int debug_member_compare(const void *a, const void *b)
 {
-    const debug_member *x = (const debug_member *)a;
-    const debug_member *y = (const debug_member *)b;
+    const debug_member *x = static_cast<const debug_member *>(a);
+    const debug_member *y = static_cast<const debug_member *>(b);
 
     if (x->type != y->type)
         return x->type < y->type ? -1 : 1;
@@ -1056,9 +1068,10 @@ struct debug_tree {
 static debug_tree debug_tree_make(const cc *c, uint32_t function,
                                   const codegen_debug_frame *frame)
 {
-    size_t blocks = (size_t)frame->scope_count + 1;
-    size_t locals = (size_t)frame->count + 1;
-    uint32_t *all = (uint32_t *)calloc(3 * blocks + locals, sizeof(uint32_t));
+    size_t blocks = static_cast<size_t>(frame->scope_count) + 1;
+    size_t locals = static_cast<size_t>(frame->count) + 1;
+    uint32_t *all =
+        static_cast<uint32_t *>(calloc(3 * blocks + locals, sizeof(uint32_t)));
     debug_tree t;
 
     if (!all)
@@ -1103,9 +1116,9 @@ static void debug_block_write(debug_writer *w, uint32_t function,
         debug_die d = debug_die_new(DEBUG_TAG_LEXICAL_BLOCK, true);
 
         debug_die_number(&d, DEBUG_AT_LOW_PC, DEBUG_FORM_ROW,
-                         (uint64_t)function << 32 | s->first_row);
+                         static_cast<uint64_t>(function) << 32 | s->first_row);
         debug_die_number(&d, DEBUG_AT_HIGH_PC, DEBUG_FORM_ROW,
-                         (uint64_t)function << 32 | s->end_row);
+                         static_cast<uint64_t>(function) << 32 | s->end_row);
         debug_die_write(w, &d);
         debug_block_write(w, function, frame, t, k);
         debug_children_end(w);
@@ -1233,7 +1246,7 @@ VPRIV void codegen_debug_unit_append(cc *c, tbuf *tail,
 
     for (uint32_t i = 0;
          !CODEGEN_IS_DARWIN(c) && v >= 3 && i < chunk_count && !ranges; i++) {
-        uint32_t s = (uint32_t)(chunks[i].key >> 1);
+        uint32_t s = static_cast<uint32_t>(chunks[i].key >> 1);
 
         if (!debug_chunk_is_function(c, &chunks[i]))
             continue;
@@ -1297,25 +1310,26 @@ VPRIV void codegen_debug_unit_append(cc *c, tbuf *tail,
     writer.word = word;
     writer.quad = quad;
     writer.version = v;
-    writer.type_labels = (uint32_t *)calloc(
-        (size_t)AST_QUALIFIED_TYPE(c->nty, 0), sizeof(uint32_t));
-    writer.typedef_labels = (uint32_t *)calloc(c->nsym, sizeof(uint32_t));
-    writer.reference_labels = (uint32_t *)calloc(
-        2 * (size_t)AST_QUALIFIED_TYPE(c->nty, 0), sizeof(uint32_t));
+    writer.type_labels = static_cast<uint32_t *>(
+        calloc((size_t)AST_QUALIFIED_TYPE(c->nty, 0), sizeof(uint32_t)));
+    writer.typedef_labels =
+        static_cast<uint32_t *>(calloc(c->nsym, sizeof(uint32_t)));
+    writer.reference_labels = static_cast<uint32_t *>(
+        calloc(2 * (size_t)AST_QUALIFIED_TYPE(c->nty, 0), sizeof(uint32_t)));
     if (!writer.type_labels || !writer.typedef_labels ||
         !writer.reference_labels)
         vout_of_memory();
     /* the static locals with storage here, for their functions' entries
        (a data chunk's key is odd) */
-    writer.statics = (debug_member *)malloc(((size_t)chunk_count + 1) *
-                                            sizeof(debug_member));
+    writer.statics = static_cast<debug_member *>(
+        malloc((static_cast<size_t>(chunk_count) + 1) * sizeof(debug_member)));
     if (!writer.statics)
         vout_of_memory();
     for (auto &chunk : vspan(chunks, chunk_count)) {
         uint64_t key = chunk.key;
-        uint32_t s = (uint32_t)(key >> 1);
+        uint32_t s = static_cast<uint32_t>(key >> 1);
 
-        if (!(key & 1) || key >= ((uint64_t)1 << 62) ||
+        if (!(key & 1) || key >= (static_cast<uint64_t>(1) << 62) ||
             !codegen_symbol_attributes(c, s)->debug_owner)
             continue;
         writer.statics[writer.static_count++] = VCC_LITERAL(
@@ -1324,11 +1338,11 @@ VPRIV void codegen_debug_unit_append(cc *c, tbuf *tail,
     qsort(writer.statics, writer.static_count, sizeof *writer.statics,
           debug_member_compare);
     for (auto &chunk : vspan(chunks, chunk_count)) {
-        uint32_t function = (uint32_t)(chunk.key >> 1);
+        uint32_t function = static_cast<uint32_t>(chunk.key >> 1);
 
         uint64_t key = chunk.key;
 
-        if ((key & 1) && key < ((uint64_t)1 << 62))
+        if ((key & 1) && key < (static_cast<uint64_t>(1) << 62))
             debug_global_write(&writer, function, w);
         /* (COFF: a weak function's name is a weak external, whose address in
            the object is not the code's: no entry) */
@@ -1370,7 +1384,7 @@ VPRIV void codegen_debug_unit_append(cc *c, tbuf *tail,
                       "0\n\t.long\t0\n");
         vtext_string_append(tail, ".Ldbg_ranges:\n");
         for (auto &chunk : vspan(chunks, chunk_count)) {
-            uint32_t function = (uint32_t)(chunk.key >> 1);
+            uint32_t function = static_cast<uint32_t>(chunk.key >> 1);
 
             if (!debug_chunk_is_function(c, &chunk))
                 continue;

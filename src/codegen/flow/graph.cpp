@@ -12,8 +12,9 @@ VPRIV bool em_flow_build(em_flow_graph *g, uint32_t blocks,
     if (!blocks || (count && !edges))
         return false;
     /* Leave room for adjacency offsets and one reusable construction cursor. */
-    uint64_t words = (uint64_t)(predecessors ? 3 : 2) * ((uint64_t)blocks + 1) +
-                     (uint64_t)(predecessors ? 2 : 1) * count;
+    uint64_t words = static_cast<uint64_t>(predecessors ? 3 : 2) *
+                         (static_cast<uint64_t>(blocks) + 1) +
+                     static_cast<uint64_t>(predecessors ? 2 : 1) * count;
     if (words > UINT32_MAX || words > SIZE_MAX / sizeof(uint32_t))
         return false;
     for (auto &edge : vspan(edges, count))
@@ -22,12 +23,12 @@ VPRIV bool em_flow_build(em_flow_graph *g, uint32_t blocks,
     if (words > g->capacity) {
         uint32_t capacity = g->capacity ? g->capacity : 64;
         while (capacity < words)
-            capacity =
-                capacity > UINT32_MAX / 2 ? (uint32_t)words : capacity * 2;
-        if ((uint64_t)capacity > SIZE_MAX / sizeof(uint32_t))
-            capacity = (uint32_t)words;
-        uint32_t *p =
-            (uint32_t *)(realloc(g->storage, (size_t)capacity * sizeof(*p)));
+            capacity = capacity > UINT32_MAX / 2 ? static_cast<uint32_t>(words)
+                                                 : capacity * 2;
+        if (static_cast<uint64_t>(capacity) > SIZE_MAX / sizeof(uint32_t))
+            capacity = static_cast<uint32_t>(words);
+        uint32_t *p = static_cast<uint32_t *>(
+            realloc(g->storage, static_cast<size_t>(capacity) * sizeof(*p)));
         if (!p)
             return false;
         g->storage = p;
@@ -38,9 +39,11 @@ VPRIV bool em_flow_build(em_flow_graph *g, uint32_t blocks,
     g->pred_off = predecessors ? g->succ + count : nullptr;
     g->pred = predecessors ? g->pred_off + blocks + 1 : nullptr;
     uint32_t *cursor = predecessors ? g->pred + count : g->succ + count;
-    memset(g->succ_off, 0, ((size_t)blocks + 1) * sizeof(uint32_t));
+    memset(g->succ_off, 0,
+           (static_cast<size_t>(blocks) + 1) * sizeof(uint32_t));
     if (predecessors)
-        memset(g->pred_off, 0, ((size_t)blocks + 1) * sizeof(uint32_t));
+        memset(g->pred_off, 0,
+               (static_cast<size_t>(blocks) + 1) * sizeof(uint32_t));
     for (auto &edge : vspan(edges, count)) {
         g->succ_off[edge.from + 1]++;
         if (predecessors)
@@ -51,11 +54,12 @@ VPRIV bool em_flow_build(em_flow_graph *g, uint32_t blocks,
         if (predecessors)
             g->pred_off[b] += g->pred_off[b - 1];
     }
-    memcpy(cursor, g->succ_off, (size_t)blocks * sizeof(*cursor));
+    memcpy(cursor, g->succ_off, static_cast<size_t>(blocks) * sizeof(*cursor));
     for (auto &edge : vspan(edges, count))
         g->succ[cursor[edge.from]++] = edge.to;
     if (predecessors) {
-        memcpy(cursor, g->pred_off, (size_t)blocks * sizeof(*cursor));
+        memcpy(cursor, g->pred_off,
+               static_cast<size_t>(blocks) * sizeof(*cursor));
         for (auto &edge : vspan(edges, count))
             g->pred[cursor[edge.to]++] = edge.from;
     }

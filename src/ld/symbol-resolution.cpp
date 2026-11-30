@@ -44,8 +44,8 @@ VPRIV void ld_comdat_groups_deduplicate(struct ld_context *ctx)
         for (uint32_t s = 0; o->file_bytes && s < o->section_header_count;
              s++) {
             const elf_section_header *h = &o->section_headers[s];
-            const uint32_t *w =
-                (const uint32_t *)(o->file_bytes + h->sh_offset);
+            const uint32_t *w = reinterpret_cast<const uint32_t *>(
+                o->file_bytes + h->sh_offset);
 
             if (h->sh_type != SHT_GROUP)
                 continue;
@@ -53,11 +53,13 @@ VPRIV void ld_comdat_groups_deduplicate(struct ld_context *ctx)
             if (!(w[0] & 1)) /* GRP_COMDAT */
                 continue;
             const char *name = o->string_table + o->symbols[h->sh_info].st_name;
-            uint32_t len = (uint32_t)strlen(name), hh = ld_name_hash(name, len);
+            uint32_t len = static_cast<uint32_t>(strlen(name)),
+                     hh = ld_name_hash(name, len);
 
             if (!tab || (n + 1) * 2 > mask) {
                 uint32_t m = tab ? (mask + 1) * 2 : 1024;
-                __typeof__(tab) nt = (__typeof__(nt))calloc(m, sizeof *tab);
+                __typeof__(tab) nt =
+                    static_cast<__typeof__(nt)>(calloc(m, sizeof *tab));
 
                 for (uint32_t k = 0; tab && k <= mask; k++)
                     if (tab[k].name) {
@@ -99,7 +101,7 @@ VPRIV void ld_comdat_groups_deduplicate(struct ld_context *ctx)
 
 VPRIV void ld_object_symbols_resolve(void *arg, size_t i)
 {
-    struct ld_context *ctx = (struct ld_context *)arg;
+    struct ld_context *ctx = static_cast<struct ld_context *>(arg);
     ld_object *o = ctx->inputs.objects.v[i];
     if (!o->file_bytes)
         return;
@@ -116,7 +118,7 @@ VPRIV void ld_object_symbols_resolve(void *arg, size_t i)
         uint64_t k = ld_symbol_key(o->index, s);
         ld_atomic_u64_min(&gs->first_occurrence, k);
         ld_atomic_u8_min(&gs->visibility_rank,
-                         (uint8_t)ld_visibility_rank(y->st_other));
+                         static_cast<uint8_t>(ld_visibility_rank(y->st_other)));
         if (y->st_shndx == SHN_COMMON && ctx->options.relocatable)
             ld_error_report(ctx, "%s: common symbol %s not supported with -r",
                             o->path, o->string_table + y->st_name);
@@ -129,7 +131,8 @@ VPRIV void ld_object_symbols_resolve(void *arg, size_t i)
             /* lld Symbol::compare: a strong definition beats a common one, which beats a weak one */
             ld_atomic_u64_min(
                 &gs->definition,
-                (uint64_t)(bind == STB_WEAK ? 2 : y->st_shndx == SHN_COMMON)
+                static_cast<uint64_t>(
+                    bind == STB_WEAK ? 2 : y->st_shndx == SHN_COMMON)
                         << 62 |
                     k);
     }
@@ -137,7 +140,7 @@ VPRIV void ld_object_symbols_resolve(void *arg, size_t i)
 
 VPRIV void ld_duplicate_symbols_check(void *arg, size_t i)
 {
-    struct ld_context *ctx = (struct ld_context *)arg;
+    struct ld_context *ctx = static_cast<struct ld_context *>(arg);
     ld_object *o = ctx->inputs.objects.v[i];
     if (!o->file_bytes)
         return;
@@ -162,7 +165,7 @@ VPRIV void ld_duplicate_symbols_check(void *arg, size_t i)
 /* fill state/value of every global from its winning definition */
 VPRIV void ld_global_symbol_finish(void *arg, size_t i)
 {
-    struct ld_context *ctx = (struct ld_context *)arg;
+    struct ld_context *ctx = static_cast<struct ld_context *>(arg);
     uint32_t g = ctx->symbols.order.v[i];
     ld_global_symbol *s = &ctx->symbols.globals[g];
     s->visibility =
@@ -179,7 +182,7 @@ VPRIV void ld_global_symbol_finish(void *arg, size_t i)
         uint64_t f = ld_key_load(&s->first_occurrence);
         if ((f >> 32) < ctx->inputs.objects.n) {
             ld_object *o = ctx->inputs.objects.v[f >> 32];
-            const elf_symbol *y = &o->symbols[(uint32_t)f];
+            const elf_symbol *y = &o->symbols[static_cast<uint32_t>(f)];
             s->type = y->st_info & 15;
         } else {
             s->binding = STB_GLOBAL;
@@ -198,7 +201,7 @@ VPRIV void ld_global_symbol_finish(void *arg, size_t i)
         }
         return;
     }
-    uint32_t oi = (d >> 32) & 0x3fffffff, si = (uint32_t)d;
+    uint32_t oi = (d >> 32) & 0x3fffffff, si = static_cast<uint32_t>(d);
     ld_object *o = ctx->inputs.objects.v[oi];
     const elf_symbol *y = &o->symbols[si];
     s->state = LD_SYMBOL_STATE_OBJECT;

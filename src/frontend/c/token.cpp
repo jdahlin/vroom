@@ -44,7 +44,9 @@ CC_PRIVATE void cc_keyword_table_init(void)
         cc_keyword_class[decl] |= CC_KEYWORD_CLASS_STARTS_DECLARATION;
     for (int i = 0; i < KW_END; i++)
         cc_keyword_map_gnu[i] = cc_keyword_map_c23[i] =
-            (cc_keyword_class[i] & CC_KEYWORD_CLASS_KEYWORD) ? (uint16_t)i : 0;
+            (cc_keyword_class[i] & CC_KEYWORD_CLASS_KEYWORD)
+                ? static_cast<uint16_t>(i)
+                : 0;
     /* Legacy Clang spelling is the same type in every language mode. */
     cc_keyword_map_gnu[KW__ExtInt] = cc_keyword_map_c23[KW__ExtInt] =
         KW__BitInt;
@@ -180,7 +182,7 @@ cc_token_expect_fail(cc *c, const char *what)
     if (n >= 3 && n <= 5 && what[0] == '\'' && what[n - 1] == '\'' &&
         c->prevloc && !(c->prevflags & PP_TOKEN_FLAG_FROM_MACRO)) {
         uint32_t e = pp_token_end_find(c->p, c->prevloc);
-        char *s = (char *)cc_heap_allocate(c, n - 1);
+        char *s = static_cast<char *>(cc_heap_allocate(c, n - 1));
         diag_fixit fx = {e, e, s, DIAG_APPLICABILITY_MAYBE};
 
         memcpy(s, what + 1, n - 2), s[n - 2] = 0;

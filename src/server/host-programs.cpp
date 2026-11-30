@@ -129,10 +129,13 @@ VPRIV int vccd_host_program_compile(const struct vccd_request *r)
     }
 
     /* compile + link: the compile options, then per source "-c SRC -o TMP" */
-    char **cav = (char **)(malloc(((size_t)r->argc + 8) * sizeof(char *)));
-    char **lav = (char **)(malloc(((size_t)r->argc + 20) * sizeof(char *)));
+    char **cav = static_cast<char **>(
+        malloc((static_cast<size_t>(r->argc) + 8) * sizeof(char *)));
+    char **lav = static_cast<char **>(
+        malloc((static_cast<size_t>(r->argc) + 20) * sizeof(char *)));
     using temp_path = char[sizeof("/tmp/vcc-host-XXXXXX")];
-    temp_path *tmp = (temp_path *)calloc((size_t)nsrc, sizeof(*tmp));
+    temp_path *tmp = static_cast<temp_path *>(
+        calloc(static_cast<size_t>(nsrc), sizeof(*tmp)));
     int status = 0, nc = 1, nl = 3, ntmp = 0, source_slot = 0;
 
     if (!cav || !lav || (nsrc && !tmp)) {
@@ -141,7 +144,7 @@ VPRIV int vccd_host_program_compile(const struct vccd_request *r)
         free(tmp);
         return 1;
     }
-    cav[0] = (char *)r->argv[0];
+    cav[0] = static_cast<char *>(r->argv[0]);
     lav[0] = "vld";
     lav[1] = "-o";
     lav[2] = VUNCONST(char *, out);
@@ -166,7 +169,7 @@ VPRIV int vccd_host_program_compile(const struct vccd_request *r)
 #endif
             lav[nl++] = VUNCONST(char *, a);
             if (!a[2] && i + 1 < r->argc)
-                lav[nl++] = (char *)r->argv[++i];
+                lav[nl++] = static_cast<char *>(r->argv[++i]);
             continue;
         }
         if (!strncmp(a, "-fuse-ld=", 9) || !strcmp(a, "-pie") ||
@@ -188,7 +191,7 @@ VPRIV int vccd_host_program_compile(const struct vccd_request *r)
         if (a[0] == '-' && a[1]) {
             cav[nc++] = VUNCONST(char *, a);
             if (vccd_host_option_takes_value(a) && i + 1 < r->argc)
-                cav[nc++] = (char *)r->argv[++i];
+                cav[nc++] = static_cast<char *>(r->argv[++i]);
             continue;
         }
         if (!strcmp(a, "-") || vccd_host_is_source(a)) {

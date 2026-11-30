@@ -17,7 +17,7 @@ VPRIV bool em_divpow2(cc *c, ast_qualified_type ty, int *op, i128 *rhs)
         codegen_type_is_bitint(c, ty) || !codegen_type_size(c, ty) ||
         codegen_type_size(c, ty) > 8)
         return false;
-    d = (uint64_t)codegen_integer_truncate(c, *rhs, ty);
+    d = static_cast<uint64_t>(codegen_integer_truncate(c, *rhs, ty));
     if (!d || (d & (d - 1)))
         return false;
     if (*op == LEX_TOKEN_SLASH) {

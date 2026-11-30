@@ -39,7 +39,7 @@ struct fixdep_item {
 
 static inline char *fixdep_item_name(fixdep_item *p)
 {
-    return (char *)(p + 1);
+    return reinterpret_cast<char *>(p + 1);
 }
 
 #define FIXDEP_HASH_SIZE 256
@@ -49,7 +49,7 @@ static unsigned int fixdep_string_hash(const char *str, unsigned int sz)
     unsigned int hash = 2166136261U;
 
     for (auto entry : vspan(str, sz))
-        hash = (hash ^ (unsigned char)entry) * 0x01000193;
+        hash = (hash ^ static_cast<unsigned char>(entry)) * 0x01000193;
     return hash;
 }
 
@@ -64,7 +64,7 @@ static bool fixdep_table_contains(const char *name, unsigned int len,
         if (a->hash == hash && a->len == len &&
             !memcmp(fixdep_item_name(a), name, len))
             return true;
-    a = (fixdep_item *)(malloc(sizeof(*a) + len));
+    a = static_cast<fixdep_item *>(malloc(sizeof(*a) + len));
     if (!a)
         abort();
     memcpy(fixdep_item_name(a), name, len);
@@ -104,17 +104,21 @@ static char *fixdep_configs_scan(const char *text)
     const char *p = text, *q, *r;
 
     while ((p = strstr(p, "CONFIG_"))) {
-        if (p > text && (isalnum((unsigned char)p[-1]) || p[-1] == '_')) {
+        if (p > text &&
+            (isalnum(static_cast<unsigned char>(p[-1])) || p[-1] == '_')) {
             p += 7;
             continue;
         }
         p += 7;
         q = p;
-        while (isalnum((unsigned char)*q) || *q == '_')
+        while (isalnum(static_cast<unsigned char>(*q)) || *q == '_')
             q++;
-        r = fixdep_string_ends_with(p, (size_t)(q - p), "_MODULE") ? q - 7 : q;
-        if (r > p && !fixdep_table_contains(p, (unsigned int)(r - p), seen)) {
-            vbuffer_append(&b, p, (size_t)(r - p));
+        r = fixdep_string_ends_with(p, static_cast<size_t>(q - p), "_MODULE")
+                ? q - 7
+                : q;
+        if (r > p &&
+            !fixdep_table_contains(p, static_cast<unsigned int>(r - p), seen)) {
+            vbuffer_append(&b, p, static_cast<size_t>(r - p));
             vbuffer_append(&b, "\n", 1);
         }
         p = q;
@@ -182,10 +186,10 @@ static int fixdep_file_use(fixdep_job *j, const char *path)
     for (names = fixdep_file_configs(f); *names;) {
         const char *e = strchr(names, '\n');
 
-        if (!fixdep_table_contains(names, (unsigned int)(e - names),
+        if (!fixdep_table_contains(names, static_cast<unsigned int>(e - names),
                                    j->configs)) {
             vbuffer_string_append(j->output, "    $(wildcard include/config/");
-            vbuffer_append(j->output, names, (size_t)(e - names));
+            vbuffer_append(j->output, names, static_cast<size_t>(e - names));
             vbuffer_string_append(j->output, ") \\\n");
         }
         names = e + 1;
@@ -238,7 +242,7 @@ static int fixdep_depfile_parse(fixdep_job *j, char *p, const char *target)
                 if (q[1] == '\n')
                     break;
                 if (q[1] == '#' || q[1] == ':') {
-                    memmove(p + 1, p, (size_t)(q - p));
+                    memmove(p + 1, p, static_cast<size_t>(q - p));
                     p++;
                 }
                 q++;
@@ -267,14 +271,16 @@ static int fixdep_depfile_parse(fixdep_job *j, char *p, const char *target)
                 vbuffer_string_append(j->output, " := \\\n");
                 need_parse = true;
             }
-        } else if (!fixdep_file_is_ignored(p, (size_t)(q - p)) &&
-                   !fixdep_table_contains(p, (unsigned int)(q - p), files)) {
+        } else if (!fixdep_file_is_ignored(p, static_cast<size_t>(q - p)) &&
+                   !fixdep_table_contains(p, static_cast<unsigned int>(q - p),
+                                          files)) {
             vbuffer_string_append(j->output, "  ");
             vbuffer_string_append(j->output, p);
             vbuffer_string_append(j->output, " \\\n");
             need_parse = true;
         }
-        if (need_parse && !fixdep_file_is_unparsed(p, (size_t)(q - p)))
+        if (need_parse &&
+            !fixdep_file_is_unparsed(p, static_cast<size_t>(q - p)))
             rc = fixdep_file_use(j, p);
         is_source = false;
         *q = saved_c;
@@ -314,11 +320,12 @@ static char *fixdep_file_read(const char *cwd, const char *path, char *abs,
     fd = open(abs, O_RDONLY);
     if (fd < 0)
         return nullptr;
-    if (fstat(fd, &st) || !(buf = (char *)(malloc((size_t)st.st_size + 1)))) {
+    if (fstat(fd, &st) || !(buf = static_cast<char *>(
+                                malloc(static_cast<size_t>(st.st_size) + 1)))) {
         close(fd);
         return nullptr;
     }
-    if (read(fd, buf, (size_t)st.st_size) != st.st_size) {
+    if (read(fd, buf, static_cast<size_t>(st.st_size)) != st.st_size) {
         free(buf);
         close(fd);
         return nullptr;
@@ -363,7 +370,7 @@ int fixdep_run(const char *cwd, const char *depfile, const char *target,
     else
         snprintf(oabs, sizeof(oabs), "%s", cmdfile);
     fd = open(oabs, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
-    rc = fd < 0 || write(fd, o.p, o.n) != (ssize_t)o.n;
+    rc = fd < 0 || write(fd, o.p, o.n) != static_cast<ssize_t>(o.n);
     if (fd >= 0 && close(fd))
         rc = 1;
     free(o.p);

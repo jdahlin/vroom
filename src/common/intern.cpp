@@ -75,7 +75,7 @@ static inline uint64_t tail(const char *s, size_t n)
 uint32_t vintern_hash(const char *s, size_t len)
 {
     uint64_t w0, w1, w;
-    uint32_t h = (uint32_t)len;
+    uint32_t h = static_cast<uint32_t>(len);
     size_t i;
 
     if (len <= 16) {
@@ -119,8 +119,9 @@ static __attribute__((noreturn, noinline)) void vintern_full(void)
 
 static vintern_table *table_new(uint32_t bits)
 {
-    vintern_table *t = (vintern_table *)(calloc(
-        1, sizeof(vintern_table) + ((size_t)1 << bits) * sizeof(uint64_t)));
+    vintern_table *t = static_cast<vintern_table *>(
+        calloc(1, sizeof(vintern_table) +
+                      (static_cast<size_t>(1) << bits) * sizeof(uint64_t)));
 
     if (!t)
         vout_of_memory();
@@ -131,9 +132,9 @@ static vintern_table *table_new(uint32_t bits)
 static int entry_is(uint64_t v, uint32_t hash, const char *s, size_t len,
                     uint64_t w0, uint64_t w1)
 {
-    if ((uint32_t)(v >> 32) != hash)
+    if (static_cast<uint32_t>(v >> 32) != hash)
         return 0;
-    const vident *e = &vintern_ents[(uint32_t)v];
+    const vident *e = &vintern_ents[static_cast<uint32_t>(v)];
     return e->len == len && e->w0 == w0 && e->w1 == w1 &&
            (len <= 16 || same(e->s + 16, s + 16, len - 16));
 }
@@ -153,7 +154,7 @@ static inline uint32_t probe(vintern_table *t, const char *s, size_t len,
             return 0;
         }
         if (entry_is(v, hash, s, len, w0, w1))
-            return (uint32_t)v;
+            return static_cast<uint32_t>(v);
     }
 }
 
@@ -171,7 +172,8 @@ static void grow(vintern_table *t)
         uint32_t i = hash >> (32 - n->bits);
         while (atomic_load_explicit(&n->slot[i], memory_order_relaxed))
             i = (i + 1) & mask;
-        atomic_store_explicit(&n->slot[i], (uint64_t)hash << 32 | id,
+        atomic_store_explicit(&n->slot[i],
+                              static_cast<uint64_t>(hash) << 32 | id,
                               memory_order_relaxed);
     }
     /* the old table is left to the lookups still probing it */
@@ -196,7 +198,8 @@ static __attribute__((noinline)) uint32_t insert(const char *s, size_t len,
         }
         vintern_ents[id] = VCC_LITERAL(vident, s, (uint32_t)len, hash, w0, w1);
         atomic_store_explicit(&nent, id + 1, memory_order_release);
-        atomic_store_explicit(&t->slot[empty], (uint64_t)hash << 32 | id,
+        atomic_store_explicit(&t->slot[empty],
+                              static_cast<uint64_t>(hash) << 32 | id,
                               memory_order_release);
         if (++table_used * 2 > (1u << t->bits))
             grow(t);
@@ -302,8 +305,9 @@ static void init_once(void)
     /* lazily backed: only touched pages cost anything */
     atomic_store_explicit(&table, table_new(SLOT_BITS_FIRST),
                           memory_order_release);
-    vintern_ents = (vident *)(reserve(MAX_ENT * sizeof(*vintern_ents)));
-    copy_buf = (char *)reserve(COPY_MAX);
+    vintern_ents =
+        static_cast<vident *>(reserve(MAX_ENT * sizeof(*vintern_ents)));
+    copy_buf = static_cast<char *>(reserve(COPY_MAX));
     for (size_t i = 0; i < npreset; i++) {
         uint32_t id = vintern_cstr(preset[i]);
 
@@ -325,6 +329,6 @@ vintern_cache *vintern_local(void)
     static _Thread_local vintern_cache *c;
 
     if (!c)
-        c = (vintern_cache *)(reserve(sizeof(*c)));
+        c = static_cast<vintern_cache *>(reserve(sizeof(*c)));
     return c;
 }

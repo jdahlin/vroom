@@ -59,7 +59,7 @@ static int cc_builtin_os_log_layout(cc *c, const char *f, size_t len,
                     s++;
                 while (t > s && (t[-1] == ' ' || t[-1] == '\t'))
                     t--;
-                size_t l = (size_t)(t - s);
+                size_t l = static_cast<size_t>(t - s);
                 if (l == 6 && !memcmp(s, "public", 6))
                     pub = 1;
                 else if (l == 7 && !memcmp(s, "private", 7))
@@ -69,7 +69,9 @@ static int cc_builtin_os_log_layout(cc *c, const char *f, size_t len,
                 else if (l > 5 && !memcmp(s, "mask.", 5) && l - 5 <= 8) {
                     mask = true, maskv = 0;
                     for (size_t i = 5; i < l; i++)
-                        maskv |= (uint64_t)(uint8_t)s[i] << 8 * (i - 5);
+                        maskv |=
+                            static_cast<uint64_t>(static_cast<uint8_t>(s[i]))
+                            << 8 * (i - 5);
                 } else if (l >= 5 && !memcmp(s, "mask.", 5)) {
                     cc_report_error(
                         c, loc,
@@ -92,9 +94,9 @@ static int cc_builtin_os_log_layout(cc *c, const char *f, size_t len,
             const char *q = p;
             unsigned v = 0;
             while (q < e && *q >= '0' && *q <= '9')
-                v = v * 10 + (unsigned)(*q++ - '0');
+                v = v * 10 + static_cast<unsigned>(*q++ - '0');
             if (q > p && q < e && *q == '$' && v)
-                pos = (int)v - 1, p = q + 1;
+                pos = static_cast<int>(v) - 1, p = q + 1;
         }
         while (p < e && strchr("-+ #0'", *p))
             p++;
@@ -106,9 +108,10 @@ static int cc_builtin_os_log_layout(cc *c, const char *f, size_t len,
             unsigned v = 0;
             const char *q = p;
             while (q < e && *q >= '0' && *q <= '9')
-                v = v * 10 + (unsigned)(*q++ - '0');
-            warg = q > p && q < e && *q == '$' && v ? (p = q + 1, (int)v - 1)
-                                                    : (int)next++;
+                v = v * 10 + static_cast<unsigned>(*q++ - '0');
+            warg = q > p && q < e && *q == '$' && v
+                       ? (p = q + 1, static_cast<int>(v) - 1)
+                       : static_cast<int>(next++);
         } else
             while (p < e && *p >= '0' && *p <= '9')
                 p++;
@@ -119,14 +122,14 @@ static int cc_builtin_os_log_layout(cc *c, const char *f, size_t len,
                 unsigned v = 0;
                 const char *q = p;
                 while (q < e && *q >= '0' && *q <= '9')
-                    v = v * 10 + (unsigned)(*q++ - '0');
+                    v = v * 10 + static_cast<unsigned>(*q++ - '0');
                 parg = q > p && q < e && *q == '$' && v
-                           ? (p = q + 1, (int)v - 1)
-                           : (int)next++;
+                           ? (p = q + 1, static_cast<int>(v) - 1)
+                           : static_cast<int>(next++);
             } else {
                 parg = -1;
                 while (p < e && *p >= '0' && *p <= '9')
-                    prec = prec * 10 + (uint64_t)(*p++ - '0');
+                    prec = prec * 10 + static_cast<uint64_t>(*p++ - '0');
             }
         }
         while (p < e && strchr("hlLqjzt", *p))
@@ -180,28 +183,28 @@ static int cc_builtin_os_log_layout(cc *c, const char *f, size_t len,
         }
         if (mask)
             CC_BUILTIN_OS_LOG_ADD(0x70, -1, maskv, 8);
-        if (warg >= 0 && (unsigned)warg < nargs)
+        if (warg >= 0 && static_cast<unsigned>(warg) < nargs)
             CC_BUILTIN_OS_LOG_ADD(0, warg, 0, 0);
         if (kind == 2 || kind == 3) {
-            if (parg >= 0 && (unsigned)parg < nargs)
+            if (parg >= 0 && static_cast<unsigned>(parg) < nargs)
                 CC_BUILTIN_OS_LOG_ADD(0x10, parg, 0, 0);
             else if (parg == -1)
                 CC_BUILTIN_OS_LOG_ADD(0x10 | flags, -1, prec, 4);
-        } else if (parg >= 0 && (unsigned)parg < nargs)
+        } else if (parg >= 0 && static_cast<unsigned>(parg) < nargs)
             CC_BUILTIN_OS_LOG_ADD(0, parg, 0, 0);
         if (kind == 6) {
             CC_BUILTIN_OS_LOG_ADD(0x60 | flags, -1, 0, 0);
             continue;
         }
-        int a = pos >= 0 ? pos : (int)next++;
-        if ((unsigned)a < nargs)
+        int a = pos >= 0 ? pos : static_cast<int>(next++);
+        if (static_cast<unsigned>(a) < nargs)
             CC_BUILTIN_OS_LOG_ADD((unsigned)kind << 4 | flags, a, 0, 0);
     }
 #undef CC_BUILTIN_OS_LOG_ADD
     for (int i = 0; i < n; i++)
         if (it[i].arg >= 0)
-            it[i].size =
-                (uint8_t)cc_type_size(c, AST_NODE(args[it[i].arg])->ty);
+            it[i].size = static_cast<uint8_t>(
+                cc_type_size(c, AST_NODE(args[it[i].arg])->ty));
     return n;
 }
 
@@ -297,7 +300,7 @@ CC_PRIVATE uint32_t cc_builtin_os_log_build(cc *c, int id, uint32_t loc)
                 it[i].arg >= 0
                     ? va[it[i].arg]
                     : cc_node_integer_new(
-                          c, (i128)it[i].imm,
+                          c, static_cast<i128>(it[i].imm),
                           it[i].size == 8
                               ? cc_type_basic(AST_TYPE_UNSIGNED_LONG_LONG)
                               : cc_type_basic(AST_TYPE_UNSIGNED_INT),
@@ -305,8 +308,8 @@ CC_PRIVATE uint32_t cc_builtin_os_log_build(cc *c, int id, uint32_t loc)
             ast_qualified_type t = AST_NODE(v)->ty;
             uint32_t at = cc_binary_build(
                 c, LEX_TOKEN_PLUS, cc_node_rvalue(c, p),
-                cc_node_integer_new(c, (i128)off, cc_type_basic(AST_TYPE_LONG),
-                                    loc),
+                cc_node_integer_new(c, static_cast<i128>(off),
+                                    cc_type_basic(AST_TYPE_LONG), loc),
                 loc);
             uint32_t dst = cc_dereference_build(
                 c,

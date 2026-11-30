@@ -15,7 +15,8 @@
 static as_text as_coff_word(const char *p, const char *e)
 {
     const char *s = p;
-    while (p < e && (as_char_is_identifier((unsigned char)*p) || *p == '@'))
+    while (p < e &&
+           (as_char_is_identifier(static_cast<unsigned char>(*p)) || *p == '@'))
         p++;
     return VCC_LITERAL(as_text, s, (uint32_t)(p - s));
 }
@@ -34,7 +35,7 @@ static int as_coff_identifier(as_context *a, const char **pp, const char *e,
     if (p < e && *p == '"')
         return as_name_parse(a, pp, e, out);
     as_text t = as_coff_word(p, e);
-    if (!t.length || as_char_is_digit((unsigned char)*p))
+    if (!t.length || as_char_is_digit(static_cast<unsigned char>(*p)))
         return as_error_report(a, "expected identifier in directive");
     *out = t;
     *pp = p + t.length;
@@ -69,20 +70,20 @@ static int as_coff_section_flags(as_context *a, const char *s, const char *e,
             if (f & INIT)
                 return as_error_report(
                     a, "conflicting section flags 'b' and 'd'.");
-            f &= ~(unsigned)LOAD;
+            f &= ~static_cast<unsigned>(LOAD);
             break;
         case 'd':
             f |= INIT;
             if (f & ALLOC)
                 return as_error_report(
                     a, "conflicting section flags 'b' and 'd'.");
-            f &= ~(unsigned)NOWRITE;
+            f &= ~static_cast<unsigned>(NOWRITE);
             if (!(f & NOLOAD))
                 f |= LOAD;
             break;
         case 'n':
             f |= NOLOAD;
-            f &= ~(unsigned)LOAD;
+            f &= ~static_cast<unsigned>(LOAD);
             break;
         case 'D':
             f |= DISCARD;
@@ -97,12 +98,12 @@ static int as_coff_section_flags(as_context *a, const char *s, const char *e,
             break;
         case 's':
             f |= SHARED | INIT;
-            f &= ~(unsigned)NOWRITE;
+            f &= ~static_cast<unsigned>(NOWRITE);
             if (!(f & NOLOAD))
                 f |= LOAD;
             break;
         case 'w':
-            f &= ~(unsigned)NOWRITE;
+            f &= ~static_cast<unsigned>(NOWRITE);
             ro_removed = 1;
             break;
         case 'x':
@@ -165,7 +166,8 @@ static int as_coff_section(as_context *a, const char *p, const char *e,
     as_text name;
     const char *q = as_whitespace_skip(p, e);
     if (q >= e ||
-        (*q != '"' && !as_char_is_identifier((unsigned char)*q) && *q != '@'))
+        (*q != '"' && !as_char_is_identifier(static_cast<unsigned char>(*q)) &&
+         *q != '@'))
         return as_error_report(a, "expected identifier in directive");
     if (as_name_parse(a, &p, e, &name))
         return -1;
@@ -194,13 +196,14 @@ static int as_coff_section(as_context *a, const char *p, const char *e,
         as_text t = as_coff_word(p, e);
         if (as_text_equals(t, "unique"))
             goto unique;
-        if (!t.length || !as_char_is_identifier_start((unsigned char)*p))
+        if (!t.length ||
+            !as_char_is_identifier_start(static_cast<unsigned char>(*p)))
             return as_error_report(a, "expected comdat type such as 'discard' "
                                       "or 'largest' after protection bits");
         selection = as_coff_selection(t);
         if (!selection)
             return as_error_report(a, "unrecognized COMDAT type '%.*s'",
-                                   (int)t.length, t.text);
+                                   static_cast<int>(t.length), t.text);
         chars |= COFF_SCN_LNK_COMDAT;
         p = as_whitespace_skip(p + t.length, e);
         if (p >= e || *p != ',')
@@ -235,12 +238,12 @@ static int as_coff_section(as_context *a, const char *p, const char *e,
         a->section_stack[a->section_stack_count].prev = a->fragment_previous;
         a->section_stack_count++;
     }
-    uint32_t s =
-        unique_id >= 0
-            ? coff_section_unique(a->object, name.text, name.length, chars,
-                                  comdat, selection, (uint32_t)unique_id)
-            : coff_section(a->object, name.text, name.length, chars, comdat,
-                           selection);
+    uint32_t s = unique_id >= 0
+                     ? coff_section_unique(a->object, name.text, name.length,
+                                           chars, comdat, selection,
+                                           static_cast<uint32_t>(unique_id))
+                     : coff_section(a->object, name.text, name.length, chars,
+                                    comdat, selection);
     if (comdat)
         elf_reg(a->object, comdat);
     as_fragment_switch(a, s);
@@ -251,12 +254,12 @@ static int as_coff_linkonce(as_context *a, const char *p, const char *e)
 {
     int selection = COFF_SELECT_ANY;
     p = as_whitespace_skip(p, e);
-    if (p < e && as_char_is_identifier_start((unsigned char)*p)) {
+    if (p < e && as_char_is_identifier_start(static_cast<unsigned char>(*p))) {
         as_text t = as_coff_word(p, e);
         selection = as_coff_selection(t);
         if (!selection)
             return as_error_report(a, "unrecognized COMDAT type '%.*s'",
-                                   (int)t.length, t.text);
+                                   static_cast<int>(t.length), t.text);
         p += t.length;
     }
     ElfSec *se =
@@ -268,7 +271,7 @@ static int as_coff_linkonce(as_context *a, const char *p, const char *e)
         return as_error_report(a, "section '%s' is already linkonce", se->name);
     if (as_coff_end_check(a, p, e))
         return -1;
-    se->comdat = (uint8_t)selection;
+    se->comdat = static_cast<uint8_t>(selection);
     se->flags |= COFF_SCN_LNK_COMDAT;
     return 0;
 }
@@ -308,21 +311,21 @@ static int as_coff_symbol_definition(as_context *a, char what, const char *p,
         if (!y)
             return as_error_report(
                 a, "storage class specified outside of symbol definition");
-        if (v & ~(int64_t)0xff)
+        if (v & ~static_cast<int64_t>(0xff))
             return as_error_report(a, "storage class value '%lld' out of range",
-                                   (long long)v);
+                                   static_cast<long long>(v));
         elf_reg(o, y);
-        elf_symp(o, y)->coff_class = (uint8_t)v;
+        elf_symp(o, y)->coff_class = static_cast<uint8_t>(v);
         return 0;
     }
     if (!y)
         return as_error_report(
             a, "symbol type specified outside of a symbol definition");
-    if (v & ~(int64_t)0xffff)
+    if (v & ~static_cast<int64_t>(0xffff))
         return as_error_report(a, "type value '%lld' out of range",
-                               (long long)v);
+                               static_cast<long long>(v));
     elf_reg(o, y);
-    elf_symp(o, y)->coff_type = (uint16_t)v;
+    elf_symp(o, y)->coff_type = static_cast<uint16_t>(v);
     return 0;
 }
 
@@ -393,7 +396,8 @@ static int as_coff_weak(as_context *a, const char *p, const char *e,
         uint32_t y = as_symbol_intern(a, n.text, n.length);
         elf_reg(a->object, y);
         elf_bind(a->object, y, STB_WEAK);
-        elf_symp(a->object, y)->coff_weak = (uint8_t)characteristics;
+        elf_symp(a->object, y)->coff_weak =
+            static_cast<uint8_t>(characteristics);
         p = as_whitespace_skip(p, e);
         if (p >= e)
             return 0;
@@ -412,14 +416,14 @@ static int as_coff_seh_register(as_context *a, const char **pp, const char *e,
     static const char *const gpr[] = {"rax", "rcx", "rdx", "rbx",
                                       "rsp", "rbp", "rsi", "rdi"};
     const char *p = as_whitespace_skip(*pp, e);
-    if (p < e && as_char_is_digit((unsigned char)*p)) {
+    if (p < e && as_char_is_digit(static_cast<unsigned char>(*p))) {
         int64_t v;
         if (as_expression_absolute_parse(a, &p, e, &v))
             return -1;
         if (v < 0 || v > 31)
             return as_error_report(
                 a, "incorrect register number for use with this directive");
-        *reg = (unsigned)v;
+        *reg = static_cast<unsigned>(v);
         *pp = p;
         return 0;
     }
@@ -428,20 +432,22 @@ static int as_coff_seh_register(as_context *a, const char **pp, const char *e,
     as_text t = as_coff_word(p, e);
     char n[8] = {0};
     for (uint32_t i = 0; i < t.length && i < 7; i++)
-        n[i] = (char)as_char_to_lower((unsigned char)t.text[i]);
+        n[i] = static_cast<char>(
+            as_char_to_lower(static_cast<unsigned char>(t.text[i])));
     int r = -1,
         cls =
             -1; /* cls 0 a 64-bit GPR, 1 an XMM register, 2 another register */
     for (int i = 0; i < 8; i++)
         if (!strcmp(n, gpr[i]))
             r = i, cls = 0;
-    if (n[0] == 'r' && as_char_is_digit((unsigned char)n[1])) {
+    if (n[0] == 'r' && as_char_is_digit(static_cast<unsigned char>(n[1]))) {
         int k = atoi(n + 1);
         size_t dl = strspn(n + 1, "0123456789");
         if (k >= 8 && k <= 31)
             r = k, cls = n[1 + dl] ? 2 : 0;
     }
-    if (!strncmp(n, "xmm", 3) && as_char_is_digit((unsigned char)n[3])) {
+    if (!strncmp(n, "xmm", 3) &&
+        as_char_is_digit(static_cast<unsigned char>(n[3]))) {
         int k = atoi(n + 3);
         if (k <= 31)
             r = k, cls = 1;
@@ -453,7 +459,7 @@ static int as_coff_seh_register(as_context *a, const char **pp, const char *e,
     if (cls != xmm)
         return as_error_report(
             a, "register is not supported for use with this directive");
-    *reg = (unsigned)r;
+    *reg = static_cast<unsigned>(r);
     *pp = p + t.length;
     return 0;
 }
@@ -567,7 +573,7 @@ static int as_coff_seh(as_context *a, as_text d, const char *p, const char *e)
             return -1;
         return as_coff_seh_result(
             a, coff_seh_alloc(o, as_label_temporary_define(a),
-                              (uint64_t)(uint32_t)v));
+                              static_cast<uint64_t>(static_cast<uint32_t>(v))));
     }
     if (SEH_IS("pushframe")) {
         int code = 0;
@@ -606,18 +612,24 @@ static int as_coff_seh(as_context *a, as_text d, const char *p, const char *e)
         if (!xmm && reg >= 16) /* (APX r16-r31: UNWIND_INFO version 3, MC) */
             return as_error_report(
                 a, ".seh_%.*s with an extended register requires unwind v3",
-                (int)d.length, d.text);
+                static_cast<int>(d.length), d.text);
         uint32_t label = as_label_temporary_define(a);
         if (SEH_IS("pushreg"))
             return as_coff_seh_result(a, coff_seh_push_reg(o, label, reg));
         if (SEH_IS("setframe"))
             return as_coff_seh_result(
-                a, coff_seh_set_frame(o, label, reg, (uint64_t)(uint32_t)off));
+                a, coff_seh_set_frame(
+                       o, label, reg,
+                       static_cast<uint64_t>(static_cast<uint32_t>(off))));
         if (SEH_IS("savereg"))
             return as_coff_seh_result(
-                a, coff_seh_save_reg(o, label, reg, (uint64_t)(uint32_t)off));
+                a, coff_seh_save_reg(
+                       o, label, reg,
+                       static_cast<uint64_t>(static_cast<uint32_t>(off))));
         return as_coff_seh_result(
-            a, coff_seh_save_xmm(o, label, reg, (uint64_t)(uint32_t)off));
+            a, coff_seh_save_xmm(
+                   o, label, reg,
+                   static_cast<uint64_t>(static_cast<uint32_t>(off))));
     }
 #undef SEH_IS
     return as_error_report(a, "unknown directive");
@@ -695,7 +707,7 @@ VPRIV int as_directive_coff(as_context *a, as_text w, const char *p,
                 '"') { /* .file "name": a .file symbol (.file N "name" is DWARF's) */
             char buf[4096];
             size_t k;
-            if ((size_t)(e - q) > sizeof buf) {
+            if (static_cast<size_t>(e - q) > sizeof buf) {
                 *rc = as_error_report(a, "string too long");
                 return 1;
             }
@@ -703,7 +715,7 @@ VPRIV int as_directive_coff(as_context *a, as_text w, const char *p,
                 *rc = -1;
                 return 1;
             }
-            coff_file_name(a->object, buf, (uint32_t)k);
+            coff_file_name(a->object, buf, static_cast<uint32_t>(k));
             *rc = 0;
             return 1;
         }

@@ -43,7 +43,8 @@ vir_print_append_format(vir_print_state *p, const char *fmt, ...)
     n = vsnprintf(t, sizeof(t), fmt, ap);
     va_end(ap);
     vbuffer_append(p->buffer, t,
-                   n < (int)sizeof(t) ? (size_t)n : sizeof(t) - 1);
+                   n < static_cast<int>(sizeof(t)) ? static_cast<size_t>(n)
+                                                   : sizeof(t) - 1);
 }
 
 /* ---------------- numbers and strings ---------------- */
@@ -51,15 +52,16 @@ vir_print_append_format(vir_print_state *p, const char *fmt, ...)
 static void vir_print_hexfloat_format(char *o, uint64_t bits, int ebits,
                                       int mbits)
 {
-    uint64_t mant = bits & (((uint64_t)1 << mbits) - 1);
-    int e = (int)((bits >> mbits) & (((uint64_t)1 << ebits) - 1)),
-        sign = (int)(bits >> (mbits + ebits)) & 1;
+    uint64_t mant = bits & ((static_cast<uint64_t>(1) << mbits) - 1);
+    int e = static_cast<int>((bits >> mbits) &
+                             ((static_cast<uint64_t>(1) << ebits) - 1)),
+        sign = static_cast<int>(bits >> (mbits + ebits)) & 1;
     int bias = (1 << (ebits - 1)) - 1;
 
     if (e == 0 && mant == 0) {
         sprintf(o, "%s0x0p+0", sign ? "-" : "");
     } else if (e == 0 || e == (1 << ebits) - 1) {
-        sprintf(o, "bits:0x%llx", (unsigned long long)bits);
+        sprintf(o, "bits:0x%llx", static_cast<unsigned long long>(bits));
     } else {
         int nd = (mbits + 3) / 4;
         char digs[20];
@@ -80,7 +82,8 @@ static void vir_print_hexfloat_format(char *o, uint64_t bits, int ebits,
 static void vir_print_string_append(vir_print_state *p, const char *s)
 {
     vbuffer_append(p->buffer, "\"", 1);
-    for (const unsigned char *c = (const unsigned char *)s; *c; c++) {
+    for (const unsigned char *c = reinterpret_cast<const unsigned char *>(s);
+         *c; c++) {
         if (*c == '"' || *c == '\\')
             vir_print_append_format(p, "\\%c", *c);
         else if (*c == '\n')
@@ -100,7 +103,7 @@ static void vir_print_bytes_append(vir_print_state *p, const char *s,
 {
     vbuffer_append(p->buffer, "\"", 1);
     for (auto entry : vspan(s, n)) {
-        unsigned char c = (unsigned char)entry;
+        unsigned char c = static_cast<unsigned char>(entry);
 
         if (c == '"' || c == '\\')
             vir_print_append_format(p, "\\%c", c);
@@ -174,14 +177,15 @@ static uint32_t vir_print_signature_index(const vir_print_state *p,
     const vir_unit *u = p->unit;
 
     if (!u || off == 0 || off >= f->extra_count ||
-        (uint64_t)off + vir_print_signature_words(&f->extra[off]) >
+        static_cast<uint64_t>(off) + vir_print_signature_words(&f->extra[off]) >
             f->extra_count)
         return VIR_BLOCK_NONE;
     for (uint32_t i = 0; i < u->signature_count; i++)
         if (u->signatures[i].count ==
                 vir_print_signature_words(&f->extra[off]) &&
             !memcmp(&u->signature_words[u->signatures[i].offset],
-                    &f->extra[off], (size_t)u->signatures[i].count * 4))
+                    &f->extra[off],
+                    static_cast<size_t>(u->signatures[i].count) * 4))
             return i;
     return VIR_BLOCK_NONE;
 }
@@ -195,22 +199,24 @@ static void vir_print_symbol_append(vir_print_state *p, uint32_t s, int64_t add)
     else
         vir_print_append_format(p, "@s%u", s);
     if (add)
-        vir_print_append_format(p, "%+lld", (long long)add);
+        vir_print_append_format(p, "%+lld", static_cast<long long>(add));
 }
 
 static void vir_print_constant_append(vir_print_state *p, const vir_insn *c)
 {
-    uint64_t v = (uint64_t)c->b | (uint64_t)c->c << 32;
+    uint64_t v = static_cast<uint64_t>(c->b) | static_cast<uint64_t>(c->c)
+                                                   << 32;
     char t[48];
 
     switch (c->op) {
     case VIR_OP_ICONST:
         if (c->type == VIR_TYPE_I32)
-            vir_print_append_format(p, "%d", (int32_t)c->b);
+            vir_print_append_format(p, "%d", static_cast<int32_t>(c->b));
         else if (c->type == VIR_TYPE_PTR)
-            vir_print_append_format(p, "0x%llx", (unsigned long long)v);
+            vir_print_append_format(p, "0x%llx",
+                                    static_cast<unsigned long long>(v));
         else
-            vir_print_append_format(p, "%lld", (long long)v);
+            vir_print_append_format(p, "%lld", static_cast<long long>(v));
         break;
     case VIR_OP_FCONST:
         if (c->type == VIR_TYPE_F32)
@@ -220,12 +226,12 @@ static void vir_print_constant_append(vir_print_state *p, const vir_insn *c)
         vir_print_append(p, t);
         break;
     case VIR_OP_SYMADDR:
-        vir_print_symbol_append(p, c->a, (int64_t)v);
+        vir_print_symbol_append(p, c->a, static_cast<int64_t>(v));
         break;
     case VIR_OP_SLOTADDR:
         vir_print_append_format(p, "$%u", c->a);
         if (v)
-            vir_print_append_format(p, "%+lld", (long long)v);
+            vir_print_append_format(p, "%+lld", static_cast<long long>(v));
         break;
     case VIR_OP_LABELADDR:
         vir_print_append_format(p, "&b%u", c->a);
@@ -380,7 +386,7 @@ static void vir_print_group_append(vir_print_state *p, uint32_t off)
 {
     const vir_function *f = p->function;
 
-    if (off && (uint64_t)off + 2 <= f->extra_count)
+    if (off && static_cast<uint64_t>(off) + 2 <= f->extra_count)
         vir_print_group(p->buffer, f->extra[off], f->extra[off + 1]);
     else
         vir_print_append(p, "?");
@@ -392,8 +398,9 @@ static void vir_print_list_values_append(vir_print_state *p, uint32_t base,
     const vir_function *f = p->function;
 
     for (uint32_t i = 0; i < n; i++) {
-        uint32_t v =
-            (uint64_t)base + i < f->extra_count ? f->extra[base + i] : 0;
+        uint32_t v = static_cast<uint64_t>(base) + i < f->extra_count
+                         ? f->extra[base + i]
+                         : 0;
 
         if (i)
             vir_print_append(p, ", ");
@@ -502,12 +509,12 @@ static void vir_print_insn_append(vir_print_state *p, const vir_insn *in,
             vir_print_append_format(p, " %%s%u (", si);
         else
             vir_print_append(p, " %?? (");
-        if ((uint64_t)in->c + 1 + n > ne)
+        if (static_cast<uint64_t>(in->c) + 1 + n > ne)
             n = 0;
         vir_print_list_values_append(p, in->c + 1, n, nullptr);
         vir_print_append(p, ")");
         if (invoke) {
-            if ((uint64_t)in->c + 3 + n <= ne)
+            if (static_cast<uint64_t>(in->c) + 3 + n <= ne)
                 vir_print_append_format(p, " -> b%u unwind b%u",
                                         f->extra[in->c + 1 + n],
                                         f->extra[in->c + 2 + n]);
@@ -522,11 +529,11 @@ static void vir_print_insn_append(vir_print_state *p, const vir_insn *in,
         uint32_t n = 0;
 
         vir_print_append(p, "landingpad");
-        if ((uint64_t)in->a + 2 <= ne) {
+        if (static_cast<uint64_t>(in->a) + 2 <= ne) {
             n = f->extra[in->a + 1];
             if (f->extra[in->a] & 1)
                 vir_print_append(p, " cleanup");
-            if ((uint64_t)in->a + 2 + n > ne)
+            if (static_cast<uint64_t>(in->a) + 2 + n > ne)
                 n = 0;
         }
         for (uint32_t i = 0; i < n; i++) {
@@ -549,11 +556,12 @@ static void vir_print_insn_append(vir_print_state *p, const vir_insn *in,
         uint32_t no = 0, ni = 0, b = in->b;
 
         vir_print_append_format(p, "%s !%u outs(", oi->name, in->a);
-        if ((uint64_t)b + 2 <= ne) {
+        if (static_cast<uint64_t>(b) + 2 <= ne) {
             no = f->extra[b];
             ni = f->extra[b + 1];
         }
-        if ((uint64_t)b + 2 + no + 2 * (uint64_t)ni > ne)
+        if (static_cast<uint64_t>(b) + 2 + no + 2 * static_cast<uint64_t>(ni) >
+            ne)
             no = ni = 0;
         for (uint32_t i = 0; i < no; i++)
             vir_print_append_format(p, "%s%u", i ? ", " : "",
@@ -570,7 +578,7 @@ static void vir_print_insn_append(vir_print_state *p, const vir_insn *in,
         if (oi->form == VIR_FORM_ASMGOTO) {
             uint32_t n = in->c < ne ? f->extra[in->c] : 0;
 
-            if ((uint64_t)in->c + 2 + n > ne)
+            if (static_cast<uint64_t>(in->c) + 2 + n > ne)
                 n = 0, nop = 1;
             vir_print_append_format(p, " -> b%u [",
                                     nop ? 0 : f->extra[in->c + 1]);
@@ -586,7 +594,7 @@ static void vir_print_insn_append(vir_print_state *p, const vir_insn *in,
             in->a < f->block_count ? f->blocks[in->a].parameter_count : 0;
 
         vir_print_append_format(p, "br b%u", in->a);
-        if (n && (uint64_t)in->c + n <= ne) {
+        if (n && static_cast<uint64_t>(in->c) + n <= ne) {
             vir_print_append(p, "(");
             for (uint32_t i = 0; i < n; i++) {
                 uint32_t v = f->extra[in->c + i],
@@ -610,7 +618,8 @@ static void vir_print_insn_append(vir_print_state *p, const vir_insn *in,
                  ty = in->a < f->insn_count ? f->insns[in->a].type : 0;
         uint32_t st = vir_switch_stride(ty);
 
-        if ((uint64_t)in->c + 1 + (uint64_t)n * st > ne)
+        if (static_cast<uint64_t>(in->c) + 1 + static_cast<uint64_t>(n) * st >
+            ne)
             n = 0;
         vir_print_append(p, "switch ");
         vir_print_operand_append(p, in, 0);
@@ -620,19 +629,25 @@ static void vir_print_insn_append(vir_print_state *p, const vir_insn *in,
             uint64_t lo, hi;
             bool wide = ty == VIR_TYPE_I64;
 
-            lo = wide ? (uint64_t)w[0] | (uint64_t)w[1] << 32 : w[0];
-            hi = wide ? (uint64_t)w[2] | (uint64_t)w[3] << 32 : w[1];
+            lo = wide ? static_cast<uint64_t>(w[0]) |
+                            static_cast<uint64_t>(w[1]) << 32
+                      : w[0];
+            hi = wide ? static_cast<uint64_t>(w[2]) |
+                            static_cast<uint64_t>(w[3]) << 32
+                      : w[1];
             if (i)
                 vir_print_append(p, ", ");
             if (wide)
-                vir_print_append_format(p, "%lld", (long long)lo);
+                vir_print_append_format(p, "%lld", static_cast<long long>(lo));
             else
-                vir_print_append_format(p, "%d", (int32_t)lo);
+                vir_print_append_format(p, "%d", static_cast<int32_t>(lo));
             if (hi != lo) {
                 if (wide)
-                    vir_print_append_format(p, "..%lld", (long long)hi);
+                    vir_print_append_format(p, "..%lld",
+                                            static_cast<long long>(hi));
                 else
-                    vir_print_append_format(p, "..%d", (int32_t)hi);
+                    vir_print_append_format(p, "..%d",
+                                            static_cast<int32_t>(hi));
             }
             vir_print_append_format(p, ": b%u", w[st - 1]);
         }
@@ -642,7 +657,7 @@ static void vir_print_insn_append(vir_print_state *p, const vir_insn *in,
     case VIR_FORM_IBR: {
         uint32_t n = in->c < ne ? f->extra[in->c] : 0;
 
-        if ((uint64_t)in->c + 1 + n > ne)
+        if (static_cast<uint64_t>(in->c) + 1 + n > ne)
             n = 0;
         vir_print_append(p, "ibr ");
         vir_print_operand_append(p, in, 0);
@@ -656,7 +671,7 @@ static void vir_print_insn_append(vir_print_state *p, const vir_insn *in,
     case VIR_FORM_RET: {
         uint32_t n = in->c < ne ? f->extra[in->c] : 0;
 
-        if ((uint64_t)in->c + 1 + n > ne)
+        if (static_cast<uint64_t>(in->c) + 1 + n > ne)
             n = 0;
         vir_print_append(p, "ret");
         if (n)
@@ -725,9 +740,11 @@ static void vir_print_function_append(vir_print_state *p, const vir_function *f)
         const vir_slot *s = &f->slot[i];
 
         vir_print_append_format(p, "  slot $%u size %llu align %u", i,
-                                (unsigned long long)s->size, s->align);
+                                static_cast<unsigned long long>(s->size),
+                                s->align);
         if (s->hint != INT64_MIN)
-            vir_print_append_format(p, " hint %lld", (long long)s->hint);
+            vir_print_append_format(p, " hint %lld",
+                                    static_cast<long long>(s->hint));
         if (s->flags & VIR_SLOT_FLAG_PARAM)
             vir_print_append(p, " param");
         if (s->flags & VIR_SLOT_FLAG_EXPOSED)
@@ -807,14 +824,16 @@ static void vir_print_items_append(vir_print_state *p, const vir_unit *u,
         vir_print_append(p, i ? ", " : " ");
         if (it->type == 0xff) {
             vir_print_append_format(p, "zero %llu",
-                                    (unsigned long long)it->value);
+                                    static_cast<unsigned long long>(it->value));
         } else if (it->type == 0xfe) {
             vir_print_append(p, "bytes ");
             vir_print_bytes_append(p, it->bytes, it->value);
         } else if (it->type == VIR_TYPE_I32) {
-            vir_print_append_format(p, "i32 %d", (int32_t)it->value);
+            vir_print_append_format(p, "i32 %d",
+                                    static_cast<int32_t>(it->value));
         } else if (it->type == VIR_TYPE_I64) {
-            vir_print_append_format(p, "i64 %lld", (long long)it->value);
+            vir_print_append_format(p, "i64 %lld",
+                                    static_cast<long long>(it->value));
         } else if (it->type == VIR_TYPE_F32 || it->type == VIR_TYPE_F64) {
             char t[48];
 
@@ -824,10 +843,11 @@ static void vir_print_items_append(vir_print_state *p, const vir_unit *u,
             vir_print_append_format(p, "%s %s", vir_type_names[it->type], t);
         } else if (it->symbol) {
             vir_print_append(p, "ptr ");
-            vir_print_symbol_append(p, it->symbol - 1, (int64_t)it->value);
+            vir_print_symbol_append(p, it->symbol - 1,
+                                    static_cast<int64_t>(it->value));
         } else {
             vir_print_append_format(p, "ptr 0x%llx",
-                                    (unsigned long long)it->value);
+                                    static_cast<unsigned long long>(it->value));
         }
     }
 }

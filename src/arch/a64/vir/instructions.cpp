@@ -111,8 +111,8 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                 e, ri[in->op], x, rd, a,
                 in->op == VIR_OP_AND || in->op == VIR_OP_OR ||
                         in->op == VIR_OP_XOR
-                    ? (int64_t)a64_vir_constant_logical_immediate(
-                          &f->insns[in->b])
+                    ? static_cast<int64_t>(
+                          a64_vir_constant_logical_immediate(&f->insns[in->b]))
                     : a64_vir_constant_integer(&f->insns[in->b]));
         else {
             int operation = rr[in->op];
@@ -184,7 +184,8 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
 
         if (L->operand_registers[1] == VIR_REGISTER_NONE &&
             a64_vir_value_is_integer_constant(f, in->b)) {
-            int s = (int)(a64_vir_constant_integer(&f->insns[in->b]) & (w - 1));
+            int s = static_cast<int>(
+                a64_vir_constant_integer(&f->insns[in->b]) & (w - 1));
 
             if (in->op == VIR_OP_SHL)
                 a64_record_emit_bitfield(e, A64_OP_UBFM, x, rd, a,
@@ -357,17 +358,21 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
 
         if (in->type == VIR_TYPE_F32 || in->type == VIR_TYPE_F64)
             a64_record_emit_word(
-                e, 0x1e200c00u | (unsigned)d << 22 |
-                       (unsigned)a64_vir_operand_float_register(L, 2) << 16 |
-                       (unsigned)cc << 12 |
-                       (unsigned)a64_vir_operand_float_register(L, 1) << 5 |
-                       (unsigned)vd);
+                e,
+                0x1e200c00u | static_cast<unsigned>(d) << 22 |
+                    static_cast<unsigned>(a64_vir_operand_float_register(L, 2))
+                        << 16 |
+                    static_cast<unsigned>(cc) << 12 |
+                    static_cast<unsigned>(a64_vir_operand_float_register(L, 1))
+                        << 5 |
+                    static_cast<unsigned>(vd));
         else
             a64_record_emit_three_registers_shifted(
                 e, A64_OP_CSEL, x, rd,
                 a64_vir_operand_general_register(L, 1, R_X16),
                 a64_vir_operand_general_register(L, 2, R_X17), 0, 0),
-                e->records[e->record_count - 1].condition = (uint8_t)cc;
+                e->records[e->record_count - 1].condition =
+                    static_cast<uint8_t>(cc);
         return;
     }
     case VIR_OP_FADD:
@@ -378,23 +383,29 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                                       0x1e201800u};
 
         a64_record_emit_word(
-            e, op[in->op - VIR_OP_FADD] | (unsigned)d << 22 |
-                   (unsigned)a64_vir_operand_float_register(L, 1) << 16 |
-                   (unsigned)a64_vir_operand_float_register(L, 0) << 5 |
-                   (unsigned)vd);
+            e, op[in->op - VIR_OP_FADD] | static_cast<unsigned>(d) << 22 |
+                   static_cast<unsigned>(a64_vir_operand_float_register(L, 1))
+                       << 16 |
+                   static_cast<unsigned>(a64_vir_operand_float_register(L, 0))
+                       << 5 |
+                   static_cast<unsigned>(vd));
         return;
     }
     case VIR_OP_FMA: /* fmadd, fmsub (the product negated), fnmsub (the addend), fnmadd (both) */
         a64_record_emit_word(
-            e, 0x1f000000u | (unsigned)d << 22 |
-                   (unsigned)((in->flags & VIR_INSN_FLAG_NEGC) != 0) << 21 |
-                   (unsigned)a64_vir_operand_float_register(L, 1) << 16 |
-                   (unsigned)(!(in->flags & VIR_INSN_FLAG_NEGP) !=
-                              !(in->flags & VIR_INSN_FLAG_NEGC))
+            e, 0x1f000000u | static_cast<unsigned>(d) << 22 |
+                   static_cast<unsigned>((in->flags & VIR_INSN_FLAG_NEGC) != 0)
+                       << 21 |
+                   static_cast<unsigned>(a64_vir_operand_float_register(L, 1))
+                       << 16 |
+                   static_cast<unsigned>(!(in->flags & VIR_INSN_FLAG_NEGP) !=
+                                         !(in->flags & VIR_INSN_FLAG_NEGC))
                        << 15 |
-                   (unsigned)a64_vir_operand_float_register(L, 2) << 10 |
-                   (unsigned)a64_vir_operand_float_register(L, 0) << 5 |
-                   (unsigned)vd);
+                   static_cast<unsigned>(a64_vir_operand_float_register(L, 2))
+                       << 10 |
+                   static_cast<unsigned>(a64_vir_operand_float_register(L, 0))
+                       << 5 |
+                   static_cast<unsigned>(vd));
         return;
     case VIR_OP_FNEG:
     case VIR_OP_FABS:
@@ -404,41 +415,48 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                                               : 0x1e21c000u;
 
         a64_record_emit_word(
-            e, op | (unsigned)d << 22 |
-                   (unsigned)a64_vir_operand_float_register(L, 0) << 5 |
-                   (unsigned)vd);
+            e, op | static_cast<unsigned>(d) << 22 |
+                   static_cast<unsigned>(a64_vir_operand_float_register(L, 0))
+                       << 5 |
+                   static_cast<unsigned>(vd));
         return;
     }
     case VIR_OP_FEXT:
         a64_record_emit_word(
             e, 0x1e22c000u |
-                   (unsigned)a64_vir_operand_float_register(L, 0) << 5 |
-                   (unsigned)vd);
+                   static_cast<unsigned>(a64_vir_operand_float_register(L, 0))
+                       << 5 |
+                   static_cast<unsigned>(vd));
         return;
     case VIR_OP_FTRUNC:
         a64_record_emit_word(
             e, 0x1e624000u |
-                   (unsigned)a64_vir_operand_float_register(L, 0) << 5 |
-                   (unsigned)vd);
+                   static_cast<unsigned>(a64_vir_operand_float_register(L, 0))
+                       << 5 |
+                   static_cast<unsigned>(vd));
         return;
     case VIR_OP_S2F:
     case VIR_OP_U2F:
         a64_record_emit_word(
             e, (in->op == VIR_OP_S2F ? 0x1e220000u : 0x1e230000u) |
-                   (unsigned)a64_vir_value_is_64_bit(f, in->a) << 31 |
-                   (unsigned)d << 22 |
-                   (unsigned)a64_vir_operand_general_register(L, 0, R_X16)
+                   static_cast<unsigned>(a64_vir_value_is_64_bit(f, in->a))
+                       << 31 |
+                   static_cast<unsigned>(d) << 22 |
+                   static_cast<unsigned>(
+                       a64_vir_operand_general_register(L, 0, R_X16))
                        << 5 |
-                   (unsigned)vd);
+                   static_cast<unsigned>(vd));
         return;
     case VIR_OP_F2S:
     case VIR_OP_F2U:
         a64_record_emit_word(
             e, (in->op == VIR_OP_F2S ? 0x1e380000u : 0x1e390000u) |
-                   (unsigned)x << 31 |
-                   (unsigned)(f->insns[in->a].type == VIR_TYPE_F64) << 22 |
-                   (unsigned)a64_vir_operand_float_register(L, 0) << 5 |
-                   (unsigned)rd);
+                   static_cast<unsigned>(x) << 31 |
+                   static_cast<unsigned>(f->insns[in->a].type == VIR_TYPE_F64)
+                       << 22 |
+                   static_cast<unsigned>(a64_vir_operand_float_register(L, 0))
+                       << 5 |
+                   static_cast<unsigned>(rd));
         return;
     case VIR_OP_BITCAST:
         if (in->type == VIR_TYPE_F32 || in->type == VIR_TYPE_F64)
@@ -462,10 +480,12 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         return;
     case VIR_OP_ALOAD: /* ldar: sequentially consistent with stlr */
         a64_record_emit_word(
-            e,
-            0x08dffc00u | (unsigned)VIR_INSN_FLAG_WIDTH_LOG2(in->flags) << 30 |
-                (unsigned)a64_vir_operand_general_register(L, 0, R_X16) << 5 |
-                (unsigned)rd);
+            e, 0x08dffc00u |
+                   (unsigned)VIR_INSN_FLAG_WIDTH_LOG2(in->flags) << 30 |
+                   static_cast<unsigned>(
+                       a64_vir_operand_general_register(L, 0, R_X16))
+                       << 5 |
+                   static_cast<unsigned>(rd));
         return;
     case VIR_OP_ASTORE: {
         int p = a64_vir_operand_general_register(L, 0, R_X16),
@@ -474,7 +494,7 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         a64_record_emit_word(
             e, 0x089ffc00u |
                    (unsigned)VIR_INSN_FLAG_WIDTH_LOG2(in->flags) << 30 |
-                   (unsigned)p << 5 | (unsigned)v);
+                   static_cast<unsigned>(p) << 5 | static_cast<unsigned>(v));
         return;
     }
     case VIR_OP_AFENCE:
@@ -589,8 +609,9 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
             if (a64_vir_register_is_float(res)) {
                 if (vd != 0)
                     a64_record_emit_word(
-                        e, (d ? 0x1e604000u : 0x1e204000u) |
-                               (unsigned)vd); /* fmov d/s vd, d/s0 */
+                        e,
+                        (d ? 0x1e604000u : 0x1e204000u) |
+                            static_cast<unsigned>(vd)); /* fmov d/s vd, d/s0 */
             } else if (rd != 0)
                 a64_record_emit_move(e, 1, rd, 0);
         }
@@ -620,14 +641,14 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
             a64_vir_fail(L, VIRBUILD_FAILURE(exceptions_lowering));
         }
         /* (the allocator put it in x0, the exception, or x1, the selector) */
-        if (res != VIR_REGISTER_NONE && rd != (int)in->b)
-            a64_record_emit_move(e, 1, rd, (int)in->b);
+        if (res != VIR_REGISTER_NONE && rd != static_cast<int>(in->b))
+            a64_record_emit_move(e, 1, rd, static_cast<int>(in->b));
         return;
     case VIR_OP_EHTYPEID: /* the type's index in the function's type table */
         a64_record_emit_move_immediate(
             e, 0, rd,
-            (int64_t)codegen_eh_type_index(e, &e->eh_lsda,
-                                           CODEGEN_REFERENCE_INDEX(in->a)));
+            static_cast<int64_t>(codegen_eh_type_index(
+                e, &e->eh_lsda, CODEGEN_REFERENCE_INDEX(in->a))));
         return;
     case VIR_OP_RESUME: { /* _Unwind_Resume(exception) */
         cc *c = e->compile_context;

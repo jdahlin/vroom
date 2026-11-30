@@ -40,8 +40,8 @@ VPRIV void x64_locals_begin(codegen_context *e, uint32_t s)
     if (!e->unit->options->opt || e->unit->cleanups_disabled ||
         !e->unit->local_register_count)
         return;
-    if (n > (unsigned)e->unit->local_register_count)
-        n = (unsigned)e->unit->local_register_count;
+    if (n > static_cast<unsigned>(e->unit->local_register_count))
+        n = static_cast<unsigned>(e->unit->local_register_count);
     unsigned selected =
         em_select_locals(e, s, vspan(X->local_symbols, n), em_local_gpr_type);
     /* At most four profitability checks; no second walk or candidate buffer.

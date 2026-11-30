@@ -131,7 +131,7 @@ static inline void vbuffer_flush(vbuffer *b)
             vbuffer_fail(b, "write error", true);
             return;
         }
-        off += (size_t)w;
+        off += static_cast<size_t>(w);
     }
     b->n = 0;
     b->p[0] = 0;
@@ -164,11 +164,11 @@ __attribute__((noinline, unused)) static bool vbuffer_make_room(vbuffer *b,
         cap *= 2;
     /* the caller's bytes are copied, not given to realloc */
     if (b->flags & VBUFFER_INLINE) {
-        p = (char *)malloc(cap);
+        p = static_cast<char *>(malloc(cap));
         if (p)
             memcpy(p, b->p, b->n + 1);
     } else
-        p = (char *)realloc(b->p, cap);
+        p = static_cast<char *>(realloc(b->p, cap));
     if (!p) {
         b->failed = true;
         if (!(b->flags & VBUFFER_STICKY))
@@ -177,7 +177,7 @@ __attribute__((noinline, unused)) static bool vbuffer_make_room(vbuffer *b,
     }
     b->p = p;
     b->cap = cap;
-    b->flags &= (unsigned char)~VBUFFER_INLINE;
+    b->flags &= static_cast<unsigned char>(~VBUFFER_INLINE);
     return true;
 }
 
@@ -224,11 +224,11 @@ vbuffer_format_append(vbuffer *b, const char *fmt, ...)
         va_end(again);
         return false;
     }
-    if ((size_t)len < room) {
-        b->n += (size_t)len;
-    } else if (vbuffer_reserve(b, (size_t)len)) {
-        vsnprintf(b->p + b->n, (size_t)len + 1, fmt, again);
-        b->n += (size_t)len;
+    if (static_cast<size_t>(len) < room) {
+        b->n += static_cast<size_t>(len);
+    } else if (vbuffer_reserve(b, static_cast<size_t>(len))) {
+        vsnprintf(b->p + b->n, static_cast<size_t>(len) + 1, fmt, again);
+        b->n += static_cast<size_t>(len);
     } else {
         va_end(again);
         return false;

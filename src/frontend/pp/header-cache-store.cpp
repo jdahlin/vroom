@@ -6,7 +6,7 @@
 
 VPRIV void *pp_header_cache_allocate(pp *p, size_t n)
 {
-    p->entry_bytes += (n + 15) & ~(size_t)15;
+    p->entry_bytes += (n + 15) & ~static_cast<size_t>(15);
     return pp_shared_allocate(n);
 }
 
@@ -17,19 +17,19 @@ static pthread_once_t pp_header_cache_chunk_once = PTHREAD_ONCE_INIT;
 
 static void pp_header_cache_chunk_table_init(void)
 {
-    atomic_store_explicit(
-        &pp_header_cache_chunk_table,
-        (_Atomic(const pp_header_cache_chunk *) *)(pp_address_space_reserve(
-            sizeof(_Atomic(const pp_header_cache_chunk *))
-            << PP_HEADER_CACHE_CHUNK_TABLE_BITS)),
-        memory_order_release);
+    atomic_store_explicit(&pp_header_cache_chunk_table,
+                          static_cast<_Atomic(const pp_header_cache_chunk *) *>(
+                              pp_address_space_reserve(
+                                  sizeof(_Atomic(const pp_header_cache_chunk *))
+                                  << PP_HEADER_CACHE_CHUNK_TABLE_BITS)),
+                          memory_order_release);
 }
 
 static uint64_t pp_header_cache_chunk_hash(const void *s, size_t n,
                                            uint32_t esz)
 {
-    const unsigned char *b = (const unsigned char *)s;
-    uint32_t h0 = (uint32_t)n, h1 = esz;
+    const unsigned char *b = static_cast<const unsigned char *>(s);
+    uint32_t h0 = static_cast<uint32_t>(n), h1 = esz;
     size_t i = 0;
 
     for (; i + 16 <= n; i += 16) {
@@ -42,14 +42,14 @@ static uint64_t pp_header_cache_chunk_hash(const void *s, size_t n,
     }
     for (; i < n; i++)
         h0 = __crc32cb(h0, b[i]);
-    return ((uint64_t)h0 << 32 | h1) * 0x9E3779B97F4A7C15ull;
+    return (static_cast<uint64_t>(h0) << 32 | h1) * 0x9E3779B97F4A7C15ull;
 }
 
 /* the shared chunk holding n elements of size esz equal to a (stored once) */
 static const pp_header_cache_chunk *
 pp_header_cache_chunk_get(pp *p, const void *a, uint32_t n, uint32_t esz)
 {
-    size_t bytes = (size_t)n * esz;
+    size_t bytes = static_cast<size_t>(n) * esz;
     uint64_t h = pp_header_cache_chunk_hash(a, bytes, esz);
     pp_header_cache_chunk *mine = nullptr;
 
@@ -66,7 +66,8 @@ pp_header_cache_chunk_get(pp *p, const void *a, uint32_t n, uint32_t esz)
     tab = atomic_load_explicit(&pp_header_cache_chunk_table,
                                memory_order_relaxed);
 
-    for (uint32_t i = (uint32_t)(h >> (64 - PP_HEADER_CACHE_CHUNK_TABLE_BITS)),
+    for (uint32_t i = static_cast<uint32_t>(
+                      h >> (64 - PP_HEADER_CACHE_CHUNK_TABLE_BITS)),
                   k = 0;
          k < 64;
          i = (i + 1) & ((1u << PP_HEADER_CACHE_CHUNK_TABLE_BITS) - 1), k++) {
@@ -75,13 +76,14 @@ pp_header_cache_chunk_get(pp *p, const void *a, uint32_t n, uint32_t esz)
 
         if (!e) {
             if (!mine) {
-                mine = (pp_header_cache_chunk *)(pp_header_cache_allocate(
-                    p, sizeof(pp_header_cache_chunk) + bytes + 16));
+                mine = static_cast<pp_header_cache_chunk *>(
+                    pp_header_cache_allocate(p, sizeof(pp_header_cache_chunk) +
+                                                    bytes + 16));
                 mine->h = h;
                 mine->n = n;
                 mine->element_size = esz;
-                memcpy(((char *)(mine + 1)), a, bytes);
-                memset(((char *)(mine + 1)) + bytes, 0, 16);
+                memcpy((reinterpret_cast<char *>(mine + 1)), a, bytes);
+                memset((reinterpret_cast<char *>(mine + 1)) + bytes, 0, 16);
             }
             if (atomic_compare_exchange_strong_explicit(&tab[i], &e, mine,
                                                         memory_order_acq_rel,
@@ -94,13 +96,13 @@ pp_header_cache_chunk_get(pp *p, const void *a, uint32_t n, uint32_t esz)
                        e; /* (a chunk of ours that lost a race stays unused) */
     }
     if (!mine) {
-        mine = (pp_header_cache_chunk *)(pp_header_cache_allocate(
+        mine = static_cast<pp_header_cache_chunk *>(pp_header_cache_allocate(
             p, sizeof(pp_header_cache_chunk) + bytes + 16));
         mine->h = h;
         mine->n = n;
         mine->element_size = esz;
-        memcpy(((char *)(mine + 1)), a, bytes);
-        memset(((char *)(mine + 1)) + bytes, 0, 16);
+        memcpy((reinterpret_cast<char *>(mine + 1)), a, bytes);
+        memset((reinterpret_cast<char *>(mine + 1)) + bytes, 0, 16);
     }
     return mine; /* table crowded here: not shared */
 }
@@ -109,14 +111,14 @@ pp_header_cache_chunk_get(pp *p, const void *a, uint32_t n, uint32_t esz)
 VPRIV const void *pp_header_cache_blob_get(pp *p, const void *s, size_t n)
 {
     if (n >= 0xffffffffu) {
-        char *d = (char *)pp_header_cache_allocate(p, n + 16);
+        char *d = static_cast<char *>(pp_header_cache_allocate(p, n + 16));
 
         memcpy(d, s, n);
         memset(d + n, 0, 16);
         return d;
     }
     return pp_header_chunk_data(
-        pp_header_cache_chunk_get(p, s, (uint32_t)n, 1));
+        pp_header_cache_chunk_get(p, s, static_cast<uint32_t>(n), 1));
 }
 
 /*
@@ -127,43 +129,43 @@ VPRIV pp_header_cache_vector pp_header_cache_vector_store(pp *p, const void *a,
                                                           uint32_t n,
                                                           uint32_t esz)
 {
-    const char *b = (const char *)a;
+    const char *b = static_cast<const char *>(a);
     const pp_header_cache_chunk **c, **tmp;
     uint32_t nc = 0, st = 0;
     pp_header_cache_vector v = {nullptr, 0, n};
 
     if (!n)
         return v;
-    tmp = (const pp_header_cache_chunk **)(varena_alloc(
-        &p->temporary_region, (size_t)n * sizeof(*tmp)));
+    tmp = static_cast<const pp_header_cache_chunk **>(varena_alloc(
+        &p->temporary_region, static_cast<size_t>(n) * sizeof(*tmp)));
     for (uint32_t i = 0; i < n; i++) {
         uint32_t id;
 
-        memcpy(&id, b + (size_t)i * esz, 4);
+        memcpy(&id, b + static_cast<size_t>(i) * esz, 4);
         if (((id * 0x9E3779B1u) >> 27) == 0 || i + 1 - st == 256 ||
             i + 1 == n) {
             /* a chunk this TU met lately, found by its ids before any hashing */
             uint32_t m = i + 1 - st, id0;
-            const char *q = b + (size_t)st * esz;
+            const char *q = b + static_cast<size_t>(st) * esz;
             const pp_header_cache_chunk **vc;
 
             memcpy(&id0, q, 4);
-            vc =
-                &p->chunk_cache_by_ids[(((uint64_t)id0 *
-                                         0x9E3779B97F4A7C15ull) ^
-                                        ((uint64_t)id * 0xc2b2ae3d27d4eb4full) ^
-                                        ((uint64_t)m << 8 | esz)) *
-                                           0xff51afd7ed558ccdull >>
-                                       52];
+            vc = &p->chunk_cache_by_ids
+                      [((static_cast<uint64_t>(id0) * 0x9E3779B97F4A7C15ull) ^
+                        (static_cast<uint64_t>(id) * 0xc2b2ae3d27d4eb4full) ^
+                        (static_cast<uint64_t>(m) << 8 | esz)) *
+                           0xff51afd7ed558ccdull >>
+                       52];
             if (!*vc || (*vc)->n != m || (*vc)->element_size != esz ||
-                memcmp(pp_header_chunk_data((*vc)), q, (size_t)m * esz))
+                memcmp(pp_header_chunk_data((*vc)), q,
+                       static_cast<size_t>(m) * esz))
                 *vc = pp_header_cache_chunk_get(p, q, m, esz);
             tmp[nc++] = *vc;
             st = i + 1;
         }
     }
-    c = (const pp_header_cache_chunk **)(pp_header_cache_allocate(
-        p, nc * sizeof(*c)));
+    c = static_cast<const pp_header_cache_chunk **>(
+        pp_header_cache_allocate(p, nc * sizeof(*c)));
     memcpy(c, tmp, nc * sizeof(*c));
     v.chunks = c;
     v.chunk_count = nc;

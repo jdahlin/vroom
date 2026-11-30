@@ -64,7 +64,9 @@ static size_t vccd_generation_resident_megabytes(void)
         res = 0;
     if (f)
         fclose(f);
-    return (size_t)res * (size_t)sysconf(_SC_PAGESIZE) >> 20;
+    return static_cast<size_t>(res) *
+               static_cast<size_t>(sysconf(_SC_PAGESIZE)) >>
+           20;
 #endif
 }
 
@@ -123,8 +125,9 @@ VPRIV void vccd_generation_restart(void)
         usleep(1000);
     }
     {
-        char fd[16], **av = (char **)(calloc((size_t)vccd_restart_argc + 3,
-                                             sizeof(char *)));
+        char fd[16],
+            **av = static_cast<char **>(calloc(
+                static_cast<size_t>(vccd_restart_argc) + 3, sizeof(char *)));
         int k = 0;
 
         for (int i = 0; i < vccd_restart_argc; i++) {

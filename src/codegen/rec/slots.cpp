@@ -10,7 +10,7 @@ static void *record_slot_grow(void *p, uint32_t *cap, uint32_t n, size_t size)
     if (n <= *cap)
         return p;
     *cap = n * 2;
-    p = realloc(p, (size_t)*cap * size);
+    p = realloc(p, static_cast<size_t>(*cap) * size);
     if (!p)
         abort();
     return p;
@@ -18,8 +18,8 @@ static void *record_slot_grow(void *p, uint32_t *cap, uint32_t n, size_t size)
 
 static int record_slot_compare(const void *a, const void *b)
 {
-    const record_slot_range *x = (const record_slot_range *)a,
-                            *y = (const record_slot_range *)b;
+    const record_slot_range *x = static_cast<const record_slot_range *>(a),
+                            *y = static_cast<const record_slot_range *>(b);
 
     if (x->id != y->id)
         return x->id < y->id ? -1 : 1;
@@ -73,10 +73,11 @@ VPRIV bool record_slot_begin(record_slot_cells *s, uint32_t allocations)
     s->valid = allocations > 0 && allocations <= 0x10000;
     if (!s->valid)
         return false;
-    s->allocations = (record_slot_allocation *)(record_slot_grow(
-        s->allocations, &s->allocation_capacity, allocations,
-        sizeof(*s->allocations)));
-    memset(s->allocations, 0, (size_t)allocations * sizeof(*s->allocations));
+    s->allocations = static_cast<record_slot_allocation *>(
+        record_slot_grow(s->allocations, &s->allocation_capacity, allocations,
+                         sizeof(*s->allocations)));
+    memset(s->allocations, 0,
+           static_cast<size_t>(allocations) * sizeof(*s->allocations));
     return true;
 }
 
@@ -94,9 +95,9 @@ VPRIV void record_slot_access(record_slot_cells *s, uint32_t id, int64_t off,
         if (s->write_count && s->writes[s->write_count - 1].offset == off &&
             s->writes[s->write_count - 1].size == size)
             return;
-        s->writes = (record_slot_range *)(record_slot_grow(
-            s->writes, &s->write_capacity, s->write_count + 1,
-            sizeof(*s->writes)));
+        s->writes = static_cast<record_slot_range *>(
+            record_slot_grow(s->writes, &s->write_capacity, s->write_count + 1,
+                             sizeof(*s->writes)));
         s->writes[s->write_count++] =
             VCC_LITERAL(record_slot_range, 0, off, size, false, false);
     } else {
@@ -130,7 +131,7 @@ VPRIV void record_slot_detail(record_slot_cells *s, uint32_t id, int64_t off,
     }
     if (!id || s->allocations[id].state != 2)
         return;
-    s->cells = (record_slot_range *)(record_slot_grow(
+    s->cells = static_cast<record_slot_range *>(record_slot_grow(
         s->cells, &s->cell_capacity, s->cell_count + 1, sizeof(*s->cells)));
     s->cells[s->cell_count++] =
         VCC_LITERAL(record_slot_range, id, off, size, false, false);
@@ -205,9 +206,9 @@ VPRIV bool record_slot_finish(record_slot_cells *s)
     }
     if (s->write_count) {
         record_slot_sort(s->writes, s->write_count);
-        s->write_ends = (int64_t *)(record_slot_grow(
-            s->write_ends, &s->write_end_capacity, s->write_count,
-            sizeof(*s->write_ends)));
+        s->write_ends = static_cast<int64_t *>(
+            record_slot_grow(s->write_ends, &s->write_end_capacity,
+                             s->write_count, sizeof(*s->write_ends)));
         for (uint32_t k = 0; k < s->write_count; k++) {
             int64_t end = s->writes[k].offset + s->writes[k].size;
 
@@ -216,26 +217,25 @@ VPRIV bool record_slot_finish(record_slot_cells *s)
         }
     }
     s->count = na + nm;
-    s->flags =
-        (uint8_t *)record_slot_grow(s->flags, &s->flag_capacity, s->count, 1);
+    s->flags = static_cast<uint8_t *>(
+        record_slot_grow(s->flags, &s->flag_capacity, s->count, 1));
     s->flags[0] = RECORD_SLOT_BAD;
     for (uint32_t id = 1; id < na; id++) {
         const record_slot_allocation *a = &s->allocations[id];
 
-        s->flags[id] =
-            a->state == 1
-                ? (uint8_t)((s->write_count &&
-                             record_slot_hits(s, a->offset, a->size)) |
-                            a->escaped << 1)
-                : RECORD_SLOT_BAD;
+        s->flags[id] = a->state == 1
+                           ? static_cast<uint8_t>(
+                                 (s->write_count &&
+                                  record_slot_hits(s, a->offset, a->size)) |
+                                 a->escaped << 1)
+                           : RECORD_SLOT_BAD;
     }
     for (uint32_t q = 0; q < nm; q++)
-        s->flags[na + q] =
-            (uint8_t)((s->cells[q].bad ||
-                       (s->write_count &&
-                        record_slot_hits(s, s->cells[q].offset,
-                                         s->cells[q].size))) |
-                      s->allocations[s->cells[q].id].escaped << 1);
+        s->flags[na + q] = static_cast<uint8_t>(
+            (s->cells[q].bad ||
+             (s->write_count &&
+              record_slot_hits(s, s->cells[q].offset, s->cells[q].size))) |
+            s->allocations[s->cells[q].id].escaped << 1);
     return true;
 }
 

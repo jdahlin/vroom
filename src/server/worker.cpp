@@ -22,13 +22,13 @@ static struct vccd_worker *vccd_worker_buffers_get(void)
     static _Thread_local struct vccd_worker w;
 
     if (!w.raw) {
-        w.raw = (char *)(mmap(
-            nullptr,
-            sizeof(struct vccd_request_header) + VCCD_PROTOCOL_PAYLOAD_MAX,
-            PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
-        w.strings = (char **)(mmap(nullptr, VCCD_STRINGS_MAX * sizeof(char *),
-                                   PROT_READ | PROT_WRITE,
-                                   MAP_PRIVATE | MAP_ANON, -1, 0));
+        w.raw = static_cast<char *>(
+            mmap(nullptr,
+                 sizeof(struct vccd_request_header) + VCCD_PROTOCOL_PAYLOAD_MAX,
+                 PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
+        w.strings = static_cast<char **>(
+            mmap(nullptr, VCCD_STRINGS_MAX * sizeof(char *),
+                 PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
         if (w.raw == MAP_FAILED || w.strings == MAP_FAILED) {
             perror("vccd: mmap");
             exit(1);
@@ -52,7 +52,8 @@ static void vccd_worker_connection_serve(struct vccd_worker *w, int conn)
     got = vccd_request_receive(w, conn, &r);
     vtask_blocking_end();
     if (got) {
-        struct vccd_request_header *h = (struct vccd_request_header *)w->raw;
+        struct vccd_request_header *h =
+            reinterpret_cast<struct vccd_request_header *>(w->raw);
 
         bool mismatch = h->build_id && vccd_self_build_id &&
                         h->build_id != vccd_self_build_id;
@@ -73,7 +74,8 @@ static void vccd_worker_connection_serve(struct vccd_worker *w, int conn)
                 status = (int32_t)VCCD_STATUS_RETRY, kind = "retry";
                 if (g ==
                     2) { /* answer first: the exec drops every fd we hold */
-                    (void)vccd_fd_write_full(conn, (char *)&status,
+                    (void)vccd_fd_write_full(conn,
+                                             reinterpret_cast<char *>(&status),
                                              sizeof(status));
                     close(conn);
                     for (i = 0; i < 3; i++)
@@ -92,7 +94,8 @@ static void vccd_worker_connection_serve(struct vccd_worker *w, int conn)
         }
     }
     vtask_blocking_begin();
-    (void)vccd_fd_write_full(conn, (char *)&status, sizeof(status));
+    (void)vccd_fd_write_full(conn, reinterpret_cast<char *>(&status),
+                             sizeof(status));
     close(conn);
     for (i = 0; i < 3; i++)
         if (r.fds[i] >= 0)

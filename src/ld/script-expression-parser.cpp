@@ -4,7 +4,7 @@
 
 VPRIV ld_expression *ld_script_expression_create(uint8_t op)
 {
-    ld_expression *e = (ld_expression *)ld_region_alloc(sizeof *e);
+    ld_expression *e = static_cast<ld_expression *>(ld_region_alloc(sizeof *e));
     e->operation = op;
     return e;
 }
@@ -53,7 +53,7 @@ static int ld_script_operator_precedence(const char *op)
 VPRIV int ld_script_operator_peek(struct ld_context *ctx, char out[4])
 {
     ld_script_whitespace_skip(ctx);
-    size_t left = (size_t)(ctx->script.end - ctx->script.cursor);
+    size_t left = static_cast<size_t>(ctx->script.end - ctx->script.cursor);
     if (!left)
         return 0;
     char c = ctx->script.cursor[0], c1 = left > 1 ? ctx->script.cursor[1] : 0,
@@ -89,7 +89,7 @@ VPRIV int ld_script_operator_peek(struct ld_context *ctx, char out[4])
     default:
         n = 0;
     }
-    memcpy(out, ctx->script.cursor, (size_t)n);
+    memcpy(out, ctx->script.cursor, static_cast<size_t>(n));
     out[n] = 0;
     return n;
 }
@@ -196,7 +196,8 @@ VPRIV ld_expression *ld_script_primary_expression_parse(struct ld_context *ctx)
         return e;
     }
     while (ctx->script.cursor < ctx->script.end &&
-           (ld_script_character_classes[(unsigned char)*ctx->script.cursor] &
+           (ld_script_character_classes[static_cast<unsigned char>(
+                *ctx->script.cursor)] &
             LD_CHARACTER_IDENTIFIER))
         ctx->script.cursor++;
     if (ctx->script.cursor == b) {
@@ -207,7 +208,7 @@ VPRIV ld_expression *ld_script_primary_expression_parse(struct ld_context *ctx)
     char *tok = ld_script_text_duplicate(b, ctx->script.cursor);
     if (!strcmp(tok, "."))
         return ld_script_expression_create(LD_EXPRESSION_DOT);
-    if (isdigit((unsigned char)tok[0])) {
+    if (isdigit(static_cast<unsigned char>(tok[0]))) {
         ld_expression *e = ld_script_expression_create(LD_EXPRESSION_NUMBER);
         char *end;
         uint64_t v;

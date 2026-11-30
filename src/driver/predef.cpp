@@ -99,17 +99,18 @@ VPRIV void driver_predef_build(struct driver_job *job)
                                : job->target_x64      ? predef_order_x86_64
                                                       : predef_order_linux;
     job->pp_options.ndd_order =
-        job->target_win64
-            ? (int)(sizeof(predef_order_win64) / sizeof(*predef_order_win64))
-        : job->target_x64
-            ? (int)(sizeof(predef_order_x86_64) / sizeof(*predef_order_x86_64))
-        : job->darwin
-            ? (int)(sizeof(predef_order_darwin) / sizeof(*predef_order_darwin))
-        : job->wasm_bits == 64
-            ? (int)(sizeof(predef_order_wasm64) / sizeof(*predef_order_wasm64))
-        : job->wasm_bits
-            ? (int)(sizeof(predef_order_wasm32) / sizeof(*predef_order_wasm32))
-            : (int)(sizeof(predef_order_linux) / sizeof(*predef_order_linux));
+        job->target_win64      ? static_cast<int>(sizeof(predef_order_win64) /
+                                                  sizeof(*predef_order_win64))
+        : job->target_x64      ? static_cast<int>(sizeof(predef_order_x86_64) /
+                                                  sizeof(*predef_order_x86_64))
+        : job->darwin          ? static_cast<int>(sizeof(predef_order_darwin) /
+                                                  sizeof(*predef_order_darwin))
+        : job->wasm_bits == 64 ? static_cast<int>(sizeof(predef_order_wasm64) /
+                                                  sizeof(*predef_order_wasm64))
+        : job->wasm_bits       ? static_cast<int>(sizeof(predef_order_wasm32) /
+                                                  sizeof(*predef_order_wasm32))
+                               : static_cast<int>(sizeof(predef_order_linux) /
+                                                  sizeof(*predef_order_linux));
 
     if (job->undefine_predefined)
         driver_buffer_append_string(&job->predefines, job->asm_mode

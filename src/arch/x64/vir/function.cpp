@@ -13,7 +13,7 @@
 
 static void vx_target_block_begin(void *ctx, uint32_t b)
 {
-    x64_vir_context *L = (x64_vir_context *)ctx;
+    x64_vir_context *L = static_cast<x64_vir_context *>(ctx);
 
     L->map_block = b;
     L->skip = 0;
@@ -28,7 +28,7 @@ static void vx_target_block_begin(void *ctx, uint32_t b)
 
 static void vx_target_block_enter(void *ctx, uint32_t b)
 {
-    x64_vir_context *L = (x64_vir_context *)ctx;
+    x64_vir_context *L = static_cast<x64_vir_context *>(ctx);
 
     L->block_current = b;
     L->may_fall_through = true;
@@ -38,7 +38,7 @@ static void vx_target_instruction(void *ctx, uint32_t b, uint32_t i,
                                   const uint8_t *opr, uint32_t nopr,
                                   uint8_t res)
 {
-    x64_vir_context *L = (x64_vir_context *)ctx;
+    x64_vir_context *L = static_cast<x64_vir_context *>(ctx);
     vx_mark(L, true, 9, b, i, i, res, VIR_REGISTER_NONE, VIR_BLOCK_NONE);
     x64_vir_insn_lower(L, b, i, opr, nopr, res);
     vx_mark(L, false, 9, 0, 0, 0, 0, 0, 0);
@@ -48,7 +48,7 @@ static void vx_target_instruction(void *ctx, uint32_t b, uint32_t i,
 
 static void vx_target_result_spill(void *ctx, uint8_t res, uint32_t slot)
 {
-    x64_vir_context *L = (x64_vir_context *)ctx;
+    x64_vir_context *L = static_cast<x64_vir_context *>(ctx);
     vx_mark(L, true, 8, L->map_block, L->map_value, L->map_value,
             VIR_REGISTER_NONE, res, VIR_BLOCK_NONE);
     x64_vir_slot_access(L, false, res, slot);
@@ -58,29 +58,29 @@ static void vx_target_result_spill(void *ctx, uint8_t res, uint32_t slot)
 
 static void vx_target_edit(void *ctx, const vir_edit *x)
 {
-    vx_edit((x64_vir_context *)ctx, x);
+    vx_edit(static_cast<x64_vir_context *>(ctx), x);
 }
 
 static void vx_target_edge_moves(void *ctx, uint32_t g)
 {
-    vx_edge_moves((x64_vir_context *)ctx, g);
+    vx_edge_moves(static_cast<x64_vir_context *>(ctx), g);
 }
 
 static void vx_target_label(void *ctx, uint32_t label)
 {
-    x64_label(((x64_vir_context *)ctx)->context, label);
+    x64_label((static_cast<x64_vir_context *>(ctx))->context, label);
 }
 
 /* 16 bytes, as clang: where a short loop falls across fetch lines decides its speed */
 static void vx_target_loop_align(void *ctx)
 {
-    x64_vir_text_append((x64_vir_context *)ctx, "\t.p2align\t4\n");
+    x64_vir_text_append(static_cast<x64_vir_context *>(ctx), "\t.p2align\t4\n");
 }
 
 /* the edge blocks, all after the last block: a label, the edge's moves, a jump */
 static void vx_target_after_blocks(void *ctx)
 {
-    x64_vir_context *L = (x64_vir_context *)ctx;
+    x64_vir_context *L = static_cast<x64_vir_context *>(ctx);
     const vir_alloc_out *o = L->allocation;
 
     for (uint32_t g = 0; g < o->edge_count; g++)
@@ -113,7 +113,7 @@ static void vx_entry(void *ctx, uint32_t b, uint32_t pred, uint32_t v,
                      uint8_t reg, bool stored, const char *decision)
 {
     vbuffer_format_append(
-        (vbuffer *)ctx,
+        static_cast<vbuffer *>(ctx),
         "vl-entry b=%u pred=%u v=%u reg=%u stored=%u decision=%s\n", b, pred, v,
         reg, stored, decision);
 }
@@ -256,8 +256,8 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         .context = &L};
     L.vector_size = 16;
     for (const auto &insn : vspan(f->insns, f->insn_count))
-        if ((int)vir_type_size(insn.type) > L.vector_size)
-            L.vector_size = (int)vir_type_size(insn.type);
+        if (static_cast<int>(vir_type_size(insn.type)) > L.vector_size)
+            L.vector_size = static_cast<int>(vir_type_size(insn.type));
     /* zmm16-zmm31, for 512-bit values only; none is kept across a call */
     if (L.vector_size == 64 &&
         x86_feature_has(cc_x86_features_get(e->compile_context, sym),
@@ -321,7 +321,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         }
     }
     uint64_t framesz =
-        (uint64_t)f->insn_count * 16; /* worst-case spill slots */
+        static_cast<uint64_t>(f->insn_count) * 16; /* worst-case spill slots */
     for (const auto &slot : vspan(f->slot, f->slot_count)) {
         if (slot.align > 64 || (ms && slot.align > 16) ||
             slot.size > INT32_MAX / 4) {
@@ -334,8 +334,8 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         *why = VIRBUILD_FAILURE(x64_frame_size);
         return false;
     }
-    L.uses = V->lowering_uses = (uint8_t *)vvector_reserve(
-        V->lowering_uses, &V->lowering_uses_capacity, f->insn_count + 1, 1);
+    L.uses = V->lowering_uses = static_cast<uint8_t *>(vvector_reserve(
+        V->lowering_uses, &V->lowering_uses_capacity, f->insn_count + 1, 1));
     vir_uses_count(f, L.uses);
     L.scratch_register10 = r10;
     if (r10)
@@ -351,7 +351,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         !aid->map_function || (strlen(aid->map_function) == name->len &&
                                !memcmp(aid->map_function, name->s, name->len));
     L.map = selected && aid->map;
-    L.probe = selected ? (unsigned)aid->probe : 0;
+    L.probe = selected ? static_cast<unsigned>(aid->probe) : 0;
     vbuffer entries = {nullptr};
     vir_alloc_options options = {.private_spills = L.has_returns_twice,
                                  .entry = L.map ? vx_entry : nullptr,
@@ -384,8 +384,8 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
                 "vl-function %.*s reloads=%u remats=%u moves=%u stores=%u "
                 "swaps=%u ereloads=%u eremats=%u emoves=%u estores=%u edges=%u "
                 "xchg=%u spills=%u slots=%u callee=%u linear=%u pool=%u\n",
-                (int)name->len, name->s, s->reloads, s->remats, s->moves,
-                s->stores, s->swaps, s->edge_reloads,
+                static_cast<int>(name->len), name->s, s->reloads, s->remats,
+                s->moves, s->stores, s->swaps, s->edge_reloads,
                 s->edge_rematerializations, s->edge_moves, s->edge_stores,
                 s->edges, s->exchanges, s->spills, s->slots, s->callee,
                 s->linear, s->pool);
@@ -400,7 +400,8 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     if (L.map && allocated) {
         vbuffer pb = {nullptr};
         vir_alloc_print(&pb, nullptr, f, &V->loops, &V->allocation);
-        fprintf(stderr, "%.*s", (int)pb.n, pb.p ? (char *)pb.p : "");
+        fprintf(stderr, "%.*s", static_cast<int>(pb.n),
+                pb.p ? static_cast<char *>(pb.p) : "");
         free(pb.p);
     }
     L.general_temporary = r10 ? R11 : R10;
@@ -414,8 +415,9 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         vbuffer msg = {nullptr};
         uint32_t n = vir_alloc_check(f, &regs, &V->allocation, &msg);
         if (n)
-            fprintf(stderr, "vir x86-64: allocation check: %.*s", (int)msg.n,
-                    msg.p ? (char *)msg.p : "");
+            fprintf(stderr, "vir x86-64: allocation check: %.*s",
+                    static_cast<int>(msg.n),
+                    msg.p ? static_cast<char *>(msg.p) : "");
         free(msg.p);
         if (n) {
             *why = VIRBUILD_FAILURE(x64_allocation_check_failed);
@@ -429,19 +431,20 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         return false;
     }
     /* No partial function is published before x64_finish; a failed lowering retries the walker. */
-    L.edge_labels = V->lowering_edge_labels = (uint32_t *)(vvector_reserve(
-        V->lowering_edge_labels, &V->lowering_edge_label_capacity,
-        V->allocation.edge_count + 1, sizeof(uint32_t)));
+    L.edge_labels = V->lowering_edge_labels =
+        static_cast<uint32_t *>(vvector_reserve(
+            V->lowering_edge_labels, &V->lowering_edge_label_capacity,
+            V->allocation.edge_count + 1, sizeof(uint32_t)));
     memset(L.edge_labels, 0, V->allocation.edge_count * sizeof(uint32_t));
-    L.slot = V->lowering_slots = (int64_t *)vvector_reserve(
-        V->lowering_slots, &V->lowering_slot_capacity, f->slot_count + 1,
-        sizeof *L.slot);
-    L.spill = V->lowering_spills = (int64_t *)vvector_reserve(
-        V->lowering_spills, &V->lowering_spill_capacity,
-        V->allocation.spill_count + 1, sizeof *L.spill);
-    L.label = V->lowering_labels = (uint32_t *)vvector_reserve(
-        V->lowering_labels, &V->lowering_label_capacity, f->block_count + 1,
-        sizeof *L.label);
+    L.slot = V->lowering_slots = static_cast<int64_t *>(
+        vvector_reserve(V->lowering_slots, &V->lowering_slot_capacity,
+                        f->slot_count + 1, sizeof *L.slot));
+    L.spill = V->lowering_spills = static_cast<int64_t *>(
+        vvector_reserve(V->lowering_spills, &V->lowering_spill_capacity,
+                        V->allocation.spill_count + 1, sizeof *L.spill));
+    L.label = V->lowering_labels = static_cast<uint32_t *>(
+        vvector_reserve(V->lowering_labels, &V->lowering_label_capacity,
+                        f->block_count + 1, sizeof *L.label));
     e->vir_try = true;
     e->vir_failure_reason = nullptr;
     if (_setjmp(e->bail_jump)) {
@@ -477,9 +480,9 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
             return false;
         }
         if (W->eh_fn) {
-            W->eh_pad = (uint32_t *)vvector_reserve(
-                W->eh_pad, &W->eh_pad_capacity, f->block_count + 1,
-                sizeof *W->eh_pad);
+            W->eh_pad = static_cast<uint32_t *>(
+                vvector_reserve(W->eh_pad, &W->eh_pad_capacity,
+                                f->block_count + 1, sizeof *W->eh_pad));
             memset(W->eh_pad, 0, (f->block_count + 1) * sizeof *W->eh_pad);
         }
     }
@@ -502,9 +505,9 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     for (auto &entry : vspan(L.label, f->block_count))
         entry = walk_label_new(e);
     L.ret = walk_label_new(e);
-    uint32_t *layout = V->lowering_layout = (uint32_t *)(vvector_reserve(
-        V->lowering_layout, &V->lowering_layout_capacity, 5 * f->block_count,
-        sizeof(uint32_t)));
+    uint32_t *layout = V->lowering_layout = static_cast<uint32_t *>(
+        vvector_reserve(V->lowering_layout, &V->lowering_layout_capacity,
+                        5 * f->block_count, sizeof(uint32_t)));
     L.order = layout;
     L.position = layout + f->block_count;
     L.rotations = layout + 2 * f->block_count;
@@ -513,8 +516,8 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     {
         const ctype *ft =
             T(e->compile_context, e->compile_context->syms[sym].ty);
-        uint8_t *frame_address =
-            (uint8_t *)calloc((size_t)f->insn_count + 1, 1);
+        uint8_t *frame_address = static_cast<uint8_t *>(
+            calloc(static_cast<size_t>(f->insn_count) + 1, 1));
 
         if (!frame_address)
             codegen_fatal_report(e, e->current_location, "out of memory");

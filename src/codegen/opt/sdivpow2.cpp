@@ -18,7 +18,7 @@ VPRIV bool em_sdivpow2(cc *c, ast_qualified_type ty, int op, i128 rhs,
         return false;
     d = codegen_integer_truncate(c, rhs, ty);
     /* i128 contains every supported dividend/divisor, including INT64_MIN. */
-    mag = (uint64_t)(d < 0 ? -d : d);
+    mag = static_cast<uint64_t>(d < 0 ? -d : d);
     if (!mag || (mag & (mag - 1)))
         return false;
     *r = VCC_LITERAL(em_sdivpow2_recipe,

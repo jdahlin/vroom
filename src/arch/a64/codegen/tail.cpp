@@ -38,12 +38,14 @@ VPRIV bool a64_tail_return(codegen_context *e, uint32_t expr)
         int wide = codegen_type_size(c, ty) == 8;
 
         if (slots[i])
-            a64_record_emit_memory(e, A64_OP_LD, wide ? 3 : 2, 0, (int)i,
-                                   A64_REGISTER_FRAME, slots[i]);
+            a64_record_emit_memory(e, A64_OP_LD, wide ? 3 : 2, 0,
+                                   static_cast<int>(i), A64_REGISTER_FRAME,
+                                   slots[i]);
         else
             a64_record_emit_move_immediate(
-                e, wide, (int)i,
-                (int64_t)codegen_integer_truncate(c, values[i].integer, ty));
+                e, wide, static_cast<int>(i),
+                static_cast<int64_t>(
+                    codegen_integer_truncate(c, values[i].integer, ty)));
     }
     uint32_t ref = CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL, callee);
 

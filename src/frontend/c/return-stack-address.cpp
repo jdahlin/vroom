@@ -48,9 +48,10 @@ static size_t cc_return_stack_address_compound_literal_text(const char *t,
             prev = 'v';
             continue;
         }
-        if (isalnum((unsigned char)ch) || ch == '_' || ch == '.') {
+        if (isalnum(static_cast<unsigned char>(ch)) || ch == '_' || ch == '.') {
             while (i < len && k + 2 < n &&
-                   (isalnum((unsigned char)t[i]) || t[i] == '_' || t[i] == '.'))
+                   (isalnum(static_cast<unsigned char>(t[i])) || t[i] == '_' ||
+                    t[i] == '.'))
                 buf[k++] = t[i++];
             prev = 'v';
             continue;
@@ -140,7 +141,7 @@ CC_PRIVATE void cc_return_stack_address_check(cc *c, uint32_t e, bool addr)
                               1, nullptr, 0,
                               "address of stack memory associated with "
                               "compound literal '%.*s' returned",
-                              (int)k, buf);
+                              static_cast<int>(k), buf);
             return;
         }
         case AST_NODE_VARIABLE: {

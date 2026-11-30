@@ -24,7 +24,7 @@ template <class Target> int walk_type_size_t(cc *c, ast_qualified_type t)
 {
     uint64_t n = KIND(c, t) == AST_TYPE_VOID ? 0 : codegen_type_size(c, t);
 
-    return n > 8 ? 16 : (int)n;
+    return n > 8 ? 16 : static_cast<int>(n);
 }
 
 template <class Target> bool walk_type_is_signed_t(cc *c, ast_qualified_type t)
@@ -229,20 +229,20 @@ static bool walk_integer_fold_t(cc *c, int op, ast_qualified_type t, i128 a,
 {
     bool sg = walk_type_is_signed_t<Target>(c, t);
     int bits = walk_type_size_t<Target>(c, t) * 8;
-    u128 ua = (u128)codegen_integer_truncate(c, a, t),
-         ub = (u128)codegen_integer_truncate(c, b, t);
+    u128 ua = static_cast<u128>(codegen_integer_truncate(c, a, t)),
+         ub = static_cast<u128>(codegen_integer_truncate(c, b, t));
 
     a = codegen_integer_truncate(c, a, t),
     b = codegen_integer_truncate(c, b, t);
     switch (op) {
     case LEX_TOKEN_PLUS:
-        *r = (i128)(ua + ub);
+        *r = static_cast<i128>(ua + ub);
         break;
     case LEX_TOKEN_MINUS:
-        *r = (i128)(ua - ub);
+        *r = static_cast<i128>(ua - ub);
         break;
     case LEX_TOKEN_STAR:
-        *r = (i128)(ua * ub);
+        *r = static_cast<i128>(ua * ub);
         break;
     case LEX_TOKEN_AMPERSAND:
         *r = a & b;
@@ -258,17 +258,18 @@ static bool walk_integer_fold_t(cc *c, int op, ast_qualified_type t, i128 a,
         if (!b || (sg && b == -1))
             return false; /* trap or overflow: at run time */
         *r = sg ? (op == LEX_TOKEN_SLASH ? a / b : a % b)
-                : (i128)(op == LEX_TOKEN_SLASH ? ua / ub : ua % ub);
+                : static_cast<i128>(op == LEX_TOKEN_SLASH ? ua / ub : ua % ub);
         break;
     case LEX_TOKEN_LESS_LESS:
         if (b < 0 || b >= bits)
             return false;
-        *r = (i128)(ua << (int)b);
+        *r = static_cast<i128>(ua << static_cast<int>(b));
         break;
     case LEX_TOKEN_GREATER_GREATER:
         if (b < 0 || b >= bits)
             return false;
-        *r = sg ? a >> (int)b : (i128)(ua >> (int)b);
+        *r = sg ? a >> static_cast<int>(b)
+                : static_cast<i128>(ua >> static_cast<int>(b));
         break;
     default:
         return false;
@@ -287,7 +288,7 @@ template <class Target> static bool walk_operator_is_comparison_t(int op)
 template <class Target>
 static bool walk_comparison_fold_t(int op, bool sg, i128 a, i128 b)
 {
-    u128 ua = (u128)a, ub = (u128)b;
+    u128 ua = static_cast<u128>(a), ub = static_cast<u128>(b);
 
     switch (op) {
     case LEX_TOKEN_LESS:
@@ -318,10 +319,11 @@ static codegen_lvalue walk_lvalue_from_value_t(codegen_context *e,
     if (v.kind == CODEGEN_VALUE_ADDRESS) {
         l.kind = CODEGEN_LVALUE_SYMBOL;
         l.reference = v.reference;
-        l.offset = (int64_t)v.integer;
+        l.offset = static_cast<int64_t>(v.integer);
     } else {
         l.kind = CODEGEN_LVALUE_REGISTER;
-        l.register_number = (uint8_t)walk_value_to_register_t<Target>(e, &v);
+        l.register_number =
+            static_cast<uint8_t>(walk_value_to_register_t<Target>(e, &v));
     }
     l.align = KIND(c, t) == AST_TYPE_VOID ? 1 : codegen_type_alignment(c, t);
     return l;
@@ -597,10 +599,10 @@ codegen_lvalue walk_lvalue_emit_t(codegen_context *e, uint32_t n)
             l = walk_lvalue_from_value_t<Target>(
                 e, walk_value_emit_t<Target>(e, x->a),
                 b->ty); /* a record rvalue is its address */
-        l.offset += (int64_t)(f->off / 8);
+        l.offset += static_cast<int64_t>(f->off / 8);
         if (f->bitfield) {
             l.is_bitfield = 1;
-            l.bit_offset = (uint16_t)(f->off % 8);
+            l.bit_offset = static_cast<uint16_t>(f->off % 8);
             l.width = f->width;
             l.is_signed = codegen_type_is_signed(c, f->ty);
         }
@@ -608,16 +610,16 @@ codegen_lvalue walk_lvalue_emit_t(codegen_context *e, uint32_t n)
     }
     case AST_NODE_INDEX: {
         ast_qualified_type pt = N(x->a)->ty, et = T(c, pt)->base;
-        int64_t es = (int64_t)codegen_type_size(c, et);
+        int64_t es = static_cast<int64_t>(codegen_type_size(c, et));
         codegen_value p = walk_value_emit_t<Target>(e, x->a),
                       i = walk_value_emit_t<Target>(e, x->b);
 
         if (x->aux == 1) {
             if (i.kind == CODEGEN_VALUE_CONSTANT) {
                 l = walk_lvalue_from_value_t<Target>(e, p, et);
-                l.offset += (int64_t)(i.integer / 8);
+                l.offset += static_cast<int64_t>(i.integer / 8);
                 l.is_bitfield = 1, l.width = 1,
-                l.bit_offset = (uint16_t)(i.integer & 7);
+                l.bit_offset = static_cast<uint16_t>(i.integer & 7);
                 return l;
             }
             int ri = walk_value_to_register_t<Target>(e, &i),
@@ -651,14 +653,14 @@ codegen_lvalue walk_lvalue_emit_t(codegen_context *e, uint32_t n)
             p.kind == CODEGEN_VALUE_ADDRESS) {
             l.kind = CODEGEN_LVALUE_SYMBOL;
             l.reference = p.reference;
-            l.offset = (int64_t)(p.integer + i.integer * es);
+            l.offset = static_cast<int64_t>(p.integer + i.integer * es);
             l.align = codegen_type_alignment(c, et);
             return l;
         }
         if (i.kind == CODEGEN_VALUE_CONSTANT && i.integer * es >= INT32_MIN &&
             i.integer * es <= INT32_MAX) {
             l = walk_lvalue_from_value_t<Target>(e, p, et);
-            l.offset += (int64_t)(i.integer * es);
+            l.offset += static_cast<int64_t>(i.integer * es);
             return l;
         }
         /* p + i * es: i extended to 64 bits as its type, then scaled */
@@ -749,7 +751,7 @@ static void walk_bitfield_unit_find_t(codegen_context *e,
 
     for (s = s < 1 ? 1 : s; s <= 8; s *= 2) {
         int64_t ub = walk_integer_floor_divide_t<Target>(bit, s * 8);
-        int p = (int)(bit - ub * s * 8);
+        int p = static_cast<int>(bit - ub * s * 8);
 
         if (p + l->width <= s * 8) {
             *uoff = ub * s, *us = s, *pos = p;
@@ -759,7 +761,7 @@ static void walk_bitfield_unit_find_t(codegen_context *e,
     /* Packed fields can span two machine words. Access only their actual
 	   bytes, avoiding an over-read beyond the containing packed object. */
     *uoff = walk_integer_floor_divide_t<Target>(bit, 8), *us = 0,
-    *pos = (int)(bit - *uoff * 8);
+    *pos = static_cast<int>(bit - *uoff * 8);
 }
 
 /* The largest machine load/store contained in the remaining field bytes. */
@@ -783,7 +785,8 @@ static codegen_value walk_bitfield_split_load_t(codegen_context *e,
         int size = walk_bitfield_piece_size_t<Target>(pos, width);
         int bits = size * 8 - pos;
         codegen_value v = {.kind = CODEGEN_VALUE_REGISTER,
-                           .register_number = (uint8_t)Target::op_treg(e)};
+                           .register_number =
+                               static_cast<uint8_t>(Target::op_treg(e))};
 
         if (bits > width)
             bits = width;
@@ -794,7 +797,7 @@ static codegen_value walk_bitfield_split_load_t(codegen_context *e,
         if (bits < 64)
             v = Target::op_bin(
                 e, LEX_TOKEN_AMPERSAND, 8, false, v,
-                codegen_value_constant(((uint64_t)1 << bits) - 1));
+                codegen_value_constant((static_cast<uint64_t>(1) << bits) - 1));
         if (done)
             v = Target::op_bin(e, LEX_TOKEN_LESS_LESS, 8, false, v,
                                codegen_value_constant(done));
@@ -814,12 +817,14 @@ static void walk_bitfield_split_store_t(codegen_context *e, codegen_lvalue u,
         int size = walk_bitfield_piece_size_t<Target>(pos, width);
         int bits = size * 8 - pos;
         codegen_value v = {.kind = CODEGEN_VALUE_REGISTER,
-                           .register_number = (uint8_t)Target::op_treg(e)};
+                           .register_number =
+                               static_cast<uint8_t>(Target::op_treg(e))};
 
         if (bits > width)
             bits = width;
-        uint64_t mask = (bits == 64 ? UINT64_MAX : ((uint64_t)1 << bits) - 1)
-                        << pos;
+        uint64_t mask =
+            (bits == 64 ? UINT64_MAX : (static_cast<uint64_t>(1) << bits) - 1)
+            << pos;
 
         Target::op_mov(e, v.register_number, rv);
         if (done)
@@ -831,13 +836,15 @@ static void walk_bitfield_split_store_t(codegen_context *e, codegen_lvalue u,
         if (bits < size * 8) {
             codegen_value old = {.kind = CODEGEN_VALUE_REGISTER,
                                  .register_number =
-                                     (uint8_t)Target::op_treg(e)};
+                                     static_cast<uint8_t>(Target::op_treg(e))};
 
             Target::op_load(e, old.register_number, &u, size, false);
             old = Target::op_bin(e, LEX_TOKEN_AMPERSAND, 8, false, old,
-                                 codegen_value_constant((i128)(int64_t)~mask));
+                                 codegen_value_constant(static_cast<i128>(
+                                     static_cast<int64_t>(~mask))));
             v = Target::op_bin(e, LEX_TOKEN_AMPERSAND, 8, false, v,
-                               codegen_value_constant((i128)(int64_t)mask));
+                               codegen_value_constant(static_cast<i128>(
+                                   static_cast<int64_t>(mask))));
             v = Target::op_bin(e, LEX_TOKEN_PIPE, 8, false, v, old);
         }
         Target::op_store(e, v.register_number, &u, size);
@@ -907,7 +914,8 @@ static codegen_value walk_bitfield_big_load_t(codegen_context *e,
                               e, codegen_type_size(e->compile_context, t), 8)};
     codegen_lvalue out = dst;
     codegen_value v = codegen_value_constant(0);
-    unsigned n = (unsigned)codegen_type_size(e->compile_context, t) / 8;
+    unsigned n =
+        static_cast<unsigned>(codegen_type_size(e->compile_context, t)) / 8;
     for (unsigned i = 0; i < n; i++, out.offset += 8) {
         if (i * 64 < l->width) {
             unsigned bits = l->width - i * 64;
@@ -915,7 +923,7 @@ static codegen_value walk_bitfield_big_load_t(codegen_context *e,
                 bits = 64;
             walk_value_free_t<Target>(e, &v);
             v = walk_bitfield_split_load_t<Target>(e, src, l->bit_offset,
-                                                   (int)bits);
+                                                   static_cast<int>(bits));
             if (l->is_signed && bits < 64) {
                 v = Target::op_bin(e, LEX_TOKEN_LESS_LESS, 8, false, v,
                                    codegen_value_constant(64 - bits));
@@ -944,7 +952,7 @@ static void walk_bitfield_wide_store_t(codegen_context *e,
                                        const codegen_lvalue *l, int address)
 {
     codegen_lvalue src = {.kind = CODEGEN_LVALUE_REGISTER,
-                          .register_number = (uint8_t)address},
+                          .register_number = static_cast<uint8_t>(address)},
                    dst = *l;
     int part = Target::op_treg(e);
     for (unsigned done = 0; done < l->width; done += 64) {
@@ -952,8 +960,8 @@ static void walk_bitfield_wide_store_t(codegen_context *e,
         if (bits > 64)
             bits = 64;
         Target::op_load(e, part, &src, 8, false);
-        walk_bitfield_split_store_t<Target>(e, dst, l->bit_offset, (int)bits,
-                                            part);
+        walk_bitfield_split_store_t<Target>(e, dst, l->bit_offset,
+                                            static_cast<int>(bits), part);
         src.offset += 8, dst.offset += 8;
     }
     Target::op_tfree(e, part);
@@ -1011,9 +1019,9 @@ static codegen_value walk_bitfield_load_t(codegen_context *e,
         v = Target::op_bin(e, LEX_TOKEN_GREATER_GREATER, 8, false, v,
                            codegen_value_constant(pos));
     if (w < 64)
-        v = Target::op_bin(
-            e, LEX_TOKEN_AMPERSAND, 8, false, v,
-            codegen_value_constant((i128)(((uint64_t)1 << w) - 1)));
+        v = Target::op_bin(e, LEX_TOKEN_AMPERSAND, 8, false, v,
+                           codegen_value_constant(static_cast<i128>(
+                               (static_cast<uint64_t>(1) << w) - 1)));
     return v;
 }
 
@@ -1067,22 +1075,26 @@ static void walk_bitfield_store_t(codegen_context *e, const codegen_lvalue *l,
         walk_bitfield_split_store_t<Target>(e, u, pos, w, rv);
         return;
     }
-    m = (w >= 64 ? ~(uint64_t)0 : (((uint64_t)1 << w) - 1)) << pos;
+    m = (w >= 64 ? ~static_cast<uint64_t>(0)
+                 : ((static_cast<uint64_t>(1) << w) - 1))
+        << pos;
     if (us < 8)
-        m &= ((uint64_t)1 << (us * 8)) - 1;
+        m &= (static_cast<uint64_t>(1) << (us * 8)) - 1;
     old = VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                       .register_number = (uint8_t)Target::op_treg(e));
     Target::op_load(e, old.register_number, &u, us, false);
-    old = Target::op_bin(e, LEX_TOKEN_AMPERSAND, 8, false, old,
-                         codegen_value_constant((i128)(int64_t)~m));
+    old = Target::op_bin(
+        e, LEX_TOKEN_AMPERSAND, 8, false, old,
+        codegen_value_constant(static_cast<i128>(static_cast<int64_t>(~m))));
     nv = VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                      .register_number = (uint8_t)Target::op_treg(e));
     Target::op_mov(e, nv.register_number, rv);
     if (pos)
         nv = Target::op_bin(e, LEX_TOKEN_LESS_LESS, 8, false, nv,
                             codegen_value_constant(pos));
-    nv = Target::op_bin(e, LEX_TOKEN_AMPERSAND, 8, false, nv,
-                        codegen_value_constant((i128)(int64_t)m));
+    nv = Target::op_bin(
+        e, LEX_TOKEN_AMPERSAND, 8, false, nv,
+        codegen_value_constant(static_cast<i128>(static_cast<int64_t>(m))));
     old = Target::op_bin(e, LEX_TOKEN_PIPE, 8, false, old, nv);
     Target::op_store(e, old.register_number, &u, us);
     Target::op_tfree(e, old.register_number);
@@ -1126,8 +1138,8 @@ static int walk_atomic_record_size_t(codegen_context *e, ast_qualified_type t)
         codegen_fatal_report(
             e, e->current_location,
             "x86-64: atomic aggregate size %llu is not supported yet",
-            (unsigned long long)size);
-    return (int)size;
+            static_cast<unsigned long long>(size));
+    return static_cast<int>(size);
 }
 
 /* (a volatile access: e->novtag, so the lowering keeps it as it is) */
@@ -1149,10 +1161,11 @@ static codegen_value walk_lvalue_load_t(codegen_context *e,
     if (codegen_type_is_record(c, t) &&
         (T(c, t)->flags & AST_TYPE_FLAG_ATOMIC)) {
         int size = walk_atomic_record_size_t<Target>(e, t);
-        codegen_lvalue tmp = {.kind = CODEGEN_LVALUE_FRAME,
-                              .align = (uint32_t)size,
-                              .offset = walk_slot_temporary_t<Target>(
-                                  e, (uint64_t)size, (uint32_t)size)};
+        codegen_lvalue tmp = {
+            .kind = CODEGEN_LVALUE_FRAME,
+            .align = static_cast<uint32_t>(size),
+            .offset = walk_slot_temporary_t<Target>(
+                e, static_cast<uint64_t>(size), static_cast<uint32_t>(size))};
         int rp = Target::op_laddr(e, l);
         int value = Target::op_atomic(e, WALK_ATOMIC_LOAD, size, rp, -1, -1);
 
@@ -1329,10 +1342,10 @@ static codegen_value walk_cast_emit_t(codegen_context *e, uint32_t n)
                         unsigned start = bit < src.width ? bit : src.width - 1;
                         part.offset += (src.bit_offset + start) / 8;
                         part.bit_offset = (src.bit_offset + start) % 8;
-                        part.width =
-                            (uint16_t)(bit >= src.width      ? 1
-                                       : src.width - bit < 8 ? src.width - bit
-                                                             : 8);
+                        part.width = static_cast<uint16_t>(bit >= src.width ? 1
+                                                           : src.width - bit < 8
+                                                               ? src.width - bit
+                                                               : 8);
                         part.is_signed = src.is_signed && bit + 8 >= src.width;
                         part.is_bitfield = 0;
                         v = walk_bitfield_split_load_t<Target>(
@@ -1399,7 +1412,7 @@ static codegen_value walk_cast_emit_t(codegen_context *e, uint32_t n)
                 dl.offset += i / 8, dl.is_bitfield = 1, dl.width = 1,
                                     dl.bit_offset = i % 8;
             else
-                dl.offset += (int64_t)(i * es);
+                dl.offset += static_cast<int64_t>(i * es);
             walk_lvalue_store_register_t<Target>(e, &dl, et, r);
         }
         Target::op_tfree(e, r);
@@ -1690,7 +1703,7 @@ void walk_vla_sizes_evaluate_t(codegen_context *e, ast_qualified_type t,
             Target::op_tfree(e, r);
             W->vla_generations[a->n] = W->generation;
             W->vla_instances[a->n] = W->instance;
-            W->vla_offsets[a->n] = (int64_t)l.offset;
+            W->vla_offsets[a->n] = static_cast<int64_t>(l.offset);
         }
         t = a->base;
     }
@@ -1791,7 +1804,7 @@ void walk_vla_declare_t(codegen_context *e, uint32_t s, bool zero)
                                            codegen_value_constant(align - 1));
         p = walk_arithmetic_emit_t<Target>(
             e, LEX_TOKEN_AMPERSAND, e->compile_context->t_size, p,
-            codegen_value_constant(-(int64_t)align));
+            codegen_value_constant(-static_cast<int64_t>(align)));
         walk_value_to_register_t<Target>(e, &p);
     }
     Target::op_store(e, p.register_number, &la, 8);
@@ -1818,7 +1831,8 @@ void walk_vla_declare_t(codegen_context *e, uint32_t s, bool zero)
         z = Target::op_toreg(e, &zv);
         {
             codegen_lvalue d = {.kind = CODEGEN_LVALUE_REGISTER,
-                                .register_number = (uint8_t)p.register_number,
+                                .register_number =
+                                    static_cast<uint8_t>(p.register_number),
                                 .align = 8};
 
             Target::op_store(e, z, &d, 8);
@@ -1864,7 +1878,7 @@ static codegen_value walk_right_operand_emit_t(codegen_context *e,
         Target::op_tfree(e, a->register_number);
         b = walk_value_emit_t<Target>(e, rn);
         a->register_number =
-            (uint8_t)walk_register_temporary_new_t<Target>(e, at);
+            static_cast<uint8_t>(walk_register_temporary_new_t<Target>(e, at));
         Target::op_load(e, a->register_number, &l, 8, false);
         return b;
     }
@@ -1906,10 +1920,11 @@ static codegen_value walk_vector_lane_t(codegen_context *e,
     if (codegen_type_is_vector(c, t)) {
         ast_qualified_type et = T(c, t)->base;
         codegen_lvalue l = {.kind = CODEGEN_LVALUE_REGISTER,
-                            .register_number = (uint8_t)r,
+                            .register_number = static_cast<uint8_t>(r),
                             .align = codegen_type_alignment(c, et),
                             .offset =
-                                (int64_t)i * (int64_t)codegen_type_size(c, et)};
+                                static_cast<int64_t>(i) *
+                                static_cast<int64_t>(codegen_type_size(c, et))};
 
         if (codegen_type_is_bool_vector(c, t))
             l.offset = i / 8, l.is_bitfield = 1, l.width = 1,
@@ -2017,14 +2032,14 @@ walk_vector_lanes_emit_t(codegen_context *e, int op, ast_qualified_type at,
                 Target::op_tfree(e, rr);
                 continue;
             }
-            l.offset += (int64_t)(i * es);
+            l.offset += static_cast<int64_t>(i * es);
             if (walk_type_is_in_memory_t<Target>(e, re)) {
                 r = walk_lvalue_store_memory_t<Target>(e, &l, re, r);
                 walk_value_free_t<Target>(e, &r);
             } else {
                 int rr = walk_value_to_register_t<Target>(e, &r);
 
-                Target::op_store(e, rr, &l, (int)es);
+                Target::op_store(e, rr, &l, static_cast<int>(es));
                 Target::op_tfree(e, rr);
             }
         }
@@ -2127,7 +2142,7 @@ static codegen_value walk_binary_emit_t(codegen_context *e, uint32_t n)
         return walk_pointer_add_vla_t<Target>(e, b, a, lt, rt, false);
     if (codegen_type_is_pointer(c, lt) && codegen_type_is_pointer(c, rt) &&
         op == LEX_TOKEN_MINUS) {
-        int64_t es = (int64_t)codegen_type_size(c, T(c, lt)->base);
+        int64_t es = static_cast<int64_t>(codegen_type_size(c, T(c, lt)->base));
         codegen_value d = walk_arithmetic_emit_t<Target>(
             e, LEX_TOKEN_MINUS, e->compile_context->t_ptrdiff, a, b);
 
@@ -2140,11 +2155,13 @@ static codegen_value walk_binary_emit_t(codegen_context *e, uint32_t n)
     if (codegen_type_is_pointer(c, lt) &&
         (op == LEX_TOKEN_PLUS || op == LEX_TOKEN_MINUS))
         return walk_pointer_add_t<Target>(
-            e, a, b, rt, (int64_t)codegen_type_size(c, T(c, lt)->base) ?: 1,
+            e, a, b, rt,
+            static_cast<int64_t>(codegen_type_size(c, T(c, lt)->base)) ?: 1,
             op == LEX_TOKEN_MINUS);
     if (codegen_type_is_pointer(c, rt) && op == LEX_TOKEN_PLUS)
         return walk_pointer_add_t<Target>(
-            e, b, a, lt, (int64_t)codegen_type_size(c, T(c, rt)->base) ?: 1,
+            e, b, a, lt,
+            static_cast<int64_t>(codegen_type_size(c, T(c, rt)->base)) ?: 1,
             false);
     /* Wide integer values are addresses; shift helpers need a scalar count. */
     if ((op == LEX_TOKEN_LESS_LESS || op == LEX_TOKEN_GREATER_GREATER) &&
@@ -2316,7 +2333,7 @@ codegen_value walk_lvalue_reload_t(codegen_context *e, const codegen_lvalue *l,
         codegen_lvalue t2 = *l;
 
         if (t2.kind == CODEGEN_LVALUE_REGISTER) {
-            t2.register_number = (uint8_t)Target::op_treg(e);
+            t2.register_number = static_cast<uint8_t>(Target::op_treg(e));
             Target::op_mov(e, t2.register_number, l->register_number);
         }
         return walk_value_from_register_t<Target>(Target::op_laddr(e, &t2));
@@ -2352,15 +2369,16 @@ codegen_value walk_lvalue_store_memory_t(codegen_context *e, codegen_lvalue *l,
         uint64_t payload = codegen_type_size(
             e->compile_context,
             AST_QUALIFIED_TYPE(T(e->compile_context, t)->n, 0));
-        codegen_lvalue tmp = {.kind = CODEGEN_LVALUE_FRAME,
-                              .align = (uint32_t)size,
-                              .offset = walk_slot_temporary_t<Target>(
-                                  e, (uint64_t)size, (uint32_t)size)};
+        codegen_lvalue tmp = {
+            .kind = CODEGEN_LVALUE_FRAME,
+            .align = static_cast<uint32_t>(size),
+            .offset = walk_slot_temporary_t<Target>(
+                e, static_cast<uint64_t>(size), static_cast<uint32_t>(size))};
         int snapshot = Target::op_laddr(e, &tmp);
         int value;
 
         /* Padding belongs to the atomic representation, not the RHS object. */
-        Target::op_zero(e, snapshot, (uint64_t)size);
+        Target::op_zero(e, snapshot, static_cast<uint64_t>(size));
         Target::op_copy(e, snapshot, rs, payload);
         Target::op_tfree(e, rs);
         value = Target::op_treg(e);
@@ -2395,10 +2413,10 @@ static ast_qualified_type walk_operation_type_t(cc *c, int op,
             return lt;
         unsigned lb = codegen_type_is_bitint_big(c, lt)
                           ? T(c, lt)->n
-                          : (unsigned)codegen_type_size(c, lt) * 8;
+                          : static_cast<unsigned>(codegen_type_size(c, lt)) * 8;
         unsigned rb = codegen_type_is_bitint_big(c, rt)
                           ? T(c, rt)->n
-                          : (unsigned)codegen_type_size(c, rt) * 8;
+                          : static_cast<unsigned>(codegen_type_size(c, rt)) * 8;
         return rb > lb || (rb == lb && !walk_type_is_signed_t<Target>(c, rt))
                    ? rt
                    : lt;
@@ -2532,8 +2550,8 @@ static codegen_value walk_assignment_emit_inner_t(codegen_context *e,
             Target::op_tfree(e, b.register_number);
             l = walk_lvalue_emit_t<Target>(e, x->a);
             a = walk_lvalue_reload_t<Target>(e, &l, lt);
-            b.register_number =
-                (uint8_t)walk_register_temporary_new_t<Target>(e, rt);
+            b.register_number = static_cast<uint8_t>(
+                walk_register_temporary_new_t<Target>(e, rt));
             Target::op_load(e, b.register_number, &t, 8, false);
         } else {
             l = walk_lvalue_emit_t<Target>(e, x->a);
@@ -2547,7 +2565,8 @@ static codegen_value walk_assignment_emit_inner_t(codegen_context *e,
                                                x->aux == LEX_TOKEN_MINUS);
         } else if (codegen_type_is_pointer(c, lt)) {
             v = walk_pointer_add_t<Target>(
-                e, a, b, rt, (int64_t)codegen_type_size(c, T(c, lt)->base) ?: 1,
+                e, a, b, rt,
+                static_cast<int64_t>(codegen_type_size(c, T(c, lt)->base)) ?: 1,
                 x->aux == LEX_TOKEN_MINUS);
         } else {
             ast_qualified_type ct =
@@ -2567,11 +2586,11 @@ static codegen_value walk_assignment_emit_inner_t(codegen_context *e,
     if (e->unit->options->opt && codegen_type_size(c, lt) <= 8) {
         int k = codegen_array_element_slot(e, x->a, true);
         if (k >= 0) {
-            e->known_values_valid &= (uint16_t)~(1u << k);
+            e->known_values_valid &= static_cast<uint16_t>(~(1u << k));
             if (v.kind == CODEGEN_VALUE_CONSTANT) {
-                e->known_values[k] =
-                    (int64_t)codegen_integer_truncate(c, v.integer, lt);
-                e->known_values_valid |= (uint16_t)(1u << k);
+                e->known_values[k] = static_cast<int64_t>(
+                    codegen_integer_truncate(c, v.integer, lt));
+                e->known_values_valid |= static_cast<uint16_t>(1u << k);
             }
         }
     }
@@ -2602,7 +2621,7 @@ static codegen_value walk_increment_value_t(codegen_context *e,
 {
     cc *c = e->compile_context;
     int64_t d = codegen_type_is_pointer(c, t)
-                    ? (int64_t)codegen_type_size(c, T(c, t)->base)
+                    ? static_cast<int64_t>(codegen_type_size(c, T(c, t)->base))
                     : 1;
 
     if (KIND(c, t) == AST_TYPE_BOOL) {
@@ -2695,7 +2714,8 @@ static codegen_value walk_atomic_read_modify_write_t(codegen_context *e,
             } else if (codegen_type_is_pointer(c, lt)) {
                 v = walk_pointer_add_t<Target>(
                     e, a, b, rt,
-                    (int64_t)codegen_type_size(c, T(c, lt)->base) ?: 1,
+                    static_cast<int64_t>(codegen_type_size(c, T(c, lt)->base))
+                        ?: 1,
                     x->aux == LEX_TOKEN_MINUS);
             } else {
                 ast_qualified_type ct =
@@ -2760,7 +2780,7 @@ static codegen_value walk_increment_emit_kept_t(codegen_context *e, uint32_t n,
          dec = x->op == AST_NODE_PRE_DECREMENT ||
                x->op == AST_NODE_POST_DECREMENT;
     int64_t d = codegen_type_is_pointer(c, t)
-                    ? (int64_t)codegen_type_size(c, T(c, t)->base)
+                    ? static_cast<int64_t>(codegen_type_size(c, T(c, t)->base))
                     : 1;
     ast_qualified_type ot =
         codegen_type_is_pointer(c, t) ? e->compile_context->t_size : t;
@@ -2918,7 +2938,8 @@ static void walk_argument_slot_store_t(codegen_context *e, walk_argument *a,
     codegen_lvalue l;
 
     a->slot = walk_slot_temporary_t<Target>(
-        e, a->size > 8 ? (a->size + 7) & ~(uint64_t)7 : 8, a->align);
+        e, a->size > 8 ? (a->size + 7) & ~static_cast<uint64_t>(7) : 8,
+        a->align);
     l = VCC_LITERAL(codegen_lvalue, .kind = CODEGEN_LVALUE_FRAME, .align = 8,
                     .offset = a->slot);
     if (walk_type_is_in_memory_t<Target>(e, t)) {
@@ -2993,10 +3014,10 @@ static bool walk_memory_call_inline_t(codegen_context *e, uint32_t n, int kind,
         int rd = walk_value_to_register_t<Target>(e, &d);
 
         cc_eval(c, c->lists[x->b + 2], &cv);
-        len = (uint64_t)cv.i;
+        len = static_cast<uint64_t>(cv.i);
         if (kind == CC_LIBRARY_KIND_MEMSET) {
             cc_eval(c, c->lists[x->b + 1], &cv);
-            uint64_t byte = (uint64_t)cv.i & 0xff;
+            uint64_t byte = static_cast<uint64_t>(cv.i) & 0xff;
 
             v2 = walk_value_emit_t<Target>(e, c->lists[x->b + 1]);
             walk_value_free_t<Target>(e, &v2);
@@ -3006,19 +3027,20 @@ static bool walk_memory_call_inline_t(codegen_context *e, uint32_t n, int kind,
             for (uint64_t off = 0; byte && off < len;) {
                 int width = 8;
 
-                while ((uint64_t)width > len - off)
+                while (static_cast<uint64_t>(width) > len - off)
                     width /= 2;
-                codegen_value pattern = codegen_value_constant(
-                    (int64_t)((byte * 0x0101010101010101ull) >>
-                              (64 - 8 * width)));
+                codegen_value pattern =
+                    codegen_value_constant(static_cast<int64_t>(
+                        (byte * 0x0101010101010101ull) >> (64 - 8 * width)));
                 int r = walk_value_to_register_t<Target>(e, &pattern);
                 codegen_lvalue at = {.kind = CODEGEN_LVALUE_REGISTER,
-                                     .register_number = (uint8_t)rd,
-                                     .offset = (int64_t)off};
+                                     .register_number =
+                                         static_cast<uint8_t>(rd),
+                                     .offset = static_cast<int64_t>(off)};
 
                 Target::op_store(e, r, &at, width);
                 Target::op_tfree(e, r);
-                off += (uint64_t)width;
+                off += static_cast<uint64_t>(width);
             }
         } else {
             codegen_value sv = walk_value_emit_t<Target>(e, c->lists[x->b + 1]);
@@ -3103,7 +3125,8 @@ static codegen_value walk_call_emit_t(codegen_context *e, uint32_t n)
 
     /* Keep common calls on the stack; large calls scale with their arity. */
     if (x->c > sizeof argbuf / sizeof *argbuf &&
-        !(args = (walk_argument *)(malloc((size_t)x->c * sizeof *args))))
+        !(args = static_cast<walk_argument *>(
+              malloc(static_cast<size_t>(x->c) * sizeof *args))))
         codegen_fatal_report(e, x->loc, "out of memory");
     if (musttail) {
         codegen_musttail_check(e, n, e->walk_state->function_symbol);
@@ -3135,8 +3158,9 @@ static codegen_value walk_call_emit_t(codegen_context *e, uint32_t n)
                           cc_eval(c, c->lists[x->b + x->c - 2], &lv) &&
                           lv.kind == CC_VALUE_INTEGER;
                 int64_t p = cc_builtin_checked_simplify(
-                    bi, (int)x->c, oc, oc ? (uint64_t)ov.i : 0, lc,
-                    lc ? (uint64_t)lv.i : 0);
+                    bi, static_cast<int>(x->c), oc,
+                    oc ? static_cast<uint64_t>(ov.i) : 0, lc,
+                    lc ? static_cast<uint64_t>(lv.i) : 0);
 
                 if (p >= 0 && !codegen_expression_has_side_effects(
                                   c, c->lists[x->b + x->c - 1])) {
@@ -3167,9 +3191,11 @@ static codegen_value walk_call_emit_t(codegen_context *e, uint32_t n)
             ref = CODEGEN_REFERENCE_MAKE(
                 CODEGEN_REFERENCE_NAME,
                 (uint32_t)bi); /* a library function by name */
-        } else if (codegen_memory_function_kind(e, s, (int)x->c) &&
+        } else if (codegen_memory_function_kind(e, s, static_cast<int>(x->c)) &&
                    walk_memory_call_inline_t<Target>(
-                       e, n, codegen_memory_function_kind(e, s, (int)x->c),
+                       e, n,
+                       codegen_memory_function_kind(e, s,
+                                                    static_cast<int>(x->c)),
                        &mv)) {
             if (args != argbuf)
                 free(args);
@@ -3190,7 +3216,7 @@ static codegen_value walk_call_emit_t(codegen_context *e, uint32_t n)
                 codegen_fatal_report(
                     e, N(x->a)->loc,
                     "call to '%.*s' declared with 'error' attribute: %s",
-                    (int)nm->len, nm->s,
+                    static_cast<int>(nm->len), nm->s,
                     at->errmsg ? c->strs[at->errmsg - 1].s : "");
             }
             for (uint32_t i = 0; i < x->c;
@@ -3249,7 +3275,7 @@ static codegen_value walk_call_emit_t(codegen_context *e, uint32_t n)
         em_abi(e, ft);
         Target::op_classify(e, f->base, &r, false);
         r.slot = walk_slot_temporary_t<Target>(
-            e, (r.size + 7) & ~(uint64_t)7 ?: 8, r.align);
+            e, (r.size + 7) & ~static_cast<uint64_t>(7) ?: 8, r.align);
         r.destination = into;
     }
     if (!ref) {
@@ -3270,9 +3296,9 @@ static codegen_value walk_call_emit_t(codegen_context *e, uint32_t n)
                 !ref ||
                 (CODEGEN_REFERENCE_KIND(ref) == CODEGEN_REFERENCE_SYMBOL &&
                  em_tail_target_ok(e, CODEGEN_REFERENCE_INDEX(ref)));
-        codegen_value v =
-            Target::op_call(e, ref, ref ? nullptr : &fn, args, (int)na, var,
-                            rec_ ? &r : nullptr, f->base);
+        codegen_value v = Target::op_call(e, ref, ref ? nullptr : &fn, args,
+                                          static_cast<int>(na), var,
+                                          rec_ ? &r : nullptr, f->base);
         codegen_lvalue l = {
             .kind = CODEGEN_LVALUE_FRAME, .align = 8, .offset = r.slot};
 
@@ -3415,10 +3441,11 @@ static codegen_value walk_atomic_emit_t(codegen_context *e, uint32_t n)
             id == CC_BUILTIN_ATOMIC_CMPXCHG_N || id == CC_BUILTIN_ATOMIC_CMPXCHG
                 ? 2
                 : 1,
-        nargs = (int)x->c;
+        nargs = static_cast<int>(x->c);
     ast_qualified_type t =
         AST_QUALIFIED_TYPE_UNQUALIFIED(T(c, N(arg[0])->ty)->base);
-    int sz = (int)codegen_type_size(c, t), rp, r1 = -1, r2 = -1, r = -1;
+    int sz = static_cast<int>(codegen_type_size(c, t)), rp, r1 = -1, r2 = -1,
+        r = -1;
     bool sg = codegen_type_is_integer(c, t) && !codegen_type_is_pointer(c, t) &&
               codegen_type_is_signed(c, t),
          byptr =
@@ -3448,14 +3475,14 @@ static codegen_value walk_atomic_emit_t(codegen_context *e, uint32_t n)
         int k;
 
         if (id == CC_BUILTIN_ATOMIC_STORE || id == CC_BUILTIN_ATOMIC_EXCHANGE) {
-            l.register_number = (uint8_t)r1;
+            l.register_number = static_cast<uint8_t>(r1);
             k = Target::op_treg(e);
             Target::op_load(e, k, &l, sz, false);
             Target::op_tfree(e, r1);
             r1 = k;
         }
         if (id == CC_BUILTIN_ATOMIC_CMPXCHG) {
-            l.register_number = (uint8_t)r2;
+            l.register_number = static_cast<uint8_t>(r2);
             k = Target::op_treg(e);
             Target::op_load(e, k, &l, sz, false);
             Target::op_tfree(e, r2);
@@ -3468,7 +3495,7 @@ static codegen_value walk_atomic_emit_t(codegen_context *e, uint32_t n)
         r = Target::op_atomic(e, WALK_ATOMIC_LOAD, sz, rp, -1, -1);
         if (id == CC_BUILTIN_ATOMIC_LOAD) {
             codegen_lvalue d = {.kind = CODEGEN_LVALUE_REGISTER,
-                                .register_number = (uint8_t)r1,
+                                .register_number = static_cast<uint8_t>(r1),
                                 .align = 1};
 
             Target::op_store(e, r, &d, sz);
@@ -3488,7 +3515,7 @@ static codegen_value walk_atomic_emit_t(codegen_context *e, uint32_t n)
         Target::op_tfree(e, r1);
         if (id == CC_BUILTIN_ATOMIC_EXCHANGE) {
             codegen_lvalue d = {.kind = CODEGEN_LVALUE_REGISTER,
-                                .register_number = (uint8_t)r2,
+                                .register_number = static_cast<uint8_t>(r2),
                                 .align = 1};
 
             Target::op_store(e, r, &d, sz);
@@ -3501,7 +3528,7 @@ static codegen_value walk_atomic_emit_t(codegen_context *e, uint32_t n)
     case CC_BUILTIN_ATOMIC_CMPXCHG: {
         /* ok = CAS(p, *expected, desired) == *expected; if !ok, *expected = what p held */
         codegen_lvalue le = {.kind = CODEGEN_LVALUE_REGISTER,
-                             .register_number = (uint8_t)r1,
+                             .register_number = static_cast<uint8_t>(r1),
                              .align = 1};
         int ex = Target::op_treg(e), old;
         uint32_t done = walk_label_new_t<Target>(e);
@@ -3762,8 +3789,9 @@ static codegen_value walk_float_class_test_t(codegen_context *e, int bi,
         p = walk_arithmetic_emit_t<Target>(e, LEX_TOKEN_MINUS,
                                            e->compile_context->t_size, p,
                                            codegen_value_constant(1));
-        return Target::op_cmp(e, LEX_TOKEN_LESS, 8, false, p,
-                              codegen_value_constant((i128)((1ull << eb) - 2)));
+        return Target::op_cmp(
+            e, LEX_TOKEN_LESS, 8, false, p,
+            codegen_value_constant(static_cast<i128>((1ull << eb) - 2)));
     }
     if (bi == 0) /* zero */
         return Target::op_cmp(e, LEX_TOKEN_EQUAL_EQUAL, 8, false, p,
@@ -3772,7 +3800,8 @@ static codegen_value walk_float_class_test_t(codegen_context *e, int bi,
                           bi == CC_BUILTIN_ISNAN   ? LEX_TOKEN_GREATER
                           : bi == CC_BUILTIN_ISINF ? LEX_TOKEN_EQUAL_EQUAL
                                                    : LEX_TOKEN_LESS,
-                          8, false, p, codegen_value_constant((i128)top));
+                          8, false, p,
+                          codegen_value_constant(static_cast<i128>(top)));
 }
 
 /* isnan, isinf, isfinite, isnormal, isinf_sign, fpclassify on a value */
@@ -3892,17 +3921,17 @@ static codegen_value walk_float_constant_t(codegen_context *e,
         int r;
 
         if (walk_type_is_quad_t<Target>(c, t)) {
-            lo = (uint64_t)q, hi = (uint64_t)(q >> 64);
+            lo = static_cast<uint64_t>(q), hi = static_cast<uint64_t>(q >> 64);
         } else {
             vsoftfloat_to_x87(q, b);
             memcpy(&lo, b, 8);
-            hi = (uint64_t)b[8] | (uint64_t)b[9] << 8;
+            hi = static_cast<uint64_t>(b[8]) | static_cast<uint64_t>(b[9]) << 8;
         }
-        v = codegen_value_constant((i128)(int64_t)lo);
+        v = codegen_value_constant(static_cast<i128>(static_cast<int64_t>(lo)));
         r = Target::op_toreg(e, &v);
         Target::op_store(e, r, &l, 8);
         Target::op_tfree(e, r);
-        v = codegen_value_constant((i128)hi);
+        v = codegen_value_constant(static_cast<i128>(hi));
         r = Target::op_toreg(e, &v);
         h = l;
         h.offset += 8;
@@ -3911,7 +3940,7 @@ static codegen_value walk_float_constant_t(codegen_context *e,
         return walk_value_from_register_t<Target>(Target::op_laddr(e, &l));
     }
     {
-        float f = (float)d;
+        float f = static_cast<float>(d);
         uint64_t bits = 0;
         if (vsoftfloat_is_nan(q)) {
             int sz = walk_type_size_t<Target>(c, t);
@@ -4202,13 +4231,13 @@ static codegen_value walk_builtin_emit_t(codegen_context *e, uint32_t n)
 
             if (cc_eval(c, arg[i], &constant) &&
                 constant.kind == CC_VALUE_INTEGER)
-                hint[i - 1] = (int64_t)constant.i;
+                hint[i - 1] = static_cast<int64_t>(constant.i);
         }
         uint32_t function = e->walk_state->function_symbol;
 
         if (e->walk_state->inline_call)
             function = e->walk_state->inline_call->function;
-        int kind = (int)(hint[1] & 3);
+        int kind = static_cast<int>(hint[1] & 3);
 
         if ((hint[0] & 1) && x86_feature_has(cc_x86_features_get(c, function),
                                              X86_FEATURE_PRFCHW))
@@ -4257,7 +4286,7 @@ static codegen_value walk_builtin_emit_t(codegen_context *e, uint32_t n)
             walk_unsupported_fail(
                 e, n, "a return or frame address of a level not a constant");
         return Target::op_frame(e, x->aux == CC_BUILTIN_RETURN_ADDRESS,
-                                (uint32_t)v.integer);
+                                static_cast<uint32_t>(v.integer));
     }
     case CC_BUILTIN_OBJECT_SIZE:
     case CC_BUILTIN_DYNAMIC_OBJECT_SIZE: {
@@ -4269,7 +4298,8 @@ static codegen_value walk_builtin_emit_t(codegen_context *e, uint32_t n)
             return codegen_value_constant(size);
         if (cc_eval(c, n, &cv) && cv.kind == CC_VALUE_INTEGER)
             return codegen_value_constant(cv.i);
-        return codegen_value_constant((i128)(uint64_t)-1);
+        return codegen_value_constant(
+            static_cast<i128>(static_cast<uint64_t>(-1)));
     }
     case CC_BUILTIN_SHUFFLEVECTOR:
     case CC_BUILTIN_CONVERTVECTOR: {
@@ -4294,14 +4324,15 @@ static codegen_value walk_builtin_emit_t(codegen_context *e, uint32_t n)
             codegen_type_size(c, x->ty) == 16 &&
             !codegen_type_is_bool_vector(c, at) &&
             codegen_type_size(c, ae) == codegen_type_size(c, re)) {
-            int bytes[16], size = (int)codegen_type_size(c, ae);
+            int bytes[16], size = static_cast<int>(codegen_type_size(c, ae));
 
             for (int i = 0; i < 16; i++) {
-                int64_t k = (int64_t)c->ipool[N(arg[2 + i / size])->a];
+                int64_t k =
+                    static_cast<int64_t>(c->ipool[N(arg[2 + i / size])->a]);
 
                 bytes[i] = -1;
                 if (k >= 0)
-                    bytes[i] = (int)k * size + i % size;
+                    bytes[i] = static_cast<int>(k) * size + i % size;
             }
             if (Target::op_vector_shuffle(e, bytes, ra, rb, &d))
                 nr = 0;
@@ -4314,30 +4345,31 @@ static codegen_value walk_builtin_emit_t(codegen_context *e, uint32_t n)
             int r;
 
             if (codegen_type_is_bool_vector(c, x->ty))
-                dl.offset += i / 8, dl.is_bitfield = 1, dl.width = 1,
-                                    dl.bit_offset = (uint16_t)(i % 8);
+                dl.offset += i / 8,
+                    dl.is_bitfield = 1, dl.width = 1,
+                    dl.bit_offset = static_cast<uint16_t>(i % 8);
             else
-                dl.offset += i * (int64_t)codegen_type_size(c, re);
+                dl.offset += i * static_cast<int64_t>(codegen_type_size(c, re));
             if (sh) {
-                int64_t k = (int64_t)c->ipool[N(arg[2 + i])->a];
+                int64_t k = static_cast<int64_t>(c->ipool[N(arg[2 + i])->a]);
 
                 if (k < 0)
                     continue; /* an undefined lane */
-                sl.register_number = (uint8_t)(k < na ? ra : rb);
-                sl.offset =
-                    (k < na ? k : k - na) * (int64_t)codegen_type_size(c, ae);
+                sl.register_number = static_cast<uint8_t>(k < na ? ra : rb);
+                sl.offset = (k < na ? k : k - na) *
+                            static_cast<int64_t>(codegen_type_size(c, ae));
                 if (codegen_type_is_bool_vector(c, at)) {
                     int64_t j = k < na ? k : k - na;
                     sl.offset = j / 8, sl.is_bitfield = 1, sl.width = 1,
-                    sl.bit_offset = (uint16_t)(j % 8);
+                    sl.bit_offset = static_cast<uint16_t>(j % 8);
                 }
                 v = walk_lvalue_reload_t<Target>(e, &sl, ae);
             } else {
-                sl.register_number = (uint8_t)ra;
-                sl.offset = i * (int64_t)codegen_type_size(c, ae);
+                sl.register_number = static_cast<uint8_t>(ra);
+                sl.offset = i * static_cast<int64_t>(codegen_type_size(c, ae));
                 if (codegen_type_is_bool_vector(c, at))
                     sl.offset = i / 8, sl.is_bitfield = 1, sl.width = 1,
-                    sl.bit_offset = (uint16_t)(i % 8);
+                    sl.bit_offset = static_cast<uint16_t>(i % 8);
                 v = walk_value_convert_t<Target>(
                     e, walk_lvalue_reload_t<Target>(e, &sl, ae), ae, re);
             }
@@ -4504,13 +4536,13 @@ static codegen_value walk_builtin_emit_t(codegen_context *e, uint32_t n)
         int r;
 
         if (v.kind == CODEGEN_VALUE_CONSTANT) {
-            uint64_t u = (uint64_t)v.integer &
+            uint64_t u = static_cast<uint64_t>(v.integer) &
                          (bits == 64 ? ~0ull : (1ull << bits) - 1),
                      o = 0;
 
             for (int i = 0; i < bits; i++)
                 o |= ((u >> i) & 1) << (bits - 1 - i);
-            return codegen_value_constant((i128)o);
+            return codegen_value_constant(static_cast<i128>(o));
         }
         r = walk_value_to_register_t<Target>(e, &v);
         if (bits < 64)
@@ -4520,14 +4552,15 @@ static codegen_value walk_builtin_emit_t(codegen_context *e, uint32_t n)
                 Target::op_bin(e, LEX_TOKEN_AMPERSAND, 8, false,
                                walk_value_from_register_t<Target>(
                                    walk_register_duplicate_t<Target>(e, r)),
-                               codegen_value_constant((i128)m[k]));
+                               codegen_value_constant(static_cast<i128>(m[k])));
             codegen_value hi =
                 Target::op_bin(e, LEX_TOKEN_GREATER_GREATER, 8, false,
                                walk_value_from_register_t<Target>(r),
                                codegen_value_constant(1 << k));
 
-            hi = Target::op_bin(e, LEX_TOKEN_AMPERSAND, 8, false, hi,
-                                codegen_value_constant((i128)m[k]));
+            hi =
+                Target::op_bin(e, LEX_TOKEN_AMPERSAND, 8, false, hi,
+                               codegen_value_constant(static_cast<i128>(m[k])));
             lo = Target::op_bin(e, LEX_TOKEN_LESS_LESS, 8, false, lo,
                                 codegen_value_constant(1 << k));
             r = Target::op_bin(e, LEX_TOKEN_PIPE, 8, false, lo, hi)
@@ -4713,11 +4746,12 @@ static codegen_value walk_builtin_emit_t(codegen_context *e, uint32_t n)
             codegen_value integer = codegen_value_constant(0);
             if (x->aux == CC_BUILTIN_ISFINITE ||
                 x->aux == CC_BUILTIN_ISNORMAL || x->aux == CC_BUILTIN_ISNAN)
-                integer = Target::op_cmp(e, LEX_TOKEN_GREATER_EQUAL, 8, false,
-                                         walk_value_from_register_t<Target>(
-                                             walk_register_duplicate_t<Target>(
-                                                 e, sig.register_number)),
-                                         codegen_value_constant((i128)1 << 63));
+                integer = Target::op_cmp(
+                    e, LEX_TOKEN_GREATER_EQUAL, 8, false,
+                    walk_value_from_register_t<Target>(
+                        walk_register_duplicate_t<Target>(e,
+                                                          sig.register_number)),
+                    codegen_value_constant(static_cast<i128>(1) << 63));
             if (x->aux == CC_BUILTIN_ISFINITE ||
                 x->aux == CC_BUILTIN_ISNORMAL) {
                 codegen_value valid = integer;
@@ -4743,12 +4777,12 @@ static codegen_value walk_builtin_emit_t(codegen_context *e, uint32_t n)
             }
             if (x->aux == CC_BUILTIN_ISSIGNALING) {
                 /* Unsupported encodings (integer bit clear) are quiet NaNs. */
-                mant =
-                    Target::op_bin(e, LEX_TOKEN_MINUS, 8, false, sig,
-                                   codegen_value_constant(((i128)1 << 63) + 1));
-                mant =
-                    Target::op_cmp(e, LEX_TOKEN_LESS, 8, false, mant,
-                                   codegen_value_constant(((i128)1 << 62) - 1));
+                mant = Target::op_bin(
+                    e, LEX_TOKEN_MINUS, 8, false, sig,
+                    codegen_value_constant((static_cast<i128>(1) << 63) + 1));
+                mant = Target::op_cmp(
+                    e, LEX_TOKEN_LESS, 8, false, mant,
+                    codegen_value_constant((static_cast<i128>(1) << 62) - 1));
                 exp = Target::op_cmp(e, LEX_TOKEN_EQUAL_EQUAL, 4, false, exp,
                                      codegen_value_constant(0x7fff));
                 return Target::op_bin(e, LEX_TOKEN_AMPERSAND, 4, false, exp,
@@ -4772,7 +4806,8 @@ static codegen_value walk_builtin_emit_t(codegen_context *e, uint32_t n)
                 e,
                 x->aux == CC_BUILTIN_ISNAN ? LEX_TOKEN_EXCLAMATION_EQUAL
                                            : LEX_TOKEN_EQUAL_EQUAL,
-                8, false, sig, codegen_value_constant((i128)1 << 63));
+                8, false, sig,
+                codegen_value_constant(static_cast<i128>(1) << 63));
             exp = Target::op_cmp(e, LEX_TOKEN_EQUAL_EQUAL, 4, false, exp,
                                  codegen_value_constant(0x7fff));
             codegen_value result =
@@ -5133,7 +5168,7 @@ static codegen_value walk_value_emit_inner_t(codegen_context *e, uint32_t n)
             !codegen_type_is_long_double(c, N(x->a)->ty) &&
             walk_global_constant_value_t<Target>(e, N(x->a)->a, &cv) &&
             cv.f > -9.2e18 && cv.f < 9.2e18) {
-            i128 v = (i128)(int64_t)cv.f;
+            i128 v = static_cast<i128>(static_cast<int64_t>(cv.f));
 
             if (codegen_integer_truncate(c, v, x->ty) ==
                 v) /* (in range: else UB, left to the code) */
@@ -5221,12 +5256,12 @@ static codegen_value walk_value_emit_inner_t(codegen_context *e, uint32_t n)
     case AST_NODE_COMPLEX: {
         /* a _Complex value from its parts: both into a temporary object, its address */
         ast_qualified_type et = c->tags[T(c, x->ty)->aux].f[0].ty;
-        int64_t es = (int64_t)codegen_type_size(c, et);
-        codegen_lvalue d = {
-            .kind = CODEGEN_LVALUE_FRAME,
-            .align = codegen_type_alignment(c, et),
-            .offset = walk_slot_temporary_t<Target>(
-                e, 2 * (uint64_t)es, codegen_type_alignment(c, x->ty))};
+        int64_t es = static_cast<int64_t>(codegen_type_size(c, et));
+        codegen_lvalue d = {.kind = CODEGEN_LVALUE_FRAME,
+                            .align = codegen_type_alignment(c, et),
+                            .offset = walk_slot_temporary_t<Target>(
+                                e, 2 * static_cast<uint64_t>(es),
+                                codegen_type_alignment(c, x->ty))};
 
         for (int k = 0; k < 2; k++, d.offset += es) {
             codegen_value v = walk_value_emit_t<Target>(e, k ? x->b : x->a);
@@ -5237,7 +5272,7 @@ static codegen_value walk_value_emit_inner_t(codegen_context *e, uint32_t n)
             } else {
                 int r = walk_value_to_register_t<Target>(e, &v);
 
-                Target::op_store(e, r, &d, (int)es);
+                Target::op_store(e, r, &d, static_cast<int>(es));
                 Target::op_tfree(e, r);
             }
         }
@@ -5329,7 +5364,7 @@ static bool walk_integer_value_evaluate_t(codegen_context *e, uint32_t n,
                 c,
                 vsoftfloat_to_integer_saturating(
                     cv.ld ? cv.q : vsoftfloat_of_double(cv.f),
-                    (int)(codegen_type_size(c, x->ty) * 8),
+                    static_cast<int>(codegen_type_size(c, x->ty) * 8),
                     walk_type_is_signed_t<Target>(c, x->ty)),
                 x->ty);
             return true;
@@ -5348,7 +5383,7 @@ static bool walk_integer_value_evaluate_t(codegen_context *e, uint32_t n,
             v = a;
             break;
         case LEX_TOKEN_MINUS:
-            v = (i128)((u128)0 - (u128)a);
+            v = static_cast<i128>(static_cast<u128>(0) - static_cast<u128>(a));
             break;
         case LEX_TOKEN_TILDE:
             v = ~a;
@@ -5452,7 +5487,7 @@ void walk_condition_emit_t(codegen_context *e, uint32_t n, bool jump_if,
     int known = walk_condition_fold_t<Target>(e, n);
 
     if (known >= 0) {
-        if (known == (int)jump_if)
+        if (known == static_cast<int>(jump_if))
             Target::op_jump(e, lbl),
                 walk_state_get_t<Target>(e)->condition_jumped =
                     true; /* (always: what follows is dead) */
@@ -5517,7 +5552,7 @@ void walk_condition_emit_t(codegen_context *e, uint32_t n, bool jump_if,
         if (bound >= 0) {
             codegen_value v = walk_value_emit_t<Target>(e, operand);
             walk_value_free_t<Target>(e, &v);
-            if (bound == (int)jump_if)
+            if (bound == static_cast<int>(jump_if))
                 Target::op_jump(e, lbl),
                     walk_state_get_t<Target>(e)->condition_jumped = true;
             return;

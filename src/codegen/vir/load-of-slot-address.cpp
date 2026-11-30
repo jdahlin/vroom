@@ -56,7 +56,7 @@ static bool virbuild_slot_load_possible(virbuild_context *V, uint32_t v,
     const virbuild_preir_insn *x = &V->insns[v];
 
     if (x->insn.op == VIR_OP_SLOTADDR) {
-        uint64_t off = x->insn.b | (uint64_t)x->insn.c << 32;
+        uint64_t off = x->insn.b | static_cast<uint64_t>(x->insn.c) << 32;
 
         (*leaves)++;
         return *leaves <= VIRBUILD_SLOT_LOAD_LEAVES &&
@@ -159,11 +159,11 @@ static void virbuild_slot_load_sweep(codegen_context *e)
 {
     virbuild_context *V = e->vir_builder;
     uint32_t count = V->insn_count, n = 0;
-    uint32_t *live = (uint32_t *)(virbuild_pass_scratch_get(
-        e, (uint64_t)count * 2 * sizeof *live));
+    uint32_t *live = static_cast<uint32_t *>(virbuild_pass_scratch_get(
+        e, static_cast<uint64_t>(count) * 2 * sizeof *live));
     uint32_t *stack = live + count;
 
-    memset(live, 0, (size_t)count * sizeof *live);
+    memset(live, 0, static_cast<size_t>(count) * sizeof *live);
     for (uint32_t i = 0; i < V->block_order_count; i++) {
         uint32_t b = V->block_order[i];
 

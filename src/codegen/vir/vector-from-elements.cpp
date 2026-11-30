@@ -157,10 +157,11 @@ static uint32_t virbuild_elements_blend(const virbuild_elements_at *W,
             virbuild_elements_insn(W, VIR_OP_VSPLAT, ty, word[q], 0, 0);
 
         if (q)
-            every = virbuild_elements_insn(W, VIR_OP_X86, ty, built, every,
-                                           x64_x86_operator_code("pblendd") |
-                                               (uint32_t)X64_X86_IMMEDIATE |
-                                               (3u << (2 * q)) << 16);
+            every = virbuild_elements_insn(
+                W, VIR_OP_X86, ty, built, every,
+                x64_x86_operator_code("pblendd") |
+                    static_cast<uint32_t>(X64_X86_IMMEDIATE) |
+                    (3u << (2 * q)) << 16);
         built = every;
     }
     return built;
@@ -216,10 +217,14 @@ static uint32_t virbuild_elements_wide(const virbuild_elements_at *W,
                 virbuild_elements_insn(W, VIR_OP_EXT, VIR_TYPE_I64, word, 0, 0);
         word = virbuild_elements_insn(
             W, VIR_OP_AND, VIR_TYPE_I64, word,
-            virbuild_constant_integer(e, VIR_TYPE_I64, (int64_t)mask), 0);
+            virbuild_constant_integer(e, VIR_TYPE_I64,
+                                      static_cast<int64_t>(mask)),
+            0);
         word = virbuild_elements_insn(
             W, VIR_OP_MUL, VIR_TYPE_I64, word,
-            virbuild_constant_integer(e, VIR_TYPE_I64, (int64_t)pattern), 0);
+            virbuild_constant_integer(e, VIR_TYPE_I64,
+                                      static_cast<int64_t>(pattern)),
+            0);
     } else if (type != VIR_TYPE_I64) {
         return 0;
     }
@@ -300,7 +305,7 @@ static uint32_t virbuild_elements_slot(virbuild_context *V, uint32_t address,
 
     if (a->op != VIR_OP_SLOTADDR)
         return 0;
-    *offset = a->b | (uint64_t)a->c << 32;
+    *offset = a->b | static_cast<uint64_t>(a->c) << 32;
     return a->a + 1;
 }
 
@@ -348,7 +353,7 @@ VPRIV bool virbuild_vectors_from_elements(codegen_context *e)
                 }
                 E.covered |= bytes << offset;
                 E.value[offset] = virbuild_value_resolve(V, in.b);
-                E.width[offset] = (uint8_t)size;
+                E.width[offset] = static_cast<uint8_t>(size);
             } else if (in.op == VIR_OP_LOAD && vir_type_is_vector(in.type)) {
                 if (!E.slot ||
                     virbuild_elements_slot(V, in.a, &offset) != E.slot ||

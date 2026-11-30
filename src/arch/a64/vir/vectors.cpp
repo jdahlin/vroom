@@ -286,15 +286,18 @@ VPRIV bool a64_vir_vector_lower(a64_vir_context *L, const vir_insn *in,
         if (D) { /* (two lanes: the halves swapped) */
             int a = a64_vir_operand_float_register(L, 0);
 
-            a64_record_emit_word(e, 0x6e004000u | (unsigned)a << 16 |
-                                        (unsigned)a << 5 | (unsigned)vd);
+            a64_record_emit_word(e, 0x6e004000u |
+                                        static_cast<unsigned>(a) << 16 |
+                                        static_cast<unsigned>(a) << 5 |
+                                        static_cast<unsigned>(vd));
             return true;
         }
         A64_VIR_VECTOR_WORD2(
             0x4ea00800u, a64_vir_operand_float_register(L, 0),
             vd); /* rev64 .4s, then the halves swapped: ext #8 */
-        a64_record_emit_word(e, 0x6e004000u | (unsigned)vd << 16 |
-                                    (unsigned)vd << 5 | (unsigned)vd);
+        a64_record_emit_word(e, 0x6e004000u | static_cast<unsigned>(vd) << 16 |
+                                    static_cast<unsigned>(vd) << 5 |
+                                    static_cast<unsigned>(vd));
         return true;
     case VIR_OP_VREDUCE:
         A64_VIR_VECTOR_WORD2(D ? 0x5ef1b800u : 0x4eb1b800u,

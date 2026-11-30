@@ -100,9 +100,11 @@ static int shim_vccd_path_find(char *v, size_t cap)
         return -1;
 #endif
     *sl = 0;
-    if ((size_t)snprintf(v, cap, "%s/vccd", rp) < cap && !stat(v, &st))
+    if (static_cast<size_t>(snprintf(v, cap, "%s/vccd", rp)) < cap &&
+        !stat(v, &st))
         return 0;
-    if ((size_t)snprintf(v, cap, "%s/../vccd", rp) < cap && !stat(v, &st))
+    if (static_cast<size_t>(snprintf(v, cap, "%s/../vccd", rp)) < cap &&
+        !stat(v, &st))
         return 0;
     return -1;
 }
@@ -128,7 +130,8 @@ static int shim_vccd_start(const char *dir, const struct sockaddr_un *sa)
         return -1;
     for (int t = 0; t < 500; t++) {
         s = socket(AF_UNIX, SOCK_STREAM, 0);
-        if (s >= 0 && !connect(s, (const struct sockaddr *)sa, sizeof(*sa)))
+        if (s >= 0 && !connect(s, reinterpret_cast<const struct sockaddr *>(sa),
+                               sizeof(*sa)))
             break; /* another client started it while we waited for the lock */
         if (s >= 0)
             close(s);
@@ -194,7 +197,7 @@ int main(int argc, char **argv)
     const char *path = getenv("VCC_SOCK");
     struct sockaddr_un sa = {.sun_family = AF_UNIX};
     struct vccd_request_header *h =
-        (struct vccd_request_header *)shim_request_buffer;
+        reinterpret_cast<struct vccd_request_header *>(shim_request_buffer);
     char *p = shim_request_buffer + sizeof(*h);
     int fds[3] = {0, 1, 2};
     char cbuf[CMSG_SPACE(sizeof(fds))];
@@ -235,7 +238,8 @@ int main(int argc, char **argv)
     }
     strncpy(sa.sun_path, path, sizeof(sa.sun_path) - 1);
     s = socket(AF_UNIX, SOCK_STREAM, 0);
-    if (s < 0 || connect(s, (struct sockaddr *)&sa, sizeof(sa)) < 0) {
+    if (s < 0 ||
+        connect(s, reinterpret_cast<struct sockaddr *>(&sa), sizeof(sa)) < 0) {
 #ifdef VSH
         shim_real_shell_exec();
 #else
@@ -258,8 +262,9 @@ int main(int argc, char **argv)
         mode_t m2 = umask(0);
 
         umask(m2);
-        um[10] = (char)('0' + (m2 >> 6 & 7)),
-        um[11] = (char)('0' + (m2 >> 3 & 7)), um[12] = (char)('0' + (m2 & 7));
+        um[10] = static_cast<char>('0' + (m2 >> 6 & 7)),
+        um[11] = static_cast<char>('0' + (m2 >> 3 & 7)),
+        um[12] = static_cast<char>('0' + (m2 & 7));
         p = shim_string_append(p, um);
     }
 
@@ -269,18 +274,19 @@ int main(int argc, char **argv)
         if (!shim_vccd_path_find(v, sizeof(v)))
             h->build_id = vccd_build_id(v);
     }
-    h->process_group = (uint32_t)getpgrp();
+    h->process_group = static_cast<uint32_t>(getpgrp());
     h->magic = VCCD_PROTOCOL_MAGIC;
-    h->argc = (uint32_t)argc;
-    h->envc = (uint32_t)(e - environ + 1);
-    h->payload_len = (uint32_t)(p - (shim_request_buffer + sizeof(*h)));
+    h->argc = static_cast<uint32_t>(argc);
+    h->envc = static_cast<uint32_t>(e - environ + 1);
+    h->payload_len =
+        static_cast<uint32_t>(p - (shim_request_buffer + sizeof(*h)));
 
     /* VCCD_STATUS_RETRY: the server restarts itself (memory) and has not run
 	   the request; it listens again on the same socket in a moment */
     for (int tries = 0;; tries++) {
         memset(cbuf, 0, sizeof(cbuf));
         iov.iov_base = shim_request_buffer;
-        iov.iov_len = (size_t)(p - shim_request_buffer);
+        iov.iov_len = static_cast<size_t>(p - shim_request_buffer);
         m.msg_iov = &iov;
         m.msg_iovlen = 1;
         m.msg_control = cbuf;
@@ -310,8 +316,8 @@ int main(int argc, char **argv)
         while (n < 0 && errno == EINTR);
         if (n < 0 && errno != EPIPE && errno != ECONNRESET)
             shim_die("vcc: sendmsg failed\n");
-        for (off = n < 0 ? iov.iov_len : (size_t)n; off < iov.iov_len;
-             off += (size_t)n) {
+        for (off = n < 0 ? iov.iov_len : static_cast<size_t>(n);
+             off < iov.iov_len; off += static_cast<size_t>(n)) {
             n = send(s, shim_request_buffer + off, iov.iov_len - off,
                      SHIM_SEND_NOSIGNAL);
             if (n < 0 && errno == EINTR) {
@@ -324,8 +330,9 @@ int main(int argc, char **argv)
                 shim_die("vcc: write failed\n");
         }
 
-        for (got = 0; got < sizeof(status); got += (size_t)n) {
-            n = read(s, (char *)&status + got, sizeof(status) - got);
+        for (got = 0; got < sizeof(status); got += static_cast<size_t>(n)) {
+            n = read(s, reinterpret_cast<char *>(&status) + got,
+                     sizeof(status) - got);
             if (n < 0 && errno == EINTR) {
                 n = 0;
                 continue;
@@ -338,7 +345,8 @@ int main(int argc, char **argv)
         close(s);
         for (int t = 0; t < 500; t++) {
             s = socket(AF_UNIX, SOCK_STREAM, 0);
-            if (s >= 0 && !connect(s, (struct sockaddr *)&sa, sizeof(sa)))
+            if (s >= 0 && !connect(s, reinterpret_cast<struct sockaddr *>(&sa),
+                                   sizeof(sa)))
                 break;
             if (s >= 0)
                 close(s);

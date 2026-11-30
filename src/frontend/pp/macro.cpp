@@ -11,24 +11,22 @@ const lex_token pp_macro_empty_body[1] = {0};
 
 static uint32_t pp_macro_hash(const pp_macro *m)
 {
-    uint64_t h =
-        m->name * 0x9E3779B97F4A7C15ull ^ ((uint64_t)m->kind << 8 | m->flags |
-                                           (uint64_t)m->parameter_count << 16);
+    uint64_t h = m->name * 0x9E3779B97F4A7C15ull ^
+                 (static_cast<uint64_t>(m->kind) << 8 | m->flags |
+                  static_cast<uint64_t>(m->parameter_count) << 16);
 
     for (uint32_t j = 0; j < m->body_count; j++) {
         const lex_token *v = &m->body[j];
-        uint32_t x =
-            (uint32_t)(v->kind |
-                       (v->flags &
-                        (LEX_TOKEN_FLAG_SPACE_BEFORE | LEX_TOKEN_FLAG_SPLICED))
-                           << 8 |
-                       (m->parameter_indices ? m->parameter_indices[j] : 0)
-                           << 16);
+        uint32_t x = static_cast<uint32_t>(
+            v->kind |
+            (v->flags & (LEX_TOKEN_FLAG_SPACE_BEFORE | LEX_TOKEN_FLAG_SPLICED))
+                << 8 |
+            (m->parameter_indices ? m->parameter_indices[j] : 0) << 16);
 
         h = (h ^ x) * 0x100000001B3ull;
         h = (h ^ vintern_hash(m->source + v->off, v->len)) * 0x100000001B3ull;
     }
-    return (uint32_t)(h ^ h >> 32);
+    return static_cast<uint32_t>(h ^ h >> 32);
 }
 
 static bool pp_macro_is_same(const pp_macro *a, const pp_macro *b)
@@ -70,13 +68,11 @@ static const pp_macro *pp_macro_canonical_get(const pp_macro *m)
                 uint32_t hi = m->body_count ? m->body[m->body_count - 1].off +
                                                   m->body[m->body_count - 1].len
                                             : 0;
-                char *t = (char *)pp_shared_allocate(hi - lo + 64);
-                lex_token *v =
-                    (lex_token *)(m->body_count
-                                      ? pp_shared_allocate(m->body_count *
-                                                           sizeof(lex_token))
-                                      : VUNCONST(lex_token *,
-                                                 pp_macro_empty_body));
+                char *t = static_cast<char *>(pp_shared_allocate(hi - lo + 64));
+                lex_token *v = static_cast<lex_token *>(
+                    m->body_count
+                        ? pp_shared_allocate(m->body_count * sizeof(lex_token))
+                        : VUNCONST(lex_token *, pp_macro_empty_body));
 
                 memcpy(t, m->source + lo, hi - lo);
                 memset(t + (hi - lo), 0, 64);
@@ -84,14 +80,14 @@ static const pp_macro *pp_macro_canonical_get(const pp_macro *m)
                     v[j] = m->body[j];
                     v[j].off -= lo;
                 }
-                c = (pp_macro *)(pp_shared_allocate(sizeof(*c)));
+                c = static_cast<pp_macro *>(pp_shared_allocate(sizeof(*c)));
                 *c = *m;
                 c->body = v;
                 c->source = t;
                 c->hash = h;
                 if (m->parameter_indices) {
-                    uint8_t *x =
-                        (uint8_t *)pp_shared_allocate(m->body_count + 1);
+                    uint8_t *x = static_cast<uint8_t *>(
+                        pp_shared_allocate(m->body_count + 1));
 
                     memcpy(x, m->parameter_indices, m->body_count);
                     c->parameter_indices = x;
@@ -165,9 +161,9 @@ VPRIV void pp_macro_define(pp *p, pp_context *c, uint32_t b, uint32_t e)
                 pp_token_invalid_report(p, c->source + vt[i].off, vt[i].len,
                                         c->location + vt[i].off);
     if (!m) {
-        pp_macro *n =
-            (pp_macro *)(site ? pp_shared_allocate(sizeof(*n))
-                              : varena_alloc(&p->permanent_region, sizeof(*n)));
+        pp_macro *n = static_cast<pp_macro *>(
+            site ? pp_shared_allocate(sizeof(*n))
+                 : varena_alloc(&p->permanent_region, sizeof(*n)));
 
         err = pp_define_parse(vt, b, e, n,
                               site ? pp_memory_shared_allocate
@@ -230,7 +226,8 @@ VPRIV void pp_macro_define(pp *p, pp_context *c, uint32_t b, uint32_t e)
     {
         /* -Wmacro-redefined: a different definition replacing a live one */
         uintptr_t o = pp_macro_table_get(p, m->name);
-        const pp_macro *om = (const pp_macro *)(o & ~(uintptr_t)1);
+        const pp_macro *om =
+            reinterpret_cast<const pp_macro *>(o & ~static_cast<uintptr_t>(1));
 
         if (unlikely(o && !(o & 1) && om != m && !om->builtin &&
                      !pp_macro_is_same(om, m))) {
@@ -242,7 +239,8 @@ VPRIV void pp_macro_define(pp *p, pp_context *c, uint32_t b, uint32_t e)
             if ((c->lex_file != &p->builtin_file ||
                  vt[b].off >= p->options->predef_cmdl) &&
                 diag_warning_report(p, "macro-redefined", true, nullptr, &d,
-                                    "'%.*s' macro redefined", (int)vt[b].len,
+                                    "'%.*s' macro redefined",
+                                    static_cast<int>(vt[b].len),
                                     c->source + vt[b].off))
                 pp_macro_note_at(p, om, nloc, "previous definition is here");
         }

@@ -7,7 +7,7 @@ const pp_topev *pp_top_events(const pp *p, uint32_t *n)
     *n = p->top_event_count;
     return p->top_events_full ? nullptr
            : p->top_events    ? p->top_events
-                              : (const pp_topev *)"";
+                              : reinterpret_cast<const pp_topev *>("");
 }
 
 uint64_t pp_token_count(const pp *p)
@@ -30,13 +30,13 @@ bool pp_hit_open_get(const pp *p, uint64_t *b, const void **he, uint32_t *base,
     if (base)
         *base = p->open_hits[p->open_hit_count - 1].base,
         *ctr = p->open_hits[p->open_hit_count - 1].ctr,
-        *span = ((const pp_header_cache_entry *)*he)->token_span;
+        *span = (static_cast<const pp_header_cache_entry *>(*he))->token_span;
     return true;
 }
 
 uint64_t pp_hit_token_count(const void *he)
 {
-    return ((const pp_header_cache_entry *)he)->total_length;
+    return (static_cast<const pp_header_cache_entry *>(he))->total_length;
 }
 
 const pp_hitreg *pp_hit_regions(const pp *p, uint32_t *n)
@@ -49,7 +49,7 @@ const pp_hitreg *pp_hit_regions(const pp *p, uint32_t *n)
 VPRIV void pp_coverage_hit_begin(pp *p, int d0)
 {
     if (!p->hit_regions)
-        p->hit_regions = (pp_hitreg *)(varena_alloc(
+        p->hit_regions = static_cast<pp_hitreg *>(varena_alloc(
             &p->permanent_region, PP_COVERAGE_HIT_MAX * sizeof(pp_hitreg)));
     if (p->context_depth > d0 && p->contexts[d0].type == PP_CONTEXT_SERVED &&
         p->contexts[d0].entry == p->header_cache_last_entry) {

@@ -25,21 +25,23 @@ static int as_dwarf_number_parse(as_context *a, const char **pp, const char *e,
                                  uint64_t *v)
 {
     const char *p = as_whitespace_skip(*pp, e);
-    if (p >= e || !as_char_is_digit((unsigned char)*p))
+    if (p >= e || !as_char_is_digit(static_cast<unsigned char>(*p)))
         return as_error_report(a, "expected an integer");
     uint64_t x = 0;
     if (p + 1 < e && p[0] == '0' && (p[1] | 0x20) == 'x') {
         p += 2;
-        while (p < e && as_char_is_hex_digit((unsigned char)*p)) {
-            x = x * 16 + (uint64_t)(as_char_is_digit((unsigned char)*p)
-                                        ? *p - '0'
-                                        : as_char_to_lower((unsigned char)*p) -
-                                              'a' + 10);
+        while (p < e && as_char_is_hex_digit(static_cast<unsigned char>(*p))) {
+            x = x * 16 +
+                static_cast<uint64_t>(
+                    as_char_is_digit(static_cast<unsigned char>(*p))
+                        ? *p - '0'
+                        : as_char_to_lower(static_cast<unsigned char>(*p)) -
+                              'a' + 10);
             p++;
         }
     } else
-        while (p < e && as_char_is_digit((unsigned char)*p))
-            x = x * 10 + (uint64_t)(*p++ - '0');
+        while (p < e && as_char_is_digit(static_cast<unsigned char>(*p)))
+            x = x * 10 + static_cast<uint64_t>(*p++ - '0');
     *pp = p;
     *v = x;
     return 0;
@@ -55,8 +57,8 @@ static uint32_t as_dwarf_directory_find_from(as_context *a, as_text d,
     if (a->dwarf_directory_count == a->dwarf_directory_capacity) {
         uint32_t nc =
             a->dwarf_directory_capacity ? a->dwarf_directory_capacity * 2 : 16;
-        as_text *t =
-            (as_text *)as_region_alloc(&a->definitions, sizeof *t * nc);
+        as_text *t = static_cast<as_text *>(
+            as_region_alloc(&a->definitions, sizeof *t * nc));
         if (a->dwarf_directory_count)
             memcpy(t, a->dwarf_directories,
                    sizeof *t * a->dwarf_directory_count);
@@ -84,8 +86,10 @@ VPRIV int as_directive_file(as_context *a, const char *p, const char *e)
         a->gen_dwarf = 0;
         a->dwarf_file_count = a->dwarf_directory_count = 0;
     }
-    char *b1 = (char *)(as_region_alloc(&a->definitions, (size_t)(e - p) + 1)),
-         *b2 = (char *)(as_region_alloc(&a->definitions, (size_t)(e - p) + 1));
+    char *b1 = static_cast<char *>(
+             as_region_alloc(&a->definitions, static_cast<size_t>(e - p) + 1)),
+         *b2 = static_cast<char *>(
+             as_region_alloc(&a->definitions, static_cast<size_t>(e - p) + 1));
     size_t l1, l2 = 0;
     if (as_string_parse(a, &p, e, b1, &l1))
         return -1;
@@ -115,20 +119,24 @@ VPRIV int as_directive_file(as_context *a, const char *p, const char *e)
                     a, "MD5 checksum specified, but no file number");
             p += 2;
             const char *s = p;
-            while (p < e && as_char_is_hex_digit((unsigned char)*p))
+            while (p < e &&
+                   as_char_is_hex_digit(static_cast<unsigned char>(*p)))
                 p++;
             if (p - s != 32)
                 return as_error_report(a, "invalid MD5 checksum specified");
             for (int i = 0; i < 16; i++) {
-                int h =
-                    as_char_is_digit((unsigned char)s[2 * i])
-                        ? s[2 * i] - '0'
-                        : as_char_to_lower((unsigned char)s[2 * i]) - 'a' + 10;
-                int l = as_char_is_digit((unsigned char)s[2 * i + 1])
-                            ? s[2 * i + 1] - '0'
-                            : as_char_to_lower((unsigned char)s[2 * i + 1]) -
+                int h = as_char_is_digit(static_cast<unsigned char>(s[2 * i]))
+                            ? s[2 * i] - '0'
+                            : as_char_to_lower(
+                                  static_cast<unsigned char>(s[2 * i])) -
                                   'a' + 10;
-                md5[i] = (uint8_t)(h << 4 | l);
+                int l =
+                    as_char_is_digit(static_cast<unsigned char>(s[2 * i + 1]))
+                        ? s[2 * i + 1] - '0'
+                        : as_char_to_lower(
+                              static_cast<unsigned char>(s[2 * i + 1])) -
+                              'a' + 10;
+                md5[i] = static_cast<uint8_t>(h << 4 | l);
             }
             hasmd5 = 1;
         } else
@@ -147,8 +155,8 @@ VPRIV int as_directive_file(as_context *a, const char *p, const char *e)
         uint32_t nc = a->dwarf_file_capacity ? a->dwarf_file_capacity : 16;
         while (nc <= n)
             nc *= 2;
-        struct as_dwarf_file *t = (struct as_dwarf_file *)as_region_alloc(
-            &a->definitions, sizeof *t * nc);
+        struct as_dwarf_file *t = static_cast<struct as_dwarf_file *>(
+            as_region_alloc(&a->definitions, sizeof *t * nc));
         memset(t, 0, sizeof *t * nc);
         if (a->dwarf_file_count)
             memcpy(t, a->dwarf_files, sizeof *t * a->dwarf_file_count);
@@ -156,7 +164,7 @@ VPRIV int as_directive_file(as_context *a, const char *p, const char *e)
         a->dwarf_file_capacity = nc;
     }
     if (n >= a->dwarf_file_count)
-        a->dwarf_file_count = (uint32_t)n + 1;
+        a->dwarf_file_count = static_cast<uint32_t>(n) + 1;
     struct as_dwarf_file *f = &a->dwarf_files[n];
     int split = 0;
     /* below version 5 with -g (cc1as -debug-info-kind): MC's line table knows the compilation
@@ -183,7 +191,8 @@ VPRIV int as_directive_file(as_context *a, const char *p, const char *e)
     if (!a->dwarf_directory_count) { /* directory 0: the root file's, else the compilation directory */
         as_text d = dir;
         if (n) {
-            char *cwd = (char *)as_region_alloc(&a->definitions, 4096);
+            char *cwd =
+                static_cast<char *>(as_region_alloc(&a->definitions, 4096));
             if (!getcwd(cwd, 4096))
                 cwd[0] = 0;
             d = VCC_LITERAL(as_text, cwd, (uint32_t)strlen(cwd));
@@ -194,7 +203,7 @@ VPRIV int as_directive_file(as_context *a, const char *p, const char *e)
         a->dwarf_directories[0] = dir;
     f->name = name;
     f->is_set = 1;
-    f->has_md5 = (uint8_t)hasmd5;
+    f->has_md5 = static_cast<uint8_t>(hasmd5);
     if (hasmd5)
         memcpy(f->md5, md5, 16);
     /* (a directory split from the name goes in MC's list of the others: never entry 0) */
@@ -220,15 +229,15 @@ VPRIV int as_directive_loc(as_context *a, const char *p, const char *e)
     if (as_dwarf_number_parse(a, &p, e, &ln))
         return -1;
     p = as_whitespace_skip(p, e);
-    if (p < e && as_char_is_digit((unsigned char)*p) &&
+    if (p < e && as_char_is_digit(static_cast<unsigned char>(*p)) &&
         as_dwarf_number_parse(a, &p, e, &col))
         return -1;
     if (a->dwarf_row_is_pending)
         as_dwarf_row_emit(a);
     struct as_dwarf_row *l = &a->dwarf_row_pending;
-    l->file = (uint32_t)fi;
-    l->line = (uint32_t)ln;
-    l->column = (uint32_t)col;
+    l->file = static_cast<uint32_t>(fi);
+    l->line = static_cast<uint32_t>(ln);
+    l->column = static_cast<uint32_t>(col);
     l->flags &= 1;
     l->isa = 0;
     l->discriminator = 0;
@@ -252,15 +261,15 @@ VPRIV int as_directive_loc(as_context *a, const char *p, const char *e)
                 return -1;
             if (v > 1)
                 return as_error_report(a, "is_stmt value not 0 or 1");
-            l->flags = (uint8_t)((l->flags & ~1) | v);
+            l->flags = static_cast<uint8_t>((l->flags & ~1) | v);
         } else if (AS_DWARF_DIRECTIVE_IS("isa")) {
             if (as_dwarf_number_parse(a, &p, e, &v))
                 return -1;
-            l->isa = (uint32_t)v;
+            l->isa = static_cast<uint32_t>(v);
         } else if (AS_DWARF_DIRECTIVE_IS("discriminator")) {
             if (as_dwarf_number_parse(a, &p, e, &v))
                 return -1;
-            l->discriminator = (uint32_t)v;
+            l->discriminator = static_cast<uint32_t>(v);
         } else if (AS_DWARF_DIRECTIVE_IS("view")) {
             p = as_whitespace_skip(p, e);
             while (p < e && *p != ' ' && *p != '\t')
@@ -279,8 +288,8 @@ static struct as_dwarf_row *as_dwarf_row_new(as_context *a)
 {
     if (a->dwarf_row_count == a->dwarf_row_capacity) {
         uint32_t nc = a->dwarf_row_capacity ? a->dwarf_row_capacity * 2 : 256;
-        struct as_dwarf_row *t = (struct as_dwarf_row *)as_region_alloc(
-            &a->definitions, sizeof *t * nc);
+        struct as_dwarf_row *t = static_cast<struct as_dwarf_row *>(
+            as_region_alloc(&a->definitions, sizeof *t * nc));
         if (a->dwarf_row_count)
             memcpy(t, a->dwarf_rows, sizeof *t * a->dwarf_row_count);
         a->dwarf_rows = t;
@@ -316,12 +325,12 @@ static void as_dwarf_advance_encode(as_byte_span *b, int64_t ld, uint64_t ad,
         return;
     }
     int copy = 0;
-    uint64_t t = (uint64_t)(ld - BASE);
+    uint64_t t = static_cast<uint64_t>(ld - BASE);
     if (t >= RANGE) {
         b->p[b->n++] = 3;
         as_leb128_signed_append(b, ld);
         ld = 0;
-        t = (uint64_t)-BASE;
+        t = static_cast<uint64_t>(-BASE);
         copy = 1;
     }
     if (!ld && !ad) {
@@ -332,13 +341,13 @@ static void as_dwarf_advance_encode(as_byte_span *b, int64_t ld, uint64_t ad,
     if (ad < 256 + MAXSP) {
         uint64_t op = t + ad * RANGE;
         if (op <= 255) {
-            b->p[b->n++] = (uint8_t)op;
+            b->p[b->n++] = static_cast<uint8_t>(op);
             return;
         }
         op = t + (ad - MAXSP) * RANGE;
         if (op <= 255) {
             b->p[b->n++] = 8;
-            b->p[b->n++] = (uint8_t)op;
+            b->p[b->n++] = static_cast<uint8_t>(op);
             return;
         }
     }
@@ -347,7 +356,7 @@ static void as_dwarf_advance_encode(as_byte_span *b, int64_t ld, uint64_t ad,
     if (copy)
         b->p[b->n++] = 1;
     else
-        b->p[b->n++] = (uint8_t)t;
+        b->p[b->n++] = static_cast<uint8_t>(t);
 }
 
 static uint32_t as_dwarf_string_add(ElfObj *o, uint32_t ls, as_text s)
@@ -357,15 +366,16 @@ static uint32_t as_dwarf_string_add(ElfObj *o, uint32_t ls, as_text s)
     uint32_t off = 0;
     for (ElfChunk *c = f->head; c; c = c->next) {
         for (uint32_t i = 0; i < c->used;) {
-            size_t k = strlen((const char *)elf_chunk_data(c) + i);
+            size_t k =
+                strlen(reinterpret_cast<const char *>(elf_chunk_data(c)) + i);
             if (k == s.length &&
                 !memcmp(elf_chunk_data(c) + i, s.text, s.length))
                 return off + i;
-            i += (uint32_t)k + 1;
+            i += static_cast<uint32_t>(k) + 1;
         }
         off += c->used;
     }
-    off = (uint32_t)f->size;
+    off = static_cast<uint32_t>(f->size);
     uint8_t *q = elf_grow(o, ls, s.length + 1);
     memcpy(q, s.text, s.length);
     q[s.length] = 0;
@@ -426,22 +436,24 @@ VPRIV void as_dwarf_line_finish(as_context *a)
         if (dwarf_file.is_set && !dwarf_file.has_md5)
             md5 = 0;
     size_t cap = 256 +
-                 32 * (size_t)(a->dwarf_file_count + a->dwarf_directory_count) +
-                 48 * (size_t)a->dwarf_row_count;
+                 32 * static_cast<size_t>(a->dwarf_file_count +
+                                          a->dwarf_directory_count) +
+                 48 * static_cast<size_t>(a->dwarf_row_count);
     if (!v5) { /* the strings are in the table */
         for (uint32_t i = 1; i < a->dwarf_directory_count; i++)
             cap += a->dwarf_directories[i].length;
         for (uint32_t i = 1; i < a->dwarf_file_count; i++)
             cap += a->dwarf_files[i].name.length;
     }
-    as_byte_span b = {(uint8_t *)as_region_alloc(&a->definitions, cap), 0};
-    uint32_t *sfix = (uint32_t *)(as_region_alloc(
+    as_byte_span b = {
+        static_cast<uint8_t *>(as_region_alloc(&a->definitions, cap)), 0};
+    uint32_t *sfix = static_cast<uint32_t *>(as_region_alloc(
         &a->definitions,
         sizeof(uint32_t) * 2 *
             (a->dwarf_file_count + a->dwarf_directory_count + 1)));
     uint32_t nsfix = 0;
     b.n = 4;
-    b.p[b.n++] = (uint8_t)a->dwarf_version;
+    b.p[b.n++] = static_cast<uint8_t>(a->dwarf_version);
     b.p[b.n++] = 0;
     if (v5) {
         b.p[b.n++] = 8;
@@ -484,13 +496,13 @@ VPRIV void as_dwarf_line_finish(as_context *a)
     as_leb128_unsigned_append(&b, a->dwarf_directory_count);
     for (const auto &dwarf_directory :
          vspan(a->dwarf_directories, a->dwarf_directory_count)) {
-        sfix[2 * nsfix] = (uint32_t)b.n;
+        sfix[2 * nsfix] = static_cast<uint32_t>(b.n);
         sfix[2 * nsfix + 1] = as_dwarf_string_add(o, ls, dwarf_directory);
         nsfix++;
         memset(b.p + b.n, 0, 4);
         b.n += 4;
     }
-    b.p[b.n++] = (uint8_t)(2 + md5);
+    b.p[b.n++] = static_cast<uint8_t>(2 + md5);
     b.p[b.n++] = 1;
     b.p[b.n++] = 0x1f;
     b.p[b.n++] = 2;
@@ -502,7 +514,7 @@ VPRIV void as_dwarf_line_finish(as_context *a)
     as_leb128_unsigned_append(&b, a->dwarf_file_count);
     for (auto &dwarf_file : vspan(a->dwarf_files, a->dwarf_file_count)) {
         struct as_dwarf_file *f = &dwarf_file;
-        sfix[2 * nsfix] = (uint32_t)b.n;
+        sfix[2 * nsfix] = static_cast<uint32_t>(b.n);
         sfix[2 * nsfix + 1] = as_dwarf_string_add(o, ls, f->name);
         nsfix++;
         memset(b.p + b.n, 0, 4);
@@ -514,15 +526,15 @@ VPRIV void as_dwarf_line_finish(as_context *a)
         }
     }
 program:;
-    uint32_t hlen = (uint32_t)(b.n - hl - 4);
+    uint32_t hlen = static_cast<uint32_t>(b.n - hl - 4);
     memcpy(b.p + hl, &hlen, 4);
     /* sequences: one per section, in order of first row */
     as_fragment_offsets_cache(o);
-    uint32_t *afix = (uint32_t *)(as_region_alloc(
+    uint32_t *afix = static_cast<uint32_t *>(as_region_alloc(
         &a->definitions, sizeof(uint32_t) * 2 * (a->dwarf_row_count + 1)));
     uint32_t nafix = 0;
-    uint8_t *done =
-        (uint8_t *)as_region_alloc(&a->definitions, a->dwarf_row_count + 1);
+    uint8_t *done = static_cast<uint8_t *>(
+        as_region_alloc(&a->definitions, a->dwarf_row_count + 1));
     memset(done, 0, a->dwarf_row_count + 1);
     for (uint32_t s = 0; s < a->dwarf_row_count; s++) {
         if (done[s])
@@ -541,7 +553,7 @@ program:;
                 as_error_report(a, "line table overflow");
                 return;
             }
-            int64_t ld = (int64_t)l->line - line;
+            int64_t ld = static_cast<int64_t>(l->line) - line;
             if (file != l->file) {
                 file = l->file;
                 b.p[b.n++] = 4;
@@ -557,7 +569,7 @@ program:;
                 as_byte_span t = {b.p + b.n + 2, 0};
                 as_leb128_unsigned_append(&t, disc);
                 b.p[b.n++] = 0;
-                b.p[b.n++] = (uint8_t)(t.n + 1);
+                b.p[b.n++] = static_cast<uint8_t>(t.n + 1);
                 memmove(b.p + b.n + 1, b.p + b.n, t.n);
                 b.p[b.n] = 4;
                 b.n += t.n + 1;
@@ -581,7 +593,7 @@ program:;
                 b.p[b.n++] = 0;
                 b.p[b.n++] = 9;
                 b.p[b.n++] = 2;
-                afix[2 * nafix] = (uint32_t)b.n;
+                afix[2 * nafix] = static_cast<uint32_t>(b.n);
                 afix[2 * nafix + 1] = i;
                 nafix++;
                 memset(b.p + b.n, 0, 8);
@@ -599,7 +611,7 @@ program:;
             send += elf_frag(o, f)->size;
         as_dwarf_advance_encode(&b, 0, send - last, 1);
     }
-    uint32_t len = (uint32_t)(b.n - 4);
+    uint32_t len = static_cast<uint32_t>(b.n - 4);
     memcpy(b.p, &len, 4);
     uint64_t at = elf_frag(o, sec)->size;
     uint8_t *q = elf_grow(o, sec, b.n);
@@ -648,27 +660,30 @@ static void as_md5(const uint8_t *msg, size_t len, uint8_t out[16])
         uint32_t w[16];
         int last = off + 64 >= len + 9;
         for (int i = 0; i < 64; i++) {
-            size_t k = off + (size_t)i;
+            size_t k = off + static_cast<size_t>(i);
             blk[i] = k < len ? msg[k] : k == len ? 0x80 : 0;
         }
         if (last) /* the last block: the length in bits */
             for (int i = 0; i < 8; i++)
-                blk[56 + i] = (uint8_t)(((uint64_t)len * 8) >> (8 * i));
+                blk[56 + i] = static_cast<uint8_t>(
+                    (static_cast<uint64_t>(len) * 8) >> (8 * i));
         for (int i = 0; i < 16; i++)
-            w[i] = (uint32_t)blk[4 * i] | (uint32_t)blk[4 * i + 1] << 8 |
-                   (uint32_t)blk[4 * i + 2] << 16 |
-                   (uint32_t)blk[4 * i + 3] << 24;
+            w[i] = static_cast<uint32_t>(blk[4 * i]) |
+                   static_cast<uint32_t>(blk[4 * i + 1]) << 8 |
+                   static_cast<uint32_t>(blk[4 * i + 2]) << 16 |
+                   static_cast<uint32_t>(blk[4 * i + 3]) << 24;
         uint32_t A = h[0], B = h[1], C = h[2], D = h[3];
         for (int i = 0; i < 64; i++) {
             uint32_t F, g;
             if (i < 16)
-                F = (B & C) | (~B & D), g = (uint32_t)i;
+                F = (B & C) | (~B & D), g = static_cast<uint32_t>(i);
             else if (i < 32)
-                F = (D & B) | (~D & C), g = (uint32_t)(5 * i + 1) & 15;
+                F = (D & B) | (~D & C),
+                g = static_cast<uint32_t>(5 * i + 1) & 15;
             else if (i < 48)
-                F = B ^ C ^ D, g = (uint32_t)(3 * i + 5) & 15;
+                F = B ^ C ^ D, g = static_cast<uint32_t>(3 * i + 5) & 15;
             else
-                F = C ^ (B | ~D), g = (uint32_t)(7 * i) & 15;
+                F = C ^ (B | ~D), g = static_cast<uint32_t>(7 * i) & 15;
             F += A + K[i] + w[g];
             A = D;
             D = C;
@@ -684,7 +699,7 @@ static void as_md5(const uint8_t *msg, size_t len, uint8_t out[16])
             break;
     }
     for (int i = 0; i < 16; i++)
-        out[i] = (uint8_t)(h[i / 4] >> (8 * (i % 4)));
+        out[i] = static_cast<uint8_t>(h[i / 4] >> (8 * (i % 4)));
 }
 
 /* `.file N ["dir"] "name" [md5 0x...]` as the source would have written it, for the generated table */
@@ -692,7 +707,8 @@ static void as_gen_file_register(as_context *a, uint32_t n, const char *dir,
                                  const char *name, const uint8_t *md5)
 {
     size_t dl = dir ? strlen(dir) : 0, nl = strlen(name);
-    char *t = (char *)(as_region_alloc(&a->definitions, 2 * (dl + nl) + 96)),
+    char *t = static_cast<char *>(
+             as_region_alloc(&a->definitions, 2 * (dl + nl) + 96)),
          *q = t;
     q += sprintf(q, "%u ", n);
     for (int k = 0; k < 2; k++) {
@@ -726,9 +742,10 @@ static void as_gen_dwarf_section_push(as_context *a, uint32_t sec)
             return;
     if (a->gen_section_count == a->gen_section_capacity) {
         uint32_t nc = a->gen_section_capacity ? 2 * a->gen_section_capacity : 8;
-        uint32_t *t =
-            (uint32_t *)as_region_alloc(&a->definitions, sizeof *t * nc);
-        uint8_t *c = (uint8_t *)as_region_alloc(&a->definitions, nc);
+        uint32_t *t = static_cast<uint32_t *>(
+            as_region_alloc(&a->definitions, sizeof *t * nc));
+        uint8_t *c =
+            static_cast<uint8_t *>(as_region_alloc(&a->definitions, nc));
         if (a->gen_section_count)
             memcpy(t, a->gen_sections, sizeof *t * a->gen_section_count),
                 memcpy(c, a->gen_section_code, a->gen_section_count);
@@ -757,12 +774,12 @@ VPRIV void as_gen_dwarf_start(as_context *a, const char *text, size_t len)
         if (*name == '/')
             name++;
     }
-    a->gen_names = (struct as_gen_name *)as_region_alloc(
-        &a->definitions, sizeof *a->gen_names * 16);
+    a->gen_names = static_cast<struct as_gen_name *>(
+        as_region_alloc(&a->definitions, sizeof *a->gen_names * 16));
     a->gen_name_capacity = 16;
     if (a->dwarf_version >= 5) {
         uint8_t md5[16];
-        as_md5((const uint8_t *)text, len, md5);
+        as_md5(reinterpret_cast<const uint8_t *>(text), len, md5);
         as_gen_file_register(a, 0, a->debug_directory, name, md5);
         a->gen_file = 0;
     } else { /* (file 1 at the first instruction or label: MC's enabledGenDwarfForAssembly) */
@@ -791,7 +808,7 @@ static int as_gen_dwarf_in_section(as_context *a)
     uint32_t sec = elf_frag(a->object, a->fragment_current)->sec;
     for (uint32_t i = 0; i < a->gen_section_count; i++)
         if (a->gen_sections[i] == sec)
-            return (int)i + 1;
+            return static_cast<int>(i) + 1;
     return 0;
 }
 
@@ -821,7 +838,7 @@ VPRIV int as_gen_dwarf_instruction(as_context *a)
         return 0;
     a->gen_section_code[k - 1] = 1;
     if (a->cpp_file) { /* MC's emitDwarfFileDirective(0, "", name): the number of that name, else the next */
-        uint32_t i = 0, n = (uint32_t)strlen(a->cpp_file);
+        uint32_t i = 0, n = static_cast<uint32_t>(strlen(a->cpp_file));
         while (i < a->gen_name_count &&
                !(a->gen_names[i].name.length == n &&
                  !memcmp(a->gen_names[i].name.text, a->cpp_file, n)))
@@ -829,8 +846,8 @@ VPRIV int as_gen_dwarf_instruction(as_context *a)
         if (i == a->gen_name_count) {
             if (a->gen_name_count == a->gen_name_capacity) {
                 uint32_t nc = 2 * a->gen_name_capacity;
-                struct as_gen_name *t = (struct as_gen_name *)as_region_alloc(
-                    &a->definitions, sizeof *t * nc);
+                struct as_gen_name *t = static_cast<struct as_gen_name *>(
+                    as_region_alloc(&a->definitions, sizeof *t * nc));
                 memcpy(t, a->gen_names, sizeof *t * a->gen_name_count);
                 a->gen_names = t;
                 a->gen_name_capacity = nc;
@@ -879,13 +896,13 @@ VPRIV void as_gen_dwarf_prefix(as_context *a, as_text w, const char *e)
 VPRIV void as_gen_dwarf_label(as_context *a, const char *s, size_t n)
 {
     if (!as_gen_dwarf_enabled(a) || (n >= 2 && s[0] == '.' && s[1] == 'L') ||
-        (n && as_char_is_digit((unsigned char)s[0])) ||
+        (n && as_char_is_digit(static_cast<unsigned char>(s[0]))) ||
         !as_gen_dwarf_in_section(a))
         return;
     if (a->gen_label_count == a->gen_label_capacity) {
         uint32_t nc = a->gen_label_capacity ? 2 * a->gen_label_capacity : 64;
-        struct as_gen_label *t = (struct as_gen_label *)as_region_alloc(
-            &a->definitions, sizeof *t * nc);
+        struct as_gen_label *t = static_cast<struct as_gen_label *>(
+            as_region_alloc(&a->definitions, sizeof *t * nc));
         if (a->gen_label_count)
             memcpy(t, a->gen_labels, sizeof *t * a->gen_label_count);
         a->gen_labels = t;
@@ -902,7 +919,8 @@ VPRIV void as_gen_dwarf_label(as_context *a, const char *s, size_t n)
     as_frame *top = &a->frames[a->frame_count - 1];
     uint32_t line =
         top->kind == AS_FRAME_FILE
-            ? (uint32_t)((int64_t)top->statement_line + a->cpp_line_delta)
+            ? static_cast<uint32_t>(static_cast<int64_t>(top->statement_line) +
+                                    a->cpp_line_delta)
             : top->statement_line;
     a->gen_labels[a->gen_label_count++] = VCC_LITERAL(
         struct as_gen_label, as_text_duplicate(a, s, n), a->gen_file, line, y);
@@ -930,7 +948,7 @@ static uint64_t as_gen_dwarf_section_size(ElfObj *o, uint32_t sec)
 
 static uint32_t as_gen_dwarf_section_new(ElfObj *o, const char *name)
 {
-    uint32_t len = (uint32_t)strlen(name), s;
+    uint32_t len = static_cast<uint32_t>(strlen(name)), s;
     if (o->format == OBJ_COFF) {
         int declared = elf_find_section(o, name, len, 0) != 0;
         s = coff_section(
@@ -963,7 +981,7 @@ static void as_gen_dwarf_put(ElfObj *o, uint32_t sec, const as_byte_span *b,
 static void as_gen_put(as_byte_span *b, uint64_t v, int n)
 {
     for (int i = 0; i < n; i++)
-        b->p[b->n++] = (uint8_t)(v >> (8 * i));
+        b->p[b->n++] = static_cast<uint8_t>(v >> (8 * i));
 }
 static void as_gen_string(as_byte_span *b, const char *s, size_t n)
 {
@@ -1008,13 +1026,15 @@ VPRIV void as_gen_dwarf_finish(as_context *a)
         name_len += gen_label.name.length;
     size_t dl =
         a->dwarf_directory_count > 1 ? a->dwarf_directories[1].length : 0;
-    size_t cap = 256 + 64 * (size_t)ns + 32 * (size_t)a->gen_label_count +
-                 name_len + strlen(producer) + strlen(cdir) +
-                 root->name.length + dl;
-    as_byte_span b = {(uint8_t *)as_region_alloc(&a->definitions, cap), 0};
-    struct as_gen_fixup *fx = (struct as_gen_fixup *)(as_region_alloc(
-        &a->definitions,
-        sizeof *fx * (8 + 2 * (size_t)ns + a->gen_label_count)));
+    size_t cap = 256 + 64 * static_cast<size_t>(ns) +
+                 32 * static_cast<size_t>(a->gen_label_count) + name_len +
+                 strlen(producer) + strlen(cdir) + root->name.length + dl;
+    as_byte_span b = {
+        static_cast<uint8_t *>(as_region_alloc(&a->definitions, cap)), 0};
+    struct as_gen_fixup *fx =
+        static_cast<struct as_gen_fixup *>(as_region_alloc(
+            &a->definitions, sizeof *fx * (8 + 2 * static_cast<size_t>(ns) +
+                                           a->gen_label_count)));
     uint32_t nfx = 0;
     /* .debug_aranges: version 2, the unit's offset, address size 8, padded to 16; (start, length) per section */
     as_gen_put(&b, 0, 4);
@@ -1033,7 +1053,7 @@ VPRIV void as_gen_dwarf_finish(as_context *a)
     }
     as_gen_put(&b, 0, 16);
     {
-        uint32_t l = (uint32_t)b.n - 4;
+        uint32_t l = static_cast<uint32_t>(b.n) - 4;
         memcpy(b.p, &l, 4);
     }
     as_gen_dwarf_put(o, aranges, &b, fx, nfx);
@@ -1069,7 +1089,7 @@ VPRIV void as_gen_dwarf_finish(as_context *a)
         }
         if (v >= 5) {
             b.p[b.n++] = 0;
-            uint32_t l = (uint32_t)b.n - 4;
+            uint32_t l = static_cast<uint32_t>(b.n) - 4;
             memcpy(b.p, &l, 4);
         } else
             as_gen_put(&b, 0, 16);
@@ -1102,7 +1122,7 @@ VPRIV void as_gen_dwarf_finish(as_context *a)
     /* .debug_info */
     b.n = 0;
     as_gen_put(&b, 0, 4);
-    as_gen_put(&b, (uint64_t)v, 2);
+    as_gen_put(&b, static_cast<uint64_t>(v), 2);
     if (v >= 5) {
         as_gen_put(&b, 1, 1);
         as_gen_put(&b, 8, 1);
@@ -1153,10 +1173,11 @@ VPRIV void as_gen_dwarf_finish(as_context *a)
     }
     b.p[b.n++] = 0;
     {
-        uint32_t l = (uint32_t)b.n - 4;
+        uint32_t l = static_cast<uint32_t>(b.n) - 4;
         memcpy(b.p, &l, 4);
     }
     as_gen_dwarf_put(o, info, &b, fx, nfx);
     uint32_t line = as_gen_dwarf_section_new(o, ".debug_line");
-    ((ElfFix *)o->fixes.base)[stmt].v.add = elf_sec(o, line)->sym;
+    (reinterpret_cast<ElfFix *>(o->fixes.base))[stmt].v.add =
+        elf_sec(o, line)->sym;
 }

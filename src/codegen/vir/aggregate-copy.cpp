@@ -29,8 +29,9 @@ static void virbuild_record_copy_replace(codegen_context *e, uint32_t b,
         uint32_t off = V->insns[store.a].insn.b, addr = copy.a;
         vir_insn dst = V->insns[copy.a].insn;
         if (off && dst.op == VIR_OP_SLOTADDR) {
-            uint64_t base = (uint64_t)dst.c << 32 | dst.b;
-            addr = virbuild_slot_address(e, dst.a, (int64_t)(base + off));
+            uint64_t base = static_cast<uint64_t>(dst.c) << 32 | dst.b;
+            addr = virbuild_slot_address(e, dst.a,
+                                         static_cast<int64_t>(base + off));
         } else if (off) {
             uint32_t displacement =
                 virbuild_constant_integer(e, VIR_TYPE_I64, off);
@@ -63,7 +64,8 @@ static bool virbuild_record_word_forward(codegen_context *e, uint32_t q,
     if (load.type != VIR_TYPE_I64 ||
         VIR_INSN_FLAG_WIDTH_LOG2(load.flags) != 3 ||
         (load.flags & VIR_INSN_FLAG_VOL) || address.op != VIR_OP_SLOTADDR ||
-        address.a != slot || address.c || (int64_t)address.b + 8 > size)
+        address.a != slot || address.c ||
+        static_cast<int64_t>(address.b) + 8 > size)
         return false;
     uint32_t field = 0, width = 0;
     for (auto entry : vspan(init->fields, init->count)) {
@@ -108,7 +110,7 @@ static virbuild_copy_slot *virbuild_slot_operand_counts(codegen_context *e)
 {
     virbuild_context *V = e->vir_builder;
     virbuild_copy_slot *uses =
-        (virbuild_copy_slot *)calloc(V->slot_count, sizeof *uses);
+        static_cast<virbuild_copy_slot *>(calloc(V->slot_count, sizeof *uses));
     bool returns_twice = false;
     if (!uses)
         virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
@@ -166,7 +168,8 @@ static bool virbuild_record_call_forward(codegen_context *e, uint32_t call_id,
         if (VIR_GROUP_SIZE(result) != bytes ||
             VIR_GROUP_ALIGN_LOG2(result) < VIR_GROUP_ALIGN_LOG2(callee))
             return false;
-    } else if (dst.a == src.a || V->slots[dst.a].size < (uint64_t)bytes ||
+    } else if (dst.a == src.a ||
+               V->slots[dst.a].size < static_cast<uint64_t>(bytes) ||
                V->slots[dst.a].align < (1u << VIR_GROUP_ALIGN_LOG2(callee))) {
         return false;
     }
@@ -224,7 +227,8 @@ static bool virbuild_retarget_points_in(virbuild_context *V,
 
     *offset = 0;
     if (r->to != VIRBUILD_BLOCK_NONE) {
-        *offset = (int64_t)((uint64_t)in->c << 32 | in->b);
+        *offset =
+            static_cast<int64_t>(static_cast<uint64_t>(in->c) << 32 | in->b);
         return in->op == VIR_OP_SLOTADDR && in->a == r->to;
     }
     while (in->op == VIR_OP_PTRADD) {
@@ -257,8 +261,8 @@ static bool virbuild_retarget_beside(virbuild_context *V,
     else if ((in->op != VIR_OP_MEMCPY && in->op != VIR_OP_MEMSET) ||
              !virbuild_value_integer_constant(V, in->c, &size))
         return false;
-    return offset + size <= (int64_t)r->base ||
-           offset >= (int64_t)r->base + bytes;
+    return offset + size <= static_cast<int64_t>(r->base) ||
+           offset >= static_cast<int64_t>(r->base) + bytes;
 }
 
 /* whether every use of $S is before the copy on its straight line, and such
@@ -329,13 +333,14 @@ static bool virbuild_temporary_retarget(codegen_context *e,
 
     if (!source || source->b || source->c ||
         !virbuild_value_integer_constant(V, in.c, &bytes) || bytes <= 0 ||
-        (uint64_t)bytes != V->slots[source->a].size || uses[source->a].escaped)
+        static_cast<uint64_t>(bytes) != V->slots[source->a].size ||
+        uses[source->a].escaped)
         return false;
     virbuild_retarget r = {source->a, VIRBUILD_BLOCK_NONE, to, 0, 1};
 
     if (dst.op == VIR_OP_SLOTADDR) {
         r.to = dst.a;
-        r.base = (uint64_t)dst.c << 32 | dst.b;
+        r.base = static_cast<uint64_t>(dst.c) << 32 | dst.b;
         r.align = V->slots[r.to].align;
         if (r.to == r.slot || uses[r.to].escaped)
             return false;
@@ -356,11 +361,12 @@ static bool virbuild_temporary_retarget(codegen_context *e,
 
         if (VIR_GROUP_SIZE(result) < offset + bytes)
             return false;
-        r.base = (uint64_t)offset;
+        r.base = static_cast<uint64_t>(offset);
         r.align = 1u << VIR_GROUP_ALIGN_LOG2(result);
     }
     if (r.base)
-        r.align = (uint32_t)((r.base | r.align) & -(r.base | r.align));
+        r.align =
+            static_cast<uint32_t>((r.base | r.align) & -(r.base | r.align));
     uint32_t references;
 
     if (!virbuild_retarget_allowed(V, line, copy, &r, bytes, &references) ||
@@ -390,7 +396,7 @@ static bool virbuild_temporary_retarget(codegen_context *e,
 
         if (!at || at->a != r.slot)
             continue;
-        uint64_t offset = (uint64_t)at->c << 32 | at->b;
+        uint64_t offset = static_cast<uint64_t>(at->c) << 32 | at->b;
         uint32_t address = r.destination;
         uint64_t known = offset | r.align;
 
@@ -399,16 +405,17 @@ static bool virbuild_temporary_retarget(codegen_context *e,
         vir_insn *access = &V->insns[q].insn;
 
         if (VIR_INSN_FLAG_ALIGN_LOG2(access->flags) > limit)
-            access->flags =
-                (uint16_t)((access->flags & ~(15u << 4)) | limit << 4);
+            access->flags = static_cast<uint16_t>(
+                (access->flags & ~(15u << 4)) | limit << 4);
         offset += r.base;
 
         if (r.to != VIRBUILD_BLOCK_NONE) {
-            address = virbuild_slot_address(e, r.to, (int64_t)offset);
+            address =
+                virbuild_slot_address(e, r.to, static_cast<int64_t>(offset));
             uses[r.to].count++;
         } else if (offset) {
-            uint32_t displacement =
-                virbuild_constant_integer(e, VIR_TYPE_I64, (int64_t)offset);
+            uint32_t displacement = virbuild_constant_integer(
+                e, VIR_TYPE_I64, static_cast<int64_t>(offset));
 
             address = virbuild_preir_insn_add(e, VIR_OP_PTRADD, VIR_TYPE_PTR, 0,
                                               address, displacement, 0, b);
@@ -439,8 +446,8 @@ VPRIV bool virbuild_aggregate_copies_forward(codegen_context *e)
     uint32_t slot = 0, successor = VIRBUILD_BLOCK_NONE;
     int64_t size = 0;
     bool changed = false;
-    VAUTOFREE uint32_t *chain =
-        (uint32_t *)malloc(V->block_order_count * sizeof *chain + 1);
+    VAUTOFREE uint32_t *chain = static_cast<uint32_t *>(
+        malloc(V->block_order_count * sizeof *chain + 1));
     uint32_t chained = 0;
 
     if (!chain)
@@ -515,7 +522,7 @@ VPRIV bool virbuild_aggregate_copies_forward(codegen_context *e)
                        V->insns[in.a].insn.op == VIR_OP_SLOTADDR &&
                        V->insns[in.a].insn.a == slot &&
                        !V->insns[in.a].insn.c &&
-                       (int64_t)V->insns[in.a].insn.b +
+                       static_cast<int64_t>(V->insns[in.a].insn.b) +
                                (1 << VIR_INSN_FLAG_WIDTH_LOG2(in.flags)) <=
                            size &&
                        init.count < 4) {

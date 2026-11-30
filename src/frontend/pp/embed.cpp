@@ -45,8 +45,8 @@ static bool pp_embed_tokens_read(pp *p, const ptok **out, uint32_t *n, bool exp)
             buf[k++] = t;
     }
     {
-        ptok *c = (ptok *)(varena_alloc(&p->temporary_region,
-                                        (k ? k : 1) * sizeof(ptok)));
+        ptok *c = static_cast<ptok *>(
+            varena_alloc(&p->temporary_region, (k ? k : 1) * sizeof(ptok)));
 
         memcpy(c, buf, k * sizeof(ptok));
         *out = c, *n = k;
@@ -177,7 +177,7 @@ static const lex_file *pp_embed_file_find(pp *p, const pp_context *from,
         fp = from && from->lex_file != &p->builtin_file ? from->spelled_path
                                                         : "./";
         sl = strrchr(fp, '/');
-        dl = sl ? (size_t)(sl - fp) + 1 : 0;
+        dl = sl ? static_cast<size_t>(sl - fp) + 1 : 0;
         if (!sl && fp[0])
             fp = "./", dl = 2;
         if (dl + nlen + 1 < sizeof(buf)) {
@@ -304,7 +304,8 @@ VPRIV void pp_embed_run(pp *p, pp_context *c, uint32_t b, uint32_t e,
         diag_info di = {"fatal error", floc, nullptr, 0, nullptr, 0,
                         nullptr,       0}; /* (clang: no range for #embed) */
 
-        diag_report_extended(p, &di, "'%.*s' file not found", (int)n, buf);
+        diag_report_extended(p, &di, "'%.*s' file not found",
+                             static_cast<int>(n), buf);
         if (p->fatal_jump && !p->options->fatal_continue)
             longjmp(*p->fatal_jump, 1);
         return;
@@ -334,7 +335,8 @@ VPRIV void pp_embed_run(pp *p, pp_context *c, uint32_t b, uint32_t e,
             vfile_unmap(&raw_);
             return;
         }
-        o = w = (ptok *)(varena_alloc(&p->temporary_region, nt * sizeof(ptok)));
+        o = w = static_cast<ptok *>(
+            varena_alloc(&p->temporary_region, nt * sizeof(ptok)));
         if (on) {
             if (m.prefix_count) /* no prefix: m.pre is NULL, and memcpy's arguments are nonnull */
                 memcpy(w, m.prefix, m.prefix_count * sizeof(ptok)),
@@ -367,7 +369,7 @@ VPRIV void pp_embed_run(pp *p, pp_context *c, uint32_t b, uint32_t e,
             : m.suffix_count
                 ? 2
                 : 0; /* markers left: 2 bytes then suffix, 1 if_empty/suffix */
-        pp_context_tokens_push(p, o, (uint32_t)(w - o), 0, 0, 0);
+        pp_context_tokens_push(p, o, static_cast<uint32_t>(w - o), 0, 0, 0);
     }
 }
 

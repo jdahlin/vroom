@@ -9,9 +9,10 @@ VPRIV bool x64_vir_value_immediate(const vir_function *f, uint32_t v,
     const vir_insn *i = &f->insns[v];
     if (i->op != VIR_OP_ICONST)
         return false;
-    int64_t k = i->type == VIR_TYPE_I32 ? (int64_t)(int32_t)i->b
-                                        : x64_vir_constant_bits(i);
-    if (k != (int32_t)k)
+    int64_t k = i->type == VIR_TYPE_I32
+                    ? static_cast<int64_t>(static_cast<int32_t>(i->b))
+                    : x64_vir_constant_bits(i);
+    if (k != static_cast<int32_t>(k))
         return false;
     *value = k;
     return true;
@@ -23,7 +24,7 @@ VPRIV bool x64_vir_memory_block_is_small(const vir_function *f,
     const vir_insn *count = &f->insns[i->c];
     if (count->op != VIR_OP_ICONST || (i->flags & VIR_INSN_FLAG_VOL))
         return false;
-    uint64_t n = (uint64_t)x64_vir_constant_bits(count);
+    uint64_t n = static_cast<uint64_t>(x64_vir_constant_bits(count));
     if (i->op == VIR_OP_MEMCPY)
         return n <= 128;
     const vir_insn *byte = &f->insns[i->b];
@@ -435,7 +436,8 @@ VPRIV void x64_vir_memory_block_lower(x64_vir_context *L, const vir_insn *i,
                                       int dst, int src)
 {
     codegen_context *e = L->context;
-    uint64_t n = (uint64_t)x64_vir_constant_bits(&L->function->insns[i->c]);
+    uint64_t n =
+        static_cast<uint64_t>(x64_vir_constant_bits(&L->function->insns[i->c]));
     bool copy = i->op == VIR_OP_MEMCPY;
     if (!copy) {
         if (n >= 16)
@@ -456,9 +458,10 @@ VPRIV void x64_vir_memory_block_lower(x64_vir_context *L, const vir_insn *i,
         int scratch = width == 16 ? XMM0 + 14 : L->general_temporary;
 
         if (copy)
-            x64_record_emit_memory(e, X64_OP_LD, (int)width, scratch, &from,
-                                   false);
-        x64_record_emit_memory(e, X64_OP_ST, (int)width, scratch, &to, false);
+            x64_record_emit_memory(e, X64_OP_LD, static_cast<int>(width),
+                                   scratch, &from, false);
+        x64_record_emit_memory(e, X64_OP_ST, static_cast<int>(width), scratch,
+                               &to, false);
         from.offset += width;
         to.offset += width;
         off += width;

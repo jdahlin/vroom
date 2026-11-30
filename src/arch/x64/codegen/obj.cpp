@@ -96,15 +96,15 @@ VPRIV bool x64_record_object_prepare(codegen_context *e, const record *i,
             if (off < INT32_MIN || off > INT32_MAX)
                 return false;
             out->registers[1] = RSP;
-            out->offset = (int32_t)off;
+            out->offset = static_cast<int32_t>(off);
         } else if (i->registers[1] == RBP && i->offset < 0 &&
                    e->walk_state->frame_alignment > 16)
             out->registers[1] = R12;
         else if (i->registers[1] == RBP && i->offset < 0)
-            out->offset =
-                (int32_t)(i->offset -
-                          e->x64_context
-                              ->wsave); /* (the Windows frame's save area, print.c) */
+            out->offset = static_cast<int32_t>(
+                i->offset -
+                e->x64_context
+                    ->wsave); /* (the Windows frame's save area, print.c) */
     }
     return true;
 }
@@ -115,12 +115,12 @@ static void x64_encode_register(XOp *operand, int r, int size)
     operand->kind = XK_REG;
     if (X64_REGISTER_IS_XMM(r)) {
         operand->cls = XR_XMM;
-        operand->reg = (uint8_t)(r - XMM0);
+        operand->reg = static_cast<uint8_t>(r - XMM0);
         operand->size = 16;
     } else {
         operand->cls = XR_GPR;
-        operand->reg = (uint8_t)r;
-        operand->size = (uint8_t)size;
+        operand->reg = static_cast<uint8_t>(r);
+        operand->size = static_cast<uint8_t>(size);
         operand->needrex = size == 1 && r >= 4;
     }
 }
@@ -155,7 +155,7 @@ static void x64_encode_memory(XOp *operand, codegen_commit_context *R,
 {
     memset(operand, 0, sizeof *operand);
     operand->kind = XK_MEM;
-    operand->base = (int8_t)i->registers[1];
+    operand->base = static_cast<int8_t>(i->registers[1]);
     operand->index = -1;
     operand->scale = 1;
     operand->hasv = 1;
@@ -168,8 +168,8 @@ static void x64_encode_memory(XOp *operand, codegen_commit_context *R,
         operand->v.c = i->offset;
     }
     if (i->opcode == X64_OP_LDX || i->opcode == X64_OP_STX) {
-        operand->index = (int8_t)i->registers[3];
-        operand->scale = (uint8_t)(1u << i->shift);
+        operand->index = static_cast<int8_t>(i->registers[3]);
+        operand->scale = static_cast<uint8_t>(1u << i->shift);
     }
 }
 
@@ -188,8 +188,8 @@ static int x64_encode_instruction(codegen_commit_context *R, const char *name,
 VPRIV int x64_function_commit(codegen_commit_context *R, const char *p,
                               size_t n)
 {
-    uint32_t fid = *(const uint32_t *)p;
-    const record *in = (const record *)(p + 8);
+    uint32_t fid = *reinterpret_cast<const uint32_t *>(p);
+    const record *in = reinterpret_cast<const record *>(p + 8);
     const record *end = in + (n - 8) / sizeof *in;
     static const enum X64Op integer_op[] = {
         [X64_OP_ADD] = X64O_ADD, [X64_OP_ADDI] = X64O_ADD,
@@ -454,7 +454,8 @@ VPRIV int x64_function_commit(codegen_commit_context *R, const char *p,
         if (count >= 2 && dst >= 0)
             x64_encode_register(&o[1], dst, dst_size);
         if (op >= 0) {
-            if (as_x64_op(R->assembler, (enum X64Op)op, sz ? sz : o[1].size, o))
+            if (as_x64_op(R->assembler, static_cast<enum X64Op>(op),
+                          sz ? sz : o[1].size, o))
                 return -1;
         } else if (x64_encode_instruction(R, mn, sz, o, count))
             return -1;

@@ -23,7 +23,7 @@
 static void *vresponse_alloc(struct vresponse_memory **keep, size_t n)
 {
     struct vresponse_memory *m =
-        (struct vresponse_memory *)malloc(sizeof *m + n);
+        static_cast<struct vresponse_memory *>(malloc(sizeof *m + n));
     if (!m)
         vout_of_memory();
     m->next = *keep;
@@ -42,8 +42,9 @@ bool vresponse_files_expand(int *pargc, char ***pargv, int dirfd,
     /* n == i throughout: out[n] is written only after argv[i] is read, and
 	 * after the first expansion out and argv are the same vector */
     int argc = *pargc, n = 0, nexp = 0;
-    char **argv = *pargv, **out = (char **)(vresponse_alloc(
-                              keep, ((size_t)(argc + 1)) * sizeof *out));
+    char **argv = *pargv,
+         **out = static_cast<char **>(vresponse_alloc(
+             keep, (static_cast<size_t>(argc + 1)) * sizeof *out));
     for (int i = 0; i < argc; i++) {
         const char *a = argv[i];
         char *text = nullptr;
@@ -52,14 +53,14 @@ bool vresponse_files_expand(int *pargc, char ***pargv, int dirfd,
             int fd = openat(dirfd, a + 1, O_RDONLY | O_CLOEXEC);
             struct stat st;
             if (fd >= 0 && !fstat(fd, &st) && st.st_size >= 0) {
-                len = (size_t)st.st_size;
-                text = (char *)vresponse_alloc(keep, len + 1);
+                len = static_cast<size_t>(st.st_size);
+                text = static_cast<char *>(vresponse_alloc(keep, len + 1));
                 size_t got = 0;
                 while (got < len) {
                     ssize_t r = read(fd, text + got, len - got);
                     if (r <= 0)
                         break;
-                    got += (size_t)r;
+                    got += static_cast<size_t>(r);
                 }
                 len = got;
                 text[len] = 0;
@@ -74,15 +75,15 @@ bool vresponse_files_expand(int *pargc, char ***pargv, int dirfd,
         /* split in place: a word never grows when its quotes are removed */
         char *p = text, *end = text + len;
         int nw = 0;
-        char **words =
-            (char **)(vresponse_alloc(keep, (len / 2 + 2) * sizeof *words));
+        char **words = static_cast<char **>(
+            vresponse_alloc(keep, (len / 2 + 2) * sizeof *words));
         while (p < end) {
-            while (p < end && isspace((unsigned char)*p))
+            while (p < end && isspace(static_cast<unsigned char>(*p)))
                 p++;
             if (p >= end)
                 break;
             char *w = p, *d = p, q = 0;
-            while (p < end && (q || !isspace((unsigned char)*p))) {
+            while (p < end && (q || !isspace(static_cast<unsigned char>(*p)))) {
                 char c = *p++;
                 if (c == '\\' && p < end)
                     *d++ = *p++;
@@ -100,11 +101,12 @@ bool vresponse_files_expand(int *pargc, char ***pargv, int dirfd,
         }
         /* the words replace @FILE; an @ among them is expanded on the next pass */
         int rest = argc - i - 1;
-        char **nargv = (char **)(vresponse_alloc(
-            keep, ((size_t)(n + nw + rest + 1)) * sizeof *nargv));
-        memcpy(nargv, out, (size_t)n * sizeof *nargv);
-        memcpy(nargv + n, words, (size_t)nw * sizeof *nargv);
-        memcpy(nargv + n + nw, argv + i + 1, (size_t)rest * sizeof *nargv);
+        char **nargv = static_cast<char **>(vresponse_alloc(
+            keep, (static_cast<size_t>(n + nw + rest + 1)) * sizeof *nargv));
+        memcpy(nargv, out, static_cast<size_t>(n) * sizeof *nargv);
+        memcpy(nargv + n, words, static_cast<size_t>(nw) * sizeof *nargv);
+        memcpy(nargv + n + nw, argv + i + 1,
+               static_cast<size_t>(rest) * sizeof *nargv);
         nargv[n + nw + rest] = nullptr;
         argv = out = nargv, argc = n + nw + rest;
         i = n - 1; /* rescan from the first word */

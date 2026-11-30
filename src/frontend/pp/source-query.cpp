@@ -91,7 +91,7 @@ int pp_token_spelling_find(const pp *p, const ptok *t, const lex_file **file,
     if (!f)
         return PP_SPELLING_NONE;
     *file = f;
-    *offset = (uint32_t)(t->s - f->src);
+    *offset = static_cast<uint32_t>(t->s - f->src);
     return pp_location_is_valid(p, t->loc, &e) && e->lex_file == f &&
                    t->loc - e->location_base == *offset
                ? PP_SPELLING_FILE
@@ -120,19 +120,21 @@ uint32_t pp_include_point_find(const pp *p, uint32_t loc)
             while (j < end && (s[j] == ' ' || s[j] == '\t'))
                 j++;
             if (end - j > 7 && !memcmp(s + j, "include", 7)) {
-                const char *nl = (const char *)memchr(s + j, '\n', end - j);
+                const char *nl =
+                    static_cast<const char *>(memchr(s + j, '\n', end - j));
 
                 if (!nl)
                     break;
-                at = (uint32_t)(nl - s) + 1;
+                at = static_cast<uint32_t>(nl - s) + 1;
             }
         }
         {
-            const char *nl = (const char *)memchr(s + i, '\n', end - i);
+            const char *nl =
+                static_cast<const char *>(memchr(s + i, '\n', end - i));
 
             if (!nl)
                 break;
-            i = (uint32_t)(nl - s) + 1;
+            i = static_cast<uint32_t>(nl - s) + 1;
         }
     }
     return e->location_base + at;
@@ -189,7 +191,7 @@ int pp_location_char(const pp *p, uint32_t loc)
     if (!pp_location_is_valid(p, loc, &e) ||
         loc - e->location_base >= e->lex_file->size)
         return -1;
-    return (unsigned char)e->lex_file->src[loc - e->location_base];
+    return static_cast<unsigned char>(e->lex_file->src[loc - e->location_base]);
 }
 
 const char *pp_source_rest(const pp *p, uint32_t b, size_t *len)
@@ -216,7 +218,7 @@ uint32_t pp_token_end_find(const pp *p, uint32_t loc)
         return loc + 1;
     {
         const char *q = s + off;
-        unsigned char ch = (unsigned char)*q;
+        unsigned char ch = static_cast<unsigned char>(*q);
 
         if (ch == '_' || ch == '$' || ch >= 0x80 || (ch | 0x20) - 'a' < 26u ||
             ch - '0' < 10u) {
@@ -224,7 +226,7 @@ uint32_t pp_token_end_find(const pp *p, uint32_t loc)
             bool num = ch - '0' < 10u;
 
             for (q++; q < end; q++) {
-                unsigned char d = (unsigned char)*q;
+                unsigned char d = static_cast<unsigned char>(*q);
 
                 if (d == '_' || d == '$' || d >= 0x80 ||
                     (d | 0x20) - 'a' < 26u || d - '0' < 10u ||
@@ -234,13 +236,13 @@ uint32_t pp_token_end_find(const pp *p, uint32_t loc)
                     continue;
                 break;
             }
-            return loc + (uint32_t)(q - (s + off));
+            return loc + static_cast<uint32_t>(q - (s + off));
         }
         if (ch == '"' || ch == '\'') {
-            for (q++; q < end && *q != (char)ch && *q != '\n'; q++)
+            for (q++; q < end && *q != static_cast<char>(ch) && *q != '\n'; q++)
                 if (*q == '\\')
                     q++;
-            return loc + (uint32_t)(q + 1 - (s + off));
+            return loc + static_cast<uint32_t>(q + 1 - (s + off));
         }
         {
             static const char *const ops[] = {
@@ -251,8 +253,8 @@ uint32_t pp_token_end_find(const pp *p, uint32_t loc)
             for (size_t i = 0; i < sizeof(ops) / sizeof(ops[0]); i++) {
                 size_t l = strlen(ops[i]);
 
-                if ((size_t)(end - q) >= l && !memcmp(q, ops[i], l))
-                    return loc + (uint32_t)l;
+                if (static_cast<size_t>(end - q) >= l && !memcmp(q, ops[i], l))
+                    return loc + static_cast<uint32_t>(l);
             }
         }
     }

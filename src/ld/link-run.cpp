@@ -43,7 +43,7 @@ VPRIV int ld_link_run(struct ld_context *ctx, int argc, char **argv)
         uint8_t *b = ld_file_map(ctx, ctx->options.script, &n);
         if (!b)
             return 1;
-        ld_script_parse(ctx, (const char *)b, n);
+        ld_script_parse(ctx, reinterpret_cast<const char *>(b), n);
         if (atomic_load(&ctx->diagnostics.error_count))
             return 1;
     }
@@ -118,8 +118,8 @@ VPRIV int ld_link_run(struct ld_context *ctx, int argc, char **argv)
     if (ctx->output.got_section != LD_NONE)
         for (auto object : ctx->inputs.objects)
             if (object->file_bytes && object->first_global_index)
-                object->local_needs_got =
-                    (_Atomic(uint8_t) *)calloc(object->first_global_index, 1);
+                object->local_needs_got = static_cast<_Atomic(uint8_t) *>(
+                    calloc(object->first_global_index, 1));
     ld_parallel_for(
         ctx->inputs.sections.n,
         ctx->inputs.x86 ? x64_ld_relocation_scan : a64_ld_relocation_scan, ctx);
@@ -151,8 +151,9 @@ VPRIV int ld_link_run(struct ld_context *ctx, int argc, char **argv)
              k++)
             if (o->local_needs_got[k]) {
                 if (!o->local_got_index)
-                    o->local_got_index = (uint32_t *)(ld_region_alloc(
-                        o->first_global_index * sizeof(uint32_t)));
+                    o->local_got_index =
+                        static_cast<uint32_t *>(ld_region_alloc(
+                            o->first_global_index * sizeof(uint32_t)));
                 o->local_got_index[k] =
                     ctx->output.got_symbols.n + ctx->output.got_locals.n;
                 VVEC_PUSH(ctx->output.got_locals,
@@ -165,7 +166,8 @@ VPRIV int ld_link_run(struct ld_context *ctx, int argc, char **argv)
     }
     if (ctx->output.got_section != LD_NONE)
         ctx->inputs.sections.v[ctx->output.got_section].size =
-            (uint64_t)(ctx->output.got_symbols.n + ctx->output.got_locals.n) *
+            static_cast<uint64_t>(ctx->output.got_symbols.n +
+                                  ctx->output.got_locals.n) *
             8;
     if (ctx->dyn.gotplt_isec != LD_NONE && !ctx->dyn.dynexe)
         ctx->inputs.sections.v[ctx->dyn.gotplt_isec].size = 24;
@@ -202,9 +204,9 @@ VPRIV int ld_link_run(struct ld_context *ctx, int argc, char **argv)
 
     /* room for thunk sections without moving isecs */
     if (ctx->inputs.sections.cap < ctx->inputs.sections.n + 4096) {
-        ld_input_section *nv = (ld_input_section *)(ld_region_alloc(
-            (size_t)(ctx->inputs.sections.n + 4096) *
-            sizeof(ld_input_section)));
+        ld_input_section *nv = static_cast<ld_input_section *>(
+            ld_region_alloc(static_cast<size_t>(ctx->inputs.sections.n + 4096) *
+                            sizeof(ld_input_section)));
         memcpy(nv, ctx->inputs.sections.v,
                ctx->inputs.sections.n * sizeof(ld_input_section));
         ctx->inputs.sections.v = nv;
@@ -308,7 +310,8 @@ VPRIV int ld_link_run(struct ld_context *ctx, int argc, char **argv)
     ld_file_offsets_assign(ctx);
     ld_phase_time_report(ctx, "phdrs, symtab sizes, offsets");
 
-    ctx->output.image = (uint8_t *)ld_region_large_alloc(ctx->layout.file_size);
+    ctx->output.image =
+        static_cast<uint8_t *>(ld_region_large_alloc(ctx->layout.file_size));
     /* RELATIVE relocations: per section, in address order */
     if (ctx->output.rela_dyn_section != LD_NONE && ctx->output.relative_count) {
         VVEC(uint32_t) dl = {nullptr};
@@ -323,14 +326,13 @@ VPRIV int ld_link_run(struct ld_context *ctx, int argc, char **argv)
         }
         /* built in place in the output image */
         ctx->relocations.rela_dyn_buffer =
-            (elf_rela *)(void *)(ctx->output.image +
-                                 ctx->script.sections
-                                     .v[ld_input_section_output_section(
-                                         ctx, ctx->output.rela_dyn_section)]
-                                     .offset +
-                                 ctx->inputs.sections
-                                     .v[ctx->output.rela_dyn_section]
-                                     .offset);
+            static_cast<elf_rela *>(static_cast<void *>(
+                ctx->output.image +
+                ctx->script.sections
+                    .v[ld_input_section_output_section(
+                        ctx, ctx->output.rela_dyn_section)]
+                    .offset +
+                ctx->inputs.sections.v[ctx->output.rela_dyn_section].offset));
     }
     ctx->output.write_jobs.n = 0;
     for (const auto &command : ctx->script.commands) {
@@ -370,7 +372,7 @@ VPRIV int ld_link_run(struct ld_context *ctx, int argc, char **argv)
                 "MB out, %d threads)\n",
                 "total", (ld_clock_now() - t0) * 1e3, ctx->inputs.objects.n,
                 ctx->inputs.sections.n, ctx->symbols.order.n,
-                (unsigned long long)(ctx->layout.file_size >> 20),
+                static_cast<unsigned long long>(ctx->layout.file_size >> 20),
                 ld_thread_count);
     ld_region_unmap(ctx->output.image, ctx->layout.file_size);
     for (auto object : ctx->inputs.objects)

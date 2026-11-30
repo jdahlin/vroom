@@ -30,7 +30,7 @@ VPRIV ld_eh_frame_record *ld_eh_frame_records_split(struct ld_context *ctx,
             ld_error_report(
                 ctx,
                 "%s:(.eh_frame+0x%llx): 64-bit DWARF records are not supported",
-                path, (unsigned long long)off);
+                path, static_cast<unsigned long long>(off));
             free(v);
             return nullptr;
         }
@@ -38,23 +38,24 @@ VPRIV ld_eh_frame_record *ld_eh_frame_records_split(struct ld_context *ctx,
             break;
         if (len < 4 || off + 4 + len > is->size) {
             ld_error_report(ctx, "%s:(.eh_frame+0x%llx): CIE/FDE too small",
-                            path, (unsigned long long)off);
+                            path, static_cast<unsigned long long>(off));
             free(v);
             return nullptr;
         }
         uint32_t id = ld_u32_load(is->data + off + 4);
-        ld_eh_frame_record e = {
-            .offset = (uint32_t)off, .size = len + 4, .is_cie = id == 0};
+        ld_eh_frame_record e = {.offset = static_cast<uint32_t>(off),
+                                .size = len + 4,
+                                .is_cie = id == 0};
 
         if (!e.is_cie) {
             if (id > off + 4) {
                 ld_error_report(ctx,
                                 "%s:(.eh_frame+0x%llx): invalid CIE reference",
-                                path, (unsigned long long)off);
+                                path, static_cast<unsigned long long>(off));
                 free(v);
                 return nullptr;
             }
-            e.cie_offset = (uint32_t)(off + 4 - id);
+            e.cie_offset = static_cast<uint32_t>(off + 4 - id);
         }
         while (r < is->rela_count && is->rela[r].r_offset < off)
             r++;
@@ -64,7 +65,7 @@ VPRIV ld_eh_frame_record *ld_eh_frame_records_split(struct ld_context *ctx,
         e.end_relocation = r;
         if (n == cap) {
             cap = cap ? 2 * cap : 16;
-            v = (ld_eh_frame_record *)realloc(v, cap * sizeof *v);
+            v = static_cast<ld_eh_frame_record *>(realloc(v, cap * sizeof *v));
         }
         v[n++] = e;
         off += e.size;
@@ -125,7 +126,8 @@ static bool ld_eh_frame_cie_is_same(struct ld_context *ctx, uint32_t sa,
                        *q = &y->rela[b->first_relocation + k];
         uint32_t py = p->r_info >> 32, qy = q->r_info >> 32;
 
-        if ((uint32_t)p->r_info != (uint32_t)q->r_info ||
+        if (static_cast<uint32_t>(p->r_info) !=
+                static_cast<uint32_t>(q->r_info) ||
             p->r_addend != q->r_addend ||
             p->r_offset - a->offset != q->r_offset - b->offset)
             return false;
@@ -151,11 +153,11 @@ static uint32_t ld_eh_frame_record_section_make(struct ld_context *ctx,
     uint32_t p = ld_input_section_create(ctx, src.name, LD_SECTION_KIND_NORMAL,
                                          src.type, src.flags, 1);
     ld_input_section *is = &ctx->inputs.sections.v[p];
-    elf_rela *rl = (elf_rela *)(e->end_relocation > e->first_relocation
-                                    ? ld_region_alloc((e->end_relocation -
-                                                       e->first_relocation) *
-                                                      sizeof(elf_rela))
-                                    : nullptr);
+    elf_rela *rl = static_cast<elf_rela *>(
+        e->end_relocation > e->first_relocation
+            ? ld_region_alloc((e->end_relocation - e->first_relocation) *
+                              sizeof(elf_rela))
+            : nullptr);
 
     for (uint32_t k = e->first_relocation; k < e->end_relocation; k++) {
         rl[k - e->first_relocation] = src.rela[k];
@@ -247,7 +249,8 @@ VPRIV void ld_eh_frame_merge(struct ld_context *ctx)
                 if (c == ncie) {
                     if (ncie == capc) {
                         capc = capc ? 2 * capc : 8;
-                        cies = (struct Cie *)realloc(cies, capc * sizeof *cies);
+                        cies = static_cast<struct Cie *>(
+                            realloc(cies, capc * sizeof *cies));
                     }
                     cies[ncie++] =
                         VCC_LITERAL(struct Cie, .sec = si, .rec = *ce);

@@ -27,7 +27,7 @@ static int x64_short_branch(as_context *a, const char *mn, as_value target)
         if (strcmp(mn, branch.name))
             continue;
         uint32_t fragment = a->fragment_current;
-        size_t length = 2 + (size_t)branch.address32;
+        size_t length = 2 + static_cast<size_t>(branch.address32);
 
         elf_code(a->object, fragment);
         uint64_t offset = elf_frag(a->object, fragment)->size;
@@ -85,8 +85,8 @@ VPRIV int x64_i_jump(as_context *a, char *mn, XOp *o, int nops)
 static int x64_condition_encode(as_context *a, int cc, int size, XOp *o,
                                 enum X64ConditionOp op)
 {
-    uint8_t opcode[2] = {0x0f,
-                         (uint8_t)((op == X64O_SETCC ? 0x90 : 0x40) + cc)};
+    uint8_t opcode[2] = {
+        0x0f, static_cast<uint8_t>((op == X64O_SETCC ? 0x90 : 0x40) + cc)};
     if (op == X64O_SETCC)
         return x64_emit_form(
             a, F(.op = opcode, .nop = 2, .rm = &o[0], .rex8 = rex8(&o[0])));
@@ -142,7 +142,7 @@ VPRIV int x64_i_bits(as_context *a, char *mn, XOp *o, int nops)
             if (d->kind == XK_EXPR)
                 d->kind = XK_MEM;
             if (o[0].kind == XK_REG && o[0].reg == 1 && o[0].size == 1) {
-                uint8_t ops[2] = {0x0f, (uint8_t)(r ? 0xad : 0xa5)};
+                uint8_t ops[2] = {0x0f, static_cast<uint8_t>(r ? 0xad : 0xa5)};
 
                 return x64_emit_form(a,
                                      F(.w = z == 8, .opsz16 = z == 2, .op = ops,
@@ -150,7 +150,7 @@ VPRIV int x64_i_bits(as_context *a, char *mn, XOp *o, int nops)
             }
             {
                 int64_t c = 0;
-                uint8_t ops[2] = {0x0f, (uint8_t)(r ? 0xac : 0xa4)};
+                uint8_t ops[2] = {0x0f, static_cast<uint8_t>(r ? 0xac : 0xa4)};
                 XForm f = F(.w = z == 8, .opsz16 = z == 2, .op = ops, .nop = 2,
                             .reg = o[1].reg, .rm = d, .isz = 1);
 
@@ -181,7 +181,8 @@ VPRIV int x64_i_bits(as_context *a, char *mn, XOp *o, int nops)
                         return x64_emit(a, &f);
                     }
                     {
-                        uint8_t ops[2] = {0x0f, (uint8_t)(0xa3 + 8 * k)};
+                        uint8_t ops[2] = {0x0f,
+                                          static_cast<uint8_t>(0xa3 + 8 * k)};
 
                         return x64_emit_form(
                             a, F(.w = z == 8, .opsz16 = z == 2, .op = ops,
@@ -274,7 +275,8 @@ static int x64_mov_extend(as_context *a, int from, int to, bool sx, XOp *o)
         return x64_emit_form(a, F(.w = 1, .op = OPB("\x63"), .nop = 1,
                                   .reg = o[1].reg, .rm = &o[0]));
     {
-        uint8_t ops[2] = {0x0f, (uint8_t)((sx ? 0xbe : 0xb6) + (from == 2))};
+        uint8_t ops[2] = {
+            0x0f, static_cast<uint8_t>((sx ? 0xbe : 0xb6) + (from == 2))};
 
         return x64_emit_form(a, F(.w = to == 8, .opsz16 = to == 2, .op = ops,
                                   .nop = 2, .reg = o[1].reg, .rm = &o[0],
@@ -611,8 +613,9 @@ VPRIV int x64_i_int(as_context *a, char *mn, XOp *o, int nops)
             }
             if ((!strcmp(m, "cmpxchg") || !strcmp(m, "xadd")) && nops == 2) {
                 int z = x64_size(a, sz, &o[0], &o[1]);
-                uint8_t ops[2] = {
-                    0x0f, (uint8_t)((m[1] == 'm' ? 0xb0 : 0xc0) + (z != 1))};
+                uint8_t ops[2] = {0x0f,
+                                  static_cast<uint8_t>(
+                                      (m[1] == 'm' ? 0xb0 : 0xc0) + (z != 1))};
 
                 if (o[1].kind == XK_EXPR)
                     o[1].kind = XK_MEM;
@@ -659,8 +662,8 @@ static bool x64_numeric_modrm(as_context *a, enum X64Op op, int size,
     const XOp *rm = &o[load ? 0 : 1];
     const XOp *reg = &o[load ? 1 : 0];
     bool memory = rm->kind == XK_MEM;
-    if (memory && ((unsigned)rm->base >= 16 || rm->v.add || rm->v.sub ||
-                   rm->mod || rm->addr32 || rm->seg))
+    if (memory && (static_cast<unsigned>(rm->base) >= 16 || rm->v.add ||
+                   rm->v.sub || rm->mod || rm->addr32 || rm->seg))
         return false;
 
     uint8_t opcode;
@@ -681,10 +684,10 @@ static bool x64_numeric_modrm(as_context *a, enum X64Op op, int size,
     }
 
     int width = extend ? reg->size : size;
-    unsigned base = memory ? (unsigned)rm->base : rm->reg;
-    unsigned rex =
-        (unsigned)(0x40 | ((width == 8) << 3) | ((reg->reg & 8) >> 1)) |
-        (base >> 3);
+    unsigned base = memory ? static_cast<unsigned>(rm->base) : rm->reg;
+    unsigned rex = static_cast<unsigned>(0x40 | ((width == 8) << 3) |
+                                         ((reg->reg & 8) >> 1)) |
+                   (base >> 3);
     bool byte_rex = reg->needrex || (!memory && rm->needrex);
     unsigned mod = 3, disp_size = 0;
     bool sib = false;
@@ -706,25 +709,26 @@ static bool x64_numeric_modrm(as_context *a, enum X64Op op, int size,
     if (width == 2)
         *p++ = 0x66;
     if (emit_rex)
-        *p++ = (uint8_t)rex;
+        *p++ = static_cast<uint8_t>(rex);
     if (escape)
         *p++ = 0x0f;
     *p++ = opcode;
-    *p++ = (uint8_t)((mod << 6) | ((unsigned)((reg->reg & 7) << 3)) |
-                     (sib ? 4 : base & 7));
+    *p++ = static_cast<uint8_t>((mod << 6) |
+                                (static_cast<unsigned>((reg->reg & 7) << 3)) |
+                                (sib ? 4 : base & 7));
     if (sib) {
         unsigned shift = rm->scale == 8   ? 3
                          : rm->scale == 4 ? 2
                                           : rm->scale == 2;
-        *p++ =
-            (uint8_t)((shift << 6) |
-                      ((unsigned)((rm->index < 0 ? 4 : rm->index & 7) << 3)) |
-                      (base & 7));
+        *p++ = static_cast<uint8_t>(
+            (shift << 6) |
+            (static_cast<unsigned>((rm->index < 0 ? 4 : rm->index & 7) << 3)) |
+            (base & 7));
     }
     if (disp_size == 1)
-        *p = (uint8_t)rm->v.c;
+        *p = static_cast<uint8_t>(rm->v.c);
     if (disp_size == 4)
-        vbytes_store_u32(p, (uint32_t)rm->v.c);
+        vbytes_store_u32(p, static_cast<uint32_t>(rm->v.c));
     return true;
 }
 
@@ -758,9 +762,10 @@ int as_x64_mov_immediate(as_context *a, int reg, int size, int64_t value)
         as_dwarf_row_emit(a);
     a->x64_operand_size = 0;
     bool sign_extend = size != 4 && fits32(value);
-    bool imm64 = size != 4 && !sign_extend && (uint64_t)value > UINT32_MAX;
-    uint8_t rex =
-        (uint8_t)(0x40 | ((sign_extend || imm64) ? 8 : 0) | (reg >> 3));
+    bool imm64 =
+        size != 4 && !sign_extend && static_cast<uint64_t>(value) > UINT32_MAX;
+    uint8_t rex = static_cast<uint8_t>(0x40 | ((sign_extend || imm64) ? 8 : 0) |
+                                       (reg >> 3));
     uint32_t frag = a->fragment_current;
     elf_code(a->object, frag);
     size_t length = (rex != 0x40) + 1 + sign_extend + (imm64 ? 8 : 4);
@@ -774,9 +779,9 @@ int as_x64_mov_immediate(as_context *a, int reg, int size, int64_t value)
         *p++ = 0xb8 | (reg & 7);
     }
     if (imm64)
-        vbytes_store_u64(p, (uint64_t)value);
+        vbytes_store_u64(p, static_cast<uint64_t>(value));
     else
-        vbytes_store_u32(p, (uint32_t)value);
+        vbytes_store_u32(p, static_cast<uint32_t>(value));
     return 0;
 }
 

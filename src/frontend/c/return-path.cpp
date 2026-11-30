@@ -396,7 +396,7 @@ static void cc_return_path_step_add(cc *c, cc_return_path *P, uint32_t b,
 {
     cc_return_path_step *s;
 
-    if (P->n == (int)(sizeof P->st / sizeof P->st[0])) {
+    if (P->n == static_cast<int>(sizeof P->st / sizeof P->st[0])) {
         P->fail = true;
         return;
     }
@@ -442,7 +442,7 @@ static bool cc_return_path_sequence(cc *c, const node *x, uint32_t i,
 {
     uint32_t j = i;
     uint8_t small[64],
-        *end = (uint8_t *)(i <= sizeof small ? small : malloc(i));
+        *end = static_cast<uint8_t *>(i <= sizeof small ? small : malloc(i));
     bool r = reach;
 
     if (!end) {
@@ -626,12 +626,12 @@ static bool cc_return_path_walk(cc *c, uint32_t n, bool reach, bool brk,
 
 static int cc_return_path_step_compare(const void *a, const void *b)
 {
-    uint32_t x = ((const cc_return_path_step *)a)->tb
-                     ? ((const cc_return_path_step *)a)->tb
-                     : ((const cc_return_path_step *)a)->b;
-    uint32_t y = ((const cc_return_path_step *)b)->tb
-                     ? ((const cc_return_path_step *)b)->tb
-                     : ((const cc_return_path_step *)b)->b;
+    uint32_t x = (static_cast<const cc_return_path_step *>(a))->tb
+                     ? (static_cast<const cc_return_path_step *>(a))->tb
+                     : (static_cast<const cc_return_path_step *>(a))->b;
+    uint32_t y = (static_cast<const cc_return_path_step *>(b))->tb
+                     ? (static_cast<const cc_return_path_step *>(b))->tb
+                     : (static_cast<const cc_return_path_step *>(b))->b;
 
     return x < y ? -1 : x > y;
 }
@@ -648,7 +648,8 @@ static void cc_return_path_report(cc *c, uint32_t body,
     f->sw = false;
     if (!cc_return_path_walk(c, body, true, false, &P) || P.fail || !P.n)
         return;
-    qsort(P.st, (size_t)P.n, sizeof P.st[0], cc_return_path_step_compare);
+    qsort(P.st, static_cast<size_t>(P.n), sizeof P.st[0],
+          cc_return_path_step_compare);
     for (i = 0; i < P.n; i++) {
         const cc_return_path_step *s = &P.st[i];
 
@@ -657,8 +658,8 @@ static void cc_return_path_report(cc *c, uint32_t body,
             const char *t = pp_source_text(c->p, s->tb, s->te, &len);
 
             if (t && len <= 48 && !memchr(t, '\n', len))
-                snprintf(buf, sizeof buf, "(%d) '%.*s' %s", i + 1, (int)len, t,
-                         s->what);
+                snprintf(buf, sizeof buf, "(%d) '%.*s' %s", i + 1,
+                         static_cast<int>(len), t, s->what);
             else
                 snprintf(buf, sizeof buf, "(%d) the condition %s", i + 1,
                          s->what);
@@ -694,7 +695,8 @@ cc_return_type_check(cc *c, uint32_t s, uint32_t body, uint32_t rbrace,
     if (!d)
         return;
     f.lab0 = lab0, f.nlab = c->nlabel - lab0;
-    f.lab = (uint8_t *)(f.nlab <= sizeof small ? small : calloc(f.nlab, 1));
+    f.lab = static_cast<uint8_t *>(f.nlab <= sizeof small ? small
+                                                          : calloc(f.nlab, 1));
     memset(f.lab, 0, f.nlab <= sizeof small ? f.nlab : 0);
     if (k == 1) {
         do { /* again while a goto reaches a new label (each pass reaches more) */

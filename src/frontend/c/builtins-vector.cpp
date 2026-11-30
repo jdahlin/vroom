@@ -76,7 +76,8 @@ CC_PRIVATE uint32_t cc_builtin_vector_build(cc *c, bool shuffle, uint32_t loc)
             uint32_t ix = cc_assignment_parse(c);
             i128 v = 0;
 
-            if (!cc_constant_integer(c, ix, &v) || v < -1 || v >= (i128)(2 * n))
+            if (!cc_constant_integer(c, ix, &v) || v < -1 ||
+                v >= static_cast<i128>(2 * n))
                 cc_report_error(c, AST_NODE(ix)->loc,
                                 "index for __builtin_shufflevector must be a "
                                 "constant integer in range");
@@ -100,10 +101,11 @@ CC_PRIVATE uint32_t cc_builtin_vector_build(cc *c, bool shuffle, uint32_t loc)
             while (size < (k + 7) / 8)
                 size *= 2;
             ctype t = *AST_TYPE(c, cc_type_vector(c, et, size));
-            t.ext = (uint16_t)k, t.n = (uint32_t)k;
+            t.ext = static_cast<uint16_t>(k), t.n = static_cast<uint32_t>(k);
             rt = AST_QUALIFIED_TYPE(cc_type_intern(c, &t), 0);
         } else
-            rt = cc_type_vector(c, et, (uint32_t)(k * cc_type_size(c, et)));
+            rt = cc_type_vector(c, et,
+                                static_cast<uint32_t>(k * cc_type_size(c, et)));
     }
     return cc_builtin_node_new(c, CC_BUILTIN_SHUFFLEVECTOR, rt, loc, &args);
 }
@@ -302,14 +304,17 @@ CC_PRIVATE uint32_t cc_vector_abs(cc *c, uint32_t arg, uint32_t loc)
         uint32_t folded;
         if (cv.kind == CC_VALUE_FLOAT)
             folded =
-                cv.ld
-                    ? cc_node_float128_new(c, cv.q & ~((u128)1 << 127), et, loc)
-                    : cc_node_float_new(c, __builtin_fabs(cv.f), et, loc);
+                cv.ld ? cc_node_float128_new(
+                            c, cv.q & ~(static_cast<u128>(1) << 127), et, loc)
+                      : cc_node_float_new(c, __builtin_fabs(cv.f), et, loc);
         else
             folded = cc_node_integer_new(
                 c,
                 cc_constant_truncate(
-                    c, cv.i < 0 ? (i128)(0 - (u128)cv.i) : cv.i, et),
+                    c,
+                    cv.i < 0 ? static_cast<i128>(0 - static_cast<u128>(cv.i))
+                             : cv.i,
+                    et),
                 et, loc);
         return cc_builtin_has_effects(c, arg, true)
                    ? cc_lowering_sequence(c, arg, folded)
@@ -331,7 +336,8 @@ CC_PRIVATE uint32_t cc_vector_abs(cc *c, uint32_t arg, uint32_t loc)
     AST_NODE(out)->a = sym;
     AST_NODE(out)->flags = AST_NODE_FLAG_LVALUE;
     uint32_t result = cc_node_rvalue(c, out);
-    for (unsigned i = (unsigned)(cc_type_size(c, t) / cc_type_size(c, et));
+    for (unsigned i =
+             static_cast<unsigned>(cc_type_size(c, t) / cc_type_size(c, et));
          i--;) {
         uint32_t lane =
             cc_node_rvalue(c, cc_builtin_vector_lane(c, saved, et, i, loc));
@@ -564,7 +570,7 @@ static uint32_t cc_vector_widen_half_build(cc *c, ast_qualified_type rt,
         return 0;
     ast_qualified_type narrow = AST_TYPE(c, from)->base;
     ast_qualified_type wide = AST_TYPE(c, rt)->base;
-    uint32_t width = (uint32_t)cc_type_size(c, narrow);
+    uint32_t width = static_cast<uint32_t>(cc_type_size(c, narrow));
 
     if (!cc_type_is_integer(c, narrow) || !cc_type_is_integer(c, wide) ||
         cc_type_size(c, wide) != 2 * width || lanes * width != 8 || width > 4)
@@ -573,7 +579,7 @@ static uint32_t cc_vector_widen_half_build(cc *c, ast_qualified_type rt,
         i128 index = 0;
 
         if (!cc_constant_integer(c, c->lists[x->b + 2 + i], &index) ||
-            index != (i128)i)
+            index != static_cast<i128>(i))
             return 0;
     }
     bool zero = !cc_type_is_signed(c, narrow);
@@ -587,10 +593,10 @@ static uint32_t cc_vector_widen_half_build(cc *c, ast_qualified_type rt,
     int picked[16];
 
     for (uint32_t i = 0; i < lanes; i++) {
-        picked[2 * i] = (int)i;
-        picked[2 * i + 1] = (int)i;
+        picked[2 * i] = static_cast<int>(i);
+        picked[2 * i + 1] = static_cast<int>(i);
         if (zero)
-            picked[2 * i + 1] = (int)(2 * lanes + i);
+            picked[2 * i + 1] = static_cast<int>(2 * lanes + i);
     }
     uint32_t mixed = cc_vector_pick(c, from, cc_node_rvalue(c, held), other,
                                     vspan(picked, 2 * lanes), loc);
@@ -620,7 +626,7 @@ static uint32_t cc_scalar_elementwise(cc *c, int what, uint32_t a, uint32_t b,
                                       uint32_t loc)
 {
     ast_qualified_type et = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(a)->ty);
-    int bits = (int)cc_type_size(c, et) * 8;
+    int bits = static_cast<int>(cc_type_size(c, et)) * 8;
     uint32_t pre = 0;
     uint32_t x = cc_vector_hold(c, a, et, &pre, loc);
     uint32_t y = cc_vector_hold(c, b, et, &pre, loc);
@@ -642,7 +648,7 @@ static uint32_t cc_scalar_elementwise(cc *c, int what, uint32_t a, uint32_t b,
         et, AST_CAST_INTEGER);
     uint32_t held = cc_vector_hold(c, sum, et, &pre, loc);
     if (!cc_type_is_signed(c, et)) {
-        i128 top = ((i128)1 << bits) - 1;
+        i128 top = (static_cast<i128>(1) << bits) - 1;
         uint32_t wrapped;
         if (sub) {
             wrapped = cc_binary_build(c, LEX_TOKEN_LESS, cc_node_rvalue(c, x),
@@ -657,7 +663,7 @@ static uint32_t cc_scalar_elementwise(cc *c, int what, uint32_t a, uint32_t b,
                                       cc_node_integer_new(c, top, et, loc),
                                       cc_node_rvalue(c, held), loc);
     } else {
-        i128 top = ((i128)1 << (bits - 1)) - 1;
+        i128 top = (static_cast<i128>(1) << (bits - 1)) - 1;
         uint32_t zero = cc_node_integer_new(c, 0, et, loc);
         /* overflow: add ((x ^ r) & (y ^ r)) < 0, sub ((x ^ y) & (x ^ r)) < 0 */
         uint32_t left = cc_binary_build(
@@ -713,7 +719,7 @@ CC_PRIVATE uint32_t cc_vector_saturate(cc *c, bool sub, uint32_t a, uint32_t b,
         return cc_node_error_new(c, loc);
     }
     ast_qualified_type et = AST_TYPE(c, vt)->base;
-    int bits = (int)cc_type_size(c, et) * 8;
+    int bits = static_cast<int>(cc_type_size(c, et)) * 8;
     uint32_t pre = 0;
     uint32_t x = cc_vector_hold(c, a, vt, &pre, loc);
     uint32_t y = cc_vector_hold(c, b, vt, &pre, loc);
@@ -758,7 +764,7 @@ CC_PRIVATE uint32_t cc_vector_saturate(cc *c, bool sub, uint32_t a, uint32_t b,
                                loc);
         ovf = cc_vector_op(c, LEX_TOKEN_GREATER_GREATER, vt, ovf,
                            cc_node_integer_new(c, bits - 1, et, loc), loc);
-        i128 top = ((i128)1 << (bits - 1)) - 1;
+        i128 top = (static_cast<i128>(1) << (bits - 1)) - 1;
         uint32_t sat = cc_vector_op(
             c, LEX_TOKEN_CARET, vt,
             cc_vector_op(c, LEX_TOKEN_GREATER_GREATER, vt, cc_node_rvalue(c, x),
@@ -823,12 +829,12 @@ CC_PRIVATE bool cc_builtin_x86_sse2_build(cc *c, const char *name,
         unsigned n = name[5] == 'd' ? 4 : 8, lo = name[5] == 'l',
                  hi = name[5] == 'h';
         for (unsigned i = 0; i < n; i++) {
-            unsigned pick = (unsigned)(imm >> (2 * (i & 3))) & 3;
-            idx[i] = (int)i;
+            unsigned pick = static_cast<unsigned>(imm >> (2 * (i & 3))) & 3;
+            idx[i] = static_cast<int>(i);
             if (n == 4 || (lo && i < 4))
-                idx[i] = (int)pick;
+                idx[i] = static_cast<int>(pick);
             else if (hi && i >= 4)
-                idx[i] = (int)(4 + pick);
+                idx[i] = static_cast<int>(4 + pick);
         }
         uint32_t pre = 0;
         uint32_t v = cc_vector_hold(c, args->v[0], rt, &pre, loc);
@@ -845,11 +851,11 @@ CC_PRIVATE bool cc_builtin_x86_sse2_build(cc *c, const char *name,
             return true;
         }
         bool left = name[2] == 'l';
-        long n = imm < 0 || imm > 16 ? 16 : (long)imm;
+        long n = imm < 0 || imm > 16 ? 16 : static_cast<long>(imm);
         for (int i = 0; i < 16; i++) {
             long from = left ? i - n : i + n;
             /* index 0..15: the zero vector (first operand), 16..31: the data */
-            idx[i] = from >= 0 && from < 16 ? 16 + (int)from : 0;
+            idx[i] = from >= 0 && from < 16 ? 16 + static_cast<int>(from) : 0;
         }
         uint32_t pre = 0;
         uint32_t v =
@@ -912,13 +918,15 @@ CC_PRIVATE bool cc_builtin_x86_sse2_build(cc *c, const char *name,
         if (!set) {
             *out = cc_lowering_sequence(
                 c, pre,
-                cc_node_rvalue(
-                    c, cc_builtin_vector_lane(c, v, et, (unsigned)imm, loc)));
+                cc_node_rvalue(c,
+                               cc_builtin_vector_lane(
+                                   c, v, et, static_cast<unsigned>(imm), loc)));
             return true;
         }
         uint32_t store = cc_node_new_operands(
             c, AST_NODE_ASSIGN, et, loc,
-            cc_builtin_vector_lane(c, v, et, (unsigned)imm, loc), args->v[1]);
+            cc_builtin_vector_lane(c, v, et, static_cast<unsigned>(imm), loc),
+            args->v[1]);
         *out = cc_lowering_sequence(
             c, pre, cc_lowering_sequence(c, store, cc_node_rvalue(c, v)));
         return true;
@@ -942,7 +950,7 @@ CC_PRIVATE bool cc_builtin_x86_sse2_build(cc *c, const char *name,
         if (!arithmetic)
             work = cc_type_vector(c, cc_type_unsigned(c, et), 16);
         ast_qualified_type wet = AST_TYPE(c, work)->base;
-        int bits = (int)cc_type_size(c, et) * 8;
+        int bits = static_cast<int>(cc_type_size(c, et)) * 8;
         int op = left ? LEX_TOKEN_LESS_LESS : LEX_TOKEN_GREATER_GREATER;
         uint32_t pre = 0;
         uint32_t v =

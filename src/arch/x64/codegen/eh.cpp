@@ -69,14 +69,14 @@ VPRIV void x64_eh_pads(codegen_context *e)
 
     if (!W->eh_fn || !c->eh_resume_sym)
         return;
-    need = (uint8_t *)calloc(n + 1, 1),
-    run = (uint32_t *)calloc(n + 1, sizeof *run);
+    need = static_cast<uint8_t *>(calloc(n + 1, 1)),
+    run = static_cast<uint32_t *>(calloc(n + 1, sizeof *run));
     for (const auto &eh_site : vspan(W->eh_sites, W->eh_nsites))
         for (uint32_t m = eh_site.node; m && m <= n && !need[m];
              m = W->cleanup_nodes[m].parent)
             need[m] = 1, any = true;
-    W->eh_pad = (uint32_t *)vvector_reserve(W->eh_pad, &W->eh_pad_capacity,
-                                            n + 1, sizeof *W->eh_pad);
+    W->eh_pad = static_cast<uint32_t *>(vvector_reserve(
+        W->eh_pad, &W->eh_pad_capacity, n + 1, sizeof *W->eh_pad));
     memset(W->eh_pad, 0, (n + 1) * sizeof *W->eh_pad);
     if (!any) {
         free(need), free(run);
@@ -214,8 +214,8 @@ VPRIV void x64_eh_table(codegen_context *e, tbuf *b, uint32_t s)
     walk_state *W = e->walk_state;
     cc *c = e->compile_context;
     uint32_t f = W->function_symbol;
-    uint32_t *action =
-        (uint32_t *)calloc(2 * (size_t)W->eh_nsites + 1, sizeof *action);
+    uint32_t *action = static_cast<uint32_t *>(
+        calloc(2 * static_cast<size_t>(W->eh_nsites) + 1, sizeof *action));
     uint32_t *pads = action ? action + W->eh_nsites : nullptr;
     bool term = W->eh_term && W->eh_seen && W->eh_seen[W->eh_term];
 

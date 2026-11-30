@@ -23,13 +23,13 @@ VPRIV void driver_buffer_append(driver_buffer *b, const char *s, size_t n)
         while (nc < b->length + n + 256)
             nc *= 2;
         if (!b->capacity && b->region && nc == DRIVER_BUFFER_REGION_SIZE) {
-            b->data = (char *)vjob_region_acquire(
-                b->region, DRIVER_BUFFER_REGION_SIZE, "ppdriver.buf");
+            b->data = static_cast<char *>(vjob_region_acquire(
+                b->region, DRIVER_BUFFER_REGION_SIZE, "ppdriver.buf"));
             b->capacity = DRIVER_BUFFER_REGION_SIZE;
             goto put;
         }
-        np = (char *)mmap(nullptr, nc, PROT_READ | PROT_WRITE,
-                          MAP_PRIVATE | MAP_ANON, -1, 0);
+        np = static_cast<char *>(mmap(nullptr, nc, PROT_READ | PROT_WRITE,
+                                      MAP_PRIVATE | MAP_ANON, -1, 0));
         if (np == MAP_FAILED)
             abort();
         if (b->data) {
@@ -59,7 +59,7 @@ VPRIV void driver_buffer_append_define(driver_buffer *b, const char *d)
 
     driver_buffer_append_string(b, "#define ");
     if (eq) {
-        driver_buffer_append(b, d, (size_t)(eq - d));
+        driver_buffer_append(b, d, static_cast<size_t>(eq - d));
         driver_buffer_append_string(b, " ");
         driver_buffer_append_string(b, eq + 1);
     } else {

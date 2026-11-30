@@ -197,13 +197,14 @@ static __attribute__((noreturn)) void
 virbuild_pass_switch_error(const char *what, const char *s, size_t n)
 {
     char msg[1024];
-    size_t k = (size_t)snprintf(
-        msg, sizeof msg, "-fvir-passes: %s %.*s (passes:", what, (int)n, s);
+    size_t k = static_cast<size_t>(
+        snprintf(msg, sizeof msg, "-fvir-passes: %s %.*s (passes:", what,
+                 static_cast<int>(n), s));
 
     for (uint32_t i = 0; i < VIRBUILD_PASS_COUNT && k < sizeof msg; i++)
-        k += (size_t)snprintf(
+        k += static_cast<size_t>(snprintf(
             msg + k, sizeof msg - k, " %s%s", virbuild_passes[i].name,
-            virbuild_passes[i].flags & VIRBUILD_PASS_FLAG_REQUIRED ? "*" : "");
+            virbuild_passes[i].flags & VIRBUILD_PASS_FLAG_REQUIRED ? "*" : ""));
     if (k < sizeof msg)
         snprintf(msg + k, sizeof msg - k, "; * required)");
     vjob_fail(msg);
@@ -224,11 +225,12 @@ static uint64_t virbuild_pass_switch_names_parse(const char *s, const char *end)
     uint64_t m = 0;
 
     while (s < end) {
-        const char *q = (const char *)(memchr(s, '+', (size_t)(end - s)));
+        const char *q = static_cast<const char *>(
+            memchr(s, '+', static_cast<size_t>(end - s)));
 
         if (!q)
             q = end;
-        m |= 1ull << virbuild_pass_switch_find(s, (size_t)(q - s));
+        m |= 1ull << virbuild_pass_switch_find(s, static_cast<size_t>(q - s));
         s = q + 1;
     }
     return m;
@@ -274,7 +276,7 @@ VPRIV void virbuild_pass_switch_read(virbuild_pass_switch *w, const char *s)
 
         if (!e)
             e = s + strlen(s);
-        n = (size_t)(e - s);
+        n = static_cast<size_t>(e - s);
         if (n == 4 && !memcmp(s, "time", 4))
             w->time = true;
         else if (n == 6 && !memcmp(s, "verify", 6))
@@ -377,7 +379,7 @@ static bool virbuild_pass_vir_run(codegen_context *e, const virbuild_pass *p)
         virbuild_fail(e, VIRBUILD_FAILURE(verifier_rejected));
     }
     if (ctx.changes && e->unit->vir_statistics)
-        vir_count_changes(e->unit, (uint32_t)(p - virbuild_passes),
+        vir_count_changes(e->unit, static_cast<uint32_t>(p - virbuild_passes),
                           ctx.changes);
     return changed;
 }
@@ -424,8 +426,8 @@ static virbuild_pass_tu *virbuild_pass_counts_find(codegen_unit *E)
     if (vir_count_n == virbuild_pass_count_capacity) {
         uint32_t nc =
             virbuild_pass_count_capacity ? 2 * virbuild_pass_count_capacity : 8;
-        virbuild_pass_tu *t = (virbuild_pass_tu *)realloc(
-            virbuild_pass_count_units, nc * sizeof *t);
+        virbuild_pass_tu *t = static_cast<virbuild_pass_tu *>(
+            realloc(virbuild_pass_count_units, nc * sizeof *t));
 
         if (!t)
             return nullptr;
@@ -481,7 +483,7 @@ static const char *virbuild_function_name(codegen_context *e, char *buf,
         &vintern_ents[e->compile_context->syms[e->walk_state->function_symbol]
                           .name];
 
-    snprintf(buf, n, "%.*s", (int)id->len, id->s);
+    snprintf(buf, n, "%.*s", static_cast<int>(id->len), id->s);
     return buf;
 }
 
@@ -523,7 +525,8 @@ VPRIV bool virbuild_pass_step_instrumented(codegen_context *e, uint32_t i,
             while (k < b.n && b.p[k] != '\n')
                 k++;
             snprintf(msg, sizeof msg, "%u verifier failures, the first: %.*s",
-                     nerr, (int)k, b.p ? (char *)b.p : "");
+                     nerr, static_cast<int>(k),
+                     b.p ? static_cast<char *>(b.p) : "");
             free(b.p);
             bad = nerr ? msg : nullptr;
         } else
@@ -566,20 +569,21 @@ VPRIV void virbuild_pass_stats_print(codegen_unit *E)
                 (virbuild_passes[i].flags & VIRBUILD_PASS_FLAG_CHANGE_UNKNOWN))
                 snprintf(ch, sizeof ch, "-");
             else
-                snprintf(ch, sizeof ch, "%llu", (unsigned long long)c->changed);
+                snprintf(ch, sizeof ch, "%llu",
+                         static_cast<unsigned long long>(c->changed));
             fprintf(
                 stderr,
                 "vcc vir-pass: pass=%s runs=%llu changed=%s instructions=%llu",
-                name, (unsigned long long)c->runs, ch,
-                (unsigned long long)c->instructions);
+                name, static_cast<unsigned long long>(c->runs), ch,
+                static_cast<unsigned long long>(c->instructions));
             if (i < VIRBUILD_PASS_COUNT &&
                 virbuild_passes[i]
                     .vir) /* the instructions it rewrote or removed (changed counts runs) */
                 fprintf(stderr, " changes=%llu",
-                        (unsigned long long)c->changes);
+                        static_cast<unsigned long long>(c->changes));
             if (w->verify)
                 fprintf(stderr, " checked=%llu",
-                        (unsigned long long)c->checked);
+                        static_cast<unsigned long long>(c->checked));
             fputc('\n', stderr);
         }
         *t = virbuild_pass_count_units[--vir_count_n];

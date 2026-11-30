@@ -30,7 +30,7 @@ static void zero_lval(codegen_context *e, const codegen_lvalue *d,
                                      : 1;
 
         a64_record_emit_memory(e, A64_OP_ST, a64_size_log2(k), 0, ZR, b,
-                               off + (int64_t)o);
+                               off + static_cast<int64_t>(o));
         o += k;
     }
 }
@@ -80,14 +80,15 @@ static void init_elems(codegen_context *e, const codegen_lvalue *d,
 
                     if (codegen_type_is_bool_vector(c, ty)) {
                         codegen_value bv = gen(e, val_);
-                        el.offset += (int64_t)(k / 8);
+                        el.offset += static_cast<int64_t>(k / 8);
                         el.is_bitfield = 1, el.width = 1, el.bit_offset = k % 8;
                         store(e, &el, et, &bv);
                         val_free(e, &bv);
                         continue;
                     }
-                    el.offset += (int64_t)(k * es);
-                    el.align = align_at((uint64_t)el.offset, d->align);
+                    el.offset += static_cast<int64_t>(k * es);
+                    el.align =
+                        align_at(static_cast<uint64_t>(el.offset), d->align);
                     init_elems(e, &el, et, val_);
                 }
             }
@@ -104,8 +105,8 @@ static void init_elems(codegen_context *e, const codegen_lvalue *d,
                     continue;
                 if (!v[i])
                     continue;
-                el.offset += (int64_t)(f->off / 8);
-                el.align = align_at((uint64_t)el.offset, d->align);
+                el.offset += static_cast<int64_t>(f->off / 8);
+                el.align = align_at(static_cast<uint64_t>(el.offset), d->align);
                 if (f->bitfield) {
                     codegen_value bv;
 
@@ -113,7 +114,7 @@ static void init_elems(codegen_context *e, const codegen_lvalue *d,
                         continue;
                     bv = gen(e, v[i]);
                     el.is_bitfield = 1;
-                    el.bit_offset = (uint16_t)(f->off % 8);
+                    el.bit_offset = static_cast<uint16_t>(f->off % 8);
                     el.width = f->width;
                     el.is_signed = codegen_type_is_signed(c, f->ty);
                     store(e, &el, f->ty, &bv);
@@ -127,7 +128,8 @@ static void init_elems(codegen_context *e, const codegen_lvalue *d,
     }
     if (x->op == AST_NODE_STRING && codegen_type_is_array(c, ty)) {
         const cstr *s = &c->strs[x->a];
-        uint64_t n = (uint64_t)s->n * s->esz, cap = codegen_type_size(c, ty);
+        uint64_t n = static_cast<uint64_t>(s->n) * s->esz,
+                 cap = codegen_type_size(c, ty);
         int64_t off;
         int b = a64_lvalue_base_register(e, d, &off, 8);
 
@@ -139,9 +141,10 @@ static void init_elems(codegen_context *e, const codegen_lvalue *d,
 
             memcpy(&w, s->s + o, k);
             if (w) {
-                a64_record_emit_move_immediate(e, 1, R_X17 - 1, (int64_t)w);
+                a64_record_emit_move_immediate(e, 1, R_X17 - 1,
+                                               static_cast<int64_t>(w));
                 a64_record_emit_memory(e, A64_OP_ST, a64_size_log2(k), 0, R_X16,
-                                       b, off + (int64_t)o);
+                                       b, off + static_cast<int64_t>(o));
             }
             o += k;
         }
@@ -431,32 +434,35 @@ static void a64_switch_table(codegen_context *e, const em_switch_case *cases,
         own = 1;
         if (lo) {
             a64_record *i = a64_record_emit(e, A64_OP_SUBI);
-            i->size = (uint8_t)cx, i->rd = (uint8_t)t, i->rn = (uint8_t)r,
-            i->immediate = (int64_t)lo;
+            i->size = static_cast<uint8_t>(cx), i->rd = static_cast<uint8_t>(t),
+            i->rn = static_cast<uint8_t>(r),
+            i->immediate = static_cast<int64_t>(lo);
         } else {
             a64_record *i = a64_record_emit(e, A64_OP_MOV);
-            i->size = 0, i->rd = (uint8_t)t, i->rn = (uint8_t)r;
+            i->size = 0, i->rd = static_cast<uint8_t>(t),
+            i->rn = static_cast<uint8_t>(r);
         }
     }
     codegen_value a = codegen_value_register(t),
-                  b = codegen_value_constant((i128)span);
+                  b = codegen_value_constant(static_cast<i128>(span));
     int cond = emit_cmp(e, LEX_TOKEN_GREATER, cx, false, &a, &b);
     val_free(e, &b);
     a64_branch_condition_emit(e, cond, dflt);
-    if (e->jump_table_label_count + (uint32_t)span + 1 >
+    if (e->jump_table_label_count + static_cast<uint32_t>(span) + 1 >
         e->jump_table_label_capacity) {
         e->jump_table_label_capacity =
-            (e->jump_table_label_count + (uint32_t)span + 1) * 2;
-        e->jump_table_labels = (uint32_t *)(realloc(
-            e->jump_table_labels, (size_t)e->jump_table_label_capacity *
-                                      sizeof *e->jump_table_labels));
+            (e->jump_table_label_count + static_cast<uint32_t>(span) + 1) * 2;
+        e->jump_table_labels = static_cast<uint32_t *>(
+            realloc(e->jump_table_labels,
+                    static_cast<size_t>(e->jump_table_label_capacity) *
+                        sizeof *e->jump_table_labels));
     }
     if (e->jump_table_count == e->jump_table_capacity) {
         e->jump_table_capacity =
             e->jump_table_capacity ? e->jump_table_capacity * 2 : 4;
-        e->jump_tables = (struct codegen_jump_table *)(realloc(
-            e->jump_tables,
-            (size_t)e->jump_table_capacity * sizeof *e->jump_tables));
+        e->jump_tables = static_cast<struct codegen_jump_table *>(realloc(
+            e->jump_tables, static_cast<size_t>(e->jump_table_capacity) *
+                                sizeof *e->jump_tables));
     }
     if (!e->jump_table_labels || !e->jump_tables)
         abort();
@@ -475,7 +481,7 @@ static void a64_switch_table(codegen_context *e, const em_switch_case *cases,
     e->jump_tables[e->jump_table_count++] =
         VCC_LITERAL(struct codegen_jump_table, tab, off, (uint32_t)span + 1);
     a64_record *i = a64_record_emit(e, A64_OP_JT);
-    i->rd = (uint8_t)t;
+    i->rd = static_cast<uint8_t>(t);
     i->label = tab;
     e->is_reachable = false;
     if (own)
@@ -494,8 +500,8 @@ static bool a64_switch_dispatch(codegen_context *e, uint32_t base, int r,
         count += N(e->cases[k])->op == AST_NODE_CASE;
     if (count < 4)
         return false;
-    em_switch_case *cases =
-        (em_switch_case *)(malloc((size_t)count * sizeof *cases));
+    em_switch_case *cases = static_cast<em_switch_case *>(
+        malloc(static_cast<size_t>(count) * sizeof *cases));
     if (!cases)
         return false;
     uint32_t j = 0;
@@ -599,17 +605,21 @@ static void gen_switch(codegen_context *e, uint32_t n)
 
             if (cn->op != AST_NODE_CASE)
                 continue;
-            lo = (u128)c->ipool[cn->a], d = (u128)c->ipool[cn->b] - lo;
-            a64_record_emit_move_immediate(e, 1, t0, (int64_t)(uint64_t)lo);
-            a64_record_emit_move_immediate(e, 1, t1,
-                                           (int64_t)(uint64_t)(lo >> 64));
+            lo = static_cast<u128>(c->ipool[cn->a]),
+            d = static_cast<u128>(c->ipool[cn->b]) - lo;
+            a64_record_emit_move_immediate(
+                e, 1, t0, static_cast<int64_t>(static_cast<uint64_t>(lo)));
+            a64_record_emit_move_immediate(
+                e, 1, t1,
+                static_cast<int64_t>(static_cast<uint64_t>(lo >> 64)));
             a64_record_emit_three_registers(e, A64_OP_SUBS, 1, R_X16,
                                             v.register_number, t0);
             a64_record_emit_three_registers(e, A64_OP_SBC, 1, R_X17,
                                             v.register_high, t1);
-            a64_record_emit_move_immediate(e, 1, t0, (int64_t)(uint64_t)d);
-            a64_record_emit_move_immediate(e, 1, t1,
-                                           (int64_t)(uint64_t)(d >> 64));
+            a64_record_emit_move_immediate(
+                e, 1, t0, static_cast<int64_t>(static_cast<uint64_t>(d)));
+            a64_record_emit_move_immediate(
+                e, 1, t1, static_cast<int64_t>(static_cast<uint64_t>(d >> 64)));
             a64_record_emit_three_registers(e, A64_OP_SUBS, 1, ZR, t0, R_X16);
             a64_record_emit_three_registers(e, A64_OP_SBCS, 1, ZR, t1, R_X17);
             a64_branch_condition_emit(e, A64_CONDITION_HS,
@@ -646,13 +656,14 @@ static void gen_switch(codegen_context *e, uint32_t n)
                                               e->case_labels[e->cases[k]]);
                 } else {
                     a64_record_emit_immediate(e, A64_OP_SUBI, cx, R_X16, r,
-                                              (int64_t)lo);
+                                              static_cast<int64_t>(lo));
                     if (hi - lo <= 4095) {
-                        a64_record_emit_immediate(e, A64_OP_SUBSI, cx, ZR,
-                                                  R_X16, (int64_t)(hi - lo));
+                        a64_record_emit_immediate(
+                            e, A64_OP_SUBSI, cx, ZR, R_X16,
+                            static_cast<int64_t>(hi - lo));
                     } else {
-                        a64_record_emit_move_immediate(e, cx, R_X17,
-                                                       (int64_t)(hi - lo));
+                        a64_record_emit_move_immediate(
+                            e, cx, R_X17, static_cast<int64_t>(hi - lo));
                         a64_record_emit_three_registers(e, A64_OP_SUBS, cx, ZR,
                                                         R_X16, R_X17);
                     }
@@ -717,12 +728,13 @@ static void gen_return(codegen_context *e, const node *x)
                 if (v.kind == CODEGEN_VALUE_CONSTANT) {
                     a64_record_emit_move_immediate(
                         e, 1, rr,
-                        (int64_t)codegen_integer_truncate(c, v.integer, rt));
+                        static_cast<int64_t>(
+                            codegen_integer_truncate(c, v.integer, rt)));
                 } else {
                     int r = toreg(e, &v);
 
                     if (sz < 8)
-                        extend(e, rr, r, (int)sz,
+                        extend(e, rr, r, static_cast<int>(sz),
                                codegen_type_is_signed(c, rt));
                     else
                         a64_record_emit_move(e, 1, rr, r);
@@ -823,7 +835,7 @@ static void gen_return(codegen_context *e, const node *x)
                 codegen_type_is_darwin_narrow(
                     c,
                     rt)) /* Apple: the callee extends char/short/_Bool to 32 bits */
-                extend(e, 0, 0, (int)codegen_type_size(c, rt),
+                extend(e, 0, 0, static_cast<int>(codegen_type_size(c, rt)),
                        codegen_type_is_signed(c, rt));
         }
         val_free(e, &v);
@@ -926,7 +938,8 @@ VPRIV codegen_value vla_bytes(codegen_context *e, ast_qualified_type t)
     r = toreg(e, &n);
     if (b.kind == CODEGEN_VALUE_CONSTANT) {
         if (b.integer != 1) {
-            a64_record_emit_move_immediate(e, 1, R_X16, (int64_t)b.integer);
+            a64_record_emit_move_immediate(e, 1, R_X16,
+                                           static_cast<int64_t>(b.integer));
             a64_record_emit_four_registers(e, A64_OP_MADD, 1, r, r, R_X16, ZR);
         }
     } else {
@@ -967,12 +980,13 @@ static void gen_vla_decl(codegen_context *e, const node *x, uint32_t s)
     a64_record_emit_three_registers(e, A64_OP_SUB, 1, SP, SP, r);
     if (e->is_reachable) {
         i = a64_record_emit(e, A64_OP_ADDI);
-        i->size = 1, i->rd = (uint8_t)t, i->rn = SP, i->immediate = 0,
-        i->condition = 0xee; /* + outgoing area */
+        i->size = 1, i->rd = static_cast<uint8_t>(t), i->rn = SP,
+        i->immediate = 0, i->condition = 0xee; /* + outgoing area */
     }
     if (al > 16) {
         a64_record_emit_immediate(e, A64_OP_ADDI, 1, t, t, al - 1);
-        a64_record_emit_immediate(e, A64_OP_ANDI, 1, t, t, -(int64_t)al);
+        a64_record_emit_immediate(e, A64_OP_ANDI, 1, t, t,
+                                  -static_cast<int64_t>(al));
     }
     a64_record_emit_memory(e, A64_OP_ST, 3, 0, t, A64_REGISTER_FRAME, sl);
     if (x->b) {
@@ -1021,7 +1035,8 @@ static void dead_decl(codegen_context *e, const node *x)
         return;
     bind_slot(e, s);
     if ((rr = regvar_reg(c, s)) >= 0)
-        codegen_symbol_binding_get(e, s)->register_number = (uint8_t)rr;
+        codegen_symbol_binding_get(e, s)->register_number =
+            static_cast<uint8_t>(rr);
 }
 
 static void gen_decl(codegen_context *e, const node *x)
@@ -1103,7 +1118,8 @@ static void gen_decl(codegen_context *e, const node *x)
         else
             l.offset = bind_slot(e, s);
         if (rr >= 0)
-            codegen_symbol_binding_get(e, s)->register_number = (uint8_t)rr;
+            codegen_symbol_binding_get(e, s)->register_number =
+                static_cast<uint8_t>(rr);
         if (x->b)
             gen_init_local(e, &l, y->ty, x->b);
         else if (rr < 0 && y->sc != AST_STORAGE_REGISTER)
@@ -1295,9 +1311,9 @@ static void gen_stmt1(codegen_context *e, uint32_t n)
             char b[48];
             int k = snprintf(b, sizeof(b), ".Ltmp.lbl.%u:", x->a);
 
-            i->offset = (int32_t)e->raw.n;
-            i->reference = (uint32_t)k;
-            vtext_append(&e->raw, b, (size_t)k);
+            i->offset = static_cast<int32_t>(e->raw.n);
+            i->reference = static_cast<uint32_t>(k);
+            vtext_append(&e->raw, b, static_cast<size_t>(k));
         }
         gen_stmt(e, x->c);
         return;
@@ -1318,7 +1334,7 @@ static void gen_stmt1(codegen_context *e, uint32_t n)
         int r = toreg(e, &v);
 
         if (e->is_reachable)
-            a64_record_emit(e, A64_OP_BR)->rn = (uint8_t)r;
+            a64_record_emit(e, A64_OP_BR)->rn = static_cast<uint8_t>(r);
         val_free(e, &v);
         e->is_reachable = false;
         break;

@@ -128,58 +128,71 @@ static void codegen_context_init(codegen_context *e, codegen_unit *E,
     e->unit = E;
     e->compile_context = c;
     e->record_capacity = 1u << 24;
-    e->records = (a64_record *)(vjob_region_acquire(
-        &r[0], (size_t)e->record_capacity * sizeof(a64_record), "emit.in"));
-    vtext_region_init(&e->raw, &r[1], (size_t)1 << 28, "emit.raw");
-    vtext_region_init(&e->out, &r[2], (size_t)1 << 32, "emit.out");
-    vtext_region_init(&e->data, &r[3], (size_t)1 << 28, "emit.data");
-    e->relocations = (struct codegen_data_relocation *)(vjob_region_acquire(
-        &r[4], (size_t)1 << 26, "emit.rel"));
-    e->bindings = (codegen_binding *)(vjob_region_acquire(
-        &r[5], (size_t)c->nsym * sizeof(codegen_binding) + 4096, "emit.b"));
-    e->label_map = (codegen_label *)(vjob_region_acquire(
-        &r[6], (size_t)c->nlabel * sizeof(codegen_label) + 4096, "emit.lm"));
-    e->case_labels = (uint32_t *)(vjob_region_acquire(
-        &r[7], (size_t)c->nnode * sizeof(uint32_t) + 4096, "emit.caselbl"));
+    e->records = static_cast<a64_record *>(vjob_region_acquire(
+        &r[0], static_cast<size_t>(e->record_capacity) * sizeof(a64_record),
+        "emit.in"));
+    vtext_region_init(&e->raw, &r[1], static_cast<size_t>(1) << 28, "emit.raw");
+    vtext_region_init(&e->out, &r[2], static_cast<size_t>(1) << 32, "emit.out");
+    vtext_region_init(&e->data, &r[3], static_cast<size_t>(1) << 28,
+                      "emit.data");
+    e->relocations = static_cast<struct codegen_data_relocation *>(
+        vjob_region_acquire(&r[4], static_cast<size_t>(1) << 26, "emit.rel"));
+    e->bindings = static_cast<codegen_binding *>(vjob_region_acquire(
+        &r[5], static_cast<size_t>(c->nsym) * sizeof(codegen_binding) + 4096,
+        "emit.b"));
+    e->label_map = static_cast<codegen_label *>(vjob_region_acquire(
+        &r[6], static_cast<size_t>(c->nlabel) * sizeof(codegen_label) + 4096,
+        "emit.lm"));
+    e->case_labels = static_cast<uint32_t *>(vjob_region_acquire(
+        &r[7], static_cast<size_t>(c->nnode) * sizeof(uint32_t) + 4096,
+        "emit.caselbl"));
     e->label_capacity = 1u << 22;
-    e->label_reference_counts = (uint32_t *)(vjob_region_acquire(
-        &r[8], (size_t)e->label_capacity * sizeof(uint32_t), "emit.lrefc"));
-    e->label_known_values_index = (uint32_t *)(vjob_region_acquire(
-        &r[9], (size_t)e->label_capacity * sizeof(uint32_t), "emit.lkvi"));
-    e->known_value_states = (codegen_known_values *)(vjob_region_acquire(
-        &r[10],
-        (size_t)CODEGEN_KNOWN_VALUES_CAPACITY * sizeof(codegen_known_values),
-        "emit.kvs"));
-    e->cases = (uint32_t *)(vjob_region_acquire(&r[11], (size_t)1 << 24,
-                                                "emit.cases"));
-    e->weak_references = (uint32_t *)(vjob_region_acquire(
-        &r[12], (size_t)c->nsym * sizeof(uint32_t) + 4096, "emit.weakref"));
-    e->round_log = (uint32_t *)(vjob_region_acquire(
+    e->label_reference_counts = static_cast<uint32_t *>(vjob_region_acquire(
+        &r[8], static_cast<size_t>(e->label_capacity) * sizeof(uint32_t),
+        "emit.lrefc"));
+    e->label_known_values_index = static_cast<uint32_t *>(vjob_region_acquire(
+        &r[9], static_cast<size_t>(e->label_capacity) * sizeof(uint32_t),
+        "emit.lkvi"));
+    e->known_value_states = static_cast<codegen_known_values *>(
+        vjob_region_acquire(&r[10],
+                            (size_t)CODEGEN_KNOWN_VALUES_CAPACITY *
+                                sizeof(codegen_known_values),
+                            "emit.kvs"));
+    e->cases = static_cast<uint32_t *>(vjob_region_acquire(
+        &r[11], static_cast<size_t>(1) << 24, "emit.cases"));
+    e->weak_references = static_cast<uint32_t *>(vjob_region_acquire(
+        &r[12], static_cast<size_t>(c->nsym) * sizeof(uint32_t) + 4096,
+        "emit.weakref"));
+    e->round_log = static_cast<uint32_t *>(vjob_region_acquire(
         &r[13], CODEGEN_LOG_CAPACITY * sizeof(uint32_t), "emit.rlog"));
-    e->slot_allocations = (codegen_slot_allocation *)(vjob_region_acquire(
-        &r[14],
-        (size_t)CODEGEN_SLOT_ALLOCATION_CAPACITY *
-            (sizeof(codegen_slot_allocation) + sizeof(uint32_t)),
-        "emit.sla"));
-    e->live_slots =
-        (uint32_t *)(e->slot_allocations + CODEGEN_SLOT_ALLOCATION_CAPACITY);
+    e->slot_allocations =
+        static_cast<codegen_slot_allocation *>(vjob_region_acquire(
+            &r[14],
+            (size_t)CODEGEN_SLOT_ALLOCATION_CAPACITY *
+                (sizeof(codegen_slot_allocation) + sizeof(uint32_t)),
+            "emit.sla"));
+    e->live_slots = reinterpret_cast<uint32_t *>(
+        e->slot_allocations + CODEGEN_SLOT_ALLOCATION_CAPACITY);
     /* nesting: reserved, touched only as deep as it goes (bounded by the parser's stack guard) */
-    e->loops = (codegen_loop *)(vjob_region_acquire(
-        &r[15],
-        (size_t)CODEGEN_NESTING_CAPACITY *
-            (sizeof(codegen_loop) + sizeof(uint32_t)),
-        "emit.loops"));
-    e->cleanups = (uint32_t *)(e->loops + CODEGEN_NESTING_CAPACITY);
+    e->loops = static_cast<codegen_loop *>(
+        vjob_region_acquire(&r[15],
+                            (size_t)CODEGEN_NESTING_CAPACITY *
+                                (sizeof(codegen_loop) + sizeof(uint32_t)),
+                            "emit.loops"));
+    e->cleanups =
+        reinterpret_cast<uint32_t *>(e->loops + CODEGEN_NESTING_CAPACITY);
     /* exceptions (arm64): call sites (at most one per two labels) and cleanup nodes (at most one
        per declaration of a cleanup variable: by node, as reached, so nsym) */
     e->eh_node_capacity = c->nsym + 64;
-    e->eh_sites = (struct codegen_eh_site *)(vjob_region_acquire(
-        &r[16],
-        (size_t)(e->label_capacity / 2) * sizeof(struct codegen_eh_site) +
-            (size_t)e->eh_node_capacity * sizeof(struct codegen_eh_node),
-        "emit.eh"));
-    e->eh_nodes =
-        (struct codegen_eh_node *)(e->eh_sites + e->label_capacity / 2);
+    e->eh_sites = static_cast<struct codegen_eh_site *>(
+        vjob_region_acquire(&r[16],
+                            static_cast<size_t>(e->label_capacity / 2) *
+                                    sizeof(struct codegen_eh_site) +
+                                static_cast<size_t>(e->eh_node_capacity) *
+                                    sizeof(struct codegen_eh_node),
+                            "emit.eh"));
+    e->eh_nodes = reinterpret_cast<struct codegen_eh_node *>(
+        e->eh_sites + e->label_capacity / 2);
 }
 
 /* (after the stitch: the chunks point into e->out) */
@@ -195,10 +208,10 @@ static void ecx_free(codegen_context *e, vjob_region *r)
     vjob_region_release(&r[3], VJOB_REGION_SCRATCH);
     vjob_region_release(&r[4], VJOB_REGION_SCRATCH);
     /* per sym / label, found zero */
-    vjob_region_release(&r[5],
-                        (size_t)c->nsym * sizeof(codegen_binding) + 4096);
-    vjob_region_release(&r[6],
-                        (size_t)c->nlabel * sizeof(codegen_label) + 4096);
+    vjob_region_release(
+        &r[5], static_cast<size_t>(c->nsym) * sizeof(codegen_binding) + 4096);
+    vjob_region_release(
+        &r[6], static_cast<size_t>(c->nlabel) * sizeof(codegen_label) + 4096);
     vjob_region_release(&r[7], VJOB_REGION_SCRATCH);
     vjob_region_release(&r[8], VJOB_REGION_SCRATCH);
     vjob_region_release(&r[9], VJOB_REGION_SCRATCH);
@@ -249,7 +262,7 @@ static bool codegen_round_chunk_reuse(codegen_context *e, uint32_t s)
             break;
         }
     }
-    b->n = (b->n + 7) & ~(size_t)7;
+    b->n = (b->n + 7) & ~static_cast<size_t>(7);
     start = b->n;
     memcpy(codegen_item_room_need(e, k->length), k->text, k->length);
     codegen_chunk_add(e, k->key, start);
@@ -281,7 +294,7 @@ static void codegen_work_item_run(codegen_context *e, uint32_t it)
 
 static void *codegen_worker_run(void *arg)
 {
-    codegen_context *e = (codegen_context *)arg;
+    codegen_context *e = static_cast<codegen_context *>(arg);
     codegen_unit *E = e->unit;
 
     pthread_mutex_lock(&E->queue_mutex);
@@ -309,13 +322,13 @@ static void *codegen_worker_run(void *arg)
 /* one slot of the drain loop (vtask_parallel_for item) */
 static void codegen_drain_slot_run(void *arg, size_t i)
 {
-    codegen_worker_run(&((codegen_context *)arg)[i]);
+    codegen_worker_run(&(static_cast<codegen_context *>(arg))[i]);
 }
 
 static int codegen_chunk_compare(const void *a, const void *b)
 {
-    const codegen_chunk *x = (const codegen_chunk *)a,
-                        *y = (const codegen_chunk *)b;
+    const codegen_chunk *x = static_cast<const codegen_chunk *>(a),
+                        *y = static_cast<const codegen_chunk *>(b);
 
     return x->key < y->key ? -1 : x->key > y->key;
 }
@@ -388,32 +401,38 @@ static int codegen_chunks_commit(cc *c, const cc_options *o, const char *hp,
     static _Thread_local codegen_commit_label *lab;
     static _Thread_local codegen_commit_pending_branch *pend;
     static _Thread_local codegen_commit_patch *pt;
-    size_t need = (size_t)c->nsym + c->nstr + c->nlabel + 192;
+    size_t need = static_cast<size_t>(c->nsym) + c->nstr + c->nlabel + 192;
     codegen_commit_context R = {
         .compile_context = c, .assembler = o->as, .object = o->obj};
     vjob_region *rr = vjob_region_pool_take(&codegen_commit_pool);
     uint32_t *cache;
     int r = 0;
 
-    R.label_word_offsets = (uint32_t *)(vjob_region_acquire(
-        &rr[0], (size_t)1 << 32, "emit.loff")); /* labels of one function */
+    R.label_word_offsets = static_cast<uint32_t *>(
+        vjob_region_acquire(&rr[0], static_cast<size_t>(1) << 32,
+                            "emit.loff")); /* labels of one function */
     vtext_region_init(&R.name_buffer, &rr[1], 1 << 20, "emit.nb");
-    cache = (uint32_t *)(vjob_region_acquire(&rr[2], need * sizeof(uint32_t),
-                                             "emit.rcache"));
+    cache = static_cast<uint32_t *>(
+        vjob_region_acquire(&rr[2], need * sizeof(uint32_t), "emit.rcache"));
     R.symbol_cache = cache;
     R.string_cache = cache + c->nsym + 64;
     R.label_cache = R.string_cache + c->nstr + 64;
     if (!wb) {
-        wb = (uint32_t *)(codegen_memory_reserve(
-            (size_t)1 << 32)); /* words of one function (<= 6 per record) */
-        lsym = (uint32_t *)(codegen_memory_reserve((size_t)1 << 32));
-        lser = (uint32_t *)(codegen_memory_reserve((size_t)1 << 32));
-        lab = (codegen_commit_label *)(codegen_memory_reserve(
-            (size_t)1 << 34)); /* per label */
-        pend = (codegen_commit_pending_branch *)(codegen_memory_reserve(
-            (size_t)1 << 34)); /* per branch record */
-        pt = (codegen_commit_patch *)(codegen_memory_reserve(
-            (size_t)1 << 34)); /* fixups of one function (<= 1 per record) */
+        wb = static_cast<uint32_t *>(codegen_memory_reserve(
+            static_cast<size_t>(1)
+            << 32)); /* words of one function (<= 6 per record) */
+        lsym = static_cast<uint32_t *>(
+            codegen_memory_reserve(static_cast<size_t>(1) << 32));
+        lser = static_cast<uint32_t *>(
+            codegen_memory_reserve(static_cast<size_t>(1) << 32));
+        lab = static_cast<codegen_commit_label *>(codegen_memory_reserve(
+            static_cast<size_t>(1) << 34)); /* per label */
+        pend =
+            static_cast<codegen_commit_pending_branch *>(codegen_memory_reserve(
+                static_cast<size_t>(1) << 34)); /* per branch record */
+        pt = static_cast<codegen_commit_patch *>(codegen_memory_reserve(
+            static_cast<size_t>(1)
+            << 34)); /* fixups of one function (<= 1 per record) */
     }
     R.word_buffer = wb;
     R.label_symbols = lsym;
@@ -471,20 +490,21 @@ static void codegen_keep_make(codegen_keep *K, cc *c, const codegen_unit *E)
 
         if (ch->key >> 62 || (ch->key & 1))
             continue; /* strings, objects: generated again */
-        nb += (ch->length + 7) & ~(size_t)7;
-        nl += 2 * (size_t)ch->log_count;
+        nb += (ch->length + 7) & ~static_cast<size_t>(7);
+        nl += 2 * static_cast<size_t>(ch->log_count);
         ne++;
     }
     K->index_count = c->nsym;
-    K->indexes =
-        (uint32_t *)(codegen_memory_reserve(K->index_count * sizeof(uint32_t)));
+    K->indexes = static_cast<uint32_t *>(
+        codegen_memory_reserve(K->index_count * sizeof(uint32_t)));
     K->entry_count = ne;
-    K->entries = (codegen_keep_entry *)(codegen_memory_reserve(
-        ne * sizeof(codegen_keep_entry) + 64));
+    K->entries = static_cast<codegen_keep_entry *>(
+        codegen_memory_reserve(ne * sizeof(codegen_keep_entry) + 64));
     K->byte_count = nb;
-    K->bytes = (char *)codegen_memory_reserve(nb + 64);
+    K->bytes = static_cast<char *>(codegen_memory_reserve(nb + 64));
     K->log_count = nl;
-    K->logs = (uint32_t *)(codegen_memory_reserve(nl * sizeof(uint32_t) + 64));
+    K->logs = static_cast<uint32_t *>(
+        codegen_memory_reserve(nl * sizeof(uint32_t) + 64));
     ne = 0;
     for (const auto &chunk : E->chunks_range()) {
         const codegen_chunk *ch = &chunk;
@@ -497,12 +517,12 @@ static void codegen_keep_make(codegen_keep *K, cc *c, const codegen_unit *E)
         k->text = K->bytes + ob;
         k->length = ch->length;
         memcpy(K->bytes + ob, ch->text, ch->length);
-        ob += (ch->length + 7) & ~(size_t)7;
+        ob += (ch->length + 7) & ~static_cast<size_t>(7);
         k->log = K->logs + ol;
         k->log_count = ch->log_count;
         memcpy(K->logs + ol, ch->log,
-               2 * (size_t)ch->log_count * sizeof(uint32_t));
-        ol += 2 * (size_t)ch->log_count;
+               2 * static_cast<size_t>(ch->log_count) * sizeof(uint32_t));
+        ol += 2 * static_cast<size_t>(ch->log_count);
         K->indexes[ch->key >> 1] = ne;
     }
 }
@@ -564,49 +584,52 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
     E.options = o;
     E.inline_everywhere = mf;
     E.previous_keep = K;
-    E.claimed = (_Atomic(uint8_t) *)vjob_region_acquire(&er[0], c->nsym + 64,
-                                                        "emit.claimed");
-    E.symbol_referenced = (_Atomic(uint8_t) *)vjob_region_acquire(
-        &er[1], c->nsym + 64, "emit.extref");
+    E.claimed = static_cast<_Atomic(uint8_t) *>(
+        vjob_region_acquire(&er[0], c->nsym + 64, "emit.claimed"));
+    E.symbol_referenced = static_cast<_Atomic(uint8_t) *>(
+        vjob_region_acquire(&er[1], c->nsym + 64, "emit.extref"));
     E.refptr = CODEGEN_IS_WIN64(c)
-                   ? (__typeof__(E.refptr))calloc(c->nsym + 64, 1)
+                   ? static_cast<__typeof__(E.refptr)>(calloc(c->nsym + 64, 1))
                    : nullptr; /* (Windows only: the .refptr. stubs) */
-    E.symbol_flags =
-        (uint8_t *)vjob_region_acquire(&er[2], c->nsym + 64, "emit.sflags");
-    E.float_facts =
-        (uint8_t *)vjob_region_acquire(&er[14], c->nsym + 64, "emit.ffacts");
-    E.strings_done = (_Atomic(uint8_t) *)vjob_region_acquire(
-        &er[3], c->nstr + 64, "emit.strdone");
-    E.node_flags =
-        (uint8_t *)vjob_region_acquire(&er[4], c->nnode + 64, "emit.nflags");
-    E.label_flags =
-        (uint8_t *)vjob_region_acquire(&er[5], c->nlabel + 64, "emit.lref");
-    E.label_cleanup_depth = (uint16_t *)(vjob_region_acquire(
-        &er[6], (size_t)c->nlabel * 2 + 64, "emit.lcdepth"));
-    E.queue = (uint32_t *)(vjob_region_acquire(
-        &er[7], ((size_t)c->nsym + c->nstr + 64) * sizeof(uint32_t), "emit.q"));
-    E.chunks = (codegen_chunk *)(vjob_region_acquire(
+    E.symbol_flags = static_cast<uint8_t *>(
+        vjob_region_acquire(&er[2], c->nsym + 64, "emit.sflags"));
+    E.float_facts = static_cast<uint8_t *>(
+        vjob_region_acquire(&er[14], c->nsym + 64, "emit.ffacts"));
+    E.strings_done = static_cast<_Atomic(uint8_t) *>(
+        vjob_region_acquire(&er[3], c->nstr + 64, "emit.strdone"));
+    E.node_flags = static_cast<uint8_t *>(
+        vjob_region_acquire(&er[4], c->nnode + 64, "emit.nflags"));
+    E.label_flags = static_cast<uint8_t *>(
+        vjob_region_acquire(&er[5], c->nlabel + 64, "emit.lref"));
+    E.label_cleanup_depth = static_cast<uint16_t *>(vjob_region_acquire(
+        &er[6], static_cast<size_t>(c->nlabel) * 2 + 64, "emit.lcdepth"));
+    E.queue = static_cast<uint32_t *>(vjob_region_acquire(
+        &er[7],
+        (static_cast<size_t>(c->nsym) + c->nstr + 64) * sizeof(uint32_t),
+        "emit.q"));
+    E.chunks = static_cast<codegen_chunk *>(vjob_region_acquire(
         &er[8],
-        ((size_t)c->nsym + c->nstr + c->ntlasm + 64) * sizeof(codegen_chunk),
+        (static_cast<size_t>(c->nsym) + c->nstr + c->ntlasm + 64) *
+            sizeof(codegen_chunk),
         "emit.chunks"));
     pthread_mutex_init(&E.queue_mutex, nullptr);
     pthread_cond_init(&E.queue_condition, nullptr);
     pthread_mutex_init(&E.chunk_mutex, nullptr);
     pthread_mutex_init(&E.diagnostic_mutex, nullptr);
     pthread_mutex_init(&E.debug_mutex, nullptr);
-    E.walked = (_Atomic(uint8_t) *)vjob_region_acquire(&er[9], c->nsym + 64,
-                                                       "emit.walked");
-    E.function_node_counts = (uint16_t *)(vjob_region_acquire(
+    E.walked = static_cast<_Atomic(uint8_t) *>(
+        vjob_region_acquire(&er[9], c->nsym + 64, "emit.walked"));
+    E.function_node_counts = static_cast<uint16_t *>(vjob_region_acquire(
         &er[10], (c->nsym + 64) * sizeof(uint16_t), "emit.fnsize"));
-    E.constant_written_values = (i128 *)(vjob_region_acquire(
+    E.constant_written_values = static_cast<i128 *>(vjob_region_acquire(
         &er[11], (c->nsym + 64) * sizeof(i128), "emit.cwval"));
-    E.local_use_weights = (uint16_t *)(vjob_region_acquire(
+    E.local_use_weights = static_cast<uint16_t *>(vjob_region_acquire(
         &er[15], (c->nsym + 64) * sizeof(uint16_t), "emit.luse"));
-    E.local_needs_memory =
-        (uint8_t *)vjob_region_acquire(&er[16], c->nsym + 64, "emit.lnoreg");
-    E.function_local_span = (uint32_t *)(vjob_region_acquire(
+    E.local_needs_memory = static_cast<uint8_t *>(
+        vjob_region_acquire(&er[16], c->nsym + 64, "emit.lnoreg"));
+    E.function_local_span = static_cast<uint32_t *>(vjob_region_acquire(
         &er[17], (c->nsym + 64) * 2 * sizeof(uint32_t), "emit.lspan"));
-    E.local_owner = (uint32_t *)(vjob_region_acquire(
+    E.local_owner = static_cast<uint32_t *>(vjob_region_acquire(
         &er[19], (c->nsym + 64) * sizeof(uint32_t), "emit.lowner"));
     {
         const char *k = getenv("VCC_LREGS");
@@ -617,8 +640,8 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
             E.local_register_count = CODEGEN_LOCAL_REGISTER_MAX;
     }
     if (o->debug && !o->opt) {
-        E.debug_frames = (codegen_debug_frame **)calloc((size_t)c->nsym + 64,
-                                                        sizeof *E.debug_frames);
+        E.debug_frames = static_cast<codegen_debug_frame **>(
+            calloc(static_cast<size_t>(c->nsym) + 64, sizeof *E.debug_frames));
         if (!E.debug_frames)
             vout_of_memory();
     }
@@ -655,9 +678,10 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
     if (E.once)
         codegen_inline_sizes_init(
             &E, c,
-            vjob_region_acquire(
-                &er[18], ((size_t)c->nnode + 64) * sizeof(codegen_call_edge),
-                "emit.calls"));
+            vjob_region_acquire(&er[18],
+                                (static_cast<size_t>(c->nnode) + 64) *
+                                    sizeof(codegen_call_edge),
+                                "emit.calls"));
     /* roots */
     for (uint32_t i = 0; i < c->ntoplevel; i++) {
         uint32_t s = c->toplevel[i];
@@ -684,7 +708,8 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
     t1 = codegen_clock_seconds();
     if (nthr > 64)
         nthr = 64;
-    ctx = (codegen_context *)(calloc((size_t)nthr, sizeof(codegen_context)));
+    ctx = static_cast<codegen_context *>(
+        calloc(static_cast<size_t>(nthr), sizeof(codegen_context)));
     for (int i = 0; i < nthr; i++)
         codegen_context_init(
             &ctx[i], &E, xr[i] = vjob_region_pool_take(&codegen_context_pool));
@@ -696,7 +721,8 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
 	 * a function nests as deep, and compiles the same, on any of them; their
 	 * thread-local scratch (optimizer, VIR) lives as long as they do instead of
 	 * being leaked by a thread per round. */
-    vtask_parallel_for((size_t)nthr, nthr, codegen_drain_slot_run, ctx, 0);
+    vtask_parallel_for(static_cast<size_t>(nthr), nthr, codegen_drain_slot_run,
+                       ctx, 0);
     t2 = codegen_clock_seconds();
     if (E.inline_sizes)
         vjob_region_release(
@@ -708,7 +734,7 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
     /* stitch */
     qsort(E.chunks, E.chunk_count, sizeof(codegen_chunk),
           codegen_chunk_compare);
-    vtext_region_init(&hdr, &er[12], (size_t)1 << 26, "emit.hdr");
+    vtext_region_init(&hdr, &er[12], static_cast<size_t>(1) << 26, "emit.hdr");
     if (WASM(c))
         wasm_header(c, &hdr, ctx, nthr);
     else if (CODEGEN_IS_X64(c) && (o->xcf & 1))
@@ -762,11 +788,12 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
     }
     {
         tbuf tail;
-        struct iovec *iov = (struct iovec *)(malloc(
-            ((size_t)E.chunk_count + 2) * sizeof(struct iovec)));
+        struct iovec *iov = static_cast<struct iovec *>(malloc(
+            (static_cast<size_t>(E.chunk_count) + 2) * sizeof(struct iovec)));
         int k = 0;
 
-        vtext_region_init(&tail, &er[13], (size_t)1 << 26, "emit.tail");
+        vtext_region_init(&tail, &er[13], static_cast<size_t>(1) << 26,
+                          "emit.tail");
         {
             /* .weak for weak undefined syms, .hidden/.protected for undefined ones with that
                visibility, in symbol order whatever the threads did */
@@ -774,7 +801,7 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
 
             for (const auto &context : vspan(ctx, nthr))
                 nw += context.weak_reference_count;
-            w = (uint32_t *)(malloc((nw + 1) * sizeof(uint32_t)));
+            w = static_cast<uint32_t *>(malloc((nw + 1) * sizeof(uint32_t)));
             nw = 0;
             for (const auto &context : vspan(ctx, nthr))
                 for (uint32_t j = 0; j < context.weak_reference_count; j++)
@@ -887,10 +914,11 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
                 const char *msg;
 
                 if (!all.p)
-                    vtext_init(&all, (size_t)1 << 32);
+                    vtext_init(&all, static_cast<size_t>(1) << 32);
                 all.n = 0;
                 for (const auto &entry : vspan(iov, k))
-                    vtext_append(&all, (const char *)(entry.iov_base),
+                    vtext_append(&all,
+                                 static_cast<const char *>(entry.iov_base),
                                  entry.iov_len);
 #ifdef VCC_WASM
                 if (WASM(c)) {
@@ -927,12 +955,13 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
             if (CODEGEN_IS_DARWIN(c)) {
                 /* -S for Mach-O: the text in Apple's dialect (darwin.c) */
                 if (!all.p) {
-                    vtext_init(&all, (size_t)1 << 32);
-                    vtext_init(&mo, (size_t)1 << 32);
+                    vtext_init(&all, static_cast<size_t>(1) << 32);
+                    vtext_init(&mo, static_cast<size_t>(1) << 32);
                 }
                 all.n = mo.n = 0;
                 for (const auto &entry : vspan(iov, k))
-                    vtext_append(&all, (const char *)(entry.iov_base),
+                    vtext_append(&all,
+                                 static_cast<const char *>(entry.iov_base),
                                  entry.iov_len);
                 a64_darwin_text_translate(&mo, all.p, all.n);
                 iov[0] = VCC_LITERAL(struct iovec, mo.p, mo.n);
@@ -955,8 +984,8 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
 
                     for (int j = i; j < i + m; j++)
                         want += iov[j].iov_len;
-                    if ((size_t)w < want) {
-                        size_t done = (size_t)w;
+                    if (static_cast<size_t>(w) < want) {
+                        size_t done = static_cast<size_t>(w);
 
                         for (int j = i; j < i + m; j++) {
                             size_t l = iov[j].iov_len;
@@ -965,7 +994,9 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
                                 done -= l;
                                 continue;
                             }
-                            if (write(o->outfd, (char *)iov[j].iov_base + done,
+                            if (write(o->outfd,
+                                      static_cast<char *>(iov[j].iov_base) +
+                                          done,
                                       l - done) < 0)
                                 break;
                             done = 0;
@@ -1014,7 +1045,7 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
     vjob_region_release(&er[3], c->nstr + 64);
     vjob_region_release(&er[4], c->nnode + 64);
     vjob_region_release(&er[5], c->nlabel + 64);
-    vjob_region_release(&er[6], (size_t)c->nlabel * 2 + 64);
+    vjob_region_release(&er[6], static_cast<size_t>(c->nlabel) * 2 + 64);
     vjob_region_release(
         &er[7],
         VJOB_REGION_SCRATCH); /* the queue and the chunks: written before read */
@@ -1027,7 +1058,7 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
     vjob_region_release(&er[16], c->nsym + 64);
     vjob_region_release(&er[17], (c->nsym + 64) * 2 * sizeof(uint32_t));
     vjob_region_release(&er[19], (c->nsym + 64) * sizeof(uint32_t));
-    free((void *)E.refptr);
+    free(static_cast<void *>(E.refptr));
     vjob_region_pool_give(&codegen_round_pool, er);
     return errors;
 }
@@ -1053,7 +1084,8 @@ int codegen_unit_emit(cc *c, const cc_options *o)
     int n = r ? atoi(r) : 1, err = 0;
     static vjob_region_pool mfpool = VJOB_REGION_POOL_INIT(1);
     vjob_region *mfr = vjob_region_pool_take(&mfpool);
-    uint8_t *mf = (uint8_t *)vjob_region_acquire(mfr, c->nsym + 64, "emit.mf");
+    uint8_t *mf = static_cast<uint8_t *>(
+        vjob_region_acquire(mfr, c->nsym + 64, "emit.mf"));
     bool again = false;
     codegen_keep K[2];
 
@@ -1076,7 +1108,7 @@ int codegen_unit_emit(cc *c, const cc_options *o)
     vjob_region_release(mfr, c->nsym + 64);
     vjob_region_pool_give(&mfpool, mfr);
     driver_emit_nanoseconds +=
-        (unsigned long long)((codegen_clock_seconds() - t0) * 1e9);
+        static_cast<unsigned long long>((codegen_clock_seconds() - t0) * 1e9);
     driver_phase_add(DRIVER_PHASE_EMIT, v0);
     return err;
 }

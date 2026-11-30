@@ -17,9 +17,9 @@ static void diag_pragma_state_push(pp *p, uint32_t st, uint32_t loc)
 {
     if (!p->diagnostic_transitions)
         p->diagnostic_transitions =
-            (__typeof__(p->diagnostic_transitions))varena_alloc(
-                &p->permanent_region,
-                4096 * sizeof(*p->diagnostic_transitions));
+            static_cast<__typeof__(p->diagnostic_transitions)>(
+                varena_alloc(&p->permanent_region,
+                             4096 * sizeof(*p->diagnostic_transitions)));
     if (p->diagnostic_transition_count < 4096)
         p->diagnostic_transitions[p->diagnostic_transition_count].loc = loc,
         p->diagnostic_transitions[p->diagnostic_transition_count++].st = st;
@@ -66,15 +66,17 @@ VPRIV void diag_pragma_handle(pp *p, const char *q, const char *e, uint32_t loc)
         (n > 3 && !memcmp(q, "no-", 3)))
         return;
     if (!p->diagnostic_nodes) {
-        p->diagnostic_nodes = (struct pp_diagnostic_node *)(varena_alloc(
-            &p->permanent_region, 4096 * sizeof(*p->diagnostic_nodes)));
+        p->diagnostic_nodes =
+            static_cast<struct pp_diagnostic_node *>(varena_alloc(
+                &p->permanent_region, 4096 * sizeof(*p->diagnostic_nodes)));
         memset(&p->diagnostic_nodes[0], 0, sizeof(*p->diagnostic_nodes));
         p->diagnostic_node_count = 1;
     }
     if (p->diagnostic_node_count == 4096)
         return;
     p->diagnostic_nodes[p->diagnostic_node_count].prev = p->diagnostic_current;
-    p->diagnostic_nodes[p->diagnostic_node_count].act = (uint8_t)act;
+    p->diagnostic_nodes[p->diagnostic_node_count].act =
+        static_cast<uint8_t>(act);
     memcpy(p->diagnostic_nodes[p->diagnostic_node_count].name, q, n);
     p->diagnostic_nodes[p->diagnostic_node_count].name[n] = 0;
     p->diagnostic_enabling_count += act != DIAG_PRAGMA_IGNORED;
@@ -128,7 +130,7 @@ static int diag_pragma_level(const pp *p, int st, const char *flag,
 
 int diag_pragma_count(const pp *p)
 {
-    return (int)p->diagnostic_transition_count;
+    return static_cast<int>(p->diagnostic_transition_count);
 }
 
 const char *const *diag_warning_arguments(const pp *p, int *n)

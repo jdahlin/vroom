@@ -41,7 +41,7 @@ VPRIV void pp_macro_note_at(pp *p, const pp_macro *m, uint32_t before,
     if (src) {
         diag_info d = {"note", loc, nullptr, 0, nullptr, 0, nullptr, 0};
 
-        diag_report_extended(p, &d, msg, (int)len, src);
+        diag_report_extended(p, &d, msg, static_cast<int>(len), src);
     }
 }
 
@@ -64,15 +64,17 @@ static bool pp_macro_arguments_collect_inner(pp *p, const pp_macro *m,
     a->variadic_elided = false;
     /* pre, then st, ln, preln, then prest: one allocation */
     {
-        char *b = (char *)(varena_alloc(
+        char *b = static_cast<char *>(varena_alloc(
             &p->temporary_region,
             slots * (sizeof(*a->preexpanded) + 3 * sizeof(uint32_t) + 1)));
 
-        a->preexpanded = (const ptok **)b;
-        a->starts = (uint32_t *)(b + slots * sizeof(*a->preexpanded));
+        a->preexpanded = reinterpret_cast<const ptok **>(b);
+        a->starts =
+            reinterpret_cast<uint32_t *>(b + slots * sizeof(*a->preexpanded));
         a->lengths = a->starts + slots;
         a->preexpanded_lengths = a->lengths + slots;
-        a->preexpanded_state = (uint8_t *)(a->preexpanded_lengths + slots);
+        a->preexpanded_state =
+            reinterpret_cast<uint8_t *>(a->preexpanded_lengths + slots);
     }
     pp_token_raw_next(p, &t); /* '(' */
     a->starts[0] = 0;
@@ -149,7 +151,8 @@ static bool pp_macro_arguments_collect_inner(pp *p, const pp_macro *m,
                     }
                     *w++ = pt[i];
                 }
-                p->scratch_token_count = (size_t)(w - p->scratch_tokens);
+                p->scratch_token_count =
+                    static_cast<size_t>(w - p->scratch_tokens);
                 e = c->count;
             } else {
                 const lex_token *vt = c->lexed_tokens;
@@ -208,8 +211,10 @@ static bool pp_macro_arguments_collect_inner(pp *p, const pp_macro *m,
                 continue; /* too many: counted, reported below */
             }
             a->lengths[k] =
-                (uint32_t)(p->scratch_token_count - base) - a->starts[k];
-            a->starts[++k] = (uint32_t)(p->scratch_token_count - base);
+                static_cast<uint32_t>(p->scratch_token_count - base) -
+                a->starts[k];
+            a->starts[++k] =
+                static_cast<uint32_t>(p->scratch_token_count - base);
             continue;
         } else if (unlikely(t.kind == PP_TOKEN_KIND_DIRECTIVE_LINE)) {
             PP_WARN(p, t.loc, "directive in macro arguments ignored");
@@ -220,7 +225,7 @@ static bool pp_macro_arguments_collect_inner(pp *p, const pp_macro *m,
     *rp = t;
     /* the arguments stay in sv[base, svn) until pp_macro_expand() is done with them */
     tok = p->scratch_tokens + base;
-    end = (uint32_t)(p->scratch_token_count - base);
+    end = static_cast<uint32_t>(p->scratch_token_count - base);
 done:
     if (k >= slots) {
         PP_ERROR(
@@ -352,7 +357,7 @@ pp_macro_argument_preexpand_run(pp *p, pp_macro_arguments *a, uint32_t k,
                 }
                 w++;
             }
-            p->scratch_token_count = (size_t)(w - p->scratch_tokens);
+            p->scratch_token_count = static_cast<size_t>(w - p->scratch_tokens);
             c->index = i;
         }
         pp_token_expanded_next(p, &t);
@@ -365,7 +370,8 @@ pp_macro_argument_preexpand_run(pp *p, pp_macro_arguments *a, uint32_t k,
     p->owed_spacing = pend;
     if (keep) {
         a->preexpanded[k] = p->scratch_tokens + base;
-        a->preexpanded_lengths[k] = (uint32_t)(p->scratch_token_count - base);
+        a->preexpanded_lengths[k] =
+            static_cast<uint32_t>(p->scratch_token_count - base);
     } else {
         a->preexpanded[k] =
             pp_scratch_tokens_take(p, base, &a->preexpanded_lengths[k]);
@@ -406,7 +412,7 @@ static void pp_macro_argument_stringify(pp *p, const ptok *t, uint32_t n,
     uint16_t runs[64];
     uint32_t roff[64], nr = 0;
 
-    b = w = (char *)varena_alloc(&p->temporary_region, cap + 16);
+    b = w = static_cast<char *>(varena_alloc(&p->temporary_region, cap + 16));
     *w++ = '"';
     for (uint32_t i = 0; i < n; i++) {
         uint16_t rc = unlikely(t[i].ctr) && p->recording.on ? t[i].ctr : 0;
@@ -424,7 +430,7 @@ static void pp_macro_argument_stringify(pp *p, const ptok *t, uint32_t n,
                 while (rc && p->recording.counter_provenance[rc].offset == j) {
                     if (nr < 64) {
                         runs[nr] = rc;
-                        roff[nr++] = (uint32_t)(w - b);
+                        roff[nr++] = static_cast<uint32_t>(w - b);
                     } else {
                         PP_HEADER_CACHE_REGION_REJECT(p);
                     }
@@ -445,7 +451,7 @@ static void pp_macro_argument_stringify(pp *p, const ptok *t, uint32_t n,
             for (; rc; rc = p->recording.counter_provenance[rc].next_run) {
                 if (nr < 64) {
                     runs[nr] = rc;
-                    roff[nr++] = (uint32_t)(w - b) +
+                    roff[nr++] = static_cast<uint32_t>(w - b) +
                                  p->recording.counter_provenance[rc].offset;
                 } else {
                     PP_HEADER_CACHE_REGION_REJECT(p);
@@ -467,7 +473,7 @@ static void pp_macro_argument_stringify(pp *p, const ptok *t, uint32_t n,
     memset(w, 0, 16);
     memset(out, 0, sizeof(*out));
     out->s = b;
-    out->len = (uint32_t)(w - b);
+    out->len = static_cast<uint32_t>(w - b);
     out->kind = LEX_TOKEN_STRING;
     out->loc = n ? t[0].loc : 0;
     for (uint32_t k = nr; k-- > 0;) {
@@ -599,7 +605,7 @@ static __attribute__((noinline, cold)) size_t pp_ucn_length(const char *s,
     if (!d || i + 2 + d > n)
         return 0;
     for (size_t k = i + 2; k < i + 2 + d; k++)
-        if (!isxdigit((unsigned char)s[k]))
+        if (!isxdigit(static_cast<unsigned char>(s[k])))
             return 0;
     return 2 + d;
 }
@@ -611,13 +617,13 @@ static int pp_paste_result_classify(const char *s, size_t n, int rkind)
 
     if (!n)
         return -1;
-    if ((pp_character_is_identifier((unsigned char)s[0]) &&
+    if ((pp_character_is_identifier(static_cast<unsigned char>(s[0])) &&
          !(s[0] >= '0' && s[0] <= '9')) ||
         (s[0] == '\\' && pp_ucn_length(s, n, 0))) {
         for (i = 0; i < n;) {
             size_t u;
 
-            if (pp_character_is_identifier((unsigned char)s[i]))
+            if (pp_character_is_identifier(static_cast<unsigned char>(s[i])))
                 i++;
             else if (s[i] == '\\' && (u = pp_ucn_length(s, n, i)))
                 i += u;
@@ -652,7 +658,7 @@ static int pp_paste_result_classify(const char *s, size_t n, int rkind)
     if ((s[0] >= '0' && s[0] <= '9') ||
         (s[0] == '.' && n > 1 && s[1] >= '0' && s[1] <= '9')) {
         for (i = 1; i < n; i++) {
-            unsigned char c = (unsigned char)s[i];
+            unsigned char c = static_cast<unsigned char>(s[i]);
 
             if ((c == '+' || c == '-') && strchr("eEpP", s[i - 1]))
                 continue;
@@ -678,22 +684,24 @@ static bool pp_paste_is_valid(const ptok *l, const ptok *r)
     char b[l->len + r->len + 1], *w = pp_token_spell_to(b, l);
 
     w = pp_token_spell_to(w, r);
-    return pp_paste_result_classify(b, (size_t)(w - b), r->kind) >= 0;
+    return pp_paste_result_classify(b, static_cast<size_t>(w - b), r->kind) >=
+           0;
 }
 
 static ptok pp_paste_tokens(pp *p, const ptok *l, const ptok *r)
 {
-    char *b = (char *)varena_alloc(&p->temporary_region, l->len + r->len + 24),
+    char *b = static_cast<char *>(
+             varena_alloc(&p->temporary_region, l->len + r->len + 24)),
          *w;
     ptok t = *l;
     int k;
     uint32_t ll;
 
     w = pp_token_spell_to_padded(b, l); /* (24 to spare) */
-    ll = (uint32_t)(w - b);
+    ll = static_cast<uint32_t>(w - b);
     w = pp_token_spell_to_padded(w, r);
     memset(w, 0, 17);
-    k = pp_paste_result_classify(b, (size_t)(w - b), r->kind);
+    k = pp_paste_result_classify(b, static_cast<size_t>(w - b), r->kind);
     if (p->options->no_digraphs &&
         ((w - b == 2 && ((b[0] == '<' && (b[1] == ':' || b[1] == '%')) ||
                          (b[0] == ':' && b[1] == '>') ||
@@ -707,8 +715,8 @@ static ptok pp_paste_tokens(pp *p, const ptok *l, const ptok *r)
         return *l;
     }
     t.s = b;
-    t.len = (uint32_t)(w - b);
-    t.kind = (uint8_t)k;
+    t.len = static_cast<uint32_t>(w - b);
+    t.kind = static_cast<uint8_t>(k);
     t.flags =
         l->flags &
         (LEX_TOKEN_FLAG_LINE_START | LEX_TOKEN_FLAG_SPACE_BEFORE |
@@ -996,7 +1004,8 @@ static void pp_macro_body_substitute_simple(pp *p, const pp_macro *m,
                 p->line_start_context_depth != p->context_depth;
         return;
     }
-    r = w = (ptok *)(varena_alloc(&p->temporary_region, n * sizeof(ptok)));
+    r = w = static_cast<ptok *>(
+        varena_alloc(&p->temporary_region, n * sizeof(ptok)));
     for (uint32_t i = 0; i < nb; i++) {
         const lex_token *cur = &body[i];
         uint32_t k = pidx ? pidx[i] : 0;
@@ -1158,7 +1167,8 @@ static void pp_macro_single_token_expand(pp *p, const pp_macro *m, ptok *t,
                 ~(LEX_TOKEN_FLAG_LINE_START | LEX_TOKEN_FLAG_SPACE_BEFORE)) |
                nf;
     if (t->kind == LEX_TOKEN_IDENTIFIER && (e = pp_macro_read(p, t->id)) &&
-        ((e & 1) || (const pp_macro *)(e & ~(uintptr_t)1) == m))
+        ((e & 1) || reinterpret_cast<const pp_macro *>(
+                        e & ~static_cast<uintptr_t>(1)) == m))
         t->flags |= PP_TOKEN_FLAG_NO_EXPAND;
 }
 

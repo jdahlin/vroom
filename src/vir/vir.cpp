@@ -31,35 +31,35 @@ vir_context *vir_context_get(void)
 
     if (c)
         return c;
-    c = (vir_context *)(calloc(1, sizeof(*c)));
+    c = static_cast<vir_context *>(calloc(1, sizeof(*c)));
     if (!c)
         abort();
     for (int i = 0; i < 2; i++) {
-        c->insns[i] = (vir_insn *)(vreserve(
+        c->insns[i] = static_cast<vir_insn *>(vreserve(
             (size_t)VIR_MAX_INS * sizeof(vir_insn), MAP_NORESERVE, "vir: ins"));
-        c->blocks[i] =
-            (vir_block *)(vreserve((size_t)VIR_MAX_BLK * sizeof(vir_block),
-                                   MAP_NORESERVE, "vir: blk"));
-        c->locations[i] = (vir_location *)(vreserve((size_t)VIR_MAX_LOC *
-                                                        sizeof(vir_location),
-                                                    MAP_NORESERVE, "vir: loc"));
+        c->blocks[i] = static_cast<vir_block *>(
+            vreserve((size_t)VIR_MAX_BLK * sizeof(vir_block), MAP_NORESERVE,
+                     "vir: blk"));
+        c->locations[i] = static_cast<vir_location *>(
+            vreserve((size_t)VIR_MAX_LOC * sizeof(vir_location), MAP_NORESERVE,
+                     "vir: loc"));
     }
-    c->slots = (vir_slot *)(vreserve((size_t)VIR_MAX_SLOT * sizeof(vir_slot),
-                                     MAP_NORESERVE, "vir: slot"));
-    c->extra_words = (uint32_t *)(vreserve((size_t)VIR_MAX_EXTRA * 4,
-                                           MAP_NORESERVE, "vir: extra"));
-    c->scratch = (uint32_t *)(vreserve((size_t)VIR_MAX_INS * 4, MAP_NORESERVE,
-                                       "vir: tmp"));
-    c->auxiliary = (uint32_t *)(vreserve((size_t)VIR_MAX_INS * 4, MAP_NORESERVE,
-                                         "vir: aux"));
-    c->ctab = (struct vir_cent *)(vreserve(
-        ((size_t)1 << VIR_CONSTANT_TABLE_BITS) * sizeof(*c->ctab),
+    c->slots = static_cast<vir_slot *>(vreserve(
+        (size_t)VIR_MAX_SLOT * sizeof(vir_slot), MAP_NORESERVE, "vir: slot"));
+    c->extra_words = static_cast<uint32_t *>(
+        vreserve((size_t)VIR_MAX_EXTRA * 4, MAP_NORESERVE, "vir: extra"));
+    c->scratch = static_cast<uint32_t *>(
+        vreserve((size_t)VIR_MAX_INS * 4, MAP_NORESERVE, "vir: tmp"));
+    c->auxiliary = static_cast<uint32_t *>(
+        vreserve((size_t)VIR_MAX_INS * 4, MAP_NORESERVE, "vir: aux"));
+    c->ctab = static_cast<struct vir_cent *>(vreserve(
+        (static_cast<size_t>(1) << VIR_CONSTANT_TABLE_BITS) * sizeof(*c->ctab),
         MAP_NORESERVE, "vir: constants"));
     for (auto &b : c->bs)
-        b = (uint32_t *)(vreserve((size_t)VIR_MAX_BLK * 4, MAP_NORESERVE,
-                                  "vir: block scratch"));
-    c->sc = (uint32_t *)(vreserve((size_t)VIR_MAX_EXTRA * 4, MAP_NORESERVE,
-                                  "vir: successors"));
+        b = static_cast<uint32_t *>(vreserve(
+            (size_t)VIR_MAX_BLK * 4, MAP_NORESERVE, "vir: block scratch"));
+    c->sc = static_cast<uint32_t *>(
+        vreserve((size_t)VIR_MAX_EXTRA * 4, MAP_NORESERVE, "vir: successors"));
     vir_context_thread = c;
     return c;
 }
@@ -74,7 +74,8 @@ VPRIV void vir_constant_table_reset(vir_context *c)
 {
     if (++c->gen == 0) {
         memset(c->ctab, 0,
-               ((size_t)1 << VIR_CONSTANT_TABLE_BITS) * sizeof(*c->ctab));
+               (static_cast<size_t>(1) << VIR_CONSTANT_TABLE_BITS) *
+                   sizeof(*c->ctab));
         c->gen = 1;
     }
     c->ncon = 0;
@@ -83,12 +84,13 @@ VPRIV void vir_constant_table_reset(vir_context *c)
 static inline uint32_t vir_constant_hash(uint32_t op, uint32_t ty, uint32_t a,
                                          uint32_t b, uint32_t c)
 {
-    uint64_t h = ((uint64_t)op << 8 | ty) * 0x9e3779b97f4a7c15ull;
+    uint64_t h = (static_cast<uint64_t>(op) << 8 | ty) * 0x9e3779b97f4a7c15ull;
 
     h = (h ^ a) * 0xff51afd7ed558ccdull;
     h = (h ^ b) * 0xc4ceb9fe1a85ec53ull;
     h = (h ^ c) * 0x9e3779b97f4a7c15ull;
-    return (uint32_t)(h >> 40) & (((uint32_t)1 << VIR_CONSTANT_TABLE_BITS) - 1);
+    return static_cast<uint32_t>(h >> 40) &
+           ((static_cast<uint32_t>(1) << VIR_CONSTANT_TABLE_BITS) - 1);
 }
 
 static inline bool vir_constant_matches(const vir_insn *x, uint32_t op,
@@ -103,7 +105,7 @@ VPRIV uint32_t vir_constant_find(vir_context *x, const vir_function *f,
                                  uint32_t op, uint32_t ty, uint32_t a,
                                  uint32_t b, uint32_t c, uint32_t *slot)
 {
-    uint32_t m = ((uint32_t)1 << VIR_CONSTANT_TABLE_BITS) - 1,
+    uint32_t m = (static_cast<uint32_t>(1) << VIR_CONSTANT_TABLE_BITS) - 1,
              h = vir_constant_hash(op, ty, a, b, c);
 
     while (x->ctab[h].gen == x->gen) {
@@ -182,9 +184,9 @@ static uint32_t vir_insn_push(vir_function *f, uint32_t op, uint32_t ty,
         return 0;
     }
     p = &f->insns[f->insn_count];
-    p->op = (uint8_t)op;
-    p->type = (uint8_t)ty;
-    p->flags = (uint16_t)fl;
+    p->op = static_cast<uint8_t>(op);
+    p->type = static_cast<uint8_t>(ty);
+    p->flags = static_cast<uint16_t>(fl);
     p->a = a;
     p->b = b;
     p->c = c;
@@ -290,7 +292,7 @@ uint32_t vir_extra_add(vir_function *f, const uint32_t *w, uint32_t n)
         return 0;
     }
     if (n)
-        memcpy(&f->extra[off], w, (size_t)n * 4);
+        memcpy(&f->extra[off], w, static_cast<size_t>(n) * 4);
     f->extra_count += n;
     return off;
 }
@@ -324,17 +326,16 @@ __attribute__((constructor)) static void vir_field_masks_init(void)
 {
     for (uint32_t op = 0; op < VIR_OP_TARGET_FIRST; op++)
         for (int k = 0; k < 3; k++)
-            vir_field_masks[op] |=
-                (uint8_t)((vir_operand_kind_is_value(
-                               vir_opcode_table[op].operand_kinds[k])
-                               ? 1u
-                               : 0)
-                              << k |
-                          (vir_opcode_table[op].operand_kinds[k] ==
-                                   VIR_OPERAND_KIND_BLK
-                               ? 8u
-                               : 0)
-                              << k);
+            vir_field_masks[op] |= static_cast<uint8_t>(
+                (vir_operand_kind_is_value(
+                     vir_opcode_table[op].operand_kinds[k])
+                     ? 1u
+                     : 0)
+                    << k |
+                (vir_opcode_table[op].operand_kinds[k] == VIR_OPERAND_KIND_BLK
+                     ? 8u
+                     : 0)
+                    << k);
 }
 
 void vir_operand_iterator_init(vir_operand_iterator *it, vir_function *f,
@@ -355,7 +356,7 @@ void vir_operand_iterator_init(vir_operand_iterator *it, vir_function *f,
             in->c < ne) {
             uint32_t n = f->extra[in->c];
 
-            if ((uint64_t)in->c + 1 + n <= ne) {
+            if (static_cast<uint64_t>(in->c) + 1 + n <= ne) {
                 it->base = in->c + 1;
                 it->count = n;
             }
@@ -363,15 +364,17 @@ void vir_operand_iterator_init(vir_operand_iterator *it, vir_function *f,
             uint32_t n =
                 in->a < f->block_count ? f->blocks[in->a].parameter_count : 0;
 
-            if ((uint64_t)in->c + n <= ne) {
+            if (static_cast<uint64_t>(in->c) + n <= ne) {
                 it->base = in->c;
                 it->count = n;
             }
         } else if ((op == VIR_OP_ASM || op == VIR_OP_ASMGOTO) &&
-                   (uint64_t)in->b + 2 <= ne) {
+                   static_cast<uint64_t>(in->b) + 2 <= ne) {
             uint32_t no = f->extra[in->b], ni = f->extra[in->b + 1];
 
-            if ((uint64_t)in->b + 2 + no + 2 * (uint64_t)ni <= ne) {
+            if (static_cast<uint64_t>(in->b) + 2 + no +
+                    2 * static_cast<uint64_t>(ni) <=
+                ne) {
                 it->base = in->b + 2 + no + 1; /* the first input's value */
                 it->count = ni;
                 it->stride = 2;
@@ -382,7 +385,9 @@ void vir_operand_iterator_init(vir_operand_iterator *it, vir_function *f,
                  ty = in->a < f->insn_count ? f->insns[in->a].type : 0;
         uint32_t st = ty == VIR_TYPE_I32 ? 3 : ty == VIR_TYPE_I64 ? 5 : 0;
 
-        if (st && (uint64_t)in->c + 1 + (uint64_t)n * st <= ne) {
+        if (st &&
+            static_cast<uint64_t>(in->c) + 1 + static_cast<uint64_t>(n) * st <=
+                ne) {
             it->base = in->c + 1 + st - 1;
             it->count = n;
             it->stride = st;
@@ -390,21 +395,21 @@ void vir_operand_iterator_init(vir_operand_iterator *it, vir_function *f,
     } else if (op == VIR_OP_IBR && in->c < ne) {
         uint32_t n = f->extra[in->c];
 
-        if ((uint64_t)in->c + 1 + n <= ne) {
+        if (static_cast<uint64_t>(in->c) + 1 + n <= ne) {
             it->base = in->c + 1;
             it->count = n;
         }
     } else if (op == VIR_OP_ASMGOTO && in->c < ne) {
         uint32_t n = f->extra[in->c];
 
-        if ((uint64_t)in->c + 2 + n <= ne) {
+        if (static_cast<uint64_t>(in->c) + 2 + n <= ne) {
             it->base = in->c + 1;
             it->count = n + 1; /* the fallthrough block, then the labels */
         }
     } else if (op == VIR_OP_INVOKE && in->c < ne) {
         uint32_t n = f->extra[in->c];
 
-        if ((uint64_t)in->c + 3 + n <= ne) {
+        if (static_cast<uint64_t>(in->c) + 3 + n <= ne) {
             it->base = in->c + 1 + n; /* after the values: normal, unwind */
             it->count = 2;
         }
@@ -451,7 +456,7 @@ VPRIV bool vir_successors_build(vir_function *f, uint32_t *off, uint32_t *succ)
         uint32_t t;
 
         off[b] = e;
-        if ((uint64_t)k->first + k->insn_count > f->insn_count ||
+        if (static_cast<uint64_t>(k->first) + k->insn_count > f->insn_count ||
             !k->insn_count)
             continue;
         t = vir_block_terminator(f, b);
@@ -488,7 +493,7 @@ bool vir_cfg_build(vir_function *f)
     ne = off[n];
     if (ne > VIR_MAX_EXTRA - f->extra_count)
         return false;
-    memset(cnt, 0, (size_t)n * 4);
+    memset(cnt, 0, static_cast<size_t>(n) * 4);
     for (auto entry : vspan(succ, ne))
         cnt[entry]++;
     for (uint32_t b = 0, p = f->extra_count; b < n; b++) {
@@ -772,7 +777,7 @@ bool vir_canon(vir_function *f)
     /* pass 1: the constants in order of first use (duplicates unified), written to dst */
     dst = x->insns[x->current ^ 1];
     memset(&dst[0], 0, sizeof(vir_insn));
-    memset(tmp, 0xff, (size_t)f->insn_count * 4);
+    memset(tmp, 0xff, static_cast<size_t>(f->insn_count) * 4);
     tmp[0] = 0;
     vir_constant_table_reset(x);
     {
@@ -782,7 +787,8 @@ bool vir_canon(vir_function *f)
         for (auto entry : vspan(order, nord)) {
             const vir_block *kb = &f->blocks[entry];
 
-            if ((uint64_t)kb->first + kb->insn_count > f->insn_count)
+            if (static_cast<uint64_t>(kb->first) + kb->insn_count >
+                f->insn_count)
                 return false;
             for (uint32_t q = kb->first; q < kb->first + kb->insn_count; q++) {
                 vir_insn y = f->insns[q];
@@ -918,8 +924,8 @@ VPRIV void *vir_unit_alloc(vir_unit *u, size_t n)
         abort();
     if (u->heap_size == u->heap_capacity) {
         u->heap_capacity = u->heap_capacity ? u->heap_capacity * 2 : 64;
-        u->heap =
-            (void **)(realloc(u->heap, u->heap_capacity * sizeof(void *)));
+        u->heap = static_cast<void **>(
+            realloc(u->heap, u->heap_capacity * sizeof(void *)));
         if (!u->heap)
             abort();
     }
@@ -929,7 +935,7 @@ VPRIV void *vir_unit_alloc(vir_unit *u, size_t n)
 
 VPRIV const char *vir_unit_string_copy(vir_unit *u, const char *s, size_t n)
 {
-    char *p = (char *)vir_unit_alloc(u, n + 1);
+    char *p = static_cast<char *>(vir_unit_alloc(u, n + 1));
 
     memcpy(p, s, n);
     p[n] = 0;
@@ -988,18 +994,20 @@ uint32_t vir_unit_signature_words_intern(vir_unit *u, const uint32_t *w,
     for (uint32_t i = 0; i < u->signature_count; i++)
         if (u->signatures[i].count == n &&
             !memcmp(&u->signature_words[u->signatures[i].offset], w,
-                    (size_t)n * 4))
+                    static_cast<size_t>(n) * 4))
             return i;
     while (u->signature_word_count + n > u->signature_word_capacity) {
         u->signature_word_capacity =
             u->signature_word_capacity ? u->signature_word_capacity * 2 : 64;
-        u->signature_words = (uint32_t *)(realloc(
-            u->signature_words, (size_t)u->signature_word_capacity * 4));
+        u->signature_words = static_cast<uint32_t *>(
+            realloc(u->signature_words,
+                    static_cast<size_t>(u->signature_word_capacity) * 4));
         if (!u->signature_words)
             abort();
     }
     VIR_UNIT_GROW(u->signatures, u->signature_count, u->signature_capacity);
-    memcpy(&u->signature_words[u->signature_word_count], w, (size_t)n * 4);
+    memcpy(&u->signature_words[u->signature_word_count], w,
+           static_cast<size_t>(n) * 4);
     u->signatures[u->signature_count].offset = u->signature_word_count;
     u->signatures[u->signature_count].count = n;
     u->signature_word_count += n;
@@ -1020,24 +1028,26 @@ static void *vir_array_duplicate(const void *p, size_t n)
 static void vir_function_copy(vir_function *d, const vir_function *f)
 {
     *d = *f;
-    d->insns = (vir_insn *)(vir_array_duplicate(
-        f->insns, (size_t)f->insn_count * sizeof(vir_insn)));
-    d->blocks = (vir_block *)(vir_array_duplicate(
-        f->blocks, (size_t)f->block_count * sizeof(vir_block)));
-    d->slot = (vir_slot *)(vir_array_duplicate(f->slot, (size_t)f->slot_count *
-                                                            sizeof(vir_slot)));
-    d->extra =
-        (uint32_t *)(vir_array_duplicate(f->extra, (size_t)f->extra_count * 4));
-    d->locations = (vir_location *)(vir_array_duplicate(
-        f->locations, (size_t)f->location_count * sizeof(vir_location)));
+    d->insns = static_cast<vir_insn *>(vir_array_duplicate(
+        f->insns, static_cast<size_t>(f->insn_count) * sizeof(vir_insn)));
+    d->blocks = static_cast<vir_block *>(vir_array_duplicate(
+        f->blocks, static_cast<size_t>(f->block_count) * sizeof(vir_block)));
+    d->slot = static_cast<vir_slot *>(vir_array_duplicate(
+        f->slot, static_cast<size_t>(f->slot_count) * sizeof(vir_slot)));
+    d->extra = static_cast<uint32_t *>(
+        vir_array_duplicate(f->extra, static_cast<size_t>(f->extra_count) * 4));
+    d->locations = static_cast<vir_location *>(vir_array_duplicate(
+        f->locations,
+        static_cast<size_t>(f->location_count) * sizeof(vir_location)));
     d->scratch = nullptr;
 }
 
 void vir_function_save(vir_unit *u, const vir_function *f, uint32_t sym)
 {
     VIR_UNIT_GROW(u->functions, u->function_count, u->function_capacity);
-    u->function_symbols = (uint32_t *)(realloc(
-        u->function_symbols, (size_t)u->function_capacity * sizeof(uint32_t)));
+    u->function_symbols = static_cast<uint32_t *>(
+        realloc(u->function_symbols,
+                static_cast<size_t>(u->function_capacity) * sizeof(uint32_t)));
     if (!u->function_symbols)
         abort();
     vir_function_copy(&u->functions[u->function_count], f);
@@ -1065,12 +1075,15 @@ void vir_function_load(vir_function *f, const vir_unit *u, uint32_t i)
     f->version = s->version;
     f->signature = s->signature;
     f->personality = s->personality;
-    memcpy(f->insns, s->insns, (size_t)s->insn_count * sizeof(vir_insn));
-    memcpy(f->blocks, s->blocks, (size_t)s->block_count * sizeof(vir_block));
-    memcpy(f->slot, s->slot, (size_t)s->slot_count * sizeof(vir_slot));
-    memcpy(f->extra, s->extra, (size_t)s->extra_count * 4);
+    memcpy(f->insns, s->insns,
+           static_cast<size_t>(s->insn_count) * sizeof(vir_insn));
+    memcpy(f->blocks, s->blocks,
+           static_cast<size_t>(s->block_count) * sizeof(vir_block));
+    memcpy(f->slot, s->slot,
+           static_cast<size_t>(s->slot_count) * sizeof(vir_slot));
+    memcpy(f->extra, s->extra, static_cast<size_t>(s->extra_count) * 4);
     memcpy(f->locations, s->locations,
-           (size_t)s->location_count * sizeof(vir_location));
+           static_cast<size_t>(s->location_count) * sizeof(vir_location));
     f->insn_count = s->insn_count;
     f->constant_count = s->constant_count;
     f->block_count = s->block_count;

@@ -9,8 +9,9 @@ VPRIV int virbuild_atomic(codegen_context *e, int op, int size, int rp, int rv,
                           int rexp)
 {
     uint32_t ty = virbuild_integer_type(size),
-             fl = virbuild_memory_flags_make(size, (uint32_t)size, false), p,
-             v = 0;
+             fl = virbuild_memory_flags_make(size, static_cast<uint32_t>(size),
+                                             false),
+             p, v = 0;
     int r;
 
     if (op == WALK_ATOMIC_FENCE) {
@@ -171,7 +172,7 @@ VPRIV int virbuild_va_arg(codegen_context *e, int rap, ast_qualified_type t)
     uint64_t size = codegen_type_size(c, t);
     bool big = codegen_type_is_record_like(c, t) && size > 16;
     codegen_lvalue ap = {.kind = CODEGEN_LVALUE_REGISTER,
-                         .register_number = (uint8_t)rap,
+                         .register_number = static_cast<uint8_t>(rap),
                          .align = 8};
     uint32_t p, q;
     int r, rn;
@@ -194,7 +195,9 @@ VPRIV int virbuild_va_arg(codegen_context *e, int rap, ast_qualified_type t)
     q = virbuild_insn_append(
         e, VIR_OP_PTRADD, VIR_TYPE_PTR, 0, p,
         virbuild_constant_integer(
-            e, VIR_TYPE_I64, big ? 8 : (int64_t)((size + 7) & ~(uint64_t)7)),
+            e, VIR_TYPE_I64,
+            big ? 8
+                : static_cast<int64_t>((size + 7) & ~static_cast<uint64_t>(7))),
         0);
     rn = virbuild_treg(e);
     virbuild_register_write(e, rn, q);
@@ -203,7 +206,7 @@ VPRIV int virbuild_va_arg(codegen_context *e, int rap, ast_qualified_type t)
     virbuild_register_write(e, r, p);
     if (big) {
         codegen_lvalue m = {.kind = CODEGEN_LVALUE_REGISTER,
-                            .register_number = (uint8_t)r,
+                            .register_number = static_cast<uint8_t>(r),
                             .align = 8};
 
         virbuild_load(e, r, &m, 8, false);
@@ -230,7 +233,7 @@ VPRIV void virbuild_retrec(codegen_context *e, int raddr,
                              .register_number = (uint8_t)(raddr),
                              .offset = 8 * j);
             int bytes = 8;
-            uint64_t left = r->size - 8 * (uint64_t)j;
+            uint64_t left = r->size - 8 * static_cast<uint64_t>(j);
 
             /* a piece of 1, 2 or 4 bytes: its own, as for an argument.  A word
              * would read past what was stored and stall */
@@ -238,11 +241,12 @@ VPRIV void virbuild_retrec(codegen_context *e, int raddr,
                 bytes = 4;
             else if (ty == VIR_TYPE_I64 &&
                      (left == 1 || left == 2 || left == 4))
-                bytes = (int)left;
+                bytes = static_cast<int>(left);
             virbuild_load(e, q, &at, bytes, false);
             uint32_t v = virbuild_register_read(e, q, ty);
-            virbuild_variable_write(e, (uint32_t)(VIRBUILD_RESULT_VARIABLE + j),
-                                    e->vir_builder->current_block, v);
+            virbuild_variable_write(
+                e, static_cast<uint32_t>(VIRBUILD_RESULT_VARIABLE + j),
+                e->vir_builder->current_block, v);
             virbuild_tfree(e, q);
         }
         q = -1;
@@ -267,7 +271,7 @@ VPRIV void virbuild_prefetch(codegen_context *e, int r, int kind)
     uint32_t address = virbuild_register_read(e, r, VIR_TYPE_PTR);
 
     virbuild_insn_append(e, VIR_OP_PREFETCH, VIR_TYPE_VOID, 0, address,
-                         (uint32_t)kind, 0);
+                         static_cast<uint32_t>(kind), 0);
 }
 
 VPRIV void virbuild_barrier(codegen_context *e)

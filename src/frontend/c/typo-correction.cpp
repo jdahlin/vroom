@@ -75,7 +75,8 @@ static uint32_t cc_typo_symbol_find(cc *c, uint32_t id, bool types, int kws,
     if (kw)
         *kw = 0;
     /* clang tries 50 corrections per TU (failed ones count): each scans every symbol */
-    if (lim == -2 || (lim != -1 && c->ntypo++ >= (uint32_t)(lim ? lim : 50)))
+    if (lim == -2 ||
+        (lim != -1 && c->ntypo++ >= static_cast<uint32_t>(lim ? lim : 50)))
         return 0;
     max = best = (n + 2) / 3;
     for (uint32_t i = 1; i < c->nsym; i++) {
@@ -173,7 +174,8 @@ static const char *cc_typo_c23_word(cc *c, uint32_t id)
         return nullptr;
     n = cc_identifier_name(id, &m);
     for (auto entry : t)
-        if ((int)strlen(entry.w) == m && !memcmp(entry.w, n, (size_t)m))
+        if (static_cast<int>(strlen(entry.w)) == m &&
+            !memcmp(entry.w, n, static_cast<size_t>(m)))
             return entry.h;
     return nullptr;
 }
@@ -208,7 +210,8 @@ CC_PRIVATE uint32_t cc_undeclared_report(cc *c, const char *msg, uint32_t id,
     if (mac) {
         int m;
         const char *t = cc_identifier_name(id, &m);
-        diag_info d = {"error", loc, &r, 1, nullptr, 0, t, (uint32_t)m};
+        diag_info d = {"error", loc, &r, 1,
+                       nullptr, 0,   t,  static_cast<uint32_t>(m)};
 
         cc_report_error_limit(c), c->errors++, c->ndiag++;
         diag_report_extended(c->p, &d,
@@ -221,10 +224,11 @@ CC_PRIVATE uint32_t cc_undeclared_report(cc *c, const char *msg, uint32_t id,
     if (s || k) {
         int m;
         const char *t = cc_identifier_name(s ? c->syms[s].name : k, &m);
-        char *fs = (char *)(cc_heap_allocate(c, (size_t)m + 1));
+        char *fs = static_cast<char *>(
+            cc_heap_allocate(c, static_cast<size_t>(m) + 1));
         diag_fixit fx;
 
-        memcpy(fs, t, (size_t)m), fs[m] = 0;
+        memcpy(fs, t, static_cast<size_t>(m)), fs[m] = 0;
         fx = VCC_LITERAL(diag_fixit, r.b, r.e, fs, DIAG_APPLICABILITY_MAYBE);
         report(c, "error", loc, &r, 1, &fx, 1,
                tn ? "unknown type name '%.*s'; did you mean '%s'?"

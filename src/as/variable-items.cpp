@@ -37,12 +37,12 @@ VPRIV struct as_variable_item *as_variable_item_add(as_context *a, int kind)
         if (a->variable_item_count)
             memcpy(t, a->variable_items,
                    sizeof *a->variable_items * a->variable_item_count);
-        a->variable_items = (struct as_variable_item *)t;
+        a->variable_items = static_cast<struct as_variable_item *>(t);
         a->variable_item_capacity = nc;
     }
     struct as_variable_item *v = &a->variable_items[a->variable_item_count++];
     memset(v, 0, sizeof *v);
-    v->kind = (uint8_t)kind;
+    v->kind = static_cast<uint8_t>(kind);
     v->fragment = a->fragment_current;
     a->fragment_current = elf_split(a->object, a->fragment_current);
     return v;
@@ -53,7 +53,7 @@ static struct as_variable_item *as_short_branch_add(as_context *a, int cc)
 {
     struct as_variable_item *it =
         as_variable_item_add(a, AS_VARIABLE_ITEM_X64_BRANCH);
-    it->code = (uint8_t)cc;
+    it->code = static_cast<uint8_t>(cc);
     it->size = 2;
     return it;
 }
@@ -109,9 +109,9 @@ VPRIV int as_directive_prefalign(as_context *a, const char *p, const char *e)
     struct as_variable_item *v =
         as_variable_item_add(a, AS_VARIABLE_ITEM_PREFALIGN);
     v->end_symbol = y;
-    v->log2_alignment = (uint8_t)p2;
-    v->code = (uint8_t)nop;
-    v->fill = (uint8_t)fill;
+    v->log2_alignment = static_cast<uint8_t>(p2);
+    v->code = static_cast<uint8_t>(nop);
+    v->fill = static_cast<uint8_t>(fill);
     return 0;
 }
 
@@ -125,7 +125,9 @@ static uint32_t as_variable_item_index(ElfObj *o, uint32_t f)
 {
     return f < o->nsec
                ? f
-               : o->nsec + (uint32_t)(o->frags.cap / sizeof(ElfFrag)) - 1 - f;
+               : o->nsec +
+                     static_cast<uint32_t>(o->frags.cap / sizeof(ElfFrag)) - 1 -
+                     f;
 }
 
 static uint64_t as_variable_offset_sum(as_context *a, uint32_t i)
@@ -174,7 +176,7 @@ static int as_symbol_section_offset(as_context *a, uint32_t y, uint32_t *sec,
     if (!(s->flags & ESYM_DEFINED) || (s->flags & ESYM_ABS))
         return -1;
     *sec = elf_frag(a->object, s->frag)->sec;
-    *off = (int64_t)(as_fragment_base(a, s->frag) + s->value);
+    *off = static_cast<int64_t>(as_fragment_base(a, s->frag) + s->value);
     return 0;
 }
 
@@ -190,8 +192,8 @@ static int as_leb128_length(int64_t v, int sgn)
     if (sgn)
         as_leb128_signed_append(&b, v);
     else
-        as_leb128_unsigned_append(&b, (uint64_t)v);
-    return (int)b.n;
+        as_leb128_unsigned_append(&b, static_cast<uint64_t>(v));
+    return static_cast<int>(b.n);
 }
 
 /* v under the current layout: label differences in one section, deferred expressions */
@@ -210,7 +212,7 @@ static int as_value_evaluate_in_layout(as_context *a, as_value v, int64_t *out,
         int op;
         ElfVal ex, ey;
         if (s->flags & ESYM_ABS)
-            k[i] = (int64_t)s->value;
+            k[i] = static_cast<int64_t>(s->value);
         else if (elf_expr_get(a->object, y[i], &op, &ex, &ey)) {
             int64_t p, q;
             if (as_value_evaluate_in_layout(a, ex, &p, depth + 1) ||
@@ -253,14 +255,15 @@ VPRIV void as_variable_items_finish(as_context *a)
     ElfObj *o = a->object;
     for (uint32_t i = 0; i < a->variable_item_count; i++)
         elf_frag(o, a->variable_items[i].fragment)->aux = i + 1;
-    uint32_t count =
-        o->nsec + (uint32_t)(o->frags.cap / sizeof(ElfFrag)) - 1 - o->nfrag;
-    a->variable_rank = (uint32_t *)(as_region_alloc(&a->definitions,
-                                                    sizeof(uint32_t) * count));
-    a->variable_size_tree = (uint64_t *)(as_region_alloc(
-        &a->definitions, sizeof(uint64_t) * count));
-    a->variable_offsets_previous = (uint64_t *)(as_region_alloc(
-        &a->definitions, sizeof(uint64_t) * count));
+    uint32_t count = o->nsec +
+                     static_cast<uint32_t>(o->frags.cap / sizeof(ElfFrag)) - 1 -
+                     o->nfrag;
+    a->variable_rank = static_cast<uint32_t *>(
+        as_region_alloc(&a->definitions, sizeof(uint32_t) * count));
+    a->variable_size_tree = static_cast<uint64_t *>(
+        as_region_alloc(&a->definitions, sizeof(uint64_t) * count));
+    a->variable_offsets_previous = static_cast<uint64_t *>(
+        as_region_alloc(&a->definitions, sizeof(uint64_t) * count));
     memset(a->variable_size_tree, 0, sizeof(uint64_t) * count);
     a->variable_rank_count = count - 1;
     uint32_t rank = 0;
@@ -274,7 +277,7 @@ VPRIV void as_variable_items_finish(as_context *a)
                                             ? a->variable_items[p->aux - 1].size
                                             : 0));
         }
-    uint64_t *prev = (uint64_t *)(as_region_alloc(
+    uint64_t *prev = static_cast<uint64_t *>(as_region_alloc(
         &a->definitions, sizeof(uint64_t) * (a->variable_item_count + 1)));
     /* pass -1 lays out the items with every jump short (MC's first layout); then each pass
 	   relaxes the jumps against the previous pass's layout and lays the rest out again */
@@ -300,7 +303,7 @@ VPRIV void as_variable_items_finish(as_context *a)
                      ns = 0;
             if (v->kind == AS_VARIABLE_ITEM_PREFALIGN ||
                 v->kind == AS_VARIABLE_ITEM_ALIGN) {
-                uint64_t al = (uint64_t)1 << v->log2_alignment;
+                uint64_t al = static_cast<uint64_t>(1) << v->log2_alignment;
                 if (v->kind == AS_VARIABLE_ITEM_PREFALIGN) {
                     uint32_t nf = elf_frag(o, v->fragment)->cont, sc;
                     int64_t eo;
@@ -310,15 +313,17 @@ VPRIV void as_variable_items_finish(as_context *a)
                                            "follow in the same section");
                         return;
                     }
-                    uint64_t size = (uint64_t)eo - as_fragment_base(a, nf);
+                    uint64_t size =
+                        static_cast<uint64_t>(eo) - as_fragment_base(a, nf);
                     al = 1;
-                    while (al < size && al < ((uint64_t)1 << v->log2_alignment))
+                    while (al < size &&
+                           al < (static_cast<uint64_t>(1) << v->log2_alignment))
                         al <<= 1;
                     if (o->machine ==
                         EM_X86_64) { /* x86: never lowered (a size and an alignment inside can oscillate) */
-                        if (al < (uint64_t)v->value.c)
-                            al = (uint64_t)v->value.c;
-                        v->value.c = (int64_t)al;
+                        if (al < static_cast<uint64_t>(v->value.c))
+                            al = static_cast<uint64_t>(v->value.c);
+                        v->value.c = static_cast<int64_t>(al);
                     }
                 }
                 ns = (al - (end & (al - 1))) & (al - 1);
@@ -326,7 +331,7 @@ VPRIV void as_variable_items_finish(as_context *a)
                     ns = 0;
                 if (v->kind == AS_VARIABLE_ITEM_PREFALIGN) {
                     ElfSec *s = elf_sec(o, elf_frag(o, v->fragment)->sec);
-                    unsigned lg = (unsigned)__builtin_ctzll(al);
+                    unsigned lg = static_cast<unsigned>(__builtin_ctzll(al));
                     if (lg > s->align)
                         s->align = lg;
                 }
@@ -339,7 +344,7 @@ VPRIV void as_variable_items_finish(as_context *a)
                     as_error_report(a, "expected absolute expression");
                     return;
                 }
-                ns = x > 0 ? (uint64_t)x : 0;
+                ns = x > 0 ? static_cast<uint64_t>(x) : 0;
             } else if (v->kind == AS_VARIABLE_ITEM_X64_BRANCH) {
                 /* the short form while the target is a local label of this section within reach */
                 uint64_t big = v->code == 16 ? 5 : 6;
@@ -370,8 +375,8 @@ VPRIV void as_variable_items_finish(as_context *a)
                         as_symbol_section_offset(a, t.add, &sc, &to) ||
                         sc != elf_frag(o, v->fragment)->sec;
                     as_variable_sizes_previous = nullptr;
-                    if (r ||
-                        !as_value_fits_int8(to + t.c - (int64_t)(pend + 2)))
+                    if (r || !as_value_fits_int8(
+                                 to + t.c - static_cast<int64_t>(pend + 2)))
                         ns = big;
                 }
             } else {
@@ -380,8 +385,8 @@ VPRIV void as_variable_items_finish(as_context *a)
                     as_error_report(a, "expected absolute expression");
                     return;
                 }
-                ns = (uint64_t)as_leb128_length(x, v->kind ==
-                                                       AS_VARIABLE_ITEM_SLEB);
+                ns = static_cast<uint64_t>(
+                    as_leb128_length(x, v->kind == AS_VARIABLE_ITEM_SLEB));
                 if (ns < v->size)
                     ns = v->size; /* never shrink: converges */
             }
@@ -420,17 +425,19 @@ VPRIV void as_variable_items_finish(as_context *a)
                 int64_t to = 0;
 
                 as_symbol_section_offset(a, t.add, &sc, &to);
-                q[0] = (uint8_t)(v->code == 16 ? 0xeb : 0x70 + v->code);
-                q[1] = (uint8_t)(to + t.c -
-                                 (int64_t)(as_fragment_base(a, v->fragment) +
-                                           qoff + 2));
+                q[0] =
+                    static_cast<uint8_t>(v->code == 16 ? 0xeb : 0x70 + v->code);
+                q[1] = static_cast<uint8_t>(
+                    to + t.c -
+                    static_cast<int64_t>(as_fragment_base(a, v->fragment) +
+                                         qoff + 2));
                 continue;
             }
             if (v->code == 16) {
                 q[0] = 0xe9;
             } else {
                 q[0] = 0x0f;
-                q[1] = (uint8_t)(0x80 + v->code);
+                q[1] = static_cast<uint8_t>(0x80 + v->code);
             }
             memset(q + pad - 4, 0, 4);
             t.c -= 4;
@@ -447,7 +454,7 @@ VPRIV void as_variable_items_finish(as_context *a)
             if (v->kind == AS_VARIABLE_ITEM_SLEB)
                 as_leb128_signed_append(&b, x);
             else
-                as_leb128_unsigned_append(&b, (uint64_t)x);
+                as_leb128_unsigned_append(&b, static_cast<uint64_t>(x));
             if (b.n <
                 pad) { /* padded to the relaxed size (MC: padding bytes 0x80 ..) */
                 t[b.n - 1] |= 0x80;

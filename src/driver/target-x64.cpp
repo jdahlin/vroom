@@ -77,7 +77,8 @@ static const char *driver_target_features_parse(
         if (!strcmp(name, "sse4"))
             name = enable ? "sse4.2" : "sse4.1";
         int bit = x86_feature_find(name);
-        if (bit < 0 || !x86_feature_has(x86_cli_valid, (unsigned)bit)) {
+        if (bit < 0 ||
+            !x86_feature_has(x86_cli_valid, static_cast<unsigned>(bit))) {
             /* Driver/code-model switches are not instruction-set feature names. */
             if (!strncmp(name, "arch=", 5) || !strncmp(name, "tune=", 5) ||
                 !strncmp(name, "cmodel=", 7) ||
@@ -122,8 +123,9 @@ static const char *driver_target_features_parse(
         }
         if (superseded)
             continue;
-        x86_feature_apply(features, (unsigned)bit, enable);
-        x86_features expanded = x86_feature_change((unsigned)bit, enable);
+        x86_feature_apply(features, static_cast<unsigned>(bit), enable);
+        x86_features expanded =
+            x86_feature_change(static_cast<unsigned>(bit), enable);
         for (unsigned w = 0; w < X86_FEATURE_WORDS; w++) {
             uint64_t change = expanded.bits[w];
             if (enable)
@@ -163,7 +165,8 @@ VPRIV int driver_target_features_check(struct driver_job *job, int argc,
             if (!strcmp(name, "80387"))
                 name = "x87";
             int bit = x86_feature_find(name);
-            if (bit < 0 || !x86_feature_has(x86_cli_valid, (unsigned)bit))
+            if (bit < 0 ||
+                !x86_feature_has(x86_cli_valid, static_cast<unsigned>(bit)))
                 continue;
             dprintf(job->errfd,
                     "vcc: error: unsupported option '%s' for target '%s'\n", a,

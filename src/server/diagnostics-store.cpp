@@ -50,7 +50,7 @@ struct vccd_diagnostics_interned_string {
 static inline char *
 vccd_diagnostics_string_text(vccd_diagnostics_interned_string *p)
 {
-    return (char *)(p + 1);
+    return reinterpret_cast<char *>(p + 1);
 }
 
 #define VCCD_DIAGNOSTICS_BUCKETS 4096
@@ -77,9 +77,9 @@ static void *vccd_diagnostics_realloc(void *p, size_t n)
 
 static char *vccd_diagnostics_strdup(const char *s)
 {
-    return s ? strcpy(
-                   (char *)(vccd_diagnostics_realloc(nullptr, strlen(s) + 1)),
-                   s)
+    return s ? strcpy(static_cast<char *>(
+                          vccd_diagnostics_realloc(nullptr, strlen(s) + 1)),
+                      s)
              : nullptr;
 }
 
@@ -88,7 +88,7 @@ static uint32_t vccd_diagnostics_string_hash(const char *s)
     uint32_t h = 2166136261u;
 
     while (*s)
-        h = (h ^ (unsigned char)*s++) * 16777619u;
+        h = (h ^ static_cast<unsigned char>(*s++)) * 16777619u;
     return h;
 }
 
@@ -116,8 +116,8 @@ static const char *vccd_diagnostics_string_intern(const char *s, bool path)
     for (e = vccd_diagnostics_string_buckets[h]; e; e = e->next)
         if (!strcmp(vccd_diagnostics_string_text(e), s))
             return vccd_diagnostics_string_text(e);
-    e = (vccd_diagnostics_interned_string *)(vccd_diagnostics_realloc(
-        nullptr, sizeof(*e) + strlen(s) + 1));
+    e = static_cast<vccd_diagnostics_interned_string *>(
+        vccd_diagnostics_realloc(nullptr, sizeof(*e) + strlen(s) + 1));
     strcpy(vccd_diagnostics_string_text(e), s);
     e->next = vccd_diagnostics_string_buckets[h],
     vccd_diagnostics_string_buckets[h] = e;
@@ -136,7 +136,7 @@ static bool vccd_diagnostics_key_is_seen(diag_sink *s, uint64_t key)
         size_t nc = vccd_diagnostics_dedup_capacity
                         ? 2 * vccd_diagnostics_dedup_capacity
                         : 1024;
-        uint64_t *n = (uint64_t *)(calloc(nc, sizeof(*n)));
+        uint64_t *n = static_cast<uint64_t *>(calloc(nc, sizeof(*n)));
 
         if (!n)
             abort();
@@ -172,7 +172,8 @@ static void vccd_diagnostics_json_append(vccd_diagnostics_job *j, const char *s,
 {
     if (j->json_length + n > j->json_capacity) {
         j->json_capacity = (j->json_length + n) * 2 + 256;
-        j->json = (char *)vccd_diagnostics_realloc(j->json, j->json_capacity);
+        j->json = static_cast<char *>(
+            vccd_diagnostics_realloc(j->json, j->json_capacity));
     }
     memcpy(j->json + j->json_length, s, n);
     j->json_length += n;
@@ -183,14 +184,15 @@ static void vccd_diagnostics_json_string_append(vccd_diagnostics_job *j,
 {
     vccd_diagnostics_json_append(j, "\"", 1);
     for (; *s; s++) {
-        unsigned char c = (unsigned char)*s;
+        unsigned char c = static_cast<unsigned char>(*s);
         char e[8];
 
         if (c == '"' || c == '\\')
-            e[0] = '\\', e[1] = (char)c, vccd_diagnostics_json_append(j, e, 2);
+            e[0] = '\\', e[1] = static_cast<char>(c),
+            vccd_diagnostics_json_append(j, e, 2);
         else if (c < 0x20)
             vccd_diagnostics_json_append(
-                j, e, (size_t)snprintf(e, sizeof e, "\\u%04x", c));
+                j, e, static_cast<size_t>(snprintf(e, sizeof e, "\\u%04x", c)));
         else
             vccd_diagnostics_json_append(j, s, 1);
     }
@@ -200,9 +202,9 @@ static void vccd_diagnostics_json_string_append(vccd_diagnostics_job *j,
 /* pp: one top-level record */
 static void vccd_diagnostics_record_add(diag_sink *s, const diag_sink_record *r)
 {
-    vccd_diagnostics_job *j = (vccd_diagnostics_job *)s;
-    struct vccd_diagnostics_record d = {(unsigned char)r->level, nullptr,
-                                        nullptr};
+    vccd_diagnostics_job *j = reinterpret_cast<vccd_diagnostics_job *>(s);
+    struct vccd_diagnostics_record d = {static_cast<unsigned char>(r->level),
+                                        nullptr, nullptr};
 
     {
         VLOCK(vccd_diagnostics_lock);
@@ -216,9 +218,9 @@ static void vccd_diagnostics_record_add(diag_sink *s, const diag_sink_record *r)
     }
     if (j->record_count == j->record_capacity) {
         j->record_capacity = j->record_capacity ? 2 * j->record_capacity : 8;
-        j->records =
-            (struct vccd_diagnostics_record *)(vccd_diagnostics_realloc(
-                j->records, j->record_capacity * sizeof(*j->records)));
+        j->records = static_cast<struct vccd_diagnostics_record *>(
+            vccd_diagnostics_realloc(j->records,
+                                     j->record_capacity * sizeof(*j->records)));
     }
     j->records[j->record_count++] = d;
     if (!r->json || s->nojson || r->jlen < 2 || r->json[0] != '{') {
@@ -242,7 +244,7 @@ void vccd_diagnostics_job_begin(vccd_diagnostics_job *j, const char *cwd,
     j->sink.seen = vccd_diagnostics_key_is_seen;
     j->sink.record = vccd_diagnostics_record_add;
     n = (src[0] == '/' || !cwd ? 0 : strlen(cwd) + 1) + strlen(src) + 1;
-    j->unit_path = (char *)vccd_diagnostics_realloc(nullptr, n);
+    j->unit_path = static_cast<char *>(vccd_diagnostics_realloc(nullptr, n));
     if (src[0] == '/' || !cwd)
         strcpy(j->unit_path, src);
     else
@@ -270,11 +272,12 @@ void vccd_diagnostics_job_end(vccd_diagnostics_job *j, int ok)
         vccd_diagnostics_json_string_append(j, j->unit_path);
         vccd_diagnostics_json_append(
             j, n,
-            (size_t)snprintf(n, sizeof n, ",\"omitted\":%u}\n", j->omitted));
+            static_cast<size_t>(
+                snprintf(n, sizeof n, ",\"omitted\":%u}\n", j->omitted)));
     }
     if (ok && j->record_count) {
-        nt = (vccd_diagnostics_unit *)(vccd_diagnostics_realloc(nullptr,
-                                                                sizeof(*nt)));
+        nt = static_cast<vccd_diagnostics_unit *>(
+            vccd_diagnostics_realloc(nullptr, sizeof(*nt)));
         *nt = VCC_LITERAL(vccd_diagnostics_unit, NULL, j->unit_path, j->json,
                           j->json_length, j->records, j->record_count);
         j->unit_path = nullptr, j->json = nullptr, j->records = nullptr,
@@ -333,8 +336,8 @@ static void vccd_diagnostics_key_count_add(vccd_diagnostics_key_count **v,
         }
     if (*n == *c) {
         *c = *c ? 2 * *c : 16;
-        *v = (vccd_diagnostics_key_count *)(vccd_diagnostics_realloc(
-            *v, *c * sizeof(**v)));
+        *v = static_cast<vccd_diagnostics_key_count *>(
+            vccd_diagnostics_realloc(*v, *c * sizeof(**v)));
     }
     (*v)[(*n)++] =
         VCC_LITERAL(vccd_diagnostics_key_count, k, {!err, (unsigned int)(err)});
@@ -342,8 +345,9 @@ static void vccd_diagnostics_key_count_add(vccd_diagnostics_key_count **v,
 
 static int vccd_diagnostics_key_compare(const void *a, const void *b)
 {
-    const vccd_diagnostics_key_count *x = (const vccd_diagnostics_key_count *)a,
-                                     *y = (const vccd_diagnostics_key_count *)b;
+    const vccd_diagnostics_key_count
+        *x = static_cast<const vccd_diagnostics_key_count *>(a),
+        *y = static_cast<const vccd_diagnostics_key_count *>(b);
     unsigned tx = x->counts[0] + x->counts[1], ty = y->counts[0] + y->counts[1];
 
     return tx != ty ? (tx < ty) - (tx > ty) : strcmp(x->key, y->key);
@@ -351,8 +355,8 @@ static int vccd_diagnostics_key_compare(const void *a, const void *b)
 
 static int vccd_diagnostics_unit_compare(const void *a, const void *b)
 {
-    return strcmp((*(vccd_diagnostics_unit *const *)a)->unit_path,
-                  (*(vccd_diagnostics_unit *const *)b)->unit_path);
+    return strcmp((*static_cast<vccd_diagnostics_unit *const *>(a))->unit_path,
+                  (*static_cast<vccd_diagnostics_unit *const *>(b))->unit_path);
 }
 
 static bool vccd_diagnostics_write(int fd, const char *s, size_t n)
@@ -362,7 +366,7 @@ static bool vccd_diagnostics_write(int fd, const char *s, size_t n)
 
         if (w <= 0)
             return false;
-        s += w, n -= (size_t)w;
+        s += w, n -= static_cast<size_t>(w);
     }
     return true;
 }
@@ -385,7 +389,9 @@ static void vccd_diagnostics_table_print(int fd, const char *title,
 
         vccd_diagnostics_write(
             fd, line,
-            (size_t)(l < (int)sizeof line ? l : (int)sizeof line - 1));
+            static_cast<size_t>(l < static_cast<int>(sizeof line)
+                                    ? l
+                                    : static_cast<int>(sizeof line) - 1));
     }
 }
 
@@ -404,8 +410,9 @@ int vccd_diagnostics_query(const char *what, int fd, int errfd)
     for (vccd_diagnostics_unit *head : vccd_diagnostics_unit_buckets)
         for (vccd_diagnostics_unit *t = head; t; t = t->next) {
             if (n == c)
-                all = (vccd_diagnostics_unit **)(vccd_diagnostics_realloc(
-                    all, (c = c ? 2 * c : 64) * sizeof(*all)));
+                all = static_cast<vccd_diagnostics_unit **>(
+                    vccd_diagnostics_realloc(all, (c = c ? 2 * c : 64) *
+                                                      sizeof(*all)));
             all[n++] = t;
         }
     if (n)
@@ -438,8 +445,8 @@ int vccd_diagnostics_query(const char *what, int fd, int errfd)
                 vccd_diagnostics_duplicate_count == 1 ? "" : "s");
         for (auto &count : vspan(fl, nfl))
             if (strcmp(count.key, "(no flag)")) {
-                char *f = (char *)(vccd_diagnostics_realloc(
-                    nullptr, strlen(count.key) + 3));
+                char *f = static_cast<char *>(
+                    vccd_diagnostics_realloc(nullptr, strlen(count.key) + 3));
 
                 strcpy(f, "-W"), strcat(f, count.key);
                 count.key = f;

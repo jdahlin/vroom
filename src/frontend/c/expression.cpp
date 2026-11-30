@@ -47,18 +47,18 @@ static bool cc_vector_scalar_is_ok(cc *c, uint32_t s, ast_qualified_type et)
     k = cc_constant_eval(c, s, &v) &&
         (v.kind == CC_VALUE_INTEGER || v.kind == CC_VALUE_FLOAT);
     if (cc_type_is_integer(c, et)) {
-        unsigned b = (unsigned)cc_type_size(c, et) * 8;
+        unsigned b = static_cast<unsigned>(cc_type_size(c, et)) * 8;
 
         if (cc_type_is_float(c, st))
             return false;
         if (k && v.kind == CC_VALUE_INTEGER) {
             if (cc_type_is_signed(c, et))
-                return v.i >= -((i128)1 << (b - 1)) &&
-                       v.i < ((i128)1 << (b - 1));
-            return v.i >= -((i128)1 << (b - 1)) &&
+                return v.i >= -(static_cast<i128>(1) << (b - 1)) &&
+                       v.i < (static_cast<i128>(1) << (b - 1));
+            return v.i >= -(static_cast<i128>(1) << (b - 1)) &&
                    (b >= 128 ||
-                    v.i <
-                        ((i128)1 << b)); /* (clang: -18 into unsigned lanes) */
+                    v.i < (static_cast<i128>(1)
+                           << b)); /* (clang: -18 into unsigned lanes) */
         }
         /* Signed-to-unsigned at the same width preserves every source bit.
 		 * The reverse conversion can lose the unsigned scalar's top bit. */
@@ -67,10 +67,12 @@ static bool cc_vector_scalar_is_ok(cc *c, uint32_t s, ast_qualified_type et)
                 (!cc_type_is_signed(c, et) || cc_type_is_signed(c, st)));
     }
     if (k && v.kind == CC_VALUE_INTEGER)
-        return cc_type_size(c, et) == 4 ? (i128)(float)v.i == v.i
-                                        : (i128)(double)v.i == v.i;
+        return cc_type_size(c, et) == 4
+                   ? static_cast<i128>(static_cast<float>(v.i)) == v.i
+                   : static_cast<i128>(static_cast<double>(v.i)) == v.i;
     if (k && v.kind == CC_VALUE_FLOAT && !v.ld)
-        return cc_type_size(c, et) != 4 || (double)(float)v.f == v.f;
+        return cc_type_size(c, et) != 4 ||
+               static_cast<double>(static_cast<float>(v.f)) == v.f;
     if (cc_type_is_float(c, st))
         return cc_type_size(c, st) <= cc_type_size(c, et);
     return cc_type_size(c, st) * 8 <= (cc_type_size(c, et) == 4 ? 24u : 53u);
@@ -98,7 +100,7 @@ static int cc_swizzle_index(char ch, int set)
     static const char *const sets[2] = {"xyzw", "rgba"};
     const char *q = strchr(sets[set], ch);
 
-    return ch && q ? (int)(q - sets[set]) : -1;
+    return ch && q ? static_cast<int>(q - sets[set]) : -1;
 }
 
 static void cc_swizzle_range_error(cc *c, uint32_t loc, ast_qualified_type vt)
@@ -138,9 +140,10 @@ static uint32_t cc_vector_swizzle_build(cc *c, uint32_t n, uint32_t id,
             ix[k++] = i;
     } else if ((s[0] == 's' || s[0] == 'S') && len > 1) {
         for (int i = 1; i < len && k < 16; i++) {
-            int d = isdigit((unsigned char)s[i])    ? s[i] - '0'
-                    : isxdigit((unsigned char)s[i]) ? (s[i] | 32) - 'a' + 10
-                                                    : 99;
+            int d = isdigit(static_cast<unsigned char>(s[i])) ? s[i] - '0'
+                    : isxdigit(static_cast<unsigned char>(s[i]))
+                        ? (s[i] | 32) - 'a' + 10
+                        : 99;
 
             if (d >= ne) {
                 cc_swizzle_range_error(c, loc, vt);
@@ -197,19 +200,19 @@ static uint32_t cc_vector_swizzle_build(cc *c, uint32_t n, uint32_t id,
         uint32_t a = cc_node_rvalue(c, n);
         ast_qualified_type rt;
 
-        while (p < (uint64_t)k * es)
+        while (p < static_cast<uint64_t>(k) * es)
             p <<= 1;
         rv = *AST_TYPE(c, cc_type_vector(c, et, (uint32_t)p));
-        rv.ext = (uint16_t)k;
+        rv.ext = static_cast<uint16_t>(k);
         rt = AST_QUALIFIED_TYPE(cc_type_intern(c, &rv), 0);
         cc_id_list_init(&args);
         cc_id_list_append(c, &args, a);
         cc_id_list_append(c, &args, a);
         for (uint64_t i = 0; i < p / es; i++)
-            cc_id_list_append(
-                c, &args,
-                cc_node_integer_new(c, i < (uint64_t)k ? ix[i] : -1,
-                                    cc_type_basic(AST_TYPE_INT), loc));
+            cc_id_list_append(c, &args,
+                              cc_node_integer_new(
+                                  c, i < static_cast<uint64_t>(k) ? ix[i] : -1,
+                                  cc_type_basic(AST_TYPE_INT), loc));
         return cc_builtin_node_new(c, CC_BUILTIN_SHUFFLEVECTOR, rt, loc, &args);
     }
 }
@@ -408,7 +411,7 @@ CC_PRIVATE uint32_t cc_assignment_build(cc *c, int op, uint32_t l, uint32_t r,
             return cc_node_error_new(c, loc);
         }
         n = cc_node_new_operands(c, AST_NODE_ASSIGN, lt, loc, l, r);
-        AST_NODE(n)->aux = (uint16_t)op;
+        AST_NODE(n)->aux = static_cast<uint16_t>(op);
         AST_NODE(n)->c = pt; /* computation type */
         return n;
     }
@@ -610,9 +613,9 @@ static __attribute__((noinline)) uint32_t cc_member_build_slow(cc *c,
         AST_NODE(m)->a = base;
         AST_NODE(m)->b = ti;
         AST_NODE(m)->c = path[i];
-        AST_NODE(m)->flags =
-            (uint8_t)((AST_NODE(base)->flags & AST_NODE_FLAG_LVALUE) |
-                      (f->bitfield ? AST_NODE_FLAG_BITFIELD : 0));
+        AST_NODE(m)->flags = static_cast<uint8_t>(
+            (AST_NODE(base)->flags & AST_NODE_FLAG_LVALUE) |
+            (f->bitfield ? AST_NODE_FLAG_BITFIELD : 0));
         base = m;
         bt = AST_NODE(m)->ty;
         if (unlikely(f->depr) && i == d - 1)
@@ -654,9 +657,9 @@ CC_PRIVATE uint32_t member(cc *c, uint32_t base, uint32_t name, uint32_t loc)
                 AST_NODE(m)->a = base;
                 AST_NODE(m)->b = t->aux;
                 AST_NODE(m)->c = i;
-                AST_NODE(m)->flags =
-                    (uint8_t)((AST_NODE(base)->flags & AST_NODE_FLAG_LVALUE) |
-                              (f->bitfield ? AST_NODE_FLAG_BITFIELD : 0));
+                AST_NODE(m)->flags = static_cast<uint8_t>(
+                    (AST_NODE(base)->flags & AST_NODE_FLAG_LVALUE) |
+                    (f->bitfield ? AST_NODE_FLAG_BITFIELD : 0));
                 return m;
             }
             if (!f->name && !f->bitfield && cc_type_is_record(c, f->ty))
@@ -790,17 +793,18 @@ static uint32_t cc_function_name_build(cc *c, uint32_t loc)
     const sym *f = c->fn ? &c->syms[c->fn] : nullptr;
     int len = 0;
     const char *s = f ? cc_identifier_name(f->name, &len) : "";
-    char *buf = (char *)(cc_heap_allocate(c, (size_t)len + 1));
+    char *buf =
+        static_cast<char *>(cc_heap_allocate(c, static_cast<size_t>(len) + 1));
     uint32_t si = c->nstr++, n;
 
-    memcpy(buf, s, (size_t)len);
+    memcpy(buf, s, static_cast<size_t>(len));
     buf[len] = 0;
     c->strs[si] =
         VCC_LITERAL(cstr, buf, (uint32_t)len + 1, 1, LEX_TOKEN_STRING);
     n = cc_node_new(
         c, AST_NODE_STRING,
         cc_type_array(c, AST_QUALIFIED_TYPE(AST_TYPE_CHAR, AST_QUALIFIER_CONST),
-                      (uint64_t)len + 1, 0),
+                      static_cast<uint64_t>(len) + 1, 0),
         loc);
     AST_NODE(n)->a = si;
     AST_NODE(n)->flags = AST_NODE_FLAG_LVALUE;
@@ -860,10 +864,11 @@ cc_primary_symbol_build(cc *c, uint32_t s, uint32_t id, uint32_t loc)
             y->flags |= AST_SYMBOL_FLAG_USED;
         if (unlikely(y->flags & AST_SYMBOL_FLAG_UNINITIALIZED_PENDING)) {
             if (tok(c)->kind == LEX_TOKEN_PERIOD)
-                y->flags &=
-                    (uint32_t)(~AST_SYMBOL_FLAG_UNINITIALIZED_PENDING); /* s.m: initializes it for the analysis */
+                y->flags &= static_cast<uint32_t>(
+                    ~AST_SYMBOL_FLAG_UNINITIALIZED_PENDING); /* s.m: initializes it for the analysis */
             else if (tok(c)->kind != LEX_TOKEN_EQUAL) {
-                y->flags &= (uint32_t)(~AST_SYMBOL_FLAG_UNINITIALIZED_PENDING);
+                y->flags &= static_cast<uint32_t>(
+                    ~AST_SYMBOL_FLAG_UNINITIALIZED_PENDING);
                 c->uv_any |=
                     4; /* read (or &) before any assignment: run the analysis */
             } else if (!cc_uninitialized_is_assigned_deeper(c, s))

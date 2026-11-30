@@ -112,11 +112,11 @@ VPRIV int em_cmpbounds(codegen_context *e, uint32_t n, uint32_t *operand)
     }
     v = codegen_integer_truncate(c, v, a->ty);
     if (codegen_type_is_signed(c, a->ty)) {
-        min = -((i128)1 << (sz * 8 - 1));
-        max = ((i128)1 << (sz * 8 - 1)) - 1;
+        min = -(static_cast<i128>(1) << (sz * 8 - 1));
+        max = (static_cast<i128>(1) << (sz * 8 - 1)) - 1;
     } else {
         min = 0;
-        max = (i128)(((u128)1 << (sz * 8)) - 1);
+        max = static_cast<i128>((static_cast<u128>(1) << (sz * 8)) - 1);
     }
     if (v == min && (op == LEX_TOKEN_LESS || op == LEX_TOKEN_GREATER_EQUAL))
         return op == LEX_TOKEN_GREATER_EQUAL;

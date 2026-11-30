@@ -105,8 +105,8 @@ cc_array_bounds_art_draw(cc *c, diag_record *d, const char *nm, int nml,
     /* the array's extent under its cells, then the index under its cell */
     ll = snprintf(t, sizeof t, " '%.*s': %lld x '%s', %lld bytes ", nml, nm, n,
                   ety, n * esz);
-    if (ll >= (int)sizeof t)
-        ll = (int)sizeof t - 1, t[ll - 1] = ' ';
+    if (ll >= static_cast<int>(sizeof t))
+        ll = static_cast<int>(sizeof t) - 1, t[ll - 1] = ' ';
     cc_array_bounds_art_repeat(&a, " ", ab);
     if (ae - ab >= ll + 4) {
         int l = (ae - ab - ll - 2) / 2;
@@ -168,7 +168,8 @@ CC_PRIVATE void cc_array_bounds_warn(cc *c, uint32_t n, bool addr)
     else if (AST_NODE(a)->op != AST_NODE_MEMBER)
         return;
     i = cv.i;
-    if (i >= 0 && (i < (i128)at->n || (addr && i == (i128)at->n)))
+    if (i >= 0 && (i < static_cast<i128>(at->n) ||
+                   (addr && i == static_cast<i128>(at->n))))
         return;
     {
         diag_span r[2] = {cc_node_range(c, a), cc_node_range(c, x->b)};
@@ -178,13 +179,14 @@ CC_PRIVATE void cc_array_bounds_warn(cc *c, uint32_t n, bool addr)
             d = cc_report_warning_begin(
                 c, "array-bounds", true, nullptr, r[0].b,
                 "array index %lld is before the beginning of the array",
-                (long long)i);
+                static_cast<long long>(i));
         else
-            d = cc_report_warning_begin(
-                c, "array-bounds", true, nullptr, r[0].b,
-                "array index %lld is past the end of "
-                "the array (that has type '%s')",
-                (long long)i, cc_type_array_name(c, AST_NODE(a)->ty));
+            d = cc_report_warning_begin(c, "array-bounds", true, nullptr,
+                                        r[0].b,
+                                        "array index %lld is past the end of "
+                                        "the array (that has type '%s')",
+                                        static_cast<long long>(i),
+                                        cc_type_array_name(c, AST_NODE(a)->ty));
         if (!d)
             return;
         diag_record_label_add(c->p, d, r[1].b, r[1].e, nullptr);
@@ -196,11 +198,13 @@ CC_PRIVATE void cc_array_bounds_warn(cc *c, uint32_t n, bool addr)
                 s ? cc_identifier_name(c->syms[s].name, &m) : nullptr;
 
             if (!s && src && len <= 32 && !memchr(src, '\n', len))
-                nm = src, m = (int)len;
+                nm = src, m = static_cast<int>(len);
             if (nm)
                 cc_array_bounds_art_draw(
-                    c, d, nm, m, (long long)at->n, (long long)i,
-                    (long long)cc_type_size(c, at->base), tyname(c, at->base));
+                    c, d, nm, m, static_cast<long long>(at->n),
+                    static_cast<long long>(i),
+                    static_cast<long long>(cc_type_size(c, at->base)),
+                    tyname(c, at->base));
         }
         if (s) {
             int m;
@@ -230,7 +234,7 @@ CC_PRIVATE void cc_array_bounds_warn(cc *c, uint32_t n, bool addr)
                 while (j < len && (t[j] == ' ' || t[j] == '\t' || t[j] == '\n'))
                     j++;
                 if (j && j < len)
-                    at0 = f->loc - (uint32_t)(len - j);
+                    at0 = f->loc - static_cast<uint32_t>(len - j);
             }
             diag_record_note_add(c->p, d, at0, "array '%.*s' declared here", m,
                                  nm);

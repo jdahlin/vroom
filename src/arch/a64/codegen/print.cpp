@@ -19,7 +19,7 @@ static void a64_print_move_immediate(tbuf *b, int rd, int x, uint64_t v)
     if (!x)
         v &= 0xffffffffu;
     for (int i = 0; i < chunks; i++) {
-        uint16_t h = (uint16_t)(v >> (16 * i));
+        uint16_t h = static_cast<uint16_t>(v >> (16 * i));
 
         nz += h != 0;
         nf += h == 0xffff;
@@ -32,19 +32,19 @@ static void a64_print_move_immediate(tbuf *b, int rd, int x, uint64_t v)
         if (x)
             vtext_hex_prefixed_append(b, v);
         else
-            vtext_hex_prefixed_append(b, (uint32_t)v);
+            vtext_hex_prefixed_append(b, static_cast<uint32_t>(v));
         vtext_char_append(b, '\n');
         return;
     }
     neg = nf > nz;
     for (int i = 0; i < chunks; i++) {
-        uint16_t h = (uint16_t)(v >> (16 * i));
+        uint16_t h = static_cast<uint16_t>(v >> (16 * i));
 
         if (h == (neg ? 0xffff : 0))
             continue;
         if (first) {
             vtext_string_append(b, neg ? "\tmovn\t" : "\tmovz\t");
-            h = neg ? (uint16_t)~h : h;
+            h = neg ? static_cast<uint16_t>(~h) : h;
             first = false;
         } else {
             vtext_string_append(b, "\tmovk\t");
@@ -54,7 +54,7 @@ static void a64_print_move_immediate(tbuf *b, int rd, int x, uint64_t v)
         vtext_unsigned_append(b, h);
         if (i) {
             vtext_string_append(b, ", lsl #");
-            vtext_unsigned_append(b, (uint64_t)(16 * i));
+            vtext_unsigned_append(b, static_cast<uint64_t>(16 * i));
         }
         vtext_char_append(b, '\n');
     }
@@ -92,7 +92,7 @@ static void a64_print_memory(tbuf *b, const a64_record *i)
 
     scaled = off >= 0 && (off & ((1 << sz) - 1)) == 0 && (off >> sz) < 4096;
     if (!scaled && !(off >= -256 && off < 256)) {
-        a64_print_move_immediate(b, R_X17, 1, (uint64_t)off);
+        a64_print_move_immediate(b, R_X17, 1, static_cast<uint64_t>(off));
         vtext_string_append(b, "\tadd\tx17, ");
         a64_register_name_append(b, base, 1);
         vtext_string_append(b, ", x17\n");
@@ -168,7 +168,8 @@ static void a64_print_add_immediate(tbuf *b, const a64_record *i)
 
     /* Flipping ADD/SUB at signed minimum changes the overflow flag. */
     if (v < 0 && v != INT64_MIN &&
-        (i->size || !flags || (uint32_t)v != UINT32_C(0x80000000))) {
+        (i->size || !flags ||
+         static_cast<uint32_t>(v) != UINT32_C(0x80000000))) {
         v = -v;
         sub = !sub;
     }
@@ -204,7 +205,7 @@ static void a64_print_add_immediate(tbuf *b, const a64_record *i)
                 vtext_char_append(b, '\n');
         return;
     }
-    a64_print_move_immediate(b, R_X17, i->size, (uint64_t)v);
+    a64_print_move_immediate(b, R_X17, i->size, static_cast<uint64_t>(v));
     vtext_char_append(b, '\t'),
         vtext_string_append(b, sub ? (flags ? "subs" : "sub")
                                    : (flags ? "adds" : "add")),
@@ -226,12 +227,12 @@ static bool a64_print_text_is_register(const char *p, size_t n)
     if (n < 2 || n > 3 || !strchr("bhsdqvwxz", p[0]) || p[1] < '0' ||
         p[1] > '9')
         return false;
-    unsigned r = (unsigned)(p[1] - '0');
+    unsigned r = static_cast<unsigned>(p[1] - '0');
 
     if (n == 3) {
         if (p[2] < '0' || p[2] > '9' || p[1] == '0')
             return false;
-        r = r * 10 + ((unsigned)(p[2] - '0'));
+        r = r * 10 + (static_cast<unsigned>(p[2] - '0'));
     }
     return r < 32;
 }
@@ -312,12 +313,14 @@ VPRIV void a64_record_print(cc *c, tbuf *b, const a64_record *i, uint32_t fid,
         vtext_string_append(b, ", ");
         a64_register_name_append(b, i->rn, i->size);
         vtext_string_append(b, ", #");
-        vtext_hex_prefixed_append(b, i->size ? (uint64_t)i->immediate
-                                             : (uint32_t)i->immediate);
+        vtext_hex_prefixed_append(b, i->size
+                                         ? static_cast<uint64_t>(i->immediate)
+                                         : static_cast<uint32_t>(i->immediate));
         vtext_char_append(b, '\n');
         return;
     case A64_OP_MOVI:
-        a64_print_move_immediate(b, i->rd, i->size, (uint64_t)i->immediate);
+        a64_print_move_immediate(b, i->rd, i->size,
+                                 static_cast<uint64_t>(i->immediate));
         return;
     case A64_OP_MOV:
         vtext_string_append(b, "\tmov\t");
@@ -353,7 +356,7 @@ VPRIV void a64_record_print(cc *c, tbuf *b, const a64_record *i, uint32_t fid,
         vtext_string_append(b, ", ");
         a64_register_name_append(b, i->rn, i->size);
         vtext_string_append(b, ", #");
-        vtext_unsigned_append(b, (uint64_t)i->immediate);
+        vtext_unsigned_append(b, static_cast<uint64_t>(i->immediate));
         vtext_string_append(b, ", #");
         vtext_unsigned_append(b, i->shift);
         vtext_char_append(b, '\n');
@@ -569,7 +572,7 @@ VPRIV void a64_record_print(cc *c, tbuf *b, const a64_record *i, uint32_t fid,
         return;
     case A64_OP_BRK:
         vtext_string_append(b, "\tbrk\t#");
-        vtext_hex_prefixed_append(b, (uint64_t)i->immediate);
+        vtext_hex_prefixed_append(b, static_cast<uint64_t>(i->immediate));
         vtext_char_append(b, '\n');
         return;
     case A64_OP_PRFM:
@@ -588,7 +591,7 @@ VPRIV void a64_record_print(cc *c, tbuf *b, const a64_record *i, uint32_t fid,
         return;
     case A64_OP_WORD:
         vtext_string_append(b, "\t.inst\t");
-        vtext_hex_prefixed_append(b, (uint32_t)i->immediate);
+        vtext_hex_prefixed_append(b, static_cast<uint32_t>(i->immediate));
         vtext_char_append(b, '\n');
         return;
     case A64_OP_TLV: {

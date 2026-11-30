@@ -27,9 +27,9 @@ VPRIV size_t codegen_item_open(codegen_context *e, uint32_t kind)
     if (!codegen_context_is_direct(e))
         return SIZE_MAX;
     vtext_need(b, 16);
-    b->n = (b->n + 7) & ~(size_t)7;
+    b->n = (b->n + 7) & ~static_cast<size_t>(7);
     h = b->n;
-    ((codegen_item *)(b->p + h))->kind = kind;
+    (reinterpret_cast<codegen_item *>(b->p + h))->kind = kind;
     b->n += sizeof(codegen_item);
     return h;
 }
@@ -40,8 +40,8 @@ VPRIV void codegen_item_close(codegen_context *e, size_t h)
 
     if (h == SIZE_MAX)
         return;
-    ((codegen_item *)(b->p + h))->length =
-        (uint32_t)(b->n - h - sizeof(codegen_item));
+    (reinterpret_cast<codegen_item *>(b->p + h))->length =
+        static_cast<uint32_t>(b->n - h - sizeof(codegen_item));
     vtext_need(b, 8);
     while (b->n & 7)
         b->p[b->n++] = 0;
@@ -99,8 +99,9 @@ static int codegen_commit_data(codegen_commit_context *R,
                                const codegen_data_header *h)
 {
     const codegen_item_relocation *rel =
-        (const codegen_item_relocation *)(h + 1);
-    const uint8_t *d = (const uint8_t *)(rel + h->relocation_count);
+        reinterpret_cast<const codegen_item_relocation *>(h + 1);
+    const uint8_t *d =
+        reinterpret_cast<const uint8_t *>(rel + h->relocation_count);
     ElfObj *o = R->object;
     uint32_t frag = as_fragment_current(R->assembler);
     uint64_t at = 0;
@@ -142,7 +143,8 @@ static int codegen_commit_data(codegen_commit_context *R,
             }
             if (!v.add && !v.sub) {
                 for (uint32_t b = 0; b < sz; b++)
-                    p[b] = (uint8_t)((uint64_t)v.c >> 8 * b);
+                    p[b] = static_cast<uint8_t>(static_cast<uint64_t>(v.c) >>
+                                                8 * b);
             } else {
                 memset(p, 0, sz);
                 elf_fixup(o, frag, off, p,
@@ -227,11 +229,12 @@ static int codegen_commit_function_end(codegen_commit_context *R, uint32_t s)
             v.add = v.sub = 0;
         } else if (x && z && (x->flags & ESYM_DEFINED) &&
                    (z->flags & ESYM_DEFINED) && x->frag == z->frag) {
-            v.c += (int64_t)x->value - (int64_t)z->value;
+            v.c +=
+                static_cast<int64_t>(x->value) - static_cast<int64_t>(z->value);
             v.add = v.sub = 0;
         }
         if (!v.add && !v.sub) {
-            elf_symp(o, y)->size = (uint64_t)v.c;
+            elf_symp(o, y)->size = static_cast<uint64_t>(v.c);
             elf_symp(o, y)->flags &= ~ESYM_SIZE_EXPR;
         } else {
             elf_size_expr(o, y, v);
@@ -247,8 +250,8 @@ VPRIV int codegen_commit_chunk(codegen_commit_context *R, const char *p,
     const char *e = p + n;
 
     while (p < e) {
-        const codegen_item *it = (const codegen_item *)p;
-        const char *q = (const char *)(it + 1);
+        const codegen_item *it = reinterpret_cast<const codegen_item *>(p);
+        const char *q = reinterpret_cast<const char *>(it + 1);
         int r = 0;
 
         switch (it->kind) {
@@ -259,25 +262,29 @@ VPRIV int codegen_commit_chunk(codegen_commit_context *R, const char *p,
             r = x64_function_commit(R, q, it->length);
             break;
         case CODEGEN_ITEM_CODE:
-            r = a64_function_commit(R, (const codegen_code_header *)q);
+            r = a64_function_commit(
+                R, reinterpret_cast<const codegen_code_header *>(q));
             break;
         case CODEGEN_ITEM_DATA:
-            r = codegen_commit_data(R, (const codegen_data_header *)q);
+            r = codegen_commit_data(
+                R, reinterpret_cast<const codegen_data_header *>(q));
             break;
         case CODEGEN_ITEM_LABEL:
             r = as_label_define_symbol(
-                R->assembler,
-                codegen_commit_symbol_find(R, *(const uint32_t *)q));
+                R->assembler, codegen_commit_symbol_find(
+                                  R, *reinterpret_cast<const uint32_t *>(q)));
             break;
         case CODEGEN_ITEM_SYMBOL_HEADER:
-            r = codegen_commit_symbol_header(R,
-                                             (const codegen_symbol_header *)q);
+            r = codegen_commit_symbol_header(
+                R, reinterpret_cast<const codegen_symbol_header *>(q));
             break;
         case CODEGEN_ITEM_FUNCTION_END:
-            r = codegen_commit_function_end(R, *(const uint32_t *)q);
+            r = codegen_commit_function_end(
+                R, *reinterpret_cast<const uint32_t *>(q));
             break;
         case CODEGEN_ITEM_OBJECT_SIZE: {
-            const codegen_object_size *z = (const codegen_object_size *)q;
+            const codegen_object_size *z =
+                reinterpret_cast<const codegen_object_size *>(q);
             ElfSym *y = elf_symp(
                 R->object, codegen_commit_symbol_find(
                                R, CODEGEN_REFERENCE_MAKE(

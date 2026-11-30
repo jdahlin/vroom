@@ -10,7 +10,7 @@ VPRIV uint32_t ld_symbol_name_elf_hash(const char *n)
 {
     uint32_t h = 0;
     for (; *n; n++) {
-        h = (h << 4) + (uint8_t)*n;
+        h = (h << 4) + static_cast<uint8_t>(*n);
         uint32_t g = h & 0xf0000000u;
         if (g)
             h ^= g >> 24;
@@ -22,7 +22,7 @@ VPRIV uint32_t ld_symbol_name_gnu_hash(const char *n)
 {
     uint32_t h = 5381;
     for (; *n; n++)
-        h = h * 33 + (uint8_t)*n;
+        h = h * 33 + static_cast<uint8_t>(*n);
     return h;
 }
 
@@ -122,21 +122,21 @@ VPRIV void ld_dynamic_sections_build(struct ld_context *ctx)
     }
     /* .gnu.hash: undefined symbols first, then stable by bucket */
     uint32_t n = ctx->dynamic.symbols.n, nund = 0;
-    uint32_t *tmp =
-        (uint32_t *)(ld_region_alloc((size_t)(n + 1) * sizeof(uint32_t)));
+    uint32_t *tmp = static_cast<uint32_t *>(
+        ld_region_alloc(static_cast<size_t>(n + 1) * sizeof(uint32_t)));
     for (auto entry : vspan(ctx->dynamic.symbols.v, n))
         if (ctx->symbols.globals[entry].state == LD_SYMBOL_STATE_UNDEFINED ||
             ctx->symbols.globals[entry].demoted)
             tmp[nund++] = entry;
     uint32_t nh = n - nund;
     ctx->dynamic.gnu_hash_buckets = nh / 4 > 1 ? nh / 4 : 1;
-    uint64_t words = (uint64_t)nh * 12 / 64;
+    uint64_t words = static_cast<uint64_t>(nh) * 12 / 64;
     ctx->dynamic.gnu_hash_mask_words = 1;
     while (ctx->dynamic.gnu_hash_mask_words <=
            words) /* llvm::NextPowerOf2: strictly greater */
         ctx->dynamic.gnu_hash_mask_words <<= 1;
-    ctx->dynamic.symbol_hashes =
-        (uint32_t *)(ld_region_alloc((size_t)(n + 1) * sizeof(uint32_t)));
+    ctx->dynamic.symbol_hashes = static_cast<uint32_t *>(
+        ld_region_alloc(static_cast<size_t>(n + 1) * sizeof(uint32_t)));
     uint32_t w = nund;
     for (uint32_t b = 0; b < ctx->dynamic.gnu_hash_buckets; b++)
         for (uint32_t i = 0; i < n; i++) {
@@ -156,8 +156,8 @@ VPRIV void ld_dynamic_sections_build(struct ld_context *ctx)
     /* .dynstr: symbol names, then the file's name and version names */
     ctx->dynamic.strings.n = ctx->dynamic.string_offsets.n = 0;
     VVEC_PUSH(ctx->dynamic.strings, 0, ld_region_alloc);
-    ctx->dynamic.symbol_names =
-        (uint32_t *)(ld_region_alloc((size_t)(n + 1) * sizeof(uint32_t)));
+    ctx->dynamic.symbol_names = static_cast<uint32_t *>(
+        ld_region_alloc(static_cast<size_t>(n + 1) * sizeof(uint32_t)));
     for (uint32_t i = 0; i < n; i++) {
         ctx->symbols.globals[ctx->dynamic.symbols.v[i]].dynamic_index = i + 1;
         ctx->dynamic.symbol_hashes[i] = ld_symbol_name_gnu_hash(
@@ -167,7 +167,7 @@ VPRIV void ld_dynamic_sections_build(struct ld_context *ctx)
     }
     const char *fname =
         ctx->options.soname ? ctx->options.soname : ctx->options.output_path;
-    ctx->dynamic.version_name_offsets = (uint32_t *)(ld_region_alloc(
+    ctx->dynamic.version_name_offsets = static_cast<uint32_t *>(ld_region_alloc(
         (ctx->script.version_definition_count + 1) * sizeof(uint32_t)));
     if (ctx->script.version_definition_count) {
         ctx->dynamic.soname_offset = ld_dynamic_string_add(ctx, fname);
@@ -188,22 +188,24 @@ VPRIV void ld_dynamic_sections_build(struct ld_context *ctx)
         (ctx->script.version_definition_count ? 3 : 0) + 1;
 
     ctx->inputs.sections.v[ctx->output.dynsym_section].size =
-        (uint64_t)(n + 1) * sizeof(elf_symbol);
+        static_cast<uint64_t>(n + 1) * sizeof(elf_symbol);
     ctx->inputs.sections.v[ctx->output.dynstr_section].size =
         ctx->dynamic.strings.n;
     ctx->inputs.sections.v[ctx->output.hash_section].size =
-        (uint64_t)(2 + 2 * (n + 1)) * 4;
+        static_cast<uint64_t>(2 + 2 * (n + 1)) * 4;
     ctx->inputs.sections.v[ctx->output.gnu_hash_section].size =
-        16 + (uint64_t)ctx->dynamic.gnu_hash_mask_words * 8 +
-        (uint64_t)ctx->dynamic.gnu_hash_buckets * 4 + (uint64_t)nh * 4;
+        16 + static_cast<uint64_t>(ctx->dynamic.gnu_hash_mask_words) * 8 +
+        static_cast<uint64_t>(ctx->dynamic.gnu_hash_buckets) * 4 +
+        static_cast<uint64_t>(nh) * 4;
     if (ctx->output.versym_section != LD_NONE) {
         ctx->inputs.sections.v[ctx->output.versym_section].size =
-            (uint64_t)(n + 1) * 2;
+            static_cast<uint64_t>(n + 1) * 2;
         ctx->inputs.sections.v[ctx->output.verdef_section].size =
-            (uint64_t)(ctx->script.version_definition_count + 1) * 28;
+            static_cast<uint64_t>(ctx->script.version_definition_count + 1) *
+            28;
     }
     ctx->inputs.sections.v[ctx->output.dynamic_section].size =
-        (uint64_t)ctx->dynamic.entry_count * 16;
+        static_cast<uint64_t>(ctx->dynamic.entry_count) * 16;
 }
 
 /* sh_link / sh_info of the dynamic sections */
@@ -261,21 +263,21 @@ VPRIV void ld_dynamic_sections_write(struct ld_context *ctx)
     if (!ctx->output.dynamic_live)
         return;
     uint32_t n = ctx->dynamic.symbols.n;
-    elf_symbol *ds = (elf_symbol *)(void *)ld_input_section_image_pointer(
-        ctx, ctx->output.dynsym_section);
+    elf_symbol *ds = static_cast<elf_symbol *>(static_cast<void *>(
+        ld_input_section_image_pointer(ctx, ctx->output.dynsym_section)));
     for (uint32_t i = 0; i < n; i++) {
         uint32_t g = ctx->dynamic.symbols.v[i];
         ld_global_symbol *s = &ctx->symbols.globals[g];
         elf_symbol *d = &ds[i + 1];
         d->st_name = ctx->dynamic.symbol_names[i];
-        d->st_info = (uint8_t)(s->binding << 4 | s->type);
+        d->st_info = static_cast<uint8_t>(s->binding << 4 | s->type);
         d->st_other = s->visibility;
         if (s->state == LD_SYMBOL_STATE_SCRIPT) {
             d->st_shndx =
                 s->expression_value.kind == LD_VALUE_KIND_ABSOLUTE ? SHN_ABS
                 : s->expression_value.kind == LD_VALUE_KIND_OUTPUT_SECTION
-                    ? (uint16_t)ld_output_section_header_index(
-                          ctx, s->expression_value.index)
+                    ? static_cast<uint16_t>(ld_output_section_header_index(
+                          ctx, s->expression_value.index))
                     : ld_symbol_section_index_of_input_section(
                           ctx, s->expression_value.index);
             d->st_value = ld_global_symbol_address(ctx, g);
@@ -292,7 +294,9 @@ VPRIV void ld_dynamic_sections_write(struct ld_context *ctx)
            ctx->dynamic.strings.v, ctx->dynamic.strings.n);
     /* .hash: nbucket = nchain = symbol count */
     uint8_t *h = ld_input_section_image_pointer(ctx, ctx->output.hash_section);
-    uint32_t nb = n + 1, *bk = (uint32_t *)(void *)(h + 8), *ch = bk + nb;
+    uint32_t nb = n + 1,
+             *bk = static_cast<uint32_t *>(static_cast<void *>(h + 8)),
+             *ch = bk + nb;
     ld_u32_store(h, nb);
     ld_u32_store(h + 4, nb);
     for (uint32_t i = 0; i < n; i++) {
@@ -309,16 +313,17 @@ VPRIV void ld_dynamic_sections_write(struct ld_context *ctx)
     ld_u32_store(gh + 4, ctx->dynamic.first_hashed_symbol);
     ld_u32_store(gh + 8, ctx->dynamic.gnu_hash_mask_words);
     ld_u32_store(gh + 12, 26);
-    uint64_t *bloom = (uint64_t *)(void *)(gh + 16);
-    uint32_t *gb = (uint32_t *)(void *)(gh + 16 +
-                                        ctx->dynamic.gnu_hash_mask_words * 8),
+    uint64_t *bloom = static_cast<uint64_t *>(static_cast<void *>(gh + 16));
+    uint32_t *gb = static_cast<uint32_t *>(static_cast<void *>(
+                 gh + 16 + ctx->dynamic.gnu_hash_mask_words * 8)),
              *gv = gb + ctx->dynamic.gnu_hash_buckets;
     uint32_t old = LD_NONE;
     for (uint32_t i = ctx->dynamic.first_hashed_symbol - 1; i < n; i++) {
         uint32_t hv = ctx->dynamic.symbol_hashes[i],
                  b = hv % ctx->dynamic.gnu_hash_buckets;
         bloom[(hv / 64) & (ctx->dynamic.gnu_hash_mask_words - 1)] |=
-            (uint64_t)1 << (hv % 64) | (uint64_t)1 << ((hv >> 26) % 64);
+            static_cast<uint64_t>(1) << (hv % 64) | static_cast<uint64_t>(1)
+                                                        << ((hv >> 26) % 64);
         bool last = i + 1 == n || ctx->dynamic.symbol_hashes[i + 1] %
                                           ctx->dynamic.gnu_hash_buckets !=
                                       b;
@@ -349,8 +354,8 @@ VPRIV void ld_dynamic_sections_write(struct ld_context *ctx)
                      v++)
                     if (*ctx->script.version_nodes.v[v].name && ++c == k)
                         nm = ctx->script.version_nodes.v[v].name;
-            uint16_t ver = 1, flags = k ? 0 : 1, ndx = (uint16_t)(k + 1),
-                     cnt = 1;
+            uint16_t ver = 1, flags = k ? 0 : 1,
+                     ndx = static_cast<uint16_t>(k + 1), cnt = 1;
             memcpy(e, &ver, 2);
             memcpy(e + 2, &flags, 2);
             memcpy(e + 4, &ndx, 2);

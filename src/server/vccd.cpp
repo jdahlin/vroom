@@ -118,8 +118,8 @@ int main(int argc, char **argv)
     /* make never has more than -j requests in flight, and compiles are CPU bound:
 	 * two per core leaves room for the ones that block (recipes waiting on
 	 * their tools, spawned tools) without a thread per possible connection */
-    int nworkers = 2 * (int)sysconf(_SC_NPROCESSORS_ONLN), ls, kq, i,
-        listen_fd = -1, jobs = 0;
+    int nworkers = 2 * static_cast<int>(sysconf(_SC_NPROCESSORS_ONLN)), ls, kq,
+        i, listen_fd = -1, jobs = 0;
     bool shared_pool =
         getenv("VCCD_SHARED_POOL") && !strcmp(getenv("VCCD_SHARED_POOL"), "1");
 
@@ -189,7 +189,8 @@ int main(int argc, char **argv)
     vccd_listen_fd = ls;
     { /* the socket is 0600 whatever the umask: the peer check below is the real gate */
         mode_t um = umask(077);
-        int bad = ls < 0 || bind(ls, (struct sockaddr *)&sa, sizeof(sa));
+        int bad = ls < 0 || bind(ls, reinterpret_cast<struct sockaddr *>(&sa),
+                                 sizeof(sa));
 
         umask(um);
         if (bad || listen(ls, 1024)) {

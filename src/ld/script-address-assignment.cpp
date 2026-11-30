@@ -58,12 +58,12 @@ static bool ld_script_symbol_assign(struct ld_context *ctx, ld_assignment *a,
             ld_expression_eval(ctx, a->expression));
         uint64_t val = ld_expression_value_resolve(ctx, v);
         if (insec && val < ctx->layout.dot) {
-            char *m = (char *)ld_region_alloc(160);
+            char *m = static_cast<char *>(ld_region_alloc(160));
             snprintf(m, 160,
                      "unable to move location counter (0x%llx) backward to "
                      "0x%llx for section '%s'",
-                     (unsigned long long)ctx->layout.dot,
-                     (unsigned long long)val,
+                     static_cast<unsigned long long>(ctx->layout.dot),
+                     static_cast<unsigned long long>(val),
                      ctx->script.sections.v[ctx->layout.current_output_section]
                          .name);
             VVEC_PUSH(ctx->script.address_errors, m, ld_region_alloc);
