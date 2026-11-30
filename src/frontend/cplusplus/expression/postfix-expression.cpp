@@ -2093,6 +2093,24 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
                 if (r != analysis_result::well_formed)
                     return r;
                 looked_up = true;
+            } else if (!substituting && !x.entity && set.empty() &&
+                       !x.unknown && !x.ambiguous &&
+                       !declaration_not_parsed_seen) {
+                /* [basic.lookup.argdep]/2: arguments of no class,
+                   enumeration or pointer to function type have no
+                   associated namespace: nothing else is looked in */
+                owned_array<entity_index> classes, spaces;
+                size_t spelled_length = 0;
+                const char *spelled =
+                    tokens.pp.identifier_spelling(name - 1, &spelled_length);
+                if (associated_namespaces(types, classes, spaces) &&
+                    classes.empty() && spaces.empty() &&
+                    !builtin_spelled(name) &&
+                    !clang_has_builtin(tokens.files.behavior, spelled,
+                                       spelled_length))
+                    return ill_formed_at_token(
+                        t, "use of an undeclared identifier",
+                        "basic.lookup.unqual");
             } else if (substituting && !x.entity && set.empty() && !x.unknown &&
                        !x.ambiguous) {
                 /* [basic.lookup.argdep]: neither unqualified lookup nor
