@@ -160,8 +160,8 @@ def cases(d):
     cc = {'a.c': 'struct A { int x; };\nint g(struct A a) { return a.x * 2; }\n'}
     case('cxx-address-space-64M', 'ok', cxx, 'a.cpp', ['-x', 'c++'], address_space=64 << 20)
     case('c-address-space-64M', 'ok', cc, 'a.c', ['-O2'], address_space=64 << 20)
-    case('cxx-address-space-22M', 'error', cxx, 'a.cpp', ['-x', 'c++'], regex='out of (memory|address space)|Cannot allocate memory',
-         address_space=22 << 20)
+    case('cxx-address-space-25M', 'error', cxx, 'a.cpp', ['-x', 'c++'], regex='out of (memory|address space)|Cannot allocate memory',
+         address_space=25 << 20)
     # control: a normal TU
     case('normal', 'ok', {'a.c': 'int f(int a) { return a * 2 + 1; }\n'}, 'a.c')
     return C
