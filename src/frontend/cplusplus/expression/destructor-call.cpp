@@ -291,10 +291,27 @@ analysis_result semantic_analysis::destructor_call(SyntaxRef n,
                                   "a pseudo-destructor shall name the "
                                   "object expression's type",
                                   "expr.ref");
-            /* a base class's destructor */
-            return not_supported_because(
-                n, "expr.ref",
-                "a destructor name that does not match the object's type");
+            /* [expr.ref]/6.2: the object expression's class derived from
+               the qualifier's, whose destructor it names: called on the
+               base class subobject, not virtually ([class.virtual]/16) */
+            const struct type &base = type_table[qualifier];
+            bool ambiguous = false;
+            if (base.kind != type_kind::class_type || !c ||
+                !base_step(c, base.entity, ambiguous))
+                return not_supported_because(
+                    n, "expr.ref",
+                    "a destructor name that does not match the object's "
+                    "type");
+            if (ambiguous)
+                return ill_formed(n,
+                                  "the base class named is ambiguous in the "
+                                  "object's class",
+                                  "class.member.lookup");
+            VTRY(rb, to_base(at, base.entity, m));
+            arrow = false;
+            object_type = qualifier;
+            c = base.entity;
+            require_complete(c);
         }
     } else {
         bool matches = false;

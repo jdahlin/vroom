@@ -6155,6 +6155,7 @@ class semantic_analysis
                                     bool &ambiguous) const;
     /* the glvalue m of a class derived from base converted to its base
        class subobject ([expr.ref]/6.2 through [class.derived]/1) */
+    bool lexically_enclosed_in(entity_index inner, entity_index outer) const;
     analysis_result to_base(token_index at, entity_index base,
                             expression_meaning &m, bool check_access = true,
                             bool ambiguity_error = false);

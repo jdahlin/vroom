@@ -1344,8 +1344,19 @@ bool semantic_analysis::argument_deduces_nothing(const template_argument &a,
                 return false;
         return true;
     }
-    if (a.kind == template_argument::kind_t::type)
+    if (a.kind == template_argument::kind_t::type) {
+        /* [temp.deduct.type]/5.1: "The nested-name-specifier of a type that
+           was specified using a qualified-id" is a non-deduced context: a
+           typename X<T>::type deduces nothing */
+        const struct type &written = type_table[a.type.unqualified()];
+        if (written.kind == type_kind::dependent && written.entity &&
+            entity_table[written.entity].kind ==
+                entity_kind::dependent_member) {
+            seen = true;
+            return true;
+        }
         return !depends_on_parameter_from(a.type, 0);
+    }
     if (!a.template_entity)
         return true;
     entity_kind written = entity_table[a.template_entity].kind;
@@ -1353,8 +1364,36 @@ bool semantic_analysis::argument_deduces_nothing(const template_argument &a,
     if (written == entity_kind::dependent_written &&
         SyntaxRef(node_index(static_cast<uint32_t>(
                       entity_table[a.template_entity].value)))
-            .is(syntax_kind::type_id))
+            .is(syntax_kind::type_id)) {
+        /* [temp.deduct.type]/5.1: an expansion of typename X<T>::type, or of
+           an alias template that is one (std::type_identity_t<Args>...),
+           deduces nothing: "The nested-name-specifier of a type that was
+           specified using a qualified-id" */
+        SyntaxRef pattern(node_index(
+            static_cast<uint32_t>(entity_table[a.template_entity].value)));
+        token_index first = pattern.first_token();
+        if (SyntaxElement::from_token(first).is(standard_keyword::typename_)) {
+            seen = true;
+            return true;
+        }
+        if (tokens[first].kind == token_kind::identifier) {
+            uint32_t id = tokens.identifier(first);
+            for (size_t i = 0; i < function_templates.size(); i++) {
+                const function_template &f = function_templates.at_index(i);
+                if (!f.is_alias || f.unusable || !f.definition ||
+                    entity_table[f.name].name != id)
+                    continue;
+                for (token_index t = f.definition.first_token();
+                     t < f.definition.end_token(); t++)
+                    if (SyntaxElement::from_token(t).is(
+                            standard_keyword::typename_)) {
+                        seen = true;
+                        return true;
+                    }
+            }
+        }
         return false;
+    }
     if (written != entity_kind::dependent_value &&
         written != entity_kind::dependent_written)
         return false;
