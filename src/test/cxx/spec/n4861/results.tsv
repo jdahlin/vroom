@@ -628,7 +628,7 @@ expr/conv.fctptr.1.cpp:5	pass
 expr/conv.fctptr.1.cpp:8	pass
 expr/conv.lval.1.cpp:12	pass
 expr/conv.rval.1.cpp:5	pass
-expr/expr.call.1.cpp:5	refused
+expr/expr.call.1.cpp:5	pass
 expr/expr.call.3.cpp:0	pass
 expr/expr.cast.1.cpp:9	pass
 expr/expr.const.2.cpp:9	pass
