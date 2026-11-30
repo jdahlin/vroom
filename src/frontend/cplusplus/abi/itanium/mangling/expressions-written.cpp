@@ -311,7 +311,7 @@ bool itanium_mangler::template_args_of_written(SyntaxElement id,
     bool value_argument = false;
     enc.write(terminal::I_template_args);
     owned_array<SyntaxElement> written;
-    template_argument_elements(id, written);
+    template_arguments_written(id, written);
     for (size_t k = 0; k < written.size(); k++) {
         SyntaxElement a = written[k];
         if (a.is(syntax_kind::type_id)) {
@@ -1110,7 +1110,7 @@ itanium_mangler::unresolved_name_of_written(SyntaxElement expression)
                 return written_form(false);
             enc.write(terminal::I_template_args);
             owned_array<SyntaxElement> written;
-            template_argument_elements(member, written);
+            template_arguments_written(member, written);
             for (SyntaxElement a : written) {
                 if (a.is(syntax_kind::type_id)) {
                     if (!type_operand_of_written(a))

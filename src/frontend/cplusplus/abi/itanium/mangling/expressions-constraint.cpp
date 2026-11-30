@@ -14,27 +14,6 @@ namespace cplusplus
  *
  * Parentheses are not mangled.  Anything else: not mangled yet.
  */
-namespace
-{
-
-/* e.name or e->name, name an identifier ([expr.ref]); {} otherwise */
-PostfixOperationMemberAccess member_access_written(SyntaxElement e)
-{
-    if (!e.is_node())
-        return {};
-    PostfixExpression postfix = e.postfix_expression();
-    if (!postfix)
-        return {};
-    PostfixOperationMemberAccess access =
-        postfix.postfix_operation().member_access();
-    if (!access || access.template_keyword() ||
-        !access.member().is_identifier())
-        return {};
-    return access;
-}
-
-} // namespace
-
 bool itanium_mangler::expression_of_constraint(entity_index t, SyntaxElement c)
 {
     if (c.is_token()) {
@@ -633,7 +612,7 @@ bool itanium_mangler::template_args_of_constraint(entity_index t,
     enc.write(terminal::I_template_args);
     /* (more than one argument: a template-argument-list) */
     owned_array<SyntaxElement> written;
-    template_argument_elements(c, written);
+    template_arguments_written(c, written);
     for (SyntaxElement a : written)
         if (!type_argument_of_constraint(t, a))
             return false;

@@ -232,22 +232,6 @@ bool itanium_mangler::expr_primary_of_integer_literal(token_index token)
     return false;
 }
 
-/* the template-arguments written in template-id id, one after another
-   (one argument, or a template-argument-list's, without the commas) */
-void itanium_mangler::template_argument_elements(
-    SyntaxElement id, owned_array<SyntaxElement> &out)
-{
-    for (uint32_t i = 2; i + 1 < id.size(); i++) {
-        if (id[i].is(syntax_kind::template_argument_list)) {
-            for (auto x : id[i].elements())
-                if (!x.is(preprocessing_op_or_punc::COMMA))
-                    out.append(x);
-        } else if (!id[i].is(preprocessing_op_or_punc::COMMA)) {
-            out.append(id[i]);
-        }
-    }
-}
-
 /*
  * The shapes the four sources of expressions (expressions-*.cpp) share.
  * [abi:expressions]:

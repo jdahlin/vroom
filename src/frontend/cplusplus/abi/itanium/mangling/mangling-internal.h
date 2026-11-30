@@ -522,8 +522,6 @@ class itanium_mangler
                             uint64_t magnitude);
     void expr_primary_nullptr();
     bool expr_primary_end(bool negative, uint64_t magnitude);
-    static void template_argument_elements(SyntaxElement id,
-                                           owned_array<SyntaxElement> &out);
     void function_param(uint32_t position, uint32_t cv = 0, bool outer = false);
     void sizeof_pack(uint64_t position);
     bool expr_primary_of_variable(entity_index t, SyntaxElement name);
@@ -642,6 +640,58 @@ class itanium_mangler
                               size_t n) const;
     terminal std_substitution(entity_index c) const;
 };
+
+/* the written forms the mangler reads, through the views
+   (syntax-views.inc): no child is read by its position */
+
+/* e.name or e->name, without template ([expr.ref]); {} otherwise */
+inline PostfixOperationMemberAccess member_access_any(SyntaxElement e)
+{
+    if (!e.is_node())
+        return {};
+    PostfixExpression postfix = e.postfix_expression();
+    if (!postfix)
+        return {};
+    PostfixOperationMemberAccess access =
+        postfix.postfix_operation().member_access();
+    if (!access || access.template_keyword())
+        return {};
+    return access;
+}
+
+/* ... whose name is an identifier */
+inline PostfixOperationMemberAccess member_access_written(SyntaxElement e)
+{
+    PostfixOperationMemberAccess access = member_access_any(e);
+    if (!access || !access.member().is_identifier())
+        return {};
+    return access;
+}
+
+/* the template-arguments of template-id id (a simple-template-id or a
+   type-constraint's concept-name < ... >), one after another without the
+   commas: the template-argument-list's, or the one argument that stands
+   for it */
+inline void template_arguments_written(SyntaxElement id,
+                                       owned_array<SyntaxElement> &out)
+{
+    if (!id.is_node())
+        return;
+    SyntaxElement arguments;
+    if (SimpleTemplateIdTemplateId t = id.simple_template_id().template_id())
+        arguments = t.arguments();
+    else if (TypeConstraintNamed c = id.type_constraint().named())
+        arguments = c.arguments();
+    if (!arguments)
+        return;
+    if (!arguments.is(syntax_kind::template_argument_list)) {
+        out.append(arguments);
+        return;
+    }
+    for (SyntaxElement x : arguments.elements())
+        if (!x.is(preprocessing_op_or_punc::COMMA))
+            out.append(x);
+}
 
 } // namespace cplusplus
 

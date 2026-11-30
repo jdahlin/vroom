@@ -273,10 +273,9 @@ bool itanium_mangler::constrained_parameter_decl(entity_index t, SyntaxRef q)
 {
     /* (the type-constraint's concept-name, then its <, arguments and >
        when there are any) */
-    bool qualified = q.size() == 2 &&
-                     q[0].is(syntax_kind::nested_name_specifier) &&
-                     q[1].is_identifier();
-    if (!q.size() || (!qualified && !q[0].is_identifier()))
+    TypeConstraintNamed named = q.type_constraint().named();
+    if (!named || !named.concept_name().is_identifier() ||
+        (named.nested_name_specifier() && named.open()))
         return false;
     enc.write(terminal::Tk_constrained_parameter_decl);
     return type_constraint(t, q);

@@ -122,7 +122,10 @@ bool itanium_mangler::encoding(entity_index e)
         SyntaxRef declaration =
             analysis.entity_table.declaration(x.first_declaration).node;
         for (SyntaxElement part : declaration.elements()) {
-            if (!part.is(syntax_kind::requires_clause) || part.size() != 2)
+            RequiresClauseClause clause;
+            if (part.is_node())
+                clause = part.requires_clause().clause();
+            if (!clause)
                 continue;
             entity_index pattern = analysis.specialized_template(x.enclosing);
             if (!pattern)
@@ -131,7 +134,7 @@ bool itanium_mangler::encoding(entity_index e)
             /* (the class's members named in it) */
             scoped_value<entity_index> members(constraint_members, x.enclosing);
             scoped_value<entity_index> in_partial(partial_class, x.enclosing);
-            return expression_of_constraint(pattern, part[1]);
+            return expression_of_constraint(pattern, clause.constraint());
         }
     }
     return true;
