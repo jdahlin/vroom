@@ -699,8 +699,8 @@ analysis_result semantic_analysis::dynamic_class_record(entity_index c,
                     self(self,
                          element_class(entity_table[class_bases[i]].type));
             };
-            for (uint32_t i = x.details().first_base; i < x.details().first_base + x.details().base_count;
-                 i++)
+            for (uint32_t i = x.details().first_base;
+                 i < x.details().first_base + x.details().base_count; i++)
                 collect(collect,
                         element_class(entity_table[class_bases[i]].type));
             size_t unique = 0;
