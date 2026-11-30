@@ -159,20 +159,348 @@ void semantic_analysis::nontype_parameter_value_uses(
 }
 
 /*
+ * The function parameters of a definition whose type is a type
+ * template-parameter of the template, cv-qualified, behind pointers or
+ * references (T* p, const T& q): an expression naming one is type-dependent
+ * ([temp.dep.expr]/3).  Only these simple forms; a parameter whose name a
+ * declaration in the body may reuse (a nested block's) is left out.
+ */
+void semantic_analysis::dependent_function_parameters(
+    SyntaxRef declarator, SyntaxRef body,
+    const owned_array<uint32_t> &type_parameters,
+    owned_array<uint32_t> &names) const
+{
+    auto is_type_parameter = [&](SyntaxElement x) {
+        if (!x.is_token() || tokens[x.token()].kind != token_kind::identifier)
+            return false;
+        uint32_t name = tokens.identifier(x.token());
+        for (uint32_t n : type_parameters)
+            if (n == name)
+                return true;
+        return false;
+    };
+    /* the function's own parameters-and-qualifiers: through the
+       ptr-declarators to the noptr-declarator of the declarator-id */
+    SyntaxRef d = declarator;
+    while (d && d.is(syntax_kind::ptr_declarator, syntax_kind::declarator) &&
+           d.size()) {
+        if (d.is(syntax_kind::ptr_declarator))
+            d = d[d.size() - 1];
+        else
+            d = d[0];
+    }
+    if (!d || !d.is(syntax_kind::noptr_declarator) || d.size() != 2 ||
+        !d[1].is(syntax_kind::parameters_and_qualifiers))
+        return;
+    owned_array<SyntaxRef> parameters;
+    for (SyntaxElement c : SyntaxRef(d[1]).elements()) {
+        if (c.is(syntax_kind::parameter_declaration))
+            parameters.append(c);
+        else if (c.is(syntax_kind::parameter_declaration_list,
+                      syntax_kind::parameter_declaration_clause))
+            for (SyntaxElement p : SyntaxRef(c).elements())
+                if (p.is(syntax_kind::parameter_declaration))
+                    parameters.append(p);
+    }
+    for (SyntaxRef p : parameters) {
+        if (p.size() != 2 || !p[0].is(syntax_kind::decl_specifier_seq))
+            continue;
+        /* the type: cv-qualifiers and one type template-parameter */
+        uint32_t named = 0;
+        bool simple = true;
+        for (SyntaxElement x : SyntaxRef(p[0]).elements())
+            if (is_type_parameter(x))
+                named++;
+            else if (!is_keyword(x, standard_keyword::const_) &&
+                     !is_keyword(x, standard_keyword::volatile_))
+                simple = false;
+        if (!simple || named != 1)
+            continue;
+        /* the declarator: ptr-operators of *, & or && and cv-qualifiers,
+           then the declarator-id */
+        SyntaxElement id = p[1];
+        if (p[1].is(syntax_kind::ptr_declarator)) {
+            SyntaxRef pd = p[1];
+            id = pd[pd.size() - 1];
+            for (uint32_t i = 0; i + 1 < pd.size(); i++) {
+                if (!pd[i].is(syntax_kind::ptr_operator)) {
+                    simple = false;
+                    break;
+                }
+                for (SyntaxElement t : SyntaxRef(pd[i]).elements())
+                    if (!t.is(preprocessing_op_or_punc::STAR,
+                              preprocessing_op_or_punc::AMPERSAND,
+                              preprocessing_op_or_punc::AMPERSAND_AMPERSAND) &&
+                        !is_keyword(t, standard_keyword::const_) &&
+                        !is_keyword(t, standard_keyword::volatile_))
+                        simple = false;
+            }
+        }
+        if (!simple || !id.is_token() ||
+            tokens[id.token()].kind != token_kind::identifier)
+            continue;
+        uint32_t name = tokens.identifier(id.token());
+        if (!may_declare(body, name))
+            names.append(name);
+    }
+}
+
+/*
+ * Whether a declaration in body may declare name: an identifier of the
+ * name where a declarator-id or another declaring name goes, or one in a
+ * part the parser kept as tokens after a token a declaration's name may
+ * follow (a type's name or keyword, *, &, a parenthesis).
+ */
+bool semantic_analysis::may_declare(SyntaxRef body, uint32_t name) const
+{
+    auto is_name = [&](token_index t) {
+        return tokens[t].kind == token_kind::identifier &&
+               tokens.identifier(t) == name;
+    };
+    owned_array<SyntaxRef> work;
+    work.append(body);
+    while (!work.empty()) {
+        SyntaxRef n = work.back();
+        work.resize(work.size() - 1);
+        if (n.is(syntax_kind::unparsed)) {
+            for (token_index t = n.first_token() + 1; t < n.end_token(); t++) {
+                if (!is_name(t))
+                    continue;
+                token_index before = t - 1;
+                SyntaxElement b = SyntaxElement::from_token(before);
+                if (b.is(preprocessing_op_or_punc::STAR,
+                         preprocessing_op_or_punc::AMPERSAND,
+                         preprocessing_op_or_punc::AMPERSAND_AMPERSAND,
+                         preprocessing_op_or_punc::LEFT_PARENTHESIS) ||
+                    tokens[before].kind == token_kind::identifier ||
+                    tokens[before].kind == token_kind::keyword)
+                    return true;
+            }
+            continue;
+        }
+        bool declaring =
+            n.is(syntax_kind::simple_declaration, syntax_kind::init_declarator,
+                 syntax_kind::init_declarator_list, syntax_kind::ptr_declarator,
+                 syntax_kind::noptr_declarator, syntax_kind::declarator,
+                 syntax_kind::identifier_list, syntax_kind::condition,
+                 syntax_kind::for_range_declaration,
+                 syntax_kind::parameter_declaration,
+                 syntax_kind::exception_declaration, syntax_kind::init_capture,
+                 syntax_kind::alias_declaration,
+                 syntax_kind::namespace_alias_definition,
+                 syntax_kind::using_declarator, syntax_kind::type_parameter,
+                 syntax_kind::enumerator);
+        for (SyntaxElement c : n.elements()) {
+            if (!c.is_token())
+                work.append(c);
+            else if (declaring && is_name(c.token()))
+                return true;
+        }
+    }
+    return false;
+}
+
+/*
+ * [temp.names]/4: "A < is interpreted as the delimiter of a
+ * template-argument-list if it follows a name that is not a
+ * conversion-function-id and ... that is an unqualified name for which
+ * name lookup either finds one or more functions or finds nothing"; the
+ * name of a member of an unknown specialization takes the keyword
+ * template (/4's example: p->alloc<200>() with p of dependent type, "<
+ * means less than", as T::adjust<100>()).  Read as less-than, X < A > ()
+ * is ill-formed: () is no expression.  [impl.clang] clang reports "missing
+ * 'template' keyword prior to dependent template name" for each, for a
+ * member of a dependent object expression however lookup in the context
+ * finds the name, so the rule is the tokens' (the parser may have read a
+ * template-id, or kept them as tokens): an object that is a parameter of
+ * dependent type (dependent_function_parameters) or a
+ * nested-name-specifier that is a type template-parameter, then ->, . or
+ * ::, an identifier, a < whose > at the same depth is followed by ( ).
+ */
+void semantic_analysis::dependent_template_name_without_template(
+    SyntaxRef body, const owned_array<uint32_t> &objects,
+    const owned_array<uint32_t> &type_parameters)
+{
+    auto is = [&](token_index t, preprocessing_op_or_punc op) {
+        return SyntaxElement::from_token(t).is(op);
+    };
+    auto in = [](uint32_t name, const owned_array<uint32_t> &names) {
+        for (uint32_t n : names)
+            if (n == name)
+                return true;
+        return false;
+    };
+    token_index first = body.first_token();
+    token_index end = body.end_token();
+    /* the local classes' tokens, whose members may be other names */
+    owned_array<SyntaxRef> work;
+    owned_array<SyntaxRef> classes;
+    work.append(body);
+    while (!work.empty()) {
+        SyntaxRef n = work.back();
+        work.resize(work.size() - 1);
+        if (n.is(syntax_kind::class_specifier)) {
+            classes.append(n);
+            continue;
+        }
+        for (SyntaxElement c : n.elements())
+            if (!c.is_token())
+                work.append(c);
+    }
+    auto in_class = [&](token_index t) {
+        for (SyntaxRef c : classes)
+            if (t >= c.first_token() && t < c.end_token())
+                return true;
+        return false;
+    };
+    for (token_index t = first + 1; t + 4 < end; t++) {
+        if (tokens[t].kind != token_kind::identifier)
+            continue;
+        uint32_t name = tokens.identifier(t);
+        token_index access = t + 1;
+        bool object =
+            in(name, objects) && (is(access, preprocessing_op_or_punc::ARROW) ||
+                                  is(access, preprocessing_op_or_punc::DOT));
+        bool qualifier = in(name, type_parameters) &&
+                         is(access, preprocessing_op_or_punc::COLON_COLON);
+        if (!object && !qualifier)
+            continue;
+        /* the name itself a primary expression or the first name of the
+           nested-name-specifier (not typename T::x<1>, a type) */
+        token_index before = t - 1;
+        if (is(before, preprocessing_op_or_punc::DOT) ||
+            is(before, preprocessing_op_or_punc::ARROW) ||
+            is(before, preprocessing_op_or_punc::COLON_COLON) ||
+            (tokens[before].kind == token_kind::keyword &&
+             syntax_parser.keyword_of(tokens[before]) ==
+                 standard_keyword::typename_))
+            continue;
+        token_index member = t + 2;
+        if (tokens[member].kind != token_kind::identifier ||
+            !is(member + 1, preprocessing_op_or_punc::LESS) || in_class(t))
+            continue;
+        /* the > that closes the <, outside parentheses and brackets */
+        int angles = 1, brackets = 0;
+        token_index u = member + 2;
+        for (; u < end && angles > 0; u++) {
+            if (is(u, preprocessing_op_or_punc::LEFT_PARENTHESIS) ||
+                is(u, preprocessing_op_or_punc::LEFT_BRACKET) ||
+                is(u, preprocessing_op_or_punc::LEFT_BRACE))
+                brackets++;
+            else if (is(u, preprocessing_op_or_punc::RIGHT_PARENTHESIS) ||
+                     is(u, preprocessing_op_or_punc::RIGHT_BRACKET) ||
+                     is(u, preprocessing_op_or_punc::RIGHT_BRACE)) {
+                if (!brackets)
+                    break;
+                brackets--;
+            } else if (is(u, preprocessing_op_or_punc::SEMICOLON))
+                break;
+            else if (brackets)
+                continue;
+            else if (is(u, preprocessing_op_or_punc::LESS))
+                angles++;
+            else if (is(u, preprocessing_op_or_punc::GREATER))
+                angles--;
+            else if (is(u, preprocessing_op_or_punc::GREATER_GREATER))
+                angles -= 2;
+        }
+        if (angles != 0 || u + 1 >= end ||
+            !is(u, preprocessing_op_or_punc::LEFT_PARENTHESIS) ||
+            !is(u + 1, preprocessing_op_or_punc::RIGHT_PARENTHESIS))
+            continue;
+        (void)recovered_error_at(member,
+                                 "the name of a member template of a "
+                                 "dependent object expression or "
+                                 "nested-name-specifier is prefixed by the "
+                                 "keyword template",
+                                 "temp.names");
+    }
+}
+
+/*
+ * The names of a template-head's type parameters that are no packs
+ * (class T, typename U), from its syntax.
+ */
+void semantic_analysis::type_parameter_names(SyntaxRef head,
+                                             owned_array<uint32_t> &names) const
+{
+    if (!head || !head.is(syntax_kind::template_head))
+        return;
+    auto add = [&](SyntaxElement p) {
+        if (!p.is(syntax_kind::type_parameter))
+            return;
+        SyntaxRef t = p;
+        if (t.size() < 2 ||
+            (!is_keyword(t[0], standard_keyword::class_) &&
+             !is_keyword(t[0], standard_keyword::typename_)) ||
+            !t[1].is_token() ||
+            tokens[t[1].token()].kind != token_kind::identifier)
+            return;
+        names.append(tokens.identifier(t[1].token()));
+    };
+    for (SyntaxElement c : head.elements()) {
+        if (c.is(syntax_kind::template_parameter_list))
+            for (SyntaxElement p : SyntaxRef(c).elements())
+                add(p);
+        else
+            add(c);
+    }
+}
+
+/*
+ * A function template defined at namespace scope whose definition the
+ * parser kept in part as tokens (a statement it could not read): the rules
+ * that read tokens, with its parameters' names from the syntax.  True when
+ * one found an error (the declaration is then ill-formed, not unparsed).
+ */
+bool semantic_analysis::unparsed_template_checks(SyntaxRef n)
+{
+    if (!n.is(syntax_kind::template_declaration) || n.size() != 2 ||
+        !n[1].is(syntax_kind::function_definition) || defining_class ||
+        !is_namespace(current_scope) || instantiation_depth || substituting)
+        return false;
+    SyntaxRef f = n[1];
+    if (f.size() != 3 || !f[0].is(syntax_kind::decl_specifier_seq) ||
+        !f[2].is(syntax_kind::function_body))
+        return false;
+    SyntaxRef d = f[1];
+    while (d && d.is(syntax_kind::ptr_declarator) && d.size())
+        d = d[d.size() - 1];
+    /* (an unqualified declarator-id: no member defined out of its class) */
+    if (!d || !d.is(syntax_kind::noptr_declarator) || !d.size() ||
+        !d[0].is_token() || tokens[d[0].token()].kind != token_kind::identifier)
+        return false;
+    owned_array<uint32_t> type_parameters;
+    type_parameter_names(n[0], type_parameters);
+    owned_array<uint32_t> objects;
+    dependent_function_parameters(f[1], f[2], type_parameters, objects);
+    bool before = analysing && analysing->recovered;
+    if (!objects.empty() || !type_parameters.empty())
+        dependent_template_name_without_template(f[2], objects,
+                                                 type_parameters);
+    return analysing && analysing->recovered && !before;
+}
+
+/*
  * The checks of one template's definition: a function template's at
- * namespace scope, its parameters first_parameter .. + count of
+ * namespace scope (n its template-declaration, its declarator and
+ * function-body), its parameters first_parameter .. + count of
  * template_parameter_entities.  [temp.local]/6: "The name of a
  * template-parameter shall not be bound to any entity in its scope" (clang:
  * "declaration of 'i' shadows template parameter"), so outside a local
  * class every unqualified use of the name in the body names the parameter.
  */
-void semantic_analysis::definition_checks(SyntaxRef body,
+void semantic_analysis::definition_checks(SyntaxRef n, SyntaxRef declarator,
+                                          SyntaxRef body,
                                           uint32_t first_parameter,
                                           uint32_t count)
 {
     if (instantiation_depth || substituting || !body)
         return;
     owned_array<uint32_t> value_parameters;
+    owned_array<uint32_t> type_parameters;
+    if (n.is(syntax_kind::template_declaration) && n.size())
+        type_parameter_names(n[0], type_parameters);
     for (uint32_t i = 0; i < count; i++) {
         if (template_parameter_is_pack(first_parameter + i))
             continue;
@@ -192,6 +520,11 @@ void semantic_analysis::definition_checks(SyntaxRef body,
     }
     if (!value_parameters.empty())
         nontype_parameter_value_uses(body, value_parameters);
+    owned_array<uint32_t> objects;
+    dependent_function_parameters(declarator, body, type_parameters, objects);
+    if (!objects.empty() || !type_parameters.empty())
+        dependent_template_name_without_template(body, objects,
+                                                 type_parameters);
 }
 
 } // namespace cplusplus

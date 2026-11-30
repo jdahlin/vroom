@@ -2853,8 +2853,19 @@ class semantic_analysis
                                                  SyntaxRef definition);
     /* [temp.res]/6, /8: a template's definition checked before any
        instantiation (template/definition-check.cpp) */
-    void definition_checks(SyntaxRef body, uint32_t first_parameter,
-                           uint32_t count);
+    void definition_checks(SyntaxRef n, SyntaxRef declarator, SyntaxRef body,
+                           uint32_t first_parameter, uint32_t count);
+    void type_parameter_names(SyntaxRef head,
+                              owned_array<uint32_t> &names) const;
+    bool unparsed_template_checks(SyntaxRef n);
+    void
+    dependent_function_parameters(SyntaxRef declarator, SyntaxRef body,
+                                  const owned_array<uint32_t> &type_parameters,
+                                  owned_array<uint32_t> &names) const;
+    bool may_declare(SyntaxRef body, uint32_t name) const;
+    void dependent_template_name_without_template(
+        SyntaxRef body, const owned_array<uint32_t> &objects,
+        const owned_array<uint32_t> &type_parameters);
     void nontype_parameter_value_uses(SyntaxRef body,
                                       const owned_array<uint32_t> &names);
     analysis_result explicit_specialization(ExplicitSpecialization n);

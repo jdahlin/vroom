@@ -1041,9 +1041,9 @@ temp/temp.mem.4.cpp:5	pass
 temp/temp.mem.4.cpp:6	pass
 temp/temp.mem.5.cpp:0	pass
 temp/temp.mem.6.cpp:0	pass
-temp/temp.names.2.cpp:16	wrong
+temp/temp.names.2.cpp:16	pass
 temp/temp.names.2.cpp:17	pass
-temp/temp.names.2.cpp:18	refused
+temp/temp.names.2.cpp:18	pass
 temp/temp.names.2.cpp:19	pass
 temp/temp.names.3.cpp:11	pass
 temp/temp.names.3.cpp:12	pass
