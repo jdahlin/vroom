@@ -496,8 +496,27 @@ its own (a declaration-level cache shares more than a header-level one).
 The use figure is not to be relied on: vcc's lookup claims come only from
 what its analysis fully analyses, and it refuses or skips much of Skia's
 C++ yet (`SkYUVPlanesCache.cpp` shows 6 of 4,968 declarations used, the
-median TU 0.1%).  Real use lies above that; a measure from clang (its AST
-of each TU against the declarations it references) would bound it.
+median TU 0.1%).  Real use lies above that; **clang measured it**
+(`bench/skia/pch-use.py`: per TU a PCH of its `#include` lines, the TU
+compiled `-c` against it with `-Xclang -print-stats`, which counts what
+clang loaded lazily from the PCH), 210 of the 232 `src/core` TUs:
+
+| from the PCH | read | |
+|---|---|---|
+| declarations | 5.22 M of 12.23 M | 42.7% (per TU median 41.9%, 26-79%) |
+| types | 4.92 M of 12.26 M | 40.2% |
+| identifiers | 0.95 M of 3.04 M | 31.2% |
+| macros | 4,862 of 735,406 | 0.7% |
+
+So a Skia TU needs about 42% of the declarations it includes (clang counts
+members and parameters; a class read reads its members): laziness alone is
+worth about 2.4x, not 20x.  What 30x then takes: each declaration processed
+once per build (shared: about 1/65 of today's per-TU work, by the line
+count above) and each TU loading the 42% it touches.  Per-TU cost against
+today about 0.42 x (load / process) + 1/65: 34x if loading costs 1/30 of
+processing (memcpy-like: what clang's PCH and modules reach), 17x at 1/10.
+**The load path decides it**: today's replay (tokens remade, names logs
+re-run) is far from 1/30.
 
 Next experiment, cheap and decisive: load a unit's preprocessed tokens in
 bulk (one copy per unit, no `next()` per token) on build-wide identifiers,
