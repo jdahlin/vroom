@@ -642,7 +642,7 @@ expr/expr.const.3.cpp:9	pass
 expr/expr.const.4.cpp:12	pass
 expr/expr.const.4.cpp:13	pass
 expr/expr.const.5.cpp:7	pass
-expr/expr.const.5.cpp:8	refused
+expr/expr.const.5.cpp:8	pass
 expr/expr.const.6.cpp:0	pass
 expr/expr.dynamic.cast.1.cpp:0	pass
 expr/expr.dynamic.cast.2.cpp:15	pass

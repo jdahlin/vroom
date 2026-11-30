@@ -724,6 +724,19 @@ bool semantic_analysis::splat_call_value(SyntaxRef at, uint32_t node,
     return true;
 }
 
+/* [expr.const]/11: a pointer to an immediate function, which no constant
+   expression's result is */
+bool semantic_analysis::immediate_function_address(
+    const constant_evaluation &state, const constant_value &v) const
+{
+    if (v.kind != constant_value_kind::pointer || !v.count ||
+        (v.first & element_place) || v.first >= state.objects.size())
+        return false;
+    entity_index e = state.objects[v.first].entity;
+    return e && entity_table[e].kind == entity_kind::function &&
+           entity_table[e].immediate;
+}
+
 constness semantic_analysis::evaluate_value(uint32_t node, constant_value &v,
                                             bool manifestly_constant_evaluated)
 {
@@ -744,6 +757,12 @@ constness semantic_analysis::evaluate_value(uint32_t node, constant_value &v,
         if (whole_constant_expression && is_value(v))
             c = CONST_NOT_CONSTANT_RULE;
     }
+    /* [expr.const]/11: a constant expression's result is not the address
+       of an immediate function (expr.const Example 5's
+       constexpr auto e = g()) */
+    if (c == constness::constant && whole_constant_expression &&
+        immediate_function_address(state, v))
+        c = CONST_NOT_CONSTANT_RULE;
     if (c == constness::constant && !is_value(v))
         c = constness::unknown;
     /* a 128-bit value that expression_meaning's 64 bits do not hold */
@@ -5505,6 +5524,9 @@ constness semantic_analysis::permitted_result(const constant_evaluation &state,
     /* [expr.const]/13.? : storage a new-expression made has to be freed */
     if (state.objects[place].heap)
         return CONST_NOT_CONSTANT;
+    /* [expr.const]/11: "the address of a non-immediate function" */
+    if (immediate_function_address(state, v))
+        return CONST_NOT_CONSTANT_RULE;
     /* a local constexpr variable: its address differs per invocation */
     if (state.objects[place].entity &&
         entity_table[state.objects[place].entity].automatic)
