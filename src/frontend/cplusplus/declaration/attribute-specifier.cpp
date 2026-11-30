@@ -98,8 +98,9 @@ bool name_is(const char *name, size_t length, const char *s)
 template <size_t N>
 bool one_of(const char *name, size_t length, const char *const (&names)[N])
 {
+    /* (the first character before the length: most names differ there) */
     for (const char *s : names)
-        if (name_is(name, length, s))
+        if (length && s[0] == name[0] && name_is(name, length, s))
             return true;
     return false;
 }
