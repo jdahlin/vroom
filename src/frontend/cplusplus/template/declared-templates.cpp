@@ -1614,6 +1614,22 @@ semantic_analysis::dependent_pack_element(SyntaxElement pattern)
 analysis_result semantic_analysis::template_id_arguments(
     SyntaxRef id, template_ref ct, owned_array<template_argument> &arguments)
 {
+    /* [temp.class.spec]/8: the checks of a specialized argument apply to
+       the list partial_arguments was raised for, not to a template-id in
+       one of its arguments */
+    uint32_t taken = partial_arguments_taken;
+    bool specialized = specialized_arguments;
+    specialized_arguments = partial_arguments > partial_arguments_taken;
+    partial_arguments_taken = partial_arguments;
+    analysis_result r = template_id_arguments_scoped(id, ct, arguments);
+    partial_arguments_taken = taken;
+    specialized_arguments = specialized;
+    return r;
+}
+
+analysis_result semantic_analysis::template_id_arguments_scoped(
+    SyntaxRef id, template_ref ct, owned_array<template_argument> &arguments)
+{
     /* (taken by this template-id alone, not the ones in its arguments) */
     owned_array<bool> *failed = failed_arguments;
     failed_arguments = nullptr;
