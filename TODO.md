@@ -1079,6 +1079,15 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   *Validate:* `flat_declarators_labels.c`, stress `pointer-10k` and
   `case-labels-*`; GCC `limits-pointer.c` and `limits-caselabels.c`;
   excessive pointer storage and genuine expression nesting fail cleanly.
+- **C++: the standard's examples vcc gets wrong.**  `bench/cxx-spec-conformance.py
+  -v` lists 31 examples of n4861 where vcc's verdict is not the standard's: 26
+  error lines accepted (access checks in `[class.access.spec]`,
+  `[class.protected]`; `[dcl.link]`, `[dcl.stc]`, `[temp.local]`,
+  `[temp.names]`, `[temp.res]`, ...) and 5 valid examples rejected
+  (`[class.special]` 1, `[dcl.spec.auto]` 5, `[over.match.funcs]` 2,
+  `[temp.inst]` 11, `[any.nonmembers]` 2); the table with the rules is in
+  doc/PLAN-spec-examples.md, "Triage".  *Validate:* the example's lines pass,
+  `--check` then `--bless` in the fix's commit.
 - **C++: bound reference binding through converting constructors.**  The first
   front end overflowed its stack on Skia's bentleyottmann (1cdd55d5): binding a
   temporary made by a converting constructor picked the same constructor again.
