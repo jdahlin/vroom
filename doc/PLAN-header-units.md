@@ -369,6 +369,52 @@ not chunks yet.  Why (Stockfish, tokens of declarations not recorded): a
 scope from outside the chunk 3.9 M, `specialization_regions` changed 3.4 M,
 kept as tokens 0.7 M, spanning files 0.5 M, `friend_names` 0.1 M.
 
+**Skia (2026-11-30)**, the GN build `work/skia-src/skia/out/vcc`, 551 C++
+TUs (`vbuild -t compdb`; `bench/build/header-units.py --hash`: `vpp --batch`
+keeps a hash of each output, `VPP_BATCH_HASH`):
+- Found by Skia, fixed: the declarations one macro expansion makes
+  (`SK_MAKE_BITFIELD_OPS`'s operators) all start at the expansion's place,
+  so a chunk was found by its start and replayed onto another declaration
+  of the same expansion (109 of 551 syntax trees differed).  A chunk now
+  keeps a hash of its tokens (kind, line flags, spelling) and a replay
+  compares it first.  `VCC_CHUNK_CHECK=1` (a developer's check): where a
+  chunk would be replayed, the declaration is parsed instead and the two
+  compared (`=2` prints both logs); it found this.
+- Now: 0 of 551 token dumps, 0 of 551 syntax trees, 0 of 551 analysis
+  dumps differ; 635,144 chunks replayed (103 M tokens), 11,987 whose names
+  answered otherwise.
+- What a Skia TU's work is (232 `src/core` TUs, instructions through each
+  phase, full TUs against only their `#include` lines): preprocessing
+  169.1G / 171.9G, + parsing 349.7G / 354.9G, + analysis 467.6G / 470.0G,
+  + code 478.1G / 474.2G.  **The main files' own work is under 1%**: every
+  TU spends about 2G processing headers other TUs process too.  Processing
+  each header once per build has a ceiling far above 10x.
+- Units today (232 TUs through analysis): instructions 469.6G -> 344.0G
+  (-27%), CPU single-threaded 48.6 s -> 42.1 s; with 6 threads slower:
+  user 55.1 -> 62.1 s, wall 9.9 -> 12.4 s.
+- All 551 TUs in one process under an 8 GB cgroup (`systemd-run --user
+  --scope -p MemoryMax=8G -p MemorySwapMax=0`), through analysis, `-j 6`:
+  without units 34.4 s wall, 168.5 s user, 1.56 GB peak; with units 44.9 s
+  wall, 154.7 s user, 3.24 GB peak.  The cache fits; the threads wait on
+  the registry's one mutex (every `#include` and every top-level
+  declaration takes it).
+
+**The goal set (2026-11-30): Skia 10x, ideally 20-25x, by each header
+parsed (and analysed) once for the whole build and shared by every TU,
+in-process.**  What stands between today and that:
+1. The registry's lock: read-mostly, published once; lookups without a lock
+   (atomic publication, per-file lists), so wall time follows CPU.
+2. Copies per TU: a replay still remakes the tokens (from the
+   preprocessor's replay), re-runs the names log and copies the nodes:
+   work proportional to the header's size in every TU.  Once per build
+   means a TU refers to a shared, immutable parsed header instead: the
+   token stream and the tree as segments (the TU's own, and shared ones),
+   which the syntax views (`SyntaxContext` holds the two arrays' data
+   pointers) and the token stream's indexing then read through.
+3. Analysis (117G of the 478G): the same for the analysed declarations
+   (object-file-style leaves with relocations, or shared segments with a
+   per-TU overlay for what a TU writes into a header's records).
+
 Next: scopes from outside a chunk as relocations by name (the path of
 namespace and class names from the global namespace, resolved in the
 replaying TU); `specialization_regions` written and read through the log

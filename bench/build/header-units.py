@@ -27,12 +27,17 @@ ov = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ov)
 
 
+HASH = False
+
+
 def batch(vpp, jobs, extra, out, j, rounds):
     with open(os.path.join(out, 'jobs'), 'w') as f:
         for r in range(rounds):
             for cwd, args, src in jobs:
                 f.write('\x1f'.join(['x.i'] + args + extra + [src]) + '\n')
     env = dict(os.environ, VPP_BATCH_OUT=out, VPP_UNIT_STATS='1')
+    if HASH:
+        env['VPP_BATCH_HASH'] = '1'
     t0 = time.time()
     p = subprocess.run([vpp, '--batch', os.path.join(out, 'jobs'), '-j', str(j), '-C', jobs[0][0]],
                        env=env, capture_output=True, text=True)
@@ -47,10 +52,14 @@ def main():
     ap.add_argument('--rounds', type=int, default=2)
     ap.add_argument('--match')
     ap.add_argument('--sample', type=int, default=0)
+    ap.add_argument('--hash', action='store_true',
+                    help='keep only a hash of each output (big builds: Skia)')
     ap.add_argument('-v', action='store_true')
     ap.add_argument('--out-dir', default=os.path.join(os.path.dirname(os.path.dirname(B)), 'build', 'header-units'),
                     help='where the outputs go (V8 token dumps are ~300 MB each: not tmpfs)')
     a = ap.parse_args()
+    global HASH
+    HASH = a.hash
     entries = [e for e in ov.load_compdb(a.db)
                if os.path.splitext(e['file'])[1] in ov.SOURCE_EXT]
     if a.match:

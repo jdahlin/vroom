@@ -951,6 +951,11 @@ class parser
     static syntax_child relocated_child(syntax_child child, uint32_t node_shift,
                                         uint32_t token_shift);
     uint32_t chunk_count_recorded = 0, chunk_count_replayed = 0;
+    /* VCC_CHUNK_CHECK (a developer's check): the chunk a replay would have
+       used, compared with the declaration parsed instead */
+    struct parsed_chunk *chunk_expected = nullptr;
+    void chunk_check(const struct names_log &log, size_t n0, size_t c0,
+                     token_index p0, token_index p1);
     const token &peek(unsigned ahead = 0)
     {
         if (split_active && !ahead)

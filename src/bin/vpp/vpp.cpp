@@ -91,9 +91,11 @@ static void vpp_job_run(void *arg, size_t k)
        compare a batch's outputs, bench/build/header-units.py) */
     const char *out_dir = getenv("VPP_BATCH_OUT");
     int out_fd = -1;
+    size_t k_job = k;
     if (out_dir) {
         char path[4096];
         snprintf(path, sizeof path, "%s/%zu.out", out_dir, k);
+        k_job = k;
         out_fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
         if (out_fd >= 0)
             e.outfd = out_fd;
@@ -107,6 +109,33 @@ static void vpp_job_run(void *arg, size_t k)
     t0 = vpp_clock_seconds();
     v0 = vperformance_now();
     j->status = driver_job_run(j->argc, j->argv, &e);
+    if (out_fd >= 0 && getenv("VPP_BATCH_HASH")) {
+        /* VPP_BATCH_HASH: the output's FNV-1a hash and length in place of
+           the output (Skia's dumps are too big to keep two sets of) */
+        uint64_t h = 1469598103934665603ull;
+        unsigned long long n = 0;
+        char buf[1 << 16];
+        ssize_t got;
+        char hashed[4096];
+        snprintf(hashed, sizeof hashed, "%s/%zu.out", out_dir, k_job);
+        int rfd = open(hashed, O_RDONLY | O_CLOEXEC);
+        while (rfd >= 0 && (got = read(rfd, buf, sizeof buf)) > 0) {
+            for (ssize_t i = 0; i < got; i++) {
+                h ^= (unsigned char)buf[i];
+                h *= 1099511628211ull;
+            }
+            n += (unsigned long long)got;
+        }
+        if (rfd >= 0)
+            close(rfd);
+        if (ftruncate(out_fd, 0) == 0) {
+            char line[64];
+            int len = snprintf(line, sizeof line, "%016llx %llu\n",
+                               (unsigned long long)h, n);
+            if (pwrite(out_fd, line, (size_t)len, 0) < 0)
+                j->status = 1;
+        }
+    }
     if (out_fd >= 0)
         close(out_fd);
     j->total_counters = vperformance_subtract(vperformance_now(), v0);

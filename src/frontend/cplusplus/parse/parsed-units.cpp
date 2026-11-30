@@ -5,6 +5,9 @@
  */
 #include "parsed-units.h"
 
+#include <stdio.h>
+#include <stdlib.h>
+
 #include "../cplusplus-internal.h"
 
 namespace cplusplus
@@ -687,6 +690,35 @@ struct names_replay {
 
 /* ---- the parser's side ------------------------------------------------ */
 
+/* the parser sees a token's kind, its spelling and its line flags */
+static uint64_t chunk_tokens_hash(token_stream &tokens, token_index first,
+                                  uint32_t count)
+{
+    uint64_t h = 1469598103934665603ull;
+    owned_buffer s;
+    for (uint32_t i = 0; i < count; i++) {
+        token_index t = token_index(first.index() + i);
+        const token &k = tokens[t];
+        unsigned char head[3] = {
+            static_cast<unsigned char>(k.kind),
+            static_cast<unsigned char>(k.preprocessing.at_start_of_line),
+            static_cast<unsigned char>(k.preprocessing.after_white_space)};
+        s.clear();
+        tokens.spelling(t, s.get());
+        for (unsigned char c : head) {
+            h ^= c;
+            h *= 1099511628211ull;
+        }
+        for (size_t j = 0; j < s.size(); j++) {
+            h ^= static_cast<unsigned char>(s.data()[j]);
+            h *= 1099511628211ull;
+        }
+        h ^= 0xff;
+        h *= 1099511628211ull;
+    }
+    return h;
+}
+
 /* the parser at rest at the top level: nothing a declaration started is
    open (doc/PLAN-cxx-snapshot.md CS2's boundary) */
 bool parser::chunk_at_rest() const
@@ -720,7 +752,8 @@ bool parser::chunk_replay()
         if (last.index() >= tokens.made())
             continue;
         source_location l = tokens.location(last);
-        if (tokens.files.find(l) != e || l - e->base != c->last_offset)
+        if (tokens.files.find(l) != e || l - e->base != c->last_offset ||
+            chunk_tokens_hash(tokens, p, c->token_count) != c->token_hash)
             continue;
         declared_names::mark m = names.journal_mark();
         names_replay r{names, tokens.pp, *c, {}, {}, m.journal};
@@ -737,6 +770,13 @@ bool parser::chunk_replay()
                 names.pop_template_parameters();
             unit_chunk_count(2, c->token_count);
             continue;
+        }
+        if (getenv("VCC_CHUNK_CHECK")) {
+            names.rollback(m);
+            while (names.template_parameters_in_effect.size())
+                names.pop_template_parameters();
+            chunk_expected = c;
+            return false;
         }
         uint32_t node_shift = static_cast<uint32_t>(tree.size());
         uint32_t token_shift = p.index();
@@ -787,6 +827,10 @@ void parser::chunk_declaration()
     names.log = nullptr;
     tokens.chunk_log = nullptr;
     token_index p1 = position;
+    if (chunk_expected) {
+        chunk_check(log, n0, c0, p0, p1);
+        chunk_expected = nullptr;
+    }
     const char *why = nullptr;
     if (!log.valid)
         why = "log";
@@ -821,6 +865,7 @@ void parser::chunk_declaration()
     c.last_offset =
         tokens.location(static_cast<token_index>(p1.index() - 1)) - e->base;
     c.token_count = p1.index() - p0.index();
+    c.token_hash = chunk_tokens_hash(tokens, p0, c.token_count);
     const syntax_node *nodes = tree.node_data();
     const syntax_child *children = tree.child_data();
     bool ok = true;
@@ -862,6 +907,83 @@ void parser::chunk_declaration()
     unit_chunk_add(e->unit, &c);
     chunk_count_recorded++;
     unit_chunk_count(0, c.token_count);
+}
+
+/* VCC_CHUNK_CHECK: where the parse differs from the chunk a replay would
+   have used: the first node, or the first call of the log */
+void parser::chunk_check(const names_log &log, size_t n0, size_t c0,
+                         token_index p0, token_index p1)
+{
+    const parsed_chunk &c = *chunk_expected;
+    source_position at = tokens.position(p0);
+    bool same_nodes = tree.size() - n0 == c.nodes.size() &&
+                      p1.index() - p0.index() == c.token_count;
+    for (size_t i = 0; same_nodes && i < c.nodes.size(); i++) {
+        const syntax_node &a = tree.node_data()[n0 + i];
+        const syntax_node &b = c.nodes[i];
+        same_nodes =
+            a.kind == b.kind && a.child_count == b.child_count &&
+            a.first_token.index() - p0.index() == b.first_token.index() &&
+            a.end_token.index() - p0.index() == b.end_token.index();
+    }
+    (void)c0;
+    if (same_nodes)
+        return;
+    size_t k = 0;
+    while (k < log.entries.size() && k < c.log.size() &&
+           log.entries[k].op == c.log[k].op &&
+           log.entries[k].result == c.log[k].result &&
+           log.entries[k].small == c.log[k].small &&
+           log.entries[k].outs == c.log[k].outs &&
+           log.entries[k].out_dependent == c.log[k].out_dependent &&
+           log.entries[k].complete_contexts == c.log[k].complete_contexts)
+        k++;
+    fprintf(
+        stderr,
+        "chunk-check %s:%u: nodes %zu vs %zu, tokens %u vs %u; log %zu vs %zu, "
+        "first difference at call %zu",
+        at.file_name, at.line, tree.size() - n0, c.nodes.size(),
+        p1.index() - p0.index(), c.token_count, log.entries.size(),
+        c.log.size(), k);
+    if (k < log.entries.size() && k < c.log.size()) {
+        const names_entry &x = log.entries[k];
+        const names_entry &y = c.log[k];
+        size_t n = 0;
+        const char *sp = "";
+        if (y.name) {
+            const chunk_string &cs = c.spellings[y.name - 1];
+            sp = c.strings.data() + cs.offset;
+            n = cs.length;
+        }
+        fprintf(stderr, ": op %d/%d result %u/%u name %.*s contexts %u/%u",
+                static_cast<int>(x.op), static_cast<int>(y.op), x.result,
+                y.result, static_cast<int>(n), sp, x.complete_contexts,
+                y.complete_contexts);
+    }
+    fprintf(stderr, "\n");
+    if (getenv("VCC_CHUNK_CHECK")[0] == '2') {
+        for (size_t i = 0; i < log.entries.size() || i < c.log.size(); i++) {
+            int xo = -1, yo = -1;
+            unsigned xr = 0, yr = 0;
+            if (i < log.entries.size()) {
+                xo = static_cast<int>(log.entries[i].op);
+                xr = log.entries[i].result;
+            }
+            if (i < c.log.size()) {
+                yo = static_cast<int>(c.log[i].op);
+                yr = c.log[i].result;
+            }
+            size_t n = 0;
+            const char *sp = "";
+            if (i < c.log.size() && c.log[i].name) {
+                const chunk_string &cs = c.spellings[c.log[i].name - 1];
+                sp = c.strings.data() + cs.offset;
+                n = cs.length;
+            }
+            fprintf(stderr, "  %3zu now %2d %u  chunk %2d %u %.*s\n", i, xo, xr,
+                    yo, yr, static_cast<int>(n), sp);
+        }
+    }
 }
 
 /* a child of a chunk's node, relative to the chunk; false for one outside
