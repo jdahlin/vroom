@@ -737,6 +737,10 @@ struct entity_details {
        in constant expressions; that variable, which a name of the
        reference designates where it is not odr-used ([basic.def.odr]/5) */
     entity_index constant_referent = 0;
+    /* [dcl.spec.auto]/13: a function whose return type was deduced: its
+       declared return type, with the placeholder, which a redeclaration
+       shall use (the entity's type has the deduced one) */
+    qualified_type declared_returns;
     /* a dependent_value that is an expression naming a non-type template
        parameter with no other structure (S<I + 1>): its structure
        (semantic_analysis::expression_structure, hash-consed: one entity

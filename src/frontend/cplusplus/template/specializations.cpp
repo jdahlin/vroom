@@ -1630,7 +1630,13 @@ analysis_result semantic_analysis::named_specialization(
     if (r != analysis_result::well_formed || !e)
         return not_supported_because(
             n, rule, "the instantiation gave no specialization");
-    if (!(entity_table[e].type == type))
+    /* [dcl.spec.auto]/13: a specialization whose return type was deduced
+       is declared with the template's placeholder */
+    const qualified_type declared_returns =
+        entity_table[e].details().declared_returns;
+    if (!(entity_table[e].type == type) &&
+        !(declared_returns.unqualified() &&
+          function_returning(entity_table[e].type, declared_returns) == type))
         return not_supported_because(n, "temp.deduct.decl",
                                      "the specialization has another type");
     /* [temp.explicit]/10: the definition an explicit instantiation
