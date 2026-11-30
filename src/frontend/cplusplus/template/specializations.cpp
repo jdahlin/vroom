@@ -1731,6 +1731,20 @@ analysis_result semantic_analysis::class_explicit_instantiation(
         return refused;
     }
     /* (a qualified name found the template in the nominated scope) */
+    /* [temp.explicit]/4: "If the name declared in the explicit
+       instantiation is an unqualified name, the explicit instantiation
+       shall appear in the namespace where its template is declared or, if
+       that namespace is inline, any namespace from its enclosing namespace
+       set"; [impl.clang] C++98 is not analysed (clang accepts it there) */
+    entity_index home = entity_table[function_templates[ct].entity].enclosing;
+    if (!qualifier &&
+        !declared_in_scope_of(function_templates[ct].entity, current_scope) &&
+        is_namespace(current_scope) && is_namespace(home) &&
+        tokens.files.behavior.edition >= standard_edition::cplusplus_11)
+        return ill_formed(n,
+                          "an explicit instantiation of an unqualified name "
+                          "shall appear in the namespace of its template",
+                          "temp.explicit");
     if (!qualifier &&
         !declared_in_scope_of(function_templates[ct].entity, current_scope))
         return not_supported_because(

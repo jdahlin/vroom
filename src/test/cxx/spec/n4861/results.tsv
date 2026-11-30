@@ -995,7 +995,7 @@ temp/temp.expl.spec.7.cpp:0	pass
 temp/temp.expl.spec.8.cpp:7	pass
 temp/temp.expl.spec.8.cpp:8	pass
 temp/temp.expl.spec.9.cpp:0	pass
-temp/temp.explicit.3.cpp:11	refused
+temp/temp.explicit.3.cpp:11	pass
 temp/temp.explicit.3.cpp:13	pass
 temp/temp.explicit.3.cpp:14	pass
 temp/temp.explicit.3.cpp:8	pass
