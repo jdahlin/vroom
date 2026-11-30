@@ -3246,6 +3246,10 @@ class semantic_analysis
            unqualified lookup found ([temp.res]/10; only for a caller that
            collects the names) */
         bool past_horizon = false;
+        /* (with unknown) only a variable or type declared after the
+           template being instantiated, in the namespace where it is found
+           and none around it, has the name: [temp.res]/10 */
+        bool declared_late = false;
         /* [class.access.base]/5: the class whose scope's lookup found
            it (its naming class), 0 for a namespace or block scope; last,
            in the padding after the flags, so that the struct stays 32

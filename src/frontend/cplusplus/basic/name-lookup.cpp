@@ -575,6 +575,8 @@ semantic_analysis::lookup_unqualified(uint32_t name, lookup_filter filter) const
                 r.past_horizon = true;
             else
                 mark_unknown(r, "temp.dep");
+            if (!early && !functions && !outer && !r.ambiguous)
+                r.declared_late = true;
         }
     }
     /* a pack named outside a pack expansion's pattern: ill-formed
