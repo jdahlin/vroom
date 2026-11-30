@@ -329,6 +329,46 @@ type, references out of the header) and one experiment, `<cstddef>`
 loaded into TUs and every analysis output compared; then the analysis
 leaf.  HU2-HU6 below are the earlier plan, kept for the record.
 
+### Step 1, the decision tree.  Status: done (2026-11-30).
+`header-units.h` (`unit_tree_node`, `unit_test_kind`): per (file, options
+key) a trie over the variants' tests in the order the inputs were read; an
+`#include` walks it testing each input once.  A unit whose next input is not
+a node's test waits there and is tested in full (not seen so far).  0 of 46
+Stockfish and 0 of 24 V8 token dumps differ; instructions as with the list
+(the input checks were not the cost).
+
+### Step 2, parsed leaves.  Status: studied (2026-11-30), not built.
+What the parser holds (`include/frontend/cplusplus/parse.h`) and what a
+leaf must replay:
+- **Tokens (phase 7):** `token_stream` makes them from the preprocessor's
+  on demand (`make_more`, 22.9% of a build inclusive): the `tokens` array,
+  kept string pieces, identifier numbers, the layout and target pragma
+  change lists.  A leaf holds the header's own phase-7 tokens as HU1 holds
+  its phase-4 ones, relocated by the token index where they start.
+- **The tree:** `syntax_tree` is two arrays, nodes (kind, child range,
+  token range) and children (a node or a token index, one bit apart), plus
+  `split_tokens` and `template_names_as_types` (token indices).  A
+  top-level declaration whose tokens all lie in the header's own text
+  between two nested `#include`s is a subtree that relocates by two offsets
+  (node index, token index); one that spans a nested `#include` stays
+  parsed in the TU.
+- **The names (the inputs):** `declared_names` was written for this: "every
+  lookup is recorded with its answer, so that a cached parse of the same
+  tokens can later be checked against the names it depended on"
+  (`recorded_lookup`: name, region, qualified, kind found).  The lookups a
+  header's declarations made outside the header are a leaf's inputs on the
+  tree: the same kinds found, the same parse.
+- **The effects:** the declarations it made (`journal`: what a tentative
+  parse undoes is what a leaf replays), the namespaces entered, the member
+  template names (`declared_as_member_template`'s bits).
+- **Parser state between top-level declarations** is at rest (PLAN-cxx-
+  snapshot's CS2 asserts it at its stop): a leaf starts and ends there.
+
+Verify: every TU's `-fcxx-dump=syntax` and `analysis` byte-identical with
+and without, in one batch, Stockfish and V8 (bench/build/header-units.py
+`--dump`); objects of `bench/cxx-run.py` unchanged.  Measure: parse
+instructions against the 18.9G of section "Measurements".
+
 ### HU2. Build-wide identifiers and types.  Status: not started.
 Identifier numbers and hash-consed types shared by all TUs of a build
 (concurrent insert, immutable records), so tokens and types of one unit mean
