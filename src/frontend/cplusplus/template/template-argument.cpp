@@ -1392,6 +1392,14 @@ analysis_result semantic_analysis::template_argument_for(
         out.value = UINT32_MAX;
         return analysis_result::well_formed;
     }
+    /* [temp.class.spec]/8.2: the parameter's type shall not depend on a
+       parameter of the specialization (A<X, &array> of int (*)[X]) */
+    if (partial_arguments && depends_on_template_parameter(to))
+        return ill_formed(at,
+                          "the type of the template parameter of a specialized "
+                          "non-type argument depends on a parameter of the "
+                          "specialization",
+                          "temp.class.spec");
     if (address_parameter_type(to))
         return address_argument(at, to, written, out);
     if (type_table[to.unqualified()].kind == type_kind::class_type)
@@ -1451,6 +1459,17 @@ analysis_result semantic_analysis::template_argument_for(
         out.value = m.value;
         return analysis_result::well_formed;
     }
+    /* [temp.class.spec]/8.2: "The type of a template parameter
+       corresponding to a specialized non-type argument shall not be
+       dependent on a parameter of the specialization" (C<T, 1> of
+       template<class T, T t> struct C) */
+    if (partial_arguments &&
+        type_table[to.unqualified()].kind == type_kind::template_parameter)
+        return ill_formed(at,
+                          "the type of the template parameter of a specialized "
+                          "non-type argument depends on a parameter of the "
+                          "specialization",
+                          "temp.class.spec");
     if (!is_integral(to)) {
         const char *what = "parameter is of a type that is not integral";
         switch (type_table[to.unqualified()].kind) {
