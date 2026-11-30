@@ -652,7 +652,7 @@ expr/expr.eq.2.cpp:0	refused
 expr/expr.new.2.cpp:4	pass
 expr/expr.new.3.cpp:5	pass
 expr/expr.new.3.cpp:6	pass
-expr/expr.new.6.cpp:19	wrong
+expr/expr.new.6.cpp:19	pass
 expr/expr.prim.id.1.cpp:7	pass
 expr/expr.prim.id.1.cpp:8	pass
 expr/expr.prim.id.dtor.1.cpp:11	pass

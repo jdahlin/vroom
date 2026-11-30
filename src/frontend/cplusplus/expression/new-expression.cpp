@@ -683,6 +683,52 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
         VTRY_SET(r, instantiate(n, ft.entity, &all[first_arguments[chosen]],
                                 ft.parameter_count, function));
     }
+    /* [expr.new]/27: "If the lookup finds a usual deallocation function and
+       that function, considered as a placement deallocation function, would
+       have been selected as a match for the allocation function, the program
+       is ill-formed."  A usual deallocation function with a parameter after
+       the first is (void*, std::size_t), matching a placement allocation
+       function (std::size_t, std::size_t). */
+    if (in_class && placement && !entity_table[function].implicit &&
+        tokens.files.behavior.edition >= standard_edition::cplusplus_11) {
+        const struct type &at_type =
+            type_table[entity_table[function].type.unqualified()];
+        const qualified_type *allocation_parameters =
+            type_table.parameters(entity_table[function].type.unqualified());
+        if (!at_type.variadic && at_type.parameter_count == 2 &&
+            allocation_parameters[1] == size_type) {
+            allocation_function free_kind = allocation_function::delete_;
+            if (array)
+                free_kind = allocation_function::delete_array;
+            owned_array<entity_index> deallocations;
+            bool in_class_delete = false;
+            VTRY_SET(r, allocation_functions(n, free_kind, c, deallocations,
+                                             in_class_delete, true));
+            /* with an unsized usual deallocation function in the class, the
+               (void*, std::size_t) one is the placement form (clang) */
+            bool unsized_usual = false;
+            for (entity_index f : deallocations)
+                if (type_table[entity_table[f].type.unqualified()]
+                        .parameter_count == 1)
+                    unsized_usual = true;
+            if (in_class_delete && !unsized_usual)
+                for (entity_index f : deallocations) {
+                    const struct type &ft =
+                        type_table[entity_table[f].type.unqualified()];
+                    const qualified_type *parameters = type_table.parameters(
+                        entity_table[f].type.unqualified());
+                    if (!ft.variadic && ft.parameter_count == 2 &&
+                        parameters[1] == size_type)
+                        return ill_formed(
+                            n,
+                            "a usual deallocation function that, considered "
+                            "as a placement deallocation function, matches "
+                            "the placement allocation function makes the "
+                            "program ill-formed",
+                            "expr.new");
+                }
+        }
+    }
     expression_meaning call;
     VTRY_SET(r, call_function(n, at, function, arguments, call));
     bool reserved = reserved_placement(function) && !array;
