@@ -4535,7 +4535,6 @@ SemaTemplate/temp_arg_nontype_cxx11.cpp:4 -std=c++11
 SemaTemplate/temp_arg_nontype_cxx1z.cpp:242 -std=c++1z
 SemaTemplate/temp_arg_nontype_cxx20.cpp:198 -std=c++20
 SemaTemplate/temp_arg_nontype_cxx20.cpp:200 -std=c++20
-SemaTemplate/temp_arg_nontype_cxx20.cpp:272 -std=c++20
 SemaTemplate/temp_arg_nontype_cxx2c.cpp:130 -std=c++2c -Wconversion
 SemaTemplate/temp_arg_nontype_ref.cpp:11 -std=c++11
 SemaTemplate/temp_arg_nontype_ref.cpp:11 -std=c++14
