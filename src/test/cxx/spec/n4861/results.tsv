@@ -974,7 +974,7 @@ temp/temp.dep.type.1.cpp:0	pass
 temp/temp.dep.type.2.cpp:13	pass
 temp/temp.dep.type.3.cpp:0	pass
 temp/temp.dep.type.4.cpp:7	pass
-temp/temp.dep.type.4.cpp:8	wrong
+temp/temp.dep.type.4.cpp:8	pass
 temp/temp.expl.spec.1.cpp:0	pass
 temp/temp.expl.spec.10.cpp:0	pass
 temp/temp.expl.spec.11.cpp:17	pass

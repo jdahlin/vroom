@@ -500,6 +500,39 @@ void semantic_analysis::undeclared_operands(SyntaxRef body)
 }
 
 /*
+ * The class template's own name with its parameters as arguments
+ * (A<T, U>, [temp.dep.type]/1.2), tokens first .. end: whether they are.
+ */
+bool semantic_analysis::names_current_instantiation(
+    token_index first, token_index end, uint32_t name,
+    const owned_array<uint32_t> &parameters)
+{
+    auto is = [&](token_index t, preprocessing_op_or_punc op) {
+        return SyntaxElement::from_token(t).is(op);
+    };
+    if (tokens[first].kind != token_kind::identifier ||
+        tokens.identifier(first) != name)
+        return false;
+    if (end == first + 1)
+        return true;
+    if (parameters.empty() ||
+        end != first + (2 * static_cast<uint32_t>(parameters.size()) + 2) ||
+        !is(first + 1, preprocessing_op_or_punc::LESS) ||
+        !is(end - 1, preprocessing_op_or_punc::GREATER))
+        return false;
+    for (uint32_t i = 0; i < parameters.size(); i++) {
+        token_index p = first + 2 + 2 * i;
+        if (tokens[p].kind != token_kind::identifier ||
+            tokens.identifier(p) != parameters[i])
+            return false;
+        if (i + 1 < parameters.size() &&
+            !is(p + 1, preprocessing_op_or_punc::COMMA))
+            return false;
+    }
+    return true;
+}
+
+/*
  * The checks of a class template's definition (n its template-declaration,
  * specifier its class-specifier, name its name, outer its scope, its
  * parameters first .. + count of template_parameter_entities), over its
@@ -523,9 +556,18 @@ void semantic_analysis::class_template_definition_checks(
         if (c.is(syntax_kind::base_clause))
             base_clause = c;
     bool bases = static_cast<bool>(base_clause);
-    owned_array<uint32_t> type_parameters, value_parameters;
+    owned_array<uint32_t> type_parameters, value_parameters, parameters;
     type_parameter_names(n[0], type_parameters);
     value_parameter_names(first, count, value_parameters);
+    bool packs = false;
+    for (uint32_t i = 0; i < count; i++) {
+        packs = packs || template_parameter_is_pack(first + i);
+        entity_index p = template_parameter_entities[first + i];
+        if (p)
+            parameters.append(entity_table[p].name);
+    }
+    if (parameters.size() != count)
+        packs = true;
     bool ms = tokens.files.behavior.microsoft_compatibility;
     auto members = specifier.class_specifier().member_specification();
     if (!members)
@@ -557,6 +599,45 @@ void semantic_analysis::class_template_definition_checks(
             if (!(ms && bases))
                 undeclared_operands(body);
         }
+    }
+    /* the typename-specifiers of the members (a nested class's are its
+       own) */
+    owned_array<SyntaxRef> work;
+    work.append(members);
+    while (!work.empty()) {
+        SyntaxRef x = work.back();
+        work.resize(work.size() - 1);
+        if (x.is(syntax_kind::class_specifier))
+            continue;
+        if (x.is(syntax_kind::typename_specifier) && x.size() == 3 &&
+            x[1].is(syntax_kind::nested_name_specifier) && x[2].is_token() &&
+            tokens[x[2].token()].kind == token_kind::identifier) {
+            SyntaxRef q = x[1];
+            token_index member = x[2].token();
+            uint32_t member_name = tokens.identifier(member);
+            /* [temp.dep.type]/7: "If a qualified-id in which the
+               nested-name-specifier refers to the current instantiation
+               is not a member of the current instantiation or a member
+               of an unknown specialization, the program is ill-formed
+               even if the template containing the qualified-id is not
+               instantiated"; with no base, a member of the current
+               instantiation is one the class declares, so a name no
+               declaration has (spelled_once) is none */
+            if (!bases && !packs && q.size() >= 2 &&
+                SyntaxRef(q)[q.size() - 1].is(
+                    preprocessing_op_or_punc::COLON_COLON) &&
+                names_current_instantiation(q.first_token(), q.end_token() - 1,
+                                            name, parameters) &&
+                spelled_once(member_name))
+                (void)recovered_error_at(
+                    member,
+                    "a qualified name whose nested-name-specifier is the "
+                    "current instantiation names a member of it",
+                    "temp.dep.type");
+        }
+        for (SyntaxElement c : x.elements())
+            if (!c.is_token())
+                work.append(c);
     }
 }
 

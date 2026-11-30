@@ -2862,6 +2862,9 @@ class semantic_analysis
                                owned_array<uint32_t> &value_parameters) const;
     bool spelled_once(uint32_t name);
     void undeclared_operands(SyntaxRef body);
+    bool names_current_instantiation(token_index first, token_index end,
+                                     uint32_t name,
+                                     const owned_array<uint32_t> &parameters);
     void class_template_definition_checks(SyntaxRef n, SyntaxRef specifier,
                                           uint32_t name, entity_index outer,
                                           uint32_t first, uint32_t count);
