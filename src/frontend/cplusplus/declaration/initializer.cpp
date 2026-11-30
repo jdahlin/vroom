@@ -722,6 +722,17 @@ analysis_result semantic_analysis::reference_binding(SyntaxRef at,
                               "initializer expression shall not be an lvalue",
                               "dcl.init.ref");
     }
+    /* (no implicit conversion yields an array: an array of known bound
+       from another array of known bound that is not reference-compatible,
+       [conv], [over.best.ics]; clang "could not bind") */
+    const struct type &target_array = type_table[t1.unqualified()];
+    const struct type &source_array = type_table[m.type.unqualified()];
+    if (target_array.kind == type_kind::array && target_array.bound_known &&
+        source_array.kind == type_kind::array && source_array.bound_known)
+        return ill_formed(at,
+                          "the initializer expression cannot be implicitly "
+                          "converted to a prvalue of the referenced array type",
+                          "dcl.init.ref");
     VTRY(result, operand_value(at, m));
     return implicit_conversion(at, m, t1, false);
 }
