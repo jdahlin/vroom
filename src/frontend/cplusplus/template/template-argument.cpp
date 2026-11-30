@@ -1364,6 +1364,21 @@ analysis_result semantic_analysis::template_argument_for(
             deduced = decayed(deduced);
         else
             deduced = qualified_type::make(deduced.unqualified(), cv_none);
+        /* [dcl.type.auto.deduct]/5: decltype(auto)'s type is the
+           argument's decltype ([dcl.type.decltype]/1): a reference for a
+           parenthesized lvalue or an xvalue ((y) deduces Y&) */
+        bool by_decltype = false;
+        entity_index decltype_constraint = 0;
+        contains_placeholder(entity_table[p].type, by_decltype,
+                             decltype_constraint);
+        qualified_type declared_type;
+        if (by_decltype &&
+            decltype_of(m, names_entity(written), declared_type)) {
+            type_kind dk = type_table[declared_type.unqualified()].kind;
+            if (dk == type_kind::lvalue_reference ||
+                dk == type_kind::rvalue_reference)
+                deduced = declared_type;
+        }
         /* [temp.param]/6: a non-type parameter is not of type void */
         if (type_table[deduced.unqualified()].kind == type_kind::fundamental &&
             type_table[deduced.unqualified()].fundamental ==
