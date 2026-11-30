@@ -1620,8 +1620,10 @@ analysis_result semantic_analysis::named_specialization(
     /* clang's "explicit instantiation of undefined function template"; a
        member template may be defined further on, which clang accepts (the
        definition waits for the end of the unit, [temp.point]/7: abseil's
-       LogMessage) [impl.clang] */
-    if (!specialization && !extern_ && !f.definition && !member_of)
+       LogMessage) [impl.clang]; a conversion function template's
+       definition is not looked for further on: not yet */
+    if (!specialization && !extern_ && !f.definition &&
+        (!member_of || conversion))
         return not_supported_because(
             n, rule,
             "an explicit instantiation of an undefined function template");
@@ -1992,7 +1994,9 @@ analysis_result semantic_analysis::member_explicit_instantiation(
         entity_index member = explicit_instantiation_target(
             c, m, type, cv, has_specifiers, false);
         entity_index held = 0;
-        if (!has_specifiers && !m.destructor) {
+        /* (no decl-specifier-seq: a constructor's, or a conversion
+           function's, [class.conv.fct]/1, found by its name) */
+        if (!has_specifiers && !m.destructor && !m.conversion_function) {
             held = c.details().constructor_templates;
         } else if (!m.destructor) {
             held = entity_table.find(m.qualifier, tokens.identifier(m.id));
@@ -2159,7 +2163,7 @@ entity_index semantic_analysis::explicit_instantiation_target(
     entity_index f = 0;
     if (m.destructor)
         return c.details().destructor;
-    if (!has_specifiers) {
+    if (!has_specifiers && !m.conversion_function) {
         /* a constructor */
         for (entity_index k = c.details().first_constructor; k;
              k = entity_table[k].details().next_constructor)
