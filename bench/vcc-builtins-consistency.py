@@ -55,19 +55,19 @@ def table_rows(vpp):
     letters, 'c' clang's Builtins encoding."""
     rows = {}
     text = (FRONT / 'builtins-registry.cpp').read_text()
-    start = text.index('cc_builtin_table[] = {')
-    end = text.index('{NULL, 0, 0, NULL}')
+    start = text.index('builtin_table[] = {')
+    end = text.index('{nullptr, 0, 0, nullptr}')
     body = text[start:end]
     body = re.sub(r'/\*.*?\*/', '', body, flags=re.S)
     for name in SYNC_SIZES.findall(body):
         for size in (1, 2, 4, 8, 16):
             rows[f'{name}_{size}'] = ('0', 's.', 'v')
-    for match in re.finditer(r'\{\s*"([A-Za-z_0-9]+)"\s*,\s*[A-Z_0-9]+\s*,'
+    for match in re.finditer(r'\{\s*"([A-Za-z_0-9]+)"\s*,\s*(?:cc::)?[A-Z_0-9]+\s*,'
                              r'\s*([^"]*?)\s*,\s*"([^"]*)"\s*\}', body):
         rows[match.group(1)] = (match.group(2), match.group(3), 'v')
     generated = vpp.resolve().parent / 'generated/include/frontend'
     for path in (generated / 'c/target-builtins.inc', generated / 'integer-builtins.inc'):
-        for match in re.finditer(r'"([A-Za-z_0-9]+)"\s*,\s*[A-Z_0-9]+\s*,\s*(\d+)\s*,'
+        for match in re.finditer(r'"([A-Za-z_0-9]+)"\s*,\s*(?:cc::)?[A-Z_0-9]+\s*,\s*(\d+)\s*,'
                                  r'\s*"([^"]*)"', path.read_text()):
             rows[match.group(1)] = (match.group(2), match.group(3), 'v')
     library = (FRONT / 'libbuiltins.inc').read_text()

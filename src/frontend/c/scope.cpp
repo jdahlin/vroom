@@ -114,16 +114,16 @@ CC_PRIVATE void symbol_bind(cc::Context *c, uint32_t s)
     if (unlikely(c->o->refactor) && y->kind == AST_SYMBOL_VARIABLE &&
         c->depth && !(y->flags & AST_SYMBOL_FLAG_GLOBAL) &&
         y->sc != AST_STORAGE_EXTERN)
-        pp_refactor_binding(c->p, c->o->outfd,
-                            y->flags & AST_SYMBOL_FLAG_PARAMETER ? 'P' : 'V',
-                            y->loc, y->loc, y->name, false);
+        pp::pp_refactor_binding(
+            c->p, c->o->outfd, y->flags & AST_SYMBOL_FLAG_PARAMETER ? 'P' : 'V',
+            y->loc, y->loc, y->name, false);
     if (unlikely(c->o->refactor) && !c->depth && y->kind == AST_SYMBOL_VARIABLE)
-        pp_refactor_binding(c->p, c->o->outfd, 'D', y->loc, y->loc, y->name,
-                            false);
+        pp::pp_refactor_binding(c->p, c->o->outfd, 'D', y->loc, y->loc, y->name,
+                                false);
     if (unlikely(c->o->refactor) && !c->depth &&
         y->kind == AST_SYMBOL_FUNCTION && y->sc == AST_STORAGE_STATIC)
-        pp_refactor_binding(c->p, c->o->outfd, 'F', y->loc, y->loc, y->name,
-                            false);
+        pp::pp_refactor_binding(c->p, c->o->outfd, 'F', y->loc, y->loc, y->name,
+                                false);
 #endif
     uint32_t **selected;
     if (y->kind == cc::CC_SYMBOL_NAMESPACE_TAG) {

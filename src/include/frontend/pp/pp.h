@@ -384,8 +384,8 @@ enum { DIAG_STYLE_VCC, DIAG_STYLE_CLANG, DIAG_STYLE_NARRATED };
 void diag_finish(pp::Context *p);
 /* clang's location of the end of the main file: its last newline, or its end without one */
 #ifdef VCC_REFACTOR
-void pp_refactor_tokens(pp *p, int fd);
-void pp_refactor_binding(const pp *p, int fd, char role, uint32_t loc,
+void pp_refactor_tokens(Context *p, int fd);
+void pp_refactor_binding(const Context *p, int fd, char role, uint32_t loc,
                          uint32_t declaration, uint32_t id, bool macro);
 #endif
 uint32_t main_file_end(const pp::Context *p);

@@ -451,10 +451,9 @@ static void job_compile(driver::Job *job, pp::Context *p,
     co.emit = job->emit_assembly;
     co.field_uses = field_uses;
 #ifdef VCC_REFACTOR
-    co.refactor =
-        job->syntax_only && driver_environment_get(env, "VCC_REF_QUERY");
+    co.refactor = job->syntax_only && environment_get(env, "VCC_REF_QUERY");
     if (co.refactor) {
-        pp_refactor_tokens(p, co.outfd);
+        pp::pp_refactor_tokens(p, co.outfd);
         dprintf(co.outfd, "L 0 0 %s\n", job->cxx ? "c++" : "c");
     }
 #endif

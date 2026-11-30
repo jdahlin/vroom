@@ -1293,8 +1293,9 @@ static uint32_t primary_parse(cc::Context *c)
         s = cc::symbol_lookup(c, id);
 #ifdef VCC_REFACTOR
         if (unlikely(c->o->refactor) && s)
-            pp_refactor_binding(c->p, c->o->outfd, 'R', loc, c->syms[s].loc, id,
-                                t->flags & PP_TOKEN_FLAG_FROM_MACRO);
+            pp::pp_refactor_binding(c->p, c->o->outfd, 'R', loc, c->syms[s].loc,
+                                    id,
+                                    t->flags & pp::PP_TOKEN_FLAG_FROM_MACRO);
 #endif
         cc::next(c);
         if (likely(s))

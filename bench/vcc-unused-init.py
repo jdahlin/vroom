@@ -10,23 +10,25 @@ from hostenv import R, llvm
 SOURCE = r'''
 #include <assert.h>
 #include "codegen/opt/unusedinit.cpp"
+using namespace cc;
+using namespace lex;
 static ctype types[AST_TYPE_KIND_COUNT+2];
 static sym symbols[5];
 static attrs attributes[5];
 static node nodes[100];
 static uint8_t flags[5];
-static cc_options options;
-static cc context;
+static Options options;
+static Context context;
 static codegen_unit emit;
 static codegen_context state;
 static unsigned count;
-bool codegen_symbol_is_local_variable(cc *c, uint32_t s)
+bool codegen_symbol_is_local_variable(Context *c, uint32_t s)
 {
     const sym *y=&c->syms[s];
     return y->kind==AST_SYMBOL_VARIABLE && y->depth && (y->sc==AST_STORAGE_AUTO || y->sc==AST_STORAGE_REGISTER ||
         (y->flags&AST_SYMBOL_FLAG_PARAMETER) || (y->sc==AST_STORAGE_NONE && !(y->flags&AST_SYMBOL_FLAG_GLOBAL)));
 }
-const attrs *codegen_symbol_attributes(cc *c, uint32_t s) { return &c->attr[c->syms[s].attrs]; }
+const attrs *codegen_symbol_attributes(Context *c, uint32_t s) { return &c->attr[c->syms[s].attrs]; }
 static void reset(void)
 {
     memset(types,0,sizeof types); memset(symbols,0,sizeof symbols);
@@ -37,8 +39,8 @@ static void reset(void)
     types[AST_TYPE_KIND_COUNT]=(ctype){.kind=AST_TYPE_INT,.size=4,.flags=AST_TYPE_FLAG_ATOMIC,.canon=AST_TYPE_KIND_COUNT};
     types[AST_TYPE_KIND_COUNT+1]=(ctype){.kind=AST_TYPE_INT,.size=4,.n=24,.canon=AST_TYPE_KIND_COUNT+1};
     for(unsigned s=1;s<5;s++) symbols[s]=(sym){.kind=AST_SYMBOL_VARIABLE,.sc=AST_STORAGE_AUTO,.depth=1,.ty=AST_QUALIFIED_TYPE(AST_TYPE_INT,0),.attrs=s};
-    options=(cc_options){.opt=1};
-    context=(cc){.ty=types,.syms=symbols,.nodes=nodes,.attr=attributes,.o=&options};
+    options=(Options){.opt=1};
+    context=(Context){.ty=types,.syms=symbols,.nodes=nodes,.attr=attributes,.o=&options};
     emit=(codegen_unit){.options=&options,.symbol_flags=flags};
     state=(codegen_context){.compile_context=&context,.unit=&emit};
 }

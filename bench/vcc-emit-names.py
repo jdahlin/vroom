@@ -13,12 +13,12 @@ SOURCE = r'''
 #include <stdio.h>
 #include "arch/x64/codegen/asm.cpp"
 
-vident *vintern_ents;
-static vident names[2];
+common::vident *common::intern_ents;
+static common::vident names[2];
 static void setname(const char *s)
 {
     size_t n = strlen(s);
-    names[1] = (vident){.s=s, .len=(uint32_t)n};
+    names[1] = (common::vident){.s=s, .len=(uint32_t)n};
     memcpy(&names[1].w0, s, n < 8 ? n : 8);
     if (n > 8) memcpy(&names[1].w1, s + 8, n - 8);
 }
@@ -57,7 +57,7 @@ int main(void)
     /* Preserve existing atoi-based acceptance of suffixes on numbered names. */
     assert(x64_asm_register_find("r8junk") == R8 && x64_asm_register_find("xmm") == XMM0);
 
-    vintern_ents = names;
+    common::intern_ents = names;
     assert(!CODEGEN_IDENTIFIER_IS(0, "main"));
     setname("main"); assert(CODEGEN_IDENTIFIER_IS(1, "main") && !CODEGEN_IDENTIFIER_IS(1, "mains"));
     setname("setjmp"); assert(CODEGEN_IDENTIFIER_IS(1, "setjmp") && !CODEGEN_IDENTIFIER_IS(1, "longjmp"));
@@ -73,12 +73,13 @@ int main(void)
 BUILTINS = r'''
 #include <assert.h>
 #include "frontend/c/builtins-registry.cpp"
-int (*pp_builtin_known)(const char *);
-bool cc_library_builtin_is_known(const char *name) { (void)name; return false; }
+int (*pp::builtin_known)(const char *);
+bool cc::library_builtin_is_known(const char *name) { (void)name; return false; }
+using namespace cc;
 int main(void) {
  unsigned count = 0;
- for (int i = 0; cc_builtin_name_get(i); i++) {
-  const char *s = cc_builtin_name_get(i);
+ for (int i = 0; builtin_name_get(i); i++) {
+  const char *s = builtin_name_get(i);
   int want = !strcmp(s,"__builtin_memcpy") ? CC_LIBRARY_KIND_MEMCPY :
              !strcmp(s,"__builtin_memmove") ? CC_LIBRARY_KIND_MEMMOVE :
              !strcmp(s,"__builtin_memset") ? CC_LIBRARY_KIND_MEMSET :
@@ -88,8 +89,8 @@ int main(void) {
              !strcmp(s,"__builtin___memset_chk") || !strcmp(s,"__builtin___strcpy_chk") ||
              !strcmp(s,"__builtin___strcat_chk") || !strcmp(s,"__builtin___strncpy_chk") ||
              !strcmp(s,"__builtin___strncat_chk") ? CC_LIBRARY_KIND_CHECKED : CC_LIBRARY_KIND_OTHER;
-  assert(cc_builtin_library_kind(i) == want);
-  if (want) { count++; assert((cc_builtin_table[i].flags & 1) == (want == CC_LIBRARY_KIND_FABSL)); }
+  assert(builtin_library_kind(i) == want);
+  if (want) { count++; assert((builtin_table[i].flags & 1) == (want == CC_LIBRARY_KIND_FABSL)); }
  }
  assert(count == 12);
  return 0;

@@ -13,6 +13,7 @@ SOURCE = r'''
 #include "codegen/flow/graph.cpp"
 #include "codegen/flow/maskflow.cpp"
 #include "arch/x64/codegen/dead.cpp"
+using namespace cc;
 #define OP(o,s,d,a,b) ((record){.opcode=o,.size=s,.registers={d,a,b,X64_REGISTER_NONE}})
 #define IMM(r) OP(X64_OP_MOVI,8,r,X64_REGISTER_NONE,X64_REGISTER_NONE)
 #define MOV(d,a) OP(X64_OP_MOV,8,d,a,X64_REGISTER_NONE)
@@ -115,7 +116,7 @@ int main(void)
     assert(x.record_count==1 && gated[0].registers[0]==RAX);
     /* An explicit noreturn convention cannot use the ordinary exit seed. */
     record nonreturn[]={IMM(R10),IMM(RAX)};
-    sym syms[2]={{0},{.flags=AST_SYMBOL_FLAG_NORETURN}}; cc c={.syms=syms};
+    sym syms[2]={{0},{.flags=AST_SYMBOL_FLAG_NORETURN}}; Context c={.syms=syms};
     w.function_symbol=1; e.compile_context=&c; x.records=nonreturn; x.record_count=2;
     x64_dead(&e);
     assert(x.record_count==2 && nonreturn[0].registers[0]==R10);

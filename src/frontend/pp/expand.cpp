@@ -1265,10 +1265,11 @@ macro_text_position_note(pp::Context *p, pp::ptok *t)
 }
 
 #ifdef VCC_REFACTOR
-static void pp_refactor_macro(pp *p, const ptok *first, const ptok *last)
+static void pp_refactor_macro(pp::Context *p, const pp::ptok *first,
+                              const pp::ptok *last)
 {
-    if (p->refactor_fd >= 0 && pp_location_is_in_main_file(p, first->loc) &&
-        pp_location_is_in_main_file(p, last->loc)) {
+    if (p->refactor_fd >= 0 && pp::location_is_in_main_file(p, first->loc) &&
+        pp::location_is_in_main_file(p, last->loc)) {
         uint32_t base = p->files[0].location_base;
         dprintf(p->refactor_fd, "M %u %u 0\n", first->loc - base,
                 last->loc - base + last->len);
