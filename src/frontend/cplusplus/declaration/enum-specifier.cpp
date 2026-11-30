@@ -812,7 +812,14 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
         }
     } restore_scope = {current_scope, current_scope};
     /* [basic.lookup.unqual]: after a qualified enum-head-name the names
-       are looked up as in the nominated scope, with its access */
+       are looked up as in the nominated scope, with its access.  From the
+       enumeration's own scope outward, so an enumeration declared in an
+       inline namespace finds that namespace's names first: P1787R6's
+       rule (C++23 [basic.lookup.unqual]/1, the scope's parent), which
+       clang trunk's SemaCXX/inline-namespace-redeclarations.cpp and MSVC
+       follow; n4861's /12 names "the ... scopes containing the
+       enum-specifier", and clang 23 and GCC 15 find both namespaces'
+       names (ambiguous) */
     if (scoped || qualifier)
         current_scope = e;
     entity_index context = access_class;
