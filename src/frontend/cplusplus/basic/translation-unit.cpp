@@ -640,6 +640,18 @@ analysis_result semantic_analysis::declare(
     entity_index hides = 0;
     if (prior && (entity_table[prior].kind == entity_kind::class_type ||
                   entity_table[prior].kind == entity_kind::enumeration)) {
+        /* [dcl.typedef]/6: a typedef-name declared again "to refer to the
+           type to which it already refers" only; a class or enumeration
+           of that name in the scope, and a typedef of a fundamental type,
+           conflict ([basic.scope.declarative]/4) */
+        if (kind == entity_kind::typedef_name && !qualified &&
+            entity_table[prior].enclosing == scope &&
+            type_table[type.unqualified()].kind == type_kind::fundamental)
+            return ill_formed_at_token(
+                id,
+                "a typedef-name can be redeclared only to refer to the type "
+                "to which it already refers",
+                "dcl.typedef");
         if (kind == entity_kind::typedef_name || qualified ||
             entity_table[prior].enclosing != scope)
             /* a typedef-name for another type: [dcl.typedef]/6 */

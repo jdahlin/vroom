@@ -894,7 +894,8 @@ entity_index semantic_analysis::base_member_lookup(entity_index c,
  */
 analysis_result semantic_analysis::to_base(token_index at, entity_index base,
                                            expression_meaning &m,
-                                           bool check_access)
+                                           bool check_access,
+                                           bool ambiguity_error)
 {
     for (;;) {
         entity_index c = type_table[m.type.unqualified()].entity;
@@ -906,10 +907,17 @@ analysis_result semantic_analysis::to_base(token_index at, entity_index base,
             return not_supported_because(
                 current_declaration, "class.derived",
                 "a conversion to a class for which no base step is found");
-        if (ambiguous)
+        if (ambiguous && (implicit_member_object || !ambiguity_error))
             return not_supported_because(
                 current_declaration, "class.member.lookup",
-                "a conversion to a base reached ambiguously");
+                "a base subobject step, not a conversion, to a base reached "
+                "ambiguously");
+        if (ambiguous)
+            return ill_formed_at_token(
+                at,
+                "if B is an ambiguous base class of D, a program that "
+                "necessitates the conversion is ill-formed",
+                "class.member.lookup");
         if (!nonvirtual_subobjects(c, base)) {
             /* through a virtual base: the virtual base base is, or the one
                with base among its non-virtual bases */
@@ -1010,9 +1018,11 @@ analysis_result semantic_analysis::pointer_to_base(token_index at,
             current_declaration, "class.derived",
             "a pointer conversion to a class for which no base step is found");
     if (ambiguous)
-        return not_supported_because(
-            current_declaration, "class.member.lookup",
-            "a pointer conversion to a base reached ambiguously");
+        return ill_formed_at_token(
+            at,
+            "if B is an inaccessible or ambiguous base class of D, a "
+            "program that necessitates this conversion is ill-formed",
+            "conv.ptr");
     if (!nonvirtual_subobjects(from, to)) {
         /* [conv.ptr]/3 through a virtual base: its offset is the object's
            ([abi:vtable-components] vbase offset), the rest of the way

@@ -1100,6 +1100,15 @@ analysis_result semantic_analysis::template_argument_for(
                 return analysis_result::well_formed;
             }
         }
+        /* [temp.arg.type]/1: "A template-argument for a template
+           template-parameter..." is a type-id for a type parameter: a
+           literal names no type */
+        if (written.is_token() &&
+            tokens[written.token()].kind == token_kind::literal)
+            return ill_formed(at,
+                              "a literal is not a type, the template argument "
+                              "of a type parameter",
+                              "temp.arg.type");
         if (!written.is(syntax_kind::type_id))
             return not_supported_because(
                 at, "temp.arg",
@@ -1239,6 +1248,18 @@ analysis_result semantic_analysis::template_argument_for(
             bool converted =
                 type_table[to.unqualified()].kind == type_kind::class_type &&
                 !(entity_table[named].type == to);
+            /* [temp.deduct.type]/17: in a type deduction matches, a
+               parameter whose type differs from the one of the template
+               named is the argument as it is (the types are compared by
+               the deduction, which fails then); cv-qualifiers of the
+               parameter's type are ignored ([temp.param]/6) */
+            bool matched_elsewhere =
+                is_integral(to) &&
+                (type_table[from.unqualified()].kind ==
+                     type_kind::template_parameter ||
+                 (parameter_specifiers && is_integral(from)));
+            if (matched_elsewhere)
+                deferred = true;
             if (!deferred && !converted && !(entity_table[named].type == to))
                 return not_supported_because(
                     at, "temp.arg.nontype",
@@ -1246,6 +1267,9 @@ analysis_result semantic_analysis::template_argument_for(
             if (!converted) {
                 out.kind = template_argument::kind_t::value;
                 out.type = to;
+                /* (what the deduction compares with the argument's type) */
+                if (matched_elsewhere)
+                    out.type = entity_table[named].type;
                 out.template_entity = named;
                 out.value = entity_table[named].value;
                 return analysis_result::well_formed;
@@ -1317,6 +1341,13 @@ analysis_result semantic_analysis::template_argument_for(
             deduced = decayed(deduced);
         else
             deduced = qualified_type::make(deduced.unqualified(), cv_none);
+        /* [temp.param]/6: a non-type parameter is not of type void */
+        if (type_table[deduced.unqualified()].kind == type_kind::fundamental &&
+            type_table[deduced.unqualified()].fundamental ==
+                fundamental_type::void_)
+            return ill_formed(at,
+                              "a template parameter deduced to the type void",
+                              "temp.param");
         if (!structural_parameter_type(deduced))
             return not_supported_because(
                 at, "temp.arg.nontype",
@@ -1361,6 +1392,14 @@ analysis_result semantic_analysis::template_argument_for(
         out.value = UINT32_MAX;
         return analysis_result::well_formed;
     }
+    /* [temp.class.spec]/8.2: the parameter's type shall not depend on a
+       parameter of the specialization (A<X, &array> of int (*)[X]) */
+    if (partial_arguments && depends_on_template_parameter(to))
+        return ill_formed(at,
+                          "the type of the template parameter of a specialized "
+                          "non-type argument depends on a parameter of the "
+                          "specialization",
+                          "temp.class.spec");
     if (address_parameter_type(to))
         return address_argument(at, to, written, out);
     if (type_table[to.unqualified()].kind == type_kind::class_type)
@@ -1420,6 +1459,17 @@ analysis_result semantic_analysis::template_argument_for(
         out.value = m.value;
         return analysis_result::well_formed;
     }
+    /* [temp.class.spec]/8.2: "The type of a template parameter
+       corresponding to a specialized non-type argument shall not be
+       dependent on a parameter of the specialization" (C<T, 1> of
+       template<class T, T t> struct C) */
+    if (partial_arguments &&
+        type_table[to.unqualified()].kind == type_kind::template_parameter)
+        return ill_formed(at,
+                          "the type of the template parameter of a specialized "
+                          "non-type argument depends on a parameter of the "
+                          "specialization",
+                          "temp.class.spec");
     if (!is_integral(to)) {
         const char *what = "parameter is of a type that is not integral";
         switch (type_table[to.unqualified()].kind) {
@@ -1549,10 +1599,29 @@ analysis_result semantic_analysis::address_argument(SyntaxRef at,
             m.type.unqualified() == to.unqualified())
             return analysis_result::well_formed;
     }
-    if (!e)
+    if (!e) {
+        /* [temp.arg.nontype]/2: the pointer or reference value shall not
+           be or refer to "a string literal object" or a subobject of one
+           ("Knope" + 1), nor "a temporary object" (a reference
+           parameter's prvalue argument) */
+        token_index first = operand.token();
+        if (!operand.is_token())
+            first = operand.first_token();
+        if (tokens[first].literal == literal_kind::string_literal)
+            return ill_formed(at,
+                              "a string literal object, or a subobject of "
+                              "one, as the argument of a pointer or "
+                              "reference parameter",
+                              "temp.arg.nontype");
+        if (reference && m.category == value_category::prvalue)
+            return ill_formed(at,
+                              "a temporary object as the argument of a "
+                              "reference parameter",
+                              "temp.arg.nontype");
         return not_supported_because(
             at, "temp.arg.nontype",
             "an address argument that does not name an entity");
+    }
     const entity x = entity_table[e];
     /* [temp.spec]/6 checks the base-clause of a specialization, which is
        analysed only once the specialization is instantiated: one whose
@@ -1700,8 +1769,20 @@ bool semantic_analysis::template_parameters_match(
                                                      j]];
         if (x.kind != y.kind)
             return false;
-        if (x.kind == entity_kind::none)
-            return x.type == y.type;
+        if (x.kind == entity_kind::none) {
+            /* [temp.arg.template]/3: R's parameter is at least as
+               specialized as A's: a plain auto (template<auto n>) accepts
+               any type of R's */
+            bool plain_auto = false;
+            if (type_table[y.type.unqualified()].kind ==
+                type_kind::placeholder) {
+                bool decltype_auto = false;
+                entity_index constrained = 0;
+                contains_placeholder(y.type, decltype_auto, constrained);
+                plain_auto = !decltype_auto && !constrained;
+            }
+            return x.type == y.type || plain_auto;
+        }
         if (x.kind == entity_kind::template_entity) {
             const function_template p = function_templates[x.template_record];
             const function_template q = function_templates[y.template_record];
@@ -1832,6 +1913,31 @@ analysis_result semantic_analysis::template_template_argument(
         return not_supported_because(
             at, "temp.arg.template",
             "a template template argument whose parameters do not match");
+    /* [temp.arg.template]/3: "P is at least as specialized as A": a
+       constrained A needs P's constraints to subsume its own
+       ([temp.constr.order]); the templates of this analysis compare by
+       their atoms (S<Y> with template<D> Y for template<C> P) */
+    if (!given.is_parameter && template_head_constrained(given.declaration)) {
+        owned_array<uint64_t> mine, theirs;
+        template_ref wanted_ref = entity_table[parameter].template_record;
+        function_template_atoms(wanted_ref, mine);
+        function_template_atoms(a, theirs);
+        bool subsumed = true;
+        for (uint64_t atom : theirs) {
+            bool found = false;
+            for (uint64_t y : mine)
+                found = found || atom == y;
+            subsumed = subsumed && found;
+        }
+        /* (clang compares only when the parameter is constrained too) */
+        if (!mine.empty() && !subsumed)
+            return ill_formed(at,
+                              "a template template argument whose constraints "
+                              "are not subsumed by the parameter's: the "
+                              "parameter is not at least as specialized as "
+                              "it",
+                              "temp.arg.template");
+    }
     out.kind = template_argument::kind_t::template_name;
     if (given.is_parameter) {
         out.template_entity = given.entity;
@@ -1910,8 +2016,47 @@ analysis_result semantic_analysis::default_template_arguments(
         if (!form.has_default) {
             if (substituting)
                 return analysis_result::ill_formed;
-            return not_supported_because(
-                at, "temp.arg", "a parameter with no argument and no default");
+            /* (a parameter the function's parameter list names may be
+               deduced from a type the deduction here does not follow:
+               void () noexcept(B)) */
+            uint32_t own_name =
+                entity_table[template_parameter_entities[ft.first_parameter +
+                                                         i]]
+                    .name;
+            bool in_function_parameters = false;
+            owned_array<SyntaxElement> pending;
+            for (auto child : ft.declaration.elements())
+                pending.append(child);
+            while (!pending.empty()) {
+                SyntaxElement x = pending.back();
+                pending.resize(pending.size() - 1);
+                if (x.is_token())
+                    continue;
+                if (x.is(syntax_kind::parameters_and_qualifiers)) {
+                    for (token_index k = x.first_token(); k < x.end_token();
+                         k++)
+                        in_function_parameters =
+                            in_function_parameters ||
+                            (own_name &&
+                             tokens[k].kind == token_kind::identifier &&
+                             tokens.identifier(k) == own_name);
+                    continue;
+                }
+                for (auto child : x.elements())
+                    pending.append(child);
+            }
+            if (in_function_parameters)
+                return not_supported_because(
+                    at, "temp.arg",
+                    "a parameter with no argument and no default");
+            /* [temp.arg]/4: "a template argument list can be empty" only
+               with defaults; [temp.deduct]/5: a parameter neither deduced
+               nor defaulted has no value, and the deduction fails
+               ([temp.deduct]/1) */
+            return ill_formed(at,
+                              "a template parameter has no argument, no "
+                              "default and cannot be deduced",
+                              "temp.deduct");
         }
         /* the names of the declaration that gave the default
            ([temp.param]/12, merged: they may differ from the

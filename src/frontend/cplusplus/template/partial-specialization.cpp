@@ -512,7 +512,7 @@ analysis_result semantic_analysis::class_specialization_definition(
                 "that is not last");
     /* [temp.class.spec]/9.2: a parameter used only in expressions of the
        arguments (<I + 5, I * 2>), a non-deduced context, is not
-       deducible: not judged when no argument deduces anything */
+       deducible: an error when no argument deduces anything */
     {
         bool expressions2 = false, deduces = false;
         for (const template_argument &a : arguments) {
@@ -523,9 +523,11 @@ analysis_result semantic_analysis::class_specialization_definition(
                 deduces = true;
         }
         if (expressions2 && !deduces)
-            return not_supported_because(n, "temp.class.spec",
-                                         "a partial specialization whose "
-                                         "parameters are only in expressions");
+            return ill_formed(n,
+                              "a partial specialization's template parameter "
+                              "is used only in non-deduced expressions of "
+                              "its arguments, and cannot be deduced",
+                              "temp.class.spec");
     }
     bool dependent = dependent_arguments(arguments);
     bool identity = primary_arguments(n, primary.declaration, arguments, first,
@@ -536,6 +538,25 @@ analysis_result semantic_analysis::class_specialization_definition(
        ([temp.constr.order]): template<input_iterator I> struct S<I> after
        template<input_or_output_iterator> struct S.  Both constrained:
        decided below, once the specialization is recorded. */
+    /* [temp.class.order]/1: with the same arguments, a non-type parameter
+       whose type is more specialized than the primary's (auto* p against
+       auto v) makes the specialization more specialized */
+    bool specialized_by_type = false;
+    if (identity)
+        for (size_t i = 0; i < parameters.size() && identity; i++) {
+            const entity &mine =
+                entity_table[template_parameter_entities[first + i]];
+            const entity &theirs = entity_table
+                [template_parameter_entities[primary.first_parameter + i]];
+            if (mine.kind == entity_kind::none &&
+                theirs.kind == entity_kind::none &&
+                contains_placeholder(mine.type) &&
+                contains_placeholder(theirs.type) &&
+                !(mine.type == theirs.type)) {
+                identity = false;
+                specialized_by_type = true;
+            }
+        }
     bool constrained_identity = identity && !parameters.empty() &&
                                 template_head_constrained(n) &&
                                 template_head_constrained(primary.declaration);
@@ -549,7 +570,7 @@ analysis_result semantic_analysis::class_specialization_definition(
         return not_supported_because(
             n, rule,
             "specialization arguments whose dependence does not fit its head");
-    if (!parameters.empty() &&
+    if (!parameters.empty() && !specialized_by_type &&
         permuted_arguments(n, arguments, first, parameters.size()))
         return ill_formed(n,
                           "class template partial specialization is not more "
@@ -861,11 +882,34 @@ bool semantic_analysis::deduce_argument(const template_argument &x,
     if (x.type.unqualified() && depends_on_template_parameter(x.type) &&
         y.type.unqualified() && !deduce_type(x.type, y.type, d, set, true))
         return false;
+    if (!placeholder_type_deduces(x.type, y.type))
+        return false;
     if (set[x.value])
         return d[x.value] == y;
     d[x.value] = y;
     set[x.value] = true;
     return true;
+}
+
+/* [temp.deduct.type]/13, [temp.class.order]/1: the placeholder types of
+   two non-type parameters (auto* p, auto v) deduce from one another by their
+   pointers: the type of x from the type of y when y has at least as many
+   (auto from auto*, not auto* from auto) */
+bool semantic_analysis::placeholder_type_deduces(qualified_type x,
+                                                 qualified_type y) const
+{
+    if (!x.unqualified() || !y.unqualified() || !contains_placeholder(x) ||
+        !contains_placeholder(y))
+        return true;
+    auto depth = [&](qualified_type t) {
+        uint32_t levels = 0;
+        while (type_table[t.unqualified()].kind == type_kind::pointer) {
+            t = type_table[t.unqualified()].operand;
+            levels++;
+        }
+        return levels;
+    };
+    return depth(y) >= depth(x);
 }
 
 /* an element of a pack of arguments that is itself a pack expansion */

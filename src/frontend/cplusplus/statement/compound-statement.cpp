@@ -75,6 +75,8 @@ analysis_result semantic_analysis::block_items(SyntaxRef n, uint32_t &built)
         items.append(c);
     }
     analysis_result result = analysis_result::well_formed;
+    scoped_value<entity_index> defaults_scope(block_defaults_scope,
+                                              current_scope);
     token_index place = claim_place;
     entity_index place_scope = claim_scope;
     owned_array<uint32_t> statements;
@@ -112,6 +114,7 @@ analysis_result semantic_analysis::block_items(SyntaxRef n, uint32_t &built)
     }
     claim_place = place;
     claim_scope = place_scope;
+    block_defaults_restore(current_scope);
     built = block_statement(n.first_token(), statements);
     return result;
 }

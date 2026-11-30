@@ -2212,6 +2212,22 @@ analysis_result semantic_analysis::declare_with_initializer(
             bool by_constructor =
                 c.details().first_constructor &&
                 !trivial_defaulted_default_constructor(record.entity);
+            /* [dcl.constexpr]/10: "In any constexpr variable declaration,
+               the full-expression of the initialization shall be a
+               constant expression": the default-initialization of a class
+               with no user-provided constructor leaves a member without a
+               default member initializer indeterminate
+               ([dcl.init]/7.2, [expr.const]/5.8), so none is
+               const-default-constructible ([dcl.init]/7) */
+            if (!by_constructor && !c.details().dynamic &&
+                !c.details().first_constructor && c.member_count &&
+                !const_default_constructible(record.entity))
+                return ill_formed_at_token(m.id,
+                                           "a constexpr object shall be "
+                                           "initialized: its default "
+                                           "initialization leaves a member "
+                                           "indeterminate",
+                                           "dcl.constexpr");
             if (!by_constructor &&
                 (c.details().dynamic || c.member_count ||
                  (c.details().first_constructor &&

@@ -867,6 +867,23 @@ analysis_result semantic_analysis::named_entity(token_index t, entity_index e,
        each thread has its own */
     if (x.automatic || x.c11_thread_local)
         m.evaluation = constness::unknown;
+    /* [dcl.fct.default]/7: "A local variable shall not appear as a
+       potentially-evaluated expression in a default argument" (a const
+       object or a reference may be no odr-use: not decided here) */
+    bool evaluated_in_default =
+        unevaluated == default_argument_unevaluated && !current_lambda();
+    if (init_capture_in_default)
+        evaluated_in_default = unevaluated == 0;
+    if (x.automatic && default_argument_function &&
+        default_argument_unevaluated && evaluated_in_default &&
+        e < default_argument_entities_from && !x.type.cv() &&
+        type_table[x.type.unqualified()].kind != type_kind::lvalue_reference &&
+        type_table[x.type.unqualified()].kind != type_kind::rvalue_reference)
+        return ill_formed_at_token(t,
+                                   "a local variable shall not appear as a "
+                                   "potentially-evaluated expression in a "
+                                   "default argument",
+                                   "dcl.fct.default");
     if (x.automatic && function_state.active) {
         /* [basic.def.odr]/10: a local entity of an enclosing function
            (named in a local class's member function) is not odr-usable

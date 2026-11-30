@@ -4027,7 +4027,26 @@ class semantic_analysis
     /* the function whose default argument is analysed: a lambda in it
        belongs to the function ([abi:closure-types]) */
     entity_index default_argument_function = 0;
+    /* the entities made before the default argument was analysed are
+       below this */
+    entity_index default_argument_entities_from = 0;
+    /* an init-capture's initializer in a default argument is analysed */
+    bool init_capture_in_default = false;
     analysis_result member_default_arguments(entity_index c);
+    /* [dcl.fct.default]/4: "a function declaration in block scope has its
+       own set of default arguments": a function declared in the block
+       block_defaults_scope has its set emptied for that block (what the
+       declarations of the block add is the set), and the set it had is
+       put back where the block ends (block_defaults_restore) */
+    entity_index block_defaults_scope = 0;
+    struct block_default_save {
+        entity_index scope = 0, function = 0;
+        uint32_t first = 0, count = 0;
+        bool unknown = false;
+    };
+    owned_array<block_default_save> block_default_saves;
+    void block_defaults_open(entity_index f);
+    void block_defaults_restore(entity_index scope);
     /* ... of the member function f declared by declaration: kept for then */
     void defer_default_arguments(entity_index f, SyntaxRef declaration,
                                  const owned_array<parameter_meaning> &list);
@@ -6131,7 +6150,8 @@ class semantic_analysis
     /* the glvalue m of a class derived from base converted to its base
        class subobject ([expr.ref]/6.2 through [class.derived]/1) */
     analysis_result to_base(token_index at, entity_index base,
-                            expression_meaning &m, bool check_access = true);
+                            expression_meaning &m, bool check_access = true,
+                            bool ambiguity_error = false);
     /* the base-clause of class c ([class.derived]) */
     analysis_result base_clause(entity_index c, BaseClause n,
                                 standard_keyword key);
@@ -7791,6 +7811,9 @@ class semantic_analysis
        the end, a template template-parameter's pack) and answered false
        without knowing: a caller that compares the count refuses */
     uint32_t deduction_unknowns = 0;
+    /* a deduction failed for the type of a non-type argument differing from
+       its parameter's ([temp.deduct.type]/17): the failure is certain */
+    uint32_t deduction_value_type_mismatches = 0;
     /* t without the cv-qualifiers cv, an array's taken from its elements
        ([basic.type.qualifier]/3) */
     qualified_type remove_cv(qualified_type t, uint32_t cv);
@@ -7904,6 +7927,7 @@ class semantic_analysis
                           qualified_type a, size_t count, uint32_t wanted);
     bool pack_base_aggregate(const function_template &record,
                              ClassSpecifier specifier) const;
+    bool placeholder_type_deduces(qualified_type x, qualified_type y) const;
     bool deduce_argument(const template_argument &x, const template_argument &y,
                          owned_array<template_argument> &d,
                          owned_array<bool> &set);
@@ -9074,6 +9098,11 @@ class semantic_analysis
     /* a declaration of the translation unit was not parsed: the names it
        declares are unknown, so no name is known to be undeclared */
     bool declaration_not_parsed_seen = false;
+    /* implicit_member_access is converting `this` for a member: a qualified
+       name such as D1::f converts it to D1 first ([expr.prim.id.qual]/2),
+       which that path does not follow, so a base reached ambiguously from
+       the class of this is not an error there */
+    bool implicit_member_object = false;
     /* [expr.unary.op]/4: the qualified-id that is the operand of an
        explicit & (not in parentheses), whose non-static member is a
        pointer to member; 0 elsewhere */

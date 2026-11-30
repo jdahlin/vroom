@@ -364,6 +364,24 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
             uint64_t k = x.value;
             if (k >= deduced.size() || y.kind != x.kind)
                 return false;
+            /* [temp.deduct.type]/17: "if the type of i differs from the
+               type of the corresponding template parameter of the template
+               named by the enclosing simple-template-id, deduction fails";
+               the parameters of a dependent type are deduced from the
+               argument's ([temp.deduct.type]/13), cv-qualifiers ignored
+               ([temp.param]/6) */
+            if (x.kind == template_argument::kind_t::value &&
+                x.type.unqualified() && y.type.unqualified()) {
+                if (depends_on_template_parameter(x.type)) {
+                    if (!deduce_type(x.type, y.type, deduced, set, exact))
+                        return false;
+                } else if (type_table[x.type.unqualified()].kind !=
+                               type_kind::placeholder &&
+                           !(x.type.unqualified() == y.type.unqualified())) {
+                    deduction_value_type_mismatches++;
+                    return false;
+                }
+            }
             if (set[k] && !(deduced[k] == y))
                 return false;
             deduced[k] = y;
@@ -1131,6 +1149,18 @@ analysis_result semantic_analysis::deduce_from_call(
     if (specified > pack &&
         (fixed == parameter_count || later_pack || pack_covered))
         given = pack;
+    /* [temp.arg.explicit]/9: "Template argument deduction can extend the
+       sequence of template arguments corresponding to a template parameter
+       pack, even when the sequence contains explicitly specified template
+       arguments": the explicit elements first, the function parameter
+       pack's further arguments deduce the rest (f<int*, float*>(0, 0, 0)) */
+    uint32_t explicit_prefix = 0;
+    if (given > pack && given == specified && specified > pack &&
+        fixed != parameter_count && !later_pack && !pack_covered &&
+        pack + 1 == ft.parameter_count) {
+        explicit_prefix = specified - pack;
+        given = pack;
+    }
     if (given > ft.parameter_count || given > pack)
         return not_supported_because(
             at, "temp.arg.explicit",
@@ -1144,13 +1174,15 @@ analysis_result semantic_analysis::deduce_from_call(
         values.append(v);
         set.append(i < given);
     }
-    if (given < specified) {
+    if (given < specified && !explicit_prefix) {
         values[pack] = make_pack({&deduced[pack], specified - pack});
         set[pack] = true;
     }
     /* A specified pack occupies one template parameter, regardless of
        the number of explicit arguments it takes. */
     uint32_t first_deducible = given + (given < specified);
+    if (explicit_prefix)
+        first_deducible = pack;
     /* [temp.deduct.call]/1: the function parameter pack's elements deduce
        the template pack its pattern names: when explicit arguments filled
        the first pack ([temp.arg.explicit]/9, template<auto... A, class...
@@ -1177,9 +1209,15 @@ analysis_result semantic_analysis::deduce_from_call(
             }
     }
     owned_array<template_argument> elements;
+    for (uint32_t j = 0; j < explicit_prefix; j++)
+        elements.append(deduced[pack + j]);
     if (f.variadic && count > fixed)
         count = fixed;
     for (uint32_t i = 0; i < count; i++) {
+        /* (the arguments of the explicit elements convert, they deduce
+           nothing) */
+        if (i >= fixed && i - fixed < explicit_prefix)
+            continue;
         /* (the arguments past the parameters are the trailing pack's) */
         qualified_type p;
         if (i < fixed)
@@ -1255,6 +1293,7 @@ analysis_result semantic_analysis::deduce_from_call(
            overload resolution of the function templates of the name and
            its other functions decides; neither is analysed yet */
         uint32_t unknowns = deduction_unknowns;
+        uint32_t mismatches = deduction_value_type_mismatches;
         if (i < fixed) {
             owned_array<template_argument> before;
             owned_array<bool> before_set;
@@ -1278,6 +1317,12 @@ analysis_result semantic_analysis::deduce_from_call(
                deduction fails or the synthesized function template
                specialization would be ill-formed, no such function is
                added to the set of candidate functions for that template" */
+            if (!failed && deduction_value_type_mismatches != mismatches)
+                return ill_formed(at,
+                                  "the type of a non-type template argument "
+                                  "differs from its parameter's, so deduction "
+                                  "fails",
+                                  "temp.deduct.type");
             if (!failed ||
                 (base < 0 && deduction_may_succeed(type_table, p, a)))
                 return not_supported_because(at, "temp.deduct.call",

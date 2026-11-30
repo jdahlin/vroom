@@ -26,13 +26,50 @@
 namespace cplusplus
 {
 
+void semantic_analysis::block_defaults_open(entity_index f)
+{
+    for (const block_default_save &b : block_default_saves)
+        if (b.scope == current_scope && b.function == f)
+            return;
+    block_default_save b;
+    b.scope = current_scope;
+    b.function = f;
+    b.first = entity_table[f].details().first_default;
+    b.count = entity_table[f].details().default_arguments;
+    b.unknown = entity_table[f].unknown_defaults;
+    block_default_saves.append(b);
+    entity_table[f].set(&entity_details::first_default, 0u);
+    entity_table[f].set(&entity_details::default_arguments, 0u);
+    entity_table[f].unknown_defaults = false;
+}
+
+void semantic_analysis::block_defaults_restore(entity_index scope)
+{
+    while (!block_default_saves.empty() &&
+           block_default_saves[block_default_saves.size() - 1].scope == scope) {
+        const block_default_save b =
+            block_default_saves[block_default_saves.size() - 1];
+        block_default_saves.resize(block_default_saves.size() - 1);
+        entity_table[b.function].set(&entity_details::first_default, b.first);
+        entity_table[b.function].set(&entity_details::default_arguments,
+                                     b.count);
+        entity_table[b.function].unknown_defaults = b.unknown;
+    }
+}
+
 analysis_result semantic_analysis::default_arguments(SyntaxRef n,
                                                      entity_index f,
                                                      entity_kind kind,
                                                      bool specialization)
 {
-    if (kind == entity_kind::function && f && !specialization &&
-        entity_table[f].enclosing != current_scope)
+    bool in_block = kind == entity_kind::function && f && !specialization &&
+                    !analysing_member_defaults && at_block_scope() &&
+                    current_scope == block_defaults_scope &&
+                    is_namespace(entity_table[f].enclosing);
+    if (in_block)
+        block_defaults_open(f);
+    else if (kind == entity_kind::function && f && !specialization &&
+             entity_table[f].enclosing != current_scope)
         /* /4: a declaration in another scope has its own set */
         entity_table[f].unknown_defaults = true;
     bool any = false;
@@ -80,9 +117,9 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
     /* ([temp.inst]/12: a specialization's are its template's, in the
        instantiation's scope wherever the call that names it is) */
     if (x.unknown_defaults ||
-        (!specialization &&
-         ((!is_namespace(x.enclosing) && !member) ||
-          (at_block_scope() && !member) || function_state.active)))
+        (!specialization && ((!is_namespace(x.enclosing) && !member) ||
+                             (at_block_scope() && !member && !in_block) ||
+                             (function_state.active && !in_block))))
         return not_supported_because(
             n, "dcl.fct.default",
             "a default argument on this kind of function declaration");
@@ -156,9 +193,15 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
                    is_operator(tokens[k + 1],
                                preprocessing_op_or_punc::COLON_COLON);
         };
+        /* (a lambda-expression may declare names of its own: the scan
+           below is not made for one) */
+        bool declares_names = false;
+        for (token_index t = first; t < end; t++)
+            if (is_operator(tokens[t], preprocessing_op_or_punc::LEFT_BRACKET))
+                declares_names = true;
         int depth = 0;
         int unevaluated_depth = -1;
-        for (token_index t = first; t < end && member; t++) {
+        for (token_index t = first; t < end; t++) {
             if (is_operator(tokens[t],
                             preprocessing_op_or_punc::LEFT_PARENTHESIS)) {
                 if (unevaluated_depth < 0 && t > first &&
@@ -175,25 +218,6 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
                 continue;
             }
             if (tokens[t].kind != token_kind::identifier ||
-                unevaluated_depth >= 0 || before_scope_operator(t))
-                continue;
-            if (t > first &&
-                (is_operator(tokens[t - 1],
-                             preprocessing_op_or_punc::COLON_COLON) ||
-                 is_operator(tokens[t - 1], preprocessing_op_or_punc::DOT) ||
-                 is_operator(tokens[t - 1], preprocessing_op_or_punc::ARROW)))
-                continue;
-            lookup_result found = lookup_qualified(
-                x.enclosing, tokens.identifier(t), lookup_filter::any);
-            if (found.unknown || found.ambiguous ||
-                (found.entity && entity_table[found.entity].nonstatic_member))
-                return not_supported_because(
-                    p.declaration, "dcl.fct.default",
-                    "a default argument naming a non-static or unknown class "
-                    "member");
-        }
-        for (token_index t = first; t < end; t++) {
-            if (tokens[t].kind != token_kind::identifier ||
                 before_scope_operator(t))
                 continue;
             if (t > first &&
@@ -202,11 +226,67 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
                  is_operator(tokens[t - 1], preprocessing_op_or_punc::DOT) ||
                  is_operator(tokens[t - 1], preprocessing_op_or_punc::ARROW)))
                 continue;
-            for (const parameter_meaning &q : function_parameters)
-                if (q.id && tokens.identifier(t) == tokens.identifier(q.id))
+            /* /9: "Parameters of a function declared before a default
+               argument are in scope and can hide namespace and class member
+               names": "A parameter shall not appear as a
+               potentially-evaluated expression in a default argument"
+               (the scope of a parameter's name begins after its
+               declarator) */
+            for (size_t q = 0; q <= i; q++) {
+                const parameter_meaning &prior = function_parameters[q];
+                if (!prior.id ||
+                    tokens.identifier(t) != tokens.identifier(prior.id))
+                    continue;
+                if (declares_names)
                     return not_supported_because(
                         p.declaration, "dcl.fct.default",
                         "a default argument naming a parameter");
+                if (unevaluated_depth >= 0)
+                    break;
+                return ill_formed_at_token(t,
+                                           "a parameter shall not appear as "
+                                           "a potentially-evaluated "
+                                           "expression in a default argument",
+                                           "dcl.fct.default");
+            }
+            if (unevaluated_depth >= 0)
+                continue;
+            if (in_block) {
+                /* /9 (a block-scope declaration in a member function:
+                   this is used by the name of a non-static member) */
+                lookup_result local = lookup_unqualified(tokens.identifier(t),
+                                                         lookup_filter::any);
+                if (local.entity && !local.ambiguous && !local.unknown &&
+                    entity_table[local.entity].nonstatic_member)
+                    return ill_formed_at_token(
+                        t,
+                        "a non-static member shall not appear in a default "
+                        "argument",
+                        "dcl.fct.default");
+                continue;
+            }
+            if (!member)
+                continue;
+            lookup_result found = lookup_qualified(
+                x.enclosing, tokens.identifier(t), lookup_filter::any);
+            if (found.unknown || found.ambiguous)
+                return not_supported_because(
+                    p.declaration, "dcl.fct.default",
+                    "a default argument naming a non-static or unknown class "
+                    "member");
+            if (found.entity && entity_table[found.entity].nonstatic_member) {
+                if (declares_names)
+                    return not_supported_because(
+                        p.declaration, "dcl.fct.default",
+                        "a default argument naming a non-static or unknown "
+                        "class member");
+                return ill_formed_at_token(
+                    t,
+                    "a non-static member shall not appear in a default "
+                    "argument unless it is the id-expression of a class "
+                    "member access or forms a pointer to member",
+                    "dcl.fct.default");
+            }
         }
         qualified_type type =
             type_table.parameters(entity_table[f].type.unqualified())[i];
@@ -223,6 +303,9 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
         } at_call = {++call_site_depth};
         entity_index outer_function = default_argument_function;
         default_argument_function = f;
+        scoped_value<entity_index> entities_from(
+            default_argument_entities_from,
+            static_cast<entity_index>(entity_table.size() & 0xffffffffu));
         scoped_value<uint32_t> position(
             default_argument_from_end,
             static_cast<uint32_t>(

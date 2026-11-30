@@ -699,6 +699,17 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
             return not_supported_because(n, "basic.scope.declarative",
                                          "a class definition of a name whose "
                                          "declaration was not analysed");
+        if (prior.kind == entity_kind::typedef_name &&
+            type_table[prior.type.unqualified()].kind == type_kind::fundamental)
+            /* [dcl.typedef]/6: a typedef-name of a fundamental type is no
+               class's name, and [basic.scope.declarative]/4 has no two
+               declarations of one name beside the class and variable
+               case */
+            return ill_formed_at_token(id,
+                                       "a class cannot be defined with the "
+                                       "name of a typedef-name of another "
+                                       "type in the same scope",
+                                       "dcl.typedef");
         if (prior.kind != entity_kind::class_type)
             /* a class and a variable or function of one name
                ([basic.scope.hiding]/2) */
@@ -1290,6 +1301,20 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
         entity_index c = found.entity;
         /* one not found may be declared by a declaration analysis has no
            rules for */
+        /* [class.qual]/2: the injected-class-name of the nominated class
+           is a type when an elaborated-type-specifier names it
+           (`struct A::A a2;`) */
+        if (!c && !is_namespace(q.entity) &&
+            entity_table[q.entity].kind == entity_kind::class_type &&
+            tokens.identifier(t) == entity_table[q.entity].name)
+            c = q.entity;
+        if (!c && !found.unknown && !declaration_not_parsed_seen)
+            return ill_formed_at_token(t,
+                                       "if the name lookup does not find a "
+                                       "previously declared type-name, the "
+                                       "elaborated-type-specifier is "
+                                       "ill-formed",
+                                       "basic.lookup.elab");
         if (!c)
             return not_supported_because(
                 n, "basic.lookup.elab",

@@ -1089,7 +1089,7 @@ analysis_result semantic_analysis::conditional_conversion(
         if (!apply)
             return analysis_result::well_formed;
         converted = from;
-        VTRY(r, to_base(n.first_token(), target.entity, converted));
+        VTRY(r, to_base(n.first_token(), target.entity, converted, true, true));
         converted.type =
             qualified_type::make(converted.type.unqualified(), to.type.cv());
         return analysis_result::well_formed;

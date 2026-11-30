@@ -35,6 +35,11 @@ DIAGNOSTIC(sema_static_after_non_static, EXTENSION_WARNING, WARNING, "microsoft-
            "a name declared static after a declaration with external linkage: the linkages implied by successive declarations shall agree ([dcl.stc]/6)")
 /* [dcl.init.list]/7: an error by default in C++11 and later, as clang's
    -Wc++11-narrowing (none before C++11) */
+/* [dcl.init.aggr]/19: an error by default, as clang's
+   -Winitializer-overrides ("initializer partially overrides prior
+   initialization of this subobject") */
+DIAGNOSTIC(sema_initializer_overrides, EXTENSION_WARNING, ERROR, "initializer-overrides",
+           "a union initialized with an initializer list shall not have more than one explicitly initialized element ([dcl.init.aggr]/19)")
 DIAGNOSTIC(sema_narrowing, EXTENSION_WARNING, ERROR, "c++11-narrowing",
            "a narrowing conversion is required: it is ill-formed in a list-initialization ([dcl.init.list]/3)")
 /* [diff.lex]/3: a string literal to a pointer to non-const characters,

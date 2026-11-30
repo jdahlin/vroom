@@ -2230,6 +2230,20 @@ analysis_result semantic_analysis::qualified_type_name(SyntaxRef n,
                                    "namespaces",
                                    "namespace.qual");
     entity_index e = found.entity;
+    /* [class.qual]/2: "in a lookup in which function names are not ignored
+       and the nested-name-specifier nominates a class C: if the name
+       specified after the nested-name-specifier, when looked up in C, is
+       the injected-class-name of C ..., the name is instead considered to
+       name the constructor of class C": no type, `A::A a;` is ill-formed. */
+    if (!is_namespace(scope.entity) && (!e || e == scope.entity) &&
+        tokens.identifier(t) == entity_table[scope.entity].name &&
+        entity_table[scope.entity].kind == entity_kind::class_type &&
+        !entity_table[scope.entity].instantiation)
+        return ill_formed_at_token(t,
+                                   "the injected-class-name of the nominated "
+                                   "class after a nested-name-specifier "
+                                   "names its constructor, not a type",
+                                   "class.qual");
     if (!e && allow_placeholder) {
         entity_index cand = found.unknown_entity;
         if (!cand) {
