@@ -586,7 +586,7 @@ dcl/namespace.udecl.5.cpp:9	refused
 dcl/namespace.udecl.6.cpp:10	pass
 dcl/namespace.udecl.6.cpp:11	pass
 dcl/namespace.udecl.7.cpp:0	pass
-dcl/namespace.udecl.8.cpp:17	refused
+dcl/namespace.udecl.8.cpp:17	pass
 dcl/namespace.udecl.8.cpp:9	pass
 dcl/namespace.udecl.9.cpp:0	pass
 dcl/namespace.udir.3.cpp:10	pass
