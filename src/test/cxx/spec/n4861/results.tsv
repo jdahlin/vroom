@@ -320,7 +320,7 @@ dcl/dcl.constinit.1.cpp:6	pass
 dcl/dcl.constinit.1.cpp:7	pass
 dcl/dcl.decl.1.cpp:10	pass
 dcl/dcl.decl.1.cpp:12	pass
-dcl/dcl.decl.1.cpp:4	refused
+dcl/dcl.decl.1.cpp:4	pass
 dcl/dcl.decl.1.cpp:6	pass
 dcl/dcl.decl.1.cpp:8	refused
 dcl/dcl.decl.1.cpp:9	pass

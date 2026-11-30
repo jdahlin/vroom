@@ -1450,6 +1450,17 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
         if ((instantiating || template_member_scope) &&
             c.is(syntax_kind::requires_clause))
             continue;
+        /* [dcl.decl]/4: "The optional requires-clause in an init-declarator
+           or member-declarator shall be present only if the declarator
+           declares a templated function."  Outside every template, nothing
+           is templated ([temp.pre]/8) but an abbreviated function
+           template ([dcl.fct]/22) */
+        if (c.is(syntax_kind::requires_clause) &&
+            !abbreviated_function(declaration))
+            return ill_formed(c,
+                              "a requires-clause on a declarator that "
+                              "declares no templated function",
+                              "dcl.decl");
         /* [dcl.struct.bind]/1: ref-qualifier_opt [ identifier-list ] */
         if (c.is(preprocessing_op_or_punc::LEFT_BRACKET,
                  preprocessing_op_or_punc::AMPERSAND,
