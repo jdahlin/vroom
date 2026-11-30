@@ -20,6 +20,15 @@ namespace cplusplus
  * functions, pointers to members, lvalue references to them (no placeholder: auto is
  * [dcl.spec.auto]'s).
  */
+/* P1907R1 (C++20): a non-type template-parameter of class type; before
+   C++20 [temp.param]/4 has no class types ("a non-type template parameter
+   cannot have type 'struct x' before C++20", clang) */
+bool semantic_analysis::class_parameter_before_cxx20(qualified_type t) const
+{
+    return type_table[t.unqualified()].kind == type_kind::class_type &&
+           tokens.files.behavior.edition < standard_edition::cplusplus_20;
+}
+
 bool semantic_analysis::structural_parameter_type(qualified_type t) const
 {
     const struct type &r = type_table[t.unqualified()];
@@ -30,7 +39,7 @@ bool semantic_analysis::structural_parameter_type(qualified_type t) const
     if (r.kind == type_kind::pointer_to_member)
         return true;
     if (r.kind == type_kind::class_type)
-        return structural_class(r.entity);
+        return !class_parameter_before_cxx20(t) && structural_class(r.entity);
     /* [temp.param]/6: "a structural type is ... an lvalue reference type"
        or a scalar type: a pointer or an lvalue reference to any type */
     return r.kind == type_kind::pointer ||
@@ -1142,6 +1151,11 @@ analysis_result semantic_analysis::template_argument_for(
         /* (a type that is itself a template parameter, in a partial
            specialization's arguments: a name of the same type or a
            value-dependent expression below, else refused there) */
+        if (class_parameter_before_cxx20(to))
+            return ill_formed(at,
+                              "a non-type template parameter of class type "
+                              "before C++20",
+                              "temp.param");
         if (!depends_on_template_parameter(to) &&
             !structural_parameter_type(to))
             return not_supported_because(
@@ -1205,6 +1219,11 @@ analysis_result semantic_analysis::template_argument_for(
             out.value = UINT32_MAX;
             return analysis_result::well_formed;
         }
+        if (class_parameter_before_cxx20(to))
+            return ill_formed(at,
+                              "a non-type template parameter of class type "
+                              "before C++20",
+                              "temp.param");
         if (!structural_parameter_type(to))
             return not_supported_because(
                 at, "temp.arg.nontype",
@@ -1359,8 +1378,25 @@ analysis_result semantic_analysis::template_argument_for(
         expression_meaning m;
         VTRY(r, expression(written, m));
         qualified_type deduced = m.type;
+        bool decltype_auto = false;
+        contains_placeholder(entity_table[p].type, decltype_auto);
         const struct type &mr = type_table[deduced.unqualified()];
-        if (mr.kind == type_kind::function || mr.kind == type_kind::array)
+        if (decltype_auto) {
+            /* [dcl.type.auto.deduct]/5: for decltype(auto) the type is
+               decltype(E): a parenthesized lvalue gives T&
+               (template<decltype(auto) v> of (y)), a reference variable
+               its declared type */
+            if (!decltype_of(m, names_entity(written), deduced))
+                return not_supported_because(
+                    at, "dcl.type.auto.deduct",
+                    "an argument whose decltype(auto) type cannot be "
+                    "determined");
+            /* [temp.param]/6: "The top-level cv-qualifiers on the
+               template-parameter are ignored when determining its type"
+               (decltype(n) of const int n is int here) */
+            deduced = qualified_type::make(deduced.unqualified(), cv_none);
+        } else if (mr.kind == type_kind::function ||
+                   mr.kind == type_kind::array)
             deduced = decayed(deduced);
         else
             deduced = qualified_type::make(deduced.unqualified(), cv_none);
