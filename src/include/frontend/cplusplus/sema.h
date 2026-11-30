@@ -1115,6 +1115,9 @@ struct entity {
        ([class.copy.assign]/9) yet an entity, for its access or its being
        deleted: it does not make the class's assignment call a function */
     bool trivial_assignment : 1 = false;
+    /* [class.base.init]/6: a constructor defined as a delegating
+       constructor (its definition's sole mem-initializer names its class) */
+    bool delegating : 1 = false;
     /* A constructor with an unsatisfied associated constraint. */
     bool constraint_unsatisfied : 1 = false;
     /* [over.load]/2: a member function declared with a trailing

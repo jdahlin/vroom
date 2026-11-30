@@ -1999,6 +1999,8 @@ analysis_result semantic_analysis::ctor_initializer(
         delegating_item = named_class == c;
     }
     if (delegating_item) {
+        if (function_state.function)
+            entity_table[function_state.function].delegating = true;
         SyntaxElement item = items[0];
         token_index id = delegating_id;
         if (item[0].is_identifier())
@@ -4465,6 +4467,7 @@ semantic_analysis::special_member_body(FunctionDefinition definition,
                           "a ctor-initializer shall appear only in the "
                           "definition of a constructor",
                           "class.base.init");
+    entity_index self = last_declared;
     const entity &f = entity_table[last_declared];
     if (f.constexpr_ && f.special == special_member::destructor &&
         !tokens.files.behavior.has(
@@ -4496,24 +4499,52 @@ semantic_analysis::special_member_body(FunctionDefinition definition,
                               "dcl.constexpr");
         }
     }
-    if (f.special == special_member::constructor &&
-        !entity_table[f.enclosing].union_) {
+    /* the body first: its ctor-initializer says whether the constructor
+       delegates ([class.base.init]/6) */
+    analysis_result result =
+        analyse_function_body(definition, body.compound_statement(), init);
+    /* (the body may have grown the entity table) */
+    const entity &g = entity_table[self];
+    if (g.special == special_member::constructor && g.delegating) {
+        /* [except.ctor]/4: "If the compound-statement of the function-body
+           of a delegating constructor for an object exits via an
+           exception, the object's destructor is invoked": the class's own
+           destructor is potentially invoked, not its subobjects'
+           ([class.base.init]/12) */
+        entity_index owner = g.enclosing;
+        if (destructor_deleted(owner))
+            return worse(result,
+                         ill_formed(definition,
+                                    "the destructor of the class is "
+                                    "potentially invoked by the delegating "
+                                    "constructor and it is deleted",
+                                    "except.ctor"));
+        entity_index dtor = entity_table[owner].details().destructor;
+        if (dtor && !instantiation_depth) {
+            entity_table[dtor].set(&entity_details::member_needed_by,
+                                   definition);
+            mark_needed(dtor);
+        }
+    }
+    if (g.special == special_member::constructor &&
+        !entity_table[g.enclosing].union_ && !g.delegating) {
         /* [class.base.init]/12: "In a non-delegating constructor, the
            destructor for each potentially constructed subobject of class
            type is potentially invoked ([class.dtor])": one that is deleted
            makes the definition ill-formed ([dcl.fct.def.delete]/2) */
         owned_array<entity_index> subobjects;
-        subobject_classes(f.enclosing, subobjects);
+        subobject_classes(g.enclosing, subobjects);
         for (entity_index sub : subobjects)
             if (entity_table[sub].kind == entity_kind::class_type &&
                 (destructor_deleted(sub) ||
-                 subobject_destructor_inaccessible(f.enclosing, sub)))
-                return ill_formed(definition,
-                                  "the destructor of a potentially "
-                                  "constructed subobject is potentially "
-                                  "invoked by the constructor and it is "
-                                  "deleted",
-                                  "class.base.init");
+                 subobject_destructor_inaccessible(g.enclosing, sub)))
+                return worse(result,
+                             ill_formed(definition,
+                                        "the destructor of a potentially "
+                                        "constructed subobject is potentially "
+                                        "invoked by the constructor and it is "
+                                        "deleted",
+                                        "class.base.init"));
         /* the destructors it potentially invokes are used by this
            definition ([temp.inst]/4: an argument-dependent error in an
            instantiated one makes it ill-formed), those of an unnamed
@@ -4535,7 +4566,7 @@ semantic_analysis::special_member_body(FunctionDefinition definition,
             mark_needed(dtor);
         }
     }
-    return analyse_function_body(definition, body.compound_statement(), init);
+    return result;
 }
 
 /*

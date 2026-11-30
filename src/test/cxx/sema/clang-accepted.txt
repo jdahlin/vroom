@@ -2579,7 +2579,6 @@ SemaCXX/cxx0x-defaulted-functions.cpp:55 -std=c++11 -Wno-deprecated-builtins
 SemaCXX/cxx0x-defaulted-functions.cpp:90 -std=c++11 -Wno-deprecated-builtins
 SemaCXX/cxx0x-delegating-ctors.cpp:25 -std=c++11
 SemaCXX/cxx0x-delegating-ctors.cpp:32 -std=c++11
-SemaCXX/cxx0x-delegating-ctors.cpp:45 -std=c++11
 SemaCXX/cxx0x-deleted-default-ctor.cpp:17 -std=c++11
 SemaCXX/cxx0x-deleted-default-ctor.cpp:30 -std=c++11
 SemaCXX/cxx0x-deleted-default-ctor.cpp:58 -std=c++11
