@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define EM_VALUES_SLOTS 32
+inline constexpr auto EM_VALUES_SLOTS = 32;
 /* The caller assigns immutable nonzero IDs to operand values. Redefinitions
  * get fresh IDs; a table reset is required before an ID can be reused. Keys
  * describe only operations the caller has proved pure and nontrapping. */

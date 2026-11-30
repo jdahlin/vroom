@@ -6,7 +6,8 @@
 #include "common/literal.h"
 #include "objimpl.h"
 
-#define FRAG_CAP (1u << 20) /* frag ids: sections grow up, subsections down */
+constexpr auto FRAG_CAP =
+    1u << 20; /* frag ids: sections grow up, subsections down */
 #define ARENA_CAP ((size_t)1 << 32)
 #define SYMS_CAP ((size_t)256 << 20)
 #define FIX_CAP ((size_t)1 << 30)

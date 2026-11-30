@@ -60,8 +60,9 @@ struct virbuild_address {
 };
 
 #define VIRBUILD_FAR_LOAD_OFFSET_MAX                                           \
-    ((int64_t)1 << 40)                   /* offsets beyond are not compared */
-#define VIRBUILD_FAR_LOAD_WRITERS_MAX 32 /* writers looked at per load */
+    ((int64_t)1 << 40) /* offsets beyond are not compared */
+inline constexpr auto VIRBUILD_FAR_LOAD_WRITERS_MAX =
+    32; /* writers looked at per load */
 
 /* rules.c */
 VPRIV void virbuild_use_count_increment(virbuild_context *V,

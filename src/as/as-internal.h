@@ -39,10 +39,10 @@
 #endif
 #endif
 
-#define AS_FRAMES_MAX 512
-#define AS_CONDITIONS_MAX 1024
-#define AS_SECTION_STACK_MAX 256
-#define AS_OPERANDS_MAX 8
+inline constexpr auto AS_FRAMES_MAX = 512;
+inline constexpr auto AS_CONDITIONS_MAX = 1024;
+inline constexpr auto AS_SECTION_STACK_MAX = 256;
+inline constexpr auto AS_OPERANDS_MAX = 8;
 
 namespace as
 {
@@ -105,7 +105,7 @@ struct RegisterAlias {
     as::Text register_name;
     uint32_t older;
 }; /* next: older entry in the bucket, index + 1 */
-#define AS_ALIAS_BUCKETS 64
+inline constexpr auto AS_ALIAS_BUCKETS = 64;
 
 using Value = obj::ElfVal;
 

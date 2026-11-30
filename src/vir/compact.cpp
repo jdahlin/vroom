@@ -16,7 +16,7 @@
 #include "vir/pass.h"
 #include "common/span.h"
 
-#define VIR_COMPACT_NONE 0xffffffffu
+constexpr auto VIR_COMPACT_NONE = 0xffffffffu;
 
 namespace vir
 {

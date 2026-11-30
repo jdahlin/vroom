@@ -18,7 +18,7 @@ static bool err_call_once(codegen_context *e, uint32_t loc)
     return fresh;
 }
 
-#define MAXARGS 128
+constexpr auto MAXARGS = 128;
 
 /* park an argument value: registers go to a slot, aggregates are copied */
 static void park(codegen_context *e, a64_call_argument *a)
@@ -552,7 +552,7 @@ VPRIV bool const_var(codegen_context *e, uint32_t s, const codegen_value *v)
            v->kind == CODEGEN_VALUE_ADDRESS;
 }
 
-#define INLINE_NODES 40 /* AST nodes: a few statements */
+constexpr auto INLINE_NODES = 40; /* AST nodes: a few statements */
 #ifndef INLINE_STATIC_NODES
 #define INLINE_STATIC_NODES                                                    \
     40 /* the same for a static function not declared inline (clang -O2 inlines it) */

@@ -47,7 +47,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#define OBJCOPY_NONE 0xffffffffu
+constexpr auto OBJCOPY_NONE = 0xffffffffu;
 
 namespace ld
 {

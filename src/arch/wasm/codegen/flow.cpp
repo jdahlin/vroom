@@ -4,8 +4,8 @@
 #include "common/literal.h"
 #include "wimpl.h"
 
-#define WFLOW_EVENTS 8192u
-#define WFLOW_WORK 1048576u
+constexpr auto WFLOW_EVENTS = 8192u;
+constexpr auto WFLOW_WORK = 1048576u;
 
 VPRIV void wflow_begin(ecx *e)
 {

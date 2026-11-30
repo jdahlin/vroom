@@ -31,7 +31,7 @@
  * gaps between its jobs does not look new when it comes back.
  */
 #define VCCD_GENERATION_KEEP_MILLISECONDS 10000.0
-#define VCCD_GENERATION_GROUPS_MAX 64
+constexpr auto VCCD_GENERATION_GROUPS_MAX = 64;
 
 namespace vccd
 {

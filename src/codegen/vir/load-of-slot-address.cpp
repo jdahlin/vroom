@@ -12,8 +12,9 @@
 #include "simplify.h"
 #include "common/span.h"
 
-#define VIRBUILD_SLOT_LOAD_DEPTH 6
-#define VIRBUILD_SLOT_LOAD_LEAVES 8 /* loads one rewritten load may become */
+constexpr auto VIRBUILD_SLOT_LOAD_DEPTH = 6;
+constexpr auto VIRBUILD_SLOT_LOAD_LEAVES =
+    8; /* loads one rewritten load may become */
 
 /* v without the pointer/integer round trip of an inlined call's pointer argument */
 static uint32_t virbuild_slot_load_pointer(virbuild_context *V, uint32_t v)

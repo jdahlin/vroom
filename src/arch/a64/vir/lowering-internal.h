@@ -9,7 +9,7 @@
 #include "vir/layout.h"
 #include "common/span.h"
 
-#define A64_VIR_OPERAND_MAX 512
+inline constexpr auto A64_VIR_OPERAND_MAX = 512;
 
 struct a64_vir_argument {
     uint8_t reg;

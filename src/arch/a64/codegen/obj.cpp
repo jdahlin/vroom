@@ -646,8 +646,8 @@ a64_commit_label_state(codegen_commit_context *R, uint32_t l)
 }
 
 /* label-relative ranges, in words: b.cond/cbz/cbnz imm19, adr 21 bits of bytes, b imm26 */
-#define A64_BRANCH_IMMEDIATE19_MAX ((1 << 18) - 1)
-#define A64_BRANCH_IMMEDIATE19_MIN (-(1 << 18))
+constexpr auto A64_BRANCH_IMMEDIATE19_MAX = (1 << 18) - 1;
+constexpr auto A64_BRANCH_IMMEDIATE19_MIN = -(1 << 18);
 
 /* the branch record i at (frag, off, p) to placed label L */
 static bool a64_commit_branch(codegen_commit_context *R, uint32_t fid,

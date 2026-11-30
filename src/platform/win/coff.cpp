@@ -37,8 +37,8 @@ enum {
     COFF_ENTRY_FILE
 };
 #define COFF_RELOC_SECTION                                                     \
-    0x80000000u                 /* CoffRelocation.target: a section's symbol */
-#define COFF_SECTIONS_MAX 65279 /* beyond: /bigobj, not written */
+    0x80000000u /* CoffRelocation.target: a section's symbol */
+constexpr auto COFF_SECTIONS_MAX = 65279; /* beyond: /bigobj, not written */
 
 struct CoffRelocation {
     uint32_t offset, target;

@@ -4,7 +4,7 @@
 
 /* ---- content-canonical macros (definitions in the main file and <built-in>) ---- */
 
-#define PP_MACRO_CANONICAL_TABLE_BITS 18
+constexpr auto PP_MACRO_CANONICAL_TABLE_BITS = 18;
 
 namespace pp
 {

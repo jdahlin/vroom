@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <string.h>
-#define X86_FEATURE_WORDS 3
+inline constexpr auto X86_FEATURE_WORDS = 3;
 struct x86_features {
     uint64_t bits[X86_FEATURE_WORDS];
 };

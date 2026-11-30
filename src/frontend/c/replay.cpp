@@ -105,7 +105,7 @@ enum {
     K_BAD,    /* not supported */
 };
 
-#define LK_IMM 0xff /* (list element marks: a value, explicitly) */
+constexpr auto LK_IMM = 0xff; /* (list element marks: a value, explicitly) */
 #define LK_DEAD                                                                \
     0xfe /* a list nothing in the state refers to (declarator scratch): copied as is */
 
@@ -487,7 +487,7 @@ struct xrec {
     } u;
 }; /* a write: W position,
 											   changed fields */
-#define XF_F (1u << 31) /* tag.f changed */
+constexpr auto XF_F = 1u << 31; /* tag.f changed */
 
 /*
  * Own records are kept in A's indices; apply copies them and fixes only the
@@ -592,8 +592,8 @@ struct drent {
     size_t bytes;
 };
 
-#define DR_NB 65536
-#define DR_VARIANTS 8
+constexpr auto DR_NB = 65536;
+constexpr auto DR_VARIANTS = 8;
 static drent *_Atomic dr_tab[DR_NB];
 static _Atomic uint64_t dr_mem, dr_max;
 static int dr_mode =
@@ -603,10 +603,10 @@ static uint32_t dr_gain =
     10; /* VCC_DR_GAIN: publish if the estimated saving is at least gain/10 of the cost */
 /* (estimated instructions: parsing a token; per W record, own record and try of a replay, recording included;
    fitted so that gain 10 is best on PG and the kernel) */
-#define DR_TOKCOST 270
-#define DR_WCOST 1200
-#define DR_OWNCOST 320
-#define DR_FIXCOST 24000
+constexpr auto DR_TOKCOST = 270;
+constexpr auto DR_WCOST = 1200;
+constexpr auto DR_OWNCOST = 320;
+constexpr auto DR_FIXCOST = 24000;
 
 static uint32_t key_hash(const void *he, unsigned ctr, uint32_t pack,
                          uint64_t sig)
@@ -649,9 +649,9 @@ enum {
     S_FULL,
     S_N
 };
-#define NEVER_N 65536
-#define NEVER_AFTER 2
-#define DR_SEEN 2
+constexpr auto NEVER_N = 65536;
+constexpr auto NEVER_AFTER = 2;
+constexpr auto DR_SEEN = 2;
 static struct never {
     _Atomic uint64_t key;
     _Atomic uint32_t n, seen;
@@ -863,7 +863,7 @@ static inline char *replay_content_bytes(tcont *p)
     return reinterpret_cast<char *>(p + 1);
 }
 
-#define TC_NB 65536
+constexpr auto TC_NB = 65536;
 static tcont *_Atomic tc_tab[TC_NB];
 static pthread_mutex_t tc_mu = PTHREAD_MUTEX_INITIALIZER;
 static _Atomic uint64_t tc_bytes, tc_n;

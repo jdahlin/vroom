@@ -37,7 +37,7 @@ enum {
     VIR_ALLOC_FLAG_LIVE_AFTER_LOOP_CALL = 64
 };
 /* VIR_ALLOC_FLAG_LIVE_AFTER_CALL/VIR_ALLOC_FLAG_LIVE_AFTER_LOOP_CALL: live after a call (in a loop), from the live sets */ /* VIR_ALLOC_FLAG_CALL_FIRST: a block parameter whose block calls before its first use */
-#define VIR_ALLOC_NO_WEB 0xffffffffu
+constexpr auto VIR_ALLOC_NO_WEB = 0xffffffffu;
 #define VIR_ALLOC_WEB_MAX                                                      \
     4096 /* a web with more members is not shared (the loop check walks them) */
 

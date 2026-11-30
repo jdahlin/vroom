@@ -40,9 +40,9 @@
 #include <unistd.h>
 #include "common/span.h"
 
-#define MACHO_NONE 0xffffffffu
-#define MACHO_IMAGE_BASE 0x100000000ull
-#define MACHO_PAGE_SIZE 0x4000ull
+constexpr auto MACHO_NONE = 0xffffffffu;
+constexpr auto MACHO_IMAGE_BASE = 0x100000000ull;
+constexpr auto MACHO_PAGE_SIZE = 0x4000ull;
 
 namespace ld
 {

@@ -2021,7 +2021,7 @@ static bool entry_fresh(const lex::CacheEntry *e, int st)
  * Chained, never full: every probed path (missing ones too) gets an entry,
  * and a long batch (vccd, vpp --batch) probes far more than any table size.
  */
-#define LEX_CACHE_TABLE_BITS 16
+constexpr auto LEX_CACHE_TABLE_BITS = 16;
 static _Atomic(lex::CacheEntry *) cache_table[1u << LEX_CACHE_TABLE_BITS];
 
 /* the entry for path, inserted in state st0 if absent (*ins set then) */
@@ -2080,7 +2080,7 @@ static bool cache_entry_claim(lex::CacheEntry *e, int from, int to)
  * changed one is read again.  Files that old trees and generated headers
  * consist of are never racy, so a kernel build pays nothing.
  */
-#define LEX_RACY_NANOSECONDS 3000000000ull
+constexpr auto LEX_RACY_NANOSECONDS = 3000000000ull;
 
 static uint64_t now_nanoseconds(void)
 {

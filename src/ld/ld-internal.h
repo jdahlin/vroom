@@ -64,7 +64,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define LD_NONE 0xffffffffu
+inline constexpr auto LD_NONE = 0xffffffffu;
 
 namespace ld
 {
@@ -206,7 +206,7 @@ struct InputSection {
     }
 };
 
-#define LD_OUTPUT_SECTION_DISCARD 0xfffffffeu
+inline constexpr auto LD_OUTPUT_SECTION_DISCARD = 0xfffffffeu;
 
 /* SHF_MERGE input split into pieces */
 struct MergeInput {
@@ -422,7 +422,7 @@ struct Provide {
     VVEC(uint32_t) references;
 };
 
-#define LD_OUTPUT_SECTION_AETHER 0xfffffffdu
+inline constexpr auto LD_OUTPUT_SECTION_AETHER = 0xfffffffdu;
 
 /* the first and last output section of a program header; hdr: FILEHDR/PHDRS */
 struct SegmentSections {
@@ -738,9 +738,9 @@ enum {
 #define LD_CHARACTER_ALPHANUMERIC                                              \
     (ld::LD_CHARACTER_IDENTIFIER | ld::LD_CHARACTER_WORD)
 
-#define SHT_GNU_HASH 0x6ffffff6u
-#define SHT_GNU_VERDEF 0x6ffffffdu
-#define SHT_GNU_VERSYM 0x6fffffffu
+inline constexpr auto SHT_GNU_HASH = 0x6ffffff6u;
+inline constexpr auto SHT_GNU_VERDEF = 0x6ffffffdu;
+inline constexpr auto SHT_GNU_VERSYM = 0x6fffffffu;
 enum {
     DT_NULL = 0,
     DT_HASH = 4,
@@ -752,10 +752,10 @@ enum {
     DT_FLAGS = 30,
     DF_SYMBOLIC = 2,
 };
-#define DT_GNU_HASH 0x6ffffef5u
-#define DT_VERSYM 0x6ffffff0u
-#define DT_VERDEF 0x6ffffffcu
-#define DT_VERDEFNUM 0x6ffffffdu
+inline constexpr auto DT_GNU_HASH = 0x6ffffef5u;
+inline constexpr auto DT_VERSYM = 0x6ffffff0u;
+inline constexpr auto DT_VERDEF = 0x6ffffffcu;
+inline constexpr auto DT_VERDEFNUM = 0x6ffffffdu;
 
 /* ---- process-wide state (defined in the file named) ---- */
 

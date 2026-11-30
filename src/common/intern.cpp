@@ -27,8 +27,8 @@
 #include "common/fail.h"
 #include "port/job-regions.h"
 
-#define SLOT_BITS_FIRST 15
-#define SLOT_BITS_MAX 24
+constexpr auto SLOT_BITS_FIRST = 15;
+constexpr auto SLOT_BITS_MAX = 24;
 #define MAX_ENT ((1u << VINTERN_ID_BITS) / 4 * 3)
 
 namespace common
@@ -259,7 +259,7 @@ uint32_t intern_find(const char *s, size_t len, uint32_t hash)
 /* bump allocator for copied spellings */
 static _Atomic size_t copy_used;
 static char *copy_buf;
-#define COPY_MAX (256u << 20)
+constexpr auto COPY_MAX = 256u << 20;
 
 uint32_t intern_copy(const char *s, size_t len)
 {

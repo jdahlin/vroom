@@ -16,10 +16,10 @@
 #include "common/literal.h"
 #include "ld-internal.h"
 
-#define SHT_GNU_VERDEF_ 0x6ffffffdu
-#define SHT_GNU_VERSYM_ 0x6fffffffu
-#define SHT_DYNSYM_ 11u
-#define SHT_DYNAMIC_ 6u
+constexpr auto SHT_GNU_VERDEF_ = 0x6ffffffdu;
+constexpr auto SHT_GNU_VERSYM_ = 0x6fffffffu;
+constexpr auto SHT_DYNSYM_ = 11u;
+constexpr auto SHT_DYNAMIC_ = 6u;
 
 namespace ld
 {

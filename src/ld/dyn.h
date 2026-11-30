@@ -4,7 +4,7 @@
  */
 #ifndef VCC_LD_DYN_H
 #define VCC_LD_DYN_H
-#define NRESERVED 18
+inline constexpr auto NRESERVED = 18;
 
 namespace ld
 {

@@ -185,7 +185,7 @@ struct Macro {
     uint8_t kind, flags, builtin;
 };
 
-#define PP_MACRO_PAGE_BITS 11
+inline constexpr auto PP_MACRO_PAGE_BITS = 11;
 #define PP_MACRO_PAGE_SIZE (1u << PP_MACRO_PAGE_BITS)
 #define PP_MACRO_DIRECTORY_SIZE ((1u << VINTERN_ID_BITS) >> PP_MACRO_PAGE_BITS)
 
@@ -258,8 +258,8 @@ struct FileEntry {
         comment_position; /* -C: its comments before here are printed or dropped (NULL: none yet) */
 };
 
-#define PP_CONTEXT_MAX (1u << 15)
-#define PP_SCRATCH_TOKENS_MAX (1u << 24)
+inline constexpr auto PP_CONTEXT_MAX = 1u << 15;
+inline constexpr auto PP_SCRATCH_TOKENS_MAX = 1u << 24;
 
 /* the header cache's types (header-cache-internal.h) */
 } // namespace pp
@@ -681,7 +681,7 @@ VPRIV void context_tokens_push(pp::Context *p, const pp::ptok *t, uint32_t n,
 VPRIV void context_directive_line_push(pp::Context *p, const pp::pp_context *fc,
                                        uint32_t b, uint32_t e);
 VPRIV void context_pop_to(pp::Context *p, int d);
-#define PP_COVERAGE_HIT_MAX 65536
+inline constexpr auto PP_COVERAGE_HIT_MAX = 65536;
 /* next-token.c: VCC_DRCOV and friends, read once */
 extern int coverage_enabled;
 /* header-skip.c */

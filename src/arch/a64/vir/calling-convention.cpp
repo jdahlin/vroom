@@ -52,7 +52,7 @@ static uint8_t a64_vir_return_register(uint32_t ty)
                : VIR_REGISTER_MAKE(0, 0);
 }
 
-#define A64_VIR_CALLER_SAVED_INTEGER ((1ull << 16) - 1) /* x0-x15 */
+constexpr auto A64_VIR_CALLER_SAVED_INTEGER = (1ull << 16) - 1; /* x0-x15 */
 
 #define A64_VIR_ALLOCATABLE_INTEGER                                            \
     (A64_VIR_CALLER_SAVED_INTEGER |                                            \

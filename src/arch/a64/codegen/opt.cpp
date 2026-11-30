@@ -30,7 +30,7 @@ using record_register_mask = uint64_t;
 #define TEMPS ((RB(16) - RB(9)) | (RB(29) - RB(19))) /* x9-x15, x19-x28 */
 #define COPYOK ((RB(16) - 1) | (RB(29) - RB(19)))    /* x0-x15, x19-x28 */
 #define CALLW ((RB(19) - 1) | RB(30))                /* x0-x18, lr */
-#define DELETED 0xff
+constexpr auto DELETED = 0xff;
 
 /* operand roles */
 enum {
@@ -765,7 +765,7 @@ static void slots(codegen_context *e)
  * label that inline asm or a label address may reach (CODEGEN_LABEL_EXTERNAL) start
  * with nothing known.
  */
-#define XU 64
+constexpr auto XU = 64;
 struct xf {
     uint8_t z[64];
 }; /* z[r], then s[r] at z[32 + r] */
@@ -1975,8 +1975,8 @@ struct fbyte {
     int64_t off;
     int sh, sgn;
 }; /* sgn: ldrsb's cond */
-#define FB_MAX 8
-#define FB_CHAIN 24
+constexpr auto FB_MAX = 8;
+constexpr auto FB_CHAIN = 24;
 
 static bool fbytes(codegen_context *e, uint32_t j, int r, int s, int sz,
                    fbyte *b, int *nb, uint32_t *ch, int *nch)

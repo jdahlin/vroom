@@ -202,7 +202,7 @@ include_find_inner(pp::Context *p, const pp::pp_context *from, const char *name,
     return nullptr;
 }
 
-#define PP_INCLUDE_ANSWER_TABLE_BITS 17
+constexpr auto PP_INCLUDE_ANSWER_TABLE_BITS = 17;
 static _Atomic(pp::IncludeAnswer *)
     include_answer_table[1u << PP_INCLUDE_ANSWER_TABLE_BITS];
 static _Atomic uint32_t include_answer_count;

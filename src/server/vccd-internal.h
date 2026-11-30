@@ -67,7 +67,7 @@
 #include "port/task.h"
 
 #define VCCD_STRINGS_MAX (VCCD_PROTOCOL_PAYLOAD_MAX / 2)
-#define VCCD_QUEUE_SIZE 4096
+inline constexpr auto VCCD_QUEUE_SIZE = 4096;
 
 namespace vccd
 {

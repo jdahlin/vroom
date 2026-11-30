@@ -45,7 +45,7 @@ static inline char *item_name(utils::Item *p)
     return reinterpret_cast<char *>(p + 1);
 }
 
-#define FIXDEP_HASH_SIZE 256
+constexpr auto FIXDEP_HASH_SIZE = 256;
 
 static unsigned int string_hash(const char *str, unsigned int sz)
 {

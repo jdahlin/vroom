@@ -6,7 +6,7 @@
 
 /* ---------------- arenas ---------------- */
 
-#define LD_REGION_BLOCK_SIZE (8u << 20)
+constexpr auto LD_REGION_BLOCK_SIZE = 8u << 20;
 
 namespace ld
 {

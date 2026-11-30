@@ -35,7 +35,7 @@
 
 #include "port/task.h"
 
-#define VTASK_MAX_THREADS 512
+constexpr auto VTASK_MAX_THREADS = 512;
 
 namespace port
 {
@@ -391,7 +391,7 @@ static uint64_t clock_ns(void)
 
 /* VTASK_SMALL_ITEMS: waking a thread costs about as much as 50 us of work */
 #define VTASK_PROBE_NS 30000u
-#define VTASK_HELPER_NS 60000u
+constexpr auto VTASK_HELPER_NS = 60000u;
 
 void task_parallel_for(size_t n, int width, port::TaskItemFn *fn, void *arg,
                        unsigned flags)

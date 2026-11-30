@@ -49,7 +49,7 @@ enum {
 /* xmm16-xmm31 (zmm16-zmm31): records 48-63.  Only VIR gives them out, to
  * 512-bit values, which only EVEX instructions touch.  No effects mask has
  * their bits (bit 63 is the flags'): a record writing one is never dead. */
-#define X64_VECTOR_HIGH 48
+inline constexpr auto X64_VECTOR_HIGH = 48;
 #define X64_REGISTER_IS_HIGH_VECTOR(r)                                         \
     ((r) >= X64_VECTOR_HIGH && (r) < X64_VECTOR_HIGH + 16)
 #define X64_REGISTER_IS_XMM(r)                                                 \

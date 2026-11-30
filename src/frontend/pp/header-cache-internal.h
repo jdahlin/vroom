@@ -36,8 +36,8 @@
  */
 #define PP_HEADER_CACHE_DEFINED                                                \
     ((uintptr_t)1) /* read: only "defined" was read, and it was */
-#define PP_HEADER_CACHE_NONE 0xffffffffu
-#define PP_HEADER_CACHE_LEVEL_MAX 64
+inline constexpr auto PP_HEADER_CACHE_NONE = 0xffffffffu;
+inline constexpr auto PP_HEADER_CACHE_LEVEL_MAX = 64;
 
 namespace pp
 {
@@ -98,7 +98,7 @@ struct HeaderCacheToken {
     uint8_t kind, flags;
     uint16_t len;
 };
-#define PP_HEADER_CACHE_TOKEN_ESCAPE 128
+inline constexpr auto PP_HEADER_CACHE_TOKEN_ESCAPE = 128;
 
 static inline void header_cache_token_load(pp::ptok *t,
                                            const pp::HeaderCacheToken *h,
@@ -295,11 +295,11 @@ struct HeaderCacheRecordedChild { /* a child entry of a level while recording */
         exclusion_count; /* its exclusions in rec.child_exclusions */
 };
 
-#define PP_HEADER_CACHE_TOUCH_MAX (1u << 24)
+inline constexpr auto PP_HEADER_CACHE_TOUCH_MAX = 1u << 24;
 
-#define PP_HEADER_CACHE_COUNTER_PROVENANCE_MAX 65535u
+inline constexpr auto PP_HEADER_CACHE_COUNTER_PROVENANCE_MAX = 65535u;
 
-#define PP_HEADER_CACHE_COUNTER_READ_MAX 65536u
+inline constexpr auto PP_HEADER_CACHE_COUNTER_READ_MAX = 65536u;
 
 /* ---------------- header cache: shared table ---------------- */
 
@@ -313,15 +313,15 @@ struct HeaderCacheStatisticsCounters {
 
 /* ---------------- header cache: regions ---------------- */
 
-#define PP_HEADER_CACHE_VARIANT_MAX 64 /* entries per key */
-#define PP_HEADER_CACHE_ONCE_MARK_MAX (1u << 20)
-#define PP_HEADER_CACHE_SEGMENT_MAX (1u << 20)
+inline constexpr auto PP_HEADER_CACHE_VARIANT_MAX = 64; /* entries per key */
+inline constexpr auto PP_HEADER_CACHE_ONCE_MARK_MAX = 1u << 20;
+inline constexpr auto PP_HEADER_CACHE_SEGMENT_MAX = 1u << 20;
 
-#define PP_HEADER_CACHE_TOKEN_MAX (1u << 24)
+inline constexpr auto PP_HEADER_CACHE_TOKEN_MAX = 1u << 24;
 #define PP_HEADER_CACHE_SPELLING_BYTES_MAX ((size_t)1 << 28)
-#define PP_HEADER_CACHE_CHILD_MAX (1u << 20)
-#define PP_HEADER_CACHE_CHILD_EXCLUSION_MAX (1u << 22)
-#define PP_HEADER_CACHE_LOOKUP_MAX (1u << 16)
+inline constexpr auto PP_HEADER_CACHE_CHILD_MAX = 1u << 20;
+inline constexpr auto PP_HEADER_CACHE_CHILD_EXCLUSION_MAX = 1u << 22;
+inline constexpr auto PP_HEADER_CACHE_LOOKUP_MAX = 1u << 16;
 
 struct RecordingSpareBufferSet {
     pp::HeaderCacheTouchRecord *t;

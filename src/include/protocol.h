@@ -19,11 +19,11 @@
     (8u                                                                        \
      << 20) /* argv + env: above Linux's ARG_MAX with an 8 MB stack (2 MB+), macOS 1 MB */
 /* vccd's answer to a vsh request it leaves to the real shell (not an exit status) */
-#define VCCD_STATUS_DECLINE 0x7fff0000
+inline constexpr auto VCCD_STATUS_DECLINE = 0x7fff0000;
 /* vccd's answer when the shim's build id is not its own */
-#define VCCD_STATUS_MISMATCH 0x7fff0001
+inline constexpr auto VCCD_STATUS_MISMATCH = 0x7fff0001;
 /* vccd's answer when it restarts before running the request: send it again */
-#define VCCD_STATUS_RETRY 0x7fff0002
+inline constexpr auto VCCD_STATUS_RETRY = 0x7fff0002;
 
 struct vccd_request_header {
     uint32_t magic;

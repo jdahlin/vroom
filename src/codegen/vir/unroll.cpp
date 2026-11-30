@@ -13,12 +13,12 @@
 #include "simplify.h"
 #include "common/span.h"
 
-#define VIRBUILD_UNROLL_TRIPS 16
+constexpr auto VIRBUILD_UNROLL_TRIPS = 16;
 /* with the vectorizer, which runs later: a longer loop of scalars is its */
-#define VIRBUILD_UNROLL_SCALAR_TRIPS_VECTORIZING 8
-#define VIRBUILD_UNROLL_SIZE 640 /* instructions after unrolling */
-#define VIRBUILD_UNROLL_BLOCKS 32
-#define VIRBUILD_UNROLL_PARAMETERS 24
+constexpr auto VIRBUILD_UNROLL_SCALAR_TRIPS_VECTORIZING = 8;
+constexpr auto VIRBUILD_UNROLL_SIZE = 640; /* instructions after unrolling */
+constexpr auto VIRBUILD_UNROLL_BLOCKS = 32;
+constexpr auto VIRBUILD_UNROLL_PARAMETERS = 24;
 
 struct virbuild_unroll_loop {
     uint32_t header, entry, exit;

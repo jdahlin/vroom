@@ -55,7 +55,7 @@ struct Context {
     uint32_t *bs[12]; /* per block scratch (dominators, canon) */
     uint32_t *sc;     /* successor lists (CSR) built by vir_cfg_build's users */
 };
-#define VIR_CONSTANT_TABLE_BITS 24
+inline constexpr auto VIR_CONSTANT_TABLE_BITS = 24;
 
 VPRIV uint32_t block_terminator(
     const vir::Function *f,

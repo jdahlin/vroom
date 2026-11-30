@@ -7,7 +7,7 @@
 #include <pthread.h>
 #include <stdint.h>
 
-#define VSTACK_GUARD_RESERVE (128u << 10)
+inline constexpr auto VSTACK_GUARD_RESERVE = 128u << 10;
 
 namespace port
 {

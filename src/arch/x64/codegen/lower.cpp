@@ -3,7 +3,7 @@
 #include "x64-internal.h"
 #include "common/span.h"
 
-#define X64_RECORD_MAX (1u << 22)
+constexpr auto X64_RECORD_MAX = 1u << 22;
 #define X64_RECORD_BUFFER                                                      \
     ((size_t)X64_RECORD_MAX *                                                  \
      3) /* twoaddr.c adds at most two records per record; the buffers swap */

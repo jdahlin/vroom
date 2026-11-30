@@ -122,9 +122,9 @@ enum {
 }; /* A64_OP_TLV.cond on ELF */
 /* A64_OP_BL/A64_OP_BLR.cond: sh is the mask of the x0-x7 the call's arguments are in (VIR's lowering;
  * otherwise a call reads x0-x8) */
-#define A64_CALL_ARGUMENT_REGISTERS 0xa5
+inline constexpr auto A64_CALL_ARGUMENT_REGISTERS = 0xa5;
 /* A64_OP_LD.ra of a volatile access not at A64_REGISTER_FRAME (VIR's lowering) */
-#define A64_LOAD_VOLATILE 1
+inline constexpr auto A64_LOAD_VOLATILE = 1;
 enum {
     A64_CONDITION_EQ,
     A64_CONDITION_NE,
@@ -144,7 +144,7 @@ enum {
 };
 
 /* A64_OP_RAW cond 2: inline asm whose registers follow its text: uint64_t reads, writes */
-#define A64_RAW_HAS_REGISTER_MASKS 2
+inline constexpr auto A64_RAW_HAS_REGISTER_MASKS = 2;
 
 /* lrefc: a label that inline asm (asm goto) or a label address (&&l) may reach */
 #define CODEGEN_LABEL_EXTERNAL (1u << 31)

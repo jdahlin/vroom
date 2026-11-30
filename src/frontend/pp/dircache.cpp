@@ -53,13 +53,13 @@ static inline char *directory_path(pp::DirectoryNode *p)
     return reinterpret_cast<char *>(p + 1);
 }
 
-#define PP_DIRECTORY_CACHE_TABLE_BITS 14
+constexpr auto PP_DIRECTORY_CACHE_TABLE_BITS = 14;
 static _Atomic(pp::DirectoryNode *)
     directory_cache_table[1u << PP_DIRECTORY_CACHE_TABLE_BITS];
 
 static char *directory_cache_base;
 static _Atomic size_t directory_cache_used;
-#define PP_DIRECTORY_CACHE_SIZE (64ull << 20)
+constexpr auto PP_DIRECTORY_CACHE_SIZE = 64ull << 20;
 
 _Atomic unsigned long directory_probe_count; /* VPP_TIME */
 

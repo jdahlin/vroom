@@ -463,7 +463,7 @@ static int virtest_selftest(void)
 }
 
 /* the passes of a run, in order: canon, or a pass of the registry */
-#define MAX_STEPS 32
+constexpr auto MAX_STEPS = 32;
 struct step {
     const vir::PassInfo *pass; /* NULL: canon */
 };

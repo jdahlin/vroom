@@ -9,7 +9,7 @@
  */
 #include "driver-internal.h"
 
-#define DRIVER_BUFFER_REGION_SIZE (1u << 24)
+constexpr auto DRIVER_BUFFER_REGION_SIZE = 1u << 24;
 
 namespace driver
 {

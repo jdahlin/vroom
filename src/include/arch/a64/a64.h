@@ -29,8 +29,8 @@ enum {
     A64_Z,
     A64_P
 }; /* A64Op.cls (Z/P: SVE) */
-#define A64_ZR 31 /* xzr/wzr (A64Op.sp == 0) */
-#define A64_SP 31 /* sp/wsp  (A64Op.sp == 1) */
+inline constexpr auto A64_ZR = 31; /* xzr/wzr (A64Op.sp == 0) */
+inline constexpr auto A64_SP = 31; /* sp/wsp  (A64Op.sp == 1) */
 
 /* vector arrangements (A64Op.arr): size + Q */
 enum {
@@ -362,6 +362,6 @@ static inline uint32_t a64_adrp(unsigned rd, int64_t pages)
     return 0x90000000u | (static_cast<uint32_t>(pages) & 3) << 29 |
            (static_cast<uint32_t>(pages >> 2) & 0x7ffff) << 5 | rd;
 }
-#define A64_NOP 0xd503201fu
+inline constexpr auto A64_NOP = 0xd503201fu;
 
 #endif

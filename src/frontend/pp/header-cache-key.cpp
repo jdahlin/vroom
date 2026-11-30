@@ -1,7 +1,7 @@
 /* vcc preprocessor: header cache: option signatures, the key table and the #pragma once set */
 #include "pp-internal.h"
 
-#define PP_HEADER_CACHE_KEY_TABLE_BITS 16
+constexpr auto PP_HEADER_CACHE_KEY_TABLE_BITS = 16;
 
 namespace pp
 {

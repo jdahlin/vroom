@@ -13,7 +13,7 @@ VPRIV void *header_cache_allocate(pp::Context *p, size_t n)
     return pp::shared_allocate(n);
 }
 
-#define PP_HEADER_CACHE_CHUNK_TABLE_BITS 22
+constexpr auto PP_HEADER_CACHE_CHUNK_TABLE_BITS = 22;
 static _Atomic(const pp::HeaderCacheChunk *) *_Atomic header_cache_chunk_table;
 static pthread_once_t header_cache_chunk_once = PTHREAD_ONCE_INIT;
 

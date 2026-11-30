@@ -4,9 +4,9 @@
 #include "common/literal.h"
 #include "x64-internal.h"
 
-#define X_DEAD_BLOCKS 256
-#define X_DEAD_EDGES 1024
-#define X_DEAD_RECORDS 65536
+constexpr auto X_DEAD_BLOCKS = 256;
+constexpr auto X_DEAD_EDGES = 1024;
+constexpr auto X_DEAD_RECORDS = 65536;
 #define X_DEAD_FLAGS (UINT64_C(1) << 63)
 #define X_DEAD_BIT(r) (UINT64_C(1) << (r))
 #define X_DEAD_DELETED UINT8_C(0xff)

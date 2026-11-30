@@ -57,7 +57,7 @@ static uint32_t lc_hash(const char *s, size_t n)
     return h ^ h >> 15;
 }
 
-#define SRH 4096
+constexpr auto SRH = 4096;
 static uint16_t srh[SRH]; /* sysregs index + 1, 0 = empty */
 static pthread_once_t srh_once = PTHREAD_ONCE_INIT;
 
@@ -798,7 +798,7 @@ static const Mn mns[] = {
 };
 
 /* case-insensitive hash table over mns (built once) */
-#define MNH 1024
+constexpr auto MNH = 1024;
 static uint16_t mnh[MNH]; /* index + 1, 0 = empty */
 static pthread_once_t mnh_once = PTHREAD_ONCE_INIT;
 

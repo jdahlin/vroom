@@ -267,7 +267,7 @@ struct Declarator {
 };
 
 /* the declarator op stack (shared, nested declarators push and pop) */
-#define CC_DECLARATOR_OPERATIONS_MAX (1u << 20)
+inline constexpr auto CC_DECLARATOR_OPERATIONS_MAX = 1u << 20;
 #define CC_MEMBER_FIND_DEPTH_MAX                                               \
     256 /* nested anonymous members cc_member_find follows */
 

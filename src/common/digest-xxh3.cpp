@@ -28,16 +28,16 @@ static inline uint64_t rotl64(uint64_t x, int r)
 
 /* ---- XXH3-64 ------------------------------------------------------------ */
 
-#define P32_1 0x9E3779B1U
-#define P32_2 0x85EBCA77U
-#define P32_3 0xC2B2AE3DU
-#define P64_1 0x9E3779B185EBCA87ULL
-#define P64_2 0xC2B2AE3D27D4EB4FULL
-#define P64_3 0x165667B19E3779F9ULL
-#define P64_4 0x85EBCA77C2B2AE63ULL
-#define P64_5 0x27D4EB2F165667C5ULL
-#define PMX1 0x165667919E3779F9ULL
-#define PMX2 0x9FB21C651E98DF25ULL
+constexpr auto P32_1 = 0x9E3779B1U;
+constexpr auto P32_2 = 0x85EBCA77U;
+constexpr auto P32_3 = 0xC2B2AE3DU;
+constexpr auto P64_1 = 0x9E3779B185EBCA87ULL;
+constexpr auto P64_2 = 0xC2B2AE3D27D4EB4FULL;
+constexpr auto P64_3 = 0x165667B19E3779F9ULL;
+constexpr auto P64_4 = 0x85EBCA77C2B2AE63ULL;
+constexpr auto P64_5 = 0x27D4EB2F165667C5ULL;
+constexpr auto PMX1 = 0x165667919E3779F9ULL;
+constexpr auto PMX2 = 0x9FB21C651E98DF25ULL;
 
 static const uint8_t kSecret[192] = {
     0xb8, 0xfe, 0x6c, 0x39, 0x23, 0xa4, 0x4b, 0xbe, 0x7c, 0x01, 0x81, 0x2c,

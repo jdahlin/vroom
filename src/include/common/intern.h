@@ -61,7 +61,7 @@ namespace common
 /* identifier ids are below 1 << VINTERN_ID_BITS: tables indexed by id are sized by it */
 #define VINTERN_ID_BITS 23
 
-#define VINTERN_CACHE_BITS 11
+inline constexpr auto VINTERN_CACHE_BITS = 11;
 struct InternCache {
     struct {
         uint64_t w0, w1;

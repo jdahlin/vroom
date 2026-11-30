@@ -7,7 +7,7 @@
 #include "ld-internal.h"
 #include "common/span.h"
 
-#define LD_SHT_CREL 0x40000014u
+constexpr auto LD_SHT_CREL = 0x40000014u;
 
 namespace ld
 {

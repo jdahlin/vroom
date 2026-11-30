@@ -239,7 +239,7 @@ struct codegen_inline_search_state {
     uint8_t *on_stack;
 };
 
-#define CODEGEN_RECORD_PASS_MAX 24
+inline constexpr auto CODEGEN_RECORD_PASS_MAX = 24;
 
 /* -fvir-passes (codegen/vir/pass-table.cpp reads it, once per TU) */
 struct virbuild_pass_switch {

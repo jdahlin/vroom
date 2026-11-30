@@ -35,8 +35,8 @@ struct DiagnosticsRecord {
 
 /* JSON kept: at most this many records per TU and bytes in all (a -pedantic kernel
    build has 1.2 million records); past it a TU keeps counts and an "omitted" line */
-#define VCCD_DIAGNOSTICS_UNIT_JSON_MAX 500
-#define VCCD_DIAGNOSTICS_JSON_BUDGET (64u << 20)
+constexpr auto VCCD_DIAGNOSTICS_UNIT_JSON_MAX = 500;
+constexpr auto VCCD_DIAGNOSTICS_JSON_BUDGET = 64u << 20;
 
 struct DiagnosticsUnit {
     vccd::DiagnosticsUnit *next;
@@ -55,7 +55,7 @@ static inline char *diagnostics_string_text(vccd::DiagnosticsInternedString *p)
     return reinterpret_cast<char *>(p + 1);
 }
 
-#define VCCD_DIAGNOSTICS_BUCKETS 4096
+constexpr auto VCCD_DIAGNOSTICS_BUCKETS = 4096;
 
 static pthread_mutex_t diagnostics_lock = PTHREAD_MUTEX_INITIALIZER;
 static vccd::DiagnosticsUnit

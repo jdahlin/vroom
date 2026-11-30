@@ -95,7 +95,7 @@ struct virbuild_location {
     uint32_t symbol, instance;
 };
 
-#define VIRBUILD_EH_NODES 1025 /* WALK_CLEANUP_MAX + 1 */
+inline constexpr auto VIRBUILD_EH_NODES = 1025; /* WALK_CLEANUP_MAX + 1 */
 
 struct virbuild_context {
     virbuild_preir_insn *insns;
@@ -192,17 +192,18 @@ struct virbuild_context {
     }
 };
 
-#define VIRBUILD_REGISTER_NONE 255
+inline constexpr auto VIRBUILD_REGISTER_NONE = 255;
 #define VIRBUILD_EXCEPTION_VARIABLE                                            \
     256 /* a landing pad's exception, to its _Unwind_Resume */
-#define VIRBUILD_FLOAT_REGISTER_FIRST 192 /* float names 192..254 */
-#define VIRBUILD_RESULT_VARIABLE 255      /* the result variable */
-#define VIRBUILD_JUMP_VARIABLE 257
+inline constexpr auto VIRBUILD_FLOAT_REGISTER_FIRST =
+    192;                                              /* float names 192..254 */
+inline constexpr auto VIRBUILD_RESULT_VARIABLE = 255; /* the result variable */
+inline constexpr auto VIRBUILD_JUMP_VARIABLE = 257;
 #define VIRBUILD_SELECTOR_VARIABLE                                             \
     258 /* a landing pad's selector, for its catch scopes' dispatch */
 #define VIRBUILD_LOCAL_VARIABLE_FIRST                                          \
     259 /* locals: VIRBUILD_LOCAL_VARIABLE_FIRST + k */
-#define VIRBUILD_BLOCK_NONE 0xffffffffu
+inline constexpr auto VIRBUILD_BLOCK_NONE = 0xffffffffu;
 
 #define VIRBUILD_ARRAY_GROW(p, n, cap, k)                                      \
     do {                                                                       \
@@ -218,7 +219,7 @@ struct virbuild_context {
         }                                                                      \
     } while (0)
 
-#define VIRBUILD_VARIABLE_TABLE_INITIAL 1024
+inline constexpr auto VIRBUILD_VARIABLE_TABLE_INITIAL = 1024;
 
 /* the value operands of x (a parameter's: one per predecessor), as words that can be rewritten */
 #define VIRBUILD_FOR_EACH_OPERAND(V_, X_, O_, BODY_)                           \
@@ -342,7 +343,7 @@ VPRIV uint32_t virbuild_variable_read(codegen_context *e, uint32_t var,
                                       uint32_t b, uint32_t ty);
 
 /* ssa-dominators.cpp: a function of this many blocks or more */
-#define VIRBUILD_DOMINATOR_SSA_BLOCKS 1024
+inline constexpr auto VIRBUILD_DOMINATOR_SSA_BLOCKS = 1024;
 VPRIV void virbuild_dominator_ssa_begin(codegen_context *e);
 VPRIV void virbuild_dominator_ssa_end(codegen_context *e);
 VPRIV uint32_t virbuild_dominator_ssa_read(codegen_context *e, uint32_t var,
