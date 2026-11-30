@@ -693,6 +693,146 @@ inline void template_arguments_written(SyntaxElement id,
             out.append(x);
 }
 
+/* a binary operator's operands and operator token, of whichever of the
+   binary expressions e is (logical-or to pm-expression, and the
+   constraint-expressions of [temp.constr.decl]); {} for anything else */
+struct binary_parts {
+    SyntaxElement left, op, right;
+    explicit operator bool() const
+    {
+        return static_cast<bool>(op);
+    }
+};
+
+template <class Binary> binary_parts binary_parts_of(Binary b)
+{
+    if (!b)
+        return {};
+    return {b.left(), b.op(), b.right()};
+}
+
+inline binary_parts binary_of(SyntaxElement e)
+{
+    if (!e.is_node())
+        return {};
+    switch (e.kind()) {
+    case syntax_kind::constraint_logical_or_expression:
+        return binary_parts_of(ConstraintDisjunction(e).binary());
+    case syntax_kind::constraint_logical_and_expression:
+        return binary_parts_of(ConstraintConjunction(e).binary());
+    case syntax_kind::logical_or_expression:
+        return binary_parts_of(LogicalOrOperation(e).binary());
+    case syntax_kind::logical_and_expression:
+        return binary_parts_of(LogicalAndOperation(e).binary());
+    case syntax_kind::inclusive_or_expression:
+        return binary_parts_of(InclusiveOrOperation(e).binary());
+    case syntax_kind::exclusive_or_expression:
+        return binary_parts_of(ExclusiveOrOperation(e).binary());
+    case syntax_kind::and_expression:
+        return binary_parts_of(AndOperation(e).binary());
+    case syntax_kind::equality_expression:
+        return binary_parts_of(EqualityOperation(e).binary());
+    case syntax_kind::relational_expression:
+        return binary_parts_of(RelationalOperation(e).binary());
+    case syntax_kind::compare_expression:
+        return binary_parts_of(ThreeWayComparison(e).binary());
+    case syntax_kind::shift_expression:
+        return binary_parts_of(ShiftOperation(e).binary());
+    case syntax_kind::additive_expression:
+        return binary_parts_of(AdditiveOperation(e).binary());
+    case syntax_kind::multiplicative_expression:
+        return binary_parts_of(MultiplicativeOperation(e).binary());
+    case syntax_kind::pm_expression:
+        return binary_parts_of(PointerToMemberOperation(e).binary());
+    default:
+        return {};
+    }
+}
+
+/* the one child of node e, {} if e is a token or has more or fewer */
+inline SyntaxElement only_child(SyntaxElement e)
+{
+    if (!e.is_node() || e.size() != 1)
+        return {};
+    for (SyntaxElement x : e.elements())
+        return x;
+    return {};
+}
+
+/* how many names nested-name-specifier e has (::X::Y:: two) */
+inline uint32_t qualifier_names(SyntaxElement e)
+{
+    NestedNameSpecifier q;
+    if (e.is_node())
+        q = e.nested_name_specifier();
+    uint32_t count = 0;
+    if (q)
+        for (NestedNameSpecifier::Part part : q.parts()) {
+            (void)part;
+            count++;
+        }
+    return count;
+}
+
+/* the name of a nested-name-specifier of one name and its ::, X:: (not
+   ::X:: nor template X::), {} otherwise */
+inline SyntaxElement sole_qualifier(SyntaxElement e)
+{
+    NestedNameSpecifier q;
+    if (e.is_node())
+        q = e.nested_name_specifier();
+    if (!q || q.global())
+        return {};
+    SyntaxElement name;
+    uint32_t count = 0;
+    for (NestedNameSpecifier::Part part : q.parts()) {
+        if (part.has_template)
+            return {};
+        name = part.name;
+        count++;
+    }
+    if (count != 1)
+        return {};
+    return name;
+}
+
+/* the names of nested-name-specifier e in order (N::M:: N and M); false
+   if it begins with :: or a name has template before it */
+inline bool qualifier_name_list(SyntaxElement e,
+                                owned_array<SyntaxElement> &out)
+{
+    NestedNameSpecifier q;
+    if (e.is_node())
+        q = e.nested_name_specifier();
+    if (!q || q.global())
+        return false;
+    for (NestedNameSpecifier::Part part : q.parts()) {
+        if (part.has_template)
+            return false;
+        out.append(part.name);
+    }
+    return true;
+}
+
+/* the pattern of a type-id that is a pack expansion, T... (its type-id's
+   two children: the pattern and the ...); {} otherwise */
+inline SyntaxElement expansion_pattern(SyntaxElement e)
+{
+    if (!e.is_node() || !e.is(syntax_kind::type_id) || e.size() != 2)
+        return {};
+    SyntaxElement pattern;
+    bool ellipsis = false;
+    for (SyntaxElement x : e.elements()) {
+        if (!pattern)
+            pattern = x;
+        else
+            ellipsis = x.is(preprocessing_op_or_punc::ELLIPSIS);
+    }
+    if (!ellipsis)
+        return {};
+    return pattern;
+}
+
 } // namespace cplusplus
 
 /*

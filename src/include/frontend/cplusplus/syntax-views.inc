@@ -323,6 +323,7 @@ struct YieldExpression;
 struct AdditiveOperationBinary;
 struct AndOperationBinary;
 struct CastNotationCast;
+struct CompoundRequirementWritten;
 struct ConditionalOperationConditional;
 struct ConstraintConjunctionBinary;
 struct ConstraintDisjunctionBinary;
@@ -351,9 +352,14 @@ struct PostfixOperationNamedCast;
 struct PostfixOperationSubscript;
 struct PostfixOperationTypeConversion;
 struct PostfixOperationTypeidOperation;
+struct QualifiedIdWritten;
 struct RelationalOperationBinary;
+struct RequirementBodyBraced;
 struct RequiresClauseClause;
+struct RequiresExpressionWritten;
+struct ReturnTypeRequirementWritten;
 struct ShiftOperationBinary;
+struct SimpleRequirementWritten;
 struct SimpleTemplateIdTemplateId;
 struct ThreeWayComparisonBinary;
 struct TypeConstraintNamed;
@@ -4514,6 +4520,8 @@ struct CompoundRequirement : SyntaxExtra<CompoundRequirement> {
     Expression expression() const;
     ReturnTypeRequirement return_type_requirement() const;
     SyntaxElement identifier() const;
+    /* { expression } noexcept_opt return-type-requirement_opt ; */
+    CompoundRequirementWritten written() const;
 };
 
 /* the compound-statement node */
@@ -9475,6 +9483,8 @@ struct QualifiedId : SyntaxExtra<QualifiedId> {
     NestedNameSpecifier nested_name_specifier() const;
     UnqualifiedId unqualified_id() const;
     SyntaxElement identifier() const;
+    /* nested-name-specifier template_opt unqualified-id */
+    QualifiedIdWritten written() const;
 };
 
 /* the qualified-namespace-specifier node */
@@ -9602,6 +9612,8 @@ struct RequirementBody : SyntaxExtra<RequirementBody> {
     }
     static bool accepts(syntax_kind k);
     RequirementSeq requirement_seq() const;
+    /* { requirement-seq } */
+    RequirementBodyBraced braced() const;
 };
 
 /* the requirement-parameter-list node */
@@ -9721,6 +9733,8 @@ struct RequiresExpression : SyntaxExtra<RequiresExpression> {
     static bool accepts(syntax_kind k);
     RequirementBody requirement_body() const;
     RequirementParameterList requirement_parameter_list() const;
+    /* requires requirement-parameter-list_opt requirement-body */
+    RequiresExpressionWritten written() const;
 };
 
 /* the return-type-requirement node */
@@ -9743,6 +9757,8 @@ struct ReturnTypeRequirement : SyntaxExtra<ReturnTypeRequirement> {
     static bool accepts(syntax_kind k);
     TypeConstraint type_constraint() const;
     SyntaxElement identifier() const;
+    /* -> type-constraint */
+    ReturnTypeRequirementWritten written() const;
 };
 
 /* the selection-statement node */
@@ -9887,6 +9903,8 @@ struct SimpleRequirement : SyntaxExtra<SimpleRequirement> {
     static bool accepts(syntax_kind k);
     Expression expression() const;
     SyntaxElement identifier() const;
+    /* expression ; */
+    SimpleRequirementWritten written() const;
 };
 
 /* the simple-template-id node */
@@ -15407,6 +15425,43 @@ inline CastNotationCast CastNotation::cast() const
     return CastNotationCast(*this);
 }
 
+/* CompoundRequirement::written(): { expression } noexcept_opt return-type-requirement_opt ; */
+struct CompoundRequirementWritten : SyntaxAlternative<3> {
+    CompoundRequirementWritten() = default;
+    explicit CompoundRequirementWritten(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::LEFT_BRACE), -1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &Expression::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::RIGHT_BRACE), -1, nullptr},
+            {syntax_pattern_item::keyword, true, false, static_cast<uint8_t>(standard_keyword::noexcept_), 1, nullptr},
+            {syntax_pattern_item::nonterminal, true, false, 0, 2, &ReturnTypeRequirement::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::SEMICOLON), -1, nullptr},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0};
+        static const uint32_t counts[] = {6};
+        static const int8_t anchors[] = {0};
+        match(n, alternatives, counts, anchors, 1);
+    }
+    SyntaxElement expression() const
+    {
+        return slots[0];
+    }
+    SyntaxElement noexcept_keyword() const
+    {
+        return slots[1];
+    }
+    SyntaxElement return_type() const
+    {
+        return slots[2];
+    }
+};
+
+inline CompoundRequirementWritten CompoundRequirement::written() const
+{
+    return CompoundRequirementWritten(*this);
+}
+
 /* ConditionalOperation::conditional(): logical-or-expression ? expression : assignment-expression; logical-or-expression ? : assignment-expression */
 struct ConditionalOperationConditional : SyntaxAlternative<3> {
     ConditionalOperationConditional() = default;
@@ -16436,6 +16491,40 @@ inline PostfixOperationTypeidOperation PostfixOperation::typeid_operation() cons
     return PostfixOperationTypeidOperation(*this);
 }
 
+/* QualifiedId::written(): nested-name-specifier template_opt unqualified-id */
+struct QualifiedIdWritten : SyntaxAlternative<3> {
+    QualifiedIdWritten() = default;
+    explicit QualifiedIdWritten(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::nonterminal, false, false, 0, 0, &NestedNameSpecifier::accepts},
+            {syntax_pattern_item::keyword, true, false, static_cast<uint8_t>(standard_keyword::template_), 1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 2, &UnqualifiedId::accepts},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0};
+        static const uint32_t counts[] = {3};
+        static const int8_t anchors[] = {-1};
+        match(n, alternatives, counts, anchors, 1);
+    }
+    SyntaxElement qualifier() const
+    {
+        return slots[0];
+    }
+    SyntaxElement template_keyword() const
+    {
+        return slots[1];
+    }
+    SyntaxElement name() const
+    {
+        return slots[2];
+    }
+};
+
+inline QualifiedIdWritten QualifiedId::written() const
+{
+    return QualifiedIdWritten(*this);
+}
+
 /* RelationalOperation::binary(): relational-expression < compare-expression; relational-expression > compare-expression; relational-expression <= compare-expression; relational-expression >= compare-expression */
 struct RelationalOperationBinary : SyntaxAlternative<3> {
     RelationalOperationBinary() = default;
@@ -16485,6 +16574,32 @@ inline RelationalOperationBinary RelationalOperation::binary() const
     return RelationalOperationBinary(*this);
 }
 
+/* RequirementBody::braced(): { requirement-seq } */
+struct RequirementBodyBraced : SyntaxAlternative<1> {
+    RequirementBodyBraced() = default;
+    explicit RequirementBodyBraced(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::LEFT_BRACE), -1, nullptr},
+            {syntax_pattern_item::nonterminal, false, false, 0, 0, &RequirementSeq::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::RIGHT_BRACE), -1, nullptr},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0};
+        static const uint32_t counts[] = {3};
+        static const int8_t anchors[] = {0};
+        match(n, alternatives, counts, anchors, 1);
+    }
+    SyntaxElement requirements() const
+    {
+        return slots[0];
+    }
+};
+
+inline RequirementBodyBraced RequirementBody::braced() const
+{
+    return RequirementBodyBraced(*this);
+}
+
 /* RequiresClause::clause(): requires constraint-logical-or-expression */
 struct RequiresClauseClause : SyntaxAlternative<1> {
     RequiresClauseClause() = default;
@@ -16508,6 +16623,61 @@ struct RequiresClauseClause : SyntaxAlternative<1> {
 inline RequiresClauseClause RequiresClause::clause() const
 {
     return RequiresClauseClause(*this);
+}
+
+/* RequiresExpression::written(): requires requirement-parameter-list_opt requirement-body */
+struct RequiresExpressionWritten : SyntaxAlternative<2> {
+    RequiresExpressionWritten() = default;
+    explicit RequiresExpressionWritten(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::keyword, false, false, static_cast<uint8_t>(standard_keyword::requires_), -1, nullptr},
+            {syntax_pattern_item::nonterminal, true, false, 0, 0, &RequirementParameterList::accepts},
+            {syntax_pattern_item::nonterminal, false, false, 0, 1, &RequirementBody::accepts},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0};
+        static const uint32_t counts[] = {3};
+        static const int8_t anchors[] = {0};
+        match(n, alternatives, counts, anchors, 1);
+    }
+    SyntaxElement parameters() const
+    {
+        return slots[0];
+    }
+    SyntaxElement body() const
+    {
+        return slots[1];
+    }
+};
+
+inline RequiresExpressionWritten RequiresExpression::written() const
+{
+    return RequiresExpressionWritten(*this);
+}
+
+/* ReturnTypeRequirement::written(): -> type-constraint */
+struct ReturnTypeRequirementWritten : SyntaxAlternative<1> {
+    ReturnTypeRequirementWritten() = default;
+    explicit ReturnTypeRequirementWritten(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::ARROW), -1, nullptr},
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &TypeConstraint::accepts},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0};
+        static const uint32_t counts[] = {2};
+        static const int8_t anchors[] = {0};
+        match(n, alternatives, counts, anchors, 1);
+    }
+    SyntaxElement constraint() const
+    {
+        return slots[0];
+    }
+};
+
+inline ReturnTypeRequirementWritten ReturnTypeRequirement::written() const
+{
+    return ReturnTypeRequirementWritten(*this);
 }
 
 /* ShiftOperation::binary(): shift-expression << additive-expression; shift-expression >> additive-expression */
@@ -16547,6 +16717,31 @@ struct ShiftOperationBinary : SyntaxAlternative<3> {
 inline ShiftOperationBinary ShiftOperation::binary() const
 {
     return ShiftOperationBinary(*this);
+}
+
+/* SimpleRequirement::written(): expression ; */
+struct SimpleRequirementWritten : SyntaxAlternative<1> {
+    SimpleRequirementWritten() = default;
+    explicit SimpleRequirementWritten(SyntaxRef n)
+    {
+        static const syntax_pattern_item a0[] = {
+            {syntax_pattern_item::nonterminal, false, true, 0, 0, &Expression::accepts},
+            {syntax_pattern_item::punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::SEMICOLON), -1, nullptr},
+        };
+        static const syntax_pattern_item *const alternatives[] = {a0};
+        static const uint32_t counts[] = {2};
+        static const int8_t anchors[] = {1};
+        match(n, alternatives, counts, anchors, 1);
+    }
+    SyntaxElement expression() const
+    {
+        return slots[0];
+    }
+};
+
+inline SimpleRequirementWritten SimpleRequirement::written() const
+{
+    return SimpleRequirementWritten(*this);
 }
 
 /* SimpleTemplateId::template_id(): template-name < template-argument-list_opt > */
@@ -19663,6 +19858,8 @@ static bool syntax_alternative_matches(SyntaxRef n)
         return static_cast<bool>(AndOperationBinary(n));
     case syntax_kind::cast_expression:
         return static_cast<bool>(CastNotationCast(n));
+    case syntax_kind::compound_requirement:
+        return static_cast<bool>(CompoundRequirementWritten(n));
     case syntax_kind::conditional_expression:
         return static_cast<bool>(ConditionalOperationConditional(n));
     case syntax_kind::constraint_logical_and_expression:
@@ -19697,12 +19894,22 @@ static bool syntax_alternative_matches(SyntaxRef n)
         return static_cast<bool>(PointerToMemberOperationBinary(n));
     case syntax_kind::postfix_expression:
         return static_cast<bool>(PostfixOperationCall(n)) || static_cast<bool>(PostfixOperationIncrement(n)) || static_cast<bool>(PostfixOperationMemberAccess(n)) || static_cast<bool>(PostfixOperationNamedCast(n)) || static_cast<bool>(PostfixOperationSubscript(n)) || static_cast<bool>(PostfixOperationTypeConversion(n)) || static_cast<bool>(PostfixOperationTypeidOperation(n));
+    case syntax_kind::qualified_id:
+        return static_cast<bool>(QualifiedIdWritten(n));
     case syntax_kind::relational_expression:
         return static_cast<bool>(RelationalOperationBinary(n));
+    case syntax_kind::requirement_body:
+        return static_cast<bool>(RequirementBodyBraced(n));
     case syntax_kind::requires_clause:
         return static_cast<bool>(RequiresClauseClause(n));
+    case syntax_kind::requires_expression:
+        return static_cast<bool>(RequiresExpressionWritten(n));
+    case syntax_kind::return_type_requirement:
+        return static_cast<bool>(ReturnTypeRequirementWritten(n));
     case syntax_kind::shift_expression:
         return static_cast<bool>(ShiftOperationBinary(n));
+    case syntax_kind::simple_requirement:
+        return static_cast<bool>(SimpleRequirementWritten(n));
     case syntax_kind::simple_template_id:
         return static_cast<bool>(SimpleTemplateIdTemplateId(n));
     case syntax_kind::compare_expression:

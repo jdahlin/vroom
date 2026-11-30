@@ -282,6 +282,30 @@ ALTERNATIVES = {
     'decltype-specifier': {
         'written': (['decltype ( expression )'], {'expression': 'operand'}),
     },
+    'requires-expression': {
+        'written': (['requires requirement-parameter-list_opt requirement-body'],
+                    {'requirement-parameter-list': 'parameters',
+                     'requirement-body': 'body'}),
+    },
+    'requirement-body': {
+        'braced': (['{ requirement-seq }'], {'requirement-seq': 'requirements'}),
+    },
+    'simple-requirement': {
+        'written': (['expression ;'], {'expression': 'expression'}),
+    },
+    'compound-requirement': {
+        'written': (['{ expression } noexcept_opt return-type-requirement_opt ;'],
+                    {'expression': 'expression', 'noexcept': 'noexcept_keyword',
+                     'return-type-requirement': 'return_type'}),
+    },
+    'return-type-requirement': {
+        'written': (['-> type-constraint'], {'type-constraint': 'constraint'}),
+    },
+    'qualified-id': {
+        'written': (['nested-name-specifier template_opt unqualified-id'],
+                    {'nested-name-specifier': 'qualifier',
+                     'template': 'template_keyword', 'unqualified-id': 'name'}),
+    },
     'primary-expression': {
         'parenthesized': (['( expression )'], {'expression': 'expression'}),
         # [ext:gnu_statement_expression]
