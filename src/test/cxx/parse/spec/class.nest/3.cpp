@@ -1,4 +1,4 @@
-// [class.nest] Example 3 (paragraph 3), docs/cxx-spec/class/class.nest.md
+// [class.nest] Example 3 (paragraph 3), work/spec/cxx-spec/class/class.nest.md
 // needs: P5
 // status: well-formed (as far as the example says)
 

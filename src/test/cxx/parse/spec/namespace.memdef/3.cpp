@@ -1,4 +1,4 @@
-// [namespace.memdef] Example 3 (paragraph 3), docs/cxx-spec/dcl/namespace.memdef.md
+// [namespace.memdef] Example 3 (paragraph 3), work/spec/cxx-spec/dcl/namespace.memdef.md
 // needs: P7
 // status: annotated
 

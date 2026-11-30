@@ -1,4 +1,4 @@
-// [class.union.anon] Example 2 (paragraph 3), docs/cxx-spec/class/class.union.anon.md
+// [class.union.anon] Example 2 (paragraph 3), work/spec/cxx-spec/class/class.union.anon.md
 // needs: P5
 // status: annotated
 

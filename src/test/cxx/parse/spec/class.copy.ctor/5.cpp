@@ -1,4 +1,4 @@
-// [class.copy.ctor] Example 5 (paragraph 5), docs/cxx-spec/class/class.copy.ctor.md
+// [class.copy.ctor] Example 5 (paragraph 5), work/spec/cxx-spec/class/class.copy.ctor.md
 // needs: P7
 // status: well-formed (as far as the example says)
 

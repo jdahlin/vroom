@@ -1,4 +1,4 @@
-// [class.access] Example 3 (paragraph 9), docs/cxx-spec/class/class.access.md
+// [class.access] Example 3 (paragraph 9), work/spec/cxx-spec/class/class.access.md
 // needs: P7
 // status: annotated
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Whether the C++ front end's rules stay anchored to the standard.  <1 s.
 
-The front end is written against docs/cxx-spec: a function implements a
+The front end is written against work/spec/cxx-spec: a function implements a
 paragraph and cites it ([label]/N), and where it follows clang instead of
 the standard it says so with [ext:NAME] or [impl.clang].  Two checks keep
 new code that way:

@@ -5,7 +5,7 @@
   bench/cxx-spec-examples.py [--write] LABEL...     one subclause each
   bench/cxx-spec-examples.py --list [CLAUSE]       examples per subclause
 
-Each code block of an example in docs/cxx-spec/CLAUSE/LABEL.md becomes
+Each code block of an example in work/spec/cxx-spec/CLAUSE/LABEL.md becomes
 src/test/cxx/parse/spec/LABEL/N.cpp, N counting the subclause's examples
 from 1 (the standard's own numbering).  An example is a translation unit of
 its own: concatenated, the examples of a subclause redeclare each other's
@@ -14,7 +14,7 @@ names, and inside a namespace they would mean something else.
 A file starts with where it is from and two lines to fill in by hand once
 the step that parses it is written:
 
-    // [dcl.ambig.res] Example 1 (paragraph 1), docs/cxx-spec/dcl/dcl.ambig.res.md
+    // [dcl.ambig.res] Example 1 (paragraph 1), work/spec/cxx-spec/dcl/dcl.ambig.res.md
     // needs: P1
     // status: unannotated
 
@@ -33,14 +33,18 @@ import re
 import sys
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SPEC = os.path.join(R, 'docs', 'cxx-spec')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hostenv  # noqa: E402
+SPEC = os.path.join(hostenv.SPEC, 'cxx-spec')
+if not os.path.isfile(os.path.join(SPEC, 'README.md')):
+    sys.exit(f'{os.path.basename(__file__)}: no {SPEC}; bench/fetch-testsuites.sh spec makes it')
 OUT = os.path.join(R, 'src', 'test', 'cxx', 'parse', 'spec')
 
 
 def subclause_path(label):
     found = glob.glob(os.path.join(SPEC, '*', label + '.md'))
     if not found:
-        sys.exit(f'cxx-spec-examples: no subclause [{label}] in docs/cxx-spec')
+        sys.exit(f'cxx-spec-examples: no subclause [{label}] in work/spec/cxx-spec')
     return found[0]
 
 

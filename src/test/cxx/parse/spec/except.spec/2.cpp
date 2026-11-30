@@ -1,4 +1,4 @@
-// [except.spec] Example 2 (paragraph 5), docs/cxx-spec/except/except.spec.md
+// [except.spec] Example 2 (paragraph 5), work/spec/cxx-spec/except/except.spec.md
 // needs: P6
 // status: well-formed (as far as the example says)
 

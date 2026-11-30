@@ -59,8 +59,8 @@ safely.  This plan restructures it without changing a single symbol.
   `qualified`, `variant`).
 - **Citations are good but uneven.**  130 `[abi:...]` citations and 41
   `[impl.clang]`, checked by `bench/cxx-spec-refs.py` against
-  `docs/itanium-abi-index.tsv` and the quoted productions against
-  `docs/itanium-abi-grammar.tsv`.  `[abi:expressions]` (31 citations) covers
+  `work/spec/itanium-abi-index.tsv` and the quoted productions against
+  `work/spec/itanium-abi-grammar.tsv`.  `[abi:expressions]` (31 citations) covers
   four different encoders; several branches inside the long functions say
   which production they are only in prose, or not at all.
 
@@ -94,7 +94,7 @@ what makes that unification possible later).
 
 `src/frontend/cplusplus/abi/itanium/mangling/` (the Makefile's
 `cplusplus_SRC` wildcard gains `abi/*/*/*.cpp`), one file per ABI section,
-named by its label in `docs/itanium-abi-index.tsv`:
+named by its label in `work/spec/itanium-abi-index.tsv`:
 
 | file | ABI sections | today's functions |
 |---|---|---|
@@ -179,7 +179,7 @@ set in `template/template-argument.cpp`.  `builtin-types.inc` maps
 
 A check in `bench/cxx-spec-refs.py`: every production of
 `productions.inc` and `operators.inc` is one of its section's productions
-in `docs/itanium-abi-grammar.tsv`, and no `.cpp` under `mangling/` other
+in `work/spec/itanium-abi-grammar.tsv`, and no `.cpp` under `mangling/` other
 than `encoder.cpp` contains a string literal that is a terminal from the
 tables (so a letter cannot come back inline).
 

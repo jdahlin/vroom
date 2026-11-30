@@ -222,10 +222,10 @@ passes later).
 
 ### V1. Grammar coverage (`bench/cxx-spec-refs.py`, <1 s; L2 of PLAN-cxx-spec)
 
-- Every `[label]/N` in a comment exists in `docs/cxx-spec`; every production
+- Every `[label]/N` in a comment exists in `work/spec/cxx-spec`; every production
   quoted before a function is, after white-space normalization, the text of
   the spec's `bnf` block.
-- New here: per clause, the nonterminals of `docs/cxx-spec/grammar-index.md`
+- New here: per clause, the nonterminals of `work/spec/cxx-spec/grammar-index.md`
   against the ones a parser function quotes.  The output is the table
   "clause: productions implemented / in the clause / in this step's scope",
   A wrong quote fails; a missing production is listed, and does not block
@@ -236,7 +236,7 @@ passes later).
 ### V2. The standard's examples (`src/test/cxx/parse/spec/LABEL.cpp`)
 
 - `bench/cxx-spec-examples.py` extracts every code block of a subclause
-  from `docs/cxx-spec` once; the files are committed and then annotated by
+  from `work/spec/cxx-spec` once; the files are committed and then annotated by
   hand.  The clauses have about 780 examples (dcl 179, temp 215, class 132,
   expr 83, basic 74, over 56, module 18, stmt 14, except 10).
 - A line the standard marks `// error` or `// ill-formed` is annotated

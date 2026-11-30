@@ -1,4 +1,4 @@
-// [except.handle] Example 1 (paragraph 3), docs/cxx-spec/except/except.handle.md
+// [except.handle] Example 1 (paragraph 3), work/spec/cxx-spec/except/except.handle.md
 // needs: P6
 // status: well-formed (as far as the example says)
 

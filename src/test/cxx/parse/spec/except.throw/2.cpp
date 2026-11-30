@@ -1,4 +1,4 @@
-// [except.throw] Example 2 (paragraph 7), docs/cxx-spec/except/except.throw.md
+// [except.throw] Example 2 (paragraph 7), work/spec/cxx-spec/except/except.throw.md
 // needs: P6
 // status: well-formed (as far as the example says)
 

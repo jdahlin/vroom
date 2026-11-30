@@ -1,4 +1,4 @@
-// [class.mfct.non-static] Example 1 (paragraph 3), docs/cxx-spec/class/class.mfct.non-static.md
+// [class.mfct.non-static] Example 1 (paragraph 3), work/spec/cxx-spec/class/class.mfct.non-static.md
 // needs: P5
 // status: well-formed (as far as the example says)
 

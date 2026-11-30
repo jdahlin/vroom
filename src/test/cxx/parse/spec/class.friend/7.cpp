@@ -1,4 +1,4 @@
-// [class.friend] Example 7 (paragraph 6), docs/cxx-spec/class/class.friend.md
+// [class.friend] Example 7 (paragraph 6), work/spec/cxx-spec/class/class.friend.md
 // needs: P5
 // status: well-formed (as far as the example says)
 

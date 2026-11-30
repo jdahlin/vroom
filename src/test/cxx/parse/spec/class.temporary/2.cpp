@@ -1,4 +1,4 @@
-// [class.temporary] Example 2 (paragraph 6), docs/cxx-spec/basic/class.temporary.md
+// [class.temporary] Example 2 (paragraph 6), work/spec/cxx-spec/basic/class.temporary.md
 // needs: P7
 // status: well-formed (as far as the example says)
 

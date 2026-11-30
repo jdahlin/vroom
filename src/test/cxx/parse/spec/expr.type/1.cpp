@@ -1,4 +1,4 @@
-// [expr.type] Example 1 (paragraph 3), docs/cxx-spec/expr/expr.type.md
+// [expr.type] Example 1 (paragraph 3), work/spec/cxx-spec/expr/expr.type.md
 // needs: P3
 // status: well-formed (as far as the example says)
 

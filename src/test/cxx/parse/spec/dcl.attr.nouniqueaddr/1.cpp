@@ -1,4 +1,4 @@
-// [dcl.attr.nouniqueaddr] Example 1 (paragraph 2), docs/cxx-spec/dcl/dcl.attr.nouniqueaddr.md
+// [dcl.attr.nouniqueaddr] Example 1 (paragraph 2), work/spec/cxx-spec/dcl/dcl.attr.nouniqueaddr.md
 // needs: P7
 // status: annotated
 

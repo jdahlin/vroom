@@ -1,4 +1,4 @@
-// [stmt.ambig] Example 3 (paragraph 3), docs/cxx-spec/stmt/stmt.ambig.md
+// [stmt.ambig] Example 3 (paragraph 3), work/spec/cxx-spec/stmt/stmt.ambig.md
 // needs: P5
 // status: well-formed (as far as the example says)
 

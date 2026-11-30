@@ -1,4 +1,4 @@
-// [class.friend] Example 9 (paragraph 11), docs/cxx-spec/class/class.friend.md
+// [class.friend] Example 9 (paragraph 11), work/spec/cxx-spec/class/class.friend.md
 // needs: P5
 // status: annotated
 

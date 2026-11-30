@@ -1,4 +1,4 @@
-// [class.mi] Example 2, part 2 (paragraph 3), docs/cxx-spec/class/class.mi.md
+// [class.mi] Example 2, part 2 (paragraph 3), work/spec/cxx-spec/class/class.mi.md
 // needs: P5
 // status: well-formed (as far as the example says)
 

@@ -1,4 +1,4 @@
-// [expr.prim.lambda.capture] Example 3 (paragraph 6), docs/cxx-spec/expr/expr.prim.lambda.capture.md
+// [expr.prim.lambda.capture] Example 3 (paragraph 6), work/spec/cxx-spec/expr/expr.prim.lambda.capture.md
 // needs: P6
 // status: annotated
 

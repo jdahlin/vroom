@@ -1,4 +1,4 @@
-// [except.pre] Example 1 (paragraph 3), docs/cxx-spec/except/except.pre.md
+// [except.pre] Example 1 (paragraph 3), work/spec/cxx-spec/except/except.pre.md
 // needs: P6
 // status: annotated
 

@@ -1,4 +1,4 @@
-// [class.access] Example 2 (paragraph 7), docs/cxx-spec/class/class.access.md
+// [class.access] Example 2 (paragraph 7), work/spec/cxx-spec/class/class.access.md
 // needs: P7
 // status: well-formed (as far as the example says)
 

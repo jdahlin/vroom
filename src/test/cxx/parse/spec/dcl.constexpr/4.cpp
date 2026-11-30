@@ -1,4 +1,4 @@
-// [dcl.constexpr] Example 4 (paragraph 6), docs/cxx-spec/dcl/dcl.constexpr.md
+// [dcl.constexpr] Example 4 (paragraph 6), work/spec/cxx-spec/dcl/dcl.constexpr.md
 // needs: P5
 // status: annotated
 

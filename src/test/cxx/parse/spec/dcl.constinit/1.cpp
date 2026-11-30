@@ -1,4 +1,4 @@
-// [dcl.constinit] Example 1 (paragraph 3), docs/cxx-spec/dcl/dcl.constinit.md
+// [dcl.constinit] Example 1 (paragraph 3), work/spec/cxx-spec/dcl/dcl.constinit.md
 // needs: P5
 // status: annotated
 

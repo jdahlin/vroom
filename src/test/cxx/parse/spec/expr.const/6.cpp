@@ -1,4 +1,4 @@
-// [expr.const] Example 6 (paragraph 12), docs/cxx-spec/expr/expr.const.md
+// [expr.const] Example 6 (paragraph 12), work/spec/cxx-spec/expr/expr.const.md
 // needs: P4
 // status: well-formed (as far as the example says)
 

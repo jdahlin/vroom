@@ -1,4 +1,4 @@
-// [dcl.attr.unused] Example 1 (paragraph 5), docs/cxx-spec/dcl/dcl.attr.unused.md
+// [dcl.attr.unused] Example 1 (paragraph 5), work/spec/cxx-spec/dcl/dcl.attr.unused.md
 // needs: P4
 // status: annotated
 

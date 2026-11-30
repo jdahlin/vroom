@@ -1,4 +1,4 @@
-// [class.abstract] Example 1 (paragraph 2), docs/cxx-spec/class/class.abstract.md
+// [class.abstract] Example 1 (paragraph 2), work/spec/cxx-spec/class/class.abstract.md
 // needs: P5
 // status: well-formed (as far as the example says)
 

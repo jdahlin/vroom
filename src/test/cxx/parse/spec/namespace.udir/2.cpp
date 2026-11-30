@@ -1,4 +1,4 @@
-// [namespace.udir] Example 2 (paragraph 4), docs/cxx-spec/dcl/namespace.udir.md
+// [namespace.udir] Example 2 (paragraph 4), work/spec/cxx-spec/dcl/namespace.udir.md
 // needs: P5
 // status: annotated
 

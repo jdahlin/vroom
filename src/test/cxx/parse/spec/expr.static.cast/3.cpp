@@ -1,4 +1,4 @@
-// [expr.static.cast] Example 3 (paragraph 13), docs/cxx-spec/expr/expr.static.cast.md
+// [expr.static.cast] Example 3 (paragraph 13), work/spec/cxx-spec/expr/expr.static.cast.md
 // needs: P4
 // status: well-formed (as far as the example says)
 

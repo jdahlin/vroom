@@ -1,4 +1,4 @@
-// [over.literal] Example 1 (paragraph 8), docs/cxx-spec/over/over.literal.md
+// [over.literal] Example 1 (paragraph 8), work/spec/cxx-spec/over/over.literal.md
 // needs: P7
 // status: annotated
 

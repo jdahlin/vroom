@@ -1,4 +1,4 @@
-// [class.nested.type] Example 1 (paragraph 1), docs/cxx-spec/class/class.nested.type.md
+// [class.nested.type] Example 1 (paragraph 1), work/spec/cxx-spec/class/class.nested.type.md
 // needs: P5 (the names out of scope stay unparsed)
 // status: annotated
 

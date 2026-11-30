@@ -1,4 +1,4 @@
-// [expr.yield] Example 1 (paragraph 1), docs/cxx-spec/expr/expr.yield.md
+// [expr.yield] Example 1 (paragraph 1), work/spec/cxx-spec/expr/expr.yield.md
 // needs: P7
 // status: annotated
 

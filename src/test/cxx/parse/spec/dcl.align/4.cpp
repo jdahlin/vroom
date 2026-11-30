@@ -1,4 +1,4 @@
-// [dcl.align] Example 4 (paragraph 8), docs/cxx-spec/dcl/dcl.align.md
+// [dcl.align] Example 4 (paragraph 8), work/spec/cxx-spec/dcl/dcl.align.md
 // needs: P3
 // status: annotated
 

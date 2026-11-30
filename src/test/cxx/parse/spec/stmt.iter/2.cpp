@@ -1,4 +1,4 @@
-// [stmt.iter] Example 2 (paragraph 3), docs/cxx-spec/stmt/stmt.iter.md
+// [stmt.iter] Example 2 (paragraph 3), work/spec/cxx-spec/stmt/stmt.iter.md
 // needs: P4
 // status: annotated
 

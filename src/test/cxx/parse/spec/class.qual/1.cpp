@@ -1,4 +1,4 @@
-// [class.qual] Example 1 (paragraph 2), docs/cxx-spec/basic/class.qual.md
+// [class.qual] Example 1 (paragraph 2), work/spec/cxx-spec/basic/class.qual.md
 // needs: P5
 // status: annotated
 

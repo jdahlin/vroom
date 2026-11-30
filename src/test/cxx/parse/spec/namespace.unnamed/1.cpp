@@ -1,4 +1,4 @@
-// [namespace.unnamed] Example 1 (paragraph 1), docs/cxx-spec/dcl/namespace.unnamed.md
+// [namespace.unnamed] Example 1 (paragraph 1), work/spec/cxx-spec/dcl/namespace.unnamed.md
 // needs: P5
 // status: annotated
 

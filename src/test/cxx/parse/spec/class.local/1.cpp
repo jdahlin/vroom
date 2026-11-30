@@ -1,4 +1,4 @@
-// [class.local] Example 1 (paragraph 1), docs/cxx-spec/class/class.local.md
+// [class.local] Example 1 (paragraph 1), work/spec/cxx-spec/class/class.local.md
 // needs: P5 (the names out of scope stay unparsed)
 // status: annotated
 

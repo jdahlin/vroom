@@ -1,4 +1,4 @@
-// [expr.const] Example 3 (paragraph 5), docs/cxx-spec/expr/expr.const.md
+// [expr.const] Example 3 (paragraph 5), work/spec/cxx-spec/expr/expr.const.md
 // needs: P5
 // status: annotated
 

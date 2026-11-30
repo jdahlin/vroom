@@ -1,4 +1,4 @@
-// [stmt.dcl] Example 1 (paragraph 3), docs/cxx-spec/stmt/stmt.dcl.md
+// [stmt.dcl] Example 1 (paragraph 3), work/spec/cxx-spec/stmt/stmt.dcl.md
 // needs: P4 (X is not declared: its declaration stays unparsed)
 // status: annotated
 

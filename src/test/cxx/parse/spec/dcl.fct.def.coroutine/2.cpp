@@ -1,4 +1,4 @@
-// [dcl.fct.def.coroutine] Example 2 (paragraph 10), docs/cxx-spec/dcl/dcl.fct.def.coroutine.md
+// [dcl.fct.def.coroutine] Example 2 (paragraph 10), work/spec/cxx-spec/dcl/dcl.fct.def.coroutine.md
 // needs: P7 (std::coroutine_handle is not declared)
 // status: well-formed (as far as the example says)
 

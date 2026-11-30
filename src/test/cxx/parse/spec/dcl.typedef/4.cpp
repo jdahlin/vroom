@@ -1,4 +1,4 @@
-// [dcl.typedef] Example 4 (paragraph 4), docs/cxx-spec/dcl/dcl.typedef.md
+// [dcl.typedef] Example 4 (paragraph 4), work/spec/cxx-spec/dcl/dcl.typedef.md
 // needs: P5
 // status: annotated
 

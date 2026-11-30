@@ -1,4 +1,4 @@
-// [stmt.return] Example 2 (paragraph 2), docs/cxx-spec/stmt/stmt.return.md
+// [stmt.return] Example 2 (paragraph 2), work/spec/cxx-spec/stmt/stmt.return.md
 // needs: P5
 // status: annotated
 

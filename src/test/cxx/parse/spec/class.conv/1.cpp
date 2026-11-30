@@ -1,4 +1,4 @@
-// [class.conv] Example 1 (paragraph 4), docs/cxx-spec/class/class.conv.md
+// [class.conv] Example 1 (paragraph 4), work/spec/cxx-spec/class/class.conv.md
 // needs: P5
 // status: annotated
 

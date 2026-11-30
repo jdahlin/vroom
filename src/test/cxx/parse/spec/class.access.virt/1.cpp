@@ -1,4 +1,4 @@
-// [class.access.virt] Example 1 (paragraph 1), docs/cxx-spec/class/class.access.virt.md
+// [class.access.virt] Example 1 (paragraph 1), work/spec/cxx-spec/class/class.access.virt.md
 // needs: P5
 // status: annotated
 

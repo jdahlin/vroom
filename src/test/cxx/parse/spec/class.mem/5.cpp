@@ -1,4 +1,4 @@
-// [class.mem] Example 5 (paragraph 25), docs/cxx-spec/class/class.mem.md
+// [class.mem] Example 5 (paragraph 25), work/spec/cxx-spec/class/class.mem.md
 // needs: P5
 // status: well-formed (as far as the example says)
 

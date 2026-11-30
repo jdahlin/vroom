@@ -1,4 +1,4 @@
-// [dcl.ambig.res] Example 1 (paragraph 1), docs/cxx-spec/dcl/dcl.ambig.res.md
+// [dcl.ambig.res] Example 1 (paragraph 1), work/spec/cxx-spec/dcl/dcl.ambig.res.md
 // needs: P5
 // status: well-formed (as far as the example says)
 

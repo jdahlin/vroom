@@ -4,21 +4,21 @@ section 2): `[abi:LABEL]`, one label per section.
 
 The ABI's text has no licence that lets it be copied into the tree, so it
 is fetched (bench/fetch-testsuites.sh itanium-abi: abi.html and
-abi-eh.html at a pinned commit) and only an index is committed:
-docs/itanium-abi-index.tsv, a line per section
+abi-eh.html at a pinned commit), and so is the index made from it:
+WORK/spec/itanium-abi-index.tsv, a line per section
 
     LABEL <tab> FILE <tab> NUMBER <tab> TITLE
 
 which bench/cxx-spec-refs.py checks citations against, and
-docs/itanium-abi-grammar.tsv, the mangling grammar: a line per alternative
+WORK/spec/itanium-abi-grammar.tsv, the mangling grammar: a line per alternative
 
     LABEL <tab> NONTERMINAL <tab> ALTERNATIVE
 
 (the section that gives the production, `<encoding>`, `<function name>
 <bare-function-type>`; spaces collapsed, the `# ...` remark after an
 alternative left out), which cxx-spec-refs.py checks the productions a
-comment quotes against and counts coverage on.  The grammar's notation is
-committed, the prose is not: code cites a section by its label and says its
+comment quotes against and counts coverage on.  Neither is
+committed: code cites a section by its label and says its
 rules in its own words.  A section of
 abi.html is labelled by its HTML anchor (`vtable-components` is 2.5.2); one
 of abi-eh.html, which has no anchors, by `eh-` and its number, or its title
@@ -54,8 +54,9 @@ def work_dir():
 
 
 SOURCE = os.path.join(work_dir(), 'testsuites', 'itanium-abi')
-INDEX = os.path.join(R, 'docs', 'itanium-abi-index.tsv')
-GRAMMAR = os.path.join(R, 'docs', 'itanium-abi-grammar.tsv')
+SPEC = os.environ.get('VCC_SPEC') or os.path.join(work_dir(), 'spec')
+INDEX = os.path.join(SPEC, 'itanium-abi-index.tsv')
+GRAMMAR = os.path.join(SPEC, 'itanium-abi-grammar.tsv')
 TEXT = os.path.join(work_dir(), 'itanium-abi')
 HEADING = re.compile(r'<h([1-5])>(.*?)</h\1>', re.S | re.I)
 
@@ -150,19 +151,20 @@ def main():
     if sys.argv[1:] == ['--check']:
         for path, want in ((INDEX, text), (GRAMMAR, grammar)):
             if not os.path.exists(path) or open(path, encoding='utf-8').read() != want:
-                print(f'itanium-abi: {os.path.relpath(path, R)} is not what the fetched files give')
+                print(f'itanium-abi: {path} is not what the fetched files give')
                 return 1
         print(f'itanium-abi: {len(text.splitlines()) - 2} sections, '
               f'{len(grammar.splitlines()) - 2} alternatives, index and grammar current')
         return 0
+    os.makedirs(SPEC, exist_ok=True)
     open(INDEX, 'w', encoding='utf-8').write(text)
     open(GRAMMAR, 'w', encoding='utf-8').write(grammar)
     os.makedirs(TEXT, exist_ok=True)
     for label, name, number, title, body in found:
         with open(os.path.join(TEXT, label + '.txt'), 'w', encoding='utf-8') as f:
             f.write(f'{number} {title} [abi:{label}] ({name})\n\n{body}\n')
-    print(f'itanium-abi: {len(text.splitlines()) - 2} sections -> {os.path.relpath(INDEX, R)}, '
-          f'{len(grammar.splitlines()) - 2} alternatives -> {os.path.relpath(GRAMMAR, R)}, '
+    print(f'itanium-abi: {len(text.splitlines()) - 2} sections -> {INDEX}, '
+          f'{len(grammar.splitlines()) - 2} alternatives -> {GRAMMAR}, '
           f'text in {os.path.relpath(TEXT, R)}/')
     return 0
 

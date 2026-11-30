@@ -1,4 +1,4 @@
-// [class.copy.elision] Example 1 (paragraph 2), docs/cxx-spec/class/class.copy.elision.md
+// [class.copy.elision] Example 1 (paragraph 2), work/spec/cxx-spec/class/class.copy.elision.md
 // needs: P5
 // status: annotated
 

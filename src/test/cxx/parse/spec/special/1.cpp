@@ -1,4 +1,4 @@
-// [special] Example 1 (paragraph 2), docs/cxx-spec/class/special.md
+// [special] Example 1 (paragraph 2), work/spec/cxx-spec/class/special.md
 // needs: P5
 // status: well-formed (as far as the example says)
 

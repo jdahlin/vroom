@@ -1,4 +1,4 @@
-// [class.copy.assign] Example 1 (paragraph 1), docs/cxx-spec/class/class.copy.assign.md
+// [class.copy.assign] Example 1 (paragraph 1), work/spec/cxx-spec/class/class.copy.assign.md
 // needs: P5
 // status: annotated
 

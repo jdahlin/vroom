@@ -1,4 +1,4 @@
-// [expr.unary.op] Example 1 (paragraph 3), docs/cxx-spec/expr/expr.unary.op.md
+// [expr.unary.op] Example 1 (paragraph 3), work/spec/cxx-spec/expr/expr.unary.op.md
 // needs: P7
 // status: well-formed (as far as the example says)
 

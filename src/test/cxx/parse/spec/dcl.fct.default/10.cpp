@@ -1,4 +1,4 @@
-// [dcl.fct.default] Example 10 (paragraph 10), docs/cxx-spec/dcl/dcl.fct.default.md
+// [dcl.fct.default] Example 10 (paragraph 10), work/spec/cxx-spec/dcl/dcl.fct.default.md
 // needs: P5
 // status: annotated
 

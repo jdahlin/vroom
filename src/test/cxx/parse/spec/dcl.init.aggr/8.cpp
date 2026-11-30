@@ -1,4 +1,4 @@
-// [dcl.init.aggr] Example 8 (paragraph 12), docs/cxx-spec/dcl/dcl.init.aggr.md
+// [dcl.init.aggr] Example 8 (paragraph 12), work/spec/cxx-spec/dcl/dcl.init.aggr.md
 // needs: P5
 // status: annotated
 

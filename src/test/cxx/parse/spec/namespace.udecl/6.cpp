@@ -1,4 +1,4 @@
-// [namespace.udecl] Example 6 (paragraph 7), docs/cxx-spec/dcl/namespace.udecl.md
+// [namespace.udecl] Example 6 (paragraph 7), work/spec/cxx-spec/dcl/namespace.udecl.md
 // needs: P5
 // status: annotated
 

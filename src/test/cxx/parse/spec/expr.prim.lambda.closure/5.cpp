@@ -1,4 +1,4 @@
-// [expr.prim.lambda.closure] Example 5 (paragraph 9), docs/cxx-spec/expr/expr.prim.lambda.closure.md
+// [expr.prim.lambda.closure] Example 5 (paragraph 9), work/spec/cxx-spec/expr/expr.prim.lambda.closure.md
 // needs: P6
 // status: annotated
 

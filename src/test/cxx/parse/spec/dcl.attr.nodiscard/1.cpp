@@ -1,4 +1,4 @@
-// [dcl.attr.nodiscard] Example 1 (paragraph 5), docs/cxx-spec/dcl/dcl.attr.nodiscard.md
+// [dcl.attr.nodiscard] Example 1 (paragraph 5), work/spec/cxx-spec/dcl/dcl.attr.nodiscard.md
 // needs: P5
 // status: annotated
 

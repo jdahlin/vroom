@@ -1,4 +1,4 @@
-// [dcl.init.list] Example 1 (paragraph 1), docs/cxx-spec/dcl/dcl.init.list.md
+// [dcl.init.list] Example 1 (paragraph 1), work/spec/cxx-spec/dcl/dcl.init.list.md
 // needs: P7
 // status: well-formed (as far as the example says)
 void example() {

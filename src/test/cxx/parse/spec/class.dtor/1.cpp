@@ -1,4 +1,4 @@
-// [class.dtor] Example 1 (paragraph 17), docs/cxx-spec/class/class.dtor.md
+// [class.dtor] Example 1 (paragraph 17), work/spec/cxx-spec/class/class.dtor.md
 // needs: P5
 // status: well-formed (as far as the example says)
 

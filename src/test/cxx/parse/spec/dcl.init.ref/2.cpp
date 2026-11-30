@@ -1,4 +1,4 @@
-// [dcl.init.ref] Example 2 (paragraph 3), docs/cxx-spec/dcl/dcl.init.ref.md
+// [dcl.init.ref] Example 2 (paragraph 3), work/spec/cxx-spec/dcl/dcl.init.ref.md
 // needs: P3
 // status: annotated
 

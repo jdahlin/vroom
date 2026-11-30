@@ -1,4 +1,4 @@
-// [expr.prim.this] Example 2 (paragraph 4), docs/cxx-spec/expr/expr.prim.this.md
+// [expr.prim.this] Example 2 (paragraph 4), work/spec/cxx-spec/expr/expr.prim.this.md
 // needs: P5
 // status: annotated
 

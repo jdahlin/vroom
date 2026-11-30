@@ -1,4 +1,4 @@
-// [class.member.lookup] Example 3 (paragraph 9), docs/cxx-spec/class/class.member.lookup.md
+// [class.member.lookup] Example 3 (paragraph 9), work/spec/cxx-spec/class/class.member.lookup.md
 // needs: P5
 // status: annotated
 

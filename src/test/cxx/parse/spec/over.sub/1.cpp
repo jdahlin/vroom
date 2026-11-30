@@ -1,4 +1,4 @@
-// [over.sub] Example 1 (paragraph 2), docs/cxx-spec/over/over.sub.md
+// [over.sub] Example 1 (paragraph 2), work/spec/cxx-spec/over/over.sub.md
 // needs: P5
 // status: annotated
 

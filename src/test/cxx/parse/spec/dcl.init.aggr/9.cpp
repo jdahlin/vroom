@@ -1,4 +1,4 @@
-// [dcl.init.aggr] Example 9 (paragraph 13), docs/cxx-spec/dcl/dcl.init.aggr.md
+// [dcl.init.aggr] Example 9 (paragraph 13), work/spec/cxx-spec/dcl/dcl.init.aggr.md
 // needs: P5
 // status: well-formed (as far as the example says)
 

@@ -1,4 +1,4 @@
-// [expr.await] Example 1 (paragraph 6), docs/cxx-spec/expr/expr.await.md
+// [expr.await] Example 1 (paragraph 6), work/spec/cxx-spec/expr/expr.await.md
 // needs: P7
 // status: annotated
 

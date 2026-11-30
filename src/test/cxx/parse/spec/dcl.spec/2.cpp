@@ -1,4 +1,4 @@
-// [dcl.spec] Example 2 (paragraph 4), docs/cxx-spec/dcl/dcl.spec.md
+// [dcl.spec] Example 2 (paragraph 4), work/spec/cxx-spec/dcl/dcl.spec.md
 // needs: P5
 // status: well-formed (as far as the example says)
 

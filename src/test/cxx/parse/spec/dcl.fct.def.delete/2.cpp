@@ -1,4 +1,4 @@
-// [dcl.fct.def.delete] Example 2 (paragraph 3), docs/cxx-spec/dcl/dcl.fct.def.delete.md
+// [dcl.fct.def.delete] Example 2 (paragraph 3), work/spec/cxx-spec/dcl/dcl.fct.def.delete.md
 // needs: P7 (std::size_t is not declared)
 // status: annotated
 

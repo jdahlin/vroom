@@ -1,4 +1,4 @@
-// [dcl.ambig.res] Example 2 (paragraph 2), docs/cxx-spec/dcl/dcl.ambig.res.md
+// [dcl.ambig.res] Example 2 (paragraph 2), work/spec/cxx-spec/dcl/dcl.ambig.res.md
 // needs: P7
 // status: annotated
 

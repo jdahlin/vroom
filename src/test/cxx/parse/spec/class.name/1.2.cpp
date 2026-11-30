@@ -1,4 +1,4 @@
-// [class.name] Example 1, part 2 (paragraph 1), docs/cxx-spec/class/class.name.md
+// [class.name] Example 1, part 2 (paragraph 1), work/spec/cxx-spec/class/class.name.md
 // needs: P5
 // status: annotated
 void example() {

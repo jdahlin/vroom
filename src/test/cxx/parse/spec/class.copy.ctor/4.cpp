@@ -1,4 +1,4 @@
-// [class.copy.ctor] Example 4 (paragraph 4), docs/cxx-spec/class/class.copy.ctor.md
+// [class.copy.ctor] Example 4 (paragraph 4), work/spec/cxx-spec/class/class.copy.ctor.md
 // needs: P5
 // status: annotated
 

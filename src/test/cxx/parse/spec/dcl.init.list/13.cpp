@@ -1,4 +1,4 @@
-// [dcl.init.list] Example 13 (paragraph 6), docs/cxx-spec/dcl/dcl.init.list.md
+// [dcl.init.list] Example 13 (paragraph 6), work/spec/cxx-spec/dcl/dcl.init.list.md
 // needs: P7
 // status: annotated
 

@@ -1,4 +1,4 @@
-// [class.base.init] Example 3 (paragraph 6), docs/cxx-spec/class/class.base.init.md
+// [class.base.init] Example 3 (paragraph 6), work/spec/cxx-spec/class/class.base.init.md
 // needs: P5
 // status: annotated
 

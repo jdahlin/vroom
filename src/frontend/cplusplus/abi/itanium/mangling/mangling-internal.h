@@ -6,7 +6,7 @@
  * function per nonterminal of the mangling grammar, each quoting the
  * alternatives it produces after the citation of the section that has
  * them (bench/cxx-spec-refs.py checks the quotes against
- * docs/itanium-abi-grammar.tsv and counts the coverage).  The ABI's prose
+ * work/spec/itanium-abi-grammar.tsv and counts the coverage).  The ABI's prose
  * is cited by label and said in our own words.  An entity whose name needs
  * an alternative not written yet has no symbol (the caller reports it
  * unsupported); nothing is guessed.

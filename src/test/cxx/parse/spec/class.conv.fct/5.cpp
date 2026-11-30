@@ -1,4 +1,4 @@
-// [class.conv.fct] Example 5 (paragraph 6), docs/cxx-spec/class/class.conv.fct.md
+// [class.conv.fct] Example 5 (paragraph 6), work/spec/cxx-spec/class/class.conv.fct.md
 // needs: P7
 // status: annotated
 

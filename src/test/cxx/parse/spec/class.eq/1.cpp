@@ -1,4 +1,4 @@
-// [class.eq] Example 1 (paragraph 4), docs/cxx-spec/class/class.eq.md
+// [class.eq] Example 1 (paragraph 4), work/spec/cxx-spec/class/class.eq.md
 // needs: P5
 // status: well-formed (as far as the example says)
 

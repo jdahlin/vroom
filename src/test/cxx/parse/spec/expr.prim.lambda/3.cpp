@@ -1,4 +1,4 @@
-// [expr.prim.lambda] Example 3 (paragraph 5), docs/cxx-spec/expr/expr.prim.lambda.md
+// [expr.prim.lambda] Example 3 (paragraph 5), work/spec/cxx-spec/expr/expr.prim.lambda.md
 // needs: P7 (the generic lambdas have template-parameter-lists)
 // status: well-formed (as far as the example says)
 

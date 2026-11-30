@@ -1,4 +1,4 @@
-// [class.virtual] Example 7 (paragraph 13), docs/cxx-spec/class/class.virtual.md
+// [class.virtual] Example 7 (paragraph 13), work/spec/cxx-spec/class/class.virtual.md
 // needs: P5
 // status: annotated
 

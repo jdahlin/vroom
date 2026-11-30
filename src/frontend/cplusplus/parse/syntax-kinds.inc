@@ -1,7 +1,7 @@
 /*
  * The kinds of syntax tree node: the grammar's nonterminals, by the name
  * the standard gives them and the subclause whose grammar defines them
- * (docs/cxx-spec/grammar-index.md).  A production that only passes its
+ * (work/spec/cxx-spec/grammar-index.md).  A production that only passes its
  * operand on makes no node (doc/PLAN-cxx-parse.md).
  *
  * SYNTAX_NODE(name, nonterminal, subclause)

@@ -1,4 +1,4 @@
-// [dcl.type.elab] Example 1 (paragraph 3), docs/cxx-spec/dcl/dcl.type.elab.md
+// [dcl.type.elab] Example 1 (paragraph 3), work/spec/cxx-spec/dcl/dcl.type.elab.md
 // needs: P5
 // status: annotated
 

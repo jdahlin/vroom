@@ -1,4 +1,4 @@
-// [stmt.for] Example 1 (paragraph 3), docs/cxx-spec/stmt/stmt.for.md
+// [stmt.for] Example 1 (paragraph 3), work/spec/cxx-spec/stmt/stmt.for.md
 // needs: P4
 // status: well-formed (as far as the example says)
 void example() {

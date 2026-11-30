@@ -1,4 +1,4 @@
-// [dcl.fct.default] Example 3 (paragraph 5), docs/cxx-spec/dcl/dcl.fct.default.md
+// [dcl.fct.default] Example 3 (paragraph 5), work/spec/cxx-spec/dcl/dcl.fct.default.md
 // needs: P4
 // status: well-formed (as far as the example says)
 

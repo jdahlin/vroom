@@ -1,7 +1,7 @@
 // RUN: %clang_cc1 -std=c++20 -fsyntax-only -verify %s
 // RUN: %clang_cc1 -std=c++11 -fsyntax-only -verify %s
 //
-// [lex.fcon] (docs/cxx-spec/lex/lex.fcon.md): types by suffix (Table 10) and
+// [lex.fcon] (work/spec/cxx-spec/lex/lex.fcon.md): types by suffix (Table 10) and
 // values; bench/cxx-lex.py checks each value's bits against clang.
 
 // [lex.fcon]/2 Example 1: "The floating-point-literals 49.625 and 0xC.68p+2

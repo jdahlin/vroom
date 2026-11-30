@@ -1,4 +1,4 @@
-// [dcl.enum] Example 5 (paragraph 11), docs/cxx-spec/dcl/dcl.enum.md
+// [dcl.enum] Example 5 (paragraph 11), work/spec/cxx-spec/dcl/dcl.enum.md
 // needs: P5
 // status: annotated
 

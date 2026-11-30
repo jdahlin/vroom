@@ -1,4 +1,4 @@
-// [dcl.fct] Example 6 (paragraph 16), docs/cxx-spec/dcl/dcl.fct.md
+// [dcl.fct] Example 6 (paragraph 16), work/spec/cxx-spec/dcl/dcl.fct.md
 // needs: P5
 // status: well-formed (as far as the example says)
 

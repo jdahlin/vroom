@@ -1,4 +1,4 @@
-// [expr.ass] Example 1 (paragraph 8), docs/cxx-spec/expr/expr.ass.md
+// [expr.ass] Example 1 (paragraph 8), work/spec/cxx-spec/expr/expr.ass.md
 // needs: P7
 // status: annotated
 void example() {

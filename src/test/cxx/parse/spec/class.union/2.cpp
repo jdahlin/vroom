@@ -1,4 +1,4 @@
-// [class.union] Example 2 (paragraph 6), docs/cxx-spec/class/class.union.md
+// [class.union] Example 2 (paragraph 6), work/spec/cxx-spec/class/class.union.md
 // needs: P5
 // status: well-formed (as far as the example says)
 

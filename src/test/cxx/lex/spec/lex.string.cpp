@@ -1,7 +1,7 @@
 // RUN: %clang_cc1 -std=c++20 -fsyntax-only -verify %s
 // RUN: %clang_cc1 -std=c++11 -fsyntax-only -verify %s
 //
-// The examples of [lex.string] (docs/cxx-spec/lex/lex.string.md), and phase
+// The examples of [lex.string] (work/spec/cxx-spec/lex/lex.string.md), and phase
 // 6's concatenations.  bench/cxx-lex.py checks each literal's type and every
 // code unit against clang.
 

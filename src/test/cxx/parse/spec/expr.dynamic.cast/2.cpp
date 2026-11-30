@@ -1,4 +1,4 @@
-// [expr.dynamic.cast] Example 2 (paragraph 9), docs/cxx-spec/expr/expr.dynamic.cast.md
+// [expr.dynamic.cast] Example 2 (paragraph 9), work/spec/cxx-spec/expr/expr.dynamic.cast.md
 // needs: P5
 // status: annotated
 

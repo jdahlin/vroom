@@ -1,4 +1,4 @@
-// [expr.prim.lambda.capture] Example 11 (paragraph 14), docs/cxx-spec/expr/expr.prim.lambda.capture.md
+// [expr.prim.lambda.capture] Example 11 (paragraph 14), work/spec/cxx-spec/expr/expr.prim.lambda.capture.md
 // needs: P6 (std::cout is not declared: those statements stay unparsed)
 // status: well-formed (as far as the example says)
 void example() {

@@ -1,4 +1,4 @@
-// [dcl.attr.noreturn] Example 1 (paragraph 4), docs/cxx-spec/dcl/dcl.attr.noreturn.md
+// [dcl.attr.noreturn] Example 1 (paragraph 4), work/spec/cxx-spec/dcl/dcl.attr.noreturn.md
 // needs: P4
 // status: annotated
 

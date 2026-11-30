@@ -1,4 +1,4 @@
-// [expr.prim.lambda.closure] Example 3 (paragraph 5), docs/cxx-spec/expr/expr.prim.lambda.closure.md
+// [expr.prim.lambda.closure] Example 3 (paragraph 5), work/spec/cxx-spec/expr/expr.prim.lambda.closure.md
 // needs: P6 (assert is not declared: that line stays unparsed)
 // status: annotated
 

@@ -1,4 +1,4 @@
-// [expr.prim.lambda] Example 2 (paragraph 4), docs/cxx-spec/expr/expr.prim.lambda.md
+// [expr.prim.lambda] Example 2 (paragraph 4), work/spec/cxx-spec/expr/expr.prim.lambda.md
 // needs: P6
 // status: annotated
 

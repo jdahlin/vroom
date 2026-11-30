@@ -1,4 +1,4 @@
-// [dcl.decl] Example 1 (paragraph 4), docs/cxx-spec/dcl/dcl.decl.md
+// [dcl.decl] Example 1 (paragraph 4), work/spec/cxx-spec/dcl/dcl.decl.md
 // needs: P7
 // status: annotated
 

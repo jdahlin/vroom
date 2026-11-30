@@ -1,4 +1,4 @@
-// [dcl.mptr] Example 1, part 2 (paragraph 2), docs/cxx-spec/dcl/dcl.mptr.md
+// [dcl.mptr] Example 1, part 2 (paragraph 2), work/spec/cxx-spec/dcl/dcl.mptr.md
 // needs: P4 (X, declared in part 1, stays unparsed here)
 // status: well-formed (as far as the example says)
 void example() {

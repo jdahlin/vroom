@@ -1,4 +1,4 @@
-// [expr.prim.lambda.closure] Example 6 (paragraph 10), docs/cxx-spec/expr/expr.prim.lambda.closure.md
+// [expr.prim.lambda.closure] Example 6 (paragraph 10), work/spec/cxx-spec/expr/expr.prim.lambda.closure.md
 // needs: P6
 // status: well-formed (as far as the example says)
 

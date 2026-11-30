@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate the C++ front end's data tables (src/frontend/cplusplus/).
 
-The front end is written against the C++ standard (docs/cxx-spec); where it
+The front end is written against the C++ standard (work/spec/cxx-spec); where it
 needs clang's own choices (the text of a diagnostic, which spellings clang
 treats as keywords in which mode) the data is taken from clang once, here, as
 AGENTS.md asks, and checked in:

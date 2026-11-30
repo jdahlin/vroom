@@ -1,4 +1,4 @@
-// [over.ass] Example 1 (paragraph 3), docs/cxx-spec/over/over.ass.md
+// [over.ass] Example 1 (paragraph 3), work/spec/cxx-spec/over/over.ass.md
 // needs: P5
 // status: well-formed (as far as the example says)
 

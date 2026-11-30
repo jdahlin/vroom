@@ -1,4 +1,4 @@
-// [expr.call] Example 3 (paragraph 8), docs/cxx-spec/expr/expr.call.md
+// [expr.call] Example 3 (paragraph 8), work/spec/cxx-spec/expr/expr.call.md
 // needs: P4
 // status: well-formed (as far as the example says)
 

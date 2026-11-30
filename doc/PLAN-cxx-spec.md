@@ -29,7 +29,7 @@ the old names.
   `-` as `_` (`preprocessing_token_kind::user_defined_string_literal`).
   clang's names appear only as data (diagnostic ids, `clang_token_name`).
 - **Comments cite and quote** (Ladybird style): `[label]/N` is paragraph N of
-  `docs/cxx-spec/.../label.md`, `[label]/N.M` item M of its list.  A function
+  `work/spec/cxx-spec/.../label.md`, `[label]/N.M` item M of its list.  A function
   starts with the grammar it implements, copied from the spec (`_opt` for the
   subscript), and quotes the sentence a check enforces next to the check.
   Where clang departs from n4861 (a later paper applied as a DR, an

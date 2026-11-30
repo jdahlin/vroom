@@ -1,4 +1,4 @@
-// [dcl.type.decltype] Example 1 (paragraph 1), docs/cxx-spec/dcl/dcl.type.decltype.md
+// [dcl.type.decltype] Example 1 (paragraph 1), work/spec/cxx-spec/dcl/dcl.type.decltype.md
 // needs: P5
 // status: well-formed (as far as the example says)
 

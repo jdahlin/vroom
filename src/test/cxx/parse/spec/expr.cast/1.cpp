@@ -1,4 +1,4 @@
-// [expr.cast] Example 1 (paragraph 4), docs/cxx-spec/expr/expr.cast.md
+// [expr.cast] Example 1 (paragraph 4), work/spec/cxx-spec/expr/expr.cast.md
 // needs: P5
 // status: annotated
 

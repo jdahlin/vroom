@@ -1,4 +1,4 @@
-// [stmt.ambig] Example 1 (paragraph 2), docs/cxx-spec/stmt/stmt.ambig.md
+// [stmt.ambig] Example 1 (paragraph 2), work/spec/cxx-spec/stmt/stmt.ambig.md
 // needs: P4 (T is not declared: the ambiguous statements stay unparsed)
 // status: well-formed (as far as the example says)
 void example() {

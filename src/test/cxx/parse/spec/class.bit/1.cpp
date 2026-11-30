@@ -1,4 +1,4 @@
-// [class.bit] Example 1 (paragraph 4), docs/cxx-spec/class/class.bit.md
+// [class.bit] Example 1 (paragraph 4), work/spec/cxx-spec/class/class.bit.md
 // needs: P5
 // status: well-formed (as far as the example says)
 

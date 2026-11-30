@@ -1,4 +1,4 @@
-// [dcl.fct.def.coroutine] Example 1 (paragraph 2), docs/cxx-spec/dcl/dcl.fct.def.coroutine.md
+// [dcl.fct.def.coroutine] Example 1 (paragraph 2), work/spec/cxx-spec/dcl/dcl.fct.def.coroutine.md
 // needs: P7
 // status: annotated
 

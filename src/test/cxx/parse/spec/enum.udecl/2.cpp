@@ -1,4 +1,4 @@
-// [enum.udecl] Example 2 (paragraph 4), docs/cxx-spec/dcl/enum.udecl.md
+// [enum.udecl] Example 2 (paragraph 4), work/spec/cxx-spec/dcl/enum.udecl.md
 // needs: P4
 // status: annotated
 

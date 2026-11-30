@@ -1,4 +1,4 @@
-// [dcl.attr.grammar] Example 2 (paragraph 7), docs/cxx-spec/dcl/dcl.attr.grammar.md
+// [dcl.attr.grammar] Example 2 (paragraph 7), work/spec/cxx-spec/dcl/dcl.attr.grammar.md
 // needs: P4
 // status: annotated
 

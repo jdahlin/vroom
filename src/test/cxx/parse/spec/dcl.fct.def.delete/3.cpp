@@ -1,4 +1,4 @@
-// [dcl.fct.def.delete] Example 3 (paragraph 3), docs/cxx-spec/dcl/dcl.fct.def.delete.md
+// [dcl.fct.def.delete] Example 3 (paragraph 3), work/spec/cxx-spec/dcl/dcl.fct.def.delete.md
 // needs: P5
 // status: annotated
 

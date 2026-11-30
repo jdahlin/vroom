@@ -1,4 +1,4 @@
-// [dcl.struct.bind] Example 1 (paragraph 3), docs/cxx-spec/dcl/dcl.struct.bind.md
+// [dcl.struct.bind] Example 1 (paragraph 3), work/spec/cxx-spec/dcl/dcl.struct.bind.md
 // needs: P5
 // status: well-formed (as far as the example says)
 

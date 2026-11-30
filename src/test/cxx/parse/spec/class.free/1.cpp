@@ -1,4 +1,4 @@
-// [class.free] Example 1 (paragraph 2), docs/cxx-spec/class/class.free.md
+// [class.free] Example 1 (paragraph 2), work/spec/cxx-spec/class/class.free.md
 // needs: P7 (std::size_t is not declared)
 // status: annotated
 

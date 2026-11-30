@@ -1,4 +1,4 @@
-// [dcl.attr.depend] Example 1 (paragraph 4), docs/cxx-spec/dcl/dcl.attr.depend.md
+// [dcl.attr.depend] Example 1 (paragraph 4), work/spec/cxx-spec/dcl/dcl.attr.depend.md
 // needs: P7
 // status: annotated
 

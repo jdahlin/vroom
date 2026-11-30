@@ -1,4 +1,4 @@
-// [expr.prim.id.unqual] Example 1 (paragraph 2), docs/cxx-spec/expr/expr.prim.id.unqual.md
+// [expr.prim.id.unqual] Example 1 (paragraph 2), work/spec/cxx-spec/expr/expr.prim.id.unqual.md
 // needs: P6
 // status: well-formed (as far as the example says)
 

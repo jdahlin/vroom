@@ -1,4 +1,4 @@
-// [class.member.lookup] Example 6 (paragraph 12), docs/cxx-spec/class/class.member.lookup.md
+// [class.member.lookup] Example 6 (paragraph 12), work/spec/cxx-spec/class/class.member.lookup.md
 // needs: P5
 // status: well-formed (as far as the example says)
 

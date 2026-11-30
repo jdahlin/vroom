@@ -1,4 +1,4 @@
-// [expr.prim.lambda.capture] Example 8 (paragraph 11), docs/cxx-spec/expr/expr.prim.lambda.capture.md
+// [expr.prim.lambda.capture] Example 8 (paragraph 11), work/spec/cxx-spec/expr/expr.prim.lambda.capture.md
 // needs: P6
 // status: well-formed (as far as the example says)
 

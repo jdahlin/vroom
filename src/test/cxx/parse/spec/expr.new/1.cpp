@@ -1,4 +1,4 @@
-// [expr.new] Example 1 (paragraph 2), docs/cxx-spec/expr/expr.new.md
+// [expr.new] Example 1 (paragraph 2), work/spec/cxx-spec/expr/expr.new.md
 // needs: P7
 // status: well-formed (as far as the example says)
 

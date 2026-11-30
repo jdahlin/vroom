@@ -1,4 +1,4 @@
-// [dcl.ref] Example 2, part 3 (paragraph 3), docs/cxx-spec/dcl/dcl.ref.md
+// [dcl.ref] Example 2, part 3 (paragraph 3), work/spec/cxx-spec/dcl/dcl.ref.md
 // needs: P5
 // status: well-formed (as far as the example says)
 

@@ -1,4 +1,4 @@
-// [class.expl.init] Example 1 (paragraph 1), docs/cxx-spec/class/class.expl.init.md
+// [class.expl.init] Example 1 (paragraph 1), work/spec/cxx-spec/class/class.expl.init.md
 // needs: P5
 // status: well-formed (as far as the example says)
 

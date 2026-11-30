@@ -1,4 +1,4 @@
-// [class.inhctor.init] Example 2 (paragraph 2), docs/cxx-spec/class/class.inhctor.init.md
+// [class.inhctor.init] Example 2 (paragraph 2), work/spec/cxx-spec/class/class.inhctor.init.md
 // needs: P5
 // status: annotated
 

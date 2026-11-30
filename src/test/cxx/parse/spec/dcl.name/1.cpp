@@ -1,4 +1,4 @@
-// [dcl.name] Example 1 (paragraph 1), docs/cxx-spec/dcl/dcl.name.md
+// [dcl.name] Example 1 (paragraph 1), work/spec/cxx-spec/dcl/dcl.name.md
 // needs: P5
 // status: not a translation unit (type-ids, one per line): a syntax error is expected at its end
 

@@ -1,4 +1,4 @@
-// [basic.def] Example 1, part 2 (paragraph 2), docs/cxx-spec/basic/basic.def.md
+// [basic.def] Example 1, part 2 (paragraph 2), work/spec/cxx-spec/basic/basic.def.md
 // needs: P5 (names declared in another part or outside the example stay unparsed)
 // status: well-formed (as far as the example says)
 
