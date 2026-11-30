@@ -51,6 +51,25 @@ bool parser::names_template(name_kind kind, bool qualified,
                language_feature::function_names_before_less);
 }
 
+name_kind
+parser::lookup_qualified_or_specialization(scope_index scope, uint32_t name,
+                                           optional<scope_index &> found,
+                                           optional<bool &> dependent) const
+{
+    name_kind kind = names.lookup_qualified(scope, name, found, dependent);
+    if (kind != name_kind::not_declared)
+        return kind;
+    for (size_t s = specialization_regions.size(); s-- > 0;) {
+        const auto &r = specialization_regions[s];
+        if (r.primary != scope)
+            continue;
+        kind = names.lookup_qualified(r.region, name, found, dependent);
+        if (kind != name_kind::not_declared)
+            return kind;
+    }
+    return name_kind::not_declared;
+}
+
 name_kind parser::declared_kind(name_kind plain)
 {
     if (template_scope != names.declaring_scope())
