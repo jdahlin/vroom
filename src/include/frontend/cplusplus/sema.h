@@ -2644,6 +2644,7 @@ class semantic_analysis
     entity_index class_or_reference_to(qualified_type t) const;
     bool declares_assignment_of_itself(entity_index head) const;
     bool copy_or_move_constructor(entity_index c, entity_index k) const;
+    uint32_t trailing_default_arguments(entity_index k) const;
     bool constructor_takes_class(entity_index c, entity_index from) const;
     /* [class.copy.elision]/3: c has constructor templates and a deleted
        copy constructor */
