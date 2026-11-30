@@ -85,14 +85,14 @@ cc_literal_range_warn(cc *c, const ptok *t, const char *s, size_t k,
     else
         lim = big ? "1.7976931348623157E+308" : "4.9406564584124654E-324";
     d = cc_report_warning_begin(
-        c, "literal-range", true, NULL, t->loc,
+        c, "literal-range", true, nullptr, t->loc,
         "magnitude of floating-point constant too %s for type '%s'; %s is %s",
         big ? "large" : "small", tyname(c, ty), big ? "maximum" : "minimum",
         lim);
     if (!d)
         return;
     diag_record_label_add(c->p, d, t->loc, pp_token_end_find(c->p, t->loc),
-                          NULL);
+                          nullptr);
     if (kd == AST_TYPE_LONG_DOUBLE &&
         !q) { /* a constant binary128 holds: written for Arm Linux */
         u128 v = vsoftfloat_parse(s, k);
@@ -172,8 +172,8 @@ static uint32_t cc_literal_number_parse_text(cc *c, const ptok *t,
         memcpy(buf, s, k);
         buf[k] = 0;
         d = AST_TYPE_KIND(c, ty) == AST_TYPE_FLOAT
-                ? (double)strtof(buf, NULL)
-                : strtod(buf, NULL); /* one rounding */
+                ? (double)strtof(buf, nullptr)
+                : strtod(buf, nullptr); /* one rounding */
         if (unlikely(isinf(d) || d == 0))
             cc_literal_range_warn(c, t, s, k, ty, isinf(d));
         return cc_node_float_new(c, d, ty, t->loc);
@@ -455,8 +455,8 @@ static uint32_t cc_literal_character_parse(cc *c, const char **ps,
             if (!(t->flags &
                   (LEX_TOKEN_FLAG_SPLICED | PP_TOKEN_FLAG_FROM_MACRO)))
                 loc += (uint32_t)(*ps - t->s);
-            cc_report_warning(c, "unknown-escape-sequence", true, NULL, loc,
-                              NULL, 0, NULL, 0,
+            cc_report_warning(c, "unknown-escape-sequence", true, nullptr, loc,
+                              nullptr, 0, nullptr, 0,
                               "unknown escape sequence '\\%c'", *s);
             v = *s++;
         }
@@ -571,7 +571,7 @@ CC_PRIVATE uint32_t cc_literal_string_build(cc *c,
     char *buf = c->hp; /* decoding does not fetch tokens or allocate AST data */
     for (auto &token : tokens) {
         const ptok *t = &token;
-        char *tmp = NULL;
+        char *tmp = nullptr;
         size_t sl = t->len;
         const char *s = t->s, *e;
 
@@ -764,11 +764,11 @@ CC_PRIVATE i128 cc_literal_character_value(cc *c, const ptok *t,
         if (kind == LEX_TOKEN_CHARACTER) {
             /* clang: 4 characters are -Wfour-char-constants (off); more is too long as well */
             if (nch != 4)
-                cc_report_warning(c, "multichar", true, NULL, t->loc, NULL, 0,
-                                  NULL, 0,
+                cc_report_warning(c, "multichar", true, nullptr, t->loc,
+                                  nullptr, 0, nullptr, 0,
                                   "multi-character character constant");
             if (nch > 4)
-                report(c, "warning", t->loc, NULL, 0, NULL, 0,
+                report(c, "warning", t->loc, nullptr, 0, nullptr, 0,
                        "character constant too long for its type");
         } else if (kind == LEX_TOKEN_WIDE_CHARACTER) {
             cc_report_error(

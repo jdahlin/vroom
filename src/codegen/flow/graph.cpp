@@ -35,8 +35,8 @@ VPRIV bool em_flow_build(em_flow_graph *g, uint32_t blocks,
     }
     g->succ_off = g->storage;
     g->succ = g->succ_off + blocks + 1;
-    g->pred_off = predecessors ? g->succ + count : NULL;
-    g->pred = predecessors ? g->pred_off + blocks + 1 : NULL;
+    g->pred_off = predecessors ? g->succ + count : nullptr;
+    g->pred = predecessors ? g->pred_off + blocks + 1 : nullptr;
     uint32_t *cursor = predecessors ? g->pred + count : g->succ + count;
     memset(g->succ_off, 0, ((size_t)blocks + 1) * sizeof(uint32_t));
     if (predecessors)

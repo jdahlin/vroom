@@ -133,7 +133,7 @@ VPRIV int x64_i_avx(as_context *a, char *mn, XOp *o, int nops)
             {"vpsrlw", 1, 1, 0x71, 2, 0, 1, 2},
             {"vpsllw", 1, 1, 0x71, 2, 0, 1, 6},
         };
-        XOp *dst = nops ? &o[nops - 1] : NULL;
+        XOp *dst = nops ? &o[nops - 1] : nullptr;
 
         for (size_t i = 0; dst && i < sizeof vx / sizeof *vx; i++) {
             int need = (vx[i].form == 0 ? 3 : 2) + vx[i].imm;
@@ -144,7 +144,7 @@ VPRIV int x64_i_avx(as_context *a, char *mn, XOp *o, int nops)
                 continue;
             {
                 XOp *rm = &o[vx[i].imm],
-                    *src1 = vx[i].form == 0 ? &o[vx[i].imm + 1] : NULL;
+                    *src1 = vx[i].form == 0 ? &o[vx[i].imm + 1] : nullptr;
                 uint8_t ops[3] = {0x0f, (uint8_t)(vx[i].map == 2 ? 0x38 : 0x3a),
                                   vx[i].op};
                 uint8_t ops1[2] = {0x0f, vx[i].op};
@@ -519,7 +519,7 @@ static bool x64_evex_operands(as_context *a, const struct X64Evex *in, XOp *o,
         f->isz = 1;
         f->imm = value;
     }
-    XOp *rm = &o[immediate], *dst = &o[n - 1], *source = NULL, *wide = dst;
+    XOp *rm = &o[immediate], *dst = &o[n - 1], *source = nullptr, *wide = dst;
 
     if (count - immediate == 3)
         source = &o[immediate + 1];

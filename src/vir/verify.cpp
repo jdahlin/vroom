@@ -159,7 +159,7 @@ static const char *vir_verify_signature_check(const vir_function *f,
         if (g == 0 && k == VIR_GROUP_MEM)
             return "a result is not a memory group";
     }
-    return NULL;
+    return nullptr;
 }
 
 /* the value types a group's words must have, in order: appends to ty[]; returns the count */
@@ -705,7 +705,7 @@ static void vir_verify_asm_check(vir_verify_state *v, uint32_t b, uint32_t i,
                  val = f->extra[in->b + 3 + no + 2 * k];
         const char *c = d < a->output_count ? a->outputs[d]
                         : d < nops          ? a->inputs[d - a->output_count]
-                                            : NULL;
+                                            : nullptr;
 
         if (!c) {
             vir_verify_fail(v, "A4", b, i,
@@ -1209,7 +1209,7 @@ static void vir_verify_slots_check(vir_verify_state *v)
 {
     vir_function *f = v->function;
     uint8_t *mark = (uint8_t *)vir_context_get()->auxiliary;
-    vir_verify_exposure_graph graph = {0};
+    vir_verify_exposure_graph graph = {nullptr};
     bool have_slotaddr = false;
 
     if ((f->flags & VIR_FUNCTION_FLAG_EXPOSURE) && f->slot_count)
@@ -1327,7 +1327,7 @@ uint32_t vir_verify(vir_function *f, const vir_unit *u, vbuffer *out,
     for (uint32_t i = 1; i < f->constant_count; i++) {
         const vir_insn *c = &f->insns[i];
         uint32_t slot = 0;
-        const char *why = NULL;
+        const char *why = nullptr;
 
         if (!vir_opcode_is_constant(c->op)) {
             vir_verify_fail(&v, "S2", VIR_BLOCK_NONE, VIR_BLOCK_NONE,

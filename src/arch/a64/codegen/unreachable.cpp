@@ -106,5 +106,5 @@ VPRIV void a64_unreachable_remove(codegen_context *e)
     e->record_count = record_unreachable_remove(
         e->records, e->record_count, sizeof(a64_record),
         offsetof(a64_record, opcode), flow, sizeof(flow),
-        e->debug_row_count ? a64_unreachable_remap : NULL, &d);
+        e->debug_row_count ? a64_unreachable_remap : nullptr, &d);
 }

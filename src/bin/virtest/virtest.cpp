@@ -37,7 +37,7 @@ static char *virtest_file_read(const char *path, size_t *n)
     long sz;
 
     if (!fp)
-        return NULL;
+        return nullptr;
     fseek(fp, 0, SEEK_END);
     sz = ftell(fp);
     fseek(fp, 0, SEEK_SET);
@@ -45,7 +45,7 @@ static char *virtest_file_read(const char *path, size_t *n)
     if (!b || (sz > 0 && fread(b, 1, (size_t)sz, fp) != (size_t)sz)) {
         fclose(fp);
         free(b);
-        return NULL;
+        return nullptr;
     }
     fclose(fp);
     b[sz] = 0;
@@ -89,7 +89,7 @@ static int virtest_selftest(void)
     int vir_alloc_check_failure_add = 0;
     vir_unit u;
     vir_function f;
-    vbuffer out = {0}, ver = {0};
+    vbuffer out = {nullptr}, ver = {nullptr};
     uint32_t sg[5] = {
         VIR_SIGNATURE_HEADER(1, 0),
         VIR_GROUP_WORD0(VIR_GROUP_REG, 1, VIR_CLASS_INT, 0, 0, 0, 0), 0,
@@ -281,7 +281,7 @@ static int virtest_selftest(void)
                             {.first = 2, .insn_count = 1}};
         vir_function g = {
             .insns = ins, .insn_count = 3, .blocks = blk, .block_count = 3};
-        vir_loops lp = {0};
+        vir_loops lp = {nullptr};
         uint32_t rotation[3] = {VIR_BLOCK_NONE, VIR_BLOCK_NONE, VIR_BLOCK_NONE};
         VIRTEST_CHECK(
             vir_layout_duplicate(&g, &lp, rotation, 0, 1, 2, 0, true));
@@ -397,7 +397,7 @@ static int virtest_selftest(void)
         VIRTEST_CHECK(cp && cp->run &&
                       vir_pass_run(&f, cp, &pc, perr, sizeof perr) == false &&
                       !perr[0]);
-        VIRTEST_CHECK(vir_pass_find("no-such-pass", 12) == NULL);
+        VIRTEST_CHECK(vir_pass_find("no-such-pass", 12) == nullptr);
         /* a pass that claims it keeps the dominators and changes them is reported by name */
         {
             vir_pass_info lie = {"lie", cp->run, 0,
@@ -471,7 +471,7 @@ static bool add_steps(step *steps, uint32_t *ns, const char *s, size_t n,
             return false;
         }
         if (e - i == 5 && !memcmp(s + i, "canon", 5)) {
-            steps[(*ns)++].pass = NULL;
+            steps[(*ns)++].pass = nullptr;
         } else {
             const vir_pass_info *p = vir_pass_find(s + i, e - i);
             uint32_t np;
@@ -520,13 +520,13 @@ static void report_after(vbuffer *dst, const char *pass, const vbuffer *rep)
 
 enum { OPT_NO_VERIFY = 1, OPT_BLESS, OPT_SELFTEST, OPT_PASSES, OPT_EQUIV };
 static const cmdlib_option virtest_options[] = {
-    {OPT_NO_VERIFY, "--no-verify", NULL, "Skip verification.", false},
-    {OPT_BLESS, "--bless", NULL, "Update the expected output.", false},
-    {OPT_SELFTEST, "--selftest", NULL, "Run the builder self-test.", false},
+    {OPT_NO_VERIFY, "--no-verify", nullptr, "Skip verification.", false},
+    {OPT_BLESS, "--bless", nullptr, "Update the expected output.", false},
+    {OPT_SELFTEST, "--selftest", nullptr, "Run the builder self-test.", false},
     {OPT_PASSES, "--passes", "A,B,...", "Run the listed passes.", false},
-    {OPT_EQUIV, "--equiv", NULL, "Reserved for interpreter equivalence checks.",
-     false},
-    {0, NULL, NULL, NULL, false}};
+    {OPT_EQUIV, "--equiv", nullptr,
+     "Reserved for interpreter equivalence checks.", false},
+    {0, nullptr, nullptr, nullptr, false}};
 
 int main(int argc, char **argv)
 {
@@ -536,22 +536,24 @@ int main(int argc, char **argv)
     }
 
     bool verify = true, bless = false, dom = false, changes = false;
-    const char *path = NULL, *cli_passes = NULL;
+    const char *path = nullptr, *cli_passes = nullptr;
     step steps[MAX_STEPS];
     uint32_t nsteps = 0;
-    vbuffer chg = {0}; /* the `; pass ...` lines of CHANGES: yes */
+    vbuffer chg = {nullptr}; /* the `; pass ...` lines of CHANGES: yes */
     char *src;
     size_t n, sep;
     vir_unit u = {0}, u2;
     vir_parse_error err;
-    vbuffer out = {0}, out2 = {0},
-            ver = {
-                0}; /* the unit printed, again, and what is reported instead */
+    vbuffer
+        out = {nullptr},
+        out2 = {nullptr},
+        ver = {
+            nullptr}; /* the unit printed, again, and what is reported instead */
     uint32_t nbad = 0;
     int rc = 1;
 
     for (int i = 1; i < argc; i++) {
-        int option = cmdlib_match(virtest_options, argc - i, argv + i, NULL);
+        int option = cmdlib_match(virtest_options, argc - i, argv + i, nullptr);
         if (option == OPT_NO_VERIFY)
             verify = false;
         else if (option == OPT_BLESS)
@@ -660,7 +662,7 @@ int main(int argc, char **argv)
                     .unit = &u, .budget = VIR_PASS_BUDGET, .checked = true};
                 char msg[200];
                 bool changed;
-                vbuffer rep = {0};
+                vbuffer rep = {nullptr};
                 uint32_t nv = 0;
 
                 if (verify && !known) { /* a pass gets a verified function */

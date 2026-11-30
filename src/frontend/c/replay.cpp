@@ -672,11 +672,11 @@ static struct never *never_slot(uint64_t k, bool make)
         if (x)
             continue;
         if (!make)
-            return NULL;
+            return nullptr;
         if (atomic_compare_exchange_strong(&never_tab[j].key, &z, k) || z == k)
             return &never_tab[j];
     }
-    return NULL;
+    return nullptr;
 }
 
 static void never_note(const void *he, unsigned ctr, uint32_t pack,
@@ -1045,7 +1045,7 @@ static void w_tag(cc *c, uint32_t t)
         wm_get(&r->wm, (uint64_t)W_TAG << 32 | t, r->wt.n) != UINT32_MAX)
         return;
     w.a = t, w.t = *g, w.fo = r->wf.n;
-    w.k = NULL;
+    w.k = nullptr;
     if (g->f && g->nfield) {
         VGROW(r->wf, g->nfield);
         memcpy(r->wf.v + r->wf.n, g->f, g->nfield * sizeof(field));
@@ -1413,7 +1413,7 @@ CC_PRIVATE __attribute__((noinline)) void cc_replay_tag_write_log(cc *c,
 {
     struct drrec *r = c->dr;
 
-    tk_set(r, ti, NULL);
+    tk_set(r, ti, nullptr);
     if (r->open && ti < r->t0 && ti >= r->ntag_bi &&
         !wm_has(&r->wm, (uint64_t)W_TAG << 32 | ti))
         r->fail |=
@@ -1443,7 +1443,7 @@ static void rec_stop(cc *c)
     c->ptr_lo = 1;
     c->dr_on = 0;
     r->open = false;
-    r->chk = NULL;
+    r->chk = nullptr;
 }
 
 static void rec_open(cc *c, uint64_t b, const void *he, uint32_t base,
@@ -1896,7 +1896,7 @@ static inline bool rel_rec(const drent *e, relset *rl, uint32_t off,
 static bool rel_build(drent *e)
 {
     const char *h = e->heap;
-    relset rl[RA_N] = {0};
+    relset rl[RA_N] = {nullptr};
     fd f[24], sf[2] = {FD(diag_span, b, K_LOC), FD(diag_span, e, K_LOC)};
     int n;
     bool ok = true;
@@ -2183,10 +2183,10 @@ static void rec_close(cc *c, uint64_t endpos)
     trx x;
     fd f[24];
     int n;
-    cvec hp = {0};
+    cvec hp = {nullptr};
     size_t heap0 = r->heap0;
-    VEC(uint32_t) fpc = {0};
-    VEC(xrec) xs = {0}, xt = {0}, xa = {0}, xy = {0};
+    VEC(uint32_t) fpc = {nullptr};
+    VEC(xrec) xs = {nullptr}, xt = {nullptr}, xa = {nullptr}, xy = {nullptr};
     uint32_t ownty = 0;
 
     {
@@ -2196,7 +2196,7 @@ static void rec_close(cc *c, uint64_t endpos)
         if (chk) {
             r->chk = chk;
             drcheck(c);
-            r->chk = NULL;
+            r->chk = nullptr;
             return;
         }
     }
@@ -2349,7 +2349,7 @@ static void rec_close(cc *c, uint64_t endpos)
     }
     /* the W tags' values (tag_known): the tag, its fields, its enumerators, as A had them before the region */
     {
-        cvec cb = {0};
+        cvec cb = {nullptr};
 
         for (uint32_t i = 0; i < r->wt.n; i++) {
             wtag *w = &r->wt.v[i];
@@ -2464,7 +2464,7 @@ static void rec_close(cc *c, uint64_t endpos)
 #undef CC_EXPRESSION_OPERAND_NAME_APPEND
 #undef PUTM
 #undef PUTR
-            w->k = ok ? tc_intern(cb.v, cb.n) : NULL;
+            w->k = ok ? tc_intern(cb.v, cb.n) : nullptr;
             if (w->k) { /* (A's tag has these values now too unless the region wrote it) */
                 bool wrote = false;
 
@@ -2715,7 +2715,7 @@ static void rec_close(cc *c, uint64_t endpos)
     }
     /* file-scope bindings: own syms only */
     {
-        VEC(uint32_t) bind = {0};
+        VEC(uint32_t) bind = {nullptr};
 
         for (uint32_t i = c->nsstack; i-- > 0 && c->sstack[i] >= e->s0;)
             VPUSH(bind, c->sstack[i]);
@@ -2744,7 +2744,7 @@ static void rec_close(cc *c, uint64_t endpos)
     }
     e->xs = xs.v, e->nxs = xs.n, e->xt = xt.v, e->nxt = xt.n, e->xa = xa.v,
     e->nxa = xa.n, e->xy = xy.v, e->nxy = xy.n;
-    xs.v = xt.v = xa.v = xy.v = NULL;
+    xs.v = xt.v = xa.v = xy.v = nullptr;
     if (x.bad)
         fail |= 1u << F_UNMAPPED;
     e->bytes = sizeof(drent) + e->nrd * sizeof(drread) +
@@ -2808,7 +2808,7 @@ static void rec_close(cc *c, uint64_t endpos)
     free(e->attr), free(e->heap), free(e->fpc), free(e->bind), free(e->tl),
         free(e->lz), free(e->xs), free(e->xt), free(e->xa), free(e->xy);
     free(e);
-    hp.v = NULL, fpc.v = NULL;
+    hp.v = nullptr, fpc.v = nullptr;
 nopub:
     free(hp.v), free(fpc.v), free(xs.v), free(xt.v), free(xa.v), free(xy.v);
     count(S_NOPUB, tok);
@@ -3310,7 +3310,7 @@ static void apply(cc *c, const drent *e, uint32_t baseB)
              (int64_t)c->nstr - e->r0,
              (int64_t)c->nattr - e->a0,
              baseB,
-             NULL};
+             nullptr};
     uint32_t ty0 = c->nty, lb = baseB - e->base;
     fd f[24];
     int n;
@@ -3465,14 +3465,14 @@ static void apply(cc *c, const drent *e, uint32_t baseB)
         const xrec *w = &entry;
         tag *b = &c->tags[r->slot[W_TAG][w->w] - 1];
 
-        tk_set(r, r->slot[W_TAG][w->w] - 1, NULL);
+        tk_set(r, r->slot[W_TAG][w->w] - 1, nullptr);
         n = tag_fd(&w->u.t, f);
         for (int k = 0; k < n; k++)
             if (w->mask & (1u << k))
                 wr(b, f[k], tr(&x, f[k].kind, rd(&w->u.t, f[k])));
         if (w->mask & XF_F)
             b->f = w->u.t.f ? (field *)(x.heapB + ((uintptr_t)w->u.t.f - 1))
-                            : NULL;
+                            : nullptr;
     }
     for (const auto &entry : vspan(e->xy, e->nxy)) {
         const xrec *w = &entry;
@@ -3569,7 +3569,7 @@ static void drcheck(cc *c)
              (int64_t)r->st0 - e->r0,
              (int64_t)r->a0 - e->a0,
              r->chk_base,
-             NULL};
+             nullptr};
     fd f[24];
     int n;
     bool ok = true;
@@ -3800,7 +3800,7 @@ CC_PRIVATE void cc_replay_region_close(cc *c)
             }
             return;
         }
-    if (pp_hit_open_get(c->p, &b, &he, NULL, NULL, NULL) && b == r->b)
+    if (pp_hit_open_get(c->p, &b, &he, nullptr, nullptr, nullptr) && b == r->b)
         return; /* still in it */
     rec_stop(c);
     count(S_ABANDON, 0);
@@ -3980,7 +3980,7 @@ static void dr_env(void)
     const char *m = getenv("VCC_DR_MAX_MB");
 
     dr_mode = getenv("VCC_DR") ? 1 : getenv("VCC_DRREC") ? 2 : 0;
-    dr_check = getenv("VCC_DRCHECK") != NULL;
+    dr_check = getenv("VCC_DRCHECK") != nullptr;
     if (getenv("VCC_DR_GAIN"))
         dr_gain = (uint32_t)atoi(getenv("VCC_DR_GAIN"));
     if (dr_mode) {
@@ -3995,7 +3995,7 @@ CC_PRIVATE void cc_replay_region_begin(cc *c)
     static pthread_once_t once = PTHREAD_ONCE_INIT;
 
     pthread_once(&once, dr_env);
-    c->dr = NULL;
+    c->dr = nullptr;
     c->dr_on = 0;
     if (!dr_mode || c->o->dump_layouts)
         return;
@@ -4026,7 +4026,7 @@ CC_PRIVATE void cc_replay_region_end(cc *c)
     free(r->tymap), free(r->uw.v), free(r->tpar.v);
     free(r->tk), free(r->tdone.v);
     free(r);
-    c->dr = NULL;
+    c->dr = nullptr;
     c->dr_on = 0;
 }
 
@@ -4038,7 +4038,7 @@ void cc_replay_restored(cc *c)
     if (c->dr && c->dr->open) {
         c->dr->open =
             false; /* (the snapshot's tables are in place: no swap back) */
-        c->dr->chk = NULL;
+        c->dr->chk = nullptr;
         c->ptr_lo = 1;
         c->dr_on = 0;
         count(S_ABANDON, 0);

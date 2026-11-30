@@ -14,7 +14,7 @@ int main(int argc, char **argv)
     const char *b = strrchr(argv[0], '/');
     b = b ? b + 1 : argv[0];
     /* WebAssembly (wasmld.c): as wasm-ld, or for -mwasm64 */
-    int is_wasm = strstr(b, "wasm-ld") != NULL;
+    int is_wasm = strstr(b, "wasm-ld") != nullptr;
     for (int i = 1; i < argc; i++)
         if (!strcmp(argv[i], "-mwasm64"))
             is_wasm = 1;

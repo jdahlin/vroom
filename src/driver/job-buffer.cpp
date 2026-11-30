@@ -28,7 +28,7 @@ VPRIV void driver_buffer_append(driver_buffer *b, const char *s, size_t n)
             b->capacity = DRIVER_BUFFER_REGION_SIZE;
             goto put;
         }
-        np = (char *)mmap(NULL, nc, PROT_READ | PROT_WRITE,
+        np = (char *)mmap(nullptr, nc, PROT_READ | PROT_WRITE,
                           MAP_PRIVATE | MAP_ANON, -1, 0);
         if (np == MAP_FAILED)
             abort();
@@ -39,7 +39,7 @@ VPRIV void driver_buffer_append(driver_buffer *b, const char *s, size_t n)
             else
                 munmap(b->data, b->capacity);
         }
-        b->region = NULL;
+        b->region = nullptr;
         b->data = np;
         b->capacity = nc;
     }
@@ -75,6 +75,6 @@ VPRIV void driver_buffer_free(driver_buffer *b)
         vjob_region_release(b->region, b->length + 256);
     else if (b->data)
         munmap(b->data, b->capacity);
-    b->data = NULL;
+    b->data = nullptr;
     b->length = b->capacity = 0;
 }

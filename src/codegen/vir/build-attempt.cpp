@@ -181,7 +181,7 @@ static bool virbuild_function_is_listed(codegen_context *e, uint32_t s)
     nm[0] = '\n';
     virbuild_function_name_get(e, s, nm + 1, sizeof nm - 2);
     strcat(nm, "\n");
-    return strstr(e->unit->vir_function_list, nm) != NULL;
+    return strstr(e->unit->vir_function_list, nm) != nullptr;
 }
 
 VPRIV bool virbuild_is_enabled(const cc_options *o)
@@ -201,7 +201,7 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
     if (!m || WASM(e->compile_context))
         return false;
     e->vir_try = true;
-    e->vir_failure_reason = NULL;
+    e->vir_failure_reason = nullptr;
     if (e->unit->vir_statistics)
         e->unit->vir_attempted++;
     timed = e->unit->vir_statistics && e->unit->vir_pass_switch.time;
@@ -231,7 +231,7 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
         if (e->unit->vir_statistics)
             e->unit->vir_cost_build_failed += c1.ins - c0.ins;
         virbuild_failure_note(e, s, e->vir_failure_reason,
-                              VIRBUILD_FAILURE_emitter_error, NULL);
+                              VIRBUILD_FAILURE_emitter_error, nullptr);
         if (m & VIRBUILD_MODE_REPORT)
             fprintf(stderr, "vir: %s: no: %s (%llu instructions)\n", nm,
                     e->vir_failure_reason,
@@ -242,11 +242,11 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
     }
     {
         virbuild_context *V = e->vir_builder;
-        vbuffer b = {0};
+        vbuffer b = {nullptr};
         uint32_t nerr = 0;
 
         if (m & VIRBUILD_MODE_VERIFY) {
-            nerr = vir_verify(&V->f, NULL, &b, 10);
+            nerr = vir_verify(&V->f, nullptr, &b, 10);
             if (nerr)
                 fprintf(stderr, "vir: %s: %u verifier failures:\n%.*s",
                         nm[0] ? nm : "?", nerr, (int)b.n,
@@ -254,7 +254,7 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
             b.n = 0;
         }
         if (m & VIRBUILD_MODE_DUMP) {
-            vir_print_function(&b, NULL, &V->f);
+            vir_print_function(&b, nullptr, &V->f);
             fprintf(stderr, "; %s\n%.*s", nm[0] ? nm : "?", (int)b.n,
                     b.p ? (char *)b.p : "");
         }

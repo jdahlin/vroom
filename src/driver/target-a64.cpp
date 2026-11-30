@@ -33,7 +33,7 @@ VPRIV int driver_target_lse_detect(const char *v, bool cpu)
             "xgene1",     "exynos-m3",   "cyclone",     "apple-a7",
             "apple-a8",   "apple-a9",    "apple-a10",   "falkor",
             "kryo",       "thunderxt81", "thunderxt83", "cortex-r82",
-            NULL};
+            nullptr};
 
         lse = 1; /* native here is an Apple core */
         for (int i = 0; old[i]; i++)

@@ -96,9 +96,9 @@ static const cmdlib_option vccd_options[] = {
     {OPT_LD, "--ld", "PROG", "Run an external linker.", false},
     {OPT_LLD, "--lld", "PROG", "Alias for --ld.", false},
     {OPT_J, "-j", "N", "Set the worker count.", false},
-    {OPT_SHARED_POOL, "--shared-pool", NULL, "Share workers across jobs.",
+    {OPT_SHARED_POOL, "--shared-pool", nullptr, "Share workers across jobs.",
      false},
-    {0, NULL, NULL, NULL, false}};
+    {0, nullptr, nullptr, nullptr, false}};
 
 int main(int argc, char **argv)
 {
@@ -109,7 +109,7 @@ int main(int argc, char **argv)
         return 0;
     }
 
-    const char *sock = NULL;
+    const char *sock = nullptr;
     char ddir[1024], dsock[1100];
     struct sockaddr_un sa = {.sun_family = AF_UNIX};
 #ifdef __APPLE__
@@ -124,7 +124,7 @@ int main(int argc, char **argv)
         getenv("VCCD_SHARED_POOL") && !strcmp(getenv("VCCD_SHARED_POOL"), "1");
 
     for (i = 1; i < argc; i++) {
-        int option = cmdlib_match(vccd_options, argc - i, argv + i, NULL);
+        int option = cmdlib_match(vccd_options, argc - i, argv + i, nullptr);
         if (option == OPT_SOCK)
             sock = argv[++i];
         else if (option == OPT_LISTEN_FD)
@@ -206,7 +206,7 @@ listening:
         sigemptyset(&ss);
         sigaddset(&ss, SIGUSR1);
         sigaddset(&ss, SIGTERM);
-        pthread_sigmask(SIG_BLOCK, &ss, NULL);
+        pthread_sigmask(SIG_BLOCK, &ss, nullptr);
     }
 #endif
 
@@ -221,7 +221,7 @@ listening:
 
         pthread_attr_init(&at);
         pthread_attr_setstacksize(&at, VCCD_WORKER_STACK_SIZE);
-        pthread_create(&t, &at, vccd_worker_main, NULL);
+        pthread_create(&t, &at, vccd_worker_main, nullptr);
         pthread_attr_destroy(&at);
     }
 
@@ -308,7 +308,7 @@ listening:
 
             if (atomic_load(&vccd_generation_restart_pending))
                 break; /* (parks at the loop's top) */
-            c = accept(ls, NULL, NULL);
+            c = accept(ls, nullptr, nullptr);
 
             if (c < 0)
                 break;
@@ -326,7 +326,7 @@ listening:
                 setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
             }
             if (vccd_queue_push(c) && shared_pool)
-                vtask_spawn(vccd_worker_pool_job, NULL);
+                vtask_spawn(vccd_worker_pool_job, nullptr);
         }
     }
 #ifndef __APPLE__

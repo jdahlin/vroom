@@ -352,12 +352,12 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
                                !memcmp(aid->map_function, name->s, name->len));
     L.map = selected && aid->map;
     L.probe = selected ? (unsigned)aid->probe : 0;
-    vbuffer entries = {0};
+    vbuffer entries = {nullptr};
     vir_alloc_options options = {.private_spills = L.has_returns_twice,
-                                 .entry = L.map ? vx_entry : NULL,
+                                 .entry = L.map ? vx_entry : nullptr,
                                  .entry_context = &entries};
     const vir_alloc_options *dopt =
-        L.map || L.has_returns_twice ? &options : NULL;
+        L.map || L.has_returns_twice ? &options : nullptr;
     bool allocated = vir_alloc(f, &V->loops, &regs, dopt, &V->allocation),
          scratch = false;
     if (allocated && r10)
@@ -398,8 +398,8 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     }
     free(entries.p);
     if (L.map && allocated) {
-        vbuffer pb = {0};
-        vir_alloc_print(&pb, NULL, f, &V->loops, &V->allocation);
+        vbuffer pb = {nullptr};
+        vir_alloc_print(&pb, nullptr, f, &V->loops, &V->allocation);
         fprintf(stderr, "%.*s", (int)pb.n, pb.p ? (char *)pb.p : "");
         free(pb.p);
     }
@@ -411,7 +411,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         return false;
     }
     if (e->unit->options->vir_aid.check) {
-        vbuffer msg = {0};
+        vbuffer msg = {nullptr};
         uint32_t n = vir_alloc_check(f, &regs, &V->allocation, &msg);
         if (n)
             fprintf(stderr, "vir x86-64: allocation check: %.*s", (int)msg.n,
@@ -443,7 +443,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         V->lowering_labels, &V->lowering_label_capacity, f->block_count + 1,
         sizeof *L.label);
     e->vir_try = true;
-    e->vir_failure_reason = NULL;
+    e->vir_failure_reason = nullptr;
     if (_setjmp(e->bail_jump)) {
         *why = e->vir_failure_reason ? e->vir_failure_reason
                                      : VIRBUILD_FAILURE(x64_lowering_failed);
@@ -556,6 +556,6 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     }
     x64_finish(e, sym);
     e->vir_try = false;
-    *why = NULL;
+    *why = nullptr;
     return true;
 }

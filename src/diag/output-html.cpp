@@ -128,7 +128,7 @@ VPRIV void diag_html_page_write(pp *p, vbuffer *b)
         b, "</h1>\n<p class=\"sum\">%u error%s, %u warning%s</p>\n", ne,
         ne == 1 ? "" : "s", nw, nw == 1 ? "" : "s");
     for (diag_record *d = p->diagnostic_head; d; d = d->next) {
-        vbuffer r = {0};
+        vbuffer r = {nullptr};
 
         if (d->dup)
             continue;

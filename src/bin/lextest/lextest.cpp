@@ -65,7 +65,7 @@ static int lextest_dump(const char *arg)
     char path[4096] = {0}; /* padded: lex_file_get reads path[len + 7] */
     const lex_file *f = strlen(arg) < sizeof(path) - 8
                             ? lex_file_get(strcpy(path, arg), strlen(arg))
-                            : NULL;
+                            : nullptr;
     size_t line = 1, bol = 0, pos = 0;
     char *buf;
 
@@ -153,7 +153,7 @@ static void *lextest_worker(void *arg)
                 ? (lex_file_load_uncached(lextest_paths[i % lextest_path_count],
                                           &u)
                        ? &u
-                       : NULL)
+                       : nullptr)
                 : lex_file_get(lextest_paths[i], lextest_path_lengths[i]);
 
         if (f) {
@@ -164,7 +164,7 @@ static void *lextest_worker(void *arg)
     lextest_cpu_time[id] = lextest_clock_seconds(CLOCK_THREAD_CPUTIME_ID) - c0;
     atomic_fetch_add(&lextest_total_bytes, b);
     atomic_fetch_add(&lextest_total_tokens, t);
-    return NULL;
+    return nullptr;
 }
 
 static int lextest_bench(int nthr, const char *list)
@@ -178,9 +178,9 @@ static int lextest_bench(int nthr, const char *list)
         for (size_t i = 0; i < lextest_path_count; i++)
             lex_file_prefetch(lextest_paths[i], lextest_path_lengths[i]);
     for (int i = 0; i < nthr; i++)
-        pthread_create(&th[i], NULL, lextest_worker, (void *)(intptr_t)i);
+        pthread_create(&th[i], nullptr, lextest_worker, (void *)(intptr_t)i);
     for (auto entry : vspan(th, nthr))
-        pthread_join(entry, NULL);
+        pthread_join(entry, nullptr);
     wall = lextest_clock_seconds(CLOCK_MONOTONIC) - t0;
     for (int i = 0; i < nthr; i++)
         cpu += lextest_cpu_time[i];
@@ -275,7 +275,7 @@ static int lextest_core(const char *list, int repetitions)
 /* every identifier's id spells the identifier: same spelling <=> same id */
 static int lextest_identifier_check(const char *list)
 {
-    char *buf = NULL;
+    char *buf = nullptr;
     size_t cap = 0, bad = 0, n = 0;
 
     lextest_list_read(list);
@@ -321,8 +321,8 @@ static const cmdlib_option lextest_options[] = {
      "Measure single-core lexing (optional trailing REPS).", false},
     {OPT_J, "-j", "N", "Benchmark with N threads.", false},
     {OPT_R, "-r", "N", "Repeat uncached lexing N times.", false},
-    {OPT_P, "-p", NULL, "Prefetch benchmark inputs.", false},
-    {0, NULL, NULL, NULL, false}};
+    {OPT_P, "-p", nullptr, "Prefetch benchmark inputs.", false},
+    {0, nullptr, nullptr, nullptr, false}};
 
 int main(int argc, char **argv)
 {
@@ -335,7 +335,7 @@ int main(int argc, char **argv)
     /* P cores: E-core timings are meaningless here */
     pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
     vintern_init();
-    int command = cmdlib_match(lextest_options, argc - 1, argv + 1, NULL);
+    int command = cmdlib_match(lextest_options, argc - 1, argv + 1, nullptr);
     if (argc >= 3 && command == OPT_DUMP) {
         int rc = 0;
 
@@ -348,7 +348,7 @@ int main(int argc, char **argv)
 
         for (;;) {
             int option =
-                cmdlib_match(lextest_options, argc - a - 1, argv + a, NULL);
+                cmdlib_match(lextest_options, argc - a - 1, argv + a, nullptr);
             if (option == OPT_J)
                 nthr = atoi(argv[++a]);
             else if (option == OPT_R)

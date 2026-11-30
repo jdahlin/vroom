@@ -17,7 +17,7 @@ VPRIV void ld_script_program_headers_create(struct ld_context *ctx)
         ctx->layout.program_header_sections.v[k].includes_headers =
             (h->file_header || h->program_headers) && h->type == PT_LOAD;
     }
-    const char **cur = NULL;
+    const char **cur = nullptr;
     uint32_t ncur = 0;
     uint64_t min = UINT64_MAX;
     for (uint32_t i = 0; i < ctx->layout.output_sections.n; i++) {

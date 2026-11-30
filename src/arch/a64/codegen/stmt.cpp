@@ -232,8 +232,8 @@ VPRIV void a64_cleanup_run(codegen_context *e, uint32_t s)
     }
     {
         codegen_value r = do_call(
-            e, CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL, fn), NULL, &a,
-            1, codegen_type_primitive(AST_TYPE_VOID), false, -1);
+            e, CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL, fn), nullptr,
+            &a, 1, codegen_type_primitive(AST_TYPE_VOID), false, -1);
 
         val_free(e, &r);
     }
@@ -1107,7 +1107,7 @@ static void gen_decl(codegen_context *e, const node *x)
         if (x->b)
             gen_init_local(e, &l, y->ty, x->b);
         else if (rr < 0 && y->sc != AST_STORAGE_REGISTER)
-            kv_track(e, s, NULL);
+            kv_track(e, s, nullptr);
     }
     if (codegen_symbol_attributes(c, s)->cleanup) {
         e->cleanups[e->cleanup_count++] = s;
@@ -1144,7 +1144,7 @@ VPRIV void gen_stmt(codegen_context *e, uint32_t n)
     codegen_debug_statement_leave(e, scope);
     e->current_location = loc;
     if (unlikely(leakchk < 0))
-        leakchk = getenv("VCC_LEAKCHK") != NULL;
+        leakchk = getenv("VCC_LEAKCHK") != nullptr;
     if (unlikely(leakchk) && n && e->temporaries_in_use != live) {
         codegen_diagnostic_report(e, N(n)->loc,
                                   "temporaries leaked: %#x -> %#x (op %d)",

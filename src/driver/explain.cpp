@@ -20,14 +20,14 @@ static const struct {
 VPRIV __attribute__((noinline, cold)) int
 driver_explain_run(int argc, char **argv, const driver_environment *env)
 {
-    const char *id = NULL;
+    const char *id = nullptr;
     bool any = false;
     int outfd = env->outfd >= 0 ? env->outfd : 1;
 
     for (int i = 1; i < argc; i++)
         if (!strcmp(argv[i], "--explain")) {
             any = true;
-            id = i + 1 < argc ? argv[i + 1] : NULL;
+            id = i + 1 < argc ? argv[i + 1] : nullptr;
         } else if (!strncmp(argv[i], "--explain=", 10)) {
             any = true;
             id = argv[i] + 10;

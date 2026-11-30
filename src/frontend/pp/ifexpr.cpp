@@ -137,10 +137,10 @@ static pp_if_value pp_character_constant_parse(pp *p, const ptok *t)
     }
     if (cnt > 1 && t->kind == LEX_TOKEN_CHARACTER) {
         diag_span sp;
-        diag_info d = {"warning", t->loc, &sp, 0, NULL, 0, NULL, 0};
+        diag_info d = {"warning", t->loc, &sp, 0, nullptr, 0, nullptr, 0};
 
         if (cnt != 4) /* (4: -Wfour-char-constants, off) */
-            diag_warning_report(p, "multichar", true, NULL, &d,
+            diag_warning_report(p, "multichar", true, nullptr, &d,
                                 "multi-character character constant");
         if (cnt > 4)
             diag_report(p, t->loc, "warning",
@@ -240,10 +240,11 @@ static pp_if_value pp_if_primary_parse_inner(pp_if_evaluation *e, bool live)
             bool paren;
 
             if (unlikely(pp_location_is_object_macro(p, e->lookahead.loc))) {
-                diag_info d = {"warning", e->lookahead.loc, NULL, 0, NULL,
+                diag_info d = {"warning", e->lookahead.loc, nullptr, 0, nullptr,
                                0,         "defined",        7};
 
-                diag_warning_report(p, "expansion-to-defined", true, NULL, &d,
+                diag_warning_report(p, "expansion-to-defined", true, nullptr,
+                                    &d,
                                     "macro expansion producing 'defined' has "
                                     "undefined behavior");
             }
@@ -494,8 +495,8 @@ VPRIV bool pp_if_evaluate(pp *p, const pp_context *fc, uint32_t b, uint32_t e)
         diag_info d2 = {
             "error", E.lookahead.loc,
             &sp,     E.primary_first && E.primary_last >= E.primary_first,
-            NULL,    0,
-            NULL,    0};
+            nullptr, 0,
+            nullptr, 0};
         char tmp[E.lookahead.len + 1];
         size_t ml;
 

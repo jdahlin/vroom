@@ -32,7 +32,7 @@ VPRIV void ld_region_unmap(const void *p, size_t n)
 VPRIV void *ld_region_large_alloc(size_t n)
 {
     void *p =
-        mmap(NULL, n, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0);
+        mmap(nullptr, n, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0);
     if (p == MAP_FAILED) {
         fprintf(stderr, "vld: out of memory (%zu bytes)\n", n);
         abort();
@@ -48,7 +48,7 @@ VPRIV void *ld_region_alloc(size_t n)
     n = (n + 15) & ~(size_t)15;
     if (ld_region_thread_generation !=
         atomic_load_explicit(&ld_region_generation, memory_order_relaxed)) {
-        ld_region_current = ld_region_end = NULL;
+        ld_region_current = ld_region_end = nullptr;
         ld_region_thread_generation = ld_region_generation;
     }
     if ((size_t)(ld_region_end - ld_region_current) < n) {
@@ -80,7 +80,7 @@ VPRIV void ld_regions_free(void)
         n = b->next;
         ld_region_unmap(b, b->size);
     }
-    ld_region_blocks = NULL;
+    ld_region_blocks = nullptr;
     atomic_fetch_add(&ld_region_generation, 1);
 }
 VPRIV char *ld_region_string_duplicate(const char *s)

@@ -46,8 +46,8 @@ CC_PRIVATE void cc_function_definition_parse(cc *c, uint32_t s,
         if (!y->name) { /* C23: unnamed parameters in definitions */
             if (cc_keyword_map != cc_keyword_map_c23 &&
                 AST_TYPE_KIND(c, y->ty) != AST_TYPE_VOID)
-                cc_report_warning(c, "c23-extensions", true, NULL, y->loc, NULL,
-                                  0, NULL, 0,
+                cc_report_warning(c, "c23-extensions", true, nullptr, y->loc,
+                                  nullptr, 0, nullptr, 0,
                                   "omitting the parameter name in a function "
                                   "definition is a C23 extension");
             continue;
@@ -62,7 +62,7 @@ CC_PRIVATE void cc_function_definition_parse(cc *c, uint32_t s,
     {
         int errs = c->errors;
 
-        body = cc_compound_statement_parse(c, NULL);
+        body = cc_compound_statement_parse(c, nullptr);
         clean =
             c->errors ==
             errs; /* after an error the body is incomplete: no flow warnings */
@@ -70,7 +70,8 @@ CC_PRIVATE void cc_function_definition_parse(cc *c, uint32_t s,
     cc_scope_close(c);
     if (d->kr && d->npsyms) /* (clang: at the end of the body) */
         cc_report_warning(
-            c, "deprecated-non-prototype", true, NULL, d->loc, NULL, 0, NULL, 0,
+            c, "deprecated-non-prototype", true, nullptr, d->loc, nullptr, 0,
+            nullptr, 0,
             "a function definition without a prototype is deprecated in all "
             "versions of C and is not supported in C23");
     cc_report_runtime_flush(
@@ -88,7 +89,8 @@ CC_PRIVATE void cc_function_definition_parse(cc *c, uint32_t s,
 
             if (k && nr)
                 cc_report_warning(
-                    c, "invalid-noreturn", true, NULL, rb, NULL, 0, NULL, 0,
+                    c, "invalid-noreturn", true, nullptr, rb, nullptr, 0,
+                    nullptr, 0,
                     "function declared 'noreturn' should not return");
             else if (k)
                 cc_return_type_check(c, s, body, rb, first_label, k);

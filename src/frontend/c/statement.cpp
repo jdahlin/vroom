@@ -45,11 +45,11 @@ static void cc_statement_assignment_condition_warn(cc *c, uint32_t e)
         diag_fixit eq = {op, op + 1, "==", DIAG_APPLICABILITY_MAYBE};
 
         if (cc_report_warning(c, "parentheses", true, cc_warning_group_all, op,
-                              &all, 1, NULL, 0,
+                              &all, 1, nullptr, 0,
                               "using the result of an assignment as a "
                               "condition without parentheses")) {
-            diag_info d1 = {"note", op, NULL, 0, p2, 2, NULL, 0},
-                      d2 = {"note", op, NULL, 0, &eq, 1, NULL, 0};
+            diag_info d1 = {"note", op, nullptr, 0, p2, 2, nullptr, 0},
+                      d2 = {"note", op, nullptr, 0, &eq, 1, nullptr, 0};
 
             diag_report_extended(c->p, &d1,
                                  "place parentheses around the assignment to "
@@ -107,7 +107,7 @@ static void cc_statement_switch_duplicates_check(cc *c)
                 char b[48];
 
                 snprintf(b, sizeof b, "%lld", (long long)cur->v.lo);
-                report(c, "error", later->v.loc, NULL, 0, NULL, 0,
+                report(c, "error", later->v.loc, nullptr, 0, nullptr, 0,
                        later->v.lo == later->v.hi && prior->v.lo == prior->v.hi
                            ? "duplicate case value '%s'"
                            : "duplicate case value '%s' in case range",
@@ -162,8 +162,8 @@ static void cc_statement_switch_enum_warn(cc *c, ast_qualified_type et,
     {
         diag_span r = cc_node_range(c, cnd);
 
-        cc_report_warning(c, "switch", true, cc_warning_group_all, r.b, NULL, 0,
-                          NULL, 0,
+        cc_report_warning(c, "switch", true, cc_warning_group_all, r.b, nullptr,
+                          0, nullptr, 0,
                           "enumeration value%s %s not handled in switch",
                           nmiss > 1 ? "s" : "", b);
     }
@@ -422,7 +422,7 @@ static void cc_compound_statement_item_parse(cc *c, uint32_t loc,
         *sedone = items->n;
     }
     if (cc_token_is(c, LEX_TOKEN_EOF)) {
-        report(c, "error", pp_main_file_end(c->p), NULL, 0, NULL, 0,
+        report(c, "error", pp_main_file_end(c->p), nullptr, 0, nullptr, 0,
                "expected '}'");
         cc_report_note(c, loc, "to match this '{'");
         longjmp(c->bail, 1);
@@ -514,7 +514,7 @@ CC_PRIVATE uint32_t cc_compound_statement_parse(cc *c, ast_qualified_type *last)
                 CC_RECOVERY_BLOCK); /* after a parse error: on with the next statement */
         while (!cc_token_is(c, LEX_TOKEN_RIGHT_BRACE))
             cc_compound_statement_item_parse(
-                c, loc, &items, last != NULL,
+                c, loc, &items, last != nullptr,
                 &sedone); /* (sedone: in memory across the longjmp) */
         CC_RECOVERY_POP(c, &r);
     }
@@ -589,7 +589,7 @@ static uint32_t cc_labeled_statement_body_parse(cc *c, uint32_t loc)
 
         if (cc_keyword_map != cc_keyword_map_c23)
             cc_report_warning(
-                c, "c23-extensions", true, NULL, dl, NULL, 0, NULL, 0,
+                c, "c23-extensions", true, nullptr, dl, nullptr, 0, nullptr, 0,
                 "label followed by a declaration is a C23 extension");
         cc_id_list_init(&items);
         cc_declaration_parse(c, &items, false);
@@ -666,7 +666,7 @@ static uint32_t cc_labeled_statement_head_parse(cc *c)
         cc_statement_case_constant(c, &lo);
         hi = lo;
         if (cc_token_is(c, LEX_TOKEN_ELLIPSIS)) {
-            static const char *const g[] = {"pedantic", NULL};
+            static const char *const g[] = {"pedantic", nullptr};
 
             if (!c->o->c2y)
                 CC_REPORT_EXTENSION_MICROSOFT(
@@ -687,7 +687,7 @@ static uint32_t cc_labeled_statement_head_parse(cc *c)
                     i128 d = lo > c->cases[i].lo ? lo : c->cases[i].lo;
 
                     snprintf(b, sizeof(b), "%lld", (long long)d);
-                    report(c, "error", vloc, NULL, 0, NULL, 0,
+                    report(c, "error", vloc, nullptr, 0, nullptr, 0,
                            lo == hi && c->cases[i].lo == c->cases[i].hi
                                ? "duplicate case value '%s'"
                                : "duplicate case value '%s' in case range",
@@ -784,7 +784,7 @@ CC_PRIVATE uint32_t cc_statement_parse(cc *c)
         return cc_labeled_statement_parse(c, sed);
     switch (t->kind) {
     case LEX_TOKEN_LEFT_BRACE:
-        return cc_compound_statement_parse(c, NULL);
+        return cc_compound_statement_parse(c, nullptr);
     case LEX_TOKEN_LEFT_SQUARE:
         if (cc_token_at_standard_attribute(
                 c)) { /* [[fallthrough]]; and friends: no effect on the statement */
@@ -966,7 +966,7 @@ CC_PRIVATE uint32_t cc_statement_parse(cc *c)
             diag_span r = cc_node_range(c, cnd);
 
             report(
-                c, "error", loc, &r, 1, NULL, 0,
+                c, "error", loc, &r, 1, nullptr, 0,
                 "statement requires expression of integer type ('%s' invalid)",
                 tyname(c, AST_NODE(cnd)->ty));
         }
@@ -993,12 +993,12 @@ CC_PRIVATE uint32_t cc_statement_parse(cc *c)
                         diag_span r = cc_node_range(c, cnd);
 
                         if (cc_type_is_signed(c, AST_NODE(cnd)->ty))
-                            report(c, "warning", r.b, NULL, 0, NULL, 0,
+                            report(c, "warning", r.b, nullptr, 0, nullptr, 0,
                                    "no case matching constant switch "
                                    "condition '%lld'",
                                    (long long)cv.i);
                         else
-                            report(c, "warning", r.b, NULL, 0, NULL, 0,
+                            report(c, "warning", r.b, nullptr, 0, nullptr, 0,
                                    "no case matching constant switch "
                                    "condition '%llu'",
                                    (unsigned long long)cv.i);
@@ -1030,7 +1030,7 @@ CC_PRIVATE uint32_t cc_statement_parse(cc *c)
         cc_token_expect_semicolon(c, "after continue statement");
         return cc_statement_new(c, AST_NODE_CONTINUE, loc, 0, 0, 0);
     case KW_return: {
-        static const char *const return_group[] = {"return-type", NULL};
+        static const char *const return_group[] = {"return-type", nullptr};
         uint32_t e = 0;
         ast_qualified_type rt = c->fn ? AST_TYPE(c, c->syms[c->fn].ty)->base
                                       : cc_type_basic(AST_TYPE_INT);
@@ -1062,7 +1062,7 @@ CC_PRIVATE uint32_t cc_statement_parse(cc *c)
 
                 snprintf(f, sizeof f, "%s",
                          tyname(c, AST_NODE(e)->ty)); /* tyname: one buffer */
-                report(c, "error", r.b, &r, 1, NULL, 0,
+                report(c, "error", r.b, &r, 1, nullptr, 0,
                        "returning '%s' from a function with incompatible "
                        "result type '%s'",
                        f, tyname(c, rt));
@@ -1082,7 +1082,7 @@ CC_PRIVATE uint32_t cc_statement_parse(cc *c)
                     CC_IDENTIFIER(c->syms[c->fn].name));
         } else if (c->fn && !cc_type_is_void(c, rt) && !c->o->implicit_int) {
             cc_report_flag_error(
-                c, "return-mismatch", return_group, loc, NULL, 0,
+                c, "return-mismatch", return_group, loc, nullptr, 0,
                 "non-void function '%.*s' should return a value",
                 CC_IDENTIFIER(c->syms[c->fn].name));
         }
@@ -1096,8 +1096,8 @@ CC_PRIVATE uint32_t cc_statement_parse(cc *c)
             cc_return_stack_address_check(c, e, false);
         if (c->fn && (c->syms[c->fn].flags & AST_SYMBOL_FLAG_NORETURN))
             cc_report_warning(
-                c, "invalid-noreturn", true, NULL, loc, NULL, 0, NULL, 0,
-                "function '%.*s' declared 'noreturn' should not return",
+                c, "invalid-noreturn", true, nullptr, loc, nullptr, 0, nullptr,
+                0, "function '%.*s' declared 'noreturn' should not return",
                 CC_IDENTIFIER(c->syms[c->fn].name));
         return cc_statement_new(c, AST_NODE_RETURN, loc, e, 0, 0);
     }
@@ -1152,7 +1152,7 @@ CC_PRIVATE uint32_t cc_statement_parse(cc *c)
         !cc_symbol_lookup(c, tok(c)->id)) {
         /* "foo_t x;" with foo_t unknown: clang reports the identifier and skips the statement */
         cc_undeclared_report(c, "use of undeclared identifier", tok(c)->id,
-                             tok(c)->loc, false, 0, NULL);
+                             tok(c)->loc, false, 0, nullptr);
         while (!cc_token_is(c, LEX_TOKEN_SEMICOLON) &&
                !cc_token_is(c, LEX_TOKEN_RIGHT_BRACE) &&
                !cc_token_is(c, LEX_TOKEN_EOF))

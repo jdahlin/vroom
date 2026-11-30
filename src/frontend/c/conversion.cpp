@@ -82,7 +82,7 @@ CC_PRIVATE const field *cc_node_bitfield(cc *c, uint32_t n)
 
     if (x->op == AST_NODE_MEMBER && (x->flags & AST_NODE_FLAG_BITFIELD))
         return cc_node_member_field(c, x);
-    return NULL;
+    return nullptr;
 }
 
 /* Some non-lvalue expressions retain bit-field width for integer
@@ -351,7 +351,8 @@ CC_PRIVATE bool cc_node_require_lvalue(cc *c, uint32_t n, uint32_t loc)
 
     if (!(AST_NODE(n)->flags & AST_NODE_FLAG_LVALUE)) {
         r = cc_node_range(c, n);
-        report(c, "error", loc, &r, 1, NULL, 0, "expression is not assignable");
+        report(c, "error", loc, &r, 1, nullptr, 0,
+               "expression is not assignable");
         return false;
     }
     if (AST_QUALIFIED_TYPE_QUALIFIERS(AST_NODE(n)->ty) & AST_QUALIFIER_CONST) {
@@ -362,15 +363,15 @@ CC_PRIVATE bool cc_node_require_lvalue(cc *c, uint32_t n, uint32_t loc)
 
             if (!v->ple)
                 vr = VCC_LITERAL(diag_span, v->loc, v->loc);
-            report(c, "error", loc, &r, 1, NULL, 0,
+            report(c, "error", loc, &r, 1, nullptr, 0,
                    "cannot assign to variable '%.*s' with const-qualified type "
                    "'%s'",
                    CC_IDENTIFIER(v->name), tyname(c, AST_NODE(n)->ty));
-            report(c, "note", v->loc, &vr, 1, NULL, 0,
+            report(c, "note", v->loc, &vr, 1, nullptr, 0,
                    "variable '%.*s' declared const here",
                    CC_IDENTIFIER(v->name));
         } else {
-            report(c, "error", loc, &r, 1, NULL, 0,
+            report(c, "error", loc, &r, 1, nullptr, 0,
                    "read-only variable is not assignable");
         }
         return false;

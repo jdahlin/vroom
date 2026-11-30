@@ -205,7 +205,7 @@ VPRIV int x64_function_commit(codegen_commit_context *R, const char *p,
     };
     for (const record *i = in; i != end; i++) {
         int sz = i->size, count = 2, op = -1;
-        const char *mn = NULL;
+        const char *mn = nullptr;
         char name[24];
         XOp o[3];
         if (i->opcode == X64_OP_LABEL) {

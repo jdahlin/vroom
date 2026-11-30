@@ -43,12 +43,12 @@ static inline bool vfile_map_fd(int fd, vfile_mapping *m, struct stat *st)
 {
     void *p;
 
-    m->p = NULL;
+    m->p = nullptr;
     m->n = 0;
     if (fstat(fd, st))
         return false;
     if (st->st_size) {
-        p = mmap(NULL, (size_t)st->st_size, PROT_READ, MAP_PRIVATE, fd, 0);
+        p = mmap(nullptr, (size_t)st->st_size, PROT_READ, MAP_PRIVATE, fd, 0);
         if (p == MAP_FAILED)
             return false;
         m->p = (const unsigned char *)p;
@@ -64,7 +64,7 @@ vfile_map(const char *abs, vfile_mapping *m, struct stat *st)
     bool ok;
     int saved;
 
-    m->p = NULL;
+    m->p = nullptr;
     m->n = 0;
     if (fd < 0)
         return false;
@@ -83,7 +83,7 @@ static inline VUSE VNONNULL_ALL bool vfile_map_at(int dirfd, const char *path,
     bool ok;
     int saved;
 
-    m->p = NULL;
+    m->p = nullptr;
     m->n = 0;
     if (fd < 0)
         return false;
@@ -103,7 +103,7 @@ static inline VNONNULL_ALL void vfile_unmap(vfile_mapping *m)
 static inline void vdefer_unmap(vfile_mapping *m)
 {
     vfile_unmap(m);
-    m->p = NULL;
+    m->p = nullptr;
     m->n = 0;
 }
 #define VAUTOUNMAP                                                             \
@@ -120,19 +120,19 @@ static inline VUSE VNONNULL_ALL void *vfile_read(int dirfd, const char *path,
 
     *n = 0;
     if (fd < 0)
-        return NULL;
+        return nullptr;
     if (fstat(fd, &st)) {
         int saved = errno;
 
         close(fd);
         errno = saved;
-        return NULL;
+        return nullptr;
     }
     data = (char *)(malloc((size_t)st.st_size + 1));
     if (!data) {
         close(fd);
         errno = ENOMEM;
-        return NULL;
+        return nullptr;
     }
     while (got < (size_t)st.st_size) {
         ssize_t r = read(fd, data + got, (size_t)st.st_size - got);
@@ -145,7 +145,7 @@ static inline VUSE VNONNULL_ALL void *vfile_read(int dirfd, const char *path,
             free(data);
             close(fd);
             errno = saved;
-            return NULL;
+            return nullptr;
         }
         if (r == 0)
             break; /* (a file that shrank: the bytes there were) */

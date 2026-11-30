@@ -788,7 +788,7 @@ static codegen_value gen_unary(codegen_context *e, uint32_t n)
 
     if (codegen_type_is_vector(c, x->ty) &&
         (x->aux == LEX_TOKEN_MINUS || x->aux == LEX_TOKEN_TILDE))
-        return gen_vlanes(e, x->aux, t, &v, t, NULL, x->ty, true);
+        return gen_vlanes(e, x->aux, t, &v, t, nullptr, x->ty, true);
     switch (x->aux) {
     case LEX_TOKEN_PLUS:
         return v;
@@ -1365,7 +1365,7 @@ static codegen_value gen_inner(codegen_context *e, uint32_t n)
         return a64_bigconst(e, x->ty, &c->lists[x->a], 0);
     case AST_NODE_NUMBER:
         return codegen_type_is_bitint_big(c, x->ty)
-                   ? a64_bigconst(e, x->ty, NULL, c->ipool[x->a])
+                   ? a64_bigconst(e, x->ty, nullptr, c->ipool[x->a])
                    : codegen_value_constant(c->ipool[x->a]);
     case AST_NODE_FLOAT_NUMBER:
         if (codegen_type_is_long_double(c, x->ty)) {
@@ -1637,7 +1637,7 @@ static codegen_value gen_inner(codegen_context *e, uint32_t n)
     case AST_NODE_ZERO:
         if (!codegen_type_is_aggregate(c, x->ty))
             return codegen_type_is_bitint_big(c, x->ty)
-                       ? a64_bigconst(e, x->ty, NULL, 0)
+                       ? a64_bigconst(e, x->ty, nullptr, 0)
                        : codegen_value_constant(0);
         __attribute__((fallthrough));
     case AST_NODE_INITIALIZER: {
@@ -1680,7 +1680,7 @@ static codegen_value gen_inner(codegen_context *e, uint32_t n)
         }
         const sym *y = x->a && N(x->a)->op == AST_NODE_VARIABLE
                            ? &c->syms[N(x->a)->a]
-                           : NULL;
+                           : nullptr;
 
         if (y && y->kind == AST_SYMBOL_VARIABLE &&
             codegen_symbol_binding_get(e, N(x->a)->a)->kind ==

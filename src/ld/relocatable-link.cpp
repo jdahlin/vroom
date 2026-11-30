@@ -65,7 +65,7 @@ static void ld_relocatable_locals_count(void *arg, size_t i)
         (uint32_t *)(o->first_global_index
                          ? ld_region_alloc(o->first_global_index *
                                            sizeof(uint32_t))
-                         : NULL);
+                         : nullptr);
 }
 
 static void ld_relocatable_locals_write(void *arg, size_t i)
@@ -223,11 +223,11 @@ VPRIV int ld_relocatable_link(struct ld_context *ctx)
     for (uint32_t i = 0; i < ctx->inputs.sections.n; i++) {
         ld_input_section *is = &ctx->inputs.sections.v[i];
         const ld_object *io =
-            is->object != LD_NONE ? ctx->inputs.objects.v[is->object] : NULL;
+            is->object != LD_NONE ? ctx->inputs.objects.v[is->object] : nullptr;
         const elf_section_header *ih =
             io && is->section_header_index < io->section_header_count
                 ? &io->section_headers[is->section_header_index]
-                : NULL;
+                : nullptr;
 
         if (ih && ih->sh_type == SHT_GROUP) {
             /* a group whose members are kept (a later COMDAT copy is dropped) */
@@ -509,7 +509,7 @@ VPRIV int ld_relocatable_link(struct ld_context *ctx)
     int rc = ld_output_file_write(ctx);
     ld_phase_time_report(ctx, "-r: write");
     ld_region_unmap(ctx->relocatable.image, fsize);
-    ctx->output.image = NULL;
+    ctx->output.image = nullptr;
     for (auto object : ctx->inputs.objects)
         ld_object_unmap(object);
     ld_global_table_free(ctx);

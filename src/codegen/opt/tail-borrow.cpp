@@ -491,7 +491,7 @@ VPRIV uint32_t em_argument_borrowed(cc *c, uint32_t fn, uint32_t i,
         !(N(n)->op == AST_NODE_CAST && (N(n)->aux == AST_CAST_ARRAY_DECAY ||
                                         N(n)->aux == AST_CAST_VECTOR_ADDRESS)))
         return 0;
-    if (!em_parameter_borrows(c, fn, i, 0, NULL))
+    if (!em_parameter_borrows(c, fn, i, 0, nullptr))
         return 0;
     return n;
 }

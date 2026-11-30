@@ -345,7 +345,7 @@ VPRIV codegen_value f_tobool(codegen_context *e, codegen_value v,
 
     if (v.kind == CODEGEN_VALUE_CONSTANT)
         return codegen_value_constant(f_val(d, v.integer) != 0);
-    f_cmp(e, LEX_TOKEN_EXCLAMATION_EQUAL, d, &v, NULL);
+    f_cmp(e, LEX_TOKEN_EXCLAMATION_EQUAL, d, &v, nullptr);
     a64_record_emit_condition_set(e, v.register_number, A64_CONDITION_NE);
     return v;
 }

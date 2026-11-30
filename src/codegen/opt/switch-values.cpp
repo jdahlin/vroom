@@ -248,7 +248,7 @@ VPRIV bool em_switch_values_queue(codegen_context *e, uint32_t n,
     t->node = n;
     t->slots = r->slots;
     t->bytes = r->element_bytes;
-    t->next = NULL;
+    t->next = nullptr;
     for (unsigned i = 0; i < r->slots; i++)
         for (unsigned b = 0; b < r->element_bytes; b++)
             switch_value_bytes(t)[i * r->element_bytes + b] =

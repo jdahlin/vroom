@@ -37,7 +37,7 @@ static int x64_wnew(codegen_context *e, int64_t *slot)
 /* the constant's object */
 VPRIV codegen_value x64_wconst(codegen_context *e, i128 v)
 {
-    int rd = x64_wnew(e, NULL);
+    int rd = x64_wnew(e, nullptr);
     codegen_lvalue lo = x64_wat(rd, 0), hi = x64_wat(rd, 8);
 
     x64_record_emit_move_immediate(e, R11, (int64_t)(uint64_t)v);
@@ -62,7 +62,7 @@ VPRIV codegen_value x64_wbitint(codegen_context *e, codegen_value v,
 {
     if (bits == 128)
         return v;
-    int rs = x64_waddr(e, &v), rd = x64_wnew(e, NULL);
+    int rs = x64_waddr(e, &v), rd = x64_wnew(e, nullptr);
     codegen_lvalue slo = x64_wat(rs, 0), shi = x64_wat(rs, 8);
     codegen_lvalue dlo = x64_wat(rd, 0), dhi = x64_wat(rd, 8);
 
@@ -318,7 +318,7 @@ VPRIV codegen_value x64_wbin(codegen_context *e, int op, bool sgn,
             w, 4, -1, slot, 2, false);
         return x64_wv(rd);
     }
-    rd = x64_wnew(e, NULL);
+    rd = x64_wnew(e, nullptr);
     {
         codegen_lvalue alo = x64_wat(ra, 0), ahi = x64_wat(ra, 8),
                        blo = x64_wat(rb, 0), bhi = x64_wat(rb, 8);
@@ -404,7 +404,7 @@ VPRIV codegen_value x64_wbin(codegen_context *e, int op, bool sgn,
 
 VPRIV codegen_value x64_wun(codegen_context *e, int op, codegen_value a)
 {
-    int ra = x64_waddr(e, &a), rd = x64_wnew(e, NULL), t = x64_treg(e);
+    int ra = x64_waddr(e, &a), rd = x64_wnew(e, nullptr), t = x64_treg(e);
     codegen_lvalue alo = x64_wat(ra, 0), ahi = x64_wat(ra, 8),
                    dlo = x64_wat(rd, 0), dhi = x64_wat(rd, 8);
 
@@ -522,8 +522,8 @@ VPRIV codegen_value x64_wcvt(codegen_context *e, codegen_value v,
         x64_tfree(e, ra);
         x64_classify(e, to, &result, false);
         result.slot = walk_slot_temporary(e, 16, 16);
-        x64_call(e, CODEGEN_FIXED_REFERENCE(fn), NULL, &arg, 1, false, &result,
-                 to);
+        x64_call(e, CODEGEN_FIXED_REFERENCE(fn), nullptr, &arg, 1, false,
+                 &result, to);
         codegen_lvalue dst = {
             .kind = CODEGEN_LVALUE_FRAME, .align = 16, .offset = result.slot};
         return x64_wv(x64_laddr(e, &dst));
@@ -554,7 +554,7 @@ VPRIV codegen_value x64_wcvt(codegen_context *e, codegen_value v,
     }
     if (tw) {
         /* an integer: its value extended to 64 bits, the high word its sign or 0 */
-        int r = x64_toreg(e, &v), rd = x64_wnew(e, NULL);
+        int r = x64_toreg(e, &v), rd = x64_wnew(e, nullptr);
         codegen_lvalue lo = x64_wat(rd, 0), hi = x64_wat(rd, 8);
 
         if (walk_type_size(c, from) < 8)
@@ -896,10 +896,10 @@ VPRIV codegen_value x64_bigbin(codegen_context *e, int op, ast_qualified_type t,
                                codegen_value a, codegen_value b)
 {
     if (a.kind == CODEGEN_VALUE_CONSTANT)
-        a = x64_bigconst(e, t, NULL, a.integer);
+        a = x64_bigconst(e, t, nullptr, a.integer);
     if (b.kind == CODEGEN_VALUE_CONSTANT && op != LEX_TOKEN_LESS_LESS &&
         op != LEX_TOKEN_GREATER_GREATER)
-        b = x64_bigconst(e, t, NULL, b.integer);
+        b = x64_bigconst(e, t, nullptr, b.integer);
     if (op == LEX_TOKEN_SLASH || op == LEX_TOKEN_PERCENT)
         return x64_bigdiv(e, op, t, a, b);
     if (op == LEX_TOKEN_LESS_LESS || op == LEX_TOKEN_GREATER_GREATER)
@@ -964,9 +964,9 @@ VPRIV codegen_value x64_bigcmp(codegen_context *e, int op, ast_qualified_type t,
                                codegen_value a, codegen_value b)
 {
     if (a.kind == CODEGEN_VALUE_CONSTANT)
-        a = x64_bigconst(e, t, NULL, a.integer);
+        a = x64_bigconst(e, t, nullptr, a.integer);
     if (b.kind == CODEGEN_VALUE_CONSTANT)
-        b = x64_bigconst(e, t, NULL, b.integer);
+        b = x64_bigconst(e, t, nullptr, b.integer);
     unsigned n = (unsigned)codegen_type_size(e->compile_context, t) / 8;
     int ra = x64_toreg(e, &a), rb = x64_toreg(e, &b), r = x64_treg(e), cc;
     bool eq = op == LEX_TOKEN_EQUAL_EQUAL || op == LEX_TOKEN_EXCLAMATION_EQUAL;
@@ -1056,7 +1056,7 @@ VPRIV codegen_value x64_bigcvt(codegen_context *e, codegen_value v,
                                         X64_REGISTER_NONE, X64_REGISTER_NONE)
             ->condition = X64_CONDITION_NE;
     } else if (codegen_type_size(c, to) > 8) {
-        rd = x64_wnew(e, NULL);
+        rd = x64_wnew(e, nullptr);
         x64_copy(e, rd, rs, 16);
     } else {
         codegen_lvalue l = x64_wat(rs, 0);

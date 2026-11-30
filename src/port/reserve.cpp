@@ -32,11 +32,11 @@
 
 static void *vaddress_map_whole(size_t n)
 {
-    void *p = mmap(NULL, n, PROT_READ | PROT_WRITE,
+    void *p = mmap(nullptr, n, PROT_READ | PROT_WRITE,
                    MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
 
     if (p == MAP_FAILED)
-        return NULL;
+        return nullptr;
     return p;
 }
 
@@ -129,10 +129,10 @@ static vaddress_range *vaddress_range_of(uintptr_t a)
             hi = mid;
     }
     if (!lo)
-        return NULL;
+        return nullptr;
     vaddress_range *r = &vaddress_ranges[lo - 1];
     if (a - r->base >= __atomic_load_n(&r->limit, __ATOMIC_ACQUIRE))
-        return NULL;
+        return nullptr;
     return r;
 }
 
@@ -285,7 +285,7 @@ static vaddress_range *vaddress_take_back(size_t size)
             continue;
         return r;
     }
-    return NULL;
+    return nullptr;
 }
 
 /* a range of the zone for n bytes, its first page mapped, or NULL */
@@ -312,7 +312,7 @@ static void *vaddress_claim(size_t n)
     }
     vaddress_range *r = vaddress_take_back(size);
     if (!r || vaddress_map_fixed(r->base, vaddress_page))
-        return NULL;
+        return nullptr;
     r->faults = 0;
     r->scattered = 0;
     r->frontier = r->base + vaddress_page;

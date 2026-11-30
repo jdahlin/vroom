@@ -61,7 +61,7 @@ VPRIV void *codegen_item_room_need(codegen_context *e, size_t n)
 VPRIV uint32_t codegen_commit_symbol_find(codegen_commit_context *R,
                                           uint32_t ref)
 {
-    uint32_t *slot = NULL, i = CODEGEN_REFERENCE_INDEX(ref), y;
+    uint32_t *slot = nullptr, i = CODEGEN_REFERENCE_INDEX(ref), y;
 
     switch (CODEGEN_REFERENCE_KIND(ref)) {
     case CODEGEN_REFERENCE_SYMBOL:
@@ -220,8 +220,8 @@ static int codegen_commit_function_end(codegen_commit_context *R, uint32_t s)
         return codegen_commit_fail(R, "vcc: unexpected .size operands");
     {
         ElfVal v = {a.add, b.add, a.c - b.c};
-        ElfSym *x = v.add ? elf_symp(o, v.add) : NULL,
-               *z = v.sub ? elf_symp(o, v.sub) : NULL;
+        ElfSym *x = v.add ? elf_symp(o, v.add) : nullptr,
+               *z = v.sub ? elf_symp(o, v.sub) : nullptr;
 
         if (v.add && v.add == v.sub) {
             v.add = v.sub = 0;

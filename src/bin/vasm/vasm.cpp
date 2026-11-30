@@ -33,7 +33,8 @@ static const char *vasm_file_map(const char *path, size_t *n)
     fstat(fd, &st);
     *n = (size_t)st.st_size;
     const char *p =
-        (const char *)(*n ? mmap(NULL, *n, PROT_READ, MAP_PRIVATE, fd, 0) : "");
+        (const char *)(*n ? mmap(nullptr, *n, PROT_READ, MAP_PRIVATE, fd, 0)
+                          : "");
     close(fd);
     return p;
 }
@@ -61,13 +62,13 @@ static const cmdlib_option vasm_options[] = {
      "As the first option, assemble the remaining files N times "
      "and report throughput and a hash.",
      false},
-    {OPT_TRACE, "--trace", NULL,
+    {OPT_TRACE, "--trace", nullptr,
      "As the first option, enable assembler tracing.", false},
-    {OPT_TRACE_ALL, "--trace-all", NULL,
+    {OPT_TRACE_ALL, "--trace-all", nullptr,
      "As the first option, enable full assembler tracing.", false},
     {OPT_OUTPUT, "-o", "FILE", "Write the object to FILE (default: a.out).",
      false},
-    {OPT_DEBUG, "-g", NULL,
+    {OPT_DEBUG, "-g", nullptr,
      "Record the compilation directory for debug information.", false},
     {OPT_PRODUCER, "-dwarf-debug-producer", "TEXT",
      "Set the DWARF producer string.", false},
@@ -76,7 +77,7 @@ static const cmdlib_option vasm_options[] = {
      "Select arm64 ELF (default), x86-64 ELF, x86-64 Windows "
      "COFF, Apple arm64 Mach-O, or WebAssembly (when enabled).",
      true},
-    {0, NULL, NULL, NULL, false}};
+    {0, nullptr, nullptr, nullptr, false}};
 
 static int vasm_run_benchmark(int repetitions, int file_count, char **files)
 {
@@ -146,7 +147,7 @@ static int vasm_run_benchmark(int repetitions, int file_count, char **files)
 
 int main(int argc, char **argv)
 {
-    const char *out = "a.out", *in = 0, *value;
+    const char *out = "a.out", *in = nullptr, *value;
     static char debug_directory[4096];
     int mode = cmdlib_match(vasm_options, argc - 1, argv + 1, &value);
     if (mode == OPT_BENCH) {

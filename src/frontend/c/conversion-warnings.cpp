@@ -15,33 +15,33 @@ CC_PRIVATE void cc_conversion_invalid_report(cc *c, uint32_t n,
     if (AST_NODE(n)->flags & AST_NODE_FLAG_ERROR)
         return;
     if (c->cv_what == CC_CONVERSION_CONTEXT_ARGUMENT) {
-        report(c, "error", r.b, &r, 1, NULL, 0,
+        report(c, "error", r.b, &r, 1, nullptr, 0,
                "passing '%s' to parameter of incompatible type '%s'", f, t);
         cc_conversion_parameter_note(c);
         return;
     }
     switch (c->cv_what) {
     case CC_CONVERSION_CONTEXT_INITIALIZER:
-        report(c, "error", c->cv_loc, &r, 1, NULL, 0,
+        report(c, "error", c->cv_loc, &r, 1, nullptr, 0,
                "initializing '%s' with an expression of incompatible type '%s'",
                t, f);
         break;
     case CC_CONVERSION_CONTEXT_ARGUMENT:
-        report(c, "error", r.b, NULL, 0, NULL, 0,
+        report(c, "error", r.b, nullptr, 0, nullptr, 0,
                "passing '%s' to parameter of incompatible type '%s'", f, t);
         break;
     case CC_CONVERSION_CONTEXT_RETURN:
         report(
-            c, "error", r.b, &r, 1, NULL, 0,
+            c, "error", r.b, &r, 1, nullptr, 0,
             "returning '%s' from a function with incompatible result type '%s'",
             f, t);
         break;
     case CC_CONVERSION_CONTEXT_ASSIGNMENT:
-        report(c, "error", c->cv_loc, &r, 1, NULL, 0,
+        report(c, "error", c->cv_loc, &r, 1, nullptr, 0,
                "assigning to '%s' from incompatible type '%s'", t, f);
         break;
     default:
-        report(c, "error", r.b, &r, 1, NULL, 0,
+        report(c, "error", r.b, &r, 1, nullptr, 0,
                "incompatible types in conversion ('%s' to '%s')", f, t);
     }
 }
@@ -162,29 +162,29 @@ static void cc_conversion_error_report(cc *c, uint32_t n, ast_qualified_type to,
         snprintf(msg, sizeof msg, "%s assigning to '%s' from '%s'%s]", what, t,
                  f, fl);
     }
-    static const char *const ipt[] = {"incompatible-pointer-types", NULL};
+    static const char *const ipt[] = {"incompatible-pointer-types", nullptr};
 
     if (c->o->conv_warn & bit) {
         /* -Wno-error=...: clang's warning (the message without its flag, which diag_warning_report adds) */
         char *b = strrchr(msg, '[');
 
-        if (diag_warning_error_named(c->p, flag + 2, bit == 4 ? ipt : NULL) ==
-            1)
+        if (diag_warning_error_named(c->p, flag + 2,
+                                     bit == 4 ? ipt : nullptr) == 1)
             goto err; /* -Werror= again: clang's own error (no "-Werror,") */
         if (b && b > msg)
             b[-1] = 0;
         diag_next_id = id;
-        if (cc_report_warning(c, flag + 2, true, bit == 4 ? ipt : NULL, loc, &r,
-                              1, fx, nfx, "%s", msg) &&
+        if (cc_report_warning(c, flag + 2, true, bit == 4 ? ipt : nullptr, loc,
+                              &r, 1, fx, nfx, "%s", msg) &&
             c->cv_what == CC_CONVERSION_CONTEXT_ARGUMENT)
             cc_conversion_parameter_note(c);
-        diag_next_id = NULL;
+        diag_next_id = nullptr;
         return;
     }
 err:
     diag_next_id = id;
     report(c, "error", loc, &r, 1, fx, nfx, "%s", msg);
-    diag_next_id = NULL;
+    diag_next_id = nullptr;
     c->nconv++;
     if (c->cv_what == CC_CONVERSION_CONTEXT_ARGUMENT)
         cc_conversion_parameter_note(c);
@@ -261,22 +261,22 @@ static void conv_warn(cc *c, uint32_t n, ast_qualified_type to,
     switch (c->cv_what) {
     case CC_CONVERSION_CONTEXT_INITIALIZER:
         on = cc_report_warning(
-            c, flag, true, g, loc, &r, 1, NULL, 0,
+            c, flag, true, g, loc, &r, 1, nullptr, 0,
             "initializing '%s' with an expression of type '%s' %s", t, f, what);
         break;
     case CC_CONVERSION_CONTEXT_ARGUMENT:
-        on = cc_report_warning(c, flag, true, g, loc, &r, 1, NULL, 0,
+        on = cc_report_warning(c, flag, true, g, loc, &r, 1, nullptr, 0,
                                "passing '%s' to parameter of type '%s' %s", f,
                                t, what);
         break;
     case CC_CONVERSION_CONTEXT_RETURN:
         on = cc_report_warning(
-            c, flag, true, g, loc, &r, 1, NULL, 0,
+            c, flag, true, g, loc, &r, 1, nullptr, 0,
             "returning '%s' from a function with result type '%s' %s", f, t,
             what);
         break;
     default:
-        on = cc_report_warning(c, flag, true, g, loc, &r, 1, NULL, 0,
+        on = cc_report_warning(c, flag, true, g, loc, &r, 1, nullptr, 0,
                                "assigning to '%s' from '%s' %s", t, f, what);
     }
     if (on && c->cv_what == CC_CONVERSION_CONTEXT_ARGUMENT)
@@ -287,7 +287,7 @@ static void cc_conversion_qualifiers_discarded_report(cc *c, uint32_t n,
                                                       ast_qualified_type to,
                                                       bool nested)
 {
-    static const char *const g[] = {"incompatible-pointer-types", NULL};
+    static const char *const g[] = {"incompatible-pointer-types", nullptr};
 
     conv_warn(c, n, to, "incompatible-pointer-types-discards-qualifiers", g,
               nested ? "discards qualifiers in nested pointer types"
@@ -351,7 +351,7 @@ CC_PRIVATE uint32_t cc_conversion_check(cc *c, uint32_t n,
                  !cc_type_is_compatible(
                      c, AST_QUALIFIED_TYPE_UNQUALIFIED(AST_TYPE(c, to)->base),
                      AST_QUALIFIED_TYPE_UNQUALIFIED(AST_TYPE(c, from)->base))) {
-            static const char *const g[] = {"pointer-sign", NULL};
+            static const char *const g[] = {"pointer-sign", nullptr};
 
             conv_warn(c, n, to, "pointer-sign", g,
                       "converts between pointers to integer types with "
@@ -438,7 +438,7 @@ static void cc_conversion_literal_check(cc *c, uint32_t n,
     uint32_t e = n, lit;
     double v, t;
     char vs[64], ts[48];
-    const char *what = NULL;
+    const char *what = nullptr;
 
     while (AST_NODE(e)->op == AST_NODE_CAST && !c->span[e].e && AST_NODE(e)->a)
         e = AST_NODE(e)->a;
@@ -481,8 +481,8 @@ static void cc_conversion_literal_check(cc *c, uint32_t n,
         r[0].e = pp_token_end_find(c->p, r[0].b);
         if (what) {
             cc_report_warning(c, "literal-conversion", true,
-                              cc_warning_group_conversion, r[1].b, r, 2, NULL,
-                              0,
+                              cc_warning_group_conversion, r[1].b, r, 2,
+                              nullptr, 0,
                               "implicit conversion of out of range value from "
                               "'%s' to '%s' is undefined",
                               tyname(c, AST_NODE(lit)->ty), tyname(c, to));
@@ -492,7 +492,7 @@ static void cc_conversion_literal_check(cc *c, uint32_t n,
             vs, v, cc_type_size(c, AST_NODE(lit)->ty) == 4 ? 8 : 16);
         cc_report_warning(
             c, "literal-conversion", true, cc_warning_group_conversion, r[1].b,
-            r, 2, NULL, 0,
+            r, 2, nullptr, 0,
             "implicit conversion from '%s' to '%s' changes value from %s to %s",
             tyname(c, AST_NODE(lit)->ty), tyname(c, to), vs, ts);
     }
@@ -656,7 +656,7 @@ CC_PRIVATE void cc_conversion_constant_check(cc *c, uint32_t n,
             cc_report_runtime_defer(c, "constant-conversion",
                                     cc_warning_group_conversion, at, r, 2, vs,
                                     (uint32_t)strlen(vs), "%s", msg);
-            diag_next_id = NULL;
+            diag_next_id = nullptr;
             return;
         }
         {
@@ -666,11 +666,11 @@ CC_PRIVATE void cc_conversion_constant_check(cc *c, uint32_t n,
             d = cc_report_warning_begin(c, "constant-conversion", true,
                                         cc_warning_group_conversion, at, "%s",
                                         msg);
-            diag_next_id = NULL;
+            diag_next_id = nullptr;
 
             if (d) {
-                diag_record_label_add(c->p, d, r[0].b, r[0].e, NULL);
-                diag_record_label_add(c->p, d, r[1].b, r[1].e, NULL);
+                diag_record_label_add(c->p, d, r[0].b, r[0].e, nullptr);
+                diag_record_label_add(c->p, d, r[1].b, r[1].e, nullptr);
                 diag_record_macro_set(d, vs, (uint32_t)strlen(vs));
                 diag_record_emit(c->p, d);
             }
@@ -684,7 +684,8 @@ CC_PRIVATE void cc_conversion_bitfield_constant_check(cc *c, const field *f,
                                                       uint32_t v, uint32_t op)
 {
     static const char *const g[] = {"bitfield-constant-conversion",
-                                    "constant-conversion", "conversion", NULL};
+                                    "constant-conversion", "conversion",
+                                    nullptr};
     cc_value cv;
     int w = f->width;
     bool sg = cc_type_is_signed(c, f->ty);
@@ -713,8 +714,9 @@ CC_PRIVATE void cc_conversion_bitfield_constant_check(cc *c, const field *f,
         uint32_t at = op ? op : r[0].b;
         bool one = sg && w == 1 && x == 1;
 
-        diag_info d = {"warning", at, op ? r : NULL,   op ? 1 : 0,
-                       NULL,      0,  op ? "=" : NULL, (uint32_t)(op ? 1 : 0)};
+        diag_info d = {
+            "warning", at, op ? r : nullptr,   op ? 1 : 0,
+            nullptr,   0,  op ? "=" : nullptr, (uint32_t)(op ? 1 : 0)};
 
         diag_warning_report(c->p,
                             one ? "single-bit-bitfield-constant-conversion"

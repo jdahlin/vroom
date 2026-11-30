@@ -78,7 +78,7 @@ static void diag_fixit_edits_collect(const pp *p, diag_fixit_edit_list *x,
     if (x->n)
         qsort(x->v, x->n, sizeof(*x->v), diag_fixit_edit_compare);
     for (uint32_t i = 0; i < x->n; i++) {
-        const diag_fixit_edit *a = &x->v[i], *l = k ? &x->v[k - 1] : NULL;
+        const diag_fixit_edit *a = &x->v[i], *l = k ? &x->v[k - 1] : nullptr;
 
         if (l && l->f == a->f &&
             (a->b < l->e || (a->b == l->b && a->e == l->e &&
@@ -165,13 +165,13 @@ static void diag_fixit_patch_format(vbuffer *b, const lex_file *f,
     vbuffer_format_append(b, "--- %s\n+++ %s\n", f->path, f->path);
     for (uint32_t i = 0; i < n;) {
         uint32_t c1 = line_of(s, v[i].b), c2, prev = 0, no = 0, nn = 0;
-        vbuffer h = {0};
+        vbuffer h = {nullptr};
 
         c1 = c1 > 3 ? c1 - 3 : 1;
         for (;;) { /* the blocks of one hunk */
             uint32_t j = i + 1, l1 = line_of(s, v[i].b),
                      l2 = line_of(s, v[i].e), mb, me, k;
-            vbuffer mid = {0};
+            vbuffer mid = {nullptr};
 
             while (j < n && line_of(s, v[j].b) <= l2 + 1) {
                 uint32_t le = line_of(s, v[j].e);
@@ -216,7 +216,7 @@ static void diag_fixit_file_write(pp *p, int fd, const lex_file *f,
 {
     char path[4096], tmp[4200];
     const char *fp = f->path;
-    vbuffer o = {0};
+    vbuffer o = {nullptr};
     struct stat st;
     int out;
 
@@ -248,8 +248,8 @@ VPRIV void diag_fixit_output(pp *p)
     int fd = p->options->errfd ? p->options->errfd : 2;
 
     for (int machine = 0; machine < 2; machine++) {
-        diag_fixit_edit_list x = {0};
-        vbuffer b = {0};
+        diag_fixit_edit_list x = {nullptr};
+        vbuffer b = {nullptr};
 
         if (!(machine ? p->options->fix_apply : p->options->diag_patch))
             continue;

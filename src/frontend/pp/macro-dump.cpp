@@ -78,7 +78,7 @@ static void pp_macro_dump_one(char **bp, size_t *np, size_t *capp, uint32_t id,
 /* -dD: the directive in the output, where it is (clang's spelling) */
 static void pp_macro_define_event_print(pp *p, uint32_t id, const pp_macro *m)
 {
-    char *b = NULL;
+    char *b = nullptr;
     size_t n = 0, cap = 0;
 
     if (m) {
@@ -123,7 +123,7 @@ VPRIV void pp_macro_define_events_flush(pp *p)
                                         p->define_events[i].m);
     free(done);
     free(p->define_events);
-    p->define_events = NULL;
+    p->define_events = nullptr;
 }
 
 /* -dD: a #define (m) or #undef (NULL) in the text, where it is; <built-in>'s
@@ -150,8 +150,8 @@ VPRIV void pp_macro_define_event_record(pp *p, uint32_t id, const pp_macro *m,
 
 int pp_macros_dump(pp *p, char **out, size_t *len)
 {
-    uint32_t *ids = NULL, nid = 0, capid = 0;
-    char *b = NULL;
+    uint32_t *ids = nullptr, nid = 0, capid = 0;
+    char *b = nullptr;
     size_t n = 0, cap = 0;
 
     for (uint32_t d = 0; d < PP_MACRO_DIRECTORY_SIZE; d++) {

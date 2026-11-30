@@ -34,9 +34,9 @@ CC_PRIVATE void cc_unused_result_check(cc *c, uint32_t e, bool last)
             diag_span r = cc_node_range(c, e);
             const attrs *a = &c->attr[c->syms[AST_NODE(f)->a].attrs];
 
-            cc_report_warning(c, "unused-result", true, NULL,
-                              cc_node_range(c, AST_NODE(e)->a).b, &r, 1, NULL,
-                              0,
+            cc_report_warning(c, "unused-result", true, nullptr,
+                              cc_node_range(c, AST_NODE(e)->a).b, &r, 1,
+                              nullptr, 0,
                               "ignoring return value of function declared with "
                               "'%s' attribute",
                               a->wur == 2 ? "nodiscard" : "warn_unused_result");
@@ -200,13 +200,13 @@ CC_PRIVATE bool cc_unused_comparison_check(cc *c, uint32_t e)
             k == LEX_TOKEN_EQUAL_EQUAL || k == LEX_TOKEN_EXCLAMATION_EQUAL;
 
         if (cc_report_warning(c, "unused-comparison", true,
-                              cc_warning_group_all, op, &r, 1, NULL, 0,
+                              cc_warning_group_all, op, &r, 1, nullptr, 0,
                               "%s comparison result unused",
                               eq ? "equality" : "relational") &&
             k == LEX_TOKEN_EQUAL_EQUAL) {
             diag_span orr = {op, op + 2};
             diag_fixit fx = {op, op + 2, "=", 0};
-            diag_info d = {"note", op, &orr, 1, &fx, 1, NULL, 0};
+            diag_info d = {"note", op, &orr, 1, &fx, 1, nullptr, 0};
 
             diag_report_extended(
                 c->p, &d,
@@ -244,9 +244,9 @@ CC_PRIVATE void cc_unused_set_only_check(cc *c, uint32_t e)
 /* -Wunused-value: e's value is dropped (a statement; comma: the left operand of a comma) */
 CC_PRIVATE void cc_unused_value_check(cc *c, uint32_t e, bool comma)
 {
-    static const char *const g[] = {"unused", "all", "most", NULL};
+    static const char *const g[] = {"unused", "all", "most", nullptr};
     cc_unused_value_state w;
-    const char *ms = NULL;
+    const char *ms = nullptr;
     uint32_t ml = 0;
 
     if (!c->fn || !e || (AST_NODE(e)->flags & AST_NODE_FLAG_ERROR))

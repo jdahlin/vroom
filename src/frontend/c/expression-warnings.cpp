@@ -31,13 +31,13 @@ CC_PRIVATE void cc_expression_runtime_warn(cc *c, int op, uint32_t l,
         } else if (
             !cv.i &&
             c->fn) /* (clang's DiagRuntimeBehavior: at the end of the function) */
-            cc_report_runtime_defer(c, "division-by-zero", NULL, loc, &rr, 1,
-                                    NULL, 0, "%s by zero is undefined",
+            cc_report_runtime_defer(c, "division-by-zero", nullptr, loc, &rr, 1,
+                                    nullptr, 0, "%s by zero is undefined",
                                     op == LEX_TOKEN_SLASH ? "division"
                                                           : "remainder");
         else if (!cv.i)
-            cc_report_warning(c, "division-by-zero", true, NULL, loc, &rr, 1,
-                              NULL, 0, "%s by zero is undefined",
+            cc_report_warning(c, "division-by-zero", true, nullptr, loc, &rr, 1,
+                              nullptr, 0, "%s by zero is undefined",
                               op == LEX_TOKEN_SLASH ? "division" : "remainder");
         return;
     }
@@ -45,15 +45,16 @@ CC_PRIVATE void cc_expression_runtime_warn(cc *c, int op, uint32_t l,
         ast_qualified_type pt = cc_node_promoted_type(c, l);
         uint64_t w = cc_type_size(c, pt) * 8;
         diag_record *d =
-            cv.i < 0
-                ? cc_report_warning_begin(c, "shift-count-negative", true, NULL,
-                                          loc, "shift count is negative")
-                : cc_report_warning_begin(c, "shift-count-overflow", true, NULL,
-                                          loc, "shift count >= width of type");
+            cv.i < 0 ? cc_report_warning_begin(c, "shift-count-negative", true,
+                                               nullptr, loc,
+                                               "shift count is negative")
+                     : cc_report_warning_begin(c, "shift-count-overflow", true,
+                                               nullptr, loc,
+                                               "shift count >= width of type");
 
         if (!d)
             return;
-        diag_record_label_add(c->p, d, rr.b, rr.e, NULL);
+        diag_record_label_add(c->p, d, rr.b, rr.e, nullptr);
         if (cv.i < 0)
             diag_record_help_set(c->p, d,
                                  "a shift by a negative count is undefined");
@@ -80,14 +81,14 @@ cc_expression_logical_constant_warn(cc *c, int op, uint32_t l, uint32_t r,
                *bo = op == LEX_TOKEN_AMPERSAND_AMPERSAND ? "&" : "|";
     diag_span lr = cc_node_range(c, l), rr = cc_node_range(c, r);
     diag_record *d = cc_report_warning_begin(
-                    c, "constant-logical-operand", true, NULL, loc,
+                    c, "constant-logical-operand", true, nullptr, loc,
                     "use of logical '%s' with constant operand", o),
                 *n;
 
     (void)v;
     if (!d)
         return;
-    diag_record_label_add(c->p, d, rr.b, rr.e, NULL);
+    diag_record_label_add(c->p, d, rr.b, rr.e, nullptr);
     n = diag_record_note_add(c->p, d, loc, "use '%s' for a bitwise operation",
                              bo);
     if (n)
@@ -180,7 +181,7 @@ cc_expression_self_compare_warn(cc *c, int op, uint32_t l, uint32_t r,
     (void)l, (void)r;
     if (c->dead && c->fn)
         return;
-    d = cc_report_warning_begin(c, "tautological-compare", true, NULL, loc,
+    d = cc_report_warning_begin(c, "tautological-compare", true, nullptr, loc,
                                 "self-comparison always evaluates to %s",
                                 t ? "true" : "false");
     if (!d)
@@ -277,12 +278,12 @@ cc_expression_null_compare_warn(cc *c, int op, uint32_t x, uint32_t nul)
                   ? 2
                   : 1;
     d = cc_report_warning_begin(
-        c, "tautological-pointer-compare", true, NULL, at,
+        c, "tautological-pointer-compare", true, nullptr, at,
         "comparison of %s'%s' %s to a null pointer is always %s", what, nm,
         eq ? "equal" : "not equal", eq ? "false" : "true");
     if (d) {
-        diag_record_label_add(c->p, d, xr.b, xr.e, NULL);
-        diag_record_label_add(c->p, d, nr.b, nr.e, NULL);
+        diag_record_label_add(c->p, d, xr.b, xr.e, nullptr);
+        diag_record_label_add(c->p, d, nr.b, nr.e, nullptr);
         if (fn) {
             const ctype *ft = AST_TYPE(c, y->ty);
             diag_record *k = diag_record_note_add(
@@ -369,18 +370,18 @@ cc_expression_range_compare_warn(cc *c, uint32_t n, int nk, uint32_t loc)
     }
     cc_format_i128(vs, sizeof vs, v.i);
     d = cc_report_warning_begin(c, "tautological-constant-out-of-range-compare",
-                                true, NULL, loc,
+                                true, nullptr, loc,
                                 "result of comparison of constant %s with "
                                 "expression of type '%s' is always %s",
                                 vs, tyname(c, ot), res ? "true" : "false");
     if (!d)
         return;
     if (nk)
-        diag_record_label_add(c->p, d, orr.b, orr.e, NULL),
-            diag_record_label_add(c->p, d, kr.b, kr.e, NULL);
+        diag_record_label_add(c->p, d, orr.b, orr.e, nullptr),
+            diag_record_label_add(c->p, d, kr.b, kr.e, nullptr);
     else
-        diag_record_label_add(c->p, d, kr.b, kr.e, NULL),
-            diag_record_label_add(c->p, d, orr.b, orr.e, NULL);
+        diag_record_label_add(c->p, d, kr.b, kr.e, nullptr),
+            diag_record_label_add(c->p, d, orr.b, orr.e, nullptr);
     {
         char ls[48], hs[48];
 
@@ -467,8 +468,8 @@ CC_PRIVATE void cc_expression_overflow_warn(cc *c, int op, uint32_t n,
                 o[k++] = '\'';
         }
         o[k] = 0;
-        cc_report_warning(c, "integer-overflow", true, NULL, loc, &r, 1, NULL,
-                          0,
+        cc_report_warning(c, "integer-overflow", true, nullptr, loc, &r, 1,
+                          nullptr, 0,
                           "overflow in expression; result is %s with type '%s'",
                           o, tyname(c, t));
     }
@@ -505,7 +506,7 @@ CC_PRIVATE void cc_expression_self_assign_warn(cc *c, uint32_t l, uint32_t r,
 
         cc_report_warning(
             c, "self-assign", false, cc_warning_group_self_assign, loc, rr, 2,
-            NULL, 0,
+            nullptr, 0,
             "explicitly assigning value of variable of type '%s' to itself",
             tyname(c, AST_NODE(l)->ty));
     }

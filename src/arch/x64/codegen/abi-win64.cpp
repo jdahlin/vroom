@@ -371,8 +371,8 @@ VPRIV void x64w_params(codegen_context *e, walk_argument *a, int n,
         if (y->sc != AST_STORAGE_STATIC && y->name &&
             CODEGEN_IDENTIFIER_IS(y->name, "main")) {
             e->has_calls = true;
-            x64w_call(e, CODEGEN_FIXED_REFERENCE(FN___MAIN), NULL, NULL, 0,
-                      false, NULL, codegen_type_primitive(AST_TYPE_VOID));
+            x64w_call(e, CODEGEN_FIXED_REFERENCE(FN___MAIN), nullptr, nullptr,
+                      0, false, nullptr, codegen_type_primitive(AST_TYPE_VOID));
         }
     }
 }
@@ -433,5 +433,5 @@ VPRIV void x64w_helper(codegen_context *e, int fn, const int64_t *in,
     x64w_classify(e, rt, &r, false);
     r.slot = res;
     e->has_calls = true;
-    x64w_call(e, CODEGEN_FIXED_REFERENCE(fn), NULL, a, n, false, &r, rt);
+    x64w_call(e, CODEGEN_FIXED_REFERENCE(fn), nullptr, a, n, false, &r, rt);
 }

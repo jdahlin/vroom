@@ -91,7 +91,7 @@ VPRIV bool vccd_request_is_version_banner(const struct vccd_request *r)
 /* the one input of a compile: a .c or .S file anywhere on the line or "-", NULL if none or several */
 VPRIV const char *vccd_request_input_find(const struct vccd_request *r)
 {
-    const char *in = NULL;
+    const char *in = nullptr;
 
     for (int i = 1; i < r->argc; i++) {
         const char *a = r->argv[i];
@@ -101,7 +101,7 @@ VPRIV const char *vccd_request_input_find(const struct vccd_request *r)
                 a,
                 "-")) { /* stdin (Kconfig's cc-version.sh, tools-support-relr.sh) */
             if (in)
-                return NULL;
+                return nullptr;
             in = a;
             continue;
         }
@@ -112,7 +112,7 @@ VPRIV const char *vccd_request_input_find(const struct vccd_request *r)
         }
         if (n < 3 || a[n - 2] != '.' || (a[n - 1] != 'c' && a[n - 1] != 'S') ||
             in)
-            return NULL; /* another kind of input (.o, .s, ...) or a second one */
+            return nullptr; /* another kind of input (.o, .s, ...) or a second one */
         in = a;
     }
     return in;

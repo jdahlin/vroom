@@ -49,7 +49,7 @@ static inline uint32_t vstring_table_layout(vstring_ref *v, uint32_t n,
                                             uint32_t start)
 {
     uint32_t size = start, prevoff = 0, prevn = 0;
-    const char *prev = NULL;
+    const char *prev = nullptr;
 
     qsort(v, n, sizeof *v, vstring_ref_tail_compare);
     for (const auto &ref : vspan(v, n)) {

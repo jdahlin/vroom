@@ -138,7 +138,7 @@ static const char *driver_target_features_parse(
     }
     *raw = *features;
     x86_features_finish(features, *disabled);
-    return NULL;
+    return nullptr;
 }
 
 /* 0 to go on; 1: the job ends (status and message set) */

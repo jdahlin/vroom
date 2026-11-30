@@ -44,7 +44,7 @@ static inline void vdefer_free(void *pp)
     void **p = (void **)pp;
 
     free(*p);
-    *p = NULL;
+    *p = nullptr;
 }
 #define VAUTOFREE VCLEANUP(vdefer_free)
 
@@ -62,7 +62,7 @@ static inline void vdefer_unlock(pthread_mutex_t **m)
 {
     if (*m) {
         pthread_mutex_unlock(*m);
-        *m = NULL;
+        *m = nullptr;
     }
 }
 

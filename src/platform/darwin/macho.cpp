@@ -131,7 +131,7 @@ static void *zalloc(ElfObj *o, size_t n)
     size_t at = (r->used + 15) & ~(size_t)15;
     if (at + n > r->cap) {
         elf_error(o, "out of memory");
-        return NULL;
+        return nullptr;
     }
     r->used = at + n;
     VASAN_UNPOISON(r->base + at, n);
@@ -225,7 +225,8 @@ static int user_sec(ElfObj *o, Mo *m, const ElfSec *se)
         }
         flags = types[k].v;
     }
-    for (const char *a = nf > 3 ? f[3] : NULL, *ae = a ? f[3] + fl[3] : NULL;
+    for (const char *a = nf > 3 ? f[3] : nullptr,
+                    *ae = a ? f[3] + fl[3] : nullptr;
          a && a < ae;) {
         const char *z = (const char *)(memchr(a, '+', (size_t)(ae - a)));
         if (!z)
@@ -364,18 +365,19 @@ static void resolve(ElfObj *o, Mo *m, ElfFix *x)
     uint64_t P = m->vaddr[f->sec] + f->base + x->off;
     uint32_t raddr = (uint32_t)(P - m->maddr[ms]);
     uint32_t aid = x->v.add, bid = x->v.sub;
-    ElfSym *a = aid ? elf_symp(o, aid) : 0, *b = bid ? elf_symp(o, bid) : 0;
+    ElfSym *a = aid ? elf_symp(o, aid) : nullptr,
+           *b = bid ? elf_symp(o, bid) : nullptr;
     int64_t c = x->v.c;
     uint32_t t = x->type;
 
     if (a && (a->flags & ESYM_ABS)) {
         c += (int64_t)a->value;
-        a = 0;
+        a = nullptr;
         aid = 0;
     }
     if (b && (b->flags & ESYM_ABS)) {
         c -= (int64_t)b->value;
-        b = 0;
+        b = nullptr;
         bid = 0;
     }
     if (b) {

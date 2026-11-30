@@ -32,7 +32,7 @@ VPRIV int vccd_program_spawn(const struct vccd_request *r, const char *prog)
             strncmp(*e, "LD_LIBRARY_PATH=", 16) &&
             strncmp(*e, "LD_AUDIT=", 9) && strncmp(*e, "VCC_UMASK=", 10))
             env[ne++] = *e;
-    env[ne] = NULL;
+    env[ne] = nullptr;
     posix_spawn_file_actions_init(&fa);
     for (i = 0; i < 3; i++)
         if (r->fds[i] >= 0)
@@ -48,7 +48,7 @@ VPRIV int vccd_program_spawn(const struct vccd_request *r, const char *prog)
     err = posix_spawn(&pid, prog, &fa, &sa, r->argv, env);
     posix_spawnattr_destroy(&sa);
 #else
-    err = posix_spawn(&pid, prog, &fa, NULL, r->argv, env);
+    err = posix_spawn(&pid, prog, &fa, nullptr, r->argv, env);
 #endif
     r->argv[0] = saved;
     free(env);

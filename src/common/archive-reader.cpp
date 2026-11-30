@@ -40,7 +40,7 @@ static uint64_t varchive_field_number(const char *field, size_t n)
 
     memcpy(text, field, n);
     text[n] = 0;
-    return strtoull(text, NULL, 10);
+    return strtoull(text, nullptr, 10);
 }
 
 static bool varchive_name_is_bsd_symbol_table(const char *name, size_t length)

@@ -20,7 +20,7 @@ VPRIV ld_eh_frame_record *ld_eh_frame_records_split(struct ld_context *ctx,
 {
     const ld_input_section *is = &ctx->inputs.sections.v[si];
     const char *path = ctx->inputs.objects.v[is->object]->path;
-    ld_eh_frame_record *v = NULL;
+    ld_eh_frame_record *v = nullptr;
     uint32_t n = 0, cap = 0, r = 0;
 
     for (uint64_t off = 0; off + 4 <= is->size;) {
@@ -32,7 +32,7 @@ VPRIV ld_eh_frame_record *ld_eh_frame_records_split(struct ld_context *ctx,
                 "%s:(.eh_frame+0x%llx): 64-bit DWARF records are not supported",
                 path, (unsigned long long)off);
             free(v);
-            return NULL;
+            return nullptr;
         }
         if (len == 0) /* a terminator */
             break;
@@ -40,7 +40,7 @@ VPRIV ld_eh_frame_record *ld_eh_frame_records_split(struct ld_context *ctx,
             ld_error_report(ctx, "%s:(.eh_frame+0x%llx): CIE/FDE too small",
                             path, (unsigned long long)off);
             free(v);
-            return NULL;
+            return nullptr;
         }
         uint32_t id = ld_u32_load(is->data + off + 4);
         ld_eh_frame_record e = {
@@ -52,7 +52,7 @@ VPRIV ld_eh_frame_record *ld_eh_frame_records_split(struct ld_context *ctx,
                                 "%s:(.eh_frame+0x%llx): invalid CIE reference",
                                 path, (unsigned long long)off);
                 free(v);
-                return NULL;
+                return nullptr;
             }
             e.cie_offset = (uint32_t)(off + 4 - id);
         }
@@ -74,7 +74,7 @@ VPRIV ld_eh_frame_record *ld_eh_frame_records_split(struct ld_context *ctx,
             ld_error_report(ctx, "%s:(.eh_frame): relocations are not sorted",
                             path);
             free(v);
-            return NULL;
+            return nullptr;
         }
     *nrec = n;
     return v;
@@ -155,7 +155,7 @@ static uint32_t ld_eh_frame_record_section_make(struct ld_context *ctx,
                                     ? ld_region_alloc((e->end_relocation -
                                                        e->first_relocation) *
                                                       sizeof(elf_rela))
-                                    : NULL);
+                                    : nullptr);
 
     for (uint32_t k = e->first_relocation; k < e->end_relocation; k++) {
         rl[k - e->first_relocation] = src.rela[k];
@@ -195,9 +195,9 @@ VPRIV void ld_eh_frame_merge(struct ld_context *ctx)
             uint32_t sec;
             ld_eh_frame_record rec;
             VVEC(uint32_t) fdes;
-        } *cies = NULL;
+        } *cies = nullptr;
         uint32_t ncie = 0, capc = 0;
-        VVEC(uint32_t) rest = {0};
+        VVEC(uint32_t) rest = {nullptr};
 
         for (auto section : id->sections) {
             uint32_t si = section;
@@ -228,7 +228,7 @@ VPRIV void ld_eh_frame_merge(struct ld_context *ctx)
                             ctx, o,
                             is->rela[record.first_relocation].r_info >> 32)))
                     continue; /* lld: an FDE without a live target */
-                const ld_eh_frame_record *ce = NULL;
+                const ld_eh_frame_record *ce = nullptr;
 
                 for (const auto &entry : vspan(rec, nrec))
                     if (entry.is_cie && entry.offset == record.cie_offset)
@@ -261,7 +261,7 @@ VPRIV void ld_eh_frame_merge(struct ld_context *ctx)
                 LD_SECTION_KIND_NONE; /* replaced by its records */
         }
         /* the records in place of the first .eh_frame input */
-        VVEC(uint32_t) out = {0};
+        VVEC(uint32_t) out = {nullptr};
 
         for (uint32_t k = 0; k < first; k++)
             VVEC_PUSH(out, rest.v[k], ld_region_alloc);

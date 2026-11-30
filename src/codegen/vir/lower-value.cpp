@@ -385,7 +385,7 @@ VPRIV codegen_value virbuild_un(codegen_context *e, int op, int size,
 {
     uint32_t ty = virbuild_integer_type(size),
              x = virbuild_walker_value_get(e, &a, ty);
-    int r = virbuild_result_register_pick(e, &a, NULL);
+    int r = virbuild_result_register_pick(e, &a, nullptr);
 
     virbuild_register_write(
         e, r,
@@ -1538,7 +1538,7 @@ VPRIV codegen_value virbuild_fneg(codegen_context *e, ast_qualified_type t,
 {
     uint32_t ty = virbuild_float_type(e, t),
              x = virbuild_walker_value_get(e, &a, ty);
-    int r = virbuild_float_result_register(e, &a, NULL);
+    int r = virbuild_float_result_register(e, &a, nullptr);
 
     bool prod =
         a.kind == CODEGEN_VALUE_REGISTER &&
@@ -1560,7 +1560,7 @@ VPRIV codegen_value virbuild_fsqrt(codegen_context *e, ast_qualified_type t,
 {
     uint32_t ty = virbuild_float_type(e, t),
              x = virbuild_walker_value_get(e, &a, ty);
-    int r = virbuild_float_result_register(e, &a, NULL);
+    int r = virbuild_float_result_register(e, &a, nullptr);
 
     virbuild_register_write(
         e, r, virbuild_insn_append(e, VIR_OP_FSQRT, ty, 0, x, 0, 0));
@@ -1646,7 +1646,7 @@ VPRIV codegen_value virbuild_cvt(codegen_context *e, codegen_value v,
             x = virbuild_insn_append(
                 e, a == VIR_TYPE_F32 ? VIR_OP_FEXT : VIR_OP_FTRUNC, b, 0, x, 0,
                 0);
-        r = virbuild_float_result_register(e, &v, NULL);
+        r = virbuild_float_result_register(e, &v, nullptr);
         virbuild_register_write(e, r, x);
         return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                            .register_number = (uint8_t)r);

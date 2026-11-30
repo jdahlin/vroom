@@ -33,7 +33,7 @@ static uint32_t cc_sizeof_type_build(cc *c, ast_qualified_type t, uint32_t loc,
     if (!cc_type_complete(c, t)) {
         r = e ? cc_node_range(c, e)
               : VCC_LITERAL(diag_span, r.b, pp_token_end_find(c->p, r.e));
-        report(c, "error", loc, &r, 1, NULL, 0,
+        report(c, "error", loc, &r, 1, nullptr, 0,
                "invalid application of 'sizeof' to an incomplete type '%s'",
                tyname(c, t));
         if (cc_type_is_record(c, t) || k == AST_TYPE_ENUM)
@@ -165,8 +165,8 @@ static __attribute__((noinline)) uint32_t cc_unary_operator_parse(cc *c)
             diag_span r = cc_node_range(c, AST_NODE(n)->a);
 
             cc_report_warning(
-                c, "void-ptr-dereference", true, NULL, loc, &r, 1, NULL, 0,
-                "ISO C does not allow indirection on operand of type '%s'",
+                c, "void-ptr-dereference", true, nullptr, loc, &r, 1, nullptr,
+                0, "ISO C does not allow indirection on operand of type '%s'",
                 tyname(c, AST_NODE(AST_NODE(n)->a)->ty));
         }
         return n;
@@ -191,7 +191,7 @@ static __attribute__((noinline)) uint32_t cc_unary_operator_parse(cc *c)
                        !cc_type_is_integer(c, AST_NODE(n)->ty))) {
             diag_span r = cc_node_range(c, n);
 
-            report(c, "error", loc, &r, 1, NULL, 0,
+            report(c, "error", loc, &r, 1, nullptr, 0,
                    "invalid argument type '%s' to unary expression",
                    tyname(c, AST_NODE(n)->ty));
             return cc_node_error_new(c, loc);
@@ -283,7 +283,7 @@ static __attribute__((noinline)) uint32_t cc_unary_operator_parse(cc *c)
         ast_qualified_type ty;
 
         next(c);
-        n = cc_sizeof_operand_parse(c, &ty, NULL);
+        n = cc_sizeof_operand_parse(c, &ty, nullptr);
         if (n == UINT32_MAX) {
             while (cc_type_is_array(c, ty))
                 ty = AST_TYPE(c, ty)->base;
@@ -399,7 +399,7 @@ static uint32_t cc_explicit_cast_build(cc *c, uint32_t n, ast_qualified_type to,
         if (!cc_conversion_is_union_target(c, to, n)) {
             diag_span sp = cc_node_range(c, n);
 
-            report(c, "error", loc, &sp, 1, NULL, 0,
+            report(c, "error", loc, &sp, 1, nullptr, 0,
                    "cast to union type from type '%s' not present in union",
                    tyname(c, AST_NODE(n)->ty));
         }
@@ -483,7 +483,7 @@ static uint32_t cc_explicit_cast_build(cc *c, uint32_t n, ast_qualified_type to,
         diag_span r2 = cc_node_range(c, n);
 
         report(
-            c, "error", r2.b, &r2, 1, NULL, 0,
+            c, "error", r2.b, &r2, 1, nullptr, 0,
             "operand of type '%s' where arithmetic or pointer type is required",
             tyname(c, AST_NODE(n)->ty));
         n = cc_node_integer_new(c, 0, AST_QUALIFIED_TYPE_UNQUALIFIED(to), loc);

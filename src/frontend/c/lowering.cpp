@@ -123,7 +123,7 @@ CC_PRIVATE void cc_operands_invalid_report(cc *c, int op, uint32_t l,
     if ((AST_NODE(l)->flags | AST_NODE(r)->flags) & AST_NODE_FLAG_ERROR)
         return;
     c->dms = cc_punctuator_spelling(op);
-    report(c, "error", loc, s, 2, NULL, 0,
+    report(c, "error", loc, s, 2, nullptr, 0,
            "invalid operands to binary expression ('%s' and '%s')",
            tyname(c, AST_NODE(l)->ty), tyname(c, AST_NODE(r)->ty));
 }

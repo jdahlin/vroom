@@ -180,11 +180,11 @@ static void *driver_snapshot_pointer_encode(driver_snapshot_coder *k,
                                             const void *p)
 {
     if (!p)
-        return NULL;
+        return nullptr;
     if ((const char *)p < k->heap ||
         (const char *)p >= k->heap + k->heap_size) {
         k->failed = true;
-        return NULL;
+        return nullptr;
     }
     return (void *)((uintptr_t)((const char *)p - k->heap) + 1);
 }
@@ -192,7 +192,7 @@ static void *driver_snapshot_pointer_encode(driver_snapshot_coder *k,
 static void *driver_snapshot_pointer_decode(const driver_snapshot_coder *k,
                                             const void *p)
 {
-    return p ? k->target_heap + ((uintptr_t)p - 1) : NULL;
+    return p ? k->target_heap + ((uintptr_t)p - 1) : nullptr;
 }
 
 static inline uint32_t driver_snapshot_location_encode(driver_snapshot_coder *k,
@@ -298,7 +298,7 @@ static void driver_snapshot_state_translate(driver_snapshot_coder *k, cc *s,
         P(s->ldir[i]);
     }
 #undef P
-    s->switch_cases = NULL;
+    s->switch_cases = nullptr;
 }
 
 /* ---------------- snapshots ---------------- */
@@ -333,7 +333,7 @@ driver_snapshot_ancestor_find(const driver_snapshot_node *n)
         if (s)
             return s;
     }
-    return NULL;
+    return nullptr;
 }
 
 static _Thread_local char *driver_snapshot_image_buffer;
@@ -346,8 +346,8 @@ driver_snapshot_take(const cc *c, const driver_snapshot_node *n, uint32_t base)
     size_t sz[DRIVER_SNAPSHOT_ARRAY_COUNT], tot = 0,
                                             off[DRIVER_SNAPSHOT_ARRAY_COUNT];
     char *img[DRIVER_SNAPSHOT_ARRAY_COUNT];
-    driver_snapshot_coder k = {c->heap, (size_t)(c->hp - c->heap), NULL, base,
-                               false};
+    driver_snapshot_coder k = {c->heap, (size_t)(c->hp - c->heap), nullptr,
+                               base, false};
     driver_snapshot *s;
 
     for (int a = 0; a < DRIVER_SNAPSHOT_ARRAY_COUNT; a++) {
@@ -362,12 +362,12 @@ driver_snapshot_take(const cc *c, const driver_snapshot_node *n, uint32_t base)
         driver_snapshot_image_capacity =
             (tot + ((size_t)1 << 24)) & ~(((size_t)1 << 24) - 1);
         driver_snapshot_image_buffer =
-            (char *)mmap(NULL, driver_snapshot_image_capacity,
+            (char *)mmap(nullptr, driver_snapshot_image_capacity,
                          PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
         if (driver_snapshot_image_buffer == MAP_FAILED) {
-            driver_snapshot_image_buffer = NULL,
+            driver_snapshot_image_buffer = nullptr,
             driver_snapshot_image_capacity = 0;
-            return NULL;
+            return nullptr;
         }
     }
     for (int a = 0; a < DRIVER_SNAPSHOT_ARRAY_COUNT; a++) {
@@ -381,14 +381,14 @@ driver_snapshot_take(const cc *c, const driver_snapshot_node *n, uint32_t base)
     DRIVER_SNAPSHOT_LOCATIONS(img, c, ENC);
 #undef ENC
     if (k.failed)
-        return NULL;
+        return nullptr;
     s = (driver_snapshot *)(driver_snapshot_allocate(sizeof(*s)));
     s->state = *c;
     driver_snapshot_state_translate(&k, &s->state, true);
     s->state.prevloc = driver_snapshot_location_encode(&k, c->prevloc);
     if (k.failed) {
         free(s);
-        return NULL;
+        return nullptr;
     }
     {
         size_t own = sizeof(*s);
@@ -433,7 +433,7 @@ static void driver_snapshot_restore(cc *c, const driver_snapshot *s,
                                     uint32_t base)
 {
     cc keep = *c;
-    driver_snapshot_coder k = {NULL, 0, c->heap, base, false};
+    driver_snapshot_coder k = {nullptr, 0, c->heap, base, false};
     char *img[DRIVER_SNAPSHOT_ARRAY_COUNT];
 
     /* ASan: the heap past this TU's first allocations is poisoned */
@@ -555,7 +555,7 @@ static driver_snapshot_node *driver_snapshot_node_child(driver_snapshot_node *n,
             if (x->element == e && x->counter == ctr)
                 return x;
         if (!make)
-            return NULL;
+            return nullptr;
         x = (driver_snapshot_node *)(calloc(1, sizeof(*x)));
         x->element = e;
         x->counter = ctr;
@@ -577,7 +577,7 @@ static void driver_snapshot_environment_read(void)
 
     atomic_store(&driver_snapshot_memory_limit, (uint64_t)(m ? atoll(m) : 256)
                                                     << 20);
-    driver_snapshot_disabled = getenv("VCC_NODC") != NULL;
+    driver_snapshot_disabled = getenv("VCC_NODC") != nullptr;
 }
 
 void driver_declaration_cache_begin(cc *c)
@@ -587,7 +587,7 @@ void driver_declaration_cache_begin(cc *c)
     pthread_once(
         &once,
         driver_snapshot_environment_read); /* worker threads race to the first TU */
-    c->dc = NULL;
+    c->dc = nullptr;
     if (driver_snapshot_disabled)
         return;
     c->dc = (struct driver_declaration_cache_state *)(calloc(
@@ -603,7 +603,7 @@ void driver_declaration_cache_end(cc *c)
                                   pp_skipped_token_count(c->p),
                                   memory_order_relaxed);
     free(c->dc);
-    c->dc = NULL;
+    c->dc = nullptr;
 }
 
 void driver_declaration_cache_materialize(cc *c)
@@ -682,7 +682,7 @@ void driver_declaration_cache_boundary_slow(cc *c)
                                          memory_order_relaxed)) {
                 driver_snapshot *s = driver_snapshot_take(c, d->node,
                                                           d->location_base),
-                                *z = NULL;
+                                *z = nullptr;
 
                 if (s && atomic_compare_exchange_strong_explicit(
                              &d->node->snapshot, &z, s, memory_order_release,

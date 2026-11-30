@@ -29,15 +29,15 @@
 /* the tokens of a file (whole, zero padded), lexed */
 static lex_file driver_tokens_lex_string(const char *s, size_t n)
 {
-    lex_file f = {0};
-    char *src = (char *)mmap(NULL, n + 4096, PROT_READ | PROT_WRITE,
+    lex_file f = {nullptr};
+    char *src = (char *)mmap(nullptr, n + 4096, PROT_READ | PROT_WRITE,
                              MAP_PRIVATE | MAP_ANON, -1, 0);
-    lex_token *tok = (lex_token *)(mmap(NULL, (n + 2) * sizeof(lex_token),
+    lex_token *tok = (lex_token *)(mmap(nullptr, (n + 2) * sizeof(lex_token),
                                         PROT_READ | PROT_WRITE,
                                         MAP_PRIVATE | MAP_ANON, -1, 0));
     size_t sn = lex_scratch_size(n) + 4096;
-    void *scr =
-        mmap(NULL, sn, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    void *scr = mmap(nullptr, sn, PROT_READ | PROT_WRITE,
+                     MAP_PRIVATE | MAP_ANON, -1, 0);
 
     memcpy(src, s, n);
     f.src = src;
@@ -97,8 +97,8 @@ static int driver_tokens_compare_buffers(const lex_file *pa, const lex_file *pb,
 static uint64_t driver_tokens_hash(const lex_file *f)
 {
     size_t cap = (size_t)f->size + (size_t)f->ntok * 5 + 64, n = 0;
-    unsigned char *b = (unsigned char *)mmap(NULL, cap, PROT_READ | PROT_WRITE,
-                                             MAP_PRIVATE | MAP_ANON, -1, 0);
+    unsigned char *b = (unsigned char *)mmap(
+        nullptr, cap, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
     uint64_t h;
 
     for (auto &token : vspan(f->tok, f->ntok)) {
@@ -196,7 +196,7 @@ int driver_tokens_compare(const char *ours, size_t on, const char *refpath)
         return 0;
     }
     {
-        char *m = (char *)(mmap(NULL, (size_t)st.st_size + 1, PROT_READ,
+        char *m = (char *)(mmap(nullptr, (size_t)st.st_size + 1, PROT_READ,
                                 MAP_PRIVATE, fd, 0));
 
         VCLOSE(fd);
@@ -256,7 +256,7 @@ VPRIV void driver_tokens_hash_run(struct driver_job *job, pp *p,
         const char *fn[4096];
         size_t nf;
         ptok t;
-        const int count_only = getenv("VPP_TOKCOUNT") != NULL;
+        const int count_only = getenv("VPP_TOKCOUNT") != nullptr;
 
 #define DRIVER_TOKENS_HASH_BYTES(ptr, len)                                     \
     do {                                                                       \

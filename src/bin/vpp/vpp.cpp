@@ -106,7 +106,7 @@ static void vpp_job_run(void *arg, size_t k)
    budget, so they only run when TUs leave threads idle */
 static void vpp_pass_run(int nthr)
 {
-    vtask_parallel_for((size_t)vpp_job_count, nthr, vpp_job_run, NULL, 0);
+    vtask_parallel_for((size_t)vpp_job_count, nthr, vpp_job_run, nullptr, 0);
 }
 
 static int vpp_batch_run(const char *file, int nthr, const char *statsf)
@@ -277,7 +277,7 @@ static int vpp_vlink_spawn(int argc, char **argv, void *ctx)
     *strrchr(self, '/') = 0;
     snprintf(path, sizeof path, "%s/vlink", self);
     argv[0] = path;
-    if (posix_spawn(&pid, path, NULL, NULL, argv, environ)) {
+    if (posix_spawn(&pid, path, nullptr, nullptr, argv, environ)) {
         fprintf(stderr, "vcc: error: cannot run %s\n", path);
         return 1;
     }
@@ -301,10 +301,10 @@ static const cmdlib_option vpp_options[] = {
     {OPT_BATCH, "--batch", "LIST", "Run the listed compiler jobs.", false},
     {OPT_J, "-j", "N", "Batch worker count.", false},
     {OPT_C, "-C", "DIR", "Batch working directory.", false},
-    {OPT_CMP, "--cmp", NULL, "Compare batch outputs.", false},
+    {OPT_CMP, "--cmp", nullptr, "Compare batch outputs.", false},
     {OPT_WARM, "--warm", "N", "Set batch warmup count.", false},
     {OPT_STATS, "--stats", "FILE", "Write batch statistics.", false},
-    {0, NULL, NULL, NULL, false}};
+    {0, nullptr, nullptr, nullptr, false}};
 
 /*
  * --cxx-prefix-batch JOBS -j N ARGS (doc/PLAN-cxx-snapshot.md CS4, Linux and
@@ -353,9 +353,9 @@ static void vpp_fork_at_boundary(void *context, struct driver_files *files)
 
 static int vpp_fork_batch_run(int argc, char **argv)
 {
-    struct vpp_fork_batch b = {NULL, NULL, 0, atoi(argv[4])};
+    struct vpp_fork_batch b = {nullptr, nullptr, 0, atoi(argv[4])};
     FILE *f = fopen(argv[2], "r");
-    char *line = NULL;
+    char *line = nullptr;
     size_t room = 0;
     ssize_t n;
     driver_environment e = {.outfd = 1, .errfd = 2};
@@ -411,7 +411,7 @@ int main(int argc, char **argv)
     driver_environment e = {.outfd = 1, .errfd = 2};
     const char *w = getenv("VPP_WARM");
 
-    int command = cmdlib_match(vpp_options, argc - 1, argv + 1, NULL);
+    int command = cmdlib_match(vpp_options, argc - 1, argv + 1, nullptr);
     if (argc == 4 && command == OPT_CMP_FILES) {
         int fd = open(argv[2], O_RDONLY);
         struct stat st;
@@ -419,16 +419,16 @@ int main(int argc, char **argv)
         if (fd < 0 || fstat(fd, &st))
             return 2;
         return driver_tokens_compare(
-            (const char *)(mmap(NULL, (size_t)st.st_size + 1, PROT_READ,
+            (const char *)(mmap(nullptr, (size_t)st.st_size + 1, PROT_READ,
                                 MAP_PRIVATE, fd, 0)),
             (size_t)st.st_size, argv[3]);
     }
     if (argc >= 3 && command == OPT_BATCH) {
         int nthr = vtask_jobs_from_environment(6);
-        const char *statsf = NULL;
+        const char *statsf = nullptr;
 
         for (int i = 3; i < argc; i++) {
-            int option = cmdlib_match(vpp_options, argc - i, argv + i, NULL);
+            int option = cmdlib_match(vpp_options, argc - i, argv + i, nullptr);
             if (option == OPT_J)
                 nthr = atoi(argv[++i]);
             else if (option == OPT_C)
@@ -452,10 +452,10 @@ int main(int argc, char **argv)
             av[n++] = entry;
         av[n++] = "-o";
         av[n++] = "/dev/null";
-        av[n] = NULL;
+        av[n] = nullptr;
         driver_job_run(n, av, &q);
     }
     if (driver_mingw_link_wanted(argc, argv))
-        return driver_mingw_link_run(argc, argv, &e, vpp_vlink_spawn, NULL);
+        return driver_mingw_link_run(argc, argv, &e, vpp_vlink_spawn, nullptr);
     return driver_job_run(argc, argv, &e);
 }

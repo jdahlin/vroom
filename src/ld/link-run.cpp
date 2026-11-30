@@ -311,7 +311,7 @@ VPRIV int ld_link_run(struct ld_context *ctx, int argc, char **argv)
     ctx->output.image = (uint8_t *)ld_region_large_alloc(ctx->layout.file_size);
     /* RELATIVE relocations: per section, in address order */
     if (ctx->output.rela_dyn_section != LD_NONE && ctx->output.relative_count) {
-        VVEC(uint32_t) dl = {0};
+        VVEC(uint32_t) dl = {nullptr};
         for (uint32_t i = 0; i < ctx->inputs.sections.n; i++)
             if (ctx->inputs.sections.v[i].dynamic_relocation_count)
                 VVEC_PUSH(dl, i, ld_region_alloc);

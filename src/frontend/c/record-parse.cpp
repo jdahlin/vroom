@@ -30,7 +30,7 @@ cc_record_member_semicolon_expect(cc *c)
     diag_fixit fx = {e, e, ";", (uint8_t)(cc_token_semicolon_approximate(c))};
     bool end = cc_token_is(c, LEX_TOKEN_RIGHT_BRACE);
 
-    report(c, end ? "warning" : "error", e, NULL, 0, &fx, 1,
+    report(c, end ? "warning" : "error", e, nullptr, 0, &fx, 1,
            "expected ';' at end of declaration list");
     if (!end)
         cc_recovery_skip_semicolon(c);
@@ -156,7 +156,7 @@ __attribute__((noinline)) CC_PRIVATE void cc_record_body_parse(cc *c,
                 if (!cc_type_complete(c, t))
                     ; /* clang: only "field has incomplete type", below */
                 else if (!cc_type_is_integer(c, t))
-                    report(c, "error", d.loc, &wr, 1, NULL, 0,
+                    report(c, "error", d.loc, &wr, 1, nullptr, 0,
                            "bit-field '%.*s' has non-integral type '%s'",
                            CC_IDENTIFIER(d.name), tyname(c, t));
                 if (!cc_type_complete(c, t))
@@ -181,7 +181,7 @@ __attribute__((noinline)) CC_PRIVATE void cc_record_body_parse(cc *c,
                             (unsigned long long)bits);
                     w = 0;
                 } else if (w == 0 && d.name)
-                    report(c, "error", d.loc, &wr, 1, NULL, 0,
+                    report(c, "error", d.loc, &wr, 1, nullptr, 0,
                            "named bit-field '%.*s' has zero width",
                            CC_IDENTIFIER(d.name));
                 f.bitfield = 1;
@@ -320,7 +320,8 @@ CC_PRIVATE void cc_enum_body_parse(cc *c, uint32_t ti, attrs *after,
         }
         if (AST_QUALIFIED_TYPE_QUALIFIERS(fixed))
             cc_report_warning(
-                c, "ignored-qualifiers", true, NULL, baseloc, NULL, 0, NULL, 0,
+                c, "ignored-qualifiers", true, nullptr, baseloc, nullptr, 0,
+                nullptr, 0,
                 "qualifiers in enumeration underlying type are ignored");
         fixed = AST_QUALIFIED_TYPE_UNQUALIFIED(fixed);
         if ((r->flags & AST_RECORD_FLAG_ENUM_DECLARED) &&
@@ -348,9 +349,9 @@ CC_PRIVATE void cc_enum_body_parse(cc *c, uint32_t ti, attrs *after,
                                 "type are a C23 extension");
         else {
             static const char *const compat_groups[] = {
-                "pre-c23-compat-pedantic", NULL};
+                "pre-c23-compat-pedantic", nullptr};
             cc_report_warning(c, "pre-c23-compat", false, compat_groups, loc,
-                              NULL, 0, NULL, 0,
+                              nullptr, 0, nullptr, 0,
                               "enumeration types with a fixed underlying type "
                               "are incompatible with C standards before C23");
         }
@@ -387,7 +388,7 @@ CC_PRIVATE void cc_enum_body_parse(cc *c, uint32_t ti, attrs *after,
         cc_attribute_list_parse(c, &ea);
         bool explicit_value = cc_token_accept(c, LEX_TOKEN_EQUAL);
         if (explicit_value)
-            cc_constant_expression_parse(c, &v, NULL);
+            cc_constant_expression_parse(c, &v, nullptr);
         else
             v++;
         if (fixed) {

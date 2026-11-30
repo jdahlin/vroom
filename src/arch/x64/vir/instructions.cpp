@@ -564,7 +564,7 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
                                   L->vector_address);
             L->vector_load = 0;
         } else if (vir_type_size(i->type) > 16)
-            x64_vir_x86_wide_emit(L, i->c, d, a, c, i->type, NULL);
+            x64_vir_x86_wide_emit(L, i->c, d, a, c, i->type, nullptr);
         else
             x64_vir_x86_emit(L, i->c, d, a, c);
         return;

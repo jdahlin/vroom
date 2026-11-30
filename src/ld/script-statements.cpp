@@ -26,7 +26,7 @@ static ld_assignment *ld_script_assignment_rest_parse(struct ld_context *ctx,
     int n = ld_script_operator_peek(ctx, op);
     if (!n || !strchr(op, '=') || !strcmp(op, "==") || !strcmp(op, "<=") ||
         !strcmp(op, ">=") || !strcmp(op, "!="))
-        return NULL;
+        return nullptr;
     ctx->script.cursor += n;
     ld_assignment *a = (ld_assignment *)ld_region_alloc(sizeof *a);
     a->operator_character = op[0] == '=' ? '=' : op[0];
@@ -48,10 +48,10 @@ static ld_assignment *ld_script_provide_parse(struct ld_context *ctx,
     ctx->script.current_provide =
         &ctx->script.provides.v[ctx->script.provides.n - 1];
     a = ld_script_assignment_rest_parse(ctx, name);
-    ctx->script.current_provide = NULL;
+    ctx->script.current_provide = nullptr;
     if (!a) {
         ld_script_error_report(ctx, "expected assignment");
-        return NULL;
+        return nullptr;
     }
     a->provide = true;
     a->hidden = hidden;
@@ -83,11 +83,11 @@ static void ld_script_input_parse(struct ld_context *ctx, ld_output_section *os,
                         filepat);
     ld_input_section_description d = {
         .output_section = osi, .keep = keep, .thunk_section = LD_NONE};
-    VVEC(ld_pattern) pats = {0};
+    VVEC(ld_pattern) pats = {nullptr};
     ld_script_character_expect(ctx, '(');
     while (!ld_script_is_at_end(ctx) && !ld_script_character_peek(ctx, ')')) {
-        ld_pattern p = {0};
-        VVEC(const char *) g = {0};
+        ld_pattern p = {nullptr};
+        VVEC(const char *) g = {nullptr};
         const char *save = ctx->script.cursor;
         char *w = ld_script_pattern_name_parse(ctx);
         if ((!strcmp(w, "SORT") || !strcmp(w, "SORT_BY_NAME") ||
@@ -140,7 +140,7 @@ static void ld_script_output_section_parse(struct ld_context *ctx,
     uint32_t osi = ld_output_section_find(ctx, name);
     uint32_t nref0 = ctx->script.referenced_symbols.n;
     ld_output_section *os;
-    ld_expression *addr = NULL;
+    ld_expression *addr = nullptr;
     bool info = false, noload = false;
     /* optional address and (TYPE) */
     if (!ld_script_character_peek(ctx, ':')) {
@@ -295,7 +295,7 @@ static bool ld_script_assignment_statement_parse(struct ld_context *ctx,
                                                  const char **start)
 {
     ld_assignment *a;
-    *name = NULL;
+    *name = nullptr;
     *start = ctx->script.cursor;
     if (ld_script_word_consume(ctx, "ASSERT")) {
         a = ld_script_assert_parse(ctx);
@@ -379,7 +379,7 @@ static void ld_script_program_headers_parse(struct ld_context *ctx)
             if (!strcmp(t, pt[i].n))
                 h.type = pt[i].t, ok = true;
         if (!ok && *t >= '0' && *t <= '9')
-            h.type = (uint32_t)strtoul(t, NULL, 0), ok = true;
+            h.type = (uint32_t)strtoul(t, nullptr, 0), ok = true;
         if (!ok) {
             ld_script_error_report(ctx, "unknown program header type");
             ctx->script.cursor = ctx->script.end;

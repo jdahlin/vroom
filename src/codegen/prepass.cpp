@@ -335,7 +335,7 @@ VPRIV uint8_t *codegen_function_once_flags(cc *c)
         1)); /* refs in bits 0-1, calls in 2-3 (saturating) */
 
     if (!r)
-        return NULL;
+        return nullptr;
     for (uint32_t n = 1; n < c->nnode; n++) {
         const node *x = &c->nodes[n];
         uint32_t s;
@@ -448,8 +448,8 @@ VPRIV void codegen_inline_sizes_init(codegen_unit *E, cc *c, void *edge_space)
         vout_of_memory();
     E->call_edges = (codegen_call_edge *)edge_space;
     E->call_edge_count = 0;
-    pthread_mutex_init(&E->call_edge_mutex, NULL);
-    pthread_mutex_init(&E->inline_size_mutex, NULL);
+    pthread_mutex_init(&E->call_edge_mutex, nullptr);
+    pthread_mutex_init(&E->inline_size_mutex, nullptr);
 }
 
 VPRIV void codegen_inline_sizes_free(codegen_unit *E)
@@ -464,10 +464,10 @@ VPRIV void codegen_inline_sizes_free(codegen_unit *E)
     free(E->inline_search.next), free(E->inline_search.on_stack);
     pthread_mutex_destroy(&E->call_edge_mutex);
     pthread_mutex_destroy(&E->inline_size_mutex);
-    E->inline_parameter_reads = NULL;
-    E->call_edge_offsets = E->call_edge_counts = E->recursion_groups = NULL;
-    E->inline_sizes = NULL;
-    E->inline_sized = NULL;
+    E->inline_parameter_reads = nullptr;
+    E->call_edge_offsets = E->call_edge_counts = E->recursion_groups = nullptr;
+    E->inline_sizes = nullptr;
+    E->inline_sized = nullptr;
     memset(&E->inline_search, 0, sizeof E->inline_search);
 }
 

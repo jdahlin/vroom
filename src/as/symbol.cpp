@@ -91,7 +91,7 @@ VPRIV as_variable *as_variable_slot_find(as_context *a, uint32_t y, int create)
         j = (j + 1) & a->variable_mask;
     }
     if (!create)
-        return 0;
+        return nullptr;
     a->variables[j].symbol = y;
     a->variable_count++;
     return &a->variables[j];
@@ -213,8 +213,8 @@ VPRIV const char *as_register_alias_find(as_context *a, uint32_t y)
     for (uint32_t i = a->register_alias_count; i-- > 0;)
         if (a->register_aliases[i].sym == y)
             return a->register_aliases[i].reg[0] ? a->register_aliases[i].reg
-                                                 : NULL;
-    return NULL;
+                                                 : nullptr;
+    return nullptr;
 }
 
 /* .symver orig, name@[@[@]]ver[, remove|local|hidden]: an alias defined at

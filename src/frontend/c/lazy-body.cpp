@@ -42,13 +42,14 @@ CC_PRIVATE void cc_lazy_body_replayed(vspan_range<const cc_lazy_function> L)
 CC_PRIVATE bool cc_lazy_body_eligible(cc *c, uint32_t s, const cc_declarator *d)
 {
     const sym *y = &c->syms[s];
-    const attrs *a = y->attrs ? &c->attr[y->attrs] : NULL;
+    const attrs *a = y->attrs ? &c->attr[y->attrs] : nullptr;
 
     int off = __atomic_load_n(&cc_lazy_body_disabled, __ATOMIC_RELAXED);
 
     if (unlikely(off < 0)) /* (threads race to set it: same value) */
         __atomic_store_n(&cc_lazy_body_disabled,
-                         off = getenv("VCC_EAGER") != NULL, __ATOMIC_RELAXED);
+                         off = getenv("VCC_EAGER") != nullptr,
+                         __ATOMIC_RELAXED);
     if (c->nptag) /* (its parameter list declared tags the body sees: cc_function_definition_parse binds them) */
         return false;
     if (off || y->kind != AST_SYMBOL_FUNCTION || y->sc != AST_STORAGE_STATIC ||
@@ -197,7 +198,7 @@ static void cc_lazy_body_parse(cc *c, uint32_t i)
         (uint32_t)(~(AST_SYMBOL_FLAG_DEFINED | AST_SYMBOL_FLAG_LAZY));
     struct cc_recovery_point *rec = c->rec;
 
-    c->rec = NULL; /* another token stream: no recovery outside the body */
+    c->rec = nullptr; /* another token stream: no recovery outside the body */
     cc_function_definition_parse(c, s, &d);
     c->rec = rec;
     if (!cc_token_is(c, LEX_TOKEN_EOF))
@@ -241,7 +242,7 @@ CC_PRIVATE void cc_lazy_body_closure(cc *c)
         for (uint32_t i = 0; i < c->nlzf; i++) {
             const cc_lazy_function *L = &c->lzf[i];
             const sym *y = &c->syms[L->sym];
-            const attrs *a = y->attrs ? &c->attr[y->attrs] : NULL;
+            const attrs *a = y->attrs ? &c->attr[y->attrs] : nullptr;
 
             if (L->done ||
                 !((y->flags &

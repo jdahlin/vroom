@@ -178,7 +178,7 @@ static void diag_vcc_snippet_line_render(pp *p, vbuffer *b,
     char num[16], *row;
     int nlab = 0, lab[DIAG_MARKS_MAX];
     uint32_t anc[DIAG_MARKS_MAX], maxc0 = 0;
-    vbuffer fl = {0};
+    vbuffer fl = {nullptr};
     bool anyfix = false;
     uint32_t rn;
     bool inl;
@@ -276,7 +276,7 @@ static void diag_vcc_snippet_line_render(pp *p, vbuffer *b,
     /* the others below, rightmost first: a line of '|' and the label's own line */
     for (int k = inl; k < nlab; k++) {
         for (int pass = 0; pass < 2; pass++) {
-            vbuffer r = {0};
+            vbuffer r = {nullptr};
             uint32_t col = 0;
 
             for (int j = nlab - 1; j >= k; j--) {
@@ -362,7 +362,7 @@ static void diag_vcc_snippet_render(pp *p, vbuffer *b, const pp_file_entry *e,
         while (re > rb && (s[re - 1 - e->location_base] == ' ' ||
                            s[re - 1 - e->location_base] == '\t'))
             re--;
-        if (re > rb && mk(e, rb, re, '~', NULL, &m[nm]))
+        if (re > rb && mk(e, rb, re, '~', nullptr, &m[nm]))
             m[nm].pri = 1, nm++;
     }
     for (int i = 0; i < nfold && nm < DIAG_MARKS_MAX; i++) {
@@ -371,7 +371,7 @@ static void diag_vcc_snippet_render(pp *p, vbuffer *b, const pp_file_entry *e,
         if (mk(e, k->loc, k->loc + 1, '-', k->msg, &m[nm]))
             nm++;
         for (uint32_t j = 0; j < k->nspan && nm < DIAG_MARKS_MAX; j++)
-            if (mk(e, k->span[j].b, k->span[j].e, '-', NULL, &m[nm]))
+            if (mk(e, k->span[j].b, k->span[j].e, '-', nullptr, &m[nm]))
                 nm++;
     }
     /* the lines: the location's first, then each mark's (a long range: its first two and its last) */
@@ -491,19 +491,19 @@ static const diag_record *diag_note_macro_run_last(const diag_record *k)
     int nm = 0;
 
     if (!diag_note_is_macro(k))
-        return NULL;
+        return nullptr;
     for (q = k; q && (diag_note_is_macro(q) || diag_note_is_skipped(q));
          q = q->next)
         if (diag_note_is_macro(q))
             nm++, last = q;
-    return nm >= 3 ? last : NULL;
+    return nm >= 3 ? last : nullptr;
 }
 
 static void diag_vcc_record_render(pp *p, vbuffer *b, diag_record *top)
 {
     const pp_file_entry *e;
     diag_record *fold[DIAG_MARKS_MAX];
-    const diag_record *run_first = NULL, *run_last = NULL;
+    const diag_record *run_first = nullptr, *run_last = nullptr;
     int nfold = 0;
 
     if (diag_head_render(p, b, top, &e)) {
@@ -533,12 +533,12 @@ static void diag_vcc_record_render(pp *p, vbuffer *b, diag_record *top)
             run_first = k;
         if (diag_head_render(p, b, k, &e) && !folded &&
             (!run_last || k == run_first || k == run_last)) {
-            diag_vcc_snippet_render(p, b, e, k, NULL, 0);
+            diag_vcc_snippet_render(p, b, e, k, nullptr, 0);
             diag_fixits_parseable_render(p, b, k);
         } else if (!folded)
             diag_vcc_help_render(b, k);
         if (k == run_last)
-            run_last = NULL;
+            run_last = nullptr;
     }
 }
 
@@ -548,11 +548,11 @@ VPRIV void diag_vcc_flush(pp *p)
 {
     int fd = p->options->errfd ? p->options->errfd : 2;
     diag_record *d = p->diagnostic_pending_text;
-    vbuffer b = {0};
+    vbuffer b = {nullptr};
 
     if (!d)
         return;
-    p->diagnostic_pending_text = NULL;
+    p->diagnostic_pending_text = nullptr;
     diag_vcc_record_render(p, &b, d);
     (void)!write(fd, b.p, b.n);
     free(b.p);

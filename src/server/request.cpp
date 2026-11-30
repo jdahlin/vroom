@@ -50,7 +50,7 @@ VPRIV bool vccd_request_receive(struct vccd_worker *w, int conn,
     char cbuf[CMSG_SPACE(16 * sizeof(int))] = {0};
     struct iovec iov = {h, sizeof(*h)};
     int nfd = 0, bad = 0;
-    struct msghdr m = {0};
+    struct msghdr m = {nullptr};
     struct cmsghdr *c;
 
     m.msg_iov = &iov;
@@ -127,9 +127,9 @@ VPRIV bool vccd_request_split(char *raw, char **strs, struct vccd_request *r)
     /* argv and envp each need a NULL terminator: shift envp up by one */
     for (i = n; i > 1 + h->argc; i--)
         strs[i] = strs[i - 1];
-    strs[1 + h->argc] = NULL;
+    strs[1 + h->argc] = nullptr;
     r->envp = strs + 2 + h->argc;
-    r->envp[h->envc] = NULL;
+    r->envp[h->envc] = nullptr;
     r->tool =
         strrchr(r->argv[0], '/') ? strrchr(r->argv[0], '/') + 1 : r->argv[0];
     return true;
@@ -161,7 +161,7 @@ VPRIV const char *vccd_request_environment_get(const struct vccd_request *r,
     for (char **e = r->envp; *e; e++)
         if (!strncmp(*e, name, n) && (*e)[n] == '=')
             return *e + n + 1;
-    return NULL;
+    return nullptr;
 }
 VPRIV void vccd_request_log(const struct vccd_request *r, const char *kind,
                             int status, double t0)

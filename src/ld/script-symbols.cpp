@@ -67,7 +67,7 @@ VPRIV void ld_script_symbols_declare(struct ld_context *ctx)
     for (uint32_t i = 0; i < ctx->script.referenced_symbols.n; i++)
         ld_script_symbol_insert(ctx, ctx->script.referenced_symbols.v[i]);
     uint8_t *added = (uint8_t *)ld_region_alloc(ctx->script.provides.n + 1);
-    VVEC(uint32_t) stack = {0};
+    VVEC(uint32_t) stack = {nullptr};
     for (uint32_t i = 0; i < ctx->script.provides.n; i++) {
         uint32_t g = ctx->script.provides.v[i].symbol;
         bool dup = false;

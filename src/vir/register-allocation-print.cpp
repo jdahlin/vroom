@@ -93,8 +93,8 @@ static void vir_alloc_print_column_pad(vbuffer *b, size_t start, size_t col)
 void vir_alloc_print(vbuffer *b, const vir_unit *u, vir_function *f,
                      const vir_loops *lp, const vir_alloc_out *o)
 {
-    vbuffer t = {0};
-    vir_alloc_printer d = {b, u, f, o, NULL};
+    vbuffer t = {nullptr};
+    vir_alloc_printer d = {b, u, f, o, nullptr};
     uint32_t blk = VIR_BLOCK_NONE, ins = 0, pos = 0, e = 0, nv = 0;
     char s1[48], s2[48], s3[48];
 
@@ -157,7 +157,7 @@ void vir_alloc_print(vbuffer *b, const vir_unit *u, vir_function *f,
 
             /* the edits go before the line: move the line after them */
             {
-                vbuffer ed = {0};
+                vbuffer ed = {nullptr};
 
                 for (; e < o->block_offsets[f->block_count + 2 + blk] &&
                        o->edit[e].pos == ins;

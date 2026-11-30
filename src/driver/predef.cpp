@@ -152,7 +152,7 @@ VPRIV void driver_predef_build(struct driver_job *job)
             "__STDC_VERSION__ 201710L\n");
     else if (!job->undefine_predefined && job->standard) {
         /* the tables are for -std=gnu11 (the kernel's); other standards as clang predefines them */
-        static const char *const ver[] = {[89] = NULL,
+        static const char *const ver[] = {[89] = nullptr,
                                           [99] = "199901L",
                                           [11] = "201112L",
                                           [17] = "201710L",

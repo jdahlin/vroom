@@ -19,7 +19,7 @@ static const char *ld_spelling_suggestion_try(struct ld_context *ctx,
     }
     (void)
         ref; /* (lld suggested no local of the referencing object in our tests) */
-    return NULL;
+    return nullptr;
 }
 
 static const char *ld_spelling_suggestion_find(struct ld_context *ctx,
@@ -28,10 +28,10 @@ static const char *ld_spelling_suggestion_find(struct ld_context *ctx,
 {
     size_t n = strlen(name);
     char *b = (char *)malloc(n + 2);
-    const char *r = NULL;
+    const char *r = nullptr;
 
     if (!b)
-        return NULL;
+        return nullptr;
     memcpy(b, name, n + 1);
     for (size_t i = 0; i < n && !r; i++) {
         char old = b[i];
@@ -77,8 +77,8 @@ static const char *ld_spelling_suggestion_find(struct ld_context *ctx,
 static void ld_reference_location_describe(vbuffer *b, ld_object *o,
                                            uint32_t sec, uint64_t off)
 {
-    const char *src = NULL, *path = o->path, *lp = strrchr(path, '('),
-               *fn = NULL;
+    const char *src = nullptr, *path = o->path, *lp = strrchr(path, '('),
+               *fn = nullptr;
     char obj[4096];
 
     for (uint32_t k = 1; k < o->first_global_index && !src; k++)
@@ -114,9 +114,9 @@ static void ld_reference_location_describe(vbuffer *b, ld_object *o,
 static void ld_undefined_references_report(struct ld_context *ctx, uint32_t gid,
                                            ld_object *first, bool spell)
 {
-    vbuffer b = {0};
+    vbuffer b = {nullptr};
     uint32_t nref = 0;
-    ld_object *reffile = NULL;
+    ld_object *reffile = nullptr;
 
     vbuffer_format_append(&b, "undefined symbol: %s", ld_global_name(ctx, gid));
     for (auto object : ctx->inputs.objects) {
@@ -152,11 +152,11 @@ static void ld_undefined_references_report(struct ld_context *ctx, uint32_t gid,
     else if (nref > 3)
         vbuffer_format_append(&b, "\n>>> referenced %u more times", nref - 3);
     {
-        const char *where = NULL,
+        const char *where = nullptr,
                    *alt = spell ? ld_spelling_suggestion_find(
                                       ctx, ld_global_name(ctx, gid), reffile,
                                       &where)
-                                : NULL;
+                                : nullptr;
 
         if (alt)
             vbuffer_format_append(

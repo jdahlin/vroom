@@ -216,7 +216,7 @@ VPRIV const char *virbuild_tail_call_reason(codegen_context *e,
                 }
             }
     }
-    return NULL;
+    return nullptr;
 }
 
 /* from j in block k: past the instructions that only pass *res on (i2p, p2i; under ret32

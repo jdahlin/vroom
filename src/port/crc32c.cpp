@@ -65,7 +65,7 @@ __attribute__((constructor)) static void init_host_crc(void)
     unsigned eax, ebx, ecx, edx;
     if (cap && !strcmp(cap, "software"))
         return;
-    x86_native_host_cpuid(NULL, 1, 0, &eax, &ebx, &ecx, &edx);
+    x86_native_host_cpuid(nullptr, 1, 0, &eax, &ebx, &ecx, &edx);
     if (!(ecx & (1u << 20)))
         return;
     vcrc32cb = crc_byte_hw;

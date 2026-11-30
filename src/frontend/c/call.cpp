@@ -34,7 +34,8 @@ static void cc_call_nonnull_check(cc *c, uint32_t fs, ast_qualified_type ft,
                     c)) /* (clang: DiagRuntimeBehavior, at the body's end) */
                 continue;
             cc_report_runtime_defer(
-                c, "nonnull", NULL, pn || idx ? r.b : call_end, &r, 1, NULL, 0,
+                c, "nonnull", nullptr, pn || idx ? r.b : call_end, &r, 1,
+                nullptr, 0,
                 "null passed to a callee that requires a non-null argument");
         }
     }
@@ -84,7 +85,7 @@ CC_PRIVATE __attribute__((noinline)) uint32_t call(cc *c, uint32_t fn,
         !cc_type_is_function(c, AST_TYPE(c, ft)->base)) {
         diag_span r = cc_node_range(c, fn);
 
-        report(c, "error", loc, &r, 1, NULL, 0,
+        report(c, "error", loc, &r, 1, nullptr, 0,
                "called object type '%s' is not a function or function pointer",
                tyname(c, ft));
         if (!have_args)
@@ -122,12 +123,12 @@ CC_PRIVATE __attribute__((noinline)) uint32_t call(cc *c, uint32_t fn,
                 p1 = 0;
             if (args.n < f->n) {
                 if (p1)
-                    report(c, "error", c->prevloc, &cr, 1, NULL, 0,
+                    report(c, "error", c->prevloc, &cr, 1, nullptr, 0,
                            "too few arguments to function call, single "
                            "argument '%.*s' was not specified",
                            CC_IDENTIFIER(c->syms[p1].name));
                 else
-                    report(c, "error", c->prevloc, &cr, 1, NULL, 0,
+                    report(c, "error", c->prevloc, &cr, 1, nullptr, 0,
                            "too few arguments to function call, %sexpected %u, "
                            "have %u",
                            v, f->n, args.n);
@@ -137,12 +138,12 @@ CC_PRIVATE __attribute__((noinline)) uint32_t call(cc *c, uint32_t fn,
                                    cc_node_range(c, args.v[args.n - 1]).e}};
 
                 if (p1)
-                    report(c, "error", r[1].b, r, 2, NULL, 0,
+                    report(c, "error", r[1].b, r, 2, nullptr, 0,
                            "too many arguments to function call, expected "
                            "single argument '%.*s', have %u arguments",
                            CC_IDENTIFIER(c->syms[p1].name), args.n);
                 else
-                    report(c, "error", r[1].b, r, 2, NULL, 0,
+                    report(c, "error", r[1].b, r, 2, nullptr, 0,
                            "too many arguments to function call, expected %u, "
                            "have %u",
                            f->n, args.n);
@@ -153,7 +154,7 @@ CC_PRIVATE __attribute__((noinline)) uint32_t call(cc *c, uint32_t fn,
                 size_t len = 0;
                 const char *t = y->ple > y->plb
                                     ? pp_source_text(c->p, y->plb, y->ple, &len)
-                                    : NULL;
+                                    : nullptr;
 
                 if (t) {
                     while (len && (t[len - 1] == ' ' || t[len - 1] == '\t' ||
@@ -161,7 +162,7 @@ CC_PRIVATE __attribute__((noinline)) uint32_t call(cc *c, uint32_t fn,
                         len--;
                     pr.e = pr.b + (uint32_t)len;
                 }
-                report(c, "note", y->loc, &pr, t && len ? 1 : 0, NULL, 0,
+                report(c, "note", y->loc, &pr, t && len ? 1 : 0, nullptr, 0,
                        "'%.*s' declared here", CC_IDENTIFIER(y->name));
             }
             return cc_node_error_new(
@@ -218,7 +219,7 @@ CC_PRIVATE __attribute__((noinline)) uint32_t call(cc *c, uint32_t fn,
                 !cc_type_complete(c, AST_NODE(a)->ty)) {
                 diag_span r = cc_node_range(c, a);
 
-                report(c, "error", r.b, &r, 1, NULL, 0,
+                report(c, "error", r.b, &r, 1, nullptr, 0,
                        "argument type '%s' is incomplete",
                        tyname(c, AST_NODE(a)->ty));
                 cc_report_forward_note(c, AST_NODE(a)->ty);

@@ -810,7 +810,7 @@ pp_header_cache_touch(pp *p, uint32_t id, bool *isnew)
     if (unlikely(p->recording.touch_count == PP_HEADER_CACHE_TOUCH_MAX)) {
         PP_HEADER_CACHE_REGION_REJECT(p);
         *isnew = false;
-        return NULL;
+        return nullptr;
     }
     *isnew = true;
     p->recording.touches[p->recording.touch_count] =

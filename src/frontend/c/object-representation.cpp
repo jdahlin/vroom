@@ -441,7 +441,7 @@ static bool cc_bit_cast_read(cc_bit_cast_state *state, cc *c, uint32_t n,
     if (depth > 512 || vstack_guard_low() || count > 128 ||
         off > cc_type_size(c, t) * 8 || count > cc_type_size(c, t) * 8 - off)
         return false;
-    const node *x = n ? AST_NODE(n) : NULL;
+    const node *x = n ? AST_NODE(n) : nullptr;
     if (x && x->op == AST_NODE_CAST && x->aux == AST_CAST_BIT_CAST) {
         if (!cc_bit_cast_type_is_eligible(c, x->ty, 0) ||
             !cc_bit_cast_type_is_eligible(c, AST_NODE(x->a)->ty, 0) ||
@@ -557,7 +557,7 @@ static bool cc_bit_cast_read(cc_bit_cast_state *state, cc *c, uint32_t n,
         return true;
     }
     if (x && x->op == AST_NODE_ZERO)
-        n = 0, x = NULL;
+        n = 0, x = nullptr;
     int k = AST_TYPE_KIND(c, t);
     if (k == AST_TYPE_ARRAY || k == AST_TYPE_VECTOR) {
         ast_qualified_type et = AST_TYPE(c, t)->base;
@@ -1144,21 +1144,21 @@ static bool cc_bit_cast_vector_constant_read(cc_bit_cast_state *state, cc *c,
 
 CC_PRIVATE bool cc_bit_cast_value(cc *c, uint32_t n, cc_value *v)
 {
-    cc_bit_cast_state state = {0};
+    cc_bit_cast_state state = {nullptr};
     bool ok = cc_bit_cast_value_read(&state, c, n, v);
     free(state.valid);
     return ok;
 }
 CC_PRIVATE bool cc_bit_cast_is_constant(cc *c, uint32_t n)
 {
-    cc_bit_cast_state state = {0};
+    cc_bit_cast_state state = {nullptr};
     bool ok = cc_bit_cast_constant_read(&state, c, n);
     free(state.valid);
     return ok;
 }
 CC_PRIVATE bool cc_bit_cast_vector_is_constant(cc *c, uint32_t n)
 {
-    cc_bit_cast_state state = {0};
+    cc_bit_cast_state state = {nullptr};
     bool ok = cc_bit_cast_vector_constant_read(&state, c, n);
     free(state.valid);
     return ok;
@@ -1166,7 +1166,7 @@ CC_PRIVATE bool cc_bit_cast_vector_is_constant(cc *c, uint32_t n)
 bool cc_bit_cast_object_read(cc *c, uint32_t n, uint64_t off, unsigned len,
                              unsigned char *data, unsigned char *known)
 {
-    cc_bit_cast_state state = {0};
+    cc_bit_cast_state state = {nullptr};
     bool ok = cc_bit_cast_bytes_read(&state, c, n, off, len, data, known);
     free(state.valid);
     return ok;

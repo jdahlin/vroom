@@ -11,7 +11,7 @@ static void pp_header_cache_environment_read(void)
     const char *m = getenv("VPP_HC_MAX_MB");
 
     pp_header_cache_memory_limit = m ? (size_t)atol(m) << 20 : (size_t)8 << 30;
-    pp_header_cache_disabled = getenv("VPP_NOHC") != NULL;
+    pp_header_cache_disabled = getenv("VPP_NOHC") != nullptr;
     pp_coverage_enabled =
         getenv("VCC_DRCOV") || getenv("VCC_DRREC") || getenv("VCC_DR");
 }

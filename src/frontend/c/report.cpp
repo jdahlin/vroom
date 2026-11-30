@@ -13,7 +13,8 @@ CC_PRIVATE void cc_report_error_limit(cc *c)
     if (!lim)
         lim = 19;
     if (lim > 0 && pp_error_count(c->p) >= lim) {
-        diag_info d = {"fatal error", UINT32_MAX, NULL, 0, NULL, 0, NULL, 0};
+        diag_info d = {"fatal error", UINT32_MAX, nullptr, 0,
+                       nullptr,       0,          nullptr, 0};
 
         diag_report_extended(
             c->p, &d, "too many errors emitted, stopping now [-ferror-limit=]");
@@ -81,15 +82,15 @@ cc_report_fatal(cc *c, uint32_t loc, const char *fmt, ...)
    "expanded from macro" notes at the body token so spelled) */
 static void cc_report_macro_notes_take(cc *c, diag_record *d)
 {
-    if (unlikely(c->dms != NULL)) {
+    if (unlikely(c->dms != nullptr)) {
         if (*c->dms)
             diag_record_macro_set(d, c->dms, (uint32_t)strlen(c->dms));
-        c->dms = NULL;
+        c->dms = nullptr;
     }
-    if (unlikely(c->dfx.s != NULL)) {
+    if (unlikely(c->dfx.s != nullptr)) {
         diag_record_fixit_add(c->p, d, c->dfx.b, c->dfx.e, c->dfx.s,
                               DIAG_APPLICABILITY_MACHINE);
-        c->dfx.s = NULL;
+        c->dfx.s = nullptr;
     }
 }
 
@@ -119,7 +120,7 @@ static diag_record *rec(cc *c, int level, uint32_t loc, const diag_span *r,
 
     cc_report_macro_notes_take(c, d);
     for (auto &span : vspan(r, nr))
-        diag_record_label_add(c->p, d, span.b, span.e, NULL);
+        diag_record_label_add(c->p, d, span.b, span.e, nullptr);
     for (auto &fixit : vspan(fx, nfx))
         diag_record_fixit_add(c->p, d, fixit.b, fixit.e, fixit.s, fixit.app);
     return d;
@@ -170,9 +171,9 @@ CC_PRIVATE void cc_report_forward_note(cc *c, ast_qualified_type t)
                        "forward declaration of '%s'", tyname(c, t));
 }
 
-const char *const cc_warning_group_all[] = {"all", "most", NULL};
-const char *const cc_warning_group_conversion[] = {"conversion", NULL};
-const char *const cc_warning_group_self_assign[] = {"all", "most", NULL};
+const char *const cc_warning_group_all[] = {"all", "most", nullptr};
+const char *const cc_warning_group_conversion[] = {"conversion", nullptr};
+const char *const cc_warning_group_self_assign[] = {"all", "most", nullptr};
 
 /* a warning clang gives through DiagRuntimeBehavior: inside a function it waits for the
    end of the body (clang's PossiblyUnreachableDiags), elsewhere it goes out now */
@@ -210,7 +211,7 @@ cc_report_warning(cc *c, const char *flag, bool on, const char *const *groups,
     va_list ap;
 
     if (lv < 0) {
-        c->dms = NULL;
+        c->dms = nullptr;
         return false;
     }
     va_start(ap, fmt);
@@ -232,7 +233,7 @@ cc_report_flag_error(cc *c, const char *flag, const char *const *groups,
     va_list ap;
 
     if (lv < 0) {
-        c->dms = NULL;
+        c->dms = nullptr;
         return;
     }
     diag_report_site_pc = __builtin_return_address(0);
@@ -240,7 +241,7 @@ cc_report_flag_error(cc *c, const char *flag, const char *const *groups,
         cc_report_unknown_tokens(c), cc_report_error_limit(c), c->errors++;
     c->ndiag++;
     va_start(ap, fmt);
-    diag_record *d = rec(c, lv, loc, r, nr, NULL, 0, fmt, ap);
+    diag_record *d = rec(c, lv, loc, r, nr, nullptr, 0, fmt, ap);
     va_end(ap);
     diag_record_flag_set(d, flag);
     d->werror = lv == DIAG_LEVEL_ERROR &&
@@ -259,8 +260,8 @@ cc_report_warning_begin(cc *c, const char *flag, bool on,
     va_list ap;
 
     if (lv < 0) {
-        c->dms = NULL;
-        return NULL;
+        c->dms = nullptr;
+        return nullptr;
     }
     if (lv == DIAG_LEVEL_ERROR)
         cc_report_error_limit(c), c->errors++;
@@ -276,8 +277,8 @@ cc_report_warning_begin(cc *c, const char *flag, bool on,
 
 /* clang's extension warnings (its ext_* diagnostics): off unless -pedantic or the flag or one
    of its groups is named; whether they are off is kept per flag (wargs are fixed for the TU) */
-const char *const cc_warning_group_gnu[] = {"gnu", "pedantic", NULL};
-const char *const cc_warning_group_pedantic[] = {"pedantic", NULL};
+const char *const cc_warning_group_gnu[] = {"gnu", "pedantic", nullptr};
+const char *const cc_warning_group_pedantic[] = {"pedantic", nullptr};
 
 /* every flag cc_extension_is_enabled is asked about, and every group they are in: whether any can be on */
 static const char *const cc_extension_flags[] = {
@@ -295,9 +296,9 @@ static const char *const cc_extension_flags[] = {
     "pedantic",
     "pointer-arith",
     "zero-length-array",
-    NULL};
+    nullptr};
 static const char *const cc_extension_groups[] = {
-    "pedantic", "gnu", "pointer-arith", "gnu-statement-expression", NULL};
+    "pedantic", "gnu", "pointer-arith", "gnu-statement-expression", nullptr};
 
 CC_PRIVATE bool cc_extension_enabled_slow(cc *c, const char *flag,
                                           const char *const *groups)
@@ -364,7 +365,7 @@ CC_PRIVATE void cc_report_extension(cc *c, const char *flag,
     diag_report_site_pc = __builtin_return_address(0);
     if (!cc_extension_is_enabled(c, flag, groups) ||
         (lv = diag_warning_level(c->p, flag, false, groups, loc)) < 0) {
-        c->dms = NULL, c->dfx.s = NULL;
+        c->dms = nullptr, c->dfx.s = nullptr;
         return;
     }
     if (lv == DIAG_LEVEL_ERROR)
@@ -393,7 +394,7 @@ cc_report_runtime_defer(cc *c, const char *flag, const char *const *groups,
     if ((lv = diag_warning_level(c->p, flag, true, groups, loc)) < 0)
         return;
     va_start(ap, fmt);
-    d = rec(c, lv, loc, r, nr, NULL, 0, fmt,
+    d = rec(c, lv, loc, r, nr, nullptr, 0, fmt,
             ap); /* (as cc_report_warning: its macro notes too) */
     va_end(ap);
     diag_record_flag_set(d, flag);

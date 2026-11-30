@@ -31,7 +31,7 @@ static int vccd_backend_relay(const struct vccd_request *r, const char *sock)
     struct sockaddr_un sa = {.sun_family = AF_UNIX};
     char cbuf[CMSG_SPACE(3 * sizeof(int))];
     struct iovec iov = {r->raw, r->raw_length};
-    struct msghdr m = {0};
+    struct msghdr m = {nullptr};
     struct cmsghdr *c;
     int32_t status;
     ssize_t n;

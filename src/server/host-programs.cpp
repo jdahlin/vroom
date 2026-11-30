@@ -10,7 +10,7 @@ static bool vccd_host_option_takes_value(const char *a)
         "-o",      "-include",  "-isystem", "-iquote", "-idirafter", "-x",
         "-MF",     "-MT",       "-MQ",      "-I",      "-D",         "-U",
         "-L",      "-l",        "-imacros", "-mllvm",  "--param",    "-arch",
-        "-target", "-isysroot", NULL};
+        "-target", "-isysroot", nullptr};
     for (const char *const *p = w; *p; p++)
         if (!strcmp(a, *p))
             return true;
@@ -221,7 +221,7 @@ VPRIV int vccd_host_program_compile(const struct vccd_request *r)
         cav[k++] = VUNCONST(char *, a);
         cav[k++] = "-o";
         cav[k++] = tmp[ntmp];
-        cav[k] = NULL;
+        cav[k] = nullptr;
         ntmp++;
         driver_environment e = {.cwd = r->cwd,
                                 .outfd = r->fds[1],
@@ -234,7 +234,7 @@ VPRIV int vccd_host_program_compile(const struct vccd_request *r)
     lav[nl++] = VUNCONST(char *, "-lc");
     lav[nl++] = VUNCONST(char *, "-l:crtn.o");
 #endif
-    lav[nl] = NULL;
+    lav[nl] = nullptr;
     if (!status)
         status = vccd_host_link(r, nl, lav);
 done:

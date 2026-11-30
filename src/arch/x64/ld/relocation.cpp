@@ -174,7 +174,7 @@ VPRIV void x64_ld_input_section_relocate(struct ld_context *ctx, uint32_t si,
     elf_rela *dyn =
         ctx->relocations.rela_dyn_buffer && is->dynamic_relocation_count
             ? ctx->relocations.rela_dyn_buffer + is->first_dynamic_relocation
-            : NULL;
+            : nullptr;
     uint32_t nd = 0;
 
     for (uint32_t r = 0; r < is->rela_count; r++) {

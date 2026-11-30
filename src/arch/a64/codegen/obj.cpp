@@ -541,7 +541,7 @@ VPRIV uint32_t a64_record_word_count(const a64_record *i)
     codegen_commit_fixup f;
 
     return i->opcode == A64_OP_RAW ? 1u << 20
-                                   : a64_encode_record(i, w, &f, NULL, 0);
+                                   : a64_encode_record(i, w, &f, nullptr, 0);
 }
 
 /* the fixups after an instruction's first: off is where the instruction starts */
@@ -665,7 +665,7 @@ static bool a64_commit_branch(codegen_commit_context *R, uint32_t fid,
             elf_define(R->object, y, L->fragment, L->offset);
             L->flags |= A64_COMMIT_LABEL_SYMBOL_DEFINED;
         }
-        a64_encode_record(i, w, &f, NULL, 0);
+        a64_encode_record(i, w, &f, nullptr, 0);
         memcpy(p, w, 4);
         elf_fixup(R->object, frag, off, p, f.type,
                   as_symbol_value(R->assembler, y, 0));
@@ -792,7 +792,7 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
                 loff[i->label] = at;
                 continue;
             }
-            n = a64_encode_record(i, wb + at, &pt[npt].fixup, NULL, 0);
+            n = a64_encode_record(i, wb + at, &pt[npt].fixup, nullptr, 0);
             if (unlikely(i->opcode == A64_OP_MRS)) {
                 int r = a64_sysreg(
                     R->compile_context->strs[i->reference].s,
@@ -957,13 +957,13 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
                         *pd = VCC_LITERAL(codegen_commit_pending_branch,
                                           L->pending, k, frag, off, p);
                         L->pending = npend;
-                        a64_encode_record(i, w, &f, NULL, 0);
+                        a64_encode_record(i, w, &f, nullptr, 0);
                         memcpy(p, w, 4);
                     }
                     continue;
                 }
             }
-            n = a64_encode_record(i, w, &f, NULL, 0);
+            n = a64_encode_record(i, w, &f, nullptr, 0);
             if (unlikely(i->opcode == A64_OP_MRS)) {
                 int r = a64_sysreg(
                     R->compile_context->strs[i->reference].s,
@@ -986,7 +986,7 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
 
             if (!(a64_commit_label_state(R, i->label)->flags &
                   A64_COMMIT_LABEL_PLACED)) {
-                a64_encode_record(i, w, &f, NULL, 0);
+                a64_encode_record(i, w, &f, nullptr, 0);
                 elf_fixup(o, pd->fragment, pd->offset, pd->bytes, f.type,
                           as_symbol_value(
                               R->assembler,

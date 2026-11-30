@@ -271,7 +271,7 @@ VPRIV int x64_i_sse4(as_context *a, char *mn, XOp *o, int nops)
             {"roundsd", 0x66, 0x3a, 0x0b, 1},
             {"pcmpistri", 0x66, 0x3a, 0x63, 1},
         };
-        XOp *src = NULL, *dst = NULL, *im = NULL;
+        XOp *src = nullptr, *dst = nullptr, *im = nullptr;
 
         /* op [imm,] xmm/m, xmm; sha256rnds2 writes its implicit %xmm0 first */
         if (nops >= 2 && o[nops - 1].kind == XK_REG &&
@@ -283,7 +283,7 @@ VPRIV int x64_i_sse4(as_context *a, char *mn, XOp *o, int nops)
                                     o[0].reg == 0 &&
                                     (!strcmp(mn, "sha256rnds2") ||
                                      !strncmp(mn, "blendv", 6))))
-                src = NULL;
+                src = nullptr;
         }
         if (src && (src->kind == XK_MEM || src->kind == XK_EXPR ||
                     (src->kind == XK_REG && src->cls == XR_XMM)))

@@ -26,7 +26,7 @@ CC_PRIVATE ast_qualified_type cc_type_complex(cc *c, ast_qualified_type et)
         r->f[0].ty = r->f[1].ty = cc_type_basic(k);
         r->f[1].off = 8 * cc_type_size(c, cc_type_basic(k));
         r->flags |= AST_RECORD_FLAG_COMPLETE | AST_RECORD_FLAG_COMPLEX;
-        cc_layout_record(c, r, NULL, NULL);
+        cc_layout_record(c, r, nullptr, nullptr);
         c->cplx[k] = r->ty;
     }
     return AST_QUALIFIED_TYPE(c->cplx[k], 0);
@@ -662,7 +662,7 @@ CC_PRIVATE uint32_t cc_complex_increment(cc *c, uint32_t n, int op,
                        et = cc_complex_element_type(c, t);
     uint32_t pre = 0, save, tmp, value, put;
     if (!c->o->c2y) {
-        static const char *const g[] = {"pedantic", NULL};
+        static const char *const g[] = {"pedantic", nullptr};
         CC_REPORT_EXTENSION_MICROSOFT(
             c, inc ? "++" : "--", "c2y-extensions", g, loc,
             "'%s' on an object of complex type is a C2y extension",

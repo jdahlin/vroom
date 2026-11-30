@@ -84,8 +84,8 @@ VPRIV void x64_resolve(ElfObj *o, Out *w, ElfFix *x)
     ElfFrag *f = elf_frag(o, x->frag);
     uint32_t S = f->sec;
     uint64_t P = f->base + x->off;
-    ElfSym *a = x->v.add ? elf_symp(o, x->v.add) : 0;
-    ElfSym *b = x->v.sub ? elf_symp(o, x->v.sub) : 0;
+    ElfSym *a = x->v.add ? elf_symp(o, x->v.add) : nullptr;
+    ElfSym *b = x->v.sub ? elf_symp(o, x->v.sub) : nullptr;
     int64_t c = x->v.c;
     uint32_t type = x->type;
 
@@ -93,11 +93,11 @@ VPRIV void x64_resolve(ElfObj *o, Out *w, ElfFix *x)
         type = x->type = R_X86_64_8;
     if (a && (a->flags & ESYM_ABS)) {
         c += (int64_t)a->value;
-        a = 0;
+        a = nullptr;
     }
     if (b && (b->flags & ESYM_ABS)) {
         c -= (int64_t)b->value;
-        b = 0;
+        b = nullptr;
     }
     if (b) {
         if (!insec(b)) {

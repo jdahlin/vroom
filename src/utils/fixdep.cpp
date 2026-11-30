@@ -100,8 +100,8 @@ static int fixdep_string_ends_with(const char *s, size_t slen, const char *sub)
  */
 static char *fixdep_configs_scan(const char *text)
 {
-    fixdep_item *seen[FIXDEP_HASH_SIZE] = {0};
-    vbuffer b = {0};
+    fixdep_item *seen[FIXDEP_HASH_SIZE] = {nullptr};
+    vbuffer b = {nullptr};
     const char *p = text, *q, *r;
 
     while ((p = strstr(p, "CONFIG_"))) {
@@ -129,7 +129,7 @@ static char *fixdep_configs_scan(const char *text)
 static const char *fixdep_file_configs(const lex_file *f)
 {
     lex_file *w = VUNCONST(lex_file *, f);
-    char *names = __atomic_load_n(&w->fixdep, __ATOMIC_ACQUIRE), *exp = NULL;
+    char *names = __atomic_load_n(&w->fixdep, __ATOMIC_ACQUIRE), *exp = nullptr;
 
     if (names)
         return names;
@@ -196,7 +196,7 @@ static int fixdep_file_use(fixdep_job *j, const char *path)
 
 static int fixdep_depfile_parse(fixdep_job *j, char *p, const char *target)
 {
-    fixdep_item *files[FIXDEP_HASH_SIZE] = {0};
+    fixdep_item *files[FIXDEP_HASH_SIZE] = {nullptr};
     bool saw_any_target = false, is_target = true, is_source = false,
          need_parse;
     char *q, saved_c;
@@ -314,15 +314,15 @@ static char *fixdep_file_read(const char *cwd, const char *path, char *abs,
         snprintf(abs, cap, "%s", path);
     fd = open(abs, O_RDONLY);
     if (fd < 0)
-        return NULL;
+        return nullptr;
     if (fstat(fd, &st) || !(buf = (char *)(malloc((size_t)st.st_size + 1)))) {
         close(fd);
-        return NULL;
+        return nullptr;
     }
     if (read(fd, buf, (size_t)st.st_size) != st.st_size) {
         free(buf);
         close(fd);
-        return NULL;
+        return nullptr;
     }
     buf[st.st_size] = 0;
     close(fd);
@@ -333,8 +333,8 @@ int fixdep_run(const char *cwd, const char *depfile, const char *target,
                const char *cmdline, const char *cmdfile, int errfd)
 {
     char dabs[4096], oabs[4096];
-    fixdep_item *configs[FIXDEP_HASH_SIZE] = {0};
-    vbuffer o = {0};
+    fixdep_item *configs[FIXDEP_HASH_SIZE] = {nullptr};
+    vbuffer o = {nullptr};
     fixdep_job j = {.cwd = cwd, .output = &o, .configs = configs};
 
     vintern_init(); /* the token cache interns; vsh may run fixdep before any compile */

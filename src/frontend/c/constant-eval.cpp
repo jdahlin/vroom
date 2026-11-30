@@ -612,7 +612,7 @@ CC_PRIVATE void cc_constexpr_conversion_check(cc *c, uint32_t n,
         char value[96];
         char *wide = a.kind == CC_VALUE_BITINT
                          ? cc_bitint_value_format(c, &a, from)
-                         : NULL;
+                         : nullptr;
 
         if (a.kind == CC_VALUE_INTEGER)
             cc_format_i128(value, sizeof value, a.i);

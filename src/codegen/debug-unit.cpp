@@ -1118,7 +1118,7 @@ static void debug_function_append(debug_writer *w, uint32_t function,
     cc *c = w->c;
     const sym *y = &c->syms[function];
     const attrs *a = codegen_symbol_attributes(c, function);
-    bool other = c->describe_location != NULL;
+    bool other = c->describe_location != nullptr;
     uint32_t parameters = 0;
 
     parameters = N(y->body)->aux;
@@ -1183,7 +1183,7 @@ static void debug_function_append(debug_writer *w, uint32_t function,
     debug_die_write(w, &d);
     for (uint32_t i = 0; i < parameters; i++) {
         uint32_t p = c->lists[N(y->body)->a + i];
-        const codegen_debug_local *l = NULL;
+        const codegen_debug_local *l = nullptr;
 
         /* (the parameters are the first the walker noted) */
         for (uint32_t k = 0; frame && !l && k < frame->count; k++)
@@ -1334,7 +1334,7 @@ VPRIV void codegen_debug_unit_append(cc *c, tbuf *tail,
            the object is not the code's: no entry) */
         if (debug_chunk_is_function(c, &chunk) &&
             !(w && (c->syms[function].flags & AST_SYMBOL_FLAG_WEAK))) {
-            const codegen_debug_frame *frame = NULL;
+            const codegen_debug_frame *frame = nullptr;
 
             if (frames)
                 frame = frames[function];

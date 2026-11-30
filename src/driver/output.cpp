@@ -178,8 +178,9 @@ VPRIV void driver_object_state_release(void)
 
     if (!s)
         return;
-    driver_object_state_current = NULL;
-    driver_assembler = NULL, driver_object = NULL, driver_object_buffer = NULL;
+    driver_object_state_current = nullptr;
+    driver_assembler = nullptr, driver_object = nullptr,
+    driver_object_buffer = nullptr;
     pthread_mutex_lock(&driver_object_state_lock);
     s->next = driver_object_state_free_list;
     driver_object_state_free_list = s;

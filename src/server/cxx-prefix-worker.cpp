@@ -218,7 +218,7 @@ static void cxx_prefix_serve(void *context, struct driver_files *files)
             mask = cxx_prefix_get(&s->message, &at);
             driver_client_umask = atoi(mask);
             if (!*files->depfile)
-                files->depfile = NULL;
+                files->depfile = nullptr;
             return;
         }
         if (child < 0)
@@ -238,7 +238,7 @@ VPRIV int vccd_cxx_prefix_worker_main(int control)
     s.reply = -1;
     signal(SIGCHLD, SIG_IGN);
     signal(SIGPIPE, SIG_IGN);
-    if (!cxx_prefix_receive(control, &s.message, NULL, 0))
+    if (!cxx_prefix_receive(control, &s.message, nullptr, 0))
         return 1;
     /* cwd, the environment up to an empty string, the arguments */
     static struct cxx_prefix_message start;
@@ -253,7 +253,7 @@ VPRIV int vccd_cxx_prefix_worker_main(int control)
             break;
         strings[n++] = VUNCONST(char *, e);
     }
-    strings[n++] = NULL;
+    strings[n++] = nullptr;
     char **argv = strings + n;
     int argc = 0;
 
@@ -261,7 +261,7 @@ VPRIV int vccd_cxx_prefix_worker_main(int control)
         strings[n++] = VUNCONST(char *, cxx_prefix_get(&start, &at));
         argc++;
     }
-    strings[n] = NULL;
+    strings[n] = nullptr;
     driver_environment e = {};
 
     e.cwd = cwd;
@@ -357,7 +357,7 @@ static bool cxx_prefix_job_read(int argc, char **argv, struct cxx_prefix_job *j)
     if (!prefix || !compile || !j->main_file || !j->output_file)
         return false;
     if (!dependencies) {
-        j->dependency_file = NULL;
+        j->dependency_file = nullptr;
         return !j->dependency_target;
     }
     if (!j->dependency_target)
@@ -436,7 +436,7 @@ static void cxx_prefix_drop(struct cxx_prefix_worker *w)
         shutdown(w->control, SHUT_RDWR);
         close(w->control);
         if (w->process)
-            waitpid(w->process, NULL, 0);
+            waitpid(w->process, nullptr, 0);
         w->control = -1;
         /* the jobs still holding it were not answered by what is there now */
         w->generation = ++cxx_prefix_clock;
@@ -451,7 +451,7 @@ static bool cxx_prefix_start(struct cxx_prefix_worker *w,
     posix_spawnattr_t attributes;
     sigset_t none;
     char name[] = "vccd", option[] = "--cxx-prefix-worker";
-    char *argv[] = {name, option, NULL};
+    char *argv[] = {name, option, nullptr};
 
     if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, pair))
         return false;
@@ -492,7 +492,7 @@ static bool cxx_prefix_acquire(const struct cxx_prefix_message *key,
                                const struct cxx_prefix_message *start,
                                struct cxx_prefix_hold *hold)
 {
-    struct cxx_prefix_worker *w = NULL, *oldest = NULL;
+    struct cxx_prefix_worker *w = nullptr, *oldest = nullptr;
     bool start_it = false;
 
     pthread_mutex_lock(&cxx_prefix_mutex);
@@ -509,7 +509,7 @@ static bool cxx_prefix_acquire(const struct cxx_prefix_message *key,
     }
     if (w) {
         start_it = w->control < 0 &&
-                   time(NULL) - w->broken >= CXX_PREFIX_RETRY_SECONDS;
+                   time(nullptr) - w->broken >= CXX_PREFIX_RETRY_SECONDS;
     } else if (oldest) {
         if (oldest->key)
             cxx_prefix_drop(oldest);
@@ -527,8 +527,8 @@ static bool cxx_prefix_acquire(const struct cxx_prefix_message *key,
         w->generation = ++cxx_prefix_clock;
         if (!cxx_prefix_start(w, start)) {
             free(w->key);
-            w->key = NULL;
-            w = NULL;
+            w->key = nullptr;
+            w = nullptr;
         } else if (vccd_log_requests)
             fprintf(stderr, "vccd cxx-prefix: worker %d started\n",
                     (int)w->process);
@@ -622,7 +622,7 @@ static bool cxx_prefix_release(struct cxx_prefix_hold *hold, char status)
     } else if (w->control >= 0 && status == CXX_PREFIX_STALE) {
         cxx_prefix_drop(w);
         free(w->key);
-        w->key = NULL;
+        w->key = nullptr;
     } else if (w->control >= 0 && !status) {
         char byte;
         ssize_t n = recv(w->control, &byte, 1, MSG_DONTWAIT | MSG_PEEK);
@@ -630,13 +630,13 @@ static bool cxx_prefix_release(struct cxx_prefix_hold *hold, char status)
         if (n == 0) {
             /* ended without reaching the stop: the key stays, broken */
             cxx_prefix_drop(w);
-            w->broken = time(NULL);
+            w->broken = time(nullptr);
         } else {
             /* the child died, or the worker was killed (it may still be
                dying): a new worker either way */
             cxx_prefix_drop(w);
             free(w->key);
-            w->key = NULL;
+            w->key = nullptr;
             again = true;
         }
     }

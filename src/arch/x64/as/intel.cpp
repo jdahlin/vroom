@@ -55,7 +55,7 @@ static bool x64_intel_register_term(const char *p, const char *e, XOp *reg,
                                     int *scale)
 {
     const char *star = (const char *)memchr(p, '*', (size_t)(e - p));
-    const char *left = p, *left_end = e, *right = NULL;
+    const char *left = p, *left_end = e, *right = nullptr;
 
     if (star) {
         left_end = star;

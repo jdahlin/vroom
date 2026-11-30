@@ -4,7 +4,7 @@
 
 static void *pp_header_cache_copy(pp *p, const void *s, size_t n)
 {
-    void *d = n ? pp_header_cache_allocate(p, n) : NULL;
+    void *d = n ? pp_header_cache_allocate(p, n) : nullptr;
 
     if (n)
         memcpy(d, s, n);
@@ -81,7 +81,7 @@ static void pp_header_cache_tokens_collect(pp *p,
             p, (nc ? nc : 1) * sizeof(pp_header_cache_counter_run)));
     uint32_t ci = L->counter_positions_at_start;
     pp_header_cache_token *tk;
-    ptok *xt = NULL;
+    ptok *xt = nullptr;
     uint32_t lex_character_next = 0, xcap = 0;
     const char *sb = pp_shared_base();
 
@@ -181,7 +181,7 @@ static void pp_header_cache_tokens_collect(pp *p,
         (const ptok *)(lex_character_next
                            ? pp_header_cache_copy(
                                  p, xt, lex_character_next * sizeof(ptok))
-                           : NULL);
+                           : nullptr);
     e->own_length = own;
     e->total_length = end - L->text_at_start;
     e->segments = sg;
@@ -236,7 +236,7 @@ static void pp_header_cache_bytes_account(const pp_header_cache_entry *e,
                               PP_ROUND_UP_16(sizeof(pp_header_cache_entry)),
                               memory_order_relaxed);
     if ((pub = atomic_load_explicit(&pub_, memory_order_relaxed)) < 0)
-        atomic_store_explicit(&pub_, pub = getenv("VPP_HC_PUB") != NULL,
+        atomic_store_explicit(&pub_, pub = getenv("VPP_HC_PUB") != nullptr,
                               memory_order_relaxed);
     if (pub) {
         char b[600];
@@ -331,7 +331,7 @@ pp_header_cache_entry_publish(pp *p, const pp_header_cache_level *L, size_t end)
                             ? pp_header_cache_copy(
                                   p, r->child_exclusions + k->exclusions_start,
                                   k->exclusion_count * sizeof(uint32_t))
-                            : NULL),
+                            : nullptr),
                 k->exclusion_count);
         }
         e->children = kd;
@@ -352,10 +352,10 @@ pp_header_cache_entry_publish(pp *p, const pp_header_cache_level *L, size_t end)
                 pp_header_cache_string_share(p, l->name, l->name_length);
             lk[i].from = l->from ? pp_header_cache_string_share(p, l->from,
                                                                 strlen(l->from))
-                                 : NULL;
+                                 : nullptr;
             lk[i].path = l->path ? pp_header_cache_string_share(p, l->path,
                                                                 strlen(l->path))
-                                 : NULL;
+                                 : nullptr;
         }
         e->lookups = lk;
     }
@@ -481,7 +481,7 @@ VPRIV void pp_header_cache_region_end(pp *p)
     struct pp_recording *r = &p->recording;
     pp_header_cache_level *L = &r->levels[r->level_count - 1], *P;
     pp_header_cache_key *k = L->key;
-    pp_header_cache_entry *e = NULL;
+    pp_header_cache_entry *e = nullptr;
     bool linked = false;
     size_t sz;
 
@@ -550,7 +550,7 @@ VPRIV void pp_header_cache_region_end(pp *p)
         }
     }
     if (r->level_count == 1 && p->top_region_recording) {
-        pp_top_event_record(p, linked ? e : NULL, 0, 0, 1, 0);
+        pp_top_event_record(p, linked ? e : nullptr, 0, 0, 1, 0);
         p->top_region_recording = 0;
     }
     r->level_count--;

@@ -22,7 +22,7 @@ static inline void *vscratch_get(vscratch *s, size_t bytes)
         void *p = realloc(s->p, bytes);
 
         if (!p)
-            return NULL;
+            return nullptr;
         s->p = p;
         s->cap = bytes;
     }

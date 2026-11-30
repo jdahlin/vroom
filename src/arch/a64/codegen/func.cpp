@@ -199,7 +199,7 @@ static void a64_fallthrough_drop(codegen_context *e)
 
     e->record_count = record_fallthrough_drop(
         e->records, e->record_count, &layout,
-        e->debug_row_count ? a64_fallthrough_remap : NULL, &d);
+        e->debug_row_count ? a64_fallthrough_remap : nullptr, &d);
 }
 
 static const struct codegen_jump_table *
@@ -1001,10 +1001,10 @@ static bool emit_function1(codegen_context *e, uint32_t s, int nlreg)
     case 0:
         break;
     case 2:
-        e->function_instance = NULL;
+        e->function_instance = nullptr;
         return true;
     default:
-        e->function_instance = NULL;
+        e->function_instance = nullptr;
         return false;
     }
     if (a64_abi_result_is_indirect(c, rty)) {
@@ -1193,7 +1193,7 @@ static bool emit_function1(codegen_context *e, uint32_t s, int nlreg)
         a64_record_emit_move_immediate(e, 0, 0, 0);
     a64_eh_pads(e); /* (exceptions: the landing pads, jumped over) */
     deflabel(e, F.return_label);
-    e->function_instance = NULL;
+    e->function_instance = nullptr;
     if (unlikely(e->unit->stats)) {
         double t = codegen_clock_seconds();
 

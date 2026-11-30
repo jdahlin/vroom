@@ -196,7 +196,7 @@ CC_PRIVATE void cc_translation_unit_init(cc *c, pp *p, const cc_options *o)
             r->nfield = 4;
             r->f[0].ty = r->f[1].ty = cc_type_basic(AST_TYPE_UNSIGNED_INT);
             r->f[2].ty = r->f[3].ty = vp;
-            cc_layout_record(c, r, NULL, NULL);
+            cc_layout_record(c, r, nullptr, nullptr);
             r->flags |= AST_RECORD_FLAG_COMPLETE;
             c->valist_tag = ti;
             vl = cc_type_array(c, AST_QUALIFIED_TYPE(r->ty, 0), 1, 0);
@@ -215,7 +215,7 @@ CC_PRIVATE void cc_translation_unit_init(cc *c, pp *p, const cc_options *o)
             r->nfield = 5;
             r->f[0].ty = r->f[1].ty = r->f[2].ty = vp;
             r->f[3].ty = r->f[4].ty = cc_type_basic(AST_TYPE_INT);
-            cc_layout_record(c, r, NULL, NULL);
+            cc_layout_record(c, r, nullptr, nullptr);
             r->flags |= AST_RECORD_FLAG_COMPLETE;
             c->valist_tag = ti;
             vl = AST_QUALIFIED_TYPE(r->ty, 0);
@@ -335,7 +335,7 @@ CC_PRIVATE void cc_translation_unit_free(cc *c)
     free(c->rtq);
 #undef CC_TRANSLATION_UNIT_USED_BYTES
     vjob_region_pool_give(&cc_region_pool, cc_regions);
-    cc_regions = NULL;
+    cc_regions = nullptr;
 }
 
 static void cc_tables_init(void)
@@ -382,9 +382,9 @@ int cc_translation_unit_run(pp *p, const cc_options *o)
             : cc_keyword_map_gnu; /* the TU's keywords (this thread parses it) */
     cc_translation_unit_init(c, p, o);
     if (unlikely(getenv("VCC_TEST_DELAYED_BUG") !=
-                 NULL)) /* test hook: vcc-driver.py */
+                 nullptr)) /* test hook: vcc-driver.py */
         cc_report_delayed_bug(c, 0, "VCC_TEST_DELAYED_BUG");
-    c->drb = NULL, c->ndrb = c->cdrb = 0;
+    c->drb = nullptr, c->ndrb = c->cdrb = 0;
     if (cc_replay_coverage_is_active())
         cc_replay_coverage_boundary(c), c->ndrb = 0; /* (allocates) */
     cc_replay_region_begin(c);
@@ -482,7 +482,7 @@ CC_PRIVATE void cc_translation_unit_parse(cc *c)
             c->tlasm[c->ntlasm++] = cc_asm_statement_parse(c, true);
             continue;
         }
-        cc_declaration_parse(c, NULL, true);
+        cc_declaration_parse(c, nullptr, true);
         c->ndops = 0;
     }
     CC_RECOVERY_POP(c, &r);

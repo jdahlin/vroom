@@ -291,7 +291,7 @@ VPRIV void pp_header_cache_region_begin(pp *p, pp_header_cache_key *k)
         r->children = pp_recording_spare_buffers.kid,
         r->child_exclusions = pp_recording_spare_buffers.kex,
         r->lookups = pp_recording_spare_buffers.lk;
-        pp_recording_spare_buffers.t = NULL;
+        pp_recording_spare_buffers.t = nullptr;
     }
     if (!r->touches) {
         r->touches = (pp_header_cache_touch_record *)(pp_address_space_reserve(
@@ -327,7 +327,7 @@ VPRIV void pp_header_cache_region_begin(pp *p, pp_header_cache_key *k)
         if (pp_recording_spare_tokens) {
             r->tokens = pp_recording_spare_tokens,
             r->spellings = pp_recording_spare_spellings;
-            pp_recording_spare_tokens = NULL;
+            pp_recording_spare_tokens = nullptr;
         } else {
             r->tokens = (ptok *)(pp_address_space_reserve(
                 PP_HEADER_CACHE_TOKEN_MAX * sizeof(ptok)));

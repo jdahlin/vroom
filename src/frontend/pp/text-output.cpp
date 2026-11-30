@@ -19,7 +19,7 @@ VPRIV void pp_output_reserve(pp *p, size_t n)
     if (!p->output && pp_output_spare && pp_output_spare_capacity >= n) {
         p->output = pp_output_spare,
         p->output_capacity = pp_output_spare_capacity;
-        pp_output_spare = NULL, pp_output_spare_capacity = 0;
+        pp_output_spare = nullptr, pp_output_spare_capacity = 0;
         return;
     }
     nc = p->output_capacity ? p->output_capacity * 2 : 1u << 24;
@@ -727,7 +727,7 @@ static inline void pp_token_render(pp *p, const ptok *t)
         memcpy(p->output + p->output_length, t->s, t->len);
         p->output_length += t->len;
         p->output_column = 1, p->line_start_name_active = 0;
-        p->previous_kind = LEX_TOKEN_EOF, p->previous_end = NULL;
+        p->previous_kind = LEX_TOKEN_EOF, p->previous_end = nullptr;
         return;
     }
     if (t->kind == PP_TOKEN_KIND_DIRECTIVE_LINE) {
@@ -754,7 +754,7 @@ static inline void pp_token_render(pp *p, const ptok *t)
         }
         p->output_column = 1, p->directive_on_line = 1,
         p->line_start_name_active = 0;
-        p->previous_kind = LEX_TOKEN_EOF, p->previous_end = NULL;
+        p->previous_kind = LEX_TOKEN_EOF, p->previous_end = nullptr;
         return;
     }
     fc = t->s[0]; /* a token never starts with a splice */
@@ -810,7 +810,7 @@ spaced:
     if (sp != p->output + p->output_length)
         memcpy(p->output + p->output_length, sp, l);
     if (t->kind == LEX_TOKEN_IDENTIFIER && !p->options->asm_mode &&
-        unlikely(memchr(p->output + p->output_length, '\\', l) != NULL))
+        unlikely(memchr(p->output + p->output_length, '\\', l) != nullptr))
         l = pp_identifier_ucn_to_utf8(p->output + p->output_length, l);
     if (unlikely(t->ctr) && p->recording.on)
         for (uint16_t r = t->ctr; r;
@@ -833,7 +833,8 @@ spaced:
     p->previous_kind = t->kind;
     p->previous_is_wide_prefix = t->kind == LEX_TOKEN_IDENTIFIER && l == 1 &&
                                  p->output[p->output_length] == 'L';
-    p->previous_end = t->flags & LEX_TOKEN_FLAG_SPLICED ? NULL : t->s + t->len;
+    p->previous_end =
+        t->flags & LEX_TOKEN_FLAG_SPLICED ? nullptr : t->s + t->len;
     p->output_length += l;
     p->output_column++;
 }

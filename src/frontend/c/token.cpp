@@ -184,7 +184,7 @@ cc_token_expect_fail(cc *c, const char *what)
         diag_fixit fx = {e, e, s, DIAG_APPLICABILITY_MAYBE};
 
         memcpy(s, what + 1, n - 2), s[n - 2] = 0;
-        report(c, "error", e, NULL, 0, &fx, 1, "expected %s", what);
+        report(c, "error", e, nullptr, 0, &fx, 1, "expected %s", what);
         cc_recovery_jump(c);
     }
     cc_report_fatal(c, c->tk[0].loc, "expected %s", what);
@@ -193,7 +193,8 @@ cc_token_expect_fail(cc *c, const char *what)
 CC_PRIVATE __attribute__((noinline, cold, noreturn)) void
 cc_token_expect_here_fail(cc *c, const char *what)
 {
-    report(c, "error", c->tk[0].loc, NULL, 0, NULL, 0, "expected %s", what);
+    report(c, "error", c->tk[0].loc, nullptr, 0, nullptr, 0, "expected %s",
+           what);
     cc_recovery_jump(c);
 }
 
@@ -201,7 +202,7 @@ cc_token_expect_here_fail(cc *c, const char *what)
 CC_PRIVATE __attribute__((noinline, cold, noreturn)) void
 cc_token_expect_left_paren_fail(cc *c, const char *kw)
 {
-    report(c, "error", c->tk[0].loc, NULL, 0, NULL, 0,
+    report(c, "error", c->tk[0].loc, nullptr, 0, nullptr, 0,
            "expected '(' after '%s'", kw);
     cc_recovery_jump(c);
 }
@@ -236,7 +237,7 @@ CC_PRIVATE bool cc_token_expect_semicolon(cc *c, const char *after)
         diag_fixit fx2 = {c->tk[0].loc, c->tk[0].loc + 1, "",
                           DIAG_APPLICABILITY_MAYBE}; /* (or a '(' was lost) */
 
-        report(c, "error", c->tk[0].loc, NULL, 0, &fx2,
+        report(c, "error", c->tk[0].loc, nullptr, 0, &fx2,
                !(c->tk[0].flags & PP_TOKEN_FLAG_FROM_MACRO),
                "extraneous '%s' before ';'",
                c->tk[0].kind == LEX_TOKEN_RIGHT_PAREN ? ")" : "]");
@@ -245,7 +246,7 @@ CC_PRIVATE bool cc_token_expect_semicolon(cc *c, const char *after)
     }
     if (c->for_head) {
         /* clang: at the token, no fix-it, on as if it were there */
-        report(c, "error", c->tk[0].loc, NULL, 0, NULL, 0,
+        report(c, "error", c->tk[0].loc, nullptr, 0, nullptr, 0,
                "expected ';' in 'for' statement specifier");
         return false;
     }
@@ -254,14 +255,14 @@ CC_PRIVATE bool cc_token_expect_semicolon(cc *c, const char *after)
         e = c->tk[0].loc;
         fx = VCC_LITERAL(diag_fixit, e, pp_token_end_find(c->p, e), ";",
                          DIAG_APPLICABILITY_MACHINE);
-        report(c, "error", e, NULL, 0, &fx, 1, "expected ';' %s", after);
+        report(c, "error", e, nullptr, 0, &fx, 1, "expected ';' %s", after);
         next(c);
         return false;
     }
     e = pp_token_end_find(c->p, c->prevloc);
     fx = VCC_LITERAL(diag_fixit, e, e, ";",
                      (uint8_t)(cc_token_semicolon_approximate(c)));
-    report(c, "error", e, NULL, 0, &fx, 1, "expected ';' %s", after);
+    report(c, "error", e, nullptr, 0, &fx, 1, "expected ';' %s", after);
     return true;
 }
 
@@ -317,7 +318,7 @@ CC_PRIVATE bool cc_declaration_comma_typo(cc *c)
         return false;
     fx = VCC_LITERAL(diag_fixit, l, pp_token_end_find(c->p, l), ";",
                      DIAG_APPLICABILITY_MACHINE);
-    report(c, "error", l, NULL, 0, &fx, 1,
+    report(c, "error", l, nullptr, 0, &fx, 1,
            "expected ';' at end of declaration");
     next(c);
     return true;

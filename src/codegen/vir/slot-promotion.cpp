@@ -176,15 +176,16 @@ VPRIV bool virbuild_promote_store_is_dead(const virbuild_context *V, uint32_t q)
 VPRIV bool virbuild_slots_promote(codegen_context *e)
 {
     virbuild_context *V = e->vir_builder;
-    virbuild_promote_field *fd = NULL;
+    virbuild_promote_field *fd = nullptr;
     uint32_t nf = 0, cf = 0, *fof, *cur, *cst, np0 = V->insn_count, var0;
     uint32_t *sf,
-        *fnx = NULL,
+        *fnx = nullptr,
         cfnx = 0; /* a slot's fields: first + 1 per slot, next + 1 per field */
     uint8_t *bad;
     bool done = false;
     int64_t rel;
-    struct virbuild_promote_memset *ms = NULL; /* the memsets of slots with 0 */
+    struct virbuild_promote_memset *ms =
+        nullptr; /* the memsets of slots with 0 */
     uint32_t nms = 0, cms = 0;
 
     if (!V->slot_count)
@@ -474,7 +475,7 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
                 v = virbuild_promote_variable_entry(
                     e, var, b, fd[k].type,
                     virbuild_variable_slot(e, b, var | 0x40000000u, false) !=
-                        NULL);
+                        nullptr);
                 x = &V->insns
                          [q]; /* (virbuild_promote_variable_entry can grow V->p) */
             }

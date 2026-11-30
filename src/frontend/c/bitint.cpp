@@ -307,11 +307,11 @@ CC_PRIVATE char *cc_bitint_value_format(cc *c, const cc_value *v,
                                         ast_qualified_type from)
 {
     if (!cc_bitint_value_is_valid(c, v))
-        return NULL;
+        return nullptr;
     size_t n = v->nbig;
     uint32_t *a = (uint32_t *)malloc(n * 4);
     if (!a)
-        return NULL;
+        return nullptr;
     bool neg = cc_type_is_signed(c, from) && (c->lists[v->big + n - 1] >> 31);
     if (neg)
         vbi_neg(a, c->lists + v->big, n);
@@ -322,7 +322,7 @@ CC_PRIVATE char *cc_bitint_value_format(cc *c, const cc_value *v,
     char *text = (char *)malloc(n * 8 + 4);
     if (!text) {
         free(a);
-        return NULL;
+        return nullptr;
     }
     char *p = text;
     if (neg)
@@ -600,7 +600,8 @@ CC_PRIVATE uint32_t cc_bitint_node_fold(cc *c, uint32_t node_index)
                  !(AST_NODE(x->b)->flags & AST_NODE_FLAG_OVERFLOW_REPORTED))) {
                 char *value = cc_bitint_value_format(c, &v, to);
                 cc_report_warning(
-                    c, "integer-overflow", true, NULL, x->loc, NULL, 0, NULL, 0,
+                    c, "integer-overflow", true, nullptr, x->loc, nullptr, 0,
+                    nullptr, 0,
                     "overflow in expression; result is %s with type '%s'",
                     value ? value : "<wide integer>", tyname(c, to));
                 free(value);

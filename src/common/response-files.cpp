@@ -46,7 +46,7 @@ bool vresponse_files_expand(int *pargc, char ***pargv, int dirfd,
                               keep, ((size_t)(argc + 1)) * sizeof *out));
     for (int i = 0; i < argc; i++) {
         const char *a = argv[i];
-        char *text = NULL;
+        char *text = nullptr;
         size_t len = 0;
         if (i > 0 && a[0] == '@' && nexp < 64) {
             int fd = openat(dirfd, a + 1, O_RDONLY | O_CLOEXEC);
@@ -105,12 +105,12 @@ bool vresponse_files_expand(int *pargc, char ***pargv, int dirfd,
         memcpy(nargv, out, (size_t)n * sizeof *nargv);
         memcpy(nargv + n, words, (size_t)nw * sizeof *nargv);
         memcpy(nargv + n + nw, argv + i + 1, (size_t)rest * sizeof *nargv);
-        nargv[n + nw + rest] = NULL;
+        nargv[n + nw + rest] = nullptr;
         argv = out = nargv, argc = n + nw + rest;
         i = n - 1; /* rescan from the first word */
         nexp++;    /* (a file that names itself stops here) */
     }
-    out[n] = NULL;
+    out[n] = nullptr;
     *pargc = n;
     *pargv = out;
     return true;

@@ -74,7 +74,7 @@ static void codegen_psabi_report(codegen_psabi *P, uint32_t loc,
                                  int feature)
 {
     cc *c = P->c;
-    diag_info d = {"warning", loc, NULL, 0, NULL, 0, NULL, 0};
+    diag_info d = {"warning", loc, nullptr, 0, nullptr, 0, nullptr, 0};
     const char *name = "avx";
 
     if (!loc)
@@ -85,9 +85,10 @@ static void codegen_psabi_report(codegen_psabi *P, uint32_t loc,
         codegen_psabi_report_built(P, loc, what, t, name);
         return;
     }
-    if (diag_warning_level(c->p, "psabi", true, NULL, loc) == DIAG_LEVEL_ERROR)
+    if (diag_warning_level(c->p, "psabi", true, nullptr, loc) ==
+        DIAG_LEVEL_ERROR)
         P->errors++;
-    diag_warning_report(c->p, "psabi", true, NULL, &d,
+    diag_warning_report(c->p, "psabi", true, nullptr, &d,
                         "AVX vector %s of type '%s' without '%s' enabled "
                         "changes the ABI",
                         what, cc_type_diagnostic_name(c, t), name);
@@ -298,7 +299,7 @@ VPRIV int codegen_psabi_warn(cc *c)
     if (!CODEGEN_IS_X64(c) || CODEGEN_IS_WIN64(c) ||
         !codegen_psabi_has_wide_vector(c))
         return 0;
-    codegen_psabi P = {c, NULL, NULL, 0, 0, 0};
+    codegen_psabi P = {c, nullptr, nullptr, 0, 0, 0};
 
     P.queued = (uint8_t *)calloc(c->nsym, 1);
     P.queue = (uint32_t *)malloc(c->nsym * sizeof *P.queue);

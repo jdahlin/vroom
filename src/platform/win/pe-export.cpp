@@ -38,7 +38,7 @@ static bool pe_auto_export_excluded_lib(const char *lib)
         "libucrt",
         "libucrtbase",
         "libucrtapp",
-        NULL,
+        nullptr,
     };
     for (const char *const *l = libs; *l; l++)
         if (!strcmp(lib, *l))
@@ -69,7 +69,7 @@ static bool pe_should_export(pe_symbol *s)
         "DllMainCRTStartup",
         "DllEntryPoint",
         "DllMain",
-        NULL,
+        nullptr,
     };
     for (const char *const *e = syms; *e; e++)
         if (!strcmp(s->name, *e))
@@ -83,7 +83,7 @@ static bool pe_should_export(pe_symbol *s)
         "__builtin_", ".",
         "__profc_",   "__profd_",
         "__profvp_",  "_head_",
-        NULL,
+        nullptr,
     };
     for (const char *const *p = prefixes; *p; p++)
         if (!strncmp(s->name, *p, strlen(*p)))
@@ -108,7 +108,7 @@ static bool pe_should_export(pe_symbol *s)
     static const char *const objs[] = {
         "crt0.o",     "crt1.o",    "crt1u.o", "crt2.o",  "crt2u.o",
         "dllcrt1.o",  "dllcrt2.o", "gcrt0.o", "gcrt1.o", "gcrt2.o",
-        "crtbegin.o", "crtend.o",  NULL,
+        "crtbegin.o", "crtend.o",  nullptr,
     };
     const char *b = pe_basename(s->file->path);
     for (const char *const *o = objs; *o; o++)
@@ -130,7 +130,7 @@ static void pe_auto_export(void)
         if (!pe_should_export(s))
             continue;
         pe_gc_root_add(s);
-        pe_export e = {0};
+        pe_export e = {nullptr};
         e.name = e.symbol_name = s->name;
         e.sym = s;
         if (!(s->chunk->chars & IMAGE_SCN_MEM_EXECUTE))
@@ -239,7 +239,7 @@ typedef struct {
 static void pe_mini_object(pe_bytes *out, pe_mini_section *secs, uint32_t nsec,
                            pe_mini_symbol *syms, uint32_t nsym)
 {
-    pe_bytes strtab = {0};
+    pe_bytes strtab = {nullptr};
     pe_bytes_u32(&strtab, 0);
     uint32_t off = COFF_FILE_HEADER_SIZE + nsec * COFF_SECTION_HEADER_SIZE;
     uint32_t data_off[8], rel_off[8];
@@ -347,7 +347,7 @@ static bool pe_implib_write(const char *path)
     for (char *c = base; *c; c++)
         if (!isalnum((unsigned char)*c) && *c != '_')
             *c = '_';
-    pe_ar_member *m = NULL;
+    pe_ar_member *m = nullptr;
     uint32_t nm = 0, capm = 0;
     pe_ar_member mem;
     /* __IMPORT_DESCRIPTOR_<base>: .idata$2 (the directory entry) + .idata$6 (the DLL name) */
@@ -487,7 +487,7 @@ static bool pe_implib_write(const char *path)
             as[k++].member = i;
             names_size += strlen(m[i].syms[j]) + 1;
         }
-    pe_bytes longnames = {0};
+    pe_bytes longnames = {nullptr};
     const char **hdrname = (const char **)pe_alloc(nm * sizeof *hdrname);
     if (strlen(dll) + 1 > 15) {
         pe_bytes_put(&longnames, dll, strlen(dll));
@@ -506,7 +506,7 @@ static bool pe_implib_write(const char *path)
         member_off[i] = (uint32_t)off;
         off += 60 + m[i].body.n + (m[i].body.n & 1);
     }
-    pe_bytes out = {0};
+    pe_bytes out = {nullptr};
     pe_bytes_put(&out, "!<arch>\n", 8);
     pe_ar_header(&out, "/", first_size);
     pe_be32_put(&out, nsym);

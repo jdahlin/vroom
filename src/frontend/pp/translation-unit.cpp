@@ -119,7 +119,8 @@ pp *pp_open(const pp_opts *o)
 #ifdef VCC_REFACTOR
     p->refactor_fd = -1;
 #endif
-    p->warning_cache_options = NULL; /* (the region may be a previous TU's) */
+    p->warning_cache_options =
+        nullptr; /* (the region may be a previous TU's) */
     p->keep_macro_text = false;
     {
         const char *t = getenv("VCC_TRACK_DIAG");
@@ -210,7 +211,7 @@ pp *pp_open(const pp_opts *o)
         (void)!write(o->errfd ? o->errfd : 2, m,
                      (size_t)(l < (int)sizeof(m) ? l : (int)sizeof(m) - 1));
         pp_close(p);
-        return NULL;
+        return nullptr;
     }
     {
         /* a fatal error here (unbalanced conditionals) ends the TU, not the process (vccd) */
@@ -220,10 +221,10 @@ pp *pp_open(const pp_opts *o)
         if (setjmp(jb)) {
             diag_summary_print(p); /* ("1 error generated.", as clang) */
             pp_close(p);
-            return NULL;
+            return nullptr;
         }
         pp_file_enter(p, mf, o->main, -1);
-        p->fatal_jump = NULL;
+        p->fatal_jump = nullptr;
     }
     p->base_file_name = p->files[0].name;
     p->base_file_name_length = p->files[0].name_length;
@@ -367,5 +368,5 @@ void pp_close(pp *p)
     vjob_region_release(&pp_translation_unit_regions[0], sizeof(pp));
     vjob_region_pool_give(&pp_translation_unit_pool,
                           pp_translation_unit_regions);
-    pp_translation_unit_regions = NULL;
+    pp_translation_unit_regions = nullptr;
 }

@@ -79,7 +79,7 @@ void elf_reset(ElfObj *o)
     o->nfix = 1;
     o->nreg = 0;
     vregion_truncate(&o->regs, 0);
-    o->expr = 0;
+    o->expr = nullptr;
     o->expr_tail = &o->expr;
     memset(o->secs.base, 0, sizeof(ElfSec));
     memset(o->syms.base, 0, sizeof(ElfSym));
@@ -90,10 +90,10 @@ void elf_reset(ElfObj *o)
     memset(o->htab, 0, (o->hmask + 1) * 4);
     o->has_err = 0;
     o->err[0] = 0;
-    o->addrsig = 0;
+    o->addrsig = nullptr;
     o->naddrsig = 0;
     o->has_addrsig = 0;
-    o->coff = 0;
+    o->coff = nullptr;
 }
 
 static const char *copyname(ElfObj *o, const char *s, uint32_t n)
@@ -466,7 +466,7 @@ uint8_t *elf_grow_slow(ElfObj *o, uint32_t frag, size_t n)
     if (cap < n)
         cap = n;
     ElfChunk *c = (ElfChunk *)rpush(&o->arena, sizeof *c + cap, 16);
-    c->next = 0;
+    c->next = nullptr;
     c->used = (uint32_t)n;
     c->cap = (uint32_t)cap;
     if (f->tail)
@@ -704,8 +704,8 @@ void elf_layout(ElfObj *o)
         const ElfVal *xv[2] = {&e->x, &e->y};
         int ok = 1;
         for (int k = 0; k < 2 && ok; k++) {
-            ElfSym *a = xv[k]->add ? elf_symp(o, xv[k]->add) : 0,
-                   *b = xv[k]->sub ? elf_symp(o, xv[k]->sub) : 0;
+            ElfSym *a = xv[k]->add ? elf_symp(o, xv[k]->add) : nullptr,
+                   *b = xv[k]->sub ? elf_symp(o, xv[k]->sub) : nullptr;
             v[k] = xv[k]->c;
             if (a) {
                 if (a->flags & ESYM_ABS)

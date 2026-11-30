@@ -115,7 +115,7 @@ bool driver_mingw_link_wanted(int argc, char **argv)
 static bool driver_mingw_runtime_find(const driver_environment *env, char *path,
                                       size_t cap)
 {
-    const char *v = NULL;
+    const char *v = nullptr;
 
     for (char **e = env->envp; e && *e; e++)
         if (!strncmp(*e, "VCC_VCCRT=", 10))
@@ -144,12 +144,12 @@ static bool driver_mingw_runtime_find(const driver_environment *env, char *path,
 int driver_mingw_link_run(int argc, char **argv, const driver_environment *env,
                           driver_linker_function *link, void *ctx)
 {
-    const char *out = "a.exe", *sysroot = NULL;
+    const char *out = "a.exe", *sysroot = nullptr;
     bool shared = false, static_ = false, nostdlib = false,
          nodefaultlibs = false, nostartfiles = false;
     bool unicode = false, threads = false, pthread = false, strip = false,
          verbose = false, ssp = false;
-    const char *subsystem = NULL;
+    const char *subsystem = nullptr;
     int nsrc = 0, errfd = env->errfd >= 0 ? env->errfd : 2;
 
     for (int i = 1; i < argc; i++) {
@@ -214,7 +214,7 @@ int driver_mingw_link_run(int argc, char **argv, const driver_environment *env,
     char **cav = (char **)(malloc(((size_t)argc + 8) * sizeof(char *))),
          **lav = (char **)(malloc(cap * sizeof(char *)));
     char (*tmp)[PATH_MAX + 32] =
-        (decltype(tmp))(nsrc ? malloc((size_t)nsrc * sizeof(*tmp)) : NULL);
+        (decltype(tmp))(nsrc ? malloc((size_t)nsrc * sizeof(*tmp)) : nullptr);
     char (*own)[PATH_MAX + 64] = (decltype(own))(malloc(
         ((size_t)argc + 16) * sizeof(*own))); /* paths and -lX made here */
     char **wl = (char **)(malloc(((size_t)argc + 1) *
@@ -351,7 +351,7 @@ int driver_mingw_link_run(int argc, char **argv, const driver_environment *env,
         cav[k++] = VUNCONST(char *, a);
         cav[k++] = "-o";
         cav[k++] = tmp[ntmp];
-        cav[k] = NULL;
+        cav[k] = nullptr;
         lav[nl++] = tmp[ntmp++];
         status = driver_job_run(k, cav, env);
     }
@@ -387,7 +387,7 @@ int driver_mingw_link_run(int argc, char **argv, const driver_environment *env,
     }
     if (!nostdlib && !nostartfiles)
         lav[nl++] = OWN("%s/x86_64-w64-mingw32/lib/crtend.o", sysroot);
-    lav[nl] = NULL;
+    lav[nl] = nullptr;
 #undef OWN
     if (verbose &&
         !status) /* -v: the link line, as clang's driver prints its commands */

@@ -31,7 +31,7 @@ static const char *x64_simd_by_width(unsigned size, const char *b,
     case 8:
         return q;
     default:
-        return NULL;
+        return nullptr;
     }
 }
 
@@ -86,7 +86,7 @@ static x64_simd_plan x64_simd_integer_plan(int op, unsigned size,
         break;
     case LEX_TOKEN_STAR:
         /* SSE2 has no pmulld: x64_simd_multiply_dwords */
-        p.op = x64_simd_by_width(size, NULL, "pmullw", "pmuludq", NULL);
+        p.op = x64_simd_by_width(size, nullptr, "pmullw", "pmuludq", nullptr);
         break;
     case LEX_TOKEN_AMPERSAND:
         p.op = "pand";
@@ -99,7 +99,8 @@ static x64_simd_plan x64_simd_integer_plan(int op, unsigned size,
         break;
     case LEX_TOKEN_EQUAL_EQUAL:
     case LEX_TOKEN_EXCLAMATION_EQUAL:
-        p.op = x64_simd_by_width(size, "pcmpeqb", "pcmpeqw", "pcmpeqd", NULL);
+        p.op =
+            x64_simd_by_width(size, "pcmpeqb", "pcmpeqw", "pcmpeqd", nullptr);
         p.invert = op == LEX_TOKEN_EXCLAMATION_EQUAL;
         break;
     case LEX_TOKEN_LESS:
@@ -107,19 +108,20 @@ static x64_simd_plan x64_simd_integer_plan(int op, unsigned size,
     case LEX_TOKEN_LESS_EQUAL:
     case LEX_TOKEN_GREATER_EQUAL:
         /* only "greater" exists: a < b is b > a, a <= b is not a > b */
-        p.op = x64_simd_by_width(size, "pcmpgtb", "pcmpgtw", "pcmpgtd", NULL);
+        p.op =
+            x64_simd_by_width(size, "pcmpgtb", "pcmpgtw", "pcmpgtd", nullptr);
         p.swap = op == LEX_TOKEN_LESS || op == LEX_TOKEN_GREATER_EQUAL;
         p.invert = op == LEX_TOKEN_LESS_EQUAL || op == LEX_TOKEN_GREATER_EQUAL;
         p.bias = !is_signed;
         break;
     case LEX_TOKEN_LESS_LESS:
-        p.op = x64_simd_by_width(size, NULL, "psllw", "pslld", "psllq");
+        p.op = x64_simd_by_width(size, nullptr, "psllw", "pslld", "psllq");
         break;
     case LEX_TOKEN_GREATER_GREATER:
         if (is_signed)
-            p.op = x64_simd_by_width(size, NULL, "psraw", "psrad", NULL);
+            p.op = x64_simd_by_width(size, nullptr, "psraw", "psrad", nullptr);
         else
-            p.op = x64_simd_by_width(size, NULL, "psrlw", "psrld", "psrlq");
+            p.op = x64_simd_by_width(size, nullptr, "psrlw", "psrld", "psrlq");
         break;
     default:
         break;
@@ -166,7 +168,8 @@ VPRIV bool x64_vector_operation_exists(codegen_context *e, int op,
                                        ast_qualified_type vt, bool a_vector,
                                        bool b_vector, bool unary)
 {
-    return x64_simd_plan_for(e, op, vt, a_vector, b_vector, unary).op != NULL;
+    return x64_simd_plan_for(e, op, vt, a_vector, b_vector, unary).op !=
+           nullptr;
 }
 
 VPRIV const char *x64_prefetch_name(int kind)
@@ -835,7 +838,7 @@ static const x64_stencil_group *x64_stencil_find(unsigned row, uint32_t key,
             before += range->keys;
         }
     }
-    return NULL;
+    return nullptr;
 }
 
 /* a variant's code: the group's, with its own bytes and constants put in;
@@ -1202,7 +1205,7 @@ VPRIV bool x64_x86_shuffle_code(codegen_context *e, const int *bytes,
     if (x64_target_has_no_simd(e))
         return false;
     x64_shuffle_plan p = x64_shuffle_plan_for(bytes);
-    const char *mnemonic = NULL;
+    const char *mnemonic = nullptr;
     uint32_t extra = 0;
 
     *out = {};

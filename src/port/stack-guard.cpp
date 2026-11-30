@@ -39,7 +39,7 @@ static uintptr_t vstack_main_low(void)
                 line--;
             char *dash = strchr(line, '-');
             if (dash)
-                end = (uintptr_t)strtoull(dash + 1, NULL, 16);
+                end = (uintptr_t)strtoull(dash + 1, nullptr, 16);
             break;
         }
         char *last = strrchr(b, '\n');

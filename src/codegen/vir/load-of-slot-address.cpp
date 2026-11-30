@@ -119,7 +119,7 @@ static uint32_t virbuild_slot_load_build(codegen_context *e, uint32_t v,
     uint32_t merge = V->insns[v].block;
     uint32_t n = V->blocks[merge].predecessor_count;
     uint32_t p = virbuild_parameter_new(e, merge, in.a, load.type);
-    uint32_t o = virbuild_extra_append(e, NULL, 0);
+    uint32_t o = virbuild_extra_append(e, nullptr, 0);
 
     VIRBUILD_ARRAY_GROW(V->extra, V->extra_count, V->extra_capacity, n);
     V->extra_count += n;
@@ -127,7 +127,7 @@ static uint32_t virbuild_slot_load_build(codegen_context *e, uint32_t v,
     for (uint32_t k = 0; k < n; k++) {
         uint32_t value = virbuild_slot_load_build(
             e, V->extra[in.b + k], load,
-            V->predecessors[V->blocks[merge].predecessor_first + k], NULL);
+            V->predecessors[V->blocks[merge].predecessor_first + k], nullptr);
 
         V->extra[o + k] = value;
     }

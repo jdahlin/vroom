@@ -19,7 +19,7 @@ VPRIV as_macro *as_macro_find(as_context *a, const char *s, size_t n)
     for (as_macro *m = a->macro_table[h]; m; m = m->next)
         if (m->name.length == n && !memcmp(m->name.text, s, n))
             return m;
-    return 0;
+    return nullptr;
 }
 
 /* first word of a statement */
@@ -715,7 +715,7 @@ VPRIV int as_directive_rept(as_context *a, const char *p, const char *e)
                                           (size_t)(cnt ? cnt : 1));
     size_t n = 0;
     for (int64_t i = 0; i < cnt; i++)
-        n += as_template_expand(a, o + n, body.text, t, 0, 0);
+        n += as_template_expand(a, o + n, body.text, t, nullptr, 0);
     vregion_truncate(&a->expansion_text,
                      (size_t)((uint8_t *)o - a->expansion_text.base) + n);
     if (as_frame_push(a, o, n, AS_FRAME_LOOP, mark))

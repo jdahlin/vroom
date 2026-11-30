@@ -2743,7 +2743,7 @@ static codegen_value walk_atomic_read_modify_write_t(codegen_context *e,
 template <class Target>
 static codegen_value walk_increment_emit_t(codegen_context *e, uint32_t n)
 {
-    return walk_increment_emit_kept_t<Target>(e, n, NULL);
+    return walk_increment_emit_kept_t<Target>(e, n, nullptr);
 }
 
 /* ++x, --x (and x++, x--); kept: for ++x and --x of a scalar in a register, x's lvalue, kept for the caller
@@ -2887,7 +2887,7 @@ static codegen_value walk_unary_emit_t(codegen_context *e, uint32_t n)
         return Target::op_bigbin(
             e, x->aux == LEX_TOKEN_MINUS ? LEX_TOKEN_MINUS : LEX_TOKEN_CARET,
             x->ty,
-            Target::op_bigconst(e, x->ty, NULL,
+            Target::op_bigconst(e, x->ty, nullptr,
                                 x->aux == LEX_TOKEN_MINUS ? 0 : -1),
             a);
     if (walk_type_is_wide_t<Target>(c, x->ty))
@@ -3215,8 +3215,8 @@ static codegen_value walk_call_emit_t(codegen_context *e, uint32_t n)
                 e, &fa, N(an)->ty, walk_value_emit_t<Target>(e, an));
             e->has_calls = true;
             em_abi(e, 0);
-            v = Target::op_call(e, CODEGEN_FIXED_REFERENCE(k), NULL, &fa, 1,
-                                false, NULL,
+            v = Target::op_call(e, CODEGEN_FIXED_REFERENCE(k), nullptr, &fa, 1,
+                                false, nullptr,
                                 codegen_type_primitive(AST_TYPE_FLOAT));
             return walk_value_convert_t<Target>(
                 e, v, codegen_type_primitive(AST_TYPE_FLOAT),
@@ -3271,8 +3271,8 @@ static codegen_value walk_call_emit_t(codegen_context *e, uint32_t n)
                 (CODEGEN_REFERENCE_KIND(ref) == CODEGEN_REFERENCE_SYMBOL &&
                  em_tail_target_ok(e, CODEGEN_REFERENCE_INDEX(ref)));
         codegen_value v =
-            Target::op_call(e, ref, ref ? NULL : &fn, args, (int)na, var,
-                            rec_ ? &r : NULL, f->base);
+            Target::op_call(e, ref, ref ? nullptr : &fn, args, (int)na, var,
+                            rec_ ? &r : nullptr, f->base);
         codegen_lvalue l = {
             .kind = CODEGEN_LVALUE_FRAME, .align = 8, .offset = r.slot};
 
@@ -4986,7 +4986,7 @@ static codegen_value walk_value_emit_inner_t(codegen_context *e, uint32_t n)
         return Target::op_bigconst(e, x->ty, &c->lists[x->a], 0);
     case AST_NODE_NUMBER:
         if (codegen_type_is_bitint_big(c, x->ty))
-            return Target::op_bigconst(e, x->ty, NULL, c->ipool[x->a]);
+            return Target::op_bigconst(e, x->ty, nullptr, c->ipool[x->a]);
         if (walk_type_is_in_memory_t<Target>(e, x->ty))
             return Target::op_wconst(e, c->ipool[x->a]); /* __int128 */
         return walk_value_constant_t<Target>(c, c->ipool[x->a], x->ty);

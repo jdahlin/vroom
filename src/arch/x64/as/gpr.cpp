@@ -869,7 +869,7 @@ static int x64_bmi_vex(as_context *a, const struct X64Bmi *in, int size, XOp *o)
     uint8_t opcode[3] = {0x0f, in->map, in->opcode};
     XForm f = F(.w = size == 8, .opsz16 = in->prefix == 0x66, .op = opcode,
                 .nop = 3, .vex = 1);
-    XOp *rm = &o[0], *extra = NULL, *reg = NULL;
+    XOp *rm = &o[0], *extra = nullptr, *reg = nullptr;
 
     if (in->prefix != 0x66)
         f.rep = in->prefix;

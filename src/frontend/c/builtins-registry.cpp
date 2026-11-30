@@ -15,7 +15,7 @@ CC_PRIVATE void cc_builtin_arity_check(cc *c, uint32_t loc, unsigned want,
                  1])) /* the ')' was missing (cc_builtin_arguments_parse): said */
         return;
 
-    report(c, "error", c->prevloc, &r, 1, NULL, 0,
+    report(c, "error", c->prevloc, &r, 1, nullptr, 0,
            "too %s arguments to function call, expected %u, have %u",
            have < want ? "few" : "many", want, have);
 }
@@ -441,7 +441,7 @@ static const cc_builtin cc_builtin_table[] = {
     {"__builtin___printf_chk", CC_BUILTIN_LIBRARY, 0, "iiS."},
     {"__builtin___vfprintf_chk", CC_BUILTIN_LIBRARY, 0, "ipiSV"},
     {"__builtin___vprintf_chk", CC_BUILTIN_LIBRARY, 0, "iiSV"},
-    {NULL, 0, 0, NULL}};
+    {nullptr, 0, 0, nullptr}};
 
 /* name of a library builtin (sym val of an AST_SYMBOL_BUILTIN) */
 CC_PRIVATE const cc_builtin *cc_builtin_table_get(void)
@@ -502,7 +502,7 @@ const char *cc_builtin_library_signature(const char *name, int *clang_enc)
     size_t n = strlen(name);
 
     if (n + 11 > sizeof b)
-        return NULL;
+        return nullptr;
     memcpy(b, "__builtin_", 10);
     memcpy(b + 10, name, n + 1);
     for (uint32_t i = 0; cc_builtin_table[i].name; i++)
@@ -677,7 +677,7 @@ CC_PRIVATE const cc_builtin *cc_builtin_stencil_named(const char *name)
          b->id == CC_BUILTIN_X86_STENCIL; b++)
         if (!strcmp(b->name, name))
             return b;
-    return NULL;
+    return nullptr;
 }
 
 /* __has_builtin for the names the front end implements (the pp asks through pp_builtin_known) */
@@ -750,7 +750,7 @@ static const cc_builtin *cc_builtin_stencil_search(uint32_t id)
     size_t length = (size_t)cc_identifier_length(id);
 
     if (length <= 15 || memcmp(name, "__builtin_ia32_", 15))
-        return NULL;
+        return nullptr;
     uint32_t low = 0, high = cc_stencil_sorted;
     while (low < high) {
         uint32_t middle = low + (high - low) / 2;
@@ -767,7 +767,7 @@ static const cc_builtin *cc_builtin_stencil_search(uint32_t id)
         else
             low = middle + 1;
     }
-    return NULL;
+    return nullptr;
 }
 
 CC_PRIVATE const cc_builtin *cc_builtin_lookup(uint32_t id)

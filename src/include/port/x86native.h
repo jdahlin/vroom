@@ -55,7 +55,7 @@ static inline bool x86_native_detect(const x86_native_io *io,
     if (family == 15)
         family += (a >> 20) & 255;
     x86_features name_features = x86_native_name_features(io, c, d, max);
-    const char *name = NULL;
+    const char *name = nullptr;
     if (!strcmp(vendor, "GenuineIntel"))
         name = x86_native_intel(family, model, name_features);
     else if (!strcmp(vendor, "AuthenticAMD"))
@@ -111,7 +111,7 @@ static inline bool x86_native_features(x86_features *features,
                                        x86_features *disabled, const char **cpu)
 {
 #if defined(__x86_64__) || defined(__i386__)
-    const x86_native_io io = {NULL, x86_native_host_cpuid,
+    const x86_native_io io = {nullptr, x86_native_host_cpuid,
                               x86_native_host_xcr0};
     return x86_native_detect(&io, features, disabled, cpu);
 #else

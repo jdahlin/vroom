@@ -327,11 +327,11 @@ static char *macho_file_read(struct macho_context *ctx, const char *path,
 {
     int fd = open(path, O_RDONLY | O_CLOEXEC);
     if (fd < 0)
-        return NULL;
+        return nullptr;
     struct stat st;
     if (fstat(fd, &st)) {
         close(fd);
-        return NULL;
+        return nullptr;
     }
     char *b = (char *)(macho_alloc(ctx, (size_t)st.st_size + 1));
     size_t got = 0;
@@ -377,8 +377,8 @@ static bool macho_libsystem_read(struct macho_context *ctx)
         return false;
     }
     snprintf(path, sizeof path, "%s/SDKSettings.json", macho_sdk_root_find());
-    char *js = macho_file_read(ctx, path, NULL);
-    const char *v = js ? strstr(js, "\"Version\":\"") : NULL;
+    char *js = macho_file_read(ctx, path, nullptr);
+    const char *v = js ? strstr(js, "\"Version\":\"") : nullptr;
     macho_sdk_version = v ? macho_version_parse(v + 11) : 0;
     free(js);
     bool arm = false;
@@ -683,7 +683,7 @@ static void macho_relocations_process(struct macho_context *ctx, int pass,
                                                          x->relocations_offset);
             uint64_t secaddr = os->address + o->section_offsets[s];
             uint8_t *sb =
-                pass ? img + os->file_offset + o->section_offsets[s] : NULL;
+                pass ? img + os->file_offset + o->section_offsets[s] : nullptr;
             int64_t addend = 0;
             for (auto &relocation : vspan(r, x->relocation_count)) {
                 uint32_t a = (uint32_t)relocation.address,
@@ -711,7 +711,7 @@ static void macho_relocations_process(struct macho_context *ctx, int pass,
                 if (!macho_relocation_target_find(ctx, o, symnum, &t))
                     continue;
                 uint64_t P = secaddr + a;
-                uint8_t *loc = sb ? sb + a : NULL;
+                uint8_t *loc = sb ? sb + a : nullptr;
                 int64_t A = addend;
                 addend = 0;
                 switch (type) {
@@ -1198,7 +1198,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
 
     /* scan relocations: stubs, GOT slots, pointer fixups (addresses come later) */
     /* (pass 0 needs no addresses except for fixups, which are redone after layout) */
-    macho_relocations_process(ctx, 0, NULL);
+    macho_relocations_process(ctx, 0, nullptr);
     if (atomic_load(&ctx->diagnostics.error_count))
         return macho_link_finish(ctx, inputs, 1);
     ctx->output_sections[ctx->stubs_section].size = 12ull * ctx->stub_count;
@@ -1310,7 +1310,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
         uint32_t keep_ngot = ctx->got_count, keep_nstub = ctx->stub_count;
         macho_relocations_process(
             ctx, 0,
-            NULL); /* slots are idempotent; fixups recorded with final addresses */
+            nullptr); /* slots are idempotent; fixups recorded with final addresses */
         if (ctx->got_count != keep_ngot || ctx->stub_count != keep_nstub)
             macho_error_report(ctx, "internal: slot count changed");
     }
@@ -1338,11 +1338,11 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
         return macho_link_finish(ctx, inputs, 1);
 
     /* ---- __LINKEDIT ---- */
-    macho_buffer le = {0};
+    macho_buffer le = {nullptr};
     /* chained fixups */
     uint64_t cf_off = 0;
     {
-        macho_buffer cf = {0};
+        macho_buffer cf = {nullptr};
         uint32_t segidx[MACHO_SEGMENT_COUNT +
                         1]; /* LC_SEGMENT ordinal of each of our segments */
         uint32_t si = 1;
@@ -1392,7 +1392,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
         }
         macho_buffer_pad(ctx, &cf, 4);
         uint32_t imports_off = (uint32_t)cf.length;
-        macho_buffer names = {0};
+        macho_buffer names = {nullptr};
         macho_buffer_append(ctx, &names, "", 1);
         for (uint32_t i = 0; i < ctx->import_count; i++) {
             uint32_t no = (uint32_t)names.length;
@@ -1521,7 +1521,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
         nundef++;
     }
     (void)undef0;
-    macho_buffer strt = {0};
+    macho_buffer strt = {nullptr};
     macho_buffer_append(ctx, &strt, " ", 2);
     macho_buffer_pad(ctx, &le, 8);
     uint64_t sym_off = le.length;
@@ -1563,7 +1563,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
 
     /* ---- the image ---- */
     uint8_t *img = (uint8_t *)macho_alloc(ctx, filesize);
-    macho_buffer lc = {0};
+    macho_buffer lc = {nullptr};
     {
         uint32_t mh[8] = {MH_MAGIC_64,
                           CPU_ARM64,

@@ -239,8 +239,8 @@ static void coff_resolve(ElfObj *o, CoffOut *w, ElfFix *x)
     uint32_t S = f->sec;
     uint64_t P = f->base + x->off;
     uint32_t aid = x->v.add;
-    ElfSym *a = aid ? elf_symp(o, aid) : NULL;
-    ElfSym *b = x->v.sub ? elf_symp(o, x->v.sub) : NULL;
+    ElfSym *a = aid ? elf_symp(o, aid) : nullptr;
+    ElfSym *b = x->v.sub ? elf_symp(o, x->v.sub) : nullptr;
     int64_t c = x->v.c;
     uint32_t t = x->type;
     if (t == R_VCC_ABS8)
@@ -251,11 +251,11 @@ static void coff_resolve(ElfObj *o, CoffOut *w, ElfFix *x)
     } /* x = undefined: x is that */
     if (a && (a->flags & ESYM_ABS)) {
         c += (int64_t)a->value;
-        a = NULL;
+        a = nullptr;
     }
     if (b && (b->flags & ESYM_ABS)) {
         c -= (int64_t)b->value;
-        b = NULL;
+        b = nullptr;
     }
     if (t == R_VCC_COFF_SYMIDX) {
         if (!a || b) {
@@ -418,7 +418,7 @@ static void coff_symbols(ElfObj *o, CoffOut *w)
         w->entries[e].has_definition = 1;
         if (!y->coff_weak)
             continue;
-        ElfSym *t = y->alias ? elf_symp(o, y->alias) : NULL;
+        ElfSym *t = y->alias ? elf_symp(o, y->alias) : nullptr;
         if (t && (!(t->flags & ESYM_DEFINED) || t->bind != STB_LOCAL) &&
             coff_in_table(t)) {
             uint32_t k = coff_entry_of(
@@ -485,7 +485,7 @@ static void coff_symbols(ElfObj *o, CoffOut *w)
         e->storage_class = cls;
     }
     if (weak_defaults) { /* MC's setWeakDefaultNames: ".NAME" of the first external definition (not COMDAT, if one is) */
-        CoffEntry *unique = NULL;
+        CoffEntry *unique = nullptr;
         for (int comdat = 0; comdat < 2 && !unique; comdat++)
             for (uint32_t i = 0; i < w->entry_count && !unique; i++) {
                 CoffEntry *e = &w->entries[i];

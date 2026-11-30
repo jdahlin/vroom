@@ -38,7 +38,7 @@ static const char *diag_format_id_lookup(const char *fmt)
         else
             hi = mid;
     }
-    return NULL;
+    return nullptr;
 }
 
 /* the id of format fmt (for a caller that formats the message itself) */
@@ -127,9 +127,9 @@ diag_record *diag_record_begin_va(pp *p, int level, uint32_t loc,
     d->loc = loc;
     d->fmt = fmt;
     d->id = diag_next_id ? diag_next_id : diag_format_id_lookup(fmt);
-    diag_next_id = NULL;
+    diag_next_id = nullptr;
     d->track = diag_report_site_pc;
-    diag_report_site_pc = NULL;
+    diag_report_site_pc = nullptr;
     d->msg = dstr(p, msg,
                   n < 0                     ? 0
                   : (size_t)n < sizeof(msg) ? (size_t)n

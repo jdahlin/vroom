@@ -1585,7 +1585,7 @@ VPRIV void x64_function_print(codegen_context *e, tbuf *b, uint32_t s)
         x64_eh_table(e, b, s);
         vtext_string_append(b, "\t.popsection\n");
         free(e->walk_state->eh_seen);
-        e->walk_state->eh_seen = NULL;
+        e->walk_state->eh_seen = nullptr;
     }
     codegen_item_close(e, objitem);
 }

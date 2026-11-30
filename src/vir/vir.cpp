@@ -425,7 +425,7 @@ uint32_t *vir_operand_iterator_next(vir_operand_iterator *it)
         it->pos = 3;
         return &it->function->extra[it->base + (it->index++) * it->stride];
     }
-    return NULL;
+    return nullptr;
 }
 
 /* ---------------- control-flow graph ---------------- */
@@ -1030,7 +1030,7 @@ static void vir_function_copy(vir_function *d, const vir_function *f)
         (uint32_t *)(vir_array_duplicate(f->extra, (size_t)f->extra_count * 4));
     d->locations = (vir_location *)(vir_array_duplicate(
         f->locations, (size_t)f->location_count * sizeof(vir_location)));
-    d->scratch = NULL;
+    d->scratch = nullptr;
 }
 
 void vir_function_save(vir_unit *u, const vir_function *f, uint32_t sym)

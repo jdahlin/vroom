@@ -166,7 +166,7 @@ static void diag_json_record_append(pp *p, vbuffer *b, const diag_record *d,
     vbuffer_string_append(b, "],\"include_stack\":");
     diag_json_include_stack_append(p, b, d->loc);
     if (top) {
-        vbuffer r = {0};
+        vbuffer r = {nullptr};
         uint32_t fe = p->diagnostic_last_file;
 
         vbuffer_string_append(b, ",\"children\":[");
@@ -197,7 +197,7 @@ static void diag_json_record_append(pp *p, vbuffer *b, const diag_record *d,
 VPRIV void diag_json_record_flush(pp *p)
 {
     int fd = p->options->errfd ? p->options->errfd : 2;
-    vbuffer b = {0};
+    vbuffer b = {nullptr};
 
     if (!p->diagnostic_pending_structured)
         return;
@@ -205,7 +205,7 @@ VPRIV void diag_json_record_flush(pp *p)
     vbuffer_string_append(&b, "\n");
     (void)!write(fd, b.p, b.n);
     free(b.p);
-    p->diagnostic_pending_structured = NULL;
+    p->diagnostic_pending_structured = nullptr;
 }
 
 /* ---------------- SARIF ---------------- */
@@ -217,7 +217,7 @@ VPRIV __attribute__((noinline, cold)) void diag_sink_records_send(pp *p)
         const pp_file_entry *e;
         const char *name;
         uint32_t nl;
-        vbuffer b = {0};
+        vbuffer b = {nullptr};
 
         if (d->loc != UINT32_MAX && pp_location_is_valid(p, d->loc, &e) &&
             diag_location_presumed(p, d->loc, &name, &nl, &r.line, &r.col))

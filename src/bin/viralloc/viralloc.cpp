@@ -39,7 +39,7 @@ static char *viralloc_file_read(const char *path, size_t *n)
     long sz;
 
     if (!fp)
-        return NULL;
+        return nullptr;
     fseek(fp, 0, SEEK_END);
     sz = ftell(fp);
     fseek(fp, 0, SEEK_SET);
@@ -47,7 +47,7 @@ static char *viralloc_file_read(const char *path, size_t *n)
     if (!b || (sz > 0 && fread(b, 1, (size_t)sz, fp) != (size_t)sz)) {
         fclose(fp);
         free(b);
-        return NULL;
+        return nullptr;
     }
     fclose(fp);
     b[sz] = 0;
@@ -112,7 +112,7 @@ static uint32_t viralloc_function_allocate(vir_function *f, const vir_unit *u,
         vir_alloc_print(out, u, f, lp, &o);
     }
     {
-        vbuffer m = {0};
+        vbuffer m = {nullptr};
 
         nbad = vir_alloc_check(f, &t.registers, &o, &m);
         if (nbad) {
@@ -141,14 +141,14 @@ enum {
 };
 static const cmdlib_option viralloc_options[] = {
     {OPT_REGS, "--regs", "N,M[,C,D]", "Set register counts.", false},
-    {OPT_X86, "--x86", NULL, "Use the x86 register set.", false},
-    {OPT_SWEEP, "--sweep", NULL, "Check each register count.", false},
-    {OPT_BLESS, "--bless", NULL, "Update the expected dump.", false},
-    {OPT_QUIET, "--quiet", NULL, "Suppress the allocation dump.", false},
+    {OPT_X86, "--x86", nullptr, "Use the x86 register set.", false},
+    {OPT_SWEEP, "--sweep", nullptr, "Check each register count.", false},
+    {OPT_BLESS, "--bless", nullptr, "Update the expected dump.", false},
+    {OPT_QUIET, "--quiet", nullptr, "Suppress the allocation dump.", false},
     {OPT_POOL, "--pool", "W", "Set the allocation pool size.", false},
     {OPT_MUTATE, "--mutate", "N", "Run checker mutations.", false},
     {OPT_TIME, "--time", "N", "Time repeated allocations.", false},
-    {0, NULL, NULL, NULL, false}};
+    {0, nullptr, nullptr, nullptr, false}};
 
 int main(int argc, char **argv)
 {
@@ -160,16 +160,17 @@ int main(int argc, char **argv)
     uint32_t regs[4] = {6, 4, 2, 1}, nbad = 0, rep = 0, mut = 0;
     bool x86 = false, sweep = false, bless = false, quiet = false;
     uint64_t pool = 0;
-    const char *path = NULL;
+    const char *path = nullptr;
     char *src;
     size_t n, sep;
     vir_unit u;
     vir_parse_error perr;
-    vbuffer out = {0};
+    vbuffer out = {nullptr};
     int rc = 1;
 
     for (int i = 1; i < argc; i++) {
-        int option = cmdlib_match(viralloc_options, argc - i, argv + i, NULL);
+        int option =
+            cmdlib_match(viralloc_options, argc - i, argv + i, nullptr);
         if (option == OPT_REGS) {
             if (!viralloc_registers_parse(argv[++i], regs))
                 goto usage;
@@ -182,7 +183,7 @@ int main(int argc, char **argv)
         } else if (option == OPT_QUIET) {
             quiet = true;
         } else if (option == OPT_POOL) {
-            pool = strtoull(argv[++i], NULL, 0);
+            pool = strtoull(argv[++i], nullptr, 0);
         } else if (option == OPT_MUTATE) {
             mut = (uint32_t)atoi(argv[++i]);
         } else if (option == OPT_TIME) {
@@ -215,7 +216,7 @@ int main(int argc, char **argv)
         else if (!strncmp(src + i, "; SWEEP: yes", 12))
             sweep = true;
         else if (!strncmp(src + i, "; POOL:", 7))
-            pool = strtoull(src + i + 7, NULL, 0);
+            pool = strtoull(src + i + 7, nullptr, 0);
         i = e + 1;
     }
     vir_unit_init(&u);
@@ -227,7 +228,7 @@ int main(int argc, char **argv)
     for (uint32_t fi = 0; fi < u.function_count; fi++) {
         vir_function f;
         vir_loops lp;
-        vbuffer ver = {0};
+        vbuffer ver = {nullptr};
 
         vir_function_load(&f, &u, fi);
         if (!vir_canon(&f)) {
@@ -293,7 +294,7 @@ int main(int argc, char **argv)
             vir_synth_init(&t, regs[0], regs[1], regs[2], regs[3], x86, err,
                            sizeof(err));
             for (uint32_t k = 0; k < mut; k++) {
-                vbuffer m = {0};
+                vbuffer m = {nullptr};
                 uint32_t what;
 
                 if (!vir_alloc(&f, &lp, &t.registers, &opt, &o))

@@ -168,9 +168,9 @@ static void a64_eh_call_slot(codegen_context *e, uint32_t fn, bool argument,
         a.slot = 1;
         n = 1;
     }
-    codegen_value v =
-        do_call(e, CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL, fn), NULL,
-                &a, n, codegen_type_primitive(AST_TYPE_VOID), noreturn, -1);
+    codegen_value v = do_call(
+        e, CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL, fn), nullptr, &a, n,
+        codegen_type_primitive(AST_TYPE_VOID), noreturn, -1);
 
     val_free(e, &v);
     (void)c;

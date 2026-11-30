@@ -48,7 +48,7 @@ VPRIV const char *driver_environment_get(const driver_environment *env,
     for (char **e = env->envp; *e; e++)
         if (!strncmp(*e, name, l) && (*e)[l] == '=')
             return *e + l + 1;
-    return NULL;
+    return nullptr;
 }
 
 /* a .s file (or -x assembler): straight to the assembler, as clang */
@@ -92,7 +92,7 @@ static void driver_source_assemble(struct driver_job *job,
 
     as_debug_directory_set(
         driver_assembler,
-        job->debug ? driver_debug_directory(env, cwd, sizeof cwd) : NULL);
+        job->debug ? driver_debug_directory(env, cwd, sizeof cwd) : nullptr);
     elf_set_machine(driver_object, job->target_x64 ? EM_X86_64 : EM_AARCH64);
     obj_set_format(driver_object, job->target_win64 ? OBJ_COFF : OBJ_ELF);
     size_t tn = (size_t)got;
@@ -297,7 +297,7 @@ static void driver_job_compile(struct driver_job *job, pp *p,
     const char *field_uses = driver_environment_get(
         env, "VCC_FIELD_USES"); /* test aid: frontend/c/field-uses.cpp */
 
-    if (__builtin_expect(field_uses != NULL, 0)) {
+    if (__builtin_expect(field_uses != nullptr, 0)) {
         if (!job->syntax_only || job->emit_assembly || job->layout_checks) {
             dprintf(job->errfd,
                     "vcc: error: VCC_FIELD_USES needs -fsyntax-only\n");
@@ -470,7 +470,7 @@ static void driver_job_compile(struct driver_job *job, pp *p,
         job->status = driver_depfile_write(
             p, env->cwd, job->depfile, job->depfile_target,
             job->depfile_omit_system, job->dependency_phony,
-            job->depfile_first_input, NULL, -1, job->errfd);
+            job->depfile_first_input, nullptr, -1, job->errfd);
     if (getenv("VPP_TIME"))
         dprintf(job->errfd, "vcc: %.1f ms\n",
                 (driver_clock_seconds() - job->start_time) * 1e3);
@@ -481,7 +481,7 @@ static void driver_job_compile(struct driver_job *job, pp *p,
 static void driver_job_preprocess(struct driver_job *job, pp *p,
                                   const driver_environment *env)
 {
-    driver_buffer o = {0};
+    driver_buffer o = {nullptr};
 
     {
         const char *s;
@@ -527,15 +527,16 @@ static void driver_job_preprocess(struct driver_job *job, pp *p,
         char cwd[4096];
 
         as_debug_directory_set(
-            driver_assembler,
-            job->debug ? driver_debug_directory(env, cwd, sizeof cwd) : NULL);
+            driver_assembler, job->debug
+                                  ? driver_debug_directory(env, cwd, sizeof cwd)
+                                  : nullptr);
         elf_set_machine(
             driver_object,
             job->target_x64
                 ? EM_X86_64
                 : EM_AARCH64); /* (a .S file: preprocessed, then assembled) */
         obj_set_format(driver_object, job->target_win64 ? OBJ_COFF : OBJ_ELF);
-        char *dt = NULL;
+        char *dt = nullptr;
         size_t dn = o.length;
 
         if (job->darwin)
@@ -554,7 +555,7 @@ static void driver_job_preprocess(struct driver_job *job, pp *p,
             job->status = driver_depfile_write(
                 p, env->cwd, job->depfile, job->depfile_target,
                 job->depfile_omit_system, job->dependency_phony,
-                job->depfile_first_input, NULL, -1, job->errfd);
+                job->depfile_first_input, nullptr, -1, job->errfd);
     } else {
         if (job->dependency_print_mode)
             job->status = driver_depfile_write(
@@ -570,7 +571,7 @@ static void driver_job_preprocess(struct driver_job *job, pp *p,
             job->status = driver_depfile_write(
                 p, env->cwd, job->depfile, job->depfile_target,
                 job->depfile_omit_system, job->dependency_phony,
-                job->depfile_first_input, NULL, -1, job->errfd);
+                job->depfile_first_input, nullptr, -1, job->errfd);
     }
 }
 
@@ -699,13 +700,13 @@ driver_job_run_one(int argc, char **argv, const driver_environment *env)
         static _Thread_local jmp_buf jo;
 
         if (setjmp(jo)) {
-            vjob_jb = NULL;
+            vjob_jb = nullptr;
             job->status = 1;
             goto out;
         }
         vjob_jb = &jo;
         p = pp_open(&job->pp_options);
-        vjob_jb = NULL;
+        vjob_jb = nullptr;
     }
     if (!p) {
         job->status = 1;
@@ -713,7 +714,7 @@ driver_job_run_one(int argc, char **argv, const driver_environment *env)
     }
     pp_fatal_jump_set(p, &jb);
     if (setjmp(jb)) {
-        vjob_jb = NULL;
+        vjob_jb = nullptr;
         job->status = 1;
         goto done;
     }
@@ -728,7 +729,7 @@ driver_job_run_one(int argc, char **argv, const driver_environment *env)
     }
     driver_job_preprocess(job, p, env);
 done:
-    vjob_jb = NULL;
+    vjob_jb = nullptr;
     diag_summary_print(p);
     pp_close(p); /* frees the text in o */
 out:
@@ -738,7 +739,7 @@ out:
     driver_buffer_free(&job->include_text);
     driver_buffer_free(&job->include_macros_text);
     vjob_region_pool_give(&driver_buffer_pool, br);
-    driver_buffer_region = NULL;
+    driver_buffer_region = nullptr;
     driver_object_state_release();
     return job->status;
 }

@@ -160,12 +160,12 @@ static const char *virbuild_library_callee(codegen_context *e,
     cc *c = e->compile_context;
 
     if (fn->op != VIR_OP_SYMADDR || fn->b || fn->c)
-        return NULL;
+        return nullptr;
     uint32_t index = CODEGEN_REFERENCE_INDEX(fn->a);
 
     if (CODEGEN_REFERENCE_KIND(fn->a) == CODEGEN_REFERENCE_NAME) {
         if (index >= 0x8000000u)
-            return NULL;
+            return nullptr;
         const char *name = cc_builtin_name_get(index);
 
         if (!strncmp(name, "__builtin_", 10))
@@ -173,7 +173,7 @@ static const char *virbuild_library_callee(codegen_context *e,
         return name;
     }
     if (CODEGEN_REFERENCE_KIND(fn->a) != CODEGEN_REFERENCE_SYMBOL)
-        return NULL;
+        return nullptr;
     const sym *y = &c->syms[index];
 
     /* (a definition in this unit is what runs after inlining, as clang) */
@@ -182,15 +182,15 @@ static const char *virbuild_library_callee(codegen_context *e,
         !(y->flags & AST_SYMBOL_FLAG_GLOBAL) ||
         codegen_symbol_attributes(c, index)->asmname ||
         e->unit->options->no_builtin)
-        return NULL;
+        return nullptr;
     for (auto disabled_builtin : e->unit->options->disabled_builtins)
         if (disabled_builtin)
-            return NULL;
+            return nullptr;
     if (CODEGEN_IDENTIFIER_IS(y->name, "strlen"))
         return "strlen";
     if (CODEGEN_IDENTIFIER_IS(y->name, "strcpy"))
         return "strcpy";
-    return NULL;
+    return nullptr;
 }
 
 /* the string literal a pointer points into, its length from there in *length;
@@ -306,7 +306,7 @@ static size_t virbuild_simplify_layout(codegen_context *e,
 VPRIV void virbuild_function_simplify(codegen_context *e)
 {
     virbuild_context *V = e->vir_builder;
-    virbuild_simplify_state S = {0};
+    virbuild_simplify_state S = {nullptr};
     uint32_t *stk, ns = 0;
     bool has_memcmp = false;
 
@@ -323,7 +323,7 @@ VPRIV void virbuild_function_simplify(codegen_context *e)
         virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
     S.constant_table_mask = (uint32_t)(kc - 1);
     S.value_table_mask = (uint32_t)(hc - 1);
-    size_t need = virbuild_simplify_layout(e, &S, NULL, kc, hc);
+    size_t need = virbuild_simplify_layout(e, &S, nullptr, kc, hc);
     void *buf = virbuild_pass_scratch_get(e, need);
     virbuild_simplify_layout(e, &S, (char *)buf, kc, hc);
     stk = S.stack;

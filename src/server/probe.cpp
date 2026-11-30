@@ -35,7 +35,7 @@ static bool vccd_probe_output_is_discard(const char *out)
 VPRIV int vccd_probe_kind_classify(const struct vccd_request *r)
 {
     bool compile = false, devnull = false, in_stdin = false;
-    const char *lang = "c", *out = NULL;
+    const char *lang = "c", *out = nullptr;
     int i;
 
     for (i = 1; i < r->argc; i++) {
@@ -68,7 +68,7 @@ VPRIV int vccd_probe_kind_classify(const struct vccd_request *r)
             continue;
         }
         n = vccd_capabilities_cc_option_arity(
-            a, i + 1 < r->argc ? r->argv[i + 1] : NULL, &why);
+            a, i + 1 < r->argc ? r->argv[i + 1] : nullptr, &why);
         if (n == 2) {
             if (!strcmp(a, "-x"))
                 lang = r->argv[i + 1];
@@ -119,7 +119,7 @@ VPRIV int vccd_backend_forward(const struct vccd_request *r, const char *sock);
 VPRIV int vccd_fd_read_all(int fd, char **buf, size_t *len)
 {
     size_t cap = 0, n = 0;
-    char *b = NULL;
+    char *b = nullptr;
 
     for (;;) {
         ssize_t k;
@@ -198,7 +198,7 @@ VPRIV int vccd_probe_stdin_compile(const struct vccd_request *r,
 
 VPRIV int vccd_probe_cc_answer(const struct vccd_request *r, int kind)
 {
-    const char *out = NULL, *why;
+    const char *out = nullptr, *why;
     bool werror = false;
     int i, n;
 
@@ -219,7 +219,7 @@ VPRIV int vccd_probe_cc_answer(const struct vccd_request *r, int kind)
         if (a[0] != '-' || !a[1])
             continue; /* the input: /dev/null or - */
         n = vccd_capabilities_cc_option_arity(
-            a, i + 1 < r->argc ? r->argv[i + 1] : NULL, &why);
+            a, i + 1 < r->argc ? r->argv[i + 1] : nullptr, &why);
         if (!n) {
             vccd_request_message_write(
                 r, "%s: error: unsupported option '%s'\n", why);

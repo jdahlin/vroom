@@ -186,7 +186,7 @@ static inline VUSE VRETNONNULL void *vreserve(size_t n, int flags,
             vjob_fail_errno(msg);
         return p;
     }
-    p = mmap(NULL, n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | flags,
+    p = mmap(nullptr, n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | flags,
              -1, 0);
     if (p == MAP_FAILED)
         vjob_fail_errno(msg);

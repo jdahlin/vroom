@@ -1239,7 +1239,7 @@ static inline const uint32_t *codegen_catch_scope(cc *c, uint32_t s,
     const attrs *a = codegen_symbol_attributes(c, s);
 
     if (!a->catch_count)
-        return NULL;
+        return nullptr;
     *count = a->catch_count;
     return c->lists + a->catch_list + 1; /* [0] is the exception variable */
 }

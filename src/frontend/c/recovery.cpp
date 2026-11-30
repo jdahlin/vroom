@@ -25,7 +25,7 @@ CC_PRIVATE void cc_recovery_expect_match_fail(cc *c, int kind, uint32_t open)
         report(c, "error",
                tok(c)->kind == LEX_TOKEN_EOF ? pp_main_file_end(c->p)
                                              : tok(c)->loc,
-               NULL, 0, NULL, 0, "expected '%s'", cl);
+               nullptr, 0, nullptr, 0, "expected '%s'", cl);
         cc_report_note(c, open, "to match this '%s'", op);
     }
     cc_recovery_skip_close(c, kind);

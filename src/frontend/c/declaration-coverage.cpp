@@ -10,7 +10,7 @@ static int cc_replay_coverage_on;
 
 CC_PRIVATE void cc_replay_coverage_init(void)
 {
-    cc_replay_coverage_on = getenv("VCC_DRCOV") != NULL;
+    cc_replay_coverage_on = getenv("VCC_DRCOV") != nullptr;
 }
 
 CC_PRIVATE bool cc_replay_coverage_is_active(void)
@@ -79,7 +79,7 @@ CC_PRIVATE void cc_replay_coverage_finish(cc *c)
     atomic_fetch_add(&cc_replay_coverage_declarations,
                      pp_skipped_token_count(c->p));
     free(c->drb);
-    c->drb = NULL;
+    c->drb = nullptr;
 }
 
 void cc_replay_coverage_statistics(char *buf, size_t n)

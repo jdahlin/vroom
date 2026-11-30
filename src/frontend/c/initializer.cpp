@@ -159,7 +159,7 @@ static void cc_initializer_list_set(cc *c, cc_initializer_list *l, uint64_t i,
     if (l->isunion) {
         l->ubase = 0;
         for (uint64_t k = 0; k < l->n; k++)
-            l->slot[k] = 0, l->sub[k] = NULL;
+            l->slot[k] = 0, l->sub[k] = nullptr;
         l->ufield = (uint32_t)i;
         l->uset = true;
     }
@@ -187,7 +187,7 @@ static void cc_initializer_list_put(cc *c, cc_initializer_list *s, uint64_t k,
         cc_initializer_list_expand(c, t, m);
         cc_initializer_list_set(c, s, k, 0, t);
     } else {
-        cc_initializer_list_set(c, s, k, m, NULL);
+        cc_initializer_list_set(c, s, k, m, nullptr);
     }
 }
 
@@ -209,7 +209,7 @@ static void cc_initializer_list_expand(cc *c, cc_initializer_list *s,
                     : str->esz == 2 ? (int16_t)x
                                     : (int32_t)x;
             cc_initializer_list_run_set(
-                c, s, k, k, cc_node_integer_new(c, x, et, loc), NULL);
+                c, s, k, k, cc_node_integer_new(c, x, et, loc), nullptr);
         }
         return;
     }
@@ -418,8 +418,8 @@ static void cc_initializer_string_fit_check(cc *c, ast_qualified_type arr,
         c->strs[AST_NODE(s)->a].n - 1 > AST_TYPE(c, arr)->n) {
         diag_span r = cc_node_range(c, s);
 
-        cc_report_warning(c, "excess-initializers", true, NULL, r.b, &r, 1,
-                          NULL, 0,
+        cc_report_warning(c, "excess-initializers", true, nullptr, r.b, &r, 1,
+                          nullptr, 0,
                           "initializer-string for char array is too long");
     }
 }
@@ -437,8 +437,8 @@ static void cc_initializer_excess_warn(cc *c, ast_qualified_type ty, bool *done,
     if (*done)
         return;
     *done = true;
-    cc_report_warning(c, "excess-initializers", true, NULL, r.b, &r, 1, NULL, 0,
-                      "excess elements in %s initializer", k);
+    cc_report_warning(c, "excess-initializers", true, nullptr, r.b, &r, 1,
+                      nullptr, 0, "excess elements in %s initializer", k);
 }
 
 static bool cc_type_is_char_array(cc *c, ast_qualified_type t)
@@ -499,7 +499,7 @@ static void cc_initializer_list_element_parse(cc *c, cc_initializer_list *l,
             cc_token_accept(c, LEX_TOKEN_COMMA);
             cc_token_expect(c, LEX_TOKEN_RIGHT_BRACE, "'}'"), c->ibr--;
             cc_initializer_string_fit_check(c, et, sv);
-            cc_initializer_list_set(c, l, pos, sv, NULL);
+            cc_initializer_list_set(c, l, pos, sv, nullptr);
             return;
         }
         if (cc_type_is_initializer_aggregate(c, et)) {
@@ -514,7 +514,8 @@ static void cc_initializer_list_element_parse(cc *c, cc_initializer_list *l,
             cc_initializer_list_set(c, l, pos, 0, s);
         } else {
             cc_initializer_list_set(
-                c, l, pos, cc_initializer_braced_scalar_parse(c, et, st), NULL);
+                c, l, pos, cc_initializer_braced_scalar_parse(c, et, st),
+                nullptr);
         }
         return;
     }
@@ -534,7 +535,7 @@ static void cc_initializer_list_element_parse(cc *c, cc_initializer_list *l,
     }
     if (cc_type_is_array(c, et)) {
         cc_initializer_string_fit_check(c, et, v);
-        cc_initializer_list_set(c, l, pos, v, NULL); /* string literal */
+        cc_initializer_list_set(c, l, pos, v, nullptr); /* string literal */
         return;
     }
     if (!l->array && cc_type_is_record(c, l->ty) &&
@@ -549,7 +550,7 @@ static void cc_initializer_list_element_parse(cc *c, cc_initializer_list *l,
         cc_type_is_record(c, et) && !cc_type_is_complex(c, et)
             ? cc_conversion_decay(c, v)
             : cc_conversion_apply(c, cc_conversion_decay(c, v), et),
-        NULL);
+        nullptr);
 }
 
 /* a designation starts here: ".f", "[i]" or the old GNU "f:" */
@@ -627,10 +628,10 @@ static uint64_t cc_initializer_list_designation_path(cc *c,
         i128 a, b;
 
         cc_token_expect(c, LEX_TOKEN_LEFT_SQUARE, "'['");
-        cc_constant_expression_parse(c, &a, NULL);
+        cc_constant_expression_parse(c, &a, nullptr);
         b = a;
         if (cc_token_accept(c, LEX_TOKEN_ELLIPSIS))
-            cc_constant_expression_parse(c, &b, NULL);
+            cc_constant_expression_parse(c, &b, nullptr);
         cc_token_expect(c, LEX_TOKEN_RIGHT_SQUARE, "']'");
         if (!l->array) {
             cc_report_error(
@@ -716,7 +717,7 @@ static uint64_t cc_initializer_list_designation_path(cc *c,
             } else {
                 cc_initializer_list_run_set(
                     c, l, lo, hi, cc_initializer_braced_scalar_parse(c, et, st),
-                    NULL);
+                    nullptr);
             }
         } else {
             v = cc_assignment_parse(c);
@@ -742,7 +743,7 @@ static uint64_t cc_initializer_list_designation_path(cc *c,
                     (AST_TYPE(c, AST_NODE(v)->ty)->flags & AST_TYPE_FLAG_ATOMIC)
                         ? cc_conversion_decay(c, v)
                         : v,
-                    NULL);
+                    nullptr);
             }
         }
     }
@@ -788,8 +789,8 @@ static void cc_initializer_list_excess(cc *c, cc_initializer_list *l,
     if (l->excess)
         return;
     l->excess = true;
-    cc_report_warning(c, "excess-initializers", true, NULL, loc, NULL, 0, NULL,
-                      0, "excess elements in %s initializer", k);
+    cc_report_warning(c, "excess-initializers", true, nullptr, loc, nullptr, 0,
+                      nullptr, 0, "excess elements in %s initializer", k);
 }
 
 static void cc_initializer_list_fill(cc *c, cc_initializer_list *l,

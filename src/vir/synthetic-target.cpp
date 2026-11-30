@@ -116,7 +116,7 @@ static void vir_synth_fixed_registers_get(const vir_function *f, uint32_t v,
         n = vir_synth_arguments_assign(
             t, f, f->signature, reg, VIR_REGISTER_CONSTRAINT_MAX,
             VIR_SIGNATURE_GROUP_COUNT(f->extra[f->signature]) <= 256 ? gi
-                                                                     : NULL);
+                                                                     : nullptr);
         if (VIR_SIGNATURE_GROUP_COUNT(f->extra[f->signature]) <= 256 &&
             in->a < 256 &&
             VIR_GROUP_KIND(f->extra[f->signature + 3 + 2 * in->a]) ==
@@ -128,7 +128,7 @@ static void vir_synth_fixed_registers_get(const vir_function *f, uint32_t v,
     }
     case VIR_OP_CALL: {
         uint32_t n = vir_synth_arguments_assign(
-            t, f, in->b, reg, VIR_REGISTER_CONSTRAINT_MAX - 1, NULL);
+            t, f, in->b, reg, VIR_REGISTER_CONSTRAINT_MAX - 1, nullptr);
 
         x->operand_count = (uint8_t)(n + 1 < VIR_REGISTER_CONSTRAINT_MAX
                                          ? n + 1

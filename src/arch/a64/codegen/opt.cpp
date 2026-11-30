@@ -678,7 +678,7 @@ static void slots(codegen_context *e)
             record_slot_value *a =
                 ci >= 0 ? record_slot_value_get(&SL.values, (uint32_t)ci, gen,
                                                 i->opcode == A64_OP_LD)
-                        : NULL;
+                        : nullptr;
             bool esc = ci >= 0 && (cells->flags[ci] & RECORD_SLOT_ESCAPED);
             record_register_mask w;
 
@@ -1479,12 +1479,12 @@ static const a64_record *fwriter(codegen_context *e, uint32_t k, int r)
             continue;
         n++;
         if (opt_scratch.ro[j] & OP_SLOW)
-            return NULL;
+            return nullptr;
         if (opt_scratch.ww[j] & RB(r))
-            return !scr || !(RB(r) & FSCR) ? &e->records[j] : NULL;
+            return !scr || !(RB(r) & FSCR) ? &e->records[j] : nullptr;
         scr |= !fplain(&e->records[j]);
     }
-    return NULL;
+    return nullptr;
 }
 
 /* d's reads are still there at k */

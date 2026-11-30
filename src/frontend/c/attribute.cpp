@@ -406,7 +406,7 @@ static const char *cc_attribute_name_correction(cc *c, int scope, const char *s,
                                                 size_t n)
 {
     unsigned max, best;
-    const char *bn = NULL;
+    const char *bn = nullptr;
 
     cc_attribute_name_normalize(&s, &n);
     max = (unsigned)(n + 2) / 3, best = max + 1;
@@ -422,7 +422,7 @@ static const char *cc_attribute_name_correction(cc *c, int scope, const char *s,
             best = d, bn = cc_attribute_spelling;
     }
     if (!bn || !best || !cc_attribute_is_known(c, scope, bn, strlen(bn)))
-        return NULL;
+        return nullptr;
     return bn;
 }
 
@@ -474,7 +474,7 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                     &fx,       1,   "1", 1}; /* the note at the macro's body */
 
                 diag_warning_report(
-                    c->p, "ignored-attributes", true, NULL, &d,
+                    c->p, "ignored-attributes", true, nullptr, &d,
                     "'__clang__' is a predefined macro name, not an attribute "
                     "scope specifier; did you mean '_Clang' instead?");
                 t->kind = LEX_TOKEN_IDENTIFIER, t->id = vintern_cstr("_Clang");
@@ -511,8 +511,9 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                         diag_span r = {sloc, pp_token_end_find(c->p, end)};
 
                         cc_report_warning(
-                            c, "unknown-attributes", true, NULL, sloc, &r, 1,
-                            NULL, 0, "unknown attribute '%.*s::%.*s' ignored",
+                            c, "unknown-attributes", true, nullptr, sloc, &r, 1,
+                            nullptr, 0,
+                            "unknown attribute '%.*s::%.*s' ignored",
                             (int)sn->len, sn->s, (int)nm->len, nm->s);
                     }
                     continue;
@@ -536,7 +537,7 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                 if (cc_token_accept(c, LEX_TOKEN_LEFT_PAREN)) {
                     i128 v;
 
-                    cc_constant_expression_parse(c, &v, NULL);
+                    cc_constant_expression_parse(c, &v, nullptr);
                     cc_token_expect(c, LEX_TOKEN_RIGHT_PAREN, "')'");
                     if (v <= 0 || (v & (v - 1)))
                         cc_report_error(
@@ -686,8 +687,8 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                 continue;
             case CC_ATTRIBUTE_MUSTTAIL:
                 if (scope == 1) { /* gnu::musttail: unknown to clang */
-                    cc_report_warning(c, "unknown-attributes", true, NULL, loc,
-                                      NULL, 0, NULL, 0,
+                    cc_report_warning(c, "unknown-attributes", true, nullptr,
+                                      loc, nullptr, 0, nullptr, 0,
                                       "unknown attribute 'gnu::musttail' "
                                       "ignored");
                     break;
@@ -707,7 +708,7 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                 i128 v;
 
                 cc_token_expect(c, LEX_TOKEN_LEFT_PAREN, "'('");
-                cc_constant_expression_parse(c, &v, NULL);
+                cc_constant_expression_parse(c, &v, nullptr);
                 cc_token_expect(c, LEX_TOKEN_RIGHT_PAREN, "')'");
                 if (v <= 0 || (v & (v - 1)) || v > 1024)
                     cc_report_error(c, loc, "invalid vector size");
@@ -745,7 +746,7 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                 for (;;) {
                     i128 v;
 
-                    cc_constant_expression_parse(c, &v, NULL);
+                    cc_constant_expression_parse(c, &v, nullptr);
                     if (v >= 1 && v <= 31)
                         a->nonnull |= 1u << v;
                     if (!cc_token_accept(c, LEX_TOKEN_COMMA))
@@ -757,7 +758,7 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                 i128 v = 0;
 
                 cc_token_expect(c, LEX_TOKEN_LEFT_PAREN, "'('");
-                cc_constant_expression_parse(c, &v, NULL);
+                cc_constant_expression_parse(c, &v, nullptr);
                 cc_token_expect(c, LEX_TOKEN_RIGHT_PAREN, "')'");
                 a->fmtarg = v >= 1 && v <= 255 ? (uint8_t)v : 0;
                 continue;
@@ -779,9 +780,9 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                     next(c);
                 }
                 if (cc_token_accept(c, LEX_TOKEN_COMMA)) {
-                    cc_constant_expression_parse(c, &fi, NULL);
+                    cc_constant_expression_parse(c, &fi, nullptr);
                     if (cc_token_accept(c, LEX_TOKEN_COMMA))
-                        cc_constant_expression_parse(c, &fa, NULL);
+                        cc_constant_expression_parse(c, &fa, nullptr);
                 }
                 cc_token_expect(c, LEX_TOKEN_RIGHT_PAREN, "')'");
                 a->fmt = arch && fi >= 1 && fi <= 255 && fa >= 0 && fa <= 255
@@ -796,7 +797,7 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                 i128 v;
 
                 cc_token_expect(c, LEX_TOKEN_LEFT_PAREN, "'('");
-                cc_constant_expression_parse(c, &v, NULL);
+                cc_constant_expression_parse(c, &v, nullptr);
                 cc_token_expect(c, LEX_TOKEN_RIGHT_PAREN, "')'");
                 if (v <= 0 || v > 4096)
                     cc_report_error(c, loc, "invalid vector size");
@@ -846,8 +847,8 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                     const vident *nm = &vintern_ents[tid];
                     diag_span r = {loc, pp_token_end_find(c->p, loc)};
 
-                    cc_report_warning(c, "ignored-attributes", true, NULL, loc,
-                                      &r, 1, NULL, 0,
+                    cc_report_warning(c, "ignored-attributes", true, nullptr,
+                                      loc, &r, 1, nullptr, 0,
                                       "'%.*s' calling convention is not "
                                       "supported for this target",
                                       (int)nm->len, nm->s);
@@ -934,7 +935,7 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                     i128 v;
 
                     next(c);
-                    cc_constant_expression_parse(c, &v, NULL);
+                    cc_constant_expression_parse(c, &v, nullptr);
                     cc_token_expect(c, LEX_TOKEN_RIGHT_PAREN, "')'");
                     if (v < 0 || v > 65535)
                         cc_report_error(c, loc, "'%s' priority out of range",
@@ -993,14 +994,14 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                                          0};
 
                         snprintf(fb, sizeof(fb), "%s%s", sp, fix);
-                        cc_report_warning(c, "unknown-attributes", true, NULL,
-                                          sloc, &r, 1, &fx, 1,
+                        cc_report_warning(c, "unknown-attributes", true,
+                                          nullptr, sloc, &r, 1, &fx, 1,
                                           "unknown attribute '%s%.*s' ignored; "
                                           "did you mean '%s'?",
                                           sp, (int)nn, ns, fb);
                     } else {
-                        cc_report_warning(c, "unknown-attributes", true, NULL,
-                                          sloc, &r, 1, NULL, 0,
+                        cc_report_warning(c, "unknown-attributes", true,
+                                          nullptr, sloc, &r, 1, nullptr, 0,
                                           "unknown attribute '%s%.*s' ignored",
                                           sp, (int)nn, ns);
                     }

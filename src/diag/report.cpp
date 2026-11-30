@@ -69,7 +69,7 @@ void diag_record_emit(pp *p, diag_record *d)
 {
     int fd = p->options->errfd ? p->options->errfd : 2;
     diag_record *top = d;
-    vbuffer b = {0};
+    vbuffer b = {nullptr};
 
     if (d->level == DIAG_LEVEL_NOTE && p->diagnostic_tail)
         diag_record_note_append(top = p->diagnostic_tail,
@@ -136,7 +136,7 @@ void diag_report_extended_va(pp *p, const diag_info *di, const char *fmt,
                                           di->loc, fmt, ap);
 
     for (int i = 0; i < di->nr; i++)
-        diag_record_label_add(p, d, di->r[i].b, di->r[i].e, NULL);
+        diag_record_label_add(p, d, di->r[i].b, di->r[i].e, nullptr);
     for (int i = 0; i < di->nfx; i++)
         diag_record_fixit_add(p, d, di->fx[i].b, di->fx[i].e, di->fx[i].s,
                               di->fx[i].app);
@@ -221,7 +221,7 @@ void diag_finish(pp *p)
         diag_sink_records_send(p);
     if (p->options->diag_format == DIAG_FORMAT_SARIF ||
         p->options->sarif_file) {
-        vbuffer b = {0};
+        vbuffer b = {nullptr};
 
         diag_sarif_log_write(p, &b);
         if (p->options->diag_format == DIAG_FORMAT_SARIF)
@@ -230,8 +230,8 @@ void diag_finish(pp *p)
             write_file(p, p->options->sarif_file, &b);
         free(b.p);
     }
-    if (unlikely(p->options->html_file != NULL)) {
-        vbuffer b = {0};
+    if (unlikely(p->options->html_file != nullptr)) {
+        vbuffer b = {nullptr};
 
         diag_html_page_write(p, &b);
         write_file(p, p->options->html_file, &b);

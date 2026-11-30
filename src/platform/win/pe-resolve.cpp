@@ -31,25 +31,25 @@ static pe_symbol *pe_entry_sym;
 static void pe_resolve_reset(void)
 {
     free(pe_tasks);
-    pe_tasks = NULL;
+    pe_tasks = nullptr;
     pe_task_count = pe_task_capacity = pe_task_next = 0;
     free(pe_gc_roots);
-    pe_gc_roots = NULL;
+    pe_gc_roots = nullptr;
     pe_gc_root_count = pe_gc_root_capacity = 0;
     free((void *)pe_directive_exports);
-    pe_directive_exports = NULL;
+    pe_directive_exports = nullptr;
     pe_directive_export_count = 0;
     free(pe_local_import_chunks);
-    pe_local_import_chunks = NULL;
+    pe_local_import_chunks = nullptr;
     pe_local_import_count = pe_local_import_capacity = 0;
-    pe_entry_sym = NULL;
+    pe_entry_sym = nullptr;
 }
 
 static void pe_queue_member(pe_archive *a, uint32_t offset, const char *why)
 {
     if (!pe_archive_seen_insert(a, offset))
         return;
-    pe_task t = {NULL, false, a, offset, why};
+    pe_task t = {nullptr, false, a, offset, why};
     PE_PUSH(pe_tasks, pe_task_count, pe_task_capacity, t);
 }
 
@@ -64,7 +64,7 @@ static void pe_gc_root_add(pe_symbol *s)
 /* LinkerDriver::addUndefined: a GC root */
 static pe_symbol *pe_driver_undefined(const char *name)
 {
-    pe_symbol *s = pe_add_undefined(name, strlen(name), NULL, false);
+    pe_symbol *s = pe_add_undefined(name, strlen(name), nullptr, false);
     pe_gc_root_add(s);
     return s;
 }
@@ -74,7 +74,7 @@ static pe_symbol *pe_driver_undefined(const char *name)
 /* Windows command-line tokenizing (lld uses cl::TokenizeWindowsCommandLine) */
 static uint32_t pe_directive_tokens(const char *s, size_t n, char ***out)
 {
-    char **v = NULL;
+    char **v = nullptr;
     uint32_t count = 0, cap = 0;
     size_t i = 0;
     while (i < n) {
@@ -133,15 +133,15 @@ static uint32_t pe_directive_tokens(const char *s, size_t n, char ***out)
 static const char *pe_directive_opt(const char *tok, const char *name)
 {
     if (tok[0] != '-' && tok[0] != '/')
-        return NULL;
+        return nullptr;
     size_t n = strlen(name);
     if (strncasecmp(tok + 1, name, n))
-        return NULL;
+        return nullptr;
     if (tok[1 + n] == ':')
         return tok + 2 + n;
     if (tok[1 + n] == 0)
         return "";
-    return NULL;
+    return nullptr;
 }
 
 static void pe_aligncomm_parse(const char *v)
@@ -320,7 +320,7 @@ static void pe_buffer_add(const char *path, const char *parent,
 
 static void pe_queue_path(const char *path, bool whole)
 {
-    pe_task t = {path, whole, NULL, 0, NULL};
+    pe_task t = {path, whole, nullptr, 0, nullptr};
     PE_PUSH(pe_tasks, pe_task_count, pe_task_capacity, t);
 }
 
@@ -371,7 +371,7 @@ static void pe_task_run(pe_task *t)
             pe_add_lazy(a, a->symbols[i].name, a->symbols[i].offset);
         return;
     }
-    pe_buffer_add(t->path, NULL, d, n);
+    pe_buffer_add(t->path, nullptr, d, n);
 }
 
 /* LinkerDriver::run: true if anything was read */
@@ -481,7 +481,7 @@ static void pe_undefined_locations(pe_file *f, uint32_t symindex, char **out,
             if (*shown >= 3)
                 continue;
             uint32_t addr = pe_rd32(rel);
-            pe_symbol *best = NULL;
+            pe_symbol *best = nullptr;
             for (uint32_t k = 0; k < f->nsyms; k++) {
                 pe_symbol *s = f->syms[k];
                 if (!s || s->kind != PE_SYM_REGULAR || s->file != f ||
@@ -515,7 +515,7 @@ static void pe_report_undefined(pe_symbol **undefs, uint32_t nundef)
             if (undefs[k] == pe_gc_roots[i])
                 pe_error("<root>: undefined symbol: %s", undefs[k]->name);
     /* per symbol, the files that refer to it, in file order */
-    pe_symbol **order = NULL;
+    pe_symbol **order = nullptr;
     uint32_t norder = 0, cap = 0;
     for (uint32_t fi = 0; fi < pe_object_count; fi++) {
         pe_file *f = pe_objects[fi];
@@ -554,7 +554,7 @@ static void pe_report_undefined(pe_symbol **undefs, uint32_t nundef)
 
 static void pe_resolve_remaining(void)
 {
-    pe_symbol **undefs = NULL;
+    pe_symbol **undefs = nullptr;
     uint32_t nundef = 0, cap = 0;
     for (uint32_t i = 0; i < pe_global_count; i++) {
         pe_symbol *s = pe_globals[i];
@@ -576,7 +576,7 @@ static void pe_resolve_remaining(void)
                 c->size = 8;
                 c->align = 8;
                 c->sym = imp;
-                pe_sym_replace(s, PE_SYM_LOCAL_IMPORT, NULL);
+                pe_sym_replace(s, PE_SYM_LOCAL_IMPORT, nullptr);
                 s->chunk = c;
                 PE_PUSH(pe_local_import_chunks, pe_local_import_count,
                         pe_local_import_capacity, c);
@@ -633,7 +633,7 @@ static void pe_load_mingw_symbols(void)
 /* --gc-sections (lld markLive) */
 static void pe_mark_live(void)
 {
-    pe_chunk **work = NULL;
+    pe_chunk **work = nullptr;
     uint32_t n = 0, cap = 0;
     for (uint32_t fi = 0; fi < pe_object_count; fi++) {
         pe_file *f = pe_objects[fi];
@@ -670,7 +670,7 @@ static void pe_mark_live(void)
         for (uint32_t r = 0; r < c->nrelocs; r++) {
             uint32_t ix =
                 pe_rd32(c->relocs + (size_t)r * COFF_RELOCATION_SIZE + 4);
-            pe_symbol *b = ix < c->file->nsyms ? c->file->syms[ix] : NULL;
+            pe_symbol *b = ix < c->file->nsyms ? c->file->syms[ix] : nullptr;
             if (!b)
                 continue;
             if (b->kind == PE_SYM_REGULAR)
@@ -731,7 +731,7 @@ static bool pe_resolve_run(void)
         pe_driver_undefined(cfg.includes[i]);
 
     /* the linker's symbols */
-    pe_add_synthetic("__ImageBase", NULL);
+    pe_add_synthetic("__ImageBase", nullptr);
     static const char *const guards[] = {
         "__guard_fids_count",    "__guard_fids_table",
         "__guard_flags",         "__guard_iat_count",
@@ -740,13 +740,15 @@ static bool pe_resolve_run(void)
         "__guard_eh_cont_table",
     };
     for (size_t i = 0; i < sizeof guards / sizeof guards[0]; i++)
-        pe_add_absolute(guards[i], strlen(guards[i]), 0, NULL, NULL);
+        pe_add_absolute(guards[i], strlen(guards[i]), 0, nullptr, nullptr);
     if (cfg.pseudo_relocs) {
-        pe_add_absolute("__RUNTIME_PSEUDO_RELOC_LIST__", 29, 0, NULL, NULL);
-        pe_add_absolute("__RUNTIME_PSEUDO_RELOC_LIST_END__", 33, 0, NULL, NULL);
+        pe_add_absolute("__RUNTIME_PSEUDO_RELOC_LIST__", 29, 0, nullptr,
+                        nullptr);
+        pe_add_absolute("__RUNTIME_PSEUDO_RELOC_LIST_END__", 33, 0, nullptr,
+                        nullptr);
     }
-    pe_add_absolute("__CTOR_LIST__", 13, 0, NULL, NULL);
-    pe_add_absolute("__DTOR_LIST__", 13, 0, NULL, NULL);
+    pe_add_absolute("__CTOR_LIST__", 13, 0, nullptr, nullptr);
+    pe_add_absolute("__DTOR_LIST__", 13, 0, nullptr, nullptr);
     if ((cfg.debug == 2 || cfg.build_id) && pe_sym_find("__buildid"))
         pe_driver_undefined("__buildid");
     pe_alternate_name_add("__image_base__", "__ImageBase");

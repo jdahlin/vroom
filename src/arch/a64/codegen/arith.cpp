@@ -232,7 +232,7 @@ VPRIV int test_zero(codegen_context *e, codegen_value *v, ast_qualified_type t,
     }
     if (codegen_type_is_float(c, t)) {
         int d = fpk(e, t),
-            cond = f_cmp(e, LEX_TOKEN_EXCLAMATION_EQUAL, d, v, NULL);
+            cond = f_cmp(e, LEX_TOKEN_EXCLAMATION_EQUAL, d, v, nullptr);
 
         a64_branch_condition_emit(e, nz ? cond : A64_CONDITION_EQ, l);
         val_free(e, v);
@@ -825,7 +825,7 @@ VPRIV codegen_value a64_bigcvt(codegen_context *e, codegen_value v,
     }
     if (!src && v.kind == CODEGEN_VALUE_CONSTANT &&
         (codegen_type_is_signed(c, from) || v.integer >= 0))
-        return a64_bigconst(e, to, NULL,
+        return a64_bigconst(e, to, nullptr,
                             codegen_integer_truncate(c, v.integer, from));
     unsigned count = (unsigned)(codegen_type_size(c, to) / 8);
     unsigned source = src ? (unsigned)(codegen_type_size(c, from) / 8)
@@ -896,9 +896,9 @@ VPRIV codegen_value a64_bigcmp(codegen_context *e, int op, ast_qualified_type t,
                                codegen_value a, codegen_value b)
 {
     if (a.kind == CODEGEN_VALUE_CONSTANT)
-        a = a64_bigconst(e, t, NULL, a.integer);
+        a = a64_bigconst(e, t, nullptr, a.integer);
     if (b.kind == CODEGEN_VALUE_CONSTANT)
-        b = a64_bigconst(e, t, NULL, b.integer);
+        b = a64_bigconst(e, t, nullptr, b.integer);
     int pa = toreg(e, &a), pb = toreg(e, &b), left = treg(e), right = treg(e),
         result = treg(e);
     unsigned count = (unsigned)(codegen_type_size(e->compile_context, t) / 8);
@@ -1097,11 +1097,11 @@ VPRIV codegen_value a64_bigbin(codegen_context *e, int op, ast_qualified_type t,
                                codegen_value a, codegen_value b)
 {
     if (a.kind == CODEGEN_VALUE_CONSTANT)
-        a = a64_bigconst(e, t, NULL, a.integer);
+        a = a64_bigconst(e, t, nullptr, a.integer);
     if (op == LEX_TOKEN_LESS_LESS || op == LEX_TOKEN_GREATER_GREATER)
         return a64_bigshift(e, op, t, a, b);
     if (b.kind == CODEGEN_VALUE_CONSTANT)
-        b = a64_bigconst(e, t, NULL, b.integer);
+        b = a64_bigconst(e, t, nullptr, b.integer);
     if (op == LEX_TOKEN_SLASH || op == LEX_TOKEN_PERCENT)
         return a64_bigdiv(e, op, t, a, b);
     unsigned count = (unsigned)(codegen_type_size(e->compile_context, t) / 8);

@@ -40,20 +40,20 @@ static void pe_layout_reset(void)
     for (uint32_t i = 0; i < pe_partial_count; i++)
         free(pe_partials[i]->chunks);
     free(pe_partials);
-    pe_partials = NULL;
+    pe_partials = nullptr;
     pe_partial_count = pe_partial_capacity = 0;
     for (uint32_t i = 0; i < pe_output_count; i++)
         free(pe_outputs[i]->chunks);
     free(pe_outputs);
-    pe_outputs = NULL;
+    pe_outputs = nullptr;
     pe_output_count = pe_output_capacity = 0;
     pe_text = pe_rdata = pe_buildid = pe_data = pe_pdata = pe_edata = pe_reloc =
-        pe_ctors = pe_dtors = NULL;
-    pe_pdata_first = pe_pdata_last = NULL;
-    pe_import_table_start = pe_iat_start = NULL;
+        pe_ctors = pe_dtors = nullptr;
+    pe_pdata_first = pe_pdata_last = nullptr;
+    pe_import_table_start = pe_iat_start = nullptr;
     pe_import_table_size = pe_iat_size = 0;
-    pe_edata_start = pe_edata_end = NULL;
-    pe_debug_directory = pe_cv_record = NULL;
+    pe_edata_start = pe_edata_end = nullptr;
+    pe_debug_directory = pe_cv_record = nullptr;
     pe_tls_alignment = 0;
     pe_export_base = 0;
     pe_size_of_headers = pe_size_of_image = 0;
@@ -64,7 +64,7 @@ static void pe_layout_reset(void)
     free(pe_idata_hints);
     free(pe_idata_names);
     pe_idata_dirs = pe_idata_lookups = pe_idata_addresses = pe_idata_hints =
-        pe_idata_names = NULL;
+        pe_idata_names = nullptr;
     pe_ndirs = pe_nlookups = pe_naddresses = pe_nhints = pe_nnames = 0;
     pe_cdirs = pe_clookups = pe_caddresses = pe_chints = pe_cnames = 0;
 }
@@ -106,7 +106,7 @@ static pe_partial *pe_partial_find(const char *name, uint32_t chars)
     for (uint32_t i = 0; i < pe_partial_count; i++)
         if (!pe_partial_cmp(name, chars, pe_partials[i]))
             return pe_partials[i];
-    return NULL;
+    return nullptr;
 }
 
 static void pe_partial_add(pe_partial *p, pe_chunk *c)
@@ -137,7 +137,7 @@ static pe_output *pe_output_find(const char *name)
     for (uint32_t i = 0; i < pe_output_count; i++)
         if (!strcmp(pe_outputs[i]->name, name))
             return pe_outputs[i];
-    return NULL;
+    return nullptr;
 }
 
 /* ".text$foo" -> ".text"; ".ctors.01234" -> ".ctors" */
@@ -145,7 +145,7 @@ static const char *pe_output_section_name(const char *name)
 {
     size_t n = strcspn(name, "$");
     const char *dot =
-        (const char *)(n > 1 ? memchr(name + 1, '.', n - 1) : NULL);
+        (const char *)(n > 1 ? memchr(name + 1, '.', n - 1) : nullptr);
     if (dot)
         n = (size_t)(dot - name);
     return name[n] ? pe_strndup(name, n) : name;
@@ -186,7 +186,7 @@ static int pe_import_name_cmp(const void *a, const void *b)
 static bool pe_idata_create(void)
 {
     /* live import files, grouped by DLL (first appearance, case-insensitive), names sorted */
-    const char **dlls = NULL;
+    const char **dlls = nullptr;
     uint32_t ndll = 0, capdll = 0;
     for (uint32_t i = 0; i < pe_import_count; i++) {
         pe_file *f = pe_imports[i];
@@ -469,7 +469,7 @@ static void pe_append_import_thunks(void)
 
 static void pe_runtime_pseudo_relocs(void)
 {
-    pe_pseudo_reloc *rels = NULL;
+    pe_pseudo_reloc *rels = nullptr;
     uint32_t n = 0, cap = 0;
     for (uint32_t fi = 0; fi < pe_object_count; fi++) {
         pe_file *f = pe_objects[fi];
@@ -482,10 +482,10 @@ static void pe_runtime_pseudo_relocs(void)
                 const uint8_t *rel =
                     c->relocs + (size_t)r * COFF_RELOCATION_SIZE;
                 uint32_t ix = pe_rd32(rel + 4);
-                pe_symbol *t = ix < f->nsyms ? f->syms[ix] : NULL;
+                pe_symbol *t = ix < f->nsyms ? f->syms[ix] : nullptr;
                 if (!t || !t->runtime_pseudo_reloc || !pe_sym_is_defined(t) ||
                     !(t->kind == PE_SYM_IMPORT_DATA
-                          ? (t->file ? t->file->location : (pe_chunk *)NULL)
+                          ? (t->file ? t->file->location : (pe_chunk *)nullptr)
                           : t->chunk))
                     continue;
                 uint16_t type = pe_rd16(rel + 8);
@@ -537,7 +537,7 @@ static void pe_runtime_pseudo_relocs(void)
         rels = keep;
     } else {
         free(rels);
-        rels = NULL;
+        rels = nullptr;
     }
     table->aux = rels;
     table->aux_count = n;
@@ -547,11 +547,11 @@ static void pe_runtime_pseudo_relocs(void)
     pe_symbol *head = pe_sym_find("__RUNTIME_PSEUDO_RELOC_LIST__");
     pe_symbol *tail = pe_sym_find("__RUNTIME_PSEUDO_RELOC_LIST_END__");
     if (head) {
-        pe_sym_replace(head, PE_SYM_SYNTHETIC, NULL);
+        pe_sym_replace(head, PE_SYM_SYNTHETIC, nullptr);
         head->chunk = table;
     }
     if (tail) {
-        pe_sym_replace(tail, PE_SYM_SYNTHETIC, NULL);
+        pe_sym_replace(tail, PE_SYM_SYNTHETIC, nullptr);
         tail->chunk = end;
     }
 }
@@ -578,11 +578,11 @@ static void pe_ctor_dtor_lists(void)
     pe_symbol *cs = pe_sym_find("__CTOR_LIST__"),
               *ds = pe_sym_find("__DTOR_LIST__");
     if (cs) {
-        pe_sym_replace(cs, PE_SYM_SYNTHETIC, NULL);
+        pe_sym_replace(cs, PE_SYM_SYNTHETIC, nullptr);
         cs->chunk = ch;
     }
     if (ds) {
-        pe_sym_replace(ds, PE_SYM_SYNTHETIC, NULL);
+        pe_sym_replace(ds, PE_SYM_SYNTHETIC, nullptr);
         ds->chunk = dh;
     }
 }
@@ -606,7 +606,7 @@ static void pe_misc_chunks(void)
         pe_cv_record = pe_synth(PE_CHUNK_CODEVIEW_RECORD, 25, 4);
         pe_symbol *b = pe_sym_find("__buildid");
         if (b) {
-            pe_sym_replace(b, PE_SYM_SYNTHETIC, NULL);
+            pe_sym_replace(b, PE_SYM_SYNTHETIC, nullptr);
             b->chunk = pe_cv_record;
             b->value = 4;
         }
@@ -659,7 +659,7 @@ static void pe_export_table(void)
     dir->target = addr;
     dir->target2 = names;
     dir->target3 = ords;
-    dir->sym = NULL;
+    dir->sym = nullptr;
     dir->aux = dll;
     dir->value = max - base + 1;
     dir->aux_count = nnames;
@@ -766,7 +766,7 @@ static void pe_add_baserels(void)
     if (!cfg.relocatable)
         return;
     pe_reloc->nchunks = 0;
-    pe_baserel *v = NULL;
+    pe_baserel *v = nullptr;
     uint32_t n = 0, cap = 0;
     for (uint32_t oi = 0; oi < pe_output_count; oi++) {
         pe_output *o = pe_outputs[oi];
@@ -787,7 +787,8 @@ static void pe_add_baserels(void)
                 if (pe_rd16(rel + 8) != IMAGE_REL_AMD64_ADDR64)
                     continue;
                 uint32_t ix = pe_rd32(rel + 4);
-                pe_symbol *t = ix < c->file->nsyms ? c->file->syms[ix] : NULL;
+                pe_symbol *t =
+                    ix < c->file->nsyms ? c->file->syms[ix] : nullptr;
                 if (!t || t->kind == PE_SYM_ABSOLUTE)
                     continue;
                 pe_baserel b = {c->rva + pe_rd32(rel), IMAGE_REL_BASED_DIR64};

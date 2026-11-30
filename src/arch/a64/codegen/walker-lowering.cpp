@@ -179,7 +179,7 @@ VPRIV void a64w_ret(codegen_context *e, codegen_value *v, ast_qualified_type t,
 
 VPRIV void a64w_finish(codegen_context *e, uint32_t s)
 {
-    e->function_instance = NULL;
+    e->function_instance = nullptr;
     a64_function_finish(e, s);
     a64w_finished = true;
 }
@@ -681,12 +681,12 @@ VPRIV bool a64_walker_function_try(codegen_context *e, uint32_t s)
     int untag = e->volatile_untag_depth;
 
     e->vir_try = true; /* a failure is recorded, not reported */
-    e->vir_failure_reason = NULL;
+    e->vir_failure_reason = nullptr;
     a64w_finished = false;
     a64w_walk_function_emit(e, s);
     e->vir_try = false;
     e->volatile_untag_depth = untag;
-    e->function_instance = NULL;
+    e->function_instance = nullptr;
     e->temporaries_reserved = 0;
     if (e->unit->options->vir_aid.report) {
         const char *result = "ok";

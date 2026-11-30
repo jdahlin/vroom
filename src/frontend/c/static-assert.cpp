@@ -167,8 +167,8 @@ cc_static_assert_failure_report(cc *c, uint32_t e, const char *msg)
         t = "", len = 0;
     if (cc_static_assert_is_integer_literal(
             c, e)) { /* clang: a literal is no requirement */
-        report(c, "error", r.b, &r, 1, NULL, 0, "static assertion failed%s%s",
-               msg[0] ? ": " : "", msg);
+        report(c, "error", r.b, &r, 1, nullptr, 0,
+               "static assertion failed%s%s", msg[0] ? ": " : "", msg);
         return;
     }
     {
@@ -180,7 +180,7 @@ cc_static_assert_failure_report(cc *c, uint32_t e, const char *msg)
             c->p, DIAG_LEVEL_ERROR, r.b,
             "static assertion failed due to requirement '%.*s'%s%s", (int)len,
             t, msg[0] ? ": " : "", msg);
-        diag_record_label_add(c->p, d, r.b, r.e, NULL);
+        diag_record_label_add(c->p, d, r.b, r.e, nullptr);
         /* a size that is the target's: say what it is on the other one */
         if (memmem(t, len, "long double", 11))
             diag_record_help_set(c->p, d,
@@ -206,7 +206,7 @@ cc_static_assert_failure_report(cc *c, uint32_t e, const char *msg)
                                pp_token_end_find(c->p, AST_NODE(e)->loc), &ol);
 
             if (op)
-                report(c, "note", AST_NODE(e)->loc, rr, 2, NULL, 0,
+                report(c, "note", AST_NODE(e)->loc, rr, 2, nullptr, 0,
                        "expression evaluates to '%lld %.*s %lld'", (long long)a,
                        (int)ol, op, (long long)b);
         }

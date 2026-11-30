@@ -7,7 +7,7 @@
 
 VPRIV bool ld_glob_match(const char *p, const char *s)
 {
-    const char *star_p = NULL, *star_s = NULL;
+    const char *star_p = nullptr, *star_s = nullptr;
     while (*s) {
         if (*p == '*') {
             star_p = ++p;

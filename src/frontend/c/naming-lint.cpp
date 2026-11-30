@@ -48,13 +48,13 @@ static const lint_module lint_modules[] = {
 /* the module of a path (name, len), NULL for a file the table does not cover */
 static const lint_module *lint_module_of(const char *path, uint32_t len)
 {
-    const char *rest = NULL;
+    const char *rest = nullptr;
 
     for (const char *s = path; s + 4 <= path + len; s++)
         if (!memcmp(s, "src/", 4) && (s == path || s[-1] == '/'))
             rest = s + 4;
     if (!rest)
-        return NULL;
+        return nullptr;
     for (const auto &lint_module : lint_modules) {
         size_t n = strlen(lint_module.dir);
 
@@ -62,7 +62,7 @@ static const lint_module *lint_module_of(const char *path, uint32_t len)
             !memcmp(rest, lint_module.dir, n))
             return &lint_module;
     }
-    return NULL;
+    return nullptr;
 }
 
 static bool lint_name_ok(const lint_module *m, const char *name, uint32_t len)
@@ -75,7 +75,8 @@ static bool lint_name_ok(const lint_module *m, const char *name, uint32_t len)
 
         if (n == 1) { /* v + facility + _ */
             const char *u =
-                (const char *)(len > 2 ? memchr(name + 1, '_', len - 1) : NULL);
+                (const char *)(len > 2 ? memchr(name + 1, '_', len - 1)
+                                       : nullptr);
 
             if (name[0] == 'v' && u && u > name + 1)
                 return true;
@@ -87,7 +88,7 @@ static bool lint_name_ok(const lint_module *m, const char *name, uint32_t len)
 
 CC_PRIVATE void cc_lint_naming_report(cc *c)
 {
-    static const char *const g[] = {"vcc-lint", NULL};
+    static const char *const g[] = {"vcc-lint", nullptr};
 
     for (uint32_t i = 1; i < c->nsym; i++) {
         const sym *y = &c->syms[i];
@@ -116,7 +117,7 @@ CC_PRIVATE void cc_lint_naming_report(cc *c)
             continue;
         {
             diag_span r = {at, pp_token_end_find(c->p, at)};
-            diag_info d = {"warning", at, &r, 1, NULL, 0, name, nlen};
+            diag_info d = {"warning", at, &r, 1, nullptr, 0, name, nlen};
             char want[64] = "";
 
             for (int k = 0; k < 3 && m->prefix[k]; k++)

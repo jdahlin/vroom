@@ -258,7 +258,7 @@ const vir_opcode_info *vir_opcode_find(const char *s, size_t n)
         if (nm && strlen(nm) == n && !memcmp(nm, s, n))
             return &vir_opcode_table[i];
     }
-    return NULL;
+    return nullptr;
 }
 
 bool vir_opcode_is_constant(uint32_t op)

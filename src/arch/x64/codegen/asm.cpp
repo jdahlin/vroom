@@ -308,7 +308,7 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
     uint32_t edges[64], done = 0;
     const char *csop[64];
     const char *ccop[64] = {
-        0}; /* "=@cc<cond>": the flag the output reads (set<cond> after the template) */
+        nullptr}; /* "=@cc<cond>": the flag the output reads (set<cond> after the template) */
     uint32_t fixed = 0, saved = 0, reserved = 0;
     int64_t sslot[32] = {0};
     x64_asm_operand *op;
@@ -323,7 +323,7 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
     for (uint32_t i = 0; i < nops; i++) {
         const char *cs = c->strs[a->ops[i].constraint - 1].s;
         unsigned count = 1;
-        nplus += i < a->nout && strchr(cs, '+') != NULL;
+        nplus += i < a->nout && strchr(cs, '+') != nullptr;
         for (; *cs; cs++)
             count += *cs == ',';
         if (count > alternatives)
@@ -486,17 +486,17 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
         const char *cs = csop[i];
         uint32_t en = a->ops[i].expr;
         x64_asm_operand *o = &op[i];
-        bool mem_ok = strpbrk(cs, "mogVX") != NULL,
-             reg_ok = strpbrk(cs, "rqQRgXabcdSDxyl") != NULL || o->fixed;
+        bool mem_ok = strpbrk(cs, "mogVX") != nullptr,
+             reg_ok = strpbrk(cs, "rqQRgXabcdSDxyl") != nullptr || o->fixed;
 
         o->is_output = 1;
         o->tied_output = -1;
-        o->is_input_output = strchr(cs, '+') != NULL;
+        o->is_input_output = strchr(cs, '+') != nullptr;
         o->type = N(en)->ty;
         o->name = a->ops[i].name;
         o->size = walk_type_size(c, o->type);
         o->is_float =
-            strpbrk(cs, "xy") != NULL && codegen_type_is_float(c, o->type);
+            strpbrk(cs, "xy") != nullptr && codegen_type_is_float(c, o->type);
         if (o->is_stack_pointer) {
             o->kind = X64_ASM_OPERAND_REGISTER;
             continue;
@@ -546,8 +546,8 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
         const char *cs = csop[i];
         uint32_t en = a->ops[i].expr;
         x64_asm_operand *o = &op[i];
-        bool reg_ok = strpbrk(cs, "rqQRgXabcdSDxyl") != NULL || o->fixed,
-             mem_ok = strpbrk(cs, "mogVX") != NULL;
+        bool reg_ok = strpbrk(cs, "rqQRgXabcdSDxyl") != nullptr || o->fixed,
+             mem_ok = strpbrk(cs, "mogVX") != nullptr;
         int tied = -1;
         codegen_value v;
 
@@ -555,7 +555,7 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
         o->name = a->ops[i].name;
         o->size = walk_type_size(c, o->type);
         o->is_float =
-            strpbrk(cs, "xy") != NULL && codegen_type_is_float(c, o->type);
+            strpbrk(cs, "xy") != nullptr && codegen_type_is_float(c, o->type);
         o->tied_output = -1;
         if (o->is_stack_pointer) {
             o->kind = X64_ASM_OPERAND_REGISTER;
@@ -1006,7 +1006,7 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
                     depth--;
                     goto next;
                 }
-            x64_x87(e, X64_X87_POP, NULL, 0);
+            x64_x87(e, X64_X87_POP, nullptr, 0);
             depth--;
         next:;
         }

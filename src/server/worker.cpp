@@ -23,10 +23,10 @@ static struct vccd_worker *vccd_worker_buffers_get(void)
 
     if (!w.raw) {
         w.raw = (char *)(mmap(
-            NULL,
+            nullptr,
             sizeof(struct vccd_request_header) + VCCD_PROTOCOL_PAYLOAD_MAX,
             PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
-        w.strings = (char **)(mmap(NULL, VCCD_STRINGS_MAX * sizeof(char *),
+        w.strings = (char **)(mmap(nullptr, VCCD_STRINGS_MAX * sizeof(char *),
                                    PROT_READ | PROT_WRITE,
                                    MAP_PRIVATE | MAP_ANON, -1, 0));
         if (w.raw == MAP_FAILED || w.strings == MAP_FAILED) {

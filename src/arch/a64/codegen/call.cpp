@@ -486,7 +486,7 @@ VPRIV codegen_value call_named(codegen_context *e, uint32_t ref,
         a[i].type = tys[i];
         a[i].slot = 1;
     }
-    return do_call(e, ref, NULL, a, n, rty, noret, -1);
+    return do_call(e, ref, nullptr, a, n, rty, noret, -1);
 }
 
 /* ---------------- inline expansion ---------------- */
@@ -1032,7 +1032,7 @@ __attribute__((noinline)) VPRIV codegen_value gen_call(codegen_context *e,
             else
                 e->sibling = !ref;
         }
-        r = s || ref ? do_call(e, ref, NULL, args, na, x->ty, noret, nfix)
+        r = s || ref ? do_call(e, ref, nullptr, args, na, x->ty, noret, nfix)
                      : do_call(e, 0, &fnv, args, na, x->ty, false, nfix);
     }
     if (args != argbuf)

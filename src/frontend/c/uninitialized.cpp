@@ -208,7 +208,7 @@ static diag_span cc_uninitialized_case_range(cc *c, uint32_t n)
 {
     uint32_t b = AST_NODE(n)->loc;
     size_t len = 0;
-    const char *t = NULL;
+    const char *t = nullptr;
     size_t i = 0, e;
 
     for (uint32_t n2 = 256; !t && n2 >= 8;
@@ -1001,13 +1001,13 @@ static uint32_t cc_uninitialized_statement_end(cc *c, uint32_t n)
 static bool cc_uninitialized_sometimes_report(cc *c, cc_uninitialized_walk *w,
                                               uint32_t k)
 {
-    static const char *const g[] = {"uninitialized", "all", "most", NULL};
+    static const char *const g[] = {"uninitialized", "all", "most", nullptr};
     const sym *y = &c->syms[w->var[k]];
     const node *x = AST_NODE(w->sif[k]);
     diag_span cr = cc_node_range_bare(c, x->a), r[2];
     int nr = 1;
     bool f = w->sfalse[k];
-    diag_info d = {"note", w->uloc[k], &w->ur[k], 1, NULL, 0, NULL, 0};
+    diag_info d = {"note", w->uloc[k], &w->ur[k], 1, nullptr, 0, nullptr, 0};
 
     static const char *const op[] = {"if", "&&", "||", "?:"};
     int kd = w->skind[k];
@@ -1027,7 +1027,7 @@ static bool cc_uninitialized_sometimes_report(cc *c, cc_uninitialized_walk *w,
     if (kd == 1 || kd == 2 || kd == 3) {
         cr = cc_node_range_bare(c, x->a);
         if (!cc_report_warning(
-                c, "sometimes-uninitialized", true, g, cr.b, &cr, 1, NULL, 0,
+                c, "sometimes-uninitialized", true, g, cr.b, &cr, 1, nullptr, 0,
                 "variable '%.*s' is used uninitialized whenever '%s' condition "
                 "is %s",
                 CC_IDENTIFIER(y->name), op[kd], f ? "false" : "true"))
@@ -1051,7 +1051,7 @@ static bool cc_uninitialized_sometimes_report(cc *c, cc_uninitialized_walk *w,
     if (kd == 6) {
         cr = cc_node_range_bare(c, x->op == AST_NODE_WHILE ? x->a : x->b);
         if (!cc_report_warning(c, "sometimes-uninitialized", true, g, cr.b, &cr,
-                               1, NULL, 0,
+                               1, nullptr, 0,
                                "variable '%.*s' is used uninitialized whenever "
                                "'%s' loop exits because its condition is false",
                                CC_IDENTIFIER(y->name),
@@ -1089,8 +1089,8 @@ static bool cc_uninitialized_sometimes_report(cc *c, cc_uninitialized_walk *w,
             diag_span kr = cc_uninitialized_case_range(c, ln);
 
             if (!cc_report_warning(
-                    c, "sometimes-uninitialized", true, g, kr.b, &kr, 1, NULL,
-                    0,
+                    c, "sometimes-uninitialized", true, g, kr.b, &kr, 1,
+                    nullptr, 0,
                     "variable '%.*s' is used uninitialized whenever switch %s "
                     "is taken",
                     CC_IDENTIFIER(y->name),
@@ -1104,7 +1104,7 @@ static bool cc_uninitialized_sometimes_report(cc *c, cc_uninitialized_walk *w,
         return any;
     }
     if (!cc_report_warning(c, "sometimes-uninitialized", true, g, cr.b, &cr, 1,
-                           NULL, 0,
+                           nullptr, 0,
                            "variable '%.*s' is used uninitialized whenever "
                            "'if' condition is %s",
                            CC_IDENTIFIER(y->name), f ? "false" : "true"))
@@ -1139,7 +1139,7 @@ static const char *cc_uninitialized_zero_initializer_text(cc *c,
 
     if (k == AST_TYPE_ENUM || ((k == AST_TYPE_STRUCT || k == AST_TYPE_UNION) &&
                                !cc_type_is_complex(c, t)))
-        return NULL;
+        return nullptr;
     if (k >= AST_TYPE_BFLOAT16 && k <= AST_TYPE_FLOAT128)
         return " = 0.0";
     if (k == AST_TYPE_BOOL &&
@@ -1162,7 +1162,7 @@ CC_PRIVATE void cc_uninitialized_check(cc *c, uint32_t body,
     uint8_t seen[64];
     uint32_t nl = c->nlabel - first_label;
 
-    static const char *const gs[] = {"uninitialized", "all", "most", NULL};
+    static const char *const gs[] = {"uninitialized", "all", "most", nullptr};
 
     if (!diag_warning_state(c->p, "uninitialized", false,
                             cc_warning_group_all) &&
@@ -1206,7 +1206,7 @@ CC_PRIVATE void cc_uninitialized_check(cc *c, uint32_t body,
         diag_span r[2] = {{y->loc, pp_token_end_find(c->p, y->loc)}, w->sr[j]};
 
         cc_report_warning(c, "uninitialized", false, cc_warning_group_all,
-                          w->sloc[j], r, 2, NULL, 0,
+                          w->sloc[j], r, 2, nullptr, 0,
                           "variable '%.*s' is uninitialized when used within "
                           "its own initialization",
                           CC_IDENTIFIER(y->name));
@@ -1229,7 +1229,7 @@ CC_PRIVATE void cc_uninitialized_check(cc *c, uint32_t body,
                               w->xr[k]};
 
             cc_report_warning(c, "uninitialized", false, cc_warning_group_all,
-                              w->xloc[k], r, 2, NULL, 0,
+                              w->xloc[k], r, 2, nullptr, 0,
                               "variable '%.*s' is uninitialized when used "
                               "within its own initialization",
                               CC_IDENTIFIER(y->name));
@@ -1240,7 +1240,7 @@ CC_PRIVATE void cc_uninitialized_check(cc *c, uint32_t body,
                 continue;
         } else if (!cc_report_warning(
                        c, "uninitialized", false, cc_warning_group_all,
-                       w->uloc[k], &w->ur[k], 1, NULL, 0,
+                       w->uloc[k], &w->ur[k], 1, nullptr, 0,
                        "variable '%.*s' is uninitialized when used here",
                        CC_IDENTIFIER(y->name)))
             continue;
@@ -1254,7 +1254,7 @@ CC_PRIVATE void cc_uninitialized_check(cc *c, uint32_t body,
                 c->p,
                 fp && y->ple && !y->asmname && !y->attrs ? y->ple : y->loc);
             diag_fixit fx = {e, e, z, 0};
-            diag_info d = {"note", e, NULL, 0, &fx, 1, NULL, 0};
+            diag_info d = {"note", e, nullptr, 0, &fx, 1, nullptr, 0};
 
             diag_report_extended(
                 c->p, &d,

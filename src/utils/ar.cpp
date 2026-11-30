@@ -145,7 +145,7 @@ static void ar_member_list_free(ar_member_list *l)
         free(member.absolute_name);
     }
     free(l->members);
-    l->members = NULL;
+    l->members = nullptr;
     l->count = l->capacity = 0;
 }
 
@@ -157,7 +157,7 @@ static void ar_member_list_free(ar_member_list *l)
 static void ar_buffer_finish(vbuffer *b)
 {
     free(b->p);
-    b->p = NULL;
+    b->p = nullptr;
 }
 #define SBUF VCLEANUP(ar_buffer_finish)
 
@@ -170,7 +170,7 @@ static char *ar_path_normalize(const char *base, const char *path)
     if (!in || !out) {
         free(in);
         free(out);
-        return NULL;
+        return nullptr;
     }
     memcpy(in, base, bl);
     in[bl] = '/';
@@ -237,7 +237,7 @@ static char *ar_path_relative(const char *dir, const char *abs)
             up++;
     rest = abs + last + (abs[last] == '/');
     if (!(r = (char *)(malloc(up * 3 + strlen(rest) + 1))))
-        return NULL;
+        return nullptr;
     for (p = r; up--; p += 3)
         memcpy(p, "../", 3);
     strcpy(p, rest);
@@ -255,7 +255,7 @@ static uint64_t ar_field_number_parse(const unsigned char *s, size_t n,
         n = sizeof(b) - 1;
     memcpy(b, s, n);
     b[n] = 0;
-    return strtoull(b, NULL, base);
+    return strtoull(b, nullptr, base);
 }
 
 /*
@@ -270,7 +270,7 @@ static bool ar_thin_archive_read(ar_request *q, const char *abs,
     VAUTOFREE char *adir = ar_path_directory(abs);
     varchive_cursor cursor;
     varchive_member member;
-    bool ok = adir != NULL;
+    bool ok = adir != nullptr;
 
     if (varchive_format_detect(d->p, d->n) != VARCHIVE_FORMAT_THIN) {
         ar_error_report(q, "ar: error: %s: %s\n", shown,
@@ -283,8 +283,8 @@ static bool ar_thin_archive_read(ar_request *q, const char *abs,
             /* the symbol table, the names */
         } else if (member.name_kind == VARCHIVE_NAME_LONG &&
                    cursor.long_names) {
-            ar_member m = {0};
-            VAUTOFREE char *nm = NULL;
+            ar_member m = {nullptr};
+            VAUTOFREE char *nm = nullptr;
 
             if (!member.name || !member.name_length ||
                 !member.name_ends_in_slash) {
@@ -294,10 +294,10 @@ static bool ar_thin_archive_read(ar_request *q, const char *abs,
                 break;
             }
             nm = strndup(member.name, member.name_length);
-            m.absolute_name = nm ? ar_path_normalize(adir, nm) : NULL;
+            m.absolute_name = nm ? ar_path_normalize(adir, nm) : nullptr;
             m.name = m.absolute_name
                          ? ar_path_relative(q->directory, m.absolute_name)
-                         : NULL;
+                         : nullptr;
             m.mode = (uint32_t)(ar_field_number_parse(
                 (const unsigned char *)member.header + 40, 8, 8));
             m.mtime = (int64_t)ar_field_number_parse(
@@ -329,7 +329,7 @@ static bool ar_member_file_add(ar_request *q, const char *path,
 {
     VAUTOFREE char *abs = ar_path_normalize(q->cwd, path);
     struct stat st;
-    VAUTOUNMAP vfile_mapping d = {0};
+    VAUTOUNMAP vfile_mapping d = {nullptr};
     bool ok;
 
     if (!abs)
@@ -350,14 +350,14 @@ static bool ar_member_file_add(ar_request *q, const char *path,
                        abs,
                        (uint32_t)(st.st_mode & 07777),
                        (uint64_t)st.st_size,
-                       NULL,
+                       nullptr,
                        (int64_t)st.st_mtime,
                        (uint64_t)st.st_uid,
                        (uint64_t)st.st_gid};
 
         ok = m.name && ar_member_list_push(l, m);
         if (ok)
-            abs = NULL; /* (the member owns it now) */
+            abs = nullptr; /* (the member owns it now) */
         else
             free(m.name);
     }
@@ -959,7 +959,8 @@ static bool ar_bsd_symbol_table_build(ar_request *q, vbuffer *out,
     total = syms.count;
     /* "__.SYMDEF_64" (8-byte fields) once a member starts at or past the threshold, as the GNU table */
     const char *thr_s = getenv("SYM64_THRESHOLD");
-    uint64_t thr = thr_s ? strtoull(thr_s, NULL, 0) : (uint64_t)1 << 32, w = 4;
+    uint64_t thr = thr_s ? strtoull(thr_s, nullptr, 0) : (uint64_t)1 << 32,
+             w = 4;
 
     for (int pass = 0; pass < 2; pass++) {
         if (symtab) {
@@ -1028,7 +1029,7 @@ static bool ar_bsd_symbol_table_build(ar_request *q, vbuffer *out,
 static void ar_request_finish(ar_request *q)
 {
     free(q->directory);
-    q->directory = NULL;
+    q->directory = nullptr;
 }
 
 /*
@@ -1085,7 +1086,7 @@ static bool ar_long_names_build(const ar_member_list *l, bool thin, bool coff,
                                 vbuffer *names, uint64_t *offset)
 {
     size_t slots = 16;
-    VAUTOFREE size_t *slot = NULL;
+    VAUTOFREE size_t *slot = nullptr;
 
     names->n = 0;
     while (slots < 2 * l->count)
@@ -1134,10 +1135,10 @@ static bool ar_archive_write(ar_request *q, const char *archive_abs,
     SBUF vbuffer out = VBUFFER_STICKY_INIT, names = VBUFFER_STICKY_INIT;
     VCLEANUP(ar_symbol_table_finish)
     ar_symbol_table syms = {.names = VBUFFER_STICKY_INIT};
-    VAUTOFREE bool *keep = NULL;
-    VAUTOFREE uint32_t *sorted = NULL;
-    VAUTOFREE uint64_t *name_offset = NULL;
-    VAUTOFREE char *tmp = NULL;
+    VAUTOFREE bool *keep = nullptr;
+    VAUTOFREE uint32_t *sorted = nullptr;
+    VAUTOFREE uint64_t *name_offset = nullptr;
+    VAUTOFREE char *tmp = nullptr;
     uint64_t total = 0, total_bytes = 0, unique = 0, unique_bytes = 0;
     uint64_t pos, symsize = 0, symsize2 = 0;
     size_t i;
@@ -1198,7 +1199,7 @@ static bool ar_archive_write(ar_request *q, const char *archive_abs,
 		   threshold, 4 GB (SYM64_THRESHOLD in the server's environment, as llvm-ar's, for tests);
 		   a COFF archive then becomes GNU's (one table, every symbol, GNU's long names) */
         const char *thr_s = getenv("SYM64_THRESHOLD");
-        uint64_t thr = thr_s ? strtoull(thr_s, NULL, 0) : (uint64_t)1 << 32;
+        uint64_t thr = thr_s ? strtoull(thr_s, nullptr, 0) : (uint64_t)1 << 32;
         bool sym64 = false;
 
         for (int pass = 0; pass < 2; pass++) {
@@ -1413,7 +1414,7 @@ static bool ar_regular_archive_read(ar_request *q, const vfile_mapping *d,
         snprintf(name, sizeof name, "%.*s", (int)member.name_length,
                  member.name);
         ar_member m = {strdup(name),
-                       NULL,
+                       nullptr,
                        (uint32_t)ar_field_number_parse(h + 40, 8, 8),
                        member.size,
                        member.data,
@@ -1442,7 +1443,7 @@ static int ar_regular_archive_operate(ar_request *q, const vfile_mapping *d,
                                       const char *shown, char op, char **files,
                                       int nfiles)
 {
-    MLIST ar_member_list l = {0};
+    MLIST ar_member_list l = {nullptr};
     VAUTOFREE bool *found = (bool *)(calloc((size_t)nfiles + 1, 1));
     SBUF vbuffer out = VBUFFER_STICKY_INIT;
     int rc = 0;
@@ -1507,22 +1508,22 @@ int ar_run(const char *cwd, int argc, char **argv, int outfd, int errfd)
 {
     VCLEANUP(ar_request_finish)
     ar_request q = {.cwd = cwd, .outfd = outfd, .errfd = errfd};
-    const char *ops = NULL, *relpos = NULL, *archive = NULL;
+    const char *ops = nullptr, *relpos = nullptr, *archive = nullptr;
     bool thin = false, symtab = true, create = false, before = false,
          after = false, fullpath = false, sflag = false;
     char op = 0;
-    VAUTOFREE char *archive_abs = NULL;
-    VAUTOFREE char **files = NULL;
+    VAUTOFREE char *archive_abs = nullptr;
+    VAUTOFREE char **files = nullptr;
     int nfiles = 0, i, rc = 1;
-    MLIST ar_member_list old = {0}, res = {0}, moved = {0};
+    MLIST ar_member_list old = {nullptr}, res = {nullptr}, moved = {nullptr};
     struct stat st;
-    VAUTOUNMAP vfile_mapping d = {0};
+    VAUTOUNMAP vfile_mapping d = {nullptr};
     bool have_old = false, regular_old = false;
     ar_old_format format = {0};
     ar_kind kind = AR_KIND_GNU;
 
     /* ar rcs lib.a @lib.a.rsp (GN's archives): the file's words, as llvm-ar reads them */
-    struct vresponse_memory *rsp = NULL;
+    struct vresponse_memory *rsp = nullptr;
     VCLEANUP(ar_response_free) struct vresponse_memory **rsp_keep = &rsp;
     {
         int dfd = open(cwd ? cwd : ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
@@ -1605,7 +1606,7 @@ int ar_run(const char *cwd, int argc, char **argv, int outfd, int errfd)
         }
     }
     if (q.real_times)
-        q.now = (int64_t)time(NULL);
+        q.now = (int64_t)time(nullptr);
     if (!op && sflag)
         op =
             'r'; /* "ar s A": only the symbol table rewritten (r with no files) */
@@ -1735,7 +1736,7 @@ int ar_run(const char *cwd, int argc, char **argv, int outfd, int errfd)
                 used[match] = true;
             } else {
                 /* r: the new file takes the old member's place */
-                ar_member_list nw = {0};
+                ar_member_list nw = {nullptr};
 
                 used[match] = true;
                 if (!ar_member_file_add(&q, files[match], &nw)) {
@@ -1748,7 +1749,7 @@ int ar_run(const char *cwd, int argc, char **argv, int outfd, int errfd)
                 free(m->name);
                 free(m->absolute_name);
             }
-            m->name = m->absolute_name = NULL;
+            m->name = m->absolute_name = nullptr;
         }
         if (op == 'm') {
             if (relpos && insert < 0) {
@@ -1772,7 +1773,7 @@ int ar_run(const char *cwd, int argc, char **argv, int outfd, int errfd)
             memcpy(res.members + insert, moved.members,
                    moved.count * sizeof(ar_member));
             free(moved.members);
-            moved.members = NULL;
+            moved.members = nullptr;
             moved.count = 0;
         } else if (op != 'd') {
             for (i = 0; i < nfiles; i++)

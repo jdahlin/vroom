@@ -570,7 +570,7 @@ void ast_builder_node_location(cc *c, uint32_t n, uint32_t location)
 
 bool ast_builder_debugging(cc *c)
 {
-    return c->describe_location != NULL;
+    return c->describe_location != nullptr;
 }
 
 uint32_t ast_builder_location(cc *c, uint32_t location)
@@ -654,20 +654,20 @@ static const cc_builtin *ast_builder_builtin(const char *name, size_t length)
     uint32_t i;
 
     if (length >= UINT32_MAX)
-        return NULL;
+        return nullptr;
     pthread_once(&ast_builder_builtin_names_once,
                  ast_builder_builtin_names_init);
     i = vstring_index_find(&ast_builder_builtin_names, table,
                            ast_builder_builtin_name, name, (uint32_t)length);
     if (i == VSTRING_INDEX_NONE)
-        return NULL;
+        return nullptr;
     return &table[i];
 }
 
 const char *ast_builder_builtin_signature(const char *name, size_t length)
 {
     const cc_builtin *b = ast_builder_builtin(name, length);
-    return b ? b->sig : NULL;
+    return b ? b->sig : nullptr;
 }
 
 bool ast_builder_library_builtin(const char *name, size_t length,

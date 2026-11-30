@@ -101,8 +101,8 @@ CC_PRIVATE void cc_pragma_weak_parse(cc *c, const char *s, const char *e,
     s = cc_pragma_weak_space_skip(s, e);
     nl = CC_PRAGMA_WEAK_LOCATION(s);
     if (!(name = cc_pragma_weak_identifier_parse(&s, e))) {
-        cc_report_warning(c, "ignored-pragmas", true, NULL,
-                          CC_PRAGMA_WEAK_LOCATION(s), NULL, 0, NULL, 0,
+        cc_report_warning(c, "ignored-pragmas", true, nullptr,
+                          CC_PRAGMA_WEAK_LOCATION(s), nullptr, 0, nullptr, 0,
                           "expected identifier in '#pragma weak' - ignored");
         return;
     }
@@ -111,16 +111,16 @@ CC_PRIVATE void cc_pragma_weak_parse(cc *c, const char *s, const char *e,
         s = cc_pragma_weak_space_skip(s + 1, e);
         if (!(target = cc_pragma_weak_identifier_parse(&s, e))) {
             cc_report_warning(
-                c, "ignored-pragmas", true, NULL, CC_PRAGMA_WEAK_LOCATION(s),
-                NULL, 0, NULL, 0,
+                c, "ignored-pragmas", true, nullptr, CC_PRAGMA_WEAK_LOCATION(s),
+                nullptr, 0, nullptr, 0,
                 "expected identifier in '#pragma weak' - ignored");
             return;
         }
         s = cc_pragma_weak_space_skip(s, e);
     }
     if (s < e) {
-        cc_report_warning(c, "ignored-pragmas", true, NULL,
-                          CC_PRAGMA_WEAK_LOCATION(s), NULL, 0, NULL, 0,
+        cc_report_warning(c, "ignored-pragmas", true, nullptr,
+                          CC_PRAGMA_WEAK_LOCATION(s), nullptr, 0, nullptr, 0,
                           "extra tokens at end of '#pragma weak' - ignored");
         return;
     }
@@ -170,14 +170,14 @@ CC_PRIVATE void cc_pragma_weak_declared(cc *c, uint32_t s)
 /* the end of the TU: never declared, or an alias of nothing */
 CC_PRIVATE void cc_pragma_weak_finish(cc *c)
 {
-    int st = diag_warning_state(c->p, "", true, NULL);
+    int st = diag_warning_state(c->p, "", true, nullptr);
 
     for (uint32_t i = 0; i < c->npweak; i++) {
         const struct pweak *w = &c->pweak[i];
 
         if (!w->sym && st && !pp_location_is_in_system_header(c->p, w->loc))
-            report(c, st == 2 ? "error" : "warning", w->loc, NULL, 0, NULL, 0,
-                   "weak identifier '%.*s' never declared%s",
+            report(c, st == 2 ? "error" : "warning", w->loc, nullptr, 0,
+                   nullptr, 0, "weak identifier '%.*s' never declared%s",
                    CC_IDENTIFIER(w->key), st == 2 ? " [-Werror]" : "");
     }
     for (uint32_t i = 0; c->o->emit && i < c->npweak;

@@ -72,7 +72,7 @@ VPRIV void ld_input_section_write(void *arg, size_t j)
         elf_rela *dyn = ctx->relocations.rela_dyn_buffer
                             ? ctx->relocations.rela_dyn_buffer +
                                   is->first_dynamic_relocation
-                            : NULL;
+                            : nullptr;
         uint32_t nd = 0;
         for (uint32_t k = 0; k < ctx->output.got_symbols.n; k++) {
             uint32_t g = ctx->output.got_symbols.v[k];

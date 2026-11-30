@@ -154,7 +154,7 @@ static void pp_header_cache_entry_apply(pp *p, const pp_header_cache_entry *e)
     unsigned c0 = p->counter_value;
     struct pp_recording *r = &p->recording;
     pp_header_cache_level *L =
-        r->level_count ? &r->levels[r->level_count - 1] : NULL;
+        r->level_count ? &r->levels[r->level_count - 1] : nullptr;
 
     p->header_cache_last_entry = e;
 
@@ -198,7 +198,7 @@ static void pp_header_cache_entry_apply(pp *p, const pp_header_cache_entry *e)
         p->previous_kind = e->previous_kind,
         p->previous_is_wide_prefix = e->previous_is_wide_prefix,
         p->previous_after_period = e->previous_after_period,
-        p->previous_end = NULL;
+        p->previous_end = nullptr;
         if (L) {
             if (r->segment_count < PP_HEADER_CACHE_SEGMENT_MAX)
                 r->segments[r->segment_count++] =
@@ -331,7 +331,7 @@ VPRIV bool pp_header_cache_entry_serve(pp *p, pp_header_cache_key *k)
             return true;
         }
     if ((dbg = atomic_load_explicit(&dbg_, memory_order_relaxed)) < 0)
-        atomic_store_explicit(&dbg_, dbg = getenv("VPP_HC_DEBUG") != NULL,
+        atomic_store_explicit(&dbg_, dbg = getenv("VPP_HC_DEBUG") != nullptr,
                               memory_order_relaxed);
     if (dbg && h)
         pp_header_cache_miss_explain(p, k, h);

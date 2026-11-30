@@ -327,7 +327,7 @@ static bool cc_return_path_reach(cc *c, uint32_t n, bool reach,
         return ((reach || end || cont) && k != 1) || brk;
     }
     case AST_NODE_FOR: {
-        const node *init = x->a ? AST_NODE(x->a) : NULL;
+        const node *init = x->a ? AST_NODE(x->a) : nullptr;
         uint32_t body = c->lists[x->c + 1], step = c->lists[x->c];
         int k = cc_condition_value(c, x->b);
         bool brk, cont, end, again;
@@ -451,7 +451,7 @@ static bool cc_return_path_sequence(cc *c, const node *x, uint32_t i,
     }
     for (uint32_t k = 0; k < i; k++) /* each statement's end, once */
         end[k] = r =
-            cc_return_path_end_of(c, c->lists[x->b + k], r, P->f, NULL);
+            cc_return_path_end_of(c, c->lists[x->b + k], r, P->f, nullptr);
     /* back through statements whose end falls into the next, to an entry */
     while (j > 0 && !cc_return_path_self_entry(c, c->lists[x->b + j], P->f) &&
            end[j - 1])
@@ -485,7 +485,7 @@ static bool cc_return_path_walk(cc *c, uint32_t n, bool reach, bool brk,
         if (!x->c)
             return reach && !brk;
         if (!brk)
-            return cc_return_path_end_of(c, n, reach, P->f, NULL) &&
+            return cc_return_path_end_of(c, n, reach, P->f, nullptr) &&
                    cc_return_path_sequence(c, x, x->c - 1, reach, false, P);
         for (uint32_t i = 0; i < x->c; i++) {
             uint32_t s = c->lists[x->b + i];
@@ -498,7 +498,7 @@ static bool cc_return_path_walk(cc *c, uint32_t n, bool reach, bool brk,
                     return true;
                 P->n = mark;
             }
-            in = cc_return_path_end_of(c, s, in, P->f, NULL);
+            in = cc_return_path_end_of(c, s, in, P->f, nullptr);
         }
         return false;
     }
@@ -565,7 +565,7 @@ static bool cc_return_path_walk(cc *c, uint32_t n, bool reach, bool brk,
         if (x->op == AST_NODE_FOR && x->a &&
             (AST_NODE(x->a)->op == AST_NODE_BLOCK ||
              AST_NODE(x->a)->op == AST_NODE_DECLARATION) &&
-            !cc_return_path_end_of(c, x->a, true, P->f, NULL))
+            !cc_return_path_end_of(c, x->a, true, P->f, nullptr))
             return false;
         if (k != 1 && x->op != AST_NODE_DO) { /* the first test fails */
             if (k < 0)
@@ -620,7 +620,7 @@ static bool cc_return_path_walk(cc *c, uint32_t n, bool reach, bool brk,
     case AST_NODE_CONTINUE:
         return false;
     default:
-        return !brk && cc_return_path_end_of(c, n, reach, P->f, NULL);
+        return !brk && cc_return_path_end_of(c, n, reach, P->f, nullptr);
     }
 }
 
@@ -687,7 +687,7 @@ cc_return_type_check(cc *c, uint32_t s, uint32_t body, uint32_t rbrace,
     diag_record *d;
 
     d = cc_report_warning_begin(
-        c, "return-type", true, NULL, rbrace,
+        c, "return-type", true, nullptr, rbrace,
         k == 1
             ? "non-void function does not return a value in all control paths"
             : "non-void function does not return a value");

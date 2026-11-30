@@ -157,7 +157,7 @@ static uint32_t cc_format_check_location_end(cc_format_check_state *x,
                                              uint32_t i, uint32_t *endp);
 static uint32_t cc_format_check_location(cc_format_check_state *x, uint32_t i)
 {
-    return cc_format_check_location_end(x, i, NULL);
+    return cc_format_check_location_end(x, i, nullptr);
 }
 
 static uint32_t cc_format_check_location_end(cc_format_check_state *x,
@@ -258,9 +258,10 @@ static bool cc_format_check_report(cc_format_check_state *x, const char *flag,
         /* clang: the warning at the argument (or the format argument), the specifier in a note */
         diag_span vr[2] = {x->via, nr >= 2 ? r[1] : x->via};
 
-        on = cc_report_warning(x->c, flag, true, NULL, nr >= 2 ? loc : x->via.b,
-                               vr, nr >= 2 ? 2 : 1, NULL, 0, "%s", buf);
-        diag_next_id = NULL;
+        on = cc_report_warning(x->c, flag, true, nullptr,
+                               nr >= 2 ? loc : x->via.b, vr, nr >= 2 ? 2 : 1,
+                               nullptr, 0, "%s", buf);
+        diag_next_id = nullptr;
         if (on)
             report(x->c, "note",
                    nr && nr < 2 ? loc
@@ -269,9 +270,9 @@ static bool cc_format_check_report(cc_format_check_state *x, const char *flag,
                    r, nr ? 1 : 0, fx, nfx, "format string is defined here");
         return on;
     }
-    on = cc_report_warning(x->c, flag, true, NULL, loc, r, nr, fx, nfx, "%s",
+    on = cc_report_warning(x->c, flag, true, nullptr, loc, r, nr, fx, nfx, "%s",
                            buf);
-    diag_next_id = NULL;
+    diag_next_id = nullptr;
     return on;
 }
 
@@ -339,14 +340,14 @@ static void cc_format_check_fix_text(cc_format_check_state *x,
         n += (size_t)snprintf(out + n, cap - n, "*");
     else if (f->we > f->wb)
         n += (size_t)snprintf(out + n, cap - n, "%u",
-                              (unsigned)strtoul(x->s + f->wb, NULL, 10));
+                              (unsigned)strtoul(x->s + f->wb, nullptr, 10));
     if (prec && f->pstar >= 0 && f->ppos >= 0)
         n += (size_t)snprintf(out + n, cap - n, ".*%d$", f->ppos + 1);
     else if (prec && f->pstar >= 0)
         n += (size_t)snprintf(out + n, cap - n, ".*");
     else if (prec && f->pe > f->pb + 1)
         n += (size_t)snprintf(out + n, cap - n, ".%u",
-                              (unsigned)strtoul(x->s + f->pb + 1, NULL, 10));
+                              (unsigned)strtoul(x->s + f->pb + 1, nullptr, 10));
     if (n < cap)
         snprintf(out + n, cap - n, "%s", lc);
 }
@@ -567,8 +568,8 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
             diag_span r = cc_node_range(c, args[fi]);
             diag_fixit fx = {r.b, r.b, "\"%s\", ", 0};
 
-            if (cc_report_warning(c, "format-security", true, NULL, r.b, &r, 1,
-                                  NULL, 0,
+            if (cc_report_warning(c, "format-security", true, nullptr, r.b, &r,
+                                  1, nullptr, 0,
                                   "format string is not a string literal "
                                   "(potentially insecure)"))
                 report(c, "note", r.b, &r, 1, &fx, 1,
@@ -611,7 +612,7 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
         cc_format_specification f;
         uint32_t p;
         char lc[6];
-        const cc_format_table_entry *row = NULL;
+        const cc_format_table_entry *row = nullptr;
         diag_span sr;
         bool havesr;
         uint32_t cv;
@@ -627,7 +628,7 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
             diag_span r;
 
             if (cc_format_check_span(&x, i, n, &r))
-                cc_format_check_report(&x, "format", r.b, &r, 1, NULL, 0,
+                cc_format_check_report(&x, "format", r.b, &r, 1, nullptr, 0,
                                        "incomplete format specifier");
             return;
         }
@@ -719,7 +720,7 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
             diag_span r;
 
             if (cc_format_check_span(&x, i, n, &r))
-                cc_format_check_report(&x, "format", r.b, &r, 1, NULL, 0,
+                cc_format_check_report(&x, "format", r.b, &r, 1, nullptr, 0,
                                        "incomplete format specifier");
             return;
         }
@@ -753,7 +754,7 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
                             : 0; /* (clang: a fresh specifier's index, 0) */
             if (l)
                 cc_format_check_report(&x, "format-invalid-specifier", l, &sr,
-                                       1, NULL, 0,
+                                       1, nullptr, 0,
                                        "invalid conversion specifier '%s'", sp);
             if (first && ai < ndata)
                 covered[ai >> 6] |= 1ull << (ai & 63);
@@ -769,7 +770,7 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
 
             if (l)
                 cc_format_check_report(
-                    &x, "format", l, &sr, 1, NULL, 0,
+                    &x, "format", l, &sr, 1, nullptr, 0,
                     "cannot mix positional and non-positional arguments in "
                     "format string");
             return;
@@ -796,7 +797,7 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
                                   (k ? 0 : 1)); /* (clang: *n$ at '*' or '.') */
             if (ai >= ndata) {
                 if (l)
-                    cc_format_check_report(&x, "format", l, &sr, 1, NULL, 0,
+                    cc_format_check_report(&x, "format", l, &sr, 1, nullptr, 0,
                                            "'%s' specified field %s is missing "
                                            "a matching 'int' argument",
                                            k ? ".*" : "*",
@@ -823,7 +824,7 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
                                  ? "double"
                                  : tyname(c, t));
                 if (l)
-                    cc_format_check_report(&x, "format", l, r, 2, NULL, 0,
+                    cc_format_check_report(&x, "format", l, r, 2, nullptr, 0,
                                            "field %s should have type 'int', "
                                            "but argument has type %s",
                                            k ? "precision" : "width", tn);
@@ -861,7 +862,7 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
 
                     if (l)
                         cc_format_check_report(
-                            &x, "format", l, &sr, 1, NULL, 0,
+                            &x, "format", l, &sr, 1, nullptr, 0,
                             "field width used with 'n' conversion specifier, "
                             "resulting in undefined behavior");
                 }
@@ -871,7 +872,7 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
 
                     if (l)
                         cc_format_check_report(
-                            &x, "format", l, &sr, 1, NULL, 0,
+                            &x, "format", l, &sr, 1, nullptr, 0,
                             "precision used with '%c' conversion specifier, "
                             "resulting in undefined behavior",
                             conv);
@@ -889,7 +890,7 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
 
                         if (l)
                             cc_format_check_report(
-                                &x, "format", l, &sr, 1, NULL, 0,
+                                &x, "format", l, &sr, 1, nullptr, 0,
                                 "flag '%c' results in undefined behavior with "
                                 "'%c' conversion specifier",
                                 fl[entry], conv);
@@ -900,7 +901,7 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
 
                     if (l)
                         cc_format_check_report(
-                            &x, "format", l, &sr, 1, NULL, 0,
+                            &x, "format", l, &sr, 1, nullptr, 0,
                             "flag ' ' is ignored when flag '+' is present");
                 }
                 if (f.fzero && f.fminus) {
@@ -908,7 +909,7 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
 
                     if (l)
                         cc_format_check_report(
-                            &x, "format", l, &sr, 1, NULL, 0,
+                            &x, "format", l, &sr, 1, nullptr, 0,
                             "flag '0' is ignored when flag '-' is present");
                 }
             }
@@ -919,7 +920,7 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
                 memcpy(lm, x.s + f.lb, ll);
                 if (l &&
                     cc_format_check_report(
-                        &x, "format", l, &sr, 1, NULL, 0,
+                        &x, "format", l, &sr, 1, nullptr, 0,
                         "length modifier '%s' results in undefined behavior or "
                         "no effect with '%c' conversion specifier",
                         lm, conv) &&
@@ -927,7 +928,7 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
                     strchr("diouxXbBnDOU", conv)) {
                     diag_fixit fx = {l, l + 1, "ll", 0};
 
-                    report(c, "note", l, NULL, 0, &fx, 1,
+                    report(c, "note", l, nullptr, 0, &fx, 1,
                            "did you mean to use 'll'?");
                 }
             }
@@ -946,7 +947,7 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
 
                 if (!positional && l)
                     cc_format_check_report(
-                        &x, "format-insufficient-args", l, &sr, 1, NULL, 0,
+                        &x, "format-insufficient-args", l, &sr, 1, nullptr, 0,
                         "more '%%' conversions than data arguments");
                 return;
             }
@@ -960,7 +961,7 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
                 continue;
             r[0] = sr, r[1] = cc_node_range(c, an);
             if (code == 255) {
-                cc_format_check_report(&x, "format", r[1].b, r, 1, NULL, 0,
+                cc_format_check_report(&x, "format", r[1].b, r, 1, nullptr, 0,
                                        "using '%.*s' format specifier, but "
                                        "argument has boolean value",
                                        (int)(f.end - f.start), x.s + f.start);
@@ -973,7 +974,7 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
 
                 char lcb[8], tn[256];
                 const char *fl =
-                    code > 1 ? cc_format_table_fix[code - 1] : NULL;
+                    code > 1 ? cc_format_table_fix[code - 1] : nullptr;
                 uint32_t td = atd[first - 1 + ai];
 
                 if (td && fl) {
@@ -1020,7 +1021,8 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
                     fx = VCC_LITERAL(diag_fixit, sr.b, sr.e, ft, 0);
                 }
                 cc_format_check_report(
-                    &x, "format", r[1].b, r, 2, code > 1 ? &fx : NULL, code > 1,
+                    &x, "format", r[1].b, r, 2, code > 1 ? &fx : nullptr,
+                    code > 1,
                     "format specifies type %s but the argument has %stype %s",
                     row->exp, en && !td ? "underlying " : "", tn);
             }
@@ -1033,14 +1035,14 @@ CC_PRIVATE void cc_format_check(cc *c, uint32_t fs, const uint32_t *args,
             diag_span r = x.all;
 
             if (x.isvia) /* (clang: the literal's range, no note) */
-                cc_report_warning(c, "format-extra-args", true, NULL,
+                cc_report_warning(c, "format-extra-args", true, nullptr,
                                   cc_node_range(c, args[first - 1 + ai]).b, &r,
-                                  1, NULL, 0,
+                                  1, nullptr, 0,
                                   "data argument not used by format string");
             else
                 cc_format_check_report(
                     &x, "format-extra-args",
-                    cc_node_range(c, args[first - 1 + ai]).b, &r, 1, NULL, 0,
+                    cc_node_range(c, args[first - 1 + ai]).b, &r, 1, nullptr, 0,
                     "data argument not used by format string");
             return;
         }

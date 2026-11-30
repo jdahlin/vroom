@@ -36,7 +36,7 @@ VPRIV void x64_ecx_free(codegen_context *e)
     munmap(X->records, X64_RECORD_BUFFER * sizeof(record));
     munmap(X->two_address_records, X64_RECORD_BUFFER * sizeof(record));
     free(X);
-    e->x64_context = NULL;
+    e->x64_context = nullptr;
 }
 
 VPRIV record *x64_record_emit(codegen_context *e, int op)
@@ -862,13 +862,13 @@ VPRIV void x64_finish(codegen_context *e, uint32_t s)
         e->x64_context->record_count = record_unreachable_remove(
             e->x64_context->records, e->x64_context->record_count,
             sizeof(record), offsetof(record, opcode), x64_flow_table(),
-            X64_OP_COUNT, e->debug_row_count ? x64_compact_remap : NULL, &d);
+            X64_OP_COUNT, e->debug_row_count ? x64_compact_remap : nullptr, &d);
     d.cursor = 0;
     x64_preserved_registers_save(e, s);
     if (e->unit->options->opt >= 1)
         e->x64_context->record_count = record_fallthrough_drop(
             e->x64_context->records, e->x64_context->record_count, &layout,
-            e->debug_row_count ? x64_compact_remap : NULL, &d);
+            e->debug_row_count ? x64_compact_remap : nullptr, &d);
     if (e->unit->options->opt >= 1 && !e->unit->cleanups_disabled)
         x64_dead(e);
     x64_two_address_convert(e);

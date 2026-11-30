@@ -98,7 +98,7 @@ VPRIV codegen_value virbuild_bitop(codegen_context *e, int bi, int size,
         {CC_BUILTIN_PARITYL, virbuild_population_parity},
         {CC_BUILTIN_PARITYLL, virbuild_population_parity},
     };
-    lower_bit_builtin lower = NULL;
+    lower_bit_builtin lower = nullptr;
     for (auto binding : bindings) {
         if (binding.id == bi) {
             lower = binding.lower;
@@ -110,7 +110,7 @@ VPRIV codegen_value virbuild_bitop(codegen_context *e, int bi, int size,
 
     uint32_t ty = virbuild_integer_type(size);
     uint32_t x = virbuild_walker_value_get(e, &a, ty);
-    int r = virbuild_result_register_pick(e, &a, NULL);
+    int r = virbuild_result_register_pick(e, &a, nullptr);
     virbuild_register_write(e, r, lower(e, ty, x));
     return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                        .register_number = (uint8_t)r);

@@ -77,7 +77,7 @@ int pp_token_spelling_find(const pp *p, const ptok *t, const lex_file **file,
                            uint32_t *offset)
 {
     const pp_file_entry *e;
-    const lex_file *f = NULL;
+    const lex_file *f = nullptr;
 
     if (t->flags & LEX_TOKEN_FLAG_SPLICED)
         return PP_SPELLING_DIRTY;
@@ -144,7 +144,7 @@ const char *pp_source_text(const pp *p, uint32_t b, uint32_t e, size_t *len)
 
     if (e < b || !pp_location_is_valid(p, b, &f) ||
         e - f->location_base > f->lex_file->size)
-        return NULL;
+        return nullptr;
     *len = e - b;
     return f->lex_file->src + (b - f->location_base);
 }
@@ -161,9 +161,9 @@ void pp_token_invalid_report(pp *p, const char *s, uint32_t len, uint32_t loc)
     if (i >= len || (s[i] != '\'' && s[i] != '"'))
         return;
     {
-        diag_info d = {"warning", loc + i, NULL, 0, NULL, 0, NULL, 0};
+        diag_info d = {"warning", loc + i, nullptr, 0, nullptr, 0, nullptr, 0};
 
-        diag_warning_report(p, "invalid-pp-token", true, NULL, &d,
+        diag_warning_report(p, "invalid-pp-token", true, nullptr, &d,
                             "missing terminating %s character",
                             s[i] == '"' ? "'\"'" : "'");
     }
@@ -197,7 +197,7 @@ const char *pp_source_rest(const pp *p, uint32_t b, size_t *len)
     const pp_file_entry *f;
 
     if (!pp_location_is_valid(p, b, &f))
-        return NULL;
+        return nullptr;
     *len = f->lex_file->size - (b - f->location_base);
     return f->lex_file->src + (b - f->location_base);
 }

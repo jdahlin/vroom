@@ -16,7 +16,7 @@ VPRIV const pp_context *pp_file_context_current(const pp *p)
     for (int d = p->context_depth - 1; d >= 0; d--)
         if (p->contexts[d].type == PP_CONTEXT_FILE)
             return &p->contexts[d];
-    return NULL;
+    return nullptr;
 }
 
 static void pp_token_number_make(pp *p, ptok *t, unsigned long long v)
@@ -327,8 +327,8 @@ int (*pp_builtin_known)(const char *name);
 static __attribute__((noinline, cold)) void
 pp_counter_extension_warn(pp *p, uint32_t loc)
 {
-    static const char *const g[] = {"pedantic", NULL};
-    diag_info d = {"warning", loc, NULL, 0, NULL, 0, "__COUNTER__", 11};
+    static const char *const g[] = {"pedantic", nullptr};
+    diag_info d = {"warning", loc, nullptr, 0, nullptr, 0, "__COUNTER__", 11};
 
     if (diag_warning_report(p, "c2y-extensions", false, g, &d,
                             "'__COUNTER__' is a C2y extension"))
@@ -407,7 +407,7 @@ VPRIV int pp_builtin_macro_expand(pp *p, const pp_macro *m, ptok *t)
     case PP_BUILTIN_TIME:
     case PP_BUILTIN_TIMESTAMP: {
         time_t now =
-            p->options->has_epoch ? (time_t)p->options->epoch : time(NULL);
+            p->options->has_epoch ? (time_t)p->options->epoch : time(nullptr);
 
         PP_HEADER_CACHE_REGION_REJECT(p);
         struct tm tm;
@@ -503,13 +503,13 @@ VPRIV int pp_builtin_macro_expand(pp *p, const pp_macro *m, ptok *t)
         {
             const lex_file *hf = pp_include_find(
                 p, fc, buf, n, angled,
-                m->builtin == PP_BUILTIN_HAS_INCLUDE_NEXT, &sd, &path, NULL);
+                m->builtin == PP_BUILTIN_HAS_INCLUDE_NEXT, &sd, &path, nullptr);
 
             if (hf && p->options->deps)
                 pp_dependency_add(p, path,
                                   pp_include_system_kind(
                                       p, sd)); /* a dependency, as clang's */
-            pp_token_number_make(p, t, hf != NULL);
+            pp_token_number_make(p, t, hf != nullptr);
         }
         break;
     }

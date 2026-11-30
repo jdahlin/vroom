@@ -172,7 +172,7 @@ VPRIV void driver_searchpath_build(struct driver_job *job,
             dprintf(job->errfd, ". %s\n",
                     job->depfile_first_input); /* -H: clang's first line too */
         if (!job->dependency_print_mode && !job->depfile)
-            job->depfile_first_input = NULL;
+            job->depfile_first_input = nullptr;
     }
     (void)job->hosted;
     /* Windows (MinGW-w64), in clang's MinGW order: the compiler's headers, then the sysroot's

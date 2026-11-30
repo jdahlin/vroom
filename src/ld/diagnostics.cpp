@@ -34,7 +34,7 @@ ld_diagnostic_print(struct ld_diagnostics *d, const char *kind, const char *fmt,
         if (d->blank_line_after_multiline) {
             if (d->last_was_multiline)
                 fputc('\n', d->error_stream);
-            d->last_was_multiline = strchr(m, '\n') != NULL;
+            d->last_was_multiline = strchr(m, '\n') != nullptr;
         }
         fprintf(d->error_stream, "%s: %s: %s\n", d->program, kind, m);
     }

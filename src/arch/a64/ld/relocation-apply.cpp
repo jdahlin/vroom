@@ -39,7 +39,7 @@ VPRIV void a64_ld_input_section_relocate(struct ld_context *ctx, uint32_t si,
     elf_rela *dyn =
         ctx->relocations.rela_dyn_buffer
             ? ctx->relocations.rela_dyn_buffer + is->first_dynamic_relocation
-            : NULL;
+            : nullptr;
     uint32_t nd = 0;
     bool alloc_ = is->flags & SHF_ALLOC;
     ld_relocation_target t, t2;

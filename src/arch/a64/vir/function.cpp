@@ -317,11 +317,11 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
     virbuild_context *V = e->vir_builder;
     vir_function *f = &V->f;
     vir_target_registers regs;
-    a64_vir_context L = {0};
+    a64_vir_context L = {nullptr};
     cc *c = e->compile_context;
     const ctype *ft = T(c, c->syms[s].ty);
 
-    *why = NULL;
+    *why = nullptr;
     /* Keep the allocation policy the same with and without CFI at -O0 and
      * -O1. The unwinder cannot yet describe saved d registers. */
     a64_vir_registers_describe(&regs, CODEGEN_IS_DARWIN(c),
@@ -404,7 +404,7 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
         L.save_point = ao.shrink ? V->allocation.save_point : VIR_BLOCK_NONE;
     }
     if (e->unit->options->vir_aid.check) {
-        vbuffer msg = {0};
+        vbuffer msg = {nullptr};
         uint32_t n = vir_alloc_check(f, &regs, &V->allocation, &msg);
 
         if (n) {
@@ -528,8 +528,8 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
     e->inline_depth = 0;
     e->is_variadic = (ft->flags & AST_TYPE_FLAG_VARIADIC) != 0;
     e->local_register_candidate_count = 0;
-    e->function_instance = NULL;
-    e->vir_failure_reason = NULL;
+    e->function_instance = nullptr;
+    e->vir_failure_reason = nullptr;
     e->vir_lowering = true;
     e->vir_try = true; /* efatal, eerror: back here */
     switch (_setjmp(e->bail_jump)) {

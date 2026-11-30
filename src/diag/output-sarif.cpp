@@ -29,7 +29,7 @@ static void diag_sarif_uri_path_append(vbuffer *b, const char *s, size_t n)
 /* {"uri": ...} (absolute: file://; relative: against %SRCROOT%, the working directory) */
 static void diag_sarif_artifact_append(vbuffer *b, const char *name, size_t nl)
 {
-    vbuffer u = {0};
+    vbuffer u = {nullptr};
 
     if (nl && name[0] == '/')
         vbuffer_string_append(&u, "file://");
@@ -108,7 +108,7 @@ static void diag_sarif_result_append(pp *p, vbuffer *b, const diag_record *d,
         if (d->span[i].b <= d->loc && d->loc < d->span[i].e)
             pe = d->span[i].e;
     if (d->loc != UINT32_MAX && pp_location_is_valid(p, d->loc, &e)) {
-        vbuffer m = {0};
+        vbuffer m = {nullptr};
         int nchain = 0;
 
         if (!diag_sarif_physical_location_append(p, &m, d->loc, pe))
@@ -151,7 +151,7 @@ static void diag_sarif_result_append(pp *p, vbuffer *b, const diag_record *d,
             id++;
         }
         for (uint32_t i = 0; i < d->nspan; i++) {
-            vbuffer s = {0};
+            vbuffer s = {nullptr};
 
             if (d->span[i].b <= d->loc && d->loc < d->span[i].e &&
                 !d->span[i].label)
@@ -172,7 +172,7 @@ static void diag_sarif_result_append(pp *p, vbuffer *b, const diag_record *d,
             vbuffer_string_append(b, "}");
         }
         for (const diag_record *k = d->kids; k; k = k->next) {
-            vbuffer s = {0};
+            vbuffer s = {nullptr};
 
             vbuffer_format_append(b, "%s{\"id\":%u,", nrel++ ? "," : "", id++);
             if (diag_sarif_physical_location_append(p, &s, k->loc, k->loc)) {
@@ -250,7 +250,7 @@ VPRIV void diag_sarif_log_write(pp *p, vbuffer *b)
     vbuffer_string_append(b, "]}},\"columnKind\":\"unicodeCodePoints\","
                              "\"originalUriBaseIds\":{\"%SRCROOT%\":{\"uri\":");
     {
-        vbuffer u = {0};
+        vbuffer u = {nullptr};
         const char *cwd = p->options->cwd ? p->options->cwd : ".";
 
         vbuffer_string_append(&u, "file://");

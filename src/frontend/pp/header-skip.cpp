@@ -5,7 +5,7 @@
 const pp_topev *pp_top_events(const pp *p, uint32_t *n)
 {
     *n = p->top_event_count;
-    return p->top_events_full ? NULL
+    return p->top_events_full ? nullptr
            : p->top_events    ? p->top_events
                               : (const pp_topev *)"";
 }
@@ -82,7 +82,7 @@ int pp_top_region_skip(pp *p)
 {
     const pp_topev *s = p->top_event_count && !p->top_events_full
                             ? &p->top_events[p->top_event_count - 1]
-                            : NULL;
+                            : nullptr;
     int d0 = -1;
 
     if (!s || s->end || !s->hit || s->pos + 1 != p->tokens_delivered)
@@ -132,7 +132,7 @@ int pp_hit_skip(pp *p, int dry)
     if (top == 2) {
         const pp_topev *t = p->top_event_count && !p->top_events_full
                                 ? &p->top_events[p->top_event_count - 1]
-                                : NULL;
+                                : nullptr;
 
         if (!t || t->end || !t->hit || t->pos + 1 != p->tokens_delivered ||
             t->e != p->contexts[d0].entry)

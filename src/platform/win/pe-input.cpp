@@ -20,22 +20,22 @@ static void pe_input_reset(void)
     for (uint32_t i = 0; i < pe_mapping_count; i++)
         munmap(pe_mappings[i].base, pe_mappings[i].size);
     free(pe_mappings);
-    pe_mappings = NULL;
+    pe_mappings = nullptr;
     pe_mapping_count = pe_mapping_capacity = 0;
     for (uint32_t i = 0; i < pe_archive_count; i++) {
         free(pe_archives[i]->seen);
         free(pe_archives[i]->symbols);
     }
     free(pe_archives);
-    pe_archives = NULL;
+    pe_archives = nullptr;
     pe_archive_count = pe_archive_capacity = 0;
     free(pe_inputs);
-    pe_inputs = NULL;
+    pe_inputs = nullptr;
     pe_input_count = pe_input_capacity = 0;
     free((void *)pe_search_dirs);
-    pe_search_dirs = NULL;
+    pe_search_dirs = nullptr;
     pe_search_dir_count = pe_search_dir_capacity = 0;
-    pe_sysroot = NULL;
+    pe_sysroot = nullptr;
 }
 
 /* the whole file, mapped read-only; NULL (with an error) when it cannot be read */
@@ -44,13 +44,13 @@ static const uint8_t *pe_file_map(const char *path, size_t *size)
     int fd = openat(pe_dirfd, path, O_RDONLY | O_CLOEXEC);
     if (fd < 0) {
         pe_error("could not open '%s': %s", path, strerror(errno));
-        return NULL;
+        return nullptr;
     }
     struct stat st;
     if (fstat(fd, &st) < 0 || !S_ISREG(st.st_mode)) {
         pe_error("cannot open %s: not a regular file", path);
         close(fd);
-        return NULL;
+        return nullptr;
     }
     *size = (size_t)st.st_size;
     if (!*size) {
@@ -58,11 +58,11 @@ static const uint8_t *pe_file_map(const char *path, size_t *size)
         static const uint8_t empty[1] = {0};
         return empty;
     }
-    void *p = mmap(NULL, *size, PROT_READ, MAP_PRIVATE, fd, 0);
+    void *p = mmap(nullptr, *size, PROT_READ, MAP_PRIVATE, fd, 0);
     close(fd);
     if (p == MAP_FAILED) {
         pe_error("cannot map %s: %s", path, strerror(errno));
-        return NULL;
+        return nullptr;
     }
     pe_mapping m = {p, *size};
     PE_PUSH(pe_mappings, pe_mapping_count, pe_mapping_capacity, m);
@@ -90,7 +90,7 @@ static pe_symbol *pe_sym_find_n(const char *name, size_t n)
          s = s->hash_next)
         if (s->name_len == n && !memcmp(s->name, name, n))
             return s;
-    return NULL;
+    return nullptr;
 }
 
 static pe_symbol *pe_sym_find(const char *name)
@@ -271,10 +271,10 @@ static pe_symbol *pe_add_synthetic(const char *name, pe_chunk *c)
     pe_symbol *s = pe_sym_insert(name, strlen(name), &inserted);
     if (inserted || s->kind == PE_SYM_UNDEFINED ||
         s->kind == PE_SYM_LAZY_ARCHIVE) {
-        pe_sym_replace(s, PE_SYM_SYNTHETIC, NULL);
+        pe_sym_replace(s, PE_SYM_SYNTHETIC, nullptr);
         s->chunk = c;
     } else
-        pe_report_duplicate(s, NULL);
+        pe_report_duplicate(s, nullptr);
     return s;
 }
 
@@ -283,7 +283,7 @@ static pe_symbol *pe_add_lazy(pe_archive *a, const char *name, uint32_t offset)
     bool inserted;
     pe_symbol *s = pe_sym_insert(name, strlen(name), &inserted);
     if (inserted) {
-        pe_sym_replace(s, PE_SYM_LAZY_ARCHIVE, NULL);
+        pe_sym_replace(s, PE_SYM_LAZY_ARCHIVE, nullptr);
         s->archive = a;
         s->member_offset = offset;
         return s;
@@ -356,25 +356,25 @@ static pe_chunk *pe_section_read(pe_file *f, uint32_t i, bool comdat)
             f->directives = (const char *)f->data + h->pointer_to_raw_data;
             f->directives_len = h->size_of_raw_data;
         }
-        return NULL;
+        return nullptr;
     }
     if (!strcmp(name, ".llvm_addrsig") ||
         !strcmp(name, ".llvm.call-graph-profile"))
-        return NULL;
+        return nullptr;
     if (cfg.debug < 2 && !strncmp(name, ".debug_", 7))
-        return NULL;
+        return nullptr;
     if (h->characteristics & IMAGE_SCN_LNK_REMOVE)
-        return NULL;
+        return nullptr;
     /* CodeView (.debug$S/T/P), the guard tables and .sxdata are not linked as data */
     if (!strcmp(name, ".debug") || !strncmp(name, ".debug$", 7) ||
         !strcmp(name, ".gfids$y") || !strcmp(name, ".giats$y") ||
         !strcmp(name, ".gljmp$y") || !strcmp(name, ".gehcont$y") ||
         !strcmp(name, ".sxdata"))
-        return NULL;
+        return nullptr;
     if (!strcmp(name, ".rsrc") || !strncmp(name, ".rsrc$", 6)) {
         pe_error("%s: resource sections (.rsrc) are not supported by vlink",
                  pe_file_name(f));
-        return NULL;
+        return nullptr;
     }
     pe_chunk *c = pe_chunk_new(PE_CHUNK_SECTION);
     c->file = f;
@@ -389,7 +389,8 @@ static pe_chunk *pe_section_read(pe_file *f, uint32_t i, bool comdat)
     c->is_comdat = comdat;
     c->is_dwarf = !strncmp(name, ".debug_", 7);
     c->has_data = !(h->characteristics & IMAGE_SCN_CNT_UNINITIALIZED_DATA);
-    c->data = c->has_data && c->size ? f->data + h->pointer_to_raw_data : NULL;
+    c->data =
+        c->has_data && c->size ? f->data + h->pointer_to_raw_data : nullptr;
     /* COMDAT sections are dead until --gc-sections marks them; without it everything is live */
     c->live = !cfg.gc || !comdat;
     uint32_t nrel = h->number_of_relocations;
@@ -399,7 +400,7 @@ static pe_chunk *pe_section_read(pe_file *f, uint32_t i, bool comdat)
         rel += COFF_RELOCATION_SIZE;
         nrel--;
     }
-    c->relocs = nrel ? rel : NULL;
+    c->relocs = nrel ? rel : nullptr;
     c->nrelocs = nrel;
     pe_file_chunk_add(f, c);
     return c;
@@ -566,18 +567,18 @@ static pe_symbol *pe_create_regular(pe_file *f, const uint8_t *cs)
     int16_t secnum = (int16_t)pe_rd16(cs + 12);
     pe_chunk *sc = f->sparse[secnum];
     if (sc == PE_PENDING_COMDAT)
-        sc = NULL;
+        sc = nullptr;
     if (cs[16] == IMAGE_SYM_CLASS_EXTERNAL) {
         size_t n;
         const char *name = pe_obj_symbol_name(f, cs, &n);
         if (sc)
             return pe_add_regular(f, name, n, cs, sc, pe_rd32(cs + 8));
         if (n > 6 && !memcmp(name, ".weak.", 6))
-            return NULL;
+            return nullptr;
         return pe_add_undefined(name, n, f, false);
     }
     if (!sc)
-        return NULL;
+        return nullptr;
     pe_symbol *s = pe_local_new(f, cs, PE_SYM_REGULAR);
     s->chunk = sc;
     s->value = pe_rd32(cs + 8);
@@ -591,7 +592,7 @@ static void pe_read_associative(pe_file *f, uint32_t secnum, uint32_t parent)
     if (p == PE_PENDING_COMDAT)
         return; /* (a parent read later, or without symbols: lld reports and keeps it pending) */
     if (!p) {
-        f->sparse[secnum] = NULL;
+        f->sparse[secnum] = nullptr;
         return;
     }
     pe_chunk *c = pe_section_read(f, secnum, true);
@@ -599,7 +600,7 @@ static void pe_read_associative(pe_file *f, uint32_t secnum, uint32_t parent)
     if (!c)
         return;
     c->selection = IMAGE_COMDAT_SELECT_ASSOCIATIVE;
-    c->assoc_next = NULL;
+    c->assoc_next = nullptr;
     pe_chunk **tail = &p->assoc_first;
     while (*tail)
         tail = &(*tail)->assoc_next;
@@ -700,7 +701,7 @@ static bool pe_obj_parse(pe_file *f)
                 f->feat00 = value;
             if ((nlen == 8 && !memcmp(name, "@feat.00", 8)) ||
                 (nlen == 8 && !memcmp(name, "@comp.id", 8)))
-                f->syms[i] = NULL;
+                f->syms[i] = nullptr;
             else if (sc == IMAGE_SYM_CLASS_EXTERNAL)
                 f->syms[i] = pe_add_absolute(name, nlen, value, cs, f);
             else {
@@ -711,7 +712,7 @@ static bool pe_obj_parse(pe_file *f)
                 f->syms[i] = s;
             }
         } else if (secnum == IMAGE_SYM_DEBUG) {
-            f->syms[i] = NULL;
+            f->syms[i] = nullptr;
         } else if (secnum < 0 || (uint32_t)secnum > f->nsections) {
             pe_error("%s: %.*s should not refer to non-existent section %d", fn,
                      (int)nlen, name, secnum);
@@ -719,7 +720,7 @@ static bool pe_obj_parse(pe_file *f)
         } else if (comdat_defs[secnum]) {
             /* the COMDAT leader */
             const uint8_t *def = comdat_defs[secnum];
-            comdat_defs[secnum] = NULL;
+            comdat_defs[secnum] = nullptr;
             uint8_t selection = def[14];
             pe_symbol *leader;
             bool prevailing;
@@ -803,15 +804,15 @@ static bool pe_obj_parse(pe_file *f)
                     leader->chunk = c;
                 } else if (leader->external) {
                     /* (a COMDAT .drectve or debug section: no chunk) */
-                    leader->chunk = NULL;
+                    leader->chunk = nullptr;
                 }
                 if (!c && !leader->external) {
-                    f->syms[i] = NULL;
+                    f->syms[i] = nullptr;
                     i += naux;
                     continue;
                 }
             } else
-                f->sparse[secnum] = NULL;
+                f->sparse[secnum] = nullptr;
             f->syms[i] = leader;
             /* lld recordPrevailingSymbolForMingw */
             pe_chunk *pc = f->sparse[secnum];
@@ -943,7 +944,7 @@ static pe_symbol *pe_add_import_data(const char *name, pe_file *f)
         return s;
     }
     pe_report_duplicate(s, f);
-    return NULL;
+    return nullptr;
 }
 
 static bool pe_import_parse(pe_file *f)
@@ -969,7 +970,8 @@ static bool pe_import_parse(pe_file *f)
     }
     const char *dll = z1 + 1;
     const char *z2 =
-        (const char *)(dll < end ? memchr(dll, 0, (size_t)(end - dll)) : NULL);
+        (const char *)(dll < end ? memchr(dll, 0, (size_t)(end - dll))
+                                 : nullptr);
     if (!z2) {
         pe_error("%s: broken import library", pe_file_name(f));
         return false;
@@ -1002,7 +1004,7 @@ static bool pe_import_parse(pe_file *f)
     case IMPORT_NAME_EXPORTAS: {
         const char *x = z2 + 1;
         const char *z3 =
-            (const char *)(x < end ? memchr(x, 0, (size_t)(end - x)) : NULL);
+            (const char *)(x < end ? memchr(x, 0, (size_t)(end - x)) : nullptr);
         f->external_name = z3 ? pe_strndup(x, (size_t)(z3 - x)) : "";
         break;
     }
@@ -1080,7 +1082,7 @@ static bool pe_archive_member(pe_archive *a, uint32_t off, const uint8_t **body,
     if (name) {
         const char *nm = (const char *)h;
         if (nm[0] == '/' && nm[1] >= '0' && nm[1] <= '9') {
-            unsigned long lo = strtoul(nm + 1, NULL, 10);
+            unsigned long lo = strtoul(nm + 1, nullptr, 10);
             if (!a->longnames || lo >= a->longnames_size) {
                 pe_error("%s: invalid long member name", a->path);
                 return false;
@@ -1112,18 +1114,18 @@ static pe_archive *pe_archive_open(const char *path, const uint8_t *data,
     PE_PUSH(pe_archives, pe_archive_count, pe_archive_capacity, a);
     if (!memcmp(data, "!<thin>\n", 8)) {
         pe_error("%s: thin archives are not supported by vlink", path);
-        return NULL;
+        return nullptr;
     }
     uint32_t off = 8;
-    const uint8_t *first = NULL, *second = NULL;
+    const uint8_t *first = nullptr, *second = nullptr;
     size_t first_size = 0, second_size = 0;
     /* the special members: "/" (once or twice) and "//" */
     for (int k = 0; k < 3 && off + 60 <= size; k++) {
         const uint8_t *h = data + off;
         const uint8_t *body;
         size_t n;
-        if (!pe_archive_member(a, off, &body, &n, NULL))
-            return NULL;
+        if (!pe_archive_member(a, off, &body, &n, nullptr))
+            return nullptr;
         if (h[0] == '/' && h[1] == ' ') {
             if (!first) {
                 first = body;
@@ -1161,7 +1163,7 @@ static pe_archive *pe_archive_open(const char *path, const uint8_t *data,
             const char *z =
                 (const char *)(names < nend
                                    ? memchr(names, 0, (size_t)(nend - names))
-                                   : NULL);
+                                   : nullptr);
             uint16_t ix = pe_rd16(idx + (size_t)i * 2);
             if (!z || ix == 0 || ix > m)
                 goto bad;
@@ -1186,7 +1188,7 @@ static pe_archive *pe_archive_open(const char *path, const uint8_t *data,
             const char *z =
                 (const char *)(names < nend
                                    ? memchr(names, 0, (size_t)(nend - names))
-                                   : NULL);
+                                   : nullptr);
             if (!z)
                 goto bad;
             a->symbols[i].name = names;
@@ -1198,7 +1200,7 @@ static pe_archive *pe_archive_open(const char *path, const uint8_t *data,
     return a;
 bad:
     pe_error("%s: malformed archive symbol table", path);
-    return NULL;
+    return nullptr;
 }
 
 /* lld ArchiveFile::addMember's "seen" set: true the first time */

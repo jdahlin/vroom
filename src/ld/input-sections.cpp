@@ -57,7 +57,7 @@ VPRIV void ld_input_sections_fill(void *arg, size_t i)
             continue;
         is->kind = LD_SECTION_KIND_NORMAL;
         is->data =
-            h->sh_type == SHT_NOBITS ? NULL : o->file_bytes + h->sh_offset;
+            h->sh_type == SHT_NOBITS ? nullptr : o->file_bytes + h->sh_offset;
         is->size = h->sh_size;
         is->flags = h->sh_flags & ~(uint64_t)SHF_GROUP;
         is->type = h->sh_type;

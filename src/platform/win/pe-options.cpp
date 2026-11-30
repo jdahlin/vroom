@@ -34,15 +34,15 @@ static const char *pe_value(int argc, char **argv, int *i, const char *name)
 {
     const char *a = argv[*i];
     if (a[0] != '-')
-        return NULL;
+        return nullptr;
     a += a[1] == '-' ? 2 : 1;
     size_t n = strlen(name);
     if (strncmp(a, name, n))
-        return NULL;
+        return nullptr;
     if (a[n] == '=')
         return a + n + 1;
     if (a[n])
-        return NULL;
+        return nullptr;
     if (*i + 1 >= argc) {
         pe_error("-%s: missing argument", name);
         return "";
@@ -55,7 +55,7 @@ static const char *pe_short(int argc, char **argv, int *i, char c)
 {
     const char *a = argv[*i];
     if (a[0] != '-' || a[1] != c)
-        return NULL;
+        return nullptr;
     if (a[2])
         return a + 2;
     if (*i + 1 >= argc) {
@@ -134,7 +134,7 @@ static const char *pe_library_search(const char *name, bool bstatic)
                 return p;
         }
         pe_error("unable to find library -l%s", name);
-        return NULL;
+        return nullptr;
     }
     for (uint32_t d = 0; d < pe_search_dir_count; d++) {
         const char *dir = pe_search_dirs[d], *p;
@@ -164,7 +164,7 @@ static const char *pe_library_search(const char *name, bool bstatic)
         }
     }
     pe_error("unable to find library -l%s", name);
-    return NULL;
+    return nullptr;
 }
 
 static void pe_input_add(const char *path, bool whole)
@@ -181,7 +181,7 @@ static void pe_export_add(const pe_export *e)
 /* "NAME[,data]" or "NAME=OTHER[,data]" as in a .def file or -export: (lld parseExport) */
 static void pe_export_parse(const char *spec, bool from_directive)
 {
-    pe_export e = {0};
+    pe_export e = {nullptr};
     e.from_directive = from_directive;
     const char *comma = strchr(spec, ',');
     char *name =
@@ -271,7 +271,7 @@ static void pe_def_file_read(const char *path)
             if (c == '"')
                 p++;
         }
-        line = nl ? nl + 1 : NULL;
+        line = nl ? nl + 1 : nullptr;
         if (!nt)
             continue;
         if (!strcasecmp(tok[0], "EXPORTS")) {
@@ -290,7 +290,7 @@ static void pe_def_file_read(const char *path)
             pe_error("%s: unknown directive: %s", path, tok[0]);
             continue;
         }
-        pe_export e = {0};
+        pe_export e = {nullptr};
         e.name = e.symbol_name = tok[0];
         int k = 1;
         if (k + 1 < nt && !strcmp(tok[k], "=")) {
@@ -357,7 +357,7 @@ static const char *const pe_ignored_flags[] = {
     "full-shutdown",
     "no-allow-shlib-undefined",
     "pic-executable",
-    NULL,
+    nullptr,
 };
 static const char *const pe_ignored_values[] = {
     "plugin",
@@ -373,7 +373,7 @@ static const char *const pe_ignored_values[] = {
     "sort-section",
     "hash-style",
     "dependent-load-flag",
-    NULL,
+    nullptr,
 };
 
 static bool pe_subsystem_parse(const char *s)
@@ -473,7 +473,7 @@ static bool pe_bool_option(const char *a)
 /* false: stop without linking (--version) */
 static bool pe_options_parse(int argc, char **argv)
 {
-    cfg.output = NULL;
+    cfg.output = nullptr;
     cfg.subsystem = IMAGE_SUBSYSTEM_UNKNOWN;
     cfg.major_subsystem = 6;
     cfg.major_os = 6;
@@ -493,7 +493,7 @@ static bool pe_options_parse(int argc, char **argv)
     cfg.demangle = true;
     cfg.allow_duplicate_weak = true;
     bool bstatic = false, whole = false, have_m = false;
-    const char *m = NULL;
+    const char *m = nullptr;
 
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i], *v;
@@ -604,7 +604,7 @@ static bool pe_options_parse(int argc, char **argv)
                 cfg.section_align = (uint32_t)x;
             continue;
         }
-        uint16_t *vmaj = NULL, *vmin = NULL;
+        uint16_t *vmaj = nullptr, *vmin = nullptr;
         bool is_major = false;
         if ((v = pe_value(argc, argv, &i, "major-os-version"))) {
             vmaj = &cfg.major_os;
@@ -723,7 +723,7 @@ static bool pe_options_parse(int argc, char **argv)
                 "dependency-file",
                 "lto-emit-asm",
                 "use-temp-file",
-                NULL,
+                nullptr,
             };
             bool done = false;
             for (const char *const *u = unsupported_values; *u && !done; u++)
@@ -746,7 +746,7 @@ static bool pe_options_parse(int argc, char **argv)
         for (const char *const *f = pe_ignored_flags; *f && !ignored; f++)
             ignored = pe_flag(a, *f);
         for (const char *const *f = pe_ignored_values; *f && !ignored; f++)
-            ignored = pe_value(argc, argv, &i, *f) != NULL;
+            ignored = pe_value(argc, argv, &i, *f) != nullptr;
         if (ignored)
             continue;
         if (a[1] == '-') {

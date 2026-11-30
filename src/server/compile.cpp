@@ -81,7 +81,7 @@ VPRIV int vccd_compile_delegate(const struct vccd_request *r, const char *prog,
 {
     if (vccd_request_is_delegated_compile(
             r, vccd_request_environment_get(r, "VCC_DELEGATE_SKIP"))) {
-        if (vccd_compile_in_process(r, NULL, 0, false) == 0) {
+        if (vccd_compile_in_process(r, nullptr, 0, false) == 0) {
             *kind = "cc-own";
             atomic_fetch_add(&vccd_compile_count, 1);
             return 0;

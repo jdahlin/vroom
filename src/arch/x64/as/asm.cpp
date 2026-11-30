@@ -176,7 +176,7 @@ static const char *x64_reg(as_context *a, const char *p, const char *e, XOp *o)
         q++;
     if (q == p || x64_regname(p, (size_t)(q - p), o)) {
         as_error_report(a, "invalid register name");
-        return NULL;
+        return nullptr;
     }
     if (o->cls == XR_ST) {
         const char *r = as_whitespace_skip(q, e);
@@ -185,13 +185,13 @@ static const char *x64_reg(as_context *a, const char *p, const char *e, XOp *o)
             r = as_whitespace_skip(r + 1, e);
             if (r >= e || !as_char_is_digit((unsigned char)*r)) {
                 as_error_report(a, "invalid st register");
-                return NULL;
+                return nullptr;
             }
             o->reg = (uint8_t)(*r++ - '0');
             r = as_whitespace_skip(r, e);
             if (r >= e || *r != ')') {
                 as_error_report(a, "invalid st register");
-                return NULL;
+                return nullptr;
             }
             q = r + 1;
         }
@@ -203,7 +203,7 @@ static const char *x64_reg(as_context *a, const char *p, const char *e, XOp *o)
 static int x64_expr(as_context *a, const char **pp, const char *e, as_value *v,
                     uint8_t *mod)
 {
-    const char *p = *pp, *q = p, *at = NULL;
+    const char *p = *pp, *q = p, *at = nullptr;
     int depth = 0;
 
     *mod = XM_NONE;

@@ -77,9 +77,10 @@ static void *vccd_diagnostics_realloc(void *p, size_t n)
 
 static char *vccd_diagnostics_strdup(const char *s)
 {
-    return s ? strcpy((char *)(vccd_diagnostics_realloc(NULL, strlen(s) + 1)),
-                      s)
-             : NULL;
+    return s ? strcpy(
+                   (char *)(vccd_diagnostics_realloc(nullptr, strlen(s) + 1)),
+                   s)
+             : nullptr;
 }
 
 static uint32_t vccd_diagnostics_string_hash(const char *s)
@@ -99,7 +100,7 @@ static const char *vccd_diagnostics_string_intern(const char *s, bool path)
     vccd_diagnostics_interned_string *e;
 
     if (!s)
-        return NULL;
+        return nullptr;
     if (path && strstr(s, "/./") && strlen(s) < sizeof tmp) {
         char *w = tmp;
 
@@ -116,7 +117,7 @@ static const char *vccd_diagnostics_string_intern(const char *s, bool path)
         if (!strcmp(vccd_diagnostics_string_text(e), s))
             return vccd_diagnostics_string_text(e);
     e = (vccd_diagnostics_interned_string *)(vccd_diagnostics_realloc(
-        NULL, sizeof(*e) + strlen(s) + 1));
+        nullptr, sizeof(*e) + strlen(s) + 1));
     strcpy(vccd_diagnostics_string_text(e), s);
     e->next = vccd_diagnostics_string_buckets[h],
     vccd_diagnostics_string_buckets[h] = e;
@@ -200,7 +201,8 @@ static void vccd_diagnostics_json_string_append(vccd_diagnostics_job *j,
 static void vccd_diagnostics_record_add(diag_sink *s, const diag_sink_record *r)
 {
     vccd_diagnostics_job *j = (vccd_diagnostics_job *)s;
-    struct vccd_diagnostics_record d = {(unsigned char)r->level, NULL, NULL};
+    struct vccd_diagnostics_record d = {(unsigned char)r->level, nullptr,
+                                        nullptr};
 
     {
         VLOCK(vccd_diagnostics_lock);
@@ -240,7 +242,7 @@ void vccd_diagnostics_job_begin(vccd_diagnostics_job *j, const char *cwd,
     j->sink.seen = vccd_diagnostics_key_is_seen;
     j->sink.record = vccd_diagnostics_record_add;
     n = (src[0] == '/' || !cwd ? 0 : strlen(cwd) + 1) + strlen(src) + 1;
-    j->unit_path = (char *)vccd_diagnostics_realloc(NULL, n);
+    j->unit_path = (char *)vccd_diagnostics_realloc(nullptr, n);
     if (src[0] == '/' || !cwd)
         strcpy(j->unit_path, src);
     else
@@ -259,7 +261,7 @@ void vccd_diagnostics_job_end(vccd_diagnostics_job *j, int ok)
 {
     uint32_t b = vccd_diagnostics_string_hash(j->unit_path) &
                  (VCCD_DIAGNOSTICS_BUCKETS - 1);
-    vccd_diagnostics_unit *old = NULL, *nt = NULL;
+    vccd_diagnostics_unit *old = nullptr, *nt = nullptr;
 
     if (ok && j->record_count && j->omitted) {
         char n[32];
@@ -271,11 +273,11 @@ void vccd_diagnostics_job_end(vccd_diagnostics_job *j, int ok)
             (size_t)snprintf(n, sizeof n, ",\"omitted\":%u}\n", j->omitted));
     }
     if (ok && j->record_count) {
-        nt = (vccd_diagnostics_unit *)(vccd_diagnostics_realloc(NULL,
+        nt = (vccd_diagnostics_unit *)(vccd_diagnostics_realloc(nullptr,
                                                                 sizeof(*nt)));
         *nt = VCC_LITERAL(vccd_diagnostics_unit, NULL, j->unit_path, j->json,
                           j->json_length, j->records, j->record_count);
-        j->unit_path = NULL, j->json = NULL, j->records = NULL,
+        j->unit_path = nullptr, j->json = nullptr, j->records = nullptr,
         j->record_count = 0;
     }
     {
@@ -389,7 +391,7 @@ static void vccd_diagnostics_table_print(int fd, const char *title,
 
 int vccd_diagnostics_query(const char *what, int fd, int errfd)
 {
-    vccd_diagnostics_unit **all = NULL;
+    vccd_diagnostics_unit **all = nullptr;
     size_t n = 0, c = 0;
     int json = what && !strcmp(what, "json");
 
@@ -412,7 +414,7 @@ int vccd_diagnostics_query(const char *what, int fd, int errfd)
         for (auto entry : vspan(all, n))
             vccd_diagnostics_write(fd, entry->json, entry->json_length);
     } else {
-        vccd_diagnostics_key_count *fl = NULL, *fi = NULL;
+        vccd_diagnostics_key_count *fl = nullptr, *fi = nullptr;
         unsigned nfl = 0, cfl = 0, nfi = 0, cfi = 0, w = 0, e = 0;
 
         for (auto entry : vspan(all, n))
@@ -437,7 +439,7 @@ int vccd_diagnostics_query(const char *what, int fd, int errfd)
         for (auto &count : vspan(fl, nfl))
             if (strcmp(count.key, "(no flag)")) {
                 char *f = (char *)(vccd_diagnostics_realloc(
-                    NULL, strlen(count.key) + 3));
+                    nullptr, strlen(count.key) + 3));
 
                 strcpy(f, "-W"), strcat(f, count.key);
                 count.key = f;

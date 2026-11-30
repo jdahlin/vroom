@@ -11,7 +11,8 @@ static inline void cc_pointer_void_arithmetic_check(cc *c,
                                                     ast_qualified_type pt,
                                                     uint32_t loc, bool two)
 {
-    static const char *const g[] = {"pointer-arith", "gnu", "pedantic", NULL};
+    static const char *const g[] = {"pointer-arith", "gnu", "pedantic",
+                                    nullptr};
 
     if (unlikely(AST_TYPE_KIND(c, AST_TYPE(c, pt)->base) ==
                  AST_TYPE_SVE_BUILTIN)) {
@@ -107,7 +108,7 @@ static void cc_swizzle_range_error(cc *c, uint32_t loc, ast_qualified_type vt)
         pp_token_end_find(
             c->p, c->prevloc)}; /* (loc: the '.', the name just consumed) */
 
-    report(c, "error", loc, &r, 1, NULL, 0,
+    report(c, "error", loc, &r, 1, nullptr, 0,
            "vector component access exceeds type '%s'", tyname(c, vt));
 }
 
@@ -497,8 +498,8 @@ CC_PRIVATE uint32_t cc_conditional_build(cc *c, uint32_t cond, uint32_t a,
             char an[256];
 
             snprintf(an, sizeof an, "%s", tyname(c, at));
-            cc_report_warning(c, "conditional-type-mismatch", true, NULL, loc,
-                              r, 2, NULL, 0,
+            cc_report_warning(c, "conditional-type-mismatch", true, nullptr,
+                              loc, r, 2, nullptr, 0,
                               "pointer/integer type mismatch in conditional "
                               "expression ('%s' and '%s')",
                               an, tyname(c, bt));
@@ -569,7 +570,7 @@ static __attribute__((noinline)) uint32_t cc_member_build_slow(cc *c,
         diag_span r[2] = {cc_node_range(c, base),
                           {loc, pp_token_end_find(c->p, c->prevloc)}};
 
-        report(c, "error", loc, r, 2, NULL, 0,
+        report(c, "error", loc, r, 2, nullptr, 0,
                "member reference base type '%s' is not a structure or union",
                tyname(c, bt));
         return cc_node_error_new(c, loc);
@@ -582,7 +583,7 @@ static __attribute__((noinline)) uint32_t cc_member_build_slow(cc *c,
         {
             diag_span r = cc_node_range(c, base);
 
-            report(c, "error", loc, &r, 1, NULL, 0,
+            report(c, "error", loc, &r, 1, nullptr, 0,
                    "incomplete definition of type '%s'", tyname(c, bt));
         }
         cc_report_forward_note(c, bt);
@@ -592,7 +593,7 @@ static __attribute__((noinline)) uint32_t cc_member_build_slow(cc *c,
     if (d < 0) {
         diag_span r = cc_node_range(c, base);
 
-        report(c, "error", c->prevloc, &r, 1, NULL, 0,
+        report(c, "error", c->prevloc, &r, 1, nullptr, 0,
                "no member named '%.*s' in '%s'", CC_IDENTIFIER(name),
                tyname(c, bt));
         return cc_node_error_new(c, loc);
@@ -674,7 +675,7 @@ CC_PRIVATE uint32_t cc_dereference_build(cc *c, uint32_t p, uint32_t loc)
     if (!cc_type_is_pointer(c, AST_NODE(p)->ty)) {
         diag_span r = cc_node_range(c, p);
 
-        report(c, "error", loc, &r, 1, NULL, 0,
+        report(c, "error", loc, &r, 1, nullptr, 0,
                "indirection requires pointer operand ('%s' invalid)",
                tyname(c, AST_NODE(p)->ty));
         return cc_node_error_new(c, loc);
@@ -710,7 +711,7 @@ CC_PRIVATE uint32_t cc_address_of_build(cc *c, uint32_t n, uint32_t loc)
         AST_NODE(n)->op != AST_NODE_COMPOUND_LITERAL) {
         diag_span sp = cc_node_range(c, n);
 
-        report(c, "error", loc, &sp, 1, NULL, 0,
+        report(c, "error", loc, &sp, 1, nullptr, 0,
                "cannot take the address of an rvalue of type '%s'",
                tyname(c, t));
     }
@@ -724,7 +725,7 @@ CC_PRIVATE uint32_t cc_address_of_build(cc *c, uint32_t n, uint32_t loc)
             c->syms[AST_NODE(b)->a].kind == AST_SYMBOL_VARIABLE) {
             diag_span sp = cc_node_range(c, n);
 
-            report(c, "error", loc, &sp, 1, NULL, 0,
+            report(c, "error", loc, &sp, 1, nullptr, 0,
                    "address of register variable requested");
         }
     }
@@ -775,7 +776,7 @@ static uint32_t cc_generic_selection_parse(cc *c, uint32_t loc)
 
         if (!AST_NODE_IS_ERROR(
                 ctl)) /* (clang: nothing more for an invalid operand; the result is invalid) */
-            report(c, "error", AST_NODE(ctl)->loc, &r, 1, NULL, 0,
+            report(c, "error", AST_NODE(ctl)->loc, &r, 1, nullptr, 0,
                    "controlling expression type '%s' not compatible with any "
                    "generic association type",
                    tyname(c, ct));
@@ -786,7 +787,7 @@ static uint32_t cc_generic_selection_parse(cc *c, uint32_t loc)
 
 static uint32_t cc_function_name_build(cc *c, uint32_t loc)
 {
-    const sym *f = c->fn ? &c->syms[c->fn] : NULL;
+    const sym *f = c->fn ? &c->syms[c->fn] : nullptr;
     int len = 0;
     const char *s = f ? cc_identifier_name(f->name, &len) : "";
     char *buf = (char *)(cc_heap_allocate(c, (size_t)len + 1));
@@ -1031,7 +1032,7 @@ static __attribute__((noinline)) uint32_t cc_primary_unbound_parse(cc *c,
             /* clang: an implicitly declared library builtin is the builtin */
             uint32_t bid = vintern_find("__builtin_alloca", 16,
                                         vintern_hash("__builtin_alloca", 16));
-            const cc_builtin *b = bid ? cc_builtin_lookup(bid) : NULL;
+            const cc_builtin *b = bid ? cc_builtin_lookup(bid) : nullptr;
 
             if (b)
                 return cc_builtin_call_build(c, b, loc);
@@ -1049,7 +1050,7 @@ static __attribute__((noinline)) uint32_t cc_primary_unbound_parse(cc *c,
     }
     {
         uint32_t s = cc_undeclared_report(c, "use of undeclared identifier", id,
-                                          loc, false, 0, NULL);
+                                          loc, false, 0, nullptr);
 
         if (s)
             return cc_primary_symbol_build(
@@ -1096,7 +1097,7 @@ CC_PRIVATE uint32_t cc_parenthesized_parse(cc *c, uint32_t loc)
 
     if (cc_token_is(c, LEX_TOKEN_LEFT_BRACE)) {
         static const char *const g[] = {"gnu-statement-expression", "gnu",
-                                        "pedantic", NULL};
+                                        "pedantic", nullptr};
         bool mac = tok(c)->flags & PP_TOKEN_FLAG_FROM_MACRO;
 
         if (unlikely(c->in_body)) {
@@ -1391,11 +1392,11 @@ cc_postfix_operators_parse(cc *c, uint32_t n)
                 diag_span r4[2] = {cc_node_range(c, n), cc_node_range(c, ix)};
 
                 if (!cc_type_is_pointer(c, at))
-                    report(c, "error", loc, r4, 2, NULL, 0,
+                    report(c, "error", loc, r4, 2, nullptr, 0,
                            "subscripted value is not an array, pointer, or "
                            "vector");
                 else
-                    report(c, "error", loc, r4, 2, NULL, 0,
+                    report(c, "error", loc, r4, 2, nullptr, 0,
                            "array subscript is not an integer");
                 n = cc_node_error_new(c, loc);
                 continue;
@@ -1403,7 +1404,7 @@ cc_postfix_operators_parse(cc *c, uint32_t n)
             if (cc_type_is_function(c, AST_TYPE(c, at)->base)) {
                 diag_span r3 = cc_node_range(c, n);
 
-                report(c, "error", r3.b, &r3, 1, NULL, 0,
+                report(c, "error", r3.b, &r3, 1, nullptr, 0,
                        "subscript of pointer to function type '%s'",
                        tyname(c, AST_TYPE(c, at)->base));
                 n = cc_node_error_new(c, loc);
@@ -1413,7 +1414,7 @@ cc_postfix_operators_parse(cc *c, uint32_t n)
                 !cc_type_complete(c, AST_TYPE(c, at)->base)) {
                 diag_span r2 = cc_node_range(c, n);
 
-                report(c, "error", loc, &r2, 1, NULL, 0,
+                report(c, "error", loc, &r2, 1, nullptr, 0,
                        "subscript of pointer to incomplete type '%s'",
                        tyname(c, AST_TYPE(c, at)->base));
                 cc_report_forward_note(c, AST_TYPE(c, at)->base);

@@ -6,7 +6,7 @@
  */
 static const char *x86_native_intel(unsigned Family, unsigned Model, x86_features features) {
   (void)features;
-  const char *CPU = NULL;
+  const char *CPU = nullptr;
 
   switch (Family) {
   case 0x3:
@@ -354,7 +354,7 @@ static const char *x86_native_intel(unsigned Family, unsigned Model, x86_feature
 }
 static const char *x86_native_amd(unsigned Family, unsigned Model, x86_features features) {
   (void)features;
-  const char *CPU = NULL;
+  const char *CPU = nullptr;
 
   switch (Family) {
   case 4:
@@ -510,7 +510,7 @@ static const char *x86_native_amd(unsigned Family, unsigned Model, x86_features 
 }
 static const char *x86_native_hygon(unsigned Family, unsigned Model, x86_features features) {
   (void)features;
-  const char *CPU = NULL;
+  const char *CPU = nullptr;
 
   switch (Family) {
   case 24:

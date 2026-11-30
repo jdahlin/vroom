@@ -14,7 +14,7 @@ static void ld_stub_target_mark(struct ld_context *ctx, ld_assignment *a)
 VPRIV void ld_stubs_collect(struct ld_context *ctx)
 {
     ld_script_assignments_for_each(ctx, ld_stub_target_mark);
-    VVEC(const char *) names = {0};
+    VVEC(const char *) names = {nullptr};
     for (uint32_t i = 0; i < ctx->inputs.objects.n; i++) {
         ld_object *o = ctx->inputs.objects.v[i];
         if (!o->file_bytes)
@@ -47,7 +47,7 @@ VPRIV void ld_stub_list_write(struct ld_context *ctx)
 {
     char *p = (char *)(ld_region_alloc(strlen(ctx->options.output_path) + 16));
     sprintf(p, "%s.vroom-stubs", ctx->options.output_path);
-    FILE *f = NULL;
+    FILE *f = nullptr;
     int fd = openat(ctx->options.directory_fd, p, O_WRONLY | O_CREAT | O_TRUNC,
                     0666);
     if (fd >= 0)

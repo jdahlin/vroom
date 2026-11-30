@@ -159,7 +159,7 @@ VPRIV void x64_eh_pads(codegen_context *e)
             r = x64_call(e,
                          CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL,
                                                 c->eh_terminate_sym),
-                         NULL, NULL, 0, false, NULL,
+                         nullptr, nullptr, 0, false, nullptr,
                          codegen_type_primitive(AST_TYPE_VOID));
             walk_value_free(e, &r);
         }
@@ -216,7 +216,7 @@ VPRIV void x64_eh_table(codegen_context *e, tbuf *b, uint32_t s)
     uint32_t f = W->function_symbol;
     uint32_t *action =
         (uint32_t *)calloc(2 * (size_t)W->eh_nsites + 1, sizeof *action);
-    uint32_t *pads = action ? action + W->eh_nsites : NULL;
+    uint32_t *pads = action ? action + W->eh_nsites : nullptr;
     bool term = W->eh_term && W->eh_seen && W->eh_seen[W->eh_term];
 
     if (!action)

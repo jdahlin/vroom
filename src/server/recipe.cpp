@@ -56,15 +56,15 @@ static int vccd_recipe_tool_run(void *ctx, char **argv, char **assign,
 
     if (!vccd_recipe_request_buffer) {
         vccd_recipe_request_buffer = (char *)(mmap(
-            NULL,
+            nullptr,
             sizeof(struct vccd_request_header) + VCCD_PROTOCOL_PAYLOAD_MAX,
             PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
         vccd_recipe_request_strings = (char **)(mmap(
-            NULL, VCCD_STRINGS_MAX * sizeof(char *), PROT_READ | PROT_WRITE,
+            nullptr, VCCD_STRINGS_MAX * sizeof(char *), PROT_READ | PROT_WRITE,
             MAP_PRIVATE | MAP_ANON, -1, 0));
         if (vccd_recipe_request_buffer == MAP_FAILED ||
             vccd_recipe_request_strings == MAP_FAILED) {
-            vccd_recipe_request_buffer = NULL;
+            vccd_recipe_request_buffer = nullptr;
             vccd_request_message_write(r, "%s: error: %s\n", "out of memory");
             return 127;
         }

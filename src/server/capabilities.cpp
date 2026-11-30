@@ -33,7 +33,7 @@ static bool vccd_capabilities_has_prefix(const char *s, const char *p)
 
 /* options taking the next argument */
 static const char *const vccd_capabilities_cc_with_argument[] = {
-	"-o", "-include", "-isystem", "-iquote", "-x", "-MF", "-MT", "-MQ", "--explain", NULL
+	"-o", "-include", "-isystem", "-iquote", "-x", "-MF", "-MT", "-MQ", "--explain", nullptr
 };
 
 static const char *const vccd_capabilities_cc_exact[] = {
@@ -65,20 +65,20 @@ static const char *const vccd_capabilities_cc_exact[] = {
 	"-fdiagnostics-style=vcc", "-fdiagnostics-style=clang", "-fdiagnostics-style=narrated",
 	"-fdiagnostics-text-art-charset=ascii", "-fdiagnostics-text-art-charset=unicode",
 	"-fdiagnostics-text-art-charset=emoji", "-fdiagnostics-text-art-charset=none",
-	NULL
+	nullptr
 };
 
 static const char *const vccd_capabilities_cc_prefix[] = {
 	"-D", "-U", "-I", "-fmacro-prefix-map=", "-ffile-prefix-map=",
 	"-falign-functions=", "-fno-builtin-", "-Wp,-MMD,", "-Wp,-MD,",
 	"-ferror-limit=", "-fmacro-backtrace-limit=", "-fspell-checking-limit=", "-fdiagnostics-add-output=sarif:file=",
-	NULL
+	nullptr
 };
 
 /* assembler options accepted through -Wa, */
 static bool vccd_capabilities_as_option_is_ok(const char *o, size_t n)
 {
-	static const char *const ok[] = { "--fatal-warnings", NULL };
+	static const char *const ok[] = { "--fatal-warnings", nullptr };
 	char tmp[256];
 
 	if (n >= sizeof(tmp))
@@ -119,7 +119,7 @@ static bool vccd_capabilities_warning_is_ok(const char *a)
 	memcpy(name, s, n);
 	name[n] = 0;
 	return bsearch(name, vccd_capabilities_warning_groups, sizeof(vccd_capabilities_warning_groups) / sizeof(vccd_capabilities_warning_groups[0]),
-		       sizeof(vccd_capabilities_warning_groups[0]), vccd_capabilities_string_compare) != NULL;
+		       sizeof(vccd_capabilities_warning_groups[0]), vccd_capabilities_string_compare) != nullptr;
 }
 
 int vccd_capabilities_cc_option_arity(const char *a, const char *next, const char **why)
@@ -141,7 +141,7 @@ int vccd_capabilities_cc_option_arity(const char *a, const char *next, const cha
 
 			if (!vccd_capabilities_as_option_is_ok(s, n))
 				return 0;
-			s += n + (e != NULL);
+			s += n + (e != nullptr);
 		}
 		return 1;
 	}
@@ -156,7 +156,7 @@ static const char *const vccd_capabilities_ld_exact[] = {
 	"--orphan-handling=error", "--build-id=sha1", "--no-undefined",
 	"-z", "norelro", "noexecstack", "max-page-size=4096", "separate-code",
 	"-shared", "-Bsymbolic", "-n", "-r", "--emit-relocs", "--pie", "-pie",
-	"--no-dynamic-linker", "--fix-cortex-a53-843419", NULL
+	"--no-dynamic-linker", "--fix-cortex-a53-843419", nullptr
 };
 
 int vccd_capabilities_ld_option_is_accepted(const char *a, const char **why)
@@ -214,7 +214,7 @@ static const struct vccd_capabilities_probe_source vccd_capabilities_as_sources[
 	{ ".arch_extension lsui", true },					/* AS_HAS_LSUI */
 	{ ".arch_extension sme", true },					/* AS_HAS_SME */
 	{ ".uleb128 .Lexpr_end4 - .Lexpr_start3\n.Lexpr_start3:\n.Lexpr_end4:", true }, /* AS_HAS_NON_CONST_ULEB128 */
-	{ NULL, false }
+	{ nullptr, false }
 };
 
 static const struct vccd_capabilities_probe_source vccd_capabilities_c_sources[] = {
@@ -225,7 +225,7 @@ static const struct vccd_capabilities_probe_source vccd_capabilities_c_sources[]
 	{ "int foo(int *x) { asm goto (\".long (%l[bar]) - .\": \"+m\"(*x) ::: bar); return *x; bar: return 0; }", true },
 	{ "int foo(int x) { asm goto (\"\": \"=r\"(x) ::: bar); return x; bar: return 0; }", true },
 	{ "void foo(void) { asm inline (\"\"); }", true },
-	{ NULL, false }
+	{ nullptr, false }
 };
 
 static int vccd_capabilities_probe_lookup(const struct vccd_capabilities_probe_source *t, const char *src, size_t n)
@@ -253,7 +253,7 @@ bool vccd_capabilities_macro_is_predefined(const char *def)
 {
 	static const char *const predef[] = {
 		"__SIZEOF_INT128__", "__aarch64__", "__AARCH64EL__", "__LP64__",
-		"__CHAR_UNSIGNED__", "__clang__", "__GNUC__", NULL
+		"__CHAR_UNSIGNED__", "__clang__", "__GNUC__", nullptr
 	};
 	size_t n = strcspn(def, "=");
 

@@ -144,12 +144,12 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
         const ast_asm_operand *ao = &a->ops[i];
         const char *cs = c->strs[ao->constraint - 1].s;
         a64_asm_operand *o = &op[i];
-        bool mem_ok = strpbrk(cs, "mQog") != NULL,
-             reg_ok = strpbrk(cs, "rg") != NULL;
+        bool mem_ok = strpbrk(cs, "mQog") != nullptr,
+             reg_ok = strpbrk(cs, "rg") != nullptr;
         uint32_t en = ao->expr;
 
         o->is_output = 1;
-        o->is_input_output = strchr(cs, '+') != NULL;
+        o->is_input_output = strchr(cs, '+') != nullptr;
         o->type = N(en)->ty;
         o->name = ao->name;
         if ((codegen_type_is_vector(c, o->type) ||
@@ -198,9 +198,9 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
         const char *cs = c->strs[ao->constraint - 1].s;
         a64_asm_operand *o = &op[i];
         uint32_t en = ao->expr;
-        bool reg_ok = strpbrk(cs, "rpg") != NULL,
+        bool reg_ok = strpbrk(cs, "rpg") != nullptr,
              mem_ok =
-                 strpbrk(cs, "mQog") != NULL; /* p: address in a register */
+                 strpbrk(cs, "mQog") != nullptr; /* p: address in a register */
         int tied = -1;
 
         o->type = N(en)->ty;

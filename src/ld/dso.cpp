@@ -59,7 +59,7 @@ static void ld_dso_tab_put(struct ld_context *ctx, const char *name, uint32_t d,
 VPRIV const DsoSym *ld_dso_lookup(struct ld_context *ctx, const char *name)
 {
     if (!ctx->dso.symbols.v)
-        return NULL;
+        return nullptr;
     uint32_t len = (uint32_t)strlen(name), h = ld_name_hash(name, len),
              j = h & ctx->dso.symbols.mask;
 
@@ -67,7 +67,7 @@ VPRIV const DsoSym *ld_dso_lookup(struct ld_context *ctx, const char *name)
         if (ctx->dso.symbols.v[j].h == h && ctx->dso.symbols.v[j].len == len &&
             !memcmp(ctx->dso.symbols.v[j].name, name, len))
             return &ctx->dso.symbols.v[j];
-    return NULL;
+    return nullptr;
 }
 
 /* a defined, exported .dynsym entry of its default version */
@@ -89,10 +89,10 @@ VPRIV bool ld_dso_sym_def(const Dso *d, uint32_t k)
 VPRIV const char *ld_dso_vername(const Dso *d, uint32_t k)
 {
     if (!d->versym)
-        return NULL;
+        return nullptr;
     uint16_t v = d->versym[k] & 0x7fff;
 
-    return v >= 2 && v < d->nver ? d->vername[v] : NULL;
+    return v >= 2 && v < d->nver ? d->vername[v] : nullptr;
 }
 
 /* read an ET_DYN input; false (with an error) when it is not a usable one */
@@ -117,7 +117,8 @@ static bool ld_dso_read(struct ld_context *ctx, Dso *d)
     const elf_section_header *sh =
         (const elf_section_header *)(b + eh->e_shoff);
     uint32_t nsh = eh->e_shnum;
-    const elf_section_header *ds = NULL, *vs = NULL, *vd = NULL, *dy = NULL;
+    const elf_section_header *ds = nullptr, *vs = nullptr, *vd = nullptr,
+                             *dy = nullptr;
 
     for (uint32_t s = 0; s < nsh; s++) {
         if (sh[s].sh_type != SHT_NOBITS && sh[s].sh_type != SHT_NULL &&

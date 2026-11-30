@@ -116,7 +116,7 @@ static void vir_parse_names_free(vir_parse_names *m)
 {
     free(m->table);
     VIR_PARSE_VECTOR_FREE(m->entries);
-    m->table = NULL;
+    m->table = nullptr;
     m->capacity = 0;
 }
 
@@ -628,7 +628,7 @@ static uint32_t vir_parse_unsigned_expect(vir_parse_state *p, const char *what,
                                           uint32_t max)
 {
     vir_parse_token *t = vir_parse_token_current(p);
-    uint64_t v = vir_parse_integer_expect(p, false, NULL);
+    uint64_t v = vir_parse_integer_expect(p, false, nullptr);
 
     if (v > max)
         VIR_PARSE_ERROR(p, t, "%s out of range", what);
@@ -701,12 +701,12 @@ static uint32_t vir_parse_group(vir_parse_state *p, uint32_t *w1)
 
         p->position++;
         at = vir_parse_token_current(p);
-        sz = vir_parse_integer_expect(p, false, NULL);
+        sz = vir_parse_integer_expect(p, false, nullptr);
         if (sz >= ((uint64_t)1 << 28))
             VIR_PARSE_ERROR(p, at, "a memory group's size must be below 2^28");
         vir_parse_keyword_expect(p, "align");
         at = vir_parse_token_current(p);
-        al = vir_parse_integer_expect(p, false, NULL);
+        al = vir_parse_integer_expect(p, false, nullptr);
         *w1 = VIR_GROUP_WORD1(sz, vir_parse_alignment_log2(p, at, al, 15));
         return VIR_GROUP_WORD0(VIR_GROUP_MEM, 0, 0, 0, 0, 0, 0);
     }
@@ -740,7 +740,7 @@ static void vir_parse_signature_declaration(vir_parse_state *p)
     vir_parse_token *nt;
     bool isnew;
     uint32_t e, ng = 0, var = 0, w1, res0, res1;
-    PV(uint32_t) w = {0};
+    PV(uint32_t) w = {nullptr};
 
     vir_parse_token_next(p);
     nt = vir_parse_token_kind_expect(p, VIR_PARSE_TOKEN_SIG,
@@ -833,7 +833,7 @@ static void vir_parse_asm_declaration(vir_parse_state *p)
         a.asm_template = vir_parse_token_string(p, st, &n);
     }
     for (int k = 0; k < 3; k++) {
-        PV(const char *) l = {0};
+        PV(const char *) l = {nullptr};
 
         vir_parse_keyword_expect(p, kw[k]);
         vir_parse_punctuation_expect(p, '(');
@@ -919,7 +919,7 @@ static void vir_parse_data_declaration(vir_parse_state *p)
             if (vir_parse_token_is_identifier(t, "zero")) {
                 p->position++;
                 it.type = 0xff;
-                it.value = vir_parse_integer_expect(p, false, NULL);
+                it.value = vir_parse_integer_expect(p, false, nullptr);
             } else if (vir_parse_token_is_identifier(t, "bytes")) {
                 vir_parse_token *b;
                 size_t n;
@@ -953,7 +953,7 @@ static void vir_parse_data_declaration(vir_parse_state *p)
                             vir_parse_token_current(p), '-');
 
                         p->position++;
-                        it.value = vir_parse_integer_expect(p, false, NULL);
+                        it.value = vir_parse_integer_expect(p, false, nullptr);
                         if (ng)
                             it.value = -it.value;
                     }
@@ -967,7 +967,7 @@ static void vir_parse_data_declaration(vir_parse_state *p)
                         vir_parse_token_is_punctuation(
                             vir_parse_token_peek(p, 1), ':')) {
                         p->position += 2;
-                        it.value = vir_parse_integer_expect(p, false, NULL);
+                        it.value = vir_parse_integer_expect(p, false, nullptr);
                     } else {
                         double d;
 
@@ -980,7 +980,7 @@ static void vir_parse_data_declaration(vir_parse_state *p)
                                             "floating-point constant too long");
                         memcpy(tmp, f->string, f->len);
                         tmp[f->len] = 0;
-                        d = strtod(tmp, NULL);
+                        d = strtod(tmp, nullptr);
                         p->position++;
                         if (ng)
                             d = -d;
@@ -1084,7 +1084,7 @@ static uint32_t vir_parse_operand_read(vir_parse_state *p)
     if (t->kind == VIR_PARSE_TOKEN_ID) { /* bits:0x... */
         p->position += 2;
         o.kind = VIR_PARSE_OPERAND_KIND_BITS;
-        o.value = vir_parse_integer_expect(p, false, NULL);
+        o.value = vir_parse_integer_expect(p, false, nullptr);
     } else if (t->kind == VIR_PARSE_TOKEN_SYM ||
                t->kind == VIR_PARSE_TOKEN_SLOT) {
         bool ng = false;
@@ -1096,7 +1096,7 @@ static uint32_t vir_parse_operand_read(vir_parse_state *p)
             ng =
                 vir_parse_token_is_punctuation(vir_parse_token_current(p), '-');
             p->position++;
-            o.addend = (int64_t)vir_parse_integer_expect(p, false, NULL);
+            o.addend = (int64_t)vir_parse_integer_expect(p, false, nullptr);
             if (ng)
                 o.addend = -o.addend;
         }
@@ -1134,7 +1134,7 @@ static uint32_t vir_parse_operand_read(vir_parse_state *p)
         n = vir_parse_token_current(p);
         if (n->kind == VIR_PARSE_TOKEN_INT) {
             o.kind = VIR_PARSE_OPERAND_KIND_INT;
-            o.value = vir_parse_integer_expect(p, false, NULL);
+            o.value = vir_parse_integer_expect(p, false, nullptr);
             if (neg) {
                 if (o.value > (uint64_t)INT64_MAX + 1)
                     VIR_PARSE_ERROR(p, n, "integer constant too large");
@@ -1148,7 +1148,7 @@ static uint32_t vir_parse_operand_read(vir_parse_state *p)
                 VIR_PARSE_ERROR(p, n, "floating-point constant too long");
             memcpy(tmp, n->string, n->len);
             tmp[n->len] = 0;
-            d = strtod(tmp, NULL);
+            d = strtod(tmp, nullptr);
             if (neg)
                 d = -d;
             p->position++;
@@ -1293,7 +1293,7 @@ static void vir_parse_flags(vir_parse_state *p, vir_insn *in)
             p->position++;
             at = vir_parse_token_current(p);
             l = vir_parse_alignment_log2(
-                p, at, vir_parse_integer_expect(p, false, NULL), 15);
+                p, at, vir_parse_integer_expect(p, false, nullptr), 15);
             switch (oi->form) {
             case VIR_FORM_LOAD:
             case VIR_FORM_STORE:
@@ -1361,7 +1361,7 @@ static void vir_parse_opcode_split(const vir_parse_token *t, const char **nm_,
         *sl = t->len - *nl - 1;
     } else {
         *nl = t->len;
-        *sfx = NULL;
+        *sfx = nullptr;
         *sl = 0;
     }
 }
@@ -1621,7 +1621,7 @@ static void vir_parse_insn(vir_parse_state *p, uint32_t rty)
         break;
     }
     case VIR_FORM_LANDINGPAD: {
-        PV(uint32_t) w = {0};
+        PV(uint32_t) w = {nullptr};
         uint32_t flags = 0;
 
         if (vir_parse_token_is_identifier(vir_parse_token_current(p),
@@ -1666,8 +1666,8 @@ static void vir_parse_insn(vir_parse_state *p, uint32_t rty)
         uint32_t e = vir_parse_name_get(&p->asm_name, tt->string, tt->len,
                                         &isnew),
                  no, ni, off;
-        PV(uint32_t) w = {0};
-        PV(uint32_t) vs = {0};
+        PV(uint32_t) w = {nullptr};
+        PV(uint32_t) vs = {nullptr};
 
         if (isnew || !p->asm_name.entries.v[e].state)
             VIR_PARSE_ERROR(p, tt, "undeclared asm template !%.*s",
@@ -1720,14 +1720,14 @@ static void vir_parse_insn(vir_parse_state *p, uint32_t rty)
         VIR_PARSE_VECTOR_FREE(vs);
         if (oi->form == VIR_FORM_ASMGOTO) {
             uint32_t ft, nl2 = 0, loff;
-            PV(uint32_t) ls = {0};
+            PV(uint32_t) ls = {nullptr};
             vir_parse_token *ftt;
 
             vir_parse_token_kind_expect(p, VIR_PARSE_TOKEN_ARROW, "`->`");
             ftt = vir_parse_token_current(p);
             ft = vir_parse_block_reference(p);
             vir_parse_punctuation_expect(p, '[');
-            PV(vir_parse_token *) lts = {0};
+            PV(vir_parse_token *) lts = {nullptr};
 
             if (!vir_parse_token_is_punctuation(vir_parse_token_current(p),
                                                 ']'))
@@ -1831,8 +1831,8 @@ static void vir_parse_insn(vir_parse_state *p, uint32_t rty)
     }
     case VIR_FORM_IBR: {
         uint32_t n = 0, off;
-        PV(uint32_t) ls = {0};
-        PV(vir_parse_token *) lts = {0};
+        PV(uint32_t) ls = {nullptr};
+        PV(vir_parse_token *) lts = {nullptr};
 
         in.a = vir_parse_field_value(p, 0);
         vir_parse_punctuation_expect(p, '[');
@@ -2124,7 +2124,8 @@ static void vir_parse_function_finish(vir_parse_state *p,
 {
     vir_function *f = &p->function;
     uint32_t *cid, nconst, nb = p->parsed_block.n;
-    PV(uint32_t) pc = {0}; /* the constant made for each fixup's pop (or 0) */
+    PV(uint32_t)
+    pc = {nullptr}; /* the constant made for each fixup's pop (or 0) */
 
     if (!nb)
         vir_parse_error_at(p, close->line, close->column,
@@ -2409,10 +2410,10 @@ static void vir_parse_function(vir_parse_state *p)
                 VIR_PARSE_ERROR(p, nt, "slot $%.*s declared twice",
                                 (int)nt->len, nt->string);
             vir_parse_keyword_expect(p, "size");
-            size = vir_parse_integer_expect(p, false, NULL);
+            size = vir_parse_integer_expect(p, false, nullptr);
             vir_parse_keyword_expect(p, "align");
             at = vir_parse_token_current(p);
-            al = vir_parse_integer_expect(p, false, NULL);
+            al = vir_parse_integer_expect(p, false, nullptr);
             if (al > UINT32_MAX)
                 VIR_PARSE_ERROR(p, at, "alignment too large");
             for (;;) {
@@ -2564,7 +2565,7 @@ bool vir_parse(vir_unit *u, const char *src, size_t n, vir_parse_error *err)
     u->version = 0;
     {
         vir_parse_token *vt = vir_parse_token_current(&p);
-        uint64_t v = vir_parse_integer_expect(&p, false, NULL);
+        uint64_t v = vir_parse_integer_expect(&p, false, nullptr);
 
         if (v > 0xffff)
             VIR_PARSE_ERROR(&p, vt, "version out of range");

@@ -51,7 +51,7 @@ pp_header_cache_chunk_get(pp *p, const void *a, uint32_t n, uint32_t esz)
 {
     size_t bytes = (size_t)n * esz;
     uint64_t h = pp_header_cache_chunk_hash(a, bytes, esz);
-    pp_header_cache_chunk *mine = NULL;
+    pp_header_cache_chunk *mine = nullptr;
 
     if (unlikely(!atomic_load_explicit(&pp_header_cache_chunk_table,
                                        memory_order_acquire)))
@@ -130,7 +130,7 @@ VPRIV pp_header_cache_vector pp_header_cache_vector_store(pp *p, const void *a,
     const char *b = (const char *)a;
     const pp_header_cache_chunk **c, **tmp;
     uint32_t nc = 0, st = 0;
-    pp_header_cache_vector v = {NULL, 0, n};
+    pp_header_cache_vector v = {nullptr, 0, n};
 
     if (!n)
         return v;

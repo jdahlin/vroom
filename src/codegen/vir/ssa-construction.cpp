@@ -69,13 +69,13 @@ VPRIV uint32_t *virbuild_variable_slot(codegen_context *e, uint32_t b,
         free(live);
     }
     if (!V->variable_entry_capacity)
-        return NULL;
+        return nullptr;
     for (uint32_t j = (uint32_t)(key * 0x9e3779b97f4a7c15ull >> 40) &
                       (V->variable_entry_capacity - 1);
          ; j = (j + 1) & (V->variable_entry_capacity - 1)) {
         if (V->variable_entries[j].generation != V->variable_generation) {
             if (!add)
-                return NULL;
+                return nullptr;
             V->variable_entries[j].key = key;
             V->variable_entries[j].generation = V->variable_generation;
             V->variable_entry_count++;
@@ -128,7 +128,7 @@ VPRIV void virbuild_parameter_operands_fill(codegen_context *e, uint32_t p,
     virbuild_context *V = e->vir_builder;
     uint32_t var = V->insns[p].insn.a, ty = V->insns[p].insn.type,
              np = V->blocks[b].predecessor_count;
-    uint32_t o = virbuild_extra_append(e, NULL, 0);
+    uint32_t o = virbuild_extra_append(e, nullptr, 0);
 
     VIRBUILD_ARRAY_GROW(V->extra, V->extra_count, V->extra_capacity,
                         np ? np : 1);

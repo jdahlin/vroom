@@ -56,7 +56,7 @@ static bool pp_macro_is_same(const pp_macro *a, const pp_macro *b)
 static const pp_macro *pp_macro_canonical_get(const pp_macro *m)
 {
     uint32_t h = pp_macro_hash(m);
-    pp_macro *c = NULL;
+    pp_macro *c = nullptr;
 
     for (uint32_t i = h >> (32 - PP_MACRO_CANONICAL_TABLE_BITS), k = 0; k < 64;
          i = (i + 1) & ((1u << PP_MACRO_CANONICAL_TABLE_BITS) - 1), k++) {
@@ -105,7 +105,7 @@ static const pp_macro *pp_macro_canonical_get(const pp_macro *m)
         if (e->hash == h && pp_macro_is_same(e, m))
             return e;
     }
-    return NULL; /* table crowded here: keep the per-TU one */
+    return nullptr; /* table crowded here: keep the per-TU one */
 }
 
 /* -Wvariadic-macros (-pedantic): "#define M(args...)"; out of line, pp_macro_define() is hot */
@@ -117,10 +117,11 @@ pp_macro_named_variadic_warn(pp *p, pp_context *c, const lex_token *vt,
          i++)
         if (vt[i].kind == LEX_TOKEN_IDENTIFIER &&
             vt[i + 1].kind == LEX_TOKEN_ELLIPSIS) {
-            static const char *const g[] = {"pedantic", NULL};
-            diag_info d = {
-                "warning", c->location + vt[i + 1].off, NULL, 0, NULL, 0, NULL,
-                0};
+            static const char *const g[] = {"pedantic", nullptr};
+            diag_info d = {"warning", c->location + vt[i + 1].off,
+                           nullptr,   0,
+                           nullptr,   0,
+                           nullptr,   0};
 
             if (diag_warning_report(
                     p, "variadic-macros", false, g, &d,
@@ -142,7 +143,7 @@ VPRIV void pp_macro_define(pp *p, pp_context *c, uint32_t b, uint32_t e)
     _Atomic(const pp_macro *) *slot =
         site ? &VUNCONST(pp_skeleton *, c->skeleton)
                     ->macros[c->next_directive - 1]
-             : NULL;
+             : nullptr;
 
     if (b >= e || vt[b].kind != LEX_TOKEN_IDENTIFIER) {
         PP_ERROR(p, c->location + vt[b - 1].off,
@@ -154,7 +155,7 @@ VPRIV void pp_macro_define(pp *p, pp_context *c, uint32_t b, uint32_t e)
                  "'defined' cannot be used as a macro name");
         return;
     }
-    m = slot ? atomic_load_explicit(slot, memory_order_acquire) : NULL;
+    m = slot ? atomic_load_explicit(slot, memory_order_acquire) : nullptr;
     if (!m ||
         unlikely(
             m->flags &
@@ -192,7 +193,7 @@ VPRIV void pp_macro_define(pp *p, pp_context *c, uint32_t b, uint32_t e)
             return;
         }
         if (site) {
-            const pp_macro *z = NULL;
+            const pp_macro *z = nullptr;
 
             if (!atomic_compare_exchange_strong_explicit(
                     slot, &z, n, memory_order_acq_rel, memory_order_acquire))
@@ -200,7 +201,8 @@ VPRIV void pp_macro_define(pp *p, pp_context *c, uint32_t b, uint32_t e)
                              z); /* the same definition, built by another TU */
             m = n;
         } else {
-            m = unlikely(p->keep_macro_text) ? NULL : pp_macro_canonical_get(n);
+            m = unlikely(p->keep_macro_text) ? nullptr
+                                             : pp_macro_canonical_get(n);
             if (!m)
                 m = n;
         }
@@ -234,12 +236,12 @@ VPRIV void pp_macro_define(pp *p, pp_context *c, uint32_t b, uint32_t e)
                      !pp_macro_is_same(om, m))) {
             uint32_t nloc = c->location + vt[b].off;
             diag_span r = {nloc, nloc + vt[b].len};
-            diag_info d = {"warning", nloc, &r, 0, NULL, 0, NULL, 0};
+            diag_info d = {"warning", nloc, &r, 0, nullptr, 0, nullptr, 0};
 
             /* (in <built-in>: the predefines are exempt, -D on the command line is not, as clang) */
             if ((c->lex_file != &p->builtin_file ||
                  vt[b].off >= p->options->predef_cmdl) &&
-                diag_warning_report(p, "macro-redefined", true, NULL, &d,
+                diag_warning_report(p, "macro-redefined", true, nullptr, &d,
                                     "'%.*s' macro redefined", (int)vt[b].len,
                                     c->source + vt[b].off))
                 pp_macro_note_at(p, om, nloc, "previous definition is here");

@@ -183,7 +183,7 @@ VPRIV void ld_dynamic_sections_build(struct ld_context *ctx)
         ctx->dynamic.rpath_offset =
             ld_dynamic_string_add(ctx, ctx->options.rpath);
     ctx->dynamic.entry_count =
-        (ctx->options.rpath != NULL) + (ctx->options.soname ? 1 : 0) +
+        (ctx->options.rpath != nullptr) + (ctx->options.soname ? 1 : 0) +
         (ctx->options.bsymbolic ? 1 : 0) + 4 + 2 +
         (ctx->script.version_definition_count ? 3 : 0) + 1;
 

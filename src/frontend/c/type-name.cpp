@@ -34,7 +34,7 @@ CC_PRIVATE const char *cc_type_integer_name(int k)
     case AST_TYPE_UINT128:
         return "unsigned __int128";
     default:
-        return NULL;
+        return nullptr;
     }
 }
 

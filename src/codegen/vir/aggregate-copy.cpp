@@ -204,7 +204,7 @@ static const vir_insn *virbuild_retarget_address(virbuild_context *V,
     const vir_insn *a = &V->insns[virbuild_value_resolve(V, operand)].insn;
 
     if (a->op != VIR_OP_SLOTADDR)
-        return NULL;
+        return nullptr;
     return a;
 }
 
@@ -435,7 +435,7 @@ VPRIV bool virbuild_aggregate_copies_forward(codegen_context *e)
     virbuild_context *V = e->vir_builder;
     virbuild_record_init init = {0};
     uint32_t call = 0;
-    virbuild_copy_slot *slot_uses = NULL;
+    virbuild_copy_slot *slot_uses = nullptr;
     uint32_t slot = 0, successor = VIRBUILD_BLOCK_NONE;
     int64_t size = 0;
     bool changed = false;

@@ -135,7 +135,7 @@ static int shim_vccd_start(const char *dir, const struct sockaddr_un *sa)
         s = -1;
         if (t == 0) {
             av[0] = v, av[1] = "--sock", av[2] = VUNCONST(char *, sa->sun_path),
-            av[3] = NULL;
+            av[3] = nullptr;
             nul = open("/dev/null", O_RDWR | O_CLOEXEC);
             log = open(lg, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
             posix_spawn_file_actions_init(&fa);
@@ -199,7 +199,7 @@ int main(int argc, char **argv)
     int fds[3] = {0, 1, 2};
     char cbuf[CMSG_SPACE(sizeof(fds))];
     struct iovec iov;
-    struct msghdr m = {0};
+    struct msghdr m = {nullptr};
     struct cmsghdr *c;
     int32_t status = 0;
     size_t off, got;

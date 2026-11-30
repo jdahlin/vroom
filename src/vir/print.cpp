@@ -504,7 +504,7 @@ static void vir_print_insn_append(vir_print_state *p, const vir_insn *in,
             vir_print_append(p, " %?? (");
         if ((uint64_t)in->c + 1 + n > ne)
             n = 0;
-        vir_print_list_values_append(p, in->c + 1, n, NULL);
+        vir_print_list_values_append(p, in->c + 1, n, nullptr);
         vir_print_append(p, ")");
         if (invoke) {
             if ((uint64_t)in->c + 3 + n <= ne)
@@ -661,7 +661,7 @@ static void vir_print_insn_append(vir_print_state *p, const vir_insn *in,
         vir_print_append(p, "ret");
         if (n)
             vir_print_append(p, " ");
-        vir_print_list_values_append(p, in->c + 1, n, NULL);
+        vir_print_list_values_append(p, in->c + 1, n, nullptr);
         return;
     }
     case VIR_FORM_NONE:
@@ -834,7 +834,7 @@ static void vir_print_items_append(vir_print_state *p, const vir_unit *u,
 
 void vir_print_unit(vbuffer *b, const vir_unit *u)
 {
-    vir_print_state p = {b, u, NULL, NULL};
+    vir_print_state p = {b, u, nullptr, nullptr};
 
     vir_print_append_format(&p, "vir %u\ntarget %s\n", u->version,
                             vir_target_name(u->target));

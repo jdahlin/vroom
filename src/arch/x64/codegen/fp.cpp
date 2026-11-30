@@ -121,8 +121,8 @@ static codegen_value x64_half_call(codegen_context *e, int name,
         x64_store(e, v.register_number, &slot,
                   walk_type_size(e->compile_context, from));
     x64_tfree(e, v.register_number);
-    return x64_call(e, CODEGEN_FIXED_REFERENCE(name), NULL, &a, 1, false, NULL,
-                    to);
+    return x64_call(e, CODEGEN_FIXED_REFERENCE(name), nullptr, &a, 1, false,
+                    nullptr, to);
 }
 
 VPRIV codegen_value x64_fconst(codegen_context *e, uint64_t bits, int size)
@@ -163,7 +163,7 @@ VPRIV codegen_value x64_fbin(codegen_context *e, int op, ast_qualified_type t,
 
         x64_x87(e, X64_X87_LDT, &ma, 10);
         x64_x87(e, X64_X87_LDT, &mb, 10);
-        x64_x87(e, xf[k], NULL, 0);
+        x64_x87(e, xf[k], nullptr, 0);
         x64_x87(e, X64_X87_STPT, &md, 10);
         x64_tfree(e, ra);
         x64_tfree(e, rb);
@@ -224,7 +224,7 @@ VPRIV codegen_value x64_fneg(codegen_context *e, ast_qualified_type t,
         codegen_lvalue ma = x64_at(ra), md = x64_at(rd);
 
         x64_x87(e, X64_X87_LDT, &ma, 10);
-        x64_x87(e, X64_X87_CHS, NULL, 0);
+        x64_x87(e, X64_X87_CHS, nullptr, 0);
         x64_x87(e, X64_X87_STPT, &md, 10);
         x64_tfree(e, ra);
         return x64_vr(rd);
@@ -273,8 +273,8 @@ VPRIV codegen_value x64_fcmp(codegen_context *e, int op, ast_qualified_type t,
         /* fucomip compares st0 with st1: st0 is the left of the comparison */
         x64_x87(e, X64_X87_LDT, swap ? &ma : &mb, 10);
         x64_x87(e, X64_X87_LDT, swap ? &mb : &ma, 10);
-        x64_x87(e, X64_X87_UCOMIP, NULL, 0);
-        x64_x87(e, X64_X87_POP, NULL, 0);
+        x64_x87(e, X64_X87_UCOMIP, nullptr, 0);
+        x64_x87(e, X64_X87_POP, nullptr, 0);
         x64_tfree(e, ra);
         x64_tfree(e, rb);
     } else {
@@ -767,10 +767,10 @@ VPRIV codegen_value x64_cvt(codegen_context *e, codegen_value v,
             int ra = x64_toreg(e, &v);
             codegen_lvalue m = x64_at(ra);
 
-            x64_x87(e, X64_X87_LDZ, NULL, 0);
+            x64_x87(e, X64_X87_LDZ, nullptr, 0);
             x64_x87(e, X64_X87_LDT, &m, 10);
-            x64_x87(e, X64_X87_UCOMIP, NULL, 0);
-            x64_x87(e, X64_X87_POP, NULL, 0);
+            x64_x87(e, X64_X87_UCOMIP, nullptr, 0);
+            x64_x87(e, X64_X87_POP, nullptr, 0);
             x64_tfree(e, ra);
         } else {
             x64_record_emit_three_registers(e, X64_OP_FXOR, 8, XMM15, XMM15,
@@ -854,7 +854,7 @@ VPRIV codegen_value x64_cvt(codegen_context *e, codegen_value v,
                 x64_record_emit_move_immediate(e, R11, 0x5f800000);
                 x64_record_emit_memory(e, X64_OP_ST, 4, R11, &k, false);
                 x64_x87(e, X64_X87_LD, &k, 4);
-                x64_x87(e, X64_X87_ADD, NULL, 0);
+                x64_x87(e, X64_X87_ADD, nullptr, 0);
                 x64_label(e, ldone);
             }
             x64_tfree(e, r);
@@ -897,11 +897,11 @@ VPRIV codegen_value x64_cvt(codegen_context *e, codegen_value v,
             x64_record_emit_move_immediate(e, R11, 0x5f000000); /* float 2^63 */
             x64_record_emit_memory(e, X64_OP_ST, 4, R11, &bias, false);
             x64_x87(e, X64_X87_LD, &bias, 4);
-            x64_x87(e, X64_X87_UCOMIP, NULL,
+            x64_x87(e, X64_X87_UCOMIP, nullptr,
                     0); /* bias > input; leaves input */
             x64_jcc(e, X64_CONDITION_A, low);
             x64_x87(e, X64_X87_LD, &bias, 4);
-            x64_x87(e, X64_X87_SUB, NULL, 0);
+            x64_x87(e, X64_X87_SUB, nullptr, 0);
             x64_x87(e, X64_X87_ISTP, &t, 8);
             x64_record_emit_memory(e, X64_OP_LD, 8, r, &t, false);
             x64_record_emit_move_immediate(e, R11, INT64_MIN);

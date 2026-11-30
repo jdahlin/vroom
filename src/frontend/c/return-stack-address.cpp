@@ -136,8 +136,8 @@ CC_PRIVATE void cc_return_stack_address_check(cc *c, uint32_t e, bool addr)
             t = pp_source_text(c->p, r.b, r.e, &len);
             k = cc_return_stack_address_compound_literal_text(t, len, buf,
                                                               sizeof buf);
-            cc_report_warning(c, "return-stack-address", true, NULL, r.b, &r, 1,
-                              NULL, 0,
+            cc_report_warning(c, "return-stack-address", true, nullptr, r.b, &r,
+                              1, nullptr, 0,
                               "address of stack memory associated with "
                               "compound literal '%.*s' returned",
                               (int)k, buf);
@@ -152,8 +152,8 @@ CC_PRIVATE void cc_return_stack_address_check(cc *c, uint32_t e, bool addr)
                 (y->flags & AST_SYMBOL_FLAG_GLOBAL))
                 return;
             cc_report_warning(
-                c, "return-stack-address", true, NULL, r.b, &r, 1, NULL, 0,
-                "address of stack memory associated with %s '%.*s' returned",
+                c, "return-stack-address", true, nullptr, r.b, &r, 1, nullptr,
+                0, "address of stack memory associated with %s '%.*s' returned",
                 y->flags & AST_SYMBOL_FLAG_PARAMETER ? "parameter"
                                                      : "local variable",
                 CC_IDENTIFIER(y->name));

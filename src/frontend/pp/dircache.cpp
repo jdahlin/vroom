@@ -64,7 +64,7 @@ _Atomic unsigned long pp_directory_probe_count; /* VPP_TIME */
 void pp_directory_cache_flush(void) /* (lex.c's lex_cache_flush) */
 {
     for (size_t i = 0; i < (1u << PP_DIRECTORY_CACHE_TABLE_BITS); i++)
-        atomic_store_explicit(&pp_directory_cache_table[i], NULL,
+        atomic_store_explicit(&pp_directory_cache_table[i], nullptr,
                               memory_order_release);
 }
 
@@ -74,7 +74,8 @@ static void *pp_directory_cache_allocate(size_t n)
     size_t off;
 
     if (!b0) {
-        char *b = (char *)vaddress_reserve(PP_DIRECTORY_CACHE_SIZE), *z = NULL;
+        char *b = (char *)vaddress_reserve(PP_DIRECTORY_CACHE_SIZE),
+             *z = nullptr;
 
         if (!b)
             vjob_fail_errno("cannot reserve the directory cache");
@@ -98,7 +99,7 @@ static pp_directory_node *pp_directory_cache_node_get(const char *path,
     _Atomic(pp_directory_node *) *b =
         &pp_directory_cache_table[h >> (32 - PP_DIRECTORY_CACHE_TABLE_BITS)];
     pp_directory_node *head = atomic_load_explicit(b, memory_order_acquire),
-                      *seen = NULL, *mine = NULL;
+                      *seen = nullptr, *mine = nullptr;
 
     for (;;) {
         for (pp_directory_node *e = head; e != seen; e = e->next)

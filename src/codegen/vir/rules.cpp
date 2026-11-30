@@ -153,7 +153,7 @@ static const vir_insn *virbuild_x86_operator(virbuild_context *V, uint32_t v,
 
     if (x->insn.op != VIR_OP_X86 || x->block == VIRBUILD_BLOCK_NONE ||
         !x64_x86_operator_is(x->insn.c, named))
-        return NULL;
+        return nullptr;
     return &x->insn;
 }
 

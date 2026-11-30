@@ -214,7 +214,7 @@ int diag_warning_state(const pp *p, const char *flag, bool on,
 
 VPRIV void diag_warning_cache_fill(pp *p)
 {
-    static const char *const g[] = {"pedantic", NULL};
+    static const char *const g[] = {"pedantic", nullptr};
 
     p->warning_cache_options = p->options;
     p->warning_cache[PP_WARNING_C2Y] =
@@ -300,7 +300,7 @@ bool diag_warning_report(pp *p, const char *flag, bool on,
     diag_record_flag_set(d, flag);
     d->werror = lv == DIAG_LEVEL_ERROR;
     for (int i = 0; i < di->nr; i++)
-        diag_record_label_add(p, d, di->r[i].b, di->r[i].e, NULL);
+        diag_record_label_add(p, d, di->r[i].b, di->r[i].e, nullptr);
     for (int i = 0; i < di->nfx; i++)
         diag_record_fixit_add(p, d, di->fx[i].b, di->fx[i].e, di->fx[i].s,
                               di->fx[i].app);

@@ -319,7 +319,7 @@ static int as_symbol_assign(as_context *a, as_text n, const char *p,
         const char *t = e;
         while (t > q && (t[-1] == ' ' || t[-1] == '\t'))
             t--;
-        const char *ar = NULL;
+        const char *ar = nullptr;
         if (q < t && as_char_is_identifier_start((unsigned char)*q) &&
             a->register_alias_count) { /* X_ = X0: an alias of an alias */
             for (r = q; r < t && as_char_is_identifier((unsigned char)*r); r++)
@@ -377,7 +377,8 @@ static int as_symbol_assign(as_context *a, as_text n, const char *p,
         !(s->flags & ESYM_NOSYMTAB))
         return as_error_report(a, "redefinition of '%.*s'", (int)n.length,
                                n.text);
-    as_variable *vr = a->variable_count ? as_variable_slot_find(a, y, 0) : 0;
+    as_variable *vr =
+        a->variable_count ? as_variable_slot_find(a, y, 0) : nullptr;
     if (vr)
         vr->value.add = (uint32_t)-1; /* dead */
     if (!v.add && !v.sub) {
@@ -750,7 +751,7 @@ as_directive_dispatch(as_context *a, as_text w, const char *p, const char *e)
             if (as_expression_value_parse(a, &p, e, &v))
                 return -1;
             elf_fixup(a->object, a->fragment_current,
-                      elf_frag(a->object, a->fragment_current)->size, 0,
+                      elf_frag(a->object, a->fragment_current)->size, nullptr,
                       R_AARCH64_TLSDESC_CALL, v);
             if (v.add)
                 elf_symp(a->object, v.add)->type = STT_TLS;
@@ -963,7 +964,7 @@ static int as_statement_assemble(as_context *a, const char *p, const char *e)
         a->alias_count++;
         return 0;
     }
-    as_macro *m = a->macro_count ? as_macro_find(a, w.text, w.length) : NULL;
+    as_macro *m = a->macro_count ? as_macro_find(a, w.text, w.length) : nullptr;
     if (m)
         return as_macro_invoke(a, m, w.text + w.length, e);
     if (w.text[0] == '.')
@@ -1052,7 +1053,7 @@ void as_begin(as_context *a, ElfObj *o, const char *name)
     a->macro_instance_count = 0;
     a->alias_count = 0;
     a->alias_capacity = 0;
-    a->aliases = 0;
+    a->aliases = nullptr;
     memset(a->alias_buckets, 0, sizeof a->alias_buckets);
     a->file_name = name;
     a->ident_count = 0;
@@ -1070,14 +1071,14 @@ void as_begin(as_context *a, ElfObj *o, const char *name)
             a->dwarf_row_capacity = 0;
     a->variable_item_count = a->variable_item_capacity = 0;
     a->dwarf_row_is_pending = a->dwarf_table_is_due = 0;
-    a->variable_rank = NULL;
+    a->variable_rank = nullptr;
     a->is_coff = o->format == OBJ_COFF;
     a->dwarf_version = a->dwarf_version_option ? a->dwarf_version_option
                        : o->format == OBJ_COFF ? 4
                                                : 5;
     a->gen_dwarf = a->debug_directory ? 2 : 0;
     a->gen_file = 0;
-    a->cpp_file = NULL;
+    a->cpp_file = nullptr;
     a->cpp_line_delta = 0;
     a->gen_section_count = a->gen_section_capacity = a->gen_label_count =
         a->gen_label_capacity = a->gen_name_count = a->gen_name_capacity = 0;
@@ -1090,7 +1091,7 @@ void as_begin(as_context *a, ElfObj *o, const char *name)
     memset(a->macro_table, 0, sizeof(as_macro *) * (a->macro_mask + 1));
     a->literal_pool_count = 0;
     a->literal_pool_capacity = 0;
-    a->literal_pools = 0;
+    a->literal_pools = nullptr;
     a->variable_mask = 63;
     a->variable_count = 0;
     a->variables = (as_variable *)(as_region_alloc(

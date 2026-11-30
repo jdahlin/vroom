@@ -27,7 +27,7 @@
 static CoffSehFrame *coff_seh_frame(ElfObj *o)
 {
     CoffState *c = o->coff;
-    return c && c->current >= 0 ? &c->frames[c->current] : NULL;
+    return c && c->current >= 0 ? &c->frames[c->current] : nullptr;
 }
 
 static uint32_t coff_seh_section_of(ElfObj *o, uint32_t label)
@@ -37,11 +37,11 @@ static uint32_t coff_seh_section_of(ElfObj *o, uint32_t label)
 
 const char *coff_seh_check(ElfObj *o)
 {
-    return coff_seh_frame(o) ? NULL : SEH_NO_FRAME;
+    return coff_seh_frame(o) ? nullptr : SEH_NO_FRAME;
 }
 int coff_seh_open(ElfObj *o)
 {
-    return coff_seh_frame(o) != NULL;
+    return coff_seh_frame(o) != nullptr;
 }
 
 const char *coff_seh_proc(ElfObj *o, uint32_t function_sym, uint32_t label)
@@ -59,7 +59,7 @@ const char *coff_seh_proc(ElfObj *o, uint32_t function_sym, uint32_t label)
     f->first = c->code_count;
     f->frame_code = -1;
     c->current = (int32_t)c->frame_count++;
-    return NULL;
+    return nullptr;
 }
 
 static void coff_seh_code(ElfObj *o, CoffSehFrame *f, int op, uint32_t label,
@@ -79,7 +79,7 @@ const char *coff_seh_push_reg(ElfObj *o, uint32_t label, unsigned reg)
     if (!f)
         return SEH_NO_FRAME;
     coff_seh_code(o, f, SEH_PUSH_NONVOL, label, reg, 0);
-    return NULL;
+    return nullptr;
 }
 
 const char *coff_seh_alloc(ElfObj *o, uint32_t label, uint64_t size)
@@ -93,7 +93,7 @@ const char *coff_seh_alloc(ElfObj *o, uint32_t label, uint64_t size)
         return "stack allocation size is not a multiple of 8";
     coff_seh_code(o, f, size > 128 ? SEH_ALLOC_LARGE : SEH_ALLOC_SMALL, label,
                   0, size);
-    return NULL;
+    return nullptr;
 }
 
 const char *coff_seh_set_frame(ElfObj *o, uint32_t label, unsigned reg,
@@ -110,7 +110,7 @@ const char *coff_seh_set_frame(ElfObj *o, uint32_t label, unsigned reg,
         return "frame offset must be less than or equal to 240";
     f->frame_code = (int32_t)f->count;
     coff_seh_code(o, f, SEH_SET_FPREG, label, reg, offset);
-    return NULL;
+    return nullptr;
 }
 
 const char *coff_seh_save_reg(ElfObj *o, uint32_t label, unsigned reg,
@@ -124,7 +124,7 @@ const char *coff_seh_save_reg(ElfObj *o, uint32_t label, unsigned reg,
     coff_seh_code(
         o, f, offset > 512 * 1024 - 8 ? SEH_SAVE_NONVOL_FAR : SEH_SAVE_NONVOL,
         label, reg, offset);
-    return NULL;
+    return nullptr;
 }
 
 const char *coff_seh_save_xmm(ElfObj *o, uint32_t label, unsigned reg,
@@ -138,7 +138,7 @@ const char *coff_seh_save_xmm(ElfObj *o, uint32_t label, unsigned reg,
     coff_seh_code(
         o, f, offset > 1024 * 1024 - 16 ? SEH_SAVE_XMM128_FAR : SEH_SAVE_XMM128,
         label, reg, offset);
-    return NULL;
+    return nullptr;
 }
 
 const char *coff_seh_push_frame(ElfObj *o, uint32_t label, int code)
@@ -149,7 +149,7 @@ const char *coff_seh_push_frame(ElfObj *o, uint32_t label, int code)
     if (f->count)
         return "If present, PushMachFrame must be the first UOP";
     coff_seh_code(o, f, SEH_PUSH_MACHFRAME, label, 0, code ? 1 : 0);
-    return NULL;
+    return nullptr;
 }
 
 const char *coff_seh_end_prologue(ElfObj *o, uint32_t label)
@@ -158,7 +158,7 @@ const char *coff_seh_end_prologue(ElfObj *o, uint32_t label)
     if (!f)
         return SEH_NO_FRAME;
     f->prolog_end = label;
-    return NULL;
+    return nullptr;
 }
 
 const char *coff_seh_epilogue(ElfObj *o, int start, uint32_t label)
@@ -178,7 +178,7 @@ const char *coff_seh_epilogue(ElfObj *o, int start, uint32_t label)
             return o->coff->message;
         }
         f->in_epilogue = 1;
-        return NULL;
+        return nullptr;
     }
     if (!f->in_epilogue) {
         snprintf(o->coff->message, sizeof o->coff->message,
@@ -187,7 +187,7 @@ const char *coff_seh_epilogue(ElfObj *o, int start, uint32_t label)
         return o->coff->message;
     }
     f->in_epilogue = 0;
-    return NULL;
+    return nullptr;
 }
 
 const char *coff_seh_handler(ElfObj *o, uint32_t handler_sym, int unwind,
@@ -201,7 +201,7 @@ const char *coff_seh_handler(ElfObj *o, uint32_t handler_sym, int unwind,
     f->handler = handler_sym;
     f->handles_unwind |= (uint8_t)!!unwind;
     f->handles_except |= (uint8_t)!!except;
-    return NULL;
+    return nullptr;
 }
 
 /* the .xdata (pdata = 0) or .pdata section for a function in section text */
@@ -368,7 +368,7 @@ const char *coff_seh_handler_data(ElfObj *o, uint32_t *section)
         return SEH_NO_FRAME;
     coff_seh_info(o, f);
     *section = elf_frag(o, elf_symp(o, f->info)->frag)->sec;
-    return NULL;
+    return nullptr;
 }
 
 const char *coff_seh_end(ElfObj *o, uint32_t label, uint32_t *section)
@@ -380,7 +380,7 @@ const char *coff_seh_end(ElfObj *o, uint32_t label, uint32_t *section)
     o->coff->current = -1;
     coff_seh_info(o, f);
     *section = f->section;
-    return NULL;
+    return nullptr;
 }
 
 VPRIV void coff_unwind_finish(ElfObj *o)

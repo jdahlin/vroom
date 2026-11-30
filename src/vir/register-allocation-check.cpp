@@ -470,8 +470,8 @@ static void vir_alloc_check_block(vir_alloc_checker *c, uint32_t b,
 uint32_t vir_alloc_check(vir_function *f, const vir_target_registers *rg,
                          const vir_alloc_out *o, vbuffer *msg)
 {
-    vir_alloc_checker c = {f, rg,   o,      msg,  256 + o->spill_count,
-                           0, NULL, {0, 0}, false};
+    vir_alloc_checker c = {f, rg,      o,      msg,  256 + o->spill_count,
+                           0, nullptr, {0, 0}, false};
     uint32_t nb = f->block_count, *wl, nwl = 0, *st, *tmp, **ent, n = 0;
     bool *seen, *inwl;
 

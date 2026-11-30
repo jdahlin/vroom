@@ -33,7 +33,7 @@ VPRIV const char *ld_library_find(struct ld_context *ctx, const char *name)
         if (!faccessat(ctx->options.directory_fd, p, R_OK, 0))
             return p;
     }
-    return NULL;
+    return nullptr;
 }
 
 VPRIV bool ld_arguments_parse(struct ld_context *ctx, int argc, char **argv)
@@ -313,7 +313,7 @@ VPRIV bool ld_arguments_parse(struct ld_context *ctx, int argc, char **argv)
             continue;
         }
         if (!strncmp(a, "--build-id=", 11) && (v = a + 11)) {
-            ctx->options.build_id = strcmp(v, "none") ? v : NULL;
+            ctx->options.build_id = strcmp(v, "none") ? v : nullptr;
             continue;
         }
         if (LD_ARGUMENT_IS("--build-id")) {
@@ -364,7 +364,7 @@ VPRIV bool ld_arguments_parse(struct ld_context *ctx, int argc, char **argv)
                 ctx->options.znow = false;
             else if (!strcmp(v, "max-page-size") ||
                      !strncmp(v, "max-page-size=", 14))
-                ctx->options.max_page_size = strtoull(v + 14, NULL, 0);
+                ctx->options.max_page_size = strtoull(v + 14, nullptr, 0);
             else if (strcmp(v, "norelro") && strcmp(v, "noexecstack") &&
                      strcmp(v, "relro") && strcmp(v, "text") &&
                      strcmp(v, "now") && strcmp(v, "lazy") &&

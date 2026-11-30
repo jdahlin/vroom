@@ -245,13 +245,13 @@ VPRIV const char *ld_start_stop_section_name(const char *n)
 {
     const char *s = !strncmp(n, "__start_", 8)  ? n + 8
                     : !strncmp(n, "__stop_", 7) ? n + 7
-                                                : NULL;
+                                                : nullptr;
 
     if (!s || !*s || isdigit((unsigned char)*s))
-        return NULL;
+        return nullptr;
     for (const char *p = s; *p; p++)
         if (!isalnum((unsigned char)*p) && *p != '_')
-            return NULL;
+            return nullptr;
     return s;
 }
 

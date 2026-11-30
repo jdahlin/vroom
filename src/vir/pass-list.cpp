@@ -38,7 +38,7 @@ const vir_pass_info *vir_pass_find(const char *name, size_t n)
     for (const auto &pass : vir_passes)
         if (strlen(pass.name) == n && !memcmp(pass.name, name, n))
             return &pass;
-    return NULL;
+    return nullptr;
 }
 
 /* ---------------- the check of `keeps` ---------------- */
@@ -53,14 +53,14 @@ static const char *vir_analyses_check(vir_function *f, uint8_t keeps)
              nextra = f->extra_count, mark = x->cfg_mark, end = x->cfg_end,
              nb = f->block_count;
     vir_block *snap;
-    uint32_t *lists = NULL, nl = 0;
-    const char *vir_alloc_check_failure_add = NULL;
+    uint32_t *lists = nullptr, nl = 0;
+    const char *vir_alloc_check_failure_add = nullptr;
 
     if (!vir_alloc_checker || !nb)
-        return NULL;
+        return nullptr;
     snap = (vir_block *)(malloc((size_t)nb * sizeof *snap));
     if (!snap)
-        return NULL;
+        return nullptr;
     memcpy(snap, f->blocks, (size_t)nb * sizeof *snap);
     if ((vir_alloc_checker & VIR_VALID_CFG) && end >= mark &&
         end <= f->extra_count) {
@@ -68,7 +68,7 @@ static const char *vir_analyses_check(vir_function *f, uint8_t keeps)
         lists = (uint32_t *)(malloc((size_t)(nl ? nl : 1) * 4));
         if (!lists) {
             free(snap);
-            return NULL;
+            return nullptr;
         }
         memcpy(lists, f->extra + mark, (size_t)nl * 4);
     }

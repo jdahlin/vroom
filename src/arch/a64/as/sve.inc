@@ -181,7 +181,7 @@ static int sve_ldst2(Ctx *c, const char *mn, size_t n)
 		msz = mn[3] == 'b' ? 0 : mn[3] == 'h' ? 1 : mn[3] == 'w' ? 2 : mn[3] == 'd' ? 3 : -1;
 		if (n != 4 || msz < 0) return 1;
 		if (c->n != 3 || o[0].kind != A64O_NAME || !ispg(&o[1], 0) || o[2].kind != A64O_MEM || o[2].cls == A64_Z) BADOPS;
-		static const char *const ops[] = { "pldl1keep", "pldl1strm", "pldl2keep", "pldl2strm", "pldl3keep", "pldl3strm", 0, 0,
+		static const char *const ops[] = { "pldl1keep", "pldl1strm", "pldl2keep", "pldl2strm", "pldl3keep", "pldl3strm", nullptr, nullptr,
 						   "pstl1keep", "pstl1strm", "pstl2keep", "pstl2strm", "pstl3keep", "pstl3strm" };
 		unsigned op = 16;
 		for (unsigned i = 0; i < 14; i++) if (ops[i] && strlen(ops[i]) == o[0].nlen && !strncasecmp(ops[i], o[0].name, o[0].nlen)) op = i;
@@ -663,7 +663,7 @@ static int k_sve(Ctx *c, const char *mn, size_t n)
 	static const SveOp mmi[] = { { "smax", 0x2528c000 }, { "umax", 0x2529c000 }, { "smin", 0x252ac000 }, { "umin", 0x252bc000 } };
 	static const SveOp logi[] = { { "orr", 0x05000000 }, { "eor", 0x05400000 }, { "and", 0x05800000 } };
 	if ((k == 3 || k == 4) && isz(&o[1]) && zsame(&o[0], &o[1]) && iscimm(&o[2]) && es <= 3) {
-		const A64Op *shop = k == 4 ? &o[3] : 0;
+		const A64Op *shop = k == 4 ? &o[3] : nullptr;
 		if (shop && shop->kind != A64O_SHIFT) BADOPS;
 		int64_t v = o[2].imm;
 		unsigned sv;
@@ -699,7 +699,7 @@ static int k_sve(Ctx *c, const char *mn, size_t n)
 		if (k == 2 && isgpr(&o[1]) && o[1].cls == (es == 3 ? A64_X : A64_W))	/* dup Zd, Rn|SP */
 			OUT(0x05203800u | (unsigned)es << 22 | R(&o[1]) << 5 | zd);
 		if ((k == 2 || k == 3) && iscimm(&o[1])) {
-			const A64Op *shop = k == 3 ? &o[2] : 0;
+			const A64Op *shop = k == 3 ? &o[2] : nullptr;
 			if (shop && shop->kind != A64O_SHIFT) BADOPS;
 			int e = sve_dupimm(es, o[1].imm, shop);
 			if (e >= 0) OUT(0x2538c000u | (unsigned)es << 22 | (unsigned)(e >> 8) << 13 | (unsigned)(e & 0xff) << 5 | zd);
@@ -714,7 +714,7 @@ static int k_sve(Ctx *c, const char *mn, size_t n)
 			if (isgpr(&o[2]) && o[1].pq == 2 && k == 3 && o[2].cls == (es == 3 ? A64_X : A64_W))	/* cpy Zd, Pg/m, Rn|SP */
 				OUT(0x0528a000u | (unsigned)es << 22 | R(&o[1]) << 10 | R(&o[2]) << 5 | zd);
 			if (iscimm(&o[2])) {	/* cpy Zd, Pg/zm, #imm */
-				const A64Op *shop = k == 4 ? &o[3] : 0;
+				const A64Op *shop = k == 4 ? &o[3] : nullptr;
 				if (shop && shop->kind != A64O_SHIFT) BADOPS;
 				int e = sve_dupimm(es, o[2].imm, shop);
 				if (e < 0) BADOPS;

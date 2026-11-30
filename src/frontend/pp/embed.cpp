@@ -167,7 +167,7 @@ static const lex_file *pp_embed_file_find(pp *p, const pp_context *from,
     size_t dl;
 
     if (nlen + 3 >= sizeof(buf))
-        return NULL;
+        return nullptr;
     if (name[0] == '/') {
         memcpy(buf, name, nlen), buf[nlen] = 0;
         *path = pp_string_copy(p, buf, nlen);
@@ -211,7 +211,7 @@ static const lex_file *pp_embed_file_find(pp *p, const pp_context *from,
             return f;
         }
     }
-    return NULL;
+    return nullptr;
 }
 
 /* path names the main file (clang lists it once in -M) */
@@ -277,9 +277,9 @@ VPRIV void pp_embed_run(pp *p, pp_context *c, uint32_t b, uint32_t e,
 
     pthread_once(&pp_embed_digits_once, pp_embed_digits_init);
     if (!p->options->c23) {
-        diag_info di = {"warning", nloc, NULL, 0, NULL, 0, NULL, 0};
+        diag_info di = {"warning", nloc, nullptr, 0, nullptr, 0, nullptr, 0};
 
-        diag_warning_report(p, "c23-extensions", true, NULL, &di,
+        diag_warning_report(p, "c23-extensions", true, nullptr, &di,
                             "#embed is a C23 extension");
     }
     pp_context_directive_line_push(p, c, b, e);
@@ -301,8 +301,8 @@ VPRIV void pp_embed_run(pp *p, pp_context *c, uint32_t b, uint32_t e,
         return;
     f = pp_embed_file_find(p, c, buf, n, angled, &path);
     if (!f) {
-        diag_info di = {"fatal error", floc, NULL, 0, NULL, 0,
-                        NULL,          0}; /* (clang: no range for #embed) */
+        diag_info di = {"fatal error", floc, nullptr, 0, nullptr, 0,
+                        nullptr,       0}; /* (clang: no range for #embed) */
 
         diag_report_extended(p, &di, "'%.*s' file not found", (int)n, buf);
         if (p->fatal_jump && !p->options->fatal_continue)
@@ -312,7 +312,8 @@ VPRIV void pp_embed_run(pp *p, pp_context *c, uint32_t b, uint32_t e,
     if (p->options->deps && !pp_embed_path_is_main(p, path))
         pp_dependency_add(p, path, false);
     if (!pp_embed_file_map(p, path, &raw_)) {
-        diag_info di = {"fatal error", floc, NULL, 0, NULL, 0, NULL, 0};
+        diag_info di = {"fatal error", floc, nullptr, 0,
+                        nullptr,       0,    nullptr, 0};
 
         diag_report_extended(p, &di, "cannot open file '%s': %s", path,
                              strerror(errno));

@@ -9,9 +9,9 @@ static void pp_directive_extra_tokens_location(pp *p, uint32_t loc,
 {
     diag_span r = {loc, loc};
     diag_fixit fx = {loc, loc, "//", 0};
-    diag_info di = {"warning", loc, &r, 0, &fx, 1, NULL, 0};
+    diag_info di = {"warning", loc, &r, 0, &fx, 1, nullptr, 0};
 
-    diag_warning_report(p, "extra-tokens", true, NULL, &di,
+    diag_warning_report(p, "extra-tokens", true, nullptr, &di,
                         "extra tokens at end of #%.*s directive", nl, name);
 }
 
@@ -22,10 +22,10 @@ pp_directive_extra_token_warn(pp *p, const pp_context *c, uint32_t name,
     uint32_t loc = c->location + c->lexed_tokens[i].off;
     diag_span r = {loc, loc};
     diag_fixit fx = {loc, loc, "//", 0};
-    diag_info di = {"warning", loc, &r, 0, &fx, 1, NULL, 0};
+    diag_info di = {"warning", loc, &r, 0, &fx, 1, nullptr, 0};
     const lex_token *n = &c->lexed_tokens[name];
 
-    diag_warning_report(p, "extra-tokens", true, NULL, &di,
+    diag_warning_report(p, "extra-tokens", true, nullptr, &di,
                         "extra tokens at end of #%.*s directive", (int)n->len,
                         c->source + n->off);
 }
@@ -138,7 +138,7 @@ VPRIV const char *pp_define_parse(const lex_token *vt, uint32_t b, uint32_t e,
                                   void *mc, uint32_t *eoff)
 {
     uint32_t params[256], np = 0, i = b + 1;
-    uint8_t *pidx = NULL;
+    uint8_t *pidx = nullptr;
     bool va = false;
 
     memset(m, 0, sizeof(*m));
@@ -225,7 +225,7 @@ VPRIV const char *pp_define_parse(const lex_token *vt, uint32_t b, uint32_t e,
                 *eoff = i + j;
                 break;
             }
-    return NULL;
+    return nullptr;
 }
 
 VPRIV void *pp_memory_permanent_allocate(void *a, size_t n)
@@ -281,7 +281,8 @@ pp_pragma_message_run(pp *p, bool err, const char *q, const char *e,
 {
     const char *b, *m;
     bool par = false;
-    diag_info d = {err ? "error" : "warning", loc, NULL, 0, NULL, 0, NULL, 0};
+    diag_info d = {
+        err ? "error" : "warning", loc, nullptr, 0, nullptr, 0, nullptr, 0};
 
     while (q < e && (*q == ' ' || *q == '\t'))
         q++;
@@ -306,9 +307,9 @@ pp_pragma_message_run(pp *p, bool err, const char *q, const char *e,
     diag_next_id = err ? "err_pragma_message" : "warn_pragma_message";
     if (err)
         diag_report_extended(p, &d, "%.*s", (int)(m - b), b);
-    else if (!diag_warning_report(p, "#pragma-messages", true, NULL, &d, "%.*s",
-                                  (int)(m - b), b))
-        diag_next_id = NULL; /* (off: no record took it) */
+    else if (!diag_warning_report(p, "#pragma-messages", true, nullptr, &d,
+                                  "%.*s", (int)(m - b), b))
+        diag_next_id = nullptr; /* (off: no record took it) */
     return;
 bad:
     d.what = "error";
@@ -369,14 +370,14 @@ VPRIV int pp_pragma_run(pp *p, const char *s, size_t n, uint32_t loc, ptok *out,
 			   next line with the system flag (from here on the file is a system header) */
             const pp_context *fc = unlikely(p->markers_on) && sloc
                                        ? pp_file_context_current(p)
-                                       : NULL;
+                                       : nullptr;
 
             if (fc && fc->lex_file != &p->builtin_file &&
                 !pp_location_is_in_main_file(p, loc)) {
                 if (!p->files[fc->file_index].is_system)
                     p->files[fc->file_index].is_system = 1,
                     p->marker_is_system = 1;
-                pp_line_marker_file_rename(p, NULL, 0,
+                pp_line_marker_file_rename(p, nullptr, 0,
                                            pp_location_line(p, loc) + 1);
             }
             return 0;
@@ -463,7 +464,7 @@ static void pp_line_directive_run(pp *p, pp_context *c, uint32_t b, uint32_t e,
     m->physical_line =
         pp_file_line_of_offset(c->lex_file, c->skeleton, m->offset) + 1;
     m->line = (uint32_t)v.v;
-    m->name = NULL;
+    m->name = nullptr;
     if (f.kind == LEX_TOKEN_STRING) {
         char tmp[f.len + 1], *w;
         size_t l;
@@ -580,9 +581,10 @@ VPRIV int pp_directive_run(pp *p, pp_context *c, ptok *out)
                  (pp_macro_table_get(p, c->lexed_tokens[b + 1].id) &
                   ~(uintptr_t)1));
 
-            pp_macro_define_record(p, c->lexed_tokens[b + 1].id, NULL);
+            pp_macro_define_record(p, c->lexed_tokens[b + 1].id, nullptr);
             if (shown)
-                pp_macro_define_event_record(p, c->lexed_tokens[b + 1].id, NULL,
+                pp_macro_define_event_record(p, c->lexed_tokens[b + 1].id,
+                                             nullptr,
                                              c->lex_file == &p->builtin_file);
         } else
             PP_ERROR(p, loc, "macro name must be an identifier");
@@ -592,7 +594,8 @@ VPRIV int pp_directive_run(pp *p, pp_context *c, ptok *out)
     case PP_DIRECTIVE_IMPORT:
         if (unlikely(p->collecting_arguments)) {
             diag_info n = {
-                "note", p->collecting_location, NULL, 0, NULL, 0, NULL, 0};
+                "note", p->collecting_location, nullptr, 0, nullptr, 0, nullptr,
+                0};
 
             PP_ERROR(
                 p, loc + (c->lexed_tokens[b].off - c->lexed_tokens[b - 1].off),
@@ -653,7 +656,7 @@ VPRIV int pp_directive_run(pp *p, pp_context *c, ptok *out)
         {
             int lv = d->kind == PP_DIRECTIVE_ERROR
                          ? DIAG_LEVEL_ERROR
-                         : diag_warning_level(p, "#warnings", true, NULL,
+                         : diag_warning_level(p, "#warnings", true, nullptr,
                                               UINT32_MAX);
             diag_record *r;
 

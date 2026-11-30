@@ -84,7 +84,7 @@ CC_PRIVATE const cc_body_binding *cc_builtin_body_find(const cc *c,
                                                        const cc_builtin *b)
 {
     if (!b->body)
-        return NULL;
+        return nullptr;
     for (const auto &entry : cc_body_bindings) {
         const cc_body_binding *k = &entry;
 
@@ -92,10 +92,10 @@ CC_PRIVATE const cc_body_binding *cc_builtin_body_find(const cc *c,
             continue;
         if (k->a64_native &&
             (c->o->target == PP_LINUX_AARCH64 || c->o->target == PP_DARWIN))
-            return NULL;
+            return nullptr;
         return k;
     }
-    return NULL;
+    return nullptr;
 }
 
 CC_PRIVATE unsigned cc_builtin_body_arity(const cc_body_binding *k)
@@ -171,7 +171,7 @@ static uint32_t cc_body_parse(cc *c, const char *text, uint32_t loc)
     c->lz_hc = false;
     c->lzc = first;
     c->lze = c->nlzt;
-    c->rec = NULL; /* another token stream: no recovery outside the body */
+    c->rec = nullptr; /* another token stream: no recovery outside the body */
     cc_token_fetch(c, &c->tk[0]);
     c->ntk = 1;
     n = expr(c);
@@ -385,7 +385,7 @@ uint32_t cc_x86_header_call_build(cc *c, const char *name, size_t length,
                                   const uint32_t *args, uint32_t n,
                                   uint32_t loc)
 {
-    const cc_x86_header_body *k = NULL;
+    const cc_x86_header_body *k = nullptr;
 
     if (!CC_X86_64(c) || length < 7 || name[0] != '_')
         return 0;

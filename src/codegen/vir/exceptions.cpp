@@ -141,7 +141,7 @@ static void virbuild_eh_runtime_call(codegen_context *e, uint32_t fn,
         virbuild_walk_call_slot_argument(e, fn, slot);
         return;
     }
-    codegen_value v = virbuild_call(e, ref, NULL, NULL, 0, false, NULL,
+    codegen_value v = virbuild_call(e, ref, nullptr, nullptr, 0, false, nullptr,
                                     codegen_type_primitive(AST_TYPE_VOID));
     (void)v;
 }

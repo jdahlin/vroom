@@ -138,7 +138,7 @@ CC_PRIVATE void cc_pragma_parse(cc *c, const ptok *t)
         } else if (e - q >= 4 && !memcmp(q, "push", 4)) {
             const char *a = (const char *)(memchr(q, '(', (size_t)(e - q))),
                        *b = (const char *)(a ? memchr(a, ')', (size_t)(e - a))
-                                             : NULL);
+                                             : nullptr);
 
             if (a && b && c->nvis < 16) {
                 size_t n;

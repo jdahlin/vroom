@@ -79,7 +79,7 @@ static size_t vccd_generation_resident_megabytes(void)
 static bool vccd_generation_restart_is_due(void)
 {
     const char *e = getenv("VCC_RESTART_MB");
-    size_t lim = e ? strtoul(e, NULL, 10) : 6144;
+    size_t lim = e ? strtoul(e, nullptr, 10) : 6144;
 
     return vccd_listen_fd >= 0 && vccd_self_executable[0] &&
            vccd_generation_resident_megabytes() >= lim;
@@ -135,7 +135,7 @@ VPRIV void vccd_generation_restart(void)
             av[k++] = vccd_restart_argv[i];
         }
         snprintf(fd, sizeof(fd), "%d", vccd_listen_fd);
-        av[k++] = "--listen-fd", av[k++] = fd, av[k] = NULL;
+        av[k++] = "--listen-fd", av[k++] = fd, av[k] = nullptr;
         fprintf(stderr,
                 "vccd: restarting (%zu MB resident; identifier table %s)\n",
                 vccd_generation_resident_megabytes(),

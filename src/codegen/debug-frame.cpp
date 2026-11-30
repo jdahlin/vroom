@@ -54,7 +54,7 @@ VPRIV void codegen_debug_frame_store(codegen_context *e, uint32_t function,
     f->frame_register = (uint8_t)frame_register;
     f->count = 0;
     f->scope_count = 0;
-    f->scopes = NULL; /* (codegen_debug_scopes_store, after the printing) */
+    f->scopes = nullptr; /* (codegen_debug_scopes_store, after the printing) */
     for (const auto &debug_local :
          vspan(e->debug_locals, e->debug_local_count)) {
         codegen_debug_local l = debug_local;

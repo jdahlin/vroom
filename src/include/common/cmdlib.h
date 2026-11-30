@@ -22,7 +22,7 @@ static inline int cmdlib_match(const cmdlib_option *options, int argc,
                                char **argv, const char **value)
 {
     if (value)
-        *value = NULL;
+        *value = nullptr;
     if (argc <= 0)
         return 0;
     for (const cmdlib_option *o = options; o->spelling; o++) {
@@ -61,12 +61,12 @@ static inline const char *cmdlib_value(const char *name, int argc, char **argv,
     const char *arg = argv[*i];
     size_t n = strlen(name);
     if (strncmp(arg, name, n))
-        return NULL;
+        return nullptr;
     if (arg[n] == '=')
         return arg + n + 1;
     if (!arg[n] && *i + 1 < argc)
         return argv[++*i];
-    return NULL;
+    return nullptr;
 }
 
 /* Forwarding drivers handle their own help only when it is the entire request. */

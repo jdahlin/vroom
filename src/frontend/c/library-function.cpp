@@ -150,7 +150,7 @@ cc_library_builtin_find(const char *n, size_t nl)
            hi = sizeof(cc_library_builtins) / sizeof(cc_library_builtins[0]);
 
     if (nl < 11 || memcmp(n, "__builtin_", 10))
-        return NULL;
+        return nullptr;
     while (lo < hi) {
         size_t m = (lo + hi) / 2;
         int r = strncmp(cc_library_builtins[m].name, n, nl);
@@ -164,7 +164,7 @@ cc_library_builtin_find(const char *n, size_t nl)
         else
             hi = m;
     }
-    return NULL;
+    return nullptr;
 }
 
 /* The generated table gives disable flags stable indices within this binary.
@@ -178,7 +178,7 @@ cc_library_disabled_find(const char *name, size_t len)
 {
     char full[128];
     if (len + 11 > sizeof full)
-        return NULL;
+        return nullptr;
     memcpy(full, "__builtin_", 10);
     memcpy(full + 10, name, len);
     full[len + 10] = 0;
@@ -214,7 +214,7 @@ CC_PRIVATE bool cc_library_builtin_is_disabled(const cc_options *o,
 /* __has_builtin: a library builtin vcc declares (the table holds only the readable ones) */
 CC_PRIVATE bool cc_library_builtin_is_known(const char *n)
 {
-    return cc_library_builtin_find(n, strlen(n)) != NULL;
+    return cc_library_builtin_find(n, strlen(n)) != nullptr;
 }
 
 CC_PRIVATE const char *cc_library_builtin_signature(const char *n)
@@ -222,7 +222,7 @@ CC_PRIVATE const char *cc_library_builtin_signature(const char *n)
     const struct cc_library_builtin_entry *b =
         cc_library_builtin_find(n, strlen(n));
 
-    return b ? b->sig : NULL;
+    return b ? b->sig : nullptr;
 }
 
 /* the symbol of the library builtin n (with its __builtin_ prefix), NULL if the
@@ -233,7 +233,7 @@ CC_PRIVATE const char *cc_library_builtin_symbol(const char *n, size_t length)
         cc_library_builtin_find(n, length);
 
     if (!b)
-        return NULL;
+        return nullptr;
     /* the integer-power builtins name compiler-runtime helpers */
     if (!strcmp(b->name, "__builtin_powi"))
         return "__powidf2";
@@ -344,7 +344,7 @@ CC_PRIVATE uint32_t cc_implicit_function_declare(cc *c, uint32_t id,
 
     return cc_declaration_bind(c, &ds, &d,
                                cc_type_function(c, cc_type_basic(AST_TYPE_INT),
-                                                NULL, 0,
+                                                nullptr, 0,
                                                 AST_TYPE_FLAG_NO_PROTOTYPE),
                                c->depth == 0);
 }
@@ -393,10 +393,10 @@ cc_library_function_find(cc *c, uint32_t id)
     if (c->o->no_builtin ||
         cc_library_builtin_is_disabled(c->o, cc_identifier_string(id),
                                        (size_t)cc_identifier_length(id)))
-        return NULL; /* disabled builtins have no implicit library declaration */
+        return nullptr; /* disabled builtins have no implicit library declaration */
     CC_LIBRARY_BSEARCH(cc_library_functions, cc_identifier_string(id),
                        (size_t)cc_identifier_length(id), f);
-    return f && f->gnu && c->o->strict_std ? NULL : f;
+    return f && f->gnu && c->o->strict_std ? nullptr : f;
 }
 
 /* the standard header that declares id, or NULL */
@@ -409,7 +409,7 @@ CC_PRIVATE const char *cc_library_header(cc *c, uint32_t id)
         return f->hdr;
     CC_LIBRARY_BSEARCH(cc_library_names, cc_identifier_string(id),
                        (size_t)cc_identifier_length(id), n);
-    return n ? n->hdr : NULL;
+    return n ? n->hdr : nullptr;
 }
 
 /* "#include <hdr>" as a fix-it on d, where the file's includes are (or at its top) */
@@ -435,7 +435,7 @@ CC_PRIVATE void cc_library_include_fixit(cc *c, diag_record *d, uint32_t loc,
 CC_PRIVATE uint32_t cc_library_function_declare(cc *c, uint32_t id,
                                                 uint32_t loc)
 {
-    static const char *const none[] = {NULL};
+    static const char *const none[] = {nullptr};
     const struct cc_library_function_entry *f = cc_library_function_find(c, id);
     ast_qualified_type fty, ret;
     int lv;

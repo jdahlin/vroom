@@ -170,12 +170,12 @@ static const char *cc_typo_c23_word(cc *c, uint32_t id)
     const char *n;
 
     if (c->o->std >= 23)
-        return NULL;
+        return nullptr;
     n = cc_identifier_name(id, &m);
     for (auto entry : t)
         if ((int)strlen(entry.w) == m && !memcmp(entry.w, n, (size_t)m))
             return entry.h;
-    return NULL;
+    return nullptr;
 }
 
 CC_PRIVATE void cc_typo_c23_word_help(cc *c, diag_record *d, uint32_t id)
@@ -208,7 +208,7 @@ CC_PRIVATE uint32_t cc_undeclared_report(cc *c, const char *msg, uint32_t id,
     if (mac) {
         int m;
         const char *t = cc_identifier_name(id, &m);
-        diag_info d = {"error", loc, &r, 1, NULL, 0, t, (uint32_t)m};
+        diag_info d = {"error", loc, &r, 1, nullptr, 0, t, (uint32_t)m};
 
         cc_report_error_limit(c), c->errors++, c->ndiag++;
         diag_report_extended(c->p, &d,
@@ -245,7 +245,7 @@ CC_PRIVATE uint32_t cc_undeclared_report(cc *c, const char *msg, uint32_t id,
                                      : "use of undeclared identifier '%.*s'",
                                   CC_IDENTIFIER(id));
             if (!tn)
-                diag_record_label_add(c->p, d, r.b, r.e, NULL);
+                diag_record_label_add(c->p, d, r.b, r.e, nullptr);
             if (w)
                 diag_record_help_set(c->p, d, "%s", w);
             else
@@ -255,7 +255,7 @@ CC_PRIVATE uint32_t cc_undeclared_report(cc *c, const char *msg, uint32_t id,
                 cc_library_include_fixit(c, d, loc, h);
             diag_record_emit(c->p, d);
         } else
-            report(c, "error", loc, &r, tn ? 0 : 1, NULL, 0,
+            report(c, "error", loc, &r, tn ? 0 : 1, nullptr, 0,
                    tn ? "unknown type name '%.*s'"
                       : "use of undeclared identifier '%.*s'",
                    CC_IDENTIFIER(id));

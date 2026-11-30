@@ -504,8 +504,8 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
                               "main")) {
         /* MinGW: main calls __main first (the constructors), as clang */
         e->has_calls = true;
-        virbuild_call(e, CODEGEN_FIXED_REFERENCE(FN___MAIN), NULL, NULL, 0,
-                      false, NULL, codegen_type_primitive(AST_TYPE_VOID));
+        virbuild_call(e, CODEGEN_FIXED_REFERENCE(FN___MAIN), nullptr, nullptr,
+                      0, false, nullptr, codegen_type_primitive(AST_TYPE_VOID));
     }
 }
 
@@ -593,7 +593,7 @@ VPRIV void virbuild_begin(codegen_context *e, uint32_t s)
     V->sealing = false;
     V->dominator_ssa_active = false;
     V->failure_reason =
-        NULL; /* (one function's reason is not the next one's) */
+        nullptr; /* (one function's reason is not the next one's) */
     V->result_type = VIR_TYPE_VOID;
     V->parameter_count = 0;
     V->current_block = virbuild_block_new(e);
@@ -668,5 +668,5 @@ VPRIV void virbuild_ecx_free(codegen_context *e)
     free(V->lowering_slots), free(V->lowering_spills), free(V->lowering_labels),
         free(V->lowering_uses), free(V->lowering_edge_labels);
     free(V);
-    e->vir_builder = NULL;
+    e->vir_builder = nullptr;
 }

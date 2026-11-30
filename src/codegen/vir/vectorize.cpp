@@ -200,7 +200,7 @@ static bool virbuild_vectorize_insn_classify(virbuild_vectorize_state *S,
     vir_insn in = V->insns[q].insn;
     const vir_opcode_info *oi = &vir_opcode_table[in.op];
     uint32_t w[3] = {in.a, in.b, in.c};
-    virbuild_vectorize_info *o[3] = {NULL, NULL, NULL}, r = {0};
+    virbuild_vectorize_info *o[3] = {nullptr, nullptr, nullptr}, r = {0};
     bool allinv = true;
     uint32_t no = 0;
 
@@ -1547,7 +1547,7 @@ static bool virbuild_vectorize_require_infos(virbuild_vectorize_state *S)
             (size_t)S->value_count + 1, sizeof *S->infos));
         S->out_of_memory = !S->infos;
     }
-    return S->infos != NULL;
+    return S->infos != nullptr;
 }
 
 /*
@@ -1633,7 +1633,7 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
     S->nfold = S->ncarry = S->gather_count = S->access_count =
         S->invariant_load_count = S->reduction_count = S->nind = S->nstep =
             S->nchk = S->nwrap = S->npin = S->none = 0,
-    S->pos = 0, S->why = NULL;
+    S->pos = 0, S->why = nullptr;
     /* the lanes: the width of the loop's first store (of its first load when it stores nothing) */
     S->lg = 0;
     for (int st = 1; st >= 0 && !S->lg; st--)

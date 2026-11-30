@@ -93,7 +93,7 @@ static int fu_cmp_u32(const void *a, const void *b)
 CC_PRIVATE void cc_field_uses_begin(cc *c, const char *path)
 {
     FILE *f = fopen(path, "r");
-    char *line = NULL;
+    char *line = nullptr;
     size_t cap = 0;
     fu *u = (fu *)calloc(1, sizeof *u);
     size_t scap = 0;
@@ -107,7 +107,7 @@ CC_PRIVATE void cc_field_uses_begin(cc *c, const char *path)
         return;
     }
     while (getline(&line, &cap, f) > 0) {
-        char *s = line, *e, *spec, *neu = NULL, *dot;
+        char *s = line, *e, *spec, *neu = nullptr, *dot;
         fu_sel *x;
 
         if ((e = strchr(s, '#')))
@@ -128,7 +128,7 @@ CC_PRIVATE void cc_field_uses_begin(cc *c, const char *path)
                 s++;
             *s = 0;
             if (neu == s)
-                neu = NULL;
+                neu = nullptr;
         }
         dot = strrchr(spec, '.');
         if (!dot || dot == spec || !dot[1]) {
@@ -143,7 +143,7 @@ CC_PRIVATE void cc_field_uses_begin(cc *c, const char *path)
         x = &u->sel[u->nsel++];
         x->owner = strndup(spec, (size_t)(dot - spec));
         x->field = strdup(dot + 1);
-        x->neu = neu ? strdup(neu) : NULL;
+        x->neu = neu ? strdup(neu) : nullptr;
         x->star = !strcmp(x->field, "*");
         if (x->star)
             u->any_star = true;
@@ -309,7 +309,7 @@ static void fu_line(cc *c, const char *kind, const fu_use *x, const char *owner,
     static const char *const roles[] = {"decl", "member", "designator",
                                         "offsetof"};
     static const char *const wheres[] = {"file", "macro", "none", "dirty"};
-    const lex_file *f = NULL;
+    const lex_file *f = nullptr;
     const char *name;
     uint32_t off = 0, line = 1, col, b = 0, nl, el, ec;
     char ex[600];
@@ -419,7 +419,7 @@ CC_PRIVATE void cc_field_uses_finish(cc *c)
         }
     }
     for (uint32_t i = 0; i < u->nsel; i++) {
-        const char *names[2] = {u->sel[i].star ? NULL : u->sel[i].field,
+        const char *names[2] = {u->sel[i].star ? nullptr : u->sel[i].field,
                                 u->sel[i].neu};
 
         for (auto &name : names) {
@@ -452,5 +452,5 @@ out:
     free(u->sel), free(u->fids), free(u->names), free(u->use), free(u->defs);
     free(u->defloc), free(u->cont_tag), free(u->cont_fld), free(u->out);
     free(u);
-    c->field_uses = NULL;
+    c->field_uses = nullptr;
 }

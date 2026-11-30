@@ -19,7 +19,7 @@ VPRIV void *pp_shared_allocate(size_t n)
 
     if (unlikely(!b0)) {
         char *b = (char *)pp_address_space_reserve(PP_SHARED_REGION_SIZE),
-             *z = NULL;
+             *z = nullptr;
 
         if (__atomic_compare_exchange_n(&pp_shared_region_base, &z, b, 0,
                                         __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
@@ -129,7 +129,7 @@ static pp_skeleton *pp_skeleton_build(const lex_file *f)
 
     /* Keep just the directive positions. The second pass only needs
 	 * these tokens and their lines, even in a large amalgamation. */
-    uint32_t *positions = NULL;
+    uint32_t *positions = nullptr;
     size_t capacity = 0;
     for (uint32_t i = 0; i < n; i++)
         if (pp_token_starts_directive(&t[i]))
@@ -218,10 +218,10 @@ static pp_skeleton *pp_skeleton_build(const lex_file *f)
 VPRIV const pp_skeleton *pp_skeleton_get(const lex_file *f, bool *fresh)
 {
     lex_file *w = VUNCONST(lex_file *, f);
-    void *fi = __atomic_load_n(&w->pp, __ATOMIC_ACQUIRE), *z = NULL;
+    void *fi = __atomic_load_n(&w->pp, __ATOMIC_ACQUIRE), *z = nullptr;
 
     *fresh = false;
-    if (likely(fi != NULL))
+    if (likely(fi != nullptr))
         return (const pp_skeleton *)fi;
     fi = pp_skeleton_build(f);
     if (!__atomic_compare_exchange_n(&w->pp, &z, fi, 0, __ATOMIC_ACQ_REL,
@@ -240,7 +240,7 @@ VPRIV uint32_t pp_file_line_of_offset(const lex_file *f, const pp_skeleton *cfi,
              hi;
 
     if (!l) {
-        uint32_t *z = NULL, c = 0;
+        uint32_t *z = nullptr, c = 0;
 
         const char *end = f->src + f->size;
         for (const char *p = f->src;

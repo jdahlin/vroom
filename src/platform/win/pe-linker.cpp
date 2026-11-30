@@ -132,7 +132,7 @@ static char *pe_format(const char *fmt, ...)
     va_list ap, aq;
     va_start(ap, fmt);
     va_copy(aq, ap);
-    int n = vsnprintf(NULL, 0, fmt, ap);
+    int n = vsnprintf(nullptr, 0, fmt, ap);
     va_end(ap);
     char *p = (char *)(pe_alloc((size_t)n + 1));
     vsnprintf(p, (size_t)n + 1, fmt, aq);
@@ -235,10 +235,10 @@ static void pe_state_reset(void)
     free(pe_imports);
     free(pe_globals);
     free(pe_hash);
-    pe_objects = NULL;
-    pe_imports = NULL;
-    pe_globals = NULL;
-    pe_hash = NULL;
+    pe_objects = nullptr;
+    pe_imports = nullptr;
+    pe_globals = nullptr;
+    pe_hash = nullptr;
     pe_object_count = pe_object_capacity = pe_import_count =
         pe_import_capacity = 0;
     pe_global_count = pe_global_capacity = pe_hash_mask = 0;

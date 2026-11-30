@@ -250,13 +250,13 @@ static vtask_thread *thread_create_locked(void)
 
     if (nthreads >= VTASK_MAX_THREADS ||
         !(t = (vtask_thread *)(calloc(1, sizeof(*t)))))
-        return NULL;
+        return nullptr;
     if (!stack_fixed) {
         stack_fixed = true;
         if (!stack_size)
             stack_size = main_stack_size();
     }
-    pthread_cond_init(&t->wake, NULL);
+    pthread_cond_init(&t->wake, nullptr);
     t->index = nthreads;
     pthread_attr_init(&at);
     pthread_attr_setstacksize(&at, stack_size);
@@ -265,7 +265,7 @@ static vtask_thread *thread_create_locked(void)
         pthread_attr_destroy(&at);
         pthread_cond_destroy(&t->wake);
         free(t);
-        return NULL;
+        return nullptr;
     }
     pthread_attr_destroy(&at);
     threads[nthreads++] = t;
@@ -344,8 +344,8 @@ static void *thread_main(void *arg)
         l = t->loop;
         fn = t->job_fn;
         fa = t->job_arg;
-        t->loop = NULL;
-        t->job_fn = NULL;
+        t->loop = nullptr;
+        t->job_fn = nullptr;
         t->assigned = false;
         pthread_mutex_unlock(&mu);
         counted = 1;
@@ -433,7 +433,7 @@ void vtask_parallel_for(size_t n, int width, vtask_item_fn *fn, void *arg,
     atomic_init(&l.next, i);
     l.want = helpers;
     l.active = 0;
-    pthread_cond_init(&l.done, NULL);
+    pthread_cond_init(&l.done, nullptr);
     pthread_mutex_lock(&mu);
     outside = !counted;
     if (outside) {

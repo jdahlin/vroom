@@ -24,7 +24,8 @@ CC_PRIVATE void cc_declaration_specifiers_unknown_type_report(
     c->undecl_ty = 0;
     s = cc_undeclared_report(
         c, ud ? "use of undeclared identifier" : "unknown type name",
-        tok(c)->id, loc, true, ud ? 0 : CC_TYPO_KEYWORDS_TYPE, ud ? NULL : &kw);
+        tok(c)->id, loc, true, ud ? 0 : CC_TYPO_KEYWORDS_TYPE,
+        ud ? nullptr : &kw);
     if (ud)
         kw = 0;
 
@@ -114,8 +115,8 @@ static uint32_t cc_tag_lookup_or_new(cc *c, int kind, uint32_t name,
                 c, "pedantic", NULL, loc,
                 "ISO C forbids forward references to 'enum' types");
         if (name && c->in_proto)
-            cc_report_warning(c, "visibility", true, NULL, loc, NULL, 0, NULL,
-                              0,
+            cc_report_warning(c, "visibility", true, nullptr, loc, nullptr, 0,
+                              nullptr, 0,
                               "declaration of '%s %.*s' will not be visible "
                               "outside of this function",
                               kind == AST_TYPE_STRUCT  ? "struct"
@@ -455,7 +456,7 @@ cc_declaration_specifiers_tag_semicolon_recover(cc *c, int kind)
         DIAG_APPLICABILITY_MAYBE}; /* (a guess: often two names in a row) */
     ptok *t = c->tk;
 
-    report(c, "error", e, NULL, 0, &fx,
+    report(c, "error", e, nullptr, 0, &fx,
            !(c->prevflags & PP_TOKEN_FLAG_FROM_MACRO), "expected ';' after %s",
            kind == AST_TYPE_ENUM    ? "enum"
            : kind == AST_TYPE_UNION ? "union"
@@ -745,7 +746,7 @@ again:
                 if (v < 0 || (v & (v - 1))) { /* 0: no effect (C11) */
                     diag_span r = cc_node_range(c, vn);
 
-                    report(c, "error", aloc, &r, vn ? 1 : 0, NULL, 0,
+                    report(c, "error", aloc, &r, vn ? 1 : 0, nullptr, 0,
                            "requested alignment is not a power of 2");
                 }
                 a = v < 0 || (v & (v - 1)) ? 0 : (uint32_t)v;
@@ -761,7 +762,8 @@ again:
 
             if (t->id == KW__ExtInt)
                 cc_report_warning(
-                    c, "deprecated-type", true, NULL, loc, NULL, 0, NULL, 0,
+                    c, "deprecated-type", true, nullptr, loc, nullptr, 0,
+                    nullptr, 0,
                     "'_ExtInt' is deprecated; use '_BitInt' instead");
             if (base || have_named || nlong)
                 cc_report_error(
@@ -771,7 +773,7 @@ again:
             any = true;
             next(c);
             open = cc_token_expect_left_paren(c);
-            cc_constant_expression_parse(c, &width, NULL);
+            cc_constant_expression_parse(c, &width, nullptr);
             cc_token_expect_match(c, LEX_TOKEN_RIGHT_PAREN, open);
             if (width < 1 || width > 8388608) {
                 cc_report_error(c, loc,

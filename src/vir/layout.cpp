@@ -125,7 +125,7 @@ static void vir_layout_order_range(vir_layout_state *L, uint32_t lo,
             ;
         t = last > at ? &f->insns[f->blocks[L->order[last - 1]].first +
                                   f->blocks[L->order[last - 1]].insn_count - 1]
-                      : NULL;
+                      : nullptr;
         if (t && t->op == VIR_OP_BR && L->chase[t->a] == b) {
             L->order[(*n)++] = b;
         } else {

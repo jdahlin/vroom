@@ -210,7 +210,7 @@ static void diag_snippet_render(pp *p, vbuffer *b, const pp_file_entry *e,
     uint32_t off = d->loc - e->location_base, size = e->lex_file->size, ls, le,
              line, width, nd;
     char num[16];
-    vbuffer cl = {0}, fl = {0};
+    vbuffer cl = {nullptr}, fl = {nullptr};
     bool anyfix = false;
     uint32_t l0,
         l1; /* the lines shown (clang: grown to the ranges, at most 16) */
@@ -305,7 +305,7 @@ VPRIV bool diag_head_render(pp *p, vbuffer *b, const diag_record *d,
 {
     const char *name, *what = diag_level_name(d->level);
     uint32_t nl, line, col;
-    const pp_file_entry *e = NULL;
+    const pp_file_entry *e = nullptr;
     bool has =
         d->loc != UINT32_MAX &&
         pp_location_is_valid(p, d->loc, &e); /* UINT32_MAX: no location */

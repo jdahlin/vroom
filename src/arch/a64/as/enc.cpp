@@ -823,7 +823,7 @@ static const Mn *lookup(const char *s, size_t n)
         if (!lc_cmp(s, n, m->name))
             return m;
     }
-    return 0;
+    return nullptr;
 }
 
 /* ---------------------------------------------------------------- integer data processing */
@@ -999,11 +999,12 @@ static int k_addsub(Ctx *c, const Mn *m)
         if ((s && issp(&o[0])) || (!s && iszr(&o[0])) || iszr(&o[1]))
             BADOPS;
         return addsub_imm(c, sf, op, s, R(&o[0]), R(&o[1]), &o[2],
-                          c->n == 4 ? &o[3] : 0);
+                          c->n == 4 ? &o[3] : nullptr);
     }
     if (!isgpr(&o[2]))
         BADOPS;
-    return addsub_reg(c, sf, op, s, &o[0], &o[1], &o[2], c->n == 4 ? &o[3] : 0);
+    return addsub_reg(c, sf, op, s, &o[0], &o[1], &o[2],
+                      c->n == 4 ? &o[3] : nullptr);
 }
 
 static int k_cmp(Ctx *c, const Mn *m)
@@ -1018,10 +1019,11 @@ static int k_cmp(Ctx *c, const Mn *m)
     zr.sp = 0;
     if (isimm(&o[1]))
         return addsub_imm(c, sf, op, 1, 31, R(&o[0]), &o[1],
-                          c->n == 3 ? &o[2] : 0);
+                          c->n == 3 ? &o[2] : nullptr);
     if (!isgpr(&o[1]))
         BADOPS;
-    return addsub_reg(c, sf, op, 1, &zr, &o[0], &o[1], c->n == 3 ? &o[2] : 0);
+    return addsub_reg(c, sf, op, 1, &zr, &o[0], &o[1],
+                      c->n == 3 ? &o[2] : nullptr);
 }
 
 static int k_vnot(Ctx *c, const Mn *m);
@@ -1135,7 +1137,7 @@ static int k_logic(Ctx *c, const Mn *m)
     if (!gpr_nosp(&o[0]) || !gpr_nosp(&o[2]))
         BADOPS;
     return logic_reg(c, sf, opc, inv, R(&o[0]), R(&o[1]), &o[2],
-                     c->n == 4 ? &o[3] : 0);
+                     c->n == 4 ? &o[3] : nullptr);
 }
 
 static int k_tst(Ctx *c, const Mn *m)
@@ -1157,7 +1159,8 @@ static int k_tst(Ctx *c, const Mn *m)
         *c->out = a64_logic_imm(sf, 3, 31, R(&o[0]), (unsigned)e);
         return 0;
     }
-    return logic_reg(c, sf, 3, 0, 31, R(&o[0]), &o[1], c->n == 3 ? &o[2] : 0);
+    return logic_reg(c, sf, 3, 0, 31, R(&o[0]), &o[1],
+                     c->n == 3 ? &o[2] : nullptr);
 }
 
 static int movz_fits(uint64_t v, int sf, unsigned *imm, unsigned *hw)
@@ -1990,7 +1993,7 @@ static int k_ldst(Ctx *c, const Mn *m)
     if (o[1].kind != A64O_MEM)
         BADOPS;
     int r = ldst_common(c, size, v, opc, scale, R(&o[0]), &o[1],
-                        c->n == 3 ? &o[2] : 0, 0);
+                        c->n == 3 ? &o[2] : nullptr, 0);
     if (r == -1)
         BADOPS;
     return r < 0 ? -1 : 0;
@@ -2023,7 +2026,7 @@ static int k_ldstu(Ctx *c, const Mn *m)
         opc = (unsigned)load;
         scale = (int)size;
     }
-    int r = ldst_common(c, size, v, opc, scale, R(&o[0]), &o[1], 0, 1);
+    int r = ldst_common(c, size, v, opc, scale, R(&o[0]), &o[1], nullptr, 1);
     if (r == -1)
         BADOPS;
     return r < 0 ? -1 : 0;
@@ -2183,7 +2186,7 @@ static int k_prfm(Ctx *c, const Mn *m)
     if (op < 0 || op > 31)
         FAIL("prefetch hint expected");
     /* prfm = ldr x-sized with opc 2 */
-    int r = ldst_common(c, 3, 0, 2, 3, (unsigned)op, &o[1], 0, 0);
+    int r = ldst_common(c, 3, 0, 2, 3, (unsigned)op, &o[1], nullptr, 0);
     if (r == -1)
         BADOPS;
     return r < 0 ? -1 : 0;
@@ -2332,8 +2335,8 @@ static int k_exc(Ctx *c, const Mn *m)
 static int barrier_opt(const A64Op *o)
 {
     static const char *t[16] = {
-        0, "oshld", "oshst", "osh", 0, "nshld", "nshst", "nsh",
-        0, "ishld", "ishst", "ish", 0, "ld",    "st",    "sy"};
+        nullptr, "oshld", "oshst", "osh", nullptr, "nshld", "nshst", "nsh",
+        nullptr, "ishld", "ishst", "ish", nullptr, "ld",    "st",    "sy"};
     if (o->kind == A64O_NAME) {
         for (int i = 0; i < 16; i++)
             if (t[i] && strlen(t[i]) == o->nlen &&
@@ -3201,7 +3204,7 @@ static int k_atomic(Ctx *c, const char *mn, size_t n, int *r)
                   R(&o[0]) << 16 | (unsigned)o[2].reg << 5 | R(&o[1]);
         break;
     }
-    *c->err = 0;
+    *c->err = nullptr;
     *r = 0;
     return 1;
 }
@@ -3692,7 +3695,7 @@ static int k_mtem(Ctx *c, const Mn *m)
 /* FEAT_LSUI: cas{a}{l}t, swp{a}{l}t, ldt<add|clr|set>{a}{l}, stt<add|clr|set>{l} */
 static int k_lsui(Ctx *c, const char *mn, size_t n, int *r)
 {
-    static const char *const ops[] = {"add", "clr", 0, "set"};
+    static const char *const ops[] = {"add", "clr", nullptr, "set"};
     const A64Op *o = c->op;
     size_t k = 0;
     int cls = -1, a = 0, l = 0;
@@ -3749,7 +3752,7 @@ static int k_lsui(Ctx *c, const char *mn, size_t n, int *r)
                       (uint32_t)l << 22 | R(&o[0]) << 16 |
                       (unsigned)o[2].reg << 5 | R(&o[1]);
     }
-    *c->err = 0;
+    *c->err = nullptr;
     *r = 0;
     return 1;
 }
@@ -3909,7 +3912,7 @@ static const Vf *vlookup(const char *mn, size_t n)
         else
             hi = mid;
     }
-    return 0;
+    return nullptr;
 }
 
 static int isvec(const A64Op *o)
@@ -4140,7 +4143,7 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
 {
     Ctx c = {op, nop, out, fix, err, mn};
     fix->type = 0;
-    *err = 0;
+    *err = nullptr;
     const Mn *m = lookup(mn, n);
     /* none of the table's names is a b.cond, an LSUI form or an atomic,
 	 * except the exclusives, which k_atomic encodes */

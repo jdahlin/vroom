@@ -62,7 +62,7 @@ static const elf_symbol *ld_lazy_object_globals(struct ld_context *ctx,
     if (!p->file_bytes) {
         p->file_bytes = ld_file_map(ctx, p->path, &p->size);
         if (!p->file_bytes)
-            return NULL;
+            return nullptr;
     }
     if ((uintptr_t)p->file_bytes & 7) {
         uint8_t *c = (uint8_t *)ld_region_alloc(p->size);
@@ -74,7 +74,7 @@ static const elf_symbol *ld_lazy_object_globals(struct ld_context *ctx,
 
     if (p->size < sizeof(elf_file_header) ||
         memcmp(eh->e_ident, "\177ELF\2\1", 6))
-        return NULL;
+        return nullptr;
     ld_object o = {
         .path = p->path, .file_bytes = p->file_bytes, .size = p->size};
     ctx->inputs.quiet = true; /* ld_object_parse reports */
@@ -82,7 +82,7 @@ static const elf_symbol *ld_lazy_object_globals(struct ld_context *ctx,
 
     ctx->inputs.quiet = false;
     if (!ok)
-        return NULL;
+        return nullptr;
     for (auto &section_header :
          vspan(o.section_headers, o.section_header_count))
         if (section_header.sh_type == SHT_SYMTAB) {
@@ -96,7 +96,7 @@ static const elf_symbol *ld_lazy_object_globals(struct ld_context *ctx,
             return y + section_header.sh_info;
         }
     *n = 0;
-    return NULL;
+    return nullptr;
 }
 
 static void ld_lazy_member_extract(struct ld_context *ctx, uint32_t c);

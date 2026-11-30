@@ -50,12 +50,12 @@ cc_deprecated_use_report(cc *c, uint32_t loc, uint32_t name, const attrs *a,
         !c->attr[c->syms[c->fn].attrs].unavail)
         return; /* clang: not inside a deprecated function */
     if (a->deprmsg)
-        cc_report_warning(c, "deprecated-declarations", true, NULL, loc, NULL,
-                          0, NULL, 0, "'%.*s' is deprecated: %s",
+        cc_report_warning(c, "deprecated-declarations", true, nullptr, loc,
+                          nullptr, 0, nullptr, 0, "'%.*s' is deprecated: %s",
                           CC_IDENTIFIER(name), c->strs[a->deprmsg - 1].s);
     else
-        cc_report_warning(c, "deprecated-declarations", true, NULL, loc, NULL,
-                          0, NULL, 0, "'%.*s' is deprecated",
+        cc_report_warning(c, "deprecated-declarations", true, nullptr, loc,
+                          nullptr, 0, nullptr, 0, "'%.*s' is deprecated",
                           CC_IDENTIFIER(name));
     cc_report_note(c, a->depr,
                    "'%.*s' has been explicitly marked deprecated here",
@@ -202,8 +202,8 @@ CC_PRIVATE uint32_t cc_declaration_bind(cc *c,
             t = ft;
         else
             cc_report_warning(
-                c, "ignored-attributes", true, NULL, at.fnabi_loc, NULL, 0,
-                NULL, 0,
+                c, "ignored-attributes", true, nullptr, at.fnabi_loc, nullptr,
+                0, nullptr, 0,
                 "'%s' only applies to function types; type here is '%s'",
                 at.fnabi == CC_FNABI_MS ? "ms_abi" : "sysv_abi", tyname(c, t));
     }
@@ -873,7 +873,7 @@ CC_PRIVATE void cc_declaration_parse(cc *c, cc_id_list *out, bool file)
                     /* clang: at the name, the initializer underlined */
                     diag_span r = cc_node_range(c, cc_assignment_parse(c));
 
-                    report(c, "error", d.loc, &r, 1, NULL, 0,
+                    report(c, "error", d.loc, &r, 1, nullptr, 0,
                            "variable-sized object may not be initialized");
                     v = 0;
                 }
@@ -958,14 +958,14 @@ CC_PRIVATE void cc_declaration_parse(cc *c, cc_id_list *out, bool file)
                     diag_span r = cc_node_range(c, bad);
 
                     report(
-                        c, "error", cc_expression_location(c, bad), &r, 1, NULL,
-                        0,
+                        c, "error", cc_expression_location(c, bad), &r, 1,
+                        nullptr, 0,
                         "initializer element is not a compile-time constant");
                     /* the runtime-behaviour warnings only for an initializer that runs (not a constant) */
                     for (int k = 0; k < c->ndefer; k++)
-                        cc_report_warning(c, "division-by-zero", true, NULL,
+                        cc_report_warning(c, "division-by-zero", true, nullptr,
                                           c->defer[k].loc, &c->defer[k].r, 1,
-                                          NULL, 0, "%s by zero is undefined",
+                                          nullptr, 0, "%s by zero is undefined",
                                           c->defer[k].rem ? "remainder"
                                                           : "division");
                 }

@@ -24,7 +24,7 @@ VPRIV const pp_file_entry *pp_location_file_entry(const pp *p, uint32_t loc)
            !p->files[lo]
                 .lex_file) /* a dependency-only entry (pp_dependency_add) */
         lo--;
-    return p->file_count ? &p->files[lo] : NULL;
+    return p->file_count ? &p->files[lo] : nullptr;
 }
 
 VPRIV uint32_t pp_location_line(const pp *p, uint32_t loc)

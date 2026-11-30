@@ -11,14 +11,14 @@ CC_PRIVATE void cc_x86_target_attribute_parse(cc *c, attrs *a, uint32_t str,
     x86_features features = c->o->x86_features_set ? c->o->x86_raw
                                                    : cc_x86_features_get(c, 0),
                  disabled = c->o->x86_disabled;
-    char *copy = strdup(text), *save = NULL, *part;
+    char *copy = strdup(text), *save = nullptr, *part;
     bool valid = true;
     for (part = strtok_r(copy, ",", &save); part;
-         part = strtok_r(NULL, ",", &save)) {
+         part = strtok_r(nullptr, ",", &save)) {
         if (!strncmp(part, "arch=", 5) &&
             !x86_cpu_features(part + 5, &features)) {
             diag_info d = {.what = "warning", .loc = loc};
-            diag_warning_report(c->p, "ignored-attributes", true, NULL, &d,
+            diag_warning_report(c->p, "ignored-attributes", true, nullptr, &d,
                                 "unsupported '%s' in the 'target' attribute "
                                 "string; 'target' attribute ignored",
                                 part);
@@ -31,9 +31,9 @@ CC_PRIVATE void cc_x86_target_attribute_parse(cc *c, attrs *a, uint32_t str,
             c->o->x86_override_on.bits[i];
     free(copy);
     copy = strdup(text);
-    save = NULL;
+    save = nullptr;
     for (part = strtok_r(copy, ",", &save); part;
-         part = strtok_r(NULL, ",", &save)) {
+         part = strtok_r(nullptr, ",", &save)) {
         if (!strncmp(part, "arch=", 5) || !strcmp(part, "default"))
             continue;
         if (!strcmp(part, "general-regs-only")) {
@@ -52,7 +52,7 @@ CC_PRIVATE void cc_x86_target_attribute_parse(cc *c, attrs *a, uint32_t str,
         int bit = x86_feature_find(name);
         if (bit < 0 || !x86_feature_has(x86_attr_valid, (unsigned)bit)) {
             diag_info d = {.what = "warning", .loc = loc};
-            diag_warning_report(c->p, "ignored-attributes", true, NULL, &d,
+            diag_warning_report(c->p, "ignored-attributes", true, nullptr, &d,
                                 "unsupported '%s' in the 'target' attribute "
                                 "string; 'target' attribute ignored",
                                 part);

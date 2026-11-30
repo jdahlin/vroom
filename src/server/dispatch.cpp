@@ -33,7 +33,7 @@ VPRIV int vccd_request_handle(const struct vccd_request *r, const char **kind)
         -1; /* the shim sends VCC_UMASK; outputs then get 0666 & ~umask */
     for (char **e = r->envp; *e; e++)
         if (!strncmp(*e, "VCC_UMASK=", 10))
-            driver_client_umask = (int)(strtoul(*e + 10, NULL, 8) & 0777);
+            driver_client_umask = (int)(strtoul(*e + 10, nullptr, 8) & 0777);
     status = vccd_request_dispatch(r, kind);
 
     if (!strcmp(*kind, "cc-own") || !strcmp(*kind, "cc") ||
@@ -97,7 +97,7 @@ static int vccd_request_dispatch(const struct vccd_request *r,
         }
         for (int i = 1; i < r->argc; i++)
             if (vccd_capabilities_ld_option_is_rejected(
-                    r->argv[i], i + 1 < r->argc ? r->argv[i + 1] : NULL)) {
+                    r->argv[i], i + 1 < r->argc ? r->argv[i + 1] : nullptr)) {
                 *kind = "ld-reject";
                 atomic_fetch_add(&vccd_probe_count, 1);
                 vccd_request_message_write(
@@ -127,7 +127,7 @@ static int vccd_request_dispatch(const struct vccd_request *r,
         !strncmp(r->argv[1], "--target=", 9) && !strchr(r->argv[1], ' ')) {
         /* the target triple normalized as clang: arch-os-env gets the vendor "unknown" */
         const char *t = r->argv[1] + 9, *d1 = strchr(t, '-'),
-                   *d2 = d1 ? strchr(d1 + 1, '-') : NULL;
+                   *d2 = d1 ? strchr(d1 + 1, '-') : nullptr;
         char line[512];
         int n;
 
@@ -178,8 +178,8 @@ static int vccd_request_dispatch(const struct vccd_request *r,
         (!r->argv[1][18] || r->argv[1][18] == '=')) {
         *kind = "cc-diags";
         atomic_fetch_add(&vccd_probe_count, 1);
-        return vccd_diagnostics_query(r->argv[1][18] ? r->argv[1] + 19 : NULL,
-                                      r->fds[1], r->fds[2]);
+        return vccd_diagnostics_query(
+            r->argv[1][18] ? r->argv[1] + 19 : nullptr, r->fds[1], r->fds[2]);
     }
     probe = vccd_probe_kind_classify(r);
     if (probe) {
@@ -206,7 +206,7 @@ static int vccd_request_dispatch(const struct vccd_request *r,
     }
     if (vccd_backend_socket && vccd_request_is_host_link(r)) {
         /* vcc compiles, the backend links the object with the command's options */
-        const char *in = vccd_request_input_find(r), *out = NULL,
+        const char *in = vccd_request_input_find(r), *out = nullptr,
                    *td = getenv("TMPDIR");
         char tmp[4096],
             **av = (char **)(malloc((size_t)(r->argc + 4) * sizeof(char *))),
@@ -248,7 +248,7 @@ static int vccd_request_dispatch(const struct vccd_request *r,
         av[n++] = "-c";
         if (deps && !mt)
             av[n++] = "-MT", av[n++] = VUNCONST(char *, out);
-        av[n] = NULL;
+        av[n] = nullptr;
         if (lv && driver_job_run(n, av, &e) == 0) {
             /* the link: the object for the source, no dependency options */
             for (int i = 0; i < r->argc; i++) {
@@ -265,7 +265,7 @@ static int vccd_request_dispatch(const struct vccd_request *r,
                 }
                 lv[ln++] = a == in ? tmp : r->argv[i];
             }
-            lv[ln] = NULL;
+            lv[ln] = nullptr;
             atomic_fetch_add(&vccd_compile_count, 1);
             atomic_fetch_add(&vccd_forward_count, 1);
             *kind = "cc-link";
@@ -302,7 +302,7 @@ plain:
     }
     if (vccd_request_is_compile(r) && !vccd_backend_socket) {
         /* no fallback: what vcc cannot compile fails, with vcc's diagnostics */
-        int status = vccd_compile_in_process(r, NULL, 0, true);
+        int status = vccd_compile_in_process(r, nullptr, 0, true);
 
         *kind = "cc-own";
         atomic_fetch_add(status ? &vccd_failure_count : &vccd_compile_count, 1);
@@ -310,7 +310,7 @@ plain:
     }
     if (vccd_request_is_compile(r)) {
         bool in_stdin = !strcmp(vccd_request_input_find(r), "-");
-        char *src = NULL;
+        char *src = nullptr;
         size_t len = 0;
         int st;
 

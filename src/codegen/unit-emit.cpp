@@ -303,7 +303,7 @@ static void *codegen_worker_run(void *arg)
     }
     pthread_cond_broadcast(&E->queue_condition);
     pthread_mutex_unlock(&E->queue_mutex);
-    return NULL;
+    return nullptr;
 }
 
 /* one slot of the drain loop (vtask_parallel_for item) */
@@ -425,7 +425,7 @@ static int codegen_chunks_commit(cc *c, const cc_options *o, const char *hp,
     codegen_object_target_set(c, R.object);
     as_dwarf_version_set(R.assembler, o->dbg_version);
     as_debug_directory_set(
-        R.assembler, NULL); /* (the line table is the printer's .loc rows) */
+        R.assembler, nullptr); /* (the line table is the printer's .loc rows) */
     as_begin(R.assembler, R.object, "<vcc>");
     if (as_snippet_assemble(R.assembler, hp, hn))
         r = -1;
@@ -570,7 +570,7 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
         &er[1], c->nsym + 64, "emit.extref");
     E.refptr = CODEGEN_IS_WIN64(c)
                    ? (__typeof__(E.refptr))calloc(c->nsym + 64, 1)
-                   : NULL; /* (Windows only: the .refptr. stubs) */
+                   : nullptr; /* (Windows only: the .refptr. stubs) */
     E.symbol_flags =
         (uint8_t *)vjob_region_acquire(&er[2], c->nsym + 64, "emit.sflags");
     E.float_facts =
@@ -589,11 +589,11 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
         &er[8],
         ((size_t)c->nsym + c->nstr + c->ntlasm + 64) * sizeof(codegen_chunk),
         "emit.chunks"));
-    pthread_mutex_init(&E.queue_mutex, NULL);
-    pthread_cond_init(&E.queue_condition, NULL);
-    pthread_mutex_init(&E.chunk_mutex, NULL);
-    pthread_mutex_init(&E.diagnostic_mutex, NULL);
-    pthread_mutex_init(&E.debug_mutex, NULL);
+    pthread_mutex_init(&E.queue_mutex, nullptr);
+    pthread_cond_init(&E.queue_condition, nullptr);
+    pthread_mutex_init(&E.chunk_mutex, nullptr);
+    pthread_mutex_init(&E.diagnostic_mutex, nullptr);
+    pthread_mutex_init(&E.debug_mutex, nullptr);
     E.walked = (_Atomic(uint8_t) *)vjob_region_acquire(&er[9], c->nsym + 64,
                                                        "emit.walked");
     E.function_node_counts = (uint16_t *)(vjob_region_acquire(
@@ -622,16 +622,16 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
         if (!E.debug_frames)
             vout_of_memory();
     }
-    E.stats = getenv("VCC_EMIT_STATS") != NULL;
+    E.stats = getenv("VCC_EMIT_STATS") != nullptr;
     E.vir_statistics = o->vir_aid.stats;
     virbuild_pass_switch_read(&E.vir_pass_switch,
-                              o->optimize.vir ? o->vir_aid.passes : NULL);
+                              o->optimize.vir ? o->vir_aid.passes : nullptr);
     if (o->optimize.vir && o->vir_aid.functions)
         virbuild_function_list_read(&E, o->vir_aid.functions);
-    E.record_statistics = getenv("VCC_REC_STATS") != NULL;
-    E.cleanups_disabled = getenv("VCC_NOOPT") != NULL;
+    E.record_statistics = getenv("VCC_REC_STATS") != nullptr;
+    E.cleanups_disabled = getenv("VCC_NOOPT") != nullptr;
     /* wasm64: objects from the text, through arch/wasm/as */
-    E.object_text = getenv("VCC_OBJ_TEXT") != NULL || WASM(c);
+    E.object_text = getenv("VCC_OBJ_TEXT") != nullptr || WASM(c);
     /* -g: the line table is the assembler's, from the printer's .loc */
     if (o->debug && !CODEGEN_IS_DARWIN(c) && !WASM(c) && !CODEGEN_IS_X64(c))
         E.object_text = true;
@@ -704,7 +704,7 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
             VJOB_REGION_SCRATCH); /* (the calls are written before they are read) */
     codegen_inline_sizes_free(&E);
     free(E.once);
-    E.once = NULL;
+    E.once = nullptr;
     /* stitch */
     qsort(E.chunks, E.chunk_count, sizeof(codegen_chunk),
           codegen_chunk_compare);
@@ -911,7 +911,7 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
 #endif
                     if (codegen_object_target_set(c, o->obj),
                         as_dwarf_version_set(o->as, o->dbg_version),
-                        as_debug_directory_set(o->as, NULL),
+                        as_debug_directory_set(o->as, nullptr),
                         as_run(o->as, o->obj, all.p, all.n, "<vcc>", &msg)) {
                     codegen_assembler_error_report(c, "assembler: %s", msg);
                     E.errors++;
@@ -1059,14 +1059,15 @@ int codegen_unit_emit(cc *c, const cc_options *o)
 
     memset(K, 0, sizeof(K));
     for (int i = 1; i < n; i++)
-        if (codegen_unit_round_emit(c, o, false, mf, &again, false, NULL, NULL))
+        if (codegen_unit_round_emit(c, o, false, mf, &again, false, nullptr,
+                                    nullptr))
             break;
     for (int round = 0; round < 8; round++) {
         codegen_keep *prev = &K[round & 1], *next = &K[(round + 1) & 1];
 
         codegen_keep_free(next);
         err = codegen_unit_round_emit(c, o, true, mf, &again, round == 7,
-                                      round ? prev : NULL, next);
+                                      round ? prev : nullptr, next);
         if (err || !again)
             break;
     }

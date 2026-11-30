@@ -403,5 +403,5 @@ VPRIV void virbuild_dominator_ssa_free(virbuild_context *V)
     free(D->frontier.at), free(D->definition_blocks.at), free(D->set.at),
         free(D->break_position.at), free(D->break_block.at), free(D->variables);
     free(D);
-    V->dominator_ssa = NULL;
+    V->dominator_ssa = nullptr;
 }

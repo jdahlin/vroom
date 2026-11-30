@@ -264,11 +264,11 @@ VPRIV ld_global_symbol *dyn_imported(struct ld_context *ctx, const ld_object *o,
                                      uint32_t symi)
 {
     if (!ctx->dyn.dynexe || symi < o->first_global_index)
-        return NULL;
+        return nullptr;
     ld_global_symbol *s =
         &ctx->symbols.globals[o->global_slots[symi - o->first_global_index]];
 
-    return s->dso1 ? s : NULL;
+    return s->dso1 ? s : nullptr;
 }
 
 VPRIV void reloc_where(struct ld_context *ctx, const ld_object *o,
@@ -716,7 +716,7 @@ VPRIV void dyn_after_scan(struct ld_context *ctx)
     if (ctx->options.rpath)
         ctx->dyn.rpath = xstr_add(ctx, ctx->options.rpath);
     ctx->dyn.nxdyn =
-        ctx->dyn.needed.n + (ctx->options.rpath != NULL) + 1 /* DEBUG */ +
+        ctx->dyn.needed.n + (ctx->options.rpath != nullptr) + 1 /* DEBUG */ +
         3 /* RELA */ + 4 /* PLT */ + 4 /* SYMTAB.. */ + 2 /* hashes */ +
         3 /* versions */ + (init ? 1 : 0) + (fini ? 1 : 0) +
         6 /* (pre)init/fini arrays */ + 2 /* FLAGS, FLAGS_1 */ + 1 /* NULL */;

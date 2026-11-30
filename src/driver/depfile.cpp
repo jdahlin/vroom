@@ -81,7 +81,7 @@ VPRIV void driver_depfile_names(struct driver_job *job)
     job->depfile_omit_system = job->dependency_print_mode
                                    ? job->dependency_print_mode == 2
                                    : job->dependency_file_mode == 2;
-    job->depfile_first_input = NULL;
+    job->depfile_first_input = nullptr;
 
     if (!job->depfile_target)
         job->depfile_target =
@@ -101,7 +101,7 @@ VPRIV void driver_depfile_names(struct driver_job *job)
         const char *sl = strrchr(st, '/'), *dot = strrchr(st, '.');
 
         if (dot && sl && dot < sl)
-            dot = NULL;
+            dot = nullptr;
         snprintf(job->depfile_name_buffer, sizeof(job->depfile_name_buffer),
                  "%.*s.d", (int)(dot ? dot - st : (long)strlen(st)), st);
         job->depfile = job->depfile_name_buffer;

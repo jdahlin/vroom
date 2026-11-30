@@ -347,7 +347,7 @@ static uint32_t x64_abi_bool_lane_count(cc *c, ast_qualified_type t)
         return x64_abi_bool_lane_count(c, ty->base);
     if (codegen_type_is_record(c, t)) {
         const tag *r = &c->tags[ty->aux];
-        const field *only = NULL;
+        const field *only = nullptr;
         for (const auto &entry : r->fields_range()) {
             const field *f = &entry;
             if (!codegen_type_size(c, f->ty) || (f->bitfield && !f->width))
@@ -889,7 +889,7 @@ VPRIV codegen_value x64_call(codegen_context *e, uint32_t ref,
         if (fn)
             x64_mov(e, RAX, R11);
         i = x64_record_emit(e, X64_OP_TAILCALL);
-        i->condition = fn != NULL;
+        i->condition = fn != nullptr;
         if (!fn)
             i->reference = ref;
     } else if (fn) {
@@ -1389,7 +1389,7 @@ VPRIV void x64_ret(codegen_context *e, codegen_value *v, ast_qualified_type t,
     if (v && codegen_type_is_float(c, t)) {
         x64_mov(e, XMM0, v->register_number);
         x64_tfree(e, v->register_number);
-        v = NULL;
+        v = nullptr;
     }
     if (v) {
         int r = x64_toreg(e, v);

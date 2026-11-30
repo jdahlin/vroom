@@ -198,13 +198,13 @@ VPRIV int as_directive_reloc(as_context *a, const char *p, const char *e)
         off = (uint64_t)ov.c;
     else {
         /* .reloc sym+c: an offset in sym's section (MC: the section of the offset) */
-        ElfSym *t = ov.add && !ov.sub ? elf_symp(o, ov.add) : 0;
+        ElfSym *t = ov.add && !ov.sub ? elf_symp(o, ov.add) : nullptr;
         if (!t || !(t->flags & ESYM_DEFINED) || (t->flags & ESYM_ABS))
             return as_error_report(a,
                                    ".reloc offset is not absolute or a label");
         if (!size) {
-            as_reloc_fixup_add(o, t->frag, t->value + (uint64_t)ov.c, 0, type,
-                               v);
+            as_reloc_fixup_add(o, t->frag, t->value + (uint64_t)ov.c, nullptr,
+                               type, v);
             return 0;
         }
         sec = elf_frag(o, t->frag)->sec;
@@ -219,7 +219,7 @@ VPRIV int as_directive_reloc(as_context *a, const char *p, const char *e)
         if (off >= at && off + size <= at + fr->size + (size == 0)) {
             uint64_t k = off - at;
             if (!size) {
-                as_reloc_fixup_add(o, f, k, 0, type, v);
+                as_reloc_fixup_add(o, f, k, nullptr, type, v);
                 return 0;
             }
             for (ElfChunk *ch = fr->head; ch; ch = ch->next) {
@@ -446,7 +446,7 @@ VPRIV int as_directive_float(as_context *a, const char *p, const char *e,
         else if (size == 4) { /* rounded once, from the text */
             float f = __builtin_isinf(d) || __builtin_isnan(d)
                           ? (float)d
-                          : strtof(s, NULL);
+                          : strtof(s, nullptr);
             uint32_t b32;
             if (neg)
                 f = -f;

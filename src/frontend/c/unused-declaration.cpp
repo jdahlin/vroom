@@ -16,11 +16,11 @@ static uint32_t cc_report_hard_error_count(cc *c)
    ActOnPopScope, in declaration order) */
 CC_PRIVATE void cc_unused_variables_report(cc *c, uint32_t m)
 {
-    static const char *const g[] = {"unused", "all", "most", NULL};
+    static const char *const g[] = {"unused", "all", "most", nullptr};
 
     for (uint32_t i = m; i < c->nsstack; i++) {
         sym *y = &c->syms[c->sstack[i]];
-        const attrs *a = y->attrs ? &c->attr[y->attrs] : NULL;
+        const attrs *a = y->attrs ? &c->attr[y->attrs] : nullptr;
         diag_span r;
 
         if (y->kind != AST_SYMBOL_VARIABLE || !y->name ||
@@ -34,14 +34,14 @@ CC_PRIVATE void cc_unused_variables_report(cc *c, uint32_t m)
             if (!y->nref) {
                 diag_info d = {"warning",
                                y->loc,
-                               NULL,
+                               nullptr,
                                0,
-                               NULL,
+                               nullptr,
                                0,
                                cc_identifier_string(y->name),
                                (uint32_t)cc_identifier_length(y->name)};
                 static const char *const gb[] = {"unused-but-set", "unused",
-                                                 "all", "most", NULL};
+                                                 "all", "most", nullptr};
 
                 diag_warning_report(c->p, "unused-but-set-variable", false, gb,
                                     &d, "variable '%.*s' set but not used",
@@ -55,7 +55,7 @@ CC_PRIVATE void cc_unused_variables_report(cc *c, uint32_t m)
                            y->loc,
                            &r,
                            1,
-                           NULL,
+                           nullptr,
                            0,
                            cc_identifier_string(y->name),
                            (uint32_t)cc_identifier_length(y->name)};
@@ -71,9 +71,9 @@ CC_PRIVATE void cc_unused_variables_report(cc *c, uint32_t m)
    of the main file never named, at its definition (clang's end of TU) */
 CC_PRIVATE void cc_unused_statics_report(cc *c)
 {
-    static const char *const g[] = {"unused", "all", "most", NULL};
+    static const char *const g[] = {"unused", "all", "most", nullptr};
     static const char *const gc[] = {"unused-variable", "unused", "all", "most",
-                                     NULL};
+                                     nullptr};
 
     if (cc_report_hard_error_count(c))
         return;
@@ -98,7 +98,7 @@ CC_PRIVATE void cc_unused_statics_report(cc *c)
             continue;
         for (uint32_t s = i; s; s = c->syms[s].next) {
             const sym *z = &c->syms[s];
-            const attrs *a = z->attrs ? &c->attr[z->attrs] : NULL;
+            const attrs *a = z->attrs ? &c->attr[z->attrs] : nullptr;
 
             ref |= (z->flags & AST_SYMBOL_FLAG_REFERENCED) != 0;
             used |= (z->flags &
@@ -121,7 +121,7 @@ CC_PRIVATE void cc_unused_statics_report(cc *c)
                            at,
                            &r,
                            1,
-                           NULL,
+                           nullptr,
                            0,
                            cc_identifier_string(y->name),
                            (uint32_t)cc_identifier_length(y->name)};
@@ -137,7 +137,7 @@ CC_PRIVATE void cc_unused_statics_report(cc *c)
             }
             if (ref) { /* named only where it is not evaluated (sizeof, typeof) */
                 static const char *const gu[] = {"unused-function", "unused",
-                                                 "all", "most", NULL};
+                                                 "all", "most", nullptr};
 
                 diag_warning_report(
                     c->p, "unneeded-internal-declaration", false, gu, &d,
@@ -160,13 +160,13 @@ CC_PRIVATE void cc_unused_statics_report(cc *c)
 CC_PRIVATE void cc_unused_typedefs_report(cc *c)
 {
     static const char *const g[] = {"unused-local-typedefs", "unused", "all",
-                                    "most", NULL};
+                                    "most", nullptr};
 
     if (c->errors || pp_error_count(c->p))
         return;
     for (uint32_t i = 1; i < c->nsym; i++) {
         const sym *y = &c->syms[i];
-        const attrs *a = y->attrs ? &c->attr[y->attrs] : NULL;
+        const attrs *a = y->attrs ? &c->attr[y->attrs] : nullptr;
 
         if (y->kind != AST_SYMBOL_TYPEDEF || !y->depth || !y->name ||
             (y->flags & AST_SYMBOL_FLAG_REFERENCED) ||
@@ -175,9 +175,9 @@ CC_PRIVATE void cc_unused_typedefs_report(cc *c)
         {
             diag_info d = {"warning",
                            y->loc,
-                           NULL,
+                           nullptr,
                            0,
-                           NULL,
+                           nullptr,
                            0,
                            cc_identifier_string(y->name),
                            (uint32_t)cc_identifier_length(y->name)};

@@ -75,7 +75,7 @@ static void a64_vir_fixed_registers_get(const vir_function *f, uint32_t v,
                                         vir_register_constraint *x, void *ctx)
 {
     const vir_insn *in = &f->insns[v];
-    bool darwin = ctx != NULL;
+    bool darwin = ctx != nullptr;
     a64_vir_argument arg[VIR_REGISTER_CONSTRAINT_MAX];
     int32_t stk;
 
@@ -86,7 +86,7 @@ static void a64_vir_fixed_registers_get(const vir_function *f, uint32_t v,
             (a64_vir_argument *)(ng <= A64_VIR_OPERAND_MAX
                                      ? __builtin_alloca(
                                            sizeof(a64_vir_argument) * ng)
-                                     : NULL);
+                                     : nullptr);
 
         if (!a || in->a >= ng)
             return;
@@ -247,6 +247,6 @@ VPRIV void a64_vir_registers_describe(vir_target_registers *r, bool darwin,
     r->callee[0] = A64_VIR_ALLOCATABLE_INTEGER & ~A64_VIR_CALLER_SAVED_INTEGER;
     r->callee[1] = fcs ? A64_VIR_CALLEE_SAVED_FLOAT_LOW : 0;
     r->fixed = a64_vir_fixed_registers_get;
-    r->context = darwin ? (void *)1 : NULL;
+    r->context = darwin ? (void *)1 : nullptr;
     r->operand_fixes = a64_vir_operand_fixes;
 }

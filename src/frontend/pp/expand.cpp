@@ -20,7 +20,7 @@ VPRIV void pp_macro_note_at(pp *p, const pp_macro *m, uint32_t before,
                             const char *msg)
 {
     uint32_t loc = 0, len = 0;
-    const char *src = NULL;
+    const char *src = nullptr;
 
     /* the last "#define NAME" seen (a redefinition replaces the earlier one) */
     for (uint32_t i = 0; i < p->file_count; i++) {
@@ -39,7 +39,7 @@ VPRIV void pp_macro_note_at(pp *p, const pp_macro *m, uint32_t before,
                 src = f->src + q[k].off;
     }
     if (src) {
-        diag_info d = {"note", loc, NULL, 0, NULL, 0, NULL, 0};
+        diag_info d = {"note", loc, nullptr, 0, nullptr, 0, nullptr, 0};
 
         diag_report_extended(p, &d, msg, (int)len, src);
     }
@@ -1243,7 +1243,7 @@ VPRIV int pp_macro_expand(pp *p, const pp_macro *m, ptok *t)
             return 1;
         }
         if (m->flags & PP_MACRO_FLAG_PASTE)
-            return pp_macro_body_substitute(p, m, t, NULL, t->loc);
+            return pp_macro_body_substitute(p, m, t, nullptr, t->loc);
         c = pp_context_push(p);
         c->type = PP_CONTEXT_LEXED;
         c->lexed_tokens = m->body;

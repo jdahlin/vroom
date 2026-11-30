@@ -7,7 +7,7 @@
 VPRIV void ld_inputs_load(struct ld_context *ctx)
 {
     bool lazy = false;
-    ld_input_vector ex = {0};
+    ld_input_vector ex = {nullptr};
     for (uint32_t i = 0; i < ctx->options.inputs.n; i++)
         ld_input_expand(ctx, &ex, ctx->options.inputs.v[i], 0);
     ctx->options.inputs.v = ex.v;
@@ -154,5 +154,5 @@ VPRIV void ld_global_table_free(struct ld_context *ctx)
                                             sizeof(*ctx->symbols.names));
     ld_region_unmap(ctx->symbols.globals, (size_t)(ctx->symbols.slot_mask + 1) *
                                               sizeof(ld_global_symbol));
-    ctx->symbols.slot_names = NULL;
+    ctx->symbols.slot_names = nullptr;
 }

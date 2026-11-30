@@ -129,7 +129,7 @@ template <class Target> static void walk_context_free_t(codegen_context *e)
     free(W->cleanups);
     free(W->cleanup_nodes);
     free(W);
-    e->walk_state = NULL;
+    e->walk_state = nullptr;
 }
 
 /* a temporary frame slot: a free one of the same size and alignment, else new */
@@ -442,7 +442,7 @@ static void walk_call_slot_argument_t(codegen_context *e, uint32_t fn,
     e->has_calls = true;
     em_abi(e, c->syms[fn].ty);
     r = Target::op_call(e, CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL, fn),
-                        NULL, &a, 1, false, NULL,
+                        nullptr, &a, 1, false, nullptr,
                         codegen_type_primitive(AST_TYPE_VOID));
     walk_value_free_t<Target>(e, &r);
 }
@@ -1058,7 +1058,7 @@ static void walk_switch_emit_t(codegen_context *e, uint32_t n)
         for (uint32_t i = c0; i < W->case_count; i++)
             nc += N(W->cases[i].node)->op != AST_NODE_DEFAULT;
         em_switch_case *cases =
-            (em_switch_case *)(nc >= 4 ? malloc(nc * sizeof *cases) : NULL);
+            (em_switch_case *)(nc >= 4 ? malloc(nc * sizeof *cases) : nullptr);
         uint32_t j = 0;
         bool ranges = false;
         for (uint32_t i = c0; cases && i < W->case_count; i++) {
@@ -1728,7 +1728,7 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
                 walk_value_free_t<Target>(e, &v);
             }
             walk_cleanups_run_t<Target>(e, 0);
-            Target::op_ret(e, NULL, codegen_type_primitive(AST_TYPE_VOID),
+            Target::op_ret(e, nullptr, codegen_type_primitive(AST_TYPE_VOID),
                            W->return_label);
         }
         e->is_reachable = false;
@@ -2251,7 +2251,7 @@ static void walk_function_emit_t(codegen_context *e, uint32_t s)
     W->return_record = VCC_LITERAL(walk_argument, 0);
     W->cleanup_count = W->vla_count = 0;
     W->instance = 0;
-    W->inline_call = NULL;
+    W->inline_call = nullptr;
     W->depth = 0;
     e->top_symbol = s;
     e->is_reachable = true;
@@ -2316,7 +2316,7 @@ static void walk_function_emit_t(codegen_context *e, uint32_t s)
     Target::op_params(e, pa, (int)body->aux,
                       walk_type_is_in_memory_t<Target>(e, W->return_type)
                           ? &W->return_record
-                          : NULL,
+                          : nullptr,
                       (ft->flags & AST_TYPE_FLAG_VARIADIC) != 0);
     for (uint32_t i = 0; i < body->aux; i++) {
         uint32_t p = c->lists[body->a + i];

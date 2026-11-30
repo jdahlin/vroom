@@ -103,7 +103,7 @@ VPRIV bool ld_object_is_valid(struct ld_context *ctx, ld_object *o,
     o->section_name_table =
         (const char *)o->file_bytes + o->section_headers[shstrndx].sh_offset;
     uint64_t shstrsz = o->section_headers[shstrndx].sh_size;
-    const elf_section_header *symtab = NULL;
+    const elf_section_header *symtab = nullptr;
 
     for (uint32_t s = 0; s < o->section_header_count; s++) {
         const elf_section_header *h = &o->section_headers[s];
@@ -212,13 +212,13 @@ VPRIV void ld_object_parse(void *arg, size_t i)
         memcmp(eh->e_ident, "\177ELF", 4) || eh->e_ident[4] != 2 ||
         eh->e_ident[5] != 1) {
         ld_error_report(ctx, "%s: not an ELF64 little-endian file", o->path);
-        o->file_bytes = NULL;
+        o->file_bytes = nullptr;
         return;
     }
     if (eh->e_type != 1 || (eh->e_machine != 183 && eh->e_machine != 62)) {
         ld_error_report(ctx, "%s: not an AArch64 or x86-64 relocatable object",
                         o->path);
-        o->file_bytes = NULL;
+        o->file_bytes = nullptr;
         return;
     }
     uint16_t m0 = 0;
@@ -230,27 +230,27 @@ VPRIV void ld_object_parse(void *arg, size_t i)
                         "%s is incompatible with the other inputs (%s, not %s)",
                         o->path, eh->e_machine == 62 ? "x86-64" : "AArch64",
                         m0 == 62 ? "x86-64" : "AArch64");
-        o->file_bytes = NULL;
+        o->file_bytes = nullptr;
         return;
     }
     if (eh->e_machine == 62)
         ctx->inputs.x86 =
             true; /* (one machine for all inputs: checked above) */
     if (!ld_object_is_valid(ctx, o, eh)) {
-        o->file_bytes = NULL;
+        o->file_bytes = nullptr;
         return;
     }
     switch (ld_compact_relocations_expand(ctx, o)) {
     case LD_CREL_NONE:
         break;
     case LD_CREL_INVALID:
-        o->file_bytes = NULL;
+        o->file_bytes = nullptr;
         return;
     case LD_CREL_EXPANDED:
         /* again, for the decoded entries */
         eh = (const elf_file_header *)o->file_bytes;
         if (!ld_object_is_valid(ctx, o, eh)) {
-            o->file_bytes = NULL;
+            o->file_bytes = nullptr;
             return;
         }
         break;

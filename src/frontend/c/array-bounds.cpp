@@ -176,23 +176,24 @@ CC_PRIVATE void cc_array_bounds_warn(cc *c, uint32_t n, bool addr)
 
         if (i < 0)
             d = cc_report_warning_begin(
-                c, "array-bounds", true, NULL, r[0].b,
+                c, "array-bounds", true, nullptr, r[0].b,
                 "array index %lld is before the beginning of the array",
                 (long long)i);
         else
-            d = cc_report_warning_begin(c, "array-bounds", true, NULL, r[0].b,
-                                        "array index %lld is past the end of "
-                                        "the array (that has type '%s')",
-                                        (long long)i,
-                                        cc_type_array_name(c, AST_NODE(a)->ty));
+            d = cc_report_warning_begin(
+                c, "array-bounds", true, nullptr, r[0].b,
+                "array index %lld is past the end of "
+                "the array (that has type '%s')",
+                (long long)i, cc_type_array_name(c, AST_NODE(a)->ty));
         if (!d)
             return;
-        diag_record_label_add(c->p, d, r[1].b, r[1].e, NULL);
+        diag_record_label_add(c->p, d, r[1].b, r[1].e, nullptr);
         if (diag_art_style(c->p) && i > -(1LL << 40) && i < (1LL << 40)) {
             size_t len;
             const char *src = pp_source_text(c->p, r[0].b, r[0].e, &len);
             int m = 0;
-            const char *nm = s ? cc_identifier_name(c->syms[s].name, &m) : NULL;
+            const char *nm =
+                s ? cc_identifier_name(c->syms[s].name, &m) : nullptr;
 
             if (!s && src && len <= 32 && !memchr(src, '\n', len))
                 nm = src, m = (int)len;
@@ -214,7 +215,7 @@ CC_PRIVATE void cc_array_bounds_warn(cc *c, uint32_t n, bool addr)
             const char *nm = cc_identifier_name(f->name, &m);
             uint32_t at0 = f->loc;
             size_t len = 0;
-            const char *t = NULL;
+            const char *t = nullptr;
 
             /* clang: at the declaration's start, after the ';', '{' or '}' before it */
             for (uint32_t k = 256; k && !t; k /= 2)

@@ -99,8 +99,8 @@ CC_PRIVATE uint32_t cc_builtin_atomic_build(cc *c, const cc_builtin *b,
                        pp_token_end_find(c->p, loc)}; /* the builtin's name */
 
         cc_report_warning(
-            c, "sync-fetch-and-nand-semantics-changed", true, NULL, c->args_rp,
-            &r, 1, NULL, 0,
+            c, "sync-fetch-and-nand-semantics-changed", true, nullptr,
+            c->args_rp, &r, 1, nullptr, 0,
             "the semantics of this intrinsic changed with GCC version 4.4 - "
             "the newer semantics are provided here");
     }
@@ -160,7 +160,7 @@ CC_PRIVATE uint32_t cc_builtin_atomic_apply(cc *c, const cc_builtin *b,
     if (!cc_type_is_pointer(c, pt)) {
         diag_span r = cc_node_range(c, args.v[0]);
 
-        report(c, "error", loc, &r, 1, NULL, 0,
+        report(c, "error", loc, &r, 1, nullptr, 0,
                "address argument to atomic builtin must be a pointer ('%s' "
                "invalid)",
                tyname(c, pt));

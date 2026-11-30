@@ -35,7 +35,7 @@ VPRIV void ld_comdat_groups_deduplicate(struct ld_context *ctx)
     struct {
         const char *name;
         uint32_t h;
-    } *tab = NULL;
+    } *tab = nullptr;
     uint32_t mask = 0, n = 0;
 
     for (uint32_t i = 0; i < ctx->inputs.objects.n; i++) {
@@ -186,7 +186,7 @@ VPRIV void ld_global_symbol_finish(void *arg, size_t i)
         }
         const DsoSym *ds = ctx->dso.dsos.n && !ctx->options.relocatable
                                ? ld_dso_lookup(ctx, ld_global_name(ctx, g))
-                               : NULL;
+                               : nullptr;
         if (ds) {
             const elf_symbol *y = &ctx->dso.dsos.v[ds->dso]->dsym[ds->idx];
             s->dso1 = ds->dso + 1;

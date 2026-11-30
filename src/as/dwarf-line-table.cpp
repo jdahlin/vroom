@@ -167,7 +167,7 @@ VPRIV int as_directive_file(as_context *a, const char *p, const char *e)
         two = 0, dir = VCC_LITERAL(as_text, "", 0);
     if (!two &&
         n) { /* "sub/y.h": directory "sub", name "y.h" (MC's tryGetFile) */
-        const char *sl = 0;
+        const char *sl = nullptr;
         for (uint32_t i = 0; i < name.length; i++)
             if (name.text[i] == '/')
                 sl = name.text + i;
@@ -782,7 +782,7 @@ static int as_gen_dwarf_enabled(as_context *a)
     if (a->gen_dwarf != 1)
         return 0;
     if (a->dwarf_version < 5 && !a->dwarf_file_count)
-        as_gen_file_register(a, 1, NULL, a->gen_names[0].name.text, NULL);
+        as_gen_file_register(a, 1, nullptr, a->gen_names[0].name.text, nullptr);
     return 1;
 }
 
@@ -836,7 +836,7 @@ VPRIV int as_gen_dwarf_instruction(as_context *a)
                 a->gen_name_capacity = nc;
             }
             uint32_t f = a->dwarf_file_count > 1 ? a->dwarf_file_count : 1;
-            as_gen_file_register(a, f, NULL, a->cpp_file, NULL);
+            as_gen_file_register(a, f, nullptr, a->cpp_file, nullptr);
             a->gen_names[i] =
                 VCC_LITERAL(struct as_gen_name, {a->cpp_file, n}, f);
             a->gen_name_count++;
@@ -1098,7 +1098,7 @@ VPRIV void as_gen_dwarf_finish(as_context *a)
     }
     memcpy(b.p + b.n, tail, sizeof tail);
     b.n += sizeof tail;
-    as_gen_dwarf_put(o, abbrev, &b, NULL, 0);
+    as_gen_dwarf_put(o, abbrev, &b, nullptr, 0);
     /* .debug_info */
     b.n = 0;
     as_gen_put(&b, 0, 4);

@@ -13,7 +13,7 @@ VPRIV void diag_report_site_text(vbuffer *b, const void *pc)
 {
     Dl_info di;
     char cmd[1200], out[512];
-    FILE *f = NULL;
+    FILE *f = nullptr;
     const char *l, *r;
 
     vbuffer_string_append(b, " {vcc ");

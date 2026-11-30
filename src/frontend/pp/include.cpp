@@ -64,7 +64,7 @@ static const lex_file *pp_path_try_inner(const char *cwd, const char *path,
     int off = atomic_load_explicit(&off_, memory_order_relaxed);
 
     if (off < 0)
-        atomic_store_explicit(&off_, off = getenv("VPP_NODIRCACHE") != NULL,
+        atomic_store_explicit(&off_, off = getenv("VPP_NODIRCACHE") != nullptr,
                               memory_order_relaxed);
     atomic_fetch_add_explicit(&pp_include_lookup_count, 1,
                               memory_order_relaxed);
@@ -73,14 +73,14 @@ static const lex_file *pp_path_try_inner(const char *cwd, const char *path,
     if (!off && (!cwd || path[0] == '/') && !pp_directory_exists(path, len)) {
         atomic_fetch_add_explicit(&pp_include_guard_skip_count, 1,
                                   memory_order_relaxed);
-        return NULL;
+        return nullptr;
     }
     if (cwd && path[0] != '/') {
         char abs[8192];
         size_t cl = strlen(cwd);
 
         if (cl + len + 2 > sizeof(abs))
-            return NULL;
+            return nullptr;
         memcpy(abs, cwd, cl);
         abs[cl] = '/';
         memcpy(abs + cl + 1, path, len);
@@ -89,7 +89,7 @@ static const lex_file *pp_path_try_inner(const char *cwd, const char *path,
         if (!off && !pp_directory_exists(abs, cl + 1 + len)) {
             atomic_fetch_add_explicit(&pp_include_guard_skip_count, 1,
                                       memory_order_relaxed);
-            return NULL;
+            return nullptr;
         }
         return lex_file_get(abs, cl + 1 + len);
     }
@@ -126,7 +126,7 @@ static const lex_file *pp_include_find_inner(pp *p, const pp_context *from,
     *sdir = -1;
     *used = 0;
     if (nlen + 2 >= sizeof(buf))
-        return NULL;
+        return nullptr;
     if (name[0] == '/') {
         memcpy(buf, name, nlen);
         buf[nlen] = 0;
@@ -196,7 +196,7 @@ static const lex_file *pp_include_find_inner(pp *p, const pp_context *from,
             }
         }
     }
-    return NULL;
+    return nullptr;
 }
 
 #define PP_INCLUDE_ANSWER_TABLE_BITS 17
@@ -208,7 +208,7 @@ static _Atomic uint32_t pp_include_answer_count;
 void pp_include_cache_flush(void)
 {
     for (size_t i = 0; i < (1u << PP_INCLUDE_ANSWER_TABLE_BITS); i++)
-        atomic_store_explicit(&pp_include_answer_table[i], NULL,
+        atomic_store_explicit(&pp_include_answer_table[i], nullptr,
                               memory_order_release);
     atomic_store(&pp_include_answer_count, 0);
 }
@@ -288,7 +288,7 @@ static void pp_include_lookup_record(pp *p, const pp_context *from,
     l = &r->lookups[r->lookup_count++];
     *l =
         VCC_LITERAL(pp_header_cache_lookup, pp_string_copy(p, name, nlen),
-                    from ? from->spelled_path : NULL, f ? path : NULL, f,
+                    from ? from->spelled_path : nullptr, f ? path : nullptr, f,
                     from ? from->search_directory : -1, f ? sdir : -1,
                     (uint32_t)nlen, from ? from->spelled_directory_length : 0,
                     angled, next, from && from->lex_file == &p->builtin_file,
@@ -325,19 +325,20 @@ VPRIV bool pp_header_cache_lookups_match(pp *p, const pp_header_cache_entry *e)
         const pp_header_cache_lookup *l = &e->lookups[i];
         pp_context fc;
         int32_t sd = -1;
-        const char *path = NULL;
+        const char *path = nullptr;
         uint32_t used;
         const lex_file *f;
 
         if (l->from) {
             memset(&fc, 0, sizeof(fc));
-            fc.lex_file = l->from_builtin ? &p->builtin_file : NULL;
+            fc.lex_file = l->from_builtin ? &p->builtin_file : nullptr;
             fc.spelled_path = l->from,
             fc.spelled_directory_length = l->from_directory_length,
             fc.search_directory = l->from_search_directory;
         }
-        f = pp_include_find_at(p, l->from ? &fc : NULL, l->name, l->name_length,
-                               l->angled, l->next, &sd, &path, NULL, &used);
+        f = pp_include_find_at(p, l->from ? &fc : nullptr, l->name,
+                               l->name_length, l->angled, l->next, &sd, &path,
+                               nullptr, &used);
         if (f != l->f)
             return false;
         if (f && (sd != l->search_directory ||
@@ -359,13 +360,13 @@ pp_include_find_at(pp *p, const pp_context *from, const char *name, size_t nlen,
     const char *fp;
     size_t dl, kl, kp;
     int32_t mode;
-    pp_include_answer *e, *old = NULL;
-    _Atomic(pp_include_answer *) *stale = NULL;
+    pp_include_answer *e, *old = nullptr;
+    _Atomic(pp_include_answer *) *stale = nullptr;
     uint32_t ep;
     uint64_t h, w;
 
     if (ie)
-        *ie = NULL;
+        *ie = nullptr;
     if (name[0] == '/' || sig == PP_HEADER_CACHE_NONE || !from || nlen >= 2048)
         goto slow;
     mode = pp_include_lookup_mode(p, from, angled, next, &fp, &dl);
@@ -417,7 +418,7 @@ pp_include_find_at(pp *p, const pp_context *from, const char *name, size_t nlen,
         m->search_directory = *sdir, m->f = f;
         m->epoch = ep;
         memcpy(((char *)(m + 1)), kb, kp);
-        m->path = NULL;
+        m->path = nullptr;
         if (f) {
             memcpy(((char *)(m + 1)) + kp, *path, pl + 1);
             m->path = ((char *)(m + 1)) + kp;
@@ -429,7 +430,7 @@ pp_include_find_at(pp *p, const pp_context *from, const char *name, size_t nlen,
             goto hit;
         }
         for (;; i = (i + 1) & ((1u << PP_INCLUDE_ANSWER_TABLE_BITS) - 1)) {
-            e = NULL;
+            e = nullptr;
             if (atomic_compare_exchange_strong_explicit(
                     &pp_include_answer_table[i], &e, m, memory_order_acq_rel,
                     memory_order_acquire)) {
@@ -671,7 +672,7 @@ VPRIV void pp_file_enter(pp *p, const lex_file *f, const char *path,
     bool fresh;
     const pp_skeleton *fi = pp_skeleton_get(f, &fresh);
     const pp_context *from = pp_file_context_current(p);
-    pp_header_cache_key *k = NULL;
+    pp_header_cache_key *k = nullptr;
     uint8_t sys;
     int oi;
     pp_context *c;
@@ -728,7 +729,7 @@ VPRIV void pp_file_enter(pp *p, const lex_file *f, const char *path,
             return;
         }
         if (k && top) {
-            pp_top_event_record(p, NULL, b0, c0, 0, 0);
+            pp_top_event_record(p, nullptr, b0, c0, 0, 0);
             p->top_region_recording = 1;
         }
     }
@@ -809,7 +810,7 @@ VPRIV void pp_include_run(pp *p, pp_context *c, uint32_t b, uint32_t e,
                 p->options_signature != PP_HEADER_CACHE_NONE
             ? &VUNCONST(pp_skeleton *, c->skeleton)
                    ->include_answers[c->next_directive - 1]
-            : NULL;
+            : nullptr;
 
     if (b < e &&
         (c->lexed_tokens[b].kind == LEX_TOKEN_STRING ||
@@ -870,7 +871,7 @@ VPRIV void pp_include_run(pp *p, pp_context *c, uint32_t b, uint32_t e,
                         &sd, &path, &ie);
     if (!f) {
         diag_span r = {floc, floc + (uint32_t)n + 2};
-        diag_info di = {"fatal error", floc, &r, 1, NULL, 0, NULL, 0};
+        diag_info di = {"fatal error", floc, &r, 1, nullptr, 0, nullptr, 0};
 
         diag_report_extended(p, &di, "'%.*s' file not found", (int)n, buf);
         if (p->fatal_jump && !p->options->fatal_continue)

@@ -334,7 +334,7 @@ VPRIV void as_variable_items_finish(as_context *a)
                 int64_t x;
                 as_variable_sizes_previous = prev;
                 int r = as_value_evaluate_in_layout(a, v->value, &x, 0);
-                as_variable_sizes_previous = NULL;
+                as_variable_sizes_previous = nullptr;
                 if (r) {
                     as_error_report(a, "expected absolute expression");
                     return;
@@ -350,7 +350,7 @@ VPRIV void as_variable_items_finish(as_context *a)
                 as_value_fold(a, &t);
                 ns = v->size;
                 if (ns == 2 && it >= 0) {
-                    ElfSym *y = t.add ? elf_symp(o, t.add) : NULL;
+                    ElfSym *y = t.add ? elf_symp(o, t.add) : nullptr;
                     int r;
 
                     uint64_t pend;
@@ -369,7 +369,7 @@ VPRIV void as_variable_items_finish(as_context *a)
                     r = !y || t.sub || !obj_pcrel_resolves_locally(o, y) ||
                         as_symbol_section_offset(a, t.add, &sc, &to) ||
                         sc != elf_frag(o, v->fragment)->sec;
-                    as_variable_sizes_previous = NULL;
+                    as_variable_sizes_previous = nullptr;
                     if (r ||
                         !as_value_fits_int8(to + t.c - (int64_t)(pend + 2)))
                         ns = big;
@@ -476,5 +476,5 @@ VPRIV void as_variable_items_finish(as_context *a)
             q[3] = 0xd5;
         }
     }
-    a->variable_rank = NULL;
+    a->variable_rank = nullptr;
 }

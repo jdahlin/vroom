@@ -28,7 +28,7 @@ static const lex_token *pp_expansion_token_at(const pp_file_entry *e,
         *ix = lo;
         return &f->tok[lo];
     }
-    return NULL;
+    return nullptr;
 }
 
 /*
@@ -46,7 +46,7 @@ static const pp_macro *pp_expansion_find(pp *p, uint32_t loc, uint32_t *b,
 
     if (!pp_location_is_valid(p, loc, &e) ||
         !(t = pp_expansion_token_at(e, loc - e->location_base, &i)))
-        return NULL;
+        return nullptr;
     *ee = loc + t->len;
     if (t->kind == LEX_TOKEN_RIGHT_PAREN) {
         int depth = 0;
@@ -58,15 +58,15 @@ static const pp_macro *pp_expansion_find(pp *p, uint32_t loc, uint32_t *b,
                      !--depth)
                 break;
             if (!i)
-                return NULL;
+                return nullptr;
         }
         if (!i)
-            return NULL;
+            return nullptr;
         t = &e->lex_file->tok[i - 1];
     }
     if (t->kind != LEX_TOKEN_IDENTIFIER ||
         !(m = pp_macro_table_get(p, t->id) & ~(uintptr_t)1))
-        return NULL;
+        return nullptr;
     *b = e->location_base + t->off;
     return (const pp_macro *)m;
 }
@@ -149,7 +149,7 @@ static void pp_expansion_note_scan(pp *p, diag_record *top, diag_record *after,
 
         if (len > 1 &&
             rng) /* (clang: the diagnostic's own ranges mapped into the macro; none, none) */
-            diag_record_label_add(p, n, loc, loc + len, NULL);
+            diag_record_label_add(p, n, loc, loc + len, nullptr);
         n->id = "note_macro_expansion_here";
         diag_record_note_insert(top, after, n);
     }
@@ -275,7 +275,7 @@ static const lex_token *pp_macro_definition_body(pp *p, const pp_macro *m,
             return q + b;
         }
     }
-    return NULL;
+    return nullptr;
 }
 
 static int pp_expansion_chain_build(pp *p, const pp_macro *m, const char *ms,
@@ -400,7 +400,7 @@ static void pp_expansion_argument_spans(pp *p, diag_record *k,
                 lo--, hi++;
             diag_record_label_add(p, k, f->base + f->ft[lo].off,
                                   f->base + f->ft[hi].off + f->ft[hi].len,
-                                  NULL);
+                                  nullptr);
         }
     }
 }
@@ -523,14 +523,14 @@ static bool pp_expansion_help_build(pp *p, diag_record *k,
             e->lex_file->tok[ix + 1].kind != LEX_TOKEN_LEFT_PAREN)
             return false;
         na = xargs(e->lex_file->tok, e->lex_file->src, ix + 1,
-                   e->lex_file->ntok, NULL, NULL, 0, fr[0].m, a[cur]);
+                   e->lex_file->ntok, nullptr, nullptr, 0, fr[0].m, a[cur]);
     }
     for (int i = 0; i + 1 < n;
          i++) { /* the next level's arguments, from this level's body */
         uint32_t nb = fr[i].bi, nn = 0;
 
         if (fr[i + 1].m->kind == PP_MACRO_FUNCTION_LIKE)
-            nn = xargs(fr[i].ft, NULL, nb + 1, fr[i].m->body_count, &fr[i],
+            nn = xargs(fr[i].ft, nullptr, nb + 1, fr[i].m->body_count, &fr[i],
                        a[cur], na, fr[i + 1].m, a[!cur]);
         cur = !cur, na = nn;
     }
@@ -579,7 +579,8 @@ static void pp_expansion_note_add(pp *p, diag_record *top, diag_record *after,
                               (int)vintern_ents[fr[i].m->name].len,
                               vintern_ents[fr[i].m->name].s);
         if (rng) /* (clang: the diagnostic's own ranges mapped into the macro) */
-            diag_record_label_add(p, k, fr[i].loc, fr[i].loc + fr[i].len, NULL);
+            diag_record_label_add(p, k, fr[i].loc, fr[i].loc + fr[i].len,
+                                  nullptr);
         k->id = "note_macro_expansion_here";
         diag_record_note_insert(top, after, k), after = k;
         if (n == 1 && nos)
@@ -657,6 +658,6 @@ VPRIV void pp_expansion_notes_adjust(pp *p, diag_record *top, diag_record *d)
     }
     if (!any && (isalnum((unsigned char)d->ms[0]) ||
                  d->ms[0] == '_')) /* (clang: a name has a range, '{' not) */
-        diag_record_label_add(p, d, b, ee, NULL);
+        diag_record_label_add(p, d, b, ee, nullptr);
     pp_expansion_note_add(p, top, d, xm, b, d->ms, d->mlen, os, nos, had);
 }

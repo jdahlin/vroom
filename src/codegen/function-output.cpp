@@ -152,7 +152,7 @@ VPRIV void codegen_symbol_header_append(codegen_context *e, tbuf *b, uint32_t s,
             {"\t.data\n", ".data.", ",\"aw\",@progbits\n"},
             {"\t.bss\n", ".bss.", ",\"aw\",@nobits\n"},
         };
-        const char *base = NULL, *rest = NULL;
+        const char *base = nullptr, *rest = nullptr;
         char nb[16];
 
         for (size_t k = 0; k < sizeof m / sizeof *m && !base; k++)

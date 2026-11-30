@@ -217,7 +217,7 @@ vbuffer_format_append(vbuffer *b, const char *fmt, ...)
 
     va_start(ap, fmt);
     va_copy(again, ap);
-    len = vsnprintf(room ? b->p + b->n : NULL, room, fmt,
+    len = vsnprintf(room ? b->p + b->n : nullptr, room, fmt,
                     ap); /* the whole length: nothing is cut */
     va_end(ap);
     if (len < 0 || b->failed) {

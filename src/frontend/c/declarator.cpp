@@ -171,7 +171,7 @@ static bool cc_declarator_parameter_list_parse(cc *c,
 
             if (pk == AST_TYPE_ARRAY) {
                 const cc_declarator_operation *ad =
-                    nops ? &c->dops[first + nops - 1] : NULL;
+                    nops ? &c->dops[first + nops - 1] : nullptr;
                 int q = ad && ad->kind == 1 ? ad->q : 0;
 
                 /* int a[n++]: the size is still evaluated on entry (cc_function_definition_parse) */
@@ -301,7 +301,7 @@ static void cc_declarator_array_suffix_parse(cc *c, cc_declarator_operation *op,
         if (!cc_type_is_integer(c, AST_NODE(n)->ty)) {
             diag_span r = cc_node_range(c, n);
 
-            report(c, "error", AST_NODE(n)->loc, &r, 1, NULL, 0,
+            report(c, "error", AST_NODE(n)->loc, &r, 1, nullptr, 0,
                    "size of array has non-integer type '%s'",
                    tyname(c, AST_NODE(n)->ty));
             v = 1;
@@ -321,11 +321,11 @@ static void cc_declarator_array_suffix_parse(cc *c, cc_declarator_operation *op,
             diag_span r = cc_node_range(c, n);
 
             if (name)
-                report(c, "error", r.b, &r, 1, NULL, 0,
+                report(c, "error", r.b, &r, 1, nullptr, 0,
                        "'%.*s' declared as an array with a negative size",
                        CC_IDENTIFIER(name));
             else
-                report(c, "error", r.b, &r, 1, NULL, 0,
+                report(c, "error", r.b, &r, 1, nullptr, 0,
                        "array size is negative");
             v = 1;
         }
@@ -515,7 +515,7 @@ CC_PRIVATE void cc_declarator_parse(cc *c, cc_declarator *d, bool abstract_ok,
                 sufs = cc_declarator_operations_grow(c, sufs, (uint32_t)ns,
                                                      &scap, scap + 1);
             if (unlikely(
-                    !cc_declarator_parameter_list_parse(c, &sufs[ns], NULL)))
+                    !cc_declarator_parameter_list_parse(c, &sufs[ns], nullptr)))
                 d->invalid = true;
             /* Grouping a name adds no operators: (f)(int x) still defines x.
 			 * A pointer/array/function inside the group does take precedence. */

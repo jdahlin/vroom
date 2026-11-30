@@ -57,7 +57,7 @@ VPRIV int x64_i_x87(as_context *a, char *mn, XOp *o, int nops)
             if (!strcmp(mn, "fucomip") || !strcmp(mn, "fucomi") ||
                 !strcmp(mn, "fcomip") || !strcmp(mn, "fcomi") ||
                 !strcmp(mn, "fucompi") || !strcmp(mn, "fcompi")) {
-                int u = mn[1] == 'u', pop = strchr(mn + 4, 'p') != NULL;
+                int u = mn[1] == 'u', pop = strchr(mn + 4, 'p') != nullptr;
 
                 return x64_x87r(a, pop ? 0xdf : 0xdb, u ? 0xe8 : 0xf0, i);
             }

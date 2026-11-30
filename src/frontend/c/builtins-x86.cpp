@@ -174,7 +174,7 @@ CC_PRIVATE uint32_t cc_builtin_x86_pcmpstr_build(cc *c, const cc_builtin *b,
                                                  ast_qualified_type rt,
                                                  uint32_t loc)
 {
-    bool explicit_length = strstr(b->name, "pcmpestr") != NULL;
+    bool explicit_length = strstr(b->name, "pcmpestr") != nullptr;
     unsigned count = explicit_length ? 5 : 3;
     i128 imm;
     if (!CC_X86_64(c)) {

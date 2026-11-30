@@ -86,8 +86,8 @@ static void dt_section(DBuf *b, const char *p, const char *e)
         while (te < e && *te != '\n')
             te++;
         bool code =
-            memmem(q, (size_t)(te - q), "pure_instructions", 17) != NULL;
-        bool zero = memmem(q, (size_t)(te - q), "zerofill", 8) != NULL;
+            memmem(q, (size_t)(te - q), "pure_instructions", 17) != nullptr;
+        bool zero = memmem(q, (size_t)(te - q), "zerofill", 8) != nullptr;
 
         /* the whole spec (seg,sect[,type[,attrs]]): the writer makes it its own section */
         const char *se = te;
@@ -135,7 +135,7 @@ static void dt_operands(DBuf *b, const char *p, const char *e)
 
         while (p < e && dt_id(*p))
             p++;
-        const char *mod = NULL;
+        const char *mod = nullptr;
         const char *after = p;
 
         if (p < e && *p == '@')
@@ -232,7 +232,7 @@ static bool dt_neon(DBuf *b, const char *s, const char *c)
             v--;
         if (v == lb || v == r || (v[-1] != 'v' && v[-1] != 'V'))
             return false;
-        DBuf t = {0};
+        DBuf t = {nullptr};
 
         db_put(&t, "\t", 1);
         db_put(&t, s, (size_t)(lb - s));
@@ -246,7 +246,7 @@ static bool dt_neon(DBuf *b, const char *s, const char *c)
         (!(d[1] >= '0' && d[1] <= '9') &&
          !(m - d == 2 && strchr("bhsdq", d[1]))))
         return false;
-    DBuf t = {0};
+    DBuf t = {nullptr};
     /* operands after the first: widening and narrowing ops name the destination's arrangement */
     static const struct {
         const char *op, *t, *src;
@@ -276,7 +276,7 @@ static bool dt_neon(DBuf *b, const char *s, const char *c)
         {"xtn", ".2s", ".2d"},     {"xtn2", ".16b", ".8h"},
         {"xtn2", ".8h", ".4s"},    {"xtn2", ".4s", ".2d"},
     };
-    const char *src = NULL;
+    const char *src = nullptr;
     int nv = 0;
 
     for (const auto &entry : wide)
@@ -313,7 +313,7 @@ static bool dt_neon(DBuf *b, const char *s, const char *c)
 
 char *macho_dialect_translate(const char *t, size_t n, size_t *outn)
 {
-    DBuf b = {0};
+    DBuf b = {nullptr};
     static const char *const drop[] = {
         ".build_version",
         ".macosx_version_min",

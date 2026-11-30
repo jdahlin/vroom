@@ -102,7 +102,7 @@ VPRIV pp_header_cache_key *pp_header_cache_key_get(uint32_t sig,
     uint64_t h = ((uint64_t)(uintptr_t)f * 0x9E3779B97F4A7C15ull) ^
                  ((uint64_t)sig << 40 | (uint64_t)(uint32_t)sdir << 16 |
                   (uint64_t)sys << 15 | nfile);
-    pp_header_cache_key *mine = NULL;
+    pp_header_cache_key *mine = nullptr;
 
     h = (h ^ vintern_hash(spath, sl)) * 0xff51afd7ed558ccdull;
     h ^= h >> 29;
@@ -115,7 +115,7 @@ VPRIV pp_header_cache_key *pp_header_cache_key_get(uint32_t sig,
 
         if (!e) {
             if (!make)
-                return NULL;
+                return nullptr;
             if (!mine) {
                 char *sp = (char *)pp_shared_allocate(sl + 1);
 
@@ -140,7 +140,7 @@ VPRIV pp_header_cache_key *pp_header_cache_key_get(uint32_t sig,
             e->is_system == sys && !strcmp(e->spath, spath))
             return e;
     }
-    return NULL;
+    return nullptr;
 }
 
 VPRIV int pp_once_file_find(const pp *p, const lex_file *f)

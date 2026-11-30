@@ -30,13 +30,13 @@ static uint32_t pe_section_string_count;
 static void pe_write_reset(void)
 {
     free(pe_out_symbols);
-    pe_out_symbols = NULL;
+    pe_out_symbols = nullptr;
     pe_out_symbol_count = pe_out_symbol_capacity = 0;
     free(pe_strings);
-    pe_strings = NULL;
+    pe_strings = nullptr;
     pe_string_count = pe_string_capacity = 0;
     free(pe_strtab);
-    pe_strtab = NULL;
+    pe_strtab = nullptr;
     pe_strtab_size = 0;
     pe_symtab_offset = 0;
     pe_section_string_count = 0;
@@ -85,7 +85,7 @@ static void pe_strtab_finalize(void)
 static pe_chunk *pe_sym_chunk(const pe_symbol *s)
 {
     if (s->kind == PE_SYM_IMPORT_DATA)
-        return s->file ? s->file->location : NULL;
+        return s->file ? s->file->location : nullptr;
     return s->chunk;
 }
 
@@ -114,12 +114,12 @@ static pe_output *pe_symbol_output(const pe_symbol *s)
 {
     if (s->kind == PE_SYM_ABSOLUTE || s->kind == PE_SYM_UNDEFINED ||
         s->kind == PE_SYM_LAZY_ARCHIVE)
-        return NULL;
+        return nullptr;
     pe_chunk *c = pe_sym_chunk(s);
     if (!c || !c->os || c->os->removed)
-        return NULL;
+        return nullptr;
     if ((c->kind == PE_CHUNK_SECTION || c->kind == PE_CHUNK_COMMON) && !c->live)
-        return NULL;
+        return nullptr;
     return c->os;
 }
 
@@ -179,7 +179,7 @@ static void pe_symbol_table(void)
                     continue;
                 d->written = true;
                 if (d->kind == PE_SYM_REGULAR || d->kind == PE_SYM_COMMON) {
-                    const uint8_t *cs = NULL;
+                    const uint8_t *cs = nullptr;
                     /* section definitions and labels of the defining object are not written */
                     if (d->storage_class == IMAGE_SYM_CLASS_SECTION ||
                         d->storage_class == IMAGE_SYM_CLASS_LABEL)
@@ -244,7 +244,7 @@ static void pe_section_chunk_write(pe_chunk *c, uint8_t *buf)
             continue;
         }
         uint8_t *off = buf + va;
-        pe_symbol *sym = ix < f->nsyms ? f->syms[ix] : NULL;
+        pe_symbol *sym = ix < f->nsyms ? f->syms[ix] : nullptr;
         if (ix >= f->nsyms) {
             pe_error("%s: relocation refers to symbol %u past the end of the "
                      "symbol table",
@@ -252,7 +252,7 @@ static void pe_section_chunk_write(pe_chunk *c, uint8_t *buf)
             continue;
         }
         pe_output *os =
-            sym && pe_sym_is_defined(sym) ? pe_symbol_output(sym) : NULL;
+            sym && pe_sym_is_defined(sym) ? pe_symbol_output(sym) : nullptr;
         if (!sym || !pe_sym_is_defined(sym) ||
             (!os && sym->kind != PE_SYM_ABSOLUTE &&
              sym->kind != PE_SYM_SYNTHETIC)) {
@@ -607,7 +607,7 @@ static uint8_t *pe_chunk_buffer(uint8_t *img, pe_chunk *c)
 
 static void pe_map_write(void)
 {
-    FILE *m = NULL;
+    FILE *m = nullptr;
     int fd = openat(pe_dirfd, cfg.map_file,
                     O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
     if (fd >= 0)
@@ -674,7 +674,7 @@ static bool pe_write_run(void)
     if (pe_tls_alignment) {
         pe_symbol *tls = pe_sym_find("_tls_used");
         pe_output *os =
-            tls && pe_sym_is_defined(tls) ? pe_symbol_output(tls) : NULL;
+            tls && pe_sym_is_defined(tls) ? pe_symbol_output(tls) : nullptr;
         if (os) {
             uint64_t off = pe_symbol_rva(tls) - os->rva;
             if (off + PE_TLS_DIRECTORY64_SIZE > os->raw_size)
@@ -702,7 +702,7 @@ static bool pe_write_run(void)
                          e);
             timestamp = (uint32_t)v;
         } else
-            timestamp = (uint32_t)time(NULL);
+            timestamp = (uint32_t)time(nullptr);
     }
     if (pe_cv_record && !pe_cv_record->os->removed) {
         uint8_t *cv = pe_chunk_buffer(img, pe_cv_record);

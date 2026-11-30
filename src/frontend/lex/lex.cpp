@@ -1855,7 +1855,7 @@ static void lex_source_tokenize_mode(lex_file *f, const char *src, size_t size,
         if (lex_scratch)
             munmap(lex_scratch, lex_scratch_bytes);
         lex_scratch_bytes = need < (1u << 20) ? (1u << 20) : need * 2;
-        lex_scratch = mmap(NULL, lex_scratch_bytes, PROT_READ | PROT_WRITE,
+        lex_scratch = mmap(nullptr, lex_scratch_bytes, PROT_READ | PROT_WRITE,
                            MAP_PRIVATE | MAP_ANON, -1, 0);
         if (lex_scratch == MAP_FAILED)
             abort();
@@ -2005,7 +2005,7 @@ static lex_cache_entry *lex_cache_entry_get(const char *path, size_t len,
     _Atomic(lex_cache_entry *) *b =
         &lex_cache_table[h >> (32 - LEX_CACHE_TABLE_BITS)];
     lex_cache_entry *head = atomic_load_explicit(b, memory_order_acquire),
-                    *seen = NULL, *mine = NULL;
+                    *seen = nullptr, *mine = nullptr;
 
     *ins = false;
     for (;;) {
@@ -2082,7 +2082,7 @@ const lex_file *lex_file_trigraphs_replace(const lex_file *f)
     while (q && (q + 2 >= s + n || !strchr(from, q[2]) || !q[2]))
         q = (const char *)(q + 1 < s + n
                                ? memmem(q + 1, (size_t)(s + n - q - 1), "??", 2)
-                               : NULL);
+                               : nullptr);
     if (!q)
         return f;
     b = (char *)lex_region_allocate(n + 128);
@@ -2270,7 +2270,8 @@ const lex_file *(*lex_file_get_hook)(const char *path, size_t len);
 void lex_cache_flush(void)
 {
     for (size_t i = 0; i < (1u << LEX_CACHE_TABLE_BITS); i++)
-        atomic_store_explicit(&lex_cache_table[i], NULL, memory_order_release);
+        atomic_store_explicit(&lex_cache_table[i], nullptr,
+                              memory_order_release);
 }
 
 const lex_file *lex_file_get(const char *path, size_t len)
@@ -2278,7 +2279,7 @@ const lex_file *lex_file_get(const char *path, size_t len)
     bool ins;
     lex_cache_entry *e;
 
-    if (unlikely(lex_file_get_hook != NULL))
+    if (unlikely(lex_file_get_hook != nullptr))
         return lex_file_get_hook(path, len);
     e = lex_cache_entry_get(path, len, LEX_CACHE_LOADING, &ins);
 
@@ -2286,7 +2287,7 @@ const lex_file *lex_file_get(const char *path, size_t len)
         bool ok = lex_file_load(&e->f, lex_cache_path(e), e->sm);
 
         lex_cache_entry_publish(e, ok);
-        return ok ? &e->f : NULL;
+        return ok ? &e->f : nullptr;
     }
     for (int spin = 0;; spin++) {
         int st = atomic_load_explicit(&e->state, memory_order_acquire);
@@ -2297,7 +2298,7 @@ const lex_file *lex_file_get(const char *path, size_t len)
             if (likely(atomic_load_explicit(&e->epoch, memory_order_relaxed) ==
                        cur) &&
                 likely(!atomic_load_explicit(&e->racy, memory_order_relaxed)))
-                return st == LEX_CACHE_OK ? &e->f : NULL;
+                return st == LEX_CACHE_OK ? &e->f : nullptr;
             if (entry_fresh(
                     e, st)) { /* (no lock: threads that race each stat once) */
                 if (atomic_load_explicit(&e->racy, memory_order_relaxed) &&
@@ -2305,7 +2306,7 @@ const lex_file *lex_file_get(const char *path, size_t len)
                     atomic_store_explicit(
                         &e->racy, 0, memory_order_relaxed); /* old enough now */
                 atomic_store_explicit(&e->epoch, cur, memory_order_relaxed);
-                return st == LEX_CACHE_OK ? &e->f : NULL;
+                return st == LEX_CACHE_OK ? &e->f : nullptr;
             }
             atomic_store_explicit(&e->dead, 1, memory_order_relaxed);
             return lex_file_get(path, len); /* a fresh entry, read now */
@@ -2316,7 +2317,7 @@ const lex_file *lex_file_get(const char *path, size_t len)
             bool ok = lex_file_load(&e->f, lex_cache_path(e), e->sm);
 
             lex_cache_entry_publish(e, ok);
-            return ok ? &e->f : NULL;
+            return ok ? &e->f : nullptr;
         }
         if (st == LEX_CACHE_READ &&
             lex_cache_entry_claim(e, LEX_CACHE_READ, LEX_CACHE_LOADING)) {
@@ -2405,7 +2406,7 @@ static void lex_prefetch_threads_start(void)
     for (int i = 0; i < (n > 0 && n <= 32 ? n : LEX_PREFETCH_THREADS); i++) {
         pthread_t t;
 
-        pthread_create(&t, &at, lex_prefetch_thread_run, NULL);
+        pthread_create(&t, &at, lex_prefetch_thread_run, nullptr);
         pthread_detach(t);
     }
     pthread_attr_destroy(&at);

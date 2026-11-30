@@ -18,13 +18,13 @@ static char **vccd_argv_with_extra(const struct vccd_request *r,
     int n = 0;
 
     if (!av)
-        return NULL;
+        return nullptr;
     av[n++] = r->argv[0];
     if (extra)
         av[n++] = VUNCONST(char *, extra);
     for (int i = 1; i < r->argc; i++)
         av[n++] = r->argv[i];
-    av[n] = NULL;
+    av[n] = nullptr;
     return av;
 }
 
@@ -34,7 +34,7 @@ VPRIV int vccd_linker_run_in_process(const struct vccd_request *r, int argc,
 {
     int dfd = open(r->cwd, O_RDONLY | O_DIRECTORY | O_CLOEXEC),
         efd = dup(r->fds[2]), status = 1;
-    FILE *err = efd >= 0 ? fdopen(efd, "w") : NULL;
+    FILE *err = efd >= 0 ? fdopen(efd, "w") : nullptr;
 
     if (dfd < 0 || !err) {
         vccd_request_message_write(r, "%s: error: %s\n",
@@ -96,8 +96,8 @@ VPRIV int vccd_objcopy_run(const struct vccd_request *r, bool nm)
     static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
     int dfd = open(r->cwd, O_RDONLY | O_DIRECTORY | O_CLOEXEC),
         efd = dup(r->fds[2]), ofd = nm ? dup(r->fds[1]) : -1;
-    FILE *err = efd >= 0 ? fdopen(efd, "w") : NULL,
-         *out = ofd >= 0 ? fdopen(ofd, "w") : NULL;
+    FILE *err = efd >= 0 ? fdopen(efd, "w") : nullptr,
+         *out = ofd >= 0 ? fdopen(ofd, "w") : nullptr;
     int status = 1;
 
     if (dfd < 0 || !err || (nm && !out)) {

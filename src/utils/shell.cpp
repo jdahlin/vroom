@@ -67,7 +67,7 @@ static bool shell_char_is_name(char c, bool first)
 /* characters that mean more shell than rsh knows, outside quotes */
 static bool shell_char_is_unsupported(char c)
 {
-    return strchr("$`&()<{}*?[]~#!\n\r", c) != NULL;
+    return strchr("$`&()<{}*?[]~#!\n\r", c) != nullptr;
 }
 
 static bool shell_tokenize(const char *s, struct shell_token_list *v)
@@ -90,7 +90,7 @@ static bool shell_tokenize(const char *s, struct shell_token_list *v)
             /* ;; || >> >| are other operators */
             if (s[1] == ';' || s[1] == '|' || s[1] == '>' || s[1] == '&')
                 return false;
-            if (!shell_token_push(v, k, false, NULL))
+            if (!shell_token_push(v, k, false, nullptr))
                 return false;
             s++;
             continue;
@@ -202,7 +202,7 @@ static struct shell_command *shell_script_command_add(struct shell_script *sc)
             sc->commands, (size_t)cap * sizeof(*c)));
 
         if (!c)
-            return NULL;
+            return nullptr;
         sc->commands = c;
         sc->capacity = cap;
     }
@@ -228,7 +228,7 @@ static char **shell_words_to_argv(struct shell_token *t, int n, vbuffer *extra)
         }
     v = (char **)(malloc(((size_t)(n + nx + 1)) * sizeof(*v)));
     if (!v)
-        return NULL;
+        return nullptr;
     for (i = 0; i < n; i++)
         v[i] = t[i].text;
     /* xargs: split printf's output in place (it is ours) */
@@ -242,7 +242,7 @@ static char **shell_words_to_argv(struct shell_token *t, int n, vbuffer *extra)
             while (*p && *p != ' ' && *p != '\t' && *p != '\n')
                 p++;
         }
-    v[i] = NULL;
+    v[i] = nullptr;
     return v;
 }
 
@@ -302,7 +302,7 @@ static bool shell_command_parse(struct shell_token *t, int n,
                                 vbuffer *pipe_in, vbuffer *pipe_out)
 {
     struct shell_token w[n > 0 ? n : 1];
-    const char *redir = NULL, *name;
+    const char *redir = nullptr, *name;
     int nw = 0, nasg = 0, i;
     struct shell_command *c;
 
@@ -340,9 +340,9 @@ static bool shell_command_parse(struct shell_token *t, int n,
         c->kind = SHELL_COMMAND_TOOL;
         c->xargs = true;
         c->argv = shell_words_to_argv(w + 1, nw - 1, pipe_in);
-        c->assign = shell_words_to_argv(w, 0, NULL);
+        c->assign = shell_words_to_argv(w, 0, nullptr);
         c->text = pipe_in->p; /* the argv strings point into it */
-        pipe_in->p = NULL;
+        pipe_in->p = nullptr;
         return c->argv && c->assign;
     }
     if (pipe_out && (strcmp(name, "printf") || nasg || redir))
@@ -412,8 +412,8 @@ static bool shell_command_parse(struct shell_token *t, int n,
             if (w[i].text[0] == '-')
                 return false;
         c->kind = SHELL_COMMAND_RM;
-        c->argv = shell_words_to_argv(w + 2, nw - 2, NULL);
-        return c->argv != NULL;
+        c->argv = shell_words_to_argv(w + 2, nw - 2, nullptr);
+        return c->argv != nullptr;
     } else if (!strcmp(name, "mkdir") || !strcmp(name, "/bin/mkdir")) {
         /* mkdir -p: $(shell mkdir -p $(obj)) in every submake */
         if (nw < 3 || strcmp(w[1].text, "-p") || redir)
@@ -422,8 +422,8 @@ static bool shell_command_parse(struct shell_token *t, int n,
             if (w[i].text[0] == '-' || !w[i].text[0])
                 return false;
         c->kind = SHELL_COMMAND_MKDIR;
-        c->argv = shell_words_to_argv(w + 2, nw - 2, NULL);
-        return c->argv != NULL;
+        c->argv = shell_words_to_argv(w + 2, nw - 2, nullptr);
+        return c->argv != nullptr;
     } else if (ops->fixdep && strlen(name) >= 20 &&
                !strcmp(name + strlen(name) - 20, "scripts/basic/fixdep") &&
                (strlen(name) == 20 || name[strlen(name) - 21] == '/') &&
@@ -432,15 +432,15 @@ static bool shell_command_parse(struct shell_token *t, int n,
         if (nw != 4 || !redir)
             return false;
         c->kind = SHELL_COMMAND_FIXDEP;
-        c->argv = shell_words_to_argv(w + 1, 3, NULL);
+        c->argv = shell_words_to_argv(w + 1, 3, nullptr);
         c->redir = redir;
-        return c->argv != NULL;
+        return c->argv != nullptr;
     } else if (ops->is_tool(ops->ctx, name)) {
         if (redir)
             return false;
         c->kind = SHELL_COMMAND_TOOL;
-        c->argv = shell_words_to_argv(w + nasg, nw - nasg, NULL);
-        c->assign = shell_words_to_argv(w, nasg, NULL);
+        c->argv = shell_words_to_argv(w + nasg, nw - nasg, nullptr);
+        c->assign = shell_words_to_argv(w, nasg, nullptr);
         return c->argv && c->assign;
     } else {
         return false;
@@ -469,16 +469,16 @@ static bool shell_script_parse(struct shell_token_list *v,
             return false; /* empty command: a syntax error for sh */
         if (p >= 0) {
             vbuffer out = VBUFFER_STICKY_INIT;
-            bool ok = shell_command_parse(v->tokens + a, p - a, sc, ops, NULL,
-                                          &out) &&
+            bool ok = shell_command_parse(v->tokens + a, p - a, sc, ops,
+                                          nullptr, &out) &&
                       shell_command_parse(v->tokens + p + 1, i - p - 1, sc, ops,
-                                          &out, NULL);
+                                          &out, nullptr);
 
             free(out.p);
             if (!ok)
                 return false;
-        } else if (!shell_command_parse(v->tokens + a, i - a, sc, ops, NULL,
-                                        NULL)) {
+        } else if (!shell_command_parse(v->tokens + a, i - a, sc, ops, nullptr,
+                                        nullptr)) {
             return false;
         }
         if (i < v->count)
@@ -649,8 +649,8 @@ static int shell_script_run(const char *cwd, struct shell_script *sc,
 int shell_run(const char *cwd, const char *script, bool errexit,
               const int fds[3], const struct shell_callbacks *ops)
 {
-    struct shell_token_list v = {0};
-    struct shell_script sc = {0};
+    struct shell_token_list v = {nullptr};
+    struct shell_script sc = {nullptr};
     int st = SHELL_DECLINE, i;
 
     if (shell_tokenize(script, &v) && shell_script_parse(&v, &sc, ops))

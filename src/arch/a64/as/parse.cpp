@@ -78,7 +78,7 @@ static int parse_reg(as_context *a, const char *s, size_t n, A64Op *op,
                      int depth)
 {
     as_text al;
-    const char *dot = 0;
+    const char *dot = nullptr;
     for (size_t i = 0; i < n; i++)
         if (s[i] == '.') {
             dot = s + i;
@@ -636,7 +636,7 @@ VPRIV int a64_as_instruction_assemble(as_context *a, const char *p,
     A64Op ops[AS_OPERANDS_MAX];
     int nop = 0;
     uint32_t w;
-    const char *msg = NULL;
+    const char *msg = nullptr;
     A64Fix fx;
     fx.type = 0;
     p = as_whitespace_skip(p, e);
