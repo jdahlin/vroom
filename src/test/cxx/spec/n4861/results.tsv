@@ -648,7 +648,7 @@ expr/expr.dynamic.cast.1.cpp:0	pass
 expr/expr.dynamic.cast.2.cpp:15	pass
 expr/expr.dynamic.cast.2.cpp:24	pass
 expr/expr.eq.1.cpp:0	pass
-expr/expr.eq.2.cpp:0	refused
+expr/expr.eq.2.cpp:0	pass
 expr/expr.new.2.cpp:4	pass
 expr/expr.new.3.cpp:5	pass
 expr/expr.new.3.cpp:6	pass
