@@ -70,6 +70,33 @@ analysis_result semantic_analysis::function_template_declarator(
             r = qualified_conversion_type(definition, conversion, type);
     }
     if (r == analysis_result::well_formed) {
+        /* [temp.decls]/1: "A template-id ... shall not be specified in the
+           declaration of a primary template declaration" (a function
+           template has no partial specialization) */
+        SyntaxElement id = definition[lead + specifiers];
+        bool function_declarator = false;
+        while (id.is_node()) {
+            if (id.is(syntax_kind::ptr_declarator) && id.size()) {
+                id = id[id.size() - 1];
+            } else if (id.is(syntax_kind::declarator,
+                             syntax_kind::noptr_declarator) &&
+                       id.size()) {
+                function_declarator =
+                    id.size() >= 2 && id[1].parameters_and_qualifiers();
+                id = id[0];
+            } else {
+                break;
+            }
+        }
+        /* (a static data member's variable template may be partially
+           specialized, [temp.class.spec]) */
+        if (function_declarator && id.is(syntax_kind::simple_template_id))
+            r = ill_formed(id,
+                           "a template-id shall not be the name of a primary "
+                           "function template's declaration",
+                           "temp.decls");
+    }
+    if (r == analysis_result::well_formed) {
         if (member_of)
             member_template_declarator(1);
         if (constructor)

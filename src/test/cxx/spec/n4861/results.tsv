@@ -932,7 +932,7 @@ temp/temp.constr.decl.1.cpp:0	pass
 temp/temp.constr.decl.2.cpp:11	pass
 temp/temp.constr.normal.1.cpp:0	pass
 temp/temp.decls.1.cpp:4	pass
-temp/temp.decls.1.cpp:5	refused
+temp/temp.decls.1.cpp:5	pass
 temp/temp.deduct.2.cpp:0	pass
 temp/temp.deduct.3.cpp:10	pass
 temp/temp.deduct.6.cpp:0	pass
