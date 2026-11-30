@@ -17,14 +17,20 @@ namespace cplusplus
 namespace
 {
 
-/* e.name or e->name, name an identifier ([expr.ref]) */
-bool member_access_written(SyntaxElement e)
+/* e.name or e->name, name an identifier ([expr.ref]); {} otherwise */
+PostfixOperationMemberAccess member_access_written(SyntaxElement e)
 {
-    return e.is_node() && e.is(syntax_kind::postfix_expression) &&
-           e.size() == 3 &&
-           (e[1].is(preprocessing_op_or_punc::DOT) ||
-            e[1].is(preprocessing_op_or_punc::ARROW)) &&
-           e[2].is_identifier();
+    if (!e.is_node())
+        return {};
+    PostfixExpression postfix = e.postfix_expression();
+    if (!postfix)
+        return {};
+    PostfixOperationMemberAccess access =
+        postfix.postfix_operation().member_access();
+    if (!access || access.template_keyword() ||
+        !access.member().is_identifier())
+        return {};
+    return access;
 }
 
 } // namespace
@@ -129,13 +135,14 @@ bool itanium_mangler::expression_of_constraint(entity_index t, SyntaxElement c)
         /* [abi:expressions] e.name, e->name: dt <expression>
            <unresolved-name>, pt <expression> <unresolved-name>
            (V8's requires(kTagRange.Size() == 1)) */
-        if (member_access_written(c)) {
-            if (c[1].is(preprocessing_op_or_punc::DOT))
+        if (PostfixOperationMemberAccess access = member_access_written(c)) {
+            if (access.op().is(preprocessing_op_or_punc::DOT))
                 enc.write(terminal::dt_member_access);
             else
                 enc.write(itanium_operator::pt_arrow);
-            return expression_of_constraint(t, c[0]) &&
-                   source_name(analysis.token_identifier(c[2].token()));
+            return expression_of_constraint(t, access.object()) &&
+                   source_name(
+                       analysis.token_identifier(access.member().token()));
         }
         if (c.size() == 4 &&
             punctuator(c[1], preprocessing_op_or_punc::LEFT_PARENTHESIS))
