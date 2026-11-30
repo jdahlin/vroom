@@ -638,7 +638,11 @@ int semantic_analysis::function_template_order(template_ref f, template_ref g,
         const struct type r = type_table[type.unqualified()];
         checked_span<const qualified_type> list =
             type_table.parameters(type.unqualified());
-        if (r.kind != type_kind::function || r.variadic)
+        /* [temp.deduct.partial]/3.1: the types used are those of
+           parameters the call has arguments for, so a C ellipsis no
+           argument reaches takes no part */
+        if (r.kind != type_kind::function ||
+            (r.variadic && (whole_type || arguments > r.parameter_count)))
             unknown = true;
         if (whole_type && !unknown && !non_deduced(r.operand) &&
             !member_of_unknown_specialization(r.operand) &&

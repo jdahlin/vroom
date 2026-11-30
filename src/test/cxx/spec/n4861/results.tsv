@@ -1010,9 +1010,9 @@ temp/temp.friend.3.cpp:10	pass
 temp/temp.friend.3.cpp:9	pass
 temp/temp.friend.5.cpp:6	pass
 temp/temp.func.order.1.cpp:0	refused
-temp/temp.func.order.3.cpp:0	refused
+temp/temp.func.order.3.cpp:0	pass
 temp/temp.func.order.4.cpp:13	pass
-temp/temp.func.order.4.cpp:14	refused
+temp/temp.func.order.4.cpp:14	pass
 temp/temp.func.order.5.cpp:10	pass
 temp/temp.func.order.5.cpp:11	pass
 temp/temp.inject.1.cpp:13	refused
