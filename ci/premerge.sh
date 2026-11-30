@@ -156,6 +156,9 @@ generic)
 	step cxx-nullptr python3 bench/cxx-nullptr.py --check
 	# every reinterpret_cast and const_cast of the front end says why it is safe
 	step cxx-casts python3 bench/cxx-syntax-audit.py --casts
+	# the mangler reads the syntax tree only through the views: no child by
+	# its position (clang-tidy's custom check, syntax-audit.clang-tidy)
+	step cxx-mangler-views python3 bench/cxx-syntax-audit.py src/frontend/cplusplus/abi/itanium/mangling/*.cpp
 	# the syntax views generated from the grammar (syntax-views.inc)
 	step cxx-syntax-views python3 src/tools/gen-syntax-views.py --check
 	step cxx-syntax-conformance python3 bench/cxx-syntax-conformance.py -j "$J" --bin-dir "$BUILD"
