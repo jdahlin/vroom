@@ -897,10 +897,25 @@ analysis_result semantic_analysis::named_entity(token_index t, entity_index e,
             s = entity_table[s].enclosing;
         if (s && entity_table[s].kind == entity_kind::function &&
             s != function_state.function) {
-            if (!current_lambda())
+            if (!current_lambda()) {
+                /* a non-const object of a non-reference type, named in an
+                   evaluated operand, is odr-used ([basic.def.odr]/5: no
+                   constant read, no unevaluated operand) */
+                const type_kind kind = type_table[x.type.unqualified()].kind;
+                if (!unevaluated && !x.type.cv() &&
+                    kind != type_kind::lvalue_reference &&
+                    kind != type_kind::rvalue_reference &&
+                    kind != type_kind::dependent)
+                    return ill_formed_at_token(
+                        t,
+                        "if a local entity is odr-used in a declarative "
+                        "region in which it is not odr-usable, the program "
+                        "is ill-formed",
+                        "basic.def.odr");
                 return not_supported_because(
                     current_declaration, "basic.def.odr",
                     "a use of an enclosing function's local outside a lambda");
+            }
             /* [ext:clang_vla] a variable length array of the enclosing
                function (captured by reference, or its sizeof): its bound
                is kept in that function's frame */

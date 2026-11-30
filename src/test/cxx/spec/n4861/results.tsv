@@ -4,7 +4,7 @@ basic/basic.def.1.cpp:0	pass
 basic/basic.def.odr.2.cpp:10	refused
 basic/basic.def.odr.2.cpp:12	pass
 basic/basic.def.odr.2.cpp:5	pass
-basic/basic.def.odr.2.cpp:7	refused
+basic/basic.def.odr.2.cpp:7	pass
 basic/basic.def.odr.2.cpp:9	pass
 basic/basic.def.odr.4.cpp:0	pass
 basic/basic.def.odr.6.cpp:0	pass
@@ -124,7 +124,7 @@ class/class.conv.fct.3.cpp:4	pass
 class/class.conv.fct.4.cpp:4	pass
 class/class.conv.fct.5.cpp:5	refused
 class/class.conv.fct.5.cpp:7	refused
-class/class.copy.assign.1.cpp:11	refused
+class/class.copy.assign.1.cpp:11	pass
 class/class.copy.assign.3.cpp:0	pass
 class/class.copy.ctor.1.cpp:0	pass
 class/class.copy.ctor.2.cpp:0	pass
@@ -173,7 +173,7 @@ class/class.friend.9.cpp:18	refused
 class/class.inhctor.init.2.cpp:23	pass
 class/class.inhctor.init.2.cpp:24	pass
 class/class.inhctor.init.2.cpp:31	pass
-class/class.local.1.cpp:14	refused
+class/class.local.1.cpp:14	pass
 class/class.local.1.cpp:15	pass
 class/class.local.1.cpp:16	pass
 class/class.local.1.cpp:17	pass
@@ -274,9 +274,9 @@ class/class.virtual.4.cpp:10	pass
 class/class.virtual.4.cpp:9	pass
 class/class.virtual.5.cpp:5	refused
 class/class.virtual.6.cpp:16	refused
-class/class.virtual.6.cpp:23	refused
+class/class.virtual.6.cpp:23	pass
 class/class.virtual.6.cpp:24	refused
-class/class.virtual.6.cpp:25	refused
+class/class.virtual.6.cpp:25	pass
 class/class.virtual.6.cpp:41	refused
 class/class.virtual.8.cpp:16	pass
 class/special.1.cpp:9	pass
