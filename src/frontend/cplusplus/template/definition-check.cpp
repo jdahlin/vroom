@@ -678,11 +678,98 @@ void semantic_analysis::class_template_definition_checks(
                     "a qualified name whose nested-name-specifier is the "
                     "current instantiation names a member of it",
                     "temp.dep.type");
+            /* [temp.local]/4: "A lookup that finds an injected-class-name
+               ... can result in an ambiguity in certain cases (for
+               example, if it is found in more than one base class)": the
+               class's name, then the name of the class template two
+               non-dependent bases are different specializations of, as a
+               type-name (no template-argument-list) */
+            if (bases && q.size() == 2 && q[0].is_token() &&
+                tokens[q[0].token()].kind == token_kind::identifier &&
+                tokens.identifier(q[0].token()) == name &&
+                ambiguous_injected_base(outer, base_clause, members,
+                                        member_name, parameters))
+                (void)recovered_error_at(
+                    member,
+                    "an injected-class-name found in more than one base "
+                    "class is ambiguous",
+                    "temp.local");
         }
         for (SyntaxElement c : x.elements())
             if (!c.is_token())
                 work.append(c);
     }
+}
+
+/*
+ * Whether name is the template-name of two base-specifiers of
+ * base_clause that are simple-template-ids with different arguments
+ * naming none of the parameters, of a class template, and no member of
+ * members declares it.
+ */
+bool semantic_analysis::ambiguous_injected_base(
+    entity_index outer, SyntaxRef base_clause, SyntaxRef members, uint32_t name,
+    const owned_array<uint32_t> &parameters)
+{
+    auto is = [&](token_index t, preprocessing_op_or_punc op) {
+        return SyntaxElement::from_token(t).is(op);
+    };
+    owned_array<SyntaxRef> specializations;
+    for (SyntaxElement c : base_clause.elements())
+        if (c.is(syntax_kind::base_specifier_list))
+            for (SyntaxElement b : SyntaxRef(c).elements())
+                if (b.is(syntax_kind::simple_template_id))
+                    specializations.append(b);
+    owned_array<SyntaxRef> found;
+    for (SyntaxRef s : specializations) {
+        if (!s.size() || !s[0].is_token() ||
+            tokens[s[0].token()].kind != token_kind::identifier ||
+            tokens.identifier(s[0].token()) != name)
+            continue;
+        for (token_index t = s.first_token(); t < s.end_token(); t++)
+            if (tokens[t].kind == token_kind::identifier)
+                for (uint32_t p : parameters)
+                    if (tokens.identifier(t) == p)
+                        return false;
+        found.append(s);
+    }
+    if (found.size() < 2)
+        return false;
+    /* (the same specialization twice is another error, [class.mi]/3) */
+    bool different = false;
+    SyntaxRef a = found[0];
+    SyntaxRef b = found[1];
+    if (a.end_token() - a.first_token() != b.end_token() - b.first_token())
+        different = true;
+    for (uint32_t i = 0; !different && a.first_token() + i < a.end_token();
+         i++) {
+        token_index x = a.first_token() + i;
+        token_index y = b.first_token() + i;
+        owned_buffer sx, sy;
+        tokens.spelling(x, sx.get());
+        tokens.spelling(y, sy.get());
+        if (sx.size() != sy.size() ||
+            memcmp(sx.data(), sy.data(), sx.size()) != 0)
+            different = true;
+    }
+    if (!different)
+        return false;
+    /* the name a class template's ([temp.local]/1: its specializations'
+       injected-class-names) */
+    entity_index s = outer;
+    while (s && !entity_table.find(s, name))
+        s = entity_table[s].enclosing;
+    if (!class_template_of(entity_table.find(s, name)))
+        return false;
+    /* no member of the class of the name: each use of it in the members
+       follows :: */
+    for (token_index t = members.first_token(); t < members.end_token(); t++)
+        if (tokens[t].kind == token_kind::identifier &&
+            tokens.identifier(t) == name &&
+            (t == members.first_token() ||
+             !is(t - 1, preprocessing_op_or_punc::COLON_COLON)))
+            return false;
+    return true;
 }
 
 /*

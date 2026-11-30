@@ -2868,6 +2868,9 @@ class semantic_analysis
     void class_template_definition_checks(SyntaxRef n, SyntaxRef specifier,
                                           uint32_t name, entity_index outer,
                                           uint32_t first, uint32_t count);
+    bool ambiguous_injected_base(entity_index outer, SyntaxRef base_clause,
+                                 SyntaxRef members, uint32_t name,
+                                 const owned_array<uint32_t> &parameters);
     void
     dependent_function_parameters(SyntaxRef declarator, SyntaxRef body,
                                   const owned_array<uint32_t> &type_parameters,
