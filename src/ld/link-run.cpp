@@ -391,7 +391,7 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
             if (input.buf == dso->buf)
                 ld::region_unmap(dso->buf, dso->size);
     ld::global_table_free(ctx);
-    vstring_index_free(&ctx->dyn.xstr_index);
+    common::string_index_free(&ctx->dyn.xstr_index);
     return rc || atomic_load(&ctx->diagnostics.error_count) ? 1 : 0;
 }
 

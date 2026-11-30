@@ -191,7 +191,7 @@ static void virbuild_dominator_definitions(codegen_context *e,
 
     pairs->count = 0;
     for (const auto &entry :
-         vspan(V->variable_entries, V->variable_entry_capacity))
+         common::vspan(V->variable_entries, V->variable_entry_capacity))
         if (virbuild_entry_is_definition(V, &entry, &b, &var)) {
             virbuild_word_push(e, pairs, b);
             virbuild_word_push(e, pairs, var);
@@ -203,7 +203,7 @@ static void virbuild_dominator_definitions(codegen_context *e,
     D->variable_count = count;
     for (uint32_t i = 0; i < pairs->count; i += 2)
         D->variables[pairs->at[i + 1]].definition_count++;
-    for (auto &variable : vspan(D->variables, count)) {
+    for (auto &variable : common::vspan(D->variables, count)) {
         variable.definition_first = total;
         total += variable.definition_count;
         variable.definition_count = 0;

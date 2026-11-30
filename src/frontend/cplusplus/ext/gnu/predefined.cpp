@@ -33,11 +33,11 @@ bool preprocessor::gnu_dynamic_macro(const macro_definition &m,
 {
     switch (m.dynamic) {
     case dynamic_macro::counter:
-        vbuffer_format_append(text.get(), "%u", counter++);
+        common::buffer_format_append(text.get(), "%u", counter++);
         return true;
     case dynamic_macro::include_level:
-        vbuffer_format_append(text.get(), "%u",
-                              static_cast<unsigned>(inclusions.size() - 1));
+        common::buffer_format_append(
+            text.get(), "%u", static_cast<unsigned>(inclusions.size() - 1));
         return true;
     case dynamic_macro::base_file:
         if (main_file)
@@ -54,7 +54,7 @@ bool preprocessor::gnu_dynamic_macro(const macro_definition &m,
             strftime(stamp, sizeof stamp, "\"%a %b %e %H:%M:%S %Y\"", &t);
         } else
             snprintf(stamp, sizeof stamp, "\"??? ??? ?? ??:??:?? ????\"");
-        vbuffer_string_append(text.get(), stamp);
+        common::buffer_string_append(text.get(), stamp);
         return true;
     }
     default:

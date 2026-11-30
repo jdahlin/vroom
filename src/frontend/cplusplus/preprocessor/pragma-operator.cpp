@@ -57,7 +57,7 @@ bool preprocessor::pragma_operator(const preprocessing_token &name)
         if (c == '\\' && i + 1 < end &&
             (s.data()[i + 1] == '"' || s.data()[i + 1] == '\\'))
             c = s.data()[++i];
-        vbuffer_append(text.get(), &c, 1);
+        common::buffer_append(text.get(), &c, 1);
     }
     source_files::entry &e =
         files.add_text("<scratch space>", text.data(), text.size(), true);

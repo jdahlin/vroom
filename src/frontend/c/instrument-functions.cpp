@@ -5,8 +5,8 @@
 static uint32_t cc_instrument_call_new(cc *c, const char *name, uint32_t fn,
                                        uint32_t loc)
 {
-    uint32_t id = vintern_find(name, strlen(name),
-                               vintern_hash(name, strlen(name))),
+    uint32_t id = common::intern_find(name, strlen(name),
+                                      common::intern_hash(name, strlen(name))),
              f, v, n;
     ast_qualified_type vp = cc_type_pointer(c, cc_type_basic(AST_TYPE_VOID));
     cc_id_list args;
@@ -16,7 +16,8 @@ static uint32_t cc_instrument_call_new(cc *c, const char *name, uint32_t fn,
         ast_qualified_type pt[2] = {vp, vp};
 
         if (!id)
-            id = vintern(name, strlen(name), vintern_hash(name, strlen(name)));
+            id = common::vintern(name, strlen(name),
+                                 common::intern_hash(name, strlen(name)));
         f = cc_symbol_new(
             c, AST_SYMBOL_FUNCTION, id,
             cc_type_function(c, cc_type_basic(AST_TYPE_VOID), pt, 2, 0), loc);

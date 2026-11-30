@@ -25,7 +25,7 @@ static void virbuild_record_copy_replace(codegen_context *e, uint32_t b,
     V->insns[q].insn =
         VCC_LITERAL(vir::Insn, vir::VIR_OP_MEMSET, vir::VIR_TYPE_VOID, 0,
                     copy.a, V->insns[init->zero].insn.b, copy.c);
-    for (auto entry : vspan(init->fields, init->count)) {
+    for (auto entry : common::vspan(init->fields, init->count)) {
         vir::Insn store = V->insns[entry].insn;
         uint32_t off = V->insns[store.a].insn.b, addr = copy.a;
         vir::Insn dst = V->insns[copy.a].insn;
@@ -70,7 +70,7 @@ static bool virbuild_record_word_forward(codegen_context *e, uint32_t q,
         static_cast<int64_t>(address.b) + 8 > size)
         return false;
     uint32_t field = 0, width = 0;
-    for (auto entry : vspan(init->fields, init->count)) {
+    for (auto entry : common::vspan(init->fields, init->count)) {
         vir::Insn store = V->insns[entry].insn;
         uint32_t off = V->insns[store.a].insn.b;
         uint32_t lg = VIR_INSN_FLAG_WIDTH_LOG2(store.flags);
@@ -145,7 +145,7 @@ static virbuild_copy_slot *virbuild_slot_operand_counts(codegen_context *e)
     }
     /* A nonlocal exit could expose an incompletely assigned local. */
     if (returns_twice)
-        for (auto &use : vspan(uses, V->slot_count))
+        for (auto &use : common::vspan(uses, V->slot_count))
             use.escaped = true;
     return uses;
 }

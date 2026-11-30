@@ -78,25 +78,26 @@ inline const char *code(builtin b)
 class writer
 {
   public:
-    explicit writer(vbuffer *out) : out(out)
+    explicit writer(common::Buffer *out) : out(out)
     {
     }
     void write(terminal t)
     {
-        vbuffer_string_append(out, code(t));
+        common::buffer_string_append(out, code(t));
     }
     void write(operator_name o)
     {
-        vbuffer_string_append(out, code(o));
+        common::buffer_string_append(out, code(o));
     }
     void write(builtin b)
     {
-        vbuffer_string_append(out, code(b));
+        common::buffer_string_append(out, code(b));
     }
     /* [abi:mangle.number] <number> ::= [n] <non-negative decimal integer> */
     void number(uint64_t n)
     {
-        vbuffer_format_append(out, "%llu", static_cast<unsigned long long>(n));
+        common::buffer_format_append(out, "%llu",
+                                     static_cast<unsigned long long>(n));
     }
     void value_number(bool negative, uint64_t magnitude)
     {
@@ -114,14 +115,14 @@ class writer
     /* [abi:mangling.literal] a floating literal's digits */
     void hexadecimal(uint64_t bits, int digits)
     {
-        vbuffer_format_append(out, "%0*llx", digits,
-                              static_cast<unsigned long long>(bits));
+        common::buffer_format_append(out, "%0*llx", digits,
+                                     static_cast<unsigned long long>(bits));
     }
     /* [abi:mangle.name] <source-name> ::= <positive length number> <identifier> */
     void source_name(const char *bytes, size_t length)
     {
         number(length);
-        vbuffer_append(out, bytes, length);
+        common::buffer_append(out, bytes, length);
     }
     void source_name(const char *identifier)
     {
@@ -162,7 +163,7 @@ class writer
             n /= 36;
         } while (n);
         while (count)
-            vbuffer_append(out, &digits[--count], 1);
+            common::buffer_append(out, &digits[--count], 1);
     }
     /* [abi:mangling-compression] <substitution> ::= S_ | S <seq-id> _, of
        candidate i: S_ the first, S <i-1 in base 36> _ another */
@@ -176,11 +177,11 @@ class writer
     /* a symbol that is not mangled: its identifier as it is */
     void unmangled(const char *bytes, size_t length)
     {
-        vbuffer_append(out, bytes, length);
+        common::buffer_append(out, bytes, length);
     }
 
   protected:
-    vbuffer *out;
+    common::Buffer *out;
 };
 
 } // namespace itanium

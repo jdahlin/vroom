@@ -712,7 +712,7 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
         }
         if (rex != 0x40 || f->rex8)
             *out++ = static_cast<uint8_t>(rex);
-        for (auto entry : vspan(f->op, f->nop))
+        for (auto entry : common::vspan(f->op, f->nop))
             *out++ = entry;
         if (f->oreg)
             out[-1] += (f->oreg - 1) & 7;
@@ -1099,7 +1099,7 @@ VPRIV int x64_as_instruction_assemble(as::Context *a, const char *p,
         strlen(mn) == 5 && as::sfxsize(mn[4])) {
         int implicit = 1;
 
-        for (const auto &xop : vspan(o, nops))
+        for (const auto &xop : common::vspan(o, nops))
             if (xop.kind != as::XK_MEM &&
                 !(xop.kind == as::XK_REG && xop.reg == 0))
                 implicit = 0;
@@ -1212,7 +1212,7 @@ static int x64_vex_derive(as::Context *a, char *mn, as::XOp *o, int nops)
 }
 
 /* an AVX-512 register or writemask, or a mnemonic that has no VEX form */
-static bool x64_needs_evex(const char *mn, vspan_range<const as::XOp> o)
+static bool x64_needs_evex(const char *mn, common::vspan_range<const as::XOp> o)
 {
     static const char *const evex_only[] = {
         "vpternlogd",      "vpternlogq",      "vpandd",
@@ -1257,13 +1257,13 @@ int x64_insn(as::Context *a, char *mn, as::XOp *o, int nops)
         as::dwarf_row_emit(a);
     a->x64_operand_size = 0;
     a->x64_high_byte = 0;
-    for (auto &xop : vspan(o, nops))
+    for (auto &xop : common::vspan(o, nops))
         if (xop.kind == as::XK_REG && xop.cls == as::XR_GPR && xop.hi8)
             a->x64_high_byte = xop.reg;
     int scalar = as::x64_scalar_sized(a, mn, o, nops);
     if (scalar != as::X64_NEXT)
         return scalar;
-    if (x64_needs_evex(mn, vspan(o, nops)))
+    if (x64_needs_evex(mn, common::vspan(o, nops)))
         return as::x64_i_avx512(a, mn, o, nops);
     int r = x64_family_assemble(a, mn, o, nops);
 

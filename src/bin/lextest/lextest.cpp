@@ -44,7 +44,7 @@ static double lextest_clock_seconds(clockid_t c)
 /* llvm::write_escaped, as used by clang's token dump */
 static void lextest_stringify(const char *s, size_t n)
 {
-    for (auto entry : vspan(s, n)) {
+    for (auto entry : common::vspan(s, n)) {
         unsigned char c = static_cast<unsigned char>(entry);
 
         if (c == '\\' || c == '"')
@@ -74,7 +74,7 @@ static int lextest_dump(const char *arg)
         return 1;
     }
     buf = static_cast<char *>(malloc(f->size + 1));
-    for (auto &token : vspan(f->tok, f->ntok)) {
+    for (auto &token : common::vspan(f->tok, f->ntok)) {
         const lex::Token *t = &token;
         size_t l;
 
@@ -180,14 +180,14 @@ static int lextest_bench(int nthr, const char *list)
     for (int i = 0; i < nthr; i++)
         pthread_create(&th[i], nullptr, lextest_worker,
                        reinterpret_cast<void *>(static_cast<intptr_t>(i)));
-    for (auto entry : vspan(th, nthr))
+    for (auto entry : common::vspan(th, nthr))
         pthread_join(entry, nullptr);
     wall = lextest_clock_seconds(CLOCK_MONOTONIC) - t0;
     for (int i = 0; i < nthr; i++)
         cpu += lextest_cpu_time[i];
     printf("%zu files, %.1f MB, %.2f M tokens, %u identifiers\n",
            lextest_path_count, lextest_total_bytes / 1e6,
-           lextest_total_tokens / 1e6, vintern_count());
+           lextest_total_tokens / 1e6, common::intern_count());
     printf("wall %.1f ms with %d threads (%.2f GB/s), cpu %.1f ms (%.2f GB/s "
            "per core)\n",
            wall * 1e3, nthr, lextest_total_bytes / wall / 1e9, cpu * 1e3,
@@ -302,9 +302,9 @@ static int lextest_identifier_check(const char *list)
                 continue;
             n++;
             l = lex::token_spell(f->src, t, buf);
-            if (!t->id || t->id > vintern_count() ||
-                vintern_ents[t->id].len != l ||
-                memcmp(vintern_ents[t->id].s, buf, l)) {
+            if (!t->id || t->id > common::intern_count() ||
+                common::intern_ents[t->id].len != l ||
+                memcmp(common::intern_ents[t->id].s, buf, l)) {
                 if (bad++ < 10)
                     fprintf(stderr, "%s: token %u '%.*s' has id %u\n",
                             lextest_paths[i], j, static_cast<int>(l), buf,
@@ -313,12 +313,12 @@ static int lextest_identifier_check(const char *list)
         }
     }
     printf("%zu identifiers, %zu bad ids, %u distinct\n", n, bad,
-           vintern_count());
+           common::intern_count());
     return bad != 0;
 }
 
 enum { OPT_DUMP = 1, OPT_BENCH, OPT_IDCHECK, OPT_CORE, OPT_J, OPT_R, OPT_P };
-static const cmdlib_option lextest_options[] = {
+static const common::cmdlib_option lextest_options[] = {
     {OPT_DUMP, "dump", "FILE...", "Dump tokens.", false},
     {OPT_BENCH, "bench", "LIST", "Benchmark the files in LIST.", false},
     {OPT_IDCHECK, "idcheck", "LIST", "Check identifier spellings.", false},
@@ -331,16 +331,17 @@ static const cmdlib_option lextest_options[] = {
 
 int main(int argc, char **argv)
 {
-    if (cmdlib_wants_help(argc, argv)) {
-        cmdlib_print_help("Usage: lextest COMMAND [OPTIONS] INPUT...",
-                          lextest_options);
+    if (common::cmdlib_wants_help(argc, argv)) {
+        common::cmdlib_print_help("Usage: lextest COMMAND [OPTIONS] INPUT...",
+                                  lextest_options);
         return 0;
     }
 
     /* P cores: E-core timings are meaningless here */
     pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
-    vintern_init();
-    int command = cmdlib_match(lextest_options, argc - 1, argv + 1, nullptr);
+    common::intern_init();
+    int command =
+        common::cmdlib_match(lextest_options, argc - 1, argv + 1, nullptr);
     if (argc >= 3 && command == OPT_DUMP) {
         int rc = 0;
 
@@ -352,8 +353,8 @@ int main(int argc, char **argv)
         int nthr = 8, a = 2;
 
         for (;;) {
-            int option =
-                cmdlib_match(lextest_options, argc - a - 1, argv + a, nullptr);
+            int option = common::cmdlib_match(lextest_options, argc - a - 1,
+                                              argv + a, nullptr);
             if (option == OPT_J)
                 nthr = atoi(argv[++a]);
             else if (option == OPT_R)

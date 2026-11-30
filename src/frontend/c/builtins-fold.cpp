@@ -206,10 +206,11 @@ CC_PRIVATE bool cc_builtin_fold(cc *c, const node *x, cc_value *v)
                 : c->o->target == pp::PP_DARWIN              ? 52
                 : CC_X86_64(c)                               ? 63
                                                              : 112;
-        if (!vsoftfloat_nan_payload(text, p, x->aux == CC_BUILTIN_NANS, &v->q))
+        if (!common::softfloat_nan_payload(text, p, x->aux == CC_BUILTIN_NANS,
+                                           &v->q))
             return false;
         v->kind = CC_VALUE_FLOAT, v->ld = true,
-        v->f = vsoftfloat_to_double(v->q), v->ice = false;
+        v->f = common::softfloat_to_double(v->q), v->ice = false;
         return true;
     }
     case CC_BUILTIN_ISNAN:
@@ -221,7 +222,7 @@ CC_PRIVATE bool cc_builtin_fold(cc *c, const node *x, cc_value *v)
         if (cc_builtin_has_effects(c, arg[0], true) ||
             !cc_constant_eval(c, arg[0], &a) || a.kind != CC_VALUE_FLOAT)
             return false;
-        u128 q = a.ld ? a.q : vsoftfloat_of_double(a.f);
+        u128 q = a.ld ? a.q : common::softfloat_of_double(a.f);
         unsigned exponent = static_cast<unsigned>(q >> 112) & 0x7fff;
         int kind = AST_TYPE_KIND(c, AST_NODE(arg[0])->ty);
         unsigned minimum =
@@ -232,13 +233,13 @@ CC_PRIVATE bool cc_builtin_fold(cc *c, const node *x, cc_value *v)
                 : 1;
         switch (x->aux) {
         case CC_BUILTIN_ISNAN:
-            v->i = vsoftfloat_is_nan(q);
+            v->i = common::softfloat_is_nan(q);
             break;
         case CC_BUILTIN_ISINF:
-            v->i = vsoftfloat_is_infinity(q);
+            v->i = common::softfloat_is_infinity(q);
             break;
         case CC_BUILTIN_ISINF_SIGN:
-            v->i = vsoftfloat_is_infinity(q) ? (q >> 127 ? -1 : 1) : 0;
+            v->i = common::softfloat_is_infinity(q) ? (q >> 127 ? -1 : 1) : 0;
             break;
         case CC_BUILTIN_ISFINITE:
             v->i = exponent != 0x7fff;
@@ -284,14 +285,14 @@ CC_PRIVATE bool cc_builtin_fold(cc *c, const node *x, cc_value *v)
         if (!p)
             return false;
         u128 l = a.kind == CC_VALUE_FLOAT
-                     ? (a.ld ? a.q : vsoftfloat_of_double(a.f))
-                     : vsoftfloat_of_integer_with_precision(
+                     ? (a.ld ? a.q : common::softfloat_of_double(a.f))
+                     : common::softfloat_of_integer_with_precision(
                            a.i, cc_type_is_signed(c, AST_NODE(arg[0])->ty), p);
         u128 r = b.kind == CC_VALUE_FLOAT
-                     ? (b.ld ? b.q : vsoftfloat_of_double(b.f))
-                     : vsoftfloat_of_integer_with_precision(
+                     ? (b.ld ? b.q : common::softfloat_of_double(b.f))
+                     : common::softfloat_of_integer_with_precision(
                            b.i, cc_type_is_signed(c, AST_NODE(arg[1])->ty), p);
-        int order = vsoftfloat_compare(l, r);
+        int order = common::softfloat_compare(l, r);
         switch (x->aux) {
         case CC_BUILTIN_ISGREATER:
             v->i = order == 1;
@@ -318,7 +319,7 @@ CC_PRIVATE bool cc_builtin_fold(cc *c, const node *x, cc_value *v)
     case CC_BUILTIN_ISSIGNALING:
         if (!cc_constant_eval(c, arg[0], &a) || a.kind != CC_VALUE_FLOAT)
             return false;
-        v->i = a.ld ? vsoftfloat_is_nan(a.q) &&
+        v->i = a.ld ? common::softfloat_is_nan(a.q) &&
                           !(a.q & (static_cast<u128>(1) << 111))
                     : 0;
         v->ice = false;

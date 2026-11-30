@@ -227,7 +227,7 @@ static int x64_mov(as::Context *a, int sz, as::XOp *o)
     as::XOp *s = &o[0], *d = &o[1];
     int z = as::x64_size(a, sz, s, d);
 
-    for (auto &xop : vspan(o, 2))
+    for (auto &xop : common::vspan(o, 2))
         if (xop.kind == as::XK_EXPR)
             xop.kind = as::XK_MEM;
     if (s->kind == as::XK_IMM) {
@@ -310,7 +310,7 @@ static int x64_imul(as::Context *a, int sz, as::XOp *o, int nops)
     int z = as::x64_size(a, sz, &o[0], &o[nops - 1]);
 
     a->x64_operand_size = z;
-    for (auto &xop : vspan(o, nops))
+    for (auto &xop : common::vspan(o, nops))
         if (xop.kind == as::XK_EXPR)
             xop.kind = as::XK_MEM;
     if (nops == 1)
@@ -345,7 +345,7 @@ VPRIV int x64_scalar_sized(as::Context *a, const char *mn, as::XOp *o, int nops)
 {
     if (nops < 1 || nops > 3)
         return as::X64_NEXT;
-    for (const auto &xop : vspan(o, nops))
+    for (const auto &xop : common::vspan(o, nops))
         if (xop.kind == as::XK_REG && xop.cls != as::XR_GPR)
             return as::X64_NEXT;
 
@@ -395,7 +395,7 @@ VPRIV int x64_scalar_sized(as::Context *a, const char *mn, as::XOp *o, int nops)
         return as::X64_NEXT;
     if (op == as::X64O_MOV)
         return x64_mov(a, size, o);
-    for (auto &xop : vspan(o, 2))
+    for (auto &xop : common::vspan(o, 2))
         if (xop.kind == as::XK_EXPR)
             xop.kind = as::XK_MEM;
     return as::x64_alu(a, op, size, o, 2);
@@ -424,7 +424,7 @@ VPRIV int x64_i_int(as::Context *a, char *mn, as::XOp *o, int nops)
             }
             for (k = 0; k < 8; k++)
                 if (m[0] == alu[k][0] && !strcmp(m, alu[k])) {
-                    for (auto &xop : vspan(o, nops))
+                    for (auto &xop : common::vspan(o, nops))
                         if (xop.kind == as::XK_EXPR)
                             xop.kind = as::XK_MEM;
                     return as::x64_alu(
@@ -495,7 +495,7 @@ VPRIV int x64_i_int(as::Context *a, char *mn, as::XOp *o, int nops)
                 as::XOp *s = &o[0], *d = &o[1];
                 int z = as::x64_size(a, sz, s, d);
 
-                for (auto &xop : vspan(o, 2))
+                for (auto &xop : common::vspan(o, 2))
                     if (xop.kind == as::XK_EXPR)
                         xop.kind = as::XK_MEM;
                 if (s->kind == as::XK_IMM) {

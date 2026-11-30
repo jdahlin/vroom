@@ -316,7 +316,7 @@ class diagnostic_consumer
        message that maps to "ignored" is discarded when the next is issued */
     diagnostic_message &issue(diagnostic_id id, source_location location);
     /* file:line:column: severity: text, as clang prints it */
-    void render(const diagnostic_message &message, vbuffer *out) const;
+    void render(const diagnostic_message &message, common::Buffer *out) const;
 
   private:
     diagnostic_message discarded;
@@ -333,7 +333,7 @@ const char *diagnostic_group(diagnostic_id id);
 /* whether -W<name> names a warning group (clang's __has_warning) */
 bool diagnostic_group_exists(const char *name);
 /* clang's format with the arguments substituted */
-void diagnostic_text(const diagnostic_message &message, vbuffer *out);
+void diagnostic_text(const diagnostic_message &message, common::Buffer *out);
 
 /* ---- [lex.pptoken] ----------------------------------------------------- */
 
@@ -553,9 +553,10 @@ class lexer
        and 2, reverted inside a raw string literal ([lex.pptoken]/3.1); with
        files set, the token's location is the translation unit's and its
        file may be another */
-    size_t spelling(const preprocessing_token &token, vbuffer *out) const;
+    size_t spelling(const preprocessing_token &token,
+                    common::Buffer *out) const;
     size_t spelling_in_file(const preprocessing_token &token,
-                            vbuffer *out) const;
+                            common::Buffer *out) const;
     const source_files *files = nullptr;
     /* [lex.phases]/1.7: "Each preprocessing token is converted into a token" */
     token convert(const preprocessing_token &token);
@@ -743,7 +744,8 @@ class source_files
     source_position position(source_location location) const;
     /* where a token's first character is: after any splices before it */
     source_location first_character(const preprocessing_token &token) const;
-    size_t spelling(const preprocessing_token &token, vbuffer *out) const;
+    size_t spelling(const preprocessing_token &token,
+                    common::Buffer *out) const;
     /* phase 7 of tokens from any of the files ([lex.phases]/1.5-1.7) */
     token convert(const preprocessing_token &token);
     token convert_string_literals(const preprocessing_token *pieces,
@@ -923,7 +925,7 @@ class preprocessor
     preprocessing_token next();
 
     /* clang's -dM: the macro definitions in effect, one #define line each */
-    void write_definitions(vbuffer *out);
+    void write_definitions(common::Buffer *out);
 
     source_files &files;
     const preprocessor_options &options;
@@ -1209,7 +1211,7 @@ class preprocessor
     /* ---- [cpp.predefined] */
     uint32_t counter = 0;
     char date[16], time_of_day[16];
-    void write_predefined_macros(vbuffer *out) const;
+    void write_predefined_macros(common::Buffer *out) const;
     int32_t define_dynamic(const char *name, dynamic_macro dynamic,
                            bool function_like);
     void define_dynamic_macros();

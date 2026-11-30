@@ -22,8 +22,8 @@ static const char *xstr_entry_name(const void *entries, uint32_t index,
 VPRIV uint32_t xstr_add(ld::Context *ctx, const char *str)
 {
     uint32_t n = static_cast<uint32_t>(strlen(str));
-    uint32_t found =
-        vstring_index_find(&ctx->dyn.xstr_index, ctx, xstr_entry_name, str, n);
+    uint32_t found = common::string_index_find(&ctx->dyn.xstr_index, ctx,
+                                               xstr_entry_name, str, n);
 
     if (found != VSTRING_INDEX_NONE)
         return ctx->dyn.xstr_offsets.v[found];
@@ -32,8 +32,8 @@ VPRIV uint32_t xstr_add(ld::Context *ctx, const char *str)
     for (size_t i = 0; i <= n; i++)
         VVEC_PUSH(ctx->dyn.xstr, str[i], ld::region_alloc);
     VVEC_PUSH(ctx->dyn.xstr_offsets, o, ld::region_alloc);
-    vstring_index_add(&ctx->dyn.xstr_index, ctx, xstr_entry_name,
-                      ctx->dyn.xstr_offsets.n - 1);
+    common::string_index_add(&ctx->dyn.xstr_index, ctx, xstr_entry_name,
+                             ctx->dyn.xstr_offsets.n - 1);
     return o;
 }
 
@@ -657,7 +657,7 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
     ctx->dyn.xsymndx = nund + 1;
     ctx->dyn.xstr.n = 0;
     ctx->dyn.xstr_offsets.n = 0;
-    vstring_index_free(&ctx->dyn.xstr_index);
+    common::string_index_free(&ctx->dyn.xstr_index);
     VVEC_PUSH(ctx->dyn.xstr, 0, ld::region_alloc);
     ctx->dyn.xname =
         static_cast<uint32_t *>(ld::region_alloc((n + 1) * sizeof(uint32_t)));
@@ -768,7 +768,7 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
     /* copy relocations go in .rela.dyn with the copy section's address */
     uint32_t nc = 0;
 
-    for (auto entry : vspan(ctx->dyn.xdsyms.v, n))
+    for (auto entry : common::vspan(ctx->dyn.xdsyms.v, n))
         if (ctx->symbols.globals[entry].needcopy == 1 &&
             ctx->symbols.globals[entry].state == ld::LD_SYMBOL_STATE_SCRIPT)
             nc++;

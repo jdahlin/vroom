@@ -112,7 +112,7 @@ void itanium_mangler::refuse_expression(SyntaxElement x)
     if (refused)
         return;
     refused_text.clear();
-    vbuffer_string_append(refused_text.get(), "the expression '");
+    common::buffer_string_append(refused_text.get(), "the expression '");
     /* (a token element's own token: it has no first_token) */
     token_index first = 0, end = 0;
     if (x.is_node()) {
@@ -124,22 +124,24 @@ void itanium_mangler::refuse_expression(SyntaxElement x)
     }
     for (token_index t = first; t < end; t++) {
         if (refused_text.size() > 70) {
-            vbuffer_string_append(refused_text.get(), " ...");
+            common::buffer_string_append(refused_text.get(), " ...");
             break;
         }
         if (t != first)
-            vbuffer_string_append(refused_text.get(), " ");
+            common::buffer_string_append(refused_text.get(), " ");
         owned_buffer spelled;
         analysis.token_spelling(t, spelled.get());
-        vbuffer_append(refused_text.get(), spelled.data(), spelled.size());
+        common::buffer_append(refused_text.get(), spelled.data(),
+                              spelled.size());
     }
-    vbuffer_string_append(refused_text.get(), "'");
+    common::buffer_string_append(refused_text.get(), "'");
     if (x.is_node()) {
-        vbuffer_string_append(refused_text.get(), " (");
-        vbuffer_string_append(refused_text.get(), syntax_kind_name(x.kind()));
-        vbuffer_string_append(refused_text.get(), ")");
+        common::buffer_string_append(refused_text.get(), " (");
+        common::buffer_string_append(refused_text.get(),
+                                     syntax_kind_name(x.kind()));
+        common::buffer_string_append(refused_text.get(), ")");
     }
-    vbuffer_append(refused_text.get(), "", 1);
+    common::buffer_append(refused_text.get(), "", 1);
     refuse(refused_text.data());
 }
 

@@ -68,7 +68,7 @@ static bool macro_arguments_collect_inner(pp::Context *p, const pp::Macro *m,
     a->variadic_elided = false;
     /* pre, then st, ln, preln, then prest: one allocation */
     {
-        char *b = static_cast<char *>(varena_alloc(
+        char *b = static_cast<char *>(common::arena_alloc(
             &p->temporary_region,
             slots * (sizeof(*a->preexpanded) + 3 * sizeof(uint32_t) + 1)));
 
@@ -422,7 +422,8 @@ static void macro_argument_stringify(pp::Context *p, const pp::ptok *t,
     uint16_t runs[64];
     uint32_t roff[64], nr = 0;
 
-    b = w = static_cast<char *>(varena_alloc(&p->temporary_region, cap + 16));
+    b = w = static_cast<char *>(
+        common::arena_alloc(&p->temporary_region, cap + 16));
     *w++ = '"';
     for (uint32_t i = 0; i < n; i++) {
         uint16_t rc = unlikely(t[i].ctr) && p->recording.on ? t[i].ctr : 0;
@@ -703,7 +704,7 @@ static pp::ptok paste_tokens(pp::Context *p, const pp::ptok *l,
                              const pp::ptok *r)
 {
     char *b = static_cast<char *>(
-             varena_alloc(&p->temporary_region, l->len + r->len + 24)),
+             common::arena_alloc(&p->temporary_region, l->len + r->len + 24)),
          *w;
     pp::ptok t = *l;
     int k;
@@ -733,7 +734,7 @@ static pp::ptok paste_tokens(pp::Context *p, const pp::ptok *l,
         l->flags &
         (lex::LEX_TOKEN_FLAG_LINE_START | lex::LEX_TOKEN_FLAG_SPACE_BEFORE |
          pp::PP_TOKEN_FLAG_FROM_MACRO); /* (PP_TOKEN_FLAG_FROM_MACRO: diagnostics) */
-    t.id = k == lex::LEX_TOKEN_IDENTIFIER ? vintern_copy(b, t.len) : 0;
+    t.id = k == lex::LEX_TOKEN_IDENTIFIER ? common::intern_copy(b, t.len) : 0;
     if (unlikely(r->ctr) && p->recording.on)
         t.ctr = pp::header_cache_counter_provenance_chain(
             p, l->ctr, 0,
@@ -1021,7 +1022,7 @@ static void macro_body_substitute_simple(pp::Context *p, const pp::Macro *m,
         return;
     }
     r = w = static_cast<pp::ptok *>(
-        varena_alloc(&p->temporary_region, n * sizeof(pp::ptok)));
+        common::arena_alloc(&p->temporary_region, n * sizeof(pp::ptok)));
     for (uint32_t i = 0; i < nb; i++) {
         const lex::Token *cur = &body[i];
         uint32_t k = pidx ? pidx[i] : 0;

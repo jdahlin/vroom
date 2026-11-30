@@ -36,9 +36,9 @@ uint32_t c_lowering::generated_function(const char *base)
     for (const char *n : generated_names)
         used = used || !strcmp(n, base);
     owned_buffer name;
-    vbuffer_string_append(name.get(), base);
+    common::buffer_string_append(name.get(), base);
     if (used)
-        vbuffer_format_append(name.get(), ".%u", ++generated_suffix);
+        common::buffer_format_append(name.get(), ".%u", ++generated_suffix);
     else
         generated_names.append(base);
     return local_function(name.data(), name.size());
@@ -52,8 +52,8 @@ uint32_t c_lowering::local_function(const char *name, size_t length)
                                     AST_STORAGE_STATIC, 0, 0);
     owned_buffer written;
     if (target_id == pp::PP_DARWIN)
-        vbuffer_string_append(written.get(), "_");
-    vbuffer_append(written.get(), name, length);
+        common::buffer_string_append(written.get(), "_");
+    common::buffer_append(written.get(), name, length);
     ast_builder_symbol_assembler_name(c, s, written.data(), written.size());
     ast_builder_toplevel(c, s);
     return s;
@@ -279,8 +279,8 @@ void c_lowering::guarded_initialization(const semantic_node &n,
     }
     owned_buffer written;
     if (target_id == pp::PP_DARWIN)
-        vbuffer_string_append(written.get(), "_");
-    vbuffer_append(written.get(), guard_name.data(), guard_name.size());
+        common::buffer_string_append(written.get(), "_");
+    common::buffer_append(written.get(), guard_name.data(), guard_name.size());
     ast_qualified_type i64 =
         ast_builder_type_basic(AST_TYPE_UNSIGNED_LONG_LONG);
     ast_qualified_type i64p = pointer_to(i64);
@@ -508,13 +508,14 @@ uint32_t c_lowering::thread_symbol(entity_index e, const char *prefix,
         return 0;
     }
     owned_buffer name;
-    vbuffer_string_append(name.get(), prefix);
+    common::buffer_string_append(name.get(), prefix);
     if (symbol_name.size() > 2 && !memcmp(symbol_name.data(), "_Z", 2)) {
-        vbuffer_append(name.get(), symbol_name.data() + 2,
-                       symbol_name.size() - 2);
+        common::buffer_append(name.get(), symbol_name.data() + 2,
+                              symbol_name.size() - 2);
     } else {
-        vbuffer_format_append(name.get(), "%zu", symbol_name.size());
-        vbuffer_append(name.get(), symbol_name.data(), symbol_name.size());
+        common::buffer_format_append(name.get(), "%zu", symbol_name.size());
+        common::buffer_append(name.get(), symbol_name.data(),
+                              symbol_name.size());
     }
     int storage = AST_STORAGE_NONE;
     uint32_t flags = AST_SYMBOL_FLAG_GLOBAL;
@@ -534,8 +535,8 @@ uint32_t c_lowering::thread_symbol(entity_index e, const char *prefix,
                                     name.size(), f, storage, flags, 0);
     owned_buffer written;
     if (target_id == pp::PP_DARWIN)
-        vbuffer_string_append(written.get(), "_");
-    vbuffer_append(written.get(), name.data(), name.size());
+        common::buffer_string_append(written.get(), "_");
+    common::buffer_append(written.get(), name.data(), name.size());
     ast_builder_symbol_assembler_name(c, s, written.data(), written.size());
     ast_builder_toplevel(c, s);
     return s;
@@ -745,14 +746,14 @@ bool c_lowering::dynamic_initialization()
         }
     for (uint32_t priority : priorities) {
         owned_buffer prioritized_name;
-        vbuffer_string_append(prioritized_name.get(), "_GLOBAL__I_");
+        common::buffer_string_append(prioritized_name.get(), "_GLOBAL__I_");
         char digits[6];
         uint32_t rest = priority;
         for (int d = 5; d >= 0; d--) {
             digits[d] = static_cast<char>('0' + rest % 10);
             rest /= 10;
         }
-        vbuffer_append(prioritized_name.get(), digits, 6);
+        common::buffer_append(prioritized_name.get(), digits, 6);
         uint32_t function =
             local_function(prioritized_name.data(), prioritized_name.size());
         owned_array<uint32_t> calls;
@@ -768,7 +769,7 @@ bool c_lowering::dynamic_initialization()
         constant_member_initializers.empty())
         return true;
     owned_buffer name;
-    vbuffer_string_append(name.get(), "_GLOBAL__sub_I_");
+    common::buffer_string_append(name.get(), "_GLOBAL__sub_I_");
     const char *base = main_path;
     if (!base)
         base = "";
@@ -783,7 +784,7 @@ bool c_lowering::dynamic_initialization()
         if (!((k >= 'a' && k <= 'z') || (k >= 'A' && k <= 'Z') ||
               (k >= '0' && k <= '9') || k == '_' || k == '.'))
             k = '_';
-        vbuffer_append(name.get(), &k, 1);
+        common::buffer_append(name.get(), &k, 1);
     }
     uint32_t start = local_function(name.data(), name.size());
     owned_array<uint32_t> ordered;

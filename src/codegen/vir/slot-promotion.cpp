@@ -323,7 +323,7 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
         fof[i] = k + 1;
     }
     /* a memset covers each field of its slot whole or not at all */
-    for (const auto &entry : vspan(ms, nms))
+    for (const auto &entry : common::vspan(ms, nms))
         for (uint32_t k = sf[entry.slot] - 1; k != UINT32_MAX; k = fnx[k] - 1) {
             const virbuild_promote_field *f = &fd[k];
             int64_t lo = entry.relative_offset,
@@ -371,7 +371,7 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
     {
         uint32_t any = 0;
 
-        for (const auto &entry : vspan(fd, nf))
+        for (const auto &entry : common::vspan(fd, nf))
             any += !bad[entry.slot];
         if (!any)
             goto out;
@@ -505,7 +505,7 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
     }
     virbuild_dominator_ssa_end(e);
     free(cur);
-    for (const auto &entry : vspan(fd, nf))
+    for (const auto &entry : common::vspan(fd, nf))
         if (!bad[entry.slot])
             V->slots[entry.slot].is_promoted = 1, done = true;
 out:

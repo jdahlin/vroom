@@ -49,8 +49,8 @@ static bool embed_tokens_read(pp::Context *p, const pp::ptok **out, uint32_t *n,
             buf[k++] = t;
     }
     {
-        pp::ptok *c = static_cast<pp::ptok *>(
-            varena_alloc(&p->temporary_region, (k ? k : 1) * sizeof(pp::ptok)));
+        pp::ptok *c = static_cast<pp::ptok *>(common::arena_alloc(
+            &p->temporary_region, (k ? k : 1) * sizeof(pp::ptok)));
 
         memcpy(c, buf, k * sizeof(pp::ptok));
         *out = c, *n = k;
@@ -345,7 +345,7 @@ VPRIV void embed_run(pp::Context *p, pp::pp_context *c, uint32_t b, uint32_t e,
             return;
         }
         o = w = static_cast<pp::ptok *>(
-            varena_alloc(&p->temporary_region, nt * sizeof(pp::ptok)));
+            common::arena_alloc(&p->temporary_region, nt * sizeof(pp::ptok)));
         if (on) {
             if (m.prefix_count) /* no prefix: m.pre is NULL, and memcpy's arguments are nonnull */
                 memcpy(w, m.prefix, m.prefix_count * sizeof(pp::ptok)),

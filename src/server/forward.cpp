@@ -85,7 +85,7 @@ VPRIV int backend_forward_argv(const struct vccd::Request *r, int argc,
     char *raw, *p;
     int st;
 
-    for (auto entry : vspan(argv, argc))
+    for (auto entry : common::vspan(argv, argc))
         len += strlen(entry) + 1;
     for (char **e = r->envp; *e; e++, envc++)
         len += strlen(*e) + 1;
@@ -99,7 +99,7 @@ VPRIV int backend_forward_argv(const struct vccd::Request *r, int argc,
     nh->payload_len = static_cast<uint32_t>(len);
     p = raw + sizeof(*nh);
     p = stpcpy(p, r->cwd) + 1;
-    for (auto entry : vspan(argv, argc))
+    for (auto entry : common::vspan(argv, argc))
         p = stpcpy(p, entry) + 1;
     for (char **e = r->envp; *e; e++)
         p = stpcpy(p, *e) + 1;

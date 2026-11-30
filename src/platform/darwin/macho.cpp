@@ -133,7 +133,7 @@ struct Mo {
 static void *zalloc(obj::ElfObj *o, size_t n)
 {
     /* the object's arena: freed with the object */
-    vregion *r = &o->arena;
+    common::Region *r = &o->arena;
     size_t at = (r->used + 15) & ~static_cast<size_t>(15);
     if (at + n > r->cap) {
         obj::elf_error(o, "out of memory");
@@ -694,13 +694,13 @@ size_t macho_finish(obj::ElfObj *o)
     /* strings: temporaries ".Lx" are written "lx" */
     {
         uint32_t size = 1;
-        for (auto entry : vspan(m->nl, n))
+        for (auto entry : common::vspan(m->nl, n))
             size += obj::elf_symp(o, entry)->len + 1;
         m->str = static_cast<char *>(zalloc(o, size + 8));
         if (!m->str)
             return 0;
         uint32_t at = 1;
-        for (auto entry : vspan(m->nl, n)) {
+        for (auto entry : common::vspan(m->nl, n)) {
             obj::ElfSym *y = obj::elf_symp(o, entry);
             m->strx[entry] = at;
             if (y->len >= 2 && y->name[0] == '.' && y->name[1] == 'L') {

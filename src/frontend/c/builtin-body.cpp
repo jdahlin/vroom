@@ -126,11 +126,11 @@ static void cc_body_tokens_append(cc *c, const char *text, uint32_t loc,
     lex::identifiers_not_interned = 1;
     count = lex::tokenize(src, n, toks, scratch);
     lex::identifiers_not_interned = not_interned;
-    for (auto &token : vspan(toks, count))
+    for (auto &token : common::vspan(toks, count))
         if (token.kind == lex::LEX_TOKEN_IDENTIFIER)
-            token.id = vintern_copy(src + token.off, token.len);
+            token.id = common::intern_copy(src + token.off, token.len);
     *first = c->nlzt;
-    for (const auto &token : vspan(toks, count)) {
+    for (const auto &token : common::vspan(toks, count)) {
         pp::ptok t;
 
         memset(&t, 0, sizeof t);
@@ -299,8 +299,8 @@ CC_PRIVATE uint32_t cc_builtin_body_apply(cc *c, const cc_body_binding *k,
     }
     cc_scope_open(c);
     {
-        uint32_t s =
-            cc_symbol_new(c, AST_SYMBOL_TYPEDEF, vintern_cstr("__T"), t, loc);
+        uint32_t s = cc_symbol_new(c, AST_SYMBOL_TYPEDEF,
+                                   common::intern_cstr("__T"), t, loc);
 
         c->syms[s].sc = AST_STORAGE_TYPEDEF;
         c->syms[s].flags |=
@@ -308,9 +308,9 @@ CC_PRIVATE uint32_t cc_builtin_body_apply(cc *c, const cc_body_binding *k,
         cc_symbol_bind(c, s);
     }
     if (k->type == BODY_T_ARGUMENT && cc_type_is_integer(c, t)) {
-        uint32_t s =
-            cc_symbol_new(c, AST_SYMBOL_BODY_ARGUMENT, vintern_cstr("__N"),
-                          cc_type_basic(AST_TYPE_INT), loc);
+        uint32_t s = cc_symbol_new(c, AST_SYMBOL_BODY_ARGUMENT,
+                                   common::intern_cstr("__N"),
+                                   cc_type_basic(AST_TYPE_INT), loc);
 
         c->syms[s].body = cc_node_integer_new(c, cc_type_integer_bits(c, t),
                                               cc_type_basic(AST_TYPE_INT), loc);
@@ -328,8 +328,9 @@ CC_PRIVATE uint32_t cc_builtin_body_apply(cc *c, const cc_body_binding *k,
         memcpy(word, name, len);
         word[len] = 0;
         name += len + (name[len] == ' ');
-        s = cc_symbol_new(c, AST_SYMBOL_BODY_ARGUMENT, vintern_cstr(word),
-                          AST_NODE(value[i])->ty, loc);
+        s = cc_symbol_new(c, AST_SYMBOL_BODY_ARGUMENT,
+                          common::intern_cstr(word), AST_NODE(value[i])->ty,
+                          loc);
         c->syms[s].body = value[i];
         cc_symbol_bind(c, s);
     }
@@ -413,8 +414,8 @@ uint32_t cc_x86_header_call_build(cc *c, const char *name, size_t length,
     cc_scope_open(c);
     if (n) {
         uint32_t s =
-            cc_symbol_new(c, AST_SYMBOL_BODY_ARGUMENT, vintern_cstr("__x"),
-                          AST_NODE(value)->ty, loc);
+            cc_symbol_new(c, AST_SYMBOL_BODY_ARGUMENT,
+                          common::intern_cstr("__x"), AST_NODE(value)->ty, loc);
 
         c->syms[s].body = value;
         cc_symbol_bind(c, s);

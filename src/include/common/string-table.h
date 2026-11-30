@@ -21,16 +21,19 @@
 #include <string.h>
 #include "common/span.h"
 
-struct vstring_ref {
+namespace common
+{
+
+struct StringRef {
     const char *s;
     uint32_t n;
     uint32_t *out; /* where its offset goes */
 };
 
-static inline int vstring_ref_tail_compare(const void *pa, const void *pb)
+static inline int string_ref_tail_compare(const void *pa, const void *pb)
 {
-    const vstring_ref *a = static_cast<const vstring_ref *>(pa),
-                      *b = static_cast<const vstring_ref *>(pb);
+    const common::StringRef *a = static_cast<const common::StringRef *>(pa),
+                            *b = static_cast<const common::StringRef *>(pb);
 
     for (uint32_t i = 0;; i++) {
         int ca = i < a->n ? static_cast<unsigned char>(a->s[a->n - 1 - i]) : -1;
@@ -45,14 +48,14 @@ static inline int vstring_ref_tail_compare(const void *pa, const void *pb)
     }
 }
 
-static inline uint32_t vstring_table_layout(vstring_ref *v, uint32_t n,
-                                            uint32_t start)
+static inline uint32_t string_table_layout(common::StringRef *v, uint32_t n,
+                                           uint32_t start)
 {
     uint32_t size = start, prevoff = 0, prevn = 0;
     const char *prev = nullptr;
 
-    qsort(v, n, sizeof *v, vstring_ref_tail_compare);
-    for (const auto &ref : vspan(v, n)) {
+    qsort(v, n, sizeof *v, common::string_ref_tail_compare);
+    for (const auto &ref : common::vspan(v, n)) {
         if (prev && prevn >= ref.n &&
             !memcmp(prev + prevn - ref.n, ref.s, ref.n)) {
             *ref.out = prevoff + prevn - ref.n;
@@ -65,13 +68,14 @@ static inline uint32_t vstring_table_layout(vstring_ref *v, uint32_t n,
     return size;
 }
 
-static inline void vstring_table_fill(uint8_t *t, const vstring_ref *v,
-                                      uint32_t n, uint32_t bias)
+static inline void string_table_fill(uint8_t *t, const common::StringRef *v,
+                                     uint32_t n, uint32_t bias)
 {
-    for (auto &ref : vspan(v, n)) {
+    for (auto &ref : common::vspan(v, n)) {
         memcpy(t + *ref.out - bias, ref.s, ref.n);
         t[*ref.out - bias + ref.n] = 0;
     }
 }
 
+} // namespace common
 #endif

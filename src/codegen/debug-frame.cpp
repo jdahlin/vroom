@@ -22,7 +22,7 @@ VPRIV void codegen_debug_local_add(codegen_context *e, uint32_t s,
             realloc(e->debug_locals,
                     e->debug_local_capacity * sizeof *e->debug_locals));
         if (!e->debug_locals)
-            vout_of_memory();
+            common::out_of_memory();
     }
     codegen_debug_local *l = &e->debug_locals[e->debug_local_count++];
 
@@ -51,13 +51,13 @@ VPRIV void codegen_debug_frame_store(codegen_context *e, uint32_t function,
     f = static_cast<codegen_debug_frame *>(
         malloc(sizeof *f + e->debug_local_count * sizeof *f->locals));
     if (!f)
-        vout_of_memory();
+        common::out_of_memory();
     f->frame_register = static_cast<uint8_t>(frame_register);
     f->count = 0;
     f->scope_count = 0;
     f->scopes = nullptr; /* (codegen_debug_scopes_store, after the printing) */
     for (const auto &debug_local :
-         vspan(e->debug_locals, e->debug_local_count)) {
+         common::vspan(e->debug_locals, e->debug_local_count)) {
         codegen_debug_local l = debug_local;
 
         if (!l.is_placed)
@@ -98,7 +98,7 @@ VPRIV uint32_t codegen_debug_statement_enter(codegen_context *e, uint32_t n,
                 realloc(e->debug_scopes,
                         e->debug_scope_capacity * sizeof *e->debug_scopes));
             if (!e->debug_scopes)
-                vout_of_memory();
+                common::out_of_memory();
         }
         codegen_debug_scope *s = &e->debug_scopes[++e->debug_scope_count];
 
@@ -114,7 +114,7 @@ VPRIV uint32_t codegen_debug_statement_enter(codegen_context *e, uint32_t n,
             realloc(e->debug_positions,
                     e->debug_position_capacity * sizeof *e->debug_positions));
         if (!e->debug_positions)
-            vout_of_memory();
+            common::out_of_memory();
     }
     e->debug_positions[e->debug_position_count++] =
         VCC_LITERAL(codegen_debug_position, outer, c->nodes[n].loc);
@@ -126,7 +126,7 @@ VPRIV void codegen_debug_statement_leave(codegen_context *e, uint32_t scope)
     e->debug_scope_current = scope;
 }
 
-VPRIV void codegen_debug_row_append(codegen_context *e, tbuf *b,
+VPRIV void codegen_debug_row_append(codegen_context *e, common::tbuf *b,
                                     uint32_t function, uint32_t row)
 {
     const struct codegen_debug_row *r = &e->debug_rows[row];
@@ -134,10 +134,10 @@ VPRIV void codegen_debug_row_append(codegen_context *e, tbuf *b,
 
     if (!row)
         end = " prologue_end";
-    vtext_format_append(b, "\t.loc\t%u %u %u%s\n", r->file, r->line, r->column,
-                        end);
+    common::vtext_format_append(b, "\t.loc\t%u %u %u%s\n", r->file, r->line,
+                                r->column, end);
     if (e->unit->debug_frames && e->debug_scope_count)
-        vtext_format_append(b, ".Ldbg_r%u_%u:\n", function, row);
+        common::vtext_format_append(b, ".Ldbg_r%u_%u:\n", function, row);
 }
 
 /* a noted position as the line rows have it */
@@ -193,7 +193,7 @@ static bool debug_scopes_separate_once(codegen_debug_scope *scopes, uint32_t n)
     bool dropped = false;
 
     if (!spans)
-        vout_of_memory();
+        common::out_of_memory();
     for (uint32_t i = 1; i <= n; i++)
         if (scopes[i].is_ranged) {
             /* (the block its entry would be in) */
@@ -250,7 +250,7 @@ VPRIV void codegen_debug_scopes_store(codegen_context *e, uint32_t function)
     scopes = static_cast<codegen_debug_scope *>(
         malloc((static_cast<size_t>(n) + 1) * sizeof *scopes));
     if (!places || !scopes)
-        vout_of_memory();
+        common::out_of_memory();
     memcpy(scopes + 1, e->debug_scopes + 1,
            static_cast<size_t>(n) * sizeof *scopes);
     scopes[0] = VCC_LITERAL(codegen_debug_scope, 0, 0, 0, false, false);

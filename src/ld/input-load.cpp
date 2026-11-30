@@ -42,7 +42,8 @@ VPRIV void inputs_load(ld::Context *ctx)
                           ld::region_alloc);
             continue;
         }
-        if (varchive_format_detect(b, n) != VARCHIVE_FORMAT_NONE) {
+        if (common::archive_format_detect(b, n) !=
+            common::VARCHIVE_FORMAT_NONE) {
             if (lazy && !ctx->options.inputs.v[i].whole) {
                 uint32_t before = ctx->inputs.pending.n,
                          c0 = ctx->inputs.lazy_candidates.n;

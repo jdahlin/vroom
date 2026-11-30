@@ -108,7 +108,7 @@ static uint32_t cc_typo_symbol_find(cc *c, uint32_t id, bool types, int kws,
 
         if (l && !(kws & CC_TYPO_KEYWORDS_STATEMENT))
             break;
-        for (auto entry : vspan(v, nv)) {
+        for (auto entry : common::vspan(v, nv)) {
             int m, d;
             const char *t;
 

@@ -55,7 +55,7 @@ VPRIV void codegen_reference_claim(codegen_context *e, uint32_t ref)
                 codegen_fatal_report(e, y->loc,
                                      "internal error: '%s' is referenced but "
                                      "its body was never parsed",
-                                     vintern_ents[y->name].s);
+                                     common::intern_ents[y->name].s);
             if (!(y->flags & AST_SYMBOL_FLAG_DEFINED) || !y->body ||
                 (y->sc != AST_STORAGE_STATIC &&
                  !(y->flags & AST_SYMBOL_FLAG_LINKONCE) &&

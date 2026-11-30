@@ -122,19 +122,19 @@ static void cc_constant_float128_set(cc_value *v, u128 q)
     v->kind = CC_VALUE_FLOAT;
     v->ld = true;
     v->q = q;
-    v->f = vsoftfloat_to_double(q);
+    v->f = common::softfloat_to_double(q);
 }
 static u128 cc_constant_float128_get(const cc_value *v, bool sgn)
 {
-    return v->kind == CC_VALUE_INTEGER ? vsoftfloat_of_integer(v->i, sgn)
+    return v->kind == CC_VALUE_INTEGER ? common::softfloat_of_integer(v->i, sgn)
            : v->ld                     ? v->q
-                                       : vsoftfloat_of_double(v->f);
+                                       : common::softfloat_of_double(v->f);
 }
 /* nonzero, as a condition */
 static bool cc_value_is_nonzero(cc *c, const cc_value *v)
 {
     return v->kind == CC_VALUE_BITINT ? cc_bitint_value_is_nonzero(c, v)
-           : v->ld                    ? vsoftfloat_is_nonzero(v->q)
+           : v->ld                    ? common::softfloat_is_nonzero(v->q)
                                       : v->f != 0;
 }
 /* an address that may be null: a weak symbol's (clang: Decl::isWeak) */
@@ -588,9 +588,11 @@ CC_PRIVATE void cc_constexpr_conversion_check(cc *c, uint32_t n,
         u128 aq = cc_constant_float128_get(&a, cc_type_is_signed(c, from)),
              bq = cc_constant_float128_get(&b, true);
 
-        exact = (vsoftfloat_is_nan(aq) && vsoftfloat_is_nan(bq)) ||
-                vsoftfloat_compare(aq, bq) == 0;
-        if (vsoftfloat_is_nan(aq) && !(aq & (static_cast<u128>(1) << 111)) &&
+        exact =
+            (common::softfloat_is_nan(aq) && common::softfloat_is_nan(bq)) ||
+            common::softfloat_compare(aq, bq) == 0;
+        if (common::softfloat_is_nan(aq) &&
+            !(aq & (static_cast<u128>(1) << 111)) &&
             AST_TYPE_KIND(c, from) != AST_TYPE_KIND(c, to))
             exact = false;
         if (a.kind == CC_VALUE_INTEGER) {
@@ -893,7 +895,7 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
             v->ice = false;
             if (cc_type_is_float128(c, to)) {
                 cc_constant_float128_set(
-                    v, vsoftfloat_of_integer_with_precision(
+                    v, common::softfloat_of_integer_with_precision(
                            a.i, cc_type_is_signed(c, AST_NODE(x->a)->ty),
                            cc_float_precision_bits(c, to)));
                 return true;
@@ -902,11 +904,13 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
                        ? static_cast<double>(a.i)
                        : static_cast<double>(static_cast<u128>(a.i));
             if (AST_TYPE_KIND(c, to) == AST_TYPE_BFLOAT16)
-                v->f = bf_to_d(vsoftfloat_to_bfloat16(vsoftfloat_of_integer(
-                    a.i, cc_type_is_signed(c, AST_NODE(x->a)->ty))));
+                v->f = common::bf_to_d(
+                    common::softfloat_to_bfloat16(common::softfloat_of_integer(
+                        a.i, cc_type_is_signed(c, AST_NODE(x->a)->ty))));
             else if (AST_TYPE_KIND(c, to) == AST_TYPE_FLOAT16)
-                v->f = h_to_d(vsoftfloat_to_half(vsoftfloat_of_integer(
-                    a.i, cc_type_is_signed(c, AST_NODE(x->a)->ty))));
+                v->f = common::h_to_d(
+                    common::softfloat_to_half(common::softfloat_of_integer(
+                        a.i, cc_type_is_signed(c, AST_NODE(x->a)->ty))));
             else if (AST_TYPE_KIND(c, to) == AST_TYPE_FLOAT)
                 v->f = cc_type_is_signed(c, AST_NODE(x->a)->ty)
                            ? static_cast<double>(static_cast<float>(a.i))
@@ -919,7 +923,7 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
             v->kind = CC_VALUE_INTEGER;
             v->i = cc_constant_truncate(
                 c,
-                vsoftfloat_to_integer_saturating(
+                common::softfloat_to_integer_saturating(
                     cc_constant_float128_get(&a, true),
                     static_cast<int>(cc_type_integer_bits(c, to)),
                     cc_type_is_signed(c, to)),
@@ -930,24 +934,24 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
         case AST_CAST_FLOAT_TO_FLOAT:
             if (a.kind != CC_VALUE_FLOAT)
                 return false;
-            if (a.ld && vsoftfloat_is_nan(a.q))
+            if (a.ld && common::softfloat_is_nan(a.q))
                 a.q |= static_cast<u128>(1) << 111;
             v->ice = false;
             if (cc_type_is_float128(c, to))
-                cc_constant_float128_set(
-                    v,
-                    vsoftfloat_to_precision(cc_constant_float128_get(&a, true),
-                                            cc_float_precision_bits(c, to)));
+                cc_constant_float128_set(v,
+                                         common::softfloat_to_precision(
+                                             cc_constant_float128_get(&a, true),
+                                             cc_float_precision_bits(c, to)));
             else if (AST_TYPE_KIND(c, to) == AST_TYPE_BFLOAT16)
-                v->f = bf_to_d(
-                    vsoftfloat_to_bfloat16(cc_constant_float128_get(&a, true))),
+                v->f = common::bf_to_d(common::softfloat_to_bfloat16(
+                    cc_constant_float128_get(&a, true))),
                 v->ld = false;
             else if (AST_TYPE_KIND(c, to) == AST_TYPE_FLOAT16)
-                v->f = h_to_d(
-                    vsoftfloat_to_half(cc_constant_float128_get(&a, true))),
+                v->f = common::h_to_d(common::softfloat_to_half(
+                    cc_constant_float128_get(&a, true))),
                 v->ld = false;
             else if (a.ld && AST_TYPE_KIND(c, to) == AST_TYPE_FLOAT)
-                v->f = vsoftfloat_to_float(a.q),
+                v->f = common::softfloat_to_float(a.q),
                 v->ld = false; /* one rounding */
             else if (AST_TYPE_KIND(c, to) == AST_TYPE_FLOAT)
                 v->f = static_cast<float>(a.f);
@@ -1144,34 +1148,34 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
                             cc_float_precision_bits(c, AST_NODE(x->b)->ty)
                         ? cc_float_precision_bits(c, AST_NODE(x->a)->ty)
                         : cc_float_precision_bits(c, AST_NODE(x->b)->ty);
-            u128 l = vsoftfloat_to_precision(
+            u128 l = common::softfloat_to_precision(
                      cc_constant_float128_get(
                          &a, cc_type_is_signed(c, AST_NODE(x->a)->ty)),
                      p),
-                 r = vsoftfloat_to_precision(
+                 r = common::softfloat_to_precision(
                      cc_constant_float128_get(
                          &b, cc_type_is_signed(c, AST_NODE(x->b)->ty)),
                      p);
-            int k = vsoftfloat_compare(l, r);
+            int k = common::softfloat_compare(l, r);
 
             v->ice = false;
             v->ld = false;
             switch (op) {
             case lex::LEX_TOKEN_PLUS:
                 cc_constant_float128_set(
-                    v, vsoftfloat_add_with_precision(l, r, p));
+                    v, common::softfloat_add_with_precision(l, r, p));
                 break;
             case lex::LEX_TOKEN_MINUS:
                 cc_constant_float128_set(
-                    v, vsoftfloat_subtract_with_precision(l, r, p));
+                    v, common::softfloat_subtract_with_precision(l, r, p));
                 break;
             case lex::LEX_TOKEN_STAR:
                 cc_constant_float128_set(
-                    v, vsoftfloat_multiply_with_precision(l, r, p));
+                    v, common::softfloat_multiply_with_precision(l, r, p));
                 break;
             case lex::LEX_TOKEN_SLASH:
                 cc_constant_float128_set(
-                    v, vsoftfloat_divide_with_precision(l, r, p));
+                    v, common::softfloat_divide_with_precision(l, r, p));
                 break;
             case lex::LEX_TOKEN_LESS:
                 v->i = k == -1;
@@ -1241,11 +1245,12 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
             }
             if (v->kind == CC_VALUE_FLOAT &&
                 AST_TYPE_KIND(c, x->ty) == AST_TYPE_BFLOAT16)
-                v->f =
-                    bf_to_d(vsoftfloat_to_bfloat16(vsoftfloat_of_double(v->f)));
+                v->f = common::bf_to_d(common::softfloat_to_bfloat16(
+                    common::softfloat_of_double(v->f)));
             if (v->kind == CC_VALUE_FLOAT &&
                 AST_TYPE_KIND(c, x->ty) == AST_TYPE_FLOAT16)
-                v->f = h_to_d(vsoftfloat_to_half(vsoftfloat_of_double(v->f)));
+                v->f = common::h_to_d(common::softfloat_to_half(
+                    common::softfloat_of_double(v->f)));
             if (v->kind == CC_VALUE_FLOAT &&
                 AST_TYPE_KIND(c, x->ty) == AST_TYPE_FLOAT)
                 v->f = static_cast<float>(v->f);

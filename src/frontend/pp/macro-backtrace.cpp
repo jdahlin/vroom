@@ -150,8 +150,8 @@ static void expansion_note_scan(pp::Context *p, pp::diag_record *top,
     if (loc) {
         pp::diag_record *n = pp::diag_record_begin(
             p, pp::DIAG_LEVEL_NOTE, loc, "expanded from macro '%.*s'",
-            static_cast<int>(vintern_ents[m->name].len),
-            vintern_ents[m->name].s);
+            static_cast<int>(common::intern_ents[m->name].len),
+            common::intern_ents[m->name].s);
 
         if (len > 1 &&
             rng) /* (clang: the diagnostic's own ranges mapped into the macro; none, none) */
@@ -215,7 +215,8 @@ static void macro_definition_index_update(pp::Context *p)
                                  : 1024;
                 struct pp::macro_define_record *n =
                     static_cast<struct pp::macro_define_record *>(
-                        varena_alloc(&p->permanent_region, c * sizeof(*n)));
+                        common::arena_alloc(&p->permanent_region,
+                                            c * sizeof(*n)));
 
                 if (p->macro_definition_site_count)
                     memcpy(n, p->macro_definition_sites,
@@ -549,8 +550,9 @@ static bool expansion_help_build(pp::Context *p, pp::diag_record *k,
         return false;
     pp::diag_record_help_set(
         p, k, "the expansion of '%.*s' here: `%.*s`",
-        static_cast<int>(vintern_ents[fr[n - 1].m->name].len),
-        vintern_ents[fr[n - 1].m->name].s, static_cast<int>(out.n), out.s);
+        static_cast<int>(common::intern_ents[fr[n - 1].m->name].len),
+        common::intern_ents[fr[n - 1].m->name].s, static_cast<int>(out.n),
+        out.s);
     return true;
 }
 
@@ -588,8 +590,8 @@ static void expansion_note_add(pp::Context *p, pp::diag_record *top,
         }
         k = pp::diag_record_begin(
             p, pp::DIAG_LEVEL_NOTE, fr[i].loc, "expanded from macro '%.*s'",
-            static_cast<int>(vintern_ents[fr[i].m->name].len),
-            vintern_ents[fr[i].m->name].s);
+            static_cast<int>(common::intern_ents[fr[i].m->name].len),
+            common::intern_ents[fr[i].m->name].s);
         if (rng) /* (clang: the diagnostic's own ranges mapped into the macro) */
             pp::diag_record_label_add(p, k, fr[i].loc, fr[i].loc + fr[i].len,
                                       nullptr);
@@ -626,7 +628,8 @@ VPRIV bool fixit_is_in_macro(const pp::Context *p, uint32_t b, uint32_t e)
         e - f->location_base > j)
         return false;
     {
-        uint32_t id = vintern_find(s + i, j - i, vintern_hash(s + i, j - i));
+        uint32_t id = common::intern_find(s + i, j - i,
+                                          common::intern_hash(s + i, j - i));
 
         return id && (pp::macro_table_get(p, id) & ~static_cast<uintptr_t>(1));
     }
@@ -640,7 +643,7 @@ int location_is_in_macro(const pp::Context *p, uint32_t loc)
 int macro_name_is_defined(const pp::Context *p, const char *name)
 {
     size_t n = strlen(name);
-    uint32_t id = vintern_find(name, n, vintern_hash(name, n));
+    uint32_t id = common::intern_find(name, n, common::intern_hash(name, n));
 
     return id && (pp::macro_table_get(p, id) & ~static_cast<uintptr_t>(1));
 }

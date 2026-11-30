@@ -41,7 +41,7 @@ VPRIV int codegen_array_element_slot(codegen_context *e, uint32_t n,
     if (idx >= at->n)
         return -1;
     for (const auto &array_element :
-         vspan(e->array_elements, e->array_element_count))
+         common::vspan(e->array_elements, e->array_element_count))
         if (array_element.symbol == s && array_element.index == idx)
             return array_element.known_value_index;
     if (!create || e->known_value_count == CODEGEN_KNOWN_VALUE_MAX ||

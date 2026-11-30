@@ -84,8 +84,9 @@ static uint32_t cc_pragma_weak_identifier_parse(const char **s, const char *e)
         return 0;
     memcpy(buf, b, static_cast<size_t>(q - b));
     *s = q;
-    return vintern(buf, static_cast<size_t>(q - b),
-                   vintern_hash(buf, static_cast<size_t>(q - b)));
+    return common::vintern(
+        buf, static_cast<size_t>(q - b),
+        common::intern_hash(buf, static_cast<size_t>(q - b)));
 }
 
 static bool cc_pragma_weak_is_function_or_variable(const sym *y)

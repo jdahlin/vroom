@@ -1035,7 +1035,7 @@ type_index semantic_analysis::dependent_written_type(
     auto hashed = [&](uint64_t length, const written_binding *b,
                       uint32_t count) {
         uint64_t h = mix(length, count);
-        for (auto &binding : vspan(b, count)) {
+        for (auto &binding : common::vspan(b, count)) {
             h = mix(h, static_cast<uint64_t>(binding.identifier) << 32 |
                            binding.type.bits);
             h = mix(h, static_cast<uint64_t>(binding.element) << 32 |

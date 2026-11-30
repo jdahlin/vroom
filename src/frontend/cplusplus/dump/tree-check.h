@@ -32,16 +32,16 @@ enum class tree_sort { expression, initializer, statement };
 struct tree_checker {
     const semantic_analysis &analysis;
     token_stream &tokens;
-    vbuffer *out;
+    common::Buffer *out;
     size_t problems = 0;
 
     void problem(uint32_t n, const char *what)
     {
         const semantic_node &node = analysis.semantics[n];
         source_position at = tokens.position(node.at);
-        vbuffer_format_append(out, "tree %s:%u:%u: %s: %s\n", at.file_name,
-                              at.line, at.column, semantic_kind_name(node.kind),
-                              what);
+        common::buffer_format_append(out, "tree %s:%u:%u: %s: %s\n",
+                                     at.file_name, at.line, at.column,
+                                     semantic_kind_name(node.kind), what);
         problems++;
     }
 
@@ -504,7 +504,7 @@ analysis_result declaration_result(const semantic_analysis &analysis,
 }
 
 size_t check_tree(const semantic_analysis &analysis, const syntax_tree &tree,
-                  token_stream &tokens, vbuffer *out)
+                  token_stream &tokens, common::Buffer *out)
 {
     tree_checker checker{analysis, tokens, out};
     size_t j = 0;
@@ -522,10 +522,10 @@ size_t check_tree(const semantic_analysis &analysis, const syntax_tree &tree,
             if (!x.at.is_token())
                 at = tree[x.at.index()].first_token;
             source_position p = tokens.position(at);
-            vbuffer_format_append(out,
-                                  "tree %s:%u:%u: an expression without "
-                                  "a node\n",
-                                  p.file_name, p.line, p.column);
+            common::buffer_format_append(out,
+                                         "tree %s:%u:%u: an expression without "
+                                         "a node\n",
+                                         p.file_name, p.line, p.column);
             checker.problems++;
             continue;
         }
@@ -548,10 +548,10 @@ size_t check_tree(const semantic_analysis &analysis, const syntax_tree &tree,
         if (!root) {
             source_position p =
                 tokens.position(tree[d.declaration].first_token);
-            vbuffer_format_append(out,
-                                  "tree %s:%u:%u: a definition without "
-                                  "a tree\n",
-                                  p.file_name, p.line, p.column);
+            common::buffer_format_append(out,
+                                         "tree %s:%u:%u: a definition without "
+                                         "a tree\n",
+                                         p.file_name, p.line, p.column);
             checker.problems++;
             continue;
         }
@@ -568,33 +568,33 @@ size_t check_tree(const semantic_analysis &analysis, const syntax_tree &tree,
  * with the type in the claims' encoding (type-claims.h).
  */
 void dump_node(const semantic_analysis &analysis, token_stream &tokens,
-               uint32_t n, unsigned depth, vbuffer *out)
+               uint32_t n, unsigned depth, common::Buffer *out)
 {
     const semantic_node &node = analysis.semantics[n];
     for (unsigned i = 0; i < depth; i++)
-        vbuffer_string_append(out, "  ");
+        common::buffer_string_append(out, "  ");
     source_position at = tokens.position(node.at);
-    vbuffer_format_append(out, "%s", semantic_kind_name(node.kind));
+    common::buffer_format_append(out, "%s", semantic_kind_name(node.kind));
     if (node.op)
-        vbuffer_format_append(out, "/%u", node.op);
-    vbuffer_format_append(out, " %u:%u", at.line, at.column);
+        common::buffer_format_append(out, "/%u", node.op);
+    common::buffer_format_append(out, " %u:%u", at.line, at.column);
     bool expression = tree_checker::is_initializer(node.kind);
     if (expression) {
-        vbuffer_string_append(out, " ");
+        common::buffer_string_append(out, " ");
         if (!write_expression_claim(analysis.type_table, node.type,
                                     node.category, out))
-            vbuffer_string_append(out, "?");
+            common::buffer_string_append(out, "?");
     }
     if (node.kind == semantic_kind::constant ||
         node.kind == semantic_kind::case_label)
-        vbuffer_format_append(out, " =%llu",
-                              static_cast<unsigned long long>(node.value));
+        common::buffer_format_append(
+            out, " =%llu", static_cast<unsigned long long>(node.value));
     bool a_is_entity = node.kind == semantic_kind::entity ||
                        node.kind == semantic_kind::member_pointer ||
                        node.kind == semantic_kind::declaration_statement;
     if (a_is_entity)
-        vbuffer_format_append(out, " entity #%u", node.a);
-    vbuffer_string_append(out, "\n");
+        common::buffer_format_append(out, " entity #%u", node.a);
+    common::buffer_string_append(out, "\n");
     uint32_t children[4] = {node.a, node.b, node.c, node.d};
     /* a member's and a constructor call's b is an entity */
     if (node.kind == semantic_kind::member ||
@@ -608,12 +608,12 @@ void dump_node(const semantic_analysis &analysis, token_stream &tokens,
     }
     if (node.kind == semantic_kind::function_body) {
         for (unsigned i = 0; i <= depth; i++)
-            vbuffer_string_append(out, "  ");
-        vbuffer_string_append(out, "parameters");
+            common::buffer_string_append(out, "  ");
+        common::buffer_string_append(out, "parameters");
         for (uint32_t i = 0; i < node.count; i++)
-            vbuffer_format_append(out, " #%u",
-                                  analysis.semantics.items(node.first)[i]);
-        vbuffer_string_append(out, "\n");
+            common::buffer_format_append(
+                out, " #%u", analysis.semantics.items(node.first)[i]);
+        common::buffer_string_append(out, "\n");
         return;
     }
     for (uint32_t i = 0; i < node.count; i++)
@@ -622,12 +622,12 @@ void dump_node(const semantic_analysis &analysis, token_stream &tokens,
 }
 
 void dump_tree(const semantic_analysis &analysis, token_stream &tokens,
-               vbuffer *out)
+               common::Buffer *out)
 {
     for (const semantic_analysis::definition_record &d : analysis.definitions) {
         uint32_t root = analysis.entity_table[d.entity].definition;
-        vbuffer_format_append(out, "definition of entity #%u\n",
-                              d.entity.index());
+        common::buffer_format_append(out, "definition of entity #%u\n",
+                                     d.entity.index());
         if (root)
             dump_node(analysis, tokens, root, 1, out);
     }

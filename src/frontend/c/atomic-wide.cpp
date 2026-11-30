@@ -26,8 +26,8 @@ static uint32_t cc_atomic_wide_call_new(cc *c, const char *name,
     for (uint32_t i = 0; i < args->n; i++)
         params[i] = AST_NODE(args->v[i])->ty;
     ast_qualified_type ft = cc_type_function(c, result, params, args->n, 0);
-    uint32_t s =
-        cc_symbol_new(c, AST_SYMBOL_FUNCTION, vintern_cstr(name), ft, loc);
+    uint32_t s = cc_symbol_new(c, AST_SYMBOL_FUNCTION,
+                               common::intern_cstr(name), ft, loc);
     c->syms[s].sc = AST_STORAGE_EXTERN;
     c->syms[s].flags |= AST_SYMBOL_FLAG_GLOBAL | AST_SYMBOL_FLAG_USED;
     uint32_t fn = cc_node_new(c, AST_NODE_VARIABLE, ft, loc),

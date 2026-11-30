@@ -186,8 +186,8 @@ struct ElfFix {
 
 struct CoffState;
 struct ElfObj {
-    vregion arena; /* chunks, names, hash tables */
-    vregion secs, frags, syms, fixes, regs;
+    common::Region arena; /* chunks, names, hash tables */
+    common::Region secs, frags, syms, fixes, regs;
     uint32_t nsec, nfrag, nsym, nfix, nreg;
     uint32_t *htab;
     uint32_t hmask, hcount; /* name -> symbol */

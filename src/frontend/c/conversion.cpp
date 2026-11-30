@@ -11,13 +11,13 @@ cc_conversion_float_to_integer_fold(cc *c, uint32_t n, ast_qualified_type to)
 
     if (!cc_type_is_bitint(c, to) && cc_constant_eval(c, n, &v) &&
         v.kind == CC_VALUE_FLOAT && v.f > -9.3e18 && v.f < 1.8e19) {
-        u128 q = v.ld ? v.q : vsoftfloat_of_double(v.f);
+        u128 q = v.ld ? v.q : common::softfloat_of_double(v.f);
         int bits = static_cast<int>(cc_type_integer_bits(c, to));
         bool sg = cc_type_is_signed(c, to);
-        i128 i = vsoftfloat_to_integer_saturating(q, 128, true);
+        i128 i = common::softfloat_to_integer_saturating(q, 128, true);
 
         /* in range only: out of range is undefined, and eval saturates as clang */
-        if (i == vsoftfloat_to_integer_saturating(q, bits, sg) ||
+        if (i == common::softfloat_to_integer_saturating(q, bits, sg) ||
             AST_TYPE_KIND(c, to) == AST_TYPE_BOOL)
             return cc_node_integer_new(c, cc_constant_truncate(c, i, to), to,
                                        AST_NODE(n)->loc);

@@ -66,7 +66,7 @@ static inline VUSE VRETNONNULL void *vjob_region_map(size_t n)
     void *p = vaddress_reserve(n);
 
     if (!p)
-        vjob_fail_errno("cannot map memory for a job region");
+        common::job_fail_errno("cannot map memory for a job region");
     return p;
 }
 
@@ -158,7 +158,7 @@ static inline vjob_region *vjob_region_pool_take(vjob_region_pool *pl)
             calloc(1, sizeof(void *) +
                           static_cast<size_t>(pl->n) * sizeof(vjob_region)));
         if (!s)
-            vout_of_memory();
+            common::out_of_memory();
     }
     return reinterpret_cast<vjob_region *>(s + 1);
 }
@@ -184,13 +184,13 @@ static inline VUSE VRETNONNULL void *vreserve(size_t n, int flags,
     if (flags & MAP_NORESERVE) {
         p = vaddress_reserve(n);
         if (!p)
-            vjob_fail_errno(msg);
+            common::job_fail_errno(msg);
         return p;
     }
     p = mmap(nullptr, n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | flags,
              -1, 0);
     if (p == MAP_FAILED)
-        vjob_fail_errno(msg);
+        common::job_fail_errno(msg);
     return p;
 }
 

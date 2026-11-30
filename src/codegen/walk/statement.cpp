@@ -1931,8 +1931,8 @@ bool walk_call_can_inline_t(codegen_context *e, uint32_t s, uint32_t call)
 			 * stay on it inside an inlined copy) */
                 bool in_loop = false;
 
-                for (const auto &loop :
-                     vspan(e->walk_state->loop, e->walk_state->loop_count))
+                for (const auto &loop : common::vspan(
+                         e->walk_state->loop, e->walk_state->loop_count))
                     in_loop |= loop.continue_label != 0;
                 lim = WALK_INLINE_VIR_MAX;
                 if (once)

@@ -121,7 +121,7 @@ CC_PRIVATE uint32_t cc_node_float_new(cc *c, double v, ast_qualified_type ty,
     c->fpool[c->nfpool] = v;
     c->nodes[n].a = c->nfpool++;
     if (cc_type_is_float128(c, ty))
-        cc_float_pool_append_float128(c, vsoftfloat_of_double(v));
+        cc_float_pool_append_float128(c, common::softfloat_of_double(v));
     return n;
 }
 
@@ -131,7 +131,7 @@ CC_PRIVATE uint32_t cc_node_float128_new(cc *c, u128 q, ast_qualified_type ty,
 {
     uint32_t n = cc_node_new(c, AST_NODE_FLOAT_NUMBER, ty, loc);
 
-    c->fpool[c->nfpool] = vsoftfloat_to_double(q);
+    c->fpool[c->nfpool] = common::softfloat_to_double(q);
     c->nodes[n].a = c->nfpool++;
     cc_float_pool_append_float128(c, q);
     return n;

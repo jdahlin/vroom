@@ -183,7 +183,7 @@ uint32_t c_lowering::abort_guard(uint32_t guard_address,
         ast_qualified_type ft =
             ast_builder_type_function(c, void_type, &vpp, 1, false);
         owned_buffer name;
-        vbuffer_string_append(name.get(), ".Lcxx_guard_abort");
+        common::buffer_string_append(name.get(), ".Lcxx_guard_abort");
         uint32_t f =
             ast_builder_symbol(c, AST_SYMBOL_FUNCTION, name.data(), name.size(),
                                ft, AST_STORAGE_STATIC, 0, 0);
@@ -232,10 +232,10 @@ uint32_t c_lowering::unwind_function(entity_index destructor,
     ast_qualified_type ft =
         ast_builder_type_function(c, void_type, &vpp, 1, false);
     owned_buffer name;
-    vbuffer_string_append(name.get(), ".Lcxx_unwind");
+    common::buffer_string_append(name.get(), ".Lcxx_unwind");
     if (!unwind_functions.empty())
-        vbuffer_format_append(name.get(), ".%u",
-                              static_cast<unsigned>(unwind_functions.size()));
+        common::buffer_format_append(
+            name.get(), ".%u", static_cast<unsigned>(unwind_functions.size()));
     uint32_t f = ast_builder_symbol(c, AST_SYMBOL_FUNCTION, name.data(),
                                     name.size(), ft, AST_STORAGE_STATIC, 0, 0);
     ast_builder_toplevel(c, f);
@@ -320,10 +320,10 @@ uint32_t c_lowering::partial_unwind_function(entity_index destructor,
     ast_qualified_type ft =
         ast_builder_type_function(c, void_type, &vpp, 1, false);
     owned_buffer name;
-    vbuffer_string_append(name.get(), ".Lcxx_unwind");
+    common::buffer_string_append(name.get(), ".Lcxx_unwind");
     if (!unwind_functions.empty())
-        vbuffer_format_append(name.get(), ".%u",
-                              static_cast<unsigned>(unwind_functions.size()));
+        common::buffer_format_append(
+            name.get(), ".%u", static_cast<unsigned>(unwind_functions.size()));
     uint32_t f = ast_builder_symbol(c, AST_SYMBOL_FUNCTION, name.data(),
                                     name.size(), ft, AST_STORAGE_STATIC, 0, 0);
     ast_builder_toplevel(c, f);
@@ -596,10 +596,10 @@ uint32_t c_lowering::allocation_guard(const semantic_node &n, uint32_t symbol,
     ast_qualified_type ft =
         ast_builder_type_function(c, void_type, &vpp, 1, false);
     owned_buffer name;
-    vbuffer_string_append(name.get(), ".Lcxx_unwind");
+    common::buffer_string_append(name.get(), ".Lcxx_unwind");
     if (!unwind_functions.empty())
-        vbuffer_format_append(name.get(), ".%u",
-                              static_cast<unsigned>(unwind_functions.size()));
+        common::buffer_format_append(
+            name.get(), ".%u", static_cast<unsigned>(unwind_functions.size()));
     uint32_t f = ast_builder_symbol(c, AST_SYMBOL_FUNCTION, name.data(),
                                     name.size(), ft, AST_STORAGE_STATIC, 0, 0);
     ast_builder_toplevel(c, f);

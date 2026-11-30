@@ -183,7 +183,7 @@ VPRIV bool record_slot_finish(record_slot_cells *s)
         uint32_t u = 0;
 
         record_slot_sort(s->cells, nm);
-        for (auto &cell : vspan(s->cells, nm))
+        for (auto &cell : common::vspan(s->cells, nm))
             if (!u || record_slot_compare(&cell, &s->cells[u - 1]))
                 s->cells[u++] = cell;
         s->cell_count = nm = u;

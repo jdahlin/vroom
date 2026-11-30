@@ -115,8 +115,9 @@ cc_static_assert_sizeof_layouts(cc *c, pp::diag_span r)
              q++)
             ;
         if (q == n ||
-            !(id = vintern_find(n, static_cast<size_t>(q - n),
-                                vintern_hash(n, static_cast<size_t>(q - n)))))
+            !(id = common::intern_find(
+                  n, static_cast<size_t>(q - n),
+                  common::intern_hash(n, static_cast<size_t>(q - n)))))
             continue;
         if (tagged && (s = cc_tag_lookup(c, id)))
             ty = AST_QUALIFIED_TYPE(c->tags[c->syms[s].val].ty, 0);

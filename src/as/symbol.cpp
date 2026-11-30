@@ -271,7 +271,7 @@ VPRIV int directive_symver(as::Context *a, const char *p, const char *e)
 VPRIV void symver_finish(as::Context *a)
 {
     obj::ElfObj *o = a->object;
-    for (const auto &symver : vspan(a->symvers, a->symver_count)) {
+    for (const auto &symver : common::vspan(a->symvers, a->symver_count)) {
         uint32_t yo = symver.orig, yv = symver.ver;
         obj::ElfSym *s = obj::elf_symp(o, yo), *t = obj::elf_symp(o, yv);
         if (symver.rm == 2) { /* .weakref yo -> yv */
@@ -332,7 +332,7 @@ VPRIV void symver_finish(as::Context *a)
         if (!def || rm) {
             /* references go to the versioned name; the original disappears */
             obj::ElfFix *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
-            for (auto &elffix : vspan(fx, o->nfix)) {
+            for (auto &elffix : common::vspan(fx, o->nfix)) {
                 if (elffix.v.add == yo)
                     elffix.v.add = yv;
                 if (elffix.v.sub == yo)

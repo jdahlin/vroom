@@ -711,9 +711,9 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
             job->no_builtin_includes = 1;
         else if (!strcmp(a, "-v"))
             job->verbose = 1;
-        else if ((v = cmdlib_value("-resource-dir", argc, argv, &i)))
+        else if ((v = common::cmdlib_value("-resource-dir", argc, argv, &i)))
             job->resource_dir = v;
-        else if ((v = cmdlib_value("--sysroot", argc, argv, &i)))
+        else if ((v = common::cmdlib_value("--sysroot", argc, argv, &i)))
             job->sysroot = v;
         else if (!strcmp(a, "-mms-bitfields"))
             job->ms_bitfields = 1;

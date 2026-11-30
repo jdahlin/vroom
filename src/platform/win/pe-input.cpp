@@ -85,7 +85,7 @@ static void pe_symbols_init(void)
 
 static uint32_t pe_name_hash(const char *s, size_t n)
 {
-    return vhash_string(s, static_cast<uint32_t>(n));
+    return common::hash_string(s, static_cast<uint32_t>(n));
 }
 
 static ld::pe_symbol *pe_sym_find_n(const char *name, size_t n)

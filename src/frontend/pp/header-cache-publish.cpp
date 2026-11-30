@@ -92,7 +92,7 @@ static void header_cache_tokens_collect(pp::Context *p,
 
     for (uint32_t i = L->segments_at_start; i < r->segment_count; i++)
         own -= r->segments[i].end - r->segments[i].start;
-    tk = static_cast<pp::HeaderCacheToken *>(varena_alloc(
+    tk = static_cast<pp::HeaderCacheToken *>(common::arena_alloc(
         &p->temporary_region, (own ? own : 1) * sizeof(pp::HeaderCacheToken)));
     for (uint32_t i = L->segments_at_start; i <= r->segment_count; i++) {
         size_t to = i < r->segment_count ? r->segments[i].start : end;
@@ -133,7 +133,7 @@ static void header_cache_tokens_collect(pp::Context *p,
             }
             /* escape: the full token, its spelling stored */
             if (lex_character_next == xcap) {
-                pp::ptok *n2 = static_cast<pp::ptok *>(varena_alloc(
+                pp::ptok *n2 = static_cast<pp::ptok *>(common::arena_alloc(
                     &p->temporary_region,
                     (xcap = xcap ? 2 * xcap : 16) * sizeof(pp::ptok)));
 
@@ -281,14 +281,14 @@ header_cache_entry_publish(pp::Context *p, const pp::HeaderCacheLevel *L,
         ndl += (t->flags & pp::PP_HEADER_CACHE_TOUCH_OWN) != 0;
     }
     /* scratch in tmp: the stored form is the shared chunks */
-    rg = static_cast<pp::HeaderCacheRead *>(
-        varena_alloc(&p->temporary_region, (nrg ? nrg : 1) * sizeof(*rg)));
-    ru = static_cast<uint32_t *>(
-        varena_alloc(&p->temporary_region, (nru ? nru : 1) * sizeof(*ru)));
-    rv = static_cast<pp::HeaderCacheRead *>(
-        varena_alloc(&p->temporary_region, (nrv ? nrv : 1) * sizeof(*rv)));
-    dl = static_cast<pp::HeaderCacheRead *>(
-        varena_alloc(&p->temporary_region, (ndl ? ndl : 1) * sizeof(*dl)));
+    rg = static_cast<pp::HeaderCacheRead *>(common::arena_alloc(
+        &p->temporary_region, (nrg ? nrg : 1) * sizeof(*rg)));
+    ru = static_cast<uint32_t *>(common::arena_alloc(
+        &p->temporary_region, (nru ? nru : 1) * sizeof(*ru)));
+    rv = static_cast<pp::HeaderCacheRead *>(common::arena_alloc(
+        &p->temporary_region, (nrv ? nrv : 1) * sizeof(*rv)));
+    dl = static_cast<pp::HeaderCacheRead *>(common::arena_alloc(
+        &p->temporary_region, (ndl ? ndl : 1) * sizeof(*dl)));
     nrg = nru = nrv = ndl = 0;
     for (uint32_t i = L->touches_at_start; i < r->touch_count; i++) {
         const pp::HeaderCacheTouchRecord *t = &r->touches[i];
@@ -441,7 +441,8 @@ header_cache_entry_publish(pp::Context *p, const pp::HeaderCacheLevel *L,
 
         for (uint32_t i = L->segments_at_start; i < r->segment_count; i++)
             own -= r->segments[i].end - r->segments[i].start;
-        t = static_cast<char *>(varena_alloc(&p->temporary_region, own + 1));
+        t = static_cast<char *>(
+            common::arena_alloc(&p->temporary_region, own + 1));
         for (uint32_t i = L->segments_at_start; i <= r->segment_count; i++) {
             size_t to = i < r->segment_count ? r->segments[i].start : end;
 

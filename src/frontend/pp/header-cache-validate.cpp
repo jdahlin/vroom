@@ -183,7 +183,7 @@ VPRIV bool header_cache_entry_is_valid(pp::Context *p,
         memcpy(b + r->off + dl, r->s + r->off + r->digit_length,
                r->len - r->off - r->digit_length);
         memset(b + n, 0, 16);
-        id = vintern_find(b, n, vintern_hash(b, n));
+        id = common::intern_find(b, n, common::intern_hash(b, n));
         if (id && pp::macro_table_get(p, id))
             return false;
     }

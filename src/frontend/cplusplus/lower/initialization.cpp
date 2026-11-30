@@ -452,8 +452,8 @@ uint32_t c_lowering::reference_temporary_symbol(ast_qualified_type t,
     static_temporaries++;
     owned_buffer written;
     if (target_id == pp::PP_DARWIN)
-        vbuffer_string_append(written.get(), "_");
-    vbuffer_append(written.get(), zgr.data(), zgr.size());
+        common::buffer_string_append(written.get(), "_");
+    common::buffer_append(written.get(), zgr.data(), zgr.size());
     entity_index named = enclosing_function(static_owner);
     if (!named)
         named = static_owner;

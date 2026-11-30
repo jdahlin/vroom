@@ -242,10 +242,11 @@ CC_PRIVATE bool cc_builtin_has_effects(cc *c, uint32_t n, bool load)
         if (cc_builtin_has_effects(c, x->a, true))
             return true;
         if (cc_eval(c, x->a, &cv)) {
-            bool truth = cv.kind == CC_VALUE_INTEGER ? cv.i != 0
-                         : cv.kind == CC_VALUE_FLOAT
-                             ? (cv.ld ? vsoftfloat_is_nonzero(cv.q) : cv.f != 0)
-                             : true;
+            bool truth =
+                cv.kind == CC_VALUE_INTEGER ? cv.i != 0
+                : cv.kind == CC_VALUE_FLOAT
+                    ? (cv.ld ? common::softfloat_is_nonzero(cv.q) : cv.f != 0)
+                    : true;
             if (x->op == AST_NODE_CONDITIONAL)
                 return cc_builtin_has_effects(c, truth ? x->b : x->c, true);
             return (x->op == AST_NODE_LOGICAL_AND ? truth : !truth) &&
@@ -539,7 +540,8 @@ static uint32_t cc_vector_op(cc *c, int op, ast_qualified_type t, uint32_t l,
 
 /* a vector's lanes picked from a and b by indices (a, then b), of type rt */
 static uint32_t cc_vector_pick(cc *c, ast_qualified_type rt, uint32_t a,
-                               uint32_t b, vspan_range<const int> indices,
+                               uint32_t b,
+                               common::vspan_range<const int> indices,
                                uint32_t loc)
 {
     cc_id_list list;
@@ -603,7 +605,7 @@ static uint32_t cc_vector_widen_half_build(cc *c, ast_qualified_type rt,
             picked[2 * i + 1] = static_cast<int>(2 * lanes + i);
     }
     uint32_t mixed = cc_vector_pick(c, from, cc_node_rvalue(c, held), other,
-                                    vspan(picked, 2 * lanes), loc);
+                                    common::vspan(picked, 2 * lanes), loc);
     if (!zero) { /* each wide lane holds its narrow one twice: shift one out */
         ast_qualified_type shorts = cc_type_basic(AST_TYPE_SHORT);
 
@@ -848,7 +850,7 @@ CC_PRIVATE bool cc_builtin_x86_sse2_build(cc *c, const char *name,
         *out = cc_lowering_sequence(c, pre,
                                     cc_vector_pick(c, rt, cc_node_rvalue(c, v),
                                                    cc_node_rvalue(c, v),
-                                                   vspan(idx, n), loc));
+                                                   common::vspan(idx, n), loc));
         return true;
     }
     if (!strcmp(name, "pslldqi128_byteshift") ||
@@ -901,10 +903,10 @@ CC_PRIVATE bool cc_builtin_x86_sse2_build(cc *c, const char *name,
         uint32_t zero = cc_vector_op(c, lex::LEX_TOKEN_CARET, pair,
                                      cc_node_rvalue(c, narrowed),
                                      cc_node_rvalue(c, narrowed), loc);
-        *out = cc_lowering_sequence(c, pre,
-                                    cc_vector_pick(c, rt,
-                                                   cc_node_rvalue(c, narrowed),
-                                                   zero, vspan(idx, 4), loc));
+        *out = cc_lowering_sequence(
+            c, pre,
+            cc_vector_pick(c, rt, cc_node_rvalue(c, narrowed), zero,
+                           common::vspan(idx, 4), loc));
         return true;
     }
     if (!strncmp(name, "vec_ext_v", 9) || !strncmp(name, "vec_set_v", 9)) {

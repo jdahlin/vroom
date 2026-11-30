@@ -31,22 +31,22 @@ obj::ElfObj *elf_new(void)
     obj::ElfObj *o = static_cast<obj::ElfObj *>(obj::reserve(sizeof *o));
     o->arena.base = static_cast<uint8_t *>(obj::reserve(ARENA_CAP));
     o->arena.cap = ARENA_CAP;
-    vregion_asan_start(&o->arena); /* (used: 0, a fresh mapping) */
+    common::region_asan_start(&o->arena); /* (used: 0, a fresh mapping) */
     o->secs.base = static_cast<uint8_t *>(obj::reserve(SEC_CAP));
     o->secs.cap = SEC_CAP;
-    vregion_asan_start(&o->secs); /* (used: 0, a fresh mapping) */
+    common::region_asan_start(&o->secs); /* (used: 0, a fresh mapping) */
     o->frags.base =
         static_cast<uint8_t *>(obj::reserve(FRAG_CAP * sizeof(obj::ElfFrag)));
     o->frags.cap = FRAG_CAP * sizeof(obj::ElfFrag);
     o->syms.base = static_cast<uint8_t *>(obj::reserve(SYMS_CAP));
     o->syms.cap = SYMS_CAP;
-    vregion_asan_start(&o->syms); /* (used: 0, a fresh mapping) */
+    common::region_asan_start(&o->syms); /* (used: 0, a fresh mapping) */
     o->fixes.base = static_cast<uint8_t *>(obj::reserve(FIX_CAP));
     o->fixes.cap = FIX_CAP;
-    vregion_asan_start(&o->fixes); /* (used: 0, a fresh mapping) */
+    common::region_asan_start(&o->fixes); /* (used: 0, a fresh mapping) */
     o->regs.base = static_cast<uint8_t *>(obj::reserve(SYMS_CAP));
     o->regs.cap = SYMS_CAP;
-    vregion_asan_start(&o->regs); /* (used: 0, a fresh mapping) */
+    common::region_asan_start(&o->regs); /* (used: 0, a fresh mapping) */
     o->machine = obj::EM_AARCH64;
     obj::elf_reset(o);
     return o;
@@ -144,7 +144,7 @@ static void hgrow(obj::ElfObj *o)
 
 uint32_t elf_sym_lookup(obj::ElfObj *o, const char *name, uint32_t len)
 {
-    uint32_t h = vhash_string(name, len);
+    uint32_t h = common::hash_string(name, len);
     for (uint32_t i = h & o->hmask;; i = (i + 1) & o->hmask) {
         uint32_t s = o->htab[i];
         if (!s)
@@ -157,7 +157,7 @@ uint32_t elf_sym_lookup(obj::ElfObj *o, const char *name, uint32_t len)
 
 uint32_t elf_sym(obj::ElfObj *o, const char *name, uint32_t len)
 {
-    uint32_t h = vhash_string(name, len), i;
+    uint32_t h = common::hash_string(name, len), i;
     for (i = h & o->hmask;; i = (i + 1) & o->hmask) {
         uint32_t s = o->htab[i];
         if (!s)
@@ -408,7 +408,7 @@ uint32_t elf_section_create(obj::ElfObj *o, const char *name, uint32_t len,
     s->entsize = entsize;
     s->group = group;
     if (o->nsec >= o->nfrag)
-        vjob_fail("too many sections in the object");
+        common::job_fail("too many sections in the object");
     newfrag(o, i, i, 0);
     /* MC registers the section symbol under the section's name unless a
 	 * defined symbol has it; an undefined one becomes the section symbol */
@@ -455,7 +455,7 @@ uint32_t elf_subsection(obj::ElfObj *o, uint32_t sec, int32_t sub)
 uint32_t elf_split(obj::ElfObj *o, uint32_t frag)
 {
     if (o->nsec >= o->nfrag)
-        vjob_fail("too many fragments in the object");
+        common::job_fail("too many fragments in the object");
     obj::ElfFrag *f = obj::elf_frag(o, frag);
     uint32_t n = newfrag(o, o->nfrag--, f->sec, f->sub);
     obj::ElfFrag *nf = obj::elf_frag(o, n);
@@ -523,7 +523,8 @@ void elf_fill(obj::ElfObj *o, uint32_t frag, uint64_t n, uint8_t v)
         o->arena.cap -
             o->arena
                 .used) /* fail now, not after zeroing the whole arena (.space 512G) */
-        vjob_fail("object too large (an output section or table is full)");
+        common::job_fail(
+            "object too large (an output section or table is full)");
     while (n) {
         size_t k = n > (1u << 20) ? (1u << 20) : n;
         memset(obj::elf_grow(o, frag, k), v, k);

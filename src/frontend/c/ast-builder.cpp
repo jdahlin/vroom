@@ -254,7 +254,7 @@ static uint32_t ast_builder_identifier(cc *c, const char *name, size_t length)
     padded = static_cast<char *>(cc_heap_allocate(c, length + 17));
     memcpy(padded, name, length);
     memset(padded + length, 0, 17);
-    return vintern_copy(padded, length);
+    return common::intern_copy(padded, length);
 }
 
 uint32_t ast_builder_symbol(cc *c, int kind, const char *name, size_t length,
@@ -616,7 +616,7 @@ uint32_t ast_builder_list(cc *c, const uint32_t *items, uint32_t count)
     cc_id_list l;
 
     cc_id_list_init(&l);
-    for (auto item : vspan(items, count))
+    for (auto item : common::vspan(items, count))
         cc_id_list_append(c, &l, item);
     return cc_id_list_freeze(c, &l);
 }
@@ -626,7 +626,7 @@ uint32_t ast_builder_list(cc *c, const uint32_t *items, uint32_t count)
 /* the builtin table's rows by name, the first of each name that is not a
    library builtin: the C++ parser asks for every name it classifies, and a
    scan of the table (strlen of each row) was 3% of a V8 TU */
-static vstring_index ast_builder_builtin_names;
+static common::StringIndex ast_builder_builtin_names;
 static pthread_once_t ast_builder_builtin_names_once = PTHREAD_ONCE_INIT;
 
 static const char *ast_builder_builtin_name(const void *entries, uint32_t index,
@@ -642,12 +642,12 @@ static void ast_builder_builtin_names_init(void)
     const cc_builtin *table = cc_builtin_table_get();
     for (uint32_t i = 0; table[i].name; i++)
         if (table[i].id != CC_BUILTIN_LIBRARY &&
-            vstring_index_find(&ast_builder_builtin_names, table,
-                               ast_builder_builtin_name, table[i].name,
-                               static_cast<uint32_t>(strlen(table[i].name))) ==
+            common::string_index_find(
+                &ast_builder_builtin_names, table, ast_builder_builtin_name,
+                table[i].name, static_cast<uint32_t>(strlen(table[i].name))) ==
                 VSTRING_INDEX_NONE)
-            vstring_index_add(&ast_builder_builtin_names, table,
-                              ast_builder_builtin_name, i);
+            common::string_index_add(&ast_builder_builtin_names, table,
+                                     ast_builder_builtin_name, i);
 }
 
 static const cc_builtin *ast_builder_builtin(const char *name, size_t length)
@@ -659,9 +659,9 @@ static const cc_builtin *ast_builder_builtin(const char *name, size_t length)
         return nullptr;
     pthread_once(&ast_builder_builtin_names_once,
                  ast_builder_builtin_names_init);
-    i = vstring_index_find(&ast_builder_builtin_names, table,
-                           ast_builder_builtin_name, name,
-                           static_cast<uint32_t>(length));
+    i = common::string_index_find(&ast_builder_builtin_names, table,
+                                  ast_builder_builtin_name, name,
+                                  static_cast<uint32_t>(length));
     if (i == VSTRING_INDEX_NONE)
         return nullptr;
     return &table[i];
@@ -724,7 +724,7 @@ uint32_t ast_builder_builtin_call(cc *c, const char *name, size_t length,
     if (cc_builtin_is_atomic(b)) {
         cc_id_list atomic;
         cc_id_list_init(&atomic);
-        for (auto arg : vspan(args, count))
+        for (auto arg : common::vspan(args, count))
             cc_id_list_append(c, &atomic, arg);
         return cc_builtin_atomic_apply(c, b, &atomic, 0);
     }
@@ -733,7 +733,7 @@ uint32_t ast_builder_builtin_call(cc *c, const char *name, size_t length,
     if (b->id == CC_BUILTIN_ATOMIC_LOCK_FREE) {
         cc_id_list query;
         cc_id_list_init(&query);
-        for (auto arg : vspan(args, count))
+        for (auto arg : common::vspan(args, count))
             cc_id_list_append(c, &query, arg);
         return cc_builtin_atomic_lock_free_apply(c, b, &query, 0);
     }
@@ -790,7 +790,7 @@ uint32_t ast_builder_builtin_call(cc *c, const char *name, size_t length,
     }
     cc_id_list list;
     cc_id_list_init(&list);
-    for (auto arg : vspan(args, count))
+    for (auto arg : common::vspan(args, count))
         cc_id_list_append(c, &list, arg);
     return cc_builtin_node_new(c, b->id, t, 0, &list);
 }
@@ -819,9 +819,9 @@ uint32_t ast_builder_math_call(cc *c, const char *name, size_t length,
     return cc_builtin_math_inline_build(c, name, length, call, 0);
 }
 
-CC_PRIVATE uint32_t cc_library_call_build(cc *c, const char *name,
-                                          vspan_range<const uint32_t> args,
-                                          uint32_t loc)
+CC_PRIVATE uint32_t
+cc_library_call_build(cc *c, const char *name,
+                      common::vspan_range<const uint32_t> args, uint32_t loc)
 {
     const cc_builtin *b = cc_builtin_table_get();
 
@@ -969,11 +969,11 @@ uint32_t ast_builder_floating(cc *c, ast_qualified_type t, double value)
 uint32_t ast_builder_floating_literal(cc *c, ast_qualified_type t,
                                       const char *spelling, size_t length)
 {
-    u128 q = vsoftfloat_parse_with_precision(spelling, length,
-                                             cc_float_precision_bits(c, t));
+    u128 q = common::softfloat_parse_with_precision(
+        spelling, length, cc_float_precision_bits(c, t));
     if (cc_type_is_float128(c, t))
         return cc_node_float128_new(c, q, t, 0);
-    return cc_node_float_new(c, vsoftfloat_to_double(q), t, 0);
+    return cc_node_float_new(c, common::softfloat_to_double(q), t, 0);
 }
 
 uint32_t ast_builder_string(cc *c, ast_qualified_type element,

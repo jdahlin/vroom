@@ -180,9 +180,9 @@ struct Context {
         uint32_t cur, prev;
     } section_stack[AS_SECTION_STACK_MAX];
     int section_stack_count;
-    vregion expansion_text;   /* expansion text stack */
-    vregion definitions;      /* macro definitions etc. (per run) */
-    vregion statement_buffer; /* current statement */
+    common::Region expansion_text;   /* expansion text stack */
+    common::Region definitions;      /* macro definitions etc. (per run) */
+    common::Region statement_buffer; /* current statement */
     as::Macro **macro_table;
     uint32_t macro_mask, macro_count;
     as::NumericLabel *numeric_labels;
@@ -280,14 +280,15 @@ static inline void *region_reserve(size_t n)
 {
     return vreserve(n, MAP_NORESERVE, "vcc: as: mmap");
 }
-static inline void *region_alloc(vregion *r, size_t n)
+static inline void *region_alloc(common::Region *r, size_t n)
 {
     size_t u = (r->used + 7) & ~static_cast<size_t>(7);
     if (u + n > r->cap || u + n < u)
-        vjob_fail("assembly too large (expansion or statement buffer full)");
+        common::job_fail(
+            "assembly too large (expansion or statement buffer full)");
     r->used = u + n;
 #if VCC_ASAN
-    (void)vregion_take(r, u, n);
+    (void)common::region_take(r, u, n);
 #endif
     return r->base + u;
 }

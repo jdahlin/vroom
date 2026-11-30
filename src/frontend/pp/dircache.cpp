@@ -81,7 +81,7 @@ static void *directory_cache_allocate(size_t n)
              *z = nullptr;
 
         if (!b)
-            vjob_fail_errno("cannot reserve the directory cache");
+            common::job_fail_errno("cannot reserve the directory cache");
         if (__atomic_compare_exchange_n(&pp::directory_cache_base, &z, b, 0,
                                         __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
             b0 = b;
@@ -98,7 +98,7 @@ static void *directory_cache_allocate(size_t n)
 static pp::DirectoryNode *directory_cache_node_get(const char *path,
                                                    size_t plen)
 {
-    uint32_t h = vintern_hash(path, plen);
+    uint32_t h = common::intern_hash(path, plen);
     _Atomic(pp::DirectoryNode *) *b =
         &pp::directory_cache_table[h >> (32 - PP_DIRECTORY_CACHE_TABLE_BITS)];
     pp::DirectoryNode *head = atomic_load_explicit(b, memory_order_acquire),

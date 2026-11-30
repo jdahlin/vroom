@@ -300,7 +300,7 @@ static void coff_seh_info(obj::ElfObj *o, obj::CoffSehFrame *f)
         flags |= 2 << 3;
     if (f->handles_except)
         flags |= 1 << 3;
-    for (const auto &code : vspan(codes, f->count))
+    for (const auto &code : common::vspan(codes, f->count))
         count += coff_seh_slots(&code);
     coff_seh_byte(o, frag, flags);
     if (f->prolog_end)
@@ -406,7 +406,7 @@ VPRIV void coff_unwind_finish(obj::ElfObj *o)
         obj::elf_error(o, "Unfinished frame!");
         return;
     }
-    for (auto &frame : vspan(c->frames, c->frame_count)) {
+    for (auto &frame : common::vspan(c->frames, c->frame_count)) {
         obj::CoffSehFrame *f = &frame;
         if (coff_seh_section_of(o, f->end) != f->section) {
             obj::elf_error(o,

@@ -31,14 +31,14 @@ preprocessing_token preprocessor::stringize(const preprocessing_token *tokens,
                                             size_t count, source_location at)
 {
     owned_buffer text, spelling;
-    vbuffer_append(text.get(), "\"", 1);
+    common::buffer_append(text.get(), "\"", 1);
     bool first = true;
-    for (auto &token : vspan(tokens, count)) {
+    for (auto &token : common::vspan(tokens, count)) {
         const preprocessing_token &t = token;
         if (t.kind == preprocessing_token_kind::placemarker)
             continue;
         if (!first && (t.after_white_space || t.at_start_of_line))
-            vbuffer_append(text.get(), " ", 1);
+            common::buffer_append(text.get(), " ", 1);
         first = false;
         spelling.clear();
         files.spelling(t, spelling.get());
@@ -50,14 +50,14 @@ preprocessing_token preprocessor::stringize(const preprocessing_token *tokens,
         for (size_t k = 0; k < spelling.size(); k++) {
             char c = spelling.data()[k];
             if (literal && (c == '"' || c == '\\'))
-                vbuffer_append(text.get(), "\\", 1);
+                common::buffer_append(text.get(), "\\", 1);
             /* [impl.clang] a new-line (inside a raw string literal) is written
                as an escape sequence */
             if (c == '\n') {
-                vbuffer_append(text.get(), "\\n", 2);
+                common::buffer_append(text.get(), "\\n", 2);
                 continue;
             }
-            vbuffer_append(text.get(), &c, 1);
+            common::buffer_append(text.get(), &c, 1);
         }
     }
     /* "If the replacement that results is not a valid character string
@@ -71,7 +71,7 @@ preprocessing_token preprocessor::stringize(const preprocessing_token *tokens,
         diagnostics.issue(diagnostic_id::pp_invalid_string_literal, at);
         text.get()->n--;
     }
-    vbuffer_append(text.get(), "\"", 1);
+    common::buffer_append(text.get(), "\"", 1);
     preprocessing_token result;
     spelled(text.data(), text.size(), &result);
     return result;

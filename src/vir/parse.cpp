@@ -59,7 +59,7 @@ static uint32_t parse_name_hash(const char *s, uint32_t n)
 {
     uint32_t h = 2166136261u;
 
-    for (auto entry : vspan(s, n))
+    for (auto entry : common::vspan(s, n))
         h = (h ^ static_cast<unsigned char>(entry)) * 16777619u;
     return h;
 }

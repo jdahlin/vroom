@@ -21,7 +21,7 @@ VPRIV uint64_t *header_cache_stamp_slot(pp::Context *p, uint32_t id)
     uint64_t **pg = &p->recording_stamps[id >> PP_MACRO_PAGE_BITS];
 
     if (unlikely(!*pg)) {
-        *pg = static_cast<uint64_t *>(varena_alloc(
+        *pg = static_cast<uint64_t *>(common::arena_alloc(
             &p->permanent_region, PP_MACRO_PAGE_SIZE * sizeof(uint64_t)));
         memset(*pg, 0, PP_MACRO_PAGE_SIZE * sizeof(uint64_t));
     }
@@ -86,7 +86,8 @@ header_cache_counter_read_record(pp::Context *p, const pp::ptok *t, uintptr_t e)
             p); /* such a name defined as a macro, or two runs: give up */
         return;
     }
-    d = static_cast<char *>(varena_alloc(&p->permanent_region, t->len + 1));
+    d = static_cast<char *>(
+        common::arena_alloc(&p->permanent_region, t->len + 1));
     memcpy(d, t->s, t->len); /* pasted: the spelling is clean */
     p->recording.counter_reads[p->recording.counter_read_count++] = VCC_LITERAL(
         pp::HeaderCacheCounterRead, d, t->len, c->offset, c->length, c->value);

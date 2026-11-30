@@ -6,6 +6,9 @@
 #include "common/digest.h"
 #include <string.h>
 
+namespace common
+{
+
 static inline uint64_t rd64(const uint8_t *p)
 {
     uint64_t v;
@@ -95,7 +98,7 @@ static inline void acc512(uint64_t *acc, const uint8_t *in, const uint8_t *s)
     }
 }
 
-uint64_t vdigest_xxh3(const void *data, size_t len)
+uint64_t digest_xxh3(const void *data, size_t len)
 {
     const uint8_t *in = static_cast<const uint8_t *>(data), *s = kSecret;
     if (len <= 16) {
@@ -170,3 +173,5 @@ uint64_t vdigest_xxh3(const void *data, size_t len)
                     acc[2 * i + 1] ^ rd64(s + 11 + 16 * i + 8));
     return xavalanche(r);
 }
+
+} // namespace common

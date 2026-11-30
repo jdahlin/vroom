@@ -439,7 +439,8 @@ VPRIV void dwarf_line_finish(as::Context *a)
         obj::elf_data(o, ls);
     }
     int md5 = v5;
-    for (const auto &dwarf_file : vspan(a->dwarf_files, a->dwarf_file_count))
+    for (const auto &dwarf_file :
+         common::vspan(a->dwarf_files, a->dwarf_file_count))
         if (dwarf_file.is_set && !dwarf_file.has_md5)
             md5 = 0;
     size_t cap = 256 +
@@ -502,7 +503,7 @@ VPRIV void dwarf_line_finish(as::Context *a)
     b.p[b.n++] = 0x1f;
     as::leb128_unsigned_append(&b, a->dwarf_directory_count);
     for (const auto &dwarf_directory :
-         vspan(a->dwarf_directories, a->dwarf_directory_count)) {
+         common::vspan(a->dwarf_directories, a->dwarf_directory_count)) {
         sfix[2 * nsfix] = static_cast<uint32_t>(b.n);
         sfix[2 * nsfix + 1] = as::dwarf_string_add(o, ls, dwarf_directory);
         nsfix++;
@@ -519,7 +520,8 @@ VPRIV void dwarf_line_finish(as::Context *a)
         b.p[b.n++] = 0x1e;
     }
     as::leb128_unsigned_append(&b, a->dwarf_file_count);
-    for (auto &dwarf_file : vspan(a->dwarf_files, a->dwarf_file_count)) {
+    for (auto &dwarf_file :
+         common::vspan(a->dwarf_files, a->dwarf_file_count)) {
         as::DwarfFile *f = &dwarf_file;
         sfix[2 * nsfix] = static_cast<uint32_t>(b.n);
         sfix[2 * nsfix + 1] = as::dwarf_string_add(o, ls, f->name);
@@ -735,7 +737,7 @@ static void gen_file_register(as::Context *a, uint32_t n, const char *dir,
     }
     if (md5) {
         q += sprintf(q, "md5 0x");
-        for (auto entry : vspan(md5, 16))
+        for (auto entry : common::vspan(md5, 16))
             q += sprintf(q, "%02x", entry);
     }
     int g = a->gen_dwarf;
@@ -746,7 +748,8 @@ static void gen_file_register(as::Context *a, uint32_t n, const char *dir,
 
 static void gen_dwarf_section_push(as::Context *a, uint32_t sec)
 {
-    for (auto gen_section : vspan(a->gen_sections, a->gen_section_count))
+    for (auto gen_section :
+         common::vspan(a->gen_sections, a->gen_section_count))
         if (gen_section == sec)
             return;
     if (a->gen_section_count == a->gen_section_capacity) {
@@ -986,7 +989,7 @@ static void gen_dwarf_put(obj::ElfObj *o, uint32_t sec, const as::ByteSpan *b,
     uint64_t at = obj::elf_frag(o, sec)->size;
     uint8_t *q = obj::elf_grow(o, sec, b->n);
     memcpy(q, b->p, b->n);
-    for (auto &fixup : vspan(fx, nfx))
+    for (auto &fixup : common::vspan(fx, nfx))
         obj::elf_fixup(o, sec, at + fixup.offset, q + fixup.offset, fixup.type,
                        fixup.value);
 }
@@ -1034,7 +1037,8 @@ VPRIV void gen_dwarf_finish(as::Context *a)
     as::DwarfFile *root = a->dwarf_file_count > 1 && a->dwarf_files[1].is_set
                               ? &a->dwarf_files[1]
                               : &a->dwarf_files[0];
-    for (const auto &gen_label : vspan(a->gen_labels, a->gen_label_count))
+    for (const auto &gen_label :
+         common::vspan(a->gen_labels, a->gen_label_count))
         name_len += gen_label.name.length;
     size_t dl =
         a->dwarf_directory_count > 1 ? a->dwarf_directories[1].length : 0;
@@ -1175,7 +1179,7 @@ VPRIV void gen_dwarf_finish(as::Context *a)
     as::gen_string(&b, cdir, strlen(cdir));
     as::gen_string(&b, producer, strlen(producer));
     as::gen_put(&b, 0x8001, 2); /* DW_LANG_Mips_Assembler */
-    for (auto &gen_label : vspan(a->gen_labels, a->gen_label_count)) {
+    for (auto &gen_label : common::vspan(a->gen_labels, a->gen_label_count)) {
         as::GenLabel *l = &gen_label;
         b.p[b.n++] = 2;
         as::gen_string(&b, l->name.text, l->name.length);

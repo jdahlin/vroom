@@ -23,9 +23,10 @@ VPRIV __attribute__((noreturn, cold)) void virbuild_fail(codegen_context *e,
 /* Each request invalidates earlier views into this worker's scratch storage. */
 VPRIV void *virbuild_pass_scratch_get(codegen_context *e, uint64_t bytes)
 {
-    void *buf = bytes <= SIZE_MAX ? vscratch_get(&e->vir_builder->pass_scratch,
-                                                 static_cast<size_t>(bytes))
-                                  : nullptr;
+    void *buf = bytes <= SIZE_MAX
+                    ? common::vscratch_get(&e->vir_builder->pass_scratch,
+                                           static_cast<size_t>(bytes))
+                    : nullptr;
     if (!buf)
         virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
     return buf;

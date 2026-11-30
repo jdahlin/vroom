@@ -28,7 +28,8 @@ static uint32_t macro_hash(const pp::Macro *m)
             (m->parameter_indices ? m->parameter_indices[j] : 0) << 16);
 
         h = (h ^ x) * 0x100000001B3ull;
-        h = (h ^ vintern_hash(m->source + v->off, v->len)) * 0x100000001B3ull;
+        h = (h ^ common::intern_hash(m->source + v->off, v->len)) *
+            0x100000001B3ull;
     }
     return static_cast<uint32_t>(h ^ h >> 32);
 }
@@ -170,7 +171,7 @@ VPRIV void macro_define(pp::Context *p, pp::pp_context *c, uint32_t b,
     if (!m) {
         pp::Macro *n = static_cast<pp::Macro *>(
             site ? pp::shared_allocate(sizeof(*n))
-                 : varena_alloc(&p->permanent_region, sizeof(*n)));
+                 : common::arena_alloc(&p->permanent_region, sizeof(*n)));
 
         err = pp::define_parse(vt, b, e, n,
                                site ? pp::memory_shared_allocate

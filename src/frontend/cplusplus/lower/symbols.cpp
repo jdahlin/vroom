@@ -15,7 +15,7 @@ void c_lowering::spelling(entity_index e, owned_buffer &out)
     size_t length = 0;
     /* the identifier's number is the preprocessor's plus one */
     const char *s = tokens.pp.identifier_spelling(id - 1, &length);
-    vbuffer_append(out.get(), s, length);
+    common::buffer_append(out.get(), s, length);
 }
 
 /* the storage and flags of the symbol of e, a function or a variable not
@@ -113,28 +113,29 @@ bool c_lowering::typeinfo_in_runtime(type_index t) const
 
 /* the scopes of entity e, outermost first, and its name, as a reader writes
    them ("ns::C<...>::f"; an unnamed namespace "(anonymous namespace)") */
-void c_lowering::qualified_entity_name(entity_index e, vbuffer *out) const
+void c_lowering::qualified_entity_name(entity_index e,
+                                       common::Buffer *out) const
 {
     const entity &x = analysis.entity_table[e];
     if (x.enclosing &&
         analysis.entity_table[x.enclosing].kind != entity_kind::function) {
         qualified_entity_name(x.enclosing, out);
-        vbuffer_string_append(out, "::");
+        common::buffer_string_append(out, "::");
     }
     size_t length = 0;
     const char *text = "";
     if (x.name)
         text = analysis.identifier_text(x.name, &length);
     if (!x.name && x.kind == entity_kind::namespace_entity)
-        vbuffer_string_append(out, "(anonymous namespace)");
+        common::buffer_string_append(out, "(anonymous namespace)");
     else if (!x.name && x.special != special_member::none)
-        vbuffer_string_append(out, "(special member)");
+        common::buffer_string_append(out, "(special member)");
     else if (!x.name)
-        vbuffer_string_append(out, "(unnamed)");
+        common::buffer_string_append(out, "(unnamed)");
     else
-        vbuffer_append(out, text, length);
+        common::buffer_append(out, text, length);
     if (x.instantiation && x.kind != entity_kind::namespace_entity)
-        vbuffer_string_append(out, "<...>");
+        common::buffer_string_append(out, "<...>");
 }
 
 /* the failure's description of entity e: its kind and name, then the
@@ -158,14 +159,14 @@ void c_lowering::describe_entity(entity_index e, const char *lead,
         else if (x.operator_function)
             kind = "operator function";
     }
-    vbuffer_string_append(text.get(), kind);
+    common::buffer_string_append(text.get(), kind);
     if (x.instantiation)
-        vbuffer_string_append(text.get(), " template specialization");
-    vbuffer_string_append(text.get(), " '");
+        common::buffer_string_append(text.get(), " template specialization");
+    common::buffer_string_append(text.get(), " '");
     qualified_entity_name(e, text.get());
-    vbuffer_string_append(text.get(), "': ");
-    vbuffer_string_append(text.get(), lead);
-    vbuffer_append(text.get(), why.data(), why.size());
+    common::buffer_string_append(text.get(), "': ");
+    common::buffer_string_append(text.get(), lead);
+    common::buffer_append(text.get(), why.data(), why.size());
     size_t n = text.size();
     if (n >= sizeof(failure.entity_text))
         n = sizeof(failure.entity_text) - 1;
@@ -225,8 +226,8 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
             instantiation_kind::declaration) {
         fail("a template member whose definition was not instantiated", at);
         owned_buffer why;
-        vbuffer_string_append(why.get(),
-                              "the analysis found no use that needs it");
+        common::buffer_string_append(why.get(),
+                                     "the analysis found no use that needs it");
         describe_entity(e, "", why);
         return 0;
     }
@@ -324,8 +325,8 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
            (codegen writes an assembler name as given) */
         owned_buffer written;
         if (target_id == pp::PP_DARWIN)
-            vbuffer_string_append(written.get(), "_");
-        vbuffer_append(written.get(), name.data(), name.size());
+            common::buffer_string_append(written.get(), "_");
+        common::buffer_append(written.get(), name.data(), name.size());
         owned_buffer identifier;
         spelling(e, identifier);
         /* [basic.stc.thread]: a static local that is thread_local (or C's
@@ -382,7 +383,7 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
     if (x.name) {
         owned_buffer identifier;
         if (x.special == special_member::destructor)
-            vbuffer_string_append(identifier.get(), "~");
+            common::buffer_string_append(identifier.get(), "~");
         spelling(e, identifier);
         ast_builder_symbol_debug_name(c, s, identifier.data(),
                                       identifier.size());
@@ -399,7 +400,7 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
             if (written.data()[i] == '"')
                 inside = !inside;
             else if (inside)
-                vbuffer_append(label.get(), written.data() + i, 1);
+                common::buffer_append(label.get(), written.data() + i, 1);
         }
         ast_builder_symbol_assembler_name(c, s, label.data(), label.size());
     }

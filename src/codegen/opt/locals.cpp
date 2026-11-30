@@ -39,7 +39,7 @@ VPRIV bool em_local_gpr_type(cc *c, ast_qualified_type t)
 /* Reuse the prepass's weighted references and symbol span. Equal weights retain
  * symbol order, including when the bounded list is full. The caller owns cand. */
 VPRIV unsigned em_select_locals(codegen_context *e, uint32_t fn,
-                                vspan_range<uint32_t> cand,
+                                common::vspan_range<uint32_t> cand,
                                 bool (*target_ok)(cc *, ast_qualified_type))
 {
     codegen_unit *E = e->unit;

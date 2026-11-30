@@ -132,23 +132,25 @@ static u128 cc_complex_float128_scale(u128 q, int shift)
     int sign, exp;
     u128 mant;
 
-    if (!vsoftfloat_is_nonzero(q) || vsoftfloat_is_infinity(q) ||
-        vsoftfloat_is_nan(q))
+    if (!common::softfloat_is_nonzero(q) || common::softfloat_is_infinity(q) ||
+        common::softfloat_is_nan(q))
         return q;
-    vsoftfloat_unpack(q, &sign, &exp, &mant);
-    return vsoftfloat_round_with_precision(sign, exp + shift, mant << 3, 112);
+    common::softfloat_unpack(q, &sign, &exp, &mant);
+    return common::softfloat_round_with_precision(sign, exp + shift, mant << 3,
+                                                  112);
 }
 
 static u128 cc_complex_float_round(cc *c, ast_qualified_type t, u128 q)
 {
     if (cc_type_is_float128(c, t))
-        return vsoftfloat_to_precision(q, cc_float_precision_bits(c, t));
+        return common::softfloat_to_precision(q, cc_float_precision_bits(c, t));
     if (AST_TYPE_KIND(c, t) == AST_TYPE_FLOAT16)
-        return vsoftfloat_of_double(h_to_d(vsoftfloat_to_half(q)));
-    return vsoftfloat_of_double(
+        return common::softfloat_of_double(
+            common::h_to_d(common::softfloat_to_half(q)));
+    return common::softfloat_of_double(
         AST_TYPE_KIND(c, t) == AST_TYPE_FLOAT
-            ? static_cast<double>(vsoftfloat_to_float(q))
-            : vsoftfloat_to_double(q));
+            ? static_cast<double>(common::softfloat_to_float(q))
+            : common::softfloat_to_double(q));
 }
 
 /* the complex constant re + im*i, rounded to element type et */
@@ -159,29 +161,34 @@ static uint32_t cc_complex_constant_node(cc *c, ast_qualified_type ct,
     if (cc_type_is_float128(c, et))
         return cc_complex_node_new(
             c, ct,
-            cc_node_float128_new(
-                c, vsoftfloat_to_precision(re, cc_float_precision_bits(c, et)),
-                et, loc),
-            cc_node_float128_new(
-                c, vsoftfloat_to_precision(im, cc_float_precision_bits(c, et)),
-                et, loc),
+            cc_node_float128_new(c,
+                                 common::softfloat_to_precision(
+                                     re, cc_float_precision_bits(c, et)),
+                                 et, loc),
+            cc_node_float128_new(c,
+                                 common::softfloat_to_precision(
+                                     im, cc_float_precision_bits(c, et)),
+                                 et, loc),
             loc);
     if (AST_TYPE_KIND(c, et) == AST_TYPE_FLOAT16)
         return cc_complex_node_new(
             c, ct,
-            cc_node_float_new(c, h_to_d(vsoftfloat_to_half(re)), et, loc),
-            cc_node_float_new(c, h_to_d(vsoftfloat_to_half(im)), et, loc), loc);
+            cc_node_float_new(c, common::h_to_d(common::softfloat_to_half(re)),
+                              et, loc),
+            cc_node_float_new(c, common::h_to_d(common::softfloat_to_half(im)),
+                              et, loc),
+            loc);
     return cc_complex_node_new(
         c, ct,
         cc_node_float_new(c,
                           AST_TYPE_KIND(c, et) == AST_TYPE_FLOAT
-                              ? vsoftfloat_to_float(re)
-                              : vsoftfloat_to_double(re),
+                              ? common::softfloat_to_float(re)
+                              : common::softfloat_to_double(re),
                           et, loc),
         cc_node_float_new(c,
                           AST_TYPE_KIND(c, et) == AST_TYPE_FLOAT
-                              ? vsoftfloat_to_float(im)
-                              : vsoftfloat_to_double(im),
+                              ? common::softfloat_to_float(im)
+                              : common::softfloat_to_double(im),
                           et, loc),
         loc);
 }
@@ -197,27 +204,27 @@ static uint32_t cc_complex_multiply_constant(cc *c, ast_qualified_type ct,
                one = static_cast<u128>(16383) << 112;
     auto round = [c, et](u128 x) { return cc_complex_float_round(c, et, x); };
     auto times = [&round](u128 a, u128 b) {
-        return round(vsoftfloat_multiply(a, b));
+        return round(common::softfloat_multiply(a, b));
     };
     u128 partial[4] = {times(q[0], q[2]), times(q[1], q[3]), times(q[0], q[3]),
                        times(q[1], q[2])};
-    u128 re = round(vsoftfloat_subtract(partial[0], partial[1]));
-    u128 im = round(vsoftfloat_add(partial[2], partial[3]));
+    u128 re = round(common::softfloat_subtract(partial[0], partial[1]));
+    u128 im = round(common::softfloat_add(partial[2], partial[3]));
 
-    if (!vsoftfloat_is_nan(re) || !vsoftfloat_is_nan(im))
+    if (!common::softfloat_is_nan(re) || !common::softfloat_is_nan(im))
         return cc_complex_constant_node(c, ct, et, re, im, loc);
     bool recalculate = false;
     auto zero_nan = [q](int i) {
-        if (vsoftfloat_is_nan(q[i]))
+        if (common::softfloat_is_nan(q[i]))
             q[i] &= Q_SIGN;
     };
     for (int first = 0; first < 4; first += 2) {
-        if (!vsoftfloat_is_infinity(q[first]) &&
-            !vsoftfloat_is_infinity(q[first + 1]))
+        if (!common::softfloat_is_infinity(q[first]) &&
+            !common::softfloat_is_infinity(q[first + 1]))
             continue;
         for (int i = first; i < first + 2; i++) {
             u128 magnitude = 0;
-            if (vsoftfloat_is_infinity(q[i]))
+            if (common::softfloat_is_infinity(q[i]))
                 magnitude = one;
             q[i] = (q[i] & Q_SIGN) | magnitude;
         }
@@ -227,17 +234,17 @@ static uint32_t cc_complex_multiply_constant(cc *c, ast_qualified_type ct,
     }
     if (!recalculate) {
         for (u128 product : partial)
-            if (vsoftfloat_is_infinity(product))
+            if (common::softfloat_is_infinity(product))
                 recalculate = true;
         if (recalculate)
             for (int i = 0; i < 4; i++)
                 zero_nan(i);
     }
     if (recalculate) {
-        re = times(inf, round(vsoftfloat_subtract(times(q[0], q[2]),
-                                                  times(q[1], q[3]))));
-        im = times(inf,
-                   round(vsoftfloat_add(times(q[0], q[3]), times(q[1], q[2]))));
+        re = times(inf, round(common::softfloat_subtract(times(q[0], q[2]),
+                                                         times(q[1], q[3]))));
+        im = times(inf, round(common::softfloat_add(times(q[0], q[3]),
+                                                    times(q[1], q[2]))));
     }
     return cc_complex_constant_node(c, ct, et, re, im, loc);
 }
@@ -256,27 +263,29 @@ static uint32_t cc_complex_divide_constant(cc *c, ast_qualified_type ct,
 
         if (!cc_eval(c, args[i], &v) || v.kind != CC_VALUE_FLOAT)
             return 0;
-        q[i] = v.ld ? v.q : vsoftfloat_of_double(v.f);
+        q[i] = v.ld ? v.q : common::softfloat_of_double(v.f);
     }
     u128 max = q[2] & ~Q_SIGN, other = q[3] & ~Q_SIGN;
-    if (vsoftfloat_is_nan(max) || (!vsoftfloat_is_nan(other) && other > max))
+    if (common::softfloat_is_nan(max) ||
+        (!common::softfloat_is_nan(other) && other > max))
         max = other;
-    if (vsoftfloat_is_nonzero(max) && !vsoftfloat_is_nan(max) &&
-        !vsoftfloat_is_infinity(max)) {
+    if (common::softfloat_is_nonzero(max) && !common::softfloat_is_nan(max) &&
+        !common::softfloat_is_infinity(max)) {
         int sign, exp;
         u128 mant;
 
-        vsoftfloat_unpack(max, &sign, &exp, &mant);
-        vsoftfloat_normalize(&exp, &mant);
+        common::softfloat_unpack(max, &sign, &exp, &mant);
+        common::softfloat_normalize(&exp, &mant);
         be = exp - 16383;
     }
 #define CC_COMPLEX_ROUND(x) cc_complex_float_round(c, et, (x))
 #define CC_COMPLEX_MULTIPLY(a, b)                                              \
-    CC_COMPLEX_ROUND(vsoftfloat_multiply((a), (b)))
-#define CC_COMPLEX_ADD(a, b) CC_COMPLEX_ROUND(vsoftfloat_add((a), (b)))
+    CC_COMPLEX_ROUND(common::softfloat_multiply((a), (b)))
+#define CC_COMPLEX_ADD(a, b) CC_COMPLEX_ROUND(common::softfloat_add((a), (b)))
 #define CC_COMPLEX_SUBTRACT(a, b)                                              \
-    CC_COMPLEX_ROUND(vsoftfloat_subtract((a), (b)))
-#define CC_COMPLEX_DIVIDE(a, b) CC_COMPLEX_ROUND(vsoftfloat_divide((a), (b)))
+    CC_COMPLEX_ROUND(common::softfloat_subtract((a), (b)))
+#define CC_COMPLEX_DIVIDE(a, b)                                                \
+    CC_COMPLEX_ROUND(common::softfloat_divide((a), (b)))
     q[2] = CC_COMPLEX_ROUND(cc_complex_float128_scale(q[2], -be));
     q[3] = CC_COMPLEX_ROUND(cc_complex_float128_scale(q[3], -be));
     den = CC_COMPLEX_ADD(CC_COMPLEX_MULTIPLY(q[2], q[2]),
@@ -292,32 +301,41 @@ static uint32_t cc_complex_divide_constant(cc *c, ast_qualified_type ct,
                           den),
         -be));
     /* Annex G recovery, matching the helpers for zero and infinite operands. */
-    if (vsoftfloat_is_nan(re) && vsoftfloat_is_nan(im)) {
+    if (common::softfloat_is_nan(re) && common::softfloat_is_nan(im)) {
         u128 inf = static_cast<u128>(0x7fff) << 112,
              one = static_cast<u128>(16383) << 112;
-        if (!vsoftfloat_is_nonzero(den) &&
-            (!vsoftfloat_is_nan(q[0]) || !vsoftfloat_is_nan(q[1]))) {
+        if (!common::softfloat_is_nonzero(den) &&
+            (!common::softfloat_is_nan(q[0]) ||
+             !common::softfloat_is_nan(q[1]))) {
             inf |= q[2] & Q_SIGN;
             re = CC_COMPLEX_MULTIPLY(inf, q[0]);
             im = CC_COMPLEX_MULTIPLY(inf, q[1]);
-        } else if ((vsoftfloat_is_infinity(q[0]) ||
-                    vsoftfloat_is_infinity(q[1])) &&
-                   !vsoftfloat_is_infinity(q[2]) && !vsoftfloat_is_nan(q[2]) &&
-                   !vsoftfloat_is_infinity(q[3]) && !vsoftfloat_is_nan(q[3])) {
-            q[0] = (q[0] & Q_SIGN) | (vsoftfloat_is_infinity(q[0]) ? one : 0);
-            q[1] = (q[1] & Q_SIGN) | (vsoftfloat_is_infinity(q[1]) ? one : 0);
+        } else if ((common::softfloat_is_infinity(q[0]) ||
+                    common::softfloat_is_infinity(q[1])) &&
+                   !common::softfloat_is_infinity(q[2]) &&
+                   !common::softfloat_is_nan(q[2]) &&
+                   !common::softfloat_is_infinity(q[3]) &&
+                   !common::softfloat_is_nan(q[3])) {
+            q[0] = (q[0] & Q_SIGN) |
+                   (common::softfloat_is_infinity(q[0]) ? one : 0);
+            q[1] = (q[1] & Q_SIGN) |
+                   (common::softfloat_is_infinity(q[1]) ? one : 0);
             re = CC_COMPLEX_MULTIPLY(
                 inf, CC_COMPLEX_ADD(CC_COMPLEX_MULTIPLY(q[0], q[2]),
                                     CC_COMPLEX_MULTIPLY(q[1], q[3])));
             im = CC_COMPLEX_MULTIPLY(
                 inf, CC_COMPLEX_SUBTRACT(CC_COMPLEX_MULTIPLY(q[1], q[2]),
                                          CC_COMPLEX_MULTIPLY(q[0], q[3])));
-        } else if ((vsoftfloat_is_infinity(q[2]) ||
-                    vsoftfloat_is_infinity(q[3])) &&
-                   !vsoftfloat_is_infinity(q[0]) && !vsoftfloat_is_nan(q[0]) &&
-                   !vsoftfloat_is_infinity(q[1]) && !vsoftfloat_is_nan(q[1])) {
-            q[2] = (q[2] & Q_SIGN) | (vsoftfloat_is_infinity(q[2]) ? one : 0);
-            q[3] = (q[3] & Q_SIGN) | (vsoftfloat_is_infinity(q[3]) ? one : 0);
+        } else if ((common::softfloat_is_infinity(q[2]) ||
+                    common::softfloat_is_infinity(q[3])) &&
+                   !common::softfloat_is_infinity(q[0]) &&
+                   !common::softfloat_is_nan(q[0]) &&
+                   !common::softfloat_is_infinity(q[1]) &&
+                   !common::softfloat_is_nan(q[1])) {
+            q[2] = (q[2] & Q_SIGN) |
+                   (common::softfloat_is_infinity(q[2]) ? one : 0);
+            q[3] = (q[3] & Q_SIGN) |
+                   (common::softfloat_is_infinity(q[3]) ? one : 0);
             re = CC_COMPLEX_MULTIPLY(
                 0, CC_COMPLEX_ADD(CC_COMPLEX_MULTIPLY(q[0], q[2]),
                                   CC_COMPLEX_MULTIPLY(q[1], q[3])));
@@ -357,7 +375,7 @@ static uint32_t cc_complex_helper_call(cc *c, int op, ast_qualified_type ct,
     else if (cc_float_precision_bits(c, et) == VSOFTFLOAT_X87_80)
         format = 2;
     const char *name = names[op == lex::LEX_TOKEN_SLASH][format];
-    uint32_t id = vintern_cstr(name), s, fn, n;
+    uint32_t id = common::intern_cstr(name), s, fn, n;
     ast_qualified_type params[4] = {et, et, et, et};
     ast_qualified_type ft = cc_type_function(c, ct, params, 4, 0);
     cc_id_list args;
@@ -368,7 +386,7 @@ static uint32_t cc_complex_helper_call(cc *c, int op, ast_qualified_type ct,
     fn = cc_node_new(c, AST_NODE_VARIABLE, ft, loc);
     AST_NODE(fn)->a = s;
     cc_id_list_init(&args);
-    for (auto entry : vspan(a, 4))
+    for (auto entry : common::vspan(a, 4))
         cc_id_list_append(c, &args,
                           cc_conversion_apply(c, cc_node_rvalue(c, entry), et));
     n = cc_node_new(c, AST_NODE_CALL, ct, loc);
@@ -396,7 +414,7 @@ static uint32_t cc_complex_multiply(cc *c, ast_qualified_type ct,
         if (v.ld)
             q[i] = v.q;
         else
-            q[i] = vsoftfloat_of_double(v.f);
+            q[i] = common::softfloat_of_double(v.f);
         constants++;
     }
     if (constants == 4)

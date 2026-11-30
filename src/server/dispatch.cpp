@@ -362,7 +362,7 @@ plain:
             /* the whole command line: what is still forwarded, and why, is read from here */
             flockfile(stderr);
             fputs("vccd forward:", stderr);
-            for (auto entry : vspan(r->argv, r->argc))
+            for (auto entry : common::vspan(r->argv, r->argc))
                 fprintf(stderr, " %s", entry);
             fputc('\n', stderr);
             funlockfile(stderr);

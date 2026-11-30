@@ -95,7 +95,7 @@ cc_literal_range_warn(cc *c, const pp::ptok *t, const char *s, size_t k,
                               nullptr);
     if (kd == AST_TYPE_LONG_DOUBLE &&
         !q) { /* a constant binary128 holds: written for Arm Linux */
-        u128 v = vsoftfloat_parse(s, k);
+        u128 v = common::softfloat_parse(s, k);
         unsigned ex = static_cast<unsigned>(v >> 112) & 0x7fff;
 
         if (ex != 0x7fff && v << 1)
@@ -124,7 +124,7 @@ static uint32_t cc_literal_number_parse_text(cc *c, const pp::ptok *t,
             if (s[k] == '.' || s[k] == 'p' || s[k] == 'P')
                 isf = true;
     } else {
-        for (auto entry : vspan(s, n))
+        for (auto entry : common::vspan(s, n))
             if (entry == '.' || entry == 'e' || entry == 'E')
                 isf = true;
     }
@@ -135,13 +135,14 @@ static uint32_t cc_literal_number_parse_text(cc *c, const pp::ptok *t,
 
         if (k >= 3 && (s[k - 3] | 32) == 'f' && s[k - 2] == '1' &&
             s[k - 1] == '6') {
-            uint16_t h = vsoftfloat_to_half(vsoftfloat_parse(s, k - 3));
+            uint16_t h =
+                common::softfloat_to_half(common::softfloat_parse(s, k - 3));
 
             ty = cc_type_basic(AST_TYPE_FLOAT16);
             if ((h & 0x7fff) == 0x7c00 || !(h & 0x7fff))
                 cc_literal_range_warn(c, t, s, k - 3, ty,
                                       (h & 0x7fff) == 0x7c00);
-            return cc_node_float_new(c, h_to_d(h), ty, t->loc);
+            return cc_node_float_new(c, common::h_to_d(h), ty, t->loc);
         }
         while (k > 0 &&
                (s[k - 1] == 'f' || s[k - 1] == 'F' || s[k - 1] == 'l' ||
@@ -161,7 +162,7 @@ static uint32_t cc_literal_number_parse_text(cc *c, const pp::ptok *t,
         if (k >= sizeof(buf))
             k = sizeof(buf) - 1;
         if (cc_type_is_float128(c, ty)) {
-            u128 q = vsoftfloat_parse_with_precision(
+            u128 q = common::softfloat_parse_with_precision(
                 s, k, cc_float_precision_bits(c, ty));
             unsigned ex = static_cast<unsigned>(q >> 112) & 0x7fff;
 
@@ -554,7 +555,7 @@ CC_PRIVATE uint32_t cc_literal_string_parse(cc *c)
         }
         next(c);
     }
-    uint32_t r = cc_literal_string_build(c, vspan(tokens, count), loc);
+    uint32_t r = cc_literal_string_build(c, common::vspan(tokens, count), loc);
 
     pp::temporary_hold(c->p, 0);
     if (tokens != local)
@@ -564,9 +565,8 @@ CC_PRIVATE uint32_t cc_literal_string_parse(cc *c)
 
 /* the string literal of these pieces, concatenated (the last prefix the kind of every piece): a
    STRING node, an lvalue of its array type; a raw piece (R"delim(...)delim") is taken as written */
-CC_PRIVATE uint32_t cc_literal_string_build(cc *c,
-                                            vspan_range<const pp::ptok> tokens,
-                                            uint32_t loc)
+CC_PRIVATE uint32_t cc_literal_string_build(
+    cc *c, common::vspan_range<const pp::ptok> tokens, uint32_t loc)
 {
     int kind = lex::LEX_TOKEN_STRING;
     size_t n = 0;
@@ -753,7 +753,7 @@ CC_PRIVATE i128 cc_literal_character_value(cc *c, const pp::ptok *t,
                 char u[4];
                 size_t k = cc_literal_utf8_encode(x & 0x7fffffffu, u);
 
-                for (auto entry : vspan(u, k))
+                for (auto entry : common::vspan(u, k))
                     v = (v << 8) | static_cast<unsigned char>(entry), nch++;
                 continue;
             }

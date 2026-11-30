@@ -157,7 +157,7 @@ VPRIV void virbuild_lower_body(const virbuild_lowering *d)
         t->order_adjust(d->ctx);
     if (t->body_begin)
         t->body_begin(d->ctx);
-    for (auto entry : vspan(d->order, f->block_count)) {
+    for (auto entry : common::vspan(d->order, f->block_count)) {
         uint32_t b = entry;
 
         if (b && d->chase[b] != b)
@@ -294,7 +294,7 @@ static bool virbuild_call_results_returned(const vir::Function *f, uint32_t b,
             return false;
         const vir::Block *next = &f->blocks[t->a];
 
-        for (auto &entry : vspan(value, count)) {
+        for (auto &entry : common::vspan(value, count)) {
             uint32_t q = 0;
 
             while (q < next->parameter_count && f->extra[t->c + q] != entry)

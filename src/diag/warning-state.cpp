@@ -21,8 +21,8 @@ static void diag_pragma_state_push(pp::Context *p, uint32_t st, uint32_t loc)
     if (!p->diagnostic_transitions)
         p->diagnostic_transitions =
             static_cast<__typeof__(p->diagnostic_transitions)>(
-                varena_alloc(&p->permanent_region,
-                             4096 * sizeof(*p->diagnostic_transitions)));
+                common::arena_alloc(&p->permanent_region,
+                                    4096 * sizeof(*p->diagnostic_transitions)));
     if (p->diagnostic_transition_count < 4096)
         p->diagnostic_transitions[p->diagnostic_transition_count].loc = loc,
         p->diagnostic_transitions[p->diagnostic_transition_count++].st = st;
@@ -70,8 +70,9 @@ VPRIV void diag_pragma_handle(pp::Context *p, const char *q, const char *e,
         (n > 3 && !memcmp(q, "no-", 3)))
         return;
     if (!p->diagnostic_nodes) {
-        p->diagnostic_nodes = static_cast<pp::DiagnosticNode *>(varena_alloc(
-            &p->permanent_region, 4096 * sizeof(*p->diagnostic_nodes)));
+        p->diagnostic_nodes =
+            static_cast<pp::DiagnosticNode *>(common::arena_alloc(
+                &p->permanent_region, 4096 * sizeof(*p->diagnostic_nodes)));
         memset(&p->diagnostic_nodes[0], 0, sizeof(*p->diagnostic_nodes));
         p->diagnostic_node_count = 1;
     }

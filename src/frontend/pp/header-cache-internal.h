@@ -114,7 +114,7 @@ static inline void header_cache_token_load(pp::ptok *t,
         t->ctr = 0;
         if (h->kind == lex::LEX_TOKEN_IDENTIFIER) {
             t->id = h->spelling;
-            t->s = vintern_ents[h->spelling].s;
+            t->s = common::intern_ents[h->spelling].s;
         } else {
             t->id = 0;
             t->s = sbase + (static_cast<size_t>(h->spelling - 1) << 4);

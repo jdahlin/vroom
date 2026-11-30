@@ -334,7 +334,7 @@ struct Function {
     /* the block_count elements at blocks */
     auto blocks_range() const
     {
-        return vspan(blocks, block_count);
+        return common::vspan(blocks, block_count);
     }
 };
 
@@ -688,7 +688,7 @@ struct Unit {
     /* the symbol_count elements at symbols */
     auto symbols_range() const
     {
-        return vspan(symbols, symbol_count);
+        return common::vspan(symbols, symbol_count);
     }
 };
 void unit_init(vir::Unit *u);
@@ -714,21 +714,22 @@ struct ParseError {
 };
 bool parse(vir::Unit *u, const char *src, size_t n,
            vir::ParseError *err); /* false: err says where */
-void print_function(vbuffer *b, const vir::Unit *u, const vir::Function *f);
+void print_function(common::Buffer *b, const vir::Unit *u,
+                    const vir::Function *f);
 void print_unit(
-    vbuffer *b,
+    common::Buffer *b,
     const vir::Unit
         *u); /* the functions through vir_function_load, one at a time */
 const char *target_name(uint32_t t);
 void print_signature(
-    vbuffer *b,
+    common::Buffer *b,
     const uint32_t *w); /* `(int, f64, ...) -> int` for the signature words w */
-void print_group(vbuffer *b, uint32_t w0, uint32_t w1);
+void print_group(common::Buffer *b, uint32_t w0, uint32_t w1);
 
 /* ---- verifier (12) ---- */
 /* checks every rule of section 12; each failure is appended to out as
  * `@func bN.I: RULE: message` (the first max); returns the number of failures */
-uint32_t verify(vir::Function *f, const vir::Unit *u, vbuffer *out,
+uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
                 uint32_t max);
 const char *
 function_name(const vir::Unit *u,

@@ -27,7 +27,8 @@ void suffix_after_quote(const owned_buffer &spelling, owned_buffer &suffix)
     while (i > 0 && spelling.data()[i - 1] != '"' &&
            spelling.data()[i - 1] != '\'')
         i--;
-    vbuffer_append(suffix.get(), spelling.data() + i, spelling.size() - i);
+    common::buffer_append(suffix.get(), spelling.data() + i,
+                          spelling.size() - i);
 }
 
 } // namespace
@@ -36,8 +37,8 @@ uint32_t semantic_analysis::literal_operator_name(const char *suffix,
                                                   size_t length)
 {
     owned_buffer rest;
-    vbuffer_string_append(rest.get(), "\"\"");
-    vbuffer_append(rest.get(), suffix, length);
+    common::buffer_string_append(rest.get(), "\"\"");
+    common::buffer_append(rest.get(), suffix, length);
     return operator_identifier(rest.data(), rest.size());
 }
 
@@ -195,9 +196,9 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
             return not_supported_because(current_declaration, "lex.ext",
                                          "a user-defined numeric literal whose "
                                          "suffix cannot be separated");
-        vbuffer_append(number.get(), spelling.data(), at);
-        vbuffer_append(suffix.get(), spelling.data() + at,
-                       spelling.size() - at);
+        common::buffer_append(number.get(), spelling.data(), at);
+        common::buffer_append(suffix.get(), spelling.data() + at,
+                              spelling.size() - at);
     } else {
         suffix_after_quote(spelling, suffix);
     }
@@ -309,7 +310,7 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
             owned_array<template_argument> chars;
             qualified_type char_type = qualified_type::make(
                 type_table.fundamental(fundamental_type::char_), cv_none);
-            for (auto entry : vspan(s, length)) {
+            for (auto entry : common::vspan(s, length)) {
                 if (entry == '\'')
                     continue;
                 template_argument ch;

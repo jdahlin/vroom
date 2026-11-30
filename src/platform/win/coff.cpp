@@ -82,7 +82,7 @@ struct CoffOut {
     /* the entry_count elements at entries */
     auto entries_range() const
     {
-        return vspan(entries, entry_count);
+        return common::vspan(entries, entry_count);
     }
 };
 
@@ -392,13 +392,14 @@ static int coff_is_external(const obj::ElfSym *y)
 }
 
 /* the string table (StringTableBuilder, WinCOFF: offsets from 4, a suffix of the previous shares it) */
-static void coff_strings(obj::ElfObj *o, CoffOut *w, vstring_ref *v, uint32_t n)
+static void coff_strings(obj::ElfObj *o, CoffOut *w, common::StringRef *v,
+                         uint32_t n)
 {
-    uint32_t size = vstring_table_layout(v, n, 4);
+    uint32_t size = common::string_table_layout(v, n, 4);
     uint8_t *t = static_cast<uint8_t *>(obj::rpush(&o->arena, size, 8));
 
     obj::put(t, size, 4);
-    vstring_table_fill(t, v, n, 0);
+    common::string_table_fill(t, v, n, 0);
     w->strings = t;
     w->string_size = size;
 }
@@ -554,22 +555,22 @@ static void coff_symbols(obj::ElfObj *o, CoffOut *w)
     }
     w->symbol_count = index;
     /* the string table: long section names, then long symbol names */
-    vstring_ref *sv = static_cast<vstring_ref *>(obj::rpush(
-        &o->arena, sizeof(vstring_ref) * (ns + w->entry_count + 1), 8));
+    common::StringRef *sv = static_cast<common::StringRef *>(obj::rpush(
+        &o->arena, sizeof(common::StringRef) * (ns + w->entry_count + 1), 8));
     uint32_t n = 0;
     for (uint32_t i = 1; i < ns; i++) {
         uint32_t s = w->creation[i];
         obj::ElfSec *se = obj::elf_sec(o, s);
         w->section_string[s] = 0;
         if (se->len > 8)
-            sv[n++] = VCC_LITERAL(vstring_ref, se->name, se->len,
+            sv[n++] = VCC_LITERAL(common::StringRef, se->name, se->len,
                                   &w->section_string[s]);
     }
     for (auto &entry : w->entries_range()) {
         CoffEntry *e = &entry;
         if (e->length > 8)
-            sv[n++] =
-                VCC_LITERAL(vstring_ref, e->name, e->length, &e->string_offset);
+            sv[n++] = VCC_LITERAL(common::StringRef, e->name, e->length,
+                                  &e->string_offset);
     }
     coff_strings(o, w, sv, n);
 }
@@ -591,7 +592,7 @@ static uint32_t coff_symbol_index(obj::ElfObj *o, CoffOut *w, uint32_t target)
 
 static void coff_uleb(uint8_t *p, uint32_t *n, uint32_t v)
 {
-    *n += static_cast<uint32_t>(vleb128_unsigned_store(p + *n, v));
+    *n += static_cast<uint32_t>(common::leb128_unsigned_store(p + *n, v));
 }
 
 size_t coff_finish(obj::ElfObj *o)
@@ -616,12 +617,12 @@ size_t coff_finish(obj::ElfObj *o)
     uint32_t late = o->coff ? o->coff->late_count : 0, k = 1;
     for (uint32_t s = 1; s < ns; s++) {
         int is_late = 0;
-        for (auto late_section : vspan(o->coff->late_sections, late))
+        for (auto late_section : common::vspan(o->coff->late_sections, late))
             is_late |= late_section == s;
         if (!is_late)
             w->creation[k++] = s;
     }
-    for (auto late_section : vspan(o->coff->late_sections, late))
+    for (auto late_section : common::vspan(o->coff->late_sections, late))
         w->creation[k++] = late_section;
     if (ns - 1 > COFF_SECTIONS_MAX) {
         obj::elf_error(
@@ -691,7 +692,7 @@ size_t coff_finish(obj::ElfObj *o)
     coff_symbols(o, w);
     if (o->has_err)
         return 0;
-    for (auto entry : vspan(w->symidx, w->symidx_count)) {
+    for (auto entry : common::vspan(w->symidx, w->symidx_count)) {
         obj::ElfFix *x = &fx[entry];
         obj::ElfSym *a = obj::elf_symp(o, x->v.add);
         uint32_t index =
@@ -804,7 +805,7 @@ void coff_emit(obj::ElfObj *o, uint8_t *b)
         if (w->raw_offset[s]) {
             uint8_t *d = b + w->raw_offset[s];
             obj::elf_section_bytes_copy(o, s, d);
-            for (auto entry : vspan(d, se->size))
+            for (auto entry : common::vspan(d, se->size))
                 c = crc_table[(c ^ entry) & 0xff] ^
                     (c >> 8); /* JamCRC from 0 (MC) */
             crc[s] = c;

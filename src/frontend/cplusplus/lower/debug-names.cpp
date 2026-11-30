@@ -7,7 +7,7 @@ namespace cplusplus::lowering
 {
 
 /* the namespaces around e, outermost first, "a::b", an unnamed one "?" */
-void c_lowering::debug_scope(entity_index e, vbuffer *out) const
+void c_lowering::debug_scope(entity_index e, common::Buffer *out) const
 {
     entity_index around = analysis.entity_table[e].enclosing;
     while (around &&
@@ -17,26 +17,26 @@ void c_lowering::debug_scope(entity_index e, vbuffer *out) const
         return;
     debug_scope(around, out);
     if (out->n)
-        vbuffer_string_append(out, "::");
+        common::buffer_string_append(out, "::");
     const entity &x = analysis.entity_table[around];
     if (!x.name) {
-        vbuffer_string_append(out, "?");
+        common::buffer_string_append(out, "?");
         return;
     }
     size_t length = 0;
     const char *text = analysis.identifier_text(x.name, &length);
-    vbuffer_append(out, text, length);
+    common::buffer_append(out, text, length);
 }
 
 /* a class's or enumeration's name within its namespace: the classes around
    it, its identifier and, a specialization's, its template arguments */
-void c_lowering::debug_class_name(entity_index e, vbuffer *out)
+void c_lowering::debug_class_name(entity_index e, common::Buffer *out)
 {
     const entity x = analysis.entity_table[e];
     if (x.enclosing &&
         analysis.entity_table[x.enclosing].kind == entity_kind::class_type) {
         debug_class_name(x.enclosing, out);
-        vbuffer_string_append(out, "::");
+        common::buffer_string_append(out, "::");
     }
     uint32_t name = x.name;
     if (!name)
@@ -45,10 +45,10 @@ void c_lowering::debug_class_name(entity_index e, vbuffer *out)
         return;
     size_t length = 0;
     const char *text = analysis.identifier_text(name, &length);
-    vbuffer_append(out, text, length);
+    common::buffer_append(out, text, length);
     if (!x.instantiation)
         return;
-    vbuffer_string_append(out, "<");
+    common::buffer_string_append(out, "<");
     bool first = true;
     uint32_t count = analysis.specialization_argument_count(e);
     for (uint32_t i = 0; i < count; i++) {
@@ -59,7 +59,7 @@ void c_lowering::debug_class_name(entity_index e, vbuffer *out)
             if (pack)
                 element = k + 1;
             if (!first)
-                vbuffer_string_append(out, ", ");
+                common::buffer_string_append(out, ", ");
             first = false;
             if (analysis.specialization_argument_is_type(e, i, element))
                 debug_type_name(analysis.specialization_argument(e, i, element),
@@ -69,15 +69,15 @@ void c_lowering::debug_class_name(entity_index e, vbuffer *out)
                     analysis.specialization_argument(e, i, element),
                     analysis.specialization_argument_value(e, i, element), out);
             else
-                vbuffer_string_append(out, "?");
+                common::buffer_string_append(out, "?");
         }
     }
-    vbuffer_string_append(out, ">");
+    common::buffer_string_append(out, ">");
 }
 
 /* a non-type template argument of integral type */
 void c_lowering::debug_value_name(qualified_type t, uint64_t value,
-                                  vbuffer *out) const
+                                  common::Buffer *out) const
 {
     char text[24];
     const struct type &r = record(t);
@@ -86,51 +86,51 @@ void c_lowering::debug_value_name(qualified_type t, uint64_t value,
         const char *word = "false";
         if (value)
             word = "true";
-        vbuffer_string_append(out, word);
+        common::buffer_string_append(out, word);
         return;
     }
     snprintf(text, sizeof text, "%lld", static_cast<long long>(value));
-    vbuffer_string_append(out, text);
+    common::buffer_string_append(out, text);
 }
 
 /* a template argument's type; "?" for the kinds not spelled yet */
-void c_lowering::debug_type_name(qualified_type t, vbuffer *out)
+void c_lowering::debug_type_name(qualified_type t, common::Buffer *out)
 {
     /* (a copy: naming an argument may make types, which moves the table) */
     const struct type r = record(t);
     if (t.cv() & cv_const)
-        vbuffer_string_append(out, "const ");
+        common::buffer_string_append(out, "const ");
     if (t.cv() & cv_volatile)
-        vbuffer_string_append(out, "volatile ");
+        common::buffer_string_append(out, "volatile ");
     switch (r.kind) {
     case type_kind::fundamental:
-        vbuffer_string_append(out, fundamental_type_name(r.fundamental));
+        common::buffer_string_append(out, fundamental_type_name(r.fundamental));
         break;
     case type_kind::class_type:
     case type_kind::enumeration: {
         owned_buffer scope;
         debug_scope(r.entity, scope.get());
         if (scope.size()) {
-            vbuffer_append(out, scope.data(), scope.size());
-            vbuffer_string_append(out, "::");
+            common::buffer_append(out, scope.data(), scope.size());
+            common::buffer_string_append(out, "::");
         }
         debug_class_name(r.entity, out);
         break;
     }
     case type_kind::pointer:
         debug_type_name(r.operand, out);
-        vbuffer_string_append(out, " *");
+        common::buffer_string_append(out, " *");
         break;
     case type_kind::lvalue_reference:
         debug_type_name(r.operand, out);
-        vbuffer_string_append(out, " &");
+        common::buffer_string_append(out, " &");
         break;
     case type_kind::rvalue_reference:
         debug_type_name(r.operand, out);
-        vbuffer_string_append(out, " &&");
+        common::buffer_string_append(out, " &&");
         break;
     default:
-        vbuffer_string_append(out, "?");
+        common::buffer_string_append(out, "?");
         break;
     }
 }

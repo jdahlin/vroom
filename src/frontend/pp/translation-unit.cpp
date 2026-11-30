@@ -13,7 +13,7 @@ VPRIV void *address_space_reserve(size_t n)
     void *p = vaddress_reserve(n);
 
     if (!p)
-        vjob_fail_errno("cannot reserve the preprocessor's memory");
+        common::job_fail_errno("cannot reserve the preprocessor's memory");
     return p;
 }
 
@@ -71,7 +71,7 @@ static void builtin_macros_init(void)
         memset(m, 0, sizeof(*m));
         m->kind = pp::PP_MACRO_BUILTIN;
         m->builtin = static_cast<uint8_t>(pp::builtin_macro_names[i].b);
-        m->name = vintern_cstr(pp::builtin_macro_names[i].n);
+        m->name = common::intern_cstr(pp::builtin_macro_names[i].n);
         m->body = pp::macro_empty_body;
         pp::builtin_macros[i] = m;
     }
@@ -88,9 +88,9 @@ stdin_file_lex(pp::Context *p, const pp::Opts *o)
     size_t ml = o->main_len;
     char *ms = static_cast<char *>(pp::shared_allocate(ml + 129));
     lex::File *f = static_cast<lex::File *>(
-        varena_alloc(&p->permanent_region, sizeof(*f)));
-    lex::Token *mt = static_cast<lex::Token *>(
-        varena_alloc(&p->permanent_region, (ml + 2) * sizeof(lex::Token)));
+        common::arena_alloc(&p->permanent_region, sizeof(*f)));
+    lex::Token *mt = static_cast<lex::Token *>(common::arena_alloc(
+        &p->permanent_region, (ml + 2) * sizeof(lex::Token)));
     void *lex_scratch =
         vjob_region_acquire(&pp::translation_unit_regions[7],
                             lex::scratch_size(ml) + 4096, "pp.lexscratch");
@@ -119,7 +119,7 @@ pp::Context *pp_open(const pp::Opts *o)
     lex::Token *tok;
     void *lex_scratch;
 
-    vintern_init();
+    common::intern_init();
     p->options = o;
 #ifdef VCC_REFACTOR
     p->refactor_fd = -1;
@@ -138,17 +138,17 @@ pp::Context *pp_open(const pp::Opts *o)
     p->contexts = static_cast<pp::pp_context *>(
         vjob_region_acquire(&pp::translation_unit_regions[1],
                             PP_CONTEXT_MAX * sizeof(pp::pp_context), "pp.cx"));
-    vregion_init(&p->permanent_region,
-                 vjob_region_acquire(&pp::translation_unit_regions[2],
-                                     1ull << 30, "pp.perm"),
-                 1ull << 30);
-    vregion_init(&p->temporary_region,
-                 vjob_region_acquire(&pp::translation_unit_regions[3],
-                                     1ull << 32, "pp.tmp"),
-                 1ull << 32);
-    p->search_path_signatures = static_cast<uint32_t *>(
-        varena_alloc(&p->permanent_region,
-                     (static_cast<size_t>(o->ndirs) + 1) * sizeof(uint32_t)));
+    common::region_init(&p->permanent_region,
+                        vjob_region_acquire(&pp::translation_unit_regions[2],
+                                            1ull << 30, "pp.perm"),
+                        1ull << 30);
+    common::region_init(&p->temporary_region,
+                        vjob_region_acquire(&pp::translation_unit_regions[3],
+                                            1ull << 32, "pp.tmp"),
+                        1ull << 32);
+    p->search_path_signatures = static_cast<uint32_t *>(common::arena_alloc(
+        &p->permanent_region,
+        (static_cast<size_t>(o->ndirs) + 1) * sizeof(uint32_t)));
     if (!pp::header_cache_signatures_get(o, &p->options_signature,
                                          p->search_path_signatures))
         p->options_signature = PP_HEADER_CACHE_NONE;
@@ -158,11 +158,12 @@ pp::Context *pp_open(const pp::Opts *o)
     p->files = static_cast<pp::FileEntry *>(
         vjob_region_acquire(&pp::translation_unit_regions[5],
                             (1u << 20) * sizeof(pp::FileEntry), "pp.fe"));
-    p->once_files = static_cast<const lex::File **>(
-        varena_alloc(&p->permanent_region, 256 * sizeof(*p->once_files)));
+    p->once_files = static_cast<const lex::File **>(common::arena_alloc(
+        &p->permanent_region, 256 * sizeof(*p->once_files)));
     p->once_file_capacity = 256;
-    p->pushed_macros = static_cast<__typeof__(p->pushed_macros)>(
-        varena_alloc(&p->permanent_region, 4096 * sizeof(*p->pushed_macros)));
+    p->pushed_macros =
+        static_cast<__typeof__(p->pushed_macros)>(common::arena_alloc(
+            &p->permanent_region, 4096 * sizeof(*p->pushed_macros)));
     p->line_marks = static_cast<pp::LineMark *>(
         vjob_region_acquire(&pp::translation_unit_regions[6],
                             65536 * sizeof(*p->line_marks), "pp.lm"));
@@ -193,8 +194,8 @@ pp::Context *pp_open(const pp::Opts *o)
     } else {
         /* the caller's string is unpadded; lex_file_get hashes by words (ASan) */
         size_t ml = strlen(o->main);
-        char *mp =
-            static_cast<char *>(varena_alloc(&p->permanent_region, ml + 16));
+        char *mp = static_cast<char *>(
+            common::arena_alloc(&p->permanent_region, ml + 16));
 
         memcpy(mp, o->main, ml);
         memset(mp + ml, 0, 16);
@@ -244,8 +245,8 @@ pp::Context *pp_open(const pp::Opts *o)
         n + 129)); /* interned identifiers point into it: immortal */
     memcpy(src, o->predef, n);
     memset(src + n, 0, 129);
-    tok = static_cast<lex::Token *>(
-        varena_alloc(&p->permanent_region, (n + 2) * sizeof(lex::Token)));
+    tok = static_cast<lex::Token *>(common::arena_alloc(
+        &p->permanent_region, (n + 2) * sizeof(lex::Token)));
     lex_scratch =
         vjob_region_acquire(&pp::translation_unit_regions[7],
                             lex::scratch_size(n) + 4096, "pp.lexscratch");

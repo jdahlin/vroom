@@ -307,7 +307,7 @@ enum {
     OPT_WARM,
     OPT_STATS
 };
-static const cmdlib_option vpp_options[] = {
+static const common::cmdlib_option vpp_options[] = {
     {OPT_CMP_FILES, "--cmp-files", "FILE",
      "Compare tokens with the second file.", false},
     {OPT_BATCH, "--batch", "LIST", "Run the listed compiler jobs.", false},
@@ -406,8 +406,8 @@ static int vpp_fork_batch_run(int argc, char **argv)
 
 int main(int argc, char **argv)
 {
-    if (cmdlib_wants_help(argc, argv)) {
-        cmdlib_print_help(
+    if (common::cmdlib_wants_help(argc, argv)) {
+        common::cmdlib_print_help(
             "Usage: vpp [compiler options] INPUT | --batch LIST [OPTIONS]",
             vpp_options);
         driver::compiler_options_print();
@@ -423,7 +423,8 @@ int main(int argc, char **argv)
     driver::Environment e = {.outfd = 1, .errfd = 2};
     const char *w = getenv("VPP_WARM");
 
-    int command = cmdlib_match(vpp_options, argc - 1, argv + 1, nullptr);
+    int command =
+        common::cmdlib_match(vpp_options, argc - 1, argv + 1, nullptr);
     if (argc == 4 && command == OPT_CMP_FILES) {
         int fd = open(argv[2], O_RDONLY);
         struct stat st;
@@ -441,7 +442,8 @@ int main(int argc, char **argv)
         const char *statsf = nullptr;
 
         for (int i = 3; i < argc; i++) {
-            int option = cmdlib_match(vpp_options, argc - i, argv + i, nullptr);
+            int option =
+                common::cmdlib_match(vpp_options, argc - i, argv + i, nullptr);
             if (option == OPT_J)
                 nthr = atoi(argv[++i]);
             else if (option == OPT_C)
@@ -461,7 +463,7 @@ int main(int argc, char **argv)
         char *av[argc + 3];
         int n = 0;
 
-        for (auto entry : vspan(argv, argc))
+        for (auto entry : common::vspan(argv, argc))
             av[n++] = entry;
         av[n++] = "-o";
         av[n++] = "/dev/null";

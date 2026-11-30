@@ -241,7 +241,7 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
 
 VPRIV void *memory_permanent_allocate(void *a, size_t n)
 {
-    return varena_alloc(static_cast<varena *>(a), n);
+    return common::arena_alloc(static_cast<common::Arena *>(a), n);
 }
 VPRIV void *memory_shared_allocate(void *a, size_t n)
 {
@@ -267,7 +267,7 @@ static uint32_t pragma_macro_name_read(const char *s, size_t n)
 
         memcpy(b, s, static_cast<size_t>(q - s));
         memset(b + (q - s), 0, 17);
-        return vintern_copy(b, static_cast<size_t>(q - s));
+        return common::intern_copy(b, static_cast<size_t>(q - s));
     }
 }
 
@@ -484,7 +484,8 @@ static void line_directive_run(pp::Context *p, pp::pp_context *c, uint32_t b,
         size_t l;
         const char *s = pp::token_spell(&f, tmp, &l);
 
-        w = static_cast<char *>(varena_alloc(&p->permanent_region, l + 1));
+        w = static_cast<char *>(
+            common::arena_alloc(&p->permanent_region, l + 1));
         m->name = w;
         for (size_t i = 1; i + 1 < l; i++) {
             if (s[i] == '\\' && i + 2 < l)
@@ -621,8 +622,8 @@ VPRIV int directive_run(pp::Context *p, pp::pp_context *c, pp::ptok *out)
                 "supported");
             pp::diag_report_extended(
                 p, &n, "expansion of macro '%.*s' requested here",
-                static_cast<int>(vintern_ents[p->collecting_name].len),
-                vintern_ents[p->collecting_name].s);
+                static_cast<int>(common::intern_ents[p->collecting_name].len),
+                common::intern_ents[p->collecting_name].s);
             return 0;
         }
         pp::include_run(p, c, b + 1, e, static_cast<int>(d->kind), loc);
@@ -725,7 +726,7 @@ pass:
             size_t n = 0,
                    cap = static_cast<size_t>(l->off + l->len - f->off) + 2;
             char *s = static_cast<char *>(
-                varena_alloc(&p->temporary_region, cap + 16));
+                common::arena_alloc(&p->temporary_region, cap + 16));
             const char *q = c->source + l->off + l->len;
 
             for (uint32_t i = b; i < e; i++) {

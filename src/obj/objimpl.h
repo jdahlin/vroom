@@ -39,12 +39,13 @@ static inline void *reserve(size_t n)
 {
     return vreserve(n, MAP_NORESERVE, "vcc: elf: mmap");
 }
-static inline void *rpush(vregion *r, size_t n, size_t al)
+static inline void *rpush(common::Region *r, size_t n, size_t al)
 {
     size_t u = (r->used + al - 1) & ~(al - 1);
     if (u + n > r->cap || u + n < u)
-        vjob_fail("object too large (an output section or table is full)");
-    return vregion_take(r, u, n);
+        common::job_fail(
+            "object too large (an output section or table is full)");
+    return common::region_take(r, u, n);
 }
 
 static inline uint64_t symoff(obj::ElfObj *o, obj::ElfSym *y)

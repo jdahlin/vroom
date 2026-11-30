@@ -46,7 +46,7 @@ static void append_identifier(semantic_analysis &a, uint32_t id,
 {
     size_t length = 0;
     const char *s = a.identifier_text(id, &length);
-    vbuffer_append(out.get(), s, length);
+    common::buffer_append(out.get(), s, length);
 }
 
 /* the name a function is declared with (a constructor's class name, ~ and
@@ -56,7 +56,7 @@ static void unqualified_function_name(semantic_analysis &a, entity_index f,
 {
     const entity &x = a.entity_table[f];
     if (x.special == special_member::destructor)
-        vbuffer_string_append(out.get(), "~");
+        common::buffer_string_append(out.get(), "~");
     if (x.special != special_member::none) {
         const entity &c = a.entity_table[x.enclosing];
         if (c.name)
@@ -64,27 +64,28 @@ static void unqualified_function_name(semantic_analysis &a, entity_index f,
         return;
     }
     if (x.operator_function) {
-        vbuffer_string_append(out.get(), "operator");
+        common::buffer_string_append(out.get(), "operator");
         /* the call and subscript operators are two tokens */
         if (x.details().implemented ==
             preprocessing_op_or_punc::LEFT_PARENTHESIS)
-            vbuffer_string_append(out.get(), "()");
+            common::buffer_string_append(out.get(), "()");
         else if (x.details().implemented ==
                  preprocessing_op_or_punc::LEFT_BRACKET)
-            vbuffer_string_append(out.get(), "[]");
+            common::buffer_string_append(out.get(), "[]");
         else
-            vbuffer_string_append(out.get(), preprocessing_op_or_punc_spelling(
-                                                 x.details().implemented));
+            common::buffer_string_append(
+                out.get(),
+                preprocessing_op_or_punc_spelling(x.details().implemented));
         return;
     }
     if (x.conversion_function) {
         /* the target type is spelled for a fundamental type or a class */
-        vbuffer_string_append(out.get(), "operator ");
+        common::buffer_string_append(out.get(), "operator ");
         const type &r = a.type_table[a.type_table[x.type.unqualified()]
                                          .operand.unqualified()];
         if (r.kind == type_kind::fundamental)
-            vbuffer_string_append(out.get(),
-                                  fundamental_type_name(r.fundamental));
+            common::buffer_string_append(out.get(),
+                                         fundamental_type_name(r.fundamental));
         return;
     }
     if (x.name)
@@ -101,7 +102,7 @@ static thread_local bool sugar_lost;
 
 static void append(owned_buffer &out, const char *text)
 {
-    vbuffer_string_append(out.get(), text);
+    common::buffer_string_append(out.get(), text);
 }
 
 static void append_number(owned_buffer &out, uint64_t v)
@@ -113,7 +114,7 @@ static void append_number(owned_buffer &out, uint64_t v)
         v /= 10;
     } while (v);
     while (n)
-        vbuffer_append(out.get(), &digits[--n], 1);
+        common::buffer_append(out.get(), &digits[--n], 1);
 }
 
 static void spell_type(semantic_analysis &a, qualified_type t,
@@ -232,18 +233,18 @@ static void type_scope_prefix(semantic_analysis &a, entity_index e,
         if (x.name)
             append_identifier(a, x.name, out);
         else if (x.details().lambda)
-            vbuffer_string_append(out.get(), "(lambda)");
+            common::buffer_string_append(out.get(), "(lambda)");
         else if (x.kind == entity_kind::class_type)
-            vbuffer_string_append(out.get(), "(unnamed struct)");
+            common::buffer_string_append(out.get(), "(unnamed struct)");
         else
-            vbuffer_string_append(out.get(), "(anonymous namespace)");
+            common::buffer_string_append(out.get(), "(anonymous namespace)");
         if (x.kind == entity_kind::class_type && x.instantiation &&
             a.specialized_template(e)) {
-            vbuffer_string_append(out.get(), "<");
+            common::buffer_string_append(out.get(), "<");
             spell_arguments(a, e, out);
-            vbuffer_string_append(out.get(), ">");
+            common::buffer_string_append(out.get(), ">");
         }
-        vbuffer_string_append(out.get(), "::");
+        common::buffer_string_append(out.get(), "::");
         return;
     }
 }
@@ -304,7 +305,7 @@ static void spell_type(semantic_analysis &a, qualified_type t,
         if (decl.size()) {
             if (t.cv() && head[0])
                 append(to, " ");
-            vbuffer_append(to.get(), decl.data(), decl.size());
+            common::buffer_append(to.get(), decl.data(), decl.size());
         }
     };
     switch (r.kind) {
@@ -325,7 +326,7 @@ static void spell_type(semantic_analysis &a, qualified_type t,
         cv(next);
         if (t.cv() && decl.size())
             append(next, " ");
-        vbuffer_append(next.get(), decl.data(), decl.size());
+        common::buffer_append(next.get(), decl.data(), decl.size());
         if (wrap)
             append(next, ")");
         spell_type(a, r.operand, next, out);
@@ -335,12 +336,12 @@ static void spell_type(semantic_analysis &a, qualified_type t,
         spell_class(a, r.entity, next);
         append(next, "::*");
         if (decl.size())
-            vbuffer_append(next.get(), decl.data(), decl.size());
+            common::buffer_append(next.get(), decl.data(), decl.size());
         spell_type(a, r.operand, next, out);
         return;
     }
     case type_kind::array:
-        vbuffer_append(next.get(), decl.data(), decl.size());
+        common::buffer_append(next.get(), decl.data(), decl.size());
         append(next, "[");
         if (r.bound_known)
             append_number(next, r.bound);
@@ -348,7 +349,7 @@ static void spell_type(semantic_analysis &a, qualified_type t,
         spell_type(a, r.operand, next, out);
         return;
     case type_kind::function: {
-        vbuffer_append(next.get(), decl.data(), decl.size());
+        common::buffer_append(next.get(), decl.data(), decl.size());
         append(next, "(");
         checked_span<const qualified_type> p =
             a.type_table.parameters(t.unqualified());
@@ -401,10 +402,10 @@ static void spell_type(semantic_analysis &a, qualified_type t,
         break;
     }
     (void)join;
-    vbuffer_append(out.get(), base.data(), base.size());
+    common::buffer_append(out.get(), base.data(), base.size());
     if (decl.size()) {
         append(out, " ");
-        vbuffer_append(out.get(), decl.data(), decl.size());
+        common::buffer_append(out.get(), decl.data(), decl.size());
     }
 }
 
@@ -461,9 +462,9 @@ static void join(owned_buffer &out, const char *s, size_t n)
                      ((pw || p == '>') && (q == '*' || q == '&')) || p == ',' ||
                      (p == '>' && qw);
         if (space)
-            vbuffer_append(out.get(), " ", 1);
+            common::buffer_append(out.get(), " ", 1);
     }
-    vbuffer_append(out.get(), s, n);
+    common::buffer_append(out.get(), s, n);
 }
 
 static void join_token(semantic_analysis &a, token_index t, owned_buffer &out)
@@ -557,18 +558,18 @@ static bool written_base(semantic_analysis &a, SyntaxElement seq,
                  !spelled_token(a, seq[i + 1].token(), "<"))) {
                 entity_index t = a.specialized_template(injected);
                 uint32_t count = a.specialization_argument_count(injected);
-                vbuffer_string_append(text.get(), "<");
+                common::buffer_string_append(text.get(), "<");
                 for (uint32_t k = 0; k < count; k++) {
                     if (k)
-                        vbuffer_string_append(text.get(), ", ");
+                        common::buffer_string_append(text.get(), ", ");
                     uint32_t name = a.template_parameter_name(t, k);
                     if (!name)
                         return false;
                     append_identifier(a, name, text);
                     if (a.specialization_pack(injected, k))
-                        vbuffer_string_append(text.get(), "...");
+                        common::buffer_string_append(text.get(), "...");
                 }
-                vbuffer_string_append(text.get(), ">");
+                common::buffer_string_append(text.get(), ">");
             }
             continue;
         }
@@ -580,7 +581,7 @@ static bool written_base(semantic_analysis &a, SyntaxElement seq,
         append(out, "const ");
     if (is_volatile)
         append(out, "volatile ");
-    vbuffer_append(out.get(), text.data(), text.size());
+    common::buffer_append(out.get(), text.data(), text.size());
     return true;
 }
 
@@ -615,9 +616,9 @@ static bool written_declarator(semantic_analysis &a, SyntaxElement d,
         owned_buffer list;
         if (!written_parameters(a, d, f, list))
             return false;
-        vbuffer_append(out.get(), "(", 1);
-        vbuffer_append(out.get(), list.data(), list.size());
-        vbuffer_append(out.get(), ")", 1);
+        common::buffer_append(out.get(), "(", 1);
+        common::buffer_append(out.get(), list.data(), list.size());
+        common::buffer_append(out.get(), ")", 1);
         return true;
     }
     if (d.is(syntax_kind::qualified_id))
@@ -654,11 +655,11 @@ static bool written_declarator(semantic_analysis &a, SyntaxElement d,
             continue;
         }
         if (c.is_token() && spelled_token(a, c.token(), "(")) {
-            vbuffer_append(out.get(), "(", 1);
+            common::buffer_append(out.get(), "(", 1);
             continue;
         }
         if (c.is_token() && spelled_token(a, c.token(), ")")) {
-            vbuffer_append(out.get(), ")", 1);
+            common::buffer_append(out.get(), ")", 1);
             continue;
         }
         /* (the outermost part is the noptr-declarator of the name, under
@@ -703,12 +704,12 @@ static bool written_parameter(semantic_analysis &a, SyntaxElement p,
         return false;
     if (array)
         join(d, "*", 1);
-    vbuffer_append(out.get(), base.data(), base.size());
+    common::buffer_append(out.get(), base.data(), base.size());
     if (d.size()) {
         char q = static_cast<char>(d.data()[0]);
         if (q != '.')
-            vbuffer_append(out.get(), " ", 1);
-        vbuffer_append(out.get(), d.data(), d.size());
+            common::buffer_append(out.get(), " ", 1);
+        common::buffer_append(out.get(), d.data(), d.size());
     }
     return true;
 }
@@ -755,7 +756,7 @@ static bool written_parameters(semantic_analysis &a, SyntaxElement list,
             if (inner.size()) {
                 if (!first)
                     append(out, ", ");
-                vbuffer_append(out.get(), inner.data(), inner.size());
+                common::buffer_append(out.get(), inner.data(), inner.size());
                 first = false;
             }
             continue;
@@ -900,7 +901,7 @@ static bool function_prefix(semantic_analysis &a, entity_index e,
             if (!written_parameters(a, parameters, e, list))
                 return false;
             append(out, "(");
-            vbuffer_append(out.get(), list.data(), list.size());
+            common::buffer_append(out.get(), list.data(), list.size());
             append(out, ")::");
             return true;
         }
@@ -969,7 +970,7 @@ static bool pretty_function(semantic_analysis &a, entity_index f,
     if (!written_parameters(a, parameters, f, list))
         return false;
     append(name, "(");
-    vbuffer_append(name.get(), list.data(), list.size());
+    common::buffer_append(name.get(), list.data(), list.size());
     append(name, ")");
     if (x.member_cv & cv_const)
         append(name, " const");
@@ -994,13 +995,14 @@ static bool pretty_function(semantic_analysis &a, entity_index f,
         }
         if (operators.size()) {
             append(result, " ");
-            vbuffer_append(result.get(), operators.data(), operators.size());
+            common::buffer_append(result.get(), operators.data(),
+                                  operators.size());
         } else {
             append(result, " ");
         }
-        vbuffer_append(out.get(), result.data(), result.size());
+        common::buffer_append(out.get(), result.data(), result.size());
     }
-    vbuffer_append(out.get(), name.data(), name.size());
+    common::buffer_append(out.get(), name.data(), name.size());
     /* the template arguments of the enclosing specializations, outermost
        first */
     owned_array<entity_index> chain;
@@ -1084,8 +1086,8 @@ bool semantic_analysis::predefined_name_text(entity_index f,
     if (form == predefined_name_form::pretty) {
         for (const pretty_text &p : pretty_texts)
             if (p.function == f) {
-                vbuffer_append(out.get(), pretty_characters.data() + p.first,
-                               p.length);
+                common::buffer_append(
+                    out.get(), pretty_characters.data() + p.first, p.length);
                 return true;
             }
         return false;
@@ -1116,7 +1118,7 @@ bool semantic_analysis::keep_pretty_function(entity_index f)
     p.function = f;
     p.first = static_cast<uint32_t>(pretty_characters.size());
     p.length = static_cast<uint32_t>(text.size());
-    vbuffer_append(pretty_characters.get(), text.data(), text.size());
+    common::buffer_append(pretty_characters.get(), text.data(), text.size());
     pretty_texts.append(p);
     return true;
 }

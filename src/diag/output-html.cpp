@@ -11,7 +11,7 @@
 namespace pp
 {
 
-static void diag_html_text_escape(vbuffer *b, const char *s, size_t n)
+static void diag_html_text_escape(common::Buffer *b, const char *s, size_t n)
 {
     bool open = false, link = false;
 
@@ -25,12 +25,12 @@ static void diag_html_text_escape(vbuffer *b, const char *s, size_t n)
             while (j < n && s[j] != '\033' && s[j] != '\007')
                 j++;
             if (link)
-                vbuffer_string_append(b, "</a>");
+                common::buffer_string_append(b, "</a>");
             link = j > u;
             if (link) {
-                vbuffer_string_append(b, "<a href=\"");
+                common::buffer_string_append(b, "<a href=\"");
                 diag_html_text_escape(b, s + u, j - u);
-                vbuffer_string_append(b, "\">");
+                common::buffer_string_append(b, "\">");
             }
             i = j < n && s[j] == '\033' ? j + 1
                                         : j; /* (ESC \\ or BEL ends it) */
@@ -54,36 +54,36 @@ static void diag_html_text_escape(vbuffer *b, const char *s, size_t n)
                     j++;
             }
             if (link) /* (spans and links nest: a code ends a link) */
-                vbuffer_string_append(b, "</a>"), link = false;
+                common::buffer_string_append(b, "</a>"), link = false;
             if (open)
-                vbuffer_string_append(b, "</span>");
+                common::buffer_string_append(b, "</span>");
             open = bold || col;
             if (open && col)
-                vbuffer_format_append(b, "<span class=\"%sc%d\">",
-                                      bold ? "b " : "", col);
+                common::buffer_format_append(b, "<span class=\"%sc%d\">",
+                                             bold ? "b " : "", col);
             else if (open)
-                vbuffer_string_append(b, "<span class=\"b\">");
+                common::buffer_string_append(b, "<span class=\"b\">");
             i = j;
             continue;
         }
         if (ch == '<')
-            vbuffer_string_append(b, "&lt;");
+            common::buffer_string_append(b, "&lt;");
         else if (ch == '>')
-            vbuffer_string_append(b, "&gt;");
+            common::buffer_string_append(b, "&gt;");
         else if (ch == '&')
-            vbuffer_string_append(b, "&amp;");
+            common::buffer_string_append(b, "&amp;");
         else
-            vbuffer_append(b, &ch, 1);
+            common::buffer_append(b, &ch, 1);
     }
     if (link)
-        vbuffer_string_append(b, "</a>");
+        common::buffer_string_append(b, "</a>");
     if (open)
-        vbuffer_string_append(b, "</span>");
+        common::buffer_string_append(b, "</span>");
 }
 
 /* the TU's records as one standalone page: a summary, then each record as the vcc style
    shows it (source lines, labels, notes, help, diagrams), in colour */
-VPRIV void diag_html_page_write(pp::Context *p, vbuffer *b)
+VPRIV void diag_html_page_write(pp::Context *p, common::Buffer *b)
 {
     unsigned ne = 0, nw = 0;
     const char *main = p->options->main ? p->options->main : "";
@@ -92,12 +92,12 @@ VPRIV void diag_html_page_write(pp::Context *p, vbuffer *b)
         if (!d->dup)
             ne += d->level >= pp::DIAG_LEVEL_ERROR,
                 nw += d->level == pp::DIAG_LEVEL_WARNING;
-    vbuffer_string_append(
+    common::buffer_string_append(
         b, "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n"
            "<meta name=\"viewport\" content=\"width=device-width, "
            "initial-scale=1\">\n<title>vcc: ");
     diag_html_text_escape(b, main, strlen(main));
-    vbuffer_string_append(
+    common::buffer_string_append(
         b,
         "</title>\n<style>\n"
         ":root{--bg:#fbfbfa;--fg:#1d1d1b;--mut:#6b6b66;--card:#fff;--line:#"
@@ -127,26 +127,27 @@ VPRIV void diag_html_page_write(pp::Context *p, vbuffer *b)
         ".c34{color:var(--note)}.c35{color:var(--mag)}.c36{color:var(--note)}\n"
         "</style></head><body><main>\n<h1>");
     diag_html_text_escape(b, main, strlen(main));
-    vbuffer_format_append(
+    common::buffer_format_append(
         b, "</h1>\n<p class=\"sum\">%u error%s, %u warning%s</p>\n", ne,
         ne == 1 ? "" : "s", nw, nw == 1 ? "" : "s");
     for (pp::diag_record *d = p->diagnostic_head; d; d = d->next) {
-        vbuffer r = {nullptr};
+        common::Buffer r = {nullptr};
 
         if (d->dup)
             continue;
         pp::diag_record_render_color(p, &r, d);
-        vbuffer_format_append(b, "<section class=\"%s\"><pre>",
-                              d->level >= pp::DIAG_LEVEL_ERROR     ? "error"
-                              : d->level == pp::DIAG_LEVEL_WARNING ? "warning"
-                                                                   : "note");
+        common::buffer_format_append(b, "<section class=\"%s\"><pre>",
+                                     d->level >= pp::DIAG_LEVEL_ERROR ? "error"
+                                     : d->level == pp::DIAG_LEVEL_WARNING
+                                         ? "warning"
+                                         : "note");
         diag_html_text_escape(b, r.p ? r.p : "", r.n);
-        vbuffer_string_append(b, "</pre></section>\n");
+        common::buffer_string_append(b, "</pre></section>\n");
         free(r.p);
     }
     if (!p->diagnostic_head)
-        vbuffer_string_append(b, "<p>No diagnostics.</p>\n");
-    vbuffer_string_append(b, "</main></body></html>\n");
+        common::buffer_string_append(b, "<p>No diagnostics.</p>\n");
+    common::buffer_string_append(b, "</main></body></html>\n");
 }
 
 } // namespace pp

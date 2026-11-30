@@ -33,7 +33,7 @@ struct AllocChecker {
     vir::Function *function;
     const vir::TargetRegisters *registers;
     const vir::AllocOut *out;
-    vbuffer *message;
+    common::Buffer *message;
     uint32_t location_count, error_count, *names;
     uint64_t written_count[2];
     bool in_worklist; /* report (the last round) */
@@ -83,10 +83,11 @@ alloc_check_failure_add(vir::AllocChecker *c, uint32_t b, uint32_t i,
     vsnprintf(t, sizeof(t), fmt, ap);
     va_end(ap);
     if (i)
-        vbuffer_format_append(c->message, "alloc-check: b%u ins %u: %s\n", b, i,
-                              t);
+        common::buffer_format_append(c->message,
+                                     "alloc-check: b%u ins %u: %s\n", b, i, t);
     else
-        vbuffer_format_append(c->message, "alloc-check: b%u: %s\n", b, t);
+        common::buffer_format_append(c->message, "alloc-check: b%u: %s\n", b,
+                                     t);
 }
 
 static bool alloc_check_register_is_valid(const vir::AllocChecker *c,
@@ -473,7 +474,7 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
 }
 
 uint32_t alloc_check(vir::Function *f, const vir::TargetRegisters *rg,
-                     const vir::AllocOut *o, vbuffer *msg)
+                     const vir::AllocOut *o, common::Buffer *msg)
 {
     vir::AllocChecker c = {f, rg,      o,      msg,  256 + o->spill_count,
                            0, nullptr, {0, 0}, false};
@@ -530,9 +531,9 @@ uint32_t alloc_check(vir::Function *f, const vir::TargetRegisters *rg,
                 cl ? "f" : "r", __builtin_ctzll(m));
     }
     if (c.error_count > 10)
-        vbuffer_format_append(msg, "alloc-check: ... %u failures in all\n",
-                              c.error_count);
-    for (auto entry : vspan(ent, nb))
+        common::buffer_format_append(
+            msg, "alloc-check: ... %u failures in all\n", c.error_count);
+    for (auto entry : common::vspan(ent, nb))
         free(entry);
     free(ent);
     free(seen);

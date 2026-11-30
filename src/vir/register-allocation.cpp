@@ -1342,7 +1342,7 @@ static void alloc_moves_sequence(vir::Allocator *a, uint32_t n,
                 continue;
             d = vir::alloc_location_index(pm[i].dst);
             held = pm[i].value;
-            for (const auto &move : vspan(pm, n))
+            for (const auto &move : common::vspan(pm, n))
                 if (move.kind != 0xff &&
                     move.kind != vir::VIR_EDIT_REMATERIALIZE &&
                     vir::alloc_location_index(move.src) == d) {
@@ -2096,7 +2096,7 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
                 : 0;
     }
     if (in->op == vir::VIR_OP_BR) {
-        for (auto entry : vspan(ops, n))
+        for (auto entry : common::vspan(ops, n))
             ax.opr[a->operand_register_count++] =
                 vir::alloc_value_is_in_register(a, entry)
                     ? ax.reg[entry]
@@ -2235,7 +2235,7 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
             byte[j] = static_cast<uint8_t>(r);
         }
     }
-    for (auto entry : vspan(byte, n))
+    for (auto entry : common::vspan(byte, n))
         ax.opr[a->operand_register_count++] = entry;
     if (term) {
         /* A dead operand or fixed-register copy in a clobbered register needs
@@ -2507,7 +2507,7 @@ static uint32_t alloc_save_point_find(vir::Allocator *a,
             n = vir::alloc_insn_operands(a, i);
             if (a->failed)
                 return VIR_BLOCK_NONE;
-            for (auto operand : vspan(a->operands, n))
+            for (auto operand : common::vspan(a->operands, n))
                 need |= f->insns[operand].op == vir::VIR_OP_SLOTADDR;
         }
         if (need)

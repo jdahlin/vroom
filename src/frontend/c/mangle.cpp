@@ -13,7 +13,7 @@ struct cc_mangler {
     ast_qualified_type sub[64];
     uint32_t nsub = 0;
 
-    explicit cc_mangler(vbuffer *b) : out(b)
+    explicit cc_mangler(common::Buffer *b) : out(b)
     {
     }
 };
@@ -169,12 +169,12 @@ static uint32_t cc_mangle_overload(cc *c, uint32_t s)
     const sym *y = &c->syms[s];
     const ctype *f = AST_TYPE(c, y->ty);
     char storage[512];
-    vbuffer b;
+    common::Buffer b;
     uint32_t si;
     char *keep;
 
-    vbuffer_fixed(&b, storage, sizeof(storage));
-    b.flags |= VBUFFER_STICKY;
+    common::buffer_fixed(&b, storage, sizeof(storage));
+    b.flags |= common::VBUFFER_STICKY;
     cc_mangler m(&b);
     m.out.write(terminal::underscore_Z_mangled_name);
     if (y->sc == AST_STORAGE_STATIC)

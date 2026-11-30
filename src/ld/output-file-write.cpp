@@ -40,7 +40,7 @@ VPRIV void build_id_chunk_hash(void *arg, size_t i)
     const ld::BuildIdJob *job = static_cast<const ld::BuildIdJob *>(arg);
     uint64_t b = static_cast<uint64_t>(i) << 20,
              n = job->size - b < (1u << 20) ? job->size - b : (1u << 20);
-    vdigest_blake3(job->image + b, n, job->hashes + i * 20, 20);
+    common::digest_blake3(job->image + b, n, job->hashes + i * 20, 20);
 }
 
 } // namespace ld

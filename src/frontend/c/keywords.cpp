@@ -18,6 +18,6 @@ static const char *const vkeyword_names[] = {
 
 __attribute__((constructor)) static void vkeyword_register(void)
 {
-    vintern_preset(vkeyword_names,
-                   sizeof(vkeyword_names) / sizeof(vkeyword_names[0]));
+    common::intern_preset(vkeyword_names,
+                          sizeof(vkeyword_names) / sizeof(vkeyword_names[0]));
 }

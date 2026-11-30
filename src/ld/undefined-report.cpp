@@ -75,8 +75,8 @@ static const char *spelling_suggestion_find(ld::Context *ctx, const char *name,
 
 /* lld's location of a reference: "SRC.c\n>>>               OBJ:(FUNC)" (the object's STT_FILE, the
    defined symbol around the offset, else SECTION+0xOFF; an archive member "M.o:(F) in archive A") */
-static void reference_location_describe(vbuffer *b, ld::Object *o, uint32_t sec,
-                                        uint64_t off)
+static void reference_location_describe(common::Buffer *b, ld::Object *o,
+                                        uint32_t sec, uint64_t off)
 {
     const char *src = nullptr, *path = o->path, *lp = strrchr(path, '('),
                *fn = nullptr;
@@ -100,29 +100,29 @@ static void reference_location_describe(vbuffer *b, ld::Object *o, uint32_t sec,
     else
         snprintf(obj, sizeof obj, "%s", path);
     if (src)
-        vbuffer_format_append(b, "%s\n>>>               ", src);
+        common::buffer_format_append(b, "%s\n>>>               ", src);
     if (fn)
-        vbuffer_format_append(b, "%s:(%s)", obj, fn);
+        common::buffer_format_append(b, "%s:(%s)", obj, fn);
     else
-        vbuffer_format_append(b, "%s:(%s+0x%llx)", obj,
-                              o->section_name_table +
-                                  o->section_headers[sec].sh_name,
-                              static_cast<unsigned long long>(off));
+        common::buffer_format_append(b, "%s:(%s+0x%llx)", obj,
+                                     o->section_name_table +
+                                         o->section_headers[sec].sh_name,
+                                     static_cast<unsigned long long>(off));
     if (lp && path[strlen(path) - 1] == ')')
-        vbuffer_format_append(b, " in archive %.*s",
-                              static_cast<int>(lp - path), path);
+        common::buffer_format_append(b, " in archive %.*s",
+                                     static_cast<int>(lp - path), path);
 }
 
 /* "undefined symbol: X" and every reference to it (lld: the first 3, then "referenced N more times") */
 static void undefined_references_report(ld::Context *ctx, uint32_t gid,
                                         ld::Object *first, bool spell)
 {
-    vbuffer b = {nullptr};
+    common::Buffer b = {nullptr};
     uint32_t nref = 0;
     ld::Object *reffile = nullptr;
 
-    vbuffer_format_append(&b, "undefined symbol: %s",
-                          ld::global_name(ctx, gid));
+    common::buffer_format_append(&b, "undefined symbol: %s",
+                                 ld::global_name(ctx, gid));
     for (auto object : ctx->inputs.objects) {
         ld::Object *o = object;
 
@@ -144,7 +144,7 @@ static void undefined_references_report(ld::Context *ctx, uint32_t gid,
                 if (!reffile)
                     reffile = o;
                 if (nref++ < 3) {
-                    vbuffer_format_append(&b, "\n>>> referenced by ");
+                    common::buffer_format_append(&b, "\n>>> referenced by ");
                     ld::reference_location_describe(&b, o, h->sh_info,
                                                     r[j].r_offset);
                 }
@@ -152,9 +152,10 @@ static void undefined_references_report(ld::Context *ctx, uint32_t gid,
         }
     }
     if (!nref)
-        vbuffer_format_append(&b, "\n>>> referenced by %s", first->path);
+        common::buffer_format_append(&b, "\n>>> referenced by %s", first->path);
     else if (nref > 3)
-        vbuffer_format_append(&b, "\n>>> referenced %u more times", nref - 3);
+        common::buffer_format_append(&b, "\n>>> referenced %u more times",
+                                     nref - 3);
     {
         const char *where = nullptr,
                    *alt = spell ? ld::spelling_suggestion_find(
@@ -163,10 +164,10 @@ static void undefined_references_report(ld::Context *ctx, uint32_t gid,
                                 : nullptr;
 
         if (alt)
-            vbuffer_format_append(
+            common::buffer_format_append(
                 &b, "\n>>> did you mean: %s\n>>> defined in: %s", alt, where);
     }
-    vbuffer_append(&b, "", 1);
+    common::buffer_append(&b, "", 1);
     ld::error_report(ctx, "%s", static_cast<const char *>(b.p));
     free(b.p);
 }

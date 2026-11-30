@@ -18,7 +18,7 @@ int main(int argc, char **argv)
     for (int i = 1; i < argc; i++)
         if (!strcmp(argv[i], "-mwasm64"))
             is_wasm = 1;
-    if (cmdlib_wants_help(argc, argv) ||
+    if (common::cmdlib_wants_help(argc, argv) ||
         (is_wasm && argc == 3 && !strcmp(argv[1], "-mwasm64") &&
          !strcmp(argv[2], "--help"))) {
         printf(

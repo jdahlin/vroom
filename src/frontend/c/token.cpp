@@ -119,7 +119,7 @@ CC_PRIVATE __attribute__((noinline)) void cc_token_fetch_lazy(cc *c,
     t->len = z->len;
     if (z->kind == lex::LEX_TOKEN_IDENTIFIER) {
         t->id = z->v;
-        t->s = vintern_ents[z->v].s;
+        t->s = common::intern_ents[z->v].s;
     } else {
         t->id = 0;
         t->s = c->lzs + z->v;

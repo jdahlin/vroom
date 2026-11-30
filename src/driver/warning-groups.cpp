@@ -27,7 +27,7 @@ VPRIV int warning_groups_check(driver::Job *job)
         bool strict = false;
 
         for (auto warning_argument :
-             vspan(job->warning_arguments, job->warning_argument_count))
+             common::vspan(job->warning_arguments, job->warning_argument_count))
             if (!strcmp(warning_argument, "-Werror=unknown-warning-option"))
                 strict = true;
         for (int i = 0; strict && i < job->warning_argument_count; i++) {

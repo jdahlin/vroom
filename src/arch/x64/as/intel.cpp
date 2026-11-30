@@ -261,7 +261,7 @@ VPRIV int x64_intel_convert(as::Context *a, char *mn, size_t capacity,
     bool branch = *mn == 'j' || !strcmp(mn, "call") || !strncmp(mn, "loop", 4);
     bool general_register = false;
 
-    for (const auto &xop : vspan(o, nops)) {
+    for (const auto &xop : common::vspan(o, nops)) {
         if (xop.kind == as::XK_EXPR && !branch)
             return as::error_report(a, "unsupported Intel syntax operand");
         if (xop.kind == as::XK_REG)

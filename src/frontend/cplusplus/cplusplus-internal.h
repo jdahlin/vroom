@@ -207,7 +207,7 @@ VPRIV int64_t cpp_attribute_value(const implementation_defined_behavior &b,
                                   const char *scope, size_t scope_length,
                                   const char *name, size_t name_length);
 /* a string literal of s's characters, " and \ escaped */
-VPRIV void string_literal_of(const char *s, vbuffer *out);
+VPRIV void string_literal_of(const char *s, common::Buffer *out);
 /* [ext.clang]: clang's __has_feature (extension false) and __has_extension */
 VPRIV bool has_feature(const implementation_defined_behavior &b,
                        const char *name, size_t length, bool extension);

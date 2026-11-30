@@ -401,13 +401,13 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
             dprintf(errfd, "%s%s", lav[i], i + 1 < nl ? " " : "\n");
     if (!status)
         status = link(nl, lav, ctx);
-    for (auto &entry : vspan(tmp, ntmp)) {
+    for (auto &entry : common::vspan(tmp, ntmp)) {
         char path[PATH_MAX + 64];
 
         unlink(driver::path_resolve(env->cwd, entry, path, sizeof path));
     }
 done:
-    for (auto entry : vspan(wl, nwl))
+    for (auto entry : common::vspan(wl, nwl))
         free(entry);
     free(wl);
     free(cav);

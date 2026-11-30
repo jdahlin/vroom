@@ -107,24 +107,24 @@ struct virbuild_vectorize_state {
        elements from a const state) */
     auto loop_blocks_range() const
     {
-        return vspan(loop_blocks, loop_block_count);
+        return common::vspan(loop_blocks, loop_block_count);
     }
 
     auto loop_blocks_range()
     {
-        return vspan(loop_blocks, loop_block_count);
+        return common::vspan(loop_blocks, loop_block_count);
     }
 
     /* the nfold elements at fold (an array: const elements from a const
        state) */
     auto fold_range() const
     {
-        return vspan(fold, nfold);
+        return common::vspan(fold, nfold);
     }
 
     auto fold_range()
     {
-        return vspan(fold, nfold);
+        return common::vspan(fold, nfold);
     }
 };
 

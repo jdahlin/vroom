@@ -65,7 +65,8 @@ static void merge_pieces_split(void *arg, size_t i)
                 q += es;
             }
             m->input_offsets[k] = static_cast<uint32_t>(p);
-            m->hash[k] = static_cast<uint32_t>(vdigest_xxh3(d + p, len)) >> 1;
+            m->hash[k] =
+                static_cast<uint32_t>(common::digest_xxh3(d + p, len)) >> 1;
             k++;
             p = q;
         }
@@ -76,7 +77,7 @@ static void merge_pieces_split(void *arg, size_t i)
         m->output_offsets = static_cast<uint32_t *>(ld::region_alloc(cnt * 4));
         for (uint32_t k = 0; k < cnt; k++) {
             m->input_offsets[k] = static_cast<uint32_t>(k * es);
-            m->hash[k] = static_cast<uint32_t>(vdigest_xxh3(
+            m->hash[k] = static_cast<uint32_t>(common::digest_xxh3(
                              d + static_cast<uint64_t>(k) * es, es)) >>
                          1;
         }

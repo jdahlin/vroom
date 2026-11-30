@@ -185,7 +185,7 @@ VPRIV void request_log(const struct vccd::Request *r, const char *kind,
                 kind,
                 "cc-host")) { /* the whole command line of a failed host job */
             fputs("vccd   argv:", stderr);
-            for (auto entry : vspan(r->argv, r->argc))
+            for (auto entry : common::vspan(r->argv, r->argc))
                 fprintf(stderr, " %s", entry);
             fputc('\n', stderr);
         }

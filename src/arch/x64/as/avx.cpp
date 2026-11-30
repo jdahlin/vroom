@@ -764,7 +764,7 @@ static int x64_mask_instruction(as::Context *a, const char *mn, as::XOp *o,
         return as::X64_NEXT;
     if (n != operands)
         return as::error_report(a, "invalid operand count");
-    for (const auto &xop : vspan(o, n))
+    for (const auto &xop : common::vspan(o, n))
         if (!x64_is_plain_mask(&xop))
             return as::error_report(a, "invalid operand for instruction");
     f.rm = &o[0];

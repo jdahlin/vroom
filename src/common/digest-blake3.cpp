@@ -7,6 +7,9 @@
 #include "common/fail.h"
 #include <string.h>
 
+namespace common
+{
+
 static inline uint32_t rd32(const uint8_t *p)
 {
     uint32_t v;
@@ -87,10 +90,10 @@ static void b3chunk(const uint8_t *in, size_t len, uint64_t ctr, int root,
         uint8_t blk[64] = {0};
         size_t bl = len - b * 64 < 64 ? len - b * 64 : 64;
         memcpy(blk, in + b * 64, bl);
-        uint32_t fl =
-            (b == 0 ? CHUNK_START : 0) | (b == nblk - 1 ? CHUNK_END : 0);
+        uint32_t fl = (b == 0 ? common::CHUNK_START : 0) |
+                      (b == nblk - 1 ? common::CHUNK_END : 0);
         if (b == nblk - 1 && root)
-            fl |= ROOT;
+            fl |= common::ROOT;
         b3compress(cv, blk, ctr, static_cast<uint32_t>(bl), fl, out);
         memcpy(cv, out, sizeof cv);
     }
@@ -102,12 +105,19 @@ static void b3parent(const uint32_t l[8], const uint32_t r[8], int root,
     uint8_t blk[64];
     memcpy(blk, l, 32);
     memcpy(blk + 32, r, 32);
-    b3compress(B3IV, blk, 0, 64, PARENT | (root ? ROOT : 0), out);
+    b3compress(B3IV, blk, 0, 64, common::PARENT | (root ? common::ROOT : 0),
+               out);
 }
 
 #ifdef __aarch64__
+} // namespace common
 #include <arm_neon.h>
+namespace common
+{
+} // namespace common
 #include <stdlib.h>
+namespace common
+{
 
 /* Four BLAKE3 compressions side by side, one lane per input (as BLAKE3's
  * blake3_neon.c hash_many): each input is nblocks 64-byte blocks, lane i's
@@ -266,7 +276,7 @@ void vdigest_blake3(const void *data, size_t len, uint8_t *out, size_t outlen)
     memcpy(out, o, outlen > 32 ? 32 : outlen);
 }
 #else
-void vdigest_blake3(const void *data, size_t len, uint8_t *out, size_t outlen)
+void digest_blake3(const void *data, size_t len, uint8_t *out, size_t outlen)
 {
     const uint8_t *in = static_cast<const uint8_t *>(data);
     uint32_t stack[54][8], o[16];
@@ -297,3 +307,5 @@ void vdigest_blake3(const void *data, size_t len, uint8_t *out, size_t outlen)
     memcpy(out, full, outlen > 32 ? 32 : outlen);
 }
 #endif
+
+} // namespace common

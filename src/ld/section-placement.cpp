@@ -66,7 +66,8 @@ VPRIV uint32_t input_section_description_match(ld::Context *ctx,
                 continue;
             ld::InputSectionDescription *d =
                 &ctx->script.input_descriptions.v[cc->index];
-            for (const auto &pattern : vspan(d->patterns, d->pattern_count))
+            for (const auto &pattern :
+                 common::vspan(d->patterns, d->pattern_count))
                 if (ld::pattern_match(&pattern, name)) {
                     res = cc->index;
                     break;

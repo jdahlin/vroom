@@ -57,15 +57,17 @@ static size_t pe_strtab_group(uint32_t from, uint32_t to, size_t size)
 {
     if (from >= to)
         return size;
-    vstring_ref *v =
-        static_cast<vstring_ref *>(malloc((to - from) * sizeof *v));
+    common::StringRef *v =
+        static_cast<common::StringRef *>(malloc((to - from) * sizeof *v));
     if (!v)
         pe_oom();
     for (uint32_t i = from; i < to; i++)
-        v[i - from] = VCC_LITERAL(vstring_ref, pe_strings[i].s, pe_strings[i].n,
-                                  &pe_strings[i].offset);
-    size = vstring_table_layout(v, to - from, static_cast<uint32_t>(size));
-    vstring_table_fill(reinterpret_cast<uint8_t *>(pe_strtab), v, to - from, 4);
+        v[i - from] = VCC_LITERAL(common::StringRef, pe_strings[i].s,
+                                  pe_strings[i].n, &pe_strings[i].offset);
+    size =
+        common::string_table_layout(v, to - from, static_cast<uint32_t>(size));
+    common::string_table_fill(reinterpret_cast<uint8_t *>(pe_strtab), v,
+                              to - from, 4);
     free(v);
     return size;
 }
@@ -720,7 +722,7 @@ static bool pe_write_run(void)
     }
     if (pe_cv_record && !pe_cv_record->os->removed) {
         uint8_t *cv = pe_chunk_buffer(img, pe_cv_record);
-        uint64_t h = cfg.build_id ? vdigest_xxh3(img, pe_file_size) : 0;
+        uint64_t h = cfg.build_id ? common::digest_xxh3(img, pe_file_size) : 0;
         if (cfg.build_id) {
             memcpy(cv, "RSDS", 4);
             pe_wr64(cv + 4, h);

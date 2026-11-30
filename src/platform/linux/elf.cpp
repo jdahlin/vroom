@@ -105,13 +105,14 @@ VPRIV void elf_reloc(obj::ElfObj *o, Out *w, obj::ElfFix *x, uint64_t P,
 /* ---- string table ---- */
 
 /* .strtab: tail-merged as StringTableBuilder (common/string-table.h), offsets from 1 */
-static void build_strtab(obj::ElfObj *o, Out *w, vstring_ref *v, uint32_t n)
+static void build_strtab(obj::ElfObj *o, Out *w, common::StringRef *v,
+                         uint32_t n)
 {
-    uint32_t size = vstring_table_layout(v, n, 1);
+    uint32_t size = common::string_table_layout(v, n, 1);
     uint8_t *t = static_cast<uint8_t *>(obj::rpush(&o->arena, size, 8));
 
     t[0] = 0;
-    vstring_table_fill(t, v, n, 0);
+    common::string_table_fill(t, v, n, 0);
     w->strtab = t;
     w->strsize = size;
 }
@@ -260,8 +261,8 @@ static size_t elf_finish_tail(obj::ElfObj *o, Out *w)
     }
     /* strings */
     uint32_t nstr = 0, cap = w->nsymtab + 2 * ns + 4;
-    vstring_ref *sv = static_cast<vstring_ref *>(
-        obj::rpush(&o->arena, sizeof(vstring_ref) * cap, 8));
+    common::StringRef *sv = static_cast<common::StringRef *>(
+        obj::rpush(&o->arena, sizeof(common::StringRef) * cap, 8));
     w->secname = static_cast<uint32_t *>(
         obj::rpush(&o->arena, sizeof(uint32_t) * ns * 2, 8));
     w->relaname = w->secname + ns;
@@ -270,23 +271,25 @@ static size_t elf_finish_tail(obj::ElfObj *o, Out *w)
     for (uint32_t s = 1; s < ns; s++) {
         obj::ElfSec *se = obj::elf_sec(o, s);
         sv[nstr++] =
-            VCC_LITERAL(vstring_ref, se->name, se->len, &w->secname[s]);
+            VCC_LITERAL(common::StringRef, se->name, se->len, &w->secname[s]);
         if (se->rela_idx) {
             char *rn =
                 static_cast<char *>(obj::rpush(&o->arena, se->len + 6, 1));
             memcpy(rn, ".rela", 5);
             memcpy(rn + 5, se->name, se->len);
             rn[se->len + 5] = 0;
-            sv[nstr++] =
-                VCC_LITERAL(vstring_ref, rn, se->len + 5, &w->relaname[s]);
+            sv[nstr++] = VCC_LITERAL(common::StringRef, rn, se->len + 5,
+                                     &w->relaname[s]);
         }
     }
-    sv[nstr++] = VCC_LITERAL(vstring_ref, ".symtab", 7, &w->symtab_name);
+    sv[nstr++] = VCC_LITERAL(common::StringRef, ".symtab", 7, &w->symtab_name);
     if (w->as_idx)
-        sv[nstr++] = VCC_LITERAL(vstring_ref, ".llvm_addrsig", 13, &w->as_name);
+        sv[nstr++] =
+            VCC_LITERAL(common::StringRef, ".llvm_addrsig", 13, &w->as_name);
     if (ngroup)
-        sv[nstr++] = VCC_LITERAL(vstring_ref, ".group", 6, &w->group_name);
-    sv[nstr++] = VCC_LITERAL(vstring_ref, ".strtab", 7, &w->strtab_name);
+        sv[nstr++] =
+            VCC_LITERAL(common::StringRef, ".group", 6, &w->group_name);
+    sv[nstr++] = VCC_LITERAL(common::StringRef, ".strtab", 7, &w->strtab_name);
     for (uint32_t k = 0; k < w->nsymtab; k++) {
         obj::ElfSym *y = obj::elf_symp(o, w->symtab[k]);
         if (y->flags & obj::ESYM_SECTION) {
@@ -297,7 +300,8 @@ static size_t elf_finish_tail(obj::ElfObj *o, Out *w)
             symname[k] = 0;
             continue;
         }
-        sv[nstr++] = VCC_LITERAL(vstring_ref, y->name, y->len, &symname[k]);
+        sv[nstr++] =
+            VCC_LITERAL(common::StringRef, y->name, y->len, &symname[k]);
     }
     build_strtab(o, w, sv, nstr);
     for (uint32_t k = 0; k < w->nsymtab; k++)

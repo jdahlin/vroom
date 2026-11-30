@@ -244,7 +244,7 @@ VPRIV int host_program_compile(const struct vccd::Request *r)
     if (!status)
         status = vccd::host_link(r, nl, lav);
 done:
-    for (auto &path : vspan(tmp, ntmp))
+    for (auto &path : common::vspan(tmp, ntmp))
         unlink(path);
     free(cav);
     free(lav);

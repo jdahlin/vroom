@@ -21,8 +21,11 @@
 #include "common/attributes.h"
 #include "common/fail.h"
 
+namespace common
+{
+
 /* a bump region over a reservation, by offset (the assembler, the object writer) */
-struct vregion {
+struct Region {
     uint8_t *base;
     size_t used, cap;
 #if VCC_ASAN
@@ -32,7 +35,7 @@ struct vregion {
 
 #if VCC_ASAN
 /* keep at least half a window poisoned past end */
-static inline void vregion_asan_extend(vregion *r, size_t end)
+static inline void vregion_asan_extend(common::Region *r, size_t end)
 {
     size_t stop;
 
@@ -50,7 +53,7 @@ static inline void vregion_asan_extend(vregion *r, size_t end)
 #endif
 
 /* an empty region over [base, base + cap) */
-static inline void vregion_init(vregion *r, void *base, size_t cap)
+static inline void region_init(common::Region *r, void *base, size_t cap)
 {
     r->base = static_cast<uint8_t *>(base);
     r->used = 0;
@@ -62,7 +65,7 @@ static inline void vregion_init(vregion *r, void *base, size_t cap)
 }
 
 /* ASan: start poisoning a region whose base, used and cap were set by hand */
-static inline void vregion_asan_start(vregion *r)
+static inline void region_asan_start(common::Region *r)
 {
 #if VCC_ASAN
     r->poisoned = r->used;
@@ -74,7 +77,7 @@ static inline void vregion_asan_start(vregion *r)
 
 /* back to used bytes (used <= r->used): what was allocated past it is gone */
 #if VCC_ASAN
-static inline void vregion_truncate(vregion *r, size_t used)
+static inline void vregion_truncate(common::Region *r, size_t used)
 {
     if (r->poisoned > used)
         VASAN_POISON(r->base + used, r->poisoned - used);
@@ -89,7 +92,7 @@ static inline void vregion_truncate(vregion *r, size_t used)
 
 /* the whole reservation addressable again, before it is unmapped or handed back */
 #if VCC_ASAN
-static inline void vregion_unpoison(vregion *r)
+static inline void vregion_unpoison(common::Region *r)
 {
     if (r->poisoned)
         VASAN_UNPOISON(r->base, r->poisoned);
@@ -100,8 +103,8 @@ static inline void vregion_unpoison(vregion *r)
 #endif
 
 /* the n bytes at offset u (aligned, u + n <= cap checked by the caller) */
-static inline VUSE
-    VRETNONNULL VNONNULL(1) void *vregion_take(vregion *r, size_t u, size_t n)
+static inline VUSE VRETNONNULL VNONNULL(1) void *region_take(common::Region *r,
+                                                             size_t u, size_t n)
 {
     r->used = u + n;
 #if VCC_ASAN
@@ -112,26 +115,27 @@ static inline VUSE
 }
 
 /* n bytes aligned to al (a power of two); fails the job with msg when full */
-static inline VUSE VRETNONNULL VNONNULL(1) void *vregion_push(vregion *r,
-                                                              size_t n,
-                                                              size_t al,
-                                                              const char *msg)
+static inline VUSE VRETNONNULL VNONNULL(1) void *region_push(common::Region *r,
+                                                             size_t n,
+                                                             size_t al,
+                                                             const char *msg)
 {
     size_t u = (r->used + al - 1) & ~(al - 1);
 
     if (u + n > r->cap)
-        vjob_fail(msg);
-    return vregion_take(r, u, n);
+        common::job_fail(msg);
+    return common::region_take(r, u, n);
 }
 
 /* a vregion used in 8-byte granules, as the preprocessor does (reset by vregion_truncate) */
-using varena = vregion;
+using Arena = common::Region;
 
-static inline VUSE VRETNONNULL VNONNULL(1) void *varena_alloc(varena *a,
-                                                              size_t n)
+static inline VUSE VRETNONNULL VNONNULL(1) void *arena_alloc(common::Arena *a,
+                                                             size_t n)
 {
-    return vregion_push(a, (n + 7) & ~static_cast<size_t>(7), 1,
-                        "preprocessor arena full");
+    return common::region_push(a, (n + 7) & ~static_cast<size_t>(7), 1,
+                               "preprocessor arena full");
 }
 
+} // namespace common
 #endif

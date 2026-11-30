@@ -16,7 +16,7 @@ namespace vir
 {
 
 struct PrintState {
-    vbuffer *buffer;
+    common::Buffer *buffer;
     const vir::Unit *unit;
     const vir::Function *function;
     const uint32_t *names; /* value index -> N of vN (VIR_BLOCK_NONE: none) */
@@ -32,7 +32,7 @@ const char *target_name(uint32_t t)
 
 static void print_append(vir::PrintState *p, const char *s)
 {
-    vbuffer_string_append(p->buffer, s);
+    common::buffer_string_append(p->buffer, s);
 }
 
 __attribute__((format(printf, 2, 3))) static void
@@ -45,9 +45,10 @@ print_append_format(vir::PrintState *p, const char *fmt, ...)
     va_start(ap, fmt);
     n = vsnprintf(t, sizeof(t), fmt, ap);
     va_end(ap);
-    vbuffer_append(p->buffer, t,
-                   n < static_cast<int>(sizeof(t)) ? static_cast<size_t>(n)
-                                                   : sizeof(t) - 1);
+    common::buffer_append(p->buffer, t,
+                          n < static_cast<int>(sizeof(t))
+                              ? static_cast<size_t>(n)
+                              : sizeof(t) - 1);
 }
 
 /* ---------------- numbers and strings ---------------- */
@@ -83,7 +84,7 @@ static void print_hexfloat_format(char *o, uint64_t bits, int ebits, int mbits)
 
 static void print_string_append(vir::PrintState *p, const char *s)
 {
-    vbuffer_append(p->buffer, "\"", 1);
+    common::buffer_append(p->buffer, "\"", 1);
     for (const unsigned char *c = reinterpret_cast<const unsigned char *>(s);
          *c; c++) {
         if (*c == '"' || *c == '\\')
@@ -93,17 +94,17 @@ static void print_string_append(vir::PrintState *p, const char *s)
         else if (*c == '\t')
             vir::print_append(p, "\\t");
         else if (*c >= 32 && *c < 127)
-            vbuffer_append(p->buffer, c, 1);
+            common::buffer_append(p->buffer, c, 1);
         else
             vir::print_append_format(p, "\\%03o", *c);
     }
-    vbuffer_append(p->buffer, "\"", 1);
+    common::buffer_append(p->buffer, "\"", 1);
 }
 
 static void print_bytes_append(vir::PrintState *p, const char *s, uint64_t n)
 {
-    vbuffer_append(p->buffer, "\"", 1);
-    for (auto entry : vspan(s, n)) {
+    common::buffer_append(p->buffer, "\"", 1);
+    for (auto entry : common::vspan(s, n)) {
         unsigned char c = static_cast<unsigned char>(entry);
 
         if (c == '"' || c == '\\')
@@ -113,55 +114,55 @@ static void print_bytes_append(vir::PrintState *p, const char *s, uint64_t n)
         else if (c == '\t')
             vir::print_append(p, "\\t");
         else if (c >= 32 && c < 127)
-            vbuffer_append(p->buffer, &c, 1);
+            common::buffer_append(p->buffer, &c, 1);
         else
             vir::print_append_format(p, "\\%03o", c);
     }
-    vbuffer_append(p->buffer, "\"", 1);
+    common::buffer_append(p->buffer, "\"", 1);
 }
 
 /* ---------------- signatures and groups ---------------- */
 
-void print_group(vbuffer *b, uint32_t w0, uint32_t w1)
+void print_group(common::Buffer *b, uint32_t w0, uint32_t w1)
 {
     switch (VIR_GROUP_KIND(w0)) {
     case vir::VIR_GROUP_NONE:
-        vbuffer_string_append(b, "none");
+        common::buffer_string_append(b, "none");
         break;
     case vir::VIR_GROUP_SRET:
-        vbuffer_string_append(b, "sret");
+        common::buffer_string_append(b, "sret");
         break;
     case vir::VIR_GROUP_MEM:
-        vbuffer_format_append(b, "mem %u align %u", VIR_GROUP_SIZE(w1),
-                              1u << VIR_GROUP_ALIGN_LOG2(w1));
+        common::buffer_format_append(b, "mem %u align %u", VIR_GROUP_SIZE(w1),
+                                     1u << VIR_GROUP_ALIGN_LOG2(w1));
         break;
     default:
         for (uint32_t i = 0; i < VIR_GROUP_PIECE_COUNT(w0) && i < 4; i++) {
             uint32_t c = VIR_GROUP_CLASS(w0, i);
 
-            vbuffer_format_append(b, "%s%s", i ? ":" : "",
-                                  c == vir::VIR_CLASS_INT   ? "int"
-                                  : c == vir::VIR_CLASS_F32 ? "f32"
-                                  : c == vir::VIR_CLASS_F64 ? "f64"
-                                                            : "?");
+            common::buffer_format_append(b, "%s%s", i ? ":" : "",
+                                         c == vir::VIR_CLASS_INT   ? "int"
+                                         : c == vir::VIR_CLASS_F32 ? "f32"
+                                         : c == vir::VIR_CLASS_F64 ? "f64"
+                                                                   : "?");
         }
         break;
     }
 }
 
-void print_signature(vbuffer *b, const uint32_t *w)
+void print_signature(common::Buffer *b, const uint32_t *w)
 {
     uint32_t ng = VIR_SIGNATURE_GROUP_COUNT(w[0]);
 
-    vbuffer_string_append(b, "(");
+    common::buffer_string_append(b, "(");
     for (uint32_t i = 0; i < ng; i++) {
         if (i)
-            vbuffer_string_append(b, ", ");
+            common::buffer_string_append(b, ", ");
         vir::print_group(b, w[3 + 2 * i], w[4 + 2 * i]);
     }
     if (VIR_SIGNATURE_IS_VARIADIC(w[0]))
-        vbuffer_string_append(b, ng ? ", ..." : "...");
-    vbuffer_string_append(b, ") -> ");
+        common::buffer_string_append(b, ng ? ", ..." : "...");
+    common::buffer_string_append(b, ") -> ");
     vir::print_group(b, w[1], w[2]);
 }
 
@@ -800,7 +801,8 @@ static void print_function_append(vir::PrintState *p, const vir::Function *f)
     vir::print_append(p, "}\n");
 }
 
-void print_function(vbuffer *b, const vir::Unit *u, const vir::Function *f)
+void print_function(common::Buffer *b, const vir::Unit *u,
+                    const vir::Function *f)
 {
     vir::PrintState p = {b, u, f, f->scratch};
     uint32_t *nm = f->scratch, n = 0;
@@ -855,7 +857,7 @@ static void print_items_append(vir::PrintState *p, const vir::Unit *u,
     }
 }
 
-void print_unit(vbuffer *b, const vir::Unit *u)
+void print_unit(common::Buffer *b, const vir::Unit *u)
 {
     vir::PrintState p = {b, u, nullptr, nullptr};
 

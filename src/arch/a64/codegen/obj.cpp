@@ -725,8 +725,8 @@ static uint32_t a64_commit_patch_lower_bound(const codegen_commit_patch *pt,
  * are spread out, and labels (loff) and records (pt) move with them.
  * Returns the number of words added.
  */
-static uint32_t a64_commit_relax(vspan_range<const a64_record> in, uint32_t *wb,
-                                 uint32_t at, uint32_t *loff,
+static uint32_t a64_commit_relax(common::vspan_range<const a64_record> in,
+                                 uint32_t *wb, uint32_t at, uint32_t *loff,
                                  codegen_commit_patch *pt, uint32_t npt)
 {
     static _Thread_local uint32_t
@@ -839,12 +839,12 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
         if (unlikely(
                 at >
                 A64_BRANCH_IMMEDIATE19_MAX)) /* a label can be out of a conditional branch's reach */
-            at += a64_commit_relax(vspan(in, h->record_count), wb, at, loff, pt,
-                                   npt);
+            at += a64_commit_relax(common::vspan(in, h->record_count), wb, at,
+                                   loff, pt, npt);
         obj::elf_code(o, frag);
         base = obj::elf_frag(o, frag)->size;
         p = obj::elf_grow(o, frag, static_cast<size_t>(at) * 4);
-        for (const auto &patch : vspan(pt, npt)) {
+        for (const auto &patch : common::vspan(pt, npt)) {
             const a64_record *i = &in[patch.record_index];
             uint32_t a = patch.word_position;
             int64_t d;
@@ -880,7 +880,7 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
             a64_encode_record(i, wb + a, &f, loff, a);
         }
         memcpy(p, wb, static_cast<size_t>(at) * 4);
-        for (const auto &patch : vspan(pt, npt)) {
+        for (const auto &patch : common::vspan(pt, npt)) {
             const codegen_commit_fixup *g = &patch.fixup;
             uint32_t a = patch.word_position, y;
 

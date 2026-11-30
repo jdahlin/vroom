@@ -288,7 +288,7 @@ static int label_define(as::Context *a, const char *s, size_t n)
 {
     if (as::char_is_digit(static_cast<unsigned char>(s[0]))) {
         uint32_t num = 0;
-        for (auto entry : vspan(s, n))
+        for (auto entry : common::vspan(s, n))
             num = num * 10 + static_cast<uint32_t>(entry - '0');
         as::NumericLabel *nl = as::numeric_label_find(a, num);
         uint32_t y = nl->forward ? nl->forward : as::symbol_temporary(a);
@@ -372,7 +372,7 @@ static int symbol_assign(as::Context *a, as::Text n, const char *p,
             }
         }
         for (
-            auto &register_aliase : vspan(
+            auto &register_aliase : common::vspan(
                 a->register_aliases,
                 a->register_alias_count)) /* (redefined as a value: no longer an alias) */
             if (register_aliase.sym == y)
@@ -939,7 +939,7 @@ static int statement_assemble(as::Context *a, const char *p, const char *e)
             break;
         if (q < e && *q == ':') {
             int numeric = 1;
-            for (auto entry : vspan(w.text, w.length))
+            for (auto entry : common::vspan(w.text, w.length))
                 if (!as::char_is_digit(static_cast<unsigned char>(entry)))
                     numeric = 0;
             if (!numeric &&
@@ -1016,8 +1016,9 @@ as::Context *as_new(void)
     a->definitions.base = static_cast<uint8_t *>(
         as::region_reserve(static_cast<size_t>(1) << 30));
     a->definitions.cap = static_cast<size_t>(1) << 30;
-    vregion_asan_start(&a->expansion_text); /* (used: 0, a fresh mapping) */
-    vregion_asan_start(&a->definitions);
+    common::region_asan_start(
+        &a->expansion_text); /* (used: 0, a fresh mapping) */
+    common::region_asan_start(&a->definitions);
     a->statement_buffer.base = static_cast<uint8_t *>(
         as::region_reserve(static_cast<size_t>(1) << 24));
     a->statement_buffer.cap = static_cast<size_t>(1) << 24;

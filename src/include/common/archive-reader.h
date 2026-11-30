@@ -20,31 +20,34 @@
 #include <stddef.h>
 #include <stdint.h>
 
+namespace common
+{
+
 enum { VARCHIVE_MAGIC_SIZE = 8, VARCHIVE_HEADER_SIZE = 60 };
 
-enum varchive_format {
+enum ArchiveFormat {
     VARCHIVE_FORMAT_NONE,    /* not an archive (or shorter than its magic) */
     VARCHIVE_FORMAT_REGULAR, /* "!<arch>\n" */
     VARCHIVE_FORMAT_THIN,    /* "!<thin>\n" */
 };
 
-enum varchive_member_kind {
+enum ArchiveMemberKind {
     VARCHIVE_MEMBER_SYMBOL_TABLE, /* "/", "/SYM64/", BSD's "__.SYMDEF" ones */
     VARCHIVE_MEMBER_LONG_NAMES,   /* "//" */
     VARCHIVE_MEMBER_FILE,         /* a member file */
 };
 
-enum varchive_name_kind {
+enum ArchiveNameKind {
     VARCHIVE_NAME_SHORT, /* in the header: up to the first '/', else without trailing spaces */
     VARCHIVE_NAME_LONG, /* "/OFFSET" into "//", up to "/\n" */
     VARCHIVE_NAME_BSD,  /* "#1/LENGTH": the first LENGTH bytes of the data */
 };
 
-struct varchive_member {
+struct ArchiveMember {
     const char *header;   /* its 60 bytes */
     size_t header_offset; /* in the archive */
-    varchive_member_kind kind;
-    varchive_name_kind name_kind;
+    common::ArchiveMemberKind kind;
+    common::ArchiveNameKind name_kind;
     bool
         header_valid; /* ends in "`\n"; a BSD name is no longer than the data */
     bool has_data;    /* false for a thin archive's member files */
@@ -57,7 +60,7 @@ struct varchive_member {
     bool name_ends_in_slash; /* a long name ended in '/' before its '\n' */
 };
 
-struct varchive_cursor {
+struct ArchiveCursor {
     const uint8_t *bytes;
     size_t size;
     size_t offset; /* of the next header */
@@ -69,17 +72,19 @@ struct varchive_cursor {
 };
 
 /* what the first bytes of a file say it is */
-varchive_format varchive_format_detect(const void *bytes, size_t size);
+common::ArchiveFormat archive_format_detect(const void *bytes, size_t size);
 
 /* a cursor at the first header; thin from the magic, which is not checked */
-void varchive_cursor_init(varchive_cursor *cursor, const void *bytes,
-                          size_t size);
+void archive_cursor_init(common::ArchiveCursor *cursor, const void *bytes,
+                         size_t size);
 
 /* the header at the cursor into *member; false when fewer than 60 bytes are left */
-bool varchive_member_next(varchive_cursor *cursor, varchive_member *member);
+bool archive_member_next(common::ArchiveCursor *cursor,
+                         common::ArchiveMember *member);
 
 /* the cursor past member (its data, unless a thin archive's member file) */
-void varchive_cursor_advance(varchive_cursor *cursor,
-                             const varchive_member *member);
+void archive_cursor_advance(common::ArchiveCursor *cursor,
+                            const common::ArchiveMember *member);
 
+} // namespace common
 #endif

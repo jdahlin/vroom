@@ -280,29 +280,30 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
             }
             return;
         case CC_VALUE_FLOAT:
-            if (n <= 8 && cv.ld && vsoftfloat_is_nan(cv.q)) {
-                codegen_data_store(
-                    e, off,
-                    vsoftfloat_nan_storage(cv.q,
-                                           KIND(c, ty) == AST_TYPE_BFLOAT16 ? 7
-                                           : n == 2                         ? 10
-                                           : n == 4 ? 23
-                                                    : 52,
-                                           KIND(c, ty) == AST_TYPE_BFLOAT16 ? 8
-                                           : n == 2                         ? 5
-                                           : n == 4 ? 8
-                                                    : 11),
-                    n);
+            if (n <= 8 && cv.ld && common::softfloat_is_nan(cv.q)) {
+                codegen_data_store(e, off,
+                                   common::softfloat_nan_storage(
+                                       cv.q,
+                                       KIND(c, ty) == AST_TYPE_BFLOAT16 ? 7
+                                       : n == 2                         ? 10
+                                       : n == 4                         ? 23
+                                                                        : 52,
+                                       KIND(c, ty) == AST_TYPE_BFLOAT16 ? 8
+                                       : n == 2                         ? 5
+                                       : n == 4                         ? 8
+                                                                        : 11),
+                                   n);
                 return;
             }
             if (n == 2) {
                 codegen_data_store(
                     e, off,
                     (KIND(c, ty) == AST_TYPE_BFLOAT16
-                         ? vsoftfloat_to_bfloat16(
-                               cv.ld ? cv.q : vsoftfloat_of_double(cv.f))
-                         : vsoftfloat_to_half(
-                               cv.ld ? cv.q : vsoftfloat_of_double(cv.f))),
+                         ? common::softfloat_to_bfloat16(
+                               cv.ld ? cv.q : common::softfloat_of_double(cv.f))
+                         : common::softfloat_to_half(
+                               cv.ld ? cv.q
+                                     : common::softfloat_of_double(cv.f))),
                     2);
             } else if (n == 4) {
                 float f = static_cast<float>(cv.f);
@@ -320,7 +321,7 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
                     uint8_t xb[10];
                     uint64_t lo;
 
-                    vsoftfloat_to_x87(q, xb);
+                    common::softfloat_to_x87(q, xb);
                     memcpy(&lo, xb, 8);
                     codegen_data_store(e, off, lo, 8);
                     codegen_data_store(e, off + 8,
@@ -428,7 +429,8 @@ static void codegen_data_relocations_sort(codegen_context *e)
 
     qsort(e->relocations, e->relocation_count, sizeof(e->relocations[0]),
           codegen_data_relocation_compare);
-    for (const auto &relocation : vspan(e->relocations, e->relocation_count)) {
+    for (const auto &relocation :
+         common::vspan(e->relocations, e->relocation_count)) {
         if (relocation.sequence == UINT32_MAX)
             continue;
         if (k && e->relocations[k - 1].offset == relocation.offset)
@@ -465,7 +467,7 @@ static void codegen_data_item_append(codegen_context *e, uint64_t size,
 }
 
 /* the bytes in e->data with e->rel, as directives */
-static void codegen_data_directives_append(codegen_context *e, tbuf *b,
+static void codegen_data_directives_append(codegen_context *e, common::tbuf *b,
                                            uint64_t size)
 {
     uint64_t o = 0;
@@ -482,7 +484,7 @@ static void codegen_data_directives_append(codegen_context *e, tbuf *b,
                               ? e->relocations[ri].size_bytes
                               : 8;
 
-            vtext_string_append(
+            common::vtext_string_append(
                 b, sz == 4
                        ? (WASM(e->compile_context)             ? "\t.int32\t"
                           : CODEGEN_IS_X64(e->compile_context) ? "\t.long\t"
@@ -494,11 +496,11 @@ static void codegen_data_directives_append(codegen_context *e, tbuf *b,
                                             e->relocations[ri].reference,
                                             e->relocations[ri].addend);
             if (e->relocations[ri].subtrahend) {
-                vtext_char_append(b, '-');
+                common::vtext_char_append(b, '-');
                 codegen_reference_name_append(
                     e->compile_context, b, e->relocations[ri].subtrahend - 1);
             }
-            vtext_char_append(b, '\n');
+            common::vtext_char_append(b, '\n');
             o += sz;
             ri++;
             continue;
@@ -510,9 +512,9 @@ static void codegen_data_directives_append(codegen_context *e, tbuf *b,
                 z++;
             if (z - o >= 8 || z == end) {
                 if (z > o) {
-                    vtext_string_append(b, "\t.zero\t");
-                    vtext_unsigned_append(b, z - o);
-                    vtext_char_append(b, '\n');
+                    common::vtext_string_append(b, "\t.zero\t");
+                    common::vtext_unsigned_append(b, z - o);
+                    common::vtext_char_append(b, '\n');
                 }
                 o = z;
                 continue;
@@ -522,18 +524,18 @@ static void codegen_data_directives_append(codegen_context *e, tbuf *b,
 
                 /* o < data.n here; past it the bytes are zero, not what the buffer holds */
                 memcpy(&w, d + o, o + 8 <= e->data.n ? 8 : e->data.n - o);
-                vtext_string_append(b, WASM(e->compile_context) ? "\t.int64\t"
-                                       : CODEGEN_IS_X64(e->compile_context)
-                                           ? "\t.quad\t"
-                                           : "\t.xword\t");
-                vtext_hex_prefixed_append(b, w);
-                vtext_char_append(b, '\n');
+                common::vtext_string_append(
+                    b, WASM(e->compile_context)             ? "\t.int64\t"
+                       : CODEGEN_IS_X64(e->compile_context) ? "\t.quad\t"
+                                                            : "\t.xword\t");
+                common::vtext_hex_prefixed_append(b, w);
+                common::vtext_char_append(b, '\n');
                 o += 8;
                 continue;
             }
-            vtext_string_append(b, "\t.byte\t");
-            vtext_unsigned_append(b, o < e->data.n ? d[o] : 0);
-            vtext_char_append(b, '\n');
+            common::vtext_string_append(b, "\t.byte\t");
+            common::vtext_unsigned_append(b, o < e->data.n ? d[o] : 0);
+            common::vtext_char_append(b, '\n');
             o++;
         }
     }
@@ -552,7 +554,7 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
 {
     cc *c = e->compile_context;
     const sym *y = &c->syms[s];
-    tbuf *b = &e->out;
+    common::tbuf *b = &e->out;
     size_t start = b->n;
     uint64_t size = codegen_type_size(c, y->ty);
     uint32_t align = codegen_symbol_alignment(c, s);
@@ -581,20 +583,20 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
 
         /* _Thread_local: an ordinary object, as LLVM strips TLS from a
 		 * module without shared memory (no -pthread) */
-        vtext_string_append(b, "\t.section\t");
+        common::vtext_string_append(b, "\t.section\t");
         if (a->section) {
-            vtext_string_append(b, c->strs[a->section - 1].s);
+            common::vtext_string_append(b, c->strs[a->section - 1].s);
         } else {
             /* a quoted name: the whole section name in quotes, as clang */
             bool q = codegen_symbol_name_is_quoted(c, s);
             size_t at;
 
             if (q)
-                vtext_char_append(b, '"');
-            vtext_string_append(b, codegen_type_is_all_const(c, y->ty)
-                                       ? ".rodata."
-                                   : zero ? ".bss."
-                                          : ".data.");
+                common::vtext_char_append(b, '"');
+            common::vtext_string_append(b, codegen_type_is_all_const(c, y->ty)
+                                               ? ".rodata."
+                                           : zero ? ".bss."
+                                                  : ".data.");
             at = b->n;
             codegen_symbol_name_append(c, b, s);
             if (q) {
@@ -602,34 +604,34 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
                 b->n--;
             }
         }
-        vtext_string_append(b, ",\"\",@\n");
+        common::vtext_string_append(b, ",\"\",@\n");
         if (global) {
-            vtext_string_append(b, (y->flags & AST_SYMBOL_FLAG_WEAK)
-                                       ? "\t.weak\t"
-                                       : "\t.globl\t");
+            common::vtext_string_append(b, (y->flags & AST_SYMBOL_FLAG_WEAK)
+                                               ? "\t.weak\t"
+                                               : "\t.globl\t");
             codegen_symbol_name_append(c, b, s);
-            vtext_char_append(b, '\n');
+            common::vtext_char_append(b, '\n');
         }
-        vtext_string_append(b, "\t.p2align\t");
-        vtext_unsigned_append(
+        common::vtext_string_append(b, "\t.p2align\t");
+        common::vtext_unsigned_append(
             b, static_cast<uint64_t>(__builtin_ctz(align ? align : 1)));
-        vtext_string_append(b, "\n\t.type\t");
+        common::vtext_string_append(b, "\n\t.type\t");
         codegen_symbol_name_append(c, b, s);
-        vtext_string_append(b, ",@object\n");
+        common::vtext_string_append(b, ",@object\n");
         codegen_symbol_name_append(c, b, s);
-        vtext_string_append(b, ":\n");
+        common::vtext_string_append(b, ":\n");
         if (zero && !e->relocation_count) {
-            vtext_string_append(b, "\t.zero\t");
-            vtext_unsigned_append(b, size ? size : 1);
-            vtext_char_append(b, '\n');
+            common::vtext_string_append(b, "\t.zero\t");
+            common::vtext_unsigned_append(b, size ? size : 1);
+            common::vtext_char_append(b, '\n');
         } else {
             codegen_data_directives_append(e, b, size);
         }
-        vtext_string_append(b, "\t.size\t");
+        common::vtext_string_append(b, "\t.size\t");
         codegen_symbol_name_append(c, b, s);
-        vtext_string_append(b, ", ");
-        vtext_unsigned_append(b, size ? size : 1);
-        vtext_char_append(b, '\n');
+        common::vtext_string_append(b, ", ");
+        common::vtext_unsigned_append(b, size ? size : 1);
+        common::vtext_char_append(b, '\n');
         e->unit->object_total++;
         codegen_chunk_add(e, (static_cast<uint64_t>(s) << 1) | 1, start);
         return;
@@ -655,9 +657,9 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
                                      align);
         h = codegen_item_open(e, CODEGEN_ITEM_TEXT);
         if (zero && !e->relocation_count) {
-            vtext_string_append(b, "\t.zero\t");
-            vtext_unsigned_append(b, size ? size : 1);
-            vtext_char_append(b, '\n');
+            common::vtext_string_append(b, "\t.zero\t");
+            common::vtext_unsigned_append(b, size ? size : 1);
+            common::vtext_char_append(b, '\n');
         } else {
             codegen_data_directives_append(e, b, size);
         }
@@ -693,17 +695,17 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
         }
         codegen_symbol_header_append(e, b, s, false, sec, align);
         if (zero && !e->relocation_count) {
-            vtext_string_append(b, "\t.zero\t");
-            vtext_unsigned_append(b, size ? size : 1);
-            vtext_char_append(b, '\n');
+            common::vtext_string_append(b, "\t.zero\t");
+            common::vtext_unsigned_append(b, size ? size : 1);
+            common::vtext_char_append(b, '\n');
         } else {
             codegen_data_directives_append(e, b, size);
         }
-        vtext_string_append(b, "\t.size\t");
+        common::vtext_string_append(b, "\t.size\t");
         codegen_symbol_name_append(c, b, s);
-        vtext_string_append(b, ", ");
-        vtext_unsigned_append(b, size);
-        vtext_char_append(b, '\n');
+        common::vtext_string_append(b, ", ");
+        common::vtext_unsigned_append(b, size);
+        common::vtext_char_append(b, '\n');
         e->unit->object_total++;
         codegen_chunk_add(e, (static_cast<uint64_t>(s) << 1) | 1, start);
         return;
@@ -718,35 +720,36 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
         /* the same TLV layout as text; a64_darwin_text_translate names the sections */
         bool global = y->sc != AST_STORAGE_STATIC && y->depth == 0 && y->name;
 
-        vtext_string_append(b, zero ? "\t.section\t.tbss,\"aw\",@nobits\n"
-                                    : "\t.section\t.tdata,\"aw\",@progbits\n");
-        vtext_string_append(b, "\t.p2align\t");
-        vtext_unsigned_append(
+        common::vtext_string_append(
+            b, zero ? "\t.section\t.tbss,\"aw\",@nobits\n"
+                    : "\t.section\t.tdata,\"aw\",@progbits\n");
+        common::vtext_string_append(b, "\t.p2align\t");
+        common::vtext_unsigned_append(
             b, static_cast<uint64_t>(__builtin_ctz(align ? align : 1)));
-        vtext_char_append(b, '\n');
+        common::vtext_char_append(b, '\n');
         codegen_symbol_name_append(c, b, s);
-        vtext_string_append(b, "$tlv$init:\n");
+        common::vtext_string_append(b, "$tlv$init:\n");
         if (zero && !e->relocation_count) {
-            vtext_string_append(b, "\t.zero\t");
-            vtext_unsigned_append(b, size ? size : 1);
-            vtext_char_append(b, '\n');
+            common::vtext_string_append(b, "\t.zero\t");
+            common::vtext_unsigned_append(b, size ? size : 1);
+            common::vtext_char_append(b, '\n');
         } else {
             codegen_data_directives_append(e, b, size);
         }
-        vtext_string_append(b, "\t.section\t.tlv,\"aw\",@progbits\n");
+        common::vtext_string_append(b, "\t.section\t.tlv,\"aw\",@progbits\n");
         if (global) {
-            vtext_string_append(b, (y->flags & AST_SYMBOL_FLAG_WEAK)
-                                       ? "\t.weak\t"
-                                       : "\t.globl\t");
+            common::vtext_string_append(b, (y->flags & AST_SYMBOL_FLAG_WEAK)
+                                               ? "\t.weak\t"
+                                               : "\t.globl\t");
             codegen_symbol_name_append(c, b, s);
-            vtext_char_append(b, '\n');
+            common::vtext_char_append(b, '\n');
         }
-        vtext_string_append(b, "\t.p2align\t3\n");
+        common::vtext_string_append(b, "\t.p2align\t3\n");
         codegen_symbol_name_append(c, b, s);
-        vtext_string_append(
+        common::vtext_string_append(
             b, ":\n\t.xword\t__tlv_bootstrap\n\t.xword\t0\n\t.xword\t");
         codegen_symbol_name_append(c, b, s);
-        vtext_string_append(b, "$tlv$init\n");
+        common::vtext_string_append(b, "$tlv$init\n");
         e->unit->object_total++;
         codegen_chunk_add(e, (static_cast<uint64_t>(s) << 1) | 1, start);
         return;
@@ -763,33 +766,34 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
         b->n = (b->n + 7) & ~static_cast<size_t>(7);
         start = b->n;
         h = codegen_item_open(e, CODEGEN_ITEM_TEXT);
-        vtext_string_append(b, zero ? "\t.section\t.tbss,\"aw\",@nobits\n"
-                                    : "\t.section\t.tdata,\"aw\",@progbits\n");
-        vtext_string_append(b, "\t.p2align\t");
-        vtext_unsigned_append(
+        common::vtext_string_append(
+            b, zero ? "\t.section\t.tbss,\"aw\",@nobits\n"
+                    : "\t.section\t.tdata,\"aw\",@progbits\n");
+        common::vtext_string_append(b, "\t.p2align\t");
+        common::vtext_unsigned_append(
             b, static_cast<uint64_t>(__builtin_ctz(align ? align : 1)));
-        vtext_char_append(b, '\n');
+        common::vtext_char_append(b, '\n');
         codegen_symbol_name_append(c, b, s);
-        vtext_string_append(b, "$tlv$init:\n");
+        common::vtext_string_append(b, "$tlv$init:\n");
         codegen_item_close(e, h);
         codegen_data_item_append(
             e, zero && !e->relocation_count ? (size ? size : 1) : size,
             zero && !e->relocation_count);
         h = codegen_item_open(e, CODEGEN_ITEM_TEXT);
-        vtext_string_append(b, "\t.section\t.tlv,\"aw\",@progbits\n");
+        common::vtext_string_append(b, "\t.section\t.tlv,\"aw\",@progbits\n");
         if (global) {
-            vtext_string_append(b, (y->flags & AST_SYMBOL_FLAG_WEAK)
-                                       ? "\t.weak\t"
-                                       : "\t.globl\t");
+            common::vtext_string_append(b, (y->flags & AST_SYMBOL_FLAG_WEAK)
+                                               ? "\t.weak\t"
+                                               : "\t.globl\t");
             codegen_symbol_name_append(c, b, s);
-            vtext_char_append(b, '\n');
+            common::vtext_char_append(b, '\n');
         }
-        vtext_string_append(b, "\t.p2align\t3\n");
+        common::vtext_string_append(b, "\t.p2align\t3\n");
         codegen_symbol_name_append(c, b, s);
-        vtext_string_append(
+        common::vtext_string_append(
             b, ":\n\t.xword\t__tlv_bootstrap\n\t.xword\t0\n\t.xword\t");
         codegen_symbol_name_append(c, b, s);
-        vtext_string_append(b, "$tlv$init\n");
+        common::vtext_string_append(b, "$tlv$init\n");
         codegen_item_close(e, h);
         e->unit->object_total++;
         codegen_chunk_add(e, (static_cast<uint64_t>(s) << 1) | 1, start);
@@ -833,22 +837,22 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
                                  align);
     if (zero && !e->relocation_count) {
         if (a->section && !strncmp(c->strs[a->section - 1].s, ".bss", 4)) {
-            vtext_string_append(b, "\t.zero\t");
-            vtext_unsigned_append(b, size ? size : 1);
-            vtext_char_append(b, '\n');
+            common::vtext_string_append(b, "\t.zero\t");
+            common::vtext_unsigned_append(b, size ? size : 1);
+            common::vtext_char_append(b, '\n');
         } else {
-            vtext_string_append(b, "\t.zero\t");
-            vtext_unsigned_append(b, size ? size : 1);
-            vtext_char_append(b, '\n');
+            common::vtext_string_append(b, "\t.zero\t");
+            common::vtext_unsigned_append(b, size ? size : 1);
+            common::vtext_char_append(b, '\n');
         }
     } else {
         codegen_data_directives_append(e, b, size);
     }
-    vtext_string_append(b, "\t.size\t");
+    common::vtext_string_append(b, "\t.size\t");
     codegen_symbol_name_append(c, b, s);
-    vtext_string_append(b, ", ");
-    vtext_unsigned_append(b, size);
-    vtext_char_append(b, '\n');
+    common::vtext_string_append(b, ", ");
+    common::vtext_unsigned_append(b, size);
+    common::vtext_char_append(b, '\n');
     e->unit->object_total++;
     codegen_chunk_add(e, (static_cast<uint64_t>(s) << 1) | 1, start);
 }
@@ -857,7 +861,7 @@ VPRIV void codegen_string_literal_emit(codegen_context *e, uint32_t i)
 {
     cc *c = e->compile_context;
     const cstr *s = &c->strs[i];
-    tbuf *b = &e->out;
+    common::tbuf *b = &e->out;
     size_t start = b->n;
     bool nul = false;
     uint64_t n = static_cast<uint64_t>(s->n) * s->esz;
@@ -885,13 +889,15 @@ VPRIV void codegen_string_literal_emit(codegen_context *e, uint32_t i)
         start = b->n;
         h = codegen_item_open(e, CODEGEN_ITEM_TEXT);
         if (nul)
-            vtext_string_append(b, "\t.section\t.rodata,\"a\",@progbits\n");
+            common::vtext_string_append(
+                b, "\t.section\t.rodata,\"a\",@progbits\n");
         else
-            vtext_format_append(
+            common::vtext_format_append(
                 b, "\t.section\t.rodata.str%u.%u,\"aMS\",@progbits,%u\n",
                 s->esz, s->esz, s->esz);
         if (s->esz > 1)
-            vtext_format_append(b, "\t.p2align\t%d\n", s->esz == 2 ? 1 : 2);
+            common::vtext_format_append(b, "\t.p2align\t%d\n",
+                                        s->esz == 2 ? 1 : 2);
         codegen_item_close(e, h);
         h = codegen_item_open(e, CODEGEN_ITEM_LABEL);
         memcpy(codegen_item_room_need(e, 4), &ref, 4);
@@ -913,55 +919,58 @@ VPRIV void codegen_string_literal_emit(codegen_context *e, uint32_t i)
         th = codegen_item_open(e, CODEGEN_ITEM_TEXT);
     }
     if (WASM(c))
-        vtext_format_append(b, "\t.section\t.rodata..L.str.%u,\"\",@\n", i);
+        common::vtext_format_append(b, "\t.section\t.rodata..L.str.%u,\"\",@\n",
+                                    i);
     else if (CODEGEN_IS_WIN64(c))
-        vtext_string_append(b, "\t.section\t.rdata,\"dr\"\n");
+        common::vtext_string_append(b, "\t.section\t.rdata,\"dr\"\n");
     else if (nul)
-        vtext_string_append(b, "\t.section\t.rodata,\"a\",@progbits\n");
+        common::vtext_string_append(b, "\t.section\t.rodata,\"a\",@progbits\n");
     else
-        vtext_format_append(
+        common::vtext_format_append(
             b, "\t.section\t.rodata.str%u.%u,\"aMS\",@progbits,%u\n", s->esz,
             s->esz, s->esz);
     if (s->esz > 1)
-        vtext_format_append(b, "\t.p2align\t%d\n", s->esz == 2 ? 1 : 2);
-    vtext_string_append(b, ".L.str.");
-    vtext_unsigned_append(b, i);
-    vtext_string_append(b, ":\n");
+        common::vtext_format_append(b, "\t.p2align\t%d\n", s->esz == 2 ? 1 : 2);
+    common::vtext_string_append(b, ".L.str.");
+    common::vtext_unsigned_append(b, i);
+    common::vtext_string_append(b, ":\n");
     if (s->esz == 1 && !nul) {
-        vtext_string_append(b, "\t.asciz\t\"");
+        common::vtext_string_append(b, "\t.asciz\t\"");
         for (uint64_t k = 0; k + 1 < n; k++) {
             unsigned char ch = static_cast<unsigned char>(s->s[k]);
 
             if (ch == '"' || ch == '\\') {
-                vtext_char_append(b, '\\');
-                vtext_char_append(b, static_cast<char>(ch));
+                common::vtext_char_append(b, '\\');
+                common::vtext_char_append(b, static_cast<char>(ch));
             } else if (ch >= 32 && ch < 127) {
-                vtext_char_append(b, static_cast<char>(ch));
+                common::vtext_char_append(b, static_cast<char>(ch));
             } else {
-                vtext_char_append(b, '\\');
-                vtext_char_append(b, static_cast<char>('0' + (ch >> 6)));
-                vtext_char_append(b, static_cast<char>('0' + ((ch >> 3) & 7)));
-                vtext_char_append(b, static_cast<char>('0' + (ch & 7)));
+                common::vtext_char_append(b, '\\');
+                common::vtext_char_append(b,
+                                          static_cast<char>('0' + (ch >> 6)));
+                common::vtext_char_append(
+                    b, static_cast<char>('0' + ((ch >> 3) & 7)));
+                common::vtext_char_append(b, static_cast<char>('0' + (ch & 7)));
             }
         }
-        vtext_string_append(b, "\"\n");
+        common::vtext_string_append(b, "\"\n");
     } else {
         for (uint64_t k = 0; k < n; k += s->esz) {
             uint32_t v = 0;
 
             memcpy(&v, s->s + k, s->esz);
-            vtext_string_append(b, s->esz == 1   ? "\t.byte\t"
-                                   : s->esz == 2 ? "\t.short\t"
-                                   : WASM(c) || CODEGEN_IS_X64(c)
-                                       ? "\t.long\t"
-                                       : "\t.word\t");
-            vtext_unsigned_append(b, v);
-            vtext_char_append(b, '\n');
+            common::vtext_string_append(b, s->esz == 1   ? "\t.byte\t"
+                                           : s->esz == 2 ? "\t.short\t"
+                                           : WASM(c) || CODEGEN_IS_X64(c)
+                                               ? "\t.long\t"
+                                               : "\t.word\t");
+            common::vtext_unsigned_append(b, v);
+            common::vtext_char_append(b, '\n');
         }
     }
     if (WASM(c))
-        vtext_format_append(b, "\t.size\t.L.str.%u, %llu\n", i,
-                            static_cast<unsigned long long>(n));
+        common::vtext_format_append(b, "\t.size\t.L.str.%u, %llu\n", i,
+                                    static_cast<unsigned long long>(n));
     if (th != SIZE_MAX)
         codegen_item_close(e, th);
     codegen_chunk_add(e, (static_cast<uint64_t>(1) << 62) | i, start);

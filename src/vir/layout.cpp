@@ -47,7 +47,7 @@ void layout_chases_compute(const vir::Function *f, const vir::AllocOut *o,
     uint32_t nb = f->block_count;
     const uint32_t todo = UINT32_MAX, busy = UINT32_MAX - 1;
 
-    for (auto &entry : vspan(c, nb))
+    for (auto &entry : common::vspan(c, nb))
         entry = todo;
     for (uint32_t b = 0; b < nb; b++) {
         uint32_t t = b, n = 0, r;

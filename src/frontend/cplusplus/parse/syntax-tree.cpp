@@ -135,7 +135,8 @@ void syntax_tree::truncate(size_t node_count)
  * as its spelling in quotes on a line of its own; the tokens of a
  * scaffolding node, which has no children, after it on its line.
  */
-void syntax_tree::dump(node_index n, token_stream &tokens, vbuffer *out) const
+void syntax_tree::dump(node_index n, token_stream &tokens,
+                       common::Buffer *out) const
 {
     struct level {
         node_index node;
@@ -144,9 +145,9 @@ void syntax_tree::dump(node_index n, token_stream &tokens, vbuffer *out) const
     owned_array<level> path;
     path.append({n, 0});
     auto write_spelling = [&](token_index t) {
-        vbuffer_append(out, "'", 1);
+        common::buffer_append(out, "'", 1);
         tokens.spelling(t, out);
-        vbuffer_append(out, "'", 1);
+        common::buffer_append(out, "'", 1);
     };
     /* a split token ([temp.names]/3) is written as what each child is: the
        first '>', then the rest */
@@ -158,33 +159,33 @@ void syntax_tree::dump(node_index n, token_stream &tokens, vbuffer *out) const
             return;
         }
         if (!in_split || last_split != t) {
-            vbuffer_string_append(out, "'>'");
+            common::buffer_string_append(out, "'>'");
             in_split = true;
             last_split = t;
             return;
         }
         owned_buffer spelling;
         tokens.spelling(t, spelling.get());
-        vbuffer_append(out, "'", 1);
-        vbuffer_append(out, spelling.data() + 1, spelling.size() - 1);
-        vbuffer_append(out, "'", 1);
+        common::buffer_append(out, "'", 1);
+        common::buffer_append(out, spelling.data() + 1, spelling.size() - 1);
+        common::buffer_append(out, "'", 1);
         in_split = false;
     };
     auto write_line = [&](node_index node, size_t depth) {
         const syntax_node &s = nodes[node.index()];
         for (size_t i = 0; i < depth; i++)
-            vbuffer_append(out, "  ", 2);
-        vbuffer_string_append(out, syntax_kind_name(s.kind));
+            common::buffer_append(out, "  ", 2);
+        common::buffer_string_append(out, syntax_kind_name(s.kind));
         if (s.first_token < s.end_token) {
             source_position p = tokens.position(s.first_token);
-            vbuffer_format_append(out, " %u:%u", p.line, p.column);
+            common::buffer_format_append(out, " %u:%u", p.line, p.column);
         }
         if (s.kind == syntax_kind::unparsed || s.kind == syntax_kind::erroneous)
             for (token_index t = s.first_token; t < s.end_token; t++) {
-                vbuffer_append(out, " ", 1);
+                common::buffer_append(out, " ", 1);
                 write_spelling(t);
             }
-        vbuffer_append(out, "\n", 1);
+        common::buffer_append(out, "\n", 1);
     };
     if (!n)
         return;
@@ -199,9 +200,9 @@ void syntax_tree::dump(node_index n, token_stream &tokens, vbuffer *out) const
         syntax_child c = child_lists[s.first_child + top.next_child++];
         if (c.is_token()) {
             for (size_t i = 0; i < path.size(); i++)
-                vbuffer_append(out, "  ", 2);
+                common::buffer_append(out, "  ", 2);
             write_child_token(token_index{c.index()});
-            vbuffer_append(out, "\n", 1);
+            common::buffer_append(out, "\n", 1);
         } else {
             write_line(c.node(), path.size());
             path.append({c.node(), 0});

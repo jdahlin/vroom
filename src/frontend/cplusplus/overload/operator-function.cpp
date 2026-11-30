@@ -109,7 +109,7 @@ node_index parser::operator_unqualified_id()
         bool suffixed = t.literal == literal_kind::user_defined_literal;
         size_t count = 0;
         const preprocessing_token *pieces = tokens.pieces(position, &count);
-        for (auto &piece : vspan(pieces, count)) {
+        for (auto &piece : common::vspan(pieces, count)) {
             owned_buffer spelling;
             tokens.files.spelling(piece, spelling.get());
             const char *text = spelling.data();
@@ -187,8 +187,8 @@ uint32_t semantic_analysis::operator_identifier(const char *rest,
 {
     /* the spelling operator@, which no identifier has */
     owned_buffer spelling;
-    vbuffer_string_append(spelling.get(), "operator");
-    vbuffer_append(spelling.get(), rest, length);
+    common::buffer_string_append(spelling.get(), "operator");
+    common::buffer_append(spelling.get(), rest, length);
     return tokens.pp.identifier(spelling.data(), spelling.size()) + 1;
 }
 

@@ -87,7 +87,7 @@ VPRIV void vr_load(codegen_context *e, int sz, int vr, int base, int64_t off)
 /* host side: binary128 bits of a double (exact), and back (nearest) */
 VPRIV i128 ld_of_d(double x)
 {
-    return static_cast<i128>(vsoftfloat_of_double(x));
+    return static_cast<i128>(common::softfloat_of_double(x));
 }
 static double ld_to_d(i128 b)
 {
@@ -110,10 +110,10 @@ VPRIV codegen_value f_const_t(codegen_context *e, ast_qualified_type t,
 {
     if (KIND(e->compile_context, t) == AST_TYPE_BFLOAT16)
         return codegen_value_constant(
-            vsoftfloat_to_bfloat16(vsoftfloat_of_double(x)));
+            common::softfloat_to_bfloat16(common::softfloat_of_double(x)));
     if (KIND(e->compile_context, t) == AST_TYPE_FLOAT16)
         return codegen_value_constant(
-            vsoftfloat_to_half(vsoftfloat_of_double(x)));
+            common::softfloat_to_half(common::softfloat_of_double(x)));
     if (codegen_type_is_long_double(e->compile_context, t))
         return codegen_value_constant(ld_of_d(x));
     return f_const(fpk(e, t), x);
@@ -126,9 +126,9 @@ VPRIV codegen_value f_const_cv(codegen_context *e, ast_qualified_type t,
     if (codegen_type_is_long_double(e->compile_context, t))
         return codegen_value_constant(cv->ld ? static_cast<i128>(cv->q)
                                              : ld_of_d(cv->f));
-    if (cv->ld && vsoftfloat_is_nan(cv->q)) {
+    if (cv->ld && common::softfloat_is_nan(cv->q)) {
         int sz = static_cast<int>(codegen_type_size(e->compile_context, t));
-        return codegen_value_constant(vsoftfloat_nan_storage(
+        return codegen_value_constant(common::softfloat_nan_storage(
             cv->q,
             KIND(e->compile_context, t) == AST_TYPE_BFLOAT16 ? 7
             : sz == 2                                        ? 10
@@ -438,7 +438,7 @@ VPRIV codegen_value ld_cast(codegen_context *e, codegen_value v,
             i128 x = codegen_integer_truncate(c, v.integer, from);
 
             return codegen_value_constant(
-                static_cast<i128>(vsoftfloat_of_integer(x, sg)));
+                static_cast<i128>(common::softfloat_of_integer(x, sg)));
         }
         if (fs == 16) {
             fn = sg ? CODEGEN_LIBRARY_FLOATTITF : CODEGEN_LIBRARY_FLOATUNTITF,
@@ -548,10 +548,11 @@ VPRIV codegen_value f_cast(codegen_context *e, codegen_value v,
                 e, f_cast(e, v, from, codegen_type_primitive(AST_TYPE_DOUBLE)),
                 codegen_type_primitive(AST_TYPE_DOUBLE), to);
         if (v.kind == CODEGEN_VALUE_CONSTANT)
-            return fh ? f_const_t(e, to,
-                                  h_to_d(static_cast<uint16_t>(v.integer)))
-                      : codegen_value_constant(
-                            vsoftfloat_to_half(vsoftfloat_of_double(
+            return fh ? f_const_t(
+                            e, to,
+                            common::h_to_d(static_cast<uint16_t>(v.integer)))
+                      : codegen_value_constant(common::softfloat_to_half(
+                            common::softfloat_of_double(
                                 f_val(fpk(e, from), v.integer))));
         {
             bool d = KIND(c, wide) == AST_TYPE_DOUBLE;

@@ -1315,7 +1315,7 @@ static void gen_stmt1(codegen_context *e, uint32_t n)
 
             i->offset = static_cast<int32_t>(e->raw.n);
             i->reference = static_cast<uint32_t>(k);
-            vtext_append(&e->raw, b, static_cast<size_t>(k));
+            common::vtext_append(&e->raw, b, static_cast<size_t>(k));
         }
         gen_stmt(e, x->c);
         return;

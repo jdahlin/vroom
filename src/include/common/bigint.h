@@ -18,6 +18,9 @@
 #include <stddef.h>
 #include <stdbool.h>
 #include <string.h>
+
+namespace common
+{
 static inline bool vbi_nz(const uint32_t *a, size_t n)
 {
     uint32_t x = 0;
@@ -125,10 +128,12 @@ static inline void vbi_div(uint32_t *q, uint32_t *r, const uint32_t *a,
             r[i] = (r[i] << 1) | c;
             c = next;
         }
-        if (vbi_cmp(r, divisor, n + 1) >= 0) {
-            vbi_sub(r, r, divisor, n + 1);
+        if (common::vbi_cmp(r, divisor, n + 1) >= 0) {
+            common::vbi_sub(r, r, divisor, n + 1);
             q[bit / 32] |= 1u << (bit % 32);
         }
     }
 }
+
+} // namespace common
 #endif

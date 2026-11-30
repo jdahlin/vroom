@@ -43,7 +43,7 @@ struct cc_initializer_list {
     /* the nrun elements at runs */
     auto runs_range() const
     {
-        return vspan(runs, nrun);
+        return common::vspan(runs, nrun);
     }
 };
 
@@ -101,7 +101,7 @@ cc_initializer_list_copy(cc *c, const cc_initializer_list *from)
             cc_heap_allocate(c, (s->n + 1) * sizeof(cc_initializer_list *)));
         memcpy(s->slot, from->slot, (s->n + 1) * sizeof(uint32_t));
         memcpy(s->sub, from->sub, (s->n + 1) * sizeof(cc_initializer_list *));
-        for (auto entry : vspan(s->sub, s->n))
+        for (auto entry : common::vspan(s->sub, s->n))
             if (entry)
                 entry->shared = true;
     }
@@ -663,7 +663,7 @@ static uint64_t cc_initializer_list_designation_path(cc *c,
     /* Remember the final selected element at every level. Undesignated
 	 * elements resume there after the entire range has been installed. */
     if (depth > 1) {
-        for (auto entry : vspan(path, depth))
+        for (auto entry : common::vspan(path, depth))
             cc_id_list_append(c, cursor, entry);
     } else {
         cc_id_list_append(c, cursor, static_cast<uint32_t>(hi));

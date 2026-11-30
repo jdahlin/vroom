@@ -156,7 +156,8 @@ lexer::translation_character lexer::read(uint32_t at)
  * that [lex.pptoken]/3.1 reverts phases 1 and 2 "between the initial and
  * final double quote characters" of a raw string literal.
  */
-size_t lexer::spelling(const preprocessing_token &token, vbuffer *out) const
+size_t lexer::spelling(const preprocessing_token &token,
+                       common::Buffer *out) const
 {
     if (files)
         return files->spelling(token, out);
@@ -164,19 +165,19 @@ size_t lexer::spelling(const preprocessing_token &token, vbuffer *out) const
 }
 
 size_t lexer::spelling_in_file(const preprocessing_token &token,
-                               vbuffer *out) const
+                               common::Buffer *out) const
 {
     const unsigned char *p = file.physical_characters;
     size_t before = out->n;
     if (!token.spelling_differs) {
-        vbuffer_append(out, p + token.location, token.extent);
+        common::buffer_append(out, p + token.location, token.extent);
     } else {
         uint32_t end = token.location + token.extent;
         for (uint32_t at = token.location; at < end;) {
             translation_character t = peek(at);
             if (!t.extent)
                 break;
-            vbuffer_append(out, &t.character, 1);
+            common::buffer_append(out, &t.character, 1);
             at += t.extent;
             /* the opening quote of a raw string: the rest up to the closing
                quote is physical characters */
@@ -186,7 +187,7 @@ size_t lexer::spelling_in_file(const preprocessing_token &token,
                 uint32_t close = end - 1;
                 if (token.ud_suffix_offset)
                     close = token.location + token.ud_suffix_offset - 1;
-                vbuffer_append(out, p + at, close - at + 1);
+                common::buffer_append(out, p + at, close - at + 1);
                 at = close + 1;
             }
         }

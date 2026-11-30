@@ -29,7 +29,7 @@ VPRIV void x64_vir_text_append(x64_vir_context *L, const char *s)
     record *r = x64_record_emit(L->context, X64_OP_RAW);
     r->offset = static_cast<int32_t>(L->context->raw.n);
     r->reference = static_cast<uint32_t>(strlen(s));
-    vtext_string_append(&L->context->raw, s);
+    common::vtext_string_append(&L->context->raw, s);
 }
 
 /* ARM-compatible probe bits 0..7; bit 8 is a definition store, 10 an edge

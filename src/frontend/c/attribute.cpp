@@ -159,7 +159,7 @@ CC_PRIVATE void cc_attribute_table_init(void)
         memcpy(b[1] + 2, cc_attribute_names[i], l);
         b[1][l + 2] = b[1][l + 3] = '_';
         for (int k = 0; k < 2; k++) {
-            uint32_t id = vintern_copy(b[k], k ? l + 4 : l);
+            uint32_t id = common::intern_copy(b[k], k ? l + 4 : l);
 
             if (!cc_attribute_directory[id >> CC_DIRECTORY_BITS])
                 cc_attribute_directory[id >> CC_DIRECTORY_BITS] =
@@ -484,7 +484,7 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                     "'__clang__' is a predefined macro name, not an attribute "
                     "scope specifier; did you mean '_Clang' instead?");
                 t->kind = lex::LEX_TOKEN_IDENTIFIER,
-                t->id = vintern_cstr("_Clang");
+                t->id = common::intern_cstr("_Clang");
             }
             if (t->kind != lex::LEX_TOKEN_IDENTIFIER &&
                 !(std && cc_token_keyword(t)))
@@ -492,7 +492,7 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
             if (std &&
                 cc_token_peek(c, 1)->kind == lex::LEX_TOKEN_COLON_COLON) {
                 /* vendor::name: gnu and clang name GNU attributes, others are ignored */
-                const vident *ns = &vintern_ents[t->id];
+                const common::vident *ns = &common::intern_ents[t->id];
                 bool cl = (ns->len == 5 && !memcmp(ns->s, "clang", 5)) ||
                           (ns->len == 6 && !memcmp(ns->s, "_Clang", 6));
                 bool gnu = (ns->len == 3 && !memcmp(ns->s, "gnu", 3)) ||
@@ -510,8 +510,8 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                     cc_report_fatal(c, loc, "expected attribute name");
                 if (!gnu) { /* other vendors: ignored, with clang's warning */
                     uint32_t end = t->loc;
-                    const vident *sn = &vintern_ents[sid],
-                                 *nm = &vintern_ents[t->id];
+                    const common::vident *sn = &common::intern_ents[sid],
+                                         *nm = &common::intern_ents[t->id];
 
                     next(c);
                     if (cc_token_is(c, lex::LEX_TOKEN_LEFT_PAREN))
@@ -537,8 +537,8 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                 t->id; /* t is the queue head: stale after next() */
 
             if (an >= CC_ATTRIBUTE_GCC_STRUCT &&
-                !cc_attribute_is_known(c, scope, vintern_ents[tid].s,
-                                       vintern_ents[tid].len))
+                !cc_attribute_is_known(c, scope, common::intern_ents[tid].s,
+                                       common::intern_ents[tid].len))
                 an =
                     CC_ATTRIBUTE_NONE; /* (dllimport on Linux, ms_abi on arm64: clang's unknown attribute) */
             next(c);
@@ -857,7 +857,7 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
             case CC_ATTRIBUTE_PASCAL:
                 /* x86-64: 32-bit conventions; Windows ignores all but pascal silently (clang) */
                 if (an == CC_ATTRIBUTE_PASCAL || !CC_WIN64(c)) {
-                    const vident *nm = &vintern_ents[tid];
+                    const common::vident *nm = &common::intern_ents[tid];
                     pp::diag_span r = {loc, pp::token_end_find(c->p, loc)};
 
                     cc_report_warning(c, "ignored-attributes", true, nullptr,
@@ -982,7 +982,7 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
             }
             {
                 uint32_t end = loc;
-                const vident *nm = &vintern_ents[tid];
+                const common::vident *nm = &common::intern_ents[tid];
 
                 if (cc_token_is(c, lex::LEX_TOKEN_LEFT_PAREN))
                     end = cc_token_skip_balanced(c);

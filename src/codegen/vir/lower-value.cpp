@@ -611,7 +611,7 @@ VPRIV void virbuild_switch_table(codegen_context *e, int r, int size,
     if (!c3)
         virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
     /* VIR's cases are unsigned and sorted: a range across the sign splits in two */
-    for (auto &entry : vspan(cases, n)) {
+    for (auto &entry : common::vspan(cases, n)) {
         uint64_t lo = static_cast<uint64_t>(entry.lo) & mask,
                  hi = static_cast<uint64_t>(entry.hi) & mask,
                  t = virbuild_label_block(e, entry.target);
@@ -1171,7 +1171,7 @@ VPRIV codegen_value virbuild_x86_instruction(codegen_context *e, uint32_t n)
     /* (an operand's lanes may be another type's: loaded as the result's) */
     virbuild_vector_binary(e, vir::VIR_OP_X86, code, type, lane, r[0], r[1],
                            &d);
-    for (auto item : vspan(r, operands))
+    for (auto item : common::vspan(r, operands))
         virbuild_tfree(e, item);
     return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                        .register_number = (uint8_t)virbuild_laddr(e, &d));

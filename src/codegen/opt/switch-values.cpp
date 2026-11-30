@@ -195,7 +195,7 @@ VPRIV bool em_switch_values_plan(cc *c, uint32_t n, em_switch_values_recipe *r)
         return false;
     unsigned slots = static_cast<unsigned>(span) + 1, covered = 0, distinct = 1;
     uint64_t seen[65] = {p.fallback};
-    for (const auto &entry : vspan(p.cases, p.n)) {
+    for (const auto &entry : common::vspan(p.cases, p.n)) {
         covered += static_cast<unsigned>(static_cast<u128>(entry.hi) -
                                          static_cast<u128>(entry.lo)) +
                    1;
@@ -216,9 +216,9 @@ VPRIV bool em_switch_values_plan(cc *c, uint32_t n, em_switch_values_recipe *r)
                      .slots = (uint16_t)slots, .selector_bits = (uint8_t)bits,
                      .element_bytes = (uint8_t)codegen_type_size(c, p.ty),
                      .is_return = p.is_return);
-    for (auto &value : vspan(r->values, slots))
+    for (auto &value : common::vspan(r->values, slots))
         value = p.fallback;
-    for (const auto &entry : vspan(p.cases, p.n)) {
+    for (const auto &entry : common::vspan(p.cases, p.n)) {
         unsigned a = static_cast<unsigned>(static_cast<u128>(entry.lo) -
                                            static_cast<u128>(lo));
         unsigned b = static_cast<unsigned>(static_cast<u128>(entry.hi) -
@@ -286,15 +286,15 @@ VPRIV void em_switch_values_emit(codegen_context *e)
         size_t len = static_cast<size_t>(t->slots) * t->bytes,
                h = codegen_item_open(e, CODEGEN_ITEM_TEXT);
         if (WASM(e->compile_context)) {
-            vtext_string_append(&e->out, "\t.section\t.rodata.");
+            common::vtext_string_append(&e->out, "\t.section\t.rodata.");
             codegen_reference_name_append(e->compile_context, &e->out, ref);
-            vtext_string_append(&e->out, ",\"\",@\n");
+            common::vtext_string_append(&e->out, ",\"\",@\n");
         } else
-            vtext_string_append(&e->out,
-                                CODEGEN_IS_WIN64(e->compile_context)
-                                    ? "\t.section\t.rdata,\"dr\"\n"
-                                    : "\t.section\t.rodata,\"a\",@progbits\n");
-        vtext_format_append(&e->out, "\t.p2align\t%u\n", p2);
+            common::vtext_string_append(
+                &e->out, CODEGEN_IS_WIN64(e->compile_context)
+                             ? "\t.section\t.rdata,\"dr\"\n"
+                             : "\t.section\t.rodata,\"a\",@progbits\n");
+        common::vtext_format_append(&e->out, "\t.p2align\t%u\n", p2);
         codegen_item_close(e, h);
         if (codegen_context_is_direct(e)) {
             h = codegen_item_open(e, CODEGEN_ITEM_LABEL);
@@ -305,17 +305,18 @@ VPRIV void em_switch_values_emit(codegen_context *e)
             codegen_item_close(e, h);
         } else {
             codegen_reference_name_append(e->compile_context, &e->out, ref);
-            vtext_string_append(&e->out, ":\n");
+            common::vtext_string_append(&e->out, ":\n");
             for (size_t i = 0; i < len; i++) {
-                vtext_string_append(&e->out, "\t.byte\t");
-                vtext_unsigned_append(&e->out, switch_value_bytes(t)[i]);
-                vtext_char_append(&e->out, '\n');
+                common::vtext_string_append(&e->out, "\t.byte\t");
+                common::vtext_unsigned_append(&e->out,
+                                              switch_value_bytes(t)[i]);
+                common::vtext_char_append(&e->out, '\n');
             }
             if (WASM(e->compile_context)) {
-                vtext_string_append(&e->out, "\t.size\t");
+                common::vtext_string_append(&e->out, "\t.size\t");
                 codegen_reference_name_append(e->compile_context, &e->out, ref);
-                vtext_format_append(&e->out, ", %llu\n",
-                                    static_cast<unsigned long long>(len));
+                common::vtext_format_append(
+                    &e->out, ", %llu\n", static_cast<unsigned long long>(len));
             }
         }
     }

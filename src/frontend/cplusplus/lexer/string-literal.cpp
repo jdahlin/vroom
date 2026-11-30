@@ -346,7 +346,7 @@ token lexer::convert_string_literals(const preprocessing_token *pieces,
 
     encoding_prefix prefix = encoding_prefix::none;
     bool error = false;
-    for (auto &entry : vspan(pieces, count)) {
+    for (auto &entry : common::vspan(pieces, count)) {
         encoding_prefix p = entry.prefix;
         if (p == encoding_prefix::none || p == prefix)
             continue;
@@ -378,7 +378,7 @@ token lexer::convert_string_literals(const preprocessing_token *pieces,
             const char *s = spelling_buffer.data() + close;
             size_t n = length - close;
             if (suffix_piece == count) {
-                vbuffer_append(suffix.get(), s, n);
+                common::buffer_append(suffix.get(), s, n);
                 suffix_piece = k;
             } else if (suffix.size() != n || memcmp(suffix.data(), s, n)) {
                 diagnostics

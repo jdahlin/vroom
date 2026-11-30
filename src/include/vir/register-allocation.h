@@ -210,9 +210,9 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
 /* 15.11: 0 when every operand reads its own value on every path; else the number of
  * failures, the first few described in msg */
 uint32_t alloc_check(vir::Function *f, const vir::TargetRegisters *regs,
-                     const vir::AllocOut *out, vbuffer *msg);
+                     const vir::AllocOut *out, common::Buffer *msg);
 /* the function with the allocation as comments, and a counter line */
-void alloc_print(vbuffer *b, const vir::Unit *u, vir::Function *f,
+void alloc_print(common::Buffer *b, const vir::Unit *u, vir::Function *f,
                  const vir::Loops *lp, const vir::AllocOut *out);
 void alloc_register_name(char *o, uint32_t r); /* r3, f1, s0/s1 (scratch), - */
 

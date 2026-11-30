@@ -140,7 +140,8 @@ struct virbuild_context {
         block_order_capacity; /* blocks in emission order */
     uint32_t *block_map;
     uint32_t block_map_capacity; /* scratch */
-    vscratch pass_scratch; /* reused by sequential passes on this worker */
+    common::vscratch
+        pass_scratch; /* reused by sequential passes on this worker */
     uint64_t live_names[3], live_float_names; /* names in use */
     uint32_t float_products
         [64]; /* per float name: the product (or its negation) the expression in hand just made, 0 none */
@@ -181,13 +182,13 @@ struct virbuild_context {
     /* the block_order_count elements at block_order */
     auto block_order_range() const
     {
-        return vspan(block_order, block_order_count);
+        return common::vspan(block_order, block_order_count);
     }
 
     /* the block_count elements at blocks */
     auto blocks_range() const
     {
-        return vspan(blocks, block_count);
+        return common::vspan(blocks, block_count);
     }
 };
 

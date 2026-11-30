@@ -2696,7 +2696,7 @@ class semantic_analysis
         return syntax_parser;
     }
     /* a token's spelling, as written (an entity's abi_tag, its section) */
-    size_t token_spelling(token_index i, vbuffer *out) const
+    size_t token_spelling(token_index i, common::Buffer *out) const
     {
         return tokens.spelling(i, out);
     }
@@ -9398,42 +9398,43 @@ const char *itanium_class_layout(semantic_analysis &analysis, entity_index c);
    ([abi:mangling-special-ctor-dtor]): 1 the complete object's, 2 the base
    object's */
 bool itanium_symbol_name(const semantic_analysis &analysis,
-                         const preprocessor &pp, entity_index e, vbuffer *out,
-                         int variant = 2);
+                         const preprocessor &pp, entity_index e,
+                         common::Buffer *out, int variant = 2);
 /* the same; when it is false, why: the first construct the mangler has no
    rule for and the part of the symbol it is in */
 bool itanium_symbol_name(const semantic_analysis &analysis,
-                         const preprocessor &pp, entity_index e, vbuffer *out,
-                         int variant, vbuffer *why);
+                         const preprocessor &pp, entity_index e,
+                         common::Buffer *out, int variant, common::Buffer *why);
 /* [abi:mangling-special-temporaries]: the symbol of the index-th
    lifetime-extended temporary of variable e (from 0): GR <object name>
    [<seq-id>] _, the first without a seq-id, the next 0, 1, ... */
 bool itanium_reference_temporary_name(const semantic_analysis &analysis,
                                       const preprocessor &pp, entity_index e,
-                                      uint32_t index, vbuffer *out);
+                                      uint32_t index, common::Buffer *out);
 /* [abi:mangling-special-vtables]: type t's std::type_info object (what 0:
    _ZTI <type>), its name string (1: _ZTS <type>) or the characters of that
    string (2: <type>) */
 bool itanium_typeinfo_name(const semantic_analysis &analysis,
                            const preprocessor &pp, type_index t, int what,
-                           vbuffer *out);
+                           common::Buffer *out);
 /* [abi:mangling-special-vtables]: the symbol of class c's virtual table
    (_ZTV <type>) */
 bool itanium_vtable_name(const semantic_analysis &analysis,
-                         const preprocessor &pp, entity_index c, vbuffer *out);
+                         const preprocessor &pp, entity_index c,
+                         common::Buffer *out);
 /* its VTT's (_ZTT <type>, [abi:vtable-ctor-vtt]) and the construction
    virtual table of its base at offset (_ZTC <type> <offset> _ <base>) */
 bool itanium_vtt_name(const semantic_analysis &analysis, const preprocessor &pp,
-                      entity_index c, vbuffer *out);
+                      entity_index c, common::Buffer *out);
 bool itanium_construction_vtable_name(const semantic_analysis &analysis,
                                       const preprocessor &pp, entity_index c,
                                       uint64_t offset, entity_index base,
-                                      vbuffer *out);
+                                      common::Buffer *out);
 /* [abi:mangling-special-guards]: the guard variable of variable e's
    initialization (_ZGV <encoding>) */
 bool itanium_guard_variable_name(const semantic_analysis &analysis,
                                  const preprocessor &pp, entity_index e,
-                                 vbuffer *out);
+                                 common::Buffer *out);
 /* [abi:mangling-special-thunks]: a this-adjusting thunk of function f (a
    constructor's or destructor's variant as itanium_symbol_name's), by
    adjustment and, for a virtual one, the vcall offset's offset (0: none):
@@ -9441,12 +9442,12 @@ bool itanium_guard_variable_name(const semantic_analysis &analysis,
    encoding */
 bool itanium_thunk_name(const semantic_analysis &analysis,
                         const preprocessor &pp, entity_index f, int variant,
-                        int64_t adjustment, int64_t vcall, vbuffer *out);
+                        int64_t adjustment, int64_t vcall, common::Buffer *out);
 /* [abi:rtti-layout]: the virtual table of the run-time library's
    std::type_info class __cxxabiv1::NAME (_ZTVN10__cxxabiv1 ... E) */
 void itanium_runtime_vtable_name(const semantic_analysis &analysis,
                                  const preprocessor &pp, const char *name,
-                                 vbuffer *out);
+                                 common::Buffer *out);
 
 } // namespace cplusplus
 

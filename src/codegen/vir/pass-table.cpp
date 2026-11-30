@@ -207,7 +207,7 @@ virbuild_pass_switch_error(const char *what, const char *s, size_t n)
             virbuild_passes[i].flags & VIRBUILD_PASS_FLAG_REQUIRED ? "*" : ""));
     if (k < sizeof msg)
         snprintf(msg + k, sizeof msg - k, "; * required)");
-    vjob_fail(msg);
+    common::job_fail(msg);
 }
 
 static uint32_t virbuild_pass_switch_find(const char *s, size_t n)
@@ -338,7 +338,7 @@ VPRIV void virbuild_pass_switch_read(virbuild_pass_switch *w, const char *s)
                      "-fvir-passes: pass %s needs %s, which no pass before it "
                      "leaves valid",
                      p->name, virbuild_fact_name(p->needs & ~valid));
-            vjob_fail(msg);
+            common::job_fail(msg);
         }
         after = (valid & p->keeps) | p->makes;
         valid = p->flags & VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED
@@ -479,9 +479,9 @@ VPRIV void virbuild_pass_note(codegen_unit *E, uint32_t row,
 static const char *virbuild_function_name(codegen_context *e, char *buf,
                                           size_t n)
 {
-    const vident *id =
-        &vintern_ents[e->compile_context->syms[e->walk_state->function_symbol]
-                          .name];
+    const common::vident *id =
+        &common::intern_ents
+            [e->compile_context->syms[e->walk_state->function_symbol].name];
 
     snprintf(buf, n, "%.*s", static_cast<int>(id->len), id->s);
     return buf;
@@ -518,7 +518,7 @@ VPRIV bool virbuild_pass_step_instrumented(codegen_context *e, uint32_t i,
         const char *bad;
 
         if (p->flags & VIRBUILD_PASS_FLAG_ON_VIR) {
-            vbuffer b = {nullptr};
+            common::Buffer b = {nullptr};
             uint32_t nerr = vir::verify(&e->vir_builder->f, nullptr, &b, 1);
             size_t k = 0;
 

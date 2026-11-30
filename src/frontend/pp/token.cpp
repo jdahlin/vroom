@@ -74,8 +74,8 @@ VPRIV char *token_spell_to(char *dst, const pp::ptok *t)
 VPRIV pp::ptok *scratch_tokens_take(pp::Context *p, size_t base, uint32_t *n)
 {
     size_t k = p->scratch_token_count - base;
-    pp::ptok *r = static_cast<pp::ptok *>(
-        varena_alloc(&p->temporary_region, (k ? k : 1) * sizeof(pp::ptok)));
+    pp::ptok *r = static_cast<pp::ptok *>(common::arena_alloc(
+        &p->temporary_region, (k ? k : 1) * sizeof(pp::ptok)));
 
     memcpy(r, p->scratch_tokens + base, k * sizeof(pp::ptok));
     p->scratch_token_count = base;
@@ -134,8 +134,8 @@ VPRIV void top_event_record(pp::Context *p, const void *e, uint32_t base,
     if (p->top_events_full)
         return;
     if (!p->top_events)
-        p->top_events = static_cast<pp::Topev *>(
-            varena_alloc(&p->permanent_region, 1024 * sizeof(pp::Topev)));
+        p->top_events = static_cast<pp::Topev *>(common::arena_alloc(
+            &p->permanent_region, 1024 * sizeof(pp::Topev)));
     if (p->top_event_count == 1024) {
         p->top_events_full = 1;
         return;
@@ -330,12 +330,13 @@ VPRIV __attribute__((noinline, cold)) void dollar_split(pp::Context *p,
         (t->flags & lex::LEX_TOKEN_FLAG_SPLICED) || t->s[1] == '$' ||
         (t->s[1] >= '0' && t->s[1] <= '9'))
         return;
-    id = vintern_find(t->s + 1, t->len - 1, vintern_hash(t->s + 1, t->len - 1));
+    id = common::intern_find(t->s + 1, t->len - 1,
+                             common::intern_hash(t->s + 1, t->len - 1));
     if (!id || !pp::macro_table_get(p, id))
         return;
     {
         pp::ptok *n = static_cast<pp::ptok *>(
-            varena_alloc(&p->temporary_region, sizeof(*n)));
+            common::arena_alloc(&p->temporary_region, sizeof(*n)));
 
         *n = *t;
         n->s = t->s + 1, n->len = t->len - 1, n->id = id, n->loc = t->loc + 1;

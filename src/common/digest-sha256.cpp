@@ -4,6 +4,9 @@
 #include "common/digest.h"
 #include <string.h>
 
+namespace common
+{
+
 /* ---------------- SHA-256 (FIPS 180-4), for Mach-O code signatures ---------------- */
 
 static const uint32_t sha_k[64] = {
@@ -48,7 +51,7 @@ static void sha_block(uint32_t h[8], const uint8_t *p)
 }
 #undef ROR
 
-void vdigest_sha256(const void *data, size_t len, uint8_t out[32])
+void digest_sha256(const void *data, size_t len, uint8_t out[32])
 {
     uint32_t h[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
                      0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
@@ -73,3 +76,5 @@ void vdigest_sha256(const void *data, size_t len, uint8_t out[32])
                 out[4 * i + 2] = static_cast<uint8_t>(h[i] >> 8),
                 out[4 * i + 3] = static_cast<uint8_t>(h[i]);
 }
+
+} // namespace common

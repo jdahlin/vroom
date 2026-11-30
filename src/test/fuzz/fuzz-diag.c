@@ -50,7 +50,7 @@ int LLVMFuzzerInitialize(int *argc, char ***argv)
 	setenv("VPP_NODIRCACHE", "1", 1);
 	print = getenv("FUZZ_DIAG_PRINT") != NULL;
 	devnull = print ? 2 : open("/dev/null", O_WRONLY);
-	vintern_init();
+	common::intern_init();
 	lex::file_get_hook = hook;
 	return 0;
 }
@@ -153,7 +153,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
 		{ pp::DIAG_FORMAT_JSON, pp::DIAG_STYLE_VCC, 0, -1 },      { pp::DIAG_FORMAT_SARIF, pp::DIAG_STYLE_VCC, 1, -1 },
 	};
 	const uint8_t *sep = static_cast<const uint8_t *>(memchr(d, 1, n));
-	uint32_t before = vintern_count();
+	uint32_t before = common::intern_count();
 	size_t cn, sn;
 	char *src;
 	lex::Token *tk;
@@ -208,7 +208,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
 		pp::pp_close(p);
 	}
 	free(tk);
-	if (vintern_count() == before)
+	if (common::intern_count() == before)
 		free(src);
 	return 0;
 }

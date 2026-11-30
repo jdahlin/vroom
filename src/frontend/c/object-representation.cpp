@@ -248,10 +248,11 @@ static bool cc_bit_cast_grammar_check(cc *c, uint32_t n, unsigned depth,
         if (!cc_bit_cast_grammar_check(c, x->a, depth + 1, strict) ||
             !cc_constant_eval(c, x->a, &test))
             return false;
-        bool yes = test.kind == CC_VALUE_INTEGER ? test.i != 0
-                   : test.kind == CC_VALUE_FLOAT
-                       ? test.ld ? vsoftfloat_is_nonzero(test.q) : test.f != 0
-                       : false;
+        bool yes =
+            test.kind == CC_VALUE_INTEGER ? test.i != 0
+            : test.kind == CC_VALUE_FLOAT
+                ? test.ld ? common::softfloat_is_nonzero(test.q) : test.f != 0
+                : false;
         return (x->op == AST_NODE_LOGICAL_AND ? !yes : yes) ||
                cc_bit_cast_grammar_check(c, x->b, depth + 1, strict);
     }
@@ -263,10 +264,11 @@ static bool cc_bit_cast_grammar_check(cc *c, uint32_t n, unsigned depth,
         if (!cc_bit_cast_grammar_check(c, x->a, depth + 1, strict) ||
             !cc_constant_eval(c, x->a, &test))
             return false;
-        bool yes = test.kind == CC_VALUE_INTEGER ? test.i != 0
-                   : test.kind == CC_VALUE_FLOAT
-                       ? test.ld ? vsoftfloat_is_nonzero(test.q) : test.f != 0
-                       : false;
+        bool yes =
+            test.kind == CC_VALUE_INTEGER ? test.i != 0
+            : test.kind == CC_VALUE_FLOAT
+                ? test.ld ? common::softfloat_is_nonzero(test.q) : test.f != 0
+                : false;
         return cc_bit_cast_grammar_check(c, yes ? (x->b ? x->b : x->a) : x->c,
                                          depth + 1, strict);
     }
@@ -326,7 +328,7 @@ static bool cc_bit_cast_memo_add(cc_bit_cast_state *state, uint32_t n)
             static_cast<uint32_t *>(calloc(capacity, sizeof(*valid)));
         if (!valid)
             return false;
-        for (auto entry : vspan(state->valid, state->capacity)) {
+        for (auto entry : common::vspan(state->valid, state->capacity)) {
             uint32_t key = entry;
             if (!key)
                 continue;
@@ -393,23 +395,24 @@ static bool cc_bit_cast_encode(cc *c, ast_qualified_type t, cc_value cv,
     }
     if (!cc_type_is_float(c, t) || cv.kind != CC_VALUE_FLOAT)
         return false;
-    u128 q = cv.ld ? cv.q : vsoftfloat_of_double(cv.f);
-    if (cv.ld && vsoftfloat_is_nan(q) && *valid <= 64) {
-        *v = vsoftfloat_nan_storage(q,
-                                    AST_TYPE_KIND(c, t) == AST_TYPE_BFLOAT16 ? 7
-                                    : *valid == 16 ? 10
-                                    : *valid == 32 ? 23
-                                                   : 52,
-                                    AST_TYPE_KIND(c, t) == AST_TYPE_BFLOAT16 ? 8
-                                    : *valid == 16                           ? 5
-                                    : *valid == 32 ? 8
-                                                   : 11);
+    u128 q = cv.ld ? cv.q : common::softfloat_of_double(cv.f);
+    if (cv.ld && common::softfloat_is_nan(q) && *valid <= 64) {
+        *v = common::softfloat_nan_storage(
+            q,
+            AST_TYPE_KIND(c, t) == AST_TYPE_BFLOAT16 ? 7
+            : *valid == 16                           ? 10
+            : *valid == 32                           ? 23
+                                                     : 52,
+            AST_TYPE_KIND(c, t) == AST_TYPE_BFLOAT16 ? 8
+            : *valid == 16                           ? 5
+            : *valid == 32                           ? 8
+                                                     : 11);
         return true;
     }
     if (AST_TYPE_KIND(c, t) == AST_TYPE_FLOAT16)
-        *v = vsoftfloat_to_half(q);
+        *v = common::softfloat_to_half(q);
     else if (AST_TYPE_KIND(c, t) == AST_TYPE_BFLOAT16)
-        *v = vsoftfloat_to_bfloat16(q);
+        *v = common::softfloat_to_bfloat16(q);
     else if (*valid == 32) {
         float f = static_cast<float>(cv.f);
         uint32_t bits;
@@ -421,7 +424,7 @@ static bool cc_bit_cast_encode(cc *c, ast_qualified_type t, cc_value cv,
         *v = bits;
     } else if (CC_X86_64(c) && AST_TYPE_KIND(c, t) == AST_TYPE_LONG_DOUBLE) {
         uint8_t b[10];
-        vsoftfloat_to_x87(q, b);
+        common::softfloat_to_x87(q, b);
         *v = 0;
         for (unsigned i = 0; i < 10; i++)
             *v |= static_cast<u128>(b[i]) << (i * 8);
@@ -717,14 +720,14 @@ static bool cc_bit_cast_decode(cc *c, ast_qualified_type t, u128 raw,
             v->ld = true;
             v->q = ((raw >> (p + eb)) & 1) << 127 |
                    static_cast<u128>(0x7fff) << 112 | frac << (112 - p);
-            v->f = vsoftfloat_to_double(v->q);
+            v->f = common::softfloat_to_double(v->q);
             return true;
         }
     }
     if (AST_TYPE_KIND(c, t) == AST_TYPE_FLOAT16)
-        v->f = h_to_d(static_cast<uint16_t>(raw));
+        v->f = common::h_to_d(static_cast<uint16_t>(raw));
     else if (AST_TYPE_KIND(c, t) == AST_TYPE_BFLOAT16)
-        v->f = bf_to_d(static_cast<uint16_t>(raw));
+        v->f = common::bf_to_d(static_cast<uint16_t>(raw));
     else if (bits == 32) {
         uint32_t b = static_cast<uint32_t>(raw);
         float f;
@@ -744,7 +747,7 @@ static bool cc_bit_cast_decode(cc *c, ast_qualified_type t, u128 raw,
                    (static_cast<u128>(sig & 0x7fffffffffffffffULL) << 49);
         } else
             v->q = raw;
-        v->f = vsoftfloat_to_double(v->q);
+        v->f = common::softfloat_to_double(v->q);
     }
     return true;
 }
@@ -890,8 +893,9 @@ static bool cc_bit_cast_constant_read(cc_bit_cast_state *state, cc *c,
  * AST nodes: this reader is also used by parallel static-data emitters. */
 static u128 cc_bit_cast_float128_bits(const cc_value *v, bool sign)
 {
-    return v->kind == CC_VALUE_FLOAT ? v->ld ? v->q : vsoftfloat_of_double(v->f)
-                                     : vsoftfloat_of_integer(v->i, sign);
+    return v->kind == CC_VALUE_FLOAT
+               ? v->ld ? v->q : common::softfloat_of_double(v->f)
+               : common::softfloat_of_integer(v->i, sign);
 }
 
 static bool cc_bit_cast_value_convert(cc *c, cc_value *v,
@@ -904,14 +908,15 @@ static bool cc_bit_cast_value_convert(cc *c, cc_value *v,
     if (cc_type_is_integer(c, to)) {
         i128 i = v->kind == CC_VALUE_INTEGER
                      ? v->i
-                     : vsoftfloat_to_integer_saturating(
+                     : common::softfloat_to_integer_saturating(
                            cc_bit_cast_float128_bits(v, true),
                            static_cast<int>(cc_type_integer_bits(c, to)),
                            cc_type_is_signed(c, to));
         if (AST_TYPE_KIND(c, to) == AST_TYPE_BOOL)
             i = v->kind == CC_VALUE_INTEGER
                     ? v->i != 0
-                    : vsoftfloat_is_nonzero(cc_bit_cast_float128_bits(v, true));
+                    : common::softfloat_is_nonzero(
+                          cc_bit_cast_float128_bits(v, true));
         memset(v, 0, sizeof(*v));
         v->kind = CC_VALUE_INTEGER;
         v->i = cc_constant_truncate(c, i, to);
@@ -923,17 +928,18 @@ static bool cc_bit_cast_value_convert(cc *c, cc_value *v,
     memset(v, 0, sizeof(*v));
     v->kind = CC_VALUE_FLOAT;
     if (AST_TYPE_KIND(c, to) == AST_TYPE_FLOAT16)
-        v->f = h_to_d(vsoftfloat_to_half(q));
+        v->f = common::h_to_d(common::softfloat_to_half(q));
     else if (AST_TYPE_KIND(c, to) == AST_TYPE_BFLOAT16)
-        v->f = bf_to_d(vsoftfloat_to_bfloat16(q));
+        v->f = common::bf_to_d(common::softfloat_to_bfloat16(q));
     else if (AST_TYPE_KIND(c, to) == AST_TYPE_FLOAT)
-        v->f = vsoftfloat_to_float(q);
+        v->f = common::softfloat_to_float(q);
     else if (AST_TYPE_KIND(c, to) == AST_TYPE_DOUBLE)
-        v->f = vsoftfloat_to_double(q);
+        v->f = common::softfloat_to_double(q);
     else {
         v->ld = true;
-        v->q = vsoftfloat_to_precision(q, cc_float_precision_bits(c, to));
-        v->f = vsoftfloat_to_double(v->q);
+        v->q =
+            common::softfloat_to_precision(q, cc_float_precision_bits(c, to));
+        v->f = common::softfloat_to_double(v->q);
     }
     return true;
 }
@@ -990,10 +996,11 @@ static bool cc_bit_cast_lane_read(cc_bit_cast_state *state, cc *c, uint32_t n,
         cc_value test;
         if (!cc_bit_cast_lane_read(state, c, x->a, lane, &test, depth + 1))
             return false;
-        bool yes = test.kind == CC_VALUE_INTEGER ? test.i != 0
-                   : test.kind == CC_VALUE_FLOAT
-                       ? test.ld ? vsoftfloat_is_nonzero(test.q) : test.f != 0
-                       : false;
+        bool yes =
+            test.kind == CC_VALUE_INTEGER ? test.i != 0
+            : test.kind == CC_VALUE_FLOAT
+                ? test.ld ? common::softfloat_is_nonzero(test.q) : test.f != 0
+                : false;
         return cc_bit_cast_lane_read(
             state, c, yes ? (x->b ? x->b : x->a) : x->c, lane, v, depth + 1);
     }
@@ -1037,7 +1044,7 @@ static bool cc_bit_cast_lane_read(cc_bit_cast_state *state, cc *c, uint32_t n,
         if (a.kind == CC_VALUE_FLOAT || b.kind == CC_VALUE_FLOAT) {
             u128 l = cc_bit_cast_float128_bits(&a, cc_type_is_signed(c, at)),
                  r = cc_bit_cast_float128_bits(&b, cc_type_is_signed(c, at)), q;
-            int cmp = vsoftfloat_compare(l, r),
+            int cmp = common::softfloat_compare(l, r),
                 p = cc_float_precision_bits(c, at);
             if (compare) {
                 bool yes =
@@ -1052,19 +1059,19 @@ static bool cc_bit_cast_lane_read(cc_bit_cast_state *state, cc *c, uint32_t n,
                 return true;
             }
             if (op == lex::LEX_TOKEN_PLUS)
-                q = vsoftfloat_add_with_precision(l, r, p);
+                q = common::softfloat_add_with_precision(l, r, p);
             else if (op == lex::LEX_TOKEN_MINUS)
-                q = vsoftfloat_subtract_with_precision(l, r, p);
+                q = common::softfloat_subtract_with_precision(l, r, p);
             else if (op == lex::LEX_TOKEN_STAR)
-                q = vsoftfloat_multiply_with_precision(l, r, p);
+                q = common::softfloat_multiply_with_precision(l, r, p);
             else if (op == lex::LEX_TOKEN_SLASH)
-                q = vsoftfloat_divide_with_precision(l, r, p);
+                q = common::softfloat_divide_with_precision(l, r, p);
             else
                 return false;
             v->kind = CC_VALUE_FLOAT;
             v->ld = true;
             v->q = q;
-            v->f = vsoftfloat_to_double(q);
+            v->f = common::softfloat_to_double(q);
             return cc_bit_cast_value_convert(c, v, at, et);
         }
         u128 l = static_cast<u128>(a.i), r = static_cast<u128>(b.i), result = 0;

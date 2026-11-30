@@ -29,14 +29,14 @@ VPRIV void a64_vir_switch_lower(a64_vir_context *L, uint32_t b,
         a64_record_emit_immediate(e, A64_OP_SUBSI, x, ZR, ix,
                                   static_cast<int64_t>(span));
         a64_branch_condition_emit(e, A64_CONDITION_HI, dl);
-        e->jump_table_labels = static_cast<uint32_t *>(vvector_reserve(
+        e->jump_table_labels = static_cast<uint32_t *>(common::vector_reserve(
             e->jump_table_labels, &e->jump_table_label_capacity,
             static_cast<size_t>(e->jump_table_label_count) + span + 1,
             sizeof *e->jump_table_labels));
         e->jump_tables = static_cast<codegen_jump_table *>(
-            vvector_reserve(e->jump_tables, &e->jump_table_capacity,
-                            static_cast<size_t>(e->jump_table_count) + 1,
-                            sizeof *e->jump_tables));
+            common::vector_reserve(e->jump_tables, &e->jump_table_capacity,
+                                   static_cast<size_t>(e->jump_table_count) + 1,
+                                   sizeof *e->jump_tables));
         uint32_t k = 0, l = 0;
 
         for (uint64_t v = lo; v <= lo + span; v++) {

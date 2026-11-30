@@ -133,7 +133,7 @@ static void cxx_prefix_probe(void *context, const char *path)
 static bool cxx_prefix_unchanged(const struct cxx_prefix_server *s,
                                  size_t count)
 {
-    for (const auto &file : vspan(s->files, count)) {
+    for (const auto &file : common::vspan(s->files, count)) {
         const struct cxx_prefix_file *was = &file;
         cxx_prefix_file is = *was;
 

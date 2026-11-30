@@ -97,8 +97,8 @@ CC_PRIVATE uint32_t cc_builtin_fp_sign_build(cc *c, const char *name,
         cc_eval(c, args->v[0], &a) && a.kind == CC_VALUE_FLOAT &&
         (!copy || (!cc_builtin_has_effects(c, args->v[1], true) &&
                    cc_eval(c, args->v[1], &b) && b.kind == CC_VALUE_FLOAT))) {
-        u128 q = a.ld ? a.q : vsoftfloat_of_double(a.f);
-        u128 sign = copy ? (b.ld ? b.q : vsoftfloat_of_double(b.f)) &
+        u128 q = a.ld ? a.q : common::softfloat_of_double(a.f);
+        u128 sign = copy ? (b.ld ? b.q : common::softfloat_of_double(b.f)) &
                                (static_cast<u128>(1) << 127)
                          : 0;
         /* Keep the original constant node: converting through host double

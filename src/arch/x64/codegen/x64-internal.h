@@ -295,17 +295,17 @@ VPRIV const uint8_t *x64_flow_table(void);
 /* Prepared for shared copy/liveness passes; also exercised by contract tests. */
 VPRIV __attribute__((unused)) record_effects
 x64_record_effects(const codegen_context *e, const record *i);
-VPRIV void x64_function_print(codegen_context *e, tbuf *b, uint32_t s);
+VPRIV void x64_function_print(codegen_context *e, common::tbuf *b, uint32_t s);
 /* a raw record's shift field: its text is the user's inline asm */
 enum { X64_RAW_USER = 1 };
-VPRIV void x64_vex_rewrite(tbuf *b, size_t from);
+VPRIV void x64_vex_rewrite(common::tbuf *b, size_t from);
 VPRIV void x64_x87(codegen_context *e, int xf, const codegen_lvalue *l, int sz);
 /* fp.c: long double loaded to st(0), st(0) stored and popped */
 VPRIV void x64_x87ld(codegen_context *e, const codegen_lvalue *l);
 VPRIV void x64_x87st(codegen_context *e, const codegen_lvalue *l);
 
-VPRIV void x64_label_name_append(tbuf *b, uint32_t s, uint32_t l);
-VPRIV void x64_register_name_append(tbuf *b, int r, int sz);
+VPRIV void x64_label_name_append(common::tbuf *b, uint32_t s, uint32_t l);
+VPRIV void x64_register_name_append(common::tbuf *b, int r, int sz);
 VPRIV int x64_tlsaddr(codegen_context *e, uint32_t ref, int model);
 VPRIV bool codegen_symbol_needs_got(
     cc *c, uint32_t ref); /* arch/a64/codegen/value.cpp (shared) */
@@ -383,7 +383,7 @@ static inline bool x64w_helpers(const codegen_context *e)
 /* eh.cpp: C++ exceptions' landing pads and table */
 VPRIV uint32_t x64_eh_site_new(walk_state *W);
 VPRIV bool x64_eh_wanted(codegen_context *e);
-VPRIV void x64_eh_table(codegen_context *e, tbuf *b, uint32_t s);
+VPRIV void x64_eh_table(codegen_context *e, common::tbuf *b, uint32_t s);
 
 /* the registers' names by size (print.cpp and the VIR lowering print them) */
 inline constexpr const char *const x64_register_names_64[] = {

@@ -167,7 +167,7 @@ CC_PRIVATE __attribute__((noinline, cold)) bool ms_valist_typedef(cc *c,
     uint32_t s;
 
     if (c->o->target != pp::PP_LINUX_X86_64 ||
-        memcmp(vintern_ents[id].s, "__builtin_ms_va_list", 20))
+        memcmp(common::intern_ents[id].s, "__builtin_ms_va_list", 20))
         return false;
     if (unlikely(c->dr_on))
         cc_replay_pragma_log(

@@ -90,7 +90,7 @@ static int virtest_selftest(void)
     int vir_alloc_check_failure_add = 0;
     vir::Unit u;
     vir::Function f;
-    vbuffer out = {nullptr}, ver = {nullptr};
+    common::Buffer out = {nullptr}, ver = {nullptr};
     uint32_t sg[5] = {
         VIR_SIGNATURE_HEADER(1, 0),
         VIR_GROUP_WORD0(vir::VIR_GROUP_REG, 1, vir::VIR_CLASS_INT, 0, 0, 0, 0),
@@ -470,7 +470,7 @@ struct step {
 
 /* the names in s[0..n) (separated by commas, spaces or tabs) appended to steps; false (and a message in err) for an unknown one */
 static bool add_steps(step *steps, uint32_t *ns, const char *s, size_t n,
-                      const char *path, vbuffer *err)
+                      const char *path, common::Buffer *err)
 {
     for (size_t i = 0; i < n;) {
         size_t e;
@@ -485,8 +485,8 @@ static bool add_steps(step *steps, uint32_t *ns, const char *s, size_t n,
         if (e == i)
             break;
         if (*ns >= MAX_STEPS) {
-            vbuffer_format_append(err, "%s: more than %d passes\n", path,
-                                  MAX_STEPS);
+            common::buffer_format_append(err, "%s: more than %d passes\n", path,
+                                         MAX_STEPS);
             return false;
         }
         if (e - i == 5 && !memcmp(s + i, "canon", 5)) {
@@ -497,12 +497,12 @@ static bool add_steps(step *steps, uint32_t *ns, const char *s, size_t n,
             const vir::PassInfo *all = vir::pass_list(&np);
 
             if (!p) {
-                vbuffer_format_append(err,
-                                      "%s: unknown pass `%.*s` (passes: canon",
-                                      path, static_cast<int>(e - i), s + i);
-                for (auto &info : vspan(all, np))
-                    vbuffer_format_append(err, " %s", info.name);
-                vbuffer_string_append(err, ")\n");
+                common::buffer_format_append(
+                    err, "%s: unknown pass `%.*s` (passes: canon", path,
+                    static_cast<int>(e - i), s + i);
+                for (auto &info : common::vspan(all, np))
+                    common::buffer_format_append(err, " %s", info.name);
+                common::buffer_string_append(err, ")\n");
                 return false;
             }
             steps[(*ns)++].pass = p;
@@ -513,7 +513,8 @@ static bool add_steps(step *steps, uint32_t *ns, const char *s, size_t n,
 }
 
 /* the lines of a verifier report, each with `after PASS: ` inserted after its location (`@f bN.I: `) */
-static void report_after(vbuffer *dst, const char *pass, const vbuffer *rep)
+static void report_after(common::Buffer *dst, const char *pass,
+                         const common::Buffer *rep)
 {
     for (size_t i = 0; i < rep->n;) {
         size_t e = i, c;
@@ -527,20 +528,21 @@ static void report_after(vbuffer *dst, const char *pass, const vbuffer *rep)
              c++)
             ;
         if (c + 1 < e) {
-            vbuffer_append(dst, rep->p, c + 2 - i);
-            vbuffer_format_append(dst, "after %s: ", pass);
-            vbuffer_append(dst, static_cast<const char *>(rep->p) + c + 2,
-                           e - c - 2);
+            common::buffer_append(dst, rep->p, c + 2 - i);
+            common::buffer_format_append(dst, "after %s: ", pass);
+            common::buffer_append(
+                dst, static_cast<const char *>(rep->p) + c + 2, e - c - 2);
         } else {
-            vbuffer_append(dst, static_cast<const char *>(rep->p) + i, e - i);
+            common::buffer_append(dst, static_cast<const char *>(rep->p) + i,
+                                  e - i);
         }
-        vbuffer_string_append(dst, "\n");
+        common::buffer_string_append(dst, "\n");
         i = e + 1;
     }
 }
 
 enum { OPT_NO_VERIFY = 1, OPT_BLESS, OPT_SELFTEST, OPT_PASSES, OPT_EQUIV };
-static const cmdlib_option virtest_options[] = {
+static const common::cmdlib_option virtest_options[] = {
     {OPT_NO_VERIFY, "--no-verify", nullptr, "Skip verification.", false},
     {OPT_BLESS, "--bless", nullptr, "Update the expected output.", false},
     {OPT_SELFTEST, "--selftest", nullptr, "Run the builder self-test.", false},
@@ -551,8 +553,9 @@ static const cmdlib_option virtest_options[] = {
 
 int main(int argc, char **argv)
 {
-    if (cmdlib_wants_help(argc, argv)) {
-        cmdlib_print_help("Usage: virtest [OPTIONS] FILE", virtest_options);
+    if (common::cmdlib_wants_help(argc, argv)) {
+        common::cmdlib_print_help("Usage: virtest [OPTIONS] FILE",
+                                  virtest_options);
         return 0;
     }
 
@@ -560,12 +563,12 @@ int main(int argc, char **argv)
     const char *path = nullptr, *cli_passes = nullptr;
     step steps[MAX_STEPS];
     uint32_t nsteps = 0;
-    vbuffer chg = {nullptr}; /* the `; pass ...` lines of CHANGES: yes */
+    common::Buffer chg = {nullptr}; /* the `; pass ...` lines of CHANGES: yes */
     char *src;
     size_t n, sep;
     vir::Unit u = {0}, u2;
     vir::ParseError err;
-    vbuffer
+    common::Buffer
         out = {nullptr},
         out2 = {nullptr},
         ver = {
@@ -574,7 +577,8 @@ int main(int argc, char **argv)
     int rc = 1;
 
     for (int i = 1; i < argc; i++) {
-        int option = cmdlib_match(virtest_options, argc - i, argv + i, nullptr);
+        int option =
+            common::cmdlib_match(virtest_options, argc - i, argv + i, nullptr);
         if (option == OPT_NO_VERIFY)
             verify = false;
         else if (option == OPT_BLESS)
@@ -638,7 +642,7 @@ int main(int argc, char **argv)
                 true; /* append the dominator tree of each function as comments */
         } else if (!strncmp(l, "; EQUIV:", 8) ||
                    !strncmp(l, "; EXPECT-UB:", 12)) {
-            vbuffer_format_append(
+            common::buffer_format_append(
                 &ver,
                 "%s: %.*s needs the interpreter (virrun), "
                 "which is not implemented yet\n",
@@ -655,8 +659,8 @@ int main(int argc, char **argv)
     }
     vir::unit_init(&u);
     if (!vir::parse(&u, src, sep, &err)) {
-        vbuffer_format_append(&ver, "%s:%u:%u: %s\n", path, err.line, err.col,
-                              err.message);
+        common::buffer_format_append(&ver, "%s:%u:%u: %s\n", path, err.line,
+                                     err.col, err.message);
         goto done;
     }
     for (uint32_t i = 0; i < u.function_count; i++) {
@@ -665,15 +669,16 @@ int main(int argc, char **argv)
         uint32_t before = nbad;
 
         vir::function_load(&f, &u, i);
-        for (const auto &entry : vspan(steps, nsteps)) {
+        for (const auto &entry : common::vspan(steps, nsteps)) {
             const vir::PassInfo *p = entry.pass;
 
             if (!p) {
                 if (!vir::canon(&f)) {
-                    vbuffer_format_append(&ver,
-                                          "%s: @%s: the function cannot be put "
-                                          "in canonical form\n",
-                                          path, vir::function_name(&u, &f));
+                    common::buffer_format_append(
+                        &ver,
+                        "%s: @%s: the function cannot be put "
+                        "in canonical form\n",
+                        path, vir::function_name(&u, &f));
                     nbad++;
                     break;
                 }
@@ -685,7 +690,7 @@ int main(int argc, char **argv)
                                         .checked = true};
                 char msg[200];
                 bool changed;
-                vbuffer rep = {nullptr};
+                common::Buffer rep = {nullptr};
                 uint32_t nv = 0;
 
                 if (verify && !known) { /* a pass gets a verified function */
@@ -699,16 +704,16 @@ int main(int argc, char **argv)
                 changed = vir::pass_run(&f, p, &ctx, msg, sizeof msg);
                 vir::function_store(&u, i, &f);
                 if (changes)
-                    vbuffer_format_append(
+                    common::buffer_format_append(
                         &chg,
                         changed ? "; pass %s @%s: changed, %llu instructions\n"
                                 : "; pass %s @%s: unchanged\n",
                         p->name, vir::function_name(&u, &f),
                         static_cast<unsigned long long>(ctx.changes));
                 if (msg[0]) {
-                    vbuffer_format_append(&ver, "@%s: after %s: %s\n",
-                                          vir::function_name(&u, &f), p->name,
-                                          msg);
+                    common::buffer_format_append(&ver, "@%s: after %s: %s\n",
+                                                 vir::function_name(&u, &f),
+                                                 p->name, msg);
                     nbad++;
                     free(rep.p);
                     break;
@@ -743,42 +748,43 @@ int main(int argc, char **argv)
     /* print, parse, print */
     vir::unit_init(&u2);
     if (!vir::parse(&u2, out.p, out.n, &err)) {
-        vbuffer_format_append(
+        common::buffer_format_append(
             &ver, "%s: the printed text does not parse: %u:%u: %s\n", path,
             err.line, err.col, err.message);
-        vbuffer_append(&ver, out.p, out.n);
+        common::buffer_append(&ver, out.p, out.n);
         vir::unit_free(&u2);
         goto done;
     }
     vir::print_unit(&out2, &u2);
     vir::unit_free(&u2);
     if (out.n != out2.n || memcmp(out.p, out2.p, out.n)) {
-        vbuffer_format_append(
+        common::buffer_format_append(
             &ver, "%s: print-parse-print is not identical\n--- first\n", path);
-        vbuffer_append(&ver, out.p, out.n);
-        vbuffer_string_append(&ver, "--- second\n");
-        vbuffer_append(&ver, out2.p, out2.n);
+        common::buffer_append(&ver, out.p, out.n);
+        common::buffer_string_append(&ver, "--- second\n");
+        common::buffer_append(&ver, out2.p, out2.n);
         goto done;
     }
     rc = 0;
     if (chg.n)
-        vbuffer_append(&out, chg.p, chg.n);
+        common::buffer_append(&out, chg.p, chg.n);
     if (dom)
         for (uint32_t i = 0; i < u.function_count; i++) {
             vir::Function f;
 
             vir::function_load(&f, &u, i);
             if (!vir::dominators_build(&f)) {
-                vbuffer_format_append(&out, "; dom @%s: no graph\n",
-                                      vir::function_name(&u, &f));
+                common::buffer_format_append(&out, "; dom @%s: no graph\n",
+                                             vir::function_name(&u, &f));
                 continue;
             }
             for (uint32_t b = 0; b < f.block_count; b++)
                 if (f.blocks[b].immediate_dominator == VIR_BLOCK_NONE)
-                    vbuffer_format_append(&out, "; dom @%s b%u unreachable\n",
-                                          vir::function_name(&u, &f), b);
+                    common::buffer_format_append(&out,
+                                                 "; dom @%s b%u unreachable\n",
+                                                 vir::function_name(&u, &f), b);
                 else
-                    vbuffer_format_append(
+                    common::buffer_format_append(
                         &out, "; dom @%s b%u idom b%u pre %u post %u\n",
                         vir::function_name(&u, &f), b,
                         f.blocks[b].immediate_dominator, f.blocks[b].preorder,

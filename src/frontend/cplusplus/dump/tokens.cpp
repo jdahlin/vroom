@@ -13,48 +13,48 @@
 namespace cplusplus
 {
 
-static void dump_escaped(vbuffer *out, const char *s, size_t n)
+static void dump_escaped(common::Buffer *out, const char *s, size_t n)
 {
-    for (auto entry : vspan(s, n)) {
+    for (auto entry : common::vspan(s, n)) {
         unsigned char c = static_cast<unsigned char>(entry);
         if (c == '\\' || c == '"')
-            vbuffer_format_append(out, "\\%c", c);
+            common::buffer_format_append(out, "\\%c", c);
         else if (c == '\n')
-            vbuffer_string_append(out, "\\n");
+            common::buffer_string_append(out, "\\n");
         else if (c == '\t')
-            vbuffer_string_append(out, "\\t");
+            common::buffer_string_append(out, "\\t");
         else if (c < 0x20 || c >= 0x7f)
-            vbuffer_format_append(out, "\\%03o", c);
+            common::buffer_format_append(out, "\\%03o", c);
         else
-            vbuffer_append(out, &c, 1);
+            common::buffer_append(out, &c, 1);
     }
 }
 
-void dump_token(vbuffer *out, const char *name, const char *spelling, size_t n,
-                source_position p, const source_files *files,
+void dump_token(common::Buffer *out, const char *name, const char *spelling,
+                size_t n, source_position p, const source_files *files,
                 const preprocessing_token &pp, bool raw,
                 const unsigned char *physical)
 {
-    vbuffer_format_append(out, "%s '", name);
+    common::buffer_format_append(out, "%s '", name);
     dump_escaped(out, spelling, n);
-    vbuffer_format_append(out, "'\tLoc=<%s:%u:%u", p.file_name, p.line,
-                          p.column);
+    common::buffer_format_append(out, "'\tLoc=<%s:%u:%u", p.file_name, p.line,
+                                 p.column);
     if (files && pp.expansion) {
         source_position s = files->position(pp.location);
-        vbuffer_format_append(out, " <Spelling=%s:%u:%u>", s.file_name, s.line,
-                              s.column);
+        common::buffer_format_append(out, " <Spelling=%s:%u:%u>", s.file_name,
+                                     s.line, s.column);
     }
-    vbuffer_string_append(out, ">");
+    common::buffer_string_append(out, ">");
     if (pp.at_start_of_line)
-        vbuffer_string_append(out, " [StartOfLine]");
+        common::buffer_string_append(out, " [StartOfLine]");
     if (pp.after_white_space && !raw)
-        vbuffer_string_append(out, " [LeadingSpace]");
+        common::buffer_string_append(out, " [LeadingSpace]");
     if (pp.spelling_differs && physical) {
-        vbuffer_string_append(out, " [UnClean='");
+        common::buffer_string_append(out, " [UnClean='");
         dump_escaped(out, chars_of(physical), pp.extent);
-        vbuffer_string_append(out, "']");
+        common::buffer_string_append(out, "']");
     }
-    vbuffer_string_append(out, "\n");
+    common::buffer_string_append(out, "\n");
 }
 
 /*
@@ -65,8 +65,8 @@ void dump_token(vbuffer *out, const char *name, const char *spelling, size_t n,
  * with #line so that a failed claim names the literal's place (clang's
  * spellings, which every edition has).
  */
-static void dump_literal_claim(vbuffer *out, const lexer &l, const token &t,
-                               const char *spelling, size_t n,
+static void dump_literal_claim(common::Buffer *out, const lexer &l,
+                               const token &t, const char *spelling, size_t n,
                                source_position p)
 {
     if (t.kind != token_kind::literal || !t.value_known ||
@@ -76,7 +76,7 @@ static void dump_literal_claim(vbuffer *out, const lexer &l, const token &t,
         return;
     const char *type = fundamental_type_name(t.type);
     const literal_value &v = l.value_of(t);
-    vbuffer_format_append(out, "#line %u \"%s\"\n", p.line, p.file_name);
+    common::buffer_format_append(out, "#line %u \"%s\"\n", p.line, p.file_name);
     if (t.literal == literal_kind::floating_point_literal) {
         /* the bits of the value: __builtin_bit_cast to an unsigned integer
            of the format's width */
@@ -87,7 +87,7 @@ static void dump_literal_claim(vbuffer *out, const lexer &l, const token &t,
             bits = "unsigned int";
         else if (t.type == fundamental_type::double_)
             bits = "unsigned long long";
-        vbuffer_format_append(
+        common::buffer_format_append(
             out,
             "_Static_assert(__is_same(__decltype(%.*s), %s), \"\"); "
             "_Static_assert(__builtin_bit_cast(%s, %.*s) == "
@@ -98,20 +98,20 @@ static void dump_literal_claim(vbuffer *out, const lexer &l, const token &t,
         return;
     }
     if (t.literal == literal_kind::string_literal) {
-        vbuffer_format_append(out,
-                              "_Static_assert(__is_same(__decltype(%.*s), "
-                              "const %s(&)[%u]), \"\");",
-                              static_cast<int>(n), spelling, type,
-                              v.string_length + 1);
+        common::buffer_format_append(
+            out,
+            "_Static_assert(__is_same(__decltype(%.*s), "
+            "const %s(&)[%u]), \"\");",
+            static_cast<int>(n), spelling, type, v.string_length + 1);
         for (uint32_t k = 0; k < v.string_length && k < 64; k++)
-            vbuffer_format_append(
+            common::buffer_format_append(
                 out, " _Static_assert(%.*s[%u] == (%s)0x%xu, \"\");",
                 static_cast<int>(n), spelling, k, type,
                 l.string_code_units()[v.string_offset + k]);
-        vbuffer_string_append(out, "\n");
+        common::buffer_string_append(out, "\n");
         return;
     }
-    vbuffer_format_append(
+    common::buffer_format_append(
         out,
         "_Static_assert(__is_same(__decltype(%.*s), %s), \"\"); "
         "_Static_assert(%.*s == (%s)0x%llxull, \"\");\n",
@@ -127,8 +127,8 @@ static bool dump_is_string(const preprocessing_token &pp)
 
 bool dump_raw_tokens(const char *path,
                      const implementation_defined_behavior &behavior,
-                     diagnostic_consumer &diagnostics, vbuffer *out,
-                     vbuffer *messages)
+                     diagnostic_consumer &diagnostics, common::Buffer *out,
+                     common::Buffer *messages)
 {
     source_file file;
     if (!file.open(path))
@@ -163,7 +163,7 @@ static bool dump_embedded(const source_files &files,
 
 void dump_preprocessing(const dump_request &r, source_files &files,
                         preprocessor &pp, diagnostic_consumer &diagnostics,
-                        vbuffer *out)
+                        common::Buffer *out)
 {
     owned_array<preprocessing_token> tokens;
     for (;;) {
@@ -183,14 +183,14 @@ void dump_preprocessing(const dump_request &r, source_files &files,
             if (t.kind == preprocessing_token_kind::end_of_file)
                 break;
             if (!first && t.at_start_of_line)
-                vbuffer_append(out, "\n", 1);
+                common::buffer_append(out, "\n", 1);
             else if (!first && t.after_white_space)
-                vbuffer_append(out, " ", 1);
+                common::buffer_append(out, " ", 1);
             first = false;
             files.spelling(t, out);
         }
         if (!first)
-            vbuffer_append(out, "\n", 1);
+            common::buffer_append(out, "\n", 1);
     }
     bool dump_tokens = r.has(dump_output::tokens);
     bool claims = r.has(dump_output::literal_claims);
@@ -208,7 +208,7 @@ void dump_preprocessing(const dump_request &r, source_files &files,
         if (dump_tokens && dump_embedded(files, p)) {
             while (i + 1 < tokens.size() && dump_embedded(files, tokens[i + 1]))
                 i++;
-            vbuffer_string_append(out, "annot_embed ''\tLoc=<embed>\n");
+            common::buffer_string_append(out, "annot_embed ''\tLoc=<embed>\n");
             continue;
         }
         /* [lex.phases]/1.6: adjacent string literals become one token; each
@@ -229,7 +229,7 @@ void dump_preprocessing(const dump_request &r, source_files &files,
                 spelling.clear();
                 for (size_t k = 0; k < pieces; k++) {
                     if (k)
-                        vbuffer_append(spelling.get(), " ", 1);
+                        common::buffer_append(spelling.get(), " ", 1);
                     files.spelling(tokens[i + k], spelling.get());
                 }
                 dump_literal_claim(out, l, t, spelling.data(), spelling.size(),
@@ -265,7 +265,7 @@ void dump_preprocessing(const dump_request &r, source_files &files,
 
 void dump_parser_tokens(const dump_request &r, source_files &files,
                         token_stream &tokens, diagnostic_consumer &diagnostics,
-                        vbuffer *out)
+                        common::Buffer *out)
 {
     /* the same lines from the same tokens as tokens: how bench/cxx-parse.py
        knows the token stream adds and loses nothing */
@@ -281,7 +281,7 @@ void dump_parser_tokens(const dump_request &r, source_files &files,
         if (dump_embedded(files, piece[0])) {
             while (dump_embedded(files, tokens[i + 1].preprocessing))
                 i++;
-            vbuffer_string_append(out, "annot_embed ''\tLoc=<embed>\n");
+            common::buffer_string_append(out, "annot_embed ''\tLoc=<embed>\n");
             continue;
         }
         for (size_t k = 0; k < count; k++) {

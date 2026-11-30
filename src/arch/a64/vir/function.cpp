@@ -197,7 +197,7 @@ static void vl_target_order_adjust(void *ctx)
 		 * the prologue stands between them (a64_vir_thread_state_instance.path: scratch here) */
         uint32_t np = 0, nq = 0, *q = a64_vir_thread_state_instance.path;
 
-        for (auto entry : vspan(L->order, n))
+        for (auto entry : common::vspan(L->order, n))
             if (vir::block_dominates(f, L->save_point, entry))
                 q[nq++] = entry;
             else
@@ -299,7 +299,7 @@ static bool a64_vir_vectors_cross_call(vir::Function *f)
                 if (pass &&
                     (vir::op_is_call(x.op) || x.op == vir::VIR_OP_MEMCPY ||
                      x.op == vir::VIR_OP_MEMSET))
-                    for (auto entry : vspan(live, W))
+                    for (auto entry : common::vspan(live, W))
                         hit |= entry != 0;
                 vir::operand_iterator_init(&it, f, &x, false);
                 while ((p = vir::operand_iterator_next(&it)))
@@ -360,12 +360,13 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
         vir::AllocOptions ao = {0};
 
         L.context = e, L.function = f;
-        a64_vir_thread_state_instance.low32 = static_cast<uint8_t *>(
-            vvector_reserve(a64_vir_thread_state_instance.low32,
-                            &a64_vir_thread_state_instance.low32_capacity,
-                            f->insn_count + 1, 1));
+        a64_vir_thread_state_instance.low32 =
+            static_cast<uint8_t *>(common::vector_reserve(
+                a64_vir_thread_state_instance.low32,
+                &a64_vir_thread_state_instance.low32_capacity,
+                f->insn_count + 1, 1));
         a64_vir_thread_state_instance.needs_fallthrough =
-            static_cast<uint8_t *>(vvector_reserve(
+            static_cast<uint8_t *>(common::vector_reserve(
                 a64_vir_thread_state_instance.needs_fallthrough,
                 &a64_vir_thread_state_instance.fallthrough_capacity,
                 f->insn_count + 1, 1));
@@ -412,7 +413,7 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
         L.save_point = ao.shrink ? V->allocation.save_point : VIR_BLOCK_NONE;
     }
     if (e->unit->options->vir_aid.check) {
-        vbuffer msg = {nullptr};
+        common::Buffer msg = {nullptr};
         uint32_t n = vir::alloc_check(f, &regs, &V->allocation, &msg);
 
         if (n) {
@@ -426,33 +427,36 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
         free(msg.p);
     }
     L.context = e, L.function = f, L.allocation = &V->allocation;
-    a64_vir_thread_state_instance.slot_offsets = static_cast<int64_t *>(
-        vvector_reserve(a64_vir_thread_state_instance.slot_offsets,
-                        &a64_vir_thread_state_instance.slot_offset_capacity,
-                        f->slot_count + 1, sizeof(int64_t)));
-    a64_vir_thread_state_instance.spill_offsets = static_cast<int64_t *>(
-        vvector_reserve(a64_vir_thread_state_instance.spill_offsets,
-                        &a64_vir_thread_state_instance.spill_offset_capacity,
-                        V->allocation.spill_count + 1, sizeof(int64_t)));
+    a64_vir_thread_state_instance.slot_offsets =
+        static_cast<int64_t *>(common::vector_reserve(
+            a64_vir_thread_state_instance.slot_offsets,
+            &a64_vir_thread_state_instance.slot_offset_capacity,
+            f->slot_count + 1, sizeof(int64_t)));
+    a64_vir_thread_state_instance.spill_offsets =
+        static_cast<int64_t *>(common::vector_reserve(
+            a64_vir_thread_state_instance.spill_offsets,
+            &a64_vir_thread_state_instance.spill_offset_capacity,
+            V->allocation.spill_count + 1, sizeof(int64_t)));
     a64_vir_thread_state_instance.labels = static_cast<uint32_t *>(
-        vvector_reserve(a64_vir_thread_state_instance.labels,
-                        &a64_vir_thread_state_instance.label_capacity,
-                        f->block_count + 1, sizeof(uint32_t)));
-    a64_vir_thread_state_instance.uses = static_cast<uint8_t *>(vvector_reserve(
-        a64_vir_thread_state_instance.uses,
-        &a64_vir_thread_state_instance.uses_capacity, f->insn_count + 1, 1));
+        common::vector_reserve(a64_vir_thread_state_instance.labels,
+                               &a64_vir_thread_state_instance.label_capacity,
+                               f->block_count + 1, sizeof(uint32_t)));
+    a64_vir_thread_state_instance.uses = static_cast<uint8_t *>(
+        common::vector_reserve(a64_vir_thread_state_instance.uses,
+                               &a64_vir_thread_state_instance.uses_capacity,
+                               f->insn_count + 1, 1));
     a64_vir_thread_state_instance.low32 = static_cast<uint8_t *>(
-        vvector_reserve(a64_vir_thread_state_instance.low32,
-                        &a64_vir_thread_state_instance.low32_capacity,
-                        f->insn_count + 1, 1));
+        common::vector_reserve(a64_vir_thread_state_instance.low32,
+                               &a64_vir_thread_state_instance.low32_capacity,
+                               f->insn_count + 1, 1));
     a64_vir_thread_state_instance.chases = static_cast<uint32_t *>(
-        vvector_reserve(a64_vir_thread_state_instance.chases,
-                        &a64_vir_thread_state_instance.chase_capacity,
-                        f->block_count + 1, sizeof(uint32_t)));
+        common::vector_reserve(a64_vir_thread_state_instance.chases,
+                               &a64_vir_thread_state_instance.chase_capacity,
+                               f->block_count + 1, sizeof(uint32_t)));
     a64_vir_thread_state_instance.path = static_cast<uint32_t *>(
-        vvector_reserve(a64_vir_thread_state_instance.path,
-                        &a64_vir_thread_state_instance.path_capacity,
-                        f->block_count + 1, sizeof(uint32_t)));
+        common::vector_reserve(a64_vir_thread_state_instance.path,
+                               &a64_vir_thread_state_instance.path_capacity,
+                               f->block_count + 1, sizeof(uint32_t)));
     L.slot_offsets = a64_vir_thread_state_instance.slot_offsets,
     L.spill_offsets = a64_vir_thread_state_instance.spill_offsets,
     L.labels = a64_vir_thread_state_instance.labels,
@@ -460,21 +464,24 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
     L.low32 = a64_vir_thread_state_instance.low32;
     L.chases = a64_vir_thread_state_instance.chases;
     a64_vir_thread_state_instance.order = static_cast<uint32_t *>(
-        vvector_reserve(a64_vir_thread_state_instance.order,
-                        &a64_vir_thread_state_instance.order_capacity,
-                        f->block_count + 1, sizeof(uint32_t)));
-    a64_vir_thread_state_instance.order_positions = static_cast<uint32_t *>(
-        vvector_reserve(a64_vir_thread_state_instance.order_positions,
-                        &a64_vir_thread_state_instance.order_position_capacity,
-                        f->block_count + 1, sizeof(uint32_t)));
-    a64_vir_thread_state_instance.head_labels = static_cast<uint32_t *>(
-        vvector_reserve(a64_vir_thread_state_instance.head_labels,
-                        &a64_vir_thread_state_instance.head_label_capacity,
-                        f->block_count + 1, sizeof(uint32_t)));
-    a64_vir_thread_state_instance.epilogue_labels = static_cast<uint32_t *>(
-        vvector_reserve(a64_vir_thread_state_instance.epilogue_labels,
-                        &a64_vir_thread_state_instance.epilogue_label_capacity,
-                        f->block_count + 1, sizeof(uint32_t)));
+        common::vector_reserve(a64_vir_thread_state_instance.order,
+                               &a64_vir_thread_state_instance.order_capacity,
+                               f->block_count + 1, sizeof(uint32_t)));
+    a64_vir_thread_state_instance.order_positions =
+        static_cast<uint32_t *>(common::vector_reserve(
+            a64_vir_thread_state_instance.order_positions,
+            &a64_vir_thread_state_instance.order_position_capacity,
+            f->block_count + 1, sizeof(uint32_t)));
+    a64_vir_thread_state_instance.head_labels =
+        static_cast<uint32_t *>(common::vector_reserve(
+            a64_vir_thread_state_instance.head_labels,
+            &a64_vir_thread_state_instance.head_label_capacity,
+            f->block_count + 1, sizeof(uint32_t)));
+    a64_vir_thread_state_instance.epilogue_labels =
+        static_cast<uint32_t *>(common::vector_reserve(
+            a64_vir_thread_state_instance.epilogue_labels,
+            &a64_vir_thread_state_instance.epilogue_label_capacity,
+            f->block_count + 1, sizeof(uint32_t)));
     memset(a64_vir_thread_state_instance.epilogue_labels, 0,
            static_cast<size_t>(f->block_count + 1) * sizeof(uint32_t));
     L.order = a64_vir_thread_state_instance.order,

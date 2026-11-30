@@ -41,7 +41,7 @@ static int em_switch_compare(const void *a, const void *b)
 VPRIV bool em_switch_prepare(em_switch_case *cases, uint32_t n, unsigned bits,
                              bool sg)
 {
-    for (auto &entry : vspan(cases, n)) {
+    for (auto &entry : common::vspan(cases, n)) {
         entry.lo = em_switch_normalize(entry.lo, bits, sg);
         entry.hi = em_switch_normalize(entry.hi, bits, sg);
         if (entry.lo > entry.hi)

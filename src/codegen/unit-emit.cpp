@@ -106,15 +106,15 @@ VPRIV void codegen_work_enqueue(codegen_unit *E, uint32_t item)
 
 /* the regions of a ctx[i] (codegen_context_init takes a set, ecx_free gives it back) */
 /* a quoted assembler string */
-VPRIV void codegen_string_quote_append(tbuf *b, const char *s)
+VPRIV void codegen_string_quote_append(common::tbuf *b, const char *s)
 {
-    vtext_char_append(b, '"');
+    common::vtext_char_append(b, '"');
     for (; *s; s++) {
         if (*s == '"' || *s == '\\')
-            vtext_char_append(b, '\\');
-        vtext_char_append(b, *s);
+            common::vtext_char_append(b, '\\');
+        common::vtext_char_append(b, *s);
     }
-    vtext_char_append(b, '"');
+    common::vtext_char_append(b, '"');
 }
 
 static vjob_region_pool codegen_context_pool = VJOB_REGION_POOL_INIT(17);
@@ -131,10 +131,12 @@ static void codegen_context_init(codegen_context *e, codegen_unit *E,
     e->records = static_cast<a64_record *>(vjob_region_acquire(
         &r[0], static_cast<size_t>(e->record_capacity) * sizeof(a64_record),
         "emit.in"));
-    vtext_region_init(&e->raw, &r[1], static_cast<size_t>(1) << 28, "emit.raw");
-    vtext_region_init(&e->out, &r[2], static_cast<size_t>(1) << 32, "emit.out");
-    vtext_region_init(&e->data, &r[3], static_cast<size_t>(1) << 28,
-                      "emit.data");
+    common::vtext_region_init(&e->raw, &r[1], static_cast<size_t>(1) << 28,
+                              "emit.raw");
+    common::vtext_region_init(&e->out, &r[2], static_cast<size_t>(1) << 32,
+                              "emit.out");
+    common::vtext_region_init(&e->data, &r[3], static_cast<size_t>(1) << 28,
+                              "emit.data");
     e->relocations = static_cast<codegen_data_relocation *>(
         vjob_region_acquire(&r[4], static_cast<size_t>(1) << 26, "emit.rel"));
     e->bindings = static_cast<codegen_binding *>(vjob_region_acquire(
@@ -235,7 +237,7 @@ static bool codegen_round_chunk_reuse(codegen_context *e, uint32_t s)
 {
     const codegen_keep *K = e->unit->previous_keep;
     const codegen_keep_entry *k;
-    tbuf *b = &e->out;
+    common::tbuf *b = &e->out;
     size_t start;
 
     if (!K || s >= K->index_count || !K->indexes[s])
@@ -393,7 +395,7 @@ static vjob_region_pool codegen_commit_pool = VJOB_REGION_POOL_INIT(3);
 
 static int codegen_chunks_commit(cc *c, const cc_options *o, const char *hp,
                                  size_t hn, const char *tp, size_t tn,
-                                 vspan_range<const codegen_chunk> ch)
+                                 common::vspan_range<const codegen_chunk> ch)
 {
     /* per function, written before read: reserved once per thread */
     static _Thread_local uint32_t *wb, *lsym, *lser, ser;
@@ -410,7 +412,7 @@ static int codegen_chunks_commit(cc *c, const cc_options *o, const char *hp,
     R.label_word_offsets = static_cast<uint32_t *>(
         vjob_region_acquire(&rr[0], static_cast<size_t>(1) << 32,
                             "emit.loff")); /* labels of one function */
-    vtext_region_init(&R.name_buffer, &rr[1], 1 << 20, "emit.nb");
+    common::vtext_region_init(&R.name_buffer, &rr[1], 1 << 20, "emit.nb");
     cache = static_cast<uint32_t *>(
         vjob_region_acquire(&rr[2], need * sizeof(uint32_t), "emit.rcache"));
     R.symbol_cache = cache;
@@ -535,22 +537,23 @@ static vjob_region_pool codegen_round_pool = VJOB_REGION_POOL_INIT(20);
  * in its own discard COMDAT as clang writes them (every TU that needs one has its copy; the linker
  * keeps one); the MinGW runtime's pseudo-relocations fix one up when NAME lives in a DLL.
  */
-static void win64_tail(cc *c, tbuf *b, _Atomic uint8_t *refptr,
+static void win64_tail(cc *c, common::tbuf *b, _Atomic uint8_t *refptr,
                        bool stack_guard)
 {
     for (uint32_t s = 0; refptr && s < c->nsym; s++)
         if (atomic_load_explicit(&refptr[s], memory_order_relaxed)) {
-            vtext_string_append(b, "\t.section\t.rdata$.refptr.");
+            common::vtext_string_append(b, "\t.section\t.rdata$.refptr.");
             codegen_symbol_name_append(c, b, s);
-            vtext_string_append(b, ",\"dr\",discard,.refptr.");
+            common::vtext_string_append(b, ",\"dr\",discard,.refptr.");
             codegen_symbol_name_append(c, b, s);
-            vtext_string_append(b, "\n\t.p2align\t3\n\t.globl\t.refptr.");
+            common::vtext_string_append(b,
+                                        "\n\t.p2align\t3\n\t.globl\t.refptr.");
             codegen_symbol_name_append(c, b, s);
-            vtext_string_append(b, "\n.refptr.");
+            common::vtext_string_append(b, "\n.refptr.");
             codegen_symbol_name_append(c, b, s);
-            vtext_string_append(b, ":\n\t.quad\t");
+            common::vtext_string_append(b, ":\n\t.quad\t");
             codegen_symbol_name_append(c, b, s);
-            vtext_char_append(b, '\n');
+            common::vtext_char_append(b, '\n');
         }
     uint32_t g =
         stack_guard ? cc_symbol_global_find(c, "__stack_chk_guard") : 0;
@@ -560,11 +563,12 @@ static void win64_tail(cc *c, tbuf *b, _Atomic uint8_t *refptr,
           atomic_load_explicit(
               &refptr[g],
               memory_order_relaxed))) /* (-fstack-protector: libssp's variable, extern data as clang reaches it; once, if the TU names it too) */
-        vtext_string_append(b, "\t.section\t.rdata$.refptr.__stack_chk_guard,"
-                               "\"dr\",discard,.refptr.__stack_chk_guard\n"
-                               "\t.p2align\t3\n\t.globl\t.refptr.__stack_chk_"
-                               "guard\n.refptr.__stack_chk_guard:\n"
-                               "\t.quad\t__stack_chk_guard\n");
+        common::vtext_string_append(
+            b, "\t.section\t.rdata$.refptr.__stack_chk_guard,"
+               "\"dr\",discard,.refptr.__stack_chk_guard\n"
+               "\t.p2align\t3\n\t.globl\t.refptr.__stack_chk_"
+               "guard\n.refptr.__stack_chk_guard:\n"
+               "\t.quad\t__stack_chk_guard\n");
 }
 
 static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
@@ -575,7 +579,7 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
     int nthr = o->nthreads > 0 ? o->nthreads : 1;
     codegen_context *ctx;
     double t0 = codegen_clock_seconds(), t1, t2;
-    tbuf hdr;
+    common::tbuf hdr;
     int errors;
     vjob_region *er = vjob_region_pool_take(&codegen_round_pool), *xr[64];
 
@@ -643,7 +647,7 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
         E.debug_frames = static_cast<codegen_debug_frame **>(
             calloc(static_cast<size_t>(c->nsym) + 64, sizeof *E.debug_frames));
         if (!E.debug_frames)
-            vout_of_memory();
+            common::out_of_memory();
     }
     E.stats = getenv("VCC_EMIT_STATS") != nullptr;
     E.vir_statistics = o->vir_aid.stats;
@@ -734,18 +738,19 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
     /* stitch */
     qsort(E.chunks, E.chunk_count, sizeof(codegen_chunk),
           codegen_chunk_compare);
-    vtext_region_init(&hdr, &er[12], static_cast<size_t>(1) << 26, "emit.hdr");
+    common::vtext_region_init(&hdr, &er[12], static_cast<size_t>(1) << 26,
+                              "emit.hdr");
     if (WASM(c))
         wasm_header(c, &hdr, ctx, nthr);
     else if (CODEGEN_IS_X64(c) && (o->xcf & 1))
         /* -fcf-protection=branch: GNU_PROPERTY_X86_FEATURE_1_AND = IBT, as clang's start of file */
-        vtext_string_append(
+        common::vtext_string_append(
             &hdr, "\t.section\t.note.gnu.property,\"a\",@note\n\t.p2align\t3, "
                   "0x0\n\t.long\t4\n\t.long\t16\n"
                   "\t.long\t5\n\t.asciz\t\"GNU\"\n\t.long\t3221225474\n\t."
                   "long\t4\n\t.long\t1\n\t.p2align\t3, 0x0\n\t.text\n");
     else
-        vtext_string_append(&hdr, "\t.text\n");
+        common::vtext_string_append(&hdr, "\t.text\n");
     bool dbg = o->debug && !CODEGEN_IS_DARWIN(c) && !WASM(c);
     if (dbg) {
         /* DWARF 5: the main file is .file 0; below 5 it is .file 1 and the others follow, each named
@@ -754,28 +759,28 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
         bool v5 = CODEGEN_DWARF_VERSION(c) >= 5;
         size_t dl = strlen(dir);
 
-        vtext_string_append(&hdr, v5 ? ".Ldbg_text0:\n\t.file\t0 "
-                                     : ".Ldbg_text0:\n\t.file\t1 ");
+        common::vtext_string_append(&hdr, v5 ? ".Ldbg_text0:\n\t.file\t0 "
+                                             : ".Ldbg_text0:\n\t.file\t1 ");
         codegen_string_quote_append(&hdr, dir);
-        vtext_char_append(&hdr, ' ');
+        common::vtext_char_append(&hdr, ' ');
         codegen_string_quote_append(&hdr,
                                     o->dbg_name ? o->dbg_name : "<stdin>");
-        vtext_char_append(&hdr, '\n');
+        common::vtext_char_append(&hdr, '\n');
         for (uint32_t i = 0; i < E.debug_file_count; i++) {
             const char *f = E.debug_files[i];
 
-            vtext_format_append(&hdr, "\t.file\t%u ", i + 1 + !v5);
+            common::vtext_format_append(&hdr, "\t.file\t%u ", i + 1 + !v5);
             if (!v5 && f[0] != '/') {
                 codegen_string_quote_append(&hdr, dir);
-                vtext_char_append(&hdr, ' ');
+                common::vtext_char_append(&hdr, ' ');
             } else if (!v5 && dl > 1 && !strncmp(f, dir, dl) && f[dl] == '/' &&
                        f[dl + 1]) {
                 codegen_string_quote_append(&hdr, dir);
-                vtext_char_append(&hdr, ' ');
+                common::vtext_char_append(&hdr, ' ');
                 f += dl + 1;
             }
             codegen_string_quote_append(&hdr, f);
-            vtext_char_append(&hdr, '\n');
+            common::vtext_char_append(&hdr, '\n');
             free(E.debug_files[i]);
         }
         free(E.debug_files);
@@ -783,48 +788,49 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
     for (uint32_t i = 0; i < c->ntlasm; i++) {
         const ast_asm_statement *a = &c->asms[N(c->tlasm[i])->a];
 
-        vtext_string_append(&hdr, c->strs[a->tmpl - 1].s);
-        vtext_string_append(&hdr, WASM(c) ? "\n" : "\n\t.text\n");
+        common::vtext_string_append(&hdr, c->strs[a->tmpl - 1].s);
+        common::vtext_string_append(&hdr, WASM(c) ? "\n" : "\n\t.text\n");
     }
     {
-        tbuf tail;
+        common::tbuf tail;
         iovec *iov = static_cast<iovec *>(
             malloc((static_cast<size_t>(E.chunk_count) + 2) * sizeof(iovec)));
         int k = 0;
 
-        vtext_region_init(&tail, &er[13], static_cast<size_t>(1) << 26,
-                          "emit.tail");
+        common::vtext_region_init(&tail, &er[13], static_cast<size_t>(1) << 26,
+                                  "emit.tail");
         {
             /* .weak for weak undefined syms, .hidden/.protected for undefined ones with that
                visibility, in symbol order whatever the threads did */
             uint32_t nw = 0, *w;
 
-            for (const auto &context : vspan(ctx, nthr))
+            for (const auto &context : common::vspan(ctx, nthr))
                 nw += context.weak_reference_count;
             w = static_cast<uint32_t *>(malloc((nw + 1) * sizeof(uint32_t)));
             nw = 0;
-            for (const auto &context : vspan(ctx, nthr))
+            for (const auto &context : common::vspan(ctx, nthr))
                 for (uint32_t j = 0; j < context.weak_reference_count; j++)
                     w[nw++] = context.weak_references[j];
             qsort(w, nw, sizeof(uint32_t), codegen_u32_compare);
-            for (auto entry : vspan(w, nw))
+            for (auto entry : common::vspan(w, nw))
                 if (!E.claimed[entry] && c->syms[entry].name &&
                     !codegen_symbol_attributes(c, entry)->alias) {
                     int visibility = codegen_symbol_visibility(c, entry);
 
                     if (c->syms[entry].flags & AST_SYMBOL_FLAG_WEAK) {
-                        vtext_string_append(&tail, "\t.weak\t");
+                        common::vtext_string_append(&tail, "\t.weak\t");
                         codegen_symbol_name_append(c, &tail, entry);
-                        vtext_char_append(&tail, '\n');
+                        common::vtext_char_append(&tail, '\n');
                     }
                     if (visibility != obj::STV_DEFAULT &&
                         !CODEGEN_IS_WIN64(c) && !WASM(c)) {
                         if (visibility == obj::STV_HIDDEN)
-                            vtext_string_append(&tail, "\t.hidden\t");
+                            common::vtext_string_append(&tail, "\t.hidden\t");
                         else
-                            vtext_string_append(&tail, "\t.protected\t");
+                            common::vtext_string_append(&tail,
+                                                        "\t.protected\t");
                         codegen_symbol_name_append(c, &tail, entry);
-                        vtext_char_append(&tail, '\n');
+                        common::vtext_char_append(&tail, '\n');
                     }
                 }
             free(w);
@@ -840,7 +846,7 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
 
                 /* Darwin: clang's (#pragma weak) aliases are local, .weak_reference on a definition */
                 /* clang: an ifunc is global even when static */
-                vtext_string_append(
+                common::vtext_string_append(
                     &tail, CODEGEN_IS_DARWIN(c)                ? ""
                            : (y->flags & AST_SYMBOL_FLAG_WEAK) ? "\t.weak\t"
                            : y->sc == AST_STORAGE_STATIC && !a->ifunc
@@ -850,25 +856,25 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
                     (y->sc != AST_STORAGE_STATIC ||
                      (y->flags & AST_SYMBOL_FLAG_WEAK) || a->ifunc)) {
                     codegen_symbol_name_append(c, &tail, s);
-                    vtext_char_append(&tail, '\n');
+                    common::vtext_char_append(&tail, '\n');
                 }
                 if (!CODEGEN_IS_WIN64(c)) { /* (COFF: no .type) */
-                    vtext_string_append(&tail, "\t.type\t");
+                    common::vtext_string_append(&tail, "\t.type\t");
                     codegen_symbol_name_append(c, &tail, s);
-                    vtext_string_append(
+                    common::vtext_string_append(
                         &tail, a->ifunc ? ",@gnu_indirect_function\n"
                                : y->kind == AST_SYMBOL_FUNCTION ? ",@function\n"
                                                                 : ",@object\n");
                 }
-                vtext_string_append(&tail, "\t.set\t");
+                common::vtext_string_append(&tail, "\t.set\t");
                 codegen_symbol_name_append(c, &tail, s);
-                vtext_string_append(
+                common::vtext_string_append(
                     &tail,
                     CODEGEN_IS_DARWIN(c)
                         ? ", _"
                         : ", "); /* (an assembler name: Mach-O's prefix) */
-                vtext_string_append(&tail, c->strs[a->alias - 1].s);
-                vtext_char_append(&tail, '\n');
+                common::vtext_string_append(&tail, c->strs[a->alias - 1].s);
+                common::vtext_char_append(&tail, '\n');
             }
         }
         if (dbg)
@@ -890,13 +896,13 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
             /* exceptions: the word holding the personality routine's address, the operand of
                .cfi_personality 155 (arch/x64/codegen/print.cpp) */
             if (c->eh_personality)
-                vtext_format_append(
+                common::vtext_format_append(
                     &tail,
                     "\t.section\t.data.rel.ro,\"aw\",@progbits\n"
                     "\t.p2align\t3\n.Lvcc_personality:\n"
                     "\t.quad\t%s\n",
                     c->eh_personality);
-            vtext_string_append(
+            common::vtext_string_append(
                 &tail, "\t.section\t\".note.GNU-stack\",\"\",@progbits\n");
         }
         iov[k++] = VCC_LITERAL(struct iovec, hdr.p, hdr.n);
@@ -910,16 +916,16 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
         if (!E.errors && write_out && !*again && o->emit == 2) {
             if (E.object_text) {
                 /* the text, gathered once, through the assembler */
-                static _Thread_local tbuf all;
+                static _Thread_local common::tbuf all;
                 const char *msg;
 
                 if (!all.p)
-                    vtext_init(&all, static_cast<size_t>(1) << 32);
+                    common::vtext_init(&all, static_cast<size_t>(1) << 32);
                 all.n = 0;
-                for (const auto &entry : vspan(iov, k))
-                    vtext_append(&all,
-                                 static_cast<const char *>(entry.iov_base),
-                                 entry.iov_len);
+                for (const auto &entry : common::vspan(iov, k))
+                    common::vtext_append(
+                        &all, static_cast<const char *>(entry.iov_base),
+                        entry.iov_len);
 #ifdef VCC_WASM
                 if (WASM(c)) {
                     uint8_t *ob;
@@ -950,19 +956,19 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
                 E.errors++;
             }
         } else if (!E.errors && write_out && !*again) {
-            static _Thread_local tbuf all, mo;
+            static _Thread_local common::tbuf all, mo;
 
             if (CODEGEN_IS_DARWIN(c)) {
                 /* -S for Mach-O: the text in Apple's dialect (darwin.c) */
                 if (!all.p) {
-                    vtext_init(&all, static_cast<size_t>(1) << 32);
-                    vtext_init(&mo, static_cast<size_t>(1) << 32);
+                    common::vtext_init(&all, static_cast<size_t>(1) << 32);
+                    common::vtext_init(&mo, static_cast<size_t>(1) << 32);
                 }
                 all.n = mo.n = 0;
-                for (const auto &entry : vspan(iov, k))
-                    vtext_append(&all,
-                                 static_cast<const char *>(entry.iov_base),
-                                 entry.iov_len);
+                for (const auto &entry : common::vspan(iov, k))
+                    common::vtext_append(
+                        &all, static_cast<const char *>(entry.iov_base),
+                        entry.iov_len);
                 a64_darwin_text_translate(&mo, all.p, all.n);
                 iov[0] = VCC_LITERAL(struct iovec, mo.p, mo.n);
                 k = 1;

@@ -249,9 +249,10 @@ extern const uint8_t a64_vir_condition_swapped[10];
 VPRIV __attribute__((noreturn, cold)) void a64_vir_fail(a64_vir_context *L,
                                                         const char *why);
 #include "common/vector.h"
-VPRIV uint32_t a64_vir_arguments_assign(bool darwin, const uint32_t *w,
-                                        vspan_range<a64_vir_argument> out,
-                                        int32_t *stk);
+VPRIV
+uint32_t a64_vir_arguments_assign(bool darwin, const uint32_t *w,
+                                  common::vspan_range<a64_vir_argument> out,
+                                  int32_t *stk);
 VPRIV bool a64_vir_insn_is_big_memory(const vir::Function *f,
                                       const vir::Insn *in);
 VPRIV void a64_vir_registers_describe(vir::TargetRegisters *r, bool darwin,

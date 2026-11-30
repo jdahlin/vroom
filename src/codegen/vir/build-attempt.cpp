@@ -103,11 +103,11 @@ VPRIV void virbuild_statistics_print(codegen_unit *E)
             (unsigned long long)E->vir_cost_lower_ok,
             (unsigned long long)E->vir_cost_build_failed,
             (unsigned long long)E->vir_cost_lower_failed);
-    for (auto entry : vspan(ord, n)) {
+    for (auto entry : common::vspan(ord, n)) {
         int k = entry;
-        const vident *id =
-            &vintern_ents[E->compile_context->syms[E->vir_failures[k].sym]
-                              .name];
+        const common::vident *id =
+            &common::intern_ents
+                [E->compile_context->syms[E->vir_failures[k].sym].name];
 
         fprintf(stderr,
                 "vcc vir-failure: reason=%s count=%u example=%.*s detail=%s\n",
@@ -142,7 +142,8 @@ static int virbuild_mode_get(const cc_options *o)
 static void virbuild_function_name_get(codegen_context *e, uint32_t s, char *o,
                                        size_t n)
 {
-    const vident *id = &vintern_ents[e->compile_context->syms[s].name];
+    const common::vident *id =
+        &common::intern_ents[e->compile_context->syms[s].name];
 
     snprintf(o, n, "%.*s", static_cast<int>(id->len), id->s);
 }
@@ -156,16 +157,16 @@ VPRIV void virbuild_function_list_read(codegen_unit *E, const char *path)
     char *list;
 
     if (!fp)
-        vjob_fail_errno(path);
+        common::job_fail_errno(path);
     list = static_cast<char *>(malloc(cap + 2));
     if (!list)
-        vout_of_memory();
+        common::out_of_memory();
     list[n++] = '\n';
     while ((k = fread(list + n, 1, cap - n, fp)) > 0) {
         n += k;
         if (n == cap &&
             !(list = static_cast<char *>(realloc(list, (cap *= 2) + 2))))
-            vout_of_memory();
+            common::out_of_memory();
     }
     fclose(fp);
     list[n++] = '\n';
@@ -243,7 +244,7 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
     }
     {
         virbuild_context *V = e->vir_builder;
-        vbuffer b = {nullptr};
+        common::Buffer b = {nullptr};
         uint32_t nerr = 0;
 
         if (m & VIRBUILD_MODE_VERIFY) {

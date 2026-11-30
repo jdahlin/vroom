@@ -60,8 +60,8 @@ CC_PRIVATE uint32_t cc_lowering_once(cc *c, uint32_t n, uint32_t *pre)
         if (cc_eval(c, AST_NODE(n)->a, &cv) &&
             (cv.kind == CC_VALUE_INTEGER || cv.kind == CC_VALUE_FLOAT)) {
             bool yes = cv.kind == CC_VALUE_INTEGER ? cv.i != 0
-                       : cv.ld                     ? vsoftfloat_is_nonzero(cv.q)
-                                                   : cv.f != 0;
+                       : cv.ld ? common::softfloat_is_nonzero(cv.q)
+                               : cv.f != 0;
             return cc_lowering_once(
                 c,
                 yes ? (AST_NODE(n)->b ? AST_NODE(n)->b : AST_NODE(n)->a)

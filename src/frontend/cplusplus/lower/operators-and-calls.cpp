@@ -1104,7 +1104,7 @@ uint32_t c_lowering::call(const semantic_node &n)
                     owned_buffer lit;
                     analysis.token_spelling(a0.at, lit.get());
                     if (lit.size()) {
-                        vbuffer_append(lit.get(), "", 1);
+                        common::buffer_append(lit.get(), "", 1);
                         long double v = strtold(lit.data(), nullptr);
                         if (is_sqrt && v >= 0.0L)
                             v = sqrtl(v);
@@ -1114,7 +1114,8 @@ uint32_t c_lowering::call(const semantic_node &n)
                             is_sqrt = false;
                         if (is_sqrt || is_ceill) {
                             owned_buffer out;
-                            vbuffer_format_append(out.get(), "%.21Lg", v);
+                            common::buffer_format_append(out.get(), "%.21Lg",
+                                                         v);
                             return ast_builder_floating_literal(
                                 c, type(n.type, n.at), out.data(), out.size());
                         }

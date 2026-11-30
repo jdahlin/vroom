@@ -238,7 +238,7 @@ static int compile_translation_unit(const cplusplus_compile_options *o,
                                     const dump_request &request,
                                     source_files &files, token_stream &tokens,
                                     diagnostic_consumer &diagnostics,
-                                    const char *prefix, vbuffer *out)
+                                    const char *prefix, common::Buffer *out)
 {
     (void)files;
     syntax_tree tree;
@@ -341,7 +341,7 @@ static bool compile_arguments(const cplusplus_compile_options *o,
                               diagnostic_options &settings, dump_request &r,
                               const char *&prefix)
 {
-    for (auto argument : vspan(o->arguments, o->argument_count)) {
+    for (auto argument : common::vspan(o->arguments, o->argument_count)) {
         const char *a = argument;
         const char *bad = nullptr;
         if (!strncmp(a, "-fcxx-dump=", 11)) {
@@ -491,7 +491,7 @@ static int compile(const cplusplus_compile_options *o, pp::Context *p,
     if (prefix) {
         /* the meaning of -include PREFIX, with a stop after it */
         owned_buffer line;
-        vbuffer_format_append(line.get(), "#include \"%s\"\n", prefix);
+        common::buffer_format_append(line.get(), "#include \"%s\"\n", prefix);
         memcpy(options.command_line.extend(line.size()), line.data(),
                line.size());
         options.stop_before_main = true;
@@ -500,7 +500,7 @@ static int compile(const cplusplus_compile_options *o, pp::Context *p,
     }
     compile_search_path(o->search, options);
     for (auto &embed_directory :
-         vspan(o->embed_directories, o->embed_directory_count))
+         common::vspan(o->embed_directories, o->embed_directory_count))
         options.embed_directories.append(embed_directory);
     preprocessor pp(files, options);
     if (!pp.start(o->path)) {

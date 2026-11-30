@@ -11,8 +11,8 @@ static pthread_mutex_t link_lock = PTHREAD_MUTEX_INITIALIZER;
 
 int ld_main(int argc, char **argv, int dirfd, FILE *err)
 {
-    vresponse_memory *rsp = nullptr;
-    vresponse_files_expand(&argc, &argv, dirfd, &rsp);
+    common::ResponseMemory *rsp = nullptr;
+    common::response_files_expand(&argc, &argv, dirfd, &rsp);
     int rc;
     if (ld::first_input_is_macho(argc, argv, dirfd)) {
         rc = ld::macho_link(argc, argv, dirfd, err);
@@ -34,7 +34,7 @@ int ld_main(int argc, char **argv, int dirfd, FILE *err)
         ld::regions_free();
         pthread_mutex_unlock(&ld::link_lock);
     }
-    vresponse_files_free(rsp);
+    common::response_files_free(rsp);
     return rc;
 }
 

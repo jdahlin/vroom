@@ -331,7 +331,7 @@ VPRIV uint32_t x64_save(codegen_context *e, const uint8_t *regs, int n, int k0,
     x64_lowering_context *X = e->x64_context;
     uint32_t sv = 0;
 
-    for (auto reg : vspan(regs, n))
+    for (auto reg : common::vspan(regs, n))
         if ((X->temporaries_in_use & (1u << reg)) && reg != k0 && reg != k1)
             sv |= 1u << reg;
     /* x64_restore pops in descending register order, independent of the
@@ -852,7 +852,7 @@ VPRIV void x64_finish(codegen_context *e, uint32_t s)
         X64_OP_JMP,
         X64_OP_LABEL,
     };
-    tbuf *b = &e->out;
+    common::tbuf *b = &e->out;
     size_t start;
     x64_compact_debug d = {e, 0};
 
@@ -884,18 +884,18 @@ VPRIV void x64_finish(codegen_context *e, uint32_t s)
     size_t text = codegen_item_open(e, CODEGEN_ITEM_TEXT);
     if (e->unit->options->pfe_n && !CODEGEN_IS_WIN64(e->compile_context)) {
         /* the patchable entry's address (the M nops before it, else the entry itself) */
-        vtext_string_append(
+        common::vtext_string_append(
             b,
             "\t.pushsection\t__patchable_function_entries,\"awo\",@progbits,");
         codegen_symbol_name_append(e->compile_context, b, s);
-        vtext_string_append(b, "\n\t.p2align\t3\n\t.quad\t");
+        common::vtext_string_append(b, "\n\t.p2align\t3\n\t.quad\t");
         if (e->unit->options->pfe_m) {
-            vtext_string_append(b, ".Lpfe");
-            vtext_unsigned_append(b, s);
+            common::vtext_string_append(b, ".Lpfe");
+            common::vtext_unsigned_append(b, s);
         } else {
             codegen_symbol_name_append(e->compile_context, b, s);
         }
-        vtext_string_append(b, "\n\t.popsection\n");
+        common::vtext_string_append(b, "\n\t.popsection\n");
     }
     {
         const attrs *a = codegen_symbol_attributes(e->compile_context, s);

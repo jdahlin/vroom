@@ -132,7 +132,7 @@ CC_PRIVATE uint32_t cc_x86_generic_build(cc *c, const char *name,
         return cc_node_error_new(c, loc);
     }
     /* the operands in their own types: no integer promotion */
-    for (auto value : vspan(values, n)) {
+    for (auto value : common::vspan(values, n)) {
         uint32_t a = cc_conversion_decay(c, value);
         cc_id_list_append(
             c, &args,

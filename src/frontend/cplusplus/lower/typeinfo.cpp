@@ -420,11 +420,11 @@ bool c_lowering::fundamental_typeinfos()
                     continue;
                 const char *prefix = forms[form];
                 owned_buffer text;
-                vbuffer_string_append(text.get(), prefix);
-                vbuffer_string_append(text.get(), code);
+                common::buffer_string_append(text.get(), prefix);
+                common::buffer_string_append(text.get(), code);
                 owned_buffer id;
-                vbuffer_string_append(id.get(), "_ZTI");
-                vbuffer_string_append(id.get(), text.data());
+                common::buffer_string_append(id.get(), "_ZTI");
+                common::buffer_string_append(id.get(), text.data());
                 ast_qualified_type array =
                     ast_builder_type_array(c, vp, lengths[form], true);
                 uint32_t s = ast_builder_symbol(c, AST_SYMBOL_VARIABLE,
@@ -433,8 +433,8 @@ bool c_lowering::fundamental_typeinfos()
                 ast_builder_symbol_visibility(c, s, "default", 7);
                 ast_builder_toplevel(c, s);
                 owned_buffer sid;
-                vbuffer_string_append(sid.get(), "_ZTS");
-                vbuffer_string_append(sid.get(), text.data());
+                common::buffer_string_append(sid.get(), "_ZTS");
+                common::buffer_string_append(sid.get(), text.data());
                 ast_qualified_type string_type =
                     ast_builder_type_array(c, element, text.size() + 1, true);
                 uint32_t ns = ast_builder_symbol(

@@ -64,25 +64,26 @@ bool dump_request_parse(const char *list, dump_request &r, const char **bad)
     }
 }
 
-void dump_help(vbuffer *out)
+void dump_help(common::Buffer *out)
 {
-    vbuffer_string_append(
+    common::buffer_string_append(
         out, "vcc -x c++ -fsyntax-only -fcxx-dump=WHAT[,WHAT...] FILE: the C++ "
              "front end's developer outputs on stdout, in this order\n"
              "(-fcxx-phase4-diagnostics-only: no phase 7 diagnostics; "
              "-fcxx-debug-fallbacks: the parser reports what it keeps as "
              "tokens)\n");
     for (size_t i = 0; i < dump_description_count; i++)
-        vbuffer_format_append(out, "  %-20s %s\n", dump_descriptions[i].name,
-                              dump_descriptions[i].what);
+        common::buffer_format_append(out, "  %-20s %s\n",
+                                     dump_descriptions[i].name,
+                                     dump_descriptions[i].what);
 }
 
-bool dump_selftest(vbuffer *out)
+bool dump_selftest(common::Buffer *out)
 {
     bool parsing = dump_parsing_selftest(out);
     bool analysis = dump_analysis_selftest(out);
     if (parsing && analysis)
-        vbuffer_string_append(out, "selftest: ok\n");
+        common::buffer_string_append(out, "selftest: ok\n");
     return parsing && analysis;
 }
 

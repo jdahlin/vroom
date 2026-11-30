@@ -76,7 +76,8 @@ VPRIV void input_sections_assign(ld::Context *ctx)
                     ? ld::LD_SECTION_ORDER_NAME
                     : ld::LD_SECTION_ORDER_ALIGNMENT_DESCENDING);
         else
-            for (const auto &pattern : vspan(d->patterns, d->pattern_count))
+            for (const auto &pattern :
+                 common::vspan(d->patterns, d->pattern_count))
                 if (pattern.sort != ld::LD_SORT_NONE)
                     ld::error_report(ctx,
                                      "linker script: SORT mixed with other "

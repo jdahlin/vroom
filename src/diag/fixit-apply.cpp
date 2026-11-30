@@ -94,17 +94,17 @@ static void diag_fixit_edits_collect(const pp::Context *p,
 }
 
 /* src[lo, hi) with the edits v[0, n) (inside it) applied */
-static void fix_apply(vbuffer *o, const char *src, uint32_t lo, uint32_t hi,
-                      const diag_fixit_edit *v, uint32_t n)
+static void fix_apply(common::Buffer *o, const char *src, uint32_t lo,
+                      uint32_t hi, const diag_fixit_edit *v, uint32_t n)
 {
     uint32_t at = lo;
 
     for (uint32_t i = 0; i < n; i++) {
-        vbuffer_append(o, src + at, v[i].b - at);
-        vbuffer_string_append(o, v[i].s);
+        common::buffer_append(o, src + at, v[i].b - at);
+        common::buffer_string_append(o, v[i].s);
         at = v[i].e;
     }
-    vbuffer_append(o, src + at, hi - at);
+    common::buffer_append(o, src + at, hi - at);
 }
 
 static uint32_t line_of(const char *s, uint32_t off) /* 1-based */
@@ -128,8 +128,8 @@ diag_fixit_line_offset(const char *s, uint32_t size,
 }
 
 /* the text's lines, each prefixed by c ('-', '+', ' ') */
-static uint32_t diag_fixit_patch_lines_append(vbuffer *b, char c, const char *s,
-                                              uint32_t n)
+static uint32_t diag_fixit_patch_lines_append(common::Buffer *b, char c,
+                                              const char *s, uint32_t n)
 {
     uint32_t k = 0;
 
@@ -138,10 +138,10 @@ static uint32_t diag_fixit_patch_lines_append(vbuffer *b, char c, const char *s,
 
         while (j < n && s[j] != '\n')
             j++;
-        vbuffer_append(b, &c, 1);
-        vbuffer_append(b, s + i, j - i);
-        vbuffer_string_append(b, j < n ? "\n"
-                                       : "\n\\ No newline at end of file\n");
+        common::buffer_append(b, &c, 1);
+        common::buffer_append(b, s + i, j - i);
+        common::buffer_string_append(
+            b, j < n ? "\n" : "\n\\ No newline at end of file\n");
         i = j + 1, k++;
     }
     return k;
@@ -159,23 +159,23 @@ static uint32_t nlines(const char *s, uint32_t n)
 /* a unified diff of one file's edits v[0, n), 3 lines of context (GCC's -fdiagnostics-generate-patch):
    edits on the same or adjacent lines are one block of - and + lines, blocks less than 7 lines
    apart one hunk */
-static void diag_fixit_patch_format(vbuffer *b, const lex::File *f,
+static void diag_fixit_patch_format(common::Buffer *b, const lex::File *f,
                                     const diag_fixit_edit *v, uint32_t n)
 {
     const char *s = f->src;
     uint32_t total = nlines(s, f->size);
     int32_t delta = 0;
 
-    vbuffer_format_append(b, "--- %s\n+++ %s\n", f->path, f->path);
+    common::buffer_format_append(b, "--- %s\n+++ %s\n", f->path, f->path);
     for (uint32_t i = 0; i < n;) {
         uint32_t c1 = line_of(s, v[i].b), c2, prev = 0, no = 0, nn = 0;
-        vbuffer h = {nullptr};
+        common::Buffer h = {nullptr};
 
         c1 = c1 > 3 ? c1 - 3 : 1;
         for (;;) { /* the blocks of one hunk */
             uint32_t j = i + 1, l1 = line_of(s, v[i].b),
                      l2 = line_of(s, v[i].e), mb, me, k;
-            vbuffer mid = {nullptr};
+            common::Buffer mid = {nullptr};
 
             while (j < n && line_of(s, v[j].b) <= l2 + 1) {
                 uint32_t le = line_of(s, v[j].e);
@@ -206,10 +206,10 @@ static void diag_fixit_patch_format(vbuffer *b, const lex::File *f,
             no += k = diag_fixit_patch_lines_append(&h, ' ', s + mb, me - mb),
                   nn += k;
         }
-        vbuffer_format_append(
+        common::buffer_format_append(
             b, "@@ -%u,%u +%u,%u @@\n", c1, no,
             static_cast<uint32_t>(static_cast<int32_t>(c1) + delta), nn);
-        vbuffer_append(b, h.p, h.n);
+        common::buffer_append(b, h.p, h.n);
         delta += static_cast<int32_t>(nn) - static_cast<int32_t>(no);
         free(h.p);
     }
@@ -221,7 +221,7 @@ static void diag_fixit_file_write(pp::Context *p, int fd, const lex::File *f,
 {
     char path[4096], tmp[4200];
     const char *fp = f->path;
-    vbuffer o = {nullptr};
+    common::Buffer o = {nullptr};
     struct stat st;
     int out;
 
@@ -254,7 +254,7 @@ VPRIV void diag_fixit_output(pp::Context *p)
 
     for (int machine = 0; machine < 2; machine++) {
         diag_fixit_edit_list x = {nullptr};
-        vbuffer b = {nullptr};
+        common::Buffer b = {nullptr};
 
         if (!(machine ? p->options->fix_apply : p->options->diag_patch))
             continue;

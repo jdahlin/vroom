@@ -60,8 +60,8 @@ bool preprocessor::find_header(const char *name, size_t length, bool angled,
     *system = false;
     path.clear();
     if (length && name[0] == '/') {
-        vbuffer_append(path.get(), name, length);
-        vbuffer_append(path.get(), "", 1);
+        common::buffer_append(path.get(), name, length);
+        common::buffer_append(path.get(), "", 1);
         return stat_file(path.data(), &st) == 0 && S_ISREG(st.st_mode);
     }
     if (!angled && after_directory < 0 && !inclusions.empty()) {
@@ -69,13 +69,13 @@ bool preprocessor::find_header(const char *name, size_t length, bool angled,
         const char *includer = inclusions.back().file->name.c_str();
         const char *slash = strrchr(includer, '/');
         if (slash)
-            vbuffer_append(path.get(), includer,
-                           static_cast<size_t>(slash - includer));
+            common::buffer_append(path.get(), includer,
+                                  static_cast<size_t>(slash - includer));
         else
-            vbuffer_append(path.get(), ".", 1);
-        vbuffer_append(path.get(), "/", 1);
-        vbuffer_append(path.get(), name, length);
-        vbuffer_append(path.get(), "", 1);
+            common::buffer_append(path.get(), ".", 1);
+        common::buffer_append(path.get(), "/", 1);
+        common::buffer_append(path.get(), name, length);
+        common::buffer_append(path.get(), "", 1);
         if (stat_file(path.data(), &st) == 0 && S_ISREG(st.st_mode)) {
             *system = inclusions.back().system_header;
             return true;
@@ -94,11 +94,11 @@ bool preprocessor::find_header(const char *name, size_t length, bool angled,
                 continue;
             path.clear();
             size_t n = strlen(dirs[i].path);
-            vbuffer_append(path.get(), dirs[i].path, n);
+            common::buffer_append(path.get(), dirs[i].path, n);
             if (n && dirs[i].path[n - 1] != '/')
-                vbuffer_append(path.get(), "/", 1);
-            vbuffer_append(path.get(), name, length);
-            vbuffer_append(path.get(), "", 1);
+                common::buffer_append(path.get(), "/", 1);
+            common::buffer_append(path.get(), name, length);
+            common::buffer_append(path.get(), "", 1);
             if (stat_file(path.data(), &st) == 0 && S_ISREG(st.st_mode)) {
                 *directory = here;
                 *system = dirs[i].search == include_search::system ||
@@ -146,7 +146,7 @@ bool preprocessor::header_name_from_tokens(const preprocessing_token &first,
         expanded[0].prefix == encoding_prefix::none && !expanded[0].raw)
         files.spelling(expanded[0], header.get());
     else if (is_operator(expanded[0], preprocessing_op_or_punc::LESS)) {
-        vbuffer_append(header.get(), "<", 1);
+        common::buffer_append(header.get(), "<", 1);
         for (;; used++) {
             if (used == expanded.size()) {
                 diagnostics.issue(diagnostic_id::err_pp_expects_filename,
@@ -155,12 +155,12 @@ bool preprocessor::header_name_from_tokens(const preprocessing_token &first,
             }
             const preprocessing_token &t = expanded[used];
             if (is_operator(t, preprocessing_op_or_punc::GREATER)) {
-                vbuffer_append(header.get(), ">", 1);
+                common::buffer_append(header.get(), ">", 1);
                 used++;
                 break;
             }
             if (t.after_white_space && used > 1)
-                vbuffer_append(header.get(), " ", 1);
+                common::buffer_append(header.get(), " ", 1);
             files.spelling(t, header.get());
         }
     } else {

@@ -410,7 +410,7 @@ static void cc_conversion_float_format(char *o, double v, int prec)
             k += sprintf(o + k, "E%c%d", msd >= 0 ? '+' : '-',
                          msd < 0 ? -msd : msd);
         } else if (exp >= 0) {
-            for (auto entry : vspan(dg, nd))
+            for (auto entry : common::vspan(dg, nd))
                 o[k++] = entry;
             for (int i = 0; i < exp; i++)
                 o[k++] = '0';
@@ -424,7 +424,7 @@ static void cc_conversion_float_format(char *o, double v, int prec)
             o[k++] = '0', o[k++] = '.';
             for (int i = 0; i < -(nd + exp); i++)
                 o[k++] = '0';
-            for (auto entry : vspan(dg, nd))
+            for (auto entry : common::vspan(dg, nd))
                 o[k++] = entry;
         }
     }

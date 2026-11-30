@@ -148,7 +148,7 @@ static void check_same(const char *what, const lex::Token *a, uint32_t na, const
 int LLVMFuzzerInitialize(int *argc, char ***argv)
 {
 	(void)argc, (void)argv;
-	vintern_init();
+	common::intern_init();
 	lex::vlex_no_intern_ref = 1;
 	return 0;
 }
@@ -172,7 +172,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
 	sp = static_cast<char *>(malloc(n + 1));
 
 	/* the real thing, interning while the table has room */
-	before = vintern_count();
+	before = common::intern_count();
 	intern = before < INTERN_MAX;
 	lex::identifiers_not_interned = !intern;
 	n0 = lex::tokenize(s, n, t0, scr);
@@ -186,9 +186,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
 			   "token %u: clean token spelled differently", i);
 		if (t0[i].kind == lex::LEX_TOKEN_IDENTIFIER && intern) {
 			FUZZ_CHECK(t0[i].id != 0, "identifier %u not interned", i);
-			FUZZ_CHECK(vintern_ents[t0[i].id].len == l && !memcmp(vintern_ents[t0[i].id].s, sp, l),
+			FUZZ_CHECK(common::intern_ents[t0[i].id].len == l && !memcmp(common::intern_ents[t0[i].id].s, sp, l),
 				   "identifier %u: id %u spells '%.*s', token '%.*s'", i, t0[i].id,
-				   (int)vintern_ents[t0[i].id].len, vintern_ents[t0[i].id].s, (int)l, sp);
+				   (int)common::intern_ents[t0[i].id].len, common::intern_ents[t0[i].id].s, (int)l, sp);
 		} else if (t0[i].kind != lex::LEX_TOKEN_IDENTIFIER) {
 			FUZZ_CHECK(t0[i].id == 0, "non-identifier %u has id %u", i, t0[i].id);
 		}
@@ -207,7 +207,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
 	check_same("offset 0 vs shifted", t0, n0, t2, n2);
 
 	/* interned identifiers point into the source: keep it if any were added */
-	if (vintern_count() == before)
+	if (common::intern_count() == before)
 		free(b0);
 	free(b1);
 	free(t0);

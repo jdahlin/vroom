@@ -13,8 +13,13 @@
 #include <stddef.h>
 #include <stdint.h>
 
-__attribute__((warn_unused_result)) uint64_t vdigest_xxh3(const void *data, size_t len);
-void vdigest_blake3(const void *data, size_t len, uint8_t *out, size_t outlen);
-void vdigest_sha256(const void *data, size_t len, uint8_t out[32]);
+namespace common
+{
 
+__attribute__((warn_unused_result)) uint64_t digest_xxh3(const void *data,
+                                                         size_t len);
+void digest_blake3(const void *data, size_t len, uint8_t *out, size_t outlen);
+void digest_sha256(const void *data, size_t len, uint8_t out[32]);
+
+} // namespace common
 #endif

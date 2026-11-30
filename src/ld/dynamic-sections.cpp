@@ -127,7 +127,7 @@ VPRIV void dynamic_sections_build(ld::Context *ctx)
     uint32_t n = ctx->dynamic.symbols.n, nund = 0;
     uint32_t *tmp = static_cast<uint32_t *>(
         ld::region_alloc(static_cast<size_t>(n + 1) * sizeof(uint32_t)));
-    for (auto entry : vspan(ctx->dynamic.symbols.v, n))
+    for (auto entry : common::vspan(ctx->dynamic.symbols.v, n))
         if (ctx->symbols.globals[entry].state ==
                 ld::LD_SYMBOL_STATE_UNDEFINED ||
             ctx->symbols.globals[entry].demoted)

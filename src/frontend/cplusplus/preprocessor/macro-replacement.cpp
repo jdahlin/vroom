@@ -35,7 +35,7 @@ namespace cplusplus
 uint32_t hash_spelling(const char *s, size_t n)
 {
     uint32_t h = 2166136261u; /* FNV-1a */
-    for (auto entry : vspan(s, n))
+    for (auto entry : common::vspan(s, n))
         h = (h ^ static_cast<unsigned char>(entry)) * 16777619u;
     return h;
 }
@@ -83,7 +83,7 @@ uint32_t preprocessor::identifier(const char *s, size_t n)
 namespace
 {
 
-void append_utf8(vbuffer *out, uint32_t c)
+void append_utf8(common::Buffer *out, uint32_t c)
 {
     unsigned char b[4];
     size_t n;
@@ -101,7 +101,7 @@ void append_utf8(vbuffer *out, uint32_t c)
         b[1] = static_cast<unsigned char>(0x80 | (c >> 12 & 0x3F)),
         b[2] = static_cast<unsigned char>(0x80 | (c >> 6 & 0x3F)),
         b[3] = static_cast<unsigned char>(0x80 | (c & 0x3F)), n = 4;
-    vbuffer_append(out, b, n);
+    common::buffer_append(out, b, n);
 }
 
 /* the value of a hexadecimal digit */
@@ -177,7 +177,7 @@ uint32_t preprocessor::identifier(const preprocessing_token &t)
             append_utf8(canonical.get(), c);
             i += length;
         } else
-            vbuffer_append(canonical.get(), s + i++, 1);
+            common::buffer_append(canonical.get(), s + i++, 1);
     }
     return identifier(canonical.data(), canonical.size());
 }
@@ -193,9 +193,9 @@ diagnostic_message &preprocessor::quoted(diagnostic_message &m,
                                          const preprocessing_token &t)
 {
     owned_buffer s;
-    vbuffer_append(s.get(), "'", 1);
+    common::buffer_append(s.get(), "'", 1);
     files.spelling(t, s.get());
-    vbuffer_append(s.get(), "'", 1);
+    common::buffer_append(s.get(), "'", 1);
     return m.text(s.data(), s.size());
 }
 

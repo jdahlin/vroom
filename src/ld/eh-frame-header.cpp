@@ -67,7 +67,7 @@ VPRIV void eh_frame_header_write(ld::Context *ctx)
             }
     qsort(t, n, sizeof *t, ld::eh_frame_header_pair_cmp);
     uint32_t m = 0;
-    for (const auto &entry : vspan(t, n))
+    for (const auto &entry : common::vspan(t, n))
         if (!m || entry[0] != t[m - 1][0]) {
             t[m][0] = entry[0];
             t[m][1] = entry[1];

@@ -21,12 +21,12 @@ VPRIV int codegen_commit_fail(codegen_commit_context *R, const char *msg)
 
 VPRIV size_t codegen_item_open(codegen_context *e, uint32_t kind)
 {
-    tbuf *b = &e->out;
+    common::tbuf *b = &e->out;
     size_t h;
 
     if (!codegen_context_is_direct(e))
         return SIZE_MAX;
-    vtext_need(b, 16);
+    common::vtext_need(b, 16);
     b->n = (b->n + 7) & ~static_cast<size_t>(7);
     h = b->n;
     (reinterpret_cast<codegen_item *>(b->p + h))->kind = kind;
@@ -36,13 +36,13 @@ VPRIV size_t codegen_item_open(codegen_context *e, uint32_t kind)
 
 VPRIV void codegen_item_close(codegen_context *e, size_t h)
 {
-    tbuf *b = &e->out;
+    common::tbuf *b = &e->out;
 
     if (h == SIZE_MAX)
         return;
     (reinterpret_cast<codegen_item *>(b->p + h))->length =
         static_cast<uint32_t>(b->n - h - sizeof(codegen_item));
-    vtext_need(b, 8);
+    common::vtext_need(b, 8);
     while (b->n & 7)
         b->p[b->n++] = 0;
 }
@@ -51,7 +51,7 @@ VPRIV void *codegen_item_room_need(codegen_context *e, size_t n)
 {
     void *p;
 
-    vtext_need(&e->out, n + 8);
+    common::vtext_need(&e->out, n + 8);
     p = e->out.p + e->out.n;
     e->out.n += n;
     return p;
@@ -188,8 +188,8 @@ static int codegen_commit_symbol_header(codegen_commit_context *R,
         /* x86 alignment participates in branch relaxation, including when
 		 * an earlier branch has split the current subsection into frags. */
         R->name_buffer.n = 0;
-        vtext_format_append(&R->name_buffer, "\t.p2align %u\n",
-                            h->alignment_log2);
+        common::vtext_format_append(&R->name_buffer, "\t.p2align %u\n",
+                                    h->alignment_log2);
         if (as::snippet_assemble(R->assembler, R->name_buffer.p,
                                  R->name_buffer.n))
             return -1;
@@ -212,8 +212,8 @@ static int codegen_commit_function_end(codegen_commit_context *R, uint32_t s)
     obj::ElfVal a, b;
 
     R->name_buffer.n = 0;
-    vtext_string_append(&R->name_buffer, ".Lfe");
-    vtext_unsigned_append(&R->name_buffer, s);
+    common::vtext_string_append(&R->name_buffer, ".Lfe");
+    common::vtext_unsigned_append(&R->name_buffer, s);
     l = as::symbol_by_name(R->assembler, R->name_buffer.p, R->name_buffer.n);
     if (as::label_define_symbol(R->assembler, l))
         return -1;

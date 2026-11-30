@@ -40,7 +40,7 @@ static int cinum(const char *s, size_t n, int max)
     if (!n || n > 2)
         return -1;
     int v = 0;
-    for (auto entry : vspan(s, n)) {
+    for (auto entry : common::vspan(s, n)) {
         if (entry < '0' || entry > '9')
             return -1;
         v = v * 10 + entry - '0';
@@ -52,7 +52,7 @@ static int cinum(const char *s, size_t n, int max)
 static uint32_t lc_hash(const char *s, size_t n)
 {
     uint32_t h = 2166136261u;
-    for (auto entry : vspan(s, n))
+    for (auto entry : common::vspan(s, n))
         h = (h ^ (static_cast<uint8_t>(entry) | 32)) * 16777619u;
     return h ^ h >> 15;
 }
@@ -2487,7 +2487,7 @@ static const SysOp tlbiops[] = {
     {"rvaale1os", 0, 8, 5, 7, 1},
 };
 
-static int sysop(Ctx *c, vspan_range<const SysOp> t)
+static int sysop(Ctx *c, common::vspan_range<const SysOp> t)
 {
     const A64Op *o = c->op;
     if (c->n < 1 || c->n > 2 || o[0].kind != A64O_NAME)
@@ -3203,7 +3203,7 @@ static int k_atomic(Ctx *c, const char *mn, size_t n, int *r)
     case 11: /* casp: Rs, Rs+1, Rt, Rt+1, [Xn] */
         if (sz >= 0 || c->n != 5 || !mem0(&o[4]))
             return 1;
-        for (auto &a64op : vspan(o, 4))
+        for (auto &a64op : common::vspan(o, 4))
             if (!gpr_nosp(&a64op) || isx(&a64op) != isx(&o[0]))
                 return 1;
         if ((R(&o[0]) & 1) || R(&o[1]) != R(&o[0]) + 1 || (R(&o[2]) & 1) ||

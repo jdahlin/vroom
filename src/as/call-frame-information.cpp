@@ -92,7 +92,7 @@ static int cfi_register_parse(as::Context *a, const char **pp, const char *e,
     }
     if (as::char_is_digit(static_cast<unsigned char>(s[0]))) {
         uint32_t v = 0;
-        for (auto entry : vspan(s, n)) {
+        for (auto entry : common::vspan(s, n)) {
             if (!as::char_is_digit(static_cast<unsigned char>(entry)))
                 return as::error_report(a, "invalid register number");
             v = v * 10 + static_cast<uint32_t>(entry - '0');
@@ -391,7 +391,7 @@ VPRIV void cfi_frame_emit(as::Context *a)
         }
     }
     for (const auto &cfi_instruction :
-         vspan(a->cfi_instructions, a->cfi_instruction_count))
+         common::vspan(a->cfi_instructions, a->cfi_instruction_count))
         if (cfi_instruction.operation == as::AS_CFI_ESCAPE)
             cap += static_cast<size_t>(cfi_instruction.offset);
     as::ByteSpan b = {
@@ -660,7 +660,7 @@ VPRIV void cfi_frame_emit(as::Context *a)
     uint8_t *q = obj::elf_grow(o, fr, b.n);
     memcpy(q, b.p, b.n);
     if (coff) {
-        for (auto entry : vspan(ord, a->frame_description_count)) {
+        for (auto entry : common::vspan(ord, a->frame_description_count)) {
             uint32_t i = entry;
             as::FrameDescription *f = &a->frame_descriptions[i];
             obj::elf_fixup(o, fr, at + pcbs[i], q + pcbs[i], R_X86_64_64,
@@ -692,7 +692,7 @@ VPRIV void cfi_frame_emit(as::Context *a)
             fix[n].type = x86 ? R_X86_64_32 : R_AARCH64_ABS32,
             fix[n++].v = VCC_LITERAL(as::Value, f->end, f->start, 0);
         }
-        for (const auto &ptr : vspan(ptrs, nptrs))
+        for (const auto &ptr : common::vspan(ptrs, nptrs))
             fix[n].off = ptr.off,
             fix[n].type = x86 ? R_X86_64_PC32 : R_AARCH64_PREL32,
             fix[n++].v = ptr.v;
@@ -705,7 +705,7 @@ VPRIV void cfi_frame_emit(as::Context *a)
             }
             fix[k] = t;
         }
-        for (const auto &entry : vspan(fix, n))
+        for (const auto &entry : common::vspan(fix, n))
             obj::elf_fixup(o, fr, at + entry.off, q + entry.off, entry.type,
                            entry.v);
     }

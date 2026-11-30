@@ -36,7 +36,7 @@ namespace
 uint32_t scope_hash(entity_index scope, uint32_t name)
 {
     uint32_t key[2] = {scope.index(), name};
-    return vhash_string(object_bytes(key), sizeof key);
+    return common::hash_string(object_bytes(key), sizeof key);
 }
 
 } // namespace

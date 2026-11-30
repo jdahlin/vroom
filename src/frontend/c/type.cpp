@@ -154,7 +154,7 @@ CC_PRIVATE uint32_t cc_type_intern(cc *c, const ctype *t)
                              cc_heap_allocate(c, ncap * sizeof(uint32_t)));
 
                 memset(nh, 0, ncap * sizeof(uint32_t));
-                for (auto entry : vspan(c->tyhash, c->tyhcap)) {
+                for (auto entry : common::vspan(c->tyhash, c->tyhcap)) {
                     uint32_t x = entry, k;
 
                     if (!x)
@@ -300,7 +300,7 @@ CC_PRIVATE uint32_t cc_type_function_hash(ast_qualified_type ret,
     uint32_t h =
         (ret * 0x9E3779B1u) ^ (n * 0x85EBCA77u) ^ static_cast<uint32_t>(flags);
 
-    for (auto type : vspan(par, n))
+    for (auto type : common::vspan(par, n))
         h = (h ^ type) * 0x01000193u;
     return h ^ (h >> 15);
 }
@@ -369,7 +369,7 @@ CC_PRIVATE ast_qualified_type cc_type_function(cc *c, ast_qualified_type ret,
                              cc_heap_allocate(c, ncap * sizeof(uint32_t)));
 
                 memset(nh, 0, ncap * sizeof(uint32_t));
-                for (auto entry : vspan(c->fnhash, c->fnhcap)) {
+                for (auto entry : common::vspan(c->fnhash, c->fnhcap)) {
                     uint32_t x = entry, k;
                     const ctype *f = &c->ty[x];
 

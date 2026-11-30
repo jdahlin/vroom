@@ -1564,12 +1564,12 @@ constness semantic_analysis::evaluate_floating_builtin(
             precision = 23;
         bool signaling = kind == floating_builtin::signaling_nan;
         unsigned __int128 bits;
-        if (!vsoftfloat_nan_payload(payload.data(), precision, signaling,
-                                    &bits))
+        if (!common::softfloat_nan_payload(payload.data(), precision, signaling,
+                                           &bits))
             return constness::unknown;
         /* Constexpr evaluation holds float values as doubles. Preserve
            the NaN payload in the high fraction bits of that double. */
-        number = floating_value(vsoftfloat_nan_storage(bits, 52, 11));
+        number = floating_value(common::softfloat_nan_storage(bits, 52, 11));
     }
     v = constant_value();
     v.kind = constant_value_kind::floating;

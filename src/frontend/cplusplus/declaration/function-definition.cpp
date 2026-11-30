@@ -313,7 +313,7 @@ void semantic_analysis::record_target_features(SyntaxRef definition,
     owned_buffer features;
     if (pragma) {
         const char *s = tokens.files.target_strings.data() + pragma - 1;
-        vbuffer_append(features.get(), s, strlen(s));
+        common::buffer_append(features.get(), s, strlen(s));
     }
     auto is = [&](token_index i, const char *word) {
         owned_buffer spelling;
@@ -327,9 +327,9 @@ void semantic_analysis::record_target_features(SyntaxRef definition,
         if (spelling.size() < 2 || spelling.data()[0] != '"')
             return;
         if (features.size())
-            vbuffer_append(features.get(), ",", 1);
-        vbuffer_append(features.get(), spelling.data() + 1,
-                       spelling.size() - 2);
+            common::buffer_append(features.get(), ",", 1);
+        common::buffer_append(features.get(), spelling.data() + 1,
+                              spelling.size() - 2);
     };
     /* the parentheses open since an __attribute__ */
     int depth = 0;
@@ -360,10 +360,11 @@ void semantic_analysis::record_target_features(SyntaxRef definition,
     }
     if (!features.size())
         return;
-    vbuffer_append(features.get(), "", 1);
+    common::buffer_append(features.get(), "", 1);
     entity_table[f].set(&entity_details::target_features,
                         static_cast<uint32_t>(target_strings.size() + 1));
-    vbuffer_append(target_strings.get(), features.data(), features.size());
+    common::buffer_append(target_strings.get(), features.data(),
+                          features.size());
 }
 
 /* the function being defined, last_declared, holds the reason a refused
@@ -786,7 +787,7 @@ analysis_result semantic_analysis::analyse_function_body_of(
 void semantic_analysis::require_parameter_destructors(
     const uint32_t *parameters, size_t count)
 {
-    for (auto parameter : vspan(parameters, count)) {
+    for (auto parameter : common::vspan(parameters, count)) {
         if (!parameter)
             continue;
         qualified_type t = entity_table[entity_index_in(parameter)].type;

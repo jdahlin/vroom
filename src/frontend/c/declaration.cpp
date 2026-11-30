@@ -162,7 +162,7 @@ CC_PRIVATE uint32_t cc_symbol_file_scope_find(cc *c, uint32_t name)
 uint32_t cc_symbol_global_find(cc *c, const char *s)
 {
     size_t n = strlen(s);
-    uint32_t id = vintern_find(s, n, vintern_hash(s, n));
+    uint32_t id = common::intern_find(s, n, common::intern_hash(s, n));
 
     return id ? cc_symbol_file_scope_find(c, id) : 0;
 }

@@ -32,26 +32,26 @@ VPRIV uint8_t *file_map(ld::Context *ctx, const char *path, size_t *size)
 VPRIV void archive_add(ld::Context *ctx, const char *path, const uint8_t *b,
                        size_t n)
 {
-    varchive_cursor cursor;
-    varchive_cursor_init(&cursor, b, n);
+    common::ArchiveCursor cursor;
+    common::archive_cursor_init(&cursor, b, n);
     const char *dir = "";
     const char *slash = strrchr(path, '/');
     if (cursor.thin && slash)
         dir = ld::script_text_duplicate(path, slash + 1);
-    varchive_member m;
-    for (; varchive_member_next(&cursor, &m);
-         varchive_cursor_advance(&cursor, &m)) {
+    common::ArchiveMember m;
+    for (; common::archive_member_next(&cursor, &m);
+         common::archive_cursor_advance(&cursor, &m)) {
         if (!m.header_valid) {
             ld::error_report(ctx,
                              "%s: invalid archive member header at offset %zu",
                              path, m.header_offset);
             return;
         }
-        if (m.kind == VARCHIVE_MEMBER_LONG_NAMES && !m.data_fits) {
+        if (m.kind == common::VARCHIVE_MEMBER_LONG_NAMES && !m.data_fits) {
             ld::error_report(ctx, "%s: archive member // is truncated", path);
             return;
         }
-        if (m.kind != VARCHIVE_MEMBER_FILE)
+        if (m.kind != common::VARCHIVE_MEMBER_FILE)
             continue;
         if (!m.name) {
             int field = 16;

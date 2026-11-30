@@ -1170,7 +1170,7 @@ bool preprocessor::has_include(expression_reader &r,
         /* [cpp.cond]/3: "The second form of has-include-expression is
            considered only if the first form does not match, in which case
            the preprocessing tokens are processed just as in normal text" */
-        vbuffer_append(header.get(), "<", 1);
+        common::buffer_append(header.get(), "<", 1);
         for (;;) {
             r.advance();
             if (is_end(r.token)) {
@@ -1180,7 +1180,7 @@ bool preprocessor::has_include(expression_reader &r,
                 return false;
             }
             if (r.token.after_white_space && header.size() > 1)
-                vbuffer_append(header.get(), " ", 1);
+                common::buffer_append(header.get(), " ", 1);
             files.spelling(r.token, header.get());
             if (is_operator(r.token, preprocessing_op_or_punc::GREATER))
                 break;
@@ -1324,9 +1324,9 @@ int64_t cpp_attribute_value(const implementation_defined_behavior &b,
         return 0;
     owned_buffer full;
     if (scope_length)
-        vbuffer_format_append(full.get(),
-                              "%.*s::", static_cast<int>(scope_length), scope);
-    vbuffer_append(full.get(), name, length);
+        common::buffer_format_append(
+            full.get(), "%.*s::", static_cast<int>(scope_length), scope);
+    common::buffer_append(full.get(), name, length);
     return clang_cpp_attribute_value(b, full.data(), full.size(), false);
 }
 

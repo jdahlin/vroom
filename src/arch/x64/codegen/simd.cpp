@@ -200,7 +200,7 @@ static void x64_simd_text(codegen_context *e, const char *text)
     record *r = x64_record_emit(e, X64_OP_RAW);
     r->offset = static_cast<int32_t>(e->raw.n);
     r->reference = static_cast<uint32_t>(strlen(text));
-    vtext_string_append(&e->raw, text);
+    common::vtext_string_append(&e->raw, text);
 }
 
 static void x64_simd_two(codegen_context *e, const char *op, int source, int d)
@@ -650,13 +650,13 @@ static void x64_simd_general_text(codegen_context *e, const char *before, int r,
                                   int size, const char *after)
 {
     char line[128];
-    tbuf text = {};
+    common::tbuf text = {};
     text.p = line;
     text.cap = sizeof line;
-    vtext_string_append(&text, before);
+    common::vtext_string_append(&text, before);
     x64_register_name_append(&text, r, size);
-    vtext_string_append(&text, after);
-    vtext_append(&text, "", 1);
+    common::vtext_string_append(&text, after);
+    common::vtext_append(&text, "", 1);
     x64_simd_text(e, line);
 }
 
@@ -857,7 +857,7 @@ static void x64_stencil_emit(codegen_context *e, const x64_stencil_group *g,
     unsigned size = static_cast<unsigned>(shape->length) + shape->constants;
     uint8_t *code = static_cast<uint8_t *>(malloc(size));
     if (!code)
-        vout_of_memory();
+        common::out_of_memory();
     memcpy(code, x64_stencil_bytes() + g->code, size);
     const uint32_t *fixup = &x64_stencil_fixups[shape->fixups];
     const uint8_t *own = x64_stencil_bytes() + g->columns +
@@ -1051,7 +1051,7 @@ VPRIV codegen_value x64_x86_instruction(codegen_context *e, uint32_t n)
     case PTEST:
         break;
     }
-    for (auto entry : vspan(r, operands))
+    for (auto entry : common::vspan(r, operands))
         x64_tfree(e, entry);
     codegen_value result = codegen_value_constant(0);
     if (in->signature[0] == 'i' || in->signature[0] == 'u' ||

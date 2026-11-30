@@ -56,7 +56,7 @@ enum vasm_option {
     OPT_TARGET
 };
 
-static const cmdlib_option vasm_options[] = {
+static const common::cmdlib_option vasm_options[] = {
     {OPT_BENCH, "--bench", "N",
      "As the first option, assemble the remaining files N times "
      "and report throughput and a hash.",
@@ -151,7 +151,7 @@ int main(int argc, char **argv)
 {
     const char *out = "a.out", *in = nullptr, *value;
     static char debug_directory[4096];
-    int mode = cmdlib_match(vasm_options, argc - 1, argv + 1, &value);
+    int mode = common::cmdlib_match(vasm_options, argc - 1, argv + 1, &value);
     if (mode == OPT_BENCH) {
         int repetitions = atoi(value);
         if (repetitions)
@@ -166,9 +166,10 @@ int main(int argc, char **argv)
     obj::ElfObj *o = obj::elf_new();
     int wasm = 0, macho = 0;
     for (int i = 1; i < argc; i++) {
-        int option = cmdlib_match(vasm_options, argc - i, argv + i, &value);
+        int option =
+            common::cmdlib_match(vasm_options, argc - i, argv + i, &value);
         if (!strcmp(argv[i], "--help")) {
-            cmdlib_print_help(
+            common::cmdlib_print_help(
                 "Usage: vasm [OPTIONS] INPUT\n       vasm --bench N FILE...",
                 vasm_options);
             return 0;

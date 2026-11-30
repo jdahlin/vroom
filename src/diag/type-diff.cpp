@@ -20,7 +20,7 @@ namespace pp
 /* the message with the parts in which its two quoted types differ highlighted
    (GCC 15's contrasting colours): the tokens of the first that are not in the
    second, and the other way round, after their common prefix and suffix */
-VPRIV void diag_type_diff_render(vbuffer *b, const pp::diag_record *d,
+VPRIV void diag_type_diff_render(common::Buffer *b, const pp::diag_record *d,
                                  const char *plain)
 {
     const char *m = d->msg, *q[4];
@@ -36,7 +36,7 @@ VPRIV void diag_type_diff_render(vbuffer *b, const pp::diag_record *d,
         }
     if (nq != 4 || !d->fmt || !strstr(d->fmt, "'%s'") ||
         (!strstr(d->fmt, "type") && !strstr(d->fmt, "incompatible"))) {
-        vbuffer_string_append(b, m);
+        common::buffer_string_append(b, m);
         return;
     }
     {
@@ -45,7 +45,7 @@ VPRIV void diag_type_diff_render(vbuffer *b, const pp::diag_record *d,
                nc = static_cast<size_t>(ce - c);
 
         if (na == nc && !memcmp(a, c, na)) {
-            vbuffer_string_append(b, m);
+            common::buffer_string_append(b, m);
             return;
         }
         while (pre < na && pre < nc && a[pre] == c[pre])
@@ -59,16 +59,16 @@ VPRIV void diag_type_diff_render(vbuffer *b, const pp::diag_record *d,
         while (suf && (isalnum(static_cast<unsigned char>(a[na - suf])) ||
                        a[na - suf] == '_'))
             suf--;
-        vbuffer_append(b, m, static_cast<size_t>(a - m) + pre);
-        vbuffer_string_append(b, DIAG_COLOR_TYPE_OLD);
-        vbuffer_append(b, a + pre, na - pre - suf);
-        vbuffer_string_append(b, plain);
-        vbuffer_append(b, a + na - suf,
-                       static_cast<size_t>(c - (a + na - suf)) + pre);
-        vbuffer_string_append(b, DIAG_COLOR_TYPE_NEW);
-        vbuffer_append(b, c + pre, nc - pre - suf);
-        vbuffer_string_append(b, plain);
-        vbuffer_string_append(b, c + nc - suf);
+        common::buffer_append(b, m, static_cast<size_t>(a - m) + pre);
+        common::buffer_string_append(b, DIAG_COLOR_TYPE_OLD);
+        common::buffer_append(b, a + pre, na - pre - suf);
+        common::buffer_string_append(b, plain);
+        common::buffer_append(b, a + na - suf,
+                              static_cast<size_t>(c - (a + na - suf)) + pre);
+        common::buffer_string_append(b, DIAG_COLOR_TYPE_NEW);
+        common::buffer_append(b, c + pre, nc - pre - suf);
+        common::buffer_string_append(b, plain);
+        common::buffer_string_append(b, c + nc - suf);
     }
 }
 

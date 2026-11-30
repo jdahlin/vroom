@@ -476,7 +476,7 @@ static bool walk_parameter_constant_get_t(codegen_context *e, uint32_t s,
     walk_state *W = e->walk_state;
 
     for (const auto &parameter_constant :
-         vspan(W->parameter_constants, W->parameter_constant_count))
+         common::vspan(W->parameter_constants, W->parameter_constant_count))
         if (parameter_constant.symbol == s &&
             parameter_constant.generation ==
                 W->generation) { /* (the parameters of one copy: its own syms) */
@@ -3221,7 +3221,8 @@ static codegen_value walk_call_emit_t(codegen_context *e, uint32_t n)
 			   __bad_copy_to): clang -O2 removed it with value ranges vcc lacks.  The kernel's
 			   own -O0 fallback drops it (arm64's call.c does the same); elsewhere an error */
             if (!e->unit->options->vcc_kernel) {
-                const vident *nm = &vintern_ents[c->syms[s].name];
+                const common::vident *nm =
+                    &common::intern_ents[c->syms[s].name];
                 const attrs *at = codegen_symbol_attributes(c, s);
 
                 codegen_fatal_report(
@@ -3938,7 +3939,7 @@ static codegen_value walk_float_constant_t(codegen_context *e,
         if (walk_type_is_quad_t<Target>(c, t)) {
             lo = static_cast<uint64_t>(q), hi = static_cast<uint64_t>(q >> 64);
         } else {
-            vsoftfloat_to_x87(q, b);
+            common::softfloat_to_x87(q, b);
             memcpy(&lo, b, 8);
             hi = static_cast<uint64_t>(b[8]) | static_cast<uint64_t>(b[9]) << 8;
         }
@@ -3957,28 +3958,31 @@ static codegen_value walk_float_constant_t(codegen_context *e,
     {
         float f = static_cast<float>(d);
         uint64_t bits = 0;
-        if (vsoftfloat_is_nan(q)) {
+        if (common::softfloat_is_nan(q)) {
             int sz = walk_type_size_t<Target>(c, t);
-            return Target::op_fconst(
-                e,
-                vsoftfloat_nan_storage(q,
-                                       KIND(c, t) == AST_TYPE_BFLOAT16 ? 7
-                                       : sz == 2                       ? 10
-                                       : sz == 4                       ? 23
-                                                                       : 52,
-                                       KIND(c, t) == AST_TYPE_BFLOAT16 ? 8
-                                       : sz == 2                       ? 5
-                                       : sz == 4                       ? 8
-                                                                       : 11),
-                sz);
+            return Target::op_fconst(e,
+                                     common::softfloat_nan_storage(
+                                         q,
+                                         KIND(c, t) == AST_TYPE_BFLOAT16 ? 7
+                                         : sz == 2                       ? 10
+                                         : sz == 4                       ? 23
+                                                                         : 52,
+                                         KIND(c, t) == AST_TYPE_BFLOAT16 ? 8
+                                         : sz == 2                       ? 5
+                                         : sz == 4                       ? 8
+                                                                         : 11),
+                                     sz);
         }
 
         if (KIND(c, t) == AST_TYPE_BFLOAT16)
             return Target::op_fconst(
-                e, vsoftfloat_to_bfloat16(vsoftfloat_of_double(d)), 2);
+                e,
+                common::softfloat_to_bfloat16(common::softfloat_of_double(d)),
+                2);
         if (KIND(c, t) == AST_TYPE_FLOAT16)
             return Target::op_fconst(
-                e, vsoftfloat_to_half(vsoftfloat_of_double(d)), 2);
+                e, common::softfloat_to_half(common::softfloat_of_double(d)),
+                2);
         if (KIND(c, t) == AST_TYPE_FLOAT)
             memcpy(&bits, &f, 4);
         else
@@ -4222,7 +4226,7 @@ static codegen_value walk_builtin_emit_t(codegen_context *e, uint32_t n)
     case CC_BUILTIN_ASSUME_SEPARATE_STORAGE:
         /* an optimization hint: the pointers are evaluated, nothing is
          * emitted for the claim */
-        for (auto entry : vspan(arg, 2)) {
+        for (auto entry : common::vspan(arg, 2)) {
             codegen_value v = walk_value_emit_t<Target>(e, entry);
 
             walk_value_free_t<Target>(e, &v);
@@ -4435,7 +4439,7 @@ static codegen_value walk_builtin_emit_t(codegen_context *e, uint32_t n)
         return codegen_value_constant(0);
     }
     case CC_BUILTIN_ATOMIC_LOCK_FREE: {
-        for (auto entry : vspan(arg, x->c)) {
+        for (auto entry : common::vspan(arg, x->c)) {
             codegen_value a = walk_value_emit_t<Target>(e, entry);
             walk_value_free_t<Target>(e, &a);
         }
@@ -4968,7 +4972,8 @@ static codegen_value walk_builtin_emit_t(codegen_context *e, uint32_t n)
             if (cv.kind == CC_VALUE_FLOAT) {
                 walk_scalar_check_t<Target>(e, n, x->ty);
                 return walk_float_constant_t<Target>(
-                    e, x->ty, cv.f, cv.ld ? cv.q : vsoftfloat_of_double(cv.f));
+                    e, x->ty, cv.f,
+                    cv.ld ? cv.q : common::softfloat_of_double(cv.f));
             }
         }
         break;
@@ -5380,8 +5385,8 @@ static bool walk_integer_value_evaluate_t(codegen_context *e, uint32_t n,
                 return false;
             *out = codegen_integer_truncate(
                 c,
-                vsoftfloat_to_integer_saturating(
-                    cv.ld ? cv.q : vsoftfloat_of_double(cv.f),
+                common::softfloat_to_integer_saturating(
+                    cv.ld ? cv.q : common::softfloat_of_double(cv.f),
                     static_cast<int>(codegen_type_size(c, x->ty) * 8),
                     walk_type_is_signed_t<Target>(c, x->ty)),
                 x->ty);

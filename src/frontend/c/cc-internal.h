@@ -605,9 +605,8 @@ CC_PRIVATE void cc_unused_variables_report(cc *c, uint32_t m);
 CC_PRIVATE uint32_t cc_literal_number_parse(cc *c, const pp::ptok *t);
 CC_PRIVATE bool cc_token_kind_is_string(int k);
 CC_PRIVATE uint32_t cc_literal_string_parse(cc *c);
-CC_PRIVATE uint32_t cc_literal_string_build(cc *c,
-                                            vspan_range<const pp::ptok> tokens,
-                                            uint32_t loc);
+CC_PRIVATE uint32_t cc_literal_string_build(
+    cc *c, common::vspan_range<const pp::ptok> tokens, uint32_t loc);
 CC_PRIVATE uint32_t cc_literal_character_build(cc *c);
 CC_PRIVATE i128 cc_literal_character_value(cc *c, const pp::ptok *t,
                                            ast_qualified_type *ty);
@@ -738,9 +737,9 @@ CC_PRIVATE uint32_t cc_builtin_math_inline_build(cc *c, const char *name,
                                                  uint32_t loc);
 /* a call of the library function the builtin `name` names, with its
    arguments converted to the parameters' types */
-CC_PRIVATE uint32_t cc_library_call_build(cc *c, const char *name,
-                                          vspan_range<const uint32_t> args,
-                                          uint32_t loc);
+CC_PRIVATE uint32_t
+cc_library_call_build(cc *c, const char *name,
+                      common::vspan_range<const uint32_t> args, uint32_t loc);
 CC_PRIVATE uint32_t cc_library_forward_build(cc *c, const char *name,
                                              size_t length,
                                              ast_qualified_type result,
@@ -962,7 +961,8 @@ CC_PRIVATE bool cc_lazy_body_eligible(cc *c, uint32_t s,
                                       const cc_declarator *d);
 CC_PRIVATE void cc_lazy_body_token_append(cc *c, const pp::ptok *t);
 CC_PRIVATE void cc_lazy_body_capture(cc *c, uint32_t s, const cc_declarator *d);
-CC_PRIVATE void cc_lazy_body_replayed(vspan_range<const cc_lazy_function> L);
+CC_PRIVATE void
+cc_lazy_body_replayed(common::vspan_range<const cc_lazy_function> L);
 CC_PRIVATE void cc_lazy_body_closure(cc *c);
 /* func.c */
 CC_PRIVATE void cc_function_definition_parse(cc *c, uint32_t s,
@@ -979,9 +979,12 @@ CC_PRIVATE bool cc_switch_is_enum_covered(cc *c, const node *sw);
 CC_PRIVATE const char *tyname(cc *c, ast_qualified_type t);
 CC_PRIVATE void cc_layout_check(cc *c);
 CC_PRIVATE const char *cc_type_integer_name(int k);
-struct vbuffer;
+namespace common
+{
+struct Buffer;
+}
 CC_PRIVATE void cc_type_spell(cc *c, ast_qualified_type t, const char *inner,
-                              vbuffer *out, bool *ok);
+                              common::Buffer *out, bool *ok);
 
 static inline bool cc_type_kind_is_integer(int k)
 {
@@ -1151,7 +1154,8 @@ static inline bool cc_symbol_is_typedef_identifier(cc *c, uint32_t id)
     uint32_t s = cc_symbol_lookup(c, id);
 
     return s ? c->syms[s].kind == AST_SYMBOL_TYPEDEF
-             : unlikely(vintern_ents[id].len == 20) && ms_valist_typedef(c, id);
+             : unlikely(common::intern_ents[id].len == 20) &&
+                   ms_valist_typedef(c, id);
 }
 
 /* the source range of node n began at token loc b and ends at the previous token */

@@ -37,7 +37,7 @@ CC_PRIVATE void diag(cc *c, uint32_t loc, const char *what, const char *fmt,
 /* -Winvalid-pp-token for the unknown tokens read ahead (they always end in an error: here, not per token) */
 static void cc_report_unknown_tokens(cc *c)
 {
-    for (const auto &entry : vspan(c->tk, c->ntk)) {
+    for (const auto &entry : common::vspan(c->tk, c->ntk)) {
         const pp::ptok *t = &entry;
 
         if (t->kind == lex::LEX_TOKEN_UNKNOWN &&
@@ -122,9 +122,9 @@ static pp::diag_record *rec(cc *c, int level, uint32_t loc,
     pp::diag_record *d = pp::diag_record_begin_va(c->p, level, loc, fmt, ap);
 
     cc_report_macro_notes_take(c, d);
-    for (auto &span : vspan(r, nr))
+    for (auto &span : common::vspan(r, nr))
         pp::diag_record_label_add(c->p, d, span.b, span.e, nullptr);
-    for (auto &fixit : vspan(fx, nfx))
+    for (auto &fixit : common::vspan(fx, nfx))
         pp::diag_record_fixit_add(c->p, d, fixit.b, fixit.e, fixit.s,
                                   fixit.app);
     return d;
@@ -198,7 +198,7 @@ CC_PRIVATE void cc_report_runtime(cc *c, pp::diag_record *d)
 /* the function's body is done */
 CC_PRIVATE void cc_report_runtime_flush(cc *c)
 {
-    for (auto entry : vspan(c->rtq, c->nrtq))
+    for (auto entry : common::vspan(c->rtq, c->nrtq))
         pp::diag_record_emit(c->p, entry);
     c->nrtq = 0;
 }

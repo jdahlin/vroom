@@ -14,7 +14,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
-static inline size_t vformat_unsigned(char *buf, uint64_t v)
+namespace common
+{
+
+static inline size_t format_unsigned(char *buf, uint64_t v)
 {
     char t[20];
     size_t i = sizeof t, n;
@@ -28,7 +31,7 @@ static inline size_t vformat_unsigned(char *buf, uint64_t v)
     return n;
 }
 
-static inline size_t vformat_hex(char *buf, uint64_t v)
+static inline size_t format_hex(char *buf, uint64_t v)
 {
     size_t n = v ? static_cast<size_t>(67 - __builtin_clzll(v)) >> 2 : 1;
 
@@ -45,4 +48,5 @@ static inline int vhex_digit_value(int c)
     return c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
 }
 
+} // namespace common
 #endif

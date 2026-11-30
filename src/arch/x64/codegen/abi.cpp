@@ -513,7 +513,7 @@ static int x64_abi_registers_need(const walk_argument *a, int cl)
 {
     int k = 0;
 
-    for (auto entry : vspan(a->classes, a->eightbyte_count))
+    for (auto entry : common::vspan(a->classes, a->eightbyte_count))
         k += entry == cl;
     return k;
 }
@@ -550,7 +550,7 @@ static void x64_vzeroupper(codegen_context *e)
 
     r->offset = static_cast<int32_t>(e->raw.n);
     r->reference = static_cast<uint32_t>(sizeof text - 1);
-    vtext_string_append(&e->raw, text);
+    common::vtext_string_append(&e->raw, text);
 }
 
 /* fldt / fstpt of l (fp.c's x87 records) */
@@ -649,7 +649,7 @@ VPRIV codegen_value x64_call(codegen_context *e, uint32_t ref,
         x64_abi_bool_vector_check(e, result.size,
                                   codegen_type_is_bool_vector(c, rt), features);
         bool differ = x64_abi_widths_differ(&result, true, ours, theirs);
-        for (auto &argument : vspan(a, n)) {
+        for (auto &argument : common::vspan(a, n)) {
             if (argument.is_unnamed)
                 continue;
             x64_abi_bool_vector_check(
@@ -668,7 +668,7 @@ VPRIV codegen_value x64_call(codegen_context *e, uint32_t ref,
 
     if (variadic) {
         /* The walker knows fixed parameters for direct and indirect calls. */
-        for (auto &argument : vspan(a, n))
+        for (auto &argument : common::vspan(a, n))
             if (argument.bool_lane_count && argument.is_unnamed)
                 codegen_fatal_report(
                     e, e->current_location,
@@ -1140,7 +1140,7 @@ VPRIV void x64_params(codegen_context *e, walk_argument *a, int n,
         stk +=
             static_cast<int64_t>((a[k].size + 7) & ~static_cast<uint64_t>(7));
     }
-    for (const auto &argument : vspan(a, n))
+    for (const auto &argument : common::vspan(a, n))
         if (x64_abi_in_ymm(&argument)) {
             x64_vzeroupper(e);
             break;

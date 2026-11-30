@@ -611,7 +611,7 @@ class c_lowering
     owned_array<entity_index, entity_index> first_enumerator, next_enumerator;
     bool enumerators_gathered = false;
     void gather_enumerators();
-    void qualified_entity_name(entity_index e, vbuffer *out) const;
+    void qualified_entity_name(entity_index e, common::Buffer *out) const;
     void describe_entity(entity_index e, const char *lead,
                          const owned_buffer &why);
     uint32_t fail(const char *what, token_index at)
@@ -648,14 +648,15 @@ class c_lowering
     ast_qualified_type entity_type(entity_index e, token_index at);
     bool is_reference(qualified_type t) const;
     /* -g (debug-names.cpp) */
-    void debug_scope(entity_index e, vbuffer *out) const;
+    void debug_scope(entity_index e, common::Buffer *out) const;
     void debug_virtual_bases(entity_index e, ast_qualified_type made,
                              token_index at);
     ast_qualified_type debug_enum_type(entity_index e, token_index at);
     ast_qualified_type debug_type(qualified_type t, token_index at);
-    void debug_class_name(entity_index e, vbuffer *out);
-    void debug_type_name(qualified_type t, vbuffer *out);
-    void debug_value_name(qualified_type t, uint64_t value, vbuffer *out) const;
+    void debug_class_name(entity_index e, common::Buffer *out);
+    void debug_type_name(qualified_type t, common::Buffer *out);
+    void debug_value_name(qualified_type t, uint64_t value,
+                          common::Buffer *out) const;
     /* -g: AST_DEBUG_REFERENCE or AST_DEBUG_RVALUE_REFERENCE */
     int reference_debug_kind(qualified_type t) const;
     bool without_linkage(qualified_type t) const;

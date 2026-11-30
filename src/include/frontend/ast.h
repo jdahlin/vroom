@@ -132,13 +132,13 @@ struct ast_asm_statement {
     /* the nlabel elements at labels */
     auto labels_range() const
     {
-        return vspan(labels, nlabel);
+        return common::vspan(labels, nlabel);
     }
 
     /* the nclob elements at clob */
     auto clobbers_range() const
     {
-        return vspan(clob, nclob);
+        return common::vspan(clob, nclob);
     }
 };
 

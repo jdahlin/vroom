@@ -157,7 +157,7 @@ template <typename T, typename Index = size_t> class owned_array
         T *p = static_cast<T *>(
             ::realloc(static_cast<void *>(elements), grown * sizeof(T)));
         if (!p)
-            vout_of_memory();
+            common::out_of_memory();
         elements = p;
         capacity = grown;
         poison_room();
@@ -281,21 +281,21 @@ class owned_buffer
   public:
     owned_buffer()
     {
-        vbuffer_inline(&buffer, first_bytes, sizeof first_bytes);
+        common::buffer_inline(&buffer, first_bytes, sizeof first_bytes);
     }
     ~owned_buffer()
     {
-        if (!(buffer.flags & VBUFFER_INLINE))
+        if (!(buffer.flags & common::VBUFFER_INLINE))
             ::free(buffer.p);
     }
     owned_buffer(const owned_buffer &) = delete;
     owned_buffer &operator=(const owned_buffer &) = delete;
 
-    vbuffer *get()
+    common::Buffer *get()
     {
         return &buffer;
     }
-    vbuffer *operator->()
+    common::Buffer *operator->()
     {
         return &buffer;
     }
@@ -313,7 +313,7 @@ class owned_buffer
     }
 
   private:
-    vbuffer buffer;
+    common::Buffer buffer;
     char first_bytes[128];
 };
 
@@ -352,7 +352,7 @@ template <typename T, typename Index = size_t> class owned_objects
     {
         void *storage = ::malloc(sizeof(T));
         if (!storage)
-            vout_of_memory();
+            common::out_of_memory();
         T *object =
             new (owned_placement{}, storage) T(static_cast<A &&>(arguments)...);
         pointers.append(object);
@@ -384,7 +384,7 @@ class owned_string
     {
         characters = static_cast<char *>(::malloc(n + 1));
         if (!characters)
-            vout_of_memory();
+            common::out_of_memory();
         memcpy(characters, s, n);
         characters[n] = 0;
     }

@@ -14,7 +14,8 @@ VPRIV void virbuild_debug_locals_place(codegen_context *e,
 {
     const virbuild_context *V = e->vir_builder;
 
-    for (auto &debug_local : vspan(e->debug_locals, e->debug_local_count)) {
+    for (auto &debug_local :
+         common::vspan(e->debug_locals, e->debug_local_count)) {
         codegen_debug_local *l = &debug_local;
 
         for (uint32_t k = 0; !l->is_placed && k < V->slot_count; k++) {
@@ -38,7 +39,8 @@ VPRIV void virbuild_slot(codegen_context *e, int64_t off, uint64_t size,
     if (!size)
         size = 1;
     /* the new slot owns [off, off+size): earlier owners of an overlapping range are no longer current */
-    for (auto active_slot : vspan(V->active_slots, V->active_slot_count)) {
+    for (auto active_slot :
+         common::vspan(V->active_slots, V->active_slot_count)) {
         virbuild_preir_slot *s = &V->slots[active_slot];
 
         if (s->off < off + static_cast<int64_t>(size) &&

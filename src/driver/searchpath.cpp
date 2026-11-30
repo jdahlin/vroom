@@ -92,7 +92,8 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
         driver::predef_darwin_framework_directories(&nfwdirs);
 
     /* search path: -iquote, -I, -isystem, -idirafter; exact duplicates dropped */
-    for (auto quote_directory : vspan(job->quote_directories, job->quote_count))
+    for (auto quote_directory :
+         common::vspan(job->quote_directories, job->quote_count))
         job->search_directories[job->search_count++] = quote_directory;
     job->pp_options.nquote = job->search_count;
 #define ADD(d)                                                                 \
@@ -130,7 +131,7 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
         /* clang++ on Darwin: the SDK's libc++ (<sdk>/usr/include/c++/v1) first */
         static __thread char cxxdir[1024];
 
-        for (auto darwin_system_dir : vspan(darwin_system_dirs, nsys)) {
+        for (auto darwin_system_dir : common::vspan(darwin_system_dirs, nsys)) {
             const char *d = darwin_system_dir,
                        *u = strstr(d, ".sdk/usr/include");
 

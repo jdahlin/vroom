@@ -27,7 +27,7 @@ void alloc_register_name(char *o, uint32_t r)
 }
 
 struct AllocPrinter {
-    vbuffer *buffer;
+    common::Buffer *buffer;
     const vir::Unit *unit;
     vir::Function *function;
     const vir::AllocOut *out;
@@ -83,22 +83,22 @@ static void alloc_print_location_name(char *o, size_t n, uint32_t l)
         vir::alloc_register_name(o, l);
 }
 
-static void alloc_print_column_pad(vbuffer *b, size_t start, size_t col)
+static void alloc_print_column_pad(common::Buffer *b, size_t start, size_t col)
 {
     size_t w = b->n - start;
 
     if (w < col)
-        vbuffer_append(
+        common::buffer_append(
             b, "                                                            ",
             col - w < 60 ? col - w : 60);
     else
-        vbuffer_string_append(b, " ");
+        common::buffer_string_append(b, " ");
 }
 
-void alloc_print(vbuffer *b, const vir::Unit *u, vir::Function *f,
+void alloc_print(common::Buffer *b, const vir::Unit *u, vir::Function *f,
                  const vir::Loops *lp, const vir::AllocOut *o)
 {
-    vbuffer t = {nullptr};
+    common::Buffer t = {nullptr};
     vir::AllocPrinter d = {b, u, f, o, nullptr};
     uint32_t blk = VIR_BLOCK_NONE, ins = 0, pos = 0, e = 0, nv = 0;
     char s1[48], s2[48], s3[48];
@@ -118,7 +118,7 @@ void alloc_print(vbuffer *b, const vir::Unit *u, vir::Function *f,
         while (j < t.n && t.p[j] != '\n')
             j++;
         ls = b->n;
-        vbuffer_append(b, t.p + i, j - i);
+        common::buffer_append(b, t.p + i, j - i);
         if (j - i >= 2 && t.p[i] == 'b' && t.p[j - 1] == ':') {
             const vir::Block *k;
 
@@ -130,9 +130,9 @@ void alloc_print(vbuffer *b, const vir::Unit *u, vir::Function *f,
             if (lp && lp->inner[blk] != VIR_BLOCK_NONE &&
                 lp->loops[lp->inner[blk]].head == blk) {
                 vir::alloc_print_column_pad(b, ls, 40);
-                vbuffer_format_append(b, "; loop to b%u depth %u",
-                                      lp->loops[lp->inner[blk]].end,
-                                      lp->loops[lp->inner[blk]].depth);
+                common::buffer_format_append(b, "; loop to b%u depth %u",
+                                             lp->loops[lp->inner[blk]].end,
+                                             lp->loops[lp->inner[blk]].depth);
             }
             for (uint32_t q = 0; q < k->parameter_count; q++) {
                 uint8_t r = o->operand_registers[pos++];
@@ -141,9 +141,9 @@ void alloc_print(vbuffer *b, const vir::Unit *u, vir::Function *f,
                 if (!q && !(lp && lp->inner[blk] != VIR_BLOCK_NONE &&
                             lp->loops[lp->inner[blk]].head == blk))
                     vir::alloc_print_column_pad(b, ls, 40),
-                        vbuffer_string_append(b, ";");
+                        common::buffer_string_append(b, ";");
                 else if (!q)
-                    vbuffer_string_append(b, ";");
+                    common::buffer_string_append(b, ";");
                 vir::alloc_print_value_name(&d, s1, sizeof(s1), v);
                 if (r != vir::VIR_REGISTER_NONE)
                     vir::alloc_register_name(s2, r);
@@ -151,7 +151,8 @@ void alloc_print(vbuffer *b, const vir::Unit *u, vir::Function *f,
                     snprintf(s2, sizeof(s2), "ss%u", o->slot[v]);
                 else
                     strcpy(s2, "-");
-                vbuffer_format_append(b, "%s %s %s", q ? "," : "", s1, s2);
+                common::buffer_format_append(b, "%s %s %s", q ? "," : "", s1,
+                                             s2);
             }
         } else if (blk != VIR_BLOCK_NONE && j - i > 2 && t.p[i] == ' ' &&
                    ins < f->blocks[blk].first + f->blocks[blk].insn_count) {
@@ -163,7 +164,7 @@ void alloc_print(vbuffer *b, const vir::Unit *u, vir::Function *f,
 
             /* the edits go before the line: move the line after them */
             {
-                vbuffer ed = {nullptr};
+                common::Buffer ed = {nullptr};
 
                 for (; e < o->block_offsets[f->block_count + 2 + blk] &&
                        o->edit[e].pos == ins;
@@ -174,27 +175,28 @@ void alloc_print(vbuffer *b, const vir::Unit *u, vir::Function *f,
                     vir::alloc_print_value_name(&d, s2, sizeof(s2), x2->value);
                     switch (x2->kind) {
                     case vir::VIR_EDIT_RELOAD:
-                        vbuffer_format_append(&ed,
-                                              "  ; reload %s <- %s (ss%u)\n",
-                                              s1, s2, o->slot[x2->value]);
+                        common::buffer_format_append(
+                            &ed, "  ; reload %s <- %s (ss%u)\n", s1, s2,
+                            o->slot[x2->value]);
                         break;
                     case vir::VIR_EDIT_REMATERIALIZE:
-                        vbuffer_format_append(&ed, "  ; remat %s <- %s\n", s1,
-                                              s2);
+                        common::buffer_format_append(
+                            &ed, "  ; remat %s <- %s\n", s1, s2);
                         break;
                     case vir::VIR_EDIT_MOVE:
                         vir::alloc_register_name(s3, x2->src);
-                        vbuffer_format_append(&ed, "  ; move %s <- %s (%s)\n",
-                                              s1, s3, s2);
+                        common::buffer_format_append(
+                            &ed, "  ; move %s <- %s (%s)\n", s1, s3, s2);
                         break;
                     case vir::VIR_EDIT_SWAP:
-                        vbuffer_string_append(&ed, "  ; swap operands\n");
+                        common::buffer_string_append(&ed,
+                                                     "  ; swap operands\n");
                         break;
                     case vir::VIR_EDIT_STORE:
                         vir::alloc_register_name(s3, x2->src);
-                        vbuffer_format_append(&ed,
-                                              "  ; store ss%u <- %s (%s)\n",
-                                              o->slot[x2->value], s3, s2);
+                        common::buffer_format_append(
+                            &ed, "  ; store ss%u <- %s (%s)\n",
+                            o->slot[x2->value], s3, s2);
                         break;
                     }
                 }
@@ -204,84 +206,86 @@ void alloc_print(vbuffer *b, const vir::Unit *u, vir::Function *f,
 
                     memcpy(line, b->p + back, ln);
                     b->n = back;
-                    vbuffer_append(b, ed.p, ed.n);
+                    common::buffer_append(b, ed.p, ed.n);
                     ls = b->n;
-                    vbuffer_append(b, line, ln);
+                    common::buffer_append(b, line, ln);
                     free(line);
                     free(ed.p);
                 }
             }
             vir::alloc_print_column_pad(b, ls, 40);
-            vbuffer_string_append(b, ";");
+            common::buffer_string_append(b, ";");
             vir::operand_iterator_init(&it, f, &x, false);
             while ((p = vir::operand_iterator_next(&it))) {
                 if (f->insns[*p].type == vir::VIR_TYPE_MULTI)
                     continue;
                 vir::alloc_register_name(s1, o->operand_registers[pos++]);
-                vbuffer_format_append(b, "%s %s", n++ ? "," : "", s1);
+                common::buffer_format_append(b, "%s %s", n++ ? "," : "", s1);
             }
             if (in->type != vir::VIR_TYPE_VOID &&
                 in->type != vir::VIR_TYPE_MULTI) {
                 uint8_t r = o->operand_registers[pos++];
 
                 vir::alloc_register_name(s1, r);
-                vbuffer_format_append(b, " -> %s", s1);
+                common::buffer_format_append(b, " -> %s", s1);
                 if (o->slot[ins] != VIR_BLOCK_NONE)
-                    vbuffer_format_append(
+                    common::buffer_format_append(
                         b, o->spill_defined[ins] ? " [ss%u]" : " [ss%u later]",
                         o->slot[ins]);
             }
             ins++;
         }
-        vbuffer_string_append(b, "\n");
+        common::buffer_string_append(b, "\n");
         i = j + 1;
     }
-    for (const auto &edge : vspan(o->edge, o->edge_count)) {
+    for (const auto &edge : common::vspan(o->edge, o->edge_count)) {
         const vir::AllocEdge *g = &edge;
 
-        vbuffer_format_append(b, "; edge b%u.%u -> b%u:", g->from,
-                              g->successor_index, g->to);
+        common::buffer_format_append(b, "; edge b%u.%u -> b%u:", g->from,
+                                     g->successor_index, g->to);
         for (uint32_t m = 0; m < g->count; m++) {
             const vir::EdgeMove *mv = &o->move[g->first + m];
 
             vir::alloc_print_location_name(s1, sizeof(s1), mv->dst);
             vir::alloc_print_value_name(&d, s3, sizeof(s3), mv->value);
             if (mv->kind == vir::VIR_EDIT_REMATERIALIZE) {
-                vbuffer_format_append(b, "%s %s <- %s", m ? ";" : "", s1, s3);
+                common::buffer_format_append(b, "%s %s <- %s", m ? ";" : "", s1,
+                                             s3);
             } else {
                 vir::alloc_print_location_name(s2, sizeof(s2), mv->src);
-                vbuffer_format_append(
+                common::buffer_format_append(
                     b, "%s %s %s %s (%s)", m ? ";" : "", s1,
                     mv->kind == vir::VIR_EDIT_EXCHANGE ? "<->" : "<-", s2, s3);
             }
         }
-        vbuffer_string_append(b, "\n");
+        common::buffer_string_append(b, "\n");
     }
     if (o->spill_count) {
-        vbuffer_string_append(b, "; spill slots:");
+        common::buffer_string_append(b, "; spill slots:");
         for (uint32_t s = 0; s < o->spill_count; s++) {
-            vbuffer_format_append(b, " ss%u(%u):", s, o->slot_sizes[s]);
+            common::buffer_format_append(b, " ss%u(%u):", s, o->slot_sizes[s]);
             for (uint32_t v = f->constant_count; v < f->insn_count; v++)
                 if (f->insns[v].type != vir::VIR_TYPE_VOID &&
                     f->insns[v].type != vir::VIR_TYPE_MULTI && o->slot[v] == s)
-                    vbuffer_format_append(b, " v%u", d.names[v]);
+                    common::buffer_format_append(b, " v%u", d.names[v]);
         }
-        vbuffer_string_append(b, "\n");
+        common::buffer_string_append(b, "\n");
     }
     if (o->callee[0] | o->callee[1]) {
-        vbuffer_string_append(b, "; callee-saved:");
+        common::buffer_string_append(b, "; callee-saved:");
         for (uint32_t r = 0; r < 128; r++)
             if (o->callee[VIR_REGISTER_CLASS(r)] >> VIR_REGISTER_NUMBER(r) &
                 1) {
                 vir::alloc_register_name(s1, r);
-                vbuffer_format_append(b, " %s (b%u)", s1, o->callee_first[r]);
+                common::buffer_format_append(b, " %s (b%u)", s1,
+                                             o->callee_first[r]);
             }
-        vbuffer_string_append(b, "\n");
+        common::buffer_string_append(b, "\n");
     }
     {
         const vir::AllocStatistics *s = &o->statistics;
 
-        vbuffer_format_append(
+        common::buffer_format_append(
             b,
             "; spills %u reloads %u remats %u moves %u swaps %u stores %u; "
             "edges %u: moves %u reloads %u remats %u stores %u xchg %u; slots "

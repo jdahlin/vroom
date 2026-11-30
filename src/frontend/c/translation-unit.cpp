@@ -158,18 +158,20 @@ CC_PRIVATE void cc_translation_unit_init(cc *c, pp::Context *p,
                      : cc_type_basic(AST_TYPE_UNSIGNED_INT);
     c->t_char16 = cc_type_basic(AST_TYPE_UNSIGNED_SHORT);
     c->t_char32 = cc_type_basic(AST_TYPE_UNSIGNED_INT);
-    c->id_func = vintern_copy("__func__\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 8);
+    c->id_func =
+        common::intern_copy("__func__\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 8);
     c->id_FUNCTION =
-        vintern_copy("__FUNCTION__\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 12);
-    c->id_PRETTY =
-        vintern_copy("__PRETTY_FUNCTION__\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 19);
-    c->id_null[0] = vintern_copy("_Nonnull\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 8);
+        common::intern_copy("__FUNCTION__\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 12);
+    c->id_PRETTY = common::intern_copy(
+        "__PRETTY_FUNCTION__\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 19);
+    c->id_null[0] =
+        common::intern_copy("_Nonnull\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 8);
     c->id_null[1] =
-        vintern_copy("_Nullable\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 9);
-    c->id_null[2] =
-        vintern_copy("_Null_unspecified\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 17);
-    c->id_null[3] =
-        vintern_copy("_Nullable_result\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 16);
+        common::intern_copy("_Nullable\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 9);
+    c->id_null[2] = common::intern_copy(
+        "_Null_unspecified\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 17);
+    c->id_null[3] = common::intern_copy(
+        "_Nullable_result\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 16);
     c->depth = 0;
     /* predeclared: __builtin_va_list, __int128_t, __uint128_t */
     {
@@ -187,8 +189,8 @@ CC_PRIVATE void cc_translation_unit_init(cc *c, pp::Context *p,
 			   *reg_save_area; } __builtin_va_list[1] */
             uint32_t ti = cc_tag_new(
                 c, AST_TYPE_STRUCT,
-                vintern_copy("__va_list_tag\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
-                             13),
+                common::intern_copy(
+                    "__va_list_tag\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 13),
                 0);
             tag *r = &c->tags[ti];
             ast_qualified_type vp =
@@ -205,10 +207,11 @@ CC_PRIVATE void cc_translation_unit_init(cc *c, pp::Context *p,
             vl = cc_type_array(c, AST_QUALIFIED_TYPE(r->ty, 0), 1, 0);
         } else {
             /* struct __va_list { void *__stack, *__gr_top, *__vr_top; int __gr_offs, __vr_offs; } */
-            uint32_t ti = cc_tag_new(
-                c, AST_TYPE_STRUCT,
-                vintern_copy("__va_list\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 9),
-                0);
+            uint32_t ti =
+                cc_tag_new(c, AST_TYPE_STRUCT,
+                           common::intern_copy(
+                               "__va_list\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 9),
+                           0);
             tag *r = &c->tags[ti];
             ast_qualified_type vp =
                 cc_type_pointer(c, cc_type_basic(AST_TYPE_VOID));
@@ -226,27 +229,28 @@ CC_PRIVATE void cc_translation_unit_init(cc *c, pp::Context *p,
         c->t_valist = vl;
         s = cc_symbol_new(
             c, AST_SYMBOL_TYPEDEF,
-            vintern_copy("__builtin_va_list\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
-                         17),
+            common::intern_copy(
+                "__builtin_va_list\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 17),
             vl, 0);
         cc_symbol_bind(c, s);
         if (o->target ==
             pp::PP_WIN64) { /* clang: the Microsoft va_list on every x86-64 OS (Linux: ms_valist_typedef) */
             s = cc_symbol_new(
                 c, AST_SYMBOL_TYPEDEF,
-                vintern_copy(
+                common::intern_copy(
                     "__builtin_ms_va_list\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 20),
                 cc_type_pointer(c, cc_type_basic(AST_TYPE_CHAR)), 0);
             cc_symbol_bind(c, s);
         }
-        s = cc_symbol_new(
-            c, AST_SYMBOL_TYPEDEF,
-            vintern_copy("__int128_t\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 10),
-            cc_type_basic(AST_TYPE_INT128), 0);
+        s = cc_symbol_new(c, AST_SYMBOL_TYPEDEF,
+                          common::intern_copy(
+                              "__int128_t\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 10),
+                          cc_type_basic(AST_TYPE_INT128), 0);
         cc_symbol_bind(c, s);
         s = cc_symbol_new(
             c, AST_SYMBOL_TYPEDEF,
-            vintern_copy("__uint128_t\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 11),
+            common::intern_copy("__uint128_t\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+                                11),
             cc_type_basic(AST_TYPE_UINT128), 0);
         cc_symbol_bind(c, s);
         /* Clang exposes these builtin types even without +sve: libc uses them
@@ -260,7 +264,7 @@ CC_PRIVATE void cc_translation_unit_init(cc *c, pp::Context *p,
                 "__SVMfloat8_t", "__SVBool_t",    "__SVCount_t"};
 
             for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
-                uint32_t name = vintern_cstr(names[i]);
+                uint32_t name = common::intern_cstr(names[i]);
                 /* Sizeless to the language (sizeof is an error); the size is the
 				   emitter's frame slot: the architectural maximum, a 2048-bit Z
 				   register or its 256-bit predicate. */
@@ -358,7 +362,7 @@ CC_PRIVATE cc *cc_translation_unit_open(pp::Context *p, const cc_options *o)
     cc *c = static_cast<cc *>(malloc(sizeof(cc)));
 
     if (!c)
-        vout_of_memory();
+        common::out_of_memory();
     pthread_once(&once, cc_tables_init);
     cc_keyword_map = cc_keyword_map_gnu;
     cc_translation_unit_init(c, p, o);

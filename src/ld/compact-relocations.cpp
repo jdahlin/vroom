@@ -18,7 +18,7 @@ static bool crel_header_read(const uint8_t **p, const uint8_t *end,
 {
     uint64_t header = 0;
 
-    if (!vleb128_unsigned_load(p, end, &header) || !(header & 4))
+    if (!common::leb128_unsigned_load(p, end, &header) || !(header & 4))
         return false;
     *count = header / 8;
     *shift = static_cast<unsigned>(header % 4);
@@ -33,7 +33,7 @@ static bool crel_decode(const uint8_t *p, const uint8_t *end, uint64_t count,
     uint64_t offset = 0, addend = 0;
     uint32_t symbol = 0, type = 0;
 
-    for (auto &rela : vspan(out, count)) {
+    for (auto &rela : common::vspan(out, count)) {
         if (p >= end)
             return false;
         /* three flag bits, then the offset delta's low bits */
@@ -41,23 +41,23 @@ static bool crel_decode(const uint8_t *p, const uint8_t *end, uint64_t count,
         offset += static_cast<uint64_t>(first >> 3);
         if (first >= 0x80) {
             uint64_t high = 0;
-            if (!vleb128_unsigned_load(&p, end, &high))
+            if (!common::leb128_unsigned_load(&p, end, &high))
                 return false;
             offset += (high << 4) - (0x80 >> 3);
         }
         int64_t delta = 0;
         if (first & 1) {
-            if (!vleb128_signed_load(&p, end, &delta))
+            if (!common::leb128_signed_load(&p, end, &delta))
                 return false;
             symbol += static_cast<uint32_t>(delta);
         }
         if (first & 2) {
-            if (!vleb128_signed_load(&p, end, &delta))
+            if (!common::leb128_signed_load(&p, end, &delta))
                 return false;
             type += static_cast<uint32_t>(delta);
         }
         if (first & 4) {
-            if (!vleb128_signed_load(&p, end, &delta))
+            if (!common::leb128_signed_load(&p, end, &delta))
                 return false;
             addend += static_cast<uint64_t>(delta);
         }

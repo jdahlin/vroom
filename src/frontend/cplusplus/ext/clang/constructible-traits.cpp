@@ -590,7 +590,7 @@ bool semantic_analysis::trivially_constructed(qualified_type t,
         }
         return false;
     }
-    for (auto &entry : vspan(types, count)) {
+    for (auto &entry : common::vspan(types, count)) {
         qualified_type argument = entry;
         type_kind argument_kind = type_table[argument.unqualified()].kind;
         if (argument_kind == type_kind::lvalue_reference ||

@@ -240,7 +240,7 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
         e->musttail = false;
         bool copies = sret;
 
-        for (auto &argument : vspan(a, n))
+        for (auto &argument : common::vspan(a, n))
             copies = copies || argument.is_in_memory;
         if (copies) {
             e->musttail = true;
@@ -272,7 +272,7 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
         successor_words = 2;
     o = V->extra_count;
     uint32_t count = sret, word = 0;
-    for (auto &argument : vspan(a, n))
+    for (auto &argument : common::vspan(a, n))
         count += argument.is_in_memory ? 1 : argument.eightbyte_count;
     VIRBUILD_ARRAY_GROW(V->extra, V->extra_count, V->extra_capacity,
                         1 + count + successor_words);
@@ -293,7 +293,7 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
         }
         V->extra[o + 1 + word++] = ptr;
     }
-    for (auto &argument : vspan(a, n)) {
+    for (auto &argument : common::vspan(a, n)) {
         for (int j = 0;
              j < (argument.is_in_memory ? 1 : argument.eightbyte_count); j++) {
             uint32_t ty = virbuild_pass_class_type(
@@ -653,7 +653,7 @@ VPRIV void virbuild_finish(codegen_context *e, uint32_t s)
         VIRBUILD_ARRAY_GROW(V->extra, V->extra_count, V->extra_capacity,
                             V->indirect_count);
         for (const auto &indirect_target :
-             vspan(V->indirect_targets, V->indirect_count))
+             common::vspan(V->indirect_targets, V->indirect_count))
             V->extra[V->extra_count++] = indirect_target.block;
         uint32_t dispatch = V->indirect_dispatch;
         uint32_t addr = virbuild_variable_read(e, VIRBUILD_JUMP_VARIABLE,
@@ -675,7 +675,7 @@ VPRIV void virbuild_ecx_free(codegen_context *e)
 
     if (!V)
         return;
-    vscratch_destroy(&V->pass_scratch);
+    common::vscratch_destroy(&V->pass_scratch);
     virbuild_dominator_ssa_free(V);
     free(V->indirect_targets);
     free(V->insns), free(V->blocks), free(V->extra), free(V->variable_entries),

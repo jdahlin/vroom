@@ -47,18 +47,18 @@ static int a64_asm_clobber_register(const char *s)
 static void a64_asm_vector_access_emit(codegen_context *e, const char *opn,
                                        int k, int v, int xr)
 {
-    tbuf *rb = &e->raw;
+    common::tbuf *rb = &e->raw;
     size_t st = rb->n;
     a64_record *i;
 
-    vtext_char_append(rb, '\t');
-    vtext_string_append(rb, opn);
-    vtext_char_append(rb, '\t');
-    vtext_char_append(rb, static_cast<char>(k));
-    vtext_unsigned_append(rb, static_cast<uint64_t>(v));
-    vtext_string_append(rb, ", [");
+    common::vtext_char_append(rb, '\t');
+    common::vtext_string_append(rb, opn);
+    common::vtext_char_append(rb, '\t');
+    common::vtext_char_append(rb, static_cast<char>(k));
+    common::vtext_unsigned_append(rb, static_cast<uint64_t>(v));
+    common::vtext_string_append(rb, ", [");
     a64_register_name_append(rb, xr, 1);
-    vtext_char_append(rb, ']');
+    common::vtext_char_append(rb, ']');
     i = a64_record_emit(e, A64_OP_RAW);
     i->offset = static_cast<int32_t>(st);
     i->reference = static_cast<uint32_t>(rb->n - st);
@@ -100,7 +100,7 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
     uint32_t tramp[64];
     bool basic = nops == 0 && a->nclob == 0 && a->nlabel == 0;
     a64_abi_spill sp = {0};
-    tbuf *rb = &e->raw;
+    common::tbuf *rb = &e->raw;
     size_t start;
     uint64_t uniq;
     int nvreg = 0, npreg = 0;
@@ -341,7 +341,7 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
         }
     }
     /* output registers */
-    for (auto &operand : vspan(op, a->nout)) {
+    for (auto &operand : common::vspan(op, a->nout)) {
         a64_asm_operand *o = &operand;
 
         if (o->kind != A64_ASM_OPERAND_REGISTER)
@@ -363,7 +363,7 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
         }
     }
     /* fixed registers last, so evaluating the others cannot clobber them */
-    for (auto &operand : vspan(op, nops)) {
+    for (auto &operand : common::vspan(op, nops)) {
         a64_asm_operand *o = &operand;
 
         if (o->fixed == 1 && (o->is_input_output || !o->is_output) &&
@@ -375,7 +375,7 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
     for (uint32_t k = 0; k < a->nlabel; k++)
         tramp[k] = a->nout ? a64_label_new(e) : user_label(e, a->labels[k]);
     /* vector operands into their registers, last so no call in between clobbers them */
-    for (auto &operand : vspan(op, nops)) {
+    for (auto &operand : common::vspan(op, nops)) {
         a64_asm_operand *o = &operand;
         int q = a64_asm_vector_register_letter(c, o->type);
 
@@ -401,19 +401,19 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
 	   (inlined copies counted) */
     uniq = UINT64_MAX; /* taken at the first %= */
     if (basic) {
-        vtext_string_append(rb, tp);
+        common::vtext_string_append(rb, tp);
     } else {
         for (const char *p = tp; *p; p++) {
             char mod = 0;
             int idx = -1;
 
             if (*p != '%') {
-                vtext_char_append(rb, *p);
+                common::vtext_char_append(rb, *p);
                 continue;
             }
             p++;
             if (*p == '%') {
-                vtext_char_append(rb, '%');
+                common::vtext_char_append(rb, '%');
                 continue;
             }
             if (*p == '=') {
@@ -426,11 +426,11 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
                     uniq = static_cast<uint64_t>(e->top_symbol) * 1024 +
                            e->asm_statement_count++;
                 }
-                vtext_unsigned_append(rb, uniq);
+                common::vtext_unsigned_append(rb, uniq);
                 continue;
             }
             if (*p == '{' || *p == '|' || *p == '}') {
-                vtext_char_append(rb, *p);
+                common::vtext_char_append(rb, *p);
                 continue;
             }
             if (*p && strchr("wxcalHnPQRsqdbh", *p) &&
@@ -441,15 +441,17 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
                 uint32_t len = q ? static_cast<uint32_t>(q - p - 1) : 0;
 
                 for (uint32_t i = 0; i < nops; i++)
-                    if (op[i].name && vintern_ents[op[i].name].len == len &&
-                        !memcmp(vintern_ents[op[i].name].s, p + 1, len))
+                    if (op[i].name &&
+                        common::intern_ents[op[i].name].len == len &&
+                        !memcmp(common::intern_ents[op[i].name].s, p + 1, len))
                         idx = static_cast<int>(i);
                 if (idx < 0)
                     for (uint32_t k = 0; k < a->nlabel; k++) {
                         const label *lb = &c->labels[a->labels[k]];
 
-                        if (vintern_ents[lb->name].len == len &&
-                            !memcmp(vintern_ents[lb->name].s, p + 1, len))
+                        if (common::intern_ents[lb->name].len == len &&
+                            !memcmp(common::intern_ents[lb->name].s, p + 1,
+                                    len))
                             idx = static_cast<int>(nops + k);
                     }
                 if (idx < 0)
@@ -485,27 +487,27 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
                 switch (o->kind) {
                 case A64_ASM_OPERAND_VECTOR_REGISTER:
                     if (codegen_type_is_sve(c, o->type)) {
-                        vtext_char_append(
+                        common::vtext_char_append(
                             rb,
                             static_cast<char>(
                                 a64_asm_vector_register_letter(c, o->type)));
-                        vtext_unsigned_append(rb, o->register_number);
+                        common::vtext_unsigned_append(rb, o->register_number);
                         break;
                     }
-                    vtext_char_append(rb, mod == 'q' || mod == 'd' ||
-                                                  mod == 's' || mod == 'h' ||
-                                                  mod == 'b'
-                                              ? mod
-                                              : 'v');
-                    vtext_unsigned_append(rb, o->register_number);
+                    common::vtext_char_append(
+                        rb, mod == 'q' || mod == 'd' || mod == 's' ||
+                                    mod == 'h' || mod == 'b'
+                                ? mod
+                                : 'v');
+                    common::vtext_unsigned_append(rb, o->register_number);
                     break;
                 case A64_ASM_OPERAND_REGISTER:
                     if (mod == 'H' && o->is_wide) {
                         a64_register_name_append(rb, o->value.register_high, 1);
                     } else if (mod == 'a') { /* address operand: [xN] */
-                        vtext_char_append(rb, '[');
+                        common::vtext_char_append(rb, '[');
                         a64_register_name_append(rb, o->register_number, 1);
-                        vtext_char_append(rb, ']');
+                        common::vtext_char_append(rb, ']');
                     } else {
                         a64_register_name_append(rb, o->register_number,
                                                  mod != 'w');
@@ -515,9 +517,9 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
                     a64_register_name_append(rb, ZR, mod != 'w');
                     break;
                 case A64_ASM_OPERAND_MEMORY:
-                    vtext_char_append(rb, '[');
+                    common::vtext_char_append(rb, '[');
                     a64_register_name_append(rb, o->register_number, 1);
-                    vtext_char_append(rb, ']');
+                    common::vtext_char_append(rb, ']');
                     break;
                 case A64_ASM_OPERAND_IMMEDIATE:
                     if (o->value.kind == CODEGEN_VALUE_ADDRESS) {
@@ -525,7 +527,7 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
                             c, rb, o->value.reference,
                             static_cast<int64_t>(o->value.integer));
                     } else { /* clang prints a bare number, as the assembler reads it */
-                        vtext_signed_append(
+                        common::vtext_signed_append(
                             rb, mod == 'n'
                                     ? -static_cast<int64_t>(o->value.integer)
                                     : static_cast<int64_t>(o->value.integer));
@@ -551,7 +553,7 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
             uint64_t m[2] = {(1ull << 18) | (1ull << 29) | (1ull << 30),
                              clobs}; /* reads, writes */
 
-            for (const auto &operand : vspan(op, nops)) {
+            for (const auto &operand : common::vspan(op, nops)) {
                 const a64_asm_operand *o = &operand;
                 uint64_t r;
 
@@ -570,11 +572,12 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
                 if (!o->is_output || o->is_input_output)
                     m[0] |= r;
             }
-            vtext_append(rb, reinterpret_cast<const char *>(m), sizeof(m));
+            common::vtext_append(rb, reinterpret_cast<const char *>(m),
+                                 sizeof(m));
             i->condition = A64_RAW_HAS_REGISTER_MASKS;
         }
     }
-    for (auto &operand : vspan(op, a->nout)) {
+    for (auto &operand : common::vspan(op, a->nout)) {
         a64_asm_operand *o = &operand;
 
         if (o->kind == A64_ASM_OPERAND_VECTOR_REGISTER) {
@@ -589,7 +592,7 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
         }
     }
     /* fixed output registers back into their temporaries */
-    for (auto &operand : vspan(op, a->nout)) {
+    for (auto &operand : common::vspan(op, a->nout)) {
         a64_asm_operand *o = &operand;
 
         if (o->kind == A64_ASM_OPERAND_REGISTER && o->fixed == 1) {
@@ -614,7 +617,7 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
                     CODEGEN_LABEL_EXTERNAL; /* (the asm jumps here) */
                 a64_label_define_forced(e, tramp[pass - 1]);
             }
-            for (auto &operand : vspan(op, a->nout)) {
+            for (auto &operand : common::vspan(op, a->nout)) {
                 a64_asm_operand *o = &operand;
 
                 if (o->kind != A64_ASM_OPERAND_REGISTER)
@@ -634,7 +637,7 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
         if (lafter)
             deflabel(e, lafter);
     }
-    for (auto &operand : vspan(op, nops)) {
+    for (auto &operand : common::vspan(op, nops)) {
         a64_asm_operand *o = &operand;
 
         if (o->kind == A64_ASM_OPERAND_REGISTER && o->fixed != 2)
@@ -646,7 +649,7 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
     }
     /* asm goto without outputs: the labels are branch targets */
     if (!a->nout)
-        for (auto entry : vspan(tramp, a->nlabel)) {
+        for (auto entry : common::vspan(tramp, a->nlabel)) {
             a64_label_edge_add(e, entry);
             e->label_reference_counts[entry]++;
             e->label_reference_counts[entry] |= CODEGEN_LABEL_EXTERNAL;

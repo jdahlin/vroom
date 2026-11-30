@@ -971,7 +971,7 @@ static void cc_uninitialized_statement(cc_uninitialized_walk *w, uint32_t n,
 
         for (uint32_t i = a->nout; i < a->nout + a->nin; i++)
             cc_uninitialized_expression(w, a->ops[i].expr, st, false);
-        for (const auto &operand : vspan(a->ops, a->nout)) {
+        for (const auto &operand : common::vspan(a->ops, a->nout)) {
             uint32_t e = operand.expr;
             const char *cs =
                 operand.constraint ? c->strs[operand.constraint - 1].s : "";
@@ -1089,7 +1089,7 @@ static bool cc_uninitialized_sometimes_report(cc *c, cc_uninitialized_walk *w,
 
                 ord[j] = ord[j - 1], ord[j - 1] = t;
             }
-        for (auto entry : vspan(ord, n)) {
+        for (auto entry : common::vspan(ord, n)) {
             uint32_t ln = w->swc[k][entry];
             pp::diag_span kr = cc_uninitialized_case_range(c, ln);
 
@@ -1149,10 +1149,10 @@ static const char *cc_uninitialized_zero_initializer_text(cc *c,
     if (k >= AST_TYPE_BFLOAT16 && k <= AST_TYPE_FLOAT128)
         return " = 0.0";
     if (k == AST_TYPE_BOOL &&
-        pp::macro_id_is_defined(c->p, vintern_cstr("false")))
+        pp::macro_id_is_defined(c->p, common::intern_cstr("false")))
         return " = false";
     if (k == AST_TYPE_POINTER &&
-        pp::macro_id_is_defined(c->p, vintern_cstr("NULL")))
+        pp::macro_id_is_defined(c->p, common::intern_cstr("NULL")))
         return " = NULL";
     if (k == AST_TYPE_CHAR || k == AST_TYPE_SIGNED_CHAR ||
         k == AST_TYPE_UNSIGNED_CHAR)
@@ -1186,7 +1186,7 @@ CC_PRIVATE void cc_uninitialized_check(cc *c, uint32_t body,
         return;
     w->seen = nl <= 16 ? seen : reinterpret_cast<uint8_t *>(w->lab + nl);
     memset(small, 0, sizeof small);
-    for (auto entry : vspan(c->uv, c->nuv))
+    for (auto entry : common::vspan(c->uv, c->nuv))
         cc_uninitialized_variable_add(w, entry);
     if (!w->nv && !(c->uv_any & 2)) {
         if (w->lab != small)

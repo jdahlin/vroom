@@ -208,7 +208,7 @@ struct tag {
     /* the nfield elements at f */
     auto fields_range() const
     {
-        return vspan(f, nfield);
+        return common::vspan(f, nfield);
     }
 };
 
@@ -523,6 +523,10 @@ namespace as
 {
 struct Context;
 }
+namespace common
+{
+struct Buffer;
+}
 struct
     cc_options { /* fields before outfd: parse options, all in the decl cache key */
     int target; /* PP_LINUX_AARCH64 / PP_DARWIN / PP_WASM64 / PP_WASM32 / PP_LINUX_X86_64 / PP_WIN64 */
@@ -600,7 +604,7 @@ struct
         *obj; /* emit == 2: the object (reset first; the caller finishes it) */
     struct as::Context
         *as; /* emit == 2: the assembler bound to obj (one per thread) */
-    struct vbuffer
+    struct common::Buffer
         *wasm_obj; /* emit == 2 for wasm64: the object's bytes (arch/wasm/as) */
 };
 

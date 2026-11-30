@@ -1118,7 +1118,7 @@ VPRIV codegen_value gen_builtin(codegen_context *e, uint32_t n)
     case CC_BUILTIN_ASSUME:
         return codegen_value_none();
     case CC_BUILTIN_ASSUME_SEPARATE_STORAGE:
-        for (auto entry : vspan(arg, 2)) {
+        for (auto entry : common::vspan(arg, 2)) {
             codegen_value sep = gen(e, entry);
 
             val_free(e, &sep);
@@ -1375,9 +1375,9 @@ VPRIV codegen_value gen_builtin(codegen_context *e, uint32_t n)
         return codegen_value_none();
     }
     case CC_BUILTIN_ATOMIC_LOCK_FREE: {
-        for (auto entry :
-             vspan(arg,
-                   x->c)) { /* (size, p); __c11_atomic_is_lock_free: (size) */
+        for (auto entry : common::vspan(
+                 arg,
+                 x->c)) { /* (size, p); __c11_atomic_is_lock_free: (size) */
             codegen_value a = gen(e, entry);
 
             val_free(e, &a);

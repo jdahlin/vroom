@@ -24,7 +24,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
-static inline size_t vleb128_unsigned_store(uint8_t *p, uint64_t v)
+namespace common
+{
+
+static inline size_t leb128_unsigned_store(uint8_t *p, uint64_t v)
 {
     size_t n = 0;
 
@@ -37,7 +40,7 @@ static inline size_t vleb128_unsigned_store(uint8_t *p, uint64_t v)
     return n;
 }
 
-static inline size_t vleb128_signed_store(uint8_t *p, int64_t v)
+static inline size_t leb128_signed_store(uint8_t *p, int64_t v)
 {
     size_t n = 0;
 
@@ -53,8 +56,8 @@ static inline size_t vleb128_signed_store(uint8_t *p, int64_t v)
     }
 }
 
-static inline void vleb128_unsigned_store_padded(uint8_t *p, uint64_t v,
-                                                 size_t n)
+static inline void leb128_unsigned_store_padded(uint8_t *p, uint64_t v,
+                                                size_t n)
 {
     for (size_t i = 0; i < n; i++) {
         p[i] = (v & 0x7f) | (i + 1 < n ? 0x80 : 0);
@@ -62,7 +65,7 @@ static inline void vleb128_unsigned_store_padded(uint8_t *p, uint64_t v,
     }
 }
 
-static inline void vleb128_signed_store_padded(uint8_t *p, int64_t v, size_t n)
+static inline void leb128_signed_store_padded(uint8_t *p, int64_t v, size_t n)
 {
     for (size_t i = 0; i < n; i++) {
         p[i] = (v & 0x7f) | (i + 1 < n ? 0x80 : 0);
@@ -70,8 +73,8 @@ static inline void vleb128_signed_store_padded(uint8_t *p, int64_t v, size_t n)
     }
 }
 
-static inline bool vleb128_unsigned_load(const uint8_t **p, const uint8_t *end,
-                                         uint64_t *out)
+static inline bool leb128_unsigned_load(const uint8_t **p, const uint8_t *end,
+                                        uint64_t *out)
 {
     const uint8_t *q = *p;
     uint64_t v = 0;
@@ -93,8 +96,8 @@ static inline bool vleb128_unsigned_load(const uint8_t **p, const uint8_t *end,
     return true;
 }
 
-static inline bool vleb128_signed_load(const uint8_t **p, const uint8_t *end,
-                                       int64_t *out)
+static inline bool leb128_signed_load(const uint8_t **p, const uint8_t *end,
+                                      int64_t *out)
 {
     const uint8_t *q = *p;
     uint64_t v = 0;
@@ -118,18 +121,19 @@ static inline bool vleb128_signed_load(const uint8_t **p, const uint8_t *end,
     return true;
 }
 
-static inline size_t vleb128_unsigned_length(uint64_t v)
+static inline size_t leb128_unsigned_length(uint64_t v)
 {
     uint8_t scratch[10];
 
-    return vleb128_unsigned_store(scratch, v);
+    return common::leb128_unsigned_store(scratch, v);
 }
 
-static inline size_t vleb128_signed_length(int64_t v)
+static inline size_t leb128_signed_length(int64_t v)
 {
     uint8_t scratch[10];
 
-    return vleb128_signed_store(scratch, v);
+    return common::leb128_signed_store(scratch, v);
 }
 
+} // namespace common
 #endif

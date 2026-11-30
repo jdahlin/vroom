@@ -30,7 +30,7 @@ static const struct {
 
 /* one line [line, end) appended to b, rewritten when it is an SSE instruction
    on xmm registers */
-static void x64_vex_line(tbuf *b, const char *line, const char *end)
+static void x64_vex_line(common::tbuf *b, const char *line, const char *end)
 {
     const char *name = line, *stop = end;
 
@@ -76,7 +76,7 @@ static void x64_vex_line(tbuf *b, const char *line, const char *end)
                 !memcmp(x64_vex_forms[i].name, name, length))
                 form = x64_vex_forms[i].form;
     if (form < 0) {
-        vtext_append(b, line, static_cast<size_t>(end - line));
+        common::vtext_append(b, line, static_cast<size_t>(end - line));
         return;
     }
     while (last < stop && (*last == ' ' || *last == '\t'))
@@ -95,21 +95,21 @@ static void x64_vex_line(tbuf *b, const char *line, const char *end)
     }
     /* (two operands, or three with an immediate first) */
     if (form == X64_VEX_THREE && count != 2u + immediate) {
-        vtext_append(b, line, static_cast<size_t>(end - line));
+        common::vtext_append(b, line, static_cast<size_t>(end - line));
         return;
     }
-    vtext_append(b, line, static_cast<size_t>(name - line));
-    vtext_char_append(b, 'v');
-    vtext_append(b, name, static_cast<size_t>(stop - name));
+    common::vtext_append(b, line, static_cast<size_t>(name - line));
+    common::vtext_char_append(b, 'v');
+    common::vtext_append(b, name, static_cast<size_t>(stop - name));
     if (form == X64_VEX_THREE) {
-        vtext_string_append(b, ", ");
-        vtext_append(b, last, static_cast<size_t>(stop - last));
+        common::vtext_string_append(b, ", ");
+        common::vtext_append(b, last, static_cast<size_t>(stop - last));
     }
-    vtext_append(b, stop, static_cast<size_t>(end - stop));
+    common::vtext_append(b, stop, static_cast<size_t>(end - stop));
 }
 
 /* the assembly b holds from `from`, in VEX forms */
-VPRIV void x64_vex_rewrite(tbuf *b, size_t from)
+VPRIV void x64_vex_rewrite(common::tbuf *b, size_t from)
 {
     size_t length = b->n - from;
 
@@ -118,7 +118,7 @@ VPRIV void x64_vex_rewrite(tbuf *b, size_t from)
     VAUTOFREE char *copy = static_cast<char *>(malloc(length));
 
     if (!copy)
-        vout_of_memory();
+        common::out_of_memory();
     memcpy(copy, b->p + from, length);
     b->n = from;
     for (const char *p = copy, *end = copy + length; p < end;) {
@@ -131,7 +131,7 @@ VPRIV void x64_vex_rewrite(tbuf *b, size_t from)
         else
             line = end;
         x64_vex_line(b, p, line);
-        vtext_append(b, line, static_cast<size_t>(next - line));
+        common::vtext_append(b, line, static_cast<size_t>(next - line));
         p = next;
     }
 }

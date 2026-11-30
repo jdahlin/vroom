@@ -74,7 +74,7 @@ void diag_record_emit(pp::Context *p, pp::diag_record *d)
 {
     int fd = p->options->errfd ? p->options->errfd : 2;
     pp::diag_record *top = d;
-    vbuffer b = {nullptr};
+    common::Buffer b = {nullptr};
 
     if (d->level == pp::DIAG_LEVEL_NOTE && p->diagnostic_tail)
         pp::diag_record_note_append(
@@ -109,7 +109,7 @@ void diag_record_emit(pp::Context *p, pp::diag_record *d)
             p->diagnostic_pending_text = d;
         }
     } else if (p->options->diag_format != pp::DIAG_FORMAT_SARIF) {
-        void (*r)(pp::Context *, vbuffer *, pp::diag_record *) =
+        void (*r)(pp::Context *, common::Buffer *, pp::diag_record *) =
             p->options->diag_style == pp::DIAG_STYLE_NARRATED
                 ? pp::diag_narrated_render
                 : pp::diag_clang_render;
@@ -201,7 +201,7 @@ void diag_summary_print(pp::Context *p)
 
 /* the macro id is defined now */
 
-static void write_file(pp::Context *p, const char *f, const vbuffer *b)
+static void write_file(pp::Context *p, const char *f, const common::Buffer *b)
 {
     int fd = p->options->errfd ? p->options->errfd : 2, out;
     char path[4096];
@@ -232,7 +232,7 @@ void diag_finish(pp::Context *p)
         pp::diag_sink_records_send(p);
     if (p->options->diag_format == pp::DIAG_FORMAT_SARIF ||
         p->options->sarif_file) {
-        vbuffer b = {nullptr};
+        common::Buffer b = {nullptr};
 
         pp::diag_sarif_log_write(p, &b);
         if (p->options->diag_format == pp::DIAG_FORMAT_SARIF)
@@ -242,7 +242,7 @@ void diag_finish(pp::Context *p)
         free(b.p);
     }
     if (unlikely(p->options->html_file != nullptr)) {
-        vbuffer b = {nullptr};
+        common::Buffer b = {nullptr};
 
         pp::diag_html_page_write(p, &b);
         write_file(p, p->options->html_file, &b);

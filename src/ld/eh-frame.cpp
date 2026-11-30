@@ -219,7 +219,7 @@ VPRIV void eh_frame_merge(ld::Context *ctx)
             const ld::Object *o =
                 ctx->inputs.objects.v[ctx->inputs.sections.v[si].object];
 
-            for (const auto &record : vspan(rec, nrec)) {
+            for (const auto &record : common::vspan(rec, nrec)) {
                 if (record.is_cie)
                     continue;
                 const ld::InputSection *is = &ctx->inputs.sections.v[si];
@@ -233,7 +233,7 @@ VPRIV void eh_frame_merge(ld::Context *ctx)
                     continue; /* lld: an FDE without a live target */
                 const ld::EhFrameRecord *ce = nullptr;
 
-                for (const auto &entry : vspan(rec, nrec))
+                for (const auto &entry : common::vspan(rec, nrec))
                     if (entry.is_cie && entry.offset == record.cie_offset)
                         ce = &entry;
                 if (!ce) {

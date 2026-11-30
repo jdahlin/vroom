@@ -51,7 +51,7 @@ static unsigned int string_hash(const char *str, unsigned int sz)
 {
     unsigned int hash = 2166136261U;
 
-    for (auto entry : vspan(str, sz))
+    for (auto entry : common::vspan(str, sz))
         hash = (hash ^ static_cast<unsigned char>(entry)) * 0x01000193;
     return hash;
 }
@@ -103,7 +103,7 @@ static int string_ends_with(const char *s, size_t slen, const char *sub)
 static char *configs_scan(const char *text)
 {
     utils::Item *seen[FIXDEP_HASH_SIZE] = {nullptr};
-    vbuffer b = {nullptr};
+    common::Buffer b = {nullptr};
     const char *p = text, *q, *r;
 
     while ((p = strstr(p, "CONFIG_"))) {
@@ -121,12 +121,12 @@ static char *configs_scan(const char *text)
                 : q;
         if (r > p &&
             !utils::table_contains(p, static_cast<unsigned int>(r - p), seen)) {
-            vbuffer_append(&b, p, static_cast<size_t>(r - p));
-            vbuffer_append(&b, "\n", 1);
+            common::buffer_append(&b, p, static_cast<size_t>(r - p));
+            common::buffer_append(&b, "\n", 1);
         }
         p = q;
     }
-    vbuffer_append(&b, "", 1);
+    common::buffer_append(&b, "", 1);
     utils::table_free(seen);
     return b.p;
 }
@@ -164,7 +164,7 @@ static int file_is_unparsed(const char *s, size_t len)
 
 struct Job {
     const char *cwd;
-    vbuffer *output;
+    common::Buffer *output;
     utils::Item **configs;
     char error_message[512];
 };
@@ -191,9 +191,11 @@ static int file_use(utils::Job *j, const char *path)
 
         if (!utils::table_contains(names, static_cast<unsigned int>(e - names),
                                    j->configs)) {
-            vbuffer_string_append(j->output, "    $(wildcard include/config/");
-            vbuffer_append(j->output, names, static_cast<size_t>(e - names));
-            vbuffer_string_append(j->output, ") \\\n");
+            common::buffer_string_append(j->output,
+                                         "    $(wildcard include/config/");
+            common::buffer_append(j->output, names,
+                                  static_cast<size_t>(e - names));
+            common::buffer_string_append(j->output, ") \\\n");
         }
         names = e + 1;
     }
@@ -264,22 +266,22 @@ static int depfile_parse(utils::Job *j, char *p, const char *target)
         if (is_source) {
             if (!saw_any_target) {
                 saw_any_target = true;
-                vbuffer_string_append(j->output, "source_");
-                vbuffer_string_append(j->output, target);
-                vbuffer_string_append(j->output, " := ");
-                vbuffer_string_append(j->output, p);
-                vbuffer_string_append(j->output, "\n\n");
-                vbuffer_string_append(j->output, "deps_");
-                vbuffer_string_append(j->output, target);
-                vbuffer_string_append(j->output, " := \\\n");
+                common::buffer_string_append(j->output, "source_");
+                common::buffer_string_append(j->output, target);
+                common::buffer_string_append(j->output, " := ");
+                common::buffer_string_append(j->output, p);
+                common::buffer_string_append(j->output, "\n\n");
+                common::buffer_string_append(j->output, "deps_");
+                common::buffer_string_append(j->output, target);
+                common::buffer_string_append(j->output, " := \\\n");
                 need_parse = true;
             }
         } else if (!utils::file_is_ignored(p, static_cast<size_t>(q - p)) &&
                    !utils::table_contains(p, static_cast<unsigned int>(q - p),
                                           files)) {
-            vbuffer_string_append(j->output, "  ");
-            vbuffer_string_append(j->output, p);
-            vbuffer_string_append(j->output, " \\\n");
+            common::buffer_string_append(j->output, "  ");
+            common::buffer_string_append(j->output, p);
+            common::buffer_string_append(j->output, " \\\n");
             need_parse = true;
         }
         if (need_parse &&
@@ -297,13 +299,13 @@ static int depfile_parse(utils::Job *j, char *p, const char *target)
                  "fixdep: parse error; no targets found\n");
         return -1;
     }
-    vbuffer_string_append(j->output, "\n");
-    vbuffer_string_append(j->output, target);
-    vbuffer_string_append(j->output, ": $(deps_");
-    vbuffer_string_append(j->output, target);
-    vbuffer_string_append(j->output, ")\n\n$(deps_");
-    vbuffer_string_append(j->output, target);
-    vbuffer_string_append(j->output, "):\n");
+    common::buffer_string_append(j->output, "\n");
+    common::buffer_string_append(j->output, target);
+    common::buffer_string_append(j->output, ": $(deps_");
+    common::buffer_string_append(j->output, target);
+    common::buffer_string_append(j->output, ")\n\n$(deps_");
+    common::buffer_string_append(j->output, target);
+    common::buffer_string_append(j->output, "):\n");
     return 0;
 }
 
@@ -342,10 +344,11 @@ int fixdep_run(const char *cwd, const char *depfile, const char *target,
 {
     char dabs[4096], oabs[4096];
     utils::Item *configs[FIXDEP_HASH_SIZE] = {nullptr};
-    vbuffer o = {nullptr};
+    common::Buffer o = {nullptr};
     utils::Job j = {.cwd = cwd, .output = &o, .configs = configs};
 
-    vintern_init(); /* the token cache interns; vsh may run fixdep before any compile */
+    common::
+        intern_init(); /* the token cache interns; vsh may run fixdep before any compile */
     char *d = utils::file_read(cwd, depfile, dabs, sizeof(dabs));
     int fd, rc;
 
@@ -354,11 +357,11 @@ int fixdep_run(const char *cwd, const char *depfile, const char *target,
                 strerror(errno));
         return 2;
     }
-    vbuffer_string_append(&o, "savedcmd_");
-    vbuffer_string_append(&o, target);
-    vbuffer_string_append(&o, " := ");
-    vbuffer_string_append(&o, cmdline);
-    vbuffer_string_append(&o, "\n\n");
+    common::buffer_string_append(&o, "savedcmd_");
+    common::buffer_string_append(&o, target);
+    common::buffer_string_append(&o, " := ");
+    common::buffer_string_append(&o, cmdline);
+    common::buffer_string_append(&o, "\n\n");
     rc = utils::depfile_parse(&j, d, target);
     free(d);
     utils::table_free(configs);

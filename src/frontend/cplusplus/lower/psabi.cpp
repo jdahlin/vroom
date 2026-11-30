@@ -17,7 +17,7 @@ token_index c_lowering::type_specifier_token(token_index at) const
     for (;;) {
         owned_buffer word;
         analysis.token_spelling(at, word.get());
-        vbuffer_append(word.get(), "", 1);
+        common::buffer_append(word.get(), "", 1);
         bool skipped = false;
         for (const char *specifier : specifiers)
             skipped |= !strcmp(word.data(), specifier);

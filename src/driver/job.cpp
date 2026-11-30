@@ -642,7 +642,7 @@ static __attribute__((noinline)) int job_run_one(int argc, char **argv,
         goto out;
     if (driver::target_features_check(job, argc, argv))
         goto out;
-    vjob_fail_fd =
+    common::job_fail_fd =
         job->errfd; /* (vccd: the client's stderr, not the server's) */
     if (driver::cmdline_check(job))
         goto out;
@@ -707,13 +707,13 @@ static __attribute__((noinline)) int job_run_one(int argc, char **argv,
         static _Thread_local jmp_buf jo;
 
         if (setjmp(jo)) {
-            vjob_jb = nullptr;
+            common::job_jb = nullptr;
             job->status = 1;
             goto out;
         }
-        vjob_jb = &jo;
+        common::job_jb = &jo;
         p = pp::pp_open(&job->pp_options);
-        vjob_jb = nullptr;
+        common::job_jb = nullptr;
     }
     if (!p) {
         job->status = 1;
@@ -721,11 +721,11 @@ static __attribute__((noinline)) int job_run_one(int argc, char **argv,
     }
     pp::fatal_jump_set(p, &jb);
     if (setjmp(jb)) {
-        vjob_jb = nullptr;
+        common::job_jb = nullptr;
         job->status = 1;
         goto done;
     }
-    vjob_jb = &jb; /* as/elf overflow ends this TU too */
+    common::job_jb = &jb; /* as/elf overflow ends this TU too */
     if (job->token_hash) {
         driver::tokens_hash_run(job, p, env);
         goto done;
@@ -736,11 +736,11 @@ static __attribute__((noinline)) int job_run_one(int argc, char **argv,
     }
     driver::job_preprocess(job, p, env);
 done:
-    vjob_jb = nullptr;
+    common::job_jb = nullptr;
     pp::diag_summary_print(p);
     pp::pp_close(p); /* frees the text in o */
 out:
-    vjob_fail_fd = 2;
+    common::job_fail_fd = 2;
     driver::buffer_free(&job->predefines);
     driver::buffer_free(&job->command_line_defines);
     driver::buffer_free(&job->include_text);

@@ -368,8 +368,8 @@ uint32_t c_lowering::source_location(const semantic_node &n)
             ast_builder_integer(c, uint_t, p.column),
         };
         owned_buffer sym_name;
-        vbuffer_format_append(sym_name.get(), ".L__srcloc.%u",
-                              ++generated_suffix);
+        common::buffer_format_append(sym_name.get(), ".L__srcloc.%u",
+                                     ++generated_suffix);
         uint32_t s = ast_builder_symbol(c, AST_SYMBOL_VARIABLE, sym_name.data(),
                                         sym_name.size(), impl_t,
                                         AST_STORAGE_STATIC, 0, 0);
@@ -394,7 +394,7 @@ uint32_t c_lowering::source_location(const semantic_node &n)
             if (slash)
                 name = slash + 1;
         }
-        vbuffer_string_append(text.get(), name);
+        common::buffer_string_append(text.get(), name);
     }
     return make_cstr(text.data(), text.size(), t);
 }

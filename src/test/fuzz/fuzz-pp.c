@@ -63,7 +63,7 @@ int LLVMFuzzerInitialize(int *argc, char ***argv)
 	setenv("VPP_NODIRCACHE", "1", 1);	/* /fuzz does not exist */
 	print = getenv("FUZZ_PP_PRINT") != NULL;
 	devnull = print ? 2 : open("/dev/null", O_WRONLY);
-	vintern_init();
+	common::intern_init();
 	lex::file_get_hook = hook;
 	return 0;
 }
@@ -88,7 +88,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
 	pp::Opts o = { 0 };
 	const char *dirs[] = { "/fuzz/sys" };
 	char *src[NFILE] = { 0 };
-	uint32_t before = vintern_count();
+	uint32_t before = common::intern_count();
 	jmp_buf jb;
 	pp::Context *p;
 	void *scr;
@@ -147,7 +147,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
 				if (print)
 					fprintf(stderr, "%s%.*s", t.flags & lex::LEX_TOKEN_FLAG_LINE_START ? "\n" : t.flags & lex::LEX_TOKEN_FLAG_SPACE_BEFORE ? " " : "", (int)l, s);
 				if (t.kind == lex::LEX_TOKEN_IDENTIFIER)
-					FUZZ_CHECK(vintern_ents[t.id].len == l && !memcmp(vintern_ents[t.id].s, s, l),
+					FUZZ_CHECK(common::intern_ents[t.id].len == l && !memcmp(common::intern_ents[t.id].s, s, l),
 						   "identifier spelling vs id %u", t.id);
 			}
 			(void)pp::location_describe(p, t.loc, &name, &nl, &line, &col);	/* line may be 0: #line 0 */
@@ -161,7 +161,7 @@ out:
 	for (int i = 0; i < NFILE; i++) {
 		if (present[i]) {
 			free((void *)files[i].tok);
-			if (vintern_count() == before)
+			if (common::intern_count() == before)
 				free(src[i]);
 		}
 		present[i] = false;

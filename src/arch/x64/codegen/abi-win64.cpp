@@ -182,7 +182,7 @@ VPRIV codegen_value x64w_call(codegen_context *e, uint32_t ref,
     uint32_t saved = x64w_save(e);
     record *i;
 
-    for (auto &argument : vspan(a, n))
+    for (auto &argument : common::vspan(a, n))
         np += x64w_npos(&argument);
     int64_t total = x64w_outgoing(e, np);
     /* the stack words first: r11 is their scratch, and fn's register moves into it next */

@@ -192,7 +192,7 @@ VPRIV void object_state_release(void)
 
 /* -c for wasm64: the object's bytes (arch/wasm/as, platform/wasm) */
 
-_Thread_local vbuffer wasm_object;
+_Thread_local common::Buffer wasm_object;
 
 /* lay out driver_object and write it to out */
 

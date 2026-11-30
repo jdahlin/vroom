@@ -152,7 +152,7 @@ struct mangling_candidate {
 class itanium_encoder : public itanium::writer
 {
   public:
-    explicit itanium_encoder(vbuffer *buffer) : itanium::writer(buffer)
+    explicit itanium_encoder(common::Buffer *buffer) : itanium::writer(buffer)
     {
     }
     using itanium::writer::write;
@@ -209,7 +209,7 @@ class itanium_mangler
 {
   public:
     itanium_mangler(const semantic_analysis &analysis, const preprocessor &pp,
-                    vbuffer *out, int variant)
+                    common::Buffer *out, int variant)
         : analysis(analysis), pp(pp), enc(out), ctor_dtor_variant(variant)
     {
     }

@@ -70,7 +70,8 @@ uint32_t function_compact(vir::Function *f)
         uint32_t nl = 0;
 
         q = nconst;
-        for (const auto &location : vspan(f->locations, f->location_count)) {
+        for (const auto &location :
+             common::vspan(f->locations, f->location_count)) {
             vir::Location r = location;
 
             if (q < r.first)

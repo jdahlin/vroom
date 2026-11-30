@@ -30,6 +30,9 @@
 #define SLOT_BITS_FIRST 15
 #define SLOT_BITS_MAX 24
 #define MAX_ENT ((1u << VINTERN_ID_BITS) / 4 * 3)
+
+namespace common
+{
 _Static_assert(MAX_ENT <= (1u << VINTERN_ID_BITS),
                "ids must fit the id-indexed tables");
 
@@ -37,7 +40,7 @@ _Static_assert(MAX_ENT <= (1u << VINTERN_ID_BITS),
 #define BM(n)                                                                  \
     (((1ull << (4 * CL8(n))) << (4 * CL8(n))) - 1) /* the low n (0..8) bytes */
 #define WM(n) {BM(n), BM((n) - 8)}
-const uint64_t vintern_wmask[17][2] = {
+const uint64_t intern_wmask[17][2] = {
     WM(0), WM(1),  WM(2),  WM(3),  WM(4),  WM(5),  WM(6),  WM(7),  WM(8),
     WM(9), WM(10), WM(11), WM(12), WM(13), WM(14), WM(15), WM(16),
 };
@@ -45,15 +48,15 @@ const uint64_t vintern_wmask[17][2] = {
 #undef BM
 #undef CL8
 
-struct vintern_table {
+struct InternTable {
     uint32_t bits;
     _Atomic uint64_t slot[];
 };
 
-static _Atomic(vintern_table *) table;
+static _Atomic(common::InternTable *) table;
 static pthread_mutex_t table_lock = PTHREAD_MUTEX_INITIALIZER;
 static uint32_t table_used; /* slots in use (table_lock) */
-vident *vintern_ents;
+common::vident *intern_ents;
 static _Atomic uint32_t nent = 1; /* id 0 = none */
 
 /* mapped where touched (port/reserve.h): the records and spellings are
@@ -72,7 +75,7 @@ static inline uint64_t tail(const char *s, size_t n)
     return n ? w & (~0ull >> (64 - 8 * n)) : 0;
 }
 
-uint32_t vintern_hash(const char *s, size_t len)
+uint32_t intern_hash(const char *s, size_t len)
 {
     uint64_t w0, w1, w;
     uint32_t h = static_cast<uint32_t>(len);
@@ -80,7 +83,7 @@ uint32_t vintern_hash(const char *s, size_t len)
 
     if (len <= 16) {
         /* as vintern_fast: always two words, zero padded */
-        vintern_words(s, len, &w0, &w1);
+        common::intern_words(s, len, &w0, &w1);
         return vcrc32c_two(h, w0, w1) * 0x9E3779B1u;
     }
     for (i = 0; i + 8 <= len; i += 8) {
@@ -107,24 +110,24 @@ static inline int same(const char *a, const char *b, size_t len)
     return tail(a + i, len - i) == tail(b + i, len - i);
 }
 
-static __attribute__((noreturn, noinline)) void vintern_full(void)
+static __attribute__((noreturn, noinline)) void intern_full(void)
 {
     char m[96];
 
     snprintf(m, sizeof(m),
              "identifier table full (more than %u distinct identifiers)",
              MAX_ENT);
-    vjob_fail_table_full(m);
+    common::job_fail_table_full(m);
 }
 
-static vintern_table *table_new(uint32_t bits)
+static common::InternTable *table_new(uint32_t bits)
 {
-    vintern_table *t = static_cast<vintern_table *>(
-        calloc(1, sizeof(vintern_table) +
+    common::InternTable *t = static_cast<common::InternTable *>(
+        calloc(1, sizeof(common::InternTable) +
                       (static_cast<size_t>(1) << bits) * sizeof(uint64_t)));
 
     if (!t)
-        vout_of_memory();
+        common::out_of_memory();
     t->bits = bits;
     return t;
 }
@@ -134,13 +137,13 @@ static int entry_is(uint64_t v, uint32_t hash, const char *s, size_t len,
 {
     if (static_cast<uint32_t>(v >> 32) != hash)
         return 0;
-    const vident *e = &vintern_ents[static_cast<uint32_t>(v)];
+    const common::vident *e = &common::intern_ents[static_cast<uint32_t>(v)];
     return e->len == len && e->w0 == w0 && e->w1 == w1 &&
            (len <= 16 || same(e->s + 16, s + 16, len - 16));
 }
 
 /* the id of s in t, or 0 with *empty the slot where it would go */
-static inline uint32_t probe(vintern_table *t, const char *s, size_t len,
+static inline uint32_t probe(common::InternTable *t, const char *s, size_t len,
                              uint32_t hash, uint64_t w0, uint64_t w1,
                              uint32_t *empty)
 {
@@ -159,16 +162,16 @@ static inline uint32_t probe(vintern_table *t, const char *s, size_t len,
 }
 
 /* the table twice as large, from the entries (table_lock held) */
-static void grow(vintern_table *t)
+static void grow(common::InternTable *t)
 {
     if (t->bits >= SLOT_BITS_MAX)
         return;
-    vintern_table *n = table_new(t->bits + 1);
+    common::InternTable *n = table_new(t->bits + 1);
     uint32_t mask = (1u << n->bits) - 1;
     uint32_t count = atomic_load_explicit(&nent, memory_order_relaxed);
 
     for (uint32_t id = 1; id < count; id++) {
-        uint32_t hash = vintern_ents[id].hash;
+        uint32_t hash = common::intern_ents[id].hash;
         uint32_t i = hash >> (32 - n->bits);
         while (atomic_load_explicit(&n->slot[i], memory_order_relaxed))
             i = (i + 1) & mask;
@@ -188,15 +191,16 @@ static __attribute__((noinline)) uint32_t insert(const char *s, size_t len,
     uint32_t empty, id;
 
     pthread_mutex_lock(&table_lock);
-    vintern_table *t = atomic_load_explicit(&table, memory_order_relaxed);
+    common::InternTable *t = atomic_load_explicit(&table, memory_order_relaxed);
     id = probe(t, s, len, hash, w0, w1, &empty);
     if (!id) {
         id = atomic_load_explicit(&nent, memory_order_relaxed);
         if (id >= MAX_ENT) {
             pthread_mutex_unlock(&table_lock);
-            vintern_full();
+            common::intern_full();
         }
-        vintern_ents[id] = VCC_LITERAL(vident, s, (uint32_t)len, hash, w0, w1);
+        common::intern_ents[id] =
+            VCC_LITERAL(common::vident, s, (uint32_t)len, hash, w0, w1);
         atomic_store_explicit(&nent, id + 1, memory_order_release);
         atomic_store_explicit(&t->slot[empty],
                               static_cast<uint64_t>(hash) << 32 | id,
@@ -228,7 +232,7 @@ static
     uint64_t w0, w1;
     uint32_t empty;
 
-    vintern_words(s, len, &w0, &w1);
+    common::intern_words(s, len, &w0, &w1);
     uint32_t id = probe(atomic_load_explicit(&table, memory_order_acquire), s,
                         len, hash, w0, w1, &empty);
     if (id)
@@ -236,18 +240,18 @@ static
     return insert(s, len, hash, w0, w1);
 }
 
-uint32_t vintern_long(const char *s, size_t len)
+uint32_t intern_long(const char *s, size_t len)
 {
-    return vintern(s, len, vintern_hash(s, len));
+    return common::vintern(s, len, common::intern_hash(s, len));
 }
 
 /* the id of s if interned, else 0 (no insert) */
-uint32_t vintern_find(const char *s, size_t len, uint32_t hash)
+uint32_t intern_find(const char *s, size_t len, uint32_t hash)
 {
     uint64_t w0, w1;
     uint32_t empty;
 
-    vintern_words(s, len, &w0, &w1);
+    common::intern_words(s, len, &w0, &w1);
     return probe(atomic_load_explicit(&table, memory_order_acquire), s, len,
                  hash, w0, w1, &empty);
 }
@@ -257,9 +261,10 @@ static _Atomic size_t copy_used;
 static char *copy_buf;
 #define COPY_MAX (256u << 20)
 
-uint32_t vintern_copy(const char *s, size_t len)
+uint32_t intern_copy(const char *s, size_t len)
 {
-    uint32_t h = vintern_hash(s, len), id = vintern_find(s, len, h);
+    uint32_t h = common::intern_hash(s, len),
+             id = common::intern_find(s, len, h);
     size_t off;
     char *d;
 
@@ -269,12 +274,12 @@ uint32_t vintern_copy(const char *s, size_t len)
     d = copy_buf + off;
 
     if (off + len + 16 > COPY_MAX)
-        vintern_full();
+        common::intern_full();
     memcpy(d, s, len);
-    return vintern(d, len, h);
+    return common::vintern(d, len, h);
 }
 
-uint32_t vintern_cstr(const char *s)
+uint32_t intern_cstr(const char *s)
 {
     char b[80] = {0};
     size_t n = strlen(s);
@@ -282,10 +287,10 @@ uint32_t vintern_cstr(const char *s)
     if (n + 16 > sizeof(b))
         VBUG("vintern_cstr: string of 64 bytes or more");
     memcpy(b, s, n);
-    return vintern_copy(b, n);
+    return common::intern_copy(b, n);
 }
 
-uint32_t vintern_count(void)
+uint32_t intern_count(void)
 {
     return atomic_load(&nent) - 1;
 }
@@ -294,7 +299,7 @@ static const char *const
     *preset; /* the names that take ids 1..npreset (a language's keywords) */
 static size_t npreset;
 
-void vintern_preset(const char *const *names, size_t n)
+void intern_preset(const char *const *names, size_t n)
 {
     preset = names;
     npreset = n;
@@ -305,11 +310,11 @@ static void init_once(void)
     /* lazily backed: only touched pages cost anything */
     atomic_store_explicit(&table, table_new(SLOT_BITS_FIRST),
                           memory_order_release);
-    vintern_ents =
-        static_cast<vident *>(reserve(MAX_ENT * sizeof(*vintern_ents)));
+    common::intern_ents = static_cast<common::vident *>(
+        reserve(MAX_ENT * sizeof(*common::intern_ents)));
     copy_buf = static_cast<char *>(reserve(COPY_MAX));
     for (size_t i = 0; i < npreset; i++) {
-        uint32_t id = vintern_cstr(preset[i]);
+        uint32_t id = common::intern_cstr(preset[i]);
 
         if (id != i + 1) {
             VBUG("duplicate keyword in the preset names");
@@ -317,18 +322,20 @@ static void init_once(void)
     }
 }
 
-void vintern_init(void)
+void intern_init(void)
 {
     static pthread_once_t once = PTHREAD_ONCE_INIT;
 
     pthread_once(&once, init_once);
 }
 
-vintern_cache *vintern_local(void)
+common::InternCache *intern_local(void)
 {
-    static _Thread_local vintern_cache *c;
+    static _Thread_local common::InternCache *c;
 
     if (!c)
-        c = static_cast<vintern_cache *>(reserve(sizeof(*c)));
+        c = static_cast<common::InternCache *>(reserve(sizeof(*c)));
     return c;
 }
+
+} // namespace common

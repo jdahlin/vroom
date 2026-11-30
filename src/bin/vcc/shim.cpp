@@ -164,7 +164,7 @@ static int shim_vccd_start(const char *dir, const struct sockaddr_un *sa)
 
 int main(int argc, char **argv)
 {
-    if (cmdlib_wants_help(argc, argv)) {
+    if (common::cmdlib_wants_help(argc, argv)) {
         const char *base = strrchr(argv[0], '/');
         const char *tool = base ? base + 1 : argv[0];
         printf("Usage: %s [OPTIONS]\n  --help  Show available options.\n",

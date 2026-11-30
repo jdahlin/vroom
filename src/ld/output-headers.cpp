@@ -21,7 +21,7 @@ VPRIV void section_name_table_build(ld::Context *ctx)
             &ctx->script.sections.v[ctx->layout.output_sections.v[i]];
         size_t l = strlen(os->name);
         uint32_t found = LD_NONE;
-        for (auto entry : vspan(ctx->layout.output_sections.v, i))
+        for (auto entry : common::vspan(ctx->layout.output_sections.v, i))
             if (!strcmp(ctx->script.sections.v[entry].name, os->name)) {
                 found = ctx->script.sections.v[entry].name_offset;
                 break;
@@ -135,7 +135,7 @@ VPRIV void build_id_write(ld::Context *ctx)
         !strcmp(ctx->options.build_id, "tree")) {
         ld::BuildIdJob job = {ctx->output.image, ctx->layout.file_size, hashes};
         ld::parallel_for(nchunks, ld::build_id_chunk_hash, &job);
-        vdigest_blake3(hashes, nchunks * 20, dst, hl);
+        common::digest_blake3(hashes, nchunks * 20, dst, hl);
     } else if (!strcmp(ctx->options.build_id, "fast")) {
         /* xxh3 of the chunk hashes (lld: --build-id=fast is xxh3_64bits per chunk) */
         uint8_t *h8 = static_cast<uint8_t *>(ld::region_alloc(nchunks * 8));
@@ -144,10 +144,10 @@ VPRIV void build_id_write(ld::Context *ctx)
                      n = ctx->layout.file_size - b < (1u << 20)
                              ? ctx->layout.file_size - b
                              : (1u << 20);
-            uint64_t x = vdigest_xxh3(ctx->output.image + b, n);
+            uint64_t x = common::digest_xxh3(ctx->output.image + b, n);
             memcpy(h8 + i * 8, &x, 8);
         }
-        uint64_t x = vdigest_xxh3(h8, nchunks * 8);
+        uint64_t x = common::digest_xxh3(h8, nchunks * 8);
         memcpy(dst, &x, 8);
     } else {
         ld::error_report(ctx, "--build-id=%s is not supported",

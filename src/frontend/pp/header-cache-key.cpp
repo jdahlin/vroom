@@ -108,7 +108,7 @@ VPRIV pp::HeaderCacheKey *header_cache_key_get(uint32_t sig, const lex::File *f,
                   static_cast<uint64_t>(sys) << 15 | nfile);
     pp::HeaderCacheKey *mine = nullptr;
 
-    h = (h ^ vintern_hash(spath, sl)) * 0xff51afd7ed558ccdull;
+    h = (h ^ common::intern_hash(spath, sl)) * 0xff51afd7ed558ccdull;
     h ^= h >> 29;
     for (uint32_t i = static_cast<uint32_t>(
                       h >> (64 - PP_HEADER_CACHE_KEY_TABLE_BITS)),
@@ -162,8 +162,9 @@ VPRIV int once_file_find(const pp::Context *p, const lex::File *f)
 VPRIV void once_file_add(pp::Context *p, const lex::File *f)
 {
     if (p->once_file_count == p->once_file_capacity) {
-        const lex::File **n = static_cast<const lex::File **>(varena_alloc(
-            &p->permanent_region, 2 * p->once_file_capacity * sizeof(*n)));
+        const lex::File **n =
+            static_cast<const lex::File **>(common::arena_alloc(
+                &p->permanent_region, 2 * p->once_file_capacity * sizeof(*n)));
 
         memcpy(n, p->once_files, p->once_file_count * sizeof(*n));
         p->once_files = n;

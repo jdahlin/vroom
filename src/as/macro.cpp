@@ -18,7 +18,7 @@ namespace as
 
 VPRIV as::Macro *macro_find(as::Context *a, const char *s, size_t n)
 {
-    uint32_t h = vhash_bytes(s, n) & a->macro_mask;
+    uint32_t h = common::hash_bytes(s, n) & a->macro_mask;
     for (as::Macro *m = a->macro_table[h]; m; m = m->next)
         if (m->name.length == n && !memcmp(m->name.text, s, n))
             return m;
@@ -287,9 +287,9 @@ static int macro_argument_parse(as::Context *a, const char **pp, const char *e,
 /* expandMacro: body with \param, \@, \+, \() substitutions.  The body is
  * compiled once into pieces (r is the region for them), then each
  * expansion is copies. */
-static as::Template template_compile(as::Context *a, vregion *r, as::Text body,
-                                     vspan_range<const as::MacroParameter> ps,
-                                     int at)
+static as::Template
+template_compile(as::Context *a, common::Region *r, as::Text body,
+                 common::vspan_range<const as::MacroParameter> ps, int at)
 {
     const char *b = body.text;
     size_t n = body.length, nbs = 0;
@@ -347,8 +347,8 @@ static as::Template template_compile(as::Context *a, vregion *r, as::Text body,
 /* .altmacro: a parameter name is replaced wherever it stands as a whole
  * identifier, with or without the backslash */
 static as::Template
-template_compile_altmacro(vregion *r, as::Text body,
-                          vspan_range<const as::MacroParameter> ps)
+template_compile_altmacro(common::Region *r, as::Text body,
+                          common::vspan_range<const as::MacroParameter> ps)
 {
     const char *b = body.text;
     size_t n = body.length;
@@ -454,7 +454,7 @@ static size_t template_expand(as::Context *a, char *o, const char *b,
                               uint32_t count)
 {
     char *o0 = o;
-    for (const auto &piece : vspan(t.pieces, t.count)) {
+    for (const auto &piece : common::vspan(t.pieces, t.count)) {
         const as::TemplatePiece *p = &piece;
         as::text_copy_overrun(o, b + p->offset, p->length);
         o += p->length;
@@ -471,7 +471,7 @@ static size_t template_expand(as::Context *a, char *o, const char *b,
 }
 
 static size_t template_expand_bound(as::Text body,
-                                    vspan_range<const as::Text> args)
+                                    common::vspan_range<const as::Text> args)
 {
     size_t m = 0;
     for (auto &arg : args)
@@ -568,14 +568,15 @@ VPRIV int directive_macro(as::Context *a, const char *p, const char *e)
         for (uint32_t i = 0; i <= a->macro_mask; i++)
             for (as::Macro *x = a->macro_table[i], *nx; x; x = nx) {
                 nx = x->next;
-                uint32_t h = vhash_bytes(x->name.text, x->name.length) & nm;
+                uint32_t h =
+                    common::hash_bytes(x->name.text, x->name.length) & nm;
                 x->next = t[h];
                 t[h] = x;
             }
         a->macro_table = t;
         a->macro_mask = nm;
     }
-    uint32_t h = vhash_bytes(name.text, name.length) & a->macro_mask;
+    uint32_t h = common::hash_bytes(name.text, name.length) & a->macro_mask;
     for (as::Macro *x = a->macro_table[h]; x; x = x->next)
         if (x->name.length == name.length &&
             !memcmp(x->name.text, name.text, name.length))
@@ -590,7 +591,7 @@ VPRIV int directive_macro(as::Context *a, const char *p, const char *e)
 VPRIV int directive_purgem(as::Context *a, const char *p, const char *e)
 {
     as::Text n = as::text_first_word(p, e);
-    uint32_t h = vhash_bytes(n.text, n.length) & a->macro_mask;
+    uint32_t h = common::hash_bytes(n.text, n.length) & a->macro_mask;
     for (as::Macro **pm = &a->macro_table[h]; *pm; pm = &(*pm)->next)
         if ((*pm)->name.length == n.length &&
             !memcmp((*pm)->name.text, n.text, n.length)) {
@@ -697,16 +698,16 @@ VPRIV int macro_invoke(as::Context *a, as::Macro *m, const char *p,
     as::Template tt;
     if (a->altmacro_mode)
         tt = as::template_compile_altmacro(&a->definitions, m->body,
-                                           vspan(m->params, np));
+                                           common::vspan(m->params, np));
     else {
         if (!m->asm_template.pieces)
-            m->asm_template = as::template_compile(a, &a->definitions, m->body,
-                                                   vspan(m->params, np), 1);
+            m->asm_template = as::template_compile(
+                a, &a->definitions, m->body, common::vspan(m->params, np), 1);
         tt = m->asm_template;
     }
-    char *o = static_cast<char *>(
-        as::region_alloc(&a->expansion_text,
-                         as::template_expand_bound(m->body, vspan(args, np))));
+    char *o = static_cast<char *>(as::region_alloc(
+        &a->expansion_text,
+        as::template_expand_bound(m->body, common::vspan(args, np))));
     size_t n =
         as::template_expand(a, o, m->body.text, tt, args, m->invocation_count);
     vregion_truncate(&a->expansion_text,
@@ -789,14 +790,14 @@ VPRIV int directive_irp(as::Context *a, const char *p, const char *e, int chars)
         memcpy(vals, cv, sizeof(as::Text) * nv);
     }
     size_t tot = 0;
-    for (const auto &val : vspan(vals, nv))
-        tot += as::template_expand_bound(body, vspan(&val, 1));
-    as::Template t =
-        as::template_compile(a, &a->expansion_text, body, vspan(&par, 1), 1);
+    for (const auto &val : common::vspan(vals, nv))
+        tot += as::template_expand_bound(body, common::vspan(&val, 1));
+    as::Template t = as::template_compile(a, &a->expansion_text, body,
+                                          common::vspan(&par, 1), 1);
     char *o =
         static_cast<char *>(as::region_alloc(&a->expansion_text, tot + 1));
     size_t n = 0;
-    for (const auto &val : vspan(vals, nv))
+    for (const auto &val : common::vspan(vals, nv))
         n += as::template_expand(a, o + n, body.text, t, &val, 0);
     vregion_truncate(&a->expansion_text,
                      (size_t)((uint8_t *)o - a->expansion_text.base) + n);

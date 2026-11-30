@@ -40,7 +40,8 @@ VPRIV uint32_t *virbuild_variable_slot(codegen_context *e, uint32_t b,
 
         if (!live)
             virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
-        for (const auto &variable_entry : vspan(V->variable_entries, oc))
+        for (const auto &variable_entry :
+             common::vspan(V->variable_entries, oc))
             if (variable_entry.generation == V->variable_generation)
                 live[n++] = variable_entry;
         if (nc > V->variable_entry_allocated) {
@@ -58,7 +59,7 @@ VPRIV uint32_t *virbuild_variable_slot(codegen_context *e, uint32_t b,
             virbuild_variable_table_clear(V);
         }
         V->variable_entry_capacity = nc;
-        for (const auto &entry : vspan(live, n)) {
+        for (const auto &entry : common::vspan(live, n)) {
             uint32_t j =
                 static_cast<uint32_t>(entry.key * 0x9e3779b97f4a7c15ull >> 40) &
                 (nc - 1);

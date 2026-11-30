@@ -50,7 +50,7 @@ static int parse_regnum(const char *s, size_t n, int max)
     if (!n || n > 2)
         return -1;
     int v = 0;
-    for (auto entry : vspan(s, n)) {
+    for (auto entry : common::vspan(s, n)) {
         if (!as::char_is_digit(static_cast<unsigned char>(entry)))
             return -1;
         v = v * 10 + entry - '0';
@@ -556,7 +556,7 @@ static uint32_t pool_entry(as::Context *a, as::Value v, uint32_t size)
     int plain = (v.add && !v.sub && !v.c) || (!v.add && !v.sub);
     if (plain)
         for (auto &literal_pool :
-             vspan(a->literal_pools, a->literal_pool_count)) {
+             common::vspan(a->literal_pools, a->literal_pool_count)) {
             Pool *q = &literal_pool;
             if (q->sec == sec && q->size == size && q->v.add == v.add &&
                 q->v.sub == v.sub && q->v.c == v.c)
@@ -586,7 +586,7 @@ VPRIV int a64_as_pools_flush(as::Context *a)
     for (uint32_t i = 0; i < a->literal_pool_count; i++) {
         uint32_t sec = a->literal_pools[i].sec;
         int seen = 0;
-        for (const auto &literal_pool : vspan(a->literal_pools, i))
+        for (const auto &literal_pool : common::vspan(a->literal_pools, i))
             if (literal_pool.sec == sec)
                 seen = 1;
         if (seen)

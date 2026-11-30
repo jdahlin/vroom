@@ -43,7 +43,7 @@ struct cc_field_uses {
     /* the nsel elements at sel */
     auto sel_range() const
     {
-        return vspan(sel, nsel);
+        return common::vspan(sel, nsel);
     }
 };
 
@@ -150,7 +150,7 @@ CC_PRIVATE void cc_field_uses_begin(cc *c, const char *path)
         if (x->star)
             u->any_star = true;
         else
-            x->fid = vintern_cstr(x->field);
+            x->fid = common::intern_cstr(x->field);
     }
     free(line);
     fclose(f);
@@ -356,7 +356,7 @@ CC_PRIVATE void cc_field_uses_finish(cc *c)
         fu_printf(u, "tu\t%s\terrors\n", main_name);
         goto out;
     }
-    for (const auto &entry : vspan(u->defs, u->ndefs))
+    for (const auto &entry : common::vspan(u->defs, u->ndefs))
         if (entry.tag < n && !u->defloc[entry.tag])
             u->defloc[entry.tag] = entry.loc;
     /* the container of an untagged record: the first record with a member of that type */
@@ -378,7 +378,7 @@ CC_PRIVATE void cc_field_uses_finish(cc *c)
         }
     }
     fu_printf(u, "tu\t%s\tok\n", main_name);
-    for (const auto &use : vspan(u->use, u->nuse)) {
+    for (const auto &use : common::vspan(u->use, u->nuse)) {
         const fu_use *x = &use;
         uint32_t name = c->tags[x->tag].f[x->idx].name;
         char owner[600], def[600];
@@ -431,10 +431,11 @@ CC_PRIVATE void cc_field_uses_finish(cc *c)
 
             if (!name)
                 continue;
-            for (const auto &entry : vspan(u->sel, i))
+            for (const auto &entry : common::vspan(u->sel, i))
                 dup |= (!entry.star && !strcmp(entry.field, name)) ||
                        (entry.neu && !strcmp(entry.neu, name));
-            if (!dup && pp::macro_id_is_defined(c->p, vintern_cstr(name)))
+            if (!dup &&
+                pp::macro_id_is_defined(c->p, common::intern_cstr(name)))
                 fu_printf(u, "macro\t%s\n", name);
         }
     }

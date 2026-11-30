@@ -73,7 +73,7 @@ static unsigned tokens_line_number(const lex::File *f, uint32_t off)
 {
     unsigned l = 1;
 
-    for (auto entry : vspan(f->src, off))
+    for (auto entry : common::vspan(f->src, off))
         l += entry == '\n';
     return l;
 }
@@ -109,7 +109,7 @@ static uint64_t tokens_hash(const lex::File *f)
         nullptr, cap, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
     uint64_t h;
 
-    for (auto &token : vspan(f->tok, f->ntok)) {
+    for (auto &token : common::vspan(f->tok, f->ntok)) {
         const lex::Token *t = &token;
         size_t l;
 
@@ -123,7 +123,7 @@ static uint64_t tokens_hash(const lex::File *f)
         memcpy(b + n + 1, &length, sizeof length);
         n += 5 + l;
     }
-    h = vdigest_xxh3(b, n) ^ f->ntok;
+    h = common::digest_xxh3(b, n) ^ f->ntok;
     munmap(b, cap);
     return h;
 }
@@ -177,7 +177,7 @@ static void tokens_hash_cache_write(const char *refpath, const struct stat *st,
 
 int tokens_compare(const char *ours, size_t on, const char *refpath)
 {
-    vintern_init();
+    common::intern_init();
     VAUTOCLOSE int fd = open(refpath, O_RDONLY);
     struct stat st;
     lex::File A, B;
@@ -297,8 +297,8 @@ VPRIV void tokens_hash_run(driver::Job *job, pp::Context *p,
                                      : (sl = 0, "");
             DRIVER_TOKENS_HASH_BYTES(sp, sl);
             if (t.kind == lex::LEX_TOKEN_IDENTIFIER)
-                DRIVER_TOKENS_HASH_BYTES(vintern_ents[t.id].s,
-                                         vintern_ents[t.id].len);
+                DRIVER_TOKENS_HASH_BYTES(common::intern_ents[t.id].s,
+                                         common::intern_ents[t.id].len);
         }
         nf = pp::file_names(p, fn, 4096, 0);
         for (size_t i = 0; i < nf; i++)

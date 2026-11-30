@@ -34,7 +34,8 @@ VPRIV void *shared_allocate(size_t n)
     }
     off = atomic_fetch_add(&pp::shared_region_used, (n + 15) & ~(size_t)15);
     if (off + n > PP_SHARED_REGION_SIZE)
-        vjob_fail_table_full("preprocessor memory full (16 GB shared region)");
+        common::job_fail_table_full(
+            "preprocessor memory full (16 GB shared region)");
     return b0 + off;
 }
 

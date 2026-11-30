@@ -161,7 +161,7 @@ struct Job {
 extern _Thread_local as::Context *assembler;
 extern _Thread_local obj::ElfObj *object;
 extern _Thread_local uint8_t *object_buffer;
-extern _Thread_local vbuffer wasm_object;
+extern _Thread_local common::Buffer wasm_object;
 
 /* job-buffer.c */
 VPRIV void buffer_append(driver::Buffer *b, const char *s, size_t n);

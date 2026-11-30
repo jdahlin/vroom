@@ -729,7 +729,7 @@ CC_PRIVATE void cc_builtin_table_init(void)
 
         memcpy(s, cc_builtin_table[i].name, l);
         memset(s + l, 0, 17);
-        id = vintern_copy(s, l);
+        id = common::intern_copy(s, l);
         if (!cc_builtin_directory[id >> CC_DIRECTORY_BITS]) {
             uint32_t *pg = static_cast<uint32_t *>(
                 calloc(CC_DIRECTORY_PAGE, sizeof(uint32_t)));

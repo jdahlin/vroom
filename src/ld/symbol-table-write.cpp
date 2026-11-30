@@ -54,7 +54,8 @@ static void local_symbols_write(void *arg, size_t i)
         reinterpret_cast<ld::elf_symbol *>(ctx->symbol_table.symtab) +
         o->first_local_output_index;
     uint64_t so = o->string_offset;
-    for (const auto &kept_local : vspan(o->kept_locals, o->kept_local_count)) {
+    for (const auto &kept_local :
+         common::vspan(o->kept_locals, o->kept_local_count)) {
         const ld::elf_symbol *y = &o->symbols[kept_local[0]];
         uint32_t l = kept_local[1];
         uint16_t shndx;

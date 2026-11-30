@@ -26,7 +26,7 @@ void preprocessor::rest_of_line(source_location from, owned_buffer &out)
         if (!c.extent || c.character == '\n' || c.character == '\r')
             break;
         if (out.size() || c.character != ' ')
-            vbuffer_append(out.get(), &c.character, 1);
+            common::buffer_append(out.get(), &c.character, 1);
         at += c.extent;
     }
 }

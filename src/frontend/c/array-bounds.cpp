@@ -58,7 +58,7 @@ cc_array_bounds_art_draw(cc *c, pp::diag_record *d, const char *nm, int nml,
     }
     if (i >= n)
         gap = i > n, oob = nc, cell[nc++] = i;
-    for (auto entry : vspan(cell, nc)) {
+    for (auto entry : common::vspan(cell, nc)) {
         int l = snprintf(t, sizeof t, "[%lld]", entry) + 2;
 
         w = l > w ? l : w;

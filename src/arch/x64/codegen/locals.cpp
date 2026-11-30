@@ -42,12 +42,12 @@ VPRIV void x64_locals_begin(codegen_context *e, uint32_t s)
         return;
     if (n > static_cast<unsigned>(e->unit->local_register_count))
         n = static_cast<unsigned>(e->unit->local_register_count);
-    unsigned selected =
-        em_select_locals(e, s, vspan(X->local_symbols, n), em_local_gpr_type);
+    unsigned selected = em_select_locals(
+        e, s, common::vspan(X->local_symbols, n), em_local_gpr_type);
     /* At most four profitability checks; no second walk or candidate buffer.
 	   Filtered homes remain unused; refilling can move into shared selection
 	   if measurements justify a richer profitability interface. */
-    for (auto local_symbol : vspan(X->local_symbols, selected))
+    for (auto local_symbol : common::vspan(X->local_symbols, selected))
         if (x64_local_profitable(e, local_symbol))
             X->local_symbols[X->local_register_count++] = local_symbol;
     for (unsigned i = 0; i < X->local_register_count; i++) {

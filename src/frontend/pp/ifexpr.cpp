@@ -283,8 +283,9 @@ static pp::IfValue if_primary_parse_inner(pp::IfEvaluation *e, bool live)
             pp::if_token_advance(e); /* an identifier that is not a macro: 0 */
             if (p->options->c23 &&
                 e->lookahead.kind == lex::LEX_TOKEN_CHARACTER &&
-                e->lookahead.loc == loc + 2 && vintern_ents[id].len == 2 &&
-                !memcmp(vintern_ents[id].s, "u8", 2)) {
+                e->lookahead.loc == loc + 2 &&
+                common::intern_ents[id].len == 2 &&
+                !memcmp(common::intern_ents[id].s, "u8", 2)) {
                 /* C23 u8'a' (the lexer's C17 tokens u8 and 'a') */
                 e->lookahead.kind = lex::LEX_TOKEN_UTF8_CHARACTER;
                 r = pp::character_constant_parse(p, &e->lookahead);
@@ -293,7 +294,8 @@ static pp::IfValue if_primary_parse_inner(pp::IfEvaluation *e, bool live)
             }
             if (e->lookahead.kind == lex::LEX_TOKEN_LEFT_PAREN && !e->failed) {
                 PP_ERROR(p, loc, "function-like macro '%.*s' is not defined",
-                         (int)vintern_ents[id].len, vintern_ents[id].s);
+                         (int)common::intern_ents[id].len,
+                         common::intern_ents[id].s);
                 e->failed = true;
             }
         }

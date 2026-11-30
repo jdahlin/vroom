@@ -31,8 +31,9 @@ static bool virbuild_condition_is_zero_test(virbuild_context *V, uint32_t c)
 
 /* v is a condition the lowering reads from the flags: a compare, or and/or of such a
  * condition and a compare; all in block b, each read once */
-static bool virbuild_condition_is_chainable(virbuild_context *V, uint32_t v,
-                                            vspan_range<const uint32_t> cnt)
+static bool
+virbuild_condition_is_chainable(virbuild_context *V, uint32_t v,
+                                common::vspan_range<const uint32_t> cnt)
 {
     for (;;) {
         const virbuild_preir_insn *x = &V->insns[v];
@@ -169,7 +170,8 @@ VPRIV bool virbuild_conditions_merge(codegen_context *e)
                 if (nlive || V->insns[c2].insn.op != vir::VIR_OP_ICMP ||
                     V->insns[c2].block != S || cnt[c2] != 1 ||
                     virbuild_condition_is_zero_test(V, c2) ||
-                    !virbuild_condition_is_chainable(V, c1, vspan(cnt, b)))
+                    !virbuild_condition_is_chainable(V, c1,
+                                                     common::vspan(cnt, b)))
                     continue;
                 /* c1 is b's last instruction, or a compare that can move there */
                 if (V->blocks[b].last_insn != c1 &&

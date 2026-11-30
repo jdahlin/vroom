@@ -177,7 +177,7 @@ static bool em_borrow_parts(em_borrow *B, uint32_t n)
             return false;
         if (x->op == AST_NODE_CONDITIONAL && (!x->b || !em_borrow_ok(B, x->a)))
             return false;
-        for (auto item : vspan(side, sides)) {
+        for (auto item : common::vspan(side, sides)) {
             bool inside =
                 em_borrow_derived(B, item) || em_borrow_rooted(B, item);
 

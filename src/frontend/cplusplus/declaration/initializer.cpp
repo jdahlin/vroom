@@ -3598,7 +3598,7 @@ analysis_result semantic_analysis::designator_elements(
     uint32_t index = 1;
     if (designator.size() > 4)
         operands = 2;
-    for (auto &entry : vspan(bounds, operands)) {
+    for (auto &entry : common::vspan(bounds, operands)) {
         expression_meaning e;
         VTRY(r, expression(designator[index], e));
         VTRY_SET(r, operand_value(at, e));

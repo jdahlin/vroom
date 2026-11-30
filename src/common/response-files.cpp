@@ -14,25 +14,28 @@
 #include "common/fail.h"
 #include "common/response-files.h"
 
+namespace common
+{
+
 /* Response files as GNU ld and lld read them: @FILE is replaced by FILE's
  * words (blanks separate them; '...', "..." and \ quote), recursively; an
  * @FILE that cannot be read stays as it is.  kbuild links a module of
  * several objects with `ld -r -o m.o @m.mod`.  The new vector and its words
  * live in one malloc'ed block list, *keep, freed by vresponse_files_free. */
 
-static void *vresponse_alloc(vresponse_memory **keep, size_t n)
+static void *response_alloc(common::ResponseMemory **keep, size_t n)
 {
-    vresponse_memory *m =
-        static_cast<vresponse_memory *>(malloc(sizeof *m + n));
+    common::ResponseMemory *m =
+        static_cast<common::ResponseMemory *>(malloc(sizeof *m + n));
     if (!m)
-        vout_of_memory();
+        common::out_of_memory();
     m->next = *keep;
     *keep = m;
     return m + 1;
 }
 
-bool vresponse_files_expand(int *pargc, char ***pargv, int dirfd,
-                            vresponse_memory **keep)
+bool response_files_expand(int *pargc, char ***pargv, int dirfd,
+                           common::ResponseMemory **keep)
 {
     bool any = false;
     for (int i = 1; i < *pargc; i++)
@@ -43,7 +46,7 @@ bool vresponse_files_expand(int *pargc, char ***pargv, int dirfd,
 	 * after the first expansion out and argv are the same vector */
     int argc = *pargc, n = 0, nexp = 0;
     char **argv = *pargv,
-         **out = static_cast<char **>(vresponse_alloc(
+         **out = static_cast<char **>(common::response_alloc(
              keep, (static_cast<size_t>(argc + 1)) * sizeof *out));
     for (int i = 0; i < argc; i++) {
         const char *a = argv[i];
@@ -54,7 +57,8 @@ bool vresponse_files_expand(int *pargc, char ***pargv, int dirfd,
             struct stat st;
             if (fd >= 0 && !fstat(fd, &st) && st.st_size >= 0) {
                 len = static_cast<size_t>(st.st_size);
-                text = static_cast<char *>(vresponse_alloc(keep, len + 1));
+                text =
+                    static_cast<char *>(common::response_alloc(keep, len + 1));
                 size_t got = 0;
                 while (got < len) {
                     ssize_t r = read(fd, text + got, len - got);
@@ -76,7 +80,7 @@ bool vresponse_files_expand(int *pargc, char ***pargv, int dirfd,
         char *p = text, *end = text + len;
         int nw = 0;
         char **words = static_cast<char **>(
-            vresponse_alloc(keep, (len / 2 + 2) * sizeof *words));
+            common::response_alloc(keep, (len / 2 + 2) * sizeof *words));
         while (p < end) {
             while (p < end && isspace(static_cast<unsigned char>(*p)))
                 p++;
@@ -101,7 +105,7 @@ bool vresponse_files_expand(int *pargc, char ***pargv, int dirfd,
         }
         /* the words replace @FILE; an @ among them is expanded on the next pass */
         int rest = argc - i - 1;
-        char **nargv = static_cast<char **>(vresponse_alloc(
+        char **nargv = static_cast<char **>(common::response_alloc(
             keep, (static_cast<size_t>(n + nw + rest + 1)) * sizeof *nargv));
         memcpy(nargv, out, static_cast<size_t>(n) * sizeof *nargv);
         memcpy(nargv + n, words, static_cast<size_t>(nw) * sizeof *nargv);
@@ -118,12 +122,14 @@ bool vresponse_files_expand(int *pargc, char ***pargv, int dirfd,
     return true;
 }
 
-void vresponse_files_free(vresponse_memory *keep)
+void response_files_free(common::ResponseMemory *keep)
 {
     while (keep) {
-        vresponse_memory *nx = keep->next;
+        common::ResponseMemory *nx = keep->next;
 
         free(keep);
         keep = nx;
     }
 }
+
+} // namespace common

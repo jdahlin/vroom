@@ -86,7 +86,7 @@ VPRIV bool object_is_valid(ld::Context *ctx, ld::Object *o,
         const ld::elf_section_header *h = &o->section_headers[s];
 
         if (h->sh_type != ld::SHT_NOBITS && h->sh_type != ld::SHT_NULL &&
-            !vchecked_range(h->sh_offset, h->sh_size, n))
+            !common::checked_range(h->sh_offset, h->sh_size, n))
             LD_OBJECT_INVALID("%s: section %u goes past the end of the file",
                               o->path, s);
         if (h->sh_addralign & (h->sh_addralign - 1))
@@ -135,7 +135,7 @@ VPRIV bool object_is_valid(ld::Context *ctx, ld::Object *o,
         const ld::elf_symbol *y = reinterpret_cast<const ld::elf_symbol *>(
             o->file_bytes + symtab->sh_offset);
 
-        for (auto &symbol : vspan(y, nsym)) {
+        for (auto &symbol : common::vspan(y, nsym)) {
             if (symbol.st_name >= strsz)
                 LD_OBJECT_INVALID("%s: invalid symbol name offset", o->path);
             uint16_t x = symbol.st_shndx;
@@ -262,7 +262,7 @@ VPRIV void object_parse(void *arg, size_t i)
         break;
     }
     for (auto &section_header :
-         vspan(o->section_headers, o->section_header_count)) {
+         common::vspan(o->section_headers, o->section_header_count)) {
         if (section_header.sh_type == ld::SHT_SYMTAB) {
             o->symbols = reinterpret_cast<const ld::elf_symbol *>(
                 o->file_bytes + section_header.sh_offset);

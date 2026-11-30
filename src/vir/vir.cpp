@@ -503,7 +503,7 @@ bool cfg_build(vir::Function *f)
     if (ne > VIR_MAX_EXTRA - f->extra_count)
         return false;
     memset(cnt, 0, static_cast<size_t>(n) * 4);
-    for (auto entry : vspan(succ, ne))
+    for (auto entry : common::vspan(succ, ne))
         cnt[entry]++;
     for (uint32_t b = 0, p = f->extra_count; b < n; b++) {
         f->blocks[b].predecessor_first = p;
@@ -675,11 +675,11 @@ bool dominators_build(vir::Function *f)
     np = vir::blocks_reverse_postorder(f, off, succ, rpo, stk, rn);
     vir::dominators_semi_nca(f, off, succ, id, x->bs + 6);
     /* subtree sizes, then preorder numbers: a child's range is inside its parent's */
-    for (auto &entry : vspan(sz, n))
+    for (auto &entry : common::vspan(sz, n))
         entry = 1;
     for (uint32_t i = np; i-- > 1;)
         sz[id[rpo[i]]] += sz[rpo[i]];
-    for (auto &block : vspan(f->blocks, n)) {
+    for (auto &block : common::vspan(f->blocks, n)) {
         block.immediate_dominator = VIR_BLOCK_NONE;
         block.preorder = block.preorder_last = VIR_BLOCK_NONE;
     }
@@ -777,7 +777,7 @@ bool canon(vir::Function *f)
             if (f->blocks[b].immediate_dominator != VIR_BLOCK_NONE)
                 order[nord++] = b;
     } else {
-        for (auto entry : vspan(rpo, np))
+        for (auto entry : common::vspan(rpo, np))
             order[nord++] = entry;
     }
     for (uint32_t i = 0; i < nord; i++)
@@ -792,7 +792,7 @@ bool canon(vir::Function *f)
         vir::Function g = *f; /* the table is searched in dst's numbering */
 
         g.insns = dst;
-        for (auto entry : vspan(order, nord)) {
+        for (auto entry : common::vspan(order, nord)) {
             const vir::Block *kb = &f->blocks[entry];
 
             if (static_cast<uint64_t>(kb->first) + kb->insn_count >
@@ -964,14 +964,15 @@ VPRIV const char *unit_string_copy(vir::Unit *u, const char *s, size_t n)
 
 void unit_free(vir::Unit *u)
 {
-    for (const auto &function : vspan(u->functions, u->function_count)) {
+    for (const auto &function :
+         common::vspan(u->functions, u->function_count)) {
         free(function.insns);
         free(function.blocks);
         free(function.slot);
         free(function.extra);
         free(function.locations);
     }
-    for (auto entry : vspan(u->heap, u->heap_size))
+    for (auto entry : common::vspan(u->heap, u->heap_size))
         free(entry);
     free(u->heap);
     free(u->symbols);

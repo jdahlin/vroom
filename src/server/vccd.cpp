@@ -91,7 +91,7 @@ enum {
     OPT_J,
     OPT_SHARED_POOL
 };
-static const cmdlib_option options[] = {
+static const common::cmdlib_option options[] = {
     {vccd::OPT_SOCK, "--sock", "PATH", "Listen on a Unix socket.", false},
     {vccd::OPT_LISTEN_FD, "--listen-fd", "FD", "Use an inherited listener.",
      false},
@@ -109,8 +109,8 @@ int main(int argc, char **argv)
 {
     if (argc == 2 && !strcmp(argv[1], "--cxx-prefix-worker"))
         return vccd::cxx_prefix_worker_main(3);
-    if (cmdlib_wants_help(argc, argv)) {
-        cmdlib_print_help("Usage: vccd [OPTIONS]", vccd::options);
+    if (common::cmdlib_wants_help(argc, argv)) {
+        common::cmdlib_print_help("Usage: vccd [OPTIONS]", vccd::options);
         return 0;
     }
 
@@ -129,7 +129,8 @@ int main(int argc, char **argv)
         getenv("VCCD_SHARED_POOL") && !strcmp(getenv("VCCD_SHARED_POOL"), "1");
 
     for (i = 1; i < argc; i++) {
-        int option = cmdlib_match(vccd::options, argc - i, argv + i, nullptr);
+        int option =
+            common::cmdlib_match(vccd::options, argc - i, argv + i, nullptr);
         if (option == vccd::OPT_SOCK)
             sock = argv[++i];
         else if (option == vccd::OPT_LISTEN_FD)

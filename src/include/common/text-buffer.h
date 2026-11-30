@@ -16,12 +16,15 @@
 
 #include "port/job-regions.h"
 
+namespace common
+{
+
 struct tbuf {
     char *p;
     size_t n, cap;
 };
 
-static inline void vtext_init(tbuf *b, size_t cap)
+static inline void vtext_init(common::tbuf *b, size_t cap)
 {
     b->p = static_cast<char *>(vreserve(cap, MAP_NORESERVE, "vcc: mmap"));
     b->n = 0;
@@ -29,39 +32,40 @@ static inline void vtext_init(tbuf *b, size_t cap)
 }
 
 /* a buffer in a reused region (port/job-regions.h) */
-static inline void vtext_region_init(tbuf *b, vjob_region *r, size_t cap,
-                                     const char *name)
+static inline void vtext_region_init(common::tbuf *b, vjob_region *r,
+                                     size_t cap, const char *name)
 {
     b->p = static_cast<char *>(vjob_region_acquire(r, cap, name));
     b->n = 0;
     b->cap = cap;
 }
 
-static inline VNONNULL(1) void vtext_need(tbuf *b, size_t n)
+static inline VNONNULL(1) void vtext_need(common::tbuf *b, size_t n)
 {
     if (__builtin_expect(b->n + n > b->cap, 0))
-        vjob_fail("emitter text buffer full");
+        common::job_fail("emitter text buffer full");
 }
 
-static inline VNONNULL(1) void vtext_append(tbuf *b, const char *s, size_t n)
+static inline VNONNULL(1) void vtext_append(common::tbuf *b, const char *s,
+                                            size_t n)
 {
-    vtext_need(b, n);
+    common::vtext_need(b, n);
     memcpy(b->p + b->n, s, n);
     b->n += n;
 }
 
-static inline VNONNULL(1) void vtext_char_append(tbuf *b, char ch)
+static inline VNONNULL(1) void vtext_char_append(common::tbuf *b, char ch)
 {
-    vtext_need(b, 1);
+    common::vtext_need(b, 1);
     b->p[b->n++] = ch;
 }
 
-static inline void vtext_string_append(tbuf *b, const char *s)
+static inline void vtext_string_append(common::tbuf *b, const char *s)
 {
-    vtext_append(b, s, strlen(s));
+    common::vtext_append(b, s, strlen(s));
 }
 
-static inline void vtext_unsigned_append_slow(tbuf *b, uint64_t v)
+static inline void vtext_unsigned_append_slow(common::tbuf *b, uint64_t v)
 {
     char t[24];
     int i = 24;
@@ -69,41 +73,41 @@ static inline void vtext_unsigned_append_slow(tbuf *b, uint64_t v)
     do
         t[--i] = static_cast<char>('0' + v % 10);
     while ((v /= 10));
-    vtext_append(b, t + i, static_cast<size_t>(24 - i));
+    common::vtext_append(b, t + i, static_cast<size_t>(24 - i));
 }
 
-static inline void vtext_unsigned_append(tbuf *b, uint64_t v)
+static inline void vtext_unsigned_append(common::tbuf *b, uint64_t v)
 {
     if (__builtin_expect(v < 10, 1)) {
-        vtext_char_append(b, static_cast<char>('0' + v));
+        common::vtext_char_append(b, static_cast<char>('0' + v));
     } else if (v < 100) {
-        vtext_need(b, 2);
+        common::vtext_need(b, 2);
         b->p[b->n] = static_cast<char>('0' + v / 10);
         b->p[b->n + 1] = static_cast<char>('0' + v % 10);
         b->n += 2;
     } else {
-        vtext_unsigned_append_slow(b, v);
+        common::vtext_unsigned_append_slow(b, v);
     }
 }
 
-static inline void vtext_signed_append(tbuf *b, int64_t v)
+static inline void vtext_signed_append(common::tbuf *b, int64_t v)
 {
     if (v < 0) {
-        vtext_char_append(b, '-');
-        vtext_unsigned_append(b, static_cast<uint64_t>(0) -
-                                     static_cast<uint64_t>(v));
+        common::vtext_char_append(b, '-');
+        common::vtext_unsigned_append(b, static_cast<uint64_t>(0) -
+                                             static_cast<uint64_t>(v));
     } else {
-        vtext_unsigned_append(b, static_cast<uint64_t>(v));
+        common::vtext_unsigned_append(b, static_cast<uint64_t>(v));
     }
 }
 
 /* lower-case hex digits, no prefix: label numbers */
-static inline void vtext_hex_digits_append(tbuf *b, uint32_t v)
+static inline void vtext_hex_digits_append(common::tbuf *b, uint32_t v)
 {
     int n = v ? (35 - __builtin_clz(v)) >> 2 : 1;
     char *p;
 
-    vtext_need(b, 8);
+    common::vtext_need(b, 8);
     p = b->p + b->n;
     for (int i = n - 1; i >= 0; i--, v >>= 4)
         p[i] = "0123456789abcdef"[v & 15];
@@ -111,7 +115,7 @@ static inline void vtext_hex_digits_append(tbuf *b, uint32_t v)
 }
 
 /* 0x and lower-case hex digits */
-static inline void vtext_hex_prefixed_append(tbuf *b, uint64_t v)
+static inline void vtext_hex_prefixed_append(common::tbuf *b, uint64_t v)
 {
     char t[20];
     int i = 20;
@@ -121,28 +125,28 @@ static inline void vtext_hex_prefixed_append(tbuf *b, uint64_t v)
     while ((v >>= 4));
     t[--i] = 'x';
     t[--i] = '0';
-    vtext_append(b, t + i, static_cast<size_t>(20 - i));
+    common::vtext_append(b, t + i, static_cast<size_t>(20 - i));
 }
 
 /* a name from a char[8] table: one 8-byte copy, the length from the first zero byte */
-static inline void vtext_name_append(tbuf *b, const char s[8])
+static inline void vtext_name_append(common::tbuf *b, const char s[8])
 {
     uint64_t w, z;
 
     memcpy(&w, s, 8);
-    vtext_need(b, 8);
+    common::vtext_need(b, 8);
     memcpy(b->p + b->n, &w, 8);
     z = (w - 0x0101010101010101ull) & ~w & 0x8080808080808080ull;
     b->n += z ? static_cast<size_t>(__builtin_ctzll(z) >> 3) : 8;
 }
 
 __attribute__((format(printf, 2, 3))) static inline void
-vtext_format_append(tbuf *b, const char *fmt, ...)
+vtext_format_append(common::tbuf *b, const char *fmt, ...)
 {
     va_list ap;
     int n;
 
-    vtext_need(b, 512);
+    common::vtext_need(b, 512);
     va_start(ap, fmt);
     n = vsnprintf(b->p + b->n, b->cap - b->n, fmt, ap);
     va_end(ap);
@@ -150,8 +154,9 @@ vtext_format_append(tbuf *b, const char *fmt, ...)
         return;
     if (static_cast<size_t>(n) >=
         b->cap - b->n) /* vsnprintf returns the untruncated length */
-        vjob_fail("emitter text buffer full");
+        common::job_fail("emitter text buffer full");
     b->n += static_cast<size_t>(n);
 }
 
+} // namespace common
 #endif

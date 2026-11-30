@@ -353,7 +353,7 @@ static codegen_value x64_tfcall(codegen_context *e, int fn, const tfarg *a,
                 x64_record_emit_memory(e, X64_OP_ST, 8, a[k].r, &d, false);
             }
         }
-        for (auto &entry : vspan(a, n))
+        for (auto &entry : common::vspan(a, n))
             x64_tfree(e, entry.r);
         out = x64_tmpslot(e, 16);
         x64w_helper(e, fn, in, ty, n, out.offset,
@@ -365,7 +365,7 @@ static codegen_value x64_tfcall(codegen_context *e, int fn, const tfarg *a,
                                false);
         return x64_vr(res);
     }
-    for (auto &entry : vspan(a, n))
+    for (auto &entry : common::vspan(a, n))
         x64_tfree(
             e,
             entry
@@ -376,7 +376,7 @@ static codegen_value x64_tfcall(codegen_context *e, int fn, const tfarg *a,
         out = x64_tmpslot(e, 16);
     e->has_calls = true;
     x64_temporaries_save(e, saved, fsaved);
-    for (auto &entry : vspan(a, n))
+    for (auto &entry : common::vspan(a, n))
         stk += entry.k == TX ? 16 : 0;
     pad = X->outstanding_pushes & 1 ? 8 : 0;
     if (pad + stk)

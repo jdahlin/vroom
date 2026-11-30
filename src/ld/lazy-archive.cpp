@@ -88,7 +88,7 @@ static const ld::elf_symbol *lazy_object_globals(ld::Context *ctx,
     if (!ok)
         return nullptr;
     for (auto &section_header :
-         vspan(o.section_headers, o.section_header_count))
+         common::vspan(o.section_headers, o.section_header_count))
         if (section_header.sh_type == ld::SHT_SYMTAB) {
             const ld::elf_symbol *y = reinterpret_cast<const ld::elf_symbol *>(
                 o.file_bytes + section_header.sh_offset);

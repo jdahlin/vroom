@@ -58,7 +58,7 @@ void vaddress_drop(void *p, size_t n)
     if (mmap(p, n, PROT_READ | PROT_WRITE,
              MAP_PRIVATE | MAP_ANON | MAP_NORESERVE | MAP_FIXED, -1,
              0) == MAP_FAILED)
-        vjob_fail_errno("cannot map fresh pages for a job region");
+        common::job_fail_errno("cannot map fresh pages for a job region");
 }
 
 #else
@@ -198,7 +198,7 @@ static void vaddress_grow(vaddress_range *r, uintptr_t a)
         }
         if (e == EEXIST) /* another thread mapped this page first */
             return;
-        vjob_fail("out of address space (ulimit -v)");
+        common::job_fail("out of address space (ulimit -v)");
     }
 }
 
@@ -361,7 +361,7 @@ void vaddress_drop(void *p, size_t n)
         if (mmap(p, n, PROT_READ | PROT_WRITE,
                  MAP_PRIVATE | MAP_ANON | MAP_NORESERVE | MAP_FIXED, -1,
                  0) == MAP_FAILED)
-            vjob_fail_errno("cannot map fresh pages for a job region");
+            common::job_fail_errno("cannot map fresh pages for a job region");
         return;
     }
     vaddress_range *r = vaddress_range_of(a);

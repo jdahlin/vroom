@@ -74,7 +74,7 @@ static bool char_is_unsupported(char c)
 
 static bool tokenize(const char *s, utils::TokenList *v)
 {
-    vbuffer w = VBUFFER_STICKY_INIT;
+    common::Buffer w = VBUFFER_STICKY_INIT;
 
     for (;;) {
         bool quoted, assign, in_word;
@@ -99,7 +99,7 @@ static bool tokenize(const char *s, utils::TokenList *v)
         }
         /* a word: unquoted, '...' and "..." parts up to a blank or operator */
         w.n = 0;
-        if (!vbuffer_append(&w, "", 0))
+        if (!common::buffer_append(&w, "", 0))
             return false;
         quoted = false;
         name_end = 0;
@@ -111,8 +111,8 @@ static bool tokenize(const char *s, utils::TokenList *v)
             if (c == '\'') {
                 const char *e = strchr(s + 1, '\'');
 
-                if (!e ||
-                    !vbuffer_append(&w, s + 1, static_cast<size_t>(e - s - 1)))
+                if (!e || !common::buffer_append(
+                              &w, s + 1, static_cast<size_t>(e - s - 1)))
                     goto fail;
                 quoted = true;
                 s = e + 1;
@@ -124,14 +124,15 @@ static bool tokenize(const char *s, utils::TokenList *v)
                         goto fail;
                     e++;
                 }
-                if (!*e ||
-                    !vbuffer_append(&w, s + 1, static_cast<size_t>(e - s - 1)))
+                if (!*e || !common::buffer_append(
+                               &w, s + 1, static_cast<size_t>(e - s - 1)))
                     goto fail;
                 quoted = true;
                 s = e + 1;
             } else if (c == '\\') {
                 /* \X is X ('\'' in kbuild's saved commands); \newline continues a line */
-                if (!s[1] || s[1] == '\n' || !vbuffer_append(&w, s + 1, 1))
+                if (!s[1] || s[1] == '\n' ||
+                    !common::buffer_append(&w, s + 1, 1))
                     goto fail;
                 quoted = true;
                 s += 2;
@@ -150,7 +151,7 @@ static bool tokenize(const char *s, utils::TokenList *v)
                              utils::char_is_name(c, w.n == 0))
                         name_end++;
                 }
-                if (!vbuffer_append(&w, s, 1))
+                if (!common::buffer_append(&w, s, 1))
                     goto fail;
                 s++;
             }
@@ -217,7 +218,7 @@ static utils::Command *script_command_add(utils::Script *sc)
 }
 
 /* NULL-terminated copy of n token words (the strings stay owned by the tokens) */
-static char **words_to_argv(utils::Token *t, int n, vbuffer *extra)
+static char **words_to_argv(utils::Token *t, int n, common::Buffer *extra)
 {
     int nx = 0, i;
     char **v, *p;
@@ -254,12 +255,12 @@ static char **words_to_argv(utils::Token *t, int n, vbuffer *extra)
 }
 
 /* POSIX printf with %s and %% and \n \t \\: the format is reused while arguments remain */
-static bool printf_format(utils::Token *a, int n, vbuffer *out)
+static bool printf_format(utils::Token *a, int n, common::Buffer *out)
 {
     const char *fmt = a[0].text;
     int ai = 1;
 
-    if (!vbuffer_append(out, "", 0))
+    if (!common::buffer_append(out, "", 0))
         return false;
     do {
         bool used = false;
@@ -272,24 +273,24 @@ static bool printf_format(utils::Token *a, int n, vbuffer *out)
                          : f[1] == '\\' ? '\\'
                                         : 0;
 
-                if (!c || !vbuffer_append(out, &c, 1))
+                if (!c || !common::buffer_append(out, &c, 1))
                     return false;
                 f++;
             } else if (*f == '%') {
                 if (f[1] == '%') {
-                    if (!vbuffer_append(out, "%", 1))
+                    if (!common::buffer_append(out, "%", 1))
                         return false;
                 } else if (f[1] == 's') {
                     const char *s = ai < n ? a[ai++].text : "";
 
                     used = true;
-                    if (!vbuffer_append(out, s, strlen(s)))
+                    if (!common::buffer_append(out, s, strlen(s)))
                         return false;
                 } else {
                     return false;
                 }
                 f++;
-            } else if (!vbuffer_append(out, f, 1)) {
+            } else if (!common::buffer_append(out, f, 1)) {
                 return false;
             }
         }
@@ -304,8 +305,8 @@ static bool printf_format(utils::Token *a, int n, vbuffer *out)
  * one > FILE.  pipe_in: printf's output for the xargs side of a pipe.
  */
 static bool command_parse(utils::Token *t, int n, utils::Script *sc,
-                          const struct utils::Callbacks *ops, vbuffer *pipe_in,
-                          vbuffer *pipe_out)
+                          const struct utils::Callbacks *ops,
+                          common::Buffer *pipe_in, common::Buffer *pipe_out)
 {
     utils::Token w[n > 0 ? n : 1];
     const char *redir = nullptr, *name;
@@ -374,20 +375,20 @@ static bool command_parse(utils::Token *t, int n, utils::Script *sc,
             return false; /* : > file creates it */
         c->kind = utils::SHELL_COMMAND_NOP;
     } else if (!strcmp(name, "echo")) {
-        vbuffer b = VBUFFER_STICKY_INIT;
+        common::Buffer b = VBUFFER_STICKY_INIT;
 
-        if (!vbuffer_append(&b, "", 0))
+        if (!common::buffer_append(&b, "", 0))
             return false;
         for (i = 1; i < nw; i++) {
             /* dash's echo takes -n and expands backslashes */
             if ((i == 1 && w[i].text[0] == '-') || strchr(w[i].text, '\\') ||
-                (i > 1 && !vbuffer_append(&b, " ", 1)) ||
-                !vbuffer_append(&b, w[i].text, strlen(w[i].text))) {
+                (i > 1 && !common::buffer_append(&b, " ", 1)) ||
+                !common::buffer_append(&b, w[i].text, strlen(w[i].text))) {
                 free(b.p);
                 return false;
             }
         }
-        if (!vbuffer_append(&b, "\n", 1)) {
+        if (!common::buffer_append(&b, "\n", 1)) {
             free(b.p);
             return false;
         }
@@ -396,7 +397,7 @@ static bool command_parse(utils::Token *t, int n, utils::Script *sc,
         c->text_length = b.n;
         c->redir = redir;
     } else if (!strcmp(name, "printf")) {
-        vbuffer b = VBUFFER_STICKY_INIT;
+        common::Buffer b = VBUFFER_STICKY_INIT;
 
         if (nw < 2 || !utils::printf_format(w + 1, nw - 1, &b)) {
             free(b.p);
@@ -474,7 +475,7 @@ static bool script_parse(utils::TokenList *v, utils::Script *sc,
         if (i == a)
             return false; /* empty command: a syntax error for sh */
         if (p >= 0) {
-            vbuffer out = VBUFFER_STICKY_INIT;
+            common::Buffer out = VBUFFER_STICKY_INIT;
             bool ok = utils::command_parse(v->tokens + a, p - a, sc, ops,
                                            nullptr, &out) &&
                       utils::command_parse(v->tokens + p + 1, i - p - 1, sc,

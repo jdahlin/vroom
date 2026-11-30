@@ -90,7 +90,7 @@ VPRIV int x64_i_sse(as::Context *a, char *mn, as::XOp *o, int nops)
             if (nops == 2)
                 for (auto entry : mv)
                     if (!strcmp(mn, entry.n)) {
-                        for (auto &xop : vspan(o, 2))
+                        for (auto &xop : common::vspan(o, 2))
                             if (xop.kind == as::XK_EXPR)
                                 xop.kind = as::XK_MEM;
                         if (o[1].kind == as::XK_REG && o[1].cls == as::XR_XMM &&
@@ -108,7 +108,7 @@ VPRIV int x64_i_sse(as::Context *a, char *mn, as::XOp *o, int nops)
              (o[1].kind == as::XK_REG && o[1].cls == as::XR_XMM))) {
             int w = mn[3] == 'q';
 
-            for (auto &xop : vspan(o, 2))
+            for (auto &xop : common::vspan(o, 2))
                 if (xop.kind == as::XK_EXPR)
                     xop.kind = as::XK_MEM;
             if (o[1].kind == as::XK_REG && o[1].cls == as::XR_XMM &&
@@ -141,7 +141,7 @@ VPRIV int x64_i_sse(as::Context *a, char *mn, as::XOp *o, int nops)
                     w = !strncmp(t, "cvtsi", 5) ? as::opsize(&o[0]) == 8
                                                 : as::opsize(&o[1]) == 8;
                 }
-                for (auto &xop : vspan(o, 2))
+                for (auto &xop : common::vspan(o, 2))
                     if (xop.kind == as::XK_EXPR)
                         xop.kind = as::XK_MEM;
                 if (!strcmp(t, "cvtsi2sd") || !strcmp(t, "cvtsi2ss"))
@@ -587,7 +587,7 @@ VPRIV int x64_i_ssepk(as::Context *a, char *mn, as::XOp *o, int nops)
             if (nops == 2)
                 for (auto entry : lh)
                     if (!strcmp(mn, entry.n)) {
-                        for (auto &xop : vspan(o, 2))
+                        for (auto &xop : common::vspan(o, 2))
                             if (xop.kind == as::XK_EXPR)
                                 xop.kind = as::XK_MEM;
                         if (o[1].kind == as::XK_REG && o[1].cls == as::XR_XMM)

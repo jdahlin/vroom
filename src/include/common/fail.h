@@ -26,15 +26,22 @@
 #include <setjmp.h>
 #include <stdatomic.h>
 
-extern _Thread_local jmp_buf *vjob_jb;	/* the job's exit, NULL outside a job */
-extern _Thread_local int vjob_fail_fd;	/* where vjob_fail reports: the job's diagnostics (2) */
-extern _Atomic int vtables_full;	/* set once a server-wide table was found full (vccd restarts) */
+namespace common
+{
 
-__attribute__((noreturn, cold)) void vjob_fail(const char *message);
-__attribute__((noreturn, cold)) void vjob_fail_errno(const char *what);
-__attribute__((noreturn, cold)) void vjob_fail_table_full(const char *message);
-__attribute__((noreturn, cold)) void vout_of_memory(void);
-__attribute__((noreturn, cold)) void vbug(const char *file, int line, const char *message);
-#define VBUG(message) vbug(__FILE__, __LINE__, (message))
+extern _Thread_local jmp_buf *job_jb; /* the job's exit, NULL outside a job */
+extern _Thread_local int
+    job_fail_fd; /* where vjob_fail reports: the job's diagnostics (2) */
+extern _Atomic int
+    tables_full; /* set once a server-wide table was found full (vccd restarts) */
 
+__attribute__((noreturn, cold)) void job_fail(const char *message);
+__attribute__((noreturn, cold)) void job_fail_errno(const char *what);
+__attribute__((noreturn, cold)) void job_fail_table_full(const char *message);
+__attribute__((noreturn, cold)) void out_of_memory(void);
+__attribute__((noreturn, cold)) void vbug(const char *file, int line,
+                                          const char *message);
+#define VBUG(message) common::vbug(__FILE__, __LINE__, (message))
+
+} // namespace common
 #endif

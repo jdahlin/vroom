@@ -24,7 +24,7 @@ static bool x86_header_builtin(cc *c, uint32_t name)
 
 /* ---------------- layout checks (clang verifies them) ---------------- */
 
-static void cc_layout_check_fields(cc *c, vbuffer *o, const char *rname,
+static void cc_layout_check_fields(cc *c, common::Buffer *o, const char *rname,
                                    uint32_t ti, uint64_t base,
                                    const char *prefix)
 {
@@ -41,7 +41,7 @@ static void cc_layout_check_fields(cc *c, vbuffer *o, const char *rname,
                                        base + f->off / 8, prefix);
             continue;
         }
-        vbuffer_format_append(
+        common::buffer_format_append(
             o,
             "_Static_assert(__builtin_offsetof(%s, %s%.*s) "
             "== %llu, \"vcc\");\n",
@@ -53,13 +53,13 @@ static void cc_layout_check_fields(cc *c, vbuffer *o, const char *rname,
 CC_PRIVATE void cc_layout_check(cc *c)
 {
     char *storage = static_cast<char *>(malloc(1 << 20));
-    vbuffer o;
+    common::Buffer o;
     char rn[512];
 
     if (!storage)
-        vout_of_memory();
-    vbuffer_fd(&o, storage, 1 << 20, c->o->outfd);
-    vbuffer_format_append(&o, "\n/* vcc layout checks */\n");
+        common::out_of_memory();
+    common::buffer_fd(&o, storage, 1 << 20, c->o->outfd);
+    common::buffer_format_append(&o, "\n/* vcc layout checks */\n");
     for (uint32_t i = 0; i < c->ntag; i++) {
         const tag *r = &c->tags[i];
         int k = c->ty[r->ty].kind;
@@ -86,20 +86,21 @@ CC_PRIVATE void cc_layout_check(cc *c)
         } else {
             continue;
         }
-        vbuffer_format_append(&o,
-                              "_Static_assert(sizeof(%s) == %llu && "
-                              "_Alignof(%s) == %u, \"vcc\");\n",
-                              rn, static_cast<unsigned long long>(r->size), rn,
-                              r->align);
+        common::buffer_format_append(
+            &o,
+            "_Static_assert(sizeof(%s) == %llu && "
+            "_Alignof(%s) == %u, \"vcc\");\n",
+            rn, static_cast<unsigned long long>(r->size), rn, r->align);
         if (k == AST_TYPE_ENUM) {
             const char *bn =
                 cc_type_integer_name(AST_TYPE_KIND(c, c->ty[r->ty].base));
 
             if (bn)
-                vbuffer_format_append(&o,
-                                      "_Static_assert(__builtin_types_"
-                                      "compatible_p(%s, %s), \"vcc\");\n",
-                                      rn, bn);
+                common::buffer_format_append(
+                    &o,
+                    "_Static_assert(__builtin_types_"
+                    "compatible_p(%s, %s), \"vcc\");\n",
+                    rn, bn);
             continue;
         }
         cc_layout_check_fields(c, &o, rn, i, 0, "");
@@ -111,7 +112,7 @@ CC_PRIVATE void cc_layout_check(cc *c)
             continue;
         if (s->kind == AST_SYMBOL_TYPEDEF) {
             if (cc_type_complete(c, s->ty) && !cc_type_is_function(c, s->ty))
-                vbuffer_format_append(
+                common::buffer_format_append(
                     &o,
                     "_Static_assert(sizeof(%.*s) == %llu && _Alignof(%.*s) == "
                     "%u, \"vcc\");\n",
@@ -120,7 +121,7 @@ CC_PRIVATE void cc_layout_check(cc *c)
                     CC_IDENTIFIER(s->name), cc_type_alignment(c, s->ty));
         } else if (s->kind == AST_SYMBOL_VARIABLE &&
                    cc_type_complete(c, s->ty)) {
-            vbuffer_format_append(
+            common::buffer_format_append(
                 &o, "_Static_assert(sizeof(%.*s) == %llu, \"vcc\");\n",
                 CC_IDENTIFIER(s->name),
                 static_cast<unsigned long long>(cc_type_size(c, s->ty)));
@@ -130,13 +131,13 @@ CC_PRIVATE void cc_layout_check(cc *c)
             !(s->kind == AST_SYMBOL_FUNCTION &&
               x86_header_builtin(c, s->name))) {
             char b_bytes[4096];
-            vbuffer b;
+            common::Buffer b;
             bool ok = true;
 
-            vbuffer_fixed(&b, b_bytes, sizeof(b_bytes));
+            common::buffer_fixed(&b, b_bytes, sizeof(b_bytes));
             cc_type_spell(c, s->ty, "", &b, &ok);
             if (ok)
-                vbuffer_format_append(
+                common::buffer_format_append(
                     &o,
                     "_Static_assert(__builtin_types_compatible_p(__typeof__(%.*"
                     "s), %s), \"vcc\");\n",
@@ -157,13 +158,13 @@ CC_PRIVATE void cc_layout_check(cc *c)
                                  : s->ty));
         if (!tn)
             continue;
-        vbuffer_format_append(
+        common::buffer_format_append(
             &o,
             "_Static_assert((%.*s) == %lldLL && "
             "__builtin_types_compatible_p(__typeof__(%.*s), %s), \"vcc\");\n",
             CC_IDENTIFIER(s->name), static_cast<long long>(s->val),
             CC_IDENTIFIER(s->name), tn);
     }
-    vbuffer_flush(&o);
+    common::buffer_flush(&o);
     free(o.p);
 }

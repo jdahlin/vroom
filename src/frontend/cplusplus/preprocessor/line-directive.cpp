@@ -71,7 +71,7 @@ bool preprocessor::string_contents(const preprocessing_token &t,
     out.clear();
     for (uint32_t i = 0; i < string.string_length; i++) {
         char c = static_cast<char>(units[string.string_offset + i]);
-        vbuffer_append(out.get(), &c, 1);
+        common::buffer_append(out.get(), &c, 1);
     }
     return true;
 }

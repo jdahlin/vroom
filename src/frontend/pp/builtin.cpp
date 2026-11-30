@@ -24,7 +24,8 @@ VPRIV const pp::pp_context *file_context_current(const pp::Context *p)
 
 static void token_number_make(pp::Context *p, pp::ptok *t, unsigned long long v)
 {
-    char *b = static_cast<char *>(varena_alloc(&p->temporary_region, 40));
+    char *b =
+        static_cast<char *>(common::arena_alloc(&p->temporary_region, 40));
     int n = pp::unsigned_format(b, v);
 
     memset(b + n, 0, 16);
@@ -41,7 +42,7 @@ static void token_string_make(pp::Context *p, pp::ptok *t, const char *s,
                               size_t n)
 {
     char *b = static_cast<char *>(
-             varena_alloc(&p->temporary_region, 2 * n + 24)),
+             common::arena_alloc(&p->temporary_region, 2 * n + 24)),
          *w = b;
 
     *w++ = '"';
@@ -64,8 +65,8 @@ static void token_string_make(pp::Context *p, pp::ptok *t, const char *s,
 /* put t back: it is read again next */
 static void token_unread(pp::Context *p, const pp::ptok *t)
 {
-    pp::ptok *c =
-        static_cast<pp::ptok *>(varena_alloc(&p->temporary_region, sizeof(*c)));
+    pp::ptok *c = static_cast<pp::ptok *>(
+        common::arena_alloc(&p->temporary_region, sizeof(*c)));
 
     *c = *t;
     pp::context_tokens_push(p, c, 1, 0, 0, 0);
@@ -481,7 +482,8 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::ptok *t)
                 sp++;
                 l--;
             }
-            d = static_cast<char *>(varena_alloc(&p->temporary_region, l + 16));
+            d = static_cast<char *>(
+                common::arena_alloc(&p->temporary_region, l + 16));
             memcpy(d, "pragma ", 7);
             dn = 7;
             for (size_t i = 1; i + 1 < l; i++) {

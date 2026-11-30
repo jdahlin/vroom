@@ -12,7 +12,8 @@ static bool cc_bitint_value_is_valid(cc *c, const cc_value *v)
 }
 CC_PRIVATE bool cc_bitint_value_is_nonzero(cc *c, const cc_value *v)
 {
-    return cc_bitint_value_is_valid(c, v) && vbi_nz(c->lists + v->big, v->nbig);
+    return cc_bitint_value_is_valid(c, v) &&
+           common::vbi_nz(c->lists + v->big, v->nbig);
 }
 static uint32_t cc_bitint_words_store(cc *c, const uint32_t *a, size_t n)
 {
@@ -42,7 +43,7 @@ CC_PRIVATE uint32_t cc_bitint_node_new_integer(cc *c, i128 value,
                    ? static_cast<uint32_t>(static_cast<u128>(value) >> (i * 32))
                : value < 0 ? UINT32_MAX
                            : 0;
-    vbi_norm(a, n, cc_type_integer_bits(c, t), cc_type_is_signed(c, t));
+    common::vbi_norm(a, n, cc_type_integer_bits(c, t), cc_type_is_signed(c, t));
     uint32_t out = cc_bitint_node_new_words(c, a, t, loc);
     free(a);
     return out;
@@ -69,7 +70,7 @@ CC_PRIVATE uint32_t cc_bitint_literal_parse(cc *c, const char *s, size_t len,
         else
             break;
         uint64_t carry = d;
-        for (auto &entry : vspan(a, used)) {
+        for (auto &entry : common::vspan(a, used)) {
             carry += static_cast<uint64_t>(entry) * base;
             entry = static_cast<uint32_t>(carry);
             carry >>= 32;
@@ -102,7 +103,7 @@ CC_PRIVATE uint32_t cc_bitint_literal_parse(cc *c, const char *s, size_t len,
         a = p;
         memset(a + cap, 0, (n - cap) * 4);
     }
-    vbi_norm(a, n, bits, !unsign);
+    common::vbi_norm(a, n, bits, !unsign);
     uint32_t out = cc_bitint_node_new_words(c, a, t, loc);
     free(a);
     return out;
@@ -113,7 +114,7 @@ static void cc_bitint_operand_load(cc *c, uint32_t *out, size_t n,
     if (v->kind == CC_VALUE_BITINT) {
         bool neg = cc_type_is_signed(c, t) &&
                    ((c->lists[v->big + v->nbig - 1] >> 31) != 0);
-        vbi_copy(out, n, c->lists + v->big, v->nbig, neg);
+        common::vbi_copy(out, n, c->lists + v->big, v->nbig, neg);
     } else {
         bool neg = cc_type_is_signed(c, t) && v->i < 0;
         for (size_t i = 0; i < n; i++)
@@ -127,7 +128,7 @@ static void cc_bitint_operand_load(cc *c, uint32_t *out, size_t n,
 static void cc_bitint_result_store(cc *c, cc_value *v, uint32_t *a, size_t n,
                                    ast_qualified_type t, bool ice)
 {
-    vbi_norm(a, n, cc_type_integer_bits(c, t), cc_type_is_signed(c, t));
+    common::vbi_norm(a, n, cc_type_integer_bits(c, t), cc_type_is_signed(c, t));
     memset(v, 0, sizeof(*v));
     v->kind = CC_VALUE_BITINT;
     v->ice = ice;
@@ -151,7 +152,7 @@ static bool cc_bitint_to_float(cc *c, const cc_value *a,
         return false;
     bool neg = cc_type_is_signed(c, from) && (c->lists[a->big + n - 1] >> 31);
     if (neg)
-        vbi_neg(words, c->lists + a->big, n);
+        common::vbi_neg(words, c->lists + a->big, n);
     else
         memcpy(words, c->lists + a->big, n * 4);
     size_t used = n;
@@ -182,10 +183,10 @@ static bool cc_bitint_to_float(cc *c, const cc_value *a,
     v->kind = CC_VALUE_FLOAT;
     if (cc_type_is_float128(c, to)) {
         v->ld = true;
-        v->q = vsoftfloat_round_with_precision(
+        v->q = common::softfloat_round_with_precision(
             neg, 16383 + static_cast<int>(bits) - 1, m,
             cc_float_precision_bits(c, to));
-        v->f = vsoftfloat_to_double(v->q);
+        v->f = common::softfloat_to_double(v->q);
         return true;
     }
     int k = AST_TYPE_KIND(c, to), p = k == AST_TYPE_FLOAT      ? 23
@@ -195,7 +196,7 @@ static bool cc_bitint_to_float(cc *c, const cc_value *a,
     int bias = k == AST_TYPE_FLOAT16                           ? 15
                : k == AST_TYPE_FLOAT || k == AST_TYPE_BFLOAT16 ? 127
                                                                : 1023;
-    uint64_t raw = static_cast<uint64_t>(vsoftfloat_round_to_integral(
+    uint64_t raw = static_cast<uint64_t>(common::softfloat_round_to_integral(
         neg, bias + static_cast<int>(bits) - 1 - (112 - p), m, p,
         2 * bias + 1));
     if (k == AST_TYPE_FLOAT) {
@@ -204,9 +205,9 @@ static bool cc_bitint_to_float(cc *c, const cc_value *a,
         memcpy(&f, &u, 4);
         v->f = f;
     } else if (k == AST_TYPE_FLOAT16)
-        v->f = h_to_d(static_cast<uint16_t>(raw));
+        v->f = common::h_to_d(static_cast<uint16_t>(raw));
     else if (k == AST_TYPE_BFLOAT16)
-        v->f = bf_to_d(static_cast<uint16_t>(raw));
+        v->f = common::bf_to_d(static_cast<uint16_t>(raw));
     else
         memcpy(&v->f, &raw, 8);
     return true;
@@ -219,11 +220,12 @@ static bool cc_bitint_from_float(uint32_t *out, size_t n, unsigned bits,
 {
     int neg, e;
     u128 m;
-    vsoftfloat_unpack(q, &neg, &e, &m);
+    common::softfloat_unpack(q, &neg, &e, &m);
     e -= 16383;
-    bool range = !vsoftfloat_is_nan(q) && !vsoftfloat_is_infinity(q);
+    bool range =
+        !common::softfloat_is_nan(q) && !common::softfloat_is_infinity(q);
     memset(out, 0, n * 4);
-    if (vsoftfloat_is_nan(q) || e < 0)
+    if (common::softfloat_is_nan(q) || e < 0)
         return range;
     if (neg && !sign)
         range = false;
@@ -241,7 +243,7 @@ static bool cc_bitint_from_float(uint32_t *out, size_t n, unsigned bits,
                     out[bit / 32] |= 1u << (bit % 32);
             }
         if (neg)
-            vbi_neg(out, out, n);
+            common::vbi_neg(out, out, n);
     } else if (!(neg && !sign)) {
         unsigned top = bits - (sign ? 1 : 0);
         for (unsigned bit = 0; bit < top; bit++)
@@ -251,7 +253,7 @@ static bool cc_bitint_from_float(uint32_t *out, size_t n, unsigned bits,
             out[(bits - 1) / 32] = 1u << ((bits - 1) % 32);
         }
     }
-    vbi_norm(out, n, bits, sign);
+    common::vbi_norm(out, n, bits, sign);
     return range;
 }
 
@@ -268,7 +270,7 @@ CC_PRIVATE bool cc_bitint_conversion_is_exact(cc *c, const cc_value *v,
         return false;
     bool neg = cc_type_is_signed(c, from) && (c->lists[v->big + n - 1] >> 31);
     if (neg)
-        vbi_neg(a, c->lists + v->big, n);
+        common::vbi_neg(a, c->lists + v->big, n);
     else
         memcpy(a, c->lists + v->big, n * 4);
     size_t used = n;
@@ -327,7 +329,7 @@ CC_PRIVATE char *cc_bitint_value_format(cc *c, const cc_value *v,
         return nullptr;
     bool neg = cc_type_is_signed(c, from) && (c->lists[v->big + n - 1] >> 31);
     if (neg)
-        vbi_neg(a, c->lists + v->big, n);
+        common::vbi_neg(a, c->lists + v->big, n);
     else
         memcpy(a, c->lists + v->big, n * 4);
     while (n > 1 && !a[n - 1])
@@ -408,9 +410,9 @@ CC_PRIVATE bool cc_bitint_read_eval(cc *c, uint32_t n, cc_value *v)
         bool sa = cc_type_is_signed(c, AST_NODE(x->a)->ty),
              na = sa && (c->lists[a.big + a.nbig - 1] >> 31),
              nb = sa && (c->lists[b.big + b.nbig - 1] >> 31);
-        int cmp = na != nb
-                      ? (na ? -1 : 1)
-                      : vbi_cmp(c->lists + a.big, c->lists + b.big, a.nbig);
+        int cmp = na != nb ? (na ? -1 : 1)
+                           : common::vbi_cmp(c->lists + a.big, c->lists + b.big,
+                                             a.nbig);
         i128 out;
         switch (x->aux) {
         case lex::LEX_TOKEN_EQUAL_EQUAL:
@@ -476,7 +478,7 @@ CC_PRIVATE uint32_t cc_bitint_node_fold(cc *c, uint32_t node_index)
     if (x->op == AST_NODE_CAST && a.kind == CC_VALUE_FLOAT) {
         bool valid = cc_bitint_from_float(
             out, n, cc_type_integer_bits(c, to), cc_type_is_signed(c, to),
-            a.ld ? a.q : vsoftfloat_of_double(a.f));
+            a.ld ? a.q : common::softfloat_of_double(a.f));
         ice = AST_NODE(x->a)->op == AST_NODE_FLOAT_NUMBER && valid;
         grammar &= valid;
     } else if (x->op == AST_NODE_CAST)
@@ -487,7 +489,7 @@ CC_PRIVATE uint32_t cc_bitint_node_fold(cc *c, uint32_t node_index)
             memcpy(out, l, n * 4);
             break;
         case lex::LEX_TOKEN_MINUS:
-            vbi_neg(out, l, n);
+            common::vbi_neg(out, l, n);
             break;
         case lex::LEX_TOKEN_TILDE:
             for (size_t i = 0; i < n; i++)
@@ -504,13 +506,13 @@ CC_PRIVATE uint32_t cc_bitint_node_fold(cc *c, uint32_t node_index)
         ice &= b.ice;
         switch (x->aux) {
         case lex::LEX_TOKEN_PLUS:
-            vbi_add(out, l, r, n);
+            common::vbi_add(out, l, r, n);
             break;
         case lex::LEX_TOKEN_MINUS:
-            vbi_sub(out, l, r, n);
+            common::vbi_sub(out, l, r, n);
             break;
         case lex::LEX_TOKEN_STAR:
-            vbi_mul(out, l, r, n);
+            common::vbi_mul(out, l, r, n);
             break;
         case lex::LEX_TOKEN_AMPERSAND:
         case lex::LEX_TOKEN_PIPE:
@@ -531,31 +533,31 @@ CC_PRIVATE uint32_t cc_bitint_node_fold(cc *c, uint32_t node_index)
                 ok = false;
                 break;
             }
-            vbi_shift(out, l, n, shift,
-                      x->aux == lex::LEX_TOKEN_GREATER_GREATER,
-                      cc_type_is_signed(c, to) && (l[n - 1] >> 31));
+            common::vbi_shift(out, l, n, shift,
+                              x->aux == lex::LEX_TOKEN_GREATER_GREATER,
+                              cc_type_is_signed(c, to) && (l[n - 1] >> 31));
             break;
         }
         case lex::LEX_TOKEN_SLASH:
         case lex::LEX_TOKEN_PERCENT: {
             bool neg = cc_type_is_signed(c, to) && (l[n - 1] >> 31),
                  neg2 = cc_type_is_signed(c, to) && (r[n - 1] >> 31);
-            if (!vbi_nz(r, n)) {
+            if (!common::vbi_nz(r, n)) {
                 ok = false;
                 break;
             }
             if (neg)
-                vbi_neg(l, l, n);
+                common::vbi_neg(l, l, n);
             if (neg2)
-                vbi_neg(r, r, n);
+                common::vbi_neg(r, r, n);
             uint32_t *division = static_cast<uint32_t *>(calloc(n * 2 + 2, 4));
             if (!division)
                 cc_report_fatal(c, x->loc, "out of memory");
-            vbi_div(out, division, l, r, n, division + n + 1);
+            common::vbi_div(out, division, l, r, n, division + n + 1);
             if (x->aux == lex::LEX_TOKEN_PERCENT)
                 memcpy(out, division, n * 4);
             if (x->aux == lex::LEX_TOKEN_SLASH ? neg != neg2 : neg)
-                vbi_neg(out, out, n);
+                common::vbi_neg(out, out, n);
             free(division);
             break;
         }
@@ -579,11 +581,11 @@ CC_PRIVATE uint32_t cc_bitint_node_fold(cc *c, uint32_t node_index)
             uint32_t *full = static_cast<uint32_t *>(calloc(n * 6, 4));
             if (!full)
                 cc_report_fatal(c, x->loc, "out of memory");
-            vbi_copy(full, n * 2, l, n, sa);
-            vbi_copy(full + n * 2, n * 2, r, n, sb);
-            vbi_mul(full + n * 4, full, full + n * 2, n * 2);
-            vbi_copy(full, n * 2, out, n, so);
-            vbi_norm(full, n * 2, bits, true);
+            common::vbi_copy(full, n * 2, l, n, sa);
+            common::vbi_copy(full + n * 2, n * 2, r, n, sb);
+            common::vbi_mul(full + n * 4, full, full + n * 2, n * 2);
+            common::vbi_copy(full, n * 2, out, n, so);
+            common::vbi_norm(full, n * 2, bits, true);
             overflow = memcmp(full, full + n * 4, n * 8) != 0;
             free(full);
         } else if (x->op == AST_NODE_BINARY && x->aux == lex::LEX_TOKEN_SLASH) {

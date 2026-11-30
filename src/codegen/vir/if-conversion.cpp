@@ -163,14 +163,14 @@ static void virbuild_arm_hoist(virbuild_context *V, uint32_t a, uint32_t b,
                 left--) { /* v ... cond: exactly the members, in a row */
                 bool in = false;
 
-                for (auto entry : vspan(m, nm))
+                for (auto entry : common::vspan(m, nm))
                     in |= entry == q;
                 if (!in)
                     break;
             }
             ok = !q && !left;
             for (q = V->blocks[a].first_insn; q && ok; q = V->insns[q].next)
-                for (auto entry : vspan(m, nm))
+                for (auto entry : common::vspan(m, nm))
                     if (virbuild_value_resolve(V, V->insns[q].insn.a) ==
                             entry ||
                         virbuild_value_resolve(V, V->insns[q].insn.b) == entry)

@@ -61,7 +61,7 @@ void preprocessor::gnu_pragma_diagnostic(const preprocessing_token *t,
     for (; i < count && is_string_literal(t[i]); i++) {
         if (!string_contents(t[i], piece))
             break;
-        vbuffer_append(option.get(), piece.data(), piece.size());
+        common::buffer_append(option.get(), piece.data(), piece.size());
     }
     if (i == 2) {
         (diagnostics.issue(diagnostic_id::err_expected_string_literal,

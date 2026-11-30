@@ -30,8 +30,8 @@ VPRIV void codegen_chunk_add(codegen_context *e, uint64_t key, size_t start)
  * .tls$ ("dw"); a named section "xr", "dr" or "dw"; -ffunction-sections / -fdata-sections put each
  * in .text$NAME (.data$, .rdata$, .bss$) as a one_only COMDAT keyed by it; no .type or .size.
  */
-static void sym_header_coff(codegen_context *e, tbuf *b, uint32_t s, bool fn,
-                            const char *defsec)
+static void sym_header_coff(codegen_context *e, common::tbuf *b, uint32_t s,
+                            bool fn, const char *defsec)
 {
     cc *c = e->compile_context;
     const sym *y = &c->syms[s];
@@ -39,16 +39,16 @@ static void sym_header_coff(codegen_context *e, tbuf *b, uint32_t s, bool fn,
     bool global = y->sc != AST_STORAGE_STATIC && y->depth == 0 && y->name;
 
     if (fn) {
-        vtext_string_append(b, "\t.def\t");
+        common::vtext_string_append(b, "\t.def\t");
         codegen_symbol_name_append(c, b, s);
-        vtext_string_append(b, global
-                                   ? ";\n\t.scl\t2;\n\t.type\t32;\n\t.endef\n"
-                                   : ";\n\t.scl\t3;\n\t.type\t32;\n\t.endef\n");
+        common::vtext_string_append(
+            b, global ? ";\n\t.scl\t2;\n\t.type\t32;\n\t.endef\n"
+                      : ";\n\t.scl\t3;\n\t.type\t32;\n\t.endef\n");
     }
     if (a->section) {
-        vtext_string_append(b, "\t.section\t");
-        vtext_string_append(b, c->strs[a->section - 1].s);
-        vtext_string_append(
+        common::vtext_string_append(b, "\t.section\t");
+        common::vtext_string_append(b, c->strs[a->section - 1].s);
+        common::vtext_string_append(
             b, fn ? ",\"xr\"\n"
                : (AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) & AST_QUALIFIER_CONST)
                    ? ",\"dr\"\n"
@@ -68,17 +68,17 @@ static void sym_header_coff(codegen_context *e, tbuf *b, uint32_t s, bool fn,
         while (k < sizeof m / sizeof *m && strcmp(defsec, m[k].def))
             k++;
         if (k < sizeof m / sizeof *m) {
-            vtext_string_append(b, "\t.section\t");
-            vtext_string_append(b, m[k].base);
+            common::vtext_string_append(b, "\t.section\t");
+            common::vtext_string_append(b, m[k].base);
             codegen_symbol_name_append(c, b, s);
-            vtext_format_append(b, ",\"%s\",one_only,", m[k].flags);
+            common::vtext_format_append(b, ",\"%s\",one_only,", m[k].flags);
             codegen_symbol_name_append(c, b, s);
-            vtext_char_append(b, '\n');
+            common::vtext_char_append(b, '\n');
         } else {
-            vtext_string_append(b, defsec);
+            common::vtext_string_append(b, defsec);
         }
     } else {
-        vtext_string_append(b, defsec);
+        common::vtext_string_append(b, defsec);
     }
 }
 
@@ -87,7 +87,8 @@ static void sym_header_coff(codegen_context *e, tbuf *b, uint32_t s, bool fn,
  * signature is the symbol (the linker keeps one TU's copy).  defsec is the directive the object
  * would have otherwise: "\t.text\n", "\t.data\n", "\t.bss\n" or "\t.section\tNAME,\"FLAGS\",TYPE\n".
  */
-static void sym_section_comdat(cc *c, tbuf *b, uint32_t s, const char *defsec)
+static void sym_section_comdat(cc *c, common::tbuf *b, uint32_t s,
+                               const char *defsec)
 {
     const char *base = defsec + 1, *flags = "aw", *type = "@progbits";
     size_t base_length = strlen(base) - 1, flags_length = 2,
@@ -106,17 +107,19 @@ static void sym_section_comdat(cc *c, tbuf *b, uint32_t s, const char *defsec)
         type = flags + flags_length + 2;
         type_length = strcspn(type, "\n");
     }
-    vtext_string_append(b, "\t.section\t");
-    vtext_format_append(b, "%.*s.", static_cast<int>(base_length), base);
+    common::vtext_string_append(b, "\t.section\t");
+    common::vtext_format_append(b, "%.*s.", static_cast<int>(base_length),
+                                base);
     codegen_symbol_name_append(c, b, s);
-    vtext_format_append(b, ",\"%.*sG\",%.*s,", static_cast<int>(flags_length),
-                        flags, static_cast<int>(type_length), type);
+    common::vtext_format_append(b, ",\"%.*sG\",%.*s,",
+                                static_cast<int>(flags_length), flags,
+                                static_cast<int>(type_length), type);
     codegen_symbol_name_append(c, b, s);
-    vtext_string_append(b, ",comdat\n");
+    common::vtext_string_append(b, ",comdat\n");
 }
 
-VPRIV void codegen_symbol_header_append(codegen_context *e, tbuf *b, uint32_t s,
-                                        bool fn, const char *defsec,
+VPRIV void codegen_symbol_header_append(codegen_context *e, common::tbuf *b,
+                                        uint32_t s, bool fn, const char *defsec,
                                         uint32_t align)
 {
     cc *c = e->compile_context;
@@ -134,9 +137,9 @@ VPRIV void codegen_symbol_header_append(codegen_context *e, tbuf *b, uint32_t s,
         const char *sn = c->strs[a->section - 1].s;
         bool bss = !strncmp(sn, ".bss", 4) || !strncmp(sn, ".tbss", 5);
 
-        vtext_string_append(b, "\t.section\t\"");
-        vtext_string_append(b, sn);
-        vtext_string_append(
+        common::vtext_string_append(b, "\t.section\t\"");
+        common::vtext_string_append(b, sn);
+        common::vtext_string_append(
             b, fn    ? "\",\"ax\",@progbits\n"
                : bss ? "\",\"aw\",@nobits\n"
                : (AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) & AST_QUALIFIER_CONST) &&
@@ -170,15 +173,15 @@ VPRIV void codegen_symbol_header_append(codegen_context *e, tbuf *b, uint32_t s,
             }
         }
         if (base) {
-            vtext_string_append(b, "\t.section\t");
-            vtext_string_append(b, base);
+            common::vtext_string_append(b, "\t.section\t");
+            common::vtext_string_append(b, base);
             codegen_symbol_name_append(c, b, s);
-            vtext_string_append(b, rest);
+            common::vtext_string_append(b, rest);
         } else {
-            vtext_string_append(b, defsec);
+            common::vtext_string_append(b, defsec);
         }
     } else {
-        vtext_string_append(b, defsec);
+        common::vtext_string_append(b, defsec);
     }
     if (h != SIZE_MAX && !(fn && CODEGEN_IS_X64(c) && c->o->pfe_m) &&
         !CODEGEN_IS_WIN64(
@@ -203,72 +206,75 @@ VPRIV void codegen_symbol_header_append(codegen_context *e, tbuf *b, uint32_t s,
         return;
     }
     if (global) {
-        vtext_string_append(
+        common::vtext_string_append(
             b, (y->flags & AST_SYMBOL_FLAG_WEAK) ? "\t.weak\t" : "\t.globl\t");
         codegen_symbol_name_append(c, b, s);
-        vtext_char_append(b, '\n');
+        common::vtext_char_append(b, '\n');
         int visibility = codegen_symbol_visibility(c, s);
 
         if (visibility != obj::STV_DEFAULT &&
             !CODEGEN_IS_WIN64(c)) { /* (COFF has no symbol visibility) */
             if (visibility == obj::STV_HIDDEN)
-                vtext_string_append(b, "\t.hidden\t");
+                common::vtext_string_append(b, "\t.hidden\t");
             else
-                vtext_string_append(b, "\t.protected\t");
+                common::vtext_string_append(b, "\t.protected\t");
             codegen_symbol_name_append(c, b, s);
-            vtext_char_append(b, '\n');
+            common::vtext_char_append(b, '\n');
         }
     }
-    vtext_string_append(b, "\t.p2align\t");
-    vtext_unsigned_append(
+    common::vtext_string_append(b, "\t.p2align\t");
+    common::vtext_unsigned_append(
         b, static_cast<uint64_t>(__builtin_ctz(align ? align : 1)));
     if (CODEGEN_IS_WIN64(c)) {
-        vtext_char_append(b, '\n'); /* (COFF: the .def record, no .type) */
+        common::vtext_char_append(b,
+                                  '\n'); /* (COFF: the .def record, no .type) */
     } else {
-        vtext_string_append(b, fn ? "\n\t.type\t" : "\n\t.type\t");
+        common::vtext_string_append(b, fn ? "\n\t.type\t" : "\n\t.type\t");
         codegen_symbol_name_append(c, b, s);
-        vtext_string_append(b, fn ? ",@function\n" : ",@object\n");
+        common::vtext_string_append(b, fn ? ",@function\n" : ",@object\n");
     }
     if (fn && CODEGEN_IS_X64(c) && c->o->pfe_m) {
         /* -fpatchable-function-entry=N,M: M nops before the entry, recorded for ftrace */
-        vtext_string_append(b, ".Lpfe");
-        vtext_unsigned_append(b, s);
-        vtext_string_append(b, ":\n");
+        common::vtext_string_append(b, ".Lpfe");
+        common::vtext_unsigned_append(b, s);
+        common::vtext_string_append(b, ":\n");
         for (int k = 0; k < c->o->pfe_m; k++)
-            vtext_string_append(b, "\tnop\n");
+            common::vtext_string_append(b, "\tnop\n");
     }
     codegen_symbol_name_append(c, b, s);
-    vtext_string_append(b, ":\n");
+    common::vtext_string_append(b, ":\n");
     codegen_item_close(e, h);
 }
 
 /* a constructor's or destructor's pointer: .init_array[.prio] / .fini_array[.prio], as clang */
-VPRIV void codegen_constructor_entry_append(cc *c, tbuf *b, uint32_t s,
+VPRIV void codegen_constructor_entry_append(cc *c, common::tbuf *b, uint32_t s,
                                             bool fini)
 {
     const attrs *a = codegen_symbol_attributes(c, s);
 
     if (CODEGEN_IS_WIN64(c)) {
         /* MinGW: .ctors/.dtors, a priority as .ctors.NNNNN (65535 - priority), as clang */
-        vtext_string_append(b,
-                            fini ? "\t.section\t.dtors" : "\t.section\t.ctors");
+        common::vtext_string_append(b, fini ? "\t.section\t.dtors"
+                                            : "\t.section\t.ctors");
         if (a && a->prio)
-            vtext_format_append(b, ".%05d", 65535 - a->prio);
-        vtext_string_append(b, ",\"dw\"\n\t.p2align\t3\n\t.quad\t");
+            common::vtext_format_append(b, ".%05d", 65535 - a->prio);
+        common::vtext_string_append(b, ",\"dw\"\n\t.p2align\t3\n\t.quad\t");
         codegen_symbol_name_append(c, b, s);
-        vtext_char_append(b, '\n');
+        common::vtext_char_append(b, '\n');
         return;
     }
 
-    vtext_string_append(b, fini ? "\t.section\t.fini_array"
-                                : "\t.section\t.init_array");
+    common::vtext_string_append(b, fini ? "\t.section\t.fini_array"
+                                        : "\t.section\t.init_array");
     if (a && a->prio) {
-        vtext_char_append(b, '.');
-        vtext_unsigned_append(b, a->prio);
+        common::vtext_char_append(b, '.');
+        common::vtext_unsigned_append(b, a->prio);
     }
-    vtext_string_append(b, fini ? ",\"aw\",@fini_array\n\t.p2align\t3\n"
-                                : ",\"aw\",@init_array\n\t.p2align\t3\n");
-    vtext_string_append(b, CODEGEN_IS_X64(c) ? "\t.quad\t" : "\t.xword\t");
+    common::vtext_string_append(b,
+                                fini ? ",\"aw\",@fini_array\n\t.p2align\t3\n"
+                                     : ",\"aw\",@init_array\n\t.p2align\t3\n");
+    common::vtext_string_append(b,
+                                CODEGEN_IS_X64(c) ? "\t.quad\t" : "\t.xword\t");
     codegen_symbol_name_append(c, b, s);
-    vtext_char_append(b, '\n');
+    common::vtext_char_append(b, '\n');
 }

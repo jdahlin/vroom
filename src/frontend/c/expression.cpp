@@ -1040,8 +1040,9 @@ static __attribute__((noinline)) uint32_t cc_primary_unbound_parse(cc *c,
         if (cc_identifier_length(id) == 6 &&
             !memcmp(cc_identifier_string(id), "alloca", 6)) {
             /* clang: an implicitly declared library builtin is the builtin */
-            uint32_t bid = vintern_find("__builtin_alloca", 16,
-                                        vintern_hash("__builtin_alloca", 16));
+            uint32_t bid = common::intern_find(
+                "__builtin_alloca", 16,
+                common::intern_hash("__builtin_alloca", 16));
             const cc_builtin *b = bid ? cc_builtin_lookup(bid) : nullptr;
 
             if (b)

@@ -323,7 +323,7 @@ struct Context {
     const pp::Opts *options;
     pp::pp_context *contexts;
     int context_depth, file_context_count;
-    varena permanent_region, temporary_region;
+    common::Arena permanent_region, temporary_region;
     bool
         keep_macro_text; /* VCC_FIELD_USES: a main-file macro keeps its body in the file text (no canonical copy) */
     bool
@@ -566,44 +566,49 @@ VPRIV int diag_location_presumed(const pp::Context *p, uint32_t loc,
                                  const char **name, uint32_t *nl,
                                  uint32_t *line, uint32_t *col);
 } // namespace pp
-struct vbuffer;
+namespace common
+{
+struct Buffer;
+}
 namespace pp
 {
-VPRIV void diag_clang_record_render(pp::Context *p, vbuffer *b,
+VPRIV void diag_clang_record_render(pp::Context *p, common::Buffer *b,
                                     const pp::diag_record *d);
-VPRIV bool diag_head_render(pp::Context *p, vbuffer *b,
+VPRIV bool diag_head_render(pp::Context *p, common::Buffer *b,
                             const pp::diag_record *d, const pp::FileEntry **ep);
-VPRIV void diag_fixits_parseable_render(pp::Context *p, vbuffer *b,
+VPRIV void diag_fixits_parseable_render(pp::Context *p, common::Buffer *b,
                                         const pp::diag_record *d);
 VPRIV uint32_t diag_columns_width(const char *s, uint32_t b, uint32_t e,
                                   uint32_t col);
-VPRIV void diag_text_char_repeat(vbuffer *b, char c, int n);
-VPRIV void diag_include_stack_render(pp::Context *p, vbuffer *b,
+VPRIV void diag_text_char_repeat(common::Buffer *b, char c, int n);
+VPRIV void diag_include_stack_render(pp::Context *p, common::Buffer *b,
                                      const pp::FileEntry *e);
 /* diagtext.c: vcc's text style (records rendered when the next one starts, so that
    their notes can fold into the snippet), the narrated style, the type diff */
 VPRIV void diag_vcc_flush(pp::Context *p);
-VPRIV void diag_narrated_render(pp::Context *p, vbuffer *b, pp::diag_record *d);
-VPRIV void diag_record_render_plain(pp::Context *p, vbuffer *b,
+VPRIV void diag_narrated_render(pp::Context *p, common::Buffer *b,
+                                pp::diag_record *d);
+VPRIV void diag_record_render_plain(pp::Context *p, common::Buffer *b,
                                     pp::diag_record *d);
-VPRIV void diag_record_render_color(pp::Context *p, vbuffer *b,
+VPRIV void diag_record_render_color(pp::Context *p, common::Buffer *b,
                                     pp::diag_record *d);
-VPRIV void diag_type_diff_render(vbuffer *b, const pp::diag_record *d,
+VPRIV void diag_type_diff_render(common::Buffer *b, const pp::diag_record *d,
                                  const char *plain);
 /* moved apart by the split of the diagnostics engine, still one unity TU */
 VPRIV __attribute__((noinline, cold)) void
 diag_sink_records_send(pp::Context *p);
-VPRIV void diag_json_string_append(vbuffer *b, const char *s, size_t n);
-VPRIV void diag_json_cstring_append(vbuffer *b, const char *s);
-VPRIV void diag_html_page_write(pp::Context *p, vbuffer *b);
-VPRIV void diag_sarif_log_write(pp::Context *p, vbuffer *b);
+VPRIV void diag_json_string_append(common::Buffer *b, const char *s, size_t n);
+VPRIV void diag_json_cstring_append(common::Buffer *b, const char *s);
+VPRIV void diag_html_page_write(pp::Context *p, common::Buffer *b);
+VPRIV void diag_sarif_log_write(pp::Context *p, common::Buffer *b);
 VPRIV int diag_level_from_name(const char *what);
 VPRIV void diag_record_note_append(pp::diag_record *d, pp::diag_record *k);
 VPRIV void diag_record_note_insert(pp::diag_record *top, pp::diag_record *after,
                                    pp::diag_record *n);
-VPRIV void diag_clang_render(pp::Context *p, vbuffer *b, pp::diag_record *d);
-VPRIV void diag_report_site_text(vbuffer *b, const void *pc);
-VPRIV void diag_narrated_record_render(pp::Context *p, vbuffer *b,
+VPRIV void diag_clang_render(pp::Context *p, common::Buffer *b,
+                             pp::diag_record *d);
+VPRIV void diag_report_site_text(common::Buffer *b, const void *pc);
+VPRIV void diag_narrated_record_render(pp::Context *p, common::Buffer *b,
                                        const pp::diag_record *d);
 VPRIV uint32_t lstart(const char *s, uint32_t off);
 VPRIV uint32_t lend(const char *s, uint32_t size, uint32_t ls);
@@ -802,7 +807,7 @@ static inline uintptr_t *macro_table_slot(pp::Context *p, uint32_t id)
     uintptr_t **pg = &p->macro_directory[id >> PP_MACRO_PAGE_BITS];
 
     if (unlikely(!*pg)) {
-        *pg = static_cast<uintptr_t *>(varena_alloc(
+        *pg = static_cast<uintptr_t *>(common::arena_alloc(
             &p->permanent_region, PP_MACRO_PAGE_SIZE * sizeof(uintptr_t)));
         memset(*pg, 0, PP_MACRO_PAGE_SIZE * sizeof(uintptr_t));
     }

@@ -52,7 +52,7 @@ const pp::Hitreg *hit_regions(const pp::Context *p, uint32_t *n)
 VPRIV void coverage_hit_begin(pp::Context *p, int d0)
 {
     if (!p->hit_regions)
-        p->hit_regions = static_cast<pp::Hitreg *>(varena_alloc(
+        p->hit_regions = static_cast<pp::Hitreg *>(common::arena_alloc(
             &p->permanent_region, PP_COVERAGE_HIT_MAX * sizeof(pp::Hitreg)));
     if (p->context_depth > d0 &&
         p->contexts[d0].type == pp::PP_CONTEXT_SERVED &&

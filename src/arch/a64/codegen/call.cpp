@@ -9,7 +9,7 @@ static bool err_call_once(codegen_context *e, uint32_t loc)
     bool fresh = true;
 
     pthread_mutex_lock(&E->diagnostic_mutex);
-    for (auto entry : vspan(E->errcall, E->nerrcall_loc))
+    for (auto entry : common::vspan(E->errcall, E->nerrcall_loc))
         if (entry == loc)
             fresh = false;
     if (fresh && E->nerrcall_loc < 256)
@@ -243,8 +243,9 @@ VPRIV codegen_value do_call(codegen_context *e, uint32_t ref,
             /* as clang: every call that survives is an error */
             const attrs *at =
                 codegen_symbol_attributes(c, CODEGEN_REFERENCE_INDEX(ref));
-            const vident *nm =
-                &vintern_ents[c->syms[CODEGEN_REFERENCE_INDEX(ref)].name];
+            const common::vident *nm =
+                &common::intern_ents[c->syms[CODEGEN_REFERENCE_INDEX(ref)]
+                                         .name];
 
             if (err_call_once(e, e->current_location))
                 codegen_error_report(
@@ -260,9 +261,12 @@ VPRIV codegen_value do_call(codegen_context *e, uint32_t ref,
                     e, e->current_location,
                     "error() call '%.*s' not folded: dropped",
                     static_cast<int>(
-                        vintern_ents[c->syms[CODEGEN_REFERENCE_INDEX(ref)].name]
-                            .len),
-                    vintern_ents[c->syms[CODEGEN_REFERENCE_INDEX(ref)].name].s);
+                        common::intern_ents
+                            [c->syms[CODEGEN_REFERENCE_INDEX(ref)].name]
+                                .len),
+                    common::intern_ents[c->syms[CODEGEN_REFERENCE_INDEX(ref)]
+                                            .name]
+                        .s);
         }
         return codegen_type_is_void(c, rty) ? codegen_value_none()
                                             : codegen_value_constant(0);
@@ -372,7 +376,7 @@ VPRIV codegen_value do_call(codegen_context *e, uint32_t ref,
                                   rslot);
     /* a call in tail position: a jump where musttail could be one */
     sibling = sibling && !nsaa && !sret && !e->dynamic_frame;
-    for (const auto &arg : vspan(args, n))
+    for (const auto &arg : common::vspan(args, n))
         if (arg.argument.kind == A64_ABI_ARGUMENT_REFERENCE_REGISTER) {
             if (musttail)
                 codegen_musttail_refuse(

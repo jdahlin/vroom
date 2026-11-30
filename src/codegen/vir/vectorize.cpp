@@ -218,7 +218,7 @@ static bool virbuild_vectorize_insn_classify(virbuild_vectorize_state *S,
             allinv &= o[k]->kind == VIRBUILD_VECTORIZE_KIND_INV;
             no++;
         }
-    for (auto entry : vspan(o, no))
+    for (auto entry : common::vspan(o, no))
         if (entry->kind == VIRBUILD_VECTORIZE_KIND_FOLD) {
             if (!(vir::opcode_table[in.op].effects & vir::VIR_EFFECT_P))
                 return virbuild_vectorize_reject(
@@ -593,7 +593,7 @@ static bool virbuild_vectorize_insn_classify(virbuild_vectorize_state *S,
          in.op == vir::VIR_OP_PTRADD || in.op == vir::VIR_OP_AND ||
          in.op == vir::VIR_OP_OR || in.op == vir::VIR_OP_XOR)) {
         bool ok = true;
-        for (auto entry : vspan(o, no))
+        for (auto entry : common::vspan(o, no))
             ok &= virbuild_vectorize_info_is_lane(entry) ||
                   entry->kind == VIRBUILD_VECTORIZE_KIND_W32 ||
                   entry->kind == VIRBUILD_VECTORIZE_KIND_SCALAR;
@@ -638,7 +638,7 @@ done:
 static bool virbuild_vectorize_range_pair_add(virbuild_vectorize_state *S,
                                               uint32_t x, uint32_t y)
 {
-    for (const auto &entry : vspan(S->chk, S->nchk))
+    for (const auto &entry : common::vspan(S->chk, S->nchk))
         if (entry.a == x && entry.b == y)
             return true;
     if (S->nchk == 8)
@@ -1253,7 +1253,8 @@ static uint32_t virbuild_vectorize_vector_make(virbuild_vectorize_state *S,
             const virbuild_vectorize_info *addr =
                 virbuild_vectorize_info_get(S, virbuild_value_resolve(V, in.a));
             uint32_t pos = UINT32_MAX;
-            for (const auto &entry : vspan(S->accesses, S->access_count))
+            for (const auto &entry :
+                 common::vspan(S->accesses, S->access_count))
                 if (entry.insn == v)
                     pos = entry.position;
             if (pos == UINT32_MAX ||
@@ -1321,7 +1322,7 @@ static uint32_t virbuild_vectorize_address_make(virbuild_vectorize_state *S,
 
     *rev = virbuild_vectorize_info_get(S, a)->step ==
            -static_cast<int64_t>(S->esz);
-    for (const auto &entry : vspan(S->pin, S->npin))
+    for (const auto &entry : common::vspan(S->pin, S->npin))
         if (entry.a == a)
             return entry.par;
     if (S->npin == 32)
@@ -1818,7 +1819,7 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
     {
         bool st = S->reduction_count != 0, fold = S->nfold != 0;
 
-        for (const auto &entry : vspan(S->accesses, S->access_count))
+        for (const auto &entry : common::vspan(S->accesses, S->access_count))
             st |= entry.store;
         if (!st && !fold)
             return virbuild_vectorize_reject(
@@ -2290,7 +2291,8 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
             0);
         V->extra[V->insns[S->indb[i]].insn.b + 1] = S->indn[i];
     }
-    for (const auto &reduction : vspan(S->reductions, S->reduction_count))
+    for (const auto &reduction :
+         common::vspan(S->reductions, S->reduction_count))
         V->extra[V->insns[reduction.accumulator].insn.b + 1] =
             reduction.accumulator_next;
     for (uint32_t i = 0; i < S->npin; i++)
@@ -2338,7 +2340,7 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
                                                      vir::VIR_OP_ADD, S->ity, 0,
                                                      init, fin, 0);
             }
-        for (const auto &entry : vspan(S->carry, S->ncarry))
+        for (const auto &entry : common::vspan(S->carry, S->ncarry))
             if (entry.p == p)
                 fin = entry.last;
         for (const auto &entry : S->fold_range())
@@ -2466,14 +2468,14 @@ VPRIV void virbuild_function_vectorize(codegen_context *e)
         malloc((static_cast<size_t>(n0) + 1) * sizeof *hs));
     if (!hs)
         return;
-    for (auto entry :
-         vspan(V->block_order,
-               n0)) /* (the candidates first: vectorizing adds blocks) */
+    for (auto entry : common::vspan(
+             V->block_order,
+             n0)) /* (the candidates first: vectorizing adds blocks) */
         if (V->blocks[entry].predecessor_count == 2 &&
             V->blocks[entry].terminator &&
             V->insns[V->blocks[entry].terminator].insn.op == vir::VIR_OP_BRIF)
             hs[nh++] = entry;
-    for (auto entry : vspan(hs, nh)) {
+    for (auto entry : common::vspan(hs, nh)) {
         uint32_t H = entry, t = V->blocks[H].terminator;
         bool found = false, done;
 
@@ -2524,10 +2526,11 @@ VPRIV void virbuild_function_vectorize(codegen_context *e)
             S.in_loop[loop_block] = 1;
         if (on->vectorize && virbuild_byte_or_reduce(&S)) {
             if (e->unit->options->vir_aid.vectorize_report) {
-                const vident *id =
-                    &vintern_ents[e->compile_context
-                                      ->syms[e->walk_state->function_symbol]
-                                      .name];
+                const common::vident *id =
+                    &common::intern_ents
+                        [e->compile_context
+                             ->syms[e->walk_state->function_symbol]
+                             .name];
                 fprintf(stderr, "vec: %.*s: loop b%u: vectorized byte OR\n",
                         static_cast<int>(id->len), id->s, H);
             }
@@ -2549,10 +2552,10 @@ VPRIV void virbuild_function_vectorize(codegen_context *e)
                 virbuild_loop_constants_pin(&S, S.predecessor);
         }
         if (on->vectorize && e->unit->options->vir_aid.vectorize_report) {
-            const vident *id =
-                &vintern_ents[e->compile_context
-                                  ->syms[e->walk_state->function_symbol]
-                                  .name];
+            const common::vident *id =
+                &common::intern_ents[e->compile_context
+                                         ->syms[e->walk_state->function_symbol]
+                                         .name];
 
             snprintf(nm, sizeof nm, "%.*s", static_cast<int>(id->len), id->s);
             fprintf(stderr, "vec: %s: loop b%u: %s%s\n", nm, H,

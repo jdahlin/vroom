@@ -320,7 +320,7 @@ VPRIV void virbuild_critical_edges_split(codegen_context *e)
                 next[tail[b]] = j;
             tail[b] = j;
         }
-        for (auto entry : vspan(V->block_order, n0)) {
+        for (auto entry : common::vspan(V->block_order, n0)) {
             uint32_t b = entry;
 
             o[m++] = b;
@@ -359,7 +359,7 @@ VPRIV bool virbuild_straight_blocks_join(codegen_context *e)
     bool changed = false;
 
     /* a label's address names a block */
-    for (const auto &insn : vspan(V->insns, V->insn_count))
+    for (const auto &insn : common::vspan(V->insns, V->insn_count))
         if (insn.insn.op == vir::VIR_OP_LABELADDR)
             return false;
     for (uint32_t i = 0; i < V->block_order_count; i++) {

@@ -27,7 +27,7 @@ VPRIV ld::Object *stub_object_create(ld::Context *ctx, const char **names,
                                      uint32_t n)
 {
     size_t strsz = 1 + 3;
-    for (auto name : vspan(names, n))
+    for (auto name : common::vspan(names, n))
         strsz += strlen(name) + 1;
     size_t datasz = 64 * static_cast<size_t>(n);
     uint8_t *b = static_cast<uint8_t *>(ld::region_alloc(

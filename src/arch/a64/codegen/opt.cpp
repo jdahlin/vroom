@@ -631,7 +631,7 @@ static void slots(codegen_context *e)
     if (e->slot_allocation_count > 0xffff || !n ||
         !record_slot_begin(cells, na))
         return;
-    for (const auto &entry : vspan(in, n)) {
+    for (const auto &entry : common::vspan(in, n)) {
         const a64_record *i = &entry;
         uint32_t id;
 
@@ -1052,7 +1052,7 @@ static void exts(codegen_context *e)
     bool changed;
     uint32_t nc = 0;
 
-    for (const auto &entry : vspan(e->records, n)) {
+    for (const auto &entry : common::vspan(e->records, n)) {
         const a64_record *i = &entry;
 
         nc += XT[i->opcode] &&
@@ -1271,7 +1271,7 @@ VPRIV uint64_t a64_registers_used(codegen_context *e, unsigned *fl)
     unsigned f = 0;
 
     rawp = e->raw.p;
-    for (auto &entry : vspan(in, e->record_count)) {
+    for (auto &entry : common::vspan(in, e->record_count)) {
         const a64_record *i = &entry;
         unsigned ro;
         record_register_mask r, w;
@@ -1317,7 +1317,7 @@ VPRIV bool a64_function_is_frameless(codegen_context *e, uint32_t n)
     const a64_record *in = e->records;
 
     rawp = e->raw.p;
-    for (auto &entry : vspan(in, n)) {
+    for (auto &entry : common::vspan(in, n)) {
         const a64_record *i = &entry;
         unsigned ro;
         record_register_mask r;
@@ -2047,14 +2047,14 @@ static void fbswap(codegen_context *e, uint32_t k)
     if (n * 8 > w)
         return;
     lg = n == 2 ? 1 : n == 4 ? 2 : 3;
-    for (const auto &entry : vspan(b, n)) {
+    for (const auto &entry : common::vspan(b, n)) {
         if (entry.base != b[0].base)
             return;
         lo = entry.off < lo ? entry.off : lo;
         first = entry.at < first ? entry.at : first;
         lastld = entry.at > lastld ? entry.at : lastld;
     }
-    for (const auto &entry : vspan(b, n)) {
+    for (const auto &entry : common::vspan(b, n)) {
         int64_t x = entry.off - lo;
 
         if (x < 0 || x >= n || (seen & (1u << x)))
@@ -2069,7 +2069,7 @@ static void fbswap(codegen_context *e, uint32_t k)
 	 * (nothing when it fills the register; into w, ldrsb's bits above 31 are zero) */
     int sgn = 0;
 
-    for (const auto &entry : vspan(b, n))
+    for (const auto &entry : common::vspan(b, n))
         if (entry.sgn) {
             if (entry.sh != 8 * (n - 1) || (i->size && entry.sgn == 2))
                 return;
@@ -2095,7 +2095,7 @@ static void fbswap(codegen_context *e, uint32_t k)
             return;
     }
     for (auto entry :
-         vspan(ch, nch)) /* (a chain load writing the base: the last) */
+         common::vspan(ch, nch)) /* (a chain load writing the base: the last) */
         if (entry < lastld && in[entry].rd == b[0].base)
             return;
     int rd = i->rd, base = b[0].base, sz = i->size;
@@ -2111,7 +2111,7 @@ static void fbswap(codegen_context *e, uint32_t k)
         if (!na)
             return; /* (cannot happen) */
     }
-    for (auto entry : vspan(ch, nch)) {
+    for (auto entry : common::vspan(ch, nch)) {
         in[entry].opcode = DELETED;
         opt_scratch.rr[entry] = opt_scratch.ww[entry] = 0;
     }

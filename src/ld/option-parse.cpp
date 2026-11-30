@@ -49,7 +49,7 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
 #define LD_ARGUMENT_IS(name) (!strcmp(a, name))
-#define LD_ARGUMENT_VALUE(name) cmdlib_value(name, argc, argv, &i)
+#define LD_ARGUMENT_VALUE(name) common::cmdlib_value(name, argc, argv, &i)
         const char *v;
         if (a[0] != '-' || !a[1]) {
             VVEC_PUSH(ctx->options.inputs,

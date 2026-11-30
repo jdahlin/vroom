@@ -146,7 +146,7 @@ VPRIV void generation_restart(void)
         fprintf(stderr,
                 "vccd: restarting (%zu MB resident; identifier table %s)\n",
                 vccd::generation_resident_megabytes(),
-                atomic_load(&vtables_full) ? "full" : "not full");
+                atomic_load(&common::tables_full) ? "full" : "not full");
         vccd::counters_print();
         fcntl(vccd::listen_fd, F_SETFD, 0);
         fcntl(vccd::listen_fd, F_SETFL, 0);
@@ -183,7 +183,7 @@ VPRIV int generation_enter(uint32_t pgrp)
     VLOCK(vccd::generation_lock);
     if (atomic_load(&vccd::generation_restart_pending))
         return 1;
-    if (atomic_load(&vtables_full) && !vccd::generation_running_count &&
+    if (atomic_load(&common::tables_full) && !vccd::generation_running_count &&
         vccd::listen_fd >= 0 && vccd::self_executable[0]) {
         /* identifiers are never freed: a full table fails every later TU */
         atomic_store(&vccd::generation_restart_pending, 1);

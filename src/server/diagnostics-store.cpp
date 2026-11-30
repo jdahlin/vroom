@@ -383,7 +383,7 @@ static void diagnostics_table_print(int fd, const char *title,
         return;
     qsort(v, n, sizeof(*v), vccd::diagnostics_key_compare);
     dprintf(fd, "%s:\n", title);
-    for (const auto &count : vspan(v, n)) {
+    for (const auto &count : common::vspan(v, n)) {
         int l = snprintf(line, sizeof line, "  %6u warning%s %6u error%s  %s\n",
                          count.counts[0], count.counts[0] == 1 ? " " : "s",
                          count.counts[1], count.counts[1] == 1 ? " " : "s",
@@ -420,13 +420,13 @@ int diagnostics_query(const char *what, int fd, int errfd)
     if (n)
         qsort(all, n, sizeof(*all), vccd::diagnostics_unit_compare);
     if (json) {
-        for (auto entry : vspan(all, n))
+        for (auto entry : common::vspan(all, n))
             vccd::diagnostics_write(fd, entry->json, entry->json_length);
     } else {
         vccd::DiagnosticsKeyCount *fl = nullptr, *fi = nullptr;
         unsigned nfl = 0, cfl = 0, nfi = 0, cfi = 0, w = 0, e = 0;
 
-        for (auto entry : vspan(all, n))
+        for (auto entry : common::vspan(all, n))
             for (unsigned k = 0; k < entry->record_count; k++) {
                 const struct vccd::DiagnosticsRecord *r = &entry->records[k];
                 int err = r->level >= pp::DIAG_LEVEL_ERROR;
@@ -445,7 +445,7 @@ int diagnostics_query(const char *what, int fd, int errfd)
                 w, w == 1 ? "" : "s", e, e == 1 ? "" : "s", n,
                 n == 1 ? "" : "s", vccd::diagnostics_duplicate_count,
                 vccd::diagnostics_duplicate_count == 1 ? "" : "s");
-        for (auto &count : vspan(fl, nfl))
+        for (auto &count : common::vspan(fl, nfl))
             if (strcmp(count.key, "(no flag)")) {
                 char *f = static_cast<char *>(
                     vccd::diagnostics_realloc(nullptr, strlen(count.key) + 3));

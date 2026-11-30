@@ -306,7 +306,7 @@ VPRIV int codegen_psabi_warn(cc *c)
     P.queued = static_cast<uint8_t *>(calloc(c->nsym, 1));
     P.queue = static_cast<uint32_t *>(malloc(c->nsym * sizeof *P.queue));
     if (!P.queued || !P.queue)
-        vout_of_memory();
+        common::out_of_memory();
     /* what is emitted whether used or not, in order; then what that refers to */
     for (uint32_t i = 0; i < c->ntoplevel; i++) {
         uint32_t s = c->toplevel[i];

@@ -19,7 +19,7 @@ namespace vir
 struct VerifyState {
     vir::Function *function;
     const vir::Unit *unit;
-    vbuffer *output;
+    common::Buffer *output;
     uint32_t error_maximum, error_count;
     uint32_t
         *value_blocks; /* value -> its block (VIR_BLOCK_NONE: a constant) */
@@ -37,18 +37,18 @@ static void verify_fail(vir::VerifyState *v, const char *rule, uint32_t blk,
 
     if (v->error_count++ >= v->error_maximum)
         return;
-    vbuffer_format_append(v->output, "@%s",
-                          vir::function_name(v->unit, v->function));
+    common::buffer_format_append(v->output, "@%s",
+                                 vir::function_name(v->unit, v->function));
     if (blk != VIR_BLOCK_NONE && ins != VIR_BLOCK_NONE)
-        vbuffer_format_append(v->output, " b%u.%u", blk, ins);
+        common::buffer_format_append(v->output, " b%u.%u", blk, ins);
     else if (blk != VIR_BLOCK_NONE)
-        vbuffer_format_append(v->output, " b%u", blk);
-    vbuffer_format_append(v->output, ": %s: ", rule);
+        common::buffer_format_append(v->output, " b%u", blk);
+    common::buffer_format_append(v->output, ": %s: ", rule);
     va_start(ap, fmt);
     vsnprintf(t, sizeof(t), fmt, ap);
     va_end(ap);
-    vbuffer_string_append(v->output, t);
-    vbuffer_string_append(v->output, "\n");
+    common::buffer_string_append(v->output, t);
+    common::buffer_string_append(v->output, "\n");
 }
 
 const char *function_name(const vir::Unit *u, const vir::Function *f)
@@ -711,7 +711,7 @@ static void verify_asm_check(vir::VerifyState *v, uint32_t b, uint32_t i,
     }
     a = &v->unit->asms[in->a];
     nops = a->output_count + a->input_count;
-    for (auto output : vspan(a->outputs, a->output_count))
+    for (auto output : common::vspan(a->outputs, a->output_count))
         vir::verify_asm_constraint_is_memory(output) ? memout++ : regout++;
     if (no != regout || ni != a->input_count + memout) {
         vir::verify_fail(v, "A4", b, i,
@@ -809,7 +809,7 @@ static void verify_call_check(vir::VerifyState *v, uint32_t b, uint32_t i,
                              "call: too many argument words for the checker");
             return;
         }
-        for (auto entry : vspan(pt, m))
+        for (auto entry : common::vspan(pt, m))
             want[expect++] = entry;
     }
     if (n != expect) {
@@ -1131,7 +1131,7 @@ static void verify_graph_check(vir::VerifyState *v)
                 uint32_t n = f->extra[x.c], vir_alloc_stamp_next = idx + 1;
                 bool vir_alloc_check_failure_add = false;
 
-                for (auto &entry : vspan(mark, f->block_count))
+                for (auto &entry : common::vspan(mark, f->block_count))
                     entry = 0;
                 for (uint32_t j = 0; j < n && !vir_alloc_check_failure_add;
                      j++) {
@@ -1334,7 +1334,7 @@ static void verify_canonical_check(vir::VerifyState *v)
                          "%u constants are not used", f->constant_count - nxt);
 }
 
-uint32_t verify(vir::Function *f, const vir::Unit *u, vbuffer *out,
+uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
                 uint32_t max)
 {
     vir::VerifyState v = {f, u, out, max, 0, f->scratch, false};

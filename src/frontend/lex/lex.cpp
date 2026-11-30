@@ -1055,7 +1055,7 @@ static __attribute__((noinline)) uint32_t identifier_dirty_intern(const char *s,
                      .flags = lex::LEX_TOKEN_FLAG_SPLICED};
     size_t l = p - st < sizeof(tmp) ? lex::token_spell(s, &tt, tmp) : 0;
 
-    return vintern_copy(tmp, l);
+    return common::intern_copy(tmp, l);
 }
 
 /*
@@ -1063,7 +1063,7 @@ static __attribute__((noinline)) uint32_t identifier_dirty_intern(const char *s,
  * bits, taken relative to out (a loop of its own: registers)
  */
 static __attribute__((noinline)) void
-identifiers_intern(vintern_cache *ic, const char *s, lex::Token *out,
+identifiers_intern(common::InternCache *ic, const char *s, lex::Token *out,
                    const uint32_t *il, uint32_t ni)
 {
     for (uint32_t i = 0; i < ni; i++) {
@@ -1073,7 +1073,7 @@ identifiers_intern(vintern_cache *ic, const char *s, lex::Token *out,
                 il[i] -
                 static_cast<uint32_t>(reinterpret_cast<uintptr_t>(out))));
 
-        k->id = vintern_fast(ic, s + k->off, k->len);
+        k->id = common::intern_fast(ic, s + k->off, k->len);
     }
 }
 
@@ -1166,7 +1166,7 @@ __attribute__((destructor)) static void lex_statistics_dump(void)
         else if (gap == st)                                                    \
             il[ni++] = (uint32_t)(uintptr_t)t;                                 \
         else                                                                   \
-            i_ = vintern_fast(ic, s + st, p - st);                             \
+            i_ = common::intern_fast(ic, s + st, p - st);                      \
         t->off = (uint32_t)gap;                                                \
         t->len = (uint32_t)(p - gap);                                          \
         t->id = i_;                                                            \
@@ -1188,7 +1188,7 @@ static uint32_t tokenize_mode(const char *s, size_t n, lex::Token *out,
                  static_cast<uint64_t *>(lex_scratch) + LEX_MASK_COUNT * nb),
              ni = 0;
     unsigned fl = lex::LEX_TOKEN_FLAG_LINE_START, kind;
-    vintern_cache *ic = vintern_local();
+    common::InternCache *ic = common::intern_local();
     lex::Token *t = out;
     /*
 	 * end of the last whitespace, comment or token: a token directly after
@@ -1781,7 +1781,7 @@ static void *region_allocate(size_t n)
 
         p = static_cast<char *>(vaddress_reserve(sz));
         if (!p)
-            vjob_fail_errno("cannot reserve the lexer's memory");
+            common::job_fail_errno("cannot reserve the lexer's memory");
         lex::region_cursor = p;
         lex::region_end = p + sz;
     }
@@ -2028,7 +2028,7 @@ static _Atomic(lex::CacheEntry *) cache_table[1u << LEX_CACHE_TABLE_BITS];
 static lex::CacheEntry *cache_entry_get(const char *path, size_t len, int st0,
                                         bool *ins)
 {
-    uint32_t h = vintern_hash(path, len);
+    uint32_t h = common::intern_hash(path, len);
     _Atomic(lex::CacheEntry *) *b =
         &lex::cache_table[h >> (32 - LEX_CACHE_TABLE_BITS)];
     lex::CacheEntry *head = atomic_load_explicit(b, memory_order_acquire),

@@ -262,7 +262,7 @@ ast_qualified_type c_lowering::class_tag(entity_index e)
         size_t length = 0;
         const char *s = tokens.pp.identifier_spelling(
             x.details().linkage_name - 1, &length);
-        vbuffer_append(name.get(), s, length);
+        common::buffer_append(name.get(), s, length);
     }
     records[e] = ast_builder_type_record(c, name.data(), name.size(), x.union_);
     ast_qualified_type made = records[e];
@@ -351,9 +351,9 @@ ast_qualified_type c_lowering::class_type(entity_index e, token_index at,
         end = analysis.pointer_size();
     }
     auto padding = [&](uint64_t bytes) {
-        vbuffer_format_append(generated.get(), "__pad%u",
-                              static_cast<uint32_t>(fields.size()));
-        vbuffer_append(generated.get(), "", 1);
+        common::buffer_format_append(generated.get(), "__pad%u",
+                                     static_cast<uint32_t>(fields.size()));
+        common::buffer_append(generated.get(), "", 1);
         add(ast_builder_type_array(c, byte, bytes, true), nullptr, 0, 0, false,
             -1);
         offsets.append(UINT64_MAX);
@@ -422,8 +422,8 @@ ast_qualified_type c_lowering::class_type(entity_index e, token_index at,
         if (m.base_subobject || (!m.name && !m.bit_field)) {
             /* a base class subobject or an anonymous union's object: a
                field no C name can refer to */
-            vbuffer_format_append(generated.get(), "__base%u", i);
-            vbuffer_append(generated.get(), "", 1);
+            common::buffer_format_append(generated.get(), "__base%u", i);
+            common::buffer_append(generated.get(), "", 1);
             add(t, nullptr, 0, field_align, (m.gnu_flags & gnu_packed) != 0,
                 width);
         } else if (!m.name) {
@@ -477,8 +477,8 @@ ast_qualified_type c_lowering::class_type(entity_index e, token_index at,
             continue;
         if (v.details().offset > end)
             padding(v.details().offset - end);
-        vbuffer_format_append(generated.get(), "__vbase%u", i);
-        vbuffer_append(generated.get(), "", 1);
+        common::buffer_format_append(generated.get(), "__vbase%u", i);
+        common::buffer_append(generated.get(), "", 1);
         add(ast_builder_type_array(c, byte, of.details().nv_size, true),
             nullptr, 0, of.details().nv_alignment, false, -1);
         offsets.append(v.details().offset);

@@ -213,7 +213,7 @@ VPRIV void em_tail_sites_find(codegen_context *e, uint32_t fn)
 
 VPRIV bool em_tail_site(const codegen_context *e, uint32_t call)
 {
-    for (auto tail_site : vspan(e->tail_sites, e->tail_site_count))
+    for (auto tail_site : common::vspan(e->tail_sites, e->tail_site_count))
         if (tail_site == call)
             return true;
     return false;

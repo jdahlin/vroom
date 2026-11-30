@@ -3,11 +3,11 @@
 
 /* ---------------- register names ---------------- */
 
-static inline void a64_register_name_append(tbuf *b, int r, int x)
+static inline void a64_register_name_append(common::tbuf *b, int r, int x)
 {
     char *p;
 
-    vtext_need(b, 4);
+    common::vtext_need(b, 4);
     p = b->p + b->n;
     p[0] = x ? 'x' : 'w';
     if (likely(r < 10)) {

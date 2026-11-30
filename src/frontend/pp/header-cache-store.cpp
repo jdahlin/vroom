@@ -137,7 +137,7 @@ VPRIV pp::HeaderCacheVector header_cache_vector_store(pp::Context *p,
 
     if (!n)
         return v;
-    tmp = static_cast<const pp::HeaderCacheChunk **>(varena_alloc(
+    tmp = static_cast<const pp::HeaderCacheChunk **>(common::arena_alloc(
         &p->temporary_region, static_cast<size_t>(n) * sizeof(*tmp)));
     for (uint32_t i = 0; i < n; i++) {
         uint32_t id;

@@ -133,7 +133,7 @@ CC_PRIVATE uint32_t cc_builtin_offsetof_build(cc *c, uint32_t loc)
             }
             if (unlikely(c->field_uses))
                 cc_field_uses_path_record(c, FU_OFFSETOF, ti, path, d);
-            for (auto entry : vspan(path, d)) {
+            for (auto entry : common::vspan(path, d)) {
                 const field *f = &c->tags[ti].f[entry];
 
                 off += static_cast<i128>(f->off / 8);

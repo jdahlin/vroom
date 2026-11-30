@@ -25,7 +25,8 @@ void cc_lazy_body_statistics(char *buf, size_t n)
 }
 
 /* n lazy bodies appended by a declaration replay (frontend/c/replay.cpp): counted as kept */
-CC_PRIVATE void cc_lazy_body_replayed(vspan_range<const cc_lazy_function> L)
+CC_PRIVATE void
+cc_lazy_body_replayed(common::vspan_range<const cc_lazy_function> L)
 {
     for (auto &function : L) {
         atomic_fetch_add_explicit(&cc_lazy_body_kept_functions, 1,
@@ -77,7 +78,7 @@ CC_PRIVATE void cc_lazy_body_token_append(cc *c, const pp::ptok *t)
             t->flags &
             ~lex::
                 LEX_TOKEN_FLAG_SPLICED; /* (the interned spelling has no splices) */
-        z->len = vintern_ents[t->id].len;
+        z->len = common::intern_ents[t->id].len;
     } else {
         z->v = c->nlzs;
         z->flags = t->flags;

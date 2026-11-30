@@ -94,7 +94,7 @@ struct MemberList {
     /* the count elements at members */
     auto members_range() const
     {
-        return vspan(members, count);
+        return common::vspan(members, count);
     }
 };
 
@@ -160,7 +160,7 @@ static void ar_member_list_free(utils::MemberList *l)
 /* base + path, absolute and lexically normalized ("." and ".." resolved) */
 /* scoped: the members of a list, the bytes of a vbuffer, an ar_request's directory */
 #define MLIST VCLEANUP(ar_member_list_free)
-static void ar_buffer_finish(vbuffer *b)
+static void ar_buffer_finish(common::Buffer *b)
 {
     free(b->p);
     b->p = nullptr;
@@ -273,20 +273,21 @@ static bool thin_archive_read(utils::Request *q, const char *abs,
                               utils::MemberList *l)
 {
     VAUTOFREE char *adir = utils::path_directory(abs);
-    varchive_cursor cursor;
-    varchive_member member;
+    common::ArchiveCursor cursor;
+    common::ArchiveMember member;
     bool ok = adir != nullptr;
 
-    if (varchive_format_detect(d->p, d->n) != VARCHIVE_FORMAT_THIN) {
+    if (common::archive_format_detect(d->p, d->n) !=
+        common::VARCHIVE_FORMAT_THIN) {
         utils::error_report(q, "ar: error: %s: %s\n", shown,
                             "only thin archives are supported");
         return false;
     }
-    varchive_cursor_init(&cursor, d->p, d->n);
-    while (ok && varchive_member_next(&cursor, &member)) {
-        if (member.kind != VARCHIVE_MEMBER_FILE) {
+    common::archive_cursor_init(&cursor, d->p, d->n);
+    while (ok && common::archive_member_next(&cursor, &member)) {
+        if (member.kind != common::VARCHIVE_MEMBER_FILE) {
             /* the symbol table, the names */
-        } else if (member.name_kind == VARCHIVE_NAME_LONG &&
+        } else if (member.name_kind == common::VARCHIVE_NAME_LONG &&
                    cursor.long_names) {
             utils::Member m = {nullptr};
             VAUTOFREE char *nm = nullptr;
@@ -326,7 +327,7 @@ static bool thin_archive_read(utils::Request *q, const char *abs,
                                 "unsupported archive member");
             ok = false;
         }
-        varchive_cursor_advance(&cursor, &member);
+        common::archive_cursor_advance(&cursor, &member);
     }
     return ok;
 }
@@ -347,10 +348,11 @@ static bool member_file_add(utils::Request *q, const char *path,
         utils::error_report(q, "ar: error: %s: %s\n", path, strerror(errno));
         return false;
     }
-    if (q->thin && varchive_format_detect(d.p, d.n) == VARCHIVE_FORMAT_THIN) {
+    if (q->thin && common::archive_format_detect(d.p, d.n) ==
+                       common::VARCHIVE_FORMAT_THIN) {
         ok = utils::thin_archive_read(q, abs, path, &d, l);
-    } else if (q->thin &&
-               varchive_format_detect(d.p, d.n) == VARCHIVE_FORMAT_REGULAR) {
+    } else if (q->thin && common::archive_format_detect(d.p, d.n) ==
+                              common::VARCHIVE_FORMAT_REGULAR) {
         utils::error_report(q, "ar: error: %s: %s\n", path,
                             "a regular archive cannot go into a thin one");
         ok = false;
@@ -400,7 +402,7 @@ struct Symbol {
 };
 
 struct SymbolTable {
-    vbuffer names;
+    common::Buffer names;
     utils::Symbol *symbols;
     size_t count, capacity;
     bool
@@ -441,9 +443,9 @@ static void symbol_add(utils::SymbolTable *t, uint32_t member,
     }
     t->symbols[t->count++] = VCC_LITERAL(utils::Symbol, (uint32_t)t->names.n,
                                          (uint32_t)(pl + length), member);
-    vbuffer_append(&t->names, prefix, pl);
-    vbuffer_append(&t->names, name, length);
-    vbuffer_append(&t->names, "", 1);
+    common::buffer_append(&t->names, prefix, pl);
+    common::buffer_append(&t->names, name, length);
+    common::buffer_append(&t->names, "", 1);
 }
 
 /*
@@ -897,7 +899,7 @@ static long symbols_first_occurrences(const utils::SymbolTable *t, bool *keep)
  * 0, mode 644 (the symbol tables' "0").  U: the member's own, uid and gid
  * modulo 10^6 as llvm-ar prints them, and the symbol tables dated now.
  */
-static void header_append(vbuffer *b, const char *name, const char *date,
+static void header_append(common::Buffer *b, const char *name, const char *date,
                           const char *uid, const char *gid, const char *mode,
                           uint64_t size)
 {
@@ -905,10 +907,10 @@ static void header_append(vbuffer *b, const char *name, const char *date,
 
     snprintf(h, sizeof(h), "%-16s%-12s%-6s%-6s%-8s%-10llu`\n", name, date, uid,
              gid, mode, static_cast<unsigned long long>(size));
-    vbuffer_append(b, h, 60);
+    common::buffer_append(b, h, 60);
 }
 
-static void member_header_append(const utils::Request *q, vbuffer *b,
+static void member_header_append(const utils::Request *q, common::Buffer *b,
                                  const char *name, const utils::Member *m,
                                  uint64_t size)
 {
@@ -927,8 +929,9 @@ static void member_header_append(const utils::Request *q, vbuffer *b,
     utils::header_append(b, name, date, uid, gid, mode, size);
 }
 
-static void symbol_table_header_append(const utils::Request *q, vbuffer *b,
-                                       const char *name, uint64_t size)
+static void symbol_table_header_append(const utils::Request *q,
+                                       common::Buffer *b, const char *name,
+                                       uint64_t size)
 {
     char date[24] = "0";
 
@@ -937,14 +940,14 @@ static void symbol_table_header_append(const utils::Request *q, vbuffer *b,
     utils::header_append(b, name, date, "0", "0", "0", size);
 }
 
-static void buffer_append_u32_be(vbuffer *b, uint32_t v)
+static void buffer_append_u32_be(common::Buffer *b, uint32_t v)
 {
     unsigned char c[4] = {static_cast<unsigned char>(v >> 24),
                           static_cast<unsigned char>(v >> 16),
                           static_cast<unsigned char>(v >> 8),
                           static_cast<unsigned char>(v)};
 
-    vbuffer_append(b, c, 4);
+    common::buffer_append(b, c, 4);
 }
 
 static const char *path_base(const char *p)
@@ -954,14 +957,14 @@ static const char *path_base(const char *p)
     return s ? s + 1 : p;
 }
 
-static void buffer_append_u32_le(vbuffer *b, uint32_t v)
+static void buffer_append_u32_le(common::Buffer *b, uint32_t v)
 {
     unsigned char c[4] = {static_cast<unsigned char>(v),
                           static_cast<unsigned char>(v >> 8),
                           static_cast<unsigned char>(v >> 16),
                           static_cast<unsigned char>(v >> 24)};
 
-    vbuffer_append(b, c, 4);
+    common::buffer_append(b, c, 4);
 }
 
 static const char zero_padding[8] = {0};
@@ -975,7 +978,7 @@ static const char zero_padding[8] = {0};
  * of the (name offset, member offset) pairs, the pairs, the string table's
  * size and the strings, zero-padded; all little-endian.
  */
-static bool bsd_symbol_table_build(utils::Request *q, vbuffer *out,
+static bool bsd_symbol_table_build(utils::Request *q, common::Buffer *out,
                                    const utils::MemberList *l, bool symtab)
 {
     VCLEANUP(ar_symbol_table_finish)
@@ -1014,12 +1017,13 @@ static bool bsd_symbol_table_build(utils::Request *q, vbuffer *out,
             break;
         w = 8;
     }
-    vbuffer_append(out, "!<arch>\n", 8);
+    common::buffer_append(out, "!<arch>\n", 8);
     if (symtab) {
         uint64_t start = out->n;
 
         utils::symbol_table_header_append(q, out, "#1/12", symsize);
-        vbuffer_append(out, w == 8 ? "__.SYMDEF_64" : "__.SYMDEF\0\0\0", 12);
+        common::buffer_append(out, w == 8 ? "__.SYMDEF_64" : "__.SYMDEF\0\0\0",
+                              12);
 #define LEW(v)                                                                 \
     do {                                                                       \
         utils::buffer_append_u32_le(out, (uint32_t)(v));                       \
@@ -1033,9 +1037,9 @@ static bool bsd_symbol_table_build(utils::Request *q, vbuffer *out,
         }
         LEW(syms.names.n);
 #undef LEW
-        vbuffer_append(out, syms.names.p, syms.names.n);
-        vbuffer_append(out, utils::zero_padding,
-                       60 + symsize - (out->n - start));
+        common::buffer_append(out, syms.names.p, syms.names.n);
+        common::buffer_append(out, utils::zero_padding,
+                              60 + symsize - (out->n - start));
     }
     for (size_t i = 0; i < l->count; i++) {
         const char *bn = utils::path_base(l->members[i].name);
@@ -1046,17 +1050,17 @@ static bool bsd_symbol_table_build(utils::Request *q, vbuffer *out,
 
         snprintf(nm, sizeof nm, "#1/%zu", nl + npad);
         utils::member_header_append(q, out, nm, &l->members[i], body + tail);
-        vbuffer_append(out, bn, nl);
-        vbuffer_append(out, utils::zero_padding, npad);
+        common::buffer_append(out, bn, nl);
+        common::buffer_append(out, utils::zero_padding, npad);
         if (!utils::member_map(&l->members[i], &d)) {
             utils::error_report(q, "ar: error: %s: %s\n", l->members[i].name,
                                 strerror(errno));
             return false;
         }
-        vbuffer_append(out, d.p,
-                       l->members[i].size < d.n ? l->members[i].size : d.n);
+        common::buffer_append(
+            out, d.p, l->members[i].size < d.n ? l->members[i].size : d.n);
         utils::member_unmap(&l->members[i], &d);
-        vbuffer_append(out, "\n\n\n\n\n\n\n\n", tail);
+        common::buffer_append(out, "\n\n\n\n\n\n\n\n", tail);
     }
     return !out->failed;
 }
@@ -1118,7 +1122,7 @@ static utils::Kind kind_of_member(const unsigned char *p, size_t n)
  * symbol tables "NAME\0"; padded to even with '\n'.  offset[i]: member i's.
  */
 static bool long_names_build(const utils::MemberList *l, bool thin, bool coff,
-                             vbuffer *names, uint64_t *offset)
+                             common::Buffer *names, uint64_t *offset)
 {
     size_t slots = 16;
     VAUTOFREE size_t *slot = nullptr;
@@ -1154,14 +1158,14 @@ static bool long_names_build(const utils::MemberList *l, bool thin, bool coff,
             slot[k] = i;
         }
         offset[i] = names->n;
-        vbuffer_string_append(names, nm);
+        common::buffer_string_append(names, nm);
         if (coff && !thin)
-            vbuffer_append(names, "", 1);
+            common::buffer_append(names, "", 1);
         else
-            vbuffer_append(names, "/\n", 2);
+            common::buffer_append(names, "/\n", 2);
     }
     if (names->n & 1)
-        vbuffer_append(names, "\n", 1);
+        common::buffer_append(names, "\n", 1);
     return !names->failed;
 }
 
@@ -1169,7 +1173,7 @@ static bool archive_write(utils::Request *q, const char *archive_abs,
                           const char *shown, const utils::MemberList *l,
                           bool symtab, bool thin, utils::Kind kind)
 {
-    SBUF vbuffer out = VBUFFER_STICKY_INIT, names = VBUFFER_STICKY_INIT;
+    SBUF common::Buffer out = VBUFFER_STICKY_INIT, names = VBUFFER_STICKY_INIT;
     VCLEANUP(ar_symbol_table_finish)
     utils::SymbolTable syms = {.names = VBUFFER_STICKY_INIT};
     VAUTOFREE bool *keep = nullptr;
@@ -1226,7 +1230,7 @@ static bool archive_write(utils::Request *q, const char *archive_abs,
         utils::symbols_sort(&syms, sorted, sorted + unique, unique);
     }
 
-    vbuffer_append(&out, thin ? "!<thin>\n" : "!<arch>\n", 8);
+    common::buffer_append(&out, thin ? "!<thin>\n" : "!<arch>\n", 8);
     if (l->count || symtab) {
         VAUTOFREE uint64_t *mpos =
             static_cast<uint64_t *>(calloc(l->count + 1, sizeof *mpos));
@@ -1297,10 +1301,11 @@ static bool archive_write(utils::Request *q, const char *archive_abs,
             }
             for (size_t k = 0; k < syms.count; k++)
                 if (!coff || keep[k])
-                    vbuffer_append(&out, syms.names.p + syms.symbols[k].offset,
-                                   syms.symbols[k].length + 1);
-            vbuffer_append(&out, utils::zero_padding,
-                           60 + symsize - (out.n - start));
+                    common::buffer_append(&out,
+                                          syms.names.p + syms.symbols[k].offset,
+                                          syms.symbols[k].length + 1);
+            common::buffer_append(&out, utils::zero_padding,
+                                  60 + symsize - (out.n - start));
             if (coff) {
                 start = out.n;
                 utils::symbol_table_header_append(q, &out, "/", symsize2);
@@ -1311,24 +1316,24 @@ static bool archive_write(utils::Request *q, const char *archive_abs,
                                                 static_cast<uint32_t>(mpos[i]));
                 utils::buffer_append_u32_le(&out,
                                             static_cast<uint32_t>(unique));
-                for (auto entry : vspan(sorted, unique)) {
+                for (auto entry : common::vspan(sorted, unique)) {
                     uint32_t m = syms.symbols[entry].member + 1;
                     unsigned char c[2] = {static_cast<unsigned char>(m),
                                           static_cast<unsigned char>(m >> 8)};
 
-                    vbuffer_append(&out, c, 2);
+                    common::buffer_append(&out, c, 2);
                 }
-                for (auto entry : vspan(sorted, unique))
-                    vbuffer_append(&out,
-                                   syms.names.p + syms.symbols[entry].offset,
-                                   syms.symbols[entry].length + 1);
-                vbuffer_append(&out, utils::zero_padding,
-                               60 + symsize2 - (out.n - start));
+                for (auto entry : common::vspan(sorted, unique))
+                    common::buffer_append(
+                        &out, syms.names.p + syms.symbols[entry].offset,
+                        syms.symbols[entry].length + 1);
+                common::buffer_append(&out, utils::zero_padding,
+                                      60 + symsize2 - (out.n - start));
             }
         }
         if (names.n || thin) {
             utils::header_append(&out, "//", "", "", "", "", names.n);
-            vbuffer_append(&out, names.p, names.n);
+            common::buffer_append(&out, names.p, names.n);
         }
         for (i = 0; i < l->count; i++) {
             const char *bn = thin ? l->members[i].name
@@ -1351,12 +1356,12 @@ static bool archive_write(utils::Request *q, const char *archive_abs,
                                         l->members[i].name, strerror(errno));
                     return false;
                 }
-                vbuffer_append(&out, d.p,
-                               l->members[i].size < d.n ? l->members[i].size
-                                                        : d.n);
+                common::buffer_append(
+                    &out, d.p,
+                    l->members[i].size < d.n ? l->members[i].size : d.n);
                 utils::member_unmap(&l->members[i], &d);
                 if (l->members[i].size & 1)
-                    vbuffer_append(&out, "\n", 1);
+                    common::buffer_append(&out, "\n", 1);
             }
         }
     }
@@ -1429,18 +1434,19 @@ static bool regular_archive_read(utils::Request *q, const vfile_mapping *d,
                                  const char *shown, utils::MemberList *l,
                                  utils::OldFormat *format)
 {
-    varchive_cursor cursor;
-    varchive_member member;
+    common::ArchiveCursor cursor;
+    common::ArchiveMember member;
     unsigned index = 0;
     bool first_linker_member = false;
 
-    varchive_cursor_init(&cursor, d->p, d->n);
-    for (; varchive_member_next(&cursor, &member);
-         varchive_cursor_advance(&cursor, &member), index++) {
+    common::archive_cursor_init(&cursor, d->p, d->n);
+    for (; common::archive_member_next(&cursor, &member);
+         common::archive_cursor_advance(&cursor, &member), index++) {
         const unsigned char *h =
             reinterpret_cast<const unsigned char *>(member.header);
-        bool linker_member = member.kind == VARCHIVE_MEMBER_SYMBOL_TABLE &&
-                             h[0] == '/' && h[1] == ' ';
+        bool linker_member =
+            member.kind == common::VARCHIVE_MEMBER_SYMBOL_TABLE &&
+            h[0] == '/' && h[1] == ' ';
         char name[4096];
 
         if (!member.header_valid || !member.data_fits)
@@ -1448,12 +1454,13 @@ static bool regular_archive_read(utils::Request *q, const vfile_mapping *d,
         if (cursor.bsd)
             format->bsd = true;
         if (index == 0) {
-            format->symbol_table = member.kind == VARCHIVE_MEMBER_SYMBOL_TABLE;
+            format->symbol_table =
+                member.kind == common::VARCHIVE_MEMBER_SYMBOL_TABLE;
             first_linker_member = linker_member;
         } else if (index == 1 && first_linker_member && linker_member) {
             format->coff = true;
         }
-        if (member.kind != VARCHIVE_MEMBER_FILE)
+        if (member.kind != common::VARCHIVE_MEMBER_FILE)
             continue;
         if (!member.name)
             goto bad;
@@ -1493,7 +1500,7 @@ static int regular_archive_operate(utils::Request *q, const vfile_mapping *d,
     MLIST utils::MemberList l = {nullptr};
     VAUTOFREE bool *found =
         static_cast<bool *>(calloc(static_cast<size_t>(nfiles) + 1, 1));
-    SBUF vbuffer out = VBUFFER_STICKY_INIT;
+    SBUF common::Buffer out = VBUFFER_STICKY_INIT;
     int rc = 0;
 
     utils::OldFormat format = {0};
@@ -1512,10 +1519,10 @@ static int regular_archive_operate(utils::Request *q, const vfile_mapping *d,
         if (!want)
             continue;
         if (op == 't') {
-            vbuffer_string_append(&out, name);
-            vbuffer_append(&out, "\n", 1);
+            common::buffer_string_append(&out, name);
+            common::buffer_append(&out, "\n", 1);
         } else if (op == 'p') {
-            vbuffer_append(&out, member.data, member.size);
+            common::buffer_append(&out, member.data, member.size);
         } else if (strchr(name, '/') || !strcmp(name, "..") ||
                    !strcmp(name, ".")) {
             utils::error_report(q, "ar: error: %s: %s\n", name,
@@ -1547,9 +1554,9 @@ static int regular_archive_operate(utils::Request *q, const vfile_mapping *d,
 
 /* ---------------- operations ---------------- */
 
-static void ar_response_free(vresponse_memory ***keep)
+static void ar_response_free(common::ResponseMemory ***keep)
 {
-    vresponse_files_free(**keep);
+    common::response_files_free(**keep);
 }
 
 int run(const char *cwd, int argc, char **argv, int outfd, int errfd)
@@ -1571,13 +1578,13 @@ int run(const char *cwd, int argc, char **argv, int outfd, int errfd)
     utils::Kind kind = utils::AR_KIND_GNU;
 
     /* ar rcs lib.a @lib.a.rsp (GN's archives): the file's words, as llvm-ar reads them */
-    vresponse_memory *rsp = nullptr;
-    VCLEANUP(ar_response_free) vresponse_memory **rsp_keep = &rsp;
+    common::ResponseMemory *rsp = nullptr;
+    VCLEANUP(ar_response_free) common::ResponseMemory **rsp_keep = &rsp;
     {
         int dfd = open(cwd ? cwd : ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
 
         if (dfd >= 0) {
-            vresponse_files_expand(&argc, &argv, dfd, &rsp);
+            common::response_files_expand(&argc, &argv, dfd, &rsp);
             close(dfd);
         }
     }
@@ -1670,7 +1677,8 @@ int run(const char *cwd, int argc, char **argv, int outfd, int errfd)
 
     if (vfile_map(archive_abs, &d, &st)) {
         have_old = true;
-        if (varchive_format_detect(d.p, d.n) == VARCHIVE_FORMAT_REGULAR) {
+        if (common::archive_format_detect(d.p, d.n) ==
+            common::VARCHIVE_FORMAT_REGULAR) {
             if (op == 't' || op == 'p' || op == 'x') {
                 return utils::regular_archive_operate(&q, &d, archive, op,
                                                       files, nfiles);
@@ -1694,16 +1702,16 @@ int run(const char *cwd, int argc, char **argv, int outfd, int errfd)
         /* the archive argument's directory, then the stored name */
         const char *s = strrchr(archive, '/');
         size_t dl = s ? static_cast<size_t>(s - archive) : 0;
-        SBUF vbuffer b = VBUFFER_STICKY_INIT;
+        SBUF common::Buffer b = VBUFFER_STICKY_INIT;
 
         for (const auto &member : old.members_range()) {
             if (s) {
-                vbuffer_append(&b, archive, dl ? dl : 1);
+                common::buffer_append(&b, archive, dl ? dl : 1);
                 if (dl)
-                    vbuffer_append(&b, "/", 1);
+                    common::buffer_append(&b, "/", 1);
             }
-            vbuffer_string_append(&b, member.name);
-            vbuffer_append(&b, "\n", 1);
+            common::buffer_string_append(&b, member.name);
+            common::buffer_append(&b, "\n", 1);
         }
         rc = 0;
         for (size_t off = 0; off < b.n;) {

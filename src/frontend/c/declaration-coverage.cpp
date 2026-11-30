@@ -56,7 +56,7 @@ CC_PRIVATE void cc_replay_coverage_finish(cc *c)
     const pp::Hitreg *h = pp::hit_regions(c->p, &n);
     uint64_t ok = 0, oktok = 0, oktop = 0, htok = 0, eb = 0, sb = 0;
 
-    for (auto &hitreg : vspan(h, n)) {
+    for (auto &hitreg : common::vspan(h, n)) {
         uint64_t len = hitreg.e - hitreg.b;
         bool s = cc_replay_coverage_has_boundary(c, hitreg.b),
              e = cc_replay_coverage_has_boundary(c, hitreg.e);

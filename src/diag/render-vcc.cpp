@@ -155,25 +155,26 @@ static bool foldable(const pp::FileEntry *e, const pp::diag_record *k,
                       : diag_lines_count(s, pls, ls)) <= pp::DIAG_CONTEXT_LINES;
 }
 
-static void diag_gutter_render(pp::Context *p, vbuffer *b, uint32_t width,
-                               const char *num)
+static void diag_gutter_render(pp::Context *p, common::Buffer *b,
+                               uint32_t width, const char *num)
 {
     uint32_t nd = static_cast<uint32_t>(strlen(num));
 
     pp::diag_text_char_repeat(b, ' ', static_cast<int>(width - nd + 1));
-    vbuffer_string_append(b, num);
-    vbuffer_string_append(b,
-                          p->options->diag_unicode ? " \xe2\x94\x82 " : " | ");
+    common::buffer_string_append(b, num);
+    common::buffer_string_append(b, p->options->diag_unicode ? " \xe2\x94\x82 "
+                                                             : " | ");
 }
 
-static void bar(pp::Context *p, vbuffer *b, uint32_t width)
+static void bar(pp::Context *p, common::Buffer *b, uint32_t width)
 {
     pp::diag_text_char_repeat(b, ' ', static_cast<int>(width) + 2);
-    vbuffer_string_append(b, p->options->diag_unicode ? "\xe2\x94\x82 " : "| ");
+    common::buffer_string_append(b, p->options->diag_unicode ? "\xe2\x94\x82 "
+                                                             : "| ");
 }
 
 /* one source line with its marks, labels and fix-its */
-static void diag_vcc_snippet_line_render(pp::Context *p, vbuffer *b,
+static void diag_vcc_snippet_line_render(pp::Context *p, common::Buffer *b,
                                          const pp::FileEntry *e,
                                          const pp::diag_record *d,
                                          const mark *m, int nm, uint32_t ls,
@@ -185,7 +186,7 @@ static void diag_vcc_snippet_line_render(pp::Context *p, vbuffer *b,
     char num[16], *row;
     int nlab = 0, lab[pp::DIAG_MARKS_MAX];
     uint32_t anc[pp::DIAG_MARKS_MAX], maxc0 = 0;
-    vbuffer fl = {nullptr};
+    common::Buffer fl = {nullptr};
     bool anyfix = false;
     uint32_t rn;
     bool inl;
@@ -202,11 +203,11 @@ static void diag_vcc_snippet_line_render(pp::Context *p, vbuffer *b,
         } else {
             uint32_t c1 = pp::diag_columns_width(s, i, i + 1, col);
 
-            vbuffer_append(b, s + i, 1);
+            common::buffer_append(b, s + i, 1);
             col = c1;
         }
     }
-    vbuffer_string_append(b, "\n");
+    common::buffer_string_append(b, "\n");
     /* the marks: each column to the mark that wins it */
     row = static_cast<char *>(calloc(lw + 2, 1));
     {
@@ -265,25 +266,25 @@ static void diag_vcc_snippet_line_render(pp::Context *p, vbuffer *b,
     }
     bar(p, b, width);
     if (p->diagnostic_color)
-        vbuffer_string_append(b, DIAG_COLOR_MARK);
-    vbuffer_append(b, row, rn);
+        common::buffer_string_append(b, DIAG_COLOR_MARK);
+    common::buffer_append(b, row, rn);
     inl = nlab && rn > 0 && anc[0] >= maxc0;
     if (inl) {
         /* the rightmost label after the marks, when its mark is the rightmost */
         const mark *x = &m[lab[0]];
 
         if (p->diagnostic_color && x->ch == '-')
-            vbuffer_string_append(b, DIAG_COLOR_NOTE);
-        vbuffer_string_append(b, " ");
-        vbuffer_string_append(b, x->label);
+            common::buffer_string_append(b, DIAG_COLOR_NOTE);
+        common::buffer_string_append(b, " ");
+        common::buffer_string_append(b, x->label);
     }
     if (p->diagnostic_color)
-        vbuffer_string_append(b, DIAG_COLOR_RESET);
-    vbuffer_string_append(b, "\n");
+        common::buffer_string_append(b, DIAG_COLOR_RESET);
+    common::buffer_string_append(b, "\n");
     /* the others below, rightmost first: a line of '|' and the label's own line */
     for (int k = inl; k < nlab; k++) {
         for (int pass = 0; pass < 2; pass++) {
-            vbuffer r = {nullptr};
+            common::Buffer r = {nullptr};
             uint32_t col = 0;
 
             for (int j = nlab - 1; j >= k; j--) {
@@ -295,21 +296,21 @@ static void diag_vcc_snippet_line_render(pp::Context *p, vbuffer *b,
                     continue;
                 pp::diag_text_char_repeat(&r, ' ', static_cast<int>(c - col));
                 if (pass == 1 && j == k) {
-                    vbuffer_string_append(&r, m[lab[j]].label);
+                    common::buffer_string_append(&r, m[lab[j]].label);
                     break;
                 }
-                vbuffer_string_append(
+                common::buffer_string_append(
                     &r, p->options->diag_unicode ? "\xe2\x94\x82" : "|");
                 col = c + 1;
             }
             bar(p, b, width);
             if (p->diagnostic_color)
-                vbuffer_string_append(b, m[lab[k]].ch == '-' ? DIAG_COLOR_NOTE
-                                                             : DIAG_COLOR_MARK);
-            vbuffer_append(b, r.p, r.n);
+                common::buffer_string_append(
+                    b, m[lab[k]].ch == '-' ? DIAG_COLOR_NOTE : DIAG_COLOR_MARK);
+            common::buffer_append(b, r.p, r.n);
             if (p->diagnostic_color)
-                vbuffer_string_append(b, DIAG_COLOR_RESET);
-            vbuffer_string_append(b, "\n");
+                common::buffer_string_append(b, DIAG_COLOR_RESET);
+            common::buffer_string_append(b, "\n");
             free(r.p);
         }
     }
@@ -325,23 +326,23 @@ static void diag_vcc_snippet_line_render(pp::Context *p, vbuffer *b,
         if (c0 < have)
             c0 = have;
         pp::diag_text_char_repeat(&fl, ' ', static_cast<int>(c0 - have));
-        vbuffer_string_append(&fl, d->fix[i].s);
+        common::buffer_string_append(&fl, d->fix[i].s);
     }
     if (anyfix) {
         bar(p, b, width);
         if (p->diagnostic_color)
-            vbuffer_string_append(b, DIAG_COLOR_FIXIT);
-        vbuffer_append(b, fl.p, fl.n);
+            common::buffer_string_append(b, DIAG_COLOR_FIXIT);
+        common::buffer_append(b, fl.p, fl.n);
         if (p->diagnostic_color)
-            vbuffer_string_append(b, DIAG_COLOR_RESET);
-        vbuffer_string_append(b, "\n");
+            common::buffer_string_append(b, DIAG_COLOR_RESET);
+        common::buffer_string_append(b, "\n");
     }
     free(fl.p);
     free(row);
 }
 
 /* the snippet of d (in file e) with the notes in fold[] as labels */
-static void diag_vcc_snippet_render(pp::Context *p, vbuffer *b,
+static void diag_vcc_snippet_render(pp::Context *p, common::Buffer *b,
                                     const pp::FileEntry *e,
                                     const pp::diag_record *d,
                                     pp::diag_record *const *fold, int nfold)
@@ -420,7 +421,7 @@ static void diag_vcc_snippet_render(pp::Context *p, vbuffer *b,
                     width);
             } else if (gap > 2) {
                 pp::diag_text_char_repeat(b, ' ', static_cast<int>(width) - 2);
-                vbuffer_string_append(b, "...\n");
+                common::buffer_string_append(b, "...\n");
             }
         }
         diag_vcc_snippet_line_render(p, b, e, d, m, nm, ln[i], width);
@@ -430,14 +431,14 @@ static void diag_vcc_snippet_render(pp::Context *p, vbuffer *b,
         if (!z)
             z = a + strlen(a);
         pp::diag_text_char_repeat(b, ' ', static_cast<int>(width) + 2);
-        vbuffer_append(b, a, static_cast<size_t>(z - a));
-        vbuffer_string_append(b, "\n");
+        common::buffer_append(b, a, static_cast<size_t>(z - a));
+        common::buffer_string_append(b, "\n");
     }
     if (d->help) {
         pp::diag_text_char_repeat(b, ' ', static_cast<int>(width) + 2);
-        vbuffer_string_append(b, "= help: ");
-        vbuffer_string_append(b, d->help);
-        vbuffer_string_append(b, "\n");
+        common::buffer_string_append(b, "= help: ");
+        common::buffer_string_append(b, d->help);
+        common::buffer_string_append(b, "\n");
     }
     /* whole lines a fix-it inserts away from the shown ones (an #include): as a patch line,
 	   "  2 + #include <stddef.h>" (rustc's "consider importing") */
@@ -460,24 +461,24 @@ static void diag_vcc_snippet_render(pp::Context *p, vbuffer *b,
         snprintf(num, sizeof(num), "%u", pp::location_line(p, f->b));
         pp::diag_text_char_repeat(
             b, ' ', static_cast<int>(width) - static_cast<int>(strlen(num)));
-        vbuffer_string_append(b, num);
-        vbuffer_string_append(b, " + ");
+        common::buffer_string_append(b, num);
+        common::buffer_string_append(b, " + ");
         if (p->diagnostic_color)
-            vbuffer_string_append(b, DIAG_COLOR_FIXIT);
-        vbuffer_append(b, f->s, fl - 1);
+            common::buffer_string_append(b, DIAG_COLOR_FIXIT);
+        common::buffer_append(b, f->s, fl - 1);
         if (p->diagnostic_color)
-            vbuffer_string_append(b, DIAG_COLOR_RESET);
-        vbuffer_string_append(b, "\n");
+            common::buffer_string_append(b, DIAG_COLOR_RESET);
+        common::buffer_string_append(b, "\n");
     }
 }
 
 /* a record without a source line: its help still shows */
-static void diag_vcc_help_render(vbuffer *b, const pp::diag_record *d)
+static void diag_vcc_help_render(common::Buffer *b, const pp::diag_record *d)
 {
     if (d->help) {
-        vbuffer_string_append(b, "      = help: ");
-        vbuffer_string_append(b, d->help);
-        vbuffer_string_append(b, "\n");
+        common::buffer_string_append(b, "      = help: ");
+        common::buffer_string_append(b, d->help);
+        common::buffer_string_append(b, "\n");
     }
 }
 
@@ -509,7 +510,7 @@ static const pp::diag_record *diag_note_macro_run_last(const pp::diag_record *k)
     return nm >= 3 ? last : nullptr;
 }
 
-static void diag_vcc_record_render(pp::Context *p, vbuffer *b,
+static void diag_vcc_record_render(pp::Context *p, common::Buffer *b,
                                    pp::diag_record *top)
 {
     const pp::FileEntry *e;
@@ -560,7 +561,7 @@ VPRIV void diag_vcc_flush(pp::Context *p)
 {
     int fd = p->options->errfd ? p->options->errfd : 2;
     pp::diag_record *d = p->diagnostic_pending_text;
-    vbuffer b = {nullptr};
+    common::Buffer b = {nullptr};
 
     if (!d)
         return;
@@ -572,7 +573,7 @@ VPRIV void diag_vcc_flush(pp::Context *p)
 
 /* d and its notes as the text output prints them, for JSON's "rendered" (nothing is
    marked emitted: JSON and SARIF print no text) */
-VPRIV void diag_record_render_plain(pp::Context *p, vbuffer *b,
+VPRIV void diag_record_render_plain(pp::Context *p, common::Buffer *b,
                                     pp::diag_record *d)
 {
     if (p->options->diag_style == pp::DIAG_STYLE_VCC) {
@@ -590,7 +591,7 @@ VPRIV void diag_record_render_plain(pp::Context *p, vbuffer *b,
 }
 
 /* d and its notes in the vcc style with colour codes, whatever the text style (the HTML page) */
-VPRIV void diag_record_render_color(pp::Context *p, vbuffer *b,
+VPRIV void diag_record_render_color(pp::Context *p, common::Buffer *b,
                                     pp::diag_record *d)
 {
     int color = p->diagnostic_color;

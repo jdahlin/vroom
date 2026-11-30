@@ -85,7 +85,7 @@ VPRIV codegen_value walk_lvalue_store_memory(
     codegen_context *e, codegen_lvalue *l, ast_qualified_type t,
     codegen_value v); /* v's bytes (held by address) into l: l's address */
 VPRIV void codegen_constructor_entry_append(
-    cc *c, tbuf *b, uint32_t s,
+    cc *c, common::tbuf *b, uint32_t s,
     bool fini); /* arch/a64/codegen/func.cpp (shared) */
 VPRIV bool walk_type_is_signed(cc *c, ast_qualified_type t);
 VPRIV void walk_vla_sizes_evaluate(

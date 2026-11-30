@@ -80,7 +80,8 @@ VPRIV int diag_level_from_name(const char *what)
 
 static char *dstr(pp::Context *p, const char *s, size_t n)
 {
-    char *r = static_cast<char *>(varena_alloc(&p->permanent_region, n + 1));
+    char *r =
+        static_cast<char *>(common::arena_alloc(&p->permanent_region, n + 1));
 
     memcpy(r, s, n);
     r[n] = 0;
@@ -117,7 +118,7 @@ pp::diag_record *diag_record_begin_va(pp::Context *p, int level, uint32_t loc,
                                       const char *fmt, va_list ap)
 {
     pp::diag_record *d = static_cast<pp::diag_record *>(
-        varena_alloc(&p->permanent_region, sizeof(*d)));
+        common::arena_alloc(&p->permanent_region, sizeof(*d)));
     char msg[2048];
     int n = vsnprintf(msg, sizeof(msg), fmt, ap);
 
@@ -161,7 +162,7 @@ void diag_record_label_add(pp::Context *p, pp::diag_record *d, uint32_t b,
     if (d->nspan == d->cspan) {
         uint32_t c = d->cspan ? d->cspan * 2 : 4;
         pp::diag_record_span *n = static_cast<pp::diag_record_span *>(
-            varena_alloc(&p->permanent_region, c * sizeof(*n)));
+            common::arena_alloc(&p->permanent_region, c * sizeof(*n)));
 
         if (d->nspan)
             memcpy(n, d->span, d->nspan * sizeof(*n));
@@ -216,7 +217,7 @@ void diag_record_fixit_add(pp::Context *p, pp::diag_record *d, uint32_t b,
     if (d->nfix == d->cfix) {
         uint32_t c = d->cfix ? d->cfix * 2 : 4;
         pp::diag_record_fixit *n = static_cast<pp::diag_record_fixit *>(
-            varena_alloc(&p->permanent_region, c * sizeof(*n)));
+            common::arena_alloc(&p->permanent_region, c * sizeof(*n)));
 
         if (d->nfix)
             memcpy(n, d->fix, d->nfix * sizeof(*n));

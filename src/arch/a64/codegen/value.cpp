@@ -29,8 +29,9 @@ VPRIV int treg(codegen_context *e)
             e, e->compile_context->syms[f->function].loc,
             "expression too complex (out of registers) in '%.*s'",
             static_cast<int>(
-                vintern_ents[e->compile_context->syms[f->function].name].len),
-            vintern_ents[e->compile_context->syms[f->function].name].s);
+                common::intern_ents[e->compile_context->syms[f->function].name]
+                    .len),
+            common::intern_ents[e->compile_context->syms[f->function].name].s);
     }
 }
 

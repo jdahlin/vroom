@@ -119,10 +119,10 @@ static bool dso_read(ld::Context *ctx, ld::Dso *d)
         DBAD("%s: shared objects are supported for x86-64 only", d->path);
     if (eh->e_shoff == 0 || eh->e_shentsize != sizeof(ld::elf_section_header) ||
         eh->e_shoff % 8 ||
-        !vchecked_range(eh->e_shoff,
-                        static_cast<uint64_t>(eh->e_shnum) *
-                            sizeof(ld::elf_section_header),
-                        n))
+        !common::checked_range(eh->e_shoff,
+                               static_cast<uint64_t>(eh->e_shnum) *
+                                   sizeof(ld::elf_section_header),
+                               n))
         DBAD("%s: invalid section header table", d->path);
     const ld::elf_section_header *sh =
         reinterpret_cast<const ld::elf_section_header *>(b + eh->e_shoff);
@@ -132,7 +132,7 @@ static bool dso_read(ld::Context *ctx, ld::Dso *d)
 
     for (uint32_t s = 0; s < nsh; s++) {
         if (sh[s].sh_type != ld::SHT_NOBITS && sh[s].sh_type != ld::SHT_NULL &&
-            !vchecked_range(sh[s].sh_offset, sh[s].sh_size, n))
+            !common::checked_range(sh[s].sh_offset, sh[s].sh_size, n))
             DBAD("%s: section %u goes past the end of the file", d->path, s);
         if (sh[s].sh_type == SHT_DYNSYM_)
             ds = &sh[s];
@@ -171,7 +171,7 @@ static bool dso_read(ld::Context *ctx, ld::Dso *d)
         for (uint32_t pass = 0; pass < 2; pass++) {
             off = 0;
             for (uint32_t c = 0; c < vd->sh_info && c < 0x8000; c++) {
-                if (!vchecked_range(off, 20, vd->sh_size))
+                if (!common::checked_range(off, 20, vd->sh_size))
                     DBAD("%s: invalid .gnu.version_d", d->path);
                 const uint8_t *e = b + vd->sh_offset + off;
                 uint16_t ndx;
@@ -184,7 +184,7 @@ static bool dso_read(ld::Context *ctx, ld::Dso *d)
                     if (ndx > maxndx)
                         maxndx = ndx;
                 } else {
-                    if (!vchecked_range(off + aux, 8, vd->sh_size))
+                    if (!common::checked_range(off + aux, 8, vd->sh_size))
                         DBAD("%s: invalid .gnu.version_d", d->path);
                     uint32_t nm = ld::u32_load(e + aux);
 

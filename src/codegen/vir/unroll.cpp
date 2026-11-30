@@ -66,7 +66,7 @@ static bool virbuild_unroll_count(virbuild_context *V, virbuild_unroll_loop *L)
 {
     L->size = 0;
     L->has_vector = false;
-    for (auto entry : vspan(L->block, L->block_count))
+    for (auto entry : common::vspan(L->block, L->block_count))
         for (uint32_t q = V->blocks[entry].first_insn; q;
              q = V->insns[q].next) {
             if (virbuild_value_resolve(V, q) != q ||

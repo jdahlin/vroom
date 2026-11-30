@@ -44,7 +44,7 @@ template <typename T, typename Index = size_t> class stable_array
     {
         void *base =
             vjob_region_acquire(set, STABLE_ARRAY_BYTES, "stable array");
-        vregion_init(&region, base, STABLE_ARRAY_BYTES);
+        common::region_init(&region, base, STABLE_ARRAY_BYTES);
         elements = static_cast<T *>(base);
     }
     ~stable_array()
@@ -63,7 +63,8 @@ template <typename T, typename Index = size_t> class stable_array
 
     T &append(const T &value)
     {
-        void *at = vregion_push(&region, sizeof(T), alignof(T),
+        void *at =
+            common::region_push(&region, sizeof(T), alignof(T),
                                 "too many records in one translation unit");
         count++;
         return *new (owned_placement{}, at) T(value);
@@ -121,7 +122,7 @@ template <typename T, typename Index = size_t> class stable_array
 
   private:
     vjob_region *set;
-    vregion region{};
+    common::Region region{};
     T *elements = nullptr;
     size_t count = 0;
 };

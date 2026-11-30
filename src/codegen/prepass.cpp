@@ -360,7 +360,7 @@ VPRIV uint8_t *codegen_function_once_flags(cc *c)
                 r[s] += 4;
         }
     }
-    for (auto &entry : vspan(r, c->nsym))
+    for (auto &entry : common::vspan(r, c->nsym))
         entry =
             entry == (1 | 4); /* (bit 1: calls setjmp, set by the prepass) */
     return r;
@@ -446,7 +446,7 @@ VPRIV void codegen_inline_sizes_init(codegen_unit *E, cc *c, void *edge_space)
     if (!E->inline_parameter_reads || !E->call_edge_offsets ||
         !E->call_edge_counts || !E->recursion_groups || !E->inline_sizes ||
         !E->inline_sized)
-        vout_of_memory();
+        common::out_of_memory();
     E->call_edges = static_cast<codegen_call_edge *>(edge_space);
     E->call_edge_count = 0;
     pthread_mutex_init(&E->call_edge_mutex, nullptr);
@@ -502,7 +502,7 @@ static void codegen_inline_search(codegen_unit *E, cc *c, uint32_t r)
         G->on_stack = static_cast<uint8_t *>(calloc(n, 1));
         if (!G->index || !G->low || !G->stack || !G->calls || !G->next ||
             !G->on_stack)
-            vout_of_memory();
+            common::out_of_memory();
     }
     if (G->index[r])
         return;
@@ -908,7 +908,7 @@ static int codegen_prepass_node_walk(codegen_prepass_state *P, uint32_t n)
                                 sizeof *g));
 
                 if (!g)
-                    vout_of_memory();
+                    common::out_of_memory();
                 codegen_prepass_calls = g;
             }
             codegen_prepass_calls[P->call_count++] = VCC_LITERAL(

@@ -202,7 +202,7 @@ struct InputSection {
     /* the rela_count elements at rela */
     auto rela_range() const
     {
-        return vspan(rela, rela_count);
+        return common::vspan(rela, rela_count);
     }
 };
 
@@ -1065,7 +1065,7 @@ static inline uint64_t value_align_skew(uint64_t v, uint64_t a, uint64_t skew)
 
 static inline uint32_t name_hash(const char *s, size_t n)
 {
-    return static_cast<uint32_t>(vdigest_xxh3(s, n));
+    return static_cast<uint32_t>(common::digest_xxh3(s, n));
 }
 
 static inline uint64_t key_load(_Atomic uint64_t *p)
