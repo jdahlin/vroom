@@ -882,6 +882,7 @@ analysis_result semantic_analysis::named_entity(token_index t, entity_index e,
     }
     if (entity_table[e].kind == entity_kind::structured_binding)
         return structured_binding_use(t, e, m);
+    complete_static_member_array(e);
     const entity &x = entity_table[e];
     if (x.kind != entity_kind::variable && x.kind != entity_kind::function)
         return not_supported_because(
@@ -1448,6 +1449,7 @@ analysis_result semantic_analysis::class_member_value(SyntaxRef n,
                                                       entity_index e,
                                                       expression_meaning &m)
 {
+    complete_static_member_array(e);
     const entity &x = entity_table[e];
     if (x.kind == entity_kind::function && !x.details().next_overload) {
         VTRY(r, deleted_use(t, e));
