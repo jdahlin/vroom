@@ -467,6 +467,24 @@ that a TU takes by a copy and an index offset, or refers to without copying:
 - **Lazy, demand-driven use** of a header (a TU analyses only what it
   names) is the step after: it makes the per-TU cost follow use, not size.
 
+**30x needs laziness, not only sharing (the user's target, 2026-11-30).**
+Sharing alone is capped at 16.7x on Skia: the unique text and the variants
+(6%) are still processed once each, and a copy per TU comes on top.  What a
+TU actually needs, measured on `SkPath.cpp` (`-fcxx-dump=lookup-claims`
+and `analysis`: the header declarations its own text looks up, closed
+over what those declarations look up): **33 of 5,192 top-level header
+declarations (0.6%), 5.4% of the header lines** (an upper bound: a namespace
+block counts whole when one thing in it is used; a lower bound in method:
+only recorded lookups are followed, not members found through `.`, bases,
+layouts or end-of-TU instantiations).  A Skia TU includes some 20x more
+header text than it uses.  So the design that can reach 30x: each header
+preprocessed once per build and split into its top-level declarations
+cheaply (bracket matching, the names they declare); a declaration parsed
+and analysed only when a TU looks it up, once per build, and shared.
+Next measurements: the same closure for all 232 TUs, and its union over the
+build (what is used at all); then what an indexing pass (split into
+declarations, record names) costs against parsing.
+
 Next experiment, cheap and decisive: load a unit's preprocessed tokens in
 bulk (one copy per unit, no `next()` per token) on build-wide identifiers,
 and measure the per-TU cost of a header against today's replay and against
