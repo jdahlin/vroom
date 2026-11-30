@@ -234,17 +234,19 @@ node_index parser::violates_whatever_the_names(const char *rule,
  * so far was kept as tokens (it may declare the name), the members of a
  * class are not being collected (a later member may declare it), the
  * lookup is not the parser's partial one after a qualified declarator-id
- * (lookup_in_member_scope), the name
- * is not in a template (a dependent base class may declare it,
- * [temp.dep]/3), not declared only by a friend declaration, not a
+ * (lookup_in_member_scope), the name is not in a member of a class
+ * template (a dependent base class may declare it, [temp.dep]/3) nor,
+ * unless in_template, in any template (analysis does not bind the
+ * non-dependent names of a template's body yet), not declared only by a friend declaration, not a
  * builtin the compiler declares at its first use, and not in clang's
  * Microsoft compatibility, which declares names of its own (size_t) and
  * looks up more [impl.clang].
  */
-bool parser::undeclared_for_certain(uint32_t name)
+bool parser::undeclared_for_certain(uint32_t name, bool in_template)
 {
     if (tree.count(syntax_kind::unparsed) || collecting_members ||
-        lookup_in_member_scope || names.within_template() ||
+        lookup_in_member_scope || names.within_class_template_member() ||
+        (!in_template && names.within_template()) ||
         names_compiler_builtin(name) ||
         tokens.files.behavior.microsoft_compatibility)
         return false;

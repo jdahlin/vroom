@@ -1043,6 +1043,13 @@ node_index parser::elaborated_or_class_specifier(decl_specifier_facts &facts)
                     kind = names.lookup_qualified(scope, name, primary);
                 else
                     kind = names.lookup_unqualified(name, primary);
+                /* (a name declared nowhere is not a later step's) */
+                if (kind == name_kind::not_declared && !qualifier &&
+                    undeclared_for_certain(name, true))
+                    return violates_whatever_the_names(
+                        "a class template's name before the "
+                        "template-argument-list, not an undeclared name",
+                        "dcl.type.elab", id_first);
                 if (kind != name_kind::template_name)
                     return violates("a class template's name before the "
                                     "template-argument-list",

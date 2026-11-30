@@ -1281,8 +1281,9 @@ class parser
     bool names_compiler_builtin(uint32_t name);
     /* unqualified lookup of name finds nothing, and nothing the parser did
        not read could declare it: the name is undeclared, not a later
-       step's */
-    bool undeclared_for_certain(uint32_t name);
+       step's (in_template: also in a template that is no class template's
+       member, where only the parser's diagnostic reports it) */
+    bool undeclared_for_certain(uint32_t name, bool in_template = false);
     /* the names of a qualified declarator-id's class are looked up now
        ([basic.lookup.qual]/3), without the scopes around the declaration
        (a friend's class) the parser does not chain to them */

@@ -931,7 +931,7 @@ temp/temp.constr.atomic.1.cpp:23	pass
 temp/temp.constr.decl.1.cpp:0	pass
 temp/temp.constr.decl.2.cpp:11	pass
 temp/temp.constr.normal.1.cpp:0	pass
-temp/temp.decls.1.cpp:4	refused
+temp/temp.decls.1.cpp:4	pass
 temp/temp.decls.1.cpp:5	refused
 temp/temp.deduct.2.cpp:0	pass
 temp/temp.deduct.3.cpp:10	pass
@@ -998,7 +998,7 @@ temp/temp.expl.spec.9.cpp:0	pass
 temp/temp.explicit.3.cpp:11	refused
 temp/temp.explicit.3.cpp:13	pass
 temp/temp.explicit.3.cpp:14	pass
-temp/temp.explicit.3.cpp:8	refused
+temp/temp.explicit.3.cpp:8	pass
 temp/temp.explicit.4.cpp:0	pass
 temp/temp.explicit.5.cpp:6	pass
 temp/temp.fct.1.cpp:0	pass
